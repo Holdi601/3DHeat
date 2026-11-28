@@ -707,6 +707,12 @@ message HeatTileQuery {
   // The key of a build this query takes the place of (the owner's previous
   // timeline window): stopped if it still runs or waits. The owner only.
   string cancel = 14;
+  // 3D: an octree of bricks (64 x 64 x 64 cells) over x, y and `z` (then
+  // required) instead of tiles, for the cloud; levels summed 2 x 2 x 2, cells
+  // cubes, as many bricks up as the data's height needs. Keys start with "o";
+  // `ReadHeatTiles` reads its bricks by id (level << 56 | z << 38 | y << 19 | x).
+  // Leaf levels 0-4 (0 picks 3). `time` is ignored.
+  bool bricks = 15;
 }
 
 // A row of `session`, `round` and `team` goes to the channel of `side`; a row of no
@@ -766,13 +772,24 @@ message HeatPyramid {
   bool has_t = 26;
   double t_min = 27;
   double t_max = 28;
+  // An octree (`HeatTileQuery.bricks`): the cube's bottom in z (x0, y0 and size
+  // as tiles), and the leaf cells up that hold data (bricks up at level l:
+  // ceil(z_cells / (64 << (leaf_level - l)))).
+  bool bricks = 29;
+  double z0 = 30;
+  uint32 z_cells = 31;
+  // An octree: the files' x and y spans (statistics; z's in z_min / z_max).
+  double x_min = 32;
+  double x_max = 33;
+  double y_min = 34;
+  double y_max = 35;
 }
 
 // A session member reads only pyramids shared with it: the host's (`share`)
 // or ones it queried by file token itself.
 message ReadHeatTiles {
   string key = 1;
-  // Tile ids: level << 56 | y << 28 | x.
+  // Tile ids: level << 56 | y << 28 | x; an octree's bricks: level << 56 | z << 38 | y << 19 | x.
   repeated uint64 tiles = 2;
   // At most this many payload bytes (the core caps it); the rest come back as `deferred`.
   uint64 budget_bytes = 3;

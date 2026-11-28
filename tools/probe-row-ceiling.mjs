@@ -21,10 +21,16 @@
  * (`live.filtersPending`): the columns reach the GPU a slice a frame.
  * `--max-filter-ms 50` makes that a gate: the probe exits 1 when any of those
  * frames took longer.
+ *
+ * `--distinct 200` writes 200 files of their own rows instead (each walk drawn
+ * afresh: `wide-<rows>-<extra>-d<i>.parquet`, `--jobs` at once) and exits: data
+ * the page cache cannot hold by repeating one file, for the tile builds' disk
+ * timings (`heat3d-tiles <dir>`).
  */
-import { existsSync, linkSync, mkdirSync, statSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, linkSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -49,9 +55,10 @@ mkdirSync(dir, { recursive: true });
 const EXTRA = Array.from({ length: extra }, (_, i) => `m${i}`);
 const base = join(dir, `wide-${perFile}-${extra}.parquet`);
 
-async function writeBase() {
-  if (existsSync(base) && statSync(base).size > 0) return;
+async function writeBase(path = base) {
+  if (existsSync(path) && statSync(path).size > 0) return;
   const { ParquetWriter, fileWriter } = await import('hyparquet-writer');
+  const part = `${path}.part`;
   const cols = [
     { name: 'x', type: 'FLOAT' },
     { name: 'y', type: 'FLOAT' },
@@ -62,7 +69,7 @@ async function writeBase() {
     ...EXTRA.map((name) => ({ name, type: 'FLOAT' })),
   ];
   const schema = [{ name: 'root', num_children: cols.length }, ...cols.map((c) => ({ ...c, repetition_type: 'REQUIRED' }))];
-  const w = new ParquetWriter({ writer: fileWriter(base), schema, kvMetadata: [], statistics: true });
+  const w = new ParquetWriter({ writer: fileWriter(part), schema, kvMetadata: [], statistics: true });
   const G = 1_000_000;
   const P = 64;
   const names = Array.from({ length: P }, (_, i) => `p${i}`);
@@ -108,6 +115,26 @@ async function writeBase() {
     row += n;
   }
   w.finish();
+  renameSync(part, path);
+}
+
+/** `--distinct N`: N files of their own rows, `--jobs` children at once, then exit. */
+async function writeDistinct(count, jobs) {
+  const todo = Array.from({ length: count }, (_, i) => join(dir, `wide-${perFile}-${extra}-d${i}.parquet`)).filter((p) => !(existsSync(p) && statSync(p).size > 0));
+  const t0 = Date.now();
+  let done = count - todo.length;
+  const me = fileURLToPath(import.meta.url);
+  const one = async () => {
+    for (let p = todo.shift(); p; p = todo.shift()) {
+      await new Promise((ok, fail) => {
+        const c = spawn(process.execPath, [me, '--dir', dir, '--rows-per-file', String(perFile), '--extra', String(extra), '--write-one', p], { stdio: 'inherit' });
+        c.on('exit', (code) => (code === 0 ? ok() : fail(new Error(`writing ${p}: exit ${code}`))));
+      });
+      done++;
+      console.log(`${done}/${count} files, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, one));
 }
 
 function copies(count) {
@@ -290,6 +317,16 @@ async function attempt(rows) {
   }
 }
 
+const writeOne = arg('write-one', null);
+if (writeOne) {
+  await writeBase(writeOne);
+  process.exit(0);
+}
+if (arg('distinct', null)) {
+  await writeDistinct(Number(arg('distinct')), Number(arg('jobs', 6)));
+  process.exit(0);
+}
+const { chromium } = await import('playwright');
 await writeBase();
 console.log(`row ceiling, ${mode}, ${extra} measures, ${perFile / 1e6}M rows a file${soft ? ', software GL' : ''}`);
 for (let rows = from; rows <= to; rows += step) {

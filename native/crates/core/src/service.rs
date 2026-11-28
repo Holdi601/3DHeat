@@ -87,6 +87,8 @@ pub struct Core {
     progress: Arc<Mutex<HashMap<String, (String, f64)>>>,
     /// The heat-tile cache, opened on first use.
     tiles: std::sync::OnceLock<Result<Arc<crate::tiles::TileStore>, String>>,
+    /// The heat-brick (octree) cache, opened on first use.
+    bricks: std::sync::OnceLock<Result<Arc<crate::bricks::BrickStore>, String>>,
     /// Pyramids session members may read by key: shared by the owner, or queried by a member by token.
     tiles_shared: Mutex<std::collections::HashSet<String>>,
 }
@@ -109,6 +111,7 @@ impl Core {
             sink: RwLock::new(None),
             progress: Arc::new(Mutex::new(HashMap::new())),
             tiles: std::sync::OnceLock::new(),
+            bricks: std::sync::OnceLock::new(),
             tiles_shared: Mutex::new(std::collections::HashSet::new()),
         }
     }
@@ -798,10 +801,25 @@ impl Core {
             .map_err(|e| anyhow!("the heat-tile cache: {e}"))
     }
 
+    /// The heat-brick store (opened on first use), beside the tiles'.
+    pub fn brick_store(&self) -> Result<Arc<crate::bricks::BrickStore>> {
+        self.bricks
+            .get_or_init(|| {
+                let budget = std::env::var("HEAT3D_BRICK_CACHE_BYTES").ok().and_then(|v| v.parse().ok()).unwrap_or(8u64 << 30);
+                crate::bricks::BrickStore::open(crate::bricks::default_root(), budget).map(Arc::new).map_err(|e| format!("{e:#}"))
+            })
+            .clone()
+            .map_err(|e| anyhow!("the heat-brick cache: {e}"))
+    }
+
     fn heat_tile_query(&self, q: v1::HeatTileQuery, access: Access) -> Result<Body> {
         if q.files.is_empty() && q.dataset == 0 && !q.key.is_empty() {
             if !access.paths && !self.tiles_shared.lock().unwrap().contains(&q.key) {
                 bail!(Denied("a heat pyramid not shared with the session".into()));
+            }
+            if crate::bricks::is_brick_key(&q.key) {
+                let st = self.brick_store()?.status_of(&q.key).ok_or_else(|| anyhow!("no heat bricks {}", q.key))?;
+                return Ok(bricks_of(st));
             }
             let st = self.tile_store()?.status_of(&q.key).ok_or_else(|| anyhow!("no heat pyramid {}", q.key))?;
             return Ok(pyramid_of(st, None, None));
@@ -825,7 +843,15 @@ impl Core {
         if q.x.is_empty() || q.y.is_empty() {
             bail!("heat tiles need the x and y columns");
         }
-        let mut level = if q.leaf_level == 0 { crate::tiles::DEFAULT_LEVEL } else { q.leaf_level.min(crate::tiles::MAX_LEVEL) };
+        if q.bricks && q.z.is_empty() {
+            bail!("heat bricks need the vertical column");
+        }
+        let mut level = match (q.bricks, q.leaf_level) {
+            (false, 0) => crate::tiles::DEFAULT_LEVEL,
+            (false, l) => l.min(crate::tiles::MAX_LEVEL),
+            (true, 0) => crate::bricks::DEFAULT_LEVEL,
+            (true, l) => l.min(crate::bricks::MAX_LEVEL),
+        };
         if !access.paths {
             level = level.min(TILE_LEVEL_REMOTE);
         }
@@ -837,6 +863,22 @@ impl Core {
             map: s.sides.iter().map(|e| ((e.session.clone(), e.round.clone(), e.team.clone()), e.side.clone())).collect(),
         });
         let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides });
+        if q.bricks {
+            let tiles = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None };
+            let query = crate::bricks::BrickQuery { tiles, z: q.z };
+            let store = self.brick_store()?;
+            if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
+                store.cancel(&q.cancel);
+            }
+            if !access.paths && store.build_of(&query.key()).is_none() && store.builds_running() >= TILE_BUILDS_REMOTE {
+                bail!(Denied("more heat-brick builds at once; ask again when one is done".into()));
+            }
+            let st = store.query(query)?;
+            if !access.paths || q.share {
+                self.tiles_shared.lock().unwrap().insert(st.meta.key.clone());
+            }
+            return Ok(bricks_of(st));
+        }
         // The ground under the heat: the vertical column's span (statistics only, no rows read).
         let z = if q.z.is_empty() { None } else { crate::tiles::column_span(&files, &q.z) };
         // The timeline's range: the time column's span, the same way.
@@ -867,7 +909,7 @@ impl Core {
         }
         let cap = if access.paths { TILE_REPLY_OWNER } else { TILE_REPLY_REMOTE };
         let budget = if r.budget_bytes == 0 { cap } else { r.budget_bytes.min(cap) };
-        let got = self.tile_store()?.read(&r.key, &r.tiles, budget)?;
+        let got = if crate::bricks::is_brick_key(&r.key) { self.brick_store()?.read(&r.key, &r.tiles, budget)? } else { self.tile_store()?.read(&r.key, &r.tiles, budget)? };
         Ok(Body::HeatTiles(v1::HeatTiles {
             tiles: got.tiles.iter().map(|(id, b, est)| v1::HeatTile { id: *id, data: Some(out.push(b)), estimate: *est }).collect(),
             empty: got.empty,
@@ -875,6 +917,46 @@ impl Core {
             deferred: got.deferred,
         }))
     }
+}
+
+/// An octree build's state as the protocol says it (a pyramid of bricks).
+fn bricks_of(st: crate::bricks::Status) -> Body {
+    let m = st.meta;
+    Body::HeatPyramid(v1::HeatPyramid {
+        key: m.key,
+        x0: m.x0,
+        y0: m.y0,
+        size: m.size,
+        leaf_level: m.leaf_level,
+        channels: m.channels,
+        channel_names: m.channel_names,
+        other_channel: m.other,
+        bricks: true,
+        z0: m.z0,
+        z_cells: m.z_cells,
+        has_z: m.span.len() == 6,
+        z_min: m.span.get(4).copied().unwrap_or(0.0),
+        z_max: m.span.get(5).copied().unwrap_or(0.0),
+        x_min: m.span.first().copied().unwrap_or(0.0),
+        x_max: m.span.get(1).copied().unwrap_or(0.0),
+        y_min: m.span.get(2).copied().unwrap_or(0.0),
+        y_max: m.span.get(3).copied().unwrap_or(0.0),
+        rows_total: m.rows_total,
+        rows_counted: m.rows_counted,
+        fraction: st.fraction,
+        complete: st.complete,
+        estimate_levels: st.estimate_levels,
+        level_max: m.level_max,
+        how: m.how,
+        delta_base: m.delta_base,
+        groups: m.groups,
+        groups_read: m.groups_read,
+        first_ms: m.first_ms,
+        total_ms: m.total_ms,
+        error: st.error,
+        cached: st.cached,
+        ..Default::default()
+    })
 }
 
 /// A build's state as the protocol says it.
@@ -909,6 +991,7 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f
         total_ms: m.total_ms,
         error: st.error,
         cached: st.cached,
+        ..Default::default()
     })
 }
 

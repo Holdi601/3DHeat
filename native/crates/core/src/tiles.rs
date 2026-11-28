@@ -64,11 +64,11 @@ pub const DEFAULT_LEVEL: u32 = 5;
 /// The first published estimate covers levels 0..ESTIMATE_LEVELS.
 pub const ESTIMATE_LEVELS: u32 = 4;
 /// Share of the row groups read before the estimate is published.
-const SAMPLE_SHARE: usize = 16;
+pub(crate) const SAMPLE_SHARE: usize = 16;
 /// A split's named channels at most; every other value (and null) goes to one more, "other".
 pub const SPLIT_NAMED: usize = 15;
 /// A split's grid and levels stay under this (a channel more is a grid more): past it the leaf is coarser.
-const SPLIT_GRID_BYTES: u64 = 2 << 30;
+pub(crate) const SPLIT_GRID_BYTES: u64 = 2 << 30;
 /// Row groups (of the shuffled order) whose split column names the channels of a split without listed values.
 const DISCOVER_GROUPS: usize = 256;
 /// Time buckets a plain pyramid keeps its rows in (fewer when a split's channels times them pass 255).
@@ -132,7 +132,7 @@ pub struct TileQuery {
     pub time: Option<String>,
 }
 
-fn clause_text(c: &Clause) -> String {
+pub(crate) fn clause_text(c: &Clause) -> String {
     match c {
         Clause::Range { column, min, max } => {
             format!("R\u{1f}{column}\u{1f}{}\u{1f}{}", min.map(|v| v.to_string()).unwrap_or_default(), max.map(|v| v.to_string()).unwrap_or_default())
@@ -148,14 +148,14 @@ fn clause_text(c: &Clause) -> String {
 
 /// The active clauses, one per column (several on a column are ANDed by the
 /// readers; kept in order), sorted so equal filters give equal keys.
-fn canonical(filter: &[Clause]) -> Vec<Clause> {
+pub(crate) fn canonical(filter: &[Clause]) -> Vec<Clause> {
     let mut v = crate::filter::active(filter);
     v.sort_by_key(clause_text);
     v.dedup_by(|a, b| clause_text(a) == clause_text(b));
     v
 }
 
-fn file_stamp(p: &Path) -> String {
+pub(crate) fn file_stamp(p: &Path) -> String {
     let m = std::fs::metadata(p).ok();
     let len = m.as_ref().map(|m| m.len()).unwrap_or(0);
     let t = m
@@ -429,55 +429,55 @@ fn encode_level(cells: &[u32], level: u32, channels: usize, estimate: bool, scal
 
 // ---------------------------------------------------------------- reading the files
 
-struct Source {
-    file: TileFile,
+pub(crate) struct Source {
+    pub(crate) file: TileFile,
 }
 
 /// A file a pyramid reads: Parquet (its row groups and their statistics), or a CSV / ACMI table
 /// read whole and cut into groups of the same kind (`tiletable.rs`).
-enum TileFile {
+pub(crate) enum TileFile {
     Parquet(ParquetFile),
     Table(Arc<TableFile>),
 }
 
 impl TileFile {
-    fn rows(&self) -> u64 {
+    pub(crate) fn rows(&self) -> u64 {
         match self {
             TileFile::Parquet(f) => f.rows(),
             TileFile::Table(t) => t.rows(),
         }
     }
-    fn row_groups(&self) -> usize {
+    pub(crate) fn row_groups(&self) -> usize {
         match self {
             TileFile::Parquet(f) => f.row_groups(),
             TileFile::Table(t) => t.row_groups(),
         }
     }
-    fn group_rows(&self, g: usize) -> u64 {
+    pub(crate) fn group_rows(&self, g: usize) -> u64 {
         match self {
             TileFile::Parquet(f) => f.group_rows(g),
             TileFile::Table(t) => t.group_rows(g),
         }
     }
-    fn group_span(&self, g: usize, name: &str) -> Option<(f64, f64)> {
+    pub(crate) fn group_span(&self, g: usize, name: &str) -> Option<(f64, f64)> {
         match self {
             TileFile::Parquet(f) => f.group_span(g, name),
             TileFile::Table(t) => t.group_span(g, name),
         }
     }
-    fn group_nulls(&self, g: usize, name: &str) -> Option<u64> {
+    pub(crate) fn group_nulls(&self, g: usize, name: &str) -> Option<u64> {
         match self {
             TileFile::Parquet(f) => f.group_nulls(g, name),
             TileFile::Table(t) => t.group_nulls(g, name),
         }
     }
-    fn group_may_match(&self, g: usize, clauses: &[Clause]) -> bool {
+    pub(crate) fn group_may_match(&self, g: usize, clauses: &[Clause]) -> bool {
         match self {
             TileFile::Parquet(f) => f.group_may_match(g, clauses),
             TileFile::Table(t) => t.group_may_match(g, clauses),
         }
     }
-    fn read_group_where(&self, g: usize, specs: &[Spec], clauses: &[Clause]) -> Result<Vec<Out>> {
+    pub(crate) fn read_group_where(&self, g: usize, specs: &[Spec], clauses: &[Clause]) -> Result<Vec<Out>> {
         match self {
             TileFile::Parquet(f) => f.read_group_where(g, specs, clauses),
             TileFile::Table(t) => t.read_group_where(g, specs, clauses),
@@ -487,7 +487,7 @@ impl TileFile {
 
 /// The columns (and kinds) a pyramid of `q` reads, `extra` clauses' too (a delta's base filter):
 /// what a CSV is read for.
-fn wants_of(q: &TileQuery, extra: &[Clause]) -> Vec<(String, Want)> {
+pub(crate) fn wants_of(q: &TileQuery, extra: &[Clause]) -> Vec<(String, Want)> {
     let mut w = vec![(q.x.clone(), Want::Number), (q.y.clone(), Want::Number)];
     if let Some(s) = &q.split {
         w.push((s.column.clone(), Want::Text));
@@ -520,7 +520,7 @@ struct Frame {
 
 /// The files, Parquet as they are, CSV / ACMI as tables of (at least) `wants` (`wide`: the time
 /// column, read at full width).
-fn open_sources(files: &[PathBuf], wants: &[(String, Want)], wide: Option<&str>) -> Result<Vec<Source>> {
+pub(crate) fn open_sources(files: &[PathBuf], wants: &[(String, Want)], wide: Option<&str>) -> Result<Vec<Source>> {
     files
         .par_iter()
         .map(|p| {
@@ -708,7 +708,7 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
 /// Each row's channel under lined-up sides: its (session, round, team) side's named channel,
 /// else its team's own value's (the other channel after the named ones). `rest` holds the
 /// session column then the round column, as `Sides` names them.
-fn side_channels(d: &Sides, names: &[String], team: &Dict, rest: &[Out]) -> Result<Vec<i32>> {
+pub(crate) fn side_channels(d: &Sides, names: &[String], team: &Dict, rest: &[Out]) -> Result<Vec<i32>> {
     let mut at = 0;
     let mut next = || {
         let c = rest.get(at);
@@ -748,7 +748,7 @@ fn side_channels(d: &Sides, names: &[String], team: &Dict, rest: &[Out]) -> Resu
 
 /// A split's named channels when it lists none: its column's most common values
 /// in the rows `clauses` keep of the first groups of `order`, sorted.
-fn discover(sources: &[Source], order: &[(usize, usize)], column: &str, clauses: &[Clause]) -> Result<Vec<String>> {
+pub(crate) fn discover(sources: &[Source], order: &[(usize, usize)], column: &str, clauses: &[Clause]) -> Result<Vec<String>> {
     let spec = [Spec { name: column.to_owned(), kind: Kind::Dict }];
     let counts = order[..order.len().min(DISCOVER_GROUPS)]
         .par_iter()
@@ -783,7 +783,7 @@ fn discover(sources: &[Source], order: &[(usize, usize)], column: &str, clauses:
 }
 
 /// Visit order: a fixed shuffle, so any prefix is a fair sample of the files.
-fn shuffled(mut work: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+pub(crate) fn shuffled(mut work: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     let mut s: u64 = 0x9e37_79b9_7f4a_7c15;
     for i in (1..work.len()).rev() {
         s ^= s << 13;
@@ -795,7 +795,7 @@ fn shuffled(mut work: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
 }
 
 /// Whether a row group's rows can be kept differently by `old` and `new`, on the statistics.
-fn may_differ(src: &Source, g: usize, old: &[Clause], new: &[Clause]) -> bool {
+pub(crate) fn may_differ(src: &Source, g: usize, old: &[Clause], new: &[Clause]) -> bool {
     let by_col = |cs: &[Clause]| -> HashMap<String, Vec<String>> {
         let mut m: HashMap<String, Vec<String>> = HashMap::new();
         for c in cs {
@@ -1231,7 +1231,7 @@ fn bucket_estimate_from(bm: &Meta, pack: &[u8], lo: f64, hi: f64) -> Result<(Has
     Ok((est, levels, level_max, rows))
 }
 
-fn parse_clauses(texts: &[String]) -> Vec<Clause> {
+pub(crate) fn parse_clauses(texts: &[String]) -> Vec<Clause> {
     texts
         .iter()
         .filter_map(|t| {

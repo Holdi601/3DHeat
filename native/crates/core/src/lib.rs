@@ -9,10 +9,12 @@
 //! - `build` and `dataset`: the viewer's whole dataset built here, held for the
 //!   viewer to take by column and the engine by packed chunk;
 //! - `tiles`: heat as a tile pyramid built out of core, cached on disk by filter hash;
+//! - `bricks`: the same in 3D, an octree of 64^3 bricks for the cloud;
 //! - `tracks`: the GPU tracks' keys over every row (the page's `gpuTracks/store.ts`, ported);
 //! - `service`: the protocol (`heat3d-proto`) over any transport.
 
 pub mod acmi;
+pub mod bricks;
 pub mod build;
 pub mod bulk;
 pub mod chunks;
