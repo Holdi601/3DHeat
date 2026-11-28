@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Up to height",
   "heat.display.sliceHint": "Tip: turn on Slice to cut the cloud open.",
   "heat.display.unsupported": "This graphics mode cannot do this. A browser with WebGPU can.",
-  "heat.display.memory": "Paint and cloud grid: {bytes}"
+  "heat.display.memory": "Paint and cloud grid: {bytes}",
+  "heat.display.bricksBuilding": "Building the cloud from every row: {pct}",
+  "heat.display.bricksNoHeight": "This file has no height column, so there is no cloud. The heat stays flat.",
+  "heat.display.bricksNeedGpu": "A cloud of every row needs WebGPU. The heat stays flat here."
 }

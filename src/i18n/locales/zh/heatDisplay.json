@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "到高度",
   "heat.display.sliceHint": "提示：打开切片可以把云切开。",
   "heat.display.unsupported": "这个图形模式做不到。支持 WebGPU 的浏览器可以。",
-  "heat.display.memory": "涂色和云的网格：{bytes}"
+  "heat.display.memory": "涂色和云的网格：{bytes}",
+  "heat.display.bricksBuilding": "正在用所有行构建云：{pct}",
+  "heat.display.bricksNoHeight": "这个文件没有高度列，所以没有云。热度保持平面。",
+  "heat.display.bricksNeedGpu": "所有行的云需要 WebGPU。这里热度保持平面。"
 }

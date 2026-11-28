@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Hasta la altura",
   "heat.display.sliceHint": "Consejo: activa Corte para cortar la nube.",
   "heat.display.unsupported": "Este modo gráfico no puede hacerlo. Un navegador con WebGPU sí puede.",
-  "heat.display.memory": "Cuadrícula de pintura y nube: {bytes}"
+  "heat.display.memory": "Cuadrícula de pintura y nube: {bytes}",
+  "heat.display.bricksBuilding": "Construyendo la nube con todas las filas: {pct}",
+  "heat.display.bricksNoHeight": "Este archivo no tiene columna de altura, así que no hay nube. El calor se queda plano.",
+  "heat.display.bricksNeedGpu": "Una nube de todas las filas necesita WebGPU. Aquí el calor se queda plano."
 }

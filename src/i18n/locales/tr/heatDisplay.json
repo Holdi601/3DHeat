@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Şu yüksekliğe kadar",
   "heat.display.sliceHint": "İpucu: bulutu kesmek için Kesit özelliğini aç.",
   "heat.display.unsupported": "Bu grafik modu bunu yapamaz. WebGPU olan bir tarayıcı yapabilir.",
-  "heat.display.memory": "Boya ve bulut ızgarası: {bytes}"
+  "heat.display.memory": "Boya ve bulut ızgarası: {bytes}",
+  "heat.display.bricksBuilding": "Bulut tüm satırlardan oluşturuluyor: {pct}",
+  "heat.display.bricksNoHeight": "Bu dosyada yükseklik sütunu yok, bu yüzden bulut yok. Isı düz kalır.",
+  "heat.display.bricksNeedGpu": "Tüm satırlardan bir bulut için WebGPU gerekir. Burada ısı düz kalır."
 }

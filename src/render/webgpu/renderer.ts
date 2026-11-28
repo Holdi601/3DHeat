@@ -3481,6 +3481,8 @@ export class WebgpuRenderer implements Renderer {
       world.begin(encoder, wh, kind, rampFlags(params.heat.useCurve, params.heat.smoothRamp));
       if (wh.plan.length > 0) this.binWorld(encoder, params, wh, world, kind, first);
     }
+    // Sums laid elsewhere (the cloud from heat bricks): written a slice a frame, then folded.
+    if (wh.upload) world.uploadStep(wh);
     if (wh.publish) world.publish(wh);
     if (world.folding) world.step(encoder, first());
     const depth = this.mustDepthView();
@@ -3515,6 +3517,20 @@ export class WebgpuRenderer implements Renderer {
     pass.setBindGroup(0, this.cachedBindGroup(`decay:${offset}`, pipeline.getBindGroupLayout(0), () => [{ binding: 0, resource: this.uniforms.binding(offset, 16) }]));
     pass.draw(3);
     pass.end();
+  }
+
+  /** Takes sums laid elsewhere (`WorldHeatDraw.upload`: the cloud from heat bricks). */
+  get worldHeatUpload(): boolean {
+    return true;
+  }
+
+  /** The version of `WorldHeatDraw.upload` last written whole (0: none), and whether one is being written. */
+  get worldHeatUploaded(): number {
+    return this.world?.uploadedVersion ?? 0;
+  }
+
+  get worldHeatUploading(): boolean {
+    return !!this.world?.uploadPending;
   }
 
   /** Whether a paint or cloud field is shown (the engine keeps the sprites until one is). */

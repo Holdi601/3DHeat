@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Do višine",
   "heat.display.sliceHint": "Namig: vklopi Rez, da prerežeš oblak.",
   "heat.display.unsupported": "Ta grafični način tega ne zmore. Brskalnik z WebGPU to zmore.",
-  "heat.display.memory": "Mreža barve in oblaka: {bytes}"
+  "heat.display.memory": "Mreža barve in oblaka: {bytes}",
+  "heat.display.bricksBuilding": "Oblak se gradi iz vseh vrstic: {pct}",
+  "heat.display.bricksNoHeight": "Ta datoteka nima stolpca višine, zato oblaka ni. Toplota ostane ploska.",
+  "heat.display.bricksNeedGpu": "Oblak iz vseh vrstic potrebuje WebGPU. Tu toplota ostane ploska."
 }

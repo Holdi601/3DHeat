@@ -275,6 +275,7 @@ export function startTileHeat(engine: TileEngine, transport: TileTransport, plac
 
 export function stopTileHeat(): void {
   if (!current) return;
+  if (current.from === 'files') void import('../heatBricks/cloud').then((m) => m.stopBrickCloud());
   clearInterval(current.timer);
   if (current.requery?.timer) clearTimeout(current.requery.timer);
   current.unsubscribe?.();
@@ -395,6 +396,20 @@ export async function startPickTileHeat(
   if (current?.src !== src) return true;
   const pick: Pick = { files, mapping, preview, share, split: wantSplit };
   current.pick = pick;
+  // A height column: the cloud from the core's octree of every row too, built once the heat is shown as a cloud.
+  if (q.query.z && q.sv !== undefined && 'setHeatBricks' in engine) {
+    const [{ startBrickCloud }, { heatBrickTransport }] = await Promise.all([import('../heatBricks/cloud'), import('../heatBricks/source')]);
+    if (current?.src !== src) return true;
+    // The cloud's leaf: 1024 cells across where the memory allows (the core gives up levels where not).
+    const bricks = heatBrickTransport(endpoint, { ...q.query, split: '', splitValues: [], splitSides: undefined, leafLevel: 4 });
+    startBrickCloud(
+      engine as unknown as import('../heatBricks/cloud').BrickEngine,
+      bricks,
+      { sx: q.place.sx, sz: q.place.sz, sv: q.sv },
+      () => useStore.getState().heat.display,
+      (on) => useStore.subscribe((s, prev) => s.heat.display !== prev.heat.display && on()),
+    );
+  }
   if (mapping.time) {
     const { clauseOf } = await import('../../data/native/readers');
     if (current?.src !== src) return true;

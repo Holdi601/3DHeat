@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Да вышыні",
   "heat.display.sliceHint": "Парада: уключы Зрэз, каб разрэзаць воблака.",
   "heat.display.unsupported": "Гэты графічны рэжым так не ўмее. Браўзер з WebGPU ўмее.",
-  "heat.display.memory": "Сетка фарбы і воблака: {bytes}"
+  "heat.display.memory": "Сетка фарбы і воблака: {bytes}",
+  "heat.display.bricksBuilding": "Воблака будуецца з усіх радкоў: {pct}",
+  "heat.display.bricksNoHeight": "У гэтым файле няма слупка вышыні, таму воблака няма. Цяпло застаецца плоскім.",
+  "heat.display.bricksNeedGpu": "Воблаку з усіх радкоў патрэбны WebGPU. Тут цяпло застаецца плоскім."
 }

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Kõrguseni",
   "heat.display.sliceHint": "Vihje: lülita Lõige sisse, et pilv lahti lõigata.",
   "heat.display.unsupported": "See graafikarežiim ei oska seda. WebGPU-ga brauser oskab.",
-  "heat.display.memory": "Värvi ja pilve ruudustik: {bytes}"
+  "heat.display.memory": "Värvi ja pilve ruudustik: {bytes}",
+  "heat.display.bricksBuilding": "Pilve ehitatakse kõigist ridadest: {pct}",
+  "heat.display.bricksNoHeight": "Selles failis pole kõrguse veergu, seega pilve pole. Soojus jääb lamedaks.",
+  "heat.display.bricksNeedGpu": "Kõigi ridade pilv vajab WebGPU-d. Siin jääb soojus lamedaks."
 }

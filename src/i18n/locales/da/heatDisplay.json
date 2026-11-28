@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Op til højde",
   "heat.display.sliceHint": "Tip: slå Snit til for at skære skyen op.",
   "heat.display.unsupported": "Denne grafiktilstand kan ikke det. En browser med WebGPU kan.",
-  "heat.display.memory": "Gitter til maling og sky: {bytes}"
+  "heat.display.memory": "Gitter til maling og sky: {bytes}",
+  "heat.display.bricksBuilding": "Skyen bygges af alle rækker: {pct}",
+  "heat.display.bricksNoHeight": "Denne fil har ingen højdekolonne, så der er ingen sky. Varmen forbliver flad.",
+  "heat.display.bricksNeedGpu": "En sky af alle rækker kræver WebGPU. Her forbliver varmen flad."
 }

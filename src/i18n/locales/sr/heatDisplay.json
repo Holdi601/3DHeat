@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "До висине",
   "heat.display.sliceHint": "Савет: укључи Пресек да пресечеш облак.",
   "heat.display.unsupported": "Овај графички режим то не може. Прегледач са WebGPU-ом може.",
-  "heat.display.memory": "Мрежа боје и облака: {bytes}"
+  "heat.display.memory": "Мрежа боје и облака: {bytes}",
+  "heat.display.bricksBuilding": "Облак се гради из свих редова: {pct}",
+  "heat.display.bricksNoHeight": "Ова датотека нема колону висине, па нема облака. Топлота остаје равна.",
+  "heat.display.bricksNeedGpu": "Облак из свих редова тражи WebGPU. Овде топлота остаје равна."
 }

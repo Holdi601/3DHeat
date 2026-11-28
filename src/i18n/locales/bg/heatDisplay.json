@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "До височина",
   "heat.display.sliceHint": "Съвет: включи Срез, за да разрежеш облака.",
   "heat.display.unsupported": "Този графичен режим не може това. Браузър с WebGPU може.",
-  "heat.display.memory": "Решетка за боята и облака: {bytes}"
+  "heat.display.memory": "Решетка за боята и облака: {bytes}",
+  "heat.display.bricksBuilding": "Облакът се изгражда от всички редове: {pct}",
+  "heat.display.bricksNoHeight": "Този файл няма колона за височина, затова няма облак. Топлината остава плоска.",
+  "heat.display.bricksNeedGpu": "Облак от всички редове изисква WebGPU. Тук топлината остава плоска."
 }

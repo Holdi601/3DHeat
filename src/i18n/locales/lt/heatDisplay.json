@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Iki aukščio",
   "heat.display.sliceHint": "Patarimas: įjunk Pjūvis, kad perpjautum debesį.",
   "heat.display.unsupported": "Šis grafikos režimas to negali. Naršyklė su WebGPU gali.",
-  "heat.display.memory": "Dažų ir debesies tinklelis: {bytes}"
+  "heat.display.memory": "Dažų ir debesies tinklelis: {bytes}",
+  "heat.display.bricksBuilding": "Debesis kuriamas iš visų eilučių: {pct}",
+  "heat.display.bricksNoHeight": "Šiame faile nėra aukščio stulpelio, todėl debesies nėra. Šiluma lieka plokščia.",
+  "heat.display.bricksNeedGpu": "Debesiui iš visų eilučių reikia WebGPU. Čia šiluma lieka plokščia."
 }

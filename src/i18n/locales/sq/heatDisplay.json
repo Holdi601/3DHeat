@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Deri në lartësinë",
   "heat.display.sliceHint": "Këshillë: ndiz Prerje për ta prerë renë.",
   "heat.display.unsupported": "Kjo mënyrë grafike nuk e bën dot këtë. Një shfletues me WebGPU e bën.",
-  "heat.display.memory": "Rrjeta e bojës dhe resë: {bytes}"
+  "heat.display.memory": "Rrjeta e bojës dhe resë: {bytes}",
+  "heat.display.bricksBuilding": "Reja po ndërtohet nga të gjitha rreshtat: {pct}",
+  "heat.display.bricksNoHeight": "Ky skedar nuk ka kolonë lartësie, prandaj nuk ka re. Nxehtësia mbetet e sheshtë.",
+  "heat.display.bricksNeedGpu": "Një re nga të gjitha rreshtat kërkon WebGPU. Këtu nxehtësia mbetet e sheshtë."
 }

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Bis Höhe",
   "heat.display.sliceHint": "Tipp: Schalte Schnitt ein, um die Wolke aufzuschneiden.",
   "heat.display.unsupported": "Dieser Grafikmodus kann das nicht. Ein Browser mit WebGPU kann es.",
-  "heat.display.memory": "Raster für Farbe und Wolke: {bytes}"
+  "heat.display.memory": "Raster für Farbe und Wolke: {bytes}",
+  "heat.display.bricksBuilding": "Die Wolke wird aus allen Zeilen gebaut: {pct}",
+  "heat.display.bricksNoHeight": "Diese Datei hat keine Höhenspalte, darum gibt es keine Wolke. Die Hitze bleibt flach.",
+  "heat.display.bricksNeedGpu": "Eine Wolke aus allen Zeilen braucht WebGPU. Hier bleibt die Hitze flach."
 }

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Bis zur Héicht",
   "heat.display.sliceHint": "Tipp: maach Schnëtt un, fir d’Wollek opzeschneiden.",
   "heat.display.unsupported": "Dëse Grafikmodus kann dat net. E Browser mat WebGPU kann et.",
-  "heat.display.memory": "Gitter fir Faarf a Wollek: {bytes}"
+  "heat.display.memory": "Gitter fir Faarf a Wollek: {bytes}",
+  "heat.display.bricksBuilding": "D'Wollek gëtt aus all Zeilen gebaut: {pct}",
+  "heat.display.bricksNoHeight": "Dës Datei huet keng Héichtekolonn, dofir gëtt et keng Wollek. D'Hëtzt bleift flaach.",
+  "heat.display.bricksNeedGpu": "Eng Wollek aus all Zeilen brauch WebGPU. Hei bleift d'Hëtzt flaach."
 }

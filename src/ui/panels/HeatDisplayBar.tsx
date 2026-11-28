@@ -5,6 +5,8 @@ import { Check, Segmented, Slider } from '../controls';
 import { useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
+import { useTileHeat } from '../../render/heatTiles/tileHeat';
+import { useBrickCloud } from '../../render/heatBricks/cloud';
 
 /**
  * How the heat is shown, next to which heat: spots over the view, paint on the level, or a cloud in the air
@@ -18,6 +20,9 @@ export function HeatDisplayBar() {
   const heat = useStore((s) => s.heat);
   const patchHeat = useStore((s) => s.patchHeat);
   const bounds = useStore((s) => s.dataset?.bounds ?? null);
+  // No rows, heat from tiles: the cloud is the core's octree of every row (render/heatBricks/cloud.ts).
+  const tilesAlone = useTileHeat((s) => s.on && s.from === 'files') && !bounds;
+  const bricks = useBrickCloud();
   if (mode === 'team') return null;
   const supported = engine ? engine.worldHeatSupported() : true;
   const off = !supported ? t('heat.display.unsupported') : undefined;
@@ -40,6 +45,17 @@ export function HeatDisplayBar() {
       <div className="hint" style={{ marginTop: 4 }}>
         {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : 'heat.display.spritesHint')}
       </div>
+      {display === 'volume' && tilesAlone && (
+        <div className="hint" style={{ marginTop: 4 }}>
+          {!bricks.possible
+            ? t('heat.display.bricksNoHeight')
+            : engine && !engine.brickCloudSupported()
+              ? t('heat.display.bricksNeedGpu')
+              : bricks.building
+                ? t('heat.display.bricksBuilding', { pct: `${num(Math.round(bricks.fraction * 100))}%` })
+                : null}
+        </div>
+      )}
       {display === 'volume' && rate && (
         <div className="hint" style={{ marginTop: 4, color: 'var(--warm)' }}>
           {t('heat.display.rateNote')}

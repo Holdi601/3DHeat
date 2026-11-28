@@ -324,6 +324,11 @@ export interface WorldHeatDraw {
   sprites?: boolean;
   /** How far the field has faded in over the sprites, 0..1. */
   fade?: number;
+  /**
+   * The sums laid elsewhere (the cloud from heat bricks, heatBricks/cloudGrid.ts), `2 * cells` words: written into
+   * the grid a slice a frame, folded and shown once whole; a new `version` replaces them. No rows are binned then.
+   */
+  upload?: { sums: Uint32Array; version: number };
   /** The cloud's look and cut. */
   volume: {
     opacity: number;

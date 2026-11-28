@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Go dtí an airde",
   "heat.display.sliceHint": "Leid: cas air Slisne chun an scamall a ghearradh.",
   "heat.display.unsupported": "Ní féidir leis an mód grafaice seo é seo a dhéanamh. Is féidir le brabhsálaí le WebGPU.",
-  "heat.display.memory": "Greille na péinte agus an scamaill: {bytes}"
+  "heat.display.memory": "Greille na péinte agus an scamaill: {bytes}",
+  "heat.display.bricksBuilding": "Tá an scamall á thógáil as gach ró: {pct}",
+  "heat.display.bricksNoHeight": "Níl colún airde sa chomhad seo, mar sin níl aon scamall ann. Fanann an teas cothrom.",
+  "heat.display.bricksNeedGpu": "Teastaíonn WebGPU ó scamall de gach ró. Fanann an teas cothrom anseo."
 }

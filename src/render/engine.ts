@@ -97,6 +97,9 @@ import { useInspectStore } from '../state/inspectStore';
 import { effectiveGpuBudget } from './budget';
 import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, type SideCounts, type SplitTable } from './filterTables';
 import { ROW_FADE_MS, type HeatTileSource } from './heatTiles/source';
+import { BrickCloudFrames } from './heatBricks/cloudFrames';
+import type { HeatBrickSource } from './heatBricks/source';
+import { WORLD_SCALE } from './webgpu/worldHeat';
 import { tileChannelWeights, tileSides, type ChannelRules } from './heatTiles/channels';
 import { overallShare } from './rateMap';
 import { ExposureFollower } from './exposureFollow';
@@ -160,7 +163,7 @@ const OBJECTIVE_LINES = 0.8;
 
 export interface LiveReadout {
   /** Surface or volume heat (render/worldHeat.ts): the grid's cells, whether a field is shown, rows added this frame. */
-  worldHeat?: { kind: WorldHeatKind; cells: number; ready: boolean; rows: number } | null;
+  worldHeat?: { kind: WorldHeatKind; cells: number; ready: boolean; rows: number; bricks?: number; brickKey?: string; settled?: boolean } | null;
   playhead: number;
   fps: number;
   frameMs: number;
@@ -527,6 +530,11 @@ export class Engine {
   private frameGain = 1;
   /** Heat from a tile pyramid (Stage 6, `heatTiles/`), when set; `heatTileSeq` counts frames whose tiles waited for uploads. */
   private heatTileSource: HeatTileSource | null = null;
+  /** The cloud from heat bricks (Stage 6, 3D, `heatBricks/`): volume heat with no rows loaded. */
+  private heatBrickSource: HeatBrickSource | null = null;
+  private readonly brickFrames = new BrickCloudFrames();
+  /** The brick sums version whose field was metered (once per octree and grid). */
+  private brickMetered = '';
   private heatTileSeq = 0;
   /** The tile source whose heat was metered for exposure (once, when its first tiles show). */
   private heatTileMetered: object | null = null;
@@ -932,6 +940,22 @@ export class Engine {
 
   heatTiles(): HeatTileSource | null {
     return this.heatTileSource;
+  }
+
+  /** The octree the cloud is drawn from while no rows are loaded (`heatBricks/source.ts`), or none. */
+  setHeatBricks(source: HeatBrickSource | null): void {
+    this.heatBrickSource = source;
+    this.brickMetered = '';
+    this.invalidate(2);
+  }
+
+  heatBricks(): HeatBrickSource | null {
+    return this.heatBrickSource;
+  }
+
+  /** Whether this renderer draws the cloud from heat bricks (it takes sums laid elsewhere). */
+  brickCloudSupported(): boolean {
+    return !!(this.renderer as { worldHeatUpload?: boolean } | null)?.worldHeatUpload;
   }
 
   /** The figures of a dataset built ahead of their first draw, a figure a step (`FigureReplay.warm`). */
@@ -2082,7 +2106,7 @@ export class Engine {
    */
   async autoExpose(): Promise<ExposureResult | null> {
     const renderer = this.renderer;
-    if (!renderer || (!this.dataset && !this.heatTileSource)) return null;
+    if (!renderer || (!this.dataset && !this.heatTileSource && !this.heatBrickSource)) return null;
     // Metering a half-finished estimate would expose for the noise, so give the
     // accumulation a moment to converge first.
     this.forceRenderFrames = Math.max(this.forceRenderFrames, 2);
@@ -2090,7 +2114,7 @@ export class Engine {
     // No field to meter: a read already under way (the follower's) takes the one readback there
     // is. Metered again a couple of frames on, or the load keeps the analytic estimate, which
     // was 3.6x the metered value on the row-ceiling load.
-    if (!samples && (this.dataset || this.heatTileSource) && this.meterRetries++ < 3) {
+    if (!samples && (this.dataset || this.heatTileSource || this.heatBrickSource) && this.meterRetries++ < 3) {
       this.autoExposePending = 2;
       return null;
     }
@@ -4094,7 +4118,10 @@ export class Engine {
     // further this one, so adding to what is there would count it twice.
     const growing = !showAll && tl.window === 'cumulative' && !useLifetime && !lineTrail;
     // Surface or volume heat (render/worldHeat.ts): the rows go into a grid in the world instead of onto the screen.
-    const worldAsked = worldHeatKind(s.heat.display, !!this.dataset, s.mode, raceTab, rateMap, 'worldHeatLimits' in renderer);
+    // No rows but an octree (heat bricks): the cloud from its bricks, on a renderer that takes sums laid elsewhere.
+    const bricksAsked =
+      !this.dataset && !!this.heatBrickSource && s.heat.display === 'volume' && s.mode !== 'team' && !raceTab && !rateMap && !!(renderer as { worldHeatUpload?: boolean }).worldHeatUpload;
+    const worldAsked = worldHeatKind(s.heat.display, !!this.dataset, s.mode, raceTab, rateMap, 'worldHeatLimits' in renderer) ?? (bricksAsked ? 'volume' : null);
     if (!worldAsked && this.worldWasOn) {
       this.worldFrames.clear();
       (renderer as { releaseWorldHeat?: () => void }).releaseWorldHeat?.();
@@ -4899,6 +4926,55 @@ export class Engine {
         this.meterSoon();
       }
       this.live.worldHeat = { kind: worldKind, cells: wf.draw.grid.nx * wf.draw.grid.ny * wf.draw.grid.nz, ready: wf.draw.ready && !r.worldHeatFolding && (r.worldHeatSwaps ?? 1) > 0, rows: wf.draw.plan.reduce((a, p) => a + p.blockCount * SAMPLE_BLOCK, 0) };
+    } else if (worldKind && bricksAsked && this.heatBrickSource) {
+      const sl = s.slice;
+      const r = renderer as { worldHeatFolding?: boolean; worldHeatSwaps?: number; worldHeatUploaded?: number; worldHeatUploading?: boolean };
+      const bf = this.brickFrames.frame(this.heatBrickSource, {
+        radius: h.radius,
+        kernel: { centre: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? this.curveLut : null },
+        kernelKey: [h.centerIntensity, h.edgeIntensity, h.falloff, h.smoothRamp ? 1 : 0, h.useCurve ? curveSig : ''].join(':'),
+        weight: this.frameGain,
+        sumScale: WORLD_SCALE,
+        budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
+        limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
+        cameraPos: this.camPos,
+        now,
+        volume: {
+          opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
+          band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
+          slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
+        },
+      });
+      if (bf) {
+        worldHeat = { ...bf.draw, sprites: worldSprites, fade: worldFade };
+        const up = bf.draw.upload;
+        // Written whole: the copy here goes (the GPU has it).
+        if (up && (r.worldHeatUploaded ?? 0) === up.version) this.heatBrickSource.uploaded(up.version);
+        const busy = bf.busy || !!r.worldHeatUploading || !!r.worldHeatFolding || (!!up && (r.worldHeatUploaded ?? 0) !== up.version);
+        if (busy || worldSprites) {
+          this.invalidate(1);
+          compositeOnly = false;
+        }
+        this.worldBusy = busy || worldSprites;
+        // The first whole field of an octree and grid: the exposure metered once it is shown alone.
+        const meterKey = `${this.heatBrickSource.info?.key}|${bf.draw.gridKey}`;
+        if (!bf.busy && up && this.brickMetered !== meterKey && (r.worldHeatUploaded ?? 0) === up.version && !r.worldHeatFolding) {
+          this.brickMetered = meterKey;
+          this.worldMeterAt = r.worldHeatSwaps ?? 0;
+        }
+        if (this.worldMeterAt > 0 && !worldSprites && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
+          this.worldMeterAt = 0;
+          this.autoExposePending = AUTO_EXPOSE_AFTER_FRAMES;
+          this.autoExposeWaited = 0;
+          this.meterRetries = 0;
+        }
+        const g = bf.draw.grid;
+        this.live.worldHeat = { kind: 'volume', cells: g.nx * g.ny * g.nz, ready: !busy && (r.worldHeatSwaps ?? 0) > 0, rows: bf.rows, bricks: bf.bricks, brickKey: this.heatBrickSource.info?.key, settled: !busy };
+      } else {
+        this.live.worldHeat = null;
+        this.worldBusy = true;
+        this.invalidate(1);
+      }
     } else {
       this.live.worldHeat = null;
       // Asked for but its pipelines still compiling: not converged either.
@@ -5098,7 +5174,7 @@ export class Engine {
     // few of them would expose far too bright).
     const tilesWaiting = !this.dataset && ((renderer as { tilesPending?: boolean }).tilesPending ?? false);
     const dataPending = ((renderer as { dataPending?: boolean }).dataPending ?? false) || tilesWaiting;
-    if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource) && !dataPending) {
+    if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource || this.heatBrickSource) && !dataPending) {
       // Metered once the field holds every row it is going to (the frames a plan takes, the sprite
       // cap's included), or a second past that at most (a playing window never settles): a field
       // of part of the rows was metered at whatever share the cap had reached by then, so the same

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "끝 높이",
   "heat.display.sliceHint": "팁: 슬라이스을(를) 켜면 구름을 잘라 볼 수 있어요.",
   "heat.display.unsupported": "이 그래픽 모드에서는 할 수 없어요. WebGPU가 있는 브라우저에서는 돼요.",
-  "heat.display.memory": "페인트와 구름 격자: {bytes}"
+  "heat.display.memory": "페인트와 구름 격자: {bytes}",
+  "heat.display.bricksBuilding": "모든 행으로 구름을 만드는 중: {pct}",
+  "heat.display.bricksNoHeight": "이 파일에는 높이 열이 없어서 구름이 없습니다. 히트는 평평하게 남습니다.",
+  "heat.display.bricksNeedGpu": "모든 행의 구름에는 WebGPU가 필요합니다. 여기서는 히트가 평평하게 남습니다."
 }

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Magasságig",
   "heat.display.sliceHint": "Tipp: kapcsold be a(z) Szelet lehetőséget a felhő felvágásához.",
   "heat.display.unsupported": "Ez a grafikus mód erre nem képes. Egy WebGPU-s böngésző igen.",
-  "heat.display.memory": "A festék és a felhő rácsa: {bytes}"
+  "heat.display.memory": "A festék és a felhő rácsa: {bytes}",
+  "heat.display.bricksBuilding": "A felhő minden sorból épül: {pct}",
+  "heat.display.bricksNoHeight": "Ebben a fájlban nincs magasság oszlop, ezért nincs felhő. A hő lapos marad.",
+  "heat.display.bricksNeedGpu": "Az összes sor felhőjéhez WebGPU kell. Itt a hő lapos marad."
 }

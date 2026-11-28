@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Līdz augstumam",
   "heat.display.sliceHint": "Padoms: ieslēdz Šķēle, lai pārgrieztu mākoni.",
   "heat.display.unsupported": "Šis grafikas režīms to nespēj. Pārlūks ar WebGPU spēj.",
-  "heat.display.memory": "Krāsas un mākoņa režģis: {bytes}"
+  "heat.display.memory": "Krāsas un mākoņa režģis: {bytes}",
+  "heat.display.bricksBuilding": "Mākonis tiek veidots no visām rindām: {pct}",
+  "heat.display.bricksNoHeight": "Šim failam nav augstuma kolonnas, tāpēc mākoņa nav. Siltums paliek plakans.",
+  "heat.display.bricksNeedGpu": "Mākonim no visām rindām vajag WebGPU. Šeit siltums paliek plakans."
 }

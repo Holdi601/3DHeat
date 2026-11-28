@@ -29,6 +29,8 @@ export const STAMP_MAX_CELLS = 4096;
 export const FOLD_TAPS_PER_FRAME = 96 * 1024 * 1024;
 /** Steps a ray takes through the cloud at most. */
 export const MARCH_STEPS = 256;
+/** Bytes of sums laid elsewhere (`WorldHeatDraw.upload`) written into the grid a frame. */
+export const UPLOAD_BYTES_PER_FRAME = 8 * 1024 * 1024;
 
 /** Bits of `WorldParams.dims.w`. */
 export const W_STAMP = 1;
@@ -797,6 +799,8 @@ export class GpuWorldHeat {
     this.device.queue.writeBuffer(this.edgesAbs, 0, g.yEdges as unknown as BufferSource);
     this.gridKey = d.gridKey;
     this.channels = d.channels;
+    this.uploading = null;
+    this.uploadedVersion = 0;
     this.buildBytes = sumBytes + cells * d.channels * 4 + cells * 8;
     this.generation++;
     return true;
@@ -875,6 +879,38 @@ export class GpuWorldHeat {
 
   /** Published while a fold was under way: folded next. */
   private again: WorldHeatDraw | null = null;
+
+  /** Sums laid elsewhere being written (`WorldHeatDraw.upload`), and the version last written whole. */
+  private uploading: { sums: Uint32Array; version: number; at: number } | null = null;
+  uploadedVersion = 0;
+
+  /**
+   * Sums laid elsewhere (the cloud from heat bricks): written into the grid `UPLOAD_BYTES_PER_FRAME` a frame - a
+   * few hundred megabytes in one write held a frame - then folded and shown as the rows' are. A new version starts
+   * only between folds, so a fold never reads sums half written.
+   */
+  uploadStep(d: WorldHeatDraw): void {
+    const u = d.upload;
+    if (!u || !this.sums) return;
+    if (!this.uploading && u.version !== this.uploadedVersion && !this.fold && u.sums.byteLength === this.sums.size) {
+      this.uploading = { sums: u.sums, version: u.version, at: 0 };
+    }
+    const job = this.uploading;
+    if (!job) return;
+    const n = Math.min(job.sums.byteLength - job.at, UPLOAD_BYTES_PER_FRAME);
+    this.device.queue.writeBuffer(this.sums, job.at, job.sums as unknown as BufferSource, job.at / 4, n / 4);
+    job.at += n;
+    if (job.at >= job.sums.byteLength) {
+      this.uploading = null;
+      this.uploadedVersion = job.version;
+      this.publish(d);
+    }
+  }
+
+  /** Sums laid elsewhere still being written. */
+  get uploadPending(): boolean {
+    return this.uploading !== null;
+  }
 
   /** A fold is under way: frames are wanted until it is done. */
   get folding(): boolean {

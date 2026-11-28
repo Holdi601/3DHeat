@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Do výšky",
   "heat.display.sliceHint": "Tip: zapni Rez a rozrež oblak.",
   "heat.display.unsupported": "Tento grafický režim to nevie. Prehliadač s WebGPU to vie.",
-  "heat.display.memory": "Mriežka farby a oblaku: {bytes}"
+  "heat.display.memory": "Mriežka farby a oblaku: {bytes}",
+  "heat.display.bricksBuilding": "Oblak sa stavia zo všetkých riadkov: {pct}",
+  "heat.display.bricksNoHeight": "Tento súbor nemá stĺpec výšky, takže oblak nebude. Teplo zostane ploché.",
+  "heat.display.bricksNeedGpu": "Oblak zo všetkých riadkov potrebuje WebGPU. Tu teplo zostane ploché."
 }

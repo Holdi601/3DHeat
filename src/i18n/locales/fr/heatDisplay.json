@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Jusqu’à la hauteur",
   "heat.display.sliceHint": "Astuce : active Tranche pour couper le nuage.",
   "heat.display.unsupported": "Ce mode graphique ne peut pas faire ça. Un navigateur avec WebGPU le peut.",
-  "heat.display.memory": "Grille de la peinture et du nuage : {bytes}"
+  "heat.display.memory": "Grille de la peinture et du nuage : {bytes}",
+  "heat.display.bricksBuilding": "Construction du nuage à partir de toutes les lignes : {pct}",
+  "heat.display.bricksNoHeight": "Ce fichier n'a pas de colonne de hauteur, donc pas de nuage. La chaleur reste à plat.",
+  "heat.display.bricksNeedGpu": "Un nuage de toutes les lignes demande WebGPU. Ici, la chaleur reste à plat."
 }

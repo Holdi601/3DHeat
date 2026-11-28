@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Do výšky",
   "heat.display.sliceHint": "Tip: zapni Řez a rozřízni mrak.",
   "heat.display.unsupported": "Tento grafický režim to neumí. Prohlížeč s WebGPU to umí.",
-  "heat.display.memory": "Mřížka barvy a mraku: {bytes}"
+  "heat.display.memory": "Mřížka barvy a mraku: {bytes}",
+  "heat.display.bricksBuilding": "Mrak se staví ze všech řádků: {pct}",
+  "heat.display.bricksNoHeight": "Tento soubor nemá sloupec výšky, takže mrak nebude. Teplo zůstane ploché.",
+  "heat.display.bricksNeedGpu": "Mrak ze všech řádků potřebuje WebGPU. Tady teplo zůstane ploché."
 }

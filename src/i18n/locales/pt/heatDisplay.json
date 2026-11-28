@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Até a altura",
   "heat.display.sliceHint": "Dica: ligue Corte para cortar a nuvem.",
   "heat.display.unsupported": "Este modo gráfico não consegue fazer isso. Um navegador com WebGPU consegue.",
-  "heat.display.memory": "Grade da pintura e da nuvem: {bytes}"
+  "heat.display.memory": "Grade da pintura e da nuvem: {bytes}",
+  "heat.display.bricksBuilding": "A construir a nuvem a partir de todas as linhas: {pct}",
+  "heat.display.bricksNoHeight": "Este ficheiro não tem coluna de altura, por isso não há nuvem. O calor fica plano.",
+  "heat.display.bricksNeedGpu": "Uma nuvem de todas as linhas precisa de WebGPU. Aqui o calor fica plano."
 }

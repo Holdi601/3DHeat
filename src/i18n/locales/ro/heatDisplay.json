@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Până la înălțimea",
   "heat.display.sliceHint": "Sfat: pornește Secțiune ca să tai norul.",
   "heat.display.unsupported": "Acest mod grafic nu poate face asta. Un browser cu WebGPU poate.",
-  "heat.display.memory": "Grila vopselei și a norului: {bytes}"
+  "heat.display.memory": "Grila vopselei și a norului: {bytes}",
+  "heat.display.bricksBuilding": "Norul se construiește din toate rândurile: {pct}",
+  "heat.display.bricksNoHeight": "Acest fișier nu are o coloană de înălțime, deci nu există nor. Căldura rămâne plată.",
+  "heat.display.bricksNeedGpu": "Un nor din toate rândurile are nevoie de WebGPU. Aici căldura rămâne plată."
 }

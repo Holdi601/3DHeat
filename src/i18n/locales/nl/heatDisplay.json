@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Tot hoogte",
   "heat.display.sliceHint": "Tip: zet Doorsnede aan om de wolk open te snijden.",
   "heat.display.unsupported": "Deze grafische modus kan dit niet. Een browser met WebGPU wel.",
-  "heat.display.memory": "Raster voor verf en wolk: {bytes}"
+  "heat.display.memory": "Raster voor verf en wolk: {bytes}",
+  "heat.display.bricksBuilding": "De wolk wordt uit alle rijen gebouwd: {pct}",
+  "heat.display.bricksNoHeight": "Dit bestand heeft geen hoogtekolom, dus er is geen wolk. De hitte blijft plat.",
+  "heat.display.bricksNeedGpu": "Een wolk van alle rijen heeft WebGPU nodig. Hier blijft de hitte plat."
 }

@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "До висоти",
   "heat.display.sliceHint": "Порада: увімкни Зріз, щоб розрізати хмару.",
   "heat.display.unsupported": "Цей графічний режим так не вміє. Браузер із WebGPU вміє.",
-  "heat.display.memory": "Сітка фарби й хмари: {bytes}"
+  "heat.display.memory": "Сітка фарби й хмари: {bytes}",
+  "heat.display.bricksBuilding": "Хмара будується з усіх рядків: {pct}",
+  "heat.display.bricksNoHeight": "У цьому файлі немає стовпця висоти, тому хмари немає. Тепло лишається пласким.",
+  "heat.display.bricksNeedGpu": "Хмарі з усіх рядків потрібен WebGPU. Тут тепло лишається пласким."
 }

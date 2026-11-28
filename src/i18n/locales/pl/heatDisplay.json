@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Do wysokości",
   "heat.display.sliceHint": "Wskazówka: włącz Przekrój, aby przeciąć chmurę.",
   "heat.display.unsupported": "Ten tryb grafiki tego nie potrafi. Przeglądarka z WebGPU potrafi.",
-  "heat.display.memory": "Siatka farby i chmury: {bytes}"
+  "heat.display.memory": "Siatka farby i chmury: {bytes}",
+  "heat.display.bricksBuilding": "Budowanie chmury ze wszystkich wierszy: {pct}",
+  "heat.display.bricksNoHeight": "Ten plik nie ma kolumny wysokości, więc nie ma chmury. Ciepło zostaje płaskie.",
+  "heat.display.bricksNeedGpu": "Chmura ze wszystkich wierszy wymaga WebGPU. Tutaj ciepło zostaje płaskie."
 }

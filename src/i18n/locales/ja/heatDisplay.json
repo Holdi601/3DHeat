@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "この高さまで",
   "heat.display.sliceHint": "ヒント：スライスをオンにすると雲を切って中を見られます。",
   "heat.display.unsupported": "このグラフィックモードではできません。WebGPU対応のブラウザならできます。",
-  "heat.display.memory": "ペイントと雲のグリッド：{bytes}"
+  "heat.display.memory": "ペイントと雲のグリッド：{bytes}",
+  "heat.display.bricksBuilding": "すべての行から雲を作っています: {pct}",
+  "heat.display.bricksNoHeight": "このファイルには高さの列がないので、雲はありません。ヒートは平らなままです。",
+  "heat.display.bricksNeedGpu": "すべての行の雲には WebGPU が必要です。ここではヒートは平らなままです。"
 }

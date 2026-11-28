@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Fino all’altezza",
   "heat.display.sliceHint": "Suggerimento: attiva Sezione per tagliare la nuvola.",
   "heat.display.unsupported": "Questa modalità grafica non può farlo. Un browser con WebGPU sì.",
-  "heat.display.memory": "Griglia di vernice e nuvola: {bytes}"
+  "heat.display.memory": "Griglia di vernice e nuvola: {bytes}",
+  "heat.display.bricksBuilding": "Costruzione della nuvola da tutte le righe: {pct}",
+  "heat.display.bricksNoHeight": "Questo file non ha una colonna di altezza, quindi niente nuvola. Il calore resta piatto.",
+  "heat.display.bricksNeedGpu": "Una nuvola di tutte le righe richiede WebGPU. Qui il calore resta piatto."
 }

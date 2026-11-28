@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Upp till höjd",
   "heat.display.sliceHint": "Tips: slå på Snitt för att skära upp molnet.",
   "heat.display.unsupported": "Det här grafikläget klarar inte det. En webbläsare med WebGPU gör det.",
-  "heat.display.memory": "Rutnät för färg och moln: {bytes}"
+  "heat.display.memory": "Rutnät för färg och moln: {bytes}",
+  "heat.display.bricksBuilding": "Molnet byggs av alla rader: {pct}",
+  "heat.display.bricksNoHeight": "Den här filen har ingen höjdkolumn, så det blir inget moln. Värmen förblir platt.",
+  "heat.display.bricksNeedGpu": "Ett moln av alla rader kräver WebGPU. Här förblir värmen platt."
 }

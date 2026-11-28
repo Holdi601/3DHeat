@@ -20,5 +20,8 @@
   "heat.display.bandHigh": "Έως ύψος",
   "heat.display.sliceHint": "Συμβουλή: άνοιξε το Τομή για να κόψεις το σύννεφο.",
   "heat.display.unsupported": "Αυτή η λειτουργία γραφικών δεν μπορεί να το κάνει. Ένας περιηγητής με WebGPU μπορεί.",
-  "heat.display.memory": "Πλέγμα βαφής και σύννεφου: {bytes}"
+  "heat.display.memory": "Πλέγμα βαφής και σύννεφου: {bytes}",
+  "heat.display.bricksBuilding": "Το σύννεφο χτίζεται από όλες τις γραμμές: {pct}",
+  "heat.display.bricksNoHeight": "Αυτό το αρχείο δεν έχει στήλη ύψους, άρα δεν υπάρχει σύννεφο. Η θερμότητα μένει επίπεδη.",
+  "heat.display.bricksNeedGpu": "Ένα σύννεφο από όλες τις γραμμές χρειάζεται WebGPU. Εδώ η θερμότητα μένει επίπεδη."
 }
