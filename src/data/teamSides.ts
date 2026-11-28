@@ -40,7 +40,7 @@ const DATE = /\d{4}[-_.]\d{2}[-_.]\d{2}/;
 /** Team names that are a side already: a Counter-Strike side, attack or defence, a coalition. */
 const SIDE_NAME = /^(ct|t|counter[- _]?terrorists?|terrorists?|attack(ers?)?|defen[cs]e|defenders?|red|blue)$/i;
 /** A round number column (`breakdown/breakdownRun.ts` reads it so too). */
-const ROUND_COLUMN = /^(round|round.?num(ber)?|round.?index|round.?no)$/i;
+export const ROUND_COLUMN = /^(round|round.?num(ber)?|round.?index|round.?no)$/i;
 
 /** The map a session's name stands for: what comes before its date; the whole name without one. */
 export function mapKeyOf(session: string): string {
@@ -85,6 +85,9 @@ interface Segments {
   seg: Int32Array | null;
   count: number;
   session: Int32Array;
+  /** Each part's round as text (a number's rounded value, a category's label; '' for none), and the round column. */
+  round?: string[];
+  column?: { name: string; numeric: boolean };
 }
 
 function segmentsOf(d: Dataset): Segments {
@@ -96,6 +99,9 @@ function segmentsOf(d: Dataset): Segments {
   const seg = new Int32Array(d.count);
   const ids = new Map<number, number>();
   const sessionOf: number[] = [];
+  const roundOf: string[] = [];
+  const numeric = col.kind !== 'category';
+  const cats = col.kind === 'category' ? col.categories : null;
   let lastKey = NaN;
   let last = -1;
   const data = col.data;
@@ -111,6 +117,7 @@ function segmentsOf(d: Dataset): Segments {
         id = sessionOf.length;
         ids.set(key, id);
         sessionOf.push(s);
+        roundOf.push(!Number.isFinite(v) ? '' : numeric ? String(Math.round(v)) : String(cats?.[v] ?? ''));
       }
       last = id;
     }
@@ -118,7 +125,7 @@ function segmentsOf(d: Dataset): Segments {
   }
   // No match with two rounds: the matches are the parts.
   if (sessionOf.length <= sessions) return whole;
-  return { seg, count: sessionOf.length, session: Int32Array.from(sessionOf) };
+  return { seg, count: sessionOf.length, session: Int32Array.from(sessionOf), round: roundOf, column: { name: col.name, numeric } };
 }
 
 /** The first row (by time) of each person in each part: where they spawned. */
@@ -352,6 +359,69 @@ export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; chec
   const dataset: Dataset = { ...d, teamId: team, teamLabels: labels, ...roster(d, team, labels.length), attrs };
   sessionMaps.set(dataset, maps);
   return { dataset, check };
+}
+
+/**
+ * The line-up as a table the core can split a tile pyramid by (`HeatTileQuery.split_sides`): per lined-up match
+ * (and round) and team of the data, its side (`SIDE_LABELS`). Labels as the data has them: the session's, the
+ * round's (a number's rounded value, a category's label), the team's. Null where nothing is lined up.
+ */
+export interface SideTable {
+  /** The round column the parts are rounds of ('' for whole matches), and whether it is numeric. */
+  round: string;
+  roundNumeric: boolean;
+  sides: { session: string; round: string; team: string; side: string }[];
+}
+
+export function sideTableOf(d: Dataset): SideTable | null {
+  if (!d.teamId || !d.personId) return null;
+  const raw = rawTeams(d);
+  if (!raw) return null;
+  const { swaps, parts, check } = sideSwaps(d, raw.team, raw.labels);
+  if (!check.sessions) return null;
+  const sides: SideTable['sides'] = [];
+  swaps.forEach((s, i) => {
+    if (!s) return;
+    const session = d.sessionId ? (d.sessionLabels[parts.session[i]] ?? '') : '';
+    const round = parts.round?.[i] ?? '';
+    sides.push({ session, round, team: raw.labels[s.a], side: SIDE_LABELS[0] }, { session, round, team: raw.labels[s.b], side: SIDE_LABELS[1] });
+  });
+  return { round: parts.column?.name ?? '', roundNumeric: parts.column?.numeric ?? true, sides };
+}
+
+/**
+ * `d`'s teams by a side table (in place): a row whose session, round and team the table names gets that side, any
+ * other row its team's own label - as the core splits a pyramid by the table. The round from the attribute
+ * `table.round` names. Team labels: the sides first, then every other team some row keeps.
+ */
+export function applySideTable(d: Dataset, table: SideTable): void {
+  if (!d.teamId) return;
+  const key = (s: string, r: string, t: string) => JSON.stringify([s, r, t]);
+  const side = new Map(table.sides.map((e) => [key(e.session, e.round, e.team), e.side]));
+  const col = table.round ? d.attrs.find((a) => a.name === table.round) : undefined;
+  const cats = col?.kind === 'category' ? col.categories : null;
+  const labels: string[] = [...SIDE_LABELS];
+  const at = (l: string) => {
+    const i = labels.indexOf(l);
+    return i >= 0 ? i : labels.push(l) - 1;
+  };
+  const memo = new Map<string, number>();
+  const team = d.teamId;
+  const old = d.teamLabels;
+  for (let r = 0; r < d.count; r++) {
+    const s = d.sessionId ? (d.sessionLabels[d.sessionId[r]] ?? '') : '';
+    const v = col ? col.data[r] : NaN;
+    const round = !col || !Number.isFinite(v) ? '' : cats ? String(cats[v] ?? '') : String(Math.round(v));
+    const t = String(old[team[r]] ?? '');
+    const k = key(s, round, t);
+    let id = memo.get(k);
+    if (id === undefined) {
+      id = at(side.get(k) ?? t);
+      memo.set(k, id);
+    }
+    team[r] = id;
+  }
+  d.teamLabels = labels;
 }
 
 /** The data's own team labels of `d` (before any line-up). */

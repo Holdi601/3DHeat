@@ -20,6 +20,7 @@
 
 import type { ColumnMapping, Dataset } from '../../state/types';
 import type { RowFilterClause } from '../../data/rowFilter';
+import { applySideTable, type SideTable } from '../../data/teamSides';
 import { TILE } from './tileFormat';
 import { ROW_FADE_MS, type HeatTileSource } from './source';
 
@@ -39,6 +40,8 @@ export interface RowWindowPick {
   y: string;
   /** Rows the memory budget takes (the window loads at most this and `WINDOW_MAX_ROWS`). */
   maxRows: number;
+  /** The pyramid's line-up of sides (its split by them): the window's rows get the same, not one of their own. */
+  sides?: SideTable | null;
 }
 
 /** What loads the rows and hands them to the store: the app's loader and store, or a test's. */
@@ -159,13 +162,17 @@ export class RowWindow {
       { column: this.pick.x, kind: 'range', min: u0, max: u1 },
       { column: this.pick.y, kind: 'range', min: v0, max: v1 },
     ];
-    // Positions and groups only: no timeline (the tiles hold every row at once), no tracks.
+    // Positions and groups only: no timeline (the tiles hold every row at once), no tracks. With lined-up sides the
+    // match (and round) too, to give each row its side as the pyramid has it.
+    const sides = this.pick.sides ?? null;
+    const round = sides?.round || null;
     const mapping: ColumnMapping = {
       ...m,
       time: null,
       personId: null,
-      sessionId: null,
-      extra: [],
+      sessionId: sides ? m.sessionId : null,
+      extra: round ? [round] : [],
+      extraNumeric: round ? { [round]: true } : {},
       byHand: [],
       onDemand: [],
       rowFilter: [...(m.rowFilter ?? []), ...window],
@@ -183,6 +190,7 @@ export class RowWindow {
       this.state = 'tiles';
       return;
     }
+    if (sides) applySideTable(ds, sides);
     alignGroups(ds, info.channelNames ?? [], !!info.otherChannel);
     // Before the store: the engine knows these rows for the tiles' when it sees them.
     this.src.window = { rect: r.world, dataset: ds, dir: 'in', t0: -1, done: false };

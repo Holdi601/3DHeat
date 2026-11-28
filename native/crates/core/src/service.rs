@@ -818,7 +818,14 @@ impl Core {
         if !access.paths {
             level = level.min(TILE_LEVEL_REMOTE);
         }
-        let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect() });
+        // Lined-up sides (the viewer's line-up per match and round): rows by their side's channel.
+        let sides = q.split_sides.as_ref().filter(|s| !s.sides.is_empty()).map(|s| crate::tiles::Sides {
+            session: s.session.clone(),
+            round: s.round.clone(),
+            round_numeric: s.round_numeric,
+            map: s.sides.iter().map(|e| ((e.session.clone(), e.round.clone(), e.team.clone()), e.side.clone())).collect(),
+        });
+        let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides });
         // The ground under the heat: the vertical column's span (statistics only, no rows read).
         let z = if q.z.is_empty() { None } else { crate::tiles::column_span(&files, &q.z) };
         let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level };

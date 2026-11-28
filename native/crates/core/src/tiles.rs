@@ -52,6 +52,7 @@ use sha2::{Digest, Sha256};
 
 use crate::filter::Clause;
 use crate::parquet::{Kind, Out, ParquetFile, Spec};
+use crate::table::Dict;
 
 pub const TILE: usize = 256;
 pub const MAGIC: &[u8; 4] = b"H3DT";
@@ -85,6 +86,30 @@ pub fn tile_of(id: u64) -> (u32, u32, u32) {
 pub struct Split {
     pub column: String,
     pub values: Vec<String>,
+    /// Teams lined up by their side of the map per match (and round): see `Sides`.
+    pub sides: Option<Sides>,
+}
+
+/// Each match's (or round's) teams by their side of the map, as the viewer lines them
+/// up (`src/data/teamSides.ts`): a row of `session`, `round` and team goes to the channel
+/// of the side `map` names; a row of no entry to its team's own value, as without.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Sides {
+    /// The session column ("" = one session; its value "").
+    pub session: String,
+    /// The round column ("" = none; its value "").
+    pub round: String,
+    /// The round column is numeric: its value is the rounded number's text.
+    pub round_numeric: bool,
+    /// (session, round, team) -> side.
+    pub map: std::collections::BTreeMap<(String, String, String), String>,
+}
+
+impl Sides {
+    fn text(&self) -> String {
+        let m: Vec<String> = self.map.iter().map(|((s, r, t), v)| format!("{s}\u{1c}{r}\u{1c}{t}\u{1c}{v}")).collect();
+        format!("{}\u{1c}{}\u{1c}{}\u{1c}{}", self.session, self.round, self.round_numeric, m.join("\u{1b}"))
+    }
 }
 
 /// What a pyramid is of.
@@ -137,7 +162,15 @@ impl TileQuery {
     pub fn base(&self) -> String {
         let mut files: Vec<String> = self.files.iter().map(|p| file_stamp(p)).collect();
         files.sort();
-        let split = self.split.as_ref().map(|s| format!("{}\u{1f}{}\u{1f}other", s.column, s.values.join("\u{1e}"))).unwrap_or_default();
+        let split = self
+            .split
+            .as_ref()
+            .map(|s| {
+                // Lined-up sides: hashed, so the key stays short whatever the matches.
+                let sides = s.sides.as_ref().map(|d| format!("\u{1f}sides:{}", Sha256::digest(d.text().as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>())).unwrap_or_default();
+                format!("{}\u{1f}{}\u{1f}other{sides}", s.column, s.values.join("\u{1e}"))
+            })
+            .unwrap_or_default();
         format!("heat-tiles-1\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}", files.join("\u{1e}"), self.x, self.y, split, self.leaf_level)
     }
 
@@ -400,8 +433,17 @@ pub fn column_span(files: &[PathBuf], column: &str) -> Option<(f64, f64)> {
 #[allow(clippy::too_many_arguments)]
 fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>) -> Result<u64> {
     let mut specs = vec![Spec { name: q.x.clone(), kind: Kind::F64 }, Spec { name: q.y.clone(), kind: Kind::F64 }];
+    let sides = q.split.as_ref().and_then(|s| s.sides.as_ref());
     if let Some(s) = &q.split {
         specs.push(Spec { name: s.column.clone(), kind: Kind::Dict });
+    }
+    if let Some(d) = sides {
+        if !d.session.is_empty() {
+            specs.push(Spec { name: d.session.clone(), kind: Kind::Dict });
+        }
+        if !d.round.is_empty() {
+            specs.push(Spec { name: d.round.clone(), kind: if d.round_numeric { Kind::F64 } else { Kind::Dict } });
+        }
     }
     let cols = src.file.read_group_where(g, &specs, clauses)?;
     let (Out::F64(xs), Out::F64(ys)) = (&cols[0], &cols[1]) else { bail!("x/y not numeric") };
@@ -410,6 +452,11 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
             let map = d.labels.iter().map(|l| names.iter().position(|v| v == l).unwrap_or(names.len()) as i32).collect();
             Some((map, &d.ids))
         }
+        _ => None,
+    };
+    // Lined-up sides: each row's channel by its match, round and team (the team's own value where none).
+    let side_channels: Option<Vec<i32>> = match (sides, cols.get(2)) {
+        (Some(d), Some(Out::Dict(team))) => Some(side_channels(d, names, team, &cols[3..])?),
         _ => None,
     };
     let n = frame.n;
@@ -424,15 +471,22 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
         if !(cx >= 0.0 && cy >= 0.0 && cx < n as f64 && cy < n as f64) {
             continue;
         }
-        let c = match &channel {
-            Some((map, ids)) => {
+        let c = match (&side_channels, &channel) {
+            (Some(per_row), _) => {
+                let c = per_row[i];
+                if c < 0 {
+                    continue;
+                }
+                c as usize
+            }
+            (None, Some((map, ids))) => {
                 let c = map[ids[i] as usize];
                 if c < 0 {
                     continue;
                 }
                 c as usize
             }
-            None => 0,
+            (None, None) => 0,
         };
         grid[c * plane + cy as usize * n + cx as usize].fetch_add(sign, Ordering::Relaxed);
         if !mine.is_empty() {
@@ -449,6 +503,47 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
         }
     }
     Ok(counted)
+}
+
+/// Each row's channel under lined-up sides: its (session, round, team) side's named channel,
+/// else its team's own value's (the other channel after the named ones). `rest` holds the
+/// session column then the round column, as `Sides` names them.
+fn side_channels(d: &Sides, names: &[String], team: &Dict, rest: &[Out]) -> Result<Vec<i32>> {
+    let mut at = 0;
+    let mut next = || {
+        let c = rest.get(at);
+        at += 1;
+        c
+    };
+    let session = if d.session.is_empty() { None } else { Some(next().ok_or_else(|| anyhow!("no session column {}", d.session))?) };
+    let round = if d.round.is_empty() { None } else { Some(next().ok_or_else(|| anyhow!("no round column {}", d.round))?) };
+    let label = |c: Option<&Out>, i: usize| -> String {
+        match c {
+            Some(Out::Dict(v)) => v.labels[v.ids[i] as usize].clone(),
+            Some(Out::F64(v)) if v[i].is_finite() => format!("{}", v[i].round() as i64),
+            _ => String::new(),
+        }
+    };
+    let own: Vec<i32> = team.labels.iter().map(|l| names.iter().position(|v| v == l).unwrap_or(names.len()) as i32).collect();
+    let mut memo: HashMap<(String, String, u32), i32> = HashMap::new();
+    let mut out = Vec::with_capacity(team.ids.len());
+    for (i, &t) in team.ids.iter().enumerate() {
+        let key = (label(session, i), label(round, i), t);
+        let c = match memo.get(&key) {
+            Some(&c) => c,
+            None => {
+                let tl = &team.labels[t as usize];
+                let c = match d.map.get(&(key.0.clone(), key.1.clone(), tl.clone())) {
+                    Some(side) => names.iter().position(|v| v == side).unwrap_or(names.len()) as i32,
+                    None => own[t as usize],
+                };
+                memo.insert(key, c);
+                c
+            }
+        };
+        out.push(c);
+    }
+    Ok(out)
 }
 
 /// A split's named channels when it lists none: its column's most common values

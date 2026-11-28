@@ -14,6 +14,7 @@
  */
 
 import { create } from 'zustand';
+import { SIDE_LABELS, type SideTable } from '../../data/teamSides';
 import type { ColumnMapping } from '../../state/types';
 import type { SourcePreview } from '../../data/sourcePreview';
 import { activeClauses } from '../../data/rowFilter';
@@ -203,7 +204,14 @@ export function tilesPossible(native: boolean, preview: SourcePreview | null, ma
  * load's pre-filter; with `split`, a channel per value of the group column (the
  * core finds the values, the rest in an "other" channel).
  */
-export async function pickQuery(files: File[], mapping: ColumnMapping, preview: SourcePreview | null, share: boolean, split = false): Promise<{ query: HeatTileQueryInit; place: TilePlacement; sv?: number } | null> {
+export async function pickQuery(
+  files: File[],
+  mapping: ColumnMapping,
+  preview: SourcePreview | null,
+  share: boolean,
+  split = false,
+  sides: SideTable | null = null,
+): Promise<{ query: HeatTileQueryInit; place: TilePlacement; sv?: number } | null> {
   const p = tilePlacement(mapping, preview);
   if (!p) return null;
   const { nativeRefs } = await import('../../data/native/files');
@@ -219,6 +227,10 @@ export async function pickQuery(files: File[], mapping: ColumnMapping, preview: 
       share,
       z: p.vertical ?? '',
       ...(split && mapping.teamId ? { split: mapping.teamId, splitValues: [] } : {}),
+      // Lined-up sides: channels 1 and 2 by each match's (and round's) side, as the rows' line-up numbers them.
+      ...(split && mapping.teamId && sides
+        ? { splitValues: [...SIDE_LABELS], splitSides: { session: mapping.sessionId ?? '', round: sides.round, roundNumeric: sides.roundNumeric, sides: sides.sides } }
+        : {}),
     },
     place: p.place,
     sv: p.vertical ? p.sv : undefined,
@@ -249,7 +261,9 @@ export async function startPickTileHeat(
     return heatModeFor(s.mode, s.lines);
   };
   const wantSplit = !!mapping.teamId && (split ?? modeWantsSplit(modeNow()));
-  const q = await pickQuery(files, mapping, preview, share, wantSplit);
+  // Split by group with the sides lined up (on by default): the line-up from a sample of the rows first.
+  const sides = wantSplit ? await pickSides(files, mapping, preview) : null;
+  const q = await pickQuery(files, mapping, preview, share, wantSplit, sides);
   if (!q) return false;
   const { coreEndpoint } = await import('../../data/native/core');
   const { heatTileTransport } = await import('./transport');
@@ -262,7 +276,7 @@ export async function startPickTileHeat(
   if (axes && preview) {
     const { loader } = await import('../../data/loader');
     if (current?.src !== src) return true;
-    current.rowWindow = new RowWindow(src, { files, mapping, columns: preview.columns, x: axes.x, y: axes.y, maxRows }, {
+    current.rowWindow = new RowWindow(src, { files, mapping, columns: preview.columns, x: axes.x, y: axes.y, maxRows, sides }, {
       ingest: (f, m, columns, expected) => loader.ingest(f, m, columns, files[0]?.name ?? '', 1, expected),
       dataset: () => useStore.getState().dataset,
       setDataset: (d) => useStore.getState().setDataset(d, { keepView: true }),
@@ -278,6 +292,30 @@ export async function startPickTileHeat(
     });
   }
   return true;
+}
+
+/** Rows of a pick read to line its sides up (`pickSides`): the spawns need each person's first rows, not all. */
+export const SIDES_SAMPLE_ROWS = 2e6;
+
+/**
+ * The pick's line-up (`data/teamSides.ts`), when this viewer lines sides up and the pick has persons and teams: from
+ * every k-th row (about `SIDES_SAMPLE_ROWS`), the columns the spawns need and the round column. Null otherwise, or
+ * where nothing lines up.
+ */
+async function pickSides(files: File[], mapping: ColumnMapping, preview: SourcePreview | null): Promise<SideTable | null> {
+  const { teamSidesSaved, sideTableOf, ROUND_COLUMN } = await import('../../data/teamSides');
+  if (!teamSidesSaved() || !mapping.personId || !mapping.teamId || !preview) return null;
+  const round = preview.columns.find((c) => ROUND_COLUMN.test(c));
+  const total = Math.max(1, preview.rowCount) * files.length;
+  const stride = Math.max(1, Math.ceil(total / SIDES_SAMPLE_ROWS));
+  const m: ColumnMapping = { ...mapping, extra: round ? [round] : [], extraNumeric: round ? { [round]: true } : {}, onDemand: [], byHand: [] };
+  try {
+    const { loader } = await import('../../data/loader');
+    const ds = await loader.ingest(files, m, preview.columns, 'sides', stride, Math.ceil(total / stride));
+    return sideTableOf(ds);
+  } catch {
+    return null;
+  }
 }
 
 /**

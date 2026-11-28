@@ -665,6 +665,26 @@ message HeatTileQuery {
   // value over the files (their statistics): the ground the heat lies on. Not
   // part of the key.
   string z = 11;
+  // With `split`: each match's (and round's) teams by their side of the map, as the
+  // viewer lines them up; part of the key.
+  SplitSides split_sides = 12;
+}
+
+// A row of `session`, `round` and `team` goes to the channel of `side`; a row of no
+// entry to its team's own value. Empty columns: one session, no rounds (value "").
+message SplitSides {
+  string session = 1;
+  string round = 2;
+  // The round column is numeric: its value is the rounded number's text.
+  bool round_numeric = 3;
+  repeated SplitSide sides = 4;
+}
+
+message SplitSide {
+  string session = 1;
+  string round = 2;
+  string team = 3;
+  string side = 4;
 }
 
 message HeatPyramid {

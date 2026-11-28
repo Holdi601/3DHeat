@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
-import { mapKeyOf, shownTeamIndex, sideSwaps, TEAM_RAW, withTeamSides } from './teamSides';
+import { applySideTable, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, withTeamSides } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -129,5 +129,20 @@ describe('team sides', () => {
     const m = teamsBySpawns(many, pts, null)!;
     expect(m.get(1)).toBe(0);
     expect(m.get(2)).toBe(1);
+  });
+
+  it('hands the line-up to a tile pyramid as a table, and the table lines rows up as the dataset does', () => {
+    const d = matches(['1', '2', '1', '2']);
+    const t = sideTableOf(d)!;
+    expect(t.round).toBe('');
+    // A swapped match: the data's 1 is side 2 there.
+    expect(t.sides.filter((e) => e.session === d.sessionLabels[1])).toEqual([
+      { session: d.sessionLabels[1], round: '', team: '2', side: '1' },
+      { session: d.sessionLabels[1], round: '', team: '1', side: '2' },
+    ]);
+    const lined = withTeamSides(d, true)!.dataset;
+    const copy = { ...d, teamId: d.teamId!.slice(), teamLabels: [...d.teamLabels] };
+    applySideTable(copy, t);
+    for (let r = 0; r < d.count; r++) expect(copy.teamLabels[copy.teamId[r]]).toBe(lined.teamLabels[lined.teamId![r]]);
   });
 });

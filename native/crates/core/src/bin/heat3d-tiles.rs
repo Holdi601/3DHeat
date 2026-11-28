@@ -59,7 +59,7 @@ fn main() -> Result<()> {
                 if a == "--set" {
                     filter.push(Clause::Set { column: c.into(), values });
                 } else {
-                    split = Some(Split { column: c.into(), values });
+                    split = Some(Split { column: c.into(), values, sides: None });
                 }
             }
             _ if a.starts_with("--") => bail!("unknown option {a}"),
