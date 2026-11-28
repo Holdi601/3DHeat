@@ -125,8 +125,8 @@ describe('plainInsight', () => {
     });
     curateInsights([z], { mapExtent: 1000, presence: 1000 });
     const p = plainInsight(z, null, false);
-    expect(p.what).toMatch(/33% of all .* \(365 of 1,100\) happened in this area about/);
-    expect(p.compare).toMatch(/Hardly anyone spends time here \(0\.3% of all time\)/);
+    expect(p.what).toMatch(/365 of all 1,100 .* \(33%\) happened in this area about/);
+    expect(p.compare).toMatch(/Hardly anyone stays here \(0\.3% of all time\)/);
     expect(p.why.length).toBeGreaterThan(20);
     expect(p.todo.length).toBeGreaterThan(20);
     expect(p.evidence).toMatch(/Rests on 365 events/);

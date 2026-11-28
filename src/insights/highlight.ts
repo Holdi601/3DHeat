@@ -40,33 +40,45 @@ export function highlightLines(f: FittedPlace, ds: Dataset | null, pulse: number
       seg([f.x + Math.cos(a0) * r, y, f.z + Math.sin(a0) * r], [f.x + Math.cos(a1) * r, y, f.z + Math.sin(a1) * r], c, alpha);
     }
   };
-  ring(f.floor, f.radius, RING, 0.95);
-  ring(f.ceil, f.radius, RING, 0.6);
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const x = f.x + Math.cos(a) * f.radius;
-    const z = f.z + Math.sin(a) * f.radius;
-    seg([x, f.floor, z], [x, f.ceil, z], RING, 0.5);
+  // The outline: the hull of the events where there is one, else a ring; at the floor and the ceiling.
+  const shape = (y: number, scale: number, c: [number, number, number], alpha: number) => {
+    const h = f.hull;
+    if (!h || h.length < 3) return ring(y, f.radius * scale, c, alpha);
+    for (let k = 0; k < h.length; k++) {
+      const p = h[k];
+      const q = h[(k + 1) % h.length];
+      seg([f.x + (p[0] - f.x) * scale, y, f.z + (p[1] - f.z) * scale], [f.x + (q[0] - f.x) * scale, y, f.z + (q[1] - f.z) * scale], c, alpha);
+    }
+  };
+  if (!f.noOutline) {
+    shape(f.floor, 1, RING, 0.95);
+    shape(f.ceil, 1, RING, 0.6);
+    const posts: [number, number][] = f.hull && f.hull.length >= 3 ? f.hull.filter((_, k, h) => k % Math.max(1, Math.floor(h.length / 4)) === 0).slice(0, 6) : [0, 1, 2, 3].map((k) => {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      return [f.x + Math.cos(a) * f.radius, f.z + Math.sin(a) * f.radius];
+    });
+    for (const [x, z] of posts) seg([x, f.floor, z], [x, f.ceil, z], RING, 0.5);
+    const mast = Math.max(f.ceil - f.floor, f.radius * 0.5);
+    seg([f.x, f.floor, f.z], [f.x, f.ceil + mast * 0.5, f.z], RING, 0.9);
+    if (pulse !== null) {
+      // Out from the centre and fading, at mid height.
+      const y = (f.floor + f.ceil) / 2;
+      shape(y, 0.15 + 1.1 * pulse, RING, 0.95 * (1 - pulse));
+    }
   }
-  const mast = Math.max(f.ceil - f.floor, f.radius * 0.5);
-  seg([f.x, f.floor, f.z], [f.x, f.ceil + mast * 0.5, f.z], RING, 0.9);
-  if (pulse !== null) {
-    // Out from the centre and fading, at mid height.
-    const y = (f.floor + f.ceil) / 2;
-    ring(y, f.radius * (0.15 + 1.1 * pulse), RING, 0.95 * (1 - pulse));
-  }
-  if (ds) {
+  const s = Math.max(f.radius * 0.03, 0.15);
+  const cross = (x: number, y: number, z: number) => {
+    seg([x - s, y, z], [x + s, y, z], EVENT, 0.85);
+    seg([x, y, z - s], [x, y, z + s], EVENT, 0.85);
+    seg([x, y - s, z], [x, y + s, z], EVENT, 0.85);
+  };
+  if (f.points) for (const p of f.points.slice(0, MAX_MARKS)) cross(p[0], p[1], p[2]);
+  if (ds && !f.points) {
     const n = Math.min(f.rows.length, MAX_MARKS);
     const step = f.rows.length / Math.max(1, n);
-    const s = Math.max(f.radius * 0.02, 0.15);
     for (let k = 0; k < n; k++) {
       const i = f.rows[Math.floor(k * step)];
-      const x = ds.px[i];
-      const y = ds.py[i];
-      const z = ds.pz[i];
-      seg([x - s, y, z], [x + s, y, z], EVENT, 0.85);
-      seg([x, y, z - s], [x, y, z + s], EVENT, 0.85);
-      seg([x, y - s, z], [x, y + s, z], EVENT, 0.85);
+      cross(ds.px[i], ds.py[i], ds.pz[i]);
     }
   }
   return { data: Float32Array.from(out), count: out.length / 7 };

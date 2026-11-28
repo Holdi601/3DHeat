@@ -32,6 +32,11 @@ export interface CastKill {
   distance: number | null;
   /** The round (segment) it falls in, an index into `CastInput.rounds`. */
   round: number;
+  /** Where the killer was (its kill row), where the data places it. */
+  from?: [number, number, number];
+  /** The killer's and the victim's tracks (person indices), -1 when unknown. */
+  killerTrack?: number;
+  victimTrack?: number;
 }
 
 export interface CastCapture {

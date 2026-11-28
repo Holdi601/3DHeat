@@ -28,6 +28,24 @@ The **Insights** section is in the sidebar of the Heatmap and Match tabs. It has
    Click the open finding's title again to close it and remove the outline.
 4. **Restore filters** puts your filters back. **Copy JSON** copies the whole report.
 
+### The match story
+
+Where the data has kills and deaths, the list starts with the **match story**, counted from the kills and deaths themselves (tag *Counted*):
+
+- **Who won**, and how many vehicles each side lost (*Won by side 1: they lost 26 vehicles, side 2 lost 45.*);
+- **Where the match turned**: the stretch where the gap opened most (*The match turned between 4:27 and 5:29: side 2 lost 10 vehicles there, side 1 only 1.*);
+- **Standout players** and why: the best of each side, with what set them apart - the spot most of their kills came from, a longer range than the match's usual, the vehicle (*3 of them were shot from one spot about 240 m across.*). A player is all of their lives together, not one vehicle;
+- **Spots that paid off** (many kills from there, few losses there) and **traps** (many losses there, little hit back from there), each drawn as the outline of the points it counts;
+- over several matches: how often each side won (*Side 2 won 10 of 17 matches. That is close to even...*), and **vehicles** far above or below the rest in kills a life, driven by several players.
+
+Every story finding has a **Watch it** list: each kill or loss it rests on with its time and who destroyed whom. Click one and the replay plays from five seconds before it, with the camera over the shooter and the target.
+
+### Every number is checked
+
+Before a finding is shown, every number it states is counted again from the rows by separate code, and the finding is left out when a number does not hold, or when it states numbers there is no way to count again. A line under the list says how many were left out. One destruction is one death: War Thunder writes a `death` row and several `dead` rows for one destruction, and the wreck's position rows go on until it is removed; the extra rows count neither as deaths nor as time spent there ([`deaths.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/deaths.ts) `ghostRows`, [`validate.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/validate.ts), [`story.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/story.ts)).
+
+A place as wide as the fighting itself (more than 30% of the area the kills and deaths cover) is left out as saying nothing.
+
 Counting uses the current filters, hidden groups and picked match over the whole time range. When you change the filters afterwards, a note says so; press **Count again**.
 
 The lines at the top of the list (for example the money totals) summarise the whole data before the findings.
@@ -90,7 +108,8 @@ A hot zone where players spend less than 2% of their time is told for what it is
 
 A finding's place comes from the analysis grid. When a finding is clicked, or **Volume here** pressed, its place is fitted to its own events - the rows its filters select (event kinds, team, player) within reach of the place:
 
-- the footprint is re-centred on their median position, with the radius that holds 85% of them (at least half a cell, at most the grid place);
+- the footprint is the tightest shape holding most of them: the outline (convex hull) of the 85% nearest the densest point, grown a little so the edge events are inside, drawn as that shape rather than a circle; **Volume here** makes a prism volume of the same outline;
+- each yellow cross is one of the events the finding counts (the legend under the finding says how many); a wreck's rows and a death said twice are not marked;
 - the height band is their 5th to 95th height percentile with a margin of 15% (at least 1 m), never more than half a metre below the lowest of them, so the volume does not reach into the sky or under the ground.
 
 With fewer than four rows the grid place is kept, a few cells high around its height. The scan runs a few milliseconds at a time between frames ([`fit.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/fit.ts), [`curate.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/curate.ts), [`highlight.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/highlight.ts), [`plain.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/insights/plain.ts)).
@@ -136,7 +155,7 @@ Each paragraph has numbered buttons that show its findings. **Copy text** copies
 
 ![The debrief written by the built-in narrator](assets/img/en/debrief.webp)
 
-The built-in narrator works offline, in your language. The **Lens** selector above it (see [The knowledge lens](knowledge.md)) decides which literature the paragraphs cite.
+The built-in narrator works offline, in your language.
 
 ### External AI
 
@@ -184,9 +203,7 @@ It needs persons and kill/death (or capture) events; an `other`/`victim` column 
 
 ## Knowledge lens
 
-A finding can be read through a **lens** of established knowledge: military doctrine, air and naval combat, urban operations, game design and esports (or *Auto*, chosen by the units in the data). An opened finding then shows the closest **doctrine and literature** entry and a **historical parallel**, with references, and **Lens metrics** computes measures from that literature on the data (Lanchester fits, exchange ratios, force ratios, fields of fire, key terrain, trades, initiative). The debrief and the AI prompt include them. Everything about it: [The knowledge lens](knowledge.md).
-
-The lens metrics also measure how the players behave as a crowd and as a group - alignment and milling, route herding, lanes and trails, crowding, leaders and followers, stragglers, the breaking point under losses, risk after a lost life, streaks, buy agreement and the response to incoming fire - each against its own null model: [Collective behaviour](collective-behaviour.md).
+The findings list no longer shows the knowledge lens: its literature and metrics read as jargon beside the findings. The lens is still described in [The knowledge lens](knowledge.md).
 
 ## Data that makes insights work
 

@@ -17,7 +17,11 @@ import { clearHighlight, showHighlight } from '../../insights/highlight';
 import { droppedLine, plainInsight, sessionUnit } from './plain';
 import { analysisScope, runInsights } from '../../insights/run';
 import { toggledSelection, useInsights } from '../../insights/store';
-import type { Insight, InsightReport } from '../../insights/types';
+import type { Insight, InsightMoment, InsightReport } from '../../insights/types';
+import { matchesOf, pickMatches } from '../../match/matches';
+import { flyTo } from '../replay/replayView';
+import { unitsPerMetre } from '../replay/replayData';
+import { clockText, metresText } from './say';
 import { int, num, t, useLang } from '../../i18n';
 import { useStore } from '../../state/store';
 import { currentScope, scopeKey } from '../../volumes/scope';
@@ -27,7 +31,6 @@ import { Maneuvers } from './Maneuvers';
 import { parseValueColumn } from '../../data/costs/columns';
 import { valueColumnLabel } from '../panels/ValueSection';
 import { Debrief } from './Debrief';
-import { InsightLens, LensMetricsView, LensPicker } from './LensView';
 import { useEngine } from '../EngineContext';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -84,7 +87,7 @@ function pickInsight(ins: Insight, engine: ReturnType<typeof useEngine>) {
   const ds = useStore.getState().dataset;
   showInsight(ins, engine, before, !ins.place || !ds);
   const redraw = () => engine?.invalidate(2);
-  if (!ins.place || !ds) {
+  if ((!ins.place && !ins.moments?.length) || !ds) {
     clearHighlight(redraw);
     return;
   }
@@ -130,7 +133,7 @@ function InsightsBody() {
     ctl.current = c;
     const k = key;
     useInsights.getState().set({ running: true, progress: 0, error: null });
-    runInsights(ds, currentScope(s, 0), s.level, { signal: c.signal, onProgress: (f) => useInsights.getState().set({ progress: f }) })
+    runInsights(ds, currentScope(s, 0), s.level, { signal: c.signal, onProgress: (f) => useInsights.getState().set({ progress: f }), pick: { filters: s.filters, session: s.team.session } })
       .then((report) => {
         clearHighlight(() => engine?.invalidate(2));
         useInsights.getState().set({ report, key: k, running: false, selected: null });
@@ -233,9 +236,8 @@ function InsightsBody() {
             </button>
           )}
           {droppedLine(r) && <div className="hint ins-dropped">{droppedLine(r)}</div>}
+          {!!r.rejected?.length && <div className="hint ins-dropped">{t('insights.left', { n: int(r.rejected.length) })}</div>}
           <Skipped />
-          <LensPicker />
-          <LensMetricsView report={r} />
         </>
       )}
     </div>
@@ -254,7 +256,7 @@ function InsightRow({ ins, report, samples, open, onPick }: { ins: Insight; repo
         </span>
         <span className="ins-text">{text}</span>
         <span className="ins-tags">
-          <span className={`ins-conf ${c.level}`}>{t(`insights.conf.${c.level}`)}</span>
+          {ins.detector === 'story' ? <span className="ins-conf high">{t('insights.counted')}</span> : <span className={`ins-conf ${c.level}`}>{t(`insights.conf.${c.level}`)}</span>}
           <span>{t(`insights.det.${ins.detector}`)}</span>
           {ins.subject.vehicleClass && <span>{labelOf(CANON.vehicleClass, ins.subject.vehicleClass)}</span>}
         </span>
@@ -287,7 +289,14 @@ function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
         </p>
       )}
       <p className="hint">{plain.evidence}</p>
-      <details className="ins-numbers">
+      <p className="hint ins-legend">
+        <span className="ins-cross" aria-hidden>
+          +
+        </span>{' '}
+        {ins.place ? t('insights.legend', { n: int(legendCount(ins)) }) : t('insights.legendNoPlace')}
+      </p>
+      {!!ins.moments?.length && <Moments ins={ins} />}
+      {ins.detector !== 'story' && <details className="ins-numbers">
         <summary>{t('analysis.ins.numbers')}</summary>
       <div>{t('insights.effect', { value: fmtRatio(e.value), raw: fmtRatio(e.raw), lo: fmtRatio(e.lo), hi: fmtRatio(e.hi) })}</div>
       <div>{t('insights.test', { p: fmtP(c.p), q: fmtP(c.q), tests: int(c.tests) })}</div>
@@ -299,7 +308,7 @@ function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
           </div>
         ))}
       </dl>
-      </details>
+      </details>}
       {ins.place && (
         <button onClick={() => volumeFor(ins)} title={t('insights.volumeTitle')}>
           {t('insights.volume')}
@@ -314,7 +323,6 @@ function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
         </button>
         <NoteBadge anchor={`insight:${ins.id}`} />
       </div>
-      {report && <InsightLens ins={ins} report={report} />}
     </div>
   );
 }
@@ -327,5 +335,80 @@ function Skipped() {
     <div className="hint">
       {t('insights.skipped', { list: off.map((d) => `${t(`insights.det.${d.id}`)} (${t(d.skipped ?? '')})`).join('; ') })}
     </div>
+  );
+}
+
+/** The events a finding's crosses mark: its moments, or the count its place rests on. */
+function legendCount(ins: Insight): number {
+  if (ins.moments?.length) return ins.moments.length;
+  const e = ins.evidence;
+  for (const k of ['count', 'deaths', 'kills', 'crossings']) if (typeof e[k] === 'number') return e[k] as number;
+  return 0;
+}
+
+/** Seconds of replay before a moment: enough to see it coming. */
+const LEAD_IN = 5;
+
+/**
+ * Watch one of a finding's kills: its match played, the playhead a few
+ * seconds before it, the camera over the shooter and the target, and play.
+ */
+export function watchMoment(ins: Insight, m: InsightMoment, engine: ReturnType<typeof useEngine>): void {
+  const st = useStore.getState();
+  const d = st.dataset;
+  if (!d) return;
+  if (st.mode !== 'team') {
+    st.setMode('team');
+    window.setTimeout(() => watchMoment(ins, m, engine), 150);
+    return;
+  }
+  const set = matchesOf(d);
+  const id = ins.matchIds?.[m.match];
+  const entry = id !== undefined ? set.entries.find((e) => e.id === id) : undefined;
+  if (entry && set.entries.length > 1) pickMatches(d, [entry.index]);
+  const s = useStore.getState();
+  if (s.timeline.mode === 'all') s.patchTimeline({ mode: 'play', window: 'lifetime' });
+  s.setPlaying(false);
+  s.seek(m.t - LEAD_IN);
+  const a = m.from ?? [m.x, m.y, m.z];
+  const b = m.to ?? [m.x, m.y, m.z];
+  const k = unitsPerMetre(d);
+  const apart = Math.hypot(a[0] - b[0], a[2] - b[2]) / k;
+  if (engine) flyTo(engine, d, { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2 }, Math.max(90, apart * 1.6));
+  // Play once the camera is there.
+  window.setTimeout(() => useStore.getState().setPlaying(true), 900);
+}
+
+/** A match told apart in a list over several: its date and time from its name ("11-23 04:57"), else its number. */
+function matchLabel(ins: Insight, m: InsightMoment): string {
+  const ids = ins.matchIds ?? [];
+  if (ids.length < 2) return '';
+  const d = /\d{4}[-_.](\d{2})[-_.](\d{2})[_ T-](\d{2})[-.:](\d{2})/.exec(ids[m.match] ?? '');
+  return d ? `${d[1]}-${d[2]} ${d[3]}:${d[4]}` : `#${m.match + 1}`;
+}
+
+function momentText(ins: Insight, m: InsightMoment): string {
+  const v = { clock: clockText(m.clock), killer: m.killer, victim: m.victim, dist: m.metres ? metresText(m.metres) : '' };
+  const line = !m.killer ? t('insights.moment.lost', v) : !m.victim ? t('insights.moment.noVictim', v) : t(m.metres && m.metres >= 100 ? 'insights.moment.killFar' : 'insights.moment.kill', v);
+  const match = matchLabel(ins, m);
+  return match ? `${match} · ${line}` : line;
+}
+
+function Moments({ ins }: { ins: Insight }) {
+  const engine = useEngine();
+  const list = ins.moments ?? [];
+  return (
+    <details className="ins-moments" open={list.length <= 12}>
+      <summary>{t('insights.watch', { n: int(list.length) })}</summary>
+      <ul>
+        {list.map((m, i) => (
+          <li key={i}>
+            <button className="link" title={t('insights.watchTitle')} onClick={() => watchMoment(ins, m, engine)}>
+              {momentText(ins, m)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

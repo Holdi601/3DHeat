@@ -47,7 +47,7 @@ export function showInsight(ins: Insight, engine: Framer | null, base: FilterSpe
   st.setFilters([...base.filter((f) => !specs.some((s) => sameSlot(f, s))), ...specs]);
   const p = ins.place;
   if (p && engine && frame) engine.frameAround(p.x, p.y, p.z, Math.max(p.radius * 1.6, p.cell * 2));
-  if (ins.time && ds.time) {
+  if (ins.time && ds.time && ins.detector !== 'story') {
     const ss = ds.sessionStart;
     const s = st.team.session;
     const at = (ss && s >= 0 && s < ss.length ? ss[s] : ds.timeRange[0]) + ins.time.to;
@@ -66,6 +66,9 @@ export async function volumeFor(ins: Insight): Promise<void> {
   const f = await fitInsight(ds, ins);
   if (!f || useStore.getState().dataset !== ds) return;
   const vs = useVolumeStore.getState();
-  const v = vs.add({ kind: 'cylinder', x: f.x, z: f.z, radius: f.radius, floor: f.floor, ceil: f.ceil });
+  // The shape the events take where there is one (a hull), a circle round them otherwise.
+  const v = f.hull && f.hull.length >= 3
+    ? vs.add({ kind: 'prism', points: f.hull.map(([x, z]) => [x, z] as [number, number]), floor: f.floor, ceil: f.ceil })
+    : vs.add({ kind: 'cylinder', x: f.x, z: f.z, radius: f.radius, floor: f.floor, ceil: f.ceil });
   vs.select(v.id);
 }

@@ -145,3 +145,67 @@ export function lastDeadSpan(e: Deaths, p: number): [number, number] | null {
   const b = e.start[p + 1];
   return b > e.start[p] ? [e.from[b - 1], e.to[b - 1]] : null;
 }
+
+/**
+ * Rows that are not what they seem once a unit is dead, marked 1, so a count
+ * of deaths, of time spent or of where people went is not inflated by them:
+ *
+ * - every death row of a dead span after its first: War Thunder writes one
+ *   `death` row and one or more `dead` rows for one destruction (a falling
+ *   aircraft's wreck adds a `dead` row each time it hits something), and both
+ *   say "death" - one destruction counted four or ten times;
+ * - the wreck's own position rows while it is dead (an alive column at 0
+ *   until the game removes it): a wreck is nobody standing there.
+ *
+ * Other rows inside a dead span stay (a kill credited after its shooter died
+ * is still that shooter's kill). Null when nobody dies or the data has no
+ * people. Worked out once a dataset.
+ */
+const ghostCache = new WeakMap<Dataset, Uint8Array | null>();
+
+export function ghostRows(d: Dataset): Uint8Array | null {
+  if (ghostCache.has(d)) return ghostCache.get(d)!;
+  const spans = deathsOf(d);
+  const idx = personRows(d);
+  const time = d.time;
+  if (!spans.any || !idx || !time) {
+    ghostCache.set(d, null);
+    return null;
+  }
+  const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
+  const evIds = ev ? (ev.data as Uint32Array) : null;
+  const isDeath = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
+  const { own, ids } = positionRows(d);
+  const out = new Uint8Array(d.count);
+  let any = false;
+  const persons = spans.start.length - 1;
+  for (let p = 0; p < persons; p++) {
+    const s0 = spans.start[p];
+    const s1 = spans.start[p + 1];
+    if (s1 <= s0) continue;
+    let k = s0;
+    let counted = -1;
+    for (let q = idx.start[p]; q < idx.start[p + 1]; q++) {
+      const r = idx.rows[q];
+      const t = time[r];
+      while (k < s1 && t >= spans.to[k]) k++;
+      if (k >= s1) break;
+      if (t < spans.from[k]) continue;
+      const e = evIds ? evIds[r] : -1;
+      const death = !!(isDeath && e >= 0 && isDeath[e]);
+      if (death) {
+        // The span's first death row is the death; every other one inside it is the same death again.
+        if (counted === k) {
+          out[r] = 1;
+          any = true;
+        } else counted = k;
+      } else if (t > spans.from[k] + SETTLE && (!own || !ids || own[ids[r]])) {
+        out[r] = 1;
+        any = true;
+      }
+    }
+  }
+  const res = any ? out : null;
+  ghostCache.set(d, res);
+  return res;
+}

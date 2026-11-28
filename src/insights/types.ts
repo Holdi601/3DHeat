@@ -12,7 +12,7 @@
 
 import type { LensMetrics } from './lensMetrics';
 
-export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'outcome'] as const;
+export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'outcome', 'story'] as const;
 export type DetectorId = (typeof DETECTORS)[number];
 
 /** What the effect measures. All are ratios: 1 is "like the rest of the map". */
@@ -24,7 +24,9 @@ export type EffectMeasure =
   /** Share of spawns or crossings against the rest. */
   | 'shareRatio'
   /** Odds of winning the round with a factor over the odds without it (`outcome`). */
-  | 'winOddsRatio';
+  | 'winOddsRatio'
+  /** A fact counted from the rows (`story.ts`): no comparison, no test. */
+  | 'count';
 
 export interface InsightEffect {
   measure: EffectMeasure;
@@ -60,6 +62,55 @@ export interface InsightPlace {
   cell: number;
   /** A route's points (flank routes), in order along it. */
   path?: [number, number, number][];
+  /** The ground outline (x, z) of the points it counts, where it is a shape rather than a circle. */
+  hull?: [number, number][];
+}
+
+/**
+ * A number a finding states, with how to count it again from the raw rows
+ * (`validate.ts`): kills (kill rows) or deaths (one a destruction) of some
+ * tracks or a side, in a match, a time and a ground circle; or the matches a
+ * side won.
+ */
+export type InsightClaim =
+  | {
+      what: 'kills' | 'deaths';
+      value: number;
+      /** Person (track) indices; all when absent. */
+      tracks?: number[];
+      /** Team index of the row (the killer's for kills, the one who died for deaths). */
+      team?: number;
+      /** Index into the story's matches; all when absent. */
+      match?: number;
+      from?: number;
+      to?: number;
+      /** x, z, radius, world units: the row's place within it. */
+      circle?: [number, number, number];
+      /** A ground outline (x, z) the row's place lies in. */
+      hull?: [number, number][];
+      /** Kills of the other side only (a team kill is no kill for the side). */
+      againstOther?: boolean;
+      /** Only kills whose victim is seen dying. */
+      victimNamed?: boolean;
+    }
+  | { what: 'wins'; value: number; team: number; matches: number[] };
+
+/** A kill or death a finding rests on: where and when, to watch it in the replay. */
+export interface InsightMoment {
+  /** Dataset time, seconds. */
+  t: number;
+  /** Index into the story's matches. */
+  match: number;
+  /** Seconds into its match. */
+  clock: number;
+  x: number;
+  y: number;
+  z: number;
+  from?: [number, number, number];
+  to?: [number, number, number];
+  killer: string;
+  victim: string;
+  metres: number | null;
 }
 
 /** A filter by names: category values of a column, teams or players. */
@@ -114,6 +165,12 @@ export interface Insight {
   spread?: InsightSpread;
   /** The side that makes most of it, where one does (`team` its name, `share` of the place's events). */
   side?: { team: string; share: number; of: 'kills' | 'deaths' };
+  /** The numbers it states, counted again before it is shown (`validate.ts`). */
+  claims?: InsightClaim[];
+  /** The kills or deaths it rests on, to watch one by one. */
+  moments?: InsightMoment[];
+  /** The match ids the moments' `match` indices name (story findings). */
+  matchIds?: string[];
 }
 
 /** A finding over several matches (or rounds): in how many it holds, and how much one makes. */
@@ -175,6 +232,8 @@ export interface InsightReport {
   values?: InsightValue[];
   detectors: DetectorRun[];
   insights: Insight[];
+  /** Findings whose numbers did not hold when counted again from the rows (`validate.ts`), with what was off. */
+  rejected?: { id: string; kind: string; why: string }[];
   /** Findings that passed their test and were left out as saying nothing, with why (`curate.ts`). */
   dropped?: { id: string; kind: string; reason: string }[];
   /** Where lives start (mid cells with at least 1% of the starts): what explains quiet ground and busy cells there. */

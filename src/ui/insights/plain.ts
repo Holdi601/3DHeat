@@ -64,8 +64,12 @@ export const sessionUnit = (r: InsightReport | null): 'match' | 'round' => r?.da
 function values(ins: Insight, report: InsightReport | null, samples: boolean): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(ins.sentence.params)) out[k] = formatParam(k, v, samples);
+  // An event kind said as what it counts: "deaths", not "Death".
+  const kind = ins.sentence.params.kind;
+  if (typeof kind === 'string' && has(`analysis.ins.kinds.${kind}`)) out.kind = t(`analysis.ins.kinds.${kind}`);
   // A side the data names only by a number: "side 2".
   if (/^\d+$/.test(out.team ?? '')) out.team = t('analysis.ins.sideNo', { n: out.team });
+  if (/^\d+$/.test(out.other ?? '')) out.other = t('analysis.ins.sideNo', { n: out.other });
   const e = ins.evidence;
   const upm = report?.dataset.upm ?? 1;
   const total = report?.baseline.presence ?? 0;
@@ -127,6 +131,9 @@ function ownVariant(ins: Insight): string | null {
 function part(ins: Insight, which: 'what' | 'compare' | 'why' | 'do', v: Record<string, string>): string | null {
   const own = ownVariant(ins);
   const keys = [
+    // The plainer words where there are any (a 12-year-old reads them), before the older ones.
+    !own && ins.variant ? `analysis.ins.v2.${ins.kind}.${ins.variant}.${which}` : '',
+    !own ? `analysis.ins.v2.${ins.kind}.${which}` : '',
     own ? `analysis.ins.${ins.kind}.${own}.${which}` : '',
     ins.variant ? `analysis.ins.${ins.kind}.${ins.variant}.${which}` : '',
     `analysis.ins.${ins.kind}.${which}`,
@@ -152,8 +159,37 @@ export function spreadLine(ins: Insight, report: InsightReport | null): string {
   return t('analysis.ins.spread', { holding: int(s.holding), matches: int(s.matches), top: pctText(Math.max(s.topShare, 0.001)), unit: sessionUnit(report) });
 }
 
+/** A story finding's words: counted facts, so no comparison with a test and no evidence level. */
+function plainStory(ins: Insight, v: Record<string, string>): PlainInsight {
+  const k = `analysis.ins.${ins.kind}`;
+  const e = ins.evidence;
+  const say = (key: string) => (has(key) ? t(key, v) : '');
+  // A count of nothing said as nothing: "lost none there", not "lost only 0".
+  const zeroOf: Record<string, string> = { player: 'deaths', playerMany: 'deaths', spot: 'losses', spotMany: 'losses', trap: 'kills', trapMany: 'kills', turn: 'losses' };
+  const zero = zeroOf[ins.kind.slice('story.'.length)];
+  const none = !!zero && Number(ins.sentence.params[zero] ?? e[zero]) === 0 && has(`${k}.none.what`);
+  const what = none ? say(`${k}.none.what`) : ins.variant && has(`${k}.${ins.variant}.what`) ? say(`${k}.${ins.variant}.what`) : say(`${k}.what`);
+  // The reasons a player stood out, one sentence each, in the order found.
+  const parts = (ins.variant ?? '').split('+').filter(Boolean);
+  const compare = [ins.variant && has(`${k}.${ins.variant}.compare`) ? say(`${k}.${ins.variant}.compare`) : say(`${k}.compare`), ...parts.map((p) => say(`analysis.ins.story.why.${p}`))]
+    .concat(Number(ins.sentence.params.distMetres) > 0 && ins.kind.startsWith('story.spot') ? [say('analysis.ins.story.range')] : [])
+    .concat(Number(ins.sentence.params.distMetres) > 0 && ins.kind.startsWith('story.trap') ? [say('analysis.ins.story.trapRange')] : [])
+    .filter(Boolean)
+    .join(' ');
+  // A sentence may start with a side said as "side 2": its first letter up.
+  const cap = (x: string) => (x ? x.charAt(0).toLocaleUpperCase() + x.slice(1) : x);
+  return {
+    what: cap(what),
+    compare: cap(compare),
+    why: cap(say(`${k}.why`)),
+    todo: cap(say(`${k}.do`)),
+    evidence: t('analysis.ins.story.evidence'),
+  };
+}
+
 export function plainInsight(ins: Insight, report: InsightReport | null, samples: boolean): PlainInsight {
   const v = values(ins, report, samples);
+  if (ins.detector === 'story') return plainStory(ins, v);
   const sentence = insightText(ins, samples);
   // A player's win probability added carries its own comparison in its sentence.
   const compare = ins.kind.startsWith('outcome.player') ? '' : part(ins, 'compare', v) ?? t('analysis.ins.compareGeneric', v);

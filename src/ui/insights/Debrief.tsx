@@ -14,7 +14,7 @@ import type { Insight, InsightReport } from '../../insights/types';
 import { AiSettingsButton } from './AiSettings';
 import { plainInsight } from './plain';
 import { useAiStream } from './useAiStream';
-import { LensPicker, References, useLens } from './LensView';
+import { References } from './LensView';
 
 export function Debrief({ report, onPick }: { report: InsightReport; onPick: (ins: Insight) => void }) {
   const samples = report.dataset.exposure === 'samples';
@@ -23,8 +23,9 @@ export function Debrief({ report, onPick }: { report: InsightReport; onPick: (in
     const p = plainInsight(i, report, samples);
     return `${p.what.replace(/[.!]\s*$/, '')}: ${p.compare}`;
   };
-  const lens = useLens((s) => s.lens);
-  const d = useMemo(() => baseDebrief(report, say, lens), [report, lang(), lens]); // eslint-disable-line react-hooks/exhaustive-deps
+  // No literature paragraphs: beside a match's findings they read as jargon (the user's verdict).
+  const lens = 'auto' as const;
+  const d = useMemo(() => baseDebrief(report, say, false), [report, lang()]); // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(report.insights.map((i) => [i.id, i])), [report]);
   const rank = useMemo(() => new Map([...report.insights].sort((a, b) => b.strength - a.strength).map((i, n) => [i.id, n + 1])), [report]);
   const ai = useAi();
@@ -55,7 +56,6 @@ export function Debrief({ report, onPick }: { report: InsightReport; onPick: (in
 
   return (
     <div className="ins-debrief">
-      <LensPicker />
       {d.paragraphs.map((p, i) => (
         <div key={i} className={p.role ? `ins-p ins-lens-${p.role}` : 'ins-p'}>
           {p.text} {p.cites.map(cite)}

@@ -29,6 +29,8 @@ export interface CastSource {
   span: Map<number, [number, number]>;
   /** When each person (track) is dead: a wreck's rows go on after its death, into the player's next life. */
   deaths?: Deaths;
+  /** Every death in the match, one a destruction, before kills shared by one shot were merged (`victimTrack` set). */
+  losses?: CastKill[];
 }
 
 export interface CastPlayer {
@@ -243,7 +245,10 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
       [x, y, z] = [d.px[dr], d.py[dr], d.pz[dr]];
       victimClass ||= classAt(cls, dr);
     }
-    out.push({ time: t, killer, victim, killerTeam: rowTeam(r), victimTeam: best >= 0 ? rowTeam(deaths[best]) : teamOf(victim, r), killerClass: classAt(cls, r), victimClass, x, y, z, distance, round: roundAt(r) });
+    out.push({
+      time: t, killer, victim, killerTeam: rowTeam(r), victimTeam: best >= 0 ? rowTeam(deaths[best]) : teamOf(victim, r), killerClass: classAt(cls, r), victimClass, x, y, z, distance, round: roundAt(r),
+      from: [d.px[r], d.py[r], d.pz[r]], killerTrack: pid[r], victimTrack: best >= 0 ? pid[deaths[best]] : -1,
+    });
   }
   // Deaths no kill row claimed: still a death (a clutch counts it), its killer from the other column if named.
   deaths.forEach((dr, j) => {
@@ -252,7 +257,7 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
     const killer = otherOf(dr);
     out.push({
       time: time[dr], killer, victim, killerTeam: teamOf(killer, dr), victimTeam: rowTeam(dr), killerClass: '', victimClass: classAt(cls, dr),
-      x: d.px[dr], y: d.py[dr], z: d.pz[dr], distance: null, round: roundAt(dr),
+      x: d.px[dr], y: d.py[dr], z: d.pz[dr], distance: null, round: roundAt(dr), killerTrack: -1, victimTrack: pid[dr],
     });
   });
   out.sort((a, b) => a.round - b.round || a.time - b.time);
@@ -269,6 +274,8 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
     for (let j = i + 1; j < out.length && out[j].time - x.time <= SAME_SHOT; j++) if (out[j].killer === x.killer && isPlayer(out[j].victim)) return false;
     return true;
   });
+  // Every death, also those a shot shared with another (a vehicle's parts): a side's losses count each.
+  const losses = out.filter((x) => (x.victimTrack ?? -1) >= 0);
   out.length = 0;
   out.push(...kept);
   const captures: CastCapture[] = caps.map((r) => {
@@ -278,7 +285,7 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
   // Whether the data names its victims: then a kill credit with nobody seen dying is not a kill on screen.
   const named = out.filter((x) => x.killer >= 0 && x.victim >= 0).length;
   const victimsNamed = named > 0 && named >= 0.5 * kills.length;
-  return { match: m, input: { kills: out, captures, rounds: sortedRounds, victimsNamed }, units, players, span, deaths: deathsOf(d) };
+  return { match: m, input: { kills: out, captures, rounds: sortedRounds, victimsNamed }, units, players, span, deaths: deathsOf(d), losses };
 }
 
 /**

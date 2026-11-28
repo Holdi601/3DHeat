@@ -422,3 +422,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+
+/* A finding's kills or deaths to watch, one a line. */
+.ins-moments ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.ins-moments li button.link {
+  text-align: left;
+  white-space: normal;
+  padding: 2px 0;
+}
+.ins-legend .ins-cross {
+  color: rgb(255, 217, 77);
+  font-weight: 700;
+}

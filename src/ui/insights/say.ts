@@ -8,6 +8,8 @@
 import { CANON } from '../../data/canonical';
 import { int, num, t } from '../../i18n';
 import type { Insight } from '../../insights/types';
+import { unitPrefs } from '../../state/unitsStore';
+import { formatDistance } from '../../units/format';
 import { valueLabel } from '../panels/FilterPanel';
 
 export function labelOf(column: string, value: string): string {
@@ -48,11 +50,29 @@ export function formatParam(name: string, v: number | string, samples: boolean):
     return v;
   }
   if (name === 'ratio') return ratioText(v);
+  // A time into the match as a clock (4:27), a distance in metres in the viewer's unit, to two figures.
+  if (name.endsWith('Clock')) return clockText(v);
+  if (name.endsWith('Metres')) return metresText(v);
   // Points of win probability and their interval: whole points from ten up.
   if (name === 'diff' || name === 'lo' || name === 'hi' || name === 'perRound') return num(v, Math.abs(v) >= 10 ? 0 : 1);
   if (name.endsWith('Pct')) return pctText(v);
   if (name.endsWith('Secs')) return samples && name === 'timeSecs' ? t('insights.samples', { n: int(v) }) : secs(v);
   return Number.isInteger(v) ? int(v) : num(v, 1);
+}
+
+/** Seconds into a match as m:ss. */
+export function clockText(s: number): string {
+  if (!Number.isFinite(s)) return '—';
+  const v = Math.max(0, Math.round(s));
+  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+}
+
+/** Metres to two significant figures in the viewer's unit: "about 250 m", never 252.01 m. */
+export function metresText(m: number): string {
+  if (!(m > 0)) return formatDistance(0, unitPrefs(), 0);
+  const k = Math.pow(10, Math.floor(Math.log10(m)) - 1);
+  const r = Math.round(m / k) * k;
+  return formatDistance(r, unitPrefs(), r < 10 ? 1 : 0);
 }
 
 export function insightText(ins: Insight, samples: boolean): string {
