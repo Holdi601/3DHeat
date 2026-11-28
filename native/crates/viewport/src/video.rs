@@ -18,7 +18,10 @@
 //! (the no-frame-drops rule); late even at the fewest, the members' pictures
 //! get smaller (down to half their size), and only then is a new view refused
 //! (`saturated`). A view following the host (a stream shared by everyone who
-//! follows it) draws the host's own camera in the host's shape. The
+//! follows it) draws the host's own camera in the host's shape; it goes first
+//! and keeps its rate while the governor has any room, so views of their own
+//! lose frames and size before it does. A new view's targets and read-back
+//! buffers are made in one gap and first drawn in the next. The
 //! conversion pipeline compiles on a thread of its own. The
 //! host's present intervals are kept so the streams' cost on its frames can
 //! be told (`host_frames`). `HEAT3D_VIDEO_TRACE` set: a line every 5 s.
@@ -121,6 +124,8 @@ pub struct Videos {
     pipe_building: Option<std::sync::mpsc::Receiver<(wgpu::ComputePipeline, wgpu::BindGroupLayout, wgpu::Buffer)>>,
     poller: Option<Poller>,
     last_present: Option<Instant>,
+    /// When a view was last opened (a late host frame noted in the trace says how long after).
+    opened_at: Option<Instant>,
     intervals: Vec<f32>,
     /// Member views that fit between two host frames while the page draws (the governor).
     allow: f32,
@@ -147,6 +152,7 @@ impl Default for Videos {
             pipe_building: None,
             poller: None,
             last_present: None,
+            opened_at: None,
             intervals: Vec::new(),
             allow: 0.5,
             credit: 0.5,
@@ -172,6 +178,7 @@ const SCALE_MIN: f32 = 0.5;
 
 impl Videos {
     pub fn open(&mut self, id: u64, cam: MemberCamera, seq: u32, sent_ms: f64, fps: u32, sink: VideoSink) {
+        self.opened_at = Some(Instant::now());
         self.close(id);
         self.views.push(View { id, cam, seq, sent_ms, fps: fps.clamp(1, 120), due: Instant::now(), sink, state: ViewState::default(), target: None, slots: Vec::new() });
     }
@@ -233,6 +240,10 @@ impl Videos {
                 s.sort_by(|a, b| a.total_cmp(b));
                 self.nominal = s[s.len() / 2];
             }
+            if dt > 25.0 && self.trace.is_some() {
+                let since = self.opened_at.map(|t| t.elapsed().as_secs_f32() * 1e3).unwrap_or(-1.0);
+                crate::note(&format!("video: host frame {dt:.1} ms (member drawn before it: {}), {since:.0} ms after a view opened", self.drew_since_present));
+            }
             // Late after a member's view was drawn (30 % over its pace: past the page's own jitter,
             // before a frame is missed): fewer views until the host keeps its pace again.
             if self.drew_since_present && self.nominal > 0.0 && dt > self.nominal * LATE {
@@ -275,11 +286,17 @@ impl Videos {
         self.ensure_poller(&r.device);
         let now = Instant::now();
         let mut order: Vec<usize> = (0..self.views.len()).filter(|&i| self.views[i].due <= now).collect();
-        order.sort_by_key(|&i| self.views[i].due);
+        // The host's view shared by its followers first (one picture for many members), then the
+        // most overdue: when the budget is short, views of their own lose frames first.
+        order.sort_by_key(|&i| (!self.views[i].cam.follow_host, self.views[i].due));
         let mut done = 0;
         for i in order {
             if host_active {
-                if self.credit < 1.0 {
+                // The shared view keeps its rate while the governor has any room (it is one picture
+                // for all its followers), at the cost of the views of their own; at the fewest views
+                // a frame it waits its turn like them.
+                let shared = self.views[i].cam.follow_host && self.allow > ALLOW_MIN;
+                if self.credit < 1.0 && !(shared && self.credit > -1.0) {
                     self.held_back += 1;
                     break;
                 }
@@ -360,7 +377,7 @@ impl Videos {
         let mut cam = self.views[i].cam;
         if cam.follow_host {
             // The host's picture, its shape kept within the stream's size.
-            let (hw, hh) = r.last_size;
+            let (hw, hh) = r.host_view_size();
             if hw < 8 || hh < 2 {
                 return false;
             }
@@ -368,7 +385,8 @@ impl Videos {
             cam.width = ((hw as f64 * s) as u32).max(64) / 8 * 8;
             cam.height = ((hh as f64 * s) as u32).max(64) / 2 * 2;
         }
-        if self.scale < 1.0 {
+        // Smaller pictures for views of their own only: the shared view keeps its size.
+        if self.scale < 1.0 && !cam.follow_host {
             cam.width = ((cam.width as f32 * self.scale) as u32).max(64) / 8 * 8;
             cam.height = ((cam.height as f32 * self.scale) as u32).max(64) / 2 * 2;
         }
@@ -446,6 +464,15 @@ impl Videos {
             }
             None => return false,
         };
+        // A new view (or size): its targets and read-back buffers made in this gap, drawn in the
+        // next - the making and the first drawing never land on one host frame together.
+        if r.prepare_member(&mut v.state, &p) {
+            while v.slots.len() < 3 {
+                let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("member read-back"), size: bytes, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                v.slots.push(Slot { buf, busy: Arc::new(AtomicBool::new(false)) });
+            }
+            return true;
+        }
         let t0 = Instant::now();
         let (_, view, nv12, group, _) = v.target.as_ref().unwrap();
         r.draw_member(&mut v.state, &p, view, (w, h));

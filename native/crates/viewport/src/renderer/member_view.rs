@@ -5,8 +5,18 @@
 //! packet, the counters, the read-backs the page waits on) is swapped out for
 //! the member's while it draws and put back after, so the host's view and its
 //! accumulation stay exactly as they were.
+//!
+//! The heat: the page builds the host's heat over several frames (a sampled
+//! base, then running-mean samples, or the tail rows of a growing window, or a
+//! moving average while a window slides), each packet carrying only that
+//! frame's part. A member's camera sees none of the host's buffer, so the
+//! host's parts are kept (`HeatLog`: the base since the last start-over, the
+//! mean samples after it, the tails) and each member's view rebuilds the same
+//! heat for its own camera: the base and the tails at once when it starts or
+//! its camera moved, then the samples it has not taken yet, one a frame.
 
 use super::*;
+use crate::packet::PlanEntry;
 
 /// A member's camera as the video stream hands it over.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,6 +32,80 @@ pub struct MemberCamera {
     /// The host's own camera (a stream shared by members who follow the host): `view` and the
     /// projection are the host's, the picture keeps the host's shape within `width` x `height`.
     pub follow_host: bool,
+}
+
+/// The host's heat as the page built it since its last start-over (`accum`: 0 reset, 1 mean,
+/// 2 moving average, 3 extend): what a member's view needs to build the same for its camera.
+#[derive(Default)]
+pub(crate) struct HeatLog {
+    /// Counts the start-overs (a reset, or a moving-average sample).
+    pub gen: u64,
+    /// The start-over's plan and sample weight; a moving average's latest sample and its alpha.
+    pub base: Option<(Vec<PlanEntry>, f32)>,
+    pub ema_alpha: Option<f32>,
+    /// Moving-average samples since its start.
+    pub ema_seq: u64,
+    /// Running-mean samples after the base.
+    pub means: Vec<(Vec<PlanEntry>, f32)>,
+    /// A growing window's tails after the base, and their weight.
+    pub tails: Vec<PlanEntry>,
+    pub tail_weight: f32,
+}
+
+/// Mean samples kept at most (the page converges in fewer).
+const MAX_MEANS: usize = 64;
+/// Tail blocks a member's frame takes at least.
+const MIN_TAIL_BLOCKS: usize = 256;
+
+impl HeatLog {
+    /// The host's packet `p` drawn: its part of the heat noted.
+    pub fn note(&mut self, p: &Packet) {
+        let accum = p.f(F_ACCUM) as u32;
+        let weight = p.f(F_SAMPLE_WEIGHT);
+        match accum {
+            0 => {
+                self.gen += 1;
+                self.base = Some((p.plan.clone(), weight));
+                self.ema_alpha = None;
+                self.means.clear();
+                self.tails.clear();
+            }
+            1 => {
+                if !p.plan.is_empty() && p.f(F_BLEND_ALPHA) > 0.0 && self.means.len() < MAX_MEANS {
+                    self.means.push((p.plan.clone(), weight));
+                }
+            }
+            2 => {
+                // A sliding window's samples: one start, then each blended in.
+                if self.ema_alpha.is_none() {
+                    self.gen += 1;
+                    self.ema_seq = 0;
+                    self.means.clear();
+                    self.tails.clear();
+                } else {
+                    self.ema_seq += 1;
+                }
+                self.base = Some((p.plan.clone(), weight));
+                self.ema_alpha = Some(p.f(F_BLEND_ALPHA));
+            }
+            3 => {
+                self.tails.extend(p.plan.iter().cloned());
+                self.tail_weight = weight;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How far a member's view has taken the host's heat.
+#[derive(Default, Clone, Copy, PartialEq)]
+struct HeatSeen {
+    gen: u64,
+    means: usize,
+    tails: usize,
+    ema: u64,
+    /// Samples merged into the running mean.
+    n: u32,
 }
 
 /// What a member's view keeps between its frames.
@@ -44,6 +128,12 @@ pub struct ViewState {
     occ_layers: Vec<(wgpu::Texture, wgpu::TextureView)>,
     occ_size: (u32, u32),
     dir_field: Option<crate::heatmodes::Field>,
+    /// The host's heat taken so far, and the camera it was drawn for.
+    seen: HeatSeen,
+    seen_vp: [f32; 16],
+    seen_size: (u32, u32),
+    /// The size its targets were made for (`prepare_member`).
+    prepared: (u32, u32),
 }
 
 impl Default for ViewState {
@@ -65,6 +155,10 @@ impl Default for ViewState {
             occ_layers: Vec::new(),
             occ_size: (0, 0),
             dir_field: None,
+            seen: HeatSeen::default(),
+            seen_vp: [0.0; 16],
+            seen_size: (0, 0),
+            prepared: (0, 0),
         }
     }
 }
@@ -191,16 +285,110 @@ impl Renderer {
         }
     }
 
+    /// The size of the host's view in its page (the canvas, not the window): a shared stream keeps its shape.
+    pub fn host_view_size(&self) -> (u32, u32) {
+        self.last_frame.as_ref().map(|p| (p.f(F_WIDTH) as u32, p.f(F_HEIGHT) as u32)).unwrap_or((0, 0))
+    }
+
+    /// Makes the member's targets for `p` (from `member_packet`) without drawing; false when they
+    /// are made already. Its first frame then costs the host one gap for the making and the next
+    /// for the drawing, never both in one.
+    pub fn prepare_member(&mut self, state: &mut ViewState, p: &Packet) -> bool {
+        let size = ((p.f(F_WIDTH) as u32).max(1), (p.f(F_HEIGHT) as u32).max(1));
+        if state.prepared == size {
+            return false;
+        }
+        self.swap_view(state);
+        let channels = if p.flag(F_TEAM_COLORS) || p.flag(F_RATE_ON) { 4 } else { 1 };
+        self.ensure_targets(size.0, size.1, p.f(F_HEAT_SCALE).max(1e-3), channels);
+        self.swap_view(state);
+        state.prepared = size;
+        true
+    }
+
+    /// The packets that build the host's heat for this member's camera: the base and the tails
+    /// at once when the view starts, its camera or size changed, or the host started over; else
+    /// the next mean sample it has not taken, the new tails, or a moving average's latest sample.
+    fn member_heat(&self, state: &mut ViewState, p: &Packet, size: (u32, u32)) -> Vec<Packet> {
+        let log = &self.heat_log;
+        let Some(f) = p.frame.as_ref() else { return vec![p.clone()] };
+        if p.f(F_MODE) as u32 == 4 || p.flag(F_COMPOSITE_ONLY) {
+            return vec![p.clone()];
+        }
+        let Some((base, base_w)) = log.base.as_ref() else { return vec![p.clone()] };
+        let vp: [f32; 16] = f[F_VIEW_PROJ..F_VIEW_PROJ + 16].try_into().unwrap();
+        let with = |plan: &[PlanEntry], accum: f32, weight: f32, alpha: f32| {
+            let mut q = p.clone();
+            q.plan = plan.to_vec();
+            let fr = q.frame.as_mut().unwrap();
+            fr[F_ACCUM] = accum;
+            fr[F_SAMPLE_WEIGHT] = weight;
+            fr[F_BLEND_ALPHA] = alpha;
+            q
+        };
+        let moved = vp != state.seen_vp || size != state.seen_size;
+        let mut out = Vec::new();
+        // At most a base's worth of tail blocks a frame (the host's own budget for a frame), so a
+        // long-grown window is caught up over a few of the member's frames, not in one.
+        let budget = base.iter().map(|e| e.starts.len()).sum::<usize>().max(MIN_TAIL_BLOCKS);
+        let tails_from = |from: usize| {
+            let mut n = 0;
+            let mut to = from;
+            while to < log.tails.len() && (n == 0 || n + log.tails[to].starts.len() <= budget) {
+                n += log.tails[to].starts.len();
+                to += 1;
+            }
+            to
+        };
+        if moved || state.seen.gen != log.gen || state.seen.n == 0 {
+            // Start over: the base; the tails follow over the next frames.
+            out.push(with(base, 0.0, *base_w, 1.0));
+            state.seen = HeatSeen { gen: log.gen, means: 0, tails: 0, ema: log.ema_seq, n: 1 };
+        } else if let Some(alpha) = log.ema_alpha {
+            // The window slid: its latest sample blended in as strongly as the host's missed ones together.
+            let k = log.ema_seq.saturating_sub(state.seen.ema);
+            if k > 0 {
+                let a = 1.0 - (1.0 - alpha.clamp(0.0, 1.0)).powi(k.min(64) as i32);
+                out.push(with(base, 2.0, *base_w, a));
+                state.seen.ema = log.ema_seq;
+            } else {
+                out.push(with(&[], 1.0, *base_w, 0.0));
+            }
+        } else {
+            if state.seen.means < log.means.len() {
+                let (plan, w) = &log.means[state.seen.means];
+                state.seen.means += 1;
+                state.seen.n += 1;
+                out.push(with(plan, 1.0, *w, 1.0 / state.seen.n as f32));
+            }
+            if state.seen.tails < log.tails.len() {
+                let to = tails_from(state.seen.tails);
+                out.push(with(&log.tails[state.seen.tails..to], 3.0, log.tail_weight, 1.0));
+                state.seen.tails = to;
+            }
+            if out.is_empty() {
+                // Nothing new: the scene again (figures move with the playhead), the heat kept.
+                out.push(with(&[], 1.0, *base_w, 0.0));
+            }
+        }
+        state.seen_vp = vp;
+        state.seen_size = size;
+        out
+    }
+
     /// Draws `p` (from `member_packet`) into `out` with the member's own targets; the host's
     /// state, counters and waiting read-backs are untouched.
     pub fn draw_member(&mut self, state: &mut ViewState, p: &Packet, out: &wgpu::TextureView, size: (u32, u32)) {
+        let packets = self.member_heat(state, p, size);
         self.swap_view(state);
+        self.member_drawing = true;
         // The host's pictures asked for (`capture.rs`) wait for the host's own frame.
         let capture = std::mem::take(&mut self.captures.asks);
         let heat = std::mem::take(&mut self.pending_heat);
         let probe = self.pending_probe.take();
         let stats = std::mem::take(&mut self.stats);
-        self.draw(std::slice::from_ref(p), out, size, false);
+        self.draw(&packets, out, size, false);
+        self.member_drawing = false;
         self.stats = stats;
         self.captures.asks = capture;
         self.pending_heat = heat;

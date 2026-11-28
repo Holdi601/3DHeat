@@ -362,13 +362,15 @@ pub struct Renderer {
     value_cols: (String, String),
     // State carried between packets.
     last_frame: Option<Packet>,
-    /// The size of the host's last frame (a shared stream keeps its shape).
-    pub last_size: (u32, u32),
     curve_dirty: bool,
     binned: bool,
     readbacks: Vec<Readback>,
     /// Pictures asked for and the ring they are read back through (`capture.rs`).
     captures: crate::capture::CaptureRing,
+    /// The host's heat as the page built it, for members' views (`member_view.rs`).
+    pub(crate) heat_log: member_view::HeatLog,
+    /// A member's view is being drawn: the host's heat log is left as it is.
+    pub(crate) member_drawing: bool,
     /// Heat reads asked for: at most `max` values, once packet `after` is drawn, asked when
     /// (`request_heat_after`). Several may wait - the exposure's meter and its follower each read.
     pending_heat: Vec<(usize, u32, Instant, Reply<Option<Vec<f32>>>)>,
@@ -691,11 +693,12 @@ impl Renderer {
             has_time: false,
             value_cols: (String::new(), String::new()),
             last_frame: None,
-            last_size: (0, 0),
             curve_dirty: true,
             binned: false,
             readbacks: Vec::new(),
             captures: Default::default(),
+            heat_log: Default::default(),
+            member_drawing: false,
             pending_heat: Vec::new(),
             pending_probe: None,
             stats,
@@ -1130,6 +1133,9 @@ impl Renderer {
             let channels = if p.flag(F_TEAM_COLORS) || p.flag(F_RATE_ON) { 4 } else { 1 };
             self.ensure_targets(width, height, p.f(F_HEAT_SCALE).max(1e-3), channels);
             if !p.flag(F_COMPOSITE_ONLY) {
+                if !self.member_drawing && p.f(F_MODE) as u32 != 4 {
+                    self.heat_log.note(p);
+                }
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
                 self.structure_depth(&mut encoder, p);
                 self.peel_layers(&mut encoder, p);
@@ -1190,7 +1196,6 @@ impl Renderer {
         self.queue.submit(Some(encoder.finish()));
         self.map_readbacks();
         self.last_frame = Some(p);
-        self.last_size = out_size;
         let now = Instant::now();
         self.stats.cpu.push((now - t0).as_secs_f32() * 1e3);
         self.stats.frames += 1;

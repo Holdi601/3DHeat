@@ -31,7 +31,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -162,6 +162,70 @@ try {
   const base = await hostOrbit(secs);
   result.baseline = { page: stats(base.page, 30), present: stats(base.present, 30) };
 
+  /**
+   * The host's own picture against a follower's video of it (the same camera), both cut to 192 px
+   * wide: mean difference per channel (0-255) and the share of heat-coloured pixels in each; an own
+   * view's share too. The host stands still for it (the orbit is over).
+   */
+  const SMALL = 192;
+  const heatShare = (px) => {
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 60 && Math.max(r, g, b) > 90) n++;
+    }
+    return n / (px.length / 4);
+  };
+  const compare = async (follower, own) => {
+    await sleep(2500);
+    const host = await page.evaluate(async (w) => {
+      const f = await globalThis.__3dheat_engine.renderer.captureFrame?.();
+      if (!f) return null;
+      const big = new OffscreenCanvas(f.width, f.height);
+      big.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(f.rgba.buffer, f.rgba.byteOffset, f.rgba.length), f.width, f.height), 0, 0);
+      const h = Math.round((w * f.height) / f.width);
+      const c = new OffscreenCanvas(w, h);
+      c.getContext('2d').drawImage(big, 0, 0, w, h);
+      const px = Array.from(c.getContext('2d').getImageData(0, 0, w, h).data);
+      const blob = await big.convertToBlob({ type: 'image/png' });
+      const png = Array.from(new Uint8Array(await blob.arrayBuffer()));
+      return { w, h, px, png, size: [f.width, f.height] };
+    }, SMALL);
+    const grab = (p, w) =>
+      p.evaluate(async (w) => {
+        const v = document.querySelector('video.session-video');
+        if (!v || !v.videoWidth) return null;
+        const h = Math.round((w * v.videoHeight) / v.videoWidth);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        const px = Array.from(c.getContext('2d').getImageData(0, 0, w, h).data);
+        const big = document.createElement('canvas');
+        big.width = v.videoWidth;
+        big.height = v.videoHeight;
+        big.getContext('2d').drawImage(v, 0, 0);
+        const png = Array.from(new Uint8Array(await (await new Promise((r) => big.toBlob(r, 'image/png'))).arrayBuffer()));
+        return { w, h, px, png, size: [v.videoWidth, v.videoHeight] };
+      }, w);
+    const fol = await grab(follower, SMALL);
+    const mine = await grab(own, SMALL);
+    const out = { hostSize: host?.size, followerSize: fol?.size };
+    if (screens) {
+      mkdirSync(screens, { recursive: true });
+      if (host) writeFileSync(join(screens, 'host-capture.png'), Buffer.from(host.png));
+      if (fol) writeFileSync(join(screens, 'follower-frame.png'), Buffer.from(fol.png));
+      if (mine) writeFileSync(join(screens, 'own-frame.png'), Buffer.from(mine.png));
+    }
+    if (host && fol && host.h === fol.h) {
+      let d = 0;
+      for (let i = 0; i < host.px.length; i += 4) for (let k = 0; k < 3; k++) d += Math.abs(host.px[i + k] - fol.px[i + k]);
+      out.meanDiff = +(d / ((host.px.length / 4) * 3)).toFixed(2);
+    } else out.meanDiff = null;
+    out.heatShare = { host: host && +heatShare(host.px).toFixed(4), follower: fol && +heatShare(fol.px).toFixed(4), own: mine && +heatShare(mine.px).toFixed(4) };
+    return out;
+  };
+
   const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu'] });
   members = browser;
   if (shared > 0) {
@@ -186,11 +250,14 @@ try {
       await p.evaluate(({ port, pw, i }) => globalThis.__heat3dSession.client.join({ url: `http://127.0.0.1:${port}`, name: `m${i}`, password: pw }), { port: PORT, pw: PW, i });
       await p.waitForFunction(() => globalThis.__heat3dSession.store.getState().state === 'joined', null, { timeout: 30_000 });
       await p.evaluate((follower) => {
+        const s = globalThis.__heat3dSession.store;
         if (follower) {
           // Follows the host: the shared stream of the host's view.
-          const s = globalThis.__heat3dSession.store;
           const h = s.getState().members.find((m) => m.role === 'host');
-          if (h) s.setState({ followPeer: h.id });
+          if (h) s.setState({ followPeer: h.id, followSource: 'peer' });
+        } else {
+          // A view of its own: the session's camera sync (on by default) off.
+          s.setState({ sync: { ...s.getState().sync, camera: false }, followPeer: null, followSource: null });
         }
         const e = globalThis.__heat3dVideo.client.view();
         e.camera.setOrientationDegrees(30, -40);
@@ -260,6 +327,7 @@ try {
     );
     const orbit = await hostOrbit(secs);
     const got = await Promise.all(turning);
+    if (run.shared > 0) result.compare = await compare(pages[pages.length - 1], pages[0]);
     result.runs.push({
       members: n,
       own: run.own,
