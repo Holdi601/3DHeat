@@ -133,21 +133,26 @@ try {
       const firstView = { firstTileMs: src.stats.firstTileMs, settledMs: settled, bytes: src.stats.bytes, tiles: src.stats.tiles, saturation: exposure };
       // Orbit and dolly in: the LOD rings change, tiles stream in.
       const dts = [];
+      const spikes = [];
       let last = performance.now();
       const until = last + seconds * 1000;
       for (let k = 0; performance.now() < until; k++) {
         eng.camera.setOrientationDegrees(eng.camera.yawDegrees + 0.4, Math.max(-80, Math.min(-15, eng.camera.pitchDegrees + Math.sin(k / 60) * 0.3)));
         if (k % 2 === 0) eng.frameAround(cx + Math.sin(k / 200) * info.size * 0.2, 0, cz, info.size * (0.5 - 0.4 * Math.min(1, k / 400)));
+        const b0 = src.stats.bytes;
+        const t0f = src.stats.tiles;
         await new Promise((r) => requestAnimationFrame(r));
         const now = performance.now();
         dts.push(now - last);
+        // A frame over 25 ms: what came with it (tiles arrived, the LOD's count changed).
+        if (now - last > 25 && k >= 30) spikes.push({ k, ms: Math.round(now - last), bytes: src.stats.bytes - b0, tiles: src.stats.tiles - t0f, engineMs: Math.round((eng.live.frameMs ?? 0) * 10) / 10 });
         last = now;
       }
       const s = dts.slice(30).sort((a, b) => a - b);
       const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
       return {
         firstView,
-        motion: { frames: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], over25: s.filter((v) => v > 25).length },
+        motion: { frames: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], over25: s.filter((v) => v > 25).length, spikes },
         after: { bytes: src.stats.bytes, tiles: src.stats.tiles, requests: src.stats.requests, cached: src.cachedTiles() },
         renderer: eng.rendererInfo?.()?.gpuName ?? null,
       };

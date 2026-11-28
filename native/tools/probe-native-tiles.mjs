@@ -183,13 +183,18 @@ async function run(backend) {
       const eng = globalThis.__3dheat_engine;
       if (eng.renderer.times) await eng.renderer.times();
       const dts = [];
+      const spikes = [];
+      const src = eng.heatTiles();
       let last = performance.now();
       const until = last + secs * 1000;
-      while (performance.now() < until) {
+      for (let k = 0; performance.now() < until; k++) {
         eng.camera.setOrientationDegrees(eng.camera.yawDegrees + 0.4, eng.camera.pitchDegrees);
+        const b0 = src?.stats.bytes ?? 0;
         await new Promise((r) => requestAnimationFrame(r));
         const now = performance.now();
         dts.push(now - last);
+        // A frame over 25 ms: when in the orbit, and whether tiles came with it.
+        if (now - last > 25) spikes.push({ k, ms: Math.round(now - last), bytes: (src?.stats.bytes ?? 0) - b0 });
         last = now;
       }
       const native = eng.renderer.times ? await eng.renderer.times() : null;
@@ -198,7 +203,7 @@ async function run(backend) {
         const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
         return s.length ? { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], over25: s.filter((x) => x > 25).length } : null;
       };
-      return { page: stats(dts), present: native ? stats(native.intervals) : null };
+      return { page: stats(dts), present: native ? stats(native.intervals) : null, spikes };
     }, secs);
     const vl = existsSync(vlog) ? readFileSync(vlog, 'utf8').trim() : '';
     return { backend, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
@@ -219,6 +224,7 @@ for (const b of backends) {
   console.log(`  tiles ${JSON.stringify(r.state.tiles)} snap ${JSON.stringify(r.state.snap)}; lit ${r.lit == null ? '-' : (r.lit * 100).toFixed(1) + '%'}`);
   const fr = r.frames;
   console.log(`  frames page p50/p99/max ${f1(fr.page?.p50)}/${f1(fr.page?.p99)}/${f1(fr.page?.max)} ms (${fr.page?.over25} over 25)` + (fr.present ? `; presents ${f1(fr.present.p50)}/${f1(fr.present.p99)}/${f1(fr.present.max)} (${fr.present.over25} over 25 of ${fr.present.n})` : ''));
+  if (fr.spikes?.length) console.log(`  page frames over 25 ms (k = frame of the orbit): ${JSON.stringify(fr.spikes)}`);
   if (r.errors.length) console.log(`  page errors: ${r.errors.join(' | ')}`);
   if (r.viewportLog) console.log(`  viewport log: ${r.viewportLog}`);
 }
