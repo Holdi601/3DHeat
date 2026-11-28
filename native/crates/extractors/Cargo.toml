@@ -37,3 +37,8 @@ path = "testbins/fake-extractor.rs"
 [[example]]
 name = "serve-fake"
 path = "testbins/serve-fake.rs"
+
+# The same route with a manager as the app makes it, against real GitHub (tools/smoke-plugins-github.mjs).
+[[example]]
+name = "serve-github"
+path = "testbins/serve-github.rs"

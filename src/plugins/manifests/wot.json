@@ -79,7 +79,8 @@
           "heat3d-wot-replay",
           "heat3d-wot"
         ],
-        "output": "parquet"
+        "output": "parquet",
+        "currentFrom": "0.3.0"
       }
     }
   ],
