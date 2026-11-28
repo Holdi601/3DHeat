@@ -4805,6 +4805,7 @@ export class Engine {
         limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
         cameraPos: this.camPos,
         now,
+        idsOnly: !!(renderer as { worldHeatLaysBricks?: boolean }).worldHeatLaysBricks,
         volume: {
           opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
           band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
@@ -4824,18 +4825,15 @@ export class Engine {
         this.worldBusy = busy || worldSprites;
         // The first whole field of an octree and grid: the exposure metered once it is shown alone.
         const meterKey = `${this.heatBrickSource.info?.key}|${bf.draw.gridKey}`;
-        if (!bf.busy && up && this.brickMetered !== meterKey && (r.worldHeatUploaded ?? 0) === up.version && !r.worldHeatFolding) {
+        // Metered once it is shown alone (the tiles under it faded out), as the rows' first field is.
+        if (!busy && !worldSprites && up && this.brickMetered !== meterKey && !snapshot().heat.exposureLocked) {
           this.brickMetered = meterKey;
-          this.worldMeterAt = r.worldHeatSwaps ?? 0;
-        }
-        if (this.worldMeterAt > 0 && !worldSprites && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
-          this.worldMeterAt = 0;
           this.autoExposePending = AUTO_EXPOSE_AFTER_FRAMES;
           this.autoExposeWaited = 0;
           this.meterRetries = 0;
         }
         const g = bf.draw.grid;
-        this.live.worldHeat = { kind: 'volume', cells: g.nx * g.ny * g.nz, ready: !busy && (r.worldHeatSwaps ?? 0) > 0, rows: bf.rows, bricks: bf.bricks, brickKey: this.heatBrickSource.info?.key, settled: !busy };
+        this.live.worldHeat = { kind: 'volume', cells: g.nx * g.ny * g.nz, ready: !busy && !!(renderer as { worldHeatShown?: boolean }).worldHeatShown, rows: bf.rows, bricks: bf.bricks, brickKey: this.heatBrickSource.info?.key, settled: !busy };
       } else {
         this.live.worldHeat = null;
         this.worldBusy = true;

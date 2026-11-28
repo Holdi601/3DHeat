@@ -329,6 +329,11 @@ export interface WorldHeatDraw {
    * the grid a slice a frame, folded and shown once whole; a new `version` replaces them. No rows are binned then.
    */
   upload?: { sums: Uint32Array; version: number };
+  /**
+   * What `upload`'s sums were laid from (the octree's key, the bricks' ids, a row's weight in them, the placement):
+   * the native viewport lays them itself from the core's octree rather than take them through the page.
+   */
+  bricks?: { key: string; ids: bigint[]; version: number; scale: number; place: { sx: number; sz: number; sv: number } };
   /** The cloud's look and cut. */
   volume: {
     opacity: number;

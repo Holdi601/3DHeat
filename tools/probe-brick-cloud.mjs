@@ -273,8 +273,8 @@ try {
       st().patchHeat({ followExposure: true, exposureLocked: false, saturation: rowsSat * 3 });
       eng.invalidate(2);
       await new Promise((r) => setTimeout(r, 300));
-      (eng.meterSoon ?? (() => {})).call(eng);
-      await new Promise((r) => setTimeout(r, 3000));
+      // The engine meters the cloud by itself once it is whole and shown alone.
+      await new Promise((r) => setTimeout(r, 4000));
       const bricksSat = st().heat.saturation;
       // Orbit and dolly over the bricks' cloud: bricks stream about the camera.
       const dts = [];

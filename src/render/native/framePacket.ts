@@ -662,6 +662,8 @@ export const WORLD_RATE = 128;
  * add this frame as `writePlan` writes a plan.
  */
 export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: number; edges: boolean; fold: boolean; noLevel: boolean; plan: WorldHeatDraw['plan']; reset: boolean; publish: boolean }, maxBlocks: number): void {
+  // The cloud from heat bricks (`WorldHeatDraw.bricks`), after the plan: the viewport lays the sums itself from the
+  // core's octree. 0 when there are none.
   const g = d.grid;
   w.open(SECTION.worldHeat);
   w.word(d.kind === 'volume' ? 1 : 0);
@@ -694,6 +696,15 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
   const v = d.volume;
   w.floats([v.opacity, v.band ? 1 : 0, v.band ? v.band[0] : 0, v.band ? v.band[1] : 0, v.slab ? v.slab.axis : -1, v.slab ? v.slab.min : 0, v.slab ? v.slab.max : 0]);
   writePlan(w, o.plan, maxBlocks);
+  const b = d.bricks;
+  w.word(b ? 1 : 0);
+  if (b) {
+    w.string(b.key);
+    w.word(b.version);
+    w.floats([b.scale, b.place.sx, b.place.sz, b.place.sv]);
+    w.word(b.ids.length);
+    for (const id of b.ids) w.words([Number(id & 0xffffffffn), Number(id >> 32n)]);
+  }
   w.close();
 }
 

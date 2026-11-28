@@ -116,6 +116,19 @@ pub struct WorldFrame {
     pub slab: Option<(u32, f32, f32)>,
     /// The rows to add to the grid this frame.
     pub plan: Vec<PlanEntry>,
+    /// The cloud from heat bricks (`heatBricks/`): its sums laid here from the core's octree, not rows.
+    pub bricks: Option<WorldBricks>,
+}
+
+/// The bricks a cloud is laid from (`writeWorldHeat`): the octree's key, the set's version (a new one
+/// replaces the sums), a row's weight, the placement (sx, sz, sv) and the bricks' ids.
+#[derive(Clone, Default, Debug)]
+pub struct WorldBricks {
+    pub key: String,
+    pub version: u32,
+    pub scale: f32,
+    pub place: [f32; 3],
+    pub ids: Vec<u64>,
 }
 
 impl WorldFrame {
@@ -340,6 +353,15 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
     w.band = (v[1] > 0.5).then_some((v[2], v[3]));
     w.slab = (v[4] > -0.5).then_some((v[4] as u32, v[5], v[6]));
     w.plan = read_plan(s)?;
+    if s.at < s.w.len() && s.take()? == 1 {
+        let key = s.string()?;
+        let version = s.take()?;
+        let scale = f(s.take()?);
+        let place = [f(s.take()?), f(s.take()?), f(s.take()?)];
+        let n = s.take()? as usize;
+        let ids = s.slice(n * 2)?.chunks_exact(2).map(|p| p[0] as u64 | (p[1] as u64) << 32).collect();
+        w.bricks = Some(WorldBricks { key, version, scale, place, ids });
+    }
     Ok(w)
 }
 
@@ -584,6 +606,15 @@ mod tests {
         assert_eq!((fold.t, fold.ty, fold.across, fold.taps), (0, 0, 1, vec![1.0, 1.0]));
         assert_eq!((wf.band, wf.slab), (Some((0.2, 0.6)), None));
         assert_eq!((wf.plan.len(), wf.plan[0].chunk, wf.plan[0].starts.clone()), (1, 4, vec![0]));
+        assert!(wf.bricks.is_none());
+        // The cloud from heat bricks after the plan: key "o1", set 5, weight 4096, x flipped, two ids.
+        let id = heat3d_core::bricks::brick_id(3, 5, 6, 1);
+        body.extend([1, 2, u32::from_le_bytes([b'o', b'1', 0, 0]), 5, f(4096.0), f(-1.0), f(1.0), f(1.0), 2, 7, 0, id as u32, (id >> 32) as u32]);
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 3, 1, SECTION_WORLD_HEAT, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let b = decode(&bytes).unwrap().world.unwrap().bricks.unwrap();
+        assert_eq!((b.key.as_str(), b.version, b.scale, b.place, b.ids), ("o1", 5, 4096.0, [-1.0, 1.0, 1.0], vec![7, id]));
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 4, 1, SECTION_WORLD_HEAT, 1, WORLD_RELEASE];
         w[5] = 1;
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();

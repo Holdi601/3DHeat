@@ -71,6 +71,8 @@ pub enum Msg {
     Times(Reply<String>),
     /// The core's heat-tile store: the tiles a frame's `SECTION_HEAT_TILES` names are read there.
     TileStore(Arc<heat3d_core::tiles::TileStore>),
+    /// The core's heat-brick store: the cloud from an octree is laid from it (`renderer/world_heat.rs`).
+    BrickStore(Arc<heat3d_core::bricks::BrickStore>),
     Hide(bool),
     /// A session member's view for the video fallback (`video.rs`): drawn at up to `fps`, frames to `sink`.
     VideoOpen { id: u64, cam: crate::MemberCamera, seq: u32, sent_ms: f64, fps: u32, sink: crate::VideoSink },
@@ -545,6 +547,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::TileStore(store) => r.tiles.set_store(store),
+                Msg::BrickStore(store) => r.world_heat.brick_store = Some(store),
                 Msg::Probe(x, y, reply) => {
                     r.request_probe(x, y, reply);
                     want_capture = true;

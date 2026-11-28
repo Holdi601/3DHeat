@@ -17,7 +17,10 @@
 use std::sync::OnceLock;
 
 use super::*;
-use crate::packet::{WorldFold, WorldFrame};
+use crate::packet::{WorldBricks, WorldFold, WorldFrame};
+
+/// Words of brick sums written into the grid a frame (`UPLOAD_BYTES_PER_FRAME` on the web: 8 MB).
+const BRICK_WORDS_PER_FRAME: usize = 2 << 20;
 
 const W_BIN: &str = include_str!("../../wgsl/world_bin.wgsl");
 const W_STAMP: &str = include_str!("../../wgsl/world_stamp.wgsl");
@@ -176,6 +179,13 @@ pub struct WorldHeat {
     /// The largest grid buffer binding and 3D texture side (`worldHeatLimits`).
     pub max_binding: u64,
     pub max_3d: u32,
+    /// The cloud from heat bricks (`WorldFrame.bricks`): the core's brick store, the sums being laid
+    /// off the render thread (version, grid, reply), the sums being written a slice a frame (words,
+    /// written so far, version), and the version and grid last written whole.
+    pub brick_store: Option<Arc<heat3d_core::bricks::BrickStore>>,
+    brick_job: Option<(u32, u32, std::sync::mpsc::Receiver<anyhow::Result<Vec<u32>>>)>,
+    brick_upload: Option<(Vec<u32>, usize, u32)>,
+    brick_done: (u32, u32),
 }
 
 impl WorldHeat {
@@ -228,6 +238,10 @@ impl WorldHeat {
             // At most WebGPU's default side (D3D12's own limit), as the web engine's grid has it: the
             // same data then gets the same grid on both.
             max_3d: l.max_texture_dimension_3d.min(2048),
+            brick_store: None,
+            brick_job: None,
+            brick_upload: None,
+            brick_done: (0, 0),
         }
     }
 
@@ -247,7 +261,7 @@ impl WorldHeat {
 
     /// Rows of the build wait for their chunks' columns: the page keeps sending frames.
     pub fn waiting(&self) -> bool {
-        !self.deferred.is_empty()
+        !self.deferred.is_empty() || self.brick_job.is_some() || self.brick_upload.is_some()
     }
 
     /// A field is shown (`worldHeatShown`: the engine keeps the sprites until one is).
@@ -267,6 +281,9 @@ impl WorldHeat {
         self.fold = None;
         self.again = None;
         self.deferred.clear();
+        self.brick_job = None;
+        self.brick_upload = None;
+        self.brick_done = (0, 0);
     }
 
     /// Free the grid and the field shown (the cloud's targets stay).
@@ -585,6 +602,9 @@ impl Renderer {
             }
         }
         let mut publish = w.has(WORLD_PUBLISH);
+        if let Some(b) = &w.bricks {
+            publish |= self.world_bricks(b, w);
+        }
         // Rows that waited for their chunks' columns, binned now that they are there (the same
         // settings: a change would have reset), and the field published again with them.
         if !w.has(WORLD_RESET) && !self.world_heat.deferred.is_empty() {
@@ -598,6 +618,75 @@ impl Renderer {
             self.world_heat.publishes += 1;
             self.world_heat.publish(&self.device, p.seq);
         }
+        true
+    }
+
+    /// The cloud from heat bricks: a new set's sums laid from the core's octree off the render thread,
+    /// then written into the grid a slice a frame between folds (`uploadStep` on the web). True when
+    /// they are written whole: the field is published.
+    fn world_bricks(&mut self, b: &WorldBricks, w: &WorldFrame) -> bool {
+        let wh = &mut self.world_heat;
+        let geo = wh.build.as_ref().unwrap().geo;
+        let writing = wh.brick_upload.as_ref().map(|u| u.2);
+        if wh.brick_job.is_none() && writing != Some(b.version) && wh.brick_done != (b.version, geo.id) {
+            if let Some(store) = wh.brick_store.clone() {
+                let g = heat3d_core::bricks::CloudGrid {
+                    min_x: w.min_x as f64,
+                    min_z: w.min_z as f64,
+                    y0: geo.y0 as f64,
+                    cell: w.cell as f64,
+                    // The cloud's layers are even, a cell thick.
+                    layer: ((geo.y1 - geo.y0) / geo.ny.max(1) as f32) as f64,
+                    nx: geo.nx as usize,
+                    ny: geo.ny as usize,
+                    nz: geo.nz as usize,
+                };
+                let (key, ids, scale) = (b.key.clone(), b.ids.clone(), b.scale as f64);
+                let place = [b.place[0] as f64, b.place[1] as f64, b.place[2] as f64];
+                let (tx, rx) = std::sync::mpsc::channel();
+                let spawned = std::thread::Builder::new().name("world-bricks".into()).spawn(move || {
+                    let _ = tx.send(store.cloud(&key, &ids, &g, place, scale));
+                });
+                if spawned.is_ok() {
+                    wh.brick_job = Some((b.version, geo.id, rx));
+                }
+            }
+        }
+        if let Some((v, gid, rx)) = &wh.brick_job {
+            match rx.try_recv() {
+                Ok(Ok(sums)) => {
+                    if *gid == geo.id {
+                        wh.brick_upload = Some((sums, 0, *v));
+                    }
+                    wh.brick_job = None;
+                }
+                Ok(Err(e)) => {
+                    eprintln!("world heat: bricks: {e:#}");
+                    // Not asked again for this set: the next one tries.
+                    wh.brick_done = (*v, *gid);
+                    wh.brick_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => wh.brick_job = None,
+            }
+        }
+        if wh.fold.is_some() {
+            return false;
+        }
+        let Some((sums, at, v)) = wh.brick_upload.as_mut() else { return false };
+        let buf = &wh.build.as_ref().unwrap().sums;
+        if (sums.len() * 4) as u64 != buf.size() {
+            wh.brick_upload = None;
+            return false;
+        }
+        let n = (sums.len() - *at).min(BRICK_WORDS_PER_FRAME);
+        self.queue.write_buffer(buf, (*at * 4) as u64, bytemuck::cast_slice(&sums[*at..*at + n]));
+        *at += n;
+        if *at < sums.len() {
+            return false;
+        }
+        wh.brick_done = (*v, geo.id);
+        wh.brick_upload = None;
         true
     }
 

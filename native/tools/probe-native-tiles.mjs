@@ -21,6 +21,9 @@
  * `--column <name>`: Difference picked, then that column chosen in the split panel's "Split by"
  * the way a person picks it: the pyramid asked for again split by it (a text column's most
  * common values, a numeric column's two halves), the sides it starts with, the picture.
+ * `--cloud`: then the heat display's Cloud clicked (the cloud from the core's octree of every
+ * row, render/heatBricks/): how long until the first and the settled cloud, the bricks and rows
+ * in it, its picture and lit share, compared between the backends like the first.
  * Needs the release app (`cargo build --release -p heat3d-app`) with the page's `dist`
  * copied to <target>/release/web. Windows (WebView2's DevTools port); the real GPU.
  */
@@ -219,8 +222,9 @@ async function run(backend) {
     const rate = process.argv.includes('--rate') ? await rateRun(page, backend) : null;
     const column = arg('column', null) ? await columnRun(page, backend, arg('column', null)) : null;
     const win = process.argv.includes('--window') ? await windowRun(page, secs, backend) : null;
+    const cloud = process.argv.includes('--cloud') ? await cloudRun(page, backend) : null;
     const vl = existsSync(vlog) ? readFileSync(vlog, 'utf8').trim() : '';
-    return { backend, win, rate, column, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
+    return { backend, win, rate, column, cloud, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
   } finally {
     await browser?.close().catch(() => {});
     app.kill();
@@ -266,6 +270,46 @@ async function rateRun(page, backend) {
   if (cap) writeFileSync(join(out, `${backend}-rate.png`), png(cap.width, cap.height, Uint8Array.from(cap.rgba)));
   await page.screenshot({ path: join(out, `${backend}-rate-page.png`), timeout: 10_000 }).catch(() => {});
   return { sides, ...state, cap };
+}
+
+/** `--cloud`: the heat shown as a cloud, from the core's octree (see the head comment). */
+async function cloudRun(page, backend) {
+  const clicked = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Cloud');
+    // The heat panel closed: the display set as its button sets it.
+    if (b) b.click();
+    else globalThis.__3dheat.useStore.getState().patchHeat({ display: 'volume' });
+    return !!b;
+  });
+  // Polled from here a quarter second at a time: a page that dies leaves its last state in the log.
+  const t0 = Date.now();
+  let first = -1;
+  let still = 0;
+  let w = null;
+  while (Date.now() - t0 < 600_000) {
+    w = await page.evaluate(() => {
+      const eng = globalThis.__3dheat_engine;
+      const b = eng.heatBricks?.();
+      return { src: !!b, ...(eng.live.worldHeat ?? {}), folding: !!eng.renderer.worldHeatFolding, info: b?.info ? { complete: b.info.complete, fraction: b.info.fraction, error: b.info.error, leaf: b.info.leafLevel } : null, missing: b?.missing ?? null };
+    });
+    if (process.argv.includes('--debug')) console.log(`  cloud ${Date.now() - t0} ms: ${JSON.stringify(w)}`);
+    if (first < 0 && w.ready && (w.bricks ?? 0) > 0) first = Date.now() - t0;
+    still = w.ready && w.settled && !w.folding ? still + 1 : 0;
+    if (still > 8) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const t = { firstMs: first, settledMs: Date.now() - t0 - 8 * 250, bricks: w?.bricks ?? 0, rows: w?.rows ?? 0, cells: w?.cells ?? 0 };
+  await new Promise((r) => setTimeout(r, 2500));
+  const cap = await page.evaluate(async () => {
+    const c = await globalThis.__3dheat_engine.captureFrame();
+    if (!c) return null;
+    let n = 0;
+    for (let i = 0; i < c.rgba.length; i += 4) if (Math.max(c.rgba[i], c.rgba[i + 1], c.rgba[i + 2]) > 40) n++;
+    return { width: c.width, height: c.height, rgba: Array.from(c.rgba), lit: n / (c.width * c.height) };
+  });
+  if (cap) writeFileSync(join(out, `${backend}-cloud.png`), png(cap.width, cap.height, Uint8Array.from(cap.rgba)));
+  await page.screenshot({ path: join(out, `${backend}-cloud-page.png`), timeout: 10_000 }).catch(() => {});
+  return { ...t, clicked, cap };
 }
 
 /** `--column`: Difference, then the column chosen in "Split by" (see the head comment). */
@@ -485,6 +529,9 @@ for (const b of backends) {
   if (cr?.debug) console.log(`  column debug: ${JSON.stringify(cr.debug)}`);
   else if (cr) console.log(`  column: stats ${JSON.stringify(cr.stats)} values "${cr.values}" counting "${cr.counting}"`);
   if (cr && !cr.error) console.log(`  column: split ${JSON.stringify(cr.rule)} drawn in ${cr.ms} ms (${cr.how}), channels ${JSON.stringify(cr.channels)} ranges ${JSON.stringify(cr.ranges)}, weights ${cr.weights}, lit ${f1((cr.cap?.lit ?? 0) * 100)} %`);
+  const cl = r.cloud;
+  if (cl?.error) console.log(`  cloud: ${cl.error}`);
+  else if (cl) console.log(`  cloud: first ${f1(cl.firstMs)} ms, settled ${f1(cl.settledMs)} ms, ${cl.bricks} bricks of ${cl.rows} rows, grid ${cl.cells} cells, lit ${f1((cl.cap?.lit ?? 0) * 100)} %`);
   const w = r.win;
   if (w?.error) console.log(`  window: ${w.error}`);
   else if (w) {
@@ -549,4 +596,17 @@ if (wa && wb && wa.width === wb.width && wa.height === wb.height) {
   writeFileSync(join(out, `${a.backend}-window.png`), png(wa.width, wa.height, Uint8Array.from(wa.rgba)));
   writeFileSync(join(out, `${b.backend}-window.png`), png(wb.width, wb.height, Uint8Array.from(wb.rgba)));
   console.log(`window pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
+}
+const [qa, qb] = [a?.cloud?.cap, b?.cloud?.cap];
+if (qa && qb && qa.width === qb.width && qa.height === qb.height) {
+  let sum = 0;
+  let off = 0;
+  for (let i = 0; i < qa.rgba.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(qa.rgba[i + c] - qb.rgba[i + c]));
+    sum += d;
+    if (d > 8) off++;
+  }
+  const n = qa.rgba.length / 4;
+  console.log(`cloud pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
 }

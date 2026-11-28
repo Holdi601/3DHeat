@@ -114,6 +114,8 @@ export interface BrickFrameInput {
   /** A row's weight in the sums (the frame gain times the fixed-point scale). */
   scale: number;
   now: number;
+  /** The renderer lays the sums itself from the bricks' ids (the native viewport): none laid here. */
+  idsOnly?: boolean;
 }
 
 /** The sums for the renderer: a new `version` when they change. */
@@ -125,6 +127,10 @@ export interface BrickSums {
   rows: number;
   /** Every brick the camera wants is in them. */
   settled: boolean;
+  /** The octree and the bricks they were laid from, and a row's weight in them. */
+  key: string;
+  ids: bigint[];
+  scale: number;
 }
 
 type Runner = (job: CloudJob) => Promise<CloudReply>;
@@ -293,11 +299,23 @@ export class HeatBrickSource {
       this.lastSumsAt = f.now;
       this.summing = true;
       const settled = want.size === 0;
+      const ids = set.map((k) => {
+        const [l, x, y, z] = k.split('/').map(Number);
+        return brickId(l, x, y, z);
+      });
+      if (f.idsOnly) {
+        const rows = set.reduce((a, k) => a + (this.slots.get(k)?.rows ?? 0), 0);
+        this.summing = false;
+        this.latest = { sums: new Uint32Array(0), version: ++this.version, gridKey: f.gridKey, bricks: set.length, rows, settled, key: i.key, ids, scale: f.scale };
+        this.onChange();
+        this.evict(f.cameraPos);
+        return this.latest;
+      }
       const job: CloudJob = { kind: 'sums', seq: this.seq++, keys: set, grid: f.grid, frame: { x0: i.x0, y0: i.y0, z0: i.z0, size: i.size }, place: this.place, scale: f.scale };
       void this.run(job).then((r) => {
         this.summing = false;
         if (this.disposed || r.kind !== 'sums') return;
-        this.latest = { sums: r.sums, version: ++this.version, gridKey: f.gridKey, bricks: r.bricks, rows: r.rows, settled };
+        this.latest = { sums: r.sums, version: ++this.version, gridKey: f.gridKey, bricks: r.bricks, rows: r.rows, settled, key: i.key, ids, scale: f.scale };
         this.onChange();
       });
     }

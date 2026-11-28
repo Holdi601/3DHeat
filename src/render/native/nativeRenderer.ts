@@ -1073,7 +1073,13 @@ export class NativeRenderer implements Renderer {
     }
     const edges = all || !this.worldEdgesSent;
     const fold = all || this.worldFoldSent !== d.fold;
+    // The cloud from heat bricks: the viewport reads them from the core (told of its stores once).
+    if (d.bricks && !this.tileStoreSent) {
+      this.tileStoreSent = true;
+      void this.invoke('viewport_heat_tiles').catch((e: unknown) => console.warn('native viewport: heat bricks', e));
+    }
     writeWorldHeat(w, d, { gridId: this.worldGridId, edges, fold, noLevel: !p.level, plan, reset, publish }, MAX_PLAN_BLOCKS);
+    if (d.bricks) this.worldBricksSent = d.bricks.version;
     return { draw: d, edges, release: false, plan, reset, publish };
   }
 
@@ -1123,6 +1129,22 @@ export class NativeRenderer implements Renderer {
     if (pending) this.pollSnapshot();
     return pending;
   }
+
+  /** The cloud from heat bricks: the viewport lays its sums itself, from the core's octree (`WorldHeatDraw.bricks`). */
+  get worldHeatUpload(): boolean {
+    return true;
+  }
+
+  get worldHeatLaysBricks(): boolean {
+    return true;
+  }
+
+  /** The brick set last sent: the page keeps no sums of its own for it. */
+  get worldHeatUploaded(): number {
+    return this.worldBricksSent;
+  }
+
+  private worldBricksSent = 0;
 
   /** Whether a paint or cloud field is shown (the engine keeps the sprites until one is). */
   get worldHeatShown(): boolean {

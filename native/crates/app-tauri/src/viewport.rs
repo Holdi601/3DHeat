@@ -236,11 +236,17 @@ fn bytemuck_bytes(w: &[u32]) -> Vec<u8> {
     w.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
-/// The core's heat-tile store, where the viewport reads the tiles a frame draws by the pyramid's key.
+/// The core's heat-tile store, where the viewport reads the tiles a frame draws by the pyramid's key,
+/// and its heat-brick store, where it lays the cloud from an octree's bricks.
 #[tauri::command]
 pub fn viewport_heat_tiles(window: WebviewWindow, base: tauri::State<'_, crate::ViewerBase>) -> Result<(), String> {
     let store = base.core.tile_store().map_err(|e| format!("{e:#}"))?;
-    with(&window, |v| v.send(Msg::TileStore(store))).ok_or_else(|| "no viewport".to_owned())
+    let bricks = base.core.brick_store().map_err(|e| format!("{e:#}"))?;
+    with(&window, |v| {
+        v.send(Msg::TileStore(store));
+        v.send(Msg::BrickStore(bricks))
+    })
+    .ok_or_else(|| "no viewport".to_owned())
 }
 
 /// The glyph atlas the page made (raw RGBA8, `ATLAS_WIDTH` x `ATLAS_HEIGHT`).

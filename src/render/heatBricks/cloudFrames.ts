@@ -20,6 +20,8 @@ export interface BrickCloudInput {
   cameraPos: ArrayLike<number>;
   now: number;
   volume: WorldHeatDraw['volume'];
+  /** The renderer lays the sums itself from the bricks (the native viewport). */
+  idsOnly?: boolean;
 }
 
 export interface BrickCloudFrame {
@@ -55,7 +57,7 @@ export class BrickCloudFrames {
       const up = foldUp(i.radius, g.yEdges, i.kernel);
       this.fold = { T: a.T, xz: a.w, TY: up.TY, y: up.w };
     }
-    const sums = src.frame({ cameraPos: i.cameraPos, grid: g, gridKey: foldKey, scale: i.weight * i.sumScale, now: i.now });
+    const sums = src.frame({ cameraPos: i.cameraPos, grid: g, gridKey: foldKey, scale: i.weight * i.sumScale, now: i.now, idsOnly: i.idsOnly });
     const fits = !!sums && sums.gridKey === foldKey;
     return {
       draw: {
@@ -74,6 +76,7 @@ export class BrickCloudFrames {
         fold: this.fold,
         volume: i.volume,
         upload: fits ? { sums: sums.sums, version: sums.version } : undefined,
+        bricks: fits ? { key: sums.key, ids: sums.ids, version: sums.version, scale: sums.scale, place: src.place } : undefined,
       },
       busy: !src.settled || !fits,
       bricks: sums?.bricks ?? 0,

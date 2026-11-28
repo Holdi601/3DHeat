@@ -844,6 +844,93 @@ fn pack_delta(diff: &Grid, touched: &[u64], bm: &Meta, base: &[u8]) -> Result<Pa
     Ok(out)
 }
 
+// ---------------------------------------------------------------- the cloud's sums
+
+/// The volume heat's world grid (`render/worldHeat.ts` `WorldGrid`, even layers): corner x / z, the
+/// bottom, the cell (across and up), cells across x, layers, cells across z.
+#[derive(Debug, Clone, Copy)]
+pub struct CloudGrid {
+    pub min_x: f64,
+    pub min_z: f64,
+    pub y0: f64,
+    pub cell: f64,
+    pub layer: f64,
+    pub nx: usize,
+    pub ny: usize,
+    pub nz: usize,
+}
+
+/// Grid cells `[a, b)` (grid units) overlaps and each one's share, into `out`.
+fn overlaps(mut a: f64, mut b: f64, n: usize, out: &mut Vec<(usize, f64)>) {
+    out.clear();
+    if b < a {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let len = b - a;
+    if len <= 1e-12 {
+        let i = a.floor();
+        if i >= 0.0 && (i as usize) < n {
+            out.push((i as usize, 1.0));
+        }
+        return;
+    }
+    let i0 = a.floor().max(0.0) as i64;
+    let i1 = (b.ceil() as i64 - 1).min(n as i64 - 1);
+    for i in i0..=i1 {
+        let s = b.min(i as f64 + 1.0) - a.max(i as f64);
+        if s > 0.0 {
+            out.push((i as usize, s / len));
+        }
+    }
+}
+
+/// The cloud grid's sums from `bricks` of an octree at `frame` (x0, y0, z0, size), placed in the world by
+/// `place` (X = sx * x, Z = sz * y, up = sv * z), each row weighing `scale`: `heatBricks/cloudGrid.ts`
+/// `cloudSums`, the same numbers. `2 * cells` words, low then high, cell `(layer * nz + z) * nx + x`.
+pub fn cloud_sums(g: &CloudGrid, frame: [f64; 4], place: [f64; 3], bricks: &[Brick], scale: f64) -> Vec<u32> {
+    let cells = g.nx * g.ny * g.nz;
+    let mut acc = vec![0f64; cells];
+    let inv = 1.0 / g.cell;
+    let (mut ax, mut ay, mut az) = (Vec::new(), Vec::new(), Vec::new());
+    let [sx, sz, sv] = place;
+    for b in bricks {
+        let c = frame[3] / (BRICK as f64 * (1u64 << b.level) as f64);
+        let bx = frame[0] + (b.x as usize * BRICK) as f64 * c;
+        let by = frame[1] + (b.y as usize * BRICK) as f64 * c;
+        let bz = frame[2] + (b.z as usize * BRICK) as f64 * c;
+        for i in 0..BRICK_CELLS {
+            let mut v = 0u64;
+            for ch in 0..b.channels {
+                v += b.cells[ch * BRICK_CELLS + i] as u64;
+            }
+            if v == 0 {
+                continue;
+            }
+            let (cx, cy, cz) = (i % BRICK, (i / BRICK) % BRICK, i / BRICK / BRICK);
+            let (x, y, z) = (bx + cx as f64 * c, by + cy as f64 * c, bz + cz as f64 * c);
+            overlaps((x * sx - g.min_x) * inv, ((x + c) * sx - g.min_x) * inv, g.nx, &mut ax);
+            overlaps((y * sz - g.min_z) * inv, ((y + c) * sz - g.min_z) * inv, g.nz, &mut az);
+            overlaps((z * sv - g.y0) / g.layer, ((z + c) * sv - g.y0) / g.layer, g.ny, &mut ay);
+            let v = v as f64 * scale;
+            for &(jy, wy) in &ay {
+                for &(jz, wz) in &az {
+                    let row = (jy * g.nz + jz) * g.nx;
+                    for &(jx, wx) in &ax {
+                        acc[row + jx] += v * wy * wz * wx;
+                    }
+                }
+            }
+        }
+    }
+    let mut out = vec![0u32; cells * 2];
+    for (i, &a) in acc.iter().enumerate() {
+        let v = a.round().max(0.0) as u64;
+        out[i * 2] = v as u32;
+        out[i * 2 + 1] = (v >> 32) as u32;
+    }
+    out
+}
+
 // ---------------------------------------------------------------- the store
 
 struct Entry {
@@ -1107,6 +1194,19 @@ impl BrickStore {
     pub fn cached_bytes(&self) -> u64 {
         self.entries.lock().unwrap().values().map(|e| e.meta.bytes).sum()
     }
+
+    /// The cloud grid's sums from bricks `ids` of the octree `key` (`cloud_sums`): what the native
+    /// viewport folds and marches, read here rather than through the page.
+    pub fn cloud(&self, key: &str, ids: &[u64], g: &CloudGrid, place: [f64; 3], scale: f64) -> Result<Vec<u32>> {
+        let frame = {
+            let entries = self.entries.lock().unwrap();
+            let m = &entries.get(key).ok_or_else(|| anyhow!("no heat bricks {key}"))?.meta;
+            [m.x0, m.y0, m.z0, m.size]
+        };
+        let got = self.read(key, ids, u64::MAX)?;
+        let bricks: Vec<Brick> = got.tiles.par_iter().map(|(_, b, _)| decode_brick(b)).collect::<Result<_>>()?;
+        Ok(cloud_sums(g, frame, place, &bricks, scale))
+    }
 }
 
 #[cfg(test)]
@@ -1141,6 +1241,29 @@ mod tests {
         assert_eq!(l[0].cells.iter().map(|&v| v as u64).sum::<u64>(), 8);
         assert_eq!(l[0].cells[(34 * 64 + 1) * 64 + 63], 5);
         assert_eq!(l[0].cells[(32 * 64 + 32) * 64 + 32], 2);
+    }
+
+    #[test]
+    fn the_cloud_sums_are_the_pages() {
+        // As heatBricks/brickFormat.test.ts: a cell of the grid's size into its own cell; a coarse one spread.
+        let read = |s: &[u32], i: usize| s[i * 2] as u64 + ((s[i * 2 + 1] as u64) << 32);
+        let brick = |level: u32, i: usize, v: u32| {
+            let mut cells = vec![0u32; BRICK_CELLS];
+            cells[i] = v;
+            Brick { level, x: 0, y: 0, z: 0, channels: 1, estimate: false, max: v, cells }
+        };
+        let g = CloudGrid { min_x: 0.0, min_z: 0.0, y0: 0.0, cell: 1.0, layer: 1.0, nx: 64, ny: 64, nz: 64 };
+        let s = cloud_sums(&g, [0.0, 0.0, 0.0, 64.0], [1.0, 1.0, 1.0], &[brick(0, (2 * 64 + 5) * 64 + 3, 10)], 4096.0);
+        assert_eq!(read(&s, (2 * 64 + 5) * 64 + 3), 40960);
+        assert_eq!((0..64 * 64 * 64).map(|i| read(&s, i)).sum::<u64>(), 40960);
+        let g = CloudGrid { nx: 16, ny: 16, nz: 16, ..g };
+        let s = cloud_sums(&g, [0.0, 0.0, 0.0, 256.0], [1.0, 1.0, 1.0], &[brick(0, 0, 1 << 30)], 4096.0);
+        assert_eq!(read(&s, 0), (1u64 << 30) * 4096 / 64);
+        assert_eq!(read(&s, (3 * 16 + 3) * 16 + 3), (1u64 << 30) * 4096 / 64);
+        assert_eq!(read(&s, 4), 0);
+        let g = CloudGrid { min_x: -8.0, nx: 8, ny: 8, nz: 8, ..g };
+        let s = cloud_sums(&g, [0.0, 0.0, 0.0, 64.0], [-1.0, 1.0, 1.0], &[brick(0, 2, 1)], 1.0);
+        assert_eq!(read(&s, 5), 1);
     }
 
     #[test]
