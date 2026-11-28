@@ -20,7 +20,7 @@ import type { MovesSection } from '../outcome/types';
 
 /** The member's `format` and its version: a reader takes its own major, a newer one is worked out again. */
 export const SUMMARY_FORMAT = '3dheat-summary';
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 /** The container role and member name (`<match>.summary.json`). */
 export const SUMMARY_ROLE = 'summary';
 

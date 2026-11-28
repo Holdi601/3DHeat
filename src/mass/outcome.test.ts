@@ -49,7 +49,7 @@ function roundsMatch() {
 describe('the summary counts rounds by result', () => {
   const s = roundsMatch();
   it('per side, unit, player and weapon', () => {
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(3);
     const T = s.teams.find((t) => t.name === 'T')!;
     expect(T.rounds).toEqual([2, 4]);
     expect(s.teams.find((t) => t.name === 'CT')!.rounds).toEqual([2, 4]);
@@ -214,7 +214,7 @@ function roundsHead(r: () => number, i: number, effect: number): SummaryHead {
   }
   const outcome: OutcomeSection = { vehicles: [], weapons: WEAPONS, places: ['A', 'B', 'Mid', 'Long'], r: rr, u };
   return {
-    format: '3dheat-summary', version: 2, id: `x${i}`, game: 'test', map, mode: null, mission: null, started: null, duration: 1800, rows: 0, units: 10, players: 10, ai: 0,
+    format: '3dheat-summary', version: 3, id: `x${i}`, game: 'test', map, mode: null, mission: null, started: null, duration: 1800, rows: 0, units: 10, players: 10, ai: 0,
     teams: ['T', 'CT'].map((name) => ({ name, units: 5, players: 5, presence: 0, kills: 0, deaths: 0, won: null, val: [] })),
     winner: null, events: {}, vehicles: [], playerStats: [], weapons: [], economy: { columns: [] }, phases: { bins: 20, kinds: {}, minute: 60, minutes: {} },
     extent: null, kinds: [], classes: [], outcome, built: { by: 'test', at: '', ms: 0 },
