@@ -20,6 +20,8 @@ import { DELIMITERS } from '../../data/csv';
 import { isElapsedAxis } from '../../data/automap';
 import {
   checkFit,
+  coreFootprint,
+  corePageRows,
   estimateFootprint,
   estimateLoadSeconds,
   formatBytes,
@@ -310,6 +312,26 @@ export function SourcePanel() {
   );
   const sortedColumns = useSorted(columns ?? NO_COLUMNS, columnSort);
 
+  /**
+   * Whether the native core builds this load: its rows then live in the core,
+   * and only the page's thinned copy is held to the tab's wall (`checkFit`).
+   */
+  const [coreBuilt, setCoreBuilt] = useState(false);
+  useEffect(() => {
+    let live = true;
+    // The last answer stands while the next is asked (a mapping edit), so the verdict does not flicker.
+    if (!mapping || !pickedFiles.length || !loader.buildsInCore) setCoreBuilt(false);
+    else
+      void loader
+        .buildsInCore(pickedFiles, mapping)
+        .then((yes) => live && setCoreBuilt(yes))
+        .catch(() => live && setCoreBuilt(false));
+    return () => {
+      live = false;
+    };
+  }, [pickedFiles, mapping]);
+  const coreFit = (rows: number) => (coreBuilt && mapping ? { pageRows: corePageRows(mapping, rows, picked.length, budgets.ram) } : null);
+
   const validation = mapping ? validateMapping(mapping, preview) : null;
   const totalRows = size?.rows ?? 0;
   // What the pre-filter is expected to keep, which is what a stride then thins.
@@ -318,11 +340,21 @@ export function SourcePanel() {
   // The file count matters to the estimate: merging more than one adds a
   // `Source file` column, four bytes a row that no mapping mentions.
   const footprint = mapping ? estimateFootprint(mapping, loadRows, picked.length, plan ? plan.labels / Math.max(1, stride) : 0) : null;
-  const fit = footprint ? checkFit(footprint, budgets) : null;
+  const loadCore = footprint ? coreFit(footprint.rows) : null;
+  const fit = footprint ? checkFit(footprint, budgets, loadCore) : null;
+  // A core-built load's memory, as the panel shows it: the core's rows and the page's copy, against the machine.
+  const native = footprint && loadCore && budgets.ramCore ? coreFootprint(footprint, budgets, loadCore) : null;
   // Full-size fit, so the panel can propose a stride before one is chosen.
   const fullFootprint = mapping && keptRows > 0 ? estimateFootprint(mapping, keptRows, picked.length, plan?.labels ?? 0) : null;
-  const fullFit = fullFootprint ? checkFit(fullFootprint, budgets) : null;
-  const excessBytes = fullFootprint ? Math.max(0, fullFootprint.peakBytes - budgets.ram) : 0;
+  const fullCore = fullFootprint ? coreFit(fullFootprint.rows) : null;
+  const fullFit = fullFootprint ? checkFit(fullFootprint, budgets, fullCore) : null;
+  // What dropping columns has to save: against the machine for a core-built load, the tab otherwise.
+  const fullNative = fullFootprint && fullCore && budgets.ramCore ? coreFootprint(fullFootprint, budgets, fullCore) : null;
+  const excessBytes = fullNative
+    ? Math.max(0, fullNative.coreBytes + fullNative.pageBytes - fullNative.budget)
+    : fullFootprint
+      ? Math.max(0, fullFootprint.peakBytes - budgets.ram)
+      : 0;
   // The rows a parse reads are every row, a stride thins them only afterwards; the kept columns are what each costs.
   const loadSeconds = mapping ? estimateLoadSeconds(keptRows, 6 + mapping.extra.length, Math.min(budgets.cpu, picked.length)) : 0;
   // Not before the load plan has settled what the load reads (`LoadPlanResult.ready`).
@@ -544,7 +576,7 @@ export function SourcePanel() {
               <br />
               {t('heat.sourcePanel.footprintRam', {
                 resident: formatBytes(footprint.steadyBytes),
-                peak: formatBytes(footprint.peakBytes),
+                peak: formatBytes(native ? native.coreBytes + native.pageBytes : footprint.peakBytes),
               })}
               <br />
               {t('heat.sourcePanel.footprintGpu', {
@@ -588,7 +620,7 @@ export function SourcePanel() {
 
             <div className="hint">
               {t('heat.sourcePanel.budget', {
-                ram: formatBytes(budgets.ram),
+                ram: formatBytes(native ? native.budget : budgets.ram),
                 gpu: formatBytes(budgets.gpu),
                 place: `${t('heat.viewPanel.performance')} → ${t('heat.viewPanel.budgets')}`,
               })}

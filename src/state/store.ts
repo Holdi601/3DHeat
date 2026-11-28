@@ -1166,6 +1166,7 @@ export const useStore = create<AppState>((set) => ({
         near(next.ramMax, prev.ramMax) &&
         near(next.gpuMax, prev.gpuMax) &&
         near(next.ramCeiling, prev.ramCeiling) &&
+        near(next.ramCore ?? 0, prev.ramCore ?? 0) &&
         near(next.gpuCeiling, prev.gpuCeiling) &&
         near(next.gpuLive ?? 0, prev.gpuLive ?? 0);
       if (same) return {};

@@ -42,6 +42,12 @@ export interface DataSource {
     budget?: ParseBudget,
   ): Promise<Dataset>;
   synth(opts: SynthOptions, onProgress?: (p: LoaderProgress) => void): Promise<Dataset>;
+  /**
+   * Whether `ingest` would build this load in the native core, whose rows then
+   * live in the core's process rather than the tab (`checkFit`'s `CoreFit`).
+   * Absent or false in a browser.
+   */
+  buildsInCore?(files: File[], mapping: ColumnMapping): Promise<boolean>;
   /** Cancels whatever is running. */
   dispose(): void;
 }

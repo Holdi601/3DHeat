@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { HostMemory } from './hostMemory';
-import { detectBudgets, gpuReading, nativePageRowsFor, setHeldProvider, VRAM_HEADROOM_MIN } from './memory';
+import {
+  checkFit,
+  coreFootprint,
+  corePageRows,
+  detectBudgets,
+  estimateFootprint,
+  gpuReading,
+  MAX_TAB_ARRAY_BYTES,
+  NATIVE_PAGE_ROWS,
+  nativePageRowsFor,
+  setHeldProvider,
+  VRAM_HEADROOM_MIN,
+} from './memory';
+import { emptyColumnMapping } from '../state/types';
 import { effectiveGpuBudget } from '../render/budget';
 import { leastUsedChunk } from '../render/evict';
 import { useStore } from '../state/store';
@@ -112,6 +125,76 @@ describe('the page rows of a core-built load', () => {
     expect(nativePageRowsFor(host, 50_000_000, 200_000_000)).toBe(200_000_000);
     expect(nativePageRowsFor(app({ freeBytes: 12 * GiB }), 100_000_000, 200_000_000)).toBe(Math.floor((12 * GiB - 3.2 * GiB - 4e9) / 30));
     expect(nativePageRowsFor(null, 100_000_000, 200_000_000)).toBe(200_000_000);
+  });
+});
+
+describe('a load the native core builds', () => {
+  // The row-ceiling tables as a person maps them: positions, time, player, team, one kept column, seven on demand.
+  const m = { ...emptyColumnMapping(), x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team', extra: ['m0'], onDemand: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'] };
+  const rows = 200_000_000;
+  const files = 20;
+  const fp = estimateFootprint(m, rows, files);
+  const roomyGpu = (b: ReturnType<typeof detectBudgets>) => ({ ...b, gpu: 64 * GiB, gpuCeiling: 64 * GiB, gpuLive: null });
+
+  it('takes its RAM budget from the machine, not the tab', () => {
+    const b = detectBudgets(null, app());
+    // 40 GiB free less the 3.2 GiB margin; the tab's wall holds the page's budget at 12 GiB.
+    expect(b.ram).toBe(MAX_TAB_ARRAY_BYTES);
+    expect(b.ramCore).toBeCloseTo(40 * GiB - 3.2 * GiB, -6);
+    // No host, no machine reading: nothing for the core beyond the tab's figure.
+    expect(detectBudgets(null).ramCore).toBeNull();
+  });
+
+  it('needs no stride where the machine holds every row, while the tab would need one', () => {
+    const b = roomyGpu(detectBudgets(null, app()));
+    const tab = checkFit(fp, b);
+    expect(tab.verdict).toBe('too-big');
+    expect(tab.suggestedStride).toBeGreaterThan(1);
+    const core = checkFit(fp, b, { pageRows: corePageRows(m, rows, files, b.ram, app()) });
+    expect(core.verdict).not.toBe('too-big');
+    expect(core.suggestedStride).toBe(1);
+  });
+
+  it('keeps the page’s copy inside the tab, however wide the rows', () => {
+    const wide = { ...m, extra: Array.from({ length: 60 }, (_, i) => `a${i}`) };
+    const perRow = estimateFootprint(wide, 1, files).steadyPerRow;
+    const pageRows = corePageRows(wide, rows, files, MAX_TAB_ARRAY_BYTES, app({ totalBytes: 512 * GiB, freeBytes: 500 * GiB }));
+    expect(pageRows * perRow).toBeLessThanOrEqual(MAX_TAB_ARRAY_BYTES);
+    expect(pageRows).toBeLessThan(NATIVE_PAGE_ROWS);
+    // A narrow load keeps the usual ceiling.
+    expect(corePageRows(m, rows, files, MAX_TAB_ARRAY_BYTES, app())).toBe(NATIVE_PAGE_ROWS);
+  });
+
+  it('still strides where the machine runs out, and says so against the machine’s budget', () => {
+    const tight = app({ freeBytes: 12 * GiB });
+    const b = roomyGpu(detectBudgets(null, tight));
+    const big = estimateFootprint(m, 1_000_000_000, files);
+    const fit = checkFit(big, b, { pageRows: corePageRows(m, big.rows, files, b.ram, tight) });
+    expect(fit.verdict).toBe('too-big');
+    expect(fit.limitedBy).toBe('ram');
+    expect(fit.suggestedStride).toBeGreaterThan(1);
+    const strided = Math.floor(big.rows / fit.suggestedStride);
+    const c = coreFootprint(estimateFootprint(m, strided, files), b, { pageRows: corePageRows(m, strided, files, b.ram, tight) });
+    expect(c.coreBytes + c.pageBytes).toBeLessThanOrEqual(c.budget);
+  });
+
+  it('keeps the GPU budget binding', () => {
+    const b = { ...detectBudgets(null, app()), gpu: 1 * GiB, gpuCeiling: 1 * GiB, gpuLive: null };
+    const fit = checkFit(fp, b, { pageRows: NATIVE_PAGE_ROWS });
+    expect(fit.limitedBy).toBe('gpu');
+    expect(fit.suggestedStride).toBeGreaterThan(1);
+  });
+
+  it('respects a RAM budget the user set lower', () => {
+    const b = roomyGpu(detectBudgets(null, app()));
+    const low = { ...b, ram: 2 * GiB };
+    expect(coreFootprint(fp, low, { pageRows: NATIVE_PAGE_ROWS }).budget).toBe(2 * GiB);
+    expect(checkFit(fp, low, { pageRows: NATIVE_PAGE_ROWS }).verdict).toBe('too-big');
+  });
+
+  it('changes nothing in a browser: no machine reading, the tab’s check', () => {
+    const b = roomyGpu({ ...detectBudgets(null), ram: 8 * GiB });
+    expect(checkFit(fp, b, { pageRows: NATIVE_PAGE_ROWS })).toEqual(checkFit(fp, b));
   });
 });
 

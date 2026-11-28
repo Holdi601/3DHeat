@@ -22,6 +22,7 @@ import { detectFormat } from '../sourcePreview';
 import { geoOfHints, parseHints } from '../automap';
 import { mergeGeo, SERIES_CAMPAIGN, SERIES_START } from '../builder';
 import { activeClauses } from '../rowFilter';
+import { NATIVE_PAGE_ROWS } from '../memory';
 import { msg, MsgError, say, sayDataset, type Msg } from '../msg';
 import type { LoaderProgress } from '../loader';
 import { call, coreEndpoint, NativeError, view, type CoreEndpoint } from './core';
@@ -89,13 +90,11 @@ export function describeBuilt(ds: Dataset, failedFiles: string[]) {
 // ---------------------------------------------------------------- the load
 
 /**
- * The most rows the page keeps of a load the core built. Past it the page's
- * copy is every k-th row - for tracks, replay, picking and the analyses - while
- * the GPU chunks hold every row. 200 million rows are about 6 GB of columns,
- * well inside what a page can hold, and each column stays under the 2 GiB a
- * single buffer may have.
+ * The most rows the page keeps of a load the core built (`memory.ts`). 200
+ * million rows are about 6 GB of columns, well inside what a page can hold, and
+ * each column stays under the 2 GiB a single buffer may have.
  */
-export const NATIVE_PAGE_ROWS = 200_000_000;
+export { NATIVE_PAGE_ROWS };
 
 /** Columns whose names the web build derives columns from (`canonical.ts`, `cost.ts`): such a load is built in the page. */
 const DERIVES = [

@@ -1,6 +1,6 @@
 import { int, lang, num, t } from '../i18n';
 import type { ColumnMapping } from '../state/types';
-import type { HostMemory } from './hostMemory';
+import { knownHostMemory, type HostMemory } from './hostMemory';
 import { effectiveGpuBudget } from '../render/budget';
 import { MAX_SORTABLE_ROWS } from './sort';
 
@@ -292,6 +292,14 @@ export interface Budgets {
    * judgement, which the panel says plainly.
    */
   ramCeiling: number;
+  /**
+   * Bytes of system memory a load the native core builds may use: the same
+   * reading as `ramMax`, without the tab's wall (`MAX_TAB_ARRAY_BYTES`). The
+   * core holds such a load's rows in its own process and hands them to the GPU
+   * in chunks, so only the page's thinned copy lives in the tab. Null without a
+   * host reading (a browser): then a core load is judged like any other.
+   */
+  ramCore?: number | null;
   /** Installed and currently-free bytes, when the host could report them. */
   ramTotalBytes: number | null;
   ramFreeBytes: number | null;
@@ -497,10 +505,57 @@ export const CORE_BYTES_PER_ROW = 40;
 export const PAGE_BYTES_PER_ROW = 30;
 const MIN_PAGE_ROWS = 10_000_000;
 
-export function nativePageRowsFor(host: HostMemory | null, expectedRows: number, cap: number, held: Held = currentHeld()): number {
-  if (!host || host.freeBytes === null) return cap;
-  const spare = host.freeBytes + held.ram - ramMargin(host.totalBytes) - CORE_BYTES_PER_ROW * Math.max(0, expectedRows);
-  return Math.max(MIN_PAGE_ROWS, Math.min(cap, Math.floor(spare / PAGE_BYTES_PER_ROW)));
+/**
+ * The most rows the page keeps of a load the core built (`data/native/build.ts`).
+ * Past it the page's copy is every k-th row - for tracks, replay, picking and
+ * the analyses - while the core and the GPU chunks hold every row.
+ */
+export const NATIVE_PAGE_ROWS = 200_000_000;
+
+/** Rows the core's sort takes: its row ids are 32-bit (`native/crates/core/src/sort.rs`). */
+export const CORE_SORTABLE_ROWS = 2 ** 32 - 1;
+
+/**
+ * `tabBytes` bounds the page's copy by what one tab can hold (`MAX_TAB_ARRAY_BYTES`,
+ * or the user's lower RAM budget), at `pagePerRow` bytes a row: the page's copy
+ * is the one part of a core-built load that lives in the tab.
+ */
+export function nativePageRowsFor(
+  host: HostMemory | null,
+  expectedRows: number,
+  cap: number,
+  held: Held = currentHeld(),
+  pagePerRow = PAGE_BYTES_PER_ROW,
+  tabBytes = MAX_TAB_ARRAY_BYTES,
+  corePerRow = CORE_BYTES_PER_ROW,
+): number {
+  const perRow = Math.max(PAGE_BYTES_PER_ROW, pagePerRow);
+  const inTab = Math.max(MIN_PAGE_ROWS, Math.floor(tabBytes / perRow));
+  if (!host || host.freeBytes === null) return Math.min(cap, inTab);
+  const spare = host.freeBytes + held.ram - ramMargin(host.totalBytes) - Math.max(CORE_BYTES_PER_ROW, corePerRow) * Math.max(0, expectedRows);
+  return Math.max(MIN_PAGE_ROWS, Math.min(cap, inTab, Math.floor(spare / perRow)));
+}
+
+/**
+ * The page's row ceiling for a load the core builds: what free memory leaves
+ * beside the core's rows, at this mapping's bytes a row, and within `tabBytes`
+ * (the RAM budget, which is the tab's wall at most).
+ */
+export function corePageRows(
+  m: ColumnMapping,
+  rows: number,
+  fileCount: number,
+  tabBytes: number,
+  host: HostMemory | null = knownHostMemory(),
+  held: Held = currentHeld(),
+): number {
+  const steady = bytesPerRow(m, fileCount).steady;
+  return nativePageRowsFor(host, rows, NATIVE_PAGE_ROWS, held, steady, Math.min(tabBytes, MAX_TAB_ARRAY_BYTES), corePeakPerRow(steady));
+}
+
+/** The core's bytes a row at its peak, from the page's steady bytes a row (`CORE_PEAK_FACTOR`). */
+function corePeakPerRow(steadyPerRow: number): number {
+  return Math.max(CORE_BYTES_PER_ROW, steadyPerRow * CORE_PEAK_FACTOR);
 }
 
 /**
@@ -700,6 +755,8 @@ export function detectBudgets(hint?: GpuHint | null, host?: HostMemory | null): 
    * 15.75GB of typed arrays, so the numbers on screen had left the realm of the
    * possible before anyone pressed Load.
    */
+  // The machine's figure, before the tab's wall: what the native core may hold.
+  const ramCore = host && host.totalBytes > 0 ? Math.max(MIN_RAM_BUDGET, ramMax) : null;
   if (ramMax > MAX_TAB_ARRAY_BYTES) {
     notes.push(t('data.memory.ram.tabCap', { max: formatBytes(MAX_TAB_ARRAY_BYTES) }));
   }
@@ -790,6 +847,7 @@ export function detectBudgets(hint?: GpuHint | null, host?: HostMemory | null): 
     ramTotalBytes: host?.totalBytes ?? null,
     ramFreeBytes: host?.freeBytes ?? null,
     gpuCeiling,
+    ramCore,
     vramBytes: host?.vramBytes ?? null,
     gpuLive: reading?.live ? Math.max(MIN_GPU_BUDGET, reading.rows) : null,
     gpuReading: reading,
@@ -908,7 +966,48 @@ function strideMessage(stride: number, rows: number): string {
   });
 }
 
-export function checkFit(fp: Footprint, budgets: Budgets): FitCheck {
+/**
+ * A load the native core builds (`NativeDataSource`): its rows live in the
+ * core's process, not in the tab, and the page keeps a copy of at most
+ * `pageRows` of them (`nativePageRowsFor`, already bounded by the tab).
+ */
+export interface CoreFit {
+  pageRows: number;
+}
+
+/** What a core-built load holds: the core's rows in system memory, the page's copy in the tab. */
+export interface CoreFootprint {
+  coreBytes: number;
+  pageBytes: number;
+  pageRows: number;
+  /** System memory the load may take in all, the page's copy included. */
+  budget: number;
+}
+
+/**
+ * The core's bytes a row at its peak: its columns, the time sort's keys and
+ * permutation, the packed chunk being handed out; 1.5x the page's steady
+ * columns, at least `CORE_BYTES_PER_ROW`. Measured in the app (2026-11-28,
+ * 200M rows at 24 bytes a row): the app's and its WebView2's private bytes
+ * rose 7.85 GB at the peak, 39 bytes a row with the page's copy, which the core
+ * shares with the window. The model says 14 GB, as it counts that copy again:
+ * high, which costs rows a stride would not have needed; low would cost the app.
+ */
+const CORE_PEAK_FACTOR = 1.5;
+
+export function coreFootprint(fp: Footprint, budgets: Budgets, core: CoreFit): CoreFootprint {
+  const pageRows = Math.max(0, Math.min(fp.rows, core.pageRows));
+  const coreBytes = fp.rows * corePeakPerRow(fp.steadyPerRow);
+  const pageBytes = pageRows * Math.max(PAGE_BYTES_PER_ROW, fp.steadyPerRow);
+  // A user's RAM budget below what was detected is a choice, and it stands; else the machine's.
+  const chosenLower = budgets.ram < budgets.ramMax * 0.999;
+  const budget = budgets.ramCore && !chosenLower ? Math.max(budgets.ram, budgets.ramCore) : budgets.ram;
+  return { coreBytes, pageBytes, pageRows, budget };
+}
+
+export function checkFit(fp: Footprint, budgets: Budgets, core?: CoreFit | null): FitCheck {
+  // A core-built load, with a reading of the machine: judged against the machine.
+  if (core && budgets.ramCore) return checkCoreFit(fp, budgets, core);
   const messages: string[] = [];
   const ramRows = Math.floor(budgets.ram / Math.max(1, fp.peakPerRow));
   // The figure the renderer will be handed, decided the same way, so a load this
@@ -975,6 +1074,55 @@ export function checkFit(fp: Footprint, budgets: Budgets): FitCheck {
     );
   }
 
+  return { verdict, maxRows, suggestedStride: stride, limitedBy: verdict === 'too-big' ? limitedBy : null, messages };
+}
+
+/**
+ * `checkFit` for a load the native core builds. The tab's wall bounds only the
+ * page's copy, and that copy is already sized to fit it (`CoreFit.pageRows`), so
+ * what decides a stride is the machine: system memory for the core's rows and
+ * the page's copy together, and the GPU budget for the chunks (past which the
+ * renderer drops chunks rather than fail). The core's sort has its own ceiling.
+ */
+function checkCoreFit(fp: Footprint, budgets: Budgets, core: CoreFit): FitCheck {
+  const messages: string[] = [];
+  const c = coreFootprint(fp, budgets, core);
+  const peak = c.coreBytes + c.pageBytes;
+  const corePerRow = fp.rows > 0 ? c.coreBytes / fp.rows : CORE_BYTES_PER_ROW;
+  // Past the page's ceiling a row more costs the core alone.
+  const ramRows =
+    c.budget >= peak
+      ? Math.floor(fp.rows + (c.budget - peak) / Math.max(1, corePerRow))
+      : Math.floor(Math.max(0, c.budget - c.pageBytes) / Math.max(1, corePerRow));
+  const gpuBudget = effectiveGpuBudget(budgets.gpu, budgets.gpuCeiling ?? budgets.gpuMax, budgets.gpuLive);
+  const gpuRows = Math.floor(gpuBudget / Math.max(1, fp.gpuPerRow));
+  const sortRows = fp.sorts ? CORE_SORTABLE_ROWS : Number.POSITIVE_INFINITY;
+  const maxRows = Math.max(1, Math.min(ramRows, gpuRows, sortRows));
+  const limitedBy: 'ram' | 'gpu' | 'sort' = sortRows <= ramRows && sortRows <= gpuRows ? 'sort' : ramRows < gpuRows ? 'ram' : 'gpu';
+  const worst = Math.max(peak / c.budget, fp.gpuBytes / gpuBudget, fp.sorts ? fp.rows / CORE_SORTABLE_ROWS : 0);
+  const verdict: Verdict = worst <= 0.7 ? 'fits' : worst <= 1 ? 'tight' : 'too-big';
+  const stride = verdict === 'too-big' ? Math.ceil(fp.rows / maxRows) : 1;
+  // Free memory now against what is installed: closing programs is what raises it.
+  const total = budgets.ramTotalBytes;
+  const free = budgets.ramFreeBytes;
+  const ceiling = total !== null ? total - ramMargin(total) : 0;
+  const ramNote = limitedBy === 'ram' && total !== null && free !== null && ceiling > c.budget * 1.001 ? t('data.memory.note.busyHeld', { total: formatBytes(total), used: formatBytes(total - free), ceiling: formatBytes(ceiling) }) : '';
+  const note = limitedBy === 'gpu' ? budgetNote(budgets, 'gpu') : ramNote;
+  if (verdict === 'too-big') {
+    messages.push(
+      t('data.memory.fit.tooBig', {
+        peak: formatBytes(peak),
+        gpu: formatBytes(fp.gpuBytes),
+        rows: fp.rows,
+        limit: limitedBy === 'gpu' ? 'gpu' : 'ram',
+        budget: formatBytes(limitedBy === 'gpu' ? gpuBudget : c.budget),
+      }),
+    );
+    messages.push(strideMessage(stride, fp.rows));
+    messages.push(andNote(t('data.memory.fit.alternatives'), note));
+  } else if (verdict === 'tight') {
+    messages.push(andNote(t('data.memory.fit.tight', { peak: formatBytes(peak), budget: formatBytes(c.budget) }), note));
+  }
   return { verdict, maxRows, suggestedStride: stride, limitedBy: verdict === 'too-big' ? limitedBy : null, messages };
 }
 

@@ -12,8 +12,7 @@ import type { NativeFileRef } from './native/files';
 import { nativeRefs } from './native/files';
 import type { NativeLoad } from './native/readers';
 import { expandContainerFiles, isContainer } from './container';
-import { knownHostMemory } from './hostMemory';
-import { nativePageRowsFor } from './memory';
+import { corePageRows } from './memory';
 
 /** How a load may parse: files at once, and the RAM budget they share. */
 export interface ParseBudget {
@@ -295,7 +294,7 @@ export class NativeDataSource extends Loader {
     return (async () => {
       const files = await tablesOf(picked);
       // Loaded with the app only: the browser's bundle never carries it.
-      const { isRefusal, nativeBuild, nativeBuildRefusal, NATIVE_PAGE_ROWS } = await import('./native/build');
+      const { isRefusal, nativeBuild, nativeBuildRefusal } = await import('./native/build');
       const [refs, core] = await Promise.all([nativeRefs(files), coreEndpoint()]);
       const why = nativeBuildRefusal(files, refs, mapping);
       if (why) {
@@ -303,7 +302,8 @@ export class NativeDataSource extends Loader {
         return here(files);
       }
       try {
-        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping, name, stride, expectedRows, onProgress, pageRows: nativePageRows(nativePageRowsFor(knownHostMemory(), expectedRows, NATIVE_PAGE_ROWS)) });
+        const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, useStore.getState().budgets.ram));
+        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping, name, stride, expectedRows, onProgress, pageRows });
         this.hold(ds, core);
         return ds;
       } catch (err) {
@@ -312,6 +312,14 @@ export class NativeDataSource extends Loader {
         return here(files);
       }
     })();
+  }
+
+  /** What `ingest` decides first: the core builds a Parquet selection it can open, mapped as it builds them. */
+  async buildsInCore(picked: File[], mapping: ColumnMapping): Promise<boolean> {
+    if (!sharedOrServer() || nativeBuildOff()) return false;
+    const files = await tablesOf(picked);
+    const { nativeBuildRefusal } = await import('./native/build');
+    return nativeBuildRefusal(files, await nativeRefs(files), mapping) === null;
   }
 
   /** Gives the core's copy back once the view shows another dataset. */
