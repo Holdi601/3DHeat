@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Toon de hitte als",
+  "heat.display.sprites": "Vlekken",
+  "heat.display.spritesTitle": "Gloeiende vlekken die zweven waar dingen gebeurden",
+  "heat.display.surface": "Verf",
+  "heat.display.surfaceTitle": "Kleur de grond en de gebouwen waar dingen gebeurden",
+  "heat.display.volume": "Wolk",
+  "heat.display.volumeTitle": "Een gekleurde 3D-wolk, goed voor dingen die vliegen",
+  "heat.display.spritesHint": "Elk opgenomen punt gloeit. Waar veel samen gloeien, wordt het heter.",
+  "heat.display.surfaceHint": "De hitte wordt op de grond en de muren gespoten, als met een spuitbus. Dingen hoog in de lucht kleuren de grond niet.",
+  "heat.display.volumeHint": "De hitte wordt een 3D-wolk waar je omheen kunt vliegen. Dikke, felle delen zijn waar het vaakst iets was.",
+  "heat.display.rateNote": "De winstkans-kaart is er alleen als vlekken.",
+  "heat.display.surfaceOpacity": "Sterkte van de verf",
+  "heat.display.projectDown": "Dingen in de lucht op de grond eronder verven",
+  "heat.display.projectDownTitle": "Vliegende dingen tellen mee voor de grond recht eronder",
+  "heat.display.volumeOpacity": "Dikte van de wolk",
+  "heat.display.band": "Alleen sommige hoogtes",
+  "heat.display.bandTitle": "Toon de wolk alleen tussen twee hoogtes",
+  "heat.display.bandLow": "Vanaf hoogte",
+  "heat.display.bandHigh": "Tot hoogte",
+  "heat.display.sliceHint": "Tip: zet Doorsnede aan om de wolk open te snijden.",
+  "heat.display.unsupported": "Deze grafische modus kan dit niet. Een browser met WebGPU wel."
+}

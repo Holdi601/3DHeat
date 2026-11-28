@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Δείξε τη θερμότητα ως",
+  "heat.display.sprites": "Κηλίδες",
+  "heat.display.spritesTitle": "Λαμπερές κηλίδες που αιωρούνται εκεί που έγιναν πράγματα",
+  "heat.display.surface": "Βαφή",
+  "heat.display.surfaceTitle": "Χρωμάτισε το έδαφος και τα κτίρια εκεί που έγιναν πράγματα",
+  "heat.display.volume": "Σύννεφο",
+  "heat.display.volumeTitle": "Ένα χρωματιστό τρισδιάστατο σύννεφο, καλό για ό,τι πετάει",
+  "heat.display.spritesHint": "Κάθε καταγεγραμμένο σημείο λάμπει. Όπου λάμπουν πολλά μαζί, είναι πιο ζεστό.",
+  "heat.display.surfaceHint": "Η θερμότητα βάφεται στο έδαφος και στους τοίχους, σαν με σπρέι. Ό,τι είναι ψηλά στον αέρα δεν βάφει το έδαφος.",
+  "heat.display.volumeHint": "Η θερμότητα γίνεται ένα τρισδιάστατο σύννεφο που μπορείς να πετάξεις γύρω του. Τα πυκνά, φωτεινά μέρη είναι εκεί που υπήρχε κάτι πιο συχνά.",
+  "heat.display.rateNote": "Ο χάρτης ποσοστού νικών φαίνεται μόνο ως κηλίδες.",
+  "heat.display.surfaceOpacity": "Ένταση βαφής",
+  "heat.display.projectDown": "Βάψε ό,τι είναι στον αέρα στο έδαφος από κάτω",
+  "heat.display.projectDownTitle": "Ό,τι πετάει μετράει για το έδαφος ακριβώς από κάτω του",
+  "heat.display.volumeOpacity": "Πυκνότητα σύννεφου",
+  "heat.display.band": "Μόνο κάποια ύψη",
+  "heat.display.bandTitle": "Δείξε το σύννεφο μόνο ανάμεσα σε δύο ύψη",
+  "heat.display.bandLow": "Από ύψος",
+  "heat.display.bandHigh": "Έως ύψος",
+  "heat.display.sliceHint": "Συμβουλή: άνοιξε το Τομή για να κόψεις το σύννεφο.",
+  "heat.display.unsupported": "Αυτή η λειτουργία γραφικών δεν μπορεί να το κάνει. Ένας περιηγητής με WebGPU μπορεί."
+}

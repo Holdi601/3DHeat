@@ -8,6 +8,7 @@ import type { Level } from './level';
 import type { WorldTile } from '../world/tileSet';
 import type { RateParams } from './rateMap';
 import type { HeatTileDraw } from './heatTiles/source';
+import type { WorldHeatDraw } from './worldHeat';
 import type { TerrainFrame, TerrainStream } from '../world/terrainStream';
 
 /** `native`: the native app's own viewport (Stage 5, preview; src/render/native/nativeRenderer.ts). */
@@ -348,6 +349,11 @@ export interface FrameParams {
    */
   lineTrail: { now: number; tail: number } | null;
 
+  /**
+   * Surface or volume heat (render/worldHeat.ts): the heat laid into a grid in the world and painted onto the
+   * level or drawn as a cloud, instead of the sprites. Null or absent: the sprites.
+   */
+  worldHeat?: WorldHeatDraw | null;
   /** Per-chunk draw plan for the heat pass. Index matches uploaded chunk order. */
   plan: ChunkDrawPlan[];
   /** Rows in the candidate set before subsampling. */

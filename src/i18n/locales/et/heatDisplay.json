@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Näita kuumust kui",
+  "heat.display.sprites": "Laigud",
+  "heat.display.spritesTitle": "Helendavad laigud, mis hõljuvad seal, kus midagi juhtus",
+  "heat.display.surface": "Värv",
+  "heat.display.surfaceTitle": "Värvi maapind ja hooned seal, kus midagi juhtus",
+  "heat.display.volume": "Pilv",
+  "heat.display.volumeTitle": "Värviline 3D-pilv, hea lendavate asjade jaoks",
+  "heat.display.spritesHint": "Iga salvestatud punkt helendab. Kus paljud helendavad koos, on kuumem.",
+  "heat.display.surfaceHint": "Kuumus maalitakse maapinnale ja seintele nagu pihustiga. Kõrgel õhus olevad asjad maad ei värvi.",
+  "heat.display.volumeHint": "Kuumusest saab 3D-pilv, mille ümber saad lennata. Paksud, heledad kohad on seal, kus midagi oli kõige sagedamini.",
+  "heat.display.rateNote": "Võiduprotsendi kaarti näidatakse ainult laikudena.",
+  "heat.display.surfaceOpacity": "Värvi tugevus",
+  "heat.display.projectDown": "Maali õhus olevad asjad nende all olevale maale",
+  "heat.display.projectDownTitle": "Lendavad asjad loevad otse nende all oleva maa jaoks",
+  "heat.display.volumeOpacity": "Pilve paksus",
+  "heat.display.band": "Ainult mõned kõrgused",
+  "heat.display.bandTitle": "Näita pilve ainult kahe kõrguse vahel",
+  "heat.display.bandLow": "Kõrguselt",
+  "heat.display.bandHigh": "Kõrguseni",
+  "heat.display.sliceHint": "Vihje: lülita Lõige sisse, et pilv lahti lõigata.",
+  "heat.display.unsupported": "See graafikarežiim ei oska seda. WebGPU-ga brauser oskab."
+}

@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Isıyı şöyle göster",
+  "heat.display.sprites": "Lekeler",
+  "heat.display.spritesTitle": "Bir şeylerin olduğu yerlerde süzülen parlak lekeler",
+  "heat.display.surface": "Boya",
+  "heat.display.surfaceTitle": "Bir şeylerin olduğu yerlerde zemini ve binaları boya",
+  "heat.display.volume": "Bulut",
+  "heat.display.volumeTitle": "Uçan şeyler için iyi, renkli bir 3B bulut",
+  "heat.display.spritesHint": "Kaydedilen her nokta parlar. Birçoğunun birlikte parladığı yer daha sıcak olur.",
+  "heat.display.surfaceHint": "Isı, sprey boya gibi zemine ve duvarlara boyanır. Havada yüksekte olanlar zemini boyamaz.",
+  "heat.display.volumeHint": "Isı, etrafında uçabileceğin bir 3B buluta dönüşür. Kalın, parlak kısımlar bir şeyin en sık bulunduğu yerlerdir.",
+  "heat.display.rateNote": "Kazanma oranı haritası yalnızca leke olarak gösterilir.",
+  "heat.display.surfaceOpacity": "Boya gücü",
+  "heat.display.projectDown": "Havadaki şeyleri altlarındaki zemine boya",
+  "heat.display.projectDownTitle": "Uçan şeyler tam altlarındaki zemin için sayılır",
+  "heat.display.volumeOpacity": "Bulut kalınlığı",
+  "heat.display.band": "Yalnızca bazı yükseklikler",
+  "heat.display.bandTitle": "Bulutu yalnızca iki yükseklik arasında göster",
+  "heat.display.bandLow": "Şu yükseklikten",
+  "heat.display.bandHigh": "Şu yüksekliğe kadar",
+  "heat.display.sliceHint": "İpucu: bulutu kesmek için Kesit özelliğini aç.",
+  "heat.display.unsupported": "Bu grafik modu bunu yapamaz. WebGPU olan bir tarayıcı yapabilir."
+}

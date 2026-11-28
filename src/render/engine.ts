@@ -85,6 +85,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
+import { worldBudget, worldHeatKind, WorldHeatFrames, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, HeatLevel, nextExactCap, nextHeatCap, planFrame, playedBudget } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
@@ -153,6 +154,8 @@ const OBJECTIVE_XRAY = 0.4;
 const OBJECTIVE_LINES = 0.8;
 
 export interface LiveReadout {
+  /** Surface or volume heat (render/worldHeat.ts): the grid's cells, whether a field is shown, rows added this frame. */
+  worldHeat?: { kind: WorldHeatKind; cells: number; ready: boolean; rows: number } | null;
   playhead: number;
   fps: number;
   frameMs: number;
@@ -546,6 +549,11 @@ export class Engine {
   private lutSig = '';
   private curveLut: Float32Array = new Float32Array(0);
   private curveSig = '';
+  /** Surface and volume heat's grid, kernel and build plan (render/worldHeat.ts). */
+  private readonly worldFrames = new WorldHeatFrames();
+  private worldWasOn = false;
+  /** Meter the exposure once the renderer has shown this many world fields: the first of new settings. */
+  private worldMeterAt = 0;
   /** The group and split sign tables, reused from frame to frame. */
   private readonly signScratch: { group: Int8Array | null; split: Int8Array | null } = {
     group: null,
@@ -832,6 +840,11 @@ export class Engine {
    * panel creating a throwaway one, which on a weak machine can evict the context
    * the app is drawing with.
    */
+  /** Whether this renderer draws surface and volume heat (render/worldHeat.ts). */
+  worldHeatSupported(): boolean {
+    return !!this.renderer && 'worldHeatLimits' in this.renderer;
+  }
+
   rendererInfo(): { gpuName: string | null; maxTextureSize: number; maxBufferBytes: number | null } | null {
     const r = this.renderer;
     if (!r) return null;
@@ -3454,11 +3467,14 @@ export class Engine {
     }
 
     // ---- colour LUT
-    const lutSig = JSON.stringify(s.heat.scheme);
+    // Painted heat (render/worldHeat.ts) covers the surface by its opacity: the ramp's alpha scaled by it.
+    const paintAlpha = s.heat.display === 'surface' && s.mode !== 'team' && !raceTab ? Math.max(0, Math.min(1, s.heat.surfaceOpacity)) : 1;
+    const lutSig = `${JSON.stringify(s.heat.scheme)}|${paintAlpha}`;
     let lutDirty = false;
     if (lutSig !== this.lutSig) {
       this.lutSig = lutSig;
       this.lut = buildColorLut(s.heat.scheme, this.lut.length ? this.lut : undefined);
+      if (paintAlpha < 1) for (let i = 3; i < this.lut.length; i += 4) this.lut[i] = Math.round(this.lut[i] * paintAlpha);
       lutDirty = true;
     }
 
@@ -3834,6 +3850,22 @@ export class Engine {
     // Not with a moving head: a segment drawn part-way last frame is drawn
     // further this one, so adding to what is there would count it twice.
     const growing = !showAll && tl.window === 'cumulative' && !useLifetime && !lineTrail;
+    // Surface or volume heat (render/worldHeat.ts): the rows go into a grid in the world instead of onto the screen.
+    const worldAsked = worldHeatKind(s.heat.display, !!this.dataset, s.mode, raceTab, rateMap, 'worldHeatLimits' in renderer);
+    if (!worldAsked && this.worldWasOn) {
+      this.worldFrames.clear();
+      (renderer as { releaseWorldHeat?: () => void }).releaseWorldHeat?.();
+    }
+    this.worldWasOn = worldAsked !== null;
+    const direction = raceTab || s.mode === 'team' ? null : this.directions.frame(window.devicePixelRatio || 1, now);
+    const worldLines = !raceTab && s.mode === 'heat-lines' && this.lines !== null;
+    const worldStamp = worldLines || (!!direction && direction.half < Math.PI);
+    // Its pipelines compile off the frame; until they are there the sprites go on being drawn.
+    let worldKind = worldAsked;
+    if (worldKind && !(renderer as { worldHeatPrepare?: (k: WorldHeatKind, lines: boolean, stamp: boolean) => boolean }).worldHeatPrepare?.(worldKind, worldLines, worldStamp)) {
+      worldKind = null;
+      this.invalidate(1);
+    }
     const mustReset = !s.budget.progressive || cameraMoved || geometryChanged;
     // A base thinned while the camera moved is drawn again, whole, once it
     // stops: it is kept and only extended from, and the thinning would stay.
@@ -3979,7 +4011,7 @@ export class Engine {
     // sample - and its rows are bounded by the playhead; the draw plan's own ceiling still holds.
     if (this.dataset && s.mode !== 'team') splatBudget = playedBudget(splatBudget, planHi - planLo, !showAll);
 
-    if (this.dataset && s.mode !== 'team') {
+    if (this.dataset && s.mode !== 'team' && !worldKind) {
       // A run of accumulation keeps the sprite count it started with and takes
       // the blocks in turn, so that when it ends every row has been drawn once.
       // See `PlanOptions.runFrame`.
@@ -4531,7 +4563,76 @@ export class Engine {
         }
       }
     }
+    let worldHeat: WorldHeatDraw | null = null;
+    if (worldKind && this.dataset) {
+      const lineHeat = worldLines;
+      const sl = s.slice;
+      const wf = this.worldFrames.frame(
+        {
+          kind: worldKind,
+          projectDown: worldKind === 'surface' && h.projectDown,
+          dataset: this.dataset,
+          clip: s.level?.kind === 'model' ? s.level.bounds : null,
+          radius: h.radius,
+          kernel: { centre: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? this.curveLut : null },
+          kernelKey: [h.centerIntensity, h.edgeIntensity, h.falloff, h.smoothRamp ? 1 : 0, h.useCurve ? curveSig : ''].join(':'),
+          channels: teamColors ? 4 : 1,
+          stamp: worldStamp,
+          // Everything the grid's rows and their weights depend on, as `geometrySig` but nothing of the view.
+          sig: [
+            heatMode,
+            lineHeat ? `lines:${this.linesKey}` : '',
+            (renderer as { dataGeneration?: number }).dataGeneration ?? 0,
+            this.frameGain,
+            h.groundProjected ? `ground:${groundY}` : '',
+            sl.enabled && sl.clipHeat ? `slice:${sl.axis}:${sl.center}:${sl.thickness}:${sl.outsideOpacity}` : '',
+            teamSign ? teamSign.join(',') : '',
+            `${split.mode}:${split.column ?? ''}:${split.sign ? split.sign.join(',') : ''}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
+            splitScale.join(','),
+            weight ? `${weight.column}:${weight.scale}` : '',
+            showAll ? 'all' : 'play',
+            useLifetime ? 'life' : tl.window,
+            drawnFilterKey,
+            volumeDraw ? volumeDraw.key : '',
+            this.directions.sig(),
+            teamColors ? `team:${this.teamPalette.neutral}:${this.teamPalette.slices}` : '',
+          ].join('|'),
+          windowKey: `${windowSig}|${lifetimeParams ? lifetimeParams.now : ''}|${lineTrail ? lineTrail.now : ''}`,
+          rowLo: rowRange[0],
+          rowHi: rowRange[1],
+          growing,
+          now,
+          weight: this.frameGain,
+          budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
+          limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
+          volume: {
+            opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
+            band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
+            slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
+          },
+        },
+        (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
+      );
+      worldHeat = wf.draw;
+      // The grid is built a slice of rows a frame and folded a few layers a frame: frames keep coming until the
+      // new field is shown, and its first is metered once it is.
+      const r = renderer as { worldHeatFolding?: boolean; worldHeatSwaps?: number };
+      const busy = wf.busy || wf.changed || !!r.worldHeatFolding;
+      if (busy) {
+        this.invalidate(1);
+        compositeOnly = false;
+      }
+      if (wf.firstReady) this.worldMeterAt = (r.worldHeatSwaps ?? 0) + 1;
+      if (this.worldMeterAt > 0 && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
+        this.worldMeterAt = 0;
+        this.meterSoon();
+      }
+      this.live.worldHeat = { kind: worldKind, cells: wf.draw.grid.nx * wf.draw.grid.ny * wf.draw.grid.nz, ready: wf.draw.ready && !r.worldHeatFolding && (r.worldHeatSwaps ?? 1) > 0, rows: wf.draw.plan.reduce((a, p) => a + p.blockCount * SAMPLE_BLOCK, 0) };
+    } else {
+      this.live.worldHeat = null;
+    }
     const params: FrameParams = {
+      worldHeat,
       viewProj: this.viewProjArr,
       viewProjRel: this.viewProjRelArr,
       origin: this.originArr,
@@ -4662,7 +4763,7 @@ export class Engine {
       groundTriCount: objGround?.count ?? 0,
       objectivesUnder,
       topTriCount: this.objectiveTopTris?.count ?? 0,
-      direction: raceTab || s.mode === 'team' ? null : this.directions.frame(window.devicePixelRatio || 1, now),
+      direction,
       level: vehicleTab ? null : lookOn ? tacticalLevel(buildLevelDraw(s.level)) : buildLevelDraw(s.level),
       terrain: vehicleTab ? null : this.terrainFrame(s.level),
       post: lookOn ? this.lookPost(s) : null,

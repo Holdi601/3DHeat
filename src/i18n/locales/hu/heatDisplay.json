@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "A hő megjelenítése",
+  "heat.display.sprites": "Foltok",
+  "heat.display.spritesTitle": "Világító foltok ott lebegnek, ahol valami történt",
+  "heat.display.surface": "Festék",
+  "heat.display.surfaceTitle": "A talaj és az épületek színezése ott, ahol valami történt",
+  "heat.display.volume": "Felhő",
+  "heat.display.volumeTitle": "Színes 3D felhő, jó a repülő dolgokhoz",
+  "heat.display.spritesHint": "Minden rögzített pont világít. Ahol sok világít együtt, ott melegebb.",
+  "heat.display.surfaceHint": "A hőt a talajra és a falakra festjük, mint egy spray-vel. A magasan a levegőben lévő dolgok nem festik a talajt.",
+  "heat.display.volumeHint": "A hőből 3D felhő lesz, amely körül repülhetsz. A sűrű, fényes részek ott vannak, ahol a leggyakrabban volt valami.",
+  "heat.display.rateNote": "A győzelmi arány térképe csak foltokként látszik.",
+  "heat.display.surfaceOpacity": "Festék erőssége",
+  "heat.display.projectDown": "A levegőben lévő dolgok festése az alattuk lévő talajra",
+  "heat.display.projectDownTitle": "A repülő dolgok a közvetlenül alattuk lévő talajhoz számítanak",
+  "heat.display.volumeOpacity": "A felhő sűrűsége",
+  "heat.display.band": "Csak néhány magasság",
+  "heat.display.bandTitle": "A felhő mutatása csak két magasság között",
+  "heat.display.bandLow": "Magasságtól",
+  "heat.display.bandHigh": "Magasságig",
+  "heat.display.sliceHint": "Tipp: kapcsold be a(z) Szelet lehetőséget a felhő felvágásához.",
+  "heat.display.unsupported": "Ez a grafikus mód erre nem képes. Egy WebGPU-s böngésző igen."
+}

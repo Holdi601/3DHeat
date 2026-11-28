@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Mostra il calore come",
+  "heat.display.sprites": "Macchie",
+  "heat.display.spritesTitle": "Macchie luminose che fluttuano dove sono successe cose",
+  "heat.display.surface": "Vernice",
+  "heat.display.surfaceTitle": "Colora il terreno e gli edifici dove sono successe cose",
+  "heat.display.volume": "Nuvola",
+  "heat.display.volumeTitle": "Una nuvola 3D colorata, ottima per le cose che volano",
+  "heat.display.spritesHint": "Ogni punto registrato brilla. Dove molti brillano insieme, fa più caldo.",
+  "heat.display.surfaceHint": "Il calore viene dipinto sul terreno e sui muri, come con una bomboletta. Le cose in alto nel cielo non colorano il terreno.",
+  "heat.display.volumeHint": "Il calore diventa una nuvola 3D intorno a cui puoi volare. Le parti spesse e chiare sono dove c’era qualcosa più spesso.",
+  "heat.display.rateNote": "La mappa della percentuale di vittorie si vede solo come macchie.",
+  "heat.display.surfaceOpacity": "Forza della vernice",
+  "heat.display.projectDown": "Dipingi le cose in aria sul terreno sotto",
+  "heat.display.projectDownTitle": "Le cose che volano contano per il terreno proprio sotto di loro",
+  "heat.display.volumeOpacity": "Spessore della nuvola",
+  "heat.display.band": "Solo alcune altezze",
+  "heat.display.bandTitle": "Mostra la nuvola solo tra due altezze",
+  "heat.display.bandLow": "Dall’altezza",
+  "heat.display.bandHigh": "Fino all’altezza",
+  "heat.display.sliceHint": "Suggerimento: attiva Sezione per tagliare la nuvola.",
+  "heat.display.unsupported": "Questa modalità grafica non può farlo. Un browser con WebGPU sì."
+}

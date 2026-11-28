@@ -17,6 +17,8 @@ import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
 import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
+import type { WorldHeatDraw } from '../worldHeat';
+import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
 import { buildEdgeList, type Level } from '../level';
@@ -500,6 +502,10 @@ export class WebgpuRenderer implements Renderer {
   private symbols: GpuSymbols | null = null;
   /** The heat by compute binning where it matches the splat (heatBin.ts); made at prewarm. */
   private heatBin: GpuHeatBin | null = null;
+  /** Surface and volume heat (worldHeat.ts), made when first asked for. */
+  private world: GpuWorldHeat | null = null;
+  /** The world bin's block starts: its plan is not the sprites'. */
+  private worldBlocks: GPUBuffer | null = null;
   private heatTiles: GpuHeatTiles | null = null;
   /** `?heatbin=0` keeps every frame on the splat, `?heatbin=1` bins whenever it can; probes set it too. */
   heatBinMode: 'auto' | 'on' | 'off' = heatBinForced();
@@ -2528,7 +2534,11 @@ export class WebgpuRenderer implements Renderer {
       this.drawScene(encoder, params);
       this.renderStructureDepth(encoder, params);
       this.peelDepthLayers(encoder, params);
-      if (params.mode !== 'team') {
+      const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
+      if (this.world && world?.kind !== 'volume') this.world.cloudShown = false;
+      if (world) {
+        this.drawWorldHeat(encoder, params, world);
+      } else if (params.mode !== 'team') {
         this.drawHeat(encoder, params);
         if (params.direction && params.direction.field > 0) this.drawHeat(encoder, params, true);
       } else this.clearHeat(encoder);
@@ -3429,6 +3439,141 @@ export class WebgpuRenderer implements Renderer {
   splitSkippedChunks = 0;
 
   /**
+   * Surface or volume heat (worldHeat.ts): this frame's rows into the world grid, the field published when the
+   * planner says, then the paint into the heat target or the cloud beside it.
+   */
+  private drawWorldHeat(encoder: GPUCommandEncoder, params: FrameParams, wh: WorldHeatDraw): void {
+    const world = (this.world ??= new GpuWorldHeat(this.device, this.sampler));
+    if (!world.ensure(wh)) {
+      this.clearHeat(encoder);
+      return;
+    }
+    const kind: WorldBinKind = params.lineHeat && this.lines ? 'lines' : wh.stamp ? 'stamp' : 'bin';
+    if (!world.prepare(wh.kind, kind, this.heatFormat, this.canvasFormat)) {
+      this.clearHeat(encoder);
+      return;
+    }
+    // The heat's GPU time (`?gpuprof`): from the first world pass to the paint or the cloud.
+    let started = false;
+    const first = () => {
+      const w = !started ? this.prof?.writes('heat', true, false) : undefined;
+      started = true;
+      return w;
+    };
+    if (wh.reset || wh.plan.length > 0) {
+      world.begin(encoder, wh, kind, rampFlags(params.heat.useCurve, params.heat.smoothRamp));
+      if (wh.plan.length > 0) this.binWorld(encoder, params, wh, world, kind, first);
+    }
+    if (wh.publish) world.publish(wh);
+    if (world.folding) world.step(encoder, first());
+    const depth = this.mustDepthView();
+    const last = this.prof?.writes('heat', !started, true);
+    if (wh.kind === 'surface') {
+      world.paint(encoder, params, wh, this.heatView!, this.heatFormat, depth, this.heatWidth, this.heatHeight, this.width, last);
+    } else {
+      this.clearHeat(encoder);
+      world.march(encoder, params, wh, depth, this.lutView(), this.sampler, this.heatWidth, this.heatHeight, this.width, last);
+    }
+  }
+
+  private lutViewCache: GPUTextureView | null = null;
+  private lutView(): GPUTextureView {
+    return (this.lutViewCache ??= this.lutTexture.createView());
+  }
+
+  /** The world bin: every row of the planner's slice, by the splat's rules, into the grid. */
+  private binWorld(encoder: GPUCommandEncoder, params: FrameParams, wh: WorldHeatDraw, world: GpuWorldHeat, kind: WorldBinKind, first: () => GPUComputePassTimestampWrites | undefined): void {
+    const filters = params.filters;
+    this.writeFilterTable(filters);
+    this.buildPassBits(encoder, { ...params, plan: wh.plan });
+    const packed: number[] = [];
+    const starts: number[] = [];
+    for (const plan of wh.plan) {
+      starts.push(packed.length);
+      const blocks = Math.min(plan.blockCount, MAX_BLOCKS);
+      for (let b = 0; b < blocks && packed.length < MAX_BLOCKS; b++) packed.push(plan.blockStarts[b]);
+    }
+    this.worldBlocks ??= this.device.createBuffer({ label: 'world heat blocks', size: MAX_BLOCKS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.device.queue.writeBuffer(this.worldBlocks, 0, new Uint32Array(packed) as unknown as BufferSource);
+    const wedges = kind !== 'bin' && !!params.direction && params.direction.half < Math.PI;
+    const used = WORLD_BIN_BINDINGS[kind];
+    const pipeline = world.binPipeline(kind);
+    const jobs: Array<{ group: GPUBindGroup; rows: number }> = [];
+    wh.plan.forEach((plan, index) => {
+      const chunk = this.chunks[plan.chunk];
+      const blocks = Math.min(plan.blockCount, MAX_BLOCKS);
+      if (!chunk || chunk.evicted || blocks === 0 || starts[index] + blocks > MAX_BLOCKS) return;
+      chunk.drawnFrame = this.drawFrame;
+      const { splitSlot } = this.ensureFilterValues(plan.chunk, [], params.splitMode === 0 ? null : params.splitColumn, params.weightColumn);
+      if (params.splitMode !== 0 && splitSlot < 0) return;
+      const hasDirs = wedges && this.chunkDirs(chunk) !== null;
+      const rows = blocks * SAMPLE_BLOCK;
+      const offset = this.writeHeatUniform(params, chunk, plan, wh.weight, filters, splitSlot, starts[index], null, hasDirs, [0, plan.chunk, index, rows]);
+      const group = this.cachedBindGroup(
+        `world:${kind}:${plan.chunk}:${chunk.filterKey}:${offset}:${world.generation}:${chunk.passBits ? 'p' : ''}:${chunk.dirs ? 'd' : ''}:${chunk.lineStarts ? 'l' : ''}`,
+        pipeline.getBindGroupLayout(0),
+        () => [
+          ...(kind === 'lines' ? [{ binding: 14, resource: { buffer: chunk.lineStarts ?? this.emptyStorage } }] : []),
+          ...this.heatEntries(chunk, offset, this.worldBlocks!).filter((e) => used.has(e.binding)),
+          ...world.binEntries(),
+        ],
+      );
+      jobs.push({ group, rows });
+    });
+    if (!jobs.length) return;
+    const pass = encoder.beginComputePass({ label: 'world heat bin', timestampWrites: first() });
+    pass.setPipeline(pipeline);
+    for (const j of jobs) {
+      pass.setBindGroup(0, j.group);
+      const groups = Math.ceil(j.rows / 256);
+      const x = Math.min(groups, 32768);
+      pass.dispatchWorkgroups(x, Math.ceil(groups / x));
+    }
+    pass.end();
+  }
+
+  /** Start compiling what surface or volume heat needs (worldHeat.ts); true once it can be drawn. */
+  worldHeatPrepare(kind: WorldHeatDraw['kind'], lines: boolean, stamp: boolean): boolean {
+    const world = (this.world ??= new GpuWorldHeat(this.device, this.sampler));
+    if (world.failed) return false;
+    const bin: WorldBinKind = lines && this.lines ? 'lines' : stamp ? 'stamp' : 'bin';
+    // Both widths of the heat target: team colours switch it, and the paint for the other is then ready too.
+    const wide = this.heatF32 ? 'rgba32float' : 'rgba16float';
+    const narrow = this.heatF32 ? 'r32float' : 'r16float';
+    const a = world.prepare(kind, bin, narrow, this.canvasFormat);
+    const b = kind === 'surface' ? world.prepare(kind, bin, wide, this.canvasFormat) : true;
+    return a && b;
+  }
+
+  /** Surface and volume heat switched off: the grid's memory goes back. */
+  releaseWorldHeat(): void {
+    if (!this.world) return;
+    this.world.release();
+    this.world.cloudShown = false;
+  }
+
+  /** A new field is being folded over frames: frames are wanted until it is shown. */
+  get worldHeatFolding(): boolean {
+    return !!this.world?.folding;
+  }
+
+  /** Fields shown so far: goes up each time a fold finishes. */
+  get worldHeatSwaps(): number {
+    return this.world?.swaps ?? 0;
+  }
+
+  /** GPU memory the world grid holds (surface and volume heat). */
+  get worldHeatBytes(): number {
+    return this.world?.bytes ?? 0;
+  }
+
+  /** The limits the world grid is sized within. */
+  get worldHeatLimits(): { maxBinding: number; max3D: number } {
+    const l = this.device.limits;
+    return { maxBinding: Math.min(l.maxStorageBufferBindingSize, l.maxBufferSize), max3D: l.maxTextureDimension3D };
+  }
+
+  /**
    * This frame's binning, or null to splat. Binned only where it matches the
    * splat (see heatBin.ts): point heat, no wedges, no rate map, and in
    * orthographic a radius the fold reaches. With `heatBinMode` 'auto', only
@@ -3681,6 +3826,8 @@ export class WebgpuRenderer implements Renderer {
         pass.setPipeline(this.compositePipeline);
         pass.setBindGroup(0, group);
         pass.draw(3);
+        // The cloud of volume heat over the picture (worldHeat.ts), under the lines and marks drawn on top.
+        if (this.world?.cloudShown) this.world.drawCloud(pass, this.canvasFormat);
         if (contours && this.volumeContours) this.volumeContours.draw(pass);
         if (params.mode !== 'team') this.dirField?.draw(pass, params, this.width, this.height);
         if (topTris) {
@@ -4801,6 +4948,8 @@ export class WebgpuRenderer implements Renderer {
    */
   async readHeatField(maxSamples: number, allChannels = false): Promise<Float32Array | null> {
     if (!this.heatTex || this.heatWidth <= 0 || this.heatHeight <= 0) return null;
+    // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
+    if (this.world?.cloudShown && this.world.meter && !allChannels) return this.readMeter(maxSamples, this.world.meter);
     // One reader at a time: a buffer cannot be mapped twice, and overlapping
     // multi-megabyte readbacks were enough to take the whole page down.
     if (this.fieldPending) return null;
@@ -4890,6 +5039,51 @@ export class WebgpuRenderer implements Renderer {
     }
   }
 
+  /** The cloud's meter (r32float at the heat target's size), subsampled magnitudes, as `readHeatField`. */
+  private async readMeter(maxSamples: number, tex: GPUTexture): Promise<Float32Array | null> {
+    if (this.fieldPending) return null;
+    const w = tex.width;
+    const h = tex.height;
+    const bytesPerRow = Math.ceil((w * 4) / 256) * 256;
+    const size = bytesPerRow * h;
+    if (!this.fieldBuffer || this.fieldBuffer.size < size) {
+      this.fieldBuffer?.destroy();
+      this.fieldBuffer = this.device.createBuffer({ label: 'heat field readback', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    }
+    const staging = this.fieldBuffer;
+    this.fieldPending = true;
+    let mapped = false;
+    try {
+      const encoder = this.device.createCommandEncoder({ label: 'world heat meter' });
+      encoder.copyTextureToBuffer({ texture: tex }, { buffer: staging, bytesPerRow }, [w, h]);
+      this.device.queue.submit([encoder.finish()]);
+      await staging.mapAsync(GPUMapMode.READ, 0, size);
+      mapped = true;
+      const range = staging.getMappedRange(0, size);
+      const texels = w * h;
+      const stride = Math.max(1, Math.floor(texels / Math.max(1, maxSamples)));
+      const out = new Float32Array(Math.ceil(texels / stride));
+      let n = 0;
+      for (let i = 0; i < texels; i += stride) {
+        const y = Math.floor(i / w);
+        const v = new Float32Array(range, y * bytesPerRow + (i - y * w) * 4, 1)[0];
+        out[n++] = Number.isFinite(v) ? Math.abs(v) : 0;
+      }
+      return out.subarray(0, n);
+    } catch {
+      return null;
+    } finally {
+      if (mapped) {
+        try {
+          staging.unmap();
+        } catch {
+          /* already unmapped */
+        }
+      }
+      this.fieldPending = false;
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.terrain?.destroy();
@@ -4897,6 +5091,9 @@ export class WebgpuRenderer implements Renderer {
     this.boxes?.destroy();
     this.boxes = null;
     this.heatBin?.dispose();
+    this.world?.destroy();
+    this.world = null;
+    this.worldBlocks?.destroy();
     this.heatTiles?.destroy();
     this.heatTiles = null;
     this.zones?.dispose();

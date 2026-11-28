@@ -1,0 +1,57 @@
+---
+title: Paint and cloud
+parent: Heat modes
+nav_order: 10
+---
+
+# Paint and cloud
+
+Spots float in front of the level. **Paint** colours the level itself, and **Cloud** fills the air with a coloured fog.
+
+Under the mode bar, **Show the heat as** picks one of three ways to draw any heat mode:
+
+| Choice | What you see | Good for |
+|---|---|---|
+| **Spots** | Glowing spots floating where things happened (the classic [heat](heat.md)) | everything |
+| **Paint** | The ground, the walls and the roofs coloured by the heat around them, like spray paint | ground battles, buildings, maps with hills |
+| **Cloud** | A coloured 3D cloud you can fly around and cut open | aircraft, helicopters, anything in the air |
+
+Every heat kind works with all three: plain heat, [difference](difference.md) (with its two-sided colours), [team heat](team-heat.md) (with the team colours), [line heat](line-heat.md) and [directional wedges](directional-heat.md). The [filters](filters.md), the [timeline](timeline.md) window, the [slice](slice.md), value weights and the colour scale with its lock work as they do for spots. The [rate map](difference.md) is only drawn as spots.
+
+## Paint
+
+The heat around each visible surface is laid onto it. Rows close to a surface count for it. A row high in the air is too far from the ground to reach it, so aircraft over a tank battle do not colour the fields under them. **Paint things in the air onto the ground below** turns that off: every row counts for the ground straight under it, at any height.
+
+- **Paint strength** sets how much of the surface's own colour shows through.
+- The spread is the sprite radius under **Heat shape**: a larger radius paints wider.
+- It paints model levels, the tiled terrain of large maps and image maps. With no level loaded the ground is a flat plane at the data's ground height.
+
+## Cloud
+
+The heat becomes a 3D fog. Where it is thick and bright, things were there most often. The colours are the heat colours, and the clear parts of the colour ramp let you see into the cloud.
+
+- **Cloud thickness** makes the fog thicker or thinner.
+- **Only some heights** keeps the cloud between two heights: for example only low flying, or only above 3,000 m.
+- Turn on the [slice](slice.md) to cut the cloud open along a plane and look at its inside; move the slice to move the cut.
+
+## How it works
+
+Spots are drawn on the screen and redrawn whenever the camera moves. Paint and Cloud are built once into a 3D grid fixed in the world ([`worldHeat.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/worldHeat.ts)):
+
+1. **Rows into the grid.** A compute pass made from the sprite shader's own code (so filters, groups, the difference's sides, lifetimes and the slice are the same) adds each row to its cell. Round spots add to one cell and are then spread by the sprite's kernel in two folds (across, then up). Wedges and line heat stamp their own shape into the cells they cover.
+2. **Layers by the data.** For Paint the layers follow where the rows are: thin where most rows are (the ground, each floor), thick where few are (the air). A row far above the ground then never reaches it, however high the aircraft fly. The Cloud's layers are even.
+3. **Size by memory.** Cells are a third of a sprite radius across where the GPU memory allows, and larger where it does not: the grid takes an eighth of the GPU budget, between 64 MB and 768 MB.
+4. **Built a slice at a time.** A frame adds up to 16 million rows (2 million for wedges and lines), and the new field replaces the old one only when it is complete, so a half-built field is never shown. A growing timeline window only adds its new rows; a moving window starts the next build when the current one is done.
+5. **Drawn.** Paint reads the grid at every visible surface into the heat buffer, where the colour scale, the auto-exposure and the legend treat it as any heat. Cloud marches a ray through the grid per heat pixel, colours each step by the heat colours and adds it up front to back; the densest value on each ray is what the auto-exposure meters.
+
+Because the grid does not depend on the camera, moving the camera never rebuilds it: under motion only the paint or the march runs. The colour scale does not change while zooming.
+
+WebGPU draws both. On WebGL2 the choices are shown greyed out.
+
+## Checking it
+
+`node tools/probe-world-heat.mjs` (with a dev server on its port):
+
+- `--parity` lays flat synthetic rows on the ground and compares the painted field with the sprites' field from straight above, where both show the same thing.
+- `--shots` takes a picture of every heat kind as spots, paint and cloud.
+- `--perf` measures frame times while the camera orbits and zooms, and how long a build takes; `--list` takes a file of data files, `--game`/`--map` loads their level.

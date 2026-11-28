@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "ヒートの表示",
+  "heat.display.sprites": "点",
+  "heat.display.spritesTitle": "何かが起きた場所に浮かんで光る点",
+  "heat.display.surface": "ペイント",
+  "heat.display.surfaceTitle": "何かが起きた場所の地面や建物に色をぬる",
+  "heat.display.volume": "雲",
+  "heat.display.volumeTitle": "色のついた3Dの雲。空を飛ぶものに向いています",
+  "heat.display.spritesHint": "記録された点がひとつずつ光ります。たくさん重なると熱くなります。",
+  "heat.display.surfaceHint": "ヒートをスプレーのように地面やかべにぬります。空の高いところにあるものは地面をぬりません。",
+  "heat.display.volumeHint": "ヒートが3Dの雲になり、そのまわりを飛べます。こくて明るいところほど、よく何かがあった場所です。",
+  "heat.display.rateNote": "勝率マップは点でしか表示できません。",
+  "heat.display.surfaceOpacity": "ペイントの濃さ",
+  "heat.display.projectDown": "空にあるものを真下の地面にぬる",
+  "heat.display.projectDownTitle": "飛んでいるものは真下の地面に数えます",
+  "heat.display.volumeOpacity": "雲の濃さ",
+  "heat.display.band": "一部の高さだけ",
+  "heat.display.bandTitle": "2つの高さの間だけ雲を表示します",
+  "heat.display.bandLow": "この高さから",
+  "heat.display.bandHigh": "この高さまで",
+  "heat.display.sliceHint": "ヒント：スライスをオンにすると雲を切って中を見られます。",
+  "heat.display.unsupported": "このグラフィックモードではできません。WebGPU対応のブラウザならできます。"
+}

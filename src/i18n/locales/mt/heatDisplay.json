@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Uri s-sħana bħala",
+  "heat.display.sprites": "Tikek",
+  "heat.display.spritesTitle": "Tikek li jiddi u jżommu f’wiċċ l-arja fejn ġraw affarijiet",
+  "heat.display.surface": "Żebgħa",
+  "heat.display.surfaceTitle": "Ikkulura l-art u l-bini fejn ġraw affarijiet",
+  "heat.display.volume": "Sħaba",
+  "heat.display.volumeTitle": "Sħaba 3D ikkulurita, tajba għal affarijiet li jtiru",
+  "heat.display.spritesHint": "Kull tikka rreġistrata tiddi. Fejn ħafna jiddu flimkien, isir aktar sħun.",
+  "heat.display.surfaceHint": "Is-sħana tinżebgħa fuq l-art u l-ħitan, bħal bi sprej. L-affarijiet għoljin fl-arja ma jiżbgħux l-art.",
+  "heat.display.volumeHint": "Is-sħana ssir sħaba 3D li tista’ ttir madwarha. Il-partijiet ħoxnin u jgħajjat huma fejn kien hemm xi ħaġa l-aktar spiss.",
+  "heat.display.rateNote": "Il-mappa tar-rata tar-rebħ tidher biss bħala tikek.",
+  "heat.display.surfaceOpacity": "Saħħa taż-żebgħa",
+  "heat.display.projectDown": "Iżbogħ l-affarijiet fl-arja fuq l-art taħthom",
+  "heat.display.projectDownTitle": "L-affarijiet li jtiru jgħoddu għall-art eżatt taħthom",
+  "heat.display.volumeOpacity": "Ħxuna tas-sħaba",
+  "heat.display.band": "Xi għoljiet biss",
+  "heat.display.bandTitle": "Uri s-sħaba biss bejn żewġ għoljiet",
+  "heat.display.bandLow": "Mill-għoli",
+  "heat.display.bandHigh": "Sal-għoli",
+  "heat.display.sliceHint": "Ħjiel: ixgħel Qatgħa biex taqta’ s-sħaba.",
+  "heat.display.unsupported": "Dan il-mod grafiku ma jistax jagħmel dan. Browser b’WebGPU jista’."
+}

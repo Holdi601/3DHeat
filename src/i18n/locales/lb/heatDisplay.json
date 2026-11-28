@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Hëtzt weisen als",
+  "heat.display.sprites": "Flecken",
+  "heat.display.spritesTitle": "Liichtend Flecken, déi do schwiewen, wou eppes geschitt ass",
+  "heat.display.surface": "Faarf",
+  "heat.display.surfaceTitle": "Buedem a Gebaier do faarwen, wou eppes geschitt ass",
+  "heat.display.volume": "Wollek",
+  "heat.display.volumeTitle": "Eng faarweg 3D-Wollek, gutt fir Saachen, déi fléien",
+  "heat.display.spritesHint": "All opgeholle Punkt liicht. Wou vill zesumme liichten, gëtt et méi waarm.",
+  "heat.display.surfaceHint": "D’Hëtzt gëtt wéi mat enger Spraydous op de Buedem an d’Maueren gemoolt. Saachen héich an der Loft faarwen de Buedem net.",
+  "heat.display.volumeHint": "D’Hëtzt gëtt eng 3D-Wollek, ronderëm déi s du fléie kanns. Déck, hell Deeler sinn do, wou am meeschten eppes war.",
+  "heat.display.rateNote": "D’Kaart vum Gewënnaundeel gëtt et nëmmen als Flecken.",
+  "heat.display.surfaceOpacity": "Stäerkt vun der Faarf",
+  "heat.display.projectDown": "Saachen an der Loft op de Buedem drënner molen",
+  "heat.display.projectDownTitle": "Saachen, déi fléien, zielen fir de Buedem direkt ënnert hinnen",
+  "heat.display.volumeOpacity": "Déckt vun der Wollek",
+  "heat.display.band": "Nëmmen e puer Héichten",
+  "heat.display.bandTitle": "D’Wollek nëmmen tëscht zwou Héichte weisen",
+  "heat.display.bandLow": "Vun der Héicht",
+  "heat.display.bandHigh": "Bis zur Héicht",
+  "heat.display.sliceHint": "Tipp: maach Schnëtt un, fir d’Wollek opzeschneiden.",
+  "heat.display.unsupported": "Dëse Grafikmodus kann dat net. E Browser mat WebGPU kann et."
+}

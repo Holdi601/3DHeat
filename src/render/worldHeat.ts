@@ -1,0 +1,594 @@
+/**
+ * Surface and volume heat: the heat laid into a grid fixed in the world instead of drawn as sprites on screen.
+ *
+ * Every heat kind the sprites have - round spots, the direction wedges, line heat, team colours and the signed
+ * difference - feeds the same grid. Two outputs read it:
+ *
+ * - **surface** paints the level: every visible surface (terrain, buildings, a map image) takes the heat of the
+ *   world around it. Rows near a surface count; rows high in the air do not reach the ground unless "project down"
+ *   flattens the grid onto one layer.
+ * - **volume** draws the grid as a coloured cloud, ray-marched through, with a slice slab and an altitude band.
+ *
+ * The grid lives in the world, so a moving camera changes nothing in it: under motion only the cheap paint or march
+ * runs. It is rebuilt (`WorldHeatPlanner`) when what is drawn changes, a budgeted slice of rows a frame, and the
+ * published field is replaced only when a build is complete, so the picture never shows a half-built field.
+ *
+ * This file holds the parts both renderers share: the grid's size from the GPU memory it may take, the kernel's
+ * weights, and the planner. The GPU work is in webgpu/worldHeat.ts and webgl2/worldHeat.ts.
+ */
+
+import { CURVE_LUT_SIZE } from '../state/curve';
+import type { Bounds } from '../state/types';
+import type { ChunkDrawPlan } from './types';
+
+/** How the heat is shown: sprites on screen, painted onto the level, or a cloud in the air. */
+export type HeatDisplay = 'sprites' | 'surface' | 'volume';
+export type WorldHeatKind = 'surface' | 'volume';
+
+/** A grid fixed in the world: uniform cells across, layers up (uniform for the cloud, by the data for the paint). */
+export interface WorldGrid {
+  /** Corner of the grid, x and z; the bottom is `yEdges[0]`. */
+  minX: number;
+  minZ: number;
+  /** Cell width across (x and z), world units. */
+  cell: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  /** The layers' bottoms and the last one's top, `ny + 1` ascending values. */
+  yEdges: Float32Array;
+  /** Every layer as thick as the next: the height maps to a layer linearly. */
+  uniformY: boolean;
+  /** One layer under everything: the rows' heights are ignored. */
+  projectDown: boolean;
+}
+
+export function gridCells(g: WorldGrid): number {
+  return g.nx * g.ny * g.nz;
+}
+
+/** Bytes a cell takes on the GPU: the 64-bit sums, the pass between the folds, the field shown and the one being folded (rgba16f). */
+export function bytesPerCell(channels: number): number {
+  return channels * 8 + channels * 4 + 16;
+}
+
+/** Layers a painted grid holds at most: the surfaces need few, and each costs the whole plane. */
+export const SURFACE_LAYERS = 48;
+/** Cells across a kernel radius, at most: finer is no truer and costs its square in the fold. */
+export const CELLS_PER_RADIUS = 3;
+
+export interface GridOptions {
+  bounds: Bounds;
+  /** The sprite radius, world units. */
+  radius: number;
+  kind: WorldHeatKind;
+  projectDown: boolean;
+  /** The most cells the memory allows (`maxCellsFor`). */
+  maxCells: number;
+  /** Largest side of a 3D texture. */
+  max3D: number;
+  /** Some of the rows' heights, for the painted grid's layers; any order. */
+  heights?: Float32Array | null;
+}
+
+/** The cells a budget of bytes holds, under the device's buffer limit. */
+export function maxCellsFor(budgetBytes: number, channels: number, maxBinding: number): number {
+  const byBudget = Math.floor(budgetBytes / bytesPerCell(channels));
+  const byBinding = Math.floor(maxBinding / (channels * 8));
+  return Math.max(4096, Math.min(byBudget, byBinding));
+}
+
+/**
+ * The grid for a dataset's bounds and the sprite radius.
+ *
+ * Cells are a third of a radius across where the memory allows and grow until the grid fits. A painted grid's layers
+ * follow the rows' heights - thin where most rows are, thick where few are - so ground and floors keep layers
+ * of their own however high the aircraft over them fly, and a row far above a surface never reaches it. The cloud's
+ * layers are even, as a ray-march wants them.
+ */
+export function chooseWorldGrid(o: GridOptions): WorldGrid {
+  const r = Math.max(1e-3, o.radius);
+  const b = o.bounds;
+  const finite = Number.isFinite(b.minX) && Number.isFinite(b.maxX);
+  const pad = r * 1.5;
+  const x0 = (finite ? b.minX : -1) - pad;
+  const x1 = (finite ? b.maxX : 1) + pad;
+  const z0 = (finite ? b.minZ : -1) - pad;
+  const z1 = (finite ? b.maxZ : 1) + pad;
+  const y0 = (finite ? b.minY : 0) - pad;
+  const y1 = (finite ? b.maxY : 0) + pad;
+  const w = Math.max(r, x1 - x0);
+  const d = Math.max(r, z1 - z0);
+  const h = Math.max(r, y1 - y0);
+  const max3D = Math.max(16, o.max3D);
+  const maxCells = Math.max(4096, o.maxCells);
+  const fine = r / CELLS_PER_RADIUS;
+
+  if (o.kind === 'volume' && !o.projectDown) {
+    // Cubes, as small as the memory allows.
+    let c = Math.max(fine, Math.cbrt((w * d * h) / maxCells), w / max3D, d / max3D, h / max3D);
+    const dims = () => [Math.ceil(w / c), Math.ceil(h / c), Math.ceil(d / c)];
+    let [nx, ny, nz] = dims();
+    while (nx * ny * nz > maxCells) {
+      c *= 1.02;
+      [nx, ny, nz] = dims();
+    }
+    const yEdges = new Float32Array(ny + 1);
+    for (let i = 0; i <= ny; i++) yEdges[i] = y0 + i * c;
+    return { minX: x0, minZ: z0, cell: c, nx, ny, nz, yEdges, uniformY: true, projectDown: false };
+  }
+
+  const yEdges = o.projectDown ? Float32Array.of(y0, y1) : surfaceLayers(o.heights ?? null, y0, y1, fine);
+  const ny = yEdges.length - 1;
+  let c = Math.max(fine, Math.sqrt((w * d * ny) / maxCells), w / max3D, d / max3D);
+  let nx = Math.ceil(w / c);
+  let nz = Math.ceil(d / c);
+  while (nx * ny * nz > maxCells) {
+    c *= 1.02;
+    nx = Math.ceil(w / c);
+    nz = Math.ceil(d / c);
+  }
+  return { minX: x0, minZ: z0, cell: c, nx, ny, nz, yEdges, uniformY: o.projectDown || isUniform(yEdges), projectDown: o.projectDown };
+}
+
+function isUniform(e: Float32Array): boolean {
+  if (e.length < 3) return true;
+  const step = e[1] - e[0];
+  for (let i = 2; i < e.length; i++) if (Math.abs(e[i] - e[i - 1] - step) > step * 1e-4) return false;
+  return true;
+}
+
+/**
+ * Layer edges by the rows' heights: each layer holds about as many rows, never thinner than `minThick`. Heights
+ * with no rows between them merge into one thick layer, which is what keeps the air off the ground.
+ */
+export function surfaceLayers(heights: Float32Array | null, y0: number, y1: number, minThick: number): Float32Array {
+  const span = Math.max(minThick, y1 - y0);
+  if (!heights || heights.length === 0 || span <= minThick * SURFACE_LAYERS) {
+    const n = Math.max(1, Math.min(SURFACE_LAYERS, Math.ceil(span / minThick - 1e-6)));
+    const t = span / n;
+    // The rows' middle height at a layer's middle, not on an edge between two: flat data (one floor, a 2D log)
+    // read on an edge took the mean of its own layer and the next, a tenth of its heat short.
+    let start = y0;
+    if (heights && heights.length) {
+      const mid = Float32Array.from(heights).sort()[heights.length >> 1];
+      start = mid - (Math.floor((mid - y0) / t) + 0.5) * t;
+      if (start > y0) start -= t;
+    }
+    const e: number[] = [];
+    for (let y = start; e.length === 0 || e[e.length - 1] < y1; y += t) e.push(y);
+    return Float32Array.from(e);
+  }
+  const s = Float32Array.from(heights).sort();
+  const edges: number[] = [y0];
+  // The lowest rows' own layer starts just under them, not at the padded bottom.
+  if (s[0] - minThick * 0.5 > y0 + minThick) edges.push(s[0] - minThick * 0.5);
+  for (let k = 1; k < SURFACE_LAYERS; k++) {
+    const q = s[Math.min(s.length - 1, Math.floor((k / SURFACE_LAYERS) * s.length))];
+    const prev = edges[edges.length - 1];
+    // Within a radius of a row's height on both sides: a layer that a row's spot would cross whole stays apart.
+    const at = Math.max(prev + minThick, q + minThick * 0.5);
+    if (at < y1 - minThick) edges.push(at);
+  }
+  edges.push(y1);
+  return Float32Array.from(edges);
+}
+
+/** The sprite's ramp, centre (0) to rim (1): the same shape the splat draws. */
+export interface KernelShape {
+  centre: number;
+  edge: number;
+  falloff: number;
+  smooth: boolean;
+  /** The ramp's curve (CURVE_LUT_SIZE values, centre to rim) when one replaces the falloff. */
+  curve: Float32Array | null;
+}
+
+export function rampAt(k: KernelShape, u: number): number {
+  if (u > 1) return 0;
+  let t: number;
+  if (k.curve && k.curve.length === CURVE_LUT_SIZE) {
+    const f = Math.max(0, Math.min(1, u)) * (CURVE_LUT_SIZE - 1);
+    const i = Math.min(CURVE_LUT_SIZE - 2, Math.floor(f));
+    t = k.curve[i] + (k.curve[i + 1] - k.curve[i]) * (f - i);
+  } else {
+    t = Math.pow(Math.max(0, 1 - u), Math.max(0.01, k.falloff));
+    if (k.smooth) t = t * t * (3 - 2 * t);
+  }
+  return t;
+}
+
+/** The splat's value at a fraction `u` of the radius from a row of weight one. */
+export function kernelAt(k: KernelShape, u: number): number {
+  if (u > 1) return 0;
+  return k.edge + (k.centre - k.edge) * rampAt(k, u);
+}
+
+/** Sub-samples a side when a cell's kernel is averaged over where in it the row lay. */
+const SUB = 6;
+
+/**
+ * The fold across: the kernel at a cell's centre from a row anywhere in a cell `(i, j)` away, averaged over the
+ * row's place in its cell. Round, as the splat's sprite is; `(2T + 1)^2` weights, row by row.
+ */
+export function foldAcross(radius: number, cell: number, k: KernelShape): { T: number; w: Float32Array } {
+  const rc = radius / Math.max(1e-9, cell);
+  const T = Math.max(0, Math.ceil(rc + 0.71));
+  const n = 2 * T + 1;
+  const w = new Float32Array(n * n);
+  for (let j = -T; j <= T; j++) {
+    for (let i = -T; i <= T; i++) {
+      let sum = 0;
+      for (let b = 0; b < SUB; b++) {
+        for (let a = 0; a < SUB; a++) {
+          const ux = (a + 0.5) / SUB - 0.5;
+          const uz = (b + 0.5) / SUB - 0.5;
+          sum += kernelAt(k, Math.hypot(i - ux, j - uz) / rc);
+        }
+      }
+      w[(j + T) * n + (i + T)] = sum / (SUB * SUB);
+    }
+  }
+  return { T, w };
+}
+
+/**
+ * The fold up, per layer: from a row anywhere in layer `j + o` to the nearest point of layer `j`, the ramp's shape
+ * (1 at the row) over the height between them. `ny * (2TY + 1)` weights, layer by layer.
+ */
+export function foldUp(radius: number, edges: Float32Array, k: KernelShape): { TY: number; w: Float32Array } {
+  const ny = edges.length - 1;
+  const centre = (j: number) => (edges[j] + edges[j + 1]) * 0.5;
+  // Reach: the most layers within a radius of any layer's centre.
+  let TY = 0;
+  for (let j = 0; j < ny; j++) {
+    let o = 1;
+    while (j + o < ny && edges[j + o] - centre(j) < radius) o++;
+    let m = 1;
+    while (j - m >= 0 && centre(j) - edges[j - m + 1] < radius) m++;
+    TY = Math.max(TY, o - 1, m - 1);
+  }
+  TY = Math.min(TY, 16);
+  const n = 2 * TY + 1;
+  const w = new Float32Array(ny * n);
+  if (ny === 1) {
+    w[0] = 1;
+    return { TY, w };
+  }
+  for (let j = 0; j < ny; j++) {
+      for (let o = -TY; o <= TY; o++) {
+      const s = j + o;
+      if (s < 0 || s >= ny) continue;
+      let sum = 0;
+      for (let a = 0; a < SUB * 2; a++) {
+        const y = edges[s] + ((a + 0.5) / (SUB * 2)) * (edges[s + 1] - edges[s]);
+        // To the nearest point of layer j: a row in a layer reaches all of it, as a stamped row does, so a surface
+        // read between two layer centres keeps its rows' full heat.
+        sum += rampAt(k, Math.max(0, edges[j] - y, y - edges[j + 1]) / radius);
+      }
+      w[j * n + (o + TY)] = sum / (SUB * 2);
+    }
+  }
+  return { TY, w };
+}
+
+/** The layer a height falls in, and how far up it: a texture coordinate, layer centres at (j + 0.5) / ny. */
+export function heightToV(edges: Float32Array, y: number): number {
+  const ny = edges.length - 1;
+  if (y <= edges[0]) return 0;
+  if (y >= edges[ny]) return 1;
+  let lo = 0;
+  let hi = ny;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (edges[m] <= y) lo = m;
+    else hi = m;
+  }
+  return (lo + (y - edges[lo]) / Math.max(1e-9, edges[lo + 1] - edges[lo])) / ny;
+}
+
+/** What a frame of surface or volume heat asks the renderer for (`FrameParams.worldHeat`). */
+export interface WorldHeatDraw {
+  kind: WorldHeatKind;
+  grid: WorldGrid;
+  /** Changes when the grid's size does: its buffers are made again. */
+  gridKey: string;
+  /** Four sums a cell (the team colours) or one. */
+  channels: 1 | 4;
+  /** Zero the sums before this frame's rows. */
+  reset: boolean;
+  /** The rows to add this frame, by the heat shaders' rules; empty when none. */
+  plan: ChunkDrawPlan[];
+  /** Each row stamps its own spot, wedge or segment into the cells it covers, rather than one cell then a fold. */
+  stamp: boolean;
+  /** Fold the sums and publish the field this frame. */
+  publish: boolean;
+  /** A field has been published since the grid was made: the paint and the cloud have something to show. */
+  ready: boolean;
+  /** The weight of a row: the frame gain, every row counted once. */
+  weight: number;
+  radius: number;
+  kernel: KernelShape;
+  fold: { T: number; xz: Float32Array; TY: number; y: Float32Array };
+  /** The cloud's look and cut. */
+  volume: {
+    opacity: number;
+    /** Heights the cloud is drawn between; null: all of it. */
+    band: [number, number] | null;
+    /** The slice slab (render/types.ts `slice`), cutting the cloud as it cuts the rows. */
+    slab: { axis: 0 | 1 | 2; min: number; max: number } | null;
+  };
+}
+
+/** Rows a frame adds to the grid at most: one cell a row, or every cell a row's spot covers. */
+export const BIN_ROWS_PER_FRAME = 16 * 1024 * 1024;
+export const STAMP_ROWS_PER_FRAME = 2 * 1024 * 1024;
+/** While played, the field is folded and published at most this often, ms. */
+export const PLAYED_PUBLISH_MS = 66;
+
+export interface PlannerInput {
+  /** Everything that decides the field but the time window. */
+  sig: string;
+  /** The time window and anything else that moves with the playhead. */
+  windowKey: string;
+  rowLo: number;
+  rowHi: number;
+  /** The window only grows (cumulative playback): rows already in the grid stay. */
+  growing: boolean;
+  rowsPerFrame: number;
+  now: number;
+}
+
+export interface PlannerStep {
+  reset: boolean;
+  /** Rows to add this frame, [lo, hi). */
+  lo: number;
+  hi: number;
+  publish: boolean;
+  /** More frames are wanted: rows are left to add or a field to publish. */
+  busy: boolean;
+  /** A field has been published for the current settings at least once. */
+  ready: boolean;
+}
+
+/**
+ * When the grid is rebuilt, and with which rows a frame.
+ *
+ * - New settings (`sig`) start over at once.
+ * - A window that grows adds its new rows to the sums.
+ * - A window that moves otherwise starts over, but only once the build under way is done: a sliding window played
+ *   back changes every frame, and starting over each frame would never finish a build. The picture trails the
+ *   playhead by one build instead, and never shows a half-built field.
+ */
+export class WorldHeatPlanner {
+  private sig = '';
+  private windowKey = '';
+  private lo = 0;
+  private hi = 0;
+  private cursor = 0;
+  private unpublished = false;
+  private ready = false;
+  private lastPublish = -Infinity;
+  /** Set when the window moved during a build: start over once it is done. */
+  private stale = false;
+  private pending: { windowKey: string; lo: number; hi: number } | null = null;
+
+  /** Forget everything: the next step starts over. */
+  clear(): void {
+    this.sig = '';
+    this.ready = false;
+  }
+
+  step(i: PlannerInput): PlannerStep {
+    let reset = false;
+    if (i.sig !== this.sig) {
+      this.sig = i.sig;
+      this.ready = false;
+      this.begin(i.windowKey, i.rowLo, i.rowHi);
+      reset = true;
+    } else if (i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
+      const building = this.cursor < this.hi;
+      if (i.growing && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale) {
+        // More rows at the end: added to what is there.
+        this.hi = i.rowHi;
+        this.windowKey = i.windowKey;
+      } else if (building) {
+        this.stale = true;
+        this.pending = { windowKey: i.windowKey, lo: i.rowLo, hi: i.rowHi };
+      } else {
+        this.begin(i.windowKey, i.rowLo, i.rowHi);
+        reset = true;
+      }
+    }
+    if (this.stale && this.cursor >= this.hi && !this.unpublished && this.pending) {
+      const p = this.pending;
+      this.begin(p.windowKey, p.lo, p.hi);
+      reset = true;
+    }
+    const lo = this.cursor;
+    const hi = Math.min(this.hi, lo + Math.max(SAMPLE_ALIGN, i.rowsPerFrame));
+    this.cursor = hi;
+    if (hi > lo || reset) this.unpublished = true;
+    let publish = false;
+    if (this.cursor >= this.hi && this.unpublished) {
+      // A build done publishes at once; a played window's growth at a steady pace.
+      const played = this.ready && !reset && lo > this.lo;
+      if (!played || i.now - this.lastPublish >= PLAYED_PUBLISH_MS || hi === lo) {
+        publish = true;
+        this.unpublished = false;
+        this.lastPublish = i.now;
+        this.ready = true;
+      }
+    }
+    const busy = this.cursor < this.hi || this.unpublished || (this.stale && !!this.pending);
+    return { reset, lo, hi, publish, busy, ready: this.ready };
+  }
+
+  private begin(windowKey: string, lo: number, hi: number): void {
+    this.windowKey = windowKey;
+    this.lo = lo;
+    this.hi = Math.max(lo, hi);
+    this.cursor = lo;
+    this.stale = false;
+    this.pending = null;
+    this.unpublished = true;
+  }
+}
+
+/** The least rows a frame takes, so a tiny budget still moves. */
+const SAMPLE_ALIGN = 4096;
+
+/** Some of the rows' heights, evenly through them, for the painted grid's layers. */
+export function sampleHeights(py: Float32Array, lo: number, hi: number, max = 65536): Float32Array {
+  const n = Math.max(0, hi - lo);
+  const take = Math.min(n, max);
+  const out = new Float32Array(take);
+  const step = n / Math.max(1, take);
+  for (let k = 0; k < take; k++) out[k] = py[lo + Math.floor(k * step)];
+  return out;
+}
+
+export interface WorldFrameInput {
+  kind: WorldHeatKind;
+  projectDown: boolean;
+  dataset: { id: string; count: number; bounds: Bounds; py: Float32Array };
+  /**
+   * Where there is something to paint: the level's box. The painted grid covers only that much of the data, so a
+   * level a few kilometres across under aircraft flying fifty is painted at the level's own detail.
+   */
+  clip?: Bounds | null;
+  radius: number;
+  kernel: KernelShape;
+  /** Changes when the kernel's shape does. */
+  kernelKey: string;
+  channels: 1 | 4;
+  /** Each row stamps its shape (wedges, line heat) rather than a cell and a fold. */
+  stamp: boolean;
+  /** What decides the field but the window (`PlannerInput.sig`). */
+  sig: string;
+  windowKey: string;
+  rowLo: number;
+  rowHi: number;
+  growing: boolean;
+  now: number;
+  weight: number;
+  budgetBytes: number;
+  limits: { maxBinding: number; max3D: number };
+  volume: WorldHeatDraw['volume'];
+}
+
+export interface WorldFrame {
+  draw: WorldHeatDraw;
+  /** More frames are wanted. */
+  busy: boolean;
+  /** The first field for these settings was published this frame: time to meter the exposure. */
+  firstReady: boolean;
+  /** A field was published this frame: the picture changes. */
+  changed: boolean;
+}
+
+/** The engine's side of surface and volume heat: the grid, its kernel and the planner, a frame at a time. */
+export class WorldHeatFrames {
+  private readonly planner = new WorldHeatPlanner();
+  private grid: WorldGrid | null = null;
+  private gridKey = '';
+  private fold: WorldHeatDraw['fold'] | null = null;
+  private foldKey = '';
+  private wasReady = false;
+
+  clear(): void {
+    this.planner.clear();
+    this.wasReady = false;
+  }
+
+  frame(i: WorldFrameInput, plan: (lo: number, hi: number) => ChunkDrawPlan[]): WorldFrame {
+    const b = i.kind === 'surface' && i.clip ? clipBounds(i.dataset.bounds, i.clip, i.radius) : i.dataset.bounds;
+    const maxCells = maxCellsFor(i.budgetBytes, i.channels, i.limits.maxBinding);
+    const gridKey = [i.kind, i.projectDown ? 1 : 0, i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
+    if (gridKey !== this.gridKey || !this.grid) {
+      this.gridKey = gridKey;
+      this.grid = chooseWorldGrid({
+        bounds: b,
+        radius: i.radius,
+        kind: i.kind,
+        projectDown: i.projectDown,
+        maxCells,
+        max3D: i.limits.max3D,
+        heights: i.kind === 'surface' && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null,
+      });
+    }
+    const g = this.grid;
+    const foldKey = `${gridKey}|${i.kernelKey}|${i.stamp ? 1 : 0}`;
+    if (foldKey !== this.foldKey || !this.fold) {
+      this.foldKey = foldKey;
+      if (i.stamp) {
+        this.fold = { T: 0, xz: Float32Array.of(1), TY: 0, y: new Float32Array(g.ny).fill(1) };
+      } else {
+        const a = foldAcross(i.radius, g.cell, i.kernel);
+        const up = g.projectDown ? { TY: 0, w: Float32Array.of(1) } : foldUp(i.radius, g.yEdges, i.kernel);
+        this.fold = { T: a.T, xz: a.w, TY: up.TY, y: up.w };
+      }
+    }
+    const st = this.planner.step({
+      sig: `${i.sig}|${foldKey}|${i.channels}`,
+      windowKey: i.windowKey,
+      rowLo: i.rowLo,
+      rowHi: i.rowHi,
+      growing: i.growing,
+      rowsPerFrame: i.stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
+      now: i.now,
+    });
+    const firstReady = st.ready && !this.wasReady;
+    this.wasReady = st.ready;
+    return {
+      draw: {
+        kind: i.kind,
+        grid: g,
+        gridKey: `${gridKey}|${i.channels}`,
+        channels: i.channels,
+        reset: st.reset,
+        plan: st.hi > st.lo ? plan(st.lo, st.hi) : [],
+        stamp: i.stamp,
+        publish: st.publish,
+        ready: st.ready,
+        weight: i.weight,
+        radius: i.radius,
+        kernel: i.kernel,
+        fold: this.fold,
+        volume: i.volume,
+      },
+      busy: st.busy,
+      firstReady,
+      changed: st.publish,
+    };
+  }
+}
+
+/** The world grid's share of the GPU memory the rows may take: an eighth, between 64 MB and 768 MB. */
+export function worldBudget(gpuBudgetBytes: number): number {
+  const mb = 1024 * 1024;
+  return Math.max(64 * mb, Math.min(768 * mb, (gpuBudgetBytes || 0) / 8));
+}
+
+/**
+ * Which world heat a frame draws, or null for the sprites: asked for, with rows to draw, in a heat mode, on a
+ * renderer that has it. The rate map stays on the sprites: its sums are not one density.
+ */
+export function worldHeatKind(display: HeatDisplay, hasData: boolean, mode: string, raceTab: boolean, rateMap: boolean, supported: boolean): WorldHeatKind | null {
+  if (display === 'sprites' || !hasData || mode === 'team' || raceTab || rateMap || !supported) return null;
+  return display;
+}
+
+/** The data's box within the level's, a radius around it kept; the data's own where the two do not meet. */
+export function clipBounds(data: Bounds, clip: Bounds, radius: number): Bounds {
+  const r = Math.max(0, radius);
+  const out: Bounds = {
+    minX: Math.max(data.minX, clip.minX - r),
+    maxX: Math.min(data.maxX, clip.maxX + r),
+    minY: Math.max(data.minY, clip.minY - r),
+    maxY: Math.min(data.maxY, clip.maxY + r),
+    minZ: Math.max(data.minZ, clip.minZ - r),
+    maxZ: Math.min(data.maxZ, clip.maxZ + r),
+  };
+  return out.minX < out.maxX && out.minZ < out.maxZ && out.minY <= out.maxY ? out : data;
+}

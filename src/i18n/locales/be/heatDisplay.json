@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Паказаць цяпло як",
+  "heat.display.sprites": "Плямы",
+  "heat.display.spritesTitle": "Плямы, што свецяцца і лунаюць там, дзе нешта адбывалася",
+  "heat.display.surface": "Фарба",
+  "heat.display.surfaceTitle": "Расфарбаваць зямлю і будынкі там, дзе нешта адбывалася",
+  "heat.display.volume": "Воблака",
+  "heat.display.volumeTitle": "Каляровае 3D-воблака, добра для таго, што лятае",
+  "heat.display.spritesHint": "Кожная запісаная кропка свеціцца. Дзе многія свецяцца разам, там гарачэй.",
+  "heat.display.surfaceHint": "Цяпло малюецца на зямлі і сценах, як балончыкам. Тое, што высока ў паветры, зямлю не фарбуе.",
+  "heat.display.volumeHint": "Цяпло становіцца 3D-воблакам, вакол якога можна лятаць. Шчыльныя яркія часткі там, дзе нешта было часцей за ўсё.",
+  "heat.display.rateNote": "Карта долі перамог паказваецца толькі плямамі.",
+  "heat.display.surfaceOpacity": "Сіла фарбы",
+  "heat.display.projectDown": "Маляваць тое, што ў паветры, на зямлі пад ім",
+  "heat.display.projectDownTitle": "Тое, што лятае, лічыцца для зямлі проста пад ім",
+  "heat.display.volumeOpacity": "Шчыльнасць воблака",
+  "heat.display.band": "Толькі некаторыя вышыні",
+  "heat.display.bandTitle": "Паказваць воблака толькі паміж дзвюма вышынямі",
+  "heat.display.bandLow": "Ад вышыні",
+  "heat.display.bandHigh": "Да вышыні",
+  "heat.display.sliceHint": "Парада: уключы Зрэз, каб разрэзаць воблака.",
+  "heat.display.unsupported": "Гэты графічны рэжым так не ўмее. Браўзер з WebGPU ўмее."
+}

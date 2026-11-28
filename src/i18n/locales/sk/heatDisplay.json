@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Zobraziť teplo ako",
+  "heat.display.sprites": "Škvrny",
+  "heat.display.spritesTitle": "Žiariace škvrny, ktoré sa vznášajú tam, kde sa niečo stalo",
+  "heat.display.surface": "Farba",
+  "heat.display.surfaceTitle": "Zafarbiť zem a budovy tam, kde sa niečo stalo",
+  "heat.display.volume": "Oblak",
+  "heat.display.volumeTitle": "Farebný 3D oblak, dobrý pre veci, ktoré lietajú",
+  "heat.display.spritesHint": "Každý zaznamenaný bod žiari. Kde ich žiari veľa naraz, je teplejšie.",
+  "heat.display.surfaceHint": "Teplo sa maľuje na zem a steny ako sprejom. Veci vysoko vo vzduchu zem nefarbia.",
+  "heat.display.volumeHint": "Teplo sa zmení na 3D oblak, okolo ktorého môžeš lietať. Husté, jasné časti sú tam, kde niečo bolo najčastejšie.",
+  "heat.display.rateNote": "Mapa podielu výhier sa zobrazuje len ako škvrny.",
+  "heat.display.surfaceOpacity": "Sila farby",
+  "heat.display.projectDown": "Maľovať veci vo vzduchu na zem pod nimi",
+  "heat.display.projectDownTitle": "Lietajúce veci sa rátajú pre zem priamo pod nimi",
+  "heat.display.volumeOpacity": "Hustota oblaku",
+  "heat.display.band": "Len niektoré výšky",
+  "heat.display.bandTitle": "Zobraziť oblak len medzi dvoma výškami",
+  "heat.display.bandLow": "Od výšky",
+  "heat.display.bandHigh": "Do výšky",
+  "heat.display.sliceHint": "Tip: zapni Rez a rozrež oblak.",
+  "heat.display.unsupported": "Tento grafický režim to nevie. Prehliadač s WebGPU to vie."
+}

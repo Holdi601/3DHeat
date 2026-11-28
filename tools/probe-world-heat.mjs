@@ -1,0 +1,466 @@
+/**
+ * Surface and volume heat (src/render/worldHeat.ts) against the sprites.
+ *
+ *   node tools/probe-world-heat.mjs --shots [--port 5619] [--backend webgpu|webgl2]
+ *       Screenshots of every heat kind (spots, wedges, lines, teams, difference) as sprites, painted and as a cloud,
+ *       into --out (default: the system temp folder).
+ *
+ *   node tools/probe-world-heat.mjs --parity
+ *       Ground-level synthetic rows seen from straight above in a parallel view: the painted field against the
+ *       sprites' field, texel by texel (p50/p90/p99 of the lit texels, SSIM). Exits 1 past the gates.
+ *
+ *   node tools/probe-world-heat.mjs --perf [--rows 20]
+ *       Frame times (p50/p99/max) while the camera orbits and zooms, per display and heat kind.
+ *
+ * Needs a dev server (npx vite --port 5619) and a real GPU.
+ */
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+
+const arg = (name, def) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : def;
+};
+const has = (name) => process.argv.includes(`--${name}`);
+const port = arg('port', '5619');
+const backend = arg('backend', 'webgpu');
+const out = arg('out', join(tmpdir(), 'world-heat-shots'));
+const width = Number(arg('width', 1280));
+const height = Number(arg('height', 800));
+mkdirSync(out, { recursive: true });
+
+async function open() {
+  const browser = await chromium.launch({
+    channel: 'chromium',
+    headless: true,
+    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--js-flags=--max-old-space-size=16000'],
+  });
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.routeWebSocket(/./, () => {});
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text().slice(0, 600)}`);
+  });
+  await page.goto(`http://127.0.0.1:${port}/?backend=${backend}&gpuprof`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+  await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 90_000 });
+  await page.waitForTimeout(2000);
+  return { browser, page, errors };
+}
+
+/** Synthetic rows; `flat` puts them all on the ground (y = 0), `air` adds a layer of rows high above. */
+async function load(page, rows, opts = {}) {
+  return page.evaluate(
+    async ({ rows, opts }) => {
+      const H = globalThis.__3dheat;
+      const s = H.useStore.getState();
+      const ds = H.generateSynthetic({ ...H.DEFAULT_SYNTH, rows });
+      if (opts.flat) ds.py.fill(0);
+      if (opts.air) for (let i = 0; i < ds.count; i += 5) ds.py[i] = 400 + (i % 97);
+      if (opts.flat || opts.air) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < ds.count; i++) {
+          lo = Math.min(lo, ds.py[i]);
+          hi = Math.max(hi, ds.py[i]);
+        }
+        ds.bounds = { ...ds.bounds, minY: lo, maxY: hi };
+      }
+      s.setDataset(ds);
+      const live = globalThis.__3dheat_engine.live;
+      const until = performance.now() + 120_000;
+      while (performance.now() < until && live.residentRows + live.droppedRows < ds.count) await new Promise((r) => requestAnimationFrame(r));
+      globalThis.__3dheat_engine.frameDataset(true);
+      await new Promise((r) => setTimeout(r, 800));
+      return { rows: ds.count, bounds: ds.bounds, teams: ds.teamLabels.length };
+    },
+    { rows, opts },
+  );
+}
+
+/** Set a heat kind and display, wait until the world grid (if any) is published and the view settled. */
+async function show(page, kind, display) {
+  await page.evaluate(
+    async ({ kind, display }) => {
+      const H = globalThis.__3dheat;
+      const s = H.useStore.getState();
+      const mode = kind === 'difference' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
+      s.setMode(mode);
+      if (kind === 'lines') s.patchLines?.({ view: 'heat' });
+      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360 });
+      const live = globalThis.__3dheat_engine.live;
+      const until = performance.now() + 60_000;
+      await new Promise((r) => setTimeout(r, 300));
+      while (performance.now() < until && display !== 'sprites' && !(live.worldHeat && live.worldHeat.ready && live.worldHeat.rows === 0)) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      await new Promise((r) => setTimeout(r, 600));
+    },
+    { kind, display },
+  );
+}
+
+const KINDS = ['spots', 'wedges', 'lines', 'teams', 'difference'];
+const DISPLAYS = ['sprites', 'surface', 'volume'];
+
+/** Over the level (or the data), looking down at it, so the heat fills the view as it would for someone reading it. */
+async function reframe(page) {
+  await page.evaluate(async () => {
+    const eng = globalThis.__3dheat_engine;
+    const s = globalThis.__3dheat.useStore.getState();
+    eng.camera.setOrientationDegrees(30, globalThis.__probePitch ?? -55);
+    if (s.level && s.level.bounds) eng.camera.frame(eng.toDisplay(s.level.bounds), s.camera.fov, true);
+    else eng.frameDataset(true);
+    eng.camera.moved = true;
+    eng.invalidate(4);
+    await new Promise((r) => setTimeout(r, 1500));
+  });
+}
+
+async function listed() {
+  const { readFileSync } = await import('node:fs');
+  const list = arg('list', null);
+  return list ? readFileSync(list, 'utf8').split(/\r?\n/).filter(Boolean).map((f) => f.replace(/^\/([a-z])\//, (_, d) => `${d.toUpperCase()}:/`)) : [];
+}
+
+async function shots() {
+  const { browser, page, errors } = await open();
+  const files = await listed();
+  const info = files.length ? await loadFiles(page, files) : await load(page, Number(arg('rows', 2)) * 1e6, { air: has('air') });
+  console.log('loaded', JSON.stringify(info));
+  for (const kind of arg('kinds', KINDS.join(',')).split(',')) {
+    for (const display of arg('displays', DISPLAYS.join(',')).split(',')) {
+      await show(page, kind, display);
+      await reframe(page);
+      const live = await page.evaluate(() => globalThis.__3dheat_engine.live.worldHeat ?? null);
+      const file = join(out, `${kind}-${display}.png`);
+      await page.screenshot({ path: file });
+      console.log(kind, display, JSON.stringify(live), file);
+    }
+  }
+  if (errors.length) console.log('console:\n' + [...new Set(errors)].slice(0, 30).join('\n'));
+  await browser.close();
+}
+
+/** Files from disk through the viewer's own import (preview, column guess, ingest), and the level it finds. */
+async function loadFiles(page, files) {
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.multiple = true;
+    i.id = 'probe-files';
+    i.style.display = 'none';
+    document.body.appendChild(i);
+  });
+  await page.setInputFiles('#probe-files', files);
+  return page.evaluate(async ({ game, map, radius, pitch }) => {
+    if (map) (await import('/src/ui/panels/autoLevel.tsx')).noteWantedLevel(game, map);
+    const { loader } = await import('/src/data/loader.ts');
+    const { autoMap } = await import('/src/data/automap.ts');
+    const H = globalThis.__3dheat;
+    H.useStore.getState().patchBudget({ gpuBudgetBytes: 10 * 1024 ** 3 });
+    const files = [...document.getElementById('probe-files').files];
+    const preview = await loader.preview(files[0]);
+    const mapping = autoMap({ columns: preview.columns, rows: preview.rows, numeric: preview.numeric, logicalTypes: preview.logicalTypes, hints: preview.hints, constant: preview.constant, fileCount: files.length });
+    const size = await loader.measure(files);
+    const ds = await loader.ingest(files, mapping, preview.columns, 'probe', 1, size.rows, () => {}, { threads: 4, ram: H.useStore.getState().budgets.ram });
+    const { prepareUnits } = await import('/src/ui/replay/units.ts');
+    await prepareUnits(ds);
+    H.useStore.getState().setDataset(ds);
+    const live = globalThis.__3dheat_engine.live;
+    const until = performance.now() + 600_000;
+    while (performance.now() < until && live.residentRows + live.droppedRows < ds.count) await new Promise((r) => setTimeout(r, 200));
+    // The level the data names, from the levels folder, when there is one.
+    if (map) {
+      const al = await import('/src/ui/panels/autoLevel.tsx');
+      const item = (await al.catalogItems()).find((i) => i.kind === 'level' && i.name === map && (!game || i.game === game));
+      if (item) await al.loadCatalogLevel(item, true);
+    }
+    const lvUntil = performance.now() + (map ? 300_000 : 1000);
+    while (performance.now() < lvUntil && !H.useStore.getState().level) await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 3000));
+    globalThis.__3dheat_engine.frameDataset(true);
+    const s = H.useStore.getState();
+    if (radius) s.patchHeat({ radius });
+    globalThis.__probePitch = pitch;
+    return { rows: ds.count, level: s.level ? s.level.name ?? s.level.kind : null, radius: s.heat.radius, bounds: ds.bounds };
+  }, { game: arg('game', null), map: arg('map', null), radius: Number(arg('radius', 0)), pitch: Number(arg('pitch', -55)) });
+}
+
+/** Frame times while the camera orbits, then zooms, with the world grid built. */
+async function motion(page, secs) {
+  return page.evaluate(async (secs) => {
+    const eng = globalThis.__3dheat_engine;
+    const raf = () => new Promise((r) => requestAnimationFrame(r));
+    if (!eng.__timed) {
+      const orig = eng.frame.bind(eng);
+      eng.__cpu = [];
+      eng.frame = (now) => {
+        const t = performance.now();
+        orig(now);
+        eng.__cpu.push(performance.now() - t);
+      };
+      eng.__timed = true;
+    }
+    const q = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : null);
+    const run = async (step) => {
+      for (let i = 0; i < 30; i++) {
+        step(i);
+        await raf();
+      }
+      const dts = [];
+      const heat = [];
+      eng.__cpu.length = 0;
+      let last = performance.now();
+      const until = last + secs * 1000;
+      for (let i = 30; performance.now() < until; i++) {
+        step(i);
+        await raf();
+        const now = performance.now();
+        dts.push(now - last);
+        last = now;
+        const g = (eng.renderer.gpuPassMs ?? {}).heatLast;
+        if (g !== undefined) heat.push(g);
+      }
+      dts.sort((a, b) => a - b);
+      heat.sort((a, b) => a - b);
+      const cpu = eng.__cpu.slice(0).sort((a, b) => a - b);
+      return { p50: q(dts, 0.5), p99: q(dts, 0.99), max: dts[dts.length - 1], heat50: q(heat, 0.5), heat99: q(heat, 0.99), heatMax: heat[heat.length - 1], cpu99: q(cpu, 0.99), frames: dts.length };
+    };
+    const out = {};
+    out.orbit = await run(() => {
+      eng.camera.setOrientationDegrees(eng.camera.yawDegrees + 0.3, eng.camera.pitchDegrees);
+    });
+    out.zoom = await run((i) => {
+      const f = eng.camera.forward(eng.camera.position.clone());
+      const step = (Math.floor(i / 90) % 2 ? -1 : 1) * eng.camera.position.length() * 0.004;
+      eng.camera.position.addScaledVector(f, step);
+      eng.camera.moved = true;
+      eng.invalidate(2);
+    });
+    return out;
+  }, secs);
+}
+
+/** A build from scratch: how long until the field is shown, and the worst frame meanwhile. */
+async function buildTime(page) {
+  return page.evaluate(async () => {
+    const eng = globalThis.__3dheat_engine;
+    const s = globalThis.__3dheat.useStore.getState();
+    const r0 = s.heat.radius;
+    s.patchHeat({ radius: r0 * 1.0001 });
+    const t0 = performance.now();
+    let last = t0;
+    let worst = 0;
+    let frames = 0;
+    while (performance.now() - t0 < 60_000) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const now = performance.now();
+      worst = Math.max(worst, now - last);
+      last = now;
+      frames++;
+      const w = eng.live.worldHeat;
+      if (frames > 3 && w && w.ready && w.rows === 0) break;
+    }
+    return { ms: performance.now() - t0, worst, frames, cells: eng.live.worldHeat?.cells ?? 0 };
+  });
+}
+
+async function perf() {
+  const { readdirSync } = await import('node:fs');
+  const dir = arg('dir', null);
+  const re = new RegExp(arg('match', '.'));
+  const limit = Number(arg('limit', 1000));
+  const { readFileSync } = await import('node:fs');
+  const list = arg('list', null);
+  const files = list
+    ? readFileSync(list, 'utf8').split(/\r?\n/).filter(Boolean).map((f) => f.replace(/^\/([a-z])\//, (_, d) => `${d.toUpperCase()}:/`)).slice(0, limit)
+    : dir
+      ? readdirSync(dir, { recursive: true }).map(String).filter((f) => re.test(f)).slice(0, limit).map((f) => join(dir, f))
+      : [];
+  const { browser, page, errors } = await open();
+  const info = files.length ? await loadFiles(page, files) : await load(page, Number(arg('rows', 20)) * 1e6);
+  console.log('loaded', files.length, 'files', JSON.stringify(info));
+  const kinds = arg('kinds', KINDS.join(',')).split(',');
+  const displays = arg('displays', DISPLAYS.join(',')).split(',');
+  const secs = Number(arg('seconds', 5));
+  const f = (v) => (v === null || v === undefined ? '-' : v.toFixed(1));
+  for (const kind of kinds) {
+    for (const display of displays) {
+      await show(page, kind, display);
+      const b = display === 'sprites' ? null : await buildTime(page);
+      await reframe(page);
+      await page.screenshot({ path: join(out, `perf-${kind}-${display}.png`) });
+      const r = await motion(page, secs);
+      for (const [k, v] of Object.entries(r)) {
+        console.log(`${kind} ${display} ${k}: frames p50 ${f(v.p50)} p99 ${f(v.p99)} max ${f(v.max)} ms, heat GPU p50 ${f(v.heat50)} p99 ${f(v.heat99)} max ${f(v.heatMax)}, CPU p99 ${f(v.cpu99)}${b ? `, build ${f(b.ms)} ms (worst frame ${f(b.worst)}, ${b.cells} cells)` : ''}`);
+      }
+    }
+  }
+  if (errors.length) console.log('console:\n' + [...new Set(errors)].slice(0, 30).join('\n'));
+  await browser.close();
+}
+
+// ---------------------------------------------------------------- parity (the field compare of probe-heat-binning.mjs)
+
+function quantile(sorted, q) {
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
+}
+
+/** Mean SSIM over 8x8 windows (stride 4) that hold any heat, of `t = v / (v + k)`: the field as the ramp shows it. */
+function ssim(a, b, w, h, k) {
+  const map = (v) => {
+    const x = Math.abs(v);
+    return x / (x + k);
+  };
+  const C1 = 0.01 ** 2;
+  const C2 = 0.03 ** 2;
+  let sum = 0;
+  let n = 0;
+  for (let y = 0; y + 8 <= h; y += 4) {
+    for (let x = 0; x + 8 <= w; x += 4) {
+      let ma = 0, mb = 0, any = false;
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+        const p = (y + j) * w + x + i;
+        const va = map(a[p]);
+        const vb = map(b[p]);
+        if (va > 0 || vb > 0) any = true;
+        ma += va;
+        mb += vb;
+      }
+      if (!any) continue;
+      ma /= 64;
+      mb /= 64;
+      let sa = 0, sb = 0, sab = 0;
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+        const p = (y + j) * w + x + i;
+        const da = map(a[p]) - ma;
+        const db = map(b[p]) - mb;
+        sa += da * da;
+        sb += db * db;
+        sab += da * db;
+      }
+      sa /= 63;
+      sb /= 63;
+      sab /= 63;
+      sum += ((2 * ma * mb + C1) * (2 * sab + C2)) / ((ma * ma + mb * mb + C1) * (sa + sb + C2));
+      n++;
+    }
+  }
+  return n ? sum / n : 1;
+}
+
+function compare(ref, got, w, h, ch) {
+  // Channel 0, the density, in every mode; the group colour sums too where there are four.
+  const out = {};
+  for (let c = 0; c < ch; c++) {
+    const a = new Float32Array(w * h);
+    const b = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      a[i] = ref[i * ch + c];
+      b[i] = got[i * ch + c];
+    }
+    const lit = [];
+    const litB = [];
+    let ta = 0, tb = 0;
+    for (let i = 0; i < a.length; i++) {
+      ta += a[i];
+      tb += b[i];
+      if (a[i] !== 0) {
+        lit.push(Math.abs(a[i]));
+        litB.push(Math.abs(b[i]));
+      }
+    }
+    lit.sort((x, y) => x - y);
+    litB.sort((x, y) => x - y);
+    const rel = (x, y) => (x === 0 && y === 0 ? 0 : Math.abs(y - x) / Math.max(1e-30, Math.abs(x)));
+    const q = (p) => ({ ref: quantile(lit, p), got: quantile(litB, p), err: rel(quantile(lit, p), quantile(litB, p)) });
+    const p90 = quantile(lit, 0.9);
+    out[c] = { p50: q(0.5), p90: q(0.9), p99: q(0.99), total: rel(ta, tb), ssim: ssim(a, b, w, h, Math.max(1e-30, p90)), lit: lit.length };
+  }
+  return out;
+}
+
+/**
+ * Rows all on the ground, seen from straight above in a parallel view: there the painted ground and the sprites
+ * show one field, and any difference is the grid's (its cells, half a radius, and the trilinear read between them).
+ */
+async function parity() {
+  const { browser, page, errors } = await open();
+  await load(page, Number(arg('rows', 1)) * 1e6, { flat: true });
+  let worst = 0;
+  for (const kind of arg('kinds', KINDS.join(',')).split(',')) {
+    const r = await page.evaluate(async ({ kind, zoom }) => {
+      const H = globalThis.__3dheat;
+      const eng = globalThis.__3dheat_engine;
+      const st = H.useStore.getState();
+      const raf = () => new Promise((r) => requestAnimationFrame(r));
+      st.patchBudget({ adaptive: false, exact: true, heatScale: 1 });
+      st.patchCamera({ projection: 'orthographic' });
+      st.patchHeat({ followExposure: false, groundProjected: false, hideBehindGround: false, occlusion: 0 });
+      const mode = kind === 'difference' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
+      st.setMode(mode);
+      if (kind === 'difference') st.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
+      st.patchHeat({ wedgeOpening: kind === 'wedges' ? 120 : kind === 'disc' ? 359.5 : 360, projectDown: kind === 'down' });
+      eng.camera.setOrientationDegrees(0, -89.99);
+      // The data's middle, 1/zoom of it across: sprites many pixels wide, so the screen's own sampling of them is
+      // not what is compared.
+      const b = st.dataset.bounds;
+      const cx = (b.minX + b.maxX) / 2;
+      const cz = (b.minZ + b.maxZ) / 2;
+      const hx = (b.maxX - b.minX) / 2 / zoom;
+      const hz = (b.maxZ - b.minZ) / 2 / zoom;
+      eng.camera.frame(eng.toDisplay({ minX: cx - hx, maxX: cx + hx, minY: b.minY, maxY: b.maxY, minZ: cz - hz, maxZ: cz + hz }), st.camera.fov, true);
+      // Closer in: a quarter of the data across the view, the sprites well above their pixel clamps.
+      eng.camera.moved = true;
+      const field = async (display) => {
+        st.patchHeat({ display });
+        const until = performance.now() + 60_000;
+        for (let i = 0; i < 10 || performance.now() < until; i++) {
+          eng.camera.moved = true;
+          eng.invalidate(2);
+          await raf();
+          const w = eng.live.worldHeat;
+          if (i >= 10 && (display === 'sprites' || (w && w.ready && w.rows === 0))) break;
+        }
+        for (let i = 0; i < 20; i++) await raf();
+        const f = await eng.renderer.readHeatField(0, true);
+        return { f: Array.from(f), w: eng.renderer.heatWidth, h: eng.renderer.heatHeight };
+      };
+      const sprites = await field('sprites');
+      const surface = await field('surface');
+      st.patchHeat({ display: 'sprites' });
+      return { sprites, surface, radius: st.heat.radius };
+    }, { kind, zoom: Number(arg('zoom', 6)) });
+    const { w, h } = r.sprites;
+    const ch = r.sprites.f.length / (w * h);
+    const m = compare(r.sprites.f, r.surface.f, w, h, Math.min(ch, r.surface.f.length / (w * h)));
+    const f = (v) => (v * 100).toFixed(1) + '%';
+    for (const [k, v] of Object.entries(m)) {
+      if (k !== '0' && v.lit === 0) continue;
+      worst = Math.max(worst, v.p50.err, v.p90.err);
+      console.log(`${kind} ch${k}: p50 ${f(v.p50.err)} p90 ${f(v.p90.err)} p99 ${f(v.p99.err)} total ${f(v.total)} SSIM ${v.ssim.toFixed(3)} (${v.lit} lit)`);
+    }
+  }
+  if (errors.length) console.log('console:\n' + [...new Set(errors)].slice(0, 20).join('\n'));
+  await browser.close();
+  const gate = Number(arg('gate', 0.1));
+  if (worst > gate) {
+    console.log(`FAIL: worst p50/p90 error ${(worst * 100).toFixed(1)}% over ${(gate * 100).toFixed(0)}%`);
+    process.exit(1);
+  }
+}
+
+async function main() {
+  if (has('parity')) return parity();
+  if (has('shots')) return shots();
+  if (has('perf')) return perf();
+  console.log('give --shots, --parity or --perf');
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

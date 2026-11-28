@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Mostra la calor com a",
+  "heat.display.sprites": "Taques",
+  "heat.display.spritesTitle": "Taques brillants que suren on van passar coses",
+  "heat.display.surface": "Pintura",
+  "heat.display.surfaceTitle": "Acoloreix el terra i els edificis on van passar coses",
+  "heat.display.volume": "Núvol",
+  "heat.display.volumeTitle": "Un núvol 3D de colors, bo per a coses que volen",
+  "heat.display.spritesHint": "Cada punt enregistrat brilla. On en brillen molts junts, fa més calor.",
+  "heat.display.surfaceHint": "La calor es pinta a terra i a les parets, com amb un esprai. El que és molt amunt a l’aire no pinta el terra.",
+  "heat.display.volumeHint": "La calor es converteix en un núvol 3D al voltant del qual pots volar. Les parts gruixudes i brillants són on hi havia alguna cosa més sovint.",
+  "heat.display.rateNote": "El mapa de percentatge de victòries només es mostra com a taques.",
+  "heat.display.surfaceOpacity": "Força de la pintura",
+  "heat.display.projectDown": "Pinta el que és a l’aire sobre el terra de sota",
+  "heat.display.projectDownTitle": "El que vola compta per al terra just a sota",
+  "heat.display.volumeOpacity": "Gruix del núvol",
+  "heat.display.band": "Només algunes altures",
+  "heat.display.bandTitle": "Mostra el núvol només entre dues altures",
+  "heat.display.bandLow": "Des de l’altura",
+  "heat.display.bandHigh": "Fins a l’altura",
+  "heat.display.sliceHint": "Consell: activa Secció per tallar el núvol.",
+  "heat.display.unsupported": "Aquest mode gràfic no ho pot fer. Un navegador amb WebGPU sí."
+}

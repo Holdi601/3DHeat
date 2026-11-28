@@ -1,0 +1,90 @@
+import { useStore } from '../../state/store';
+import { heatModeFor } from '../../data/lines';
+import type { HeatDisplay } from '../../render/worldHeat';
+import { Check, Segmented, Slider } from '../controls';
+import { useEngine } from '../EngineContext';
+import { num, t } from '../../i18n';
+import { lengthText, useUnits } from '../../state/unitsStore';
+
+/**
+ * How the heat is shown, next to which heat: spots over the view, paint on the level, or a cloud in the air
+ * (render/worldHeat.ts). Every heat kind works with each; the few settings each display has sit under it.
+ */
+export function HeatDisplayBar() {
+  useUnits();
+  const engine = useEngine();
+  const mode = useStore((s) => s.mode);
+  const heatMode = useStore((s) => heatModeFor(s.mode, s.lines));
+  const heat = useStore((s) => s.heat);
+  const patchHeat = useStore((s) => s.patchHeat);
+  const bounds = useStore((s) => s.dataset?.bounds ?? null);
+  if (mode === 'team') return null;
+  const supported = engine ? engine.worldHeatSupported() : true;
+  const off = !supported ? t('heat.display.unsupported') : undefined;
+  const options: Array<{ value: HeatDisplay; label: string; title: string; disabled?: boolean }> = [
+    { value: 'sprites', label: t('heat.display.sprites'), title: t('heat.display.spritesTitle') },
+    { value: 'surface', label: t('heat.display.surface'), title: off ?? t('heat.display.surfaceTitle'), disabled: !supported },
+    { value: 'volume', label: t('heat.display.volume'), title: off ?? t('heat.display.volumeTitle'), disabled: !supported },
+  ];
+  const display = supported ? heat.display : 'sprites';
+  const rate = heatMode === 'heat-difference' && heat.splitRate;
+  const lo = bounds && Number.isFinite(bounds.minY) ? bounds.minY : 0;
+  const hi = bounds && Number.isFinite(bounds.maxY) ? Math.max(bounds.maxY, lo + 1) : 1000;
+  const band = heat.volumeBand;
+  return (
+    <div className="heat-display" style={{ marginTop: 8 }}>
+      <div className="hint" style={{ marginBottom: 4 }}>
+        {t('heat.display.label')}
+      </div>
+      <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
+      <div className="hint" style={{ marginTop: 4 }}>
+        {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : 'heat.display.spritesHint')}
+      </div>
+      {display !== 'sprites' && rate && (
+        <div className="hint" style={{ marginTop: 4, color: 'var(--warm)' }}>
+          {t('heat.display.rateNote')}
+        </div>
+      )}
+      {display === 'surface' && (
+        <div style={{ marginTop: 6 }}>
+          <Slider
+            label={t('heat.display.surfaceOpacity')}
+            value={heat.surfaceOpacity}
+            min={0.1}
+            max={1}
+            step={0.05}
+            format={(v) => `${num(Math.round(v * 100))}%`}
+            onChange={(v) => patchHeat({ surfaceOpacity: v })}
+          />
+          <Check label={t('heat.display.projectDown')} title={t('heat.display.projectDownTitle')} checked={heat.projectDown} onChange={(v) => patchHeat({ projectDown: v })} />
+        </div>
+      )}
+      {display === 'volume' && (
+        <div style={{ marginTop: 6 }}>
+          <Slider
+            label={t('heat.display.volumeOpacity')}
+            value={heat.volumeOpacity}
+            min={0.05}
+            max={1}
+            step={0.05}
+            format={(v) => `${num(Math.round(v * 100))}%`}
+            onChange={(v) => patchHeat({ volumeOpacity: v })}
+          />
+          <Check
+            label={t('heat.display.band')}
+            title={t('heat.display.bandTitle')}
+            checked={band.on}
+            onChange={(v) => patchHeat({ volumeBand: v && !band.on && (band.hi <= lo || band.lo >= hi) ? { on: true, lo, hi } : { ...band, on: v } })}
+          />
+          {band.on && (
+            <>
+              <Slider label={t('heat.display.bandLow')} value={Math.min(Math.max(band.lo, lo), hi)} min={lo} max={hi} step={(hi - lo) / 200} format={lengthText} onChange={(v) => patchHeat({ volumeBand: { ...band, lo: v } })} />
+              <Slider label={t('heat.display.bandHigh')} value={Math.min(Math.max(band.hi, lo), hi)} min={lo} max={hi} step={(hi - lo) / 200} format={lengthText} onChange={(v) => patchHeat({ volumeBand: { ...band, hi: v } })} />
+            </>
+          )}
+          <div className="hint">{t('heat.display.sliceHint')}</div>
+        </div>
+      )}
+    </div>
+  );
+}

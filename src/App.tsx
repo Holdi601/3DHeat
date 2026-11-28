@@ -96,6 +96,7 @@ import { MassPanel, MassWindow } from './ui/mass/MassPanel';
 import { useInspectStore } from './state/inspectStore';
 import { Timeline } from './ui/Timeline';
 import { LinePanel } from './ui/panels/LinePanel';
+import { HeatDisplayBar } from './ui/panels/HeatDisplayBar';
 import { UpdateBanner } from './ui/UpdateBanner';
 import { AppUpdateBanner } from './ui/AppUpdate';
 import { VehiclePanel } from './ui/vehicle/VehiclePanel';
@@ -553,6 +554,7 @@ export function App() {
                 {matchView === 'heat' && (
                   <div style={{ marginTop: 8 }}>
                     <Segmented value={mode} options={modeOptions.filter((m) => m.value !== 'team')} onChange={setMode} />
+                    <HeatDisplayBar />
                   </div>
                 )}
                 {/* Rounds (CS2): the matches themselves are picked below. */}
@@ -604,6 +606,7 @@ export function App() {
             */}
             <SoftwareRenderingWarning />
             <Segmented value={mode} options={modeOptions} onChange={setMode} />
+            <HeatDisplayBar />
             {/* What the difference sets against what: where Difference is picked, not under Compare alone. */}
             <DifferenceBar />
             {/*

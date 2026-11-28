@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Mostrar o calor como",
+  "heat.display.sprites": "Manchas",
+  "heat.display.spritesTitle": "Manchas brilhantes que flutuam onde coisas aconteceram",
+  "heat.display.surface": "Pintura",
+  "heat.display.surfaceTitle": "Colorir o chão e os prédios onde coisas aconteceram",
+  "heat.display.volume": "Nuvem",
+  "heat.display.volumeTitle": "Uma nuvem 3D colorida, boa para coisas que voam",
+  "heat.display.spritesHint": "Cada ponto gravado brilha. Onde muitos brilham juntos, fica mais quente.",
+  "heat.display.surfaceHint": "O calor é pintado no chão e nas paredes, como com spray. Coisas lá no alto não pintam o chão.",
+  "heat.display.volumeHint": "O calor vira uma nuvem 3D em volta da qual você pode voar. Partes grossas e claras são onde algo esteve mais vezes.",
+  "heat.display.rateNote": "O mapa de taxa de vitórias só aparece como manchas.",
+  "heat.display.surfaceOpacity": "Força da pintura",
+  "heat.display.projectDown": "Pintar o que está no ar no chão abaixo",
+  "heat.display.projectDownTitle": "Coisas voando contam para o chão logo abaixo delas",
+  "heat.display.volumeOpacity": "Espessura da nuvem",
+  "heat.display.band": "Só algumas alturas",
+  "heat.display.bandTitle": "Mostrar a nuvem só entre duas alturas",
+  "heat.display.bandLow": "A partir da altura",
+  "heat.display.bandHigh": "Até a altura",
+  "heat.display.sliceHint": "Dica: ligue Corte para cortar a nuvem.",
+  "heat.display.unsupported": "Este modo gráfico não consegue fazer isso. Um navegador com WebGPU consegue."
+}

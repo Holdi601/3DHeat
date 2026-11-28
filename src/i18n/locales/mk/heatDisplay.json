@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Прикажи ја топлината како",
+  "heat.display.sprites": "Дамки",
+  "heat.display.spritesTitle": "Светлечки дамки што лебдат каде нешто се случило",
+  "heat.display.surface": "Боја",
+  "heat.display.surfaceTitle": "Обој ги земјата и зградите каде нешто се случило",
+  "heat.display.volume": "Облак",
+  "heat.display.volumeTitle": "Шарен 3D облак, добар за работи што летаат",
+  "heat.display.spritesHint": "Секоја снимена точка свети. Каде многу светат заедно, е потопло.",
+  "heat.display.surfaceHint": "Топлината се слика на земјата и ѕидовите, како со спреј. Работите високо во воздухот не ја бојат земјата.",
+  "heat.display.volumeHint": "Топлината станува 3D облак околу кој можеш да леташ. Густите, светли делови се каде нешто било најчесто.",
+  "heat.display.rateNote": "Картата на процент на победи се прикажува само како дамки.",
+  "heat.display.surfaceOpacity": "Јачина на бојата",
+  "heat.display.projectDown": "Обој ги работите во воздухот на земјата под нив",
+  "heat.display.projectDownTitle": "Работите што летаат се бројат за земјата веднаш под нив",
+  "heat.display.volumeOpacity": "Густина на облакот",
+  "heat.display.band": "Само некои височини",
+  "heat.display.bandTitle": "Прикажи го облакот само меѓу две височини",
+  "heat.display.bandLow": "Од височина",
+  "heat.display.bandHigh": "До височина",
+  "heat.display.sliceHint": "Совет: вклучи Пресек за да го пресечеш облакот.",
+  "heat.display.unsupported": "Овој графички режим не може ова. Прелистувач со WebGPU може."
+}

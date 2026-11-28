@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "热度显示为",
+  "heat.display.sprites": "光点",
+  "heat.display.spritesTitle": "在发生过事情的地方漂浮的发光点",
+  "heat.display.surface": "涂色",
+  "heat.display.surfaceTitle": "给发生过事情的地面和建筑涂上颜色",
+  "heat.display.volume": "云",
+  "heat.display.volumeTitle": "彩色的三维云，适合会飞的东西",
+  "heat.display.spritesHint": "每个记录的点都会发光。很多点一起发光的地方就更热。",
+  "heat.display.surfaceHint": "热度像喷漆一样涂在地面和墙上。高空中的东西不会涂到地面。",
+  "heat.display.volumeHint": "热度变成一团可以绕着飞的三维云。又浓又亮的地方就是最常有东西的地方。",
+  "heat.display.rateNote": "胜率图只能用光点显示。",
+  "heat.display.surfaceOpacity": "涂色强度",
+  "heat.display.projectDown": "把空中的东西涂到下方地面",
+  "heat.display.projectDownTitle": "会飞的东西算在它正下方的地面上",
+  "heat.display.volumeOpacity": "云的浓度",
+  "heat.display.band": "只看部分高度",
+  "heat.display.bandTitle": "只在两个高度之间显示云",
+  "heat.display.bandLow": "从高度",
+  "heat.display.bandHigh": "到高度",
+  "heat.display.sliceHint": "提示：打开切片可以把云切开。",
+  "heat.display.unsupported": "这个图形模式做不到。支持 WebGPU 的浏览器可以。"
+}

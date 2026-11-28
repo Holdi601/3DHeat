@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Покажи топлината като",
+  "heat.display.sprites": "Петна",
+  "heat.display.spritesTitle": "Светещи петна, които се носят там, където нещо е станало",
+  "heat.display.surface": "Боя",
+  "heat.display.surfaceTitle": "Оцвети земята и сградите там, където нещо е станало",
+  "heat.display.volume": "Облак",
+  "heat.display.volumeTitle": "Цветен 3D облак, добър за неща, които летят",
+  "heat.display.spritesHint": "Всяка записана точка свети. Където много светят заедно, е по-горещо.",
+  "heat.display.surfaceHint": "Топлината се рисува върху земята и стените, като със спрей. Нещата високо във въздуха не оцветяват земята.",
+  "heat.display.volumeHint": "Топлината става 3D облак, около който можеш да летиш. Плътните, ярки части са там, където най-често е имало нещо.",
+  "heat.display.rateNote": "Картата на процента победи се показва само като петна.",
+  "heat.display.surfaceOpacity": "Сила на боята",
+  "heat.display.projectDown": "Рисувай нещата във въздуха върху земята под тях",
+  "heat.display.projectDownTitle": "Летящите неща се броят за земята точно под тях",
+  "heat.display.volumeOpacity": "Плътност на облака",
+  "heat.display.band": "Само някои височини",
+  "heat.display.bandTitle": "Покажи облака само между две височини",
+  "heat.display.bandLow": "От височина",
+  "heat.display.bandHigh": "До височина",
+  "heat.display.sliceHint": "Съвет: включи Срез, за да разрежеш облака.",
+  "heat.display.unsupported": "Този графичен режим не може това. Браузър с WebGPU може."
+}

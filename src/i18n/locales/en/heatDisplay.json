@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Show the heat as",
+  "heat.display.sprites": "Spots",
+  "heat.display.spritesTitle": "Glowing spots floating where things happened",
+  "heat.display.surface": "Paint",
+  "heat.display.surfaceTitle": "Colour the ground and the buildings where things happened",
+  "heat.display.volume": "Cloud",
+  "heat.display.volumeTitle": "A coloured 3D cloud, good for things that fly",
+  "heat.display.spritesHint": "Every recorded spot glows. Where many glow together, it gets hotter.",
+  "heat.display.surfaceHint": "The heat is painted onto the ground and the walls, like spray paint. Things high up in the air do not paint the ground.",
+  "heat.display.volumeHint": "The heat becomes a 3D cloud you can fly around. Thick, bright parts are where things were most often.",
+  "heat.display.rateNote": "The win rate map is only shown as spots.",
+  "heat.display.surfaceOpacity": "Paint strength",
+  "heat.display.projectDown": "Paint things in the air onto the ground below",
+  "heat.display.projectDownTitle": "Flying things count for the ground right under them",
+  "heat.display.volumeOpacity": "Cloud thickness",
+  "heat.display.band": "Only some heights",
+  "heat.display.bandTitle": "Show the cloud only between two heights",
+  "heat.display.bandLow": "From height",
+  "heat.display.bandHigh": "Up to height",
+  "heat.display.sliceHint": "Tip: turn on Slice to cut the cloud open.",
+  "heat.display.unsupported": "This graphics mode cannot do this. A browser with WebGPU can."
+}

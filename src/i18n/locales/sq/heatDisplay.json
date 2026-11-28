@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Shfaq nxehtësinë si",
+  "heat.display.sprites": "Njolla",
+  "heat.display.spritesTitle": "Njolla që shkëlqejnë dhe pluskojnë aty ku ndodhën gjëra",
+  "heat.display.surface": "Bojë",
+  "heat.display.surfaceTitle": "Ngjyros tokën dhe ndërtesat aty ku ndodhën gjëra",
+  "heat.display.volume": "Re",
+  "heat.display.volumeTitle": "Një re 3D me ngjyra, e mirë për gjërat që fluturojnë",
+  "heat.display.spritesHint": "Çdo pikë e regjistruar shkëlqen. Aty ku shumë shkëlqejnë bashkë, është më nxehtë.",
+  "heat.display.surfaceHint": "Nxehtësia pikturohet mbi tokë dhe mure, si me sprej. Gjërat lart në ajër nuk e ngjyrosin tokën.",
+  "heat.display.volumeHint": "Nxehtësia bëhet një re 3D rreth së cilës mund të fluturosh. Pjesët e trasha e të ndritshme janë aty ku kishte diçka më shpesh.",
+  "heat.display.rateNote": "Harta e përqindjes së fitoreve shfaqet vetëm si njolla.",
+  "heat.display.surfaceOpacity": "Fuqia e bojës",
+  "heat.display.projectDown": "Pikturo gjërat në ajër mbi tokën poshtë tyre",
+  "heat.display.projectDownTitle": "Gjërat që fluturojnë numërohen për tokën menjëherë poshtë tyre",
+  "heat.display.volumeOpacity": "Trashësia e resë",
+  "heat.display.band": "Vetëm disa lartësi",
+  "heat.display.bandTitle": "Shfaq renë vetëm mes dy lartësive",
+  "heat.display.bandLow": "Nga lartësia",
+  "heat.display.bandHigh": "Deri në lartësinë",
+  "heat.display.sliceHint": "Këshillë: ndiz Prerje për ta prerë renë.",
+  "heat.display.unsupported": "Kjo mënyrë grafike nuk e bën dot këtë. Një shfletues me WebGPU e bën."
+}

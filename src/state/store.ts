@@ -28,6 +28,7 @@ import {
 import { savedSpeed } from './playbackSpeed';
 import type { FarMode } from '../render/symbols/lod';
 import type { SymbolStyle } from '../render/symbols/affiliation';
+import type { HeatDisplay } from '../render/worldHeat';
 
 /**
  * Heat appearance. Every field here maps to a shader uniform and can change
@@ -232,6 +233,20 @@ export interface HeatSettings {
   weightBy: string | null;
   /** Real-world money shown in dollars or euros (`EUR_PER_USD`). */
   money: 'usd' | 'eur';
+  /**
+   * How the heat is shown (render/worldHeat.ts): spots floating over the view, painted onto the level's
+   * surfaces, or a coloured cloud in the air. Every heat kind - spots, wedges, lines, team colours, the
+   * difference - works with each.
+   */
+  display: HeatDisplay;
+  /** Painted heat: how strongly it covers the surface's own colour, 0..1. */
+  surfaceOpacity: number;
+  /** Painted heat: rows high in the air count for the ground under them too. */
+  projectDown: boolean;
+  /** The cloud: how thick it looks, 0..1. */
+  volumeOpacity: number;
+  /** The cloud: only the heights between `lo` and `hi` (world units), when on. */
+  volumeBand: { on: boolean; lo: number; hi: number };
 }
 
 /**
@@ -848,6 +863,11 @@ export const useStore = create<AppState>((set) => ({
     dirField: 'off',
     dirFieldAnimate: true,
     dirFieldSpacing: 28,
+    display: 'sprites',
+    surfaceOpacity: 0.85,
+    projectDown: false,
+    volumeOpacity: 0.5,
+    volumeBand: { on: false, lo: 0, hi: 1000 },
     dirOnClick: false,
     weightBy: null,
     money: 'usd',

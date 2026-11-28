@@ -321,7 +321,7 @@ async function loadBlob(page, routes) {
 }
 
 /** The heat settings every check starts from: the defaults, with a sprite big enough to be smooth. */
-const HEAT_BASE = { radius: 16, followExposure: false, zoomInvariant: true, response: 'saturating', saturation: 30, wedgeOpening: 360, wedgeSoftness: 0.35, dirField: 'off' };
+const HEAT_BASE = { display: 'sprites', radius: 16, followExposure: false, zoomInvariant: true, response: 'saturating', saturation: 30, wedgeOpening: 360, wedgeSoftness: 0.35, dirField: 'off' };
 const ALL = { mode: 'all', playing: false };
 
 /** Every setting the heat's look depends on, one at a time against the base. */
@@ -351,6 +351,13 @@ const HEAT_SETTINGS = [
   { name: 'walks, play fixed window', mode: 'heat-simple', heat: {}, timeline: { mode: 'play', window: 'fixed', windowSeconds: 2, playing: false }, routes: true, play: [2, 1 / 60] },
   { name: 'walks, play lifetime', mode: 'heat-simple', heat: {}, timeline: { mode: 'play', window: 'lifetime', playing: false }, routes: true, play: [2, 1 / 60] },
   { name: 'lines, follow exposure', mode: 'heat-lines', heat: { followExposure: true }, timeline: ALL, follow: true },
+  // Paint and cloud (render/worldHeat.ts): WebGPU draws them, WebGL2 the spots in their place.
+  { name: 'paint', mode: 'heat-simple', heat: { display: 'surface' }, timeline: ALL },
+  { name: 'paint, teams', mode: 'heat-teams', heat: { display: 'surface' }, timeline: ALL },
+  { name: 'paint, difference, wedge 90', textured: true, mode: 'heat-difference', heat: { display: 'surface', wedgeOpening: 90, dirSource: 'view' }, timeline: ALL },
+  { name: 'paint, lines', mode: 'heat-lines', heat: { display: 'surface' }, timeline: ALL },
+  { name: 'paint, play cumulative', mode: 'heat-simple', heat: { display: 'surface' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60] },
+  { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL },
 ];
 
 async function applyHeat(page, cfg, extra = {}) {

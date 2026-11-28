@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Pokaż ciepło jako",
+  "heat.display.sprites": "Plamy",
+  "heat.display.spritesTitle": "Świecące plamy unoszące się tam, gdzie coś się działo",
+  "heat.display.surface": "Farba",
+  "heat.display.surfaceTitle": "Pokoloruj ziemię i budynki tam, gdzie coś się działo",
+  "heat.display.volume": "Chmura",
+  "heat.display.volumeTitle": "Kolorowa chmura 3D, dobra dla rzeczy, które latają",
+  "heat.display.spritesHint": "Każdy zapisany punkt świeci. Gdzie wiele świeci razem, jest goręcej.",
+  "heat.display.surfaceHint": "Ciepło jest malowane na ziemi i ścianach, jak sprayem. Rzeczy wysoko w powietrzu nie malują ziemi.",
+  "heat.display.volumeHint": "Ciepło staje się chmurą 3D, wokół której możesz latać. Grube, jasne części są tam, gdzie coś było najczęściej.",
+  "heat.display.rateNote": "Mapa odsetka wygranych jest pokazywana tylko jako plamy.",
+  "heat.display.surfaceOpacity": "Siła farby",
+  "heat.display.projectDown": "Maluj rzeczy w powietrzu na ziemi pod nimi",
+  "heat.display.projectDownTitle": "Latające rzeczy liczą się dla ziemi tuż pod nimi",
+  "heat.display.volumeOpacity": "Grubość chmury",
+  "heat.display.band": "Tylko niektóre wysokości",
+  "heat.display.bandTitle": "Pokaż chmurę tylko między dwiema wysokościami",
+  "heat.display.bandLow": "Od wysokości",
+  "heat.display.bandHigh": "Do wysokości",
+  "heat.display.sliceHint": "Wskazówka: włącz Przekrój, aby przeciąć chmurę.",
+  "heat.display.unsupported": "Ten tryb grafiki tego nie potrafi. Przeglądarka z WebGPU potrafi."
+}

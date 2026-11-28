@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Показати тепло як",
+  "heat.display.sprites": "Плями",
+  "heat.display.spritesTitle": "Світні плями, що ширяють там, де щось відбувалося",
+  "heat.display.surface": "Фарба",
+  "heat.display.surfaceTitle": "Розфарбувати землю й будівлі там, де щось відбувалося",
+  "heat.display.volume": "Хмара",
+  "heat.display.volumeTitle": "Кольорова 3D-хмара, добра для того, що літає",
+  "heat.display.spritesHint": "Кожна записана точка світиться. Де багато світиться разом, там гарячіше.",
+  "heat.display.surfaceHint": "Тепло малюється на землі й стінах, як балончиком. Те, що високо в повітрі, землю не фарбує.",
+  "heat.display.volumeHint": "Тепло стає 3D-хмарою, навколо якої можна літати. Щільні яскраві частини там, де щось було найчастіше.",
+  "heat.display.rateNote": "Мапа частки перемог показується лише плямами.",
+  "heat.display.surfaceOpacity": "Сила фарби",
+  "heat.display.projectDown": "Малювати те, що в повітрі, на землі під ним",
+  "heat.display.projectDownTitle": "Те, що літає, рахується для землі просто під ним",
+  "heat.display.volumeOpacity": "Щільність хмари",
+  "heat.display.band": "Лише деякі висоти",
+  "heat.display.bandTitle": "Показувати хмару лише між двома висотами",
+  "heat.display.bandLow": "Від висоти",
+  "heat.display.bandHigh": "До висоти",
+  "heat.display.sliceHint": "Порада: увімкни Зріз, щоб розрізати хмару.",
+  "heat.display.unsupported": "Цей графічний режим так не вміє. Браузер із WebGPU вміє."
+}

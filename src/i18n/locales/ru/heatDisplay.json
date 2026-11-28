@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Показать тепло как",
+  "heat.display.sprites": "Пятна",
+  "heat.display.spritesTitle": "Светящиеся пятна, парящие там, где что-то происходило",
+  "heat.display.surface": "Краска",
+  "heat.display.surfaceTitle": "Раскрасить землю и здания там, где что-то происходило",
+  "heat.display.volume": "Облако",
+  "heat.display.volumeTitle": "Цветное 3D-облако, хорошо для того, что летает",
+  "heat.display.spritesHint": "Каждая записанная точка светится. Где многие светятся вместе, там горячее.",
+  "heat.display.surfaceHint": "Тепло рисуется на земле и стенах, как баллончиком. То, что высоко в воздухе, землю не красит.",
+  "heat.display.volumeHint": "Тепло становится 3D-облаком, вокруг которого можно летать. Плотные яркие части там, где что-то было чаще всего.",
+  "heat.display.rateNote": "Карта доли побед показывается только пятнами.",
+  "heat.display.surfaceOpacity": "Сила краски",
+  "heat.display.projectDown": "Рисовать то, что в воздухе, на земле под ним",
+  "heat.display.projectDownTitle": "Летающее считается для земли прямо под ним",
+  "heat.display.volumeOpacity": "Плотность облака",
+  "heat.display.band": "Только некоторые высоты",
+  "heat.display.bandTitle": "Показывать облако только между двумя высотами",
+  "heat.display.bandLow": "От высоты",
+  "heat.display.bandHigh": "До высоты",
+  "heat.display.sliceHint": "Совет: включи Срез, чтобы разрезать облако.",
+  "heat.display.unsupported": "Этот графический режим так не умеет. Браузер с WebGPU умеет."
+}

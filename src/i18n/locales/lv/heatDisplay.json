@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Rādīt siltumu kā",
+  "heat.display.sprites": "Plankumus",
+  "heat.display.spritesTitle": "Mirdzoši plankumi, kas lidinās tur, kur kaut kas notika",
+  "heat.display.surface": "Krāsu",
+  "heat.display.surfaceTitle": "Iekrāsot zemi un ēkas tur, kur kaut kas notika",
+  "heat.display.volume": "Mākoni",
+  "heat.display.volumeTitle": "Krāsains 3D mākonis, labs lidojošām lietām",
+  "heat.display.spritesHint": "Katrs ierakstītais punkts mirdz. Kur daudzi mirdz kopā, tur ir karstāk.",
+  "heat.display.surfaceHint": "Siltums tiek uzkrāsots uz zemes un sienām kā ar aerosolu. Lietas augstu gaisā zemi nekrāso.",
+  "heat.display.volumeHint": "Siltums kļūst par 3D mākoni, ap kuru vari lidot. Biezās, gaišās daļas ir tur, kur kaut kas bija visbiežāk.",
+  "heat.display.rateNote": "Uzvaru procenta karte tiek rādīta tikai kā plankumi.",
+  "heat.display.surfaceOpacity": "Krāsas stiprums",
+  "heat.display.projectDown": "Krāsot lietas gaisā uz zemes zem tām",
+  "heat.display.projectDownTitle": "Lidojošās lietas skaitās zemei tieši zem tām",
+  "heat.display.volumeOpacity": "Mākoņa biezums",
+  "heat.display.band": "Tikai daži augstumi",
+  "heat.display.bandTitle": "Rādīt mākoni tikai starp diviem augstumiem",
+  "heat.display.bandLow": "No augstuma",
+  "heat.display.bandHigh": "Līdz augstumam",
+  "heat.display.sliceHint": "Padoms: ieslēdz Šķēle, lai pārgrieztu mākoni.",
+  "heat.display.unsupported": "Šis grafikas režīms to nespēj. Pārlūks ar WebGPU spēj."
+}

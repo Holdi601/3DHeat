@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Sýna hitann sem",
+  "heat.display.sprites": "Bletti",
+  "heat.display.spritesTitle": "Glóandi blettir sem svífa þar sem eitthvað gerðist",
+  "heat.display.surface": "Málningu",
+  "heat.display.surfaceTitle": "Lita jörðina og húsin þar sem eitthvað gerðist",
+  "heat.display.volume": "Ský",
+  "heat.display.volumeTitle": "Litríkt þrívíddarský, gott fyrir það sem flýgur",
+  "heat.display.spritesHint": "Hver skráður punktur glóir. Þar sem margir glóa saman verður heitara.",
+  "heat.display.surfaceHint": "Hitinn er málaður á jörðina og veggina eins og með úðabrúsa. Það sem er hátt uppi í loftinu málar ekki jörðina.",
+  "heat.display.volumeHint": "Hitinn verður að þrívíddarskýi sem þú getur flogið í kringum. Þykkir, bjartir hlutar eru þar sem eitthvað var oftast.",
+  "heat.display.rateNote": "Vinningshlutfallskortið sést aðeins sem blettir.",
+  "heat.display.surfaceOpacity": "Styrkur málningar",
+  "heat.display.projectDown": "Mála það sem er í loftinu á jörðina fyrir neðan",
+  "heat.display.projectDownTitle": "Það sem flýgur telst með jörðinni beint undir því",
+  "heat.display.volumeOpacity": "Þykkt skýsins",
+  "heat.display.band": "Aðeins sumar hæðir",
+  "heat.display.bandTitle": "Sýna skýið aðeins milli tveggja hæða",
+  "heat.display.bandLow": "Frá hæð",
+  "heat.display.bandHigh": "Upp í hæð",
+  "heat.display.sliceHint": "Ábending: kveiktu á Sneið til að skera skýið í sundur.",
+  "heat.display.unsupported": "Þessi grafíkhamur getur þetta ekki. Vafri með WebGPU getur það."
+}

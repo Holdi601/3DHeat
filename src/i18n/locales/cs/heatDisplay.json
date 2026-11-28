@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Zobrazit teplo jako",
+  "heat.display.sprites": "Skvrny",
+  "heat.display.spritesTitle": "Zářící skvrny, které se vznášejí tam, kde se něco stalo",
+  "heat.display.surface": "Barva",
+  "heat.display.surfaceTitle": "Obarvit zem a budovy tam, kde se něco stalo",
+  "heat.display.volume": "Mrak",
+  "heat.display.volumeTitle": "Barevný 3D mrak, dobrý pro věci, které létají",
+  "heat.display.spritesHint": "Každý zaznamenaný bod září. Kde jich září hodně najednou, je to teplejší.",
+  "heat.display.surfaceHint": "Teplo se maluje na zem a zdi jako sprejem. Věci vysoko ve vzduchu zem nebarví.",
+  "heat.display.volumeHint": "Teplo se změní v 3D mrak, kolem kterého můžeš létat. Husté, jasné části jsou tam, kde něco bylo nejčastěji.",
+  "heat.display.rateNote": "Mapa podílu výher se ukazuje jen jako skvrny.",
+  "heat.display.surfaceOpacity": "Síla barvy",
+  "heat.display.projectDown": "Malovat věci ve vzduchu na zem pod nimi",
+  "heat.display.projectDownTitle": "Létající věci se počítají pro zem přímo pod nimi",
+  "heat.display.volumeOpacity": "Hustota mraku",
+  "heat.display.band": "Jen některé výšky",
+  "heat.display.bandTitle": "Ukázat mrak jen mezi dvěma výškami",
+  "heat.display.bandLow": "Od výšky",
+  "heat.display.bandHigh": "Do výšky",
+  "heat.display.sliceHint": "Tip: zapni Řez a rozřízni mrak.",
+  "heat.display.unsupported": "Tento grafický režim to neumí. Prohlížeč s WebGPU to umí."
+}

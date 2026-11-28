@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Arată căldura ca",
+  "heat.display.sprites": "Pete",
+  "heat.display.spritesTitle": "Pete strălucitoare care plutesc acolo unde s-au întâmplat lucruri",
+  "heat.display.surface": "Vopsea",
+  "heat.display.surfaceTitle": "Colorează pământul și clădirile acolo unde s-au întâmplat lucruri",
+  "heat.display.volume": "Nor",
+  "heat.display.volumeTitle": "Un nor 3D colorat, bun pentru lucrurile care zboară",
+  "heat.display.spritesHint": "Fiecare punct înregistrat strălucește. Unde multe strălucesc împreună, e mai fierbinte.",
+  "heat.display.surfaceHint": "Căldura e pictată pe pământ și pe pereți, ca cu un spray. Lucrurile sus în aer nu vopsesc pământul.",
+  "heat.display.volumeHint": "Căldura devine un nor 3D în jurul căruia poți zbura. Părțile groase și luminoase sunt acolo unde a fost ceva cel mai des.",
+  "heat.display.rateNote": "Harta procentului de victorii apare doar ca pete.",
+  "heat.display.surfaceOpacity": "Puterea vopselei",
+  "heat.display.projectDown": "Pictează lucrurile din aer pe pământul de dedesubt",
+  "heat.display.projectDownTitle": "Lucrurile care zboară contează pentru pământul chiar de sub ele",
+  "heat.display.volumeOpacity": "Grosimea norului",
+  "heat.display.band": "Doar unele înălțimi",
+  "heat.display.bandTitle": "Arată norul doar între două înălțimi",
+  "heat.display.bandLow": "De la înălțimea",
+  "heat.display.bandHigh": "Până la înălțimea",
+  "heat.display.sliceHint": "Sfat: pornește Secțiune ca să tai norul.",
+  "heat.display.unsupported": "Acest mod grafic nu poate face asta. Un browser cu WebGPU poate."
+}

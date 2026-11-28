@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Vis varmen som",
+  "heat.display.sprites": "Flekker",
+  "heat.display.spritesTitle": "Lysende flekker som svever der ting skjedde",
+  "heat.display.surface": "Maling",
+  "heat.display.surfaceTitle": "Farg bakken og husene der ting skjedde",
+  "heat.display.volume": "Sky",
+  "heat.display.volumeTitle": "En farget 3D-sky, fin for ting som flyr",
+  "heat.display.spritesHint": "Hvert innspilte punkt lyser. Der mange lyser sammen, blir det varmere.",
+  "heat.display.surfaceHint": "Varmen males på bakken og veggene, som med en spraybokse. Ting høyt oppe i lufta maler ikke bakken.",
+  "heat.display.volumeHint": "Varmen blir en 3D-sky du kan fly rundt. Tykke, lyse deler er der det oftest var noe.",
+  "heat.display.rateNote": "Kartet over vinnerandel vises bare som flekker.",
+  "heat.display.surfaceOpacity": "Malingens styrke",
+  "heat.display.projectDown": "Mal ting i lufta på bakken under",
+  "heat.display.projectDownTitle": "Ting som flyr teller for bakken rett under dem",
+  "heat.display.volumeOpacity": "Skyens tykkelse",
+  "heat.display.band": "Bare noen høyder",
+  "heat.display.bandTitle": "Vis skyen bare mellom to høyder",
+  "heat.display.bandLow": "Fra høyde",
+  "heat.display.bandHigh": "Opp til høyde",
+  "heat.display.sliceHint": "Tips: slå på Snitt for å skjære opp skyen.",
+  "heat.display.unsupported": "Denne grafikkmodusen kan ikke dette. En nettleser med WebGPU kan."
+}

@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "熱度顯示為",
+  "heat.display.sprites": "光點",
+  "heat.display.spritesTitle": "在發生過事情的地方漂浮的發光點",
+  "heat.display.surface": "塗色",
+  "heat.display.surfaceTitle": "幫發生過事情的地面和建築塗上顏色",
+  "heat.display.volume": "雲",
+  "heat.display.volumeTitle": "彩色的立體雲，適合會飛的東西",
+  "heat.display.spritesHint": "每個記錄的點都會發光。很多點一起發光的地方就更熱。",
+  "heat.display.surfaceHint": "熱度像噴漆一樣塗在地面和牆上。高空中的東西不會塗到地面。",
+  "heat.display.volumeHint": "熱度變成一團可以繞著飛的立體雲。又濃又亮的地方就是最常有東西的地方。",
+  "heat.display.rateNote": "勝率圖只能用光點顯示。",
+  "heat.display.surfaceOpacity": "塗色強度",
+  "heat.display.projectDown": "把空中的東西塗到下方地面",
+  "heat.display.projectDownTitle": "會飛的東西算在它正下方的地面上",
+  "heat.display.volumeOpacity": "雲的濃度",
+  "heat.display.band": "只看部分高度",
+  "heat.display.bandTitle": "只在兩個高度之間顯示雲",
+  "heat.display.bandLow": "從高度",
+  "heat.display.bandHigh": "到高度",
+  "heat.display.sliceHint": "提示：打開切片可以把雲切開。",
+  "heat.display.unsupported": "這個圖形模式做不到。支援 WebGPU 的瀏覽器可以。"
+}

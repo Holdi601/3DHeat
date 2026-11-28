@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Прикажи топлоту као",
+  "heat.display.sprites": "Мрље",
+  "heat.display.spritesTitle": "Светлеће мрље које лебде где се нешто десило",
+  "heat.display.surface": "Боја",
+  "heat.display.surfaceTitle": "Обој тло и зграде где се нешто десило",
+  "heat.display.volume": "Облак",
+  "heat.display.volumeTitle": "Шарени 3D облак, добар за ствари које лете",
+  "heat.display.spritesHint": "Свака снимљена тачка светли. Где многе светле заједно, топлије је.",
+  "heat.display.surfaceHint": "Топлота се слика на тло и зидове, као спрејом. Ствари високо у ваздуху не боје тло.",
+  "heat.display.volumeHint": "Топлота постаје 3D облак око ког можеш да летиш. Густи, светли делови су где је нешто било најчешће.",
+  "heat.display.rateNote": "Мапа процента победа приказује се само као мрље.",
+  "heat.display.surfaceOpacity": "Јачина боје",
+  "heat.display.projectDown": "Обој ствари у ваздуху на тло испод њих",
+  "heat.display.projectDownTitle": "Ствари које лете рачунају се за тло тачно испод њих",
+  "heat.display.volumeOpacity": "Густина облака",
+  "heat.display.band": "Само неке висине",
+  "heat.display.bandTitle": "Прикажи облак само између две висине",
+  "heat.display.bandLow": "Од висине",
+  "heat.display.bandHigh": "До висине",
+  "heat.display.sliceHint": "Савет: укључи Пресек да пресечеш облак.",
+  "heat.display.unsupported": "Овај графички режим то не може. Прегледач са WebGPU-ом може."
+}

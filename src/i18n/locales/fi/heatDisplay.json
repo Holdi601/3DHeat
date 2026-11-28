@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Näytä lämpö",
+  "heat.display.sprites": "Täplinä",
+  "heat.display.spritesTitle": "Hehkuvia täpliä, jotka leijuvat siellä, missä jotain tapahtui",
+  "heat.display.surface": "Maalina",
+  "heat.display.surfaceTitle": "Väritä maa ja rakennukset siellä, missä jotain tapahtui",
+  "heat.display.volume": "Pilvenä",
+  "heat.display.volumeTitle": "Värikäs 3D-pilvi, hyvä lentäville asioille",
+  "heat.display.spritesHint": "Jokainen tallennettu kohta hehkuu. Missä moni hehkuu yhdessä, on kuumempaa.",
+  "heat.display.surfaceHint": "Lämpö maalataan maahan ja seiniin kuin spraymaalilla. Korkealla ilmassa olevat asiat eivät maalaa maata.",
+  "heat.display.volumeHint": "Lämmöstä tulee 3D-pilvi, jonka ympäri voit lentää. Paksut, kirkkaat kohdat ovat siellä, missä jotain oli useimmin.",
+  "heat.display.rateNote": "Voittoprosenttikartta näkyy vain täplinä.",
+  "heat.display.surfaceOpacity": "Maalin vahvuus",
+  "heat.display.projectDown": "Maalaa ilmassa olevat asiat alla olevaan maahan",
+  "heat.display.projectDownTitle": "Lentävät asiat lasketaan suoraan niiden alla olevalle maalle",
+  "heat.display.volumeOpacity": "Pilven paksuus",
+  "heat.display.band": "Vain jotkin korkeudet",
+  "heat.display.bandTitle": "Näytä pilvi vain kahden korkeuden välissä",
+  "heat.display.bandLow": "Korkeudesta",
+  "heat.display.bandHigh": "Korkeuteen asti",
+  "heat.display.sliceHint": "Vinkki: kytke Viipale päälle leikataksesi pilven auki.",
+  "heat.display.unsupported": "Tämä grafiikkatila ei osaa tätä. Selain, jossa on WebGPU, osaa."
+}

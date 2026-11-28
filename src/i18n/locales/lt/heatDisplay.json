@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Rodyti šilumą kaip",
+  "heat.display.sprites": "Dėmes",
+  "heat.display.spritesTitle": "Švytinčios dėmės, plūduriuojančios ten, kur kas nors vyko",
+  "heat.display.surface": "Dažus",
+  "heat.display.surfaceTitle": "Nudažyti žemę ir pastatus ten, kur kas nors vyko",
+  "heat.display.volume": "Debesį",
+  "heat.display.volumeTitle": "Spalvotas 3D debesis, tinka skraidantiems dalykams",
+  "heat.display.spritesHint": "Kiekvienas įrašytas taškas šviečia. Kur daug šviečia kartu, ten karščiau.",
+  "heat.display.surfaceHint": "Šiluma nupiešiama ant žemės ir sienų lyg purškikliu. Aukštai ore esantys dalykai žemės nedažo.",
+  "heat.display.volumeHint": "Šiluma tampa 3D debesimi, aplink kurį gali skristi. Tankios, šviesios dalys yra ten, kur kas nors buvo dažniausiai.",
+  "heat.display.rateNote": "Pergalių dalies žemėlapis rodomas tik dėmėmis.",
+  "heat.display.surfaceOpacity": "Dažų stiprumas",
+  "heat.display.projectDown": "Nudažyti ore esančius dalykus ant žemės po jais",
+  "heat.display.projectDownTitle": "Skraidantys dalykai skaičiuojami žemei tiesiai po jais",
+  "heat.display.volumeOpacity": "Debesies tankis",
+  "heat.display.band": "Tik kai kurie aukščiai",
+  "heat.display.bandTitle": "Rodyti debesį tik tarp dviejų aukščių",
+  "heat.display.bandLow": "Nuo aukščio",
+  "heat.display.bandHigh": "Iki aukščio",
+  "heat.display.sliceHint": "Patarimas: įjunk Pjūvis, kad perpjautum debesį.",
+  "heat.display.unsupported": "Šis grafikos režimas to negali. Naršyklė su WebGPU gali."
+}

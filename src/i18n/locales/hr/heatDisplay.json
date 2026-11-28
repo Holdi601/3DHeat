@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Prikaži toplinu kao",
+  "heat.display.sprites": "Mrlje",
+  "heat.display.spritesTitle": "Svijetleće mrlje koje lebde gdje se nešto dogodilo",
+  "heat.display.surface": "Boja",
+  "heat.display.surfaceTitle": "Oboji tlo i zgrade gdje se nešto dogodilo",
+  "heat.display.volume": "Oblak",
+  "heat.display.volumeTitle": "Šareni 3D oblak, dobar za stvari koje lete",
+  "heat.display.spritesHint": "Svaka snimljena točka svijetli. Gdje mnoge svijetle zajedno, toplije je.",
+  "heat.display.surfaceHint": "Toplina se slika na tlo i zidove, kao sprejem. Stvari visoko u zraku ne boje tlo.",
+  "heat.display.volumeHint": "Toplina postaje 3D oblak oko kojeg možeš letjeti. Gusti, svijetli dijelovi su gdje je nešto bilo najčešće.",
+  "heat.display.rateNote": "Karta postotka pobjeda prikazuje se samo kao mrlje.",
+  "heat.display.surfaceOpacity": "Jačina boje",
+  "heat.display.projectDown": "Oboji stvari u zraku na tlo ispod njih",
+  "heat.display.projectDownTitle": "Stvari koje lete broje se za tlo točno ispod njih",
+  "heat.display.volumeOpacity": "Gustoća oblaka",
+  "heat.display.band": "Samo neke visine",
+  "heat.display.bandTitle": "Prikaži oblak samo između dvije visine",
+  "heat.display.bandLow": "Od visine",
+  "heat.display.bandHigh": "Do visine",
+  "heat.display.sliceHint": "Savjet: uključi Presjek da presiječeš oblak.",
+  "heat.display.unsupported": "Ovaj grafički način to ne može. Preglednik s WebGPU-om može."
+}

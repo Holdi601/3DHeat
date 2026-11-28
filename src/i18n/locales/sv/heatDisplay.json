@@ -1,0 +1,23 @@
+{
+  "heat.display.label": "Visa värmen som",
+  "heat.display.sprites": "Fläckar",
+  "heat.display.spritesTitle": "Glödande fläckar som svävar där saker hände",
+  "heat.display.surface": "Färg",
+  "heat.display.surfaceTitle": "Färga marken och husen där saker hände",
+  "heat.display.volume": "Moln",
+  "heat.display.volumeTitle": "Ett färgat 3D-moln, bra för saker som flyger",
+  "heat.display.spritesHint": "Varje inspelad punkt lyser. Där många lyser tillsammans blir det varmare.",
+  "heat.display.surfaceHint": "Värmen målas på marken och väggarna, som med en sprayburk. Saker högt upp i luften målar inte marken.",
+  "heat.display.volumeHint": "Värmen blir ett 3D-moln som du kan flyga runt. Tjocka, ljusa delar är där något oftast var.",
+  "heat.display.rateNote": "Kartan över vinstandel visas bara som fläckar.",
+  "heat.display.surfaceOpacity": "Färgens styrka",
+  "heat.display.projectDown": "Måla saker i luften på marken under",
+  "heat.display.projectDownTitle": "Flygande saker räknas för marken rakt under dem",
+  "heat.display.volumeOpacity": "Molnets tjocklek",
+  "heat.display.band": "Bara vissa höjder",
+  "heat.display.bandTitle": "Visa molnet bara mellan två höjder",
+  "heat.display.bandLow": "Från höjd",
+  "heat.display.bandHigh": "Upp till höjd",
+  "heat.display.sliceHint": "Tips: slå på Snitt för att skära upp molnet.",
+  "heat.display.unsupported": "Det här grafikläget klarar inte det. En webbläsare med WebGPU gör det."
+}
