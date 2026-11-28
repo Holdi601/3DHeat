@@ -127,7 +127,7 @@ fn octree_counts_and_deltas() {
         .collect();
     let store = Arc::new(BrickStore::open(dir.join("cache"), 1 << 30).unwrap());
     let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None, ..Default::default() });
-    let q = |filter: Vec<Clause>| BrickQuery { tiles: TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 2, time: None }, z: "z".into() };
+    let q = |filter: Vec<Clause>| BrickQuery { tiles: TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 2, time: None, ..Default::default() }, z: "z".into() };
 
     let all = wait(&store, &q(vec![]));
     let m = all.meta.clone();

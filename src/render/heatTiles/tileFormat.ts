@@ -2,11 +2,16 @@
  * Heat tiles (Stage 6) as the core writes them (`native/crates/core/src/tiles.rs`):
  * a 32-byte header, then a zstd frame of 256 x 256 cells per channel, u16 or
  * u32 little-endian. Level `l` covers the pyramid's square with 2^l x 2^l tiles.
+ * With flag bit 1 the frame then holds the tile's heights: `HEIGHT` x `HEIGHT`
+ * mean heights (f32, a height cell 4 x 4 cells) and the rows each holds (u32);
+ * a cell of no row holds its surroundings' height.
  */
 
 import { decompress as zstd } from 'fzstd';
 
 export const TILE = 256;
+/** Height cells a tile's side holds (`tiles.rs` `HEIGHT`). */
+export const HEIGHT = 64;
 const HEADER = 32;
 
 export interface DecodedTile {
@@ -18,6 +23,8 @@ export interface DecodedTile {
   max: number;
   /** Rows in the tile, every channel, unweighted (what a load of its square would read). */
   rows: number;
+  /** The cells' mean heights (`HEIGHT` x `HEIGHT`, the data's vertical units), when the pyramid has a vertical column. */
+  height?: Float32Array;
   /** Counts per cell, channels summed (what the heat draws), or weighed by `ChannelWeights` with one component. */
   counts: Float32Array;
   /**
@@ -88,9 +95,12 @@ export function decodeTile(bytes: Uint8Array, weights: ChannelWeights | null = n
   const width = bytes[5];
   const channels = bytes[6];
   const rawLen = dv.getUint32(24, true);
-  if ((width !== 2 && width !== 4) || channels === 0 || rawLen !== TILE * TILE * channels * width) throw new Error('bad heat tile header');
+  const lifted = (bytes[7] & 2) !== 0;
+  const cellBytes = TILE * TILE * channels * width;
+  if ((width !== 2 && width !== 4) || channels === 0 || rawLen !== cellBytes + (lifted ? HEIGHT * HEIGHT * 8 : 0)) throw new Error('bad heat tile header');
   const raw = zstd(bytes.subarray(HEADER), new Uint8Array(rawLen));
-  const cells = width === 4 ? new Uint32Array(raw.buffer, raw.byteOffset, rawLen / 4) : new Uint16Array(raw.buffer, raw.byteOffset, rawLen / 2);
+  const cells = width === 4 ? new Uint32Array(raw.buffer, raw.byteOffset, cellBytes / 4) : new Uint16Array(raw.buffer, raw.byteOffset, cellBytes / 2);
+  const height = lifted ? new Float32Array(raw.buffer.slice(raw.byteOffset + cellBytes, raw.byteOffset + cellBytes + HEIGHT * HEIGHT * 4)) : undefined;
   const n = TILE * TILE;
   let rows = 0;
   for (let i = 0; i < cells.length; i++) rows += cells[i];
@@ -102,6 +112,7 @@ export function decodeTile(bytes: Uint8Array, weights: ChannelWeights | null = n
     channels,
     estimate: (bytes[7] & 1) !== 0,
     max: dv.getUint32(20, true),
+    ...(height ? { height } : {}),
   };
   // Weights for another channel count (the pyramid changed under them) count for nothing: summed.
   const w = weights && weights.w.length === channels * weights.components ? weights : null;

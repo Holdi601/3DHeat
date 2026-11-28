@@ -9,12 +9,13 @@
 //! (the same arithmetic as `tileFormat.ts` `decodeTile`). A tile not decoded
 //! yet is left out of the frame and `pending` says so; at most
 //! `TILE_UPLOADS_PER_FRAME` layers are written a frame, so arriving tiles never
-//! stall one.
+//! stall one. A tile's cell heights (a pyramid of a vertical column) go into a
+//! small layer beside its texels; the page's instances say whether to lift it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc};
 
-use heat3d_core::tiles::{decode_tile, TileStore, TILE};
+use heat3d_core::tiles::{decode_tile, TileStore, HEIGHT, TILE};
 
 use crate::generated::*;
 
@@ -42,11 +43,19 @@ impl TilesFrame {
     }
 }
 
-/// A tile's texels as a layer takes them.
+/// A tile's texels as a layer takes them, and its cells' mean heights when it has them.
 enum Texels {
-    Heat(Vec<f32>),
+    Heat(Vec<f32>, Option<Vec<f32>>),
     /// Half floats (heat, a, b, L) scaled to 1, and the scale.
-    Rgba(Vec<u16>, f32),
+    Rgba(Vec<u16>, f32, Option<Vec<f32>>),
+}
+
+impl Texels {
+    fn heights(&self) -> Option<&[f32]> {
+        match self {
+            Texels::Heat(_, h) | Texels::Rgba(_, _, h) => h.as_deref(),
+        }
+    }
 }
 
 /// What tells two decodings of a tile apart: its id and the weights' key (with their component count).
@@ -95,6 +104,7 @@ fn weigh(bytes: &[u8], weights: &[f32], components: u32) -> Option<Texels> {
     let t = decode_tile(bytes).ok()?;
     let n = TILE * TILE;
     let ch = t.channels;
+    let heights = t.height.map(|h| h.mean);
     let w = (weights.len() == ch * components as usize).then_some(weights);
     match (w, components) {
         (Some(w), 4) => {
@@ -117,7 +127,7 @@ fn weigh(bytes: &[u8], weights: &[f32], components: u32) -> Option<Texels> {
             }
             let big = sums.iter().fold(0f32, |a, &v| a.max(v.abs()));
             let amp = if big > 0.0 { big } else { 1.0 };
-            Some(Texels::Rgba(sums.iter().map(|&v| to_half(v / amp)).collect(), amp))
+            Some(Texels::Rgba(sums.iter().map(|&v| to_half(v / amp)).collect(), amp, heights))
         }
         _ => {
             let mut counts = vec![0f32; n];
@@ -130,7 +140,7 @@ fn weigh(bytes: &[u8], weights: &[f32], components: u32) -> Option<Texels> {
                     *o += k * v as f32;
                 }
             }
-            Some(Texels::Heat(counts))
+            Some(Texels::Heat(counts, heights))
         }
     }
 }
@@ -166,10 +176,12 @@ fn worker(jobs: mpsc::Receiver<Job>, done: mpsc::Sender<Done>) {
     }
 }
 
-/// One texture array of layers: heat (r32float) or team colours (rgba16float).
+/// One texture array of layers: heat (r32float) or team colours (rgba16float), and each layer's heights.
 struct Bank {
     tex: wgpu::Texture,
     view: wgpu::TextureView,
+    heights: wgpu::Texture,
+    heights_view: wgpu::TextureView,
     four: bool,
     /// Slot -> (layer, last frame drawn, the team colours' scale).
     layers: HashMap<Slot, (u32, u64, f32)>,
@@ -193,7 +205,18 @@ impl Bank {
             view_formats: &[],
         });
         let view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
-        Self { tex, view, four, layers: HashMap::new(), old: HashMap::new(), free: (0..n).rev().collect() }
+        let heights = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("heat tile heights"),
+            size: wgpu::Extent3d { width: HEIGHT as u32, height: HEIGHT as u32, depth_or_array_layers: n },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let heights_view = heights.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+        Self { tex, view, heights, heights_view, four, layers: HashMap::new(), old: HashMap::new(), free: (0..n).rev().collect() }
     }
 
     /// A layer for `slot`, the least recently drawn given up when none is free (never one drawn this frame);
@@ -221,9 +244,17 @@ impl Bank {
     /// `texels` into `layer`, which `slot` then names.
     fn write(&mut self, queue: &wgpu::Queue, slot: Slot, layer: u32, texels: &Texels, frame: u64) {
         let (bytes, amp): (&[u8], f32) = match texels {
-            Texels::Heat(v) => (bytemuck::cast_slice(v), 1.0),
-            Texels::Rgba(v, amp) => (bytemuck::cast_slice(v), *amp),
+            Texels::Heat(v, _) => (bytemuck::cast_slice(v), 1.0),
+            Texels::Rgba(v, amp, _) => (bytemuck::cast_slice(v), *amp),
         };
+        if let Some(h) = texels.heights() {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: &self.heights, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: layer }, aspect: wgpu::TextureAspect::All },
+                bytemuck::cast_slice(h),
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(HEIGHT as u32 * 4), rows_per_image: Some(HEIGHT as u32) },
+                wgpu::Extent3d { width: HEIGHT as u32, height: HEIGHT as u32, depth_or_array_layers: 1 },
+            );
+        }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: &self.tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: layer }, aspect: wgpu::TextureAspect::All },
             bytes,
@@ -312,7 +343,8 @@ impl HeatTiles {
     /// GPU bytes the layers hold.
     pub fn bytes(&self) -> u64 {
         let side = (TILE * TILE) as u64;
-        self.heat.as_ref().map_or(0, |_| side * 4 * TILE_LAYERS as u64) + self.rgba.as_ref().map_or(0, |_| side * 8 * TILE_LAYERS_RGBA as u64)
+        let h = (HEIGHT * HEIGHT * 4) as u64;
+        self.heat.as_ref().map_or(0, |_| (side * 4 + h) * TILE_LAYERS as u64) + self.rgba.as_ref().map_or(0, |_| (side * 8 + h) * TILE_LAYERS_RGBA as u64)
     }
 
     fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, four: bool) -> wgpu::RenderPipeline {
@@ -522,7 +554,10 @@ impl HeatTiles {
         queue.write_buffer(&ibuf, 0, bytemuck::cast_slice(&inst));
         let (ubuf, curve) = (ubuf.clone(), curve.clone());
         let pipe = self.pipeline(device, format, four);
-        let view = if four { &self.rgba.as_ref().unwrap().view } else { &self.heat.as_ref().unwrap().view };
+        let bank = if four { self.rgba.as_ref().unwrap() } else { self.heat.as_ref().unwrap() };
+        let (view, heights) = (&bank.view, &bank.heights_view);
+        // Lifted to the cells' heights: a grid of quads per tile (the page's instances say how many, all alike).
+        let grid = inst.get(18).map_or(1, |&g| g.max(1.0) as u32);
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("heat tiles"),
             layout: &pipe.get_bind_group_layout(0),
@@ -531,6 +566,7 @@ impl HeatTiles {
                 wgpu::BindGroupEntry { binding: 1, resource: ibuf.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(view) },
                 wgpu::BindGroupEntry { binding: 3, resource: curve.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(heights) },
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -543,7 +579,7 @@ impl HeatTiles {
         });
         pass.set_pipeline(&pipe);
         pass.set_bind_group(0, &bind, &[]);
-        pass.draw(0..6, 0..n as u32);
+        pass.draw(0..6 * grid * grid, 0..n as u32);
     }
 }
 
@@ -564,14 +600,18 @@ mod tests {
     fn weighs_the_shared_tile_as_the_page_does() {
         // native/vectors/tiles/tile.bin: two channels, cell 1 holds 3 and 4 (`tileFormat.test.ts`, `channels.test.ts`).
         let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/tiles/tile.bin")).unwrap();
-        let Some(Texels::Heat(c)) = weigh(&bytes, &[1.0, -1.0], 1) else { panic!() };
+        let Some(Texels::Heat(c, None)) = weigh(&bytes, &[1.0, -1.0], 1) else { panic!() };
         assert_eq!(c[1], -1.0);
         // Weights of another channel count: summed.
-        let Some(Texels::Heat(c)) = weigh(&bytes, &[2.0], 1) else { panic!() };
+        let Some(Texels::Heat(c, _)) = weigh(&bytes, &[2.0], 1) else { panic!() };
         assert_eq!(c[1], 7.0);
-        let Some(Texels::Rgba(v, amp)) = weigh(&bytes, &[1.0, 0.5, 0.0, 0.7, 1.0, -0.5, 0.0, 0.7], 4) else { panic!() };
+        let Some(Texels::Rgba(v, amp, _)) = weigh(&bytes, &[1.0, 0.5, 0.0, 0.7, 1.0, -0.5, 0.0, 0.7], 4) else { panic!() };
         assert!(amp > 0.0);
         assert_eq!(v[4], to_half(7.0 / amp));
         assert_eq!(v[5], to_half((3.0 * 0.5 - 4.0 * 0.5) / amp));
+        // A tile with its heights (`tile-h.bin`): the means go to the heights layer.
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/tiles/tile-h.bin")).unwrap();
+        let Some(Texels::Heat(c, Some(h))) = weigh(&bytes, &[], 1) else { panic!() };
+        assert_eq!((c[1], h.len(), h[0], h[1]), (3.0, HEIGHT * HEIGHT, -2.5, 123.25));
     }
 }

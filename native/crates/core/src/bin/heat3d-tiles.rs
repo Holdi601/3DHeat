@@ -42,6 +42,7 @@ fn main() -> Result<()> {
     let mut time: Option<String> = None;
     let mut bricks = false;
     let mut z = "z".to_string();
+    let mut zgiven = false;
     let mut level_given = false;
     let range = |v: &str| -> Result<Clause> {
         let p: Vec<&str> = v.split(':').collect();
@@ -61,7 +62,11 @@ fn main() -> Result<()> {
                 level_given = true;
             }
             "--bricks" => bricks = true,
-            "--z" => z = val()?,
+            "--z" => {
+                z = val()?;
+                // Heat tiles of a vertical column carry their cells' heights.
+                zgiven = true;
+            }
             "--cache" => cache = PathBuf::from(val()?),
             "--view" => view = val()?.parse()?,
             "--time" => time = Some(val()?),
@@ -120,7 +125,7 @@ fn main() -> Result<()> {
         let root = cache.with_file_name("heat-bricks");
         let mut queries = vec![filter.clone()];
         queries.extend(windows.iter().map(|w| filter.iter().cloned().chain([w.clone()]).collect()));
-        return run_bricks(root, queries, BrickQuery { tiles: TileQuery { files: files.clone(), x, y, filter: vec![], split, leaf_level: level, time: None }, z }, rows);
+        return run_bricks(root, queries, BrickQuery { tiles: TileQuery { files: files.clone(), x, y, filter: vec![], split, leaf_level: level, time: None, ..Default::default() }, z }, rows);
     }
     let store = Arc::new(TileStore::open(cache, 64 << 30)?);
     let mut queries = vec![filter.clone()];
@@ -130,7 +135,7 @@ fn main() -> Result<()> {
         queries.push(f);
     }
     for f in queries {
-        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level, time: time.clone(), ..Default::default() };
+        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level, time: time.clone(), z: zgiven.then(|| z.clone()), ..Default::default() };
         let t0 = Instant::now();
         let mut st = store.query(q.clone())?;
         let key = q.key();

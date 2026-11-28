@@ -4822,6 +4822,8 @@ export class Engine {
       if (d) {
         // A count is that many rows' sprites, every frame whole: a row's weight when all are drawn.
         d.scale = this.frameGain;
+        // Heat laid on the ground (`groundProjected`): the rows draw at one height, the tiles too.
+        if (h.groundProjected) d.sv = 0;
         // The rate map's sums, when the tiles carry them (a pyramid split by group); else no tiles in its target.
         d.rate = !!rateMap && !!d.weights?.rate;
         d.hole = tileHole;

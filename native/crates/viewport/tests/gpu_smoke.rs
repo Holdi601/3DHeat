@@ -569,7 +569,7 @@ fn draws_heat_tiles_offscreen() {
     inst[..8].copy_from_slice(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]);
     inst[8] = 1.0;
     inst[10] = 1.0 / TILE as f32;
-    inst[12..].copy_from_slice(&[1e9, 1e9, -1e9, -1e9]);
+    inst[12..16].copy_from_slice(&[1e9, 1e9, -1e9, -1e9]);
     let mut uniform = [0f32; 16];
     uniform[1] = 1.0;
     let tiles = TilesFrame { key: key.into(), uniform, curve: None, components: 1, wkey: 0, weights: Vec::new(), tiles: vec![(tile_id(0, 0, 0), inst)] };
@@ -594,7 +594,7 @@ fn draws_heat_tiles_offscreen() {
     k.uniform[15] = 0.0;
     k.curve = Some((0..CURVE_LUT_SIZE).map(|i| 1.0 - i as f32 / (CURVE_LUT_SIZE - 1) as f32).collect());
     k.tiles[0].1[11] = 0.01;
-    k.tiles[0].1[12..].copy_from_slice(&[0.0, 0.0, 128.0, 256.0]);
+    k.tiles[0].1[12..16].copy_from_slice(&[0.0, 0.0, 128.0, 256.0]);
     let mut team = k.clone();
     team.components = 4;
     team.wkey = 9;

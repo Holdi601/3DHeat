@@ -184,6 +184,18 @@ fn shared_tile_vector() {
     let t = decode_tile(&std::fs::read(&path).expect("native/vectors/tiles/tile.bin (UPDATE_VECTORS=1 writes it)")).unwrap();
     assert_eq!((t.level, t.x, t.y, t.channels, t.max, t.estimate), (3, 2, 5, 2, 70_000, false));
     assert_eq!(t.cells, cells);
+    // With heights (`tile-h.bin`): one channel, the height cells' means and rows after the cells.
+    let hp = path.with_file_name("tile-h.bin");
+    let one = &cells[..TILE * TILE];
+    let mut h = heat3d_core::tiles::Heights { mean: vec![-2.5; 64 * 64], rows: vec![0; 64 * 64] };
+    h.mean[1] = 123.25;
+    h.rows[1] = 3;
+    if std::env::var_os("UPDATE_VECTORS").is_some() {
+        std::fs::write(&hp, heat3d_core::tiles::encode_tile_h(3, 2, 5, 1, one, true, Some(&h))).unwrap();
+    }
+    let t = decode_tile(&std::fs::read(&hp).expect("native/vectors/tiles/tile-h.bin (UPDATE_VECTORS=1 writes it)")).unwrap();
+    assert_eq!((t.channels, t.estimate, t.cells.as_slice()), (1, true, one));
+    assert_eq!(t.height, Some(h));
 }
 
 /// Teams lined up by their side of the map (`Sides`): a team named `1` in one match is side `2`
@@ -497,5 +509,148 @@ fn ranges_split_a_numeric_column() {
         let b = wait(&store, &q(&csv, filter.clone()));
         assert_eq!(leaf_counts(&store, &b.meta.key, b.meta.leaf_level, 3), want, "csv {filter:?}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Per-cell heights (`TileQuery::z`): every tile carries its height cells' rows and mean height,
+/// equal to a brute-force binning of the rows' heights at every level (a cell of no row holding
+/// its parent's mean); a time window's delta gives the heights its full pass gives; the same rows
+/// as CSV give the same heights.
+#[test]
+fn tiles_carry_their_cells_heights() {
+    use heat3d_core::tiles::{Heights, HEIGHT};
+    let dir = std::env::temp_dir().join(format!("heat3d-tiles-heights-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data: Vec<Rows> = (0..3).map(|i| rows(i + 41, 5000, i as f64 * 2_500.0)).collect();
+    // A ground that rises to the east and dips in a bowl, a little noise, some rows of no height.
+    let height = |x: f32, y: f32, k: usize| -> f32 {
+        if k % 97 == 13 {
+            return f32::NAN;
+        }
+        0.05 * x + 30.0 * (y / 200.0).sin() + (k % 7) as f32 * 0.25
+    };
+    let mut files = Vec::new();
+    let mut csv = Vec::new();
+    for (i, r) in data.iter().enumerate() {
+        let z: Vec<f32> = (0..r.x.len()).map(|k| height(r.x[k], r.y[k], k)).collect();
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("x", DataType::Float32, false),
+            Field::new("y", DataType::Float32, false),
+            Field::new("z", DataType::Float32, true),
+            Field::new("time", DataType::Float64, false),
+        ]));
+        let zs: Vec<Option<f32>> = z.iter().map(|v| if v.is_nan() { None } else { Some(*v) }).collect();
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![Arc::new(Float32Array::from(r.x.clone())), Arc::new(Float32Array::from(r.y.clone())), Arc::new(Float32Array::from(zs)), Arc::new(Float64Array::from(r.t.clone()))],
+        )
+        .unwrap();
+        let p = dir.join(format!("h{i}.parquet"));
+        let props = WriterProperties::builder().set_max_row_group_row_count(Some(250)).build();
+        let mut w = ArrowWriter::try_new(std::fs::File::create(&p).unwrap(), schema, Some(props)).unwrap();
+        w.write(&batch).unwrap();
+        w.close().unwrap();
+        files.push(p);
+        let mut s = String::from("x,y,z,time\n");
+        for k in 0..r.x.len() {
+            let zt = if z[k].is_nan() { String::new() } else { z[k].to_string() };
+            s += &format!("{},{},{},{}\n", r.x[k], r.y[k], zt, r.t[k]);
+        }
+        let c = dir.join(format!("h{i}.csv"));
+        std::fs::write(&c, s).unwrap();
+        csv.push(c);
+    }
+    let q = |files: &Vec<PathBuf>, filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, leaf_level: 2, time: Some("time".into()), z: Some("z".into()), ..Default::default() };
+    // Every tile's heights by level and index.
+    let heights_of = |store: &TileStore, key: &str, leaf: u32| -> Vec<Vec<Option<Heights>>> {
+        (0..=leaf)
+            .map(|l| {
+                let side = 1u32 << l;
+                let ids: Vec<u64> = (0..side * side).map(|t| tile_id(l, t % side, t / side)).collect();
+                let r = store.read(key, &ids, u64::MAX).unwrap();
+                let mut out = vec![None; (side * side) as usize];
+                for (_, b, _) in r.tiles {
+                    let t = decode_tile(&b).unwrap();
+                    out[(t.y * side + t.x) as usize] = Some(t.height.expect("a tile of a vertical column carries heights"));
+                }
+                out
+            })
+            .collect()
+    };
+    let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
+    let all = wait(&store, &q(&files, vec![]));
+    let m = all.meta.clone();
+    assert_eq!(m.height_column, "z");
+    let brute = |lo: f64, hi: f64, level: u32| -> (Vec<u64>, Vec<f64>) {
+        let side = HEIGHT << level;
+        let (mut n, mut s) = (vec![0u64; side * side], vec![0f64; side * side]);
+        for r in &data {
+            for k in 0..r.x.len() {
+                let z = height(r.x[k], r.y[k], k);
+                if r.t[k] < lo || r.t[k] > hi || !z.is_finite() {
+                    continue;
+                }
+                let cx = ((r.x[k] as f64 - m.x0) * side as f64 / m.size).floor() as usize;
+                let cy = ((r.y[k] as f64 - m.y0) * side as f64 / m.size).floor() as usize;
+                n[cy * side + cx] += 1;
+                s[cy * side + cx] += z as f64;
+            }
+        }
+        (n, s)
+    };
+    let check = |h: &[Vec<Option<Heights>>], lo: f64, hi: f64, what: &str| {
+        for (l, tiles) in h.iter().enumerate() {
+            let (n, s) = brute(lo, hi, l as u32);
+            let side = HEIGHT << l;
+            let tiles_side = 1usize << l;
+            for (t, th) in tiles.iter().enumerate() {
+                let Some(th) = th else { continue };
+                let (tx, ty) = (t % tiles_side, t / tiles_side);
+                for row in 0..HEIGHT {
+                    for col in 0..HEIGHT {
+                        let at = (ty * HEIGHT + row) * side + tx * HEIGHT + col;
+                        let i = row * HEIGHT + col;
+                        assert_eq!(th.rows[i] as u64, n[at], "{what}: rows of level {l} cell {at}");
+                        if n[at] > 0 {
+                            let want = s[at] / n[at] as f64;
+                            // Fixed point: within a step of the span (2^-20) plus f32.
+                            assert!((th.mean[i] as f64 - want).abs() <= 1e-4 * (1.0 + want.abs()), "{what}: level {l} cell {at}: {} vs {want}", th.mean[i]);
+                        } else if l > 0 {
+                            // No row: the parent's mean.
+                            if let Some(p) = h[l - 1][(ty / 2) * (tiles_side / 2) + tx / 2].as_ref() {
+                                let pi = (((ty % 2) * HEIGHT + row) / 2) * HEIGHT + ((tx % 2) * HEIGHT + col) / 2;
+                                assert_eq!(th.mean[i], p.mean[pi], "{what}: level {l} empty cell {at} takes its parent's");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let h_all = heights_of(&store, &m.key, m.leaf_level);
+    check(&h_all, f64::NEG_INFINITY, f64::INFINITY, "all rows");
+    // A window, then a delta from it: the heights a full pass of that window gives.
+    let w = |lo: f64, hi: f64| vec![Clause::Range { column: "time".into(), min: Some(lo), max: Some(hi) }];
+    let a = wait(&store, &q(&files, w(2_400.0, 3_900.0)));
+    check(&heights_of(&store, &a.meta.key, 2), 2_400.0, 3_900.0, "window");
+    let b = wait(&store, &q(&files, w(2_600.0, 3_900.0)));
+    assert_eq!(b.meta.how, "delta");
+    check(&heights_of(&store, &b.meta.key, 2), 2_600.0, 3_900.0, "delta");
+    // The same rows as CSV: the same heights.
+    let c = wait(&store, &q(&csv, vec![]));
+    assert_eq!((c.meta.z0, c.meta.zstep), (m.z0, m.zstep));
+    let hc = heights_of(&store, &c.meta.key, 2);
+    for (a, b) in h_all.iter().zip(&hc) {
+        for (a, b) in a.iter().zip(b) {
+            assert_eq!(a.as_ref().map(|h| &h.rows), b.as_ref().map(|h| &h.rows));
+        }
+    }
+    // No vertical column: no heights, another key.
+    let flat = TileQuery { z: None, ..q(&files, vec![]) };
+    assert_ne!(flat.key(), q(&files, vec![]).key());
+    let f = wait(&store, &flat);
+    let r = store.read(&f.meta.key, &[tile_id(0, 0, 0)], u64::MAX).unwrap();
+    assert!(decode_tile(&r.tiles[0].1).unwrap().height.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }

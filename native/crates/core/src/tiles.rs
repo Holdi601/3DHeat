@@ -36,6 +36,13 @@
 //! | 16 | 4 | y |
 //! | 20 | 4 | largest cell |
 //! | 24 | 4 | cell bytes uncompressed |
+//!
+//! Flag bit 1: the tile's heights follow its cells in the same frame (a pyramid
+//! of a vertical column, `TileQuery::z`): `HEIGHT` x `HEIGHT` height cells (one
+//! per 4 x 4 cells), each its rows' mean height (f32) then its rows (u32), a
+//! cell of no row holding its surroundings' height. Levels sum the rows' heights
+//! 2 x 2 as they sum the counts, so the tiles lie on the data's ground at every
+//! level; the leaf's sums stay on disk (`heights.bin`) for deltas.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -75,6 +82,12 @@ const DISCOVER_GROUPS: usize = 256;
 pub const TIME_BUCKETS: usize = 16;
 /// The time buckets' leaf is this many levels coarser than the pyramid's: 16 buckets at a quarter the side, the leaf's memory.
 const BUCKET_LEVELS_UP: u32 = 2;
+/// Height cells a tile's side holds: one per 4 x 4 cells.
+pub const HEIGHT: usize = 64;
+/// Leaf cells to a height cell: `>> HEIGHT_SHIFT`.
+const HEIGHT_SHIFT: u32 = 2;
+/// Steps a height is counted in over the files' span (fixed point: sums exact, deltas too).
+const HEIGHT_STEPS: f64 = (1u64 << 20) as f64;
 
 /// `level << 56 | y << 28 | x`.
 pub fn tile_id(level: u32, x: u32, y: u32) -> u64 {
@@ -147,6 +160,8 @@ pub struct TileQuery {
     /// The time column (not part of the key): a pyramid of no clause on it also keeps its rows
     /// in time buckets, and one whose clauses on it make a window starts from those buckets.
     pub time: Option<String>,
+    /// The vertical column (part of the key): the tiles carry their cells' mean height.
+    pub z: Option<String>,
 }
 
 pub(crate) fn clause_text(c: &Clause) -> String {
@@ -198,7 +213,8 @@ impl TileQuery {
                 format!("{}\u{1f}{}\u{1f}other{sides}{ranges}", s.column, s.values.join("\u{1e}"))
             })
             .unwrap_or_default();
-        format!("heat-tiles-1\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}", files.join("\u{1e}"), self.x, self.y, split, self.leaf_level)
+        let z = self.z.as_deref().filter(|z| !z.is_empty()).map(|z| format!("\u{1d}z:{z}")).unwrap_or_default();
+        format!("heat-tiles-1\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}{z}", files.join("\u{1e}"), self.x, self.y, split, self.leaf_level)
     }
 
     /// The filter hash: equal queries, equal keys.
@@ -294,26 +310,51 @@ pub struct Meta {
     pub split_column: String,
     #[serde(default)]
     pub split_ranges: Vec<[f64; 2]>,
+    /// The vertical column the tiles' heights are of ("" none), and their fixed point: a sum of
+    /// `v` steps is `rows * z0 + v * zstep`.
+    #[serde(default)]
+    pub height_column: String,
+    #[serde(default)]
+    pub z0: f64,
+    #[serde(default)]
+    pub zstep: f64,
 }
 
 // ---------------------------------------------------------------- tiles
 
+/// A tile's heights (`HEIGHT` x `HEIGHT`): each height cell's mean height (a cell of no row: its
+/// surroundings'), and its rows.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Heights {
+    pub mean: Vec<f32>,
+    pub rows: Vec<u32>,
+}
+
 /// Encodes one tile of `cells` (channel after channel, 256 x 256 each).
 pub fn encode_tile(level: u32, x: u32, y: u32, channels: usize, cells: &[u32], estimate: bool) -> Vec<u8> {
+    encode_tile_h(level, x, y, channels, cells, estimate, None)
+}
+
+/// Encodes one tile of `cells`, and its heights when it has them (flag bit 1).
+pub fn encode_tile_h(level: u32, x: u32, y: u32, channels: usize, cells: &[u32], estimate: bool, height: Option<&Heights>) -> Vec<u8> {
     let max = cells.iter().copied().max().unwrap_or(0);
     let wide = max > u16::MAX as u32;
-    let raw: Vec<u8> = if wide {
+    let mut raw: Vec<u8> = if wide {
         cells.iter().flat_map(|v| v.to_le_bytes()).collect()
     } else {
         cells.iter().flat_map(|&v| (v as u16).to_le_bytes()).collect()
     };
+    if let Some(h) = height {
+        raw.extend(h.mean.iter().flat_map(|v| v.to_le_bytes()));
+        raw.extend(h.rows.iter().flat_map(|v| v.to_le_bytes()));
+    }
     let z = zstd::bulk::compress(&raw, 3).expect("zstd on memory");
     let mut out = Vec::with_capacity(HEADER + z.len());
     out.extend_from_slice(MAGIC);
     out.push(1);
     out.push(if wide { 4 } else { 2 });
     out.push(channels as u8);
-    out.push(estimate as u8);
+    out.push(estimate as u8 | (height.is_some() as u8) << 1);
     out.push(level as u8);
     out.extend_from_slice(&[0, 0, 0]);
     out.extend_from_slice(&x.to_le_bytes());
@@ -335,6 +376,8 @@ pub struct Tile {
     pub estimate: bool,
     pub max: u32,
     pub cells: Vec<u32>,
+    /// The cells' heights, when the pyramid is of a vertical column.
+    pub height: Option<Heights>,
 }
 
 pub fn decode_tile(b: &[u8]) -> Result<Tile> {
@@ -344,15 +387,22 @@ pub fn decode_tile(b: &[u8]) -> Result<Tile> {
     let width = b[5] as usize;
     let channels = b[6] as usize;
     let raw_len = u32::from_le_bytes(b[24..28].try_into()?) as usize;
-    if !(width == 2 || width == 4) || channels == 0 || raw_len != TILE * TILE * channels * width {
+    let lifted = b[7] & 2 != 0;
+    let cell_bytes = TILE * TILE * channels * width;
+    if !(width == 2 || width == 4) || channels == 0 || raw_len != cell_bytes + if lifted { HEIGHT * HEIGHT * 8 } else { 0 } {
         bail!("bad heat tile header");
     }
     let raw = zstd::bulk::decompress(&b[HEADER..], raw_len)?;
+    let (raw, rest) = raw.split_at(cell_bytes);
     let cells: Vec<u32> = if width == 4 {
         raw.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
     } else {
         raw.chunks_exact(2).map(|c| u16::from_le_bytes(c.try_into().unwrap()) as u32).collect()
     };
+    let height = lifted.then(|| {
+        let (m, r) = rest.split_at(HEIGHT * HEIGHT * 4);
+        Heights { mean: m.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(), rows: r.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect() }
+    });
     Ok(Tile {
         level: b[8] as u32,
         x: u32::from_le_bytes(b[12..16].try_into()?),
@@ -361,6 +411,7 @@ pub fn decode_tile(b: &[u8]) -> Result<Tile> {
         estimate: b[7] & 1 != 0,
         max: u32::from_le_bytes(b[20..24].try_into()?),
         cells,
+        height,
     })
 }
 
@@ -419,8 +470,9 @@ fn downsample(cells: &[u32], n: usize, channels: usize, f: usize) -> Vec<u32> {
     coarse
 }
 
-/// One level's tiles, encoded: (x, y, bytes), empty ones left out.
-fn encode_level(cells: &[u32], level: u32, channels: usize, estimate: bool, scale: f64) -> Vec<(u32, u32, Vec<u8>)> {
+/// One level's tiles, encoded: (x, y, bytes), empty ones left out; with `heights` (the level's,
+/// `height_levels`) each with its heights.
+fn encode_level(cells: &[u32], level: u32, channels: usize, estimate: bool, scale: f64, heights: Option<&Heights>) -> Vec<(u32, u32, Vec<u8>)> {
     let tiles = 1u32 << level;
     let n = TILE << level;
     (0..tiles * tiles)
@@ -445,7 +497,8 @@ fn encode_level(cells: &[u32], level: u32, channels: usize, estimate: bool, scal
                     *v = ((*v as f64) * scale).round().min(u32::MAX as f64) as u32;
                 }
             }
-            Some((tx, ty, encode_tile(level, tx, ty, channels, &buf, estimate)))
+            let h = heights.map(|h| height_tile(h, level, tx, ty));
+            Some((tx, ty, encode_tile_h(level, tx, ty, channels, &buf, estimate, h.as_ref())))
         })
         .collect()
 }
@@ -525,6 +578,9 @@ pub(crate) fn wants_of(q: &TileQuery, extra: &[Clause]) -> Vec<(String, Want)> {
     }
     if let Some(t) = q.time.as_ref().filter(|t| !t.is_empty()) {
         w.push((t.clone(), Want::Number));
+    }
+    if let Some(z) = q.z.as_ref().filter(|z| !z.is_empty()) {
+        w.push((z.clone(), Want::Number));
     }
     for c in q.filter.iter().chain(extra) {
         w.push((c.column().to_owned(), if matches!(c, Clause::Range { .. }) { Want::Number } else { Want::Text }));
@@ -616,6 +672,118 @@ impl BucketBin<'_> {
     }
 }
 
+/// Where a pass counts its rows' heights: per height cell (leaf cells `>> HEIGHT_SHIFT`) the
+/// sum of their heights in steps (`z0 + v * step`) and their count, by all cores at once.
+pub(crate) struct HeightBin<'a> {
+    column: String,
+    sum: &'a [AtomicU64],
+    rows: &'a [AtomicU32],
+    m: usize,
+    z0: f64,
+    step: f64,
+}
+
+/// The leaf's height cells (`HEIGHT << leaf` a side): sums in steps and rows, wrapping (a delta's
+/// rows out, rows in).
+pub(crate) struct HeightGrid {
+    m: usize,
+    sum: Vec<u64>,
+    rows: Vec<u32>,
+}
+
+impl HeightGrid {
+    fn new(leaf: u32) -> Self {
+        let m = HEIGHT << leaf;
+        Self { m, sum: vec![0; m * m], rows: vec![0; m * m] }
+    }
+
+    fn bin<'a>(&'a self, column: &str, z0: f64, step: f64) -> HeightBin<'a> {
+        // SAFETY: as `Grid::atomics`: while shared, every access goes through these.
+        let sum = unsafe { std::slice::from_raw_parts(self.sum.as_ptr() as *const AtomicU64, self.sum.len()) };
+        let rows = unsafe { std::slice::from_raw_parts(self.rows.as_ptr() as *const AtomicU32, self.rows.len()) };
+        HeightBin { column: column.to_owned(), sum, rows, m: self.m, z0, step }
+    }
+
+    /// As kept on disk (`heights.bin`): zstd of the sums (u64) then the rows (u32), little-endian.
+    fn to_bytes(&self) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(self.sum.len() * 12);
+        raw.extend(self.sum.iter().flat_map(|v| v.to_le_bytes()));
+        raw.extend(self.rows.iter().flat_map(|v| v.to_le_bytes()));
+        zstd::bulk::compress(&raw, 1).expect("zstd on memory")
+    }
+
+    fn from_bytes(b: &[u8], leaf: u32) -> Result<Self> {
+        let mut g = Self::new(leaf);
+        let n = g.m * g.m;
+        let raw = zstd::bulk::decompress(b, n * 12)?;
+        if raw.len() != n * 12 {
+            bail!("heights of another size");
+        }
+        let (s, r) = raw.split_at(n * 8);
+        for (d, c) in g.sum.iter_mut().zip(s.chunks_exact(8)) {
+            *d = u64::from_le_bytes(c.try_into().unwrap());
+        }
+        for (d, c) in g.rows.iter_mut().zip(r.chunks_exact(4)) {
+            *d = u32::from_le_bytes(c.try_into().unwrap());
+        }
+        Ok(g)
+    }
+}
+
+/// Each level's heights (level `l`: `HEIGHT << l` a side) from the leaf's height grid: sums 2 x 2
+/// up as the counts, means; a cell of no row takes its parent's mean (level 0's: every row's), so
+/// a tile's heights run on under the reach of its cells' sprites.
+fn height_levels(g: &HeightGrid, leaf: u32, z0: f64, step: f64) -> Vec<Heights> {
+    let mut sums: Vec<(Vec<u64>, Vec<u64>)> = vec![(Vec::new(), Vec::new()); leaf as usize + 1];
+    sums[leaf as usize] = (g.sum.clone(), g.rows.iter().map(|&r| r as u64).collect());
+    for l in (0..leaf as usize).rev() {
+        let m = HEIGHT << l;
+        let (us, ur) = &sums[l + 1];
+        let (mut s, mut r) = (vec![0u64; m * m], vec![0u64; m * m]);
+        for y in 0..m {
+            for x in 0..m {
+                for k in 0..4 {
+                    let at = (2 * y + k / 2) * 2 * m + 2 * x + k % 2;
+                    s[y * m + x] = s[y * m + x].wrapping_add(us[at]);
+                    r[y * m + x] += ur[at];
+                }
+            }
+        }
+        sums[l] = (s, r);
+    }
+    let (ts, tr) = sums[0].0.iter().zip(&sums[0].1).fold((0f64, 0u64), |(a, b), (&s, &r)| (a + s as f64, b + r));
+    let all = if tr > 0 { (z0 + step * ts / tr as f64) as f32 } else { z0 as f32 };
+    let mut out: Vec<Heights> = Vec::with_capacity(leaf as usize + 1);
+    for (l, (s, r)) in sums.iter().enumerate() {
+        let m = HEIGHT << l;
+        let mut mean = vec![0f32; m * m];
+        for i in 0..m * m {
+            mean[i] = if r[i] > 0 {
+                (z0 + step * (s[i] as f64 / r[i] as f64)) as f32
+            } else if l == 0 {
+                all
+            } else {
+                let p = &out[l - 1];
+                p.mean[(i / m / 2) * (m / 2) + (i % m) / 2]
+            };
+        }
+        out.push(Heights { mean, rows: r.iter().map(|&v| v.min(u32::MAX as u64) as u32).collect() });
+    }
+    out
+}
+
+/// Tile (x, y)'s heights of a level's (`height_levels`).
+fn height_tile(h: &Heights, level: u32, tx: u32, ty: u32) -> Heights {
+    let m = HEIGHT << level;
+    let mut out = Heights { mean: Vec::with_capacity(HEIGHT * HEIGHT), rows: Vec::with_capacity(HEIGHT * HEIGHT) };
+    for row in 0..HEIGHT {
+        let at = (ty as usize * HEIGHT + row) * m + tx as usize * HEIGHT;
+        out.mean.extend_from_slice(&h.mean[at..at + HEIGHT]);
+        out.rows.extend_from_slice(&h.rows[at..at + HEIGHT]);
+    }
+    out
+}
+
 /// The bucket of time `t`: `floor((t - t0) / width)`, the last holding the span's end.
 pub fn bucket_of(t: f64, t0: f64, width: f64, count: usize) -> usize {
     if width > 0.0 {
@@ -630,7 +798,7 @@ pub fn bucket_of(t: f64, t0: f64, width: f64, count: usize) -> usize {
 /// `names` are its named channels; the rows of any other value go to the channel after them.
 /// With `buckets` (a full pass) each row of a finite time is also counted in its time bucket.
 #[allow(clippy::too_many_arguments)]
-fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>) -> Result<u64> {
+fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>, heights: Option<&HeightBin>) -> Result<u64> {
     let mut specs = vec![Spec { name: q.x.clone(), kind: Kind::F64 }, Spec { name: q.y.clone(), kind: Kind::F64 }];
     let ranged = q.split.as_ref().filter(|s| !s.ranges.is_empty());
     let sides = q.split.as_ref().filter(|s| s.ranges.is_empty()).and_then(|s| s.sides.as_ref());
@@ -645,10 +813,20 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
             specs.push(Spec { name: d.round.clone(), kind: if d.round_numeric { Kind::F64 } else { Kind::Dict } });
         }
     }
+    // The heights' column before the time's: the time stays last.
+    let z_at = heights.map(|h| {
+        specs.push(Spec { name: h.column.clone(), kind: Kind::F64 });
+        specs.len() - 1
+    });
     if let Some(b) = buckets {
         specs.push(Spec { name: b.column.clone(), kind: Kind::F64 });
     }
     let cols = src.file.read_group_where(g, &specs, clauses)?;
+    let zs: Option<&[f64]> = match z_at.map(|i| &cols[i]) {
+        Some(Out::F64(v)) => Some(v),
+        Some(_) => bail!("vertical column {} not numeric", heights.map(|h| h.column.as_str()).unwrap_or("")),
+        None => None,
+    };
     let (Out::F64(xs), Out::F64(ys)) = (&cols[0], &cols[1]) else { bail!("x/y not numeric") };
     let times: Option<&[f64]> = match (buckets, cols.last()) {
         (Some(_), Some(Out::F64(t))) => Some(t),
@@ -704,6 +882,14 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
             (None, None) => 0,
         };
         grid[c * plane + cy as usize * n + cx as usize].fetch_add(sign, Ordering::Relaxed);
+        if let (Some(h), Some(zs)) = (heights, zs) {
+            if zs[i].is_finite() {
+                let v = ((zs[i] - h.z0) / h.step).round().clamp(0.0, HEIGHT_STEPS) as u64;
+                let at = (cy as usize >> HEIGHT_SHIFT) * h.m + (cx as usize >> HEIGHT_SHIFT);
+                h.sum[at].fetch_add(if sign == 1 { v } else { v.wrapping_neg() }, Ordering::Relaxed);
+                h.rows[at].fetch_add(sign, Ordering::Relaxed);
+            }
+        }
         if let (Some(b), Some(ts)) = (buckets, times) {
             if ts[i].is_finite() {
                 let k = b.bucket(ts[i]);
@@ -987,6 +1173,29 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
         ..Default::default()
     };
     meta.groups = all.len() as u64;
+    // The tiles' heights: the vertical column's span over the files (statistics) cut in fixed steps;
+    // a delta counts in its base's steps (into its base's sums).
+    let zcol = q.z.clone().filter(|z| !z.is_empty());
+    let zfix: Option<(f64, f64)> = match (&base, &zcol) {
+        (Some((m, _)), Some(_)) => (!m.height_column.is_empty()).then_some((m.z0, m.zstep)),
+        (None, Some(z)) => sources_span(&sources, z).map(|(lo, hi)| (lo, ((hi - lo) / HEIGHT_STEPS).max(1e-12))),
+        _ => None,
+    };
+    if let (Some(z), Some((z0, step))) = (&zcol, zfix) {
+        meta.height_column = z.clone();
+        meta.z0 = z0;
+        meta.zstep = step;
+    }
+    let hgrid: Option<HeightGrid> = match (zfix, &base) {
+        (Some(_), Some((_, bdir))) => Some(HeightGrid::from_bytes(&std::fs::read(bdir.join("heights.bin")).context("the base's heights")?, leaf)?),
+        (Some(_), None) => Some(HeightGrid::new(leaf)),
+        _ => None,
+    };
+    let hbin = match (&hgrid, zfix, &zcol) {
+        (Some(g), Some((z0, step)), Some(z)) => Some(g.bin(z, z0, step)),
+        _ => None,
+    };
+    let hlevels = || -> Option<Vec<Heights>> { hgrid.as_ref().zip(zfix).map(|(g, (z0, step))| height_levels(g, leaf, z0, step)) };
     build.status.lock().unwrap().meta = meta.clone();
 
     // A time window over the time buckets: whole buckets summed, the edge ones by their overlap, at once.
@@ -1012,13 +1221,13 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
     let read = AtomicU64::new(0);
     let failed: Mutex<Option<anyhow::Error>> = Mutex::new(None);
     let cancelled = || build.cancelled.load(Ordering::Relaxed);
-    let visit = |items: &[(usize, usize)], clauses: &[Clause], sign: u32, grid: &[AtomicU32], touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>| {
+    let visit = |items: &[(usize, usize)], clauses: &[Clause], sign: u32, grid: &[AtomicU32], touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>, heights: Option<&HeightBin>| {
         let work = || {
             items.par_iter().for_each(|&(f, g)| {
                 if cancelled() || failed.lock().unwrap().is_some() {
                     return;
                 }
-                match bin_group(&sources[f], g, &q, &names, clauses, &frame, grid, sign, touched, buckets) {
+                match bin_group(&sources[f], g, &q, &names, clauses, &frame, grid, sign, touched, buckets, heights) {
                     Ok(c) => {
                         if sign == 1 {
                             counted.fetch_add(c, Ordering::Relaxed);
@@ -1065,12 +1274,12 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
         // with the change seen there scaled up to all of them, as the first picture (unless
         // the time buckets gave a better one).
         let first = groups.len().div_ceil(SAMPLE_SHARE).max(1).min(groups.len());
-        visit(&groups[..first], &old, u32::MAX, atoms, Some(&touched), None);
-        visit(&groups[..first], &filter, 1, atoms, Some(&touched), None);
+        visit(&groups[..first], &old, u32::MAX, atoms, Some(&touched), None, hbin.as_ref());
+        visit(&groups[..first], &filter, 1, atoms, Some(&touched), None, hbin.as_ref());
         if !bucketed && first < groups.len() && failed.lock().unwrap().is_none() && !cancelled() {
             let rows = |gs: &[(usize, usize)]| gs.iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum::<u64>();
             let scale = rows(&groups) as f64 / rows(&groups[..first]).max(1) as f64;
-            let (est, est_levels, level_max) = delta_estimate(&grid, scale, bm, bdir)?;
+            let (est, est_levels, level_max) = delta_estimate(&grid, scale, bm, bdir, hlevels().as_deref())?;
             *build.estimate.write().unwrap() = est;
             let mut st = build.status.lock().unwrap();
             st.estimate_levels = est_levels;
@@ -1078,12 +1287,12 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
             st.meta.level_max = level_max;
             meta.first_ms = st.meta.first_ms;
         }
-        visit(&groups[first..], &old, u32::MAX, atoms, Some(&touched), None);
-        visit(&groups[first..], &filter, 1, atoms, Some(&touched), None);
+        visit(&groups[first..], &old, u32::MAX, atoms, Some(&touched), None, hbin.as_ref());
+        visit(&groups[first..], &filter, 1, atoms, Some(&touched), None, hbin.as_ref());
         meta.groups_read = groups.len() as u64;
         stopped()?;
         let bits: Vec<u64> = touched.iter().map(|a| a.load(Ordering::Relaxed)).collect();
-        pack_delta(&grid, &bits, bm, bdir)?
+        pack_delta(&grid, &bits, bm, bdir, hlevels().as_deref())?
     } else {
         meta.how = "full".into();
         // The time buckets, when asked for and the time column has statistics.
@@ -1110,7 +1319,7 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
         let candidate_rows: u64 = order.iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum();
         let first = order.len().div_ceil(SAMPLE_SHARE).max(1).min(order.len());
         let atoms = grid.atomics();
-        visit(&order[..first], &filter, 1, atoms, None, bin.as_ref());
+        visit(&order[..first], &filter, 1, atoms, None, bin.as_ref(), hbin.as_ref());
         if !bucketed && first < order.len() && !cancelled() {
             // Coarse first: the sample, scaled up, as the first picture.
             let sampled: u64 = order[..first].iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum();
@@ -1118,9 +1327,11 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
             let est_levels = ESTIMATE_LEVELS.min(leaf + 1);
             let top = est_levels - 1;
             let levels = pyramid(downsample(&grid.cells, n, channels, 1 << (leaf - top)), top, channels);
+            // The sample's heights: means, not scaled.
+            let hl = hlevels();
             let mut est = HashMap::new();
             for l in 0..est_levels {
-                for (x, y, b) in encode_level(&levels[l as usize], l, channels, true, scale) {
+                for (x, y, b) in encode_level(&levels[l as usize], l, channels, true, scale, hl.as_ref().map(|h| &h[l as usize])) {
                     est.insert(tile_id(l, x, y), Bytes::from(b));
                 }
             }
@@ -1131,14 +1342,15 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
             st.meta.level_max = levels.iter().map(|l| (*l.iter().max().unwrap_or(&0) as f64 * scale) as u32).collect();
             meta.first_ms = st.meta.first_ms;
         }
-        visit(&order[first..], &filter, 1, atoms, None, bin.as_ref());
+        visit(&order[first..], &filter, 1, atoms, None, bin.as_ref(), hbin.as_ref());
         meta.groups_read = order.len() as u64;
         stopped()?;
+        let hl = hlevels();
         let cut = bin.map(|b| (b.t0, b.width, b.count));
         if let (Some((t0b, width, count)), Some(g), Some((bkey, bdir))) = (cut, bgrid, &buckets_to) {
             // The time buckets first (their grid freed before the leaf's levels are made).
             let bchannels = count * channels;
-            let Packed { pack, index, level_max, written } = pack_full(pyramid(g.cells, bleaf, bchannels), bchannels);
+            let Packed { pack, index, level_max, written } = pack_full(pyramid(g.cells, bleaf, bchannels), bchannels, hl.as_ref().map(|h| &h[..=bleaf as usize]));
             let bucket_rows: Vec<u64> = brows.iter().map(|a| a.load(Ordering::Relaxed)).collect();
             let bm = Meta {
                 key: bkey.clone(),
@@ -1169,31 +1381,40 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
                 main_leaf: leaf,
                 split_column: meta.split_column.clone(),
                 split_ranges: meta.split_ranges.clone(),
+                height_column: meta.height_column.clone(),
+                z0: meta.z0,
+                zstep: meta.zstep,
                 ..Default::default()
             };
-            write_pyramid(bdir, &pack, &bm)?;
+            write_pyramid(bdir, &pack, &bm, None)?;
             bucket_meta = Some(bm);
         }
         // Every level, packed.
-        pack_full(pyramid(grid.cells, leaf, channels), channels)
+        pack_full(pyramid(grid.cells, leaf, channels), channels, hl.as_deref())
     };
     meta.rows_counted = counted.load(Ordering::Relaxed);
     let Packed { pack, index, level_max, written } = packed;
     meta.level_max = level_max;
     meta.index = index;
     meta.tiles_written = written;
-    meta.bytes = pack.len() as u64;
+    // The leaf's height sums, for a delta from this pyramid.
+    let heights = hgrid.as_ref().map(HeightGrid::to_bytes);
+    meta.bytes = pack.len() as u64 + heights.as_ref().map_or(0, |h| h.len() as u64);
     meta.total_ms = t0.elapsed().as_secs_f64() * 1e3;
     if meta.first_ms == 0.0 {
         meta.first_ms = meta.total_ms;
     }
-    write_pyramid(&dir, &pack, &meta)?;
+    write_pyramid(&dir, &pack, &meta, heights.as_deref())?;
     Ok((meta, bucket_meta))
 }
 
-/// A pyramid on disk: `tiles.bin` (written whole, then renamed) and `meta.json`.
-fn write_pyramid(dir: &Path, pack: &[u8], meta: &Meta) -> Result<()> {
+/// A pyramid on disk: `tiles.bin` (written whole, then renamed), its leaf's height sums
+/// (`heights.bin`, a pyramid of a vertical column) and `meta.json`.
+fn write_pyramid(dir: &Path, pack: &[u8], meta: &Meta, heights: Option<&[u8]>) -> Result<()> {
     std::fs::create_dir_all(dir)?;
+    if let Some(h) = heights {
+        std::fs::write(dir.join("heights.bin"), h)?;
+    }
     let tmp = dir.join("tiles.bin.part");
     std::fs::write(&tmp, pack)?;
     std::fs::rename(&tmp, dir.join("tiles.bin"))?;
@@ -1253,7 +1474,7 @@ fn bucket_estimate_from(bm: &Meta, pack: &[u8], lo: f64, hi: f64) -> Result<(Has
             }
             let side = 1u32 << l;
             let (x, y) = (t % side, t / side);
-            Some(Ok((l, tile_id(l, x, y), encode_tile(l, x, y, channels, &out, true))))
+            Some(Ok((l, tile_id(l, x, y), encode_tile_h(l, x, y, channels, &out, true, tile.height.as_ref()))))
         })
         .collect::<Result<_>>()?;
     let levels = bm.leaf_level + 1;
@@ -1293,13 +1514,13 @@ fn header_max(b: &[u8]) -> u32 {
     u32::from_le_bytes(b[20..24].try_into().unwrap())
 }
 
-/// Every tile of every level encoded.
-fn pack_full(levels: Vec<Vec<u32>>, channels: usize) -> Packed {
+/// Every tile of every level encoded (with each level's heights, `height_levels`, when given).
+fn pack_full(levels: Vec<Vec<u32>>, channels: usize, heights: Option<&[Heights]>) -> Packed {
     let mut out = Packed { pack: Vec::new(), index: Vec::new(), level_max: Vec::new(), written: 0 };
     for (l, cells) in levels.iter().enumerate() {
         out.level_max.push(cells.iter().copied().max().unwrap_or(0));
         let mut idx = HashMap::new();
-        for (x, y, b) in encode_level(cells, l as u32, channels, false, 1.0) {
+        for (x, y, b) in encode_level(cells, l as u32, channels, false, 1.0, heights.map(|h| &h[l])) {
             idx.insert(y * (1 << l) + x, [out.pack.len() as u64, b.len() as u64]);
             out.pack.extend_from_slice(&b);
             out.written += 1;
@@ -1311,12 +1532,12 @@ fn pack_full(levels: Vec<Vec<u32>>, channels: usize) -> Packed {
 
 /// A delta's first picture (estimate levels): the base's coarse levels plus `diff` (the leaf
 /// grid's change so far, wrapping) times `scale`, cells below zero held at zero.
-fn delta_estimate(diff: &Grid, scale: f64, bm: &Meta, bdir: &Path) -> Result<(HashMap<u64, Bytes>, u32, Vec<u32>)> {
+fn delta_estimate(diff: &Grid, scale: f64, bm: &Meta, bdir: &Path, heights: Option<&[Heights]>) -> Result<(HashMap<u64, Bytes>, u32, Vec<u32>)> {
     let base = crate::source::map(&bdir.join("tiles.bin"))?;
-    delta_estimate_from(diff, scale, bm, &base)
+    delta_estimate_from(diff, scale, bm, &base, heights)
 }
 
-fn delta_estimate_from(diff: &Grid, scale: f64, bm: &Meta, base: &[u8]) -> Result<(HashMap<u64, Bytes>, u32, Vec<u32>)> {
+fn delta_estimate_from(diff: &Grid, scale: f64, bm: &Meta, base: &[u8], heights: Option<&[Heights]>) -> Result<(HashMap<u64, Bytes>, u32, Vec<u32>)> {
     let leaf = bm.leaf_level;
     let channels = diff.channels;
     let est_levels = ESTIMATE_LEVELS.min(leaf + 1);
@@ -1354,7 +1575,7 @@ fn delta_estimate_from(diff: &Grid, scale: f64, bm: &Meta, base: &[u8]) -> Resul
     let level_max = levels.iter().map(|l| l.iter().copied().max().unwrap_or(0)).collect();
     let mut est = HashMap::new();
     for l in 0..est_levels {
-        for (x, y, b) in encode_level(&levels[l as usize], l, channels, true, 1.0) {
+        for (x, y, b) in encode_level(&levels[l as usize], l, channels, true, 1.0, heights.map(|h| &h[l as usize])) {
             est.insert(tile_id(l, x, y), Bytes::from(b));
         }
     }
@@ -1365,12 +1586,14 @@ fn delta_estimate_from(diff: &Grid, scale: f64, bm: &Meta, base: &[u8]) -> Resul
 /// base's tiles where a row went (`touched`, a bit per leaf tile) and a cell
 /// changed; those tiles and their ancestors encoded again, every other tile's
 /// bytes copied from the base as they are.
-fn pack_delta(diff: &Grid, touched: &[u64], bm: &Meta, bdir: &Path) -> Result<Packed> {
+fn pack_delta(diff: &Grid, touched: &[u64], bm: &Meta, bdir: &Path, heights: Option<&[Heights]>) -> Result<Packed> {
     let base = crate::source::map(&bdir.join("tiles.bin"))?;
-    pack_delta_from(diff, touched, bm, &base)
+    pack_delta_from(diff, touched, bm, &base, heights)
 }
 
-fn pack_delta_from(diff: &Grid, touched: &[u64], bm: &Meta, base: &[u8]) -> Result<Packed> {
+/// With `heights` (the new pyramid's, `height_levels`) every leaf tile a row went into is written
+/// again (a row in and one out of a cell change its height, not its count).
+fn pack_delta_from(diff: &Grid, touched: &[u64], bm: &Meta, base: &[u8], heights: Option<&[Heights]>) -> Result<Packed> {
     let leaf = bm.leaf_level as usize;
     let channels = diff.channels;
     let (n, plane, cells_per) = (diff.n, diff.n * diff.n, TILE * TILE * diff.channels);
@@ -1389,7 +1612,7 @@ fn pack_delta_from(diff: &Grid, touched: &[u64], bm: &Meta, base: &[u8]) -> Resu
         .filter_map(|&t| {
             let (tx, ty) = ((t % side) as usize, (t / side) as usize);
             let at = |c: usize, row: usize| c * plane + (ty * TILE + row) * n + tx * TILE;
-            let changed = (0..channels).any(|c| (0..TILE).any(|row| diff.cells[at(c, row)..at(c, row) + TILE].iter().any(|&v| v != 0)));
+            let changed = heights.is_some() || (0..channels).any(|c| (0..TILE).any(|row| diff.cells[at(c, row)..at(c, row) + TILE].iter().any(|&v| v != 0)));
             if !changed {
                 return None;
             }
@@ -1419,7 +1642,10 @@ fn pack_delta_from(diff: &Grid, touched: &[u64], bm: &Meta, base: &[u8]) -> Resu
         encoded[l] = cur
             .par_iter()
             .filter(|(_, cells)| cells.iter().any(|&v| v != 0))
-            .map(|(&t, cells)| (t, encode_tile(l as u32, t % ls, t / ls, channels, cells, false)))
+            .map(|(&t, cells)| {
+                let h = heights.map(|h| height_tile(&h[l], l as u32, t % ls, t / ls));
+                (t, encode_tile_h(l as u32, t % ls, t / ls, channels, cells, false, h.as_ref()))
+            })
             .collect();
         if l == 0 {
             break;
@@ -1912,7 +2138,7 @@ mod tests {
                 *v = (s % 1000) as u32;
             }
         }
-        let base = pack_full(pyramid(a.clone(), leaf, ch), ch);
+        let base = pack_full(pyramid(a.clone(), leaf, ch), ch, None);
         let bm = Meta { leaf_level: leaf, channels: ch as u32, index: base.index.clone(), ..Default::default() };
         // Rows out of tile (1, 2) and into the empty tile (0, 0); tile (3, 3) touched with no net change.
         let mut b = a.clone();
@@ -1936,14 +2162,14 @@ mod tests {
         let (x, y) = at(3, 3, 1);
         change(x, y, 0, 3);
         change(x, y, 0, -3);
-        let delta = pack_delta_from(&diff, &touched, &bm, &base.pack).unwrap();
-        let full = pack_full(pyramid(b, leaf, ch), ch);
+        let delta = pack_delta_from(&diff, &touched, &bm, &base.pack, None).unwrap();
+        let full = pack_full(pyramid(b, leaf, ch), ch, None);
         assert_eq!(delta.level_max, full.level_max);
         assert_eq!(tiles_of(&delta), tiles_of(&full));
         // Two leaf tiles and their ancestors: (1,2) and (0,0) at level 2, their parents (0,1) and (0,0) at 1, the root.
         assert_eq!(delta.written, 2 + 2 + 1);
         // The first picture with the whole change seen (scale 1): the full pyramid's levels, as estimates.
-        let (est, levels, level_max) = delta_estimate_from(&diff, 1.0, &bm, &base.pack).unwrap();
+        let (est, levels, level_max) = delta_estimate_from(&diff, 1.0, &bm, &base.pack, None).unwrap();
         assert_eq!(levels, leaf + 1);
         assert_eq!(level_max, full.level_max);
         let want = tiles_of(&full);
@@ -1960,7 +2186,7 @@ mod tests {
         for (h, d) in half.cells.iter_mut().zip(&diff.cells) {
             *h = ((*d as i32) / 2) as u32;
         }
-        let (est, _, _) = delta_estimate_from(&half, 2.0, &bm, &base.pack).unwrap();
+        let (est, _, _) = delta_estimate_from(&half, 2.0, &bm, &base.pack, None).unwrap();
         assert!(est.values().all(|b| decode_tile(b).is_ok()));
     }
 }

@@ -51,6 +51,8 @@ export interface HeatTileDrawTile {
   counts: Float32Array;
   /** Four-component weights: (heat, a, b, L) as half floats, times `amp` (tileFormat.ts `DecodedTile.rgba`). */
   rgba: Uint16Array | null;
+  /** The cells' heights (tileFormat.ts `DecodedTile.height`), or null: flat at `ground`. */
+  height: Float32Array | null;
   amp: number;
   /** World X / Z rectangle drawn. */
   rect: [number, number, number, number];
@@ -70,6 +72,8 @@ export interface HeatTileDrawTile {
 export interface HeatTileDraw {
   tiles: HeatTileDrawTile[];
   ground: number;
+  /** World height per height unit (`TilePlacement.sv`): tiles with heights lie at them; 0 flat at `ground`. */
+  sv: number;
   /** Changes whenever anything drawn changes. */
   version: number;
   /**
@@ -394,6 +398,7 @@ export class HeatTileSource {
       return {
         tiles: [],
         ground: this.placement.ground,
+        sv: this.placement.sv ?? 0,
         version: this.version,
         scale: 0,
         kernel,
@@ -471,6 +476,7 @@ export class HeatTileSource {
     return {
       tiles,
       ground: this.placement.ground,
+      sv: this.placement.sv ?? 0,
       version: this.version,
       scale: 0,
       kernel,
@@ -573,6 +579,7 @@ export class HeatTileSource {
       key: tileKey(tile.level, tile.x, tile.y),
       counts: tile.counts,
       rgba: tile.rgba ?? null,
+      height: tile.height ?? null,
       amp: tile.amp ?? 1,
       rect,
       uv: [u0, v0, u1, v1],

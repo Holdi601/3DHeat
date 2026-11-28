@@ -865,7 +865,7 @@ impl Core {
         let ranges: Vec<(f64, f64)> = q.split_ranges.iter().take(crate::tiles::SPLIT_NAMED).map(|r| (r.min, r.max)).collect();
         let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides, ranges });
         if q.bricks {
-            let tiles = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None };
+            let tiles = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None, ..Default::default() };
             let query = crate::bricks::BrickQuery { tiles, z: q.z };
             let store = self.brick_store()?;
             if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
@@ -885,7 +885,7 @@ impl Core {
         // The timeline's range: the time column's span, the same way.
         let t = if q.time.is_empty() { None } else { crate::tiles::column_span(&files, &q.time) };
         let time = (!q.time.is_empty()).then(|| q.time.clone());
-        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time, ..Default::default() };
+        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time, z: (!q.z.is_empty()).then(|| q.z.clone()), ..Default::default() };
         let store = self.tile_store()?;
         // The owner's previous timeline window, still building: stopped, so this one starts now.
         if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {

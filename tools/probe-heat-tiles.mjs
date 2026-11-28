@@ -20,7 +20,8 @@
  *       difference), top-down at three zooms, per heat setting and mode (heat,
  *       team colours, difference, a hidden group, a difference by a text column's
  *       values or a numeric column's ranges - the pyramid then split by that column,
- *       as the core splits it). Compared as in
+ *       as the core splits it; seen from the side with the tiles at their cells' mean
+ *       heights, as the core lifts them, or flat at the lowest row). Compared as in
  *       probe-heat-binning: p50/p90/p99 of the lit texels, the total and SSIM
  *       of the field as the ramp shows it; exits 1 past the gates.
  */
@@ -271,6 +272,12 @@ async function parity() {
     { name: 'text column, by name', heat: {}, mode: 'heat-difference', column: { kind: 'categories', column: 'zone', positive: ['west'], negative: ['south', 'north'], labels: true }, tol: 0.1 },
     { name: 'numeric ranges', heat: {}, mode: 'heat-difference', column: { kind: 'range', column: 'hp', positive: [0, 40], negative: [40, 100] }, tol: 0.1 },
     { name: 'numeric ranges, rate map', heat: { splitRate: true }, mode: 'heat-difference', column: { kind: 'range', column: 'hp', positive: [20, 45.5], negative: [60, 100] }, tol: 0.1 },
+    // Seen from the side (pitch -35): the tiles at their cells' mean heights (tiles.rs `Heights`) as the rows
+    // at theirs; and flat at the lowest row, as before the heights, for what they change (shown, not judged).
+    // Seen at a slant the whole map at level 0 (2 cells a radius) shows the cells' sprites' shape a little more: SSIM 0.9.
+    { name: 'heights, side view', heat: {}, tilt: -35, heights: true, ssim: 0.9 },
+    { name: 'heights, side view, radius 6', heat: { radius: 6 }, tilt: -35, heights: true, ssim: 0.9 },
+    { name: 'flat, side view', heat: {}, tilt: -35, heights: false, info: true },
   ];
   /** Fractions of the data's half-width the view spans: all of it, a quarter, a sixteenth. */
   const ZOOMS = [1, 0.25, 0.0625];
@@ -294,6 +301,9 @@ async function parity() {
       const H = globalThis.__3dheat;
       const st = H.useStore.getState();
       const ds = H.generateSynthetic({ ...H.DEFAULT_SYNTH, rows });
+      // The rows on a ground (a height that follows the place, a little spread): what the tiles' heights are for.
+      // Seen from above (the other cases) heights change nothing.
+      for (let i = 0; i < ds.count; i++) ds.py[i] = 90 * Math.sin(ds.px[i] / 700) + 60 * Math.cos(ds.pz[i] / 900) + ((i * 7919) % 101) / 50;
       // Two columns to split a difference by: a text column (as category ids, '' first as a load keeps it) and a number.
       const zones = ['', 'north', 'south', 'east', 'west'];
       const zone = new Uint32Array(ds.count);
@@ -355,7 +365,51 @@ async function parity() {
       const info = { key: `parity:${extra.splitColumn ?? ''}`, x0, y0: z0, size, leafLevel: leaf, complete: true, estimateLevels: 0, levelMax: [], rowsCounted: ds.count, fraction: 1, how: 'probe', error: '', channelNames: ds.teamLabels.slice(), ...extra };
       // A tile as the core writes it (native/crates/core/src/tiles.rs): the 32-byte header, then a zstd
       // frame of u32 cells channel after channel - raw blocks, so the page needs no compressor.
-      const tileBytes = (l, tx, ty) => {
+      // The rows' heights (world y) per height cell (4 x 4 leaf cells), summed up the levels; a cell of no
+      // row takes its parent's mean (level 0's: every row's), as the core's `height_levels`.
+      const hl = [];
+      {
+        let m = 64 << leaf;
+        let s = new Float64Array(m * m);
+        let c = new Float64Array(m * m);
+        for (let i = 0; i < ds.count; i++) {
+          if (channelOf(i) < 0 || !Number.isFinite(ds.py[i])) continue;
+          const hx = Math.min(m - 1, Math.floor(((ds.px[i] - x0) / size) * m));
+          const hz = Math.min(m - 1, Math.floor(((ds.pz[i] - z0) / size) * m));
+          s[hz * m + hx] += ds.py[i];
+          c[hz * m + hx]++;
+        }
+        hl[leaf] = { m, s, c };
+        for (let l = leaf - 1; l >= 0; l--) {
+          const up = hl[l + 1];
+          m = up.m / 2;
+          s = new Float64Array(m * m);
+          c = new Float64Array(m * m);
+          for (let y = 0; y < m; y++)
+            for (let x = 0; x < m; x++)
+              for (let k = 0; k < 4; k++) {
+                const a = (2 * y + (k >> 1)) * up.m + 2 * x + (k & 1);
+                s[y * m + x] += up.s[a];
+                c[y * m + x] += up.c[a];
+              }
+          hl[l] = { m, s, c };
+        }
+        let ts = 0;
+        let tc = 0;
+        for (let i = 0; i < hl[0].s.length; i++) {
+          ts += hl[0].s[i];
+          tc += hl[0].c[i];
+        }
+        for (let l = 0; l <= leaf; l++) {
+          const h = hl[l];
+          h.mean = new Float32Array(h.m * h.m);
+          for (let i = 0; i < h.mean.length; i++) {
+            const p = l > 0 ? hl[l - 1].mean[Math.floor(Math.floor(i / h.m) / 2) * (h.m / 2) + Math.floor((i % h.m) / 2)] : tc > 0 ? ts / tc : 0;
+            h.mean[i] = h.c[i] > 0 ? h.s[i] / h.c[i] : p;
+          }
+        }
+      }
+      const tileBytes = (l, tx, ty, lifted = false) => {
         const { n: ln, g: lg } = levels[l];
         const raw = new Uint32Array(256 * 256 * groups);
         let max = 0;
@@ -367,11 +421,28 @@ async function parity() {
               if (v > max) max = v;
             }
         if (max === 0) return null;
-        const body = new Uint8Array(raw.buffer);
+        let body = new Uint8Array(raw.buffer);
+        if (lifted) {
+          // The tile's heights after its cells: 64 x 64 means (f32), then their rows (u32).
+          const h = hl[l];
+          const mean = new Float32Array(64 * 64);
+          const rows = new Uint32Array(64 * 64);
+          for (let y = 0; y < 64; y++)
+            for (let x = 0; x < 64; x++) {
+              const at = (ty * 64 + y) * h.m + tx * 64 + x;
+              mean[y * 64 + x] = h.mean[at];
+              rows[y * 64 + x] = h.c[at];
+            }
+          const all = new Uint8Array(body.length + 64 * 64 * 8);
+          all.set(body, 0);
+          all.set(new Uint8Array(mean.buffer), body.length);
+          all.set(new Uint8Array(rows.buffer), body.length + 64 * 64 * 4);
+          body = all;
+        }
         const blocks = Math.ceil(body.length / 131072);
         const out = new Uint8Array(32 + 13 + blocks * 3 + body.length);
         const dv = new DataView(out.buffer);
-        out.set([0x48, 0x33, 0x44, 0x54, 1, 4, groups, 0, l]);
+        out.set([0x48, 0x33, 0x44, 0x54, 1, 4, groups, lifted ? 2 : 0, l]);
         dv.setUint32(12, tx, true);
         dv.setUint32(16, ty, true);
         dv.setUint32(20, max, true);
@@ -390,21 +461,24 @@ async function parity() {
         }
         return out;
       };
-      const transport = {
+      const transportOf = (lifted) => ({
         query: async () => info,
         read: async (_key, ids) => {
           const batch = { tiles: [], empty: [], pending: [], deferred: [] };
           for (const id of ids) {
-            const bytes = tileBytes(Number(id >> 56n), Number(id & 0x0fffffffn), Number((id >> 28n) & 0x0fffffffn));
+            const bytes = tileBytes(Number(id >> 56n), Number(id & 0x0fffffffn), Number((id >> 28n) & 0x0fffffffn), lifted);
             if (bytes) batch.tiles.push({ id, bytes, estimate: false });
             else batch.empty.push(id);
           }
           return batch;
         },
+      });
+      // The lowest row: where tiles without heights lie (the core's z_min).
+      let ground = Infinity;
+      for (let i = 0; i < ds.count; i++) if (ds.py[i] < ground) ground = ds.py[i];
+      return { info, transport: transportOf(false), lifted: transportOf(true), ground };
       };
-      return { info, transport };
-      };
-      const { info, transport } = pyramid(ds.teamLabels.length, (i) => (ds.teamId ? ds.teamId[i] : 0), {});
+      const { info, transport, lifted, ground } = pyramid(ds.teamLabels.length, (i) => (ds.teamId ? ds.teamId[i] : 0), {});
       // Split by another column as the core splits it: a text column's values found in the rows (sorted, '' left
       // out) then the other channel; a numeric column's two ranges (the first holding a value wins) then the other.
       const byColumn = (c) => {
@@ -418,7 +492,7 @@ async function parity() {
         return pyramid(3, (i) => (inR(p, hp[i]) ? 0 : inR(q, hp[i]) ? 1 : 2), { channelNames: [`${p[0]}..${p[1]}`, `${q[0]}..${q[1]}`, ''], otherChannel: true, splitColumn: c.column, splitRanges: [p, q] });
       };
       const { HeatTileSource } = await import('/src/render/heatTiles/source.ts');
-      globalThis.__parity = { info, transport, byColumn, zones, HeatTileSource, centre: [x0 + size / 2, z0 + size / 2], half: size / 2 };
+      globalThis.__parity = { info, transport, lifted, ground, byColumn, zones, HeatTileSource, centre: [x0 + size / 2, z0 + size / 2], half: size / 2 };
     }, rows);
     if (process.argv.includes('--switch')) {
       if (await switchProbe(page)) process.exitCode = 1;
@@ -428,7 +502,7 @@ async function parity() {
     for (const c of PARITY_CASES.filter((c) => !only || c.name.includes(only))) {
       for (const zoom of ZOOMS) {
         const r = await page.evaluate(
-          async ({ heat, zoom, mode, split, hide, curve, other, column }) => {
+          async ({ heat, zoom, mode, split, hide, curve, other, column, tilt, heights }) => {
             const H = globalThis.__3dheat;
             const eng = globalThis.__3dheat_engine;
             const st = H.useStore.getState();
@@ -447,8 +521,8 @@ async function parity() {
               const ix = (vs) => vs.map((v) => labels.indexOf(v));
               st.setSplit({ kind: 'categories', column: column.column, positive: ix(column.positive), negative: ix(column.negative), ...(column.labels ? { labels } : {}) });
             } else if (column) st.setSplit({ kind: 'range', column: column.column, positive: column.positive, negative: column.negative });
-            eng.camera.setOrientationDegrees(0, -89.9);
-            eng.frameAround(P.centre[0], 0, P.centre[1], P.half * zoom);
+            eng.camera.setOrientationDegrees(tilt ? 30 : 0, tilt ?? -89.9);
+            eng.frameAround(P.centre[0], tilt ? P.ground : 0, P.centre[1], P.half * zoom);
             const field = async () => {
               for (let i = 0; i < 6; i++) {
                 eng.camera.moved = true;
@@ -461,15 +535,19 @@ async function parity() {
             const rowsOnly = await field();
             // The other channel: the last group unnamed, flagged as the core flags it.
             const info = byCol ? byCol.info : other ? { ...P.info, channelNames: [...P.info.channelNames.slice(0, -1), ''], otherChannel: true } : P.info;
-            const src = new P.HeatTileSource({ ...(byCol ? byCol.transport : P.transport), query: async () => info }, { sx: 1, sz: 1, ground: 0 }, {}, () => eng.invalidate(1));
+            // Seen from the side: the tiles at their cells' heights (world y = height, sv 1), or flat at the lowest row.
+            const place = tilt ? { sx: 1, sz: 1, ground: P.ground, sv: heights ? 1 : 0 } : { sx: 1, sz: 1, ground: 0 };
+            const tr = byCol ? byCol.transport : tilt && heights ? P.lifted : P.transport;
+            const src = new P.HeatTileSource({ ...tr, query: async () => info }, place, {}, () => eng.invalidate(1));
             eng.setHeatTiles(src);
             src.start();
-            // Until every tile the view wants is in and uploaded.
+            // Until every tile the view wants is in and uploaded (none asked for or on the way for 15 frames).
             let last = -1;
             let still = 0;
-            for (let k = 0; k < 600 && still < 15; k++) {
+            for (let k = 0; k < 1200 && still < 15; k++) {
               await raf();
-              still = src.stats.tiles === last ? still + 1 : 0;
+              const idle = src.stats.tiles > 0 && src.inFlight === 0 && src.asked.size === 0;
+              still = idle && src.stats.tiles === last ? still + 1 : 0;
               last = src.stats.tiles;
             }
             const both = await field();
@@ -477,15 +555,16 @@ async function parity() {
             src.dispose();
             const level = src.stats.drawnLevel;
             const cells = src.stats.radiusCells;
+            const fetched = { tiles: src.stats.tiles, requests: src.stats.requests, cached: src.cachedTiles(), view: src.stats.viewRect };
             st.patchHeat(base);
             if (mode) st.setMode('heat');
             if (hide !== undefined) st.toggleTeam(hide, true);
             if (column) st.setSplit({ kind: 'teams' });
             const tiles = new Float32Array(both.f.length);
             for (let i = 0; i < tiles.length; i++) tiles[i] = both.f[i] - rowsOnly.f[i];
-            return { rows: Array.from(rowsOnly.f), tiles: Array.from(tiles), w: rowsOnly.w, h: rowsOnly.h, level, cells };
+            return { rows: Array.from(rowsOnly.f), tiles: Array.from(tiles), w: rowsOnly.w, h: rowsOnly.h, level, cells, fetched };
           },
-          { heat: c.heat, zoom, mode: c.mode, split: c.split, hide: c.hide, curve: c.curve, other: c.other, column: c.column },
+          { heat: c.heat, zoom, mode: c.mode, split: c.split, hide: c.hide, curve: c.curve, other: c.other, column: c.column, tilt: c.tilt, heights: c.heights },
         );
         // Every channel the target holds (team colours: heat, a, b, L); judged by the worst.
         const ch = r.rows.length / (r.w * r.h);
@@ -500,9 +579,10 @@ async function parity() {
         // Judged where the LOD could refine to the sprite (2-4 cells a radius, heatTiles/lod.ts KERNEL_CELLS):
         // coarser (past the leaf), the rows show detail the counts no longer hold - the view switches to rows there.
         // SSIM stays under 1 where single sprites show: a row's place inside its cell is gone.
-        const judged = r.cells >= 2;
-        const bad = judged && (m.lit === 0 || m.p50.err > (c.tol ?? 0.05) || m.p90.err > (c.tol ?? 0.05) || m.p99.err > (c.tol ?? 0.05) || m.total > 0.05 || m.ssim < 0.92);
+        const judged = r.cells >= 2 && !c.info;
+        const bad = judged && (m.lit === 0 || m.p50.err > (c.tol ?? 0.05) || m.p90.err > (c.tol ?? 0.05) || m.p99.err > (c.tol ?? 0.05) || m.total > 0.05 || m.ssim < (c.ssim ?? 0.92));
         if (bad) failed++;
+        if (process.argv.includes('--debug')) console.log(`    fetched ${JSON.stringify(r.fetched)}`);
         console.log(`  ${bad ? 'FAIL' : judged ? 'ok  ' : 'info'} ${c.name}, zoom 1/${1 / zoom} (level ${r.level}, ${r.cells.toFixed(1)} cells a radius): p50 ${f(m.p50.err)} p90 ${f(m.p90.err)} p99 ${f(m.p99.err)} total ${f(m.total)} ssim ${m.ssim.toFixed(4)} (${m.lit} texels)`);
       }
     }

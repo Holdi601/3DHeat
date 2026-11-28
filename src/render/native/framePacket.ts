@@ -19,7 +19,7 @@ import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
-import { TILE_INST_FLOATS } from '../webgpu/heatTilesPass';
+import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
 import type { WorldHeatDraw } from '../worldHeat';
 
 export const PACKET_MAGIC = 0x46563348; // "H3VF"
@@ -414,6 +414,8 @@ export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: numbe
   w.word(wt ? wt.w.length : 0);
   if (wt) w.floats(wt.w);
   w.word(d.tiles.length);
+  // Lifted to the cells' heights: a grid of quads per tile when any drawn has them (as the WebGPU pass).
+  const grid = d.sv !== 0 && d.tiles.some((t) => t.height) ? TILE_GRID : 1;
   for (const t of d.tiles) {
     const [l, x, y] = t.key.split('/').map(Number);
     w.word(l);
@@ -428,6 +430,7 @@ export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: numbe
     f[10] = t.cell;
     f[11] = k ? t.reach : 0;
     f.set(holeTexels(t, d.hole), 12);
+    f.set(tileLift(t, d.sv, grid), 16);
   }
   w.close();
 }

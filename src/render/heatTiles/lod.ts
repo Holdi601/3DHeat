@@ -26,6 +26,8 @@ export interface TilePlacement {
   sx: number;
   sz: number;
   ground: number;
+  /** The vertical axis's scale and flip (world height = value * sv): tiles with heights lie at them. 0 or absent: flat at `ground`. */
+  sv?: number;
 }
 
 export interface LodView {

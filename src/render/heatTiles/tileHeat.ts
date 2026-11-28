@@ -118,6 +118,8 @@ export interface TileHeatShare {
   sx: number;
   sz: number;
   ground: number;
+  /** The vertical axis's scale: the tiles' heights to world heights (absent: flat at `ground`). */
+  sv?: number;
 }
 
 /** The engine side this needs (`render/engine.ts`). */
@@ -329,6 +331,8 @@ export function setTileTimeWindow(win: readonly [number, number] | null): void {
  */
 export function startTileHeat(engine: TileEngine, transport: TileTransport, place: TilePlacement, from: 'files' | 'session', share = false, frame = true, sv?: number): HeatTileSource {
   stopTileHeat();
+  // Tiles with their cells' heights lie at them (the vertical axis's scale and flip).
+  if (sv !== undefined) place.sv = sv;
   const src = new HeatTileSource(transport, place, {}, () => engine.invalidate(1));
   src.onSwap = adopt;
   let framed = !frame;
@@ -357,7 +361,7 @@ export function startTileHeat(engine: TileEngine, transport: TileTransport, plac
   };
   // A quarter second is often enough for a status line, and costs nothing on the frame path.
   const timer = setInterval(tick, 250);
-  current = { src, engine, timer, share: share ? { key: '', sx: place.sx, sz: place.sz, ground: place.ground } : null, following: '', from, timeWindow: null };
+  current = { src, engine, timer, share: share ? { key: '', sx: place.sx, sz: place.sz, ground: place.ground, ...(sv !== undefined ? { sv } : {}) } : null, following: '', from, timeWindow: null };
   engine.setHeatTiles(src);
   src.start();
   useTileHeat.setState({ ...OFF, on: true, from });
@@ -600,7 +604,7 @@ export async function followSessionTiles(engine: TileEngine, doc: Partial<TileHe
     current.src.requery(heatTileTransport(endpoint, { key: doc.key }));
     return;
   }
-  startTileHeat(engine, heatTileTransport(endpoint, { key: doc.key }), { sx: doc.sx ?? 1, sz: doc.sz ?? 1, ground: doc.ground ?? 0 }, 'session');
+  startTileHeat(engine, heatTileTransport(endpoint, { key: doc.key }), { sx: doc.sx ?? 1, sz: doc.sz ?? 1, ground: doc.ground ?? 0, sv: doc.sv ?? 0 }, 'session');
   if (current) current.following = doc.key;
 }
 

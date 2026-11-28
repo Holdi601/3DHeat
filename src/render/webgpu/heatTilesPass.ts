@@ -11,26 +11,40 @@
  * and a pixel adds up the cells of this tile within the sprite's radius, each
  * by the sprite's ramp - a convolution, seamless across tiles because the
  * blend adds each tile's part. The radius is the rows' (the pixel clamp at the
- * pixel's depth) but never under `KERNEL_MIN_CELLS` cells, its heat kept.
+ * pixel's depth) but never under `KERNEL_MIN_CELLS` cells, its heat kept. The
+ * sprites face the camera as the rows' do: a cell's distance is measured
+ * across the view (the ground seen at a slant brings cells along the view
+ * closer), so the quad reaches further along the view and the pixel reads
+ * more cells that way (`stretch`, at most `KERNEL_STRETCH` times).
  *
  * Team colours (`components` 4) come from a second array of half-float RGBA
  * layers: per cell the heat and the group colour sums the splat writes
  * (heat, a, b, L), scaled to 1 per tile (`amp`). Heat alone into a team
  * colour target is drawn neutral (L at `TEAM_LIGHTNESS`).
+ *
+ * Tiles that carry their cells' height (`HEIGHT` x `HEIGHT` mean heights,
+ * tileFormat.ts) are drawn as a grid of `HEIGHT` x `HEIGHT` quads lifted to
+ * that height (times the vertical axis's scale `sv`), so the heat lies on the
+ * data's ground as its rows do; the heights live in a third array beside each
+ * bank's (one small layer per tile layer). A tile without lies flat at `ground`.
  */
 
 import { TEAM_LIGHTNESS } from '../colors';
 import { holeTexels, KERNEL_MIN_CELLS, type HeatTileDraw } from '../heatTiles/source';
-import { TILE } from '../heatTiles/tileFormat';
+import { HEIGHT, TILE } from '../heatTiles/tileFormat';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 
 export const TILE_LAYERS = 192;
 /** Half-float RGBA layers (512 KB each), made the first time team colours draw. */
 export const TILE_LAYERS_RGBA = 160;
 export const TILE_UPLOADS_PER_FRAME = 6;
-export const TILE_INST_FLOATS = 16;
-/** Cells each way a pixel reads at most (the LOD keeps the sprite within `KERNEL_CELLS`). */
-const KERNEL_TAPS = 5;
+export const TILE_INST_FLOATS = 20;
+/** Quads each way a tile with heights is drawn with: one per height cell. */
+export const TILE_GRID = HEIGHT;
+/** Cells each way a pixel reads at most (the LOD keeps the sprite within `KERNEL_CELLS`; a slanted view reads more along it). */
+export const KERNEL_TAPS = 12;
+/** How much further than its radius a sprite reaches along the ground seen at a slant, at most (a view 14 degrees over the ground). */
+export const KERNEL_STRETCH = 4;
 
 export const HEAT_TILES_WGSL = /* wgsl */ `
 override FOUR: bool = false;
@@ -43,12 +57,27 @@ struct U {
 };
 // neutralL < 0: the tiles carry the rate map's sums (R, P, R) and the pass writes (R, P, S, 0).
 // hole: the cells (texel units, min / max) where rows draw instead, weighing u.holeW.
-struct Inst { rect: vec4<f32>, uv: vec4<f32>, k: f32, layer: f32, cell: f32, reach: f32, hole: vec4<f32> };
+// lift: (has heights, the vertical scale, quads each way, 0): heights times the scale, else flat at u.ground.
+struct Inst { rect: vec4<f32>, uv: vec4<f32>, k: f32, layer: f32, cell: f32, reach: f32, hole: vec4<f32>, lift: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> inst: array<Inst>;
 @group(0) @binding(2) var tiles: texture_2d_array<f32>;
 // The ramp's curve as the rows' splat reads it (centre at 0, rim at the end), linear between entries.
 @group(0) @binding(3) var<storage, read> curve: array<f32, ${CURVE_LUT_SIZE}>;
+// Each tile layer's cell heights (${HEIGHT} x ${HEIGHT} means, the data's vertical units).
+@group(0) @binding(4) var heights: texture_2d_array<f32>;
+fn heightAt(uv: vec2<f32>, layer: i32) -> f32 {
+  let p = clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)) * ${HEIGHT}.0 - 0.5;
+  let b = floor(p);
+  let f = p - b;
+  let q = vec2<i32>(b);
+  let h = vec2<i32>(${HEIGHT - 1});
+  let a00 = textureLoad(heights, clamp(q, vec2<i32>(0), h), layer, 0).r;
+  let a10 = textureLoad(heights, clamp(q + vec2<i32>(1, 0), vec2<i32>(0), h), layer, 0).r;
+  let a01 = textureLoad(heights, clamp(q + vec2<i32>(0, 1), vec2<i32>(0), h), layer, 0).r;
+  let a11 = textureLoad(heights, clamp(q + vec2<i32>(1, 1), vec2<i32>(0), h), layer, 0).r;
+  return mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
+}
 struct VOut {
   @builtin(position) pos: vec4<f32>,
   @location(0) uv: vec2<f32>,
@@ -58,19 +87,54 @@ struct VOut {
   @location(4) @interpolate(flat) span: vec4<i32>,
   @location(5) @interpolate(flat) cell: f32,
   @location(6) @interpolate(flat) hole: vec4<f32>,
+  @location(7) world: vec3<f32>,
+  // World units per texel along u and v (signed: a flipped axis runs the other way).
+  @location(8) @interpolate(flat) wpt: vec2<f32>,
+  // The instance's lift: (has heights, the vertical scale).
+  @location(9) @interpolate(flat) lift: vec2<f32>,
 };
+// The heights' slope at a tile's texture coordinates: their change per texel along u and v (heights' units).
+fn slopeAt(uv: vec2<f32>, layer: i32) -> vec2<f32> {
+  let p = clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)) * ${HEIGHT}.0 - 0.5;
+  let b = floor(p);
+  let f = p - b;
+  let q = vec2<i32>(b);
+  let h = vec2<i32>(${HEIGHT - 1});
+  let a00 = textureLoad(heights, clamp(q, vec2<i32>(0), h), layer, 0).r;
+  let a10 = textureLoad(heights, clamp(q + vec2<i32>(1, 0), vec2<i32>(0), h), layer, 0).r;
+  let a01 = textureLoad(heights, clamp(q + vec2<i32>(0, 1), vec2<i32>(0), h), layer, 0).r;
+  let a11 = textureLoad(heights, clamp(q + vec2<i32>(1, 1), vec2<i32>(0), h), layer, 0).r;
+  // Per height cell, then per texel (${TILE / HEIGHT} texels a height cell).
+  return vec2<f32>(mix(a10 - a00, a11 - a01, f.y), mix(a01 - a00, a11 - a10, f.x)) / ${TILE / HEIGHT}.0;
+}
+// The camera's forward, either projection: clip z grows along it.
+fn forward() -> vec3<f32> {
+  return normalize(vec3<f32>(u.viewProj[0][2], u.viewProj[1][2], u.viewProj[2][2]));
+}
+// How far a camera-facing sprite reaches along the ground over its radius, per world axis (x, z): 1 seen from
+// straight above, further along the view the flatter the ground is seen (at most ${KERNEL_STRETCH}).
+fn stretch() -> vec2<f32> {
+  let d = forward();
+  let dy2 = max(d.y * d.y, ${1 / (KERNEL_STRETCH * KERNEL_STRETCH)});
+  return min(sqrt(vec2<f32>(1.0 + d.x * d.x / dy2, 1.0 + d.z * d.z / dy2)), vec2<f32>(${KERNEL_STRETCH}.0));
+}
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
   var corners = array<vec2<f32>, 6>(vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0));
-  let c = corners[vi];
   let t = inst[ii];
-  // The quad grown by the sprite's reach; the texture coordinates run on past the tile's edge.
-  let lo = t.rect.xy - vec2<f32>(t.reach);
-  let hi = t.rect.zw + vec2<f32>(t.reach);
+  // One quad, or a grid of them over the tile's heights.
+  let g = max(u32(t.lift.z), 1u);
+  let quad = vi / 6u;
+  let c = (vec2<f32>(f32(quad % g), f32(quad / g)) + corners[vi % 6u]) / f32(g);
+  // The quad grown by the sprite's reach (further along the view); the texture coordinates run on past the tile's edge.
+  let reach = vec2<f32>(t.reach) * stretch();
+  let lo = t.rect.xy - reach;
+  let hi = t.rect.zw + reach;
   let w = mix(lo, hi, c);
   let f = (w - t.rect.xy) / max(t.rect.zw - t.rect.xy, vec2<f32>(1e-20));
   var o: VOut;
-  o.pos = u.viewProj * vec4<f32>(w.x, u.ground, w.y, 1.0);
   o.uv = mix(t.uv.xy, t.uv.zw, f);
+  let y = select(u.ground, heightAt(o.uv, i32(t.layer)) * t.lift.y, t.lift.x > 0.5);
+  o.pos = u.viewProj * vec4<f32>(w.x, y, w.y, 1.0);
   o.layer = i32(t.layer);
   o.k = t.k * u.scale;
   o.depth = o.pos.w;
@@ -80,6 +144,9 @@ struct VOut {
   o.span = vec4<i32>(vec2<i32>(round(a)), vec2<i32>(round(b)));
   o.cell = t.cell;
   o.hole = t.hole;
+  o.world = vec3<f32>(w.x, y, w.y);
+  o.wpt = (t.rect.zw - t.rect.xy) / ((t.uv.zw - t.uv.xy) * ${TILE}.0);
+  o.lift = vec2<f32>(t.lift.x, t.lift.y);
   return o;
 }
 fn cell(p: vec2<i32>, layer: i32, hole: vec4<f32>) -> vec4<f32> {
@@ -106,8 +173,22 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
   // Heat alone: neutral in a team colour target (u.neutralL is 0 for a one-channel one).
   return vec4<f32>(v.r, 0.0, 0.0, v.r * u.neutralL);
 }
+// Drawn as density (no kernel): the rows' sprites face the camera, the cells lie on the ground; where the
+// ground is seen at a slant a pixel covers more of it - the density times the ground a pixel covers over
+// the camera-facing area it covers (1 seen from straight above).
+fn slant(world: vec3<f32>) -> f32 {
+  let dx = dpdx(world);
+  let dy = dpdy(world);
+  let d = normalize(vec3<f32>(u.viewProj[0][2], u.viewProj[1][2], u.viewProj[2][2]));
+  let sx = dx - dot(dx, d) * d;
+  let sy = dy - dot(dy, d) * d;
+  let facing = length(cross(sx, sy));
+  let ground = abs(dx.x * dy.z - dx.z * dy.x);
+  return select(1.0, clamp(ground / facing, 0.1, 10.0), facing > 0.0);
+}
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
   let p = i.uv * ${TILE}.0;
+  let tilt = slant(i.world);
   if (u.kernelOn < 0.5) {
     // Bilinear by hand: r32float is not filterable everywhere.
     let pb = p - 0.5;
@@ -116,7 +197,7 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
     let q = vec2<i32>(b);
     let v = mix(mix(cell(q, i.layer, i.hole), cell(q + vec2<i32>(1, 0), i.layer, i.hole), f.x),
                 mix(cell(q + vec2<i32>(0, 1), i.layer, i.hole), cell(q + vec2<i32>(1, 1), i.layer, i.hole), f.x), f.y);
-    return shade(v * i.k);
+    return shade(v * i.k * tilt);
   }
   // The rows' sprite radius at this depth (their pixel clamp), never under KERNEL_MIN_CELLS cells.
   let w = select(1.0, max(i.depth, 1e-6), u.perspective > 0.5);
@@ -125,15 +206,22 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
   let rW = px * w / max(u.pxPerUnit, 1e-20);
   let rEff = max(rW, ${KERNEL_MIN_CELLS} * i.cell);
   let kept = select(rW, u.radius, u.keepMass > 0.5) / rEff;
-  let rTex = rEff / max(i.cell, 1e-20);
-  let n = min(i32(ceil(rTex)), ${KERNEL_TAPS});
+  // A cell's distance across the view: its offset (on the ground, and up the heights' slope where the tiles
+  // lie on them) less the part along the view (seen from above, none).
+  let fw = forward();
+  var rise = vec2<f32>(0.0);
+  if (i.lift.x > 0.5) { rise = slopeAt(i.uv, i.layer) * i.lift.y / i.wpt; }
+  let n = min(vec2<i32>(ceil(rEff * stretch() / max(abs(i.wpt), vec2<f32>(1e-20)))), vec2<i32>(${KERNEL_TAPS}));
   let base = vec2<i32>(floor(p));
   var acc = vec4<f32>(0.0);
-  for (var dy = -n; dy <= n; dy++) {
-    for (var dx = -n; dx <= n; dx++) {
+  for (var dy = -n.y; dy <= n.y; dy++) {
+    for (var dx = -n.x; dx <= n.x; dx++) {
       let q = base + vec2<i32>(dx, dy);
       if (any(q < i.span.xy) || any(q >= i.span.zw)) { continue; }
-      let d = length(p - (vec2<f32>(q) + 0.5)) / rTex;
+      let g = (vec2<f32>(q) + 0.5 - p) * i.wpt;
+      let o3 = vec3<f32>(g.x, dot(rise, g), g.y);
+      let ga = dot(o3, fw);
+      let d = sqrt(max(dot(o3, o3) - ga * ga, 0.0)) / rEff;
       if (d >= 1.0) { continue; }
       let r = ramp(d);
       let v = cell(q, i.layer, i.hole);
@@ -150,10 +238,17 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
 }
 `;
 
-/** One texture array of tile layers: heat (r32float) or team colours (rgba16float). */
+/** An instance's `lift`: (has heights, the vertical scale, quads each way, 0); flat without heights or scale. */
+export function tileLift(t: { height: Float32Array | null }, sv: number, grid: number): [number, number, number, number] {
+  return [t.height && sv !== 0 ? 1 : 0, sv, grid, 0];
+}
+
+/** One texture array of tile layers: heat (r32float) or team colours (rgba16float), and each layer's heights. */
 class Bank {
   readonly tex: GPUTexture;
   readonly view: GPUTextureView;
+  readonly heights: GPUTexture;
+  readonly heightsView: GPUTextureView;
   readonly layerOf = new Map<string, { layer: number; used: number; data: ArrayBufferView }>();
   readonly free: number[] = [];
   bind: GPUBindGroup | null = null;
@@ -172,11 +267,18 @@ class Bank {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.view = this.tex.createView({ dimension: '2d-array' });
+    this.heights = device.createTexture({
+      label: 'heat tile heights',
+      size: { width: HEIGHT, height: HEIGHT, depthOrArrayLayers: layers },
+      format: 'r32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    this.heightsView = this.heights.createView({ dimension: '2d-array' });
     for (let i = layers - 1; i >= 0; i--) this.free.push(i);
   }
 
-  /** A layer for `key`, uploading `data` when new; null while over this frame's uploads. */
-  layerFor(key: string, data: ArrayBufferView, frame: number, budget: { left: number; stale?: boolean }): number | null {
+  /** A layer for `key`, uploading `data` (and `height`, its cells' heights) when new; null while over this frame's uploads. */
+  layerFor(key: string, data: ArrayBufferView, frame: number, budget: { left: number; stale?: boolean }, height: Float32Array | null = null): number | null {
     const hit = this.layerOf.get(key);
     if (hit && hit.data === data) {
       hit.used = frame;
@@ -208,12 +310,20 @@ class Bank {
       { bytesPerRow: TILE * (this.four ? 8 : 4), rowsPerImage: TILE },
       { width: TILE, height: TILE, depthOrArrayLayers: 1 },
     );
+    if (height)
+      this.device.queue.writeTexture(
+        { texture: this.heights, origin: { x: 0, y: 0, z: layer } },
+        height as unknown as BufferSource,
+        { bytesPerRow: HEIGHT * 4, rowsPerImage: HEIGHT },
+        { width: HEIGHT, height: HEIGHT, depthOrArrayLayers: 1 },
+      );
     this.layerOf.set(key, { layer, used: frame, data });
     return layer;
   }
 
   destroy(): void {
     this.tex.destroy();
+    this.heights.destroy();
   }
 }
 
@@ -300,11 +410,13 @@ export class GpuHeatTiles {
     const bank = four ? (this.rgba ??= new Bank(this.device, true, TILE_LAYERS_RGBA)) : this.heat;
     const budget: { left: number; stale?: boolean } = { left: TILE_UPLOADS_PER_FRAME };
     const data = new Float32Array(d.tiles.length * TILE_INST_FLOATS);
+    // Lifted to the cells' heights: a grid of quads per tile when any drawn has them.
+    const grid = d.sv !== 0 && d.tiles.some((t) => t.height) ? TILE_GRID : 1;
     let n = 0;
     for (const t of d.tiles) {
       const texels = four ? t.rgba : t.counts;
       if (!texels) continue;
-      const layer = bank.layerFor(t.key, texels, this.frame, budget);
+      const layer = bank.layerFor(t.key, texels, this.frame, budget, t.height);
       if (layer === null) {
         d.uploadsPending = true;
         continue;
@@ -318,6 +430,7 @@ export class GpuHeatTiles {
       data[o + 10] = t.cell;
       data[o + 11] = d.kernel ? t.reach : 0;
       data.set(holeTexels(t, d.hole), o + 12);
+      data.set(tileLift(t, d.sv, grid), o + 16);
       n++;
     }
     if (budget.stale) d.uploadsPending = true;
@@ -356,6 +469,7 @@ export class GpuHeatTiles {
           { binding: 1, resource: { buffer: this.inst } },
           { binding: 2, resource: bank.view },
           { binding: 3, resource: { buffer: this.curve } },
+          { binding: 4, resource: bank.heightsView },
         ],
       });
       bank.bindFormat = format;
@@ -367,7 +481,7 @@ export class GpuHeatTiles {
     });
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bank.bind);
-    pass.draw(6, n);
+    pass.draw(6 * grid * grid, n);
     pass.end();
   }
 
