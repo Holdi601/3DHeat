@@ -201,13 +201,41 @@ fn projection(cam: &MemberCamera, near: f64, far: f64) -> [f64; 16] {
     m
 }
 
+/// The inverse of a column-major 4x4, or None when it has none.
+fn invert(m: &[f64; 16]) -> Option<[f64; 16]> {
+    let mut inv = [0f64; 16];
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if det.abs() < 1e-300 || !det.is_finite() {
+        return None;
+    }
+    Some(inv.map(|x| x / det))
+}
+
 /// WebGL depth to reverse-Z (`REVERSE_Z_REMAP`): z' = (w - z) / 2.
 const REMAP: [f64; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.5, 0.0, 0.0, 0.0, 0.5, 1.0];
 
 impl Renderer {
-    /// The host page's last packet seen from `cam`, or None before the page sent one. What is
-    /// drawn in screen space for the host (glyph labels, rulers, the layers over the picture,
-    /// zones, ranges) is left out: the member's page draws its own panels and labels.
+    /// The host page's last packet seen from `cam`, or None before the page sent one: everything
+    /// the host's view draws - the heat, the figures and glyphs, trails, the objectives' marks and
+    /// lines, capture zones, spawn marks, volume contours, engagement ranges - with the camera's
+    /// numbers in each part set for the member's. The tables and meshes the host's packets brought
+    /// are the renderer's already: not taken again.
     pub fn member_packet(&self, cam: &MemberCamera) -> Option<Packet> {
         let mut p = self.last_frame.clone()?;
         p.color_lut = None;
@@ -215,11 +243,24 @@ impl Renderer {
         p.signs = None;
         p.filters = None;
         p.volumes = None;
-        p.glyphs = None;
-        p.top = None;
-        p.overlays = None;
-        p.ranges = None;
-        p.overlay.clear();
+        if let Some(t) = p.top.as_mut() {
+            t.static_data = None;
+            t.tris_data = None;
+            t.ground_data = None;
+        }
+        if let Some(o) = p.overlays.as_mut() {
+            if let Some(z) = o.zones.as_mut() {
+                z.verts = None;
+            }
+            if let Some(s) = o.spawns.as_mut() {
+                s.data = None;
+            }
+        }
+        if let Some(r) = p.ranges.as_mut() {
+            r.mesh = None;
+            // The units' views are the host's to take; the member's view draws what they hold.
+            r.captures.clear();
+        }
         // The tactical display's block is the host's camera's: a member's view goes without it.
         p.post = None;
         let f = p.frame.as_mut()?;
@@ -233,6 +274,7 @@ impl Renderer {
             f[F_VIEW_X] = 0.0;
             f[F_VIEW_Y] = 0.0;
             f[F_COMPOSITE_ONLY] = 0.0;
+            // The host's camera: the camera's numbers in the overlays and ranges stay as they are.
             return Some(p);
         }
         let v: [f64; 16] = cam.view.map(|x| x as f64);
@@ -262,6 +304,29 @@ impl Renderer {
         }
         for r in 0..4 {
             f[F_VIEW_PROJ_REL + 12 + r] = (vp[r] * o[0] + vp[4 + r] * o[1] + vp[8 + r] * o[2] + vp[12 + r]) as f32;
+        }
+        let rel: Vec<f32> = f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].to_vec();
+        let vp32: Vec<f32> = vp.iter().map(|x| *x as f32).collect();
+        // The ranges' shells: the view relative to the origin and the camera there
+        // (`writeRanges`); their ground: the view itself.
+        if let Some(r) = p.ranges.as_mut() {
+            if r.shell_uniform.len() >= 19 {
+                r.shell_uniform[..16].copy_from_slice(&rel);
+                for i in 0..3 {
+                    r.shell_uniform[16 + i] = (pos[i] - o[i]) as f32;
+                }
+            }
+            if let Some(g) = r.ground.as_mut().filter(|g| g.len() >= 16) {
+                g[..16].copy_from_slice(&vp32);
+            }
+        }
+        // The volumes' contours: the inverse of the view (`writeOverlays`).
+        if let Some(c) = p.overlays.as_mut().and_then(|o| o.contours.as_mut()) {
+            if let (Some(inv), true) = (invert(&vp), c.inv.len() >= 16) {
+                for i in 0..16 {
+                    c.inv[i] = inv[i] as f32;
+                }
+            }
         }
         Some(p)
     }
@@ -404,6 +469,19 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invert_gives_identity() {
+        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, 3.0, -2.0, -40.0, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: 1600, height: 900, follow_host: false };
+        let v = cam.view.map(|x| x as f64);
+        let m = mul(&REMAP, &mul(&projection(&cam, 1.0, 1000.0), &v));
+        let i = mul(&m, &invert(&m).unwrap());
+        for r in 0..4 {
+            for c in 0..4 {
+                assert!((i[c * 4 + r] - if r == c { 1.0 } else { 0.0 }).abs() < 1e-9);
+            }
+        }
+    }
 
     #[test]
     fn projection_matches_three() {

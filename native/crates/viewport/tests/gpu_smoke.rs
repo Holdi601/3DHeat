@@ -873,3 +873,121 @@ fn draws_post_and_depth_of_field() {
     assert_eq!(rgba.len(), (SIDE * SIDE * 4) as usize);
     assert!(rgba.chunks_exact(4).any(|px| px[..3] != [0, 0, 0]), "a black picture");
 }
+
+/// `tex` (RGBA8 or BGRA8, `SIDE` square, COPY_SRC) read back, tightly packed.
+fn read_back(r: &Renderer, tex: &wgpu::Texture) -> Vec<u8> {
+    let stride = (SIDE * 4).div_ceil(256) * 256;
+    let buf = r.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read"), size: (stride * SIDE) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let mut enc = r.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: Some(SIDE) } },
+        wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+    );
+    r.queue.submit(Some(enc.finish()));
+    buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+    let m = buf.slice(..).get_mapped_range().unwrap();
+    let mut out = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+    for row in 0..SIDE {
+        let at = (row * stride) as usize;
+        out.extend_from_slice(&m[at..at + (SIDE * 4) as usize]);
+    }
+    out
+}
+
+fn mean_diff(a: &[u8], b: &[u8]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).abs()).sum::<f64>() / a.len() as f64
+}
+
+/// A member's view of the host's camera (a shared stream) draws what the host's view draws: the
+/// heat, figures, glyphs, trails, the objectives' marks and lines, zones, spawn marks, contours and
+/// ranges - the same picture. And the parts matter: the host's frame without the overlays, marks and
+/// ranges is another picture.
+#[test]
+fn a_member_sees_what_the_host_sees() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let mut r = Renderer::new(&adapter, format).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    let c = chunk().upload(&r.device);
+    r.add_chunk(c);
+    let target = |r: &Renderer| {
+        let t = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let v = t.create_view(&Default::default());
+        (t, v)
+    };
+    let (host_tex, host_view) = target(&r);
+    let mut p = packet();
+    p.ranges.as_mut().unwrap().captures.clear();
+    r.draw(&[p.clone()], &host_view, (SIDE, SIDE), false);
+    let host = read_back(&r, &host_tex);
+
+    let cam = heat3d_viewport::MemberCamera { view: [0.0; 16], fov: 50.0, ortho: false, ortho_height: 0.0, width: SIDE, height: SIDE, follow_host: true };
+    let mp = r.member_packet(&cam).expect("a member's packet");
+    let mut state = heat3d_viewport::renderer::member_view::ViewState::default();
+    let (member_tex, member_view) = target(&r);
+    r.draw_member(&mut state, &mp, &member_view, (SIDE, SIDE));
+    let member = read_back(&r, &member_tex);
+    let lit = host.chunks_exact(4).filter(|px| px[..3] != host[..3]).count();
+    assert!(lit > 50, "the host's picture is all one colour: {lit} pixels differ from the corner");
+    let d = mean_diff(&host, &member);
+    eprintln!("host vs member: mean difference {d:.3} a channel, {lit} pixels drawn");
+    assert!(d < 1.0, "the member's view of the host's camera is another picture: {d:.3}");
+
+    // A view of its own: the camera's numbers in the ranges and contours are the member's.
+    let own = heat3d_viewport::MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, -0.5, -0.2, -3.0, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: SIDE, height: SIDE, follow_host: false };
+    let op = r.member_packet(&own).expect("an own view's packet");
+    let f = op.frame.as_ref().unwrap();
+    let rg = op.ranges.as_ref().unwrap();
+    assert_eq!(&rg.shell_uniform[..16], &f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16], "the shells' view");
+    assert_eq!(&rg.ground.as_ref().unwrap()[..16], &f[F_VIEW_PROJ..F_VIEW_PROJ + 16], "the ground's view");
+    let inv = &op.overlays.as_ref().unwrap().contours.as_ref().unwrap().inv;
+    for row in 0..4 {
+        for col in 0..4 {
+            let v: f32 = (0..4).map(|k| f[F_VIEW_PROJ + k * 4 + row] * inv[col * 4 + k]).sum();
+            assert!((v - if row == col { 1.0 } else { 0.0 }).abs() < 1e-3, "the contours' inverse view");
+        }
+    }
+    let (own_tex, own_view) = target(&r);
+    let mut own_state = heat3d_viewport::renderer::member_view::ViewState::default();
+    r.draw_member(&mut own_state, &op, &own_view, (SIDE, SIDE));
+    let mine = read_back(&r, &own_tex);
+    assert!(mine.chunks_exact(4).any(|px| px[..3] != mine[..3]), "an own view draws something");
+
+    // Without the objectives' marks, overlays and ranges the host's own picture differs: they are drawn.
+    let mut bare = p.clone();
+    bare.seq = 2;
+    bare.top = None;
+    bare.overlays = None;
+    bare.ranges = None;
+    bare.overlay.clear();
+    let (bare_tex, bare_view) = target(&r);
+    r.draw(&[bare], &bare_view, (SIDE, SIDE), false);
+    let without = read_back(&r, &bare_tex);
+    assert!(mean_diff(&host, &without) > 0.05, "the marks, overlays and ranges draw nothing here: the comparison would not see them");
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+}
