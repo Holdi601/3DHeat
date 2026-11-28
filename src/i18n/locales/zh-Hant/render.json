@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "此 GPU／驅動程式無法渲染至浮點材質（缺少 {extension}），而熱度累積緩衝區需要這項功能。",
   "render.webgl2.textureTooSmall": "{limit} 為 {size}；至少需要 {needed}。",
   "render.webgpu.noAdapter": "未取得任何 {api} 介面卡。",
-  "render.webgpu.noContext": "無法取得 {api} 畫布繪圖環境。"
+  "render.webgpu.noContext": "無法取得 {api} 畫布繪圖環境。",
+  "render.backend.recoveredNative": "原生檢視發生圖形錯誤，已改用一般檢視。你的資料都還在。重新啟動應用程式即可再次嘗試原生檢視。",
+  "render.backend.recovered": "顯示卡發生錯誤，檢視已重新啟動。你的資料都還在。",
+  "render.backend.recoverFailed": "顯示卡發生錯誤，檢視無法重新啟動。請重新啟動應用程式。"
 }

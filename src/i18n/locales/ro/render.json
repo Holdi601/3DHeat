@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Acest GPU/driver nu poate randa în texturi float (lipsește {extension}), lucru necesar pentru bufferul de acumulare a căldurii.",
   "render.webgl2.textureTooSmall": "{limit} este {size}; este nevoie de cel puțin {needed}.",
   "render.webgpu.noAdapter": "Nu a fost returnat niciun adaptor {api}.",
-  "render.webgpu.noContext": "Nu s-a putut obține un context de canvas {api}."
+  "render.webgpu.noContext": "Nu s-a putut obține un context de canvas {api}.",
+  "render.backend.recoveredNative": "Vizualizarea nativă a avut o eroare grafică, așa că a preluat vizualizarea normală. Datele tale sunt încă aici. Repornește aplicația ca să încerci din nou vizualizarea nativă.",
+  "render.backend.recovered": "Placa video a avut o eroare, așa că vizualizarea a fost repornită. Datele tale sunt încă aici.",
+  "render.backend.recoverFailed": "Placa video a avut o eroare și vizualizarea nu a putut reporni. Te rog să repornești aplicația."
 }

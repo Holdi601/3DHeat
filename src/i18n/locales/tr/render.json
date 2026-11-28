@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Bu GPU/sürücü, ısı biriktirme arabelleğinin gerektirdiği float dokulara render yapamıyor ({extension} eksik).",
   "render.webgl2.textureTooSmall": "{limit} değeri {size}; en az {needed} gerekli.",
   "render.webgpu.noAdapter": "Hiçbir {api} bağdaştırıcısı döndürülmedi.",
-  "render.webgpu.noContext": "{api} tuval bağlamı alınamadı."
+  "render.webgpu.noContext": "{api} tuval bağlamı alınamadı.",
+  "render.backend.recoveredNative": "Yerel görünüm bir grafik hatası verdi, bu yüzden normal görünüm devraldı. Verilerin hâlâ burada. Yerel görünümü yeniden denemek için uygulamayı yeniden başlat.",
+  "render.backend.recovered": "Ekran kartı bir hata verdi, bu yüzden görünüm yeniden başlatıldı. Verilerin hâlâ burada.",
+  "render.backend.recoverFailed": "Ekran kartı bir hata verdi ve görünüm yeniden başlayamadı. Lütfen uygulamayı yeniden başlat."
 }

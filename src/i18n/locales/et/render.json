@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "See GPU/draiver ei saa renderdada ujukomatekstuuridesse ({extension} puudub), mida soojuse kogumispuhver vajab.",
   "render.webgl2.textureTooSmall": "{limit} on {size}; vaja on vähemalt {needed}.",
   "render.webgpu.noAdapter": "Liidese {api} adapterit ei tagastatud.",
-  "render.webgpu.noContext": "Liidese {api} lõuendikonteksti ei õnnestunud saada."
+  "render.webgpu.noContext": "Liidese {api} lõuendikonteksti ei õnnestunud saada.",
+  "render.backend.recoveredNative": "Natiivvaade sai graafikavea, seega võttis tavaline vaade üle. Sinu andmed on alles. Taaskäivita rakendus, et natiivvaadet uuesti proovida.",
+  "render.backend.recovered": "Graafikakaart sai vea, seega vaade käivitati uuesti. Sinu andmed on alles.",
+  "render.backend.recoverFailed": "Graafikakaart sai vea ja vaade ei saanud uuesti käivituda. Palun taaskäivita rakendus."
 }

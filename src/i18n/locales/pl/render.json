@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ten GPU/sterownik nie może renderować do tekstur zmiennoprzecinkowych (brak {extension}), a wymaga tego bufor akumulacji ciepła.",
   "render.webgl2.textureTooSmall": "{limit} wynosi {size}; potrzeba co najmniej {needed}.",
   "render.webgpu.noAdapter": "Nie zwrócono adaptera {api}.",
-  "render.webgpu.noContext": "Nie udało się uzyskać kontekstu canvas {api}."
+  "render.webgpu.noContext": "Nie udało się uzyskać kontekstu canvas {api}.",
+  "render.backend.recoveredNative": "Widok natywny napotkał błąd grafiki, więc zastąpił go zwykły widok. Twoje dane nadal tu są. Uruchom aplikację ponownie, aby znów wypróbować widok natywny.",
+  "render.backend.recovered": "Karta graficzna napotkała błąd, więc widok został uruchomiony ponownie. Twoje dane nadal tu są.",
+  "render.backend.recoverFailed": "Karta graficzna napotkała błąd i widok nie mógł się ponownie uruchomić. Uruchom aplikację ponownie."
 }

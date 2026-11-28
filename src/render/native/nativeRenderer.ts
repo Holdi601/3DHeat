@@ -119,6 +119,8 @@ interface Snapshot {
   world?: { ready: boolean | null; folding: boolean; waiting: boolean; shown: boolean; shownSeq: number; swaps: number; publishes: number; bytes: number; maxBinding: number; max3D: number };
   backend?: string;
   adapter?: string;
+  /** The viewport can no longer draw (its GPU device lost, its thread stopped): why (`viewport.rs` `mark_lost`). */
+  lost?: string;
 }
 
 const SIGN_SCRATCH = new Float32Array(FILTER_MASK_WIDTH * 2);
@@ -135,6 +137,8 @@ const DATA_SLICE_ROWS = 262_144;
 /** Figure mesh bytes sent in one frame at most, as `GpuFigures` writes them; less while playback starts. */
 const MESH_BYTES_PER_FRAME = 2 * 1024 * 1024;
 const MESH_BYTES_STARTING = 512 * 1024;
+/** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
+const FRAME_FAILURES_LOST = 30;
 
 function clampU16(v: number): number {
   return v < 0 ? 0 : v > 65535 ? 65535 : (v + 0.5) | 0;
@@ -719,7 +723,37 @@ export class NativeRenderer implements Renderer {
     return filters;
   }
 
+  /**
+   * Why the viewport can no longer draw, or null: its own word (a lost GPU device, its thread
+   * gone), or `viewport_frame` failing frame after frame. The engine then hands everything to
+   * the web engine (`Engine.recoverRenderer`), and this renderer sends nothing more.
+   */
+  get lost(): string | null {
+    return this.snap.lost ?? this.failed;
+  }
+
+  /** `viewport_frame` calls in a row that failed or found no viewport, and the last one's error. */
+  private failures = 0;
+  private failed: string | null = null;
+
+  private frameAnswered(s: unknown, err: unknown): void {
+    if (typeof s === 'string' && s) {
+      this.failures = 0;
+      return;
+    }
+    this.failures++;
+    // About half a second of frames: one call failing is a hiccup, a run of them a viewport gone.
+    if (this.failures >= FRAME_FAILURES_LOST && !this.failed) this.failed = `viewport_frame failed ${this.failures} times in a row${err ? `: ${err instanceof Error ? err.message : String(err)}` : ' (no viewport)'}`;
+  }
+
+  /** Test hook (`Engine.simulateDeviceLoss`; the app takes it only with HEAT3D_VIEWPORT_TEST=1): the viewport's GPU device destroyed. */
+  simulateDeviceLoss(kind: 'device' | 'panic' = 'device'): void {
+    void this.invoke('viewport_test_lose', { kind }).catch((e: unknown) => console.warn('native viewport: test hook', e));
+  }
+
   render(params: FrameParams): FrameResult {
+    // Lost: nothing more goes to it (the engine swaps the renderer before the next frame).
+    if (this.lost) return { gpuMs: null };
     // A frame that drew the scene was dropped (too many in flight): the next one draws it, or the
     // viewport would composite the old scene until the view next changes. A composite-only frame's
     // plan is empty and its blend keeps the heat as it is, so drawing it does not change the heat.
@@ -871,10 +905,11 @@ export class NativeRenderer implements Renderer {
       const t0 = performance.now();
       void this.invoke('viewport_frame', w.view().slice())
         .then((s) => {
+          this.frameAnswered(s, null);
           if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
           this.gpuMs = performance.now() - t0;
         })
-        .catch(() => {})
+        .catch((e: unknown) => this.frameAnswered(null, e))
         .finally(() => this.inFlight--);
       this.sceneOwed = false;
       this.heatOwed = false;

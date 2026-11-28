@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Tato GPU/ovladač neumí vykreslovat do textur s plovoucí čárkou (chybí {extension}), které vyžaduje akumulační buffer tepla.",
   "render.webgl2.textureTooSmall": "{limit} je {size}; potřeba je alespoň {needed}.",
   "render.webgpu.noAdapter": "Nebyl vrácen žádný adaptér {api}.",
-  "render.webgpu.noContext": "Nepodařilo se získat kontext plátna {api}."
+  "render.webgpu.noContext": "Nepodařilo se získat kontext plátna {api}.",
+  "render.backend.recoveredNative": "Nativní zobrazení narazilo na grafickou chybu, takže převzalo běžné zobrazení. Tvoje data jsou pořád tady. Restartuj aplikaci, abys nativní zobrazení zkusil znovu.",
+  "render.backend.recovered": "Grafická karta narazila na chybu, takže se zobrazení spustilo znovu. Tvoje data jsou pořád tady.",
+  "render.backend.recoverFailed": "Grafická karta narazila na chybu a zobrazení se nepodařilo znovu spustit. Restartuj prosím aplikaci."
 }

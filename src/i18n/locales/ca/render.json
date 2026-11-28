@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Aquesta GPU o controlador no pot renderitzar a textures de coma flotant (falta {extension}), i el buffer d'acumulació de calor les necessita.",
   "render.webgl2.textureTooSmall": "{limit} és {size}; cal com a mínim {needed}.",
   "render.webgpu.noAdapter": "No s'ha obtingut cap adaptador {api}.",
-  "render.webgpu.noContext": "No s'ha pogut obtenir un context de llenç {api}."
+  "render.webgpu.noContext": "No s'ha pogut obtenir un context de llenç {api}.",
+  "render.backend.recoveredNative": "La vista nativa ha tingut un error gràfic, així que la vista normal n’ha pres el relleu. Les teves dades encara hi són. Reinicia l’app per tornar a provar la vista nativa.",
+  "render.backend.recovered": "La targeta gràfica ha tingut un error, així que la vista s’ha reiniciat. Les teves dades encara hi són.",
+  "render.backend.recoverFailed": "La targeta gràfica ha tingut un error i la vista no s’ha pogut reiniciar. Reinicia l’app, si us plau."
 }

@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Dan il-GPU/driver ma jistax jirrendja għal textures float ({extension} nieqes), li huma meħtieġa mill-buffer tal-akkumulazzjoni tas-sħana.",
   "render.webgl2.textureTooSmall": "{limit} huwa {size}; hemm bżonn mill-inqas {needed}.",
   "render.webgpu.noAdapter": "Ma ġie rritornat ebda adapter {api}.",
-  "render.webgpu.noContext": "Ma setax jinkiseb kuntest tal-canvas {api}."
+  "render.webgpu.noContext": "Ma setax jinkiseb kuntest tal-canvas {api}.",
+  "render.backend.recoveredNative": "Il-veduta nattiva kellha żball grafiku, għalhekk ħadet postha l-veduta normali. Id-data tiegħek għadha hawn. Erġa’ ibda l-app biex terġa’ tipprova l-veduta nattiva.",
+  "render.backend.recovered": "Il-karta grafika kellha żball, għalhekk il-veduta reġgħet bdiet. Id-data tiegħek għadha hawn.",
+  "render.backend.recoverFailed": "Il-karta grafika kellha żball u l-veduta ma setgħetx terġa’ tibda. Jekk jogħġbok erġa’ ibda l-app."
 }

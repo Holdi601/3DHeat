@@ -1244,3 +1244,39 @@ fn draws_world_heat_offscreen() {
     let error = pollster::block_on(scope.pop());
     assert!(error.is_none(), "validation error: {error:?}");
 }
+
+/// The runtime safety net: a lost device is said in `Renderer::lost` (the viewport then stops
+/// drawing and the page's web engine takes over), and a snapshot marked lost stays so.
+#[test]
+fn says_when_the_device_is_lost() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    assert!(r.lost.lock().is_none());
+    r.device.destroy();
+    for _ in 0..100 {
+        r.poll();
+        if r.lost.lock().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let why = r.lost.lock().clone().expect("the device's loss said");
+    assert!(why.contains("GPU device lost"), "{why}");
+    let snap = parking_lot::Mutex::new(heat3d_viewport::viewport::Snapshot::default());
+    heat3d_viewport::viewport::mark_lost(&snap, &why);
+    heat3d_viewport::viewport::mark_lost(&snap, "later");
+    assert_eq!(snap.lock().json, format!("{{\"lost\":{why:?}}}"));
+}

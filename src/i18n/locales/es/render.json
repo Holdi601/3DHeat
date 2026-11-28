@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Esta GPU o su controlador no puede renderizar en texturas de coma flotante (falta {extension}), algo que necesita el búfer de acumulación de calor.",
   "render.webgl2.textureTooSmall": "{limit} es {size}; se necesita al menos {needed}.",
   "render.webgpu.noAdapter": "No se devolvió ningún adaptador de {api}.",
-  "render.webgpu.noContext": "No se pudo obtener un contexto de lienzo de {api}."
+  "render.webgpu.noContext": "No se pudo obtener un contexto de lienzo de {api}.",
+  "render.backend.recoveredNative": "La vista nativa tuvo un error gráfico, así que la vista normal tomó el relevo. Tus datos siguen aquí. Reinicia la app para volver a probar la vista nativa.",
+  "render.backend.recovered": "La tarjeta gráfica tuvo un error, así que la vista se reinició. Tus datos siguen aquí.",
+  "render.backend.recoverFailed": "La tarjeta gráfica tuvo un error y la vista no pudo reiniciarse. Reinicia la app, por favor."
 }

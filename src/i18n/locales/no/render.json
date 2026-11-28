@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Denne GPU-en/driveren kan ikke rendere til flyttallsteksturer ({extension} mangler), noe varmeakkumuleringsbufferen krever.",
   "render.webgl2.textureTooSmall": "{limit} er {size}; trenger minst {needed}.",
   "render.webgpu.noAdapter": "Ingen {api}-adapter ble returnert.",
-  "render.webgpu.noContext": "Fikk ikke tak i en {api}-lerretskontekst."
+  "render.webgpu.noContext": "Fikk ikke tak i en {api}-lerretskontekst.",
+  "render.backend.recoveredNative": "Den native visningen fikk en grafikkfeil, så den vanlige visningen tok over. Dataene dine er fortsatt her. Start appen på nytt for å prøve den native visningen igjen.",
+  "render.backend.recovered": "Skjermkortet fikk en feil, så visningen ble startet på nytt. Dataene dine er fortsatt her.",
+  "render.backend.recoverFailed": "Skjermkortet fikk en feil, og visningen kunne ikke starte på nytt. Start appen på nytt."
 }

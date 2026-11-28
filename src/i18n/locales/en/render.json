@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "This GPU/driver cannot render to float textures ({extension} missing), which the heat accumulation buffer requires.",
   "render.webgl2.textureTooSmall": "{limit} is {size}; need at least {needed}.",
   "render.webgpu.noAdapter": "No {api} adapter was returned.",
-  "render.webgpu.noContext": "Could not get a {api} canvas context."
+  "render.webgpu.noContext": "Could not get a {api} canvas context.",
+  "render.backend.recoveredNative": "The native viewport hit a graphics error, so the normal view took over. Your data is still here. Restart the app to try the native viewport again.",
+  "render.backend.recovered": "The graphics card hit an error, so the view was started again. Your data is still here.",
+  "render.backend.recoverFailed": "The graphics card hit an error and the view could not start again. Please restart the app."
 }

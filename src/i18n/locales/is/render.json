@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Þetta skjákort/rekill getur ekki teiknað í fleytitöluáferðir ({extension} vantar), sem hitasöfnunarbiðminnið þarfnast.",
   "render.webgl2.textureTooSmall": "{limit} er {size}; þarf að minnsta kosti {needed}.",
   "render.webgpu.noAdapter": "Ekkert {api}-millistykki fékkst.",
-  "render.webgpu.noContext": "Ekki tókst að fá {api}-samhengi fyrir strigann."
+  "render.webgpu.noContext": "Ekki tókst að fá {api}-samhengi fyrir strigann.",
+  "render.backend.recoveredNative": "Innbyggða sýnin lenti í grafíkvillu, svo venjulega sýnin tók við. Gögnin þín eru enn hér. Endurræstu forritið til að prófa innbyggðu sýnina aftur.",
+  "render.backend.recovered": "Skjákortið lenti í villu, svo sýnin var ræst aftur. Gögnin þín eru enn hér.",
+  "render.backend.recoverFailed": "Skjákortið lenti í villu og sýnin gat ekki ræst aftur. Endurræstu forritið."
 }

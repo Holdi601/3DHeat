@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Dës GPU respektiv dësen Dreiwer kann net a Float-Texture renderen ({extension} feelt), wat den Heat-Akkumulatiounsbuffer awer brauch.",
   "render.webgl2.textureTooSmall": "{limit} ass {size}; néideg ass op d’mannst {needed}.",
   "render.webgpu.noAdapter": "Et gouf kee {api}-Adapter zréckginn.",
-  "render.webgpu.noContext": "Konnt kee {api}-Canvas-Kontext kréien."
+  "render.webgpu.noContext": "Konnt kee {api}-Canvas-Kontext kréien.",
+  "render.backend.recoveredNative": "Déi nativ Usiicht hat e Grafikfeeler, dofir huet déi normal Usiicht iwwerholl. Deng Donnéeë sinn nach do. Start d’App nei, fir déi nativ Usiicht nach eng Kéier ze probéieren.",
+  "render.backend.recovered": "D’Grafikkaart hat e Feeler, dofir gouf d’Usiicht nei gestart. Deng Donnéeë sinn nach do.",
+  "render.backend.recoverFailed": "D’Grafikkaart hat e Feeler an d’Usiicht konnt net nei starten. Start w.e.g. d’App nei."
 }

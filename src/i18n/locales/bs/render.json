@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ovaj GPU/upravljački program ne može renderirati u float teksture (nedostaje {extension}), a to zahtijeva bafer za akumulaciju toplote.",
   "render.webgl2.textureTooSmall": "{limit} iznosi {size}; potrebno je najmanje {needed}.",
   "render.webgpu.noAdapter": "Nije vraćen nijedan {api} adapter.",
-  "render.webgpu.noContext": "Nije moguće dobiti {api} kontekst platna."
+  "render.webgpu.noContext": "Nije moguće dobiti {api} kontekst platna.",
+  "render.backend.recoveredNative": "Izvorni prikaz je naišao na grafičku grešku, pa je preuzeo obični prikaz. Tvoji podaci su još tu. Ponovo pokreni aplikaciju da opet probaš izvorni prikaz.",
+  "render.backend.recovered": "Grafička kartica je naišla na grešku, pa je prikaz ponovo pokrenut. Tvoji podaci su još tu.",
+  "render.backend.recoverFailed": "Grafička kartica je naišla na grešku i prikaz se nije mogao ponovo pokrenuti. Ponovo pokreni aplikaciju."
 }

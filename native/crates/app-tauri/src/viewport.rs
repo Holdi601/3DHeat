@@ -347,6 +347,17 @@ pub fn viewport_snapshot(window: WebviewWindow) -> String {
     with(&window, |v| v.snapshot.lock().json.clone()).unwrap_or_default()
 }
 
+/// Test hook for the runtime safety net (`native/tools/probe-native-fallback.mjs`): "device" destroys
+/// the viewport's GPU device as a driver reset would lose it, "panic" panics its thread. Refused
+/// unless the app was started with `HEAT3D_VIEWPORT_TEST=1`, so nobody reaches it by accident.
+#[tauri::command]
+pub fn viewport_test_lose(window: WebviewWindow, kind: String) -> Result<(), String> {
+    if std::env::var("HEAT3D_VIEWPORT_TEST").as_deref() != Ok("1") {
+        return Err("test hooks are off (HEAT3D_VIEWPORT_TEST=1)".to_owned());
+    }
+    with(&window, |v| v.send(Msg::TestLose(kind))).ok_or_else(|| "no viewport".to_owned())
+}
+
 /// Present intervals and CPU times since the last call (the parity probe).
 #[tauri::command]
 pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {

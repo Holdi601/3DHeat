@@ -29,11 +29,13 @@ export interface RendererCreation {
 export async function createRenderer(
   canvas: HTMLCanvasElement,
   preference: BackendPreference = 'auto',
+  /** `web`: the web engine only - the native viewport failed while running (`Engine.recoverRenderer`). */
+  options: { web?: boolean } = {},
 ): Promise<RendererCreation> {
   let fallbackReason: string | null = null;
 
   // The native app's viewport (Stage 5, preview), when the setting asks for it; the web engine otherwise.
-  if (preference === 'native' || (preference === 'auto' && nativeViewportWanted())) {
+  if (!options.web && (preference === 'native' || (preference === 'auto' && nativeViewportWanted()))) {
     try {
       const renderer = await NativeRenderer.create(canvas);
       return { renderer, backend: 'native', fallbackReason: null };

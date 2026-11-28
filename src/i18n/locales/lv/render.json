@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Šis GPU/draiveris nevar renderēt peldošā punkta tekstūrās (trūkst {extension}), bet tās vajadzīgas siltuma uzkrāšanas buferim.",
   "render.webgl2.textureTooSmall": "{limit} ir {size}; vajag vismaz {needed}.",
   "render.webgpu.noAdapter": "Netika atgriezts neviens {api} adapteris.",
-  "render.webgpu.noContext": "Neizdevās iegūt {api} audekla kontekstu."
+  "render.webgpu.noContext": "Neizdevās iegūt {api} audekla kontekstu.",
+  "render.backend.recoveredNative": "Vietējais skats saskārās ar grafikas kļūdu, tāpēc parastais skats pārņēma darbu. Tavi dati joprojām ir šeit. Restartē lietotni, lai vēlreiz izmēģinātu vietējo skatu.",
+  "render.backend.recovered": "Videokartei radās kļūda, tāpēc skats tika palaists no jauna. Tavi dati joprojām ir šeit.",
+  "render.backend.recoverFailed": "Videokartei radās kļūda, un skatu neizdevās palaist no jauna. Lūdzu, restartē lietotni."
 }

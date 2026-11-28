@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Šis GPU ar tvarkyklė negali atvaizduoti į slankiojo kablelio tekstūras (trūksta {extension}), o jų reikia šilumos kaupimo buferiui.",
   "render.webgl2.textureTooSmall": "{limit} yra {size}; reikia bent {needed}.",
   "render.webgpu.noAdapter": "Negautas joks {api} adapteris.",
-  "render.webgpu.noContext": "Nepavyko gauti {api} drobės konteksto."
+  "render.webgpu.noContext": "Nepavyko gauti {api} drobės konteksto.",
+  "render.backend.recoveredNative": "Vietinis vaizdas susidūrė su grafikos klaida, todėl darbą perėmė įprastas vaizdas. Tavo duomenys vis dar čia. Paleisk programą iš naujo, kad vėl išbandytum vietinį vaizdą.",
+  "render.backend.recovered": "Vaizdo plokštėje įvyko klaida, todėl vaizdas paleistas iš naujo. Tavo duomenys vis dar čia.",
+  "render.backend.recoverFailed": "Vaizdo plokštėje įvyko klaida ir vaizdo nepavyko paleisti iš naujo. Paleisk programą iš naujo."
 }

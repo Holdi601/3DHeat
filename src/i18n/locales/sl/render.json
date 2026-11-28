@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ta GPU/gonilnik ne more izrisovati v teksture s plavajočo vejico (manjka {extension}), te pa potrebuje medpomnilnik za seštevanje toplote.",
   "render.webgl2.textureTooSmall": "{limit} je {size}; potrebno je vsaj {needed}.",
   "render.webgpu.noAdapter": "Noben adapter {api} ni bil vrnjen.",
-  "render.webgpu.noContext": "Konteksta platna {api} ni bilo mogoče pridobiti."
+  "render.webgpu.noContext": "Konteksta platna {api} ni bilo mogoče pridobiti.",
+  "render.backend.recoveredNative": "Izvorni pogled je naletel na grafično napako, zato je prevzel običajni pogled. Tvoji podatki so še vedno tukaj. Znova zaženi aplikacijo, da spet poskusiš izvorni pogled.",
+  "render.backend.recovered": "Grafična kartica je naletela na napako, zato se je pogled znova zagnal. Tvoji podatki so še vedno tukaj.",
+  "render.backend.recoverFailed": "Grafična kartica je naletela na napako in pogleda ni bilo mogoče znova zagnati. Znova zaženi aplikacijo."
 }

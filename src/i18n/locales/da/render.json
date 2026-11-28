@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Denne GPU/driver kan ikke rendere til float-teksturer ({extension} mangler), hvilket varmeakkumuleringsbufferen kræver.",
   "render.webgl2.textureTooSmall": "{limit} er {size}; der kræves mindst {needed}.",
   "render.webgpu.noAdapter": "Der blev ikke returneret nogen {api}-adapter.",
-  "render.webgpu.noContext": "Kunne ikke hente en {api}-canvaskontekst."
+  "render.webgpu.noContext": "Kunne ikke hente en {api}-canvaskontekst.",
+  "render.backend.recoveredNative": "Den native visning fik en grafikfejl, så den normale visning tog over. Dine data er her stadig. Genstart appen for at prøve den native visning igen.",
+  "render.backend.recovered": "Grafikkortet fik en fejl, så visningen blev startet igen. Dine data er her stadig.",
+  "render.backend.recoverFailed": "Grafikkortet fik en fejl, og visningen kunne ikke starte igen. Genstart appen."
 }

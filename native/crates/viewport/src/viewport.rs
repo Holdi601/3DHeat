@@ -74,6 +74,9 @@ pub enum Msg {
     VideoCamera { id: u64, cam: crate::MemberCamera, seq: u32, sent_ms: f64 },
     VideoFps(u64, u32),
     VideoClose(u64),
+    /// Test hook (the app's `viewport_test_lose`, only with `HEAT3D_VIEWPORT_TEST=1`): "device"
+    /// destroys the GPU device as a driver reset would lose it, "panic" panics the thread.
+    TestLose(String),
     Stop,
     // Internal: from the loader threads.
     Chunk(u64, GpuChunk),
@@ -91,6 +94,30 @@ pub struct Snapshot {
     pub host_frames: Option<(f32, f32, f32)>,
     /// No room for another member's view (`video.rs`: the fewest views at the smallest pictures still make the host late).
     pub video_saturated: bool,
+    /// The viewport can no longer draw, and why (`mark_lost`).
+    pub lost: Option<String>,
+}
+
+/// The viewport stopped for good (its GPU device lost, its thread panicked or gone): said once in
+/// the log and from then on as the whole snapshot (`{"lost": why}`), which the page reads as the
+/// sign to hand everything to its web engine (`NativeRenderer.lost`).
+pub fn mark_lost(snap: &Mutex<Snapshot>, why: &str) {
+    let mut s = snap.lock();
+    // The first reason stands, except the bare "stopped" a send saw while a panic was unwinding.
+    if s.lost.as_deref().is_some_and(|w| w != THREAD_STOPPED) {
+        return;
+    }
+    crate::note(&format!("viewport: stopped drawing: {why}"));
+    s.json = format!("{{\"lost\":{why:?}}}");
+    s.lost = Some(why.to_owned());
+}
+
+/// Why, when a message found the thread gone (`Viewport::send`).
+const THREAD_STOPPED: &str = "the viewport thread stopped";
+
+/// What a panic said, for `mark_lost`.
+fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".to_owned())
 }
 
 pub struct Viewport {
@@ -193,14 +220,20 @@ impl Viewport {
             surface.configure(&renderer.device, &config);
             let info = format!("{} ({:?}, {:?}, heat {})", renderer.info.name, renderer.info.backend, format, if renderer.heat_precision_f32() { "f32" } else { "f16" });
             let _ = ready_tx.send(Ok(info));
-            run(renderer, surface, config, rx, self_tx, snap);
+            // A panic in a frame stops the viewport, not the app: the page's web engine takes over.
+            let snap2 = snap.clone();
+            if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || run(renderer, surface, config, rx, self_tx, snap))) {
+                mark_lost(&snap2, &format!("the viewport thread panicked: {}", panic_text(p.as_ref())));
+            }
         })?;
         let info = ready_rx.recv().map_err(|_| anyhow::anyhow!("the viewport thread stopped"))??;
         Ok(Self { tx, thread: Some(thread), snapshot, info })
     }
 
     pub fn send(&self, m: Msg) {
-        let _ = self.tx.send(m);
+        if self.tx.send(m).is_err() {
+            mark_lost(&self.snapshot, THREAD_STOPPED);
+        }
     }
 }
 
@@ -244,7 +277,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // When the page last sent frames (any present mode): while it does, members' views are drawn
     // only right after a host frame, as the governor allows, never on their own clock.
     let mut page_drawing_until = std::time::Instant::now();
+    // A lost device draws nothing more and reads nothing back (each call would only log an error):
+    // the thread ends, and the snapshot says why.
+    let lost = |r: &Renderer| r.lost.lock().clone().map(|why| mark_lost(&snap, &why)).is_some();
     loop {
+        if lost(&r) {
+            return;
+        }
         let active = std::time::Instant::now() < active_until;
         let page_drawing = std::time::Instant::now() < page_drawing_until;
         let first = if active {
@@ -475,6 +514,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 Msg::VideoOpen { id, cam, seq, sent_ms, fps, sink } => videos.open(id, cam, seq, sent_ms, fps, sink),
                 Msg::VideoCamera { id, cam, seq, sent_ms } => videos.camera(id, cam, seq, sent_ms),
                 Msg::VideoFps(id, fps) => videos.fps(id, fps),
+                Msg::TestLose(kind) => match kind.as_str() {
+                    "device" => r.device.destroy(),
+                    "panic" => panic!("test: the viewport thread panics"),
+                    _ => {}
+                },
                 Msg::VideoClose(id) => {
                     videos.close(id);
                     if !videos.active() {
@@ -546,6 +590,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             continue;
         }
         dirty = false;
+        if lost(&r) {
+            return;
+        }
         let (frame, view) = match surface.get_current_texture() {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {

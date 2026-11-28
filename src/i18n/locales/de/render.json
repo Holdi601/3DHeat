@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Diese GPU bzw. dieser Treiber kann nicht in Float-Texturen rendern ({extension} fehlt), was der Akkumulationspuffer der Heatmap braucht.",
   "render.webgl2.textureTooSmall": "{limit} ist {size}; nötig sind mindestens {needed}.",
   "render.webgpu.noAdapter": "Es wurde kein {api}-Adapter zurückgegeben.",
-  "render.webgpu.noContext": "Es konnte kein {api}-Canvas-Kontext abgerufen werden."
+  "render.webgpu.noContext": "Es konnte kein {api}-Canvas-Kontext abgerufen werden.",
+  "render.backend.recoveredNative": "Die native Ansicht hatte einen Grafikfehler, deshalb hat die normale Ansicht übernommen. Deine Daten sind noch da. Starte die App neu, um die native Ansicht wieder zu nutzen.",
+  "render.backend.recovered": "Die Grafikkarte hatte einen Fehler, deshalb wurde die Ansicht neu gestartet. Deine Daten sind noch da.",
+  "render.backend.recoverFailed": "Die Grafikkarte hatte einen Fehler und die Ansicht konnte nicht neu starten. Bitte starte die App neu."
 }

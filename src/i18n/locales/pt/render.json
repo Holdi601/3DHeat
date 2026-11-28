@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Esta GPU ou controlador não consegue renderizar para texturas de vírgula flutuante (falta {extension}), algo que o buffer de acumulação de calor exige.",
   "render.webgl2.textureTooSmall": "{limit} é {size}; são necessários pelo menos {needed}.",
   "render.webgpu.noAdapter": "Não foi devolvido nenhum adaptador {api}.",
-  "render.webgpu.noContext": "Não foi possível obter um contexto de canvas {api}."
+  "render.webgpu.noContext": "Não foi possível obter um contexto de canvas {api}.",
+  "render.backend.recoveredNative": "A vista nativa teve um erro gráfico, por isso a vista normal assumiu. Os teus dados continuam aqui. Reinicia a app para voltar a experimentar a vista nativa.",
+  "render.backend.recovered": "A placa gráfica teve um erro, por isso a vista foi reiniciada. Os teus dados continuam aqui.",
+  "render.backend.recoverFailed": "A placa gráfica teve um erro e a vista não conseguiu reiniciar. Reinicia a app, por favor."
 }

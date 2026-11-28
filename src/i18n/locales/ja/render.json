@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "このGPU/ドライバーは浮動小数点テクスチャに描画できません（{extension}がありません）。ヒートの蓄積バッファにはこれが必要です。",
   "render.webgl2.textureTooSmall": "{limit}は{size}です。{needed}以上が必要です。",
   "render.webgpu.noAdapter": "{api}のアダプターが返されませんでした。",
-  "render.webgpu.noContext": "{api}のキャンバスコンテキストを取得できませんでした。"
+  "render.webgpu.noContext": "{api}のキャンバスコンテキストを取得できませんでした。",
+  "render.backend.recoveredNative": "ネイティブ表示でグラフィックのエラーが起きたため、通常の表示に切り替えました。データはそのまま残っています。ネイティブ表示をもう一度使うには、アプリを再起動してください。",
+  "render.backend.recovered": "グラフィックカードでエラーが起きたため、表示を再起動しました。データはそのまま残っています。",
+  "render.backend.recoverFailed": "グラフィックカードでエラーが起き、表示を再起動できませんでした。アプリを再起動してください。"
 }

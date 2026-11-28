@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ez a GPU/illesztőprogram nem tud lebegőpontos textúrákba renderelni (hiányzik: {extension}), pedig a hőt összegző puffernek erre szüksége van.",
   "render.webgl2.textureTooSmall": "{limit} értéke {size}; legalább {needed} kell.",
   "render.webgpu.noAdapter": "Nem érkezett {api}-adapter.",
-  "render.webgpu.noContext": "Nem sikerült {api}-vászonkontextust létrehozni."
+  "render.webgpu.noContext": "Nem sikerült {api}-vászonkontextust létrehozni.",
+  "render.backend.recoveredNative": "A natív nézet grafikus hibába ütközött, ezért a normál nézet vette át a helyét. Az adataid még megvannak. Indítsd újra az alkalmazást, hogy újra kipróbáld a natív nézetet.",
+  "render.backend.recovered": "A videokártya hibába ütközött, ezért a nézet újraindult. Az adataid még megvannak.",
+  "render.backend.recoverFailed": "A videokártya hibába ütközött, és a nézet nem tudott újraindulni. Kérlek, indítsd újra az alkalmazást."
 }

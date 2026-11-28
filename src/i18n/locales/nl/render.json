@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Deze GPU/driver kan niet naar float-texturen renderen ({extension} ontbreekt), terwijl de buffer waarin de warmte wordt opgeteld dat vereist.",
   "render.webgl2.textureTooSmall": "{limit} is {size}; minstens {needed} nodig.",
   "render.webgpu.noAdapter": "Er werd geen {api}-adapter teruggegeven.",
-  "render.webgpu.noContext": "Kon geen {api}-canvascontext krijgen."
+  "render.webgpu.noContext": "Kon geen {api}-canvascontext krijgen.",
+  "render.backend.recoveredNative": "De native weergave kreeg een grafische fout, dus de normale weergave heeft het overgenomen. Je gegevens zijn er nog. Start de app opnieuw om de native weergave weer te proberen.",
+  "render.backend.recovered": "De videokaart kreeg een fout, dus de weergave is opnieuw gestart. Je gegevens zijn er nog.",
+  "render.backend.recoverFailed": "De videokaart kreeg een fout en de weergave kon niet opnieuw starten. Start de app opnieuw."
 }

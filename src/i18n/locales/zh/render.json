@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "此 GPU/驱动无法渲染到浮点纹理（缺少 {extension}），而热度累积缓冲区需要该功能。",
   "render.webgl2.textureTooSmall": "{limit} 为 {size}；至少需要 {needed}。",
   "render.webgpu.noAdapter": "未返回任何 {api} 适配器。",
-  "render.webgpu.noContext": "无法获取 {api} 画布上下文。"
+  "render.webgpu.noContext": "无法获取 {api} 画布上下文。",
+  "render.backend.recoveredNative": "原生视图出现图形错误，已改用普通视图。你的数据都还在。重启应用即可再次尝试原生视图。",
+  "render.backend.recovered": "显卡出现错误，视图已重新启动。你的数据都还在。",
+  "render.backend.recoverFailed": "显卡出现错误，视图无法重新启动。请重启应用。"
 }

@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ce GPU ou ce pilote ne peut pas faire le rendu dans des textures flottantes ({extension} manquante), ce qu’exige le tampon d’accumulation de chaleur.",
   "render.webgl2.textureTooSmall": "{limit} vaut {size} ; il faut au moins {needed}.",
   "render.webgpu.noAdapter": "Aucun adaptateur {api} n’a été renvoyé.",
-  "render.webgpu.noContext": "Impossible d’obtenir un contexte de canevas {api}."
+  "render.webgpu.noContext": "Impossible d’obtenir un contexte de canevas {api}.",
+  "render.backend.recoveredNative": "La vue native a rencontré une erreur graphique, la vue normale a donc pris le relais. Vos données sont toujours là. Redémarrez l’application pour réessayer la vue native.",
+  "render.backend.recovered": "La carte graphique a rencontré une erreur, la vue a donc été relancée. Vos données sont toujours là.",
+  "render.backend.recoverFailed": "La carte graphique a rencontré une erreur et la vue n’a pas pu redémarrer. Veuillez redémarrer l’application."
 }

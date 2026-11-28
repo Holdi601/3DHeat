@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Questa GPU o questo driver non può renderizzare su texture float (manca {extension}), cosa richiesta dal buffer di accumulo del calore.",
   "render.webgl2.textureTooSmall": "{limit} è {size}; serve almeno {needed}.",
   "render.webgpu.noAdapter": "Non è stato restituito alcun adattatore {api}.",
-  "render.webgpu.noContext": "Impossibile ottenere un contesto canvas {api}."
+  "render.webgpu.noContext": "Impossibile ottenere un contesto canvas {api}.",
+  "render.backend.recoveredNative": "La vista nativa ha avuto un errore grafico, quindi è subentrata la vista normale. I tuoi dati sono ancora qui. Riavvia l’app per riprovare la vista nativa.",
+  "render.backend.recovered": "La scheda grafica ha avuto un errore, quindi la vista è stata riavviata. I tuoi dati sono ancora qui.",
+  "render.backend.recoverFailed": "La scheda grafica ha avuto un errore e la vista non è riuscita a ripartire. Riavvia l’app, per favore."
 }

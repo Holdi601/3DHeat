@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Tento GPU/ovládač nevie renderovať do textúr s plávajúcou desatinnou čiarkou (chýba {extension}), ktoré potrebuje akumulačný buffer tepla.",
   "render.webgl2.textureTooSmall": "{limit} je {size}; potrebné je aspoň {needed}.",
   "render.webgpu.noAdapter": "Nevrátil sa žiadny adaptér {api}.",
-  "render.webgpu.noContext": "Nepodarilo sa získať kontext plátna {api}."
+  "render.webgpu.noContext": "Nepodarilo sa získať kontext plátna {api}.",
+  "render.backend.recoveredNative": "Natívne zobrazenie narazilo na grafickú chybu, takže ho prevzalo bežné zobrazenie. Tvoje dáta sú stále tu. Reštartuj aplikáciu, ak chceš natívne zobrazenie skúsiť znova.",
+  "render.backend.recovered": "Grafická karta narazila na chybu, takže sa zobrazenie spustilo znova. Tvoje dáta sú stále tu.",
+  "render.backend.recoverFailed": "Grafická karta narazila na chybu a zobrazenie sa nepodarilo znova spustiť. Reštartuj prosím aplikáciu."
 }

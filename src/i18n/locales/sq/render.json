@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Kjo GPU/ky drejtues nuk mund të renderojë në tekstura float (mungon {extension}), që i nevojiten buferit të akumulimit të nxehtësisë.",
   "render.webgl2.textureTooSmall": "{limit} është {size}; nevojitet të paktën {needed}.",
   "render.webgpu.noAdapter": "Nuk u kthye asnjë përshtatës {api}.",
-  "render.webgpu.noContext": "Nuk u mor dot kontekst kanavaci {api}."
+  "render.webgpu.noContext": "Nuk u mor dot kontekst kanavaci {api}.",
+  "render.backend.recoveredNative": "Pamja vendase pati një gabim grafik, ndaj e mori përsipër pamja e zakonshme. Të dhënat e tua janë ende këtu. Rinise aplikacionin për ta provuar sërish pamjen vendase.",
+  "render.backend.recovered": "Karta grafike pati një gabim, ndaj pamja u rinis. Të dhënat e tua janë ende këtu.",
+  "render.backend.recoverFailed": "Karta grafike pati një gabim dhe pamja nuk mundi të riniset. Të lutem rinise aplikacionin."
 }

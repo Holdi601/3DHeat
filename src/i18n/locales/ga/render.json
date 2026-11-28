@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ní féidir leis an GPU/tiománaí seo rindreáil chuig uigeachtaí snámhphointe ({extension} ar iarraidh), rud atá riachtanach do mhaolán carnaithe an teasa.",
   "render.webgl2.textureTooSmall": "Is é {size} luach {limit}; teastaíonn {needed} ar a laghad.",
   "render.webgpu.noAdapter": "Níor tugadh aon chuibheoir {api} ar ais.",
-  "render.webgpu.noContext": "Níorbh fhéidir comhthéacs canbháis {api} a fháil."
+  "render.webgpu.noContext": "Níorbh fhéidir comhthéacs canbháis {api} a fháil.",
+  "render.backend.recoveredNative": "Bhí earráid ghrafaice ag an amharc dúchais, mar sin ghlac an gnáthamharc a áit. Tá do shonraí fós anseo. Atosaigh an aip chun an t-amharc dúchais a thriail arís.",
+  "render.backend.recovered": "Bhí earráid ag an gcárta grafaice, mar sin atosaíodh an t-amharc. Tá do shonraí fós anseo.",
+  "render.backend.recoverFailed": "Bhí earráid ag an gcárta grafaice agus níorbh fhéidir an t-amharc a atosú. Atosaigh an aip, le do thoil."
 }

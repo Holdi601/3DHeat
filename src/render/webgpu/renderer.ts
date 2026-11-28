@@ -701,9 +701,13 @@ export class WebgpuRenderer implements Renderer {
 
     // Nothing else says so: a lost device goes on answering every call and draws nothing,
     // and the page keeps its last picture at a perfect frame rate.
+    // Said as `lost`, so the engine moves everything to a fresh device (`Engine.recoverRenderer`);
+    // not when the device went because this renderer was let go (`dispose`).
     void device.lost.then((info) => {
+      if (this.disposed) return;
       // eslint-disable-next-line no-console
       console.error(`WebGPU device lost (${info.reason}): ${info.message}`);
+      this.lost = `WebGPU device lost (${info.reason})${info.message ? `: ${info.message}` : ''}`;
     });
 
     this.blockBuffer = device.createBuffer({
@@ -2561,6 +2565,13 @@ export class WebgpuRenderer implements Renderer {
   private tracksMaking: Promise<void> | null = null;
   private tracksFailed = false;
   private disposed = false;
+  /** Why the device is gone (`Renderer.lost`), null while it is not. */
+  lost: string | null = null;
+
+  /** Test hook (`Engine.simulateDeviceLoss`): the device destroyed, as a driver reset would lose it. */
+  simulateDeviceLoss(): void {
+    this.device.destroy();
+  }
 
   gpuTracksReady(): boolean {
     if (this.tracks) return true;

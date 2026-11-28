@@ -56,6 +56,7 @@ fn main() {
                 "viewport_read_heat",
                 "viewport_probe",
                 "viewport_snapshot",
+                "viewport_test_lose",
                 "viewport_mesh",
                 "viewport_glyphs",
                 "viewport_tracks",

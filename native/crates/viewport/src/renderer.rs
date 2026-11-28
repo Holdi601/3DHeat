@@ -280,6 +280,8 @@ pub struct Renderer {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub info: wgpu::AdapterInfo,
+    /// Set (with why) when the device is lost: the viewport stops drawing and the page's web engine takes over (`viewport.rs` `mark_lost`).
+    pub lost: Arc<parking_lot::Mutex<Option<String>>>,
     pub out_format: wgpu::TextureFormat,
     heat_f32: bool,
     ring: Ring,
@@ -488,6 +490,14 @@ impl Renderer {
             ..Default::default()
         }))?;
         device.on_uncaptured_error(Arc::new(|e| crate::note(&format!("viewport: GPU error: {e:?}"))));
+        let lost = Arc::new(parking_lot::Mutex::new(None::<String>));
+        {
+            let lost = lost.clone();
+            device.set_device_lost_callback(move |reason, message| {
+                crate::note(&format!("viewport: GPU device lost ({reason:?}): {message}"));
+                lost.lock().get_or_insert_with(|| format!("GPU device lost ({reason:?}){}", if message.is_empty() { String::new() } else { format!(": {message}") }));
+            });
+        }
         let heat_format = if heat_f32 { wgpu::TextureFormat::R32Float } else { wgpu::TextureFormat::R16Float };
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -643,6 +653,7 @@ impl Renderer {
             device,
             queue,
             info,
+            lost,
             out_format,
             heat_f32,
             ring,

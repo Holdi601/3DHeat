@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Ovaj GPU/upravljački program ne može renderirati u float teksture (nedostaje {extension}), a to zahtijeva međuspremnik za zbrajanje topline.",
   "render.webgl2.textureTooSmall": "{limit} iznosi {size}; potrebno je najmanje {needed}.",
   "render.webgpu.noAdapter": "Nije vraćen nijedan {api} adapter.",
-  "render.webgpu.noContext": "Nije moguće dobiti {api} kontekst platna."
+  "render.webgpu.noContext": "Nije moguće dobiti {api} kontekst platna.",
+  "render.backend.recoveredNative": "Izvorni prikaz naišao je na grafičku pogrešku, pa je preuzeo uobičajeni prikaz. Tvoji podaci su još tu. Ponovno pokreni aplikaciju da opet isprobaš izvorni prikaz.",
+  "render.backend.recovered": "Grafička kartica naišla je na pogrešku, pa je prikaz ponovno pokrenut. Tvoji podaci su još tu.",
+  "render.backend.recoverFailed": "Grafička kartica naišla je na pogrešku i prikaz se nije mogao ponovno pokrenuti. Ponovno pokreni aplikaciju."
 }

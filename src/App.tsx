@@ -346,6 +346,9 @@ export function App() {
     const preference: BackendPreference =
       forced === 'webgl2' || forced === 'webgpu' || forced === 'native' ? forced : 'auto';
 
+    // The runtime safety net (`Engine.recoverRenderer`): said in plain words, long enough to read.
+    e.onRendererRecovered = (ok, from) =>
+      toast(t(ok ? (from === 'native' ? 'render.backend.recoveredNative' : 'render.backend.recovered') : 'render.backend.recoverFailed'), ok ? 'info' : 'bad', 12_000);
     void e.init(preference).then(() => {
       if (cancelled) return;
       if (e.initError) {

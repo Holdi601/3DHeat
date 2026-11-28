@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "이 GPU/드라이버는 float 텍스처에 렌더링할 수 없습니다({extension} 없음). 히트 누적 버퍼에는 이것이 필요합니다.",
   "render.webgl2.textureTooSmall": "{limit}이(가) {size}입니다. 최소 {needed}이(가) 필요합니다.",
   "render.webgpu.noAdapter": "{api} 어댑터를 받지 못했습니다.",
-  "render.webgpu.noContext": "{api} 캔버스 컨텍스트를 가져올 수 없습니다."
+  "render.webgpu.noContext": "{api} 캔버스 컨텍스트를 가져올 수 없습니다.",
+  "render.backend.recoveredNative": "네이티브 보기에서 그래픽 오류가 나서 일반 보기로 바꿨어요. 데이터는 그대로 있어요. 네이티브 보기를 다시 쓰려면 앱을 다시 시작하세요.",
+  "render.backend.recovered": "그래픽 카드에서 오류가 나서 보기를 다시 시작했어요. 데이터는 그대로 있어요.",
+  "render.backend.recoverFailed": "그래픽 카드에서 오류가 나서 보기를 다시 시작할 수 없었어요. 앱을 다시 시작해 주세요."
 }

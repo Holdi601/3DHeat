@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Den här GPU:n/drivrutinen kan inte rendera till flyttalstexturer ({extension} saknas), vilket värmeackumuleringsbufferten kräver.",
   "render.webgl2.textureTooSmall": "{limit} är {size}; minst {needed} krävs.",
   "render.webgpu.noAdapter": "Ingen {api}-adapter returnerades.",
-  "render.webgpu.noContext": "Kunde inte hämta en {api}-canvaskontext."
+  "render.webgpu.noContext": "Kunde inte hämta en {api}-canvaskontext.",
+  "render.backend.recoveredNative": "Den inbyggda vyn fick ett grafikfel, så den vanliga vyn tog över. Dina data finns kvar. Starta om appen för att prova den inbyggda vyn igen.",
+  "render.backend.recovered": "Grafikkortet fick ett fel, så vyn startades om. Dina data finns kvar.",
+  "render.backend.recoverFailed": "Grafikkortet fick ett fel och vyn kunde inte starta igen. Starta om appen."
 }

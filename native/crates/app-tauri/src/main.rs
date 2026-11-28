@@ -195,6 +195,7 @@ fn main() {
             viewport::viewport_read_heat,
             viewport::viewport_probe,
             viewport::viewport_snapshot,
+            viewport::viewport_test_lose,
             viewport::viewport_mesh,
             viewport::viewport_glyphs,
             viewport::viewport_tracks,

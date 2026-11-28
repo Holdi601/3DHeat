@@ -25,5 +25,8 @@
   "render.webgl2.noFloatTargets": "Tämä näytönohjain tai ajuri ei pysty renderöimään liukulukutekstuureihin ({extension} puuttuu), mitä lämmön kertymäpuskuri vaatii.",
   "render.webgl2.textureTooSmall": "{limit} on {size}; tarvitaan vähintään {needed}.",
   "render.webgpu.noAdapter": "{api}-sovitinta ei saatu.",
-  "render.webgpu.noContext": "{api}-piirtoalustan kontekstia ei saatu."
+  "render.webgpu.noContext": "{api}-piirtoalustan kontekstia ei saatu.",
+  "render.backend.recoveredNative": "Natiivinäkymässä tapahtui grafiikkavirhe, joten tavallinen näkymä otti sen paikan. Tietosi ovat yhä tallessa. Käynnistä sovellus uudelleen kokeillaksesi natiivinäkymää taas.",
+  "render.backend.recovered": "Näytönohjaimessa tapahtui virhe, joten näkymä käynnistettiin uudelleen. Tietosi ovat yhä tallessa.",
+  "render.backend.recoverFailed": "Näytönohjaimessa tapahtui virhe, eikä näkymä voinut käynnistyä uudelleen. Käynnistä sovellus uudelleen."
 }

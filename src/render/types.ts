@@ -941,6 +941,12 @@ export interface Renderer {
   readonly rangesPending?: boolean;
   render(params: FrameParams): FrameResult;
   dispose(): void;
+  /**
+   * Why this renderer can no longer draw (its GPU device was lost, the native
+   * viewport stopped), or null while it can; absent: never says. The engine
+   * then hands everything to a fresh web renderer (`Engine.recoverRenderer`).
+   */
+  readonly lost?: string | null;
   /** GPU memory ceiling for row data, in bytes. */
   gpuBudgetBytes: number;
   /**

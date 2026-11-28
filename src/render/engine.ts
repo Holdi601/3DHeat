@@ -1147,6 +1147,7 @@ export class Engine {
    * renderer fails.
    */
   async init(preference: BackendPreference = 'auto'): Promise<void> {
+    this.backendPreference = preference;
     try {
       const created = await createRenderer(this.canvas, preference);
       if (this.disposed) {
@@ -1162,6 +1163,114 @@ export class Engine {
     } catch (err) {
       this.initError = err instanceof Error ? err.message : String(err);
     }
+  }
+
+  /** The backend asked for at `init`, kept for a renderer made again (`recoverRenderer`). */
+  private backendPreference: BackendPreference = 'auto';
+  /** A renderer is being made in place of one that was lost (`recoverRenderer`). */
+  private recovering = false;
+  /**
+   * A fresh renderer took over (`recoverRenderer`): 2, the next frame says the rows go up again
+   * (painted before the upload holds the thread, as a load's announcement is); 1, that frame
+   * hands it everything the old one had (`rebindRenderer`); 0, nothing owed.
+   */
+  private rebind = 0;
+  /** Fires once a lost renderer was replaced (`ok`) or could not be (the app shows a notice). */
+  onRendererRecovered: ((ok: boolean, from: BackendKind, to: BackendKind | null, reason: string) => void) | null = null;
+
+  /**
+   * The runtime safety net: the renderer can no longer draw (the native viewport's GPU device
+   * was lost or its thread stopped, or the web's WebGPU device was lost), so a web renderer -
+   * WebGPU, else WebGL2 - takes over on the same canvas without a reload. The data, the level,
+   * the view and every setting stay as they are; the next frame sends them to the new renderer
+   * (`rebindRenderer`). Never a way around the native viewport: only a technical error gets here.
+   */
+  private async recoverRenderer(reason: string): Promise<void> {
+    const old = this.renderer;
+    if (this.recovering || this.disposed || !old) return;
+    this.recovering = true;
+    const from = old.kind;
+    // eslint-disable-next-line no-console
+    console.error(`3DHeat: the ${from} renderer stopped (${reason}); the web engine takes over`);
+    this.stop();
+    this.renderer = null;
+    try {
+      old.dispose();
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('3DHeat: the lost renderer did not let go cleanly', err);
+    }
+    let to: BackendKind | null = null;
+    try {
+      // A lost native viewport: the web engine (its preference may have been 'native'). A lost WebGPU device: a fresh one, else WebGL2.
+      const created = await createRenderer(this.canvas, this.backendPreference === 'webgl2' ? 'webgl2' : 'auto', { web: true });
+      if (this.disposed) {
+        created.renderer.dispose();
+        return;
+      }
+      this.renderer = created.renderer;
+      to = created.backend;
+      this.backendFallbackReason = reason;
+      this.live.backend = created.backend;
+      this.live.gpuName = created.renderer.gpuName;
+      useStore.getState().reportStats({ backend: created.backend });
+      this.rebind = 2;
+      this.start();
+      this.invalidate(2);
+    } catch (err) {
+      this.initError = err instanceof Error ? err.message : String(err);
+      this.live.backend = 'none';
+      // eslint-disable-next-line no-console
+      console.error(`3DHeat: no web renderer could take over: ${this.initError}`);
+    } finally {
+      this.recovering = false;
+    }
+    this.onRendererRecovered?.(to !== null, from, to, reason);
+  }
+
+  /** Test hook (probes, unit tests; nothing in the UI calls it): the renderer's GPU device lost, as a driver reset would. */
+  simulateDeviceLoss(kind?: 'device' | 'panic'): boolean {
+    const r = this.renderer as { simulateDeviceLoss?: (kind?: 'device' | 'panic') => void } | null;
+    if (!r?.simulateDeviceLoss) return false;
+    r.simulateDeviceLoss(kind);
+    return true;
+  }
+
+  /**
+   * A fresh renderer (`recoverRenderer`) gets what the lost one had: the rows, the level, line
+   * heat's routes; every signature that says "already sent" is forgotten, so the frame draws
+   * everything anew. The playhead, the camera and the exposure stay: nothing of this is a new load.
+   */
+  private rebindRenderer(renderer: Renderer, s: ReturnType<typeof snapshot>): void {
+    this.rebind = 0;
+    renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
+    // What changed meanwhile goes by the usual paths below (a new load, another level).
+    if (this.dataset && s.dataset === this.dataset) {
+      renderer.setDataset(this.dataset);
+      useStore.getState().setLoad({ active: false, label: '', fraction: null, rowsSoFar: this.dataset.count, error: null });
+    }
+    this.live.residentRows = renderer.residentRows;
+    this.live.droppedRows = renderer.droppedRows;
+    if (this.level && s.level === this.level) renderer.setLevel(this.level);
+    if (this.lines && s.dataset === this.dataset) renderer.setLines(this.lines, s.lines);
+    this.live.gpuBytes = renderer.gpuBytesUsed;
+    // The world tiles and the bearings go again by the renderer's identity (`tilesRenderer`, `DirectionController.update`).
+    this.filterCache = new WeakMap();
+    this.worldFrames.clear();
+    this.worldWasOn = false;
+    this.worldWasShown = false;
+    this.geometrySig = '';
+    this.windowSig = '';
+    this.compositeSig = '';
+    this.lutSig = '';
+    this.curveSig = '';
+    this.accumFrames = 0;
+    this.accumRowLo = -1;
+    this.accumRowHi = -1;
+    this.wasUploading = false;
+    this.heatTimed = false;
+    this.prevSprites = RAMP_START_SPRITES;
+    this.forceRenderFrames = Math.max(this.forceRenderFrames, 2);
   }
 
   private detachMeasure: (() => void) | null = null;
@@ -3021,6 +3130,11 @@ export class Engine {
   private frame(now: number): void {
     const renderer = this.renderer;
     if (!renderer) return;
+    // The renderer hit a technical error (a lost GPU device, the native viewport gone): the web engine takes over.
+    if (renderer.lost) {
+      void this.recoverRenderer(renderer.lost);
+      return;
+    }
     // The sliced jobs' budget is this frame's (`data/slices.ts`).
     sliceFrame();
     const dtRaw = (now - this.lastNow) / 1000;
@@ -3080,6 +3194,16 @@ export class Engine {
         this.invalidate(2);
       }
     }
+
+    if (this.rebind === 2) {
+      this.rebind = 1;
+      if (this.dataset && s.dataset === this.dataset) {
+        useStore.getState().setLoad({ active: true, label: t('render.engine.uploading', { count: this.dataset.count }), fraction: null, rowsSoFar: this.dataset.count, error: null });
+        this.invalidate(2);
+        return;
+      }
+    }
+    if (this.rebind === 1) this.rebindRenderer(renderer, s);
 
     if (s.dataset !== this.dataset) {
       const prevDataset = this.dataset;
