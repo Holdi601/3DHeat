@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "zastaviť",
   "app.tileHeat.windowLoading": "načítavajú sa riadky v pohľade",
   "app.tileHeat.windowRows": "{rows} riadkov v pohľade nakreslených ako riadky",
-  "app.tileHeat.about": "Každý riadok sa započíta do pyramídy dlaždíc; zďaleka pohľad kreslí hrubé dlaždice, zblízka jemnejšie. Keď priblížiš viac, než majú najjemnejšie dlaždice, riadky terénu v pohľade sa načítajú a nakreslia namiesto nich."
+  "app.tileHeat.about": "Každý riadok sa započíta do pyramídy dlaždíc; zďaleka pohľad kreslí hrubé dlaždice, zblízka jemnejšie. Keď priblížiš viac, než majú najjemnejšie dlaždice, riadky terénu v pohľade sa načítajú a nakreslia namiesto nich.",
+  "app.nativeViewport.setting": "Natívne zobrazenie",
+  "app.nativeViewport.hint": "Kreslí zobrazenie vlastným grafickým jadrom aplikácie pod stránkou, s riadkami priamo z jadra aplikácie, aby veľké dáta zostali plynulé. Vo Windows zapnuté predvolene. Pri chybe grafiky prevezme normálne zobrazenie. Platí po novom načítaní okna.",
+  "app.nativeViewport.reload": "Načítať znova",
+  "app.nativeViewport.active": "Toto okno kreslí natívne zobrazenie."
 }

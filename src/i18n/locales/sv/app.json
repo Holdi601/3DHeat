@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stoppa",
   "app.tileHeat.windowLoading": "läser in raderna i vyn",
   "app.tileHeat.windowRows": "{rows} rader i vyn ritade som rader",
-  "app.tileHeat.about": "Varje rad räknas in i en pyramid av rutor; vyn ritar grova rutor långt bort och finare nära. Zoomar du närmare än de finaste rutorna läses raderna från marken i vyn in och ritas i stället."
+  "app.tileHeat.about": "Varje rad räknas in i en pyramid av rutor; vyn ritar grova rutor långt bort och finare nära. Zoomar du närmare än de finaste rutorna läses raderna från marken i vyn in och ritas i stället.",
+  "app.nativeViewport.setting": "Inbyggd vy",
+  "app.nativeViewport.hint": "Ritar vyn med appens egen grafikmotor under sidan, med raderna direkt från appens kärna, så att stora laddningar förblir jämna. På som standard i Windows. Vid ett grafikfel tar den vanliga vyn över. Gäller när fönstret laddas om.",
+  "app.nativeViewport.reload": "Ladda om nu",
+  "app.nativeViewport.active": "Den inbyggda vyn ritar det här fönstret."
 }

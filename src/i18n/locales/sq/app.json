@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "ndalo",
   "app.tileHeat.windowLoading": "po ngarkohen rreshtat në pamje",
   "app.tileHeat.windowRows": "{rows} rreshta në pamje të vizatuar si rreshta",
-  "app.tileHeat.about": "Çdo rresht numërohet në një piramidë pllakash; pamja vizaton pllaka të trasha larg dhe më të holla afër. Nëse zmadhon më shumë se pllakat më të holla, rreshtat e tokës në pamje ngarkohen dhe vizatohen në vend të tyre."
+  "app.tileHeat.about": "Çdo rresht numërohet në një piramidë pllakash; pamja vizaton pllaka të trasha larg dhe më të holla afër. Nëse zmadhon më shumë se pllakat më të holla, rreshtat e tokës në pamje ngarkohen dhe vizatohen në vend të tyre.",
+  "app.nativeViewport.setting": "Pamje vendase",
+  "app.nativeViewport.hint": "Vizaton pamjen me motorin grafik të vetë aplikacionit poshtë faqes, me rreshtat drejt nga thelbi i aplikacionit, që të dhënat e mëdha të mbeten të rrjedhshme. Aktive si parazgjedhje në Windows. Në rast gabimi grafik, merr përsipër pamja e zakonshme. Vlen kur dritarja ringarkohet.",
+  "app.nativeViewport.reload": "Ringarko tani",
+  "app.nativeViewport.active": "Pamja vendase vizaton këtë dritare."
 }

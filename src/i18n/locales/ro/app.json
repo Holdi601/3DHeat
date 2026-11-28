@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "oprește",
   "app.tileHeat.windowLoading": "se încarcă rândurile din vedere",
   "app.tileHeat.windowRows": "{rows} rânduri din vedere desenate ca rânduri",
-  "app.tileHeat.about": "Fiecare rând e numărat într-o piramidă de dale; vederea desenează dale grosiere departe și mai fine aproape. Dacă mărești mai mult decât cele mai fine dale, rândurile terenului din vedere se încarcă și se desenează în locul lor."
+  "app.tileHeat.about": "Fiecare rând e numărat într-o piramidă de dale; vederea desenează dale grosiere departe și mai fine aproape. Dacă mărești mai mult decât cele mai fine dale, rândurile terenului din vedere se încarcă și se desenează în locul lor.",
+  "app.nativeViewport.setting": "Vizualizare nativă",
+  "app.nativeViewport.hint": "Desenează vizualizarea cu motorul grafic propriu al aplicației sub pagină, cu rândurile luate direct din nucleul aplicației, ca datele mari să rămână fluide. Pornită implicit pe Windows. La o eroare grafică preia vizualizarea normală. Se aplică la reîncărcarea ferestrei.",
+  "app.nativeViewport.reload": "Reîncarcă acum",
+  "app.nativeViewport.active": "Vizualizarea nativă desenează această fereastră."
 }

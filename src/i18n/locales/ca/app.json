@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "atura",
   "app.tileHeat.windowLoading": "carregant les files de la vista",
   "app.tileHeat.windowRows": "{rows} files de la vista dibuixades com a files",
-  "app.tileHeat.about": "Cada fila es compta en una piràmide de rajoles; la vista dibuixa rajoles grosses de lluny i més fines de prop. Si t’hi acostes més que les rajoles més fines, es carreguen i es dibuixen les files del terreny de la vista."
+  "app.tileHeat.about": "Cada fila es compta en una piràmide de rajoles; la vista dibuixa rajoles grosses de lluny i més fines de prop. Si t’hi acostes més que les rajoles més fines, es carreguen i es dibuixen les files del terreny de la vista.",
+  "app.nativeViewport.setting": "Vista nativa",
+  "app.nativeViewport.hint": "Dibuixa la vista amb el motor gràfic propi de l'app sota la pàgina, amb les files preses directament del nucli de l'app, perquè les càrregues grans continuïn fluides. Activada per defecte a Windows. Si hi ha un error gràfic, la vista normal pren el relleu. S'aplica quan la finestra es torna a carregar.",
+  "app.nativeViewport.reload": "Torna a carregar",
+  "app.nativeViewport.active": "La vista nativa dibuixa aquesta finestra."
 }

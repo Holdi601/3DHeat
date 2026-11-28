@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "停止",
   "app.tileHeat.windowLoading": "正在載入視野中的列",
   "app.tileHeat.windowRows": "視野中的 {rows} 列以列繪製",
-  "app.tileHeat.about": "每一列都被統計進圖磚金字塔；遠處畫粗圖磚，近處畫細圖磚。放大到比最細的圖磚還近時，會載入視野中地面的列並改為繪製它們。"
+  "app.tileHeat.about": "每一列都被統計進圖磚金字塔；遠處畫粗圖磚，近處畫細圖磚。放大到比最細的圖磚還近時，會載入視野中地面的列並改為繪製它們。",
+  "app.nativeViewport.setting": "原生視圖",
+  "app.nativeViewport.hint": "在頁面下方用應用程式自己的圖形引擎繪製視圖，資料列直接來自應用程式的核心，大量資料也能保持流暢。在 Windows 上預設開啟。如果出現圖形錯誤，會自動換回一般視圖。視窗重新載入後生效。",
+  "app.nativeViewport.reload": "立即重新載入",
+  "app.nativeViewport.active": "此視窗由原生視圖繪製。"
 }

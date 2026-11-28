@@ -6,6 +6,7 @@
  *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof,surface,volume|none]
  *        [--backends webgpu,native] [--matches 1000] [--units 20] [--screen 1] [--keep <level case>]
  *        [--pagerows <n>: the native run's page keeps at most n rows, the web's all (core per-row data)]
+ *        [--app-budget 1: the tracks load's frames on a store rebuilt under the app's own budget]
  *   node native/tools/probe-native-viewport.mjs --cases tracks,tracks-cpu --matches 1000 --units 20
  *
  * For each load, starts the built app twice - the web engine (WebGPU in the app's
@@ -942,8 +943,10 @@ async function run(rows, backend) {
     }
     // The GPU tracks cases pin the triangle budget, and a store keeps the runs it was sent with: frames
     // on that store drew every unit as a figure, far more triangles than the app's own budget lets
-    // through. The load again as a new dataset, so its store is sized as the app sizes it.
-    if (order.some((c) => TRACK_CASES.includes(c) && c !== 'tracks-cpu')) {
+    // through. --app-budget 1: the load again as a new dataset, so its store is sized as the app
+    // sizes it (a second store is built while the first still lives: at 20k matches that took
+    // WebView2's page down, so it is asked for, not the default).
+    if (arg('app-budget', null) === '1' && order.some((c) => TRACK_CASES.includes(c) && c !== 'tracks-cpu')) {
       await page.evaluate(async () => {
         const useStore = await globalThis.__heat3dNative.store();
         const eng = globalThis.__3dheat_engine;

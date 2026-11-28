@@ -8,7 +8,7 @@ nav_order: 20
 
 3DHeat also runs as a desktop app. It is the same viewer, with every feature of the browser version, in a window of its own. Behind it sits a native core that reads your files with every core of the machine and has the machine's whole memory to work with.
 
-The app is new (Stage 2c of the native version). Today the core reads the files and, for Parquet tables, builds the whole dataset; the heat is drawn by the viewer in the window, from chunks the core packed. A native viewport, where the app draws the view itself, is in preview behind a setting (see [Native viewport (preview)](#native-viewport-preview)).
+The app is new (Stage 2c of the native version). Today the core reads the files and, for Parquet tables, builds the whole dataset; the heat is drawn by the viewer in the window, from chunks the core packed. On Windows the app draws the 3D view itself by default, the native viewport (see [Native viewport](#native-viewport)).
 
 ## System requirements
 
@@ -143,9 +143,9 @@ Moving bytes from the core into the page: about 0.6 GB/s through the app's loopb
 
 What limits a load now: the core's memory (about 40 bytes a row at its peak), and the GPU budget (12 bytes a row of chunks), both of them what the machine has free (see below). The page no longer does.
 
-## Native viewport (preview)
+## Native viewport
 
-Settings > **Native viewport (preview)** lets the app draw the 3D view itself instead of the page. It is off by default, and it applies when the window loads again (the setting offers **Reload now**). On Linux it is built (Wayland: the app draws into a surface of its own below the page) but not tried on a real desktop yet; if it does not start there, the page draws as before.
+Settings > **Native viewport** lets the app draw the 3D view itself instead of the page. It is on by default on Windows (since 2026-11-28: every mode the page's engine draws is drawn natively, and the parity probe finds the same heat and pictures), off by default on Linux, and a change applies when the window loads again (the setting offers **Reload now**). On Linux it is built (Wayland: the app draws into a surface of its own below the page) but not tried on a real desktop yet; if it does not start there, the page draws as before. If the native viewport hits a graphics error while it runs (the device lost, its thread gone), the page's engine takes over at once with the data, view and settings kept, and a notice says so.
 
 With it on, the window has two layers. The app's own renderer draws into the window with the graphics card's native interface (DirectX 12 on Windows, with Vulkan as the fallback; Vulkan on Linux), and the page lies on top of it, transparent where the view is. Every panel, button and label is still the page, and the page still gets every click, drag and key: it moves the camera as before and sends each frame to the app, with the camera, the heat settings, the filters, the time window and the mode in it. The app draws that frame with the very shaders the page's WebGPU engine runs (the same WGSL, compiled by wgpu instead of the browser), so the picture is the same.
 
@@ -167,7 +167,7 @@ What the preview draws:
 - the tactical display (the glow, glowing edges, height lines and the measuring grid read from the depth, scan lines, colour fringes, vignette, grain, fog, tint and the cut's flash: the same screen pass as the web engine) and depth of field
 - large recordings (thousands of units, such as many matches overlaid) placed on the graphics card: their tracks sent to the app once, then every frame one pass places every unit at the playhead and each model is drawn once for all units that use it, with no work per unit on the processor
 
-What it does not draw yet: heat painted on surfaces and heat as a volume cloud. Lines of sight are taken from a model level's ground only: structures, image levels and world tiles do not block them yet. Those parts of the view are missing while the preview is on. The heat under the cursor is read from the viewport.
+Heat painted on surfaces and heat as a volume cloud are drawn too, and lines of sight are taken from the level and its world tiles as on the web. The heat under the cursor is read from the viewport.
 
 Measured on the PC above (`native/tools/probe-native-viewport.mjs`: the same app and the same load, once with the page's WebGPU engine, once with the native viewport), 10 million rows of the synthetic row-ceiling table, while another 3D program shared the graphics card:
 
@@ -225,7 +225,7 @@ Everything lives in `native/`, a Rust workspace:
 | `crates/session` | the multiplayer session server (roles, waiting room, presence, the shared layers' op log); its messages are in `proto/heat3d/session/v1` |
 | `crates/server` | the data API over HTTP and WebSocket, the window's loopback server, and `3dheat serve` (session plus data API, headless) |
 | `crates/app-tauri` | the desktop app (`3DHeat`), a thin layer: the window, loaded from its own loopback server (`/v1` with a key only the window gets), the file handover, and the server embedded |
-| `crates/viewport` | the native viewport (preview): the web engine's WGSL on wgpu (Vulkan, DX12 fallback), fed one packet a frame by the page (`src/render/native/framePacket.ts`) and the rows straight from the core. The shaders and the packet's layout are exported from the TypeScript (`src/render/native/shaderExport.ts`; after a shader change `UPDATE_WGSL=1 npx vitest run src/render/native/shaderExport.test.ts`), and `cargo test -p heat3d-viewport` checks naga compiles every one; its `gpu_smoke` test draws a frame offscreen on whatever GPU there is, and on lavapipe (Mesa's software Vulkan) in the Linux CI job |
+| `crates/viewport` | the native viewport: the web engine's WGSL on wgpu (DX12 then Vulkan on Windows, Vulkan on Linux), fed one packet a frame by the page (`src/render/native/framePacket.ts`) and the rows straight from the core. The shaders and the packet's layout are exported from the TypeScript (`src/render/native/shaderExport.ts`; after a shader change `UPDATE_WGSL=1 npx vitest run src/render/native/shaderExport.test.ts`), and `cargo test -p heat3d-viewport` checks naga compiles every one; its `gpu_smoke` test draws a frame offscreen on whatever GPU there is, and on lavapipe (Mesa's software Vulkan) in the Linux CI job |
 
 `vectors/` holds test inputs both sides are held to: `.3dheat` files read by the TypeScript and the Rust reader (`container/`), and Parquet loads built by the viewer's build and by the core's (`build/`: `node native/vectors/make-build-vectors.mjs` makes the files, `UPDATE_VECTORS=1 npx vitest run src/data/native/buildVectors.test.ts` writes what the viewer builds of them, `cargo test -p heat3d-core --test build_vectors` checks the core against it).
 

@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "waqqaf",
   "app.tileHeat.windowLoading": "qed jitgħabbew ir-ringieli li jidhru",
   "app.tileHeat.windowRows": "{rows} ringiela li jidhru miġbuda bħala ringieli",
-  "app.tileHeat.about": "Kull ringiela tingħadd f’piramida ta’ madum; il-veduta tiġbed madum oħxon mill-bogħod u irqaq mill-qrib. Jekk tersaq eqreb mill-irqaq madum, ir-ringieli tal-art li tidher jitgħabbew u jinġibdu minflokhom."
+  "app.tileHeat.about": "Kull ringiela tingħadd f’piramida ta’ madum; il-veduta tiġbed madum oħxon mill-bogħod u irqaq mill-qrib. Jekk tersaq eqreb mill-irqaq madum, ir-ringieli tal-art li tidher jitgħabbew u jinġibdu minflokhom.",
+  "app.nativeViewport.setting": "Veduta nattiva",
+  "app.nativeViewport.hint": "Tpinġi l-veduta bil-magna grafika tal-app stess taħt il-paġna, bir-ringieli meħuda dritt mill-qalba tal-app, biex tagħbijiet kbar jibqgħu lixxi. Mixgħula awtomatikament fuq Windows. Jekk ikun hemm żball grafiku, tieħu f'idejha l-veduta normali. Tapplika meta t-tieqa terġa' titgħabba.",
+  "app.nativeViewport.reload": "Erġa' għabbi issa",
+  "app.nativeViewport.active": "Il-veduta nattiva qed tpinġi din it-tieqa."
 }

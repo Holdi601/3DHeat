@@ -79,5 +79,9 @@
   "app.tileHeat.stop": "beenden",
   "app.tileHeat.about": "Jede Zeile wird in eine Kachelpyramide gezählt; die Ansicht zeichnet grobe Kacheln in der Ferne und feinere aus der Nähe. Näher herangezoomt als die feinsten Kacheln, werden die Zeilen des Bodens im Bild geladen und stattdessen gezeichnet.",
   "app.tileHeat.windowLoading": "lädt die Zeilen im Bild",
-  "app.tileHeat.windowRows": "{rows} Zeilen im Bild als Zeilen gezeichnet"
+  "app.tileHeat.windowRows": "{rows} Zeilen im Bild als Zeilen gezeichnet",
+  "app.nativeViewport.setting": "Native Ansicht",
+  "app.nativeViewport.hint": "Zeichnet die Ansicht mit der eigenen Grafik-Engine der App unter der Seite, mit den Zeilen direkt aus dem Kern der App, damit große Daten flüssig bleiben. Unter Windows standardmäßig an. Bei einem Grafikfehler übernimmt die normale Ansicht. Gilt, wenn das Fenster neu lädt.",
+  "app.nativeViewport.reload": "Jetzt neu laden",
+  "app.nativeViewport.active": "Die native Ansicht zeichnet dieses Fenster."
 }

@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stöðva",
   "app.tileHeat.windowLoading": "hleður röðunum í sýn",
   "app.tileHeat.windowRows": "{rows} raðir í sýn teiknaðar sem raðir",
-  "app.tileHeat.about": "Hver röð er talin í pýramída af reitum; sýnin teiknar grófa reiti langt í burtu og fínni nálægt. Ef þú þysjar nær en fínustu reitirnir leyfa eru raðir jarðarinnar í sýn hlaðnar og teiknaðar í staðinn."
+  "app.tileHeat.about": "Hver röð er talin í pýramída af reitum; sýnin teiknar grófa reiti langt í burtu og fínni nálægt. Ef þú þysjar nær en fínustu reitirnir leyfa eru raðir jarðarinnar í sýn hlaðnar og teiknaðar í staðinn.",
+  "app.nativeViewport.setting": "Innbyggð sýn",
+  "app.nativeViewport.hint": "Teiknar sýnina með eigin grafíkvél forritsins undir síðunni, með raðirnar beint úr kjarna forritsins, svo stór gögn haldist mjúk. Kveikt sjálfgefið í Windows. Ef grafíkvilla kemur upp tekur venjulega sýnin við. Gildir þegar glugginn hleðst aftur.",
+  "app.nativeViewport.reload": "Endurhlaða núna",
+  "app.nativeViewport.active": "Innbyggða sýnin teiknar þennan glugga."
 }

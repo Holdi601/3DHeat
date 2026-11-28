@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "arrêter",
   "app.tileHeat.windowLoading": "chargement des lignes visibles",
   "app.tileHeat.windowRows": "{rows} lignes visibles dessinées en lignes",
-  "app.tileHeat.about": "Chaque ligne est comptée dans une pyramide de tuiles ; la vue dessine des tuiles grossières au loin et plus fines de près. Zoomé plus près que les tuiles les plus fines, les lignes du terrain visible sont chargées et dessinées à leur place."
+  "app.tileHeat.about": "Chaque ligne est comptée dans une pyramide de tuiles ; la vue dessine des tuiles grossières au loin et plus fines de près. Zoomé plus près que les tuiles les plus fines, les lignes du terrain visible sont chargées et dessinées à leur place.",
+  "app.nativeViewport.setting": "Vue native",
+  "app.nativeViewport.hint": "Dessine la vue avec le moteur graphique de l'application sous la page, avec les lignes prises directement dans le cœur de l'application, pour que les gros chargements restent fluides. Activée par défaut sous Windows. En cas d'erreur graphique, la vue normale prend le relais. S'applique au prochain chargement de la fenêtre.",
+  "app.nativeViewport.reload": "Recharger",
+  "app.nativeViewport.active": "La vue native dessine cette fenêtre."
 }

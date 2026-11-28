@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "zaustavi",
   "app.tileHeat.windowLoading": "učitavaju se redovi u pogledu",
   "app.tileHeat.windowRows": "{rows} redova u pogledu nacrtano kao redovi",
-  "app.tileHeat.about": "Svaki red se broji u piramidu pločica; pogled crta grube pločice izdaleka, a finije izbliza. Kad zumiraš bliže od najfinijih pločica, redovi tla u pogledu se učitaju i nacrtaju umjesto njih."
+  "app.tileHeat.about": "Svaki red se broji u piramidu pločica; pogled crta grube pločice izdaleka, a finije izbliza. Kad zumiraš bliže od najfinijih pločica, redovi tla u pogledu se učitaju i nacrtaju umjesto njih.",
+  "app.nativeViewport.setting": "Izvorni prikaz",
+  "app.nativeViewport.hint": "Crta prikaz vlastitim grafičkim pogonom aplikacije ispod stranice, s redovima direktno iz jezgre aplikacije, da veliki podaci ostanu glatki. Na Windowsu uključeno po zadanom. Kod grafičke greške preuzima obični prikaz. Vrijedi kad se prozor ponovo učita.",
+  "app.nativeViewport.reload": "Ponovo učitaj",
+  "app.nativeViewport.active": "Izvorni prikaz crta ovaj prozor."
 }

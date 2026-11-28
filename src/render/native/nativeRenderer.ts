@@ -77,18 +77,39 @@ function tauri(): Tauri | null {
   return ((globalThis as unknown as { __TAURI_INTERNALS__?: Tauri }).__TAURI_INTERNALS__ ?? null) as Tauri | null;
 }
 
-/** The setting's key; 'on' turns the preview on (read once, at start). */
+/** The setting's key; 'on' or 'off' as the person chose (read once, at start); unset: `nativeViewportDefault`. */
 export const NATIVE_VIEWPORT_KEY = 'heat3d.nativeViewport';
+
+/**
+ * The native viewport's default where the person has not chosen: on in the app on Windows, where every
+ * mode the web engine draws is drawn natively and matches its pictures (the parity probe), loads and
+ * frames faster, and a GPU error hands over to the web engine by itself; off on Linux until the
+ * Wayland glue has run on a real desktop.
+ */
+export function nativeViewportDefault(): boolean {
+  return /Windows/i.test(globalThis.navigator?.userAgent ?? '');
+}
+
+/** Whether the native viewport is on by the setting: the person's choice, else the default. */
+export function nativeViewportSetting(): boolean {
+  try {
+    const v = globalThis.localStorage?.getItem(NATIVE_VIEWPORT_KEY);
+    if (v === 'on' || v === 'off') return v === 'on';
+  } catch {
+    // Storage blocked: the default.
+  }
+  return nativeViewportDefault();
+}
 
 /** Whether this page should draw through the native viewport: in the app, with the setting on (or `?backend=native`). */
 export function nativeViewportWanted(): boolean {
   if (!tauri()) return false;
   try {
     if (new URLSearchParams(globalThis.location?.search ?? '').get('backend') === 'native') return true;
-    return globalThis.localStorage?.getItem(NATIVE_VIEWPORT_KEY) === 'on';
   } catch {
-    return false;
+    // No location: the setting decides.
   }
+  return nativeViewportSetting();
 }
 
 /** Turns the preview on or off; it applies when the page starts again. */

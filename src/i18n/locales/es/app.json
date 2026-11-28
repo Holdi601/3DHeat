@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "parar",
   "app.tileHeat.windowLoading": "cargando las filas de la vista",
   "app.tileHeat.windowRows": "{rows} filas de la vista dibujadas como filas",
-  "app.tileHeat.about": "Cada fila se cuenta en una pirámide de teselas; la vista dibuja teselas gruesas a lo lejos y más finas de cerca. Si te acercas más que las teselas más finas, se cargan y dibujan las filas del terreno a la vista."
+  "app.tileHeat.about": "Cada fila se cuenta en una pirámide de teselas; la vista dibuja teselas gruesas a lo lejos y más finas de cerca. Si te acercas más que las teselas más finas, se cargan y dibujan las filas del terreno a la vista.",
+  "app.nativeViewport.setting": "Vista nativa",
+  "app.nativeViewport.hint": "Dibuja la vista con el motor gráfico propio de la app bajo la página, con las filas tomadas directamente del núcleo de la app, para que las cargas grandes sigan fluidas. Activada por defecto en Windows. Si hay un error gráfico, la vista normal toma el relevo. Se aplica cuando la ventana se vuelve a cargar.",
+  "app.nativeViewport.reload": "Recargar ahora",
+  "app.nativeViewport.active": "La vista nativa dibuja esta ventana."
 }

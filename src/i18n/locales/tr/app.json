@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "durdur",
   "app.tileHeat.windowLoading": "görünen satırlar yükleniyor",
   "app.tileHeat.windowRows": "görünen {rows} satır satır olarak çizildi",
-  "app.tileHeat.about": "Her satır bir karo piramidine sayılır; görünüm uzakta kaba, yakında daha ince karolar çizer. En ince karolardan daha yakına yakınlaştırınca, görünen zeminin satırları yüklenir ve onların yerine çizilir."
+  "app.tileHeat.about": "Her satır bir karo piramidine sayılır; görünüm uzakta kaba, yakında daha ince karolar çizer. En ince karolardan daha yakına yakınlaştırınca, görünen zeminin satırları yüklenir ve onların yerine çizilir.",
+  "app.nativeViewport.setting": "Yerel görünüm",
+  "app.nativeViewport.hint": "Görünümü sayfanın altında uygulamanın kendi grafik motoruyla çizer; satırlar doğrudan uygulamanın çekirdeğinden gelir, böylece büyük veriler akıcı kalır. Windows'ta varsayılan olarak açık. Bir grafik hatasında normal görünüm devralır. Pencere yeniden yüklendiğinde geçerli olur.",
+  "app.nativeViewport.reload": "Şimdi yeniden yükle",
+  "app.nativeViewport.active": "Bu pencereyi yerel görünüm çiziyor."
 }

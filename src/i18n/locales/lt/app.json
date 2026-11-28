@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stabdyti",
   "app.tileHeat.windowLoading": "įkeliamos matomos eilutės",
   "app.tileHeat.windowRows": "{rows} matomų eilučių nupiešta kaip eilutės",
-  "app.tileHeat.about": "Kiekviena eilutė suskaičiuojama į plytelių piramidę; toli vaizdas piešia stambias plyteles, arti – smulkesnes. Priartinus labiau nei smulkiausios plytelės, matomos žemės eilutės įkeliamos ir nupiešiamos vietoj jų."
+  "app.tileHeat.about": "Kiekviena eilutė suskaičiuojama į plytelių piramidę; toli vaizdas piešia stambias plyteles, arti – smulkesnes. Priartinus labiau nei smulkiausios plytelės, matomos žemės eilutės įkeliamos ir nupiešiamos vietoj jų.",
+  "app.nativeViewport.setting": "Vietinis vaizdas",
+  "app.nativeViewport.hint": "Piešia vaizdą programos grafikos varikliu po puslapiu, su eilutėmis tiesiai iš programos branduolio, kad dideli duomenys liktų sklandūs. Windows sistemoje įjungta pagal numatymą. Įvykus grafikos klaidai, perima įprastas vaizdas. Galioja, kai langas įkeliamas iš naujo.",
+  "app.nativeViewport.reload": "Įkelti iš naujo",
+  "app.nativeViewport.active": "Šį langą piešia vietinis vaizdas."
 }

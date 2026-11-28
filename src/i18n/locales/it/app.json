@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "ferma",
   "app.tileHeat.windowLoading": "caricamento delle righe in vista",
   "app.tileHeat.windowRows": "{rows} righe in vista disegnate come righe",
-  "app.tileHeat.about": "Ogni riga viene contata in una piramide di riquadri; la vista disegna riquadri grossi da lontano e più fini da vicino. Se ingrandisci più dei riquadri più fini, le righe del terreno in vista vengono caricate e disegnate al loro posto."
+  "app.tileHeat.about": "Ogni riga viene contata in una piramide di riquadri; la vista disegna riquadri grossi da lontano e più fini da vicino. Se ingrandisci più dei riquadri più fini, le righe del terreno in vista vengono caricate e disegnate al loro posto.",
+  "app.nativeViewport.setting": "Vista nativa",
+  "app.nativeViewport.hint": "Disegna la vista con il motore grafico dell'app sotto la pagina, con le righe prese direttamente dal nucleo dell'app, così i caricamenti grandi restano fluidi. Attiva di default su Windows. Se c'è un errore grafico, subentra la vista normale. Vale quando la finestra si ricarica.",
+  "app.nativeViewport.reload": "Ricarica ora",
+  "app.nativeViewport.active": "La vista nativa disegna questa finestra."
 }

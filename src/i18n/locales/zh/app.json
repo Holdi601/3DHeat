@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "停止",
   "app.tileHeat.windowLoading": "正在载入视野中的行",
   "app.tileHeat.windowRows": "视野中的 {rows} 行以行绘制",
-  "app.tileHeat.about": "每一行都被统计进瓦片金字塔；远处画粗瓦片，近处画细瓦片。放大到比最细的瓦片还近时，会载入视野中地面的行并改为绘制它们。"
+  "app.tileHeat.about": "每一行都被统计进瓦片金字塔；远处画粗瓦片，近处画细瓦片。放大到比最细的瓦片还近时，会载入视野中地面的行并改为绘制它们。",
+  "app.nativeViewport.setting": "原生视图",
+  "app.nativeViewport.hint": "在页面下方用应用自己的图形引擎绘制视图，数据行直接来自应用的核心，大数据也能保持流畅。在 Windows 上默认开启。如果出现图形错误，会自动换回普通视图。窗口重新加载后生效。",
+  "app.nativeViewport.reload": "立即重新加载",
+  "app.nativeViewport.active": "此窗口由原生视图绘制。"
 }

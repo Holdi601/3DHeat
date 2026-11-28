@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stoppen",
   "app.tileHeat.windowLoading": "lued d’Zeilen am Bild",
   "app.tileHeat.windowRows": "{rows} Zeilen am Bild als Zeilen gezeechent",
-  "app.tileHeat.about": "All Zeil gëtt an eng Kachelpyramid gezielt; d’Usiicht zeechent grob Kachelen wäit ewech a méi fein vun no. Méi no gezoomt wéi déi feinste Kachelen, ginn d’Zeilen vum Buedem am Bild geluede an amplaz gezeechent."
+  "app.tileHeat.about": "All Zeil gëtt an eng Kachelpyramid gezielt; d’Usiicht zeechent grob Kachelen wäit ewech a méi fein vun no. Méi no gezoomt wéi déi feinste Kachelen, ginn d’Zeilen vum Buedem am Bild geluede an amplaz gezeechent.",
+  "app.nativeViewport.setting": "Native Usiicht",
+  "app.nativeViewport.hint": "Zeechent d'Usiicht mat der eegener Grafik-Engine vun der App ënner der Säit, mat de Reien direkt aus dem Kär vun der App, sou datt grouss Daten flësseg bleiwen. Ënner Windows standardméisseg un. Bei engem Grafikfeeler iwwerhëlt déi normal Usiicht. Gëllt, wann d'Fënster nei lued.",
+  "app.nativeViewport.reload": "Elo nei lueden",
+  "app.nativeViewport.active": "Déi native Usiicht zeechent dës Fënster."
 }

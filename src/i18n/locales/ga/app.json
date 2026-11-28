@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stop",
   "app.tileHeat.windowLoading": "na rónna san amharc á lódáil",
   "app.tileHeat.windowRows": "{rows} ró san amharc tarraingthe mar rónna",
-  "app.tileHeat.about": "Comhairtear gach ró i bpirimid tíleanna; tarraingíonn an t-amharc tíleanna garbha i bhfad uait agus cinn níos míne gar duit. Má zúmálann tú níos gaire ná na tíleanna is míne, lódáiltear agus tarraingítear rónna na talún san amharc ina n-áit."
+  "app.tileHeat.about": "Comhairtear gach ró i bpirimid tíleanna; tarraingíonn an t-amharc tíleanna garbha i bhfad uait agus cinn níos míne gar duit. Má zúmálann tú níos gaire ná na tíleanna is míne, lódáiltear agus tarraingítear rónna na talún san amharc ina n-áit.",
+  "app.nativeViewport.setting": "Amharc dúchasach",
+  "app.nativeViewport.hint": "Tarraingíonn sé an t-amharc le hinneall grafaice an aip féin faoin leathanach, leis na sraitheanna díreach ó chroí an aip, ionas go bhfanann ualaí móra réidh. Ar siúl de réir réamhshocraithe ar Windows. Má bhíonn earráid grafaice ann, glacann an gnáth-amharc an obair. Bíonn feidhm leis nuair a lódáiltear an fhuinneog arís.",
+  "app.nativeViewport.reload": "Athlódáil anois",
+  "app.nativeViewport.active": "Tarraingíonn an t-amharc dúchasach an fhuinneog seo."
 }

@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stoppen",
   "app.tileHeat.windowLoading": "laadt de rijen in beeld",
   "app.tileHeat.windowRows": "{rows} rijen in beeld als rijen getekend",
-  "app.tileHeat.about": "Elke rij wordt geteld in een piramide van tegels; de weergave tekent grove tegels ver weg en fijnere dichtbij. Zoom je verder in dan de fijnste tegels, dan worden de rijen van de grond in beeld geladen en in plaats daarvan getekend."
+  "app.tileHeat.about": "Elke rij wordt geteld in een piramide van tegels; de weergave tekent grove tegels ver weg en fijnere dichtbij. Zoom je verder in dan de fijnste tegels, dan worden de rijen van de grond in beeld geladen en in plaats daarvan getekend.",
+  "app.nativeViewport.setting": "Native weergave",
+  "app.nativeViewport.hint": "Tekent de weergave met de eigen grafische engine van de app onder de pagina, met de rijen rechtstreeks uit de kern van de app, zodat grote ladingen soepel blijven. Standaard aan op Windows. Bij een grafische fout neemt de normale weergave het over. Geldt wanneer het venster opnieuw laadt.",
+  "app.nativeViewport.reload": "Nu herladen",
+  "app.nativeViewport.active": "De native weergave tekent dit venster."
 }

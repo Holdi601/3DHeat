@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "apturēt",
   "app.tileHeat.windowLoading": "ielādē redzamās rindas",
   "app.tileHeat.windowRows": "{rows} redzamās rindas uzzīmētas kā rindas",
-  "app.tileHeat.about": "Katra rinda tiek saskaitīta flīžu piramīdā; skats tālumā zīmē rupjas flīzes, tuvumā – smalkākas. Pietuvinot vairāk nekā smalkākās flīzes, redzamās zemes rindas tiek ielādētas un uzzīmētas to vietā."
+  "app.tileHeat.about": "Katra rinda tiek saskaitīta flīžu piramīdā; skats tālumā zīmē rupjas flīzes, tuvumā – smalkākas. Pietuvinot vairāk nekā smalkākās flīzes, redzamās zemes rindas tiek ielādētas un uzzīmētas to vietā.",
+  "app.nativeViewport.setting": "Vietējais skats",
+  "app.nativeViewport.hint": "Zīmē skatu ar lietotnes pašas grafikas dzinēju zem lapas, ar rindām tieši no lietotnes kodola, lai lieli dati paliktu plūstoši. Windows ieslēgts pēc noklusējuma. Grafikas kļūdas gadījumā pārņem parastais skats. Darbojas, kad logs tiek ielādēts no jauna.",
+  "app.nativeViewport.reload": "Pārlādēt tagad",
+  "app.nativeViewport.active": "Šo logu zīmē vietējais skats."
 }

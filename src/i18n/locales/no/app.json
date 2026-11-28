@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "stopp",
   "app.tileHeat.windowLoading": "laster radene i visningen",
   "app.tileHeat.windowRows": "{rows} rader i visningen tegnet som rader",
-  "app.tileHeat.about": "Hver rad telles inn i en pyramide av fliser; visningen tegner grove fliser langt unna og finere nær. Zoomer du nærmere enn de fineste flisene, lastes radene fra bakken i visningen og tegnes i stedet."
+  "app.tileHeat.about": "Hver rad telles inn i en pyramide av fliser; visningen tegner grove fliser langt unna og finere nær. Zoomer du nærmere enn de fineste flisene, lastes radene fra bakken i visningen og tegnes i stedet.",
+  "app.nativeViewport.setting": "Innebygd visning",
+  "app.nativeViewport.hint": "Tegner visningen med appens egen grafikkmotor under siden, med radene rett fra appens kjerne, så store lastinger forblir jevne. På som standard i Windows. Ved en grafikkfeil tar den vanlige visningen over. Gjelder når vinduet lastes på nytt.",
+  "app.nativeViewport.reload": "Last inn på nytt nå",
+  "app.nativeViewport.active": "Den innebygde visningen tegner dette vinduet."
 }

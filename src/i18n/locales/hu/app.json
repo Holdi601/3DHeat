@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "leállítás",
   "app.tileHeat.windowLoading": "a látott sorok betöltése",
   "app.tileHeat.windowRows": "{rows} látott sor sorként rajzolva",
-  "app.tileHeat.about": "Minden sort egy csempepiramisba számolunk; a nézet messze durva, közel finomabb csempéket rajzol. Ha a legfinomabb csempéknél közelebb nagyítasz, a látott terület sorai töltődnek be és rajzolódnak helyettük."
+  "app.tileHeat.about": "Minden sort egy csempepiramisba számolunk; a nézet messze durva, közel finomabb csempéket rajzol. Ha a legfinomabb csempéknél közelebb nagyítasz, a látott terület sorai töltődnek be és rajzolódnak helyettük.",
+  "app.nativeViewport.setting": "Natív nézet",
+  "app.nativeViewport.hint": "A nézetet az alkalmazás saját grafikus motorja rajzolja az oldal alá, a sorok közvetlenül az alkalmazás magjából jönnek, így a nagy adatok is gördülékenyek. Windowson alapból be van kapcsolva. Grafikus hibánál a normál nézet veszi át. Az ablak újratöltésekor lép életbe.",
+  "app.nativeViewport.reload": "Újratöltés most",
+  "app.nativeViewport.active": "Ezt az ablakot a natív nézet rajzolja."
 }

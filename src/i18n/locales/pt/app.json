@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "parar",
   "app.tileHeat.windowLoading": "a carregar as linhas à vista",
   "app.tileHeat.windowRows": "{rows} linhas à vista desenhadas como linhas",
-  "app.tileHeat.about": "Cada linha é contada numa pirâmide de mosaicos; a vista desenha mosaicos grossos ao longe e mais finos de perto. Se aproximares mais do que os mosaicos mais finos, as linhas do terreno à vista são carregadas e desenhadas no seu lugar."
+  "app.tileHeat.about": "Cada linha é contada numa pirâmide de mosaicos; a vista desenha mosaicos grossos ao longe e mais finos de perto. Se aproximares mais do que os mosaicos mais finos, as linhas do terreno à vista são carregadas e desenhadas no seu lugar.",
+  "app.nativeViewport.setting": "Vista nativa",
+  "app.nativeViewport.hint": "Desenha a vista com o motor gráfico da própria app por baixo da página, com as linhas tiradas diretamente do núcleo da app, para que cargas grandes continuem fluidas. Ligada por omissão no Windows. Se houver um erro gráfico, a vista normal assume. Aplica-se quando a janela recarregar.",
+  "app.nativeViewport.reload": "Recarregar agora",
+  "app.nativeViewport.active": "A vista nativa desenha esta janela."
 }

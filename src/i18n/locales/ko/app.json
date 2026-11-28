@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "멈추기",
   "app.tileHeat.windowLoading": "보이는 행을 불러오는 중",
   "app.tileHeat.windowRows": "보이는 {rows}개 행을 행으로 그림",
-  "app.tileHeat.about": "모든 행을 타일 피라미드에 셉니다. 멀리는 거친 타일, 가까이는 고운 타일로 그립니다. 가장 고운 타일보다 더 가까이 확대하면 보이는 땅의 행을 불러와 대신 그립니다."
+  "app.tileHeat.about": "모든 행을 타일 피라미드에 셉니다. 멀리는 거친 타일, 가까이는 고운 타일로 그립니다. 가장 고운 타일보다 더 가까이 확대하면 보이는 땅의 행을 불러와 대신 그립니다.",
+  "app.nativeViewport.setting": "네이티브 보기",
+  "app.nativeViewport.hint": "페이지 아래에서 앱 자체 그래픽 엔진으로 화면을 그립니다. 행은 앱의 코어에서 바로 가져오므로 큰 데이터도 부드럽습니다. Windows에서는 기본으로 켜져 있습니다. 그래픽 오류가 나면 일반 보기가 대신 그립니다. 창을 다시 불러오면 적용됩니다.",
+  "app.nativeViewport.reload": "지금 다시 불러오기",
+  "app.nativeViewport.active": "이 창은 네이티브 보기가 그리고 있습니다."
 }

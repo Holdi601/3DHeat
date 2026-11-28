@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "ustavi",
   "app.tileHeat.windowLoading": "nalagajo se vrstice v pogledu",
   "app.tileHeat.windowRows": "{rows} vrstic v pogledu narisanih kot vrstice",
-  "app.tileHeat.about": "Vsaka vrstica se prešteje v piramido ploščic; pogled od daleč riše grobe ploščice, od blizu pa finejše. Če povečaš bolj, kot segajo najfinejše ploščice, se vrstice tal v pogledu naložijo in narišejo namesto njih."
+  "app.tileHeat.about": "Vsaka vrstica se prešteje v piramido ploščic; pogled od daleč riše grobe ploščice, od blizu pa finejše. Če povečaš bolj, kot segajo najfinejše ploščice, se vrstice tal v pogledu naložijo in narišejo namesto njih.",
+  "app.nativeViewport.setting": "Izvorni pogled",
+  "app.nativeViewport.hint": "Nariše pogled z lastnim grafičnim pogonom aplikacije pod stranjo, z vrsticami neposredno iz jedra aplikacije, da veliki nalogi ostanejo tekoči. V sistemu Windows privzeto vklopljeno. Ob grafični napaki prevzame običajni pogled. Velja, ko se okno znova naloži.",
+  "app.nativeViewport.reload": "Znova naloži",
+  "app.nativeViewport.active": "Izvorni pogled riše to okno."
 }

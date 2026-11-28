@@ -46,5 +46,9 @@
   "app.tileHeat.stop": "peata",
   "app.tileHeat.windowLoading": "laadib vaates olevaid ridu",
   "app.tileHeat.windowRows": "{rows} vaates olevat rida joonistatud ridadena",
-  "app.tileHeat.about": "Iga rida loetakse paanide püramiidi; vaade joonistab kaugele jämedad paanid ja lähedale peenemad. Kui suumid lähemale kui peenimad paanid, laaditakse ja joonistatakse vaates oleva maapinna read."
+  "app.tileHeat.about": "Iga rida loetakse paanide püramiidi; vaade joonistab kaugele jämedad paanid ja lähedale peenemad. Kui suumid lähemale kui peenimad paanid, laaditakse ja joonistatakse vaates oleva maapinna read.",
+  "app.nativeViewport.setting": "Omavaade",
+  "app.nativeViewport.hint": "Joonistab vaate rakenduse enda graafikamootoriga lehe alla, read otse rakenduse tuumast, et suured andmed jääksid sujuvaks. Windowsis vaikimisi sees. Graafikavea korral võtab tavavaade üle. Kehtib, kui aken uuesti laaditakse.",
+  "app.nativeViewport.reload": "Laadi kohe uuesti",
+  "app.nativeViewport.active": "Seda akent joonistab omavaade."
 }
