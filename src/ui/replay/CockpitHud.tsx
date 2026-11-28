@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { flightSeries, PARAM_BY_ID, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
@@ -53,6 +54,8 @@ export function CockpitHud() {
   useAnimationFrame(() => {
     const c = canvas.current;
     if (!engine || !dataset || !c || follow === null) return;
+    // For members watching the host's view as video: the HUD as a picture (`videoLabels.ts`).
+    if (labelsWanted()) labelsFromScreen('cockpit-hud', c, engine.canvas, true);
     const w = c.clientWidth;
     const h = c.clientHeight;
     const dpr = window.devicePixelRatio || 1;

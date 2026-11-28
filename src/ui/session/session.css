@@ -814,3 +814,13 @@
   width: 100%;
   height: 100%;
 }
+.video-label-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.video-label-img img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}

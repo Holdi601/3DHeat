@@ -67,17 +67,18 @@ export function ObjectiveLabels() {
       placed.push({ x: p.x, y, w, h, l, s });
     }
     if (labelsWanted()) {
-      // For members watching as video: the same words, anchored where they are in the world.
+      // For members watching as video: every label, anchored where it is in the world (a member's own
+      // camera sees others than the host's screen; its page leaves out what is off its picture).
       const k = useReplayStore.getState().labelScale;
       labelsFrom(
         'objectives',
-        placed.map((q) => {
-          const st: Record<string, string> = { '--c': css(q.l.rgb) };
-          if (q.l.kind === 'zone') {
-            st['--f'] = (q.l.progress ?? 0).toFixed(3);
-            st['--p'] = q.l.by ? css(q.l.by) : 'transparent';
+        order.map(({ l }) => {
+          const st: Record<string, string> = { '--c': css(l.rgb) };
+          if (l.kind === 'zone') {
+            st['--f'] = (l.progress ?? 0).toFixed(3);
+            st['--p'] = l.by ? css(l.by) : 'transparent';
           }
-          return { p: [q.l.x, q.l.y, q.l.z], t: q.s, g: 'objective-labels', k: `objective-label ${q.l.kind}`, dy: q.l.kind === 'zone' ? 0 : -12 * k, tf: 'translate(-50%, -50%)', st };
+          return { p: [l.x, l.y, l.z], t: textOf(l), g: 'objective-labels', k: `objective-label ${l.kind}`, dy: l.kind === 'zone' ? 0 : -12 * k, tf: 'translate(-50%, -50%)', st };
         }),
       );
     }

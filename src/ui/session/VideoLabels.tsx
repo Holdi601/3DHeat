@@ -27,8 +27,24 @@ export function VideoLabels() {
     const H = engine.canvas.clientHeight;
     const used = new Map<string, number>();
     let nl = 0;
+    // The picture's box on the canvas, for what is held on the screen.
+    const v = document.querySelector<HTMLVideoElement>('video.session-video');
+    let bx = 0;
+    let by = 0;
+    let bw = W;
+    let bh = H;
+    if (v?.videoWidth && useVideoStore.getState().shared) {
+      const k = Math.min(W / v.videoWidth, H / v.videoHeight);
+      bw = v.videoWidth * k;
+      bh = v.videoHeight * k;
+      bx = (W - bw) / 2;
+      by = (H - bh) / 2;
+    }
+    const shared = useVideoStore.getState().shared;
     const place = (l: WorldLabel) => {
-      const p = engine.project(l.p[0], l.p[1], l.p[2]);
+      // Placed for the host's camera: only over the host's own view.
+      if (l.hc && !shared) return;
+      const p = l.s ? { x: bx + l.s[0] * bw, y: by + l.s[1] * bh } : engine.project(l.p[0], l.p[1], l.p[2]);
       if (!p) return;
       if (l.q) {
         const q = engine.project(l.q[0], l.q[1], l.q[2]);
@@ -69,6 +85,25 @@ export function VideoLabels() {
         g.el.appendChild(el);
         g.pool.push(el);
       }
+      if (l.img && l.sz) {
+        // A picture (a HUD, a chart): an image of its size on the picture, nothing else in it.
+        el.removeAttribute('style');
+        el.className = 'video-label-img';
+        let im = el.firstElementChild as HTMLImageElement | null;
+        if (!im || im.tagName !== 'IMG') {
+          el.textContent = '';
+          im = document.createElement('img');
+          im.alt = '';
+          el.appendChild(im);
+        }
+        if (im.src !== l.img) im.src = l.img;
+        el.style.width = `${(l.sz[0] * bw).toFixed(1)}px`;
+        el.style.height = `${(l.sz[1] * bh).toFixed(1)}px`;
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        el.dataset.at = `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        return;
+      }
+      if (el.firstElementChild?.tagName === 'IMG') el.textContent = '';
       // Another label's inline style must not stay on the element it reuses.
       el.removeAttribute('style');
       if (el.className !== l.k) el.className = l.k;

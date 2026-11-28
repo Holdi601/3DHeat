@@ -30,6 +30,7 @@ import { noteSignMs, signClient, signTiming } from '../../volumes/signs/client';
 import { signAnchor, volumeWidth, SIGN_H, SIGN_HEAD, SIGN_W, type Sign } from '../../volumes/signs/sign';
 import { liveSigns, useSignStore } from '../../volumes/signs/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { Icon } from '../shell/Icon';
 import { applyMarkFilter } from './markFilter';
 import { SignEditor, sendSign } from './SignEditor';
@@ -181,6 +182,7 @@ export function VolumeSigns() {
   /** A frame's sign work: buttons and signs moved, a few hidden-by-the-level tests, dirty canvases painted. */
   function place(): void {
     if (!engine || !root.current) return;
+    if (labelsWanted()) labelsFromScreen('signs', root.current, engine.canvas, true);
     const w = root.current.clientWidth;
     const h = root.current.clientHeight;
     const on = (p: { x: number; y: number } | null, m = 40) => !!p && p.x > -m && p.y > -m && p.x < w + m && p.y < h + m;

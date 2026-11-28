@@ -105,8 +105,10 @@ export function TacticalLabels() {
             if (!q) continue;
             const w = { x: tr.x + (q.x - tr.x) * 0.62, y: tr.y + (q.y - tr.y) * 0.62, z: tr.z + (q.z - tr.z) * 0.62 };
             const at = project(w);
+            const s = t('replay.aids.lockLabel', { name: unitOf(p)?.name ?? '?', range: formatValue('distance', range(tr, q), unitPrefs()) });
+            if (wanted) said.push({ p: [w.x, w.y, w.z], t: s, g: 'replay-tactical', k: 'replay-lock', tf: 'translate(-50%, -50%)' });
             if (!visible(at)) continue;
-            texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: unitOf(p)?.name ?? '?', range: formatValue('distance', range(tr, q), unitPrefs()) }), cls: 'replay-lock', w: [w.x, w.y, w.z] });
+            texts.push({ x: at.x, y: at.y, s, cls: 'replay-lock', w: [w.x, w.y, w.z] });
           }
         } else if (lock.range > 0) {
           // Locked along angles only: the range at the line's end.
@@ -114,7 +116,9 @@ export function TacticalLabels() {
           const L = lock.range * k;
           const w = { x: tr.x + dir[0] * L, y: tr.y + dir[1] * L, z: tr.z + dir[2] * L };
           const at = project(w);
-          if (visible(at)) texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: '—', range: formatValue('distance', lock.range, unitPrefs()) }), cls: 'replay-lock', w: [w.x, w.y, w.z] });
+          const s = t('replay.aids.lockLabel', { name: '—', range: formatValue('distance', lock.range, unitPrefs()) });
+          if (wanted) said.push({ p: [w.x, w.y, w.z], t: s, g: 'replay-tactical', k: 'replay-lock', tf: 'translate(-50%, -50%)' });
+          if (visible(at)) texts.push({ x: at.x, y: at.y, s, cls: 'replay-lock', w: [w.x, w.y, w.z] });
         }
       }
     }
@@ -138,6 +142,12 @@ export function TacticalLabels() {
         const a = pos.get(x.a);
         const b = pos.get(x.b);
         if (!a || !b) continue;
+        const [, end0] = exchangeSpan(x, aids.engageBefore, aids.engageAfter);
+        const cut0 = phase === 'tail' && x.reason !== 'contact' && x.hardEnd <= x.t1 + aids.engageAfter && end0 - now < 3;
+        if (wanted) {
+          lineOf(a, b, phase !== 'fight');
+          said.push({ p: mid(a, b), t: cut0 ? t(`analysis.engage.end.${x.reason}`, { name: unitOf(x.by)?.name ?? '?' }) : formatValue('distance', range(a, b), unitPrefs()), g: 'replay-tactical', k: cut0 ? 'replay-engage end' : 'replay-engage', tf: 'translate(-50%, -50%)' });
+        }
         const pa = project(a);
         const pb = project(b);
         if (!pa || !pb) continue;
@@ -145,7 +155,6 @@ export function TacticalLabels() {
         const seg = `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
         if (phase === 'fight') d += seg;
         else dSoft += seg;
-        lineOf(a, b, phase !== 'fight');
         const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
         if (!visible(m2)) continue;
         const [, end] = exchangeSpan(x, aids.engageBefore, aids.engageAfter);
@@ -183,21 +192,21 @@ export function TacticalLabels() {
       }
       pairs.sort((x, y) => x.dist - y.dist);
       for (const { a, b, dist } of pairs.slice(0, MAX_LINES)) {
+        if (wanted) {
+          lineOf(a, b, true);
+          said.push({ p: mid(a, b), t: formatValue('distance', dist, unitPrefs()), g: 'replay-tactical', k: 'replay-engage', tf: 'translate(-50%, -50%)' });
+        }
         const pa = project(a);
         const pb = project(b);
         if (!pa || !pb) continue;
         dSoft += `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
-        lineOf(a, b, true);
         const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
         if (visible(m2)) texts.push({ x: m2.x, y: m2.y, s: formatValue('distance', dist, unitPrefs()), cls: 'replay-engage', w: mid(a, b) });
       }
     }
     lines.current?.setAttribute('d', d);
     soft.current?.setAttribute('d', dSoft);
-    if (wanted) {
-      for (const tx of texts) said.push({ p: tx.w, t: tx.s, g: 'replay-tactical', k: tx.cls, tf: 'translate(-50%, -50%)' });
-      labelsFrom('tactical', said);
-    }
+    if (wanted) labelsFrom('tactical', said);
 
     // ---- the words, from a pool
     if (pool.current[0] && pool.current[0].parentNode !== host) pool.current = [];

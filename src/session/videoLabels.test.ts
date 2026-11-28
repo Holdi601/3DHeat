@@ -41,4 +41,21 @@ describe('video labels', () => {
     labelsFrom('objectives', [one]);
     expect(collectLabels()).toHaveLength(0);
   });
+
+  it('takes pictures and screen places only of the safe kind', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const got = parseLabels(
+      JSON.stringify({
+        labels: [
+          { p: [0, 0, 0], s: [0.5, 0.25], t: '', g: 'cockpit-hud', k: '', img: png, sz: [1, 1], hc: true },
+          { p: [0, 0, 0], s: [0.5, 'x'], t: 'x', g: 'a', k: 'b', img: 'javascript:alert(1)', sz: [1, 1] },
+          { p: [0, 0, 0], t: 'svg', g: 'a', k: 'b', img: 'data:image/svg+xml;base64,PHN2Zz4=' },
+        ],
+      }),
+    )!;
+    expect(got[0]).toMatchObject({ s: [0.5, 0.25], img: png, sz: [1, 1], hc: true });
+    expect(got[1].s).toBeUndefined();
+    expect(got[1].img).toBeUndefined();
+    expect(got[2].img).toBeUndefined();
+  });
 });

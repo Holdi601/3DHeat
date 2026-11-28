@@ -6,6 +6,7 @@ import type { GroundPins } from '../world/groundPins';
 import { groundPinsSteps } from '../world/pinsOfData';
 import type { Dataset, GeoPlacement } from '../state/types';
 import { useAnimationFrame, useEngine } from './EngineContext';
+import { labelsFrom, labelsWanted } from '../session/videoLabels';
 
 /**
  * What a world backdrop shows over the canvas and does while the view moves:
@@ -93,6 +94,7 @@ export function WorldOverlay() {
     }
     near.sort((a, b) => PRIORITY[a.l.kind] - PRIORITY[b.l.kind] || a.d - b.d);
     const shown = near.slice(0, MAX_LABELS);
+    if (labelsWanted()) labelsFrom('world', shown.map((s) => ({ p: [s.l.x, s.l.y, s.l.z] as [number, number, number], t: s.l.text, g: 'world-labels', k: `world-label ${s.l.kind}`, tf: 'translate(-50%, -100%)' })));
     while (nodes.current.length < shown.length) {
       const el = document.createElement('div');
       host.appendChild(el);

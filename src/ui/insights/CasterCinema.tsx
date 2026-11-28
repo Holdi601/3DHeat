@@ -22,6 +22,7 @@ import { trackAt } from '../../insights/cast/source';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { clock } from '../replay/hooks';
 import { unitsPerMetre } from '../replay/replayData';
 import { momentLine } from './Caster';
@@ -287,6 +288,10 @@ export function CasterCinema() {
       }
     }
     const host = tags.current;
+    if (labelsWanted()) {
+      labelsFromScreen('caster-tags', host, engine.canvas, true);
+      labelsFromScreen('caster-subtitle', document.querySelector('.cast-subtitle'), engine.canvas, false);
+    }
     if (host) {
       // The caption by the one acting (the one it is about, for a hard match), else by whoever is in view.
       const lead = m.kind === 'struggle' ? 1 : 0;

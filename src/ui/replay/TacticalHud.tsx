@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { flightSeries, PARAM_BY_ID, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
@@ -205,6 +206,8 @@ export function TacticalHud() {
 
   useAnimationFrame(() => {
     if (!engine || !dataset) return;
+    // For members watching as video: the panel's words and its little chart where they are on the screen.
+    if (labelsWanted()) labelsFromScreen('tactical-hud', document.querySelector('.tac-hud'), engine.canvas, false);
     const wall = performance.now();
     const dt = Math.min(0.1, (wall - timing.current.last) / 1000);
     timing.current.last = wall;

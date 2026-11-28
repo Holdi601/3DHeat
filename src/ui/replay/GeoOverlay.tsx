@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { geoFrame, type GeoFrame } from '../../world/geoFrame';
 import { latLonLabel, latLonLines, latLonStep, mgrsLabel, mgrsLines, mgrsStep, type GridLine } from '../../world/geoGrid';
 import { glideslopes, type Glideslope } from '../../world/glideslope';
@@ -110,6 +111,7 @@ export function GeoOverlay() {
 
   useAnimationFrame(() => {
     if (!engine || !frame || !dataset) return;
+    if (labelsWanted()) labelsFromScreen('geo', document.querySelector('.geo-overlay'), engine.canvas, true);
     const W = engine.canvas.clientWidth;
     const H = engine.canvas.clientHeight;
     const cam = engine.cameraPose();

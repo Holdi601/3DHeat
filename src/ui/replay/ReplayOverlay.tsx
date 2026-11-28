@@ -238,7 +238,9 @@ export function ReplayOverlay() {
       // A kind of object whose rule hides its labels is labelled only when it is one in question.
       if (rank > 2 && !rule.show) continue;
       const p = engine.project(tr.x, tr.y, tr.z);
-      if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
+      const onScreen = !!p && p.x >= -50 && p.y >= -50 && p.x <= W + 50 && p.y <= H + 50;
+      // Off the host's screen: words only for members watching as video (their own camera may see it).
+      if (!onScreen && !wanted) continue;
       const c = ctxOf(unit, tr.person, tr);
       const head: string[] = [];
       const nums: string[] = [];
@@ -255,6 +257,11 @@ export function ReplayOverlay() {
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
       const w = (Math.max(...lines.map((l) => l.length)) * 6.2 + 12) * scale;
       const h = (lines.length * 14 + 4) * scale;
+      if (!onScreen || !p) {
+        const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
+        said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: 'replay-label', dx: -w / 2, dy: -h - (rank === 0 ? 22 : 10), st: { borderLeftColor: color } });
+        continue;
+      }
       // Clear of the figure: as far out as about six metres of it reach on screen, within reason.
       const up = engine.project(tr.x, tr.y + 8 * k, tr.z);
       const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? Math.hypot(up.x - p.x, up.y - p.y) : 10));
@@ -384,7 +391,13 @@ export function ReplayOverlay() {
         if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
         if (!kinds.has(ev.labels[i])) continue;
         const p = engine.project(dataset.px[row], dataset.py[row], dataset.pz[row]);
-        if (!p) continue;
+        if (!p) {
+          if (wanted) {
+            const words = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
+            said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words.length > 60 ? `${words.slice(0, 59)}…` : words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
+          }
+          continue;
+        }
         shown.add(row);
         let el = events.current.get(row);
         if (!el) {
