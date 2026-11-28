@@ -24,7 +24,8 @@ import { mergeGeo, SERIES_CAMPAIGN, SERIES_START } from '../builder';
 import { activeClauses } from '../rowFilter';
 import { msg, MsgError, say, sayDataset, type Msg } from '../msg';
 import type { LoaderProgress } from '../loader';
-import { call, NativeError, view, type CoreEndpoint } from './core';
+import { call, coreEndpoint, NativeError, view, type CoreEndpoint } from './core';
+import { teamMapOf } from '../teamSides';
 import { clauseOf } from './readers';
 import type { NativeFileRef } from './files';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from './shared';
@@ -159,11 +160,11 @@ export async function readColumns(core: CoreEndpoint, handle: bigint, names: str
 }
 
 /** One chunk part, packed by the core, and how to give its bytes back once they are on the GPU. */
-export async function readChunk(core: CoreEndpoint, info: NativeDatasetInfo, index: number, part: 'positions' | 'times'): Promise<{ words: Uint32Array; done: () => void }> {
+export async function readChunk(core: CoreEndpoint, info: NativeDatasetInfo, index: number, part: 'positions' | 'times', teamMap = 0): Promise<{ words: Uint32Array; done: () => void }> {
   const shared = info.shared && sharedAvailable();
   const r = await call(
     core,
-    { case: 'readChunk', value: { handle: BigInt(info.handle), index, part: part === 'positions' ? ChunkPart.POSITIONS : ChunkPart.TIMES, shared } },
+    { case: 'readChunk', value: { handle: BigInt(info.handle), index, part: part === 'positions' ? ChunkPart.POSITIONS : ChunkPart.TIMES, shared, teamMap } },
     'chunkData',
   );
   if (r.body.sharedId) {
@@ -171,6 +172,51 @@ export async function readChunk(core: CoreEndpoint, info: NativeDatasetInfo, ind
     return { words: new Uint32Array(buf), done: () => releaseShared(buf) };
   }
   return { words: view(r, r.body.data, Uint32Array), done: () => {} };
+}
+
+let teamMapIds = 0;
+
+/** `localStorage['heat3d.coreTeamMap'] = 'off'`: the core packs the data's own teams (probes: what it did before). */
+function teamMapOff(): boolean {
+  try {
+    return globalThis.localStorage?.getItem('heat3d.coreTeamMap') === 'off';
+  } catch {
+    return false;
+  }
+}
+const coreTeamMaps = new WeakMap<Dataset, Promise<number>>();
+
+/**
+ * The core's id for the team map of a core-built dataset whose sides the page lined up (`data/teamSides.ts`
+ * `teamMapOf`): sent once (`SetTeamMap`), so the chunks the core packs carry the teams the page shows. 0 where
+ * there is none (the data's own teams), and where the core could not take it (said on the console).
+ */
+export function coreTeamMap(ds: Dataset): Promise<number> {
+  const info = ds.native;
+  const spec = info ? teamMapOf(ds) : undefined;
+  if (!info || !spec || teamMapOff()) return Promise.resolve(0);
+  let got = coreTeamMaps.get(ds);
+  if (!got) {
+    const id = ++teamMapIds;
+    got = coreEndpoint()
+      .then((core) =>
+        call(
+          core,
+          {
+            case: 'setTeamMap',
+            value: { handle: BigInt(info.handle), id, roundColumn: spec.roundColumn ?? '', parts: spec.parts.map((p) => ({ session: p.session, round: BigInt(p.round), teams: p.teams })), fallback: spec.fallback },
+          },
+          'teamMapSet',
+        ),
+      )
+      .then(() => id)
+      .catch((e: unknown) => {
+        console.warn(`[3dheat native] the core packs the data's own teams: ${e instanceof Error ? e.message : String(e)}`);
+        return 0;
+      });
+    coreTeamMaps.set(ds, got);
+  }
+  return got;
 }
 
 /** One chunk's rows of a column, as the GPU's filter columns take them; null when there is no such column. */
@@ -406,6 +452,7 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
       handle: Number(built.handle),
       rows: n,
       pageStep: step,
+      ...(col<Uint32Array>('@coreRow') ? { coreRow: col<Uint32Array>('@coreRow')! } : {}),
       chunks,
       shared: built.shared && sharedAvailable(),
       onDemand: built.onDemand.map((c) => ({ name: c, kind: extraNumeric(c) ? ('number' as const) : ('category' as const) })),

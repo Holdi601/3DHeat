@@ -308,6 +308,53 @@ export function* freezeDead(d: Dataset, yaw: Float32Array | null, pitch: Float32
   return { yaw: y, pitch: p };
 }
 
+/**
+ * What a core that holds every row needs to work out the same aim (`heat3d_core::tracks::AimInput`): the
+ * columns' names, and what this page decided over its own rows - degrees or radians, a turret column left out.
+ * Null where the data has no turret or gun (`aimOf` null).
+ */
+export function aimRequest(d: Dataset): {
+  yaw: string | null;
+  yawRadians: boolean;
+  pitch: string | null;
+  step: string | null;
+  viewYaw: string | null;
+  viewPitch: string | null;
+  dropped: boolean;
+  kind: string | null;
+  airborne: number[];
+  alive: string | null;
+  events: string | null;
+  death: number[];
+} | null {
+  const aim = aimOf(d);
+  if (!aim) return null;
+  const yc = column(d, YAW_NAMES);
+  const pc = column(d, PITCH_NAMES);
+  const sc = pc ? null : column(d, STEP_NAMES);
+  const vh = column(d, VIEW_YAW_NAMES);
+  const vp = column(d, VIEW_PITCH_NAMES);
+  const kind = d.attrs.find((a) => a.kind === 'category' && /^kind$/i.test(a.name.trim()));
+  const flies = kind?.categories ? kind.categories.map((c) => (AIRBORNE.test((c ?? '').trim()) ? 1 : 0)) : [];
+  const alive = column(d, ['alive']);
+  const ev = d.attrs.find((a) => a.kind === 'category' && /^(event|events)$/i.test(a.name.trim()));
+  const death = ev?.categories ? ev.categories.map((c) => (DEATH.test((c ?? '').trim()) ? 1 : 0)) : [];
+  return {
+    yaw: yc ? yc.name : null,
+    yawRadians: !!yc && !!column(d, STEP_NAMES) && maxAbs(yc.data as Float32Array) <= 2 * Math.PI + 0.01,
+    pitch: pc ? pc.name : null,
+    step: sc ? sc.name : null,
+    viewYaw: vh && d.yaw ? vh.name : null,
+    viewPitch: vp && d.pitch ? vp.name : null,
+    dropped: aim.turretDropped,
+    kind: flies.includes(1) ? kind!.name : null,
+    airborne: flies,
+    alive: alive ? alive.name : null,
+    events: death.includes(1) ? ev!.name : null,
+    death,
+  };
+}
+
 /** A unit kind that flies (`kind` column): no turret from its view. */
 const AIRBORNE = /^(aircraft|air|plane|airplane|jet|fighter|bomber|helicopter|heli|drone|uav)$/i;
 /** Rows the turret is compared with the view on, at most. */

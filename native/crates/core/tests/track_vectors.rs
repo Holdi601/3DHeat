@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use heat3d_core::tracks::{build_keys, TrackInput, TrackOptions, TrackRequest, GAP_BIT, PERSON_U32};
+use heat3d_core::tracks::{build_keys, build_keys_with, AimInput, GearInput, TrackInput, TrackOptions, TrackRequest, GAP_BIT, PERSON_U32};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/tracks")
@@ -27,21 +27,48 @@ struct Case {
     req: TrackRequest,
 }
 
+/// The aim case's columns after the others in its rows file (`coreKeys.test.ts` `AIM_F32`, then `kind`).
+const AIM_F32: [&str; 7] = ["turretYaw", "gunPitch", "viewYaw", "viewPitch", "alive", "LandingGear", "AGL"];
+
 #[test]
 fn core_keys_are_the_page_keys() {
-    let rows = std::fs::read(dir().join("rows.bin")).unwrap();
-    let head = words(&rows[..8]);
-    let (n, persons) = (head[0] as usize, head[1] as usize);
-    let col = |k: usize| &rows[8 + k * n * 4..8 + (k + 1) * n * 4];
-    let (px, py, pz, time, yaw, pitch, roll) = (floats(col(0)), floats(col(1)), floats(col(2)), floats(col(3)), floats(col(4)), floats(col(5)), floats(col(6)));
-    let (person, ev) = (words(col(7)), words(col(8)));
-    let shared = &rows[8 + 9 * n * 4..8 + 9 * n * 4 + persons];
     let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
-    assert_eq!(cases.len(), 2);
+    assert_eq!(cases.len(), 3);
     for c in cases {
+        let rows = std::fs::read(dir().join(if c.name == "aim" { "aim-rows.bin" } else { "rows.bin" })).unwrap();
+        let head = words(&rows[..8]);
+        let (n, persons) = (head[0] as usize, head[1] as usize);
+        let col = |k: usize| &rows[8 + k * n * 4..8 + (k + 1) * n * 4];
+        let (px, py, pz, time, yaw, pitch, roll) = (floats(col(0)), floats(col(1)), floats(col(2)), floats(col(3)), floats(col(4)), floats(col(5)), floats(col(6)));
+        let (person, ev) = (words(col(7)), words(col(8)));
+        let shared = &rows[8 + 9 * n * 4..8 + 9 * n * 4 + persons];
+        // The aim columns, right after the shared flags.
+        let after = 8 + 9 * n * 4 + persons;
+        let extra: Vec<Vec<f32>> = if c.name == "aim" { (0..AIM_F32.len()).map(|k| floats(&rows[after + k * n * 4..after + (k + 1) * n * 4])).collect() } else { Vec::new() };
+        let kind = if c.name == "aim" { words(&rows[after + AIM_F32.len() * n * 4..after + (AIM_F32.len() + 1) * n * 4]) } else { Vec::new() };
+        let named = |name: &Option<String>| name.as_ref().map(|n| &extra[AIM_F32.iter().position(|a| a == n).unwrap_or_else(|| panic!("no column {n}"))][..]);
         let own: Vec<bool> = c.req.own.iter().map(|&b| b != 0).collect();
         let inp = TrackInput { px: &px, py: &py, pz: &pz, time: &time, person: &person, yaw: Some(&yaw), pitch: Some(&pitch), roll: Some(&roll), events: Some((&ev, &own)), shared: Some(shared), persons: c.req.persons as usize };
-        let k = build_keys(&inp, &TrackOptions { units: c.req.units, max_keys: c.req.max_keys as usize }).expect("keys");
+        let opts = TrackOptions { units: c.req.units, max_keys: c.req.max_keys as usize };
+        let a = c.req.aim.clone().unwrap_or_default();
+        let (airborne, death): (Vec<bool>, Vec<bool>) = (a.airborne.iter().map(|&v| v != 0).collect(), a.death.iter().map(|&v| v != 0).collect());
+        let aim = c.req.aim.as_ref().map(|_| AimInput {
+            yaw: named(&a.yaw),
+            yaw_radians: a.yaw_radians,
+            pitch: named(&a.pitch),
+            step: named(&a.step),
+            view_yaw: named(&a.view_yaw),
+            view_pitch: named(&a.view_pitch),
+            hull_yaw: Some(&yaw),
+            hull_pitch: Some(&pitch),
+            dropped: a.dropped,
+            kind: a.kind.as_ref().map(|_| (&kind[..], &airborne[..])),
+            alive: named(&a.alive),
+            death: a.events.as_ref().map(|_| (&ev[..], &death[..])),
+        });
+        let g = c.req.gear.clone().unwrap_or_default();
+        let gear = c.req.gear.as_ref().map(|_| GearInput { gear: named(&g.gear), agl: named(&g.agl), flying: &g.flying });
+        let k = if aim.is_some() || gear.is_some() { build_keys_with(&inp, &opts, aim.as_ref(), gear.as_ref()) } else { build_keys(&inp, &opts) }.expect("keys");
         let want = std::fs::read(dir().join(format!("{}.bin", c.name))).unwrap();
         let w = words(&want);
         let (keys, chunk_u32, wp) = (w[0] as usize, w[1] as usize, w[2] as usize);
@@ -49,7 +76,8 @@ fn core_keys_are_the_page_keys() {
         assert_eq!(k.keys, keys, "{}: keys", c.name);
         assert_eq!(k.samples, w[4] as usize, "{}: samples", c.name);
         assert_eq!(k.tolerance as f32, f32::from_bits(w[3]), "{}: tolerance", c.name);
-        let mut at = 6;
+        assert_eq!(w[6] == 1, k.keys_aim.is_some(), "{}: aim keys there", c.name);
+        let mut at = 7;
         let mut take = |len: usize| {
             let s = w[at..at + len].to_vec();
             at += len;
@@ -59,9 +87,18 @@ fn core_keys_are_the_page_keys() {
         let keys_a = take(keys * 2);
         let keys_b = take(keys);
         let chunks = take(chunk_u32);
+        let aim_words = if w[6] == 1 { Some(take(keys)) } else { None };
         assert_eq!(k.person_words(), entries, "{}: persons' entries", c.name);
         assert_eq!(k.chunks, chunks, "{}: chunk spans", c.name);
         assert_eq!(k.keys_a, keys_a, "{}: keys", c.name);
+        if let (Some(got), Some(want)) = (&k.keys_aim, &aim_words) {
+            let differ: Vec<usize> = (0..keys).filter(|&j| got[j] != want[j]).collect();
+            assert!(differ.is_empty(), "{}: {} aim keys differ, first {:?}: {:08x} vs {:08x}", c.name, differ.len(), differ.first(), got[differ[0]], want[differ[0]]);
+            let turrets = want.iter().filter(|&&v| v & 0xffff < 0xfffe).count();
+            let gear_up = want.iter().filter(|&&v| v == heat3d_core::tracks::GEAR_UP_WORD).count();
+            println!("{}: aim keys equal, {turrets} with a turret, {gear_up} with the gear up", c.name);
+            assert!(turrets > 100 && gear_up > 50);
+        }
         let mut exact = 0;
         for (j, (&a, &b)) in k.keys_b.iter().zip(&keys_b).enumerate() {
             assert_eq!(a & GAP_BIT, b & GAP_BIT, "{}: gap bit of key {j}", c.name);

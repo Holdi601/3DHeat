@@ -1747,9 +1747,11 @@ export class WebgpuRenderer implements Renderer {
       n.asked = true;
       const index = info.chunks.indexOf(n.chunk);
       void (async () => {
-        const [{ readChunk }, { coreEndpoint }] = await Promise.all([import('../../data/native/build'), import('../../data/native/core')]);
+        const [{ readChunk, coreTeamMap }, { coreEndpoint }] = await Promise.all([import('../../data/native/build'), import('../../data/native/core')]);
         const core = await coreEndpoint();
-        const pos = await readChunk(core, info, index, 'positions');
+        // Groups as the page shows them (its sides lined up), not the data's own.
+        const teamMap = await coreTeamMap(ds);
+        const pos = await readChunk(core, info, index, 'positions', teamMap);
         const times = j.hasTime ? await readChunk(core, info, index, 'times') : null;
         // A dataset set meanwhile has dropped this chunk: its bytes go straight back.
         if (!this.pendingChunks.includes(j)) {

@@ -266,25 +266,69 @@ fn the_protocol_hands_a_built_dataset_out() {
     let Some(Body::DatasetBuilt(b)) = env.body else { panic!("{:?}", env.body) };
     assert_eq!(b.rows, 297);
     assert_eq!(b.chunks.len(), 3);
-    assert_eq!((b.page_step, b.page_rows), (3, 99));
+    // Thinned per person (each unit's every k-th row, its first always), k widened until the copy fits 100.
+    assert_eq!((b.page_step, b.page_rows), (4, 76));
     assert!(b.columns.iter().any(|c| c == "@px") && b.columns.iter().any(|c| c == "speed"));
-    // The viewer's copy: every third row.
-    let (env, payload) = ask(Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@px".into(), "@lifetime".into(), "gear".into()], ..Default::default() }));
+    // The viewer's copy: those rows, and which of the core's each is (`@coreRow`, rising, every person in it).
+    assert!(b.columns.iter().any(|c| c == "@coreRow"));
+    let (env, payload) = ask(Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@px".into(), "@lifetime".into(), "gear".into(), "@coreRow".into(), "@person".into()], ..Default::default() }));
     let Some(Body::DatasetColumns(c)) = env.body else { panic!() };
-    assert_eq!(c.columns.len(), 3);
-    assert_eq!(c.columns[0].values.as_ref().unwrap().length, 99 * 4);
-    assert_eq!(c.columns[1].values.as_ref().unwrap().length, 99 * 4);
+    assert_eq!(c.columns.len(), 5);
+    assert_eq!(c.columns[0].values.as_ref().unwrap().length, 76 * 4);
+    assert_eq!(c.columns[1].values.as_ref().unwrap().length, 76 * 4);
+    let u32s = |k: usize| {
+        let buf = c.columns[k].values.as_ref().unwrap();
+        payload[buf.offset as usize..(buf.offset + buf.length) as usize].chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect::<Vec<u32>>()
+    };
+    let core_row = u32s(3);
+    assert_eq!(core_row.len(), 76);
+    assert!(core_row.windows(2).all(|w| w[0] < w[1]) && core_row[0] == 0);
+    let persons: std::collections::HashSet<u32> = u32s(4).into_iter().collect();
+    assert_eq!(persons.len(), b.person_labels.len(), "every person keeps a row");
     let gear = &c.columns[2];
     assert_eq!((gear.element.as_str(), gear.numeric), ("u32", false));
     assert_eq!(gear.categories[0], "");
-    assert!(payload.len() >= 3 * 99 * 4);
+    assert!(payload.len() >= 3 * 76 * 4);
     // A chunk's filter column, and its packed parts.
     let (env, _) = ask(Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["speed".into()], by_chunk: true, chunk: 2, ..Default::default() }));
     let Some(Body::DatasetColumns(c)) = env.body else { panic!() };
     assert_eq!(c.columns[0].values.as_ref().unwrap().length, (297 - 256) * 4);
     for (part, per) in [(v1::ChunkPart::Positions, 8), (v1::ChunkPart::Times, 4)] {
-        let (env, _) = ask(Body::ReadChunk(v1::ReadChunk { handle: b.handle, index: 1, part: part as i32, shared: false }));
+        let (env, _) = ask(Body::ReadChunk(v1::ReadChunk { handle: b.handle, index: 1, part: part as i32, shared: false, team_map: 0 }));
         let Some(Body::ChunkData(d)) = env.body else { panic!() };
         assert_eq!(d.data.unwrap().length, 128 * per);
     }
+    // Teams lined up by the viewer (`SetTeamMap`): every team one up, wrapping, in every part; the packed
+    // groups follow, the rest of each row stays; `teamRaw` reads the data's own team.
+    let teams = b.team_labels.len() as u32;
+    assert!(teams >= 2);
+    let up: Vec<u32> = (0..teams).map(|t| (t + 1) % teams).collect();
+    let (env, _) = ask(Body::SetTeamMap(v1::SetTeamMap { handle: b.handle, id: 7, fallback: up.clone(), ..Default::default() }));
+    assert!(matches!(env.body, Some(Body::TeamMapSet(v1::TeamMapSet { id: 7 }))), "{:?}", env.body);
+    let words = |map: u32| {
+        let (env, payload) = ask(Body::ReadChunk(v1::ReadChunk { handle: b.handle, index: 0, part: v1::ChunkPart::Positions as i32, shared: false, team_map: map }));
+        let Some(Body::ChunkData(d)) = env.body else { panic!("{:?}", env.body) };
+        let buf = d.data.unwrap();
+        payload[buf.offset as usize..(buf.offset + buf.length) as usize].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect::<Vec<u32>>()
+    };
+    let (raw, shown) = (words(0), words(7));
+    assert_eq!(raw.len(), shown.len());
+    let mut moved = 0;
+    for (k, (a, s)) in raw.iter().zip(&shown).enumerate() {
+        if k % 2 == 0 {
+            assert_eq!(a, s);
+        } else {
+            assert_eq!(s & 0xffff, a & 0xffff);
+            assert_eq!(s >> 16, up[(a >> 16) as usize]);
+            moved += (s >> 16 != a >> 16) as usize;
+        }
+    }
+    assert!(moved > 0);
+    let (env, _) = ask(Body::ReadChunk(v1::ReadChunk { handle: b.handle, index: 0, part: v1::ChunkPart::Positions as i32, shared: false, team_map: 8 }));
+    assert!(matches!(env.body, Some(Body::Error(_))), "an unknown team map is an error");
+    let (env, payload) = ask(Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["teamRaw".into()], by_chunk: true, chunk: 0, ..Default::default() }));
+    let Some(Body::DatasetColumns(c)) = env.body else { panic!() };
+    let buf = c.columns[0].values.as_ref().unwrap();
+    let vals: Vec<f32> = payload[buf.offset as usize..(buf.offset + buf.length) as usize].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    assert!(vals.iter().zip(raw.iter().skip(1).step_by(2)).all(|(v, w)| *v as u32 == w >> 16), "teamRaw is the data's own team");
 }

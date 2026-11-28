@@ -88,6 +88,8 @@ interface Segments {
   /** Each part's round as text (a number's rounded value, a category's label; '' for none), and the round column. */
   round?: string[];
   column?: { name: string; numeric: boolean };
+  /** Each part's round key as the core reads it (`TeamMap`): the value rounded, plus one; 0 for none. */
+  roundKey?: Int32Array;
 }
 
 function segmentsOf(d: Dataset): Segments {
@@ -102,6 +104,7 @@ function segmentsOf(d: Dataset): Segments {
   const roundOf: string[] = [];
   const numeric = col.kind !== 'category';
   const cats = col.kind === 'category' ? col.categories : null;
+  const roundKeyOf: number[] = [];
   let lastKey = NaN;
   let last = -1;
   const data = col.data;
@@ -118,6 +121,7 @@ function segmentsOf(d: Dataset): Segments {
         ids.set(key, id);
         sessionOf.push(s);
         roundOf.push(!Number.isFinite(v) ? '' : numeric ? String(Math.round(v)) : String(cats?.[v] ?? ''));
+        roundKeyOf.push(round);
       }
       last = id;
     }
@@ -125,7 +129,7 @@ function segmentsOf(d: Dataset): Segments {
   }
   // No match with two rounds: the matches are the parts.
   if (sessionOf.length <= sessions) return whole;
-  return { seg, count: sessionOf.length, session: Int32Array.from(sessionOf), round: roundOf, column: { name: col.name, numeric } };
+  return { seg, count: sessionOf.length, session: Int32Array.from(sessionOf), round: roundOf, column: { name: col.name, numeric }, roundKey: Int32Array.from(roundKeyOf) };
 }
 
 /** The first row (by time) of each person in each part: where they spawned. */
@@ -307,6 +311,24 @@ function roster(d: Dataset, team: Uint16Array, teams: number): Pick<Dataset, 'pe
 const sessionMaps = new WeakMap<Dataset, (Int32Array | null)[]>();
 
 /**
+ * How a lined-up dataset's teams came from the data's, part by part, for a core that holds every row and packs
+ * the chunks (`SetTeamMap`): the round column the parts are cut by (null: the sessions), each lined-up part's
+ * session, round key and map (the data's team -> the shown one), and the map for any other part.
+ */
+export interface TeamMapSpec {
+  roundColumn: string | null;
+  parts: { session: number; round: number; teams: number[] }[];
+  fallback: number[];
+}
+
+const teamMaps = new WeakMap<Dataset, TeamMapSpec>();
+
+/** The team map of a dataset `withTeamSides` lined up; undefined for any other. */
+export function teamMapOf(d: Dataset): TeamMapSpec | undefined {
+  return teamMaps.get(d);
+}
+
+/**
  * `d` with each match's (or round's) teams numbered by their side of the map (see the top), the data's own team
  * kept in `teamRaw`: a new dataset (the arrays it changes are new), or null where it has no teams to line up. With
  * `on` false, the dataset with the data's own teams back (null where it has no `teamRaw`).
@@ -358,6 +380,14 @@ export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; chec
   const attrs = hasRaw ? d.attrs : [...d.attrs, rawColumn(raw.team, raw.labels)];
   const dataset: Dataset = { ...d, teamId: team, teamLabels: labels, ...roster(d, team, labels.length), attrs };
   sessionMaps.set(dataset, maps);
+  // The same as a map a part, for the core's rows (some of which a thinned page copy never saw: a team it has
+  // no row of keeps its label's place where it has one, else the first side).
+  const fallback = Array.from({ length: raw.labels.length }, (_, t) => (kept[t] >= 0 ? kept[t] : Math.max(0, labels.indexOf(raw.labels[t]))));
+  teamMaps.set(dataset, {
+    roundColumn: parts.column?.name ?? null,
+    fallback,
+    parts: swaps.flatMap((s, i) => (s ? [{ session: parts.session[i], round: parts.roundKey ? parts.roundKey[i] : 0, teams: fallback.map((f, t) => (t === s.a ? 0 : t === s.b ? 1 : f)) }] : [])),
+  });
   return { dataset, check };
 }
 

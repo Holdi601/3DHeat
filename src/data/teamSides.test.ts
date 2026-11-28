@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
-import { applySideTable, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, withTeamSides } from './teamSides';
+import { applySideTable, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -44,6 +44,17 @@ function matches(west: ('1' | '2')[], map = 'avg_test_AB_Dom_'): Dataset {
     sessionLabels: west.map((_, s) => `${map}2026-11-2${s}_12-00-00_server`),
     attrs: [],
   } as unknown as Dataset;
+}
+
+/** A team map applied to a row as the core's `TeamMap::shown` applies it (session, round key, the data's team). */
+function shownBy(spec: TeamMapSpec, d: Dataset, r: number): number {
+  const col = spec.roundColumn ? d.attrs.find((a) => a.name === spec.roundColumn)! : null;
+  const v = col ? Number(col.data[r]) : NaN;
+  const round = Number.isFinite(v) ? Math.round(v) + 1 : 0;
+  const s = d.sessionId ? d.sessionId[r] : 0;
+  const part = spec.parts.find((p) => p.session === s && p.round === round);
+  const t = d.teamId![r];
+  return (part ? part.teams : spec.fallback)[t] ?? t;
 }
 
 describe('team sides', () => {
@@ -144,5 +155,21 @@ describe('team sides', () => {
     const copy = { ...d, teamId: d.teamId!.slice(), teamLabels: [...d.teamLabels] };
     applySideTable(copy, t);
     for (let r = 0; r < d.count; r++) expect(copy.teamLabels[copy.teamId[r]]).toBe(lined.teamLabels[lined.teamId![r]]);
+  });
+
+  it('says how each part was lined up, so a core packing every row gives each row the team the page shows', () => {
+    // Matches, some swapped; and a match of rounds whose clans change ends at half time.
+    const a = matches(['1', '2', '2', '1', '2']);
+    const b = matches(['1', '1', '2', '2']);
+    b.sessionLabels = ['match'];
+    b.attrs = [{ name: 'round', kind: 'numeric', data: Float32Array.from(b.sessionId!, (s) => s + 1), min: 1, max: 4 } as never];
+    b.sessionId = new Uint32Array(b.count);
+    for (const d of [a, b]) {
+      const r = withTeamSides(d, true)!;
+      const spec = teamMapOf(r.dataset)!;
+      expect(spec.parts.length).toBeGreaterThan(1);
+      for (let i = 0; i < d.count; i++) expect(shownBy(spec, d, i)).toBe(r.dataset.teamId![i]);
+    }
+    expect(teamMapOf(a)).toBeUndefined();
   });
 });

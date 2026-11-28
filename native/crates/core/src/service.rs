@@ -224,6 +224,16 @@ impl Core {
                 r.shared &= access.paths;
                 self.read_dataset_columns(r, out)?
             }
+            Body::SetTeamMap(m) => {
+                let ds = self.dataset(m.handle)?;
+                let tm = crate::dataset::TeamMap {
+                    round: (!m.round_column.is_empty()).then(|| m.round_column.clone()),
+                    parts: m.parts.iter().map(|p| ((p.session, p.round), p.teams.iter().map(|&t| t.min(65535) as u16).collect())).collect(),
+                    fallback: m.fallback.iter().map(|&t| t.min(65535) as u16).collect(),
+                };
+                ds.set_team_map(m.id, tm)?;
+                Body::TeamMapSet(v1::TeamMapSet { id: m.id })
+            }
             Body::BuildProgress(p) => {
                 let (phase, fraction) = self.progress.lock().unwrap().get(&p.token).cloned().unwrap_or_default();
                 Body::BuildProgressReply(v1::BuildProgressReply { phase, fraction })
@@ -749,13 +759,13 @@ impl Core {
             Some((sink, mem)) => {
                 // SAFETY: fresh shared memory of `bytes`, page aligned.
                 let words = unsafe { std::slice::from_raw_parts_mut(mem.ptr() as *mut u32, bytes / 4) };
-                ds.pack(r.index as usize, times, words)?;
+                ds.pack_with(r.index as usize, times, words, r.team_map)?;
                 reply.shared_id = self.next.fetch_add(1, Ordering::Relaxed);
                 sink.post(&mem, reply.shared_id)?;
             }
             None => {
                 let mut words = vec![0u32; bytes / 4];
-                ds.pack(r.index as usize, times, &mut words)?;
+                ds.pack_with(r.index as usize, times, &mut words, r.team_map)?;
                 reply.data = Some(out.u32s(&words));
             }
         }
@@ -905,6 +915,7 @@ fn kind_of(b: &Body) -> &'static str {
         Body::BuildDataset(_) => "build_dataset",
         Body::ReadDatasetColumns(_) => "read_dataset_columns",
         Body::BuildProgress(_) => "build_progress",
+        Body::SetTeamMap(_) => "set_team_map",
         Body::Query(_) => "query",
         Body::HeatTileQuery(_) => "heat_tile_query",
         Body::ReadHeatTiles(_) => "read_heat_tiles",

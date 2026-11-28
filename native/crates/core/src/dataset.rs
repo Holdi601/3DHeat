@@ -119,6 +119,18 @@ impl View<'_> {
         }
     }
 
+    /// The rows `index` names, as little-endian bytes into `out`.
+    fn gather_into(&self, index: &[u32], out: &mut [u8]) {
+        let size = self.elem().size();
+        let src = self.bytes();
+        out.par_chunks_mut(size * 65536).enumerate().for_each(|(k, o)| {
+            for (j, d) in o.chunks_mut(size).enumerate() {
+                let r = index[k * 65536 + j] as usize;
+                d.copy_from_slice(&src[r * size..r * size + size]);
+            }
+        });
+    }
+
     /// Every `step`-th row, as little-endian bytes into `out`.
     fn thin_into(&self, step: usize, out: &mut [u8]) {
         let size = self.elem().size();
@@ -166,6 +178,49 @@ pub struct OnDemand {
     pub max: f64,
 }
 
+/// Teams lined up by side (`SetTeamMap`, the viewer's `data/teamSides.ts`): per part of the load
+/// (a session, or a session's round), the data's team -> the shown one.
+pub struct TeamMap {
+    /// The round column the parts are cut by; None: the sessions are the parts.
+    pub round: Option<String>,
+    /// (session, round key) -> the data's team -> the shown one.
+    pub parts: HashMap<(u32, i64), Vec<u16>>,
+    /// For a part not listed.
+    pub fallback: Vec<u16>,
+}
+
+impl TeamMap {
+    /// The shown team of each of a run of rows (`team`, their sessions, the round column whole and
+    /// the run's first row in it).
+    pub fn shown(&self, team: &[u16], session: Option<&[u32]>, round: Option<&View>, first: usize) -> Vec<u16> {
+        let mut out = vec![0u16; team.len()];
+        out.par_chunks_mut(65536).enumerate().for_each(|(k, o)| {
+            let mut last: Option<((u32, i64), &[u16])> = None;
+            for (j, v) in o.iter_mut().enumerate() {
+                let i = k * 65536 + j;
+                let s = session.map_or(0, |s| s[i]);
+                let r = round.map_or(0, |c| {
+                    let x = c.f32_at(first + i) as f64;
+                    // `Math.round(v) + 1` (`segmentsOf`), 0 for a row without a round.
+                    if x.is_finite() { crate::tracks::js_round(x) as i64 + 1 } else { 0 }
+                });
+                let key = (s, r);
+                let m = match last {
+                    Some((lk, m)) if lk == key => m,
+                    _ => {
+                        let m = self.parts.get(&key).map_or(&self.fallback[..], |v| &v[..]);
+                        last = Some((key, m));
+                        m
+                    }
+                };
+                let t = team[i];
+                *v = m.get(t as usize).copied().unwrap_or(t);
+            }
+        });
+        out
+    }
+}
+
 /// A built dataset held by the core.
 pub struct Dataset {
     pub rows: usize,
@@ -181,7 +236,13 @@ pub struct Dataset {
     order: Option<Vec<u32>>,
     on_demand: Mutex<HashMap<String, OnDemand>>,
     read_lock: Mutex<()>,
+    /// The viewer's team maps (`set_team_map`) and the one `pack` uses.
+    team_maps: Mutex<HashMap<u32, Arc<TeamMap>>>,
+    team_map: std::sync::atomic::AtomicU32,
 }
+
+/// The viewer's name for the data's own team once it lines up the sides (`data/teamSides.ts` `TEAM_RAW`).
+pub const TEAM_RAW: &str = "teamRaw";
 
 /// The role columns' names, as `ReadDatasetColumns` asks for them.
 pub const ROLE_COLUMNS: [&str; 17] = [
@@ -206,14 +267,56 @@ pub const ROLE_COLUMNS: [&str; 17] = [
 
 /// Columns of the viewer's copy, rather than one value a row.
 fn per_row(name: &str) -> bool {
-    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared")
+    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared" | CORE_ROW)
+}
+
+/// The viewer's copy of a thinned load: the core's row each of its rows is (u32, one a page row).
+pub const CORE_ROW: &str = "@coreRow";
+
+/// Every `step`-th row of each person (its first always), in row order: a thinned copy in which no
+/// unit loses every row, however its rows fall among the others'.
+fn per_person_rows(person: &[u32], persons: usize, step: usize) -> Vec<u32> {
+    let mut seen = vec![0u32; persons.max(1)];
+    let mut out = Vec::with_capacity(person.len() / step + persons);
+    for (r, &p) in person.iter().enumerate() {
+        let c = match seen.get_mut(p as usize) {
+            Some(c) => c,
+            None => {
+                // A row of no known person: every step-th of those.
+                if r % step == 0 {
+                    out.push(r as u32);
+                }
+                continue;
+            }
+        };
+        if *c as usize % step == 0 {
+            out.push(r as u32);
+        }
+        *c += 1;
+    }
+    out
 }
 
 impl Dataset {
     /// Takes a build apart into columns. `page_rows` (0: all) decides the viewer's copy.
     pub fn new(mut b: Built, files: Vec<ParquetFile>, spec: build::BuildSpec, chunk_rows: usize, page_rows: usize) -> (Self, Vec<String>, f64) {
         let n = b.rows;
-        let page_step = if page_rows > 0 && n > page_rows { n.div_ceil(page_rows) } else { 1 };
+        let mut page_step = if page_rows > 0 && n > page_rows { n.div_ceil(page_rows) } else { 1 };
+        // Thinned per person where the load has persons (a unit's every step-th row, its first always), the
+        // step widened until the copy fits; else every step-th row of all.
+        let mut page_index: Option<Vec<u32>> = None;
+        if page_step > 1 {
+            if let Some(p) = &b.person {
+                loop {
+                    let idx = per_person_rows(p, b.person_labels.len(), page_step);
+                    if idx.len() <= page_rows || page_step >= n {
+                        page_index = Some(idx);
+                        break;
+                    }
+                    page_step += 1;
+                }
+            }
+        }
         let chunk_rows = if chunk_rows == 0 { crate::chunks::CHUNK_ROWS } else { chunk_rows };
         let chunks = build::chunk_infos(&b.x, &b.y, &b.z, b.time.as_deref(), b.lifetime.is_some(), b.max_lifetime_gap, chunk_rows);
         let mut cols: HashMap<String, Stored> = HashMap::new();
@@ -239,12 +342,14 @@ impl Dataset {
                     .collect();
                 let d = [b.bounds.max[0] - b.bounds.min[0], b.bounds.max[1] - b.bounds.min[1], b.bounds.max[2] - b.bounds.min[2]];
                 let sep = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * 0.01;
-                let rows = build::Rows { time: t, person: p, session: b.session.as_deref(), x: &b.x, y: &b.y, z: &b.z, cats: &cat_refs, step: page_step };
+                let rows = build::Rows { time: t, person: p, session: b.session.as_deref(), x: &b.x, y: &b.y, z: &b.z, cats: &cat_refs, step: page_step, index: page_index.as_deref() };
                 let l = build::lifetimes(&rows, b.person_labels.len(), sep * sep);
                 page_gap = l.max_gap;
                 page_life = Some(l.lifetime);
             }
         }
+        let thinned_by_person = page_index.is_some();
+        put(CORE_ROW, page_index.map(Col::U32));
         put("@px", Some(Col::F32(std::mem::take(&mut b.x))));
         put("@py", Some(Col::F32(std::mem::take(&mut b.y))));
         put("@pz", Some(Col::F32(std::mem::take(&mut b.z))));
@@ -264,6 +369,9 @@ impl Dataset {
         put("@teamSizes", b.team_sizes.take().map(Col::U32));
         put("@personShared", b.person_shared.take().map(Col::U8));
         let mut names: Vec<String> = ROLE_COLUMNS.iter().filter(|c| cols.contains_key(**c)).map(|c| c.to_string()).collect();
+        if thinned_by_person {
+            names.push(CORE_ROW.to_owned());
+        }
         for a in std::mem::take(&mut b.attrs) {
             names.push(a.name.clone());
             cols.insert(a.name, Stored::Owned(a.data));
@@ -280,13 +388,15 @@ impl Dataset {
             order: b.order.take(),
             on_demand: Mutex::new(HashMap::new()),
             read_lock: Mutex::new(()),
+            team_maps: Mutex::new(HashMap::new()),
+            team_map: std::sync::atomic::AtomicU32::new(0),
         };
         (ds, names, page_gap)
     }
 
     /// Rows of the viewer's copy.
     pub fn page_rows(&self) -> usize {
-        self.rows.div_ceil(self.page_step)
+        self.with(CORE_ROW, |v| v.len()).unwrap_or_else(|| self.rows.div_ceil(self.page_step))
     }
 
     fn with<R>(&self, name: &str, f: impl FnOnce(View) -> R) -> Option<R> {
@@ -305,14 +415,26 @@ impl Dataset {
             self.read_on_demand(name)?;
         }
         let step = if per_row(name) && src != "@pageLifetime" { self.page_step } else { 1 };
-        let got = self.with(src, |v| -> Result<(Elem, usize)> {
+        let cols = self.columns.read().unwrap();
+        // The rows of the viewer's copy, where it is thinned per person.
+        let index = match cols.get(CORE_ROW).map(|s| s.view()) {
+            Some(View::U32(i)) if step > 1 => Some(i),
+            _ => None,
+        };
+        let got = cols.get(src).map(|s| s.view()).map(|v| -> Result<(Elem, usize)> {
             let e = v.elem();
-            let rows = if step > 1 { v.len().div_ceil(step) } else { v.len() };
+            let rows = match index {
+                Some(i) => i.len(),
+                None if step > 1 => v.len().div_ceil(step),
+                None => v.len(),
+            };
             let bytes = rows * e.size();
             let ptr = alloc(bytes)?;
             // SAFETY: `alloc` gave `bytes` writable bytes.
             let out = unsafe { std::slice::from_raw_parts_mut(ptr, bytes) };
-            if step > 1 {
+            if let Some(i) = index {
+                v.gather_into(i, out);
+            } else if step > 1 {
                 v.thin_into(step, out);
             } else {
                 let src = v.bytes();
@@ -353,6 +475,8 @@ impl Dataset {
     /// One chunk's rows of a column, as float32 (the GPU's filter columns).
     pub fn chunk_column(&self, name: &str, chunk: usize, out: &mut [f32]) -> Result<bool> {
         let c = *self.chunks.get(chunk).ok_or_else(|| anyhow!("no chunk {chunk}"))?;
+        // `teamRaw` (the viewer's copy of the data's own team, kept when it lines up the sides) is `@team` here.
+        let name = if name == TEAM_RAW && !self.columns.read().unwrap().contains_key(name) && !self.is_on_demand(name) { "@team" } else { name };
         if !self.columns.read().unwrap().contains_key(name) {
             if !self.is_on_demand(name) {
                 return Ok(false);
@@ -379,9 +503,34 @@ impl Dataset {
         Ok(c.rows * if times { 4 } else { 8 })
     }
 
-    /// Packs one chunk part into `out` (`chunk_bytes` long).
+    /// A team map the viewer made (`SetTeamMap`), under its id; reads its round column now.
+    pub fn set_team_map(&self, id: u32, map: TeamMap) -> Result<()> {
+        anyhow::ensure!(id != 0, "team map 0 is the data's own teams");
+        if let Some(c) = &map.round {
+            self.ensure_column(c)?;
+            anyhow::ensure!(self.columns.read().unwrap().contains_key(c), "no round column {c}");
+        }
+        self.team_maps.lock().unwrap().insert(id, Arc::new(map));
+        Ok(())
+    }
+
+    /// The team map `pack` packs with (0: the data's own teams): the native viewport's choice.
+    pub fn use_team_map(&self, id: u32) {
+        self.team_map.store(id, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Packs one chunk part into `out` (`chunk_bytes` long), groups by the team map in use.
     pub fn pack(&self, chunk: usize, times: bool, out: &mut [u32]) -> Result<()> {
+        self.pack_with(chunk, times, out, self.team_map.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Packs one chunk part, groups by team map `map` (0: the data's own teams).
+    pub fn pack_with(&self, chunk: usize, times: bool, out: &mut [u32], map: u32) -> Result<()> {
         let c = *self.chunks.get(chunk).ok_or_else(|| anyhow!("no chunk {chunk}"))?;
+        let tm = match map {
+            0 => None,
+            id => Some(self.team_maps.lock().unwrap().get(&id).cloned().ok_or_else(|| anyhow!("no team map {id}"))?),
+        };
         let cols = self.columns.read().unwrap();
         let f = |n: &str| -> Result<&[f32]> {
             match cols.get(n).map(|s| s.view()) {
@@ -397,7 +546,21 @@ impl Dataset {
                 Some(View::U16(v)) => Some(v),
                 _ => None,
             };
-            build::pack_positions(&c, f("@px")?, f("@py")?, f("@pz")?, group, out);
+            match (tm, group) {
+                (Some(m), Some(g)) => {
+                    // The chunk's rows' shown teams, then packed as a chunk that starts at row 0.
+                    let session = match cols.get("@session").map(|s| s.view()) {
+                        Some(View::U32(v)) => Some(v),
+                        _ => None,
+                    };
+                    let round = m.round.as_ref().and_then(|n| cols.get(n.as_str()).map(|s| s.view()));
+                    let shown = m.shown(&g[c.start..c.start + c.rows], session.map(|s| &s[c.start..c.start + c.rows]), round.as_ref(), c.start);
+                    let at = build::ChunkInfo { start: 0, ..c };
+                    let (x, y, z) = (f("@px")?, f("@py")?, f("@pz")?);
+                    build::pack_positions(&at, &x[c.start..], &y[c.start..], &z[c.start..], Some(&shown), out);
+                }
+                _ => build::pack_positions(&c, f("@px")?, f("@py")?, f("@pz")?, group, out),
+            }
         }
         Ok(())
     }

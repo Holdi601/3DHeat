@@ -472,8 +472,13 @@ export interface NativeDatasetInfo {
   handle: number;
   /** Every row the core holds, and the chunks draw. */
   rows: number;
-  /** The page's copy is every `pageStep`-th row of those: 1 for all of them. */
+  /** The page's copy is every `pageStep`-th row of those (of each person's, where `coreRow` is there): 1 for all of them. */
   pageStep: number;
+  /**
+   * The core's row each of the page's rows is, where the copy is thinned per person (each unit keeps its every
+   * `pageStep`-th row and its first, so none loses every row); absent where page row `p` is the core's `p * pageStep`.
+   */
+  coreRow?: Uint32Array;
   /** The engine's chunks, packed by the core, as `WebgpuRenderer.landChunk` keeps them. */
   chunks: NativeChunk[];
   /** Whether the core hands bytes over in shared memory (the app's window). */

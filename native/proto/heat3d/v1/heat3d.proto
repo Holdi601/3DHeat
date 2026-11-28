@@ -61,6 +61,8 @@ message Envelope {
     DatasetColumns dataset_columns = 47;
     BuildProgress build_progress = 48;
     BuildProgressReply build_progress_reply = 49;
+    SetTeamMap set_team_map = 56;
+    TeamMapSet team_map_set = 57;
 
     Query query = 50;
     QueryReply query_reply = 51;
@@ -411,6 +413,34 @@ message ReadChunk {
   ChunkPart part = 3;
   // Hand the bytes over in shared memory (the app's window): `ChunkData.shared_id`.
   bool shared = 4;
+  // Positions packed with this team map's groups (`SetTeamMap.id`); 0: the data's own teams.
+  uint32 team_map = 5;
+}
+
+// Teams lined up by their side of the map (the viewer's `data/teamSides.ts`): for each part of
+// the load (a session, or a session's round), the data's team -> the team the viewer shows, so
+// the chunks the core packs carry the viewer's groups (colours, hidden teams, difference signs).
+message SetTeamMap {
+  uint64 handle = 1;
+  // The viewer's id for the map (not 0), named again by `ReadChunk.team_map`.
+  uint32 id = 2;
+  // The round column the parts are cut by; empty: the sessions are the parts.
+  string round_column = 3;
+  repeated TeamMapPart parts = 4;
+  // The data's team -> the shown one in a part not listed.
+  repeated uint32 fallback = 5;
+}
+
+message TeamMapPart {
+  uint32 session = 1;
+  // The round's key: its value rounded, plus one; 0 for none.
+  int64 round = 2;
+  // The data's team -> the shown one.
+  repeated uint32 teams = 3;
+}
+
+message TeamMapSet {
+  uint32 id = 1;
 }
 
 message ChunkData {

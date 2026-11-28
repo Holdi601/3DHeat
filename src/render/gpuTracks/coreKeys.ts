@@ -16,12 +16,15 @@ import type { Dataset } from '../../state/types';
 import { positionRows } from '../../figures/motion';
 import { endsOf, holdAfterKeys } from '../../data/despawn';
 import { deathsOf, lastDeadSpan, packDeadSpan } from '../../data/deaths';
-import { FLAG_GAPS, HOLD_ON, setDeadSpan, TRACK_U32, TrackFigures, type GpuTrackStore } from './store';
+import { FLAG_AIM, FLAG_GAPS, HOLD_ON, setDeadSpan, TRACK_U32, TrackFigures, type GpuTrackStore } from './store';
+import { aimRequest } from '../../figures/aim';
+import { gearColumnNames } from '../../figures/gearstate';
+import { Domain } from '../../figures/symbolClass';
 
 /** Words a person's entry takes in the core's answer: first key, count, chunk (u32), span (6 x f32), t0, t1 (f32), flags. */
 export const PERSON_U32 = 12;
-/** Words before the entries: keys, chunk u32, persons, tolerance (f32), samples, build ms (f32). */
-export const CORE_HEAD_U32 = 6;
+/** Words before the entries: keys, chunk u32, persons, tolerance (f32), samples, build ms (f32), aim keys (1: there). */
+export const CORE_HEAD_U32 = 7;
 const PERSON_GAPS = 1;
 
 /** What the core builds the keys with (`tracks::TrackRequest`). */
@@ -32,6 +35,8 @@ export interface CoreTracksRequest {
   events: string | null;
   own: number[];
   roll: string | null;
+  aim?: ReturnType<typeof aimRequest>;
+  gear?: { gear: string | null; agl: string | null; flying: number[] };
 }
 
 export interface CoreKeys {
@@ -40,12 +45,14 @@ export interface CoreKeys {
   tolerance: number;
   samples: number;
   buildMs: number;
+  /** Aim keys follow the chunk spans (the tracks carry `FLAG_AIM`). */
+  aim: boolean;
   /** `PERSON_U32` a person. */
   persons: Uint32Array;
 }
 
 /** The request for dataset `d`: its units, events column (own positions only) and roll column, as `buildSteps` reads them. */
-export function coreTracksRequest(d: Dataset, maxKeys: number): CoreTracksRequest {
+export function coreTracksRequest(d: Dataset, maxKeys: number, s?: GpuTrackStore): CoreTracksRequest {
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
   const { own } = positionRows(d);
   const roll = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
@@ -56,7 +63,27 @@ export function coreTracksRequest(d: Dataset, maxKeys: number): CoreTracksReques
     events: ev && own ? ev.name : null,
     own: own ? Array.from(own) : [],
     roll: roll ? roll.name : null,
+    ...coreAimRequest(d, s),
   };
+}
+
+/** The turret, gun and landing gear part of the request: the columns' names and the page's own decisions. */
+function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 'aim' | 'gear'> {
+  const out: Pick<CoreTracksRequest, 'aim' | 'gear'> = {};
+  const aim = aimRequest(d);
+  if (aim) out.aim = aim;
+  const g = gearColumnNames(d);
+  if (g && s) {
+    // Which persons fly, by what their track is drawn as (`aimKeys`: aircraft and helicopters).
+    const flying = new Array<number>(Math.max(1, d.personLabels.length)).fill(0);
+    for (let i = 0; i < s.tracks; i++) {
+      const dom = (s.trackData[i * TRACK_U32 + 15] >>> 16) & 15;
+      if (dom === Domain.Air) flying[s.personOf[i]] = 1;
+      else if (dom === Domain.Heli) flying[s.personOf[i]] = 2;
+    }
+    if (flying.some((v) => v)) out.gear = { ...g, flying };
+  }
+  return out;
 }
 
 /** The core's answer (`viewport_core_tracks`): its counts, then an entry a person. */
@@ -64,7 +91,7 @@ export function parseCoreKeys(buf: ArrayBuffer): CoreKeys {
   const u = new Uint32Array(buf);
   const f = new Float32Array(buf);
   const n = u[2];
-  return { keys: u[0], chunkU32: u[1], tolerance: f[3], samples: u[4], buildMs: f[5], persons: u.subarray(CORE_HEAD_U32, CORE_HEAD_U32 + n * PERSON_U32) };
+  return { keys: u[0], chunkU32: u[1], tolerance: f[3], samples: u[4], buildMs: f[5], aim: u[6] === 1, persons: u.subarray(CORE_HEAD_U32, CORE_HEAD_U32 + n * PERSON_U32) };
 }
 
 /** The tracks drawn from the core's keys: the table, how many, and per mesh how many may draw with it. */
@@ -115,7 +142,7 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
     out[o + 1] = e[q + 1];
     out[o + 7] = head + e[q + 2];
     for (let j = 0; j < 6; j++) out[o + 8 + j] = e[q + 3 + j];
-    out[o + 5] = ((out[o + 5] & ~FLAG_GAPS) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0)) >>> 0;
+    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM)) | (e[q + 11] & PERSON_GAPS ? FLAG_GAPS : 0) | (k.aim ? FLAG_AIM : 0)) >>> 0;
     const t0 = ef[q + 9];
     const t1 = ef[q + 10];
     const hold = holdAfterKeys(ends, p, t1);

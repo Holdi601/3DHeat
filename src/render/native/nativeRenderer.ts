@@ -63,6 +63,7 @@ import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, meshMessage } from './levelMessages';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
+import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 
 interface Tauri {
@@ -337,13 +338,18 @@ export class NativeRenderer implements Renderer {
       left -= n * perRow;
       this.planned += n;
     }
-    this.datasetSent = this.invoke('viewport_dataset', {
+    const args = {
       handle: native ? native.handle : null,
       rows: native ? native.rows : (dataset?.count ?? 0),
       hasTime,
       budget: Math.max(0, Math.floor(this.gpuBudgetBytes)),
       gen,
-    })
+    };
+    // A core-built load whose sides the page lined up: the core packs the shown teams (`coreTeamMap`), once it has the map.
+    const send = native && dataset && teamMapOf(dataset)
+      ? import('../../data/native/build').then((m) => m.coreTeamMap(dataset)).then((teamMap) => this.invoke('viewport_dataset', { ...args, teamMap }))
+      : this.invoke('viewport_dataset', args);
+    this.datasetSent = send
       .then(() => {
         if (dataset && !native && gen === this.datasetGen) void this.sendPageChunks(dataset, gen);
       })

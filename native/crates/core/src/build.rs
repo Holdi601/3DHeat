@@ -769,7 +769,7 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
         let d = [bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]];
         let diag = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let sep = diag * 0.01;
-        let life = lifetimes(&Rows { time: t, person: p, session: session.as_deref(), x: &x, y: &y, z: &z, cats: &cat_cols, step: 1 }, person_dict.labels.len(), sep * sep);
+        let life = lifetimes(&Rows { time: t, person: p, session: session.as_deref(), x: &x, y: &y, z: &z, cats: &cat_cols, step: 1, index: None }, person_dict.labels.len(), sep * sep);
         lifetime = Some(life.lifetime);
         max_gap = life.max_gap;
         shared_count = life.shared_count;
@@ -1370,6 +1370,8 @@ pub struct Rows<'a> {
     pub cats: &'a [&'a [u32]],
     /// Every `step`-th row only (a thinned copy, read in place); 0 or 1 for all.
     pub step: usize,
+    /// The rows of a thinned copy by name (`step` is then not used): the copy's row `i` is row `index[i]`.
+    pub index: Option<&'a [u32]>,
 }
 
 pub struct Lifetimes {
@@ -1384,26 +1386,28 @@ pub struct Lifetimes {
 /// run of rows; the runs are stitched track by track.
 pub fn lifetimes(r: &Rows, people: usize, min_sep_sq: f64) -> Lifetimes {
     let st = r.step.max(1);
-    let n = r.time.len().div_ceil(st);
+    let n = r.index.map_or_else(|| r.time.len().div_ceil(st), |x| x.len());
+    // The copy's row `i` in the columns.
+    let at = |i: usize| -> usize { r.index.map_or(i * st, |x| x[i] as usize) };
     let mut lifetime = vec![-1f32; n];
     let shared: Vec<std::sync::atomic::AtomicU8> = (0..people.max(1)).map(|_| std::sync::atomic::AtomicU8::new(0)).collect();
     let sessions = r.session.map_or(1, |s| s.par_iter().copied().max().map_or(1, |m| m as usize + 1));
-    let key = |i: usize| -> u64 { r.person[i * st] as u64 * sessions as u64 + r.session.map_or(0, |s| s[i * st] as u64) };
+    let key = |i: usize| -> u64 { r.person[at(i)] as u64 * sessions as u64 + r.session.map_or(0, |s| s[at(i)] as u64) };
     // One pair of rows, a track's sample and its next: the shared-name test and the gap.
     let pair = |prev: usize, i: usize| -> Option<f64> {
-        let p = r.person[i * st] as usize;
-        let ti = r.time[i * st];
-        let tp = r.time[prev * st];
+        let p = r.person[at(i)] as usize;
+        let ti = r.time[at(i)];
+        let tp = r.time[at(prev)];
         if ti == tp && shared[p].load(std::sync::atomic::Ordering::Relaxed) == 0 {
-            let dx = r.x[i * st] as f64 - r.x[prev * st] as f64;
-            let dy = r.y[i * st] as f64 - r.y[prev * st] as f64;
-            let dz = r.z[i * st] as f64 - r.z[prev * st] as f64;
-            if dx * dx + dy * dy + dz * dz > min_sep_sq && r.cats.iter().all(|c| c[i * st] == c[prev * st]) {
+            let dx = r.x[at(i)] as f64 - r.x[at(prev)] as f64;
+            let dy = r.y[at(i)] as f64 - r.y[at(prev)] as f64;
+            let dz = r.z[at(i)] as f64 - r.z[at(prev)] as f64;
+            if dx * dx + dy * dy + dz * dz > min_sep_sq && r.cats.iter().all(|c| c[at(i)] == c[at(prev)]) {
                 shared[p].store(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
         let gap = ti as f64 - tp as f64;
-        if gap == 0.0 && (r.x[i * st] != r.x[prev * st] || r.y[i * st] != r.y[prev * st] || r.z[i * st] != r.z[prev * st]) {
+        if gap == 0.0 && (r.x[at(i)] != r.x[at(prev)] || r.y[at(i)] != r.y[at(prev)] || r.z[at(i)] != r.z[at(prev)]) {
             None
         } else {
             Some(gap)
@@ -1601,7 +1605,7 @@ mod tests {
         let session = [0, 0, 1, 0, 0, 1];
         let x = [0.0, 0.0, 0.0, 100.0, 0.0, 0.0];
         let zero = [0.0f32; 6];
-        let r = Rows { time: &time, person: &person, session: Some(&session), x: &x, y: &zero, z: &zero, cats: &[], step: 1 };
+        let r = Rows { time: &time, person: &person, session: Some(&session), x: &x, y: &zero, z: &zero, cats: &[], step: 1, index: None };
         let l = lifetimes(&r, 2, 1.0);
         assert_eq!(l.lifetime, [2.0, 1.0, 1.0, -1.0, -1.0, -1.0]);
         assert_eq!(l.max_gap, 2.0);
@@ -1609,7 +1613,7 @@ mod tests {
         // Same instant, far apart, same kind: worn twice.
         let time = [5.0, 5.0];
         let x = [0.0, 50.0];
-        let r = Rows { time: &time, person: &[0, 0], session: None, x: &x, y: &[0.0; 2], z: &[0.0; 2], cats: &[], step: 1 };
+        let r = Rows { time: &time, person: &[0, 0], session: None, x: &x, y: &[0.0; 2], z: &[0.0; 2], cats: &[], step: 1, index: None };
         let l = lifetimes(&r, 1, 1.0);
         assert_eq!(l.shared, [1]);
         assert_eq!(l.lifetime, [-1.0, -1.0]);
@@ -1622,12 +1626,12 @@ mod tests {
         let person: Vec<u32> = (0..n).map(|i| (i % 7) as u32).collect();
         let x: Vec<f32> = (0..n).map(|i| i as f32).collect();
         let zero = vec![0f32; n];
-        let all = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &[], step: 3 };
+        let all = Rows { time: &time, person: &person, session: None, x: &x, y: &zero, z: &zero, cats: &[], step: 3, index: None };
         let thin = lifetimes(&all, 7, 1.0);
         let pick = |v: &[f32]| -> Vec<f32> { v.iter().step_by(3).copied().collect() };
         let (t3, x3, z3) = (pick(&time), pick(&x), pick(&zero));
         let p3: Vec<u32> = person.iter().step_by(3).copied().collect();
-        let copy = lifetimes(&Rows { time: &t3, person: &p3, session: None, x: &x3, y: &z3, z: &z3, cats: &[], step: 1 }, 7, 1.0);
+        let copy = lifetimes(&Rows { time: &t3, person: &p3, session: None, x: &x3, y: &z3, z: &z3, cats: &[], step: 1, index: None }, 7, 1.0);
         assert_eq!(thin.lifetime, copy.lifetime);
         assert_eq!(thin.max_gap, copy.max_gap);
     }

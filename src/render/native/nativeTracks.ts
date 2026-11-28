@@ -86,6 +86,8 @@ export class NativeTracks {
   private core: CoreKeys | null = null;
   /** A store waiting for the core's keys. */
   private asking = 0;
+  /** Where the core's aim keys start in the tracks' buffer (u32). */
+  private coreAimAt = 0;
   /** The last store drawn from the core's keys, for probes. */
   coreInfo: CoreTracksInfo | null = null;
 
@@ -145,12 +147,12 @@ export class NativeTracks {
 
   /**
    * Whether store `s` is drawn from the core's keys: a load the core holds more rows of than the
-   * page, in the app, with no turret, gun or gear keys (not built by the core yet).
+   * page, in the app (turret, gun and gear keys too, built by the core over every row).
    */
   private wantsCore(s: GpuTrackStore): boolean {
     const n = s.dataset.native;
     const force = coreTracksForced();
-    return !!this.askCore && !!n && force !== false && (n.pageStep > 1 || force === true) && !s.keysAim && s.tracks > 0 && this.maxKeys() > 0;
+    return !!this.askCore && !!n && force !== false && (n.pageStep > 1 || force === true) && s.tracks > 0 && this.maxKeys() > 0;
   }
 
   /** A new store: the begin message now (or once the core's keys are built), its arrays a slice at a time from there on. */
@@ -167,7 +169,7 @@ export class NativeTracks {
     const id = this.id;
     const t0 = performance.now();
     this.asking++;
-    void this.askCore!({ handle: s.dataset.native!.handle, id, req: coreTracksRequest(s.dataset, this.maxKeys()) })
+    void this.askCore!({ handle: s.dataset.native!.handle, id, req: coreTracksRequest(s.dataset, this.maxKeys(), s) })
       .then((got) => {
         if (this.store !== s || this.id !== id) return;
         const buf = got as ArrayBuffer;
@@ -194,6 +196,7 @@ export class NativeTracks {
       arrays[0] = ct.table;
       arrays[1] = arrays[2] = arrays[3] = new Uint32Array(0);
       laid = { ...s, tracks: ct.tracks, meshTracks: ct.meshTracks };
+      this.coreAimAt = ct.table.length + k.chunkU32;
       if (this.coreInfo) this.coreInfo.extra = ct.extra;
     }
     const r = trackRuns(laid, triangleBudget);
@@ -252,6 +255,8 @@ export class NativeTracks {
     if (this.slices.length > 0 || this.posting > 0 || this.asking > 0) return;
     for (let m = 0; m < s.meshes.length; m++) if (this.runRoom[m] > 0) meshFor(s.meshes[m]);
     writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: (s.markers?.count ?? 0) > 0 });
+    // Drawn from the core's keys: its aim keys follow its chunk spans after the table (`tracks.rs`).
+    if (this.core) new Uint32Array(this.u)[41] = this.coreAimAt;
     w.open(SECTION.tracks);
     w.word(this.id);
     w.words(new Uint32Array(this.u));

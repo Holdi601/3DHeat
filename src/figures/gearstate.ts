@@ -41,6 +41,13 @@ export function gearColumns(d: Dataset): GearColumns | null {
   return c;
 }
 
+/** The gear and height-above-ground columns' names (`gearColumns`), for a core that holds every row; null as `gearColumns`. */
+export function gearColumnNames(d: Dataset): { gear: string | null; agl: string | null } | null {
+  if (!gearColumns(d)) return null;
+  const name = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim()))?.name ?? null;
+  return { gear: name(/^(landing.?gear|gear(.?down)?)$/i), agl: name(/^(agl|height.?above.?ground)$/i) };
+}
+
 /**
  * Whether the gear is up at each key of one track (`rows`: its keys' dataset rows, in time order), into `out` from
  * `at` (1 up, 0 down). `units`: world units a metre; `heli`: a helicopter's lower, slower limits.

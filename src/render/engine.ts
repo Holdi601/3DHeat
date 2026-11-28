@@ -5497,13 +5497,20 @@ function onEarth(level: Level | null): boolean {
 /**
  * The rows a frame draws, in the renderer's rows. They are the page's, except
  * when the renderer holds every row of a load the core built while the page
- * keeps every k-th (`fullNative`): page row `p` is then the core's row `p * k`,
- * so the range widens to the core rows between, which may reach up to k - 1
- * rows past the window at either end.
+ * keeps every k-th (`fullNative`): page row `p` is then the core's row `p * k`
+ * (or `coreRow[p]` where the copy is thinned per person), so the range widens
+ * to the core rows between, which may reach past the window at either end up
+ * to the next page row.
  */
 function gpuRange(ds: Dataset, r: [number, number], renderer: unknown): [number, number] {
   const info = ds.native;
   if (!info || info.pageStep <= 1 || !(renderer as { fullNative?: boolean }).fullNative) return r;
+  const at = info.coreRow;
+  if (at && at.length === ds.count) {
+    const lo = r[0] <= 0 ? 0 : at[r[0] - 1] + 1;
+    const hi = r[1] >= ds.count ? info.rows : Math.min(info.rows, at[r[1]]);
+    return [lo, hi];
+  }
   const k = info.pageStep;
   const lo = r[0] <= 0 ? 0 : (r[0] - 1) * k + 1;
   const hi = r[1] >= ds.count ? info.rows : Math.min(info.rows, r[1] * k);

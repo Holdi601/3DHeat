@@ -88,6 +88,8 @@ pub struct TrackKeys {
     pub keys_b: Vec<u32>,
     /// `CHUNK_U32` a chunk of `CHUNK_KEYS` keys, float32 bits.
     pub chunks: Vec<u32>,
+    /// One a key where the data has turrets, guns or aircraft (`packAim`, `GEAR_UP_WORD`); None for none.
+    pub keys_aim: Option<Vec<u32>>,
     pub persons: Vec<PersonKeys>,
     pub keys: usize,
     /// 0: every sample kept; else the metres a reduced curve stays within.
@@ -110,14 +112,14 @@ impl TrackKeys {
 
     /// Bytes the keys and spans hold.
     pub fn bytes(&self) -> usize {
-        (self.keys_a.len() + self.keys_b.len() + self.chunks.len()) * 4
+        (self.keys_a.len() + self.keys_b.len() + self.chunks.len() + self.keys_aim.as_ref().map_or(0, |a| a.len())) * 4
     }
 }
 
 // JavaScript's number rules, where the page's values depend on them.
 
 /// `Math.round`: halves up.
-fn js_round(x: f64) -> f64 {
+pub(crate) fn js_round(x: f64) -> f64 {
     let f = x.floor();
     if x - f >= 0.5 { f + 1.0 } else { f }
 }
@@ -290,8 +292,12 @@ unsafe impl<T> Sync for Part<T> {}
 /// Rows per person in row order (time order: the rows are), own positions only: `start` (persons + 1) and the rows.
 fn group(inp: &TrackInput) -> (Vec<usize>, Vec<u32>) {
     let n = inp.time.len().min(inp.px.len()).min(inp.person.len());
-    let persons = inp.persons;
     let ok = |r: usize| -> bool { inp.events.is_none_or(|(ids, own)| own.get(ids[r] as usize).copied().unwrap_or(false)) && inp.px[r].is_finite() };
+    group_rows(inp.person, inp.persons, n, &ok)
+}
+
+/// The first `n` rows that pass `ok`, by person (`start`, persons + 1) and in row order within each.
+fn group_rows(person: &[u32], persons: usize, n: usize, ok: &(dyn Fn(usize) -> bool + Sync)) -> (Vec<usize>, Vec<u32>) {
     // A stable counting sort over blocks of rows, each block on a core.
     let blocks = (rayon::current_num_threads() * 2).min(n / 65536 + 1).max(1);
     let per = n.div_ceil(blocks);
@@ -300,7 +306,7 @@ fn group(inp: &TrackInput) -> (Vec<usize>, Vec<u32>) {
         .map(|b| {
             let mut c = vec![0u32; persons];
             for r in b * per..((b + 1) * per).min(n) {
-                let p = inp.person[r] as usize;
+                let p = person[r] as usize;
                 if p < persons && ok(r) {
                     c[p] += 1;
                 }
@@ -323,7 +329,7 @@ fn group(inp: &TrackInput) -> (Vec<usize>, Vec<u32>) {
     counts.into_par_iter().enumerate().for_each(|(b, mut at)| {
         let out = out;
         for r in b * per..((b + 1) * per).min(n) {
-            let p = inp.person[r] as usize;
+            let p = person[r] as usize;
             if p < persons && ok(r) {
                 // SAFETY: each block writes the places its counts gave it, disjoint from every other's.
                 unsafe { *out.0.add(at[p] as usize) = r as u32 };
@@ -571,6 +577,11 @@ fn fill_person(rows: &[u32], keep: &[u8], c: &Cols, inp: &TrackInput, units: f64
 
 /// Every person's keys; None when they do not fit `max_keys` even at the coarsest tolerance.
 pub fn build_keys(inp: &TrackInput, o: &TrackOptions) -> Option<TrackKeys> {
+    build_keys_with(inp, o, None, None)
+}
+
+/// `build_keys` with the turret, gun and landing gear at each key (`aimKeys`) where `aim` or `gear` says.
+pub fn build_keys_with(inp: &TrackInput, o: &TrackOptions, aim: Option<&AimInput>, gear: Option<&GearInput>) -> Option<TrackKeys> {
     let t_start = std::time::Instant::now();
     let c = Cols { px: inp.px, py: inp.py, pz: inp.pz, time: inp.time };
     let persons = inp.persons;
@@ -636,8 +647,309 @@ pub fn build_keys(inp: &TrackInput, o: &TrackOptions) -> Option<TrackKeys> {
         .enumerate()
         .map(|(p, ((ka, kb), kc))| if entries[p].1 == 0 { false } else { fill_person(row_parts[p], &keep[start[p]..start[p + 1]], &c, inp, o.units, ka, kb, kc) })
         .collect();
+    let keys_aim = aim_keys(inp, &c, o.units, aim, gear, &row_parts, &keep, &start, &entries, key);
     let persons_out: Vec<PersonKeys> = entries.into_iter().zip(gaps).map(|((e, _), g)| PersonKeys { gaps: g, ..e }).collect();
-    Some(TrackKeys { keys_a, keys_b, chunks, persons: persons_out, keys: key, tolerance, samples, build_ms: t_start.elapsed().as_secs_f64() * 1000.0 })
+    Some(TrackKeys { keys_a, keys_b, chunks, keys_aim, persons: persons_out, keys: key, tolerance, samples, build_ms: t_start.elapsed().as_secs_f64() * 1000.0 })
+}
+
+// ---------------------------------------------------------------- turrets, guns, landing gear
+
+/// A key's aim word with no turret or gun whose landing gear is up (`GEAR_UP_WORD`).
+pub const GEAR_UP_WORD: u32 = (0xffff << 16) | 0xfffe;
+const DEG: f64 = std::f64::consts::PI / 180.0;
+const TAU: f64 = 2.0 * std::f64::consts::PI;
+const PI: f64 = std::f64::consts::PI;
+
+/// Where turrets and guns point (`figures/aim.ts` `aimSteps`), the decisions the page made over its rows
+/// (degrees or radians, a turret column left out) and the columns, the core's.
+pub struct AimInput<'a> {
+    /// The turret's yaw column; radians where `yaw_radians`, else degrees.
+    pub yaw: Option<&'a [f32]>,
+    pub yaw_radians: bool,
+    /// The gun's elevation, degrees; else World of Tanks' gun step (0-63).
+    pub pitch: Option<&'a [f32]>,
+    pub step: Option<&'a [f32]>,
+    /// Where the player looks in the world (compass degrees, degrees up), and the hull (radians).
+    pub view_yaw: Option<&'a [f32]>,
+    pub view_pitch: Option<&'a [f32]>,
+    pub hull_yaw: Option<&'a [f32]>,
+    pub hull_pitch: Option<&'a [f32]>,
+    /// The turret column lies as far from the view as random angles (`turretOffView`): left out.
+    pub dropped: bool,
+    /// The kind column and, per category, whether it flies (no turret from its view).
+    pub kind: Option<(&'a [u32], &'a [bool])>,
+    /// The alive column (below 0.5: dead), the events column and per category whether it is a death.
+    pub alive: Option<&'a [f32]>,
+    pub death: Option<(&'a [u32], &'a [bool])>,
+}
+
+/// Landing gear (`figures/gearstate.ts`): the gear and height-above-ground columns, and per person 1 for an
+/// aeroplane, 2 for a helicopter (0: neither; the page's figures say).
+pub struct GearInput<'a> {
+    pub gear: Option<&'a [f32]>,
+    pub agl: Option<&'a [f32]>,
+    pub flying: &'a [u8],
+}
+
+fn fround(v: f64) -> f64 {
+    v as f32 as f64
+}
+
+/// `packAim`.
+pub fn pack_aim(yaw: f64, pitch: f64) -> u32 {
+    let y = if yaw.is_finite() { (js_round((((yaw + PI) % TAU + TAU) % TAU) / TAU * 65534.0) % 65534.0) as u32 } else { 0xffff };
+    let p = if pitch.is_finite() { js_round((js_max(-PI / 2.0, js_min(PI / 2.0, pitch)) + PI / 2.0) / PI * 65534.0) as u32 } else { 0xffff };
+    y | (p << 16)
+}
+
+/// `lerpAngle`.
+fn lerp_angle(a: f64, b: f64, f: f64) -> f64 {
+    if !a.is_finite() {
+        return b;
+    }
+    if !b.is_finite() {
+        return a;
+    }
+    let mut d = (b - a) % TAU;
+    if d > PI {
+        d -= TAU;
+    }
+    if d < -PI {
+        d += TAU;
+    }
+    a + d * f
+}
+
+/// `fromWorld` at one row: `world` (degrees) less `hull` (radians), a half turn either way, as float32.
+fn from_world(world: f32, hull: f32) -> f64 {
+    if !world.is_finite() || !hull.is_finite() {
+        return f64::NAN;
+    }
+    let mut a = (world as f64 * DEG - hull as f64) % TAU;
+    if a > PI {
+        a -= TAU;
+    }
+    if a < -PI {
+        a += TAU;
+    }
+    fround(a)
+}
+
+impl AimInput<'_> {
+    /// Whether the data has a turret or gun at all (`aimOf` not null).
+    fn any(&self) -> bool {
+        let own = !self.dropped && (self.yaw.is_some() || self.pitch.is_some() || self.step.is_some());
+        own || self.view_yaw.is_some() && self.hull_yaw.is_some() || self.view_pitch.is_some() && self.hull_pitch.is_some()
+    }
+
+    /// One person's turret yaw and gun pitch at each of its rows (`rows`, in time order), as `aimSteps` leaves them:
+    /// own columns, filled from the view where it has none, a wreck's frozen at its last living aim.
+    fn person(&self, rows: &[u32], time: &[f32]) -> (Option<Vec<f32>>, Option<Vec<f32>>) {
+        let yaw_col = if self.dropped { None } else { self.yaw };
+        let pitch_col = if self.dropped { None } else { self.pitch };
+        let step_col = if self.dropped || self.pitch.is_some() { None } else { self.step };
+        let mut y: Option<Vec<f32>> = yaw_col.map(|v| rows.iter().map(|&r| if self.yaw_radians { v[r as usize] } else { fround(v[r as usize] as f64 * DEG) as f32 }).collect());
+        let mut p: Option<Vec<f32>> = pitch_col.map(|v| rows.iter().map(|&r| fround(v[r as usize] as f64 * DEG) as f32).collect()).or_else(|| {
+            step_col.map(|v| {
+                rows.iter()
+                    .map(|&r| {
+                        let st = v[r as usize] as f64;
+                        if st.is_finite() { fround((20.0 + (-28.0 * st) / 63.0) * DEG) as f32 } else { f32::NAN }
+                    })
+                    .collect()
+            })
+        });
+        let vy = match (self.view_yaw, self.hull_yaw) {
+            (Some(w), Some(h)) => Some(rows.iter().map(|&r| from_world(w[r as usize], h[r as usize]) as f32).collect::<Vec<f32>>()),
+            _ => None,
+        };
+        let vp = match (self.view_pitch, self.hull_pitch) {
+            (Some(w), Some(h)) => Some(rows.iter().map(|&r| from_world(w[r as usize], h[r as usize]) as f32).collect::<Vec<f32>>()),
+            _ => None,
+        };
+        // `fillFromView`: a person with no turret row of its own takes its view, unless it flies.
+        if vy.is_some() || vp.is_some() {
+            let fin = |v: &Option<Vec<f32>>, i: usize| v.as_ref().is_some_and(|v| v[i].is_finite());
+            let own = (y.is_some() || p.is_some()) && (0..rows.len()).any(|i| fin(&y, i) || fin(&p, i));
+            if y.is_none() && vy.is_some() {
+                y = Some(vec![f32::NAN; rows.len()]);
+            }
+            if p.is_none() && vp.is_some() {
+                p = Some(vec![f32::NAN; rows.len()]);
+            }
+            if !own {
+                for (i, &r) in rows.iter().enumerate() {
+                    if let Some((ids, flies)) = self.kind {
+                        if flies.get(ids[r as usize] as usize).copied().unwrap_or(false) {
+                            continue;
+                        }
+                    }
+                    let a = vy.as_ref().map_or(f32::NAN, |v| v[i]);
+                    let b = vp.as_ref().map_or(f32::NAN, |v| v[i]);
+                    if !a.is_finite() && !b.is_finite() {
+                        continue;
+                    }
+                    if let Some(y) = y.as_mut() {
+                        y[i] = a;
+                    }
+                    if let Some(p) = p.as_mut() {
+                        p[i] = b;
+                    }
+                }
+            }
+        }
+        // `freezeDead`: its alive column below a half, or at or after its first death.
+        if (y.is_some() || p.is_some()) && (self.alive.is_some() || self.death.is_some()) {
+            let mut died = f64::INFINITY;
+            if let Some((ids, death)) = self.death {
+                for &r in rows {
+                    if death.get(ids[r as usize] as usize).copied().unwrap_or(false) && (time[r as usize] as f64) < died {
+                        died = time[r as usize] as f64;
+                    }
+                }
+            }
+            let (mut ly, mut lp) = (f32::NAN, f32::NAN);
+            for (i, &r) in rows.iter().enumerate() {
+                let dead = self.alive.is_some_and(|a| a[r as usize] < 0.5) || (self.death.is_some() && time[r as usize] as f64 >= died);
+                if !dead {
+                    if let Some(v) = y.as_ref().map(|y| y[i]).filter(|v| v.is_finite()) {
+                        ly = v;
+                    }
+                    if let Some(v) = p.as_ref().map(|p| p[i]).filter(|v| v.is_finite()) {
+                        lp = v;
+                    }
+                    continue;
+                }
+                if let Some(y) = y.as_mut() {
+                    y[i] = ly;
+                }
+                if let Some(p) = p.as_mut() {
+                    p[i] = lp;
+                }
+            }
+        }
+        (y, p)
+    }
+}
+
+/// One track's landing gear up (1) or down (0) at each of its keys (`gearUpKeys`; `rows` its keys' rows).
+fn gear_up_keys(g: &GearInput, c: &Cols, rows: &[u32], units: f64, heli: bool, out: &mut [u8]) {
+    let n = rows.len();
+    let mut lowest = f64::INFINITY;
+    if g.agl.is_none() {
+        for &r in rows {
+            if c.y(r) < lowest {
+                lowest = c.y(r);
+            }
+        }
+    }
+    let (low, slow) = if heli { (30.0, 25.0) } else { (300.0, 90.0) };
+    for k in 0..n {
+        let r = rows[k];
+        let gv = g.gear.map_or(f64::NAN, |v| v[r as usize] as f64);
+        if gv.is_finite() {
+            out[k] = if (if gv > 1.5 { gv / 100.0 } else { gv }) < 0.5 { 1 } else { 0 };
+            continue;
+        }
+        let a = match g.agl.map(|v| v[r as usize] as f64).filter(|v| v.is_finite()) {
+            Some(v) => v,
+            None => (c.y(r) - lowest) / units,
+        };
+        if !a.is_finite() || a < 5.0 {
+            out[k] = 0;
+            continue;
+        }
+        let ra = rows[k.saturating_sub(1)];
+        let rb = rows[(k + 1).min(n - 1)];
+        let dt = c.t(rb) - c.t(ra);
+        let v = if dt > 0.0 { js_hypot3(c.x(rb) - c.x(ra), c.y(rb) - c.y(ra), c.z(rb) - c.z(ra)) / units / dt } else { 0.0 };
+        out[k] = if a < low && v < slow { 0 } else { 1 };
+    }
+}
+
+/// `aimKeys`: the turret and gun at each key (`Aim.at` at the key's row and time), an aircraft's gear up where
+/// it is (`GEAR_UP_WORD` on a key with no aim); None where the data has neither.
+#[allow(clippy::too_many_arguments)]
+fn aim_keys(inp: &TrackInput, c: &Cols, units: f64, aim: Option<&AimInput>, gear: Option<&GearInput>, row_parts: &[&[u32]], keep: &[u8], start: &[usize], entries: &[(PersonKeys, usize)], keys: usize) -> Option<Vec<u32>> {
+    let aim = aim.filter(|a| a.any());
+    let flying = |p: usize| gear.map_or(0, |g| g.flying.get(p).copied().unwrap_or(0));
+    let any_flying = gear.is_some() && entries.iter().enumerate().any(|(p, e)| e.1 > 0 && flying(p) != 0);
+    if aim.is_none() && !any_flying {
+        return None;
+    }
+    // Every row of each person, in row order (`personRowsSteps`), for the turret's last and next sample.
+    let all = aim.map(|_| {
+        let n = inp.time.len().min(inp.person.len());
+        group_rows(inp.person, inp.persons, n, &|_| true)
+    });
+    let mut out = vec![0xffff_ffffu32; keys];
+    let parts = cut(&mut out, entries.iter().map(|e| e.1));
+    parts.into_par_iter().enumerate().for_each(|(p, o)| {
+        if o.is_empty() {
+            return;
+        }
+        let kept: Vec<u32> = row_parts[p].iter().zip(&keep[start[p]..start[p + 1]]).filter(|(_, &k)| k != 0).map(|(&r, _)| r).collect();
+        if let (Some(a), Some((s, rows))) = (aim, all.as_ref()) {
+            let mine = &rows[s[p]..s[p + 1]];
+            let (y, pt) = a.person(mine, inp.time);
+            if y.is_some() || pt.is_some() {
+                let has = |i: usize| y.as_ref().is_some_and(|v| v[i].is_finite()) || pt.as_ref().is_some_and(|v| v[i].is_finite());
+                // `Aim.build`: each row's last aim at or before it, each aim's next.
+                let mut prev = vec![-1i64; mine.len()];
+                let mut next = vec![-1i64; mine.len()];
+                let mut last = -1i64;
+                for i in 0..mine.len() {
+                    if has(i) {
+                        last = i as i64;
+                    }
+                    prev[i] = last;
+                }
+                let mut after = -1i64;
+                for i in (0..mine.len()).rev() {
+                    next[i] = after;
+                    if has(i) {
+                        after = i as i64;
+                    }
+                }
+                let tm = |i: i64| inp.time[mine[i as usize] as usize] as f64;
+                for (k, &r) in kept.iter().enumerate() {
+                    let Ok(i) = mine.binary_search(&r) else { continue };
+                    let t = inp.time[r as usize] as f64;
+                    let (mut yaw, mut pitch) = (f64::NAN, f64::NAN);
+                    let a0 = prev[i];
+                    if a0 >= 0 {
+                        let b0 = next[a0 as usize];
+                        let ta = tm(a0);
+                        let f = if b0 >= 0 && tm(b0) > ta && t > ta { ((t - ta) / (tm(b0) - ta)).min(1.0) } else { 0.0 };
+                        if let Some(v) = y.as_ref() {
+                            let ya = v[a0 as usize] as f64;
+                            yaw = if f > 0.0 { lerp_angle(ya, v[b0 as usize] as f64, f) } else { ya };
+                        }
+                        if let Some(v) = pt.as_ref() {
+                            let pa = v[a0 as usize] as f64;
+                            let pb = if f > 0.0 { v[b0 as usize] as f64 } else { pa };
+                            pitch = if pb.is_finite() { pa + (pb - pa) * f } else { pa };
+                        }
+                    }
+                    o[k] = pack_aim(yaw, pitch);
+                }
+            } else {
+                for v in o.iter_mut() {
+                    *v = pack_aim(f64::NAN, f64::NAN);
+                }
+            }
+        }
+        if let Some(g) = gear.filter(|_| flying(p) != 0) {
+            let mut up = vec![0u8; kept.len()];
+            gear_up_keys(g, c, &kept, units, flying(p) == 2, &mut up);
+            for (v, u) in o.iter_mut().zip(up) {
+                if u != 0 && *v == 0xffff_ffff {
+                    *v = GEAR_UP_WORD;
+                }
+            }
+        }
+    });
+    Some(out)
 }
 
 /// What the page asks the core to build tracks with (`viewport_core_tracks`).
@@ -653,16 +965,49 @@ pub struct TrackRequest {
     pub own: Vec<u8>,
     /// The roll column's name (degrees).
     pub roll: Option<String>,
+    /// Turrets and guns, where the data has them (`AimInput`, columns by name).
+    pub aim: Option<AimRequest>,
+    /// Landing gear, where tracks fly (`GearInput`).
+    pub gear: Option<GearRequest>,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AimRequest {
+    pub yaw: Option<String>,
+    pub yaw_radians: bool,
+    pub pitch: Option<String>,
+    pub step: Option<String>,
+    pub view_yaw: Option<String>,
+    pub view_pitch: Option<String>,
+    pub dropped: bool,
+    pub kind: Option<String>,
+    pub airborne: Vec<u8>,
+    pub alive: Option<String>,
+    pub events: Option<String>,
+    pub death: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GearRequest {
+    pub gear: Option<String>,
+    pub agl: Option<String>,
+    pub flying: Vec<u8>,
 }
 
 /// The keys of a dataset the core holds, over every row of it.
 pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Result<Option<TrackKeys>> {
     use crate::dataset::View;
     use anyhow::anyhow;
-    for n in [req.roll.as_deref(), req.events.as_deref()].into_iter().flatten() {
+    let a = req.aim.clone().unwrap_or_default();
+    let g = req.gear.clone().unwrap_or_default();
+    let opt = [req.roll.as_deref(), req.events.as_deref(), a.yaw.as_deref(), a.pitch.as_deref(), a.step.as_deref(), a.view_yaw.as_deref(), a.view_pitch.as_deref(), a.kind.as_deref(), a.alive.as_deref(), a.events.as_deref(), g.gear.as_deref(), g.agl.as_deref()];
+    for n in opt.into_iter().flatten() {
         ds.ensure_column(n)?;
     }
-    let names = ["@px", "@py", "@pz", "@time", "@person", "@yaw", "@pitch", "@personShared", req.roll.as_deref().unwrap_or(" "), req.events.as_deref().unwrap_or(" ")];
+    let mut names = vec!["@px", "@py", "@pz", "@time", "@person", "@yaw", "@pitch", "@personShared"];
+    names.extend(opt.iter().map(|n| n.unwrap_or("\0")));
     ds.with_views(&names, |v| {
         let f32s = |i: usize| match v[i] {
             Some(View::F32(x)) => Some(x),
@@ -689,7 +1034,41 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
         };
         let Some(time) = f32s(3) else { return Ok(None) };
         let inp = TrackInput { px: need(0)?, py: need(1)?, pz: need(2)?, time, person, yaw: f32s(5), pitch: f32s(6), roll, events, shared, persons: (req.persons as usize).max(1) };
-        Ok(build_keys(&inp, &TrackOptions { units: req.units, max_keys: req.max_keys as usize }))
+        // A column the page named that the core does not hold as numbers: the keys are not built (the page's are drawn).
+        let num = |i: usize, named: &Option<String>| -> anyhow::Result<Option<&[f32]>> {
+            match named {
+                Some(n) => Ok(Some(f32s(i).ok_or_else(|| anyhow!("no column {n}"))?)),
+                None => Ok(None),
+            }
+        };
+        let cat = |i: usize, named: &Option<String>, flags: &[u8]| -> anyhow::Result<Option<(&[u32], Vec<bool>)>> {
+            match (named, v[i]) {
+                (Some(_), Some(View::U32(ids))) => Ok(Some((ids, flags.iter().map(|&f| f != 0).collect()))),
+                (Some(n), _) => Err(anyhow!("no category column {n}")),
+                _ => Ok(None),
+            }
+        };
+        let kind = cat(15, &a.kind, &a.airborne)?;
+        let death = cat(17, &a.events, &a.death)?;
+        let aim = req.aim.as_ref().map(|_| -> anyhow::Result<AimInput> {
+            Ok(AimInput {
+                yaw: num(10, &a.yaw)?,
+                yaw_radians: a.yaw_radians,
+                pitch: num(11, &a.pitch)?,
+                step: num(12, &a.step)?,
+                view_yaw: num(13, &a.view_yaw)?,
+                view_pitch: num(14, &a.view_pitch)?,
+                hull_yaw: f32s(5),
+                hull_pitch: f32s(6),
+                dropped: a.dropped,
+                kind: kind.as_ref().map(|(i, f)| (*i, &f[..])),
+                alive: num(16, &a.alive)?,
+                death: death.as_ref().map(|(i, f)| (*i, &f[..])),
+            })
+        });
+        let aim = aim.transpose()?;
+        let gear = req.gear.as_ref().map(|_| -> anyhow::Result<GearInput> { Ok(GearInput { gear: num(18, &g.gear)?, agl: num(19, &g.agl)?, flying: &g.flying }) }).transpose()?;
+        Ok(build_keys_with(&inp, &TrackOptions { units: req.units, max_keys: req.max_keys as usize }, aim.as_ref(), gear.as_ref()))
     })
 }
 

@@ -159,9 +159,9 @@ function expected(s: GpuTrackStore): Uint8Array {
     persons[q + 11] = T[o + 5] & FLAG_GAPS ? 1 : 0;
   }
   const hdr = new Uint32Array(CORE_HEAD_U32);
-  hdr.set([s.keys, chunks.length, PERSONS, 0, s.samples, 0]);
+  hdr.set([s.keys, chunks.length, PERSONS, 0, s.samples, 0, s.keysAim ? 1 : 0]);
   new Float32Array(hdr.buffer).set([s.tolerance], 3);
-  const parts = [hdr, persons, s.keysA, s.keysB, chunks];
+  const parts = [hdr, persons, s.keysA, s.keysB, chunks, ...(s.keysAim ? [s.keysAim] : [])];
   const out = new Uint8Array(parts.reduce((a, p) => a + p.byteLength, 0));
   let at = 0;
   for (const p of parts) {
@@ -171,7 +171,55 @@ function expected(s: GpuTrackStore): Uint8Array {
   return out;
 }
 
+/** The aim case's columns, in the order its rows file carries them after the others. */
+const AIM_F32 = ['turretYaw', 'gunPitch', 'viewYaw', 'viewPitch', 'alive', 'LandingGear', 'AGL'] as const;
+const KINDS = ['', 'aircraft', 'helicopter', 'tank'];
+
+/**
+ * The rows with turrets, guns, views, deaths and aircraft: tanks 6-9 with turret yaw and gun columns (gaps,
+ * one dying by its alive column, one by a death event), 13 and 14 with only where their players look (turret
+ * from the view), aircraft 0-2 (their view taken by no turret; 0 with a gear column, 1 with AGL, 2 a
+ * helicopter by the estimate), 16 an aircraft far off. `ev` gets a death row for 8.
+ */
+function aimDataset(rs: Row[]): { d: Dataset; cols: Float32Array[]; kind: Uint32Array; ev: Uint32Array } {
+  const n = rs.length;
+  const cols = AIM_F32.map(() => new Float32Array(n).fill(NaN));
+  const kind = new Uint32Array(n);
+  const ev = Uint32Array.from(rs, (r) => r.ev);
+  const r2 = rng(3);
+  for (let i = 0; i < n; i++) {
+    const r = rs[i];
+    const tank = r.p >= 6 && r.p <= 9;
+    const viewOnly = r.p === 13 || r.p === 14;
+    const air = r.p <= 2 || r.p === 16;
+    kind[i] = air ? (r.p === 2 ? 2 : 1) : tank || viewOnly ? 3 : 0;
+    if (tank && !(r.t > 20 && r.t < 23)) {
+      cols[0][i] = ((r.t * 37 + r.p * 50) % 360) - 180 + r2();
+      cols[1][i] = 5 * Math.sin(r.t / 4) + (r.p === 9 && r.t > 40 ? NaN : 0);
+    }
+    if (tank || viewOnly || air) {
+      // Compass degrees, near the turret (hull yaw back in degrees, plus the turret).
+      cols[2][i] = ((r.yaw * 180) / Math.PI + (Number.isFinite(cols[0][i]) ? cols[0][i] : 30 * Math.sin(r.t / 3)) + 0.5) % 360;
+      cols[3][i] = (Number.isFinite(r.pitch) ? (r.pitch * 180) / Math.PI : 0) + 3 * Math.cos(r.t / 5);
+    }
+    cols[4][i] = r.p === 7 ? (r.t > 60 ? 0 : 1) : r.p % 3 === 0 ? 1 : NaN;
+    if (r.p === 0) cols[5][i] = Math.floor(r.t / 30) % 2;
+    if (r.p === 1) cols[6][i] = 5 + 400 * Math.abs(Math.sin(r.t / 40));
+    if (r.p === 8 && Math.abs(r.t - 10) < 0.01 && ev[i] === 0) ev[i] = 3;
+  }
+  const d = dataset(rs);
+  const num = (name: string, data: Float32Array) => ({ name, kind: 'number', data, min: -180, max: 360 }) as AttributeColumn;
+  d.attrs = [
+    { ...d.attrs[0], data: ev, categories: [...EVENTS, 'death'], max: EVENTS.length } as AttributeColumn,
+    d.attrs[1],
+    ...AIM_F32.map((name, k) => num(name, cols[k])),
+    { name: 'kind', kind: 'category', data: kind, min: 0, max: KINDS.length - 1, categories: KINDS } as AttributeColumn,
+  ];
+  return { d, cols, kind, ev };
+}
+
 const CASES = [
+  { name: 'aim', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'lossless', maxKeys: 1 << 24, entitySize: undefined },
   { name: 'reduced', maxKeys: 4200, entitySize: 2 },
 ];
@@ -192,16 +240,37 @@ describe('GPU tracks: the core keys vectors', () => {
     expect(Buffer.compare(readFileSync(p), Buffer.from(file))).toBe(0);
   });
 
+  it('aim rows on disk are the generator`s', () => {
+    const a = aimDataset(rs);
+    const base = rowsFile(a.d, roll, a.ev);
+    const extra = [...a.cols, a.kind];
+    const out = new Uint8Array(base.byteLength + extra.reduce((n, c) => n + c.byteLength, 0));
+    out.set(base);
+    let at = base.byteLength;
+    for (const c of extra) {
+      out.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), at);
+      at += c.byteLength;
+    }
+    const p = join(dir, 'aim-rows.bin');
+    if (update) writeFileSync(p, out);
+    expect(Buffer.compare(readFileSync(p), Buffer.from(out))).toBe(0);
+  });
+
   for (const c of CASES) {
     it(`${c.name}: the store's keys are the vectors'`, () => {
-      const d = dataset(rs, c.entitySize);
+      const d = c.name === 'aim' ? aimDataset(rs).d : dataset(rs, c.entitySize);
       const s = gpuTrackStore(d, { maxKeys: c.maxKeys })!;
       expect(s).toBeTruthy();
       if (c.name === 'reduced') expect(s.tolerance).toBeGreaterThan(0);
       else expect(s.tolerance).toBe(0);
+      if (c.name === 'aim') expect(s.keysAim).toBeTruthy();
       const want = expected(s);
       const p = join(dir, `${c.name}.bin`);
-      const req = coreTracksRequest(d, c.maxKeys);
+      const req = coreTracksRequest(d, c.maxKeys, s);
+      if (c.name === 'aim') {
+        expect(req.aim?.yaw).toBe('turretYaw');
+        expect(req.gear?.flying.some((v) => v === 2)).toBe(true);
+      }
       const meta = { name: c.name, ...req };
       if (update) {
         writeFileSync(p, want);
