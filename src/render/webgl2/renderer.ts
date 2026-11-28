@@ -82,6 +82,8 @@ import { GlBoxes, type GlBoxCell } from './boxes';
 import { num, t } from '../../i18n';
 import { GlFrameTimer, type FrameRing } from './frameTimer';
 import { GlHeatTiles } from './heatTilesPass';
+import { GlWorldHeat } from './worldHeat';
+import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 
 
 /** Texture width for the row store. Power of two so the shader can shift/mask. */
@@ -514,6 +516,11 @@ export class Webgl2Renderer implements Renderer {
     // silently dropped, so fall back to 16-bit rather than render nothing.
     this.heatInternalFormat = this.float.blendF32 ? gl.R32F : gl.R16F;
     this.heatPrecision = this.float.blendF32 ? 'f32' : 'f16';
+    // Paint and cloud (worldHeat.ts) where float targets can be added into: the engine offers them when the
+    // renderer has `worldHeatLimits`, so it is only there when they can be drawn.
+    if (GlWorldHeat.supported(this.float)) {
+      Object.defineProperty(this, 'worldHeatLimits', { get: () => this.worldHeat().limits, configurable: true });
+    }
     // Reverse-Z where clip control allows it (render/depth.ts), before any program compiles.
     this.clipControl = enableReverseZ(gl);
     this.reverseZ = this.clipControl !== null;
@@ -1673,7 +1680,16 @@ export class Webgl2Renderer implements Renderer {
     this.dirUploads = 0;
     if (!params.compositeOnly) {
       this.drawScene(params);
-      if (params.mode !== 'team') {
+      const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
+      if (this.world && world?.kind !== 'volume') this.world.cloudShown = false;
+      if (world) {
+        // The sprites under it until its first field is shown and while that fades in (engine.ts), then the field.
+        this.timeHeat(params, () => {
+          if (world.sprites) this.drawHeat(params);
+          this.drawWorldHeat(params, world);
+        });
+        if (params.direction && params.direction.field > 0) this.drawHeat(params, true);
+      } else if (params.mode !== 'team') {
         this.timeHeat(params);
         if (params.direction && params.direction.field > 0) this.drawHeat(params, true);
       } else this.clearHeat();
@@ -2542,11 +2558,11 @@ export class Webgl2Renderer implements Renderer {
    * hides any headroom from the frame time. One query in flight at a time,
    * read when it is ready and never waited on; a disjoint reading is dropped.
    */
-  private timeHeat(params: FrameParams): void {
+  private timeHeat(params: FrameParams, draw = () => this.drawHeat(params)): void {
     const gl = this.gl;
     // While whole frames are timed, the heat is one of their segments (the extension times one query at a time).
     if (this.frameTimer.enabled && this.frameTimer.available) {
-      this.frameTimer.timeHeat(() => this.drawHeat(params));
+      this.frameTimer.timeHeat(draw);
       return;
     }
     if (this.timer === undefined) this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
@@ -2566,7 +2582,7 @@ export class Webgl2Renderer implements Renderer {
     }
     const q = t && !this.heatQuery ? gl.createQuery() : null;
     if (q) gl.beginQuery(t!.TIME_ELAPSED_EXT, q);
-    this.drawHeat(params);
+    draw();
     if (q) {
       gl.endQuery(t!.TIME_ELAPSED_EXT);
       this.heatQuery = q;
@@ -2607,17 +2623,21 @@ export class Webgl2Renderer implements Renderer {
   /**
    * The heat pass, or with `dirPass` the same sprites into the direction field
    * (see webgl2/dirField.ts): its own small target, accumulated the same way.
+   * With `world`, the world grid's rows (`params.plan` is theirs) stamped into its sums (webgl2/worldHeat.ts):
+   * the same uniforms and chunk loop, its own program, target and vertices a row.
    */
-  private drawHeat(params: FrameParams, dirPass = false): void {
+  private drawHeat(params: FrameParams, dirPass = false, world: { d: WorldHeatDraw; heat: GlWorldHeat; lines: boolean } | null = null): void {
     const gl = this.gl;
     const alpha = Math.min(1, Math.max(0, params.blendAlpha));
-    const extend = params.accumMode === 'extend';
+    const extend = params.accumMode === 'extend' || world !== null;
     // Alpha of zero means "hold what is there", so there is nothing to do.
     if (params.accumMode !== 'reset' && !extend && alpha <= 0) return;
     const field = dirPass ? (this.dirField ??= new GlDirField(gl)) : null;
     if (field) field.ensure(params, this.heatWidth, this.heatHeight, this.height);
-    const passW = field ? field.width : this.heatWidth;
-    const passH = field ? field.height : this.heatHeight;
+    const worldProg = world ? world.heat.splatProg(world.lines) : null;
+    if (world && !worldProg) return;
+    let passW = field ? field.width : this.heatWidth;
+    let passH = field ? field.height : this.heatHeight;
 
     // A full-weight frame goes straight into the accumulator; a partial one is
     // rendered into the scratch target first and blended in afterwards. Splatting
@@ -2628,9 +2648,18 @@ export class Webgl2Renderer implements Renderer {
     const fresh = field ? field.fresh : false;
     const direct = extend || params.accumMode === 'reset' || alpha >= 1 || fresh;
     if (field) field.fresh = false;
-    const target = field ? (direct ? field.fbo : field.scratchFbo) : direct ? this.heatFbo : this.heatScratchFbo;
+    let target = field ? (direct ? field.fbo : field.scratchFbo) : direct ? this.heatFbo : this.heatScratchFbo;
     // Before the target is bound: folding the filters draws into targets of its own.
     this.ensurePassMasks(params);
+    let worldVerts = 0;
+    if (world && worldProg) {
+      gl.useProgram(worldProg.prog);
+      const t = world.heat.splatTarget(worldProg.u, world.d, world.lines, params.heat.radius);
+      target = t.fbo;
+      passW = t.w;
+      passH = t.h;
+      worldVerts = t.verts;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, passW, passH);
     gl.disable(gl.BLEND);
@@ -2643,13 +2672,14 @@ export class Webgl2Renderer implements Renderer {
     }
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
     // Any heat target but the rate map's (its channels are sums the tiles do not carry).
-    if (!field && params.heatTiles && (!extend || fresh) && !params.heat.rate) {
+    if (!field && !world && params.heatTiles && (!extend || fresh) && !params.heat.rate) {
       (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProj, this.heatChannels === 4);
     }
 
-    const weight = params.sampleWeight * params.heatGain;
+    const weight = world ? world.d.weight : params.sampleWeight * params.heatGain;
     const merge = () => (field ? this.mergeHeat(alpha, field.fbo, field.scratch, passW, passH) : this.mergeHeat(alpha));
     if (params.plan.length === 0) {
+      if (world) return;
       if (!field) this.splitSkippedChunks = 0;
       // Nothing to splat. A partial frame still has to fold its (empty) estimate
       // in, or the history would not decay and a stale field would persist.
@@ -2671,15 +2701,15 @@ export class Webgl2Renderer implements Renderer {
 
     // Line heat where it has routes to draw and its program compiled; points
     // otherwise, rather than nothing.
-    const lineProg = params.lineHeat && this.lines && !field ? this.lineHeat() : null;
-    const { prog, u } = lineProg ?? this.heatProg;
+    const lineProg = world ? (world.lines ? worldProg : null) : params.lineHeat && this.lines && !field ? this.lineHeat() : null;
+    const { prog, u } = worldProg ?? lineProg ?? this.heatProg;
     gl.useProgram(prog);
     if (lineProg && this.lines) {
       u.i1('uLineStartTex', LINE_UNIT);
       u.f3('uLineMin', this.lines.min[0], this.lines.min[1], this.lines.min[2]);
       u.f3('uLineSize', this.lines.size[0], this.lines.size[1], this.lines.size[2]);
     }
-    const vertsPerRow = lineProg ? 18 : 3;
+    const vertsPerRow = world ? worldVerts : lineProg ? 18 : 3;
     u.mat4('uViewProj', params.viewProj);
     u.f2('uViewport', passW, passH);
     u.f1('uProj11', params.proj[5]);
@@ -2703,7 +2733,8 @@ export class Webgl2Renderer implements Renderer {
     u.f2('uWedge', dir && !field ? dir.half : Math.PI, dir && !field ? dir.soft : 0);
     u.f1('uWedgeNorm', dir && !field ? dir.norm : 1);
     u.f1('uWedgeShift', dir && !field ? dir.centroid : 0);
-    const wantDirs = field !== null || (dir !== null && dir.half < Math.PI);
+    // The world grid reads the bearings only for the wedges it stamps.
+    const wantDirs = field !== null || (dir !== null && dir.half < Math.PI && (!world || world.d.stamp));
     u.i1('uConserve', params.heat.zoomInvariant ? 1 : 0);
     u.i1('uTexMask', ROW_TEX_WIDTH - 1);
     u.i1('uTexShift', ROW_TEX_SHIFT);
@@ -2730,7 +2761,8 @@ export class Webgl2Renderer implements Renderer {
       params.cameraForward[1],
       params.cameraForward[2],
     );
-    u.f2('uDistCull', params.heat.cullNear, params.heat.cullFar);
+    // Not into the world grid: the cull moves with the camera, the grid does not.
+    u.f2('uDistCull', world ? 0 : params.heat.cullNear, world ? 0 : params.heat.cullFar);
     u.i1('uCullPlanar', params.heat.cullPlanar ? 1 : 0);
     u.i1('uPosTex', 0);
     u.i1('uBlockTex', 1);
@@ -2937,7 +2969,7 @@ export class Webgl2Renderer implements Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     if (!direct) merge();
-    if (field) return;
+    if (field || world) return;
 
     // Record what the heat pass actually did. WebGL reports a rejected draw only
     // through `getError`, and a rejected heat draw is indistinguishable from a
@@ -2949,6 +2981,102 @@ export class Webgl2Renderer implements Renderer {
     this.heatDebug.sprites = sprites;
     this.splitSkippedChunks = splitSkipped;
     if (GL_CHECK) this.heatDebug.error = gl.getError();
+  }
+
+  /** Surface and volume heat (webgl2/worldHeat.ts), made when first asked for. */
+  private world: GlWorldHeat | null = null;
+
+  private worldHeat(): GlWorldHeat {
+    return (this.world ??= new GlWorldHeat(this.gl, this.float, this.emptyVao));
+  }
+
+  /**
+   * Surface or volume heat (worldHeat.ts): this frame's rows stamped into the world grid, the field published when
+   * the planner says, then the paint into the heat target or the cloud beside it.
+   */
+  private drawWorldHeat(params: FrameParams, wh: WorldHeatDraw): void {
+    const world = this.worldHeat();
+    const lines = !!params.lineHeat && this.lines !== null;
+    if (!world.ensure(wh) || !world.prepare(wh.kind, lines)) {
+      if (!wh.sprites) this.clearHeat();
+      return;
+    }
+    world.begin(wh);
+    if (wh.plan.length > 0) this.drawHeat({ ...params, plan: wh.plan }, false, { d: wh, heat: world, lines });
+    if (wh.publish) world.publish(wh);
+    const sprites = !!wh.sprites;
+    // Nothing to show yet: the sprites drawn before stand in.
+    if (!world.published || !this.sceneDepth || !this.heatFbo) {
+      if (!sprites) this.clearHeat();
+      world.cloudShown = false;
+      return;
+    }
+    const fade = sprites ? Math.max(0, Math.min(1, wh.fade ?? 1)) : 1;
+    if (wh.kind === 'surface') {
+      world.paint(params, wh, this.heatFbo, this.sceneDepth, this.heatWidth, this.heatHeight, this.width, sprites, fade);
+    } else {
+      // The sprites fade out as the cloud fades in.
+      if (sprites) this.scaleHeat(1 - fade);
+      else this.clearHeat();
+      world.march(params, wh, this.sceneDepth, this.lutTex, this.heatWidth, this.heatHeight, this.width);
+      world.cloudFade = fade;
+    }
+  }
+
+  /** The heat target times `k` (the decay half of `mergeHeat`). */
+  private scaleHeat(k: number): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.heatFbo);
+    gl.viewport(0, 0, this.heatWidth, this.heatHeight);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    gl.useProgram(this.scaleProg.prog);
+    this.scaleProg.u.f1('uScale', k);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  /** Start compiling what surface or volume heat needs; true once it can be drawn. */
+  worldHeatPrepare(kind: WorldHeatDraw['kind'], lines: boolean): boolean {
+    const world = this.worldHeat();
+    if (world.failed) return false;
+    return world.prepare(kind, lines && this.lines !== null);
+  }
+
+  /** Whether a paint or cloud field is shown (the engine keeps the sprites until one is). */
+  get worldHeatShown(): boolean {
+    return !!this.world?.published;
+  }
+
+  /** Surface and volume heat switched off: the grid's memory goes back. */
+  releaseWorldHeat(): void {
+    this.world?.release();
+  }
+
+  /** Nothing is folded here: every row is stamped, and a publish is one copy. */
+  get worldHeatFolding(): boolean {
+    return false;
+  }
+
+  /** Fields shown so far: goes up at each publish. */
+  get worldHeatSwaps(): number {
+    return this.world?.swaps ?? 0;
+  }
+
+  /** GPU memory the world grid holds. */
+  get worldHeatBytes(): number {
+    return this.world?.bytes ?? 0;
+  }
+
+  /** Rows a frame the stamping takes for this grid (engine.ts): fewer than WebGPU's bins and stamps. */
+  worldHeatRowsPerFrame(g: WorldGrid, radius: number, lines: boolean): number {
+    return this.worldHeat().rowsPerFrame(g, radius, lines);
   }
 
   /** What the last heat pass did, for diagnosing a heatmap that is not there. */
@@ -3048,6 +3176,8 @@ export class Webgl2Renderer implements Renderer {
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    // The cloud of volume heat over the picture (worldHeat.ts), under the lines and marks drawn on top.
+    if (this.world?.cloudShown) this.world.drawCloud();
 
     // Where the volumes cut the level, from the scene's depth (render/volumeContours.ts).
     if (params.volumeContours && this.sceneDepth && params.level) {
@@ -3623,18 +3753,21 @@ export class Webgl2Renderer implements Renderer {
    * finish everything queued before it, and the exposure metering after a
    * dataset arrived was a frame lost that way.
    */
-  async readHeatField(maxSamples: number): Promise<Float32Array | null> {
+  async readHeatField(maxSamples: number, allChannels = false): Promise<Float32Array | null> {
     const gl = this.gl;
     if (!this.heatFbo || this.heatWidth <= 0 || this.heatHeight <= 0) return null;
     if (this.fieldReading) return null;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.heatFbo);
-    if (this.readFormat === 0) {
+    // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
+    const meter = !allChannels && this.world?.cloudShown && this.world.meterFbo ? this.world.meterFbo : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, meter ?? this.heatFbo);
+    if (this.readFormat === 0 && !meter) {
       this.readFormat = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) as number;
       this.readType = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) as number;
     }
-    const format = this.readFormat;
-    const type = this.readType;
+    // The meter, and every channel for the probes comparing the heat paths: as floats, which a float target always reads.
+    const format = meter || allChannels ? gl.RGBA : this.readFormat;
+    const type = meter || allChannels ? gl.FLOAT : this.readType;
     const channels = format === gl.RED ? 1 : format === gl.RG ? 2 : 4;
     const bytes = type === gl.FLOAT ? 4 : type === gl.HALF_FLOAT ? 2 : type === gl.UNSIGNED_BYTE ? 1 : 0;
     const w = this.heatWidth;
@@ -3665,6 +3798,7 @@ export class Webgl2Renderer implements Renderer {
 
     this.fieldReading = true;
     let read: ((i: number) => number) | null = null;
+    let all: Float32Array | null = null;
     try {
       for (;;) {
         const state = gl.clientWaitSync(sync, 0, 0);
@@ -3676,6 +3810,7 @@ export class Webgl2Renderer implements Renderer {
       if (type === gl.FLOAT) {
         const buf = new Float32Array(texels * channels);
         gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
+        all = buf;
         read = (i) => buf[i * channels];
       } else if (type === gl.HALF_FLOAT) {
         const buf = new Uint16Array(texels * channels);
@@ -3694,6 +3829,13 @@ export class Webgl2Renderer implements Renderer {
       this.fieldReading = false;
     }
     if (!read) return null;
+    // Every channel the target has, signed, every texel.
+    if (allChannels && all) {
+      const ch = this.heatChannels;
+      const out = new Float32Array(texels * ch);
+      for (let i = 0; i < texels; i++) for (let c = 0; c < ch; c++) out[i * ch + c] = all[i * 4 + c];
+      return out;
+    }
 
     const stride = Math.max(1, Math.floor(texels / Math.max(1, maxSamples)));
     const out = new Float32Array(Math.ceil(texels / stride));
@@ -3955,6 +4097,8 @@ export class Webgl2Renderer implements Renderer {
 
   dispose(): void {
     const gl = this.gl;
+    this.world?.dispose();
+    this.world = null;
     this.terrain?.dispose();
     this.terrain = null;
     this.boxes?.dispose();

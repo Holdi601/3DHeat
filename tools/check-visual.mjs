@@ -351,7 +351,7 @@ const HEAT_SETTINGS = [
   { name: 'walks, play fixed window', mode: 'heat-simple', heat: {}, timeline: { mode: 'play', window: 'fixed', windowSeconds: 2, playing: false }, routes: true, play: [2, 1 / 60] },
   { name: 'walks, play lifetime', mode: 'heat-simple', heat: {}, timeline: { mode: 'play', window: 'lifetime', playing: false }, routes: true, play: [2, 1 / 60] },
   { name: 'lines, follow exposure', mode: 'heat-lines', heat: { followExposure: true }, timeline: ALL, follow: true },
-  // Paint and cloud (render/worldHeat.ts): WebGPU draws them, WebGL2 the spots in their place.
+  // Paint and cloud (render/worldHeat.ts): WebGPU and WebGL2 both draw them.
   { name: 'paint', mode: 'heat-simple', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, teams', mode: 'heat-teams', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, difference, wedge 90', textured: true, mode: 'heat-difference', heat: { display: 'surface', wedgeOpening: 90, dirSource: 'view' }, timeline: ALL },

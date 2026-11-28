@@ -484,6 +484,8 @@ export interface WorldFrameInput {
   budgetBytes: number;
   limits: { maxBinding: number; max3D: number };
   volume: WorldHeatDraw['volume'];
+  /** Rows a frame for this grid, where the renderer wants other than the defaults (WebGL2 stamps every kind). */
+  rowsPerFrame?: (grid: WorldGrid, stamp: boolean) => number;
 }
 
 export interface WorldFrame {
@@ -544,7 +546,7 @@ export class WorldHeatFrames {
       rowLo: i.rowLo,
       rowHi: i.rowHi,
       growing: i.growing,
-      rowsPerFrame: i.stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
+      rowsPerFrame: i.rowsPerFrame ? i.rowsPerFrame(g, i.stamp) : i.stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
       now: i.now,
     });
     const firstReady = st.ready && !this.wasReady;

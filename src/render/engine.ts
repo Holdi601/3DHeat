@@ -86,7 +86,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
-import { WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
+import { WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, HeatLevel, nextExactCap, nextHeatCap, planFrame, playedBudget } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
@@ -4590,6 +4590,8 @@ export class Engine {
     if (worldKind && this.dataset) {
       const lineHeat = worldLines;
       const sl = s.slice;
+      // A renderer that stamps every row (WebGL2) takes fewer a frame.
+      const worldRowsHint = (renderer as { worldHeatRowsPerFrame?: (g: WorldGrid, radius: number, lines: boolean) => number }).worldHeatRowsPerFrame;
       const wf = this.worldFrames.frame(
         {
           kind: worldKind,
@@ -4629,6 +4631,7 @@ export class Engine {
           weight: this.frameGain,
           budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
           limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
+          rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, h.radius, lineHeat) : undefined,
           volume: {
             opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,

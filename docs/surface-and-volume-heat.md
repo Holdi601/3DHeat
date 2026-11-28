@@ -48,7 +48,7 @@ Until the first field is ready the spots stay on screen, and the paint or cloud 
 
 Because the grid does not depend on the camera, moving the camera never rebuilds it: under motion only the paint or the march runs. The colour scale does not change while zooming.
 
-WebGPU draws both. On WebGL2 the choices are shown greyed out.
+WebGPU and WebGL2 both draw them. WebGL2 has no compute passes, so there every row stamps its own shape into the grid ([`webgl2/worldHeat.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/webgl2/worldHeat.ts)): the sprite shader is turned into one that draws, for each row, a square over the cells its spot (or wedge, or line segment) covers in each layer it reaches, into a flat texture that holds the grid's layers side by side. The same sums as on WebGPU come out, so the two look the same; the build takes fewer rows a frame. Only a graphics mode that cannot add up floating-point numbers shows the choices greyed out.
 
 ## Checking it
 
