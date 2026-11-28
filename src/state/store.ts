@@ -586,6 +586,13 @@ export interface CameraSettings {
    * rather than left as a curiosity.
    */
   projection: Projection;
+  /**
+   * The parallel view's cut (`FlyCamera.cut`): `depth` world units of the
+   * scene's front cut away along the view, and with `slab` above 0 only that
+   * much behind the cut drawn. Both 0 is no cut; leaving the parallel view
+   * ends it.
+   */
+  cut: { depth: number; slab: number };
   /** XInput and other standard-layout pads, polled from the frame loop. */
   gamepad: GamepadSettings;
   /** Depth of field, applied to the background geometry only. */
@@ -947,6 +954,7 @@ export const useStore = create<AppState>((set) => ({
     wheel: savedWheel(),
     mirror: savedMirror(),
     projection: 'perspective',
+    cut: { depth: 0, slab: 0 },
     gamepad: { ...DEFAULT_GAMEPAD },
     dof: {
       // Off by default: it is a presentation effect, and the default view should

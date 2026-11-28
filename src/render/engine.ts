@@ -62,7 +62,7 @@ import { pickRef, refPoints } from '../tactics/gizmo';
 import { setTerrain } from '../tactics/timing';
 import { useTelemetry } from '../tactics/telemetryClient';
 import { gamePreset } from '../tactics/games';
-import type { Dataset, FilterSpec } from '../state/types';
+import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
 import { buildColorLut, isUnassignedLabel, teamHueCount, teamMemberColor } from './colors';
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
@@ -929,6 +929,24 @@ export class Engine {
     this.detachMeasure = this.attachMeasureInput(canvas);
     // What the wheel zooms toward: the level's surface under the pointer, else the action's floor.
     this.camera.depthAt = (x, y) => this.depthAt(x, y);
+    // What a parallel view turns about: the level, else the data's floor, under the middle of the picture.
+    this.camera.pivotAt = (x, y) => {
+      const p = this.worldAt(x, y);
+      if (!p) return null;
+      const d = this.mirrorPoint(p.x, p.y, p.z);
+      return new Vector3(d.x, d.y, d.z);
+    };
+    // A double click centres the view, but not where a tool takes it: the
+    // board's drawing tools end a line with one, and the vehicle turntable
+    // keeps its own centre.
+    this.camera.onCentred = () => {
+      this.inspector.clear();
+      this.invalidate(2);
+    };
+    this.camera.dblFilter = () => {
+      const tab = useRaceStore.getState().tab;
+      return tab === 'vehicle' || (tab === 'plan' && usePlanStore.getState().tool !== 'select');
+    };
     // The tactics board: its gizmo keys while something is selected, shift-drag for a box.
     const boardKeys = { editor: ['KeyW', 'KeyE', 'KeyR'], blender: ['KeyG', 'KeyR', 'KeyS'] };
     this.camera.keyFilter = (e) => {
@@ -983,6 +1001,8 @@ export class Engine {
     const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (cw <= 1e-9) return null;
+    // What the parallel view's cut takes away has no place on screen: no label, no mark, no click.
+    if (this.cutAway(x, y, z)) return null;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     return [((cx / cw) * 0.5 + 0.5) * w, (1 - ((cy / cw) * 0.5 + 0.5)) * h];
@@ -2276,6 +2296,89 @@ export class Engine {
     return viewNearFor({ ...query, grow: true, outside: Math.hypot(dx, dy, dz), above });
   }
 
+  /** The boxes the cut is measured on, and what they were worked out from. */
+  private cutBoxesOf: { level: Bounds | null | undefined; dataset: Dataset | null; count: number; mirror: string; boxes: Bounds[] | null; fallback: Bounds[] | null } | null = null;
+  /** The cut as the store last said it, to tell the wheel's changes from the panel's. */
+  private lastStoreCut = { depth: 0, slab: 0 };
+
+  /**
+   * Hand the panel's cut to the camera, and the camera's own changes (the
+   * wheel, the cut ending as the view leaves the parallel projection) back
+   * to the store; and give the camera the scene's boxes, which it measures
+   * the cut on. Off on the race tab and the turntable, which have scenes of
+   * their own.
+   */
+  private syncCut(s: ReturnType<typeof snapshot>, ownScene: boolean): void {
+    const c = this.camera;
+    const want = s.camera.cut;
+    if (want.depth !== this.lastStoreCut.depth || want.slab !== this.lastStoreCut.slab) {
+      this.lastStoreCut = { depth: want.depth, slab: want.slab };
+      c.setCut(want.depth, want.slab);
+    }
+    if (c.cutChanged) {
+      c.cutChanged = false;
+      // Said once a change, not each frame: panning moves the depth shown, not the cut.
+      const next = { depth: c.cutOn ? Math.max(c.cut, 1e-6) : 0, slab: c.slab };
+      this.lastStoreCut = next;
+      useStore.getState().patchCamera({ cut: next });
+    }
+    // The scene's boxes as the camera sees them (through the axis mirror): the
+    // camera measures the cut on them after the frame's own moves, so the cut
+    // never lags a frame behind them.
+    const cuttable = c.projection === 'orthographic' && !ownScene && this.cameraWorld !== 'vehicle';
+    if (!cuttable) {
+      c.sceneBoxes = null;
+      c.sceneFallback = null;
+      return;
+    }
+    // Worked out again only when the level, the data or the mirror change, not each frame.
+    const level = s.level?.kind === 'model' ? s.level.bounds : null;
+    const mirror = this.mirror.join(',');
+    const k = this.cutBoxesOf;
+    const count = s.dataset?.count ?? 0;
+    if (!k || k.level !== level || k.dataset !== s.dataset || k.count !== count || k.mirror !== mirror) {
+      this.cutBoxesOf = {
+        level,
+        dataset: s.dataset,
+        count,
+        mirror,
+        boxes: this.sceneBoxes(s),
+        fallback: s.dataset && s.dataset.count > 0 ? [this.toDisplay(s.dataset.bounds)] : null,
+      };
+    }
+    c.sceneBoxes = this.cutBoxesOf!.boxes;
+    c.sceneFallback = this.cutBoxesOf!.fallback;
+  }
+
+  /**
+   * The level's box and the action's (not every far straggler of the data's
+   * bounds: aircraft tens of kilometres out would put the front of the scene
+   * where nothing is to be seen), in the camera's space.
+   */
+  private sceneBoxes(s: ReturnType<typeof snapshot>): Bounds[] | null {
+    const boxes: Bounds[] = [];
+    if (s.level?.kind === 'model' && s.level.bounds) boxes.push(s.level.bounds);
+    if (s.dataset && s.dataset.count > 0) boxes.push(actionBounds(s.dataset));
+    return boxes.length ? boxes.map((b) => this.toDisplay(b)) : null;
+  }
+
+  /** The parallel view's cut as it is now: how deep past the front of what is in view, the slice, how deep what is in view is (world units); null outside a parallel view. */
+  cutState(): { on: boolean; depth: number; slab: number; viewDepth: number } | null {
+    const c = this.camera;
+    if (c.projection !== 'orthographic') return null;
+    return { on: c.cutOn, depth: c.cut, slab: c.slab, viewDepth: Math.max(0, c.viewBack - c.viewFront) };
+  }
+
+  /** Whether a world point is cut away by the parallel view's cut, so neither drawn nor labelled. */
+  cutAway(x: number, y: number, z: number): boolean {
+    const c = this.camera;
+    if (c.projection !== 'orthographic' || !c.cutOn) return false;
+    const p = this.mirrorPoint(x, y, z);
+    const f = c.forward(new Vector3());
+    const d = (p.x - c.position.x) * f.x + (p.y - c.position.y) * f.y + (p.z - c.position.z) * f.z;
+    return d < c.camera.near || d > c.camera.far;
+  }
+
   /**
    * The far plane for this view: the calibrated one, pushed out to the far side of
    * the level and the data when the camera has flown further away than that.
@@ -3515,6 +3618,9 @@ export class Engine {
     }
     this.camera.gamepad = s.camera.gamepad;
     if (!raceTab) this.followTrack(s, dt);
+    else this.camera.followHeld = false;
+    // The turntable places the camera about the vehicle as a follow does: a drag turns it there, never pans.
+    if (vehicleTab) this.camera.followHeld = true;
     if (vehicleTab) {
       if (this.vehicleStage.takeFrameRequest()) this.frameDataset(false);
       this.vehicleStage.orbit(this.camera, dt, this.mirror);
@@ -3528,6 +3634,10 @@ export class Engine {
     // A parallel view draws what lies behind the camera's position too, as far
     // back as the scene reaches (`FlyCamera.orthoBack`).
     this.camera.orthoBack = this.camera.projection === 'orthographic' && !raceTab ? this.viewFar : 0;
+    // The parallel view's cut (`FlyCamera.cut`): the store's unless the wheel
+    // moved it, and measured from where the scene starts along the view.
+    // The race tab draws a scene of its own; the tactics board draws the level, and is cut like the views.
+    this.syncCut(s, race.tab === 'race' || vehicleTab);
     this.camera.update(dt, width / height, s.camera.fov, this.viewNear, this.viewFar);
     // The pad's "frame" button is a request rather than an action, so the camera
     // does not need to know about the dataset.
@@ -4631,6 +4741,15 @@ export class Engine {
                 max: sl.center + sl.thickness * 0.5,
               }
             : null,
+        // The parallel view's cut, by the projection's planes (`orthoCutPlanes`).
+        cut: this.camera.projection === 'orthographic' && this.camera.cutOn
+          ? {
+              near: this.camera.camera.near,
+              far: this.camera.camera.far,
+              eye: { x: this.camPos[0], y: this.camPos[1], z: this.camPos[2] },
+              forward: { x: this.camFwd[0], y: this.camFwd[1], z: this.camFwd[2] },
+            }
+          : null,
         groundY: h.groundProjected ? groundY : null,
       };
     } else {
@@ -4992,9 +5111,10 @@ export class Engine {
               maxBlur: s.camera.dof.maxBlur,
             }
           : null,
-      // The projection's own: a parallel view's reaches behind the camera (`orthoBack`).
+      // The projection's own: a parallel view's reaches behind the camera
+      // (`orthoBack`), and the cut moves both (`orthoCutPlanes`).
       near: this.camera.camera.near,
-      far: this.viewFar,
+      far: this.camera.camera.far,
       slice: s.slice.enabled
         ? {
             axis: s.slice.axis === 'x' ? 0 : s.slice.axis === 'y' ? 1 : 2,
@@ -5242,6 +5362,8 @@ export class Engine {
     const c = this.camera;
     const rigMode = r.followMode !== 'chase' && r.followMode !== 'orbit' ? (r.followMode as RigMode) : null;
     this.rigNear = 0;
+    // The follow places the camera: a parallel view's drags turn about the unit then, not pan (`FlyCamera.followHeld`).
+    c.followHeld = follow !== null && s.mode === 'team';
     // Only the cockpit and fixed views roll the camera; let go, it is level again.
     if ((follow === null || s.mode !== 'team' || !rigMode) && c.roll !== 0) {
       c.roll = 0;
@@ -5254,6 +5376,7 @@ export class Engine {
     }
     const t = this.followedNow(follow, s);
     if (!t) return;
+    const parallel = c.projection === 'orthographic';
     const units = this.dataset ? unitsPerMetre(this.dataset) : 1;
     const [mx, my, mz] = this.mirror;
     if (rigMode) {
@@ -5293,7 +5416,9 @@ export class Engine {
     if (!f) {
       // Starting: behind and a little above in chase, from where the camera already looks in orbit.
       const rel = r.followMode === 'chase' ? 0 : wrap(c.yaw - headYaw);
-      f = { person: follow, fx: target.x, fy: target.y, fz: target.z, head: headYaw, rel, yaw: headYaw + rel, pitch: -0.3, px: c.position.x, py: c.position.y, pz: c.position.z };
+      // A parallel view keeps its tilt: following in the isometric view stays isometric, in the top view looks straight down.
+      const pitch0 = parallel ? c.pitch : -0.3;
+      f = { person: follow, fx: target.x, fy: target.y, fz: target.z, head: headYaw, rel, yaw: headYaw + rel, pitch: pitch0, px: c.position.x, py: c.position.y, pz: c.position.z };
       // Nothing turned yet.
       c.yaw = f.yaw;
       c.pitch = f.pitch;
@@ -5316,10 +5441,16 @@ export class Engine {
       const m = Math.hypot(mvx, mvy, mvz);
       if (Math.abs(along) > m * 0.3) distance *= along > 0 ? 0.975 : 1 / 0.975;
       if (Math.abs(side) > m * 0.3) rel -= Math.sign(side) * 0.025;
-      if (Math.abs(rise) > m * 0.3) pitch -= Math.sign(rise) * 0.02;
+      // A parallel view's W and S move along the screen's up (`moveOrtho`),
+      // which would tilt it here: they size the view about the unit instead.
+      if (Math.abs(rise) > m * 0.3) {
+        if (parallel) c.zoomOrtho(rise > 0 ? 0.975 : 1 / 0.975);
+        else pitch -= Math.sign(rise) * 0.02;
+      }
       if (distance !== r.followDistance) r.setFollowDistance(distance);
     }
-    pitch = Math.max(-1.45, Math.min(1.2, pitch));
+    // Following tilts no further than nearly straight down - but a parallel view keeps the tilt it has.
+    if (!parallel) pitch = Math.max(-1.45, Math.min(1.2, pitch));
     // A new life of the unit somewhere else: no glide across the map to it.
     const jump = f.person !== follow;
     // On the unit itself, which is on its curve at this frame's playhead
@@ -5424,6 +5555,7 @@ export class Engine {
     const cy = e[1] * x + e[5] * y + e[9] * z + e[13];
     const w = e[3] * x + e[7] * y + e[11] * z + e[15];
     if (w <= 1e-6) return null;
+    if (this.cutAway(x, y, z)) return null;
     return {
       x: (cx / w * 0.5 + 0.5) * this.canvas.clientWidth,
       y: (1 - (cy / w * 0.5 + 0.5)) * this.canvas.clientHeight,

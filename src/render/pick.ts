@@ -497,6 +497,13 @@ export interface DrawnRows {
   lifetime: { now: number; defaultLifetime: number } | null;
   cull: { near: number; far: number; planar: boolean; eye: Vec3; forward: Vec3 } | null;
   slice: { axis: 0 | 1 | 2; min: number; max: number } | null;
+  /**
+   * A parallel view's cut (`FlyCamera.cut`): only rows between `near` and
+   * `far` along `forward` from `eye` are drawn - the projection's own planes,
+   * so a row the cut takes away is not counted, picked or summed. Absent or
+   * null: no cut.
+   */
+  cut?: { near: number; far: number; eye: Vec3; forward: Vec3 } | null;
   /** Ground-projected heat draws every row at this height. */
   groundY: number | null;
 }
@@ -529,6 +536,12 @@ export function rowDrawn(
       : Math.hypot(x - e.x, y - e.y, z - e.z);
     if (dist < d.cull.near) return false;
     if (d.cull.far > 0 && dist > d.cull.far) return false;
+  }
+
+  if (d.cut) {
+    const e = d.cut.eye;
+    const dist = (x - e.x) * d.cut.forward.x + (y - e.y) * d.cut.forward.y + (z - e.z) * d.cut.forward.z;
+    if (dist < d.cut.near || dist > d.cut.far) return false;
   }
 
   for (const { f, data } of resolved) {

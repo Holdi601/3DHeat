@@ -14,6 +14,8 @@ import { viewHasKeys } from './viewKeys';
 export function ViewHint() {
   useLang();
   const zoom = useStore((s) => s.camera.wheel !== 'speed');
+  // The isometric and top views are moved like a map: their own line.
+  const parallel = useStore((s) => s.camera.projection === 'orthographic');
   const [focused, setFocused] = useState(false);
   useEffect(() => {
     // A focus change has settled by the next task; the events fire before it has.
@@ -26,7 +28,7 @@ export function ViewHint() {
       window.removeEventListener('focusout', check);
     };
   }, []);
-  const text = !focused ? t('shell.hint.click') : zoom ? t('shell.hint.zoom') : t('shell.hint');
+  const text = !focused ? t('shell.hint.click') : parallel ? t('shell.hint.parallel') : zoom ? t('shell.hint.zoom') : t('shell.hint');
   return (
     <div className={`help${focused ? ' has-keys' : ''}`} data-testid="view-hint">
       <Rich text={text} />

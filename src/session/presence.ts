@@ -64,11 +64,26 @@ export function poseMoved(a: Pose | null, b: Pose): boolean {
   const d = Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z);
   const f = Math.hypot(a.forward.x - b.forward.x, a.forward.y - b.forward.y, a.forward.z - b.forward.z);
   const scale = Math.max(1, Math.hypot(b.position.x, b.position.y, b.position.z) * 1e-5);
-  return d > 0.01 * scale || f > 1e-3 || a.fov !== b.fov || a.aspect !== b.aspect || a.ortho !== b.ortho;
+  // A parallel view zooms by its height alone: the wheel there moves nothing else.
+  const zoom = Math.abs(a.orthoHeight - b.orthoHeight) > 1e-3 * Math.max(1, b.orthoHeight);
+  return d > 0.01 * scale || f > 1e-3 || a.fov !== b.fov || a.aspect !== b.aspect || a.ortho !== b.ortho || (b.ortho && zoom);
 }
 
 /** Puts this viewer's camera where a pose is; `k` below 1 moves only that part of the way (following smoothly). */
 export function applyPose(engine: Engine, pose: Pose, k = 1): void {
+  // The projection and a parallel view's zoom go with the pose: following a
+  // host in the isometric or top view is that view, at the host's size.
+  const ortho = !!pose.ortho;
+  if (ortho !== (engine.camera.projection === 'orthographic')) engine.setProjection(ortho ? 'orthographic' : 'perspective');
+  if (ortho && pose.orthoHeight > 0 && Number.isFinite(pose.orthoHeight)) {
+    const h = engine.camera.orthoHeight;
+    // Eased by ratio, as a zoom is felt.
+    const next = k >= 1 || !(h > 0) ? pose.orthoHeight : h * (pose.orthoHeight / h) ** k;
+    if (next !== h) {
+      engine.camera.orthoHeight = next;
+      engine.camera.moved = true;
+    }
+  }
   if (k >= 1) {
     engine.setCameraPose(pose.position, pose.forward);
     return;

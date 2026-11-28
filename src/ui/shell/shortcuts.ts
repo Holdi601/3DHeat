@@ -13,7 +13,7 @@
  * none acts while typing in a box (ui/viewKeys.ts).
  */
 
-export type ShortcutScope = 'shell' | 'camera' | 'view' | 'replay' | 'race' | 'tactics';
+export type ShortcutScope = 'shell' | 'camera' | 'parallel' | 'view' | 'replay' | 'race' | 'tactics';
 
 export interface Shortcut {
   /** Stable id; commands refer to it. */
@@ -46,6 +46,14 @@ export const SHORTCUTS: Shortcut[] = [
   // Ids stay as they were (the usage counts and the commands refer to them); the labels say what they do now.
   { ...k('wheel', 'camera', ['Wheel']), label: 'shell.key.zoom' },
   k('flySpeed', 'camera', ['Shift', 'Wheel']),
+  k('lookAt', 'camera', ['Double-click']),
+  // The isometric, top and elevation views (parallel projections): a map's controls.
+  k('isoPan', 'parallel', ['Drag'], ['Middle drag'], ['W'], ['A'], ['S'], ['D']),
+  k('isoTurn', 'parallel', ['Right drag']),
+  { ...k('isoZoom', 'parallel', ['Wheel'], ['Pinch']), label: 'shell.key.zoom' },
+  k('isoCut', 'parallel', ['Ctrl', 'Wheel']),
+  k('isoCentre', 'parallel', ['Double-click']),
+  k('isoTouch', 'parallel', ['Touch']),
   // The heat and match views.
   k('play', 'view', ['K']),
   { ...k('frame', 'view', ['F']), label: 'shell.key.frameAction' },
@@ -91,7 +99,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('quickTask', 'tactics', ['Shift', '1…9']),
 ];
 
-export const SCOPES: ShortcutScope[] = ['shell', 'view', 'camera', 'replay', 'race', 'tactics'];
+export const SCOPES: ShortcutScope[] = ['shell', 'view', 'camera', 'parallel', 'replay', 'race', 'tactics'];
 
 /** A shortcut by id. */
 export function shortcut(id: string): Shortcut | undefined {

@@ -34,6 +34,7 @@ export function readingSignature(r: HeatReading): string {
     d.lifetime ? Math.round(d.lifetime.now * 4) / 4 : '',
     d.cull ? `${d.cull.near},${d.cull.far},${d.cull.eye.x.toFixed(0)},${d.cull.eye.y.toFixed(0)},${d.cull.eye.z.toFixed(0)}` : '',
     d.slice ? `${d.slice.axis},${d.slice.min},${d.slice.max}` : '',
+    d.cut ? `${d.cut.near.toFixed(1)},${d.cut.far.toFixed(1)},${d.cut.eye.x.toFixed(0)},${d.cut.eye.y.toFixed(0)},${d.cut.eye.z.toFixed(0)}` : '',
     d.groundY ?? '',
     k.radius,
     r.weight ? r.weight.scale : '',

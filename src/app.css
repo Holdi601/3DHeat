@@ -1448,6 +1448,89 @@ button.link:disabled {
   padding: 3px 8px;
 }
 
+/* A cut is on: said in the warning colour, as anything that leaves data out. */
+.projection-badge button.cut-on {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+/* The cut's sliders, over the badge. */
+.cut-panel {
+  position: absolute;
+  z-index: var(--z-hud);
+  right: 12px;
+  bottom: 48px;
+  width: min(320px, calc(100% - 24px));
+  box-sizing: border-box;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--accent-dim);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage:has(.world-credits) .cut-panel {
+  bottom: 70px;
+}
+
+.cut-panel .cut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cut-panel .cut-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+
+.cut-panel .cut-row input {
+  width: 100%;
+}
+
+.cut-panel .cut-row output {
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.cut-panel .cut-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Where the cut passes through the scene's box: a thin line, never in the way of a click. */
+.cut-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: var(--z-hud-furniture);
+}
+
+.cut-outline polygon {
+  fill: none;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.cut-outline .cut-near {
+  stroke: var(--warn);
+  stroke-dasharray: 6 4;
+}
+
+.cut-outline .cut-far {
+  stroke: var(--warn);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 2 4;
+}
+
 /* The derived "time to cross the scene" line — context, not the value. */
 .speed-hud .body i {
   color: var(--text-faint);

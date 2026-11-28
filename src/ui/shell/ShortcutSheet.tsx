@@ -6,13 +6,14 @@
 import { t, useLang } from '../../i18n';
 import { useHelpStore } from '../../state/helpStore';
 import { useRaceStore } from '../../state/raceStore';
+import { useStore } from '../../state/store';
 import { Dialog } from './kit';
 import { SCOPES, SHORTCUTS, type ShortcutScope } from './shortcuts';
 import { useShell } from './shellStore';
 
-/** The groups that apply on a workspace, in the order they matter there. */
-function scopesFor(tab: string): ShortcutScope[] {
-  const first: ShortcutScope[] =
+/** The groups that apply on a workspace, in the order they matter there; a parallel view's own controls first while it is on. */
+function scopesFor(tab: string, parallel: boolean): ShortcutScope[] {
+  const base: ShortcutScope[] =
     tab === 'race'
       ? ['shell', 'race', 'camera']
       : tab === 'plan'
@@ -20,6 +21,7 @@ function scopesFor(tab: string): ShortcutScope[] {
         : tab === 'match'
           ? ['shell', 'view', 'replay', 'camera']
           : ['shell', 'view', 'camera'];
+  const first: ShortcutScope[] = parallel ? ['shell', 'parallel', ...base.filter((s) => s !== 'shell')] : base;
   return [...first, ...SCOPES.filter((s) => !first.includes(s))];
 }
 
@@ -27,13 +29,14 @@ export function ShortcutSheet() {
   useLang();
   const open = useShell((s) => s.sheet);
   const tab = useRaceStore((s) => s.tab);
+  const parallel = useStore((s) => s.camera.projection === 'orthographic');
   if (!open) return null;
   const close = () => useShell.getState().setSheet(false);
   return (
     <Dialog title={t('shell.sheet.title')} onClose={close} className="key-sheet" wide>
       <p className="hint">{t('shell.sheet.hint')}</p>
       <div className="key-sheet-grid">
-        {scopesFor(tab).map((scope) => (
+        {scopesFor(tab, parallel).map((scope) => (
           <section key={scope} className="key-group">
             <h3>{t(`shell.scope.${scope}`)}</h3>
             <dl>

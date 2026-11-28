@@ -32,6 +32,8 @@ The camera is a free-fly camera with a perspective and a parallel projection, pr
 | `F` | Frame the action: the dense part of the data ([Framing](#framing)). Not with `Ctrl`, `Alt` or `Cmd` held |
 | `Shift+F` | Frame everything: the full extent of the data |
 | Click (without dragging) | Show what is under the pointer ([Inspecting the view](#inspecting-the-view)). The click that gives the view the focus shows nothing |
+| Double-click | Turn to look at that spot (in a [parallel view](#in-a-parallel-view): slide it to the middle). The first click's pick card is closed again |
+| Touch | One finger looks around, two fingers pinch to zoom toward their middle |
 | `Shift+C` | Copy the camera's position, yaw and pitch. `Shift` because a stray `C` overwrote the clipboard |
 | `G` | Go to a typed point |
 | `Esc` | Close the pick card (and stop following a unit) |
@@ -49,6 +51,33 @@ When the camera follows a unit in a replay ([Match replay](match-replay.md)), th
 | `Esc` | Stop looking at the second unit first, then stop following |
 
 Moving keys add up with a [gamepad](gamepad.md); see the [keyboard reference](keyboard-reference.md) for everything else. The keys fly the view only while it has the focus: click it first. The line of key hints under the view says *click the view to give it the keys* until it has them. Keys are ignored while a text box, a drop-down, an editor or a dialog has focus. Pitch is clamped just short of straight up and down.
+
+### In a parallel view
+
+The isometric, top and elevation views ([Preset views](#preset-views)) are moved like a map. None of the inputs tilts the view, so an isometric view stays isometric and a top view keeps looking straight down. The **?** key sheet lists these first while such a view is on, and the hint line under the view says them too.
+
+| Input | Effect |
+|---|---|
+| Drag with the left (or middle) mouse button | Move the map: the ground under the pointer stays under it. No pointer lock, so the pointer stays where it is |
+| Drag with the right mouse button | Turn the view about what is under the middle of the picture, keeping the tilt |
+| Mouse wheel, trackpad pinch | Zoom toward the pointer, ×1.25 per notch |
+| Sideways scroll (two fingers on a trackpad, a tilting wheel) | Move the map left and right |
+| `W` `A` `S` `D`, arrow keys | Move the map up, left, down, right (0.6 view heights a second) |
+| Double-click | Slide that spot to the middle of the view |
+| `Ctrl` + mouse wheel | Cut away the front ([The cut](#the-cut)). A trackpad pinch also reaches the page as a wheel with `Ctrl`, but with no key pressed: that one zooms. In a parallel view `Ctrl` does not fly down (`Q` still does) |
+| Touch | One finger moves the map, two fingers pinch to zoom, move together to pan, and twist to turn |
+| Gamepad | The left stick pans, the right stick turns about the middle |
+
+Following a unit in a parallel view, the follow places the camera: drags and `A` / `D` turn the view about the unit, the wheel and `W` / `S` zoom, and the tilt stays the preset's. A member of a [session](multiplayer.md) following the host gets the host's projection and zoom with the position, so a host in the isometric view is followed in the isometric view.
+
+### The cut
+
+A parallel view shows no depth, so whatever stands in front hides what is behind it, however far the camera moves. The cut takes the front of the scene away: a plane square to the view, in front of which nothing is drawn. Open it with **Cut** on the **Parallel view** badge (bottom right), or hold `Ctrl` and turn the wheel over the view, a twenty-fifth of the view's height per notch.
+
+- **How deep to cut** counts from the front of what is in view (the level and the action inside the picture), so the first notch already reaches what you see. The plane then stays where it is in the world: panning and zooming do not move it, turning turns it with the view about the middle, and a followed unit takes it along.
+- **How much to keep behind the cut** (off by default) also leaves out everything further than that behind the plane, so only a slice is drawn.
+- It cuts everything drawn the same way - the level, every heat display (spots, paint, cloud, lines), figures, tracks, labels and the native viewport - because it is the projection's own near and far plane. What it takes away is treated as not there: no label, no pick, and the heat under a click no longer counts its rows.
+- While a cut is on the badge says how deep in orange, and a dashed orange line on the view shows where the plane passes through the scene's box (the slice's back plane fainter). **No cut**, or backing the wheel out past the front, ends it; so does leaving the parallel view. The race analysis draws a scene of its own and has no cut.
 
 ### Zooming with the wheel
 
@@ -68,7 +97,7 @@ A mode switch keeps the camera. The figure overlay, a team line-up and a time sh
 
 **Projection**: *Perspective* (default) or *Parallel*.
 
-*Parallel* (orthographic) removes foreshortening, so two hotspots of equal density read as the same size anywhere in the frame - the comparison a map heatmap exists to support - and it is what makes an isometric view isometric. In parallel mode the mouse wheel zooms about the pointer, a quarter per notch (there is no forward motion that changes scale), and the [speed display](#fly-speed) gives way to a **Parallel view** badge with a **Back to 3D** button, so the projection is never on without a sign of it. The **Look straight down** button over the view lights up while the parallel view is on, and a second press goes back to 3D. `W` `A` `S` `D` pan the picture (forward is up the screen, not along the view axis, which would change nothing you can see) and `Space`/`E`/`Q` move up and down, at 0.6 view heights a second whatever the zoom; `Shift` and `Alt` still speed up and slow down. The parallel view also draws what lies behind the camera's position, as far back as the scene reaches, so flying down or zooming in never slices the ground off at the camera.
+*Parallel* (orthographic) removes foreshortening, so two hotspots of equal density read as the same size anywhere in the frame - the comparison a map heatmap exists to support - and it is what makes an isometric view isometric. In parallel mode the mouse wheel zooms about the pointer, a quarter per notch (there is no forward motion that changes scale), and the [speed display](#fly-speed) gives way to a **Parallel view** badge with a **Back to 3D** button, so the projection is never on without a sign of it. The **Look straight down** button over the view lights up while the parallel view is on, and a second press goes back to 3D. `W` `A` `S` `D` pan the picture (forward is up the screen, not along the view axis, which would change nothing you can see) and `Space`/`E`/`Q` move up and down, at 0.6 view heights a second whatever the zoom; `Shift` and `Alt` still speed up and slow down. The parallel view also draws what lies behind the camera's position, as far back as the scene reaches, so flying down or zooming in never slices the ground off at the camera. Mouse, touch and the cut: [In a parallel view](#in-a-parallel-view).
 
 **Switching keeps the subject the same size.** A parallel projection has no field of view, so its frustum height is unrelated to the camera's distance; flipping naively either zooms wildly or shows nothing. Going to parallel sets the frustum height to what the perspective camera covers at the focus distance (2 × distance × tan(fov / 2), the focus distance being the distance of the last framing). Going back restores the perspective pose you left, at the same apparent scale, rather than wherever the parallel view wandered.
 

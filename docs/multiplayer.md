@@ -94,7 +94,7 @@ Shared layers are changed by small operations - add this, set that field, delete
 
 **Look where I look.** *Ask everyone to look where I look* sends your camera with a note; each one decides to **Look** (their camera jumps to yours) or to dismiss it. At most three such requests a minute per member.
 
-**Follow me.** *Ask everyone to follow me* is a request too: each member answers **Follow** or **No thanks**, nobody is forced. While following, you are where they are but look around freely (drag); *Look where they look* takes their look again. **Stop following** or the **X** on the bar at the top ends it at once, and the same request is not asked again. *Let everyone go* stops everyone following you.
+**Follow me.** *Ask everyone to follow me* is a request too: each member answers **Follow** or **No thanks**, nobody is forced. While following, you are where they are but look around freely (drag); *Look where they look* takes their look again. Following a host in the isometric or top view puts you in that view too, at the host's zoom ([Camera](camera.md#in-a-parallel-view)); a [cut](camera.md#the-cut) stays each viewer's own. **Stop following** or the **X** on the bar at the top ends it at once, and the same request is not asked again. *Let everyone go* stops everyone following you.
 
 **See what they see.** The eye in a member's row shows their view for a while: their camera, their settings, and the name of their data if it is not yours; their changes keep coming while you look. **Back to my view** (on the bar at the top) brings your own view and camera back.
 

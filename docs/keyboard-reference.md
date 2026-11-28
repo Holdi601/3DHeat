@@ -57,6 +57,12 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | Wheel (parallel) | Zoom about the pointer, a quarter per notch. A **Parallel view** badge over the view says the projection is on, and its **Back to 3D** button turns it off |
 | `W` `A` `S` `D` (parallel) | Pan the picture: up, left, down, right, at the same pace on screen at any zoom |
 | `Space` `E` / `Q` (parallel) | Move up and down; nothing behind the camera is cut away |
+| Left or middle drag (parallel) | Move the map: the ground under the pointer stays under it. No pointer lock, and the tilt never changes, so an isometric view stays isometric |
+| Right drag (parallel) | Turn the view about what is under the middle of the picture, keeping the tilt |
+| Sideways scroll (parallel) | Move the map left and right (a trackpad's two fingers, a tilting wheel) |
+| `Ctrl` + wheel (parallel) | Cut away the front of the scene to see behind walls, roofs and hills ([The cut](camera.md#the-cut)). A trackpad pinch zooms, though it also says `Ctrl` |
+| Double-click | Perspective: turn to look at that spot. Parallel: slide it to the middle |
+| Touch | One finger: look (perspective) or move the map (parallel). Two fingers: pinch to zoom; in a parallel view also move to pan and twist to turn |
 | Right-click | Opens no context menu over the view |
 
 ## Global

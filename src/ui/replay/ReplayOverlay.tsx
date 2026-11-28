@@ -113,6 +113,8 @@ export function ReplayOverlay() {
     };
     const onWheel = (e: WheelEvent) => {
       if (e.target !== canvas || useReplayStore.getState().follow === null) return;
+      // Ctrl on the keyboard with the wheel cuts a parallel view's front away, following or not.
+      if (e.ctrlKey && engine.camera.ctrlHeld && engine.camera.projection === 'orthographic') return;
       e.preventDefault();
       e.stopPropagation();
       const perNotch = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;

@@ -89,6 +89,8 @@ function ViewKey() {
   const scheme = useStore((s) => s.heat.scheme);
   const grid = useStore((s) => s.showGrid);
   const axes = useStore((s) => s.showAxes);
+  const parallel = useStore((s) => s.camera.projection === 'orthographic');
+  const cut = useStore((s) => s.camera.cut.depth > 0 || s.camera.cut.slab > 0);
   return (
     <>
       <KeyGroup title={t('help.view.title')}>
@@ -132,6 +134,8 @@ function ViewKey() {
         )}
         <KeyRow color={HEX(77, 242, 255)}>{t('help.view.pick')}</KeyRow>
         <KeyRow color={HEX(255, 242, 102)}>{t('help.view.ruler')}</KeyRow>
+        {parallel && <KeyRow>{t('help.view.parallel')}</KeyRow>}
+        {cut && <KeyRow color="#ffb547">{t('help.view.cut')}</KeyRow>}
       </KeyGroup>
       <KeyGroup title={t('help.level.title')}>
         <KeyRow color={HEX(150, 150, 150)}>{t('help.level.ground')}</KeyRow>
