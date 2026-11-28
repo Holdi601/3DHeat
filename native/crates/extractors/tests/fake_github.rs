@@ -193,3 +193,47 @@ async fn install_check_run_update_remove() {
     assert!(m.state()["extractors"][1]["job"]["error"].as_str().unwrap().contains("checksum"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A whole plugin: the welcome's one click installs its program, extracts its new maps, says
+/// the game is on this computer; Remove takes it away again; the welcome is answered once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_installed_and_extracted_in_one_click() {
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-extractors-plugin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-a".into(), fake::release("heat3d-a", "1.0.0", &program));
+    let gh = fake::serve(releases.clone()).await;
+    let m = manager(format!("http://{gh}"), &dir);
+    std::fs::create_dir_all(dir.join("data").join("game-a")).unwrap();
+    std::fs::create_dir_all(dir.join("levels")).unwrap();
+    std::fs::write(dir.join("levels").join(".fake-install.txt"), "m1\nm2\n").unwrap();
+    m.set_manifests(vec![fake::plugin("a", "Game A", "heat3d-a", "{data}/game-a"), fake::plugin("b", "Game B", "heat3d-b", "{data}/nowhere")]);
+
+    let s = m.plugins_state();
+    assert_eq!(s["settings"]["welcomed"], false);
+    let a = &s["plugins"][0];
+    assert_eq!((a["id"].as_str(), a["installed"].as_bool()), (Some("a"), Some(false)), "the game found comes first");
+    assert!(a["detected"].as_str().is_some_and(|d| d.ends_with("game-a")));
+    assert!(s["plugins"][1]["detected"].is_null());
+
+    let _ = m.latest("heat3d-a", false).await;
+    assert_eq!(m.install_plugin("a", None, true).unwrap(), ["heat3d-a"]);
+    until("the plugin set up", || m.plugins_state()["plugins"][0]["setup"]["phase"] == "done").await;
+    let s = m.plugins_state();
+    let a = &s["plugins"][0];
+    assert_eq!(a["installed"], true);
+    assert_eq!(a["version"], "1.0.0");
+    assert!(exe_at(&dir, "heat3d-a", "1.0.0").is_file());
+    // Both maps were extracted after the install (the fake writes them into the levels folder).
+    assert_eq!(a["maps"]["extract"]["ok"], 2, "{a}");
+    assert_eq!(a["maps"]["counts"]["new"], 0);
+
+    m.set_welcomed(true).unwrap();
+    assert_eq!(m.plugins_state()["settings"]["welcomed"], true);
+
+    assert_eq!(m.remove_plugin("a").unwrap(), ["heat3d-a"]);
+    assert_eq!(m.plugins_state()["plugins"][0]["installed"], false);
+    assert!(m.install_plugin("nope", None, false).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

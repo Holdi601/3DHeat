@@ -1,0 +1,171 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "dota2",
+  "name": "Dota 2",
+  "kind": "game",
+  "what": "Your replays hero by hero, on the map of your install",
+  "games": [
+    {
+      "id": "dota2",
+      "name": "Dota 2"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64",
+    "macos-arm64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-dota",
+      "repo": "Holdi601/3DHeat-Ext-Dota",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ],
+        "convert": [
+          "convert",
+          "{input}",
+          "-o",
+          "{out}"
+        ],
+        "info": [
+          "info",
+          "--json",
+          "{input}"
+        ],
+        "catalog": [
+          "heat3d-dota-maps",
+          "catalog"
+        ],
+        "models": [
+          "heat3d-dota-maps",
+          "models"
+        ]
+      }
+    },
+    {
+      "id": "heat3d-dota-maps",
+      "repo": "Holdi601/3DHeat-Ext-Dota",
+      "legacy": true,
+      "until": "0.5.0",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ],
+        "catalog": [
+          "heat3d-dota-maps",
+          "catalog"
+        ],
+        "models": [
+          "heat3d-dota-maps",
+          "models"
+        ]
+      }
+    },
+    {
+      "id": "heat3d-dota-replay",
+      "repo": "Holdi601/3DHeat-Ext-DotaReplay",
+      "legacy": true,
+      "until": "0.5.0",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "convert": [
+          "convert",
+          "{input}",
+          "-o",
+          "{out}"
+        ],
+        "info": [
+          "info",
+          "--json",
+          "{input}"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-dota-maps"
+    },
+    "replays": {
+      "program": "heat3d-dota-replay"
+    },
+    "catalogue": {
+      "program": "heat3d-dota-maps",
+      "verb": "catalog"
+    },
+    "models": {
+      "program": "heat3d-dota-maps",
+      "verb": "models"
+    }
+  },
+  "replays": [
+    {
+      "game": "dota2",
+      "format": "dem",
+      "patterns": [
+        "*.dem"
+      ],
+      "folders": [
+        "{steam:dota 2 beta}/game/dota/replays"
+      ],
+      "converter": {
+        "names": [
+          "heat3d-dota-replay",
+          "heat3d-dota"
+        ],
+        "output": "parquet"
+      }
+    }
+  ],
+  "newContent": {
+    "verb": "status",
+    "everyHours": 6,
+    "whileGameClosed": true,
+    "autoExtract": [
+      "new"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "dota 2 beta"
+    ],
+    "processes": [
+      "dota2.exe",
+      "dota2"
+    ]
+  }
+}

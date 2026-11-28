@@ -106,6 +106,8 @@ import { guardBrowserKeys } from './ui/browserKeys';
 import { Brand, More, TaskBar, TaskGroup, WorkspaceBar } from './ui/shell/Shell';
 import { CommandPalette } from './ui/shell/CommandPalette';
 import { ShortcutSheet } from './ui/shell/ShortcutSheet';
+import { GamesPage } from './plugins/GamesPage';
+import { WelcomeHost } from './plugins/Welcome';
 import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
@@ -781,6 +783,8 @@ export function App() {
 
         <CommandPalette />
         <ShortcutSheet />
+        <GamesPage />
+        <WelcomeHost />
         <LibraryView />
         <ConfirmHost />
         <UsageHost />

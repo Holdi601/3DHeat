@@ -1,6 +1,7 @@
 //! The manager's own settings, in `<data>/extractors/manager.json`: whether
-//! updates are installed without asking, and the versions the user chose to
-//! skip. Nothing else, and nothing of it goes into a session or shared file.
+//! updates are installed without asking, the versions the user chose to
+//! skip, and whether the first-start welcome was seen. Nothing else, and
+//! nothing of it goes into a session or shared file.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -18,6 +19,9 @@ pub struct Settings {
     /// Per extractor, a release version not to offer (until a newer one is out).
     #[serde(default)]
     pub skip: BTreeMap<String, String>,
+    /// The first-start welcome ("Which games do you play?") was answered or skipped.
+    #[serde(default)]
+    pub welcomed: bool,
 }
 
 impl Settings {

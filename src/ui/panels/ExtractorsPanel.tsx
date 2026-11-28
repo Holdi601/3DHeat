@@ -18,6 +18,7 @@ import {
 import { extractorIcon, hideBroken } from '../../extractors/icon';
 import { Section } from '../controls';
 import { Dialog } from '../shell/kit';
+import { openGames } from '../../plugins/gamesStore';
 import './extractors.css';
 
 /**
@@ -35,7 +36,15 @@ import './extractors.css';
 export function ExtractorsPanel() {
   return (
     <Section title={t('extractors.title')}>
-      <ExtractorsBody />
+      {/* By game first (src/plugins/GamesPage.tsx); each program on its own below, for those who want it. */}
+      <div className="hint">{t('games.panelHint')}</div>
+      <button type="button" className="primary" data-testid="extractors-games" onClick={() => openGames()}>
+        {t('games.open')}
+      </button>
+      <details className="ext-advanced">
+        <summary>{t('games.programsAdvanced')}</summary>
+        <ExtractorsBody />
+      </details>
     </Section>
   );
 }

@@ -3,6 +3,7 @@
 //! Extractors route on 127.0.0.1 with a manager pointed at it and at a
 //! scratch folder. Prints `listening <port>` and serves until killed.
 //! `POST /__fake/publish[?version=<v>]` publishes a new version (1.1.0) of the first.
+//! Two fake plugins (games) name them, for the Games page and the welcome (tools/smoke-plugins.mjs).
 //!
 //!   cargo run -p heat3d-extractors --example serve-fake -- <scratch folder>
 
@@ -37,6 +38,10 @@ async fn main() {
         status_timeout: Duration::from_secs(60),
     })
     .unwrap();
+    // Two fake games for the Games page and the welcome: Alpha is "on this computer" (its
+    // folder is in the data folder), Beta is not.
+    std::fs::create_dir_all(dir.join("data").join("alpha-game")).unwrap();
+    m.set_manifests(vec![fake::plugin("alpha", "Alpha Game", "heat3d-alpha", "{data}/alpha-game"), fake::plugin("beta", "Beta Game", "heat3d-beta", "{data}/no-beta-here")]);
     let (r, p) = (releases.clone(), program.clone());
     let app = Router::new()
         .nest_service("/__heat3d/extractors", router(Some(Arc::new(m)), Auth::Host))

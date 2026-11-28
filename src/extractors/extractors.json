@@ -83,6 +83,16 @@
       "sums": "SHA256SUMS"
     },
     {
+      "id": "heat3d-dota",
+      "name": "Dota 2",
+      "games": ["Dota 2"],
+      "what": "Replays (.dem) into tables, and the map from your own install into a 3D level",
+      "repo": "Holdi601/3DHeat-Ext-Dota",
+      "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz", "macos-arm64": "{id}-{version}-macos-arm64.tar.gz"},
+      "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}", "macos-arm64": "{id}/{id}"},
+      "sums": "SHA256SUMS"
+    },
+    {
       "id": "heat3d-dota-maps",
       "name": "Dota 2 map",
       "games": ["Dota 2"],

@@ -1,0 +1,278 @@
+/**
+ * The Games page: one card per game plugin (docs/plugins.md). Games found on
+ * this computer come first. Each card installs everything 3DHeat needs for
+ * that game in one click and gets its maps, shows its updates (installed only
+ * after the user saw the version and notes, unless "Update automatically" is
+ * on), and removes it again. Without the manager (a plain web build) it says
+ * where 3DHeat with the manager is downloaded.
+ */
+
+import { useState } from 'react';
+import { t, useLang } from '../i18n';
+import { formatBytes } from '../data/memory';
+import { extractorIcon, hideBroken } from '../extractors/icon';
+import { releasesUrl } from '../extractors/manager';
+import { confirmDialog, Dialog, toast } from '../ui/shell/kit';
+import { openGames, useGames, usePluginsPoll } from './gamesStore';
+import { MANIFESTS, pluginError, pluginProgress, pluginStatus, updatesQuery, type Plugin, type PluginsState } from './plugins';
+import './games.css';
+
+const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
+
+export function GamesPage() {
+  useLang();
+  const open = useGames((s) => s.page);
+  usePluginsPoll(open);
+  if (!open) return null;
+  const close = () => useGames.getState().setPage(false);
+  return (
+    <Dialog title={t('games.title')} onClose={close} className="games-page" wide>
+      <GamesBody />
+    </Dialog>
+  );
+}
+
+function GamesBody() {
+  const { looked, route, state, error } = useGames();
+  if (!looked) return <div className="hint">{t('games.looking')}</div>;
+  if (!route || !state) return <NoManager />;
+  const games = state.plugins.filter((p) => p.kind === 'game');
+  const tools = state.plugins.filter((p) => p.kind === 'tool');
+  return (
+    <div className="games-body" data-testid="games-page">
+      <p className="hint">{t('games.intro')}</p>
+      {error && (
+        <div className="games-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="games-grid">
+        {games.map((p) => (
+          <Card key={p.id} p={p} state={state} />
+        ))}
+      </div>
+      {tools.length > 0 && (
+        <>
+          <h3 className="games-section">{t('games.tools')}</h3>
+          <p className="hint">{t('games.toolsHint')}</p>
+          <div className="games-grid">
+            {tools.map((p) => (
+              <Card key={p.id} p={p} state={state} />
+            ))}
+          </div>
+        </>
+      )}
+      <Footer state={state} />
+    </div>
+  );
+}
+
+function Footer({ state }: { state: PluginsState }) {
+  const act = useGames((s) => s.act);
+  const [looking, setLooking] = useState(false);
+  return (
+    <div className="games-footer">
+      <label className="games-auto">
+        <input
+          type="checkbox"
+          checked={state.settings.autoUpdate}
+          onChange={(e) => void act('POST', `/settings?autoUpdate=${e.target.checked ? 1 : 0}`).catch(() => undefined)}
+        />
+        {t('games.autoUpdate')}
+      </label>
+      <span className="hint">{state.free != null ? t('games.free', { size: formatBytes(state.free) }) : ''}</span>
+      <button
+        type="button"
+        disabled={looking}
+        onClick={() => {
+          setLooking(true);
+          void act('POST', '/plugins/refresh?fresh=1')
+            .catch(() => undefined)
+            .finally(() => setLooking(false));
+        }}
+      >
+        {looking ? t('games.lookingUpdates') : t('games.lookUpdates')}
+      </button>
+    </div>
+  );
+}
+
+function icon(p: Plugin, route: { base: string } | null): string {
+  return p.icon && route ? `${route.base}/plugins/icon/${encodeURIComponent(p.id)}` : extractorIcon(p.main, 64);
+}
+
+function Card({ p, state }: { p: Plugin; state: PluginsState }) {
+  const route = useGames((s) => s.route);
+  const act = useGames((s) => s.act);
+  const [asking, setAsking] = useState(false);
+  const status = pluginStatus(p);
+  const progress = pluginProgress(p);
+  const err = pluginError(p);
+  const size = p.programs.filter((x) => x.needed && !x.installed).reduce((s, x) => s + (x.latestSize ?? 0), 0);
+  const notOut = p.programs.find((x) => x.needed && !x.installed && x.latestError)?.latestError;
+  const counts = p.maps?.counts;
+  const busy = status === 'busy' || status === 'extracting';
+  const install = (only?: string) =>
+    act('POST', `/plugins/install/${encodeURIComponent(p.id)}?extract=1${only ? `&only=${only}` : ''}`).catch((e) =>
+      toast(String((e as Error).message ?? e), 'bad', 6000),
+    );
+  return (
+    <section className={`games-card is-${status}`} data-plugin={p.id} data-status={status}>
+      <div className="games-card-head">
+        <img src={icon(p, route)} alt="" width={40} height={40} onError={hideBroken} />
+        <div>
+          <h3>{p.name}</h3>
+          <div className="games-badges">
+            <span className={`games-badge b-${status}`}>
+              {t(`games.status.${status}`, {
+                version: p.version ?? '',
+                to: p.updates[0]?.to ?? '',
+              })}
+            </span>
+            {p.detected && status !== 'found' && <span className="games-badge b-found">{t('games.status.found')}</span>}
+          </div>
+        </div>
+      </div>
+      <p className="games-what">{p.what}</p>
+      <ul className="games-caps" aria-label={t('games.capsLabel')}>
+        {p.caps.map((c) => (
+          <li key={c}>{t(`games.cap.${c}${c === 'replays' && p.replays?.live ? 'Live' : ''}`)}</li>
+        ))}
+      </ul>
+      {progress != null && (
+        <div className="games-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <div style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+      {status === 'busy' && (
+        <div className="hint">{progress != null ? t('games.downloading', { pct: Math.round(progress * 100) }) : t('games.installing')}</div>
+      )}
+      {status === 'extracting' && (
+        <div className="hint">
+          {p.maps?.extract?.total
+            ? t('games.extractingN', {
+                done: p.maps.extract.ok + p.maps.extract.failed,
+                total: p.maps.extract.total,
+              })
+            : t('games.extracting')}
+        </div>
+      )}
+      {err && <div className="games-error">{t('games.failed', { error: err })}</div>}
+      {p.installed && counts && counts.new > 0 && !busy && (
+        <div className="games-new">
+          {t('games.newMaps', { count: counts.new })}{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              void act('POST', `/extract/${encodeURIComponent(p.maps!.program)}`, { new: true }).catch((e) =>
+                toast(String((e as Error).message ?? e), 'bad', 6000),
+              )
+            }
+          >
+            {t('games.getMaps')}
+          </button>
+        </div>
+      )}
+      {p.installed && p.replayFolders.length > 0 && <div className="hint games-folder">{t('games.replaysIn', { folder: p.replayFolders[0].path })}</div>}
+      {p.installed && p.retired.length > 0 && <div className="hint">{t('games.retired')}</div>}
+      <div className="games-actions">
+        {status === 'unavailable' && <span className="hint">{t('games.unavailable')}</span>}
+        {(status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (
+          <button type="button" className="primary" disabled={!!notOut && !p.partial} onClick={() => void install()} data-testid={`games-install-${p.id}`}>
+            {status === 'partial' ? t('games.finish') : t('games.install')}
+            {size > 0 && <span className="games-size"> {formatBytes(size)}</span>}
+          </button>
+        )}
+        {notOut && !p.installed && <span className="hint">{t('games.notOut', { why: notOut })}</span>}
+        {status === 'update' && (
+          <button type="button" className="primary" onClick={() => setAsking(true)} data-testid={`games-update-${p.id}`}>
+            {t('games.update', { to: p.updates[0].to })}
+          </button>
+        )}
+        {(p.installed || p.partial) && !busy && (
+          <button
+            type="button"
+            onClick={async () => {
+              if (await confirmDialog(t('games.removeAsk', { name: p.name }), t('games.remove')))
+                void act('POST', `/plugins/remove/${encodeURIComponent(p.id)}`).catch(() => undefined);
+            }}
+          >
+            {t('games.remove')}
+          </button>
+        )}
+        {p.installed && !busy && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => void act('POST', `/run/${encodeURIComponent(p.main)}`).catch((e) => toast(String((e as Error).message ?? e), 'bad', 6000))}
+          >
+            {t('games.openWindow')}
+          </button>
+        )}
+      </div>
+      {asking && (
+        <Dialog title={t('games.updateTitle', { name: p.name })} onClose={() => setAsking(false)}>
+          {p.updates.map((u) => (
+            <div key={u.id} className="games-update">
+              <strong>{t('games.updateLine', { from: u.from, to: u.to })}</strong>
+              <div className="games-notes">{u.notes?.trim() || t('games.noNotes')}</div>
+            </div>
+          ))}
+          <div className="dialog-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setAsking(false);
+                for (const u of p.updates) void act('POST', `/skip/${encodeURIComponent(u.id)}?version=${encodeURIComponent(u.to)}`).catch(() => undefined);
+              }}
+            >
+              {t('games.skip')}
+            </button>
+            <button type="button" onClick={() => setAsking(false)}>
+              {t('games.later')}
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setAsking(false);
+                void install(updatesQuery(p.updates));
+              }}
+            >
+              {t('games.updateNow')}
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {state.settings.autoUpdate && status === 'update' && <div className="hint">{t('games.autoSoon')}</div>}
+    </section>
+  );
+}
+
+/** Without the manager: which games 3DHeat has plugins for, and where the app with the manager is. */
+function NoManager() {
+  return (
+    <div className="games-body" data-testid="games-no-manager">
+      <p>{t('games.noManager')}</p>
+      <p>
+        <a href={APP_RELEASES} target="_blank" rel="noreferrer" className="games-get">
+          {t('games.getApp')}
+        </a>
+      </p>
+      <ul className="games-list">
+        {MANIFESTS.filter((m) => m.kind === 'game').map((m) => (
+          <li key={m.id}>
+            <img src={extractorIcon(m.programs.find((p) => !p.legacy)?.id ?? '', 24)} alt="" width={20} height={20} onError={hideBroken} />
+            <span>{m.name}</span>
+            <a href={releasesUrl(m.programs.find((p) => !p.legacy)?.repo ?? '')} target="_blank" rel="noreferrer" className="hint">
+              {t('games.alone')}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export { openGames };

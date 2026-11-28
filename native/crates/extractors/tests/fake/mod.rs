@@ -161,3 +161,20 @@ pub fn index(ids: &[&str]) -> String {
         .collect();
     json!({ "format": "3dheat-extractors", "version": 1, "extractors": entries }).to_string()
 }
+
+/// A fake game plugin of one fake extractor, with maps and replays, found where `detect` is.
+#[allow(dead_code)]
+pub fn plugin(id: &str, name: &str, program: &str, detect: &str) -> heat3d_plugins::Manifest {
+    let m = json!({
+        "format": "3dheat-plugin", "version": 1, "id": id, "name": name, "kind": "game",
+        "what": "A fake game for tests", "games": [{ "id": id, "name": name }],
+        "platforms": ["windows-x64", "linux-x64"],
+        "programs": [{ "id": program, "repo": format!("Holdi601/Fake-{program}"), "verbs": {
+            "check": ["--check", "--json"], "status": ["status", "--json"], "extract": ["extract", "{maps}", "--progress-json"],
+            "convert": ["convert", "{input}", "-o", "{out}"] } }],
+        "capabilities": { "maps": { "program": program }, "replays": { "program": program } },
+        "replays": [{ "game": id, "format": "fake", "patterns": ["*.fake"], "folders": [], "converter": { "names": [program] } }],
+        "detect": { "paths": [detect] }
+    });
+    heat3d_plugins::Manifest::parse(&m.to_string()).unwrap()
+}

@@ -2250,6 +2250,7 @@ dependencies = [
  "axum",
  "flate2",
  "fs4",
+ "heat3d-plugins",
  "reqwest",
  "rustls",
  "serde",
@@ -2268,6 +2269,7 @@ dependencies = [
  "flate2",
  "getrandom 0.3.4",
  "heat3d-core",
+ "heat3d-plugins",
  "memmap2",
  "parquet",
  "png",
@@ -2279,6 +2281,15 @@ dependencies = [
  "snap",
  "tempfile",
  "walkdir",
+]
+
+[[package]]
+name = "heat3d-plugins"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

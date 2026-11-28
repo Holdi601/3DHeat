@@ -1,0 +1,237 @@
+/*
+ * The Games page (GamesPage.tsx) and the first-start welcome (Welcome.tsx):
+ * one card per game, its state as a badge, one primary action for that state.
+ */
+
+.games-page.dialog {
+  width: min(980px, calc(100vw - 32px));
+}
+
+/* The dialog is a flex column that scrolls: its content keeps its height instead of shrinking under it. */
+.games-body,
+.games-welcome > :not(.dialog-head) {
+  flex: none;
+}
+
+.games-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: var(--sp-3);
+}
+
+.games-section {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-md);
+}
+
+.games-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  min-width: 0;
+}
+
+.games-card.is-installed,
+.games-card.is-update {
+  border-color: color-mix(in srgb, var(--good) 40%, var(--line));
+}
+
+.games-card.is-found {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.games-card.is-unavailable {
+  opacity: 0.7;
+}
+
+.games-card-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.games-card-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+.games-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.games-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+}
+
+.games-badge.b-installed {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 50%, var(--line));
+}
+
+.games-badge.b-update,
+.games-badge.b-partial {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--line));
+}
+
+.games-badge.b-found,
+.games-badge.b-busy,
+.games-badge.b-extracting {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.games-badge.b-failed {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 50%, var(--line));
+}
+
+.games-what {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.games-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.games-caps li {
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-hover);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+.games-progress {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--line-soft);
+  overflow: hidden;
+}
+
+.games-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+
+.games-error {
+  color: var(--bad);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.games-new {
+  font-size: var(--fs-sm);
+}
+
+.games-folder {
+  overflow-wrap: anywhere;
+}
+
+.games-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-top: auto;
+}
+
+.games-size {
+  opacity: 0.75;
+  font-weight: var(--fw-medium);
+}
+
+.games-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line-soft);
+  padding-top: var(--sp-2);
+}
+
+.games-auto {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.games-update + .games-update {
+  margin-top: var(--sp-2);
+}
+
+.games-notes {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+
+.games-list,
+.games-pick {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.games-list li,
+.games-pick label {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.games-list li > span:first-of-type,
+.games-pick label > span:first-of-type {
+  flex: 1;
+}
+
+.games-pick {
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  padding: var(--sp-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+
+.games-welcome h3 {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-md);
+}
+
+.games-get {
+  font-weight: var(--fw-bold);
+}

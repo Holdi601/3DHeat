@@ -368,7 +368,7 @@ fn status(lib: &Library) -> Result<Answer> {
 
 /// Folders on this machine worth adding, that are there and not added yet: the
 /// levels and conversion folders, the Watcher's sessions, Tacview's recordings,
-/// and the replay folders of games in the Steam libraries.
+/// and the replay folders the game plugins name.
 fn suggest(lib: &Library) -> Result<Vec<Value>> {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
     let mut c: Vec<(PathBuf, String)> = vec![
@@ -379,30 +379,11 @@ fn suggest(lib: &Library) -> Result<Vec<Value>> {
     if let Some(h) = &home {
         c.push((h.join("Documents").join("Tacview"), "tacview".into()));
     }
-    // Steam's libraries: `libraryfolders.vdf` names each one's folder.
-    let mut steam: Vec<PathBuf> = Vec::new();
-    for base in [std::env::var_os("ProgramFiles(x86)").map(|p| PathBuf::from(p).join("Steam")), home.as_ref().map(|h| h.join(".local/share/Steam")), home.as_ref().map(|h| h.join(".steam/steam"))].into_iter().flatten() {
-        if let Ok(text) = std::fs::read_to_string(base.join("steamapps").join("libraryfolders.vdf")) {
-            for line in text.lines() {
-                let l = line.trim();
-                if let Some(rest) = l.strip_prefix("\"path\"") {
-                    let p = rest.trim().trim_matches('"').replace("\\\\", "\\");
-                    steam.push(PathBuf::from(p));
-                }
-            }
-            steam.push(base);
-        }
-    }
-    steam.sort();
-    steam.dedup();
-    for lib_dir in &steam {
-        let common = lib_dir.join("steamapps").join("common");
-        for (game, sub, what) in [
-            ("War Thunder", "Replays", "warthunder"),
-            ("dota 2 beta", "game/dota/replays", "dota2"),
-            ("World of Warships", "replays", "wows"),
-        ] {
-            c.push((common.join(game).join(sub), what.into()));
+    // The replay folders every game plugin names (its manifest's `replays[].folders`) that are here.
+    let env = heat3d_plugins::Env::current(Some(&lib.data_dir));
+    for m in heat3d_plugins::effective(&lib.data_dir) {
+        for (game, _, p) in env.replay_folders(&m) {
+            c.push((p, game));
         }
     }
     let have: Vec<String> = {

@@ -1,0 +1,40 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "gamefiles",
+  "name": "Other racing games",
+  "kind": "tool",
+  "what": "Race tracks and game levels from the files of a game you have, around a lap you drove",
+  "games": [
+    {
+      "id": "racing",
+      "name": "Racing games"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64",
+    "macos-arm64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-gamefiles",
+      "repo": "Holdi601/3DHeat-GameFiles",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-gamefiles",
+      "manual": true
+    }
+  },
+  "requirements": [],
+  "detect": {}
+}

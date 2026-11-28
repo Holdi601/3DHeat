@@ -1,0 +1,135 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "wows",
+  "name": "World of Warships",
+  "kind": "game",
+  "what": "Your replays ship by ship, with the ship catalogue",
+  "games": [
+    {
+      "id": "wows",
+      "name": "World of Warships"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64",
+    "macos-arm64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-wows",
+      "repo": "Holdi601/3DHeat-Ext-WoWs",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "convert": [
+          "convert",
+          "{input}",
+          "-o",
+          "{out}"
+        ],
+        "info": [
+          "info",
+          "--json",
+          "{input}"
+        ],
+        "catalog": [
+          "heat3d-wows-replay",
+          "catalog"
+        ],
+        "models": [
+          "heat3d-wows-replay",
+          "models"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "replays": {
+      "program": "heat3d-wows"
+    },
+    "catalogue": {
+      "program": "heat3d-wows",
+      "verb": "catalog"
+    },
+    "models": {
+      "program": "heat3d-wows",
+      "verb": "models"
+    }
+  },
+  "replays": [
+    {
+      "game": "wows",
+      "format": "wowsreplay",
+      "patterns": [
+        "*.wowsreplay"
+      ],
+      "folders": [
+        "{steam:World of Warships}/replays",
+        "{systemdrive}/Games/World_of_Warships*/replays",
+        {
+          "path": "{home}/Games/World_of_Warships*/replays",
+          "os": [
+            "linux",
+            "macos"
+          ]
+        },
+        {
+          "path": "{home}/Games/*/drive_c/Games/World_of_Warships*/replays",
+          "os": [
+            "linux",
+            "macos"
+          ]
+        }
+      ],
+      "converter": {
+        "names": [
+          "heat3d-wows-replay",
+          "heat3d-wows"
+        ],
+        "output": "parquet"
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "World of Warships"
+    ],
+    "paths": [
+      "{systemdrive}/Games/World_of_Warships*",
+      {
+        "path": "{home}/Games/World_of_Warships*",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "path": "{home}/Games/*/drive_c/Games/World_of_Warships*",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      }
+    ],
+    "processes": [
+      "WorldOfWarships64.exe",
+      "WorldOfWarships.exe"
+    ]
+  }
+}

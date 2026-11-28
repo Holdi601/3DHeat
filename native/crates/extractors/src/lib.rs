@@ -16,6 +16,7 @@
 pub mod index;
 pub mod manager;
 pub mod maps;
+pub mod plugins;
 pub mod route;
 pub mod settings;
 pub mod unpack;

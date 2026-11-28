@@ -178,8 +178,8 @@ pub struct Check {
 
 #[derive(Default)]
 pub(crate) struct Inner {
-    latest: HashMap<String, (Instant, Result<Release, String>)>,
-    jobs: HashMap<String, Job>,
+    pub(crate) latest: HashMap<String, (Instant, Result<Release, String>)>,
+    pub(crate) jobs: HashMap<String, Job>,
     running: HashMap<String, std::process::Child>,
     checks: HashMap<String, Check>,
     /// Extractors with an old version that could not be deleted yet.
@@ -188,6 +188,11 @@ pub(crate) struct Inner {
     pub(crate) extracts: HashMap<String, Extract>,
     pub(crate) cancels: HashMap<String, Arc<tokio::sync::Notify>>,
     settings: Settings,
+    /// Plugin installs under way (plugins.rs), and this user's folders as last read.
+    pub(crate) plugin_jobs: HashMap<String, crate::plugins::PluginJob>,
+    pub(crate) env: Option<(Instant, heat3d_plugins::Env)>,
+    /// The plugins' manifests in place of the built-in ones (tests, with their own index).
+    pub(crate) manifests: Option<Vec<heat3d_plugins::Manifest>>,
 }
 
 /// The manager. One per process (`shared`): two would race over the same folders.
@@ -419,6 +424,10 @@ impl Manager {
         s.save(&self.settings_file())?;
         inner.settings = s;
         Ok(())
+    }
+
+    pub(crate) fn change_settings(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        self.change(f)
     }
 
     /// "Update automatically" on or off.

@@ -1,0 +1,15 @@
+[package]
+name = "heat3d-plugins"
+description = "3DHeat's game plugins: the plugin manifest (plugin.json), the manifests built in, finding the games and their replay folders on this machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

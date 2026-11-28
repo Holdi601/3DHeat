@@ -23,6 +23,7 @@ import { useSessionStore } from '../../session/store';
 import { reveal } from '../shell/commands';
 import { taskOf, useShell } from '../shell/shellStore';
 import { CATALOG_ROUTE } from './CatalogSection';
+import { openGames } from '../../plugins/gamesStore';
 
 /** The kinds of file the drop zone and the pickers take, as the drop zone lists them. */
 export const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · .json · .jsonl · .gpx · .kml · .kmz · .nmea · .igc · .fit';
@@ -136,6 +137,9 @@ export function StartScreen() {
       </div>
       <div className="start-formats">{t('app.empty.start.formats')}</div>
       <RecentSession />
+      <button type="button" className="link" data-testid="start-games" onClick={() => openGames()}>
+        {t('games.open')}
+      </button>
       {levels > 0 && (
         <button type="button" className="link" onClick={() => void reveal({ path: ['heat.levelPanel.title'] })}>
           {t('app.empty.start.levels', { count: levels })}

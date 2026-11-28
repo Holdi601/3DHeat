@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 heat3d-core.workspace = true
+heat3d-plugins.workspace = true
 anyhow.workspace = true
 rayon.workspace = true
 memmap2.workspace = true

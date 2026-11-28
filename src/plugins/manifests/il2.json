@@ -1,0 +1,94 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "il2",
+  "name": "IL-2 Sturmovik",
+  "kind": "game",
+  "what": "The maps of your install as 3D levels, the unit catalogue and models",
+  "games": [
+    {
+      "id": "il2",
+      "name": "IL-2 Sturmovik"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-il2",
+      "repo": "Holdi601/3DHeat-Ext-IL2",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ],
+        "catalog": [
+          "heat3d-il2-level",
+          "catalog"
+        ],
+        "models": [
+          "heat3d-il2-level",
+          "models"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-il2"
+    },
+    "catalogue": {
+      "program": "heat3d-il2",
+      "verb": "catalog"
+    },
+    "models": {
+      "program": "heat3d-il2",
+      "verb": "models"
+    }
+  },
+  "newContent": {
+    "verb": "status",
+    "everyHours": 6,
+    "whileGameClosed": true,
+    "autoExtract": [
+      "new"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "IL-2 Sturmovik Battle of Stalingrad",
+      "IL-2 Sturmovik Great Battles",
+      "IL2Series"
+    ],
+    "processes": [
+      "Il-2.exe",
+      "IL2Series.exe"
+    ],
+    "paths": [
+      "{programfiles}/IL-2 Sturmovik*",
+      "{programfilesx86}/IL-2 Sturmovik*",
+      "{systemdrive}/Games/IL-2 Sturmovik*",
+      "{programfiles}/IL2Series",
+      "{systemdrive}/Games/IL2Series"
+    ]
+  }
+}

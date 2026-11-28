@@ -1,0 +1,118 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "wot",
+  "name": "World of Tanks",
+  "kind": "game",
+  "what": "Your replays tank by tank",
+  "games": [
+    {
+      "id": "wot",
+      "name": "World of Tanks"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64",
+    "macos-arm64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-wot",
+      "repo": "Holdi601/3DHeat-Ext-WoT",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "convert": [
+          "convert",
+          "{input}",
+          "-o",
+          "{out}"
+        ],
+        "info": [
+          "info",
+          "--json",
+          "{input}"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "replays": {
+      "program": "heat3d-wot"
+    }
+  },
+  "replays": [
+    {
+      "game": "wot",
+      "format": "wotreplay",
+      "patterns": [
+        "*.wotreplay"
+      ],
+      "folders": [
+        "{systemdrive}/Games/World_of_Tanks*/replays",
+        "{steam:World of Tanks}/replays",
+        {
+          "path": "{home}/Games/World_of_Tanks*/replays",
+          "os": [
+            "linux",
+            "macos"
+          ]
+        },
+        {
+          "path": "{home}/Games/*/drive_c/Games/World_of_Tanks*/replays",
+          "os": [
+            "linux",
+            "macos"
+          ]
+        }
+      ],
+      "converter": {
+        "names": [
+          "heat3d-wot-replay",
+          "heat3d-wot"
+        ],
+        "output": "parquet"
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "World of Tanks"
+    ],
+    "paths": [
+      "{systemdrive}/Games/World_of_Tanks*",
+      {
+        "path": "{home}/Games/World_of_Tanks*",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "path": "{home}/Games/*/drive_c/Games/World_of_Tanks*",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      }
+    ],
+    "processes": [
+      "WorldOfTanks.exe"
+    ]
+  }
+}

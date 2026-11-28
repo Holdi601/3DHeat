@@ -22,6 +22,14 @@
 //! - `POST /status/{id}[?fresh=1]` the map status (`status --json`, kept until a fresh refresh
 //!   or an extract finishes); `POST /extract/{id}` with `{"game","new","changed","outdated","maps"}`
 //!   as JSON starts an extract (202); `POST /cancel/{id}` stops it.
+//!
+//! By game (the Games page, plugins.rs):
+//! - `GET /plugins` every plugin: found on this computer, installed, updates, maps, replay folders.
+//! - `POST /plugins/refresh[?fresh=1]` looks up the releases (as `/refresh`), then the plugins.
+//! - `POST /plugins/install/{plugin}[?extract=1][&only=<id>@<v>,...]` installs what the plugin needs
+//!   (with `only`, exactly the updates the user confirmed), then extracts its new maps (202).
+//! - `POST /plugins/setup` with `{"plugins":[...],"extract":true}`: the welcome's one click (202).
+//! - `POST /plugins/remove/{plugin}`, `POST /plugins/welcome?done=0|1`, `GET /plugins/icon/{plugin}`.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -182,6 +190,90 @@ async fn check(State(m): State<M>, Path(id): Path<String>) -> Response {
     Json(m.check_and_keep(&id).await).into_response()
 }
 
+fn only(q: Option<String>) -> Option<Vec<(String, String)>> {
+    q.map(|o| o.split(',').filter_map(|p| p.split_once('@')).map(|(i, v)| (i.to_string(), v.to_string())).collect())
+}
+
+async fn plugins(State(m): State<M>) -> Response {
+    Json(m.plugins_state()).into_response()
+}
+
+async fn plugins_refresh(State(m): State<M>, Query(q): Query<Fresh>) -> Response {
+    m.refresh(q.fresh.as_deref() == Some("1")).await;
+    Json(m.plugins_state()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct PluginInstall {
+    extract: Option<String>,
+    only: Option<String>,
+}
+
+async fn plugin_install(State(m): State<M>, Path(pid): Path<String>, Query(q): Query<PluginInstall>) -> Response {
+    // Programs' latest releases first: what the plugin needs depends on them (a joined program replaces two).
+    if let Ok(p) = m.manifest(&pid) {
+        for prog in &p.programs {
+            let _ = m.latest(&prog.id, false).await;
+        }
+    }
+    match m.install_plugin(&pid, only(q.only), q.extract.as_deref() == Some("1")) {
+        Ok(started) => (StatusCode::ACCEPTED, Json(json!({ "started": started }))).into_response(),
+        Err(e) => refused(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Setup {
+    plugins: Vec<String>,
+    #[serde(default)]
+    extract: bool,
+}
+
+async fn plugin_setup(State(m): State<M>, body: axum::body::Bytes) -> Response {
+    let Ok(req) = serde_json::from_slice::<Setup>(&body) else { return refused(StatusCode::BAD_REQUEST, "which plugins, as JSON".into()) };
+    let mut started = vec![];
+    let mut errors = vec![];
+    for pid in req.plugins.iter().take(64) {
+        if let Ok(p) = m.manifest(pid) {
+            for prog in &p.programs {
+                let _ = m.latest(&prog.id, false).await;
+            }
+        }
+        match m.install_plugin(pid, None, req.extract) {
+            Ok(s) => started.extend(s),
+            Err(e) => errors.push(json!({ "plugin": pid, "error": e })),
+        }
+    }
+    let _ = m.set_welcomed(true);
+    (StatusCode::ACCEPTED, Json(json!({ "started": started, "errors": errors }))).into_response()
+}
+
+async fn plugin_remove(State(m): State<M>, Path(pid): Path<String>) -> Response {
+    match m.remove_plugin(&pid) {
+        Ok(_) => Json(m.plugins_state()).into_response(),
+        Err(e) => refused(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Done {
+    done: Option<String>,
+}
+
+async fn plugin_welcome(State(m): State<M>, Query(q): Query<Done>) -> Response {
+    match m.set_welcomed(q.done.as_deref() != Some("0")) {
+        Ok(()) => Json(json!({ "welcomed": m.settings().welcomed })).into_response(),
+        Err(e) => refused(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn plugin_icon(State(m): State<M>, Path(pid): Path<String>) -> Response {
+    match m.plugin_icon(&pid) {
+        Some(b) => ([(header::CONTENT_TYPE, "image/png")], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn unavailable(_: HeaderMap) -> Response {
     refused(StatusCode::SERVICE_UNAVAILABLE, "the extractors manager does not work on this system".into())
 }
@@ -203,6 +295,13 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/remove/{id}", post(remove))
             .route("/run/{id}", post(run))
             .route("/check/{id}", post(check))
+            .route("/plugins", get(plugins))
+            .route("/plugins/refresh", post(plugins_refresh))
+            .route("/plugins/install/{pid}", post(plugin_install))
+            .route("/plugins/setup", post(plugin_setup).layer(axum::extract::DefaultBodyLimit::max(64 << 10)))
+            .route("/plugins/remove/{pid}", post(plugin_remove))
+            .route("/plugins/welcome", post(plugin_welcome))
+            .route("/plugins/icon/{pid}", get(plugin_icon))
             .with_state(m),
         None => Router::new().fallback(unavailable),
     };

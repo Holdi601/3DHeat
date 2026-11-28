@@ -13,6 +13,7 @@
  */
 
 import { datasetCapabilities, modeBlockedReason, splitHasTwoSides } from '../../data/validate';
+import { openGames } from '../../plugins/gamesStore';
 import { keyOf, t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { VIEW_PRESETS } from '../../render/camera';
@@ -361,6 +362,7 @@ export function buildCommands(engine: Engine | null): Command[] {
     () => shell.setSidebarHidden(!shell.sidebarHidden),
     keysOf('sidebar'),
   );
+  action('games', t('games.cmd'), () => openGames(), undefined, t('games.cmdWords'));
   action('sheet', t('shell.cmd.sheet'), () => useShell.getState().setSheet(true), keysOf('sheet'));
   action('help', t('shell.cmd.help'), () => useHelpStore.getState().toggle(), keysOf('help'));
   action('fullscreen', t('heat.viewPanel.camera.fullscreen'), () => toggleLockedFullscreen());

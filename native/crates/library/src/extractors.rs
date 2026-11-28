@@ -12,8 +12,8 @@
 //! (`<data>/extractors/installed.json`, or `HEAT3D_EXTRACTORS`) may add or override
 //! entries (a development setup, the tests). An entry may
 //! name its own verbs (`convert`, `info`, `status`, `extract`, each an argument
-//! list with `{input}`, `{out}`, `{maps}`, `{levels}`); the known extractors'
-//! defaults are below. Tools that stay on this machine by design are never listed.
+//! list with `{input}`, `{out}`, `{maps}`, `{levels}`); the known extractors
+//! and their verbs come from the plugins' manifests (`heat3d_plugins`). Tools that stay on this machine by design are never listed.
 
 use std::path::{Path, PathBuf};
 
@@ -39,6 +39,8 @@ pub struct Extractor {
     /// The converter names its outputs carry (`manifest.converter.name`).
     pub produces: Vec<String>,
     pub maps: bool,
+    /// Outputs converted by this version or later stay current (`currentFrom` of its manifest).
+    pub current_from: Option<String>,
     #[serde(skip)]
     pub convert: Vec<String>,
     #[serde(skip)]
@@ -49,26 +51,52 @@ pub struct Extractor {
     pub extract: Vec<String>,
 }
 
-/// The known extractors: (id, name, games, converts, produces, maps).
-const KNOWN: &[(&str, &str, &[&str], &[&str], &[&str], bool)] = &[
-    ("heat3d-warthunder", "War Thunder", &["warthunder"], &["wrpl"], &["heat3d-wt-replay"], true),
-    ("heat3d-cs2", "Counter-Strike 2", &["cs2"], &["dem"], &["heat3d-cs2", "heat3d-cs2-demo", "cs2-demo"], true),
-    ("heat3d-r6", "Rainbow Six Siege replays", &["r6"], &["rec"], &["heat3d-r6-replay", "heat3d-r6"], false),
-    ("heat3d-r6-maps", "Rainbow Six Siege maps", &["r6"], &[], &[], true),
-    ("heat3d-dota-replay", "Dota 2 replays", &["dota2"], &["dem"], &["heat3d-dota-replay"], false),
-    ("heat3d-dota-maps", "Dota 2 map", &["dota2"], &[], &[], true),
-    ("heat3d-wows", "World of Warships", &["wows"], &["wowsreplay"], &["heat3d-wows-replay", "heat3d-wows"], false),
-    ("heat3d-wot", "World of Tanks", &["wot"], &["wotreplay"], &["heat3d-wot-replay", "heat3d-wot"], false),
-    ("heat3d-squad", "Squad", &["squad"], &["ue-replay"], &["heat3d-squad-demo", "heat3d-squad"], false),
-    ("heat3d-riot", "League of Legends and VALORANT", &["lol", "valorant"], &["rofl"], &["heat3d-riot"], false),
-    ("heat3d-dcs", "DCS World", &["dcs"], &[], &[], true),
-    ("heat3d-battlefield", "Battlefield", &["bf6", "bf4", "bf1"], &[], &[], true),
-    ("heat3d-reforger", "Arma Reforger", &["reforger"], &[], &[], true),
-    ("heat3d-forza", "Forza", &["forza"], &[], &[], true),
-    ("heat3d-acrally", "Assetto Corsa Rally", &["acrally"], &[], &[], true),
-    ("heat3d-beamng", "BeamNG.drive", &["beamng"], &[], &[], true),
-    ("heat3d-il2", "IL-2 Sturmovik", &["il2"], &[], &[], true),
-];
+/// The known extractors, from the plugins' manifests (`heat3d_plugins`, built in or brought by
+/// an installed program): each program with the games of its plugin, the replay formats it
+/// converts and the converter names its outputs carry, whether it extracts maps, and its verbs.
+/// A legacy program the main one took over keeps its entry (an old install still runs) but its
+/// work goes to the main program.
+fn known(data_dir: &Path) -> Vec<Extractor> {
+    use heat3d_plugins::Cap;
+    let installed = |id: &str| heat3d_plugins::installed_version(data_dir, id);
+    let mut out: Vec<Extractor> = Vec::new();
+    for m in heat3d_plugins::effective(data_dir) {
+        let replays = m.program_for(Cap::Replays, &installed).map(str::to_owned);
+        let maps = m.program_for(Cap::Maps, &installed).map(str::to_owned);
+        let manual = m.capabilities.maps.as_ref().is_some_and(|c| c.manual);
+        for p in &m.programs {
+            if out.iter().any(|x| x.id == p.id) {
+                continue;
+            }
+            let reads = replays.as_deref() == Some(p.id.as_str()) && p.verbs.contains_key("convert");
+            let extracts = maps.as_deref() == Some(p.id.as_str()) && !manual;
+            let name = match (m.programs.len() > 1, reads, extracts) {
+                (true, true, false) => format!("{} replays", m.name),
+                (true, false, true) => format!("{} maps", m.name),
+                _ => m.name.clone(),
+            };
+            let verb = |k: &str, dflt: &[&str]| -> Vec<String> { if p.verbs.contains_key(k) { dflt.iter().map(|s| s.to_string()).collect() } else { Vec::new() } };
+            out.push(Extractor {
+                id: p.id.clone(),
+                name,
+                version: None,
+                installed: false,
+                command: Vec::new(),
+                env: Vec::new(),
+                games: m.games.iter().map(|g| g.id.clone()).collect(),
+                converts: if reads { m.replays.iter().map(|r| r.format.clone()).collect() } else { Vec::new() },
+                produces: if reads { m.replays.iter().flat_map(|r| r.converter.names.iter().cloned()).collect() } else { Vec::new() },
+                maps: extracts,
+                current_from: if reads { m.replays.iter().find_map(|r| r.converter.current_from.clone()) } else { None },
+                convert: if reads { p.verbs["convert"].clone() } else { Vec::new() },
+                info: if reads { p.verbs.get("info").cloned().unwrap_or_default() } else { Vec::new() },
+                status: verb("status", &["status", "--json"]),
+                extract: verb("extract", &["extract", "{maps}", "-o", "{levels}"]),
+            });
+        }
+    }
+    out
+}
 
 /// Tools that stay on this machine and are never offered.
 pub fn local_only(id: &str) -> bool {
@@ -94,25 +122,7 @@ pub fn load(data_dir: &Path) -> Vec<Extractor> {
     let file = installed_file(data_dir);
     let doc: Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
     let base = file.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut out: Vec<Extractor> = KNOWN
-        .iter()
-        .map(|(id, name, games, converts, produces, maps)| Extractor {
-            id: (*id).into(),
-            name: (*name).into(),
-            version: None,
-            installed: false,
-            command: Vec::new(),
-            env: Vec::new(),
-            games: games.iter().map(|s| s.to_string()).collect(),
-            converts: converts.iter().map(|s| s.to_string()).collect(),
-            produces: produces.iter().map(|s| s.to_string()).collect(),
-            maps: *maps,
-            convert: ["convert", "{input}", "-o", "{out}"].map(String::from).to_vec(),
-            info: ["info", "--json", "{input}"].map(String::from).to_vec(),
-            status: ["status", "--json"].map(String::from).to_vec(),
-            extract: ["extract", "{maps}", "-o", "{levels}"].map(String::from).to_vec(),
-        })
-        .collect();
+    let mut out: Vec<Extractor> = known(data_dir);
     // What the Extractors manager installed (native/crates/extractors, docs/extractors.md):
     // `<data>/extractors/<id>/current` names the version, `<data>/extractors/<id>/<version>/<id>/<id>[.exe]` is the program.
     for x in out.iter_mut() {
@@ -158,6 +168,7 @@ pub fn load(data_dir: &Path) -> Vec<Extractor> {
                     converts: Vec::new(),
                     produces: Vec::new(),
                     maps: false,
+                    current_from: None,
                     convert: ["convert", "{input}", "-o", "{out}"].map(String::from).to_vec(),
                     info: ["info", "--json", "{input}"].map(String::from).to_vec(),
                     status: ["status", "--json"].map(String::from).to_vec(),
@@ -224,7 +235,12 @@ pub fn output_current(all: &[Extractor], converter: &str, version: Option<&str>)
     let installed = x.version.as_deref()?;
     // An output that does not say its converter's version cannot be judged.
     let v = version?;
-    Some(compare_versions(v, installed) != std::cmp::Ordering::Less)
+    // A manifest may say outputs from an older version are as good (the format did not change).
+    let from = match x.current_from.as_deref() {
+        Some(f) if compare_versions(f, installed) != std::cmp::Ordering::Greater => f,
+        _ => installed,
+    };
+    Some(compare_versions(v, from) != std::cmp::Ordering::Less)
 }
 
 /// Dotted versions compared number by number (`0.2.10` > `0.2.9`); a `v` prefix ignored.

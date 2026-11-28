@@ -1,0 +1,74 @@
+{
+  "format": "3dheat-plugin",
+  "version": 1,
+  "id": "dcs",
+  "name": "DCS World",
+  "kind": "game",
+  "what": "The theatres of your install as 3D levels, under your Tacview recordings",
+  "games": [
+    {
+      "id": "dcs",
+      "name": "DCS World"
+    }
+  ],
+  "platforms": [
+    "windows-x64",
+    "linux-x64"
+  ],
+  "icon": "icon-64.png",
+  "programs": [
+    {
+      "id": "heat3d-dcs",
+      "repo": "Holdi601/3DHeat-Ext-DCS",
+      "verbs": {
+        "check": [
+          "--check",
+          "--json"
+        ],
+        "status": [
+          "status",
+          "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ]
+      }
+    }
+  ],
+  "capabilities": {
+    "maps": {
+      "program": "heat3d-dcs"
+    }
+  },
+  "newContent": {
+    "verb": "status",
+    "everyHours": 6,
+    "whileGameClosed": true,
+    "autoExtract": [
+      "new"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "game",
+      "label": "The game installed on this computer",
+      "auto": false
+    }
+  ],
+  "detect": {
+    "steam": [
+      "DCSWorld"
+    ],
+    "paths": [
+      "{home}/Saved Games/DCS",
+      "{home}/Saved Games/DCS.openbeta",
+      "{programfiles}/Eagle Dynamics/DCS World",
+      "{programfiles}/Eagle Dynamics/DCS World OpenBeta"
+    ],
+    "processes": [
+      "DCS.exe"
+    ]
+  }
+}

@@ -8,6 +8,8 @@ nav_order: 6
 
 The extractors are separate programs, one per game or tool, that read a game from your own install (its levels, its replays) and write files 3DHeat opens: levels as `.glb`, matches as tables. Each one has its own public repository and its own releases on GitHub. 3DHeat does not contain them; it can install and start them for you, or you download them yourself.
 
+Most people never see this list: **Your games** installs everything one game needs in one click, by the game's [plugin manifest](plugins.md) ([Getting started](getting-started.md)). The Extractors panel keeps each program on its own, under "Each program on its own (advanced)".
+
 ## The Extractors panel (the 3DHeat app)
 
 In the app, **Heatmap › Load › Extractors** (or Ctrl+K, "Extractors") lists every extractor with the games it reads, the version installed, the latest version released, and its state: not installed, installed, update available, running or error.
