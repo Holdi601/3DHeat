@@ -126,9 +126,10 @@ pub fn host() -> Arc<VideoHost> {
     .clone()
 }
 
-/// Software encoders at most: a quarter of the processor's threads (at least one).
+/// Software encoders at most: a quarter of the processor's threads, at least two (a shared
+/// stream and a view of its own on a small machine without a hardware encoder).
 pub fn software_cap() -> usize {
-    (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) / 4).max(1)
+    (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) / 4).max(2)
 }
 
 impl VideoHost {
