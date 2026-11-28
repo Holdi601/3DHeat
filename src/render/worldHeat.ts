@@ -56,6 +56,12 @@ export function bytesPerCell(channels: number): number {
 export const SURFACE_LAYERS = 48;
 /** Cells across a kernel radius, at most: finer is no truer and costs its square in the fold. */
 export const CELLS_PER_RADIUS = 3;
+/**
+ * Few rows: each is stamped exactly (no fold) on cells a sixth of a radius across, so a sparse field - single
+ * spots, a short time window - keeps the spots' shape to the texel rather than the fold's smoothing of it.
+ */
+export const SPARSE_ROWS = 600_000;
+export const SPARSE_CELLS_PER_RADIUS = 6;
 
 export interface GridOptions {
   bounds: Bounds;
@@ -69,6 +75,8 @@ export interface GridOptions {
   max3D: number;
   /** Some of the rows' heights, for the painted grid's layers; any order. */
   heights?: Float32Array | null;
+  /** Cells across a radius where the memory allows (`CELLS_PER_RADIUS` unless given). */
+  cellsPerRadius?: number;
 }
 
 /** The cells a budget of bytes holds, under the device's buffer limit. */
@@ -102,7 +110,7 @@ export function chooseWorldGrid(o: GridOptions): WorldGrid {
   const h = Math.max(r, y1 - y0);
   const max3D = Math.max(16, o.max3D);
   const maxCells = Math.max(4096, o.maxCells);
-  const fine = r / CELLS_PER_RADIUS;
+  const fine = r / (o.cellsPerRadius ?? CELLS_PER_RADIUS);
 
   if (o.kind === 'volume' && !o.projectDown) {
     // Cubes, as small as the memory allows.
@@ -514,8 +522,11 @@ export class WorldHeatFrames {
 
   frame(i: WorldFrameInput, plan: (lo: number, hi: number) => ChunkDrawPlan[]): WorldFrame {
     const b = i.kind === 'surface' && i.clip ? clipBounds(i.dataset.bounds, i.clip, i.radius) : i.dataset.bounds;
+    // The rows the window holds, not the whole data: a short window or a lifetime is a sparse field.
+    const sparse = Math.max(0, i.rowHi - i.rowLo) <= SPARSE_ROWS;
+    const stamp = i.stamp || sparse;
     const maxCells = maxCellsFor(i.budgetBytes, i.channels, i.limits.maxBinding);
-    const gridKey = [i.kind, i.projectDown ? 1 : 0, i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
+    const gridKey = [i.kind, i.projectDown ? 1 : 0, sparse ? 's' : 'd', i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
     if (gridKey !== this.gridKey || !this.grid) {
       this.gridKey = gridKey;
       this.grid = chooseWorldGrid({
@@ -525,14 +536,15 @@ export class WorldHeatFrames {
         projectDown: i.projectDown,
         maxCells,
         max3D: i.limits.max3D,
+        cellsPerRadius: sparse ? SPARSE_CELLS_PER_RADIUS : CELLS_PER_RADIUS,
         heights: i.kind === 'surface' && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null,
       });
     }
     const g = this.grid;
-    const foldKey = `${gridKey}|${i.kernelKey}|${i.stamp ? 1 : 0}`;
+    const foldKey = `${gridKey}|${i.kernelKey}|${stamp ? 1 : 0}`;
     if (foldKey !== this.foldKey || !this.fold) {
       this.foldKey = foldKey;
-      if (i.stamp) {
+      if (stamp) {
         this.fold = { T: 0, xz: Float32Array.of(1), TY: 0, y: new Float32Array(g.ny).fill(1) };
       } else {
         const a = foldAcross(i.radius, g.cell, i.kernel);
@@ -546,7 +558,7 @@ export class WorldHeatFrames {
       rowLo: i.rowLo,
       rowHi: i.rowHi,
       growing: i.growing,
-      rowsPerFrame: i.rowsPerFrame ? i.rowsPerFrame(g, i.stamp) : i.stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
+      rowsPerFrame: i.rowsPerFrame ? i.rowsPerFrame(g, stamp) : stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
       now: i.now,
     });
     const firstReady = st.ready && !this.wasReady;
@@ -559,7 +571,7 @@ export class WorldHeatFrames {
         channels: i.channels,
         reset: st.reset,
         plan: st.hi > st.lo ? plan(st.lo, st.hi) : [],
-        stamp: i.stamp,
+        stamp,
         publish: st.publish,
         ready: st.ready,
         weight: i.weight,

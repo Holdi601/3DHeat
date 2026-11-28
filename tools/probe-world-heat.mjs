@@ -68,6 +68,10 @@ async function load(page, rows, opts = {}) {
         }
         ds.bounds = { ...ds.bounds, minY: lo, maxY: hi };
       }
+      // A value column, for weighing the heat by it (render/valueWeight.ts).
+      const cost = new Float32Array(ds.count);
+      for (let i = 0; i < ds.count; i++) cost[i] = (i * 7919) % 13;
+      ds.attrs.push({ name: 'cost_probe', kind: 'number', data: cost, min: 0, max: 12 });
       s.setDataset(ds);
       const live = globalThis.__3dheat_engine.live;
       const until = performance.now() + 120_000;
@@ -405,6 +409,42 @@ async function parity() {
       st.setMode(mode);
       if (kind === 'difference' || kind === 'rate') st.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
       st.patchHeat({ splitRate: kind === 'rate', dirField: kind === 'arrows' ? 'arrows' : 'off' });
+      // Every heat setting the spots take, one at a time (the user's list, 2026-11-28): paint must follow each.
+      const base = { radius: st.heat.radius, falloff: 1.6, smoothRamp: true, useCurve: false, centerIntensity: 1, edgeIntensity: 0, weightBy: null };
+      st.patchHeat(base);
+      st.patchTimeline({ mode: 'all' });
+      for (const k of Object.keys(st.teamVisibility)) st.toggleTeam(Number(k), true);
+      const setting = {
+        radius2: () => st.patchHeat({ radius: base.radius * 2 }),
+        radiusHalf: () => st.patchHeat({ radius: base.radius * 0.5 }),
+        falloff3: () => st.patchHeat({ falloff: 3 }),
+        linearRamp: () => st.patchHeat({ falloff: 1, smoothRamp: false }),
+        curve: () => {
+          st.setCurve(H.CURVE_PRESETS.Plateau.map((q) => ({ ...q })));
+          st.patchHeat({ useCurve: true });
+        },
+        edge: () => st.patchHeat({ centerIntensity: 2, edgeIntensity: 0.4 }),
+        weight: () => {
+          const a = st.dataset.attrs.find((c) => c.name === 'cost_probe') ?? st.dataset.attrs.find((c) => c.kind === 'number');
+          if (a) st.patchHeat({ weightBy: a.name });
+          return a ? a.name : 'none';
+        },
+        window: () => {
+          const t = st.dataset.time;
+          st.patchTimeline({ mode: 'play', window: 'fixed', windowSeconds: (t[t.length - 1] - t[0]) * 0.3, playing: false });
+          st.seek(t[0] + (t[t.length - 1] - t[0]) * 0.6);
+        },
+        lifetime: () => {
+          const t = st.dataset.time;
+          st.patchTimeline({ mode: 'play', window: 'lifetime', fadeOut: 0.5, defaultLifetime: 30, playing: false });
+          st.seek(t[0] + (t[t.length - 1] - t[0]) * 0.5);
+        },
+        teamsHidden: () => {
+          st.toggleTeam(1, false);
+          st.toggleTeam(2, false);
+        },
+      }[kind];
+      const used = setting ? setting() : undefined;
       st.patchHeat({ wedgeOpening: kind === 'wedges' ? 120 : kind === 'disc' ? 359.5 : 360, projectDown: kind === 'down' });
       eng.camera.setOrientationDegrees(0, -89.99);
       // The data's middle, 1/zoom of it across: sprites many pixels wide, so the screen's own sampling of them is
@@ -434,7 +474,10 @@ async function parity() {
       const sprites = await field('sprites');
       const surface = await field('surface');
       st.patchHeat({ display: 'sprites' });
-      return { sprites, surface, radius: st.heat.radius };
+      st.patchHeat(base);
+      st.patchTimeline({ mode: 'all' });
+      for (const k of Object.keys(st.teamVisibility)) st.toggleTeam(Number(k), true);
+      return { sprites, surface, radius: st.heat.radius, used };
     }, { kind, zoom: Number(arg('zoom', 6)) });
     const { w, h } = r.sprites;
     const ch = r.sprites.f.length / (w * h);
@@ -443,7 +486,7 @@ async function parity() {
     for (const [k, v] of Object.entries(m)) {
       if (k !== '0' && v.lit === 0) continue;
       worst = Math.max(worst, v.p50.err, v.p90.err);
-      console.log(`${kind} ch${k}: p50 ${f(v.p50.err)} p90 ${f(v.p90.err)} p99 ${f(v.p99.err)} total ${f(v.total)} SSIM ${v.ssim.toFixed(3)} (${v.lit} lit)`);
+      console.log(`${kind}${r.used && r.used !== true ? ` (${r.used})` : ''} ch${k}: p50 ${f(v.p50.err)} p90 ${f(v.p90.err)} p99 ${f(v.p99.err)} total ${f(v.total)} SSIM ${v.ssim.toFixed(3)} (${v.lit} lit)`);
     }
   }
   if (errors.length) console.log('console:\n' + [...new Set(errors)].slice(0, 20).join('\n'));
@@ -498,7 +541,100 @@ async function transition() {
   await browser.close();
 }
 
+/**
+ * A three-storey building (floor at 0, floor at 4, roof at 8) with rows on each in a strip of its own: the paint
+ * read where each surface is seen (the slice cutting away what is above), so rows on one storey must light that
+ * storey and no other.
+ */
+async function storeys() {
+  const { browser, page, errors } = await open();
+  const r = await page.evaluate(async () => {
+    const H = globalThis.__3dheat;
+    const eng = globalThis.__3dheat_engine;
+    const st = H.useStore.getState();
+    const raf = () => new Promise((r) => requestAnimationFrame(r));
+    const ds = H.generateSynthetic({ ...H.DEFAULT_SYNTH, rows: 600000 });
+    // Strips: C on the ground floor (x -40..-15), A on the first floor (x -10..15), B on the roof (x 20..45).
+    const strips = [[-40, -15, 0.5], [-10, 15, 4.5], [20, 45, 8.5]];
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    for (let i = 0; i < ds.count; i++) {
+      const [x0, x1, y] = strips[i % 3];
+      ds.px[i] = x0 + rnd() * (x1 - x0);
+      ds.pz[i] = -40 + rnd() * 80;
+      ds.py[i] = y;
+    }
+    ds.bounds = { minX: -40, maxX: 45, minY: 0.5, maxY: 8.5, minZ: -40, maxZ: 40 };
+    st.setDataset(ds);
+    const live = eng.live;
+    while (live.residentRows + live.droppedRows < ds.count) await raf();
+    // The building: three slabs, structures (the slice cuts them), plus walls round it.
+    const v = [];
+    const quad = (a, b, c, d, n) => { for (const k of [a, b, c, a, c, d]) v.push(...k, ...n); };
+    for (const y of [0, 4, 8]) quad([-50, y, -50], [50, y, -50], [50, y, 50], [-50, y, 50], [0, 1, 0]);
+    quad([-50, 0, -50], [-50, 8, -50], [-50, 8, 50], [-50, 0, 50], [-1, 0, 0]);
+    const tris = v.length / 18;
+    st.setLevel({
+      kind: 'model', name: 'storeys', vertices: new Float32Array(v), indices: new Uint32Array(0),
+      structureIndices: new Uint32Array(Array.from({ length: tris * 3 }, (_, i) => i)),
+      triangles: 0, structureTriangles: tris, sourceTriangles: tris, partNames: ['structure:storeys'], partClasses: ['structure'], partReasons: ['probe'],
+      bounds: { minX: -50, minY: 0, minZ: -50, maxX: 50, maxY: 8, maxZ: 50 },
+      opacity: 1, desaturate: 1, brightness: 0.9, wireframe: false, structureOpacity: 1, showStructureWire: false,
+    });
+    await new Promise((r) => setTimeout(r, 1500));
+    st.setMode('heat-simple');
+    st.patchHeat({ radius: 3, display: 'surface', followExposure: false, projectDown: false });
+    st.patchCamera({ projection: 'orthographic' });
+    eng.camera.setOrientationDegrees(0, -89.99);
+    eng.camera.frame(eng.toDisplay({ minX: -55, maxX: 55, minY: 0, maxY: 8, minZ: -55, maxZ: 55 }), st.camera.fov, true);
+    const read = async (slice, y) => {
+      st.patchSlice(slice ? { enabled: true, axis: 'y', center: slice[0], thickness: slice[1], clipHeat: false, outsideOpacity: 0 } : { enabled: false });
+      const until = performance.now() + 30000;
+      for (let i = 0; i < 20 || performance.now() < until; i++) {
+        eng.camera.moved = true;
+        eng.invalidate(2);
+        await raf();
+        const w = eng.live.worldHeat;
+        if (i >= 20 && w && w.ready && w.rows === 0) break;
+      }
+      for (let i = 0; i < 30; i++) await raf();
+      const f = await eng.renderer.readHeatField(0, true);
+      const W = eng.renderer.heatWidth;
+      const Hh = eng.renderer.heatHeight;
+      const ch = f.length / (W * Hh);
+      const at = (x, z) => {
+        let sum = 0;
+        let n = 0;
+        for (let dz = -20; dz <= 20; dz += 10) {
+          const p = eng.project(x, y, z + dz);
+          const hx = Math.floor((p.x / eng.canvas.clientWidth) * W);
+          const hy = Math.floor((p.y / eng.canvas.clientHeight) * Hh);
+          sum += f[(hy * W + hx) * ch];
+          n++;
+        }
+        return sum / n;
+      };
+      return { ground: at(-27, 0), first: at(2, 0), roof: at(32, 0) };
+    };
+    const out = {
+      roofSeen: await read(null, 8),
+      firstSeen: await read([5.5, 3], 4),
+      groundSeen: await read([1.5, 3], 0),
+    };
+    st.patchSlice({ enabled: false });
+    return out;
+  });
+  const f = (o) => `ground strip ${o.ground.toFixed(2)}, first-floor strip ${o.first.toFixed(2)}, roof strip ${o.roof.toFixed(2)}`;
+  console.log(`roof seen:        ${f(r.roofSeen)}`);
+  console.log(`first floor seen: ${f(r.firstSeen)}`);
+  console.log(`ground floor seen: ${f(r.groundSeen)}`);
+  await page.screenshot({ path: join(out, 'storeys.png') });
+  if (errors.length) console.log(['console:', ...[...new Set(errors)].slice(0, 20)].join(String.fromCharCode(10)));
+  await browser.close();
+}
+
 async function main() {
+  if (has('storeys')) return storeys();
   if (has('transition')) return transition();
   if (has('parity')) return parity();
   if (has('shots')) return shots();

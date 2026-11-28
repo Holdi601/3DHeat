@@ -86,7 +86,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
-import { WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
+import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, HeatLevel, nextExactCap, nextHeatCap, planFrame, playedBudget } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
@@ -3874,7 +3874,7 @@ export class Engine {
     this.worldWasOn = worldAsked !== null;
     const direction = raceTab || s.mode === 'team' ? null : this.directions.frame(window.devicePixelRatio || 1, now);
     const worldLines = !raceTab && s.mode === 'heat-lines' && this.lines !== null;
-    const worldStamp = worldLines || (!!direction && direction.half < Math.PI) || (worldAsked !== null && rateMap);
+    const worldStamp = worldLines || (!!direction && direction.half < Math.PI) || (worldAsked !== null && rateMap) || (!!this.dataset && rowRange[1] - rowRange[0] <= SPARSE_ROWS);
     // Its pipelines compile off the frame; until they are there the sprites go on being drawn.
     let worldKind = worldAsked;
     if (worldKind && !(renderer as { worldHeatPrepare?: (k: WorldHeatKind, lines: boolean, stamp: boolean) => boolean }).worldHeatPrepare?.(worldKind, worldLines, worldStamp)) {

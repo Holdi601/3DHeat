@@ -26,6 +26,10 @@ The heat around each visible surface is laid onto it. Rows close to a surface co
 - The spread is the sprite radius under **Heat shape**: a larger radius paints wider.
 - It paints model levels, the tiled terrain of large maps and image maps. With no level loaded the ground is a flat plane at the data's ground height.
 
+Paint lands on whatever surface is seen: the ground, walls, roofs, floors, props and model pieces. Each storey takes the rows on it: rows on the first floor paint the first floor and the walls beside them, not the floor below or the roof above, and rows on a roof paint the roof. Cut the building open with the [slice](slice.md) to see a lower storey's paint.
+
+Every heat setting acts on paint and cloud as on spots: the sprite radius and its shape (falloff, smoothing, the curve editor, centre and edge strength), value weights, the timeline window and lifetimes, filters and hidden teams, team colours and the difference. The colour ramp, saturation, response, minimum heat and the scale lock apply in the same final step for both. Only the pixel clamps and the distance cut are about the screen and do not apply. A window of few rows (up to 600,000) is laid on finer cells, each row exactly, so single spots keep their shape.
+
 ## Cloud
 
 The heat becomes a 3D fog. Where it is thick and bright, things were there most often. The colours are the heat colours, and the clear parts of the colour ramp let you see into the cloud.
