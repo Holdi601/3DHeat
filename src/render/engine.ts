@@ -86,7 +86,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
-import { worldBudget, worldHeatKind, WorldHeatFrames, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
+import { WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, HeatLevel, nextExactCap, nextHeatCap, planFrame, playedBudget } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
@@ -555,6 +555,9 @@ export class Engine {
   /** Surface and volume heat's grid, kernel and build plan (render/worldHeat.ts). */
   private readonly worldFrames = new WorldHeatFrames();
   private worldWasOn = false;
+  /** A paint or cloud field was shown last frame, and since when it fades in over the sprites. */
+  private worldWasShown = false;
+  private worldFadeStart = 0;
   /** Meter the exposure once the renderer has shown this many world fields: the first of new settings. */
   private worldMeterAt = 0;
   /** The world grid is still being built or folded (or compiled): the picture is not final. */
@@ -3871,7 +3874,14 @@ export class Engine {
       worldKind = null;
       this.invalidate(1);
     }
-    const mustReset = !s.budget.progressive || cameraMoved || geometryChanged;
+    // The sprites stay until the first paint or cloud is shown, then fade out under it (`WORLD_FADE_MS`); drawn
+    // whole each frame of the fade, since the paint is laid over them in the same buffer.
+    const worldShown = !!worldKind && !!(renderer as { worldHeatShown?: boolean }).worldHeatShown;
+    if (worldShown && !this.worldWasShown) this.worldFadeStart = now;
+    this.worldWasShown = worldShown;
+    const worldFade = worldShown ? Math.min(1, Math.max(0, (now - this.worldFadeStart) / WORLD_FADE_MS)) : 0;
+    const worldSprites = !worldKind || worldFade < 1;
+    const mustReset = !s.budget.progressive || cameraMoved || geometryChanged || (!!worldKind && worldShown && worldSprites);
     // A base thinned while the camera moved is drawn again, whole, once it
     // stops: it is kept and only extended from, and the thinning would stay.
     const canExtend =
@@ -4016,7 +4026,7 @@ export class Engine {
     // sample - and its rows are bounded by the playhead; the draw plan's own ceiling still holds.
     if (this.dataset && s.mode !== 'team') splatBudget = playedBudget(splatBudget, planHi - planLo, !showAll);
 
-    if (this.dataset && s.mode !== 'team' && !worldKind) {
+    if (this.dataset && s.mode !== 'team' && worldSprites) {
       // A run of accumulation keeps the sprite count it started with and takes
       // the blocks in turn, so that when it ends every row has been drawn once.
       // See `PlanOptions.runFrame`.
@@ -4618,7 +4628,11 @@ export class Engine {
         },
         (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
       );
-      worldHeat = wf.draw;
+      worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade };
+      if (worldSprites) {
+        this.invalidate(1);
+        compositeOnly = false;
+      }
       // The grid is built a slice of rows a frame and folded a few layers a frame: frames keep coming until the
       // new field is shown, and its first is metered once it is.
       const r = renderer as { worldHeatFolding?: boolean; worldHeatSwaps?: number };
@@ -4627,7 +4641,7 @@ export class Engine {
         this.invalidate(1);
         compositeOnly = false;
       }
-      this.worldBusy = busy;
+      this.worldBusy = busy || worldSprites;
       if (wf.firstReady) this.worldMeterAt = (r.worldHeatSwaps ?? 0) + 1;
       if (this.worldMeterAt > 0 && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
         this.worldMeterAt = 0;

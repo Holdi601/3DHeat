@@ -44,6 +44,8 @@ Spots are drawn on the screen and redrawn whenever the camera moves. Paint and C
 4. **Built a slice at a time.** A frame adds up to 16 million rows (2 million for wedges and lines), and the new field replaces the old one only when it is complete, so a half-built field is never shown. A growing timeline window only adds its new rows; a moving window starts the next build when the current one is done.
 5. **Drawn.** Paint reads the grid at every visible surface into the heat buffer, where the colour scale, the auto-exposure and the legend treat it as any heat. Cloud marches a ray through the grid per heat pixel, colours each step by the heat colours and adds it up front to back; the densest value on each ray is what the auto-exposure meters.
 
+Until the first field is ready the spots stay on screen, and the paint or cloud then fades in over them in less than half a second. A grid of new settings (another radius, another level) is built while the old field stays shown.
+
 Because the grid does not depend on the camera, moving the camera never rebuilds it: under motion only the paint or the march runs. The colour scale does not change while zooming.
 
 WebGPU draws both. On WebGL2 the choices are shown greyed out.

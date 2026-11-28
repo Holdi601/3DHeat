@@ -2537,6 +2537,8 @@ export class WebgpuRenderer implements Renderer {
       const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
       if (this.world && world?.kind !== 'volume') this.world.cloudShown = false;
       if (world) {
+        // The sprites under it until its first field is shown and while that fades in (engine.ts).
+        if (world.sprites) this.drawHeat(encoder, params);
         this.drawWorldHeat(encoder, params, world);
       } else if (params.mode !== 'team') {
         this.drawHeat(encoder, params);
@@ -3467,13 +3469,42 @@ export class WebgpuRenderer implements Renderer {
     if (wh.publish) world.publish(wh);
     if (world.folding) world.step(encoder, first());
     const depth = this.mustDepthView();
+    const sprites = !!wh.sprites;
+    // Nothing to show yet: the sprites drawn above stand in.
+    if (!world.published) {
+      if (!sprites) this.clearHeat(encoder);
+      world.cloudShown = false;
+      return;
+    }
+    const fade = sprites ? Math.max(0, Math.min(1, wh.fade ?? 1)) : 1;
     const last = this.prof?.writes('heat', !started, true);
     if (wh.kind === 'surface') {
-      world.paint(encoder, params, wh, this.heatView!, this.heatFormat, depth, this.heatWidth, this.heatHeight, this.width, last);
+      world.paint(encoder, params, wh, this.heatView!, this.heatFormat, depth, this.heatWidth, this.heatHeight, this.width, last, sprites, fade);
     } else {
-      this.clearHeat(encoder);
+      // The sprites fade out as the cloud fades in.
+      if (sprites) this.scaleHeat(encoder, 1 - fade);
+      else this.clearHeat(encoder);
       world.march(encoder, params, wh, depth, this.lutView(), this.sampler, this.heatWidth, this.heatHeight, this.width, last);
+      world.cloudFade = fade;
     }
+  }
+
+  /** The heat target times `k` (the decay pass of `mergeHeat`). */
+  private scaleHeat(encoder: GPUCommandEncoder, k: number): void {
+    const u = this.scratchFor(16);
+    u[0] = k;
+    const offset = this.uniforms.push(u, 16);
+    const pass = encoder.beginRenderPass({ label: 'heat fade', colorAttachments: [{ view: this.heatView!, loadOp: 'load', storeOp: 'store' }] });
+    const pipeline = this.decayPipelineFor(this.heatFormat);
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, this.cachedBindGroup(`decay:${offset}`, pipeline.getBindGroupLayout(0), () => [{ binding: 0, resource: this.uniforms.binding(offset, 16) }]));
+    pass.draw(3);
+    pass.end();
+  }
+
+  /** Whether a paint or cloud field is shown (the engine keeps the sprites until one is). */
+  get worldHeatShown(): boolean {
+    return !!this.world?.published;
   }
 
   private lutViewCache: GPUTextureView | null = null;

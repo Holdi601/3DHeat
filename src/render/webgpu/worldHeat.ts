@@ -18,7 +18,7 @@
 
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import type { FrameParams } from '../types';
-import { gridCells, type WorldHeatDraw } from '../worldHeat';
+import { gridCells, type WorldGrid, type WorldHeatDraw } from '../worldHeat';
 import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
 
 /** Fixed-point scale of the sums. */
@@ -554,6 +554,8 @@ fn fsMarch(in : FsOut) -> MarchOut {
 export const WORLD_BLIT_WGSL = /* wgsl */ `
 @group(0) @binding(0) var cloud : texture_2d<f32>;
 @group(0) @binding(1) var samp : sampler;
+// x: how far the cloud has faded in over the sprites.
+@group(0) @binding(2) var<uniform> blit : vec4<f32>;
 struct FsOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) uv : vec2<f32>,
@@ -568,7 +570,7 @@ fn vsFull(@builtin(vertex_index) vid : u32) -> FsOut {
 }
 @fragment
 fn fsBlit(in : FsOut) -> @location(0) vec4<f32> {
-  return textureSampleLevel(cloud, samp, in.uv, 0.0);
+  return textureSampleLevel(cloud, samp, in.uv, 0.0) * blit.x;
 }
 `;
 
@@ -627,25 +629,29 @@ export class GpuWorldHeat {
   sums: GPUBuffer | null = null;
   private acrossBuf: GPUBuffer | null = null;
   /** The field shown, and the one a fold is writing: swapped when a fold is done, so a half-folded field is never shown. */
-  private field: GPUTexture | null = null;
-  private fieldView: GPUTextureView | null = null;
+  /**
+   * The field shown, with the grid it was folded on: kept while a grid of new settings (a radius dragged, a new
+   * level) is built, so the picture never goes blank between the two.
+   */
+  private front: { tex: GPUTexture; view: GPUTextureView; grid: WorldGrid; edges: GPUBuffer } | null = null;
+  /** The layers' edges (relative to the bottom) of the grid being built. */
+  private buildEdges: GPUBuffer | null = null;
   private back: GPUTexture | null = null;
   private backView: GPUTextureView | null = null;
   /** The fold under way: its phase and the next layer, spread over frames by `FOLD_TAPS_PER_FRAME`. */
   private fold: { phase: 'across' | 'up'; next: number; d: WorldHeatDraw } | null = null;
   /** Folds finished: a new field is shown each time it goes up. */
   swaps = 0;
-  edges: GPUBuffer | null = null;
   private taps: GPUBuffer | null = null;
   readonly params: GPUBuffer;
   private foldParams: GPUBuffer;
   private viewParams: GPUBuffer;
   /** Bumped each time the buffers are made again: cached bind groups hold the old ones. */
   generation = 0;
-  /** Bytes held. */
-  bytes = 0;
-  /** A field has been published into the texture since it was made. */
-  published = false;
+  /** A field is shown. */
+  get published(): boolean {
+    return this.front !== null;
+  }
 
   // The cloud's targets, at the heat target's size.
   private cloud: GPUTexture | null = null;
@@ -655,6 +661,9 @@ export class GpuWorldHeat {
   private targetH = 0;
   /** The cloud was drawn this frame or is kept from one: the composite lays it over the picture. */
   cloudShown = false;
+  /** How far the cloud has faded in over the sprites, 0..1. */
+  cloudFade = 1;
+  private blitParams: GPUBuffer;
 
   constructor(private readonly device: GPUDevice, private readonly blitSampler: GPUSampler) {
     this.fieldSampler = device.createSampler({
@@ -666,6 +675,7 @@ export class GpuWorldHeat {
     });
     this.params = device.createBuffer({ label: 'world heat params', size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.foldParams = device.createBuffer({ label: 'world heat fold params', size: 512, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.blitParams = device.createBuffer({ label: 'world heat blit', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.viewParams = device.createBuffer({ label: 'world heat view', size: VIEW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -713,7 +723,16 @@ export class GpuWorldHeat {
     ok = this.compute('across', 'world heat across', WORLD_FOLD_WGSL, 'csAcross') && ok;
     ok = this.compute('up', 'world heat up', WORLD_FOLD_WGSL, 'csUp') && ok;
     if (kind === 'surface') {
-      ok = this.render(`paint:${heatFormat}`, `world heat paint ${heatFormat}`, WORLD_PAINT_WGSL, 'fsPaint', [{ format: heatFormat }]) && ok;
+      ok =
+        this.render(`paint:${heatFormat}`, `world heat paint ${heatFormat}`, WORLD_PAINT_WGSL, 'fsPaint', [
+          {
+            format: heatFormat,
+            blend: {
+              color: { srcFactor: 'constant', dstFactor: 'one-minus-constant', operation: 'add' },
+              alpha: { srcFactor: 'constant', dstFactor: 'one-minus-constant', operation: 'add' },
+            },
+          },
+        ]) && ok;
     } else {
       ok = this.render('march', 'world heat cloud', WORLD_MARCH_WGSL, 'fsMarch', [{ format: 'rgba16float' }, { format: 'r32float' }]) && ok;
       ok =
@@ -737,7 +756,7 @@ export class GpuWorldHeat {
   /** The grid's buffers for this draw, made again when its size or channels change. False when they cannot be. */
   ensure(d: WorldHeatDraw): boolean {
     if (this.gridKey === d.gridKey && this.channels === d.channels && this.sums) return true;
-    this.release();
+    this.releaseBuild();
     const g = d.grid;
     const cells = gridCells(g);
     const limits = this.device.limits;
@@ -749,23 +768,30 @@ export class GpuWorldHeat {
     this.acrossBuf = this.device.createBuffer({ label: 'world heat across', size: cells * d.channels * 4, usage: GPUBufferUsage.STORAGE });
     const field = (label: string) =>
       this.device.createTexture({ label, dimension: '3d', size: [g.nx, g.ny, g.nz], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    this.field = field('world heat field');
-    this.fieldView = this.field.createView();
-    this.back = field('world heat field (being folded)');
+    this.makeTexture = () => field('world heat field');
+    this.back = this.makeTexture();
     this.backView = this.back.createView();
-    this.edges = this.device.createBuffer({ label: 'world heat layers', size: Math.max(16, (g.ny + 1) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.buildEdges = this.device.createBuffer({ label: 'world heat layers', size: Math.max(16, (g.ny + 1) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     // Edges relative to the grid's bottom, so the view shaders work in the camera's origin-relative frame.
     const rel = new Float32Array(g.ny + 1);
     for (let i = 0; i <= g.ny; i++) rel[i] = g.yEdges[i] - g.yEdges[0];
-    this.device.queue.writeBuffer(this.edges, 0, rel as unknown as BufferSource);
+    this.device.queue.writeBuffer(this.buildEdges, 0, rel as unknown as BufferSource);
     this.edgesAbs = this.device.createBuffer({ label: 'world heat layers (world)', size: Math.max(16, (g.ny + 1) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.device.queue.writeBuffer(this.edgesAbs, 0, g.yEdges as unknown as BufferSource);
     this.gridKey = d.gridKey;
     this.channels = d.channels;
-    this.bytes = sumBytes + cells * d.channels * 4 + cells * 16;
-    this.published = false;
+    this.buildBytes = sumBytes + cells * d.channels * 4 + cells * 8;
     this.generation++;
     return true;
+  }
+
+  private makeTexture: (() => GPUTexture) | null = null;
+  private buildBytes = 0;
+
+  /** Bytes held: the grid being built and the field shown. */
+  get bytes(): number {
+    const f = this.front ? gridCells(this.front.grid) * 8 : 0;
+    return this.buildBytes + f;
   }
 
   /** The layers' edges in world heights, for the bin pass. */
@@ -899,9 +925,20 @@ export class GpuWorldHeat {
           job.next = 0;
         } else {
           // Done: the folded field is shown from now on.
-          [this.field, this.back] = [this.back, this.field];
-          [this.fieldView, this.backView] = [this.backView, this.fieldView];
-          this.published = true;
+          const old = this.front;
+          this.front = { tex: this.back!, view: this.backView!, grid: g, edges: this.buildEdges! };
+          // The old field becomes the next one folded into, where it is of this grid; else it goes.
+          if (old && old.grid === g && old.edges === this.buildEdges) {
+            this.back = old.tex;
+            this.backView = old.view;
+          } else {
+            if (old) {
+              old.tex.destroy();
+              if (old.edges !== this.buildEdges) old.edges.destroy();
+            }
+            this.back = this.makeTexture!();
+            this.backView = this.back.createView();
+          }
           this.swaps++;
           this.fold = null;
           const again = this.again;
@@ -915,7 +952,8 @@ export class GpuWorldHeat {
   }
 
   private writeView(params: FrameParams, d: WorldHeatDraw, heatW: number, heatH: number, sceneW: number): void {
-    const g = d.grid;
+    // The grid of the field shown, which may not be the one being built.
+    const g = this.front!.grid;
     const o = params.origin;
     const v = new Float32Array(VIEW_BYTES / 4);
     if (!invert4(params.viewProjRel, v)) v.fill(0, 0, 16);
@@ -959,22 +997,24 @@ export class GpuWorldHeat {
       entries: [
         { binding: 0, resource: { buffer: this.viewParams } },
         { binding: 1, resource: depthView },
-        { binding: 2, resource: this.fieldView! },
+        { binding: 2, resource: this.front!.view },
         { binding: 3, resource: this.fieldSampler },
-        { binding: 4, resource: { buffer: this.edges! } },
+        { binding: 4, resource: { buffer: this.front!.edges } },
         ...extra,
       ],
     });
   }
 
   /** The field at every visible surface, into the heat target (cleared first). */
-  paint(encoder: GPUCommandEncoder, params: FrameParams, d: WorldHeatDraw, target: GPUTextureView, format: GPUTextureFormat, depthView: GPUTextureView, heatW: number, heatH: number, sceneW: number, timestampWrites?: GPURenderPassTimestampWrites): void {
+  paint(encoder: GPUCommandEncoder, params: FrameParams, d: WorldHeatDraw, target: GPUTextureView, format: GPUTextureFormat, depthView: GPUTextureView, heatW: number, heatH: number, sceneW: number, timestampWrites?: GPURenderPassTimestampWrites, over = false, fade = 1): void {
+    // Over the sprites while it fades in: the target keeps them and the paint is mixed in by the fade.
     const pass = encoder.beginRenderPass({
       label: 'world heat paint',
       timestampWrites,
-      colorAttachments: [{ view: target, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+      colorAttachments: [{ view: target, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: over ? 'load' : 'clear', storeOp: 'store' }],
     });
-    if (this.published && this.fieldView) {
+    pass.setBlendConstant([fade, fade, fade, fade]);
+    if (this.front) {
       this.writeView(params, d, heatW, heatH, sceneW);
       const p = this.pipes.get(`paint:${format}`) as GPURenderPipeline;
       pass.setPipeline(p);
@@ -1003,7 +1043,7 @@ export class GpuWorldHeat {
         { view: this.meter!.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' },
       ],
     });
-    if (this.published && this.fieldView) {
+    if (this.front) {
       this.writeView(params, d, heatW, heatH, sceneW);
       const p = this.pipes.get('march') as GPURenderPipeline;
       pass.setPipeline(p);
@@ -1025,6 +1065,7 @@ export class GpuWorldHeat {
     if (!this.cloudShown || !this.cloudView) return;
     const p = this.pipes.get(`blit:${format}`) as GPURenderPipeline | undefined;
     if (!p) return;
+    this.device.queue.writeBuffer(this.blitParams, 0, Float32Array.of(this.cloudFade, 0, 0, 0) as unknown as BufferSource);
     pass.setPipeline(p);
     pass.setBindGroup(
       0,
@@ -1033,34 +1074,42 @@ export class GpuWorldHeat {
         entries: [
           { binding: 0, resource: this.cloudView },
           { binding: 1, resource: this.blitSampler },
+          { binding: 2, resource: { buffer: this.blitParams } },
         ],
       }),
     );
     pass.draw(3);
   }
 
-  /** Free the grid (the targets stay until `destroy`). */
-  release(): void {
+  /** Free what builds a grid; the field shown stays. */
+  private releaseBuild(): void {
     this.sums?.destroy();
     this.acrossBuf?.destroy();
-    this.field?.destroy();
     this.back?.destroy();
-    this.back = null;
-    this.backView = null;
-    this.fold = null;
-    this.edges?.destroy();
     this.edgesAbs?.destroy();
+    if (this.buildEdges && this.buildEdges !== this.front?.edges) this.buildEdges.destroy();
     this.sums = null;
     this.acrossBuf = null;
-    this.field = null;
-    this.fieldView = null;
-    this.edges = null;
+    this.back = null;
+    this.backView = null;
     this.edgesAbs = null;
+    this.buildEdges = null;
+    this.fold = null;
+    this.again = null;
     this.gridKey = '';
     this.channels = 0;
-    this.bytes = 0;
-    this.published = false;
+    this.buildBytes = 0;
     this.generation++;
+  }
+
+  /** Free the grid and the field shown (the targets stay until `destroy`). */
+  release(): void {
+    this.releaseBuild();
+    if (this.front) {
+      this.front.tex.destroy();
+      this.front.edges.destroy();
+      this.front = null;
+    }
   }
 
   destroy(): void {
@@ -1071,6 +1120,7 @@ export class GpuWorldHeat {
     this.params.destroy();
     this.foldParams.destroy();
     this.viewParams.destroy();
+    this.blitParams.destroy();
   }
 }
 

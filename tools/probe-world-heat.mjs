@@ -453,7 +453,51 @@ async function parity() {
   }
 }
 
+/**
+ * Switching from the spots to paint or cloud: the picture's heat (how far each frame's pixels are from the scene
+ * colour) frame by frame, so a blank between the two shows as a dip.
+ */
+async function transition() {
+  const { browser, page, errors } = await open();
+  await load(page, Number(arg('rows', 2)) * 1e6, { air: has('air') });
+  for (const display of arg('displays', 'surface,volume').split(',')) {
+    const r = await page.evaluate(async (display) => {
+      const H = globalThis.__3dheat;
+      const eng = globalThis.__3dheat_engine;
+      const st = H.useStore.getState();
+      const raf = () => new Promise((r) => requestAnimationFrame(r));
+      st.patchHeat({ display: 'sprites' });
+      for (let i = 0; i < 90; i++) await raf();
+      const heatOf = async () => {
+        const f = await eng.renderer.captureFrame();
+        if (!f) return null;
+        let sum = 0;
+        let n = 0;
+        for (let i = 0; i < f.rgba.length; i += 4 * 97) {
+          sum += Math.max(f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]);
+          n++;
+        }
+        return sum / Math.max(1, n);
+      };
+      const before = await heatOf();
+      st.patchHeat({ display });
+      const series = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 3000) {
+        eng.invalidate(1);
+        series.push(Math.round((await heatOf()) ?? -1));
+      }
+      return { before: Math.round(before ?? -1), series };
+    }, display);
+    const min = Math.min(...r.series);
+    console.log(`${display}: before ${r.before}, frames ${r.series.length}, min ${min}, series ${r.series.join(' ')}`);
+  }
+  if (errors.length) console.log(['console:', ...[...new Set(errors)].slice(0, 20)].join(String.fromCharCode(10)));
+  await browser.close();
+}
+
 async function main() {
+  if (has('transition')) return transition();
   if (has('parity')) return parity();
   if (has('shots')) return shots();
   if (has('perf')) return perf();

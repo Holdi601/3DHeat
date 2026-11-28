@@ -310,6 +310,10 @@ export interface WorldHeatDraw {
   radius: number;
   kernel: KernelShape;
   fold: { T: number; xz: Float32Array; TY: number; y: Float32Array };
+  /** The sprites are drawn too: until the first field is shown, and while it fades in over them. */
+  sprites?: boolean;
+  /** How far the field has faded in over the sprites, 0..1. */
+  fade?: number;
   /** The cloud's look and cut. */
   volume: {
     opacity: number;
@@ -319,6 +323,9 @@ export interface WorldHeatDraw {
     slab: { axis: 0 | 1 | 2; min: number; max: number } | null;
   };
 }
+
+/** How long the first paint or cloud takes to fade in over the sprites, ms. */
+export const WORLD_FADE_MS = 400;
 
 /** Rows a frame adds to the grid at most: one cell a row, or every cell a row's spot covers. */
 export const BIN_ROWS_PER_FRAME = 16 * 1024 * 1024;
