@@ -415,17 +415,31 @@ export const WORLD_PAINT_WGSL =
 fn fsPaint(in : FsOut) -> @location(0) vec4<f32> {
   let d = sceneDepth(in.pos.xy);
   let ndc = ndcOf(in.pos.xy);
-  // Reverse-Z: 0 is the sky. With no level loaded the ground is a plane at the ground height.
-  if (d <= 0.0) {
-    if (vp.slab.w < 0.5) { return vec4<f32>(0.0); }
+  // The surface point under this texel. Reverse-Z: 0 is the sky. With no level loaded the ground is a plane at
+  // the ground height.
+  var p = vec3<f32>(0.0);
+  var hit = d > 0.0;
+  if (hit) {
+    p = unproject(vec3<f32>(ndc, d));
+  } else if (vp.slab.w > 0.5) {
     let a = unproject(vec3<f32>(ndc, 1.0));
     let dir = unproject(vec3<f32>(ndc, 0.5)) - a;
-    if (abs(dir.y) < 1e-12) { return vec4<f32>(0.0); }
-    let t = (vp.slab.z - a.y) / dir.y;
-    if (t < 0.0) { return vec4<f32>(0.0); }
-    return fieldAt(a + dir * t);
+    if (abs(dir.y) > 1e-12) {
+      let t = (vp.slab.z - a.y) / dir.y;
+      hit = t >= 0.0;
+      p = a + dir * t;
+    }
   }
-  return fieldAt(unproject(vec3<f32>(ndc, d)));
+  // The texel's footprint on the surface, from its neighbours (taken before any branch, as derivatives must be),
+  // held to a few cells so a silhouette does not smear. Four reads across it: a line far away, narrower than a
+  // texel, then adds its heat to the texel it crosses instead of flickering in and out between texel centres.
+  let reach = vp.screen.w * 4.0;
+  var fx = dpdx(p) * 0.5;
+  var fy = dpdy(p) * 0.5;
+  if (length(fx) > reach) { fx = normalize(fx) * reach; }
+  if (length(fy) > reach) { fy = normalize(fy) * reach; }
+  if (!hit) { return vec4<f32>(0.0); }
+  return 0.25 * (fieldAt(p + 0.5 * (fx + fy)) + fieldAt(p + 0.5 * (fx - fy)) + fieldAt(p - 0.5 * (fx + fy)) + fieldAt(p - 0.5 * (fx - fy)));
 }
 `;
 
