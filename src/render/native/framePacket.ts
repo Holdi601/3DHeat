@@ -98,6 +98,12 @@ export const SECTION = {
    * classes' colours, the nodes, then the placed objects' cells in view (count, ids).
    */
   terrain: 22,
+  /**
+   * The tactical display's screen pass (`FrameParams.post`, `post/tacticalPost.ts`): 0 when off,
+   * else 1, the quality, then the shared uniform block as `packPostUniforms` packs it for the
+   * render size (`POST_FLOATS`). Sent when it changes (the viewport keeps the last).
+   */
+  post: 23,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -226,7 +232,10 @@ export const FRAME_FIELDS: ReadonlyArray<readonly [string, number]> = [
   ['lineTrailTail', 1],
   ['timeLo', 1],
   ['timeHi', 1],
+  /** Depth of field (`FrameParams.dof`): the largest blur in pixels (0 off), the focal distance, the sharp range. */
   ['dofBlur', 1],
+  ['dofFocus', 1],
+  ['dofAperture', 1],
   /** Where the canvas sits in the window, device pixels: the viewport draws there. */
   ['viewX', 1],
   ['viewY', 1],
@@ -554,6 +563,8 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
   set('timeLo', p.timeLo);
   set('timeHi', p.timeHi);
   set('dofBlur', p.dof ? p.dof.maxBlur : 0);
+  set('dofFocus', p.dof?.focus ?? 1);
+  set('dofAperture', p.dof?.aperture ?? 1);
   set('viewX', viewX);
   set('viewY', viewY);
   set('showGrid', p.showGrid);

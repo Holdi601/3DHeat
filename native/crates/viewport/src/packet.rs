@@ -74,6 +74,17 @@ pub struct Packet {
     pub heat_tiles: Option<crate::heattiles::TilesFrame>,
     /// A tiled terrain's nodes and the placed objects' cells in view (`SECTION_TERRAIN`, `terrain.rs`).
     pub terrain: Option<crate::terrain::TerrainFrame>,
+    /// The tactical display's screen pass (`SECTION_POST`, `post.rs`): `Some(None)` turned off,
+    /// `Some(Some(..))` its quality and uniform block; none when unchanged.
+    pub post: Option<Option<PostFrame>>,
+}
+
+/// `SECTION_POST`: the quality (0 low, 1 medium, 2 high) and the shared uniform block
+/// (`packPostUniforms`, `POST_FLOATS`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PostFrame {
+    pub quality: u32,
+    pub block: Vec<f32>,
 }
 
 /// `SECTION_TRACKS`: the store's id, the place shader's uniform, the visibility bits when they
@@ -412,6 +423,16 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let n = s.take()? as usize;
                 let cells = s.slice(n)?.to_vec();
                 p.terrain = Some(crate::terrain::TerrainFrame { nodes, count, colours, cells });
+            }
+            SECTION_POST => {
+                let f = |w: u32| f32::from_bits(w);
+                p.post = Some(if f(s.take()?) > 0.5 {
+                    let quality = f(s.take()?) as u32;
+                    let block = s.slice(POST_FLOATS as usize)?.iter().map(|w| f32::from_bits(*w)).collect();
+                    Some(PostFrame { quality, block })
+                } else {
+                    None
+                });
             }
             _ => bail!("unknown section {tag}"),
         }

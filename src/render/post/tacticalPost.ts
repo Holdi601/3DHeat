@@ -66,7 +66,11 @@ export function packPostUniforms(
   return out;
 }
 
-/** The per-pass vec4: 0 down (spread), 1 blur (texel step x, y). */
+/**
+ * The per-pass vec4: 0 down (spread), 1 blur (texel step x, y), 2 final (where the picture's
+ * corner is on its target, pixels: the native viewport draws the canvas at its place in the
+ * window, and the scan lines and grain go by the canvas's own pixels).
+ */
 export function passVec(kind: 'down' | 'blur' | 'final', a = 0, b = 0): [number, number, number, number] {
   return [a, b, kind === 'down' ? 0 : kind === 'blur' ? 1 : 2, 0];
 }
@@ -199,12 +203,13 @@ void main() {
   }
   c += ec * e * uP[5].y * (1.0 - fog * 0.7);
   if (uP[9].w > 0.5) c += texture(uGlow, uv).rgb * uP[5].x;
-  float sl = 0.5 + 0.5 * sin(gl_FragCoord.y * 2.0944);
+  vec2 px = gl_FragCoord.xy - uP[10].xy;
+  float sl = 0.5 + 0.5 * sin(px.y * 2.0944);
   c *= 1.0 - uP[6].x * 0.2 * sl;
   float band = fract(uv.y * 0.6 - uP[0].w * 0.045) - 0.5;
   c += tint * exp(-band * band * 1600.0) * uP[6].x * 0.05;
   c *= 1.0 - uP[6].z * smoothstep(0.38, 0.95, length(dc * vec2(1.0, 0.8)) * 1.3);
-  c += (hash(gl_FragCoord.xy + fract(uP[0].w) * 91.7) - 0.5) * uP[6].w * 0.035;
+  c += (hash(px + fract(uP[0].w) * 91.7) - 0.5) * uP[6].w * 0.035;
   float fl = uP[8].z;
   float sweep = uv.y - (1.0 - fl);
   c += tint * (fl * 0.18 + exp(-sweep * sweep * 4000.0) * fl * 0.8);
@@ -291,14 +296,16 @@ fn background(r : vec3<f32>) -> vec3<f32> {
 fn hash(p : vec2<f32>) -> f32 {
   return fract(sin(dot(p, vec2<f32>(12.9898, 78.233))) * 43758.5453);
 }
+// fwidthFine, not fwidth: fwidth may be the 2x2 quad's coarse derivative on one backend and the
+// pixel's own on another (Dawn's D3D12 vs the native viewport's Vulkan), and the lines then differ.
 fn gridLine(g : vec2<f32>) -> f32 {
-  let fw = max(fwidth(g), vec2<f32>(1e-6));
+  let fw = max(fwidthFine(g), vec2<f32>(1e-6));
   let d = abs(fract(g - 0.5) - 0.5) / fw;
   let l = 1.0 - min(min(d.x, d.y), 1.0);
   return l * (1.0 - smoothstep(0.12, 0.45, max(fw.x, fw.y)));
 }
 fn levelLine(h : f32, width : f32) -> f32 {
-  let fw = max(fwidth(h), 1e-6);
+  let fw = max(fwidthFine(h), 1e-6);
   let l = 1.0 - smoothstep(0.0, width, abs(fract(h - 0.5) - 0.5) / fw);
   return l * (1.0 - smoothstep(0.15, 0.45, fw));
 }
@@ -357,12 +364,13 @@ fn fsFinal(in : FsOut) -> @location(0) vec4<f32> {
   }
   c += ec * e * u.p[5].y * (1.0 - fog * 0.7);
   if (u.p[9].w > 0.5) { c += glow * u.p[5].x; }
-  let sl = 0.5 + 0.5 * sin(in.pos.y * 2.0944);
+  let px = in.pos.xy - u.p[10].xy;
+  let sl = 0.5 + 0.5 * sin(px.y * 2.0944);
   c *= 1.0 - u.p[6].x * 0.2 * sl;
   let band = fract((1.0 - uv.y) * 0.6 - u.p[0].w * 0.045) - 0.5;
   c += tint * exp(-band * band * 1600.0) * u.p[6].x * 0.05;
   c *= 1.0 - u.p[6].z * smoothstep(0.38, 0.95, length(dc * vec2<f32>(1.0, 0.8)) * 1.3);
-  c += (hash(in.pos.xy + fract(u.p[0].w) * 91.7) - 0.5) * u.p[6].w * 0.035;
+  c += (hash(px + fract(u.p[0].w) * 91.7) - 0.5) * u.p[6].w * 0.035;
   let fl = u.p[8].z;
   let sweep = (1.0 - uv.y) - (1.0 - fl);
   c += tint * (fl * 0.18 + exp(-sweep * sweep * 4000.0) * fl * 0.8);

@@ -220,6 +220,8 @@ impl Renderer {
         p.overlays = None;
         p.ranges = None;
         p.overlay.clear();
+        // The tactical display's block is the host's camera's: a member's view goes without it.
+        p.post = None;
         let f = p.frame.as_mut()?;
         let (near, far) = (f[F_NEAR] as f64, f[F_FAR] as f64);
         if !(near.is_finite() && far.is_finite() && far > near && near > 0.0) {
@@ -387,7 +389,9 @@ impl Renderer {
         let heat = std::mem::take(&mut self.pending_heat);
         let probe = self.pending_probe.take();
         let stats = std::mem::take(&mut self.stats);
+        let post = self.post_frame.take();
         self.draw(&packets, out, size, false);
+        self.post_frame = post;
         self.member_drawing = false;
         self.stats = stats;
         self.captures.asks = capture;

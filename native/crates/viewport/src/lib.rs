@@ -17,6 +17,7 @@ pub mod loader;
 pub mod overlays;
 pub mod ranges;
 pub mod packet;
+pub mod post;
 pub mod renderer;
 pub mod terrain;
 pub mod tracks;

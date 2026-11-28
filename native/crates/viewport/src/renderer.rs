@@ -371,6 +371,9 @@ pub struct Renderer {
     pub(crate) heat_log: member_view::HeatLog,
     /// A member's view is being drawn: the host's heat log is left as it is.
     pub(crate) member_drawing: bool,
+    /// The tactical display's screen pass (`post.rs`) and its last settings (none while off).
+    post: Option<crate::post::Post>,
+    post_frame: Option<crate::packet::PostFrame>,
     /// Heat reads asked for: at most `max` values, once packet `after` is drawn, asked when
     /// (`request_heat_after`). Several may wait - the exposure's meter and its follower each read.
     pending_heat: Vec<(usize, u32, Instant, Reply<Option<Vec<f32>>>)>,
@@ -532,6 +535,7 @@ impl Renderer {
             decay.insert(f, render_pipe(&device, &m_decay, "vsFullscreen", "fsDecay", f, Some(decay_blend), &[], None));
             merge.insert(f, render_pipe(&device, &m_merge, "vsFullscreen", "fsMerge", f, Some(ADD), &[], None));
         }
+        let post = crate::post::Post::new(&device, out_format);
         let composite = render_pipe(&device, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
         let vbuf =
             |stride: u64, attrs: &'static [wgpu::VertexAttribute]| wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: attrs };
@@ -699,6 +703,10 @@ impl Renderer {
             captures: Default::default(),
             heat_log: Default::default(),
             member_drawing: false,
+            // Made at start, as the other pipelines: made at the first tactical frame it held up the frame
+            // thread for their compile, packets queued, and the page dropped the one the view settled on.
+            post: Some(post),
+            post_frame: None,
             pending_heat: Vec::new(),
             pending_probe: None,
             stats,
@@ -1120,6 +1128,9 @@ impl Renderer {
         let last_scene = packets.iter().rposition(|p| p.frame.is_some() && !p.flag(F_COMPOSITE_ONLY));
         for (i, p) in packets.iter().enumerate() {
             self.take_tables(p);
+            if let Some(post) = &p.post {
+                self.post_frame = post.clone();
+            }
             if let Some(t) = &p.tracks {
                 self.tracks.take_vis(&self.queue, t);
             }
@@ -2575,9 +2586,10 @@ impl Renderer {
         u[2] = if signed { 1.0 } else { 0.0 };
         u[3] = p.f(F_RESPONSE);
         u[4] = p.f(F_FLOOR);
-        u[5] = 0.0;
-        u[6] = 1.0;
-        u[7] = 1.0;
+        // Depth of field: a largest blur of 0 switches the gather off in the shader.
+        u[5] = p.f(F_DOF_BLUR);
+        u[6] = p.f(F_DOF_FOCUS);
+        u[7] = p.f(F_DOF_APERTURE);
         u[8] = p.f(F_NEAR);
         u[9] = p.f(F_FAR);
         u[10] = 1.0 / self.width.max(1) as f32;
@@ -2612,13 +2624,9 @@ impl Renderer {
     }
 
     /// The picture into `out`, at the canvas's place in it; the rest of `out` the scene's colour.
-    fn composite_into(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, out: &wgpu::TextureView, out_size: (u32, u32), _capture: bool) {
-        let pipe = self.composite.clone();
-        let g = self.composite_group(p, &pipe);
-        let top = self.top_group(p);
-        let origin = (p.f(F_VIEW_X).max(0.0), p.f(F_VIEW_Y).max(0.0));
-        let ov = self.overlay_groups(p, false, origin);
-        let field = if p.f(F_MODE) as u32 != 4 {
+    /// The direction field's arrows and streamlines over the heat, for one packet.
+    fn field_groups(&mut self, p: &Packet) -> crate::heatmodes::FieldGroups {
+        if p.f(F_MODE) as u32 != 4 {
             self.modes.field_groups(
                 &self.device,
                 &self.queue,
@@ -2631,7 +2639,20 @@ impl Renderer {
             )
         } else {
             Default::default()
-        };
+        }
+    }
+
+    fn composite_into(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, out: &wgpu::TextureView, out_size: (u32, u32), _capture: bool) {
+        if let Some(frame) = self.post_frame.clone() {
+            self.composite_post(encoder, p, out, out_size, &frame);
+            return;
+        }
+        let pipe = self.composite.clone();
+        let g = self.composite_group(p, &pipe);
+        let top = self.top_group(p);
+        let origin = (p.f(F_VIEW_X).max(0.0), p.f(F_VIEW_Y).max(0.0));
+        let ov = self.overlay_groups(p, false, origin);
+        let field = self.field_groups(p);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2659,6 +2680,49 @@ impl Renderer {
             field.draw(&mut pass);
             self.draw_over(&mut pass, p, &top, &ov);
         }
+    }
+
+    /// With the tactical display on: the composite (and everything drawn over it) into the post pass's
+    /// own texture at the canvas's size, then the glow and the final pass into `out` at the canvas's
+    /// place (`webgpu/renderer.ts` `runPass(postSrc)` + `GpuPost.run`).
+    fn composite_post(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, out: &wgpu::TextureView, out_size: (u32, u32), frame: &crate::packet::PostFrame) {
+        let (w, h) = (self.width, self.height);
+        let format = self.out_format;
+        let src = self.post.get_or_insert_with(|| crate::post::Post::new(&self.device, format)).src_view(&self.device, w, h, frame.quality);
+        let pipe = self.composite.clone();
+        let g = self.composite_group(p, &pipe);
+        let top = self.top_group(p);
+        let ov = self.overlay_groups(p, false, (0.0, 0.0));
+        let field = self.field_groups(p);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("composite"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &src,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&pipe);
+            pass.set_bind_group(0, &g, &[]);
+            pass.draw(0..3, 0..1);
+            field.draw(&mut pass);
+            self.draw_over(&mut pass, p, &top, &ov);
+        }
+        let x = p.f(F_VIEW_X).max(0.0);
+        let y = p.f(F_VIEW_Y).max(0.0);
+        let cw = (w as f32).min(out_size.0 as f32 - x);
+        let ch = (h as f32).min(out_size.1 as f32 - y);
+        let clear = wgpu::Color { r: SCENE_CLEAR[0], g: SCENE_CLEAR[1], b: SCENE_CLEAR[2], a: 1.0 };
+        // A canvas wholly outside the window: only the clear (a zero scissor draws nothing).
+        let (cw, ch) = if cw >= 1.0 && ch >= 1.0 { (cw as u32, ch as u32) } else { (0, 0) };
+        let place = crate::post::Place { x, y, width: w as f32, height: h as f32, scissor: (x as u32, y as u32, cw, ch) };
+        self.post.as_ref().unwrap().run(&self.device, &self.queue, encoder, frame, &self.depth.as_ref().unwrap().1, out, &place, clear);
     }
 
     /// Over the finished picture, in the composite pass, in `composite`'s order: the volumes'
@@ -2764,11 +2828,17 @@ impl Renderer {
                 self.captures.asks.push(ask);
                 continue;
             };
+            if drawn.is_none() && self.post_frame.is_some() && self.post.is_some() {
+                // The tactical display: its final pass again, over this frame's composite and glow.
+                self.post.as_ref().unwrap().final_into(&self.device, encoder, &self.depth.as_ref().unwrap().1, &slot.view);
+                drawn = Some((slot.tex.clone(), slot.buffer.clone(), slot.stride, slot.free.clone()));
+            }
             if drawn.is_none() {
                 let pipe = self.composite.clone();
                 let g = self.composite_group(p, &pipe);
                 let top = self.top_group(p);
                 let ov = self.overlay_groups(p, false, (0.0, 0.0));
+                let field = self.field_groups(p);
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("capture"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2785,6 +2855,7 @@ impl Renderer {
                 pass.set_pipeline(&pipe);
                 pass.set_bind_group(0, &g, &[]);
                 pass.draw(0..3, 0..1);
+                field.draw(&mut pass);
                 self.draw_over(&mut pass, p, &top, &ov);
                 drop(pass);
                 drawn = Some((slot.tex.clone(), slot.buffer.clone(), slot.stride, slot.free.clone()));

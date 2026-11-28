@@ -97,6 +97,7 @@ import { TRACKS_UNIFORM_BYTES, TRAIL_ROOM } from '../gpuTracks/gpuLayout';
 import { TRACK_U32 } from '../gpuTracks/store';
 import { HEAT_TILES_WGSL, TILE_INST_FLOATS, TILE_LAYERS, TILE_LAYERS_RGBA, TILE_UPLOADS_PER_FRAME } from '../webgpu/heatTilesPass';
 import { TILE as HEAT_TILE } from '../heatTiles/tileFormat';
+import { POST_BLOCK_BYTES, POST_FLOATS, POST_WGSL } from '../post/tacticalPost';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 
 /** The shaders, by file name. */
@@ -138,6 +139,7 @@ export function nativeShaders(): Record<string, string> {
     'tracks_marks.wgsl': MARKS_WGSL,
     'tracks_trail.wgsl': TRAIL_WGSL,
     'heat_tiles.wgsl': HEAT_TILES_WGSL,
+    'post.wgsl': POST_WGSL,
   };
 }
 
@@ -162,6 +164,8 @@ export function nativeConstants(): string {
   int('HEAT_UNIFORM_BYTES', HEAT_UNIFORM_BYTES);
   int('COMPOSITE_UNIFORM_BYTES', COMPOSITE_UNIFORM_BYTES);
   int('VOLUME_BLOCK_FLOATS', VOLUME_BLOCK_FLOATS);
+  int('POST_FLOATS', POST_FLOATS);
+  int('POST_BLOCK_BYTES', POST_BLOCK_BYTES);
   int('LUT_WIDTH', LUT_WIDTH);
   int('LUT_HEIGHT', LUT_HEIGHT);
   int('CURVE_LUT_SIZE', CURVE_LUT_SIZE);

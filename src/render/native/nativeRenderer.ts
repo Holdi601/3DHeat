@@ -57,6 +57,7 @@ import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/ins
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
 import { NativeTracks } from './nativeTracks';
+import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, meshMessage } from './levelMessages';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
@@ -111,6 +112,8 @@ interface Snapshot {
 }
 
 const SIGN_SCRATCH = new Float32Array(FILTER_MASK_WIDTH * 2);
+/** The scene pass's clear colour, both renderers' (`SCENE_CLEAR`): the post pass tells sky pixels' lines by it. */
+const POST_SCENE_CLEAR = [0.086, 0.09, 0.102] as const;
 /** Shared buffer ids of captured pictures: far above the core's own (a counter from 1). */
 const CAPTURE_SHARED_IDS = 2 ** 48;
 /** `viewport_rows` kinds. */
@@ -175,6 +178,9 @@ export class NativeRenderer implements Renderer {
   private filterGen = 0;
   private signs = new Float32Array(0);
   private volumeKey = '';
+  /** The tactical display's block as last sent (`SECTION.post`), null while off. */
+  private postSent: Float32Array | null = null;
+  private readonly postBlock = new Float32Array(POST_FLOATS);
   private valuesKey = '';
   private sentColumns = new Set<string>();
   private inFlight = 0;
@@ -182,6 +188,13 @@ export class NativeRenderer implements Renderer {
   private resend = false;
   /** A packet that drew the scene was not sent: the next one draws it (`render`). */
   private sceneOwed = false;
+  /**
+   * A frame that drew heat was dropped: counted as an upload on its way (`uploadsPending`) until the
+   * next packet goes, so the engine draws a whole frame again once it is (`wasUploading`). The
+   * owed scene alone (`sceneOwed`) redraws with the next frame's plan, which is empty when the view
+   * has settled - the heat then stayed that of an earlier camera (seen in the parity probe).
+   */
+  private heatOwed = false;
   private gpuMs: number | null = null;
 
   private constructor(
@@ -258,7 +271,7 @@ export class NativeRenderer implements Renderer {
   get uploadsPending(): boolean {
     const pending = (this.snap.filtersPending ?? false) || (this.snap.tilesPending ?? false) || this.dataPending;
     if (pending) this.pollSnapshot();
-    return pending || this.uploading;
+    return pending || this.uploading || this.heatOwed;
   }
 
   /** Per-row data sends still running (`sendRowData`), and the messages sent in all. */
@@ -775,6 +788,19 @@ export class NativeRenderer implements Renderer {
       w.floats(vol ? vol.block : new Float32Array(VOLUME_BLOCK_FLOATS));
       w.close();
     }
+    // The tactical display's screen pass: its block for the render size, when it changes.
+    const post = p.post ?? null;
+    if (post) packPostUniforms(p, post, p.width, p.height, POST_SCENE_CLEAR, this.postBlock);
+    const postChanged = post ? !this.postSent || this.postSent.some((v, i) => v !== this.postBlock[i]) : this.postSent !== null;
+    if (postChanged || all) {
+      this.postSent = post ? this.postBlock.slice() : null;
+      w.open(SECTION.post);
+      if (post) {
+        w.floats(new Float32Array([1, post.quality]));
+        w.floats(this.postBlock);
+      } else w.floats(new Float32Array([0]));
+      w.close();
+    }
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
       this.inFlight++;
@@ -788,9 +814,13 @@ export class NativeRenderer implements Renderer {
         .catch(() => {})
         .finally(() => this.inFlight--);
       this.sceneOwed = false;
+      this.heatOwed = false;
     } else {
       this.resend = true;
-      if (!p.compositeOnly) this.sceneOwed = true;
+      if (!p.compositeOnly) {
+        this.sceneOwed = true;
+        this.heatOwed = true;
+      }
     }
     return { gpuMs: null };
   }

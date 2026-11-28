@@ -3,7 +3,7 @@
  *
  *   node native/tools/probe-native-viewport.mjs --dir <rowceiling folder> --rows 10,100
  *        [--exe <3dheat-app.exe>] [--out <folder>] [--seconds 8]
- *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain|none]
+ *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof|none]
  *        [--backends webgpu,native] [--matches 1000] [--units 20] [--screen 1] [--keep <level case>]
  *   node native/tools/probe-native-viewport.mjs --cases tracks,tracks-cpu --matches 1000 --units 20
  *
@@ -36,7 +36,10 @@
  *            renderer as the tile set's (`setWorldTiles`) over a plain model level. terrain: a
  *            made-up tiled terrain (a hill, 512 cells, two classes, no placed objects) opened as a
  *            picked pack (`openTerrainLevel`) and streamed. All gated as the
- *            heat cases (the field and the picture)
+ *            heat cases (the field and the picture). post: the structures level under the tactical
+ *            display's screen pass (glow, edges, contours, grid, scan lines, chroma, vignette, grain,
+ *            fog, tint; clock pinned); dof: depth of field focused on the rows' middle. Both gated
+ *            as the heat cases and on the pictures as the box replay
  *   tracks   GPU tracks: a synthetic load built in the page, --matches overlaid matches of --units
  *            units each (made up: circles on an empty map, 2 minutes of samples a unit), the box
  *            replay with figures at the middle of the recording, placed by the GPU (`gpuTracks/`)
@@ -79,7 +82,7 @@ const exe = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const dir = arg('dir', null);
 const out = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-viewport')));
 const secs = Number(arg('seconds', 8));
-const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain')).split(',').filter((c) => c && c !== 'none');
+const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof')).split(',').filter((c) => c && c !== 'none');
 const backends = String(arg('backends', 'webgpu,native')).split(',');
 // The level case whose level (and world tiles) stay on for the frames (orbit + playback over it).
 const keepCase = arg('keep', null);
@@ -515,7 +518,7 @@ async function run(rows, backend) {
         }
         if (c === 'lines') st.setMode('heat-lines');
         let unwrap = null;
-        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles') {
+        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'post' || c === 'dof') {
           // A synthetic level in display space: the ground just under the rows (a 16 x 16 grid for
           // groundwire, its own edges drawn over it), a lake in one corner, and a 4 x 4 grid of walls
           // (two crossing quads each) as tall as the rows' height span. textured: UVs on all of it
@@ -778,6 +781,32 @@ async function run(rows, backend) {
             else delete rd.render;
           };
         }
+        if (c === 'post' || c === 'dof') {
+          // post: the tactical display's screen pass (`FrameParams.post`) over the structures level, every
+          // effect on at high quality, its clock and flash pinned so both backends draw the same scan
+          // band and grain. dof: depth of field focused on the middle of the rows.
+          const b = eng.toDisplay(eng.dataset.bounds);
+          const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+          const mid = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2];
+          const rd = eng.renderer;
+          const own = Object.prototype.hasOwnProperty.call(rd, 'render');
+          const orig = rd.render;
+          const post = {
+            quality: 2, bloom: 0.8, edges: 0.8, contours: 0.7, grid: 0.6, scanlines: 0.5, chroma: 0.6, vignette: 0.6, noise: 0.5,
+            terrain: 0.8, tint: [0.35, 1, 0.7], contourSpacing: (b.maxY - b.minY) / 12 || 1, gridSpacing: span / 24,
+            fogNear: span * 3, fogFar: span * 8, time: 10, flash: 0,
+          };
+          rd.render = function (p) {
+            if (c === 'post') return orig.call(this, { ...p, post });
+            const cam = p.cameraPos;
+            const focus = Math.hypot(mid[0] - cam[0], mid[1] - cam[1], mid[2] - cam[2]);
+            return orig.call(this, { ...p, dof: { focus, aperture: 0.15, maxBlur: 8 } });
+          };
+          unwrap = () => {
+            if (own) rd.render = orig;
+            else delete rd.render;
+          };
+        }
         if (c === 'window') {
           const t = st.dataset.time;
           let lo = Infinity, hi = -Infinity;
@@ -837,13 +866,21 @@ async function run(rows, backend) {
         if (c === 'filter') st.setFilters([]);
         if (c === 'split' || c === 'rate') st.setSplit({ kind: 'teams' });
         // --keep <case>: its level (and tiles) stay for the frames below.
-        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'terrain') && c !== keep) st.setLevel(null);
+        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'terrain' || c === 'post' || c === 'dof') && c !== keep) st.setLevel(null);
         st.patchTeam(base.team);
         if (c !== keep) unwrap?.();
         return out;
       }, [c, keepCase]);
     }
 
+    // --screen with --keep: the window again with the kept case on (the native viewport's own picture
+    // at the canvas's place, not a capture).
+    if (arg('screen', null) !== null && keepCase) {
+      for (let i = 0; i < 60; i++) await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+      const file = join(out, `${rows / 1e6}M-screen-${keepCase}-${backend}.png`);
+      const g = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'grab-window.ps1'), '-ProcessId', String(app.pid), '-Out', file], { encoding: 'utf8' });
+      console.log(`${backend}: window ${(g.stdout || g.stderr).trim()} -> ${file}`);
+    }
     // Frames: orbit with the timeline playing, adaptive as a person has it.
     const frames = await page.evaluate(async (secs) => {
       const useStore = await globalThis.__heat3dNative.store();
@@ -974,7 +1011,11 @@ for (const rows of loads) {
     }
     const ch = Math.max(1, Math.round(a.field.length / (a.w * a.h)));
     const v = compareFields(a.field, b.field, a.w, a.h, ch);
-    const bad = v.lit === 0 || v.p50.err > 0.01 || v.p90.err > 0.01 || v.p99.err > 0.01 || v.ssim < 0.99;
+    // post and dof change the picture only: gated on it too, as the box replay. The post pass's
+    // chroma split, glow and edges spread the line edges the level's picture already has apart
+    // (structures: 0.7 % of pixels; 99 % of post's off pixels lie within 3 px of one of those): 2 %.
+    const picBad = (c === 'post' || c === 'dof') && (!pic || pic.mean > 1 || pic.offShare > (c === 'post' ? 0.02 : 0.01));
+    const bad = v.lit === 0 || v.p50.err > 0.01 || v.p90.err > 0.01 || v.p99.err > 0.01 || v.ssim < 0.99 || picBad;
     if (bad) failed++;
     console.log(
       `  ${bad ? 'FAIL' : 'ok  '} ${m} ${c}: field p50 ${pct(v.p50.err)} p90 ${pct(v.p90.err)} p99 ${pct(v.p99.err)} total ${pct(v.total)} ssim ${v.ssim.toFixed(4)} (${v.lit} texels, binned web ${a.binned} native ${b.binned}, exposure web ${a.saturation?.toPrecision(4)} native ${b.saturation?.toPrecision(4)}, cursor web ${a.cursor?.toPrecision(4)} native ${b.cursor?.toPrecision(4)}${a.dirRows !== null && a.dirRows !== undefined ? `, rows with a bearing ${a.dirRows}` : ''}${a.segments !== null && a.segments !== undefined ? `, segments ${a.segments}` : ''})` +

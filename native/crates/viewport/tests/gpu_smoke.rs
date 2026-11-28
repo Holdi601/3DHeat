@@ -784,3 +784,92 @@ fn captures_through_the_ring() {
     }
     assert_eq!(pictures[0], pictures[1], "a BGRA surface's picture is not the RGBA one");
 }
+
+/// The tactical display's screen pass (`post.rs`: glow down, blur across and down, the final pass
+/// at the canvas's place in a larger target) and depth of field in the composite, then a capture
+/// through the post's final pass: no validation error, a picture that is not black.
+#[test]
+fn draws_post_and_depth_of_field() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Bgra8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    let c = chunk().upload(&r.device);
+    r.add_chunk(c);
+    // The window larger than the canvas, the canvas at (8, 4) in it.
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE + 16, height: SIDE + 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Bgra8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = out.create_view(&Default::default());
+    // `packPostUniforms`: camera at (0.5, 3, 0.5) looking down, every effect on, high quality.
+    let mut block = vec![0f32; POST_FLOATS as usize];
+    block[..4].copy_from_slice(&[0.5, 3.0, 0.5, 12.5]);
+    block[4..8].copy_from_slice(&[0.4, 0.0, 0.0, 0.1]);
+    block[8..12].copy_from_slice(&[0.0, 0.0, -0.4, 0.2]);
+    block[12..16].copy_from_slice(&[0.0, -1.0, 0.0, 1.0]);
+    block[16..20].copy_from_slice(&[1.0 / SIDE as f32, 1.0 / SIDE as f32, 0.01, 100.0]);
+    block[20..24].copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
+    block[24..28].copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
+    block[28..32].copy_from_slice(&[0.3, 1.0, 0.6, 1.0]);
+    block[32..36].copy_from_slice(&[1.0, 50.0, 0.5, 2.0]);
+    block[36..40].copy_from_slice(&[0.086, 0.09, 0.102, 1.0]);
+    let mut p = packet();
+    p.ranges = None;
+    p.post = Some(Some(heat3d_viewport::packet::PostFrame { quality: 2, block }));
+    let f = p.frame.as_mut().unwrap();
+    f[F_VIEW_X] = 8.0;
+    f[F_VIEW_Y] = 4.0;
+    f[F_DOF_BLUR] = 6.0;
+    f[F_DOF_FOCUS] = 2.5;
+    f[F_DOF_APERTURE] = 0.2;
+    let picture: Arc<Mutex<Option<Vec<u8>>>> = Arc::default();
+    let pc = picture.clone();
+    r.request_capture(Box::new(move |c| *pc.lock().unwrap() = c.map(|c| c.rgba())));
+    r.draw(&[p.clone()], &view, (SIDE + 16, SIDE + 8), false);
+    // Medium quality (quarter-size glow), then low (no glow), then off again.
+    for q in [1u32, 0] {
+        let mut next = p.clone();
+        next.seq += 1;
+        if let Some(Some(pf)) = next.post.as_mut() {
+            pf.quality = q;
+            pf.block[35] = q as f32;
+            pf.block[39] = if q > 0 { 1.0 } else { 0.0 };
+        }
+        r.draw(&[next], &view, (SIDE + 16, SIDE + 8), false);
+    }
+    let mut off = p.clone();
+    off.post = Some(None);
+    r.draw(&[off], &view, (SIDE + 16, SIDE + 8), false);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+    for _ in 0..50 {
+        let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+        r.poll();
+        if picture.lock().unwrap().is_some() {
+            break;
+        }
+    }
+    let rgba = picture.lock().unwrap().take().expect("the picture read back");
+    assert_eq!(rgba.len(), (SIDE * SIDE * 4) as usize);
+    assert!(rgba.chunks_exact(4).any(|px| px[..3] != [0, 0, 0]), "a black picture");
+}
