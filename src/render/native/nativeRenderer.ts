@@ -860,12 +860,12 @@ export class NativeRenderer implements Renderer {
     this.terrain.prepare(p);
     this.terrain.write(w, p, SECTION.terrain);
     // Heat from tiles: the viewport reads them from the core by the pyramid's key (told of the store once).
-    if (p.heatTiles && p.heatTiles.tiles.length > 0 && !p.heat.rate) {
+    if (p.heatTiles && p.heatTiles.tiles.length > 0 && (!p.heat.rate || p.heatTiles.rate)) {
       if (!this.tileStoreSent) {
         this.tileStoreSent = true;
         void this.invoke('viewport_heat_tiles').catch((e: unknown) => console.warn('native viewport: heat tiles', e));
       }
-      writeHeatTiles(w, p.heatTiles, TEAM_LIGHTNESS);
+      writeHeatTiles(w, p.heatTiles, p.heatTiles.rate ? -1 : TEAM_LIGHTNESS);
     }
     if (p.cubes && p.cubeCount > 0) {
       w.open(SECTION.cubes);

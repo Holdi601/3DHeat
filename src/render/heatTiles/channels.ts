@@ -34,16 +34,37 @@ export interface ChannelRules {
   teamColors: boolean;
   /** The last channel holds the rows of no listed group (`PyramidInfo.otherChannel`). */
   other?: boolean;
+  /**
+   * The difference as a rate map (render/rateMap.ts): the channels weighed into the three sums
+   * the rows' pass writes - (R, P, S) = (either side, the + side, either side again; the pass
+   * squares its kernel for S) - unscaled by the sides' scales.
+   */
+  rate?: boolean;
 }
 
 /** The other channel's colour in team colours: no hue, the team circle's lightness. */
 const OTHER_LAB: [number, number, number] = [TEAM_LIGHTNESS, 0, 0];
+
+/** Each channel's side in the difference (+1, -1, 0), unscaled; null when not a difference by group of a split pyramid. */
+export function tileSides(r: ChannelRules): Int8Array | null {
+  const n = r.names.length;
+  if (n < 2 || r.mode !== 'heat-difference' || r.splitMode !== 0) return null;
+  const w = tileChannelWeights({ ...r, teamColors: false, rate: false, splitScale: [1, 1] });
+  return w ? Int8Array.from(w.w, (v) => Math.sign(v)) : null;
+}
 
 /** The weights for these rules, or null when the plain sum is what the rows would draw. */
 export function tileChannelWeights(r: ChannelRules): ChannelWeights | null {
   const n = r.names.length;
   if (n < 2) return null;
   const difference = r.mode === 'heat-difference' && r.splitMode === 0;
+  if (r.rate && difference) {
+    const sides = tileSides(r);
+    if (!sides) return null;
+    const w = new Float32Array(n * 4);
+    sides.forEach((s, c) => w.set([s !== 0 ? 1 : 0, s > 0 ? 1 : 0, s !== 0 ? 1 : 0, 0], c * 4));
+    return { components: 4, w, rate: true, key: `rate:${Array.from(sides).join(',')}` };
+  }
   const components = r.teamColors ? 4 : 1;
   const named = r.other ? n - 1 : n;
   const count = r.groups ? r.groups.length : named;

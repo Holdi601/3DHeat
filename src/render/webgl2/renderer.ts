@@ -2671,8 +2671,8 @@ export class Webgl2Renderer implements Renderer {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
-    // Any heat target but the rate map's (its channels are sums the tiles do not carry).
-    if (!field && !world && params.heatTiles && (!extend || fresh) && !params.heat.rate) {
+    // The rate map's target only with tiles that carry its sums (a pyramid split by group, `HeatTileDraw.rate`).
+    if (!field && !world && params.heatTiles && (!extend || fresh) && (!params.heat.rate || params.heatTiles.rate)) {
       (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProj, this.heatChannels === 4);
     }
 

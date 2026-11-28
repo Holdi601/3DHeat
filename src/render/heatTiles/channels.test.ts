@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { teamHeatLab } from '../colors';
-import { tileChannelWeights, type ChannelRules } from './channels';
+import { tileChannelWeights, tileSides, type ChannelRules } from './channels';
 import { kernelRadius, KERNEL_CELLS, selectTiles } from './lod';
 import { decodeTile, toHalf, TILE } from './tileFormat';
 
@@ -124,5 +124,15 @@ describe('heat tile LOD with a kernel', () => {
     // The pixel clamp widens the sprite: 8 px at 1 px a unit is 8 units.
     expect(kernelRadius({ radius: 1, minPx: 8, maxPx: 0 }, 1, false, 1)).toBe(8);
     expect(kernelRadius({ radius: 100, minPx: 0, maxPx: 10 }, 2, true, 4)).toBe(20);
+  });
+  it('weighs a rate map into its three sums by side, unscaled', () => {
+    const r = { names: ['a', 'b', 'c', ''], groups: null, mode: 'heat-difference', teamSign: null, positive: [0], negative: [1, 2], visibility: {}, splitMode: 0, splitScale: [2, 0.5] as [number, number], teamColors: false, other: true, rate: true };
+    const w = tileChannelWeights(r)!;
+    expect(w.components).toBe(4);
+    expect(w.rate).toBe(true);
+    // (either side, the + side, either side, 0) per channel; the other channel on neither.
+    expect(Array.from(w.w)).toEqual([1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0]);
+    expect(Array.from(tileSides(r)!)).toEqual([1, -1, -1, 0]);
+    expect(tileSides({ ...r, mode: 'heat-teams' })).toBe(null);
   });
 });

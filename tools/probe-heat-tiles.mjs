@@ -261,6 +261,8 @@ async function parity() {
     { name: 'curve ring', heat: {}, curve: 'Ring' },
     // The last group in the pyramid's other channel: on neither side of the difference, as its rows.
     { name: 'other channel, difference', heat: {}, mode: 'heat-difference', split: [[0, 1, 2, 3], [4, 5, 6]], other: true, tol: 0.1 },
+    // The difference as a rate map: the target holds R, P and S (render/rateMap.ts), each compared.
+    { name: 'rate map', heat: { splitRate: true }, mode: 'heat-difference', split: [[0, 1, 2], [3, 4, 5, 6, 7]], tol: 0.1 },
   ];
   /** Fractions of the data's half-width the view spans: all of it, a quarter, a sixteenth. */
   const ZOOMS = [1, 0.25, 0.0625];

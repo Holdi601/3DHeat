@@ -95,6 +95,8 @@ export interface HeatTileDraw {
   /** The pyramid's key, and the weights its channels are drawn with: the native viewport decodes the tiles itself. */
   pyramid: string;
   weights: ChannelWeights | null;
+  /** The difference as a rate map: the tiles carry its three sums (`weights.rate`), drawn as the rows' pass draws them. Set by the engine. */
+  rate?: boolean;
 }
 
 /**
@@ -453,6 +455,11 @@ export class HeatTileSource {
         break;
       }
     }
+    if (this.wantRoot) {
+      const rk = tileKey(0, 0, 0);
+      if (this.cache.has(rk) || this.empty.has(rk)) this.wantRoot = false;
+      else if (!this.asked.has(rk) && !this.wanted.some((t) => t.level === 0)) this.wanted.unshift({ level: 0, x: 0, y: 0 });
+    }
     if (this.wanted.length > 0) this.pump();
     if (this.stale.length > 0) this.weigh();
     let finest = -1;
@@ -650,5 +657,36 @@ export class HeatTileSource {
 
   cachedTiles(): number {
     return this.cache.size;
+  }
+
+  private shareMemo: { key: string; share: number } | null = null;
+  private wantRoot = false;
+
+  /**
+   * The + side's share of the rows on either side over the whole pyramid (its
+   * root tile's channels by `sides`, +1 / -1 / 0 each): the rate map's overall
+   * share when tiles are drawn alone. Null until the root tile is here.
+   */
+  sideShare(sides: Int8Array): number | null {
+    const info = this.info;
+    const root = this.cache.get(tileKey(0, 0, 0));
+    if (!info || !root?.bytes) {
+      // Asked for with the next frame's tiles.
+      this.wantRoot = true;
+      return null;
+    }
+    const key = `${info.key}:${root.tile.estimate}:${Array.from(sides).join(',')}`;
+    if (this.shareMemo?.key === key) return this.shareMemo.share;
+    const sum = (w: Float32Array) => {
+      const t = decodeTile(root.bytes!, { components: 1, w, key: '' });
+      let v = 0;
+      for (let i = 0; i < t.counts.length; i++) v += t.counts[i];
+      return v;
+    };
+    const both = sum(Float32Array.from(sides, (x) => (x !== 0 ? 1 : 0)));
+    const plus = sum(Float32Array.from(sides, (x) => (x > 0 ? 1 : 0)));
+    const share = both > 0 ? plus / both : 0.5;
+    this.shareMemo = { key, share };
+    return share;
   }
 }

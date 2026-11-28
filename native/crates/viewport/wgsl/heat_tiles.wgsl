@@ -7,6 +7,7 @@ struct U {
   centre: f32, edge: f32, falloff: f32, smoothRamp: f32,
   keepMass: f32, neutralL: f32, useCurve: f32, holeW: f32,
 };
+// neutralL < 0: the tiles carry the rate map's sums (R, P, R) and the pass writes (R, P, S, 0).
 // hole: the cells (texel units, min / max) where rows draw instead, weighing u.holeW.
 struct Inst { rect: vec4<f32>, uv: vec4<f32>, k: f32, layer: f32, cell: f32, reach: f32, hole: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
@@ -100,8 +101,16 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
       if (any(q < i.span.xy) || any(q >= i.span.zw)) { continue; }
       let d = length(p - (vec2<f32>(q) + 0.5)) / rTex;
       if (d >= 1.0) { continue; }
-      acc += cell(q, i.layer, i.hole) * ramp(d);
+      let r = ramp(d);
+      let v = cell(q, i.layer, i.hole);
+      // The rate map's sums (u.neutralL < 0): R and P by the kernel, S by its square (render/rateMap.ts).
+      acc += select(v * r, vec4<f32>(v.r * r, v.g * r, v.b * r * r, 0.0), u.neutralL < 0.0);
     }
   }
-  return shade(acc * (i.k * kept * kept));
+  let kk = i.k * kept * kept;
+  if (FOUR && u.neutralL < 0.0) {
+    // S = sum of v^2 / w per row: v = ramp * scale * kept^2, w = scale (i.k = amp * scale).
+    return vec4<f32>(acc.r * kk, acc.g * kk, acc.b * kk * kept * kept, 0.0);
+  }
+  return shade(acc * kk);
 }

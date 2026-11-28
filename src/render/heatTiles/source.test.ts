@@ -174,4 +174,27 @@ describe('heat tile source', () => {
     expect(whole.tiles.some((t) => !t.estimate)).toBe(true);
     src.dispose();
   });
+
+  it("gives the + side's share of the rows from the root tile (the rate map's overall share with tiles alone)", async () => {
+    const src = new HeatTileSource(
+      {
+        query: async () => info,
+        read: async (_k, ids): Promise<TileBatch> => ({ tiles: ids.map((id) => ({ id, bytes: tileBytes(tileOf(id).level, tileOf(id).x, tileOf(id).y), estimate: false })), empty: [], pending: [], deferred: [] }),
+      },
+      { sx: 1, sz: 1, ground: 0 },
+      { bytesPerSecond: 1e9 },
+    );
+    src.start();
+    await flush();
+    expect(src.sideShare(Int8Array.from([1, -1]))).toBe(null);
+    const vp = new Float32Array([0.0009, 0, 0, 0, 0, 0, -0.0001, 0, 0, 0.0009, 0, 0, 0, 0, 0.5, 1]);
+    src.frame({ viewProj: vp, cameraPos: new Float32Array([0, 5000, 0]), perspective: false, pxPerUnit: 4, cellPx: 0, maxTiles: 0 });
+    await flush();
+    await flush();
+    // The shared vector: channel 0 holds 3 + 70000 rows, channel 1 holds 4.
+    expect(src.sideShare(Int8Array.from([1, -1]))).toBeCloseTo(70003 / 70007, 9);
+    expect(src.sideShare(Int8Array.from([-1, 1]))).toBeCloseTo(4 / 70007, 9);
+    expect(src.sideShare(Int8Array.from([1, 0]))).toBe(1);
+    src.dispose();
+  });
 });

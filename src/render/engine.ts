@@ -97,7 +97,7 @@ import { useInspectStore } from '../state/inspectStore';
 import { effectiveGpuBudget } from './budget';
 import { buildActiveFilters, frameSignTables, matchScales, sideCountSteps, sideScales, type SideCounts, type SplitTable } from './filterTables';
 import { ROW_FADE_MS, type HeatTileSource } from './heatTiles/source';
-import { tileChannelWeights } from './heatTiles/channels';
+import { tileChannelWeights, tileSides, type ChannelRules } from './heatTiles/channels';
 import { overallShare } from './rateMap';
 import { ExposureFollower } from './exposureFollow';
 import { publishSplitStatus } from '../state/splitStatus';
@@ -4686,23 +4686,29 @@ export class Engine {
     let heatTiles: FrameParams['heatTiles'] = null;
     const tileChannels = this.heatTileSource?.info?.channelNames ?? [];
     const teamColors = heatMode === 'heat-teams' && ((this.dataset?.teamLabels.length ?? 0) > 0 || (!this.dataset && tileChannels.length > 1));
+    // The rate map's overall share from the tiles' root when they are drawn alone (no rows to count sides in).
+    let tileShare: number | null = null;
     if (this.heatTileSource && !raceTab) {
       // A split pyramid's channels under the rows' group rules (heatTiles/channels.ts).
-      this.heatTileSource.setChannelWeights(
-        tileChannelWeights({
-          names: tileChannels,
-          groups: this.dataset?.teamLabels ?? null,
-          mode: heatMode,
-          teamSign,
-          positive: s.positiveTeams,
-          negative: s.negativeTeams,
-          visibility: s.teamVisibility,
-          splitMode: split.mode,
-          splitScale,
-          teamColors,
-          other: !!this.heatTileSource.info?.otherChannel,
-        }),
-      );
+      const rules: ChannelRules = {
+        names: tileChannels,
+        groups: this.dataset?.teamLabels ?? null,
+        mode: heatMode,
+        teamSign,
+        positive: s.positiveTeams,
+        negative: s.negativeTeams,
+        visibility: s.teamVisibility,
+        splitMode: split.mode,
+        splitScale,
+        teamColors,
+        other: !!this.heatTileSource.info?.otherChannel,
+        rate: !!rateMap,
+      };
+      this.heatTileSource.setChannelWeights(tileChannelWeights(rules));
+      if (rateMap && !this.dataset) {
+        const sides = tileSides(rules);
+        tileShare = sides ? this.heatTileSource.sideShare(sides) : null;
+      }
       const perspective = s.camera.projection === 'perspective';
       const pxPerUnit = this.projArr[5] * height * 0.5;
       // The cells drawn as the rows' sprites (heatTiles/source.ts, `kernel`), the ramp's curve too.
@@ -4726,6 +4732,8 @@ export class Engine {
       if (d) {
         // A count is that many rows' sprites, every frame whole: a row's weight when all are drawn.
         d.scale = this.frameGain;
+        // The rate map's sums, when the tiles carry them (a pyramid split by group); else no tiles in its target.
+        d.rate = !!rateMap && !!d.weights?.rate;
         d.hole = tileHole;
         d.holeWeight = 1 - rowFade;
         heatTiles = d;
@@ -4851,7 +4859,7 @@ export class Engine {
         teamColors,
         rate: rateMap
           ? {
-              overall: overallShare(this.sideCounts.positive, this.sideCounts.negative),
+              overall: tileShare ?? overallShare(this.sideCounts.positive, this.sideCounts.negative),
               prior: Math.max(0, h.ratePrior),
               minSamples: Math.max(0, h.rateMinSamples),
               span: Math.min(1, Math.max(0.01, h.rateSpan)),

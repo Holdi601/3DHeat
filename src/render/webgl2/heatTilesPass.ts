@@ -108,10 +108,15 @@ void main() {
       if (q.x < lo.x || q.y < lo.y || q.x >= hi.x || q.y >= hi.y) continue;
       float d = length(p - (vec2(q) + 0.5)) / rTex;
       if (d >= 1.0) continue;
-      acc += cell(q) * ramp(d);
+      float r = ramp(d);
+      vec4 v = cell(q);
+      // The rate map's sums (uNeutralL < 0): R and P by the kernel, S by its square (render/rateMap.ts).
+      acc += uNeutralL < 0.0 ? vec4(v.r * r, v.g * r, v.b * r * r, 0.0) : v * r;
     }
   }
-  outColor = shade(acc * (uK * kept * kept));
+  float kk = uK * kept * kept;
+  // S = sum of v^2 / w per row: v = ramp * scale * kept^2, w = scale (uK = amp * scale).
+  outColor = uFour == 1 && uNeutralL < 0.0 ? vec4(acc.r * kk, acc.g * kk, acc.b * kk * kept * kept, 0.0) : shade(acc * kk);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -216,7 +221,8 @@ export class GlHeatTiles {
     const bank = four ? (this.rgba ??= this.bank(true, LAYERS_RGBA)) : this.heat;
     gl.useProgram(this.prog);
     gl.uniform1i(this.loc.uFour, four ? 1 : 0);
-    gl.uniform1f(this.loc.uNeutralL, fourTarget ? TEAM_LIGHTNESS : 0);
+    // Negative: the rate map's sums (see the shader).
+    gl.uniform1f(this.loc.uNeutralL, d.rate ? -1 : fourTarget ? TEAM_LIGHTNESS : 0);
     gl.bindVertexArray(this.vao);
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform1f(this.loc.uGround, d.ground);

@@ -40,6 +40,8 @@ export interface ChannelWeights {
   w: Float32Array;
   /** Equal keys, equal weights. */
   key: string;
+  /** The rate map's sums (`channels.ts` `rate`): drawn with the kernel squared in the third. */
+  rate?: boolean;
 }
 
 const f32 = new Float32Array(1);
