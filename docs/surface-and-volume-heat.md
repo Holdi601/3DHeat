@@ -55,3 +55,12 @@ WebGPU draws both. On WebGL2 the choices are shown greyed out.
 - `--parity` lays flat synthetic rows on the ground and compares the painted field with the sprites' field from straight above, where both show the same thing.
 - `--shots` takes a picture of every heat kind as spots, paint and cloud.
 - `--perf` measures frame times while the camera orbits and zooms, and how long a build takes; `--list` takes a file of data files, `--game`/`--map` loads their level.
+
+Measured on an RTX 5080 at 1280×800 (WebGPU), every heat kind:
+
+| Check | Result |
+|---|---|
+| Parity with the spots (1 M flat rows, top view) | p50/p90 of the lit texels within 0.2-2.7 %, total within 0.3 %, SSIM 0.94-0.998 (spots, wedges, lines, teams per colour channel, difference) |
+| Paint, 6.8 M rows of 17 tank matches on a 4 km level, radius 30 m | frames p99 17.5-19.4 ms, max 25 ms while orbiting and zooming; the paint itself under 0.1 ms of GPU time; a full rebuild 75-300 ms spread over frames, worst frame 24 ms |
+| Cloud, 2.3 M rows of six air sessions over a 900 km theatre | frames p99 17.2-18.5 ms, one orbit run 22 ms with a single 35 ms frame (the march took 0.5 ms of it); the march 0.1-0.5 ms of GPU time; a rebuild 60-95 ms, worst frame 18 ms |
+| Zoom and flicker checks (`tools/check-visual.mjs`, software WebGPU) | the paint's heat holds within 1-2 % from 55 m to 20 km; under pan, orbit, dolly and playback it moves 0.1-0.8 %, the cloud's colour 0.1-0.3/255 |

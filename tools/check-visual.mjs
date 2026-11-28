@@ -546,7 +546,8 @@ async function checkFlicker(page, backend, pick) {
       const sat = series.map((s) => s.sat);
       const satMove = Math.max(...sat) / Math.min(...sat) - 1;
       // A run that read no heat at all would pass by having nothing to flicker.
-      const lit = series.every((x) => x.heat !== null && x.heat > 0);
+      // The cloud leaves the heat target empty (render/worldHeat.ts): judged on its colour alone.
+      const lit = !!cfg.cloud || series.every((x) => x.heat !== null && x.heat > 0);
       const ok = lit && sp.heat <= FLICKER_HEAT && sp.rgb <= FLICKER_RGB;
       const detail = `${lit ? '' : 'NO HEAT READ, '}heat ${pct(sp.heat)}, colour ${sp.rgb.toFixed(1)}/255${satMove > 1e-6 ? `, exposure moved ${pct(satMove)}` : ''}`;
       if (cfg.control) report('flicker', `${backend} ${cfg.name}, ${kind}`, null, `${detail} (must flicker: ${ok ? 'NOT DETECTED' : 'detected'})`);
