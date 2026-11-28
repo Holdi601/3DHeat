@@ -1,0 +1,204 @@
+/**
+ * New content end to end, as a first-time user meets it, with no network and
+ * no game: the manager's route by `cargo run --example serve-fake` (a stand-in
+ * GitHub with fake extractors, a scratch data folder, the look for new content
+ * started a few seconds after the start), a dev server of this checkout, and a
+ * browser whose `/__heat3d/extractors` requests go to that manager. The fake
+ * "game" is a folder of the scratch folder; its maps and items are text files.
+ *
+ * Install an extractor -> the look runs by itself and adds the new maps and
+ * list (a card says so) -> "Extract new content automatically" off, a new map
+ * -> "New maps for Fake game: 1. Extract now?" -> Extract now -> new cars ->
+ * "Update the list" (it replaces a file, so it says so and waits) -> Not now
+ * stays put away after a reload -> the game running: not looked at.
+ *
+ *   node tools/smoke-content.mjs [port]   (default 5297; starts and stops its own servers;
+ *                                          CARGO_TARGET_DIR is where cargo builds)
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const REPO = resolve(import.meta.dirname, '..');
+const NATIVE = join(REPO, 'native');
+const PORT = Number(process.argv[2] ?? 5297);
+const URL_ = `http://127.0.0.1:${PORT}`;
+const SCRATCH = join(REPO, 'tools', '.smoke', 'content');
+const LEVELS = join(SCRATCH, 'levels');
+const GAME = join(SCRATCH, 'fake-game');
+const EXE = process.platform === 'win32' ? '.exe' : '';
+const SHOTS = process.env.SMOKE_SHOTS ?? '';
+
+let failed = 0;
+async function step(name, fn) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+const expect = (cond, what) => {
+  if (!cond) throw new Error(what);
+};
+
+rmSync(SCRATCH, { recursive: true, force: true });
+mkdirSync(LEVELS, { recursive: true });
+mkdirSync(GAME, { recursive: true });
+writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\n');
+writeFileSync(join(LEVELS, '.fake-items.txt'), 'car:c1\ncar:c2\n');
+
+const built = spawnSync('cargo', ['build', '-q', '-p', 'heat3d-extractors', '--examples'], { cwd: NATIVE, stdio: 'inherit' });
+if (built.status !== 0) throw new Error('cargo build of the examples failed');
+const examples = join(process.env.CARGO_TARGET_DIR ?? join(NATIVE, 'target'), 'debug', 'examples');
+const fake = spawn(join(examples, `serve-fake${EXE}`), [SCRATCH], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HEAT3D_CONTENT_TEST_DELAY: '3' } });
+const managerPort = await new Promise((res, rej) => {
+  let out = '';
+  fake.stdout.on('data', (d) => {
+    out += d;
+    const m = /listening (\d+)/.exec(out);
+    if (m) res(Number(m[1]));
+  });
+  fake.once('exit', () => rej(new Error(`serve-fake ended: ${out}`)));
+});
+const MANAGER = `http://127.0.0.1:${managerPort}`;
+// The first-start welcome ("Which games do you play?") is another smoke test's: seen.
+await fetch(`${MANAGER}/__heat3d/extractors/plugins/welcome?done=1`, { method: 'POST' });
+let stopping = false;
+fake.once('exit', (code, signal) => stopping || console.log(`FAIL the manager stopped (${code ?? signal})`));
+
+const vite = spawn(process.execPath, [join(REPO, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+  cwd: REPO,
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let log = '';
+vite.stdout.on('data', (d) => (log += d));
+vite.stderr.on('data', (d) => (log += d));
+for (const until = Date.now() + 300_000; ; ) {
+  try {
+    if ((await fetch(URL_)).ok) break;
+  } catch {
+    // not up yet
+  }
+  if (Date.now() > until || vite.exitCode !== null) throw new Error(`dev server did not start:\n${log.slice(-2000)}`);
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const WAIT = 180_000;
+let game = null;
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.setDefaultTimeout(WAIT);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.route('**/__heat3d/extractors**', async (route) => {
+    const u = new URL(route.request().url());
+    try {
+      const res = await route.fetch({ url: MANAGER + u.pathname + u.search, timeout: 0 });
+      await route.fulfill({ response: res });
+    } catch {
+      await route.abort().catch(() => {});
+    }
+  });
+  const shot = async (name) => SHOTS && (await page.screenshot({ path: join(SHOTS, `${name}.png`) }));
+  const openPanel = async () => {
+    await page.goto(`${URL_}/`, { timeout: 300_000 });
+    const section = page.locator('.sidebar .section[data-section="extractors.title"]');
+    await section.waitFor({ timeout: WAIT });
+    if (!(await section.evaluate((el) => el.classList.contains('open')))) await section.locator(':scope > header').click();
+    // Each program on its own (the panel's advanced part), where the fake extractors are installed.
+    const advanced = section.locator('details.ext-advanced');
+    if (!(await advanced.evaluate((el) => el.open))) await advanced.locator('summary').click();
+    return section;
+  };
+  let section = await openPanel();
+  const card = page.locator('.cw-host');
+  const notice = (text) => card.locator('.cw-notice').filter({ hasText: text });
+  const lookNow = async () => {
+    const b = section.getByRole('button', { name: 'Look for new things now' });
+    await b.waitFor({ timeout: WAIT });
+    await page.waitForFunction(() => {
+      const el = [...document.querySelectorAll('.cw-bar button')].find((x) => x.textContent === 'Look for new things now');
+      return el && !el.disabled;
+    });
+    await b.click();
+  };
+
+  await step('install an extractor: the look runs by itself and adds what is new', async () => {
+    await section.locator('[data-extractor="heat3d-beta"]').getByRole('button', { name: 'Install' }).click();
+    await section.locator('[data-extractor="heat3d-beta"][data-status="installed"]').waitFor({ timeout: WAIT });
+    await notice('3 new things were added for Fake game by itself.').waitFor({ timeout: 90_000 });
+    expect(existsSync(join(LEVELS, 'fakegame', 'm1.glb')) && existsSync(join(LEVELS, 'fakegame', 'm2.glb')), 'the new maps were not extracted');
+    expect(existsSync(join(LEVELS, 'fakegame', 'catalog.json')), 'the new list was not made');
+    await shot('content-1-added');
+    await notice('added').getByRole('button', { name: 'OK' }).click();
+    await notice('added').waitFor({ state: 'detached' });
+  });
+
+  await step('setting off, a new map: "Extract now?" and the button extracts it', async () => {
+    await section.getByLabel('Extract new content automatically').uncheck();
+    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\n');
+    await lookNow();
+    await notice('New maps for Fake game: 1. Extract now?').waitFor();
+    expect(!existsSync(join(LEVELS, 'fakegame', 'm3.glb')), 'extracted without asking');
+    await section.locator('[data-new-content="heat3d-beta"]').getByText('1 new').waitFor();
+    await shot('content-2-new-map');
+    await notice('New maps').getByRole('button', { name: 'Extract now' }).click();
+    for (let i = 0; i < 600 && !existsSync(join(LEVELS, 'fakegame', 'm3.glb')); i++) await page.waitForTimeout(100);
+    expect(existsSync(join(LEVELS, 'fakegame', 'm3.glb')), 'Extract now did not extract it');
+    await card.locator('.cw-notice').filter({ hasText: 'New maps' }).waitFor({ state: 'detached', timeout: 60_000 });
+  });
+
+  await step('new cars: "Update the list" says it replaces a file and waits for the click', async () => {
+    await section.getByLabel('Extract new content automatically').check();
+    writeFileSync(join(LEVELS, '.fake-items.txt'), 'car:c1\ncar:c2\ncar:c3\ncar:c4\n');
+    await lookNow();
+    const n = notice('New cars for Fake game: 2');
+    await n.waitFor();
+    await n.getByText('This replaces files you already have.').waitFor();
+    expect(!readFileSync(join(LEVELS, 'fakegame', 'catalog.json'), 'utf8').includes('c3'), 'replaced without asking');
+    await shot('content-3-new-cars');
+    await n.getByRole('button', { name: 'Update the list' }).click();
+    for (let i = 0; i < 600 && !readFileSync(join(LEVELS, 'fakegame', 'catalog.json'), 'utf8').includes('c4'); i++) await page.waitForTimeout(100);
+    expect(readFileSync(join(LEVELS, 'fakegame', 'catalog.json'), 'utf8').includes('c4'), 'the list was not updated');
+    await card.locator('.cw-notice').filter({ hasText: 'New cars' }).waitFor({ state: 'detached', timeout: 60_000 });
+  });
+
+  await step('"Not now" puts a notice away, also after a reload', async () => {
+    await section.getByLabel('Extract new content automatically').uncheck();
+    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\n');
+    await lookNow();
+    await notice('New maps for Fake game: 1').getByRole('button', { name: 'Not now' }).click();
+    await card.waitFor({ state: 'detached' });
+    section = await openPanel();
+    await section.getByRole('button', { name: 'Look for new things now' }).waitFor();
+    await page.waitForTimeout(1500);
+    expect((await card.count()) === 0, 'the notice came back');
+  });
+
+  await step('the game running: the extractor is not even started', async () => {
+    copyFileSync(join(examples, `fake-extractor${EXE}`), join(GAME, `game${EXE}`));
+    game = spawn(join(GAME, `game${EXE}`), ['sleep', '120'], { stdio: 'ignore' });
+    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\nm5\n');
+    await lookNow();
+    await section.getByText('not looked at, the game was running').waitFor();
+    const s = JSON.parse(readFileSync(join(LEVELS, '.heat3d-status', 'heat3d-beta.json'), 'utf8'));
+    expect(!s.games[0].new_maps.includes('m5'), 'the extractor ran while the game did');
+    await shot('content-4-running');
+  });
+
+  await step('no page errors', async () => expect(!errors.length, errors.join('\n')));
+} finally {
+  stopping = true;
+  game?.kill();
+  await browser.close();
+  vite.kill();
+  fake.kill();
+}
+rmSync(SCRATCH, { recursive: true, force: true });
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);

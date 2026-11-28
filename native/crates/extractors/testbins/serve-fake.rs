@@ -43,8 +43,13 @@ async fn main() {
     std::fs::create_dir_all(dir.join("data").join("alpha-game")).unwrap();
     m.set_manifests(vec![fake::plugin("alpha", "Alpha Game", "heat3d-alpha", "{data}/alpha-game"), fake::plugin("beta", "Beta Game", "heat3d-beta", "{data}/no-beta-here")]);
     let (r, p) = (releases.clone(), program.clone());
+    let m = Arc::new(m);
+    // The look for new content (tools/smoke-content.mjs), when its smoke test asks for it.
+    if std::env::var_os("HEAT3D_CONTENT_TEST_DELAY").is_some() {
+        heat3d_extractors::content_watch::start(&m);
+    }
     let app = Router::new()
-        .nest_service("/__heat3d/extractors", router(Some(Arc::new(m)), Auth::Host))
+        .nest_service("/__heat3d/extractors", router(Some(m), Auth::Host))
         .route(
             "/__fake/publish",
             post(move |q: axum::extract::Query<std::collections::HashMap<String, String>>| {

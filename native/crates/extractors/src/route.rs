@@ -21,7 +21,11 @@
 //! - `POST /remove/{id}`, `POST /run/{id}`, `POST /check/{id}`.
 //! - `POST /status/{id}[?fresh=1]` the map status (`status --json`, kept until a fresh refresh
 //!   or an extract finishes); `POST /extract/{id}` with `{"game","new","changed","outdated","maps"}`
-//!   as JSON starts an extract (202); `POST /cancel/{id}` stops it.
+//!   as JSON starts an extract (202; `"content":["catalog"]` names content entries); `POST /cancel/{id}` stops it.
+//! - New content (`content_watch`, docs/extractors.md "New content"): `GET /content` its state
+//!   and notices; `POST /content/check[?id=<id>]` asks now (202); `POST /content/dismiss?key=&sig=`
+//!   puts a notice away until its set changes; `POST /content/settings?autoExtractNew=0|1` (also
+//!   taken by `POST /settings`).
 //!
 //! By game (the Games page, plugins.rs):
 //! - `GET /plugins` every plugin: found on this computer, installed, updates, maps, replay folders.
@@ -42,6 +46,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
+use crate::content_watch;
 use crate::manager::Manager;
 use crate::maps::ExtractRequest;
 
@@ -124,14 +129,22 @@ async fn update_all(State(m): State<M>, Query(q): Query<Only>) -> Response {
 #[serde(rename_all = "camelCase")]
 struct SettingsQuery {
     auto_update: Option<String>,
+    auto_extract_new: Option<String>,
 }
 
 async fn settings(State(m): State<M>, Query(q): Query<SettingsQuery>) -> Response {
-    let r = match q.auto_update.as_deref() {
+    let mut r = match q.auto_update.as_deref() {
         Some("1") => m.set_auto_update(true),
         Some("0") => m.set_auto_update(false),
         _ => Ok(()),
     };
+    if r.is_ok() {
+        r = match q.auto_extract_new.as_deref() {
+            Some("1") => content_watch::set_auto_extract(&m, true),
+            Some("0") => content_watch::set_auto_extract(&m, false),
+            _ => Ok(()),
+        };
+    }
     match r {
         Ok(()) => Json(m.state()).into_response(),
         Err(e) => refused(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -267,6 +280,50 @@ async fn plugin_welcome(State(m): State<M>, Query(q): Query<Done>) -> Response {
     }
 }
 
+async fn content(State(m): State<M>) -> Response {
+    Json(content_watch::state(&m)).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct One {
+    id: Option<String>,
+}
+
+async fn content_check(State(m): State<M>, Query(q): Query<One>) -> Response {
+    if q.id.as_ref().is_some_and(|id| m.installed(id).is_none()) {
+        return refused(StatusCode::NOT_FOUND, "that extractor is not installed".into());
+    }
+    if !content_watch::check_now(&m, q.id.map(|i| vec![i])) {
+        return refused(StatusCode::CONFLICT, "it is already looking for new content".into());
+    }
+    (StatusCode::ACCEPTED, Json(content_watch::state(&m))).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Dismiss {
+    key: String,
+    sig: String,
+}
+
+async fn content_dismiss(State(m): State<M>, Query(q): Query<Dismiss>) -> Response {
+    match content_watch::dismiss(&m, &q.key, &q.sig) {
+        Ok(()) => Json(content_watch::state(&m)).into_response(),
+        Err(e) => refused(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn content_settings(State(m): State<M>, Query(q): Query<SettingsQuery>) -> Response {
+    let r = match q.auto_extract_new.as_deref() {
+        Some("1") => content_watch::set_auto_extract(&m, true),
+        Some("0") => content_watch::set_auto_extract(&m, false),
+        _ => Ok(()),
+    };
+    match r {
+        Ok(()) => Json(content_watch::state(&m)).into_response(),
+        Err(e) => refused(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 async fn plugin_icon(State(m): State<M>, Path(pid): Path<String>) -> Response {
     match m.plugin_icon(&pid) {
         Some(b) => ([(header::CONTENT_TYPE, "image/png")], b).into_response(),
@@ -302,6 +359,10 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/plugins/remove/{pid}", post(plugin_remove))
             .route("/plugins/welcome", post(plugin_welcome))
             .route("/plugins/icon/{pid}", get(plugin_icon))
+            .route("/content", get(content))
+            .route("/content/check", post(content_check))
+            .route("/content/dismiss", post(content_dismiss))
+            .route("/content/settings", post(content_settings))
             .with_state(m),
         None => Router::new().fallback(unavailable),
     };

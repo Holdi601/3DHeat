@@ -26,6 +26,9 @@ pub struct MapLine {
     /// `new`, `changed`, `outdated`, `current`, `missing`.
     pub state: String,
     pub extracted_version: Option<String>,
+    /// Content that is not a map (`catalog`, `models`, `cars`, ...; `map` for a map).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
@@ -45,6 +48,9 @@ pub struct Game {
     pub build: Option<String>,
     pub maps: Vec<MapLine>,
     pub counts: Counts,
+    /// Content beside the maps (a catalogue, a model pack), by the same states; tools before the
+    /// content kit list none.
+    pub content: Vec<MapLine>,
 }
 
 /// What `status --json` said (or why it said nothing), and when (seconds since 1970).
@@ -97,9 +103,28 @@ pub fn parse_status(stdout: &[u8]) -> Status {
                 .filter_map(|m| {
                     let state = s(m, "state", 16).filter(|x| STATES.contains(&x.as_str()))?;
                     let id = s(m, "id", 200).filter(|k| key_ok(k))?;
-                    Some(MapLine { title: s(m, "title", 200).unwrap_or_else(|| id.clone()), id, state, extracted_version: s(m, "extracted_version", 64) })
+                    Some(MapLine { title: s(m, "title", 200).unwrap_or_else(|| id.clone()), id, state, extracted_version: s(m, "extracted_version", 64), kind: None })
                 })
                 .take(MAX_MAPS.saturating_sub(total))
+                .collect();
+            let content: Vec<MapLine> = g
+                .get("content")
+                .and_then(Value::as_array)
+                .map(|m| m.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .take(256)
+                .filter_map(|m| {
+                    let state = s(m, "state", 16).filter(|x| STATES.contains(&x.as_str()))?;
+                    let id = s(m, "id", 200).filter(|k| key_ok(k) && !k.contains(':'))?;
+                    Some(MapLine {
+                        title: s(m, "title", 200).unwrap_or_else(|| id.clone()),
+                        id,
+                        state,
+                        extracted_version: s(m, "extracted_version", 64),
+                        kind: s(m, "kind", 32),
+                    })
+                })
                 .collect();
             total += maps.len();
             let mut counts = Counts::default();
@@ -130,6 +155,7 @@ pub fn parse_status(stdout: &[u8]) -> Status {
                 build: s(g, "build", 100),
                 maps,
                 counts,
+                content,
             })
         })
         .collect();
@@ -137,6 +163,7 @@ pub fn parse_status(stdout: &[u8]) -> Status {
 }
 
 /// Which maps to extract: those of some states, or named ones; of one game, or every game.
+/// `content` names content entries (`catalog`, ...), extracted as `content:<id>`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ExtractRequest {
@@ -145,6 +172,7 @@ pub struct ExtractRequest {
     pub changed: bool,
     pub outdated: bool,
     pub maps: Vec<String>,
+    pub content: Vec<String>,
 }
 
 /// The command line for an extract, every game key and map id one the last status listed.
@@ -167,6 +195,12 @@ pub fn extract_args(req: &ExtractRequest, status: &Status) -> Result<Vec<String>
             return Err("a map the extractor's status does not list".into());
         }
         args.push(m.clone());
+    }
+    for c in &req.content {
+        if !key_ok(c) || c.contains(':') || !games.iter().any(|g| g.content.iter().any(|x| &x.id == c)) {
+            return Err("content the extractor's status does not list".into());
+        }
+        args.push(format!("content:{c}"));
     }
     if args.len() == 1 + 2 * usize::from(req.game.is_some()) {
         return Err("nothing chosen to extract".into());
@@ -242,7 +276,12 @@ impl Manager {
     }
 
     async fn run_status(&self, id: &str) -> Status {
-        let (_, c) = match self.command(id) {
+        self.run_status_as(id, false).await
+    }
+
+    /// `status --json` now, at low priority with `low` (the unattended content check).
+    pub(crate) async fn run_status_as(&self, id: &str, low: bool) -> Status {
+        let (_, c) = match self.command_as(id, low) {
             Ok(c) => c,
             Err(e) => return failed(&e),
         };
@@ -260,8 +299,9 @@ impl Manager {
         s
     }
 
+    /// Whether the extractor is extracting, or the content check runs it (either way, it is busy).
     pub(crate) fn extracting(&self, id: &str) -> bool {
-        self.inner.lock().unwrap().extracts.get(id).is_some_and(|x| x.running)
+        self.inner.lock().unwrap().extracts.get(id).is_some_and(|x| x.running) || self.watch.checking(id)
     }
 
     /// Starts extracting maps in the background; the state follows it map by map.
@@ -314,6 +354,8 @@ impl Manager {
             // The counts after the extract, taken before it is said to be over: whoever follows the
             // extract (the panel) reads the new counts with its end.
             m.map_status(&id, true).await;
+            // Its notices follow what was extracted (looked at again once the extract is over).
+            crate::content_watch::after_extract(&m, &id);
             {
                 let mut inner = m.inner.lock().unwrap();
                 if let Some(x) = inner.extracts.get_mut(&id) {
@@ -371,6 +413,13 @@ mod tests {
         assert!(extract_args(&r(None, false, &["--all"]), &s).is_err());
         assert!(extract_args(&r(None, false, &["zzz"]), &s).is_err());
         assert!(extract_args(&r(Some("other"), true, &[]), &s).is_err());
+        let with = parse_status(br#"{"games":[{"game":"g","label":"G","found":true,"maps":[],
+            "content":[{"id":"catalog","kind":"catalog","title":"Vehicles","state":"changed"},{"id":"x:y","state":"new"}]}]}"#);
+        assert_eq!(with.games[0].content.len(), 1, "an id with a colon is dropped");
+        let c = |ids: &[&str]| ExtractRequest { game: Some("g".into()), content: ids.iter().map(|m| m.to_string()).collect(), ..Default::default() };
+        assert_eq!(extract_args(&c(&["catalog"]), &with).unwrap(), ["extract", "--game", "g", "content:catalog", "--progress-json"]);
+        assert!(extract_args(&c(&["models"]), &with).is_err(), "only listed content");
+        assert!(extract_args(&c(&["catalog"]), &s).is_err(), "a status without content");
     }
 
     #[test]

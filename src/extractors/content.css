@@ -1,0 +1,128 @@
+/* New content: the card over the 3D view, the Library's line, the Extractors panel's bar (ContentNotices.tsx). */
+
+.cw-host {
+  position: absolute;
+  right: 16px;
+  bottom: 64px;
+  z-index: var(--z-popover);
+  width: min(380px, calc(100% - 32px));
+  padding: var(--sp-3);
+  border-radius: var(--r-md, 10px);
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-2);
+  animation: pop-in var(--motion-base) var(--motion-ease);
+}
+
+.cw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.cw-close {
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
+.cw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.cw-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--sp-2);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  font-size: var(--fs-sm);
+}
+
+.cw-notice.replaces {
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.cw-notice.added {
+  background: color-mix(in srgb, var(--good) 8%, transparent);
+  border-color: color-mix(in srgb, var(--good) 30%, transparent);
+}
+
+.cw-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cw-warn {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+
+.cw-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.cw-busy {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.cw-more {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.cw-inbox {
+  position: relative;
+}
+
+.cw-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: var(--z-popover);
+  width: min(380px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--sp-3);
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-2);
+}
+
+.cw-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--sp-2);
+}
+
+.cw-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.cw-badge {
+  align-self: center;
+}

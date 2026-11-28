@@ -1,0 +1,1243 @@
+//! New content: the regular check of every installed extractor for new maps,
+//! courses, vehicles, weapons and the like in the user's games
+//! (docs/extractors.md, "New content").
+//!
+//! On start (after a short delay, unless a check ran in the last half hour) and
+//! every 6 hours after (or what a plugin's manifest asks, `newContent.everyHours`),
+//! each installed extractor is asked, at low priority and without a window:
+//!
+//! - `check-new --json [--auto-extract] [--game KEY]`, the kit's unattended
+//!   check (tools/extractor-kit), with `--auto-extract` while the setting
+//!   "Extract new content automatically" is on (`Settings::auto_extract_new`,
+//!   on by default). It only adds: what would replace files is listed in
+//!   `replace_maps` / `replace_content` and waits for the user's click. The
+//!   result is the tool's status file, `<levels>/.heat3d-status/<id>.json`.
+//! - a tool from before that verb (its `--help` does not name it): `status --json`,
+//!   nothing extracted.
+//!
+//! Before a tool is even started, each of its games is looked at, cheaply: is a
+//! program running from the game's folder (the folder its last `--check --json`
+//! named) or one the plugin's manifest names (`detect.processes`), or is the game
+//! updating (Steam's app manifest, or a file of the install written in the last
+//! ten minutes)? Such a game is left out (`--game` for the others); if all are,
+//! the tool is not started and is looked at again in half an hour.
+//!
+//! The tools come from the pinned index (what the manager installed); their
+//! plugin's manifest (built in, or the installed release's own `plugin.json`,
+//! as plugins.rs reads them) adds the game's process names and its interval,
+//! or says the program is a `legacy` one whose work its plugin's main program
+//! does now (then it is not asked).
+//!
+//! What it keeps, `<data>/extractors/content.json`: when each tool was asked, how,
+//! and which notices the user put away (one per set: a new set shows again). Two
+//! 3DHeat windows share it, and a lock file lets only one of them check at a time.
+//!
+//! Served by `route` as `GET /content`, `POST /content/check[?id=]`,
+//! `POST /content/dismiss?key=&sig=`, `POST /content/settings?autoExtractNew=0|1`.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use crate::manager::{Check, Manager};
+use crate::maps::Status;
+
+/// Where the tools write their status files, under the levels folder.
+pub const STATUS_DIR: &str = ".heat3d-status";
+pub const STATUS_FORMAT: &str = "3dheat-content-status";
+/// What the state answers with.
+pub const STATE_FORMAT: &str = "3dheat-content-state";
+const SAVED_FORMAT: &str = "3dheat-content-watch";
+
+const HOUR: u64 = 3600;
+/// A game's install counts as updating while one of its top files is younger than this.
+const RECENT_WRITE: u64 = 600;
+const MAX_STATUS_FILE: u64 = 8 << 20;
+const MAX_IDS: usize = 5000;
+const MAX_HELP_OUT: usize = 64 << 10;
+/// How long `check-new` may take: a plain look, and one that extracts what is new.
+const LOOK_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+const EXTRACT_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn clip(s: &str, n: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(n).collect()
+}
+
+/// A game key, map or content id as a tool names it: plain, and never taken for an option.
+fn key_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 200 && !s.starts_with('-') && !s.chars().any(char::is_control)
+}
+
+// ------------------------------------------------------------------ the schedule
+
+/// When the tools are asked. Times are seconds since 1970 (`now` is given, so a test runs a fake clock).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Schedule {
+    /// After the app starts, how long it waits before the first round (the app's own start goes first).
+    pub first_delay: u64,
+    /// The interval of a tool whose manifest names none.
+    pub every: u64,
+    /// On start, a tool asked less than this long ago is not asked again (another window just did).
+    pub start_gap: u64,
+    /// A tool skipped (its game running or updating, the tool busy) is asked again after this.
+    pub retry: u64,
+}
+
+impl Default for Schedule {
+    fn default() -> Schedule {
+        Schedule { first_delay: 90, every: 6 * HOUR, start_gap: HOUR / 2, retry: HOUR / 2 }
+    }
+}
+
+/// When a tool was last asked, as the schedule needs it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Last {
+    pub at: Option<u64>,
+    /// It was skipped then (asked again after `retry`).
+    pub skipped: bool,
+}
+
+impl Schedule {
+    /// When the tool is next due: `started` is when this app started watching, `every` the tool's interval.
+    pub fn due_at(&self, started: u64, last: Last, every: u64) -> u64 {
+        let first = started + self.first_delay;
+        let Some(at) = last.at else { return first };
+        let wait = if last.skipped { self.retry.min(every) } else { every };
+        let regular = at.saturating_add(wait);
+        // Asked before this app started: due on start unless that was only just now.
+        let on_start = if at < started { at.saturating_add(self.start_gap).max(first) } else { regular };
+        regular.min(on_start).max(first)
+    }
+
+    /// Whether the tool is due at `now`.
+    pub fn due(&self, started: u64, now: u64, last: Last, every: u64) -> bool {
+        // A last time well ahead of the clock (the clock was set back): due now.
+        if last.at.is_some_and(|at| at > now + HOUR) {
+            return now >= started + self.first_delay;
+        }
+        now >= self.due_at(started, last, every)
+    }
+
+    /// How long to sleep before looking again: until the first tool is due, at least 30 s and
+    /// at most 10 minutes (a machine that slept wakes up with the wall clock ahead).
+    pub fn sleep_for(&self, started: u64, now: u64, tools: &[(Last, u64)]) -> u64 {
+        let next = tools.iter().map(|(l, e)| self.due_at(started, *l, *e)).min().unwrap_or(now + 600);
+        next.saturating_sub(now).clamp(30, 600)
+    }
+}
+
+// ------------------------------------------------------------------ plugins and verbs
+
+/// How a tool is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Verb {
+    /// `check-new --json`: the kit's unattended check, which may extract what is new.
+    CheckNew,
+    /// `status --json`: a tool from before `check-new`; nothing is extracted.
+    Status,
+}
+
+/// What a tool's `--help` says it answers to.
+pub fn verb_from_help(stdout: &[u8]) -> Option<Verb> {
+    let t = String::from_utf8_lossy(stdout);
+    if t.lines().any(|l| l.split_whitespace().any(|w| w == "check-new")) {
+        Some(Verb::CheckNew)
+    } else if t.lines().any(|l| l.contains("status --json") || l.split_whitespace().nth(1) == Some("status")) {
+        Some(Verb::Status)
+    } else {
+        None
+    }
+}
+
+/// What a plugin's manifest says about the regular check of one of its programs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PluginInfo {
+    pub name: Option<String>,
+    /// A legacy program its plugin's main program took the work over from: not asked.
+    pub legacy: bool,
+    /// Nothing to look for: neither `newContent` nor maps, a catalogue or models.
+    pub nothing: bool,
+    pub every_hours: Option<u64>,
+    /// The game's process names (lower case), for "only while the game is closed".
+    pub processes: Vec<String>,
+}
+
+/// The regular check's view of `man` for its program `id`; `needed`: the programs the plugin needs now.
+pub fn plugin_info(man: &heat3d_plugins::Manifest, id: &str, needed: &[String]) -> Option<PluginInfo> {
+    let prog = man.program(id)?;
+    let caps = &man.capabilities;
+    Some(PluginInfo {
+        name: Some(clip(&man.name, 100)),
+        legacy: prog.legacy && !needed.iter().any(|n| n == id),
+        nothing: man.new_content.is_none() && caps.maps.is_none() && caps.catalogue.is_none() && caps.models.is_none(),
+        every_hours: man.new_content.as_ref().map(|n| u64::from(n.every_hours).clamp(1, 24 * 7)),
+        processes: man.detect.processes.iter().filter(|p| !p.is_empty() && p.len() <= 200 && !p.contains(['/', '\\'])).take(64).map(|p| p.to_lowercase()).collect(),
+    })
+}
+
+// ------------------------------------------------------------------ is the game running or updating?
+
+/// The programs running on this machine: their exe paths and file names (lower case).
+#[derive(Clone, Debug, Default)]
+pub struct Procs {
+    pub exes: Vec<PathBuf>,
+    pub names: Vec<String>,
+}
+
+/// The programs running now, by their exe paths (`procs`: nothing but which programs run is read).
+pub fn processes() -> Procs {
+    let exes = crate::procs::exe_paths();
+    let names = exes.iter().filter_map(|e| e.file_name()).map(|n| n.to_string_lossy().to_lowercase()).collect();
+    Procs { exes, names }
+}
+
+fn norm(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    let s = s.strip_prefix("//?/").unwrap_or(&s).trim_end_matches('/').to_string();
+    if cfg!(windows) {
+        s.to_lowercase()
+    } else {
+        s
+    }
+}
+
+/// Whether `exe` sits in the folder `root` (or below it).
+pub fn under(exe: &Path, root: &Path) -> bool {
+    let (e, r) = (norm(exe), norm(root));
+    !r.is_empty() && (e == r || e.starts_with(&format!("{r}/")))
+}
+
+/// The game folders a `--check --json` found: its `game:<key>` lines that are ok name the folder.
+pub fn installs_of(check: &Check) -> Vec<(String, PathBuf)> {
+    check
+        .checks
+        .iter()
+        .filter(|c| c.ok)
+        .filter_map(|c| {
+            let key = c.id.strip_prefix("game:")?;
+            let p = PathBuf::from(c.detail.trim());
+            (key_ok(key) && p.is_absolute()).then(|| (key.to_string(), p))
+        })
+        .collect()
+}
+
+/// A Steam game updating: its app manifest's `StateFlags` is not 4 (fully installed), or a download of it waits.
+fn steam_updating(install: &Path) -> bool {
+    let Some(dir) = install.ancestors().find(|d| {
+        d.parent().is_some_and(|c| c.file_name().is_some_and(|n| n.eq_ignore_ascii_case("common")))
+            && d.parent().and_then(Path::parent).is_some_and(|s| s.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steamapps")))
+    }) else {
+        return false;
+    };
+    let (Some(name), Some(apps)) = (dir.file_name().map(|n| n.to_string_lossy().to_lowercase()), dir.parent().and_then(Path::parent)) else { return false };
+    let Ok(list) = std::fs::read_dir(apps) else { return false };
+    for f in list.flatten().take(2000) {
+        let n = f.file_name().to_string_lossy().to_string();
+        let Some(appid) = n.strip_prefix("appmanifest_").and_then(|r| r.strip_suffix(".acf")) else { continue };
+        let Ok(text) = std::fs::read_to_string(f.path()) else { continue };
+        let field = |k: &str| {
+            text.lines().find_map(|l| {
+                let mut parts = l.split('"').filter(|p| !p.trim().is_empty());
+                (parts.next()?.eq_ignore_ascii_case(k)).then(|| parts.next().map(str::to_string)).flatten()
+            })
+        };
+        if field("installdir").is_some_and(|d| d.to_lowercase() == name) {
+            return field("StateFlags").is_some_and(|s| s.trim() != "4") || apps.join("downloading").join(appid).exists();
+        }
+    }
+    false
+}
+
+/// A file or folder at the top of the install written in the last `within` seconds.
+fn recently_written(install: &Path, now: SystemTime, within: u64) -> bool {
+    let Ok(list) = std::fs::read_dir(install) else { return false };
+    let limit = now.checked_sub(Duration::from_secs(within)).unwrap_or(UNIX_EPOCH);
+    list.flatten().take(5000).any(|e| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t > limit))
+}
+
+/// Why a game is left alone now: `running` (a program runs from its folder, or one of the
+/// plugin's process names), `updating` (Steam says so, or its files were just written), else none.
+pub fn game_busy(install: &Path, procs: &Procs, names: &[String], at: SystemTime) -> Option<&'static str> {
+    let me = std::env::current_exe().ok();
+    if procs.exes.iter().any(|e| under(e, install) && me.as_deref().is_none_or(|m| norm(m) != norm(e))) || procs.names.iter().any(|n| names.contains(n)) {
+        return Some("running");
+    }
+    if steam_updating(install) || recently_written(install, at, RECENT_WRITE) {
+        return Some("updating");
+    }
+    None
+}
+
+// ------------------------------------------------------------------ results
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Failed {
+    pub id: String,
+    pub detail: String,
+}
+
+/// One game of a tool's status file (or of its `status --json`, for an older tool).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContent {
+    pub game: String,
+    pub label: String,
+    pub found: bool,
+    pub build: Option<String>,
+    pub build_changed: bool,
+    /// `running` or `updating`: not looked at this time.
+    pub skipped: Option<String>,
+    /// Maps (or courses) never extracted: adding them replaces nothing.
+    pub new_maps: Vec<String>,
+    /// Maps extracted before whose game files changed: extracting them again replaces files.
+    pub replace_maps: Vec<String>,
+    /// Content entries (`catalog`, `models`, ...) never extracted, and those that would be replaced.
+    pub new_content: Vec<String>,
+    pub replace_content: Vec<String>,
+    /// Items the install holds that the extracted catalogue lacks, by kind (`vehicle`, `weapon`, ...;
+    /// at most 50 a kind), and how many in all.
+    pub new_items: BTreeMap<String, Vec<String>>,
+    pub new_item_count: u64,
+    /// What the check extracted by itself (new only), and what failed.
+    pub auto_extracted: Vec<String>,
+    pub failed: Vec<Failed>,
+}
+
+/// What one tool found, as the last check left it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolContent {
+    pub tool: String,
+    pub tool_version: Option<String>,
+    /// When the tool wrote it (ISO 8601, as the tool wrote it).
+    pub at: Option<String>,
+    pub games: Vec<GameContent>,
+}
+
+fn ids(v: Option<&Value>, prefix: Option<&str>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(|s| clip(s, 200))
+                .filter_map(|s| match prefix {
+                    Some(p) => s.strip_prefix(p).map(str::to_string),
+                    None => Some(s),
+                })
+                .filter(|s| key_ok(s))
+                .take(MAX_IDS)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Reads a status file (`<levels>/.heat3d-status/<tool>.json`) of the tool `tool`.
+pub fn parse_status_file(bytes: &[u8], tool: &str) -> Result<ToolContent, String> {
+    let v: Value = serde_json::from_slice(bytes).map_err(|_| "the status file is not readable".to_string())?;
+    if v.get("format").and_then(Value::as_str) != Some(STATUS_FORMAT) || v.get("version").and_then(Value::as_u64) != Some(1) {
+        return Err("not a version 1 status file".into());
+    }
+    if v.get("tool").and_then(Value::as_str) != Some(tool) {
+        return Err("the status file is another tool's".into());
+    }
+    let s = |v: &Value, k: &str, n: usize| v.get(k).and_then(Value::as_str).map(|x| clip(x, n));
+    let games = v
+        .get("games")
+        .and_then(Value::as_array)
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .take(64)
+        .filter_map(|g| {
+            let game = s(g, "game", 200).filter(|k| key_ok(k))?;
+            let items = g.get("items");
+            let new_items: BTreeMap<String, Vec<String>> = items
+                .and_then(|i| i.get("new"))
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .take(32)
+                        .filter(|(k, _)| key_ok(k) && k.len() <= 40)
+                        .map(|(k, v)| (k.clone(), ids(Some(v), None).into_iter().take(50).collect::<Vec<_>>()))
+                        .filter(|(_, v)| !v.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let listed: u64 = new_items.values().map(|v| v.len() as u64).sum();
+            let failed = g
+                .get("failed")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().take(200).map(|f| Failed { id: s(f, "id", 200).unwrap_or_default(), detail: s(f, "detail", 600).unwrap_or_default() }).collect())
+                .unwrap_or_default();
+            Some(GameContent {
+                label: s(g, "label", 200).unwrap_or_else(|| game.clone()),
+                game,
+                found: g.get("found").and_then(Value::as_bool).unwrap_or(false),
+                build: g.get("build").and_then(|b| b.as_str().map(|x| clip(x, 100)).or_else(|| b.as_u64().map(|n| n.to_string()))),
+                build_changed: g.get("build_changed").and_then(Value::as_bool).unwrap_or(false),
+                skipped: s(g, "skipped", 16).filter(|x| x == "running" || x == "updating"),
+                new_maps: ids(g.get("new_maps"), None),
+                replace_maps: ids(g.get("replace_maps"), None),
+                new_content: ids(g.get("new_content"), Some("content:")),
+                replace_content: ids(g.get("replace_content"), Some("content:")),
+                new_item_count: items.and_then(|i| i.get("new_count")).and_then(Value::as_u64).unwrap_or(listed).max(listed),
+                new_items,
+                auto_extracted: ids(g.get("auto_extracted"), None),
+                failed,
+            })
+        })
+        .collect();
+    Ok(ToolContent { tool: tool.into(), tool_version: s(&v, "toolVersion", 64), at: s(&v, "at", 40), games })
+}
+
+/// What an older tool's `status --json` says, in the same form (it extracts nothing by itself).
+pub fn from_map_status(tool: &str, s: &Status) -> ToolContent {
+    let games = s
+        .games
+        .iter()
+        .map(|g| {
+            let of = |list: &[crate::maps::MapLine], states: &[&str]| list.iter().filter(|m| states.contains(&m.state.as_str())).map(|m| m.id.clone()).collect::<Vec<_>>();
+            GameContent {
+                game: g.game.clone(),
+                label: g.label.clone(),
+                found: g.found,
+                build: g.build.clone(),
+                new_maps: of(&g.maps, &["new"]),
+                replace_maps: of(&g.maps, &["changed", "outdated"]),
+                new_content: of(&g.content, &["new"]),
+                replace_content: of(&g.content, &["changed", "outdated"]),
+                ..Default::default()
+            }
+        })
+        .collect();
+    ToolContent { tool: tool.into(), tool_version: s.version.clone(), at: None, games }
+}
+
+// ------------------------------------------------------------------ notices
+
+/// One thing to tell the user: what is new in a game, and what a click does.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    /// `<tool>:<game>:<kind>`; with `sig`, what "Not now" puts away.
+    pub key: String,
+    pub tool: String,
+    pub game: String,
+    pub label: String,
+    /// `maps` (new maps or courses), `content` (a new catalogue or model pack), `items` (new
+    /// vehicles, weapons ... in the install), `replace` (extracted ones whose game files
+    /// changed), `added` (what the check extracted by itself).
+    pub kind: &'static str,
+    pub count: u64,
+    /// A few of the ids (the first 12), for the list under the line.
+    pub ids: Vec<String>,
+    /// The kinds of new items (`vehicle`, `weapon`, ...).
+    pub item_kinds: Vec<String>,
+    /// The click replaces files: it needs the user's own "Update" button.
+    pub replaces: bool,
+    /// The extract to start (`POST /extract/<tool>` with this as the body), or none for a notice that only tells.
+    pub action: Option<Value>,
+    pub sig: String,
+}
+
+fn sig(parts: &[&str], list: &[String]) -> String {
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update(p.as_bytes());
+        h.update([0]);
+    }
+    let mut l: Vec<&String> = list.iter().collect();
+    l.sort();
+    for x in l {
+        h.update(x.as_bytes());
+        h.update([0]);
+    }
+    crate::verify::hex(&h.finalize())[..16].to_string()
+}
+
+/// The notices of one tool's result, without those the user put away (`seen`: key -> sig).
+pub fn notices(c: &ToolContent, seen: &BTreeMap<String, String>) -> Vec<Notice> {
+    let mut out = vec![];
+    for g in c.games.iter().filter(|g| g.found) {
+        let mut push = |kind: &'static str, count: usize, list: &[String], item_kinds: Vec<String>, replaces: bool, action: Option<Value>, salt: &str| {
+            if count == 0 {
+                return;
+            }
+            let key = format!("{}:{}:{kind}", c.tool, g.game);
+            let sig = sig(&[kind, &count.to_string(), salt], list);
+            if seen.get(&key) == Some(&sig) {
+                return;
+            }
+            out.push(Notice {
+                key,
+                tool: c.tool.clone(),
+                game: g.game.clone(),
+                label: g.label.clone(),
+                kind,
+                count: count as u64,
+                ids: list.iter().take(12).cloned().collect(),
+                item_kinds,
+                replaces,
+                action,
+                sig,
+            });
+        };
+        push("maps", g.new_maps.len(), &g.new_maps, vec![], false, Some(json!({ "game": g.game, "new": true })), "");
+        push("content", g.new_content.len(), &g.new_content, vec![], false, Some(json!({ "game": g.game, "content": g.new_content })), "");
+        // New vehicles, weapons ... reach the catalogue by extracting it again (that replaces it).
+        let items: Vec<String> = g.new_items.values().flatten().cloned().collect();
+        let item_action = (!g.replace_content.is_empty()).then(|| json!({ "game": g.game, "content": g.replace_content }));
+        let items_take_content = item_action.is_some() && g.new_item_count > 0;
+        push("items", g.new_item_count as usize, &items, g.new_items.keys().cloned().collect(), item_action.is_some(), item_action, "");
+        let content = if items_take_content { vec![] } else { g.replace_content.clone() };
+        let replace: Vec<String> = g.replace_maps.iter().chain(content.iter()).cloned().collect();
+        push("replace", replace.len(), &replace, vec![], true, Some(json!({ "game": g.game, "maps": g.replace_maps, "content": content })), "");
+        push("added", g.auto_extracted.len(), &g.auto_extracted, vec![], false, None, c.at.as_deref().unwrap_or(""));
+    }
+    out
+}
+
+// ------------------------------------------------------------------ what is kept
+
+/// A run skipped for a while only (its game ran or updated, the tool was in use): asked again soon.
+fn retry(r: &ToolRun) -> bool {
+    matches!(r.skipped.as_deref(), Some("running" | "updating" | "busy"))
+}
+
+fn last_of(r: Option<&ToolRun>) -> Last {
+    Last { at: r.map(|r| r.at), skipped: r.is_some_and(retry) }
+}
+
+/// How one tool was last asked.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolRun {
+    pub at: u64,
+    pub verb: Option<Verb>,
+    /// `running` / `updating` (its games), `busy` (the tool was in use), `notFound` (no game found),
+    /// `nothing` (it has nothing to look for).
+    pub skipped: Option<String>,
+    pub error: Option<String>,
+    /// An older tool's result (it writes no status file).
+    pub fallback: Option<ToolContent>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+struct Saved {
+    format: String,
+    #[serde(default)]
+    tools: BTreeMap<String, ToolRun>,
+    /// Notices put away: key -> the set's sig.
+    #[serde(default)]
+    seen: BTreeMap<String, String>,
+    #[serde(default)]
+    last_round: Option<u64>,
+}
+
+impl Saved {
+    fn load(file: &Path) -> Saved {
+        let s: Saved = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if s.format == SAVED_FORMAT {
+            s
+        } else {
+            Saved::default()
+        }
+    }
+
+    /// Takes in what another window wrote: the newer run of each tool, every notice put away.
+    fn merge(&mut self, other: Saved) {
+        for (id, r) in other.tools {
+            if self.tools.get(&id).is_none_or(|mine| r.at > mine.at) {
+                self.tools.insert(id, r);
+            }
+        }
+        for (k, v) in other.seen {
+            self.seen.entry(k).or_insert(v);
+        }
+        self.last_round = self.last_round.max(other.last_round);
+    }
+}
+
+#[derive(Default)]
+struct WatchInner {
+    saved: Saved,
+    /// The tools being asked now.
+    checking: BTreeSet<String>,
+    /// Per installed version, how the tool is asked (from its `--help`).
+    verbs: HashMap<(String, String), Option<Verb>>,
+    round: bool,
+    /// Looks asked for after an extract, not begun yet (the state says "looking" meanwhile).
+    pending: usize,
+}
+
+/// The watch's state, one per manager.
+pub struct Watch {
+    file: PathBuf,
+    lock: PathBuf,
+    started: AtomicBool,
+    since: u64,
+    pub schedule: Schedule,
+    inner: Mutex<WatchInner>,
+    wake: tokio::sync::Notify,
+}
+
+impl Watch {
+    /// The watch over `<dir>` (= `<data>/extractors`), with what it kept there.
+    pub fn load(dir: &Path) -> Watch {
+        let file = dir.join("content.json");
+        let saved = Saved::load(&file);
+        #[allow(unused_mut)]
+        let mut schedule = Schedule::default();
+        // Debug builds only (the smoke test, tools/smoke-content.mjs): a shorter wait after the start.
+        #[cfg(debug_assertions)]
+        if let Some(s) = std::env::var("HEAT3D_CONTENT_TEST_DELAY").ok().and_then(|v| v.parse().ok()) {
+            schedule.first_delay = s;
+        }
+        Watch {
+            lock: dir.join("content-watch.lock"),
+            file,
+            started: AtomicBool::new(false),
+            since: now(),
+            schedule,
+            inner: Mutex::new(WatchInner { saved, ..Default::default() }),
+            wake: tokio::sync::Notify::new(),
+        }
+    }
+
+    /// Something changed what is installed: the regular check looks again now (a new tool is due).
+    pub fn wake(&self) {
+        self.wake.notify_one();
+    }
+
+    /// Whether the check is asking the tool now.
+    pub fn checking(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().checking.contains(id)
+    }
+
+    fn save(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.saved.merge(Saved::load(&self.file));
+        inner.saved.format = SAVED_FORMAT.into();
+        let tmp = self.file.with_extension(format!("json.{}.tmp", std::process::id()));
+        if let Ok(text) = serde_json::to_vec_pretty(&inner.saved) {
+            let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
+            if std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &self.file)).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+
+    fn reload(&self) {
+        let other = Saved::load(&self.file);
+        self.inner.lock().unwrap().saved.merge(other);
+    }
+}
+
+// ------------------------------------------------------------------ the tools
+
+/// An installed tool, as the check asks it.
+#[derive(Clone, Debug)]
+struct Tool {
+    id: String,
+    version: String,
+    plugin: Option<PluginInfo>,
+}
+
+impl Tool {
+    fn every(&self, s: &Schedule) -> u64 {
+        self.plugin.as_ref().and_then(|p| p.every_hours).map(|h| h * HOUR).unwrap_or(s.every)
+    }
+}
+
+fn tools(m: &Manager) -> Vec<Tool> {
+    // The plugins' manifests (built in, or an installed release's own: plugins.rs).
+    let manifests = m.manifests();
+    m.cfg
+        .index
+        .entries
+        .iter()
+        .filter_map(|e| {
+            let version = m.installed(&e.id)?;
+            let plugin = manifests.iter().find(|p| p.program(&e.id).is_some()).and_then(|p| plugin_info(p, &e.id, &m.needed(p)));
+            Some(Tool { id: e.id.clone(), version, plugin })
+        })
+        .collect()
+}
+
+fn status_path(m: &Manager, id: &str) -> PathBuf {
+    m.cfg.levels.join(STATUS_DIR).join(format!("{id}.json"))
+}
+
+/// The tool's status file, if it wrote one.
+fn read_status_file(m: &Manager, id: &str) -> Option<Result<ToolContent, String>> {
+    let p = status_path(m, id);
+    let meta = std::fs::metadata(&p).ok()?;
+    if meta.len() > MAX_STATUS_FILE {
+        return Some(Err("the status file is too large".into()));
+    }
+    Some(std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| parse_status_file(&b, id)))
+}
+
+async fn output(c: std::process::Command, timeout: Duration, limit: usize) -> Result<(bool, Vec<u8>), String> {
+    let mut c = tokio::process::Command::from(c);
+    c.env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+    match tokio::time::timeout(timeout, c.output()).await {
+        Err(_) => Err("it took too long".into()),
+        Ok(Err(e)) => Err(format!("could not start it: {e}")),
+        Ok(Ok(o)) => Ok((o.status.success(), o.stdout[..o.stdout.len().min(limit)].to_vec())),
+    }
+}
+
+async fn verb_of(m: &Manager, t: &Tool) -> Option<Verb> {
+    let key = (t.id.clone(), t.version.clone());
+    if let Some(v) = m.watch.inner.lock().unwrap().verbs.get(&key) {
+        return *v;
+    }
+    let verb = match m.command_as(&t.id, true) {
+        Ok((_, mut c)) => {
+            c.arg("--help");
+            match output(c, Duration::from_secs(60), MAX_HELP_OUT).await {
+                Ok((_, out)) => verb_from_help(&out),
+                Err(_) => return None, // not kept: asked again next time
+            }
+        }
+        Err(_) => return None,
+    };
+    m.watch.inner.lock().unwrap().verbs.insert(key, verb);
+    verb
+}
+
+/// Asks one tool. `auto`: with `--auto-extract` (the setting, for a check-new tool).
+async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
+    let mut run = ToolRun { at: now(), ..Default::default() };
+    let skip = |mut r: ToolRun, why: &str| {
+        r.skipped = Some(why.into());
+        r
+    };
+    if t.plugin.as_ref().is_some_and(|p| p.legacy || p.nothing) {
+        return skip(run, "nothing");
+    }
+    if m.running(&t.id) || m.busy(&t.id) || m.inner.lock().unwrap().extracts.get(&t.id).is_some_and(|x| x.running) {
+        return skip(run, "busy");
+    }
+    run.verb = verb_of(m, t).await;
+    let Some(verb) = run.verb else { return skip(run, "nothing") };
+    let check = m.check_and_keep(&t.id).await;
+    if let Some(e) = check.error {
+        run.error = Some(e);
+        return run;
+    }
+    let installs = installs_of(&check);
+    if installs.is_empty() {
+        return skip(run, "notFound");
+    }
+    let names = t.plugin.as_ref().map(|p| p.processes.clone()).unwrap_or_default();
+    let procs = tokio::task::spawn_blocking(processes).await.unwrap_or_default();
+    let at = SystemTime::now();
+    let busy: Vec<(String, Option<&'static str>)> = installs.iter().map(|(k, p)| (k.clone(), game_busy(p, &procs, &names, at))).collect();
+    let free: Vec<&String> = busy.iter().filter(|(_, b)| b.is_none()).map(|(k, _)| k).collect();
+    if free.is_empty() {
+        let why = if busy.iter().any(|(_, b)| *b == Some("running")) { "running" } else { "updating" };
+        return skip(run, why);
+    }
+    if verb == Verb::Status && free.len() < busy.len() {
+        return skip(run, "running"); // `status` looks at every game at once
+    }
+    m.watch.inner.lock().unwrap().checking.insert(t.id.clone());
+    match verb {
+        Verb::CheckNew => {
+            // Every game at once, or each free one by itself (the tool keeps the others in its file).
+            let runs: Vec<Option<&String>> = if free.len() == busy.len() { vec![None] } else { free.into_iter().map(Some).collect() };
+            for game in runs {
+                let Ok((_, mut c)) = m.command_as(&t.id, true) else { break };
+                c.args(["check-new", "--json"]);
+                if auto {
+                    c.arg("--auto-extract");
+                }
+                if let Some(g) = game {
+                    c.args(["--game", g]);
+                }
+                match output(c, if auto { EXTRACT_TIMEOUT } else { LOOK_TIMEOUT }, 16 << 20).await {
+                    Ok((true, _)) => {}
+                    Ok((false, _)) => run.error = Some("the check ended with an error".into()),
+                    Err(e) => run.error = Some(format!("the check: {e}")),
+                }
+            }
+            if run.error.is_none() {
+                if let Some(Err(e)) = read_status_file(m, &t.id) {
+                    run.error = Some(e);
+                } else if read_status_file(m, &t.id).is_none() {
+                    run.error = Some("the check wrote no status file".into());
+                }
+            }
+            // The map status the panel keeps (if it took one) follows what was found and extracted.
+            if m.inner.lock().unwrap().status.contains_key(&t.id) {
+                let s = m.run_status_as(&t.id, true).await;
+                m.inner.lock().unwrap().status.insert(t.id.clone(), s);
+            }
+        }
+        Verb::Status => {
+            let s = m.run_status_as(&t.id, true).await;
+            match &s.error {
+                Some(e) => run.error = Some(e.clone()),
+                None => run.fallback = Some(from_map_status(&t.id, &s)),
+            }
+            m.inner.lock().unwrap().status.insert(t.id.clone(), s);
+        }
+    }
+    m.watch.inner.lock().unwrap().checking.remove(&t.id);
+    run
+}
+
+/// Holds the lock file while it lives: one window checks at a time.
+struct RoundLock(#[allow(dead_code)] std::fs::File);
+
+fn try_lock(path: &Path) -> Option<RoundLock> {
+    let _ = std::fs::create_dir_all(path.parent()?);
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).ok()?;
+    f.try_lock().ok()?;
+    Some(RoundLock(f))
+}
+
+/// Takes the round for the caller (false while one runs).
+fn claim(m: &Manager) -> bool {
+    let mut inner = m.watch.inner.lock().unwrap();
+    !std::mem::replace(&mut inner.round, true)
+}
+
+/// One round over `only` (or every due tool), once `claim`ed. `auto`: as the setting says (`None`) or as given.
+async fn round(m: &Arc<Manager>, only: Option<Vec<String>>, auto: Option<bool>) {
+    let lock = try_lock(&m.watch.lock);
+    if lock.is_some() {
+        m.watch.reload();
+        let auto = auto.unwrap_or_else(|| m.settings().auto_extract_new);
+        let s = m.watch.schedule;
+        for t in tools(m) {
+            let due = match &only {
+                Some(ids) => ids.contains(&t.id),
+                None => {
+                    let r = m.watch.inner.lock().unwrap().saved.tools.get(&t.id).cloned();
+                    let last = last_of(r.as_ref());
+                    s.due(m.watch.since, now(), last, t.every(&s))
+                }
+            };
+            if !due {
+                continue;
+            }
+            let run = ask_tool(m, &t, auto).await;
+            {
+                let mut inner = m.watch.inner.lock().unwrap();
+                let fallback = run.fallback.clone().or_else(|| inner.saved.tools.get(&t.id).and_then(|r| r.fallback.clone()).filter(|_| run.verb == Some(Verb::Status)));
+                inner.saved.tools.insert(t.id.clone(), ToolRun { fallback, ..run });
+            }
+            m.watch.save();
+        }
+        m.watch.inner.lock().unwrap().saved.last_round = Some(now());
+        m.watch.save();
+    } else {
+        // Another window is checking: take in what it wrote.
+        m.watch.reload();
+    }
+    drop(lock);
+    m.watch.inner.lock().unwrap().round = false;
+}
+
+/// Starts the regular check (once per manager; later calls do nothing).
+pub fn start(m: &Arc<Manager>) {
+    if m.watch.started.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let m = m.clone();
+    tokio::spawn(async move {
+        loop {
+            let s = m.watch.schedule;
+            let t = tools(&m);
+            let lasts: Vec<(Last, u64)> = {
+                let inner = m.watch.inner.lock().unwrap();
+                t.iter()
+                    .map(|x| {
+                        let r = inner.saved.tools.get(&x.id);
+                        (last_of(r), x.every(&s))
+                    })
+                    .collect()
+            };
+            let n = now();
+            if lasts.iter().any(|(l, e)| s.due(m.watch.since, n, *l, *e)) && claim(&m) {
+                round(&m, None, None).await;
+                continue;
+            }
+            let wait = s.sleep_for(m.watch.since, n, &lasts);
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
+                _ = m.watch.wake.notified() => {}
+            }
+        }
+    });
+}
+
+/// "Check now": asks `only` (or every installed tool) in the background; false while a round runs.
+pub fn check_now(m: &Arc<Manager>, only: Option<Vec<String>>) -> bool {
+    if !claim(m) {
+        return false;
+    }
+    let m = m.clone();
+    tokio::spawn(async move {
+        let only = Some(only.unwrap_or_else(|| tools(&m).into_iter().map(|t| t.id).collect()));
+        round(&m, only, None).await;
+    });
+    true
+}
+
+/// After an extract of `id` ended: looked at again (nothing extracted by itself), so its notices follow.
+pub fn after_extract(m: &Arc<Manager>, id: &str) {
+    let (m, id) = (m.clone(), id.to_string());
+    m.watch.inner.lock().unwrap().pending += 1;
+    tokio::spawn(async move {
+        let _done = Pending(m.clone());
+        // The extract is said to be over first (called just before, so the state never looks idle between).
+        for _ in 0..600 {
+            if !m.inner.lock().unwrap().extracts.get(&id).is_some_and(|x| x.running) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        // A round under way first finishes.
+        for _ in 0..3600 {
+            if claim(&m) {
+                round(&m, Some(vec![id]), Some(false)).await;
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+}
+
+/// Counts a pending look down when it ends (or gives up).
+struct Pending(Arc<Manager>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let mut inner = self.0.watch.inner.lock().unwrap();
+        inner.pending = inner.pending.saturating_sub(1);
+    }
+}
+
+/// Puts a notice away until its set changes.
+pub fn dismiss(m: &Manager, key: &str, sig: &str) -> Result<(), String> {
+    if key.len() > 500 || sig.len() != 16 || !sig.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("not a notice".into());
+    }
+    m.watch.inner.lock().unwrap().saved.seen.insert(key.into(), sig.into());
+    m.watch.save();
+    Ok(())
+}
+
+/// "Extract new content automatically" on or off.
+pub fn set_auto_extract(m: &Manager, on: bool) -> Result<(), String> {
+    m.change(|s| s.auto_extract_new = on)
+}
+
+/// Everything the app shows about new content, as JSON (`GET /content`).
+pub fn state(m: &Manager) -> Value {
+    let s = m.watch.schedule;
+    let inner_tools = tools(m);
+    let (saved, checking, round) = {
+        let i = m.watch.inner.lock().unwrap();
+        (i.saved.clone(), i.checking.clone(), i.round || i.pending > 0)
+    };
+    let mut all = vec![];
+    let mut next: Option<u64> = None;
+    let list: Vec<Value> = inner_tools
+        .iter()
+        .map(|t| {
+            let run = saved.tools.get(&t.id);
+            let content = match run.and_then(|r| r.verb) {
+                Some(Verb::Status) => run.and_then(|r| r.fallback.clone()).map(Ok),
+                _ => read_status_file(m, &t.id),
+            };
+            let (content, error) = match content {
+                Some(Ok(c)) => (Some(c), run.and_then(|r| r.error.clone())),
+                Some(Err(e)) => (None, Some(e)),
+                None => (None, run.and_then(|r| r.error.clone())),
+            };
+            let extracting = m.inner.lock().unwrap().extracts.get(&t.id).is_some_and(|x| x.running);
+            if let Some(c) = &content {
+                all.extend(notices(c, &saved.seen));
+            }
+            let last = last_of(run);
+            let due = s.due_at(m.watch.since, last, t.every(&s));
+            next = Some(next.map_or(due, |n| n.min(due)));
+            let name = m.cfg.index.get(&t.id).map(|e| e.name.clone()).unwrap_or_default();
+            json!({
+                "id": t.id, "name": t.plugin.as_ref().and_then(|p| p.name.clone()).unwrap_or(name),
+                "source": if t.plugin.is_some() { "plugin" } else { "index" },
+                "verb": run.and_then(|r| r.verb),
+                "checkedAt": run.map(|r| r.at),
+                "skipped": run.and_then(|r| r.skipped.clone()),
+                "error": error,
+                "checking": checking.contains(&t.id),
+                "extracting": extracting,
+                "everyHours": t.every(&s) / HOUR,
+                "content": content,
+            })
+        })
+        .collect();
+    json!({
+        "format": STATE_FORMAT,
+        "autoExtractNew": m.settings().auto_extract_new,
+        "everyHours": s.every / HOUR,
+        "checking": round || !checking.is_empty(),
+        "lastRound": saved.last_round,
+        "nextRound": next,
+        "tools": list,
+        "notices": all,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manager::CheckLine;
+
+    const H: u64 = HOUR;
+
+    #[test]
+    fn the_schedule_runs_on_start_and_every_six_hours() {
+        let s = Schedule::default();
+        let start = 1_000_000;
+        let never = Last::default();
+        // On start: after the first delay, a tool never asked is due.
+        assert!(!s.due(start, start + 10, never, 6 * H));
+        assert!(s.due(start, start + 90, never, 6 * H));
+        // Asked an hour before this app started: due on start too.
+        let before = Last { at: Some(start - H), skipped: false };
+        assert!(s.due(start, start + 90, before, 6 * H));
+        // ... but not when another window asked it ten minutes ago: then 30 min after that.
+        let just = Last { at: Some(start - 600), skipped: false };
+        assert!(!s.due(start, start + 90, just, 6 * H));
+        assert!(s.due(start, start - 600 + 30 * 60, just, 6 * H));
+        // Asked by this app: every 6 hours, by the clock.
+        let mine = Last { at: Some(start + 100), skipped: false };
+        assert!(!s.due(start, start + 100 + 6 * H - 1, mine, 6 * H));
+        assert!(s.due(start, start + 100 + 6 * H, mine, 6 * H));
+        // A plugin's own interval.
+        assert!(s.due(start, start + 100 + 2 * H, mine, 2 * H));
+        // Skipped (the game was running): again after half an hour.
+        let skipped = Last { at: Some(start + 100), skipped: true };
+        assert!(!s.due(start, start + 100 + 29 * 60, skipped, 6 * H));
+        assert!(s.due(start, start + 100 + 30 * 60, skipped, 6 * H));
+        // A time ahead of the clock (the clock was set back): due.
+        let ahead = Last { at: Some(start + 30 * 24 * H), skipped: false };
+        assert!(s.due(start, start + 200, ahead, 6 * H));
+        // The loop sleeps until the next one is due, within 30 s .. 10 min.
+        assert_eq!(s.sleep_for(start, start + 100 + 6 * H - 120, &[(mine, 6 * H)]), 120);
+        assert_eq!(s.sleep_for(start, start + 100, &[(mine, 6 * H)]), 600);
+        assert_eq!(s.sleep_for(start, start + 100 + 6 * H, &[(mine, 6 * H)]), 30);
+        assert_eq!(s.sleep_for(start, start, &[]), 600);
+    }
+
+    #[test]
+    fn a_fake_clock_over_a_day_asks_four_times() {
+        let s = Schedule::default();
+        let start = 5_000_000;
+        let mut last = Last { at: Some(start - 7 * H), skipped: false };
+        let mut asked = vec![];
+        let mut t = start;
+        while t < start + 24 * H {
+            if s.due(start, t, last, 6 * H) {
+                asked.push(t - start);
+                last = Last { at: Some(t), skipped: false };
+            }
+            t += s.sleep_for(start, t, &[(last, 6 * H)]);
+        }
+        assert_eq!(asked.len(), 4, "{asked:?}");
+        assert_eq!(asked[0], 90, "on start, after the first delay");
+        assert!(asked.windows(2).all(|w| w[1] - w[0] >= 6 * H && w[1] - w[0] < 6 * H + 31), "{asked:?}");
+    }
+
+    fn procs(exes: &[&str], names: &[&str]) -> Procs {
+        Procs { exes: exes.iter().map(PathBuf::from).collect(), names: names.iter().map(|n| n.to_string()).collect() }
+    }
+
+    #[test]
+    fn a_running_game_is_found_by_its_folder_or_name() {
+        let dir = std::env::temp_dir().join(format!("heat3d-cw-run-{}", std::process::id()));
+        let game = dir.join("Games").join("Some Game");
+        std::fs::create_dir_all(game.join("bin")).unwrap();
+        let old = SystemTime::now() + Duration::from_secs(2 * RECENT_WRITE);
+        let exe = game.join("bin").join("game.exe");
+        let other = dir.join("Games").join("Some Game 2").join("game.exe");
+        assert_eq!(game_busy(&game, &procs(&[exe.to_str().unwrap()], &[]), &[], old), Some("running"));
+        assert_eq!(game_busy(&game, &procs(&[other.to_str().unwrap()], &[]), &[], old), None, "a folder whose name only starts the same");
+        assert_eq!(game_busy(&game, &procs(&[], &["game_be.exe"]), &["game_be.exe".into()], old), Some("running"));
+        assert_eq!(game_busy(&game, &procs(&[], &["notepad.exe"]), &["game_be.exe".into()], old), None);
+        if cfg!(windows) {
+            let upper = exe.to_str().unwrap().to_uppercase();
+            assert!(under(Path::new(&upper), &game), "Windows paths in any case");
+        }
+        // Just written: updating; later (by the clock given), not.
+        assert_eq!(game_busy(&game, &procs(&[], &[]), &[], SystemTime::now()), Some("updating"));
+        // Steam: the app manifest says it is not fully installed.
+        let lib = dir.join("lib");
+        let sg = lib.join("steamapps").join("common").join("Fake Game");
+        std::fs::create_dir_all(&sg).unwrap();
+        let acf = lib.join("steamapps").join("appmanifest_123.acf");
+        std::fs::write(&acf, "\"AppState\"\n{\n\t\"appid\"\t\t\"123\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Fake Game\"\n}\n").unwrap();
+        assert_eq!(game_busy(&sg, &procs(&[], &[]), &[], old), Some("updating"));
+        std::fs::write(&acf, "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Fake Game\"\n}\n").unwrap();
+        assert_eq!(game_busy(&sg, &procs(&[], &[]), &[], old), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn installs_come_from_the_check() {
+        let line = |id: &str, ok: bool, detail: &str| CheckLine { id: id.into(), label: String::new(), ok, detail: detail.into() };
+        let abs = std::env::temp_dir().join("G").to_string_lossy().to_string();
+        let c = Check {
+            version: None,
+            levels: None,
+            checks: vec![line("game:g1", true, &abs), line("game:g2", false, "Not found"), line("disk", true, &abs), line("game:g3", true, "relative/path"), line("game:-x", true, &abs)],
+            error: None,
+        };
+        let got = installs_of(&c);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, "g1");
+    }
+
+    #[test]
+    fn verbs_come_from_the_help() {
+        assert_eq!(verb_from_help(b"usage:\n  heat3d-x status --json\n  heat3d-x check-new [--json] [--auto-extract]\n"), Some(Verb::CheckNew));
+        assert_eq!(verb_from_help(b"usage:\n  heat3d-x status --json   what is new\n  heat3d-x extract\n"), Some(Verb::Status));
+        assert_eq!(verb_from_help(b"a capture tool\n  --record\n"), None);
+        assert_eq!(verb_from_help(b""), None);
+    }
+
+    #[test]
+    fn plugin_manifests_are_read() {
+        let text = r#"{"format":"3dheat-plugin","version":1,"id":"g","name":"Some Game","kind":"game","games":[{"id":"g","name":"Some Game"}],
+            "platforms":["windows-x64"],
+            "programs":[{"id":"heat3d-g","repo":"a/b"},{"id":"heat3d-g-maps","repo":"a/c","legacy":true,"until":"1.0.0"}],
+            "capabilities":{"maps":{"program":"heat3d-g"}},"newContent":{"verb":"check-new","everyHours":3},
+            "detect":{"processes":["Game.exe","../evil"]}}"#;
+        let man: heat3d_plugins::Manifest = serde_json::from_str(text).unwrap();
+        let p = plugin_info(&man, "heat3d-g", &["heat3d-g".into()]).unwrap();
+        assert_eq!((p.legacy, p.nothing, p.every_hours, p.name.as_deref()), (false, false, Some(3), Some("Some Game")));
+        assert_eq!(p.processes, ["game.exe"]);
+        assert!(plugin_info(&man, "heat3d-g-maps", &["heat3d-g".into()]).unwrap().legacy, "its work is the main program's now");
+        assert!(!plugin_info(&man, "heat3d-g-maps", &["heat3d-g-maps".into()]).unwrap().legacy, "still needed: asked");
+        assert_eq!(plugin_info(&man, "heat3d-other", &[]), None);
+        let tool: heat3d_plugins::Manifest = serde_json::from_str(&text.replace(r#""maps":{"program":"heat3d-g"}"#, r#""replays":{"program":"heat3d-g"}"#).replace(r#","newContent":{"verb":"check-new","everyHours":3}"#, "")).unwrap();
+        assert!(plugin_info(&tool, "heat3d-g", &[]).unwrap().nothing);
+    }
+
+    /// A synthetic status file, as the kit writes it.
+    const FILE: &str = r#"{"format":"3dheat-content-status","version":1,"tool":"heat3d-fake","toolVersion":"2.0.0","at":"2026-11-28T10:00:00Z",
+      "games":[
+        {"game":"racer","label":"Fake Racer","found":true,"build":"123","build_changed":true,"skipped":null,
+         "counts":{"new":3},"content_counts":{},"items":{"install":{"car":10},"extracted":{"car":7},"new":{"car":["c1","c2","c3"]},"new_count":3,"gone_count":0},
+         "new_maps":["m1","m2","m3"],"replace_maps":["r1","r2"],"new_content":[],"replace_content":["content:catalog"],
+         "auto_extracted":[],"failed":[]},
+        {"game":"flyer","label":"Fake Flyer","found":true,"skipped":"running","new_maps":[],"replace_maps":[],"items":{"new":{},"new_count":0}},
+        {"game":"gone","label":"Not installed","found":false,"new_maps":["x"]},
+        {"game":"--evil","label":"x","found":true,"new_maps":["y"]},
+        {"game":"tank","label":"Fake Tanks","found":true,"build":7,"new_maps":["--all","t1"],"new_content":["content:models"],
+         "auto_extracted":["t0"],"failed":[{"id":"t9","detail":"no file"}],
+         "items":{"new":{"vehicle":["v1"],"weapon":["w1","w2"]},"new_count":40}}
+      ]}"#;
+
+    #[test]
+    fn status_files_are_read_and_checked() {
+        let c = parse_status_file(FILE.as_bytes(), "heat3d-fake").unwrap();
+        assert_eq!(c.tool_version.as_deref(), Some("2.0.0"));
+        assert_eq!(c.games.iter().map(|g| g.game.as_str()).collect::<Vec<_>>(), ["racer", "flyer", "gone", "tank"], "an option-like key is dropped");
+        let r = &c.games[0];
+        assert_eq!((r.new_maps.len(), r.replace_maps.len(), r.new_item_count, r.build_changed), (3, 2, 3, true));
+        assert_eq!(r.replace_content, ["catalog"], "the content: prefix taken off");
+        assert_eq!(c.games[1].skipped.as_deref(), Some("running"));
+        let t = &c.games[3];
+        assert_eq!(t.new_maps, ["t1"], "an option-like id is dropped");
+        assert_eq!(t.build.as_deref(), Some("7"));
+        assert_eq!((t.new_item_count, t.new_items.len()), (40, 2), "the full count beside the listed ids");
+        assert_eq!(t.failed[0].detail, "no file");
+        assert!(parse_status_file(FILE.as_bytes(), "heat3d-other").is_err(), "another tool's file");
+        assert!(parse_status_file(br#"{"format":"3dheat-content-status","version":2,"tool":"heat3d-fake"}"#, "heat3d-fake").is_err());
+        assert!(parse_status_file(b"{", "heat3d-fake").is_err());
+    }
+
+    #[test]
+    fn notices_say_what_is_new_and_ask_before_replacing() {
+        let c = parse_status_file(FILE.as_bytes(), "heat3d-fake").unwrap();
+        let all = notices(&c, &BTreeMap::new());
+        let kinds: Vec<(&str, &str, u64)> = all.iter().map(|n| (n.game.as_str(), n.kind, n.count)).collect();
+        assert_eq!(kinds, [("racer", "maps", 3), ("racer", "items", 3), ("racer", "replace", 2), ("tank", "maps", 1), ("tank", "content", 1), ("tank", "items", 40), ("tank", "added", 1)]);
+        let maps = &all[0];
+        assert!(!maps.replaces);
+        assert_eq!(maps.action, Some(json!({ "game": "racer", "new": true })));
+        let items = &all[1];
+        assert!(items.replaces, "new cars reach the catalogue by extracting it again");
+        assert_eq!(items.action, Some(json!({ "game": "racer", "content": ["catalog"] })));
+        let replace = &all[2];
+        assert!(replace.replaces);
+        assert_eq!(replace.action, Some(json!({ "game": "racer", "maps": ["r1", "r2"], "content": [] })));
+        assert_eq!(all[5].item_kinds, ["vehicle", "weapon"]);
+        assert_eq!(all[5].action, None, "nothing to update yet: it only tells");
+        assert_eq!(all[6].action, None);
+        // Put away: gone until the set changes.
+        let mut seen = BTreeMap::new();
+        seen.insert(maps.key.clone(), maps.sig.clone());
+        assert_eq!(notices(&c, &seen).len(), all.len() - 1);
+        let mut more = c.clone();
+        more.games[0].new_maps.push("m4".into());
+        let again = notices(&more, &seen);
+        assert_eq!(again.len(), all.len(), "a new map: the notice is back");
+        assert_eq!(again[0].count, 4);
+    }
+
+    #[test]
+    fn an_older_tools_status_counts_too() {
+        let s = crate::maps::parse_status(br#"{"version":"1.0.0","games":[{"game":"g","label":"G","found":true,
+            "maps":[{"id":"a","state":"new"},{"id":"b","state":"outdated"},{"id":"c","state":"current"}]}]}"#);
+        let c = from_map_status("heat3d-old", &s);
+        assert_eq!((c.games[0].new_maps.clone(), c.games[0].replace_maps.clone()), (vec!["a".to_string()], vec!["b".to_string()]));
+        assert!(c.games[0].auto_extracted.is_empty());
+        let n = notices(&c, &BTreeMap::new());
+        assert_eq!(n.iter().map(|n| n.kind).collect::<Vec<_>>(), ["maps", "replace"]);
+    }
+
+    #[test]
+    fn what_is_kept_merges_two_windows() {
+        let dir = std::env::temp_dir().join(format!("heat3d-cw-saved-{}", std::process::id()));
+        let w = Watch::load(&dir);
+        w.inner.lock().unwrap().saved.tools.insert("heat3d-a".into(), ToolRun { at: 100, ..Default::default() });
+        w.save();
+        // Another window wrote a newer run of b and put a notice away.
+        let mut other = Saved::load(&dir.join("content.json"));
+        other.tools.insert("heat3d-b".into(), ToolRun { at: 200, skipped: Some("running".into()), ..Default::default() });
+        other.tools.insert("heat3d-a".into(), ToolRun { at: 50, ..Default::default() });
+        other.seen.insert("k".into(), "0123456789abcdef".into());
+        std::fs::write(dir.join("content.json"), serde_json::to_vec(&other).unwrap()).unwrap();
+        w.reload();
+        let s = w.inner.lock().unwrap().saved.clone();
+        assert_eq!(s.tools["heat3d-a"].at, 100, "the newer run stays");
+        assert_eq!(s.tools["heat3d-b"].skipped.as_deref(), Some("running"));
+        assert_eq!(s.seen["k"], "0123456789abcdef");
+        // One window at a time.
+        let a = try_lock(&dir.join("content-watch.lock"));
+        assert!(a.is_some());
+        assert!(try_lock(&dir.join("content-watch.lock")).is_none());
+        drop(a);
+        assert!(try_lock(&dir.join("content-watch.lock")).is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

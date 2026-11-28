@@ -112,6 +112,7 @@ import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
 import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
+import { ContentWatchHost } from './extractors/ContentNotices';
 import { typesCharacter, typing, viewHasKeys } from './ui/viewKeys';
 import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
@@ -776,6 +777,7 @@ export function App() {
               <QuickBar />
               <ProjectionBadge />
               <ToastHost />
+              <ContentWatchHost />
               <ViewHint />
             </>
           )}

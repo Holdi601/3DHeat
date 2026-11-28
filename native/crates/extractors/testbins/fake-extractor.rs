@@ -8,6 +8,14 @@
 //! test adds a line to make a new map appear); what it extracted is in the
 //! manifest `<levels>/fakegame/.heat3d-extract.json`. A map named `broken`
 //! fails to extract.
+//!
+//! From version 2 on it is a tool of the content kit: `--help` names
+//! `check-new`, which writes `<levels>/.heat3d-status/<id>.json` (and with
+//! `--auto-extract` extracts the new maps and a catalogue never made). Its game
+//! folder is `<levels>/../fake-game` when that exists (named by `--check --json`
+//! as `game:fakegame`); the install's items are `<levels>/.fake-items.txt`
+//! (`kind:id` a line), the catalogue made from them `<levels>/fakegame/catalog.json`.
+//! `sleep <s>` just waits (a stand-in for a game's program in its folder).
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +55,109 @@ fn maps(levels: &Path, version: &str) -> Vec<(String, &'static str, Option<Strin
     out
 }
 
+fn game_dir(levels: &Path) -> Option<PathBuf> {
+    let d = levels.parent()?.join("fake-game");
+    d.is_dir().then_some(d)
+}
+
+fn items(levels: &Path) -> Vec<(String, String)> {
+    std::fs::read_to_string(levels.join(".fake-items.txt"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.trim().split_once(':').map(|(k, i)| (k.to_string(), i.to_string())))
+        .collect()
+}
+
+fn catalog_path(levels: &Path) -> PathBuf {
+    levels.join("fakegame").join("catalog.json")
+}
+
+fn catalogued(levels: &Path) -> Option<Vec<(String, String)>> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(catalog_path(levels)).ok()?).ok()?;
+    Some(v["items"].as_array()?.iter().filter_map(|i| Some((i["kind"].as_str()?.to_string(), i["id"].as_str()?.to_string()))).collect())
+}
+
+/// The catalogue's state: none without items, `new` never made, `changed` when the items differ.
+fn catalog_state(levels: &Path) -> Option<&'static str> {
+    let have = items(levels);
+    if have.is_empty() {
+        return None;
+    }
+    Some(match catalogued(levels) {
+        None => "new",
+        Some(c) if c == have => "current",
+        Some(_) => "changed",
+    })
+}
+
+fn write_catalog(levels: &Path) {
+    std::fs::create_dir_all(levels.join("fakegame")).unwrap();
+    let list: Vec<Value> = items(levels).into_iter().map(|(k, i)| json!({ "kind": k, "id": i })).collect();
+    std::fs::write(catalog_path(levels), json!({ "items": list }).to_string()).unwrap();
+}
+
+fn extract_map(levels: &Path, version: &str, m: &str) -> bool {
+    if m == "broken" {
+        return false;
+    }
+    let mut man = manifest(levels);
+    std::fs::create_dir_all(levels.join("fakegame")).unwrap();
+    std::fs::write(levels.join("fakegame").join(format!("{m}.glb")), b"glTF").unwrap();
+    man["entries"][m] = json!({ "extractor_version": version, "outputs": [format!("fakegame/{m}.glb")] });
+    std::fs::write(manifest_path(levels), man.to_string()).unwrap();
+    true
+}
+
+/// `check-new`, as the kit does it (without the kit's own guard: the manager's tests look at the manager's).
+fn check_new(id: &str, version: &str, levels: &Path, auto: bool) -> Value {
+    let found = install(levels).is_some() && game_dir(levels).is_some();
+    let mut done = vec![];
+    let mut failed = vec![];
+    if found && auto {
+        for (m, s, _) in maps(levels, version) {
+            if s == "new" {
+                if extract_map(levels, version, &m) {
+                    done.push(m);
+                } else {
+                    failed.push(json!({ "id": m, "detail": "unreadable" }));
+                }
+            }
+        }
+        if catalog_state(levels) == Some("new") {
+            write_catalog(levels);
+            done.push("content:catalog".to_string());
+        }
+    }
+    let ms = maps(levels, version);
+    let of = |st: &[&str]| ms.iter().filter(|m| st.contains(&m.1)).map(|m| m.0.clone()).collect::<Vec<_>>();
+    let have = items(levels);
+    let made = catalogued(levels);
+    let new: Vec<&(String, String)> = match &made {
+        Some(c) => have.iter().filter(|i| !c.contains(i)).collect(),
+        None => vec![],
+    };
+    let mut by_kind = serde_json::Map::new();
+    for (k, i) in &new {
+        by_kind.entry(k.clone()).or_insert_with(|| json!([])).as_array_mut().unwrap().push(json!(i));
+    }
+    let cat = if found { catalog_state(levels) } else { None };
+    let game = json!({
+        "game": "fakegame", "label": "Fake game", "found": found, "build": "1", "build_changed": false, "skipped": null,
+        "counts": {}, "content_counts": {},
+        "items": { "install": {}, "extracted": {}, "new": by_kind, "new_count": new.len(), "gone_count": 0 },
+        "new_maps": if found { of(&["new"]) } else { vec![] },
+        "replace_maps": if found { of(&["changed", "outdated"]) } else { vec![] },
+        "new_content": if cat == Some("new") { vec!["content:catalog"] } else { vec![] },
+        "replace_content": if cat == Some("changed") { vec!["content:catalog"] } else { vec![] },
+        "auto_extracted": done, "failed": failed,
+    });
+    let doc = json!({ "format": "3dheat-content-status", "version": 1, "tool": id, "toolVersion": version, "at": "2026-01-01T00:00:00Z", "games": [game] });
+    let f = levels.join(".heat3d-status").join(format!("{id}.json"));
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, doc.to_string()).unwrap();
+    doc
+}
+
 fn main() {
     let exe = std::env::current_exe().unwrap();
     let id = exe.file_stem().unwrap().to_string_lossy().to_string();
@@ -55,8 +166,26 @@ fn main() {
     let levels = Path::new(&levels_s);
     let managed = std::env::var("HEAT3D_MANAGED").as_deref() == Ok("1");
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let kit = version.split('.').next().and_then(|m| m.parse::<u32>().ok()).unwrap_or(0) >= 2;
+    let game = game_dir(levels);
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["--version"] => println!("{id} {version}"),
+        ["--help"] => {
+            println!("usage:");
+            println!("  {id} --check --json");
+            println!("  {id} status --json");
+            println!("  {id} extract [MAP...] [--new]");
+            if kit {
+                println!("  {id} check-new [--json] [--auto-extract] [--game KEY]");
+            }
+        }
+        ["sleep", secs] => std::thread::sleep(std::time::Duration::from_secs(secs.parse().unwrap_or(5))),
+        ["check-new", rest @ ..] if kit => {
+            let doc = check_new(&id, &version, levels, rest.contains(&"--auto-extract"));
+            if rest.contains(&"--json") {
+                println!("{doc}");
+            }
+        }
         ["--check", "--json"] => println!(
             "{}",
             json!({
@@ -64,7 +193,9 @@ fn main() {
                 "checks": [
                     { "id": "managed", "label": "Started by the panel", "ok": managed, "detail": "" },
                     { "id": "game", "label": "Game install found", "ok": false, "detail": "no game on a test machine" },
-                    { "id": "disk", "label": "Free disk space", "ok": true, "detail": "enough" }
+                    { "id": "disk", "label": "Free disk space", "ok": true, "detail": "enough" },
+                    { "id": "game:fakegame", "label": "Fake game install", "ok": game.is_some(),
+                      "detail": game.as_ref().map(|g| g.to_string_lossy().to_string()).unwrap_or_else(|| "Not found".into()) }
                 ]
             })
         ),
@@ -72,10 +203,11 @@ fn main() {
             let maps = maps(levels, &version);
             let count = |s: &str| maps.iter().filter(|m| m.1 == s).count();
             let list: Vec<Value> = maps.iter().map(|(m, s, v)| json!({ "id": m, "title": format!("Map {m}"), "state": s, "extracted_version": v })).collect();
+            let content: Vec<Value> = catalog_state(levels).map(|s| json!({ "id": "catalog", "kind": "catalog", "title": "Items", "state": s })).into_iter().collect();
             println!(
                 "{}",
                 json!({ "id": id, "version": version, "levels": levels_s, "games": [{
-                    "game": "fakegame", "label": "Fake game", "found": install(levels).is_some(), "build": null, "maps": list,
+                    "game": "fakegame", "label": "Fake game", "found": install(levels).is_some(), "build": null, "maps": list, "content": content,
                     "counts": { "new": count("new"), "changed": count("changed"), "outdated": count("outdated"), "current": count("current"), "missing": count("missing") }
                 }]})
             );
@@ -83,6 +215,7 @@ fn main() {
         ["extract", rest @ ..] => {
             let flag = |f: &str| rest.contains(&f);
             let named: Vec<String> = rest.iter().filter(|a| !a.starts_with("--") && **a != "fakegame").map(|a| a.to_string()).collect();
+            let content: Vec<&String> = named.iter().filter(|n| n.starts_with("content:")).collect();
             let chosen: Vec<String> = maps(levels, &version)
                 .into_iter()
                 .filter(|(m, s, _)| {
@@ -90,22 +223,22 @@ fn main() {
                 })
                 .map(|(m, _, _)| m)
                 .collect();
-            println!("{}", json!({ "event": "start", "total": chosen.len() }));
-            let mut man = manifest(levels);
+            println!("{}", json!({ "event": "start", "total": chosen.len() + content.len() }));
             let (mut ok, mut bad) = (0, 0);
             for (i, m) in chosen.iter().enumerate() {
                 std::thread::sleep(std::time::Duration::from_millis(300));
-                if m == "broken" {
+                if !extract_map(levels, &version, m) {
                     bad += 1;
                     println!("{}", json!({ "event": "map", "index": i + 1, "id": m, "state": "failed", "detail": "unreadable" }));
                     continue;
                 }
-                std::fs::create_dir_all(levels.join("fakegame")).unwrap();
-                std::fs::write(levels.join("fakegame").join(format!("{m}.glb")), b"glTF").unwrap();
-                man["entries"][m] = json!({ "extractor_version": version, "outputs": [format!("fakegame/{m}.glb")] });
-                std::fs::write(manifest_path(levels), man.to_string()).unwrap();
                 ok += 1;
                 println!("{}", json!({ "event": "map", "index": i + 1, "id": m, "state": "ok", "detail": "" }));
+            }
+            for (i, c) in content.iter().enumerate() {
+                write_catalog(levels);
+                ok += 1;
+                println!("{}", json!({ "event": "map", "index": chosen.len() + i + 1, "id": c, "state": "ok", "detail": "" }));
             }
             println!("{}", json!({ "event": "done", "ok": ok, "failed": bad }));
         }

@@ -135,7 +135,12 @@ pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.context("binding a loopback port")?;
     let addr = listener.local_addr()?;
     // The Extractors panel's route (docs/extractors.md): this window only, by the same key.
-    let extractors = heat3d_extractors::router(heat3d_extractors::Manager::shared(), heat3d_extractors::Auth::Key(Arc::from(owner_key.as_str())));
+    let manager = heat3d_extractors::Manager::shared();
+    // With it, the regular look for new maps and content (docs/extractors.md, "New content").
+    if let Some(m) = &manager {
+        heat3d_extractors::content_watch::start(m);
+    }
+    let extractors = heat3d_extractors::router(manager, heat3d_extractors::Auth::Key(Arc::from(owner_key.as_str())));
     let mut app = Router::new().nest_service("/v1", data_router(core.clone(), Some(owner_key.clone()), true)).nest_service("/__heat3d/extractors", extractors);
     if let Some(lib) = library {
         // Answered to other origins too (the development server's page in `tauri dev`): only with the window's key.

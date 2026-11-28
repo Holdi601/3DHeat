@@ -38,6 +38,9 @@ const MAX_CHECK_OUT: usize = 256 << 10;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+/// Windows: the child below normal priority (the unattended content check).
+#[cfg(windows)]
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
 /// Where and how the manager works.
 #[derive(Clone, Debug)]
@@ -200,6 +203,8 @@ pub struct Manager {
     pub(crate) cfg: Config,
     http: reqwest::Client,
     pub(crate) inner: Mutex<Inner>,
+    /// The regular check for new content (`content_watch`).
+    pub(crate) watch: crate::content_watch::Watch,
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -253,7 +258,8 @@ impl Manager {
             .build()
             .map_err(|e| format!("no HTTPS client: {e}"))?;
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }) })
+        let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).
@@ -409,7 +415,7 @@ impl Manager {
 
     // ------------------------------------------------------------- settings
 
-    fn settings_file(&self) -> PathBuf {
+    pub(crate) fn settings_file(&self) -> PathBuf {
         self.cfg.data.join("extractors").join("manager.json")
     }
 
@@ -417,7 +423,7 @@ impl Manager {
         self.inner.lock().unwrap().settings.clone()
     }
 
-    fn change(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    pub(crate) fn change(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
         let mut inner = self.inner.lock().unwrap();
         let mut s = inner.settings.clone();
         f(&mut s);
@@ -557,6 +563,8 @@ impl Manager {
         self.set_job(id, &v, "check", 0, 0);
         let c = self.check(id).await;
         self.inner.lock().unwrap().checks.insert(id.into(), c);
+        // A new extractor (or version): the look for new content takes it in.
+        self.watch.wake();
         Ok(())
     }
 
@@ -658,11 +666,28 @@ impl Manager {
     // ------------------------------------------------------------- run and check
 
     pub(crate) fn command(&self, id: &str) -> Result<(PathBuf, std::process::Command), String> {
+        self.command_as(id, false)
+    }
+
+    /// The command line of an installed extractor; `low`: at low priority (Windows below normal,
+    /// Linux under `nice -n 10` where there is one), for the unattended content check.
+    pub(crate) fn command_as(&self, id: &str, low: bool) -> Result<(PathBuf, std::process::Command), String> {
         let e = self.entry(id)?;
         let v = self.installed(id).ok_or("not installed")?;
         let exe = self.exe(e, &v);
         let _ = std::fs::create_dir_all(&self.cfg.levels);
-        let mut c = std::process::Command::new(&exe);
+        #[cfg(unix)]
+        let nice = ["/usr/bin/nice", "/bin/nice"].into_iter().map(Path::new).find(|p| low && p.is_file());
+        #[cfg(not(unix))]
+        let nice: Option<&Path> = None;
+        let mut c = match nice {
+            Some(n) => {
+                let mut c = std::process::Command::new(n);
+                c.arg("-n").arg("10").arg(&exe);
+                c
+            }
+            None => std::process::Command::new(&exe),
+        };
         c.current_dir(exe.parent().unwrap_or(Path::new(".")))
             .env("HEAT3D_MANAGED", "1")
             .env("HEAT3D_LEVELS", &self.cfg.levels)
@@ -670,8 +695,10 @@ impl Manager {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            c.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+            c.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | if low { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
         }
+        #[cfg(not(any(windows, unix)))]
+        let _ = low;
         Ok((exe, c))
     }
 

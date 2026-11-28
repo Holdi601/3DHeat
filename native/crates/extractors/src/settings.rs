@@ -1,7 +1,8 @@
 //! The manager's own settings, in `<data>/extractors/manager.json`: whether
 //! updates are installed without asking, the versions the user chose to
-//! skip, and whether the first-start welcome was seen. Nothing else, and
-//! nothing of it goes into a session or shared file.
+//! skip, whether the first-start welcome was seen, and whether new content is
+//! extracted without asking (`content_watch`). Nothing else, and nothing of it
+//! goes into a session or shared file.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::version;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     /// Updates installed by a refresh without asking (off unless the user turns it on).
@@ -22,6 +23,21 @@ pub struct Settings {
     /// The first-start welcome ("Which games do you play?") was answered or skipped.
     #[serde(default)]
     pub welcomed: bool,
+    /// "Extract new content automatically" (on unless the user turns it off): the regular check
+    /// extracts what is new and was never extracted. It only ever adds files; anything that would
+    /// replace one waits for the user's click.
+    #[serde(default = "on")]
+    pub auto_extract_new: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { auto_update: false, skip: BTreeMap::new(), welcomed: false, auto_extract_new: true }
+    }
 }
 
 impl Settings {
@@ -58,6 +74,7 @@ mod tests {
         let file = dir.join("manager.json");
         assert_eq!(Settings::load(&file), Settings::default());
         assert!(!Settings::default().auto_update);
+        assert!(Settings::default().auto_extract_new, "new content is extracted unless the user turns it off");
         let mut s = Settings::default();
         s.skip.insert("heat3d-x".into(), "1.2.0".into());
         s.save(&file).unwrap();
@@ -66,7 +83,9 @@ mod tests {
         assert!(back.skipped("heat3d-x", "1.2.0") && !back.skipped("heat3d-x", "1.3.0") && !back.skipped("heat3d-y", "1.2.0"));
         std::fs::write(&file, r#"{"autoUpdate":true,"skip":{"heat3d-x":"../evil"}}"#).unwrap();
         let s = Settings::load(&file);
-        assert!(s.auto_update && s.skip.is_empty());
+        assert!(s.auto_update && s.skip.is_empty() && s.auto_extract_new, "a file from before the setting keeps it on");
+        std::fs::write(&file, r#"{"autoExtractNew":false}"#).unwrap();
+        assert!(!Settings::load(&file).auto_extract_new);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

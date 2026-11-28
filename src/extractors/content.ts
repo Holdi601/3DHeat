@@ -1,0 +1,183 @@
+/**
+ * New content (docs/extractors.md, "New content"): what the manager's regular
+ * look found in the user's games - new maps, a new vehicle list, new vehicles -
+ * as the manager serves it (`GET /__heat3d/extractors/content`), and the words
+ * for each notice. The manager does the looking (native/crates/extractors,
+ * content_watch.rs); this side only shows it and passes the clicks on:
+ * "Extract now" and "Update" start the manager's own extract
+ * (`POST /extract/<tool>` with the notice's `action`), "Not now" puts a notice
+ * away until something else is new.
+ */
+
+import { create } from 'zustand';
+import { t } from '../i18n';
+import { ask, findManager, type Route } from './manager';
+
+/** One thing to tell: what is new in a game, and what the button starts. */
+export interface Notice {
+  key: string;
+  tool: string;
+  game: string;
+  label: string;
+  kind: 'maps' | 'content' | 'items' | 'replace' | 'added';
+  count: number;
+  ids: string[];
+  itemKinds: string[];
+  /** The button replaces files: it says "Update", never runs by itself. */
+  replaces: boolean;
+  action: Record<string, unknown> | null;
+  sig: string;
+}
+
+export interface ContentTool {
+  id: string;
+  name: string;
+  source: 'plugin' | 'index';
+  verb: 'check-new' | 'status' | null;
+  checkedAt: number | null;
+  skipped: 'running' | 'updating' | 'busy' | 'notFound' | 'nothing' | null;
+  error: string | null;
+  checking: boolean;
+  extracting: boolean;
+  everyHours: number;
+}
+
+export interface ContentState {
+  format: '3dheat-content-state';
+  autoExtractNew: boolean;
+  everyHours: number;
+  checking: boolean;
+  lastRound: number | null;
+  nextRound: number | null;
+  tools: ContentTool[];
+  notices: Notice[];
+}
+
+export function isContentState(x: unknown): x is ContentState {
+  return !!x && typeof x === 'object' && (x as ContentState).format === '3dheat-content-state' && Array.isArray((x as ContentState).notices);
+}
+
+/** The item kinds the words know; any other is said as "items". */
+const ITEM_KINDS = ['vehicle', 'weapon', 'car', 'gadget', 'ship', 'operator', 'aircraft', 'champion', 'agent', 'hero'];
+
+/** The kind of new items as the words name it: one known kind, else `other`. */
+export function itemWord(kinds: string[]): string {
+  return kinds.length === 1 && ITEM_KINDS.includes(kinds[0]) ? kinds[0] : 'other';
+}
+
+/** What a notice says, in the user's language. */
+export function noticeText(n: Notice): string {
+  const v = { game: n.label, count: n.count };
+  switch (n.kind) {
+    case 'maps':
+      return t('content.notice.maps', v);
+    case 'content':
+      return t('content.notice.content', v);
+    case 'items':
+      return t('content.notice.items', { ...v, kind: itemWord(n.itemKinds) });
+    case 'replace':
+      return t('content.notice.replace', v);
+    default:
+      return t('content.notice.added', v);
+  }
+}
+
+/** The button of a notice: none for one that only tells. */
+export function noticeButton(n: Notice): string | null {
+  if (!n.action) return null;
+  if (n.kind === 'items') return t('content.button.updateList');
+  return n.replaces ? t('content.button.update') : t('content.button.extract');
+}
+
+/** A notice's second line, where a click replaces files. */
+export function noticeWarning(n: Notice): string | null {
+  return n.replaces && n.action ? t('content.notice.replaces') : null;
+}
+
+/** The notices of one tool (an extractor card's badge). */
+export const noticesOf = (s: ContentState | null, tool: string) => (s?.notices ?? []).filter((n) => n.tool === tool);
+
+/** Notices that ask for something (not the "added by itself" ones), the count a badge shows. */
+export const asking = (list: Notice[]) => list.filter((n) => n.kind !== 'added');
+
+/** Tools that were not looked at last time because their game ran or updated. */
+export function skippedLines(s: ContentState | null): string[] {
+  return (s?.tools ?? [])
+    .filter((x) => x.skipped === 'running' || x.skipped === 'updating')
+    .map((x) => t(x.skipped === 'running' ? 'content.skipped.running' : 'content.skipped.updating', { name: x.name }));
+}
+
+// ---------------------------------------------------------------- the shared state
+
+interface Store {
+  route: Route | null;
+  state: ContentState | null;
+  looked: boolean;
+  /** Notices whose button was pressed, until the manager's next state (the button shows it started). */
+  started: Set<string>;
+  error: string | null;
+}
+
+export const useContent = create<Store>(() => ({ route: null, state: null, looked: false, started: new Set(), error: null }));
+
+let finding: Promise<void> | null = null;
+
+/** Finds the manager once (a plain web build or a session's member has none: nothing is shown). */
+export function findContent(): Promise<void> {
+  finding ??= findManager().then(
+    async (m) => {
+      useContent.setState({ route: m?.route ?? null, looked: true });
+      if (m) await refreshContent();
+    },
+    () => {
+      useContent.setState({ looked: true });
+    },
+  );
+  return finding;
+}
+
+/** Reads the state again. */
+export async function refreshContent(): Promise<void> {
+  const route = useContent.getState().route;
+  if (!route) return;
+  const s = await ask(route, 'GET', '/content').catch(() => null);
+  if (isContentState(s)) useContent.setState({ state: s, started: new Set() });
+}
+
+async function post(path: string, json?: unknown): Promise<boolean> {
+  const route = useContent.getState().route;
+  if (!route) return false;
+  try {
+    const s = await ask(route, 'POST', path, json);
+    if (isContentState(s)) useContent.setState({ state: s });
+    useContent.setState({ error: null });
+    return true;
+  } catch (e) {
+    useContent.setState({ error: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
+
+/** "Extract now" / "Update": the manager's extract with the notice's request. */
+export async function actOn(n: Notice): Promise<boolean> {
+  if (!n.action) return false;
+  const ok = await post(`/extract/${encodeURIComponent(n.tool)}`, n.action);
+  if (ok) useContent.setState((s) => ({ started: new Set([...s.started, n.key]) }));
+  void refreshContent();
+  return ok;
+}
+
+/** "Not now": put away until something else is new. */
+export const dismiss = (n: Notice) => post(`/content/dismiss?key=${encodeURIComponent(n.key)}&sig=${encodeURIComponent(n.sig)}`);
+
+/** "Look for new content now". */
+export const checkNow = () => post('/content/check');
+
+/** "Extract new content automatically". */
+export const setAutoExtract = (on: boolean) => post(`/content/settings?autoExtractNew=${on ? 1 : 0}`);
+
+/** How often the state is read: often while something runs, else every 20 seconds (a local read of a few small files). */
+export function pollMs(s: ContentState | null): number {
+  if (!s) return 20_000;
+  return s.checking || s.tools.some((x) => x.checking || x.extracting) ? 2_000 : 20_000;
+}

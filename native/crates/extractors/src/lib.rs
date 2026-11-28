@@ -11,12 +11,15 @@
 //! `route` serves it to the viewer's Extractors panel, to the owner of the
 //! machine only.
 
-#![forbid(unsafe_code)]
+// Unsafe code only where the system is asked which programs run (`procs`, Windows).
+#![deny(unsafe_code)]
 
+pub mod content_watch;
 pub mod index;
 pub mod manager;
 pub mod maps;
 pub mod plugins;
+pub mod procs;
 pub mod route;
 pub mod settings;
 pub mod unpack;

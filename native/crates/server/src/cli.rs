@@ -502,10 +502,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     ));
     // The Extractors panel's route (docs/extractors.md): installs and starts programs on
     // this machine, so the host's own browser only, by its token, as the statistics.
-    cfg.host_mount.push((
-        "/__heat3d/extractors".into(),
-        heat3d_extractors::router(heat3d_extractors::Manager::shared(), heat3d_extractors::Auth::Host),
-    ));
+    // With it, the regular look for new maps and content (docs/extractors.md, "New content").
+    let manager = heat3d_extractors::Manager::shared();
+    if let Some(m) = &manager {
+        heat3d_extractors::content_watch::start(m);
+    }
+    cfg.host_mount.push(("/__heat3d/extractors".into(), heat3d_extractors::router(manager, heat3d_extractors::Auth::Host)));
     // The video fallback's signalling (Stage 8, docs/multiplayer.md): joined members only, the
     // gateway naming member, role and limit; the pictures come from the app's native viewport
     // (headless there is none, and offers are refused).

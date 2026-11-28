@@ -12,6 +12,7 @@ import { t, useLang } from '../i18n';
 import { formatBytes } from '../data/memory';
 import { extractorIcon, hideBroken } from '../extractors/icon';
 import { releasesUrl } from '../extractors/manager';
+import { ContentWatchBar, NewContentBadge } from '../extractors/ContentNotices';
 import { confirmDialog, Dialog, toast } from '../ui/shell/kit';
 import { openGames, useGames, usePluginsPoll } from './gamesStore';
 import { MANIFESTS, pluginError, pluginProgress, pluginStatus, updatesQuery, type Plugin, type PluginsState } from './plugins';
@@ -41,6 +42,8 @@ function GamesBody() {
   return (
     <div className="games-body" data-testid="games-page">
       <p className="hint">{t('games.intro')}</p>
+      {/* New content the regular look found, and its setting (src/extractors/ContentNotices.tsx). */}
+      <ContentWatchBar />
       {error && (
         <div className="games-error" role="alert">
           {error}
@@ -130,6 +133,8 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
               })}
             </span>
             {p.detected && status !== 'found' && <span className="games-badge b-found">{t('games.status.found')}</span>}
+            {/* New content the regular look found for this game (src/extractors/ContentNotices.tsx). */}
+            <NewContentBadge id={p.main} />
           </div>
         </div>
       </div>

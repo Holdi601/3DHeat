@@ -16,6 +16,7 @@ import {
   type State,
 } from '../../extractors/manager';
 import { extractorIcon, hideBroken } from '../../extractors/icon';
+import { ContentWatchBar, NewContentBadge } from '../../extractors/ContentNotices';
 import { Section } from '../controls';
 import { Dialog } from '../shell/kit';
 import { openGames } from '../../plugins/gamesStore';
@@ -41,6 +42,8 @@ export function ExtractorsPanel() {
       <button type="button" className="primary" data-testid="extractors-games" onClick={() => openGames()}>
         {t('games.open')}
       </button>
+      {/* New content (src/extractors/ContentNotices.tsx): the setting, "look now", the notices. */}
+      <ContentWatchBar />
       <details className="ext-advanced">
         <summary>{t('games.programsAdvanced')}</summary>
         <ExtractorsBody />
@@ -253,6 +256,7 @@ function Extractor({ x, act, ask: askUpdate }: { x: Item; act: Act; ask: () => v
           <strong>{x.name}</strong>
           <span className="hint">{x.games.join(', ')}</span>
         </div>
+        <NewContentBadge id={x.id} />
         <span className={`ext-badge ${tone}`}>
           <span className="dot" aria-hidden="true" />
           {t(`extractors.status.${status}`)}

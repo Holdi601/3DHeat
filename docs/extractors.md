@@ -29,6 +29,41 @@ For each installed map extractor the panel shows, per game, how many maps of you
 
 Behind it the manager runs the extractor's `status --json` (it only reads, except that it records maps the extractor confirms were extracted before it kept a record; see *untracked* below) and `extract ... --progress-json`, with the levels folder below. Readers of replays only have no maps and show none.
 
+### New content
+
+3DHeat looks for new things in your games by itself: new maps or courses, a new vehicle or weapon list, new vehicles in a game update. It looks when the app starts (a minute and a half later, unless it looked in the last half hour) and then every 6 hours, while the app is open. When it finds something, a small card says so over the 3D view, the Library shows it beside your replays (**New things for your games**), and the Extractors section and **Your games** list it, with a badge on the game:
+
+- "New maps for Forza Horizon: 3. Extract now?" — **Extract now** extracts them as **Extract** above does.
+- "New vehicles for War Thunder: 3" — **Update the list** extracts the vehicle list again.
+- "Update 25 maps for Forza Horizon? Their game files changed." — **Update**. Anything that replaces files you already have says so and only ever runs when you click.
+- "3 new things were added for … by itself." — what it extracted without asking (below).
+
+**Not now** puts a notice away until something else is new for that game.
+
+**Extract new content automatically** (on by default, in the Extractors section and on **Your games**) lets the regular look extract what is new and was never extracted. It only adds files: changed or outdated maps and lists are never replaced without your click. Turn it off and every new thing waits for **Extract now**. **Look for new things now** looks at once.
+
+The look stays out of your way:
+
+- Each extractor runs at low priority (Windows: below normal; Linux: `nice -n 10`) and never opens a window.
+- Before an extractor is even started, each of its games is looked at: a program running from the game's folder (the folder the extractor's own check found), one of the game's programs its plugin names, or an update under way (Steam's app manifest, or a file at the top of the game folder written in the last 10 minutes). Such a game is left out; if all of an extractor's games are, the extractor is not started and 3DHeat looks again in half an hour. Only which programs run is read, nothing of them.
+- An extractor that is open, installing or extracting is not asked.
+
+How each extractor is asked: one that answers `check-new` (its `--help` names it, tools of the extractor kit) is run as `check-new --json`, with `--auto-extract` while the setting is on, and `--game KEY` per game when some of its games are left out; the result is its status file `<levels>/.heat3d-status/<id>.json` (below). An older one is asked `status --json` and nothing is extracted by itself. A plugin's manifest (`plugin.json` beside the program) may set the interval (`newContent.everyHours`), name the game's programs (`detect.processes`), or mark the program `legacy` (its work done by the plugin's main program: then it is not asked). After any extract the extractor is looked at again, so the notices follow.
+
+What it keeps, in `extractors/content.json` of the app data folder: when each extractor was asked, how, and which notices you put away. Two 3DHeat windows (the app and the Library) share it, and only one of them looks at a time (`extractors/content-watch.lock`). Nothing of it goes into a session file or anywhere else.
+
+For other parts of the app, and plugins, the manager serves (the owner only, as below):
+
+| | |
+|---|---|
+| `GET /__heat3d/extractors/content` | `{"format": "3dheat-content-state", autoExtractNew, everyHours, checking, lastRound, nextRound, tools: [{id, name, source: "plugin"\|"index", verb: "check-new"\|"status"\|null, checkedAt, skipped: "running"\|"updating"\|"busy"\|"notFound"\|"nothing"\|null, error, checking, extracting, everyHours, content: {tool, toolVersion, at, games: [{game, label, found, build, buildChanged, skipped, newMaps, replaceMaps, newContent, replaceContent, newItems: {kind: [ids]}, newItemCount, autoExtracted, failed}]}}], notices: [...]}`; times in seconds since 1970 |
+| a notice | `{key, tool, game, label, kind: "maps"\|"content"\|"items"\|"replace"\|"added", count, ids, itemKinds, replaces, action, sig}`; `action` (or `null` for one that only tells) is the body for `POST /__heat3d/extractors/extract/<tool>` |
+| `POST .../content/check[?id=<id>]` | looks now (every extractor, or one); 202, 409 while a look runs |
+| `POST .../content/dismiss?key=<key>&sig=<sig>` | puts a notice away until its set changes |
+| `POST .../content/settings?autoExtractNew=0\|1` | the setting (`POST .../settings?autoExtractNew=` takes it too) |
+
+`POST /__heat3d/extractors/extract/<id>` also takes `"content": ["catalog", ...]`: content entries of the extractor's status, extracted as `content:<id>`.
+
 Where things go:
 
 | | Windows | Linux | macOS |
@@ -169,7 +204,7 @@ tray icon tells a new finding by a notification ("New maps for <game>: 3").
 
 ## The manager's state, for other parts of the viewer
 
-`GET /__heat3d/extractors` (the owner only, as above) answers the panel's state as JSON, `"format": "3dheat-extractors-state"`, with `platform`, `levels` (the levels folder), `free` (bytes), `settings` (`autoUpdate`, `skip`: id → skipped version) and `extractors`, one object per extractor of the index:
+`GET /__heat3d/extractors` (the owner only, as above) answers the panel's state as JSON, `"format": "3dheat-extractors-state"`, with `platform`, `levels` (the levels folder), `free` (bytes), `settings` (`autoUpdate`, `skip`: id → skipped version, `autoExtractNew`) and `extractors`, one object per extractor of the index:
 
 | field | |
 |---|---|

@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
+import { ContentInbox } from '../extractors/ContentNotices';
 import { lib } from './api';
 import { date, hours, size } from './games';
 import { LibraryGrid, pick } from './LibraryGrid';
@@ -331,6 +332,7 @@ function StatusLine() {
           {t('library.status.unconverted', { count: status.unconverted })}
         </button>
       )}
+      <ContentInbox />
       <span className="lib-spacer" />
       {error && <span className="lib-bad">{error}</span>}
       {sc.last && !sc.running && <span className="lib-hint">{t('library.status.lastScan', { count: sc.last.files, seconds: (sc.last.totalMs / 1000).toFixed(1) })}</span>}

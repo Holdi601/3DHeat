@@ -21,6 +21,10 @@ flate2 = "1"
 tar = { version = "0.4", default-features = false }
 fs4 = "1"
 
+# Which programs run (the content check leaves a running game alone): process ids and image names only.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_ProcessStatus"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 
