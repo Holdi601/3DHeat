@@ -159,7 +159,7 @@ function compare(a, b) {
 // ---------------------------------------------------------------- in the page
 
 /** One load of the file as variant `v`, its picture at the middle of the recording, its store, frames. */
-async function variantInPage({ v, rows, step, mid, secs, frames }) {
+async function variantInPage({ v, rows, step, mid, secs, frames, cam }) {
   const useStore = await globalThis.__heat3dNative.store();
   const eng = globalThis.__3dheat_engine;
   const raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -191,7 +191,9 @@ async function variantInPage({ v, rows, step, mid, secs, frames }) {
     return orig.call(this, g ? { ...p, gpuTracks: { ...g, dartPx: 2, triangleBudget: 1e12 } } : p);
   };
   const t1 = performance.now();
-  while (performance.now() - t1 < 300_000 && (!eng.gpuTracksInfo() || rd.uploadsPending || rd.snap?.tracksReady !== rd.tracks?.id)) await raf();
+  // This load's store (not the last load's, still drawn until the new one is built), whole in the viewport.
+  const ready = () => eng.gpuTracksParams?.store?.dataset === eng.dataset && !rd.uploadsPending && rd.snap?.tracksReady === rd.tracks?.id;
+  while (performance.now() - t1 < 300_000 && !ready()) await raf();
   const readyMs = performance.now() - t1;
   for (let i = 0; i < 30; i++) await raf();
   eng.camera.setOrientationDegrees(30, -40);
@@ -201,7 +203,28 @@ async function variantInPage({ v, rows, step, mid, secs, frames }) {
     eng.invalidate(2);
     await raf();
   }
-  for (let i = 0; i < 120; i++) await raf();
+  // Until the camera has settled (a load's framing glides) and 60 frames more.
+  let still = 0;
+  let last = '';
+  for (let i = 0; i < 1200 && still < 60; i++) {
+    await raf();
+    const q = eng.camera.position;
+    const now = JSON.stringify([eng.camera.yawDegrees, eng.camera.pitchDegrees, q?.x, q?.y, q?.z]);
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  // The reference run's camera, where there is one: a thinned load frames its action a little
+  // differently (`actionBounds` of the page's rows), and the pictures are compared pixel for pixel.
+  if (cam) {
+    eng.camera.setOrientationDegrees(cam.yaw, cam.pitch);
+    eng.camera.position.set(cam.x, cam.y, cam.z);
+    for (let i = 0; i < 60; i++) {
+      eng.camera.moved = true;
+      eng.invalidate(2);
+      await raf();
+    }
+  }
+  const camera = { yaw: eng.camera.yawDegrees, pitch: eng.camera.pitchDegrees, x: eng.camera.position.x, y: eng.camera.position.y, z: eng.camera.position.z };
   const info = eng.gpuTracksInfo();
   const cap = await eng.captureFrame();
   let fr = null;
@@ -238,6 +261,7 @@ async function variantInPage({ v, rows, step, mid, secs, frames }) {
     loadMs,
     readyMs,
     info,
+    camera,
     core: rd.tracks?.coreInfo && rd.tracks.core ? rd.tracks.coreInfo : null,
     tracksBytes: rd.snap?.tracksBytes ?? null,
     picture: cap ? { width: cap.width, height: cap.height, rgba: Array.from(cap.rgba) } : null,
@@ -301,16 +325,32 @@ try {
   const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#__probe_files' });
   await cdp.send('DOM.setFileInputFiles', { nodeId, files: [file] });
   const got = {};
+  const refJson = join(out, `${matches}x${units}-ref.json`);
+  let cam = !variants.includes('ref') && existsSync(refJson) ? JSON.parse(readFileSync(refJson, 'utf8')).camera ?? null : null;
   for (const v of variants) {
-    const r = await page.evaluate(variantInPage, { v, rows: P * S, step, mid: ((S - 1) * DT) / 2, secs, frames: secs > 0 && (v === 'ref' || v === 'core' || v === 'thin') });
+    const r = await page.evaluate(variantInPage, { v, rows: P * S, step, mid: ((S - 1) * DT) / 2, secs, frames: secs > 0 && (v === 'ref' || v === 'core' || v === 'thin'), cam: v === 'ref' ? null : cam });
+    if (v === 'ref') cam = r.camera;
     got[v] = r;
-    if (r.picture) writeFileSync(join(out, `${matches}x${units}-${v}.png`), png(r.picture.width, r.picture.height, Uint8Array.from(r.picture.rgba)));
+    if (r.picture) {
+      writeFileSync(join(out, `${matches}x${units}-${v}.png`), png(r.picture.width, r.picture.height, Uint8Array.from(r.picture.rgba)));
+      // Raw too, so a later run (one variant an app) compares against it.
+      writeFileSync(join(out, `${matches}x${units}-${v}.rgba`), Buffer.concat([Buffer.from(new Uint32Array([r.picture.width, r.picture.height]).buffer), Buffer.from(Uint8Array.from(r.picture.rgba))]));
+      writeFileSync(join(out, `${matches}x${units}-${v}.json`), JSON.stringify({ info: r.info, camera: r.camera }));
+    }
     const f = r.frames;
     const fs = (s) => (s ? `${s.p50.toFixed(1)}/${s.p99.toFixed(1)}/${s.max.toFixed(1)} (${s.over25} over 25 ms of ${s.n})` : '-');
     console.log(`${v}: ${r.rows} rows, page step ${r.pageStep}, load ${(r.loadMs / 1000).toFixed(1)} s, store ready ${(r.readyMs / 1000).toFixed(1)} s after, page store ${JSON.stringify(r.info)}${r.core ? `, core keys ${JSON.stringify(r.core)}` : ''}, viewport ${Math.round((r.tracksBytes ?? 0) / 1e6)} MB${f ? `; frames page ${fs(f.page)}, presents ${fs(f.present)}` : ''}`);
   }
-  const ref = got.ref;
-  for (const v of variants.filter((v) => v !== 'ref')) {
+  // The reference from this run, else from an earlier run of the same load (`--variants ref` first).
+  const saved = (v) => {
+    const f = join(out, `${matches}x${units}-${v}.rgba`);
+    if (!existsSync(f)) return null;
+    const b = readFileSync(f);
+    const [width, height] = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + 8));
+    return { picture: { width, height, rgba: b.subarray(8) }, info: JSON.parse(readFileSync(join(out, `${matches}x${units}-${v}.json`), 'utf8')).info };
+  };
+  const ref = got.ref ?? saved('ref');
+  for (const v of variants.filter((v) => v !== 'ref' && got[v])) {
     const c = ref ? compare(ref.picture, got[v].picture) : null;
     if (!c) continue;
     const gate = v === 'core' || v === 'corefull';
