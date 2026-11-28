@@ -14,7 +14,9 @@
  * - `LEVEL_IMAGE`: a mesh id, width, height, mip count, then each level's RGBA (the level's
  *   atlas, a tile's image), each half the one before;
  * - `LEVEL_MAP`: an image level's picture: width, height, RGBA;
- * - `LEVEL_DROP`: a world tile's id, gone (`0xffffffff`: every tile).
+ * - `LEVEL_DROP`: a world tile's id, gone (`0xffffffff`: every tile);
+ * - `LEVEL_INDICES`: the level's ground, structure and edge index counts, then the sets - a new
+ *   simplification put in place of the old, vertices and texture kept (`setLevelIndices`).
  */
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 
@@ -23,6 +25,8 @@ export const LEVEL_MESH = 1;
 export const LEVEL_IMAGE = 2;
 export const LEVEL_MAP = 3;
 export const LEVEL_DROP = 4;
+/** A new simplification of the loaded level (`setLevelIndices`): ground, structure and edge counts, then the three sets. */
+export const LEVEL_INDICES = 8;
 
 /** The largest texture side the viewport is sent (wgpu's default limit); larger ones are scaled down, as `loadAtlas` does on a smaller device. */
 export const NATIVE_TEXTURE_LIMIT = 8192;
@@ -157,3 +161,16 @@ export async function imageLevels(
 }
 
 export { ATLAS_MIP_LEVELS };
+
+/** `LEVEL_INDICES` from a simplification's sets. */
+export function indicesMessage(sets: { ground: Uint32Array; structure: Uint32Array; edges: Uint32Array }): Uint8Array {
+  const n = 4 + sets.ground.length + sets.structure.length + sets.edges.length;
+  const u = new Uint32Array(n);
+  u.set([LEVEL_INDICES, sets.ground.length, sets.structure.length, sets.edges.length]);
+  let at = 4;
+  for (const s of [sets.ground, sets.structure, sets.edges]) {
+    u.set(s, at);
+    at += s.length;
+  }
+  return new Uint8Array(u.buffer);
+}

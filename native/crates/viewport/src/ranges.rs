@@ -187,8 +187,8 @@ impl Ranges {
     /// The faces this packet takes (`takeViews`), each a pass of its own before the scene's, the
     /// level's ground drawn into it (`uniforms`: each face's capture uniforms' offset in `buf`).
     #[allow(clippy::too_many_arguments)]
-    pub fn take_views(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, r: &RangeDraw, buf: &wgpu::Buffer, uniforms: &[u64], vertices: &wgpu::Buffer, indices: &wgpu::Buffer, count: u32) {
-        for ((layer, _), off) in r.captures.iter().zip(uniforms) {
+    pub fn take_views(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, r: &RangeDraw, buf: &wgpu::Buffer, uniforms: &[u64], meshes: &[RangeMesh<'_>]) {
+        for ((layer, c), off) in r.captures.iter().zip(uniforms) {
             let Some(view) = self.layers.get(*layer as usize) else { continue };
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("range view"),
@@ -209,20 +209,22 @@ impl Ranges {
             });
             pass.set_pipeline(&self.capture);
             pass.set_bind_group(0, &group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
-            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..count, 0, 0..1);
+            // Only the meshes within the view's reach (`boxNear` with the eye and the far plane).
+            let (eye, far) = ([c[0], c[1], c[2]], c[3]);
+            for m in meshes.iter().filter(|m| box_near(&m.bounds, eye, far)) {
+                m.draw(&mut pass);
+            }
         }
     }
 
     /// The ground each unit sees within reach (`drawGround`): the level drawn again, shaded.
-    pub fn draw_ground(&self, pass: &mut wgpu::RenderPass<'_>, group: Option<&wgpu::BindGroup>, vertices: &wgpu::Buffer, indices: &wgpu::Buffer, count: u32) {
+    pub fn draw_ground(&self, pass: &mut wgpu::RenderPass<'_>, group: Option<&wgpu::BindGroup>, meshes: &[RangeMesh<'_>]) {
         let Some(g) = group else { return };
         pass.set_pipeline(&self.ground);
         pass.set_bind_group(0, g, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
-        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed(0..count, 0, 0..1);
+        for m in meshes {
+            m.draw(pass);
+        }
     }
 
     /// The shells over everything solid (`drawShells`): the spheres, then the cones from `cone_start`.
@@ -239,5 +241,43 @@ impl Ranges {
         if r.cone_start < r.count {
             pass.draw(*sphere..*sphere + *cone, r.cone_start..r.count);
         }
+    }
+}
+
+/// A level mesh as the views and the ground in reach take it (`GpuRangeMesh`): its positions
+/// (24-byte stride), its ground and structure index sets, its bounds.
+pub struct RangeMesh<'a> {
+    pub vertices: &'a wgpu::Buffer,
+    pub sets: Vec<(&'a wgpu::Buffer, u32)>,
+    pub bounds: [f32; 6],
+}
+
+impl RangeMesh<'_> {
+    /// `drawMesh`: the ground, then the structures.
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        for (buf, count) in &self.sets {
+            pass.set_index_buffer(buf.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..*count, 0, 0..1);
+        }
+    }
+}
+
+/// `boxNear`: whether a box (min x, y, z, max x, y, z) comes within `r` of `p`.
+pub fn box_near(b: &[f32; 6], p: [f32; 3], r: f32) -> bool {
+    let d = |k: usize| (b[k] - p[k]).max(0.0).max(p[k] - b[k + 3]);
+    let (dx, dy, dz) = (d(0), d(1), d(2));
+    dx * dx + dy * dy + dz * dz <= r * r
+}
+
+#[cfg(test)]
+mod near_tests {
+    #[test]
+    fn box_near_as_the_page() {
+        let b = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        assert!(super::box_near(&b, [0.5, 0.5, 0.5], 0.0));
+        assert!(super::box_near(&b, [3.0, 0.5, 0.5], 2.0));
+        assert!(!super::box_near(&b, [3.0, 3.0, 0.5], 2.0));
+        assert!(super::box_near(&[f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY], [1e9, 0.0, 0.0], 1.0));
     }
 }

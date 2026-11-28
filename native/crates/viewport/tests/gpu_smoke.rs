@@ -433,6 +433,18 @@ fn draws_heat_offscreen() {
     }
     r.draw(&[textured.clone()], &view, (SIDE, SIDE), false);
     r.level_message(&[LEVEL_DROP.to_le_bytes(), 7u32.to_le_bytes()].concat()).expect("tile dropped");
+    // A new simplification of the level (`LEVEL_INDICES`): one ground triangle, the wall, its edges;
+    // the ground's edges asked for again and built from the new set.
+    let mut idx = Vec::new();
+    words(&mut idx, &[LEVEL_INDICES, 3, 6, 8, 0, 1, 2, 4, 5, 6, 4, 6, 7, 4, 5, 5, 6, 6, 7, 7, 4]);
+    r.level_message(&idx).expect("level indices");
+    r.draw(&[textured.clone()], &view, (SIDE, SIDE), false);
+    let wanted = r.take_wire_wanted();
+    assert!(wanted.iter().any(|(id, _, i)| *id == 0 && i.len() == 3), "the new ground's edges asked for");
+    for (id, token, idx) in wanted {
+        r.set_ground_wire(id, token, &heat3d_viewport::occlusion::edge_list(&idx));
+    }
+    r.draw(&[textured.clone()], &view, (SIDE, SIDE), false);
     // A tiled terrain (`LEVEL_TERRAIN`: 4 x 4 tiles, 2 layers, a one-quad node grid, a one-triangle
     // "cube"), a tile's heights and classes, a cell of one box; drawn by a frame's nodes and cells
     // with occlusion on (the boxes in the seal, the structure depth and the peeled layers).

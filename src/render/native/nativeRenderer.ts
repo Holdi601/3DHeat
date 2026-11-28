@@ -63,7 +63,8 @@ import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsW
 import { NativeTracks } from './nativeTracks';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
-import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, meshMessage } from './levelMessages';
+import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
+import type { LevelIndexSets } from '../levelIndices';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
@@ -666,6 +667,15 @@ export class NativeRenderer implements Renderer {
           // An atlas that will not decode costs the texture, not the level.
         });
     }
+  }
+
+  /**
+   * A new simplification of the loaded level (`LevelIndexUploader`): only its index sets go over,
+   * in parts, after the level's other messages; the viewport puts them in place of the old ones,
+   * keeping the vertices and the atlas (`settleLevelIndices`).
+   */
+  setLevelIndices(sets: LevelIndexSets): void {
+    this.sendLevel(indicesMessage(sets));
   }
 
   /** The world tiles sent (`setWorldTiles`): by the tile set's id, the viewport's mesh id and the tile. */

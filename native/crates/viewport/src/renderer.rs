@@ -356,6 +356,8 @@ pub struct Renderer {
     /// Meshes whose ground edges the frame asked for: (mesh id, level token, ground indices), for
     /// the viewport to build off this thread (`take_wire_wanted`).
     wire_wanted: Vec<(u32, u64, std::sync::Arc<Vec<u32>>)>,
+    /// The packet being drawn's frustum planes (`frustumPlanes`), so only the tiles in view are drawn.
+    view_planes: Option<[f32; 20]>,
     /// The filters drawn, and the ones asked for while their columns are on the way.
     applied: Option<FilterSet>,
     wanted: Option<FilterSet>,
@@ -697,6 +699,7 @@ impl Renderer {
             map: None,
             level_token: 0,
             wire_wanted: Vec::new(),
+            view_planes: None,
             applied: None,
             wanted: None,
             missing_columns: Vec::new(),
@@ -802,6 +805,16 @@ impl Renderer {
                     m.set_image(&self.device, &self.queue, width, height, mips, &b[20..])?;
                 }
             }
+            LEVEL_INDICES => {
+                let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
+                anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
+                let words: Vec<u32> = b[16..(4 + ng + ns + ne) * 4].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                // Ground edges built from the old sets are for another level now.
+                self.level_token += 1;
+                if let Some(m) = self.level.as_mut() {
+                    m.set_indices(&self.device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..]);
+                }
+            }
             LEVEL_TERRAIN | LEVEL_TERRAIN_TILE | LEVEL_BOXES => self.terrain.message(&self.device, &self.queue, b)?,
             LEVEL_DROP => {
                 let id = w(1)?;
@@ -875,8 +888,10 @@ impl Renderer {
     }
 
     /// The level's mesh and the world tiles', as `frameMeshes` (every tile, none culled).
+    /// While a packet is drawn, the tiles outside its view are left out (`meshesInView`); the level never is.
     fn meshes(&self) -> impl Iterator<Item = &crate::occlusion::GpuMesh> {
-        self.level.iter().chain(self.world.values())
+        let planes = self.view_planes;
+        self.level.iter().chain(self.world.values().filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
     }
 
     /// The ground edges asked for since the last call: (mesh id, level token, ground indices).
@@ -1161,9 +1176,12 @@ impl Renderer {
                     self.heat_log.note(p);
                 }
                 drew = true;
+                // The world tiles in this packet's view (`meshesInView`), for its scene, structure depth and layers.
+                self.view_planes = p.frame.as_ref().map(|f| crate::occlusion::frustum_planes(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]));
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
                 self.structure_depth(&mut encoder, p);
                 self.peel_layers(&mut encoder, p);
+                self.view_planes = None;
                 let world = p.world.as_ref().filter(|w| !w.release && p.f(F_MODE) as u32 != 4);
                 world_at = None;
                 if world.is_none() {
@@ -1471,10 +1489,8 @@ impl Renderer {
             self.overlays.draw_zones(&mut pass, p, ZoneSlot::Ground, ov.zone_ground.as_ref());
         }
         // The engagement ranges: the ground each unit sees within reach, then the shells over everything solid.
-        if let (Some(g), Some(l)) = (&rg.ground, &self.level) {
-            if let Some(gi) = &l.ground {
-                self.ranges.draw_ground(&mut pass, Some(g), &l.vertices, &gi.buf, gi.count);
-            }
+        if let Some(g) = &rg.ground {
+            self.ranges.draw_ground(&mut pass, Some(g), &self.range_meshes());
         }
         self.ranges.draw_shells(&mut pass, p, rg.shell.as_ref());
         if let Some((_, _, _, plain, glyph, track_glyph, _)) = &fig_groups {
@@ -2816,12 +2832,21 @@ impl Renderer {
         }
         if !r.captures.is_empty() {
             let offs: Vec<u64> = r.captures.iter().map(|(_, c)| self.ring.push(bytemuck::cast_slice(c), 256)).collect();
-            let l = self.level.as_ref().unwrap();
-            if let Some(gi) = &l.ground {
-                self.ranges.take_views(&self.device, encoder, r, &self.ring.buf, &offs, &l.vertices, &gi.buf, gi.count);
-            }
+            self.ranges.take_views(&self.device, encoder, r, &self.ring.buf, &offs, &self.range_meshes());
         }
         g
+    }
+
+    /// The level's mesh and the world tiles', as the views take them (`takeViews` with the level and
+    /// every tile; ground and structures).
+    fn range_meshes(&self) -> Vec<crate::ranges::RangeMesh<'_>> {
+        self.meshes()
+            .map(|m| crate::ranges::RangeMesh {
+                vertices: &m.vertices,
+                sets: [&m.ground, &m.structure].into_iter().flatten().map(|s| (&s.buf, s.count)).collect(),
+                bounds: m.bounds,
+            })
+            .collect()
     }
 
     /// The overlays' bind groups for one packet, their uniforms in the ring: in the scene the

@@ -95,6 +95,29 @@ pub fn edge_list(indices: &[u32]) -> Vec<u32> {
     out
 }
 
+/// `frustumPlanes`: left, right, bottom, top and near (OpenGL's, which holds WebGPU's) of a
+/// column-major view-projection, no far plane.
+pub fn frustum_planes(m: &[f32]) -> [f32; 20] {
+    let r = |i: usize, j: usize| m[j * 4 + i];
+    let mut out = [0f32; 20];
+    for (p, (sign, row)) in [(1.0, 0), (-1.0, 0), (1.0, 1), (-1.0, 1), (1.0, 2)].into_iter().enumerate() {
+        for k in 0..4 {
+            out[p * 4 + k] = r(3, k) + sign * r(row, k);
+        }
+    }
+    out
+}
+
+/// `boxOutsideFrustum`: whether a box (min x, y, z, max x, y, z) lies wholly outside a plane.
+pub fn box_outside_frustum(planes: &[f32; 20], b: &[f32; 6]) -> bool {
+    planes.chunks_exact(4).any(|p| {
+        let x = if p[0] >= 0.0 { b[3] } else { b[0] };
+        let y = if p[1] >= 0.0 { b[4] } else { b[1] };
+        let z = if p[2] >= 0.0 { b[5] } else { b[2] };
+        p[0] * x + p[1] * y + p[2] * z + p[3] < 0.0
+    })
+}
+
 /// Whether a buffer of `bytes` may be made on `device` (its limit, and wgpu's 4-byte rule).
 pub fn buffer_fits(device: &wgpu::Device, bytes: u64) -> bool {
     bytes <= device.limits().max_buffer_size
@@ -250,6 +273,28 @@ impl GpuMesh {
         self.texture_bytes = at as u64;
         self.bytes += at as u64;
         Ok(())
+    }
+
+    /// A new simplification's index sets in place of the old (`settleLevelIndices`): ground,
+    /// structures, edges; the vertices, water and texture kept, the ground's own edges built again
+    /// when next asked for.
+    pub fn set_indices(&mut self, device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32]) {
+        use wgpu::util::DeviceExt;
+        if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
+            crate::note("viewport: level indices past the device's buffer size, kept the old ones");
+            return;
+        }
+        let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }), count: idx.len() as u32 });
+        let size = |s: &Option<Indices>| s.as_ref().map_or(0, |s| s.buf.size());
+        let was = size(&self.ground) + size(&self.structure) + size(&self.edges) + size(&self.ground_wire);
+        self.ground = set("level ground indices", ground);
+        self.structure = set("level structure indices", structure);
+        self.edges = set("level structure edges", edges);
+        self.ground_wire = None;
+        self.wire_asked = false;
+        self.ground_cpu = (!ground.is_empty()).then(|| std::sync::Arc::new(ground.to_vec()));
+        let now = size(&self.ground) + size(&self.structure) + size(&self.edges);
+        self.bytes = self.bytes.saturating_sub(was) + now;
     }
 
     /// The ground's edges, built (`edge_list`) off the render thread.
@@ -497,6 +542,16 @@ mod tests {
         assert!(l.colours.is_none());
         assert!(LevelMesh::parse(&b[..b.len() - 4]).is_none());
         assert!(LevelMesh::parse(&[]).is_none());
+    }
+
+    #[test]
+    fn frustum_cull_as_the_page() {
+        // Identity view-projection: the clip box is -1..1 in x and y, z >= -1.
+        let id = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let pl = frustum_planes(&id);
+        assert!(!box_outside_frustum(&pl, &[-0.5, -0.5, 0.0, 0.5, 0.5, 0.5]));
+        assert!(box_outside_frustum(&pl, &[2.0, -0.5, 0.0, 3.0, 0.5, 0.5]));
+        assert!(box_outside_frustum(&pl, &[-0.5, -0.5, -3.0, 0.5, 0.5, -2.0]));
     }
 
     #[test]

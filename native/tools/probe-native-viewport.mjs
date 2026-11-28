@@ -34,7 +34,9 @@
  *            the peeled layers). groundwire: the ground a 16 x 16 grid with its own edges drawn over
  *            it. image: an image level (a made-up map quad over the rows' ground). tiles: 3 x 3
  *            made-up world tiles (ground with colours and an image, a wall pair, ponds) handed to the
- *            renderer as the tile set's (`setWorldTiles`) over a plain model level. terrain: a
+ *            renderer as the tile set's (`setWorldTiles`) over a plain model level; ranges-tiles: the
+ *            same with two units' engagement ranges, line of sight and the ground in reach (views
+ *            taken from the tiles' ground and walls). terrain: a
  *            made-up tiled terrain (a hill, 512 cells, two classes, no placed objects) opened as a
  *            picked pack (`openTerrainLevel`) and streamed. All gated as the
  *            heat cases (the field and the picture). post: the structures level under the tactical
@@ -531,7 +533,7 @@ async function run(rows, backend) {
         }
         if (c === 'lines' || sub === 'lines') st.setMode('heat-lines');
         let unwrap = null;
-        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'post' || c === 'dof' || c === 'surface' || sub) {
+        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'ranges-tiles' || c === 'post' || c === 'dof' || c === 'surface' || sub) {
           // A synthetic level in display space: the ground just under the rows (a 16 x 16 grid for
           // groundwire, its own edges drawn over it), a lake in one corner, and a 4 x 4 grid of walls
           // (two crossing quads each) as tall as the rows' height span. textured: UVs on all of it
@@ -547,7 +549,7 @@ async function run(rows, backend) {
             edge?.push(a, bb, bb, cc, cc, d, d, a);
           };
           const cells = c === 'groundwire' ? 16 : 1;
-          const walls = c === 'tiles' ? 0 : 4;
+          const walls = c === 'tiles' || c === 'ranges-tiles' ? 0 : 4;
           const gv = [];
           for (let k = 0; k <= cells; k++) for (let i = 0; i <= cells; i++) gv.push(vert(b.minX + (sx * i) / cells, y0, b.minZ + (sz * k) / cells, 0, 1, 0));
           for (let k = 0; k < cells; k++)
@@ -603,7 +605,7 @@ async function run(rows, backend) {
             eng.camera.move(1, 0, 0, Math.hypot(cp.x - mx, cp.y - y0, cp.z - mz) * 0.8);
           }
           if (atlas || c === 'groundwire') for (let i = 0; i < 90; i++) await raf();
-          if (c === 'tiles') {
+          if (c === 'tiles' || c === 'ranges-tiles') {
             // 3 x 3 world tiles over the rows, a little above the level's ground: each its own
             // 8 x 8 ground grid with captured colours and a made-up 128 x 128 image, one wall pair
             // (structures + edges) and, in the corner tiles, a pond. Handed to the renderer as the
@@ -641,6 +643,32 @@ async function run(rows, backend) {
               }
             eng.renderer.setWorldTiles(tiles);
             unwrap = () => eng.renderer.setWorldTiles([]);
+            if (c === 'ranges-tiles') {
+              // The tiles made first (natively they come over IPC and are made a few a frame): the views are
+              // taken once (`ViewshedPlan`, keyed by the level), so tiles arriving later are not in them - on
+              // either backend.
+              for (let i = 0; i < 90; i++) await raf();
+              // Two units' engagement ranges over the tiles, with line of sight and the ground in reach
+              // shaded: their views taken from the tiles' ground and walls (`takeViews` over every mesh).
+              const rd = eng.renderer;
+              const own = Object.prototype.hasOwnProperty.call(rd, 'render');
+              const orig = rd.render;
+              const ey = y0 + (y1 - y0) * 0.3, reach = Math.max(sx, sz) * 0.35;
+              const eyes = [[b.minX + sx * 0.5, ey, b.minZ + sz * 0.42], [b.minX + sx * 0.25, ey, b.minZ + sz * 0.75]];
+              const views = [0, 1].map((i) => ({ id: i + 1, eye: eyes[i], far: reach * 1.2, tolerance: 1, band: [reach * 0.3, reach * 0.6, reach], colour: i ? [0.2, 0.5, 1] : [1, 0.4, 0.2], cone: null }));
+              const shell = (o, e, rad, rgb, slot) => [e[0] - o[0], e[1] - o[1], e[2] - o[2], rad, ...rgb, 0.8, 1, 0, 0, -2, -1e6, 1e6, -1, 1, 2, slot, 0, 1, rad * 0.3, rad * 0.6, 0, 0];
+              rd.render = function (p) {
+                const shells = new Float32Array([...shell(p.origin, eyes[0], reach, [1, 0.4, 0.2], 0), ...shell(p.origin, eyes[1], reach, [0.2, 0.5, 1], 1)]);
+                const ranges = { shells, count: 2, coneStart: 2, opacity: 0.6, faces: true, lines: true, los: true, ground: true, views: [...views, null, null], facesPerFrame: 12, bias: 1 };
+                return orig.call(this, { ...p, ranges });
+              };
+              const untiles = unwrap;
+              unwrap = () => {
+                if (own) rd.render = orig;
+                else delete rd.render;
+                untiles();
+              };
+            }
             eng.invalidate?.(2);
             for (let i = 0; i < 90; i++) await raf();
           }
@@ -893,7 +921,7 @@ async function run(rows, backend) {
         if (c === 'filter') st.setFilters([]);
         if (c === 'split' || c === 'rate' || sub === 'rate') st.setSplit({ kind: 'teams' });
         // --keep <case>: its level (and tiles) stay for the frames below.
-        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'terrain' || c === 'post' || c === 'dof' || c === 'surface' || sub) && c !== keep) st.setLevel(null);
+        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'ranges-tiles' || c === 'terrain' || c === 'post' || c === 'dof' || c === 'surface' || sub) && c !== keep) st.setLevel(null);
         st.patchTeam(base.team);
         if (c !== keep) unwrap?.();
         return out;
