@@ -274,6 +274,7 @@ function Knowledge({ s, r, e, loading }: { s: Situation; r: MatchResult | undefi
       <p>{facts.seenShare > 0 ? t('suspicion.know.seenShare', { target, pct: `${Math.round(facts.seenShare * 100)} %` }) : t('suspicion.know.neverSeen', { target })}</p>
       <p>{facts.ways.length ? t('suspicion.know.ways', { ways: facts.ways.map((w) => t(`suspicion.know.how.${w}`)).join(', ') }) : t('suspicion.know.noWays', { target })}</p>
       {facts.sounds > 0 && <p>{t('suspicion.know.sounds', { target, count: facts.sounds, heard: facts.heard })}</p>}
+      {facts.heard > 0 && !facts.ways.includes('sound') && !facts.ways.includes('team-sound') && <p>{t('suspicion.know.heardMoved', { target, count: facts.heard })}</p>}
       {facts.mates.length > 0 && <p>{t('suspicion.know.mates', { target, names: facts.mates.join(', ') })}</p>}
     </div>
   );

@@ -41,7 +41,7 @@ export interface ScoreOptions {
  * How much wider the players' spread is than the test assumes, per signal, as measured on pro matches
  * (docs/suspicion.md): used where fewer than 50 players are checked together and the data cannot tell itself.
  */
-export const DEFAULT_PHI: Record<string, number> = {};
+export const DEFAULT_PHI: Record<string, number> = { attention: 11, reaction: 3.4, turn: 2.2, trigger: 1.4, prefire: 1.3 };
 
 export interface Scored {
   players: PlayerVerdict[];
@@ -112,7 +112,11 @@ export function normalTail(z: number): number {
 
 /** z with an upper tail of p (Acklam's rational approximation; |error| < 1.2e-9). */
 export function probit(p: number): number {
-  const q0 = Math.min(1 - 1e-15, Math.max(1e-300, 1 - p));
+  // The inverse CDF at p itself (accurate far into the tail), negated: the z with an upper tail of p.
+  return -inverseCdf(Math.min(1 - 1e-16, Math.max(1e-300, p)));
+}
+
+function inverseCdf(q0: number): number {
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
   const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
   const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
@@ -499,7 +503,7 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
         if (!Number.isFinite(s.pLegit)) continue;
         s.pLegit = Math.min(1, s.pLegit * (sig.judge.kind === 'value' || sig.judge.kind === 'spot' ? chances : 1));
         s.llr = llrOf(s.pLegit, sig.judge.power, sig.judge.cap);
-        if (s.llr <= 0.05 && standing <= 0.05) continue;
+        if (s.llr <= 0.05) continue;
         top.push(s);
         rank.set(s, s.llr + 2 * standing);
       }

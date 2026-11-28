@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Drugi načini, kako je lahko vedel: {ways}.",
   "suspicion.know.noWays": "Nič mu ni povedalo, kje je {target}: ni ga videl, ni ga slišal, ni bil na radarju in tudi soigralec ga ni videl ali slišal.",
   "suspicion.know.sounds": "{target} je trenutek prej povzročil {count, plural, one {# zvok} two {# zvoka} few {# zvoke} other {# zvokov}}; {heard, plural, =0 {noben ni bil dovolj blizu, da bi ga slišal} one {# je bil dovolj blizu, da bi ga slišal} two {# sta bila dovolj blizu, da bi ju slišal} few {# so bili dovolj blizu, da bi jih slišal} other {# jih je bilo dovolj blizu, da bi jih slišal}}.",
+  "suspicion.know.heardMoved": "Toda {target} se je po {count, plural, one {tistem zvoku} other {tistih zvokih}} premaknil za več kot 8 m, zato {count, plural, one {zvok ni več izdal} two {zvoka nista več izdala} few {zvoki niso več izdali} other {zvoki niso več izdali}}, kje je {target}.",
   "suspicion.know.mates": "Soigralci, ki so videli {target}: {names}.",
   "suspicion.know.loading": "Ugotavljam, kaj je lahko vedel…",
   "suspicion.lines": "V 3D pogledu: njegova pot (modra), nasprotnikova (rdeča), črta med njima (zelena: je videl, rumena: je lahko vedel na drug način, rdeča: ni mogel vedeti), kam je gledal (bela), nasprotnikovi zvoki (rumeni križci).",

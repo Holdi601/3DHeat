@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyseMatch, onlyPlayer } from './analyse';
 import { inject } from './inject';
 import { makeKit } from './kit';
-import { binomTail, evidenceOf, scoreAll } from './score';
+import { binomTail, evidenceOf, probit, scoreAll } from './score';
 import { synthMatch } from './synth';
 
 describe('statistics', () => {
@@ -11,6 +11,11 @@ describe('statistics', () => {
     expect(binomTail(1, 1, 0.3)).toBeCloseTo(0.3, 6);
     expect(binomTail(2, 2, 0.5)).toBeCloseTo(0.25, 6);
     expect(binomTail(5, 100, 0.01)).toBeLessThan(0.01);
+  });
+  it('probit is right far into the tail', () => {
+    expect(probit(0.05)).toBeCloseTo(1.645, 2);
+    expect(probit(0.5)).toBeCloseTo(0, 6);
+    expect(probit(1e-20)).toBeCloseTo(9.262, 2);
   });
   it('a p-value is worth at most 1 / (-e p ln p)', () => {
     expect(evidenceOf(0.5)).toBe(0);

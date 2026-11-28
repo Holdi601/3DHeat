@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Más módok, ahogy tudhatta: {ways}.",
   "suspicion.know.noWays": "Semmi sem jelezte, hol van {target}: nem látta, nem hallotta, nem volt a radaron, és egy csapattárs sem látta vagy hallotta.",
   "suspicion.know.sounds": "{target} közvetlenül előtte {count, plural, one {# hangot} other {# hangot}} adott; {heard, plural, =0 {egyik sem volt elég közel a halláshoz} one {# elég közel volt a halláshoz} other {# elég közel volt a halláshoz}}.",
+  "suspicion.know.heardMoved": "De {target} több mint 8 m-t továbbment {count, plural, one {ez után a hang után} other {ezek után a hangok után}}, így {count, plural, one {ez a hang már nem mutatta} other {ezek a hangok már nem mutatták}} meg, hol van {target}.",
   "suspicion.know.mates": "Csapattársak, akik látták {target}: {names}.",
   "suspicion.know.loading": "Kiszámoljuk, mit tudhatott…",
   "suspicion.lines": "A 3D nézetben: az útja (kék), az ellenfélé (piros), a köztük lévő vonal (zöld: láthatta, sárga: más módon tudhatta, piros: nem tudhatta), merre nézett (fehér), az ellenfél hangjai (sárga keresztek).",

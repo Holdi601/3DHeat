@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Modi oħra kif seta jkun jaf: {ways}.",
   "suspicion.know.noWays": "Xejn ma qallu fejn kien {target}: ma deherx, ma nstemax, mhux fuq ir-radar, u l-ebda sieħeb tat-tim ma rah jew semgħu.",
   "suspicion.know.sounds": "{target} għamel {count, plural, one {# ħoss} other {# ħsejjes}} ftit qabel; {heard, plural, =0 {ebda wieħed ma kien qrib biżżejjed biex jinstema} one {# kien qrib biżżejjed biex jinstema} other {# kienu qrib biżżejjed biex jinstemgħu}}.",
+  "suspicion.know.heardMoved": "Imma {target} resaq aktar minn 8 m wara {count, plural, one {dak il-ħoss} other {dawk il-ħsejjes}}, għalhekk mill-ħoss ma setax jiġi magħruf aktar fejn kien {target}.",
   "suspicion.know.mates": "Sħab tat-tim li raw lil {target}: {names}.",
   "suspicion.know.loading": "Qed jaħdem x'setgħu kienu jafu…",
   "suspicion.lines": "Fil-veduta 3D: triqthom (blu), triq l-għadu (aħmar), il-linja bejniethom (ħadra: seta jara, safra: seta jkun jaf b'mod ieħor, ħamra: ebda mod kif ikun jaf), fejn ħarsu (abjad), ħsejjes l-għadu (salib isfar).",

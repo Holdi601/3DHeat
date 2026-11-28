@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Muut tavat, joilla hän saattoi tietää: {ways}.",
   "suspicion.know.noWays": "Mikään ei kertonut hänelle, missä {target} oli: ei nähty, ei kuultu, ei tutkassa, eikä yksikään joukkuekaveri nähnyt tai kuullut häntä.",
   "suspicion.know.sounds": "{target} piti juuri ennen {count, plural, one {# äänen} other {# ääntä}}; {heard, plural, =0 {mikään ei ollut tarpeeksi lähellä kuultavaksi} one {# oli tarpeeksi lähellä kuultavaksi} other {# oli tarpeeksi lähellä kuultavaksi}}.",
+  "suspicion.know.heardMoved": "Mutta {target} liikkui yli 8 m eteenpäin {count, plural, one {sen äänen} other {niiden äänten}} jälkeen, joten äänestä ei enää voinut päätellä, missä {target} oli.",
   "suspicion.know.mates": "Joukkuekaverit, jotka näkivät pelaajan {target}: {names}.",
   "suspicion.know.loading": "Selvitetään, mitä hän saattoi tietää…",
   "suspicion.lines": "3D-näkymässä: heidän reittinsä (sininen), vihollisen reitti (punainen), niiden välinen viiva (vihreä: näki, keltainen: saattoi tietää toista kautta, punainen: ei mitään keinoa tietää), minne he katsoivat (valkoinen), vihollisen äänet (keltaiset ristit).",

@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Bealaí eile ar fhéadfadh a fhios a bheith acu: {ways}.",
   "suspicion.know.noWays": "Níor inis aon ní dóibh cá raibh {target}: gan feiceáil, gan chloisteáil, gan a bheith ar an radar, agus ní fhaca ná níor chuala aon chomhghleacaí foirne é.",
   "suspicion.know.sounds": "Rinne {target} {count, plural, one {# fhuaim} other {# fuaim}} díreach roimhe; {heard, plural, =0 {ní raibh aon cheann gar go leor le cloisteáil} one {bhí # gar go leor le cloisteáil} other {bhí # gar go leor le cloisteáil}}.",
+  "suspicion.know.heardMoved": "Ach bhog {target} níos mó ná 8 m ar aghaidh tar éis {count, plural, one {an fhuaim sin} other {na fuaimeanna sin}}, mar sin níorbh fhéidir a bhaint as an bhfuaim a thuilleadh cá raibh {target}.",
   "suspicion.know.mates": "Comhghleacaithe foirne a chonaic {target}: {names}.",
   "suspicion.know.loading": "Ag oibriú amach cad a d'fhéadfadh a bheith ar eolas acu…",
   "suspicion.lines": "Sa radharc 3D: a slí (gorm), slí an namhad (dearg), an líne eatarthu (glas: d'fhéadfadh a fheiceáil, buí: d'fhéadfadh a bheith ar eolas ar bhealach eile, dearg: gan bealach le fios a bheith acu), cá ndearna siad breathnú (bán), fuaimeanna an namhad (crosanna buí).",

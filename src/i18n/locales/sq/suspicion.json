@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Mënyra të tjera si mund ta dinte: {ways}.",
   "suspicion.know.noWays": "Asgjë nuk i tregoi ku ishte {target}: nuk e pa, nuk e dëgjoi, nuk ishte në radar, dhe asnjë shok skuadre nuk e pa apo dëgjoi.",
   "suspicion.know.sounds": "{target} bëri {count, plural, one {# zë} other {# zëra}} pak më parë; {heard, plural, =0 {asnjëri nuk ishte aq afër sa të dëgjohej} one {# ishte aq afër sa të dëgjohej} other {# ishin aq afër sa të dëgjoheshin}}.",
+  "suspicion.know.heardMoved": "Por {target} lëvizi më shumë se 8 m pas {count, plural, one {atij tingulli} other {atyre tingujve}}, ndaj {count, plural, one {ai nuk tregonte} other {ata nuk tregonin}} më ku ishte {target}.",
   "suspicion.know.mates": "Shokët e skuadrës që e panë {target}: {names}.",
   "suspicion.know.loading": "Po llogarisim çfarë mund të dinte…",
   "suspicion.lines": "Në pamjen 3D: rruga e tij (blu), e armikut (e kuqe), vija mes tyre (jeshile: mund të shihte, e verdhë: mund ta dinte në mënyrë tjetër, e kuqe: asnjë mënyrë për ta ditur), ku shikoi (e bardhë), zërat e armikut (kryqe të verdha).",

@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Outras formas de ter sabido: {ways}.",
   "suspicion.know.noWays": "Nada lhe disse onde {target} estava: nem visto, nem ouvido, nem no radar, e nenhum colega de equipa o viu ou ouviu.",
   "suspicion.know.sounds": "{target} fez {count, plural, one {# som} other {# sons}} mesmo antes; {heard, plural, =0 {nenhum estava perto o bastante para ser ouvido} one {# estava perto o bastante para ser ouvido} other {# estavam perto o bastante para serem ouvidos}}.",
+  "suspicion.know.heardMoved": "Mas {target} andou mais de 8 m depois de {count, plural, one {esse som} other {esses sons}}, então {count, plural, one {ele já não mostrava} other {eles já não mostravam}} onde {target} estava.",
   "suspicion.know.mates": "Colegas de equipa que viram {target}: {names}.",
   "suspicion.know.loading": "A descobrir o que podia saber…",
   "suspicion.lines": "Na vista 3D: o caminho dele (azul), o do inimigo (vermelho), a linha entre eles (verde: podia ver, amarelo: podia saber de outra forma, vermelho: sem forma de saber), para onde olhava (branco), os sons do inimigo (cruzes amarelas).",

@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Aðrar leiðir sem hann gat vitað: {ways}.",
   "suspicion.know.noWays": "Ekkert sagði honum hvar {target} var: ekki séð, ekki heyrt, ekki á radarnum og enginn liðsfélagi sá eða heyrði í honum.",
   "suspicion.know.sounds": "{target} gaf frá sér {count, plural, one {# hljóð} other {# hljóð}} rétt áður; {heard, plural, =0 {ekkert var nógu nálægt til að heyrast} one {# var nógu nálægt til að heyrast} other {# voru nógu nálæg til að heyrast}}.",
+  "suspicion.know.heardMoved": "En {target} hreyfði sig meira en 8 m eftir {count, plural, one {það hljóð} other {þau hljóð}}, svo hljóð sagði ekki lengur hvar {target} var.",
   "suspicion.know.mates": "Liðsfélagar sem sáu {target}: {names}.",
   "suspicion.know.loading": "Reikna út hvað hann gat vitað…",
   "suspicion.lines": "Í 3D-sýninni: leið hans (blá), leið óvinarins (rauð), línan á milli þeirra (græn: gat séð, gul: gat vitað á annan hátt, rauð: enginn möguleiki að vita), hvert hann horfði (hvít), hljóð óvinarins (gulir krossar).",

@@ -49,6 +49,7 @@
   "suspicion.know.ways": "Other ways they could have known: {ways}.",
   "suspicion.know.noWays": "Nothing told them where {target} was: not seen, not heard, not on the radar, and no team-mate saw or heard them.",
   "suspicion.know.sounds": "{target} made {count, plural, one {# sound} other {# sounds}} just before; {heard, plural, =0 {none was close enough to hear} one {# was close enough to hear} other {# were close enough to hear}}.",
+  "suspicion.know.heardMoved": "But {target} moved on more than 8 m after {count, plural, one {that sound} other {those sounds}}, so {count, plural, one {it} other {they}} no longer told where {target} was.",
   "suspicion.know.mates": "Team-mates who saw {target}: {names}.",
   "suspicion.know.loading": "Working out what they could know…",
   "suspicion.lines": "In the 3D view: their way (blue), the enemy's (red), the line between them (green: could see, yellow: could know another way, red: no way to know), where they looked (white), the enemy's sounds (yellow crosses).",

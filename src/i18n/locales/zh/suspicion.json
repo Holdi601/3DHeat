@@ -47,6 +47,7 @@
   "suspicion.know.ways": "他还可能通过这些方式知道:{ways}。",
   "suspicion.know.noWays": "没有任何东西告诉他 {target} 在哪:没看到、没听到、不在雷达上,队友也没看到或听到。",
   "suspicion.know.sounds": "{target} 刚才发出了 {count, plural, one {# 个声音} other {# 个声音}};{heard, plural, =0 {没有一个近到能听见} one {# 个近到能听见} other {# 个近到能听见}}。",
+  "suspicion.know.heardMoved": "但是{target}在{count, plural, one {那个声音} other {那些声音}}之后又移动了8 m以上，所以光凭声音已经无法知道{target}在哪里了。",
   "suspicion.know.mates": "看到 {target} 的队友:{names}。",
   "suspicion.know.loading": "正在弄清他能知道什么…",
   "suspicion.lines": "在 3D 视图中:他的路线(蓝色)、敌人的路线(红色)、两者之间的线(绿色:能看到,黄色:能通过其他方式知道,红色:没有办法知道)、他看的方向(白色)、敌人的声音(黄色十字)。",

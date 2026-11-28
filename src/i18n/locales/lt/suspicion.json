@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Kiti būdai, kaip jis galėjo žinoti: {ways}.",
   "suspicion.know.noWays": "Niekas jam nepasakė, kur buvo {target}: nematytas, negirdėtas, ne radare, ir nė vienas komandos draugas jo nematė ir negirdėjo.",
   "suspicion.know.sounds": "{target} prieš tai sukėlė {count, plural, one {# garsą} other {# garsų}}; {heard, plural, =0 {nė vienas nebuvo pakankamai arti, kad būtų girdimas} one {# buvo pakankamai arti, kad būtų girdimas} other {# buvo pakankamai arti, kad būtų girdimi}}.",
+  "suspicion.know.heardMoved": "Bet {target} po {count, plural, one {to garso} other {tų garsų}} pajudėjo daugiau nei 8 m, todėl pagal garsą jau nebebuvo galima žinoti, kur {target} yra.",
   "suspicion.know.mates": "Komandos draugai, matę taikinį {target}: {names}.",
   "suspicion.know.loading": "Aiškinamasi, ką jis galėjo žinoti…",
   "suspicion.lines": "3D vaizde: jo kelias (mėlynas), priešo kelias (raudonas), linija tarp jų (žalia: galėjo matyti, geltona: galėjo žinoti kitaip, raudona: jokios galimybės žinoti), kur jis žiūrėjo (balta), priešo garsai (geltoni kryželiai).",

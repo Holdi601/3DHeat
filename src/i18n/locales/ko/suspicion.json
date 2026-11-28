@@ -47,6 +47,7 @@
   "suspicion.know.ways": "알 수 있었던 다른 방법: {ways}.",
   "suspicion.know.noWays": "{target}이(가) 어디 있는지 알려 주는 것이 없었어요. 보이지도, 들리지도, 레이더에 뜨지도 않았고, 팀원도 보거나 듣지 못했어요.",
   "suspicion.know.sounds": "{target}은(는) 바로 전에 소리를 {count, plural, one {#번} other {#번}} 냈어요. {heard, plural, =0 {들릴 만큼 가까운 소리는 없었어요} one {#번은 들릴 만큼 가까웠어요} other {#번은 들릴 만큼 가까웠어요}}.",
+  "suspicion.know.heardMoved": "하지만 {target}은(는) {count, plural, one {그 소리} other {그 소리들}} 뒤에 8 m 넘게 움직여서, 소리로는 더 이상 {target}의 위치를 알 수 없었습니다.",
   "suspicion.know.mates": "{target}을(를) 본 팀원: {names}.",
   "suspicion.know.loading": "무엇을 알 수 있었는지 알아보는 중…",
   "suspicion.lines": "3D 화면에서: 그 사람의 이동 경로(파랑), 적의 이동 경로(빨강), 둘 사이의 선(초록: 볼 수 있었음, 노랑: 다른 방법으로 알 수 있었음, 빨강: 알 방법 없음), 바라본 곳(하양), 적이 낸 소리(노란 십자).",

@@ -21,7 +21,9 @@ anti-cheat.
   step, without converting them again. Without the map's level at conversion
   the line-of-sight columns stay empty and the "knew too much" checks stay
   quiet.
-- Other games plug in the same way (see [For other games](#for-other-games)).
+- Other games plug in the same way (see [For other games](#for-other-games));
+  War Thunder, DCS World and IL-2 (Tacview), Dota 2, VALORANT, Rainbow Six
+  Siege and Squad have their own modules ([their signals](suspicion-games.md)).
 
 ## Using it
 
@@ -62,6 +64,7 @@ against everyone else's measures in the checked matches (see
 | Sprays with no kick (`recoil`) | recoil, CS2 | bullets 4+ of a spray against the enemy aimed at | recoil scripts |
 | Impossible view angles (`angles`) | aim, CS2 | looking past straight up or down; spinning faster than anyone turns | spin bots, angle hacks |
 | Looking at hidden enemies (`attention`) | info | looking at an enemy behind a wall whom nothing could have told them about, against how often players at that spot look at hidden enemies that way | wallhack / ESP; also "skips the usual corners and looks straight at the enemy" |
+| Following hidden enemies through walls (`follow`) | info | while an unknown enemy moves behind a wall, how much of their sideways movement the view turns with | wallhack: tracking someone nobody can see |
 | Shooting at hidden enemies before they show (`prefire`) | info | a shot at an unknown, hidden enemy who then shows or is hit, at a spot players rarely look at | wallhack |
 | Hits through walls on unknown enemies (`wallhit`) | info | the share of a player's hits that went through a wall onto someone they could not know about | wallhack |
 | Quick turns to silent, hidden enemies (`turn`) | info | a big quick turn ending on a hidden enemy who made no sound, rather than on anything known | wallhack: reacting to what cannot be heard |
@@ -122,7 +125,25 @@ the shot moved to one tick after an enemy appears at a held angle; *wall* -
 the view follows a hidden, unknown enemy for 2-4 s now and then), each scored
 against the clean matches alone:
 
-MEASURED_TABLE
+On 64 pro matches (185 players, 8 maps, 2026-11-28; each player in one or more matches) and one made-up helper
+per match, 16 of each kind:
+
+| | How sure: 10 % or more | 25 % or more | 50 % or more | 90 % or more |
+|---|---|---|---|---|
+| Clean players (false alarms) | 0 % | 0 % | 0 % | 0 % |
+| *snap* aim helper | 100 % | 100 % | 100 % | 25 % |
+| *wall* (following hidden enemies) | 38 % | 38 % | 13 % | 6 % |
+| *trigger* at held angles | 6 % | 0 % | 0 % | 0 % |
+| *smooth* aim helper | 0 % | 0 % | 0 % | 0 % |
+
+The most suspicious clean player came out at 4.7 %. So: it is careful - a
+blatant aim helper is found every time, wall-hacking is found when it is
+used a lot, while subtle helpers (smoothed aim, a trigger only at held angles)
+mostly pass as strong play in a single match; more matches of the same player
+add up. The spread factors measured on these matches (how much wider players
+differ than a test that takes every moment as independent) are kept as the
+defaults for small checks (fewer than 50 players): looking at hidden enemies
+11, reactions 3.4, quick turns 2.2, triggers 1.4, prefires 1.3, others 1.
 
 ## For other games
 
@@ -133,7 +154,9 @@ time, position in metres, yaw and pitch in degrees), shots, hits, sounds with
 the game's own audible distances, the game's reveals (radar, spotting, fog of
 war), a `Sight` (line of sight through the level, or `null` when not known)
 and the game's rules (field of view, lag, memory, call-out delay, hitbox
-sizes, movement limits). The generic aim, information and movement signals
+sizes, movement limits, and how far a hidden enemy still counts for the
+looking-at-hidden-enemies signals - 50 m unless the game sets
+`attentionReach`). The generic aim, information and movement signals
 then run on it as they are; a module adds its own signals (`SignalModule`,
 with how to judge them: against the baseline, as a rate, by map spot, or
 self-evident with its own p - a penetration the shell cannot make, a reload

@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Altres maneres com ho podia saber: {ways}.",
   "suspicion.know.noWays": "Res no li va dir on era {target}: ni vist, ni sentit, ni al radar, i cap company d'equip el va veure ni sentir.",
   "suspicion.know.sounds": "{target} va fer {count, plural, one {# so} other {# sons}} poc abans; {heard, plural, =0 {cap no era prou a prop per sentir-se} one {# era prou a prop per sentir-se} other {# eren prou a prop per sentir-se}}.",
+  "suspicion.know.heardMoved": "Però {target} es va moure més de 8 m després de {count, plural, one {aquell so} other {aquells sons}}, així que pel so ja no es podia saber on era {target}.",
   "suspicion.know.mates": "Companys d'equip que van veure {target}: {names}.",
   "suspicion.know.loading": "Esbrinant què podia saber…",
   "suspicion.lines": "A la vista 3D: el seu camí (blau), el de l'enemic (vermell), la línia entre ells (verd: podia veure, groc: ho podia saber d'una altra manera, vermell: cap manera de saber-ho), cap on mirava (blanc), els sons de l'enemic (creus grogues).",

@@ -38,6 +38,8 @@ for (const g of Object.values(GUNS)) {
   BY_NAME.set(g[0], have ? [Math.max(have[0], g[1]), Math.max(have[1], g[2])] : [g[1], g[2]]);
 }
 BY_NAME.set('m4a1', [38, 4]);
+// The R8 revolver shows as deagle in hurt rows.
+BY_NAME.set('deagle', [86, 4]);
 BY_NAME.set('hkp2000', [35, 4]);
 BY_NAME.set('usp_silencer_off', [35, 4]);
 /** The part struck against a body hit. */
@@ -261,7 +263,8 @@ export function cs2Signals(extraOf: (m: MatchInput) => Cs2Extra | undefined): Si
           const dt = tr.t[i] - tr.t[i - 1];
           const fast = dt > 0 && dt < 1.5 / 64 && Math.abs(wrap(tr.yaw[i] - tr.yaw[i - 1])) / dt > 3000;
           spin = fast ? spin + 1 : 0;
-          if ((bad || spin >= 6) && tr.t[i] - lastFlag > 2) {
+          // A spin bot turns for seconds; a few fast ticks are a flick or the server setting the view.
+          if ((bad || spin >= 32) && tr.t[i] - lastFlag > 2) {
             lastFlag = tr.t[i];
             out.push({ signal: 'angles', player: tr.player, t0: tr.t[i] - 1, t1: tr.t[i] + 1, value: bad ? Math.abs(tr.pitch[i]) : spin, p: 1e-5, facts: { what: bad ? 'pitch' : 'spin' } });
           }

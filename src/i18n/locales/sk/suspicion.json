@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Iné spôsoby, ako to mohol vedieť: {ways}.",
   "suspicion.know.noWays": "Nič mu nepovedalo, kde je {target}: nevidel ho, nepočul ho, nebol na radare a ani spoluhráč ho nevidel či nepočul.",
   "suspicion.know.sounds": "{target} chvíľu predtým vydal {count, plural, one {# zvuk} few {# zvuky} other {# zvukov}}; {heard, plural, =0 {žiadny nebol dosť blízko, aby ho bolo počuť} one {# bol dosť blízko, aby ho bolo počuť} few {# boli dosť blízko, aby ich bolo počuť} other {# bolo dosť blízko, aby ich bolo počuť}}.",
+  "suspicion.know.heardMoved": "Ale {target} sa po {count, plural, one {tom zvuku} other {tých zvukoch}} presunul o viac než 8 m, takže {count, plural, one {ten zvuk už neprezrádzal} few {tie zvuky už neprezrádzali} other {tie zvuky už neprezrádzali}}, kde {target} je.",
   "suspicion.know.mates": "Spoluhráči, ktorí videli {target}: {names}.",
   "suspicion.know.loading": "Zisťujem, čo mohol vedieť…",
   "suspicion.lines": "V 3D pohľade: jeho cesta (modrá), cesta nepriateľa (červená), čiara medzi nimi (zelená: videl, žltá: mohol vedieť iným spôsobom, červená: nemal ako vedieť), kam sa pozeral (biela), zvuky nepriateľa (žlté krížiky).",

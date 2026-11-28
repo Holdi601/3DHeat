@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Bilmesinin diğer yolları: {ways}.",
   "suspicion.know.noWays": "{target} oyuncusunun nerede olduğunu ona hiçbir şey söylemedi: görülmedi, duyulmadı, radarda yoktu ve hiçbir takım arkadaşı onu görmedi ya da duymadı.",
   "suspicion.know.sounds": "{target} hemen öncesinde {count, plural, one {# ses} other {# ses}} çıkardı; {heard, plural, =0 {hiçbiri duyulacak kadar yakın değildi} one {# tanesi duyulacak kadar yakındı} other {# tanesi duyulacak kadar yakındı}}.",
+  "suspicion.know.heardMoved": "Ama {target}, {count, plural, one {o sesten} other {o seslerden}} sonra 8 m'den fazla ilerledi, bu yüzden {count, plural, one {ses} other {sesler}} artık {target} hedefinin nerede olduğunu göstermiyordu.",
   "suspicion.know.mates": "{target} oyuncusunu gören takım arkadaşları: {names}.",
   "suspicion.know.loading": "Neyi bilebileceği hesaplanıyor…",
   "suspicion.lines": "3D görünümde: onun yolu (mavi), düşmanın yolu (kırmızı), aralarındaki çizgi (yeşil: görebilirdi, sarı: başka yoldan bilebilirdi, kırmızı: bilmesinin yolu yok), baktığı yer (beyaz), düşmanın sesleri (sarı artılar).",

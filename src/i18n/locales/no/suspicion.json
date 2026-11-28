@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Andre måter de kunne ha visst det på: {ways}.",
   "suspicion.know.noWays": "Ingenting fortalte dem hvor {target} var: ikke sett, ikke hørt, ikke på radaren, og ingen lagkamerat så eller hørte dem.",
   "suspicion.know.sounds": "{target} laget {count, plural, one {# lyd} other {# lyder}} rett før; {heard, plural, =0 {ingen var nær nok til å høres} one {# var nær nok til å høres} other {# var nær nok til å høres}}.",
+  "suspicion.know.heardMoved": "Men {target} beveget seg mer enn 8 m videre etter {count, plural, one {den lyden} other {de lydene}}, så lyd kunne ikke lenger avsløre hvor {target} var.",
   "suspicion.know.mates": "Lagkamerater som så {target}: {names}.",
   "suspicion.know.loading": "Regner ut hva de kunne vite…",
   "suspicion.lines": "I 3D-visningen: veien deres (blå), fiendens (rød), linjen mellom dem (grønn: kunne se, gul: kunne vite det på en annen måte, rød: ingen måte å vite det på), hvor de så (hvit), fiendens lyder (gule kryss).",

@@ -97,9 +97,16 @@ try {
   log('ranking top 5:', rows.slice(0, 5).map((r) => r.replace(/\s+/g, ' ')));
 
   // 4. The top player's page and their top moment.
-  await page.locator('[data-sus=player]').first().click();
-  await page.locator('[data-sus=page]').waitFor();
+  // The first player (from the top) with moments to look at.
   const sits = page.locator('[data-sus=situation]');
+  const players = await page.locator('[data-sus=player]').count();
+  for (let k = 0; k < Math.min(players, 15); k++) {
+    await page.locator('[data-sus=player]').nth(k).click();
+    await page.locator('[data-sus=page]').waitFor();
+    if (await sits.count()) break;
+    await page.getByText('← All players').click();
+    await page.locator('[data-sus=ranking]').waitFor();
+  }
   log('moments listed:', await sits.count());
   if (await sits.count()) {
     await sits.first().click();

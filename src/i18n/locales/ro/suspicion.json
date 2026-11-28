@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Alte moduri în care putea ști: {ways}.",
   "suspicion.know.noWays": "Nimic nu i-a spus unde este {target}: nu l-a văzut, nu l-a auzit, nu era pe radar și niciun coechipier nu l-a văzut sau auzit.",
   "suspicion.know.sounds": "{target} a făcut {count, plural, one {# sunet} few {# sunete} other {# de sunete}} chiar înainte; {heard, plural, =0 {niciunul nu a fost destul de aproape ca să se audă} one {# a fost destul de aproape ca să se audă} few {# au fost destul de aproape ca să se audă} other {# au fost destul de aproape ca să se audă}}.",
+  "suspicion.know.heardMoved": "Dar {target} s-a mutat peste 8 m după {count, plural, one {acel sunet} other {acele sunete}}, așa că {count, plural, one {acesta nu mai arăta} other {acestea nu mai arătau}} unde era {target}.",
   "suspicion.know.mates": "Coechipieri care l-au văzut pe {target}: {names}.",
   "suspicion.know.loading": "Calculez ce putea să știe…",
   "suspicion.lines": "În vederea 3D: drumul lui (albastru), al inamicului (roșu), linia dintre ei (verde: putea vedea, galben: putea ști în alt fel, roșu: nu avea cum să știe), încotro s-a uitat (alb), sunetele inamicului (cruciulițe galbene).",

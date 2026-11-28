@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Aner Weeër, wéi hie konnt wëssen: {ways}.",
   "suspicion.know.noWays": "Näischt huet him gesot, wou {target} war: net gesinn, net héieren, net um Radar, a kee Teamkolleg huet en gesinn oder héieren.",
   "suspicion.know.sounds": "{target} huet kuerz virdrun {count, plural, one {# Gejäiz} other {# Geräischer}} gemaach; {heard, plural, =0 {keent war no genuch fir héieren ze ginn} one {# war no genuch fir héieren ze ginn} other {# waren no genuch fir héieren ze ginn}}.",
+  "suspicion.know.heardMoved": "Mee {target} ass no {count, plural, one {deem Gejäiz} other {deene Geräischer}} méi wéi 8 m weidergaangen, sou datt een un de Geräischer net méi erkenne konnt, wou {target} war.",
   "suspicion.know.mates": "Teamkollegen, déi {target} gesinn hunn: {names}.",
   "suspicion.know.loading": "Fënnt eraus, wat hie konnt wëssen…",
   "suspicion.lines": "An der 3D-Usiicht: säi Wee (blo), dem Géigner säi Wee (rout), d'Linn tëscht hinnen (gréng: konnt gesinn, giel: konnt et anescht wëssen, rout: keng Méiglechkeet et ze wëssen), wou hie higekuckt huet (wäiss), dem Géigner seng Geräischer (giel Kräizer).",

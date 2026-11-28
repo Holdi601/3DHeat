@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Citi veidi, kā viņš varēja zināt: {ways}.",
   "suspicion.know.noWays": "Nekas viņam neteica, kur bija {target}: nebija redzēts, nebija dzirdēts, nebija radarā, un neviens komandas biedrs viņu neredzēja un nedzirdēja.",
   "suspicion.know.sounds": "{target} pirms tam izdeva {count, plural, one {# skaņu} other {# skaņas}}; {heard, plural, =0 {neviena nebija pietiekami tuvu, lai to dzirdētu} one {# bija pietiekami tuvu, lai to dzirdētu} other {# bija pietiekami tuvu, lai tās dzirdētu}}.",
+  "suspicion.know.heardMoved": "Bet {target} pēc {count, plural, one {šīs skaņas} other {šīm skaņām}} pārvietojās vēl vairāk nekā 8 m, tāpēc pēc skaņas vairs nevarēja zināt, kur {target} atrodas.",
   "suspicion.know.mates": "Komandas biedri, kas redzēja mērķi {target}: {names}.",
   "suspicion.know.loading": "Noskaidro, ko viņš varēja zināt…",
   "suspicion.lines": "3D skatā: viņa ceļš (zils), ienaidnieka ceļš (sarkans), līnija starp viņiem (zaļa: varēja redzēt, dzeltena: varēja zināt citādi, sarkana: nebija iespējas zināt), kur viņš skatījās (balta), ienaidnieka skaņas (dzelteni krustiņi).",

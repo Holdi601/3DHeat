@@ -47,6 +47,7 @@
   "suspicion.know.ways": "ほかに知り得た方法: {ways}。",
   "suspicion.know.noWays": "{target} の居場所を教えるものは何もありませんでした。見えず、聞こえず、レーダーにも映らず、チームメイトも見ても聞いてもいません。",
   "suspicion.know.sounds": "{target} は直前に {count, plural, one {# 回} other {# 回}}音を立てました。{heard, plural, =0 {聞こえるほど近いものはありませんでした} one {# 回は聞こえるほど近くでした} other {# 回は聞こえるほど近くでした}}。",
+  "suspicion.know.heardMoved": "でも{target}は{count, plural, one {その音} other {それらの音}}のあと8 m以上動いたので、音ではもう{target}の場所は分からなくなりました。",
   "suspicion.know.mates": "{target} を見たチームメイト: {names}。",
   "suspicion.know.loading": "何を知り得たか調べています…",
   "suspicion.lines": "3Dビューでは、その人の動き(青)、敵の動き(赤)、2人を結ぶ線(緑: 見えた、黄: ほかの方法で知り得た、赤: 知る方法なし)、見ていた方向(白)、敵の音(黄色の十字)が描かれます。",

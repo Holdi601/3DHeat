@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Andere manieren waarop hij het kon weten: {ways}.",
   "suspicion.know.noWays": "Niets vertelde hem waar {target} was: niet gezien, niet gehoord, niet op de radar, en geen teamgenoot zag of hoorde hem.",
   "suspicion.know.sounds": "{target} maakte vlak ervoor {count, plural, one {# geluid} other {# geluiden}}; {heard, plural, =0 {geen was dichtbij genoeg om te horen} one {# was dichtbij genoeg om te horen} other {# waren dichtbij genoeg om te horen}}.",
+  "suspicion.know.heardMoved": "Maar {target} liep na {count, plural, one {dat geluid} other {die geluiden}} meer dan 8 m door, dus {count, plural, one {het verraadde} other {ze verraadden}} niet meer waar {target} was.",
   "suspicion.know.mates": "Teamgenoten die {target} zagen: {names}.",
   "suspicion.know.loading": "Uitzoeken wat hij kon weten…",
   "suspicion.lines": "In de 3D-weergave: zijn route (blauw), die van de vijand (rood), de lijn ertussen (groen: kon zien, geel: kon het anders weten, rood: geen manier om het te weten), waar hij naar keek (wit), de geluiden van de vijand (gele kruisjes).",

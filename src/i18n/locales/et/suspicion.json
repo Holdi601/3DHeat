@@ -47,6 +47,7 @@
   "suspicion.know.ways": "Muud viisid, kuidas ta võis teada: {ways}.",
   "suspicion.know.noWays": "Miski ei öelnud talle, kus {target} oli: ei nähtud, ei kuuldud, ei olnud radaril ning ükski meeskonnakaaslane ei näinud ega kuulnud teda.",
   "suspicion.know.sounds": "{target} tegi hetk enne {count, plural, one {# heli} other {# heli}}; {heard, plural, =0 {ükski ei olnud kuulmiseks piisavalt lähedal} one {# oli kuulmiseks piisavalt lähedal} other {# olid kuulmiseks piisavalt lähedal}}.",
+  "suspicion.know.heardMoved": "Aga {target} liikus pärast {count, plural, one {seda heli} other {neid hääli}} üle 8 m edasi, nii et heli järgi ei saanud enam teada, kus {target} oli.",
   "suspicion.know.mates": "Meeskonnakaaslased, kes nägid sihtmärki {target}: {names}.",
   "suspicion.know.loading": "Selgitan, mida ta võis teada…",
   "suspicion.lines": "3D-vaates: tema tee (sinine), vaenlase tee (punane), joon nende vahel (roheline: nägi, kollane: võis teada muul viisil, punane: teadmiseks polnud võimalust), kuhu ta vaatas (valge), vaenlase helid (kollased ristid).",
