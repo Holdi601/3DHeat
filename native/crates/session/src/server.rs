@@ -160,6 +160,13 @@ pub struct Running {
 /// What the core changes in the running gateway: whom to believe about clients' addresses.
 pub struct Control {
     proxies: RwLock<TrustedProxies>,
+    /// A router port is open for this server (Direct): internet addresses may connect.
+    open: std::sync::atomic::AtomicBool,
+    /// The server runs with TLS (Direct needs it).
+    tls: bool,
+    /// The public certificate given while running (PEM chain, key, the name it is for),
+    /// kept for a gateway started again.
+    public_tls: Mutex<Option<(String, String, Option<String>)>>,
     link: Mutex<Option<CtlLink>>,
 }
 
@@ -169,8 +176,69 @@ enum CtlLink {
 }
 
 impl Control {
-    fn new(p: TrustedProxies) -> Arc<Self> {
-        Arc::new(Self { proxies: RwLock::new(p), link: Mutex::new(None) })
+    fn new(p: TrustedProxies, tls: bool) -> Arc<Self> {
+        Arc::new(Self { proxies: RwLock::new(p), open: Default::default(), tls, public_tls: Mutex::new(None), link: Mutex::new(None) })
+    }
+
+    /// Whether a router port is open for this server now.
+    pub fn is_open(&self) -> bool {
+        self.open.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The host opened (true) or closed (false) a port on the router: from
+    /// now on internet addresses may (or may not) connect straight. Refused
+    /// without TLS: the internet never gets plain HTTP.
+    pub fn set_open(&self, on: bool) -> Result<(), String> {
+        if on && !self.tls {
+            return Err("a router port needs the server on TLS (drop --plain-http)".into());
+        }
+        self.open.store(on, std::sync::atomic::Ordering::Relaxed);
+        self.send(|gw| gw.set_open(on), serde_json::json!({ "open": on }));
+        Ok(())
+    }
+
+    /// The public certificate (PEM chain, key, the name it is for) from now
+    /// on: shown to clients outside the local network and to whoever asks
+    /// for that name (`Gateway::set_public_tls`); None: the server's own
+    /// only. Checked here first, so a broken one never reaches the gateway.
+    pub fn set_public_tls(&self, public: Option<(&str, &str, Option<String>)>) -> Result<(), String> {
+        if !self.tls {
+            return Err("the server runs without TLS".into());
+        }
+        if let Some((c, k, _)) = &public {
+            crate::gateway::check_tls(c.as_bytes(), k.as_bytes())?;
+        }
+        let kept = public.map(|(c, k, n)| (c.to_string(), k.to_string(), n));
+        *self.public_tls.lock().unwrap() = kept.clone();
+        let msg = match &kept {
+            Some((c, k, n)) => serde_json::json!({ "publicTls": { "cert": c, "key": k, "name": n } }),
+            None => serde_json::json!({ "publicTls": null }),
+        };
+        self.send(
+            move |gw| {
+                let r = match &kept {
+                    Some((c, k, n)) => gw.set_public_tls(Some((c.as_bytes(), k.as_bytes(), n.clone()))),
+                    None => gw.set_public_tls(None),
+                };
+                if let Err(e) = r {
+                    eprintln!("3dheat: public certificate refused: {e}");
+                }
+            },
+            msg,
+        );
+        Ok(())
+    }
+
+    fn send(&self, local: impl FnOnce(&Gateway), msg: serde_json::Value) {
+        match &*self.link.lock().unwrap() {
+            Some(CtlLink::Local(gw)) => local(gw),
+            Some(CtlLink::Remote(mux)) => {
+                let mux = mux.clone();
+                let msg = msg.to_string();
+                tokio::spawn(async move { mux.control(msg.as_bytes()).await });
+            }
+            None => {}
+        }
     }
 
     pub fn proxies(&self) -> TrustedProxies {
@@ -377,7 +445,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         proxies: cfg.proxies.clone(),
         local_claim: cfg.local_claim && !cfg.expose,
     };
-    let control = Control::new(cfg.proxies.clone());
+    let control = Control::new(cfg.proxies.clone(), material.is_some());
 
     let listener = std::net::TcpListener::bind(cfg.bind).map_err(|e| format!("bind {}: {e}", cfg.bind))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -532,7 +600,7 @@ impl Supervisor {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         continue;
                     };
-                    if !self.gcfg.expose && !crate::lan::is_local(peer.ip()) {
+                    if !self.gcfg.expose && !self.control.is_open() && !crate::lan::is_local(peer.ip()) {
                         continue;
                     }
                     // A trusted proxy carries many clients: its connections count against the total only.
@@ -554,9 +622,19 @@ impl Supervisor {
                     eprintln!("3dheat: the gateway ended; starting it again (the session starts afresh)");
                     tokio::time::sleep(Duration::from_millis(500 * restarts.min(20) as u64)).await;
                     let gcfg = GatewayConfig { proxies: self.control.proxies(), ..self.gcfg.clone() };
+                    let public = self.control.public_tls.lock().unwrap().clone();
                     match spawn_gateway(&self.cmd, &gcfg, self.core.clone(), self.audit.clone()).await {
                         Ok((m, _)) => {
                             *self.control.link.lock().unwrap() = Some(CtlLink::Remote(m.clone()));
+                            // What the host set while running holds for the new gateway too.
+                            if let Some((c, k, n)) = public {
+                                let msg = serde_json::json!({ "publicTls": { "cert": c, "key": k, "name": n } }).to_string();
+                                m.control(msg.as_bytes()).await;
+                            }
+                            if self.control.is_open() {
+                                let msg = serde_json::json!({ "open": true }).to_string();
+                                m.control(msg.as_bytes()).await;
+                            }
                             mux = m;
                         }
                         Err(e) => {

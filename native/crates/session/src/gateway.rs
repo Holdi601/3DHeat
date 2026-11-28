@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -225,7 +225,11 @@ pub struct Gateway {
     cfg: GatewayConfig,
     host: HostLink,
     limits: PerIp,
-    tls: Option<tokio_rustls::TlsAcceptor>,
+    /// The certificates shown (none: plain HTTP on this machine only).
+    tls: Option<Tls>,
+    /// The host opened a port on the router ("Direct", `server/src/direct.rs`): addresses
+    /// outside the local network may connect straight, as with `expose`, until it is closed.
+    open: AtomicBool,
     router: Mutex<Option<Router>>,
     refused: Refusals,
     /// Every connection being served, for making room (`admit`).
@@ -304,7 +308,7 @@ impl Gateway {
             });
         }
         let tls = match (&cfg.tls_cert_pem, &cfg.tls_key_pem) {
-            (Some(c), Some(k)) => Some(tls_acceptor(c.as_bytes(), k.as_bytes())?),
+            (Some(c), Some(k)) => Some(Tls::new(c.as_bytes(), k.as_bytes())?),
             _ => None,
         };
         let gw = Arc::new(Gateway {
@@ -318,6 +322,7 @@ impl Gateway {
             cfg,
             host,
             tls,
+            open: AtomicBool::new(false),
             router: Mutex::new(None),
             refused: Refusals::default(),
             live: Mutex::new(HashMap::new()),
@@ -334,8 +339,39 @@ impl Gateway {
     /// Whom to believe about clients' addresses from now on. A session
     /// reached through a proxy or tunnel says it is exposed to the internet.
     pub fn set_proxies(&self, p: TrustedProxies) {
-        self.session.lock().unwrap().cfg.exposed = self.cfg.expose || p.any();
+        self.session.lock().unwrap().cfg.exposed = self.cfg.expose || p.any() || self.is_open();
         *self.proxies.write().unwrap() = p;
+    }
+
+    /// Whether addresses outside the local network may connect straight: the
+    /// server was started exposed, or the host opened a router port for now.
+    pub fn is_open(&self) -> bool {
+        self.cfg.expose || self.open.load(Ordering::Relaxed)
+    }
+
+    /// The host opened (or closed) a port on the router. Only with TLS: the
+    /// internet never gets plain HTTP.
+    pub fn set_open(&self, on: bool) {
+        let on = on && self.tls.is_some();
+        self.open.store(on, Ordering::Relaxed);
+        let any = self.proxies.read().unwrap().any();
+        self.session.lock().unwrap().cfg.exposed = self.cfg.expose || any || on;
+    }
+
+    /// The public certificate (PEM chain and key) from now on, for clients
+    /// outside the local network and for whoever asks for `name`: one for the
+    /// public address or name, issued for Direct. None: only the server's own
+    /// again. Connections open keep theirs.
+    pub fn set_public_tls(&self, public: Option<(&[u8], &[u8], Option<String>)>) -> Result<(), String> {
+        let Some(t) = &self.tls else {
+            return Err("the server runs without TLS".into());
+        };
+        let new = match public {
+            Some((c, k, name)) => Some((certified(c, k)?, name)),
+            None => None,
+        };
+        *t.certs.public.write().unwrap() = new;
+        Ok(())
     }
 
     /// The HTTP side, as served on every connection (tests and the fuzzer call it directly).
@@ -445,7 +481,7 @@ impl Gateway {
     where
         IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        if !self.cfg.expose && !lan::is_local(peer.ip()) {
+        if !self.is_open() && !lan::is_local(peer.ip()) {
             // Not this machine and not the local network: not even a TLS handshake.
             return;
         }
@@ -466,8 +502,10 @@ impl Gateway {
         let Some(router) = self.router.lock().unwrap().clone() else {
             return;
         };
+        // Outside the local network a client is shown the public certificate, when there is one.
+        let acceptor = self.tls.as_ref().map(|t| if lan::is_local(peer.ip()) { &t.lan } else { &t.wan });
         let serve = async {
-            match &self.tls {
+            match acceptor {
                 Some(acc) => {
                     let tls = match tokio::time::timeout(HANDSHAKE, acc.accept(io)).await {
                         Ok(Ok(t)) => t,
@@ -548,25 +586,78 @@ where
         .await;
 }
 
-fn tls_acceptor(cert: &[u8], key: &[u8]) -> Result<tokio_rustls::TlsAcceptor, String> {
+/// Whether a certificate chain and key (PEM) make a working TLS setup.
+pub fn check_tls(cert: &[u8], key: &[u8]) -> Result<(), String> {
+    certified(cert, key).map(|_| ())
+}
+
+/// A certificate chain and its key (PEM), ready to sign with; the key checked to belong to the certificate.
+fn certified(cert: &[u8], key: &[u8]) -> Result<Arc<rustls::sign::CertifiedKey>, String> {
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-    let _ = rustls::crypto::ring::default_provider().install_default();
     let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert)
         .collect::<Result<_, _>>()
         .map_err(|e| format!("certificate: {e}"))?;
+    if certs.is_empty() {
+        return Err("certificate: none in the file".into());
+    }
     let key = PrivateKeyDer::from_pem_slice(key).map_err(|e| format!("key: {e}"))?;
-    let mut c = rustls::ServerConfig::builder_with_protocol_versions(&[
-        &rustls::version::TLS13,
-        &rustls::version::TLS12,
-    ])
-    .with_no_client_auth()
-    .with_single_cert(certs, key)
-    .map_err(|e| format!("TLS: {e}"))?;
-    c.alpn_protocols = vec![b"http/1.1".to_vec()];
-    // No session tickets or resumption state kept beyond a small cache.
-    c.session_storage = rustls::server::ServerSessionMemoryCache::new(256);
-    Ok(tokio_rustls::TlsAcceptor::from(Arc::new(c)))
+    let signer = rustls::crypto::ring::sign::any_supported_type(&key).map_err(|e| format!("key: {e}"))?;
+    let ck = rustls::sign::CertifiedKey::new(certs, signer);
+    ck.keys_match().map_err(|e| format!("the key does not belong to the certificate: {e}"))?;
+    Ok(Arc::new(ck))
+}
+
+/// The certificates the gateway shows: its own (self-signed, or the host's
+/// files) and, for Direct, a public one (issued for the public address or
+/// name) for clients outside the local network and for whoever asks for its
+/// name. Members on the local network keep the certificate they checked.
+#[derive(Debug)]
+struct Certs {
+    base: Arc<rustls::sign::CertifiedKey>,
+    public: std::sync::RwLock<Option<(Arc<rustls::sign::CertifiedKey>, Option<String>)>>,
+}
+
+#[derive(Debug)]
+struct Pick {
+    certs: Arc<Certs>,
+    /// For connections from outside the local network.
+    wan: bool,
+}
+
+impl rustls::server::ResolvesServerCert for Pick {
+    fn resolve(&self, hello: rustls::server::ClientHello<'_>) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        if let Some((k, name)) = &*self.certs.public.read().unwrap() {
+            let asked = matches!((hello.server_name(), name), (Some(s), Some(n)) if s.eq_ignore_ascii_case(n));
+            if self.wan || asked {
+                return Some(k.clone());
+            }
+        }
+        Some(self.certs.base.clone())
+    }
+}
+
+struct Tls {
+    lan: tokio_rustls::TlsAcceptor,
+    wan: tokio_rustls::TlsAcceptor,
+    certs: Arc<Certs>,
+}
+
+impl Tls {
+    fn new(cert: &[u8], key: &[u8]) -> Result<Self, String> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let certs = Arc::new(Certs { base: certified(cert, key)?, public: std::sync::RwLock::new(None) });
+        let acceptor = |wan: bool| {
+            let mut c = rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+                .with_no_client_auth()
+                .with_cert_resolver(Arc::new(Pick { certs: certs.clone(), wan }));
+            c.alpn_protocols = vec![b"http/1.1".to_vec()];
+            // No session tickets or resumption state kept beyond a small cache.
+            c.session_storage = rustls::server::ServerSessionMemoryCache::new(256);
+            tokio_rustls::TlsAcceptor::from(Arc::new(c))
+        };
+        Ok(Self { lan: acceptor(false), wan: acceptor(true), certs })
+    }
 }
 
 /// A connection that ends when nothing moves on it for `IDLE`, or when a
@@ -742,7 +833,7 @@ async fn guard(
 ) -> Response {
     // Through a trusted proxy or tunnel the client is wherever it is: the host made the session public.
     let via = req.extensions().get::<Via>().copied().unwrap_or(Via::Direct);
-    if !gw.cfg.expose && via == Via::Direct && !lan::is_local(peer.ip()) {
+    if !gw.is_open() && via == Via::Direct && !lan::is_local(peer.ip()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if !gw.limits.request(peer.ip(), now_ms()) {
@@ -1427,6 +1518,19 @@ where
                 if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
                     if let Some(p) = v.get("proxies").and_then(|p| serde_json::from_value::<TrustedProxies>(p.clone()).ok()) {
                         gw.set_proxies(p);
+                    }
+                    if let Some(on) = v.get("open").and_then(|o| o.as_bool()) {
+                        gw.set_open(on);
+                    }
+                    if let Some(t) = v.get("publicTls") {
+                        let name = t["name"].as_str().map(str::to_string);
+                        let r = match (t["cert"].as_str(), t["key"].as_str()) {
+                            (Some(c), Some(k)) => gw.set_public_tls(Some((c.as_bytes(), k.as_bytes(), name))),
+                            _ => gw.set_public_tls(None),
+                        };
+                        if let Err(e) = r {
+                            eprintln!("3dheat gateway: public certificate refused: {e}");
+                        }
                     }
                 }
             }

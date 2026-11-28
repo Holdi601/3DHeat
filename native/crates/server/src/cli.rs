@@ -47,6 +47,16 @@ OPTIONS:
                            locked-down process (for debugging; not with --expose-internet)
     --expose-internet      EXPERT: answer addresses outside the local network (needs TLS).
                            Use a strong password, invite links and the waiting room.
+    --direct               Make the session public through this machine's router once it runs:
+                           the router is asked (UPnP, NAT-PMP or PCP) to forward the port for
+                           two hours at a time, renewed while it runs and removed when it stops.
+                           No filtering proxy in front: use a password and invite links.
+                           Giving this flag is your OK to it (see docs/multiplayer.md)
+    --direct-cert KIND     The certificate guests see with --direct: self-signed (default; browsers
+                           warn, the link carries its fingerprint), ip (Let's Encrypt for the public
+                           address), domain or duckdns (named in the local config)
+    --direct-lookup        With --direct: when no router answers, ask api.ipify.org for the public
+                           address (you forwarded the port by hand)
     --trusted-proxy ADDR   A reverse proxy (address or network) whose X-Forwarded-For /
                            X-Real-IP name the client (repeatable); nobody else's are believed
     --trust-cloudflared    Believe CF-Connecting-IP from cloudflared on this machine (a tunnel
@@ -78,6 +88,63 @@ pub const HELP: &str = USAGE;
 
 /// Where the host's panel reads the server's card (join links) and stops the server: the host's token only.
 pub const SERVER_ROUTE: &str = "/__heat3d/server";
+
+/// What `--direct` opened, for the console: address, port, how long, the certificate, what to check.
+fn print_direct(s: &serde_json::Value) {
+    let until = |ms: &serde_json::Value| {
+        ms.as_u64()
+            .map(|m| {
+                let left = m.saturating_sub(crate::direct::now_ms()) / 60_000;
+                if left >= 48 * 60 {
+                    format!("{} days", left / 1440)
+                } else {
+                    format!("{} h {} min", left / 60, left % 60)
+                }
+            })
+            .unwrap_or_else(|| "until it is removed".into())
+    };
+    if s["phase"] != "on" {
+        println!("  Direct (router): FAILED - {}", s["error"].as_str().unwrap_or("unknown"));
+        return;
+    }
+    let d = &s["direct"];
+    println!("  Direct (router): ON - the internet reaches this server without a filtering proxy");
+    println!("    Join (send this): {}/#join", s["url"].as_str().unwrap_or(""));
+    match d["how"].as_str() {
+        Some(how) => println!("    Router forward: {} port {} -> this machine ({how}), lease left {}, renewed while running", d["v4"].as_str().unwrap_or("?"), d["port"], until(&d["until"])),
+        None if d["lookedUp"] == true => println!("    Address from {}; the port is forwarded by hand (nothing renewed)", crate::direct::LOOKUP_PROVIDER),
+        None => println!("    No IPv4 forward (IPv6 only)"),
+    }
+    if d["v4Shared"] == true {
+        println!("    NOTE: the router's own address is shared (carrier-grade NAT): IPv4 guests cannot reach you");
+    }
+    match d["v6"].as_str() {
+        Some("pinhole") => println!("    IPv6: {} port {} open in the router's firewall (pinhole)", d["v6Address"].as_str().unwrap_or("?"), s["modes"]["direct"]["port"]),
+        Some("open") => println!("    IPv6: {} (the router's IPv6 firewall is off)", d["v6Address"].as_str().unwrap_or("?")),
+        Some("manual") => println!("    IPv6: {} - open TCP port {} for it in the router's IPv6 firewall to use it", d["v6Address"].as_str().unwrap_or("?"), s["modes"]["direct"]["port"]),
+        _ => {}
+    }
+    let c = &d["cert"];
+    match c["kind"].as_str() {
+        Some("self-signed") | None => {
+            println!("    Certificate: self-signed, ends in {} - guests' browsers warn; they compare this fingerprint:", until(&c["until"]));
+            println!("      SHA-256 {}", c["fingerprint"].as_str().unwrap_or("?"));
+        }
+        Some(k) => println!("    Certificate: {k} for {} (trusted by browsers), ends in {}, renewed by itself", c["subject"].as_str().unwrap_or("?"), until(&c["until"])),
+    }
+    if let Some(e) = c["error"].as_str() {
+        println!("    The certificate asked for could not be had: {e}");
+    }
+    for ch in s["checks"].as_array().into_iter().flatten() {
+        let ok = ch["ok"] == true;
+        println!("    Check {}: {}{}", ch["what"].as_str().unwrap_or(""), if ok { "ok " } else { "NOT OK " }, ch["detail"].as_str().unwrap_or(""));
+    }
+    if let Some(h) = d["firewall"]["hint"].as_str() {
+        println!("    This machine's firewall: if guests cannot connect, run: {h}");
+    } else if d["firewall"]["platform"] == "windows" && d["firewall"]["added"] != true {
+        println!("    Windows firewall: if guests cannot connect, allow 3dheat for this port (the session panel can add the rule)");
+    }
+}
 
 /// The join addresses of a server on `ip`: every local network's when it listens on all of them.
 pub fn join_links(scheme: &str, ip: IpAddr, port: u16) -> Vec<String> {
@@ -342,6 +409,9 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     let mut update_check = true;
     let mut open = false;
     let mut window = false;
+    let mut direct = false;
+    let mut direct_cert: Option<crate::acme::CertKind> = None;
+    let mut direct_lookup = false;
     let (mut cert, mut key) = (None, None);
     let mut cfg = ServeConfig::new("0.0.0.0:7878".parse().unwrap(), state_dir());
     let mut i = 0;
@@ -420,6 +490,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
                 cfg.host_token = Some(t.to_lowercase());
             }
             "--expose-internet" => cfg.expose = true,
+            "--direct" => direct = true,
+            "--direct-cert" => {
+                let v = val(&mut i, "--direct-cert");
+                direct_cert = Some(crate::acme::CertKind::parse(&v).unwrap_or_else(|| fail("--direct-cert: self-signed, ip, domain or duckdns")));
+            }
+            "--direct-lookup" => direct_lookup = true,
             "--trusted-proxy" => trusted.push(
                 val(&mut i, "--trusted-proxy")
                     .parse()
@@ -528,8 +604,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
             expose: cfg.expose,
             cert_file,
             base: cfg.proxies.clone(),
+            state_dir: cfg.state_dir.clone(),
         },
     );
+    if direct && plain {
+        fail("--direct needs TLS: not with --plain-http");
+    }
     cfg.host_mount.push((crate::public::PUBLIC_ROUTE.into(), public.router()));
     // The server's own card in the host's panel: the join links to copy, and Stop.
     let scheme = if matches!(cfg.tls, TlsMode::Off) { "http" } else { "https" };
@@ -551,7 +631,9 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
         Ok(r) => r,
         Err(e) => fail(&e),
     };
-    public.attach(running.control());
+    public.attach(running.control(), running.fingerprint.clone());
+    // What a crash left open on the router goes first (nothing is asked when the record is empty).
+    public.cleanup().await;
     let host = if ip.is_unspecified() {
         "127.0.0.1".to_string()
     } else {
@@ -591,6 +673,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     }
     if cfg.share.is_some() {
         println!("  Sharing: catalogue items the host confirms (session panel); confidential ones only after a warning");
+    }
+    if direct {
+        let s = public
+            .start_now(crate::public::StartReq { mode: crate::public::Mode::Direct, consent: true, lookup: direct_lookup, cert: direct_cert })
+            .await;
+        print_direct(&s);
     }
     let host_url = running.host_url(&host);
     if open {

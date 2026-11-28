@@ -36,7 +36,8 @@ pub fn local_ips() -> Vec<IpAddr> {
     ips
 }
 
-fn fingerprint_of_pem(pem: &[u8]) -> String {
+/// The SHA-256 fingerprint of the first certificate in `pem` (`AB:CD:...`).
+pub fn fingerprint_of_pem(pem: &[u8]) -> String {
     // The first certificate's DER, from between its PEM lines.
     let text = String::from_utf8_lossy(pem);
     let body: String = text
@@ -51,6 +52,74 @@ fn fingerprint_of_pem(pem: &[u8]) -> String {
         .map(|b| format!("{b:02X}"))
         .collect::<Vec<_>>()
         .join(":")
+}
+
+/// When the first certificate in `pem` ends (its validity's notAfter).
+pub fn not_after_of_pem(pem: &[u8]) -> Option<std::time::SystemTime> {
+    let text = String::from_utf8_lossy(pem);
+    let body: String = text
+        .lines()
+        .skip_while(|l| !l.starts_with("-----BEGIN CERTIFICATE"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("-----END"))
+        .collect();
+    not_after_of_der(&base64_decode(&body))
+}
+
+/// One DER element at the start of `d`: its tag, its contents, what follows.
+fn der(d: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (&tag, rest) = d.split_first()?;
+    let (&l0, mut rest) = rest.split_first()?;
+    let len = if l0 < 0x80 {
+        l0 as usize
+    } else {
+        let n = (l0 & 0x7f) as usize;
+        if n == 0 || n > 4 || rest.len() < n {
+            return None;
+        }
+        let v = rest[..n].iter().fold(0usize, |a, &b| (a << 8) | b as usize);
+        rest = &rest[n..];
+        v
+    };
+    (rest.len() >= len).then(|| (tag, &rest[..len], &rest[len..]))
+}
+
+fn not_after_of_der(cert: &[u8]) -> Option<std::time::SystemTime> {
+    let (_, c, _) = der(cert)?; // Certificate
+    let (_, mut tbs, _) = der(c)?; // TBSCertificate
+    if tbs.first() == Some(&0xa0) {
+        tbs = der(tbs)?.2; // [0] version
+    }
+    let rest = der(tbs)?.2; // serialNumber
+    let rest = der(rest)?.2; // signature
+    let rest = der(rest)?.2; // issuer
+    let (_, validity, _) = der(rest)?;
+    let (_, after) = {
+        let (_, _, r) = der(validity)?; // notBefore
+        let (t, v, _) = der(r)?;
+        (t, (t, v))
+    };
+    let (tag, v) = after;
+    let s = std::str::from_utf8(v).ok()?;
+    let (year, s) = match tag {
+        0x17 => {
+            let y: i64 = s.get(..2)?.parse().ok()?;
+            (if y >= 50 { 1900 + y } else { 2000 + y }, s.get(2..)?)
+        }
+        0x18 => (s.get(..4)?.parse().ok()?, s.get(4..)?),
+        _ => return None,
+    };
+    let n = |i: usize| -> Option<i64> { s.get(i..i + 2)?.parse().ok() };
+    let (mo, d, h, mi, se) = (n(0)?, n(2)?, n(4)?, n(6)?, n(8)?);
+    // Days from 1970-01-01 to the date (proleptic Gregorian).
+    let (y, m) = if mo <= 2 { (year - 1, mo + 9) } else { (year, mo - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let secs = days * 86400 + h * 3600 + mi * 60 + se;
+    u64::try_from(secs).ok().map(|s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s))
 }
 
 fn base64_decode(s: &str) -> Vec<u8> {
@@ -169,6 +238,17 @@ mod tests {
         for n in names.lines() {
             assert!(crate::lan::is_local(n.parse().unwrap()), "{n}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_certificates_end_is_read() {
+        let dir = std::env::temp_dir().join(format!("heat3d-tls-end-{}", std::process::id()));
+        let m = material(&TlsMode::SelfSigned(dir.clone())).unwrap().unwrap();
+        let end = not_after_of_pem(&m.cert_pem).unwrap();
+        let left = end.duration_since(std::time::SystemTime::now()).unwrap().as_secs();
+        // Made for 825 days.
+        assert!(left > 820 * 86400 && left <= 825 * 86400 + 60, "{left}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

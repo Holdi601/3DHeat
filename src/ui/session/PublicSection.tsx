@@ -1,8 +1,8 @@
 /**
  * The session panel's parts for the internet: the host making the session
- * public (own domain through a reverse proxy, Cloudflare Tunnel, or a port
- * forward), with what becomes reachable said first and a self-test before
- * the link is shown; the host sharing catalogue items (off until switched
+ * public (own domain through a reverse proxy, Cloudflare Tunnel, Direct
+ * through the router, or a port forward), with what becomes reachable said
+ * first and a self-test before the link is shown; the host sharing catalogue items (off until switched
  * on, rights confirmed per item, confidential items blocked by the server);
  * and a member loading what the host shares, every file checked by hash.
  */
@@ -14,11 +14,93 @@ import { itemBytes, loadShared, refreshShareIndex, sharedItems, unshare, useShar
 import { useLoadedRefs } from '../../session/dataRefs';
 import { needSource, refreshHostRoom, useRoom } from '../../session/room';
 import { shareEntries, sizeText } from './shareFlow';
-import { goPublic, refreshPublic, stopPublic, usePublic, type PublicMode } from '../../session/public';
+import { directFirewall, goPublic, linkFingerprint, refreshPublic, stopPublic, usePublic, type CertKind, type DirectMode, type DirectStatus, type PublicMode, type PublicStatus } from '../../session/public';
 import { useSessionStore } from '../../session/store';
 import { toast } from '../shell/kit';
 
-const MODES: PublicMode[] = ['own-domain', 'cloudflare', 'port-forward'];
+const MODES: PublicMode[] = ['own-domain', 'cloudflare', 'direct', 'port-forward'];
+
+/** Time left until `ms` (since 1970), as hours and minutes or days. */
+function left(ms: number | null): string {
+  if (!ms) return t('session.public.direct.untilStop');
+  const min = Math.max(0, Math.round((ms - Date.now()) / 60_000));
+  return min >= 48 * 60 ? t('session.public.direct.days', { n: Math.floor(min / 1440) }) : t('session.public.direct.hm', { h: Math.floor(min / 60), m: min % 60 });
+}
+
+/** Direct, before it is on: what it opens, said plainly; the certificate; the lookup the host may allow. */
+function DirectChoices({ mode, cert, setCert, lookup, setLookup }: { mode: DirectMode; cert: CertKind; setCert: (c: CertKind) => void; lookup: boolean; setLookup: (v: boolean) => void }) {
+  return (
+    <>
+      <ul className="session-note" role="note" data-testid="direct-notes">
+        <li>{t('session.public.direct.what', { port: mode.port })}</li>
+        <li>{t('session.public.direct.noProxy')}</li>
+        <li>{t('session.public.direct.encrypted')}</li>
+        <li>{t('session.public.direct.tunnelTip')}</li>
+      </ul>
+      <div className="session-field">
+        <span>{t('session.public.direct.cert.title')}</span>
+        <div className="session-choices" role="radiogroup" aria-label={t('session.public.direct.cert.title')}>
+          {mode.certChoices.map((c) => (
+            <label key={c} className={`session-choice${cert === c ? ' on' : ''}`}>
+              <input type="radio" name="direct-cert" checked={cert === c} onChange={() => setCert(c)} />
+              <span className="session-choice-text">
+                <span>{t(`session.public.direct.cert.${c}`)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {cert !== 'self-signed' && <p className="session-hint">{t('session.public.direct.certNote')}</p>}
+      </div>
+      <label className="session-check">
+        <input type="checkbox" checked={lookup} onChange={(e) => setLookup(e.target.checked)} />
+        {t('session.public.direct.lookup', { provider: mode.lookupProvider })}
+      </label>
+    </>
+  );
+}
+
+/** Direct, while on: which address and port are open, how and for how long, the certificate, this machine's firewall. */
+function DirectOn({ d, status }: { d: DirectStatus; status: PublicStatus }) {
+  const busy = usePublic((s) => s.busy);
+  const provider = status.modes.direct?.lookupProvider ?? '';
+  const fw = d.firewall;
+  return (
+    <div className="session-direct" data-testid="direct-on">
+      <p className="session-live-detail">
+        <strong>{t('session.public.direct.open', { address: d.address ?? '', port: d.port })}</strong>
+      </p>
+      <ul className="session-note" role="note">
+        {d.how && <li>{d.until ? t('session.public.direct.how', { how: d.how, left: left(d.until) }) : t('session.public.direct.permanent', { how: d.how })}</li>}
+        {d.lookedUp && <li>{t('session.public.direct.handForwarded', { provider })}</li>}
+        {d.v4Shared && <li>{t('session.public.direct.shared')}</li>}
+        {d.v6 && d.v6 !== 'none' && d.v6Address && <li>{t(`session.public.direct.v6.${d.v6}`, { address: d.v6Address, port: status.modes.direct?.port ?? d.port })}</li>}
+        {d.cert.trusted ? (
+          <li>{t('session.public.direct.cert.trustedOn', { subject: d.cert.subject ?? '', left: left(d.cert.until) })}</li>
+        ) : (
+          <li>
+            {t('session.public.direct.cert.selfOn')}
+            <code className="session-fp">{d.cert.fingerprint}</code>
+            <span className="session-hint">{t('session.public.direct.cert.how')}</span>
+          </li>
+        )}
+        {d.cert.error && <li className="session-warn">{t('session.public.direct.cert.failed', { error: d.cert.error })}</li>}
+        {d.renewError && <li className="session-warn">{t('session.public.direct.renewError', { error: d.renewError })}</li>}
+      </ul>
+      {fw.platform === 'windows' &&
+        (fw.added ? (
+          <p className="session-hint">{t('session.public.direct.firewall.added')}</p>
+        ) : (
+          <div className="session-actions">
+            <button type="button" className="small" disabled={busy} onClick={() => void directFirewall({ add: true }).then((s) => s?.firewallError && toast(t('session.public.direct.firewall.failed', { error: s.firewallError }), 'bad', 6000))}>
+              {t('session.public.direct.firewall.add')}
+            </button>
+            <p className="session-hint">{t('session.public.direct.firewall.addHint')}</p>
+          </div>
+        ))}
+      {fw.hint && <p className="session-hint">{t('session.public.direct.firewall.linux', { cmd: fw.hint })}</p>}
+    </div>
+  );
+}
 
 
 function hostOf(url: string | null | undefined): string {
@@ -36,26 +118,31 @@ export function GoPublic() {
   const { status, busy, missing } = usePublic();
   const [mode, setMode] = useState<PublicMode | null>(null);
   const [understood, setUnderstood] = useState(false);
+  const [cert, setCert] = useState<CertKind | null>(null);
+  const [lookup, setLookup] = useState(false);
   useEffect(() => {
     if (role === 'host') void refreshPublic();
   }, [role]);
   if (role !== 'host' || !info || missing || !status) return null;
   const modes = status.modes;
-  const pick = mode ?? MODES.find((m) => modes[m]?.available) ?? 'cloudflare';
+  // Direct is never picked by itself: the host chooses it.
+  const pick = mode ?? MODES.find((m) => m !== 'direct' && modes[m]?.available) ?? 'cloudflare';
+  const direct = modes.direct;
+  const certPick = cert ?? direct?.certificate ?? 'self-signed';
   const on = status.phase === 'on';
   const label = (m: PublicMode) => (m === 'own-domain' && hostOf(modes[m]?.url) ? t('session.public.mode.own-domain-at', { host: hostOf(modes[m]?.url) }) : t(`session.public.mode.${m}`));
   const start = async () => {
     // Public links keep the waiting room: only invite links (with their role) skip it.
     if (info.passwordSet && !info.waitingRoom) session.settings({ waitingRoom: true });
     try {
-      const s = await goPublic(pick);
+      const s = await goPublic(pick, pick === 'direct' ? { consent: true, lookup, cert: certPick } : undefined);
       if (s?.phase === 'on') toast(t('session.public.started'), 'good');
       else toast(t('session.public.failed'), 'bad');
     } catch {
       toast(t('session.public.failed'), 'bad');
     }
   };
-  const join = status.url ? `${status.url.replace(/\/+$/, '')}/#join` : '';
+  const join = status.url ? `${status.url.replace(/\/+$/, '')}/#join${linkFingerprint()}` : '';
   const failed = status.phase === 'failed' && !!status.error;
   return (
     <section className="session-sec session-public">
@@ -87,6 +174,7 @@ export function GoPublic() {
             <li>{modes[pick]?.showsAddress ? t('session.public.addressShown') : t('session.public.addressHidden')}</li>
             <li>{t('session.public.waitingRoom')}</li>
           </ul>
+          {pick === 'direct' && direct && <DirectChoices mode={direct} cert={certPick} setCert={setCert} lookup={lookup} setLookup={setLookup} />}
           <div className="session-step">
             <span className="session-step-n" aria-hidden="true">3</span>
             {t('session.public.step.start')}
@@ -101,6 +189,14 @@ export function GoPublic() {
             <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
             {t('session.public.understood')}
           </label>
+          {(direct?.firewallLeft.length ?? 0) > 0 && (
+            <div className="session-actions">
+              <p className="session-hint">{t('session.public.direct.firewall.left')}</p>
+              <button type="button" className="small" disabled={busy} onClick={() => void directFirewall({ removeLeft: true })}>
+                {t('session.public.direct.firewall.remove')}
+              </button>
+            </div>
+          )}
           <button type="button" className="primary" disabled={!understood || busy || !modes[pick]?.available} onClick={() => void start()}>
             {busy ? t('session.public.starting') : failed ? t('session.public.retry') : t('session.public.start')}
           </button>
@@ -123,6 +219,7 @@ export function GoPublic() {
               </li>
             ))}
           </ul>
+          {status.mode === 'direct' && status.direct && <DirectOn d={status.direct} status={status} />}
           {status.checks.some((c) => !c.ok) && <p className="session-hint">{t('session.public.checkHint')}</p>}
           {join ? (
             <div className="session-link">
@@ -197,7 +294,7 @@ export function ShareAssets() {
   if (role !== 'host') return null;
   // Members fetch shared files from this server: through the own domain or a port forward they see its address.
   const publicMode = status?.phase === 'on' ? status.mode : null;
-  const showsAddress = publicMode === 'own-domain' || publicMode === 'port-forward';
+  const showsAddress = publicMode === 'own-domain' || publicMode === 'port-forward' || publicMode === 'direct';
   const levelNeed = room.needs.find((n) => n.id === room.level);
   const levelItem = levelNeed ? needSource(levelNeed.id) : undefined;
   const levelShared = !!levelNeed && room.offers.some((o) => o.need === levelNeed.id);

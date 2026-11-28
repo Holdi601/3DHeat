@@ -1,7 +1,8 @@
 /**
  * Making the session public, from the host's browser: the session server
  * starts the way out the host picked (its own domain through a reverse
- * proxy, a Cloudflare Tunnel, or a port forward), tests it from outside,
+ * proxy, a Cloudflare Tunnel, Direct through the router, or a port
+ * forward), tests it from outside,
  * and says the address to send (`/__heat3d/public`, the host's token only;
  * native/crates/server/src/public.rs).
  */
@@ -9,12 +10,41 @@
 import { create } from 'zustand';
 import { session } from './client';
 
-export type PublicMode = 'own-domain' | 'cloudflare' | 'port-forward';
+export type PublicMode = 'own-domain' | 'cloudflare' | 'direct' | 'port-forward';
 
 export interface PublicCheck {
-  what: 'proxy' | 'public';
+  what: 'proxy' | 'public' | 'router';
   ok: boolean;
   detail: string;
+}
+
+export type CertKind = 'self-signed' | 'ip' | 'domain' | 'duckdns';
+
+/** What Direct (router) opened: address, port, how and until when, the certificate (native/crates/server/src/public.rs). */
+export interface DirectStatus {
+  address: string | null;
+  port: number;
+  how: 'UPnP' | 'NAT-PMP' | 'PCP' | null;
+  until: number | null;
+  v4: string | null;
+  v4Shared: boolean;
+  v6: 'none' | 'pinhole' | 'open' | 'manual' | null;
+  v6Address: string | null;
+  lookedUp: boolean;
+  cert: { kind: CertKind; subject: string | null; until: number | null; fingerprint: string | null; trusted: boolean; error: string | null };
+  firewall: { platform: 'windows' | 'linux' | 'other'; added: boolean; hint: string | null };
+  renewError: string | null;
+}
+
+export interface DirectMode {
+  available: boolean;
+  showsAddress: boolean;
+  port: number;
+  certChoices: CertKind[];
+  certificate: CertKind;
+  lookupProvider: string;
+  platform: 'windows' | 'linux' | 'other';
+  firewallLeft: number[];
 }
 
 export interface PublicStatus {
@@ -23,7 +53,16 @@ export interface PublicStatus {
   url: string | null;
   checks: PublicCheck[];
   error: string | null;
-  modes: Record<PublicMode, { available: boolean; showsAddress: boolean; named?: boolean; url?: string | null; port?: number }>;
+  modes: Record<Exclude<PublicMode, 'direct'>, { available: boolean; showsAddress: boolean; named?: boolean; url?: string | null; port?: number }> & { direct?: DirectMode };
+  direct?: DirectStatus | null;
+  firewallError?: string | null;
+}
+
+/** Direct's choices, given with the host's OK (nothing is asked of the router without it). */
+export interface DirectStart {
+  consent: true;
+  lookup: boolean;
+  cert: CertKind;
 }
 
 interface PublicState {
@@ -67,10 +106,10 @@ export async function refreshPublic(): Promise<void> {
 }
 
 /** Starts going public; resolves when the way out runs and its self-test is done (or it failed). */
-export async function goPublic(mode: PublicMode): Promise<PublicStatus | null> {
+export async function goPublic(mode: PublicMode, direct?: DirectStart): Promise<PublicStatus | null> {
   usePublic.setState({ busy: true });
   try {
-    let s = await call('/start', { mode });
+    let s = await call('/start', { mode, ...(mode === 'direct' ? direct : {}) });
     // The server starts it in the background: asked again until it is on or failed (a first start may pull an image).
     const end = Date.now() + 240_000;
     while (s?.phase === 'starting' && Date.now() < end) {
@@ -90,6 +129,32 @@ export async function stopPublic(): Promise<void> {
   } finally {
     usePublic.setState({ busy: false });
   }
+}
+
+/** Direct: our Windows firewall rule for the port added, or the ones an earlier run left removed (Windows asks first). */
+export async function directFirewall(what: { add?: boolean; removeLeft?: boolean }): Promise<PublicStatus | null> {
+  usePublic.setState({ busy: true });
+  try {
+    return await call('/firewall', what);
+  } finally {
+    usePublic.setState({ busy: false });
+  }
+}
+
+/**
+ * What a link to the public address carries besides its token: the
+ * self-signed certificate's fingerprint while Direct shows it, so a guest
+ * can check the certificate the browser warns about (`&fp=<hex>`).
+ */
+export function linkFingerprint(): string {
+  const s = usePublic.getState().status;
+  const fp = s?.phase === 'on' && s.mode === 'direct' && s.direct?.cert.kind === 'self-signed' ? s.direct.cert.fingerprint : null;
+  return fp ? `&fp=${fp.replace(/:/g, '').toLowerCase()}` : '';
+}
+
+/** `AB:CD:...` from the hex a link carries; '' when it is not a SHA-256 fingerprint. */
+export function fingerprintText(hex: string): string {
+  return /^[0-9a-f]{64}$/i.test(hex) ? hex.toUpperCase().match(/../g)!.join(':') : '';
 }
 
 /** The public address members open (the session's own address when it is not public). */

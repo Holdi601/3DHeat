@@ -2,6 +2,8 @@
  * Where the session server is, from the page's address: the page served by
  * `3dheat serve` is on it (`#join`, `#host=<token>`, `#invite=<token>`); a
  * page from elsewhere (the dev server) names it with `?session=<address>`.
+ * A link to a Direct session with its own certificate carries that
+ * certificate's fingerprint (`&fp=<hex>`), for the guest to check.
  * The tokens are read once and taken out of the address bar, so a copied
  * address never carries them.
  */
@@ -13,6 +15,8 @@ export interface UrlIntent {
   host: string;
   invite: string;
   server: string;
+  /** The certificate's SHA-256 fingerprint the link says the host shows (hex), '' when none. */
+  fp: string;
 }
 
 let intent: UrlIntent | null = null;
@@ -27,6 +31,7 @@ function read(): UrlIntent {
     host: hex(hash.get('host')),
     invite: hex(hash.get('invite')),
     server: query.get('session') ?? '',
+    fp: /^[0-9a-f]{64}$/i.test(hash.get('fp') ?? '') ? hash.get('fp')!.toLowerCase() : '',
   };
   if (intent.host || intent.invite) history.replaceState(null, '', location.pathname + location.search);
   return intent;

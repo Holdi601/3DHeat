@@ -28,7 +28,7 @@ import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
-import { usePublic } from '../../session/public';
+import { fingerprintText, linkFingerprint, usePublic } from '../../session/public';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -134,8 +134,27 @@ function JoinForm() {
           </button>
         </div>
       )}
+      <CertificateCheck />
       <p className="session-hint">{serverHint()}</p>
     </form>
+  );
+}
+
+/**
+ * A link to a Direct session with the host's own certificate names that
+ * certificate's fingerprint: the guest is told how to compare it with the
+ * one the browser warned about (only a match means it is the host's).
+ */
+function CertificateCheck() {
+  const fp = fingerprintText(urlIntent().fp);
+  if (!fp || location.protocol !== 'https:') return null;
+  return (
+    <div className="session-note" role="note" data-testid="session-fingerprint">
+      <strong>{t('session.join.fp.title')}</strong>
+      <p className="session-hint">{t('session.join.fp.body')}</p>
+      <code className="session-fp">{fp}</code>
+      <p className="session-hint">{t('session.join.fp.how')}</p>
+    </div>
   );
 }
 
@@ -606,7 +625,7 @@ function Invites() {
   // A host page on this PC's loopback (the page the server opened) gives others the network address, which they can reach.
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   const lan = local && joins[0] ? joins[0].replace(/#join$/, '') : '';
-  const link = last?.token ? `${pub ? `${pub.replace(/\/+$/, '')}/` : lan || `${location.origin}${location.pathname}`}#invite=${last.token}` : '';
+  const link = last?.token ? `${pub ? `${pub.replace(/\/+$/, '')}/` : lan || `${location.origin}${location.pathname}`}#invite=${last.token}${pub ? linkFingerprint() : ''}` : '';
   return (
     <div className="session-step-block">
       <div className="session-step">

@@ -45,6 +45,9 @@ The session server is one program, `3dheat` (built in `native/` with `cargo buil
 | `--state-dir DIR` | Where the certificate and published files are kept. |
 | `--no-sandbox` | Run the network gateway inside the server's own process instead of a locked-down process of its own (for debugging; not with `--expose-internet`). |
 | `--expose-internet` | Expert mode: answer any address directly, see [Port forwarding](#port-forwarding-expert). |
+| `--direct` | Make the session public through this machine's router once the server runs, see [Direct through your router](#direct-through-your-router). Giving the flag is your OK to it. |
+| `--direct-cert KIND` | With `--direct`: the certificate guests see: `self-signed` (default), `ip` (Let's Encrypt for the public address), `domain` or `duckdns` (named in the local configuration). |
+| `--direct-lookup` | With `--direct`: when no router answers, ask `api.ipify.org` for the public address (you forwarded the port by hand). |
 | `--trusted-proxy ADDR` | A reverse proxy (an address or a network such as `10.0.0.0/8`; repeatable) whose `X-Forwarded-For` / `X-Real-IP` name the client. See [Who the client is](#who-the-client-is-trusted-proxies). |
 | `--trust-cloudflared` | Believe `CF-Connecting-IP` from `cloudflared` on this machine (a tunnel you run yourself; the server's own tunnel does this by itself). |
 | `--local-config FILE` | This machine's settings for going public and for sharing (default: `local.json` in the state folder). Never put it in a repository. |
@@ -195,7 +198,7 @@ What the gateway gives up:
 
 ## Public sessions
 
-By default only this machine and its local network get an answer. To let people in from the internet, the host opens the session panel and uses **Make session public**. It offers three ways, says first what becomes reachable (the session's page, its connection and the files the host shares - nothing else on the machine) and whether the host's IP address can be seen, starts the way picked, runs a **self-test** (it fetches `/session.json` through the public address, and through the proxy on the local network where it knows it), and only then shows the join link to copy. **Stop public** ends it; so does ending the server. Public links keep the **waiting room** on: the host lets in everyone who joins with the password, and invite links (which carry their role) skip it. While the session is public, invite links point at its public address.
+By default only this machine and its local network get an answer. To let people in from the internet, the host opens the session panel and uses **Make session public**. It offers four ways, says first what becomes reachable (the session's page, its connection and the files the host shares - nothing else on the machine) and whether the host's IP address can be seen, starts the way picked, runs a **self-test** (it fetches `/session.json` through the public address, and through the proxy on the local network where it knows it), and only then shows the join link to copy. **Stop public** ends it; so does ending the server. Public links keep the **waiting room** on: the host lets in everyone who joins with the password, and invite links (which carry their role) skip it. While the session is public, invite links point at its public address.
 
 ### Cloudflare Tunnel (the default)
 
@@ -241,6 +244,69 @@ New-NetFirewallRule -DisplayName "3DHeat session (reverse proxy)" -Direction Inb
 ```
 
 Create the rule before the server first listens on the network, so Windows does not ask (an answer of *Cancel* there makes a blocking rule that wins over this one). Your domain points at your public IP address: everyone with the link can see it.
+
+### Direct through your router
+
+For a host without a domain who does not want a third party in the way. 3DHeat asks **your router** (on your own network) for its public address and to forward the session's port to this computer, so friends join with a link and nobody sets up the router by hand. It is **never switched on by itself**: pick *Direct through your router* in **Make session public**, read what it opens, tick that you understood, and start. On a headless server, `--direct` is that OK.
+
+What happens, in order:
+
+1. **The router is found** on the local network: UPnP-IGD first (asked from each local address), else NAT-PMP or PCP at the default gateway. Its **public IPv4 address** comes from the router itself (`GetExternalIPAddress`, or NAT-PMP's answer). This computer's **global IPv6 addresses** are read locally. No service on the internet is asked. Only when no router answers, and only if you ticked it, 3DHeat asks `api.ipify.org` for your public address (for a port you forwarded yourself).
+2. **The port is forwarded**: TCP, the server's port, to this computer, described as *3DHeat session*, with a **lease of two hours**, renewed at half time while the session is public. Over IPv6, a **pinhole** is opened in the router's IPv6 firewall where it offers `WANIPv6FirewallControl`; otherwise the panel says which address and port to open in the router.
+3. **Only now** the server answers addresses outside the local network, and **only over TLS** (TLS 1.3 preferred, 1.2 accepted; the page, the WebSocket and the data API alike; there is no plain-HTTP way in). Voice and video stay DTLS/SRTP as always.
+4. **The self-test**: the router is asked whether it lists the forward, and this computer connects to its own public address as a guest would and checks that the answer is *this* server (its certificate's fingerprint, and `/session.json`). Many routers do not let a connection from inside loop back to their own public address; then the test says it could not tell, and a friend opening the link is the real test.
+5. The panel shows **which address and port are open, how (UPnP / NAT-PMP / PCP) and for how long**, the IPv6 state, the certificate and when it ends. The invite and join links use the public address (IPv6 in brackets), with the token as always.
+
+**Stop public**, ending the server, or a failed start removes everything: the forward and the pinhole are deleted on the router and the server shuts the internet out again. Each forward is **written down before it is used** (`direct-open.json` in the state folder), so one left by a crash or a power cut is removed when the server starts next, and only forwards that name this computer and *3DHeat session* while their lease runs; a lease that ran out is left alone (the router already dropped it). Without that, the lease ends it within two hours anyway. Routers that keep forwards only until they are removed (no lease) are handled the same way.
+
+**This computer's firewall.** On Windows, if friends cannot connect, *Let it through the Windows firewall* adds one rule: inbound TCP, this port, the 3DHeat program only. Windows asks for permission; the rule is removed when you stop (Windows asks again; a rule a crash left behind is offered for removal next time). On Linux the panel and the console show the command when `ufw` or `firewalld` is installed (for example `sudo ufw allow 7878/tcp`).
+
+**When it cannot work.** If the router's own internet address is shared with other customers (carrier-grade NAT: `100.64.0.0/10` or a private address), forwarding on your router does not reach you over IPv4; with a global IPv6 address it can still work over IPv6, otherwise use the Cloudflare Tunnel. If the router answers but refuses every change, UPnP is switched off in its settings (often called *UPnP* or *allow apps to open ports*).
+
+**Security, plainly.** Direct puts this computer's session server on the internet with **nothing filtering in front of it**: no proxy, no flood protection beyond the server's own. The server's limits (connections and requests per address, the waiting room, the password with its lockout, invite tokens, the gateway's sandbox) still apply, and the panel says so before you start. Your public address is visible to everyone you send the link to. Prefer the Cloudflare Tunnel or your own domain through a proxy if you want your address hidden or a filter in front; those stay the default.
+
+#### The certificate guests see
+
+| Kind | What guests see | What it needs |
+|---|---|---|
+| `self-signed` (default) | A browser warning first. The link carries the certificate's fingerprint (`&fp=…`), and the join page shows it with how to compare it: click the warning sign next to the address, open the certificate, compare its SHA-256 fingerprint. Only a match means it is your server. | Nothing. |
+| `ip` | No warning: a Let's Encrypt certificate for your **public IP address** (six days, the `shortlived` profile; renewed by itself with a third of its life left). | Port 80 on the router is forwarded to a small answer for the minute the check takes (`http-01`), then removed. Some routers refuse ports below 1024 through UPnP; then the self-signed one is used and the panel says why. |
+| `domain` | No warning: a Let's Encrypt certificate for your **own domain**, whose address points at your router. | `"acme": { "domain": "sessions.example.org" }`; port 80 for the check as above. |
+| `duckdns` | No warning: a Let's Encrypt certificate for a **DuckDNS** name. 3DHeat also points the name at your router's address. | `"acme": { "duckdns": { "domain": "myname", "tokenFile": "…" } }` (or `HEAT3D_DUCKDNS_TOKEN`); proved through DuckDNS's own API (`dns-01`), no port needed. |
+
+Members on your local network keep seeing the server's own certificate (the one they checked); the CA's is shown to guests from the internet and to whoever asks for its name. The address or name goes **only** to Let's Encrypt (or the CA named in `acme.directory`) and, for a DuckDNS name, to DuckDNS: the ones you picked. The account key, the certificate and its key are kept in the state folder (`acme/`), readable by your user only; the DuckDNS token stays in your local configuration and is never logged. Choosing a Let's Encrypt certificate means accepting Let's Encrypt's terms.
+
+The local configuration for Direct (all optional):
+
+```json
+{
+  "direct": {
+    "leaseMinutes": 120,
+    "externalPort": 7878,
+    "ipv6": true,
+    "certificate": "ip",
+    "acme": { "email": "me@example.org", "domain": "sessions.example.org", "duckdns": { "domain": "myname", "tokenFile": "C:/keys/duckdns.txt" } }
+  }
+}
+```
+
+### Host from your own PC
+
+1. Start 3DHeat's server (`3dheat serve`, or *Host a session* in the app) and open the host page it shows.
+2. In the session panel, **Make session public**, pick *Direct through your router*, choose the certificate (the free Let's Encrypt one for your address avoids the browser warning), read the notes, tick, and start.
+3. When the panel shows the address and the checks, copy the join link or make an invite link and send it. With the self-signed certificate, also tell your friends to compare the fingerprint the join page shows.
+4. If a friend cannot connect: on Windows press *Let it through the Windows firewall*; check that UPnP is on in your router; or use the Cloudflare Tunnel.
+5. **Stop public** when you are done: the router forgets the forward at once.
+
+### Host from your own server
+
+On a headless machine (a home server, a NAS, a small Linux box behind your router):
+
+```sh
+3dheat serve --direct --direct-cert ip --password-file ~/.config/3dheat/password
+```
+
+The server starts, removes anything a previous crash left on the router, opens the way in and prints a summary: the join link, the router forward (address, port, how, lease left), the IPv6 state, the certificate (kind, for what, when it ends, or the fingerprint to compare), each check, and the firewall command if one is needed. It renews the forward and the certificate by itself while it runs and removes the forward when it stops (Ctrl+C, the service stopping, or **Stop** in the host's panel). On a server outside your home (a rented machine with its own public address), Direct is not needed: start it with `--expose-internet` and `--cert`/`--key` from your own ACME client, or use a reverse proxy.
 
 ### Port forwarding (expert)
 

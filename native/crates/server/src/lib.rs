@@ -16,8 +16,12 @@
 //! uses only files the host shared. Without a key, a request from this machine
 //! is the owner's; with one, only a request carrying it.
 
+pub mod acme;
 pub mod cli;
+pub mod direct;
+pub mod firewall;
 pub mod library;
+pub mod probe;
 pub mod public;
 pub mod update;
 pub mod usage;

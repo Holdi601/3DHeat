@@ -30,3 +30,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 base64 = "0.23"
 minisign-verify = "0.2"
 tower = { version = "0.5", features = ["util"] }
+# Direct (router), src/direct.rs: the router asked to forward the port (UPnP-IGD, NAT-PMP / PCP),
+# and a certificate for the public address or name (ACME, src/acme.rs).
+igd-next = { version = "0.18", default-features = false, features = ["aio_tokio", "ipv6"] }
+crab_nat = "0.8"
+netdev = { version = "0.48", default-features = false, features = ["gateway"] }
+instant-acme = { version = "0.8", default-features = false, features = ["hyper-rustls", "ring", "rcgen"] }
+tokio-rustls = { version = "0.26", default-features = false }
+sha2 = "0.11"

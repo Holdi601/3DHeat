@@ -1,8 +1,11 @@
 //! Making a session public: reachable from the internet through the host's
 //! own domain (a reverse proxy the host runs), a Cloudflare Tunnel
-//! (`cloudflared`, user level: no admin, no service), or a port forward on
-//! the host's router (expert). The host's own browser asks for it
-//! (`/__heat3d/public`, forwarded with the host's token only).
+//! (`cloudflared`, user level: no admin, no service), Direct (router): the
+//! router asked to forward the port for a while (`direct.rs`), with a
+//! certificate for the public address or name where the host wants one
+//! (`acme.rs`), or a port forward the host made by hand (expert). The host's
+//! own browser asks for it (`/__heat3d/public`, forwarded with the host's
+//! token only); `3dheat serve --direct` asks for Direct on a headless server.
 //!
 //! What it needs comes from the host's **local configuration**
 //! (`local.json` in the server's state folder, or `--local-config`), which
@@ -20,6 +23,7 @@
 //!   },
 //!   "cloudflared": { "path": "C:/tools/cloudflared.exe", "tunnel": "my-tunnel", "hostname": "sessions.example.org" },
 //!   "portForward": { "url": "https://sessions.example.org:7878" },
+//!   "direct": { "leaseMinutes": 120, "certificate": "ip", "acme": { "email": "me@example.org" } },
 //!   "share": { "catalog": "D:/levels", "blocked": ["D:/levels/secret"], "blockedWords": ["codename"] }
 //! }
 //! ```
@@ -63,6 +67,8 @@ pub struct LocalConfig {
     pub own_domain: Option<OwnDomain>,
     pub cloudflared: Option<Cloudflared>,
     pub port_forward: Option<PortForward>,
+    /// Direct (router): see `direct.rs` and `acme.rs`.
+    pub direct: Option<crate::direct::DirectLocal>,
     pub share: Option<ShareLocal>,
     /// `true`: the headless server updates itself (as `serve --auto-update`); else it only says so.
     pub auto_update: Option<bool>,
@@ -126,6 +132,7 @@ pub enum Mode {
     OwnDomain,
     Cloudflare,
     PortForward,
+    Direct,
 }
 
 /// One self-test: what was tried, whether it worked, in a few words.
@@ -145,6 +152,56 @@ struct Now {
     checks: Vec<Check>,
     error: Option<String>,
     tunnel: Option<tokio::process::Child>,
+    /// What Direct opened, for the host's panel.
+    direct: Option<DirectView>,
+}
+
+/// Direct, as the host's panel shows it: which address and port are open, how, until when, which certificate.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectView {
+    pub address: Option<String>,
+    pub port: u16,
+    /// "UPnP", "NAT-PMP", "PCP"; None: nothing forwarded (IPv6 only, or the host forwarded by hand).
+    pub how: Option<&'static str>,
+    /// When the forward ends unless renewed (ms since 1970); None: until it is removed.
+    pub until: Option<u64>,
+    pub v4: Option<String>,
+    /// The router's own address is shared (carrier-grade NAT): IPv4 does not reach this machine.
+    pub v4_shared: bool,
+    pub v6: Option<crate::direct::V6>,
+    pub v6_address: Option<String>,
+    pub looked_up: bool,
+    pub cert: CertView,
+    pub firewall: FirewallView,
+    pub renew_error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CertView {
+    pub kind: crate::acme::CertKind,
+    pub subject: Option<String>,
+    pub until: Option<u64>,
+    pub fingerprint: Option<String>,
+    /// Browsers trust it without a warning.
+    pub trusted: bool,
+    /// The certificate asked for could not be had (the self-signed one is used).
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirewallView {
+    pub platform: &'static str,
+    /// Our Windows firewall rule for the port is in place.
+    pub added: bool,
+    /// The command a Linux host runs, when a firewall tool is there.
+    pub hint: Option<String>,
+}
+
+fn ms_of(t: std::time::SystemTime) -> u64 {
+    t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 /// What the server tells the controller about itself.
@@ -156,13 +213,24 @@ pub struct ServerFacts {
     /// The server's certificate (PEM file), for the proxy to check.
     pub cert_file: Option<PathBuf>,
     pub base: TrustedProxies,
+    /// The server's state folder: Direct's record of what is open, the ACME keys.
+    pub state_dir: PathBuf,
 }
 
 pub struct Public {
     cfg: LocalConfig,
     facts: ServerFacts,
     control: OnceLock<Arc<Control>>,
+    /// The server's own certificate's fingerprint (once it runs).
+    fingerprint: OnceLock<String>,
     now: Mutex<Now>,
+    /// What Direct opened on the router; closed by `shut`.
+    opened: Mutex<Option<crate::direct::Opened>>,
+    /// The certificate issued for Direct.
+    issued: Mutex<Option<crate::acme::Issued>>,
+    /// Our Windows firewall rule's port, while it is in place.
+    firewall_added: Mutex<Option<u16>>,
+    renewer: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
 }
 
 /// Where the host's browser asks to go public and to stop.
@@ -174,16 +242,34 @@ impl Public {
             cfg,
             facts,
             control: OnceLock::new(),
+            fingerprint: OnceLock::new(),
             now: Mutex::new(Now {
                 phase: "off",
                 ..Default::default()
             }),
+            opened: Mutex::new(None),
+            issued: Mutex::new(None),
+            firewall_added: Mutex::new(None),
+            renewer: std::sync::Mutex::new(None),
         })
     }
 
-    /// The running server's control (whom it believes about addresses), once it runs.
-    pub fn attach(&self, control: Arc<Control>) {
+    /// The running server's control (whom it believes about addresses, what
+    /// it shows the internet) and its certificate's fingerprint, once it runs.
+    pub fn attach(&self, control: Arc<Control>, fingerprint: Option<String>) {
         let _ = self.control.set(control);
+        if let Some(f) = fingerprint {
+            let _ = self.fingerprint.set(f);
+        }
+    }
+
+    /// What a crash left open on the router is removed (nothing is asked of the
+    /// router when the record is empty). Said on the error stream.
+    pub async fn cleanup(&self) {
+        let cfg = self.cfg.direct.clone().unwrap_or_default();
+        for what in crate::direct::cleanup(&cfg, &self.facts.state_dir).await {
+            eprintln!("3dheat: removed what an earlier run left open: {what}");
+        }
     }
 
     pub fn router(self: &Arc<Self>) -> Router {
@@ -191,6 +277,7 @@ impl Public {
             .route("/", get(status))
             .route("/start", post(start))
             .route("/stop", post(stop))
+            .route("/firewall", post(firewall))
             .with_state(self.clone())
     }
 
@@ -242,12 +329,38 @@ impl Public {
                 "own-domain": { "available": self.cfg.own_domain.is_some(), "url": self.cfg.own_domain.as_ref().map(|o| o.url.clone()), "showsAddress": true },
                 "cloudflare": { "available": self.cloudflared_path().is_some(), "named": self.cfg.cloudflared.as_ref().and_then(|c| c.tunnel.as_ref()).is_some(), "showsAddress": false },
                 "port-forward": { "available": self.facts.expose, "url": self.cfg.port_forward.as_ref().and_then(|p| p.url.clone()), "port": self.facts.port, "showsAddress": true },
+                "direct": {
+                    "available": self.facts.tls && !self.facts.bind.is_loopback(),
+                    "showsAddress": true,
+                    "port": self.facts.port,
+                    "certChoices": self.cert_choices(),
+                    "certificate": self.cfg.direct.as_ref().and_then(|d| d.certificate).unwrap_or_default(),
+                    "lookupProvider": crate::direct::LOOKUP_PROVIDER,
+                    "platform": crate::firewall::platform(),
+                    "firewallLeft": crate::direct::firewall_left(&self.facts.state_dir).into_iter().map(|(_, p)| p).collect::<Vec<_>>(),
+                },
             },
+            "direct": now.direct,
         })
     }
 
-    async fn go(self: &Arc<Self>, mode: Mode) -> Result<(String, Vec<Check>), String> {
-        match mode {
+    /// The certificates the host may pick for Direct: a name only when the local configuration names one.
+    fn cert_choices(&self) -> Vec<crate::acme::CertKind> {
+        use crate::acme::CertKind;
+        let acme = self.cfg.direct.as_ref().and_then(|d| d.acme.clone()).unwrap_or_default();
+        let mut v = vec![CertKind::SelfSigned, CertKind::Ip];
+        if acme.domain.is_some() {
+            v.push(CertKind::Domain);
+        }
+        if acme.duckdns.is_some() {
+            v.push(CertKind::Duckdns);
+        }
+        v
+    }
+
+    async fn go(self: &Arc<Self>, req: &StartReq) -> Result<(String, Vec<Check>), String> {
+        match req.mode {
+            Mode::Direct => self.go_direct(req).await,
             Mode::OwnDomain => {
                 let od = self
                     .cfg
@@ -352,6 +465,7 @@ impl Public {
             now.url = None;
             now.checks.clear();
             now.error = None;
+            now.direct = None;
             (m, now.tunnel.take())
         };
         if let Some(mut t) = tunnel {
@@ -360,12 +474,210 @@ impl Public {
         if let Some(c) = self.control.get() {
             c.set_proxies(self.facts.base.clone());
         }
+        // Direct: the internet shut out first, then the router's forward and pinhole removed.
+        if let Some(h) = self.renewer.lock().unwrap().take() {
+            h.abort();
+        }
+        if let Some(c) = self.control.get() {
+            let _ = c.set_open(false);
+            if self.issued.lock().await.take().is_some() {
+                let _ = c.set_public_tls(None);
+            }
+        }
+        if let Some(o) = self.opened.lock().await.take() {
+            if let Err(e) = o.close().await {
+                eprintln!("3dheat: closing the router's forward: {e} (it ends with its lease)");
+            }
+        }
+        if let Some(port) = self.firewall_added.lock().await.take() {
+            match crate::firewall::remove(port).await {
+                Ok(()) => crate::direct::forget(&crate::direct::state_file(&self.facts.state_dir), |s| matches!(s, crate::direct::Saved::Firewall { port: p, .. } if *p == port)),
+                Err(e) => eprintln!("3dheat: the Windows firewall rule for port {port} stays: {e}"),
+            }
+        }
         if mode == Some(Mode::OwnDomain) {
             if let Some(od) = &self.cfg.own_domain {
                 if let Err(e) = run(&od.stop, "", None, Duration::from_secs(60)).await {
                     eprintln!("3dheat: stopping the proxy: {e}");
                 }
             }
+        }
+    }
+}
+
+impl Public {
+    /// Direct (router): the router asked for the address and the forward, the
+    /// internet let in (TLS only), the certificate picked, the way in tested.
+    async fn go_direct(self: &Arc<Self>, req: &StartReq) -> Result<(String, Vec<Check>), String> {
+        use crate::acme::CertKind;
+        use crate::direct;
+        if !req.consent {
+            return Err("Direct needs the host's OK first".into());
+        }
+        if !self.facts.tls {
+            return Err("Direct needs the server on TLS (drop --plain-http)".into());
+        }
+        if self.facts.bind.is_loopback() {
+            return Err("the server listens on this machine only: start it on the local network (--bind 0.0.0.0) for the router to reach it".into());
+        }
+        let control = self.control.get().cloned().ok_or("the server is not running yet")?;
+        let cfg = self.cfg.direct.clone().unwrap_or_default();
+        let opened = direct::open(&cfg, self.facts.port, &self.facts.state_dir, req.lookup).await?;
+        let addr = opened.address();
+        let shared = opened.v4_shared;
+        let looked_up = opened.looked_up;
+        *self.opened.lock().await = Some(opened);
+        let Some(addr) = addr else {
+            return Err(if shared {
+                "your router's own internet address is shared with other customers (carrier-grade NAT) and this machine has no IPv6 address: guests cannot reach it this way. Use the Cloudflare tunnel instead".into()
+            } else {
+                "no address the internet reaches was found".into()
+            });
+        };
+        control.set_open(true)?;
+        let base_fp = self.fingerprint.get().cloned().unwrap_or_default();
+        let kind = req.cert.or(cfg.certificate).unwrap_or_default();
+        let mut cert = CertView { kind: CertKind::SelfSigned, fingerprint: Some(base_fp.clone()), until: self.facts.cert_file.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| heat3d_session::tls::not_after_of_pem(&b)).map(ms_of), ..Default::default() };
+        if kind != CertKind::SelfSigned {
+            match self.certificate(kind).await {
+                Ok(i) => {
+                    control.set_public_tls(Some((&i.cert_pem, &i.key_pem, i.name())))?;
+                    cert = CertView { kind, subject: Some(i.subject.clone()), until: Some(ms_of(i.not_after)), fingerprint: Some(i.fingerprint.clone()), trusted: true, error: None };
+                    *self.issued.lock().await = Some(i);
+                }
+                Err(e) => cert.error = Some(e),
+            }
+        }
+        let name = self.issued.lock().await.as_ref().and_then(|i| i.name());
+        let (port, view) = {
+            let g = self.opened.lock().await;
+            let o = g.as_ref().ok_or("closed while starting")?;
+            let port = o.port_for(self.facts.port);
+            let view = DirectView {
+                address: Some(addr.to_string()),
+                port,
+                how: o.forward.as_ref().map(|f| f.how),
+                until: o.until().map(ms_of),
+                v4: o.external_v4.map(|a| a.to_string()),
+                v4_shared: shared,
+                v6: (!o.v6_addrs.is_empty()).then_some(o.v6),
+                v6_address: o.v6_addrs.first().map(|a| a.to_string()),
+                looked_up,
+                cert,
+                firewall: FirewallView { platform: crate::firewall::platform(), added: crate::firewall::present(self.facts.port).await, hint: crate::firewall::hint(self.facts.port) },
+                renew_error: None,
+            };
+            (port, view)
+        };
+        let host = match (&name, addr) {
+            (Some(n), _) => n.clone(),
+            (None, IpAddr::V6(a)) => format!("[{a}]"),
+            (None, IpAddr::V4(a)) => a.to_string(),
+        };
+        let url = format!("https://{host}:{port}");
+        let checks = self.direct_checks(addr, port, name.as_deref()).await;
+        self.now.lock().await.direct = Some(view);
+        self.renew_later(cfg);
+        Ok((url, checks))
+    }
+
+    /// The certificate for Direct: the one kept while it is good, else a new one from the CA.
+    async fn certificate(&self, kind: crate::acme::CertKind) -> Result<crate::acme::Issued, String> {
+        use crate::acme::{self, CertKind, Reach};
+        let acme_cfg = self.cfg.direct.as_ref().and_then(|d| d.acme.clone()).unwrap_or_default();
+        let g = self.opened.lock().await;
+        let o = g.as_ref().ok_or("nothing open")?;
+        let public_v4 = o.external_v4.filter(|a| crate::direct::is_public_v4(*a) && (o.forward.is_some() || o.looked_up));
+        let subject = acme::subject(kind, &acme_cfg, if kind == CertKind::Ip { public_v4.map(IpAddr::V4) } else { o.address() })?;
+        if let Some(i) = acme::stored(&self.facts.state_dir, kind, &subject) {
+            return Ok(i);
+        }
+        let record = crate::direct::state_file(&self.facts.state_dir);
+        let reach = match (acme_cfg.challenge_listen, &o.router, kind) {
+            (Some(a), _, _) => Reach::Listen(a),
+            (None, _, CertKind::Duckdns) => Reach::Listen(SocketAddr::from(([0, 0, 0, 0], 0))),
+            (None, Some(r), _) => Reach::Router { router: r, record: &record },
+            (None, None, _) => return Err("the certificate check needs port 80, and no router answered to open it".into()),
+        };
+        acme::issue(kind, &acme_cfg, &self.facts.state_dir, &subject, public_v4, reach).await
+    }
+
+    /// The router lists the forward; the public address answers with this server's certificate.
+    async fn direct_checks(&self, addr: IpAddr, port: u16, name: Option<&str>) -> Vec<Check> {
+        let mut checks = Vec::new();
+        {
+            let g = self.opened.lock().await;
+            if let Some((r, f)) = g.as_ref().and_then(|o| Some((o.router.as_ref()?, o.forward.as_ref()?))) {
+                if let Some(ok) = crate::direct::listed(r, f.external_port, f.internal).await {
+                    checks.push(Check { what: "router", ok, detail: if ok { String::new() } else { "the router does not list the forward".into() } });
+                }
+            }
+        }
+        let mut fps: Vec<String> = self.fingerprint.get().cloned().into_iter().collect();
+        if let Some(i) = self.issued.lock().await.as_ref() {
+            fps.push(i.fingerprint.clone());
+        }
+        if addr.is_ipv6() {
+            // This machine reaches its own IPv6 address without the router: a test here proves nothing.
+            let manual = self.opened.lock().await.as_ref().is_some_and(|o| o.v6 == crate::direct::V6::Manual);
+            if manual {
+                checks.push(Check { what: "public", ok: false, detail: "the router's IPv6 firewall may block guests and cannot be tested from this machine; open the port for this address in the router, or ask a friend to try the link".into() });
+            }
+            return checks;
+        }
+        let via = self.cfg.direct.as_ref().and_then(|d| d.check_via).unwrap_or(addr);
+        let r = crate::probe::probe(SocketAddr::new(via, port), name, &fps, Duration::from_secs(8)).await;
+        checks.push(match r {
+            Ok(v) => Check { what: "public", ok: true, detail: v },
+            // Not every router lets a connection from inside reach its own public address.
+            Err(e) => Check { what: "public", ok: false, detail: format!("could not be tested from this machine ({e}); ask a friend to open the link") },
+        });
+        checks
+    }
+
+    /// Renews the forward (at half its lease) and the certificate (with a third of its life left) while Direct is on.
+    fn renew_later(self: &Arc<Self>, cfg: crate::direct::DirectLocal) {
+        let me = self.clone();
+        let every = cfg.lease_minutes.map(|m| Duration::from_secs(m.clamp(5, 24 * 60) as u64 * 30)).unwrap_or(crate::direct::LEASE / 2);
+        let h = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(every.min(Duration::from_secs(3600))).await;
+                let (err, until) = {
+                    let mut g = me.opened.lock().await;
+                    let Some(o) = g.as_mut() else { return };
+                    let r = o.renew(&cfg).await;
+                    (r.err(), o.until().map(ms_of))
+                };
+                let due = me.issued.lock().await.as_ref().map(|i| (i.kind, i.due()));
+                let mut cert_err = None;
+                if let Some((kind, true)) = due {
+                    match me.certificate(kind).await {
+                        Ok(i) => {
+                            if let Some(c) = me.control.get() {
+                                if let Err(e) = c.set_public_tls(Some((&i.cert_pem, &i.key_pem, i.name()))) {
+                                    cert_err = Some(e);
+                                }
+                            }
+                            let mut now = me.now.lock().await;
+                            if let Some(d) = now.direct.as_mut() {
+                                d.cert.until = Some(ms_of(i.not_after));
+                                d.cert.fingerprint = Some(i.fingerprint.clone());
+                            }
+                            drop(now);
+                            *me.issued.lock().await = Some(i);
+                        }
+                        Err(e) => cert_err = Some(format!("renewing the certificate: {e}")),
+                    }
+                }
+                let mut now = me.now.lock().await;
+                if let Some(d) = now.direct.as_mut() {
+                    d.until = until;
+                    d.renew_error = err.or(cert_err);
+                }
+            }
+        });
+        if let Some(old) = self.renewer.lock().unwrap().replace(h.abort_handle()) {
+            old.abort();
         }
     }
 }
@@ -554,15 +866,29 @@ async fn status(State(p): State<Arc<Public>>) -> Response {
     json(p.status_json().await)
 }
 
-#[derive(Deserialize)]
-struct StartReq {
-    mode: Mode,
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartReq {
+    pub mode: Mode,
+    /// Direct: the host read what it opens and agreed. Nothing is asked of the router without it.
+    #[serde(default)]
+    pub consent: bool,
+    /// Direct: the host agreed to ask the address lookup service when no router answers.
+    #[serde(default)]
+    pub lookup: bool,
+    /// Direct: the certificate guests are shown (default: the local configuration's, else self-signed).
+    #[serde(default)]
+    pub cert: Option<crate::acme::CertKind>,
 }
 
 async fn start(State(p): State<Arc<Public>>, body: Bytes) -> Response {
     let Ok(req) = serde_json::from_slice::<StartReq>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    if req.mode == Mode::Direct && !req.consent {
+        // Nothing on the router without the host's OK.
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     {
         let mut now = p.now.lock().await;
         if now.phase == "starting" {
@@ -574,12 +900,23 @@ async fn start(State(p): State<Arc<Public>>, body: Bytes) -> Response {
     }
     // Started in the background: the host's browser asks for the status until it is on or failed.
     let task = p.clone();
-    tokio::spawn(async move { task.begin(req.mode).await });
+    tokio::spawn(async move { task.begin(req).await });
     json(p.status_json().await)
 }
 
 impl Public {
-    async fn begin(self: Arc<Self>, mode: Mode) {
+    /// Goes public as `req` says and waits until it is on or failed (the headless server's `--direct`).
+    pub async fn start_now(self: &Arc<Self>, req: StartReq) -> serde_json::Value {
+        {
+            let mut now = self.now.lock().await;
+            now.phase = "starting";
+        }
+        self.clone().begin(req).await;
+        self.status_json().await
+    }
+
+    async fn begin(self: Arc<Self>, req: StartReq) {
+        let mode = req.mode;
         let p = self;
         // Whatever was public before ends first (one way at a time).
         let prev = p.now.lock().await.mode;
@@ -587,7 +924,7 @@ impl Public {
             p.shut().await;
             p.now.lock().await.phase = "starting";
         }
-        let r = p.go(mode).await;
+        let r = p.go(&req).await;
         {
             let mut now = p.now.lock().await;
             now.mode = Some(mode);
@@ -618,6 +955,76 @@ impl Public {
 async fn stop(State(p): State<Arc<Public>>) -> Response {
     p.shut().await;
     json(p.status_json().await)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FirewallReq {
+    /// Add our Windows firewall rule for the server's port (Windows asks for permission).
+    #[serde(default)]
+    add: bool,
+    /// Remove the rules an earlier run left (Windows asks for permission).
+    #[serde(default)]
+    remove_left: bool,
+}
+
+/// The host's own firewall, for Direct: our Windows rule added (then the way in tested again), or earlier ones removed.
+async fn firewall(State(p): State<Arc<Public>>, body: Bytes) -> Response {
+    let Ok(req) = serde_json::from_slice::<FirewallReq>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let record = crate::direct::state_file(&p.facts.state_dir);
+    let mut error = None;
+    if req.remove_left {
+        for (_, port) in crate::direct::firewall_left(&p.facts.state_dir) {
+            if *p.firewall_added.lock().await == Some(port) {
+                continue;
+            }
+            match crate::firewall::remove(port).await {
+                Ok(()) => crate::direct::forget(&record, |s| matches!(s, crate::direct::Saved::Firewall { port: q, .. } if *q == port)),
+                Err(e) => error = Some(e),
+            }
+        }
+    }
+    if req.add {
+        let on = p.now.lock().await.direct.is_some();
+        if !on {
+            return StatusCode::CONFLICT.into_response();
+        }
+        let port = p.facts.port;
+        let exe = std::env::current_exe().unwrap_or_default();
+        // Written down first: a crash cannot leave the rule unknown.
+        crate::direct::remember(&record, crate::direct::Saved::Firewall { rule: crate::firewall::rule_name(port), port });
+        let r = if crate::firewall::present(port).await { Ok(()) } else { crate::firewall::add(port, &exe).await };
+        match r {
+            Ok(()) => {
+                *p.firewall_added.lock().await = Some(port);
+                let (addr, port, name) = {
+                    let now = p.now.lock().await;
+                    let d = now.direct.as_ref();
+                    (d.and_then(|d| d.address.as_ref()?.parse::<IpAddr>().ok()), d.map(|d| d.port).unwrap_or(port), d.and_then(|d| d.cert.subject.clone()).filter(|s| s.parse::<IpAddr>().is_err()))
+                };
+                let checks = match addr {
+                    Some(a) => p.direct_checks(a, port, name.as_deref()).await,
+                    None => vec![],
+                };
+                let mut now = p.now.lock().await;
+                if let Some(d) = now.direct.as_mut() {
+                    d.firewall.added = true;
+                }
+                if !checks.is_empty() {
+                    now.checks = checks;
+                }
+            }
+            Err(e) => {
+                crate::direct::forget(&record, |s| matches!(s, crate::direct::Saved::Firewall { port: q, .. } if *q == port));
+                error = Some(e);
+            }
+        }
+    }
+    let mut v = p.status_json().await;
+    v["firewallError"] = serde_json::json!(error);
+    json(v)
 }
 
 #[cfg(test)]
