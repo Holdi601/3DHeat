@@ -9,12 +9,18 @@
  *   teams       heat-teams: every side its own hue
  *   difference  heat-difference split by teams: side 1 against side 2
  *   raw         heat-simple filtered on `teamRaw` (the data's own team), a category filter on core chunks
+ *   mapside     (the mapside file) heat-simple filtered on `mapSide` 1, a range filter on core chunks
+ *
+ * Files: `plain` (team sides by spawn only) and `mapside`: the converters' `mapSide` / `mapSideFrom`
+ * columns (docs/map-side.md) in a third of the matches by spawn, a third declared against the spawns
+ * (the columns win) and a third without (the page's own rule). On the mapside file each load must also
+ * number every row of a side column by it (`off`: rows numbered otherwise, gate 0).
  *
  * Gate (core vs page, same backend): field L1 within 1 %, picture mean <= 1/255. `--before 1` also
  * runs the core load with the map off (`heat3d.coreTeamMap` off): what the app drew before.
  *
- *   node native/tools/probe-team-sides.mjs [--backends webgpu,native] [--matches 200] [--before 1]
- *        [--out <folder>] [--exe ...] [--port 9453]
+ *   node native/tools/probe-team-sides.mjs [--backends webgpu,native] [--files plain,mapside] [--matches 200]
+ *        [--before 1] [--page-rows N] [--out <folder>] [--exe ...] [--port 9453]
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -30,16 +36,20 @@ const target = process.env.CARGO_TARGET_DIR ?? resolve(import.meta.dirname, '..'
 const exe = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const out = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-team-sides')));
 const backends = String(arg('backends', 'webgpu,native')).split(',');
+const variants = String(arg('files', 'plain,mapside')).split(',');
 const M = Number(arg('matches', 200));
 const before = arg('before', null) !== null;
+// The page's row ceiling for the core's loads (`heat3d.nativePageRows`): below the file's rows the page copy is thinned.
+const pageRows = Number(arg('page-rows', 0));
 const PORT = Number(arg('port', 9453));
 const UNITS = 10;
 const S = 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
 
-function makeFile() {
-  const file = join(out, `sides-${M}.parquet`);
+function makeFile(variant) {
+  const mapside = variant === 'mapside';
+  const file = join(out, `sides-${M}${mapside ? '-mapside' : ''}.parquet`);
   if (existsSync(file)) return file;
   let seed = 11;
   const rnd = () => {
@@ -58,7 +68,10 @@ function makeFile() {
       }
   const n = units.length * S;
   const x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), t = new Float64Array(n);
-  const pl = new Array(n), tm = new Array(n), ma = new Array(n);
+  const pl = new Array(n), tm = new Array(n), ma = new Array(n), ms = new Int32Array(n), mf = new Array(n);
+  // The converter's columns, match by match: by spawn (the west team 1), declared (alpha 1), none.
+  const sideOf = (m, team) => (m % 3 === 0 ? (team === west[m] ? 1 : 2) : m % 3 === 1 ? (team === 0 ? 1 : 2) : 0);
+  const fromOf = (m) => ['spawn', 'declared', 'unknown'][m % 3];
   let i = 0;
   for (let k = 0; k < S; k++)
     for (const u of units) {
@@ -69,26 +82,36 @@ function makeFile() {
       pl[i] = u.name;
       tm[i] = u.t ? 'bravo' : 'alpha';
       ma[i] = `match ${u.m}`;
+      ms[i] = sideOf(u.m, u.t);
+      mf[i] = fromOf(u.m);
       i++;
     }
   const w = new ParquetWriter({
     writer: fileWriter(file),
     schema: [
-      { name: 'root', num_children: 7 },
+      { name: 'root', num_children: mapside ? 9 : 7 },
       ...['x', 'y', 'z'].map((name) => ({ name, type: 'FLOAT', repetition_type: 'REQUIRED' })),
       { name: 'time', type: 'DOUBLE', repetition_type: 'REQUIRED' },
       ...['player', 'team', 'match'].map((name) => ({ name, type: 'BYTE_ARRAY', converted_type: 'UTF8', repetition_type: 'REQUIRED' })),
+      ...(mapside
+        ? [
+            { name: 'mapSide', type: 'INT32', repetition_type: 'REQUIRED' },
+            { name: 'mapSideFrom', type: 'BYTE_ARRAY', converted_type: 'UTF8', repetition_type: 'REQUIRED' },
+          ]
+        : []),
     ],
     kvMetadata: [],
     statistics: true,
   });
-  w.write({ columnData: [{ name: 'x', data: x }, { name: 'y', data: y }, { name: 'z', data: z }, { name: 'time', data: t }, { name: 'player', data: pl }, { name: 'team', data: tm }, { name: 'match', data: ma }], rowGroupSize: n });
+  w.write({ columnData: [{ name: 'x', data: x }, { name: 'y', data: y }, { name: 'z', data: z }, { name: 'time', data: t }, { name: 'player', data: pl }, { name: 'team', data: tm }, { name: 'match', data: ma }, ...(mapside ? [{ name: 'mapSide', data: ms }, { name: 'mapSideFrom', data: mf }] : [])], rowGroupSize: n });
   w.finish();
   return file;
 }
 
 /** In the page: one load (page- or core-built), then each case's converged field and picture. */
-async function loadInPage({ build, teamMapOff, key }) {
+async function loadInPage({ build, teamMapOff, key, mapside, pageRows }) {
+  if (pageRows > 0) localStorage.setItem('heat3d.nativePageRows', String(pageRows));
+  else localStorage.removeItem('heat3d.nativePageRows');
   if (build === 'page') localStorage.setItem('heat3d.nativeBuild', 'off');
   else localStorage.removeItem('heat3d.nativeBuild');
   if (teamMapOff) localStorage.setItem('heat3d.coreTeamMap', 'off');
@@ -98,7 +121,11 @@ async function loadInPage({ build, teamMapOff, key }) {
   const eng = globalThis.__3dheat_engine;
   const raf = () => new Promise((r) => requestAnimationFrame(r));
   const files = [...document.getElementById('__probe_files').files];
-  const mapping = { x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team', sessionId: 'match', axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 } };
+  const mapping = {
+    x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team', sessionId: 'match',
+    ...(mapside ? { extra: ['mapSide', 'mapSideFrom'], extraNumeric: { mapSide: true, mapSideFrom: false } } : {}),
+    axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 },
+  };
   console.log('probe: loading ' + files.length);
   await globalThis.__heat3dNative.loadFiles(files, 1, mapping, true);
   console.log('probe: loaded');
@@ -120,8 +147,17 @@ async function loadInPage({ build, teamMapOff, key }) {
   st().patchTimeline({ mode: 'all', playing: false });
   st().patchBudget({ adaptive: false, exact: true, heatScale: 1 });
   const raw = d.attrs.find((a) => a.name === 'teamRaw');
-  const got = { native: !!d.native, pageStep: d.native?.pageStep ?? null, lined: !!raw, teams: d.teamLabels, cases: {} };
-  for (const c of ['teams', 'difference', 'raw']) {
+  // Rows of a side column (by spawn or declared) numbered otherwise than it says.
+  let off = null;
+  const side = d.attrs.find((a) => a.name === 'mapSide');
+  const from = d.attrs.find((a) => a.name === 'mapSideFrom');
+  if (mapside && side && from) {
+    off = 0;
+    const ok = (from.categories ?? []).map((c) => c === 'spawn' || c === 'declared');
+    for (let r = 0; r < d.count; r++) if (ok[from.data[r]] && d.teamLabels[d.teamId[r]] !== String(side.data[r])) off++;
+  }
+  const got = { native: !!d.native, pageStep: d.native?.pageStep ?? null, lined: !!raw, teams: d.teamLabels, off, cases: {} };
+  for (const c of mapside ? ['teams', 'difference', 'raw', 'mapside'] : ['teams', 'difference', 'raw']) {
     st().setFilters([]);
     if (c === 'teams') st().setMode('heat-teams');
     if (c === 'difference') {
@@ -131,6 +167,10 @@ async function loadInPage({ build, teamMapOff, key }) {
     if (c === 'raw') {
       st().setMode('heat-simple');
       if (raw) st().setFilters([{ kind: 'categories', column: 'teamRaw', allowed: [0] }]);
+    }
+    if (c === 'mapside') {
+      st().setMode('heat-simple');
+      st().setFilters([{ kind: 'range', column: 'mapSide', min: 1, max: 1 }]);
     }
     console.log('probe: case ' + c);
     await settle();
@@ -146,6 +186,7 @@ async function loadInPage({ build, teamMapOff, key }) {
   st().setMode('heat-simple');
   localStorage.removeItem('heat3d.nativeBuild');
   localStorage.removeItem('heat3d.coreTeamMap');
+  localStorage.removeItem('heat3d.nativePageRows');
   return got;
 }
 
@@ -170,7 +211,7 @@ function compareInPage({ a, b, cases }) {
   return Object.fromEntries(cases.map((c) => [c, { field: l1(P[a + '/' + c].field, P[b + '/' + c].field), picture: pic(P[a + '/' + c].picture, P[b + '/' + c].picture) }]));
 }
 
-const file = makeFile();
+const fileOf = Object.fromEntries(variants.map((v) => [v, makeFile(v)]));
 let failed = false;
 for (const backend of backends) {
   if (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)) throw new Error(`port ${PORT} is taken (another app's DevTools): pass --port`);
@@ -208,9 +249,11 @@ for (const backend of backends) {
     await page.waitForFunction((b) => !!globalThis.__heat3dNative && globalThis.__3dheat_engine?.live?.backend === b, backend, { timeout: 60_000 });
     // The input the file goes in; again whenever the page loaded anew (a fresh profile's service worker
     // takes over and reloads it once, at a moment of its own).
+    let variant = variants[0];
     const prepare = async () => {
       await page.waitForFunction((b) => !!globalThis.__heat3dNative && globalThis.__3dheat_engine?.live?.backend === b, backend, { timeout: 60_000 });
       await page.evaluate(() => {
+        document.getElementById('__probe_files')?.remove();
         const input = document.createElement('input');
         input.type = 'file';
         input.id = '__probe_files';
@@ -220,7 +263,7 @@ for (const backend of backends) {
       const cdp = await page.context().newCDPSession(page);
       const { root } = await cdp.send('DOM.getDocument');
       const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#__probe_files' });
-      await cdp.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+      await cdp.send('DOM.setFileInputFiles', { nodeId, files: [fileOf[variant]] });
     };
     const load = async (args) => {
       for (let attempt = 0; ; attempt++) {
@@ -233,22 +276,28 @@ for (const backend of backends) {
         }
       }
     };
-    await prepare();
-    const ref = await load({ build: 'page', teamMapOff: false, key: 'page' });
-    const runs = [['core', await load({ build: 'core', teamMapOff: false, key: 'core' }), 'core']];
-    if (before) runs.push(['core, map off (before)', await load({ build: 'core', teamMapOff: true, key: 'before' }), 'before']);
-    console.log(`${backend}: page-built native=${ref.native} lined=${ref.lined} teams ${JSON.stringify(ref.teams)}`);
-    for (const [name, r, key] of runs) {
-      const cmp = await page.evaluate(compareInPage, { a: 'page', b: key, cases: Object.keys(ref.cases) });
-      console.log(`  ${name}: native=${r.native} pageStep=${r.pageStep} lined=${r.lined}`);
-      for (const c of Object.keys(ref.cases)) {
-        const e = cmp[c].field;
-        const p = cmp[c].picture;
+    for (variant of variants) {
+      const mapside = variant === 'mapside';
+      await prepare();
+      const ref = await load({ build: 'page', teamMapOff: false, key: variant + '/page', mapside, pageRows });
+      const runs = [['core', await load({ build: 'core', teamMapOff: false, key: variant + '/core', mapside, pageRows }), variant + '/core']];
+      if (before) runs.push(['core, map off (before)', await load({ build: 'core', teamMapOff: true, key: variant + '/before', mapside, pageRows }), variant + '/before']);
+      console.log(`${backend} ${variant}: page-built native=${ref.native} lined=${ref.lined} teams ${JSON.stringify(ref.teams)}${mapside ? ` off ${ref.off}` : ''}`);
+      if (mapside && ref.off !== 0) failed = true;
+      for (const [name, r, key] of runs) {
+        const cmp = await page.evaluate(compareInPage, { a: variant + '/page', b: key, cases: Object.keys(ref.cases) });
         const gate = !name.includes('before');
-        const ok = e !== null && e <= 0.01 && p !== null && p <= 1;
-        if (gate && !ok) failed = true;
-        console.log(`    ${c}: field L1 ${e === null ? 'n/a' : (e * 100).toFixed(3) + ' %'}, picture mean ${p === null ? 'n/a' : p.toFixed(2) + '/255'}${gate ? (ok ? '  ok' : '  FAIL') : ' (report)'}`);
+        console.log(`  ${name}: native=${r.native} pageStep=${r.pageStep} lined=${r.lined}${mapside ? ` off ${r.off}` : ''}`);
+        if (gate && mapside && r.off !== 0) failed = true;
+        for (const c of Object.keys(ref.cases)) {
+          const e = cmp[c].field;
+          const p = cmp[c].picture;
+          const ok = e !== null && e <= 0.01 && p !== null && p <= 1;
+          if (gate && !ok) failed = true;
+          console.log(`    ${c}: field L1 ${e === null ? 'n/a' : (e * 100).toFixed(3) + ' %'}, picture mean ${p === null ? 'n/a' : p.toFixed(2) + '/255'}${gate ? (ok ? '  ok' : '  FAIL') : ' (report)'}`);
+        }
       }
+      await page.evaluate(() => delete globalThis.__probe);
     }
     if (errors.length) console.log(`  page said: ${errors.slice(0, 4).join(' | ')}`);
   } catch (e) {

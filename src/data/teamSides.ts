@@ -245,6 +245,17 @@ export function axisOf(list: readonly { ca: readonly [number, number]; cb: reado
 export const MAP_SIDE = 'mapSide';
 export const MAP_SIDE_FROM = 'mapSideFrom';
 
+/**
+ * The columns besides the roles a line-up reads, for a load made only to line sides up (the heat tiles' sample,
+ * `heatTiles/tileHeat.ts`): the round column, and a converter's map side columns. Each with whether it is numeric:
+ * `mapSideFrom` is always read as a category (`columnSides`), the others as the load's mapping says.
+ */
+export function lineUpColumns(columns: readonly string[], numeric: Readonly<Record<string, boolean>> = {}): { extra: string[]; extraNumeric: Record<string, boolean> } {
+  const round = columns.find((c) => ROUND_COLUMN.test(c));
+  const extra = [...(round ? [round] : []), ...columns.filter((c) => c === MAP_SIDE || c === MAP_SIDE_FROM)];
+  return { extra, extraNumeric: Object.fromEntries(extra.map((c) => [c, c === MAP_SIDE_FROM ? false : c === round ? true : (numeric[c] ?? true)])) };
+}
+
 /** A number column's value or a category's label as a number. */
 function valueAt(a: AttributeColumn, r: number): number {
   const v = a.data[r];

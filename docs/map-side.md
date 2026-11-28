@@ -50,3 +50,5 @@ The viewer prefers these columns: [Teams list, number teams by map side](teams-l
 ## For developers
 
 The rule is one Python module, `tools/extractor-kit/mapside.py`, with its tests in `tools/extractor-kit/tests/test_mapside.py`. Each converter keeps an unchanged copy of it. The viewer's side is in `src/data/teamSides.ts` (`columnSides`, `axisOf`), and its test checks that both give the same sides on real-shaped matches.
+
+The native core never works the sides out itself. On a load the core builds, the viewer lines the teams up from its copy of the rows, which always carries `mapSide` and `mapSideFrom`, and sends the result to the core: a team map for the chunks it packs, and a side table for heat tiles split by side. The shared vector `native/vectors/teamsides` holds both to the viewer's line-up (`src/data/native/teamSideVectors.test.ts`, `native/crates/core/tests/teamside_vectors.rs`).

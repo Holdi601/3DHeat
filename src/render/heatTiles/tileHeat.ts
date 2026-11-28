@@ -430,16 +430,17 @@ export const SIDES_SAMPLE_ROWS = 2e6;
 
 /**
  * The pick's line-up (`data/teamSides.ts`), when this viewer lines sides up and the pick has persons and teams: from
- * every k-th row (about `SIDES_SAMPLE_ROWS`), the columns the spawns need and the round column. Null otherwise, or
+ * every k-th row (about `SIDES_SAMPLE_ROWS`), the columns the spawns need, the round column and a converter's map
+ * side columns (`mapSide`, `mapSideFrom`). Null otherwise, or
  * where nothing lines up.
  */
 async function pickSides(files: File[], mapping: ColumnMapping, preview: SourcePreview | null): Promise<SideTable | null> {
-  const { teamSidesSaved, sideTableOf, ROUND_COLUMN } = await import('../../data/teamSides');
+  const { teamSidesSaved, sideTableOf, lineUpColumns } = await import('../../data/teamSides');
   if (!teamSidesSaved() || !mapping.personId || !mapping.teamId || !preview) return null;
-  const round = preview.columns.find((c) => ROUND_COLUMN.test(c));
   const total = Math.max(1, preview.rowCount) * files.length;
   const stride = Math.max(1, Math.ceil(total / SIDES_SAMPLE_ROWS));
-  const m: ColumnMapping = { ...mapping, extra: round ? [round] : [], extraNumeric: round ? { [round]: true } : {}, onDemand: [], byHand: [] };
+  // The round column and a converter's map side columns: the rows' line-up reads them, so the pyramid's must too.
+  const m: ColumnMapping = { ...mapping, ...lineUpColumns(preview.columns, mapping.extraNumeric), onDemand: [], byHand: [] };
   try {
     const { loader } = await import('../../data/loader');
     const ds = await loader.ingest(files, m, preview.columns, 'sides', stride, Math.ceil(total / stride));

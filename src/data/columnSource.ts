@@ -3,6 +3,7 @@ import { SERIES_CAMPAIGN, SERIES_START, SOURCE_COLUMN } from './builder';
 import { feedsCanonical, isCanonical } from './canonical';
 import { parseValueColumn } from './cost';
 import { END_REASON, MATCH_WON, ROUND_NUMBER, ROUND_WON, WINNER } from './outcome';
+import { MAP_SIDE, MAP_SIDE_FROM } from './teamSides';
 
 /**
  * Columns read from the files when something first needs them, not at load.
@@ -211,6 +212,8 @@ export function onDemandEligible(name: string): boolean {
   const n = name.trim();
   if (name === SOURCE_COLUMN || name === SERIES_CAMPAIGN || name === SERIES_START) return false;
   if (n === 'pawn' || n === 'entity') return false;
+  // A converter's map side of each row: the load lines the teams up by it (`teamSides.ts`), on the core's loads too.
+  if (name === MAP_SIDE || name === MAP_SIDE_FROM) return false;
   if (isCanonical(n) || feedsCanonical(n)) return false;
   // The economy's columns, and anything named like one (`costs/columns.ts`).
   if (parseValueColumn(n) || /^(cost|earn|net)_/i.test(n)) return false;
