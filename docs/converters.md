@@ -76,6 +76,7 @@ so the viewer leaves it out when a whole folder is loaded.
 | `combatlog` | a combat log, every entry with every field | Dota 2 |
 | `strings` | every entry of every string table | CS2, Dota 2 |
 | `objectives` | capture zones and objectives, each change with its time | War Thunder |
+| `view` | every tick of every living player: position, view, mouse input, recoil, and which enemies were in clear line of sight (what the suspicious-play detector reads) | CS2 |
 | `raw` | a live feed: every packet, line, API document or memory read received, whole | the watcher's sessions (`heat.raw.parquet`), the game capture tool's lap recorders (`<stamp>_<game>.raw.parquet`), the watcher's osu!, LoL and Valorant replay files |
 
 The viewer's folder loading skips every `*.<what>.parquet` of this list, and

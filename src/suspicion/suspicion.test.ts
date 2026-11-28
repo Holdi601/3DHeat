@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { analyseMatch, onlyPlayer } from './analyse';
+import { inject } from './inject';
+import { makeKit } from './kit';
+import { binomTail, evidenceOf, scoreAll } from './score';
+import { synthMatch } from './synth';
+
+describe('statistics', () => {
+  it('binomial tail and normal sanity', () => {
+    expect(binomTail(0, 10, 0.1)).toBe(1);
+    expect(binomTail(1, 1, 0.3)).toBeCloseTo(0.3, 6);
+    expect(binomTail(2, 2, 0.5)).toBeCloseTo(0.25, 6);
+    expect(binomTail(5, 100, 0.01)).toBeLessThan(0.01);
+  });
+  it('a p-value is worth at most 1 / (-e p ln p)', () => {
+    expect(evidenceOf(0.5)).toBe(0);
+    expect(Math.pow(10, evidenceOf(0.05))).toBeCloseTo(2.46, 1);
+    expect(Math.pow(10, evidenceOf(0.01))).toBeCloseTo(7.99, 1);
+    expect(evidenceOf(1e-6)).toBeGreaterThan(evidenceOf(1e-3));
+  });
+});
+
+describe('information model', () => {
+  const m = synthMatch({ seed: 3, seconds: 40 });
+  const kit = makeKit(m);
+  it('sees an enemy past the wall only in view, knows one it heard', () => {
+    // West player 0 and east player 3: the wall hides them while the east one is behind it (|y| < 20).
+    const tr = m.tracks[3];
+    let hiddenAt = -1;
+    let clearAt = -1;
+    for (let i = 0; i < tr.t.length; i += 16) {
+      const clear = m.sight!.clear(0, i, 3);
+      if (!clear && hiddenAt < 0) hiddenAt = tr.t[i];
+      if (clear && clearAt < 0) clearAt = tr.t[i];
+    }
+    expect(hiddenAt).toBeGreaterThanOrEqual(0);
+    expect(clearAt).toBeGreaterThanOrEqual(0);
+    expect(kit.info.inSight(0, 3, hiddenAt)).toBe(false);
+    // Footsteps every 20 samples within 10 m: player 0 at x = -15 is 27 m away and cannot hear them.
+    const k = kit.info.knows(0, 3, hiddenAt);
+    expect(k === null || k.kind !== 'sound').toBe(true);
+  });
+  it('a team-mate who sees an enemy tells the others after the call-out delay', () => {
+    // A and B (team 0), E (team 1): A never has a line to E, B always does and looks at E.
+    const m2 = synthMatch({ seed: 5, seconds: 10, team: 2 });
+    const [a, b, e] = [0, 1, 2];
+    m2.sight = { clear: (o, _i, t) => !(o === a && t === e) && !(o === e && t === a) };
+    const trB = m2.tracks[b];
+    for (let i = 0; i < trB.t.length; i++) {
+      const dx = m2.tracks[e].pos[i * 3] - trB.pos[i * 3];
+      const dy = m2.tracks[e].pos[i * 3 + 1] - trB.pos[i * 3 + 1];
+      trB.yaw[i] = (Math.atan2(dy, dx) * 180) / Math.PI;
+      trB.pitch[i] = 0;
+    }
+    const kit2 = makeKit(m2);
+    expect(kit2.info.inSight(a, e, 5)).toBe(false);
+    expect(kit2.info.seen(b, e, 5)).toBe(true);
+    const k = kit2.info.knows(a, e, 5);
+    expect(k?.kind).toBe('team-sight');
+    expect(k?.by).toBe(b);
+  });
+});
+
+describe('detector on made-up matches', () => {
+  const matches = [1, 2, 3, 4, 5, 6].map((seed) => synthMatch({ seed, seconds: 90 }));
+  const results = matches.map((m) => analyseMatch(m));
+  it('measures reactions in the human range on human-like aim', () => {
+    const r = results.flatMap((x) => Array.from(x.blocks.find((b) => b.id === 'reaction')!.value));
+    expect(r.length).toBeGreaterThan(5);
+    const sorted = r.sort((a, b) => a - b);
+    expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThan(0.12);
+  });
+  it('a snapping aim helper stands out; nobody else does', () => {
+    const helped = onlyPlayer(analyseMatch(inject(matches[0], 0, 'snap', 9)), 0);
+    const s = scoreAll([...results, helped]);
+    const h = s.players.find((p) => p.key.endsWith('#help'))!;
+    const clean = s.players.filter((p) => !p.key.includes('#'));
+    // Its aim stands out above every clean player's aim (the made-up views wander, so their looks at hidden
+    // enemies mean nothing here).
+    const aim = (p: typeof h) => ['reaction', 'flick', 'trigger', 'smooth', 'lock', 'next'].reduce((x, id) => x + (p.signals[id]?.llr ?? 0), 0);
+    expect(aim(h)).toBeGreaterThan(Math.max(...clean.map(aim)));
+    expect(h.top.length).toBeGreaterThan(0);
+    expect(['reaction', 'flick', 'trigger', 'smooth', 'lock']).toContain(h.top[0].signal);
+  });
+  it('a damage table breach is reported on its own', () => {
+    const m = synthMatch({ seed: 8, seconds: 20 });
+    const r = analyseMatch(m);
+    // No CS2 tables here: the CS2-only signals do not run, the generic ones do.
+    expect(r.blocks.map((b) => b.id)).toContain('reaction');
+    expect(r.blocks.map((b) => b.id)).not.toContain('damage');
+  });
+});

@@ -1,3 +1,4 @@
+import { noteLoadedFiles } from '../../suspicion/client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { autoMap } from '../../data/automap';
 import {
@@ -134,6 +135,8 @@ export function SourcePanel() {
       const { files: raw, failed } = await expandContainers(chosen);
       // The battles' match documents and objectives with them, for the match tab and the level.
       void loadMatchesBeside(chosen.map((f) => f.file));
+      // The suspicious-play check reads the matches' view sidecars from these.
+      noteLoadedFiles(chosen.map((f) => f.file));
       // A level's `.layouts.json` picked with the data, and the modes the tables are played in, for its layout.
       void loadLayoutFiles(chosen.map((f) => f.file));
       void noteLayoutModes(chosen.map((f) => f.file));

@@ -1,0 +1,101 @@
+/**
+ * Into the replay at a situation: the match's round played alone, the
+ * playhead a little before the moment and paused, the camera in the player's
+ * own eyes (or, without their track, over the place), and the situation drawn
+ * in 3D (`lines.ts`). Works when the match is part of the loaded data; else
+ * says so.
+ */
+
+import { roundSession } from '../match/focus';
+import { toWorld } from '../match/objectives';
+import type { Engine } from '../render/engine';
+import { useRaceStore } from '../state/raceStore';
+import { useReplayStore } from '../state/replayStore';
+import { useStore } from '../state/store';
+import type { Dataset } from '../state/types';
+import { unitsOf } from '../ui/replay/units';
+import { selectAndFollow } from '../ui/replay/ReplayOverlay';
+import type { ExplainResult } from './explain';
+import { situationLines, useSuspicionLines } from './lines';
+
+/** Lead-in before the moment (s). */
+const LEAD = 1.5;
+
+/** The loaded data's row of this player in this round of this match nearest to match time t, or -1. */
+export function rowFor(ds: Dataset, match: string, round: number | null, player: string, t: number): number {
+  if (!ds.time || !ds.personId) return -1;
+  const origin = ds.timeOrigin ?? 0;
+  const sess = round !== null && ds.sessionLabels ? ds.sessionLabels.indexOf(roundSession(match, round)) : -1;
+  const person = ds.personLabels.indexOf(player);
+  if (person < 0) return -1;
+  let best = -1;
+  let bestD = Infinity;
+  for (let r = 0; r < ds.count; r++) {
+    if (ds.personId[r] !== person) continue;
+    if (sess >= 0 && ds.sessionId && ds.sessionId[r] !== sess) continue;
+    const d = Math.abs(ds.time[r] + origin - t);
+    if (d < bestD) [best, bestD] = [r, d];
+  }
+  return bestD < 5 ? best : -1;
+}
+
+let timer = 0;
+
+/**
+ * Go to the moment. Returns false when the match is not in the loaded data (the caller offers to load it).
+ */
+export function watch(engine: Engine | null, q: { match: string; round: number | null; player: string; t0: number; explain: ExplainResult | null; view: 'eyes' | 'above' }): boolean {
+  const st = useStore.getState();
+  const ds = st.dataset;
+  if (!ds) return false;
+  const row = rowFor(ds, q.match, q.round, q.player, q.t0);
+  if (row < 0) return false;
+  clearTimeout(timer);
+  const go = () => {
+    const s = useStore.getState();
+    const d = s.dataset;
+    if (!d?.time) return;
+    const r = d === ds ? row : rowFor(d, q.match, q.round, q.player, q.t0);
+    if (r < 0) return;
+    const session = d.sessionId ? d.sessionId[r] : -1;
+    if (session >= 0 && s.team.session !== session) s.patchTeam({ session });
+    s.patchTimeline({ mode: 'play' });
+    s.setPlaying(false);
+    s.seek(Math.max(0, q.t0 - LEAD - (d.timeOrigin ?? 0)));
+    const p = d.personId ? d.personId[r] : -1;
+    const index = unitsOf(d);
+    const u = p >= 0 ? index.units[index.personUnit[p]] : undefined;
+    const replay = useReplayStore.getState();
+    if (u && q.view === 'eyes') {
+      if (replay.followMode !== 'cockpit') replay.patchSaved({ followMode: 'cockpit' });
+      selectAndFollow(u, p);
+    } else {
+      replay.stopFollow();
+      if (engine && q.explain?.samples.length) {
+        // From above and behind the player, looking over the place where it happened.
+        const a = q.explain.samples[0].eye;
+        const b = q.explain.samples[q.explain.samples.length - 1].target ?? a;
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        const c = toWorld([mid[0] * q.explain.unitScale, mid[1] * q.explain.unitScale, mid[2] * q.explain.unitScale], d.axes);
+        const span = Math.hypot(a[0] - b[0], a[1] - b[1]) * q.explain.unitScale * (d.axes?.scale || 1);
+        engine.frameAround(c[0], c[1], c[2], Math.max(span * 0.9, 400 * (d.axes?.scale || 1)));
+      }
+    }
+    if (q.explain) useSuspicionLines.getState().set(situationLines(q.explain, d.axes));
+    engine?.invalidate(2);
+  };
+  const race = useRaceStore.getState();
+  if (race.tab !== 'match' || st.mode !== 'team') {
+    if (race.tab !== 'match') race.setTab('match');
+    else st.setMode('team');
+    timer = window.setTimeout(go, 150);
+    return true;
+  }
+  go();
+  return true;
+}
+
+export function clearSituationLines(engine: Engine | null): void {
+  useSuspicionLines.getState().set(null);
+  engine?.invalidate(2);
+}

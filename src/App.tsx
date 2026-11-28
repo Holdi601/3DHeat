@@ -69,6 +69,7 @@ import { ExtractorsPanel } from './ui/panels/ExtractorsPanel';
 import { MeasurePanel } from './ui/panels/MeasurePanel';
 import { VolumePanel } from './ui/panels/VolumePanel';
 import { InsightsPanel } from './ui/insights/InsightsPanel';
+import { SuspicionPanel } from './ui/suspicion/SuspicionPanel';
 import { PathPanel } from './ui/panels/PathPanel';
 import { SourcePanel } from './ui/panels/SourcePanel';
 import { SlicePanel } from './ui/panels/SlicePanel';
@@ -589,6 +590,7 @@ export function App() {
               <TaskGroup task="compare">
                 <VolumePanel />
                 <InsightsPanel />
+                <SuspicionPanel />
               </TaskGroup>
               <TaskGroup task="present">
                 <ViewsPanel />

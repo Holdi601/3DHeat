@@ -46,7 +46,7 @@ export function isDataFile(name: string): boolean {
  * any table.
  */
 const SIDECAR_PARQUET =
-  /\.(messages|flight|packets|events|entities|props|units|combatlog|strings|raw|objectives)\.(parquet|pq)$/i;
+  /\.(messages|flight|packets|events|entities|props|units|combatlog|strings|raw|objectives|view)\.(parquet|pq)$/i;
 
 export function isSidecar(name: string): boolean {
   return SIDECAR_PARQUET.test(name);

@@ -1,0 +1,264 @@
+/* Suspicious play (SuspicionPanel.tsx): the ranking, a player's page, the moments and what they could know. */
+
+.sus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sus-intro,
+.sus-hint {
+  margin: 0;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.sus-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sus-ghost {
+  background: transparent;
+}
+
+.sus-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sus-dim {
+  color: var(--text-dim);
+}
+
+.sus .small {
+  font-size: 11px;
+}
+
+.sus-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sus-bar,
+.sus-meter {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-soft, rgba(127, 127, 127, 0.2));
+  overflow: hidden;
+}
+
+.sus-bar > div,
+.sus-meter > div,
+.sus-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.sus-meter > div.warm {
+  background: var(--warm, #e0a030);
+}
+
+.sus-meter > div.hot {
+  background: var(--bad, #e05050);
+}
+
+.sus-meter.small {
+  display: inline-block;
+  width: 40px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.sus-meter.tiny {
+  display: inline-block;
+  width: 48px;
+  height: 4px;
+}
+
+.sus-ranking h4,
+.sus-player h4 {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.sus-player h5 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+}
+
+.sus-ranking table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sus-ranking th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-dim);
+  padding: 2px 4px;
+}
+
+.sus-ranking td {
+  padding: 4px;
+  border-top: 1px solid var(--line-soft, rgba(127, 127, 127, 0.15));
+  vertical-align: middle;
+}
+
+.sus-ranking tr[data-sus='player'] {
+  cursor: pointer;
+}
+
+.sus-ranking tr[data-sus='player']:hover {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.sus-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sus-sure {
+  width: 96px;
+  white-space: nowrap;
+}
+
+.sus-sure .sus-meter {
+  width: 44px;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.sus-reasons {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.sus-signals {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sus-situations {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sus-situations > li {
+  padding: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line-soft, rgba(127, 127, 127, 0.2));
+  cursor: pointer;
+}
+
+.sus-situations > li.on {
+  border-color: var(--accent);
+  cursor: default;
+}
+
+.sus-sit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.sus-sit-what {
+  font-weight: 600;
+}
+
+.sus-sit-body p {
+  margin: 6px 0;
+  line-height: 1.4;
+}
+
+.sus-know {
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--panel-2, rgba(127, 127, 127, 0.08));
+}
+
+.sus-know h6 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.sus-know p {
+  margin: 4px 0;
+}
+
+.sus-strip {
+  display: flex;
+  gap: 1px;
+  height: 10px;
+}
+
+.sus-strip > span {
+  flex: 1;
+  border-radius: 1px;
+}
+
+.sus-strip .seen,
+.sus-legend .seen {
+  background: #4cd964;
+}
+
+.sus-strip .known,
+.sus-legend .known {
+  background: #f0c040;
+}
+
+.sus-strip .hidden,
+.sus-legend .hidden {
+  background: #e04050;
+}
+
+.sus-legend {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sus-legend > span {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin: 0 3px 0 6px;
+  vertical-align: middle;
+}
+
+.sus-about p {
+  margin: 4px 0;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.sus-prior {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-dim);
+}

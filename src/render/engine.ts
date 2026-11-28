@@ -41,6 +41,7 @@ import { ObjectiveLayerDraw, objectiveSources, stateKey, type ObjectiveSource } 
 import { withPlaceLines } from '../mass/placeLines';
 import { withManeuverLines } from '../insights/maneuver/lines';
 import { withInsightLines } from '../insights/highlight';
+import { withSuspicionLines } from '../suspicion/lines';
 import { engagedTracks } from '../ui/replay/engagements';
 import { castTracks } from '../ui/insights/cinemaStore';
 import { DirectionController } from './directionController';
@@ -2603,7 +2604,7 @@ export class Engine {
   /** The objectives' vertices (`from` to `to` of `data`) at a fraction of their alpha, to draw over the picture. */
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
-    const lines = withInsightLines(withManeuverLines(withPlaceLines(null)));
+    const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(null))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
     c.lines = lines?.data ?? null;
