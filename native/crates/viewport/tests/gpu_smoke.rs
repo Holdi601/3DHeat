@@ -3,7 +3,8 @@
 //! the peeled layers, lines, figures, cubes, zones, spawn marks, volume contours,
 //! engagement ranges with a view taken from the level, line heat, wedges with the direction
 //! field over them, the rate map, the GPU tracks' place and finish passes and their
-//! indirect draws), one frame of heat drawn offscreen with
+//! indirect draws, surface and volume heat: the world grid binned three ways, folded, painted
+//! and ray-marched), one frame of heat drawn offscreen with
 //! no validation error, and the heat read back. Skipped where no adapter is found, unless
 //! `HEAT3D_GPU_SMOKE=1` asks for one (the Linux CI job, with lavapipe installed).
 
@@ -12,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, Overlays, Packet, PlanEntry, Ranges, Spawns, Top, TracksFrame, Zones};
+use heat3d_viewport::packet::{Contours, Glyphs, Overlays, Packet, PlanEntry, Ranges, Spawns, Top, TracksFrame, WorldFold, WorldFrame, Zones};
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -988,6 +989,246 @@ fn a_member_sees_what_the_host_sees() {
     r.draw(&[bare], &bare_view, (SIDE, SIDE), false);
     let without = read_back(&r, &bare_tex);
     assert!(mean_diff(&host, &without) > 0.05, "the marks, overlays and ranges draw nothing here: the comparison would not see them");
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+}
+
+/// A world grid over the unit box (`WorldFrame`): 60 x `ny` x 60 cells of 0.02 from -0.1, layers
+/// from 0.3 to 0.7, a fold of the given reach with weights falling off from its centre.
+fn world(volume: bool, flags: u32, grid_id: u32, ny: u32, channels: u32, t: u32, ty: u32) -> WorldFrame {
+    let fall = |d: i32, r: u32| if r == 0 { 1.0 } else { (1.0 - d.unsigned_abs() as f32 / (r as f32 + 1.0)).max(0.0) };
+    let mut taps = Vec::new();
+    let ti = t as i32;
+    for dz in -ti..=ti {
+        for dx in -ti..=ti {
+            taps.push(fall(dx, t) * fall(dz, t));
+        }
+    }
+    let across = taps.len();
+    let tyi = ty as i32;
+    for _ in 0..ny {
+        for o in -tyi..=tyi {
+            taps.push(fall(o, ty));
+        }
+    }
+    WorldFrame {
+        volume,
+        channels,
+        flags,
+        grid_id,
+        min_x: -0.1,
+        min_z: -0.1,
+        cell: 0.02,
+        nx: 60,
+        ny,
+        nz: 60,
+        radius: 0.05,
+        weight: 1.0,
+        centre: 1.0,
+        edge: 0.0,
+        falloff: 1.0,
+        edges: Some((0..=ny).map(|i| 0.3 + 0.4 * i as f32 / ny as f32).collect()),
+        fold: Some(WorldFold { t, ty, across, taps }),
+        opacity: 0.8,
+        band: None,
+        slab: None,
+        plan: vec![PlanEntry { chunk: 0, min_row: 0, max_row: SIDE * SIDE, starts: vec![0] }],
+        ..Default::default()
+    }
+}
+
+/// The heat (or with `max` > 0 and a cloud shown, the cloud's meter) read back after one more frame.
+fn read_heat_back(r: &mut Renderer, view: &wgpu::TextureView, max: usize) -> Vec<f32> {
+    let heat: Arc<Mutex<Option<Option<Vec<f32>>>>> = Arc::default();
+    let h = heat.clone();
+    r.request_heat(max, Box::new(move |v| *h.lock().unwrap() = Some(v)));
+    r.draw(&[], view, (SIDE, SIDE), false);
+    for _ in 0..500 {
+        let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+        r.poll();
+        if heat.lock().unwrap().is_some() {
+            break;
+        }
+    }
+    let v = heat.lock().unwrap().take().flatten();
+    v.expect("read back")
+}
+
+/// Looking down the box as `packet`, the height into the depth (an invertible view, clip.z = 0.25
+/// + y / 2), the level's ground alone.
+fn world_packet() -> Packet {
+    let vp: [f32; 16] = [2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 2.0, 0.0, 0.0, -1.0, -1.0, 0.25, 1.0];
+    let mut p = packet();
+    p.overlays = None;
+    p.ranges = None;
+    let f = p.frame.as_mut().unwrap();
+    f[F_VIEW_PROJ..F_VIEW_PROJ + 16].copy_from_slice(&vp);
+    f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].copy_from_slice(&vp);
+    f[F_STRUCT_FACES] = 0.0;
+    f[F_STRUCT_WIRE] = 0.0;
+    f[F_WATER_SHOW] = 0.0;
+    f[F_OCCLUSION] = 0.0;
+    f[F_SHOW_GRID] = 0.0;
+    p
+}
+
+/// Surface and volume heat (`renderer/world_heat.rs`): its pipelines made off the frame, the rows
+/// binned a cell a row, stamped (wedges) and as line heat, folded, painted onto the level (one
+/// channel and team colours), ray-marched as a cloud over the picture; the paint and the cloud's
+/// meter read back, the grid let go.
+#[test]
+fn draws_world_heat_offscreen() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            return;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    let c = chunk().upload(&r.device);
+    r.add_chunk(c);
+    // A flat ground at 0.4 under the rows (at 0.5).
+    let mut vertices = Vec::new();
+    for (x, z) in [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+        vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
+    }
+    r.set_level(Some(&LevelMesh {
+        vertices,
+        colours: None,
+        uvs: None,
+        uv_tiles: None,
+        tile_rects: None,
+        indices: vec![0, 1, 2, 0, 2, 3],
+        structure: vec![],
+        edges: vec![],
+        water: vec![],
+        bounds: [0.0; 6],
+    }));
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = out.create_view(&Default::default());
+    for _ in 0..600 {
+        if r.world_heat_ready().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(r.world_heat_ready(), Some(true), "the world heat's pipelines made");
+    // The routes and bearings line heat and the wedges read (drawing a few packets of their own).
+    heat_modes(&mut r, &view);
+    let all = WORLD_RESET | WORLD_PUBLISH;
+    // Surface, a cell a row and the folds: published and painted onto the ground.
+    let mut surface = world_packet();
+    surface.world = Some(world(false, all, 1, 6, 1, 3, 2));
+    r.draw(&[surface], &view, (SIDE, SIDE), false);
+    for _ in 0..10 {
+        if !r.world_heat_folding() {
+            break;
+        }
+        r.draw(&[], &view, (SIDE, SIDE), false);
+    }
+    assert!(!r.world_heat_folding() && r.world_heat.swaps >= 1, "the field folded and shown");
+    let paint = read_heat_back(&mut r, &view, 0);
+    let lit = paint.iter().filter(|v| **v > 0.0).count();
+    eprintln!("surface heat: {} values, {lit} lit", paint.len());
+    assert!(lit > 100, "no surface heat painted: {lit} lit");
+    // The same shown again (no rows: the camera moved), then team colours (four channels: a new grid).
+    let mut again = world_packet();
+    let mut w = world(false, 0, 1, 6, 1, 3, 2);
+    w.plan.clear();
+    w.edges = None;
+    w.fold = None;
+    again.world = Some(w.clone());
+    r.draw(&[again.clone()], &view, (SIDE, SIDE), false);
+    // Fading in over the sprites (drawn under it, the paint mixed over them).
+    let mut w = w;
+    w.flags = WORLD_SPRITES;
+    w.fade = 0.5;
+    again.world = Some(w);
+    r.draw(&[again], &view, (SIDE, SIDE), false);
+    let mut team = world_packet();
+    team.frame.as_mut().unwrap()[F_TEAM_COLORS] = 1.0;
+    team.world = Some(world(false, all, 2, 6, 4, 3, 2));
+    r.draw(&[team], &view, (SIDE, SIDE), false);
+    // Wedges (stamped) and line heat, a field each.
+    let mut wedges = world_packet();
+    {
+        let f = wedges.frame.as_mut().unwrap();
+        f[F_DIRECTION_ON] = 1.0;
+        f[F_DIR_HALF] = 0.6;
+        f[F_DIR_SOFT] = 0.1;
+        f[F_DIR_NORM] = 2.0;
+    }
+    wedges.world = Some(world(false, all | WORLD_FLAG_STAMP, 3, 6, 1, 0, 0));
+    r.draw(&[wedges], &view, (SIDE, SIDE), false);
+    let mut lines = world_packet();
+    {
+        let f = lines.frame.as_mut().unwrap();
+        f[F_MODE] = 3.0;
+        f[F_LINE_HEAT] = 1.0;
+    }
+    lines.world = Some(world(false, all | WORLD_FLAG_STAMP, 3, 6, 1, 0, 0));
+    r.draw(&[lines], &view, (SIDE, SIDE), false);
+    let stamped = read_heat_back(&mut r, &view, 0);
+    assert!(stamped.iter().any(|v| *v > 0.0), "no line heat painted");
+    // Volume: even layers, cut by a band and a slab, the cloud over the picture and its meter.
+    let mut cloud = world_packet();
+    let mut w = world(true, all | WORLD_UNIFORM_Y, 4, 20, 1, 3, 3);
+    w.band = Some((0.2, 0.9));
+    w.slab = Some((0, 0.1, 0.9));
+    cloud.world = Some(w);
+    r.draw(&[cloud.clone()], &view, (SIDE, SIDE), false);
+    for _ in 0..10 {
+        if !r.world_heat_folding() {
+            break;
+        }
+        r.draw(&[], &view, (SIDE, SIDE), false);
+    }
+    let meter = read_heat_back(&mut r, &view, 4096);
+    let dense = meter.iter().filter(|v| **v > 0.0).count();
+    eprintln!("cloud meter: {} values, {dense} dense", meter.len());
+    assert!(dense > 100, "no cloud marched: {dense} dense");
+    // The sprites fading out under it.
+    let mut fading = cloud.clone();
+    {
+        let w = fading.world.as_mut().unwrap();
+        w.flags = WORLD_UNIFORM_Y | WORLD_SPRITES;
+        w.fade = 0.5;
+        w.plan.clear();
+    }
+    r.draw(&[fading], &view, (SIDE, SIDE), false);
+    let picture: Arc<Mutex<Option<bool>>> = Arc::default();
+    let pc = picture.clone();
+    r.request_capture(Box::new(move |c| *pc.lock().unwrap() = Some(c.is_some_and(|c| c.rgba().len() == (SIDE * SIDE * 4) as usize))));
+    r.draw(&[cloud], &view, (SIDE, SIDE), false);
+    for _ in 0..500 {
+        let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+        r.poll();
+        if picture.lock().unwrap().is_some() {
+            break;
+        }
+    }
+    assert_eq!(*picture.lock().unwrap(), Some(true), "the cloud's picture read back");
+    // Let go.
+    let mut gone = world_packet();
+    gone.world = Some(WorldFrame { release: true, ..Default::default() });
+    r.draw(&[gone], &view, (SIDE, SIDE), false);
+    assert_eq!(r.world_heat.bytes(), 0, "the grid let go");
     let error = pollster::block_on(scope.pop());
     assert!(error.is_none(), "validation error: {error:?}");
 }

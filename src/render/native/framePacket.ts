@@ -20,6 +20,7 @@ import { PERSON_FILTER_COLUMN } from '../filterTables';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
 import { TILE_INST_FLOATS } from '../webgpu/heatTilesPass';
+import type { WorldHeatDraw } from '../worldHeat';
 
 export const PACKET_MAGIC = 0x46563348; // "H3VF"
 export const PACKET_VERSION = 1;
@@ -104,6 +105,11 @@ export const SECTION = {
    * render size (`POST_FLOATS`). Sent when it changes (the viewport keeps the last).
    */
   post: 23,
+  /**
+   * Surface or volume heat (`FrameParams.worldHeat`, render/worldHeat.ts; `writeWorldHeat`). A
+   * first word of `WORLD_RELEASE` lets the grid go; else see `writeWorldHeat`.
+   */
+  worldHeat: 24,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -632,6 +638,63 @@ export function writePlan(w: PacketWriter, plan: FrameParams['plan'], maxBlocks:
       w.words(e.blockStarts, n);
     }
   }
+}
+
+/** `SECTION.worldHeat`'s first word when the grid is let go (`releaseWorldHeat`). */
+export const WORLD_RELEASE = 0xffffffff;
+/** Bits of the section's flags word. */
+export const WORLD_RESET = 1;
+export const WORLD_STAMP = 2;
+export const WORLD_PUBLISH = 4;
+export const WORLD_UNIFORM_Y = 8;
+export const WORLD_PROJECT_DOWN = 16;
+export const WORLD_NO_LEVEL = 32;
+export const WORLD_SPRITES = 64;
+export const WORLD_RATE = 128;
+
+/**
+ * `SECTION.worldHeat`, the section opened and closed here: the kind (0 surface, 1 volume), the
+ * channels, the flags (`WORLD_*`), the grid's id (new when its size does: the viewport makes its
+ * buffers again), its corner x and z, cell, nx, ny, nz; the radius, the row weight, the kernel's
+ * centre, edge and falloff, how far the field has faded in over the sprites; the layers' edges (count, floats; 0 when the viewport has this grid's),
+ * the fold's weights (0, or 1, T, TY, the across and the up weights each a count and floats); the
+ * cloud's opacity, altitude band (on, low, high) and slab (axis or -1, min, max); then the rows to
+ * add this frame as `writePlan` writes a plan.
+ */
+export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: number; edges: boolean; fold: boolean; noLevel: boolean; plan: WorldHeatDraw['plan']; reset: boolean; publish: boolean }, maxBlocks: number): void {
+  const g = d.grid;
+  w.open(SECTION.worldHeat);
+  w.word(d.kind === 'volume' ? 1 : 0);
+  w.word(d.channels);
+  w.word(
+    (o.reset ? WORLD_RESET : 0) |
+      (d.stamp ? WORLD_STAMP : 0) |
+      (o.publish ? WORLD_PUBLISH : 0) |
+      (g.uniformY ? WORLD_UNIFORM_Y : 0) |
+      (g.projectDown ? WORLD_PROJECT_DOWN : 0) |
+      (o.noLevel ? WORLD_NO_LEVEL : 0) |
+      (d.sprites ? WORLD_SPRITES : 0) |
+      (d.rate ? WORLD_RATE : 0),
+  );
+  w.word(o.gridId);
+  w.floats([g.minX, g.minZ, g.cell]);
+  w.words([g.nx, g.ny, g.nz]);
+  w.floats([d.radius, d.weight, d.kernel.centre, d.kernel.edge, Math.max(0.01, d.kernel.falloff), d.fade ?? 1]);
+  w.word(o.edges ? g.ny + 1 : 0);
+  if (o.edges) w.floats(g.yEdges, g.ny + 1);
+  w.word(o.fold ? 1 : 0);
+  if (o.fold) {
+    w.word(d.fold.T);
+    w.word(d.fold.TY);
+    w.word(d.fold.xz.length);
+    w.floats(d.fold.xz);
+    w.word(d.fold.y.length);
+    w.floats(d.fold.y);
+  }
+  const v = d.volume;
+  w.floats([v.opacity, v.band ? 1 : 0, v.band ? v.band[0] : 0, v.band ? v.band[1] : 0, v.slab ? v.slab.axis : -1, v.slab ? v.slab.min : 0, v.slab ? v.slab.max : 0]);
+  writePlan(w, o.plan, maxBlocks);
+  w.close();
 }
 
 /** The filters: each one's column (the core's name) and key, then the packed table. */

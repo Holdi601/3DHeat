@@ -23,6 +23,8 @@ use crate::packet::{FilterSet, Packet};
 
 /// A member's own view for the video fallback (Stage 8): its targets, drawn with the host's packet.
 pub mod member_view;
+/// Surface and volume heat (`worldHeat.ts`): the world grid, its fold, the paint and the cloud.
+mod world_heat;
 
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -269,7 +271,8 @@ struct Readback {
 
 enum ReadKind {
     Capture { width: u32, height: u32, stride: u32, bgra: bool, free: Arc<std::sync::atomic::AtomicBool>, reply: Reply<Option<Captured>> },
-    Heat { width: u32, height: u32, stride: u32, channels: u32, max: usize, reply: Reply<Option<Vec<f32>>> },
+    /// `f32`: the texels are float32 (else half floats).
+    Heat { width: u32, height: u32, stride: u32, channels: u32, f32: bool, max: usize, reply: Reply<Option<Vec<f32>>> },
     Probe { reply: Reply<Option<f32>> },
 }
 
@@ -321,6 +324,8 @@ pub struct Renderer {
     pub tracks: crate::tracks::Tracks,
     /// Heat from tiles (`heattiles.rs`).
     pub tiles: crate::heattiles::HeatTiles,
+    /// Surface and volume heat (`renderer/world_heat.rs`).
+    pub world_heat: world_heat::WorldHeat,
     filter_pass: wgpu::ComputePipeline,
     bin: Option<HeatBin>,
     // Targets.
@@ -630,6 +635,7 @@ impl Renderer {
         };
 
         let terrain = crate::terrain::Terrain::new(&device);
+        let world_heat = world_heat::WorldHeat::new(&device, heat_formats, out_format);
         let stats = Stats { adapter: info.name.clone(), backend: format!("{:?}", info.backend), heat_format: format!("{heat_format:?}"), ..Default::default() };
         Ok(Self {
             device,
@@ -669,6 +675,7 @@ impl Renderer {
             m_merge,
             tracks,
             tiles: Default::default(),
+            world_heat,
             filter_pass,
             bin,
             width: 0,
@@ -1126,7 +1133,13 @@ impl Renderer {
         // is drawn over by the next (its heat pass is what counts), and placing every unit again for
         // each packet that queued up made a present cost as many placements and figure draws.
         let last_scene = packets.iter().rposition(|p| p.frame.is_some() && !p.flag(F_COMPOSITE_ONLY));
+        // The last packet whose world heat is to be shown (`drawWorldHeat`), once every packet's rows are in.
+        let mut world_at: Option<usize> = None;
+        let mut drew = false;
         for (i, p) in packets.iter().enumerate() {
+            if p.world.as_ref().is_some_and(|w| w.release) {
+                self.world_heat.release();
+            }
             self.take_tables(p);
             if let Some(post) = &p.post {
                 self.post_frame = post.clone();
@@ -1147,10 +1160,31 @@ impl Renderer {
                 if !self.member_drawing && p.f(F_MODE) as u32 != 4 {
                     self.heat_log.note(p);
                 }
+                drew = true;
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
                 self.structure_depth(&mut encoder, p);
                 self.peel_layers(&mut encoder, p);
-                if p.f(F_MODE) as u32 != 4 {
+                let world = p.world.as_ref().filter(|w| !w.release && p.f(F_MODE) as u32 != 4);
+                world_at = None;
+                if world.is_none() {
+                    self.world_heat.cloud_shown = false;
+                }
+                if let Some(w) = world {
+                    // The sprites under it until its first field is shown and while that fades in (engine.ts).
+                    if w.has(WORLD_SPRITES) {
+                        self.draw_heat(&mut encoder, p, false);
+                    }
+                    if self.world_take(&mut encoder, p, w) {
+                        world_at = Some(i);
+                    } else {
+                        self.world_heat.cloud_shown = false;
+                        self.clear_heat(&mut encoder);
+                    }
+                    // The direction field's arrows over it, from the same rows as over the sprites.
+                    if p.f(F_DIR_FIELD) > 0.0 {
+                        self.draw_heat(&mut encoder, p, true);
+                    }
+                } else if p.f(F_MODE) as u32 != 4 {
                     self.draw_heat(&mut encoder, p, false);
                     if p.f(F_DIR_FIELD) > 0.0 {
                         self.draw_heat(&mut encoder, p, true);
@@ -1189,6 +1223,17 @@ impl Renderer {
         if self.scene.is_none() {
             let channels = if p.flag(F_TEAM_COLORS) { 4 } else { 1 };
             self.ensure_targets((p.f(F_WIDTH) as u32).max(1), (p.f(F_HEIGHT) as u32).max(1), p.f(F_HEAT_SCALE).max(1e-3), channels);
+        }
+        // The world heat shown: the last packet's that took rows, or with none drawn this time and a
+        // fold under way, the last frame's again (the fold's frames come without the page's).
+        let shown = match world_at {
+            Some(i) => Some(packets[i].clone()),
+            None if !drew && self.world_heat.folding() && p.world.as_ref().is_some_and(|w| !w.release) && p.f(F_MODE) as u32 != 4 => Some(p.clone()),
+            None => None,
+        };
+        if let Some(sp) = shown {
+            let w = sp.world.as_ref().unwrap();
+            self.world_show(&mut encoder, &sp, w);
         }
         self.composite_into(&mut encoder, &p, out, out_size, false);
         if capture || !self.captures.asks.is_empty() {
@@ -1915,7 +1960,7 @@ impl Renderer {
             }
             return;
         }
-        self.build_pass_bits(encoder, p);
+        self.build_pass_bits(encoder, &p.plan);
 
         // The plan's block starts, packed with a base per entry.
         let mut packed: Vec<u32> = Vec::new();
@@ -2215,14 +2260,14 @@ impl Renderer {
     }
 
     /// `buildPassBits`: each drawn chunk's filters folded into one bit a row, where they changed.
-    fn build_pass_bits(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet) {
+    fn build_pass_bits(&mut self, encoder: &mut wgpu::CommandEncoder, plan: &[crate::packet::PlanEntry]) {
         let Some(applied) = self.applied.clone() else { return };
         if applied.filters.is_empty() {
             return;
         }
         let keys = applied.keys();
         let mut stale: Vec<usize> = Vec::new();
-        for e in &p.plan {
+        for e in plan {
             let c = e.chunk as usize;
             if let Some(Some(ch)) = self.chunks.get(c) {
                 if ch.pass_keys != keys && !stale.contains(&c) {
@@ -2652,6 +2697,7 @@ impl Renderer {
         let top = self.top_group(p);
         let origin = (p.f(F_VIEW_X).max(0.0), p.f(F_VIEW_Y).max(0.0));
         let ov = self.overlay_groups(p, false, origin);
+        let cloud = self.world_heat.cloud_group(&self.device, &self.sampler, &mut self.ring);
         let field = self.field_groups(p);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("composite"),
@@ -2677,6 +2723,12 @@ impl Renderer {
             pass.set_pipeline(&pipe);
             pass.set_bind_group(0, &g, &[]);
             pass.draw(0..3, 0..1);
+            // The cloud of volume heat over the picture (`drawCloud`), under the lines and marks.
+            if let Some((cp, cg)) = &cloud {
+                pass.set_pipeline(cp);
+                pass.set_bind_group(0, cg, &[]);
+                pass.draw(0..3, 0..1);
+            }
             field.draw(&mut pass);
             self.draw_over(&mut pass, p, &top, &ov);
         }
@@ -2693,6 +2745,7 @@ impl Renderer {
         let g = self.composite_group(p, &pipe);
         let top = self.top_group(p);
         let ov = self.overlay_groups(p, false, (0.0, 0.0));
+        let cloud = self.world_heat.cloud_group(&self.device, &self.sampler, &mut self.ring);
         let field = self.field_groups(p);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2711,6 +2764,11 @@ impl Renderer {
             pass.set_pipeline(&pipe);
             pass.set_bind_group(0, &g, &[]);
             pass.draw(0..3, 0..1);
+            if let Some((cp, cg)) = &cloud {
+                pass.set_pipeline(cp);
+                pass.set_bind_group(0, cg, &[]);
+                pass.draw(0..3, 0..1);
+            }
             field.draw(&mut pass);
             self.draw_over(&mut pass, p, &top, &ov);
         }
@@ -2839,6 +2897,7 @@ impl Renderer {
                 let top = self.top_group(p);
                 let ov = self.overlay_groups(p, false, (0.0, 0.0));
                 let field = self.field_groups(p);
+                let cloud = self.world_heat.cloud_group(&self.device, &self.sampler, &mut self.ring);
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("capture"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2855,6 +2914,11 @@ impl Renderer {
                 pass.set_pipeline(&pipe);
                 pass.set_bind_group(0, &g, &[]);
                 pass.draw(0..3, 0..1);
+                if let Some((cp, cg)) = &cloud {
+                    pass.set_pipeline(cp);
+                    pass.set_bind_group(0, cg, &[]);
+                    pass.draw(0..3, 0..1);
+                }
                 field.draw(&mut pass);
                 self.draw_over(&mut pass, p, &top, &ov);
                 drop(pass);
@@ -2886,6 +2950,23 @@ impl Renderer {
     }
 
     fn read_heat_one(&mut self, encoder: &mut wgpu::CommandEncoder, max: usize, reply: Reply<Option<Vec<f32>>>) {
+        // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
+        if let Some((tex, (w, h))) = self.world_heat.meter().filter(|_| max > 0) {
+            let stride = align(w as u64 * 4, 256) as u32;
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("world heat meter read"),
+                size: stride as u64 * h as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: Default::default(), aspect: Default::default() },
+                wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels: 1, f32: true, max, reply } });
+            return;
+        }
         let (w, h) = (self.heat_w, self.heat_h);
         let channels = match self.heat_format {
             wgpu::TextureFormat::Rgba32Float | wgpu::TextureFormat::Rgba16Float => 4,
@@ -2904,7 +2985,7 @@ impl Renderer {
             wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
-        self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels, max, reply } });
+        self.readbacks.push(Readback { buffer, ready: Arc::new(0.into()), kind: ReadKind::Heat { width: w, height: h, stride, channels, f32: self.heat_f32, max, reply } });
     }
 
     /// The heat under one canvas pixel (`probeHeat`): the texel the heat target has there.
@@ -3026,13 +3107,13 @@ impl Renderer {
                     r.buffer.unmap();
                     reply(out.filter(|v| v.is_finite()));
                 }
-                ReadKind::Heat { width, height, stride, channels, max, reply } => {
+                ReadKind::Heat { width, height, stride, channels, f32: wide, max, reply } => {
                     let out = ok.then(|| {
                         let data = r.buffer.slice(..).get_mapped_range().expect("mapped");
-                        let texel = if self.heat_f32 { 4 } else { 2 };
+                        let texel = if wide { 4 } else { 2 };
                         let at = |x: usize, y: usize, c: usize| -> f32 {
                             let b = y * stride as usize + (x * channels as usize + c) * texel;
-                            if self.heat_f32 {
+                            if wide {
                                 f32::from_le_bytes([data[b], data[b + 1], data[b + 2], data[b + 3]])
                             } else {
                                 half_to_f32(u16::from_le_bytes([data[b], data[b + 1]]))

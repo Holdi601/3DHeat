@@ -528,6 +528,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         if r.world_pending() {
             dirty = true;
         }
+        // A fold of the world heat under way with the page gone quiet: done a share a frame, and
+        // shown when it is (while the page draws, its frames carry the fold: drawing between them
+        // too would march the cloud twice a frame).
+        if r.world_heat_folding() && std::time::Instant::now() >= page_drawing_until {
+            dirty = true;
+        }
         if !packets.is_empty() {
             page_drawing_until = std::time::Instant::now() + Duration::from_millis(500);
         }
@@ -594,8 +600,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         r.poll();
         let s = &r.stats;
         snap.lock().json = format!(
-            "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"tracksBytes\":{},\"tracksReady\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?}}}",
-            r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, data.page_gen, r.modes.taken, r.tracks.bytes(), r.tracks.ready_id(), s.backend, s.adapter, s.heat_format
+            "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?}}}",
+            r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, data.page_gen, r.modes.taken, r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format
         );
         if videos.active() {
             {

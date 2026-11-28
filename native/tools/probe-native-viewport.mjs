@@ -3,7 +3,7 @@
  *
  *   node native/tools/probe-native-viewport.mjs --dir <rowceiling folder> --rows 10,100
  *        [--exe <3dheat-app.exe>] [--out <folder>] [--seconds 8]
- *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof|none]
+ *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof,surface,volume|none]
  *        [--backends webgpu,native] [--matches 1000] [--units 20] [--screen 1] [--keep <level case>]
  *        [--pagerows <n>: the native run's page keeps at most n rows, the web's all (core per-row data)]
  *   node native/tools/probe-native-viewport.mjs --cases tracks,tracks-cpu --matches 1000 --units 20
@@ -40,7 +40,14 @@
  *            heat cases (the field and the picture). post: the structures level under the tactical
  *            display's screen pass (glow, edges, contours, grid, scan lines, chroma, vignette, grain,
  *            fog, tint; clock pinned); dof: depth of field focused on the rows' middle. Both gated
- *            as the heat cases and on the pictures as the box replay
+ *            as the heat cases and on the pictures as the box replay.
+ *            surface: the structures' level with the heat
+ *            painted onto it (`display: 'surface'`, the world grid built, folded and painted), gated
+ *            as the heat cases; surface-teams, surface-rate, surface-lines: the same with team colours,
+ *            the rate map, line heat. volume: the heat as a cloud (`display: 'volume'`, ray-marched, no
+ *            level): no heat field, so its picture is gated (mean <= 0.5/255, under 1 % of pixels
+ *            off by > 8/255), and the cloud's meter (the densest value along each ray, what the
+ *            exposure reads) reported
  *   tracks   GPU tracks: a synthetic load built in the page, --matches overlaid matches of --units
  *            units each (made up: circles on an empty map, 2 minutes of samples a unit), the box
  *            replay with figures at the middle of the recording, placed by the GPU (`gpuTracks/`)
@@ -83,7 +90,7 @@ const exe = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const dir = arg('dir', null);
 const out = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-viewport')));
 const secs = Number(arg('seconds', 8));
-const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof')).split(',').filter((c) => c && c !== 'none');
+const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof,surface,volume')).split(',').filter((c) => c && c !== 'none');
 const backends = String(arg('backends', 'webgpu,native')).split(',');
 // The level case whose level (and world tiles) stay on for the frames (orbit + playback over it).
 const keepCase = arg('keep', null);
@@ -514,15 +521,17 @@ async function run(rows, backend) {
         st.patchBudget({ adaptive: false, exact: true, heatScale: 1 });
         eng.camera.setOrientationDegrees(30, -40);
         eng.frameDataset(true);
-        if (c === 'teams') st.setMode('heat-teams');
+        // surface-teams, surface-rate, surface-lines: the paint with team colours, the rate map, line heat.
+        const sub = c.startsWith('surface-') ? c.slice(8) : null;
+        if (c === 'teams' || sub === 'teams') st.setMode('heat-teams');
         if (c === 'filter') {
           // The first measure, middle half of its range: a filter column from the core.
           const a = st.dataset.attrs.find((x) => x.kind === 'number') ?? null;
           if (a) st.setFilters([{ kind: 'range', column: a.name, min: a.min + (a.max - a.min) * 0.25, max: a.min + (a.max - a.min) * 0.75 }]);
         }
-        if (c === 'lines') st.setMode('heat-lines');
+        if (c === 'lines' || sub === 'lines') st.setMode('heat-lines');
         let unwrap = null;
-        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'post' || c === 'dof') {
+        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'post' || c === 'dof' || c === 'surface' || sub) {
           // A synthetic level in display space: the ground just under the rows (a 16 x 16 grid for
           // groundwire, its own edges drawn over it), a lake in one corner, and a 4 x 4 grid of walls
           // (two crossing quads each) as tall as the rows' height span. textured: UVs on all of it
@@ -711,14 +720,14 @@ async function run(rows, backend) {
           for (let i = 0; i < 90; i++) await raf();
         }
         if (c === 'directions') st.patchHeat({ wedgeOpening: 90, wedgeSoftness: 0.2, dirField: 'both', dirFieldAnimate: false });
-        if (c === 'split' || c === 'rate') {
+        if (c === 'split' || c === 'rate' || sub === 'rate') {
           // The difference split by the first measure's range: lower half against upper half.
           const a = st.dataset.attrs.find((x) => x.kind === 'number') ?? null;
           if (a) {
             const mid = a.min + (a.max - a.min) / 2;
             st.setSplit({ kind: 'range', column: a.name, positive: [a.min, mid], negative: [mid, a.max] });
             st.setMode('heat-difference');
-            if (c === 'rate') st.patchHeat({ splitRate: true });
+            if (c === 'rate' || sub === 'rate') st.patchHeat({ splitRate: true });
           }
         }
         if (c === 'figures' || c === 'cubes') {
@@ -811,6 +820,9 @@ async function run(rows, backend) {
             else delete rd.render;
           };
         }
+        // Surface and volume heat: the world grid, built a slice of rows a frame and folded, shown once whole.
+        const world = c === 'surface' || c === 'volume' || !!sub;
+        if (world) st.patchHeat({ display: c === 'volume' ? 'volume' : 'surface' });
         if (c === 'window') {
           const t = st.dataset.time;
           let lo = Infinity, hi = -Infinity;
@@ -832,8 +844,9 @@ async function run(rows, backend) {
           eng.invalidate(2);
           await raf();
         }
-        // Converged: still frames until the field stops changing.
+        // Converged: still frames until the field stops changing (the world grid's field shown).
         for (let i = 0; i < 90; i++) await raf();
+        for (let i = 0; world && i < 3000 && !(eng.live.worldHeat?.ready && eng.live.converged); i++) await raf();
         // And the exposure at rest: it follows the view with a glide once metered, and a backend
         // whose readback lands a few frames later must not be caught mid-glide.
         for (let i = 0, still = 0, last = NaN; i < 600 && still < 30; i++) {
@@ -842,7 +855,10 @@ async function run(rows, backend) {
           still = s === last ? still + 1 : 0;
           last = s;
         }
-        const f = c === 'figures' || c === 'cubes' || c === 'overlays' ? null : await eng.renderer.readHeatField(0, true);
+        const f = c === 'figures' || c === 'cubes' || c === 'overlays' || c === 'volume' ? null : await eng.renderer.readHeatField(0, true);
+        // The cloud's meter: what the exposure reads in place of the empty heat target.
+        const meter = c === 'volume' ? await eng.renderer.readHeatField(1 << 20) : null;
+        const worldLive = world ? { ...eng.live.worldHeat, bytes: eng.renderer.worldHeatBytes ?? null, swaps: eng.renderer.worldHeatSwaps ?? null } : null;
         const cap = await eng.captureFrame();
         const out = {
           field: f ? Array.from(f) : null,
@@ -850,6 +866,8 @@ async function run(rows, backend) {
           h: eng.canvas.height || Math.round(eng.canvas.clientHeight * devicePixelRatio),
           picture: cap ? { width: cap.width, height: cap.height, rgba: Array.from(cap.rgba) } : null,
           binned: eng.renderer.heatBinned ?? eng.renderer.binned ?? null,
+          meter: meter ? Array.from(meter) : null,
+          world: worldLive,
           // Rows with a bearing (the wedges and the field have something to turn), routes drawn.
           dirRows: c === 'directions' && eng.directions?.data ? eng.directions.data.angles.reduce((n, a) => n + (a !== 255 ? 1 : 0), 0) : null,
           segments: c === 'lines' ? (eng.live.lines?.segments ?? null) : null,
@@ -867,13 +885,15 @@ async function run(rows, backend) {
           })(),
         };
         st.patchHeat(base.heat);
+        // --keep surface|volume: shown so for the frames below.
+        if (world && c === keep) st.patchHeat({ display: c === 'volume' ? 'volume' : 'surface' });
         st.patchBudget(base.budget);
         st.setMode(base.mode);
         st.patchTimeline({ mode: base.timeline.mode, window: base.timeline.window, windowSeconds: base.timeline.windowSeconds });
         if (c === 'filter') st.setFilters([]);
-        if (c === 'split' || c === 'rate') st.setSplit({ kind: 'teams' });
+        if (c === 'split' || c === 'rate' || sub === 'rate') st.setSplit({ kind: 'teams' });
         // --keep <case>: its level (and tiles) stay for the frames below.
-        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'terrain' || c === 'post' || c === 'dof') && c !== keep) st.setLevel(null);
+        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'terrain' || c === 'post' || c === 'dof' || c === 'surface' || sub) && c !== keep) st.setLevel(null);
         st.patchTeam(base.team);
         if (c !== keep) unwrap?.();
         return out;
@@ -1011,6 +1031,21 @@ for (const rows of loads) {
       summary.push({ rows, case: c, picture: pic });
       continue;
     }
+    if (c === 'volume') {
+      // The cloud has no heat field: its picture, tighter than the box replay's; the meters reported.
+      const bad = !pic || pic.mean > 0.5 || pic.offShare > 0.01;
+      if (bad) failed++;
+      const lit = (m) => (m ? m.filter((x) => x > 0).sort((x, y) => x - y) : []);
+      const [ma, mb] = [lit(a.meter), lit(b.meter)];
+      const mq = (p) => `${quantile(ma, p).toPrecision(4)}/${quantile(mb, p).toPrecision(4)}`;
+      console.log(
+        `  ${bad ? 'FAIL' : 'ok  '} ${m} ${c}: ` +
+          (pic ? `picture mean ${pic.mean.toFixed(2)}/255, p99 ${pic.p99}, ${pct(pic.offShare)} off by > 8` : 'no picture') +
+          `; meter web/native p50 ${mq(0.5)} p90 ${mq(0.9)} p99 ${mq(0.99)} (${ma.length}/${mb.length} dense), exposure web ${a.saturation?.toPrecision(4)} native ${b.saturation?.toPrecision(4)}; grid web ${JSON.stringify(a.world)} native ${JSON.stringify(b.world)}`,
+      );
+      summary.push({ rows, case: c, picture: pic, meter: { web: ma.length, native: mb.length } });
+      continue;
+    }
     if (!a.field || !b.field || a.field.length !== b.field.length) {
       console.log(`  FAIL ${m} ${c}: fields ${a.field?.length ?? 'none'} vs ${b.field?.length ?? 'none'} values`);
       failed++;
@@ -1028,6 +1063,7 @@ for (const rows of loads) {
       `  ${bad ? 'FAIL' : 'ok  '} ${m} ${c}: field p50 ${pct(v.p50.err)} p90 ${pct(v.p90.err)} p99 ${pct(v.p99.err)} total ${pct(v.total)} ssim ${v.ssim.toFixed(4)} (${v.lit} texels, binned web ${a.binned} native ${b.binned}, exposure web ${a.saturation?.toPrecision(4)} native ${b.saturation?.toPrecision(4)}, cursor web ${a.cursor?.toPrecision(4)} native ${b.cursor?.toPrecision(4)}${a.dirRows !== null && a.dirRows !== undefined ? `, rows with a bearing ${a.dirRows}` : ''}${a.segments !== null && a.segments !== undefined ? `, segments ${a.segments}` : ''}${b.pageStep > 1 ? `, native page step ${b.pageStep}, core ${JSON.stringify(b.coreRows)}` : ''})` +
         (pic ? `; picture mean ${pic.mean.toFixed(2)}/255, p99 ${pic.p99}, ${pct(pic.offShare)} off by > 8` : '; no picture'),
     );
+    if (a.world) console.log(`    grid web ${JSON.stringify(a.world)} native ${JSON.stringify(b.world)}`);
     summary.push({ rows, case: c, field: v, picture: pic });
   }
   summary.push({ rows, web: web && { load: web.load, frames: web.frames }, native: nat && { load: nat.load, frames: nat.frames } });

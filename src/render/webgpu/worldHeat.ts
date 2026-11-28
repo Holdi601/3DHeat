@@ -31,11 +31,11 @@ export const FOLD_TAPS_PER_FRAME = 96 * 1024 * 1024;
 export const MARCH_STEPS = 256;
 
 /** Bits of `WorldParams.dims.w`. */
-const W_STAMP = 1;
-const W_TEAM = 2;
-const W_PROJECT = 4;
-const W_LINES = 8;
-const W_RATE = 16;
+export const W_STAMP = 1;
+export const W_TEAM = 2;
+export const W_PROJECT = 4;
+export const W_LINES = 8;
+export const W_RATE = 16;
 
 function swapOnce(src: string, from: string, to: string, what: string): string {
   const at = src.indexOf(from);
@@ -590,7 +590,8 @@ fn fsBlit(in : FsOut) -> @location(0) vec4<f32> {
 }
 `;
 
-const VIEW_BYTES = 16 * 4 + 7 * 16;
+/** `ViewParams`: the inverse view, then seven vec4s. */
+export const VIEW_BYTES = 16 * 4 + 7 * 16;
 
 /** Inverse of a column-major 4x4, in double precision. */
 export function invert4(m: ArrayLike<number>, out: Float32Array): boolean {

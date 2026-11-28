@@ -4655,7 +4655,9 @@ export class Engine {
       }
       this.worldBusy = busy || worldSprites;
       if (wf.firstReady) this.worldMeterAt = (r.worldHeatSwaps ?? 0) + 1;
-      if (this.worldMeterAt > 0 && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
+      // Metered once the field is shown alone: during the first one's fade the target still holds the sprites,
+      // and a meter caught part-way exposed for a mix of the two (how far along depended on the frame timing).
+      if (this.worldMeterAt > 0 && !worldSprites && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
         this.worldMeterAt = 0;
         this.meterSoon();
       }

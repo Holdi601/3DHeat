@@ -23,7 +23,8 @@
  * water and structures with the heat's occlusion behind them (seal, structure depth, peeled
  * layers); line heat, the wedges and the direction field (their per-row data sent a chunk at a
  * time, `sendRowData`), the rate map; the level's atlas, image levels, the ground's own edges, world
- * tiles and a tiled terrain with its placed objects (`levelMessages.ts`, `nativeTerrain.ts`).
+ * tiles and a tiled terrain with its placed objects (`levelMessages.ts`, `nativeTerrain.ts`),
+ * surface and volume heat (the world grid built, folded, painted and ray-marched there: `writeWorld`).
  */
 
 import type { Dataset } from '../../state/types';
@@ -54,7 +55,8 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { PacketWriter, SECTION, coreColumnName, writeFigures, writeFilters, writeFrame, writeHeatTiles, writePlan } from './framePacket';
+import { PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
@@ -110,6 +112,10 @@ interface Snapshot {
   /** Heat tiles the last frame wanted still being read or decoded (`heattiles.rs`). */
   tilesPending?: boolean;
   binned?: boolean;
+  /** The last packet the viewport drew. */
+  lastSeq?: number;
+  /** Surface and volume heat (`renderer/world_heat.rs` `world_heat_json`). */
+  world?: { ready: boolean | null; folding: boolean; waiting: boolean; shown: boolean; shownSeq: number; swaps: number; publishes: number; bytes: number; maxBinding: number; max3D: number };
   backend?: string;
   adapter?: string;
 }
@@ -846,8 +852,10 @@ export class NativeRenderer implements Renderer {
       } else w.floats(new Float32Array([0]));
       w.close();
     }
+    const world = this.writeWorld(p, all);
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
+      this.worldSent(world);
       this.inFlight++;
       this.sentSeq = this.seq;
       const t0 = performance.now();
@@ -866,8 +874,143 @@ export class NativeRenderer implements Renderer {
         this.sceneOwed = true;
         this.heatOwed = true;
       }
+      // Rows the grid was to take go with the next packet: the planner has moved past them.
+      if (world.draw) this.worldOwed = { plan: world.plan, reset: world.reset, publish: world.publish };
     }
     return { gpuMs: null };
+  }
+
+  // ------------------------------------------------------------ surface and volume heat
+
+  /** The grid's key the viewport was last told of, the id it knows it by, and whether it has the grid's edges. */
+  private worldGridKey = '';
+  private worldGridId = 0;
+  private worldEdgesSent = false;
+  /** The fold weights the viewport has (`WorldHeatDraw.fold`, by identity). */
+  private worldFoldSent: WorldHeatDraw['fold'] | null = null;
+  /** A dropped packet's rows, reset and publish, carried to the next one sent. */
+  private worldOwed: { plan: WorldHeatDraw['plan']; reset: boolean; publish: boolean } | null = null;
+  /** The last packet that asked for a fold; the fold counts as under way until the viewport drew it. */
+  private worldPublishSeq = 0;
+  private worldReleaseOwed = false;
+  /**
+   * The exposure is metered once the field of the first publish of new settings is shown
+   * (`worldMeterAt` in the engine, by `worldHeatSwaps`). The viewport's own count of fields shown
+   * arrives a frame or more late, and one finished meanwhile would meter an older field: the count
+   * given instead goes up when the viewport shows the field of that publish's packet (`shownSeq`).
+   */
+  private worldWasReady = false;
+  private worldMeterWanted = false;
+  private worldMeterSeq: number | null = null;
+  private worldShownCount = 0;
+  /** The last packet that let the grid go: a field the viewport said it showed before it drew that one is gone. */
+  private worldReleaseSeq = 0;
+
+  /** The `worldHeat` section when this frame has surface or volume heat (or the grid is to go); what it carried. */
+  private writeWorld(p: FrameParams, all: boolean): { draw: WorldHeatDraw | null; edges: boolean; release: boolean; plan: WorldHeatDraw['plan']; reset: boolean; publish: boolean } {
+    const d = p.mode !== 'team' ? (p.worldHeat ?? null) : null;
+    const w = this.writer;
+    if (!d) {
+      this.worldOwed = null;
+      this.worldWasReady = false;
+      const release = this.worldReleaseOwed;
+      if (release) {
+        w.open(SECTION.worldHeat);
+        w.word(WORLD_RELEASE);
+        w.close();
+      }
+      return { draw: null, edges: false, release, plan: [], reset: false, publish: false };
+    }
+    // Asked for again before the release went: the grid stays.
+    this.worldReleaseOwed = false;
+    // The first field of these settings (`WorldFrame.firstReady`): metered once its packet's field is shown.
+    if (d.ready && !this.worldWasReady) this.worldMeterWanted = true;
+    this.worldWasReady = d.ready;
+    if (d.gridKey !== this.worldGridKey) {
+      this.worldGridKey = d.gridKey;
+      this.worldGridId = (this.worldGridId + 1) >>> 0;
+      this.worldEdgesSent = false;
+    }
+    let { plan, reset, publish } = d;
+    const owed = this.worldOwed;
+    if (owed) {
+      // A reset since starts over: the rows owed went into sums it clears.
+      if (!reset) {
+        plan = owed.plan.concat(plan);
+        reset = owed.reset;
+      }
+      publish ||= owed.publish;
+    }
+    const edges = all || !this.worldEdgesSent;
+    const fold = all || this.worldFoldSent !== d.fold;
+    writeWorldHeat(w, d, { gridId: this.worldGridId, edges, fold, noLevel: !p.level, plan, reset, publish }, MAX_PLAN_BLOCKS);
+    return { draw: d, edges, release: false, plan, reset, publish };
+  }
+
+  /** The packet carrying `writeWorld`'s section went: the viewport has what it carried. */
+  private worldSent(s: ReturnType<NativeRenderer['writeWorld']>): void {
+    if (s.release) {
+      this.worldReleaseSeq = this.seq;
+      this.worldReleaseOwed = false;
+      this.worldGridKey = '';
+      this.worldFoldSent = null;
+      this.worldEdgesSent = false;
+    }
+    if (!s.draw) return;
+    this.worldOwed = null;
+    if (s.edges) this.worldEdgesSent = true;
+    this.worldFoldSent = s.draw.fold;
+    if (s.publish) {
+      this.worldPublishSeq = this.seq;
+      if (this.worldMeterWanted) this.worldMeterSeq = this.seq;
+      this.worldMeterWanted = false;
+    }
+  }
+
+  /** The limits the world grid is sized within: the viewport's device (2048 a side, 128 MB a binding until it says). */
+  get worldHeatLimits(): { maxBinding: number; max3D: number } {
+    const w = this.snap.world;
+    return { maxBinding: w?.maxBinding ?? 128 * 1024 * 1024, max3D: w?.max3D ?? 2048 };
+  }
+
+  /** The viewport makes its pipelines when it starts (`world_heat.rs`): true once they are there. */
+  worldHeatPrepare(_kind: WorldHeatKind, _lines: boolean, _stamp: boolean): boolean {
+    const ready = this.snap.world?.ready;
+    if (ready === undefined || ready === null) this.pollSnapshot();
+    return ready === true;
+  }
+
+  /** Surface and volume heat switched off: the grid's memory goes back (with the next packet). */
+  releaseWorldHeat(): void {
+    this.worldReleaseOwed = true;
+    this.worldOwed = null;
+  }
+
+  /** A fold asked for and not yet drawn, or under way in the viewport. */
+  get worldHeatFolding(): boolean {
+    const w = this.snap.world;
+    const pending = (this.snap.lastSeq ?? 0) < this.worldPublishSeq || !!w?.folding || !!w?.waiting;
+    if (pending) this.pollSnapshot();
+    return pending;
+  }
+
+  /** Whether a paint or cloud field is shown (the engine keeps the sprites until one is). */
+  get worldHeatShown(): boolean {
+    return !!this.snap.world?.shown && (this.snap.lastSeq ?? 0) >= this.worldReleaseSeq;
+  }
+
+  /** Fields shown, as far as the exposure needs them (see `worldMeterSeq`). */
+  get worldHeatSwaps(): number {
+    const shown = this.snap.world?.shownSeq ?? 0;
+    if (this.worldMeterSeq !== null && shown >= this.worldMeterSeq) {
+      this.worldShownCount++;
+      this.worldMeterSeq = null;
+    }
+    return this.worldShownCount;
+  }
+
+  get worldHeatBytes(): number {
+    return this.snap.world?.bytes ?? 0;
   }
 
   // ------------------------------------------------------------ marks over the picture

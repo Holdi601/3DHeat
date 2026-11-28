@@ -85,7 +85,22 @@ import { figureWgsl, SEE_THROUGH_BELOW } from '../figureShaders';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '../symbols/atlas';
 import { SYMBOL_UNIFORM_FLOATS, symbolWgsl } from '../symbols/shaders';
-import { FRAME_FIELDS, FRAME_WORDS, PACKET_MAGIC, PACKET_VERSION, SECTION } from './framePacket';
+import {
+  FRAME_FIELDS,
+  FRAME_WORDS,
+  PACKET_MAGIC,
+  PACKET_VERSION,
+  SECTION,
+  WORLD_NO_LEVEL,
+  WORLD_PROJECT_DOWN,
+  WORLD_PUBLISH,
+  WORLD_RELEASE,
+  WORLD_RESET,
+  WORLD_STAMP as WORLD_FLAG_STAMP,
+  WORLD_UNIFORM_Y,
+  WORLD_SPRITES,
+  WORLD_RATE as WORLD_FLAG_RATE,
+} from './framePacket';
 import { MAX_ZONES, ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
 import { SPAWN_INSTANCE_FLOATS, SPAWN_UNIFORM_FLOATS, spawnWgsl } from '../spawnMarks';
 import { CONTOUR_UNIFORM_BYTES, volumeContourWgsl } from '../volumeContours';
@@ -98,6 +113,24 @@ import { TRACK_U32 } from '../gpuTracks/store';
 import { HEAT_TILES_WGSL, TILE_INST_FLOATS, TILE_LAYERS, TILE_LAYERS_RGBA, TILE_UPLOADS_PER_FRAME } from '../webgpu/heatTilesPass';
 import { TILE as HEAT_TILE } from '../heatTiles/tileFormat';
 import { POST_BLOCK_BYTES, POST_FLOATS, POST_WGSL } from '../post/tacticalPost';
+import {
+  FOLD_TAPS_PER_FRAME,
+  MARCH_STEPS,
+  STAMP_MAX_CELLS,
+  VIEW_BYTES as WORLD_VIEW_BYTES,
+  WORLD_BLIT_WGSL,
+  WORLD_FOLD_WGSL,
+  WORLD_MARCH_WGSL,
+  WORLD_PAINT_WGSL,
+  WORLD_SCALE,
+  W_LINES,
+  W_PROJECT,
+  W_RATE,
+  W_STAMP,
+  W_TEAM,
+  worldLineWgsl,
+  worldPointWgsl,
+} from '../webgpu/worldHeat';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 
 /** The shaders, by file name. */
@@ -140,6 +173,13 @@ export function nativeShaders(): Record<string, string> {
     'tracks_trail.wgsl': TRAIL_WGSL,
     'heat_tiles.wgsl': HEAT_TILES_WGSL,
     'post.wgsl': POST_WGSL,
+    'world_bin.wgsl': worldPointWgsl(false),
+    'world_stamp.wgsl': worldPointWgsl(true),
+    'world_lines.wgsl': worldLineWgsl(),
+    'world_fold.wgsl': WORLD_FOLD_WGSL,
+    'world_paint.wgsl': WORLD_PAINT_WGSL,
+    'world_march.wgsl': WORLD_MARCH_WGSL,
+    'world_blit.wgsl': WORLD_BLIT_WGSL,
   };
 }
 
@@ -236,6 +276,13 @@ export function nativeConstants(): string {
   flt('BIN_LUT_STEP', LUT_STEP);
   flt('BIN_SCALE_W', SCALE_W);
   flt('BIN_SCALE_R', SCALE_R);
+  flt('WORLD_SCALE', WORLD_SCALE);
+  int('WORLD_STAMP_MAX_CELLS', STAMP_MAX_CELLS);
+  int('WORLD_FOLD_TAPS_PER_FRAME', FOLD_TAPS_PER_FRAME);
+  int('WORLD_MARCH_STEPS', MARCH_STEPS);
+  int('WORLD_VIEW_BYTES', WORLD_VIEW_BYTES);
+  for (const [k, v] of Object.entries({ W_STAMP, W_TEAM, W_PROJECT, W_LINES, W_RATE })) int(`WORLD_${k}`, v);
+  for (const [k, v] of Object.entries({ WORLD_RELEASE, WORLD_RESET, WORLD_FLAG_STAMP, WORLD_PUBLISH, WORLD_UNIFORM_Y, WORLD_PROJECT_DOWN, WORLD_NO_LEVEL, WORLD_SPRITES, WORLD_FLAG_RATE })) int(k, v);
   lines.push('');
   lines.push('/// Where each of the frame section\'s numbers sits (src/render/native/framePacket.ts FRAME_FIELDS).');
   let at = 0;

@@ -263,6 +263,16 @@ impl Renderer {
         }
         // The tactical display's block is the host's camera's: a member's view goes without it.
         p.post = None;
+        // The host's world heat is shown, not taken again: its rows are in the grid already.
+        if let Some(w) = p.world.as_mut() {
+            w.plan.clear();
+            w.flags &= !(WORLD_RESET | WORLD_PUBLISH);
+            w.edges = None;
+            w.fold = None;
+        }
+        if p.world.as_ref().is_some_and(|w| w.release) {
+            p.world = None;
+        }
         let f = p.frame.as_mut()?;
         let (near, far) = (f[F_NEAR] as f64, f[F_FAR] as f64);
         if !(near.is_finite() && far.is_finite() && far > near && near > 0.0) {

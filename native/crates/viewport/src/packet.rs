@@ -77,6 +77,59 @@ pub struct Packet {
     /// The tactical display's screen pass (`SECTION_POST`, `post.rs`): `Some(None)` turned off,
     /// `Some(Some(..))` its quality and uniform block; none when unchanged.
     pub post: Option<Option<PostFrame>>,
+    /// Surface or volume heat (`SECTION_WORLD_HEAT`, `renderer/world_heat.rs`).
+    pub world: Option<WorldFrame>,
+}
+
+/// `SECTION_WORLD_HEAT` (`writeWorldHeat` in framePacket.ts): this frame's surface or volume heat,
+/// or (`release`) the grid let go.
+#[derive(Clone, Default)]
+pub struct WorldFrame {
+    pub release: bool,
+    pub volume: bool,
+    pub channels: u32,
+    /// `WORLD_RESET`, `WORLD_FLAG_STAMP`, `WORLD_PUBLISH`, `WORLD_UNIFORM_Y`, `WORLD_PROJECT_DOWN`,
+    /// `WORLD_NO_LEVEL`, `WORLD_SPRITES` (drawn under it too), `WORLD_FLAG_RATE` (the rate map's sums).
+    pub flags: u32,
+    /// New when the grid's size or channels change: its buffers are made again.
+    pub grid_id: u32,
+    pub min_x: f32,
+    pub min_z: f32,
+    pub cell: f32,
+    pub nx: u32,
+    pub ny: u32,
+    pub nz: u32,
+    pub radius: f32,
+    pub weight: f32,
+    pub centre: f32,
+    pub edge: f32,
+    pub falloff: f32,
+    /// How far the field has faded in over the sprites, 0..1.
+    pub fade: f32,
+    /// The layers' edges (`ny + 1`, world heights), when the viewport does not have this grid's yet.
+    pub edges: Option<Vec<f32>>,
+    /// The fold's weights when they changed: T, TY, the across weights then the up ones, and how many are across.
+    pub fold: Option<WorldFold>,
+    pub opacity: f32,
+    pub band: Option<(f32, f32)>,
+    /// The slice slab: axis, min, max.
+    pub slab: Option<(u32, f32, f32)>,
+    /// The rows to add to the grid this frame.
+    pub plan: Vec<PlanEntry>,
+}
+
+impl WorldFrame {
+    pub fn has(&self, flag: u32) -> bool {
+        self.flags & flag != 0
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct WorldFold {
+    pub t: u32,
+    pub ty: u32,
+    pub across: usize,
+    pub taps: Vec<f32>,
 }
 
 /// `SECTION_POST`: the quality (0 low, 1 medium, 2 high) and the shared uniform block
@@ -222,6 +275,74 @@ impl<'a> Words<'a> {
     }
 }
 
+/// A plan as `writePlan` writes it: per entry its chunk, rows, blocks, then the block starts as runs or a list.
+fn read_plan(s: &mut Words) -> Result<Vec<PlanEntry>> {
+    let n = s.take()?;
+    let mut plan = Vec::new();
+    for _ in 0..n {
+        let chunk = s.take()?;
+        let min_row = s.take()?;
+        let max_row = s.take()?;
+        let _blocks = s.take()?;
+        let mode = s.take()?;
+        let count = s.take()? as usize;
+        let mut starts = Vec::new();
+        if mode == 1 {
+            for _ in 0..count {
+                let first = s.take()?;
+                let k = s.take()?;
+                ensure!(k as usize <= MAX_PLAN_BLOCKS as usize, "plan run of {k} blocks");
+                starts.extend((0..k).map(|i| first + i * SAMPLE_BLOCK));
+            }
+        } else {
+            starts.extend_from_slice(s.slice(count)?);
+        }
+        plan.push(PlanEntry { chunk, min_row, max_row, starts });
+    }
+    Ok(plan)
+}
+
+/// `SECTION_WORLD_HEAT`.
+fn read_world(s: &mut Words) -> Result<WorldFrame> {
+    let f = |w: u32| f32::from_bits(w);
+    let kind = s.take()?;
+    if kind == WORLD_RELEASE {
+        return Ok(WorldFrame { release: true, ..Default::default() });
+    }
+    let mut w = WorldFrame { volume: kind == 1, channels: s.take()?, flags: s.take()?, grid_id: s.take()?, ..Default::default() };
+    w.min_x = f(s.take()?);
+    w.min_z = f(s.take()?);
+    w.cell = f(s.take()?);
+    w.nx = s.take()?;
+    w.ny = s.take()?;
+    w.nz = s.take()?;
+    w.radius = f(s.take()?);
+    w.weight = f(s.take()?);
+    w.centre = f(s.take()?);
+    w.edge = f(s.take()?);
+    w.falloff = f(s.take()?);
+    w.fade = f(s.take()?);
+    let n = s.take()? as usize;
+    if n > 0 {
+        ensure!(n == w.ny as usize + 1, "world heat: {n} layer edges for {} layers", w.ny);
+        w.edges = Some(s.slice(n)?.iter().map(|x| f(*x)).collect());
+    }
+    if s.take()? == 1 {
+        let (t, ty) = (s.take()?, s.take()?);
+        let n = s.take()? as usize;
+        let mut taps: Vec<f32> = s.slice(n)?.iter().map(|x| f(*x)).collect();
+        let m = s.take()? as usize;
+        taps.extend(s.slice(m)?.iter().map(|x| f(*x)));
+        w.fold = Some(WorldFold { t, ty, across: n, taps });
+    }
+    let v: Vec<f32> = s.slice(7)?.iter().map(|x| f(*x)).collect();
+    w.opacity = v[0];
+    w.band = (v[1] > 0.5).then_some((v[2], v[3]));
+    w.slab = (v[4] > -0.5).then_some((v[4] as u32, v[5], v[6]));
+    w.plan = read_plan(s)?;
+    Ok(w)
+}
+
 pub fn decode(bytes: &[u8]) -> Result<Packet> {
     ensure!(bytes.len() % 4 == 0 && bytes.len() >= 16, "not a frame packet");
     let words: Vec<u32> = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
@@ -240,28 +361,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 ensure!(len >= FRAME_WORDS, "frame section of {len} words");
                 p.frame = Some(body[..FRAME_WORDS].iter().map(|w| f32::from_bits(*w)).collect());
             }
-            SECTION_PLAN => {
-                let n = s.take()?;
-                for _ in 0..n {
-                    let chunk = s.take()?;
-                    let min_row = s.take()?;
-                    let max_row = s.take()?;
-                    let _blocks = s.take()?;
-                    let mode = s.take()?;
-                    let count = s.take()? as usize;
-                    let mut starts = Vec::new();
-                    if mode == 1 {
-                        for _ in 0..count {
-                            let first = s.take()?;
-                            let k = s.take()?;
-                            starts.extend((0..k).map(|i| first + i * SAMPLE_BLOCK));
-                        }
-                    } else {
-                        starts.extend_from_slice(s.slice(count)?);
-                    }
-                    p.plan.push(PlanEntry { chunk, min_row, max_row, starts });
-                }
-            }
+            SECTION_PLAN => p.plan = read_plan(&mut s)?,
             SECTION_COLOR_LUT => p.color_lut = Some(bytemuck::cast_slice::<u32, u8>(body).to_vec()),
             SECTION_CURVE_LUT => p.curve_lut = Some(body.iter().map(|w| f32::from_bits(*w)).collect()),
             SECTION_SIGNS => p.signs = Some(body.iter().map(|w| f32::from_bits(*w)).collect()),
@@ -434,6 +534,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                     None
                 });
             }
+            SECTION_WORLD_HEAT => p.world = Some(read_world(&mut s)?),
             _ => bail!("unknown section {tag}"),
         }
     }
@@ -460,6 +561,33 @@ mod tests {
         assert_eq!(t.tiles.len(), 1);
         assert_eq!(t.tiles[0].0, heat3d_core::tiles::tile_id(3, 5, 6));
         assert_eq!(t.tiles[0].1[2], 1.0);
+    }
+
+    #[test]
+    fn world_heat_section() {
+        let f = |v: f32| v.to_bits();
+        // Volume, one channel, reset + publish, grid 7: corner, cell, 2 x 1 x 3, the kernel; two
+        // edges; the fold (T 0, TY 0, one weight each); a band, no slab; one plan entry, one block.
+        let mut body = vec![1u32, 1, WORLD_RESET | WORLD_PUBLISH, 7, f(-1.0), f(-2.0), f(0.5), 2, 1, 3, f(0.1), f(2.0), f(1.0), f(0.0), f(1.0), f(0.5)];
+        body.extend([2, f(0.0), f(1.0)]);
+        body.extend([1, 0, 0, 1, f(1.0), 1, f(1.0)]);
+        body.extend([f(0.8), f(1.0), f(0.2), f(0.6), f(-1.0), 0, 0]);
+        body.extend([1, 4, 0, 4096, 1, 0, 1, 0]);
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 3, 1, SECTION_WORLD_HEAT, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let wf = decode(&bytes).unwrap().world.unwrap();
+        assert!(wf.volume && !wf.release && wf.has(WORLD_RESET) && wf.has(WORLD_PUBLISH) && !wf.has(WORLD_FLAG_STAMP));
+        assert_eq!((wf.grid_id, wf.nx, wf.ny, wf.nz, wf.cell, wf.weight, wf.fade), (7, 2, 1, 3, 0.5, 2.0, 0.5));
+        assert_eq!(wf.edges, Some(vec![0.0, 1.0]));
+        let fold = wf.fold.unwrap();
+        assert_eq!((fold.t, fold.ty, fold.across, fold.taps), (0, 0, 1, vec![1.0, 1.0]));
+        assert_eq!((wf.band, wf.slab), (Some((0.2, 0.6)), None));
+        assert_eq!((wf.plan.len(), wf.plan[0].chunk, wf.plan[0].starts.clone()), (1, 4, vec![0]));
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 4, 1, SECTION_WORLD_HEAT, 1, WORLD_RELEASE];
+        w[5] = 1;
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        assert!(decode(&bytes).unwrap().world.unwrap().release);
     }
 
     #[test]
