@@ -2193,7 +2193,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "ash",
@@ -2220,7 +2220,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arrow-array",
@@ -2245,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-extractors"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "flate2",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-library"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-plugins"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2295,7 +2295,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-sandbox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "landlock",
  "libc",
@@ -2315,7 +2315,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2369,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-video"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2386,7 +2386,7 @@ dependencies = [
 
 [[package]]
 name = "heat3d-viewport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytemuck",

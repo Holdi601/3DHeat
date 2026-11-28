@@ -1,8 +1,20 @@
 # Changelog
 
-What changed for people who use the viewer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/). Releases have no version tags yet; the sections are dated.
+What changed for people who use the viewer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/). Releases of the app are tagged `v<version>`; the sections before them are dated.
 
-## Unreleased (since 2026-11-14)
+## 0.2.0 (2026-11-28)
+
+What is new in the app since 0.1.0:
+
+- **Your games:** pick the games you play and 3DHeat installs what each needs (one plugin per game, from its own GitHub release), gets your maps, and later asks before it updates or removes anything. A welcome screen on first start asks "Which games do you play?" with the games found on this computer ticked. The app also looks for new maps and vehicles by itself and offers them.
+- **Paint and cloud heat:** any heat drawn as paint on the level or as a 3D cloud, in the browser (WebGL2 and WebGPU) and in the app's own viewport.
+- **Sessions:** full view sync by default (playback in time, a pointer in the world, follow as a request), sharing and rooms for large teams (no member cap, invites from the panel, host without a terminal), and video mode for members whose device cannot draw the data, with the host's heat, labels and marks over the picture.
+- **Suspicious play:** a check for play that is hard to explain without help, ranking players by how sure it is with their moments to look at. CS2 first; War Thunder, DCS, IL-2, Dota 2, VALORANT, Siege and Squad plug into the same check.
+- **Heat tiles:** heat for more rows than fit in memory, from tiles built once and drawn in both engines; zoomed in, the rows themselves fade in.
+- **Native viewport (preview):** the app draws more of the view itself on the GPU: heat, paint and cloud, tracks with trails, heat tiles, the level, tiled terrain and big streamed maps, objectives and lines of sight; on Linux in a Wayland subsurface. A lost GPU device hands the view back to the browser engine without a reload.
+- **Also:** mission planner for more games (IL-2, Falcon BMS, Arma 3, Arma Reforger, War Thunder user missions, DCS missions written back), the caster frames each kill, and the Maneuvers tab.
+
+## 2026-11-14 to 2026-11-28 - in detail
 
 ### Added
 - **Suspicious play** (Match tab, Compare): checks matches for play that is hard to explain without help - aiming at enemies behind walls whom nothing could have told the player about, aim that stops dead on heads or moves like a machine, shots faster than a person can react, bullets that go elsewhere than the view, views turning without the mouse, moving or firing beyond the game's limits - and ranks every player by how sure it is, with each player's moments to look at: when, why in plain words, what they could have known then (own sight, sounds by the game's distances, team-mates, the radar), a jump into the replay through their eyes and the moment drawn in 3D. Fair to good players: everything that could have told them counts, and where players usually look at each spot of the map is learnt from all checked matches. It never says someone cheated; how sure it is has been measured on pro matches and on recordings with made-up help, not on known cheaters. CS2 first (needs the CS2 tool 1.5.0's view data); other games plug into the same framework ([Suspicious play](docs/suspicion.md)).
