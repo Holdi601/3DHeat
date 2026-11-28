@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Liian monta riviä kaikkien lataamiseen: lämpö piirretään kaikkien rivien laatoista.",
   "heat.sourcePanel.tilesHint": "Jokainen rivi laskettu, mitään ei ladattu: datalle, joka ei mahdu muistiin.",
   "heat.sourcePanel.tilesOn": "Lämpö piirretään kaikkien rivien laatoista. Lataa lukee sen sijaan rivit.",
-  "heat.timeline.tiles": "Lämpö laatoista: kaikki rivit kerralla, ei aikajanaa"
+  "heat.timeline.tiles": "Lämpö laatoista: kaikki rivit kerralla, ei aikajanaa",
+  "heat.timeline.tilesWindowTitle": "Vain aikavälin rivit: liukusäädin siirtää sitä, Kesto määrää sen pituuden",
+  "heat.timeline.tilesClock": "{from}–{to} / {span}",
+  "heat.timeline.tilesCounting": "Lasketaan tämän aikavälin rivejä…",
+  "heat.timeline.tilesWindow": "Lämpö ruuduista: vain tämän aikavälin rivit",
+  "heat.timeline.tilesAll": "Lämpö ruuduista: kaikki rivit kerralla"
 }

@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Ze vill Zeilen, fir all ze lueden: d’Heat gëtt aus Kachelen vun all Zeil gezeechent.",
   "heat.sourcePanel.tilesHint": "All Zeil gezielt, näischt gelueden: fir Donnéeën, déi net an de Späicher passen.",
   "heat.sourcePanel.tilesOn": "D’Heat gëtt aus Kachelen vun all Zeil gezeechent. Lueden liest amplaz d’Zeilen.",
-  "heat.timeline.tiles": "Heat aus Kachelen: all Zeilen op eemol, keng Zäitlinn"
+  "heat.timeline.tiles": "Heat aus Kachelen: all Zeilen op eemol, keng Zäitlinn",
+  "heat.timeline.tilesWindowTitle": "Nëmmen d'Reien an engem Zäitabschnitt: de Schieber verréckelt en, Dauer leet seng Längt fest",
+  "heat.timeline.tilesClock": "{from} bis {to} vun {span}",
+  "heat.timeline.tilesCounting": "D'Reien vun dësem Zäitabschnitt gi gezielt…",
+  "heat.timeline.tilesWindow": "Hëtzt aus Plättercher: nëmmen d'Reien an dësem Zäitabschnitt",
+  "heat.timeline.tilesAll": "Hëtzt aus Plättercher: all Reien op eemol"
 }

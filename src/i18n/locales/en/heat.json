@@ -933,5 +933,10 @@
   "heat.sourcePanel.tilesTooMany": "Too many rows to load them all: the heat is drawn from tiles of every row.",
   "heat.sourcePanel.tilesHint": "Every row counted, nothing loaded: for data too big for memory.",
   "heat.sourcePanel.tilesOn": "The heat is drawn from tiles of every row. Load reads the rows instead.",
-  "heat.timeline.tiles": "Heat from tiles: every row at once, no timeline"
+  "heat.timeline.tiles": "Heat from tiles: every row at once, no timeline",
+  "heat.timeline.tilesWindowTitle": "Only the rows inside a stretch of time: the slider moves it, Span sets how long it is",
+  "heat.timeline.tilesClock": "{from} to {to} of {span}",
+  "heat.timeline.tilesCounting": "Counting the rows of this stretch of time…",
+  "heat.timeline.tilesWindow": "Heat from tiles: only the rows in this stretch of time",
+  "heat.timeline.tilesAll": "Heat from tiles: every row at once"
 }

@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "列太多，無法全部載入：熱度由所有列的圖磚繪製。",
   "heat.sourcePanel.tilesHint": "所有列都已統計，什麼也沒載入：適用於記憶體裝不下的資料。",
   "heat.sourcePanel.tilesOn": "熱度由所有列的圖磚繪製。「載入」會改為讀取這些列。",
-  "heat.timeline.tiles": "來自圖磚的熱度：所有列一次顯示，沒有時間軸"
+  "heat.timeline.tiles": "來自圖磚的熱度：所有列一次顯示，沒有時間軸",
+  "heat.timeline.tilesWindowTitle": "只顯示一段時間內的列：滑桿移動它，時長設定它的長度",
+  "heat.timeline.tilesClock": "{span} 中的 {from} 至 {to}",
+  "heat.timeline.tilesCounting": "正在統計這段時間的列…",
+  "heat.timeline.tilesWindow": "來自圖塊的熱度：只有這段時間內的列",
+  "heat.timeline.tilesAll": "來自圖塊的熱度：所有列一次顯示"
 }

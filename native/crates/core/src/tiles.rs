@@ -69,6 +69,10 @@ pub const SPLIT_NAMED: usize = 15;
 const SPLIT_GRID_BYTES: u64 = 2 << 30;
 /// Row groups (of the shuffled order) whose split column names the channels of a split without listed values.
 const DISCOVER_GROUPS: usize = 256;
+/// Time buckets a plain pyramid keeps its rows in (fewer when a split's channels times them pass 255).
+pub const TIME_BUCKETS: usize = 16;
+/// The time buckets' leaf is this many levels coarser than the pyramid's: 16 buckets at a quarter the side, the leaf's memory.
+const BUCKET_LEVELS_UP: u32 = 2;
 
 /// `level << 56 | y << 28 | x`.
 pub fn tile_id(level: u32, x: u32, y: u32) -> u64 {
@@ -113,7 +117,7 @@ impl Sides {
 }
 
 /// What a pyramid is of.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct TileQuery {
     pub files: Vec<PathBuf>,
     pub x: String,
@@ -121,6 +125,9 @@ pub struct TileQuery {
     pub filter: Vec<Clause>,
     pub split: Option<Split>,
     pub leaf_level: u32,
+    /// The time column (not part of the key): a pyramid of no clause on it also keeps its rows
+    /// in time buckets, and one whose clauses on it make a window starts from those buckets.
+    pub time: Option<String>,
 }
 
 fn clause_text(c: &Clause) -> String {
@@ -180,6 +187,41 @@ impl TileQuery {
         let h = Sha256::digest(format!("{}\u{1d}{}", self.base(), f.join("\u{1d}")).as_bytes());
         h.iter().take(12).map(|b| format!("{b:02x}")).collect()
     }
+
+    /// The key of the time-bucketed pyramid this query's rows are in: the query without its
+    /// clauses on the time column (None without a time column).
+    pub fn bucket_key(&self) -> Option<String> {
+        let t = self.time.as_deref().filter(|t| !t.is_empty())?;
+        let f: Vec<String> = canonical(&self.filter).iter().filter(|c| c.column() != t).map(clause_text).collect();
+        let h = Sha256::digest(format!("{}\u{1d}buckets\u{1d}{t}\u{1d}{}", self.base(), f.join("\u{1d}")).as_bytes());
+        Some(format!("b{}", h.iter().take(12).map(|b| format!("{b:02x}")).collect::<String>()))
+    }
+
+    /// The time window the clauses on the time column make (their ranges intersected, an open end
+    /// infinite); None without a time column, without a clause on it, or with a set on it.
+    pub fn time_window(&self) -> Option<(f64, f64)> {
+        let t = self.time.as_deref().filter(|t| !t.is_empty())?;
+        let on: Vec<Clause> = canonical(&self.filter).into_iter().filter(|c| c.column() == t).collect();
+        if on.is_empty() {
+            return None;
+        }
+        let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+        for c in on {
+            match c {
+                Clause::Range { min, max, .. } => {
+                    lo = lo.max(min.unwrap_or(f64::NEG_INFINITY));
+                    hi = hi.min(max.unwrap_or(f64::INFINITY));
+                }
+                Clause::Set { .. } => return None,
+            }
+        }
+        Some((lo, hi))
+    }
+
+    /// Whether the filter has a clause on the time column: such a pyramid keeps no time buckets.
+    fn filters_time(&self) -> bool {
+        self.time.as_deref().is_some_and(|t| canonical(&self.filter).iter().any(|c| c.column() == t))
+    }
 }
 
 /// A pyramid's description, on disk as `meta.json`.
@@ -212,6 +254,21 @@ pub struct Meta {
     /// Tiles encoded by this build (a delta copies the others from its base).
     #[serde(default)]
     pub tiles_written: u64,
+    /// A time-bucketed pyramid (`how` "buckets"): its time column, the span its buckets cut in
+    /// equal parts, their count (channel `bucket * per_bucket + c`), the rows of each, the leaf
+    /// level of the pyramid it was built with.
+    #[serde(default)]
+    pub time: String,
+    #[serde(default)]
+    pub t0: f64,
+    #[serde(default)]
+    pub t1: f64,
+    #[serde(default)]
+    pub buckets: u32,
+    #[serde(default)]
+    pub bucket_rows: Vec<u64>,
+    #[serde(default)]
+    pub main_leaf: u32,
 }
 
 // ---------------------------------------------------------------- tiles
@@ -415,9 +472,12 @@ fn extent(sources: &[Source], x: &str, y: &str) -> Result<(f64, f64, f64)> {
 /// The lowest and highest value of `column` over the files, from their row groups' statistics
 /// (None when a group has none, or there are no rows).
 pub fn column_span(files: &[PathBuf], column: &str) -> Option<(f64, f64)> {
-    let sources = open_sources(files).ok()?;
+    sources_span(&open_sources(files).ok()?, column)
+}
+
+fn sources_span(sources: &[Source], column: &str) -> Option<(f64, f64)> {
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for s in &sources {
+    for s in sources {
         for g in 0..s.file.row_groups() {
             let (a, b) = s.file.group_span(g, column)?;
             lo = lo.min(a);
@@ -427,11 +487,42 @@ pub fn column_span(files: &[PathBuf], column: &str) -> Option<(f64, f64)> {
     (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
 
+/// Where a full pass also counts its rows by time (`Meta::buckets`): a coarser grid of a channel
+/// per bucket and channel (`bucket * channels + c`), the buckets equal parts of `t0 + k * width`.
+struct BucketBin<'a> {
+    column: String,
+    grid: &'a [AtomicU32],
+    n: usize,
+    /// Leaf cells to a bucket cell: `>> shift`.
+    shift: u32,
+    t0: f64,
+    width: f64,
+    count: usize,
+    channels: usize,
+    rows: &'a [AtomicU64],
+}
+
+impl BucketBin<'_> {
+    fn bucket(&self, t: f64) -> usize {
+        bucket_of(t, self.t0, self.width, self.count)
+    }
+}
+
+/// The bucket of time `t`: `floor((t - t0) / width)`, the last holding the span's end.
+pub fn bucket_of(t: f64, t0: f64, width: f64, count: usize) -> usize {
+    if width > 0.0 {
+        (((t - t0) / width).floor().max(0.0) as usize).min(count - 1)
+    } else {
+        0
+    }
+}
+
 /// Bins one row group's rows that `clauses` keep, adding `sign` (1, or u32::MAX to subtract);
 /// `touched` (a bit per leaf tile) gets the tiles a row went into. With a split,
 /// `names` are its named channels; the rows of any other value go to the channel after them.
+/// With `buckets` (a full pass) each row of a finite time is also counted in its time bucket.
 #[allow(clippy::too_many_arguments)]
-fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>) -> Result<u64> {
+fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>) -> Result<u64> {
     let mut specs = vec![Spec { name: q.x.clone(), kind: Kind::F64 }, Spec { name: q.y.clone(), kind: Kind::F64 }];
     let sides = q.split.as_ref().and_then(|s| s.sides.as_ref());
     if let Some(s) = &q.split {
@@ -445,8 +536,17 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
             specs.push(Spec { name: d.round.clone(), kind: if d.round_numeric { Kind::F64 } else { Kind::Dict } });
         }
     }
+    if let Some(b) = buckets {
+        specs.push(Spec { name: b.column.clone(), kind: Kind::F64 });
+    }
     let cols = src.file.read_group_where(g, &specs, clauses)?;
     let (Out::F64(xs), Out::F64(ys)) = (&cols[0], &cols[1]) else { bail!("x/y not numeric") };
+    let times: Option<&[f64]> = match (buckets, cols.last()) {
+        (Some(_), Some(Out::F64(t))) => Some(t),
+        (Some(b), _) => bail!("time column {} not numeric", b.column),
+        _ => None,
+    };
+    let mut bucket_rows = vec![0u64; buckets.map_or(0, |b| b.count)];
     let channel: Option<(Vec<i32>, &[u32])> = match (&q.split, cols.get(2)) {
         (Some(_), Some(Out::Dict(d))) => {
             let map = d.labels.iter().map(|l| names.iter().position(|v| v == l).unwrap_or(names.len()) as i32).collect();
@@ -489,6 +589,14 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
             (None, None) => 0,
         };
         grid[c * plane + cy as usize * n + cx as usize].fetch_add(sign, Ordering::Relaxed);
+        if let (Some(b), Some(ts)) = (buckets, times) {
+            if ts[i].is_finite() {
+                let k = b.bucket(ts[i]);
+                let (bx, by) = (cx as usize >> b.shift, cy as usize >> b.shift);
+                b.grid[(k * b.channels + c) * b.n * b.n + by * b.n + bx].fetch_add(1, Ordering::Relaxed);
+                bucket_rows[k] += 1;
+            }
+        }
         if !mine.is_empty() {
             let t = (cy as usize / TILE) * side + cx as usize / TILE;
             mine[t / 64] |= 1 << (t % 64);
@@ -499,6 +607,13 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
         for (a, &m) in all.iter().zip(&mine) {
             if m != 0 {
                 a.fetch_or(m, Ordering::Relaxed);
+            }
+        }
+    }
+    if let Some(b) = buckets {
+        for (a, &r) in b.rows.iter().zip(&bucket_rows) {
+            if r != 0 {
+                a.fetch_add(r, Ordering::Relaxed);
             }
         }
     }
@@ -659,6 +774,8 @@ pub struct Build {
     /// Estimate tiles while building: id -> bytes.
     estimate: RwLock<HashMap<u64, Bytes>>,
     done: (Mutex<bool>, Condvar),
+    /// Asked to stop (`TileStore::cancel`): checked before it starts and before each row group.
+    cancelled: std::sync::atomic::AtomicBool,
 }
 
 impl Build {
@@ -688,18 +805,33 @@ fn fitting_level(want: u32, channels: usize, budget: u64) -> u32 {
     l
 }
 
-fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBuf)>, build: Arc<Build>, threads: Option<&rayon::ThreadPool>) -> Result<Meta> {
+/// What a build starts from and leaves besides its pyramid.
+#[derive(Default)]
+struct Plan {
+    /// A cached pyramid of another filter: the delta's base.
+    base: Option<(Meta, PathBuf)>,
+    /// The time-bucketed pyramid of the query without its time window: the first picture at once.
+    buckets_from: Option<(Meta, PathBuf)>,
+    /// Keep this full pass's rows in time buckets too, as the pyramid of this key in this folder.
+    buckets_to: Option<(String, PathBuf)>,
+}
+
+/// The pyramid of `q` (and with `plan.buckets_to` its time buckets'), written to `dir`.
+fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Build>, threads: Option<&rayon::ThreadPool>) -> Result<(Meta, Option<Meta>)> {
     let t0 = Instant::now();
+    let Plan { base, buckets_from, buckets_to } = plan;
     let sources = open_sources(&q.files)?;
     let filter = canonical(&q.filter);
     let rows_total: u64 = sources.iter().map(|s| s.file.rows()).sum();
     let all: Vec<(usize, usize)> = sources.iter().enumerate().flat_map(|(f, s)| (0..s.file.row_groups()).map(move |g| (f, g))).collect();
     // Groups the statistics rule out hold no rows of the filter's; the rest in a fixed shuffle.
     let order = shuffled(all.iter().copied().filter(|&(f, g)| sources[f].file.group_may_match(g, &filter)).collect());
-    // A split's named channels (a delta keeps its base's), then one for the other rows.
-    let names: Vec<String> = match (&q.split, &base) {
+    // The frame and channels come from what the build starts from: a delta's base, else the time buckets.
+    let from = base.as_ref().or(buckets_from.as_ref()).map(|(m, _)| m);
+    // A split's named channels (kept from what it starts from), then one for the other rows.
+    let names: Vec<String> = match (&q.split, from) {
         (None, _) => Vec::new(),
-        (Some(_), Some((m, _))) => m.channel_names[..m.channel_names.len().saturating_sub(m.other as usize)].to_vec(),
+        (Some(_), Some(m)) => m.channel_names[..m.channel_names.len().saturating_sub(m.other as usize)].to_vec(),
         (Some(s), None) if s.values.is_empty() => discover(&sources, &order, &s.column, &filter)?,
         (Some(s), None) => s.values.iter().take(SPLIT_NAMED).cloned().collect(),
     };
@@ -707,9 +839,10 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
     let channels = names.len() + other as usize;
     let channels = channels.max(1);
     let channel_names = if other { names.iter().cloned().chain([String::new()]).collect() } else { vec![String::new()] };
-    let (x0, y0, size, leaf) = match &base {
-        Some((m, _)) => (m.x0, m.y0, m.size, m.leaf_level),
-        None => {
+    let (x0, y0, size, leaf) = match (&base, &buckets_from) {
+        (Some((m, _)), _) => (m.x0, m.y0, m.size, m.leaf_level),
+        (None, Some((m, _))) => (m.x0, m.y0, m.size, m.main_leaf),
+        (None, None) => {
             let (x0, y0, size) = extent(&sources, &q.x, &q.y)?;
             let mut budget = (crate::memory::available_bytes() / 3).max(256 << 20);
             if channels > 1 {
@@ -729,7 +862,7 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
         size,
         leaf_level: leaf,
         channels: channels as u32,
-        channel_names,
+        channel_names: channel_names.clone(),
         other,
         rows_total,
         ..Default::default()
@@ -737,17 +870,36 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
     meta.groups = all.len() as u64;
     build.status.lock().unwrap().meta = meta.clone();
 
+    // A time window over the time buckets: whole buckets summed, the edge ones by their overlap, at once.
+    let mut bucketed = false;
+    if let (Some((bm, bdir)), Some((lo, hi))) = (&buckets_from, q.time_window()) {
+        let fits = (bm.x0, bm.y0, bm.size, bm.main_leaf) == (x0, y0, size, leaf) && bm.channels as usize == bm.buckets as usize * channels;
+        if fits {
+            let pack = crate::source::map(&bdir.join("tiles.bin"))?;
+            let (est, est_levels, level_max, rows) = bucket_estimate_from(bm, &pack, lo, hi)?;
+            *build.estimate.write().unwrap() = est;
+            let mut st = build.status.lock().unwrap();
+            st.estimate_levels = est_levels;
+            st.meta.first_ms = t0.elapsed().as_secs_f64() * 1e3;
+            st.meta.level_max = level_max;
+            st.meta.rows_counted = rows;
+            meta.first_ms = st.meta.first_ms;
+            bucketed = true;
+        }
+    }
+
     let grid = Grid::new(n, channels);
     let counted = AtomicU64::new(0);
     let read = AtomicU64::new(0);
     let failed: Mutex<Option<anyhow::Error>> = Mutex::new(None);
-    let visit = |items: &[(usize, usize)], clauses: &[Clause], sign: u32, grid: &[AtomicU32], touched: Option<&[AtomicBits]>| {
+    let cancelled = || build.cancelled.load(Ordering::Relaxed);
+    let visit = |items: &[(usize, usize)], clauses: &[Clause], sign: u32, grid: &[AtomicU32], touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>| {
         let work = || {
             items.par_iter().for_each(|&(f, g)| {
-                if failed.lock().unwrap().is_some() {
+                if cancelled() || failed.lock().unwrap().is_some() {
                     return;
                 }
-                match bin_group(&sources[f], g, &q, &names, clauses, &frame, grid, sign, touched) {
+                match bin_group(&sources[f], g, &q, &names, clauses, &frame, grid, sign, touched, buckets) {
                     Ok(c) => {
                         if sign == 1 {
                             counted.fetch_add(c, Ordering::Relaxed);
@@ -768,7 +920,17 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
             None => work(),
         }
     };
+    let stopped = || -> Result<()> {
+        if let Some(e) = failed.lock().unwrap().take() {
+            return Err(e);
+        }
+        if cancelled() {
+            bail!("cancelled");
+        }
+        Ok(())
+    };
 
+    let mut bucket_meta = None;
     let packed = if let Some((bm, bdir)) = &base {
         // Incremental: only the groups the change touches, into a grid of differences
         // (wrapping: a cell's old rows out, its new rows in), then only the tiles that changed.
@@ -781,11 +943,12 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
         let touched: Vec<AtomicBits> = (0..(side * side).div_ceil(64)).map(|_| AtomicBits::new(0)).collect();
         let atoms = grid.atomics();
         // Coarse first, as a full pass: a share of the groups, then the base's coarse levels
-        // with the change seen there scaled up to all of them, as the first picture.
+        // with the change seen there scaled up to all of them, as the first picture (unless
+        // the time buckets gave a better one).
         let first = groups.len().div_ceil(SAMPLE_SHARE).max(1).min(groups.len());
-        visit(&groups[..first], &old, u32::MAX, atoms, Some(&touched));
-        visit(&groups[..first], &filter, 1, atoms, Some(&touched));
-        if first < groups.len() && failed.lock().unwrap().is_none() {
+        visit(&groups[..first], &old, u32::MAX, atoms, Some(&touched), None);
+        visit(&groups[..first], &filter, 1, atoms, Some(&touched), None);
+        if !bucketed && first < groups.len() && failed.lock().unwrap().is_none() && !cancelled() {
             let rows = |gs: &[(usize, usize)]| gs.iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum::<u64>();
             let scale = rows(&groups) as f64 / rows(&groups[..first]).max(1) as f64;
             let (est, est_levels, level_max) = delta_estimate(&grid, scale, bm, bdir)?;
@@ -796,21 +959,40 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
             st.meta.level_max = level_max;
             meta.first_ms = st.meta.first_ms;
         }
-        visit(&groups[first..], &old, u32::MAX, atoms, Some(&touched));
-        visit(&groups[first..], &filter, 1, atoms, Some(&touched));
+        visit(&groups[first..], &old, u32::MAX, atoms, Some(&touched), None);
+        visit(&groups[first..], &filter, 1, atoms, Some(&touched), None);
         meta.groups_read = groups.len() as u64;
-        if let Some(e) = failed.lock().unwrap().take() {
-            return Err(e);
-        }
+        stopped()?;
         let bits: Vec<u64> = touched.iter().map(|a| a.load(Ordering::Relaxed)).collect();
         pack_delta(&grid, &bits, bm, bdir)?
     } else {
         meta.how = "full".into();
+        // The time buckets, when asked for and the time column has statistics.
+        let time_col = q.time.clone().unwrap_or_default();
+        let span = buckets_to.as_ref().and_then(|_| sources_span(&sources, &time_col));
+        let bcount = TIME_BUCKETS.min(255 / channels);
+        let bleaf = leaf.saturating_sub(BUCKET_LEVELS_UP);
+        let bgrid = span.filter(|_| bcount > 0).map(|_| Grid::new(TILE << bleaf, bcount * channels));
+        let brows: Vec<AtomicU64> = (0..bcount).map(|_| AtomicU64::new(0)).collect();
+        let bin = match (&bgrid, span) {
+            (Some(g), Some((a, b))) => Some(BucketBin {
+                column: time_col.clone(),
+                grid: g.atomics(),
+                n: g.n,
+                shift: leaf - bleaf,
+                t0: a,
+                width: (b - a) / bcount as f64,
+                count: bcount,
+                channels,
+                rows: &brows,
+            }),
+            _ => None,
+        };
         let candidate_rows: u64 = order.iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum();
         let first = order.len().div_ceil(SAMPLE_SHARE).max(1).min(order.len());
         let atoms = grid.atomics();
-        visit(&order[..first], &filter, 1, atoms, None);
-        if first < order.len() {
+        visit(&order[..first], &filter, 1, atoms, None, bin.as_ref());
+        if !bucketed && first < order.len() && !cancelled() {
             // Coarse first: the sample, scaled up, as the first picture.
             let sampled: u64 = order[..first].iter().map(|&(f, g)| sources[f].file.group_rows(g)).sum();
             let scale = candidate_rows as f64 / sampled.max(1) as f64;
@@ -830,10 +1012,46 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
             st.meta.level_max = levels.iter().map(|l| (*l.iter().max().unwrap_or(&0) as f64 * scale) as u32).collect();
             meta.first_ms = st.meta.first_ms;
         }
-        visit(&order[first..], &filter, 1, atoms, None);
+        visit(&order[first..], &filter, 1, atoms, None, bin.as_ref());
         meta.groups_read = order.len() as u64;
-        if let Some(e) = failed.lock().unwrap().take() {
-            return Err(e);
+        stopped()?;
+        let cut = bin.map(|b| (b.t0, b.width, b.count));
+        if let (Some((t0b, width, count)), Some(g), Some((bkey, bdir))) = (cut, bgrid, &buckets_to) {
+            // The time buckets first (their grid freed before the leaf's levels are made).
+            let bchannels = count * channels;
+            let Packed { pack, index, level_max, written } = pack_full(pyramid(g.cells, bleaf, bchannels), bchannels);
+            let bucket_rows: Vec<u64> = brows.iter().map(|a| a.load(Ordering::Relaxed)).collect();
+            let bm = Meta {
+                key: bkey.clone(),
+                // Never a delta's base: its channels are buckets.
+                base: format!("{}\u{1d}buckets", q.base()),
+                filter: filter.iter().map(clause_text).collect(),
+                x0,
+                y0,
+                size,
+                leaf_level: bleaf,
+                channels: bchannels as u32,
+                channel_names: channel_names.clone(),
+                other,
+                rows_total,
+                rows_counted: bucket_rows.iter().sum(),
+                level_max,
+                how: "buckets".into(),
+                groups: all.len() as u64,
+                groups_read: order.len() as u64,
+                index,
+                bytes: pack.len() as u64,
+                tiles_written: written,
+                time: time_col.clone(),
+                t0: t0b,
+                t1: t0b + width * count as f64,
+                buckets: count as u32,
+                bucket_rows,
+                main_leaf: leaf,
+                ..Default::default()
+            };
+            write_pyramid(bdir, &pack, &bm)?;
+            bucket_meta = Some(bm);
         }
         // Every level, packed.
         pack_full(pyramid(grid.cells, leaf, channels), channels)
@@ -843,17 +1061,88 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, base: Option<(Meta, PathBu
     meta.level_max = level_max;
     meta.index = index;
     meta.tiles_written = written;
-    std::fs::create_dir_all(&dir)?;
     meta.bytes = pack.len() as u64;
-    let tmp = dir.join("tiles.bin.part");
-    std::fs::write(&tmp, &pack)?;
-    std::fs::rename(&tmp, dir.join("tiles.bin"))?;
     meta.total_ms = t0.elapsed().as_secs_f64() * 1e3;
     if meta.first_ms == 0.0 {
         meta.first_ms = meta.total_ms;
     }
-    std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta)?)?;
-    Ok(meta)
+    write_pyramid(&dir, &pack, &meta)?;
+    Ok((meta, bucket_meta))
+}
+
+/// A pyramid on disk: `tiles.bin` (written whole, then renamed) and `meta.json`.
+fn write_pyramid(dir: &Path, pack: &[u8], meta: &Meta) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join("tiles.bin.part");
+    std::fs::write(&tmp, pack)?;
+    std::fs::rename(&tmp, dir.join("tiles.bin"))?;
+    std::fs::write(dir.join("meta.json"), serde_json::to_vec(meta)?)?;
+    Ok(())
+}
+
+/// Each time bucket's share of the window [lo, hi]: the part of its span inside (1 for a
+/// bucket wholly inside, 0 outside). A span of no length: its one bucket in or out.
+pub fn bucket_weights(m: &Meta, lo: f64, hi: f64) -> Vec<f64> {
+    let count = m.buckets as usize;
+    let width = (m.t1 - m.t0) / count.max(1) as f64;
+    (0..count)
+        .map(|k| {
+            if width.is_nan() || width <= 0.0 {
+                return if k == 0 && lo <= m.t0 && m.t0 <= hi { 1.0 } else { 0.0 };
+            }
+            let (a, b) = (m.t0 + k as f64 * width, m.t0 + (k + 1) as f64 * width);
+            ((hi.min(b) - lo.max(a)) / width).clamp(0.0, 1.0)
+        })
+        .collect()
+}
+
+/// A time window's first picture from a time-bucketed pyramid (`Meta::buckets`): every tile of
+/// its levels, each bucket's cells times its weight (`bucket_weights`) summed per channel, as
+/// estimate tiles; whole buckets are exact, the edge ones as if their rows were spread evenly.
+/// Also each level's largest cell and the window's rows so weighed.
+fn bucket_estimate_from(bm: &Meta, pack: &[u8], lo: f64, hi: f64) -> Result<(HashMap<u64, Bytes>, u32, Vec<u32>, u64)> {
+    let count = bm.buckets.max(1) as usize;
+    let channels = (bm.channels as usize / count).max(1);
+    let w = bucket_weights(bm, lo, hi);
+    let rows = bm.bucket_rows.iter().zip(&w).map(|(&r, &w)| r as f64 * w).sum::<f64>().round() as u64;
+    let cells = TILE * TILE;
+    let items: Vec<(u32, u32, [u64; 2])> = bm.index.iter().enumerate().flat_map(|(l, idx)| idx.iter().map(move |(&t, &r)| (l as u32, t, r))).collect();
+    let tiles: Vec<(u32, u64, Vec<u8>)> = items
+        .par_iter()
+        .filter_map(|&(l, t, [o, len])| {
+            let tile = match decode_tile(&pack[o as usize..(o + len) as usize]) {
+                Ok(t) => t,
+                Err(e) => return Some(Err(e)),
+            };
+            let mut acc = vec![0f64; cells * channels];
+            for (k, &wk) in w.iter().enumerate() {
+                if wk == 0.0 {
+                    continue;
+                }
+                for c in 0..channels {
+                    let src = &tile.cells[(k * channels + c) * cells..(k * channels + c + 1) * cells];
+                    for (a, &v) in acc[c * cells..(c + 1) * cells].iter_mut().zip(src) {
+                        *a += v as f64 * wk;
+                    }
+                }
+            }
+            let out: Vec<u32> = acc.iter().map(|&v| v.round().min(u32::MAX as f64) as u32).collect();
+            if out.iter().all(|&v| v == 0) {
+                return None;
+            }
+            let side = 1u32 << l;
+            let (x, y) = (t % side, t / side);
+            Some(Ok((l, tile_id(l, x, y), encode_tile(l, x, y, channels, &out, true))))
+        })
+        .collect::<Result<_>>()?;
+    let levels = bm.leaf_level + 1;
+    let mut level_max = vec![0u32; levels as usize];
+    let mut est = HashMap::with_capacity(tiles.len());
+    for (l, id, b) in tiles {
+        level_max[l as usize] = level_max[l as usize].max(header_max(&b));
+        est.insert(id, Bytes::from(b));
+    }
+    Ok((est, levels, level_max, rows))
 }
 
 fn parse_clauses(texts: &[String]) -> Vec<Clause> {
@@ -1144,7 +1433,12 @@ impl TileStore {
         if let Some(b) = builds.get(&key) {
             return Ok(b.status());
         }
-        let build = Arc::new(Build { status: Mutex::new(Status::default()), estimate: RwLock::new(HashMap::new()), done: (Mutex::new(false), Condvar::new()) });
+        let build = Arc::new(Build {
+            status: Mutex::new(Status::default()),
+            estimate: RwLock::new(HashMap::new()),
+            done: (Mutex::new(false), Condvar::new()),
+            cancelled: Default::default(),
+        });
         build.status.lock().unwrap().meta.how = "queued".into();
         builds.insert(key.clone(), build.clone());
         drop(builds);
@@ -1152,12 +1446,23 @@ impl TileStore {
         let k = key.clone();
         std::thread::Builder::new().name("heat-tiles".into()).spawn(move || {
             let gate = me.gate.lock().unwrap();
-            let base = me.delta_base(&q);
             let dir = me.root.join(&k);
-            let r = run_build(q, k.clone(), dir.clone(), base, build.clone(), me.pool.as_ref());
+            // Taken over by a later query while it waited: never started.
+            let r = if build.cancelled.load(Ordering::Relaxed) {
+                Err(anyhow!("cancelled"))
+            } else {
+                let base = me.delta_base(&q);
+                let buckets_to = if base.is_none() { me.bucket_target(&q) } else { None };
+                let plan = Plan { buckets_from: me.bucket_source(&q), buckets_to, base };
+                run_build(q, k.clone(), dir.clone(), plan, build.clone(), me.pool.as_ref())
+            };
             drop(gate);
             match r {
-                Ok(meta) => {
+                Ok((meta, buckets)) => {
+                    if let Some(bm) = buckets {
+                        let bk = bm.key.clone();
+                        me.entries.lock().unwrap().insert(bk, Entry { meta: Arc::new(bm), pack: None, used: me.tick() });
+                    }
                     me.entries.lock().unwrap().insert(k.clone(), Entry { meta: Arc::new(meta.clone()), pack: None, used: me.tick() });
                     let mut st = build.status.lock().unwrap();
                     st.meta = meta;
@@ -1172,8 +1477,8 @@ impl TileStore {
                     build.status.lock().unwrap().error = format!("{e:#}");
                 }
             }
-            // A failed build stays listed with its error until asked again.
-            let failed = !build.status.lock().unwrap().error.is_empty();
+            // A failed build stays listed with its error until asked again (a cancelled one goes now).
+            let failed = !build.status.lock().unwrap().error.is_empty() && !build.cancelled.load(Ordering::Relaxed);
             {
                 let (m, cv) = &build.done;
                 *m.lock().unwrap() = true;
@@ -1218,6 +1523,51 @@ impl TileStore {
     /// The build of `key`, while one runs.
     pub fn build_of(&self, key: &str) -> Option<Arc<Build>> {
         self.builds.lock().unwrap().get(key).cloned()
+    }
+
+    /// Stops the build of `key` (queued: never starts; running: before its next row group);
+    /// nothing of it is kept. False when none runs.
+    pub fn cancel(&self, key: &str) -> bool {
+        match self.builds.lock().unwrap().get(key) {
+            Some(b) => {
+                b.cancelled.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The first picture of `q`'s time window from the time buckets (what its build publishes at
+    /// once): decoded estimate tiles by id, and the window's rows so weighed. None without buckets.
+    pub fn window_estimate(&self, q: &TileQuery) -> Result<Option<(HashMap<u64, Tile>, u64)>> {
+        let (Some((bm, dir)), Some((lo, hi))) = (self.bucket_source(q), q.time_window()) else { return Ok(None) };
+        let pack = crate::source::map(&dir.join("tiles.bin"))?;
+        let (est, _, _, rows) = bucket_estimate_from(&bm, &pack, lo, hi)?;
+        let tiles = est.into_iter().map(|(id, b)| Ok((id, decode_tile(&b)?))).collect::<Result<_>>()?;
+        Ok(Some((tiles, rows)))
+    }
+
+    /// The time-bucketed pyramid a query's time window can start from (`TileQuery::bucket_key`).
+    fn bucket_source(&self, q: &TileQuery) -> Option<(Meta, PathBuf)> {
+        q.time_window()?;
+        let key = q.bucket_key()?;
+        let mut entries = self.entries.lock().unwrap();
+        let e = entries.get_mut(&key)?;
+        e.used = self.tick();
+        Some(((*e.meta).clone(), self.root.join(&key)))
+    }
+
+    /// Where a full pass of `q` keeps its rows' time buckets: a query of a time column and no
+    /// clause on it, whose buckets are not cached yet.
+    fn bucket_target(&self, q: &TileQuery) -> Option<(String, PathBuf)> {
+        if q.filters_time() {
+            return None;
+        }
+        let key = q.bucket_key()?;
+        if self.entries.lock().unwrap().contains_key(&key) {
+            return None;
+        }
+        Some((key.clone(), self.root.join(&key)))
     }
 
     /// A cached pyramid whose filter differs from `q`'s, cheaper to start from than a full pass.
@@ -1374,13 +1724,50 @@ mod tests {
 
     #[test]
     fn keys_ignore_clause_order() {
-        let q = |f: Vec<Clause>| TileQuery { files: vec!["a.parquet".into()], x: "x".into(), y: "y".into(), filter: f, split: None, leaf_level: 5 };
+        let q = |f: Vec<Clause>| TileQuery { files: vec!["a.parquet".into()], x: "x".into(), y: "y".into(), filter: f, split: None, leaf_level: 5, time: None };
         let a = Clause::Range { column: "time".into(), min: Some(1.0), max: None };
         let b = Clause::Set { column: "team".into(), values: vec!["red".into(), "blue".into()] };
         let b2 = Clause::Set { column: "team".into(), values: vec!["blue".into(), "red".into()] };
         assert_eq!(q(vec![a.clone(), b]).key(), q(vec![b2, a.clone()]).key());
         assert_ne!(q(vec![a]).key(), q(vec![]).key());
         assert_eq!(parse_clauses(&[clause_text(&Clause::Range { column: "t".into(), min: Some(2.5), max: None })]), vec![Clause::Range { column: "t".into(), min: Some(2.5), max: None }]);
+    }
+
+    #[test]
+    fn bucket_weights_are_the_windows_share() {
+        let m = Meta { buckets: 4, t0: 0.0, t1: 8.0, ..Default::default() };
+        assert_eq!(bucket_weights(&m, 2.0, 6.0), vec![0.0, 1.0, 1.0, 0.0]);
+        assert_eq!(bucket_weights(&m, 1.0, 5.0), vec![0.5, 1.0, 0.5, 0.0]);
+        assert_eq!(bucket_weights(&m, f64::NEG_INFINITY, f64::INFINITY), vec![1.0; 4]);
+        assert_eq!(bucket_weights(&m, 9.0, 12.0), vec![0.0; 4]);
+        let flat = Meta { buckets: 4, t0: 3.0, t1: 3.0, ..Default::default() };
+        assert_eq!(bucket_weights(&flat, 0.0, 5.0), vec![1.0, 0.0, 0.0, 0.0]);
+        assert_eq!((bucket_of(-1.0, 0.0, 2.0, 4), bucket_of(7.9, 0.0, 2.0, 4), bucket_of(8.0, 0.0, 2.0, 4)), (0, 3, 3));
+    }
+
+    #[test]
+    fn a_cancelled_build_never_starts() {
+        let dir = std::env::temp_dir().join(format!("heat3d-tiles-cancel-{}", std::process::id()));
+        let store = Arc::new(TileStore::open(dir.clone(), 1 << 20).unwrap());
+        let q = TileQuery { files: vec![dir.join("none.parquet")], x: "x".into(), y: "y".into(), ..Default::default() };
+        // Another build holds the gate: this one waits, is taken over, and never runs.
+        let gate = store.gate.lock().unwrap();
+        store.query(q.clone()).unwrap();
+        assert!(store.cancel(&q.key()));
+        let b = store.build_of(&q.key()).unwrap();
+        drop(gate);
+        b.wait();
+        assert_eq!(b.status().error, "cancelled");
+        // Gone at once (not kept as failed), nothing cached.
+        for _ in 0..200 {
+            if store.build_of(&q.key()).is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(store.build_of(&q.key()).is_none() && !store.is_complete(&q.key()));
+        assert!(!store.cancel("nothing"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Every tile of every level, decoded, by level and index.

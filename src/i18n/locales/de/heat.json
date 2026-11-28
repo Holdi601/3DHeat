@@ -863,5 +863,10 @@
   "heat.sourcePanel.tilesTooMany": "Zu viele Zeilen, um alle zu laden: die Heat kommt aus Kacheln aller Zeilen.",
   "heat.sourcePanel.tilesHint": "Jede Zeile gezählt, nichts geladen: für Daten, die nicht in den Speicher passen.",
   "heat.sourcePanel.tilesOn": "Die Heat kommt aus Kacheln aller Zeilen. Laden liest stattdessen die Zeilen.",
-  "heat.timeline.tiles": "Heat aus Kacheln: alle Zeilen auf einmal, keine Zeitleiste"
+  "heat.timeline.tiles": "Heat aus Kacheln: alle Zeilen auf einmal, keine Zeitleiste",
+  "heat.timeline.tilesWindowTitle": "Nur die Zeilen in einem Zeitabschnitt: der Regler verschiebt ihn, Zeitraum legt seine Länge fest",
+  "heat.timeline.tilesClock": "{from} bis {to} von {span}",
+  "heat.timeline.tilesCounting": "Die Zeilen dieses Zeitabschnitts werden gezählt…",
+  "heat.timeline.tilesWindow": "Heat aus Kacheln: nur die Zeilen in diesem Zeitabschnitt",
+  "heat.timeline.tilesAll": "Heat aus Kacheln: alle Zeilen auf einmal"
 }

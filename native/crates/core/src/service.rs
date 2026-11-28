@@ -804,7 +804,7 @@ impl Core {
                 bail!(Denied("a heat pyramid not shared with the session".into()));
             }
             let st = self.tile_store()?.status_of(&q.key).ok_or_else(|| anyhow!("no heat pyramid {}", q.key))?;
-            return Ok(pyramid_of(st, None));
+            return Ok(pyramid_of(st, None, None));
         }
         let mut refs: Vec<(PathBuf, String)> = Vec::new();
         for f in &q.files {
@@ -838,8 +838,15 @@ impl Core {
         let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides });
         // The ground under the heat: the vertical column's span (statistics only, no rows read).
         let z = if q.z.is_empty() { None } else { crate::tiles::column_span(&files, &q.z) };
-        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level };
+        // The timeline's range: the time column's span, the same way.
+        let t = if q.time.is_empty() { None } else { crate::tiles::column_span(&files, &q.time) };
+        let time = (!q.time.is_empty()).then(|| q.time.clone());
+        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time };
         let store = self.tile_store()?;
+        // The owner's previous timeline window, still building: stopped, so this one starts now.
+        if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
+            store.cancel(&q.cancel);
+        }
         if !access.paths && store.build_of(&query.key()).is_none() && store.builds_running() >= TILE_BUILDS_REMOTE {
             bail!(Denied("more heat-tile builds at once; ask again when one is done".into()));
         }
@@ -847,7 +854,7 @@ impl Core {
         if !access.paths || q.share {
             self.tiles_shared.lock().unwrap().insert(st.meta.key.clone());
         }
-        Ok(pyramid_of(st, z))
+        Ok(pyramid_of(st, z, t))
     }
 
     fn read_heat_tiles(&self, r: v1::ReadHeatTiles, out: &mut Payload, access: Access) -> Result<Body> {
@@ -870,7 +877,7 @@ impl Core {
 }
 
 /// A build's state as the protocol says it.
-fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>) -> Body {
+fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f64)>) -> Body {
     let m = st.meta;
     Body::HeatPyramid(v1::HeatPyramid {
         key: m.key,
@@ -884,6 +891,9 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>) -> Body {
         has_z: z.is_some(),
         z_min: z.map_or(0.0, |z| z.0),
         z_max: z.map_or(0.0, |z| z.1),
+        has_t: t.is_some(),
+        t_min: t.map_or(0.0, |t| t.0),
+        t_max: t.map_or(0.0, |t| t.1),
         rows_total: m.rows_total,
         rows_counted: m.rows_counted,
         fraction: st.fraction,

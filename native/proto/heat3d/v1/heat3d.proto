@@ -698,6 +698,15 @@ message HeatTileQuery {
   // With `split`: each match's (and round's) teams by their side of the map, as the
   // viewer lines them up; part of the key.
   SplitSides split_sides = 12;
+  // Optional: the time column. The answer then holds its span over the files
+  // (statistics): the timeline's range. A plain pyramid of no clause on it also
+  // keeps its rows in 16 time buckets, so a later time window (a range clause on
+  // this column, otherwise the same query) has a first picture at once. Not part
+  // of the key.
+  string time = 13;
+  // The key of a build this query takes the place of (the owner's previous
+  // timeline window): stopped if it still runs or waits. The owner only.
+  string cancel = 14;
 }
 
 // A row of `session`, `round` and `team` goes to the channel of `side`; a row of no
@@ -753,6 +762,10 @@ message HeatPyramid {
   bool has_z = 23;
   double z_min = 24;
   double z_max = 25;
+  // The query's time column over the files, when it named one with statistics.
+  bool has_t = 26;
+  double t_min = 27;
+  double t_max = 28;
 }
 
 // A session member reads only pyramids shared with it: the host's (`share`)

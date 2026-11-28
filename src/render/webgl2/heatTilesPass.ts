@@ -172,14 +172,20 @@ export class GlHeatTiles {
     return { tex, four, layerOf: new Map(), free };
   }
 
-  private layerFor(b: Bank, key: string, data: ArrayBufferView, budget: { left: number }): number | null {
+  private layerFor(b: Bank, key: string, data: ArrayBufferView, budget: { left: number; stale?: boolean }): number | null {
     const gl = this.gl;
     const hit = b.layerOf.get(key);
     if (hit && hit.data === data) {
       hit.used = this.frame;
       return hit.layer;
     }
-    if (budget.left <= 0) return null;
+    if (budget.left <= 0) {
+      // Over this frame's uploads: a tile drawn before (another pyramid's, other weights) keeps its old texels a frame more, never a hole.
+      if (!hit) return null;
+      hit.used = this.frame;
+      budget.stale = true;
+      return hit.layer;
+    }
     let layer: number;
     if (hit) layer = hit.layer;
     else if (b.free.length > 0) layer = b.free.pop()!;
@@ -205,7 +211,7 @@ export class GlHeatTiles {
     this.frame++;
     d.uploadsPending = false;
     if (d.tiles.length === 0 || d.scale === 0) return;
-    const budget = { left: UPLOADS_PER_FRAME };
+    const budget: { left: number; stale?: boolean } = { left: UPLOADS_PER_FRAME };
     const four = d.components === 4;
     const bank = four ? (this.rgba ??= this.bank(true, LAYERS_RGBA)) : this.heat;
     gl.useProgram(this.prog);
@@ -266,6 +272,7 @@ export class GlHeatTiles {
       gl.uniform4fv(this.loc.uHole, holeTexels(t, d.hole));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
+    if (budget.stale) d.uploadsPending = true;
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE1);

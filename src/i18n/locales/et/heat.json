@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Liiga palju ridu, et kõiki laadida: soojus joonistatakse kõigi ridade paanidest.",
   "heat.sourcePanel.tilesHint": "Iga rida loetud, midagi pole laaditud: andmetele, mis mällu ei mahu.",
   "heat.sourcePanel.tilesOn": "Soojus joonistatakse kõigi ridade paanidest. Laadi loeb selle asemel ridu.",
-  "heat.timeline.tiles": "Soojus paanidest: kõik read korraga, ajajoont pole"
+  "heat.timeline.tiles": "Soojus paanidest: kõik read korraga, ajajoont pole",
+  "heat.timeline.tilesWindowTitle": "Ainult ajavahemiku read: liugur nihutab seda, Kestus määrab pikkuse",
+  "heat.timeline.tilesClock": "{from} kuni {to} / {span}",
+  "heat.timeline.tilesCounting": "Selle ajavahemiku ridu loendatakse…",
+  "heat.timeline.tilesWindow": "Soojus paanidest: ainult selle ajavahemiku read",
+  "heat.timeline.tilesAll": "Soojus paanidest: kõik read korraga"
 }

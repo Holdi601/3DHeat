@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Te veel rijen om ze allemaal te laden: de warmte wordt getekend uit tegels van alle rijen.",
   "heat.sourcePanel.tilesHint": "Elke rij geteld, niets geladen: voor data die te groot is voor het geheugen.",
   "heat.sourcePanel.tilesOn": "De warmte wordt getekend uit tegels van alle rijen. Laden leest in plaats daarvan de rijen.",
-  "heat.timeline.tiles": "Warmte uit tegels: alle rijen tegelijk, geen tijdlijn"
+  "heat.timeline.tiles": "Warmte uit tegels: alle rijen tegelijk, geen tijdlijn",
+  "heat.timeline.tilesWindowTitle": "Alleen de rijen in een tijdvak: de schuif verplaatst het, Duur bepaalt hoe lang het is",
+  "heat.timeline.tilesClock": "{from} tot {to} van {span}",
+  "heat.timeline.tilesCounting": "De rijen van dit tijdvak worden geteld…",
+  "heat.timeline.tilesWindow": "Hitte uit tegels: alleen de rijen in dit tijdvak",
+  "heat.timeline.tilesAll": "Hitte uit tegels: alle rijen tegelijk"
 }

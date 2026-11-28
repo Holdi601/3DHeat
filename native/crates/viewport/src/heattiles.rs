@@ -166,6 +166,9 @@ struct Bank {
     four: bool,
     /// Slot -> (layer, last frame drawn, the team colours' scale).
     layers: HashMap<Slot, (u32, u64, f32)>,
+    /// The pyramid drawn before (another time window): a tile of it stands in for the same tile of
+    /// the new one until that is here, so a change of pyramid never draws a hole; let go once whole.
+    old: HashMap<Slot, (u32, u64, f32)>,
     free: Vec<u32>,
 }
 
@@ -183,13 +186,18 @@ impl Bank {
             view_formats: &[],
         });
         let view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
-        Self { tex, view, four, layers: HashMap::new(), free: (0..n).rev().collect() }
+        Self { tex, view, four, layers: HashMap::new(), old: HashMap::new(), free: (0..n).rev().collect() }
     }
 
-    /// A layer for `slot`, the least recently drawn given up when none is free (never one drawn this frame).
+    /// A layer for `slot`, the least recently drawn given up when none is free (never one drawn this frame);
+    /// the old pyramid's before the new one's.
     fn take(&mut self, frame: u64) -> Option<u32> {
         if let Some(l) = self.free.pop() {
             return Some(l);
+        }
+        if let Some((&s, &(layer, _, _))) = self.old.iter().filter(|(_, v)| v.1 < frame).min_by_key(|(_, v)| v.1) {
+            self.old.remove(&s);
+            return Some(layer);
         }
         let (&old, &(layer, used, _)) = self.layers.iter().filter(|(_, v)| v.1 < frame).min_by_key(|(_, v)| v.1)?;
         let _ = used;
@@ -199,6 +207,12 @@ impl Bank {
 
     fn upload(&mut self, queue: &wgpu::Queue, slot: Slot, texels: &Texels, frame: u64) -> Option<u32> {
         let layer = self.take(frame)?;
+        self.write(queue, slot, layer, texels, frame);
+        Some(layer)
+    }
+
+    /// `texels` into `layer`, which `slot` then names.
+    fn write(&mut self, queue: &wgpu::Queue, slot: Slot, layer: u32, texels: &Texels, frame: u64) {
         let (bytes, amp): (&[u8], f32) = match texels {
             Texels::Heat(v) => (bytemuck::cast_slice(v), 1.0),
             Texels::Rgba(v, amp) => (bytemuck::cast_slice(v), *amp),
@@ -210,11 +224,16 @@ impl Bank {
             wgpu::Extent3d { width: TILE as u32, height: TILE as u32, depth_or_array_layers: 1 },
         );
         self.layers.insert(slot, (layer, frame, amp));
-        Some(layer)
     }
 
-    fn clear(&mut self) {
-        for (_, (l, _, _)) in self.layers.drain() {
+    /// Another pyramid: what was drawn becomes the old one's (stand-ins), the one before let go.
+    fn retire(&mut self) {
+        self.release_old();
+        self.old = std::mem::take(&mut self.layers);
+    }
+
+    fn release_old(&mut self) {
+        for (_, (l, _, _)) in self.old.drain() {
             self.free.push(l);
         }
     }
@@ -234,6 +253,8 @@ pub struct HeatTiles {
     empty: HashSet<u64>,
     /// Tiles of the build's estimate (drawn until the pyramid is whole, then read again).
     estimates: HashSet<u64>,
+    /// Estimate tiles of a pyramid now whole: drawn until their real texels replace them in place.
+    refresh: HashSet<u64>,
     asked: HashSet<Slot>,
     key: String,
     heat: Option<Bank>,
@@ -259,6 +280,7 @@ impl Default for HeatTiles {
             ready: HashMap::new(),
             empty: HashSet::new(),
             estimates: HashSet::new(),
+            refresh: HashSet::new(),
             asked: HashSet::new(),
             key: String::new(),
             heat: None,
@@ -327,12 +349,13 @@ impl HeatTiles {
             self.ready.clear();
             self.empty.clear();
             self.estimates.clear();
+            self.refresh.clear();
             self.asked.clear();
             if let Some(b) = &mut self.heat {
-                b.clear();
+                b.retire();
             }
             if let Some(b) = &mut self.rgba {
-                b.clear();
+                b.retire();
             }
         }
         while let Ok(d) = self.done.try_recv() {
@@ -357,19 +380,12 @@ impl HeatTiles {
                 }
             }
         }
-        // The pyramid whole: what the estimate gave is read again (as the page drops its estimate tiles).
+        // The pyramid whole: what the estimate gave is read again (as the page does), drawn until then.
         if !self.estimates.is_empty() && self.frame % 8 == 0 && store.is_complete(&self.key) {
             let est = std::mem::take(&mut self.estimates);
             self.ready.retain(|s, _| !est.contains(&s.0));
             self.asked.retain(|s| !est.contains(&s.0));
-            for b in [&mut self.heat, &mut self.rgba].into_iter().flatten() {
-                let gone: Vec<Slot> = b.layers.keys().filter(|s| est.contains(&s.0)).copied().collect();
-                for s in gone {
-                    if let Some((l, _, _)) = b.layers.remove(&s) {
-                        b.free.push(l);
-                    }
-                }
-            }
+            self.refresh.extend(est);
         }
         let four = t.components == 4;
         let wkey = t.wkey ^ if four { 0x8000_0000 } else { 0 };
@@ -383,6 +399,29 @@ impl HeatTiles {
             }
             let slot = (*id, wkey);
             let have = match bank.layers.get_mut(&slot) {
+                Some(v) if self.refresh.contains(id) => {
+                    // An estimate's layer: its real texels written over it once read, drawn meanwhile.
+                    v.1 = self.frame;
+                    let layer = v.0;
+                    match self.ready.remove(&slot) {
+                        Some(x) if uploads > 0 => {
+                            uploads -= 1;
+                            bank.write(queue, slot, layer, &x, self.frame);
+                            self.refresh.remove(id);
+                        }
+                        Some(x) => {
+                            self.ready.insert(slot, x);
+                            self.pending = true;
+                        }
+                        None => {
+                            if self.asked.insert(slot) {
+                                ask.push(*id);
+                            }
+                            self.pending = true;
+                        }
+                    }
+                    Some((layer, bank.layers[&slot].2))
+                }
                 Some(v) => {
                     v.1 = self.frame;
                     Some((v.0, v.2))
@@ -405,8 +444,17 @@ impl HeatTiles {
                     }
                 },
             };
-            let Some((layer, amp)) = have else {
+            // Not here yet: the old pyramid's tile meanwhile, if it had one.
+            let have = have.or_else(|| {
+                bank.old.get_mut(&slot).map(|v| {
+                    v.1 = self.frame;
+                    (v.0, v.2)
+                })
+            });
+            if !bank.layers.contains_key(&slot) {
                 self.pending = true;
+            }
+            let Some((layer, amp)) = have else {
                 continue;
             };
             let mut v = *i;
@@ -427,6 +475,10 @@ impl HeatTiles {
             if let Some(j) = &self.jobs {
                 let _ = j.send(job);
             }
+        }
+        // The new pyramid whole in view: the old one's stand-ins let go.
+        if !self.pending && !bank.old.is_empty() {
+            bank.release_old();
         }
         // Decoded tiles no frame wants any more (another weighing, panned away): let go.
         if self.ready.len() > 4 * TILE_LAYERS as usize {

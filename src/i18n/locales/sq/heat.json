@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Shumë rreshta për t’i ngarkuar të gjithë: nxehtësia vizatohet nga pllakat e të gjithë rreshtave.",
   "heat.sourcePanel.tilesHint": "Çdo rresht i numëruar, asgjë e ngarkuar: për të dhëna shumë të mëdha për kujtesën.",
   "heat.sourcePanel.tilesOn": "Nxehtësia vizatohet nga pllakat e të gjithë rreshtave. Ngarko lexon rreshtat në vend të kësaj.",
-  "heat.timeline.tiles": "Nxehtësi nga pllakat: të gjithë rreshtat njëherësh, pa vijë kohore"
+  "heat.timeline.tiles": "Nxehtësi nga pllakat: të gjithë rreshtat njëherësh, pa vijë kohore",
+  "heat.timeline.tilesWindowTitle": "Vetëm rreshtat në një periudhë kohe: rrëshqitësi e lëviz, Kohëzgjatja cakton gjatësinë",
+  "heat.timeline.tilesClock": "{from} deri {to} nga {span}",
+  "heat.timeline.tilesCounting": "Po numërohen rreshtat e kësaj periudhe…",
+  "heat.timeline.tilesWindow": "Nxehtësi nga pllaka: vetëm rreshtat e kësaj periudhe",
+  "heat.timeline.tilesAll": "Nxehtësi nga pllaka: të gjithë rreshtat njëherësh"
 }

@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Ringieli wisq biex jitgħabbew kollha: is-sħana tinġibed minn madum ta’ kull ringiela.",
   "heat.sourcePanel.tilesHint": "Kull ringiela magħduda, xejn mgħobbi: għal data kbira wisq għall-memorja.",
   "heat.sourcePanel.tilesOn": "Is-sħana tinġibed minn madum ta’ kull ringiela. Għabbi jaqra r-ringieli minflok.",
-  "heat.timeline.tiles": "Sħana mill-madum: ir-ringieli kollha f’daqqa, mingħajr linja taż-żmien"
+  "heat.timeline.tiles": "Sħana mill-madum: ir-ringieli kollha f’daqqa, mingħajr linja taż-żmien",
+  "heat.timeline.tilesWindowTitle": "Ir-ringieli biss f'perjodu ta' żmien: il-slider iċċaqalqu, it-Tul jiddeċiedi kemm hu twil",
+  "heat.timeline.tilesClock": "{from} sa {to} minn {span}",
+  "heat.timeline.tilesCounting": "Qed jingħaddu r-ringieli ta' dan il-perjodu…",
+  "heat.timeline.tilesWindow": "Sħana minn madum: ir-ringieli ta' dan il-perjodu biss",
+  "heat.timeline.tilesAll": "Sħana minn madum: ir-ringieli kollha f'daqqa"
 }

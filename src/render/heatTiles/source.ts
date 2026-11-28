@@ -26,6 +26,8 @@ export interface PyramidInfo extends PyramidFrame {
   otherChannel?: boolean;
   /** The query's vertical column over the files (lowest, highest), when it named one: the ground. */
   zRange?: [number, number];
+  /** The query's time column over the files (first, last), when it named one: the timeline's range. */
+  tRange?: [number, number];
 }
 
 export interface TileBatch {
@@ -160,6 +162,9 @@ export interface HeatTileOptions {
   decoder?: TileDecoder;
 }
 
+/** A source asked again (`requery`) takes over at the latest this long after its first view, tiles missing or not. */
+export const TAKE_OVER_MS = 1500;
+
 /** Tiles decoded off the main thread where workers exist (the page), in place otherwise (tests). */
 export type TileDecoder = (tiles: Uint8Array[], weights: ChannelWeights | null) => Promise<(DecodedTile | null)[]>;
 
@@ -190,9 +195,12 @@ interface Cached {
   wkey: string;
 }
 
+/** Versions count across sources: one taking another's place never repeats what the engine last drew. */
+let versions = 0;
+
 export class HeatTileSource {
   info: PyramidInfo | null = null;
-  version = 0;
+  version = ++versions;
   /** Bytes received, tiles decoded: for the readout and the probes. */
   stats = {
     bytes: 0,
@@ -230,6 +238,14 @@ export class HeatTileSource {
   private weights: ChannelWeights | null = null;
   private weighing = false;
   private readonly stale: string[] = [];
+  /** The same view of another query (`requery`): drawn once it can draw the view whole. */
+  private successor: HeatTileSource | null = null;
+  /** When this source (a successor) first had a view to draw; -1 not yet. */
+  private firstViewAt = -1;
+  /** The exposure is metered once per one of these (the engine): a successor keeps its predecessor's. */
+  meterId: object = this;
+  /** Called when a successor takes over: the caller puts it in this source's place (and disposes this). */
+  onSwap: ((next: HeatTileSource) => void) | null = null;
 
   constructor(
     private readonly transport: TileTransport,
@@ -265,8 +281,42 @@ export class HeatTileSource {
     void this.poll();
   }
 
+  /**
+   * Another query of the same square (a new time window): a source for it starts
+   * now and fetches the tiles this view wants while this one keeps drawing; once
+   * it has them all (or `TAKE_OVER_MS` after its first view) it draws instead and
+   * `onSwap` gets it. A later requery replaces one still waiting. Never a blank frame.
+   */
+  requery(transport: TileTransport): HeatTileSource {
+    this.successor?.dispose();
+    const next = new HeatTileSource(transport, this.placement, { ...this.opts, decoder: this.decode }, this.onChange);
+    next.weights = this.weights;
+    next.meterId = this.meterId;
+    this.successor = next;
+    next.start();
+    this.onChange();
+    return next;
+  }
+
+  /** The query asked for and not drawn yet (`requery`), else none. */
+  get pending(): HeatTileSource | null {
+    return this.successor;
+  }
+
+  /** Whether this (a successor) can draw instead: its first view is here and nothing the last frame wanted is missing, or it waited long enough. */
+  private canTakeOver(d: HeatTileDraw | null, now: number): boolean {
+    const i = this.info;
+    if (!i) return false;
+    if (i.error) return true;
+    if (!d || !i.key || (i.complete ? i.leafLevel : i.estimateLevels - 1) < 0) return false;
+    if (this.firstViewAt < 0) this.firstViewAt = now;
+    return (this.wanted.length === 0 && this.inFlight === 0 && this.asked.size === 0 && this.stale.length === 0) || now - this.firstViewAt >= TAKE_OVER_MS;
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.successor?.dispose();
+    this.successor = null;
     if (this.polling) clearTimeout(this.polling);
     if (this.pumpTimer) clearTimeout(this.pumpTimer);
     this.cache.clear();
@@ -300,28 +350,38 @@ export class HeatTileSource {
     if (this.disposed) return;
     const prev = this.info;
     this.info = next;
-    // The estimate replaced by the real thing (or another key): drop what was drawn from the estimate.
+    // Another key: nothing of the old drawn again. The estimate replaced by the real thing: its tiles
+    // drawn until the real ones are here (`frame` asks for them again), never a hole.
     if (!prev || prev.key !== next.key || (next.complete && !prev.complete)) {
-      if (prev && prev.key === next.key) {
-        for (const [k, c] of this.cache) if (c.tile.estimate) this.cache.delete(k);
-      } else {
-        this.cache.clear();
-      }
+      if (!prev || prev.key !== next.key) this.cache.clear();
       this.empty.clear();
       this.bump();
     } else if (next.estimateLevels !== prev.estimateLevels) {
       this.bump();
     }
-    if (!next.complete && !next.error) this.polling = setTimeout(() => void this.poll(), 150);
+    // Soon again while there is nothing to draw yet (a queued build, a time window's first picture), then calmer.
+    if (!next.complete && !next.error) this.polling = setTimeout(() => void this.poll(), next.estimateLevels > 0 ? 150 : 40);
   }
 
   private bump(): void {
-    this.version++;
+    this.version = ++versions;
     this.onChange();
   }
 
   /** What to draw for this view; asks for what is missing. With `kernel` the tiles are drawn as the rows' sprites (see `HeatTileDraw.kernel`). */
   frame(view: LodView, kernel: TileKernel | null = null): HeatTileDraw | null {
+    const next = this.successor;
+    if (next) {
+      // The requeried view fetched alongside; drawn once whole.
+      const d = next.frame(view, kernel);
+      if (next.canTakeOver(d, performance.now())) {
+        this.successor = null;
+        next.window = this.window;
+        this.window = null;
+        this.onSwap?.(next);
+        if (d) return d;
+      }
+    }
     const info = this.info;
     if (!info || !info.key || info.size <= 0) return null;
     const readable = info.complete ? info.leafLevel : info.estimateLevels - 1;
@@ -370,6 +430,8 @@ export class HeatTileSource {
         hit.used = now;
         if (usable(k, hit)) {
           tiles.push(this.drawOf(info, t, hit.tile, [0, 0, 1, 1], lod, kernel));
+          // An estimate of a pyramid now whole: drawn until its real tile is here.
+          if (hit.tile.estimate && info.complete && !this.asked.has(k)) this.wanted.push(t);
           continue;
         }
       }

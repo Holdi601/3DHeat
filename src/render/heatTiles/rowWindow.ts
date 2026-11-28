@@ -105,12 +105,32 @@ export class RowWindow {
   rows = 0;
   private gen = 0;
   private disposed = false;
+  /** More clauses the rows must keep: the time window the tiles are of. */
+  private extra: RowFilterClause[] = [];
 
   constructor(
-    private readonly src: HeatTileSource,
+    private src: HeatTileSource,
     private readonly pick: RowWindowPick,
     private readonly host: RowWindowHost,
   ) {}
+
+  /**
+   * The tiles of another query draw now (a time window, `HeatTileSource.requery`):
+   * rows loaded or loading for the old one are let go, and the next rows keep
+   * `extra` too.
+   */
+  retarget(src: HeatTileSource, extra: RowFilterClause[]): void {
+    if (this.disposed) return;
+    const w = src.window ?? this.src.window;
+    this.src.window = null;
+    src.window = null;
+    this.src = src;
+    this.extra = extra;
+    this.gen++;
+    this.state = 'tiles';
+    this.rows = 0;
+    if (w && this.host.dataset() === w.dataset) this.host.setDataset(null);
+  }
 
   /** A few times a second (tileHeat.ts): switch to rows, or back, when the view says so. */
   tick(now = performance.now()): void {
@@ -175,7 +195,7 @@ export class RowWindow {
       extraNumeric: round ? { [round]: true } : {},
       byHand: [],
       onDemand: [],
-      rowFilter: [...(m.rowFilter ?? []), ...window],
+      rowFilter: [...(m.rowFilter ?? []), ...this.extra, ...window],
     };
     let ds: Dataset | null = null;
     try {

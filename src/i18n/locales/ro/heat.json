@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Prea multe rânduri pentru a le încărca pe toate: căldura e desenată din dalele tuturor rândurilor.",
   "heat.sourcePanel.tilesHint": "Fiecare rând numărat, nimic încărcat: pentru date prea mari pentru memorie.",
   "heat.sourcePanel.tilesOn": "Căldura e desenată din dalele tuturor rândurilor. Încarcă citește în schimb rândurile.",
-  "heat.timeline.tiles": "Căldură din dale: toate rândurile deodată, fără cronologie"
+  "heat.timeline.tiles": "Căldură din dale: toate rândurile deodată, fără cronologie",
+  "heat.timeline.tilesWindowTitle": "Doar rândurile dintr-un interval de timp: glisorul îl mută, Durata îi stabilește lungimea",
+  "heat.timeline.tilesClock": "{from} - {to} din {span}",
+  "heat.timeline.tilesCounting": "Se numără rândurile acestui interval…",
+  "heat.timeline.tilesWindow": "Căldură din plăci: doar rândurile din acest interval",
+  "heat.timeline.tilesAll": "Căldură din plăci: toate rândurile deodată"
 }

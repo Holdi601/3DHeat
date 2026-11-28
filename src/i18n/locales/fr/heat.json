@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Trop de lignes pour toutes les charger : la chaleur est dessinée depuis des tuiles de toutes les lignes.",
   "heat.sourcePanel.tilesHint": "Chaque ligne comptée, rien de chargé : pour des données trop grandes pour la mémoire.",
   "heat.sourcePanel.tilesOn": "La chaleur est dessinée depuis des tuiles de toutes les lignes. Charger lit les lignes à la place.",
-  "heat.timeline.tiles": "Chaleur depuis des tuiles : toutes les lignes à la fois, sans chronologie"
+  "heat.timeline.tiles": "Chaleur depuis des tuiles : toutes les lignes à la fois, sans chronologie",
+  "heat.timeline.tilesWindowTitle": "Seulement les lignes d'une période : le curseur la déplace, Durée fixe sa longueur",
+  "heat.timeline.tilesClock": "{from} à {to} sur {span}",
+  "heat.timeline.tilesCounting": "Comptage des lignes de cette période…",
+  "heat.timeline.tilesWindow": "Chaleur depuis des tuiles : seulement les lignes de cette période",
+  "heat.timeline.tilesAll": "Chaleur depuis des tuiles : toutes les lignes à la fois"
 }

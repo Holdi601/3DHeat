@@ -17,7 +17,7 @@ import { create } from 'zustand';
 import { SIDE_LABELS, type SideTable } from '../../data/teamSides';
 import type { ColumnMapping } from '../../state/types';
 import type { SourcePreview } from '../../data/sourcePreview';
-import { activeClauses } from '../../data/rowFilter';
+import { activeClauses, type RowFilterClause } from '../../data/rowFilter';
 import type { TilePlacement } from './lod';
 import { RowWindow, WINDOW_MAX_ROWS, type RowWindowState } from './rowWindow';
 import { HeatTileSource, type TileTransport } from './source';
@@ -43,9 +43,36 @@ export interface TileHeatState {
   windowRows: number;
   /** The pyramid's groups when split (the last "other" when it has one), for the legend's sides. */
   channels: readonly string[];
+  /** The time column's first and last value over the files (picks with a time column): the timeline's range. */
+  timeRange: readonly [number, number] | null;
+  /** The stretch of time drawn (null: every row); `timePending` while its pyramid is not drawn yet. */
+  timeWindow: readonly [number, number] | null;
+  timePending: boolean;
 }
 
-const OFF: TileHeatState = { on: false, from: null, level: -1, leaf: 0, rows: 0, fraction: 0, complete: false, bytes: 0, error: '', key: '', window: 'tiles', windowRows: 0, channels: [] };
+const OFF: TileHeatState = {
+  on: false,
+  from: null,
+  level: -1,
+  leaf: 0,
+  rows: 0,
+  fraction: 0,
+  complete: false,
+  bytes: 0,
+  error: '',
+  key: '',
+  window: 'tiles',
+  windowRows: 0,
+  channels: [],
+  timeRange: null,
+  timeWindow: null,
+  timePending: false,
+};
+
+/** A time window that moves asks the core again at most this often (of where it is by then). */
+export const TIME_WINDOW_DEBOUNCE_MS = 150;
+/** A window asked for and without a first picture this long is replaced by where the window is now. */
+const WINDOW_WAIT_MS = 1000;
 
 export const useTileHeat = create<TileHeatState>(() => ({ ...OFF }));
 
@@ -74,15 +101,30 @@ interface Pick {
   split: boolean;
 }
 
+/** How a pick's time window asks the core again: its query, where, and the window's clause. */
+interface Requery {
+  transport: (q: HeatTileQueryInit) => TileTransport;
+  query: HeatTileQueryInit;
+  /** The time column. */
+  time: string;
+  clause: (c: RowFilterClause) => unknown;
+  /** The first source, every row's pyramid: never cancelled, its build keeps the time buckets. */
+  base: HeatTileSource;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
 let current: {
   src: HeatTileSource;
   engine: TileEngine;
   timer: ReturnType<typeof setInterval>;
   share: TileHeatShare | null;
   following: string;
+  from: 'files' | 'session';
   pick?: Pick;
   unsubscribe?: () => void;
   rowWindow?: RowWindow;
+  requery?: Requery;
+  timeWindow: readonly [number, number] | null;
 } | null = null;
 
 /** Heat modes that draw each group in its own way: they want a pyramid split by the group column. */
@@ -97,8 +139,10 @@ export const useTileHeatShare = create<{ doc: Partial<TileHeatShare> }>(() => ({
 const sameList = (prev: readonly string[], next: readonly string[]) => (prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next);
 
 function publish(src: HeatTileSource, from: 'files' | 'session'): void {
-  const i = src.info;
+  // A time window asked for and not drawn yet: its count is what the status line follows.
+  const i = src.pending?.info ?? src.info;
   const was = useTileHeat.getState();
+  const tr = src.info?.tRange ?? was.timeRange;
   const next: TileHeatState = {
     on: true,
     from,
@@ -109,12 +153,82 @@ function publish(src: HeatTileSource, from: 'files' | 'session'): void {
     complete: !!i?.complete,
     bytes: src.stats.bytes,
     error: i?.error ?? '',
-    key: i?.key ?? '',
+    key: src.info?.key ?? '',
     window: current?.rowWindow?.state ?? 'tiles',
     windowRows: current?.rowWindow?.rows ?? 0,
     channels: sameList(was.channels, i?.channelNames ?? []),
+    timeRange: tr && was.timeRange && tr[0] === was.timeRange[0] && tr[1] === was.timeRange[1] ? was.timeRange : (tr ?? null),
+    timeWindow: current?.timeWindow ?? null,
+    timePending: !!src.pending || !!current?.requery?.timer,
   };
   if ((Object.keys(next) as (keyof TileHeatState)[]).some((k) => next[k] !== was[k])) useTileHeat.setState(next);
+}
+
+/** A successor (`HeatTileSource.requery`) drawing now: in the old one's place everywhere. */
+function adopt(next: HeatTileSource): void {
+  const c = current;
+  if (!c) return;
+  const old = c.src;
+  c.src = next;
+  next.onSwap = adopt;
+  old.onSwap = null;
+  c.engine.setHeatTiles(next);
+  c.rowWindow?.retarget(next, windowClauses(c));
+  old.dispose();
+  publish(next, c.from);
+}
+
+/** The row filter clause of the current time window (none for every row). */
+function windowClauses(c: NonNullable<typeof current>): RowFilterClause[] {
+  const w = c.timeWindow;
+  const t = c.requery?.time;
+  return w && t ? [{ column: t, kind: 'range', min: w[0], max: w[1] }] : [];
+}
+
+/**
+ * Draws only the rows of a stretch of time (`null`: every row) for heat from
+ * a pick's files that has a time column: the core is asked again at most
+ * every `TIME_WINDOW_DEBOUNCE_MS` while it moves - its first picture comes
+ * from the pyramid's time buckets at once - and the old heat stays drawn until
+ * the new one can be drawn whole. A window still being counted is stopped when
+ * another takes its place.
+ */
+export function setTileTimeWindow(win: readonly [number, number] | null): void {
+  const c = current;
+  const r = c?.requery;
+  if (!c || !r) return;
+  c.timeWindow = win;
+  // At most one query per `TIME_WINDOW_DEBOUNCE_MS` while the window moves, always of where it is by then.
+  if (r.timer) {
+    publish(c.src, c.from);
+    return;
+  }
+  const ask = () => {
+    r.timer = null;
+    if (current !== c) return;
+    // The last window not drawn yet: it is drawn first (a moving window shows as fast as it can be counted),
+    // unless it has not even a first picture after a while.
+    const waiting = c.src.pending;
+    const hasView = !!waiting?.info && (waiting.info.complete || waiting.info.estimateLevels > 0);
+    if (waiting && (hasView || performance.now() - waiting.stats.startedAt < WINDOW_WAIT_MS)) {
+      r.timer = setTimeout(ask, 40);
+      return;
+    }
+    const pending = waiting?.info;
+    const shown = c.src.info;
+    const baseKey = r.base.info?.key ?? '';
+    // The window this one takes over from, while it is still counted (never every row's pyramid).
+    const stale = pending && !pending.complete ? pending.key : shown && !shown.complete && c.src !== r.base ? shown.key : '';
+    const query = {
+      ...r.query,
+      filter: [...(r.query.filter ?? []), ...windowClauses(c).map(r.clause)],
+      cancel: stale && stale !== baseKey ? stale : '',
+    } as HeatTileQueryInit;
+    c.src.requery(r.transport(query));
+    publish(c.src, c.from);
+  };
+  r.timer = setTimeout(ask, TIME_WINDOW_DEBOUNCE_MS);
+  publish(c.src, c.from);
 }
 
 /**
@@ -125,10 +239,13 @@ function publish(src: HeatTileSource, from: 'files' | 'session'): void {
 export function startTileHeat(engine: TileEngine, transport: TileTransport, place: TilePlacement, from: 'files' | 'session', share = false, frame = true, sv?: number): HeatTileSource {
   stopTileHeat();
   const src = new HeatTileSource(transport, place, {}, () => engine.invalidate(1));
+  src.onSwap = adopt;
   let framed = !frame;
   let grounded = sv === undefined;
   const tick = () => {
-    if (current?.src !== src) return;
+    if (!current || current.timer !== timer) return;
+    // The source drawing now (a time window's takes the first one's place).
+    const src = current.src;
     const i = src.info;
     // The ground from every row's height (`sv` the vertical axis's scale and flip), before the camera frames it.
     if (!grounded && i?.zRange) {
@@ -148,7 +265,8 @@ export function startTileHeat(engine: TileEngine, transport: TileTransport, plac
     publish(src, from);
   };
   // A quarter second is often enough for a status line, and costs nothing on the frame path.
-  current = { src, engine, timer: setInterval(tick, 250), share: share ? { key: '', sx: place.sx, sz: place.sz, ground: place.ground } : null, following: '' };
+  const timer = setInterval(tick, 250);
+  current = { src, engine, timer, share: share ? { key: '', sx: place.sx, sz: place.sz, ground: place.ground } : null, following: '', from, timeWindow: null };
   engine.setHeatTiles(src);
   src.start();
   useTileHeat.setState({ ...OFF, on: true, from });
@@ -158,6 +276,7 @@ export function startTileHeat(engine: TileEngine, transport: TileTransport, plac
 export function stopTileHeat(): void {
   if (!current) return;
   clearInterval(current.timer);
+  if (current.requery?.timer) clearTimeout(current.requery.timer);
   current.unsubscribe?.();
   current.rowWindow?.dispose();
   current.src.dispose();
@@ -226,6 +345,8 @@ export async function pickQuery(
       filter: activeClauses(mapping.rowFilter).map(clauseOf),
       share,
       z: p.vertical ?? '',
+      // The timeline's range, and time buckets kept for its windows.
+      time: mapping.time ?? '',
       ...(split && mapping.teamId ? { split: mapping.teamId, splitValues: [] } : {}),
       // Lined-up sides: channels 1 and 2 by each match's (and round's) side, as the rows' line-up numbers them.
       ...(split && mapping.teamId && sides
@@ -267,10 +388,19 @@ export async function startPickTileHeat(
   if (!q) return false;
   const { coreEndpoint } = await import('../../data/native/core');
   const { heatTileTransport } = await import('./transport');
-  const src = startTileHeat(engine, heatTileTransport(await coreEndpoint(), q.query), q.place, 'files', share, frame, q.sv);
+  const endpoint = await coreEndpoint();
+  const keepWindow = frame ? null : (current?.timeWindow ?? null);
+  const src = startTileHeat(engine, heatTileTransport(endpoint, q.query), q.place, 'files', share, frame, q.sv);
   if (current?.src !== src) return true;
   const pick: Pick = { files, mapping, preview, share, split: wantSplit };
   current.pick = pick;
+  if (mapping.time) {
+    const { clauseOf } = await import('../../data/native/readers');
+    if (current?.src !== src) return true;
+    current.requery = { transport: (qq) => heatTileTransport(endpoint, qq), query: q.query, time: mapping.time, clause: clauseOf, base: src, timer: null };
+    // A split asked for again (a mode that tells groups apart): the stretch of time drawn stays.
+    if (keepWindow) setTileTimeWindow(keepWindow);
+  }
   // Zoomed in past the leaf: the rows of the ground in view instead (rowWindow.ts).
   const axes = tilePlacement(mapping, preview);
   if (axes && preview) {
@@ -333,6 +463,12 @@ export async function followSessionTiles(engine: TileEngine, doc: Partial<TileHe
   const { heatTileTransport } = await import('./transport');
   const endpoint = { url: `${at.origin}/v1`, key: '', bearer: at.token };
   if (current?.share) return;
+  // The host's next pyramid (another time window): drawn in place of the last once whole, never a blank.
+  if (current && current.from === 'session' && current.following) {
+    current.following = doc.key;
+    current.src.requery(heatTileTransport(endpoint, { key: doc.key }));
+    return;
+  }
   startTileHeat(engine, heatTileTransport(endpoint, { key: doc.key }), { sx: doc.sx ?? 1, sz: doc.sz ?? 1, ground: doc.ground ?? 0 }, 'session');
   if (current) current.following = doc.key;
 }

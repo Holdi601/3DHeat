@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "For mange rader til å laste alle: varmen tegnes fra fliser av alle rader.",
   "heat.sourcePanel.tilesHint": "Hver rad telt, ingenting lastet: for data som er for store for minnet.",
   "heat.sourcePanel.tilesOn": "Varmen tegnes fra fliser av alle rader. Last inn leser radene i stedet.",
-  "heat.timeline.tiles": "Varme fra fliser: alle rader på én gang, ingen tidslinje"
+  "heat.timeline.tiles": "Varme fra fliser: alle rader på én gang, ingen tidslinje",
+  "heat.timeline.tilesWindowTitle": "Bare radene i et tidsrom: glidebryteren flytter det, Varighet bestemmer lengden",
+  "heat.timeline.tilesClock": "{from} til {to} av {span}",
+  "heat.timeline.tilesCounting": "Teller radene i dette tidsrommet…",
+  "heat.timeline.tilesWindow": "Varme fra fliser: bare radene i dette tidsrommet",
+  "heat.timeline.tilesAll": "Varme fra fliser: alle rader på én gang"
 }

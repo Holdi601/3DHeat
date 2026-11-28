@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Previše redaka da se svi učitaju: toplina se crta iz pločica svih redaka.",
   "heat.sourcePanel.tilesHint": "Svaki redak prebrojen, ništa učitano: za podatke prevelike za memoriju.",
   "heat.sourcePanel.tilesOn": "Toplina se crta iz pločica svih redaka. Učitaj umjesto toga čita retke.",
-  "heat.timeline.tiles": "Toplina iz pločica: svi retci odjednom, bez vremenske crte"
+  "heat.timeline.tiles": "Toplina iz pločica: svi retci odjednom, bez vremenske crte",
+  "heat.timeline.tilesWindowTitle": "Samo retci u odsječku vremena: klizač ga pomiče, Trajanje određuje duljinu",
+  "heat.timeline.tilesClock": "{from} do {to} od {span}",
+  "heat.timeline.tilesCounting": "Broje se retci ovog odsječka vremena…",
+  "heat.timeline.tilesWindow": "Toplina iz pločica: samo retci u ovom odsječku vremena",
+  "heat.timeline.tilesAll": "Toplina iz pločica: svi retci odjednom"
 }

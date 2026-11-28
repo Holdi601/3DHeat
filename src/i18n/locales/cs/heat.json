@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Příliš mnoho řádků na načtení všech: teplo se kreslí z dlaždic všech řádků.",
   "heat.sourcePanel.tilesHint": "Každý řádek započítán, nic načteno: pro data příliš velká pro paměť.",
   "heat.sourcePanel.tilesOn": "Teplo se kreslí z dlaždic všech řádků. Načíst místo toho čte řádky.",
-  "heat.timeline.tiles": "Teplo z dlaždic: všechny řádky najednou, bez časové osy"
+  "heat.timeline.tiles": "Teplo z dlaždic: všechny řádky najednou, bez časové osy",
+  "heat.timeline.tilesWindowTitle": "Jen řádky v úseku času: posuvník ho posouvá, Délka určuje, jak je dlouhý",
+  "heat.timeline.tilesClock": "{from} až {to} z {span}",
+  "heat.timeline.tilesCounting": "Počítají se řádky tohoto úseku času…",
+  "heat.timeline.tilesWindow": "Teplo z dlaždic: jen řádky v tomto úseku času",
+  "heat.timeline.tilesAll": "Teplo z dlaždic: všechny řádky najednou"
 }

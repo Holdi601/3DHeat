@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Of margar raðir til að hlaða þeim öllum: hitinn er teiknaður úr reitum allra raða.",
   "heat.sourcePanel.tilesHint": "Hver röð talin, ekkert hlaðið: fyrir gögn sem eru of stór fyrir minnið.",
   "heat.sourcePanel.tilesOn": "Hitinn er teiknaður úr reitum allra raða. Hlaða les raðirnar í staðinn.",
-  "heat.timeline.tiles": "Hiti úr reitum: allar raðir í einu, engin tímalína"
+  "heat.timeline.tiles": "Hiti úr reitum: allar raðir í einu, engin tímalína",
+  "heat.timeline.tilesWindowTitle": "Aðeins raðir innan tímabils: sleðinn færir það, Lengd ræður hve langt það er",
+  "heat.timeline.tilesClock": "{from} til {to} af {span}",
+  "heat.timeline.tilesCounting": "Tel raðir þessa tímabils…",
+  "heat.timeline.tilesWindow": "Hiti úr reitum: aðeins raðir þessa tímabils",
+  "heat.timeline.tilesAll": "Hiti úr reitum: allar raðir í einu"
 }

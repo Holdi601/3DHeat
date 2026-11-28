@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Per daug eilučių, kad būtų įkeltos visos: šiluma piešiama iš visų eilučių plytelių.",
   "heat.sourcePanel.tilesHint": "Kiekviena eilutė suskaičiuota, nieko neįkelta: duomenims, netelpantiems į atmintį.",
   "heat.sourcePanel.tilesOn": "Šiluma piešiama iš visų eilučių plytelių. Įkelti vietoj to skaito eilutes.",
-  "heat.timeline.tiles": "Šiluma iš plytelių: visos eilutės iš karto, be laiko juostos"
+  "heat.timeline.tiles": "Šiluma iš plytelių: visos eilutės iš karto, be laiko juostos",
+  "heat.timeline.tilesWindowTitle": "Tik laiko tarpo eilutės: slankiklis jį perkelia, Trukmė nustato ilgį",
+  "heat.timeline.tilesClock": "{from}–{to} iš {span}",
+  "heat.timeline.tilesCounting": "Skaičiuojamos šio laiko tarpo eilutės…",
+  "heat.timeline.tilesWindow": "Šiluma iš plytelių: tik šio laiko tarpo eilutės",
+  "heat.timeline.tilesAll": "Šiluma iš plytelių: visos eilutės iš karto"
 }

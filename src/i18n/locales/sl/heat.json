@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Preveč vrstic, da bi naložili vse: toplota se riše iz ploščic vseh vrstic.",
   "heat.sourcePanel.tilesHint": "Vsaka vrstica prešteta, nič naloženo: za podatke, prevelike za pomnilnik.",
   "heat.sourcePanel.tilesOn": "Toplota se riše iz ploščic vseh vrstic. Naloži namesto tega bere vrstice.",
-  "heat.timeline.tiles": "Toplota iz ploščic: vse vrstice hkrati, brez časovnice"
+  "heat.timeline.tiles": "Toplota iz ploščic: vse vrstice hkrati, brez časovnice",
+  "heat.timeline.tilesWindowTitle": "Samo vrstice v časovnem odseku: drsnik ga premika, Trajanje določa dolžino",
+  "heat.timeline.tilesClock": "{from} do {to} od {span}",
+  "heat.timeline.tilesCounting": "Štejejo se vrstice tega časovnega odseka…",
+  "heat.timeline.tilesWindow": "Toplota iz ploščic: samo vrstice v tem časovnem odseku",
+  "heat.timeline.tilesAll": "Toplota iz ploščic: vse vrstice hkrati"
 }

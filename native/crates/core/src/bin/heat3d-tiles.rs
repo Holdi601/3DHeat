@@ -2,13 +2,15 @@
 //!
 //!   heat3d-tiles <file|folder>... [--rows N] [--x x --y y] [--level L] [--cache DIR]
 //!                [--range col:min:max]... [--set col:a,b]... [--split col:[a,b]]
-//!                [--window time:lo:hi]... [--view N]
+//!                [--window time:lo:hi]... [--view N] [--time col]
 //!
 //! Builds the pyramid of the filter (cold unless cached), then for every
 //! `--window` the pyramid of the filter plus that time range: the first from a
 //! full pass, the next ones incrementally from the one before when they can be.
 //! `--view N` reads the tiles of a view of N x N leaf tiles plus the coarse
 //! levels, decoded, as a client would. `--rows N` repeats the files until N rows.
+//! `--time col` names the time column: the first pyramid then keeps time buckets
+//! and each window's first view comes from them at once.
 //! Prints one JSON object per step.
 
 use std::path::PathBuf;
@@ -33,6 +35,7 @@ fn main() -> Result<()> {
     let mut split: Option<Split> = None;
     let mut windows: Vec<Clause> = Vec::new();
     let mut view = 4u32;
+    let mut time: Option<String> = None;
     let range = |v: &str| -> Result<Clause> {
         let p: Vec<&str> = v.split(':').collect();
         if p.len() != 3 {
@@ -49,6 +52,7 @@ fn main() -> Result<()> {
             "--level" => level = val()?.parse()?,
             "--cache" => cache = PathBuf::from(val()?),
             "--view" => view = val()?.parse()?,
+            "--time" => time = Some(val()?),
             "--range" => filter.push(range(&val()?)?),
             "--window" => windows.push(range(&val()?)?),
             "--set" | "--split" => {
@@ -104,7 +108,7 @@ fn main() -> Result<()> {
         queries.push(f);
     }
     for f in queries {
-        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level };
+        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level, time: time.clone() };
         let t0 = Instant::now();
         let mut st = store.query(q.clone())?;
         let key = q.key();
@@ -125,6 +129,7 @@ fn main() -> Result<()> {
                 }
                 if first_view_ms.is_none() && (st.estimate_levels > 0 || st.complete) {
                     first_view_ms = Some(t0.elapsed().as_secs_f64() * 1e3);
+                    println!("  first view: levels 0..{} ({}, rows {})", st.estimate_levels.max(1) - 1, if st.complete { "whole" } else { "estimate" }, st.meta.rows_counted);
                 }
                 if st.complete {
                     break;

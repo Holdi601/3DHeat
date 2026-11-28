@@ -5,13 +5,18 @@
  * with the web engine and once with the native viewport (Settings > Native viewport):
  *
  *   node native/tools/probe-native-tiles.mjs --dir <rowceiling folder> [--files 45]
- *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347]
+ *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347] [--window]
  *
  * Reports per backend: the status line's text, time to the first tile and to the whole
  * pyramid, whether the legend shows, the picture (captureFrame, the viewport's own for
  * native) with its lit share, the page's and the viewport's frame intervals while the
  * camera orbits (p50 / p99 / max, over 25 ms), and the viewport's errors. Between the two
  * pictures: the mean per-pixel difference and the pixels off by more than 8/255.
+ * `--window`: then the timeline's Window clicked and its end dragged over the span the way
+ * a hand drags it (the slider's input events): how long until the window is drawn and whole,
+ * frames while dragging (p50 / p99 / max), pyramids swapped in, frames that drew no tile
+ * (page), the lit share of pictures taken while dragging (a blank one would be ~0), and the
+ * settled window's picture, compared between the backends like the first.
  * Needs the release app (`cargo build --release -p heat3d-app`) with the page's `dist`
  * copied to <target>/release/web. Windows (WebView2's DevTools port); the real GPU.
  */
@@ -205,13 +210,140 @@ async function run(backend) {
       };
       return { page: stats(dts), present: native ? stats(native.intervals) : null, spikes };
     }, secs);
+    const win = process.argv.includes('--window') ? await windowRun(page, secs, backend) : null;
     const vl = existsSync(vlog) ? readFileSync(vlog, 'utf8').trim() : '';
-    return { backend, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
+    return { backend, win, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
   } finally {
     await browser?.close().catch(() => {});
     app.kill();
     await sleep(2500);
   }
+}
+
+/** The timeline's Window clicked, then its end dragged (see the head comment). */
+async function windowRun(page, secs, backend) {
+  const lit = () =>
+    page.evaluate(async () => {
+      const c = await globalThis.__3dheat_engine.captureFrame();
+      if (!c) return null;
+      // Lit a little: above the background by a small margin (a dim but present picture is not a hole).
+      let n = 0;
+      for (let i = 0; i < c.rgba.length; i += 4) if (Math.max(c.rgba[i], c.rgba[i + 1], c.rgba[i + 2]) > 40) n++;
+      return n / (c.width * c.height);
+    });
+  const begin = await page.evaluate(async () => {
+    const eng = globalThis.__3dheat_engine;
+    // The whole square in view again (the orbit turned it): a stretch of time anywhere in it shows.
+    const s0 = eng.heatTiles();
+    const i0 = s0.info;
+    const p0 = s0.placement;
+    eng.frameAround(p0.sx * (i0.x0 + i0.size / 2), p0.ground, p0.sz * (i0.y0 + i0.size / 2), (Math.abs(p0.sx) * i0.size) / 2);
+    for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(r));
+    const btn = [...document.querySelectorAll('.tl-controls .seg button')][1];
+    const slider = document.querySelector('.scrub input[type=range]');
+    if (!btn || !slider) return { error: 'no time window on the timeline' };
+    const key = () => eng.heatTiles()?.info?.key;
+    const k0 = key();
+    const t0 = performance.now();
+    btn.click();
+    let swapMs = 0;
+    let wholeMs = 0;
+    let blank = 0;
+    for (let i = 0; i < 3000; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const src = eng.heatTiles();
+      if (src && src.stats.drawnLevel < 0) blank++;
+      if (!swapMs && key() !== k0) swapMs = performance.now() - t0;
+      if (swapMs && src?.info?.complete && !src.pending) {
+        wholeMs = performance.now() - t0;
+        break;
+      }
+    }
+    return { swapMs, wholeMs, blank, clock: document.querySelector('.tl-controls .clock')?.textContent ?? '' };
+  });
+  if (begin.error) return begin;
+  // Dragged: the end moved a little every frame, there and back over the span.
+  const drag = async (seconds, shots) => {
+    const pics = [];
+    const run = page.evaluate(async (seconds) => {
+      const eng = globalThis.__3dheat_engine;
+      const slider = document.querySelector('.scrub input[type=range]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const lo = Number(slider.min);
+      const hi = Number(slider.max);
+      const dts = [];
+      let blank = 0;
+      let swaps = 0;
+      let key = eng.heatTiles()?.info?.key;
+      let last = performance.now();
+      const t0 = last;
+      while (performance.now() - t0 < seconds * 1000) {
+        const f = ((performance.now() - t0) / (seconds * 1000)) * 2;
+        set.call(slider, String(lo + (hi - lo) * (0.15 + 0.8 * (f < 1 ? f : 2 - f))));
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(r));
+        const now = performance.now();
+        dts.push(now - last);
+        last = now;
+        const src = eng.heatTiles();
+        if (src && src.stats.drawnLevel < 0) blank++;
+        if (src?.info?.key !== key) {
+          swaps++;
+          key = src?.info?.key;
+        }
+      }
+      const s = dts.slice(10).sort((x, y) => x - y);
+      const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
+      return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], over25: s.filter((x) => x > 25).length, blank, swaps };
+    }, seconds);
+    for (let i = 0; i < shots; i++) {
+      await sleep((seconds * 1000) / (shots + 1));
+      pics.push(await lit());
+    }
+    return { ...(await run), lit: pics };
+  };
+  // `--profile`: where the page's main thread spends the first drag (self time by function).
+  const prof = process.argv.includes('--profile') ? await page.context().newCDPSession(page) : null;
+  if (prof) {
+    await prof.send('Profiler.enable');
+    await prof.send('Profiler.setSamplingInterval', { interval: 200 });
+    await prof.send('Profiler.start');
+  }
+  const frames = await drag(Math.max(4, secs / 2), 0);
+  if (prof) {
+    const { profile } = await prof.send('Profiler.stop');
+    const self = new Map();
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const dt = profile.timeDeltas;
+    profile.samples.forEach((id, i) => {
+      const n = byId.get(id);
+      const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}`;
+      self.set(k, (self.get(k) ?? 0) + (dt[i] ?? 0) / 1000);
+    });
+    frames.profile = [...self.entries()].sort((x, y) => y[1] - x[1]).slice(0, 18).map(([k, ms]) => `${ms.toFixed(0)}ms ${k}`);
+  }
+  const shots = await drag(4, 8);
+  // Settled where the drag left it.
+  const settled = await page.evaluate(async () => {
+    const eng = globalThis.__3dheat_engine;
+    const t0 = performance.now();
+    for (let i = 0; i < 3000; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const src = eng.heatTiles();
+      if (src?.info?.complete && !src.pending && i > 30 && !(eng.renderer.snap?.tilesPending ?? false)) break;
+    }
+    const src = eng.heatTiles();
+    const i = src?.info;
+    const debug = src && { key: i?.key, leaf: i?.leafLevel, est: i?.estimateLevels, complete: i?.complete, error: i?.error, size: i?.size, x0: i?.x0, cached: [...src.cache.keys()].length, empty: [...src.empty].length, wanted: src.wanted.length, asked: src.asked.size, inFlight: src.inFlight, stats: { ...src.stats } };
+    return { ms: performance.now() - t0, how: i?.how, rows: i?.rowsCounted, clock: document.querySelector('.tl-controls .clock')?.textContent ?? '', debug };
+  });
+  const cap = await page.evaluate(async () => {
+    const c = await globalThis.__3dheat_engine.captureFrame();
+    return c ? { width: c.width, height: c.height, rgba: Array.from(c.rgba) } : null;
+  });
+  settled.lit = await lit();
+  await page.screenshot({ path: join(out, `${backend}-window-page.png`), timeout: 10_000 }).catch(() => {});
+  return { begin, frames, shots: { ...shots, lit: shots.lit.map((v) => (v == null ? null : Math.round(v * 1000) / 10)) }, settled, cap };
 }
 
 const f1 = (v) => (v == null ? '-' : v.toFixed(1));
@@ -227,6 +359,16 @@ for (const b of backends) {
   if (fr.spikes?.length) console.log(`  page frames over 25 ms (k = frame of the orbit): ${JSON.stringify(fr.spikes)}`);
   if (r.errors.length) console.log(`  page errors: ${r.errors.join(' | ')}`);
   if (r.viewportLog) console.log(`  viewport log: ${r.viewportLog}`);
+  const w = r.win;
+  if (w?.error) console.log(`  window: ${w.error}`);
+  else if (w) {
+    console.log(`  window: drawn after ${f1(w.begin.swapMs)} ms, whole ${f1(w.begin.wholeMs)} ms, frames with no tile ${w.begin.blank}; "${w.begin.clock}"`);
+    const d = w.frames;
+    console.log(`  dragging: frames p50/p99/max ${f1(d.p50)}/${f1(d.p99)}/${f1(d.max)} ms (${d.over25} over 25 of ${d.n}), pyramids swapped in ${d.swaps}, frames with no tile ${d.blank}; lit while dragging ${JSON.stringify(w.shots.lit)} %`);
+    if (d.profile) console.log('  drag profile (self):', d.profile.join(' | '));
+    console.log(`  settled in ${f1(w.settled.ms)} ms (${w.settled.how}, ${w.settled.rows} rows, lit ${f1((w.settled.lit ?? 0) * 100)} %) "${w.settled.clock}"`);
+    if (process.argv.includes('--debug')) console.log(`  settled source ${JSON.stringify(w.settled.debug)}`);
+  }
 }
 const [a, b] = results;
 if (a?.cap && b?.cap && a.cap.width === b.cap.width && a.cap.height === b.cap.height) {
@@ -240,4 +382,19 @@ if (a?.cap && b?.cap && a.cap.width === b.cap.width && a.cap.height === b.cap.he
   }
   const n = a.cap.rgba.length / 4;
   console.log(`pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255 (written to ${out})`);
+}
+const [wa, wb] = [a?.win?.cap, b?.win?.cap];
+if (wa && wb && wa.width === wb.width && wa.height === wb.height) {
+  let sum = 0;
+  let off = 0;
+  for (let i = 0; i < wa.rgba.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(wa.rgba[i + c] - wb.rgba[i + c]));
+    sum += d;
+    if (d > 8) off++;
+  }
+  const n = wa.rgba.length / 4;
+  writeFileSync(join(out, `${a.backend}-window.png`), png(wa.width, wa.height, Uint8Array.from(wa.rgba)));
+  writeFileSync(join(out, `${b.backend}-window.png`), png(wb.width, wb.height, Uint8Array.from(wb.rgba)));
+  console.log(`window pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
 }

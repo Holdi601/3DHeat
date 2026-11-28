@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Troppe righe per caricarle tutte: il calore è disegnato da riquadri di tutte le righe.",
   "heat.sourcePanel.tilesHint": "Ogni riga contata, niente caricato: per dati troppo grandi per la memoria.",
   "heat.sourcePanel.tilesOn": "Il calore è disegnato da riquadri di tutte le righe. Carica legge invece le righe.",
-  "heat.timeline.tiles": "Calore da riquadri: tutte le righe insieme, nessuna linea temporale"
+  "heat.timeline.tiles": "Calore da riquadri: tutte le righe insieme, nessuna linea temporale",
+  "heat.timeline.tilesWindowTitle": "Solo le righe in un intervallo di tempo: il cursore lo sposta, Durata ne fissa la lunghezza",
+  "heat.timeline.tilesClock": "{from} - {to} di {span}",
+  "heat.timeline.tilesCounting": "Conteggio delle righe di questo intervallo…",
+  "heat.timeline.tilesWindow": "Calore dalle tessere: solo le righe di questo intervallo",
+  "heat.timeline.tilesAll": "Calore dalle tessere: tutte le righe insieme"
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use arrow_array::{Float32Array, Float64Array, RecordBatch, StringArray};
 use arrow_schema::{DataType, Field, Schema};
 use heat3d_core::filter::Clause;
-use heat3d_core::tiles::{decode_tile, tile_id, Sides, Split, TileQuery, TileStore, TILE};
+use heat3d_core::tiles::{bucket_of, decode_tile, tile_id, Sides, Split, TileQuery, TileStore, TILE};
 use parquet::arrow::ArrowWriter;
 use parquet::file::properties::WriterProperties;
 
@@ -110,7 +110,7 @@ fn pyramid_counts_and_deltas() {
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
     // "red" listed: blue rows go to the other channel.
     let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
-    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 1 };
+    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 1, time: None };
 
     // Full: every row in its cell and channel.
     let all = wait(&store, &q(vec![]));
@@ -239,7 +239,7 @@ fn lined_up_sides() {
     let map = [e("m1", "1", "1", "2"), e("m1", "1", "2", "1"), e("m1", "2", "1", "2"), e("m1", "2", "2", "1"), e("m2", "1", "clanA", "1"), e("m2", "2", "clanA", "2")].into_iter().collect();
     let sides = Sides { session: "session".into(), round: "round".into(), round_numeric: true, map };
     let split = |sides: Option<Sides>| Some(Split { column: "team".into(), values: vec!["1".into(), "2".into()], sides });
-    let q = |sides: Option<Sides>| TileQuery { files: vec![path.clone()], x: "x".into(), y: "y".into(), filter: vec![], split: split(sides), leaf_level: 0 };
+    let q = |sides: Option<Sides>| TileQuery { files: vec![path.clone()], x: "x".into(), y: "y".into(), filter: vec![], split: split(sides), leaf_level: 0, time: None };
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
     let plain = wait(&store, &q(None));
     let lined = wait(&store, &q(Some(sides.clone())));
@@ -261,5 +261,114 @@ fn lined_up_sides() {
         want[c * n * n + cy * n + cx] += 1;
     }
     assert_eq!(leaf_counts(&store, &m.key, 0, 3), want);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Time buckets: a plain pyramid of a time column keeps its rows in 16 buckets at two levels
+/// coarser (each bucket's cells = a brute-force binning by `bucket_of`), and a time window's
+/// first picture from them = the brute-force sum of the buckets it covers; its whole pyramid
+/// stays exact.
+#[test]
+fn time_buckets_give_a_window_at_once() {
+    let dir = std::env::temp_dir().join(format!("heat3d-tiles-buckets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data: Vec<Rows> = (0..3).map(|i| rows(i + 11, 5000, i as f64 * 2_500.0)).collect();
+    let files: Vec<PathBuf> = data
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let p = dir.join(format!("b{i}.parquet"));
+            write(&p, r);
+            p
+        })
+        .collect();
+    let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
+    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 3, time: Some("time".into()) };
+    let all = wait(&store, &q(vec![]));
+    let m = &all.meta;
+    assert_eq!((m.leaf_level, m.channels), (3, 2));
+    let bk = q(vec![]).bucket_key().unwrap();
+    let bm = store.status_of(&bk).expect("the time buckets kept").meta;
+    assert_eq!((bm.how.as_str(), bm.leaf_level, bm.buckets, bm.channels, bm.main_leaf), ("buckets", 1, 16, 32, 3));
+    assert_eq!(bm.bucket_rows.iter().sum::<u64>(), 15_000);
+    let width = (bm.t1 - bm.t0) / 16.0;
+    // Brute force: each row in its bucket's channel, at the buckets' leaf (leaf cells >> 2).
+    let n = TILE << m.leaf_level;
+    let nb = TILE << bm.leaf_level;
+    let binned = |keep: &dyn Fn(usize) -> bool| {
+        let mut v = vec![0u64; nb * nb * 32];
+        for r in &data {
+            for i in 0..r.x.len() {
+                let k = bucket_of(r.t[i], bm.t0, width, 16);
+                if !keep(k) {
+                    continue;
+                }
+                let cx = ((r.x[i] as f64 - m.x0) * n as f64 / m.size).floor() as usize >> 2;
+                let cy = ((r.y[i] as f64 - m.y0) * n as f64 / m.size).floor() as usize >> 2;
+                let c = if r.team[i] == "red" { 0 } else { 1 };
+                v[(k * 2 + c) * nb * nb + cy * nb + cx] += 1;
+            }
+        }
+        v
+    };
+    assert_eq!(leaf_counts(&store, &bk, bm.leaf_level, 32), binned(&|_| true));
+    // A window's buckets are its plain query's; no time column, no buckets.
+    assert_eq!(q(vec![Clause::Range { column: "time".into(), min: Some(0.0), max: None }]).bucket_key(), Some(bk.clone()));
+    assert_eq!(TileQuery { time: None, ..q(vec![]) }.bucket_key(), None);
+
+    // A window of buckets 3..9 (its edges a hair before theirs): the buckets' sum, per channel.
+    let eps = width * 1e-7;
+    let (lo, hi) = (bm.t0 + 3.0 * width - eps, bm.t0 + 10.0 * width - eps);
+    let wq = q(vec![Clause::Range { column: "time".into(), min: Some(lo), max: Some(hi) }]);
+    let (est, rows) = store.window_estimate(&wq).unwrap().expect("a first picture from the buckets");
+    let want = binned(&|k| (3..10).contains(&k));
+    assert_eq!(rows, (3..10).map(|k| bm.bucket_rows[k]).sum::<u64>());
+    let mut got = vec![0u64; nb * nb * 2];
+    let mut root = 0u64;
+    for (id, t) in &est {
+        assert!(t.estimate && t.channels == 2);
+        let (l, _, _) = heat3d_core::tiles::tile_of(*id);
+        if l == 0 {
+            root += t.cells.iter().map(|&v| v as u64).sum::<u64>();
+        }
+        if l != bm.leaf_level {
+            continue;
+        }
+        for c in 0..2 {
+            for row in 0..TILE {
+                for col in 0..TILE {
+                    got[c * nb * nb + (t.y as usize * TILE + row) * nb + t.x as usize * TILE + col] += t.cells[c * TILE * TILE + row * TILE + col] as u64;
+                }
+            }
+        }
+    }
+    let mut sum = vec![0u64; nb * nb * 2];
+    for k in 3..10 {
+        for c in 0..2 {
+            for i in 0..nb * nb {
+                sum[c * nb * nb + i] += want[(k * 2 + c) * nb * nb + i];
+            }
+        }
+    }
+    assert_eq!(got, sum);
+    assert_eq!(root, rows);
+    // The window's own pyramid: exact, every row of the window in its leaf cell.
+    let exact = wait(&store, &wq);
+    assert_eq!(exact.meta.leaf_level, 3);
+    let lc = leaf_counts(&store, &exact.meta.key, 3, 2);
+    let mut brute = vec![0u64; n * n * 2];
+    for r in &data {
+        for i in 0..r.x.len() {
+            if r.t[i] < lo || r.t[i] > hi {
+                continue;
+            }
+            let cx = ((r.x[i] as f64 - m.x0) * n as f64 / m.size).floor() as usize;
+            let cy = ((r.y[i] as f64 - m.y0) * n as f64 / m.size).floor() as usize;
+            brute[(if r.team[i] == "red" { 0 } else { 1 }) * n * n + cy * n + cx] += 1;
+        }
+    }
+    assert_eq!(lc, brute);
     let _ = std::fs::remove_dir_all(&dir);
 }

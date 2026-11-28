@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Za dużo wierszy, by wczytać wszystkie: ciepło jest rysowane z kafelków wszystkich wierszy.",
   "heat.sourcePanel.tilesHint": "Każdy wiersz policzony, nic nie wczytano: dla danych za dużych dla pamięci.",
   "heat.sourcePanel.tilesOn": "Ciepło jest rysowane z kafelków wszystkich wierszy. Wczytaj zamiast tego czyta wiersze.",
-  "heat.timeline.tiles": "Ciepło z kafelków: wszystkie wiersze naraz, bez osi czasu"
+  "heat.timeline.tiles": "Ciepło z kafelków: wszystkie wiersze naraz, bez osi czasu",
+  "heat.timeline.tilesWindowTitle": "Tylko wiersze z odcinka czasu: suwak go przesuwa, Długość ustala, jak długi jest",
+  "heat.timeline.tilesClock": "{from} do {to} z {span}",
+  "heat.timeline.tilesCounting": "Liczenie wierszy z tego odcinka czasu…",
+  "heat.timeline.tilesWindow": "Ciepło z kafelków: tylko wiersze z tego odcinka czasu",
+  "heat.timeline.tilesAll": "Ciepło z kafelków: wszystkie wiersze naraz"
 }

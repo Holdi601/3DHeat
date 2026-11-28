@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Demasiadas filas para cargarlas todas: el calor se dibuja desde teselas de todas las filas.",
   "heat.sourcePanel.tilesHint": "Todas las filas contadas, nada cargado: para datos demasiado grandes para la memoria.",
   "heat.sourcePanel.tilesOn": "El calor se dibuja desde teselas de todas las filas. Cargar lee las filas.",
-  "heat.timeline.tiles": "Calor desde teselas: todas las filas a la vez, sin línea de tiempo"
+  "heat.timeline.tiles": "Calor desde teselas: todas las filas a la vez, sin línea de tiempo",
+  "heat.timeline.tilesWindowTitle": "Solo las filas de un tramo de tiempo: el control lo mueve, Duración fija su longitud",
+  "heat.timeline.tilesClock": "{from} a {to} de {span}",
+  "heat.timeline.tilesCounting": "Contando las filas de este tramo de tiempo…",
+  "heat.timeline.tilesWindow": "Calor desde teselas: solo las filas de este tramo de tiempo",
+  "heat.timeline.tilesAll": "Calor desde teselas: todas las filas a la vez"
 }

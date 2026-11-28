@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Pārāk daudz rindu, lai ielādētu visas: siltums tiek zīmēts no visu rindu flīzēm.",
   "heat.sourcePanel.tilesHint": "Katra rinda saskaitīta, nekas nav ielādēts: datiem, kas neietilpst atmiņā.",
   "heat.sourcePanel.tilesOn": "Siltums tiek zīmēts no visu rindu flīzēm. Ielādēt tā vietā lasa rindas.",
-  "heat.timeline.tiles": "Siltums no flīzēm: visas rindas uzreiz, bez laika joslas"
+  "heat.timeline.tiles": "Siltums no flīzēm: visas rindas uzreiz, bez laika joslas",
+  "heat.timeline.tilesWindowTitle": "Tikai laika posma rindas: slīdnis to pārvieto, Ilgums nosaka garumu",
+  "heat.timeline.tilesClock": "{from} līdz {to} no {span}",
+  "heat.timeline.tilesCounting": "Skaita šī laika posma rindas…",
+  "heat.timeline.tilesWindow": "Siltums no flīzēm: tikai šī laika posma rindas",
+  "heat.timeline.tilesAll": "Siltums no flīzēm: visas rindas uzreiz"
 }

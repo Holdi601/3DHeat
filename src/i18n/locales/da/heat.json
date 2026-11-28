@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "For mange rækker til at indlæse dem alle: varmen tegnes fra fliser af alle rækker.",
   "heat.sourcePanel.tilesHint": "Hver række talt, intet indlæst: til data, der er for store til hukommelsen.",
   "heat.sourcePanel.tilesOn": "Varmen tegnes fra fliser af alle rækker. Indlæs læser rækkerne i stedet.",
-  "heat.timeline.tiles": "Varme fra fliser: alle rækker på én gang, ingen tidslinje"
+  "heat.timeline.tiles": "Varme fra fliser: alle rækker på én gang, ingen tidslinje",
+  "heat.timeline.tilesWindowTitle": "Kun rækkerne i et tidsrum: skyderen flytter det, Varighed bestemmer længden",
+  "heat.timeline.tilesClock": "{from} til {to} af {span}",
+  "heat.timeline.tilesCounting": "Tæller rækkerne i dette tidsrum…",
+  "heat.timeline.tilesWindow": "Varme fra fliser: kun rækkerne i dette tidsrum",
+  "heat.timeline.tilesAll": "Varme fra fliser: alle rækker på én gang"
 }

@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Túl sok sor ahhoz, hogy mind betöltődjön: a hő minden sor csempéiből rajzolódik.",
   "heat.sourcePanel.tilesHint": "Minden sor megszámolva, semmi sincs betöltve: memóriába nem férő adatokhoz.",
   "heat.sourcePanel.tilesOn": "A hő minden sor csempéiből rajzolódik. A Betöltés helyette a sorokat olvassa.",
-  "heat.timeline.tiles": "Hő csempékből: minden sor egyszerre, idővonal nélkül"
+  "heat.timeline.tiles": "Hő csempékből: minden sor egyszerre, idővonal nélkül",
+  "heat.timeline.tilesWindowTitle": "Csak egy időszakasz sorai: a csúszka mozgatja, a Hossz adja meg, milyen hosszú",
+  "heat.timeline.tilesClock": "{from}–{to} / {span}",
+  "heat.timeline.tilesCounting": "Az időszakasz sorainak számolása…",
+  "heat.timeline.tilesWindow": "Hő csempékből: csak ennek az időszakasznak a sorai",
+  "heat.timeline.tilesAll": "Hő csempékből: minden sor egyszerre"
 }

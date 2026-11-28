@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "行が多すぎてすべては読み込めません。すべての行のタイルからヒートを描きます。",
   "heat.sourcePanel.tilesHint": "すべての行を数え、何も読み込みません。メモリーに入らないデータ向けです。",
   "heat.sourcePanel.tilesOn": "すべての行のタイルからヒートを描いています。「読み込み」は代わりに行を読みます。",
-  "heat.timeline.tiles": "タイルからのヒート: すべての行を一度に、タイムラインなし"
+  "heat.timeline.tiles": "タイルからのヒート: すべての行を一度に、タイムラインなし",
+  "heat.timeline.tilesWindowTitle": "ある時間の範囲の行だけ: スライダーで動かし、長さで範囲の長さを決めます",
+  "heat.timeline.tilesClock": "{span} のうち {from} 〜 {to}",
+  "heat.timeline.tilesCounting": "この時間の範囲の行を数えています…",
+  "heat.timeline.tilesWindow": "タイルからのヒート: この時間の範囲の行だけ",
+  "heat.timeline.tilesAll": "タイルからのヒート: すべての行を一度に"
 }

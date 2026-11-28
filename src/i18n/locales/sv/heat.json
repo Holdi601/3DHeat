@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "För många rader för att läsa in alla: värmen ritas från rutor av alla rader.",
   "heat.sourcePanel.tilesHint": "Varje rad räknad, inget inläst: för data som är för stor för minnet.",
   "heat.sourcePanel.tilesOn": "Värmen ritas från rutor av alla rader. Läs in läser raderna i stället.",
-  "heat.timeline.tiles": "Värme från rutor: alla rader på en gång, ingen tidslinje"
+  "heat.timeline.tiles": "Värme från rutor: alla rader på en gång, ingen tidslinje",
+  "heat.timeline.tilesWindowTitle": "Bara raderna i ett tidsavsnitt: reglaget flyttar det, Längd anger hur långt det är",
+  "heat.timeline.tilesClock": "{from} till {to} av {span}",
+  "heat.timeline.tilesCounting": "Räknar raderna i detta tidsavsnitt…",
+  "heat.timeline.tilesWindow": "Värme från rutor: bara raderna i detta tidsavsnitt",
+  "heat.timeline.tilesAll": "Värme från rutor: alla rader på en gång"
 }

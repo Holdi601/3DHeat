@@ -525,7 +525,7 @@ export class Engine {
   private heatTileSource: HeatTileSource | null = null;
   private heatTileSeq = 0;
   /** The tile source whose heat was metered for exposure (once, when its first tiles show). */
-  private heatTileMetered: HeatTileSource | null = null;
+  private heatTileMetered: object | null = null;
   /**
    * The row range the accumulation buffer currently represents, when it is a
    * growing cumulative window.
@@ -921,6 +921,8 @@ export class Engine {
    */
   setHeatTiles(source: HeatTileSource | null): void {
     this.heatTileSource = source;
+    // Another source (a time window's): the heat drawn whole again, not taken for what the buffer holds.
+    this.geometrySig = '';
     this.invalidate(2);
   }
 
@@ -4728,8 +4730,9 @@ export class Engine {
         d.holeWeight = 1 - rowFade;
         heatTiles = d;
         // Tiles alone (no rows): exposed from them once their first view is drawn, as a load is.
-        if (!this.dataset && d.tiles.length > 0 && this.heatTileMetered !== this.heatTileSource && this.heatTileSource.info?.complete) {
-          this.heatTileMetered = this.heatTileSource;
+        // Once a pick (`meterId`): a time window's pyramid keeps the exposure, the follower adapts it at rest.
+        if (!this.dataset && d.tiles.length > 0 && this.heatTileMetered !== this.heatTileSource.meterId && this.heatTileSource.info?.complete) {
+          this.heatTileMetered = this.heatTileSource.meterId;
           this.autoExposePending = AUTO_EXPOSE_AFTER_FRAMES;
         }
       }

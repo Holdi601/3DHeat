@@ -10,7 +10,7 @@ import { MAX_SPEED, MIN_SPEED, parseSpeed, saveSpeed, speedDigits, speedOptions 
 import { NumberBox } from './NumberBox';
 import { realDate, seriesAt } from '../data/series';
 import type { Dataset } from '../state/types';
-import { useTileHeat } from '../render/heatTiles/tileHeat';
+import { setTileTimeWindow, useTileHeat } from '../render/heatTiles/tileHeat';
 
 const windowModes = (): Array<{ value: WindowMode; label: string; title: string }> => [
   {
@@ -82,6 +82,84 @@ function SpeedControl({ speed, onSpeed }: { speed: number; onSpeed: (v: number) 
 }
 
 /**
+ * Timeline controls: a stretch of time for heat from tiles of a pick with a time
+ * column (`TileTimeline`), else the rows' playback (`RowTimeline`).
+ */
+export function Timeline() {
+  const tileTime = useTileHeat((s) => (s.on && s.from === 'files' ? s.timeRange : null));
+  return tileTime ? <TileTimeline range={tileTime} /> : <RowTimeline />;
+}
+
+/**
+ * Heat from tiles over a stretch of time: `All` every row, `Window` only the rows
+ * whose time lies in the span ending where the slider is. No playback: each new
+ * stretch is counted again (its first picture at once from the time buckets).
+ */
+function TileTimeline({ range }: { range: readonly [number, number] }) {
+  const win = useTileHeat((s) => s.timeWindow);
+  const pending = useTileHeat((s) => s.timePending);
+  const [lo, hi] = range;
+  const span = Math.max(1e-6, hi - lo);
+  const [length, setLength] = useState(() => (win ? win[1] - win[0] : span / 10));
+  const end = win ? win[1] : hi;
+  const show = (e: number, len = length) => {
+    const to = Math.min(hi, Math.max(lo, e));
+    setTileTimeWindow([Math.max(lo, to - len), to]);
+  };
+  return (
+    <>
+      <div className="scrub">
+        <input
+          type="range"
+          min={lo}
+          max={hi}
+          step={span / 20000}
+          value={end}
+          disabled={!win}
+          title={t('heat.timeline.tilesWindowTitle')}
+          onChange={(e) => show(Number(e.target.value))}
+        />
+      </div>
+      <div className="tl-controls">
+        <div className="seg" style={{ flex: '0 0 auto' }}>
+          <button className={!win ? 'on' : ''} title={t('heat.timeline.allTitle')} onClick={() => setTileTimeWindow(null)}>
+            {t('heat.timeline.all')}
+          </button>
+          <button className={win ? 'on' : ''} title={t('heat.timeline.tilesWindowTitle')} onClick={() => !win && show(lo + Math.min(length, span))}>
+            {t('heat.timeline.window.fixed')}
+          </button>
+        </div>
+        <span className="clock">
+          {win
+            ? t('heat.timeline.tilesClock', { from: formatClock(win[0] - lo), to: formatClock(win[1] - lo), span: formatClock(span) })
+            : t('heat.timeline.allClock', { span: formatClock(span) })}
+        </span>
+        {win && (
+          <label title={t('heat.timeline.spanTitle')}>
+            {t('heat.timeline.span')}
+            <NumberBox
+              className="narrow"
+              min={span / 10000}
+              step={1}
+              digits={3}
+              value={length}
+              onChange={(v) => {
+                const len = Math.min(span, Math.max(span / 10000, v));
+                setLength(len);
+                show(end, len);
+              }}
+            />
+            {t('heat.timeline.seconds')}
+          </label>
+        )}
+        <span className="spacer" />
+        <span className="progress-note">{t(pending ? 'heat.timeline.tilesCounting' : win ? 'heat.timeline.tilesWindow' : 'heat.timeline.tilesAll')}</span>
+      </div>
+    </>
+  );
+}
+
+/**
  * Timeline controls.
  *
  * The mode toggle is the important part: `All` ignores the playhead completely,
@@ -89,7 +167,7 @@ function SpeedControl({ speed, onSpeed }: { speed: number; onSpeed: (v: number) 
  * answers "when". They are different questions, so scrubbing to the end is not a
  * substitute for the first.
  */
-export function Timeline() {
+function RowTimeline() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
   const tileHeat = useTileHeat((s) => s.on);

@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Hepsini yüklemek için çok fazla satır var: ısı tüm satırların karolarından çizilir.",
   "heat.sourcePanel.tilesHint": "Her satır sayıldı, hiçbir şey yüklenmedi: belleğe sığmayan veriler için.",
   "heat.sourcePanel.tilesOn": "Isı tüm satırların karolarından çiziliyor. Yükle bunun yerine satırları okur.",
-  "heat.timeline.tiles": "Karolardan ısı: tüm satırlar bir arada, zaman çizelgesi yok"
+  "heat.timeline.tiles": "Karolardan ısı: tüm satırlar bir arada, zaman çizelgesi yok",
+  "heat.timeline.tilesWindowTitle": "Yalnızca bir zaman aralığındaki satırlar: kaydırıcı onu taşır, Süre uzunluğunu belirler",
+  "heat.timeline.tilesClock": "{from} - {to} / {span}",
+  "heat.timeline.tilesCounting": "Bu zaman aralığının satırları sayılıyor…",
+  "heat.timeline.tilesWindow": "Karolardan ısı: yalnızca bu zaman aralığındaki satırlar",
+  "heat.timeline.tilesAll": "Karolardan ısı: tüm satırlar bir arada"
 }

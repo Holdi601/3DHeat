@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Linhas a mais para carregar todas: o calor é desenhado a partir de mosaicos de todas as linhas.",
   "heat.sourcePanel.tilesHint": "Todas as linhas contadas, nada carregado: para dados grandes demais para a memória.",
   "heat.sourcePanel.tilesOn": "O calor é desenhado a partir de mosaicos de todas as linhas. Carregar lê as linhas em vez disso.",
-  "heat.timeline.tiles": "Calor a partir de mosaicos: todas as linhas de uma vez, sem linha temporal"
+  "heat.timeline.tiles": "Calor a partir de mosaicos: todas as linhas de uma vez, sem linha temporal",
+  "heat.timeline.tilesWindowTitle": "Só as linhas num intervalo de tempo: o controlo move-o, Duração define o comprimento",
+  "heat.timeline.tilesClock": "{from} a {to} de {span}",
+  "heat.timeline.tilesCounting": "A contar as linhas deste intervalo de tempo…",
+  "heat.timeline.tilesWindow": "Calor a partir de mosaicos: só as linhas deste intervalo",
+  "heat.timeline.tilesAll": "Calor a partir de mosaicos: todas as linhas de uma vez"
 }

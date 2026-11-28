@@ -167,13 +167,19 @@ class Bank {
   }
 
   /** A layer for `key`, uploading `data` when new; null while over this frame's uploads. */
-  layerFor(key: string, data: ArrayBufferView, frame: number, budget: { left: number }): number | null {
+  layerFor(key: string, data: ArrayBufferView, frame: number, budget: { left: number; stale?: boolean }): number | null {
     const hit = this.layerOf.get(key);
     if (hit && hit.data === data) {
       hit.used = frame;
       return hit.layer;
     }
-    if (budget.left <= 0) return null;
+    if (budget.left <= 0) {
+      // Over this frame's uploads: a tile drawn before (another pyramid's, other weights) keeps its old texels a frame more, never a hole.
+      if (!hit) return null;
+      hit.used = frame;
+      budget.stale = true;
+      return hit.layer;
+    }
     let layer: number;
     if (hit) layer = hit.layer;
     else if (this.free.length > 0) layer = this.free.pop()!;
@@ -283,7 +289,7 @@ export class GpuHeatTiles {
     if (d.tiles.length === 0 || d.scale === 0) return;
     const four = d.components === 4;
     const bank = four ? (this.rgba ??= new Bank(this.device, true, TILE_LAYERS_RGBA)) : this.heat;
-    const budget = { left: TILE_UPLOADS_PER_FRAME };
+    const budget: { left: number; stale?: boolean } = { left: TILE_UPLOADS_PER_FRAME };
     const data = new Float32Array(d.tiles.length * TILE_INST_FLOATS);
     let n = 0;
     for (const t of d.tiles) {
@@ -305,6 +311,7 @@ export class GpuHeatTiles {
       data.set(holeTexels(t, d.hole), o + 12);
       n++;
     }
+    if (budget.stale) d.uploadsPending = true;
     if (n === 0) return;
     if (n > this.instCap) {
       this.inst.destroy();

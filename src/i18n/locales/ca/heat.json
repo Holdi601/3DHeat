@@ -854,5 +854,10 @@
   "heat.sourcePanel.tilesTooMany": "Massa files per carregar-les totes: la calor es dibuixa des de rajoles de totes les files.",
   "heat.sourcePanel.tilesHint": "Totes les files comptades, res carregat: per a dades massa grans per a la memòria.",
   "heat.sourcePanel.tilesOn": "La calor es dibuixa des de rajoles de totes les files. Carrega llegeix les files.",
-  "heat.timeline.tiles": "Calor des de rajoles: totes les files alhora, sense línia de temps"
+  "heat.timeline.tiles": "Calor des de rajoles: totes les files alhora, sense línia de temps",
+  "heat.timeline.tilesWindowTitle": "Només les files d'un tram de temps: el control el mou, Durada en fixa la llargada",
+  "heat.timeline.tilesClock": "{from} a {to} de {span}",
+  "heat.timeline.tilesCounting": "Comptant les files d'aquest tram de temps…",
+  "heat.timeline.tilesWindow": "Calor des de rajoles: només les files d'aquest tram",
+  "heat.timeline.tilesAll": "Calor des de rajoles: totes les files alhora"
 }
