@@ -9,7 +9,7 @@ import {
   totalBytes,
   type PickedFile,
 } from '../../data/filePick';
-import { expandContainers } from '../../data/container';
+import { expandContainers, memberOf } from '../../data/container';
 import { loadMatchesBeside } from '../../state/matchStore';
 import { loadLayoutFiles, noteLayoutModes } from '../../state/levelLayoutsStore';
 import { noteR6Maps } from '../../data/r6Level';
@@ -354,10 +354,11 @@ export function SourcePanel() {
   };
   /**
    * Heat from tiles (Stage 6): this computer's core counts every row into a
-   * tile pyramid and the view asks for the tiles it shows. Parquet in the
-   * native app; on by itself when the rows would not fit (a stride needed).
+   * tile pyramid and the view asks for the tiles it shows. Parquet, CSV or
+   * ACMI in the native app; on by itself when the rows would not fit (a stride needed).
    */
-  const canTile = tilesPossible(inNativeApp(), preview, mapping) && !!validation?.ok && !!plan?.ready && !loadActive;
+  // Not yet of a container's members (the core tiles whole files).
+  const canTile = tilesPossible(inNativeApp(), preview, mapping) && !picked.some((p) => memberOf(p.file)) && !!validation?.ok && !!plan?.ready && !loadActive;
   const tooManyRows = !!fullFit && (fullFit.verdict === 'too-big' || (fullFit.suggestedStride ?? 1) > 1);
   const showTiles = async () => {
     if (!engine || !mapping) return;

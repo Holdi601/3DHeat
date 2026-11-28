@@ -372,3 +372,74 @@ fn time_buckets_give_a_window_at_once() {
     assert_eq!(lc, brute);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// CSV and ACMI files tiled as Parquet is: the same rows as CSV give the same pyramid as Parquet
+/// (all rows, a time window, a split), and an ACMI recording's pyramid counts its parsed rows.
+#[test]
+fn csv_and_acmi_files_are_tiled() {
+    let dir = std::env::temp_dir().join(format!("heat3d-tiles-csv-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data: Vec<Rows> = (0..2).map(|i| rows(i + 21, 4000, i as f64 * 2_000.0)).collect();
+    let (mut pq, mut csv) = (Vec::new(), Vec::new());
+    for (i, r) in data.iter().enumerate() {
+        let p = dir.join(format!("c{i}.parquet"));
+        write(&p, r);
+        pq.push(p);
+        let mut s = String::from("x;y;time;team\n");
+        for k in 0..r.x.len() {
+            s += &format!("{};{};{};{}\n", r.x[k], r.y[k], r.t[k], r.team[k]);
+        }
+        let c = dir.join(format!("c{i}.csv"));
+        std::fs::write(&c, s).unwrap();
+        csv.push(c);
+    }
+    let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
+    let q = |files: &Vec<PathBuf>, filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 2, time: Some("time".into()) };
+    for filter in [vec![], vec![Clause::Range { column: "time".into(), min: Some(1_000.0), max: Some(2_600.0) }], vec![Clause::Set { column: "team".into(), values: vec!["blue".into()] }]] {
+        let a = wait(&store, &q(&pq, filter.clone()));
+        let b = wait(&store, &q(&csv, filter.clone()));
+        assert_eq!((a.meta.x0, a.meta.y0, a.meta.size, a.meta.leaf_level), (b.meta.x0, b.meta.y0, b.meta.size, b.meta.leaf_level));
+        assert_eq!(a.meta.rows_counted, b.meta.rows_counted, "{filter:?}");
+        assert_eq!(leaf_counts(&store, &a.meta.key, 2, 2), leaf_counts(&store, &b.meta.key, 2, 2), "{filter:?}");
+    }
+    // The time window's buckets came from the CSV's own pass too.
+    assert!(store.status_of(&q(&csv, vec![]).bucket_key().unwrap()).is_some());
+
+    // ACMI: objects flying about; the pyramid of X / Y counts every row the reader gives.
+    let mut text = String::from("FileType=text/acmi/tacview\nFileVersion=2.2\n0,ReferenceLongitude=10\n0,ReferenceLatitude=50\n");
+    for f in 0..200 {
+        text += &format!("#{}\n", f as f64 * 0.5);
+        for o in 0..5 {
+            let a = f as f64 * 0.01 + o as f64;
+            text += &format!("{:x},T={}|{}|{}\n", o + 1, (a.cos() * 0.02 * (o + 1) as f64), (a.sin() * 0.015 * (o + 1) as f64), 1000 + o * 100);
+        }
+    }
+    let ap = dir.join("r.acmi");
+    std::fs::write(&ap, &text).unwrap();
+    let t = heat3d_core::acmi::parse_acmi(&text, "r");
+    let col = |n: &str| match &t.data[t.columns.iter().position(|c| c == n).unwrap()] {
+        heat3d_core::table::Column::Num(v) => v.clone(),
+        _ => panic!("{n} not numeric"),
+    };
+    let (xs, ys) = (col("X"), col("Y"));
+    let aq = TileQuery { files: vec![ap.clone()], x: "X".into(), y: "Y".into(), leaf_level: 1, ..Default::default() };
+    let st = wait(&store, &aq);
+    let m = &st.meta;
+    let n = TILE << m.leaf_level;
+    let mut brute = vec![0u64; n * n];
+    let mut kept = 0;
+    for i in 0..xs.len() {
+        let cx = ((xs[i] - m.x0) * n as f64 / m.size).floor();
+        let cy = ((ys[i] - m.y0) * n as f64 / m.size).floor();
+        if cx >= 0.0 && cy >= 0.0 && cx < n as f64 && cy < n as f64 {
+            brute[cy as usize * n + cx as usize] += 1;
+            kept += 1;
+        }
+    }
+    assert!(kept >= 1000, "{kept} rows");
+    assert_eq!(m.rows_counted, kept);
+    assert_eq!(leaf_counts(&store, &m.key, m.leaf_level, 1), brute);
+    let _ = std::fs::remove_dir_all(&dir);
+}

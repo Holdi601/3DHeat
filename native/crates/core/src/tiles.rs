@@ -52,7 +52,9 @@ use sha2::{Digest, Sha256};
 
 use crate::filter::Clause;
 use crate::parquet::{Kind, Out, ParquetFile, Spec};
+use crate::source::Format;
 use crate::table::Dict;
+use crate::tiletable::{open_table, TableFile, Want};
 
 pub const TILE: usize = 256;
 pub const MAGIC: &[u8; 4] = b"H3DT";
@@ -428,7 +430,85 @@ fn encode_level(cells: &[u32], level: u32, channels: usize, estimate: bool, scal
 // ---------------------------------------------------------------- reading the files
 
 struct Source {
-    file: ParquetFile,
+    file: TileFile,
+}
+
+/// A file a pyramid reads: Parquet (its row groups and their statistics), or a CSV / ACMI table
+/// read whole and cut into groups of the same kind (`tiletable.rs`).
+enum TileFile {
+    Parquet(ParquetFile),
+    Table(Arc<TableFile>),
+}
+
+impl TileFile {
+    fn rows(&self) -> u64 {
+        match self {
+            TileFile::Parquet(f) => f.rows(),
+            TileFile::Table(t) => t.rows(),
+        }
+    }
+    fn row_groups(&self) -> usize {
+        match self {
+            TileFile::Parquet(f) => f.row_groups(),
+            TileFile::Table(t) => t.row_groups(),
+        }
+    }
+    fn group_rows(&self, g: usize) -> u64 {
+        match self {
+            TileFile::Parquet(f) => f.group_rows(g),
+            TileFile::Table(t) => t.group_rows(g),
+        }
+    }
+    fn group_span(&self, g: usize, name: &str) -> Option<(f64, f64)> {
+        match self {
+            TileFile::Parquet(f) => f.group_span(g, name),
+            TileFile::Table(t) => t.group_span(g, name),
+        }
+    }
+    fn group_nulls(&self, g: usize, name: &str) -> Option<u64> {
+        match self {
+            TileFile::Parquet(f) => f.group_nulls(g, name),
+            TileFile::Table(t) => t.group_nulls(g, name),
+        }
+    }
+    fn group_may_match(&self, g: usize, clauses: &[Clause]) -> bool {
+        match self {
+            TileFile::Parquet(f) => f.group_may_match(g, clauses),
+            TileFile::Table(t) => t.group_may_match(g, clauses),
+        }
+    }
+    fn read_group_where(&self, g: usize, specs: &[Spec], clauses: &[Clause]) -> Result<Vec<Out>> {
+        match self {
+            TileFile::Parquet(f) => f.read_group_where(g, specs, clauses),
+            TileFile::Table(t) => t.read_group_where(g, specs, clauses),
+        }
+    }
+}
+
+/// The columns (and kinds) a pyramid of `q` reads, `extra` clauses' too (a delta's base filter):
+/// what a CSV is read for.
+fn wants_of(q: &TileQuery, extra: &[Clause]) -> Vec<(String, Want)> {
+    let mut w = vec![(q.x.clone(), Want::Number), (q.y.clone(), Want::Number)];
+    if let Some(s) = &q.split {
+        w.push((s.column.clone(), Want::Text));
+        if let Some(d) = &s.sides {
+            if !d.session.is_empty() {
+                w.push((d.session.clone(), Want::Text));
+            }
+            if !d.round.is_empty() {
+                w.push((d.round.clone(), if d.round_numeric { Want::Number } else { Want::Text }));
+            }
+        }
+    }
+    if let Some(t) = q.time.as_ref().filter(|t| !t.is_empty()) {
+        w.push((t.clone(), Want::Number));
+    }
+    for c in q.filter.iter().chain(extra) {
+        w.push((c.column().to_owned(), if matches!(c, Clause::Range { .. }) { Want::Number } else { Want::Text }));
+    }
+    w.sort_by(|a, b| a.0.cmp(&b.0).then((a.1 as u8).cmp(&(b.1 as u8))));
+    w.dedup();
+    w
 }
 
 struct Frame {
@@ -438,12 +518,17 @@ struct Frame {
     n: usize,
 }
 
-fn open_sources(files: &[PathBuf]) -> Result<Vec<Source>> {
+/// The files, Parquet as they are, CSV / ACMI as tables of (at least) `wants` (`wide`: the time
+/// column, read at full width).
+fn open_sources(files: &[PathBuf], wants: &[(String, Want)], wide: Option<&str>) -> Result<Vec<Source>> {
     files
         .par_iter()
         .map(|p| {
-            let bytes = crate::source::map(p)?;
-            Ok(Source { file: ParquetFile::open(bytes).with_context(|| format!("reading {}", p.display()))? })
+            let file = match crate::source::format_of(&p.to_string_lossy()) {
+                Format::Csv | Format::Acmi => TileFile::Table(open_table(p, &file_stamp(p), wants, wide).with_context(|| format!("reading {}", p.display()))?),
+                _ => TileFile::Parquet(ParquetFile::open(crate::source::map(p)?).with_context(|| format!("reading {}", p.display()))?),
+            };
+            Ok(Source { file })
         })
         .collect()
 }
@@ -472,7 +557,7 @@ fn extent(sources: &[Source], x: &str, y: &str) -> Result<(f64, f64, f64)> {
 /// The lowest and highest value of `column` over the files, from their row groups' statistics
 /// (None when a group has none, or there are no rows).
 pub fn column_span(files: &[PathBuf], column: &str) -> Option<(f64, f64)> {
-    sources_span(&open_sources(files).ok()?, column)
+    sources_span(&open_sources(files, &[(column.to_owned(), Want::Number)], Some(column)).ok()?, column)
 }
 
 fn sources_span(sources: &[Source], column: &str) -> Option<(f64, f64)> {
@@ -820,7 +905,8 @@ struct Plan {
 fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Build>, threads: Option<&rayon::ThreadPool>) -> Result<(Meta, Option<Meta>)> {
     let t0 = Instant::now();
     let Plan { base, buckets_from, buckets_to } = plan;
-    let sources = open_sources(&q.files)?;
+    let base_filter = base.as_ref().map(|(m, _)| parse_clauses(&m.filter)).unwrap_or_default();
+    let sources = open_sources(&q.files, &wants_of(&q, &base_filter), q.time.as_deref())?;
     let filter = canonical(&q.filter);
     let rows_total: u64 = sources.iter().map(|s| s.file.rows()).sum();
     let all: Vec<(usize, usize)> = sources.iter().enumerate().flat_map(|(f, s)| (0..s.file.row_groups()).map(move |g| (f, g))).collect();
@@ -1587,7 +1673,7 @@ impl TileStore {
         let m = (*best.2).clone();
         drop(entries);
         // Worth it only when the change leaves most groups alone.
-        let sources = open_sources(&q.files).ok()?;
+        let sources = open_sources(&q.files, &wants_of(q, &parse_clauses(&m.filter)), q.time.as_deref()).ok()?;
         let old = parse_clauses(&m.filter);
         let new = canonical(&q.filter);
         // Full: every group the new filter may keep. Delta: each touched group read

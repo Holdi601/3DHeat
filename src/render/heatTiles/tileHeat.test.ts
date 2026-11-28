@@ -29,7 +29,9 @@ describe('heat from tiles', () => {
     m.axes = { up: 'y', flipX: true, flipY: false, flipZ: false, scale: 1 };
     expect(tilePlacement(m, null)).toEqual({ x: 'px', y: 'pz', place: { sx: -1, sz: 1, ground: 0 }, vertical: 'py', sv: 1 });
     expect(tilesPossible(false, preview([]), m)).toBe(false);
-    expect(tilesPossible(true, { ...preview([]), format: 'csv' }, m)).toBe(false);
+    expect(tilesPossible(true, { ...preview([]), format: 'geo' }, m)).toBe(false);
+    expect(tilesPossible(true, { ...preview([]), format: 'csv' }, m)).toBe(true);
+    expect(tilesPossible(true, { ...preview([]), format: 'acmi' }, m)).toBe(true);
     expect(tilesPossible(true, preview([]), { ...m, z: null })).toBe(false);
     expect(tilesPossible(true, preview([]), m)).toBe(true);
   });

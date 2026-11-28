@@ -29,4 +29,5 @@ pub mod source;
 pub mod sort;
 pub mod table;
 pub mod tiles;
+pub mod tiletable;
 pub mod tracks;

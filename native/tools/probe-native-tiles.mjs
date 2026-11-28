@@ -6,6 +6,7 @@
  *
  *   node native/tools/probe-native-tiles.mjs --dir <rowceiling folder> [--files 45]
  *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347] [--window] [--rate]
+ *        [--ext parquet|csv|acmi] [--click-tiles]
  *
  * Reports per backend: the status line's text, time to the first tile and to the whole
  * pyramid, whether the legend shows, the picture (captureFrame, the viewport's own for
@@ -43,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
 
 const files = readdirSync(dir)
-  .filter((f) => f.endsWith('.parquet'))
+  .filter((f) => f.endsWith(`.${arg('ext', 'parquet')}`))
   .sort()
   .slice(0, count)
   .map((f) => resolve(dir, f));
@@ -136,6 +137,8 @@ async function run(backend) {
       const zone = document.querySelector('.dropzone');
       zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     });
+    // `--click-tiles`: a pick that fits is drawn from tiles only when asked (the Source panel's button).
+    if (process.argv.includes('--click-tiles')) await page.click('[data-testid="source-tiles"]', { timeout: 120_000 });
     const status = () => page.evaluate(() => document.querySelector('[data-testid="tile-heat-status"]')?.textContent ?? null);
     let firstAt = 0;
     let doneAt = 0;

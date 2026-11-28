@@ -17,6 +17,12 @@ impl Dict {
         Self::default()
     }
 
+    /// `labels` and `ids` as they are (each id below `labels.len()`).
+    pub fn with_parts(labels: Vec<String>, ids: Vec<u32>) -> Self {
+        let index = labels.iter().enumerate().map(|(i, l)| (l.clone(), i as u32)).collect();
+        Self { labels, ids, index }
+    }
+
     pub fn with_capacity(rows: usize) -> Self {
         Self { labels: Vec::new(), ids: Vec::with_capacity(rows), index: HashMap::new() }
     }

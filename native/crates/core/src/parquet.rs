@@ -57,7 +57,7 @@ pub enum Out {
 }
 
 impl Out {
-    fn new(kind: Kind, cap: usize) -> Self {
+    pub(crate) fn new(kind: Kind, cap: usize) -> Self {
         match kind {
             Kind::F32 => Out::F32(Vec::with_capacity(cap)),
             Kind::F64 => Out::F64(Vec::with_capacity(cap)),

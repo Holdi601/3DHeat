@@ -816,8 +816,9 @@ impl Core {
         }
         let mut files = Vec::new();
         for (p, member) in refs {
-            if !member.is_empty() || source::format_of(&p.to_string_lossy()) != Format::Parquet {
-                return Err(Unsupported("heat tiles of files other than plain Parquet".into()).into());
+            // Parquet by its row groups; CSV and ACMI read once whole (tiletable.rs). Not yet: members of a container.
+            if !member.is_empty() || source::format_of(&p.to_string_lossy()) == Format::Container {
+                return Err(Unsupported("heat tiles of a container's members".into()).into());
             }
             files.push(p);
         }
