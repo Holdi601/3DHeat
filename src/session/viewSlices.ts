@@ -25,6 +25,12 @@ import { useInspectStore } from '../state/inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
 import { shaped, type ClockValue, type ViewSlice } from './viewSync';
+import { useMatchSubset, type FitMode } from '../state/matchSubset';
+import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
+
+const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
+const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
+const BALANCES: MatchBalance[] = ['none', 'maps', 'modes'];
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
@@ -441,6 +447,26 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         const x = shaped({ step: p.step, routesActiveOnly: p.routesActiveOnly }, v);
         if (x.step !== p.step && !p.playing) p.setStep(Math.round(x.step));
         if (x.routesActiveOnly !== p.routesActiveOnly) usePlanStore.setState({ routesActiveOnly: x.routesActiveOnly });
+      },
+    },
+    {
+      // Which of a pick's matches load whole (`data/wholeMatches.ts`): members pick the same ones by name from their files.
+      key: 'matches',
+      deps: () => [useMatchSubset.getState().mode, useMatchSubset.getState().choice],
+      capture: () => ({ mode: useMatchSubset.getState().mode, choice: useMatchSubset.getState().choice }),
+      apply: (v) => {
+        const s = useMatchSubset.getState();
+        const x = shaped({ mode: s.mode, choice: s.choice }, v);
+        const c = x.choice;
+        const choice = {
+          ...c,
+          order: ORDERS.includes(c.order) ? c.order : s.choice.order,
+          balance: BALANCES.includes(c.balance) ? c.balance : s.choice.balance,
+          hand: Array.isArray(c.hand) ? c.hand.filter((h): h is string => typeof h === 'string') : s.choice.hand,
+          seed: Math.max(1, Math.floor(c.seed)) || 1,
+          count: Math.max(0, Math.floor(c.count)) || 0,
+        };
+        useMatchSubset.setState({ mode: FIT_MODES.includes(x.mode) ? x.mode : s.mode, choice });
       },
     },
     // ---------------------------------------------------------------- the clocks

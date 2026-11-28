@@ -144,6 +144,8 @@ export interface SelectionSize {
   /** Files whose count could not be read, e.g. empty or corrupt. */
   unreadable: string[];
   bytes: number;
+  /** Rows of each file, in the order given (an estimate where `exact` is false); what whole-match loads are sized by. */
+  perFile?: number[];
 }
 
 /**
@@ -160,11 +162,14 @@ export async function measureSelection(files: File[]): Promise<SelectionSize> {
   let exact = true;
   const unreadable: string[] = [];
   let bytes = 0;
+  const perFile: number[] = [];
 
   for (const file of files) {
+    const before = rows;
     bytes += file.size;
     if (file.size === 0) {
       unreadable.push(file.name);
+      perFile.push(0);
       continue;
     }
     try {
@@ -191,8 +196,9 @@ export async function measureSelection(files: File[]): Promise<SelectionSize> {
     } catch {
       unreadable.push(file.name);
     }
+    perFile.push(rows - before);
   }
-  return { rows, exact, unreadable, bytes };
+  return { rows, exact, unreadable, bytes, perFile };
 }
 
 /**

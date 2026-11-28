@@ -1695,6 +1695,121 @@ button.link:disabled {
   padding: 7px 18px;
 }
 
+/* Whole matches or every Nth row (ui/panels/WholeMatches.tsx), on the load card and in the data panel. */
+.load-card-whole,
+.whole-matches-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.load-card-whole > label,
+.whole-matches-ways > label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.load-card-whole > label.on,
+.whole-matches-ways > label.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.load-card-whole input[type='radio'],
+.whole-matches-ways input[type='radio'] {
+  margin-top: 2px;
+  flex: none;
+}
+
+.load-card-whole small,
+.whole-matches-ways .hint {
+  color: var(--text-dim);
+}
+
+.load-card-whole > .link {
+  align-self: flex-start;
+}
+
+.whole-tag {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--good);
+  color: var(--panel);
+  vertical-align: 1px;
+}
+
+.whole-matches-pick,
+.whole-matches-filter label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.whole-matches-filter {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.whole-matches-filter label > span {
+  min-width: 64px;
+}
+
+.whole-matches-filter input,
+.whole-matches-filter select {
+  flex: 1;
+  min-width: 0;
+}
+
+.whole-matches-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 4px 0;
+  contain: content;
+}
+
+.whole-matches-list > label {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.whole-matches-list > label.on {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.whole-matches-list .when,
+.whole-matches-list .size {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.whole-matches-list .what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The automatic level's chip (ui/panels/autoLevel.tsx), top middle under the quick bar. */
 .auto-level {
   position: absolute;

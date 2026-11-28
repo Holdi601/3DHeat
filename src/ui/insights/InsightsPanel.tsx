@@ -38,6 +38,7 @@ import { NoteBadge } from '../notes/NoteBadge';
 import { insertBlock, noteAbout } from '../notes/actions';
 import { insightAnchor, insightBlock } from '../notes/from';
 import './insights.css';
+import { SubsetNote } from '../panels/WholeMatches';
 
 type Tab = 'findings' | 'debrief' | 'caster' | 'maneuvers';
 const NONE: Insight[] = [];
@@ -54,6 +55,7 @@ export function InsightsPanel() {
   if (!dataset) return null;
   return (
     <Section title={t('insights.title')}>
+      <SubsetNote />
       <Segmented
         value={tab}
         onChange={setTab}

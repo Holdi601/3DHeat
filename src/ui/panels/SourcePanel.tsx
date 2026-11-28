@@ -47,14 +47,27 @@ import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
 import { downloadSession } from '../../session/sessionFile';
 import { SessionOpenReport } from '../session/SessionPanel';
 import { useEngine } from '../EngineContext';
-import { setPendingLoad } from '../../state/pendingLoad';
+import { setPendingLoad, type PendingWhole } from '../../state/pendingLoad';
 import { pickIdentity, type PickIdentity } from '../../data/pickIdentity';
 import { noteWantedLevel } from './autoLevel';
 import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
 import { WINDOW_MAX_ROWS } from '../../render/heatTiles/rowWindow';
+import { effectiveGpuBudget } from '../../render/budget';
+import { chosenMatches, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
+import { dataKey, useMatchSubset } from '../../state/matchSubset';
+import { SubsetLoadedLine, WholeMatchesField } from './WholeMatches';
+import { reveal } from '../shell/commands';
 
 const NO_COLUMNS: string[] = [];
+
+/** Of the files as picked, those of `matches`: their containers, tables and the documents beside them. */
+function besideOf(chosen: readonly PickedFile[], matches: readonly MatchUnit[]): File[] {
+  const mine = new Set<File>();
+  const ids = matches.map((u) => u.id);
+  for (const u of matches) for (const t of u.tables) mine.add(memberOf(t.file)?.container ?? t.file);
+  return chosen.map((p) => p.file).filter((f) => mine.has(f) || ids.some((id) => f.name === id || f.name.startsWith(`${id}.`)));
+}
 
 const delimiterOptions = (): Array<{ value: string; label: string }> => [
   { value: ',', label: t('heat.sourcePanel.delimiter.comma') },
@@ -128,6 +141,11 @@ export function SourcePanel() {
   /** Tiles were started for this pick once: not again by themselves after Stop. */
   const autoTiled = useRef(false);
 
+  /** The files as picked (containers, match documents), for the match documents of the matches loaded. */
+  const chosenRef = useRef<PickedFile[]>([]);
+  /** The match documents were last read for some of the matches only. */
+  const besideSubset = useRef(false);
+
   const patch = (p: Partial<ColumnMapping>) =>
     setMapping((m) => (m ? { ...m, ...p } : m));
 
@@ -135,6 +153,8 @@ export function SourcePanel() {
     async (chosen: PickedFile[], delimiter?: string) => {
       // A `.3dheat` container stands for its match's table (docs/container.md).
       const { files: raw, failed } = await expandContainers(chosen);
+      chosenRef.current = chosen;
+      besideSubset.current = false;
       // The battles' match documents and objectives with them, for the match tab and the level.
       void loadMatchesBeside(chosen.map((f) => f.file));
       // The suspicious-play check reads the matches' view sidecars from these.
@@ -164,6 +184,7 @@ export function SourcePanel() {
       setPlan(null);
       setStride(1);
       setStrideTouched(false);
+      useMatchSubset.getState().setMode('auto');
       if (accepted.length === 0) {
         setLoad({ error: bad.length ? t('heat.sourcePanel.noLoadable') : null });
         return;
@@ -262,17 +283,21 @@ export function SourcePanel() {
       rowFilter: mapping.rowFilter ?? [],
     });
     const filtering = activeClauses(mapping.rowFilter).length > 0;
+    // Some of the matches, whole: their tables only, every row of them.
+    const some = chosen && chosen.length < units.length ? chosen : null;
+    const files = loadPicked.map((p) => p.file);
+    if (!files.length) return;
     try {
       const ds = await loader.ingest(
-        picked.map((p) => p.file),
+        files,
         mapping,
         preview.columns,
         describeSelection(picked),
-        stride,
+        loadStride,
         // Exact for Parquet, estimated for CSV; either way it lets the builder
         // allocate once instead of growing. Under a pre-filter only a count over
         // every file is exact enough: an estimate would read as a short load.
-        filtering ? (plan?.exact ? plan.rows : 0) : (size?.rows ?? 0),
+        filtering ? (plan?.exact && !chosen ? plan.rows : 0) : chosen ? chosenRows : (size?.rows ?? 0),
         onProgress,
       );
       // The unit index a few milliseconds a frame, before the first render would build it all at once.
@@ -283,7 +308,28 @@ export function SourcePanel() {
       setTiledPick(false);
       setDataset(ds);
       // What the data is, by content, for the session and its file.
-      noteDataFiles(picked.map((p) => p.file));
+      noteDataFiles(files);
+      // The match documents of the matches loaded: the match tab and what sums matches up count those.
+      if (some) {
+        besideSubset.current = true;
+        void loadMatchesBeside(besideOf(chosenRef.current, some));
+      } else if (besideSubset.current) {
+        besideSubset.current = false;
+        void loadMatchesBeside(chosenRef.current.map((p) => p.file));
+      }
+      useMatchSubset.setState({
+        loaded: some
+          ? {
+              loaded: some.length,
+              total: units.length,
+              ids: some.map((u) => u.id),
+              order: choice.order,
+              fitAtLoad: maxFit,
+              allFiles: chosenRef.current.map((p) => p.file).filter((f) => !/\.(match\.json|objectives\.parquet)$/i.test(f.name)),
+              key: dataKey(ds),
+            }
+          : null,
+      });
       // Recordings the load started together (`recordingsAligned`) are watched together, not the busiest alone.
       if (ds.recordingsAligned) useStore.getState().patchTeam({ session: -1 });
       setLoad({ active: false, label: '', fraction: null, rowsSoFar: ds.count, error: null });
@@ -336,15 +382,7 @@ export function SourcePanel() {
   const totalRows = size?.rows ?? 0;
   // What the pre-filter is expected to keep, which is what a stride then thins.
   const keptRows = mapping && activeClauses(mapping.rowFilter).length > 0 && plan ? plan.rows : totalRows;
-  const loadRows = Math.floor(keptRows / Math.max(1, stride));
-  // The file count matters to the estimate: merging more than one adds a
-  // `Source file` column, four bytes a row that no mapping mentions.
-  const footprint = mapping ? estimateFootprint(mapping, loadRows, picked.length, plan ? plan.labels / Math.max(1, stride) : 0) : null;
-  const loadCore = footprint ? coreFit(footprint.rows) : null;
-  const fit = footprint ? checkFit(footprint, budgets, loadCore) : null;
-  // A core-built load's memory, as the panel shows it: the core's rows and the page's copy, against the machine.
-  const native = footprint && loadCore && budgets.ramCore ? coreFootprint(footprint, budgets, loadCore) : null;
-  // Full-size fit, so the panel can propose a stride before one is chosen.
+  // Full-size fit, so the panel can propose a stride (or whole matches) before one is chosen.
   const fullFootprint = mapping && keptRows > 0 ? estimateFootprint(mapping, keptRows, picked.length, plan?.labels ?? 0) : null;
   const fullCore = fullFootprint ? coreFit(fullFootprint.rows) : null;
   const fullFit = fullFootprint ? checkFit(fullFootprint, budgets, fullCore) : null;
@@ -355,10 +393,54 @@ export function SourcePanel() {
     : fullFootprint
       ? Math.max(0, fullFootprint.peakBytes - budgets.ram)
       : 0;
+
+  // Whole matches (`data/wholeMatches.ts`): some of the matches with every row, rather than every Nth row of all.
+  const fitMode = useMatchSubset((s) => s.mode);
+  const choice = useMatchSubset((s) => s.choice);
+  const units = useMemo(() => (size ? matchUnits(picked, size.perFile, size.rows) : []), [picked, size]);
+  const ordered = useMemo(() => orderMatches(units, choice), [units, choice]);
+  const strideNeeded = fullFit?.verdict === 'too-big';
+  // A pre-filter keeps about the same share of each match.
+  const keepShare = totalRows > 0 ? keptRows / totalRows : 1;
+  /** Whether matches of `rows` rows in `tables` tables fit: the same check, and budget, as everything else here. */
+  const wholeFits = (rows: number, tables: number): boolean => {
+    if (!mapping || rows <= 0) return rows <= 0;
+    const r = Math.floor(rows * keepShare);
+    const fp = estimateFootprint(mapping, r, tables, plan ? (plan.labels * r) / Math.max(1, keptRows) : 0);
+    return checkFit(fp, budgets, coreFit(r)).verdict !== 'too-big';
+  };
+  const wholeOffered = units.length > 1 && !!mapping;
+  const maxFit = wholeOffered ? wholeMatchesThatFit(ordered, wholeFits) : 0;
+  const wholeOn = wholeOffered && (fitMode === 'whole' || (fitMode === 'auto' && strideNeeded && maxFit > 0));
+  const chosen: MatchUnit[] | null = wholeOn ? chosenMatches(ordered, choice, maxFit) : null;
+  // Picking by hand starts from what newest first would load.
+  const suggest =
+    wholeOn && choice.order === 'hand'
+      ? (() => {
+          const newest = orderMatches(units, { ...choice, order: 'newest', balance: 'none' });
+          return newest.slice(0, wholeMatchesThatFit(newest, wholeFits)).map((u) => u.id);
+        })()
+      : [];
+  const loadPicked = chosen ? chosen.flatMap((u) => u.tables) : picked;
+  const chosenRows = chosen ? chosen.reduce((n, u) => n + u.rows, 0) : totalRows;
+  // Whole matches are loaded whole: no stride.
+  const loadStride = chosen ? 1 : stride;
+  const loadRows = Math.floor((chosen ? chosenRows * keepShare : keptRows) / Math.max(1, loadStride));
+  // The file count matters to the estimate: merging more than one adds a
+  // `Source file` column, four bytes a row that no mapping mentions.
+  const footprint = mapping ? estimateFootprint(mapping, loadRows, loadPicked.length, plan ? (plan.labels * loadRows) / Math.max(1, keptRows) : 0) : null;
+  const loadCore = footprint ? coreFit(footprint.rows) : null;
+  const fit = footprint ? checkFit(footprint, budgets, loadCore) : null;
+  // A core-built load's memory, as the panel shows it: the core's rows and the page's copy, against the machine.
+  const native = footprint && loadCore && budgets.ramCore ? coreFootprint(footprint, budgets, loadCore) : null;
+  // What all of it needs against what it may take, as the whole-matches choice says it.
+  const gpuBound = fullFit?.limitedBy === 'gpu';
+  const allNeed = !fullFootprint ? 0 : gpuBound ? fullFootprint.gpuBytes : fullNative ? fullNative.coreBytes + fullNative.pageBytes : fullFootprint.peakBytes;
+  const allBudget = gpuBound ? effectiveGpuBudget(budgets.gpu, budgets.gpuCeiling ?? budgets.gpuMax, budgets.gpuLive) : fullNative ? fullNative.budget : budgets.ram;
   // The rows a parse reads are every row, a stride thins them only afterwards; the kept columns are what each costs.
-  const loadSeconds = mapping ? estimateLoadSeconds(keptRows, 6 + mapping.extra.length, Math.min(budgets.cpu, picked.length)) : 0;
+  const loadSeconds = mapping ? estimateLoadSeconds(chosen ? Math.floor(chosenRows * keepShare) : keptRows, 6 + mapping.extra.length, Math.min(budgets.cpu, loadPicked.length)) : 0;
   // Not before the load plan has settled what the load reads (`LoadPlanResult.ready`).
-  const canLoad = !!validation?.ok && !loadActive && fit?.verdict !== 'too-big' && !!plan?.ready;
+  const canLoad = !!validation?.ok && !loadActive && fit?.verdict !== 'too-big' && !!plan?.ready && loadPicked.length > 0;
   /**
    * Whether the columns want a look before loading: no reading instructions came
    * with the files, or the guess left something to check. Only then is the
@@ -408,10 +490,27 @@ export function SourcePanel() {
   useEffect(() => {
     if (!tileHeatOn) setTiledPick(false);
   }, [tileHeatOn]);
+  // The load card's part of whole matches: offered when everything would need a stride, or chosen.
+  const wholeCard: PendingWhole | null =
+    wholeOffered && size && (strideNeeded || wholeOn)
+      ? {
+          on: wholeOn,
+          recommended: strideNeeded && (choice.order === 'hand' ? suggest.length : maxFit) > 0,
+          count: chosen?.length ?? 0,
+          total: units.length,
+          fit: choice.order === 'hand' && wholeOn ? suggest.length : maxFit,
+          need: allNeed,
+          budget: allBudget,
+          stride: Math.max(1, fullFit?.suggestedStride ?? 1),
+          order: choice.order,
+        }
+      : null;
+  const wholeKey = wholeCard ? JSON.stringify(wholeCard) : '';
   const pickName = picked.length ? describeSelection(picked) : '';
   const pickBytes = picked.length ? totalBytes(picked) : 0;
   useEffect(() => {
-    if (!picked.length || loadedPick || tiledPick) {
+    // Drawn from tiles, the card stays while whole matches would load the matches' every row.
+    if (!picked.length || loadedPick || (tiledPick && !wholeOn)) {
       setPendingLoad(null);
       return;
     }
@@ -428,14 +527,15 @@ export function SourcePanel() {
         // Still reading until the load plan has looked at every column.
         columns: columnsState === 'bad' || plan?.ready ? columnsState : null,
         verdict: fit?.verdict ?? null,
-        stride,
+        stride: loadStride,
+        whole: wholeCard,
         seconds: size ? loadSeconds : null,
         canLoad,
       },
       () => goRef.current(),
       () => dismissRef.current(),
     );
-  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, stride, canLoad]);
+  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, loadStride, wholeKey, canLoad]);
   // The card goes with the panel's pick.
   useEffect(() => () => setPendingLoad(null), []);
   useEffect(() => {
@@ -453,11 +553,48 @@ export function SourcePanel() {
     if (!strideTouched) setStride(Math.max(1, suggested));
   }, [suggested, strideTouched]);
 
+  // A new pick: a choice of matches that leaves none of its matches is put back (a filter, a hand-picked list).
+  useEffect(() => {
+    if (!units.length) return;
+    const c = useMatchSubset.getState().choice;
+    if (!units.some((u) => passesFilter(u, c.filter))) useMatchSubset.getState().patchChoice({ filter: NO_FILTER });
+    if (c.order === 'hand' && c.hand.length && !units.some((u) => c.hand.includes(u.id))) useMatchSubset.getState().patchChoice({ order: 'newest', hand: [] });
+  }, [units]);
+
+  // Once some matches are loaded: how many fit now (memory freed, a budget raised), and a way to choose again.
+  const [goSoon, setGoSoon] = useState(0);
+  useEffect(() => {
+    useMatchSubset.setState({
+      offer: wholeOffered
+        ? {
+            fit: maxFit,
+            loadMore: () => {
+              useMatchSubset.getState().patchChoice({ count: 0 });
+              useMatchSubset.getState().setMode('whole');
+              setGoSoon((n) => n + 1);
+            },
+            change: () => {
+              useMatchSubset.getState().setMode('whole');
+              void reveal({ path: ['heat.sourcePanel.title'] }).then(() =>
+                document.querySelector<HTMLElement>('[data-testid="whole-matches"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+              );
+            },
+          }
+        : null,
+    });
+  }, [wholeOffered, maxFit]);
+  useEffect(() => {
+    if (goSoon && canLoad) void doLoad();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goSoon]);
+  useEffect(() => () => useMatchSubset.setState({ offer: null }), []);
+
   return (
     <>
       <Section title={t('heat.sourcePanel.title')} defaultOpen>
         {/* What is loaded first, then the ways to open data: real data is the first step. */}
         <DatasetSummary />
+        <SubsetLoadedLine />
         <div className="row wrap">
           {/* Not the primary button: over an empty view the start screen's Open files is, and after a pick Load is. */}
           <button onClick={() => void pick(false, true)}>
@@ -600,6 +737,7 @@ export function SourcePanel() {
               </div>
             ))}
 
+            {!chosen && (
             <div className="row">
               <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>{t('heat.sourcePanel.strideBefore')}</span>
               <input
@@ -611,12 +749,15 @@ export function SourcePanel() {
                 onChange={(e) => {
                   setStrideTouched(true);
                   setStride(Math.max(1, Math.floor(Number(e.target.value) || 1)));
+                  // A stride typed in is the choice of thinning every match.
+                  if (wholeOffered) useMatchSubset.getState().setMode('stride');
                 }}
               />
               <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
                 {stride === 1 ? t('heat.sourcePanel.strideAll') : t('heat.sourcePanel.strideAfter')}
               </span>
             </div>
+            )}
 
             <div className="hint">
               {t('heat.sourcePanel.budget', {
@@ -626,6 +767,20 @@ export function SourcePanel() {
               })}
             </div>
           </div>
+        )}
+
+        {wholeOffered && size && (
+          <WholeMatchesField
+            units={units}
+            ordered={ordered}
+            chosen={chosen}
+            maxFit={maxFit}
+            strideNeeded={strideNeeded}
+            stride={Math.max(1, fullFit?.suggestedStride ?? 1)}
+            need={allNeed}
+            budget={allBudget}
+            suggest={suggest}
+          />
         )}
 
         {canTile && !tiledPick && (
@@ -641,7 +796,9 @@ export function SourcePanel() {
           <button className="primary" disabled={!canLoad} onClick={doLoad}>
             {fit?.verdict === 'too-big'
               ? t('heat.sourcePanel.tooLarge')
-              : stride > 1
+              : chosen
+                ? t('wholeMatches.loadButton', { count: chosen.length })
+                : stride > 1
                 ? t('heat.sourcePanel.loadStride', { count: picked.length, stride: num(stride, 0) })
                 : t('heat.sourcePanel.load', { count: picked.length })}
           </button>

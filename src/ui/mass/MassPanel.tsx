@@ -18,6 +18,7 @@ import { useSort, useSorted, type SortOption } from '../sort/useSort';
 import '../compare/compare.css';
 import '../breakdown/breakdown.css';
 import './mass.css';
+import { MassSubsetNote } from '../panels/WholeMatches';
 
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d));
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : `${num(v * 100, 0)}%`);
@@ -45,6 +46,7 @@ export function MassPanel() {
   return (
     <Section title={t('mass.title')}>
       <div className="hint">{t('mass.hint')}</div>
+      <MassSubsetNote />
       <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
         <button onClick={() => folder.current?.click()}>{t('mass.folder')}</button>
         <button onClick={() => filesIn.current?.click()}>{t('mass.files')}</button>

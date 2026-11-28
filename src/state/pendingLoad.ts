@@ -32,9 +32,29 @@ export interface PendingLoad {
   verdict: 'fits' | 'tight' | 'too-big' | null;
   /** One row in `stride` is read. */
   stride: number;
+  /** Whole matches (`data/wholeMatches.ts`): some matches with every row, instead of a stride; null when not on offer. */
+  whole?: PendingWhole | null;
   /** The load's projected time (`estimateLoadSeconds`); null until the rows are counted. */
   seconds: number | null;
   canLoad: boolean;
+}
+
+export interface PendingWhole {
+  /** Whole matches are what Load loads (else every `stride`th row of all). */
+  on: boolean;
+  /** Everything would need a stride, and at least one whole match fits. */
+  recommended: boolean;
+  /** Matches Load loads while `on`. */
+  count: number;
+  total: number;
+  /** Matches that fit whole, in the order chosen. */
+  fit: number;
+  /** Bytes all of it needs, and the budget it is held to. */
+  need: number;
+  budget: number;
+  /** The stride all of it would need. */
+  stride: number;
+  order: 'newest' | 'oldest' | 'random' | 'hand';
 }
 
 interface PendingState {

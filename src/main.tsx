@@ -40,6 +40,7 @@ if (import.meta.env.DEV) {
       'insights/store': () => import('./insights/store'),
       'insights/highlight': () => import('./insights/highlight'),
       'volumes/store': () => import('./volumes/store'),
+      'state/matchSubset': () => import('./state/matchSubset'),
       'volumes/scope': () => import('./volumes/scope'),
       'state/replayStore': () => import('./state/replayStore'),
       'ui/replay/engagements': () => import('./ui/replay/engagements'),

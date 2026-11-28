@@ -16,6 +16,7 @@ import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useContourPrefs } from '../../render/volumeContours';
 import { VolumeCharts } from '../signs/VolumeCharts';
+import { SubsetNote } from './WholeMatches';
 
 /** The lines where the volumes cut the level (render/volumeContours.ts): on or off, and how wide. */
 function ContourControls() {
@@ -412,6 +413,7 @@ function StatsView({ s }: { s: VolumeStats; stats: StatsResult }) {
           })}
         />
       )}
+      {s.win && s.win.played > 0 && <SubsetNote />}
       <Line label={t('volumes.stats.peak')} value={t('volumes.stats.density', { v: dec(s.peakDensity), cell: dec(s.cellSize) })} />
       <Line label={t('volumes.stats.mean')} value={dec(s.meanDensity)} />
       {s.volume !== null && <Line label={t('volumes.stats.size')} value={t('volumes.stats.sizeValue', { v: dec(s.volume), a: dec(s.footprint ?? 0) })} />}

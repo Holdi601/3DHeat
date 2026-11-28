@@ -56,10 +56,22 @@ Three constraints are compared ([`checkFit`](https://github.com/Holdi601/3DHeat/
 
 The worst of the three ratios decides: up to 70% *fits*, up to 100% *tight* (it should load, but expect it to be slow), above *won't fit*. When it will not fit, the panel names the binding constraint and suggests:
 
+- when the pick holds more than one match: [loading some matches whole](#whole-matches), the recommended choice;
 - loading every *N*th row, with *N* = ⌈rows / rows that fit⌉, pre-filled in the stride box;
 - dropping filter columns, unmapping the time column (which removes the sort and its ceiling, at the cost of the timeline), or raising the budget.
 
 When the budget itself is not a fact about the hardware - the browser capped the RAM figure, the default was held down by what is free right now, or the GPU figure is a guess - the message says so, so you do not reach for a stride you do not need.
+
+### Whole matches
+
+When the pick holds several matches (several tables, or `.3dheat` containers) and loading all of them would need a stride, the load card and **Matches to load** in the Source panel recommend loading **some matches complete** instead: *"Your 120 matches need 28 GB, but there is room for 12 GB. 52 whole matches fit."* The two choices keep different things:
+
+- **Some matches, complete** keeps every row of each match it loads - replays, single fights, who was where - and leaves the other matches out.
+- **All matches, 1 row in N** keeps every match but thins each one; the heat looks about the same, single moments get lost.
+
+How many fit is worked out with the same fit check and the same budget as the stride ([`wholeMatches.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/wholeMatches.ts)): each match's rows come from the Parquet footers, its map, mode, start time and players from its container's manifest (or the date in its file name), nothing is loaded to decide. A native-app load is judged against the machine's memory, a browser load against the tab's. Which matches: **Newest first** (the default), **Oldest first**, a **Random sample** (numbered: the same number picks the same matches; *Another sample* draws a new one) or **Pick by hand** (a list with date, map and rows, starting from the newest that fit). *How many* defaults to as many as fit. **Only matches that…** narrows the pick by map, mode, a date range, a player's name or part of the file name, and **Spread evenly across maps / modes** takes the matches in turns from each map or mode, so any number of them is balanced. A pre-filter, a dropped column or a stride typed into the box still work as before; typing a stride chooses thinning.
+
+Once loaded, the Source panel says *52 of 120 matches loaded*, with **Choose other matches** and, when more fit later (memory freed in the native app, a raised budget), **N fit now: load them**. Insights, the win rate of volumes and the other panels that sum matches up say they count only the matches loaded; mass analysis, which reads match summaries, offers to read all of them. In a session the host's choice of matches (way, order, sample, filter, hand-picked list) is part of the view sync: members pick the same matches by name from their own files.
 
 ### Decimation
 
@@ -109,9 +121,10 @@ From cheapest to most drastic:
 1. **A pre-filter.** Keep only the rows you need (for example kills and deaths) while reading; the rest never take memory. See [Pre-filter and column costs](pre-filter-and-column-costs.md).
 2. **Columns read later.** A column marked *later* stays in the files until a filter or panel needs it and costs nothing at load; see [Read later: columns on demand](pre-filter-and-column-costs.md#read-later-columns-on-demand).
 3. **Fewer filter columns.** Each is 4 bytes a row and a decode pass; a text column also costs its distinct strings. **Columns and what they cost** lists them, cheapest to lose first.
-4. **A stride.** Every *N*th row.
-5. **No time column.** No sort, no sort ceiling, no 4-8 bytes a row of time and lifetime - and no timeline.
-6. **Raise the budgets**, when you know the memory is there.
+4. **Whole matches.** Some of the matches, every row of each; see [Whole matches](#whole-matches).
+5. **A stride.** Every *N*th row of every match.
+6. **No time column.** No sort, no sort ceiling, no 4-8 bytes a row of time and lifetime - and no timeline.
+7. **Raise the budgets**, when you know the memory is there.
 
 At render time, large datasets are handled by sampling and progressive accumulation rather than by reducing the data; see [Sampling and budgets](sampling-and-budgets.md).
 

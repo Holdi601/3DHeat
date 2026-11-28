@@ -13,9 +13,52 @@ import { loader } from '../../data/loader';
 import { formatBytes, formatDuration } from '../../data/memory';
 import { formatCount } from '../../data/synth';
 import { int, t, useLang } from '../../i18n';
-import { usePendingLoad } from '../../state/pendingLoad';
+import { usePendingLoad, type PendingWhole } from '../../state/pendingLoad';
+import { useMatchSubset } from '../../state/matchSubset';
 import { useStore } from '../../state/store';
 import { reveal } from '../shell/commands';
+
+/** The data panel's choice of matches, opened and in view. */
+function showMatches(): void {
+  void reveal({ path: ['heat.sourcePanel.title'] }).then(() =>
+    document.querySelector<HTMLElement>('[data-testid="whole-matches"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+  );
+}
+
+/**
+ * Too big for memory: load some matches whole (recommended), or every match
+ * thinned. Said in plain words, as the two keep different things.
+ */
+function WholeChoice({ whole }: { whole: PendingWhole }) {
+  const setMode = useMatchSubset((s) => s.setMode);
+  return (
+    <div className="load-card-whole" role="radiogroup" aria-label={t('wholeMatches.how')} data-testid="load-card-whole">
+      {whole.recommended && (
+        <div className="hint">{t('wholeMatches.tooBig', { total: whole.total, need: formatBytes(whole.need), budget: formatBytes(whole.budget), fit: whole.fit })}</div>
+      )}
+      <label className={whole.on ? 'on' : ''}>
+        <input type="radio" name="load-card-whole" checked={whole.on} disabled={whole.fit === 0 && !whole.on} onChange={() => setMode('whole')} data-testid="load-card-whole-on" />
+        <span>
+          <b>{t('wholeMatches.card.whole', { count: whole.on ? whole.count : whole.fit })}</b>
+          {whole.recommended && <span className="whole-tag">{t('wholeMatches.recommended')}</span>}
+          <br />
+          <small>{t('wholeMatches.card.wholeHint', { order: t(`wholeMatches.order.${whole.order}`), left: Math.max(0, whole.total - (whole.on ? whole.count : whole.fit)) })}</small>
+        </span>
+      </label>
+      <label className={!whole.on ? 'on' : ''}>
+        <input type="radio" name="load-card-whole" checked={!whole.on} onChange={() => setMode('stride')} data-testid="load-card-whole-off" />
+        <span>
+          <b>{whole.stride > 1 ? t('wholeMatches.card.stride', { total: whole.total, stride: int(whole.stride) }) : t('wholeMatches.way.all', { total: whole.total })}</b>
+          <br />
+          <small>{whole.stride > 1 ? t('wholeMatches.way.strideHint') : t('wholeMatches.way.allHint')}</small>
+        </span>
+      </label>
+      <button type="button" className="link" onClick={showMatches}>
+        {t('wholeMatches.card.choose')}
+      </button>
+    </div>
+  );
+}
 
 /** The Source panel's column mapping, opened and in view: under Advanced when the columns were found. */
 function showMapping(columns: 'ok' | 'unsure' | 'bad' | null): void {
@@ -81,14 +124,16 @@ export function LoadCard() {
                     ? t('app.loadCard.tight')
                     : t('app.loadCard.tooBig')}
                 {pending.stride > 1 ? ` ${t('app.loadCard.stride', { stride: int(pending.stride) })}` : ''}
+                {pending.whole?.on ? ` ${t('wholeMatches.card.wholeShort', { count: pending.whole.count, total: pending.whole.total })}` : ''}
                 {pending.seconds !== null && pending.verdict !== 'too-big' ? ` · ${t('app.loadCard.about', { duration: formatDuration(pending.seconds) })}` : ''}
               </li>
             )}
           </ul>
+          {pending.whole && <WholeChoice whole={pending.whole} />}
           {error && <div className="err">{error}</div>}
           <div className="load-card-actions">
             <button type="button" className="primary" data-testid="load-card-go" disabled={!pending.canLoad} onClick={() => go?.()}>
-              {t('app.loadCard.load')}
+              {pending.whole?.on ? t('wholeMatches.loadButton', { count: pending.whole.count }) : t('app.loadCard.load')}
             </button>
             <button type="button" className="link" onClick={() => showMapping(pending.columns)}>
               {t('app.loadCard.advanced')}
