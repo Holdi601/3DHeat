@@ -333,6 +333,12 @@ const EXPOSURE_SAMPLES = 40_000;
 const AUTO_EXPOSE_AFTER_FRAMES = 8;
 /** Frames the first meter waits past `AUTO_EXPOSE_AFTER_FRAMES` for the field to hold every row, at most. */
 const AUTO_EXPOSE_WAIT_FRAMES = 60;
+/**
+ * Frames the follower's reading waits at rest for the field to hold every row, at most: longer than the
+ * first meter's (it glides from an exposure already metered), as wedges with a small sprite cap took more
+ * than a second to settle on one backend and not the other (directions: 4815 vs 5279).
+ */
+const FOLLOW_WAIT_FRAMES = 240;
 /** Milliseconds a frame spends counting the difference's sides (`updateSideCounts`). */
 const SIDE_COUNT_MS = 2;
 
@@ -488,7 +494,7 @@ export class Engine {
   private autoExposePending = 0;
   /** Frames the pending meter has waited for the field to hold every row (`AUTO_EXPOSE_WAIT_FRAMES`). */
   private autoExposeWaited = 0;
-  /** The follower's reading due, held until the field holds every row (`AUTO_EXPOSE_WAIT_FRAMES` at most). */
+  /** The follower's reading due, held until the field holds every row (`FOLLOW_WAIT_FRAMES` at most). */
   private followDue: number | null = null;
   private followWaited = 0;
   /** Auto-exposures metered so far (probes wait for the first after a load). */
@@ -5028,7 +5034,7 @@ export class Engine {
     // As the first meter: once the field at rest holds every row, or a second on at most (a field
     // of part of them metered differently per GPU - the directions case 6027 on the web, 4805 natively).
     if (this.followDue !== null && !this.followMetering && this.autoExposePending === 0) {
-      if (this.accumFrames >= convergeFrames || this.followWaited++ >= AUTO_EXPOSE_WAIT_FRAMES) {
+      if (this.accumFrames >= convergeFrames || this.followWaited++ >= FOLLOW_WAIT_FRAMES) {
         const g = this.followDue;
         this.followDue = null;
         void this.followExposure(g);
