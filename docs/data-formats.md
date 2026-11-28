@@ -130,6 +130,17 @@ Not every source writes `won` per row. The viewer works it out on load, for any 
 
 The derived columns are called `won` and `matchWon` and behave exactly like ones the file wrote: the **Round result** and **Match result** filters, the win-rate map, **Won vs lost** in the [difference split](difference.md), the breakdown, the [Versus panel](compare-groups.md), the replay's event list and the [mass analysis](mass-analysis.md) all read them.
 
+## Map side columns
+
+A converter may write each row's side of the map, so a team keeps one number on one side of a map in every tool:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `mapSide` | whole number | `1` or `2`: the side of the map the row's team plays in this match (or this round, where the table has a round column); `0` where it has no side |
+| `mapSideFrom` | text | `spawn` (worked out from where the two teams' units first appear), `declared` (stated by the team itself: defence, blue, CT, Radiant `1`; attack, red, T, Dire `2`), `unknown` (`mapSide` 0) |
+
+The team column stays as the game gave it. The viewer loads both columns always and lines teams up by them ([Teams list](teams-list.md#number-teams-by-map-side)). The rule, the same in every converter: [Map side](map-side.md).
+
 ## The `heat3d` hints
 
 A Parquet file can carry its own reading instructions in its footer's key/value metadata, under the key **`heat3d`**, as a JSON object ([`MappingHints`](https://github.com/Holdi601/3DHeat/blob/main/src/data/automap.ts)). The viewer applies them over its own guesses when the file is the first of a selection; every entry is optional and every result is still shown and editable in the [Column mapping](column-mapping.md#the-heat3d-hints-in-a-parquet-footer) panel. Anything that does not parse as a JSON object is ignored.

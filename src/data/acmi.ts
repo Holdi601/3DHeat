@@ -386,8 +386,17 @@ export function parseAcmi(text: string, name = 'recording'): AcmiTable {
   }
   const recording = new Array<string>(n).fill(title);
   const flat = hasUV ? ['U', 'V'] : [];
-  const columns = ['Time', 'X', 'Y', 'Altitude', 'Object', 'Coalition', 'Heading', 'Pitch', 'Roll', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Latitude', 'Longitude', 'Recording', 'EventObjects', 'RecordingInfo', ...flat, ...extraKeys, ...textExtra];
-  const data: (Float64Array | string[])[] = [TIME, X, Y, ALT, strCols.Object, strCols.Coalition, HEAD, PITCH, ROLL, strCols.Type, strCols.Name, strCols.Pilot, strCols.Group, strCols.Country, strCols.Color, strCols.Event, LAT, LON, recording, strCols.EventObjects, strCols.RecordingInfo, ...(hasUV ? [U, V] : []), ...extraKeys.map((_, j) => extra[j]), ...textCols];
+  // Each row's map side, declared by its coalition's colour (docs/map-side.md; tools/acmi-to-parquet.mjs the same).
+  const sideOf = (c: string) => (/^blue$/i.test(c) ? 1 : /^red$/i.test(c) ? 2 : 0);
+  const mapSide = new Float64Array(n);
+  const mapSideFrom = new Array<string>(n);
+  for (let i = 0; i < n; i++) {
+    mapSide[i] = sideOf((strCols.Color[i] || strCols.Coalition[i] || '').trim());
+    mapSideFrom[i] = mapSide[i] ? 'declared' : 'unknown';
+  }
+  const own = extraKeys.includes('mapSide') || textExtra.includes('mapSideFrom') ? [] : ['mapSide', 'mapSideFrom'];
+  const columns = ['Time', 'X', 'Y', 'Altitude', 'Object', 'Coalition', 'Heading', 'Pitch', 'Roll', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Latitude', 'Longitude', 'Recording', 'EventObjects', 'RecordingInfo', ...flat, ...extraKeys, ...textExtra, ...own];
+  const data: (Float64Array | string[])[] = [TIME, X, Y, ALT, strCols.Object, strCols.Coalition, HEAD, PITCH, ROLL, strCols.Type, strCols.Name, strCols.Pilot, strCols.Group, strCols.Country, strCols.Color, strCols.Event, LAT, LON, recording, strCols.EventObjects, strCols.RecordingInfo, ...(hasUV ? [U, V] : []), ...extraKeys.map((_, j) => extra[j]), ...textCols, ...(own.length ? [mapSide, mapSideFrom] : [])];
   return {
     columns,
     data,

@@ -166,6 +166,11 @@ export function factorColumns(columns: readonly string[], constant: readonly str
   );
 }
 
+/** A converter's map side of each row (`data/teamSides.ts` lines teams up by it): loaded always, one value throughout or not. */
+export function mapSideColumns(columns: readonly string[]): string[] {
+  return columns.filter((c) => c === 'mapSide' || c === 'mapSideFrom');
+}
+
 /** Lay a file's hints over a guessed mapping. Names that are not columns of the file are ignored. */
 export function applyHints(
   mapping: ColumnMapping,
@@ -192,6 +197,7 @@ export function applyHints(
     for (const c of costColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     // And the breakdown's factor and result columns (factorColumns).
     for (const c of factorColumns(columns, constant)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
+    for (const c of mapSideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     out.extraNumeric = {};
     for (const c of out.extra) out.extraNumeric[c] = !!numeric[columns.indexOf(c)];
   } else {
@@ -646,6 +652,12 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
   // The breakdown's factors and results, past the handful too.
   for (const c of factorColumns(columns, input.constant)) {
     if (used.has(c) || noise.has(c) || mapping.extra.includes(c)) continue;
+    mapping.extra.push(c);
+    mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+  }
+  // A converter's map side of each row, which lines the teams up.
+  for (const c of mapSideColumns(columns)) {
+    if (used.has(c) || mapping.extra.includes(c)) continue;
     mapping.extra.push(c);
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
   }

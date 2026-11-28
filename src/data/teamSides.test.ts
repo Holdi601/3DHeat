@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Dataset } from '../state/types';
-import { applySideTable, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
+import type { AttributeColumn, Dataset } from '../state/types';
+import fixture from './fixtures/mapSides.json';
+import { applySideTable, axisOf, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -110,7 +111,7 @@ describe('team sides', () => {
     d.sessionLabels = ['match'];
     const round = Float32Array.from(d.sessionId!, (s) => s + 1);
     d.sessionId = new Uint32Array(d.count);
-    d.attrs = [{ name: 'round', kind: 'numeric', data: round, min: 1, max: 4 } as never];
+    d.attrs = [{ name: 'round', kind: 'number', data: round, min: 1, max: 4 } as never];
     // The same two persons all match long.
     d.personId = Uint32Array.from(d.teamId!);
     d.personLabels = ['clan a player', 'clan b player'];
@@ -162,7 +163,7 @@ describe('team sides', () => {
     const a = matches(['1', '2', '2', '1', '2']);
     const b = matches(['1', '1', '2', '2']);
     b.sessionLabels = ['match'];
-    b.attrs = [{ name: 'round', kind: 'numeric', data: Float32Array.from(b.sessionId!, (s) => s + 1), min: 1, max: 4 } as never];
+    b.attrs = [{ name: 'round', kind: 'number', data: Float32Array.from(b.sessionId!, (s) => s + 1), min: 1, max: 4 } as never];
     b.sessionId = new Uint32Array(b.count);
     for (const d of [a, b]) {
       const r = withTeamSides(d, true)!;
@@ -171,5 +172,79 @@ describe('team sides', () => {
       for (let i = 0; i < d.count; i++) expect(shownBy(spec, d, i)).toBe(r.dataset.teamId![i]);
     }
     expect(teamMapOf(a)).toBeUndefined();
+  });
+});
+
+/** The converters' fixture (tools/extractor-kit/tests/make_mapside_fixture.py) as a dataset; with or without its side columns. */
+function fixtureDataset(withColumns: boolean): Dataset {
+  const f = fixture as { s: string[]; p: string[]; t: string[]; x: number[]; z: number[]; time: number[]; r: (number | null)[]; mapSide: number[]; mapSideFrom: string[] };
+  const n = f.s.length;
+  const index = (values: string[]) => {
+    const labels: string[] = [];
+    const at = new Map<string, number>();
+    const ids = values.map((v) => {
+      let i = at.get(v);
+      if (i === undefined) at.set(v, (i = labels.push(v) - 1));
+      return i;
+    });
+    return { labels, ids };
+  };
+  const s = index(f.s), p = index(f.p), t = index(f.t), from = index(f.mapSideFrom);
+  const attrs: AttributeColumn[] = [{ name: 'round', kind: 'number', data: Float32Array.from(f.r, (v) => (v === null ? NaN : v)), min: 1, max: 30 }];
+  if (withColumns) {
+    attrs.push({ name: 'mapSide', kind: 'number', data: Float32Array.from(f.mapSide), min: 0, max: 2 });
+    attrs.push({ name: 'mapSideFrom', kind: 'category', data: Uint32Array.from(from.ids), categories: from.labels, min: 0, max: from.labels.length - 1 });
+  }
+  return {
+    count: n, px: Float32Array.from(f.x), py: new Float32Array(n), pz: Float32Array.from(f.z), time: Float32Array.from(f.time), timeSorted: false,
+    teamId: Uint16Array.from(t.ids), teamLabels: t.labels, personId: Uint32Array.from(p.ids), personLabels: p.labels,
+    personTeam: null, personSlot: null, teamSizes: null, sessionId: Uint32Array.from(s.ids), sessionLabels: s.labels, attrs,
+  } as unknown as Dataset;
+}
+
+describe('team sides and the converters’ map side columns', () => {
+  const shown = (d: Dataset) => Array.from(d.teamId!, (t) => d.teamLabels[t]);
+
+  it('gives the same sides as the converters on real-shaped matches (two spawn groups, shells, rounds, a third team)', () => {
+    const own = withTeamSides(fixtureDataset(false), true)!;
+    const cols = withTeamSides(fixtureDataset(true), true)!;
+    const f = fixture as { mapSide: number[]; t: string[] };
+    const a = shown(own.dataset);
+    const b = shown(cols.dataset);
+    expect(a).toEqual(b);
+    // Every row the converter gave a side shows it; the others keep their team.
+    f.mapSide.forEach((s, r) => expect(b[r]).toBe(s ? String(s) : f.t[r]));
+    expect(own.check).toEqual(cols.check);
+    // 10 + 6 matches, and the clan match's 30 rounds; the three-team match is left as it is.
+    expect(cols.check.sessions).toBe(17);
+    expect(cols.check.skipped).toBe(1);
+  });
+
+  it('holds a spawn line within 22.5 degrees of east-west east, any other north', () => {
+    expect(axisOf([{ ca: [0, 0], cb: [-100, 30] }])).toEqual([expect.closeTo(0.958, 3), expect.closeTo(-0.287, 3)]);
+    const [ax, az] = axisOf([{ ca: [0, 0], cb: [100, 50] }]);
+    expect(az).toBeLessThan(0); // north
+    expect(ax).toBeLessThan(0);
+  });
+
+  it('lines up teams that are only numbers by a declared side, round by round', () => {
+    // Siege-like: team indices 0 and 1 swap attack and defence every round; defence is side 1.
+    const rows: { team: number; round: number; side: number; x: number }[] = [];
+    for (let round = 1; round <= 4; round++)
+      for (const team of [0, 1]) rows.push({ team, round, side: (team + round) % 2 === 0 ? 1 : 2, x: team ? 50 : -50 });
+    const n = rows.length;
+    const d = {
+      count: n, px: Float32Array.from(rows, (r) => r.x), py: new Float32Array(n), pz: new Float32Array(n), time: Float32Array.from(rows, (r) => r.round), timeSorted: false,
+      teamId: Uint16Array.from(rows, (r) => r.team), teamLabels: ['0', '1'], personId: Uint32Array.from(rows, (r) => r.team), personLabels: ['p0', 'p1'],
+      personTeam: null, personSlot: null, teamSizes: null, sessionId: new Uint32Array(n), sessionLabels: ['match'],
+      attrs: [
+        { name: 'round', kind: 'number', data: Float32Array.from(rows, (r) => r.round), min: 1, max: 4 },
+        { name: 'mapSide', kind: 'number', data: Float32Array.from(rows, (r) => r.side), min: 1, max: 2 },
+        { name: 'mapSideFrom', kind: 'category', data: new Uint32Array(n), categories: ['declared'], min: 0, max: 0 },
+      ],
+    } as unknown as Dataset;
+    const out = withTeamSides(d, true)!;
+    expect(shown(out.dataset)).toEqual(rows.map((r) => String(r.side)));
+    expect(out.check.rounds).toBe(4);
   });
 });

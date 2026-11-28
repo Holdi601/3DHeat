@@ -12,10 +12,18 @@
  * rounds, since sides may change between them - (the median of their first
  * positions: their spawn) and, for each map, the line the spawns lie along
  * over all its matches (the main axis of the vectors from one team's spawn
- * to the other's). Along that line, held pointing east (or north where it
- * runs north and south), the team whose spawn lies west (or south) is team
- * `1`, the other team `2`. The team the data gave each row stays in
- * `teamRaw`.
+ * to the other's). Along that line, held pointing north (the world's -z),
+ * or east where it runs within 22.5 degrees of east and west, the team whose
+ * spawn lies first - the south team, or the west team on a map whose spawns
+ * lie east and west - is team `1`, the other team `2`. The team the data
+ * gave each row stays in `teamRaw`.
+ *
+ * Converters write the same per row (`mapSide` 1 / 2, `mapSideFrom` spawn /
+ * declared / unknown: tools/extractor-kit/mapside.py, docs/map-side.md), each
+ * match on its own: where a table has them, a part's sides are taken from
+ * them (`columnSides`), and only parts without them are worked out here. A
+ * side a converter took from the team's own statement (`declared`: attack or
+ * defence by round, a coalition) lines up teams that are only numbers too.
  *
  * Teams that already name their side (CT and T, attack and defence, the red
  * and blue coalitions) are left as they are: their names stand for the side.
@@ -205,8 +213,14 @@ function spawns(d: Dataset, team: Uint16Array, labels: readonly string[], parts:
   });
 }
 
-/** The line a map's spawns lie along: the main axis of the vectors between them, held pointing east, else north. */
-function axisOf(list: SegmentSpawns[]): [number, number] {
+/** A spawn line within this angle of east and west is held pointing east, any other north (the converters' `EAST_WEST_DEG`). */
+const FLAT = Math.tan((22.5 * Math.PI) / 180);
+
+/**
+ * The line a map's spawns lie along: the main axis of the vectors between them, held pointing north (-z), or east
+ * where it runs within 22.5 degrees of east and west.
+ */
+export function axisOf(list: readonly { ca: readonly [number, number]; cb: readonly [number, number] }[]): [number, number] {
   let xx = 0, xz = 0, zz = 0;
   for (const s of list) {
     const dx = s.cb[0] - s.ca[0];
@@ -219,11 +233,62 @@ function axisOf(list: SegmentSpawns[]): [number, number] {
   const angle = 0.5 * Math.atan2(2 * xz, xx - zz);
   let ax = Math.cos(angle);
   let az = Math.sin(angle);
-  if (ax < -1e-9 || (Math.abs(ax) <= 1e-9 && az < 0)) {
+  const eastWest = Math.abs(az) <= FLAT * Math.abs(ax);
+  if (eastWest ? ax < 0 : az > 0) {
     ax = -ax;
     az = -az;
   }
   return [ax, az];
+}
+
+/** The columns a converter writes each row's map side in (docs/map-side.md). */
+export const MAP_SIDE = 'mapSide';
+export const MAP_SIDE_FROM = 'mapSideFrom';
+
+/** A number column's value or a category's label as a number. */
+function valueAt(a: AttributeColumn, r: number): number {
+  const v = a.data[r];
+  return a.kind === 'category' ? Number(a.categories?.[v] ?? NaN) : v;
+}
+
+/**
+ * Each part's two teams by the converter's `mapSide` (rows whose `mapSideFrom` is `spawn` or `declared`): side 1's
+ * team (the most rows of side 1 in the part) and side 2's. Null for the whole data where it has no such columns;
+ * per part null where it has no side rows, both sides are one team, or both teams name their side (left alone).
+ */
+export function columnSides(d: Dataset, team: Uint16Array, labels: readonly string[], parts: Segments): (PartSides | null)[] | null {
+  const side = d.attrs.find((a) => a.name === MAP_SIDE);
+  const from = d.attrs.find((a) => a.name === MAP_SIDE_FROM && a.kind === 'category');
+  if (!side || !from) return null;
+  const ok = new Uint8Array(from.categories?.length ?? 0);
+  from.categories?.forEach((c, i) => (ok[i] = c === 'spawn' || c === 'declared' ? 1 : 0));
+  const teams = labels.length;
+  // votes[part * 2 * teams + (side - 1) * teams + team]
+  const votes = new Uint32Array(parts.count * 2 * teams);
+  const sid = d.sessionId;
+  const fromData = from.data as Uint32Array;
+  let any = false;
+  for (let r = 0; r < d.count; r++) {
+    if (!ok[fromData[r]]) continue;
+    const s = valueAt(side, r);
+    if (s !== 1 && s !== 2) continue;
+    const p = parts.seg ? parts.seg[r] : sid ? sid[r] : 0;
+    votes[p * 2 * teams + (s - 1) * teams + team[r]]++;
+    any = true;
+  }
+  if (!any) return null;
+  const best = (base: number) => {
+    let at = -1;
+    for (let t = 0; t < teams; t++) if (votes[base + t] && (at < 0 || votes[base + t] > votes[base + at])) at = t;
+    return at;
+  };
+  return Array.from({ length: parts.count }, (_, p): PartSides | null => {
+    const a = best(p * 2 * teams);
+    const b = best(p * 2 * teams + teams);
+    if (a < 0 || b < 0 || a === b) return null;
+    if (SIDE_NAME.test(String(labels[a]).trim()) && SIDE_NAME.test(String(labels[b]).trim())) return null;
+    return { a, b, swap: a > b };
+  });
 }
 
 /** Side A's and side B's team in one part (raw team indices). */
@@ -252,7 +317,10 @@ export function sideSwaps(
     byMap.get(s.map)!.push(s);
   }
   const axes = new Map([...byMap].map(([k, v]) => [k, axisOf(v)] as const));
-  const swaps = sp.map((s): PartSides | null => {
+  const written = columnSides(d, team, labels, parts);
+  const swaps = sp.map((s, i): PartSides | null => {
+    // The converter's sides where it wrote them for this part.
+    if (written?.[i]) return written[i];
     const axis = s ? axes.get(s.map) : undefined;
     if (!s || !axis) return null;
     const along = (c: [number, number]) => c[0] * axis[0] + c[1] * axis[1];

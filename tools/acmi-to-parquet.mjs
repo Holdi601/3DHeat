@@ -269,8 +269,11 @@ async function convert(job, theatres) {
   const OUTCOME_NUM = ['round', 'session', 'sessionStart', 'heldRed', 'heldBlue', 'won', 'matchWon', 'sortie', 'sortieKills'];
   const OUTCOME_TEXT = ['server', 'mission', 'campaign', 'roundEndReason', 'sortieResult'];
   const OUTCOME = ['server', 'mission', 'campaign', 'round', 'session', 'sessionStart', 'heldRed', 'heldBlue', 'won', 'matchWon', 'roundEndReason', 'sortie', 'sortieResult', 'sortieKills'];
-  const FIXED_NUM = ['Time', 'X', 'Y', 'Altitude', 'Heading', 'Pitch', 'Roll', 'Latitude', 'Longitude', 'Rounds', ...OUTCOME_NUM, ...HIT_NUM];
-  const FIXED_TEXT = ['Object', 'Coalition', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Recording', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, ...OUTCOME_TEXT, ...HIT_TEXT];
+  // The map side of the row's coalition (docs/map-side.md): declared by its colour, Blue 1, Red 2, 0 for any other.
+  const SIDE_NUM = ['mapSide'];
+  const SIDE_TEXT = ['mapSideFrom'];
+  const FIXED_NUM = ['Time', 'X', 'Y', 'Altitude', 'Heading', 'Pitch', 'Roll', 'Latitude', 'Longitude', 'Rounds', ...OUTCOME_NUM, ...HIT_NUM, ...SIDE_NUM];
+  const FIXED_TEXT = ['Object', 'Coalition', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Recording', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, ...OUTCOME_TEXT, ...HIT_TEXT, ...SIDE_TEXT];
   const OWN_TEXT = new Set(['Type', 'Name', 'Pilot', 'Group', 'Country', 'Coalition', 'Color']);
   const hasUV = r1.rowsWithUV > 0;
   const taken = new Set([...FIXED_NUM, ...FIXED_TEXT, ...(hasUV ? ['U', 'V'] : [])]);
@@ -278,7 +281,7 @@ async function convert(job, theatres) {
   const colName = (k) => (taken.has(k) ? `${k} (property)` : k);
   const numKeys = [...r1.numericKeys].filter((k) => !r1.textKeys.has(k)).sort();
   const textKeys = [...r1.textKeys].filter((k) => !OWN_TEXT.has(k)).sort();
-  const order = ['Time', 'X', 'Y', 'Altitude', 'Object', 'Coalition', 'Heading', 'Pitch', 'Roll', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Latitude', 'Longitude', 'Recording', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, 'Rounds', ...OUTCOME, ...HIT_TEXT, ...HIT_NUM, ...(hasUV ? ['U', 'V'] : [])];
+  const order = ['Time', 'X', 'Y', 'Altitude', 'Object', 'Coalition', 'Heading', 'Pitch', 'Roll', 'Type', 'Name', 'Pilot', 'Group', 'Country', 'Color', 'Event', 'Latitude', 'Longitude', 'Recording', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, 'Rounds', ...OUTCOME, ...HIT_TEXT, ...HIT_NUM, ...SIDE_NUM, ...SIDE_TEXT, ...(hasUV ? ['U', 'V'] : [])];
   const numeric = new Set([...FIXED_NUM, 'U', 'V']);
   const columns = [...order.map((c) => ({ name: c, num: numeric.has(c) })), ...numKeys.map((k) => ({ name: colName(k), num: true, prop: k })), ...textKeys.map((k) => ({ name: colName(k), num: false, prop: k }))];
 
@@ -300,7 +303,7 @@ async function convert(job, theatres) {
       pitch: 'Pitch',
       angleUnit: 'degrees',
       // As the viewer's own reading (`acmiHints`): RecordingInfo for the Match tab's title, briefing and comments.
-      extra: ['Type', 'Name', 'Pilot', 'Group', 'Country', 'Event', 'Altitude', 'Roll', 'Latitude', 'Longitude', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, 'Rounds', ...OUTCOME, ...HIT_TEXT, ...HIT_NUM, ...columns.slice(order.length).map((c) => c.name)],
+      extra: ['Type', 'Name', 'Pilot', 'Group', 'Country', 'Event', 'Altitude', 'Roll', 'Latitude', 'Longitude', 'EventObjects', 'RecordingInfo', 'Actor', 'Launcher', ...EVENT_TEXT, 'Rounds', ...OUTCOME, ...HIT_TEXT, ...HIT_NUM, ...SIDE_NUM, ...SIDE_TEXT, ...columns.slice(order.length).map((c) => c.name)],
     },
     geo: { lat0: origin.lat, lon0: origin.lon, projection: 'tangent-plane', east: 'X', north: 'Y', up: 'Altitude' },
   };
@@ -324,6 +327,17 @@ async function convert(job, theatres) {
     return seen.size <= most ? 'RLE_DICTIONARY' : 'BYTE_STREAM_SPLIT';
   };
 
+  /** A coalition's side as its colour states it (mapside.py's DECLARED: blue 1, red 2). */
+  const declaredSide = (colour) => {
+    const c = String(colour ?? '').trim().toLowerCase();
+    return c === 'blue' ? 1 : c === 'red' ? 2 : 0;
+  };
+  /** A coalition name's colour, as the recording paired them (`coalitionOf`, filled while reading). */
+  const colourOf = (coalition) => {
+    for (const [colour, name] of coalitionOf) if (name === coalition) return colour;
+    return coalition;
+  };
+
   /** A Parquet file filled a row group at a time. */
   const out = (file) => {
     const part = `${file}.part`;
@@ -331,8 +345,14 @@ async function convert(job, theatres) {
     const bufs = columns.map((c) => (c.num ? (c.float ? new Float32Array(GROUP_ROWS) : new Float64Array(GROUP_ROWS)) : new Array(GROUP_ROWS)));
     let n = 0;
     let rows = 0;
+    const [kColor, kCoal, kSide, kFrom] = ['Color', 'Coalition', 'mapSide', 'mapSideFrom'].map((name) => columns.findIndex((c) => c.name === name));
     const flush = () => {
       if (!n) return;
+      for (let i = 0; i < n; i++) {
+        const s = declaredSide(bufs[kColor][i] || colourOf(bufs[kCoal][i]));
+        bufs[kSide][i] = s;
+        bufs[kFrom][i] = s ? 'declared' : 'unknown';
+      }
       if (!w) w = new ParquetWriter({ writer: fileWriter(part), schema, kvMetadata: [], statistics: false });
       w.write({ columnData: columns.map((c, j) => ({ name: c.name, data: n === GROUP_ROWS ? bufs[j] : bufs[j].slice(0, n), encoding: encodingOf(c, bufs[j], n) })), rowGroupSize: GROUP_ROWS });
       rows += n;

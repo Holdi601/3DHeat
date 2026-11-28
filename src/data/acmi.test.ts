@@ -63,8 +63,11 @@ describe('ACMI', () => {
     expect(time[0]).toBe(Date.parse('2026-11-07T10:00:00Z') / 1000);
     expect(time[t.rows - 1] - time[0]).toBe(2.5);
     expect(head[0]).toBe(90);
-    // The numeric properties, then the text ones.
-    expect(t.columns.slice(ACMI_FIXED_COLUMNS)).toEqual(['IAS', 'Parent']);
+    // The numeric properties, then the text ones, then each row's map side (declared by its colour).
+    expect(t.columns.slice(ACMI_FIXED_COLUMNS)).toEqual(['IAS', 'Parent', 'mapSide', 'mapSideFrom']);
+    const side = t.data[t.columns.indexOf('mapSide')] as Float64Array;
+    const colour = t.data[t.columns.indexOf('Color')] as string[];
+    for (let i = 0; i < t.rows; i++) expect(side[i]).toBe(colour[i] === 'Blue' ? 1 : colour[i] === 'Red' ? 2 : 0);
   });
 
   it('keeps every event, every removal, the recording\'s own properties and every text property', () => {
