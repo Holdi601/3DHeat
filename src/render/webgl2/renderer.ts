@@ -496,8 +496,9 @@ export class Webgl2Renderer implements Renderer {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
-    if (!gl) throw new GpuInitError(t('render.backend.unavailable', { api: 'WebGL2' }));
+    if (!gl || gl.isContextLost()) throw new GpuInitError(t('render.backend.unavailable', { api: 'WebGL2' }));
     this.gl = gl;
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
 
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null;
@@ -4095,8 +4096,54 @@ export class Webgl2Renderer implements Renderer {
     return set;
   }
 
+  /** Why the context is gone (`Renderer.lost`), null while it is not. */
+  lost: string | null = null;
+
+  /**
+   * The context lost (a driver reset, the GPU process gone, too many contexts): said as `lost`,
+   * so the engine moves everything to a fresh renderer (`Engine.recoverRenderer`). The default
+   * prevented, so the browser may give the context back (`webglcontextrestored`).
+   */
+  private readonly onContextLost = (e: Event): void => {
+    e.preventDefault();
+    const why = (e as WebGLContextEvent).statusMessage;
+    this.lost ??= `WebGL2 context lost${why ? `: ${why}` : ''}`;
+  };
+
+  /**
+   * Whether the lost context is back (`webglcontextrestored`) within `ms`: the engine makes the new
+   * renderer on this canvas then, else on a fresh one. True at once while it is not lost.
+   */
+  contextRestored(ms: number): Promise<boolean> {
+    const gl = this.gl;
+    const canvas = this.canvas;
+    if (!gl.isContextLost()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const done = (ok: boolean) => {
+        clearTimeout(timer);
+        canvas.removeEventListener('webglcontextrestored', on);
+        resolve(ok || !gl.isContextLost());
+      };
+      const on = () => done(true);
+      const timer = setTimeout(() => done(false), ms);
+      canvas.addEventListener('webglcontextrestored', on);
+    });
+  }
+
+  /**
+   * Test hook (`Engine.simulateDeviceLoss`): the context lost through `WEBGL_lose_context`, as a
+   * driver reset would lose it, and given back after `restoreMs` (none: kept lost).
+   */
+  simulateDeviceLoss(_kind?: unknown, restoreMs?: number): void {
+    const ext = this.gl.getExtension('WEBGL_lose_context');
+    if (!ext) return;
+    ext.loseContext();
+    if (restoreMs !== undefined) setTimeout(() => ext.restoreContext(), restoreMs);
+  }
+
   dispose(): void {
     const gl = this.gl;
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.world?.dispose();
     this.world = null;
     this.terrain?.dispose();

@@ -391,7 +391,9 @@ class VideoClient {
     const v = this.video;
     const c = this.engine?.canvas;
     if (!v || !c) return;
-    if (v.parentElement !== c.parentElement) c.insertAdjacentElement('afterend', v);
+    // After the canvas the picture is on (a fresh one after a recovery: `Engine.paintCanvas`).
+    const paint = this.engine?.paintCanvas ?? c;
+    if (v.parentElement !== c.parentElement || v.previousElementSibling !== paint) paint.insertAdjacentElement('afterend', v);
     const s = v.style;
     const want = [`${c.offsetLeft}px`, `${c.offsetTop}px`, `${c.offsetWidth}px`, `${c.offsetHeight}px`];
     if (s.left !== want[0] || s.top !== want[1] || s.width !== want[2] || s.height !== want[3]) {

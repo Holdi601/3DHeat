@@ -149,6 +149,10 @@ const SLICE_MS = 5;
 const HIT_MARK_BUDGET_MS = 2;
 /** How often the GPU budget is applied, and a chunk given back while the rows are over it (`applyGpuBudget`). */
 const BUDGET_TICK_MS = 200;
+/** How long a lost WebGL2 context is waited for before a fresh canvas takes its place (`recoverRenderer`). */
+const CONTEXT_RESTORE_MS = 3000;
+/** A WebGPU device lost again within this long of the last loss: the next renderer is WebGL2 (`recoverRenderer`). */
+const REPEAT_LOSS_MS = 60_000;
 /** The replay's objectives over the picture, where the ground hides them: this much of their alpha. */
 const OBJECTIVE_XRAY = 0.4;
 /** The replay's objective lines (areas, targets), over the picture only: this much of their alpha. */
@@ -940,6 +944,7 @@ export class Engine {
   }
 
   constructor(readonly canvas: HTMLCanvasElement) {
+    this.drawCanvas = canvas;
     this.budget = new BudgetController(snapshot().budget.splatsPerFrame);
     // Work too big for a frame (the GPU tracks, the motion model) goes a slice a frame from now on.
     sliceBudget.ms = SLICE_MS;
@@ -1188,8 +1193,46 @@ export class Engine {
     }
   }
 
+  /**
+   * The canvas the renderer draws on: the page's own (`canvas`, which keeps the input), or after a
+   * recovery that could not use it again a fresh one laid exactly over it (`freshDrawCanvas`).
+   */
+  private drawCanvas: HTMLCanvasElement;
+
+  /** The canvas the picture is on (`drawCanvas`): what goes over the picture goes after it in the page. */
+  get paintCanvas(): HTMLCanvasElement {
+    return this.drawCanvas;
+  }
+
+  /**
+   * A canvas of its own for a renderer that cannot take the old one: a canvas keeps the first kind
+   * of context it gave (a WebGPU canvas gives no WebGL2 context), and a lost WebGL2 context the
+   * browser does not give back stays lost. Laid over the page's canvas, same box, input passing
+   * through to it, before everything that goes over the picture; null outside a page.
+   */
+  private freshDrawCanvas(): HTMLCanvasElement | null {
+    if (typeof document === 'undefined' || !this.canvas.parentElement) return null;
+    const c = document.createElement('canvas');
+    c.className = 'stage-draw';
+    c.setAttribute('aria-hidden', 'true');
+    Object.assign(c.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none' });
+    c.width = this.drawCanvas.width;
+    c.height = this.drawCanvas.height;
+    this.canvas.insertAdjacentElement('afterend', c);
+    return c;
+  }
+
+  /** The renderer draws on `c` from now on; a fresh canvas it no longer draws on goes. */
+  private useDrawCanvas(c: HTMLCanvasElement): void {
+    if (c === this.drawCanvas) return;
+    if (this.drawCanvas !== this.canvas) this.drawCanvas.remove();
+    this.drawCanvas = c;
+  }
+
   /** The backend asked for at `init`, kept for a renderer made again (`recoverRenderer`). */
   private backendPreference: BackendPreference = 'auto';
+  /** When a web renderer was last lost (`performance.now`), for `REPEAT_LOSS_MS`. */
+  private webLostAt: number | null = null;
   /** A renderer is being made in place of one that was lost (`recoverRenderer`). */
   private recovering = false;
   /**
@@ -1203,10 +1246,14 @@ export class Engine {
 
   /**
    * The runtime safety net: the renderer can no longer draw (the native viewport's GPU device
-   * was lost or its thread stopped, or the web's WebGPU device was lost), so a web renderer -
-   * WebGPU, else WebGL2 - takes over on the same canvas without a reload. The data, the level,
-   * the view and every setting stay as they are; the next frame sends them to the new renderer
+   * was lost or its thread stopped, the web's WebGPU device was lost, or its WebGL2 context), so a
+   * web renderer - WebGPU, else WebGL2 - takes over without a reload. The data, the level, the
+   * view and every setting stay as they are; the next frame sends them to the new renderer
    * (`rebindRenderer`). Never a way around the native viewport: only a technical error gets here.
+   *
+   * The same canvas where it can be: a lost WebGL2 context once the browser gives it back
+   * (`contextRestored`, up to `CONTEXT_RESTORE_MS`); else, and when the canvas cannot give the
+   * context needed (WebGPU lost for good on a WebGPU canvas: WebGL2), a fresh canvas over it.
    */
   private async recoverRenderer(reason: string): Promise<void> {
     const old = this.renderer;
@@ -1217,6 +1264,8 @@ export class Engine {
     console.error(`3DHeat: the ${from} renderer stopped (${reason}); the web engine takes over`);
     this.stop();
     this.renderer = null;
+    // Asked before the old one lets go of its canvas: the browser may give the context back meanwhile.
+    const restored = (old as { contextRestored?: (ms: number) => Promise<boolean> }).contextRestored?.(CONTEXT_RESTORE_MS);
     try {
       old.dispose();
     } catch (err) {
@@ -1226,7 +1275,32 @@ export class Engine {
     let to: BackendKind | null = null;
     try {
       // A lost native viewport: the web engine (its preference may have been 'native'). A lost WebGPU device: a fresh one, else WebGL2.
-      const created = await createRenderer(this.canvas, this.backendPreference === 'webgl2' ? 'webgl2' : 'auto', { web: true });
+      // A WebGPU device lost again soon after the last one (a device that keeps going): WebGL2 now,
+      // not another round of the same.
+      const now = performance.now();
+      const again = from === 'webgpu' && this.webLostAt !== null && now - this.webLostAt < REPEAT_LOSS_MS;
+      if (from !== 'native') this.webLostAt = now;
+      const preference = this.backendPreference === 'webgl2' || again ? 'webgl2' : 'auto';
+      let target = this.drawCanvas;
+      if (restored && !(await restored)) target = this.freshDrawCanvas() ?? target;
+      let created: Awaited<ReturnType<typeof createRenderer>>;
+      try {
+        created = await createRenderer(target, preference, { web: true });
+      } catch (err) {
+        // The canvas holds a context of another kind (or one still lost): WebGL2 on a fresh canvas.
+        if (target !== this.drawCanvas) target.remove();
+        const fresh = target === this.drawCanvas ? this.freshDrawCanvas() : null;
+        if (!fresh) throw err;
+        try {
+          created = await createRenderer(fresh, 'webgl2', { web: true });
+        } catch (again) {
+          fresh.remove();
+          throw again;
+        }
+        target = fresh;
+      }
+      if (target !== this.drawCanvas && !this.disposed) this.useDrawCanvas(target);
+      else if (target !== this.drawCanvas) target.remove();
       if (this.disposed) {
         created.renderer.dispose();
         return;
@@ -1251,11 +1325,14 @@ export class Engine {
     this.onRendererRecovered?.(to !== null, from, to, reason);
   }
 
-  /** Test hook (probes, unit tests; nothing in the UI calls it): the renderer's GPU device lost, as a driver reset would. */
-  simulateDeviceLoss(kind?: 'device' | 'panic'): boolean {
-    const r = this.renderer as { simulateDeviceLoss?: (kind?: 'device' | 'panic') => void } | null;
+  /**
+   * Test hook (probes, unit tests; nothing in the UI calls it): the renderer's GPU device lost, as a
+   * driver reset would. WebGL2: its context, given back after `restoreMs` (none: kept lost).
+   */
+  simulateDeviceLoss(kind?: 'device' | 'panic', restoreMs?: number): boolean {
+    const r = this.renderer as { simulateDeviceLoss?: (kind?: 'device' | 'panic', restoreMs?: number) => void } | null;
     if (!r?.simulateDeviceLoss) return false;
-    r.simulateDeviceLoss(kind);
+    r.simulateDeviceLoss(kind, restoreMs);
     return true;
   }
 
@@ -1872,6 +1949,7 @@ export class Engine {
     this.detachVolumes?.();
     this.renderer?.dispose();
     this.renderer = null;
+    if (this.drawCanvas !== this.canvas) this.drawCanvas.remove();
   }
 
   /**
@@ -5466,9 +5544,10 @@ export class Engine {
     const fixed = this.renderSize;
     const w = fixed ? fixed.width : Math.max(1, Math.round(this.canvas.clientWidth * dpr));
     const h = fixed ? fixed.height : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
+    const c = this.drawCanvas;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
     }
     return { width: w, height: h };
   }

@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * frame hands it the rows, the level and line heat's routes again - the view, the playhead and
  * the settings untouched.
  */
-const made: Array<{ preference: string; options: { web?: boolean } | undefined }> = [];
+const made: Array<{ canvas: unknown; preference: string; options: { web?: boolean } | undefined }> = [];
 let failCreate = false;
+/** Canvases no renderer can be made on (one holding a context of another kind). */
+const refuse = new Set<unknown>();
 
 const fakeRenderer = (kind: string) => ({
   kind,
@@ -24,10 +26,11 @@ const fakeRenderer = (kind: string) => ({
 });
 
 vi.mock('./createRenderer', () => ({
-  createRenderer: vi.fn(async (_canvas: unknown, preference: string, options?: { web?: boolean }) => {
-    made.push({ preference, options });
-    if (failCreate) throw new Error('no adapter');
-    return { renderer: fakeRenderer('webgpu'), backend: 'webgpu', fallbackReason: null };
+  createRenderer: vi.fn(async (canvas: unknown, preference: string, options?: { web?: boolean }) => {
+    made.push({ canvas, preference, options });
+    if (failCreate || refuse.has(canvas)) throw new Error('no adapter');
+    const kind = preference === 'webgl2' ? 'webgl2' : 'webgpu';
+    return { renderer: fakeRenderer(kind), backend: kind, fallbackReason: null };
   }),
 }));
 
@@ -35,6 +38,7 @@ const { Engine } = await import('./engine');
 const { useStore } = await import('../state/store');
 
 interface Seam {
+  canvas: unknown;
   renderer: ReturnType<typeof fakeRenderer> | null;
   dataset: unknown;
   level: unknown;
@@ -51,10 +55,33 @@ interface Seam {
   rebindRenderer(renderer: unknown, s: unknown): void;
 }
 
+/** A canvas in a page: what `freshDrawCanvas` puts after it is kept in `after`. */
+function pageCanvas() {
+  const after: Array<{ removed: boolean; style: Record<string, string> }> = [];
+  return {
+    after,
+    width: 800,
+    height: 600,
+    parentElement: {},
+    insertAdjacentElement: vi.fn((_where: string, c: { removed: boolean; style: Record<string, string> }) => after.push(c)),
+  };
+}
+
+function freshCanvases() {
+  vi.stubGlobal('document', {
+    createElement: () => {
+      const c = { removed: false, style: {} as Record<string, string>, width: 0, height: 0, className: '', setAttribute: vi.fn(), remove: () => (c.removed = true) };
+      return c;
+    },
+  });
+}
+
 function engine(): Seam {
   const e = Object.create(Engine.prototype) as Seam;
+  const canvas = pageCanvas();
   Object.assign(e, {
-    canvas: {},
+    canvas,
+    drawCanvas: canvas,
     disposed: false,
     recovering: false,
     rebind: 0,
@@ -75,6 +102,7 @@ function engine(): Seam {
     worldFrames: { clear: vi.fn() },
     live: { backend: 'native', gpuName: null, residentRows: 0, droppedRows: 0, gpuBytes: 0 },
     backendFallbackReason: null,
+    webLostAt: null,
     onRendererRecovered: null,
   });
   return e;
@@ -83,11 +111,15 @@ function engine(): Seam {
 beforeEach(() => {
   made.length = 0;
   failCreate = false;
+  refuse.clear();
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('the runtime safety net', () => {
   it('lets the lost native viewport go and makes a web renderer, never the native one again', async () => {
@@ -97,7 +129,7 @@ describe('the runtime safety net', () => {
     e.onRendererRecovered = (...a) => said.push(a);
     await e.recoverRenderer('GPU device lost');
     expect(old.dispose).toHaveBeenCalledOnce();
-    expect(made).toEqual([{ preference: 'auto', options: { web: true } }]);
+    expect(made).toEqual([{ canvas: e.canvas, preference: 'auto', options: { web: true } }]);
     expect(e.renderer?.kind).toBe('webgpu');
     expect(e.live.backend).toBe('webgpu');
     expect(e.backendFallbackReason).toBe('GPU device lost');
@@ -156,5 +188,73 @@ describe('the runtime safety net', () => {
     expect(r.setDataset).not.toHaveBeenCalled();
     expect(r.setLevel).not.toHaveBeenCalled();
     expect(r.setLines).not.toHaveBeenCalled();
+  });
+
+  it('makes the new renderer on the same canvas once a lost WebGL2 context is given back', async () => {
+    const e = engine();
+    const old = Object.assign(fakeRenderer('webgl2'), { contextRestored: vi.fn(async () => true) });
+    e.renderer = old;
+    await e.recoverRenderer('WebGL2 context lost');
+    expect(old.contextRestored).toHaveBeenCalledOnce();
+    expect(old.dispose).toHaveBeenCalledOnce();
+    expect(made.map((m) => m.canvas)).toEqual([e.canvas]);
+    expect((e.canvas as unknown as ReturnType<typeof pageCanvas>).after).toHaveLength(0);
+    expect(e.renderer).not.toBeNull();
+  });
+
+  it('draws on a fresh canvas over the page canvas when the lost context stays lost', async () => {
+    freshCanvases();
+    const e = engine();
+    e.renderer = Object.assign(fakeRenderer('webgl2'), { contextRestored: vi.fn(async () => false) });
+    await e.recoverRenderer('WebGL2 context lost');
+    const page = e.canvas as unknown as ReturnType<typeof pageCanvas>;
+    expect(page.after).toHaveLength(1);
+    expect(made.map((m) => m.canvas)).toEqual([page.after[0]]);
+    expect(page.after[0].style.pointerEvents).toBe('none');
+    expect((e as unknown as { paintCanvas: unknown }).paintCanvas).toBe(page.after[0]);
+    expect(e.renderer).not.toBeNull();
+  });
+
+  it('falls to WebGL2 on a fresh canvas when the old canvas gives no context (a WebGPU one)', async () => {
+    freshCanvases();
+    const e = engine();
+    e.renderer = fakeRenderer('webgpu');
+    refuse.add(e.canvas);
+    const said: unknown[] = [];
+    e.onRendererRecovered = (...a) => said.push(a);
+    await e.recoverRenderer('WebGPU device lost');
+    const page = e.canvas as unknown as ReturnType<typeof pageCanvas>;
+    expect(made.map((m) => [m.canvas, m.preference])).toEqual([
+      [e.canvas, 'auto'],
+      [page.after[0], 'webgl2'],
+    ]);
+    expect(e.live.backend).toBe('webgl2');
+    expect(said).toEqual([[true, 'webgpu', 'webgl2', 'WebGPU device lost']]);
+  });
+
+  it('takes the fresh canvas away again when nothing can draw on it either', async () => {
+    freshCanvases();
+    const e = engine();
+    e.renderer = fakeRenderer('webgpu');
+    failCreate = true;
+    await e.recoverRenderer('WebGPU device lost');
+    const page = e.canvas as unknown as ReturnType<typeof pageCanvas>;
+    expect(page.after).toHaveLength(1);
+    expect(page.after[0].removed).toBe(true);
+    expect((e as unknown as { paintCanvas: unknown }).paintCanvas).toBe(e.canvas);
+    expect(e.renderer).toBeNull();
+  });
+
+  it('goes to WebGL2 when WebGPU is lost again soon after the last loss', async () => {
+    freshCanvases();
+    const e = engine();
+    e.renderer = fakeRenderer('webgpu');
+    await e.recoverRenderer('WebGPU device lost');
+    expect(e.live.backend).toBe('webgpu');
+    e.renderer = fakeRenderer('webgpu');
+    refuse.add(e.canvas);
+    await e.recoverRenderer('WebGPU device lost');
+    expect(made.map((m) => m.preference)).toEqual(['auto', 'webgl2', 'webgl2']);
+    expect(e.live.backend).toBe('webgl2');
   });
 });
