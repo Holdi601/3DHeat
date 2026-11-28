@@ -709,6 +709,8 @@ fn captures_through_the_ring() {
     let mut pictures = Vec::new();
     for format in [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8Unorm] {
         let mut r = Renderer::new(&adapter, format).expect("renderer");
+        // lavapipe's first frames can take longer than a capture's usual wait: the order is tested, not the timeout.
+        r.set_capture_wait(std::time::Duration::from_secs(120));
         let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
         r.clear_dataset(false);
         let c = chunk().upload(&r.device);

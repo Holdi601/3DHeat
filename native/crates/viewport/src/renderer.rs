@@ -2870,6 +2870,12 @@ impl Renderer {
 
     /// A capture that can be served (waiting for a free slot) or is past its wait for its packet:
     /// drawn again with what there is.
+    /// How long a capture waits for its packet before it is served with what is drawn (tests on a
+    /// software GPU, where a frame can take longer than the usual wait).
+    pub fn set_capture_wait(&mut self, wait: std::time::Duration) {
+        self.captures.wait = Some(wait);
+    }
+
     pub fn capture_overdue(&self) -> bool {
         self.captures.overdue(self.stats.last_seq)
     }

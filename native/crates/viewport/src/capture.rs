@@ -100,6 +100,8 @@ pub(crate) struct Ask {
 pub(crate) struct CaptureRing {
     slots: Vec<Slot>,
     pub asks: Vec<Ask>,
+    /// How long an ask waits for its packet (`CAPTURE_WAIT` unless set: a slow software GPU's test).
+    pub wait: Option<Duration>,
 }
 
 impl CaptureRing {
@@ -130,7 +132,7 @@ impl CaptureRing {
 
     /// The asks whose packet is drawn (`seq` the last drawn) or that waited too long.
     pub fn due(&mut self, seq: u32) -> Vec<Ask> {
-        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.asks).into_iter().partition(|a| seq >= a.after || a.asked.elapsed() > CAPTURE_WAIT);
+        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.asks).into_iter().partition(|a| seq >= a.after || a.asked.elapsed() > self.wait.unwrap_or(CAPTURE_WAIT));
         self.asks = wait;
         due
     }
@@ -138,7 +140,8 @@ impl CaptureRing {
     /// An ask that could be served now (its packet drawn, waiting for a free slot) or is past its
     /// wait: drawn again even with no packet coming.
     pub fn overdue(&self, seq: u32) -> bool {
-        self.asks.iter().any(|a| seq >= a.after || a.asked.elapsed() > CAPTURE_WAIT)
+        let wait = self.wait.unwrap_or(CAPTURE_WAIT);
+        self.asks.iter().any(|a| seq >= a.after || a.asked.elapsed() > wait)
     }
 }
 
