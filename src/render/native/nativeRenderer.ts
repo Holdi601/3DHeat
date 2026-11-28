@@ -68,6 +68,7 @@ import type { LevelIndexSets } from '../levelIndices';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
+import { onStageCover, stageCovered } from './stageCover';
 
 interface Tauri {
   invoke(cmd: string, args?: unknown, options?: unknown): Promise<unknown>;
@@ -246,6 +247,20 @@ export class NativeRenderer implements Renderer {
     // The card's own limits, as the viewport made its device (`texture N, buffer N` in its info).
     const lim = (k: string, def: number) => Number(new RegExp(k + ' (\\d+)').exec(info)?.[1] ?? def);
     this.gpuLimits = { maxTextureSize: lim('texture', 16384), maxBufferBytes: lim('buffer', 2 ** 31 - 4) };
+    // A full-page view over the stage (the Library, a dashboard over the whole view): the viewport
+    // stops drawing and presenting until it goes (`stageCover.ts`); read-backs are still answered.
+    this.unCover = onStageCover((covered) => this.hide(covered));
+    if (stageCovered()) this.hide(true);
+  }
+
+  private readonly unCover: () => void;
+  /** Whether the viewport was told to stop drawing (`viewport_hide`): a view covers the stage. */
+  hidden = false;
+
+  private hide(hidden: boolean): void {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    void this.invoke('viewport_hide', { hidden }).catch((e: unknown) => console.warn('native viewport: hide', e));
   }
 
   /** Starts the app's viewport under this page, or throws why it could not. */
@@ -1499,6 +1514,7 @@ export class NativeRenderer implements Renderer {
   }
 
   dispose(): void {
+    this.unCover();
     setMeshUploader(false);
     document.documentElement.classList.remove('native-viewport');
     void this.invoke('viewport_stop').catch(() => {});

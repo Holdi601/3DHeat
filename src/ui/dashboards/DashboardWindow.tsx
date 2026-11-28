@@ -20,6 +20,7 @@ import { startDashLink } from '../../dashboards/link';
 import type { Dashboard, FilterDef, Page } from '../../dashboards/model';
 import { useDash, pageShown } from '../../dashboards/store';
 import { templatesFor } from '../../dashboards/templates';
+import { coverStage } from '../../render/native/stageCover';
 import { useEngine } from '../EngineContext';
 import { toast } from '../shell/kit';
 import { FieldList, Inspector } from './Authoring';
@@ -410,6 +411,13 @@ export function DashboardWindow() {
     setInner(el.clientWidth);
     return () => ro.disconnect();
   }, [shown, dash?.id, edit, layout]);
+
+  // Over all of the view ("full"): the native viewport under it rests meanwhile (render/native/stageCover.ts).
+  const covering = shown && layout === 'full';
+  useEffect(() => {
+    coverStage('dashboard', covering);
+    return () => coverStage('dashboard', false);
+  }, [covering]);
 
   if (!shown) return null;
   const onKey = (e: React.KeyboardEvent) => {

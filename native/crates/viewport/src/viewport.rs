@@ -275,7 +275,12 @@ struct Data {
 fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::SurfaceConfiguration, rx: Receiver<Msg>, tx: Sender<Msg>, snap: Arc<Mutex<Snapshot>>) {
     let fifo = config.present_mode == wgpu::PresentMode::Fifo;
     let mut data = Data { generation: Arc::new(AtomicU64::new(0)), core: None, fetching: Arc::new(AtomicBool::new(false)), page_gen: 0, chunk_parts: Default::default(), column_parts: Default::default(), level_parts: Default::default(), budget: Arc::new(AtomicU64::new(u64::MAX)) };
+    // A full-page view covers the stage (`Msg::Hide`): nothing drawn or presented. The packets
+    // meanwhile are kept from the last one with a frame on (`held`; the earlier ones' tables taken
+    // as they are let go) and drawn once it shows again; a read-back asked meanwhile is drawn for
+    // offscreen.
     let mut hidden = false;
+    let mut held: Vec<Packet> = Vec::new();
     let mut dirty = true;
     // While the page sends frames, a present every display refresh (Fifo paces it): a refresh no
     // packet reached shows the last picture again rather than skipping, so the display's cadence
@@ -299,7 +304,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         if lost(&r) {
             return;
         }
-        let active = std::time::Instant::now() < active_until;
+        let active = !hidden && std::time::Instant::now() < active_until;
         let page_drawing = std::time::Instant::now() < page_drawing_until;
         let first = if active {
             match rx.try_recv() {
@@ -327,6 +332,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         };
+        let got_any = first.is_some();
         let mut packets: Vec<Packet> = Vec::new();
         let mut want_capture = false;
         for m in first.into_iter().chain(rx.try_iter()) {
@@ -345,6 +351,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::Hide(h) => {
+                    if h != hidden {
+                        let mut s = snap.lock();
+                        if s.lost.is_none() {
+                            s.json = s.json.replacen(&format!("\"hidden\":{hidden}"), &format!("\"hidden\":{h}"), 1);
+                        }
+                    }
                     hidden = h;
                     dirty = true;
                 }
@@ -513,6 +525,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 Msg::ReadHeat(max, after, reply) => {
                     r.request_heat_after(max, after, reply);
                     dirty = true;
+                    want_capture = true;
                 }
                 Msg::Glyphs(bytes) => {
                     if let Err(e) = r.figures.set_atlas(&r.device, &r.queue, &bytes) {
@@ -606,6 +619,36 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         if !packets.is_empty() {
             page_drawing_until = std::time::Instant::now() + Duration::from_millis(500);
         }
+        if hidden {
+            // Packets before the last one with a frame are not drawn: their tables now, in order.
+            held.append(&mut packets);
+            if let Some(last) = held.iter().rposition(|p| p.frame.is_some()) {
+                for p in held.drain(..last) {
+                    r.absorb(&p);
+                }
+            }
+            // Drawn for when one is asked, when a frame came for one waiting, or one waited too long.
+            let fresh = held.iter().any(|p| p.frame.is_some());
+            if !want_capture && !(fresh && r.readbacks_asked()) && !r.heat_overdue() && !r.capture_overdue() {
+                // The counters go on (rows taken, filters, tracks): the page may wait on them.
+                if got_any {
+                    let mut sn = snap.lock();
+                    if sn.lost.is_none() {
+                        sn.json = snapshot_json(&r, data.page_gen, true);
+                    }
+                }
+                // Members' views (the video fallback) go on: they are not this window's picture.
+                if videos.active() {
+                    videos.tick(&mut r, false);
+                    r.poll();
+                }
+                continue;
+            }
+            packets = std::mem::take(&mut held);
+        } else if !held.is_empty() {
+            held.append(&mut packets);
+            packets = std::mem::take(&mut held);
+        }
         if packets.is_empty() && !want_capture && !dirty && !active && !r.heat_overdue() && !r.capture_overdue() {
             // The page idle: members' views on their own clock. The page drawing: only after its frames.
             if videos.active() && !page_drawing {
@@ -618,7 +661,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         if lost(&r) {
             return;
         }
-        let (frame, view) = match surface.get_current_texture() {
+        // Hidden: a read-back's frame drawn offscreen, nothing presented.
+        let acquired = if hidden { None } else { Some(surface.get_current_texture()) };
+        let (frame, view) = match acquired.unwrap_or(wgpu::CurrentSurfaceTexture::Occluded) {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
                 surface_invalid = false;
@@ -660,11 +705,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 (None, offscreen.as_ref().unwrap().1.clone())
             }
         };
-        if hidden {
-            r.draw(&[], &view, (config.width, config.height), false);
-        } else {
-            r.draw(&packets, &view, (config.width, config.height), false);
-        }
+        r.draw(&packets, &view, (config.width, config.height), false);
         if let Some(f) = frame {
             r.queue.present(f);
             r.presented();
@@ -675,11 +716,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             videos.host_presented();
         }
         r.poll();
-        let s = &r.stats;
-        snap.lock().json = format!(
-            "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?}}}",
-            r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, data.page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format
-        );
+        snap.lock().json = snapshot_json(&r, data.page_gen, hidden);
         if videos.active() {
             {
                 let mut s = snap.lock();
@@ -691,4 +728,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             r.poll();
         }
     }
+}
+
+/// The counters `viewport_frame` and `viewport_snapshot` answer (`NativeSnapshot` in the page).
+fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool) -> String {
+    let s = &r.stats;
+    format!(
+        "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"hidden\":{}}}",
+        r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, hidden
+    )
 }

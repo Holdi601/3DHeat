@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { ContentInbox } from '../extractors/ContentNotices';
+import { coverStage } from '../render/native/stageCover';
 import { lib } from './api';
 import { date, hours, size } from './games';
 import { LibraryGrid, pick } from './LibraryGrid';
@@ -410,6 +411,11 @@ export function LibraryView() {
   const status = useLibrary((s) => s.status);
   const inspector = useLibrary((s) => s.inspector);
   useLibraryKeys();
+  // Over the whole page: the native viewport under it rests meanwhile (render/native/stageCover.ts).
+  useEffect(() => {
+    coverStage('library', open);
+    return () => coverStage('library', false);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     void refreshAll();

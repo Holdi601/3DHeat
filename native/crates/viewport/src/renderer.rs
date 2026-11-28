@@ -1179,6 +1179,29 @@ impl Renderer {
     }
 
     /// Draws one packet's frame into `out` (a surface texture or an offscreen one), at `at` in it.
+    /// What a packet sets beside its frame: its tables, the post pass, the tracks' visibility and
+    /// the world heat's release, in order. `draw` takes them so; a packet that is not drawn (the
+    /// viewport hidden, a later frame drawn in its place: `viewport.rs`) has them taken here.
+    /// Taking a packet's sections twice leaves them as once.
+    pub fn absorb(&mut self, p: &Packet) {
+        if p.world.as_ref().is_some_and(|w| w.release) {
+            self.world_heat.release();
+        }
+        self.take_tables(p);
+        if let Some(post) = &p.post {
+            self.post_frame = post.clone();
+        }
+        if let Some(t) = &p.tracks {
+            self.tracks.take_vis(&self.queue, t);
+        }
+    }
+
+    /// A picture, the heat or a probe asked for and not yet drawn for (`request_capture_after`,
+    /// `request_heat_after`, `request_probe`).
+    pub fn readbacks_asked(&self) -> bool {
+        !self.captures.asks.is_empty() || !self.pending_heat.is_empty() || self.pending_probe.is_some()
+    }
+
     pub fn draw(&mut self, packets: &[Packet], out: &wgpu::TextureView, out_size: (u32, u32), capture: bool) {
         let t0 = Instant::now();
         self.ring.data.clear();
@@ -1195,16 +1218,7 @@ impl Renderer {
         let mut world_at: Option<usize> = None;
         let mut drew = false;
         for (i, p) in packets.iter().enumerate() {
-            if p.world.as_ref().is_some_and(|w| w.release) {
-                self.world_heat.release();
-            }
-            self.take_tables(p);
-            if let Some(post) = &p.post {
-                self.post_frame = post.clone();
-            }
-            if let Some(t) = &p.tracks {
-                self.tracks.take_vis(&self.queue, t);
-            }
+            self.absorb(p);
             if p.frame.is_none() {
                 continue;
             }
