@@ -19,5 +19,6 @@
   "heat.display.bandLow": "从高度",
   "heat.display.bandHigh": "到高度",
   "heat.display.sliceHint": "提示：打开切片可以把云切开。",
-  "heat.display.unsupported": "这个图形模式做不到。支持 WebGPU 的浏览器可以。"
+  "heat.display.unsupported": "这个图形模式做不到。支持 WebGPU 的浏览器可以。",
+  "heat.display.memory": "涂色和云的网格：{bytes}"
 }

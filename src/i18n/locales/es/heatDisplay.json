@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Desde la altura",
   "heat.display.bandHigh": "Hasta la altura",
   "heat.display.sliceHint": "Consejo: activa Corte para cortar la nube.",
-  "heat.display.unsupported": "Este modo gráfico no puede hacerlo. Un navegador con WebGPU sí puede."
+  "heat.display.unsupported": "Este modo gráfico no puede hacerlo. Un navegador con WebGPU sí puede.",
+  "heat.display.memory": "Cuadrícula de pintura y nube: {bytes}"
 }

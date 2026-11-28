@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Ад вышыні",
   "heat.display.bandHigh": "Да вышыні",
   "heat.display.sliceHint": "Парада: уключы Зрэз, каб разрэзаць воблака.",
-  "heat.display.unsupported": "Гэты графічны рэжым так не ўмее. Браўзер з WebGPU ўмее."
+  "heat.display.unsupported": "Гэты графічны рэжым так не ўмее. Браўзер з WebGPU ўмее.",
+  "heat.display.memory": "Сетка фарбы і воблака: {bytes}"
 }

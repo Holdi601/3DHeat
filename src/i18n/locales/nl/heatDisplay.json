@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Vanaf hoogte",
   "heat.display.bandHigh": "Tot hoogte",
   "heat.display.sliceHint": "Tip: zet Doorsnede aan om de wolk open te snijden.",
-  "heat.display.unsupported": "Deze grafische modus kan dit niet. Een browser met WebGPU wel."
+  "heat.display.unsupported": "Deze grafische modus kan dit niet. Een browser met WebGPU wel.",
+  "heat.display.memory": "Raster voor verf en wolk: {bytes}"
 }

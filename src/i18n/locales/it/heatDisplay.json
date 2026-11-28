@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Dall’altezza",
   "heat.display.bandHigh": "Fino all’altezza",
   "heat.display.sliceHint": "Suggerimento: attiva Sezione per tagliare la nuvola.",
-  "heat.display.unsupported": "Questa modalità grafica non può farlo. Un browser con WebGPU sì."
+  "heat.display.unsupported": "Questa modalità grafica non può farlo. Un browser con WebGPU sì.",
+  "heat.display.memory": "Griglia di vernice e nuvola: {bytes}"
 }

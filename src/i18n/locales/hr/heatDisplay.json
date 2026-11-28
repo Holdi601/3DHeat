@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Od visine",
   "heat.display.bandHigh": "Do visine",
   "heat.display.sliceHint": "Savjet: uključi Presjek da presiječeš oblak.",
-  "heat.display.unsupported": "Ovaj grafički način to ne može. Preglednik s WebGPU-om može."
+  "heat.display.unsupported": "Ovaj grafički način to ne može. Preglednik s WebGPU-om može.",
+  "heat.display.memory": "Mreža boje i oblaka: {bytes}"
 }

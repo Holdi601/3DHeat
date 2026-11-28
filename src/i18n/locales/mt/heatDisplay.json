@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Mill-għoli",
   "heat.display.bandHigh": "Sal-għoli",
   "heat.display.sliceHint": "Ħjiel: ixgħel Qatgħa biex taqta’ s-sħaba.",
-  "heat.display.unsupported": "Dan il-mod grafiku ma jistax jagħmel dan. Browser b’WebGPU jista’."
+  "heat.display.unsupported": "Dan il-mod grafiku ma jistax jagħmel dan. Browser b’WebGPU jista’.",
+  "heat.display.memory": "Grilja taż-żebgħa u tas-sħaba: {bytes}"
 }

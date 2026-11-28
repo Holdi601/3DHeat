@@ -19,5 +19,6 @@
   "heat.display.bandLow": "À partir de la hauteur",
   "heat.display.bandHigh": "Jusqu’à la hauteur",
   "heat.display.sliceHint": "Astuce : active Tranche pour couper le nuage.",
-  "heat.display.unsupported": "Ce mode graphique ne peut pas faire ça. Un navigateur avec WebGPU le peut."
+  "heat.display.unsupported": "Ce mode graphique ne peut pas faire ça. Un navigateur avec WebGPU le peut.",
+  "heat.display.memory": "Grille de la peinture et du nuage : {bytes}"
 }

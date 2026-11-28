@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Magasságtól",
   "heat.display.bandHigh": "Magasságig",
   "heat.display.sliceHint": "Tipp: kapcsold be a(z) Szelet lehetőséget a felhő felvágásához.",
-  "heat.display.unsupported": "Ez a grafikus mód erre nem képes. Egy WebGPU-s böngésző igen."
+  "heat.display.unsupported": "Ez a grafikus mód erre nem képes. Egy WebGPU-s böngésző igen.",
+  "heat.display.memory": "A festék és a felhő rácsa: {bytes}"
 }

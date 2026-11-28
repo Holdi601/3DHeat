@@ -19,5 +19,6 @@
   "heat.display.bandLow": "From height",
   "heat.display.bandHigh": "Up to height",
   "heat.display.sliceHint": "Tip: turn on Slice to cut the cloud open.",
-  "heat.display.unsupported": "This graphics mode cannot do this. A browser with WebGPU can."
+  "heat.display.unsupported": "This graphics mode cannot do this. A browser with WebGPU can.",
+  "heat.display.memory": "Paint and cloud grid: {bytes}"
 }

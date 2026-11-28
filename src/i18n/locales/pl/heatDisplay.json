@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Od wysokości",
   "heat.display.bandHigh": "Do wysokości",
   "heat.display.sliceHint": "Wskazówka: włącz Przekrój, aby przeciąć chmurę.",
-  "heat.display.unsupported": "Ten tryb grafiki tego nie potrafi. Przeglądarka z WebGPU potrafi."
+  "heat.display.unsupported": "Ten tryb grafiki tego nie potrafi. Przeglądarka z WebGPU potrafi.",
+  "heat.display.memory": "Siatka farby i chmury: {bytes}"
 }

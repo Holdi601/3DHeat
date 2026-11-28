@@ -19,5 +19,6 @@
   "heat.display.bandLow": "De la înălțimea",
   "heat.display.bandHigh": "Până la înălțimea",
   "heat.display.sliceHint": "Sfat: pornește Secțiune ca să tai norul.",
-  "heat.display.unsupported": "Acest mod grafic nu poate face asta. Un browser cu WebGPU poate."
+  "heat.display.unsupported": "Acest mod grafic nu poate face asta. Un browser cu WebGPU poate.",
+  "heat.display.memory": "Grila vopselei și a norului: {bytes}"
 }

@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Şu yükseklikten",
   "heat.display.bandHigh": "Şu yüksekliğe kadar",
   "heat.display.sliceHint": "İpucu: bulutu kesmek için Kesit özelliğini aç.",
-  "heat.display.unsupported": "Bu grafik modu bunu yapamaz. WebGPU olan bir tarayıcı yapabilir."
+  "heat.display.unsupported": "Bu grafik modu bunu yapamaz. WebGPU olan bir tarayıcı yapabilir.",
+  "heat.display.memory": "Boya ve bulut ızgarası: {bytes}"
 }

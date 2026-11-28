@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Korkeudesta",
   "heat.display.bandHigh": "Korkeuteen asti",
   "heat.display.sliceHint": "Vinkki: kytke Viipale päälle leikataksesi pilven auki.",
-  "heat.display.unsupported": "Tämä grafiikkatila ei osaa tätä. Selain, jossa on WebGPU, osaa."
+  "heat.display.unsupported": "Tämä grafiikkatila ei osaa tätä. Selain, jossa on WebGPU, osaa.",
+  "heat.display.memory": "Maalin ja pilven ruudukko: {bytes}"
 }

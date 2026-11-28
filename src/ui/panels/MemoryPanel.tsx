@@ -71,11 +71,12 @@ export function MemoryPanel() {
   // GPU figures straight into the DOM: they change while chunks upload, and a
   // React render per frame for three numbers is work the frame does not need.
   const gpuLine = useRef<HTMLDivElement>(null);
+  const worldLine = useRef<HTMLDivElement>(null);
   const gpuUsed = useRef(0);
   useAnimationFrame(() => {
     if (!engine || !gpuLine.current) return;
     const l = engine.live;
-    gpuUsed.current = l.gpuBytes + l.levelBytes;
+    gpuUsed.current = l.gpuBytes + l.levelBytes + (l.worldBytes ?? 0);
     const text = t('heat.memoryPanel.gpu', {
       rows: formatBytes(l.gpuBytes),
       level: formatBytes(l.levelBytes),
@@ -84,6 +85,13 @@ export function MemoryPanel() {
       dropped: formatCount(l.droppedRows),
     });
     if (gpuLine.current.textContent !== text) gpuLine.current.textContent = text;
+    // The paint and cloud grid (render/worldHeat.ts), while it holds memory.
+    if (worldLine.current) {
+      const w = l.worldBytes ?? 0;
+      const wt = w > 0 ? t('heat.display.memory', { bytes: formatBytes(w) }) : '';
+      if (worldLine.current.textContent !== wt) worldLine.current.textContent = wt;
+      worldLine.current.style.display = w > 0 ? '' : 'none';
+    }
   });
 
   if (!dataset) return null;
@@ -103,6 +111,7 @@ export function MemoryPanel() {
           })}
         </div>
         <div className="hint" ref={gpuLine} />
+        <div className="hint" ref={worldLine} style={{ display: 'none' }} />
         <LiveBudget />
         {/* The tab's heap and every column's bytes are for debugging the viewer:
             with the developer tools only. The totals above, the columns on

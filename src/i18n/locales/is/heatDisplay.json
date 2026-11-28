@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Frá hæð",
   "heat.display.bandHigh": "Upp í hæð",
   "heat.display.sliceHint": "Ábending: kveiktu á Sneið til að skera skýið í sundur.",
-  "heat.display.unsupported": "Þessi grafíkhamur getur þetta ekki. Vafri með WebGPU getur það."
+  "heat.display.unsupported": "Þessi grafíkhamur getur þetta ekki. Vafri með WebGPU getur það.",
+  "heat.display.memory": "Grind fyrir málningu og ský: {bytes}"
 }

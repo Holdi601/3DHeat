@@ -19,5 +19,6 @@
   "heat.display.bandLow": "От высоты",
   "heat.display.bandHigh": "До высоты",
   "heat.display.sliceHint": "Совет: включи Срез, чтобы разрезать облако.",
-  "heat.display.unsupported": "Этот графический режим так не умеет. Браузер с WebGPU умеет."
+  "heat.display.unsupported": "Этот графический режим так не умеет. Браузер с WebGPU умеет.",
+  "heat.display.memory": "Сетка краски и облака: {bytes}"
 }

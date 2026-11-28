@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Kõrguselt",
   "heat.display.bandHigh": "Kõrguseni",
   "heat.display.sliceHint": "Vihje: lülita Lõige sisse, et pilv lahti lõigata.",
-  "heat.display.unsupported": "See graafikarežiim ei oska seda. WebGPU-ga brauser oskab."
+  "heat.display.unsupported": "See graafikarežiim ei oska seda. WebGPU-ga brauser oskab.",
+  "heat.display.memory": "Värvi ja pilve ruudustik: {bytes}"
 }

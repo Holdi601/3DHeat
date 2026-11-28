@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Од височина",
   "heat.display.bandHigh": "До височина",
   "heat.display.sliceHint": "Совет: вклучи Пресек за да го пресечеш облакот.",
-  "heat.display.unsupported": "Овој графички режим не може ова. Прелистувач со WebGPU може."
+  "heat.display.unsupported": "Овој графички режим не може ова. Прелистувач со WebGPU може.",
+  "heat.display.memory": "Мрежа на бојата и облакот: {bytes}"
 }

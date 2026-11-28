@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Od výšky",
   "heat.display.bandHigh": "Do výšky",
   "heat.display.sliceHint": "Tip: zapni Rez a rozrež oblak.",
-  "heat.display.unsupported": "Tento grafický režim to nevie. Prehliadač s WebGPU to vie."
+  "heat.display.unsupported": "Tento grafický režim to nevie. Prehliadač s WebGPU to vie.",
+  "heat.display.memory": "Mriežka farby a oblaku: {bytes}"
 }

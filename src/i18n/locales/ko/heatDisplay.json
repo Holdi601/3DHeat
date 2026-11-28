@@ -19,5 +19,6 @@
   "heat.display.bandLow": "시작 높이",
   "heat.display.bandHigh": "끝 높이",
   "heat.display.sliceHint": "팁: 슬라이스을(를) 켜면 구름을 잘라 볼 수 있어요.",
-  "heat.display.unsupported": "이 그래픽 모드에서는 할 수 없어요. WebGPU가 있는 브라우저에서는 돼요."
+  "heat.display.unsupported": "이 그래픽 모드에서는 할 수 없어요. WebGPU가 있는 브라우저에서는 돼요.",
+  "heat.display.memory": "페인트와 구름 격자: {bytes}"
 }

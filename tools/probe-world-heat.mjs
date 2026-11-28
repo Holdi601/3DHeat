@@ -134,7 +134,7 @@ async function shots() {
     for (const display of arg('displays', DISPLAYS.join(',')).split(',')) {
       await show(page, kind, display);
       await reframe(page);
-      const live = await page.evaluate(() => globalThis.__3dheat_engine.live.worldHeat ?? null);
+      const live = await page.evaluate(() => ({ ...(globalThis.__3dheat_engine.live.worldHeat ?? {}), bytes: globalThis.__3dheat_engine.live.worldBytes, memoryLine: [...document.querySelectorAll('[data-testid=memory-panel] .hint')].map((e) => e.textContent).find((x) => /grid/i.test(x)) ?? null }));
       const file = join(out, `${kind}-${display}.png`);
       await page.screenshot({ path: file });
       console.log(kind, display, JSON.stringify(live), file);

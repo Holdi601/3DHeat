@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Nuo aukščio",
   "heat.display.bandHigh": "Iki aukščio",
   "heat.display.sliceHint": "Patarimas: įjunk Pjūvis, kad perpjautum debesį.",
-  "heat.display.unsupported": "Šis grafikos režimas to negali. Naršyklė su WebGPU gali."
+  "heat.display.unsupported": "Šis grafikos režimas to negali. Naršyklė su WebGPU gali.",
+  "heat.display.memory": "Dažų ir debesies tinklelis: {bytes}"
 }

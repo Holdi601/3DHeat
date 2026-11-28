@@ -19,5 +19,6 @@
   "heat.display.bandLow": "No augstuma",
   "heat.display.bandHigh": "Līdz augstumam",
   "heat.display.sliceHint": "Padoms: ieslēdz Šķēle, lai pārgrieztu mākoni.",
-  "heat.display.unsupported": "Šis grafikas režīms to nespēj. Pārlūks ar WebGPU spēj."
+  "heat.display.unsupported": "Šis grafikas režīms to nespēj. Pārlūks ar WebGPU spēj.",
+  "heat.display.memory": "Krāsas un mākoņa režģis: {bytes}"
 }

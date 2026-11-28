@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Från höjd",
   "heat.display.bandHigh": "Upp till höjd",
   "heat.display.sliceHint": "Tips: slå på Snitt för att skära upp molnet.",
-  "heat.display.unsupported": "Det här grafikläget klarar inte det. En webbläsare med WebGPU gör det."
+  "heat.display.unsupported": "Det här grafikläget klarar inte det. En webbläsare med WebGPU gör det.",
+  "heat.display.memory": "Rutnät för färg och moln: {bytes}"
 }

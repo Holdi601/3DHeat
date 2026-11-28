@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Ón airde",
   "heat.display.bandHigh": "Go dtí an airde",
   "heat.display.sliceHint": "Leid: cas air Slisne chun an scamall a ghearradh.",
-  "heat.display.unsupported": "Ní féidir leis an mód grafaice seo é seo a dhéanamh. Is féidir le brabhsálaí le WebGPU."
+  "heat.display.unsupported": "Ní féidir leis an mód grafaice seo é seo a dhéanamh. Is féidir le brabhsálaí le WebGPU.",
+  "heat.display.memory": "Greille na péinte agus an scamaill: {bytes}"
 }

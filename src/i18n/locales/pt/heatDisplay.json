@@ -19,5 +19,6 @@
   "heat.display.bandLow": "A partir da altura",
   "heat.display.bandHigh": "Até a altura",
   "heat.display.sliceHint": "Dica: ligue Corte para cortar a nuvem.",
-  "heat.display.unsupported": "Este modo gráfico não consegue fazer isso. Um navegador com WebGPU consegue."
+  "heat.display.unsupported": "Este modo gráfico não consegue fazer isso. Um navegador com WebGPU consegue.",
+  "heat.display.memory": "Grade da pintura e da nuvem: {bytes}"
 }

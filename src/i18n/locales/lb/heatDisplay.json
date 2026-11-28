@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Vun der Héicht",
   "heat.display.bandHigh": "Bis zur Héicht",
   "heat.display.sliceHint": "Tipp: maach Schnëtt un, fir d’Wollek opzeschneiden.",
-  "heat.display.unsupported": "Dëse Grafikmodus kann dat net. E Browser mat WebGPU kann et."
+  "heat.display.unsupported": "Dëse Grafikmodus kann dat net. E Browser mat WebGPU kann et.",
+  "heat.display.memory": "Gitter fir Faarf a Wollek: {bytes}"
 }

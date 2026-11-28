@@ -19,5 +19,6 @@
   "heat.display.bandLow": "この高さから",
   "heat.display.bandHigh": "この高さまで",
   "heat.display.sliceHint": "ヒント：スライスをオンにすると雲を切って中を見られます。",
-  "heat.display.unsupported": "このグラフィックモードではできません。WebGPU対応のブラウザならできます。"
+  "heat.display.unsupported": "このグラフィックモードではできません。WebGPU対応のブラウザならできます。",
+  "heat.display.memory": "ペイントと雲のグリッド：{bytes}"
 }

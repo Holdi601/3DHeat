@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Від висоти",
   "heat.display.bandHigh": "До висоти",
   "heat.display.sliceHint": "Порада: увімкни Зріз, щоб розрізати хмару.",
-  "heat.display.unsupported": "Цей графічний режим так не вміє. Браузер із WebGPU вміє."
+  "heat.display.unsupported": "Цей графічний режим так не вміє. Браузер із WebGPU вміє.",
+  "heat.display.memory": "Сітка фарби й хмари: {bytes}"
 }

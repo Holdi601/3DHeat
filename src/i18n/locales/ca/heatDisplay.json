@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Des de l’altura",
   "heat.display.bandHigh": "Fins a l’altura",
   "heat.display.sliceHint": "Consell: activa Secció per tallar el núvol.",
-  "heat.display.unsupported": "Aquest mode gràfic no ho pot fer. Un navegador amb WebGPU sí."
+  "heat.display.unsupported": "Aquest mode gràfic no ho pot fer. Un navegador amb WebGPU sí.",
+  "heat.display.memory": "Graella de la pintura i el núvol: {bytes}"
 }

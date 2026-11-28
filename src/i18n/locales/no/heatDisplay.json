@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Fra høyde",
   "heat.display.bandHigh": "Opp til høyde",
   "heat.display.sliceHint": "Tips: slå på Snitt for å skjære opp skyen.",
-  "heat.display.unsupported": "Denne grafikkmodusen kan ikke dette. En nettleser med WebGPU kan."
+  "heat.display.unsupported": "Denne grafikkmodusen kan ikke dette. En nettleser med WebGPU kan.",
+  "heat.display.memory": "Rutenett for maling og sky: {bytes}"
 }

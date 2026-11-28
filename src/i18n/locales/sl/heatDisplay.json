@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Od višine",
   "heat.display.bandHigh": "Do višine",
   "heat.display.sliceHint": "Namig: vklopi Rez, da prerežeš oblak.",
-  "heat.display.unsupported": "Ta grafični način tega ne zmore. Brskalnik z WebGPU to zmore."
+  "heat.display.unsupported": "Ta grafični način tega ne zmore. Brskalnik z WebGPU to zmore.",
+  "heat.display.memory": "Mreža barve in oblaka: {bytes}"
 }

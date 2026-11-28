@@ -195,6 +195,8 @@ export interface LiveReadout {
   gpuBytes: number;
   /** GPU bytes of the level and the world tiles, apart from the rows' `gpuBytes`. */
   levelBytes: number;
+  /** GPU bytes of the paint and cloud grid (render/worldHeat.ts), apart from both. */
+  worldBytes?: number;
   gpuName: string | null;
   /** Heat buffer resolution actually in use, after the auto throttle. */
   heatScale: number;
@@ -4816,6 +4818,7 @@ export class Engine {
     // A getter on the renderer; the atlas and the tiles' edges arrive between
     // uploads, so it is read every frame rather than at them.
     this.live.levelBytes = renderer.levelBytes;
+    this.live.worldBytes = (renderer as { worldHeatBytes?: number }).worldHeatBytes ?? 0;
     this.lastFrameDrew = !compositeOnly && plan.length > 0;
     this.live.frames = this.frameIndex;
 

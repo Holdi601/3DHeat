@@ -19,5 +19,6 @@
   "heat.display.bandLow": "Nga lartësia",
   "heat.display.bandHigh": "Deri në lartësinë",
   "heat.display.sliceHint": "Këshillë: ndiz Prerje për ta prerë renë.",
-  "heat.display.unsupported": "Kjo mënyrë grafike nuk e bën dot këtë. Një shfletues me WebGPU e bën."
+  "heat.display.unsupported": "Kjo mënyrë grafike nuk e bën dot këtë. Një shfletues me WebGPU e bën.",
+  "heat.display.memory": "Rrjeta e bojës dhe resë: {bytes}"
 }
