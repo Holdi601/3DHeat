@@ -24,6 +24,7 @@ pub mod jsnum;
 pub mod memory;
 pub mod parquet;
 pub mod service;
+pub mod rowmodes;
 pub mod source;
 pub mod sort;
 pub mod table;

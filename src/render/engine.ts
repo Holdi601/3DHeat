@@ -3203,7 +3203,7 @@ export class Engine {
     if (linesKey !== this.linesKey) {
       this.linesKey = linesKey;
       this.lines = wantLines ? buildLines(this.dataset!, s.lines) : null;
-      renderer.setLines(this.lines);
+      renderer.setLines(this.lines, s.lines);
       this.live.gpuBytes = renderer.gpuBytesUsed;
       this.live.lines = this.lines
         ? { routes: this.lines.routes, ended: this.lines.ended, segments: this.lines.segments, jumps: this.lines.jumps }

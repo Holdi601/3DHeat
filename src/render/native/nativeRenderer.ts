@@ -28,7 +28,9 @@
 
 import type { Dataset } from '../../state/types';
 import type { Level } from '../level';
-import { packLineStarts, type LineData } from '../../data/lines';
+import { packLineStarts, type LineData, type LineSettings } from '../../data/lines';
+import type { DirSource } from '../direction';
+import { coreDirsRequest, coreLinesRequest } from './coreRows';
 import type { WorldTile } from '../../world/tileSet';
 import {
   CHUNK_ROWS,
@@ -481,16 +483,25 @@ export class NativeRenderer implements Renderer {
   private angles: Uint8Array | null = null;
   /** Bumped by each `setLines`/`setDirections`, so an older send stops between chunks. */
   private rowDataSeq = [0, 0];
+  /** Per kind, the sends one after the other: a core build answered late must not land after a newer send's drop. */
+  private rowChain: Promise<void>[] = [Promise.resolve(), Promise.resolve()];
+  /** What the routes and bearings were made with, for the core to make them over every row (`sendCoreRows`). */
+  private lineSettings: LineSettings | null = null;
+  private dirsFrom: { source: DirSource; by?: Record<string, DirSource> } | null = null;
+  /** The core's last answer per kind (`viewport_core_rows`), for probes. */
+  coreRows: [unknown, unknown] = [null, null];
 
-  setLines(lines: LineData | null): void {
+  setLines(lines: LineData | null, settings?: LineSettings): void {
     const ds = this.dataset;
     this.lines = lines && ds && lines.flags.length === ds.count ? lines : null;
+    this.lineSettings = settings ?? null;
     void this.sendRowData(ROW_LINES);
   }
 
-  setDirections(angles: Uint8Array | null): void {
+  setDirections(angles: Uint8Array | null, from?: { source: DirSource; by?: Record<string, DirSource> }): void {
     const ds = this.dataset;
     this.angles = angles && ds && angles.length === ds.count ? angles : null;
+    this.dirsFrom = from ?? null;
     void this.sendRowData(ROW_DIRS);
   }
 
@@ -536,11 +547,38 @@ export class NativeRenderer implements Renderer {
       this.rowsSent++;
       return this.invoke('viewport_rows', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: rows', e));
     };
-    try {
+    const run = this.rowChain[kind].then(async () => {
       await this.datasetSent;
       await this.sendRowChunks(kind, seq, gen, send);
+    });
+    this.rowChain[kind] = run.catch(() => {});
+    try {
+      await run;
     } finally {
       this.rowsSending--;
+    }
+  }
+
+  /**
+   * A core load the page keeps every k-th row of: the core makes the routes or bearings over
+   * every row from the page's settings and hands them to the viewport inside the app
+   * (`viewport_core_rows`, `heat3d_core::rowmodes`), the values the page would make holding them
+   * all. The viewport counts it as one message once all its chunks are in.
+   */
+  private async sendCoreRows(kind: number, seq: number, gen: number): Promise<void> {
+    const ds = this.dataset;
+    const native = ds?.native;
+    if (!ds || !native || native.pageStep <= 1 || seq !== this.rowDataSeq[kind] || gen !== this.datasetGen) return;
+    let req: object | null = null;
+    if (kind === ROW_LINES && this.lines && this.lineSettings) req = { lines: coreLinesRequest(ds, this.lineSettings) };
+    if (kind === ROW_DIRS && this.angles && this.dirsFrom) req = { dirs: coreDirsRequest(ds, this.dirsFrom.source, this.dirsFrom.by) };
+    if (!req) return;
+    try {
+      this.coreRows[kind] = await this.invoke('viewport_core_rows', { handle: native.handle, gen: gen >>> 0, kind, ...req });
+      this.rowsSent++;
+    } catch (e) {
+      // The core could not make them: those rows draw as points (or discs), as before.
+      console.warn('native viewport: core rows', e);
     }
   }
 
@@ -555,7 +593,8 @@ export class NativeRenderer implements Renderer {
     const angles = this.angles;
     await send(0xffffffff, null);
     const chunks = this.chunkRows();
-    if (!ds || !chunks || (kind === ROW_LINES ? !lines : !angles)) return;
+    if (!chunks) return this.sendCoreRows(kind, seq, gen);
+    if (!ds || (kind === ROW_LINES ? !lines : !angles)) return;
     for (let ci = 0; ci < chunks.length; ci++) {
       if (seq !== this.rowDataSeq[kind] || gen !== this.datasetGen) return;
       const { start, rows } = chunks[ci];

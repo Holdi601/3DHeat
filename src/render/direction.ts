@@ -1,4 +1,4 @@
-import type { AxisMapping, Dataset } from '../state/types';
+import type { AttributeColumn, AxisMapping, Dataset } from '../state/types';
 import { dataToWorld } from './pose';
 
 /**
@@ -71,19 +71,25 @@ const OTHER_NAMES = [/^other$/i, /^victim$/i, /^target$/i, /^killer$/i, /^attack
 
 /** The aim vector's columns, or null: numeric, x and y, z when the data has one. */
 export function aimColumns(ds: Dataset): { x: Float32Array; y: Float32Array; z: Float32Array | null } | null {
+  const a = aimAttrs(ds);
+  return a ? { x: a.x.data as Float32Array, y: a.y.data as Float32Array, z: a.z ? (a.z.data as Float32Array) : null } : null;
+}
+
+/** `aimColumns`' attribute columns (their names go to the core: `coreRows.ts`). */
+export function aimAttrs(ds: Dataset): { x: AttributeColumn; y: AttributeColumn; z: AttributeColumn | null } | null {
   for (const [rx, ry] of AIM_PAIRS) {
     const cx = ds.attrs.find((a) => a.kind !== 'category' && rx.test(a.name));
     const cy = ds.attrs.find((a) => a.kind !== 'category' && ry.test(a.name));
     if (!cx || !cy) continue;
     const zName = cx.name.replace(/x$/i, (m) => (m === 'x' ? 'z' : 'Z'));
     const cz = ds.attrs.find((a) => a.kind !== 'category' && a.name === zName);
-    return { x: cx.data as Float32Array, y: cy.data as Float32Array, z: cz ? (cz.data as Float32Array) : null };
+    return { x: cx, y: cy, z: cz ?? null };
   }
   return null;
 }
 
 /** The other-party column as person indices per category, or null when the data has none that names people. */
-export function otherColumn(ds: Dataset): { data: Uint32Array; person: Int32Array } | null {
+export function otherColumn(ds: Dataset): { name: string; data: Uint32Array; person: Int32Array } | null {
   if (!ds.personId || ds.personLabels.length === 0) return null;
   const byLabel = new Map<string, number>();
   ds.personLabels.forEach((l, i) => byLabel.set(l, i));
@@ -99,7 +105,7 @@ export function otherColumn(ds: Dataset): { data: Uint32Array; person: Int32Arra
         hits++;
       }
     });
-    if (hits > 0) return { data: col.data as Uint32Array, person };
+    if (hits > 0) return { name: col.name, data: col.data as Uint32Array, person };
   }
   return null;
 }
@@ -163,6 +169,12 @@ function pacer(): { start: () => Promise<void>; slice: () => Promise<boolean> } 
   };
 }
 
+/** Per event kind (`by`, keyed by the event column's labels) its source's index, 255 where `by` names none; null without any. */
+export function kindSources(ds: Dataset, by: Record<string, DirSource> | undefined): { column: NonNullable<ReturnType<typeof eventColumn>>; sources: Uint8Array } | null {
+  const ev = by && Object.keys(by).length > 0 ? eventColumn(ds) : null;
+  return ev ? { column: ev, sources: Uint8Array.from(ev.categories, (c) => (by![c] ? DIR_SOURCES.indexOf(by![c]) : 255)) } : null;
+}
+
 /**
  * Every row's bearing from `source`.
  *
@@ -201,9 +213,9 @@ export async function computeDirections(
   };
   // Per event kind (`opts.by`, keyed by the event column's labels): a kind
   // named there takes its own source, every other row `source`.
-  const ev = opts.by && Object.keys(opts.by).length > 0 ? eventColumn(ds) : null;
-  const kindSource = ev ? Uint8Array.from(ev.categories, (c) => (opts.by![c] ? DIR_SOURCES.indexOf(opts.by![c]) : 255)) : null;
-  const kinds = ev ? ev.data : null;
+  const ks = kindSources(ds, opts.by);
+  const kindSource = ks ? ks.sources : null;
+  const kinds = ks ? ks.column.data : null;
   const fallback = DIR_SOURCES.indexOf(source);
   const sourceOf = (i: number) => {
     if (!kindSource) return fallback;

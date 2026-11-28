@@ -1,0 +1,256 @@
+[
+ {
+  "name": "lines-tracks",
+  "kind": "lines",
+  "req": {
+   "persons": 12,
+   "column": null,
+   "starts": null,
+   "ends": null,
+   "points": null,
+   "maxJump": null
+  }
+ },
+ {
+  "name": "lines-events",
+  "kind": "lines",
+  "req": {
+   "persons": 12,
+   "column": "Event",
+   "starts": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "ends": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "points": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "maxJump": 50
+  }
+ },
+ {
+  "name": "lines-ends",
+  "kind": "lines",
+  "req": {
+   "persons": 12,
+   "column": "Event",
+   "starts": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "ends": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "points": null,
+   "maxJump": 30
+  }
+ },
+ {
+  "name": "lines-nostart",
+  "kind": "lines",
+  "req": {
+   "persons": 12,
+   "column": "Event",
+   "starts": null,
+   "ends": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "points": null,
+   "maxJump": null
+  }
+ },
+ {
+  "name": "dirs-auto",
+  "kind": "dirs",
+  "req": {
+   "persons": 12,
+   "source": 0,
+   "events": null,
+   "kinds": [],
+   "aim": [
+    "aim_x",
+    "aim_y",
+    "aim_z"
+   ],
+   "axes": null,
+   "other": "victim",
+   "otherPerson": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    -1
+   ]
+  }
+ },
+ {
+  "name": "dirs-movement",
+  "kind": "dirs",
+  "req": {
+   "persons": 12,
+   "source": 3,
+   "events": null,
+   "kinds": [],
+   "aim": [
+    "aim_x",
+    "aim_y",
+    "aim_z"
+   ],
+   "axes": null,
+   "other": "victim",
+   "otherPerson": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    -1
+   ]
+  }
+ },
+ {
+  "name": "dirs-other",
+  "kind": "dirs",
+  "req": {
+   "persons": 12,
+   "source": 4,
+   "events": null,
+   "kinds": [],
+   "aim": [
+    "aim_x",
+    "aim_y",
+    "aim_z"
+   ],
+   "axes": null,
+   "other": "victim",
+   "otherPerson": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    -1
+   ]
+  }
+ },
+ {
+  "name": "dirs-by",
+  "kind": "dirs",
+  "req": {
+   "persons": 12,
+   "source": 1,
+   "events": "Event",
+   "kinds": [
+    255,
+    0,
+    4,
+    2
+   ],
+   "aim": [
+    "aim_x",
+    "aim_y",
+    "aim_z"
+   ],
+   "axes": null,
+   "other": "victim",
+   "otherPerson": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    -1
+   ]
+  }
+ },
+ {
+  "name": "dirs-aim",
+  "kind": "dirs",
+  "req": {
+   "persons": 12,
+   "source": 2,
+   "events": null,
+   "kinds": [],
+   "aim": [
+    "aim_x",
+    "aim_y",
+    "aim_z"
+   ],
+   "axes": {
+    "up": "z",
+    "flipX": false,
+    "flipY": true,
+    "flipZ": false,
+    "scale": 0.5
+   },
+   "other": "victim",
+   "otherPerson": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    -1
+   ]
+  }
+ }
+]

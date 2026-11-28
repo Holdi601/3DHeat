@@ -11,10 +11,18 @@
 //! - the rate map is the splat's and the composite's own (`FLAG_RATE`, composite
 //!   lanes 15-19): nothing here.
 //!
-//! The per-row data comes from the page (`viewport_rows`): the page holds the
-//! rows (a load the page built, or a core load the page keeps whole).
+//! The per-row data comes from the page (`viewport_rows`) where the page holds the
+//! rows (a load the page built, or a core load the page keeps whole); on a core load
+//! the page keeps every k-th row of, the core builds it over every row
+//! (`heat3d_core::rowmodes`, `viewport_core_rows`) and it is packed here straight
+//! into buffers mapped at creation, off the render thread (`core_rows`).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use heat3d_core::dataset::Dataset;
+use heat3d_core::rowmodes::CoreRows;
 
 use crate::generated::*;
 use crate::renderer::{module, render_pipe, tex2d, ADD};
@@ -95,8 +103,12 @@ pub struct HeatModes {
     arriving: HashMap<(u32, usize), wgpu::Buffer>,
     pub line_box: [f32; 6],
     pub bytes: u64,
-    /// `viewport_rows` messages taken, for the page's count of those it sent (`rowsTaken`).
+    /// `viewport_rows` messages taken, for the page's count of those it sent (`rowsTaken`); a
+    /// core build (`core_rows`) counts once all its chunks are in.
     pub taken: u64,
+    /// Per kind, bumped whenever its chunks are dropped: a core build's chunks of an older one
+    /// are not installed, and its packing stops.
+    pub seq: Arc<[AtomicU64; 2]>,
     m_line: wgpu::ShaderModule,
     line_pipes: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     pub field: Option<Field>,
@@ -135,6 +147,7 @@ impl HeatModes {
             line_box: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
             bytes: 0,
             taken: 0,
+            seq: Arc::new([AtomicU64::new(0), AtomicU64::new(0)]),
             m_line: module(device, "line heat", W_HEAT_LINE),
             line_pipes: HashMap::new(),
             field: None,
@@ -150,21 +163,43 @@ impl HeatModes {
         self.lines.clear();
         self.arriving.clear();
         self.bytes = 0;
+        for s in self.seq.iter() {
+            s.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Every chunk's data of `kind` goes; the sequence that a core build's chunks must match.
+    pub fn drop_kind(&mut self, kind: u32) -> u64 {
+        let map = if kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
+        for b in map.values() {
+            self.bytes -= b.size();
+        }
+        map.clear();
+        self.arriving.retain(|k, _| k.0 != kind);
+        self.seq[(kind == ROW_LINES) as usize].fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// A chunk's buffer a core build packed (`core_rows`), when it is still the latest of its kind.
+    pub fn install(&mut self, kind: u32, seq: u64, chunk: usize, buf: wgpu::Buffer) {
+        if self.seq[(kind == ROW_LINES) as usize].load(Ordering::SeqCst) != seq {
+            return;
+        }
+        let map = if kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
+        self.bytes += buf.size();
+        if let Some(old) = map.insert(chunk, buf) {
+            self.bytes -= old.size();
+        }
     }
 
     /// Takes one chunk's data (`viewport_rows`), or drops every chunk's of its kind.
     /// Takes one slice of a chunk's data (`viewport_rows`), or drops every chunk's of its kind. A
     /// chunk is drawn with its data once the last slice is in.
     pub fn put(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, r: RowData) {
-        let map = if r.kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
         if r.chunk == u32::MAX {
-            for b in map.values() {
-                self.bytes -= b.size();
-            }
-            map.clear();
-            self.arriving.retain(|k, _| k.0 != r.kind);
+            self.drop_kind(r.kind);
             return;
         }
+        let map = if r.kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
         if r.kind == ROW_LINES {
             self.line_box = r.line_box;
         }
@@ -263,6 +298,51 @@ impl HeatModes {
             g.arrows = Some((self.arrow.clone(), group(&self.arrow, 0, false), group(&self.arrow, 1, false)));
         }
         g
+    }
+}
+
+/// A core build's chunks (`viewport_core_rows`), packed one after the other straight into buffers
+/// mapped at creation (`CoreRows::fill`), each handed to `put` as it is made; stops when `seq` of
+/// the kind moves on (dropped, a newer build, a new dataset). A chunk the card has no room for
+/// keeps its points (or discs), as the page's. `put` false: the viewport is gone.
+pub fn core_rows(device: &wgpu::Device, ds: &Dataset, rows: &CoreRows, kind: u32, seq: u64, seqs: &[AtomicU64; 2], mut put: impl FnMut(usize, wgpu::Buffer) -> bool) {
+    let live = || seqs[(kind == ROW_LINES) as usize].load(Ordering::SeqCst) == seq;
+    for i in 0..ds.chunks.len() {
+        if !live() {
+            return;
+        }
+        let size = rows.chunk_bytes(ds, i).max(4).next_multiple_of(4);
+        let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let invalid = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(if kind == ROW_LINES { "line starts (core)" } else { "bearings (core)" }),
+            size: size as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: true,
+        });
+        if let Some(e) = pollster::block_on(invalid.pop()).or(pollster::block_on(oom.pop())) {
+            crate::note(&format!("viewport: no room for chunk {i}'s per-row data ({size} bytes): {e}"));
+            continue;
+        }
+        let filled = {
+            let mut view = buf.slice(..).get_mapped_range_mut().expect("mapped at creation");
+            let mut w = view.slice(..);
+            let ptr = w.as_raw_element_ptr().as_ptr();
+            // SAFETY: the mapping is live and `size` bytes long, word-aligned (wgpu maps at
+            // COPY_BUFFER_ALIGNMENT); nothing else touches it until `view` drops. The packers
+            // write every byte of it front to back (the mapping may be write-combining).
+            let s = unsafe { std::slice::from_raw_parts_mut(ptr, size) };
+            rows.fill(ds, i, s)
+        };
+        buf.unmap();
+        match filled {
+            Ok(()) => {
+                if !put(i, buf) {
+                    return;
+                }
+            }
+            Err(e) => crate::note(&format!("viewport: chunk {i}'s per-row data: {e:#}")),
+        }
     }
 }
 

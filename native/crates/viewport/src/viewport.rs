@@ -44,6 +44,9 @@ pub enum Msg {
     PageColumn(Vec<u8>),
     /// One chunk's per-row data for the heat modes (`heatmodes::RowData`).
     Rows(Vec<u8>),
+    /// The heat modes' per-row data the core built over every row of its dataset
+    /// (`viewport_core_rows`): packed into the chunks' buffers off the render thread.
+    CoreRows { kind: u32, gen: u32, ds: Arc<Dataset>, rows: Arc<heat3d_core::rowmodes::CoreRows>, line_box: [f32; 6] },
     /// A part of one of the page's level messages (`loader::Parts`, then `Renderer::level_message`).
     Level(Vec<u8>),
     /// A mesh's ground edges, built off the render thread: mesh id, level token, edges.
@@ -76,6 +79,8 @@ pub enum Msg {
     Chunk(u64, GpuChunk),
     Column(u64, usize, String, Option<wgpu::Buffer>),
     Dropped(u64, u64),
+    RowBuffer { kind: u32, seq: u64, chunk: usize, buf: wgpu::Buffer },
+    RowsDone,
 }
 
 /// What the page reads back after each frame, without a round trip to the thread.
@@ -360,6 +365,34 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     Ok(_) => {}
                     Err(e) => eprintln!("viewport: {e:#}"),
                 },
+                Msg::CoreRows { kind, gen, ds, rows, line_box } => {
+                    // Rows of an older dataset (or another one) say nothing about this one's: counted at once.
+                    if gen != data.page_gen || !data.core.as_ref().is_some_and(|c| Arc::ptr_eq(c, &ds)) {
+                        r.modes.taken += 1;
+                        continue;
+                    }
+                    let seq = r.modes.drop_kind(kind);
+                    if kind == crate::heatmodes::ROW_LINES {
+                        r.modes.line_box = line_box;
+                    }
+                    let (device, tx, seqs) = (r.device.clone(), tx.clone(), r.modes.seq.clone());
+                    let spawned = std::thread::Builder::new().name("viewport core rows".into()).spawn(move || {
+                        crate::heatmodes::core_rows(&device, &ds, &rows, kind, seq, &seqs, |chunk, buf| tx.send(Msg::RowBuffer { kind, seq, chunk, buf }).is_ok());
+                        let _ = tx.send(Msg::RowsDone);
+                    });
+                    if spawned.is_err() {
+                        r.modes.taken += 1;
+                    }
+                    dirty = true;
+                }
+                Msg::RowBuffer { kind, seq, chunk, buf } => {
+                    r.modes.install(kind, seq, chunk, buf);
+                    dirty = true;
+                }
+                Msg::RowsDone => {
+                    r.modes.taken += 1;
+                    dirty = true;
+                }
                 Msg::PageColumn(part) => match data.column_parts.take(&part).and_then(|m| m.map(|b| loader::page_column(&r.device, &b)).transpose()) {
                     Ok(None) => {}
                     Ok(Some((chunk, name, Some(buf)))) => {

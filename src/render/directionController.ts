@@ -42,6 +42,8 @@ export interface DirectionHost {
  */
 export class DirectionController {
   data: DirectionData | null = null;
+  /** The per-kind sources `data` was made with. */
+  private dataBy: Record<string, DirSource> | undefined = undefined;
   /** Bumped when the bearings change, for the heat's accumulation signature. */
   generation = 0;
   private key = '';
@@ -85,7 +87,8 @@ export class DirectionController {
       if (want) void this.compute(ds!, h.dirSource, h.dirSourceBy, job);
     }
     if (!this.applied || this.applied.renderer !== renderer || this.applied.data !== this.data) {
-      renderer.setDirections?.(this.data ? this.data.angles : null);
+      // What they were made from, so a native core load can make them over every row.
+      renderer.setDirections?.(this.data ? this.data.angles : null, this.data ? { source: this.data.source, by: this.dataBy } : undefined);
       this.applied = { renderer, data: this.data };
     }
   }
@@ -94,6 +97,7 @@ export class DirectionController {
     const data = await computeDirections(ds, source, { yieldRows: YIELD_ROWS, cancelled: () => job !== this.job, by });
     if (job !== this.job || !data) return;
     this.data = data;
+    this.dataBy = by;
     this.generation++;
     useDirectionStore.getState().set({ counts: { ...data.counts } });
     this.host.invalidate();

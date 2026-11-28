@@ -180,6 +180,50 @@ pub async fn viewport_core_tracks(window: WebviewWindow, base: tauri::State<'_, 
     Ok(Response::new(bytemuck_bytes(&out)))
 }
 
+/// The heat modes' per-row data for a core-built dataset the page keeps every k-th row of: line
+/// heat's segment starts (`kind` 1, `lines`) or the bearings (`kind` 0, `dirs`), built by the core
+/// over every row it holds (`heat3d_core::rowmodes`) and handed to the viewport inside the app
+/// (no IPC for the rows), for the page's dataset count `gen`. The viewport counts it as one
+/// `viewport_rows` message once all its chunks are in. Answers the build's counts.
+#[tauri::command]
+pub async fn viewport_core_rows(
+    window: WebviewWindow,
+    base: tauri::State<'_, crate::ViewerBase>,
+    handle: u64,
+    gen: u32,
+    kind: u32,
+    lines: Option<heat3d_core::rowmodes::LineRequest>,
+    dirs: Option<heat3d_core::rowmodes::DirRequest>,
+) -> Result<serde_json::Value, String> {
+    use heat3d_core::rowmodes::{self, CoreRows};
+    let ds = base.core.built_dataset(handle).ok_or_else(|| format!("no dataset {handle} in the core"))?;
+    let d = ds.clone();
+    let t0 = std::time::Instant::now();
+    let built = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<CoreRows> {
+        Ok(match (kind, lines, dirs) {
+            (1, Some(req), _) => CoreRows::Lines(rowmodes::lines_for(&d, &req)?),
+            (0, _, Some(req)) => CoreRows::Dirs(rowmodes::directions_for(&d, &req)?),
+            _ => anyhow::bail!("rows kind {kind} without its request"),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))?;
+    let build_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let (answer, line_box) = match &built {
+        CoreRows::Lines(l) => (
+            serde_json::json!({ "segments": l.segments, "routes": l.routes, "ended": l.ended, "jumps": l.jumps, "maxSeconds": l.max_seconds, "buildMs": build_ms }),
+            l.line_box(),
+        ),
+        CoreRows::Dirs(d) => (
+            serde_json::json!({ "view": d.counts[0], "aim": d.counts[1], "movement": d.counts[2], "other": d.counts[3], "buildMs": build_ms }),
+            [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        ),
+    };
+    with(&window, |v| v.send(Msg::CoreRows { kind, gen, ds, rows: std::sync::Arc::new(built), line_box })).ok_or("no viewport")?;
+    Ok(answer)
+}
+
 fn bytemuck_bytes(w: &[u32]) -> Vec<u8> {
     w.iter().flat_map(|x| x.to_le_bytes()).collect()
 }

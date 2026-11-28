@@ -374,7 +374,7 @@ export function lineSettingsKey(s: LineSettings): string {
 }
 
 /** Membership of each category index in a set of values, or null for "none chosen". */
-function lookup(col: AttributeColumn | null, values: string[]): Uint8Array | null {
+export function lookup(col: AttributeColumn | null, values: string[]): Uint8Array | null {
   if (!col || !col.categories || values.length === 0) return null;
   const want = new Set(values);
   const out = new Uint8Array(col.categories.length);
@@ -382,6 +382,11 @@ function lookup(col: AttributeColumn | null, values: string[]): Uint8Array | nul
     if (want.has(c)) out[i] = 1;
   });
   return out;
+}
+
+/** The category column the routes' events are in, or null for whole tracks. */
+export function routeColumn(ds: Dataset, settings: LineSettings): AttributeColumn | null {
+  return settings.column ? (ds.attrs.find((a) => a.name === settings.column && a.kind === 'category') ?? null) : null;
 }
 
 export function buildLines(ds: Dataset, settings: LineSettings): LineData {
@@ -416,9 +421,7 @@ export function buildLines(ds: Dataset, settings: LineSettings): LineData {
   if (!person || !ds.time || n === 0) return { from, flags, ...box, segments: 0, routes: 0, ended: 0, jumps: 0, maxSeconds: 0 };
   const time = ds.time;
 
-  const col = settings.column
-    ? (ds.attrs.find((a) => a.name === settings.column && a.kind === 'category') ?? null)
-    : null;
+  const col = routeColumn(ds, settings);
   const events = col ? (col.data as Uint32Array) : null;
   const isStart = lookup(col, settings.starts);
   const isEnd = lookup(col, settings.ends);

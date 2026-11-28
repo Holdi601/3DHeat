@@ -5,6 +5,7 @@
  *        [--exe <3dheat-app.exe>] [--out <folder>] [--seconds 8]
  *        [--cases exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof|none]
  *        [--backends webgpu,native] [--matches 1000] [--units 20] [--screen 1] [--keep <level case>]
+ *        [--pagerows <n>: the native run's page keeps at most n rows, the web's all (core per-row data)]
  *   node native/tools/probe-native-viewport.mjs --cases tracks,tracks-cpu --matches 1000 --units 20
  *
  * For each load, starts the built app twice - the web engine (WebGPU in the app's
@@ -410,6 +411,9 @@ async function run(rows, backend) {
     await page.waitForFunction(() => !!globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none', null, { timeout: 60_000 });
     // The setting, then the page again so the engine starts with it.
     await page.evaluate((on) => localStorage.setItem('heat3d.nativeViewport', on ? 'on' : 'off'), backend === 'native');
+    // --pagerows: the native run's page keeps at most this many rows (pageStep > 1: the core's
+    // per-row data, `viewport_core_rows`), the web's keeps them all, the reference.
+    await page.evaluate((n) => (n ? localStorage.setItem('heat3d.nativePageRows', String(n)) : localStorage.removeItem('heat3d.nativePageRows')), backend === 'native' ? Number(arg('pagerows', 0)) : 0);
     await page.reload();
     await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none', null, { timeout: 60_000 });
     const got = await page.evaluate(() => globalThis.__3dheat_engine.live.backend);
@@ -849,6 +853,9 @@ async function run(rows, backend) {
           // Rows with a bearing (the wedges and the field have something to turn), routes drawn.
           dirRows: c === 'directions' && eng.directions?.data ? eng.directions.data.angles.reduce((n, a) => n + (a !== 255 ? 1 : 0), 0) : null,
           segments: c === 'lines' ? (eng.live.lines?.segments ?? null) : null,
+          // The page's step over the core's rows, and what the core built over every row (`viewport_core_rows`).
+          pageStep: eng.dataset?.native?.pageStep ?? null,
+          coreRows: c === 'lines' ? (eng.renderer.coreRows?.[1] ?? null) : c === 'directions' ? (eng.renderer.coreRows?.[0] ?? null) : null,
           saturation: eng.shownSaturation ?? useStore.getState().heat.saturation,
           // The heat under the cursor at the hottest texel (`probeHeat`, the readout's one texel).
           cursor: await (async () => {
@@ -1018,7 +1025,7 @@ for (const rows of loads) {
     const bad = v.lit === 0 || v.p50.err > 0.01 || v.p90.err > 0.01 || v.p99.err > 0.01 || v.ssim < 0.99 || picBad;
     if (bad) failed++;
     console.log(
-      `  ${bad ? 'FAIL' : 'ok  '} ${m} ${c}: field p50 ${pct(v.p50.err)} p90 ${pct(v.p90.err)} p99 ${pct(v.p99.err)} total ${pct(v.total)} ssim ${v.ssim.toFixed(4)} (${v.lit} texels, binned web ${a.binned} native ${b.binned}, exposure web ${a.saturation?.toPrecision(4)} native ${b.saturation?.toPrecision(4)}, cursor web ${a.cursor?.toPrecision(4)} native ${b.cursor?.toPrecision(4)}${a.dirRows !== null && a.dirRows !== undefined ? `, rows with a bearing ${a.dirRows}` : ''}${a.segments !== null && a.segments !== undefined ? `, segments ${a.segments}` : ''})` +
+      `  ${bad ? 'FAIL' : 'ok  '} ${m} ${c}: field p50 ${pct(v.p50.err)} p90 ${pct(v.p90.err)} p99 ${pct(v.p99.err)} total ${pct(v.total)} ssim ${v.ssim.toFixed(4)} (${v.lit} texels, binned web ${a.binned} native ${b.binned}, exposure web ${a.saturation?.toPrecision(4)} native ${b.saturation?.toPrecision(4)}, cursor web ${a.cursor?.toPrecision(4)} native ${b.cursor?.toPrecision(4)}${a.dirRows !== null && a.dirRows !== undefined ? `, rows with a bearing ${a.dirRows}` : ''}${a.segments !== null && a.segments !== undefined ? `, segments ${a.segments}` : ''}${b.pageStep > 1 ? `, native page step ${b.pageStep}, core ${JSON.stringify(b.coreRows)}` : ''})` +
         (pic ? `; picture mean ${pic.mean.toFixed(2)}/255, p99 ${pic.p99}, ${pct(pic.offShare)} off by > 8` : '; no picture'),
     );
     summary.push({ rows, case: c, field: v, picture: pic });

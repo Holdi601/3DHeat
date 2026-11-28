@@ -2,7 +2,8 @@ import type { VolumeDraw } from '../volumes/gpu';
 import type { VolumeContourDraw } from './volumeContours';
 import type { FigureBatch } from '../figures/instances';
 import type { GpuTrackStore } from './gpuTracks/store';
-import type { LineData } from '../data/lines';
+import type { LineData, LineSettings } from '../data/lines';
+import type { DirSource } from './direction';
 import type { Dataset, ViewMode } from '../state/types';
 import type { Level } from './level';
 import type { WorldTile } from '../world/tileSet';
@@ -918,12 +919,12 @@ export interface Renderer {
    * The routes for line heat, one link per row of the current dataset (see
    * `data/lines.ts`), or null to free them. Called after `setDataset`.
    */
-  setLines(lines: LineData | null): void;
+  setLines(lines: LineData | null, settings?: LineSettings): void;
   /**
    * Each row's bearing, one byte a row (`render/direction.ts`), or null to free
    * them. Called after `setDataset`; uploaded per chunk as the heat pass needs it.
    */
-  setDirections?(angles: Uint8Array | null): void;
+  setDirections?(angles: Uint8Array | null, from?: { source: DirSource; by?: Record<string, DirSource> }): void;
   /** Upload background geometry. Pass null to clear it. */
   setLevel(level: Level | null): void;
   /**

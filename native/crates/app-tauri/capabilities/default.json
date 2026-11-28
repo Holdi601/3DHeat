@@ -33,6 +33,7 @@
     "allow-viewport-glyphs",
     "allow-viewport-tracks",
     "allow-viewport-core-tracks",
+    "allow-viewport-core-rows",
     "allow-viewport-heat-tiles",
     "allow-viewport-times"
   ],
