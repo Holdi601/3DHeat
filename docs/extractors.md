@@ -64,8 +64,10 @@ before; `<id>-cli.cmd` beside it makes a terminal wait for it.
 |---|---|
 | `<id> --version`, `--help` | the version; the tools inside and these calls |
 | `<id> --check --json` | what is found and missing: `{"id", "version", "levels", "checks": [{"id", "label", "ok", "detail"}]}` |
-| `<id> status --json` | the maps of each game and their state (new, changed, outdated, current, missing) |
-| `<id> extract [--new] [--changed] [--outdated] [--all] [<map>...] [--progress-json]` | extracts, one map at a time |
+| `<id> status --json` | the maps of each game and their state (new, changed, outdated, current, missing); also its other content and new items (below) |
+| `<id> extract [--new] [--changed] [--outdated] [--all] [<map>...] [--progress-json]` | extracts, one map at a time; `--new` alone means new maps |
+| `<id> extract --content [--new\|--changed\|--outdated\|--all]`, `<id> extract content:<id>` | the same for the other content too (a vehicle list, a model pack): `--new --content` extracts new maps and new content; `content:<id>` one entry |
+| `<id> check-new [--json] [--auto-extract] [--game KEY]` | the unattended check (below): never opens a window, writes the status file |
 | `<id> convert <replay>... -o <out> [--progress-json]` | replay readers: each replay into a match under `<out>`; with `--progress-json` stdout carries only JSON lines: `{"event":"start","total":N}`, `{"event":"file","index":i,"input":"...","state":"ok"\|"failed","detail":"..."}`, `{"progress":0.5}`, `{"event":"done","ok":n,"failed":m}`; exit 1 when one failed |
 | `<id> info <replay> --json` | replay readers: what the replay says about its match, from its header, without converting it |
 | `<id> --update` | looks for a newer release and applies it (asks first) |
@@ -90,6 +92,55 @@ before; `<id>-cli.cmd` beside it makes a terminal wait for it.
 
 An unreadable file answers `{"error": "..."}` with exit code 1. Readers add keys of their own (for
 example `match`, `layer`, `server_replay`); the Library ignores what it does not know.
+
+### New content: maps, vehicle lists, models
+
+Besides maps an extractor can offer other content of an install: a catalogue (vehicles, weapons, ammo),
+a model pack, a gadget list, a car file. Each entry gets the same states as a map, from the game files it
+is made from (recorded in `<levels>/<game>/.heat3d-extract.json` under the key `content:<id>`). Where the
+tool can list the items an install holds, they are compared with the items of the extracted catalogue
+(`<levels>/<game>/catalog.json` unless the tool says otherwise), so a game update that adds three tanks
+shows as three new items even before anything is extracted. The window lists the content entries below
+the maps and says how many items are new.
+
+`status --json` gains, per game, beside `maps` and `counts` (a tool without content has them empty):
+
+| field | |
+|---|---|
+| `content` | `[{"id", "kind", "title", "state", "extracted_version"}]`; `kind` is `catalog`, `models`, `gadgets`, `cars`, ... |
+| `content_counts` | `{new, changed, outdated, current, missing}` of the content entries |
+| `items` | `{"install": {kind: n}, "extracted": {kind: n}, "new": {kind: [ids]}, "new_count": n, "gone_count": n}`; `new` lists at most 50 ids per kind, the counts are complete |
+| `build_changed` | `true` when the game's build differs from the one recorded at the last extract |
+
+### The unattended check (`check-new`)
+
+`<id> check-new [--json] [--auto-extract] [--game KEY]` is what the 3DHeat app, a tray icon or a
+scheduled task runs to look for new content without anyone watching:
+
+- It first lowers its own priority (Windows: below normal, background I/O; Linux: nice 10, idle I/O), and
+  never opens a window.
+- It leaves a game alone while it **runs** (a program started from the game's folder) or **updates**
+  (Steam: the app is not fully installed or is downloading; other stores: a file in the game folder's top
+  two levels written in the last 10 minutes). Such a game is reported with `"skipped": "running"` or
+  `"updating"`; the exit code is 0 all the same.
+- `--auto-extract` extracts only what adds files: maps and content that are new and were never
+  extracted. Anything that would replace files (changed, outdated) is listed in `replace_maps` /
+  `replace_content` and waits for you.
+- It writes its answer to `<levels>/.heat3d-status/<id>.json` (whole or not at all; the entries of games
+  not checked this time stay), and prints it with `--json`:
+
+```json
+{"format": "3dheat-content-status", "version": 1, "tool": "<id>", "toolVersion": "1.2.0",
+ "at": "2026-11-28T12:00:00Z",
+ "games": [{"game": "<key>", "label": "<name>", "found": true, "build": "123", "build_changed": false,
+            "skipped": null, "counts": {...}, "content_counts": {...}, "items": {...},
+            "new_maps": ["<map id>"], "replace_maps": [], "new_content": ["content:catalog"],
+            "replace_content": [], "auto_extracted": [], "failed": [{"id": "<id>", "detail": "..."}]}]}
+```
+
+`auto_extracted` and `failed` use the ids `extract` takes (`content:<id>` for content); when a catalogue
+was extracted automatically, `auto_extracted_items` keeps the items that were new before. A tool with a
+tray icon tells a new finding by a notification ("New maps for <game>: 3").
 
 ## The manager's state, for other parts of the viewer
 
