@@ -391,6 +391,8 @@ pub struct Renderer {
     /// The frames' GPU time for the page's governors (`gputime.rs`).
     pub timer: crate::gputime::GpuTimer,
     last_present: Option<Instant>,
+    /// The last frame's final submit, for `catch_up` before the next image is acquired.
+    last_submit: Option<wgpu::SubmissionIndex>,
 }
 
 pub(crate) fn tex2d(device: &wgpu::Device, label: &str, w: u32, h: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> (wgpu::Texture, wgpu::TextureView) {
@@ -740,6 +742,7 @@ impl Renderer {
             pending_probe: None,
             stats,
             last_present: None,
+            last_submit: None,
         })
     }
 
@@ -1305,7 +1308,7 @@ impl Renderer {
                 });
                 drop(pass);
                 self.timer.end(&mut encoder);
-                self.queue.submit(Some(encoder.finish()));
+                self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
                 self.timer.submitted(&self.queue);
                 return;
             }
@@ -1340,7 +1343,7 @@ impl Renderer {
         }
         self.figures.flush(&self.queue);
         self.timer.end(&mut encoder);
-        self.queue.submit(Some(encoder.finish()));
+        self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
         self.timer.submitted(&self.queue);
         self.map_readbacks();
         self.last_frame = Some(p);
@@ -1365,6 +1368,25 @@ impl Renderer {
             }
         }
         self.last_present = Some(now);
+    }
+
+    /// Before the next image is acquired, Vulkan on Windows: waits until the last frame's work is
+    /// done. wgpu waits at most 1 s there for the image's acquire fence and takes a timeout of
+    /// that wait for a lost device (`swapchain/native.rs` maps VK_TIMEOUT to `Unexpected`), so a
+    /// queue more than a second behind - every row of 200M at full size, the probe's exact budget,
+    /// 1.9-15 s a frame on both backends - lost the device though the GPU was fine ("Unexpected
+    /// error variant"). Waited here, the acquire finds its image free.
+    /// Returns the wait in ms. Elsewhere (DX12, Linux) the acquire times out without harm;
+    /// `HEAT3D_VIEWPORT_CATCHUP=all` waits there too, to measure how far behind the queue runs.
+    pub fn catch_up(&mut self) -> f32 {
+        let Some(i) = self.last_submit.take() else { return 0.0 };
+        let all = std::env::var("HEAT3D_VIEWPORT_CATCHUP").as_deref() == Ok("all");
+        if !all && !(cfg!(windows) && self.info.backend == wgpu::Backend::Vulkan) {
+            return 0.0;
+        }
+        let t = Instant::now();
+        let _ = self.device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: Some(std::time::Duration::from_secs(20)) });
+        t.elapsed().as_secs_f32() * 1e3
     }
 
     fn scene_uniform(&self, p: &Packet, fade: (f32, f32), size: f32, brightness: f32, relief: bool, vertex_colour: bool) -> Vec<u8> {

@@ -138,7 +138,9 @@ pub type MakeSurface = Box<dyn Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surfa
 /// Backends in the order tried: `WGPU_BACKEND` when set, else DX12 then Vulkan on Windows, Vulkan
 /// elsewhere. DX12 first on Windows since 2026-11-28: its presents were steadier at 10M rows (p99
 /// 19.2 vs 23.4 ms), and at 200M rows (2.4 GB of rows on an RTX 5080) Vulkan lost its device at the
-/// first heat frame on every run while DX12 drew them (presents p99 22 ms).
+/// first heat frame on every run while DX12 drew them (presents p99 22 ms). That loss was wgpu's
+/// acquire on Windows taking a slow GPU for a lost device, fixed by `Renderer::catch_up`; DX12
+/// stays first until a quiet-PC measurement shows Vulkan's presents as steady.
 fn backends() -> Vec<wgpu::Backends> {
     if let Some(b) = wgpu::Backends::from_env().filter(|b| !b.is_empty()) {
         return vec![b];
@@ -665,6 +667,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             return;
         }
         // Hidden: a read-back's frame drawn offscreen, nothing presented.
+        if !hidden {
+            let behind = r.catch_up();
+            if behind > 250.0 {
+                crate::note(&format!("viewport: waited {behind:.0} ms for the GPU before the next image"));
+            }
+        }
         let acquired = if hidden { None } else { Some(surface.get_current_texture()) };
         let (frame, view) = match acquired.unwrap_or(wgpu::CurrentSurfaceTexture::Occluded) {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
