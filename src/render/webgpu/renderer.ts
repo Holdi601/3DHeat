@@ -2540,6 +2540,8 @@ export class WebgpuRenderer implements Renderer {
         // The sprites under it until its first field is shown and while that fades in (engine.ts).
         if (world.sprites) this.drawHeat(encoder, params);
         this.drawWorldHeat(encoder, params, world);
+        // The direction field's arrows over it, from the same rows as over the sprites.
+        if (params.direction && params.direction.field > 0) this.drawHeat(encoder, params, true);
       } else if (params.mode !== 'team') {
         this.drawHeat(encoder, params);
         if (params.direction && params.direction.field > 0) this.drawHeat(encoder, params, true);

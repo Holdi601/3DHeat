@@ -16,7 +16,7 @@ Under the mode bar, **Show the heat as** picks one of three ways to draw any hea
 | **Paint** | The ground, the walls and the roofs coloured by the heat around them, like spray paint | ground battles, buildings, maps with hills |
 | **Cloud** | A coloured 3D cloud you can fly around and cut open | aircraft, helicopters, anything in the air |
 
-Every heat kind works with all three: plain heat, [difference](difference.md) (with its two-sided colours), [team heat](team-heat.md) (with the team colours), [line heat](line-heat.md) and [directional wedges](directional-heat.md). The [filters](filters.md), the [timeline](timeline.md) window, the [slice](slice.md), value weights and the colour scale with its lock work as they do for spots. The [rate map](difference.md) is only drawn as spots.
+Every heat kind works with all three: plain heat, [difference](difference.md) (with its two-sided colours), [team heat](team-heat.md) (with the team colours), [line heat](line-heat.md) and [directional wedges](directional-heat.md). The [filters](filters.md), the [timeline](timeline.md) window, the [slice](slice.md), value weights and the colour scale with its lock work as they do for spots. The [rate map](difference.md) can be painted (its sums are laid into the grid like the heat), but not drawn as a cloud: there it stays spots. The [direction field](directional-heat.md)'s arrows are drawn over paint and cloud as over spots.
 
 ## Paint
 

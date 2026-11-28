@@ -165,12 +165,13 @@ describe('the planner', () => {
 });
 
 describe('which heat is drawn in the world', () => {
-  it('only a heat mode, with data, on a renderer that has it, and never the rate map', () => {
+  it('only a heat mode, with data, on a renderer that has it; the rate map painted, never a cloud', () => {
     expect(worldHeatKind('surface', true, 'heat-simple', false, false, true)).toBe('surface');
     expect(worldHeatKind('volume', true, 'heat-lines', false, false, true)).toBe('volume');
     expect(worldHeatKind('sprites', true, 'heat-simple', false, false, true)).toBeNull();
     expect(worldHeatKind('surface', true, 'team', false, false, true)).toBeNull();
-    expect(worldHeatKind('surface', true, 'heat-difference', false, true, true)).toBeNull();
+    expect(worldHeatKind('surface', true, 'heat-difference', false, true, true)).toBe('surface');
+    expect(worldHeatKind('volume', true, 'heat-difference', false, true, true)).toBeNull();
     expect(worldHeatKind('surface', true, 'heat-simple', false, false, false)).toBeNull();
     expect(worldHeatKind('surface', false, 'heat-simple', false, false, true)).toBeNull();
   });

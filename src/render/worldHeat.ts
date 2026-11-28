@@ -310,6 +310,8 @@ export interface WorldHeatDraw {
   radius: number;
   kernel: KernelShape;
   fold: { T: number; xz: Float32Array; TY: number; y: Float32Array };
+  /** The rate map's three sums (render/rateMap.ts) instead of the heat and the team colours; stamped. */
+  rate?: boolean;
   /** The sprites are drawn too: until the first field is shown, and while it fades in over them. */
   sprites?: boolean;
   /** How far the field has faded in over the sprites, 0..1. */
@@ -579,10 +581,12 @@ export function worldBudget(gpuBudgetBytes: number): number {
 
 /**
  * Which world heat a frame draws, or null for the sprites: asked for, with rows to draw, in a heat mode, on a
- * renderer that has it. The rate map stays on the sprites: its sums are not one density.
+ * renderer that has it. The rate map is painted but never a cloud.
  */
 export function worldHeatKind(display: HeatDisplay, hasData: boolean, mode: string, raceTab: boolean, rateMap: boolean, supported: boolean): WorldHeatKind | null {
-  if (display === 'sprites' || !hasData || mode === 'team' || raceTab || rateMap || !supported) return null;
+  if (display === 'sprites' || !hasData || mode === 'team' || raceTab || !supported) return null;
+  // The rate map is painted (its sums laid like the heat's); its colours are not a density a cloud can carry.
+  if (rateMap && display === 'volume') return null;
   return display;
 }
 

@@ -3867,7 +3867,7 @@ export class Engine {
     this.worldWasOn = worldAsked !== null;
     const direction = raceTab || s.mode === 'team' ? null : this.directions.frame(window.devicePixelRatio || 1, now);
     const worldLines = !raceTab && s.mode === 'heat-lines' && this.lines !== null;
-    const worldStamp = worldLines || (!!direction && direction.half < Math.PI);
+    const worldStamp = worldLines || (!!direction && direction.half < Math.PI) || (worldAsked !== null && rateMap);
     // Its pipelines compile off the frame; until they are there the sprites go on being drawn.
     let worldKind = worldAsked;
     if (worldKind && !(renderer as { worldHeatPrepare?: (k: WorldHeatKind, lines: boolean, stamp: boolean) => boolean }).worldHeatPrepare?.(worldKind, worldLines, worldStamp)) {
@@ -4026,7 +4026,8 @@ export class Engine {
     // sample - and its rows are bounded by the playhead; the draw plan's own ceiling still holds.
     if (this.dataset && s.mode !== 'team') splatBudget = playedBudget(splatBudget, planHi - planLo, !showAll);
 
-    if (this.dataset && s.mode !== 'team' && worldSprites) {
+    // The direction field's arrows are drawn over paint and cloud too, from the rows the sprites would draw.
+    if (this.dataset && s.mode !== 'team' && (worldSprites || (direction?.field ?? 0) > 0)) {
       // A run of accumulation keeps the sprite count it started with and takes
       // the blocks in turn, so that when it ends every row has been drawn once.
       // See `PlanOptions.runFrame`.
@@ -4591,7 +4592,7 @@ export class Engine {
           radius: h.radius,
           kernel: { centre: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? this.curveLut : null },
           kernelKey: [h.centerIntensity, h.edgeIntensity, h.falloff, h.smoothRamp ? 1 : 0, h.useCurve ? curveSig : ''].join(':'),
-          channels: teamColors ? 4 : 1,
+          channels: teamColors || rateMap ? 4 : 1,
           stamp: worldStamp,
           // Everything the grid's rows and their weights depend on, as `geometrySig` but nothing of the view.
           sig: [
@@ -4611,6 +4612,7 @@ export class Engine {
             volumeDraw ? volumeDraw.key : '',
             this.directions.sig(),
             teamColors ? `team:${this.teamPalette.neutral}:${this.teamPalette.slices}` : '',
+            rateMap ? 'rate' : '',
           ].join('|'),
           windowKey: `${windowSig}|${lifetimeParams ? lifetimeParams.now : ''}|${lineTrail ? lineTrail.now : ''}`,
           rowLo: rowRange[0],
@@ -4628,7 +4630,7 @@ export class Engine {
         },
         (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
       );
-      worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade };
+      worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade, rate: !!rateMap };
       if (worldSprites) {
         this.invalidate(1);
         compositeOnly = false;

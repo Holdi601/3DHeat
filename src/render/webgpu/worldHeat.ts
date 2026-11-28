@@ -19,7 +19,7 @@
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import type { FrameParams } from '../types';
 import { gridCells, type WorldGrid, type WorldHeatDraw } from '../worldHeat';
-import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
+import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_RATE, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
 
 /** Fixed-point scale of the sums. */
 export const WORLD_SCALE = 4096;
@@ -35,6 +35,7 @@ const W_STAMP = 1;
 const W_TEAM = 2;
 const W_PROJECT = 4;
 const W_LINES = 8;
+const W_RATE = 16;
 
 function swapOnce(src: string, from: string, to: string, what: string): string {
   const at = src.indexOf(from);
@@ -48,7 +49,7 @@ struct WorldParams {
   origin : vec4<f32>,
   // cell width, 1 / cell, layers, fixed-point scale
   cell   : vec4<f32>,
-  // cells across x, layers, cells across z, flags (1 stamp, 2 team, 4 project down, 8 lines)
+  // cells across x, layers, cells across z, flags (1 stamp, 2 team, 4 project down, 8 lines, 16 rate map)
   dims   : vec4<u32>,
   // the kernel: centre intensity, edge intensity, falloff, ramp flags
   kern   : vec4<f32>,
@@ -89,6 +90,16 @@ fn wLayer(y : f32) -> u32 {
 fn wCells() -> u32 { return wp.dims.x * wp.dims.y * wp.dims.z; }
 fn wPut(cell : u32, v : f32, team : vec3<f32>, h : u32) {
   let s = wp.cell.w;
+  if ((wp.dims.w & ${W_RATE}u) != 0u) {
+    // The rate map's sums, as the splat writes them (shaders.ts fsHeat): the heat, the + side's heat, and the
+    // square over the pass weight (team.x the side, team.y the pass weight).
+    let a = abs(v);
+    let plane = wCells() * 2u;
+    wAdd(cell * 2u, wRound(a * s, h));
+    wAdd(plane + cell * 2u, wRound(a * team.x * s, wHash(h + 1u)));
+    wAdd(plane * 2u + cell * 2u, wRound(a * a / max(team.y, 1e-20) * s, wHash(h + 2u)));
+    return;
+  }
   wAdd(cell * 2u, wRound(v * s, h));
   if ((wp.dims.w & ${W_TEAM}u) != 0u) {
     let plane = wCells() * 2u;
@@ -96,6 +107,11 @@ fn wPut(cell : u32, v : f32, team : vec3<f32>, h : u32) {
     wAdd(plane * 2u + cell * 2u, wRound(v * team.y * s, wHash(h + 2u)));
     wAdd(plane * 3u + cell * 2u, wRound(v * team.z * s, wHash(h + 3u)));
   }
+}
+// What rides with a row's heat: its group colour, or for the rate map its side and the pass weight.
+fn worldTeam(teamAB : vec3<f32>, sgn : f32, flags : u32) -> vec3<f32> {
+  if ((flags & ${FLAG_RATE}u) != 0u) { return vec3<f32>(select(0.0, 1.0, sgn > 0.0), u.shape2.y, 0.0); }
+  return teamAB;
 }
 fn wRamp(d : f32) -> f32 {
   let flags = u32(wp.kern.w);
@@ -230,7 +246,7 @@ export function worldPointWgsl(stamp: boolean): string {
   return (
     s.slice(0, tailFrom) + /* wgsl */ `  if (reject || fade <= 0.0 || visible <= 0.0) { return; }
   let w = sgn * fade * visible * u.shape2.y;
-  worldAdd(p, p, w, w, 0u, dirQ, out.teamAB, row);
+  worldAdd(p, p, w, w, 0u, dirQ, worldTeam(out.teamAB, sgn, flags), row);
 }
 `
   );
@@ -244,7 +260,7 @@ export function worldLineWgsl(): string {
   return (
     s.slice(0, tailFrom) + /* wgsl */ `  if (reject || fade <= 0.0 || visible <= 0.0) { return; }
   let w = sgn * fade * visible * u.shape2.y;
-  worldAdd(a, p, w * fadeA, w * fadeB, lineFlags, 255u, out.teamAB, row);
+  worldAdd(a, p, w * fadeA, w * fadeB, lineFlags, 255u, worldTeam(out.teamAB, sgn, flags), row);
 }
 `
   );
@@ -822,7 +838,7 @@ export class GpuWorldHeat {
     u[8] = g.nx;
     u[9] = g.ny;
     u[10] = g.nz;
-    u[11] = (kind !== 'bin' ? W_STAMP : 0) | (d.channels > 1 ? W_TEAM : 0) | (g.projectDown ? W_PROJECT : 0) | (kind === 'lines' ? W_LINES : 0);
+    u[11] = (kind !== 'bin' ? W_STAMP : 0) | (d.channels > 1 ? W_TEAM : 0) | (g.projectDown ? W_PROJECT : 0) | (kind === 'lines' ? W_LINES : 0) | (d.rate ? W_RATE : 0);
     f[12] = d.kernel.centre;
     f[13] = d.kernel.edge;
     f[14] = Math.max(0.01, d.kernel.falloff);

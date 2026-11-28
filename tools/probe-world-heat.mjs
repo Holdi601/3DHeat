@@ -86,10 +86,11 @@ async function show(page, kind, display) {
     async ({ kind, display }) => {
       const H = globalThis.__3dheat;
       const s = H.useStore.getState();
-      const mode = kind === 'difference' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
+      const mode = kind === 'difference' || kind === 'rate' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
       s.setMode(mode);
       if (kind === 'lines') s.patchLines?.({ view: 'heat' });
-      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360 });
+      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360, dirField: kind === 'arrows' ? 'arrows' : 'off', splitRate: kind === 'rate' });
+      if (kind === 'rate') s.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
       const live = globalThis.__3dheat_engine.live;
       const until = performance.now() + 60_000;
       await new Promise((r) => setTimeout(r, 300));
@@ -400,9 +401,10 @@ async function parity() {
       st.patchBudget({ adaptive: false, exact: true, heatScale: 1 });
       st.patchCamera({ projection: 'orthographic' });
       st.patchHeat({ followExposure: false, groundProjected: false, hideBehindGround: false, occlusion: 0 });
-      const mode = kind === 'difference' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
+      const mode = kind === 'difference' || kind === 'rate' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
       st.setMode(mode);
-      if (kind === 'difference') st.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
+      if (kind === 'difference' || kind === 'rate') st.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
+      st.patchHeat({ splitRate: kind === 'rate', dirField: kind === 'arrows' ? 'arrows' : 'off' });
       st.patchHeat({ wedgeOpening: kind === 'wedges' ? 120 : kind === 'disc' ? 359.5 : 360, projectDown: kind === 'down' });
       eng.camera.setOrientationDegrees(0, -89.99);
       // The data's middle, 1/zoom of it across: sprites many pixels wide, so the screen's own sampling of them is

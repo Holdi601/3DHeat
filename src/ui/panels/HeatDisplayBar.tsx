@@ -40,7 +40,7 @@ export function HeatDisplayBar() {
       <div className="hint" style={{ marginTop: 4 }}>
         {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : 'heat.display.spritesHint')}
       </div>
-      {display !== 'sprites' && rate && (
+      {display === 'volume' && rate && (
         <div className="hint" style={{ marginTop: 4, color: 'var(--warm)' }}>
           {t('heat.display.rateNote')}
         </div>
