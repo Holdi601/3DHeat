@@ -388,6 +388,8 @@ pub struct Renderer {
     pending_heat: Vec<(usize, u32, Instant, Reply<Option<Vec<f32>>>)>,
     pending_probe: Option<(f32, f32, Reply<Option<f32>>)>,
     pub stats: Stats,
+    /// The frames' GPU time for the page's governors (`gputime.rs`).
+    pub timer: crate::gputime::GpuTimer,
     last_present: Option<Instant>,
 }
 
@@ -485,7 +487,8 @@ impl Renderer {
         limits.max_storage_buffer_binding_size = limits.max_storage_buffer_binding_size.min(2_147_483_644);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("3DHeat viewport"),
-            required_features: if heat_f32 { want } else { wgpu::Features::empty() },
+            // The frame timer's timestamps where the card has them (`gputime.rs`).
+            required_features: (if heat_f32 { want } else { wgpu::Features::empty() }) | crate::gputime::features(have),
             required_limits: limits,
             ..Default::default()
         }))?;
@@ -626,7 +629,10 @@ impl Renderer {
                 list_pipe.insert(f, render_pipe(&device, &m_list, "vsHeat", "fsHeat", f, Some(ADD), &[], None));
             }
             let lut_n = (BIN_LUT_LEVELS * BIN_LUT_SIDE * BIN_LUT_SIDE) as u64;
-            Some(HeatBin {
+            // Not on a software adapter, as the web: no faster than the splat on a CPU, and the grid's
+            // memory is the process's there (the smoke tests on lavapipe still bin, to cover the path).
+            let software = info.device_type == wgpu::DeviceType::Cpu && std::env::var_os("HEAT3D_GPU_SMOKE").is_none();
+            (!software).then(|| HeatBin {
                 bin: compute(&device, &m_bin, "csBin"),
                 resolve: compute(&device, &m_res, "csResolve"),
                 dilate: compute(&device, &m_res, "csDilate"),
@@ -649,7 +655,9 @@ impl Renderer {
         let terrain = crate::terrain::Terrain::new(&device);
         let world_heat = world_heat::WorldHeat::new(&device, heat_formats, out_format);
         let stats = Stats { adapter: info.name.clone(), backend: format!("{:?}", info.backend), heat_format: format!("{heat_format:?}"), ..Default::default() };
+        let timer = crate::gputime::GpuTimer::new(&device, &queue);
         Ok(Self {
+            timer,
             device,
             queue,
             info,
@@ -771,6 +779,24 @@ impl Renderer {
             }
         }
         self.chunks[i] = Some(c);
+    }
+
+    /// Gives GPU memory back while the rows hold more than `budget` (the page's budget dropped:
+    /// another program took memory, or the person lowered it), as the web's `shrinkToBudget`:
+    /// whole chunks from the last, with their columns, which stay in place drawn by nothing
+    /// (the plan skips a chunk that is not there). True when something was given back.
+    pub fn shrink_to(&mut self, budget: u64) -> bool {
+        let mut gave = false;
+        while self.gpu_bytes > budget {
+            let Some(i) = self.chunks.iter().rposition(|c| c.is_some()) else { break };
+            let c = self.chunks[i].take().unwrap();
+            let held = c.bytes + c.pass_bits.as_ref().map_or(0, |b| b.size()) + c.values.as_ref().map_or(0, |b| b.size()) + c.columns.values().map(|b| b.size()).sum::<u64>();
+            self.gpu_bytes = self.gpu_bytes.saturating_sub(held);
+            self.resident_rows = self.resident_rows.saturating_sub(c.rows as u64);
+            self.dropped_rows += c.rows as u64;
+            gave = true;
+        }
+        gave
     }
 
     /// Whether a chunk has every column the drawn filters read (or cannot have it).
@@ -1071,6 +1097,11 @@ impl Renderer {
         if let Some(old) = c.values.take() {
             self.gpu_bytes = self.gpu_bytes.saturating_sub(old.size());
         }
+        if !srcs.is_empty() && !crate::buffer_fits(&device, "filter values", row_bytes * srcs.len() as u64, true) {
+            // The split and the weight left out of this chunk, as a column the dataset lacks.
+            srcs.clear();
+            slots = [-1, -1];
+        }
         if !srcs.is_empty() {
             let buf = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("filter values"),
@@ -1153,6 +1184,7 @@ impl Renderer {
         self.ring.data.clear();
         self.flush_world();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        self.timer.begin(&mut encoder);
         self.figures.begin();
         let mut last: Option<Packet> = None;
         // The GPU tracks are placed and drawn for the last packet drawn only: an earlier packet's scene
@@ -1214,12 +1246,25 @@ impl Renderer {
                         self.draw_heat(&mut encoder, p, true);
                     }
                 } else if p.f(F_MODE) as u32 != 4 {
+                    self.timer.heat_begin(&mut encoder);
                     self.draw_heat(&mut encoder, p, false);
                     if p.f(F_DIR_FIELD) > 0.0 {
                         self.draw_heat(&mut encoder, p, true);
                     }
+                    self.timer.heat_end(&mut encoder);
                 } else {
                     self.clear_heat(&mut encoder);
+                }
+                // Each queued packet's heat in a submit of its own, as the web draws a frame a submit:
+                // three packets of every row of a huge load in one submit ran past the driver's
+                // timeout (device lost at 200M rows). The uniforms and instances written so far go first.
+                if packets[i + 1..].iter().any(|q| q.frame.is_some() && !q.flag(F_COMPOSITE_ONLY)) {
+                    if !self.ring.data.is_empty() {
+                        self.queue.write_buffer(&self.ring.buf, 0, &self.ring.data);
+                    }
+                    self.figures.flush(&self.queue);
+                    let next = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+                    self.queue.submit(Some(std::mem::replace(&mut encoder, next).finish()));
                 }
             }
             last = Some(p.clone());
@@ -1245,7 +1290,9 @@ impl Renderer {
                     multiview_mask: None,
                 });
                 drop(pass);
+                self.timer.end(&mut encoder);
                 self.queue.submit(Some(encoder.finish()));
+                self.timer.submitted(&self.queue);
                 return;
             }
         };
@@ -1278,7 +1325,9 @@ impl Renderer {
             self.queue.write_buffer(&self.ring.buf, 0, &self.ring.data);
         }
         self.figures.flush(&self.queue);
+        self.timer.end(&mut encoder);
         self.queue.submit(Some(encoder.finish()));
+        self.timer.submitted(&self.queue);
         self.map_readbacks();
         self.last_frame = Some(p);
         let now = Instant::now();
@@ -2317,6 +2366,9 @@ impl Renderer {
         for c in stale {
             let rows = self.chunks[c].as_ref().unwrap().rows;
             let row_words = rows.div_ceil(32);
+            if !crate::groups_fit(&self.device, "filter pass", (row_words as u32).div_ceil(64)) {
+                continue;
+            }
             if self.chunks[c].as_ref().unwrap().pass_bits.is_none() {
                 let b = self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("pass bits"),
@@ -3111,6 +3163,7 @@ impl Renderer {
     /// Hands over read-backs that have arrived; call between frames.
     pub fn poll(&mut self) {
         let _ = self.device.poll(wgpu::PollType::Poll);
+        self.timer.collect();
         let mut i = 0;
         while i < self.readbacks.len() {
             let state = self.readbacks[i].ready.load(std::sync::atomic::Ordering::Acquire);

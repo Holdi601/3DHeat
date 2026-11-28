@@ -190,6 +190,7 @@ fn main() {
             viewport::viewport_rows,
             viewport::viewport_level,
             viewport::viewport_hide,
+            viewport::viewport_budget,
             viewport::viewport_capture,
             video::video_labels,
             viewport::viewport_read_heat,

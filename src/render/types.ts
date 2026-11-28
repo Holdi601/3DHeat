@@ -968,6 +968,12 @@ export interface Renderer {
   gpuTracksReady?(): boolean;
   /** GPU bytes the GPU tracks hold now. */
   readonly gpuTracksBytes?: number;
+  /**
+   * A frame's GPU time where it draws away from the page (the native viewport), smoothed, ms:
+   * there a GPU that runs late misses presents while the page's own frames stay on time.
+   * Absent or null: the page's frame times say it.
+   */
+  readonly gpuFrameMs?: number | null;
   readonly gpuBytesUsed: number;
   readonly residentRows: number;
   /**

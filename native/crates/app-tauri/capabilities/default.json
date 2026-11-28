@@ -25,6 +25,7 @@
     "allow-viewport-rows",
     "allow-viewport-level",
     "allow-viewport-hide",
+    "allow-viewport-budget",
     "allow-viewport-capture",
     "allow-video-labels",
     "allow-viewport-read-heat",

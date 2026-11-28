@@ -105,6 +105,11 @@ interface Snapshot {
   dataGen?: number;
   /** `viewport_rows` messages the viewport has taken (`sendRowData`). */
   rowsTaken?: number;
+  /** The frames' GPU time, smoothed, ms (`gputime.rs`); null before the first reading. */
+  gpuMs?: number | null;
+  /** The heat passes' GPU time a frame, smoothed, and the last packet's, ms (`gputime.rs`). */
+  gpuHeatMs?: number | null;
+  gpuHeatLastMs?: number | null;
   residentRows?: number;
   droppedRows?: number;
   gpuBytes?: number;
@@ -149,7 +154,7 @@ export class NativeRenderer implements Renderer {
   readonly reverseZ = true;
   readonly heatPrecision: 'f16' | 'f32';
   readonly gpuName: string | null;
-  readonly gpuLimits: GpuLimits = { maxTextureSize: 16384, maxBufferBytes: 2 ** 31 - 4 };
+  readonly gpuLimits: GpuLimits;
   gpuBudgetBytes = 2 * 1024 ** 3;
 
   /** The GPU tracks (`nativeTracks.ts`): the store sent once, each frame its uniform. */
@@ -217,6 +222,9 @@ export class NativeRenderer implements Renderer {
   ) {
     this.gpuName = info;
     this.heatPrecision = /heat f32/.test(info) ? 'f32' : 'f16';
+    // The card's own limits, as the viewport made its device (`texture N, buffer N` in its info).
+    const lim = (k: string, def: number) => Number(new RegExp(k + ' (\\d+)').exec(info)?.[1] ?? def);
+    this.gpuLimits = { maxTextureSize: lim('texture', 16384), maxBufferBytes: lim('buffer', 2 ** 31 - 4) };
   }
 
   /** Starts the app's viewport under this page, or throws why it could not. */
@@ -237,6 +245,14 @@ export class NativeRenderer implements Renderer {
    * fits the budget, from `setDataset` on, while they are still on their way
    * (`dataPending`). The viewport's own count follows in its snapshots.
    */
+  /**
+   * The viewport holds the core's rows of a load the core built (`viewport_dataset` by handle), every
+   * row even where the page keeps every k-th: the engine plans in those rows (`gpuRange`), as on the web.
+   */
+  get fullNative(): boolean {
+    return !!this.dataset?.native;
+  }
+
   get residentRows(): number {
     return this.planned;
   }
@@ -321,6 +337,11 @@ export class NativeRenderer implements Renderer {
     return this.snap.binned ?? false;
   }
 
+  /** The engine's name for it: a binned frame's rows cost the same at any sprite size (the sprite cap leaves them). */
+  get heatBinned(): boolean {
+    return this.binned;
+  }
+
   private invoke(cmd: string, args?: unknown): Promise<unknown> {
     return tauri()!.invoke(cmd, args);
   }
@@ -338,17 +359,8 @@ export class NativeRenderer implements Renderer {
     this.snap = { ...this.snap, residentRows: 0, droppedRows: 0 };
     const hasTime = !!(dataset?.time && dataset.lifetime);
     const native = dataset?.native ?? null;
-    // Whole chunks while the budget lasts, as the viewport takes them.
-    this.planned = 0;
-    const rows = native ? native.rows : (dataset?.count ?? 0);
-    let left = Math.max(0, Math.floor(this.gpuBudgetBytes));
-    const perRow = hasTime ? 12 : 8;
-    const sizes = native ? native.chunks.map((c) => c.rows) : Array.from({ length: Math.ceil(rows / CHUNK_ROWS) }, (_, i) => Math.min(CHUNK_ROWS, rows - i * CHUNK_ROWS));
-    for (const n of sizes) {
-      if (n * perRow > left) continue;
-      left -= n * perRow;
-      this.planned += n;
-    }
+    this.sentBudget = Math.max(0, Math.floor(this.gpuBudgetBytes));
+    this.planned = this.planRows(dataset, this.sentBudget);
     const args = {
       handle: native ? native.handle : null,
       rows: native ? native.rows : (dataset?.count ?? 0),
@@ -365,6 +377,43 @@ export class NativeRenderer implements Renderer {
         if (dataset && !native && gen === this.datasetGen) void this.sendPageChunks(dataset, gen);
       })
       .catch((e: unknown) => console.warn('native viewport: dataset', e));
+  }
+
+  /** Rows of `dataset` the viewport holds within `budget` bytes: whole chunks while it lasts, as the viewport takes them. */
+  private planRows(dataset: Dataset | null, budget: number): number {
+    const native = dataset?.native ?? null;
+    const rows = native ? native.rows : (dataset?.count ?? 0);
+    const perRow = dataset?.time && dataset.lifetime ? 12 : 8;
+    const sizes = native ? native.chunks.map((c) => c.rows) : Array.from({ length: Math.ceil(rows / CHUNK_ROWS) }, (_, i) => Math.min(CHUNK_ROWS, rows - i * CHUNK_ROWS));
+    let left = budget;
+    let planned = 0;
+    for (const n of sizes) {
+      if (n * perRow > left) continue;
+      left -= n * perRow;
+      planned += n;
+    }
+    return planned;
+  }
+
+  /** The budget the viewport was last told (`viewport_dataset`, `viewport_budget`). */
+  private sentBudget = -1;
+
+  /**
+   * See `Renderer.shrinkToBudget`: a budget lower than the viewport was told goes to it, which gives
+   * back whole chunks from the last until its rows fit (`Renderer::shrink_to`); a higher one only
+   * lets chunks still on their way land. Called by the engine's budget timer, between frames.
+   */
+  shrinkToBudget(): boolean {
+    const budget = Math.max(0, Math.floor(this.gpuBudgetBytes));
+    if (!this.dataset || this.sentBudget < 0 || budget === this.sentBudget) return false;
+    const lower = budget < this.sentBudget;
+    this.sentBudget = budget;
+    void this.invoke('viewport_budget', { bytes: budget }).catch(() => {});
+    if (!lower) return false;
+    const planned = Math.min(this.planned, this.planRows(this.dataset, budget));
+    if (planned === this.planned) return false;
+    this.planned = planned;
+    return true;
   }
 
   /** The last `viewport_dataset`: per-row data for it goes after it. */
@@ -1336,6 +1385,25 @@ export class NativeRenderer implements Renderer {
     }
     this.signs = s.slice();
     return false;
+  }
+
+  /** The viewport's frames' GPU time, smoothed (`gputime.rs`), ms; null before its first reading. */
+  get gpuFrameMs(): number | null {
+    return this.snap?.gpuMs ?? null;
+  }
+
+  /**
+   * The viewport's GPU time a pass, as the web's (`heat`, `heatLast`; `scene` the rest of the
+   * frame), which the engine's sprite cap and heat level answer to; empty before the first
+   * reading or where the card has no timestamps.
+   */
+  get gpuPassMs(): Record<string, number> {
+    const heat = this.snap?.gpuHeatMs;
+    const frame = this.snap?.gpuMs;
+    if (typeof heat !== 'number') return {};
+    const out: Record<string, number> = { heat, heatLast: this.snap?.gpuHeatLastMs ?? heat };
+    if (typeof frame === 'number') out.scene = Math.max(0, frame - heat);
+    return out;
   }
 
   /** The IPC round trip of the last frame, ms (not the GPU's time). */

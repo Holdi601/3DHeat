@@ -305,7 +305,7 @@ fn draws_heat_offscreen() {
     let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
     let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
     r.clear_dataset(false);
-    let c = chunk().upload(&r.device);
+    let c = chunk().upload(&r.device).expect("fits the card");
     r.add_chunk(c);
     r.figures.mesh_slice(&r.device, &r.queue, &mesh_slice()).expect("mesh");
     for m in tracks_messages() {
@@ -726,7 +726,7 @@ fn captures_through_the_ring() {
         r.set_capture_wait(std::time::Duration::from_secs(120));
         let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
         r.clear_dataset(false);
-        let c = chunk().upload(&r.device);
+        let c = chunk().upload(&r.device).expect("fits the card");
         r.add_chunk(c);
         let out = r.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("out"),
@@ -820,7 +820,7 @@ fn draws_post_and_depth_of_field() {
     let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Bgra8Unorm).expect("renderer");
     let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
     r.clear_dataset(false);
-    let c = chunk().upload(&r.device);
+    let c = chunk().upload(&r.device).expect("fits the card");
     r.add_chunk(c);
     // The window larger than the canvas, the canvas at (8, 4) in it.
     let out = r.device.create_texture(&wgpu::TextureDescriptor {
@@ -936,7 +936,7 @@ fn a_member_sees_what_the_host_sees() {
     let mut r = Renderer::new(&adapter, format).expect("renderer");
     let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
     r.clear_dataset(false);
-    let c = chunk().upload(&r.device);
+    let c = chunk().upload(&r.device).expect("fits the card");
     r.add_chunk(c);
     let target = |r: &Renderer| {
         let t = r.device.create_texture(&wgpu::TextureDescriptor {
@@ -1104,7 +1104,7 @@ fn draws_world_heat_offscreen() {
     let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
     let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
     r.clear_dataset(false);
-    let c = chunk().upload(&r.device);
+    let c = chunk().upload(&r.device).expect("fits the card");
     r.add_chunk(c);
     // A flat ground at 0.4 under the rows (at 0.5).
     let mut vertices = Vec::new();

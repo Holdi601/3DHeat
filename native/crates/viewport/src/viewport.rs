@@ -39,6 +39,9 @@ pub enum Msg {
         budget: u64,
         gen: u32,
     },
+    /// The page's GPU budget for rows changed: chunks still to come stop at it, and rows past it
+    /// are given back (`Renderer::shrink_to`).
+    Budget(u64),
     PageChunk(Vec<u8>),
     /// One chunk's rows of a filter column the page holds (a load the page built).
     PageColumn(Vec<u8>),
@@ -130,19 +133,18 @@ pub struct Viewport {
 /// How a surface for the window is made on an instance (called per backend tried).
 pub type MakeSurface = Box<dyn Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surface<'static>> + Send>;
 
-/// Backends in the order tried: `WGPU_BACKEND` when set, else Vulkan, then DX12 on Windows.
+/// Backends in the order tried: `WGPU_BACKEND` when set, else DX12 then Vulkan on Windows, Vulkan
+/// elsewhere. DX12 first on Windows since 2026-11-28: its presents were steadier at 10M rows (p99
+/// 19.2 vs 23.4 ms), and at 200M rows (2.4 GB of rows on an RTX 5080) Vulkan lost its device at the
+/// first heat frame on every run while DX12 drew them (presents p99 22 ms).
 fn backends() -> Vec<wgpu::Backends> {
     if let Some(b) = wgpu::Backends::from_env().filter(|b| !b.is_empty()) {
         return vec![b];
     }
-    let mut v = vec![wgpu::Backends::VULKAN];
-    if cfg!(windows) {
-        v.push(wgpu::Backends::DX12);
-    }
-    v
+    if cfg!(windows) { vec![wgpu::Backends::DX12, wgpu::Backends::VULKAN] } else { vec![wgpu::Backends::VULKAN] }
 }
 
-/// An adapter for `surface` (or none), Vulkan first.
+/// An adapter for `surface` (or none), in the order `backends` gives.
 pub fn adapter(make: Option<&MakeSurface>) -> anyhow::Result<(wgpu::Instance, wgpu::Adapter, Option<wgpu::Surface<'static>>)> {
     let mut last = anyhow::anyhow!("no GPU adapter");
     for b in backends() {
@@ -218,7 +220,17 @@ impl Viewport {
                 view_formats: vec![],
             };
             surface.configure(&renderer.device, &config);
-            let info = format!("{} ({:?}, {:?}, heat {})", renderer.info.name, renderer.info.backend, format, if renderer.heat_precision_f32() { "f32" } else { "f16" });
+            // The card's limits ride along, so the page sizes its tables and buffers by them (`gpuLimits`).
+            let l = renderer.device.limits();
+            let info = format!(
+                "{} ({:?}, {:?}, heat {}, texture {}, buffer {})",
+                renderer.info.name,
+                renderer.info.backend,
+                format,
+                if renderer.heat_precision_f32() { "f32" } else { "f16" },
+                l.max_texture_dimension_2d,
+                l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64)
+            );
             let _ = ready_tx.send(Ok(info));
             // A panic in a frame stops the viewport, not the app: the page's web engine takes over.
             let snap2 = snap.clone();
@@ -256,11 +268,13 @@ struct Data {
     chunk_parts: loader::Parts,
     column_parts: loader::Parts,
     level_parts: loader::Parts,
+    /// The rows' GPU budget, read by the chunk uploader as it goes (`Msg::Budget`).
+    budget: Arc<AtomicU64>,
 }
 
 fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::SurfaceConfiguration, rx: Receiver<Msg>, tx: Sender<Msg>, snap: Arc<Mutex<Snapshot>>) {
     let fifo = config.present_mode == wgpu::PresentMode::Fifo;
-    let mut data = Data { generation: Arc::new(AtomicU64::new(0)), core: None, fetching: Arc::new(AtomicBool::new(false)), page_gen: 0, chunk_parts: Default::default(), column_parts: Default::default(), level_parts: Default::default() };
+    let mut data = Data { generation: Arc::new(AtomicU64::new(0)), core: None, fetching: Arc::new(AtomicBool::new(false)), page_gen: 0, chunk_parts: Default::default(), column_parts: Default::default(), level_parts: Default::default(), budget: Arc::new(AtomicU64::new(u64::MAX)) };
     let mut hidden = false;
     let mut dirty = true;
     // While the page sends frames, a present every display refresh (Fifo paces it): a refresh no
@@ -280,6 +294,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // A lost device draws nothing more and reads nothing back (each call would only log an error):
     // the thread ends, and the snapshot says why.
     let lost = |r: &Renderer| r.lost.lock().clone().map(|why| mark_lost(&snap, &why)).is_some();
+    let mut surface_invalid = false;
     loop {
         if lost(&r) {
             return;
@@ -339,8 +354,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     r.tracks.clear();
                     r.clear_dataset(ds.as_ref().is_some_and(|d| loader::has_times(d)));
                     data.core = ds.clone();
+                    data.budget.store(budget, Ordering::SeqCst);
                     if let Some(ds) = ds {
-                        let (device, tx, g) = (r.device.clone(), tx.clone(), data.generation.clone());
+                        let (device, tx, g, budget) = (r.device.clone(), tx.clone(), data.generation.clone(), data.budget.clone());
                         std::thread::Builder::new()
                             .name("viewport chunks".into())
                             .spawn(move || {
@@ -352,7 +368,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                                     }
                                     let rows = ds.chunks[i].rows as u64;
                                     let bytes = rows * if loader::has_times(&ds) { 12 } else { 8 };
-                                    if used + bytes > budget {
+                                    if used + bytes > budget.load(Ordering::SeqCst) {
                                         dropped += rows;
                                         continue;
                                     }
@@ -373,8 +389,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                     dirty = true;
                 }
-                Msg::PageDataset { has_time, gen, .. } => {
+                Msg::PageDataset { has_time, gen, budget, .. } => {
                     data.page_gen = gen;
+                    data.budget.store(budget, Ordering::SeqCst);
                     data.generation.fetch_add(1, Ordering::SeqCst);
                     data.core = None;
                     data.chunk_parts.clear();
@@ -386,8 +403,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 Msg::PageChunk(part) => match data.chunk_parts.take(&part).and_then(|m| m.map(|b| PageChunk::parse(&b)).transpose()) {
                     Ok(None) => {}
                     Ok(Some(c)) => {
-                        let c = c.upload(&r.device);
-                        r.add_chunk(c);
+                        if let Some(c) = c.upload(&r.device) {
+                            r.add_chunk(c);
+                        }
                     }
                     Err(e) => crate::note(&format!("viewport: {e:#}")),
                 },
@@ -452,9 +470,16 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         dirty = true;
                     }
                 }
+                Msg::Budget(bytes) => {
+                    data.budget.store(bytes, Ordering::SeqCst);
+                    if r.shrink_to(bytes) {
+                        dirty = true;
+                    }
+                }
                 Msg::Dropped(gen, n) => {
                     if gen == data.generation.load(Ordering::SeqCst) {
-                        r.dropped_rows = n;
+                        // Added: rows given back to a lower budget meanwhile are counted already.
+                        r.dropped_rows += n;
                     }
                 }
                 Msg::Column(gen, chunk, name, buf) => {
@@ -596,6 +621,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         let (frame, view) = match surface.get_current_texture() {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+                surface_invalid = false;
                 let v = f.texture.create_view(&Default::default());
                 (Some(f), v)
             }
@@ -609,7 +635,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 // Not shown this time (the window covered, or the compositor slow): drawn offscreen
                 // all the same, so the heat passes and the read-backs the page waits on go on.
                 if matches!(other, wgpu::CurrentSurfaceTexture::Validation) {
-                    crate::note("viewport: surface: validation error");
+                    // Said once a run of them (a lost device gives one every frame).
+                    if !surface_invalid {
+                        crate::note("viewport: surface: validation error");
+                    }
+                    surface_invalid = true;
                     std::thread::sleep(Duration::from_millis(2));
                     continue;
                 }
@@ -647,8 +677,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         r.poll();
         let s = &r.stats;
         snap.lock().json = format!(
-            "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?}}}",
-            r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, data.page_gen, r.modes.taken, r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format
+            "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?}}}",
+            r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, data.page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format
         );
         if videos.active() {
             {

@@ -46,6 +46,11 @@ pub fn has_times(ds: &Dataset) -> bool {
 pub fn upload_chunk(device: &wgpu::Device, ds: &Dataset, i: usize) -> anyhow::Result<GpuChunk> {
     let info = ds.chunks[i];
     let rows = info.rows;
+    let times_bytes = if has_times(ds) { rows as u64 * 4 } else { 0 };
+    anyhow::ensure!(
+        crate::buffer_fits(device, "chunk positions", rows as u64 * 8, true) && crate::buffer_fits(device, "chunk times", times_bytes, true),
+        "{rows} rows do not fit one binding"
+    );
     let positions = mapped(device, "chunk positions", rows as u64 * 8);
     {
         with_mapped::<u32, _>(&positions, rows * 2, |words| ds.pack(i, false, words))?;
@@ -88,6 +93,7 @@ pub fn upload_chunk(device: &wgpu::Device, ds: &Dataset, i: usize) -> anyhow::Re
 /// One chunk's rows of a column as the filter pass reads them (f32 a row), or None when the core has no such column.
 pub fn upload_column(device: &wgpu::Device, ds: &Arc<Dataset>, chunk: usize, name: &str) -> anyhow::Result<Option<wgpu::Buffer>> {
     let rows = ds.chunks[chunk].rows;
+    anyhow::ensure!(crate::buffer_fits(device, "filter column", rows as u64 * 4, true), "{rows} rows do not fit one binding");
     let buf = mapped(device, "filter column", rows as u64 * 4);
     let ok = with_mapped::<f32, _>(&buf, rows, |out| ds.chunk_column(name, chunk, out))?;
     buf.unmap();
@@ -134,15 +140,20 @@ impl PageChunk {
         })
     }
 
-    pub fn upload(self, device: &wgpu::Device) -> GpuChunk {
+    /// None (said) when its rows do not fit one binding.
+    pub fn upload(self, device: &wgpu::Device) -> Option<GpuChunk> {
         use wgpu::util::DeviceExt;
+        let times_bytes = self.times.as_ref().map_or(0, |t| t.len() as u64);
+        if !crate::buffer_fits(device, "page chunk positions", self.positions.len() as u64, true) || !crate::buffer_fits(device, "page chunk times", times_bytes, true) {
+            return None;
+        }
         let mk = |label: &str, data: &[u8]| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST })
         };
         let positions = mk("chunk positions", &self.positions);
         let times = self.times.as_ref().map(|t| mk("chunk times", t));
         let bytes = positions.size() + times.as_ref().map_or(0, |t| t.size());
-        GpuChunk {
+        Some(GpuChunk {
             index: self.index,
             start: self.start,
             rows: self.rows,
@@ -161,7 +172,7 @@ impl PageChunk {
             split_slot: -1,
             weight_slot: -1,
             bytes,
-        }
+        })
     }
 }
 
@@ -213,7 +224,7 @@ pub fn page_column(device: &wgpu::Device, bytes: &[u8]) -> anyhow::Result<(usize
     let at = 12 + len.div_ceil(4) * 4;
     anyhow::ensure!(bytes.len() >= at + rows * 4, "column bytes");
     let name = String::from_utf8_lossy(&bytes[12..12 + len]).into_owned();
-    let buf = (rows > 0).then(|| {
+    let buf = (rows > 0 && crate::buffer_fits(device, "filter column", rows as u64 * 4, true)).then(|| {
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("filter column"),
             contents: &bytes[at..at + rows * 4],

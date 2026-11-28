@@ -102,6 +102,9 @@ const unitsPerMatch = Number(arg('units', 20));
 const TRACK_CASES = ['tracks', 'tracks-cpu', 'tracks-trails', 'tracks-symbols'];
 const fileCases = cases.filter((c) => !TRACK_CASES.includes(c));
 const loads = fileCases.length ? String(arg('rows', '10')).split(',').map((r) => Number(r) * 1e6) : [0];
+// The no-frame-drops gate on the tracks load (frames taken on it, no --dir): native presents over
+// 25 ms, at most this share in percent (`--frame-gate off` to report only, e.g. on a busy PC).
+const frameGate = arg('frame-gate', '1') === 'off' ? null : Number(arg('frame-gate', '1')) / 100;
 const PER_FILE = 10_000_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!dir && fileCases.length) throw new Error('--dir is required (unless only tracks cases run)');
@@ -482,7 +485,8 @@ async function run(rows, backend) {
     const order = [...fileCases.filter((c) => c !== 'exposure'), ...TRACK_CASES.filter((c) => cases.includes(c))];
     for (const c of order) {
       // Which case a run is in, should the page go away during it.
-      console.error(`${backend} ${rows / 1e6}M: ${c}`);
+      const held = await page.evaluate(() => globalThis.__3dheat_engine.renderer.snap?.gpuBytes ?? null).catch(() => null);
+      console.error(`${backend} ${rows / 1e6}M: ${c} (${(Date.now() / 1000).toFixed(3)}${held === null ? '' : `, viewport holds ${(held / 1e9).toFixed(2)} GB`})`);
       if (TRACK_CASES.includes(c)) {
         // --profile: the page's CPU profile while the case runs (the store's build and send), for DevTools.
         // Its times are the probe's, not the app's (see --detach).
@@ -936,6 +940,24 @@ async function run(rows, backend) {
       const g = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'grab-window.ps1'), '-ProcessId', String(app.pid), '-Out', file], { encoding: 'utf8' });
       console.log(`${backend}: window ${(g.stdout || g.stderr).trim()} -> ${file}`);
     }
+    // The GPU tracks cases pin the triangle budget, and a store keeps the runs it was sent with: frames
+    // on that store drew every unit as a figure, far more triangles than the app's own budget lets
+    // through. The load again as a new dataset, so its store is sized as the app sizes it.
+    if (order.some((c) => TRACK_CASES.includes(c) && c !== 'tracks-cpu')) {
+      await page.evaluate(async () => {
+        const useStore = await globalThis.__heat3dNative.store();
+        const eng = globalThis.__3dheat_engine;
+        const raf = () => new Promise((r) => requestAnimationFrame(r));
+        const d = useStore.getState().dataset;
+        const old = eng.gpuTracksParams?.store ?? null;
+        if (!d || !old) return;
+        useStore.getState().setDataset({ ...d, id: `${d.id}-frames` });
+        const t0 = performance.now();
+        while (performance.now() - t0 < 120_000 && (!eng.gpuTracksParams || eng.gpuTracksParams.store === old || eng.renderer.uploadsPending)) await raf();
+        for (let i = 0; i < 30; i++) await raf();
+      });
+    }
+
     // Frames: orbit with the timeline playing, adaptive as a person has it.
     const frames = await page.evaluate(async (secs) => {
       const useStore = await globalThis.__heat3dNative.store();
@@ -945,6 +967,7 @@ async function run(rows, backend) {
       await globalThis.__heat3dNative.play(true);
       if (eng.renderer.times) await eng.renderer.times();
       const dts = [];
+      const gpu = [];
       let last = performance.now();
       const until = last + secs * 1000;
       while (performance.now() < until) {
@@ -953,6 +976,9 @@ async function run(rows, backend) {
         const now = performance.now();
         dts.push(now - last);
         last = now;
+        // The viewport's own GPU time a frame (gputime.rs), as the governors read it.
+        const g = eng.renderer.gpuFrameMs;
+        if (typeof g === 'number') gpu.push(g);
       }
       await globalThis.__heat3dNative.play(false);
       const native = eng.renderer.times ? await eng.renderer.times() : null;
@@ -961,7 +987,7 @@ async function run(rows, backend) {
         const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
         return s.length ? { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], over25: s.filter((x) => x > 25).length } : null;
       };
-      return { page: stats(dts), present: native ? stats(native.intervals) : null, cpu: native ? stats(native.cpu) : null, splats: eng.live.splats };
+      return { page: stats(dts), present: native ? stats(native.intervals) : null, cpu: native ? stats(native.cpu) : null, gpu: stats(gpu), splats: eng.live.splats };
     }, secs);
     // Memory after the motion: the app's private bytes (the native viewport is in it), its WebView2's
     // processes (this run's profile), the page's JS heap.
@@ -1002,9 +1028,15 @@ for (const rows of loads) {
     console.log(
       `${m} ${r.backend}: load ${(r.load.loadMs / 1000).toFixed(1)} s (${r.load.resident} resident, ${r.load.dropped} dropped); page frames p50 ${f1(fr.page?.p50)} p99 ${f1(fr.page?.p99)} max ${f1(fr.page?.max)} ms` +
         (fr.present ? `; native presents p50 ${f1(fr.present.p50)} p99 ${f1(fr.present.p99)} max ${f1(fr.present.max)} ms (${fr.present.over25} over 25 ms of ${fr.present.n}), encode p99 ${f1(fr.cpu?.p99)} ms` : '') +
+        (fr.gpu ? `; viewport GPU p50 ${f1(fr.gpu.p50)} p99 ${f1(fr.gpu.p99)} max ${f1(fr.gpu.max)} ms` : '') +
         (fr.memory ? `; memory app ${fr.memory.appMB} MB, WebView2 ${fr.memory.webviewMB} MB, JS heap ${fr.memory.jsHeapMB} MB` : '') +
         (r.errors.length ? `; errors: ${r.errors.join(' | ')}` : ''),
     );
+    if (frameGate !== null && rows === 0 && fr.present && arg('detach', null) === null) {
+      const bad = fr.present.over25 > frameGate * fr.present.n;
+      if (bad) failed++;
+      console.log(`  ${bad ? 'FAIL' : 'ok  '} ${m} frames: ${fr.present.over25} of ${fr.present.n} native presents over 25 ms (gate ${pct(frameGate)}; quiet PC only)`);
+    }
     const vl = join(out, `${r.backend}-viewport.log`);
     const said = [r.log, existsSync(vl) ? readFileSync(vl, 'utf8') : ''].join('\n').split(/\r?\n/).filter((l) => /viewport:|panicked/.test(l));
     if (said.length) console.log(`  ${r.backend} app said: ${said.slice(-4).join(' | ').slice(0, 1200)}`);

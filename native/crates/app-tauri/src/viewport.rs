@@ -258,6 +258,12 @@ pub fn viewport_level(window: WebviewWindow, request: Request<'_>) {
     with(&window, |v| v.send(Msg::Level(bytes)));
 }
 
+/// The page's GPU budget for rows changed (`shrinkToBudget`): the viewport gives back what is past it.
+#[tauri::command]
+pub fn viewport_budget(window: WebviewWindow, bytes: u64) {
+    with(&window, |v| v.send(Msg::Budget(bytes)));
+}
+
 /// Shown or not (the page hides it while a view the viewport cannot draw yet is up).
 #[tauri::command]
 pub fn viewport_hide(window: WebviewWindow, hidden: bool) {

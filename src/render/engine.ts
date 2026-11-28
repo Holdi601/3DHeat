@@ -287,6 +287,14 @@ const HEAT_GPU_SHARE = 0.45;
  * share stays as it was.
  */
 const FRAME_GPU_SHARE = 0.62;
+
+/**
+ * Where the frame is drawn away from the page (the native viewport), the share
+ * of a frame its GPU time may take before presents start to slip: the page's
+ * own frames stay on time there, so the governors read the GPU time divided by
+ * this as the frame it makes.
+ */
+const AWAY_GPU_SHARE = 0.85;
 /** Drawn frames the sprite cap holds after a change, for the smoothed GPU time to catch up. */
 const CAP_HOLD_FRAMES = 12;
 /** Frames between steps up of the sprites drawn: the GPU's reading of a frame comes back in two or three. */
@@ -323,6 +331,8 @@ const EXPOSURE_SAMPLES = 40_000;
  * already exposed correctly.
  */
 const AUTO_EXPOSE_AFTER_FRAMES = 8;
+/** Frames the first meter waits past `AUTO_EXPOSE_AFTER_FRAMES` for the field to hold every row, at most. */
+const AUTO_EXPOSE_WAIT_FRAMES = 60;
 /** Milliseconds a frame spends counting the difference's sides (`updateSideCounts`). */
 const SIDE_COUNT_MS = 2;
 
@@ -476,6 +486,11 @@ export class Engine {
   private lastStoreFlySpeed = Number.NaN;
   /** Rendered frames remaining before the automatic exposure pass. */
   private autoExposePending = 0;
+  /** Frames the pending meter has waited for the field to hold every row (`AUTO_EXPOSE_WAIT_FRAMES`). */
+  private autoExposeWaited = 0;
+  /** The follower's reading due, held until the field holds every row (`AUTO_EXPOSE_WAIT_FRAMES` at most). */
+  private followDue: number | null = null;
+  private followWaited = 0;
   /** Auto-exposures metered so far (probes wait for the first after a load). */
   exposuresMetered = 0;
   /** Meters that got no field since the last `meterSoon`; see `autoExpose`. */
@@ -1952,6 +1967,7 @@ export class Engine {
   private meterSoon(): void {
     if (snapshot().heat.exposureLocked) return;
     this.autoExposePending = AUTO_EXPOSE_AFTER_FRAMES;
+    this.autoExposeWaited = 0;
     this.meterRetries = 0;
   }
 
@@ -3141,7 +3157,9 @@ export class Engine {
     this.lastNow = now;
     // Clamp so a tab switch doesn't teleport the playhead or the camera.
     const dt = Math.min(0.1, Math.max(0, dtRaw));
-    if (dtRaw > 0 && dtRaw < 1) this.frameMsAvg += (dtRaw * 1000 - this.frameMsAvg) * 0.1;
+    const awayGpuMs = renderer.gpuFrameMs ?? null;
+    const frameCostMs = Math.max(dtRaw * 1000, awayGpuMs !== null ? awayGpuMs / AWAY_GPU_SHARE : 0);
+    if (dtRaw > 0 && dtRaw < 1) this.frameMsAvg += (frameCostMs - this.frameMsAvg) * 0.1;
     const s = snapshot();
 
     /**
@@ -3649,7 +3667,7 @@ export class Engine {
     // redraw's slow frame cut it back - every second or so, on a view nobody
     // touched.
     const targetMs = 1000 / Math.max(15, s.budget.targetFps);
-    if (this.lastFrameDrew) this.drawnFrameMs = this.drawnFrameMs * 0.9 + Math.min(2000, dtRaw * 1000) * 0.1;
+    if (this.lastFrameDrew) this.drawnFrameMs = this.drawnFrameMs * 0.9 + Math.min(2000, frameCostMs) * 0.1;
     let splatBudget = s.budget.splatsPerFrame;
     if (s.budget.adaptive && s.mode !== 'team') {
       // Not while every row is drawn: the sprite cap answers for the heat there.
@@ -3661,7 +3679,7 @@ export class Engine {
     // display's refresh cannot hide; the drawn frame's time otherwise.
     const passMs = (renderer as { gpuPassMs?: Record<string, number> }).gpuPassMs;
     const heatGpuMs = passMs?.heat;
-    const heatCost = heatGpuMs !== undefined ? heatGpuMs : Math.min(2000, dtRaw * 1000);
+    const heatCost = heatGpuMs !== undefined ? heatGpuMs : Math.min(2000, frameCostMs);
     // Less while a dataset or tracks are still arriving: their slices take
     // a few milliseconds of every frame meanwhile.
     const arriving = (renderer as { dataPending?: boolean }).dataPending || (renderer as { uploadsPending?: boolean }).uploadsPending ? ARRIVING_MS : 0;
@@ -4986,14 +5004,36 @@ export class Engine {
     const tilesWaiting = !this.dataset && ((renderer as { tilesPending?: boolean }).tilesPending ?? false);
     const dataPending = ((renderer as { dataPending?: boolean }).dataPending ?? false) || tilesWaiting;
     if (this.autoExposePending > 0 && (this.dataset || this.heatTileSource) && !dataPending) {
-      this.autoExposePending--;
-      if (this.autoExposePending === 0) void this.autoExpose();
+      // Metered once the field holds every row it is going to (the frames a plan takes, the sprite
+      // cap's included), or a second past that at most (a playing window never settles): a field
+      // of part of the rows was metered at whatever share the cap had reached by then, so the same
+      // load exposed 8 % apart on two GPUs, and the web drifted 1 % from load to load.
+      const whole = this.accumFrames >= convergeFrames || this.autoExposeWaited >= AUTO_EXPOSE_WAIT_FRAMES;
+      if (this.autoExposePending > 1 || whole) this.autoExposePending--;
+      else this.autoExposeWaited++;
+      if (this.autoExposePending === 0) {
+        this.autoExposeWaited = 0;
+        void this.autoExpose();
+      }
     }
     // Following the view: meter again once the camera has come to rest, and
     // glide to the result. Heat modes only - the box replay has no field.
     const follow = !raceTab && s.mode !== 'team' && !!this.dataset && h.followExposure && !h.exposureLocked;
     const due = this.follower.frame(cameraMoved, follow);
-    if (due !== null && !this.followMetering && this.autoExposePending === 0) void this.followExposure(due);
+    if (cameraMoved || !follow) this.followDue = null;
+    if (due !== null) {
+      this.followDue = due;
+      this.followWaited = 0;
+    }
+    // As the first meter: once the field at rest holds every row, or a second on at most (a field
+    // of part of them metered differently per GPU - the directions case 6027 on the web, 4805 natively).
+    if (this.followDue !== null && !this.followMetering && this.autoExposePending === 0) {
+      if (this.accumFrames >= convergeFrames || this.followWaited++ >= AUTO_EXPOSE_WAIT_FRAMES) {
+        const g = this.followDue;
+        this.followDue = null;
+        void this.followExposure(g);
+      }
+    }
     // What the split drew, for the panel: the rows on each side, and chunks left
     // out because the split's column could not be put on the GPU for them.
     if (heatMode === 'heat-difference' && !raceTab && s.mode !== 'team') {

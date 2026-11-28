@@ -10,6 +10,7 @@
 pub mod capture;
 pub mod figures;
 pub mod generated;
+pub mod gputime;
 pub mod heatmodes;
 pub mod heattiles;
 pub mod occlusion;
@@ -35,10 +36,35 @@ pub fn note(line: &str) {
     if let Some(path) = std::env::var_os("HEAT3D_VIEWPORT_LOG") {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "{line}");
+            // Wall-clock seconds, so a line can be set beside the probe's (or a person's) steps.
+            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            let _ = writeln!(f, "{t:.3} {line}");
         }
     }
 }
+/// Whether a buffer of `bytes` fits the device (and one storage binding, when `storage`): a buffer
+/// past the limits is invalid, and every later use of it an error. Said when it does not; the
+/// caller leaves the data out (a chunk dropped, a column failed) rather than make it.
+pub fn buffer_fits(device: &wgpu::Device, label: &str, bytes: u64, storage: bool) -> bool {
+    let l = device.limits();
+    let cap = if storage { l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64) } else { l.max_buffer_size };
+    let ok = bytes <= cap;
+    if !ok {
+        note(&format!("viewport: {label} of {bytes} bytes is past the card's limit ({cap} bytes): left out"));
+    }
+    ok
+}
+
+/// Whether a dispatch of `groups` workgroups along one dimension fits the device; said when not.
+pub fn groups_fit(device: &wgpu::Device, label: &str, groups: u32) -> bool {
+    let max = device.limits().max_compute_workgroups_per_dimension;
+    let ok = groups <= max;
+    if !ok {
+        note(&format!("viewport: {label}: {groups} workgroups past the card's {max} a dimension: skipped"));
+    }
+    ok
+}
+
 pub use viewport::{Msg, Viewport};
 /// The wgpu this viewport is built with, for the app's surface.
 pub use wgpu;

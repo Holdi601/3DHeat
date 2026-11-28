@@ -51,6 +51,7 @@ fn main() {
                 "viewport_rows",
                 "viewport_level",
                 "viewport_hide",
+                "viewport_budget",
                 "viewport_capture",
                 "video_labels",
                 "viewport_read_heat",
