@@ -6,7 +6,7 @@ lang: "ko"
 source: "sampling-and-budgets.md"
 source_hash: "1de02c020b1b"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # 샘플링과 예산

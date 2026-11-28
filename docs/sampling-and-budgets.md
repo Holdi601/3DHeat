@@ -6,14 +6,16 @@ nav_order: 3
 
 # Sampling and budgets
 
-When there are too many dots to draw in one frame, the viewer draws an even sample and makes each dot count for more, so the picture stays right. A controller adjusts how many it draws so the viewer keeps its frame rate.
+Every frame draws every row you loaded, in every heat mode, from any camera angle and distance. The rows a frame draws never depend on the camera: the same data and settings give the same heat from every view, apart from what is really hidden behind the level. To keep frames smooth the viewer lowers the heat's resolution and counts rows in a compute pass ([Heat binning](heat-binning.md)); it never leaves rows out. A load too large for memory is reduced once, as it loads (some whole matches, or 1 row in N), and the view says so.
+
+The sampler below (a budget of sprites a frame, each standing for several rows) is still there for the developer tools, where it is how the accumulator is tested.
 
 ## Performance panel controls
 
 | Control | Default | Range (jog) |
 |---|---|---|
-| **Draw every row each frame** | on | |
-| **Adaptive budget** | on | |
+| **Draw every row each frame** (developer tools) | on | Off: the sampler, with *Sprites / frame* as a real ceiling. |
+| **Adapt the resolution** | on | |
 | **Target FPS** | 60 | 20-240 (1000) |
 | **Starting sprites / frame** (adaptive) or **Sprites / frame** (developer tools) | 4.00M | 65,536-268,435,456, logarithmic (268,435,456) |
 | **Heat resolution** | 100% | 25-100%, multiplied by the adaptive stage-two scale |
@@ -40,17 +42,24 @@ One plan can carry at most 65,536 blocks - 268,435,456 sprites - because both ba
 
 ### Draw every row each frame
 
-**Performance → Draw every row each frame** (default **on**): the budget becomes a floor rather than a ceiling, and a frame that starts a fresh estimate draws every row it is responsible for (up to the 268M cap).
+**Draw every row each frame** (default **on**, and only the developer tools can turn it off): every frame draws every row it is responsible for, in every heat mode - heat, difference, teams, lines, direction, rate, the rows Paint and Cloud are built from - whatever the camera does (up to the 268M a plan carries, more than a tab can load).
 
-The reason: a camera move discards the accumulation, so a moving frame is a single estimate whose noise is set by how much of the data it drew - with a quarter of it drawn, you see a quarter of it in bright weighted dots, which is what makes a moving view glitter. Drawing everything makes every frame the finished picture. The cost is that frame time now follows the size of the data in the window; the levers are a narrower time window, filters, or a distance cull, which reduce the candidates rather than sampling them more thinly.
+The reason: a camera move discards the accumulation, so a moving frame shows only what it drew. A sprite cap steered by the heat's GPU time used to stand here: it cut the rows a frame drew when a view turned onto dense data, scaled with the sprites' size on screen and ramped a new scene up from a few hundred thousand. Which rows a moving frame drew then depended on the camera's angle and distance, and with small sprites tracks came apart into dots - different ones from every pose (2026-11-28). It is gone. The frame's cost is held without leaving rows out:
 
-Turn it off on hardware that cannot afford the whole field at once: *Sprites / frame* is then a real limit, and the view converges over a few still frames instead.
+- **Binning** counts every row in a compute pass at a fixed cost per row, whatever the sprites' size ([Heat binning](heat-binning.md)); it takes over on large loads.
+- **Resolution** follows the sprites' size and the heat's cost (`HeatLevel`, down to a sixteenth); a large sprite drawn coarser loses nothing a smooth kernel had.
+- **Tiles** carry loads too big for rows (Stage 6); the view names their level.
+- What memory cannot hold is left out **once, as it loads** - some whole matches, or 1 row in N - and the Source panel says so ("52 of 120 matches loaded", "every 4th row"). Rows that did not fit on the graphics card are named in the corner of the view.
 
-What a full plan costs, measured on a high-end desktop GPU at a 4K canvas with a large level, sprites of 1 m radius (a pixel or two): roughly 100M sprites a frame at 30 fps, 200M at 15 fps, and the 268M maximum at about 12 fps. With sprites that small the vertex stage is the whole cost, and heat resolution changes nothing; with large sprites the fill is: 8M sprites of 100 m radius took 2.5 s a frame at full heat resolution and 170 ms at 25%. **Draw every row each frame** therefore starts at 67M and climbs by a quarter a frame while frames take under 150 ms, and halves while they take over 400 ms, so that a heavy view cannot run a frame past what the GPU's watchdog allows.
+What a full plan costs, measured on a high-end desktop GPU at a 4K canvas with a large level, sprites of 1 m radius (a pixel or two): roughly 100M sprites a frame at 30 fps, 200M at 15 fps, and the 268M maximum at about 12 fps when splatted; binned, a row costs the same at any size. `npm run check:visual -- --only=rows` checks that a moving frame draws every row, from eight poses near and far, in every heat mode.
+
+Off (developer tools): *Sprites / frame* is a real ceiling, and the view converges over a few still frames.
 
 ### The adaptive budget
 
-**Performance → Adaptive budget** (default on) tunes the sprite budget to hold **Target FPS** ([`BudgetController`](https://github.com/Holdi601/3DHeat/blob/main/src/render/sampling.ts)). It is idle in box replay and during video renders.
+**Performance → Adapt the resolution** (default on). With every row drawn it controls the heat's resolution only: `HeatLevel` keeps a sprite near 16 texels of radius and trims that towards 8 while the heat's GPU time is over its share of the frame, and back while there is room. Rows are never cut. Off, the resolution is the user's alone.
+
+With the sampler (developer tools: *Draw every row each frame* off) the adaptive budget also tunes the sprite budget to hold **Target FPS** ([`BudgetController`](https://github.com/Holdi601/3DHeat/blob/main/src/render/sampling.ts)), as follows. It is idle in box replay and during video renders.
 
 The input is the frame time, smoothed (90% previous + 10% new, with single frames capped at 2 s), against a target of 1000 / max(15, target FPS) ms.
 
@@ -61,5 +70,3 @@ The input is the frame time, smoothed (90% previous + 10% new, with single frame
 **Giving up.** A slow frame looks the same whether the sprites caused it or a heavy level did - there is no per-pass timing. If the budget sits at its floor and frames stay below 70% of the target for 30 frames, the sprites were not the cost: the controller switches to **climbing**, multiplying the budget by 1.5 every 14 frames and restoring the resolution, as long as frame time stays within 1.5× of what it was at the floor. A climb that makes things worse than that cuts back to 60% and resumes normal control; reaching the target ends the climb.
 
 With the adaptive budget off, the budget is simply **Sprites / frame**.
-
-With *Draw every row each frame* on, the adaptive budget still runs, but the exact rule raises the budget to cover all candidate rows, so in practice it controls only the resolution stage and frames that do not start a fresh estimate.

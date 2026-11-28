@@ -97,65 +97,6 @@ export interface PlanOptions {
 }
 
 /**
- * How many sprites "every row" may ask for next.
- *
- * Only a frame that drew says anything of the cost: an idle one is a fullscreen pass.
- * One frame over the limit halves it at once, because waiting for an average to catch up
- * is three more such frames, and the GPU's watchdog does not wait. It grows only as a new
- * run of accumulation starts, never within one: how many frames a run needs follows from
- * the cap, and a cap rising mid-run makes the run count as finished with rows unused.
- */
-export function nextExactCap(
-  cap: number,
-  lastFrameMs: number,
-  lastFrameDrew: boolean,
-  startingRun: boolean,
-  o: { floor: number; ceiling: number; stallMs: number; easyMs: number },
-): number {
-  if (!lastFrameDrew) return cap;
-  if (lastFrameMs > o.stallMs) return Math.max(o.floor, cap * 0.5);
-  return startingRun && lastFrameMs < o.easyMs ? Math.min(o.ceiling, cap * 1.25) : cap;
-}
-
-/**
- * Sprites "every row" may draw in one frame, steered by what the heat pass costs.
- *
- * The cap that `nextExactCap` keeps lets a frame run to 400 ms before it reacts,
- * which is a dropped frame on every camera move once a window holds tens of
- * millions of rows. This one aims at a share of the frame instead. Its input is
- * the heat pass's own GPU time where the device can time it, so the display's
- * refresh cannot hide the headroom, and the drawn frame's time otherwise.
- *
- * It moves in proportion: past the budget it cuts to nine tenths of it at once
- * (a frame over is a frame dropped); under half the budget it grows towards
- * seven tenths of it, at most doubling, and only as a new run of accumulation starts, for the
- * reason given at `nextExactCap`.
- * Between the two it holds, so a cost near the budget never makes it hunt.
- */
-export function nextHeatCap(
-  cap: number,
-  costMs: number,
-  budgetMs: number,
-  lastFrameDrew: boolean,
-  startingRun: boolean,
-  o: { floor: number; ceiling: number },
-): number {
-  if (!lastFrameDrew || !(costMs > 0) || !(budgetMs > 0)) return cap;
-  if (costMs > budgetMs * 1.15) {
-    // To nine tenths of the budget in one step, at most a quarter left: cut in
-    // smaller steps, each frame on the way down was a dropped one.
-    const cut = Math.max(0.25, (budgetMs * 0.9) / costMs);
-    return Math.max(o.floor, cap * cut);
-  }
-  // Well under, it grows towards what the budget would carry, at most doubling:
-  // after a cut that went too deep, an eighth a step took seconds to come back.
-  // From under seven tenths to 0.85: growing only from under half, to seven
-  // tenths, left the heat at half its budget for good.
-  if (startingRun && costMs < budgetMs * 0.7) return Math.min(o.ceiling, cap * Math.min(2, Math.max(1.125, (budgetMs * 0.85) / costMs)));
-  return cap;
-}
-
-/**
  * The heat buffer's resolution, from how large a sprite is on screen.
  *
  * A sprite's cost is the pixels it covers, the square of its radius, so a wide
@@ -231,11 +172,12 @@ const HEAT_LEVEL_MIN = 8;
 const HEAT_LEVEL_HOLD = 12;
 
 /**
- * The sprites a frame may draw: a window played over time draws every row in it, whatever the budget or the camera
- * (`engine.ts`, 2026-11-28: a thinned played window broke tracks into dots at the smallest camera move).
+ * The sprites a frame may draw. Every row the frame is responsible for when `everyRow` (the default, and any window
+ * played over time): never a sample whose rows depend on the camera, which broke tracks into dots that changed with
+ * every pose (`engine.ts`, 2026-11-28). Otherwise the budget the person set, a fixed ceiling the same for every view.
  */
-export function playedBudget(budget: number, rows: number, played: boolean): number {
-  return played ? Math.max(budget, rows) : budget;
+export function everyRowBudget(budget: number, rows: number, everyRow: boolean): number {
+  return everyRow ? Math.max(budget, rows) : budget;
 }
 
 export function planFrame(opts: PlanOptions): SampleResult {

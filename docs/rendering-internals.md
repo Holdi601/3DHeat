@@ -33,7 +33,7 @@ The frame loop is [`Engine.frame`](https://github.com/Holdi601/3DHeat/blob/main/
 3. **Camera** reads keys, mouse and gamepad; the axis mirror is folded into the view matrix; a depth-remap matrix turns three.js's OpenGL-style depth range into reverse-Z (near 1, far 0) wherever the renderer draws so: always on WebGPU, on WebGL2 with `EXT_clip_control` (see [`depth.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/depth.ts)).
 4. **What is visible**: the time range from the timeline and history; the group sign table (visibility only under a split by a column); every active filter - column filters and the Entities selection - read as one pass flag per row; the difference split.
 5. **Colour and curve tables** are rebuilt if their settings changed.
-6. **Budget**: the adaptive controller sets this frame's sprite budget and heat resolution; with *Draw every row each frame* the budget is raised to cover every candidate row.
+6. **Budget**: every candidate row is drawn, whatever the camera does; the adaptive part sets the heat's resolution only (with the developer tools' sampler it also sets a sprite budget).
 7. **Signatures** decide what the accumulation buffer still means: a change to anything that alters what rows contribute or how (*geometry*), to the time window, or only to how the result is coloured (*composite*). See [Accumulation](accumulation.md#what-restarts-it).
 8. **Sampling plan**: which blocks of rows to draw ([Sampling and budgets](sampling-and-budgets.md)).
 9. **Accumulation mode**: reset, extend, moving average, running mean, or idle.

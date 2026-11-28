@@ -9,6 +9,10 @@
  * 3. Jitter: a unit moves smoothly frame to frame in every replay path (CPU
  *    figures, GPU tracks) and stays put on screen under every follow camera,
  *    far from the origin over a long recording, as a DCS theatre is.
+ * 5. Rows: small sprites keep every row. With many rows and a sprite of 1 m, every
+ *    heat mode draws every row on every frame, a moving camera's first included,
+ *    from near and far and every angle: the rows drawn never depend on the camera,
+ *    so tracks stay lines and never come apart into dots (2026-11-28).
  * 4. Frame time: a still view holds its exposure, heat resolution and sprite
  *    budget and redraws nothing; flying, zooming, changing the radius, playing
  *    back and loading a dataset of ten million rows mid-flight fit each frame's
@@ -26,7 +30,7 @@
  *
  *   npm run check:visual                     all three, WebGL2
  *   npm run check:visual -- --webgpu         also on WebGPU (--webgpu-only: WebGPU alone)
- *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime)
+ *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime | rows)
  *   npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this machine's GPU (Edge)
  *   npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
  *   --setting=<regex>   only the heat settings whose name matches
@@ -1173,6 +1177,175 @@ async function checkFrameTime(backend) {
   }
 }
 
+// ------------------------------------------------------------------ rows
+
+/**
+ * Small sprites keep every row: many long tracks (a few million rows), sprites of
+ * 1 m and a saturation of 2, as a busy overlay of matches is looked at. In every
+ * heat mode and from eight camera poses near and far, the frame the camera moved
+ * on draws every row in the window (the engine's own count), and its picture is
+ * the one every row draws there, settled: a moving frame that drew a sample of the rows
+ * showed tracks as dots, different ones from every pose. The control samples the
+ * rows on purpose (the developer tools' sampler) and must be caught.
+ */
+async function checkRows(backend) {
+  const { browser, page } = await open(backend);
+  try {
+    await page.evaluate(() => {
+      const U = 1500;
+      const S = 2400;
+      const n = U * S;
+      const px = new Float32Array(n);
+      const py = new Float32Array(n);
+      const pz = new Float32Array(n);
+      const time = new Float32Array(n);
+      const yaw = new Float32Array(n);
+      const personId = new Uint32Array(n);
+      const teamId = new Uint16Array(n);
+      const personTeam = new Uint16Array(U);
+      let seed = 777;
+      const rnd = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      const walk = [];
+      for (let u = 0; u < U; u++) {
+        personTeam[u] = u % 2;
+        walk.push({ x: (rnd() - 0.5) * 1600, z: (rnd() - 0.5) * 1600, a: rnd() * 2 * Math.PI, turn: (rnd() - 0.5) * 0.01 });
+      }
+      // Rows in time order, every unit a sample a second: a unit's samples are U rows apart, as matches' are.
+      for (let k = 0; k < S; k++) {
+        for (let u = 0; u < U; u++) {
+          const w = walk[u];
+          w.a += w.turn;
+          // 1.5 m a second: sprites of 1 m overlap along a track, so a track drawn whole is a line.
+          w.x += 1.5 * Math.cos(w.a);
+          w.z += 1.5 * Math.sin(w.a);
+          const r = k * U + u;
+          px[r] = w.x;
+          pz[r] = w.z;
+          time[r] = k;
+          yaw[r] = w.a;
+          personId[r] = u;
+          teamId[r] = personTeam[u];
+        }
+      }
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let r = 0; r < n; r++) {
+        minX = Math.min(minX, px[r]);
+        maxX = Math.max(maxX, px[r]);
+        minZ = Math.min(minZ, pz[r]);
+        maxZ = Math.max(maxZ, pz[r]);
+      }
+      const s = globalThis.__3dheat.useStore.getState();
+      s.setLevel?.(null);
+      s.setDataset({
+        id: 'visual-rows', name: 'visual check rows', count: n, px, py, pz,
+        time, epochMs: null, lifetime: null, maxLifetimeGap: 0, personShared: null,
+        yaw, pitch: null, personId, teamId,
+        personLabels: Array.from({ length: U }, (_, p) => `u${p}`), teamLabels: ['one', 'two'],
+        sessionId: null, sessionLabels: [], sessionRows: null, sessionStart: null, sessionEnd: null,
+        personTeam, personSlot: null, teamSizes: Uint32Array.of(U / 2, U / 2), attrs: [], warnings: [],
+        bounds: { minX, minY: 0, minZ, maxX, maxY: 1, maxZ },
+        timeRange: [0, S - 1], timeSorted: true,
+      });
+      if (globalThis.__3dheat.useStore.getState().showGrid) s.toggle('showGrid');
+      s.patchTimeline({ mode: 'all', playing: false });
+    });
+    await page.waitForTimeout(3000);
+    const rows = await page.evaluate(() => globalThis.__3dheat_engine.dataset?.count ?? 0);
+    const base = { display: 'sprites', radius: 1, saturation: 2, followExposure: false, zoomInvariant: true, wedgeOpening: 360, dirField: 'off' };
+    const settings = [
+      { name: 'heat', mode: 'heat-simple', heat: {} },
+      { name: 'difference', mode: 'heat-difference', heat: {} },
+      { name: 'teams', mode: 'heat-teams', heat: {} },
+      { name: 'lines', mode: 'heat-lines', heat: {} },
+      { name: 'direction, wedge 90', mode: 'heat-simple', heat: { wedgeOpening: 90, wedgeSoftness: 0.3, dirSource: 'view' } },
+      { name: 'played window', mode: 'heat-simple', heat: {}, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 1800 },
+      { name: 'control: rows sampled', mode: 'heat-simple', heat: {}, control: true, budget: { exact: false, adaptive: false, splatsPerFrame: Math.round(rows / 8) } },
+    ];
+    // Near and far, low and high, every side, and nearly straight down.
+    const poses = [
+      [0.3, 120, 0.5], [1.4, 300, 0.7], [2.6, 700, 0.4], [3.5, 1500, 0.8],
+      [4.4, 2600, 0.6], [5.3, 60, 0.3], [6.0, 4000, 0.95], [0.9, 900, 0.2],
+    ];
+    for (const cfg of settings) {
+      if (opt('setting') && !new RegExp(opt('setting')).test(cfg.name)) continue;
+      const got = await page.evaluate(
+        async ({ cfg, base, poses, keep }) => {
+          const eng = globalThis.__3dheat_engine;
+          const vc = globalThis.__vc;
+          const st = globalThis.__3dheat.useStore.getState();
+          st.patchBudget({ exact: true, adaptive: true, ...(cfg.budget ?? {}) });
+          st.setMode(cfg.mode);
+          st.patchTimeline(cfg.timeline ?? { mode: 'all', playing: false });
+          if (cfg.seek !== undefined) st.seek(cfg.seek);
+          st.patchHeat({ ...base, ...cfg.heat });
+          const place = ([az, dist, up], eps = 0) =>
+            eng.placeCamera({ x: Math.sin(az + eps) * dist * Math.cos(up), y: dist * Math.sin(up) + 2, z: Math.cos(az + eps) * dist * Math.cos(up) }, { x: 0, y: 0, z: 0 });
+          // Heat over the dark background: red well above green and blue.
+          const lit = (f) => {
+            let n = 0;
+            for (let i = 0; i < f.rgba.length; i += 4) if (f.rgba[i] > 60 && f.rgba[i] > f.rgba[i + 2] + 30) n++;
+            return n;
+          };
+          const out = [];
+          for (const pose of poses) {
+            // The frame the camera moves on: what it drew, by the engine's count.
+            place(pose, 0.02);
+            await vc.settle(200);
+            place(pose);
+            await vc.frame();
+            const moving = { splats: eng.live.splats, candidates: eng.live.candidates };
+            // And its picture, against every row drawn and settled at the same pose.
+            place(pose, 0.02);
+            await vc.settle(200);
+            place(pose);
+            const a = await eng.captureFrame();
+            // The reference: every row, settled, from the same pose.
+            st.patchBudget({ exact: true, adaptive: true });
+            await vc.settle(200);
+            const b = await eng.captureFrame();
+            st.patchBudget({ exact: true, adaptive: true, ...(cfg.budget ?? {}) });
+            let differ = 0;
+            if (a && b && a.rgba.length === b.rgba.length) {
+              for (let i = 0; i < a.rgba.length; i += 4) {
+                const d = Math.abs(a.rgba[i] - b.rgba[i]) + Math.abs(a.rgba[i + 1] - b.rgba[i + 1]) + Math.abs(a.rgba[i + 2] - b.rgba[i + 2]);
+                if (d > 24) differ++;
+              }
+            }
+            const png = (f) => {
+              if (!f || !keep) return null;
+              const c = document.createElement('canvas');
+              c.width = f.width;
+              c.height = f.height;
+              c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height), 0, 0);
+              return c.toDataURL('image/png');
+            };
+            out.push({ ...moving, differ, lit: b ? lit(b) : 0, shots: out.length === 0 ? [png(a), png(b)] : null });
+          }
+          st.patchBudget({ exact: true, adaptive: true });
+          return out;
+        },
+        { cfg, base, poses, keep: !!opt('shot') },
+      );
+      if (opt('shot') && got[0]?.shots) {
+        got[0].shots.forEach((u, i) => u && fs.writeFileSync(`${opt('shot')}/rows-${cfg.name.replace(/[^a-z0-9]+/gi, '-')}-${i ? 'settled' : 'moving'}.png`, Buffer.from(u.split(',')[1], 'base64')));
+      }
+      const short = got.filter((g) => g.splats < g.candidates || g.candidates === 0);
+      // Pixels that differ by more than a step of colour, as a share of the lit ones: a sample of the rows shows as
+      // dots where every row has lines, thousands of pixels; the same rows drawn differ by rounding only.
+      const worst = Math.max(...got.map((g) => g.differ / Math.max(1, g.lit)));
+      const ok = short.length === 0 && worst < 0.02;
+      const detail = `${got.length} poses, rows drawn on the moving frame ${got.map((g) => `${g.candidates ? Math.round((g.splats / g.candidates) * 100) : 0}%`).join(' ')}; worst pose ${(worst * 100).toFixed(2)}% of lit pixels unlike every row settled (lit ${Math.min(...got.map((g) => g.lit))}-${Math.max(...got.map((g) => g.lit))} px)`;
+      if (cfg.control) report('rows', cfg.name, null, `${ok ? 'NOT DETECTED' : 'detected'} - ${detail}`);
+      else report('rows', cfg.name, ok, detail);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 // ------------------------------------------------------------------ run
 
 try {
@@ -1194,13 +1367,14 @@ try {
     }
     if (want('jitter')) await checkJitter(backend);
     if (want('frametime')) await checkFrameTime(backend);
+    if (want('rows')) await checkRows(backend);
   }
 } finally {
   stop();
 }
 
 console.log('\nsummary');
-for (const property of ['zoom', 'flicker', 'jitter', 'frametime']) {
+for (const property of ['zoom', 'flicker', 'jitter', 'frametime', 'rows']) {
   const mine = results.filter((r) => r.property === property && r.pass !== null);
   if (!mine.length) continue;
   const failed = mine.filter((r) => !r.pass);

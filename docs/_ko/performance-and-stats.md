@@ -6,7 +6,7 @@ lang: "ko"
 source: "performance-and-stats.md"
 source_hash: "5144098d2cb4"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # 성능 패널과 통계 오버레이

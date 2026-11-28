@@ -37,7 +37,7 @@ At the bottom right of the view, in perspective only: the fly speed and the time
 
 Turn on the developer tools and look at the stats overlay, then:
 
-1. **Rows in window much larger than Sprites / frame, Coverage below 100%** - the frame cannot draw everything; it converges over several frames when still. Narrow the window, filter, or cull to reduce the candidates; or accept the sampling.
+1. **Rows in window larger than Sprites / frame, Coverage below 100%** - only with the developer tools' sampler on (*Draw every row each frame* off), or past the 268M a plan carries.
 2. **Sprites / frame equal to Rows in window, frame still slow** - the cost is per sprite on screen: lower the *Heat resolution*, or the *Max pixel radius* ([Sprite shape](sprite-shape.md#pixel-clamps), a developer tool).
 3. **Slow with few rows** - likely the level: large structure counts with edges on, ground triangles, depth of field. See [Level appearance](level-appearance.md).
 4. **Everything slow, and a red banner** - software rendering ([Software rendering detection](software-rendering.md)).
@@ -46,9 +46,9 @@ Turn on the developer tools and look at the stats overlay, then:
 
 | Control | Default | Effect |
 |---|---|---|
-| Hint | | Each frame splats a stratified random subset of the visible rows with weight scaled to compensate, so the expected heat is exact at any budget; holding the view still keeps merging frames until every row has contributed. |
-| **Draw every row each frame** | on | Every frame that starts a fresh estimate draws every candidate row (up to about 268M); the budget below becomes a floor. [Sampling and budgets](sampling-and-budgets.md#draw-every-row-each-frame) |
-| **Adaptive budget** | on | Tune sprites per frame, then heat resolution, to hold the target frame rate - and stop cutting when cutting does not help. [Sampling and budgets](sampling-and-budgets.md#the-adaptive-budget) |
+| Hint | | Every frame draws every row you loaded, from any angle and distance. To keep the view smooth, the heat may be drawn at a lower resolution, but no row is ever left out. |
+| **Draw every row each frame** | on | Every frame draws every row in the window, a moving camera's included (up to about 268M). Developer tools only: off is the sampler. [Sampling and budgets](sampling-and-budgets.md#draw-every-row-each-frame) |
+| **Adapt the resolution** | on | Lower the heat's resolution while frames are slow and raise it again when there is room; every row is still drawn. [Sampling and budgets](sampling-and-budgets.md#the-adaptive-budget) |
 | **Target FPS** | 60 | 20-240 (1000 with the handle). Values below 15 are treated as 15. |
 | **Starting sprites / frame** / **Sprites / frame** | 4.00M | 65,536-268,435,456, logarithmic. Named *Starting* while adaptive is on, because the controller moves it. Developer tools only. |
 | **Heat resolution** | 100% | 25-100%. Fragment cost scales with the square: 50% quarters the blend work, and the heat field is smooth enough that it barely shows. |

@@ -6,7 +6,7 @@ lang: "lt"
 source: "colour-and-exposure.md"
 source_hash: "efbd1901ba3f"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # Spalva ir ekspozicija

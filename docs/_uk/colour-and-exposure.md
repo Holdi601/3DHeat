@@ -6,7 +6,7 @@ lang: "uk"
 source: "colour-and-exposure.md"
 source_hash: "efbd1901ba3f"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # Колір і експозиція

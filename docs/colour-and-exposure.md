@@ -101,7 +101,7 @@ Stops may be given in any order; they are sorted when the ramp is built. The **a
 
 ## While the camera moves
 
-When the camera moves, the accumulation restarts every frame. With **Draw every row each frame** on (the default) each moving frame is still exact; with it off, a moving frame shows one sampled estimate - brighter, weight-scaled clumps - which converges to the smoother true picture when you stop. That is expected; see [Accumulation](accumulation.md).
+When the camera moves, the accumulation restarts every frame. Every moving frame still draws every row, so it is exact; only with the developer tools' sampler on (*Draw every row each frame* off) does a moving frame show one sampled estimate - brighter, weight-scaled clumps - which converges to the smoother true picture when you stop. That is expected; see [Accumulation](accumulation.md).
 
 ## For developers
 

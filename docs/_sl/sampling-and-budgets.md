@@ -6,7 +6,7 @@ lang: "sl"
 source: "sampling-and-budgets.md"
 source_hash: "1de02c020b1b"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # Vzorčenje in proračuni

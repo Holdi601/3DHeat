@@ -6,7 +6,7 @@ lang: "sr"
 source: "rendering-internals.md"
 source_hash: "4c9327ee5852"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # Унутрашњост рендеровања

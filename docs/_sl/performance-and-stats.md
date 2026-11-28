@@ -6,7 +6,7 @@ lang: "sl"
 source: "performance-and-stats.md"
 source_hash: "5144098d2cb4"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # Plošča za zmogljivost in prekrivni prikaz statistike

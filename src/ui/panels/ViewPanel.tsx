@@ -556,13 +556,19 @@ export function PerfPanel() {
     <Section title={t('heat.viewPanel.performance')}>
       <div className="hint">{t('heat.viewPanel.perf.hint')}</div>
       <MotionSetting />
-      <Check
-        label={t('heat.viewPanel.perf.exact')}
-        checked={budget.exact}
-        onChange={(exact) => patchBudget({ exact })}
-        title={t('heat.viewPanel.perf.exactTitle')}
-      />
-      {budget.exact && <div className="hint">{t('heat.viewPanel.perf.exactHint')}</div>}
+      {/* Every row, every frame, is how the heat is drawn (2026-11-28): turning it off samples the rows, which is
+          how the accumulator is tested, never a way anyone should see their data. */}
+      {dev && (
+        <div data-dev-tool="exact">
+          <Check
+            label={t('heat.viewPanel.perf.exact')}
+            checked={budget.exact}
+            onChange={(exact) => patchBudget({ exact })}
+            title={t('heat.viewPanel.perf.exactTitle')}
+          />
+          {budget.exact && <div className="hint">{t('heat.viewPanel.perf.exactHint')}</div>}
+        </div>
+      )}
       <Check
         label={t('heat.viewPanel.perf.adaptive')}
         checked={budget.adaptive}

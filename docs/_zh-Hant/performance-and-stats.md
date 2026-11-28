@@ -6,7 +6,7 @@ lang: "zh-Hant"
 source: "performance-and-stats.md"
 source_hash: "5144098d2cb4"
 translated: true
-outdated: false
+outdated: true
 ---
 
 # 效能面板與統計浮層

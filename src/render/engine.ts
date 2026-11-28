@@ -87,7 +87,7 @@ import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './m
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
-import { BudgetController, candidateRange, HeatLevel, nextExactCap, nextHeatCap, planFrame, playedBudget } from './sampling';
+import { BudgetController, candidateRange, everyRowBudget, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
 import type { HeatReading, RowWeight, SpriteKernel } from './heatStack';
@@ -254,31 +254,6 @@ function gpuTracksForced(): boolean | null {
 }
 
 /**
- * Most sprites one frame can draw, whatever it is asked for.
- *
- * The draw plan's own ceiling, not a policy: a request for exactness past what a plan
- * can carry is capped here and the shortfall shows up honestly as `convergeFrames > 1`.
- */
-const EXACT_SPRITE_CAP = MAX_PLAN_SPRITES;
-
-/**
- * "Every row" is the default, and many sprites of a large radius can take a frame past what
- * the GPU's watchdog allows, which loses the device. So it starts at what always was the
- * limit, climbs while frames are easy and backs off while they are slow; a still view
- * converges just the same.
- *
- * Where the heat's GPU time is known, a frame that slow is a dropped one on every
- * camera move, so there the cap aims at a share of the frame instead; see
- * `nextHeatCap`. It starts where a window of tens of millions of rows still fits,
- * and a still view converges over a few frames rather than stalling one.
- */
-const EXACT_STALL_MS = 400;
-const EXACT_EASY_MS = 150;
-const EXACT_START_SPRITES = 2_048 * SAMPLE_BLOCK;
-const EXACT_FLOOR_SPRITES = 8 * SAMPLE_BLOCK;
-/** The floor without the heat's GPU time, as it always was: the frame time cannot show what cutting buys. */
-const EXACT_FLOOR_UNTIMED = 2_048 * SAMPLE_BLOCK;
-/**
  * Share of the frame budget the heat pass may take, when the GPU times it. The
  * rest is the level, the composite and the margin a display's refresh needs.
  */
@@ -302,16 +277,8 @@ const FRAME_GPU_SHARE = 0.62;
  * this as the frame it makes.
  */
 const AWAY_GPU_SHARE = 0.85;
-/** Drawn frames the sprite cap holds after a change, for the smoothed GPU time to catch up. */
-const CAP_HOLD_FRAMES = 12;
-/** Frames between steps up of the sprites drawn: the GPU's reading of a frame comes back in two or three. */
-const RAMP_FRAMES = 4;
 /** Milliseconds of the heat's budget given over to data arriving a slice a frame. */
 const ARRIVING_MS = 3;
-/** Sprites the first frame of a new scene may draw; each frame after may draw up to twice the last. */
-const RAMP_START_SPRITES = 64 * SAMPLE_BLOCK;
-/** Drawn frames the sprite cap holds after a cut: the GPU's reading of a frame comes back in two or three. */
-const CAP_CUT_HOLD_FRAMES = 4;
 
 /**
  * Blend weight while the visible window is moving.
@@ -609,8 +576,6 @@ export class Engine {
    */
   private filterCache = new WeakMap<FilterSpec, ActiveFilter>();
 
-  /** How many sprites "every row" may ask for now; see `EXACT_STALL_MS`. */
-  private exactCap = EXACT_START_SPRITES;
   /** The heat buffer's resolution level, from the sprites' size; see `HeatLevel`. */
   private readonly heatLevel = new HeatLevel();
   /** The heat scale the buffer was last drawn at; 0 before the first frame. */
@@ -619,31 +584,14 @@ export class Engine {
   private drawnFrameMs = 16.6;
   /** The user's own heat scale when `heatScaleUsed` was taken. */
   private heatScaleUserSet = 0;
-  /** The last frame's heat cost and its budget, for the sprite cap. */
-  private heatCostMs = 0;
-  private heatBudgetMs = 1;
   /** Sprites a frame of the current run of accumulation draws; see `planFrame`. */
   private runSplats = 0;
-  /** Whether the cap's hold follows a step up, which a cut need not wait out. */
-  private capHoldAfterGrowth = false;
-  /** The frame the drawn sprites last stepped up on; see `RAMP_FRAMES`. */
-  private rampFrame = -Infinity;
-  /** The heat cost's latest reading where it is above the average. */
-  private heatCostPeak = 0;
   /** A typical sprite's radius in heat texels, this frame: FrameParams.spriteTexels. */
   private spriteTexels = 0;
   /** Whether the growing window's base was drawn thinned, while the camera moved. */
   private baseThinned = false;
-  /** Sprites the last frame that drew drew. */
-  private prevSprites = 0;
   /** Whether the renderer had geometry on its way last frame. */
   private wasUploading = false;
-  /** Whether the heat pass's GPU time is known, rather than only the frame's. */
-  private heatTimed = false;
-  /** Drawn frames before the sprite cap may move again. */
-  private capHold = 0;
-  /** The texel radius the sprite cap was last sized for. */
-  private capTexelRadius = 0;
   /** The saturation the last frame was composited with, a glide's included. */
   private shownSaturation: number | null = null;
   /** Whether the last frame splatted anything: one that only recomposited says nothing of the cost. */
@@ -1392,8 +1340,6 @@ export class Engine {
     this.accumRowLo = -1;
     this.accumRowHi = -1;
     this.wasUploading = false;
-    this.heatTimed = false;
-    this.prevSprites = RAMP_START_SPRITES;
     this.forceRenderFrames = Math.max(this.forceRenderFrames, 2);
   }
 
@@ -3379,8 +3325,6 @@ export class Engine {
       if (!tileRows) {
         this.autoExposePending = 0;
         if (s.dataset) this.meterSoon();
-        // A new scene's cost is unknown: its sprites ramp up from a few.
-        this.prevSprites = RAMP_START_SPRITES;
       }
       this.geometrySig = '';
       // The renderer dropped the routes with the old dataset's buffers.
@@ -3640,7 +3584,6 @@ export class Engine {
     if (heatKind !== null && heatKind !== this.meteredKind) {
       if (this.meteredKind !== null && this.dataset) this.meterSoon();
       this.meteredKind = heatKind;
-      this.prevSprites = RAMP_START_SPRITES;
     }
 
     // ---- visible time range
@@ -3828,29 +3771,8 @@ export class Engine {
     }
     const effectiveHeatScale = this.heatScaleUsed;
     this.live.heatScale = effectiveHeatScale;
-    this.heatCostMs = heatCost;
-    this.heatBudgetMs = heatBudgetMs;
-    this.heatCostPeak = Math.max(heatCost, passMs?.heatLast ?? 0);
-    // Line heat keeps the patient rule: a route's heat is spread along it, so a
-    // cap that moves while the camera does shows as the routes flickering.
-    this.heatTimed = heatGpuMs !== undefined && s.mode !== 'heat-lines';
-    // A sprite's cost goes with the texels it covers. When a radius change or a
-    // zoom changes that, the cap moves with it on the same frame, rather than
-    // after the GPU time has shown the frame it already dropped. Below a couple
-    // of texels the vertex work dominates and size stops mattering.
-    const texelRadius = Math.max(2, spritePx * effectiveHeatScale);
+    // A typical sprite's radius in heat texels: whether the heat can be binned (FrameParams.spriteTexels).
     this.spriteTexels = spritePx * effectiveHeatScale;
-    // Not where the heat is binned: a row costs the same at any size there.
-    const binned = (renderer as { heatBinned?: boolean }).heatBinned === true;
-    if (this.capTexelRadius > 0 && this.dataset && this.heatTimed && !binned) {
-      const k = (this.capTexelRadius / texelRadius) ** 2;
-      if (k < 0.9 || k > 1.1) {
-        this.exactCap = Math.max(EXACT_FLOOR_SPRITES, Math.min(EXACT_SPRITE_CAP, this.exactCap * Math.max(0.25, Math.min(2, k))));
-        this.capTexelRadius = texelRadius;
-      }
-    } else {
-      this.capTexelRadius = texelRadius;
-    }
 
     // ---- grid extent, sized from the data rather than fixed
     const gridSpacing = this.dataset ? niceGridSpacing(this.dataset.bounds) : 10;
@@ -4211,82 +4133,17 @@ export class Engine {
     // draw plan's own capacity, and the levers that actually matter for cost —
     // the time window, the filters, the distance cull — all reduce the candidate
     // rows themselves rather than sampling them more thinly.
-    if (s.budget.exact && this.dataset && s.mode !== 'team') {
-      // Held after each change for as long as the smoothed GPU time takes to
-      // show it; acting again on the old reading cut a cap that had already
-      // been cut, down to the floor.
-      // A cut does not wait out the hold that followed a step up: over budget
-      // is frames being dropped now.
-      if (this.lastFrameDrew && this.capHold > 0 && !(this.capHoldAfterGrowth && this.heatCostPeak > this.heatBudgetMs * 1.15)) {
-        this.capHold--;
-      } else {
-        // Without the heat's GPU time the frame time is all there is, and the
-        // display's refresh hides what part of it the heat is: there the old,
-        // patient rule stays, which only reacts to a frame near the watchdog.
-        // Over budget, cut from what was drawn rather than from the cap: with
-        // fewer rows in view than the cap allows, cutting the cap did nothing
-        // for step after step while every other frame was dropped.
-        //
-        // And judged on the latest reading as well as the average: a view that
-        // turns onto dense data costs more at once, and the average showed it
-        // only after a run of dropped frames.
-        const over = this.heatCostPeak > this.heatBudgetMs * 1.15;
-        const from = over && this.prevSprites > 0 ? Math.min(this.exactCap, this.prevSprites) : this.exactCap;
-        const cap = this.heatTimed
-          ? nextHeatCap(from, over ? this.heatCostPeak : this.heatCostMs, this.heatBudgetMs, this.lastFrameDrew, mustReset, {
-              floor: EXACT_FLOOR_SPRITES,
-              ceiling: EXACT_SPRITE_CAP,
-            })
-          : nextExactCap(Math.max(this.exactCap, EXACT_FLOOR_UNTIMED), Math.min(2000, dtRaw * 1000), this.lastFrameDrew, mustReset, {
-              floor: EXACT_FLOOR_UNTIMED,
-              ceiling: EXACT_SPRITE_CAP,
-              stallMs: EXACT_STALL_MS,
-              easyMs: EXACT_EASY_MS,
-            });
-        // A cut is judged again as soon as the GPU's reading of it is back, a
-        // few frames; growth waits for the average to settle.
-        if (cap !== this.exactCap) {
-          this.capHold = cap < from ? CAP_CUT_HOLD_FRAMES : CAP_HOLD_FRAMES;
-          this.capHoldAfterGrowth = cap >= from;
-        }
-        this.exactCap = cap;
-      }
-      // With the budget adaptive, the cap is the control: the frame-time
-      // controller's own figure used to be a floor under it, and that
-      // controller, having seen cutting fail to help on a slow frame for other
-      // reasons, climbs - it held a radius too wide for the frame at every row.
-      // With the automatic off nothing adapts: every row in view, every frame.
-      const exactRows = s.budget.adaptive ? Math.min(this.exactCap, planHi - planLo) : planHi - planLo;
-      splatBudget = s.budget.adaptive ? exactRows : Math.max(splatBudget, exactRows);
-      // A growing window's base is kept and only extended from, never averaged
-      // over again, so a sampled base stayed sampled for as long as it played.
-      // It is drawn whole up to the floor the cap always had.
-      if (growing && !canExtend && !cameraMoved) splatBudget = Math.max(splatBudget, Math.min(EXACT_FLOOR_UNTIMED, planHi - planLo));
-      // At most twice what the last drawn frame drew. The cap answers a cost it
-      // has seen; when the rows on offer jump - a chunk of a dataset landing, a
-      // window opening - drawing all of them at once was a frame it never saw.
-      //
-      // And less than twice where the last reading says twice would not fit:
-      // the cap had never seen this scene's cost on its first frames, drew
-      // every row in view at once, and the GPU took 27 ms over it.
-      //
-      // A step up waits for the GPU's reading of the last one, a few frames:
-      // doubling every frame reached every row in view before the first
-      // reading of the cost came back.
-      if (s.budget.adaptive && this.heatTimed && this.prevSprites > 0) {
-        const settled = this.frameIndex - this.rampFrame >= RAMP_FRAMES;
-        const ramp = !settled ? 1 : this.heatCostPeak > 0 ? Math.max(1, Math.min(2, (this.heatBudgetMs * 0.9) / this.heatCostPeak)) : 2;
-        const limit = Math.max(EXACT_FLOOR_SPRITES, this.prevSprites * ramp);
-        if (splatBudget > this.prevSprites && limit > this.prevSprites) this.rampFrame = this.frameIndex;
-        splatBudget = Math.min(splatBudget, limit);
-      }
-    }
-    // Played over time, every row in the window is drawn, every frame, whatever the camera does (2026-11-28). The
-    // cap above thinned a moving or freshly grown window to a sample of its rows: a track that reads as a line
-    // still came apart into weighted dots with the smallest camera move, and a growing window kept the thinned
-    // base it was laid down with. A played window is what the camera follows - nobody reads its frames as a
-    // sample - and its rows are bounded by the playhead; the draw plan's own ceiling still holds.
-    if (this.dataset && s.mode !== 'team') splatBudget = playedBudget(splatBudget, planHi - planLo, !showAll);
+    //
+    // And every row means every row, every frame, in every heat mode, whatever the camera does (2026-11-28). A
+    // sprite cap steered by the heat's GPU time used to stand here: it cut the rows a frame drew when a view
+    // turned onto dense data, scaled with the sprites' size on screen and ramped a new scene up from a few
+    // hundred thousand, so which rows a moving frame drew depended on the camera's angle and distance. With
+    // small sprites that showed as tracks coming apart into dots, different ones from every pose. The frame's
+    // cost is held without leaving rows out: the heat is binned (every row counted at a fixed cost whatever the
+    // sprites' size, `webgpu/heatBin.ts`) and its resolution follows the sprites' size and the cost
+    // (`HeatLevel`). What a load cannot hold is left out once, as it loads (whole matches, `data/memory.ts`),
+    // never per frame. A window played over time draws every row in it too (`everyRowBudget`).
+    if (this.dataset && s.mode !== 'team') splatBudget = everyRowBudget(splatBudget, planHi - planLo, s.budget.exact || !showAll);
 
     // The direction field's arrows are drawn over paint and cloud too, from the rows the sprites would draw.
     if (this.dataset && s.mode !== 'team' && (worldSprites || (direction?.field ?? 0) > 0)) {
@@ -4397,10 +4254,6 @@ export class Engine {
     if (s.mode === 'team' && this.dataset && this.playhead !== this.teamDrawnAt) compositeOnly = false;
 
     if (plan === EMPTY_PLAN) submitted = 0;
-    // What the frame asked for, not what the plan's power-of-two thinning drew:
-    // ramping from the drawn count never reached the next power of two.
-    // In disc-sized sprites, the unit the cap ramps in (see `costShare`).
-    if (submitted > 0 && !compositeOnly) this.prevSprites = Math.max(submitted * this.directions.costShare(), Math.min(splatBudget, candidateRows));
     this.live.accumMode = compositeOnly ? 'skip' : accumMode;
 
     // ---- team viewer geometry
