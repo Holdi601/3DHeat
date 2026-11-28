@@ -66,3 +66,12 @@ Measured on an RTX 5080 at 1280×800 (WebGPU), every heat kind:
 | Paint, 6.8 M rows of 17 tank matches on a 4 km level, radius 30 m | frames p99 17.5-19.4 ms, max 25 ms while orbiting and zooming; the paint itself under 0.1 ms of GPU time; a full rebuild 75-300 ms spread over frames, worst frame 24 ms |
 | Cloud, 2.3 M rows of six air sessions over a 900 km theatre | frames p99 17.2-18.5 ms, one orbit run 22 ms with a single 35 ms frame (the march took 0.5 ms of it); the march 0.1-0.5 ms of GPU time; a rebuild 60-95 ms, worst frame 18 ms |
 | Zoom and flicker checks (`tools/check-visual.mjs`, software WebGPU) | the paint's heat holds within 1-2 % from 55 m to 20 km; under pan, orbit, dolly and playback it moves 0.1-0.8 %, the cloud's colour 0.1-0.3/255 |
+
+On WebGL2 (`--backend webgl2`, same machine and data):
+
+| Check | Result |
+|---|---|
+| Parity with the spots (1 M flat rows, top view) | p50/p90 within 0.4-2.4 %, total within 0.2 %, SSIM 0.977-0.999 (spots, wedges, lines, teams per colour channel, difference, rate map, disc, painted down) |
+| Paint, 6.8 M rows of 17 tank matches, radius 30 m | frames p99 17.3-19.0 ms while orbiting and zooming; in a first run three of the ten motions had p99 25-35 ms, as the spots had in that run; the paint under 0.1 ms of GPU time; a full rebuild 430 ms (lines 1.5 s) spread over frames, worst frame 20-33 ms |
+| Cloud, 2.3 M rows of six air sessions | frames p99 17.2-18.7 ms; the march 0.1-0.4 ms of GPU time; a rebuild 160 ms (lines 510 ms), worst frame 17-19 ms |
+| Zoom and flicker checks (`tools/check-visual.mjs`, software WebGL2) | the paint's heat holds within 1.9-2.4 % from 55 m to 20 km (lines 6.6 %); under pan, orbit, dolly and playback it moves 0.2-2.1 %, the cloud's colour 1.1-2.6/255 |
