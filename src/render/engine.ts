@@ -555,6 +555,8 @@ export class Engine {
   private worldWasOn = false;
   /** Meter the exposure once the renderer has shown this many world fields: the first of new settings. */
   private worldMeterAt = 0;
+  /** The world grid is still being built or folded (or compiled): the picture is not final. */
+  private worldBusy = false;
   /** The group and split sign tables, reused from frame to frame. */
   private readonly signScratch: { group: Int8Array | null; split: Int8Array | null } = {
     group: null,
@@ -4623,6 +4625,7 @@ export class Engine {
         this.invalidate(1);
         compositeOnly = false;
       }
+      this.worldBusy = busy;
       if (wf.firstReady) this.worldMeterAt = (r.worldHeatSwaps ?? 0) + 1;
       if (this.worldMeterAt > 0 && (r.worldHeatSwaps ?? 0) >= this.worldMeterAt) {
         this.worldMeterAt = 0;
@@ -4631,6 +4634,8 @@ export class Engine {
       this.live.worldHeat = { kind: worldKind, cells: wf.draw.grid.nx * wf.draw.grid.ny * wf.draw.grid.nz, ready: wf.draw.ready && !r.worldHeatFolding && (r.worldHeatSwaps ?? 1) > 0, rows: wf.draw.plan.reduce((a, p) => a + p.blockCount * SAMPLE_BLOCK, 0) };
     } else {
       this.live.worldHeat = null;
+      // Asked for but its pipelines still compiling: not converged either.
+      this.worldBusy = worldAsked !== null;
     }
     const params: FrameParams = {
       worldHeat,
@@ -5218,7 +5223,8 @@ export class Engine {
     live.candidates = candidates;
     live.accumFrames = this.accumFrames;
     live.convergeFrames = convergeFrames;
-    live.converged = converged;
+    // Surface and volume heat still building or folding a field is not converged either.
+    live.converged = converged && !this.worldBusy;
     live.cubes = cubes;
     live.budget = Math.round(budget);
     if (this.fpsAccum >= 0.4) {

@@ -25,7 +25,7 @@
  * load on the GPU. WebGPU, also in software, with --webgpu.
  *
  *   npm run check:visual                     all three, WebGL2
- *   npm run check:visual -- --webgpu         also on WebGPU
+ *   npm run check:visual -- --webgpu         also on WebGPU (--webgpu-only: WebGPU alone)
  *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime)
  *   npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this machine's GPU (Edge)
  *   npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
@@ -49,7 +49,7 @@ const argv = process.argv.slice(2);
 const opt = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;
 const PORT = 5285;
 const only = opt('only');
-const backends = argv.includes('--webgpu') || process.env.CHECK_WEBGPU === '1' ? ['webgl2', 'webgpu'] : ['webgl2'];
+const backends = argv.includes('--webgpu-only') ? ['webgpu'] : argv.includes('--webgpu') || process.env.CHECK_WEBGPU === '1' ? ['webgl2', 'webgpu'] : ['webgl2'];
 const want = (p) => !only || only === p;
 const verbose = argv.includes('--verbose');
 
@@ -357,7 +357,8 @@ const HEAT_SETTINGS = [
   { name: 'paint, difference, wedge 90', textured: true, mode: 'heat-difference', heat: { display: 'surface', wedgeOpening: 90, dirSource: 'view' }, timeline: ALL },
   { name: 'paint, lines', mode: 'heat-lines', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, play cumulative', mode: 'heat-simple', heat: { display: 'surface' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60] },
-  { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL },
+  // The cloud is drawn beside the heat target, which then holds no heat: judged on its colour.
+  { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL, cloud: true },
 ];
 
 async function applyHeat(page, cfg, extra = {}) {
@@ -431,7 +432,7 @@ async function checkZoom(page, backend, pick) {
     let rgb = 0;
     for (const g of got) rgb = Math.max(rgb, rgbDiff(g.rgb, got[0].rgb) - rgbDiff(g.bg, got[0].bg));
     // Teams mode accumulates colour, not one heat value, and may read no heat; the colour still has to hold.
-    const heatOk = cfg.mode === 'heat-teams' ? !heats.length || spread <= ZOOM_HEAT : heats.length === got.length && spread <= ZOOM_HEAT;
+    const heatOk = cfg.mode === 'heat-teams' || cfg.cloud ? !heats.length || spread <= ZOOM_HEAT : heats.length === got.length && spread <= ZOOM_HEAT;
     // A narrow kernel's field is textured up close - needles a far view averages
     // into one pixel - and a colour ramp's mean over a texture is not the colour
     // of its mean. So a wedge is judged on the local mean heat (`blurPx`), what
