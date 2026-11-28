@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLines, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playbackRange } from '../data/sessions';
-import { sliceBudget, slicePending } from '../data/slices';
+import { sliceBudget, sliceFrame, slicePending } from '../data/slices';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -905,6 +905,11 @@ export class Engine {
 
   heatTiles(): HeatTileSource | null {
     return this.heatTileSource;
+  }
+
+  /** The figures of a dataset built ahead of their first draw, a figure a step (`FigureReplay.warm`). */
+  warmFigures(d: Dataset): Generator<number, void, void> {
+    return this.figureReplay.warm(d);
   }
 
   invalidate(frames = 1): void {
@@ -3016,6 +3021,8 @@ export class Engine {
   private frame(now: number): void {
     const renderer = this.renderer;
     if (!renderer) return;
+    // The sliced jobs' budget is this frame's (`data/slices.ts`).
+    sliceFrame();
     const dtRaw = (now - this.lastNow) / 1000;
     this.lastNow = now;
     // Clamp so a tab switch doesn't teleport the playhead or the camera.

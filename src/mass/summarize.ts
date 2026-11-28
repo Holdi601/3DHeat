@@ -25,6 +25,7 @@ import { analyseMatch } from '../insights/maneuver/analyse';
 import { ManeuverCollector } from '../insights/maneuver/collect';
 import { CqbCollector } from '../insights/cqb/summary';
 import { MarkCollector } from './marks';
+import { DeathOnce } from '../data/oneDeath';
 import { MovesCollector, type ObjectiveEvent } from '../outcome/collect';
 import { maneuverSection } from '../insights/maneuver/summary';
 import { BehaviourTap, tapColumns, type TapColumns } from '../insights/behaviour/summaryTap';
@@ -98,8 +99,7 @@ const GROUND_TYPE = /^Ground\+/;
 
 /** Events credited to whoever the row names as its doer (a Tacview weapon's shooter), not the row's own unit. */
 const BY_ACTOR = new Set(['kill', 'hit', 'launch', 'fire', 'miss']);
-/** One end a unit: a second report of it within this many seconds is the same one (War Thunder's `dead` and `death`). */
-const DEATH_TWICE = 0.5;
+/** One end a unit: a death of a unit already dead is the same one (War Thunder's `dead` rows of a burning or falling wreck, `oneDeath.ts`). */
 const DEATHS = new Set(['death', 'destroyed', 'crash']);
 const WEAPON_KINDS = new Set(['kill', 'hit', 'launch', 'fire', 'miss', 'damage']);
 /** Cells held while counting before the grid is made coarser. */
@@ -110,6 +110,9 @@ const READ_ROWS = 400_000;
 const EV = EVENT_KINDS.length;
 const KIND_OF = new Map<string, number>(EVENT_KINDS.map((k, i) => [k, i]));
 const POSITION = KIND_OF.get('position')!;
+const SPAWN = KIND_OF.get('spawn')!;
+/** Per event kind: a unit's end (death, destroyed, crash). */
+const END = Uint8Array.from(EVENT_KINDS, (k) => (DEATHS.has(k) ? 1 : 0));
 const GRID_OF = new Int8Array(EV).fill(-1);
 GRID_KINDS.forEach((k, i) => (GRID_OF[KIND_OF.get(k)!] = i));
 const K = GRID_KINDS.length;
@@ -246,6 +249,8 @@ export interface SummaryColumns {
   cqb: string[];
   /** Marks on the level per surface (`marks.ts`, Rainbow Six Siege's); empty without `surface` and `markKind`. */
   marks: string[];
+  /** The alive column (1 alive, 0 a wreck), where there is one: when a dead unit lives again. */
+  alive?: string | null;
 }
 
 export function summaryColumns(columns: string[], numeric: (c: string) => boolean, spec: LeanSpec): SummaryColumns {
@@ -283,6 +288,7 @@ export function summaryColumns(columns: string[], numeric: (c: string) => boolea
     values,
     cqb,
     marks: MarkCollector.columnsOf(columns),
+    alive: one(/^(alive|is_?alive)$/i, true),
   };
 }
 
@@ -332,6 +338,8 @@ export class SummaryBuilder {
   private tMax = -Infinity;
   private rows = 0;
   private mission: string | null = null;
+  /** One death a destruction, across the chunks (`oneDeath.ts`). */
+  private once: DeathOnce | null = null;
   private readonly started = performance.now();
   /** Tracks and events for the movement analysis (`insights/maneuver`). */
   private readonly mv = new ManeuverCollector(1);
@@ -368,7 +376,7 @@ export class SummaryBuilder {
 
   /** Every column the builder reads. */
   static columnsOf(spec: LeanSpec, c: SummaryColumns): string[] {
-    const list = [spec.time, spec.x, spec.y, spec.z, spec.track, spec.team, spec.event, ...c.names, c.label, ...c.types, c.ai, c.flag, c.uid, c.pname, c.group, c.weapon, c.otherName, c.otherType, c.actorRef, c.won, c.winner, c.tier, c.floor, c.place, c.buy, ...c.values.map((v) => v.name), ...c.cqb, ...(c.marks ?? []), c.behaviour.round, c.behaviour.equip, c.behaviour.clock];
+    const list = [spec.time, spec.x, spec.y, spec.z, spec.track, spec.team, spec.event, ...c.names, c.label, ...c.types, c.ai, c.flag, c.uid, c.pname, c.group, c.weapon, c.otherName, c.otherType, c.actorRef, c.won, c.winner, c.tier, c.floor, c.place, c.buy, ...c.values.map((v) => v.name), ...c.cqb, ...(c.marks ?? []), c.behaviour.round, c.behaviour.equip, c.behaviour.clock, c.alive ?? null];
     return [...new Set(list.filter((x): x is string => !!x))];
   }
 
@@ -689,6 +697,8 @@ export class SummaryBuilder {
     const bEquip = sc.behaviour.equip ? c[sc.behaviour.equip] : undefined;
     const bClock = sc.behaviour.clock ? c[sc.behaviour.clock] : undefined;
     const placeCol = sc.place ? c[sc.place] : undefined;
+    const aliveCol = sc.alive ? c[sc.alive] : undefined;
+    this.once ??= new DeathOnce(!!aliveCol);
     const buyCol = sc.buy ? c[sc.buy] : undefined;
     // Rounds matter only with a result to judge them by.
     const rounds = !!won;
@@ -742,6 +752,7 @@ export class SummaryBuilder {
       const uIdx = key ? this.unitFor(key, team ? text(team[i]).trim() : '', i, c) : -1;
       const u = uIdx >= 0 ? this.units[uIdx] : null;
       if (u) this.learn(u, i, c);
+      if (u && !END[kind]) this.once!.row(uIdx, t, kind === SPAWN, kind === POSITION, aliveCol ? num(aliveCol[i]) : NaN);
       const x = X[i];
       const z = Z[i];
       const placed = Number.isFinite(x) && Number.isFinite(z);
@@ -830,7 +841,7 @@ export class SummaryBuilder {
         }
       }
       if (DEATHS.has(kName) && u) {
-        if (t - u.lastDeath < DEATH_TWICE) continue;
+        if (!this.once!.death(uIdx, t)) continue;
         u.lastDeath = t;
         if (placed && u.team < MAX_TEAMS) this.moves.death(ri, t, x, z, u.team);
       }

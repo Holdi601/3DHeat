@@ -33,6 +33,7 @@ import { figureFor } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deathsOf } from '../data/deaths';
+import { personRows } from '../data/flight';
 import { wreckColour } from './wreck';
 import { chaffMetres, decoyAlpha, farLook, glyphPx } from '../render/symbols/lod';
 import { dartMesh } from '../render/symbols/darts';
@@ -415,6 +416,28 @@ export class FigureReplay {
 
   templateOf(kind: string): Template | null {
     return this.template(kind);
+  }
+
+  /**
+   * The figures of a dataset's units built ahead of their first draw, one
+   * figure a step (each tens of milliseconds): run while the viewer is idle,
+   * so a jump to a new moment does not build them all in its first frame.
+   * Yields the share done.
+   */
+  *warm(d: Dataset): Generator<number, void, void> {
+    if (d !== this.dataset) this.attach(d);
+    const idx = personRows(d);
+    if (!idx) return;
+    const persons = idx.start.length - 1;
+    const seen = new Set<string>();
+    for (let p = 0; p < persons; p++) {
+      if (idx.start[p + 1] <= idx.start[p]) continue;
+      const kind = this.kindOf(d, idx.rows[idx.start[p]]);
+      if (!kind || seen.has(kind)) continue;
+      seen.add(kind);
+      this.template(kind);
+      yield p / persons;
+    }
   }
 
   /** The dataset's gear rows as this build has them (`gearUpRows`, asked once a build: it works a slice each time). */

@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
 import { eventRows } from './replayData';
+import { ghostRows } from '../../data/deaths';
 
 export interface Bookmark {
   id: string;
@@ -64,12 +65,15 @@ export function autoBookmarks(d: Dataset): AutoBookmark[] {
   const out: AutoBookmark[] = [];
   if (ev && d.time) {
     const lastDeath = new Map<number, number>();
+    // The same destruction said again later (a burning or falling wreck's `dead` rows): no further mark.
+    const ghost = ghostRows(d);
     for (let i = 0; i < ev.rows.length; i++) {
       const kind = autoKind(ev.labels[i]);
       if (!kind) continue;
       const row = ev.rows[i];
       const t = d.time[row];
       if (kind === 'death') {
+        if (ghost && ghost[row]) continue;
         const p = ev.persons[i];
         const was = lastDeath.get(p);
         if (was !== undefined && Math.abs(t - was) < 3) continue;

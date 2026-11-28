@@ -30,6 +30,7 @@ import { figureFor } from '../figures/match';
 import { classify, type SymbolClass } from '../figures/symbolClass';
 import type { AttributeColumn } from '../state/types';
 import { AcmiEventFinder, acmiKindOf } from './acmiEvents';
+import { repeatDeaths } from './oneDeath';
 
 /** The names the added columns take (said in the viewer's language by the panels, `canonicalLabel`). */
 export const CANON = {
@@ -196,6 +197,8 @@ export interface CanonicalInput {
   pz: Float32Array;
   /** World units a metre is, for how near a launcher must be. */
   units: number;
+  /** The alive column (1 alive, 0 dead, NaN not said), where the data has one: when a dead unit lives again. */
+  alive?: Float32Array | null;
 }
 
 /** A per-row index over a few category columns, a value worked out once per distinct combination. */
@@ -349,6 +352,16 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
       const type = cats.find((c) => /^type$/i.test(c.name.trim())) ?? null;
       if (type && inp.time && inp.person && ev.labels.includes('Removed') && !ev.labels.some((l) => INFERRED.test(l)) && type.labels.some((l) => TACVIEW_TYPE.test(l)))
         inferAcmiEvents(inp, ev, type, data, track);
+      // One death a destruction: a death row of a unit already dead (War Thunder's further `dead` rows of a
+      // burning or falling wreck) is no further death; it stays in the source's own column (`oneDeath.ts`).
+      if (inp.time && inp.person) {
+        const time = inp.time;
+        const isEnd = EVENT_KINDS.map((k) => k === 'death' || k === 'destroyed' || k === 'crash');
+        const spawn = EVENT_KINDS.indexOf('spawn');
+        const other = EVENT_KINDS.indexOf('other');
+        const repeat = repeatDeaths({ n, time, alive: inp.alive ?? null, track, isDeath: (r) => isEnd[data[r]], isRevive: (r) => data[r] === spawn, isPosition: (r) => data[r] === 0 });
+        if (repeat) for (let r = 0; r < n; r++) if (repeat[r]) data[r] = other;
+      }
       const seen = new Set<number>();
       for (let r = 0; r < n && seen.size < 2; r++) seen.add(data[r]);
       if (seen.size > 1) out.push(column(CANON.event, data, EVENT_KINDS));

@@ -25,6 +25,7 @@ import { useEngine } from '../EngineContext';
 import { selectAndFollow } from '../replay/ReplayOverlay';
 import { clock } from '../replay/hooks';
 import { flyTo } from '../replay/replayView';
+import { warmReplay } from '../replay/prefetch';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { AiSettingsButton } from './AiSettings';
@@ -162,6 +163,21 @@ export function Caster() {
     useCast.getState().set({ key, src, moments, current: -1, playing: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataset, key]);
+
+  // The moments' units warmed while the list is read: their figures and flight data worked out in idle time,
+  // so going to a moment does not build them all in the frame after the seek (`replay/prefetch.ts`).
+  useEffect(() => {
+    if (!dataset || !cast.src) return;
+    const src = cast.src;
+    const times = cast.moments.map((m) => m.from);
+    const order = (p: number) => {
+      const sp = src.span.get(p)!;
+      const i = times.findIndex((t) => t >= sp[0] - 10 && t <= sp[1] + 10);
+      return i < 0 ? times.length : i;
+    };
+    const persons = [...src.span.keys()].sort((a, b) => order(a) - order(b));
+    return warmReplay(engine, dataset, useStore.getState().team.session, persons);
+  }, [cast.src, engine, dataset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The list plays: each moment to its end, then the next.
   useEffect(() => {

@@ -354,6 +354,63 @@ export function flightSeries(d: Dataset, person: number, session = -1): FlightSe
   return s;
 }
 
+/** Whether a track's series is worked out already. */
+export function flightSeriesReady(d: Dataset, person: number, session = -1): boolean {
+  return !!seriesCache.get(d)?.has(`${person}|${session}`);
+}
+
+/** Milliseconds a frame may spend working out series for what is on screen (labels, the map); the rest waits. */
+const FRAME_SERIES_MS = 3;
+const FRAME_WINDOW_MS = 12;
+let frameStart = -Infinity;
+let frameSpent = 0;
+const waiting = new Map<string, () => void>();
+let idleQueued = false;
+
+function runWaiting(deadline?: { timeRemaining(): number }): void {
+  idleQueued = false;
+  for (const [k, f] of waiting) {
+    if (deadline && deadline.timeRemaining() < 4) break;
+    waiting.delete(k);
+    f();
+    if (!deadline) break;
+  }
+  if (waiting.size) queueIdle();
+}
+
+function queueIdle(): void {
+  if (idleQueued) return;
+  idleQueued = true;
+  const ric = (globalThis as { requestIdleCallback?: (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(runWaiting, { timeout: 500 });
+  else setTimeout(() => runWaiting(), 16);
+}
+
+/**
+ * A track's series for drawing this frame: at once when it is worked out
+ * already or the frame has time left for it, else null now and worked out
+ * when the viewer is idle. A jump to a new moment brings dozens of tracks on
+ * screen at once, each tens of milliseconds to work out: done in one frame
+ * they held it for half a second.
+ */
+export function flightSeriesSoon(d: Dataset, person: number, session = -1): FlightSeries | null {
+  if (flightSeriesReady(d, person, session)) return flightSeries(d, person, session);
+  const now = performance.now();
+  if (now - frameStart > FRAME_WINDOW_MS) {
+    frameStart = now;
+    frameSpent = 0;
+  }
+  if (frameSpent < FRAME_SERIES_MS) {
+    const s = flightSeries(d, person, session);
+    frameSpent += performance.now() - now;
+    return s;
+  }
+  const key = `${person}|${session}`;
+  if (!waiting.has(key)) waiting.set(key, () => void flightSeries(d, person, session));
+  queueIdle();
+  return null;
+}
+
 function computeSeries(d: Dataset, person: number, session: number): FlightSeries | null {
   const idx = personRows(d);
   if (!idx || !d.time || person < 0 || person + 1 >= idx.start.length) return null;

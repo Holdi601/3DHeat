@@ -512,6 +512,7 @@ export class DatasetBuilder {
         pz,
         // Tacview is the source that needs it, in metres.
         units: 1,
+        alive: (attrsRaw.find((c) => c.kind === 'number' && /^(alive|is_?alive)$/i.test(c.name.trim()))?.data as Float32Array | undefined) ?? null,
       }),
     );
     // What each row cost or earned, for heat weighed by value and the totals (`cost.ts`).

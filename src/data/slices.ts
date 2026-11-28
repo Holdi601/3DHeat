@@ -12,9 +12,24 @@ export const sliceBudget = { ms: Infinity };
 
 /** The window the budget is counted over: a frame, about. */
 const WINDOW_MS = 12;
+/** With the engine saying when its frames start (`sliceFrame`): the window is its frame, and only this long a gap starts a new one. */
+const FRAME_FALLBACK_MS = 100;
 
 let windowStart = -Infinity;
 let spent = 0;
+let frameDriven = false;
+
+/**
+ * A frame starts: the budget is the frame's from here. Counted over a time
+ * window alone, a frame held long by other work renewed the budget every
+ * 12 ms, and a job asked for many times in it (the motion model, once per
+ * figure) ran whole in that one frame: half a second on a jump in the replay.
+ */
+export function sliceFrame(now = performance.now()): void {
+  frameDriven = true;
+  windowStart = now;
+  spent = 0;
+}
 /** The longest single step seen, ms: what a slice cannot split. */
 export const sliceStats = { longest: 0, steps: 0 };
 
@@ -40,7 +55,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
     }
   }
   const now = performance.now();
-  if (now - windowStart > WINDOW_MS) {
+  if (now - windowStart > (frameDriven ? FRAME_FALLBACK_MS : WINDOW_MS)) {
     windowStart = now;
     spent = 0;
   }

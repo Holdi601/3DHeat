@@ -55,6 +55,8 @@ export function leanSpec(input: SpecInput): SpecResult {
   const series = input.columns.filter((c) => c === 'campaign' && !input.numeric[input.columns.indexOf(c)]);
   const meta = [...series, ...input.columns.filter((c) => !roles.has(c) && c !== event && !series.includes(c) && (NAME_COLUMN.test(c.trim()) || TYPE_COLUMN.test(c.trim()) || WHO_COLUMN.test(c.trim())))].slice(0, MAX_META);
   const roll = input.columns.find((c) => /^roll$/i.test(c.trim()) && input.numeric[input.columns.indexOf(c)]) ?? null;
+  // An alive column (1 alive, 0 a wreck): when a dead unit lives again, so one destruction is one death (`oneDeath.ts`).
+  const alive = input.columns.find((c) => /^(alive|is_?alive)$/i.test(c.trim()) && input.numeric[input.columns.indexOf(c)]) ?? null;
   const look = mapping.lookMode === 'vector' && mapping.dirX && mapping.dirY && mapping.dirZ ? 'vector' : mapping.lookMode === 'yawPitch' && mapping.yaw ? 'yawPitch' : 'none';
   const scale = mapping.axes.scale || 1;
   const entitySize = mapping.entitySize ? mapping.entitySize * scale : undefined;
@@ -78,6 +80,7 @@ export function leanSpec(input: SpecInput): SpecResult {
     angleScale: mapping.angleUnit === 'degrees' ? Math.PI / 180 : 1,
     roll,
     meta,
+    alive,
     units: entitySize ? entitySize / 0.8 : 1,
   };
   return { ok: true, spec, mapping, entitySize };
@@ -97,6 +100,7 @@ export function specFor(spec: LeanSpec, columns: Set<string>): LeanSpec | null {
     team: opt(spec.team),
     pitch: opt(spec.pitch),
     roll: opt(spec.roll),
+    alive: opt(spec.alive ?? null),
   };
 }
 

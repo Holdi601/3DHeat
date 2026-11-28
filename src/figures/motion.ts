@@ -112,6 +112,11 @@ export class MotionModel {
   /** Whether the rows say which are positions (an event column): a person with none is no moving thing. */
   hasEvents!: boolean;
 
+  /** Whether the model is worked out (or known to be none) for `d`. */
+  static ready(d: Dataset): boolean {
+    return cache.has(d);
+  }
+
   static of(d: Dataset): MotionModel | null {
     if (cache.has(d)) return cache.get(d)!;
     if (!(d.time && d.personId && d.count > 1 && d.count <= ROW_LIMIT)) {

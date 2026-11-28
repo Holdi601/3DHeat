@@ -9,7 +9,7 @@
  * flight data (`data/flight.ts`) for the rest:
  *
  *   kills       kill events by the unit; where a recording only writes deaths, deaths that name it the killer
- *   deaths      death, dead, destroyed, crashed events of the unit (one a moment)
+ *   deaths      death, dead, destroyed, crashed events of the unit, one a destruction (`ghostRows`)
  *   shots       launch, fire, weapon_fire events; a "shot" that names another unit is a shot-down, not a shot
  *   hits        hit / hurt events (written on the one hit) that name the unit as the other party
  *   take-offs   TakenOff / Landed events, else the OnGround property, else AGL, else an estimate from
@@ -24,6 +24,7 @@ import { flightSeries, PARAM_BY_ID, type FlightSeries } from '../../data/flight'
 import { convertTo, unitOf, type ValueKind } from '../../units/format';
 import type { UnitPrefs } from '../../units/units';
 import { eventRows } from './replayData';
+import { ghostRows } from '../../data/deaths';
 import { partyName, unitsOf, type Unit } from './units';
 import { unitShape, categoryOfShape, type ObjectCategory } from './objectType';
 
@@ -278,6 +279,7 @@ export function computeStats(
   let anyKill = false;
   const deathsAt = new Map<string, number>();
   const deathOthers: { killer: Unit }[] = [];
+  const ghost = ghostRows(d);
   if (ev && d.time) {
     for (let i = 0; i < ev.rows.length; i++) {
       const row = ev.rows[i];
@@ -297,6 +299,8 @@ export function computeStats(
           s.kills++;
           break;
         case 'death': {
+          // The same destruction said again (a burning or falling wreck's further `dead` rows): no further death.
+          if (ghost && ghost[row]) break;
           const was = deathsAt.get(u.key);
           if (was !== undefined && Math.abs(t - was) < 3) break;
           deathsAt.set(u.key, t);

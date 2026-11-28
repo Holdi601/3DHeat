@@ -35,6 +35,7 @@
 
 
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gpuTracks/chunks';
+import { DeathOnce } from '../../data/oneDeath';
 
 /** Tolerances, metres: 0 keeps every sample (doubles aside); the rest thin the tracks when they would not fit. */
 export const KEY_LEVELS = [0, 0.25, 0.5, 1, 2, 5, 10, 25] as const;
@@ -62,6 +63,7 @@ const POSITION_LIKE = /^(position|pos|move|sample|state|tick)$/i;
 const ELSEWHERE_EVENT = /^(shot|shots|tracer|impact|impacts|torpedo|explosion|flak|projectile|bullet|shell|weapon_fire|fire|fired)$/i;
 /** Event labels of a thing's end: where it died is a marker. */
 const DEATH_EVENT = /^(death|dead|died|killed|destroyed|crash|crashed)$/i;
+const REVIVE = /^(spawn(ed)?|respawn(ed)?|revived?)$/i;
 /**
  * Event labels kept as rows of their own (as `data/canonical.ts` names them):
  * not the positions, shots (millions), spawns (a track's first row) or removals
@@ -104,6 +106,8 @@ export interface LeanSpec {
   roll: string | null;
   /** Columns that say what a unit is and whose it is, read at its first own row. */
   meta: string[];
+  /** The alive column (1 alive, 0 a wreck), where the files have one. */
+  alive?: string | null;
   /** Data units a metre. */
   units: number;
 }
@@ -112,7 +116,8 @@ export type Columns = Record<string, ArrayLike<unknown> | undefined>;
 
 /** The columns pass 1 or pass 2 reads. */
 export function specColumns(s: LeanSpec, pass: 1 | 2): string[] {
-  const c = [s.time, s.x, s.y, s.z, s.track, s.match, s.event];
+  // The alive column in both passes: which death rows are deaths must come out the same.
+  const c = [s.time, s.x, s.y, s.z, s.track, s.match, s.event, s.alive ?? null];
   if (pass === 1) c.push(s.team, ...s.meta);
   else if (s.look === 'vector') c.push(s.dirX, s.dirY, s.dirZ, s.roll);
   else if (s.look === 'yawPitch') c.push(s.yaw, s.pitch, s.roll);
@@ -211,6 +216,8 @@ export function prepare(cols: Columns, n: number, s: LeanSpec): Prepared {
     }
     ownOf = (l) => memo.get(l) ?? false;
   }
+  const al = s.alive && cols[s.alive] ? numbers(cols[s.alive], n) : null;
+  const once = new DeathOnce(!!al);
   const groups: string[] = [];
   const groupIdx = new Map<string, number>();
   const track: string[] = [];
@@ -262,6 +269,11 @@ export function prepare(cols: Columns, n: number, s: LeanSpec): Prepared {
     }
     unit[i] = u;
     if (ownOf(e) && placed(x[i], y[i], z[i])) own[i] = 1;
+    // One destruction is one death: a death row of a unit already dead (a burning or falling wreck's
+    // further `dead` rows) is no further death and no further marker.
+    if (death[i]) {
+      if (!once.death(u, tv)) death[i] = 0;
+    } else once.row(u, tv, REVIVE.test(e), own[i] === 1, al ? al[i] : NaN);
   }
   return { n, t, x, y, z, unit, group, own, death, event, units: track.length, track, match, groups };
 }

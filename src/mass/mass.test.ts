@@ -33,11 +33,15 @@ function match(id: string, k: number, opts: { started?: string; map?: string; wi
       push({ time: t, x: t * 5, y: 1, z: i * 40, track: u.track, event: 'position', team: u.team, vehicle: u.vehicle, type: 'tank', ai: u.ai, player: u.track, won, earn_sl: t === 60 ? 100 : null });
     });
   for (let j = 0; j < k; j++) {
-    push({ time: 10 + j, x: 100, y: 1, z: 0, track: 'p1', event: 'kill', team: 'a', vehicle: opts.strong ?? 'strong_tank', type: 'tank', ai: false, player: 'p1', otherVehicle: 'tank_b' });
-    push({ time: 10 + j, x: 100, y: 1, z: 80, track: 'p3', event: 'death', team: 'b', vehicle: 'tank_b', type: 'tank', ai: false, player: 'p3', cost_lost_sl: 50 });
+    // A death every 10 s, the tank driving again (its position rows) in between: each a death of its own.
+    push({ time: 10 + 10 * j, x: 100, y: 1, z: 0, track: 'p1', event: 'kill', team: 'a', vehicle: opts.strong ?? 'strong_tank', type: 'tank', ai: false, player: 'p1', otherVehicle: 'tank_b' });
+    push({ time: 10 + 10 * j, x: 100, y: 1, z: 80, track: 'p3', event: 'death', team: 'b', vehicle: 'tank_b', type: 'tank', ai: false, player: 'p3', cost_lost_sl: 50 });
     // The same death said twice (War Thunder's `dead` and `death`): counted once.
-    push({ time: 10 + j + 0.1, x: 100, y: 1, z: 80, track: 'p3', event: 'dead', team: 'b', vehicle: 'tank_b', type: 'tank', ai: false, player: 'p3' });
+    push({ time: 10 + 10 * j + 0.1, x: 100, y: 1, z: 80, track: 'p3', event: 'dead', team: 'b', vehicle: 'tank_b', type: 'tank', ai: false, player: 'p3' });
   }
+  // In time order, as a replay's rows come.
+  const order = rows.time.map((_, i) => i).sort((a, b) => (rows.time[a] as number) - (rows.time[b] as number) || a - b);
+  for (const c of COLUMNS) rows[c] = order.map((i) => rows[c][i]);
   const n = rows.time.length;
   // In two chunks, as a row group would come.
   const half = Math.floor(n / 2);

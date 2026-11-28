@@ -9,7 +9,7 @@
  */
 
 import { domainOfWord, isVehicleField, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
-import { flightSeries, PARAM_BY_ID, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
+import { flightSeries, flightSeriesSoon, PARAM_BY_ID, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
 import type { Dataset } from '../../state/types';
 import type { UnitSystem } from '../../state/replayStore';
@@ -120,9 +120,9 @@ export interface FieldContext {
   groundAt?: (x: number, y: number, z: number) => number | null;
 }
 
-/** The series behind a context, worked out once per track. */
+/** The series behind a context, worked out once per track: a few a frame, the rest while idle (`flightSeriesSoon`). */
 function seriesOf(c: FieldContext): FlightSeries | null {
-  return flightSeries(c.d, c.person, c.session);
+  return flightSeriesSoon(c.d, c.person, c.session);
 }
 
 /** A flight parameter's value now, with where it came from; NaN where the unit has none. */

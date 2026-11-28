@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { runSlice, sliceBudget, sliceFrame, type SliceJob } from './slices';
+
+/** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
+function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
+  return (function* () {
+    for (let i = 0; i < n; i++) {
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        /* a step's work */
+      }
+      done.steps++;
+      yield;
+    }
+    return n;
+  })();
+}
+
+describe('sliced work', () => {
+  afterEach(() => {
+    sliceBudget.ms = Infinity;
+  });
+
+  it("keeps to the frame's budget however often a job is asked for in a long frame", () => {
+    sliceBudget.ms = 5;
+    sliceFrame();
+    const done = { steps: 0 };
+    const g = job(400, 1, done);
+    // A frame held long by other work, the job asked for again and again in it (once per figure):
+    // counted over a 12 ms window, the budget came back each time and the job ran whole.
+    const start = performance.now();
+    for (let k = 0; k < 40 && performance.now() - start < 400; k++) {
+      runSlice(g);
+      const end = performance.now() + 6;
+      while (performance.now() < end) {
+        /* the rest of the frame's work */
+      }
+    }
+    // About the 5 ms budget and one step a call: some 45 steps (a budget renewed every 12 ms ran over 100).
+    expect(done.steps).toBeLessThan(60);
+    // The next frame goes on.
+    sliceFrame();
+    const before = done.steps;
+    runSlice(g);
+    expect(done.steps).toBeGreaterThan(before);
+  });
+});
