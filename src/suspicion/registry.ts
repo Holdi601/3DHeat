@@ -5,6 +5,7 @@
  */
 
 import { cs2Game } from './games/cs2';
+import { otherGames, viewerEnv } from './games';
 import { AIM_SIGNALS } from './signals/aim';
 import { INFO_SIGNALS } from './signals/info';
 import { MOVE_SIGNALS } from './signals/move';
@@ -40,3 +41,4 @@ export function signalById(id: string): SignalModule | undefined {
 }
 
 registerGame(cs2Game);
+for (const g of otherGames(viewerEnv())) registerGame(g);

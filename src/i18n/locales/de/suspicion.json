@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Der Blick zeigte in eine Richtung, die das Spiel nicht erlaubt (weiter als gerade nach oben oder unten oder schneller gedreht, als jemand sich dreht).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 von {n}",
-  "suspicion.someone": "ein Gegner"
+  "suspicion.someone": "ein Gegner",
+  "suspicion.runCount": "{count, plural, one {# Match prüfen} other {# Matches prüfen}}",
+  "suspicion.few": "Nur {players} Spieler zum Vergleichen, deshalb sind diese Zahlen grob. Prüfe mehr Matches starker, fairer Spieler zusammen (50 Spieler oder mehr), dann sind die Zahlen verlässlicher.",
+  "suspicion.signal.follow": "Verfolgen versteckter Gegner durch Wände",
+  "suspicion.why.follow": "{target} bewegte sich {secs} s lang hinter einer Wand, ungesehen und ungehört, und die Sicht von {player} drehte sich mit (sie folgte {value} % der Bewegung). Einen Winkel zu halten ist normal; sich mit jemandem mitzudrehen, den keiner sehen kann, nicht."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Visningen pegede på en måde, spillet ikke tillader (længere end lige op eller ned, eller en drejning hurtigere, end nogen kan dreje).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 ud af {n}",
-  "suspicion.someone": "en fjende"
+  "suspicion.someone": "en fjende",
+  "suspicion.runCount": "Tjek {count, plural, one {# kamp} other {# kampe}}",
+  "suspicion.few": "Kun {players} spillere at sammenligne med, så tallene er grove. Tjek flere kampe med stærke, fair spillere samlet (50 spillere eller flere) for tal, du kan stole på.",
+  "suspicion.signal.follow": "Følger skjulte fjender gennem vægge",
+  "suspicion.why.follow": "I {secs} s bevægede {target} sig bag en væg, uset og uhørt, og {player}s blik drejede med (det fulgte {value} % af bevægelsen). At holde en vinkel er normalt; at dreje med en, ingen kan se, er det ikke."
 }

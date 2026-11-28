@@ -93,5 +93,9 @@
   "suspicion.why.angles": "視角指向了遊戲不允許的方向(超過正上方或正下方,或者轉得比任何人都快)。",
   "suspicion.why.other": "{player}:{value}",
   "suspicion.odds": "{n} 分之 1",
-  "suspicion.someone": "一個敵人"
+  "suspicion.someone": "一個敵人",
+  "suspicion.runCount": "檢查 {count, plural, one {# 場對局} other {# 場對局}}",
+  "suspicion.few": "能對比的玩家只有 {players} 人,所以數字比較粗略。把更多強大又公平的玩家的對局一起檢查(50 名玩家或更多),數字才靠得住。",
+  "suspicion.signal.follow": "隔牆跟著看不見的敵人",
+  "suspicion.why.follow": "在 {secs} s 裡,{target} 在牆後移動,看不見也聽不到,而 {player} 的視角跟著轉動(跟上了 {value} % 的移動)。守住一個角度很正常;跟著沒人能看見的人轉動就不正常了。"
 }

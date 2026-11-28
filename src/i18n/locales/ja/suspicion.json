@@ -93,5 +93,9 @@
   "suspicion.why.angles": "ゲームが許さない向きに視点が向いていました(真上や真下より先、または誰も回せないほどの速さの回転)。",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "{n} 分の 1",
-  "suspicion.someone": "敵"
+  "suspicion.someone": "敵",
+  "suspicion.runCount": "{count, plural, one {# 件のマッチ} other {# 件のマッチ}}をチェック",
+  "suspicion.few": "比べられるプレイヤーが {players} 人しかいないので、数字はおおまかです。強くてフェアなプレイヤーのマッチをもっとまとめてチェックすると(50人以上)、信頼できる数字になります。",
+  "suspicion.signal.follow": "壁の向こうの隠れた敵を追う",
+  "suspicion.why.follow": "{secs} s の間、{target} は誰にも見えず聞こえない壁の裏を動き、{player} の視点もそれに合わせて回りました(動きの {value} % について行きました)。角を見張り続けるのはふつうですが、誰にも見えない相手に合わせて回るのはふつうではありません。"
 }

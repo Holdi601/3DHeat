@@ -93,5 +93,9 @@
   "suspicion.why.angles": "D'Vue huet esou higewisen, wéi d'Spill et net erlaabt (méi wäit wéi grad no uewen oder no ënnen, oder méi séier gedréint, wéi iergendeen sech dréine kann).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 vun {n}",
-  "suspicion.someone": "e Géigner"
+  "suspicion.someone": "e Géigner",
+  "suspicion.runCount": "{count, plural, one {# Match} other {# Matcher}} préiwen",
+  "suspicion.few": "Et gëtt just {players} Spiller zum Vergläichen, dofir sinn d'Zuelen grob. Préif méi Matcher vu staarke, fairen Spiller zesummen (50 Spiller oder méi) fir Zuelen, op déi een sech verloosse kann.",
+  "suspicion.signal.follow": "Verfollegt verstoppte Géigner duerch Mauren",
+  "suspicion.why.follow": "{secs} s laang huet {target} sech hannert enger Mauer beweegt, onsichtbar an onhéierbar, an de Bléck vum {player} huet sech matgedréint (e ass {value} % vun der Beweegung gefollegt). E Wénkel halen ass normal; sech matdrénen mat engem, deen näimen gesäit, ass et net."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Pogled je bio usmjeren na način koji igra ne dopušta (dalje nego ravno gore ili dolje, ili vrtnja brža nego što se iko okreće).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 od {n}",
-  "suspicion.someone": "protivnik"
+  "suspicion.someone": "protivnik",
+  "suspicion.runCount": "{count, plural, one {Provjeri # meč} few {Provjeri # meča} other {Provjeri # mečeva}}",
+  "suspicion.few": "Samo {players} igrača za poređenje, pa su ovi brojevi grubi. Provjeri zajedno više mečeva jakih, poštenih igrača (50 igrača ili više) da brojevima možeš vjerovati.",
+  "suspicion.signal.follow": "Praćenje skrivenih protivnika kroz zidove",
+  "suspicion.why.follow": "{target} se {secs} s kretao iza zida, neviđen i nečuven, a pogled igrača {player} okretao se s njim (pratio je {value} % njegovog kretanja). Držanje ugla je normalno; okretanje s nekim koga niko ne vidi nije."
 }

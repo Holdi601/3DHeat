@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Näkymä osoitti tavalla, jota peli ei salli (pidemmälle kuin suoraan ylös tai alas, tai nopeammin pyörien kuin kukaan voi kääntyä).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 / {n}",
-  "suspicion.someone": "vihollinen"
+  "suspicion.someone": "vihollinen",
+  "suspicion.runCount": "Tarkista {count, plural, one {# ottelu} other {# ottelua}}",
+  "suspicion.few": "Vertailukohtana on vain {players} pelaajaa, joten luvut ovat summittaisia. Tarkista yhdessä useampia otteluita vahvoista, reilusti pelaavista pelaajista (50 pelaajaa tai enemmän), niin saat lukuja, joihin voi luottaa.",
+  "suspicion.signal.follow": "Seuraa piilossa olevia vihollisia seinien läpi",
+  "suspicion.why.follow": "{target} liikkui {secs} s ajan seinän takana näkymättömänä ja kuulumattomana, ja pelaajan {player} katse kääntyi mukana (se seurasi {value} % liikkeestä). Kulman pitäminen on tavallista; sellaisen mukana kääntyminen, jota kukaan ei näe, ei ole."
 }

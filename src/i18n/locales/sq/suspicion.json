@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Pamja tregonte në një mënyrë që loja nuk e lejon (më lart ose më poshtë se vertikalja, ose rrotullim më i shpejtë se sa kthehet kushdo).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 në {n}",
-  "suspicion.someone": "një armik"
+  "suspicion.someone": "një armik",
+  "suspicion.runCount": "{count, plural, one {Kontrollo # ndeshje} other {Kontrollo # ndeshje}}",
+  "suspicion.few": "Vetëm {players} lojtarë për krahasim, ndaj këto numra janë të përafërt. Kontrollo bashkë më shumë ndeshje të lojtarëve të fortë dhe të ndershëm (50 lojtarë ose më shumë) për numra që mund t'u besosh.",
+  "suspicion.signal.follow": "Ndjekje e armiqve të fshehur përmes mureve",
+  "suspicion.why.follow": "{target} lëvizi për {secs} s pas një muri, pa u parë e pa u dëgjuar, dhe pamja e {player} u rrotullua me të (ndoqi {value} % të lëvizjes së tij). Mbajtja e një këndi është normale; rrotullimi me dikë që nuk e sheh askush nuk është."
 }

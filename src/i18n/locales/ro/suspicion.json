@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Privirea arăta într-un fel pe care jocul nu îl permite (mai departe decât drept în sus sau în jos, sau rotire mai rapidă decât se învârte cineva).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 din {n}",
-  "suspicion.someone": "un inamic"
+  "suspicion.someone": "un inamic",
+  "suspicion.runCount": "{count, plural, one {Verifică # meci} few {Verifică # meciuri} other {Verifică # de meciuri}}",
+  "suspicion.few": "Doar {players} jucători cu care să comparăm, așa că numerele sunt aproximative. Verifică împreună mai multe meciuri ale unor jucători puternici și corecți (50 de jucători sau mai mulți) ca să te poți baza pe numere.",
+  "suspicion.signal.follow": "Urmărirea inamicilor ascunși prin pereți",
+  "suspicion.why.follow": "{target} s-a mișcat {secs} s în spatele unui perete, nevăzut și neauzit, iar vederea lui {player} s-a rotit odată cu el (a urmat {value} % din mișcarea lui). Ținerea unui unghi e normală; rotirea după cineva pe care nu-l vede nimeni nu e."
 }

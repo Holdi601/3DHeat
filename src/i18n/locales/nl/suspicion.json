@@ -93,5 +93,9 @@
   "suspicion.why.angles": "De blik wees op een manier die het spel niet toestaat (verder dan recht omhoog of omlaag, of sneller draaiend dan iemand draait).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 op {n}",
-  "suspicion.someone": "een vijand"
+  "suspicion.someone": "een vijand",
+  "suspicion.runCount": "{count, plural, one {# match controleren} other {# matches controleren}}",
+  "suspicion.few": "Maar {players} spelers om mee te vergelijken, dus deze getallen zijn ruw. Controleer meer matches van sterke, eerlijke spelers samen (50 spelers of meer) voor getallen waar je op kunt bouwen.",
+  "suspicion.signal.follow": "Verborgen vijanden door muren volgen",
+  "suspicion.why.follow": "{target} bewoog {secs} s achter een muur, ongezien en ongehoord, en het beeld van {player} draaide mee (het volgde {value} % van de beweging). Een hoek vasthouden is normaal; meedraaien met iemand die niemand kan zien niet."
 }

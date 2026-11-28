@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Dhírigh an radharc ar bhealach nach gceadaíonn an cluiche (níos faide ná díreach suas nó síos, nó ag casadh níos tapúla ná mar a chasann aon duine).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 as {n}",
-  "suspicion.someone": "namhaid"
+  "suspicion.someone": "namhaid",
+  "suspicion.runCount": "Seiceáil {count, plural, one {# chluiche} two {# chluiche} few {# chluiche} many {# gcluiche} other {# cluiche}}",
+  "suspicion.few": "Níl ach {players} imreoir ann le comparáid a dhéanamh leo, mar sin tá na huimhreacha garbh. Seiceáil tuilleadh cluichí d'imreoirí láidre, macánta le chéile (50 imreoir nó níos mó) le haghaidh uimhreacha ar féidir brath orthu.",
+  "suspicion.signal.follow": "Ag leanúint naimhde i bhfolach trí bhallaí",
+  "suspicion.why.follow": "Ar feadh {secs} s bhog {target} taobh thiar de bhalla, gan feiceáil ná éisteacht, agus chas amharc {player} leo (lean sé {value} % den ghluaiseacht). Is gnách uillinn a choinneáil; ní gnách casadh le duine nach bhfeiceann aon duine."
 }

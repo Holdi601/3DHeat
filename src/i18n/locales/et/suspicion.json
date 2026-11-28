@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Vaade osutas viisil, mida mäng ei luba (kaugemale kui otse üles või alla, või pöörles kiiremini, kui keegi pöörata suudab).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 {n}-st",
-  "suspicion.someone": "vaenlane"
+  "suspicion.someone": "vaenlane",
+  "suspicion.runCount": "Kontrolli {count, plural, one {# mängu} other {# mängu}}",
+  "suspicion.few": "Võrdlemiseks on vaid {players} mängijat, nii et numbrid on umbkaudsed. Kontrolli koos rohkem mänge tugevatelt ausatelt mängijatelt (50 mängijat või rohkem), et saada numbreid, millele toetuda.",
+  "suspicion.signal.follow": "Järgib peidus vaenlasi läbi seinte",
+  "suspicion.why.follow": "{target} liikus {secs} s seina taga, nähtamatult ja kuuldamatult, ja mängija {player} vaade pöördus temaga kaasa (see järgis {value} % liikumisest). Nurga hoidmine on tavaline; kellegagi kaasa pöörlemine, keda keegi ei näe, ei ole."
 }

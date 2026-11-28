@@ -93,5 +93,9 @@
   "suspicion.why.angles": "La vue pointait dans une direction que le jeu n'autorise pas (plus loin que tout droit en haut ou en bas, ou tournant plus vite que personne ne tourne).",
   "suspicion.why.other": "{player} : {value}",
   "suspicion.odds": "1 sur {n}",
-  "suspicion.someone": "un ennemi"
+  "suspicion.someone": "un ennemi",
+  "suspicion.runCount": "{count, plural, one {Vérifier # partie} other {Vérifier # parties}}",
+  "suspicion.few": "Seulement {players} joueurs pour comparer, donc ces chiffres sont approximatifs. Vérifiez ensemble plus de parties de joueurs forts et fair-play (50 joueurs ou plus) pour des chiffres fiables.",
+  "suspicion.signal.follow": "Suivre des ennemis cachés à travers les murs",
+  "suspicion.why.follow": "{target} s'est déplacé {secs} s derrière un mur, sans être vu ni entendu, et la vue de {player} a tourné avec lui (elle a suivi {value} % de son mouvement). Tenir un angle est normal ; tourner avec quelqu'un que personne ne voit ne l'est pas."
 }

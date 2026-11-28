@@ -93,5 +93,9 @@
   "suspicion.why.angles": "A nézet olyan irányba mutatott, amit a játék nem enged (függőlegesnél följebb vagy lejjebb, vagy gyorsabb forgás, mint amit bárki elér).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 a(z) {n}-ből",
-  "suspicion.someone": "egy ellenfél"
+  "suspicion.someone": "egy ellenfél",
+  "suspicion.runCount": "{count, plural, one {# meccs ellenőrzése} other {# meccs ellenőrzése}}",
+  "suspicion.few": "Csak {players} játékos van az összehasonlításhoz, ezért ezek a számok közelítőek. Ellenőrizz együtt több meccset erős, tisztességes játékosoktól (50 játékos vagy több), hogy a számokra támaszkodni lehessen.",
+  "suspicion.signal.follow": "Rejtett ellenfelek követése falakon át",
+  "suspicion.why.follow": "{target} {secs} mp-ig mozgott egy fal mögött, láthatatlanul és hallhatatlanul, és {player} nézete vele együtt fordult (a mozgásának {value} %-át követte). Egy szöget tartani normális; olyannal együtt fordulni, akit senki sem lát, nem az."
 }

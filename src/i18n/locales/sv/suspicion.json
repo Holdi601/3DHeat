@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Vyn pekade på ett sätt som spelet inte tillåter (längre än rakt upp eller ner, eller en vridning snabbare än någon kan vrida).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 av {n}",
-  "suspicion.someone": "en fiende"
+  "suspicion.someone": "en fiende",
+  "suspicion.runCount": "Kontrollera {count, plural, one {# match} other {# matcher}}",
+  "suspicion.few": "Bara {players} spelare att jämföra med, så siffrorna är grova. Kontrollera fler matcher med starka, schyssta spelare tillsammans (50 spelare eller fler) för siffror du kan lita på.",
+  "suspicion.signal.follow": "Följer dolda fiender genom väggar",
+  "suspicion.why.follow": "Under {secs} s rörde sig {target} bakom en vägg, osedd och ohörd, och {player}s blick vreds med (den följde {value} % av rörelsen). Att hålla en vinkel är normalt; att vrida sig med någon som ingen kan se är det inte."
 }

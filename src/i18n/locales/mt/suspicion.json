@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Il-veduta kienet indikata b'mod li l-logħba ma tippermettix (aktar 'l bogħod minn dritt 'il fuq jew 'l isfel, jew iddur aktar malajr minn dak li jista jdur xi ħadd).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 minn {n}",
-  "suspicion.someone": "għadu"
+  "suspicion.someone": "għadu",
+  "suspicion.runCount": "Iċċekkja {count, plural, one {# logħba} other {# logħbiet}}",
+  "suspicion.few": "Hemm biss {players} plejers biex jitqabblu magħhom, allura n-numri huma għal fuq l-ammont biss. Iċċekkja aktar logħbiet ta' plejers b'saħħithom u ġusti flimkien (50 plejer jew aktar) għal numri li tista' toqgħod fuqhom.",
+  "suspicion.signal.follow": "Isegwi għedewwa moħbija minn ġo ħitan",
+  "suspicion.why.follow": "Għal {secs} s {target} ċaqlaq wara ħajt, bla ma deher u bla ma nstema', u l-ħarsa ta' {player} dawret miegħu (segwiet {value} % tal-moviment). Li żżomm angolu huwa normali; li iddur ma' xi ħadd li ħadd ma jista' jarah mhuwiex."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "La vista apuntava d'una manera que el joc no permet (més enllà de recte amunt o avall, o girant més de pressa del que ningú pot girar).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 de cada {n}",
-  "suspicion.someone": "un enemic"
+  "suspicion.someone": "un enemic",
+  "suspicion.runCount": "Comprova {count, plural, one {# partida} other {# partides}}",
+  "suspicion.few": "Només hi ha {players} jugadors per comparar, així que els números són aproximats. Comprova més partides de jugadors forts i justos junts (50 jugadors o més) per obtenir números en què confiar.",
+  "suspicion.signal.follow": "Segueix enemics amagats a través de parets",
+  "suspicion.why.follow": "Durant {secs} s {target} es va moure darrere d'una paret, sense ser vist ni sentit, i la mirada de {player} va girar amb ell (va seguir el {value} % del moviment). Mantenir un angle és normal; girar-se amb algú que ningú pot veure no ho és."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Skats bija vērsts tā, kā spēle neatļauj (tālāk nekā taisni uz augšu vai uz leju, vai griezās ātrāk, nekā kāds spēj pagriezties).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 no {n}",
-  "suspicion.someone": "ienaidnieks"
+  "suspicion.someone": "ienaidnieks",
+  "suspicion.runCount": "Pārbaudīt {count, plural, one {# spēli} other {# spēles}}",
+  "suspicion.few": "Salīdzināšanai ir tikai {players} spēlētāji, tāpēc skaitļi ir aptuveni. Pārbaudi kopā vairāk spēļu ar spēcīgiem, godīgiem spēlētājiem (50 spēlētāji vai vairāk), lai iegūtu skaitļus, uz kuriem var paļauties.",
+  "suspicion.signal.follow": "Seko slēptiem ienaidniekiem cauri sienām",
+  "suspicion.why.follow": "{target} {secs} s kustējās aiz sienas, neredzams un nedzirdams, un {player} skatiens griezās līdzi (tas sekoja {value} % no kustības). Leņķa turēšana ir normāla; griešanās līdzi kādam, ko neviens nevar redzēt, nav."
 }

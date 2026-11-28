@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Widok wskazywał w sposób, na który gra nie pozwala (dalej niż prosto w górę lub w dół albo obracał się szybciej, niż ktokolwiek się obraca).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 na {n}",
-  "suspicion.someone": "wróg"
+  "suspicion.someone": "wróg",
+  "suspicion.runCount": "{count, plural, one {Sprawdź # mecz} few {Sprawdź # mecze} many {Sprawdź # meczów} other {Sprawdź # meczu}}",
+  "suspicion.few": "Tylko {players} graczy do porównania, więc te liczby są przybliżone. Sprawdź razem więcej meczów silnych, uczciwych graczy (50 graczy lub więcej), żeby liczby były wiarygodne.",
+  "suspicion.signal.follow": "Śledzenie ukrytych wrogów przez ściany",
+  "suspicion.why.follow": "Przez {secs} s {target} poruszał się za ścianą, niewidoczny i niesłyszalny, a widok gracza {player} obracał się razem z nim (podążył za {value} % jego ruchu). Trzymanie kąta jest normalne; obracanie się za kimś, kogo nikt nie widzi, nie jest."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Bakış, oyunun izin vermediği bir yöne baktı (tam yukarı veya aşağıdan öteye, ya da kimsenin dönebileceğinden hızlı dönerek).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "{n} içinde 1",
-  "suspicion.someone": "bir düşman"
+  "suspicion.someone": "bir düşman",
+  "suspicion.runCount": "{count, plural, one {# maçı kontrol et} other {# maçı kontrol et}}",
+  "suspicion.few": "Karşılaştırmak için yalnızca {players} oyuncu var, bu yüzden bu sayılar kabadır. Güvenilir sayılar için güçlü ve adil oyuncuların daha çok maçını birlikte kontrol et (50 oyuncu veya daha fazla).",
+  "suspicion.signal.follow": "Gizli düşmanları duvarların ardından takip etmek",
+  "suspicion.why.follow": "{target}, {secs} sn boyunca bir duvarın arkasında, görünmeden ve duyulmadan hareket etti ve {player} oyuncusunun görüşü onunla birlikte döndü (hareketinin {value} % kadarını izledi). Bir açıyı tutmak normaldir; kimsenin göremediği biriyle birlikte dönmek normal değildir."
 }

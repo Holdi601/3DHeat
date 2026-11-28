@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Pogled je kazal tako, kot igra ne dovoljuje (dlje kot naravnost gor ali dol ali vrtenje hitreje, kot se kdorkoli obrača).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 od {n}",
-  "suspicion.someone": "nasprotnik"
+  "suspicion.someone": "nasprotnik",
+  "suspicion.runCount": "{count, plural, one {Preveri # tekmo} two {Preveri # tekmi} few {Preveri # tekme} other {Preveri # tekem}}",
+  "suspicion.few": "Samo {players} igralcev za primerjavo, zato so ti podatki približni. Skupaj preveri več tekem močnih, poštenih igralcev (50 igralcev ali več), da bodo številke zanesljive.",
+  "suspicion.signal.follow": "Sledenje skritim nasprotnikom skozi stene",
+  "suspicion.why.follow": "{target} se je {secs} s premikal za steno, nevidno in neslišno, pogled igralca {player} pa se je vrtel z njim (sledil je {value} % njegovega gibanja). Držanje kota je običajno; vrtenje s komer, ki ga nihče ne vidi, ni."
 }

@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Pohled mířil způsobem, který hra nedovoluje (dál než rovně nahoru nebo dolů, nebo se točil rychleji, než se kdo točí).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 z {n}",
-  "suspicion.someone": "nepřítel"
+  "suspicion.someone": "nepřítel",
+  "suspicion.runCount": "{count, plural, one {Zkontrolovat # zápas} few {Zkontrolovat # zápasy} other {Zkontrolovat # zápasů}}",
+  "suspicion.few": "Jen {players} hráčů k porovnání, takže tato čísla jsou hrubá. Zkontroluj společně víc zápasů silných, fér hráčů (50 hráčů nebo víc), aby se čísla dala brát vážně.",
+  "suspicion.signal.follow": "Sledování skrytých nepřátel skrz zdi",
+  "suspicion.why.follow": "{target} se {secs} s pohyboval za zdí, nikdo ho neviděl ani neslyšel, a pohled hráče {player} se otáčel s ním (následoval {value} % jeho pohybu). Držet úhel je normální; otáčet se s někým, koho nikdo nevidí, normální není."
 }

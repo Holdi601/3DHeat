@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Sjónarhornið vísaði á þann hátt sem leikurinn leyfir ekki (lengra en beint upp eða niður, eða snúningur hraðari en nokkur getur snúið).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 af {n}",
-  "suspicion.someone": "óvinur"
+  "suspicion.someone": "óvinur",
+  "suspicion.runCount": "Athuga {count, plural, one {# leik} other {# leiki}}",
+  "suspicion.few": "Aðeins {players} leikmenn til að bera saman við, svo tölurnar eru grófar. Athugaðu fleiri leiki með sterkum, sanngjörnum leikmönnum saman (50 leikmenn eða fleiri) til að fá tölur sem hægt er að treysta.",
+  "suspicion.signal.follow": "Fylgir földum óvinum í gegnum veggi",
+  "suspicion.why.follow": "Í {secs} s hreyfðist {target} á bak við vegg, ósést og óheyrður, og sjónarhorn {player} sneri með (það fylgdi {value} % af hreyfingunni). Að halda horni er eðlilegt; að snúa með einhverjum sem enginn sér er það ekki."
 }

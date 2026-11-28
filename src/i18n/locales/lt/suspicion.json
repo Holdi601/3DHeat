@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Žvilgsnis buvo nukreiptas taip, kaip žaidimas neleidžia (toliau nei tiesiai aukštyn ar žemyn arba sukosi greičiau, nei kas nors gali suktis).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 iš {n}",
-  "suspicion.someone": "priešas"
+  "suspicion.someone": "priešas",
+  "suspicion.runCount": "Patikrinti {count, plural, one {# rungtynes} other {# rungtynių}}",
+  "suspicion.few": "Palyginti yra tik {players} žaidėjų, todėl skaičiai apytikriai. Patikrink daugiau stiprių, sąžiningų žaidėjų rungtynių kartu (50 žaidėjų ar daugiau), kad gautum skaičius, kuriais galima pasitikėti.",
+  "suspicion.signal.follow": "Seka paslėptus priešus pro sienas",
+  "suspicion.why.follow": "{secs} s {target} judėjo už sienos, nematomas ir negirdimas, o {player} žvilgsnis suko kartu (jis sekė {value} % judesio). Kampo laikymas yra normalu; sukimasis kartu su tuo, kurio niekas nemato, nėra."
 }

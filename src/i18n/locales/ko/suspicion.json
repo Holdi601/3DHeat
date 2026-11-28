@@ -93,5 +93,9 @@
   "suspicion.why.angles": "게임이 허용하지 않는 방향으로 시점이 향했어요(바로 위나 아래보다 더 멀리, 또는 누구도 돌릴 수 없는 속도의 회전).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "{n}분의 1",
-  "suspicion.someone": "적"
+  "suspicion.someone": "적",
+  "suspicion.runCount": "매치 {count, plural, one {#개} other {#개}} 검사",
+  "suspicion.few": "비교할 플레이어가 {players}명뿐이라 숫자가 대략적이에요. 강하고 공정한 플레이어의 매치를 더 많이 함께 검사하면(50명 이상) 믿을 만한 숫자가 나와요.",
+  "suspicion.signal.follow": "벽 너머 숨은 적을 따라가기",
+  "suspicion.why.follow": "{secs} s 동안 {target}이(가) 벽 뒤에서 보이지도 들리지도 않게 움직였는데, {player}의 시점이 함께 돌았어요(움직임의 {value} %를 따라갔어요). 각도를 지키는 건 흔한 일이지만, 아무도 볼 수 없는 상대를 따라 도는 건 그렇지 않아요."
 }

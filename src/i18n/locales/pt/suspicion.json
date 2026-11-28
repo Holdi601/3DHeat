@@ -93,5 +93,9 @@
   "suspicion.why.angles": "A vista apontava de uma forma que o jogo não permite (mais do que a direito para cima ou para baixo, ou a rodar mais depressa do que alguém roda).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 em {n}",
-  "suspicion.someone": "um inimigo"
+  "suspicion.someone": "um inimigo",
+  "suspicion.runCount": "{count, plural, one {Verificar # partida} other {Verificar # partidas}}",
+  "suspicion.few": "Só há {players} jogadores para comparar, por isso estes números são aproximados. Verifica em conjunto mais partidas de jogadores fortes e justos (50 jogadores ou mais) para teres números fiáveis.",
+  "suspicion.signal.follow": "Seguir inimigos escondidos através de paredes",
+  "suspicion.why.follow": "{target} moveu-se durante {secs} s atrás de uma parede, sem ser visto nem ouvido, e a visão de {player} rodou com ele (seguiu {value} % do seu movimento). Manter um ângulo é normal; rodar com alguém que ninguém vê não é."
 }

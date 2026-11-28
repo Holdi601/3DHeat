@@ -93,5 +93,9 @@
   "suspicion.why.angles": "Visningen pekte på en måte spillet ikke tillater (lenger enn rett opp eller ned, eller en snurring raskere enn noen kan snurre).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 av {n}",
-  "suspicion.someone": "en fiende"
+  "suspicion.someone": "en fiende",
+  "suspicion.runCount": "Sjekk {count, plural, one {# kamp} other {# kamper}}",
+  "suspicion.few": "Bare {players} spillere å sammenligne med, så tallene er grove. Sjekk flere kamper med sterke, ærlige spillere sammen (50 spillere eller flere) for tall du kan stole på.",
+  "suspicion.signal.follow": "Følger skjulte fiender gjennom vegger",
+  "suspicion.why.follow": "I {secs} s beveget {target} seg bak en vegg, usett og uhørt, og {player}s blikk dreide med (det fulgte {value} % av bevegelsen). Å holde en vinkel er normalt; å dreie med noen ingen kan se er det ikke."
 }
