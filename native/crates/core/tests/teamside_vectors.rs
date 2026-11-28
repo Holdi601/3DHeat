@@ -129,7 +129,7 @@ fn the_core_gives_every_row_the_pages_side() {
         .map(|x| ((x["session"].as_str().unwrap().into(), x["round"].as_str().unwrap().into(), x["team"].as_str().unwrap().into()), x["side"].as_str().unwrap().into()))
         .collect();
     let sides = Sides { session: s("sessionId"), round: t["round"].as_str().unwrap().into(), round_numeric: t["roundNumeric"].as_bool().unwrap(), map };
-    let q = TileQuery { files: vec![path], x: "x".into(), y: "z".into(), filter: vec![], split: Some(Split { column: s("teamId"), values: vec!["1".into(), "2".into()], sides: Some(sides) }), leaf_level: 0, time: None };
+    let q = TileQuery { files: vec![path], x: "x".into(), y: "z".into(), filter: vec![], split: Some(Split { column: s("teamId"), values: vec!["1".into(), "2".into()], sides: Some(sides), ..Default::default() }), leaf_level: 0, time: None, ..Default::default() };
     let cache = std::env::temp_dir().join(format!("heat3d-teamside-tiles-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cache);
     let store = Arc::new(TileStore::open(cache.clone(), 1 << 28).unwrap());

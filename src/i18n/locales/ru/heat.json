@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Подсчёт строк за этот отрезок времени…",
   "heat.timeline.tilesWindow": "Тепло из плиток: только строки за этот отрезок времени",
   "heat.timeline.tilesAll": "Тепло из плиток: все строки сразу",
-  "heat.splitPanel.tileSides": "Тепло из плиток: {plus} против {minus}"
+  "heat.splitPanel.tileSides": "Тепло из плиток: {plus} против {minus}",
+  "heat.splitPanel.tileGroups": "{column} (группы)",
+  "heat.splitPanel.textColumn": "{column} (названия)",
+  "heat.splitPanel.tileCounting": "Плитки пересчитываются по {column}…",
+  "heat.splitPanel.tileOther": "Значения, которых здесь нет, не относятся ни к одной стороне.",
+  "heat.splitPanel.tileRangeHint": "Оба конца входят в диапазон. Значения вне обоих диапазонов не учитываются."
 }

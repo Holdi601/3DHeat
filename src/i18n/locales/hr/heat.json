@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Broje se retci ovog odsječka vremena…",
   "heat.timeline.tilesWindow": "Toplina iz pločica: samo retci u ovom odsječku vremena",
   "heat.timeline.tilesAll": "Toplina iz pločica: svi retci odjednom",
-  "heat.splitPanel.tileSides": "Toplina iz pločica: {plus} protiv {minus}"
+  "heat.splitPanel.tileSides": "Toplina iz pločica: {plus} protiv {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupe)",
+  "heat.splitPanel.textColumn": "{column} (nazivi)",
+  "heat.splitPanel.tileCounting": "Pločice se ponovno broje po {column}…",
+  "heat.splitPanel.tileOther": "Vrijednosti kojih ovdje nema nisu ni na jednoj strani.",
+  "heat.splitPanel.tileRangeHint": "Oba kraja pripadaju rasponu. Vrijednosti izvan oba raspona izostavljaju se."
 }

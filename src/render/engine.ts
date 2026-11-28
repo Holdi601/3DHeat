@@ -100,7 +100,7 @@ import { ROW_FADE_MS, type HeatTileSource } from './heatTiles/source';
 import { BrickCloudFrames } from './heatBricks/cloudFrames';
 import type { HeatBrickSource } from './heatBricks/source';
 import { WORLD_SCALE } from './webgpu/worldHeat';
-import { tileChannelWeights, tileSides, type ChannelRules } from './heatTiles/channels';
+import { columnSplitSigns, tileChannelWeights, tileSides, type ChannelRules } from './heatTiles/channels';
 import { overallShare } from './rateMap';
 import { ExposureFollower } from './exposureFollow';
 import { publishSplitStatus } from '../state/splitStatus';
@@ -4795,6 +4795,17 @@ export class Engine {
     let tileShare: number | null = null;
     if (this.heatTileSource && !raceTab) {
       // A split pyramid's channels under the rows' group rules (heatTiles/channels.ts).
+      const tileInfo = this.heatTileSource.info;
+      const rule = s.split;
+      // A difference by another column: the channels of a pyramid split by it, signed as its rows would be.
+      const columnSigns =
+        heatMode === 'heat-difference' && rule.kind !== 'teams'
+          ? columnSplitSigns(
+              rule,
+              { names: tileChannels, other: !!tileInfo?.otherChannel, splitColumn: tileInfo?.splitColumn, splitRanges: tileInfo?.splitRanges },
+              rule.kind === 'categories' ? (this.dataset?.attrs.find((a) => a.name === rule.column)?.categories ?? null) : null,
+            )
+          : null;
       const rules: ChannelRules = {
         names: tileChannels,
         groups: this.dataset?.teamLabels ?? null,
@@ -4803,11 +4814,13 @@ export class Engine {
         positive: s.positiveTeams,
         negative: s.negativeTeams,
         visibility: s.teamVisibility,
-        splitMode: split.mode,
+        // A column split the pyramid is not split by (yet) draws no group difference meanwhile.
+        splitMode: rule.kind !== 'teams' && split.mode === 0 ? 1 : split.mode,
         splitScale,
         teamColors,
-        other: !!this.heatTileSource.info?.otherChannel,
+        other: !!tileInfo?.otherChannel,
         rate: !!rateMap,
+        columnSigns,
       };
       this.heatTileSource.setChannelWeights(tileChannelWeights(rules));
       if (rateMap && !this.dataset) {

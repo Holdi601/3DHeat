@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "D'Reien vun dësem Zäitabschnitt gi gezielt…",
   "heat.timeline.tilesWindow": "Hëtzt aus Plättercher: nëmmen d'Reien an dësem Zäitabschnitt",
   "heat.timeline.tilesAll": "Hëtzt aus Plättercher: all Reien op eemol",
-  "heat.splitPanel.tileSides": "Hëtzt aus Plättercher: {plus} géint {minus}"
+  "heat.splitPanel.tileSides": "Hëtzt aus Plättercher: {plus} géint {minus}",
+  "heat.splitPanel.tileGroups": "{column} (Gruppen)",
+  "heat.splitPanel.textColumn": "{column} (Nimm)",
+  "heat.splitPanel.tileCounting": "D’Kachele ginn nei no {column} gezielt…",
+  "heat.splitPanel.tileOther": "Wäerter, déi hei net stinn, sinn op kenger Säit.",
+  "heat.splitPanel.tileRangeHint": "Béid Enne gehéieren zum Beräich. Wäerter a kengem Beräich falen ewech."
 }

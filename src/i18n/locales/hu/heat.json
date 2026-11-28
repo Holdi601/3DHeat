@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Az időszakasz sorainak számolása…",
   "heat.timeline.tilesWindow": "Hő csempékből: csak ennek az időszakasznak a sorai",
   "heat.timeline.tilesAll": "Hő csempékből: minden sor egyszerre",
-  "heat.splitPanel.tileSides": "Hő csempékből: {plus} kontra {minus}"
+  "heat.splitPanel.tileSides": "Hő csempékből: {plus} kontra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (csoportok)",
+  "heat.splitPanel.textColumn": "{column} (nevek)",
+  "heat.splitPanel.tileCounting": "A csempék újraszámolása {column} szerint…",
+  "heat.splitPanel.tileOther": "Az itt nem szereplő értékek egyik oldalon sincsenek.",
+  "heat.splitPanel.tileRangeHint": "Mindkét vég a tartományhoz tartozik. A két tartományon kívüli értékek kimaradnak."
 }

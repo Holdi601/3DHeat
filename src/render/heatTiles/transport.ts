@@ -34,6 +34,8 @@ export function heatTileTransport(at: CoreEndpoint, query: HeatTileQueryInit): T
         otherChannel: p.otherChannel,
         zRange: p.hasZ ? [p.zMin, p.zMax] : undefined,
         tRange: p.hasT ? [p.tMin, p.tMax] : undefined,
+        splitColumn: p.splitColumn,
+        splitRanges: p.splitRanges.map((r) => [r.min, r.max] as [number, number]),
       };
     },
     async read(key: string, ids: bigint[], budgetBytes: number): Promise<TileBatch> {

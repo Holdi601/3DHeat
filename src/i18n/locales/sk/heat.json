@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Počítajú sa riadky tohto úseku času…",
   "heat.timeline.tilesWindow": "Teplo z dlaždíc: len riadky v tomto úseku času",
   "heat.timeline.tilesAll": "Teplo z dlaždíc: všetky riadky naraz",
-  "heat.splitPanel.tileSides": "Teplo z dlaždíc: {plus} proti {minus}"
+  "heat.splitPanel.tileSides": "Teplo z dlaždíc: {plus} proti {minus}",
+  "heat.splitPanel.tileGroups": "{column} (skupiny)",
+  "heat.splitPanel.textColumn": "{column} (názvy)",
+  "heat.splitPanel.tileCounting": "Dlaždice sa znova počítajú podľa {column}…",
+  "heat.splitPanel.tileOther": "Hodnoty, ktoré tu nie sú, nepatria k žiadnej strane.",
+  "heat.splitPanel.tileRangeHint": "Oba konce patria do rozsahu. Hodnoty mimo oboch rozsahov sa vynechajú."
 }

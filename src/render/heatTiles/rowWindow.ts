@@ -42,6 +42,8 @@ export interface RowWindowPick {
   maxRows: number;
   /** The pyramid's line-up of sides (its split by them): the window's rows get the same, not one of their own. */
   sides?: SideTable | null;
+  /** The column the pyramid is split by when not the group column (a difference by it): the window's rows read it too. */
+  splitColumn?: { name: string; numeric: boolean } | null;
 }
 
 /** What loads the rows and hands them to the store: the app's loader and store, or a test's. */
@@ -186,13 +188,15 @@ export class RowWindow {
     // match (and round) too, to give each row its side as the pyramid has it.
     const sides = this.pick.sides ?? null;
     const round = sides?.round || null;
+    const split = this.pick.splitColumn ?? null;
+    const extra = [...(round ? [round] : []), ...(split && split.name !== round ? [split.name] : [])];
     const mapping: ColumnMapping = {
       ...m,
       time: null,
       personId: null,
       sessionId: sides ? m.sessionId : null,
-      extra: round ? [round] : [],
-      extraNumeric: round ? { [round]: true } : {},
+      extra,
+      extraNumeric: { ...(round ? { [round]: true } : {}), ...(split && split.name !== round ? { [split.name]: split.numeric } : {}) },
       byHand: [],
       onDemand: [],
       rowFilter: [...(m.rowFilter ?? []), ...this.extra, ...window],

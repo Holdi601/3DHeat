@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "이 시간 구간의 행을 세는 중…",
   "heat.timeline.tilesWindow": "타일 히트: 이 시간 구간의 행만",
   "heat.timeline.tilesAll": "타일 히트: 모든 행을 한 번에",
-  "heat.splitPanel.tileSides": "타일 히트: {plus} 대 {minus}"
+  "heat.splitPanel.tileSides": "타일 히트: {plus} 대 {minus}",
+  "heat.splitPanel.tileGroups": "{column} (그룹)",
+  "heat.splitPanel.textColumn": "{column} (이름)",
+  "heat.splitPanel.tileCounting": "{column}(으)로 타일을 다시 세는 중…",
+  "heat.splitPanel.tileOther": "여기에 없는 값은 어느 쪽에도 들어가지 않습니다.",
+  "heat.splitPanel.tileRangeHint": "양 끝도 범위에 포함됩니다. 두 범위 어디에도 없는 값은 빠집니다."
 }

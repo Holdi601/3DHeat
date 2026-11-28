@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "A contar as linhas deste intervalo de tempo…",
   "heat.timeline.tilesWindow": "Calor a partir de mosaicos: só as linhas deste intervalo",
   "heat.timeline.tilesAll": "Calor a partir de mosaicos: todas as linhas de uma vez",
-  "heat.splitPanel.tileSides": "Calor a partir de mosaicos: {plus} contra {minus}"
+  "heat.splitPanel.tileSides": "Calor a partir de mosaicos: {plus} contra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupos)",
+  "heat.splitPanel.textColumn": "{column} (nomes)",
+  "heat.splitPanel.tileCounting": "A contar de novo os mosaicos por {column}…",
+  "heat.splitPanel.tileOther": "Os valores que não aparecem aqui não estão em nenhum lado.",
+  "heat.splitPanel.tileRangeHint": "As duas pontas fazem parte do intervalo. Valores fora dos dois intervalos ficam de fora."
 }

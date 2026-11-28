@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Skaičiuojamos šio laiko tarpo eilutės…",
   "heat.timeline.tilesWindow": "Šiluma iš plytelių: tik šio laiko tarpo eilutės",
   "heat.timeline.tilesAll": "Šiluma iš plytelių: visos eilutės iš karto",
-  "heat.splitPanel.tileSides": "Šiluma iš plytelių: {plus} prieš {minus}"
+  "heat.splitPanel.tileSides": "Šiluma iš plytelių: {plus} prieš {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupės)",
+  "heat.splitPanel.textColumn": "{column} (pavadinimai)",
+  "heat.splitPanel.tileCounting": "Plytelės skaičiuojamos iš naujo pagal {column}…",
+  "heat.splitPanel.tileOther": "Čia neišvardytos reikšmės nepriklauso nė vienai pusei.",
+  "heat.splitPanel.tileRangeHint": "Abu galai priklauso intervalui. Reikšmės, nepatenkančios į nė vieną intervalą, praleidžiamos."
 }

@@ -109,8 +109,8 @@ fn pyramid_counts_and_deltas() {
         .collect();
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
     // "red" listed: blue rows go to the other channel.
-    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
-    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 1, time: None };
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None, ..Default::default() });
+    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 1, time: None, ..Default::default() };
 
     // Full: every row in its cell and channel.
     let all = wait(&store, &q(vec![]));
@@ -156,7 +156,7 @@ fn pyramid_counts_and_deltas() {
     assert!(again.cached && again.complete && again.meta.how == "delta");
 
     // No values listed: the column's values found in the rows, sorted, then the other channel (empty here).
-    let auto = TileQuery { split: Some(Split { column: "team".into(), values: vec![], sides: None }), ..q(vec![]) };
+    let auto = TileQuery { split: Some(Split { column: "team".into(), values: vec![], sides: None, ..Default::default() }), ..q(vec![]) };
     let st = wait(&store, &auto);
     assert_eq!(st.meta.channel_names, vec!["blue".to_string(), "red".to_string(), String::new()]);
     let c = leaf_counts(&store, &st.meta.key, st.meta.leaf_level, 3);
@@ -238,8 +238,8 @@ fn lined_up_sides() {
     // m1: the data's 1 and 2 swapped (both rounds); m2: clanA is side 1 in round 1, side 2 in round 2.
     let map = [e("m1", "1", "1", "2"), e("m1", "1", "2", "1"), e("m1", "2", "1", "2"), e("m1", "2", "2", "1"), e("m2", "1", "clanA", "1"), e("m2", "2", "clanA", "2")].into_iter().collect();
     let sides = Sides { session: "session".into(), round: "round".into(), round_numeric: true, map };
-    let split = |sides: Option<Sides>| Some(Split { column: "team".into(), values: vec!["1".into(), "2".into()], sides });
-    let q = |sides: Option<Sides>| TileQuery { files: vec![path.clone()], x: "x".into(), y: "y".into(), filter: vec![], split: split(sides), leaf_level: 0, time: None };
+    let split = |sides: Option<Sides>| Some(Split { column: "team".into(), values: vec!["1".into(), "2".into()], sides, ..Default::default() });
+    let q = |sides: Option<Sides>| TileQuery { files: vec![path.clone()], x: "x".into(), y: "y".into(), filter: vec![], split: split(sides), leaf_level: 0, time: None, ..Default::default() };
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
     let plain = wait(&store, &q(None));
     let lined = wait(&store, &q(Some(sides.clone())));
@@ -284,8 +284,8 @@ fn time_buckets_give_a_window_at_once() {
         })
         .collect();
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
-    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
-    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 3, time: Some("time".into()) };
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None, ..Default::default() });
+    let q = |filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 3, time: Some("time".into()), ..Default::default() };
     let all = wait(&store, &q(vec![]));
     let m = &all.meta;
     assert_eq!((m.leaf_level, m.channels), (3, 2));
@@ -395,8 +395,8 @@ fn csv_and_acmi_files_are_tiled() {
         csv.push(c);
     }
     let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
-    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None });
-    let q = |files: &Vec<PathBuf>, filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 2, time: Some("time".into()) };
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], sides: None, ..Default::default() });
+    let q = |files: &Vec<PathBuf>, filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 2, time: Some("time".into()), ..Default::default() };
     for filter in [vec![], vec![Clause::Range { column: "time".into(), min: Some(1_000.0), max: Some(2_600.0) }], vec![Clause::Set { column: "team".into(), values: vec!["blue".into()] }]] {
         let a = wait(&store, &q(&pq, filter.clone()));
         let b = wait(&store, &q(&csv, filter.clone()));
@@ -441,5 +441,61 @@ fn csv_and_acmi_files_are_tiled() {
     assert!(kept >= 1000, "{kept} rows");
     assert_eq!(m.rows_counted, kept);
     assert_eq!(leaf_counts(&store, &m.key, m.leaf_level, 1), brute);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A numeric column split by ranges: each row in the channel of the first range holding its
+/// value (ends included, as the viewer signs a range split), the rest in the other channel;
+/// Parquet and the same rows as CSV alike, and a delta of another filter keeps the ranges.
+#[test]
+fn ranges_split_a_numeric_column() {
+    let dir = std::env::temp_dir().join(format!("heat3d-tiles-ranges-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data: Vec<Rows> = (0..2).map(|i| rows(i + 31, 4000, i as f64 * 2_000.0)).collect();
+    let (mut pq, mut csv) = (Vec::new(), Vec::new());
+    for (i, r) in data.iter().enumerate() {
+        let p = dir.join(format!("r{i}.parquet"));
+        write(&p, r);
+        pq.push(p);
+        let mut s = String::from("x,y,time,team\n");
+        for k in 0..r.x.len() {
+            s += &format!("{},{},{},{}\n", r.x[k], r.y[k], r.t[k], r.team[k]);
+        }
+        let c = dir.join(format!("r{i}.csv"));
+        std::fs::write(&c, s).unwrap();
+        csv.push(c);
+    }
+    // Overlapping: 1500..2000 lies in both, and goes to the first.
+    let ranges = vec![(0.0, 2_000.0), (1_500.0, 2_500.5)];
+    let split = Some(Split { column: "time".into(), ranges: ranges.clone(), ..Default::default() });
+    let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
+    let q = |files: &Vec<PathBuf>, filter: Vec<Clause>| TileQuery { files: files.clone(), x: "x".into(), y: "y".into(), filter, split: split.clone(), leaf_level: 1, ..Default::default() };
+    let plain = TileQuery { split: Some(Split { column: "time".into(), ..Default::default() }), ..q(&pq, vec![]) };
+    assert_ne!(q(&pq, vec![]).key(), plain.key(), "the ranges are part of the key");
+    for filter in [vec![], vec![Clause::Set { column: "team".into(), values: vec!["red".into()] }]] {
+        let a = wait(&store, &q(&pq, filter.clone()));
+        let m = &a.meta;
+        assert_eq!((m.channels, m.other, m.split_column.as_str()), (3, true, "time"));
+        assert_eq!(m.channel_names, vec!["0..2000".to_string(), "1500..2500.5".into(), String::new()]);
+        assert_eq!(m.split_ranges, vec![[0.0, 2_000.0], [1_500.0, 2_500.5]]);
+        let n = TILE << m.leaf_level;
+        let mut want = vec![0u64; n * n * 3];
+        for r in &data {
+            for i in 0..r.x.len() {
+                if !filter.is_empty() && r.team[i] != "red" {
+                    continue;
+                }
+                let v = r.t[i];
+                let c = if (0.0..=2_000.0).contains(&v) { 0 } else if (1_500.0..=2_500.5).contains(&v) { 1 } else { 2 };
+                let cx = ((r.x[i] as f64 - m.x0) * n as f64 / m.size).floor() as usize;
+                let cy = ((r.y[i] as f64 - m.y0) * n as f64 / m.size).floor() as usize;
+                want[c * n * n + cy * n + cx] += 1;
+            }
+        }
+        assert_eq!(leaf_counts(&store, &m.key, m.leaf_level, 3), want, "{filter:?}");
+        let b = wait(&store, &q(&csv, filter.clone()));
+        assert_eq!(leaf_counts(&store, &b.meta.key, b.meta.leaf_level, 3), want, "csv {filter:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

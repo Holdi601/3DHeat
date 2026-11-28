@@ -1,7 +1,7 @@
 //! Builds heat-tile pyramids the way a session host does and prints what it took.
 //!
 //!   heat3d-tiles <file|folder>... [--rows N] [--x x --y y] [--level L] [--cache DIR]
-//!                [--range col:min:max]... [--set col:a,b]... [--split col:[a,b]]
+//!                [--range col:min:max]... [--set col:a,b]... [--split col:[a,b|lo..hi,lo..hi]]
 //!                [--window time:lo:hi]... [--view N] [--time col] [--bricks [--z z]]
 //!
 //! Builds the pyramid of the filter (cold unless cached), then for every
@@ -75,7 +75,10 @@ fn main() -> Result<()> {
                 if a == "--set" {
                     filter.push(Clause::Set { column: c.into(), values });
                 } else {
-                    split = Some(Split { column: c.into(), values, sides: None });
+                    // `--split col:lo..hi,lo..hi`: a numeric column split by ranges.
+                    let ranges: Vec<(f64, f64)> = values.iter().filter_map(|v| v.split_once("..")).filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).collect();
+                    let values = if ranges.is_empty() { values } else { Vec::new() };
+                    split = Some(Split { column: c.into(), values, ranges, ..Default::default() });
                 }
             }
             _ if a.starts_with("--") => bail!("unknown option {a}"),
@@ -127,7 +130,7 @@ fn main() -> Result<()> {
         queries.push(f);
     }
     for f in queries {
-        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level, time: time.clone() };
+        let q = TileQuery { files: files.clone(), x: x.clone(), y: y.clone(), filter: f.clone(), split: split.clone(), leaf_level: level, time: time.clone(), ..Default::default() };
         let t0 = Instant::now();
         let mut st = store.query(q.clone())?;
         let key = q.key();

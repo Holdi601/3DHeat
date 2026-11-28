@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { teamHeatLab } from '../colors';
-import { tileChannelWeights, tileSides, type ChannelRules } from './channels';
+import { buildSplitTable } from '../filterTables';
+import type { Dataset } from '../../state/types';
+import { columnSplitSigns, tileChannelWeights, tileSides, type ChannelRules } from './channels';
 import { kernelRadius, KERNEL_CELLS, selectTiles } from './lod';
 import { decodeTile, toHalf, TILE } from './tileFormat';
 
@@ -134,5 +136,41 @@ describe('heat tile LOD with a kernel', () => {
     expect(Array.from(w.w)).toEqual([1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0]);
     expect(Array.from(tileSides(r)!)).toEqual([1, -1, -1, 0]);
     expect(tileSides({ ...r, mode: 'heat-teams' })).toBe(null);
+  });
+
+  it('signs a pyramid split by another column as the rows of each value or range are signed', () => {
+    // A text column: the pyramid's most common values, then the other channel (on neither side).
+    const pyr = { names: ['ak', 'awp', 'm4', ''], other: true, splitColumn: 'weapon' };
+    const byLabels = { kind: 'categories' as const, column: 'weapon', positive: [1], negative: [0, 2], labels: ['awp', 'ak', 'knife'] };
+    expect(Array.from(columnSplitSigns(byLabels, pyr, null)!)).toEqual([1, -1, 0, 0]);
+    // A load's rows (no labels): by the column's categories, the same as the rows' sign table.
+    const cats = ['', 'm4', 'ak', 'awp'];
+    const rule = { kind: 'categories' as const, column: 'weapon', positive: [2], negative: [3, 0] };
+    const ds = { attrs: [{ name: 'weapon', kind: 'category', categories: cats, data: new Float32Array(0), min: 0, max: 3 }] } as unknown as Dataset;
+    const rows = buildSplitTable(ds, rule).sign!;
+    const signs = columnSplitSigns(rule, pyr, cats)!;
+    pyr.names.slice(0, 3).forEach((n, c) => expect(signs[c]).toBe(rows[cats.indexOf(n)]));
+    expect(signs[3]).toBe(0);
+    // The rows' table follows the labels too: a rule chosen on tiles signs a load's rows by value.
+    expect(Array.from(buildSplitTable(ds, byLabels).sign!)).toEqual([0, 0, 1, -1]);
+    // Another column's pyramid (or a group split): nothing to sign.
+    expect(columnSplitSigns(byLabels, { ...pyr, splitColumn: 'team' }, null)).toBeNull();
+    expect(columnSplitSigns({ kind: 'teams' }, pyr, null)).toBeNull();
+    // A numeric column by its two ranges (+ first, ends in order); other ranges than drawn: not yet.
+    const ranged = { names: ['0..5', '5..9', ''], other: true, splitColumn: 'hp', splitRanges: [[0, 5], [5, 9]] as [number, number][] };
+    expect(Array.from(columnSplitSigns({ kind: 'range', column: 'hp', positive: [5, 0], negative: [5, 9] }, ranged, null)!)).toEqual([1, -1, 0]);
+    expect(columnSplitSigns({ kind: 'range', column: 'hp', positive: [0, 4], negative: [5, 9] }, ranged, null)).toBeNull();
+  });
+
+  it('weighs a column split as the difference of its sides, scaled per side, or as the rate sums', () => {
+    const columnSigns = new Int8Array([1, -1, 0]);
+    const r = rules({ names: ['a', 'b', ''], mode: 'heat-difference', splitMode: 1, other: true, columnSigns, splitScale: [2, 0.5] });
+    expect(Array.from(tileChannelWeights(r)!.w)).toEqual([2, -0.5, 0]);
+    expect(Array.from(tileSides(r)!)).toEqual([1, -1, 0]);
+    const rate = tileChannelWeights({ ...r, rate: true })!;
+    expect(rate.rate).toBe(true);
+    expect(Array.from(rate.w)).toEqual([1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0]);
+    // Not a difference: the plain heat.
+    expect(tileChannelWeights({ ...r, mode: 'heat-simple' })).toBeNull();
   });
 });

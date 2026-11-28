@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Comptage des lignes de cette période…",
   "heat.timeline.tilesWindow": "Chaleur depuis des tuiles : seulement les lignes de cette période",
   "heat.timeline.tilesAll": "Chaleur depuis des tuiles : toutes les lignes à la fois",
-  "heat.splitPanel.tileSides": "Chaleur depuis des tuiles : {plus} contre {minus}"
+  "heat.splitPanel.tileSides": "Chaleur depuis des tuiles : {plus} contre {minus}",
+  "heat.splitPanel.tileGroups": "{column} (groupes)",
+  "heat.splitPanel.textColumn": "{column} (noms)",
+  "heat.splitPanel.tileCounting": "Nouveau comptage des tuiles par {column}…",
+  "heat.splitPanel.tileOther": "Les valeurs absentes de cette liste ne sont d’aucun côté.",
+  "heat.splitPanel.tileRangeHint": "Les deux bornes font partie de la plage. Les valeurs hors des deux plages sont ignorées."
 }

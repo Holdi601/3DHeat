@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Se numără rândurile acestui interval…",
   "heat.timeline.tilesWindow": "Căldură din plăci: doar rândurile din acest interval",
   "heat.timeline.tilesAll": "Căldură din plăci: toate rândurile deodată",
-  "heat.splitPanel.tileSides": "Căldură din plăci: {plus} contra {minus}"
+  "heat.splitPanel.tileSides": "Căldură din plăci: {plus} contra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupuri)",
+  "heat.splitPanel.textColumn": "{column} (nume)",
+  "heat.splitPanel.tileCounting": "Plăcile se numără din nou după {column}…",
+  "heat.splitPanel.tileOther": "Valorile care nu apar aici nu sunt pe nicio parte.",
+  "heat.splitPanel.tileRangeHint": "Ambele capete fac parte din interval. Valorile din afara ambelor intervale sunt lăsate deoparte."
 }

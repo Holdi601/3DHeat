@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Liczenie wierszy z tego odcinka czasu…",
   "heat.timeline.tilesWindow": "Ciepło z kafelków: tylko wiersze z tego odcinka czasu",
   "heat.timeline.tilesAll": "Ciepło z kafelków: wszystkie wiersze naraz",
-  "heat.splitPanel.tileSides": "Ciepło z kafelków: {plus} przeciw {minus}"
+  "heat.splitPanel.tileSides": "Ciepło z kafelków: {plus} przeciw {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupy)",
+  "heat.splitPanel.textColumn": "{column} (nazwy)",
+  "heat.splitPanel.tileCounting": "Ponowne liczenie kafelków według {column}…",
+  "heat.splitPanel.tileOther": "Wartości, których tu nie ma, nie należą do żadnej strony.",
+  "heat.splitPanel.tileRangeHint": "Oba końce należą do zakresu. Wartości spoza obu zakresów są pomijane."
 }

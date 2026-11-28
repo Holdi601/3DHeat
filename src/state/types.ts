@@ -522,8 +522,12 @@ export type ViewMode = 'heat-simple' | 'heat-difference' | 'heat-teams' | 'heat-
 export type SplitRule =
   /** By group id, using `positiveTeams` / `negativeTeams`. */
   | { kind: 'teams' }
-  /** By value sets over a categorical column — one value or several per side. */
-  | { kind: 'categories'; column: string; positive: number[]; negative: number[] }
+  /**
+   * By value sets over a categorical column — one value or several per side. With `labels`
+   * the indices are into it (heat from tiles alone: the values the tile pyramid names), and
+   * a load's rows are matched by value; else into the column's categories.
+   */
+  | { kind: 'categories'; column: string; positive: number[]; negative: number[]; labels?: string[] }
   /** By value ranges over a numeric column. */
   | {
       kind: 'range';

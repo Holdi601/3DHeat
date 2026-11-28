@@ -6,7 +6,7 @@
  *
  *   node native/tools/probe-native-tiles.mjs --dir <rowceiling folder> [--files 45]
  *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347] [--window] [--rate]
- *        [--ext parquet|csv|acmi] [--click-tiles]
+ *        [--ext parquet|csv|acmi] [--click-tiles] [--column <name>]
  *
  * Reports per backend: the status line's text, time to the first tile and to the whole
  * pyramid, whether the legend shows, the picture (captureFrame, the viewport's own for
@@ -18,6 +18,9 @@
  * frames while dragging (p50 / p99 / max), pyramids swapped in, frames that drew no tile
  * (page), the lit share of pictures taken while dragging (a blank one would be ~0), and the
  * settled window's picture, compared between the backends like the first.
+ * `--column <name>`: Difference picked, then that column chosen in the split panel's "Split by"
+ * the way a person picks it: the pyramid asked for again split by it (a text column's most
+ * common values, a numeric column's two halves), the sides it starts with, the picture.
  * Needs the release app (`cargo build --release -p heat3d-app`) with the page's `dist`
  * copied to <target>/release/web. Windows (WebView2's DevTools port); the real GPU.
  */
@@ -174,7 +177,7 @@ async function run(backend) {
       };
     });
     const cap = await page.evaluate(async () => {
-      const c = await globalThis.__3dheat_engine.captureFrame();
+      const c = await (async () => { for (let k = 0; ; k++) { try { return await globalThis.__3dheat_engine.captureFrame(); } catch (e) { if (k >= 20) throw e; for (let f = 0; f < 5; f++) await new Promise((r) => requestAnimationFrame(r)); } } })();
       return c ? { width: c.width, height: c.height, rgba: Array.from(c.rgba) } : null;
     });
     let lit = null;
@@ -214,9 +217,10 @@ async function run(backend) {
       return { page: stats(dts), present: native ? stats(native.intervals) : null, spikes };
     }, secs);
     const rate = process.argv.includes('--rate') ? await rateRun(page, backend) : null;
+    const column = arg('column', null) ? await columnRun(page, backend, arg('column', null)) : null;
     const win = process.argv.includes('--window') ? await windowRun(page, secs, backend) : null;
     const vl = existsSync(vlog) ? readFileSync(vlog, 'utf8').trim() : '';
-    return { backend, win, rate, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
+    return { backend, win, rate, column, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
   } finally {
     await browser?.close().catch(() => {});
     app.kill();
@@ -253,7 +257,7 @@ async function rateRun(page, backend) {
     return { channels: src?.info?.channelNames, weights: src?.weights?.key ?? null };
   });
   const cap = await page.evaluate(async () => {
-    const c = await globalThis.__3dheat_engine.captureFrame();
+    const c = await (async () => { for (let k = 0; ; k++) { try { return await globalThis.__3dheat_engine.captureFrame(); } catch (e) { if (k >= 20) throw e; for (let f = 0; f < 5; f++) await new Promise((r) => requestAnimationFrame(r)); } } })();
     if (!c) return null;
     let n = 0;
     for (let i = 0; i < c.rgba.length; i += 4) if (Math.max(c.rgba[i], c.rgba[i + 1], c.rgba[i + 2]) > 40) n++;
@@ -264,11 +268,82 @@ async function rateRun(page, backend) {
   return { sides, ...state, cap };
 }
 
+/** `--column`: Difference, then the column chosen in "Split by" (see the head comment). */
+async function columnRun(page, backend, name) {
+  const t0 = Date.now();
+  const clicked = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Difference');
+    b?.click();
+    return !!b;
+  });
+  if (!clicked) return { error: 'no Difference button' };
+  const select = await page
+    .waitForFunction(
+      () => [...document.querySelectorAll('.field')].find((f) => f.querySelector('.label')?.textContent.trim() === 'Split by' && f.querySelector('select'))?.querySelector('select'),
+      null,
+      { timeout: 120_000 },
+    )
+    .catch(() => null);
+  if (!select) return { error: 'no Split by in the tile split panel' };
+  const options = await page.evaluate((s) => [...s.options].map((o) => o.value), select);
+  if (!options.includes(name)) return { error: `no ${name} among ${JSON.stringify(options)}` };
+  await select.asElement().selectOption(name);
+  const picked = Date.now();
+  if (process.argv.includes('--debug')) await page.evaluate(() => (globalThis.__probeDebug = true));
+  const state = await page.evaluate(async (name) => {
+    const eng = globalThis.__3dheat_engine;
+    let at = -1;
+    for (let i = 0; i < 6000; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const src = eng.heatTiles();
+      if (src?.info?.splitColumn === name && at < 0) at = performance.now();
+      if (src?.info?.splitColumn === name && src.info.complete && i > 60 && !(eng.renderer.snap?.tilesPending ?? false) && src.weights) break;
+    }
+    // Exposed again for the difference (metered once its tiles are in), as a person sees it a moment later.
+    for (let i = 0; i < 180; i++) await new Promise((r) => requestAnimationFrame(r));
+    const src = eng.heatTiles();
+    const H = globalThis.__3dheat;
+    // `--debug`: the source's own reads of level 1 and their decoding.
+    let debug = null;
+    if (globalThis.__probeDebug && src) {
+      try {
+        const ids = [0n, 1n, 1n << 28n, (1n << 28n) | 1n].map((v) => (1n << 56n) | v);
+        const b = await src.transport.read(src.info.key, ids, 8 << 20);
+        const dec = await src.decode(b.tiles.map((t) => t.bytes), src.weights).catch((e) => String(e));
+        debug = { tiles: b.tiles.map((t) => t.bytes.length), empty: b.empty.length, deferred: b.deferred.length, pending: b.pending.length, decoded: Array.isArray(dec) ? dec.map((d) => (d ? d.rows : null)) : dec, inFlight: src.inFlight, asked: src.asked?.size, metered: eng.heatTileMetered === src.meterId, pendingExpose: eng.autoExposePending, exposures: eng.exposuresMetered, tilesPending: eng.renderer.tilesPending ?? null, dataPending: eng.renderer.dataPending ?? null, dataset: !!eng.dataset, complete: src.info.complete, wanted: src.wanted?.length, cache: src.cache?.size, empties: src.empty?.size };
+      } catch (e) {
+        debug = String(e);
+      }
+    }
+    return {
+      debug,
+      channels: src?.info?.channelNames,
+      ranges: src?.info?.splitRanges,
+      how: src?.info?.how,
+      weights: src?.weights?.key ?? null,
+      rule: H?.useStore?.getState?.().split,
+      values: document.querySelector('[data-testid="tile-split-values"]')?.textContent ?? null,
+      stats: { drawn: src?.stats?.drawnLevel, tiles: src?.stats?.tiles, legend: document.querySelector('.heat-legend, [data-testid="heat-legend"]')?.textContent ?? null },
+      counting: document.querySelector('[data-testid="tile-split-counting"]')?.textContent ?? null,
+    };
+  }, name);
+  const cap = await page.evaluate(async () => {
+    const c = await (async () => { for (let k = 0; ; k++) { try { return await globalThis.__3dheat_engine.captureFrame(); } catch (e) { if (k >= 20) throw e; for (let f = 0; f < 5; f++) await new Promise((r) => requestAnimationFrame(r)); } } })();
+    if (!c) return null;
+    let n = 0;
+    for (let i = 0; i < c.rgba.length; i += 4) if (Math.max(c.rgba[i], c.rgba[i + 1], c.rgba[i + 2]) > 40) n++;
+    return { width: c.width, height: c.height, rgba: Array.from(c.rgba), lit: n / (c.width * c.height) };
+  });
+  if (cap) writeFileSync(join(out, `${backend}-column.png`), png(cap.width, cap.height, Uint8Array.from(cap.rgba)));
+  await page.screenshot({ path: join(out, `${backend}-column-page.png`), timeout: 10_000 }).catch(() => {});
+  return { ...state, ms: Date.now() - picked, clickMs: picked - t0, cap };
+}
+
 /** The timeline's Window clicked, then its end dragged (see the head comment). */
 async function windowRun(page, secs, backend) {
   const lit = () =>
     page.evaluate(async () => {
-      const c = await globalThis.__3dheat_engine.captureFrame();
+      const c = await (async () => { for (let k = 0; ; k++) { try { return await globalThis.__3dheat_engine.captureFrame(); } catch (e) { if (k >= 20) throw e; for (let f = 0; f < 5; f++) await new Promise((r) => requestAnimationFrame(r)); } } })();
       if (!c) return null;
       // Lit a little: above the background by a small margin (a dim but present picture is not a hole).
       let n = 0;
@@ -382,7 +457,7 @@ async function windowRun(page, secs, backend) {
     return { ms: performance.now() - t0, how: i?.how, rows: i?.rowsCounted, clock: document.querySelector('.tl-controls .clock')?.textContent ?? '', debug };
   });
   const cap = await page.evaluate(async () => {
-    const c = await globalThis.__3dheat_engine.captureFrame();
+    const c = await (async () => { for (let k = 0; ; k++) { try { return await globalThis.__3dheat_engine.captureFrame(); } catch (e) { if (k >= 20) throw e; for (let f = 0; f < 5; f++) await new Promise((r) => requestAnimationFrame(r)); } } })();
     return c ? { width: c.width, height: c.height, rgba: Array.from(c.rgba) } : null;
   });
   settled.lit = await lit();
@@ -405,6 +480,11 @@ for (const b of backends) {
   if (r.viewportLog) console.log(`  viewport log: ${r.viewportLog}`);
   if (r.rate?.error) console.log(`  rate map: ${r.rate.error}`);
   else if (r.rate) console.log(`  rate map: "${r.rate.sides}", channels ${JSON.stringify(r.rate.channels)}, weights ${r.rate.weights}, lit ${f1((r.rate.cap?.lit ?? 0) * 100)} %`);
+  const cr = r.column;
+  if (cr?.error) console.log(`  column: ${cr.error}`);
+  if (cr?.debug) console.log(`  column debug: ${JSON.stringify(cr.debug)}`);
+  else if (cr) console.log(`  column: stats ${JSON.stringify(cr.stats)} values "${cr.values}" counting "${cr.counting}"`);
+  if (cr && !cr.error) console.log(`  column: split ${JSON.stringify(cr.rule)} drawn in ${cr.ms} ms (${cr.how}), channels ${JSON.stringify(cr.channels)} ranges ${JSON.stringify(cr.ranges)}, weights ${cr.weights}, lit ${f1((cr.cap?.lit ?? 0) * 100)} %`);
   const w = r.win;
   if (w?.error) console.log(`  window: ${w.error}`);
   else if (w) {
@@ -441,6 +521,19 @@ if (ra && rb && ra.width === rb.width && ra.height === rb.height) {
   }
   const n = ra.rgba.length / 4;
   console.log(`rate map pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
+}
+const [ca, cb] = [a?.column?.cap, b?.column?.cap];
+if (ca && cb && ca.width === cb.width && ca.height === cb.height) {
+  let sum = 0;
+  let off = 0;
+  for (let i = 0; i < ca.rgba.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(ca.rgba[i + c] - cb.rgba[i + c]));
+    sum += d;
+    if (d > 8) off++;
+  }
+  const n = ca.rgba.length / 4;
+  console.log(`column split pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
 }
 const [wa, wb] = [a?.win?.cap, b?.win?.cap];
 if (wa && wb && wa.width === wb.width && wa.height === wb.height) {

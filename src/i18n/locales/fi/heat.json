@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Lasketaan tämän aikavälin rivejä…",
   "heat.timeline.tilesWindow": "Lämpö ruuduista: vain tämän aikavälin rivit",
   "heat.timeline.tilesAll": "Lämpö ruuduista: kaikki rivit kerralla",
-  "heat.splitPanel.tileSides": "Lämpö ruuduista: {plus} vastaan {minus}"
+  "heat.splitPanel.tileSides": "Lämpö ruuduista: {plus} vastaan {minus}",
+  "heat.splitPanel.tileGroups": "{column} (ryhmät)",
+  "heat.splitPanel.textColumn": "{column} (nimet)",
+  "heat.splitPanel.tileCounting": "Ruudut lasketaan uudelleen sarakkeen {column} mukaan…",
+  "heat.splitPanel.tileOther": "Arvot, joita ei ole tässä, eivät ole kummallakaan puolella.",
+  "heat.splitPanel.tileRangeHint": "Molemmat päät kuuluvat väliin. Arvot, jotka eivät ole kummallakaan välillä, jätetään pois."
 }

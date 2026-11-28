@@ -869,5 +869,10 @@
   "heat.timeline.tilesCounting": "Die Zeilen dieses Zeitabschnitts werden gezählt…",
   "heat.timeline.tilesWindow": "Heat aus Kacheln: nur die Zeilen in diesem Zeitabschnitt",
   "heat.timeline.tilesAll": "Heat aus Kacheln: alle Zeilen auf einmal",
-  "heat.splitPanel.tileSides": "Heat aus Kacheln: {plus} gegen {minus}"
+  "heat.splitPanel.tileSides": "Heat aus Kacheln: {plus} gegen {minus}",
+  "heat.splitPanel.tileGroups": "{column} (Gruppen)",
+  "heat.splitPanel.textColumn": "{column} (Namen)",
+  "heat.splitPanel.tileCounting": "Kacheln werden neu nach {column} gezählt…",
+  "heat.splitPanel.tileOther": "Werte, die hier nicht stehen, sind auf keiner Seite.",
+  "heat.splitPanel.tileRangeHint": "Beide Enden gehören zum Bereich. Werte in keinem Bereich bleiben weg."
 }

@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Conteggio delle righe di questo intervallo…",
   "heat.timeline.tilesWindow": "Calore dalle tessere: solo le righe di questo intervallo",
   "heat.timeline.tilesAll": "Calore dalle tessere: tutte le righe insieme",
-  "heat.splitPanel.tileSides": "Calore dalle tessere: {plus} contro {minus}"
+  "heat.splitPanel.tileSides": "Calore dalle tessere: {plus} contro {minus}",
+  "heat.splitPanel.tileGroups": "{column} (gruppi)",
+  "heat.splitPanel.textColumn": "{column} (nomi)",
+  "heat.splitPanel.tileCounting": "Riconteggio delle tessere per {column}…",
+  "heat.splitPanel.tileOther": "I valori non elencati qui non sono da nessuna parte.",
+  "heat.splitPanel.tileRangeHint": "Entrambi gli estremi fanno parte dell’intervallo. I valori fuori da entrambi gli intervalli sono esclusi."
 }

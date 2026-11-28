@@ -18,7 +18,9 @@
  *       core's tile format, zstd raw blocks, decoded by the app's worker), and the heat field
  *       read with the rows alone and with the tiles added (tiles = the
  *       difference), top-down at three zooms, per heat setting and mode (heat,
- *       team colours, difference, a hidden group). Compared as in
+ *       team colours, difference, a hidden group, a difference by a text column's
+ *       values or a numeric column's ranges - the pyramid then split by that column,
+ *       as the core splits it). Compared as in
  *       probe-heat-binning: p50/p90/p99 of the lit texels, the total and SSIM
  *       of the field as the ramp shows it; exits 1 past the gates.
  */
@@ -263,6 +265,12 @@ async function parity() {
     { name: 'other channel, difference', heat: {}, mode: 'heat-difference', split: [[0, 1, 2, 3], [4, 5, 6]], other: true, tol: 0.1 },
     // The difference as a rate map: the target holds R, P and S (render/rateMap.ts), each compared.
     { name: 'rate map', heat: { splitRate: true }, mode: 'heat-difference', split: [[0, 1, 2], [3, 4, 5, 6, 7]], tol: 0.1 },
+    // By another column (the pyramid split by it): a text column's values (one on neither side), by the
+    // rows' categories and by the tiles' own names; a numeric column's two ranges; that as a rate map.
+    { name: 'text column', heat: {}, mode: 'heat-difference', column: { kind: 'categories', column: 'zone', positive: ['north', 'east'], negative: ['south'] }, tol: 0.1 },
+    { name: 'text column, by name', heat: {}, mode: 'heat-difference', column: { kind: 'categories', column: 'zone', positive: ['west'], negative: ['south', 'north'], labels: true }, tol: 0.1 },
+    { name: 'numeric ranges', heat: {}, mode: 'heat-difference', column: { kind: 'range', column: 'hp', positive: [0, 40], negative: [40, 100] }, tol: 0.1 },
+    { name: 'numeric ranges, rate map', heat: { splitRate: true }, mode: 'heat-difference', column: { kind: 'range', column: 'hp', positive: [20, 45.5], negative: [60, 100] }, tol: 0.1 },
   ];
   /** Fractions of the data's half-width the view spans: all of it, a quarter, a sixteenth. */
   const ZOOMS = [1, 0.25, 0.0625];
@@ -286,6 +294,20 @@ async function parity() {
       const H = globalThis.__3dheat;
       const st = H.useStore.getState();
       const ds = H.generateSynthetic({ ...H.DEFAULT_SYNTH, rows });
+      // Two columns to split a difference by: a text column (as category ids, '' first as a load keeps it) and a number.
+      const zones = ['', 'north', 'south', 'east', 'west'];
+      const zone = new Uint32Array(ds.count);
+      const hp = new Float32Array(ds.count);
+      for (let i = 0; i < ds.count; i++) {
+        zone[i] = 1 + (((ds.teamId ? ds.teamId[i] : 0) * 7 + Math.floor(i / 997)) % 4);
+        // A value that follows the groups (so where it is high or low shows), and a spread within each.
+        hp[i] = (ds.teamId ? ds.teamId[i] : 0) * 11 + ((i * 2654435761) % 1001) / 40;
+      }
+      ds.attrs = [
+        ...ds.attrs,
+        { name: 'zone', kind: 'category', data: zone, min: 1, max: 4, categories: zones },
+        { name: 'hp', kind: 'number', data: hp, min: 0, max: 103 },
+      ];
       st.setDataset(ds);
       const live = globalThis.__3dheat_engine.live;
       while (live.residentRows + live.droppedRows < ds.count) await new Promise((r) => requestAnimationFrame(r));
@@ -293,7 +315,6 @@ async function parity() {
       st.patchCamera({ projection: 'orthographic' });
       // The pyramid of the same rows (world X / Z), one channel per group, leaf level 4: 4096 cells across.
       const leaf = 4;
-      const groups = ds.teamLabels.length;
       let x0 = Infinity;
       let z0 = Infinity;
       let x1 = -Infinity;
@@ -305,6 +326,8 @@ async function parity() {
         z1 = Math.max(z1, ds.pz[i]);
       }
       const size = Math.max(x1 - x0, z1 - z0) * 1.001;
+      // The pyramid of the rows, each in channel `channelOf(i)` of `groups` (-1: none).
+      const pyramid = (groups, channelOf, extra) => {
       // Cell counts per level, the channels of a cell side by side: level -> { n, g (n * n * groups) }.
       const levels = [];
       let n = 256 << leaf;
@@ -312,7 +335,8 @@ async function parity() {
       for (let i = 0; i < ds.count; i++) {
         const cx = Math.min(n - 1, Math.floor(((ds.px[i] - x0) / size) * n));
         const cz = Math.min(n - 1, Math.floor(((ds.pz[i] - z0) / size) * n));
-        g[(cz * n + cx) * groups + (ds.teamId ? ds.teamId[i] : 0)]++;
+        const c = channelOf(i);
+        if (c >= 0) g[(cz * n + cx) * groups + c]++;
       }
       levels[leaf] = { n, g };
       for (let l = leaf - 1; l >= 0; l--) {
@@ -328,7 +352,7 @@ async function parity() {
             }
         levels[l] = { n, g };
       }
-      const info = { key: 'parity', x0, y0: z0, size, leafLevel: leaf, complete: true, estimateLevels: 0, levelMax: [], rowsCounted: ds.count, fraction: 1, how: 'probe', error: '', channelNames: ds.teamLabels.slice() };
+      const info = { key: `parity:${extra.splitColumn ?? ''}`, x0, y0: z0, size, leafLevel: leaf, complete: true, estimateLevels: 0, levelMax: [], rowsCounted: ds.count, fraction: 1, how: 'probe', error: '', channelNames: ds.teamLabels.slice(), ...extra };
       // A tile as the core writes it (native/crates/core/src/tiles.rs): the 32-byte header, then a zstd
       // frame of u32 cells channel after channel - raw blocks, so the page needs no compressor.
       const tileBytes = (l, tx, ty) => {
@@ -378,8 +402,23 @@ async function parity() {
           return batch;
         },
       };
+      return { info, transport };
+      };
+      const { info, transport } = pyramid(ds.teamLabels.length, (i) => (ds.teamId ? ds.teamId[i] : 0), {});
+      // Split by another column as the core splits it: a text column's values found in the rows (sorted, '' left
+      // out) then the other channel; a numeric column's two ranges (the first holding a value wins) then the other.
+      const byColumn = (c) => {
+        if (c.kind === 'categories') {
+          const names = zones.filter((z) => z !== '').sort();
+          const of = Int32Array.from(zones, (z) => (z === '' ? names.length : names.indexOf(z)));
+          return pyramid(names.length + 1, (i) => of[zone[i]], { channelNames: [...names, ''], otherChannel: true, splitColumn: c.column, splitRanges: [] });
+        }
+        const [p, q] = [c.positive, c.negative];
+        const inR = (r, v) => v >= r[0] && v <= r[1];
+        return pyramid(3, (i) => (inR(p, hp[i]) ? 0 : inR(q, hp[i]) ? 1 : 2), { channelNames: [`${p[0]}..${p[1]}`, `${q[0]}..${q[1]}`, ''], otherChannel: true, splitColumn: c.column, splitRanges: [p, q] });
+      };
       const { HeatTileSource } = await import('/src/render/heatTiles/source.ts');
-      globalThis.__parity = { info, transport, HeatTileSource, centre: [x0 + size / 2, z0 + size / 2], half: size / 2 };
+      globalThis.__parity = { info, transport, byColumn, zones, HeatTileSource, centre: [x0 + size / 2, z0 + size / 2], half: size / 2 };
     }, rows);
     if (process.argv.includes('--switch')) {
       if (await switchProbe(page)) process.exitCode = 1;
@@ -389,7 +428,7 @@ async function parity() {
     for (const c of PARITY_CASES.filter((c) => !only || c.name.includes(only))) {
       for (const zoom of ZOOMS) {
         const r = await page.evaluate(
-          async ({ heat, zoom, mode, split, hide, curve, other }) => {
+          async ({ heat, zoom, mode, split, hide, curve, other, column }) => {
             const H = globalThis.__3dheat;
             const eng = globalThis.__3dheat_engine;
             const st = H.useStore.getState();
@@ -401,6 +440,13 @@ async function parity() {
             if (mode) st.setMode(mode);
             if (split) st.setTeamSplit(...split);
             if (hide !== undefined) st.toggleTeam(hide, false);
+            // A difference by another column: the rule as the split panel makes it (values by index, or by name).
+            const byCol = column ? P.byColumn(column) : null;
+            if (column?.kind === 'categories') {
+              const labels = column.labels ? byCol.info.channelNames.filter((v) => v !== '') : P.zones;
+              const ix = (vs) => vs.map((v) => labels.indexOf(v));
+              st.setSplit({ kind: 'categories', column: column.column, positive: ix(column.positive), negative: ix(column.negative), ...(column.labels ? { labels } : {}) });
+            } else if (column) st.setSplit({ kind: 'range', column: column.column, positive: column.positive, negative: column.negative });
             eng.camera.setOrientationDegrees(0, -89.9);
             eng.frameAround(P.centre[0], 0, P.centre[1], P.half * zoom);
             const field = async () => {
@@ -414,8 +460,8 @@ async function parity() {
             };
             const rowsOnly = await field();
             // The other channel: the last group unnamed, flagged as the core flags it.
-            const info = other ? { ...P.info, channelNames: [...P.info.channelNames.slice(0, -1), ''], otherChannel: true } : P.info;
-            const src = new P.HeatTileSource({ ...P.transport, query: async () => info }, { sx: 1, sz: 1, ground: 0 }, {}, () => eng.invalidate(1));
+            const info = byCol ? byCol.info : other ? { ...P.info, channelNames: [...P.info.channelNames.slice(0, -1), ''], otherChannel: true } : P.info;
+            const src = new P.HeatTileSource({ ...(byCol ? byCol.transport : P.transport), query: async () => info }, { sx: 1, sz: 1, ground: 0 }, {}, () => eng.invalidate(1));
             eng.setHeatTiles(src);
             src.start();
             // Until every tile the view wants is in and uploaded.
@@ -434,11 +480,12 @@ async function parity() {
             st.patchHeat(base);
             if (mode) st.setMode('heat');
             if (hide !== undefined) st.toggleTeam(hide, true);
+            if (column) st.setSplit({ kind: 'teams' });
             const tiles = new Float32Array(both.f.length);
             for (let i = 0; i < tiles.length; i++) tiles[i] = both.f[i] - rowsOnly.f[i];
             return { rows: Array.from(rowsOnly.f), tiles: Array.from(tiles), w: rowsOnly.w, h: rowsOnly.h, level, cells };
           },
-          { heat: c.heat, zoom, mode: c.mode, split: c.split, hide: c.hide, curve: c.curve, other: c.other },
+          { heat: c.heat, zoom, mode: c.mode, split: c.split, hide: c.hide, curve: c.curve, other: c.other, column: c.column },
         );
         // Every channel the target holds (team colours: heat, a, b, L); judged by the worst.
         const ch = r.rows.length / (r.w * r.h);

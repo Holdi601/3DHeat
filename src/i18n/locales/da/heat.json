@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Tæller rækkerne i dette tidsrum…",
   "heat.timeline.tilesWindow": "Varme fra fliser: kun rækkerne i dette tidsrum",
   "heat.timeline.tilesAll": "Varme fra fliser: alle rækker på én gang",
-  "heat.splitPanel.tileSides": "Varme fra fliser: {plus} mod {minus}"
+  "heat.splitPanel.tileSides": "Varme fra fliser: {plus} mod {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupper)",
+  "heat.splitPanel.textColumn": "{column} (navne)",
+  "heat.splitPanel.tileCounting": "Fliserne tælles igen efter {column}…",
+  "heat.splitPanel.tileOther": "Værdier, der ikke står her, er ikke på nogen side.",
+  "heat.splitPanel.tileRangeHint": "Begge ender hører til intervallet. Værdier uden for begge intervaller udelades."
 }

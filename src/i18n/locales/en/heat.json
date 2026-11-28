@@ -939,5 +939,10 @@
   "heat.timeline.tilesCounting": "Counting the rows of this stretch of time…",
   "heat.timeline.tilesWindow": "Heat from tiles: only the rows in this stretch of time",
   "heat.timeline.tilesAll": "Heat from tiles: every row at once",
-  "heat.splitPanel.tileSides": "Heat from tiles: {plus} against {minus}"
+  "heat.splitPanel.tileSides": "Heat from tiles: {plus} against {minus}",
+  "heat.splitPanel.tileGroups": "{column} (groups)",
+  "heat.splitPanel.textColumn": "{column} (names)",
+  "heat.splitPanel.tileCounting": "Counting the tiles again by {column}…",
+  "heat.splitPanel.tileOther": "Values not listed here are on neither side.",
+  "heat.splitPanel.tileRangeHint": "Both ends belong to the range. Values in neither range are left out."
 }

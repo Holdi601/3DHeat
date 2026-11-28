@@ -15,7 +15,8 @@
 
 import { create } from 'zustand';
 import { SIDE_LABELS, type SideTable } from '../../data/teamSides';
-import type { ColumnMapping } from '../../state/types';
+import type { ColumnMapping, SplitRule } from '../../state/types';
+import { orderedRange } from './channels';
 import type { SourcePreview } from '../../data/sourcePreview';
 import { activeClauses, type RowFilterClause } from '../../data/rowFilter';
 import type { TilePlacement } from './lod';
@@ -48,6 +49,38 @@ export interface TileHeatState {
   /** The stretch of time drawn (null: every row); `timePending` while its pyramid is not drawn yet. */
   timeWindow: readonly [number, number] | null;
   timePending: boolean;
+  /** The pick's columns a difference may split by (not the horizontal two), numbers with the sample's span. */
+  columns: readonly TileColumn[];
+  /** The pick's group column, if it has one. */
+  groupColumn: string;
+  /** The column the drawn pyramid's channels split ('' none). */
+  splitColumn: string;
+}
+
+/** A column of a pick drawn from tiles, as the split panel offers it. */
+export interface TileColumn {
+  name: string;
+  numeric: boolean;
+  /** The lowest and highest value in the file's sample (numbers only). */
+  min: number;
+  max: number;
+}
+
+/**
+ * What a pyramid's channels are split by: the group column (lined up by side when the pick
+ * has a line-up), a text column's values (none listed: the core takes the most common), or
+ * a numeric column's two ranges (+ then -).
+ */
+export interface TileSplitSpec {
+  column: string;
+  group: boolean;
+  values: string[];
+  ranges: [number, number][];
+}
+
+/** Equal specs, equal keys. */
+export function splitSpecKey(s: TileSplitSpec | null): string {
+  return s ? JSON.stringify([s.column, s.group, s.values, s.ranges]) : '';
 }
 
 const OFF: TileHeatState = {
@@ -67,6 +100,9 @@ const OFF: TileHeatState = {
   timeRange: null,
   timeWindow: null,
   timePending: false,
+  columns: [],
+  groupColumn: '',
+  splitColumn: '',
 };
 
 /** A time window that moves asks the core again at most this often (of where it is by then). */
@@ -98,7 +134,7 @@ interface Pick {
   mapping: ColumnMapping;
   preview: SourcePreview | null;
   share: boolean;
-  split: boolean;
+  split: TileSplitSpec | null;
 }
 
 /** How a pick's time window asks the core again: its query, where, and the window's clause. */
@@ -132,6 +168,58 @@ export function modeWantsSplit(mode: string): boolean {
   return mode === 'heat-teams' || mode === 'heat-difference';
 }
 
+/**
+ * The split a pick's pyramid needs for this heat mode and difference split, or null when
+ * any pyramid draws it (the plain heat; a split pyramid summed is that too). A difference
+ * by a text column splits by it with the core's most common values, unless a value on a
+ * side is not among `drawn`'s channels (then by the sides' values); by a numeric column, by
+ * its two ranges. `categories` names a rule's values when it has no `labels` (loaded rows).
+ */
+export function tileSplitOf(
+  mode: string,
+  rule: SplitRule,
+  mapping: ColumnMapping,
+  drawn: { spec: TileSplitSpec | null; names: readonly string[] } | null,
+  categories: readonly string[] | null = null,
+): TileSplitSpec | null {
+  if (mode === 'heat-difference' && rule.kind === 'range') {
+    return { column: rule.column, group: false, values: [], ranges: [orderedRange(rule.positive), orderedRange(rule.negative)] };
+  }
+  if (mode === 'heat-difference' && rule.kind === 'categories') {
+    const labels = rule.labels ?? categories ?? [];
+    const chosen = [...new Set([...rule.positive, ...rule.negative].map((i) => labels[i]).filter((v): v is string => v !== undefined && v !== ''))];
+    const same = drawn?.spec && !drawn.spec.group && drawn.spec.column === rule.column && drawn.spec.ranges.length === 0 ? drawn : null;
+    if (same && chosen.every((v) => same.names.includes(v))) return same.spec;
+    const discovered: TileSplitSpec = { column: rule.column, group: false, values: [], ranges: [] };
+    if (!same) return discovered;
+    // A side's value the channels lack: the sides' values, then the most common ones drawn, at most 15.
+    const keep = same.names.filter((v) => v !== '' && !chosen.includes(v));
+    return { ...discovered, values: [...chosen, ...keep].slice(0, 15).sort() };
+  }
+  if (modeWantsSplit(mode) && mapping.teamId) return { column: mapping.teamId, group: true, values: [], ranges: [] };
+  return null;
+}
+
+/** The columns of a pick a difference may split by: every column but the horizontal two, numbers with their span in the sample. */
+export function tileColumns(preview: SourcePreview | null, x: string, y: string): TileColumn[] {
+  if (!preview) return [];
+  return preview.columns.flatMap((name, i) => {
+    if (name === x || name === y) return [];
+    const numeric = !!preview.numeric[i];
+    let min = Infinity;
+    let max = -Infinity;
+    if (numeric) {
+      for (const r of preview.rows) {
+        const v = Number(r[i]);
+        if (r[i] === '' || !Number.isFinite(v)) continue;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+    return [{ name, numeric, min: Number.isFinite(min) ? min : 0, max: Number.isFinite(max) ? max : 0 }];
+  });
+}
+
 /** The shared document's state: the host's pyramid while it draws one, else nothing. */
 export const useTileHeatShare = create<{ doc: Partial<TileHeatShare> }>(() => ({ doc: {} }));
 
@@ -160,6 +248,9 @@ function publish(src: HeatTileSource, from: 'files' | 'session'): void {
     timeRange: tr && was.timeRange && tr[0] === was.timeRange[0] && tr[1] === was.timeRange[1] ? was.timeRange : (tr ?? null),
     timeWindow: current?.timeWindow ?? null,
     timePending: !!src.pending || !!current?.requery?.timer,
+    columns: was.columns,
+    groupColumn: was.groupColumn,
+    splitColumn: src.info?.splitColumn ?? '',
   };
   if ((Object.keys(next) as (keyof TileHeatState)[]).some((k) => next[k] !== was[k])) useTileHeat.setState(next);
 }
@@ -322,15 +413,16 @@ export function tilesPossible(native: boolean, preview: SourcePreview | null, ma
 
 /**
  * The core's query for a pick: its files by token, the horizontal columns, the
- * load's pre-filter; with `split`, a channel per value of the group column (the
- * core finds the values, the rest in an "other" channel).
+ * load's pre-filter; with `split`, a channel per value of its column (`TileSplitSpec`:
+ * the group column's, a text column's or a numeric column's ranges; the rest in an
+ * "other" channel).
  */
 export async function pickQuery(
   files: File[],
   mapping: ColumnMapping,
   preview: SourcePreview | null,
   share: boolean,
-  split = false,
+  split: TileSplitSpec | null = null,
   sides: SideTable | null = null,
 ): Promise<{ query: HeatTileQueryInit; place: TilePlacement; sv?: number } | null> {
   const p = tilePlacement(mapping, preview);
@@ -349,9 +441,9 @@ export async function pickQuery(
       z: p.vertical ?? '',
       // The timeline's range, and time buckets kept for its windows.
       time: mapping.time ?? '',
-      ...(split && mapping.teamId ? { split: mapping.teamId, splitValues: [] } : {}),
+      ...(split ? { split: split.column, splitValues: split.values, splitRanges: split.ranges.map(([min, max]) => ({ min, max })) } : {}),
       // Lined-up sides: channels 1 and 2 by each match's (and round's) side, as the rows' line-up numbers them.
-      ...(split && mapping.teamId && sides
+      ...(split?.group && sides
         ? { splitValues: [...SIDE_LABELS], splitSides: { session: mapping.sessionId ?? '', round: sides.round, roundNumeric: sides.roundNumeric, sides: sides.sides } }
         : {}),
     },
@@ -362,10 +454,11 @@ export async function pickQuery(
 
 /**
  * Heat from tiles for a pick, on this computer's core. False when it cannot be.
- * Split by the group column while the heat mode tells groups apart (`split`,
- * else the store's mode); a later switch to such a mode asks again split, the
- * camera left where it is. A split pyramid stays when the mode no longer needs
- * it: summed, it is the plain heat.
+ * Split as the heat mode and the difference split need (`split`, else from the
+ * store: `tileSplitOf`) - by group while the mode tells groups apart, by another
+ * column for a difference split by it; a later change that needs another split
+ * asks again, the camera left where it is. A split pyramid stays when the mode
+ * no longer needs one: summed, it is the plain heat.
  */
 export async function startPickTileHeat(
   engine: TileEngine,
@@ -373,20 +466,22 @@ export async function startPickTileHeat(
   mapping: ColumnMapping,
   preview: SourcePreview | null,
   share: boolean,
-  split?: boolean,
+  split?: TileSplitSpec | null,
   frame = true,
   maxRows = WINDOW_MAX_ROWS,
 ): Promise<boolean> {
   const { useStore } = await import('../../state/store');
   const { heatModeFor } = await import('../../data/lines');
-  const modeNow = () => {
+  const specNow = (drawn: { spec: TileSplitSpec | null; names: readonly string[] } | null): TileSplitSpec | null => {
     const s = useStore.getState();
-    return heatModeFor(s.mode, s.lines);
+    const rule = s.split;
+    const cats = rule.kind === 'categories' ? (s.dataset?.attrs.find((a) => a.name === rule.column)?.categories ?? null) : null;
+    return tileSplitOf(heatModeFor(s.mode, s.lines), rule, mapping, drawn, cats);
   };
-  const wantSplit = !!mapping.teamId && (split ?? modeWantsSplit(modeNow()));
+  const spec = split === undefined ? specNow(null) : split;
   // Split by group with the sides lined up (on by default): the line-up from a sample of the rows first.
-  const sides = wantSplit ? await pickSides(files, mapping, preview) : null;
-  const q = await pickQuery(files, mapping, preview, share, wantSplit, sides);
+  const sides = spec?.group ? await pickSides(files, mapping, preview) : null;
+  const q = await pickQuery(files, mapping, preview, share, spec, sides);
   if (!q) return false;
   const { coreEndpoint } = await import('../../data/native/core');
   const { heatTileTransport } = await import('./transport');
@@ -394,14 +489,16 @@ export async function startPickTileHeat(
   const keepWindow = frame ? null : (current?.timeWindow ?? null);
   const src = startTileHeat(engine, heatTileTransport(endpoint, q.query), q.place, 'files', share, frame, q.sv);
   if (current?.src !== src) return true;
-  const pick: Pick = { files, mapping, preview, share, split: wantSplit };
+  const pick: Pick = { files, mapping, preview, share, split: spec };
   current.pick = pick;
+  const axesNow = tilePlacement(mapping, preview);
+  useTileHeat.setState({ columns: axesNow ? tileColumns(preview, axesNow.x, axesNow.y) : [], groupColumn: mapping.teamId ?? '' });
   // A height column: the cloud from the core's octree of every row too, built once the heat is shown as a cloud.
   if (q.query.z && q.sv !== undefined && 'setHeatBricks' in engine) {
     const [{ startBrickCloud }, { heatBrickTransport }] = await Promise.all([import('../heatBricks/cloud'), import('../heatBricks/source')]);
     if (current?.src !== src) return true;
     // The cloud's leaf: 1024 cells across where the memory allows (the core gives up levels where not).
-    const bricks = heatBrickTransport(endpoint, { ...q.query, split: '', splitValues: [], splitSides: undefined, leafLevel: 4 });
+    const bricks = heatBrickTransport(endpoint, { ...q.query, split: '', splitValues: [], splitSides: undefined, splitRanges: [], leafLevel: 4 });
     startBrickCloud(
       engine as unknown as import('../heatBricks/cloud').BrickEngine,
       bricks,
@@ -422,23 +519,40 @@ export async function startPickTileHeat(
   if (axes && preview) {
     const { loader } = await import('../../data/loader');
     if (current?.src !== src) return true;
-    current.rowWindow = new RowWindow(src, { files, mapping, columns: preview.columns, x: axes.x, y: axes.y, maxRows, sides }, {
+    // A pyramid split by another column: the window's rows carry it too, to be split the same way.
+    const splitColumn = spec && !spec.group ? { name: spec.column, numeric: spec.ranges.length > 0 } : null;
+    current.rowWindow = new RowWindow(src, { files, mapping, columns: preview.columns, x: axes.x, y: axes.y, maxRows, sides, splitColumn }, {
       ingest: (f, m, columns, expected) => loader.ingest(f, m, columns, files[0]?.name ?? '', 1, expected),
       dataset: () => useStore.getState().dataset,
       setDataset: (d) => useStore.getState().setDataset(d, { keepView: true }),
     });
   }
-  if (!wantSplit && mapping.teamId) {
-    current.unsubscribe = useStore.subscribe((s, prev) => {
-      if (s.mode === prev.mode && s.lines === prev.lines) return;
-      if (current?.pick !== pick || !modeWantsSplit(heatModeFor(s.mode, s.lines))) return;
+  // Another split needed (the mode, the difference's column or its ranges): asked again, once the
+  // changes rest a moment (ranges are typed).
+  let again: ReturnType<typeof setTimeout> | null = null;
+  const unsubscribe = useStore.subscribe((s, prev) => {
+    if (s.mode === prev.mode && s.lines === prev.lines && s.split === prev.split) return;
+    if (current?.pick !== pick) return;
+    if (again) clearTimeout(again);
+    again = setTimeout(() => {
+      again = null;
+      if (current?.pick !== pick) return;
+      const next = specNow({ spec: pick.split, names: current.src.info?.channelNames ?? [] });
+      if (!next || splitSpecKey(next) === splitSpecKey(pick.split)) return;
       current.unsubscribe?.();
       current.unsubscribe = undefined;
-      void startPickTileHeat(engine, files, mapping, preview, share, true, false, maxRows);
-    });
-  }
+      void startPickTileHeat(engine, files, mapping, preview, share, next, false, maxRows);
+    }, SPLIT_REASK_MS);
+  });
+  current.unsubscribe = () => {
+    if (again) clearTimeout(again);
+    unsubscribe();
+  };
   return true;
 }
+
+/** A change of split rests this long before the core is asked for the pyramid it needs. */
+export const SPLIT_REASK_MS = 400;
 
 /** Rows of a pick read to line its sides up (`pickSides`): the spawns need each person's first rows, not all. */
 export const SIDES_SAMPLE_ROWS = 2e6;

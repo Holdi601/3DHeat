@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "De rijen van dit tijdvak worden geteld…",
   "heat.timeline.tilesWindow": "Hitte uit tegels: alleen de rijen in dit tijdvak",
   "heat.timeline.tilesAll": "Hitte uit tegels: alle rijen tegelijk",
-  "heat.splitPanel.tileSides": "Hitte uit tegels: {plus} tegen {minus}"
+  "heat.splitPanel.tileSides": "Hitte uit tegels: {plus} tegen {minus}",
+  "heat.splitPanel.tileGroups": "{column} (groepen)",
+  "heat.splitPanel.textColumn": "{column} (namen)",
+  "heat.splitPanel.tileCounting": "De tegels worden opnieuw geteld per {column}…",
+  "heat.splitPanel.tileOther": "Waarden die hier niet staan, horen bij geen van beide kanten.",
+  "heat.splitPanel.tileRangeHint": "Beide grenzen horen bij het bereik. Waarden buiten beide bereiken vallen weg."
 }

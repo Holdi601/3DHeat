@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "この時間の範囲の行を数えています…",
   "heat.timeline.tilesWindow": "タイルからのヒート: この時間の範囲の行だけ",
   "heat.timeline.tilesAll": "タイルからのヒート: すべての行を一度に",
-  "heat.splitPanel.tileSides": "タイルからのヒート: {plus} 対 {minus}"
+  "heat.splitPanel.tileSides": "タイルからのヒート: {plus} 対 {minus}",
+  "heat.splitPanel.tileGroups": "{column}（グループ）",
+  "heat.splitPanel.textColumn": "{column}（名前）",
+  "heat.splitPanel.tileCounting": "{column} でタイルを数え直しています…",
+  "heat.splitPanel.tileOther": "ここにない値はどちらの側にも入りません。",
+  "heat.splitPanel.tileRangeHint": "両端も範囲に含まれます。どちらの範囲にも入らない値は除かれます。"
 }

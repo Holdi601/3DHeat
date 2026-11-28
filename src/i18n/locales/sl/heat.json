@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Štejejo se vrstice tega časovnega odseka…",
   "heat.timeline.tilesWindow": "Toplota iz ploščic: samo vrstice v tem časovnem odseku",
   "heat.timeline.tilesAll": "Toplota iz ploščic: vse vrstice hkrati",
-  "heat.splitPanel.tileSides": "Toplota iz ploščic: {plus} proti {minus}"
+  "heat.splitPanel.tileSides": "Toplota iz ploščic: {plus} proti {minus}",
+  "heat.splitPanel.tileGroups": "{column} (skupine)",
+  "heat.splitPanel.textColumn": "{column} (imena)",
+  "heat.splitPanel.tileCounting": "Ploščice se znova štejejo po {column}…",
+  "heat.splitPanel.tileOther": "Vrednosti, ki jih tu ni, niso na nobeni strani.",
+  "heat.splitPanel.tileRangeHint": "Oba konca spadata v razpon. Vrednosti zunaj obeh razponov so izpuščene."
 }

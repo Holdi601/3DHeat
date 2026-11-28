@@ -8,8 +8,14 @@
  *
  * A channel's group is the dataset's group of the same label; with tiles alone
  * (no rows loaded) the channel's place in the list is its group id.
+ *
+ * The difference split by another column (a text column's values, a numeric
+ * column's ranges) draws from a pyramid split by that column: each channel
+ * signed as the rows of its value or range are (`columnSplitSigns`), the
+ * other channel's rows on neither side.
  */
 
+import type { SplitRule } from '../../state/types';
 import { TEAM_LIGHTNESS, teamHeatLab } from '../colors';
 import type { ChannelWeights } from './tileFormat';
 
@@ -40,6 +46,56 @@ export interface ChannelRules {
    * squares its kernel for S) - unscaled by the sides' scales.
    */
   rate?: boolean;
+  /**
+   * The difference split by a column the pyramid is split by: each channel's side (+1, -1, 0),
+   * `columnSplitSigns`. Takes the place of the group sides.
+   */
+  columnSigns?: Int8Array | null;
+}
+
+/** What a pyramid's channels split (`PyramidInfo`): the column, and its ranges when numeric. */
+export interface ChannelSplit {
+  names: readonly string[];
+  other?: boolean;
+  splitColumn?: string;
+  splitRanges?: readonly (readonly [number, number])[];
+}
+
+/** A range as the rows' split reads it: ends in order, finite (`filterTables.ts` `normaliseRange`). */
+export function orderedRange(r: readonly [number, number]): [number, number] {
+  const a = Number.isFinite(r[0]) ? r[0] : 0;
+  const b = Number.isFinite(r[1]) ? r[1] : 0;
+  return a <= b ? [a, b] : [b, a];
+}
+
+/**
+ * Each channel's side in a difference split by a column (`SplitRule` categories or range) of a
+ * pyramid split by that column, as the rows' split signs the rows of each value or range (an
+ * unlisted value on neither side); null when the pyramid's channels are not of that split. A
+ * category rule's values are `rule.labels` (heat from tiles alone: the pyramid's names), else
+ * `categories` (the loaded rows' values of the column).
+ */
+export function columnSplitSigns(rule: SplitRule, p: ChannelSplit, categories: readonly string[] | null): Int8Array | null {
+  if (rule.kind === 'teams' || !p.splitColumn || p.splitColumn !== rule.column) return null;
+  const n = p.names.length;
+  const named = p.other ? n - 1 : n;
+  const out = new Int8Array(n);
+  if (rule.kind === 'range') {
+    const r = p.splitRanges ?? [];
+    const pos = orderedRange(rule.positive);
+    const neg = orderedRange(rule.negative);
+    if (r.length !== 2 || named !== 2 || r[0][0] !== pos[0] || r[0][1] !== pos[1] || r[1][0] !== neg[0] || r[1][1] !== neg[1]) return null;
+    out[0] = 1;
+    out[1] = -1;
+    return out;
+  }
+  if (p.splitRanges && p.splitRanges.length > 0) return null;
+  const labels = rule.labels ?? categories;
+  if (!labels) return null;
+  const pos = new Set(rule.positive.map((i) => labels[i]));
+  const neg = new Set(rule.negative.map((i) => labels[i]));
+  for (let c = 0; c < named; c++) out[c] = pos.has(p.names[c]) ? 1 : neg.has(p.names[c]) ? -1 : 0;
+  return out;
 }
 
 /** The other channel's colour in team colours: no hue, the team circle's lightness. */
@@ -48,7 +104,9 @@ const OTHER_LAB: [number, number, number] = [TEAM_LIGHTNESS, 0, 0];
 /** Each channel's side in the difference (+1, -1, 0), unscaled; null when not a difference by group of a split pyramid. */
 export function tileSides(r: ChannelRules): Int8Array | null {
   const n = r.names.length;
-  if (n < 2 || r.mode !== 'heat-difference' || r.splitMode !== 0) return null;
+  if (n < 2 || r.mode !== 'heat-difference') return null;
+  if (r.columnSigns) return r.columnSigns.length === n ? r.columnSigns : null;
+  if (r.splitMode !== 0) return null;
   const w = tileChannelWeights({ ...r, teamColors: false, rate: false, splitScale: [1, 1] });
   return w ? Int8Array.from(w.w, (v) => Math.sign(v)) : null;
 }
@@ -57,6 +115,17 @@ export function tileSides(r: ChannelRules): Int8Array | null {
 export function tileChannelWeights(r: ChannelRules): ChannelWeights | null {
   const n = r.names.length;
   if (n < 2) return null;
+  if (r.mode === 'heat-difference' && r.columnSigns) {
+    const s = r.columnSigns;
+    if (s.length !== n) return null;
+    if (r.rate) {
+      const w = new Float32Array(n * 4);
+      s.forEach((v, c) => w.set([v !== 0 ? 1 : 0, v > 0 ? 1 : 0, v !== 0 ? 1 : 0, 0], c * 4));
+      return { components: 4, w, rate: true, key: `rate:${Array.from(s).join(',')}` };
+    }
+    const w = Float32Array.from(s, (v) => (v > 0 ? r.splitScale[0] : v < 0 ? -r.splitScale[1] : 0));
+    return { components: 1, w, key: `1:${Array.from(w, (v) => v.toPrecision(6)).join(',')}` };
+  }
   const difference = r.mode === 'heat-difference' && r.splitMode === 0;
   if (r.rate && difference) {
     const sides = tileSides(r);

@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Po numërohen rreshtat e kësaj periudhe…",
   "heat.timeline.tilesWindow": "Nxehtësi nga pllaka: vetëm rreshtat e kësaj periudhe",
   "heat.timeline.tilesAll": "Nxehtësi nga pllaka: të gjithë rreshtat njëherësh",
-  "heat.splitPanel.tileSides": "Nxehtësi nga pllaka: {plus} kundër {minus}"
+  "heat.splitPanel.tileSides": "Nxehtësi nga pllaka: {plus} kundër {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupe)",
+  "heat.splitPanel.textColumn": "{column} (emra)",
+  "heat.splitPanel.tileCounting": "Pllakat po numërohen sërish sipas {column}…",
+  "heat.splitPanel.tileOther": "Vlerat që nuk janë këtu nuk janë në asnjë anë.",
+  "heat.splitPanel.tileRangeHint": "Të dy skajet i përkasin intervalit. Vlerat jashtë të dy intervaleve lihen jashtë."
 }

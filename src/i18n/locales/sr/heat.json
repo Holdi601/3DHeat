@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Броје се редови овог одсечка времена…",
   "heat.timeline.tilesWindow": "Топлота из плочица: само редови у овом одсечку времена",
   "heat.timeline.tilesAll": "Топлота из плочица: сви редови одједном",
-  "heat.splitPanel.tileSides": "Топлота из плочица: {plus} против {minus}"
+  "heat.splitPanel.tileSides": "Топлота из плочица: {plus} против {minus}",
+  "heat.splitPanel.tileGroups": "{column} (групе)",
+  "heat.splitPanel.textColumn": "{column} (називи)",
+  "heat.splitPanel.tileCounting": "Плочице се поново броје по {column}…",
+  "heat.splitPanel.tileOther": "Вредности којих овде нема нису ни на једној страни.",
+  "heat.splitPanel.tileRangeHint": "Оба краја припадају опсегу. Вредности ван оба опсега се изостављају."
 }

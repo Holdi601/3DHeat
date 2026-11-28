@@ -249,7 +249,8 @@ export function splitHasTwoSides(rule: SplitRule, ds: Dataset | null): boolean {
   if (!attr) return false;
   if (rule.kind === 'categories') {
     const n = attr.kind === 'category' ? (attr.categories?.length ?? 0) : 0;
-    const valid = (i: number) => i >= 0 && i < n;
+    const labels = rule.labels;
+    const valid = (i: number) => (labels ? i >= 0 && i < labels.length && !!attr.categories?.includes(labels[i]) : i >= 0 && i < n);
     return rule.positive.some(valid) && rule.negative.some(valid);
   }
   return attr.kind === 'number' && attr.max > attr.min;

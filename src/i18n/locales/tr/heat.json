@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Bu zaman aralığının satırları sayılıyor…",
   "heat.timeline.tilesWindow": "Karolardan ısı: yalnızca bu zaman aralığındaki satırlar",
   "heat.timeline.tilesAll": "Karolardan ısı: tüm satırlar bir arada",
-  "heat.splitPanel.tileSides": "Karolardan ısı: {plus} karşı {minus}"
+  "heat.splitPanel.tileSides": "Karolardan ısı: {plus} karşı {minus}",
+  "heat.splitPanel.tileGroups": "{column} (gruplar)",
+  "heat.splitPanel.textColumn": "{column} (adlar)",
+  "heat.splitPanel.tileCounting": "Karolar {column} ile yeniden sayılıyor…",
+  "heat.splitPanel.tileOther": "Burada olmayan değerler hiçbir tarafta değildir.",
+  "heat.splitPanel.tileRangeHint": "İki uç da aralığa dahildir. İki aralığın dışındaki değerler dışarıda kalır."
 }

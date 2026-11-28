@@ -713,6 +713,15 @@ message HeatTileQuery {
   // `ReadHeatTiles` reads its bricks by id (level << 56 | z << 38 | y << 19 | x).
   // Leaf levels 0-4 (0 picks 3). `time` is ignored.
   bool bricks = 15;
+  // With `split`: a numeric column instead, a channel per range (a row goes to the
+  // first range holding its value, ends included) and the other channel for the
+  // rest; `split_values` is then unused. At most 15. Part of the key.
+  repeated SplitRange split_ranges = 16;
+}
+
+message SplitRange {
+  double min = 1;
+  double max = 2;
 }
 
 // A row of `session`, `round` and `team` goes to the channel of `side`; a row of no
@@ -783,6 +792,10 @@ message HeatPyramid {
   double x_max = 33;
   double y_min = 34;
   double y_max = 35;
+  // What the channels split: the column ("" none), and its ranges when it is a
+  // numeric column split by them (else a text column's values: `channel_names`).
+  string split_column = 36;
+  repeated SplitRange split_ranges = 37;
 }
 
 // A session member reads only pyramids shared with it: the host's (`share`)

@@ -88,12 +88,29 @@ pub fn tile_of(id: u64) -> (u32, u32, u32) {
 /// One channel per value of a text column, and one more ("other") for the rows of
 /// any other value or none. No values: the column's most common ones (at most
 /// `SPLIT_NAMED`, in the rows a sample of the row groups keeps), sorted.
-#[derive(Debug, Clone, PartialEq)]
+/// With `ranges`: a numeric column instead, a channel per range (a row in the first
+/// range holding its value, ends included, as the viewer's range split signs it) and
+/// the other channel for the rest (no value, or in none).
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Split {
     pub column: String,
     pub values: Vec<String>,
     /// Teams lined up by their side of the map per match (and round): see `Sides`.
     pub sides: Option<Sides>,
+    /// (lowest, highest) per channel; empty: a text column's values.
+    pub ranges: Vec<(f64, f64)>,
+}
+
+impl Split {
+    /// The channel of a value under `ranges`: the first range holding it, else the other one.
+    pub fn range_channel(&self, v: f64) -> usize {
+        self.ranges.iter().position(|&(lo, hi)| v >= lo && v <= hi).unwrap_or(self.ranges.len())
+    }
+
+    /// A range channel's name: "lowest..highest".
+    pub fn range_name(r: (f64, f64)) -> String {
+        format!("{}..{}", r.0, r.1)
+    }
 }
 
 /// Each match's (or round's) teams by their side of the map, as the viewer lines them
@@ -177,7 +194,8 @@ impl TileQuery {
             .map(|s| {
                 // Lined-up sides: hashed, so the key stays short whatever the matches.
                 let sides = s.sides.as_ref().map(|d| format!("\u{1f}sides:{}", Sha256::digest(d.text().as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>())).unwrap_or_default();
-                format!("{}\u{1f}{}\u{1f}other{sides}", s.column, s.values.join("\u{1e}"))
+                let ranges = if s.ranges.is_empty() { String::new() } else { format!("\u{1f}ranges:{}", s.ranges.iter().map(|&r| Split::range_name(r)).collect::<Vec<_>>().join(",")) };
+                format!("{}\u{1f}{}\u{1f}other{sides}{ranges}", s.column, s.values.join("\u{1e}"))
             })
             .unwrap_or_default();
         format!("heat-tiles-1\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}\u{1d}{}", files.join("\u{1e}"), self.x, self.y, split, self.leaf_level)
@@ -271,6 +289,11 @@ pub struct Meta {
     pub bucket_rows: Vec<u64>,
     #[serde(default)]
     pub main_leaf: u32,
+    /// The split's column ("" none) and its ranges when it splits a numeric column by them.
+    #[serde(default)]
+    pub split_column: String,
+    #[serde(default)]
+    pub split_ranges: Vec<[f64; 2]>,
 }
 
 // ---------------------------------------------------------------- tiles
@@ -490,7 +513,7 @@ impl TileFile {
 pub(crate) fn wants_of(q: &TileQuery, extra: &[Clause]) -> Vec<(String, Want)> {
     let mut w = vec![(q.x.clone(), Want::Number), (q.y.clone(), Want::Number)];
     if let Some(s) = &q.split {
-        w.push((s.column.clone(), Want::Text));
+        w.push((s.column.clone(), if s.ranges.is_empty() { Want::Text } else { Want::Number }));
         if let Some(d) = &s.sides {
             if !d.session.is_empty() {
                 w.push((d.session.clone(), Want::Text));
@@ -609,9 +632,10 @@ pub fn bucket_of(t: f64, t0: f64, width: f64, count: usize) -> usize {
 #[allow(clippy::too_many_arguments)]
 fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &[Clause], frame: &Frame, grid: &[AtomicU32], sign: u32, touched: Option<&[AtomicBits]>, buckets: Option<&BucketBin>) -> Result<u64> {
     let mut specs = vec![Spec { name: q.x.clone(), kind: Kind::F64 }, Spec { name: q.y.clone(), kind: Kind::F64 }];
-    let sides = q.split.as_ref().and_then(|s| s.sides.as_ref());
+    let ranged = q.split.as_ref().filter(|s| !s.ranges.is_empty());
+    let sides = q.split.as_ref().filter(|s| s.ranges.is_empty()).and_then(|s| s.sides.as_ref());
     if let Some(s) = &q.split {
-        specs.push(Spec { name: s.column.clone(), kind: Kind::Dict });
+        specs.push(Spec { name: s.column.clone(), kind: if ranged.is_some() { Kind::F64 } else { Kind::Dict } });
     }
     if let Some(d) = sides {
         if !d.session.is_empty() {
@@ -632,6 +656,12 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
         _ => None,
     };
     let mut bucket_rows = vec![0u64; buckets.map_or(0, |b| b.count)];
+    // A numeric column split by ranges: each row's channel by its value.
+    let range_channels: Option<Vec<i32>> = match (ranged, cols.get(2)) {
+        (Some(s), Some(Out::F64(v))) => Some(v.iter().map(|&x| s.range_channel(x) as i32).collect()),
+        (Some(s), _) => bail!("split column {} not numeric", s.column),
+        _ => None,
+    };
     let channel: Option<(Vec<i32>, &[u32])> = match (&q.split, cols.get(2)) {
         (Some(_), Some(Out::Dict(d))) => {
             let map = d.labels.iter().map(|l| names.iter().position(|v| v == l).unwrap_or(names.len()) as i32).collect();
@@ -656,7 +686,7 @@ fn bin_group(src: &Source, g: usize, q: &TileQuery, names: &[String], clauses: &
         if !(cx >= 0.0 && cy >= 0.0 && cx < n as f64 && cy < n as f64) {
             continue;
         }
-        let c = match (&side_channels, &channel) {
+        let c = match (side_channels.as_ref().or(range_channels.as_ref()), &channel) {
             (Some(per_row), _) => {
                 let c = per_row[i];
                 if c < 0 {
@@ -918,6 +948,7 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
     let names: Vec<String> = match (&q.split, from) {
         (None, _) => Vec::new(),
         (Some(_), Some(m)) => m.channel_names[..m.channel_names.len().saturating_sub(m.other as usize)].to_vec(),
+        (Some(s), None) if !s.ranges.is_empty() => s.ranges.iter().take(SPLIT_NAMED).map(|&r| Split::range_name(r)).collect(),
         (Some(s), None) if s.values.is_empty() => discover(&sources, &order, &s.column, &filter)?,
         (Some(s), None) => s.values.iter().take(SPLIT_NAMED).cloned().collect(),
     };
@@ -951,6 +982,8 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
         channel_names: channel_names.clone(),
         other,
         rows_total,
+        split_column: q.split.as_ref().map(|s| s.column.clone()).unwrap_or_default(),
+        split_ranges: q.split.as_ref().map(|s| s.ranges.iter().take(SPLIT_NAMED).map(|&(a, b)| [a, b]).collect()).unwrap_or_default(),
         ..Default::default()
     };
     meta.groups = all.len() as u64;
@@ -1134,6 +1167,8 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
                 buckets: count as u32,
                 bucket_rows,
                 main_leaf: leaf,
+                split_column: meta.split_column.clone(),
+                split_ranges: meta.split_ranges.clone(),
                 ..Default::default()
             };
             write_pyramid(bdir, &pack, &bm)?;
@@ -1810,7 +1845,7 @@ mod tests {
 
     #[test]
     fn keys_ignore_clause_order() {
-        let q = |f: Vec<Clause>| TileQuery { files: vec!["a.parquet".into()], x: "x".into(), y: "y".into(), filter: f, split: None, leaf_level: 5, time: None };
+        let q = |f: Vec<Clause>| TileQuery { files: vec!["a.parquet".into()], x: "x".into(), y: "y".into(), filter: f, split: None, leaf_level: 5, time: None, ..Default::default() };
         let a = Clause::Range { column: "time".into(), min: Some(1.0), max: None };
         let b = Clause::Set { column: "team".into(), values: vec!["red".into(), "blue".into()] };
         let b2 = Clause::Set { column: "team".into(), values: vec!["blue".into(), "red".into()] };

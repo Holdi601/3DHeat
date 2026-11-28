@@ -28,6 +28,9 @@ export interface PyramidInfo extends PyramidFrame {
   zRange?: [number, number];
   /** The query's time column over the files (first, last), when it named one: the timeline's range. */
   tRange?: [number, number];
+  /** The column the channels split ('' none), and its ranges when a numeric column is split by them. */
+  splitColumn?: string;
+  splitRanges?: [number, number][];
 }
 
 export interface TileBatch {

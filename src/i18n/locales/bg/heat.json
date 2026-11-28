@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Броят се редовете в този отрязък от време…",
   "heat.timeline.tilesWindow": "Топлина от плочки: само редовете в този отрязък от време",
   "heat.timeline.tilesAll": "Топлина от плочки: всички редове наведнъж",
-  "heat.splitPanel.tileSides": "Топлина от плочки: {plus} срещу {minus}"
+  "heat.splitPanel.tileSides": "Топлина от плочки: {plus} срещу {minus}",
+  "heat.splitPanel.tileGroups": "{column} (групи)",
+  "heat.splitPanel.textColumn": "{column} (имена)",
+  "heat.splitPanel.tileCounting": "Плочките се преброяват отново по {column}…",
+  "heat.splitPanel.tileOther": "Стойностите, които ги няма тук, не са на никоя страна.",
+  "heat.splitPanel.tileRangeHint": "Двата края са част от диапазона. Стойностите извън двата диапазона се пропускат."
 }

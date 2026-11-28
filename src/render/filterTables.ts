@@ -297,11 +297,17 @@ export function buildSplitTable(
     if (attr.kind !== 'category' || !attr.categories) return unusableSplit('wrongKind');
     const n = attr.categories.length;
     const sign = reuse && reuse.length === n ? reuse : new Int8Array(n);
+    // Values named by `labels` (a split chosen on heat from tiles): matched to the column's by name.
+    const labels = rule.labels;
+    const byName = (side: number[]) => new Set(side.map((i) => labels![i]));
+    const posNames = labels ? byName(rule.positive) : null;
+    const negNames = labels ? byName(rule.negative) : null;
     const pos = new Set(rule.positive);
     const neg = new Set(rule.negative);
     let any = false;
     for (let i = 0; i < n; i++) {
-      sign[i] = pos.has(i) ? 1 : neg.has(i) ? -1 : 0;
+      const name = attr.categories[i];
+      sign[i] = posNames ? (posNames.has(name) ? 1 : negNames!.has(name) ? -1 : 0) : pos.has(i) ? 1 : neg.has(i) ? -1 : 0;
       if (sign[i] !== 0) any = true;
     }
     // Neither side selected rejects every row. Said so, rather than drawn as the

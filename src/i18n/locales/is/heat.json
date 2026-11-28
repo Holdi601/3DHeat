@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Tel raðir þessa tímabils…",
   "heat.timeline.tilesWindow": "Hiti úr reitum: aðeins raðir þessa tímabils",
   "heat.timeline.tilesAll": "Hiti úr reitum: allar raðir í einu",
-  "heat.splitPanel.tileSides": "Hiti úr reitum: {plus} gegn {minus}"
+  "heat.splitPanel.tileSides": "Hiti úr reitum: {plus} gegn {minus}",
+  "heat.splitPanel.tileGroups": "{column} (hópar)",
+  "heat.splitPanel.textColumn": "{column} (nöfn)",
+  "heat.splitPanel.tileCounting": "Reitirnir eru taldir aftur eftir {column}…",
+  "heat.splitPanel.tileOther": "Gildi sem eru ekki hér eru á hvorugri hlið.",
+  "heat.splitPanel.tileRangeHint": "Báðir endar tilheyra bilinu. Gildi utan beggja bila eru sleppt."
 }

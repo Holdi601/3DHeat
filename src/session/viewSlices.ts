@@ -159,6 +159,8 @@ function readSplit(v: unknown): SplitRule | null {
       column: o.column,
       positive: o.positive as number[],
       negative: o.negative as number[],
+      // The values a split on heat from tiles names (its indices are into them).
+      ...(Array.isArray(o.labels) && o.labels.length <= 64 && o.labels.every((l) => typeof l === 'string' && l.length <= 200) ? { labels: o.labels as string[] } : {}),
     };
   if (o.kind === 'range' && nums(o.positive, 2) && nums(o.negative, 2))
     return {

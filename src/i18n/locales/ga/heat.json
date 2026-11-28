@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Sraitheanna na tréimhse seo á gcomhaireamh…",
   "heat.timeline.tilesWindow": "Teas ó thíleanna: sraitheanna na tréimhse seo amháin",
   "heat.timeline.tilesAll": "Teas ó thíleanna: gach sraith le chéile",
-  "heat.splitPanel.tileSides": "Teas ó thíleanna: {plus} in aghaidh {minus}"
+  "heat.splitPanel.tileSides": "Teas ó thíleanna: {plus} in aghaidh {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grúpaí)",
+  "heat.splitPanel.textColumn": "{column} (ainmneacha)",
+  "heat.splitPanel.tileCounting": "Na tíleanna á gcomhaireamh arís de réir {column}…",
+  "heat.splitPanel.tileOther": "Níl luachanna nach bhfuil anseo ar thaobh ar bith.",
+  "heat.splitPanel.tileRangeHint": "Is cuid den raon an dá cheann. Fágtar amach luachanna nach bhfuil i raon ar bith."
 }

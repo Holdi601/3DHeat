@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Μετρώνται οι γραμμές αυτού του διαστήματος…",
   "heat.timeline.tilesWindow": "Θερμότητα από πλακίδια: μόνο οι γραμμές αυτού του διαστήματος",
   "heat.timeline.tilesAll": "Θερμότητα από πλακίδια: όλες οι γραμμές μαζί",
-  "heat.splitPanel.tileSides": "Θερμότητα από πλακίδια: {plus} έναντι {minus}"
+  "heat.splitPanel.tileSides": "Θερμότητα από πλακίδια: {plus} έναντι {minus}",
+  "heat.splitPanel.tileGroups": "{column} (ομάδες)",
+  "heat.splitPanel.textColumn": "{column} (ονόματα)",
+  "heat.splitPanel.tileCounting": "Τα πλακίδια μετρώνται ξανά κατά {column}…",
+  "heat.splitPanel.tileOther": "Οι τιμές που δεν υπάρχουν εδώ δεν ανήκουν σε καμία πλευρά.",
+  "heat.splitPanel.tileRangeHint": "Και τα δύο άκρα ανήκουν στο εύρος. Οι τιμές εκτός και των δύο ευρών παραλείπονται."
 }

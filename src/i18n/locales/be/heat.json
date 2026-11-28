@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Падлік радкоў за гэты адрэзак часу…",
   "heat.timeline.tilesWindow": "Цяпло з плітак: толькі радкі за гэты адрэзак часу",
   "heat.timeline.tilesAll": "Цяпло з плітак: усе радкі адразу",
-  "heat.splitPanel.tileSides": "Цяпло з плітак: {plus} супраць {minus}"
+  "heat.splitPanel.tileSides": "Цяпло з плітак: {plus} супраць {minus}",
+  "heat.splitPanel.tileGroups": "{column} (групы)",
+  "heat.splitPanel.textColumn": "{column} (назвы)",
+  "heat.splitPanel.tileCounting": "Пліткі пералічваюцца па {column}…",
+  "heat.splitPanel.tileOther": "Значэнні, якіх тут няма, не належаць ніводнаму боку.",
+  "heat.splitPanel.tileRangeHint": "Абодва канцы ўваходзяць у дыяпазон. Значэнні па-за абодвума дыяпазонамі не ўлічваюцца."
 }

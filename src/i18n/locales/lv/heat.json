@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Skaita šī laika posma rindas…",
   "heat.timeline.tilesWindow": "Siltums no flīzēm: tikai šī laika posma rindas",
   "heat.timeline.tilesAll": "Siltums no flīzēm: visas rindas uzreiz",
-  "heat.splitPanel.tileSides": "Siltums no flīzēm: {plus} pret {minus}"
+  "heat.splitPanel.tileSides": "Siltums no flīzēm: {plus} pret {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupas)",
+  "heat.splitPanel.textColumn": "{column} (nosaukumi)",
+  "heat.splitPanel.tileCounting": "Flīzes tiek pārskaitītas pēc {column}…",
+  "heat.splitPanel.tileOther": "Vērtības, kuru šeit nav, nav nevienā pusē.",
+  "heat.splitPanel.tileRangeHint": "Abi gali pieder diapazonam. Vērtības ārpus abiem diapazoniem tiek izlaistas."
 }

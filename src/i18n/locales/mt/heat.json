@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Qed jingħaddu r-ringieli ta' dan il-perjodu…",
   "heat.timeline.tilesWindow": "Sħana minn madum: ir-ringieli ta' dan il-perjodu biss",
   "heat.timeline.tilesAll": "Sħana minn madum: ir-ringieli kollha f'daqqa",
-  "heat.splitPanel.tileSides": "Sħana minn madum: {plus} kontra {minus}"
+  "heat.splitPanel.tileSides": "Sħana minn madum: {plus} kontra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (gruppi)",
+  "heat.splitPanel.textColumn": "{column} (ismijiet)",
+  "heat.splitPanel.tileCounting": "Il-madum qed jerġa’ jingħadd skont {column}…",
+  "heat.splitPanel.tileOther": "Il-valuri li mhumiex hawn mhumiex fl-ebda naħa.",
+  "heat.splitPanel.tileRangeHint": "Iż-żewġ truf huma parti mill-medda. Il-valuri barra ż-żewġ meded jitħallew barra."
 }

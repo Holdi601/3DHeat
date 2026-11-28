@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Підрахунок рядків за цей проміжок часу…",
   "heat.timeline.tilesWindow": "Тепло з плиток: лише рядки за цей проміжок часу",
   "heat.timeline.tilesAll": "Тепло з плиток: усі рядки одразу",
-  "heat.splitPanel.tileSides": "Тепло з плиток: {plus} проти {minus}"
+  "heat.splitPanel.tileSides": "Тепло з плиток: {plus} проти {minus}",
+  "heat.splitPanel.tileGroups": "{column} (групи)",
+  "heat.splitPanel.textColumn": "{column} (назви)",
+  "heat.splitPanel.tileCounting": "Плитки перераховуються за {column}…",
+  "heat.splitPanel.tileOther": "Значення, яких тут немає, не належать до жодної сторони.",
+  "heat.splitPanel.tileRangeHint": "Обидва кінці входять у діапазон. Значення поза обома діапазонами не враховуються."
 }

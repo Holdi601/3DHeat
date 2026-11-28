@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Selle ajavahemiku ridu loendatakse…",
   "heat.timeline.tilesWindow": "Soojus paanidest: ainult selle ajavahemiku read",
   "heat.timeline.tilesAll": "Soojus paanidest: kõik read korraga",
-  "heat.splitPanel.tileSides": "Soojus paanidest: {plus} vastu {minus}"
+  "heat.splitPanel.tileSides": "Soojus paanidest: {plus} vastu {minus}",
+  "heat.splitPanel.tileGroups": "{column} (rühmad)",
+  "heat.splitPanel.textColumn": "{column} (nimed)",
+  "heat.splitPanel.tileCounting": "Paane loetakse uuesti veeru {column} järgi…",
+  "heat.splitPanel.tileOther": "Väärtused, mida siin pole, ei ole kummalgi poolel.",
+  "heat.splitPanel.tileRangeHint": "Mõlemad otsad kuuluvad vahemikku. Väärtused väljaspool mõlemat vahemikku jäetakse välja."
 }

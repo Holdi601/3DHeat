@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Comptant les files d'aquest tram de temps…",
   "heat.timeline.tilesWindow": "Calor des de rajoles: només les files d'aquest tram",
   "heat.timeline.tilesAll": "Calor des de rajoles: totes les files alhora",
-  "heat.splitPanel.tileSides": "Calor des de rajoles: {plus} contra {minus}"
+  "heat.splitPanel.tileSides": "Calor des de rajoles: {plus} contra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grups)",
+  "heat.splitPanel.textColumn": "{column} (noms)",
+  "heat.splitPanel.tileCounting": "Es tornen a comptar les tessel·les per {column}…",
+  "heat.splitPanel.tileOther": "Els valors que no hi són no són a cap costat.",
+  "heat.splitPanel.tileRangeHint": "Els dos extrems formen part de l’interval. Els valors fora dels dos intervals queden fora."
 }

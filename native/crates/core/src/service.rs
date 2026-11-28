@@ -862,7 +862,8 @@ impl Core {
             round_numeric: s.round_numeric,
             map: s.sides.iter().map(|e| ((e.session.clone(), e.round.clone(), e.team.clone()), e.side.clone())).collect(),
         });
-        let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides });
+        let ranges: Vec<(f64, f64)> = q.split_ranges.iter().take(crate::tiles::SPLIT_NAMED).map(|r| (r.min, r.max)).collect();
+        let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides, ranges });
         if q.bricks {
             let tiles = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None };
             let query = crate::bricks::BrickQuery { tiles, z: q.z };
@@ -884,7 +885,7 @@ impl Core {
         // The timeline's range: the time column's span, the same way.
         let t = if q.time.is_empty() { None } else { crate::tiles::column_span(&files, &q.time) };
         let time = (!q.time.is_empty()).then(|| q.time.clone());
-        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time };
+        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time, ..Default::default() };
         let store = self.tile_store()?;
         // The owner's previous timeline window, still building: stopped, so this one starts now.
         if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
@@ -991,6 +992,8 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f
         total_ms: m.total_ms,
         error: st.error,
         cached: st.cached,
+        split_column: m.split_column,
+        split_ranges: m.split_ranges.iter().map(|r| v1::SplitRange { min: r[0], max: r[1] }).collect(),
         ..Default::default()
     })
 }

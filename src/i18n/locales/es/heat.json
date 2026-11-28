@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Contando las filas de este tramo de tiempo…",
   "heat.timeline.tilesWindow": "Calor desde teselas: solo las filas de este tramo de tiempo",
   "heat.timeline.tilesAll": "Calor desde teselas: todas las filas a la vez",
-  "heat.splitPanel.tileSides": "Calor desde teselas: {plus} contra {minus}"
+  "heat.splitPanel.tileSides": "Calor desde teselas: {plus} contra {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupos)",
+  "heat.splitPanel.textColumn": "{column} (nombres)",
+  "heat.splitPanel.tileCounting": "Volviendo a contar las teselas por {column}…",
+  "heat.splitPanel.tileOther": "Los valores que no aparecen aquí no están en ningún lado.",
+  "heat.splitPanel.tileRangeHint": "Ambos extremos forman parte del rango. Los valores fuera de ambos rangos se omiten."
 }

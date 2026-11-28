@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "正在统计这段时间的行…",
   "heat.timeline.tilesWindow": "来自瓦片的热度：只有这段时间内的行",
   "heat.timeline.tilesAll": "来自瓦片的热度：所有行一次显示",
-  "heat.splitPanel.tileSides": "来自瓦片的热度：{plus} 对 {minus}"
+  "heat.splitPanel.tileSides": "来自瓦片的热度：{plus} 对 {minus}",
+  "heat.splitPanel.tileGroups": "{column}（分组）",
+  "heat.splitPanel.textColumn": "{column}（名称）",
+  "heat.splitPanel.tileCounting": "正在按 {column} 重新统计瓦片…",
+  "heat.splitPanel.tileOther": "这里没有列出的值不属于任何一边。",
+  "heat.splitPanel.tileRangeHint": "两端都包含在范围内。不在任何范围内的值会被排除。"
 }

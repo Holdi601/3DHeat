@@ -860,5 +860,10 @@
   "heat.timeline.tilesCounting": "Räknar raderna i detta tidsavsnitt…",
   "heat.timeline.tilesWindow": "Värme från rutor: bara raderna i detta tidsavsnitt",
   "heat.timeline.tilesAll": "Värme från rutor: alla rader på en gång",
-  "heat.splitPanel.tileSides": "Värme från rutor: {plus} mot {minus}"
+  "heat.splitPanel.tileSides": "Värme från rutor: {plus} mot {minus}",
+  "heat.splitPanel.tileGroups": "{column} (grupper)",
+  "heat.splitPanel.textColumn": "{column} (namn)",
+  "heat.splitPanel.tileCounting": "Rutorna räknas om efter {column}…",
+  "heat.splitPanel.tileOther": "Värden som inte står här hör inte till någon sida.",
+  "heat.splitPanel.tileRangeHint": "Båda ändarna hör till intervallet. Värden utanför båda intervallen utelämnas."
 }
