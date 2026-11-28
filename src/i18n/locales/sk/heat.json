@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} až {to} z {span}",
   "heat.timeline.tilesCounting": "Počítajú sa riadky tohto úseku času…",
   "heat.timeline.tilesWindow": "Teplo z dlaždíc: len riadky v tomto úseku času",
-  "heat.timeline.tilesAll": "Teplo z dlaždíc: všetky riadky naraz"
+  "heat.timeline.tilesAll": "Teplo z dlaždíc: všetky riadky naraz",
+  "heat.splitPanel.tileSides": "Teplo z dlaždíc: {plus} proti {minus}"
 }

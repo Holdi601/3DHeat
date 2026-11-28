@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} - {to} din {span}",
   "heat.timeline.tilesCounting": "Se numără rândurile acestui interval…",
   "heat.timeline.tilesWindow": "Căldură din plăci: doar rândurile din acest interval",
-  "heat.timeline.tilesAll": "Căldură din plăci: toate rândurile deodată"
+  "heat.timeline.tilesAll": "Căldură din plăci: toate rândurile deodată",
+  "heat.splitPanel.tileSides": "Căldură din plăci: {plus} contra {minus}"
 }

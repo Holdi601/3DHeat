@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{span} のうち {from} 〜 {to}",
   "heat.timeline.tilesCounting": "この時間の範囲の行を数えています…",
   "heat.timeline.tilesWindow": "タイルからのヒート: この時間の範囲の行だけ",
-  "heat.timeline.tilesAll": "タイルからのヒート: すべての行を一度に"
+  "heat.timeline.tilesAll": "タイルからのヒート: すべての行を一度に",
+  "heat.splitPanel.tileSides": "タイルからのヒート: {plus} 対 {minus}"
 }

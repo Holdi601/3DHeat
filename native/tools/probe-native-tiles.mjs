@@ -5,7 +5,7 @@
  * with the web engine and once with the native viewport (Settings > Native viewport):
  *
  *   node native/tools/probe-native-tiles.mjs --dir <rowceiling folder> [--files 45]
- *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347] [--window]
+ *        [--backends webgpu,native] [--out <folder>] [--seconds 8] [--port 9347] [--window] [--rate]
  *
  * Reports per backend: the status line's text, time to the first tile and to the whole
  * pyramid, whether the legend shows, the picture (captureFrame, the viewport's own for
@@ -210,14 +210,55 @@ async function run(backend) {
       };
       return { page: stats(dts), present: native ? stats(native.intervals) : null, spikes };
     }, secs);
+    const rate = process.argv.includes('--rate') ? await rateRun(page, backend) : null;
     const win = process.argv.includes('--window') ? await windowRun(page, secs, backend) : null;
     const vl = existsSync(vlog) ? readFileSync(vlog, 'utf8').trim() : '';
-    return { backend, win, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
+    return { backend, win, rate, firstMs: firstAt ? firstAt - t0 : null, doneMs: doneAt ? doneAt - t0 : null, state, lit, frames, cap, errors: errors.slice(0, 5), viewportLog: vl.slice(-1500) };
   } finally {
     await browser?.close().catch(() => {});
     app.kill();
     await sleep(2500);
   }
+}
+
+/**
+ * `--rate`: Difference picked (the pyramid asked for again split by group), then "Share of +"
+ * in the split panel (the rate map): the sides the panel names, the picture, its lit share.
+ */
+async function rateRun(page, backend) {
+  const click = (text) =>
+    page.evaluate((text) => {
+      const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === text);
+      b?.click();
+      return !!b;
+    }, text);
+  if (!(await click('Difference'))) return { error: 'no Difference button' };
+  const sides = await page
+    .waitForSelector('[data-testid="tile-split-sides"]', { timeout: 120_000 })
+    .then((e) => e.textContent())
+    .catch(() => null);
+  if (!sides) return { error: 'no tile split panel' };
+  if (!(await click('Share of +'))) return { error: 'no rate toggle' };
+  const state = await page.evaluate(async () => {
+    const eng = globalThis.__3dheat_engine;
+    for (let i = 0; i < 3000; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const src = eng.heatTiles();
+      if (src?.info?.complete && i > 60 && !(eng.renderer.snap?.tilesPending ?? false)) break;
+    }
+    const src = eng.heatTiles();
+    return { channels: src?.info?.channelNames, weights: src?.weights?.key ?? null };
+  });
+  const cap = await page.evaluate(async () => {
+    const c = await globalThis.__3dheat_engine.captureFrame();
+    if (!c) return null;
+    let n = 0;
+    for (let i = 0; i < c.rgba.length; i += 4) if (Math.max(c.rgba[i], c.rgba[i + 1], c.rgba[i + 2]) > 40) n++;
+    return { width: c.width, height: c.height, rgba: Array.from(c.rgba), lit: n / (c.width * c.height) };
+  });
+  if (cap) writeFileSync(join(out, `${backend}-rate.png`), png(cap.width, cap.height, Uint8Array.from(cap.rgba)));
+  await page.screenshot({ path: join(out, `${backend}-rate-page.png`), timeout: 10_000 }).catch(() => {});
+  return { sides, ...state, cap };
 }
 
 /** The timeline's Window clicked, then its end dragged (see the head comment). */
@@ -359,6 +400,8 @@ for (const b of backends) {
   if (fr.spikes?.length) console.log(`  page frames over 25 ms (k = frame of the orbit): ${JSON.stringify(fr.spikes)}`);
   if (r.errors.length) console.log(`  page errors: ${r.errors.join(' | ')}`);
   if (r.viewportLog) console.log(`  viewport log: ${r.viewportLog}`);
+  if (r.rate?.error) console.log(`  rate map: ${r.rate.error}`);
+  else if (r.rate) console.log(`  rate map: "${r.rate.sides}", channels ${JSON.stringify(r.rate.channels)}, weights ${r.rate.weights}, lit ${f1((r.rate.cap?.lit ?? 0) * 100)} %`);
   const w = r.win;
   if (w?.error) console.log(`  window: ${w.error}`);
   else if (w) {
@@ -382,6 +425,19 @@ if (a?.cap && b?.cap && a.cap.width === b.cap.width && a.cap.height === b.cap.he
   }
   const n = a.cap.rgba.length / 4;
   console.log(`pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255 (written to ${out})`);
+}
+const [ra, rb] = [a?.rate?.cap, b?.rate?.cap];
+if (ra && rb && ra.width === rb.width && ra.height === rb.height) {
+  let sum = 0;
+  let off = 0;
+  for (let i = 0; i < ra.rgba.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(ra.rgba[i + c] - rb.rgba[i + c]));
+    sum += d;
+    if (d > 8) off++;
+  }
+  const n = ra.rgba.length / 4;
+  console.log(`rate map pictures ${a.backend} vs ${b.backend}: mean ${(sum / n).toFixed(2)}/255, ${((off / n) * 100).toFixed(2)} % > 8/255`);
 }
 const [wa, wb] = [a?.win?.cap, b?.win?.cap];
 if (wa && wb && wa.width === wb.width && wa.height === wb.height) {

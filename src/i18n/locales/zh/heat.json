@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{span} 中的 {from} 至 {to}",
   "heat.timeline.tilesCounting": "正在统计这段时间的行…",
   "heat.timeline.tilesWindow": "来自瓦片的热度：只有这段时间内的行",
-  "heat.timeline.tilesAll": "来自瓦片的热度：所有行一次显示"
+  "heat.timeline.tilesAll": "来自瓦片的热度：所有行一次显示",
+  "heat.splitPanel.tileSides": "来自瓦片的热度：{plus} 对 {minus}"
 }

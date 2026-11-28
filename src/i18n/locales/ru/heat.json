@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} – {to} из {span}",
   "heat.timeline.tilesCounting": "Подсчёт строк за этот отрезок времени…",
   "heat.timeline.tilesWindow": "Тепло из плиток: только строки за этот отрезок времени",
-  "heat.timeline.tilesAll": "Тепло из плиток: все строки сразу"
+  "heat.timeline.tilesAll": "Тепло из плиток: все строки сразу",
+  "heat.splitPanel.tileSides": "Тепло из плиток: {plus} против {minus}"
 }

@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from}–{to} / {span}",
   "heat.timeline.tilesCounting": "Lasketaan tämän aikavälin rivejä…",
   "heat.timeline.tilesWindow": "Lämpö ruuduista: vain tämän aikavälin rivit",
-  "heat.timeline.tilesAll": "Lämpö ruuduista: kaikki rivit kerralla"
+  "heat.timeline.tilesAll": "Lämpö ruuduista: kaikki rivit kerralla",
+  "heat.splitPanel.tileSides": "Lämpö ruuduista: {plus} vastaan {minus}"
 }

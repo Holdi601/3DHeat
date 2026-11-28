@@ -938,5 +938,6 @@
   "heat.timeline.tilesClock": "{from} to {to} of {span}",
   "heat.timeline.tilesCounting": "Counting the rows of this stretch of time…",
   "heat.timeline.tilesWindow": "Heat from tiles: only the rows in this stretch of time",
-  "heat.timeline.tilesAll": "Heat from tiles: every row at once"
+  "heat.timeline.tilesAll": "Heat from tiles: every row at once",
+  "heat.splitPanel.tileSides": "Heat from tiles: {plus} against {minus}"
 }

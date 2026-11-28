@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{span} 중 {from}~{to}",
   "heat.timeline.tilesCounting": "이 시간 구간의 행을 세는 중…",
   "heat.timeline.tilesWindow": "타일 히트: 이 시간 구간의 행만",
-  "heat.timeline.tilesAll": "타일 히트: 모든 행을 한 번에"
+  "heat.timeline.tilesAll": "타일 히트: 모든 행을 한 번에",
+  "heat.splitPanel.tileSides": "타일 히트: {plus} 대 {minus}"
 }

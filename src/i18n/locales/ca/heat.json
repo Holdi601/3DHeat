@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} a {to} de {span}",
   "heat.timeline.tilesCounting": "Comptant les files d'aquest tram de temps…",
   "heat.timeline.tilesWindow": "Calor des de rajoles: només les files d'aquest tram",
-  "heat.timeline.tilesAll": "Calor des de rajoles: totes les files alhora"
+  "heat.timeline.tilesAll": "Calor des de rajoles: totes les files alhora",
+  "heat.splitPanel.tileSides": "Calor des de rajoles: {plus} contra {minus}"
 }

@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} deri {to} nga {span}",
   "heat.timeline.tilesCounting": "Po numërohen rreshtat e kësaj periudhe…",
   "heat.timeline.tilesWindow": "Nxehtësi nga pllaka: vetëm rreshtat e kësaj periudhe",
-  "heat.timeline.tilesAll": "Nxehtësi nga pllaka: të gjithë rreshtat njëherësh"
+  "heat.timeline.tilesAll": "Nxehtësi nga pllaka: të gjithë rreshtat njëherësh",
+  "heat.splitPanel.tileSides": "Nxehtësi nga pllaka: {plus} kundër {minus}"
 }

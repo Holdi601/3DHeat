@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} do {to} z {span}",
   "heat.timeline.tilesCounting": "Liczenie wierszy z tego odcinka czasu…",
   "heat.timeline.tilesWindow": "Ciepło z kafelków: tylko wiersze z tego odcinka czasu",
-  "heat.timeline.tilesAll": "Ciepło z kafelków: wszystkie wiersze naraz"
+  "heat.timeline.tilesAll": "Ciepło z kafelków: wszystkie wiersze naraz",
+  "heat.splitPanel.tileSides": "Ciepło z kafelków: {plus} przeciw {minus}"
 }

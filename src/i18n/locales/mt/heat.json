@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} sa {to} minn {span}",
   "heat.timeline.tilesCounting": "Qed jingħaddu r-ringieli ta' dan il-perjodu…",
   "heat.timeline.tilesWindow": "Sħana minn madum: ir-ringieli ta' dan il-perjodu biss",
-  "heat.timeline.tilesAll": "Sħana minn madum: ir-ringieli kollha f'daqqa"
+  "heat.timeline.tilesAll": "Sħana minn madum: ir-ringieli kollha f'daqqa",
+  "heat.splitPanel.tileSides": "Sħana minn madum: {plus} kontra {minus}"
 }

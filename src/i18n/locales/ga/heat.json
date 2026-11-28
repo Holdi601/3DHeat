@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} go {to} as {span}",
   "heat.timeline.tilesCounting": "Sraitheanna na tréimhse seo á gcomhaireamh…",
   "heat.timeline.tilesWindow": "Teas ó thíleanna: sraitheanna na tréimhse seo amháin",
-  "heat.timeline.tilesAll": "Teas ó thíleanna: gach sraith le chéile"
+  "heat.timeline.tilesAll": "Teas ó thíleanna: gach sraith le chéile",
+  "heat.splitPanel.tileSides": "Teas ó thíleanna: {plus} in aghaidh {minus}"
 }

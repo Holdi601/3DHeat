@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} - {to} / {span}",
   "heat.timeline.tilesCounting": "Bu zaman aralığının satırları sayılıyor…",
   "heat.timeline.tilesWindow": "Karolardan ısı: yalnızca bu zaman aralığındaki satırlar",
-  "heat.timeline.tilesAll": "Karolardan ısı: tüm satırlar bir arada"
+  "heat.timeline.tilesAll": "Karolardan ısı: tüm satırlar bir arada",
+  "heat.splitPanel.tileSides": "Karolardan ısı: {plus} karşı {minus}"
 }

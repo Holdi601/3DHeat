@@ -35,6 +35,13 @@ pub struct TilesFrame {
     pub tiles: Vec<(u64, [f32; TILE_INST_FLOATS as usize])>,
 }
 
+impl TilesFrame {
+    /// The tiles carry the rate map's sums (the page marks them with a neutral L under 0).
+    pub fn rate(&self) -> bool {
+        self.uniform[13] < 0.0
+    }
+}
+
 /// A tile's texels as a layer takes them.
 enum Texels {
     Heat(Vec<f32>),

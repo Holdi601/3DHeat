@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from}–{to} / {span}",
   "heat.timeline.tilesCounting": "Az időszakasz sorainak számolása…",
   "heat.timeline.tilesWindow": "Hő csempékből: csak ennek az időszakasznak a sorai",
-  "heat.timeline.tilesAll": "Hő csempékből: minden sor egyszerre"
+  "heat.timeline.tilesAll": "Hő csempékből: minden sor egyszerre",
+  "heat.splitPanel.tileSides": "Hő csempékből: {plus} kontra {minus}"
 }

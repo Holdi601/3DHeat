@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} till {to} av {span}",
   "heat.timeline.tilesCounting": "Räknar raderna i detta tidsavsnitt…",
   "heat.timeline.tilesWindow": "Värme från rutor: bara raderna i detta tidsavsnitt",
-  "heat.timeline.tilesAll": "Värme från rutor: alla rader på en gång"
+  "heat.timeline.tilesAll": "Värme från rutor: alla rader på en gång",
+  "heat.splitPanel.tileSides": "Värme från rutor: {plus} mot {minus}"
 }

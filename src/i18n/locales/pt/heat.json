@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} a {to} de {span}",
   "heat.timeline.tilesCounting": "A contar as linhas deste intervalo de tempo…",
   "heat.timeline.tilesWindow": "Calor a partir de mosaicos: só as linhas deste intervalo",
-  "heat.timeline.tilesAll": "Calor a partir de mosaicos: todas as linhas de uma vez"
+  "heat.timeline.tilesAll": "Calor a partir de mosaicos: todas as linhas de uma vez",
+  "heat.splitPanel.tileSides": "Calor a partir de mosaicos: {plus} contra {minus}"
 }

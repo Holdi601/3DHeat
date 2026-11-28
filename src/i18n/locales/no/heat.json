@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} til {to} av {span}",
   "heat.timeline.tilesCounting": "Teller radene i dette tidsrommet…",
   "heat.timeline.tilesWindow": "Varme fra fliser: bare radene i dette tidsrommet",
-  "heat.timeline.tilesAll": "Varme fra fliser: alle rader på én gang"
+  "heat.timeline.tilesAll": "Varme fra fliser: alle rader på én gang",
+  "heat.splitPanel.tileSides": "Varme fra fliser: {plus} mot {minus}"
 }

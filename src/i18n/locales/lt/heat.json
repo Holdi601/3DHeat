@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from}–{to} iš {span}",
   "heat.timeline.tilesCounting": "Skaičiuojamos šio laiko tarpo eilutės…",
   "heat.timeline.tilesWindow": "Šiluma iš plytelių: tik šio laiko tarpo eilutės",
-  "heat.timeline.tilesAll": "Šiluma iš plytelių: visos eilutės iš karto"
+  "heat.timeline.tilesAll": "Šiluma iš plytelių: visos eilutės iš karto",
+  "heat.splitPanel.tileSides": "Šiluma iš plytelių: {plus} prieš {minus}"
 }

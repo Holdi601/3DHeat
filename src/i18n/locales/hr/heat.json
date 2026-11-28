@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} do {to} od {span}",
   "heat.timeline.tilesCounting": "Broje se retci ovog odsječka vremena…",
   "heat.timeline.tilesWindow": "Toplina iz pločica: samo retci u ovom odsječku vremena",
-  "heat.timeline.tilesAll": "Toplina iz pločica: svi retci odjednom"
+  "heat.timeline.tilesAll": "Toplina iz pločica: svi retci odjednom",
+  "heat.splitPanel.tileSides": "Toplina iz pločica: {plus} protiv {minus}"
 }

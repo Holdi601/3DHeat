@@ -868,5 +868,6 @@
   "heat.timeline.tilesClock": "{from} bis {to} von {span}",
   "heat.timeline.tilesCounting": "Die Zeilen dieses Zeitabschnitts werden gezählt…",
   "heat.timeline.tilesWindow": "Heat aus Kacheln: nur die Zeilen in diesem Zeitabschnitt",
-  "heat.timeline.tilesAll": "Heat aus Kacheln: alle Zeilen auf einmal"
+  "heat.timeline.tilesAll": "Heat aus Kacheln: alle Zeilen auf einmal",
+  "heat.splitPanel.tileSides": "Heat aus Kacheln: {plus} gegen {minus}"
 }

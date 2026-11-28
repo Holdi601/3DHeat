@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} έως {to} από {span}",
   "heat.timeline.tilesCounting": "Μετρώνται οι γραμμές αυτού του διαστήματος…",
   "heat.timeline.tilesWindow": "Θερμότητα από πλακίδια: μόνο οι γραμμές αυτού του διαστήματος",
-  "heat.timeline.tilesAll": "Θερμότητα από πλακίδια: όλες οι γραμμές μαζί"
+  "heat.timeline.tilesAll": "Θερμότητα από πλακίδια: όλες οι γραμμές μαζί",
+  "heat.splitPanel.tileSides": "Θερμότητα από πλακίδια: {plus} έναντι {minus}"
 }

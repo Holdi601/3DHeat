@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} tot {to} van {span}",
   "heat.timeline.tilesCounting": "De rijen van dit tijdvak worden geteld…",
   "heat.timeline.tilesWindow": "Hitte uit tegels: alleen de rijen in dit tijdvak",
-  "heat.timeline.tilesAll": "Hitte uit tegels: alle rijen tegelijk"
+  "heat.timeline.tilesAll": "Hitte uit tegels: alle rijen tegelijk",
+  "heat.splitPanel.tileSides": "Hitte uit tegels: {plus} tegen {minus}"
 }

@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} à {to} sur {span}",
   "heat.timeline.tilesCounting": "Comptage des lignes de cette période…",
   "heat.timeline.tilesWindow": "Chaleur depuis des tuiles : seulement les lignes de cette période",
-  "heat.timeline.tilesAll": "Chaleur depuis des tuiles : toutes les lignes à la fois"
+  "heat.timeline.tilesAll": "Chaleur depuis des tuiles : toutes les lignes à la fois",
+  "heat.splitPanel.tileSides": "Chaleur depuis des tuiles : {plus} contre {minus}"
 }

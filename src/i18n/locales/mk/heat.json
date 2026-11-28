@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} до {to} од {span}",
   "heat.timeline.tilesCounting": "Се бројат редовите на овој временски дел…",
   "heat.timeline.tilesWindow": "Топлина од плочки: само редовите во овој временски дел",
-  "heat.timeline.tilesAll": "Топлина од плочки: сите редови одеднаш"
+  "heat.timeline.tilesAll": "Топлина од плочки: сите редови одеднаш",
+  "heat.splitPanel.tileSides": "Топлина од плочки: {plus} против {minus}"
 }

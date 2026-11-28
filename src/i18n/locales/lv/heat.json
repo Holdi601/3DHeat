@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} līdz {to} no {span}",
   "heat.timeline.tilesCounting": "Skaita šī laika posma rindas…",
   "heat.timeline.tilesWindow": "Siltums no flīzēm: tikai šī laika posma rindas",
-  "heat.timeline.tilesAll": "Siltums no flīzēm: visas rindas uzreiz"
+  "heat.timeline.tilesAll": "Siltums no flīzēm: visas rindas uzreiz",
+  "heat.splitPanel.tileSides": "Siltums no flīzēm: {plus} pret {minus}"
 }

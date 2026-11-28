@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} kuni {to} / {span}",
   "heat.timeline.tilesCounting": "Selle ajavahemiku ridu loendatakse…",
   "heat.timeline.tilesWindow": "Soojus paanidest: ainult selle ajavahemiku read",
-  "heat.timeline.tilesAll": "Soojus paanidest: kõik read korraga"
+  "heat.timeline.tilesAll": "Soojus paanidest: kõik read korraga",
+  "heat.splitPanel.tileSides": "Soojus paanidest: {plus} vastu {minus}"
 }

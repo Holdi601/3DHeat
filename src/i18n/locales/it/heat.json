@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} - {to} di {span}",
   "heat.timeline.tilesCounting": "Conteggio delle righe di questo intervallo…",
   "heat.timeline.tilesWindow": "Calore dalle tessere: solo le righe di questo intervallo",
-  "heat.timeline.tilesAll": "Calore dalle tessere: tutte le righe insieme"
+  "heat.timeline.tilesAll": "Calore dalle tessere: tutte le righe insieme",
+  "heat.splitPanel.tileSides": "Calore dalle tessere: {plus} contro {minus}"
 }

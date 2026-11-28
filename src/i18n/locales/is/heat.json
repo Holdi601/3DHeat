@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} til {to} af {span}",
   "heat.timeline.tilesCounting": "Tel raðir þessa tímabils…",
   "heat.timeline.tilesWindow": "Hiti úr reitum: aðeins raðir þessa tímabils",
-  "heat.timeline.tilesAll": "Hiti úr reitum: allar raðir í einu"
+  "heat.timeline.tilesAll": "Hiti úr reitum: allar raðir í einu",
+  "heat.splitPanel.tileSides": "Hiti úr reitum: {plus} gegn {minus}"
 }

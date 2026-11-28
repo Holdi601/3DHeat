@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} – {to} з {span}",
   "heat.timeline.tilesCounting": "Падлік радкоў за гэты адрэзак часу…",
   "heat.timeline.tilesWindow": "Цяпло з плітак: толькі радкі за гэты адрэзак часу",
-  "heat.timeline.tilesAll": "Цяпло з плітак: усе радкі адразу"
+  "heat.timeline.tilesAll": "Цяпло з плітак: усе радкі адразу",
+  "heat.splitPanel.tileSides": "Цяпло з плітак: {plus} супраць {minus}"
 }

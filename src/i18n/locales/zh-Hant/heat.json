@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{span} 中的 {from} 至 {to}",
   "heat.timeline.tilesCounting": "正在統計這段時間的列…",
   "heat.timeline.tilesWindow": "來自圖塊的熱度：只有這段時間內的列",
-  "heat.timeline.tilesAll": "來自圖塊的熱度：所有列一次顯示"
+  "heat.timeline.tilesAll": "來自圖塊的熱度：所有列一次顯示",
+  "heat.splitPanel.tileSides": "來自圖塊的熱度：{plus} 對 {minus}"
 }

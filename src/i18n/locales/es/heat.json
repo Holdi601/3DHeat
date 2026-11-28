@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} a {to} de {span}",
   "heat.timeline.tilesCounting": "Contando las filas de este tramo de tiempo…",
   "heat.timeline.tilesWindow": "Calor desde teselas: solo las filas de este tramo de tiempo",
-  "heat.timeline.tilesAll": "Calor desde teselas: todas las filas a la vez"
+  "heat.timeline.tilesAll": "Calor desde teselas: todas las filas a la vez",
+  "heat.splitPanel.tileSides": "Calor desde teselas: {plus} contra {minus}"
 }

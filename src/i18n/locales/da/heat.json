@@ -859,5 +859,6 @@
   "heat.timeline.tilesClock": "{from} til {to} af {span}",
   "heat.timeline.tilesCounting": "Tæller rækkerne i dette tidsrum…",
   "heat.timeline.tilesWindow": "Varme fra fliser: kun rækkerne i dette tidsrum",
-  "heat.timeline.tilesAll": "Varme fra fliser: alle rækker på én gang"
+  "heat.timeline.tilesAll": "Varme fra fliser: alle rækker på én gang",
+  "heat.splitPanel.tileSides": "Varme fra fliser: {plus} mod {minus}"
 }
