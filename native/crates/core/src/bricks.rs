@@ -499,7 +499,7 @@ fn run_build(q: BrickQuery, key: String, dir: PathBuf, base: Option<(Meta, PathB
     let base_filter = base.as_ref().map(|(m, _)| parse_clauses(&m.filter)).unwrap_or_default();
     let mut wants = wants_of(&q.tiles, &base_filter);
     wants.push((q.z.clone(), Want::Number));
-    let sources = open_sources(&q.tiles.files, &wants, None)?;
+    let sources = open_sources(&q.tiles.files, &q.tiles.members, &wants, None)?;
     let filter = canonical(&q.tiles.filter);
     let rows_total: u64 = sources.iter().map(|s| s.file.rows()).sum();
     let all: Vec<(usize, usize)> = sources.iter().enumerate().flat_map(|(f, s)| (0..s.file.row_groups()).map(move |g| (f, g))).collect();
@@ -1109,7 +1109,7 @@ impl BrickStore {
         let new = canonical(&q.tiles.filter);
         let mut wants = wants_of(&q.tiles, &old);
         wants.push((q.z.clone(), Want::Number));
-        let sources = open_sources(&q.tiles.files, &wants, None).ok()?;
+        let sources = open_sources(&q.tiles.files, &q.tiles.members, &wants, None).ok()?;
         let (mut delta, mut full) = (1usize, 0usize);
         for s in &sources {
             for g in 0..s.file.row_groups() {

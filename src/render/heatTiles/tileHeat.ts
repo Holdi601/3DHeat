@@ -3,7 +3,7 @@
  * the tile source (`source.ts`) and the rest of the app.
  *
  * Two ways in, both automatic where they can be:
- * - files: a pick of Parquet, CSV or ACMI files in the native app whose rows do not fit the
+ * - files: a pick of Parquet, CSV or ACMI files (or a `.3dheat` container's tables) in the native app whose rows do not fit the
  *   memory budget is drawn from the core's tile pyramid of every row instead
  *   (the Source panel also offers it for any such pick);
  * - session: a member follows the heat the host draws from tiles, read by its
@@ -409,7 +409,7 @@ export function tilePlacement(mapping: ColumnMapping, preview: SourcePreview | n
   return { x, y, place: { sx, sz, ground }, vertical: vertical || null, sv };
 }
 
-/** Whether a pick can be drawn from tiles: the native app's core, Parquet, CSV or ACMI files (not a container's members), both horizontal columns. */
+/** Whether a pick can be drawn from tiles: the native app's core, Parquet, CSV or ACMI files (a `.3dheat` container's tables too), both horizontal columns. */
 export function tilesPossible(native: boolean, preview: SourcePreview | null, mapping: ColumnMapping | null): boolean {
   const format = preview?.format;
   return native && (format === 'parquet' || format === 'csv' || format === 'acmi') && !!mapping && !!tilePlacement(mapping, preview);

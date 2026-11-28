@@ -144,7 +144,11 @@ async function run(backend) {
       zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     });
     // `--click-tiles`: a pick that fits is drawn from tiles only when asked (the Source panel's button).
-    if (process.argv.includes('--click-tiles')) await page.click('[data-testid="source-tiles"]', { timeout: 120_000 });
+    // Clicked in the page: the button goes away as the tiles start (a locator's click waits on it and times out).
+    if (process.argv.includes('--click-tiles')) {
+      await page.waitForSelector('[data-testid="source-tiles"]', { timeout: 120_000 });
+      await page.evaluate(() => document.querySelector('[data-testid="source-tiles"]')?.click());
+    }
     const status = () => page.evaluate(() => document.querySelector('[data-testid="tile-heat-status"]')?.textContent ?? null);
     let firstAt = 0;
     let doneAt = 0;

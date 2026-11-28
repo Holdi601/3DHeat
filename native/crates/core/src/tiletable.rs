@@ -8,12 +8,18 @@
 //! Read tables stay cached by file (path, size, modified time) up to a byte
 //! budget, the columns of each added as queries ask for them: a build polled
 //! every few milliseconds, or a time window moved, never reads the file again.
+//!
+//! A `.3dheat` container's tables (members) are read the same way: a CSV / ACMI
+//! member as a table, cached by the container's stamp and the member's name; a
+//! Parquet member in place where it is stored, inflated once and kept (within
+//! the same budget) where it is deflated (`member_bytes`).
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
+use bytes::Bytes;
 
 use crate::filter::{Clause, Test};
 use crate::parquet::{Kind, Out, Spec};
@@ -313,11 +319,47 @@ fn cache_budget() -> u64 {
     (crate::memory::available_bytes() / 4).max(1 << 30)
 }
 
-/// File `path` (CSV or ACMI) as a table of (at least) `wants`, from the cache when it has them;
-/// `stamp` names the file's version (path, size, modified time). `wide`: the number column kept
-/// at full width (the time).
-pub fn open_table(path: &Path, stamp: &str, wants: &[(String, Want)], wide: Option<&str>) -> Result<Arc<TableFile>> {
-    let format = crate::source::format_of(&path.to_string_lossy());
+/// Deflated Parquet members, inflated: by stamp (container's version and member), the bytes and when last used.
+static MEMBERS: Mutex<Option<(HashMap<String, (Bytes, u64)>, u64)>> = Mutex::new(None);
+
+/// Member `member` of the container at `path`, as a reader reads it: a stored one a slice of the
+/// container's mapping, a deflated one inflated once and kept by `stamp` (the least recently used
+/// let go past the tables' budget).
+pub fn member_bytes(path: &Path, member: &str, stamp: &str) -> Result<Bytes> {
+    if let Some((m, clock)) = MEMBERS.lock().unwrap().as_mut() {
+        *clock += 1;
+        let now = *clock;
+        if let Some(e) = m.get_mut(stamp) {
+            e.1 = now;
+            return Ok(e.0.clone());
+        }
+    }
+    let file = crate::source::map(path)?;
+    let c = crate::container::Container::open(&file)?;
+    let e = c.entry(member).ok_or_else(|| anyhow!("{} has no member {member}", path.display()))?;
+    if e.method == 0 {
+        return Ok(file.slice(e.data as usize..(e.data + e.compressed) as usize));
+    }
+    let b = Bytes::from(crate::container::member_bytes(&file, e)?.into_owned());
+    let mut guard = MEMBERS.lock().unwrap();
+    let (m, clock) = guard.get_or_insert_with(|| (HashMap::new(), 0));
+    *clock += 1;
+    m.insert(stamp.to_owned(), (b.clone(), *clock));
+    let budget = cache_budget();
+    let mut total: u64 = m.values().map(|v| v.0.len() as u64).sum();
+    while total > budget && m.len() > 1 {
+        let Some(k) = m.iter().filter(|(k, _)| k.as_str() != stamp).min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()) else { break };
+        total -= m.remove(&k).map_or(0, |v| v.0.len() as u64);
+    }
+    Ok(b)
+}
+
+/// File `path` (CSV or ACMI), or its member `member` when it is a `.3dheat` container, as a table
+/// of (at least) `wants`, from the cache when it has them; `stamp` names the file's version (path,
+/// size, modified time, and the member). `wide`: the number column kept at full width (the time).
+pub fn open_table(path: &Path, member: &str, stamp: &str, wants: &[(String, Want)], wide: Option<&str>) -> Result<Arc<TableFile>> {
+    let name = if member.is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { member.rsplit('/').next().unwrap_or(member).to_owned() };
+    let format = crate::source::format_of(&name);
     // What the cache lacks. No lock is held while a file is read: the readers run on the thread
     // pool, and a pool thread waiting on a lock could be the one the reading waits for.
     let missing: Option<Vec<(String, Want)>> = {
@@ -330,11 +372,11 @@ pub fn open_table(path: &Path, stamp: &str, wants: &[(String, Want)], wide: Opti
         }
     };
     if let Some(missing) = missing {
-        let bytes = crate::source::map(path)?;
+        let bytes = if member.is_empty() { crate::source::map(path)? } else { crate::source::open(path, member)?.bytes };
         let (cols, rows, whole): (HashMap<(String, Want), Arc<Col>>, usize, bool) = match format {
             Format::Acmi => {
                 let text = crate::acmi::acmi_text(&bytes)?;
-                let stem = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let stem = name.clone();
                 let stem = stem.strip_suffix(".zip.acmi").or_else(|| stem.strip_suffix(".txt.acmi")).or_else(|| stem.strip_suffix(".acmi")).unwrap_or(&stem).to_owned();
                 let t = crate::acmi::parse_acmi(&text, &stem);
                 let m = t

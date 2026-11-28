@@ -61,7 +61,7 @@ use crate::filter::Clause;
 use crate::parquet::{Kind, Out, ParquetFile, Spec};
 use crate::source::Format;
 use crate::table::Dict;
-use crate::tiletable::{open_table, TableFile, Want};
+use crate::tiletable::{member_bytes, open_table, TableFile, Want};
 
 pub const TILE: usize = 256;
 pub const MAGIC: &[u8; 4] = b"H3DT";
@@ -162,6 +162,8 @@ pub struct TileQuery {
     pub time: Option<String>,
     /// The vertical column (part of the key): the tiles carry their cells' mean height.
     pub z: Option<String>,
+    /// Per file, the member of a `.3dheat` container it stands for ("" or none: the whole file).
+    pub members: Vec<String>,
 }
 
 pub(crate) fn clause_text(c: &Clause) -> String {
@@ -198,10 +200,24 @@ pub(crate) fn file_stamp(p: &Path) -> String {
     format!("{}\u{1f}{len}\u{1f}{t}", p.display())
 }
 
+/// A file's version, and the member of it read (a `.3dheat` container's table).
+pub(crate) fn member_stamp(p: &Path, member: &str) -> String {
+    if member.is_empty() {
+        file_stamp(p)
+    } else {
+        format!("{}\u{1f}{member}", file_stamp(p))
+    }
+}
+
 impl TileQuery {
+    /// File `i`'s container member ("" the whole file).
+    pub fn member(&self, i: usize) -> &str {
+        self.members.get(i).map(String::as_str).unwrap_or("")
+    }
+
     /// Everything but the filter: queries with equal bases can start from each other.
     pub fn base(&self) -> String {
-        let mut files: Vec<String> = self.files.iter().map(|p| file_stamp(p)).collect();
+        let mut files: Vec<String> = self.files.iter().enumerate().map(|(i, p)| member_stamp(p, self.member(i))).collect();
         files.sort();
         let split = self
             .split
@@ -598,14 +614,25 @@ struct Frame {
 }
 
 /// The files, Parquet as they are, CSV / ACMI as tables of (at least) `wants` (`wide`: the time
-/// column, read at full width).
-pub(crate) fn open_sources(files: &[PathBuf], wants: &[(String, Want)], wide: Option<&str>) -> Result<Vec<Source>> {
+/// column, read at full width). `members[i]`: file `i` is a `.3dheat` container and that member
+/// is read (a stored Parquet table in place, a deflated one inflated once and kept, a CSV / ACMI
+/// one as a table, all through the readers a whole file goes through).
+pub(crate) fn open_sources(files: &[PathBuf], members: &[String], wants: &[(String, Want)], wide: Option<&str>) -> Result<Vec<Source>> {
     files
         .par_iter()
-        .map(|p| {
-            let file = match crate::source::format_of(&p.to_string_lossy()) {
-                Format::Csv | Format::Acmi => TileFile::Table(open_table(p, &file_stamp(p), wants, wide).with_context(|| format!("reading {}", p.display()))?),
-                _ => TileFile::Parquet(ParquetFile::open(crate::source::map(p)?).with_context(|| format!("reading {}", p.display()))?),
+        .enumerate()
+        .map(|(i, p)| {
+            let member = members.get(i).map(String::as_str).unwrap_or("");
+            let what = || if member.is_empty() { p.display().to_string() } else { format!("{member} in {}", p.display()) };
+            let name = if member.is_empty() { p.to_string_lossy().into_owned() } else { member.to_owned() };
+            let stamp = member_stamp(p, member);
+            let file = match crate::source::format_of(&name) {
+                Format::Csv | Format::Acmi => TileFile::Table(open_table(p, member, &stamp, wants, wide).with_context(|| format!("reading {}", what()))?),
+                Format::Container => bail!("{} is a container: its tables are tiled, one by one", what()),
+                Format::Parquet => {
+                    let bytes = if member.is_empty() { crate::source::map(p)? } else { member_bytes(p, member, &stamp)? };
+                    TileFile::Parquet(ParquetFile::open(bytes).with_context(|| format!("reading {}", what()))?)
+                }
             };
             Ok(Source { file })
         })
@@ -633,10 +660,10 @@ fn extent(sources: &[Source], x: &str, y: &str) -> Result<(f64, f64, f64)> {
     Ok((cx - size * 0.5, cy - size * 0.5, size))
 }
 
-/// The lowest and highest value of `column` over the files, from their row groups' statistics
-/// (None when a group has none, or there are no rows).
-pub fn column_span(files: &[PathBuf], column: &str) -> Option<(f64, f64)> {
-    sources_span(&open_sources(files, &[(column.to_owned(), Want::Number)], Some(column)).ok()?, column)
+/// The lowest and highest value of `column` over the files (`members`: as `TileQuery::members`),
+/// from their row groups' statistics (None when a group has none, or there are no rows).
+pub fn column_span(files: &[PathBuf], members: &[String], column: &str) -> Option<(f64, f64)> {
+    sources_span(&open_sources(files, members, &[(column.to_owned(), Want::Number)], Some(column)).ok()?, column)
 }
 
 fn sources_span(sources: &[Source], column: &str) -> Option<(f64, f64)> {
@@ -1122,7 +1149,7 @@ fn run_build(q: TileQuery, key: String, dir: PathBuf, plan: Plan, build: Arc<Bui
     let t0 = Instant::now();
     let Plan { base, buckets_from, buckets_to } = plan;
     let base_filter = base.as_ref().map(|(m, _)| parse_clauses(&m.filter)).unwrap_or_default();
-    let sources = open_sources(&q.files, &wants_of(&q, &base_filter), q.time.as_deref())?;
+    let sources = open_sources(&q.files, &q.members, &wants_of(&q, &base_filter), q.time.as_deref())?;
     let filter = canonical(&q.filter);
     let rows_total: u64 = sources.iter().map(|s| s.file.rows()).sum();
     let all: Vec<(usize, usize)> = sources.iter().enumerate().flat_map(|(f, s)| (0..s.file.row_groups()).map(move |g| (f, g))).collect();
@@ -1934,7 +1961,7 @@ impl TileStore {
         let m = (*best.2).clone();
         drop(entries);
         // Worth it only when the change leaves most groups alone.
-        let sources = open_sources(&q.files, &wants_of(q, &parse_clauses(&m.filter)), q.time.as_deref()).ok()?;
+        let sources = open_sources(&q.files, &q.members, &wants_of(q, &parse_clauses(&m.filter)), q.time.as_deref()).ok()?;
         let old = parse_clauses(&m.filter);
         let new = canonical(&q.filter);
         // Full: every group the new filter may keep. Delta: each touched group read

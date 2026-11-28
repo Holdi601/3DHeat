@@ -471,8 +471,8 @@ export function SourcePanel() {
    * tile pyramid and the view asks for the tiles it shows. Parquet, CSV or
    * ACMI in the native app; on by itself when the rows would not fit (a stride needed).
    */
-  // Not yet of a container's members (the core tiles whole files).
-  const canTile = tilesPossible(inNativeApp(), preview, mapping) && !picked.some((p) => memberOf(p.file)) && !!validation?.ok && !!plan?.ready && !loadActive;
+  // A `.3dheat` container's tables too: the core reads its members (tiletable.rs).
+  const canTile = tilesPossible(inNativeApp(), preview, mapping) && !!validation?.ok && !!plan?.ready && !loadActive;
   const tooManyRows = !!fullFit && (fullFit.verdict === 'too-big' || (fullFit.suggestedStride ?? 1) > 1);
   const showTiles = async () => {
     if (!engine || !mapping) return;

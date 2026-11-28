@@ -654,3 +654,114 @@ fn tiles_carry_their_cells_heights() {
     assert!(decode_tile(&r.tiles[0].1).unwrap().height.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A `.3dheat` container's tables tiled as the same files are: a stored Parquet member (read in
+/// place), a deflated one (inflated once) and a deflated CSV member give the pyramids of the files
+/// themselves; each member its own key; a container named without a member is refused.
+#[test]
+fn container_members_are_tiled() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("heat3d-tiles-members-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data: Vec<Rows> = (0..2).map(|i| rows(i + 51, 4000, i as f64 * 2_000.0)).collect();
+    let mut pq = Vec::new();
+    for (i, r) in data.iter().enumerate() {
+        let p = dir.join(format!("t{i}.parquet"));
+        write(&p, r);
+        pq.push(p);
+    }
+    let mut s = String::from("x,y,time,team\n");
+    for k in 0..data[0].x.len() {
+        s += &format!("{},{},{},{}\n", data[0].x[k], data[0].y[k], data[0].t[k], data[0].team[k]);
+    }
+    let csv = dir.join("t0.csv");
+    std::fs::write(&csv, &s).unwrap();
+    let deflate = |b: &[u8]| {
+        let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(b).unwrap();
+        e.finish().unwrap()
+    };
+    // A ZIP: (name, method, stored bytes, size).
+    let man = br#"{"format":"3dheat","format_version":"1.3","members":[{"name":"a.parquet","role":"table"},{"name":"b.parquet","role":"table"},{"name":"c.csv","role":"table"}]}"#.to_vec();
+    let a = std::fs::read(&pq[0]).unwrap();
+    let b = std::fs::read(&pq[1]).unwrap();
+    let members: Vec<(&str, u16, Vec<u8>, usize)> = vec![("manifest.json", 0, man.clone(), man.len()), ("a.parquet", 0, a.clone(), a.len()), ("b.parquet", 8, deflate(&b), b.len()), ("c.csv", 8, deflate(s.as_bytes()), s.len())];
+    let (mut out, mut cd) = (Vec::new(), Vec::new());
+    for (name, method, data, size) in &members {
+        let off = out.len() as u32;
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        out.extend_from_slice(&[20, 0, 0, 0]);
+        out.extend_from_slice(&method.to_le_bytes());
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(*size as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+        cd.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        cd.extend_from_slice(&[20, 0, 20, 0, 0, 0]);
+        cd.extend_from_slice(&method.to_le_bytes());
+        cd.extend_from_slice(&[0; 8]);
+        cd.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        cd.extend_from_slice(&(*size as u32).to_le_bytes());
+        cd.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        cd.extend_from_slice(&[0; 12]);
+        cd.extend_from_slice(&off.to_le_bytes());
+        cd.extend_from_slice(name.as_bytes());
+    }
+    let cd_off = out.len() as u32;
+    out.extend_from_slice(&cd);
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(cd.len() as u32).to_le_bytes());
+    out.extend_from_slice(&cd_off.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    let box_path = dir.join("match.3dheat");
+    std::fs::write(&box_path, &out).unwrap();
+
+    let store = Arc::new(TileStore::open(dir.join("cache"), 1 << 30).unwrap());
+    let split = Some(Split { column: "team".into(), values: vec!["red".into()], ..Default::default() });
+    let q = |files: Vec<PathBuf>, members: Vec<&str>, filter: Vec<Clause>| TileQuery {
+        files,
+        members: members.into_iter().map(String::from).collect(),
+        x: "x".into(),
+        y: "y".into(),
+        filter,
+        split: split.clone(),
+        leaf_level: 2,
+        time: Some("time".into()),
+        ..Default::default()
+    };
+    let window = vec![Clause::Range { column: "time".into(), min: Some(1_000.0), max: Some(2_600.0) }];
+    for filter in [vec![], window] {
+        let files = wait(&store, &q(pq.clone(), vec![], filter.clone()));
+        let boxed = wait(&store, &q(vec![box_path.clone(), box_path.clone()], vec!["a.parquet", "b.parquet"], filter.clone()));
+        assert_ne!(files.meta.key, boxed.meta.key);
+        assert_eq!((files.meta.rows_counted, files.meta.x0, files.meta.size), (boxed.meta.rows_counted, boxed.meta.x0, boxed.meta.size), "{filter:?}");
+        assert_eq!(leaf_counts(&store, &files.meta.key, 2, 2), leaf_counts(&store, &boxed.meta.key, 2, 2), "{filter:?}");
+        // The CSV member: the CSV file's pyramid.
+        let f = wait(&store, &q(vec![csv.clone()], vec![], filter.clone()));
+        let m = wait(&store, &q(vec![box_path.clone()], vec!["c.csv"], filter.clone()));
+        assert_eq!(f.meta.rows_counted, m.meta.rows_counted);
+        assert_eq!(leaf_counts(&store, &f.meta.key, 2, 2), leaf_counts(&store, &m.meta.key, 2, 2), "csv {filter:?}");
+    }
+    // Each member its own key; the time column's span through the member too.
+    assert_ne!(q(vec![box_path.clone()], vec!["a.parquet"], vec![]).key(), q(vec![box_path.clone()], vec!["b.parquet"], vec![]).key());
+    assert_eq!(heat3d_core::tiles::column_span(&[box_path.clone()], &["b.parquet".into()], "time"), heat3d_core::tiles::column_span(&[pq[1].clone()], &[], "time"));
+    // A container without a member: not a table.
+    let whole = q(vec![box_path.clone()], vec![], vec![]);
+    let st = store.query(whole.clone()).unwrap();
+    let st = if st.error.is_empty() {
+        let b = store.build_of(&whole.key()).unwrap();
+        b.wait();
+        b.status()
+    } else {
+        st
+    };
+    assert!(st.error.contains("container"), "{}", st.error);
+    let _ = std::fs::remove_dir_all(&dir);
+}

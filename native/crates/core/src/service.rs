@@ -832,13 +832,14 @@ impl Core {
             let ds = self.datasets.lock().unwrap();
             refs.extend(ds.get(&q.dataset).ok_or_else(|| anyhow!("unknown dataset {}", q.dataset))?.iter().cloned());
         }
-        let mut files = Vec::new();
+        let (mut files, mut members) = (Vec::new(), Vec::new());
         for (p, member) in refs {
-            // Parquet by its row groups; CSV and ACMI read once whole (tiletable.rs). Not yet: members of a container.
-            if !member.is_empty() || source::format_of(&p.to_string_lossy()) == Format::Container {
-                return Err(Unsupported("heat tiles of a container's members".into()).into());
+            // Parquet by its row groups; CSV and ACMI read once whole (tiletable.rs); a container by its tables.
+            if member.is_empty() && source::format_of(&p.to_string_lossy()) == Format::Container {
+                return Err(Unsupported("heat tiles of a whole container (name one of its tables)".into()).into());
             }
             files.push(p);
+            members.push(member);
         }
         if q.x.is_empty() || q.y.is_empty() {
             bail!("heat tiles need the x and y columns");
@@ -865,7 +866,7 @@ impl Core {
         let ranges: Vec<(f64, f64)> = q.split_ranges.iter().take(crate::tiles::SPLIT_NAMED).map(|r| (r.min, r.max)).collect();
         let split = (!q.split.is_empty()).then(|| crate::tiles::Split { column: q.split.clone(), values: q.split_values.iter().take(crate::tiles::SPLIT_NAMED).cloned().collect(), sides, ranges });
         if q.bricks {
-            let tiles = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None, ..Default::default() };
+            let tiles = crate::tiles::TileQuery { files, members, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time: None, ..Default::default() };
             let query = crate::bricks::BrickQuery { tiles, z: q.z };
             let store = self.brick_store()?;
             if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
@@ -881,11 +882,11 @@ impl Core {
             return Ok(bricks_of(st));
         }
         // The ground under the heat: the vertical column's span (statistics only, no rows read).
-        let z = if q.z.is_empty() { None } else { crate::tiles::column_span(&files, &q.z) };
+        let z = if q.z.is_empty() { None } else { crate::tiles::column_span(&files, &members, &q.z) };
         // The timeline's range: the time column's span, the same way.
-        let t = if q.time.is_empty() { None } else { crate::tiles::column_span(&files, &q.time) };
+        let t = if q.time.is_empty() { None } else { crate::tiles::column_span(&files, &members, &q.time) };
         let time = (!q.time.is_empty()).then(|| q.time.clone());
-        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time, z: (!q.z.is_empty()).then(|| q.z.clone()), ..Default::default() };
+        let query = crate::tiles::TileQuery { files, x: q.x, y: q.y, filter: clauses_of(&q.filter), split, leaf_level: level, time, z: (!q.z.is_empty()).then(|| q.z.clone()), members, ..Default::default() };
         let store = self.tile_store()?;
         // The owner's previous timeline window, still building: stopped, so this one starts now.
         if access.paths && !q.cancel.is_empty() && q.cancel != query.key() {
