@@ -65,6 +65,9 @@ fn main() {
                 "viewport_core_rows",
                 "viewport_heat_tiles",
                 "viewport_times",
+                "pick_folder",
+                "open_viewer",
+                "host_session",
             ])),
     )
     .expect("the app's build manifest");

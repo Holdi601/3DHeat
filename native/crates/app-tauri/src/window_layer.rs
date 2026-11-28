@@ -30,9 +30,19 @@ pub fn options<'a, R: tauri::Runtime, M: tauri::Manager<R>>(b: tauri::WebviewWin
     b
 }
 
-/// Once the window exists: the native viewport, when the page starts one, follows its size.
-/// (On Linux the viewport follows the page's own widget instead: `linux::start`.)
+/// Once the window exists: the native viewport, when the page starts one, follows its size
+/// (on Linux it follows the page's own widget instead: `linux::start`), and goes with the window:
+/// each viewer window has a viewport of its own (`viewport::Viewports`, by label), and a closed
+/// one's GPU device and thread would otherwise stay until the app ends.
 pub fn attach(window: &WebviewWindow) {
+    {
+        let w = window.as_ref().window();
+        window.on_window_event(move |e| {
+            if matches!(e, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
+                crate::viewport::closed(&w);
+            }
+        });
+    }
     #[cfg(not(target_os = "linux"))]
     {
         let w = window.as_ref().window();

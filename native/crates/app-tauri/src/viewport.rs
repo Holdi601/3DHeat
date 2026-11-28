@@ -270,6 +270,17 @@ pub fn viewport_hide(window: WebviewWindow, hidden: bool) {
     with(&window, |v| v.send(Msg::Hide(hidden)));
 }
 
+/// The window closes: its viewport goes (the thread ends, the GPU device and surface are let go),
+/// before the window's handle does. Taken out of the map first, so the other windows' commands do
+/// not wait on the thread's end.
+pub fn closed(window: &tauri::Window) {
+    let vp = window.state::<Viewports>().0.lock().unwrap().remove(window.label());
+    if let Some(vp) = vp {
+        drop(vp);
+        heat3d_viewport::note(&format!("viewport: window {} closed, its viewport let go", window.label()));
+    }
+}
+
 /// The window resized: the surface follows.
 pub fn resized(window: &tauri::Window, w: u32, h: u32) {
     let all = window.state::<Viewports>();
