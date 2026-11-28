@@ -25,7 +25,7 @@ An extractor that is open, or extracting maps, cannot be updated or removed unti
 
 For each installed map extractor the panel shows, per game, how many maps of your install are **new** (not extracted yet), **changed** (the game's files differ from those extracted), **outdated** (extracted by an older version of the extractor) or no longer in the install. **Extract** extracts the new ones, **Extract changed and outdated** the others, and **Choose maps…** lists every map to pick single ones. Maps are extracted one at a time, and the panel follows each: which map, how many of how many, and why one failed. **Stop** ends an extract after the map in progress. The counts are taken again when an extract finishes and when you **Look for updates**.
 
-Behind it the manager runs the extractor's `status --json` (it only reads) and `extract ... --progress-json`, with the levels folder below. Readers of replays only have no maps and show none.
+Behind it the manager runs the extractor's `status --json` (it only reads, except that it records maps the extractor confirms were extracted before it kept a record; see *untracked* below) and `extract ... --progress-json`, with the levels folder below. Readers of replays only have no maps and show none.
 
 Where things go:
 
@@ -111,6 +111,29 @@ the maps and says how many items are new.
 | `content_counts` | `{new, changed, outdated, current, missing}` of the content entries |
 | `items` | `{"install": {kind: n}, "extracted": {kind: n}, "new": {kind: [ids]}, "new_count": n, "gone_count": n}`; `new` lists at most 50 ids per kind, the counts are complete |
 | `build_changed` | `true` when the game's build differs from the one recorded at the last extract |
+
+### Maps extracted before the manifest (untracked)
+
+A map or content entry whose outputs exist but that has no entry in `.heat3d-extract.json` was
+extracted before the manifest existed (or by hand). It is not called outdated just for that:
+
+1. A tool that knows its own outputs answers through `GameSpec.adopt(install, map, out)` with
+   `(extractor_version, "current" | "changed")`, or `None` when it cannot tell (for example from a version
+   stamp the tool wrote into its outputs). `"current"` records the entry in the manifest with that
+   version and the game files as they are now, so from then on it is tracked like any extract; its state
+   is then `current`, or `outdated` when that version is older than the game's `output_version`.
+   **`status` writes the manifest in this case** (only to add adopted entries). `"changed"` reports
+   `changed` and records nothing.
+2. Without a hook, or when it answers `None`: when every existing output is newer than every game file
+   it is made from, the entry is `current` with `"extracted_version": null` and `"untracked": true` in its
+   JSON (not recorded); otherwise it is `outdated`.
+
+Neither `extract --outdated` nor `check-new --auto-extract` replaces an untracked `current` entry, and
+`--auto-extract` never touches existing outputs at all.
+
+A game file whose size and time match the record counts as unchanged without reading it, except when
+its time lies within two seconds of the extract: then its hash decides (a file rewritten in the same
+clock tick keeps its time).
 
 ### The unattended check (`check-new`)
 
