@@ -344,7 +344,9 @@ const HEAT_SETTINGS = [
   { name: 'difference', mode: 'heat-difference', heat: {}, timeline: ALL },
   { name: 'difference, shares', mode: 'heat-difference', heat: { splitShares: true }, timeline: ALL },
   { name: 'teams', mode: 'heat-teams', heat: {}, timeline: ALL },
-  { name: 'lines', mode: 'heat-lines', heat: {}, timeline: ALL },
+  // Line heat is textured like a wedge: thin crossing routes, a pixel or two wide from far away, so a pixel's colour
+  // is the ramp of one route's heat beside another's and not the colour of their mean. Judged on the local mean heat.
+  { name: 'lines', textured: true, mode: 'heat-lines', heat: {}, timeline: ALL },
   // Playback on the walks: on the scattered blob every person jumps hundreds of
   // metres a sample, so a window or a lifetime there changes by the data's own
   // teleporting, not by anything the renderer does.
@@ -355,7 +357,7 @@ const HEAT_SETTINGS = [
   { name: 'paint', mode: 'heat-simple', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, teams', mode: 'heat-teams', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, difference, wedge 90', textured: true, mode: 'heat-difference', heat: { display: 'surface', wedgeOpening: 90, dirSource: 'view' }, timeline: ALL },
-  { name: 'paint, lines', mode: 'heat-lines', heat: { display: 'surface' }, timeline: ALL },
+  { name: 'paint, lines', textured: true, mode: 'heat-lines', heat: { display: 'surface' }, timeline: ALL },
   { name: 'paint, play cumulative', mode: 'heat-simple', heat: { display: 'surface' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60] },
   // The cloud is drawn beside the heat target, which then holds no heat: judged on its colour.
   { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL, cloud: true },
