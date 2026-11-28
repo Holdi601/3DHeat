@@ -8,6 +8,7 @@
 import { useRef } from 'react';
 import { useManeuverLines } from '../../insights/maneuver/lines';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { useReplayStore } from '../../state/replayStore';
 import './maneuvers.css';
 
@@ -36,6 +37,12 @@ export function ManeuverLabels() {
       for (let n = 0; n < tags.length && placed.some((q) => Math.abs(q.x - p.x) * 2 < q.w + w && Math.abs(q.y - y) * 2 < q.h + h); n++) y += h + 2;
       placed.push({ x: p.x, y, w, h, i });
     });
+    if (labelsWanted()) {
+      labelsFrom(
+        'maneuvers',
+        tags.map((l) => ({ p: [l.x, l.y, l.z], t: l.text, g: 'mv-labels', k: 'mv-label', dy: -14 * k, tf: 'translate(-50%, -50%)', st: { '--c': css(l.rgb) } })),
+      );
+    }
     if (pool.current[0] && pool.current[0].parentNode !== host) pool.current = [];
     const nodes = pool.current;
     while (nodes.length < placed.length) {

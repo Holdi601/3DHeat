@@ -31,7 +31,9 @@ export const presenceClock = { v: 0 };
 /** A cheap signature of this viewer's camera, to tell whether anything drawn over the view must move. */
 export function cameraSig(engine: Engine): number[] {
   const p = engine.cameraPose();
-  return [p.position.x, p.position.y, p.position.z, p.forward.x, p.forward.y, p.forward.z, engine.canvas.clientWidth, engine.canvas.clientHeight, useStore.getState().camera.fov, engine.camera.orthoHeight];
+  // The video's picture (Stage 8) places what is drawn over it by its own view: a new one counts too.
+  const video = (engine as unknown as { videoView?: number }).videoView ?? 0;
+  return [p.position.x, p.position.y, p.position.z, p.forward.x, p.forward.y, p.forward.z, engine.canvas.clientWidth, engine.canvas.clientHeight, useStore.getState().camera.fov, engine.camera.orthoHeight, video];
 }
 
 export function sameSig(a: number[] | null, b: number[]): boolean {

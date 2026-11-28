@@ -15,6 +15,7 @@ import { pickHeatLabels, visibleCells, type HeatLabel } from '../../render/heatS
 import { useInspectStore } from '../../state/inspectStore';
 import { useStore } from '../../state/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import './heatInspect.css';
 
 /** How often the field and the camera are looked at, ms. */
@@ -86,6 +87,12 @@ export function HeatLabels() {
     const H = engine.canvas.clientHeight;
     const d = useStore.getState().dataset;
     const name = (g: number) => String(d?.teamLabels[g] ?? g);
+    if (labelsWanted()) {
+      labelsFrom(
+        'heat',
+        list.map((l) => ({ p: [l.x, l.y, l.z], t: labelText(l, name, signed.current), g: 'heat-labels', k: `heat-label ${l.side > 0 ? 'hot' : 'cold'}${l.rank === 1 ? ' top' : ''}`, tf: 'translate(-50%, -130%)' })),
+      );
+    }
     if (nodes.current[0] && nodes.current[0].parentNode !== host) nodes.current = [];
     const pool = nodes.current;
     while (pool.length < list.length) {

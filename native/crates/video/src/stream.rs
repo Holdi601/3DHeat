@@ -194,6 +194,9 @@ pub struct Peer {
     cam_budget: f32,
     cam_at: Instant,
     dead: bool,
+    /// The labels' version it was sent last, and when.
+    labels_sent: u64,
+    labels_at: Instant,
 }
 
 const VIEWPORT_OFF: &str = "the host's native viewport is not running (Settings > Native viewport)";
@@ -234,7 +237,7 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
     let stop = Arc::new(AtomicBool::new(false));
     let renewed = Arc::new(Mutex::new(Instant::now()));
     let now = Instant::now();
-    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: None, cam_budget: 120.0, cam_at: now, dead: false };
+    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: None, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now };
     {
         // Under the groups' lock: a stream closing for want of members takes no new one.
         let _g = host.groups.lock();
@@ -442,6 +445,7 @@ impl Group {
             if let Some(f) = f {
                 self.send(f)?;
             }
+            self.send_labels();
             let mut next = now + Duration::from_millis(100);
             for i in 0..self.peers.len() {
                 loop {
@@ -486,6 +490,27 @@ impl Group {
                 // A port a member closed (Windows tells with an ICMP reset): the link may still recover.
                 Err(e) if e.kind() == ErrorKind::ConnectionReset => {}
                 Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// The host page's labels to each member whose channel is open: when they changed, and again
+    /// every two seconds (the channel drops what it cannot deliver at once).
+    fn send_labels(&mut self) {
+        let Some(host) = self.host.upgrade() else { return };
+        let (version, json) = host.labels();
+        if version == 0 {
+            return;
+        }
+        for p in self.peers.iter_mut() {
+            if p.labels_sent == version && p.labels_at.elapsed() < Duration::from_secs(2) {
+                continue;
+            }
+            if let Some(mut c) = p.chan.and_then(|c| p.rtc.channel(c)) {
+                if c.write(false, json.as_bytes()).is_ok() {
+                    p.labels_sent = version;
+                    p.labels_at = Instant::now();
+                }
             }
         }
     }
@@ -602,8 +627,10 @@ impl Group {
             keys += e.key as u64;
         }
         // The frame announced: the page matches it by its RTP time and measures camera-to-picture.
+        // With the camera the picture was drawn with: the page places labels and marks over it by it.
+        let m: Vec<String> = f.view_proj.iter().map(|x| if x.is_finite() { format!("{x:.6e}") } else { "0".into() }).collect();
         let msg = format!(
-            "{{\"t\":{},\"s\":{},\"c\":{},\"r\":{:.2},\"e\":{:.2},\"b\":{},\"k\":{},\"f\":{}}}",
+            "{{\"t\":{},\"s\":{},\"c\":{},\"r\":{:.2},\"e\":{:.2},\"b\":{},\"k\":{},\"f\":{},\"m\":[{}]}}",
             since.as_micros() as u64 * 9 / 100 % (1u64 << 32),
             f.seq,
             f.sent_ms,
@@ -611,7 +638,8 @@ impl Group {
             encode_ms,
             bytes,
             self.kbps,
-            self.fps
+            self.fps,
+            m.join(",")
         );
         for p in self.peers.iter_mut() {
             let (Some(mid), Some(pt)) = (p.mid, p.pt) else { continue };

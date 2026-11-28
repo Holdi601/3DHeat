@@ -28,6 +28,8 @@ import { restoreSession } from '../../session/sessionOpen';
 import { urlIntent } from './sessionUrl';
 import { registerRoomDoc } from '../../session/room';
 import { RoomPrompts } from './RoomPrompts';
+import { VideoLabels } from './VideoLabels';
+import { startLabelSender } from '../../session/videoLabels';
 import { useVideoAuto } from './VideoSection';
 import './session.css';
 
@@ -656,6 +658,8 @@ export function SessionLayer() {
   const looks = useSessionStore((s) => s.looks);
   const state = useSessionStore((s) => s.state);
   const role = useSessionStore((s) => s.role);
+  // The app's own window with the native viewport: its labels go to the members watching as video.
+  useEffect(() => (engine?.live.backend === 'native' ? startLabelSender() : undefined), [engine]);
   // Video mode by itself when this device cannot draw the session's data (Stage 8).
   useVideoAuto(engine);
 
@@ -737,6 +741,7 @@ export function SessionLayer() {
         ))}
       </div>
       <SessionPanel />
+      <VideoLabels />
       <RoomPrompts />
       <Notices />
     </>

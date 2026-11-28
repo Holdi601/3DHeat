@@ -30,6 +30,8 @@ pub struct Frame {
     /// When drawing started, and the draw + conversion + read-back time.
     pub drawn: Instant,
     pub render_ms: f32,
+    /// The view-projection it was drawn with (world to clip, column-major), announced with it.
+    pub view_proj: [f32; 16],
 }
 
 pub type FrameSink = Arc<dyn Fn(Frame) + Send + Sync>;
@@ -103,7 +105,12 @@ pub struct VideoHost {
     pub(crate) next_id: Mutex<u64>,
     /// Software encoders running (each costs the processor).
     pub(crate) software: AtomicUsize,
+    /// The host page's labels anchored in the world (`set_labels`): a version and the message.
+    pub(crate) labels: Mutex<(u64, Arc<String>)>,
 }
+
+/// The labels' message at most, bytes (one data-channel message).
+pub const LABELS_MAX: usize = 60 * 1024;
 
 /// The process's video host: the app sets its source, the server mounts its router.
 pub fn host() -> Arc<VideoHost> {
@@ -149,7 +156,33 @@ impl VideoHost {
             groups: Mutex::new(HashMap::new()),
             next_id: Mutex::new(1),
             software: AtomicUsize::new(0),
+            labels: Mutex::new((0, Arc::new(String::new()))),
         }
+    }
+
+    /// The host page's labels anchored in the world (JSON, `{"labels":[...]}`), for every stream to
+    /// send to its members, whose pages draw them over the picture with the frame's own camera.
+    /// Refused past `LABELS_MAX` or when not JSON of that shape.
+    pub fn set_labels(&self, json: String) -> Result<(), String> {
+        if json.len() > LABELS_MAX {
+            return Err(format!("labels: {} bytes, at most {LABELS_MAX}", json.len()));
+        }
+        let ok = serde_json::from_str::<serde_json::Value>(&json).ok().is_some_and(|v| v.get("labels").is_some_and(|l| l.is_array()));
+        if !ok {
+            return Err("labels: not {\"labels\":[...]}".into());
+        }
+        let mut l = self.labels.lock();
+        if *l.1 != json {
+            l.0 += 1;
+            l.1 = Arc::new(json);
+        }
+        Ok(())
+    }
+
+    /// The labels' version and message.
+    pub fn labels(&self) -> (u64, Arc<String>) {
+        let l = self.labels.lock();
+        (l.0, l.1.clone())
     }
 
     pub fn set_source(&self, s: Option<Arc<dyn FrameSource>>) {

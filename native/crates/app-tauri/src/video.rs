@@ -28,9 +28,16 @@ impl AppVideo {
     }
 }
 
+/// The host page's labels anchored in the world (`{"labels":[...]}`), for the members watching as
+/// video: each stream sends them to its members, whose pages draw them over the picture.
+#[tauri::command]
+pub fn video_labels(json: String) -> Result<(), String> {
+    heat3d_video::host().set_labels(json)
+}
+
 impl FrameSource for AppVideo {
     fn open(&self, id: u64, view: ViewParams, fps: u32, sink: FrameSink) -> Result<(), String> {
-        let s: VideoSink = Arc::new(move |f: VideoFrame| sink(Frame { width: f.width, height: f.height, nv12: f.nv12, seq: f.seq, sent_ms: f.sent_ms, drawn: f.drawn, render_ms: f.render_ms }));
+        let s: VideoSink = Arc::new(move |f: VideoFrame| sink(Frame { width: f.width, height: f.height, nv12: f.nv12, seq: f.seq, sent_ms: f.sent_ms, drawn: f.drawn, render_ms: f.render_ms, view_proj: f.view_proj }));
         self.with(|v| v.send(Msg::VideoOpen { id, cam: camera(&view), seq: view.seq, sent_ms: view.sent_ms, fps, sink: s }))
             .ok_or_else(|| "the host's native viewport is not running (Settings > Native viewport)".to_owned())
     }

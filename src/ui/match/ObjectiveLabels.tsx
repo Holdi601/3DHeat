@@ -5,6 +5,7 @@ import { useReplayStore } from '../../state/replayStore';
 import { t } from '../../i18n';
 import type { ObjectiveLabel } from '../../render/objectives';
 import './objectives.css';
+import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 
 /** Pixels kept between two labels. */
 const GAP = 3;
@@ -64,6 +65,21 @@ export function ObjectiveLabels() {
       const hit = placed.some((q) => Math.abs(q.x - p.x) * 2 < q.w + w + GAP * 2 && Math.abs(q.y - y) * 2 < q.h + h + GAP * 2);
       if (hit) continue;
       placed.push({ x: p.x, y, w, h, l, s });
+    }
+    if (labelsWanted()) {
+      // For members watching as video: the same words, anchored where they are in the world.
+      const k = useReplayStore.getState().labelScale;
+      labelsFrom(
+        'objectives',
+        placed.map((q) => {
+          const st: Record<string, string> = { '--c': css(q.l.rgb) };
+          if (q.l.kind === 'zone') {
+            st['--f'] = (q.l.progress ?? 0).toFixed(3);
+            st['--p'] = q.l.by ? css(q.l.by) : 'transparent';
+          }
+          return { p: [q.l.x, q.l.y, q.l.z], t: q.s, g: 'objective-labels', k: `objective-label ${q.l.kind}`, dy: q.l.kind === 'zone' ? 0 : -12 * k, tf: 'translate(-50%, -50%)', st };
+        }),
+      );
     }
     if (pool.current[0] && pool.current[0].parentNode !== host) pool.current = [];
     const nodes = pool.current;

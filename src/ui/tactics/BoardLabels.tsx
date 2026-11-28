@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { momentOf, usePlanStore } from '../../state/planStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { CATALOG } from '../../figures/catalog';
 import { posesAt, shown as shownOn, type PlanNote } from '../../tactics/plan';
 import { noteShown, templateOf } from '../../tactics/scene';
@@ -53,19 +54,26 @@ export function BoardLabels() {
     const out = shown.current;
     out.length = labels.length;
     let n = 0;
+    const said: import('../../session/videoLabels').WorldLabel[] = [];
     labels.forEach((l, i) => {
       let p: { x: number; y: number } | null = null;
+      let world: [number, number, number] | null = null;
       if (l.figure) {
         const pose = poses.get(l.figure);
         const kind = kinds.get(l.figure);
         const t = kind ? templateOf(kind) : null;
-        if (pose && t) p = engine.project(pose.x, pose.y + t.max[1] * scale + 0.4, pose.z);
-      } else if (l.note && noteShown(l.note, { step: at.step, time })) p = engine.project(l.note.at.x, l.note.at.y + 2.5, l.note.at.z);
+        if (pose && t) world = [pose.x, pose.y + t.max[1] * scale + 0.4, pose.z];
+      } else if (l.note && noteShown(l.note, { step: at.step, time })) world = [l.note.at.x, l.note.at.y + 2.5, l.note.at.z];
+      if (world) {
+        p = engine.project(world[0], world[1], world[2]);
+        said.push({ p: world, t: l.text, g: 'race-labels', k: `race-label ${l.note ? 'stat board-note' : 'corner'}`, tf: 'translate(-50%, -100%)' });
+      }
       // Off screen, or past the most a view can read: hidden.
       const on = !!p && p.x > -50 && p.y > -20 && p.x < w + 50 && p.y < h + 40 && (n < LABEL_CAP || !l.figure);
       if (on && l.figure) n++;
       out[i] = on ? `translate(${p!.x.toFixed(1)}px, ${p!.y.toFixed(1)}px) translate(-50%, -100%)` : null;
     });
+    if (labelsWanted()) labelsFrom('board', said);
     labels.forEach((l, i) => {
       const el = nodes.current.get(l.key);
       if (!el) return;

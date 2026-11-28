@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore, type Scope } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { axesOfTrack, bodyDirection, locksAt } from '../../render/tactical';
 import { unitsOf } from './units';
 import { unitCategory } from './objectType';
@@ -80,7 +81,14 @@ export function TacticalLabels() {
       if (s === 'selected') return selected.has(person) || (!!u && u.key === r.selected);
       return !!u && unitCategory(dataset, u) === s;
     };
-    const texts: { x: number; y: number; s: string; cls: string }[] = [];
+    const texts: { x: number; y: number; s: string; cls: string; w: [number, number, number] }[] = [];
+    // The lines for members watching as video, anchored in the world (`videoLabels.ts`).
+    const said: WorldLabel[] = [];
+    const wanted = labelsWanted();
+    const lineOf = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, soft: boolean) => {
+      if (wanted) said.push({ p: [a.x, a.y, a.z], q: [b.x, b.y, b.z], t: '', g: '', k: '', st: soft ? { stroke: '#ffb347', width: '1', dash: '2 4' } : { stroke: '#ffb347', width: '1.5' } });
+    };
+    const mid = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): [number, number, number] => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2];
     const project = (p: { x: number; y: number; z: number }) => engine.project(p.x, p.y, p.z);
     const visible = (p: { x: number; y: number } | null): p is { x: number; y: number } => !!p && p.x > -20 && p.y > -20 && p.x < W + 20 && p.y < H + 20;
     const range = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / k;
@@ -95,16 +103,18 @@ export function TacticalLabels() {
           for (const p of lock.persons) {
             const q = pos.get(p);
             if (!q) continue;
-            const at = project({ x: tr.x + (q.x - tr.x) * 0.62, y: tr.y + (q.y - tr.y) * 0.62, z: tr.z + (q.z - tr.z) * 0.62 });
+            const w = { x: tr.x + (q.x - tr.x) * 0.62, y: tr.y + (q.y - tr.y) * 0.62, z: tr.z + (q.z - tr.z) * 0.62 };
+            const at = project(w);
             if (!visible(at)) continue;
-            texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: unitOf(p)?.name ?? '?', range: formatValue('distance', range(tr, q), unitPrefs()) }), cls: 'replay-lock' });
+            texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: unitOf(p)?.name ?? '?', range: formatValue('distance', range(tr, q), unitPrefs()) }), cls: 'replay-lock', w: [w.x, w.y, w.z] });
           }
         } else if (lock.range > 0) {
           // Locked along angles only: the range at the line's end.
           const dir = bodyDirection(axesOfTrack(tr), lock.az, lock.el);
           const L = lock.range * k;
-          const at = project({ x: tr.x + dir[0] * L, y: tr.y + dir[1] * L, z: tr.z + dir[2] * L });
-          if (visible(at)) texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: '—', range: formatValue('distance', lock.range, unitPrefs()) }), cls: 'replay-lock' });
+          const w = { x: tr.x + dir[0] * L, y: tr.y + dir[1] * L, z: tr.z + dir[2] * L };
+          const at = project(w);
+          if (visible(at)) texts.push({ x: at.x, y: at.y, s: t('replay.aids.lockLabel', { name: '—', range: formatValue('distance', lock.range, unitPrefs()) }), cls: 'replay-lock', w: [w.x, w.y, w.z] });
         }
       }
     }
@@ -135,16 +145,18 @@ export function TacticalLabels() {
         const seg = `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
         if (phase === 'fight') d += seg;
         else dSoft += seg;
-        const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
-        if (!visible(mid)) continue;
+        lineOf(a, b, phase !== 'fight');
+        const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+        if (!visible(m2)) continue;
         const [, end] = exchangeSpan(x, aids.engageBefore, aids.engageAfter);
         // Past the last contact and cut short by one side leaving: say why.
         const cut = phase === 'tail' && x.reason !== 'contact' && x.hardEnd <= x.t1 + aids.engageAfter && end - now < 3;
         texts.push({
-          x: mid.x,
-          y: mid.y,
+          x: m2.x,
+          y: m2.y,
           s: cut ? t(`analysis.engage.end.${x.reason}`, { name: unitOf(x.by)?.name ?? '?' }) : formatValue('distance', range(a, b), unitPrefs()),
           cls: cut ? 'replay-engage end' : 'replay-engage',
+          w: mid(a, b),
         });
       }
     }
@@ -175,12 +187,17 @@ export function TacticalLabels() {
         const pb = project(b);
         if (!pa || !pb) continue;
         dSoft += `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
-        const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
-        if (visible(mid)) texts.push({ x: mid.x, y: mid.y, s: formatValue('distance', dist, unitPrefs()), cls: 'replay-engage' });
+        lineOf(a, b, true);
+        const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+        if (visible(m2)) texts.push({ x: m2.x, y: m2.y, s: formatValue('distance', dist, unitPrefs()), cls: 'replay-engage', w: mid(a, b) });
       }
     }
     lines.current?.setAttribute('d', d);
     soft.current?.setAttribute('d', dSoft);
+    if (wanted) {
+      for (const tx of texts) said.push({ p: tx.w, t: tx.s, g: 'replay-tactical', k: tx.cls, tf: 'translate(-50%, -50%)' });
+      labelsFrom('tactical', said);
+    }
 
     // ---- the words, from a pool
     if (pool.current[0] && pool.current[0].parentNode !== host) pool.current = [];

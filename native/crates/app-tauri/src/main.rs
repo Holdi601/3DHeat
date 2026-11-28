@@ -191,6 +191,7 @@ fn main() {
             viewport::viewport_level,
             viewport::viewport_hide,
             viewport::viewport_capture,
+            video::video_labels,
             viewport::viewport_read_heat,
             viewport::viewport_probe,
             viewport::viewport_snapshot,

@@ -24,6 +24,7 @@ import type { Engine } from '../render/engine';
 import { session } from './client';
 import { useSessionStore } from './store';
 import { applyPose, presence } from './presence';
+import { parseLabels, useVideoLabels } from './videoLabels';
 import { useStore } from '../state/store';
 
 export type VideoState = 'off' | 'starting' | 'on' | 'failed' | 'waiting';
@@ -177,8 +178,12 @@ class VideoClient {
   private lastSig = '';
   private lastSend = 0;
   /** Frames the host announced, by RTP time: the camera's seq and send time, the host's times. */
-  private announced = new Map<number, { s: number; c: number; e: number; r: number; k: number }>();
+  private announced = new Map<number, { s: number; c: number; e: number; r: number; k: number; m: number[] | null }>();
   private shownSeq = -1;
+  /** The view the picture on screen was drawn with (world to clip): labels and marks are placed by it. */
+  private shownView: number[] | null = null;
+  /** The engine's own `project`, while the picture's view stands in for it. */
+  private ownProject: Engine['project'] | null = null;
   private latencies: number[] = [];
   private encodes: number[] = [];
   private renders: number[] = [];
@@ -215,6 +220,7 @@ class VideoClient {
     st.patch({ state: 'starting', reason: '', detail: '', auto, stats: null, shared });
     this.engine = engine;
     this.auto = auto;
+    this.placeByPicture(engine);
     // A device watching as video has no data of its own to frame: its view starts where the host looks.
     if (!shared && !useStore.getState().dataset) {
       const host = useSessionStore.getState().members.find((m) => m.role === 'host');
@@ -325,7 +331,45 @@ class VideoClient {
     useVideoStore.getState().patch({ state: 'failed', reason, detail, stats: null });
   }
 
+  /**
+   * While the video plays, the page places what it draws over the view (session marks and
+   * pointers, notes, the host's labels) with the view the picture on screen was drawn with,
+   * in the picture's place on the canvas - not with its own camera, which runs ahead of it.
+   */
+  private placeByPicture(engine: Engine): void {
+    if (this.ownProject) return;
+    const own = engine.project.bind(engine);
+    this.ownProject = own;
+    engine.project = (x: number, y: number, z: number) => {
+      const m = this.shownView;
+      const v = this.video;
+      if (!m || !v || !v.videoWidth) return own(x, y, z);
+      const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+      const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+      if (w <= 1e-6) return null;
+      const W = engine.canvas.clientWidth;
+      const H = engine.canvas.clientHeight;
+      // The picture's box on the canvas: all of it, or fitted in with its shape kept (a shared view).
+      let bw = W;
+      let bh = H;
+      if (useVideoStore.getState().shared) {
+        const k = Math.min(W / v.videoWidth, H / v.videoHeight);
+        bw = v.videoWidth * k;
+        bh = v.videoHeight * k;
+      }
+      return { x: (W - bw) / 2 + ((cx / w) * 0.5 + 0.5) * bw, y: (H - bh) / 2 + (1 - ((cy / w) * 0.5 + 0.5)) * bh };
+    };
+  }
+
   private teardown(): void {
+    if (this.ownProject && this.engine) {
+      // The prototype's method again.
+      delete (this.engine as unknown as Record<string, unknown>).project;
+    }
+    this.ownProject = null;
+    this.shownView = null;
+    useVideoLabels.getState().set([]);
     window.clearInterval(this.renew);
     window.clearInterval(this.statsTimer);
     cancelAnimationFrame(this.raf);
@@ -398,11 +442,21 @@ class VideoClient {
   }
 
   private onAnnounce(data: unknown): void {
-    if (typeof data !== 'string' || data.length > 512) return;
+    if (typeof data !== 'string') return;
+    // The host's labels anchored in the world, drawn over the picture (`VideoLabels.tsx`).
+    if (data.startsWith('{"labels"')) {
+      const l = parseLabels(data);
+      if (l) useVideoLabels.getState().set(l);
+      return;
+    }
+    if (data.length > 1024) return;
     try {
       const j = JSON.parse(data);
       if (typeof j.t !== 'number') return;
-      this.announced.set(j.t >>> 0, { s: j.s, c: j.c, e: j.e, r: j.r, k: j.k });
+      const m = Array.isArray(j.m) && j.m.length === 16 && j.m.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? (j.m as number[]) : null;
+      this.announced.set(j.t >>> 0, { s: j.s, c: j.c, e: j.e, r: j.r, k: j.k, m });
+      // Until a frame on screen is matched to its announcement: the newest view.
+      if (m && !this.shownView) this.shownView = m;
       if (this.announced.size > 300) this.announced.delete(this.announced.keys().next().value as number);
       this.encodes.push(j.e);
       this.renders.push(j.r);
@@ -422,6 +476,12 @@ class VideoClient {
     const cb = (_now: number, m: { rtpTimestamp?: number; expectedDisplayTime: number }) => {
       if (m.rtpTimestamp !== undefined) {
         const a = this.announced.get(m.rtpTimestamp >>> 0);
+        if (a?.m && a.m !== this.shownView) {
+          this.shownView = a.m;
+          // What is drawn over the view and redrawn only when the camera moves sees the new picture's view.
+          const e = this.engine as unknown as { videoView?: number } | null;
+          if (e) e.videoView = (e.videoView ?? 0) + 1;
+        }
         if (a && a.s > this.shownSeq) {
           this.shownSeq = a.s;
           if (a.s > 0 && a.c > 0) {

@@ -43,6 +43,9 @@ pub struct VideoFrame {
     pub drawn: Instant,
     /// From the draw's start to the bytes being read back.
     pub render_ms: f32,
+    /// The view-projection it was drawn with (world to clip, column-major, reverse-Z): the page
+    /// places the labels and marks over this picture with it.
+    pub view_proj: [f32; 16],
 }
 
 pub type VideoSink = Arc<dyn Fn(VideoFrame) + Send + Sync>;
@@ -491,6 +494,7 @@ impl Videos {
         s.busy.store(true, Ordering::Release);
         // Handed on from the map's callback (on the polling thread, or the viewport's own poll).
         let (busy, buf, sink, seq, sent_ms) = (s.busy.clone(), s.buf.clone(), v.sink.clone(), v.seq, v.sent_ms);
+        let view_proj: [f32; 16] = p.frame.as_ref().map(|f| f[crate::generated::F_VIEW_PROJ..crate::generated::F_VIEW_PROJ + 16].try_into().unwrap()).unwrap_or([0.0; 16]);
         let inflight = self.poller.as_ref().map(|p| p.inflight.clone());
         if let Some(p) = &self.poller {
             p.inflight.fetch_add(1, Ordering::AcqRel);
@@ -504,7 +508,7 @@ impl Videos {
                 };
                 buf.unmap();
                 if !nv12.is_empty() {
-                    sink(VideoFrame { width: w, height: h, nv12, seq, sent_ms, drawn: t0, render_ms: t0.elapsed().as_secs_f32() * 1e3 });
+                    sink(VideoFrame { width: w, height: h, nv12, seq, sent_ms, drawn: t0, render_ms: t0.elapsed().as_secs_f32() * 1e3, view_proj });
                 }
             }
             busy.store(false, Ordering::Release);

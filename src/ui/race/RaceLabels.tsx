@@ -4,6 +4,7 @@ import { CAUSE_COLORS, rgbCss } from '../../race/geometry';
 import { causeGroup } from '../../race/scene';
 import { useRaceStore } from '../../state/raceStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { describeEvent, type ControlEvent } from '../../race/control';
 import { int, num, t } from '../../i18n';
 import { showEvent, showFinding } from './actions';
@@ -132,6 +133,12 @@ export function RaceLabels() {
 
   useAnimationFrame(() => {
     if (!engine) return;
+    if (labelsWanted()) {
+      labelsFrom(
+        'race',
+        labels.map((l) => ({ p: [l.x, l.y, l.z], t: l.text, g: 'race-labels', k: `race-label ${l.kind}${l.on ? ' on' : ''}`, tf: 'translate(-50%, -100%)', st: l.color ? { borderColor: l.color } : undefined })),
+      );
+    }
     for (const l of labels) {
       const el = nodes.current.get(l.key);
       if (!el) continue;

@@ -5,6 +5,7 @@ import { braa, useReplayStore } from '../../state/replayStore';
 import { useInspectStore } from '../../state/inspectStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { defaultEventKinds, eventRows, eventWords, markedInView, unitsPerMetre } from './replayData';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
 import { personAt, unitsOf, type Unit } from './units';
@@ -228,6 +229,9 @@ export function ReplayOverlay() {
       const start = (p: number) => unit.spans[unit.persons.indexOf(p)]?.[0] ?? 0;
       if (was === undefined || start(tr.person) > start(was)) newest.set(unit, tr.person);
     }
+    // The words for members watching as video, anchored in the world (`videoLabels.ts`).
+    const said: WorldLabel[] = [];
+    const wanted = labelsWanted();
     for (const { tr, unit, rank, rule } of order) {
       if (!unit || newest.get(unit) !== tr.person) continue;
       if (!showLabels && rank > 1) continue;
@@ -290,6 +294,7 @@ export function ReplayOverlay() {
       el.classList.toggle('ai', unit.kind !== 'player');
       // Outside the altitude restriction: the label turns red.
       el.classList.toggle('alarm', !!limits && unit.kind !== 'weapon' && limitSide(tr.y / k, limits) !== 0);
+      if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: el.className, dx: at[0] - p.x, dy: at[1] - p.y, st: { borderLeftColor: color } });
     }
     placed.current = out;
     for (const [person, el] of nodes.current) {
@@ -349,6 +354,10 @@ export function ReplayOverlay() {
           range: m.slant >= 1000 ? t('replay.km', { v: num(m.slant / 1000, 1) }) : t('replay.m', { v: num(m.slant, 0) }),
           dy: (m.dy >= 0 ? '+' : '−') + num(Math.abs(m.dy), 0),
         });
+        if (wanted) {
+          said.push({ p: [a.x, a.y, a.z], q: [b.x, b.y, b.z], t: '', g: '', k: '', st: { stroke: blocked ? '#ff5a5a' : '#ffd166', width: '1.5', dash: blocked ? '3 5' : '6 4' } });
+          said.push({ p: [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2], t: lineText.current.textContent ?? '', g: 'replay-overlay', k: lineText.current.className, tf: 'translate(-50%, -50%)' });
+        }
       } else {
         line.current.style.display = 'none';
         lineText.current.style.display = 'none';
@@ -388,8 +397,10 @@ export function ReplayOverlay() {
         }
         el.style.opacity = String(1 - age / 10);
         el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: el.textContent ?? '', g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
       }
     }
+    if (wanted) labelsFrom('replay', said);
     for (const [row, el] of events.current) {
       if (shown.has(row)) continue;
       el.remove();

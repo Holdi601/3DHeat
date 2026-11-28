@@ -34,7 +34,7 @@ import {
   type ServerMsg,
 } from './proto/heat3d/session/v1/session_pb';
 import { capturePose, pointerTarget, poseMoved, presence, presenceClock } from './presence';
-import { browserKey } from './marks';
+import { browserKey, useMarks } from './marks';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
 import { readDocState, SharedSync, type DocState, type OutBatch } from './shared';
@@ -885,7 +885,7 @@ export const session = new SessionClient();
 // For the multi-client smoke test and the console.
 declare global {
   interface Window {
-    __heat3dSession?: { client: SessionClient; store: typeof useSessionStore; presence: typeof presence };
+    __heat3dSession?: { client: SessionClient; store: typeof useSessionStore; presence: typeof presence; marks: typeof useMarks };
   }
 }
-if (typeof window !== 'undefined') window.__heat3dSession = { client: session, store: useSessionStore, presence };
+if (typeof window !== 'undefined') window.__heat3dSession = { client: session, store: useSessionStore, presence, marks: useMarks };

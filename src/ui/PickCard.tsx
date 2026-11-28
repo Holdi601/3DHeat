@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { num, t, useLang } from '../i18n';
 import { formatPoint, worldToData } from '../render/pose';
+import { labelsFrom, labelsWanted } from '../session/videoLabels';
 import { geoFrame } from '../world/geoFrame';
 import { formatLatLon, toMgrs } from '../world/mgrs';
 import { useInspectStore, type PickResult } from '../state/inspectStore';
@@ -51,6 +52,7 @@ export function PickCard() {
     if (!el || !engine) return;
     const p = useInspectStore.getState().pick?.point;
     const at = p ? engine.project(p.x, p.y, p.z) : null;
+    if (labelsWanted()) labelsFrom('pick', p ? [{ p: [p.x, p.y, p.z], t: '', g: 'video-pick', k: 'pick-ring', dx: -9, dy: -9 }] : []);
     if (!at) {
       if (el.style.display !== 'none') el.style.display = 'none';
       return;

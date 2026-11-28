@@ -33,7 +33,7 @@ impl FrameSource for Fake {
             while !stop.load(Ordering::SeqCst) {
                 let v = views.lock().iter().find(|x| x.0 == id).map(|x| x.1).unwrap();
                 let t0 = Instant::now();
-                sink(Frame { width: v.width, height: v.height, nv12: encode::test_picture(v.width, v.height, n), seq: v.seq, sent_ms: v.sent_ms, drawn: t0, render_ms: 1.0 });
+                sink(Frame { width: v.width, height: v.height, nv12: encode::test_picture(v.width, v.height, n), seq: v.seq, sent_ms: v.sent_ms, drawn: t0, render_ms: 1.0, view_proj: [0.5; 16] });
                 n += 1;
                 std::thread::sleep(Duration::from_millis(1000 / fps.max(1) as u64));
             }
@@ -88,6 +88,9 @@ fn a_member_receives_its_view() {
     host.set_max_streams(1);
     assert!(host.admit(8, true).is_err());
     host.set_max_streams(4);
+    // The host page's labels reach the member on the channel; a refused shape is not taken.
+    assert!(host.set_labels("[1,2]".into()).is_err());
+    host.set_labels(r#"{"labels":[{"p":[1,2,3],"t":"A"}]}"#.into()).unwrap();
 
     let mut frames = 0;
     let mut bytes = 0usize;
@@ -95,7 +98,7 @@ fn a_member_receives_its_view() {
     let mut sent_camera = false;
     let until = Instant::now() + Duration::from_secs(10);
     let mut buf = vec![0u8; 2000];
-    while Instant::now() < until && !(frames >= 20 && announced.iter().any(|a| a.contains("\"s\":5,"))) {
+    while Instant::now() < until && !(frames >= 20 && announced.iter().any(|a| a.contains("\"s\":5,")) && announced.iter().any(|a| a.starts_with("{\"labels\""))) {
         host.renew(7);
         let timeout = loop {
             match client.poll_output().unwrap() {
@@ -134,6 +137,8 @@ fn a_member_receives_its_view() {
     assert!(frames >= 20, "pictures arrived: {frames}");
     assert!(fake.updates.load(Ordering::SeqCst) >= 1, "the camera reached the viewport");
     assert!(announced.iter().any(|a| a.contains("\"s\":5,") && a.contains("\"c\":1005")), "frames name the camera they were drawn from: {:?}", announced.last());
+    assert!(announced.iter().any(|a| a.contains("\"m\":[5.000000e-1,")), "frames carry the view they were drawn with: {:?}", announced.last());
+    assert!(announced.iter().any(|a| a == r#"{"labels":[{"p":[1,2,3],"t":"A"}]}"#), "the labels reached the member");
     host.stop(7);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(host.running(), 0);
