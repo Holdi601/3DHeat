@@ -294,7 +294,7 @@ function missileSignal(id: string, judge: SignalModule['judge'], fn: (am: AcmiMa
   };
 }
 
-const HARD = { kind: 'self' as const, tail: 'high' as const, power: 0.3, cap: 0.8, minBaseline: 1e9 };
+const HARD = { kind: 'self' as const, tail: 'high' as const, power: 0.3, cap: 1.5, minBaseline: 1e9 };
 
 const missileSpeed = missileSignal('acmi.missileSpeed', { ...HARD, hardLimit: 1.5 }, (_am, o, s) => {
   if (!s.machMax) return null;
@@ -356,7 +356,7 @@ const airG: SignalModule = {
   id: 'acmi.g',
   family: 'movement',
   games: ['dcs', 'il2'],
-  judge: { kind: 'self', tail: 'high', hardLimit: 1.2, power: 0.3, cap: 0.8, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 1.2, power: 0.3, cap: 1.5, minBaseline: 1e9 },
   observe(m) {
     const am = ACMI_MATCH.get(m);
     if (!am) return [];
@@ -385,7 +385,7 @@ const airSpeed: SignalModule = {
   id: 'acmi.speed',
   family: 'movement',
   games: ['dcs', 'il2'],
-  judge: { kind: 'self', tail: 'high', hardLimit: 1.1, power: 0.3, cap: 0.8, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 1.1, power: 0.3, cap: 1.5, minBaseline: 1e9 },
   observe(m) {
     const am = ACMI_MATCH.get(m);
     if (!am) return [];
@@ -412,7 +412,7 @@ const jump: SignalModule = {
   id: 'acmi.jump',
   family: 'movement',
   games: ['dcs', 'il2'],
-  judge: { kind: 'self', tail: 'high', hardLimit: 2, power: 0.3, cap: 0.8, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 2, power: 0.3, cap: 1.5, minBaseline: 1e9 },
   observe(m) {
     const am = ACMI_MATCH.get(m);
     if (!am) return [];

@@ -122,7 +122,8 @@ function rateSignal(id: string, pick: (h: ValHit) => boolean | null, what: strin
     id,
     family: id === 'val.wall' ? 'info' : 'aim',
     games: ['valorant'],
-    judge: { kind: 'rate', tail: 'high', power: 0.35, cap: 1, minBaseline: 30 },
+    // Rates differ between fair players (agents, weapons, roles): weak evidence, and only against many hits.
+    judge: id === 'val.wall' ? { kind: 'rate', tail: 'high', power: 0.25, cap: 1, minBaseline: 300 } : { kind: 'rate', tail: 'high', power: 0.3, cap: 1.2, minBaseline: 300 },
     observe(m) {
       const vm = VAL_MATCH.get(m);
       if (!vm) return [];

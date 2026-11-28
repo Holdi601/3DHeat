@@ -193,7 +193,7 @@ const cursor: SignalModule = {
   id: 'dota.cursor',
   family: 'info',
   games: ['dota'],
-  judge: { kind: 'value', tail: 'high', hardLimit: 4, power: 0.6, cap: 1.5, minBaseline: 30 },
+  judge: { kind: 'value', tail: 'high', hardLimit: 6, power: 0.6, cap: 3, minBaseline: 30 },
   observe(m) {
     const dm = DOTA_MATCH.get(m);
     if (!dm) return [];
@@ -246,7 +246,7 @@ const order: SignalModule = {
   id: 'dota.order',
   family: 'info',
   games: ['dota'],
-  judge: { kind: 'rate', tail: 'high', power: 0.5, cap: 1.2, minBaseline: 20 },
+  judge: { kind: 'rate', tail: 'high', power: 0.5, cap: 2, minBaseline: 20 },
   observe(m) {
     const dm = DOTA_MATCH.get(m);
     if (!dm) return [];

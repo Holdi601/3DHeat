@@ -35,7 +35,7 @@ const head: SignalModule = {
   id: 'r6.head',
   family: 'aim',
   games: ['r6siege'],
-  judge: { kind: 'rate', tail: 'high', power: 0.3, cap: 0.8, minBaseline: 30 },
+  judge: { kind: 'rate', tail: 'high', power: 0.3, cap: 1.2, minBaseline: 150 },
   observe(m) {
     return (KILLS.get(m) ?? []).map((k): Observation => ({ signal: 'r6.head', player: k.killer, target: k.victim, t0: k.t - 2, t1: k.t + 0.5, value: k.head ? 1 : 0, facts: { head: k.head ? 1 : 0 } }));
   },

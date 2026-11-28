@@ -70,7 +70,7 @@ const pen: SignalModule = {
   id: 'wt.pen',
   family: 'ballistics',
   games: GAMES,
-  judge: { kind: 'self', tail: 'high', hardLimit: 1.4, power: 0.25, cap: 0.6, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 1.4, power: 0.3, cap: 1.5, minBaseline: 1e9 },
   observe(m: MatchInput): Observation[] {
     const wt = WT_MATCH.get(m);
     if (!wt?.data || !wt.plates.size) return [];
@@ -125,7 +125,7 @@ const reach: SignalModule = {
   id: 'wt.reach',
   family: 'ballistics',
   games: GAMES,
-  judge: { kind: 'self', tail: 'high', hardLimit: 1.03, power: 0.3, cap: 0.8, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 1.03, power: 0.35, cap: 2, minBaseline: 1e9 },
   observe(m) {
     const wt = WT_MATCH.get(m);
     if (!wt?.data) return [];
@@ -146,7 +146,7 @@ const shell: SignalModule = {
   id: 'wt.shell',
   family: 'ballistics',
   games: GAMES,
-  judge: { kind: 'self', tail: 'high', hardLimit: 0.1, power: 0.3, cap: 0.8, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 0.1, power: 0.35, cap: 2, minBaseline: 1e9 },
   observe(m) {
     const wt = WT_MATCH.get(m);
     if (!wt) return [];
@@ -187,7 +187,7 @@ const reload: SignalModule = {
   id: 'wt.reload',
   family: 'state',
   games: GAMES,
-  judge: { kind: 'self', tail: 'low', hardLimit: 0.92, power: 0.4, cap: 1, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'low', hardLimit: 0.92, power: 0.4, cap: 2, minBaseline: 1e9 },
   observe(m) {
     const wt = WT_MATCH.get(m);
     if (!wt?.data) return [];
@@ -257,7 +257,7 @@ const traverse: SignalModule = {
   id: 'wt.traverse',
   family: 'state',
   games: GAMES,
-  judge: { kind: 'self', tail: 'high', hardLimit: 1.5, power: 0.2, cap: 0.5, minBaseline: 1e9 },
+  judge: { kind: 'self', tail: 'high', hardLimit: 1.5, power: 0.25, cap: 1.5, minBaseline: 1e9 },
   observe(m) {
     const wt = WT_MATCH.get(m);
     if (!wt) return [];
@@ -304,7 +304,7 @@ const lead: SignalModule = {
   id: 'wt.lead',
   family: 'aim',
   games: GAMES,
-  judge: { kind: 'value', tail: 'high', power: 0.35, cap: 0.6, minBaseline: 40 },
+  judge: { kind: 'value', tail: 'high', power: 0.35, cap: 1.5, minBaseline: 40 },
   observe(m) {
     const wt = WT_MATCH.get(m);
     if (!wt || wt.difficulty === 'AB') return [];
@@ -366,7 +366,8 @@ const turret: SignalModule = {
   id: 'wt.turret',
   family: 'info',
   games: GAMES,
-  judge: { kind: 'value', tail: 'high', hardLimit: 8, power: 0.55, cap: 1.2, minBaseline: 30 },
+  // 7 s: on 538 clean player-battles the longest run that followed a moving enemy was 3.6 s (a still one, halved, 6).
+  judge: { kind: 'value', tail: 'high', hardLimit: 7, power: 0.6, cap: 3, minBaseline: 30 },
   observe(m: MatchInput, kit: Kit) {
     const wt = WT_MATCH.get(m);
     if (!wt || !m.sight) return [];
@@ -381,10 +382,10 @@ const turret: SignalModule = {
         const r = runs.get(e);
         runs.delete(e);
         // Runs of a second or more are measured (the baseline needs the short ones too); the value is how long the
-        // gun followed, a run that never turned (an enemy standing still, a ridge it may come over) a quarter, at most 6.
+        // gun followed, a run that never turned (an enemy standing still, a ridge it may come over) half, at most 6.
         if (!r || r.t1 - r.t0 < MIN_RUN) return;
         const secs = r.t1 - r.t0;
-        out.push({ signal: 'wt.turret', player: o, target: e, t0: r.t0, t1: r.t1 + STEP, value: r.turned >= 3 ? secs : Math.min(6, secs / 4), facts: { seconds: Math.round(secs * 10) / 10, turned: Math.round(r.turned) } });
+        out.push({ signal: 'wt.turret', player: o, target: e, t0: r.t0, t1: r.t1 + STEP, value: r.turned >= 3 ? secs : Math.min(6, secs / 2), facts: { seconds: Math.round(secs * 10) / 10, turned: Math.round(r.turned) } });
       };
       let next = -Infinity;
       for (let i = 0; i < l.t.length; i++) {
