@@ -23,7 +23,7 @@ import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
 import { compileProgram, UniformCache, warmPrograms, type FloatTargetSupport } from './glutil';
 import { COMPOSITE_FS, FULLSCREEN_VS, HEAT_VS, LINE_HEAT_VS } from './shaders';
-import { BARS_FOLD_FS, BARS_FS, BARS_HALO_FS, BARS_VS, GlBars, type DepthFormat } from './worldBars';
+import { BARS_COLUMN_FS, BARS_FOLD_FS, BARS_FS, BARS_HALO_FS, BARS_VS, GlBars, type DepthFormat } from './worldBars';
 
 /** Layers a row may stamp at most: past it (a steep long segment) the row adds to its own cell, as past `STAMP_MAX_CELLS`. */
 export const MAX_ROW_LAYERS = 32;
@@ -531,7 +531,7 @@ void main() {
       sum += texture(uHalo, vUv + d * 1.5).rgb * 0.08;
       sum += texture(uHalo, vUv + d * 3.5).rgb * 0.0533;
     }
-    c.rgb += sum * uHaloK.x * uFade;
+    c.rgb += sum * (0.35 * uHaloK.x * uFade);
   }
   outColor = c;
 }
@@ -710,6 +710,7 @@ export class GlWorldHeat {
     ok = this.make('copy', () => FULLSCREEN_VS, COPY_FS) && ok;
     if (kind === 'surface') ok = this.make('paint', () => FULLSCREEN_VS, WORLD_PAINT_FS) && ok;
     else if (kind === 'bars') {
+      ok = this.make('barsColumn', () => FULLSCREEN_VS, BARS_COLUMN_FS) && ok;
       ok = this.make('barsFold', () => FULLSCREEN_VS, BARS_FOLD_FS) && ok;
       ok = this.make('bars', () => BARS_VS, BARS_FS) && ok;
       ok = this.make('barsHalo', () => FULLSCREEN_VS, BARS_HALO_FS) && ok;
@@ -988,11 +989,12 @@ export class GlWorldHeat {
     const fold = this.progs.get('barsFold');
     const draw = this.progs.get('bars');
     const halo = this.progs.get('barsHalo');
+    const column = this.progs.get('barsColumn');
     const f = this.front;
     this.barsShown = false;
-    if (!fold || !draw || !halo || !f) return;
+    if (!fold || !draw || !halo || !column || !f) return;
     this.bars ??= new GlBars(this.gl, this.vao, reverseZ, depth);
-    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneDepth, lut, width, height, fold, draw, halo)) return;
+    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneDepth, lut, width, height, column, fold, draw, halo)) return;
     this.barsShown = true;
     this.cloudShown = true;
   }

@@ -30,5 +30,6 @@ fn fsBlit(in : FsOut) -> @location(0) vec4<f32> {
     sum += textureSampleLevel(halo, samp, in.uv + d * 1.5, 0.0).rgb * 0.08;
     sum += textureSampleLevel(halo, samp, in.uv + d * 3.5, 0.0).rgb * 0.0533;
   }
-  return c + vec4<f32>(sum * blit.y * blit.x, 0.0);
+  // A third of it: a halo, never a white-out that hides the bars under it.
+  return c + vec4<f32>(sum * (0.35 * blit.y * blit.x), 0.0);
 }

@@ -326,7 +326,7 @@ fn fsBars(in : VOut) -> FOut {
   if (bv.look2.y > 0.5) { base = in.team.rgb * (0.45 + 0.55 * tc); }
   // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
   let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
-  var rgb = base * (lit + 1.2 * g);
+  var rgb = base * (lit + 0.6 * g);
   {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);

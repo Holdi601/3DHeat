@@ -17,23 +17,61 @@ import { COMPOSITE_FS } from './shaders';
 
 const EDGE_VEC4S = 13;
 
-/** The fold of the field shown into bars: a texel a bar. */
-export const BARS_FOLD_FS = `#version 300 es
+/**
+ * The field shown, a column at a time (a texel a field cell): its hottest layer's channels, and that layer's heat
+ * and the height its heat stands at. The bars' fold then reads these, not every layer for every bar.
+ */
+export const BARS_COLUMN_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uField;
 uniform ivec4 uDims;   // field cells across x, layers, cells across z, the atlas's tiles across
-uniform ivec4 uBars;   // bars across x, bars across z, field cells a bar's side covers, 1 to stand on the ground
-uniform vec4  uYs;     // the ground's height (relative to the grid's bottom), the most a bar sinks, a layer's thickness, 1 when even
+uniform vec4  uYs;     // the ground's height (unused here), the most a bar sinks, a layer's thickness, 1 when even
 uniform vec4  uEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
-uniform int   uHex;    // 1: hexagons (pointy-topped, k across the flats, odd rows half a hexagon right)
-layout(location = 0) out vec4 outBar;
+layout(location = 0) out vec4 outTop;
 layout(location = 1) out vec4 outAt;
 
 float edge(int i) { return uYs.w > 0.5 ? float(i) * uYs.z : uEdges[i >> 2][i & 3]; }
 vec4 cellAt(int x, int j, int z) {
   return texelFetch(uField, ivec2((j % uDims.w) * uDims.x + x, (j / uDims.w) * uDims.z + z), 0);
 }
+
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  float m = 0.0;
+  int mj = 0;
+  vec4 mv = vec4(0.0);
+  for (int j = 0; j < uDims.y; j++) {
+    vec4 f = cellAt(c.x, j, c.y);
+    if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
+  }
+  // Where its heat stands: the hottest layer's middle, pulled towards the neighbour holding more, down to its floor.
+  float ws = 0.0;
+  float ys = 0.0;
+  for (int j = max(0, mj - 1); j <= min(uDims.y - 1, mj + 1); j++) {
+    float a = abs(cellAt(c.x, j, c.y).r);
+    ws += a;
+    ys += a * 0.5 * (edge(j) + edge(j + 1));
+  }
+  float base = ys / max(ws, 1e-20) - min(0.5 * (edge(mj + 1) - edge(mj)), uYs.y);
+  outTop = mv;
+  outAt = vec4(m, base, 0.0, 0.0);
+}
+`;
+
+/** The fold into bars: a texel a bar, from the columns (`BARS_COLUMN_FS`). */
+export const BARS_FOLD_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uTop;
+uniform sampler2D uColAt;
+uniform ivec4 uDims;   // field cells across x, layers, cells across z
+uniform ivec4 uBars;   // bars across x, bars across z, field cells a bar is across, 1 to stand on the ground
+uniform vec4  uYs;     // the ground's height (relative to the grid's bottom)
+uniform int   uHex;    // 1: hexagons (pointy-topped, k across the flats, odd rows half a hexagon right)
+layout(location = 0) out vec4 outBar;
+layout(location = 1) out vec4 outAt;
+
 // The hexagon a point lies in, held to the grid (render/worldBars.ts hexOf; the WGSL copy rounds half to even too).
 ivec2 hexOf(float px, float pz, float k) {
   float R = k / 1.7320508;
@@ -73,40 +111,25 @@ void main() {
   vec4 sum = vec4(0.0);
   float n = 0.0;
   float best = -1.0;
-  ivec3 at = ivec3(x0, 0, z0);
-  // Every cell under the bar, the hottest layer of each, as on WebGPU.
+  float base = uYs.x;
+  // Every cell under the bar once, its hottest layer, as on WebGPU.
   for (int z = z0; z < z1; z++) {
     for (int x = x0; x < x1; x++) {
       if (uHex == 1 && hexOf(float(x) + 0.5, float(z) + 0.5, kf) != b) continue;
-      float m = 0.0;
-      int mj = 0;
-      vec4 mv = vec4(0.0);
-      for (int j = 0; j < uDims.y; j++) {
-        vec4 f = cellAt(x, j, z);
-        if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
-      }
-      sum += mv;
+      sum += texelFetch(uTop, ivec2(x, z), 0);
       n += 1.0;
-      if (m > best) { best = m; at = ivec3(x, mj, z); }
+      vec2 at = texelFetch(uColAt, ivec2(x, z), 0).xy;
+      if (at.x > best) {
+        best = at.x;
+        if (uBars.w == 0) base = at.y;
+      }
     }
   }
   vec4 v = sum / max(n, 1.0);
-  float base = uYs.x;
-  if (uBars.w == 0 && abs(v.r) > 0.0) {
-    float ws = 0.0;
-    float ys = 0.0;
-    for (int j = max(0, at.y - 1); j <= min(uDims.y - 1, at.y + 1); j++) {
-      float a = abs(cellAt(at.x, j, at.z).r);
-      ws += a;
-      ys += a * 0.5 * (edge(j) + edge(j + 1));
-    }
-    base = ys / max(ws, 1e-20) - min(0.5 * (edge(at.y + 1) - edge(at.y)), uYs.y);
-  }
   outBar = v;
   outAt = vec4(v.r, base, 0.0, 0.0);
 }
 `;
-
 /** The Oklab conversion the composite colours team heat with, taken from its source so the two never differ. */
 const OKLAB_GLSL = (() => {
   const a = COMPOSITE_FS.indexOf('vec3 oklabToSrgb(');
@@ -273,7 +296,7 @@ void main() {
   vec3 base = textureLod(uLut, vec2(tc, vNormal.w), 0.0).rgb;
   if (uLook2.y > 0.5) base = vTeam.rgb * (0.45 + 0.55 * tc);
   float g = uGlow.y * smoothstep(uGlow.x, max(uGlow.x + 1e-3, 1.0), tc);
-  vec3 rgb = base * (lit + 1.2 * g);
+  vec3 rgb = base * (lit + 0.6 * g);
   {
     vec2 fw = fwidth(vFace.xy);
     vec2 d = min(vFace.xy, vec2(1.0) - vFace.xy) / max(fw, vec2(1e-6));
@@ -301,6 +324,12 @@ export interface DepthFormat {
 
 export class GlBars {
   private foldFbo: WebGLFramebuffer | null = null;
+  /** The field a column at a time (`BARS_COLUMN_FS`), at the field's size. */
+  private colTop: WebGLTexture | null = null;
+  private colAt: WebGLTexture | null = null;
+  private colFbo: WebGLFramebuffer | null = null;
+  private colW = 0;
+  private colH = 0;
   private barTex: WebGLTexture | null = null;
   private atTex: WebGLTexture | null = null;
   /** The bars' meter values (and heights) alone, for reading back (`readHeatField`). */
@@ -349,6 +378,38 @@ export class GlBars {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
+  }
+
+  private ensureColumns(w: number, h: number): boolean {
+    if (this.colFbo && this.colW === w && this.colH === h) return true;
+    const gl = this.gl;
+    this.freeColumns();
+    this.colTop = this.tex(w, h, gl.RGBA32F, gl.NEAREST);
+    this.colAt = this.tex(w, h, gl.RG32F, gl.NEAREST);
+    this.colFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colTop, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.colAt, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      this.freeColumns();
+      return false;
+    }
+    this.colW = w;
+    this.colH = h;
+    return true;
+  }
+
+  private freeColumns(): void {
+    const gl = this.gl;
+    if (this.colTop) gl.deleteTexture(this.colTop);
+    if (this.colAt) gl.deleteTexture(this.colAt);
+    if (this.colFbo) gl.deleteFramebuffer(this.colFbo);
+    this.colTop = this.colAt = null;
+    this.colFbo = null;
+    this.colW = this.colH = 0;
   }
 
   private ensureFold(lay: BarLayout): boolean {
@@ -444,6 +505,7 @@ export class GlBars {
     lut: WebGLTexture,
     width: number,
     height: number,
+    column: Prog,
     fold: Prog,
     draw: Prog,
     haloProg: Prog,
@@ -461,9 +523,28 @@ export class GlBars {
     gl.bindVertexArray(this.vao);
     if (key !== this.key) {
       this.key = key;
+      if (!this.ensureColumns(g.nx, g.nz)) return false;
+      gl.disable(gl.DEPTH_TEST);
+      // The columns: each field cell's hottest layer and where its heat stands.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.colFbo);
+      gl.viewport(0, 0, g.nx, g.nz);
+      gl.useProgram(column.prog);
+      const c = column.u;
+      const cd = c.loc('uDims');
+      if (cd) gl.uniform4i(cd, g.nx, g.ny, g.nz, field.tx);
+      const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
+      c.f4('uYs', 0, d.radius * 0.5, thick, g.uniformY ? 1 : 0);
+      this.edges.fill(0);
+      if (!g.uniformY) for (let i = 0; i <= g.ny && i < this.edges.length; i++) this.edges[i] = g.yEdges[i] - g.yEdges[0];
+      const e = c.loc('uEdges[0]') ?? c.loc('uEdges');
+      if (e) gl.uniform4fv(e, this.edges);
+      c.i1('uField', 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, field.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // The bars, from the columns.
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.foldFbo);
       gl.viewport(0, 0, lay.nx, lay.nz);
-      gl.disable(gl.DEPTH_TEST);
       gl.useProgram(fold.prog);
       const u = fold.u;
       const dims = u.loc('uDims');
@@ -472,18 +553,15 @@ export class GlBars {
       if (bars) gl.uniform4i(bars, lay.nx, lay.nz, lay.k, ground !== null ? 1 : 0);
       const hexLoc = u.loc('uHex');
       if (hexLoc) gl.uniform1i(hexLoc, lay.hex ? 1 : 0);
-      const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
-      u.f4('uYs', ground !== null ? ground - g.yEdges[0] : 0, d.radius * 0.5, thick, g.uniformY ? 1 : 0);
-      this.edges.fill(0);
-      if (!g.uniformY) for (let i = 0; i <= g.ny && i < this.edges.length; i++) this.edges[i] = g.yEdges[i] - g.yEdges[0];
-      const e = u.loc('uEdges[0]') ?? u.loc('uEdges');
-      if (e) gl.uniform4fv(e, this.edges);
-      u.i1('uField', 0);
+      u.f4('uYs', ground !== null ? ground - g.yEdges[0] : 0, 0, 0, 0);
+      u.i1('uTop', 0);
+      u.i1('uColAt', 1);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, field.tex);
+      gl.bindTexture(gl.TEXTURE_2D, this.colTop);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.colAt);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
-    // Several samples a pixel, the level's depth read a pixel at a time (the fragment shader cuts what it hides).
+    } // Several samples a pixel, the level's depth read a pixel at a time (the fragment shader cuts what it hides).
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFbo);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
@@ -591,6 +669,7 @@ export class GlBars {
   }
 
   dispose(): void {
+    this.freeColumns();
     this.freeFold();
     this.freeTarget();
   }
