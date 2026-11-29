@@ -46,6 +46,8 @@ struct BarsView {
   // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
   // depth is reversed (nearer larger), 0
   px : vec4<f32>,
+  // the colour scale's place the glow starts from, its strength, 1 for a log height, 0
+  glow : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bv : BarsView;
 @group(0) @binding(1) var<storage, read> bars : array<Bar>;
@@ -56,11 +58,18 @@ struct BarsView {
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
-  // the colour, and the palette's opacity at the bar's value (the faint end fades out, as on the paint)
-  @location(0) colour : vec4<f32>,
-  @location(1) normal : vec3<f32>,
-  // a column's face (x, y across it: its edge lines), the height up the bar, the bar's ramp
+  // the teams' colour (team heat), and the palette's opacity at the bar's value (the faint end fades out)
+  @location(0) team : vec4<f32>,
+  // the normal, and the palette's row (the difference's other side 0.75)
+  @location(1) normal : vec4<f32>,
+  // a column's face (x, y across it: its edge lines), the height up the bar, the bar's place on the ramp at its tip
   @location(2) face : vec4<f32>,
+};
+
+struct FOut {
+  @location(0) colour : vec4<f32>,
+  // What glows, for the halo laid round it (GpuBars.halo).
+  @location(1) glow : vec4<f32>,
 };
 
 // The composite's ramp (shaders.ts fsComposite): density to the ramp's place, 0..1.
@@ -83,7 +92,7 @@ fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
   if (bv.look2.y > 0.5) {
     let w = max(abs(hv.r), 1e-6);
     let ab = vec2<f32>(hv.g, hv.b) / w * max(0.0, bv.look2.z);
-    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y) * (0.45 + 0.55 * t);
+    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y);
   }
   return rgb;
 }
@@ -103,7 +112,11 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   var out : VOut;
   let b = bars[iid];
   let t = rampT(b.v.r);
-  let h = t * bv.shape.y * bv.look2.w;
+  // The height: straight from the heat or on a log scale of it, both up to the colour scale's top.
+  let k = abs(b.v.r * bv.look.x) / max(bv.look.y, 1e-6);
+  var hf = clamp(k, 0.0, 1.0);
+  if (bv.glow.z > 0.5) { hf = clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0); }
+  let h = hf * bv.shape.y * bv.look2.w;
   var row = 0.25;
   if (bv.look.z > 0.5 && b.v.r < 0.0) { row = 0.75; }
   let alpha = textureSampleLevel(lutTex, lutSamp, vec2<f32>(t, row), 0.0).a;
@@ -187,28 +200,30 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   }
   let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
   out.pos = bv.viewProj * vec4<f32>(p, 1.0);
-  // Peaks colour up the ramp to their tip, as a hill of the density would; a column is its value all the way.
-  var tc = t;
-  if (bv.shape.x > 0.5) { tc = t * (0.25 + 0.75 * s); }
-  out.colour = vec4<f32>(rampColour(b.v, tc) * select(0.72 + 0.28 * s, 1.0, bv.shape.x > 0.5), alpha);
-  out.normal = n;
+  // The colour runs up the scale from its cold end at the foot to the bar's own value at the tip (the fragment
+  // shader reads the scale, so a column's side passes through every colour on the way).
+  out.team = vec4<f32>(rampColour(b.v, 1.0), alpha);
+  out.normal = vec4<f32>(n, row);
   out.face = vec4<f32>(face, s, t);
   return out;
 }
 
 @fragment
-fn fsBars(in : VOut) -> @location(0) vec4<f32> {
+fn fsBars(in : VOut) -> FOut {
   let sd = textureLoad(sceneDepth, vec2<i32>(in.pos.xy), 0);
   // Nearer larger when the depth is reversed. (Apart, so no comparison reads as a template list.)
   let farther = in.pos.z > sd + 2e-6;
   let nearer = sd * (1.0 - 1e-5) > in.pos.z;
   let behind = select(farther, nearer, bv.px.z > 0.5);
-  let n = normalize(in.normal);
+  let n = normalize(in.normal.xyz);
   let l = normalize(vec3<f32>(-0.35, 0.85, 0.4));
   let lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
-  // The hottest glow: lit less by the light, more by themselves.
-  let glow = in.face.w * in.face.w * (0.35 + 0.65 * in.face.z);
-  var rgb = in.colour.rgb * mix(lit, 1.3, glow * 0.6);
+  let tc = clamp(in.face.w * in.face.z, 0.0, 1.0);
+  var base = textureSampleLevel(lutTex, lutSamp, vec2<f32>(tc, in.normal.w), 0.0).rgb;
+  if (bv.look2.y > 0.5) { base = in.team.rgb * (0.45 + 0.55 * tc); }
+  // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
+  let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
+  var rgb = base * (lit + 1.2 * g);
   if (bv.shape.x < 0.5) {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);
@@ -219,6 +234,9 @@ fn fsBars(in : VOut) -> @location(0) vec4<f32> {
   }
   // Behind the level: cut away (after the derivatives above, which want every pixel of the quad).
   if (behind) { discard; }
+  var o : FOut;
   // Premultiplied, as the cloud's target is laid over the picture.
-  return vec4<f32>(rgb * in.colour.a, in.colour.a);
+  o.colour = vec4<f32>(rgb * in.team.a, in.team.a);
+  o.glow = vec4<f32>(base * g * in.team.a, 0.0);
+  return o;
 }

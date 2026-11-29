@@ -255,6 +255,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         // A choice the viewer does not know is not taken (a string is not yet one of the choices).
         if (!HEAT_DISPLAYS.includes(next.display as string)) next.display = cur.display;
         if (!BAR_STYLES.includes(next.barStyle as string)) next.barStyle = cur.barStyle;
+        if (next.barHeightScale !== 'linear' && next.barHeightScale !== 'log') next.barHeightScale = cur.barHeightScale;
         useStore.getState().patchHeat(next as never);
       },
     },

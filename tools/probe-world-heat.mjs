@@ -87,14 +87,16 @@ async function load(page, rows, opts = {}) {
 /** Set a heat kind and display, wait until the world grid (if any) is published and the view settled. */
 async function show(page, kind, display) {
   const barStyle = arg('bar-style', 'peaks');
+  // More bar settings as JSON, e.g. --bar-heat '{"barHeightScale":"log"}'.
+  const barHeat = JSON.parse(arg('bar-heat', '{}'));
   await page.evaluate(
-    async ({ kind, display, barStyle }) => {
+    async ({ kind, display, barStyle, barHeat }) => {
       const H = globalThis.__3dheat;
       const s = H.useStore.getState();
       const mode = kind === 'difference' || kind === 'rate' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
       s.setMode(mode);
       if (kind === 'lines') s.patchLines?.({ view: 'heat' });
-      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360, dirField: kind === 'arrows' ? 'arrows' : 'off', splitRate: kind === 'rate', barStyle });
+      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360, dirField: kind === 'arrows' ? 'arrows' : 'off', splitRate: kind === 'rate', barStyle, ...barHeat });
       if (kind === 'rate') s.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
       const live = globalThis.__3dheat_engine.live;
       const until = performance.now() + 60_000;
@@ -104,7 +106,7 @@ async function show(page, kind, display) {
       }
       await new Promise((r) => setTimeout(r, 600));
     },
-    { kind, display, barStyle },
+    { kind, display, barStyle, barHeat },
   );
 }
 

@@ -4928,7 +4928,7 @@ export class Engine {
             slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
           },
           // Bars (render/worldBars.ts): each stands where its heat is; the shape and the height are the user's.
-          bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: null },
+          bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: null, log: h.barHeightScale === 'log', glowFrom: h.barGlowFrom, glow: h.barGlow },
         },
         (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
       );

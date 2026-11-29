@@ -10,7 +10,7 @@
 
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
-import { barLayout, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, type BarLayout } from '../worldBars';
+import { barLayout, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
 import { BAR_LEAST_PX } from '../webgpu/worldBars';
 import type { UniformCache } from './glutil';
 import { COMPOSITE_FS } from './shaders';
@@ -97,6 +97,7 @@ uniform vec4 uLook;      // 1 / frame gain, saturation, signed, response
 uniform vec4 uLook2;     // floor, team colours, team boost, how far the bars have risen
 uniform vec4 uShape;     // 1 peaks (0 columns), the tallest bar's height, sharpness, bars across x
 uniform vec4 uPx;        // a pixel's size in the world per clip w, the least width in pixels, 1 when the depth is reversed
+uniform vec4 uGlow;      // the scale's place the glow starts from, its strength, 1 for a log height
 uniform sampler2D uBars;
 uniform sampler2D uAt;
 uniform sampler2D uLut;
@@ -107,8 +108,8 @@ export const BARS_VS =
   BARS_HEAD +
   OKLAB_GLSL +
   `
-out vec4 vColour;
-out vec3 vNormal;
+out vec4 vTeam;
+out vec4 vNormal;
 out vec4 vFace;
 const int SIDES = ${GL_PEAK_SIDES};
 const int RINGS = ${GL_PEAK_RINGS};
@@ -129,7 +130,7 @@ vec3 rampColour(vec4 hv, float t) {
   if (uLook2.y > 0.5) {
     float w = max(abs(hv.r), 1e-6);
     vec2 ab = vec2(hv.g, hv.b) / w * max(0.0, uLook2.z);
-    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y) * (0.45 + 0.55 * t);
+    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y);
   }
   return rgb;
 }
@@ -141,13 +142,15 @@ void main() {
   vec4 hv = texelFetch(uBars, bc, 0);
   float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
   float t = rampT(hv.r);
-  float h = t * uShape.y * uLook2.w;
+  float k = abs(hv.r * uLook.x) / max(uLook.y, 1e-6);
+  float hf = uGlow.z > 0.5 ? clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0) : clamp(k, 0.0, 1.0);
+  float h = hf * uShape.y * uLook2.w;
   vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
   // A pixel at the bar's distance: no bar or needle thinner than the least width (see the WGSL copy).
   float least = 0.5 * max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0) * uPx.x * uPx.y;
   float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
-  vColour = vec4(0.0);
-  vNormal = vec3(0.0, 1.0, 0.0);
+  vTeam = vec4(0.0);
+  vNormal = vec4(0.0, 1.0, 0.0, 0.25);
   vFace = vec4(0.0);
   if (!(h > 0.0) || !(abs(hv.r) > 0.0) || alpha < 0.01) {
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -207,10 +210,22 @@ void main() {
   }
   vec3 p = vec3(c.x + local.x, foot + local.y * h, c.y + local.z);
   gl_Position = uViewProj * vec4(p, 1.0);
-  float tc = uShape.x > 0.5 ? t * (0.25 + 0.75 * s) : t;
-  vColour = vec4(rampColour(hv, tc) * (uShape.x > 0.5 ? 1.0 : 0.72 + 0.28 * s), alpha);
-  vNormal = n;
+  vTeam = vec4(rampColour(hv, 1.0), alpha);
+  vNormal = vec4(n, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25);
   vFace = vec4(face, s, t);
+}
+`;
+
+/** What glows, a quarter the size: each texel the mean of its 4 x 4 pixels (four bilinear reads). */
+export const BARS_HALO_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uGlowTex;
+layout(location = 0) out vec4 outColor;
+void main() {
+  vec2 t = 1.0 / vec2(textureSize(uGlowTex, 0));
+  outColor = 0.25 * (texture(uGlowTex, vUv + vec2(-1.0, -1.0) * t) + texture(uGlowTex, vUv + vec2(1.0, -1.0) * t) +
+    texture(uGlowTex, vUv + vec2(-1.0, 1.0) * t) + texture(uGlowTex, vUv + vec2(1.0, 1.0) * t));
 }
 `;
 
@@ -218,19 +233,27 @@ export const BARS_FS = `#version 300 es
 precision highp float;
 uniform vec4 uShape;
 uniform vec4 uPx;
+uniform vec4 uGlow;
+uniform vec4 uLook2;
 uniform highp sampler2D uDepth;
-in vec4 vColour;
-in vec3 vNormal;
+uniform sampler2D uLut;
+in vec4 vTeam;
+in vec4 vNormal;
 in vec4 vFace;
 layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outGlow;
 void main() {
   float sd = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
   bool behind = uPx.z > 0.5 ? gl_FragCoord.z < sd * (1.0 - 1e-5) : gl_FragCoord.z > sd + 2e-6;
-  vec3 n = normalize(vNormal);
+  vec3 n = normalize(vNormal.xyz);
   vec3 l = normalize(vec3(-0.35, 0.85, 0.4));
   float lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
-  float glow = vFace.w * vFace.w * (0.35 + 0.65 * vFace.z);
-  vec3 rgb = vColour.rgb * mix(lit, 1.3, glow * 0.6);
+  // Up the scale from its cold end at the foot to the bar's own value at the tip; the top of the scale glows.
+  float tc = clamp(vFace.w * vFace.z, 0.0, 1.0);
+  vec3 base = textureLod(uLut, vec2(tc, vNormal.w), 0.0).rgb;
+  if (uLook2.y > 0.5) base = vTeam.rgb * (0.45 + 0.55 * tc);
+  float g = uGlow.y * smoothstep(uGlow.x, max(uGlow.x + 1e-3, 1.0), tc);
+  vec3 rgb = base * (lit + 1.2 * g);
   if (uShape.x < 0.5) {
     vec2 fw = fwidth(vFace.xy);
     vec2 d = min(vFace.xy, vec2(1.0) - vFace.xy) / max(fw, vec2(1e-6));
@@ -239,7 +262,8 @@ void main() {
     rgb *= 1.0 - 0.3 * line * far;
   }
   if (behind) discard;
-  outColor = vec4(rgb * vColour.a, vColour.a);
+  outColor = vec4(rgb * vTeam.a, vTeam.a);
+  outGlow = vec4(base * g * vTeam.a, 0.0);
 }
 `;
 
@@ -269,6 +293,14 @@ export class GlBars {
   private msColour: WebGLRenderbuffer | null = null;
   private msDepth: WebGLRenderbuffer | null = null;
   private msFbo: WebGLFramebuffer | null = null;
+  /** What glows (multisampled, resolved), and its quarter-size copy the blit blurs into a halo. */
+  private msGlow: WebGLRenderbuffer | null = null;
+  private glowTex: WebGLTexture | null = null;
+  private glowFbo: WebGLFramebuffer | null = null;
+  private haloTex: WebGLTexture | null = null;
+  private haloFbo: WebGLFramebuffer | null = null;
+  /** The halo for the blit: its texture, size and strength; null with no glow asked. */
+  halo: { tex: WebGLTexture; w: number; h: number; strength: number } | null = null;
   private w = 0;
   private h = 0;
   private key = '';
@@ -349,6 +381,9 @@ export class GlBars {
     this.msColour = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.msColour);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h);
+    this.msGlow = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.msGlow);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h);
     this.msDepth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.msDepth);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, this.depthFormat.internalFormat, w, h);
@@ -356,8 +391,21 @@ export class GlBars {
     this.msFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFbo);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.msColour);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.RENDERBUFFER, this.msGlow);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.msDepth);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    const one = (tex: WebGLTexture) => {
+      const f = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      return f;
+    };
+    this.glowTex = this.tex(w, h, gl.RGBA8, gl.LINEAR);
+    this.glowFbo = one(this.glowTex);
+    this.haloTex = this.tex(Math.max(1, Math.ceil(w / HALO_SCALE)), Math.max(1, Math.ceil(h / HALO_SCALE)), gl.RGBA8, gl.LINEAR);
+    this.haloFbo = one(this.haloTex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!ok) {
       this.freeTarget();
@@ -378,6 +426,7 @@ export class GlBars {
     height: number,
     fold: Prog,
     draw: Prog,
+    haloProg: Prog,
   ): boolean {
     const gl = this.gl;
     const g = field.grid;
@@ -439,6 +488,8 @@ export class GlBars {
     u.i1('uDepth', 3);
     const pv = params.proj[5] || 1;
     u.f4('uPx', 2 / Math.max(1e-9, Math.max(1, height) * Math.abs(pv)), BAR_LEAST_PX, this.reverseZ ? 1 : 0, 0);
+    const strength = Math.max(0, d.bars?.glow ?? 1);
+    u.f4('uGlow', Math.max(0, Math.min(1, d.bars?.glowFrom ?? 0.9)), strength, d.bars?.log ? 1 : 0, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.barTex);
     gl.activeTexture(gl.TEXTURE1);
@@ -449,11 +500,30 @@ export class GlBars {
     gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, barVerts(style, GL_PEAK_SIDES, GL_PEAK_RINGS), lay.nx * lay.nz);
     gl.bindVertexArray(null);
-    // The samples into the colour laid over the picture.
+    // The samples into the colour laid over the picture, and into what glows.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msFbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fbo);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.glowFbo);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    // What glows, a quarter the size: the blit blurs it into the halo.
+    const hw = Math.max(1, Math.ceil(width / HALO_SCALE));
+    const hh = Math.max(1, Math.ceil(height / HALO_SCALE));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.haloFbo);
+    gl.viewport(0, 0, hw, hh);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(haloProg.prog);
+    haloProg.u.i1('uGlowTex', 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.glowTex);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    this.halo = strength > 0 ? { tex: this.haloTex!, w: hw, h: hh, strength } : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
     return true;
@@ -478,6 +548,15 @@ export class GlBars {
     if (this.msColour) gl.deleteRenderbuffer(this.msColour);
     if (this.msDepth) gl.deleteRenderbuffer(this.msDepth);
     if (this.msFbo) gl.deleteFramebuffer(this.msFbo);
+    if (this.msGlow) gl.deleteRenderbuffer(this.msGlow);
+    if (this.glowTex) gl.deleteTexture(this.glowTex);
+    if (this.glowFbo) gl.deleteFramebuffer(this.glowFbo);
+    if (this.haloTex) gl.deleteTexture(this.haloTex);
+    if (this.haloFbo) gl.deleteFramebuffer(this.haloFbo);
+    this.msGlow = null;
+    this.glowTex = this.haloTex = null;
+    this.glowFbo = this.haloFbo = null;
+    this.halo = null;
     this.colour = null;
     this.fbo = this.msFbo = null;
     this.msColour = this.msDepth = null;

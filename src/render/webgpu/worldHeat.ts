@@ -574,8 +574,10 @@ fn fsMarch(in : FsOut) -> MarchOut {
 export const WORLD_BLIT_WGSL = /* wgsl */ `
 @group(0) @binding(0) var cloud : texture_2d<f32>;
 @group(0) @binding(1) var samp : sampler;
-// x: how far the cloud has faded in over the sprites.
+// x: how far the cloud has faded in over the sprites; y: the bars' halo strength (0: none); zw: a halo texel.
 @group(0) @binding(2) var<uniform> blit : vec4<f32>;
+// The bars' glow at a quarter of the picture's size (worldBars.ts), blurred here into a soft halo added over it.
+@group(0) @binding(3) var halo : texture_2d<f32>;
 struct FsOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) uv : vec2<f32>,
@@ -590,7 +592,18 @@ fn vsFull(@builtin(vertex_index) vid : u32) -> FsOut {
 }
 @fragment
 fn fsBlit(in : FsOut) -> @location(0) vec4<f32> {
-  return textureSampleLevel(cloud, samp, in.uv, 0.0) * blit.x;
+  let c = textureSampleLevel(cloud, samp, in.uv, 0.0) * blit.x;
+  if (blit.y <= 0.0) { return c; }
+  // Thirteen taps on two rings and the centre, two and four halo texels out: a soft glow, added (no alpha), so it
+  // lightens the level round the hottest bars without hiding it.
+  var sum = textureSampleLevel(halo, samp, in.uv, 0.0).rgb * 0.2;
+  for (var i = 0; i < 6; i++) {
+    let a = f32(i) * 1.0471976 + 0.5;
+    let d = vec2<f32>(cos(a), sin(a)) * blit.zw;
+    sum += textureSampleLevel(halo, samp, in.uv + d * 1.5, 0.0).rgb * 0.08;
+    sum += textureSampleLevel(halo, samp, in.uv + d * 3.5, 0.0).rgb * 0.0533;
+  }
+  return c + vec4<f32>(sum * blit.y * blit.x, 0.0);
 }
 `;
 
@@ -1149,13 +1162,22 @@ export class GpuWorldHeat {
     return this.barsShown ? (this.bars?.meter ?? null) : this.meter;
   }
 
+  private noHalo: GPUTexture | null = null;
+
   /** The cloud over the picture, in the composite pass. */
   drawCloud(pass: GPURenderPassEncoder, format: GPUTextureFormat): void {
     const view = this.barsShown ? (this.bars?.colourView ?? null) : this.cloudView;
     if (!this.cloudShown || !view) return;
     const p = this.pipes.get(`blit:${format}`) as GPURenderPipeline | undefined;
     if (!p) return;
-    this.device.queue.writeBuffer(this.blitParams, 0, Float32Array.of(this.cloudFade, 0, 0, 0) as unknown as BufferSource);
+    // The bars' halo round what glows; the cloud has none (a texel of nothing bound in its place).
+    const halo = this.barsShown ? (this.bars?.halo ?? null) : null;
+    this.noHalo ??= this.device.createTexture({ label: 'no halo', size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
+    this.device.queue.writeBuffer(
+      this.blitParams,
+      0,
+      Float32Array.of(this.cloudFade, halo ? halo.strength : 0, halo ? 1 / halo.w : 0, halo ? 1 / halo.h : 0) as unknown as BufferSource,
+    );
     pass.setPipeline(p);
     pass.setBindGroup(
       0,
@@ -1165,6 +1187,7 @@ export class GpuWorldHeat {
           { binding: 0, resource: view },
           { binding: 1, resource: this.blitSampler },
           { binding: 2, resource: { buffer: this.blitParams } },
+          { binding: 3, resource: halo ? halo.view : this.noHalo.createView() },
         ],
       }),
     );
@@ -1206,6 +1229,7 @@ export class GpuWorldHeat {
     this.release();
     this.bars?.destroy();
     this.bars = null;
+    this.noHalo?.destroy();
     this.taps?.destroy();
     this.cloud?.destroy();
     this.meter?.destroy();

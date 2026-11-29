@@ -86,6 +86,35 @@ export function HeatDisplayBar() {
             format={(v) => `×${num(v, 2)}`}
             onChange={(v) => patchHeat({ barHeight: v })}
           />
+          <div className="hint" style={{ marginTop: 4 }}>
+            {t('heat.display.barScale')}
+          </div>
+          <Segmented
+            value={heat.barHeightScale}
+            options={[
+              { value: 'linear', label: t('heat.display.barScaleLinear'), title: t('heat.display.barScaleLinearTitle') },
+              { value: 'log', label: t('heat.display.barScaleLog'), title: t('heat.display.barScaleLogTitle') },
+            ]}
+            onChange={(v) => patchHeat({ barHeightScale: v })}
+          />
+          <Slider
+            label={t('heat.display.barGlowFrom')}
+            value={heat.barGlowFrom}
+            min={0.5}
+            max={1}
+            step={0.01}
+            format={(v) => `${num(Math.round((1 - v) * 100))}%`}
+            onChange={(v) => patchHeat({ barGlowFrom: v })}
+          />
+          <Slider
+            label={t('heat.display.barGlow')}
+            value={heat.barGlow}
+            min={0}
+            max={2}
+            step={0.05}
+            format={(v) => `${num(Math.round(v * 100))}%`}
+            onChange={(v) => patchHeat({ barGlow: v })}
+          />
           {heatMode === 'heat-difference' && <div className="hint">{t('heat.display.barsDiffHint')}</div>}
           {heatMode === 'heat-teams' && <div className="hint">{t('heat.display.barsTeamHint')}</div>}
         </div>

@@ -254,6 +254,12 @@ export interface HeatSettings {
   barHeight: number;
   /** Peaks: how thin they get towards the tip, 1 (a cone) to 6 (a needle). */
   barSharpness: number;
+  /** Bars: height straight from the heat, or on a log scale so a few huge peaks do not flatten the rest. */
+  barHeightScale: 'linear' | 'log';
+  /** Bars: the part of the colour scale that glows, from this place on it (0.9: the top tenth). */
+  barGlowFrom: number;
+  /** Bars: how strongly the hottest glow, 0 (not at all) to 2. */
+  barGlow: number;
 }
 
 /**
@@ -886,6 +892,9 @@ export const useStore = create<AppState>((set) => ({
     barStyle: 'peaks',
     barHeight: 1,
     barSharpness: 2.5,
+    barHeightScale: 'linear',
+    barGlowFrom: 0.9,
+    barGlow: 1,
     dirOnClick: false,
     weightBy: null,
     money: 'usd',

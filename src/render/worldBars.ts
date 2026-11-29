@@ -27,7 +27,15 @@ export interface BarsLook {
   sharpness: number;
   /** Every bar stands at this world height (the heat laid on the ground), or null: where its heat is. */
   ground: number | null;
+  /** Height on a log scale of the heat (else straight from it), both up to the colour scale's top. */
+  log?: boolean;
+  /** The place on the colour scale (0..1) the glow starts from, and how strong it is (0..2). */
+  glowFrom?: number;
+  glow?: number;
 }
+
+/** The halo round the glowing bars is drawn at this fraction of the picture's size, then blurred over. */
+export const HALO_SCALE = 4;
 
 /** Sides around a peak, and rings up it (the tip apart). */
 export const PEAK_SIDES = 8;

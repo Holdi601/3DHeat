@@ -9,7 +9,7 @@
  */
 
 import { COMPOSITE_WGSL } from './shaders';
-import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, PEAK_RINGS, PEAK_SIDES, type BarLayout } from '../worldBars';
+import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, PEAK_RINGS, PEAK_SIDES, type BarLayout } from '../worldBars';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
@@ -127,6 +127,8 @@ struct BarsView {
   // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
   // depth is reversed (nearer larger), 0
   px : vec4<f32>,
+  // the colour scale's place the glow starts from, its strength, 1 for a log height, 0
+  glow : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bv : BarsView;
 @group(0) @binding(1) var<storage, read> bars : array<Bar>;
@@ -137,11 +139,18 @@ struct BarsView {
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
-  // the colour, and the palette's opacity at the bar's value (the faint end fades out, as on the paint)
-  @location(0) colour : vec4<f32>,
-  @location(1) normal : vec3<f32>,
-  // a column's face (x, y across it: its edge lines), the height up the bar, the bar's ramp
+  // the teams' colour (team heat), and the palette's opacity at the bar's value (the faint end fades out)
+  @location(0) team : vec4<f32>,
+  // the normal, and the palette's row (the difference's other side 0.75)
+  @location(1) normal : vec4<f32>,
+  // a column's face (x, y across it: its edge lines), the height up the bar, the bar's place on the ramp at its tip
   @location(2) face : vec4<f32>,
+};
+
+struct FOut {
+  @location(0) colour : vec4<f32>,
+  // What glows, for the halo laid round it (GpuBars.halo).
+  @location(1) glow : vec4<f32>,
 };
 
 // The composite's ramp (shaders.ts fsComposite): density to the ramp's place, 0..1.
@@ -164,7 +173,7 @@ fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
   if (bv.look2.y > 0.5) {
     let w = max(abs(hv.r), 1e-6);
     let ab = vec2<f32>(hv.g, hv.b) / w * max(0.0, bv.look2.z);
-    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y) * (0.45 + 0.55 * t);
+    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y);
   }
   return rgb;
 }
@@ -184,7 +193,11 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   var out : VOut;
   let b = bars[iid];
   let t = rampT(b.v.r);
-  let h = t * bv.shape.y * bv.look2.w;
+  // The height: straight from the heat or on a log scale of it, both up to the colour scale's top.
+  let k = abs(b.v.r * bv.look.x) / max(bv.look.y, 1e-6);
+  var hf = clamp(k, 0.0, 1.0);
+  if (bv.glow.z > 0.5) { hf = clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0); }
+  let h = hf * bv.shape.y * bv.look2.w;
   var row = 0.25;
   if (bv.look.z > 0.5 && b.v.r < 0.0) { row = 0.75; }
   let alpha = textureSampleLevel(lutTex, lutSamp, vec2<f32>(t, row), 0.0).a;
@@ -268,28 +281,30 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   }
   let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
   out.pos = bv.viewProj * vec4<f32>(p, 1.0);
-  // Peaks colour up the ramp to their tip, as a hill of the density would; a column is its value all the way.
-  var tc = t;
-  if (bv.shape.x > 0.5) { tc = t * (0.25 + 0.75 * s); }
-  out.colour = vec4<f32>(rampColour(b.v, tc) * select(0.72 + 0.28 * s, 1.0, bv.shape.x > 0.5), alpha);
-  out.normal = n;
+  // The colour runs up the scale from its cold end at the foot to the bar's own value at the tip (the fragment
+  // shader reads the scale, so a column's side passes through every colour on the way).
+  out.team = vec4<f32>(rampColour(b.v, 1.0), alpha);
+  out.normal = vec4<f32>(n, row);
   out.face = vec4<f32>(face, s, t);
   return out;
 }
 
 @fragment
-fn fsBars(in : VOut) -> @location(0) vec4<f32> {
+fn fsBars(in : VOut) -> FOut {
   let sd = textureLoad(sceneDepth, vec2<i32>(in.pos.xy), 0);
   // Nearer larger when the depth is reversed. (Apart, so no comparison reads as a template list.)
   let farther = in.pos.z > sd + 2e-6;
   let nearer = sd * (1.0 - 1e-5) > in.pos.z;
   let behind = select(farther, nearer, bv.px.z > 0.5);
-  let n = normalize(in.normal);
+  let n = normalize(in.normal.xyz);
   let l = normalize(vec3<f32>(-0.35, 0.85, 0.4));
   let lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
-  // The hottest glow: lit less by the light, more by themselves.
-  let glow = in.face.w * in.face.w * (0.35 + 0.65 * in.face.z);
-  var rgb = in.colour.rgb * mix(lit, 1.3, glow * 0.6);
+  let tc = clamp(in.face.w * in.face.z, 0.0, 1.0);
+  var base = textureSampleLevel(lutTex, lutSamp, vec2<f32>(tc, in.normal.w), 0.0).rgb;
+  if (bv.look2.y > 0.5) { base = in.team.rgb * (0.45 + 0.55 * tc); }
+  // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
+  let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
+  var rgb = base * (lit + 1.2 * g);
   if (bv.shape.x < 0.5) {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);
@@ -300,15 +315,44 @@ fn fsBars(in : VOut) -> @location(0) vec4<f32> {
   }
   // Behind the level: cut away (after the derivatives above, which want every pixel of the quad).
   if (behind) { discard; }
+  var o : FOut;
   // Premultiplied, as the cloud's target is laid over the picture.
-  return vec4<f32>(rgb * in.colour.a, in.colour.a);
+  o.colour = vec4<f32>(rgb * in.team.a, in.team.a);
+  o.glow = vec4<f32>(base * g * in.team.a, 0.0);
+  return o;
 }
 `
   );
 }
 
-/** `BarsView`: the view, then five vec4s. */
-export const BARS_VIEW_BYTES = 16 * 4 + 5 * 16;
+/** `BarsView`: the view, then six vec4s. */
+export const BARS_VIEW_BYTES = 16 * 4 + 6 * 16;
+
+/** What glows, at a quarter of the picture's size: each texel the mean of its 4 x 4 pixels (four bilinear reads). */
+export const BARS_HALO_WGSL = /* wgsl */ `@group(0) @binding(0) var glowTex : texture_2d<f32>;
+@group(0) @binding(1) var samp : sampler;
+struct FsOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) uv : vec2<f32>,
+};
+@vertex
+fn vsFull(@builtin(vertex_index) vid : u32) -> FsOut {
+  var out : FsOut;
+  let p = vec2<f32>(f32((vid & 1u) << 1u), f32(vid & 2u));
+  out.uv = vec2<f32>(p.x, 1.0 - p.y);
+  out.pos = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+@fragment
+fn fsHalo(in : FsOut) -> @location(0) vec4<f32> {
+  let t = 1.0 / vec2<f32>(textureDimensions(glowTex));
+  var s = textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(-1.0, -1.0) * t, 0.0);
+  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(1.0, -1.0) * t, 0.0);
+  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(-1.0, 1.0) * t, 0.0);
+  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(1.0, 1.0) * t, 0.0);
+  return s * 0.25;
+}
+`;
 /** The bars' samples a pixel: their edges smooth, so a moving camera does not make them crawl. */
 export const BARS_SAMPLES = 4;
 /** The least width of a bar, or of a peak below its tip, in pixels. */
@@ -318,7 +362,6 @@ export const BARS_FOLD_BYTES = 3 * 16;
 /** A bar record's bytes. */
 export const BAR_BYTES = 32;
 export const BARS_COLOUR_FORMAT: GPUTextureFormat = 'rgba16float';
-
 
 /** The view uniforms of a frame's bars (`BarsView`), for the field shown on grid `g`, into a target `height` pixels high. */
 export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: WorldHeatDraw, height: number, out: Float32Array): Float32Array {
@@ -347,6 +390,10 @@ export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: W
   out[33] = BAR_LEAST_PX;
   out[34] = 1;
   out[35] = 0;
+  out[36] = Math.max(0, Math.min(1, b?.glowFrom ?? 0.9));
+  out[37] = Math.max(0, b?.glow ?? 1);
+  out[38] = b?.log ? 1 : 0;
+  out[39] = 0;
   return out;
 }
 
@@ -371,6 +418,7 @@ export function barsFold(g: WorldGrid, lay: BarLayout, d: WorldHeatDraw): ArrayB
 export class GpuBars {
   private fold: GPUComputePipeline | null = null;
   private draw: GPURenderPipeline | null = null;
+  private haloPipe: GPURenderPipeline | null = null;
   private making = false;
   failed = false;
   private readonly foldParams: GPUBuffer;
@@ -385,6 +433,14 @@ export class GpuBars {
   private colourMsView: GPUTextureView | null = null;
   private depth: GPUTexture | null = null;
   private depthView: GPUTextureView | null = null;
+  /** What glows (multisampled, then resolved), and its quarter-size copy the blit blurs into a halo. */
+  private glowMs: GPUTexture | null = null;
+  private glowMsView: GPUTextureView | null = null;
+  private glow: GPUTexture | null = null;
+  private glowView: GPUTextureView | null = null;
+  private haloTex: GPUTexture | null = null;
+  /** The halo for the blit: its view, size and strength (0: no glow asked). */
+  halo: { view: GPUTextureView; w: number; h: number; strength: number } | null = null;
   private w = 0;
   private h = 0;
   /** What the listed bars were folded from: a new field, layout or ground folds them again. */
@@ -402,27 +458,36 @@ export class GpuBars {
 
   /** Start compiling (off the frame); true once both pipelines are there. */
   prepare(depthFormat: GPUTextureFormat, depthCompare: GPUCompareFunction): boolean {
-    if (this.fold && this.draw) return true;
+    if (this.fold && this.draw && this.haloPipe) return true;
     if (this.making || this.failed) return false;
     this.making = true;
     const d = this.device;
     const fm = d.createShaderModule({ label: 'bars fold', code: BARS_FOLD_WGSL });
     const dm = d.createShaderModule({ label: 'bars', code: barsDrawWgsl() });
+    const hm = d.createShaderModule({ label: 'bars halo', code: BARS_HALO_WGSL });
     Promise.all([
       d.createComputePipelineAsync({ label: 'bars fold', layout: 'auto', compute: { module: fm, entryPoint: 'csBars' } }),
       d.createRenderPipelineAsync({
         label: 'bars',
         layout: 'auto',
         vertex: { module: dm, entryPoint: 'vsBars' },
-        fragment: { module: dm, entryPoint: 'fsBars', targets: [{ format: BARS_COLOUR_FORMAT }] },
+        fragment: { module: dm, entryPoint: 'fsBars', targets: [{ format: BARS_COLOUR_FORMAT }, { format: BARS_COLOUR_FORMAT }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare },
         multisample: { count: BARS_SAMPLES },
       }),
+      d.createRenderPipelineAsync({
+        label: 'bars halo',
+        layout: 'auto',
+        vertex: { module: hm, entryPoint: 'vsFull' },
+        fragment: { module: hm, entryPoint: 'fsHalo', targets: [{ format: BARS_COLOUR_FORMAT }] },
+        primitive: { topology: 'triangle-list' },
+      }),
     ]).then(
-      ([f, r]) => {
+      ([f, r, hp]) => {
         this.fold = f;
         this.draw = r;
+        this.haloPipe = hp;
         this.making = false;
       },
       (err: unknown) => {
@@ -450,7 +515,7 @@ export class GpuBars {
     width: number,
     height: number,
   ): void {
-    if (!this.fold || !this.draw) return;
+    if (!this.fold || !this.draw || !this.haloPipe) return;
     const dev = this.device;
     const g = field.grid;
     const lay = barLayout(g, d.radius, BARS_MAX);
@@ -463,16 +528,64 @@ export class GpuBars {
     }
     if (!this.meter || this.meter.width !== lay.nx || this.meter.height !== lay.nz) {
       this.meter?.destroy();
-      this.meter = dev.createTexture({ label: 'bars meter', size: [lay.nx, lay.nz], format: 'r32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
+      this.meter = dev.createTexture({
+        label: 'bars meter',
+        size: [lay.nx, lay.nz],
+        format: 'r32float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
+      });
       this.key = '';
     }
     if (!this.colour || this.w !== width || this.h !== height) {
       this.colour?.destroy();
       this.colourMs?.destroy();
       this.depth?.destroy();
-      this.colour = dev.createTexture({ label: 'bars', size: [width, height], format: BARS_COLOUR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-      this.colourMs = dev.createTexture({ label: 'bars (samples)', size: [width, height], format: BARS_COLOUR_FORMAT, sampleCount: BARS_SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      this.depth = dev.createTexture({ label: 'bars depth', size: [width, height], format: depthFormat, sampleCount: BARS_SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.glow?.destroy();
+      this.glowMs?.destroy();
+      this.haloTex?.destroy();
+      const hw = Math.max(1, Math.ceil(width / HALO_SCALE));
+      const hh = Math.max(1, Math.ceil(height / HALO_SCALE));
+      this.glow = dev.createTexture({
+        label: 'bars glow',
+        size: [width, height],
+        format: BARS_COLOUR_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      this.glowMs = dev.createTexture({
+        label: 'bars glow (samples)',
+        size: [width, height],
+        format: BARS_COLOUR_FORMAT,
+        sampleCount: BARS_SAMPLES,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT,
+      });
+      this.haloTex = dev.createTexture({
+        label: 'bars halo',
+        size: [hw, hh],
+        format: BARS_COLOUR_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      this.glowView = this.glow.createView();
+      this.glowMsView = this.glowMs.createView();
+      this.colour = dev.createTexture({
+        label: 'bars',
+        size: [width, height],
+        format: BARS_COLOUR_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      this.colourMs = dev.createTexture({
+        label: 'bars (samples)',
+        size: [width, height],
+        format: BARS_COLOUR_FORMAT,
+        sampleCount: BARS_SAMPLES,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT,
+      });
+      this.depth = dev.createTexture({
+        label: 'bars depth',
+        size: [width, height],
+        format: depthFormat,
+        sampleCount: BARS_SAMPLES,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT,
+      });
       this.colourView = this.colour.createView();
       this.colourMsView = this.colourMs.createView();
       this.depthView = this.depth.createView();
@@ -513,7 +626,10 @@ export class GpuBars {
     dev.queue.writeBuffer(this.viewParams, 0, barsView(params, g, lay, d, height, this.view) as unknown as BufferSource);
     const pass = encoder.beginRenderPass({
       label: 'bars',
-      colorAttachments: [{ view: this.colourMsView!, resolveTarget: this.colourView!, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' }],
+      colorAttachments: [
+        { view: this.colourMsView!, resolveTarget: this.colourView!, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' },
+        { view: this.glowMsView!, resolveTarget: this.glowView!, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' },
+      ],
       depthStencilAttachment: { view: this.depthView!, depthClearValue: GPU_DEPTH_CLEAR, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     pass.setPipeline(this.draw);
@@ -532,6 +648,27 @@ export class GpuBars {
     );
     pass.drawIndirect(this.args, 0);
     pass.end();
+    // What glows, a quarter the size: the blit blurs it into the halo.
+    const strength = Math.max(0, d.bars?.glow ?? 1);
+    const ht = this.haloTex!;
+    const hp = encoder.beginRenderPass({
+      label: 'bars halo',
+      colorAttachments: [{ view: ht.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }],
+    });
+    hp.setPipeline(this.haloPipe);
+    hp.setBindGroup(
+      0,
+      dev.createBindGroup({
+        layout: this.haloPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: this.glowView! },
+          { binding: 1, resource: lutSampler },
+        ],
+      }),
+    );
+    hp.draw(3);
+    hp.end();
+    this.halo = strength > 0 ? { view: ht.createView(), w: ht.width, h: ht.height, strength } : null;
   }
 
   /** GPU memory held. */
@@ -545,6 +682,9 @@ export class GpuBars {
     this.colour?.destroy();
     this.colourMs?.destroy();
     this.depth?.destroy();
+    this.glow?.destroy();
+    this.glowMs?.destroy();
+    this.haloTex?.destroy();
     this.foldParams.destroy();
     this.viewParams.destroy();
     this.args.destroy();

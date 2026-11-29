@@ -31,6 +31,7 @@ const W_MARCH: &str = include_str!("../../wgsl/world_march.wgsl");
 const W_BLIT: &str = include_str!("../../wgsl/world_blit.wgsl");
 const W_BARS_FOLD: &str = include_str!("../../wgsl/world_bars_fold.wgsl");
 const W_BARS: &str = include_str!("../../wgsl/world_bars.wgsl");
+const W_BARS_HALO: &str = include_str!("../../wgsl/world_bars_halo.wgsl");
 
 const PARAM_BYTES: usize = 64;
 const FOLD_PARAM_BYTES: usize = 32;
@@ -58,6 +59,8 @@ pub(super) struct Pipes {
     blit: wgpu::RenderPipeline,
     /// Bars (`webgpu/worldBars.ts`): the field folded into a list of bars, and their draw.
     bars_fold: wgpu::ComputePipeline,
+    /// What glows, a quarter the size (`BARS_HALO_WGSL`): the blit blurs it into the halo.
+    bars_halo: wgpu::RenderPipeline,
     bars: wgpu::RenderPipeline,
 }
 
@@ -105,13 +108,14 @@ fn build(device: &wgpu::Device, heat_formats: [wgpu::TextureFormat; 2], out_form
             label: Some("bars"),
             layout: None,
             vertex: wgpu::VertexState { module: &m_bars, entry_point: Some("vsBars"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState { module: &m_bars, entry_point: Some("fsBars"), targets: &[target(CLOUD_FORMAT)], compilation_options: Default::default() }),
+            fragment: Some(wgpu::FragmentState { module: &m_bars, entry_point: Some("fsBars"), targets: &[target(CLOUD_FORMAT), target(CLOUD_FORMAT)], compilation_options: Default::default() }),
             primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
             depth_stencil: Some(bars_depth),
             multisample: wgpu::MultisampleState { count: BARS_SAMPLES, ..Default::default() },
             multiview_mask: None,
             cache: None,
         }),
+        bars_halo: render_pipe(device, &module(device, "bars halo", W_BARS_HALO), "vsFull", "fsHalo", CLOUD_FORMAT, None, &[], None),
         bin: compute(device, &module(device, "world heat bin", W_BIN), "csWorld"),
         stamp: compute(device, &module(device, "world heat stamp", W_STAMP), "csWorld"),
         lines: compute(device, &module(device, "world heat lines", W_LINES), "csWorld"),
@@ -132,11 +136,25 @@ struct Bars {
     args: wgpu::Buffer,
     meter: (wgpu::Texture, wgpu::TextureView),
     size: (u32, u32),
-    /// Size, the resolved colour, the multisampled colour and depth drawn into.
-    colour: Option<((u32, u32), wgpu::Texture, wgpu::TextureView, wgpu::TextureView, wgpu::TextureView)>,
+    /// The targets at the picture's size.
+    colour: Option<BarTargets>,
+    /// The halo's strength last drawn (0: none).
+    halo: f32,
     /// What the list was folded from: the field shown, the layout, the ground, the radius.
     key: Option<(u32, u32, u32, u32, u32, u32)>,
     verts: u32,
+}
+
+/// The bars' targets: the resolved colour and glow, the multisampled colour, glow and depth drawn into,
+/// and the glow a quarter the size (the halo's).
+struct BarTargets {
+    size: (u32, u32),
+    colour: (wgpu::Texture, wgpu::TextureView),
+    glow: (wgpu::Texture, wgpu::TextureView),
+    colour_ms: wgpu::TextureView,
+    glow_ms: wgpu::TextureView,
+    depth_ms: wgpu::TextureView,
+    halo: (wgpu::Texture, wgpu::TextureView),
 }
 
 /// The bar grid on a field's (`barLayout`): field cells a bar's side, bars across x and z, a bar's width.
@@ -516,8 +534,17 @@ impl WorldHeat {
             return None;
         }
         let pipes = self.pipes()?;
-        let view = if self.bars_shown { &self.bars.as_ref()?.colour.as_ref()?.2 } else { &self.cloud.as_ref()?.1 };
-        let off = ring.push(bytemuck::cast_slice(&[self.cloud_fade, 0.0, 0.0, 0.0]), 256);
+        // The bars' halo round what glows; the cloud has none (its own texture bound in its place, strength 0).
+        let (view, halo, k) = if self.bars_shown {
+            let b = self.bars.as_ref()?;
+            let c = b.colour.as_ref()?;
+            let (hw, hh) = (c.halo.0.width() as f32, c.halo.0.height() as f32);
+            (&c.colour.1, &c.halo.1, [self.cloud_fade, b.halo, 1.0 / hw, 1.0 / hh])
+        } else {
+            let c = &self.cloud.as_ref()?.1;
+            (c, c, [self.cloud_fade, 0.0, 0.0, 0.0])
+        };
+        let off = ring.push(bytemuck::cast_slice(&k), 256);
         let g = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("world heat blit"),
             layout: &pipes.blit.get_bind_group_layout(0),
@@ -525,6 +552,7 @@ impl WorldHeat {
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
                 wgpu::BindGroupEntry { binding: 2, resource: ring.binding(off, 16) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(halo) },
             ],
         });
         Some((pipes.blit.clone(), g))
@@ -992,11 +1020,11 @@ impl Renderer {
                 mapped_at_creation: false,
             });
             let meter = tex2d(dev, "bars meter", bnx, bnz, METER_FORMAT, wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC);
-            self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), colour, key: None, verts: 0 });
+            self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), colour, halo: 0.0, key: None, verts: 0 });
         }
         let b = self.world_heat.bars.as_mut().unwrap();
-        if b.colour.as_ref().is_none_or(|c| c.0 != size) {
-            let (ct, cv) = tex2d(dev, "bars", size.0, size.1, CLOUD_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        if b.colour.as_ref().is_none_or(|c| c.size != size) {
+            let shown = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
             let ms = |label: &str, format| {
                 dev.create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
@@ -1010,7 +1038,16 @@ impl Renderer {
                 })
                 .create_view(&Default::default())
             };
-            b.colour = Some((size, ct, cv, ms("bars (samples)", CLOUD_FORMAT), ms("bars depth", DEPTH_FORMAT)));
+            let hs = (size.0.div_ceil(BARS_HALO_SCALE).max(1), size.1.div_ceil(BARS_HALO_SCALE).max(1));
+            b.colour = Some(BarTargets {
+                size,
+                colour: tex2d(dev, "bars", size.0, size.1, CLOUD_FORMAT, shown),
+                glow: tex2d(dev, "bars glow", size.0, size.1, CLOUD_FORMAT, shown),
+                colour_ms: ms("bars (samples)", CLOUD_FORMAT),
+                glow_ms: ms("bars glow (samples)", CLOUD_FORMAT),
+                depth_ms: ms("bars depth", DEPTH_FORMAT),
+                halo: tex2d(dev, "bars halo", hs.0, hs.1, CLOUD_FORMAT, shown),
+            });
         }
         let verts = if look.peaks { BAR_PEAK_VERTS } else { BAR_COLUMN_VERTS };
         let key = (self.world_heat.swaps, k, bnx, bnz, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
@@ -1066,6 +1103,10 @@ impl Renderer {
         v[32] = 2.0 / (size.1 as f32 * p.f(F_PROJ5).abs().max(1e-9));
         v[33] = BAR_LEAST_PX;
         v[34] = 1.0;
+        // Where the glow starts on the colour scale, its strength, a log height.
+        v[36] = look.glow_from.clamp(0.0, 1.0);
+        v[37] = look.glow.max(0.0);
+        v[38] = if look.log { 1.0 } else { 0.0 };
         let off = self.ring.push(bytemuck::cast_slice(&v), 256);
         let group = dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("bars"),
@@ -1081,14 +1122,22 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("bars"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &c.3,
-                    resolve_target: Some(&c.2),
-                    depth_slice: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard },
-                })],
+                color_attachments: &[
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &c.colour_ms,
+                        resolve_target: Some(&c.colour.1),
+                        depth_slice: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard },
+                    }),
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &c.glow_ms,
+                        resolve_target: Some(&c.glow.1),
+                        depth_slice: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard },
+                    }),
+                ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &c.4,
+                    view: &c.depth_ms,
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
                     stencil_ops: None,
                 }),
@@ -1100,6 +1149,34 @@ impl Renderer {
             pass.set_bind_group(0, &group, &[]);
             pass.draw_indirect(&b.args, 0);
         }
+        // What glows, a quarter the size: the blit blurs it into the halo.
+        let hg = dev.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("bars halo"),
+            layout: &pipes.bars_halo.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&c.glow.1) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("bars halo"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &c.halo.1,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&pipes.bars_halo);
+            pass.set_bind_group(0, &hg, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        b.halo = look.glow.max(0.0);
         self.world_heat.bars_shown = true;
         self.world_heat.cloud_shown = true;
         self.world_heat.cloud_fade = fade;

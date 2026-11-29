@@ -23,7 +23,7 @@ import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
 import { compileProgram, UniformCache, warmPrograms, type FloatTargetSupport } from './glutil';
 import { COMPOSITE_FS, FULLSCREEN_VS, HEAT_VS, LINE_HEAT_VS } from './shaders';
-import { BARS_FOLD_FS, BARS_FS, BARS_VS, GlBars, type DepthFormat } from './worldBars';
+import { BARS_FOLD_FS, BARS_FS, BARS_HALO_FS, BARS_VS, GlBars, type DepthFormat } from './worldBars';
 
 /** Layers a row may stamp at most: past it (a steep long segment) the row adds to its own cell, as past `STAMP_MAX_CELLS`. */
 export const MAX_ROW_LAYERS = 32;
@@ -517,8 +517,24 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uCloud;
 uniform float uFade;
+// The bars' halo (worldBars.ts): strength (0: none), a halo texel; blurred over thirteen taps and added, as on WebGPU.
+uniform vec4 uHaloK;
+uniform sampler2D uHalo;
 layout(location = 0) out vec4 outColor;
-void main() { outColor = texture(uCloud, vUv) * uFade; }
+void main() {
+  vec4 c = texture(uCloud, vUv) * uFade;
+  if (uHaloK.x > 0.0) {
+    vec3 sum = texture(uHalo, vUv).rgb * 0.2;
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * 1.0471976 + 0.5;
+      vec2 d = vec2(cos(a), sin(a)) * uHaloK.yz;
+      sum += texture(uHalo, vUv + d * 1.5).rgb * 0.08;
+      sum += texture(uHalo, vUv + d * 3.5).rgb * 0.0533;
+    }
+    c.rgb += sum * uHaloK.x * uFade;
+  }
+  outColor = c;
+}
 `;
 
 interface Prog {
@@ -696,6 +712,7 @@ export class GlWorldHeat {
     else if (kind === 'bars') {
       ok = this.make('barsFold', () => FULLSCREEN_VS, BARS_FOLD_FS) && ok;
       ok = this.make('bars', () => BARS_VS, BARS_FS) && ok;
+      ok = this.make('barsHalo', () => FULLSCREEN_VS, BARS_HALO_FS) && ok;
       ok = this.make('blit', () => FULLSCREEN_VS, BLIT_FS) && ok;
     } else {
       ok = this.make('march', () => FULLSCREEN_VS, WORLD_MARCH_FS) && ok;
@@ -970,11 +987,12 @@ export class GlWorldHeat {
   drawBars(params: FrameParams, d: WorldHeatDraw, sceneDepth: WebGLTexture, lut: WebGLTexture, width: number, height: number, reverseZ: boolean, depth: DepthFormat): void {
     const fold = this.progs.get('barsFold');
     const draw = this.progs.get('bars');
+    const halo = this.progs.get('barsHalo');
     const f = this.front;
     this.barsShown = false;
-    if (!fold || !draw || !f) return;
+    if (!fold || !draw || !halo || !f) return;
     this.bars ??= new GlBars(this.gl, this.vao, reverseZ, depth);
-    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneDepth, lut, width, height, fold, draw)) return;
+    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneDepth, lut, width, height, fold, draw, halo)) return;
     this.barsShown = true;
     this.cloudShown = true;
   }
@@ -995,6 +1013,11 @@ export class GlWorldHeat {
     gl.useProgram(p.prog);
     p.u.i1('uCloud', 0);
     p.u.f1('uFade', this.cloudFade);
+    const halo = this.barsShown ? (this.bars?.halo ?? null) : null;
+    p.u.f4('uHaloK', halo ? halo.strength : 0, halo ? 1 / halo.w : 0, halo ? 1 / halo.h : 0, 0);
+    p.u.i1('uHalo', 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, halo ? halo.tex : tex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.disable(gl.DEPTH_TEST);
