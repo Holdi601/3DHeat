@@ -54,7 +54,7 @@ Moving keys add up with a [gamepad](gamepad.md); see the [keyboard reference](ke
 
 ### In a parallel view
 
-The isometric, top and elevation views ([Preset views](#preset-views)) are moved like a map. None of the inputs tilts the view, so an isometric view stays isometric and a top view keeps looking straight down. The **?** key sheet lists these first while such a view is on, and the hint line under the view says them too.
+The isometric, top and elevation views ([Preset views](#preset-views)) are moved like a map. None of the inputs tilts the view, so an isometric view stays isometric and a top view keeps looking straight down. The keyboard overview (`F1`) lists these first while such a view is on, and the hint line under the view says them too.
 
 | Input | Effect |
 |---|---|

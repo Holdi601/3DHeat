@@ -548,7 +548,8 @@ function savedDescendKey(): DescendKey {
   } catch {
     // No storage: the default.
   }
-  return 'ctrl';
+  // Not Ctrl by default: with W held, Ctrl+W is the browser's "close tab" (Q flies down already).
+  return 'none';
 }
 
 export function saveMirror(m: AxisMirror): void {

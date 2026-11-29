@@ -1,6 +1,6 @@
 {
   "help.title": "Hva fargene betyr",
-  "help.toggle": "Hjelpemodus: forklarer fargene (? eller F1)",
+  "help.toggle": "Hjelpemodus: forklarer fargene (Shift+F1)",
   "help.view.title": "I 3D-visningen",
   "help.view.pick": "Cyan kors og ring: punktet du klikket på",
   "help.view.ruler": "Gul linje: linjalen; svak mens den fortsatt følger musen",

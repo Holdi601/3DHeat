@@ -45,12 +45,12 @@ See also [Level appearance](level-appearance.md).
 
 ### Keyboard
 
-The far bound is a control you sweep - walk it through a building and watch which floor the traffic appears on - so it is on the keyboard while you fly ([`App.tsx`](https://github.com/Holdi601/3DHeat/blob/main/src/App.tsx)):
+The far bound is a control you sweep - walk it through a building and watch which floor the traffic appears on - so it is on the keyboard while you fly ([`viewShortcuts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/viewShortcuts.ts)):
 
 | Key | Effect |
 |---|---|
-| `]` | Push the far bound out by a factor of 1.12 (Shift: 1.35) |
-| `[` | Pull it in by the same factor |
+| `Alt+]` | Push the far bound out by a factor of 1.12 (Shift: five steps); held, it keeps moving |
+| `Alt+[` | Pull it in by the same factor |
 | `\` | Turn the far bound off, or on again at the distance it was left (6000 the first time) |
 
 Steps are geometric because the useful range spans four orders of magnitude, from a room to a map. The keyboard keeps the far bound between 100 and 400,000. The keys do nothing while a text box or menu has focus.

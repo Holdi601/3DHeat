@@ -1,112 +1,429 @@
 /**
- * Every key the viewer answers to, in one table: the key sheet (`?`) shows it,
- * the command palette writes a command's key from it, and
- * docs/keyboard-reference.md lists the same. The handlers stay where they are
- * (App.tsx, render/camera.ts, ui/replay/ReplayExtras.tsx,
- * ui/tactics/boardKeys.ts, ui/shell/keys.ts, ui/notes/keys.ts); a test checks the shell's own
- * entries against its handler.
+ * Every key the viewer answers to, in one table, and the one matcher every key
+ * handler asks: `hit(id, ev)`. The keyboard overview (F1 or `?`) draws this
+ * table, the command palette writes a command's key from it, the usage
+ * statistics name a key press by it, and docs/keyboard-reference.md lists the
+ * same. A handler never compares key codes of its own for a shortcut: it asks
+ * whether the press is the shortcut `id`, so a key changed here is changed
+ * everywhere and the overview cannot be out of date (shortcuts.test.ts checks
+ * the handlers for stray codes).
  *
  * A key is written as its parts: modifiers first, then the key as printed on
- * the cap. Alternatives are separate combos.
+ * a US keyboard (the overview shows the user's own layout). Alternatives are
+ * separate combos. `1…5` is a run of digits.
  *
- * A key that types a character acts only while the view has the focus, and
- * none acts while typing in a box (ui/viewKeys.ts).
+ * Where it works: each scope belongs to some workspaces (`SCOPE_PLACES`), and
+ * a shortcut may narrow that (`places`). A key that types a character acts
+ * only while the view has the focus, and none acts while typing in a box
+ * (ui/viewKeys.ts).
+ *
+ * Actions: a handler may bind a shortcut's action (`bindActions`), so the
+ * overview can run it from a click, and a quick menu (the radial wheel, later)
+ * can offer the same actions by id.
  */
 
-export type ShortcutScope = 'shell' | 'camera' | 'parallel' | 'view' | 'replay' | 'race' | 'tactics';
+export type ShortcutScope =
+  | 'shell'
+  | 'view'
+  | 'heat'
+  | 'look'
+  | 'camera'
+  | 'parallel'
+  | 'replay'
+  | 'session'
+  | 'volumes'
+  | 'race'
+  | 'tactics'
+  | 'library'
+  | 'dashboard';
+
+/** Where keys are heard: the five workspaces, the Library over them, a dashboard window. */
+export type Place = 'heat' | 'match' | 'race' | 'plan' | 'vehicle' | 'library' | 'dashboard';
+export const PLACES: Place[] = ['heat', 'match', 'race', 'plan', 'vehicle', 'library', 'dashboard'];
 
 export interface Shortcut {
-  /** Stable id; commands refer to it. */
+  /** Stable id; commands and the usage statistics refer to it. */
   id: string;
   scope: ShortcutScope;
   /** One or more combos, each a list of key caps. */
   keys: string[][];
   /** The message saying what it does (`shell.key.<id>` unless given). */
   label: string;
+  /** Held down rather than pressed: the camera's flying keys and modifiers. */
+  hold?: boolean;
+  /** Shift held makes the step bigger (or takes the selection along) rather than being another key. */
+  shiftBig?: boolean;
+  /** Held, it keeps changing smoothly (a value key). */
+  smooth?: boolean;
+  /** Only under a condition, said by this message ("with something selected"); it then goes ahead of others on the key. */
+  when?: string;
+  /** Narrower than the scope's places. */
+  places?: Place[];
 }
 
-const k = (id: string, scope: ShortcutScope, ...keys: string[][]): Shortcut => ({ id, scope, keys, label: `shell.key.${id}` });
+const ALL_3D: Place[] = ['heat', 'match', 'race', 'plan', 'vehicle'];
+
+export const SCOPE_PLACES: Record<ShortcutScope, Place[]> = {
+  shell: PLACES,
+  view: ['heat', 'match'],
+  heat: ['heat', 'match'],
+  look: ALL_3D,
+  camera: ALL_3D,
+  parallel: ALL_3D,
+  replay: ['heat', 'match'],
+  session: ['heat', 'match', 'race'],
+  volumes: ['heat', 'match'],
+  race: ['race'],
+  tactics: ['plan'],
+  library: ['library'],
+  dashboard: ['dashboard'],
+};
+
+type Opt = Partial<Pick<Shortcut, 'hold' | 'shiftBig' | 'smooth' | 'when' | 'places' | 'label'>>;
+
+const k = (id: string, scope: ShortcutScope, keys: string[][], o: Opt = {}): Shortcut => ({ id, scope, keys, label: `shell.key.${id}`, ...o });
+const hold: Opt = { hold: true };
+const NOT_PLAN: Place[] = ['heat', 'match', 'race', 'vehicle'];
+const VALUE: Opt = { shiftBig: true, smooth: true };
 
 export const SHORTCUTS: Shortcut[] = [
-  // The shell: the same on every tab.
-  k('palette', 'shell', ['Ctrl', 'K']),
-  k('sheet', 'shell', ['?']),
-  k('help', 'shell', ['F1']),
-  k('sidebar', 'shell', ['Ctrl', 'B']),
-  k('workspace', 'shell', ['Ctrl', 'Shift', '1…5']),
-  k('close', 'shell', ['Esc']),
-  // Flying.
-  k('fly', 'camera', ['W'], ['A'], ['S'], ['D']),
-  k('arrows', 'camera', ['↑'], ['←'], ['↓'], ['→']),
-  k('up', 'camera', ['Space'], ['E']),
-  k('down', 'camera', ['Q'], ['Ctrl']),
-  k('boost', 'camera', ['Shift']),
-  k('slow', 'camera', ['Alt']),
-  k('look', 'camera', ['Drag']),
+  // The shell: the same everywhere.
+  k('sheet', 'shell', [['F1'], ['?']]),
+  k('palette', 'shell', [['Ctrl', 'K']]),
+  k('help', 'shell', [['Shift', 'F1']]),
+  k('sidebar', 'shell', [['Ctrl', 'B']]),
+  k('workspace', 'shell', [['Ctrl', 'Shift', '1…5']]),
+  k('settings', 'shell', [['Ctrl', ',']]),
+  k('library', 'shell', [['Ctrl', 'O']]),
+  k('close', 'shell', [['Esc']], { when: 'shell.when.overlay' }),
+
+  // Flying (perspective).
+  k('forward', 'camera', [['W'], ['↑']], hold),
+  k('back', 'camera', [['S'], ['↓']], hold),
+  k('left', 'camera', [['A'], ['←']], hold),
+  k('right', 'camera', [['D'], ['→']], hold),
+  k('up', 'camera', [['Space'], ['E']], hold),
+  k('down', 'camera', [['Q']], hold),
+  k('downAlt', 'camera', [['Z'], ['Ctrl']], { hold: true, when: 'shell.when.downKey' }),
+  k('boost', 'camera', [['Shift']], hold),
+  k('slow', 'camera', [['Alt']], hold),
+  k('look', 'camera', [['Drag']]),
   // Ids stay as they were (the usage counts and the commands refer to them); the labels say what they do now.
-  { ...k('wheel', 'camera', ['Wheel']), label: 'shell.key.zoom' },
-  k('flySpeed', 'camera', ['Shift', 'Wheel']),
-  k('lookAt', 'camera', ['Double-click']),
+  k('wheel', 'camera', [['Wheel']], { label: 'shell.key.zoom' }),
+  k('flySpeed', 'camera', [['Shift', 'Wheel']]),
+  k('lookAt', 'camera', [['Double-click']]),
   // The isometric, top and elevation views (parallel projections): a map's controls.
-  k('isoPan', 'parallel', ['Drag'], ['Middle drag'], ['W'], ['A'], ['S'], ['D']),
-  k('isoTurn', 'parallel', ['Right drag']),
-  { ...k('isoZoom', 'parallel', ['Wheel'], ['Pinch']), label: 'shell.key.zoom' },
-  k('isoCut', 'parallel', ['Ctrl', 'Wheel']),
-  k('isoCentre', 'parallel', ['Double-click']),
-  k('isoTouch', 'parallel', ['Touch']),
-  // The heat and match views.
-  k('play', 'view', ['K']),
-  { ...k('frame', 'view', ['F']), label: 'shell.key.frameAction' },
-  k('frameAll', 'view', ['Shift', 'F']),
-  k('modes', 'view', ['1'], ['2'], ['3'], ['4']),
-  k('copyPose', 'view', ['Shift', 'C']),
-  k('goTo', 'view', ['G']),
-  k('tactical', 'view', ['T']),
-  k('clear', 'view', ['Esc']),
-  k('cullOut', 'view', [']']),
-  k('cullIn', 'view', ['[']),
-  k('cullToggle', 'view', ['\\']),
-  k('noteHere', 'view', ['N']),
-  k('notesPanel', 'view', ['Shift', 'N']),
+  k('isoPan', 'parallel', [['Drag'], ['Middle drag'], ['W'], ['A'], ['S'], ['D']], hold),
+  k('isoTurn', 'parallel', [['Right drag']]),
+  k('isoZoom', 'parallel', [['Wheel'], ['Pinch']], { label: 'shell.key.zoom' }),
+  k('isoCut', 'parallel', [['Ctrl', 'Wheel']]),
+  k('isoCentre', 'parallel', [['Double-click']]),
+  k('isoTouch', 'parallel', [['Touch']]),
+
+  // Camera views and framing, on every 3D workspace.
+  k('frame', 'look', [['F']], { label: 'shell.key.frameAction' }),
+  k('frameAll', 'look', [['Shift', 'F']]),
+  k('resetView', 'look', [['R']], { places: NOT_PLAN }),
+  k('topView', 'look', [['O']], { places: NOT_PLAN }),
+  k('isoView', 'look', [['I']], { places: NOT_PLAN }),
+  k('copyPose', 'look', [['Shift', 'C']], { places: ['heat', 'match', 'race', 'plan'] }),
+  k('goTo', 'look', [['G']], { places: ['heat', 'match', 'race', 'plan'] }),
+  k('tactical', 'look', [['T']], { places: ['heat', 'match', 'race', 'plan'] }),
+
+  // Time, on the heat and match views.
+  k('play', 'view', [['K']]),
+  k('playBack', 'view', [['J']]),
+  k('playForward', 'view', [['L']]),
+  k('stepBack', 'view', [[',']]),
+  k('stepForward', 'view', [['.']]),
+  k('stepBackBig', 'view', [['Alt', ',']]),
+  k('stepForwardBig', 'view', [['Alt', '.']]),
+  k('slower', 'view', [['Shift', ',']]),
+  k('faster', 'view', [['Shift', '.']]),
+  k('toStart', 'view', [['Home']]),
+  k('toEnd', 'view', [['End']]),
+  k('clear', 'view', [['Esc']], { places: ['heat', 'match', 'race'] }),
+  k('noteHere', 'view', [['N']]),
+  k('notesPanel', 'view', [['Shift', 'N']]),
+  k('sections', 'view', [['Shift', '1…9']], { places: ['heat', 'match', 'race', 'vehicle'] }),
+
+  // The heat: which, how it is shown, and its values.
+  k('modes', 'heat', [['1'], ['2'], ['3'], ['4']]),
+  k('display', 'heat', [['5'], ['6'], ['7'], ['8']]),
+  k('radiusDown', 'heat', [['[']], VALUE),
+  k('radiusUp', 'heat', [[']']], VALUE),
+  k('maxHeatDown', 'heat', [['-']], VALUE),
+  k('maxHeatUp', 'heat', [['=']], VALUE),
+  k('minHeatDown', 'heat', [[';']], VALUE),
+  k('minHeatUp', 'heat', [["'"]], VALUE),
+  k('cullIn', 'heat', [['Alt', '[']], VALUE),
+  k('cullOut', 'heat', [['Alt', ']']], VALUE),
+  k('cullToggle', 'heat', [['\\']]),
+
   // The figure replay.
-  k('bookmark', 'replay', ['B']),
-  k('map', 'replay', ['M']),
-  k('followView', 'replay', ['V'], ['Shift', 'V']),
-  k('hud', 'replay', ['H']),
-  k('playBack', 'replay', ['J']),
-  k('playForward', 'replay', ['L']),
-  k('events', 'replay', ['PgDn'], ['PgUp']),
-  k('step', 'replay', ['.'], [',']),
+  k('bookmark', 'replay', [['B']], { when: 'shell.when.figures' }),
+  k('map', 'replay', [['M']], { when: 'shell.when.figures' }),
+  k('followView', 'replay', [['V'], ['Shift', 'V']], { when: 'shell.when.figures' }),
+  k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
+  k('nextEvent', 'replay', [['PgDn']], { when: 'shell.when.figures' }),
+  k('prevEvent', 'replay', [['PgUp']], { when: 'shell.when.figures' }),
+
+  // Together: a multiplayer session.
+  k('lookHere', 'session', [['P']], { when: 'shell.when.session' }),
+  k('followMe', 'session', [['Shift', 'P']], { when: 'shell.when.session' }),
+  k('stopFollow', 'session', [['U']], { when: 'shell.when.session' }),
+  k('releaseAll', 'session', [['Shift', 'U']], { when: 'shell.when.session' }),
+  k('markPin', 'session', [['X']], { when: 'shell.when.session' }),
+  k('markDraw', 'session', [['Shift', 'X']], { when: 'shell.when.session' }),
+
+  // The volumes being drawn or picked.
+  k('volFinish', 'volumes', [['Enter']], { when: 'shell.when.volume' }),
+  k('volCancel', 'volumes', [['Esc']], { when: 'shell.when.volume' }),
+  k('volPoint', 'volumes', [['Backspace']], { when: 'shell.when.volume' }),
+  k('volUndo', 'volumes', [['Ctrl', 'Z']], { when: 'shell.when.volume' }),
+  k('volRedo', 'volumes', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']], { when: 'shell.when.volume' }),
+  k('volRemove', 'volumes', [['Delete']], { when: 'shell.when.volume' }),
+  k('volDuplicate', 'volumes', [['Ctrl', 'D']], { when: 'shell.when.volume' }),
+
   // Race analysis.
-  k('racePlay', 'race', ['K']),
-  k('raceStart', 'race', ['Home']),
+  k('racePlay', 'race', [['K']]),
+  k('raceStart', 'race', [['Home']]),
+
   // The tactics board.
-  k('tools', 'tactics', ['1…9']),
-  k('toolLetters', 'tactics', ['V'], ['P'], ['L'], ['H'], ['O'], ['N'], ['B'], ['X'], ['U']),
-  k('undo', 'tactics', ['Ctrl', 'Z']),
-  k('redo', 'tactics', ['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']),
-  k('selectAll', 'tactics', ['Ctrl', 'A']),
-  k('finish', 'tactics', ['Enter']),
-  k('cancel', 'tactics', ['Esc']),
-  k('undoPoint', 'tactics', ['Backspace']),
-  k('remove', 'tactics', ['Delete']),
-  k('gizmo', 'tactics', ['W'], ['E'], ['R']),
-  k('rotate', 'tactics', ['R'], ['Shift', 'R']),
-  k('move', 'tactics', ['M']),
-  k('boardPlay', 'tactics', ['K']),
-  k('taskPicker', 'tactics', ['I']),
-  k('taskLegend', 'tactics', ['Shift', 'I']),
-  k('quickTask', 'tactics', ['Shift', '1…9']),
+  k('tools', 'tactics', [['1…9']]),
+  k('toolLetters', 'tactics', [['V'], ['P'], ['L'], ['H'], ['O'], ['N'], ['B'], ['X'], ['U']]),
+  k('undo', 'tactics', [['Ctrl', 'Z']]),
+  k('redo', 'tactics', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']]),
+  k('selectAll', 'tactics', [['Ctrl', 'A']]),
+  k('finish', 'tactics', [['Enter']], { when: 'shell.when.drawing' }),
+  k('cancel', 'tactics', [['Esc']]),
+  k('undoPoint', 'tactics', [['Backspace']], { when: 'shell.when.drawing' }),
+  k('remove', 'tactics', [['Delete'], ['Backspace']], { when: 'shell.when.selection' }),
+  k('gizmo', 'tactics', [['W'], ['E'], ['R']], { when: 'shell.when.gizmoEditor' }),
+  k('gizmoBlender', 'tactics', [['G'], ['R'], ['S']], { when: 'shell.when.gizmoBlender' }),
+  k('rotateLeft', 'tactics', [[',']]),
+  k('rotateRight', 'tactics', [['.']]),
+  k('move', 'tactics', [['M']], { when: 'shell.when.selection' }),
+  k('boardPlay', 'tactics', [['K']]),
+  k('taskPicker', 'tactics', [['I']]),
+  k('taskLegend', 'tactics', [['Shift', 'I']]),
+  k('quickTask', 'tactics', [['Shift', '1…9']], { when: 'shell.when.selection' }),
+
+  // The Library over the view.
+  k('libMove', 'library', [['↑'], ['↓'], ['←'], ['→']], { shiftBig: true }),
+  k('libRate', 'library', [['0…5']]),
+  k('libPick', 'library', [['P']]),
+  k('libReject', 'library', [['X']]),
+  k('libUnflag', 'library', [['U']]),
+  k('libGrid', 'library', [['G']]),
+  k('libList', 'library', [['L']]),
+  k('libInfo', 'library', [['I']]),
+  k('libOpen', 'library', [['Enter']]),
+  k('libClear', 'library', [['Esc']]),
+  k('libAll', 'library', [['Ctrl', 'A']]),
+  k('libSearch', 'library', [['Ctrl', 'F']]),
+
+  // A dashboard window.
+  k('dashUndo', 'dashboard', [['Ctrl', 'Z']]),
+  k('dashRedo', 'dashboard', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']]),
+  k('dashRemove', 'dashboard', [['Delete'], ['Backspace']], { when: 'shell.when.tile' }),
+  k('dashDuplicate', 'dashboard', [['Ctrl', 'D']], { when: 'shell.when.tile' }),
+  k('dashBack', 'dashboard', [['Esc']]),
 ];
 
-export const SCOPES: ShortcutScope[] = ['shell', 'view', 'camera', 'parallel', 'replay', 'race', 'tactics'];
+export const SCOPES: ShortcutScope[] = ['shell', 'look', 'view', 'heat', 'camera', 'parallel', 'replay', 'session', 'volumes', 'race', 'tactics', 'library', 'dashboard'];
+
+const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
 
 /** A shortcut by id. */
 export function shortcut(id: string): Shortcut | undefined {
-  return SHORTCUTS.find((s) => s.id === id);
+  return BY_ID.get(id);
+}
+
+/** Where a shortcut works. */
+export function placesOf(s: Shortcut): Place[] {
+  return s.places ?? SCOPE_PLACES[s.scope];
 }
 
 /** A combo as text: "Ctrl+K". */
 export function comboText(combo: string[]): string {
   return combo.join('+');
+}
+
+// ---------------------------------------------------------------- caps and codes
+
+const NAMED: Record<string, string[]> = {
+  '↑': ['ArrowUp'],
+  '↓': ['ArrowDown'],
+  '←': ['ArrowLeft'],
+  '→': ['ArrowRight'],
+  Space: ['Space'],
+  Esc: ['Escape'],
+  Enter: ['Enter', 'NumpadEnter'],
+  Backspace: ['Backspace'],
+  Delete: ['Delete'],
+  Home: ['Home'],
+  End: ['End'],
+  PgUp: ['PageUp'],
+  PgDn: ['PageDown'],
+  Tab: ['Tab'],
+  '[': ['BracketLeft'],
+  ']': ['BracketRight'],
+  '\\': ['Backslash'],
+  ',': ['Comma'],
+  '.': ['Period'],
+  ';': ['Semicolon'],
+  "'": ['Quote'],
+  '-': ['Minus'],
+  '=': ['Equal'],
+  '/': ['Slash'],
+  '`': ['Backquote'],
+  // On their own, the modifiers are held keys (the camera's).
+  Ctrl: ['ControlLeft'],
+  Shift: ['ShiftLeft', 'ShiftRight'],
+  Alt: ['AltLeft'],
+};
+
+/** Mouse and touch: in the table, never a key code. */
+export const POINTER_CAPS = new Set(['Drag', 'Right drag', 'Middle drag', 'Wheel', 'Pinch', 'Double-click', 'Touch']);
+const MODIFIERS = new Set(['Ctrl', 'Shift', 'Alt']);
+
+/** The key codes a cap stands for; empty for a mouse action, `null` for a character matched by itself (`?`). */
+export function capCodes(cap: string): string[] | null {
+  if (POINTER_CAPS.has(cap)) return [];
+  if (cap === '?') return null;
+  const range = /^(\d)…(\d)$/.exec(cap);
+  if (range) {
+    const out: string[] = [];
+    for (let d = Number(range[1]); d <= Number(range[2]); d++) out.push(`Digit${d}`);
+    return out;
+  }
+  if (/^\d$/.test(cap)) return [`Digit${cap}`];
+  if (/^[A-Z]$/.test(cap)) return [`Key${cap}`];
+  if (/^F\d{1,2}$/.test(cap)) return [cap];
+  return NAMED[cap] ?? [];
+}
+
+export interface Combo {
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** The key codes it answers to (the last cap). */
+  codes: string[];
+  /** A character it answers to whatever key makes it (`?`). */
+  char?: string;
+  /** A mouse or touch action. */
+  pointer: boolean;
+  /** The last cap is a modifier held on its own. */
+  modifierOnly: boolean;
+}
+
+const parsed = new Map<string, Combo[]>();
+
+/** A shortcut's combos, parsed. */
+export function combosOf(s: Shortcut): Combo[] {
+  let out = parsed.get(s.id);
+  if (out) return out;
+  out = s.keys.map((parts) => {
+    const cap = parts[parts.length - 1];
+    const mods = new Set(parts.slice(0, -1));
+    const codes = capCodes(cap);
+    return {
+      ctrl: mods.has('Ctrl'),
+      shift: mods.has('Shift'),
+      alt: mods.has('Alt'),
+      codes: codes ?? [],
+      char: codes === null ? cap : undefined,
+      pointer: parts.some((p) => POINTER_CAPS.has(p)),
+      modifierOnly: MODIFIERS.has(cap) && parts.length === 1,
+    };
+  });
+  parsed.set(s.id, out);
+  return out;
+}
+
+type KeyLike = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
+
+/** Whether a combo is this key press: the key, and exactly its modifiers (Shift free where it only makes the step bigger). */
+export function comboHits(c: Combo, ev: KeyLike, shiftBig = false): boolean {
+  if (c.pointer || c.modifierOnly) return false;
+  if ((ev.ctrlKey || ev.metaKey) !== c.ctrl || ev.altKey !== c.alt) return false;
+  if (c.char !== undefined) return ev.key === c.char;
+  if (!shiftBig && ev.shiftKey !== c.shift) return false;
+  // The digits of the number pad count as the row's.
+  const code = /^Numpad\d$/.test(ev.code) ? `Digit${ev.code.slice(6)}` : ev.code;
+  return c.codes.includes(code);
+}
+
+/**
+ * Which of the shortcut's combos this press is, or -1: the one question every
+ * key handler asks of the table.
+ */
+export function hitIndex(id: string, ev: KeyLike): number {
+  const s = BY_ID.get(id);
+  if (!s) throw new Error(`no shortcut "${id}"`);
+  const cs = combosOf(s);
+  for (let i = 0; i < cs.length; i++) if (comboHits(cs[i], ev, s.shiftBig)) return i;
+  return -1;
+}
+
+/** Whether this press is the shortcut `id`. */
+export function hit(id: string, ev: KeyLike): boolean {
+  return hitIndex(id, ev) >= 0;
+}
+
+/** The digit a press of a digit shortcut stands for (`1…9`, `0…5`), or NaN. */
+export function digitOf(ev: Pick<KeyboardEvent, 'code'>): number {
+  const m = /^(?:Digit|Numpad)(\d)$/.exec(ev.code);
+  return m ? Number(m[1]) : NaN;
+}
+
+/** The key codes a held shortcut (the camera's) is held with. */
+export function codesOf(id: string): string[] {
+  const s = BY_ID.get(id);
+  if (!s) throw new Error(`no shortcut "${id}"`);
+  return combosOf(s).flatMap((c) => (c.pointer ? [] : c.codes));
+}
+
+/** The shortcuts heard at a place, in the table's order. */
+export function shortcutsAt(place: Place): Shortcut[] {
+  return SHORTCUTS.filter((s) => placesOf(s).includes(place));
+}
+
+/** The first shortcut at a place a key press is, or null (the usage statistics). */
+export function shortcutAt(place: Place, ev: KeyLike): Shortcut | null {
+  for (const s of shortcutsAt(place)) if (s.scope !== 'parallel' && combosOf(s).some((c) => comboHits(c, ev, s.shiftBig))) return s;
+  return null;
+}
+
+// ---------------------------------------------------------------- actions
+
+const actions = new Map<string, () => void>();
+
+/**
+ * The actions of some shortcuts, by id, for as long as their owner is there:
+ * the overview runs them from a click, and a quick menu can offer them.
+ * Returns their removal.
+ */
+export function bindActions(map: Record<string, () => void>): () => void {
+  for (const [id, fn] of Object.entries(map)) {
+    if (!BY_ID.has(id)) throw new Error(`no shortcut "${id}"`);
+    actions.set(id, fn);
+  }
+  return () => {
+    for (const [id, fn] of Object.entries(map)) if (actions.get(id) === fn) actions.delete(id);
+  };
+}
+
+/** Whether the shortcut's action can be run from a click now. */
+export function hasAction(id: string): boolean {
+  return actions.has(id);
+}
+
+/** Runs a shortcut's action; false when nothing is bound for it now. */
+export function runShortcut(id: string): boolean {
+  const fn = actions.get(id);
+  if (!fn) return false;
+  fn();
+  return true;
 }

@@ -1,6 +1,6 @@
 {
   "help.title": "Mitä värit tarkoittavat",
-  "help.toggle": "Ohjetila: selittää värit (? tai F1)",
+  "help.toggle": "Ohjetila: selittää värit (Shift+F1)",
   "help.view.title": "3D-näkymässä",
   "help.view.pick": "Syaanin ristikko ja rengas: piste, jota napsautit",
   "help.view.ruler": "Keltainen viiva: viivain; himmeä, kun se vielä seuraa hiirtä",

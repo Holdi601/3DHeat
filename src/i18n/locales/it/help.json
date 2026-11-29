@@ -1,6 +1,6 @@
 {
   "help.title": "Cosa significano i colori",
-  "help.toggle": "Modalità guida: spiega i colori (? o F1)",
+  "help.toggle": "Modalità guida: spiega i colori (Shift+F1)",
   "help.view.title": "Nella vista 3D",
   "help.view.pick": "Croce e anello ciano: il punto su cui hai fatto clic",
   "help.view.ruler": "Linea gialla: il righello; tenue finché segue ancora il mouse",

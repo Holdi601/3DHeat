@@ -10,6 +10,7 @@
  * (`dashboards/client.ts`), for the page this window shows.
  */
 
+import { hit, hitIndex } from '../shell/shortcuts';
 import { ShareToggle } from '../session/ShareToggle';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
@@ -423,25 +424,24 @@ export function DashboardWindow() {
   const onKey = (e: React.KeyboardEvent) => {
     const tgt = e.target as HTMLElement;
     const typing = tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable;
-    const ctrl = e.ctrlKey || e.metaKey;
-    // Ctrl+K (the palette) and F1 (help) stay the shell's.
-    if ((ctrl && e.code === 'KeyK') || e.key === 'F1') return;
+    // The shell's keys (the palette, the keyboard overview, help) stay the shell's.
+    if (hit('palette', e) || hitIndex('sheet', e) === 0 || hit('help', e)) return;
     e.stopPropagation();
     if (typing || !dash) return;
     const st = useDash.getState();
-    if (ctrl && e.code === 'KeyZ' && !e.shiftKey) {
+    if (hit('dashUndo', e)) {
       e.preventDefault();
       st.undoEdit(dash.id);
-    } else if (ctrl && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) {
+    } else if (hit('dashRedo', e)) {
       e.preventDefault();
       st.redoEdit(dash.id);
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && st.edit && st.picked) {
+    } else if (hit('dashRemove', e) && st.edit && st.picked) {
       e.preventDefault();
       st.removeTile(st.picked);
-    } else if (ctrl && e.code === 'KeyD' && st.edit && st.picked) {
+    } else if (hit('dashDuplicate', e) && st.edit && st.picked) {
       e.preventDefault();
       st.duplicateTile(st.picked);
-    } else if (e.key === 'Escape') {
+    } else if (hit('dashBack', e)) {
       if (st.inter[dash.id]?.selection) st.select(dash.id, null);
       else if (st.inter[dash.id]?.through) st.back(dash.id);
       else if (st.picked) st.pick(null);

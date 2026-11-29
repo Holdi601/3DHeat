@@ -14,7 +14,7 @@ At the top of the sidebar:
 | Control | What it does |
 |---|---|
 | **Search…** | The [command palette](ui-guide.md#command-palette): every action, panel and setting by name (also `Ctrl+K`) |
-| **?** | Help mode: what every colour means, and what the control or label under the pointer does (also `F1`) |
+| **?** | Help mode: what every colour means, and what the control or label under the pointer does (also `Shift+F1`) |
 | Gear | Settings: **Theme**, **Animations**, **Units** and **Language** |
 
 In the settings:
@@ -55,7 +55,7 @@ Other units you can pick for one quantity: distance km, mi, NM; speed km/h, m/s,
 
 ![Help mode: what the colours mean](assets/img/en/help.webp)
 
-Press `F1`, or click the **?** button. `F1` works with the keyboard focus anywhere, in a slider or a list too. It shows *What the colours mean*: legends for the 3D view, the heat ramps, team colours, the level's colours, the panels' status colours, the match panel and the race view. It stays on until you switch it off. At its top, *Under the pointer* says what the label or figure under the mouse is - a capture zone, a map marker, a unit's label, an event, a lock or engagement readout, a place name, a grid mark, a unit's figure - and it follows the pointer while the help is open. Over a control in the side panel, the bars or the settings it names the control and says what its tooltip or hint says. In the Match tab it explains the match panel's colours too: Counter-Strike's sides and rounds when a Counter-Strike scoreboard is loaded, the teams' colours otherwise.
+Press `Shift+F1`, or click the **?** button. `Shift+F1` works with the keyboard focus anywhere, in a slider or a list too. (`F1` alone opens the [keyboard overview](keyboard-reference.md).) It shows *What the colours mean*: legends for the 3D view, the heat ramps, team colours, the level's colours, the panels' status colours, the match panel and the race view. It stays on until you switch it off. At its top, *Under the pointer* says what the label or figure under the mouse is - a capture zone, a map marker, a unit's label, an event, a lock or engagement readout, a place name, a grid mark, a unit's figure - and it follows the pointer while the help is open. Over a control in the side panel, the bars or the settings it names the control and says what its tooltip or hint says. In the Match tab it explains the match panel's colours too: Counter-Strike's sides and rounds when a Counter-Strike scoreboard is loaded, the teams' colours otherwise.
 
 ![Help mode in the Match tab](assets/img/en/settings-help-match.webp)
 

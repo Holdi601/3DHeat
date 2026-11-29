@@ -1,6 +1,6 @@
 {
   "help.title": "Mit jelentenek a színek",
-  "help.toggle": "Súgó mód: elmagyarázza a színeket (? vagy F1)",
+  "help.toggle": "Súgó mód: elmagyarázza a színeket (Shift+F1)",
   "help.view.title": "A 3D nézetben",
   "help.view.pick": "Ciánkék kereszt és gyűrű: a pont, amelyre kattintottál",
   "help.view.ruler": "Sárga vonal: a vonalzó; halvány, amíg még követi az egeret",

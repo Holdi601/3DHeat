@@ -1,6 +1,6 @@
 {
   "help.title": "색상의 의미",
-  "help.toggle": "도움말 모드: 색상을 설명합니다(? 또는 F1)",
+  "help.toggle": "도움말 모드: 색상을 설명합니다(Shift+F1)",
   "help.view.title": "3D 보기에서",
   "help.view.pick": "청록색 십자와 링: 클릭한 지점",
   "help.view.ruler": "노란 선: 눈금자. 아직 마우스를 따라가는 동안에는 흐리게 표시됩니다",

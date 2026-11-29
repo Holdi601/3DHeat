@@ -6,23 +6,31 @@ nav_order: 2
 
 # Keyboard and mouse reference
 
-Every key and mouse action in one place, so you can find the one you need. Click the view first so it has the keyboard. That click only gives it the focus, it opens no pick card. The letter, digit and punctuation keys of the view act only while the view (or a button over it) has the focus. Clicked away to a panel, the same letters do nothing, so a sentence typed with the focus in the wrong place sets nothing off. No key acts while a text box, a drop-down, an editor, the command palette or a dialog has focus. In the viewer, `?` shows the same list (the key sheet), and `Ctrl+K` finds any action or setting by name with its key ([Interface guide](ui-guide.md)). One table in the code drives the key sheet: [`shortcuts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/shortcuts.ts).
+Every key and mouse action in one place. Press `F1` (or `?`) in the viewer for the **keyboard overview**: a keyboard drawn in your own layout (QWERTY, QWERTZ, AZERTY), with the keys that do something on the current tab coloured by what they belong to. Point at a key, click it or press it to see what it does; the **Shift**, **Ctrl** and **Alt** buttons (or holding those keys) show the keys used with them. Below the keyboard is a list you can search ("spot", "play", "follow"); **Also keys for other tabs** shows all of them, and ▶ does the action right away. The quick bar's keyboard button opens it too.
+
+Click the view first so it has the keyboard. That click only gives it the focus, it opens no pick card. Letter, digit and punctuation keys act only while the view (or a button over it) has the focus, so a sentence typed with the focus in the wrong place sets nothing off. No key acts while a text box, a drop-down, an editor, the command palette or a dialog has the focus. One table in the code holds every key and every key handler asks it: [`shortcuts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/shortcuts.ts). Keys are matched by where they are on the keyboard: on a German keyboard the down key `Z` is the one printed `Y`, as the overview shows.
 
 Quick finder:
 
 | I want to ... | Press |
 |---|---|
+| see every key | `F1` or `?` |
 | fly | `W A S D`, drag to look |
-| see the action | `F` |
-| see everything, airfields included | `Shift+F` |
-| zoom in on a spot | wheel over it |
+| see the action / everything | `F` / `Shift+F` |
+| start over: 3D view, everything in sight | `R` |
+| look down from above / isometric | `O` / `I` |
 | play or pause | `K` |
-| play backwards | `J` (press again to pause), forwards `L` |
+| play backwards / forwards | `J` / `L` (again to pause) |
+| step a second / ten seconds | `,` `.` / `Alt+,` `Alt+.` |
+| play slower / faster | `Shift+,` / `Shift+.` |
+| which heat | `1` `2` `3` `4` |
+| show the heat as Spots, Paint, Cloud, Bars | `5` `6` `7` `8` |
+| smaller / bigger spots | `[` / `]` (`Shift`: big steps) |
+| top of the colour scale lower / higher | `-` / `=` |
+| minimum heat lower / higher | `;` / `'` |
+| open a part of the side panel | `Shift+1` … `Shift+9` |
 | find any action or setting | `Ctrl+K` |
-| see every key | `?` |
-| see what the colours mean | `F1` |
-| hide the side panel | `Ctrl+B` |
-| undo in the Tactics tab | `Ctrl+Z` |
+| help: what the colours mean | `Shift+F1` |
 
 ## Everywhere
 
@@ -30,12 +38,14 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 
 | Key | Effect |
 |---|---|
+| `F1`, `?` | Keyboard overview (`?` not while typing in a box; `F1` with the focus anywhere) |
+| `Shift+F1` | Help mode: what the colours mean, and what the label, figure or control under the pointer is ([Settings, units and keys](settings.md#help-mode)) |
 | `Ctrl+K` | Command palette: search every action, workspace, mode, camera view, panel and setting by name ([Interface guide](ui-guide.md#command-palette)). Works with the focus in a box too. |
-| `?` | Key sheet: every key, grouped by where it works (not while typing in a box) |
-| `F1` | Help mode: what the colours mean, and what the label, figure or control under the pointer is ([Settings, units and keys](settings.md#help-mode)). Works with the focus in a slider or a list too. |
-| `Ctrl+B` | Hide or show the side panel: the view takes the whole width |
+| `Ctrl+B` | Hide or show the side panel |
+| `Ctrl+,` | Settings |
+| `Ctrl+O` | Open or close the [Library](library.md) |
 | `Ctrl+Shift+1` … `Ctrl+Shift+5` | Heatmap, Race analysis, Match, Tactics, Vehicles |
-| `Esc` | Close the palette, the key sheet or the settings (before anything else `Esc` does) |
+| `Esc` | Close the palette, the keyboard overview or the settings (before anything else `Esc` does) |
 
 ## Camera
 
@@ -48,7 +58,7 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | `A` / `←` | Strafe left |
 | `D` / `→` | Strafe right |
 | `Space` / `E` | Up |
-| `Q` / left `Ctrl` | Down (Ctrl can be swapped for `Z`, or left out: View panel, **Fly down with**) |
+| `Q` | Down. The View panel's **Fly down with** can add `Z` or left `Ctrl`; neither is on by default, as `Ctrl+W` closes the browser tab ([below](#ctrl-w)) |
 | `Shift` (either) | Hold: 6× speed |
 | left `Alt` | Hold: 15% speed |
 | Left or right drag on the view | Look (pointer locked while the button is held) |
@@ -65,30 +75,79 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | Touch | One finger: look (perspective) or move the map (parallel). Two fingers: pinch to zoom; in a parallel view also move to pan and twist to turn |
 | Right-click | Opens no context menu over the view |
 
-## Global
+## Camera views
 
-From [`App.tsx`](https://github.com/Holdi601/3DHeat/blob/main/src/App.tsx).
+On every 3D tab, from [`viewShortcuts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/viewShortcuts.ts). `R`, `O` and `I` are the board's own keys in the Tactics tab.
+
+| Key | Effect |
+|---|---|
+| `F` | Frame the action: the dense part of the data, not airfields and strays kilometres out ([Camera](camera.md#framing)). Not by a held key repeating |
+| `Shift+F` | Frame everything: the full extent of the data |
+| `R` | Start over: back to the 3D view with everything in sight |
+| `O` | Top view: straight down, as a map ([Preset views](camera.md#preset-views)) |
+| `I` | Isometric view; each press turns it a quarter (NE, SE, SW, NW) |
+| `Shift+C` | Copy the camera's position, yaw and pitch ([camera readout](camera.md#camera-readout)) |
+| `G` | Go to a typed point: opens the box under the camera readout |
+| `T` | Tactical display look on or off ([Match replay](match-replay.md#display-style)) |
+
+## Time and view
+
+On the Heatmap and Match tabs.
 
 | Key | Effect |
 |---|---|
 | `K` | Play / pause the [timeline](timeline.md) |
-| `F` | Frame the action: the dense part of the data, not airfields and strays kilometres out ([Camera](camera.md#framing)). Not with `Ctrl`, `Alt` or `Cmd` held, and not by a held key repeating |
-| `Shift+F` | Frame everything: the full extent of the data |
-| `Shift+C` | Copy the camera's position, yaw and pitch ([camera readout](camera.md#camera-readout)). `Shift` so a stray `C` cannot overwrite the clipboard |
-| `G` | Go to a typed point: opens the box under the camera readout |
+| `J` / `L` | Play backwards / forwards; the same key again pauses |
+| `,` / `.` | A second back / on, paused; held, it keeps stepping |
+| `Alt+,` / `Alt+.` | Ten seconds back / on |
+| `Shift+,` / `Shift+.` | Play slower / faster, through the speed menu's steps |
+| `Home` / `End` | Jump to the start / the end |
 | `Esc` | Close the pick card; then stop looking at the second unit; then stop following a unit |
-| `T` | Tactical display look on or off ([Match replay](match-replay.md#display-style)) |
-| `1` | [Heat](heat.md) |
-| `2` | [Difference](difference.md) |
-| `3` | [Team heat](team-heat.md) |
-| `4` | [Lines](line-heat.md) |
-| `]` | Far cull bound out ×1.12 (`Shift`: ×1.35) |
-| `[` | Far cull bound in ÷1.12 (`Shift`: ÷1.35) |
-| `\` | Far cull bound off / back on where it was ([Depth and culling](depth-and-culling.md#keyboard)) |
 | `N` | A [data note](notes-and-analyses.md) on what is in sight: the pick card's heat spot or row, else the selected unit, else the place in the middle of the view |
-| `Shift`+`N` | The [notes panel](notes-and-analyses.md#the-notes-panel) |
+| `Shift+N` | The [notes panel](notes-and-analyses.md#the-notes-panel) |
+| `Shift+1` … `Shift+9` | Open that part of the side panel, counted from the top as it is shown (also on the Race analysis and Vehicles tabs); the keyboard overview lists them by name |
 
-The **Figure overlay** mode has no number key; pick it in the mode bar or open the Match tab. The number keys go through the same check as the mode bar: a key for a mode the bar shows as unavailable for the loaded data does nothing.
+## Heat
+
+On the Heatmap and Match tabs. A value key says the new value over the view; held, the value keeps changing smoothly, and `Shift` makes the steps five times bigger.
+
+| Key | Effect |
+|---|---|
+| `1` `2` `3` `4` | [Heat](heat.md), [Difference](difference.md), [Team heat](team-heat.md), [Lines](line-heat.md). A key for a mode the mode bar shows as unavailable does nothing |
+| `5` `6` `7` `8` | Show the heat as Spots, Paint, Cloud, Bars ([Paint and cloud](surface-and-volume-heat.md)) |
+| `[` / `]` | Spot size (the sprite radius) smaller / bigger |
+| `-` / `=` | Top of the colour scale (the saturation point) lower / higher: lower makes more of the picture look hot. Setting it by key locks the scale |
+| `;` / `'` | Minimum heat lower / higher: raised, single spots show up |
+| `Alt+[` / `Alt+]` | Far cut-off closer / further ([Depth and culling](depth-and-culling.md#keyboard)) |
+| `\` | Far cut-off off / back on where it was |
+
+The **Figure overlay** mode has no number key; pick it in the mode bar or open the Match tab.
+
+## Playing together
+
+In a [multiplayer session](multiplayer.md), on the Heatmap, Match and Race analysis tabs.
+
+| Key | Effect |
+|---|---|
+| `P` | Ask everyone to look where you look |
+| `Shift+P` | Everyone follows your camera (as an admin), else ask to be followed |
+| `U` | Stop following someone |
+| `Shift+U` | Let everyone who follows you go |
+| `X` | Pin tool: put a mark everyone sees |
+| `Shift+X` | Pen tool: draw for everyone |
+
+## Volumes
+
+While a volume is drawn or selected ([Volumes](volumes.md)).
+
+| Key | Effect |
+|---|---|
+| `Enter` | Finish the shape being drawn |
+| `Backspace` | Take the last corner back; with a volume selected, remove it |
+| `Esc` | Stop drawing, or deselect |
+| `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Undo / redo |
+| `Delete` | Remove the selected volume |
+| `Ctrl+D` | Copy the selected volume |
 
 ## Match replay
 
@@ -101,14 +160,11 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 | `V` / `Shift+V` | Next / previous camera view of the followed unit |
 | `H` | Head-up display in the cockpit and padlock views |
 | `Page Down` / `Page Up` | Next / previous event of the kinds the event list shows |
-| `J` | Play backwards; again, to pause |
-| `L` | Play forwards; again, to pause |
-| `.` / `,` | A second on / back, paused (`Shift`: ten seconds) |
 | `Esc` | Stop looking at the target first, then stop following |
 | `Ctrl`+click or `Alt`+click a unit (in the view or in the unit list) | Look at it from the followed unit (the two-unit view); click it again to drop it |
 | `Shift`+click two units | Measure between them: bearing, range, height difference |
 
-`V` needs a followed unit. `M` is the 2D map here, and "move" in the Tactics tab.
+Time keys (`K`, `J`, `L`, `,`, `.`) work here as above. `V` needs a followed unit. `M` is the 2D map here, and "move" in the Tactics tab.
 
 ## Following a unit
 
@@ -125,7 +181,7 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 
 ## Tactics board
 
-In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above; the number keys pick the board's tools instead of heat modes.
+In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above; the number keys pick the board's tools instead of heat modes, and `R`, `O`, `I` are the board's own.
 
 | Key | Effect |
 |---|---|
@@ -148,7 +204,7 @@ In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C
 | `Delete` or `Backspace` | Remove the selection, after a confirmation |
 | `W` / `E` / `R` | Move / Rotate / Scale gizmo for the selection (key scheme **W / E / R**) |
 | `G` / `R` / `S` | Move / Rotate / Scale gizmo for the selection (key scheme **G / R / S**) |
-| `R` | With nothing selected: turn the next figure to place by 15°. `Shift+R` turns it back. |
+| `,` / `.` | Turn the figure to place (or the selection) 15° left / right. Was `R`, which the gizmo's Scale takes while something is selected |
 | `M` | With a figure selected: move it to the next click |
 | `K` | Play or pause the plan |
 | `I` | Task picker for the selected units ([Unit tasks](tactics-tasks.md)); `Enter` takes the first match |
@@ -160,6 +216,25 @@ In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C
 | `Ctrl` while dragging a handle | Snap to the grid or the angle step |
 
 The gizmo keys work only while something is selected; with nothing selected, `W A S D` fly the camera as usual. The tool letters are ones the camera does not fly with. Each tool button shows its digit, and its tooltip both keys.
+
+## Library
+
+In the [Library](library.md) over the view (`Ctrl+O`).
+
+| Key | Effect |
+|---|---|
+| Arrow keys | Move between the items; with `Shift`, select along the way |
+| `0` … `5` | Stars |
+| `P` / `X` / `U` | Mark as a pick / rejected / take the mark away |
+| `G` / `L` | Grid / list |
+| `I` | Details on or off |
+| `Enter` | Open the selected items |
+| `Esc` | Deselect, then close the Library |
+| `Ctrl+A` / `Ctrl+F` | Select everything / search |
+
+## Dashboards
+
+In a [dashboard](dashboards.md) window: `Ctrl+Z` undo, `Ctrl+Y` or `Ctrl+Shift+Z` redo, `Delete` or `Backspace` remove the selected tile, `Ctrl+D` copy it (while editing), `Esc` go back or deselect.
 
 ## Click-to-pick
 
@@ -189,7 +264,7 @@ With **Ruler active** ([Measure](measure.md)):
 
 ## Race analysis tab
 
-In the Race analysis tab `K` plays and pauses the race replay, `Home` rewinds it, and the number keys do nothing. See [Race analysis](race-analysis.md).
+In the Race analysis tab `K` plays and pauses the race replay, `Home` rewinds it, and the number keys do nothing. The camera views (`F`, `R`, `O`, `I`), `Shift+1` … `Shift+9` and the session keys work as above. See [Race analysis](race-analysis.md).
 
 ## Keys the viewer keeps from the browser
 
@@ -201,10 +276,11 @@ See [Gamepad and HOTAS](gamepad.md).
 
 ## Ctrl+W and other browser keys {#ctrl-w}
 
-Left `Ctrl` flies down, so `Ctrl+W` is "forward and down" to the hand - and "close the tab" to the browser. A web page cannot stop `Ctrl+W`, `Ctrl+T` or `Ctrl+N` in a normal browser window. The viewer does what a page can:
+No shortcut of the viewer uses a key the browser or the system keeps for itself (`Ctrl+W`, `Ctrl+T`, `Ctrl+N`, `Ctrl+Tab`, `Ctrl+1` … `Ctrl+9`, `Alt+F4`, `F5`, `F11`, `F12`); a test checks the table. Flying down is `Q`, so `Ctrl+W` is never "forward and down" by default. If you pick left `Ctrl` as a down key in the View panel (**Fly down with**), `Ctrl+W` becomes "forward and down" to the hand and "close the tab" to the browser, which a web page cannot stop in a normal window. The viewer then does what a page can:
 
-- In full screen (the **Full screen** button in the View panel's camera section) it locks these keys with the Keyboard Lock API, so they reach the viewer and fly the camera. Browser full screen with `F11` is not the same and does not lock them. An installed app window may lock them too, where the browser allows it.
+- In full screen (the **Full screen** button in the View panel's camera section) it locks these keys with the Keyboard Lock API, so they reach the viewer. Browser full screen with `F11` is not the same and does not lock them. An installed app window may lock them too, where the browser allows it.
 - Outside full screen, the browser asks before it closes or reloads the tab while data or a level is loaded, or while the camera is being flown (and for three seconds after).
-- To keep `Ctrl` out of it, set **Fly down with** to `Q / Z` or `Q` in the View panel. The choice is kept in this browser.
+
+In the desktop app there is no tab to close; the same keys are kept from the app's web view.
 
 Which keys the viewer keeps from the browser: [Browser keys](ref-browser-keys.md).

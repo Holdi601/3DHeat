@@ -10,6 +10,8 @@
  * searches, G grid, L list, Esc back to the viewer.
  */
 
+import { useShell } from '../ui/shell/shellStore';
+import { digitOf, hit, hitIndex } from '../ui/shell/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
@@ -347,35 +349,38 @@ function useLibraryKeys() {
     const onKey = async (e: KeyboardEvent) => {
       const s = useLibrary.getState();
       if (!s.open || s.view !== 'items' || s.addOpen) return;
+      // The keyboard overview or the palette over the Library has the keys.
+      if (useShell.getState().sheet || useShell.getState().palette) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
         if (e.key === 'Escape') el.blur();
         return;
       }
-      const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 'a') {
+      // Every key from ui/shell/shortcuts.ts (scope `library`).
+      if (hit('libAll', e)) {
         e.preventDefault();
         const ids = await allIds();
         useLibrary.setState({ selected: new Set(ids) });
         return;
       }
-      if (ctrl && e.key.toLowerCase() === 'f') {
+      if (hit('libSearch', e)) {
         e.preventDefault();
         window.dispatchEvent(new Event('heat3d:library-search'));
         return;
       }
-      if (ctrl) return;
-      const cols = (window as unknown as { __libraryCols?: number }).__libraryCols ?? 1;
-      const move: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols };
-      if (e.key in move) {
+      // With Shift, the arrows take the selection along.
+      const moveAt = hitIndex('libMove', e);
+      if (moveAt >= 0) {
         e.preventDefault();
+        const cols = (window as unknown as { __libraryCols?: number }).__libraryCols ?? 1;
+        const step = [-cols, cols, -1, 1][moveAt];
         // The index of the focused item among those loaded.
         let at = -1;
         for (const [p, items] of Object.entries(s.pages)) {
           const i = items.findIndex((x) => x.id === s.focus);
           if (i >= 0) at = Number(p) * 200 + i;
         }
-        const next = Math.max(0, Math.min(s.total - 1, at < 0 ? 0 : at + move[e.key]));
+        const next = Math.max(0, Math.min(s.total - 1, at < 0 ? 0 : at + step));
         const it = itemAt(next);
         if (it) {
           pick({ ctrlKey: false, metaKey: false, shiftKey: e.shiftKey }, next, it.id);
@@ -383,16 +388,15 @@ function useLibraryKeys() {
         }
         return;
       }
-      if (/^[0-5]$/.test(e.key)) return void editTargets({ rating: Number(e.key) });
-      const k = e.key.toLowerCase();
-      if (k === 'p') return void editTargets({ flag: 1 });
-      if (k === 'x') return void editTargets({ flag: -1 });
-      if (k === 'u') return void editTargets({ flag: 0 });
-      if (k === 'g') return s.setLayout('grid');
-      if (k === 'l') return s.setLayout('list');
-      if (k === 'i') return s.toggleInspector();
-      if (e.key === 'Enter') return void openItems(targets());
-      if (e.key === 'Escape') {
+      if (hit('libRate', e)) return void editTargets({ rating: digitOf(e) });
+      if (hit('libPick', e)) return void editTargets({ flag: 1 });
+      if (hit('libReject', e)) return void editTargets({ flag: -1 });
+      if (hit('libUnflag', e)) return void editTargets({ flag: 0 });
+      if (hit('libGrid', e)) return s.setLayout('grid');
+      if (hit('libList', e)) return s.setLayout('list');
+      if (hit('libInfo', e)) return s.toggleInspector();
+      if (hit('libOpen', e)) return void openItems(targets());
+      if (hit('libClear', e)) {
         if (s.selected.size) useLibrary.setState({ selected: new Set() });
         else if (!s.standalone) s.setOpen(false);
       }

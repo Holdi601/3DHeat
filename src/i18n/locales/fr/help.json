@@ -1,6 +1,6 @@
 {
   "help.title": "Ce que signifient les couleurs",
-  "help.toggle": "Mode d'aide : explique les couleurs (? ou F1)",
+  "help.toggle": "Mode d'aide : explique les couleurs (Shift+F1)",
   "help.view.title": "Dans la vue 3D",
   "help.view.pick": "Croix et anneau cyan : le point sur lequel vous avez cliqué",
   "help.view.ruler": "Ligne jaune : la règle ; pâle tant qu'elle suit encore la souris",

@@ -371,10 +371,10 @@ describe('drawing', () => {
     g.up(15, 5, { shift: false, alt: false });
     const moved = useVolumeStore.getState().volumes[0].shape;
     expect(moved.kind === 'box' && moved.center[0]).toBeCloseTo(15);
-    g.key('KeyZ', true, false);
+    g.key({ code: 'KeyZ', key: 'z', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false });
     const back = useVolumeStore.getState().volumes[0].shape;
     expect(back.kind === 'box' && back.center[0]).toBeCloseTo(5);
-    g.key('Delete', false, false);
+    g.key({ code: 'Delete', key: 'Delete', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false });
     expect(useVolumeStore.getState().volumes.length).toBe(0);
   });
 

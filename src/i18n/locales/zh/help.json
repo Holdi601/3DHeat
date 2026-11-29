@@ -1,6 +1,6 @@
 {
   "help.title": "颜色的含义",
-  "help.toggle": "帮助模式：解释颜色（? 或 F1）",
+  "help.toggle": "帮助模式：解释颜色(Shift+F1)",
   "help.view.title": "在 3D 视图中",
   "help.view.pick": "青色十字和圆环：你点击的位置",
   "help.view.ruler": "黄线：标尺；仍在跟随鼠标时显示为淡色",

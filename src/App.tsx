@@ -13,8 +13,7 @@ import type { BackendPreference } from './render/createRenderer';
 import { Engine } from './render/engine';
 import { useStore } from './state/store';
 import { enterReplay } from './match/enterReplay';
-import { useHelpStore } from './state/helpStore';
-import { raceClock, useRaceStore } from './state/raceStore';
+import { useRaceStore } from './state/raceStore';
 import { loadLapFiles } from './ui/race/actions';
 import { RaceBar } from './ui/race/RaceBar';
 import { HelpPanel } from './ui/help/HelpPanel';
@@ -33,7 +32,6 @@ import { MatchPanel } from './ui/match/MatchPanel';
 import { BoardBar, TacticsPanel } from './ui/tactics/TacticsPanel';
 import { LayoutReference } from './ui/tactics/LayoutReference';
 import { BoardLabels } from './ui/tactics/BoardLabels';
-import { boardKeyDown } from './ui/tactics/boardKeys';
 import { ReplayOverlay } from './ui/replay/ReplayOverlay';
 import { HitMarkTip } from './ui/replay/HitMarkTip';
 import { ReplayExtras } from './ui/replay/ReplayExtras';
@@ -83,8 +81,7 @@ import { StatsOverlay } from './ui/StatsOverlay';
 import { WorldCredits } from './ui/WorldCredits';
 import { WorldOverlay } from './ui/WorldOverlay';
 import { VolumeSigns } from './ui/signs/VolumeSigns';
-import { clearLook } from './ui/replay/pair';
-import { CameraReadout, copyCameraPose } from './ui/CameraReadout';
+import { CameraReadout } from './ui/CameraReadout';
 import { PickCard } from './ui/PickCard';
 import { HeatLabels } from './ui/heatInspect/HeatLabels';
 import { CasterCinema } from './ui/insights/CasterCinema';
@@ -113,7 +110,7 @@ import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
 import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
 import { ContentWatchHost } from './extractors/ContentNotices';
-import { typesCharacter, typing, viewHasKeys } from './ui/viewKeys';
+import { installViewKeys } from './ui/viewShortcuts';
 import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
 import { SessionLayer } from './ui/session/SessionLayer';
@@ -151,12 +148,6 @@ const modes = (): Array<{ value: ViewMode; label: string; title: string }> => [
 ];
 
 /** The number keys, in the mode bar's order. */
-const DIGIT_MODES: Record<string, ViewMode> = {
-  Digit1: 'heat-simple',
-  Digit2: 'heat-difference',
-  Digit3: 'heat-teams',
-  Digit4: 'heat-lines',
-};
 
 /** The match tab's two views: the units played back as figures, or the heat of the picked matches. */
 type MatchView = 'replay' | 'heat';
@@ -192,7 +183,6 @@ export function App() {
   const tileHeat = useTileHeat((s) => s.on);
   // Watching the host's picture: the view is not empty, so no start screen over it.
   const watching = useVideoStore((s) => s.state === 'on');
-  const setPlaying = useStore((s) => s.setPlaying);
   const tab = useRaceStore((s) => s.tab);
   const raceTab = tab === 'race';
   const matchTab = tab === 'match';
@@ -373,122 +363,8 @@ export function App() {
     };
   }, []);
 
-  /**
-   * Where the far cull plane was last put, so toggling it does not lose the spot.
-   *
-   * A ref rather than state: nothing renders from it, and it is written from a
-   * key handler that must not re-subscribe on every keystroke.
-   */
-  const lastCullFar = useRef(6000);
-
-  // Global shortcuts that don't belong to the camera.
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      // Help works with the focus anywhere, a slider or a list too: F1 never types.
-      // (`?` is the key sheet's now: ui/shell/keys.ts.)
-      if (ev.code === 'F1') {
-        ev.preventDefault();
-        useHelpStore.getState().toggle();
-        return;
-      }
-      // Nothing while typing - a text field, an editor, the palette - or with a
-      // modal dialog open (a confirm, the note editor): the board and the view
-      // stay as they are under it (ui/viewKeys.ts).
-      if (typing(ev)) return;
-      // A key that types a character is a shortcut only with the view focused:
-      // a sentence typed with the focus elsewhere sets off nothing.
-      if (typesCharacter(ev) && !viewHasKeys()) {
-        if (/^(Key|Digit|Bracket|Backslash)/.test(ev.code)) hintViewKeys();
-        return;
-      }
-      const race = useRaceStore.getState();
-      if (race.tab === 'plan') {
-        // The board's own keys (ui/tactics/boardKeys.ts); the heat modes' number keys do nothing here.
-        if (boardKeyDown(ev) || ev.code.startsWith('Digit')) return;
-      }
-      // The vehicle heatmap has no timeline and no heat modes: only framing (F) and the help keys reach it.
-      if (race.tab === 'vehicle' && ev.code !== 'KeyF') return;
-      if (race.tab === 'race') {
-        // The race tab's own transport; the heat modes' number keys do nothing here.
-        if (ev.code === 'KeyK') {
-          ev.preventDefault();
-          race.patchReplay({ playing: !race.replay.playing });
-          return;
-        }
-        if (ev.code === 'Home') {
-          raceClock.set(0);
-          return;
-        }
-        if (ev.code.startsWith('Digit')) return;
-      }
-      if (ev.code === 'KeyK') {
-        ev.preventDefault();
-        setPlaying(!useStore.getState().timeline.playing);
-      } else if (ev.code === 'KeyF' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.repeat) {
-        // Not with Ctrl held: Ctrl is the fly camera's down key, and a Ctrl+F
-        // (or a held F repeating) threw the camera out to frame the whole map
-        // in the middle of a flight. F frames the action, Shift+F everything.
-        engine?.frameDataset(true, ev.shiftKey);
-      } else if (ev.code === 'KeyT' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        // The tactical display, on and off.
-        const r = useReplayStore.getState();
-        r.setLook({ on: !r.look.on });
-      } else if (ev.code === 'KeyC' && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        // The camera's pose to the clipboard, as the readout over the view says
-        // it. With Shift: a stray C overwrote whatever the clipboard held.
-        void copyCameraPose(engine);
-      } else if (ev.code === 'KeyG' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        // Into the jump box. The keystroke itself must not land in it.
-        ev.preventDefault();
-        useInspectStore.getState().patch({ showCamera: true });
-        useInspectStore.getState().requestJumpFocus();
-      } else if (ev.code === 'Escape') {
-        engine?.inspector.clear();
-        // The second unit goes first, then the follow.
-        if (!clearLook()) useReplayStore.getState().stopFollow();
-      } else if (DIGIT_MODES[ev.code]) {
-        // Through the same check as the mode bar, so a key cannot reach a mode
-        // the bar shows as unavailable and leave an empty view.
-        const next = DIGIT_MODES[ev.code];
-        const st = useStore.getState();
-        const columnSplit = splitHasTwoSides(st.split, st.dataset);
-        if (!st.dataset || !modeBlockedReason(next, datasetCapabilities(st.dataset), columnSplit)) setMode(next);
-      } else if (ev.code === 'BracketLeft' || ev.code === 'BracketRight') {
-        // The far cull plane, pushed in and out while flying.
-        //
-        // On the keyboard rather than only on a slider because it is a control
-        // you sweep, not one you set: the way to read which floor of a building
-        // the traffic is on is to walk the plane through it and watch what
-        // appears. Reaching for a logarithmic slider between each step loses the
-        // comparison.
-        //
-        // Geometric steps, because the useful range spans four orders of
-        // magnitude — a room is metres and the map is kilometres — and a fixed
-        // step is either uselessly slow at one end or unusable at the other.
-        ev.preventDefault();
-        const h = useStore.getState().heat;
-        const step = ev.shiftKey ? 1.35 : 1.12;
-        const from = h.cullFar > 0 ? h.cullFar : lastCullFar.current;
-        const next = ev.code === 'BracketRight' ? from * step : from / step;
-        const clamped = Math.max(100, Math.min(400_000, next));
-        lastCullFar.current = clamped;
-        useStore.getState().patchHeat({ cullFar: clamped });
-      } else if (ev.code === 'Backslash') {
-        // Off and on again at the distance it was left, so a comparison against
-        // the whole field is one keystroke away and does not cost the position.
-        ev.preventDefault();
-        const h = useStore.getState().heat;
-        if (h.cullFar > 0) {
-          lastCullFar.current = h.cullFar;
-          useStore.getState().patchHeat({ cullFar: 0 });
-        } else {
-          useStore.getState().patchHeat({ cullFar: lastCullFar.current });
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [engine, setMode, setPlaying]);
+  // The view's keys (ui/viewShortcuts.ts): time, framing and camera views, the heat, the panel's sections, the session.
+  useEffect(() => installViewKeys(engine, hintViewKeys), [engine]);
 
   return (
     <EngineContext.Provider value={engine}>

@@ -1,6 +1,6 @@
 {
   "help.title": "Què signifiquen els colors",
-  "help.toggle": "Mode d'ajuda: explica els colors (? o F1)",
+  "help.toggle": "Mode d'ajuda: explica els colors (Shift+F1)",
   "help.view.title": "A la vista 3D",
   "help.view.pick": "Creu i anell cian: el punt on has fet clic",
   "help.view.ruler": "Línia groga: la regla; tènue mentre encara segueix el ratolí",

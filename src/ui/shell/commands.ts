@@ -366,7 +366,7 @@ export function buildCommands(engine: Engine | null): Command[] {
   action('sheet', t('shell.cmd.sheet'), () => useShell.getState().setSheet(true), keysOf('sheet'));
   action('help', t('shell.cmd.help'), () => useHelpStore.getState().toggle(), keysOf('help'));
   action('fullscreen', t('heat.viewPanel.camera.fullscreen'), () => toggleLockedFullscreen());
-  action('settings', t('shell.settings.title'), () => useShell.getState().setSettings(true));
+  action('settings', t('shell.settings.title'), () => useShell.getState().setSettings(true), keysOf('settings'));
   action('devTools', devToolsOn() ? t('shell.dev.cmdHide') : t('shell.dev.cmdShow'), () => useShell.getState().setDevTools(!devToolsOn()), undefined, t('shell.dev.cmdWords'));
   action('raceStart', t('shell.key.raceStart'), () => raceClock.set(0), keysOf('raceStart'));
   for (const th of ['dark', 'light', 'system'] as Theme[])
@@ -382,12 +382,12 @@ export function buildCommands(engine: Engine | null): Command[] {
   if (ss.state !== 'joined' || ss.role === 'host')
     action('session.open', t('session.cmd.open'), () => void window.dispatchEvent(new Event('heat3d:open-session')), undefined, words);
   for (const x of ['pin', 'draw', 'erase'] as const)
-    action(`session.mark.${x}`, t(`session.cmd.mark.${x}`), () => useMarks.getState().setTool(useMarks.getState().tool === x ? 'off' : x), undefined, words);
+    action(`session.mark.${x}`, t(`session.cmd.mark.${x}`), () => useMarks.getState().setTool(useMarks.getState().tool === x ? 'off' : x), x === 'pin' ? keysOf('markPin') : x === 'draw' ? keysOf('markDraw') : undefined, words);
   if (ss.state === 'joined') {
-    action('session.look', t('session.cmd.look'), () => session.lookHere({}), undefined, words);
-    action('session.followMe', t('session.cmd.followMe'), () => (rankOf(ss.role) >= rankOf('admin') ? session.setFollow('follow', ss.me ?? 0) : session.lookHere({ follow: true })), undefined, words);
-    action('session.release', t('session.cmd.release'), () => session.releaseFollowers(), undefined, words);
-    if (ss.followPeer !== null) action('session.stopFollow', t('session.stopFollow'), () => session.followMember(null), undefined, words);
+    action('session.look', t('session.cmd.look'), () => session.lookHere({}), keysOf('lookHere'), words);
+    action('session.followMe', t('session.cmd.followMe'), () => (rankOf(ss.role) >= rankOf('admin') ? session.setFollow('follow', ss.me ?? 0) : session.lookHere({ follow: true })), keysOf('followMe'), words);
+    action('session.release', t('session.cmd.release'), () => session.releaseFollowers(), keysOf('releaseAll'), words);
+    if (ss.followPeer !== null) action('session.stopFollow', t('session.stopFollow'), () => session.followMember(null), keysOf('stopFollow'), words);
     action('session.sync', t(ss.sync.on ? 'session.cmd.syncOff' : 'session.cmd.syncOn'), () => session.setSync({ on: !ss.sync.on }), undefined, words);
     if (ss.syncBack) action('session.syncBack', t('session.sync.back'), () => session.syncBack(), undefined, words);
     action('session.askSync', t('session.cmd.askSync'), () => session.askSync(), undefined, words);

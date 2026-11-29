@@ -1,6 +1,6 @@
 {
   "help.title": "Vad färgerna betyder",
-  "help.toggle": "Hjälpläge: förklarar färgerna (? eller F1)",
+  "help.toggle": "Hjälpläge: förklarar färgerna (Shift+F1)",
   "help.view.title": "I 3D-vyn",
   "help.view.pick": "Cyanfärgat kors och ring: punkten du klickade på",
   "help.view.ruler": "Gul linje: linjalen; svag medan den fortfarande följer musen",

@@ -27,7 +27,7 @@ Choosing **All** also stops playback.
 | Scrubber | the start | The playhead. Drag to seek; 20,000 steps across the range. |
 | **All** / **Play** | All | See above. |
 | ▶ / ❚❚ | paused | Play or pause; also `K`. |
-| ◀ **Play backwards (J)** | | Plays the data in reverse. Shown in the **Figure overlay** mode only; the same key `J` works there too (see [Keyboard](#keyboard)). |
+| ◀ **Play backwards (J)** | | Plays the data in reverse. Shown in the **Figure overlay** mode only; the key `J` works in every mode (see [Keyboard](#keyboard)). |
 | ⏮ | | Back to the start of the range. |
 | Clock | | `elapsed / total` as `mm:ss.s` (or `h:mm:ss`), and, when the time column is an absolute timestamp, the wall-clock time of day of the playhead as `HH:MM:SSZ` (UTC). |
 | **Speed** | 1× | Dataset seconds per real second. The menu has 17 steps from 0.01× to 1800× (0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 600, 1800), plus **Custom…**: type any speed from 0.001× to 3600× (for example 0.3 or 12) and press Enter; Esc keeps the current speed. The last speed is remembered for the next visit (see [Stored settings](ref-settings-storage.md)). |
@@ -77,7 +77,10 @@ Switching between All and Play, or changing the history, restarts the accumulati
 | Key | Effect |
 |---|---|
 | `K` | Play / pause |
-| `J` | Play backwards; pressing it again pauses (Figure overlay only) |
-| `L` | Play forwards; pressing it again pauses (Figure overlay only) |
+| `J` | Play backwards; pressing it again pauses |
+| `L` | Play forwards; pressing it again pauses |
+| `,` / `.` | A second back / on (`Alt`: ten seconds) |
+| `Shift+,` / `Shift+.` | Slower / faster |
+| `Home` / `End` | To the start / the end |
 
 `J` and `L` also switch the timeline to **Play**. The keys are ignored while a text box or menu has focus. In the Race analysis tab `K` drives that tab's own replay instead.

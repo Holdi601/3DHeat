@@ -1,6 +1,6 @@
 {
   "help.title": "色の意味",
-  "help.toggle": "ヘルプモード：色を説明します（? または F1）",
+  "help.toggle": "ヘルプモード：色を説明します(Shift+F1)",
   "help.view.title": "3Dビューで",
   "help.view.pick": "シアンの十字とリング：クリックした地点",
   "help.view.ruler": "黄色の線：定規。マウスに追従している間は薄く表示されます",

@@ -1,45 +1,61 @@
 /**
- * The shell's keys (ui/shell/shortcuts.ts, scope `shell`): the command palette,
- * the key sheet, the side panel and the workspaces. Listened to in the capture
- * phase, ahead of every other key handler, so an open overlay takes `Esc` and
- * the keys under it do not also act.
+ * The shell's keys (ui/shell/shortcuts.ts, scope `shell`): the keyboard
+ * overview, the command palette, help, the side panel, the settings, the
+ * Library and the workspaces. Listened to in the capture phase, ahead of every
+ * other key handler, so an open overlay takes `Esc` and the keys under it do
+ * not also act.
  */
 
 import { useRaceStore } from '../../state/raceStore';
+import { useHelpStore } from '../../state/helpStore';
+import { useLibrary } from '../../library/store';
 import { useShell } from './shellStore';
 import { isTextEntry } from '../viewKeys';
+import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
 
 /** The workspaces in the bar's order: Ctrl+Shift+1 to 5. */
 export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
 export type Workspace = (typeof WORKSPACES)[number];
 
+const toggleSheet = () => useShell.getState().setSheet(!useShell.getState().sheet);
+const toggleLibrary = () => useLibrary.getState().setOpen(!useLibrary.getState().open);
+
+/** The shell's actions, for a click in the overview as for the keys. */
+export const SHELL_ACTIONS: Record<string, () => void> = {
+  sheet: toggleSheet,
+  palette: () => useShell.getState().setPalette(!useShell.getState().palette),
+  help: () => {
+    useShell.getState().setSheet(false);
+    useHelpStore.getState().toggle();
+  },
+  sidebar: () => useShell.getState().setSidebarHidden(!useShell.getState().sidebarHidden),
+  settings: () => useShell.getState().setSettings(!useShell.getState().settings),
+  library: () => {
+    useShell.getState().setSheet(false);
+    toggleLibrary();
+  },
+};
 
 /** Handles a shell key; true when it was one (the event is then stopped). */
 export function shellKeyDown(ev: KeyboardEvent): boolean {
   const shell = useShell.getState();
-  const ctrl = ev.ctrlKey || ev.metaKey;
-  if (ctrl && !ev.altKey && !ev.shiftKey && ev.code === 'KeyK') {
-    shell.setPalette(!shell.palette);
-    return true;
-  }
-  if (ev.key === 'Escape' && (shell.palette || shell.sheet || shell.settings)) {
+  if (hit('palette', ev)) return SHELL_ACTIONS.palette(), true;
+  if (hit('close', ev) && (shell.palette || shell.sheet || shell.settings)) {
     if (shell.palette) shell.setPalette(false);
     else if (shell.sheet) shell.setSheet(false);
     else shell.setSettings(false);
     return true;
   }
-  if (ctrl && !ev.altKey && !ev.shiftKey && ev.code === 'KeyB') {
-    shell.setSidebarHidden(!shell.sidebarHidden);
-    return true;
-  }
-  if (ctrl && ev.shiftKey && !ev.altKey && /^(Digit|Numpad)[1-5]$/.test(ev.code)) {
-    useRaceStore.getState().setTab(WORKSPACES[Number(ev.code.slice(-1)) - 1]);
-    return true;
-  }
-  // By the character: which key makes a ? depends on the keyboard's language.
-  // Anywhere but in a box being typed in (ui/viewKeys.ts): the key sheet is help, not an action on the view.
-  if (ev.key === '?' && !ctrl && !ev.altKey && !isTextEntry(ev.target)) {
-    shell.setSheet(!shell.sheet);
+  // F1 and Shift+F1 work with the focus anywhere, a slider or a list too: they never type.
+  // `?` by the character (which key makes it depends on the keyboard's language), not while typing in a box.
+  const sheet = hitIndex('sheet', ev);
+  if (sheet === 0 || (sheet === 1 && !isTextEntry(ev.target))) return toggleSheet(), true;
+  if (hit('help', ev)) return SHELL_ACTIONS.help(), true;
+  if (hit('sidebar', ev)) return SHELL_ACTIONS.sidebar(), true;
+  if (hit('settings', ev)) return SHELL_ACTIONS.settings(), true;
+  if (hit('library', ev) && !useLibrary.getState().standalone) return SHELL_ACTIONS.library(), true;
+  if (hit('workspace', ev)) {
+    useRaceStore.getState().setTab(WORKSPACES[digitOf(ev) - 1]);
     return true;
   }
   return false;
@@ -55,5 +71,9 @@ export function installShellKeys(): () => void {
     }
   };
   window.addEventListener('keydown', onKey, true);
-  return () => window.removeEventListener('keydown', onKey, true);
+  const unbind = bindActions(SHELL_ACTIONS);
+  return () => {
+    window.removeEventListener('keydown', onKey, true);
+    unbind();
+  };
 }

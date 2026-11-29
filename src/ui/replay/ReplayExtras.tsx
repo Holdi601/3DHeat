@@ -17,6 +17,7 @@ import { Subtitles } from './Subtitles';
 import { MediaPlayer } from './Media';
 import './replay.css';
 import { viewKey } from '../viewKeys';
+import { bindActions, hitIndex } from '../shell/shortcuts';
 
 /** The event times of the kinds the event list shows, in the session played, ascending. */
 function shownEventTimes(): number[] {
@@ -89,80 +90,62 @@ export function ReplayExtras() {
 
   useEffect(() => {
     if (!on || !engine) return;
+    // The figure replay's keys (ui/shell/shortcuts.ts, scope `replay`); time and framing are the view's (ui/viewShortcuts.ts).
+    const acts: Record<string, (back: boolean) => void> = {
+      bookmark: () => {
+        const d = useStore.getState().dataset;
+        if (!d) return;
+        addBookmark(engine, d);
+        say(t('replay.bookmarks.added'));
+      },
+      map: () => {
+        const r = useReplayStore.getState();
+        r.patchSaved({ map: r.map === 'off' ? 'pip' : r.map === 'pip' ? 'full' : 'off' });
+      },
+      followView: (back) => {
+        const r = useReplayStore.getState();
+        if (r.follow === null) return say(t('replay.follow.needUnit'));
+        const i = FOLLOW_MODES.indexOf(r.followMode);
+        const next = FOLLOW_MODES[(i + (back ? FOLLOW_MODES.length - 1 : 1)) % FOLLOW_MODES.length];
+        r.patchSaved({ followMode: next });
+        if (next === 'satellite' && r.followDistance < 1500) r.setFollowDistance(3000);
+        say(t(`replay.follow.${next}`));
+      },
+      hud: () => {
+        const r = useReplayStore.getState();
+        r.patchSaved({ hud: !r.hud });
+      },
+      nextEvent: () => jumpEvent(true),
+      prevEvent: () => jumpEvent(false),
+    };
+    const jumpEvent = (forward: boolean) => {
+      const d = useStore.getState().dataset;
+      if (!d) return;
+      const row = eventRowNear(engine.live.playhead, forward);
+      if (row < 0 || !d.time) return say(t('replay.events.noMore'));
+      useStore.getState().seek(d.time[row]);
+      if (useReplayStore.getState().follow === null) flyTo(engine, d, { x: d.px[row], y: d.py[row], z: d.pz[row] }, 220);
+    };
     const onKey = (ev: KeyboardEvent) => {
       // Not while typing; the letters only with the view focused (ui/viewKeys.ts).
       if (!viewKey(ev)) return;
-      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const d = useStore.getState().dataset;
-      if (!d || useStore.getState().mode !== 'team') return;
-      const r = useReplayStore.getState();
-      switch (ev.code) {
-        case 'KeyB': {
-          addBookmark(engine, d);
-          say(t('replay.bookmarks.added'));
-          break;
-        }
-        case 'KeyM': {
-          const next = r.map === 'off' ? 'pip' : r.map === 'pip' ? 'full' : 'off';
-          r.patchSaved({ map: next });
-          break;
-        }
-        case 'KeyV': {
-          if (r.follow === null) {
-            say(t('replay.follow.needUnit'));
-            break;
-          }
-          const i = FOLLOW_MODES.indexOf(r.followMode);
-          const next =
-            FOLLOW_MODES[(i + (ev.shiftKey ? FOLLOW_MODES.length - 1 : 1)) % FOLLOW_MODES.length];
-          r.patchSaved({ followMode: next });
-          if (next === 'satellite' && r.followDistance < 1500) r.setFollowDistance(3000);
-          say(t(`replay.follow.${next}`));
-          break;
-        }
-        case 'KeyH':
-          r.patchSaved({ hud: !r.hud });
-          break;
-        case 'KeyJ':
-        case 'KeyL': {
-          // J plays backwards, L forwards; the same key again pauses.
-          const s = useStore.getState();
-          const back = ev.code === 'KeyJ';
-          if (s.timeline.playing && !!s.timeline.reverse === back) s.setPlaying(false);
-          else {
-            s.patchTimeline({ reverse: back, mode: 'play' });
-            s.setPlaying(true);
-          }
-          break;
-        }
-        case 'PageDown':
-        case 'PageUp': {
-          ev.preventDefault();
-          const row = eventRowNear(engine.live.playhead, ev.code === 'PageDown');
-          if (row < 0 || !d.time) {
-            say(t('replay.events.noMore'));
-            break;
-          }
-          useStore.getState().seek(d.time[row]);
-          if (r.follow === null)
-            flyTo(engine, d, { x: d.px[row], y: d.py[row], z: d.pz[row] }, 220);
-          break;
-        }
-        case 'Comma':
-        case 'Period': {
-          const step = (ev.shiftKey ? 10 : 1) * (ev.code === 'Comma' ? -1 : 1);
-          useStore.getState().setPlaying(false);
-          useStore
-            .getState()
-            .seek(Math.max(d.timeRange[0], Math.min(d.timeRange[1], engine.live.playhead + step)));
-          break;
-        }
-        default:
-          return;
+      if (!useStore.getState().dataset || useStore.getState().mode !== 'team') return;
+      for (const id of Object.keys(acts)) {
+        const i = hitIndex(id, ev);
+        if (i < 0) continue;
+        ev.preventDefault();
+        acts[id](i === 1);
+        return;
       }
     };
+    const clicks: Record<string, () => void> = {};
+    for (const [id, fn] of Object.entries(acts)) clicks[id] = () => fn(false);
+    const unbind = bindActions(clicks);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unbind();
+    };
   }, [on, engine]);
 
   // Pause on event: stop when the playhead passes one of the shown kinds.

@@ -1,7 +1,7 @@
 /**
  * The tactics board's keys, while its tab is open: undo and redo, finishing
  * and taking back what is being drawn, removing the selection (after asking),
- * the gizmo's modes, turning, moving, playback, and a key for every tool (a
+ * the gizmo's modes, turning (`,` and `.`), moving, playback, and a key for every tool (a
  * digit, and a letter the camera does not fly with), and the tasks' keys:
  * `I` opens the task picker (`Shift+I` the legend), `Shift` and a digit
  * gives the selection one of nine tasks at once (`TaskDef.quick`). Listed in
@@ -12,6 +12,7 @@ import { BOARD_TOOLS, usePlanStore } from '../../state/planStore';
 import { t } from '../../i18n';
 import { TASKS, taskDef } from '../../tactics/tasks';
 import { confirmDialog } from '../shell/kit';
+import { digitOf, hit, hitIndex } from '../shell/shortcuts';
 
 /** Asks (in the viewer's dialog) before removing the selection; true when it was removed. */
 export async function confirmRemoveSelection(): Promise<boolean> {
@@ -28,35 +29,33 @@ export function toolKeys(id: string): string {
   return k ? `${k.digit} / ${k.letter}` : '';
 }
 
-/** Handles a key on the board; true when it was the board's (the caller stops there). */
+/** Handles a key on the board; true when it was the board's (the caller stops there). Every key from ui/shell/shortcuts.ts. */
 export function boardKeyDown(ev: KeyboardEvent): boolean {
   const board = usePlanStore.getState();
-  const ctrl = ev.ctrlKey || ev.metaKey;
-  if (ctrl && ev.code === 'KeyZ') {
+  if (hit('undo', ev)) {
     ev.preventDefault();
-    if (ev.shiftKey) board.redo();
-    else board.undo();
+    board.undo();
     return true;
   }
-  if (ctrl && ev.code === 'KeyY') {
+  if (hit('redo', ev)) {
     ev.preventDefault();
     board.redo();
     return true;
   }
-  if (ctrl && ev.code === 'KeyA') {
+  if (hit('selectAll', ev)) {
     ev.preventDefault();
     board.selectAll();
     return true;
   }
   const drawing = !!board.draft || !!board.taskDraft || (board.tool === 'measure' && !!board.measure && !board.measure.done);
-  if (ev.code === 'Enter' || ev.code === 'NumpadEnter') {
+  if (hit('finish', ev)) {
     if (!drawing) return false;
     // Not also a click on the tool button that still has the focus.
     ev.preventDefault();
     board.finish();
     return true;
   }
-  if (ev.code === 'Escape') {
+  if (hit('cancel', ev)) {
     if (board.aiming) board.startAim(null);
     else if (board.taskPicker) board.setTaskPicker(false);
     else if (board.taskDraft) {
@@ -75,58 +74,58 @@ export function boardKeyDown(ev: KeyboardEvent): boolean {
     else board.select(null);
     return true;
   }
-  if (ev.code === 'Backspace' && drawing) {
+  if (hit('undoPoint', ev) && drawing) {
     ev.preventDefault();
     board.undoPoint();
     return true;
   }
-  if ((ev.code === 'Delete' || ev.code === 'Backspace') && board.selection.length) {
+  if (hit('remove', ev) && board.selection.length) {
     ev.preventDefault();
     void confirmRemoveSelection();
     return true;
   }
-  if (ctrl || ev.altKey) return false;
   // The gizmo's keys: W/E/R as in Unity and Unreal, or G/R/S as in Blender, while something is selected.
-  const gizmoKeys: Record<string, Record<string, 'move' | 'rotate' | 'scale'>> = {
-    editor: { KeyW: 'move', KeyE: 'rotate', KeyR: 'scale' },
-    blender: { KeyG: 'move', KeyR: 'rotate', KeyS: 'scale' },
-  };
-  const gm = board.selection.length ? gizmoKeys[board.keyScheme][ev.code] : undefined;
-  if (gm) {
-    board.setGizmo(gm);
+  if (board.selection.length) {
+    const g = hitIndex(board.keyScheme === 'blender' ? 'gizmoBlender' : 'gizmo', ev);
+    if (g >= 0) {
+      board.setGizmo((['move', 'rotate', 'scale'] as const)[g]);
+      return true;
+    }
+  }
+  // A turn of 15 degrees a press; was R, which the gizmo's Scale took whenever something was selected.
+  if (hit('rotateLeft', ev) || hit('rotateRight', ev)) {
+    board.rotateSelected(hit('rotateRight', ev) ? -Math.PI / 12 : Math.PI / 12);
     return true;
   }
-  if (ev.code === 'KeyR') {
-    board.rotateSelected(ev.shiftKey ? -Math.PI / 12 : Math.PI / 12);
-    return true;
-  }
-  if (ev.code === 'KeyM' && board.selected) {
+  if (hit('move', ev) && board.selected) {
     board.startMove();
     return true;
   }
   // Tasks: the picker, the legend, and nine at a keystroke.
-  if (ev.code === 'KeyI') {
-    if (ev.shiftKey) board.setTaskLegend(!board.taskLegend);
-    else board.setTaskPicker(!board.taskPicker);
+  if (hit('taskPicker', ev)) {
+    board.setTaskPicker(!board.taskPicker);
     return true;
   }
-  const quick = ev.shiftKey && /^(Digit|Numpad)[1-9]$/.test(ev.code) ? TASKS.find((x) => x.quick === Number(ev.code.slice(-1))) : undefined;
+  if (hit('taskLegend', ev)) {
+    board.setTaskLegend(!board.taskLegend);
+    return true;
+  }
+  const quick = hit('quickTask', ev) ? TASKS.find((x) => x.quick === digitOf(ev)) : undefined;
   if (quick) {
     ev.preventDefault();
     board.addTask(quick.id);
     return true;
   }
-  if (ev.code === 'KeyK') {
+  if (hit('boardPlay', ev)) {
     ev.preventDefault();
     board.play(!board.playing);
     return true;
   }
-  if (!ev.shiftKey) {
-    const tool = BOARD_TOOLS.find((x) => ev.code === `Digit${x.digit}` || ev.code === `Numpad${x.digit}` || ev.code === `Key${x.letter}`);
-    if (tool) {
-      board.setTool(tool.id);
-      return true;
-    }
+  const letter = hitIndex('toolLetters', ev);
+  const tool = hit('tools', ev) ? BOARD_TOOLS.find((x) => Number(x.digit) === digitOf(ev)) : letter >= 0 ? BOARD_TOOLS.find((x) => `Key${x.letter}` === ev.code) : undefined;
+  if (tool) {
+    board.setTool(tool.id);
+    return true;
   }
   return false;
 }

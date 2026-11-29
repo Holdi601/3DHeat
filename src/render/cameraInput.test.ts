@@ -117,8 +117,9 @@ describe('the isometric view', () => {
 });
 
 describe('the down key', () => {
-  it('can be moved off Ctrl, so Ctrl+W is no flight key', () => {
+  it('is off Ctrl by default, so Ctrl+W is no flight key, and Ctrl can be picked', () => {
     const cam = new FlyCamera();
+    expect(cam.descendKey).toBe('none');
     const canvas = { addEventListener() {}, removeEventListener() {} } as unknown as HTMLCanvasElement;
     const listeners = new Map<string, (e: unknown) => void>();
     const g = globalThis as unknown as { window?: unknown; document?: unknown; HTMLInputElement?: unknown; HTMLTextAreaElement?: unknown };
@@ -135,6 +136,9 @@ describe('the down key', () => {
       const down = (code: string) => listeners.get('keydown')!({ code, target: null, preventDefault() {} });
       cam.position.set(0, 100, 0);
       down('ControlLeft');
+      cam.update(1, ASPECT, 60, 0.05, 40_000);
+      expect(cam.position.y).toBe(100);
+      cam.descendKey = 'ctrl';
       cam.update(1, ASPECT, 60, 0.05, 40_000);
       expect(cam.position.y).toBeLessThan(100);
       cam.descendKey = 'z';

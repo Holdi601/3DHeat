@@ -5,7 +5,7 @@
  *
  * The editors stop the view's keys at their edge (`stopViewKeys`): typing a
  * "k" in a note must not start the playback, a "w" not fly the camera. F1
- * still reaches the help, and the shell's keys (Ctrl+K) are heard before.
+ * still reaches the keyboard overview and Shift+F1 the help, and the shell's keys (Ctrl+K) are heard before.
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -13,14 +13,16 @@ import type { Engine } from '../../render/engine';
 import { useRaceStore } from '../../state/raceStore';
 import { noteHere, showNotesPanel } from './actions';
 import { typing, viewHasKeys } from '../viewKeys';
+import { hit, hitIndex } from '../shell/shortcuts';
 
 /** Handles a notes key; true when it was one. Not while typing, and only with the view focused (ui/viewKeys.ts). */
-export function notesKeyDown(ev: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'repeat' | 'target'>, engine: Engine | null): boolean {
-  if (ev.code !== 'KeyN' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat || typing(ev) || !viewHasKeys()) return false;
+export function notesKeyDown(ev: Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'repeat' | 'target'>, engine: Engine | null): boolean {
+  const panel = hit('notesPanel', ev);
+  if ((!panel && !hit('noteHere', ev)) || ev.repeat || typing(ev) || !viewHasKeys()) return false;
   const tab = useRaceStore.getState().tab;
   if (tab !== 'heat' && tab !== 'match') return false;
   if (document.querySelector('.dialog-scrim')) return false;
-  if (ev.shiftKey) showNotesPanel();
+  if (panel) showNotesPanel();
   else void noteHere(engine);
   return true;
 }
@@ -34,8 +36,8 @@ export function installNotesKeys(engine: () => Engine | null): () => void {
   return () => window.removeEventListener('keydown', onKey);
 }
 
-/** On an editor's container: its keys stay in it, F1 (help) excepted. */
+/** On an editor's container: its keys stay in it, F1 (the keyboard overview) and Shift+F1 (help) excepted. */
 export function stopViewKeys(e: ReactKeyboardEvent): void {
-  if (e.key === 'F1') return;
+  if (hitIndex('sheet', e) === 0 || hit('help', e)) return;
   e.stopPropagation();
 }

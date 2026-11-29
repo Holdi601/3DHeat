@@ -9,6 +9,7 @@ import {
 } from './gamepad';
 import { t } from '../i18n';
 import { typing, viewHasKeys } from '../ui/viewKeys';
+import { codesOf } from '../ui/shell/shortcuts';
 
 export type Projection = 'perspective' | 'orthographic';
 
@@ -78,11 +79,23 @@ export function cameraFlying(now = performance.now(), within = 3000): boolean {
   return now - flownAt < within;
 }
 
+/** The flying keys, from the shortcut table (ui/shell/shortcuts.ts, scope `camera`). */
+const KEYS = {
+  forward: codesOf('forward'),
+  back: codesOf('back'),
+  left: codesOf('left'),
+  right: codesOf('right'),
+  up: codesOf('up'),
+  down: codesOf('down'),
+  // The down key the View panel picks: Z, or left Ctrl.
+  downZ: codesOf('downAlt').filter((c) => c.startsWith('Key')),
+  downCtrl: codesOf('downAlt').filter((c) => c.startsWith('Control')),
+  boost: codesOf('boost'),
+  slow: codesOf('slow'),
+};
+
 /** The keys that fly the camera, for "is the camera being flown". */
-const FLY_KEYS = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ControlLeft', 'KeyZ',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight',
-]);
+const FLY_KEYS = new Set(Object.values(KEYS).flat());
 
 export interface ViewPreset {
   /** Degrees. */
@@ -871,7 +884,7 @@ export class FlyCamera {
 
   invertY = false;
   /** The key that flies down besides Q (`DescendKey`). */
-  descendKey: DescendKey = 'ctrl';
+  descendKey: DescendKey = 'none';
   /**
    * How far behind its position the parallel view still draws, in world units:
    * set by the engine to the scene's reach, and put into the orthographic
@@ -896,19 +909,20 @@ export class FlyCamera {
     let fwd = 0;
     let strafe = 0;
     let rise = 0;
-    if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
-    if (k.has('KeyD') || k.has('ArrowRight')) strafe += 1;
-    if (k.has('KeyA') || k.has('ArrowLeft')) strafe -= 1;
-    if (k.has('Space') || k.has('KeyE')) rise += 1;
+    const held = (codes: string[]) => codes.some((c) => k.has(c));
+    if (held(KEYS.forward)) fwd += 1;
+    if (held(KEYS.back)) fwd -= 1;
+    if (held(KEYS.right)) strafe += 1;
+    if (held(KEYS.left)) strafe -= 1;
+    if (held(KEYS.up)) rise += 1;
     // Down: Q always, and left Ctrl or Z as the View panel's choice says. Ctrl
     // is the default from the games, but Ctrl+W is the browser's "close tab"
     // and a page cannot always stop it (browserKeys.ts), so it can be moved.
     // In a parallel view Ctrl is the wheel's cut (`cutBy`), not a flight key.
     if (
-      k.has('KeyQ') ||
-      (this.descendKey === 'ctrl' && k.has('ControlLeft') && this.projection !== 'orthographic') ||
-      (this.descendKey === 'z' && k.has('KeyZ'))
+      held(KEYS.down) ||
+      (this.descendKey === 'ctrl' && held(KEYS.downCtrl) && this.projection !== 'orthographic') ||
+      (this.descendKey === 'z' && held(KEYS.downZ))
     )
       rise -= 1;
 
@@ -937,8 +951,8 @@ export class FlyCamera {
       }
     }
 
-    const boost = k.has('ShiftLeft') || k.has('ShiftRight') ? 6 : 1;
-    const slow = k.has('AltLeft') ? 0.15 : 1;
+    const boost = held(KEYS.boost) ? 6 : 1;
+    const slow = held(KEYS.slow) ? 0.15 : 1;
     const scale = boost * slow * (pad.connected ? pad.speedScale : 1) * dt;
 
     // Clamp so keyboard and pad together cannot exceed full speed on an axis.

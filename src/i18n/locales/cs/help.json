@@ -1,6 +1,6 @@
 {
   "help.title": "Co znamenají barvy",
-  "help.toggle": "Režim nápovědy: vysvětluje barvy (? nebo F1)",
+  "help.toggle": "Režim nápovědy: vysvětluje barvy (Shift+F1)",
   "help.view.title": "V 3D pohledu",
   "help.view.pick": "Azurový kříž a kroužek: bod, na který jste klikli",
   "help.view.ruler": "Žlutá čára: pravítko; bledá, dokud ještě sleduje myš",

@@ -6,7 +6,7 @@ nav_order: 0
 
 # Interface guide
 
-How the viewer is laid out, and the quick ways to reach anything: the command palette, the key sheet, the task bar and the quick bar.
+How the viewer is laid out, and the quick ways to reach anything: the command palette, the keyboard overview, the task bar and the quick bar.
 
 ## First start: open your data
 
@@ -76,7 +76,7 @@ The settings of panels that are not on the screen come from an index of the whol
 
 ## Key sheet
 
-`?` (not while typing in a box) shows every key, grouped by where it works: everywhere, the Heatmap and Match views, the camera, the figure replay, the race and the tactics board, the current workspace's groups first. The same list, with links to what each key does: [Keyboard and mouse reference](keyboard-reference.md).
+`F1` or `?` (not while typing in a box) opens the keyboard overview: a keyboard in your own layout with the keys that work on this tab coloured by what they belong to, what a key does when you point at it or press it, the `Shift`, `Ctrl` and `Alt` layers, and a searchable list of every key grouped by where it works. The same list, with links to what each key does: [Keyboard and mouse reference](keyboard-reference.md).
 
 ## Quick bar
 
@@ -91,13 +91,13 @@ Over the top of the view:
 | Ruler | Opens [Measure](measure.md) with the ruler on (Heatmap) | |
 | Side panel | Hides or shows it | `Ctrl+B` |
 | Search | The command palette | `Ctrl+K` |
-| Keyboard | The key sheet | `?` |
+| Keyboard | The keyboard overview | `F1`, `?` |
 
 While a unit is followed, the bar shows its name and **Stop following** (`Esc`).
 
 ## Help
 
-`F1` or **?** turns on the help mode: what the colours mean, and *Under the pointer* - the label or figure over the view, or the control in the side panel, the bars or the settings, named with what its tooltip or hint says. `F1` works with the focus in any control. See [Settings, units and keys](settings.md#help-mode).
+`Shift+F1` or **?** turns on the help mode: what the colours mean, and *Under the pointer* - the label or figure over the view, or the control in the side panel, the bars or the settings, named with what its tooltip or hint says. `Shift+F1` works with the focus in any control. See [Settings, units and keys](settings.md#help-mode).
 
 ## Look and accessibility
 

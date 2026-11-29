@@ -33,7 +33,7 @@ Every event names a part of the viewer by a stable id built from its own message
 | Use | a command, button, key or setting used: its id, where it came from (palette, key, button, quick bar, context; `auto` when the viewer did it by itself, which the report does not count as a use), how many steps it took from rest, how far the side panel was scrolled |
 | Open / close | a section, panel, task group, More fold or dialog, and how long it was open |
 | Setting changed | its id; the value only where it is one of a fixed few (on/off, a mode) |
-| Help | a control explained by F1, or a tooltip read for over a second |
+| Help | a control explained by the help mode (Shift+F1), or a tooltip read for over a second |
 | Friction | undone right after use, opened and closed within 3 s, clicked three times on one spot within a second, a click that changed nothing within a second, the same search again, wandering through panels then using the palette, switched on and off repeatedly |
 | Errors | an error shown, and the feature used just before it |
 | Frame rate | time per frame-rate bucket per workspace, and how often the quality switch turned extras off |
@@ -54,7 +54,7 @@ A unit test feeds paths, file names and names to every recording function and ch
 
 ## Feedback on a control
 
-While the statistics are on, right-click a control in the side panel, the bars or the settings for **I don't understand this**, **This doesn't work** or **I'd use this more if…**, with an optional note. The same three answers are on the help card (`F1`) under the control it explains.
+While the statistics are on, right-click a control in the side panel, the bars or the settings for **I don't understand this**, **This doesn't work** or **I'd use this more if…**, with an optional note. The same three answers are on the help card (`Shift+F1`) under the control it explains.
 
 ## Reading the report
 

@@ -17,6 +17,9 @@
  */
 
 import type { Dataset } from '../state/types';
+import { hit } from '../ui/shell/shortcuts';
+
+type KeyPress = Pick<KeyboardEvent, 'code' | 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 import { defaultSize, fitHeights, verticalExtent } from './fit';
 import { selectedVolume, useVolumeStore, type DrawKind } from './store';
 import {
@@ -283,10 +286,10 @@ export class VolumeGestures {
     return true;
   }
 
-  /** The keyboard. True when the key was the tool's. */
-  key(code: string, ctrl: boolean, shift: boolean): boolean {
+  /** The keyboard (ui/shell/shortcuts.ts, scope `volumes`). True when the key was the tool's. */
+  key(ev: KeyPress): boolean {
     const st = useVolumeStore.getState();
-    if (code === 'Escape') {
+    if (hit('volCancel', ev)) {
       if (this.drag?.kind === 'handle') {
         st.update(this.drag.id, { shape: this.drag.start }, false);
         this.drag = null;
@@ -305,33 +308,32 @@ export class VolumeGestures {
       return false;
     }
     if (this.poly.length > 0) {
-      if (code === 'Enter' || code === 'NumpadEnter') {
+      if (hit('volFinish', ev)) {
         this.finishPolygon();
         return true;
       }
-      if (code === 'Backspace') {
+      if (hit('volPoint', ev)) {
         this.poly.pop();
         this.bump();
         return true;
       }
     }
-    if (ctrl && code === 'KeyZ') {
-      if (shift) st.redo();
-      else st.undo();
+    if (hit('volUndo', ev)) {
+      st.undo();
       this.bump();
       return true;
     }
-    if (ctrl && code === 'KeyY') {
+    if (hit('volRedo', ev)) {
       st.redo();
       this.bump();
       return true;
     }
-    if ((code === 'Delete' || code === 'Backspace') && st.selected && !this.drag) {
+    if ((hit('volRemove', ev) || hit('volPoint', ev)) && st.selected && !this.drag) {
       st.remove(st.selected);
       this.bump();
       return true;
     }
-    if (ctrl && code === 'KeyD' && st.selected) {
+    if (hit('volDuplicate', ev) && st.selected) {
       const sel = selectedVolume(st);
       const d = this.host.dataset();
       if (sel) st.duplicate(sel.id, translateShape(sel.shape, defaultSize(d) * 0.25, 0, defaultSize(d) * 0.25));

@@ -17,16 +17,27 @@ interface Toast {
   id: number;
   text: string;
   kind: 'info' | 'good' | 'bad';
+  /** A value said again and again (a key held): the newer replaces the older in place. */
+  tag?: string;
 }
 
 const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
 let nextId = 1;
+const tagTimers = new Map<string, number>();
 
-/** Says `text` for a moment at the bottom of the view. */
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200): void {
-  const id = nextId++;
+/** Says `text` for a moment at the bottom of the view; with a `tag`, in place of the last one with it. */
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200, tag?: string): void {
   // A failure said to the user: the usage statistics blame what was used just before (never the words).
   if (kind === 'bad') noteError('error', 'err:toast');
+  if (tag) {
+    const at = useToasts.getState().list.find((x) => x.tag === tag);
+    const id = at?.id ?? nextId++;
+    useToasts.setState((s) => (at ? { list: s.list.map((x) => (x.id === id ? { ...x, text, kind } : x)) } : { list: [...s.list.slice(-2), { id, text, kind, tag }] }));
+    clearTimeout(tagTimers.get(tag));
+    tagTimers.set(tag, window.setTimeout(() => (tagTimers.delete(tag), useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== id) }))), ms));
+    return;
+  }
+  const id = nextId++;
   useToasts.setState((s) => ({ list: [...s.list.slice(-2), { id, text, kind }] }));
   window.setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== id) })), ms);
 }

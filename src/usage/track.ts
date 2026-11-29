@@ -30,7 +30,7 @@ import { usePlanStore } from '../state/planStore';
 import { useReplayStore } from '../state/replayStore';
 import { useInspectStore } from '../state/inspectStore';
 import { useShell } from '../ui/shell/shellStore';
-import { SHORTCUTS, type ShortcutScope } from '../ui/shell/shortcuts';
+import { PLACES, shortcutAt, type Place } from '../ui/shell/shortcuts';
 import { recentFrames, useMotion } from '../ui/motion';
 import { flush, onFlush, probeLocal, record, usageOn, useUsage } from './recorder';
 import { areaOf, controlOf, featureOf, isDevTool } from './features';
@@ -62,42 +62,10 @@ function sessionStart(): void {
 
 // ---------------------------------------------------------------- keys
 
-const SCOPES_OF: Record<string, ShortcutScope[]> = {
-  heat: ['shell', 'view', 'replay', 'camera'],
-  match: ['shell', 'view', 'replay', 'camera'],
-  race: ['shell', 'race', 'camera'],
-  plan: ['shell', 'tactics'],
-  vehicle: ['shell', 'camera'],
-};
 /** Keys the stores already report (workspace, overlays, view modes) or that only close things. */
-const BY_STORE = new Set(['palette', 'sheet', 'help', 'workspace', 'close', 'modes', 'clear', 'cancel', 'look', 'wheel', 'tools', 'toolLetters']);
-/** Keys held to fly: counted once per stretch, not per press. */
-const HELD = new Set(['fly', 'arrows', 'up', 'down', 'boost', 'slow']);
-const CAP: Record<string, string> = { Space: ' ', Esc: 'Escape', '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight', PgDn: 'PageDown', PgUp: 'PageUp', Delete: 'Delete', Backspace: 'Backspace', Enter: 'Enter', Home: 'Home' };
-
-interface Combo {
-  id: string;
-  scope: ShortcutScope;
-  ctrl: boolean;
-  shift: boolean;
-  alt: boolean;
-  /** Key values it answers to. */
-  keys: Set<string>;
-}
-
-const COMBOS: Combo[] = SHORTCUTS.flatMap((s) =>
-  s.keys.flatMap((parts) => {
-    const cap = parts[parts.length - 1];
-    const mods = new Set(parts.slice(0, -1));
-    let keys: string[];
-    const range = /^(\d)…(\d)$/.exec(cap);
-    if (range) keys = Array.from({ length: Number(range[2]) - Number(range[1]) + 1 }, (_, i) => String(Number(range[1]) + i));
-    else if (CAP[cap]) keys = [CAP[cap]];
-    else if (/^F\d+$/.test(cap) || cap.length === 1) keys = [cap.length === 1 ? cap.toLowerCase() : cap];
-    else return []; // Drag, Wheel, a modifier on its own
-    return [{ id: s.id, scope: s.scope, ctrl: mods.has('Ctrl'), shift: mods.has('Shift'), alt: mods.has('Alt'), keys: new Set(keys) }];
-  }),
-);
+const BY_STORE = new Set(['palette', 'sheet', 'help', 'workspace', 'close', 'modes', 'display', 'clear', 'cancel', 'look', 'wheel', 'tools', 'toolLetters']);
+/** Keys held to fly or to change a value: counted once per stretch, not per press. */
+const HELD = new Set(['forward', 'back', 'left', 'right', 'up', 'down', 'downAlt', 'boost', 'slow', 'radiusDown', 'radiusUp', 'maxHeatDown', 'maxHeatUp', 'minHeatDown', 'minHeatUp', 'cullIn', 'cullOut']);
 
 function inTextField(el: EventTarget | null): boolean {
   const e = el as HTMLElement | null;
@@ -106,23 +74,10 @@ function inTextField(el: EventTarget | null): boolean {
   return e.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test((e as HTMLInputElement).type);
 }
 
-/** The shortcut a key press is on this workspace, or null. */
+/** The shortcut a key press is on this workspace, or null: by the shortcut table's own matcher. */
 export function shortcutOf(ev: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>, ws: string): string | null {
-  const scopes = SCOPES_OF[ws] ?? ['shell'];
-  const ctrl = ev.ctrlKey || ev.metaKey;
-  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-  // Shift+1 types "!": the digit is in the code.
-  const digit = /^(Digit|Numpad)(\d)$/.exec(ev.code)?.[2];
-  for (const scope of scopes)
-    for (const c of COMBOS) {
-      if (c.scope !== scope || c.ctrl !== ctrl || c.alt !== ev.altKey) continue;
-      const hit = c.keys.has(key) || (digit !== undefined && c.keys.has(digit));
-      if (!hit) continue;
-      // A symbol's shift is the keyboard's business (`?` is Shift+/ on some).
-      if (c.shift !== ev.shiftKey && /^[a-z0-9]$|^F\d+$|^Arrow|^Page|^(Escape|Enter|Home|Delete|Backspace| )$/.test(key)) continue;
-      return c.id;
-    }
-  return null;
+  const place = (PLACES as string[]).includes(ws) ? (ws as Place) : 'heat';
+  return shortcutAt(place, ev)?.id ?? null;
 }
 
 // ---------------------------------------------------------------- clicks

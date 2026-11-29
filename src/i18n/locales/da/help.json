@@ -1,6 +1,6 @@
 {
   "help.title": "Hvad farverne betyder",
-  "help.toggle": "Hjælpetilstand: forklarer farverne (? eller F1)",
+  "help.toggle": "Hjælpetilstand: forklarer farverne (Shift+F1)",
   "help.view.title": "I 3D-visningen",
   "help.view.pick": "Cyan kryds og ring: det punkt, du klikkede på",
   "help.view.ruler": "Gul linje: linealen; svag, mens den stadig følger musen",

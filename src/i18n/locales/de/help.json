@@ -1,6 +1,6 @@
 {
   "help.title": "Was die Farben bedeuten",
-  "help.toggle": "Hilfemodus: Farben erklären (? oder F1)",
+  "help.toggle": "Hilfemodus: Farben erklären (Shift+F1)",
   "help.view.title": "In der 3D-Ansicht",
   "help.view.pick": "Cyanfarbenes Kreuz und Ring: der angeklickte Punkt",
   "help.view.ruler": "Gelbe Linie: das Lineal; blass, solange sie noch der Maus folgt",

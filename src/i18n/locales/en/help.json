@@ -1,6 +1,6 @@
 {
   "help.title": "What the colours mean",
-  "help.toggle": "Help mode: explain the colours (? or F1)",
+  "help.toggle": "Help mode: explain the colours (Shift+F1)",
   "help.view.title": "In the 3D view",
   "help.view.pick": "Cyan cross and ring: the point you clicked",
   "help.view.ruler": "Yellow line: the ruler; faint while it is still following the mouse",

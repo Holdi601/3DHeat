@@ -130,6 +130,7 @@ import type { PostDraw } from './types';
 import { unitCategory } from '../ui/replay/objectType';
 import { unitsOf } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
+import { codesOf } from '../ui/shell/shortcuts';
 import { actionBounds } from './actionFrame';
 import { sameData } from '../state/lineage';
 
@@ -954,7 +955,7 @@ export class Engine {
       return tab === 'vehicle' || (tab === 'plan' && usePlanStore.getState().tool !== 'select');
     };
     // The tactics board: its gizmo keys while something is selected, shift-drag for a box.
-    const boardKeys = { editor: ['KeyW', 'KeyE', 'KeyR'], blender: ['KeyG', 'KeyR', 'KeyS'] };
+    const boardKeys = { editor: codesOf('gizmo'), blender: codesOf('gizmoBlender') };
     this.camera.keyFilter = (e) => {
       if (useRaceStore.getState().tab !== 'plan' || e.ctrlKey || e.metaKey || e.altKey) return false;
       const b = usePlanStore.getState();
@@ -1098,7 +1099,7 @@ export class Engine {
       if (!this.volumesLive()) return;
       // Not while typing, and a letter only with the view focused (ui/viewKeys.ts).
       if (!viewKey(e)) return;
-      if (g.key(e.code, e.ctrlKey || e.metaKey, e.shiftKey)) {
+      if (g.key(e)) {
         e.stopPropagation();
         e.preventDefault();
         this.invalidate(2);
@@ -3634,7 +3635,7 @@ export class Engine {
 
     const { width, height } = this.resizeCanvas();
     this.camera.invertY = s.camera.invertY;
-    this.camera.descendKey = s.camera.descendKey ?? 'ctrl';
+    this.camera.descendKey = s.camera.descendKey ?? 'none';
     this.camera.wheelAction = s.camera.wheel ?? 'zoom';
     const mirror = s.camera.mirror;
     const want: [number, number, number] = [mirror.x ? -1 : 1, mirror.y ? -1 : 1, mirror.z ? -1 : 1];
