@@ -225,7 +225,14 @@ export class NativeRenderer implements Renderer {
   private valuesKey = '';
   private sentColumns = new Set<string>();
   private inFlight = 0;
-  /** A packet was not sent: the next one carries every table again. */
+  /**
+   * A packet was not sent: the next one carries every small table again. The kept arrays (the marks
+   * over the picture, the overlays, the ranges' mesh, the world grid's edges and fold) are not sent
+   * again for it: what the dropped packet would have given the viewport counts as not given
+   * (`keptBefore`, put back), so the next packet carries only those. Sending them all again after
+   * every drop sent an objective-heavy load's 1.5 MB of marks each time, which made the next packet
+   * late too: the viewport fell to 20 frames a second.
+   */
   private resend = false;
   /** A packet that drew the scene was not sent: the next one draws it (`render`). */
   private sceneOwed = false;
@@ -845,8 +852,11 @@ export class NativeRenderer implements Renderer {
     const p = this.sceneOwed && params.compositeOnly ? { ...params, compositeOnly: false } : params;
     const w = this.writer;
     w.begin(++this.seq);
-    const all = this.seq === 1 || this.resend;
+    const first = this.seq === 1;
+    const all = first || this.resend;
     this.resend = false;
+    // What the viewport holds of the kept arrays before this packet: put back if it is not sent.
+    const keptBefore = { top: { ...this.topSent }, overlays: { ...this.overlaySent }, rangeMesh: this.rangeMeshSent };
     const r = this.canvas.getBoundingClientRect();
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
@@ -909,9 +919,9 @@ export class NativeRenderer implements Renderer {
       w.reserveFloats(g.count * INSTANCE_STRIDE).set(g.data.subarray(0, g.count * INSTANCE_STRIDE));
       w.close();
     }
-    this.writeTop(p, all);
-    this.writeOverlays(p, all);
-    this.writeRanges(p, all);
+    this.writeTop(p, first);
+    this.writeOverlays(p, first);
+    this.writeRanges(p, first);
     const tris = p.sceneTris && p.sceneTriVertCount > 0 ? p.sceneTriVertCount : 0;
     const trails = p.trailVerts && p.trailVertCount > 0 ? p.trailVertCount : 0;
     const overlay = p.overlayVerts && p.overlayVertCount > 0 ? p.overlayVertCount : 0;
@@ -981,7 +991,8 @@ export class NativeRenderer implements Renderer {
       } else w.floats(new Float32Array([0]));
       w.close();
     }
-    const world = this.writeWorld(p, all);
+    // The grid's edges and fold count as sent only once their packet goes (`worldSent`).
+    const world = this.writeWorld(p, first);
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
       this.worldSent(world);
@@ -1000,6 +1011,9 @@ export class NativeRenderer implements Renderer {
       this.heatOwed = false;
     } else {
       this.resend = true;
+      this.topSent = keptBefore.top;
+      this.overlaySent = keptBefore.overlays;
+      this.rangeMeshSent = keptBefore.rangeMesh;
       if (!p.compositeOnly) {
         this.sceneOwed = true;
         this.heatOwed = true;
