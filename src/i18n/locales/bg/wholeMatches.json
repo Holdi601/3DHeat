@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, всеки детайл се пази. {left, plural, =0 {Нищо не остава настрана.} one {# мач остава настрана.} other {# мача остават настрана.}}",
   "wholeMatches.card.stride": "Всички {total} мача, 1 ред от {stride} от всеки",
   "wholeMatches.card.choose": "Избери кои мачове…",
-  "wholeMatches.card.wholeShort": "· {count} от {total} мача"
+  "wholeMatches.card.wholeShort": "· {count} от {total} мача",
+  "wholeMatches.card.ofTotal": "{count} от {total} мача"
 }

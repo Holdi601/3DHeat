@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Chaque match ou round choisi en figurines, chacun depuis son propre début, superposés sur une seule chronologie",
   "app.tileHeat.tiles": "Chaleur depuis des tuiles",
   "app.tileHeat.level": "niveau {level} sur {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cellules fusionnées en une",
   "app.tileHeat.waiting": "en attente des premières tuiles",
   "app.tileHeat.rows": "{rows} lignes",
   "app.tileHeat.building": "comptage {percent} %",

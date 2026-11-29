@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Cada partida o ronda triada com a figures, cadascuna des del seu propi inici, superposades en una sola línia de temps",
   "app.tileHeat.tiles": "Calor des de rajoles",
   "app.tileHeat.level": "nivell {level} de {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cel·les fusionades en una",
   "app.tileHeat.waiting": "esperant les primeres rajoles",
   "app.tileHeat.rows": "{rows} files",
   "app.tileHeat.building": "comptant {percent} %",

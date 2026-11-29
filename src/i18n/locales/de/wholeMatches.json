@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, alle Details bleiben. {left, plural, =0 {Nichts bleibt draußen.} one {# Match bleibt draußen.} other {# Matches bleiben draußen.}}",
   "wholeMatches.card.stride": "Alle {total} Matches, 1 Zeile von {stride} aus jedem",
   "wholeMatches.card.choose": "Matches auswählen…",
-  "wholeMatches.card.wholeShort": "· {count} von {total} Matches"
+  "wholeMatches.card.wholeShort": "· {count} von {total} Matches",
+  "wholeMatches.card.ofTotal": "{count} von {total} Matches"
 }

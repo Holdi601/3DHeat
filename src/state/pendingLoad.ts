@@ -13,10 +13,13 @@ export interface PendingLoad {
   name: string;
   /** Tables to read. */
   files: number;
-  /** Matches: containers picked, else tables. */
+  /** Matches Load loads: containers picked (else tables), or the whole matches chosen. */
   matches: number;
+  /** Matches picked, where Load loads only some of them (whole matches); null when it loads all. */
+  matchesOf?: number | null;
+  /** The files Load reads (the chosen matches' files with whole matches). */
   bytes: number;
-  /** Rows across the selection; null while they are counted. */
+  /** Rows Load loads (the chosen matches', after a pre-filter and a stride); null while they are counted. */
   rows: number | null;
   /** The game, as the files name it (a container's manifest, a table's hints); null when they do not. */
   game: string | null;

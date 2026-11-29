@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Każdy wybrany mecz lub runda jako figury, każde od własnego początku, nałożone na siebie na jednej osi czasu",
   "app.tileHeat.tiles": "Ciepło z kafelków",
   "app.tileHeat.level": "poziom {level} z {leaf}",
+  "app.tileHeat.merged": "{n} × {n} komórek połączonych w jedną",
   "app.tileHeat.waiting": "czeka na pierwsze kafelki",
   "app.tileHeat.rows": "{rows} wierszy",
   "app.tileHeat.building": "liczenie {percent} %",

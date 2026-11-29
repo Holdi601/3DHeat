@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, kull dettall jinżamm. {left, plural, =0 {Xejn ma jitħalla barra.} one {# partita titħalla barra.} two {# partiti jitħallew barra.} few {# partiti jitħallew barra.} many {# partita jitħallew barra.} other {# partita jitħallew barra.}}",
   "wholeMatches.card.stride": "Il-partiti kollha ({total}), ringiela minn kull {stride} minn kull waħda",
   "wholeMatches.card.choose": "Agħżel liema partiti…",
-  "wholeMatches.card.wholeShort": "· partiti: {count} minn {total}"
+  "wholeMatches.card.wholeShort": "· partiti: {count} minn {total}",
+  "wholeMatches.card.ofTotal": "partiti: {count} minn {total}"
 }

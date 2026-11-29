@@ -507,7 +507,8 @@ export function SourcePanel() {
       : null;
   const wholeKey = wholeCard ? JSON.stringify(wholeCard) : '';
   const pickName = picked.length ? describeSelection(picked) : '';
-  const pickBytes = picked.length ? totalBytes(picked) : 0;
+  // The headline counts what Load loads: the chosen matches and their files where whole matches are on.
+  const pickBytes = picked.length ? totalBytes(loadPicked) : 0;
   useEffect(() => {
     // Drawn from tiles, the card stays while whole matches would load the matches' every row.
     if (!picked.length || loadedPick || (tiledPick && !wholeOn)) {
@@ -518,7 +519,8 @@ export function SourcePanel() {
       {
         name: pickName,
         files: picked.length,
-        matches: identity?.matches ?? picked.length,
+        matches: chosen ? chosen.length : (identity?.matches ?? picked.length),
+        matchesOf: chosen ? units.length : null,
         bytes: pickBytes,
         rows: size ? loadRows : null,
         // The converter's own name for its game where its hints give one (`"game": "War Thunder"`).
@@ -535,7 +537,7 @@ export function SourcePanel() {
       () => goRef.current(),
       () => dismissRef.current(),
     );
-  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, loadStride, wholeKey, canLoad]);
+  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, chosen?.length, units.length, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, loadStride, wholeKey, canLoad]);
   // The card goes with the panel's pick.
   useEffect(() => () => setPendingLoad(null), []);
   useEffect(() => {

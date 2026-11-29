@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "All gewielte Match oder all gewielt Ronn als Figuren, all vu sengem eegene Start, openeen geluecht op enger Zäitlinn",
   "app.tileHeat.tiles": "Heat aus Kachelen",
   "app.tileHeat.level": "Stuf {level} vu {leaf}",
+  "app.tileHeat.merged": "{n} × {n} Zellen zu enger zesummegefaasst",
   "app.tileHeat.waiting": "waart op déi éischt Kachelen",
   "app.tileHeat.rows": "{rows} Zeilen",
   "app.tileHeat.building": "zielt {percent} %",

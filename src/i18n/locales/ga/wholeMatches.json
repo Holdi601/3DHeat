@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, coinnítear gach mionsonra. {left, plural, =0 {Ní fhágtar aon rud amach.} one {Fágtar # chluiche amach.} two {Fágtar # chluiche amach.} few {Fágtar # chluiche amach.} many {Fágtar # gcluiche amach.} other {Fágtar # cluiche amach.}}",
   "wholeMatches.card.stride": "Na cluichí uile ({total}), 1 ró as gach {stride} ó gach ceann",
   "wholeMatches.card.choose": "Roghnaigh na cluichí…",
-  "wholeMatches.card.wholeShort": "· cluichí: {count} as {total}"
+  "wholeMatches.card.wholeShort": "· cluichí: {count} as {total}",
+  "wholeMatches.card.ofTotal": "cluichí: {count} as {total}"
 }

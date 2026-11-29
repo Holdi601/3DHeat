@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, allt sparas. {left, plural, =0 {Inget lämnas utanför.} one {# match lämnas utanför.} other {# matcher lämnas utanför.}}",
   "wholeMatches.card.stride": "Alla {total} matcher, 1 rad av {stride} från varje",
   "wholeMatches.card.choose": "Välj vilka matcher…",
-  "wholeMatches.card.wholeShort": "· {count} av {total} matcher"
+  "wholeMatches.card.wholeShort": "· {count} av {total} matcher",
+  "wholeMatches.card.ofTotal": "{count} av {total} matcher"
 }

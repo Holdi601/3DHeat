@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Iga valitud matš või raund kujudena, igaüks oma algusest, üksteise peale laotud ühel ajajoonel",
   "app.tileHeat.tiles": "Soojus paanidest",
   "app.tileHeat.level": "tase {level}/{leaf}",
+  "app.tileHeat.merged": "{n} × {n} lahtrit ühendatud üheks",
   "app.tileHeat.waiting": "ootab esimesi paane",
   "app.tileHeat.rows": "{rows} rida",
   "app.tileHeat.building": "loendab {percent} %",

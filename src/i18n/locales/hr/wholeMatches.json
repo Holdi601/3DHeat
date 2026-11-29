@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, svaki detalj ostaje. {left, plural, =0 {Ništa ne ostaje vani.} one {# meč ostaje vani.} few {# meča ostaju vani.} other {# mečeva ostaje vani.}}",
   "wholeMatches.card.stride": "Svi mečevi ({total}), 1 redak od {stride} iz svakog",
   "wholeMatches.card.choose": "Odaberi mečeve…",
-  "wholeMatches.card.wholeShort": "· mečevi: {count} od {total}"
+  "wholeMatches.card.wholeShort": "· mečevi: {count} od {total}",
+  "wholeMatches.card.ofTotal": "mečevi: {count} od {total}"
 }

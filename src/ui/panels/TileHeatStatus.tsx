@@ -40,6 +40,8 @@ export function TileHeatStatus() {
   if (!on) return null;
   const parts = [
     level >= 0 ? t('app.tileHeat.level', { level: int(level), leaf: int(leaf) }) : t('app.tileHeat.waiting'),
+    // Above the finest level a cell adds up 2^(leaf - level) of the finest cells each way: say so.
+    level >= 0 && level < leaf ? t('app.tileHeat.merged', { n: int(2 ** Math.min(30, leaf - level)) }) : null,
     rows > 0 ? t('app.tileHeat.rows', { rows: formatCount(rows) }) : null,
     !complete && !error ? t('app.tileHeat.building', { percent: int(Math.round(fraction * 100)) }) : null,
     from === 'session' ? t('app.tileHeat.host') : null,

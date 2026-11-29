@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Κάθε επιλεγμένος αγώνας ή γύρος ως φιγούρες, ο καθένας από τη δική του αρχή, τοποθετημένοι ο ένας πάνω στον άλλο σε μία χρονογραμμή",
   "app.tileHeat.tiles": "Θερμότητα από πλακίδια",
   "app.tileHeat.level": "επίπεδο {level} από {leaf}",
+  "app.tileHeat.merged": "{n} × {n} κελιά ενωμένα σε ένα",
   "app.tileHeat.waiting": "περιμένει τα πρώτα πλακίδια",
   "app.tileHeat.rows": "{rows} γραμμές",
   "app.tileHeat.building": "μέτρηση {percent} %",

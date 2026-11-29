@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, κάθε λεπτομέρεια μένει. {left, plural, =0 {Τίποτα δεν μένει έξω.} one {# αγώνας μένει έξω.} other {# αγώνες μένουν έξω.}}",
   "wholeMatches.card.stride": "Και οι {total} αγώνες, 1 εγγραφή στις {stride} από τον καθένα",
   "wholeMatches.card.choose": "Διάλεξε ποιους αγώνες…",
-  "wholeMatches.card.wholeShort": "· {count} από {total} αγώνες"
+  "wholeMatches.card.wholeShort": "· {count} από {total} αγώνες",
+  "wholeMatches.card.ofTotal": "{count} από {total} αγώνες"
 }

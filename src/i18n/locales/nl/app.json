@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Elke gekozen match of ronde als figuren, elk vanaf de eigen start, over elkaar gelegd op één tijdlijn",
   "app.tileHeat.tiles": "Warmte uit tegels",
   "app.tileHeat.level": "niveau {level} van {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cellen samengevoegd tot één",
   "app.tileHeat.waiting": "wacht op de eerste tegels",
   "app.tileHeat.rows": "{rows} rijen",
   "app.tileHeat.building": "telt {percent} %",

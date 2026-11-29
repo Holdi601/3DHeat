@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, fiecare detaliu păstrat. {left, plural, =0 {Nu rămâne nimic pe dinafară.} one {# meci rămâne pe dinafară.} few {# meciuri rămân pe dinafară.} other {# de meciuri rămân pe dinafară.}}",
   "wholeMatches.card.stride": "Toate cele {total} meciuri, 1 rând din {stride} din fiecare",
   "wholeMatches.card.choose": "Alege care meciuri…",
-  "wholeMatches.card.wholeShort": "· {count} din {total} meciuri"
+  "wholeMatches.card.wholeShort": "· {count} din {total} meciuri",
+  "wholeMatches.card.ofTotal": "{count} din {total} meciuri"
 }

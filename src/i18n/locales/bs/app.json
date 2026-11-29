@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Svaki odabrani meč ili runda kao figure, svaki od vlastitog početka, preklopljeni jedni preko drugih na jednoj vremenskoj liniji",
   "app.tileHeat.tiles": "Toplota iz pločica",
   "app.tileHeat.level": "nivo {level} od {leaf}",
+  "app.tileHeat.merged": "po {n} × {n} ćelija spojeno u jednu",
   "app.tileHeat.waiting": "čeka prve pločice",
   "app.tileHeat.rows": "{rows} redova",
   "app.tileHeat.building": "brojanje {percent} %",

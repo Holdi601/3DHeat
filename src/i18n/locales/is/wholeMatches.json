@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, allt geymt. {left, plural, =0 {Ekkert er skilið eftir.} one {# leikur er skilinn eftir.} other {# leikir eru skildir eftir.}}",
   "wholeMatches.card.stride": "Allir {total} leikir, 1 röð af {stride} úr hverjum",
   "wholeMatches.card.choose": "Velja hvaða leiki…",
-  "wholeMatches.card.wholeShort": "· {count} af {total} leikjum"
+  "wholeMatches.card.wholeShort": "· {count} af {total} leikjum",
+  "wholeMatches.card.ofTotal": "{count} af {total} leikjum"
 }

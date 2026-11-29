@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Každý vybraný zápas nebo kolo jako figury, každé od vlastního začátku, položené přes sebe na jedné časové ose",
   "app.tileHeat.tiles": "Teplo z dlaždic",
   "app.tileHeat.level": "úroveň {level} z {leaf}",
+  "app.tileHeat.merged": "{n} × {n} buněk sloučeno do jedné",
   "app.tileHeat.waiting": "čeká na první dlaždice",
   "app.tileHeat.rows": "{rows} řádků",
   "app.tileHeat.building": "počítá se {percent} %",

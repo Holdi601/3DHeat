@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, katra detaļa paliek. {left, plural, =0 {Nekas nepaliek ārpusē.} zero {# maču paliek ārpusē.} one {# mačs paliek ārpusē.} other {# mači paliek ārpusē.}}",
   "wholeMatches.card.stride": "Visi mači ({total}), 1 rinda no {stride} katrā",
   "wholeMatches.card.choose": "Izvēlēties mačus…",
-  "wholeMatches.card.wholeShort": "· mači: {count} no {total}"
+  "wholeMatches.card.wholeShort": "· mači: {count} no {total}",
+  "wholeMatches.card.ofTotal": "mači: {count} no {total}"
 }

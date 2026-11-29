@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, minden részlet megmarad. {left, plural, =0 {Semmi sem marad ki.} one {# meccs kimarad.} other {# meccs kimarad.}}",
   "wholeMatches.card.stride": "Mind a(z) {total} meccs, mindegyikből {stride} sorból 1",
   "wholeMatches.card.choose": "Meccsek kiválasztása…",
-  "wholeMatches.card.wholeShort": "· {count} / {total} meccs"
+  "wholeMatches.card.wholeShort": "· {count} / {total} meccs",
+  "wholeMatches.card.ofTotal": "{count} / {total} meccs"
 }

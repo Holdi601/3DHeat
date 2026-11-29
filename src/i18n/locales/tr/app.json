@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Seçilen her maç ya da raunt figürler olarak, her biri kendi başlangıcından, tek bir zaman çizelgesinde üst üste",
   "app.tileHeat.tiles": "Karolardan ısı",
   "app.tileHeat.level": "seviye {level} / {leaf}",
+  "app.tileHeat.merged": "{n} × {n} hücre tek hücrede birleştirildi",
   "app.tileHeat.waiting": "ilk karolar bekleniyor",
   "app.tileHeat.rows": "{rows} satır",
   "app.tileHeat.building": "sayılıyor {percent} %",

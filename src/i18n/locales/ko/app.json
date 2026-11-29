@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "선택한 모든 매치나 라운드를 피규어로, 각각 자기 시작 지점부터 하나의 타임라인에 겹쳐 표시",
   "app.tileHeat.tiles": "타일로 그린 히트",
   "app.tileHeat.level": "레벨 {level} / {leaf}",
+  "app.tileHeat.merged": "{n} × {n}개 셀을 하나로 합침",
   "app.tileHeat.waiting": "첫 타일을 기다리는 중",
   "app.tileHeat.rows": "{rows}개 행",
   "app.tileHeat.building": "세는 중 {percent} %",

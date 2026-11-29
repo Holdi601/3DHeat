@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Gach cluiche nó babhta roghnaithe mar fhigiúirí, gach ceann óna thús féin, leagtha ar a chéile ar amlíne amháin",
   "app.tileHeat.tiles": "Teas ó thíleanna",
   "app.tileHeat.level": "leibhéal {level} as {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cill cumasctha in aon chill amháin",
   "app.tileHeat.waiting": "ag fanacht leis na chéad tíleanna",
   "app.tileHeat.rows": "{rows} ró",
   "app.tileHeat.building": "ag comhaireamh {percent} %",

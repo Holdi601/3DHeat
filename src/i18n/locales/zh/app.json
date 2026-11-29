@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "将每个选中的对局或回合以模型显示，各自从自己的开始处播放，叠加在同一条时间轴上",
   "app.tileHeat.tiles": "来自瓦片的热度",
   "app.tileHeat.level": "第 {level} 级，共 {leaf} 级",
+  "app.tileHeat.merged": "{n} × {n} 个格子合并为一个",
   "app.tileHeat.waiting": "正在等待第一批瓦片",
   "app.tileHeat.rows": "{rows} 行",
   "app.tileHeat.building": "正在统计 {percent} %",

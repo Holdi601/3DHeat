@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "選んだマッチやラウンドをすべてフィギュアで、それぞれ自身の開始時点から、1本のタイムライン上に重ねて表示",
   "app.tileHeat.tiles": "タイルからのヒート",
   "app.tileHeat.level": "レベル {level} / {leaf}",
+  "app.tileHeat.merged": "{n} × {n} 個のセルを1つにまとめています",
   "app.tileHeat.waiting": "最初のタイルを待っています",
   "app.tileHeat.rows": "{rows} 行",
   "app.tileHeat.building": "集計中 {percent} %",

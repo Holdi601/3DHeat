@@ -80,7 +80,8 @@ export function LoadCard() {
   const what = [
     pending.game,
     pending.map,
-    t('app.loadCard.matches', { count: pending.matches }),
+    // What Load loads, all of one kind: matches, rows and bytes of the same matches.
+    pending.matchesOf != null ? t('wholeMatches.card.ofTotal', { count: pending.matches, total: pending.matchesOf }) : t('app.loadCard.matches', { count: pending.matches }),
     pending.rows !== null ? t('app.loadCard.rows', { rows: formatCount(pending.rows) }) : null,
     formatBytes(pending.bytes),
   ].filter(Boolean);
@@ -124,7 +125,6 @@ export function LoadCard() {
                     ? t('app.loadCard.tight')
                     : t('app.loadCard.tooBig')}
                 {pending.stride > 1 ? ` ${t('app.loadCard.stride', { stride: int(pending.stride) })}` : ''}
-                {pending.whole?.on ? ` ${t('wholeMatches.card.wholeShort', { count: pending.whole.count, total: pending.whole.total })}` : ''}
                 {pending.seconds !== null && pending.verdict !== 'too-big' ? ` · ${t('app.loadCard.about', { duration: formatDuration(pending.seconds) })}` : ''}
               </li>
             )}

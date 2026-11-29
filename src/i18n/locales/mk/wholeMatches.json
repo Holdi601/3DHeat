@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, секој детал се чува. {left, plural, =0 {Ништо не останува надвор.} one {# натпревар останува надвор.} other {# натпревари остануваат надвор.}}",
   "wholeMatches.card.stride": "Сите {total} натпревари, 1 ред од {stride} од секој",
   "wholeMatches.card.choose": "Избери кои натпревари…",
-  "wholeMatches.card.wholeShort": "· {count} од {total} натпревари"
+  "wholeMatches.card.wholeShort": "· {count} од {total} натпревари",
+  "wholeMatches.card.ofTotal": "{count} од {total} натпревари"
 }

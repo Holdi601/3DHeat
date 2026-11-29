@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, every detail kept. {left, plural, =0 {Nothing is left out.} one {# match is left out.} other {# matches are left out.}}",
   "wholeMatches.card.stride": "All {total} matches, 1 row in {stride} of each",
   "wholeMatches.card.choose": "Choose which matches…",
-  "wholeMatches.card.wholeShort": "· {count} of {total} matches"
+  "wholeMatches.card.wholeShort": "· {count} of {total} matches",
+  "wholeMatches.card.ofTotal": "{count} of {total} matches"
 }

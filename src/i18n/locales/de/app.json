@@ -72,6 +72,7 @@
   "app.mode.overlay.title": "Jedes gewählte Match bzw. jede gewählte Runde als Figuren, jeweils ab dem eigenen Start, übereinandergelegt auf einer Zeitleiste",
   "app.tileHeat.tiles": "Heat aus Kacheln",
   "app.tileHeat.level": "Stufe {level} von {leaf}",
+  "app.tileHeat.merged": "je {n} × {n} Zellen zu einer zusammengefasst",
   "app.tileHeat.waiting": "wartet auf die ersten Kacheln",
   "app.tileHeat.rows": "{rows} Zeilen",
   "app.tileHeat.building": "zählt {percent} %",

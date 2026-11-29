@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, vsaka podrobnost ostane. {left, plural, =0 {Nič ne ostane zunaj.} one {# tekma ostane zunaj.} two {# tekmi ostaneta zunaj.} few {# tekme ostanejo zunaj.} other {# tekem ostane zunaj.}}",
   "wholeMatches.card.stride": "Vse tekme ({total}), 1 vrstica od {stride} iz vsake",
   "wholeMatches.card.choose": "Izberi tekme…",
-  "wholeMatches.card.wholeShort": "· tekme: {count} od {total}"
+  "wholeMatches.card.wholeShort": "· tekme: {count} od {total}",
+  "wholeMatches.card.ofTotal": "tekme: {count} od {total}"
 }

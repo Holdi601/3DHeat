@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Hver valinn leikur eða lota sem fígúrur, hvert frá eigin byrjun, lagt hvert yfir annað á einni tímalínu",
   "app.tileHeat.tiles": "Hiti úr reitum",
   "app.tileHeat.level": "stig {level} af {leaf}",
+  "app.tileHeat.merged": "{n} × {n} reitir sameinaðir í einn",
   "app.tileHeat.waiting": "bíður eftir fyrstu reitunum",
   "app.tileHeat.rows": "{rows} raðir",
   "app.tileHeat.building": "telur {percent} %",

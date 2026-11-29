@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, alles blijft bewaard. {left, plural, =0 {Er blijft niets weg.} one {# match blijft weg.} other {# matches blijven weg.}}",
   "wholeMatches.card.stride": "Alle {total} matches, 1 rij op {stride} van elke",
   "wholeMatches.card.choose": "Kies welke matches…",
-  "wholeMatches.card.wholeShort": "· {count} van {total} matches"
+  "wholeMatches.card.wholeShort": "· {count} van {total} matches",
+  "wholeMatches.card.ofTotal": "{count} van {total} matches"
 }

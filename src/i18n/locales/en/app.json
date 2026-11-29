@@ -108,6 +108,7 @@
   "app.nativeViewport.active": "The native viewport draws this window.",
   "app.tileHeat.tiles": "Heat from tiles",
   "app.tileHeat.level": "level {level} of {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cells merged into one",
   "app.tileHeat.waiting": "waiting for the first tiles",
   "app.tileHeat.rows": "{rows} rows",
   "app.tileHeat.building": "counting {percent} %",

@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, 모든 내용이 남습니다. {left, plural, =0 {빠지는 것이 없습니다.} other {매치 #개가 빠집니다.}}",
   "wholeMatches.card.stride": "매치 {total}개 모두, 각각 {stride}행마다 1행",
   "wholeMatches.card.choose": "매치 고르기…",
-  "wholeMatches.card.wholeShort": "· 매치 {total}개 중 {count}개"
+  "wholeMatches.card.wholeShort": "· 매치 {total}개 중 {count}개",
+  "wholeMatches.card.ofTotal": "매치 {total}개 중 {count}개"
 }

@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, jokainen yksityiskohta säilyy. {left, plural, =0 {Mitään ei jää pois.} one {# ottelu jää pois.} other {# ottelua jää pois.}}",
   "wholeMatches.card.stride": "Kaikki {total} ottelua, jokaisesta 1 rivi {stride}:sta",
   "wholeMatches.card.choose": "Valitse ottelut…",
-  "wholeMatches.card.wholeShort": "· {count}/{total} ottelua"
+  "wholeMatches.card.wholeShort": "· {count}/{total} ottelua",
+  "wholeMatches.card.ofTotal": "{count}/{total} ottelua"
 }

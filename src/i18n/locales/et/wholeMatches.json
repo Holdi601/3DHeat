@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, iga detail jääb alles. {left, plural, =0 {Midagi ei jää välja.} one {# matš jääb välja.} other {# matši jääb välja.}}",
   "wholeMatches.card.stride": "Kõik {total} matši, igast 1 rida {stride} kohta",
   "wholeMatches.card.choose": "Vali, millised matšid…",
-  "wholeMatches.card.wholeShort": "· {count} / {total} matši"
+  "wholeMatches.card.wholeShort": "· {count} / {total} matši",
+  "wholeMatches.card.ofTotal": "{count} / {total} matši"
 }

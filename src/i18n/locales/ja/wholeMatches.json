@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}、細かいところまで全部残ります。{left, plural, =0 {外れるものはありません。} other {#件のマッチが外れます。}}",
   "wholeMatches.card.stride": "全{total}件のマッチ、それぞれ{stride}行に1行",
   "wholeMatches.card.choose": "マッチを選ぶ…",
-  "wholeMatches.card.wholeShort": "· {total}件中{count}件のマッチ"
+  "wholeMatches.card.wholeShort": "· {total}件中{count}件のマッチ",
+  "wholeMatches.card.ofTotal": "{total}件中{count}件のマッチ"
 }

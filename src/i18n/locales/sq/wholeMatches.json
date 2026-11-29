@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, çdo hollësi ruhet. {left, plural, =0 {Asgjë nuk mbetet jashtë.} one {# ndeshje mbetet jashtë.} other {# ndeshje mbeten jashtë.}}",
   "wholeMatches.card.stride": "Të gjitha {total} ndeshjet, 1 rresht në {stride} nga secila",
   "wholeMatches.card.choose": "Zgjidh cilat ndeshje…",
-  "wholeMatches.card.wholeShort": "· {count} nga {total} ndeshje"
+  "wholeMatches.card.wholeShort": "· {count} nga {total} ndeshje",
+  "wholeMatches.card.ofTotal": "{count} nga {total} ndeshje"
 }

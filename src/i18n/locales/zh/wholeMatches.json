@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}，保留所有细节。{left, plural, =0 {没有遗漏。} other {有 # 场对局不加载。}}",
   "wholeMatches.card.stride": "全部 {total} 场对局，每场每 {stride} 行取 1 行",
   "wholeMatches.card.choose": "选择对局…",
-  "wholeMatches.card.wholeShort": "· {total} 场中的 {count} 场对局"
+  "wholeMatches.card.wholeShort": "· {total} 场中的 {count} 场对局",
+  "wholeMatches.card.ofTotal": "{total} 场中的 {count} 场对局"
 }

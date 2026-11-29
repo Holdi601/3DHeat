@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, her ayrıntı kalır. {left, plural, =0 {Hiçbir şey dışarıda kalmıyor.} one {# maç dışarıda kalıyor.} other {# maç dışarıda kalıyor.}}",
   "wholeMatches.card.stride": "Tüm {total} maç, her birinden {stride} satırda 1",
   "wholeMatches.card.choose": "Maçları seç…",
-  "wholeMatches.card.wholeShort": "· {count} / {total} maç"
+  "wholeMatches.card.wholeShort": "· {count} / {total} maç",
+  "wholeMatches.card.ofTotal": "{count} / {total} maç"
 }

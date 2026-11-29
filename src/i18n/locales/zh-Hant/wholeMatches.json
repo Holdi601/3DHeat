@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}，保留所有細節。{left, plural, =0 {沒有遺漏。} other {有 # 場對戰不載入。}}",
   "wholeMatches.card.stride": "全部 {total} 場對戰，每場每 {stride} 列取 1 列",
   "wholeMatches.card.choose": "選擇對戰…",
-  "wholeMatches.card.wholeShort": "· {total} 場中的 {count} 場對戰"
+  "wholeMatches.card.wholeShort": "· {total} 場中的 {count} 場對戰",
+  "wholeMatches.card.ofTotal": "{total} 場中的 {count} 場對戰"
 }

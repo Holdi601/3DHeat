@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, amb cada detall. {left, plural, =0 {No queda res fora.} one {Queda fora # partida.} other {Queden fora # partides.}}",
   "wholeMatches.card.stride": "Les {total} partides, 1 fila de cada {stride} a cadascuna",
   "wholeMatches.card.choose": "Triar quines partides…",
-  "wholeMatches.card.wholeShort": "· {count} de {total} partides"
+  "wholeMatches.card.wholeShort": "· {count} de {total} partides",
+  "wholeMatches.card.ofTotal": "{count} de {total} partides"
 }

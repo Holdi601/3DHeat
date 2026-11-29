@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Cada partida o ronda elegida como figuras, cada una desde su propio inicio, superpuestas en una sola línea de tiempo",
   "app.tileHeat.tiles": "Calor desde teselas",
   "app.tileHeat.level": "nivel {level} de {leaf}",
+  "app.tileHeat.merged": "{n} × {n} celdas unidas en una",
   "app.tileHeat.waiting": "esperando las primeras teselas",
   "app.tileHeat.rows": "{rows} filas",
   "app.tileHeat.building": "contando {percent} %",

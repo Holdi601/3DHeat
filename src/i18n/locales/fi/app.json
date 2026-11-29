@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Jokainen valittu ottelu tai erä hahmoina, kukin omasta alustaan, päällekkäin yhdellä aikajanalla",
   "app.tileHeat.tiles": "Lämpö laatoista",
   "app.tileHeat.level": "taso {level}/{leaf}",
+  "app.tileHeat.merged": "{n} × {n} solua yhdistetty yhdeksi",
   "app.tileHeat.waiting": "odottaa ensimmäisiä laattoja",
   "app.tileHeat.rows": "{rows} riviä",
   "app.tileHeat.building": "laskee {percent} %",

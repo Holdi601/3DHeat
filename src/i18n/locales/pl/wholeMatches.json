@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, każdy szczegół zostaje. {left, plural, =0 {Nic nie jest pomijane.} one {# mecz jest pomijany.} few {# mecze są pomijane.} many {# meczów jest pomijanych.} other {# meczu jest pomijane.}}",
   "wholeMatches.card.stride": "Wszystkie mecze ({total}), 1 wiersz z {stride} z każdego",
   "wholeMatches.card.choose": "Wybierz mecze…",
-  "wholeMatches.card.wholeShort": "· mecze: {count} z {total}"
+  "wholeMatches.card.wholeShort": "· mecze: {count} z {total}",
+  "wholeMatches.card.ofTotal": "mecze: {count} z {total}"
 }

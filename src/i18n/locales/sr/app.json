@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Сваки изабрани меч или рунда као фигуре, сваки од сопственог почетка, преклопљени једни преко других на једној временској линији",
   "app.tileHeat.tiles": "Топлота из плочица",
   "app.tileHeat.level": "ниво {level} од {leaf}",
+  "app.tileHeat.merged": "по {n} × {n} ћелија спојено у једну",
   "app.tileHeat.waiting": "чека прве плочице",
   "app.tileHeat.rows": "{rows} редова",
   "app.tileHeat.building": "бројање {percent} %",

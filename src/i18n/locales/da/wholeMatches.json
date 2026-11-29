@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, alt bliver gemt. {left, plural, =0 {Intet udelades.} one {# kamp udelades.} other {# kampe udelades.}}",
   "wholeMatches.card.stride": "Alle {total} kampe, 1 række ud af {stride} fra hver",
   "wholeMatches.card.choose": "Vælg hvilke kampe…",
-  "wholeMatches.card.wholeShort": "· {count} af {total} kampe"
+  "wholeMatches.card.wholeShort": "· {count} af {total} kampe",
+  "wholeMatches.card.ofTotal": "{count} af {total} kampe"
 }

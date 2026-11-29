@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Hver valgt kamp eller runde som figurer, hver fra sin egen start, lagt over hverandre på én tidslinje",
   "app.tileHeat.tiles": "Varme fra fliser",
   "app.tileHeat.level": "nivå {level} av {leaf}",
+  "app.tileHeat.merged": "{n} × {n} celler slått sammen til én",
   "app.tileHeat.waiting": "venter på de første flisene",
   "app.tileHeat.rows": "{rows} rader",
   "app.tileHeat.building": "teller {percent} %",

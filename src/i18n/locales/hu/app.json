@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Minden kiválasztott meccs vagy kör figurákként, mindegyik a saját kezdetétől, egymásra helyezve egyetlen idővonalon",
   "app.tileHeat.tiles": "Hő csempékből",
   "app.tileHeat.level": "{level}. szint / {leaf}",
+  "app.tileHeat.merged": "{n} × {n} cella egybe vonva",
   "app.tileHeat.waiting": "várja az első csempéket",
   "app.tileHeat.rows": "{rows} sor",
   "app.tileHeat.building": "számolás {percent} %",

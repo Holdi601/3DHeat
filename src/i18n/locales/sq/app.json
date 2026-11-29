@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Çdo ndeshje ose raund i zgjedhur si figura, secili nga fillimi i vet, të mbivendosura në një vijë kohore të vetme",
   "app.tileHeat.tiles": "Nxehtësi nga pllakat",
   "app.tileHeat.level": "niveli {level} nga {leaf}",
+  "app.tileHeat.merged": "{n} × {n} qeliza të bashkuara në një",
   "app.tileHeat.waiting": "po pret pllakat e para",
   "app.tileHeat.rows": "{rows} rreshta",
   "app.tileHeat.building": "po numëron {percent} %",

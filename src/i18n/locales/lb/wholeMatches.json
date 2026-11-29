@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, all Detail bleift. {left, plural, =0 {Näischt bleift dobaussen.} one {# Match bleift dobaussen.} other {# Matcher bleiwen dobaussen.}}",
   "wholeMatches.card.stride": "All {total} Matcher, 1 Zeil vun {stride} aus all",
   "wholeMatches.card.choose": "Matcher auswielen…",
-  "wholeMatches.card.wholeShort": "· {count} vun {total} Matcher"
+  "wholeMatches.card.wholeShort": "· {count} vun {total} Matcher",
+  "wholeMatches.card.ofTotal": "{count} vun {total} Matcher"
 }

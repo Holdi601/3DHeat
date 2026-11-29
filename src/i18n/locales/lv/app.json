@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Katrs izvēlētais mačs vai raunds kā figūras, katrs no sava sākuma, uzlikti cits uz cita vienā laika joslā",
   "app.tileHeat.tiles": "Siltums no flīzēm",
   "app.tileHeat.level": "līmenis {level} no {leaf}",
+  "app.tileHeat.merged": "{n} × {n} šūnas apvienotas vienā",
   "app.tileHeat.waiting": "gaida pirmās flīzes",
   "app.tileHeat.rows": "{rows} rindas",
   "app.tileHeat.building": "skaita {percent} %",

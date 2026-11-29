@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Kull partita jew round magħżul bħala figuri, kull wieħed mill-bidu tiegħu, imqiegħda fuq xulxin fuq timeline waħda",
   "app.tileHeat.tiles": "Sħana mill-madum",
   "app.tileHeat.level": "livell {level} minn {leaf}",
+  "app.tileHeat.merged": "{n} × {n} ċelloli magħquda f’waħda",
   "app.tileHeat.waiting": "qed jistenna l-ewwel madum",
   "app.tileHeat.rows": "{rows} ringiela",
   "app.tileHeat.building": "qed jgħodd {percent} %",

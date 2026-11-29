@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, alt blir tatt vare på. {left, plural, =0 {Ingenting utelates.} one {# kamp utelates.} other {# kamper utelates.}}",
   "wholeMatches.card.stride": "Alle {total} kamper, 1 rad av {stride} fra hver",
   "wholeMatches.card.choose": "Velg hvilke kamper…",
-  "wholeMatches.card.wholeShort": "· {count} av {total} kamper"
+  "wholeMatches.card.wholeShort": "· {count} av {total} kamper",
+  "wholeMatches.card.ofTotal": "{count} av {total} kamper"
 }

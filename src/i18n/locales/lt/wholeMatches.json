@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, kiekviena smulkmena lieka. {left, plural, =0 {Niekas nepraleista.} one {# rungtynės praleistos.} few {# rungtynės praleistos.} many {# rungtynių praleista.} other {# rungtynių praleista.}}",
   "wholeMatches.card.stride": "Visos rungtynės ({total}), 1 eilutė iš {stride} kiekvienose",
   "wholeMatches.card.choose": "Pasirinkti rungtynes…",
-  "wholeMatches.card.wholeShort": "· rungtynės: {count} iš {total}"
+  "wholeMatches.card.wholeShort": "· rungtynės: {count} iš {total}",
+  "wholeMatches.card.ofTotal": "rungtynės: {count} iš {total}"
 }

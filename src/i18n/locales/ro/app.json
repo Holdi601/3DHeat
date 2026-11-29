@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Fiecare meci sau rundă aleasă ca figuri, fiecare de la propriul început, suprapuse pe o singură cronologie",
   "app.tileHeat.tiles": "Căldură din dale",
   "app.tileHeat.level": "nivelul {level} din {leaf}",
+  "app.tileHeat.merged": "{n} × {n} celule unite într-una",
   "app.tileHeat.waiting": "se așteaptă primele dale",
   "app.tileHeat.rows": "{rows} rânduri",
   "app.tileHeat.building": "se numără {percent} %",

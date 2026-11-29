@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Kiekvienos pasirinktos rungtynės ar raundas figūromis, kiekvienas nuo savo pradžios, uždėti vienas ant kito vienoje laiko juostoje",
   "app.tileHeat.tiles": "Šiluma iš plytelių",
   "app.tileHeat.level": "{level} lygis iš {leaf}",
+  "app.tileHeat.merged": "{n} × {n} langelių sujungta į vieną",
   "app.tileHeat.waiting": "laukiama pirmųjų plytelių",
   "app.tileHeat.rows": "{rows} eil.",
   "app.tileHeat.building": "skaičiuojama {percent} %",

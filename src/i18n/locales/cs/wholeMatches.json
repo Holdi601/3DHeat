@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, každý detail zůstane. {left, plural, =0 {Nic nezůstane venku.} one {# zápas zůstane venku.} few {# zápasy zůstanou venku.} many {# zápasu zůstane venku.} other {# zápasů zůstane venku.}}",
   "wholeMatches.card.stride": "Všechny zápasy ({total}), 1 řádek z {stride} z každého",
   "wholeMatches.card.choose": "Vybrat zápasy…",
-  "wholeMatches.card.wholeShort": "· zápasy: {count} z {total}"
+  "wholeMatches.card.wholeShort": "· zápasy: {count} z {total}",
+  "wholeMatches.card.ofTotal": "zápasy: {count} z {total}"
 }

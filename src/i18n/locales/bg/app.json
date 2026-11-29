@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Всеки избран мач или рунд като фигури, всеки от собственото си начало, наслагани един върху друг на една времева линия",
   "app.tileHeat.tiles": "Топлина от плочки",
   "app.tileHeat.level": "ниво {level} от {leaf}",
+  "app.tileHeat.merged": "по {n} × {n} клетки слети в една",
   "app.tileHeat.waiting": "чакаме първите плочки",
   "app.tileHeat.rows": "{rows} реда",
   "app.tileHeat.building": "броене {percent} %",

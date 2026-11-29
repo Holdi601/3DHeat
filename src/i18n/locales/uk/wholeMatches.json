@@ -62,5 +62,6 @@
   "wholeMatches.card.wholeHint": "{order}, усі деталі зберігаються. {left, plural, =0 {Нічого не пропущено.} one {# матч не завантажується.} few {# матчі не завантажуються.} many {# матчів не завантажуються.} other {# матчу не завантажуються.}}",
   "wholeMatches.card.stride": "Усі матчі ({total}), 1 рядок з {stride} у кожному",
   "wholeMatches.card.choose": "Вибрати матчі…",
-  "wholeMatches.card.wholeShort": "· матчів: {count} з {total}"
+  "wholeMatches.card.wholeShort": "· матчів: {count} з {total}",
+  "wholeMatches.card.ofTotal": "матчів: {count} з {total}"
 }

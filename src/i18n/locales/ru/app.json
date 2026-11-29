@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Каждый выбранный матч или раунд в виде фигур, каждый со своего начала, наложены друг на друга на одной шкале времени",
   "app.tileHeat.tiles": "Тепло из плиток",
   "app.tileHeat.level": "уровень {level} из {leaf}",
+  "app.tileHeat.merged": "по {n} × {n} клеток объединено в одну",
   "app.tileHeat.waiting": "ждём первые плитки",
   "app.tileHeat.rows": "{rows} строк",
   "app.tileHeat.building": "подсчёт {percent} %",

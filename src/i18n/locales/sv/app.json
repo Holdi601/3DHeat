@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Varje vald match eller runda som figurer, var och en från sin egen start, lagda över varandra på en tidslinje",
   "app.tileHeat.tiles": "Värme från rutor",
   "app.tileHeat.level": "nivå {level} av {leaf}",
+  "app.tileHeat.merged": "{n} × {n} celler sammanslagna till en",
   "app.tileHeat.waiting": "väntar på de första rutorna",
   "app.tileHeat.rows": "{rows} rader",
   "app.tileHeat.building": "räknar {percent} %",

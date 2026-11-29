@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "Ogni partita o round scelto come figure, ciascuno dal proprio inizio, sovrapposti su un'unica timeline",
   "app.tileHeat.tiles": "Calore da riquadri",
   "app.tileHeat.level": "livello {level} di {leaf}",
+  "app.tileHeat.merged": "{n} × {n} celle unite in una",
   "app.tileHeat.waiting": "in attesa dei primi riquadri",
   "app.tileHeat.rows": "{rows} righe",
   "app.tileHeat.building": "conteggio {percent} %",

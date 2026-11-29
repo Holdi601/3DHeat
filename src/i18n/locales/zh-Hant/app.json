@@ -39,6 +39,7 @@
   "app.mode.overlay.title": "將每個選取的對戰或回合以模型顯示，各自從自己的開始處播放，疊加在同一條時間軸上",
   "app.tileHeat.tiles": "來自圖磚的熱度",
   "app.tileHeat.level": "第 {level} 級，共 {leaf} 級",
+  "app.tileHeat.merged": "{n} × {n} 個格子合併為一個",
   "app.tileHeat.waiting": "正在等待第一批圖磚",
   "app.tileHeat.rows": "{rows} 列",
   "app.tileHeat.building": "正在統計 {percent} %",
