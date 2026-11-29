@@ -67,7 +67,7 @@ Type the server's address (or paste an invite link) in the app's session panel, 
 
 Open the join address (or press the people button at the top of the side panel and type the server's address), give your name and the session password, and press **Join**. With an **invite link** (`…#invite=…`) there is no password and no waiting room: the link carries a role.
 
-The button at the top of the side panel shows the connection: green connected, amber connecting or waiting, red disconnected. A dropped connection comes back by itself, with the same place in the session, and catches up on what it missed. Edits made while it was away are sent when it is back.
+The button at the top of the side panel shows the connection: green connected, amber connecting or waiting, red disconnected. A dropped connection comes back by itself, with the same place in the session, and catches up on what it missed. Edits made while it was away are sent when it is back. A member's tab that reloads (or crashes and is opened again) takes its place up again by itself for ten minutes, without the password or a new invite link.
 
 **Your own view.** Every member has their own camera, mode, filters and selection. What the session shares is listed below; nothing else changes on your screen because someone else changed theirs.
 

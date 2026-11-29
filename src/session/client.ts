@@ -95,6 +95,22 @@ export interface JoinOptions {
   password?: string;
   invite?: string;
   hostToken?: string;
+  /** This browser's place in the session from before (a reloaded page, `rejoinAfterReload`). */
+  resume?: string;
+}
+
+/** Where this tab's place in a session is kept while it is in one: a reload takes it up again. */
+const RESUME_KEY = 'heat3d.session.resume';
+/** A place kept longer than this is not taken up again (the server forgets members away for long). */
+const RESUME_MS = 10 * 60_000;
+
+function keepPlace(v: { url: string; name: string; resume: string } | null): void {
+  try {
+    if (v) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ ...v, at: Date.now() }));
+    else sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    /* not kept: a reload asks to join again */
+  }
 }
 
 /** The WebSocket address of a server address (or of this page's own server). */
@@ -230,7 +246,7 @@ class SessionClient {
     this.leave(false);
     this.leaving = false;
     this.opts = opts;
-    this.resume = '';
+    this.resume = opts.resume ?? '';
     this.retries = 0;
     const st = useSessionStore.getState();
     st.patch({
@@ -275,6 +291,7 @@ class SessionClient {
   /** Leaves the session; a member's own layers come back (the host's stay as the session left them). */
   leave(say = true): void {
     this.leaving = true;
+    if (say) keepPlace(null);
     for (const t of this.timers) window.clearInterval(t);
     this.timers = [];
     const role = useSessionStore.getState().role;
@@ -460,6 +477,8 @@ class SessionClient {
         this.resume = w.resume;
         this.retries = 0;
         const role = ROLE_NAME[w.role] ?? 'viewer';
+        // A member's place, for this tab after a reload (the host comes back by its token).
+        keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume });
         st.patch({ state: 'joined', me: w.you, role, error: null, seq: Number(w.seq) });
         this.ping();
         // The host of `3dheat serve`: its server keeps the usage statistics for the host's browser (by its token).
@@ -477,15 +496,18 @@ class SessionClient {
         if (code === Err.NOT_FOUND && this.resume) {
           // Away too long: a fresh hello (the waiting room again, unless an invite or the password lets in).
           this.resume = '';
+          keepPlace(null);
           return;
         }
         this.leaving = true;
+        keepPlace(null);
         st.patch({ state: 'closed', error: errKey(code), retryMs: b.value.retryMs });
         break;
       }
       case 'closed': {
         const r = b.value.reason;
         this.leaving = true;
+        keepPlace(null);
         const error = r === CloseReason.KICKED ? 'kicked' : r === CloseReason.BANNED_NOW ? 'bannedNow' : r === CloseReason.REPLACED ? 'replaced' : 'ended';
         st.patch({ state: 'closed', error });
         this.sync?.close(st.role !== 'host');
@@ -863,6 +885,22 @@ class SessionClient {
       { case: 'dataset', value: { name: d.name, hash: d.hash, size: BigInt(d.size), levelName: d.levelName ?? '', levelHash: d.levelHash ?? '', published: !!d.published } },
       'dataset',
     );
+  }
+
+  /** A reloaded tab takes its place in the session up again (kept for ten minutes); whether it does. */
+  rejoinAfterReload(): boolean {
+    let kept: { url?: unknown; name?: unknown; resume?: unknown; at?: unknown } | null = null;
+    try {
+      kept = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null');
+    } catch {
+      kept = null;
+    }
+    if (!kept || typeof kept.resume !== 'string' || !kept.resume || typeof kept.name !== 'string' || typeof kept.at !== 'number' || Date.now() - kept.at > RESUME_MS) {
+      keepPlace(null);
+      return false;
+    }
+    this.join({ url: typeof kept.url === 'string' && kept.url ? kept.url : undefined, name: kept.name, resume: kept.resume });
+    return true;
   }
 
   /** The host's token, for the host's own HTTP calls (saving, opening a session file, publishing). */

@@ -42,7 +42,8 @@
     "allow-viewport-times",
     "allow-pick-folder",
     "allow-open-viewer",
-    "allow-host-session"
+    "allow-host-session",
+    "allow-session-bridge"
   ],
   "remote": {
     "urls": [

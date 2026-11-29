@@ -679,7 +679,7 @@ export function SessionLayer() {
         /* the default */
       }
       session.join({ url: i.server || undefined, name, hostToken: i.host });
-    }
+    } else if (!i.invite) session.rejoinAfterReload();
     if (i.join || i.invite) useSessionStore.getState().setPanel(true);
   }, []);
 

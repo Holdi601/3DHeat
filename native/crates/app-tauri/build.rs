@@ -68,6 +68,7 @@ fn main() {
                 "pick_folder",
                 "open_viewer",
                 "host_session",
+                "session_bridge",
             ])),
     )
     .expect("the app's build manifest");
