@@ -117,6 +117,7 @@ function missionTask(t: PlanTask, groupOfFigure: Map<string, string>, upm: numbe
     ...(t.altitude !== undefined && pts?.length ? { altitude: pts[0].y + t.altitude / upm } : {}),
     ...(t.speed ? { speed: t.speed } : {}),
     ...(t.duration ? { duration: t.duration } : {}),
+    ...(t.kind === 'hold' && t.trigger?.kind === 'time' ? { until: t.trigger.at } : {}),
     ...(t.loops ? { loops: t.loops } : {}),
     ...(t.state ? { state: t.state } : {}),
     ...(t.pattern ? { pattern: t.pattern } : {}),

@@ -86,17 +86,32 @@ A new group's main task follows its tasks (SEAD, CAS, Ground Attack, Fighter Swe
 
 | In the mission | On the board |
 |---|---|
-| Unit blocks in `units`: aircraft (`armada`), tanks and wheeled vehicles, infantry, ships, structures | One figure per block, named as the block, on its army's layer (army 1 Blue, army 2 Red), where its matrix puts it and facing where it faces. A block stands for a whole flight or platoon (`count`); it stays one figure. |
+| Unit blocks in `units`: aircraft (`armada`), tanks and other vehicles, anti-aircraft guns, infantry, ships, structures | A block stands for a whole flight or platoon: as many figures as its `count`, on its army's layer (army 1 Blue, army 2 Red). The first stands where the block's matrix puts it, facing where it faces, named as the block; the others stand in rows behind it (named `<block> 2`, `<block> 3` ...), roughly as the game lines them up. |
 | A unit's `way` waypoints | Its route, with each waypoint's speed |
 | `attack_type` (fire at will, return fire, hold fire) | The unit's weapons state |
+| Orders in the triggers: `unitAttackTarget`, `unitMoveTo`, `unitSetProperties` | Tasks of the units they name (a squad stands for its members), named after the trigger: an attack on a unit (on an area: an attack there, close air support for aircraft), a follow, a move to an area (a game task), a weapons state. A task sits at the waypoint whose area a `unitWhenInArea` condition waits for, else at the start. |
 | Level, time of day, weather, date | Kept with the plan; the summary shows them |
 | `areas` | Spheres, boxes and cylinders as areas, points as notes, on the **Mission places** layer |
 
 War Thunder's world is x east, y up, z north, and the War Thunder levels lie in the viewer with z mirrored, so a mission falls on its level where it belongs.
 
-Writing back works as for DCS: a unit block the board left as it was stays byte for byte; a moved or turned unit gets a new matrix, a moved waypoint a new position, a changed weapons state a new `attack_type`, a figure changed to another kind a new `unit_class`; waypoints added or taken away rewrite the unit's `way` block (the waypoints that stay keep their text); a figure no block holds becomes a new unit block; a block whose figure was taken off the board is taken out. Triggers, objectives and areas stay as they were.
+Writing back works as for DCS: a unit block the board left as it was stays byte for byte; a moved or turned unit gets a new matrix, a moved waypoint a new position, a changed weapons state a new `attack_type`, a figure changed to another kind a new `unit_class`, more or fewer figures of a block a new `count` (the game lines them up behind the first, so only the first figure's place is written); waypoints added or taken away rewrite the unit's `way` block (the waypoints that stay keep their text); a figure no block holds becomes a new unit block; a block whose figure was taken off the board is taken out. A mission zone moved or resized on the board gets a new matrix; a new zone becomes a sphere area named as the zone. The mission's own triggers, objectives and other areas stay as they were.
 
-War Thunder gives units their tasks in the mission's triggers, not at their waypoints, so only the weapons state is written; every other board task is listed in the summary as one to set in the mission editor. A new mission makes the first Blue unit the player's.
+### Board tasks as War Thunder triggers
+
+War Thunder gives units their orders in the mission's triggers, not at their waypoints. The board's tasks are written as triggers of their own, in a trigger folder `p3d_plan`; each fires at the mission's start, or, for a task bound to a later waypoint, when the unit comes within reach of that waypoint (a sphere area `p3d_<trigger>_wp` there, 500 m for aircraft, 150 m for ships, 30 m for ground units).
+
+| Board task | War Thunder order |
+|---|---|
+| Attack, strike, intercept, CAS, SEAD on a unit | `unitAttackTarget` on that unit's block |
+| Attack, strike, CAS, SEAD on a point or area | `unitAttackTarget` on the other sides' units standing in the area (150 m round a point; 500 m for aircraft); with none there, on the area itself (a sphere `p3d_<trigger>_tgt`), which the game's AI may not carry out: the summary says so |
+| Follow, escort | `unitMoveTo` with `follow_target` (aircraft 150 m behind and 200 m above, ground units 30 m behind) |
+| Weapons state | `attack_type` at the start; a later one `unitSetProperties` |
+| Hold (ground units, ships) | `unitSetProperties` `cannotMove`, for its time when it has one, or until its time when it holds from the start (`wait`, then moving again) |
+
+Every other task (patrol, orbit, sweep, defend, recon ...) has no War Thunder order and is listed in the summary. Each trigger keeps the task it was made from in its comment, so opening the mission again shows the task as it was; each save rewrites the `p3d_plan` triggers and the `p3d_` areas from the board, so change them on the board, not in the mission editor. A task read from one of the mission's own triggers stays in that trigger: changed on the board, it is listed in the summary as one to change in the mission editor. A structure takes no orders. A new mission makes the first Blue unit the player's.
+
+The writer was checked against the game's own missions (4863 of them, turned into text on this machine): every one read, written back unchanged byte for byte, written with a moved waypoint, attack, close air support, weapons state, hold and follow tasks, a new tank and a new zone, then opened and saved again unchanged; every parameter the writer puts into a unit, trigger, condition, action or area is one the game's own missions use in the same place, with the same type.
 
 ## Arma 3 missions
 
@@ -139,8 +154,8 @@ Campaign and TE files (`.cam`, `.tac`) are opened as far as their text part goes
 
 ## Not yet
 
-- Trigger zones and markers drawn on the board are not written into the mission.
+- Trigger zones and markers drawn on the board are not written into the mission (War Thunder: zones are, as sphere areas; markers are not).
 - Missions written by the board have not yet been flown in the games by this project; the writers were checked by reading the results back: several hundred DCS, War Thunder and Arma 3 missions, the IL-2 game's own binary missions (turned into text and made binary again by the game's resaver, field for field the same), the shipped Falcon BMS cartridges, and Reforger scenario worlds turned into text (no layer saved by the Workbench was at hand).
 - The Reforger game's binary worlds are not read; IL-2's `.msnbin` is read but written as the editor's text.
 - Falcon BMS campaigns and TEs are read only for their teams; the cartridge's steerpoint actions (take-off, landing, CAP ...) are kept for steerpoints the cartridge had, and a new steerpoint gets none.
-- War Thunder's triggers (attack orders, spawns, objectives) are not read onto the board.
+- War Thunder: of the triggers only the unit orders are read (attack, follow, move, weapons state); spawns, objectives, variables and the conditions other than a unit in an area are not. The positions of a block's second and later figures are the board's guess of the game's formation, and are not written.

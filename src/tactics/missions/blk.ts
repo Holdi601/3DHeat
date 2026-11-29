@@ -49,6 +49,9 @@ export function blkValue(p: BlkParam | undefined): string | number | boolean | n
   return (p.raw.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
 }
 
+/** Every value of a parameter a block repeats (`object:t` names one unit each), as written. */
+export const blkAll = (b: BlkBlock | null | undefined, name: string): string[] => b?.params.filter((p) => p.name === name).map((p) => p.raw) ?? [];
+
 export const blkNum = (b: BlkBlock | null | undefined, name: string, d = 0): number => {
   const v = blkValue(blkParam(b, name));
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -198,6 +201,16 @@ export function blkReal(v: number): string {
 /** A matrix value: three axis rows and the position, `[[x, y, z] [..] [..] [..]]`. */
 export function blkMatrix(rows: number[][]): string {
   return `[${rows.map((r) => `[${r.map(blkReal).join(', ')}]`).join(' ')}]`;
+}
+
+/** A line of a block to write: a parameter's text, or a block (its name and its lines). */
+export type BlkLine = string | [string, BlkLine[]];
+
+/** A block as text: `name{`, its lines one level in, `}`. */
+export function blkBlockText(name: string, lines: BlkLine[], indent: string, step: string): string {
+  const inner = indent + step;
+  const body = lines.map((l) => (typeof l === 'string' ? `${inner}${l}\n` : `${inner}${blkBlockText(l[0], l[1], inner, step)}\n`)).join('');
+  return `${name}{\n${body}${indent}}`;
 }
 
 /** The indentation of the line a position is on. */

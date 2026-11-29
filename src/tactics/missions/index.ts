@@ -70,6 +70,8 @@ export interface MissionTask {
   /** Metres a second. */
   speed?: number;
   duration?: number;
+  /** A hold's end, seconds from the mission's start, when the board holds it until a time. */
+  until?: number;
   loops?: number;
   /** A weapons or alarm state (`tasks.ts` ROE_STATES, ALARM_STATES). */
   state?: string;

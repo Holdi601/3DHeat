@@ -82,6 +82,7 @@ if (import.meta.env.DEV) {
       'data/sourcePreview': () => import('./data/sourcePreview'),
       'data/automap': () => import('./data/automap'),
       'tactics/missions': () => import('./tactics/missions'),
+      'state/planStore': () => import('./state/planStore'),
       'vehicle/mass/client': () => import('./vehicle/mass/client'),
       'person/client': () => import('./person/client'),
       'suspicion/client': () => import('./suspicion/client'),

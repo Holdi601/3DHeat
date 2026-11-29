@@ -145,7 +145,7 @@ describe('War Thunder user missions', () => {
     const plan = planOf();
     const hawk = plan.figures.find((f) => f.label === 'hawk')!;
     routeOf(plan, hawk.id, 0)!.points.push({ x: 9000, y: 0, z: -9000 });
-    plan.figures = plan.figures.filter((f) => f.label !== 'column');
+    plan.figures = plan.figures.filter((f) => !f.label.startsWith('column'));
     const layer = plan.layers.find((l) => l.name === 'Red')!.id;
     plan.figures.push({ id: 'n1', kind: 'm1a2-abrams', team: 'red', label: 'New tank', keys: { 0: { x: 100, y: 10, z: -100, yaw: 0 } }, from: 0, layer });
     // A new plan object, as every board edit makes one (routes are worked out once per plan).
@@ -173,5 +173,81 @@ describe('War Thunder user missions', () => {
     expect(blkStr(blkChild(blkChild(parseBlk(text), 'mission_settings'), 'player'), 'wing')).toBe('hawk');
     const out = writeWtBlk(planToMission(plan), null, 'test_level');
     expect((await readMission('new.blk', out.bytes)).groups).toHaveLength(2);
+    // The board's attack on the column, read from the mission's trigger, is now a trigger of the new mission's own.
+    const back = readWtMission(text, 'new.blk');
+    expect(back.groups[0].route.flatMap((w) => w.tasks ?? [])).toContainEqual(expect.objectContaining({ kind: 'attack', target: 'column' }));
+  });
+});
+
+describe('War Thunder triggers and flights', () => {
+  it('reads a block of several units as that many figures, and its triggers as tasks', () => {
+    const m = readWtMission(MISSION, 'test.blk');
+    expect(m.groups.map((g) => g.units.length)).toEqual([2, 3]);
+    expect(m.groups[1].units.map((u) => u.ref)).toEqual(['column', 'column#2', 'column#3']);
+    // In rows of three: the second tank of the column stands beside the first.
+    const [a, b] = m.groups[1].units;
+    expect(Math.hypot(a.at.x - b.at.x, a.at.z - b.at.z)).toBeGreaterThan(5);
+    expect(m.groups[0].route[0].tasks).toEqual([
+      { name: 'attack_type', kind: 'roe', state: 'free' },
+      { name: 'attack', kind: 'attack', target: 'column' },
+    ]);
+  });
+
+  it('writes the board tasks as triggers of its own, reads them back, and leaves the file as it was on a second save', () => {
+    const plan = planOf();
+    const tank = plan.figures.find((f) => f.label === 'column')!;
+    const hawk = plan.figures.find((f) => f.label === 'hawk')!;
+    const wing = plan.figures.find((f) => f.label === 'hawk 2')!;
+    plan.tasks.push(
+      { id: 'k1', kind: 'follow', team: 'blue', figures: [wing.id], step: 0, target: hawk.id, start: 0 },
+      { id: 'k2', kind: 'cas', team: 'blue', figures: [hawk.id], step: 0, points: [{ x: 3000, y: 20, z: -4000 }, { x: 3400, y: 20, z: -4000 }], on: { step: 0, from: 1 } },
+      { id: 'k3', kind: 'hold', team: 'red', figures: [tank.id], step: 0, duration: 60, start: 0 },
+    );
+    const r = patchWtMissionText(MISSION, planToMission(plan));
+    const root = parseBlk(r.text);
+    const folder = blkChild(blkChild(root, 'triggers'), 'p3d_plan')!;
+    expect(folder.blocks.map((b) => b.name)).toEqual(['p3d_hawk_cas', 'p3d_column_hold']);
+    expect(r.summary.changed.sort()).toEqual(['column', 'hawk']);
+    // The close air support waits for the flight at its first waypoint, and attacks the tanks standing in the area.
+    const cas = blkChild(folder, 'p3d_hawk_cas')!;
+    expect(blkStr(blkChild(blkChild(cas, 'conditions'), 'unitWhenInArea'), 'target')).toBe('p3d_hawk_cas_wp');
+    expect(blkStr(blkChild(blkChild(cas, 'actions'), 'unitAttackTarget'), 'target')).toBe('column');
+    expect(blkChild(blkChild(root, 'areas'), 'p3d_hawk_cas_wp')).toBeTruthy();
+    // The hold: the tanks stop for a minute.
+    expect(blkChild(blkChild(folder, 'p3d_column_hold'), 'actions')!.blocks.map((b) => b.name)).toEqual(['unitSetProperties', 'wait', 'unitSetProperties']);
+    // A follow by a wingman of the same block: the block is one unit in the game, so it follows itself; not written.
+    expect(r.summary.warnings).toContainEqual(expect.objectContaining({ code: 'no-target' }));
+    // The mission's own trigger is left as it was.
+    expect(r.text).toContain('  attack{\n    is_enabled:b=yes\n    actions{\n      unitAttackTarget{');
+    const back = readWtMission(r.text, 'x.blk');
+    expect(back.groups[0].route[1].tasks).toContainEqual(expect.objectContaining({ kind: 'cas' }));
+    expect(back.groups[1].route[0].tasks).toContainEqual(expect.objectContaining({ kind: 'hold', duration: 60 }));
+    expect(back.places.map((p) => p.name)).toEqual(['target_zone']);
+    // Opened again and saved: not a byte changes.
+    expect(patchWtMissionText(r.text, planToMission(missionToPlan(back))).text).toBe(r.text);
+    // The tasks taken off the board: the folder and its areas go.
+    const bare = missionToPlan(back);
+    bare.tasks = bare.tasks.filter((t) => t.kind !== 'cas' && t.kind !== 'hold');
+    const gone = patchWtMissionText(r.text, planToMission(bare)).text;
+    expect(gone).not.toContain('p3d_');
+    expect(gone).toBe(MISSION);
+  });
+
+  it('moves and resizes the mission zones, adds new ones, and says when a task of the mission was changed', () => {
+    const plan = planOf();
+    const zone = plan.areas.find((a) => a.label === 'target_zone')!;
+    zone.centre = { ...zone.centre, x: 3500 };
+    zone.radius = 450;
+    plan.areas.push({ id: 'a2', step: 0, team: 'blue', centre: { x: 0, y: 0, z: 0 }, radius: 200, label: 'rally zone', layer: zone.layer });
+    const attack = plan.tasks.find((t) => t.kind === 'attack')!;
+    attack.target = undefined;
+    attack.points = [{ x: 50, y: 0, z: 50 }];
+    const r = patchWtMissionText(MISSION, planToMission(plan));
+    const areas = blkChild(parseBlk(r.text), 'areas')!;
+    expect(areas.blocks.map((b) => b.name)).toEqual(['target_zone', 'rally_zone']);
+    const m = readWtMission(r.text, 'x.blk');
+    expect(m.places[0]).toMatchObject({ at: { x: 3500, z: -4000 }, radius: 450 });
+    expect(m.places[1]).toMatchObject({ name: 'rally_zone', radius: 200 });
+    expect(r.summary.warnings).toContainEqual({ code: 'wt-trigger', group: 'hawk', what: 'attack' });
   });
 });
