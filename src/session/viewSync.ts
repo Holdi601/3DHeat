@@ -111,6 +111,8 @@ const QUIET_TICKS = 2;
 const BEAT_MS = 2000;
 /** Drift past which a follower of a clock catches up, seconds (times the speed). */
 const DRIFT = 0.25;
+/** Slices only a person changes (never a load): not held back while a load settles (`hold`). */
+const OWN_THROUGH_HOLD = new Set(['tab']);
 /** Views kept to go back to. */
 const HISTORY = 20;
 
@@ -180,9 +182,11 @@ export class ViewSync {
   tick(): void {
     const now = this.env.now();
     this.tickNo++;
-    const still = now < this.quietUntil || this.peek !== null;
+    const held = now < this.quietUntil;
     for (const s of this.env.slices()) {
-      const quiet = still || this.tickNo <= (this.keyQuiet.get(s.key) ?? -1);
+      // A workspace switch is a person's doing even when data loads with it (the tactics board's
+      // own data, say): it goes out through the hold that keeps the load's resets in.
+      const quiet = (held && !OWN_THROUGH_HOLD.has(s.key)) || this.peek !== null || this.tickNo <= (this.keyQuiet.get(s.key) ?? -1);
       const deps = s.deps();
       const prev = this.last.get(s.key);
       let changed = false;

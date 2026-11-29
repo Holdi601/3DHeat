@@ -4,7 +4,7 @@ import { shaped, ViewSync, type ViewSlice } from './viewSync';
 /** A viewer: a settings object, a clock, and its sync. */
 interface Peer {
   id: number;
-  state: { mode: string; heat: { radius: number; ramp: number[] } };
+  state: { tab: string; mode: string; heat: { radius: number; ramp: number[] } };
   clock: { playing: boolean; speed: number; t: number };
   sync: ViewSync;
 }
@@ -17,10 +17,17 @@ function world(n: number, hostId = 1) {
   for (let i = 1; i <= n; i++) {
     const p = {
       id: i,
-      state: { mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
+      state: { tab: 'heat', mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
       clock: { playing: false, speed: 1, t: 0 },
     } as Peer;
     const slices: ViewSlice[] = [
+      {
+        key: 'tab',
+        settles: ['mode'],
+        deps: () => [p.state.tab],
+        capture: () => p.state.tab,
+        apply: (v) => typeof v === 'string' && (p.state.tab = v),
+      },
       {
         key: 'mode',
         deps: () => [p.state.mode],
@@ -149,6 +156,20 @@ describe('view sync', () => {
       const modes = w.peers.map((p) => p.state.mode);
       expect(new Set(modes).size, `changed ${ticks} ticks later: ${modes.join(',')}`).toBe(1);
     }
+  });
+
+  it('a workspace switch that loads data with it still reaches everyone', () => {
+    const w = world(3);
+    w.peers.forEach((p) => (p.sync.askHost = false));
+    w.step(300);
+    // The switch and the load it brings land in the same tick: the load holds the resets back.
+    w.peers[2].state.tab = 'plan';
+    w.peers[2].state.mode = 'board-own';
+    w.peers[2].sync.hold(1000);
+    w.step(1500);
+    expect(w.peers.map((p) => p.state.tab)).toEqual(['plan', 'plan', 'plan']);
+    // What the load reset stays this viewer's alone.
+    expect(w.peers.map((p) => p.state.mode)).toEqual(['heat', 'heat', 'board-own']);
   });
 
   it('playback starts at the same moment for everyone, and drift is caught up', () => {
