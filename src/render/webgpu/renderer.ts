@@ -11,7 +11,7 @@ import { GpuTracks } from './tracks';
 import { GpuSymbols } from './symbols';
 import { KEY_BUFFERS, KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { GpuProfiler } from './profiler';
-import { BIN_RMAX, BIN_SLOTS, GpuHeatBin, rampFlags, type BinFrame } from './heatBin';
+import { BIN_RMAX, BIN_SLOTS, GpuHeatBin, listMaxRows, rampFlags, type BinFrame } from './heatBin';
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
@@ -3625,6 +3625,12 @@ export class WebgpuRenderer implements Renderer {
     return this.world?.swaps ?? 0;
   }
 
+  /** The heat list's size against the card's limits (heatBin.ts, `listRowsFor`). */
+  get heatList(): { rows: number; max: number; rounds: number } | null {
+    const b = this.heatBin;
+    return b ? { rows: b.listRows, max: listMaxRows(this.device.limits), rounds: Math.max(1, b.rounds.length) } : null;
+  }
+
   /** GPU memory the world grid holds (surface and volume heat). */
   get worldHeatBytes(): number {
     return this.world?.bytes ?? 0;
@@ -3691,34 +3697,43 @@ export class WebgpuRenderer implements Renderer {
     uniformOffsets: number[],
     startOffsets: number[],
   ): void {
-    const cpass = encoder.beginComputePass({ label: 'heat bin', timestampWrites: this.prof?.writes('heat', true, false) });
-    cpass.setPipeline(bin.binPipeline!);
-    params.plan.forEach((plan, index) => {
-      const offset = uniformOffsets[index];
-      if (offset < 0) return;
-      const blocks = Math.min(plan.blockCount, MAX_BLOCKS);
-      if (startOffsets[index] + blocks > MAX_BLOCKS) return;
-      cpass.setBindGroup(0, this.binBindGroup(plan.chunk, offset, bin));
-      const groups = Math.ceil((blocks * SAMPLE_BLOCK) / 256);
-      const x = Math.min(groups, 32768);
-      cpass.dispatchWorkgroups(x, Math.ceil(groups / x));
+    // In rounds whose listed rows all fit the list (`listRounds`): a round's rows
+    // are binned, then its listed ones splatted, before the next round is binned
+    // into the same list. One round unless the card's limits hold fewer rows (`listMaxRows`).
+    const rounds = bin.rounds.length ? bin.rounds : [params.plan.map((_, i) => i)];
+    rounds.forEach((round, r) => {
+      const last = r === rounds.length - 1;
+      const cpass = encoder.beginComputePass({ label: 'heat bin', timestampWrites: r === 0 ? this.prof?.writes('heat', true, false) : undefined });
+      cpass.setPipeline(bin.binPipeline!);
+      for (const index of round) {
+        const plan = params.plan[index];
+        const offset = uniformOffsets[index];
+        if (offset < 0) continue;
+        const blocks = Math.min(plan.blockCount, MAX_BLOCKS);
+        if (startOffsets[index] + blocks > MAX_BLOCKS) continue;
+        cpass.setBindGroup(0, this.binBindGroup(plan.chunk, offset, bin));
+        const groups = Math.ceil((blocks * SAMPLE_BLOCK) / 256);
+        const x = Math.min(groups, 32768);
+        cpass.dispatchWorkgroups(x, Math.ceil(groups / x));
+      }
+      bin.listDraws(cpass, format);
+      if (last) bin.resolve(cpass, format);
+      cpass.end();
+      const pass = encoder.beginRenderPass({
+        label: 'heat fold',
+        colorAttachments: [{ view: target, loadOp: 'load', storeOp: 'store' }],
+        timestampWrites: last ? this.prof?.writes('heat', false, true) : undefined,
+      });
+      if (last) bin.fold(pass, format);
+      pass.setPipeline(bin.listPipeline(format));
+      for (const index of round) {
+        const offset = uniformOffsets[index];
+        if (offset < 0) continue;
+        pass.setBindGroup(0, this.heatBindGroup(params.plan[index].chunk, offset, false, format, bin));
+        pass.drawIndirect(bin.args, index * 16);
+      }
+      pass.end();
     });
-    bin.resolve(cpass, format);
-    cpass.end();
-    const pass = encoder.beginRenderPass({
-      label: 'heat fold',
-      colorAttachments: [{ view: target, loadOp: 'load', storeOp: 'store' }],
-      timestampWrites: this.prof?.writes('heat', false, true),
-    });
-    bin.fold(pass, format);
-    pass.setPipeline(bin.listPipeline(format));
-    params.plan.forEach((plan, index) => {
-      const offset = uniformOffsets[index];
-      if (offset < 0) return;
-      pass.setBindGroup(0, this.heatBindGroup(plan.chunk, offset, false, format, bin));
-      pass.drawIndirect(bin.args, index * 16);
-    });
-    pass.end();
   }
 
   private binBindGroup(chunkIndex: number, offset: number, bin: GpuHeatBin): GPUBindGroup {
@@ -4531,7 +4546,7 @@ export class WebgpuRenderer implements Renderer {
     // bind group holding the old one would read a destroyed texture.
     const pipeline = bin ? bin.listPipeline(format) : lines ? this.lineHeatPipelineFor(format) : this.heatPipelineFor(format);
     return this.cachedBindGroup(
-      `${lines ? 'lineheat' : bin ? 'heat:list' : 'heat'}:${chunkIndex}:${chunk.filterKey}:${offset}:${this.depthGeneration}:${format}:${chunk.dirs ? 'd' : ''}:${chunk.passBits ? 'p' : ''}`,
+      `${lines ? 'lineheat' : bin ? `heat:list${bin.listId}` : 'heat'}:${chunkIndex}:${chunk.filterKey}:${offset}:${this.depthGeneration}:${format}:${chunk.dirs ? 'd' : ''}:${chunk.passBits ? 'p' : ''}`,
       pipeline.getBindGroupLayout(0),
       () => [
         // Line heat's segment starts; the point shader has no binding 14, and an

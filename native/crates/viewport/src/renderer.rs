@@ -170,6 +170,9 @@ struct HeatBin {
     lut_params: wgpu::Buffer,
     lut_buf: wgpu::Buffer,
     list: wgpu::Buffer,
+    /// Rows the list holds now (`listRowsFor`), and this frame's rounds of plan entries (`listRounds`).
+    list_rows: u32,
+    rounds: Vec<Vec<usize>>,
     args: wgpu::Buffer,
     bins: Option<wgpu::Buffer>,
     grid: Option<BinGrid>,
@@ -191,6 +194,34 @@ struct BinFrame {
     falloff: f32,
     ramp_flags: u32,
     curve_dirty: bool,
+}
+
+/// `listRounds`: each plan entry's list base, and the rounds whose rows fit `capacity` (an entry never split).
+fn list_rounds(slots: &[u32], capacity: u32) -> (Vec<u32>, Vec<Vec<usize>>) {
+    let mut bases = Vec::with_capacity(slots.len());
+    let mut rounds: Vec<Vec<usize>> = Vec::new();
+    let mut base = 0u64;
+    for (i, &n) in slots.iter().enumerate() {
+        if rounds.is_empty() || (base > 0 && base + n as u64 > capacity as u64) {
+            rounds.push(Vec::new());
+            base = 0;
+        }
+        bases.push(base as u32);
+        rounds.last_mut().unwrap().push(i);
+        base += n as u64;
+    }
+    (bases, rounds)
+}
+
+/// `listMaxRows`: the rows the device's limits let the list hold (one storage binding, one buffer, less the counters).
+fn list_max_rows(limits: &wgpu::Limits) -> u32 {
+    ((limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size) / 4).saturating_sub(BIN_LIST_HEAD as u64).min(u32::MAX as u64) as u32
+}
+
+/// `listRowsFor`: every row of the plan, as far as the card's limits (`list_max_rows`) let it.
+fn list_rows_for(slots: &[u32], max_rows: u32) -> u32 {
+    let total: u64 = slots.iter().map(|&n| n as u64).sum();
+    (BIN_LIST_ROWS as u64).max(total).min(max_rows as u64) as u32
 }
 
 fn channels_for(f: &BinFrame) -> u32 {
@@ -231,6 +262,11 @@ pub struct Stats {
     /// Packets whose heat was not drawn: a later one in the same present started the heat over.
     pub superseded: u64,
     pub binned: bool,
+    /// The heat list (`list_rows_for`): rows it holds, the most the card's limits let it hold, and
+    /// the rounds the last binned frame took (1 unless the card's limits are small).
+    pub list_rows: u32,
+    pub list_max_rows: u32,
+    pub list_rounds: u32,
     pub filters_pending: bool,
     /// Present-to-present intervals and CPU encode times since the last `take_times`, ms.
     pub intervals: Vec<f32>,
@@ -499,6 +535,18 @@ impl Renderer {
             ..Default::default()
         }))?;
         device.on_uncaptured_error(Arc::new(|e| crate::note(&format!("viewport: GPU error: {e:?}"))));
+        {
+            // What the heat list is sized from (`list_max_rows`): said once, as the card has it.
+            let l = device.limits();
+            crate::note(&format!(
+                "viewport: {} ({:?}): storage binding {} MB, buffer {} MB: the heat list holds up to {} rows a round",
+                info.name,
+                info.backend,
+                l.max_storage_buffer_binding_size >> 20,
+                l.max_buffer_size >> 20,
+                list_max_rows(&l)
+            ));
+        }
         let lost = Arc::new(parking_lot::Mutex::new(None::<String>));
         {
             let lost = lost.clone();
@@ -650,6 +698,8 @@ impl Renderer {
                 lut_params: buf("heat bin kernel params", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST),
                 lut_buf: buf("heat bin kernel", lut_n * 8, storage),
                 list: buf("heat bin list", (BIN_LIST_HEAD + BIN_LIST_ROWS) as u64 * 4, storage | wgpu::BufferUsages::COPY_SRC),
+                list_rows: BIN_LIST_ROWS,
+                rounds: Vec::new(),
                 args: buf("heat bin draws", BIN_SLOTS as u64 * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::INDIRECT),
                 bins: None,
                 grid: None,
@@ -1255,6 +1305,27 @@ impl Renderer {
                     self.heat_log.note(p);
                 }
                 drew = true;
+                let world = p.world.as_ref().filter(|w| !w.release && p.f(F_MODE) as u32 != 4);
+                // A packet a later one in this batch draws over, with no heat of its own to draw: its
+                // scene, structure depth and layers are never seen either. Drawing them all the same
+                // made a slow present slower with every packet that queued meanwhile (a big level:
+                // 145 scenes in one present, a second a present, for as long as the queue kept up).
+                let later_scene = last_scene.is_some_and(|l| l > i);
+                let later = restart.filter(|&r| r > i);
+                let unseen = match later {
+                    Some(r) => world.is_none() && (p.f(F_DIR_FIELD) <= 0.0 || packets[r].f(F_DIR_FIELD) > 0.0),
+                    None => false,
+                };
+                if later_scene && (unseen || p.f(F_MODE) as u32 == 4) {
+                    if p.f(F_MODE) as u32 != 4 {
+                        self.stats.superseded += 1;
+                    }
+                    world_at = None;
+                    self.world_heat.cloud_shown = false;
+                    self.prof.cpu("heat");
+                    last = Some(p.clone());
+                    continue;
+                }
                 // The world tiles in this packet's view (`meshesInView`), for its scene, structure depth and layers.
                 self.view_planes = p.frame.as_ref().map(|f| crate::occlusion::frustum_planes(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]));
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
@@ -1264,7 +1335,6 @@ impl Renderer {
                 self.prof.mark(&mut encoder, "structdepth+peel");
                 self.prof.cpu("scene");
                 self.view_planes = None;
-                let world = p.world.as_ref().filter(|w| !w.release && p.f(F_MODE) as u32 != 4);
                 world_at = None;
                 if world.is_none() {
                     self.world_heat.cloud_shown = false;
@@ -1397,6 +1467,11 @@ impl Renderer {
         self.stats.gpu_bytes = self.gpu_bytes + self.modes.bytes;
         self.stats.level_bytes = self.level_bytes();
         self.stats.binned = self.binned;
+        if let Some(b) = &self.bin {
+            self.stats.list_rows = b.list_rows;
+            self.stats.list_max_rows = list_max_rows(&self.device.limits());
+            self.stats.list_rounds = b.rounds.len().max(1) as u32;
+        }
     }
 
     /// After the frame was presented: the present-to-present interval.
@@ -2136,7 +2211,19 @@ impl Renderer {
         let sprites: Vec<u32> = p.plan.iter().map(|e| e.starts.len().min(MAX_PLAN_BLOCKS as usize) as u32 * SAMPLE_BLOCK).collect();
         if self.prof.on() && !field {
             let rows: u64 = sprites.iter().map(|&n| n as u64).sum();
-            self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} binned {}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
+            // The rows the plan draws, exactly: its blocks within each entry's row range and the chunk.
+            let planned: u64 = p
+                .plan
+                .iter()
+                .map(|e| {
+                    let top = match self.chunks.get(e.chunk as usize) {
+                        Some(Some(c)) => e.max_row.min(c.rows as u32),
+                        _ => 0,
+                    } as u64;
+                    e.starts.iter().take(MAX_PLAN_BLOCKS as usize).map(|&s| (s as u64 + SAMPLE_BLOCK as u64).min(top).saturating_sub((s as u64).max(e.min_row as u64))).sum::<u64>()
+                })
+                .sum();
+            self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} planned {planned} binned {}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
         }
         self.prof.cpu("heat.plan");
         let bin_bases = bin_frame.as_ref().map(|f| self.bin_begin(encoder, f, &sprites));
@@ -2606,17 +2693,24 @@ impl Renderer {
         }
         self.queue.write_buffer(&b.params, 0, bytemuck::cast_slice(&w));
 
-        let total: u64 = slots.iter().map(|&n| n as u64).sum();
+        // The list: counters zeroed, each entry room for all its rows, in rounds that fit (`begin`).
+        let max_rows = list_max_rows(&device.limits());
+        let rows = list_rows_for(slots, max_rows);
+        if rows > b.list_rows {
+            crate::note(&format!("viewport: heat list grows to {rows} rows ({} MB; the card allows {max_rows})", (rows as u64 * 4) >> 20));
+            b.list = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("heat bin list"),
+                size: (BIN_LIST_HEAD + rows) as u64 * 4,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            });
+            b.list_rows = rows;
+        }
+        let (bases, rounds) = list_rounds(slots, b.list_rows);
+        b.rounds = rounds;
         let mut head = vec![0u32; BIN_LIST_HEAD as usize];
-        let mut bases = Vec::new();
-        let mut base = 0u32;
-        for (i, &n) in slots.iter().enumerate() {
-            let cap = if total > 0 { ((BIN_LIST_ROWS as u64 * n as u64) / total) as u32 } else { 0 };
-            bases.push(base);
-            if i < BIN_SLOTS as usize {
-                head[BIN_SLOTS as usize + i] = cap;
-            }
-            base += cap;
+        for (i, &n) in slots.iter().enumerate().take(BIN_SLOTS as usize) {
+            head[BIN_SLOTS as usize + i] = n.min(b.list_rows);
         }
         self.queue.write_buffer(&b.list, 0, bytemuck::cast_slice(&head));
         encoder.clear_buffer(b.bins.as_ref().unwrap(), 0, Some(slot_at as u64 * 4));
@@ -2705,35 +2799,6 @@ impl Renderer {
             ],
         });
         self.prof.cpu("heat.groups");
-        {
-            let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin"), timestamp_writes: None });
-            c.set_pipeline(&b.bin);
-            for (i, g) in bin_groups.iter().enumerate() {
-                if let Some(g) = g {
-                    c.set_bind_group(0, g, &[]);
-                    let groups = sprites[i].div_ceil(256);
-                    let x = groups.min(32768);
-                    c.dispatch_workgroups(x, groups.div_ceil(x), 1);
-                }
-            }
-        }
-        self.prof.mark(encoder, "bin");
-        {
-            let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin resolve"), timestamp_writes: None });
-            let tw = grid.w.div_ceil(BIN_TILE);
-            let th = grid.h.div_ceil(BIN_TILE);
-            c.set_pipeline(&b.resolve);
-            c.set_bind_group(0, &resolve_g, &[]);
-            c.dispatch_workgroups(tw, th, 1);
-            c.set_pipeline(&b.dilate);
-            c.set_bind_group(0, &dilate_g, &[]);
-            c.dispatch_workgroups(tw.div_ceil(8), th.div_ceil(8), 1);
-            c.set_pipeline(&b.args_pipe);
-            c.set_bind_group(0, &args_g, &[]);
-            c.dispatch_workgroups(1, 1, 1);
-        }
-        self.prof.mark(encoder, "resolve");
-        self.prof.copy_list(encoder, &b.list);
         fn into<'a>(encoder: &'a mut wgpu::CommandEncoder, target: &wgpu::TextureView) -> wgpu::RenderPass<'a> {
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("heat fold"),
@@ -2749,24 +2814,62 @@ impl Renderer {
                 multiview_mask: None,
             })
         }
-        let mut pass = into(encoder, target);
-        pass.set_pipeline(fold_pipe);
-        pass.set_bind_group(0, &fold_g, &[]);
-        pass.draw(0..3, 0..1);
-        if self.prof.on() {
-            // Profiled: the fold and the listed rows timed apart.
-            drop(pass);
-            self.prof.mark(encoder, "fold");
-            pass = into(encoder, target);
-        }
-        pass.set_pipeline(&list_pipe);
-        for (i, g) in list_groups.iter().enumerate() {
-            if let Some(g) = g {
-                pass.set_bind_group(0, g, &[]);
-                pass.draw_indirect(&b.args, i as u64 * 16);
+        // In rounds whose listed rows all fit the list (`binHeat`): a round's rows binned, then its
+        // listed ones splatted, before the next round is binned into the same list.
+        let rounds = if b.rounds.is_empty() { vec![(0..p.plan.len()).collect::<Vec<_>>()] } else { b.rounds.clone() };
+        for (r, round) in rounds.iter().enumerate() {
+            let last = r + 1 == rounds.len();
+            {
+                let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin"), timestamp_writes: None });
+                c.set_pipeline(&b.bin);
+                for &i in round {
+                    if let Some(g) = &bin_groups[i] {
+                        c.set_bind_group(0, g, &[]);
+                        let groups = sprites[i].div_ceil(256);
+                        let x = groups.min(32768);
+                        c.dispatch_workgroups(x, groups.div_ceil(x), 1);
+                    }
+                }
+                c.set_pipeline(&b.args_pipe);
+                c.set_bind_group(0, &args_g, &[]);
+                c.dispatch_workgroups(1, 1, 1);
             }
+            self.prof.mark(encoder, "bin");
+            if last {
+                let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin resolve"), timestamp_writes: None });
+                let tw = grid.w.div_ceil(BIN_TILE);
+                let th = grid.h.div_ceil(BIN_TILE);
+                c.set_pipeline(&b.resolve);
+                c.set_bind_group(0, &resolve_g, &[]);
+                c.dispatch_workgroups(tw, th, 1);
+                c.set_pipeline(&b.dilate);
+                c.set_bind_group(0, &dilate_g, &[]);
+                c.dispatch_workgroups(tw.div_ceil(8), th.div_ceil(8), 1);
+                drop(c);
+                self.prof.mark(encoder, "resolve");
+                self.prof.copy_list(encoder, &b.list);
+            }
+            let mut pass = into(encoder, target);
+            if last {
+                pass.set_pipeline(fold_pipe);
+                pass.set_bind_group(0, &fold_g, &[]);
+                pass.draw(0..3, 0..1);
+                if self.prof.on() {
+                    // Profiled: the fold and the listed rows timed apart.
+                    drop(pass);
+                    self.prof.mark(encoder, "fold");
+                    pass = into(encoder, target);
+                }
+            }
+            pass.set_pipeline(&list_pipe);
+            for &i in round {
+                if let Some(g) = &list_groups[i] {
+                    pass.set_bind_group(0, g, &[]);
+                    pass.draw_indirect(&b.args, i as u64 * 16);
+                }
+            }
+            drop(pass);
         }
-        drop(pass);
         self.prof.mark(encoder, "list");
         self.prof.cpu("heat.encode");
     }
@@ -3375,6 +3478,40 @@ pub fn half_to_f32(h: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heat_list_holds_every_row() {
+        let lim = |binding: u64, buffer: u64| wgpu::Limits { max_storage_buffer_binding_size: binding, max_buffer_size: buffer, ..wgpu::Limits::default() };
+        // This PC's card (RTX 5080, DX12): 2 GB a binding; WebGPU's least: 128 MiB, 256 MiB.
+        let big = list_max_rows(&lim(2_147_483_644, 1 << 40));
+        let small = list_max_rows(&lim(128 << 20, 256 << 20));
+        assert_eq!(big, 2_147_483_644 / 4 - BIN_LIST_HEAD);
+        assert_eq!(small, (32 << 20) - BIN_LIST_HEAD);
+        assert_eq!(list_rows_for(&[100], big), BIN_LIST_ROWS);
+        // 17 matches, 6.8M rows: a list of 4.2M turned 2.6M of them away; now one round.
+        let slots = vec![400_000u32; 17];
+        let rows = list_rows_for(&slots, big);
+        assert_eq!(rows, 6_800_000);
+        let (bases, rounds) = list_rounds(&slots, rows);
+        assert_eq!(rounds.len(), 1);
+        assert!(slots.iter().zip(&bases).all(|(n, b)| b + n <= rows));
+        // 200M rows: one round on the big card, rounds on the small one, each entry whole.
+        let slots = vec![1u32 << 20; 200];
+        assert_eq!(list_rounds(&slots, list_rows_for(&slots, big)).1.len(), 1);
+        let rows = list_rows_for(&slots, small);
+        assert_eq!(rows, small);
+        let (bases, rounds) = list_rounds(&slots, rows);
+        assert_eq!(rounds.len(), 7);
+        assert_eq!(rounds.concat(), (0..200).collect::<Vec<_>>());
+        for round in &rounds {
+            let mut used = 0;
+            for &i in round {
+                assert_eq!(bases[i], used);
+                used += slots[i];
+            }
+            assert!(used <= rows);
+        }
+    }
 
     #[test]
     fn half_round_trip() {

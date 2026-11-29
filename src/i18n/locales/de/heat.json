@@ -821,6 +821,7 @@
   "heat.memoryPanel.title": "Memory in use",
   "heat.memoryPanel.ram": "RAM: {used} of {budget} ({percent}%) for {rows} rows.",
   "heat.memoryPanel.gpu": "GPU: {rows} rows + {level} level of {budget}; {resident} rows resident, {dropped} did not fit.",
+  "heat.memoryPanel.heatList": "Heat list: room for {rows} rows ({max} at most on this graphics card), {rounds} round(s) a frame.",
   "heat.memoryPanel.live.gpu": "Karte: {card}, davon erlaubt das System einem Programm {budget}.",
   "heat.memoryPanel.live.gpuCard": "Karte: {card}.",
   "heat.memoryPanel.live.use": "Belegt auf der Karte: {others} von anderen Programmen, {own} von 3DHeat.",

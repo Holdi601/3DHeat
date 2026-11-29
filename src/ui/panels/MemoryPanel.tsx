@@ -72,6 +72,7 @@ export function MemoryPanel() {
   // React render per frame for three numbers is work the frame does not need.
   const gpuLine = useRef<HTMLDivElement>(null);
   const worldLine = useRef<HTMLDivElement>(null);
+  const listLine = useRef<HTMLDivElement>(null);
   const gpuUsed = useRef(0);
   useAnimationFrame(() => {
     if (!engine || !gpuLine.current) return;
@@ -91,6 +92,13 @@ export function MemoryPanel() {
       const wt = w > 0 ? t('heat.display.memory', { bytes: formatBytes(w) }) : '';
       if (worldLine.current.textContent !== wt) worldLine.current.textContent = wt;
       worldLine.current.style.display = w > 0 ? '' : 'none';
+    }
+    // The heat list against the card's limits (developer tools): every row has room, in one round
+    // unless the card's limits are small.
+    if (listLine.current) {
+      const h = l.heatList;
+      const lt = h ? t('heat.memoryPanel.heatList', { rows: formatCount(h.rows), max: formatCount(h.max), rounds: h.rounds }) : '';
+      if (listLine.current.textContent !== lt) listLine.current.textContent = lt;
     }
   });
 
@@ -118,6 +126,7 @@ export function MemoryPanel() {
             demand and the room to spare are what a user acts on. */}
         {dev && (
           <div data-dev-tool="memory">
+        <div className="hint" ref={listLine} />
         {heap && (
           <div className="hint">
             {heap.limit

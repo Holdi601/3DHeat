@@ -204,6 +204,8 @@ export interface LiveReadout {
   levelBytes: number;
   /** GPU bytes of the paint and cloud grid (render/worldHeat.ts), apart from both. */
   worldBytes?: number;
+  /** The heat list (heatBin.ts): rows it holds, the most the card's limits let it, rounds a frame. */
+  heatList?: { rows: number; max: number; rounds: number } | null;
   gpuName: string | null;
   /** Heat buffer resolution actually in use, after the auto throttle. */
   heatScale: number;
@@ -5171,6 +5173,7 @@ export class Engine {
     // uploads, so it is read every frame rather than at them.
     this.live.levelBytes = renderer.levelBytes;
     this.live.worldBytes = (renderer as { worldHeatBytes?: number }).worldHeatBytes ?? 0;
+    this.live.heatList = (renderer as { heatList?: { rows: number; max: number; rounds: number } | null }).heatList ?? null;
     this.lastFrameDrew = !compositeOnly && plan.length > 0;
     this.live.frames = this.frameIndex;
 

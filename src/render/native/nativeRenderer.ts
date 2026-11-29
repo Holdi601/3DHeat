@@ -133,6 +133,8 @@ interface Snapshot {
   /** The heat passes' GPU time a frame, smoothed, and the last packet's, ms (`gputime.rs`). */
   gpuHeatMs?: number | null;
   gpuHeatLastMs?: number | null;
+  /** The heat list: rows it holds, the most the card's limits let it, rounds the last binned frame took. */
+  heatList?: { rows: number; max: number; rounds: number };
   residentRows?: number;
   droppedRows?: number;
   gpuBytes?: number;
@@ -1177,6 +1179,11 @@ export class NativeRenderer implements Renderer {
 
   get worldHeatBytes(): number {
     return this.snap.world?.bytes ?? 0;
+  }
+
+  /** The heat list's size against the card's limits (`renderer.rs`, `list_rows_for`). */
+  get heatList(): { rows: number; max: number; rounds: number } | null {
+    return this.snap.heatList ?? null;
   }
 
   // ------------------------------------------------------------ marks over the picture

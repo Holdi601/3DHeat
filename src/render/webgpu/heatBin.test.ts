@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binWgsl, listHeatWgsl } from './heatBin';
+import { BIN_LIST_ROWS, LIST_HEAD, binWgsl, listHeatWgsl, listMaxRows, listRounds, listRowsFor } from './heatBin';
 import { HEAT_WGSL } from './shaders';
 
 /**
@@ -29,5 +29,48 @@ describe('heat binning shaders', () => {
     const list = listHeatWgsl();
     expect(list).toMatch(/let row = blockStarts\[\d+u \+ u\.filterModes\.y \+ sprite\];/);
     expect(list).toContain('fn fsHeat');
+  });
+});
+
+describe('heat bin list', () => {
+  const M = 1024 * 1024;
+  // This PC's card (RTX 5080, DX12): 2 GB a binding (the device asks the adapter's limits).
+  const big = listMaxRows({ maxStorageBufferBindingSize: 2_147_483_644, maxBufferSize: 2 ** 40 });
+  // WebGPU's guaranteed minimum: 128 MiB a binding, 256 MiB a buffer.
+  const small = listMaxRows({ maxStorageBufferBindingSize: 128 * M, maxBufferSize: 256 * M });
+
+  it('is sized from the card, not a fixed number of rows', () => {
+    expect(big).toBe(Math.floor(2_147_483_644 / 4) - LIST_HEAD);
+    expect(small).toBe(32 * M - LIST_HEAD);
+    expect(listRowsFor([100], big)).toBe(BIN_LIST_ROWS);
+  });
+
+  it('has room for every row of the plan: 17 real matches in one round', () => {
+    // 6.8M rows used to overflow a list of 4.2M.
+    const slots = Array.from({ length: 17 }, () => 400_000);
+    const rows = listRowsFor(slots, big);
+    expect(rows).toBe(6_800_000);
+    const { bases, rounds } = listRounds(slots, rows);
+    expect(rounds).toHaveLength(1);
+    slots.forEach((n, i) => expect(bases[i] + n).toBeLessThanOrEqual(rows));
+  });
+
+  it('draws 200M rows in one round on a big card, in rounds on a small one', () => {
+    const slots = Array.from({ length: 200 }, () => M);
+    const onBig = listRounds(slots, listRowsFor(slots, big));
+    expect(onBig.rounds).toHaveLength(1);
+    const rows = listRowsFor(slots, small);
+    expect(rows).toBe(small);
+    const { bases, rounds } = listRounds(slots, rows);
+    expect(rounds.length).toBe(7);
+    expect(rounds.flat()).toEqual(slots.map((_, i) => i));
+    for (const round of rounds) {
+      let used = 0;
+      for (const i of round) {
+        expect(bases[i]).toBe(used);
+        used += slots[i];
+      }
+      expect(used).toBeLessThanOrEqual(rows);
+    }
   });
 });

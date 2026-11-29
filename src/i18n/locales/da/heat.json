@@ -820,6 +820,7 @@
   "heat.memoryPanel.title": "Memory in use",
   "heat.memoryPanel.ram": "RAM: {used} of {budget} ({percent}%) for {rows} rows.",
   "heat.memoryPanel.gpu": "GPU: {rows} rows + {level} level of {budget}; {resident} rows resident, {dropped} did not fit.",
+  "heat.memoryPanel.heatList": "Heat list: room for {rows} rows ({max} at most on this graphics card), {rounds} round(s) a frame.",
   "heat.memoryPanel.heap": "JavaScript heap of this tab: {used} of {limit}.",
   "heat.memoryPanel.heapAll": "Memory of this page, workers included: {used}.",
   "heat.memoryPanel.measure": "Measure everything",

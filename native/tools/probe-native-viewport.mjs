@@ -74,6 +74,13 @@
  *            for the native viewport its own present intervals (p50 / p99 / max, the
  *            no-frame-drops rule: judged by p99 and max)
  *   load     until every row is on the GPU
+ *   rows     (native, --rowgate 1, the default) every row drawn in every heat case: the viewport's
+ *            profile (HEAT3D_VIEWPORT_PROFILE=1, read from its log) while the case is shown, a
+ *            few seconds under motion - the rows its heat plan draws (`planned`) equal to the rows
+ *            on the GPU, and no row turned away by the bin list (`listOver` 0; a list of 4.2M rows
+ *            overflowed on 17 real matches). listed: the structures' level seen from low down, where
+ *            rows on the ground cross its depth edges and go to the list. world cases (surface,
+ *            volume): every row on the GPU and none dropped (their own grid, not the plan)
  *
  * Exits 1 when a parity gate fails. Windows (WebView2's DevTools port). Needs the
  * real GPU: check nothing else is using it (a game) before running.
@@ -93,11 +100,16 @@ const exe = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const dir = arg('dir', null);
 const out = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-viewport')));
 const secs = Number(arg('seconds', 8));
-const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,textured,groundwire,image,tiles,terrain,post,dof,surface,volume')).split(',').filter((c) => c && c !== 'none');
+const cases = String(arg('cases', 'exposure,heat,teams,filter,window,split,figures,cubes,overlays,lines,directions,rate,structures,listed,textured,groundwire,image,tiles,terrain,post,dof,surface,volume')).split(',').filter((c) => c && c !== 'none');
 const backends = String(arg('backends', 'webgpu,native')).split(',');
 // The level case whose level (and world tiles) stay on for the frames (orbit + playback over it).
 const keepCase = arg('keep', null);
 const PORT = Number(arg('port', 9336));
+// The native row gate (see `rows` above): on unless --rowgate 0.
+const rowGate = arg('rowgate', '1') !== '0';
+// Heat cases whose plan covers every row (a time window draws its slice only; the box replay none).
+const ALL_ROW_CASES = ['heat', 'teams', 'filter', 'split', 'lines', 'directions', 'rate', 'structures', 'listed', 'textured', 'groundwire', 'image', 'tiles', 'terrain', 'post', 'dof'];
+const WORLD_CASES = ['surface', 'volume', 'surface-teams', 'surface-rate', 'surface-lines'];
 const matches = Number(arg('matches', 1000));
 const unitsPerMatch = Number(arg('units', 20));
 const TRACK_CASES = ['tracks', 'tracks-cpu', 'tracks-trails', 'tracks-symbols'];
@@ -396,7 +408,13 @@ async function run(rows, backend) {
   const app = spawn(exe, [], {
     // A WebView2 profile of the probe's own: another app started meanwhile (another probe) shares
     // the default one, and its browser process took this run's page down with it.
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${PORT}`), HEAT3D_VIEWPORT_LOG: vlog },
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      WEBVIEW2_USER_DATA_FOLDER: join(out, `webview2-${PORT}`),
+      HEAT3D_VIEWPORT_LOG: vlog,
+      ...(rowGate && backend === 'native' ? { HEAT3D_VIEWPORT_PROFILE: '1' } : {}),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -482,6 +500,7 @@ async function run(rows, backend) {
 
     // Parity: converged fields and pictures, case by case, the same steps in both runs.
     const parity = {};
+    if (rowGate && backend === 'native') await page.evaluate(() => (globalThis.__rowGate = true));
     // The tracks cases last: they replace the load with their own.
     const order = [...fileCases.filter((c) => c !== 'exposure'), ...TRACK_CASES.filter((c) => cases.includes(c))];
     for (const c of order) {
@@ -538,7 +557,7 @@ async function run(rows, backend) {
         }
         if (c === 'lines' || sub === 'lines') st.setMode('heat-lines');
         let unwrap = null;
-        if (c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'ranges-tiles' || c === 'post' || c === 'dof' || c === 'surface' || sub) {
+        if (c === 'structures' || c === 'listed' || c === 'textured' || c === 'groundwire' || c === 'tiles' || c === 'ranges-tiles' || c === 'post' || c === 'dof' || c === 'surface' || sub) {
           // A synthetic level in display space: the ground just under the rows (a 16 x 16 grid for
           // groundwire, its own edges drawn over it), a lake in one corner, and a 4 x 4 grid of walls
           // (two crossing quads each) as tall as the rows' height span. textured: UVs on all of it
@@ -753,6 +772,11 @@ async function run(rows, backend) {
           for (let i = 0; i < 90; i++) await raf();
         }
         if (c === 'directions') st.patchHeat({ wedgeOpening: 90, wedgeSoftness: 0.2, dirField: 'both', dirFieldAnimate: false });
+        // listed: low over the level, so the rows on its ground cross its depth edges (the list's rows).
+        if (c === 'listed') {
+          eng.camera.setOrientationDegrees(30, -8);
+          eng.frameDataset(true);
+        }
         if (c === 'split' || c === 'rate' || sub === 'rate') {
           // The difference split by the first measure's range: lower half against upper half.
           const a = st.dataset.attrs.find((x) => x.kind === 'number') ?? null;
@@ -893,7 +917,24 @@ async function run(rows, backend) {
         const meter = c === 'volume' ? await eng.renderer.readHeatField(1 << 20) : null;
         const worldLive = world ? { ...eng.live.worldHeat, bytes: eng.renderer.worldHeatBytes ?? null, swaps: eng.renderer.worldHeatSwaps ?? null } : null;
         const cap = await eng.captureFrame();
+        // The row gate's window: the case shown a few seconds under motion (the viewport's profile
+        // prints every 3 s), read from its log by time afterwards.
+        let gate = null;
+        if (globalThis.__rowGate) {
+          const yaw = eng.camera.yawDegrees;
+          const pitch = eng.camera.pitchDegrees;
+          const from = Date.now();
+          const t0 = performance.now();
+          for (let i = 0; performance.now() - t0 < 7000 || i < 30; i++) {
+            eng.camera.setOrientationDegrees(yaw + Math.sin(i * 0.05) * 3, pitch);
+            eng.invalidate(2);
+            await raf();
+          }
+          eng.camera.setOrientationDegrees(yaw, pitch);
+          gate = { from, to: Date.now(), resident: eng.live.residentRows, dropped: eng.live.droppedRows };
+        }
         const out = {
+          gate,
           field: f ? Array.from(f) : null,
           w: eng.canvas.width || Math.round(eng.canvas.clientWidth * devicePixelRatio),
           h: eng.canvas.height || Math.round(eng.canvas.clientHeight * devicePixelRatio),
@@ -926,7 +967,7 @@ async function run(rows, backend) {
         if (c === 'filter') st.setFilters([]);
         if (c === 'split' || c === 'rate' || sub === 'rate') st.setSplit({ kind: 'teams' });
         // --keep <case>: its level (and tiles) stay for the frames below.
-        if ((c === 'structures' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'ranges-tiles' || c === 'terrain' || c === 'post' || c === 'dof' || c === 'surface' || sub) && c !== keep) st.setLevel(null);
+        if ((c === 'structures' || c === 'listed' || c === 'textured' || c === 'groundwire' || c === 'image' || c === 'tiles' || c === 'ranges-tiles' || c === 'terrain' || c === 'post' || c === 'dof' || c === 'surface' || sub) && c !== keep) st.setLevel(null);
         st.patchTeam(base.team);
         if (c !== keep) unwrap?.();
         return out;
@@ -1043,6 +1084,43 @@ for (const rows of loads) {
     const vl = join(out, `${r.backend}-viewport.log`);
     const said = [r.log, existsSync(vl) ? readFileSync(vl, 'utf8') : ''].join('\n').split(/\r?\n/).filter((l) => /viewport:|panicked/.test(l));
     if (said.length) console.log(`  ${r.backend} app said: ${said.slice(-4).join(' | ').slice(0, 1200)}`);
+  }
+  if (nat && rowGate) {
+    // Every row drawn, case by case (`rows` above): the viewport's profile lines in each case's window.
+    const vl = join(out, 'native-viewport.log');
+    const lines = existsSync(vl) ? readFileSync(vl, 'utf8').split(/\r?\n/) : [];
+    const at = (l) => Number(l.split(' ')[0]) * 1000;
+    const series = (l, k) => {
+      const m = l.match(new RegExp(`\\| ${k} ([0-9.]+)/([0-9.]+)/([0-9.]+)`));
+      return m ? Number(m[3]) : null;
+    };
+    for (const c of fileCases.filter((c) => c !== 'exposure')) {
+      const g = nat.parity[c]?.gate;
+      if (!g) continue;
+      const inside = lines.filter((l) => /viewport profile/.test(l) && at(l) > g.from + 3200 && at(l) <= g.to + 500);
+      const gpu = inside.filter((l) => l.includes('profile gpu'));
+      const cpu = inside.filter((l) => l.includes('profile cpu'));
+      const over = gpu.map((l) => series(l, 'listOver')).filter((v) => v !== null);
+      const asked = gpu.map((l) => series(l, 'listAskedK')).filter((v) => v !== null);
+      const planned = cpu.map((l) => l.match(/ planned (\d+)/)).filter(Boolean).map((m) => Number(m[1]));
+      const overMax = over.length ? Math.max(...over) : 0;
+      const plannedMin = planned.length ? Math.min(...planned) : null;
+      let bad;
+      let what;
+      if (WORLD_CASES.includes(c)) {
+        bad = g.resident !== rows || g.dropped !== 0;
+        what = `${g.resident} rows on the GPU, ${g.dropped} dropped (world grid)`;
+      } else {
+        const all = ALL_ROW_CASES.includes(c);
+        bad = overMax > 0 || (all && plannedMin !== g.resident) || g.dropped !== 0 || !cpu.length;
+        what =
+          `planned ${plannedMin ?? 'no profile line'} of ${g.resident} on the GPU (${g.dropped} dropped)${all ? '' : ' (a slice by design)'}; ` +
+          `list asked up to ${asked.length ? Math.max(...asked).toFixed(0) : 0}k rows, ${overMax} turned away`;
+      }
+      if (bad) failed++;
+      console.log(`  ${bad ? 'FAIL' : 'ok  '} ${m} ${c} rows (native): ${what}`);
+      summary.push({ rows, case: c, rowGate: { bad, what } });
+    }
   }
   if (!(web && nat) && cases.includes('exposure')) {
     const r = web ?? nat;

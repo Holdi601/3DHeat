@@ -212,6 +212,9 @@ impl Profile {
                                 let listed: f32 = (0..half).map(|j| word(j).min(word(half + j))).sum();
                                 sums.insert("listAskedK", asked / 1e3);
                                 sums.insert("listedK", listed / 1e3);
+                                // Rows asked past an entry's room: drawn, but binned at the largest radius
+                                // instead of splatted. 0 since the list has room for every row (`listRounds`).
+                                sums.insert("listOver", (0..half).map(|j| (word(j) - word(half + j)).max(0.0)).sum());
                             }
                             for (k, v) in sums {
                                 self.gpu_ms.entry(k).or_default().push(v);

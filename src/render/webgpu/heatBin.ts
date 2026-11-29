@@ -26,9 +26,9 @@
  *   straddling a wall's edge is then all in front or all behind instead of
  *   partly; at the radii binning takes (`BIN_RMAX` texels at most) that is a
  *   sliver along depth edges.
- * - Rows larger than `BIN_RMAX` texels go to a list and are splatted exactly,
- *   in the same pass (`listHeatWgsl`). A list that overflows bins its rest at
- *   `BIN_RMAX` with their heat kept by area.
+ * - Rows larger than `BIN_RMAX` texels, and rows across a depth edge, go to a
+ *   list and are splatted exactly (`listHeatWgsl`). The list has room for every
+ *   row of the plan (`listRounds`), in rounds where they would not all fit.
  *
  * Line heat, directional wedges, the direction field and the rate map stay on
  * the splat path: their kernels are not one radial function of distance.
@@ -55,8 +55,49 @@ export const SCALE_R = 2048;
 export const BIN_SLOTS = 256;
 /** Words before the list's rows: counters, then capacities. */
 export const LIST_HEAD = BIN_SLOTS * 2;
-/** Rows the list holds across a frame. */
+/**
+ * Rows the list holds at first. It grows with the plan (`listRowsFor`): every
+ * plan entry gets room for all of its rows, so no listed row is ever turned
+ * away. Its size is the card's: as many rows as one storage binding and one
+ * buffer of the device hold (`listMaxRows`); only past that - a card with small
+ * limits - the entries are binned and splatted in rounds that each fit
+ * (`GpuHeatBin.rounds`). A row takes 4 bytes there, a quarter of what the row
+ * itself holds on the card, so the list never outgrows the rows it serves.
+ */
 export const BIN_LIST_ROWS = 4 * 1024 * 1024;
+
+/** Rows the device's limits let the list hold: one storage binding, one buffer, less the counters. */
+export function listMaxRows(limits: { maxStorageBufferBindingSize: number; maxBufferSize: number }): number {
+  return Math.max(0, Math.floor(Math.min(limits.maxStorageBufferBindingSize, limits.maxBufferSize) / 4) - LIST_HEAD);
+}
+
+/**
+ * Each plan entry's list base and the rounds that bin and splat them: an entry
+ * has room for all its rows (`slots[i]`), so the list never overflows. Entries
+ * go into one round while their rows fit `capacity`; a round starts its bases
+ * over at 0, as its rows are splatted before the next round is binned.
+ */
+export function listRounds(slots: number[], capacity: number): { bases: number[]; rounds: number[][] } {
+  const bases: number[] = [];
+  const rounds: number[][] = [];
+  let base = 0;
+  slots.forEach((n, i) => {
+    if (!rounds.length || (base > 0 && base + n > capacity)) {
+      rounds.push([]);
+      base = 0;
+    }
+    bases.push(base);
+    rounds[rounds.length - 1].push(i);
+    base += n;
+  });
+  return { bases, rounds };
+}
+
+/** The list's rows for a plan: all of them, as far as the card's limits (`listMaxRows`) let it. */
+export function listRowsFor(slots: number[], maxRows: number): number {
+  const total = slots.reduce((a, b) => a + b, 0);
+  return Math.min(maxRows, Math.max(BIN_LIST_ROWS, total));
+}
 
 /**
  * Rows a cell keeps exactly. A cell holding no more than this many is folded
@@ -649,7 +690,12 @@ export class GpuHeatBin {
   readonly params: GPUBuffer;
   private readonly lutParams: GPUBuffer;
   private readonly lut: GPUBuffer;
-  readonly list: GPUBuffer;
+  list: GPUBuffer;
+  /** Rows the list holds now (`listRowsFor`), and a name for it in bind group keys. */
+  listRows = BIN_LIST_ROWS;
+  listId = 0;
+  /** This frame's rounds of plan entries (`listRounds`), set by `begin`. */
+  rounds: number[][] = [];
   readonly args: GPUBuffer;
   bins: GPUBuffer | null = null;
   private tiles: GPUBuffer | null = null;
@@ -793,7 +839,7 @@ export class GpuHeatBin {
       this.gridW = gw;
       this.gridH = gh;
     }
-    this.generation = `${this.binsId}:${this.gridId}`;
+    this.generation = `${this.binsId}:${this.gridId}:${this.listId}`;
     let gridBytes = 0;
     for (const g of this.grids.values()) gridBytes += g.sums.width * g.sums.height * 32 + g.tiles.size * 2;
     this.bytes = this.lut.size + this.list.size + this.args.size + this.bins.size + gridBytes;
@@ -827,16 +873,21 @@ export class GpuHeatBin {
     f32.set([f.centre, f.edge, f.falloff, f.rampFlags], 20);
     this.device.queue.writeBuffer(this.params, 0, this.paramScratch);
 
-    // The list: counters zeroed, each entry's capacity by its share of the sprites.
-    const total = slots.reduce((a, b) => a + b, 0);
-    const bases: number[] = [];
+    // The list: counters zeroed, each entry room for all its rows, in rounds that fit.
+    const rows = listRowsFor(slots, listMaxRows(this.device.limits));
+    if (rows > this.listRows) {
+      this.list.destroy();
+      this.list = this.device.createBuffer({ label: 'heat bin list', size: (LIST_HEAD + rows) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+      this.listRows = rows;
+      this.listId++;
+      this.groupCache.clear();
+      this.generation = `${this.binsId}:${this.gridId}:${this.listId}`;
+    }
+    const { bases, rounds } = listRounds(slots, this.listRows);
+    this.rounds = rounds;
     this.head.fill(0);
-    let base = 0;
     slots.forEach((n, i) => {
-      const cap = total > 0 ? Math.floor((BIN_LIST_ROWS * n) / total) : 0;
-      bases.push(base);
-      if (i < BIN_SLOTS) this.head[BIN_SLOTS + i] = cap;
-      base += cap;
+      if (i < BIN_SLOTS) this.head[BIN_SLOTS + i] = Math.min(n, this.listRows);
     });
     this.device.queue.writeBuffer(this.list, 0, this.head);
     // The sums and the counts; a slot is read only below its cell's count.
@@ -931,7 +982,14 @@ export class GpuHeatBin {
     return { ...g, fold };
   }
 
-  /** After the bin dispatches: the grid in floats, each tile's reach, the list's draws. */
+  /** After a round's bin dispatches: the list's draws for it. */
+  listDraws(pass: GPUComputePassEncoder, format: GPUTextureFormat): void {
+    pass.setPipeline(this.argsPipeline!);
+    pass.setBindGroup(0, this.groups(format).args);
+    pass.dispatchWorkgroups(1);
+  }
+
+  /** After the bin dispatches: the grid in floats, each tile's reach. */
   resolve(pass: GPUComputePassEncoder, format: GPUTextureFormat): void {
     const g = this.groups(format);
     const tw = Math.ceil(this.gridW / TILE);
@@ -942,9 +1000,6 @@ export class GpuHeatBin {
     pass.setPipeline(this.dilatePipeline!);
     pass.setBindGroup(0, g.dilate);
     pass.dispatchWorkgroups(Math.ceil(tw / 8), Math.ceil(th / 8));
-    pass.setPipeline(this.argsPipeline!);
-    pass.setBindGroup(0, g.args);
-    pass.dispatchWorkgroups(1);
   }
 
   /** The fold, into the pass's target (additive, as the splat). */
