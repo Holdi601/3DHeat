@@ -20,10 +20,11 @@
 import { CURVE_LUT_SIZE } from '../state/curve';
 import type { Bounds } from '../state/types';
 import type { ChunkDrawPlan } from './types';
+import type { BarsLook } from './worldBars';
 
-/** How the heat is shown: sprites on screen, painted onto the level, or a cloud in the air. */
-export type HeatDisplay = 'sprites' | 'surface' | 'volume';
-export type WorldHeatKind = 'surface' | 'volume';
+/** How the heat is shown: sprites on screen, painted onto the level, a cloud in the air, or bars standing on the level. */
+export type HeatDisplay = 'sprites' | 'surface' | 'volume' | 'bars';
+export type WorldHeatKind = 'surface' | 'volume' | 'bars';
 
 /** A grid fixed in the world: uniform cells across, layers up (uniform for the cloud, by the data for the paint). */
 export interface WorldGrid {
@@ -334,6 +335,8 @@ export interface WorldHeatDraw {
    * the native viewport lays them itself from the core's octree rather than take them through the page.
    */
   bricks?: { key: string; ids: bigint[]; version: number; scale: number; place: { sx: number; sz: number; sv: number } };
+  /** The bars' look (render/worldBars.ts), when `kind` is 'bars'. */
+  bars?: BarsLook | null;
   /** The cloud's look and cut. */
   volume: {
     opacity: number;
@@ -502,6 +505,7 @@ export interface WorldFrameInput {
   budgetBytes: number;
   limits: { maxBinding: number; max3D: number };
   volume: WorldHeatDraw['volume'];
+  bars?: BarsLook | null;
   /** Rows a frame for this grid, where the renderer wants other than the defaults (WebGL2 stamps every kind). */
   rowsPerFrame?: (grid: WorldGrid, stamp: boolean) => number;
 }
@@ -531,12 +535,15 @@ export class WorldHeatFrames {
   }
 
   frame(i: WorldFrameInput, plan: (lo: number, hi: number) => ChunkDrawPlan[]): WorldFrame {
-    const b = i.kind === 'surface' && i.clip ? clipBounds(i.dataset.bounds, i.clip, i.radius) : i.dataset.bounds;
+    // Bars stand on the paint's grid (layers by the rows' heights, the level's box): switching between the two
+    // keeps the field built.
+    const layered = i.kind !== 'volume';
+    const b = layered && i.clip ? clipBounds(i.dataset.bounds, i.clip, i.radius) : i.dataset.bounds;
     // The rows the window holds, not the whole data: a short window or a lifetime is a sparse field.
     const sparse = Math.max(0, i.rowHi - i.rowLo) <= SPARSE_ROWS;
     const stamp = i.stamp || sparse;
     const maxCells = maxCellsFor(i.budgetBytes, i.channels, i.limits.maxBinding);
-    const gridKey = [i.kind, i.projectDown ? 1 : 0, sparse ? 's' : 'd', i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
+    const gridKey = [layered ? 'surface' : i.kind, i.projectDown ? 1 : 0, sparse ? 's' : 'd', i.radius, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, maxCells, i.limits.max3D, i.dataset.id, i.dataset.count].join('|');
     if (gridKey !== this.gridKey || !this.grid) {
       this.gridKey = gridKey;
       this.grid = chooseWorldGrid({
@@ -547,7 +554,7 @@ export class WorldHeatFrames {
         maxCells,
         max3D: i.limits.max3D,
         cellsPerRadius: sparse ? SPARSE_CELLS_PER_RADIUS : CELLS_PER_RADIUS,
-        heights: i.kind === 'surface' && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null,
+        heights: layered && !i.projectDown ? sampleHeights(i.dataset.py, 0, i.dataset.count).filter((y) => y >= b.minY && y <= b.maxY) : null,
       });
     }
     const g = this.grid;
@@ -589,6 +596,7 @@ export class WorldHeatFrames {
         kernel: i.kernel,
         fold: this.fold,
         volume: i.volume,
+        bars: i.kind === 'bars' ? (i.bars ?? null) : null,
       },
       busy: st.busy,
       firstReady,
@@ -610,7 +618,7 @@ export function worldBudget(gpuBudgetBytes: number): number {
 export function worldHeatKind(display: HeatDisplay, hasData: boolean, mode: string, raceTab: boolean, rateMap: boolean, supported: boolean): WorldHeatKind | null {
   if (display === 'sprites' || !hasData || mode === 'team' || raceTab || !supported) return null;
   // The rate map is painted (its sums laid like the heat's); its colours are not a density a cloud can carry.
-  if (rateMap && display === 'volume') return null;
+  if (rateMap && (display === 'volume' || display === 'bars')) return null;
   return display;
 }
 

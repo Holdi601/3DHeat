@@ -1682,7 +1682,10 @@ export class Webgl2Renderer implements Renderer {
     if (!params.compositeOnly) {
       this.drawScene(params);
       const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
-      if (this.world && world?.kind !== 'volume') this.world.cloudShown = false;
+      if (this.world && world?.kind !== 'volume' && world?.kind !== 'bars') {
+        this.world.cloudShown = false;
+        this.world.barsShown = false;
+      }
       if (world) {
         // The sprites under it until its first field is shown and while that fades in (engine.ts), then the field.
         this.timeHeat(params, () => {
@@ -3010,10 +3013,17 @@ export class Webgl2Renderer implements Renderer {
     if (!world.published || !this.sceneDepth || !this.heatFbo) {
       if (!sprites) this.clearHeat();
       world.cloudShown = false;
+      world.barsShown = false;
       return;
     }
     const fade = sprites ? Math.max(0, Math.min(1, wh.fade ?? 1)) : 1;
-    if (wh.kind === 'surface') {
+    if (wh.kind === 'bars') {
+      // The sprites fade out as the bars rise; the bars have a target of their own, the heat target none.
+      if (sprites) this.scaleHeat(1 - fade);
+      else this.clearHeat();
+      if (this.sceneFbo) world.drawBars(params, wh, this.sceneFbo, this.lutTex, this.width, this.height, this.reverseZ, this.depthTexFormat());
+      world.cloudFade = fade;
+    } else if (wh.kind === 'surface') {
       world.paint(params, wh, this.heatFbo, this.sceneDepth, this.heatWidth, this.heatHeight, this.width, sprites, fade);
     } else {
       // The sprites fade out as the cloud fades in.
@@ -3760,7 +3770,8 @@ export class Webgl2Renderer implements Renderer {
     if (this.fieldReading) return null;
 
     // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
-    const meter = !allChannels && this.world?.cloudShown && this.world.meterFbo ? this.world.meterFbo : null;
+    const target = !allChannels ? (this.world?.meterTarget ?? null) : null;
+    const meter = target?.fbo ?? null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, meter ?? this.heatFbo);
     if (this.readFormat === 0 && !meter) {
       this.readFormat = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) as number;
@@ -3771,8 +3782,8 @@ export class Webgl2Renderer implements Renderer {
     const type = meter || allChannels ? gl.FLOAT : this.readType;
     const channels = format === gl.RED ? 1 : format === gl.RG ? 2 : 4;
     const bytes = type === gl.FLOAT ? 4 : type === gl.HALF_FLOAT ? 2 : type === gl.UNSIGNED_BYTE ? 1 : 0;
-    const w = this.heatWidth;
-    const h = this.heatHeight;
+    const w = target ? target.w : this.heatWidth;
+    const h = target ? target.h : this.heatHeight;
     const texels = w * h;
     if (bytes === 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);

@@ -23,6 +23,7 @@ import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
 import { compileProgram, UniformCache, warmPrograms, type FloatTargetSupport } from './glutil';
 import { COMPOSITE_FS, FULLSCREEN_VS, HEAT_VS, LINE_HEAT_VS } from './shaders';
+import { BARS_FOLD_FS, BARS_FS, BARS_VS, GlBars, type DepthFormat } from './worldBars';
 
 /** Layers a row may stamp at most: past it (a steep long segment) the row adds to its own cell, as past `STAMP_MAX_CELLS`. */
 export const MAX_ROW_LAYERS = 32;
@@ -586,6 +587,9 @@ export class GlWorldHeat {
   cloudShown = false;
   /** How far the cloud has faded in over the sprites, 0..1. */
   cloudFade = 1;
+  /** Bars (worldBars.ts): drawn into a target of their own, laid over the picture as the cloud is. */
+  bars: GlBars | null = null;
+  barsShown = false;
 
   private readonly progs = new Map<string, Prog>();
   private readonly making = new Map<string, Making>();
@@ -689,7 +693,11 @@ export class GlWorldHeat {
     let ok = this.make(lines ? 'lines' : 'points', lines ? worldLineVs : worldPointVs, WORLD_SPLAT_FS);
     ok = this.make('copy', () => FULLSCREEN_VS, COPY_FS) && ok;
     if (kind === 'surface') ok = this.make('paint', () => FULLSCREEN_VS, WORLD_PAINT_FS) && ok;
-    else {
+    else if (kind === 'bars') {
+      ok = this.make('barsFold', () => FULLSCREEN_VS, BARS_FOLD_FS) && ok;
+      ok = this.make('bars', () => BARS_VS, BARS_FS) && ok;
+      ok = this.make('blit', () => FULLSCREEN_VS, BLIT_FS) && ok;
+    } else {
       ok = this.make('march', () => FULLSCREEN_VS, WORLD_MARCH_FS) && ok;
       ok = this.make('blit', () => FULLSCREEN_VS, BLIT_FS) && ok;
     }
@@ -955,18 +963,40 @@ export class GlWorldHeat {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     this.cloudShown = true;
+    this.barsShown = false;
+  }
+
+  /** The bars of the field shown (worldBars.ts) into their own target, laid over the picture as the cloud is. */
+  drawBars(params: FrameParams, d: WorldHeatDraw, sceneFbo: WebGLFramebuffer, lut: WebGLTexture, width: number, height: number, reverseZ: boolean, depth: DepthFormat): void {
+    const fold = this.progs.get('barsFold');
+    const draw = this.progs.get('bars');
+    const f = this.front;
+    this.barsShown = false;
+    if (!fold || !draw || !f) return;
+    this.bars ??= new GlBars(this.gl, this.vao, reverseZ, depth);
+    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneFbo, lut, width, height, fold, draw)) return;
+    this.barsShown = true;
+    this.cloudShown = true;
+  }
+
+  /** What the exposure meters in place of the heat target: the cloud's densest value a ray, or every bar's. */
+  get meterTarget(): { fbo: WebGLFramebuffer; w: number; h: number } | null {
+    if (!this.cloudShown) return null;
+    if (this.barsShown) return this.bars?.meterFbo ? { fbo: this.bars.meterFbo, w: this.bars.meterW, h: this.bars.meterH } : null;
+    return this.meterFbo ? { fbo: this.meterFbo, w: this.targetW, h: this.targetH } : null;
   }
 
   /** The cloud over the picture, in the composite (its framebuffer and viewport bound). */
   drawCloud(): void {
     const p = this.progs.get('blit');
-    if (!this.cloudShown || !this.cloud || !p) return;
+    const tex = this.barsShown ? (this.bars?.colourTex ?? null) : this.cloud;
+    if (!this.cloudShown || !tex || !p) return;
     const gl = this.gl;
     gl.useProgram(p.prog);
     p.u.i1('uCloud', 0);
     p.u.f1('uFade', this.cloudFade);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.cloud);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -986,11 +1016,15 @@ export class GlWorldHeat {
     this.grid = null;
     this.gridKey = '';
     this.cloudShown = false;
+    this.barsShown = false;
+    this.bars?.forget();
   }
 
   dispose(): void {
     this.release();
     this.freeCloud();
+    this.bars?.dispose();
+    this.bars = null;
     for (const p of this.progs.values()) this.gl.deleteProgram(p.prog);
     this.progs.clear();
   }

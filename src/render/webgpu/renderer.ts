@@ -2542,7 +2542,10 @@ export class WebgpuRenderer implements Renderer {
       this.renderStructureDepth(encoder, params);
       this.peelDepthLayers(encoder, params);
       const world = params.mode !== 'team' ? (params.worldHeat ?? null) : null;
-      if (this.world && world?.kind !== 'volume') this.world.cloudShown = false;
+      if (this.world && world?.kind !== 'volume' && world?.kind !== 'bars') {
+        this.world.cloudShown = false;
+        this.world.barsShown = false;
+      }
       if (world) {
         // The sprites under it until its first field is shown and while that fades in (engine.ts).
         if (world.sprites) this.drawHeat(encoder, params);
@@ -3492,11 +3495,18 @@ export class WebgpuRenderer implements Renderer {
     if (!world.published) {
       if (!sprites) this.clearHeat(encoder);
       world.cloudShown = false;
+      world.barsShown = false;
       return;
     }
     const fade = sprites ? Math.max(0, Math.min(1, wh.fade ?? 1)) : 1;
     const last = this.prof?.writes('heat', !started, true);
-    if (wh.kind === 'surface') {
+    if (wh.kind === 'bars') {
+      // The sprites fade out as the bars rise; the bars have a target of their own, the heat target none.
+      if (sprites) this.scaleHeat(encoder, 1 - fade);
+      else this.clearHeat(encoder);
+      world.drawBars(encoder, params, wh, this.depthTex!, this.lutView(), this.sampler, this.width, this.height);
+      world.cloudFade = fade;
+    } else if (wh.kind === 'surface') {
       world.paint(encoder, params, wh, this.heatView!, this.heatFormat, depth, this.heatWidth, this.heatHeight, this.width, last, sprites, fade);
     } else {
       // The sprites fade out as the cloud fades in.
@@ -3613,6 +3623,7 @@ export class WebgpuRenderer implements Renderer {
     if (!this.world) return;
     this.world.release();
     this.world.cloudShown = false;
+    this.world.barsShown = false;
   }
 
   /** A new field is being folded over frames: frames are wanted until it is shown. */
@@ -4857,8 +4868,8 @@ export class WebgpuRenderer implements Renderer {
       size: [width, height],
       format: DEPTH_FORMAT,
       // Sampleable as well as attachable: depth of field reads it in the
-      // composite to work out how far out of focus each pixel is.
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      // composite to work out how far out of focus each pixel is. Copied for the bars to test against.
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
     });
     this.depthView = this.depthTex.createView();
 
@@ -5027,7 +5038,8 @@ export class WebgpuRenderer implements Renderer {
   async readHeatField(maxSamples: number, allChannels = false): Promise<Float32Array | null> {
     if (!this.heatTex || this.heatWidth <= 0 || this.heatHeight <= 0) return null;
     // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
-    if (this.world?.cloudShown && this.world.meter && !allChannels) return this.readMeter(maxSamples, this.world.meter);
+    const meter = this.world?.meterTexture ?? null;
+    if (meter && !allChannels) return this.readMeter(maxSamples, meter);
     // One reader at a time: a buffer cannot be mapped twice, and overlapping
     // multi-megabyte readbacks were enough to take the whole page down.
     if (this.fieldPending) return null;

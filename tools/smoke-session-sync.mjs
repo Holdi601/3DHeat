@@ -270,6 +270,16 @@ await same('heat settings', (v) =>
     return [h.radius, h.followExposure];
   }),
 );
+// The heat as bars (render/worldBars.ts), their shape and height: everyone's the same.
+await setStore(m1, (s) => s.patchHeat({ display: 'bars', barStyle: 'columns', barHeight: 1.7, barSharpness: 4 }));
+await same('bars and their look', (v) =>
+  S(v, () => {
+    const h = window.__3dheat.useStore.getState().heat;
+    return [h.display, h.barStyle, h.barHeight, h.barSharpness];
+  }),
+);
+await shot(m2, 'bars');
+await setStore(host, (s) => s.patchHeat({ display: 'sprites', barStyle: 'peaks', barHeight: 1, barSharpness: 2.5 }));
 await setStore(host, (s) => s.setMode('heat-difference'));
 await setStore(host, (s) => s.setTeamSplit([1], [0]));
 await same('difference sides', (v) => S(v, () => [window.__3dheat.useStore.getState().positiveTeams, window.__3dheat.useStore.getState().negativeTeams]));

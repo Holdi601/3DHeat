@@ -19,6 +19,8 @@
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import type { FrameParams } from '../types';
 import { gridCells, type WorldGrid, type WorldHeatDraw } from '../worldHeat';
+import { GpuBars } from './worldBars';
+import { GPU_DEPTH_FORMAT, GPU_DEPTH_TEST } from '../depth';
 import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_RATE, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
 
 /** Fixed-point scale of the sums. */
@@ -683,6 +685,10 @@ export class GpuWorldHeat {
   /** How far the cloud has faded in over the sprites, 0..1. */
   cloudFade = 1;
   private blitParams: GPUBuffer;
+  /** Bars (worldBars.ts): drawn into a target of their own, laid over the picture as the cloud is. */
+  bars: GpuBars | null = null;
+  /** The bars were drawn on the last frame that drew: the composite lays their target over the picture. */
+  barsShown = false;
 
   constructor(private readonly device: GPUDevice, private readonly blitSampler: GPUSampler) {
     this.fieldSampler = device.createSampler({
@@ -741,7 +747,11 @@ export class GpuWorldHeat {
     let ok = this.compute(`bin:${bin}`, `world heat ${bin}`, bin === 'lines' ? worldLineWgsl() : worldPointWgsl(bin === 'stamp'), 'csWorld');
     ok = this.compute('across', 'world heat across', WORLD_FOLD_WGSL, 'csAcross') && ok;
     ok = this.compute('up', 'world heat up', WORLD_FOLD_WGSL, 'csUp') && ok;
-    if (kind === 'surface') {
+    if (kind === 'bars') {
+      ok = (this.bars ??= new GpuBars(this.device)).prepare(GPU_DEPTH_FORMAT, GPU_DEPTH_TEST) && ok;
+      if (this.bars.failed) this.failed = true;
+      ok = this.blitPipe(canvasFormat) && ok;
+    } else if (kind === 'surface') {
       ok =
         this.render(`paint:${heatFormat}`, `world heat paint ${heatFormat}`, WORLD_PAINT_WGSL, 'fsPaint', [
           {
@@ -754,18 +764,22 @@ export class GpuWorldHeat {
         ]) && ok;
     } else {
       ok = this.render('march', 'world heat cloud', WORLD_MARCH_WGSL, 'fsMarch', [{ format: 'rgba16float' }, { format: 'r32float' }]) && ok;
-      ok =
-        this.render(`blit:${canvasFormat}`, `world heat blit ${canvasFormat}`, WORLD_BLIT_WGSL, 'fsBlit', [
-          {
-            format: canvasFormat,
-            blend: {
-              color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            },
-          },
-        ]) && ok;
+      ok = this.blitPipe(canvasFormat) && ok;
     }
     return ok;
+  }
+
+  /** The cloud's (or the bars') target over the picture. */
+  private blitPipe(canvasFormat: GPUTextureFormat): boolean {
+    return this.render(`blit:${canvasFormat}`, `world heat blit ${canvasFormat}`, WORLD_BLIT_WGSL, 'fsBlit', [
+      {
+        format: canvasFormat,
+        blend: {
+          color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+          alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        },
+      },
+    ]);
   }
 
   binPipeline(kind: WorldBinKind): GPUComputePipeline {
@@ -1111,11 +1125,34 @@ export class GpuWorldHeat {
     }
     pass.end();
     this.cloudShown = true;
+    this.barsShown = false;
+  }
+
+  /**
+   * The bars of the field shown (worldBars.ts) into their own target, laid over the picture in the composite as
+   * the cloud is.
+   */
+  drawBars(encoder: GPUCommandEncoder, params: FrameParams, d: WorldHeatDraw, sceneDepth: GPUTexture, lut: GPUTextureView, lutSampler: GPUSampler, width: number, height: number): void {
+    const f = this.front;
+    if (!f || !this.bars) {
+      this.barsShown = false;
+      return;
+    }
+    this.bars.render(encoder, params, d, { view: f.view, grid: f.grid, edges: f.edges, id: this.swaps }, sceneDepth, lut, lutSampler, width, height);
+    this.barsShown = true;
+    this.cloudShown = true;
+  }
+
+  /** What the exposure meters in place of the heat target: the cloud's densest value a ray, or every bar's. */
+  get meterTexture(): GPUTexture | null {
+    if (!this.cloudShown) return null;
+    return this.barsShown ? (this.bars?.meter ?? null) : this.meter;
   }
 
   /** The cloud over the picture, in the composite pass. */
   drawCloud(pass: GPURenderPassEncoder, format: GPUTextureFormat): void {
-    if (!this.cloudShown || !this.cloudView) return;
+    const view = this.barsShown ? (this.bars?.colourView ?? null) : this.cloudView;
+    if (!this.cloudShown || !view) return;
     const p = this.pipes.get(`blit:${format}`) as GPURenderPipeline | undefined;
     if (!p) return;
     this.device.queue.writeBuffer(this.blitParams, 0, Float32Array.of(this.cloudFade, 0, 0, 0) as unknown as BufferSource);
@@ -1125,7 +1162,7 @@ export class GpuWorldHeat {
       this.device.createBindGroup({
         layout: p.getBindGroupLayout(0),
         entries: [
-          { binding: 0, resource: this.cloudView },
+          { binding: 0, resource: view },
           { binding: 1, resource: this.blitSampler },
           { binding: 2, resource: { buffer: this.blitParams } },
         ],
@@ -1167,6 +1204,8 @@ export class GpuWorldHeat {
 
   destroy(): void {
     this.release();
+    this.bars?.destroy();
+    this.bars = null;
     this.taps?.destroy();
     this.cloud?.destroy();
     this.meter?.destroy();

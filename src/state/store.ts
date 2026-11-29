@@ -29,6 +29,7 @@ import { savedSpeed } from './playbackSpeed';
 import type { FarMode } from '../render/symbols/lod';
 import type { SymbolStyle } from '../render/symbols/affiliation';
 import type { HeatDisplay } from '../render/worldHeat';
+import type { BarStyle } from '../render/worldBars';
 
 /**
  * Heat appearance. Every field here maps to a shader uniform and can change
@@ -247,6 +248,12 @@ export interface HeatSettings {
   volumeOpacity: number;
   /** The cloud: only the heights between `lo` and `hi` (world units), when on. */
   volumeBand: { on: boolean; lo: number; hi: number };
+  /** Bars (render/worldBars.ts): square columns or smooth peaks standing on the level. */
+  barStyle: BarStyle;
+  /** Bars: how tall the hottest one stands, times the default (a tenth of the map's width). */
+  barHeight: number;
+  /** Peaks: how thin they get towards the tip, 1 (a cone) to 6 (a needle). */
+  barSharpness: number;
 }
 
 /**
@@ -875,6 +882,9 @@ export const useStore = create<AppState>((set) => ({
     projectDown: false,
     volumeOpacity: 0.5,
     volumeBand: { on: false, lo: 0, hi: 1000 },
+    barStyle: 'peaks',
+    barHeight: 1,
+    barSharpness: 2.5,
     dirOnClick: false,
     weightBy: null,
     money: 'usd',

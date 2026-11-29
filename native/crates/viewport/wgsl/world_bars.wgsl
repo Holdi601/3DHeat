@@ -1,0 +1,207 @@
+
+// A bar: the field's channels over its footprint, the height it stands at (relative to the grid's bottom), its cell
+// (bars across x times z, plus x).
+struct Bar {
+  v : vec4<f32>,
+  base : f32,
+  cell : u32,
+  pad0 : u32,
+  pad1 : u32,
+};
+fn oklabToSrgb(L : f32, a : f32, b : f32) -> vec3<f32> {
+  let l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  let m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  let s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  let l = l_ * l_ * l_;
+  let m = m_ * m_ * m_;
+  let s = s_ * s_ * s_;
+  let lin = clamp(vec3<f32>(
+     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+  ), vec3<f32>(0.0), vec3<f32>(1.0));
+  // Per-channel clamp rather than a gamut-preserving projection. It shifts the
+  // hue of a boosted mixture that leaves sRGB, which is a real inaccuracy, but the
+  // alternative costs a search per pixel and the boost is a legibility control
+  // being dragged by hand — it is looked at, not measured.
+  return select(
+    1.055 * pow(lin, vec3<f32>(1.0 / 2.4)) - 0.055,
+    lin * 12.92,
+    lin <= vec3<f32>(0.0031308),
+  );
+}
+
+
+struct BarsView {
+  // world to clip, relative to the camera's origin (FrameParams.viewProjRel)
+  viewProj : mat4x4<f32>,
+  // grid corner x, bottom y, corner z (origin-relative), a bar's width
+  origin : vec4<f32>,
+  // 1 / frame gain, saturation, signed, response
+  look : vec4<f32>,
+  // floor, team colours, team boost, how far the bars have risen (0..1)
+  look2 : vec4<f32>,
+  // 1 peaks (0 columns), the tallest bar's height, the peaks' sharpness, bars across x
+  shape : vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> bv : BarsView;
+@group(0) @binding(1) var<storage, read> bars : array<Bar>;
+@group(0) @binding(2) var lutTex : texture_2d<f32>;
+@group(0) @binding(3) var lutSamp : sampler;
+
+struct VOut {
+  @builtin(position) pos : vec4<f32>,
+  // the colour, and the palette's opacity at the bar's value (the faint end fades out, as on the paint)
+  @location(0) colour : vec4<f32>,
+  @location(1) normal : vec3<f32>,
+  // a column's face (x, y across it: its edge lines), the height up the bar, the bar's ramp
+  @location(2) face : vec4<f32>,
+};
+
+// The composite's ramp (shaders.ts fsComposite): density to the ramp's place, 0..1.
+fn rampT(r : f32) -> f32 {
+  let h = r * bv.look.x;
+  let k = abs(h) / max(bv.look.y, 1e-6);
+  var t = k;
+  if (bv.look.w > 1.5) { t = log2(1.0 + k * 7.0) / 3.0; } else if (bv.look.w > 0.5) { t = 1.0 - exp(-k); }
+  t = clamp(t, 0.0, 1.0);
+  if (bv.look2.x > 0.0 && k > 1e-4) { t = mix(bv.look2.x, 1.0, t); }
+  return t;
+}
+
+// The colour at a place on the ramp: the palette (its negative row for the difference's other side), or the
+// teams' mix.
+fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
+  var row = 0.25;
+  if (bv.look.z > 0.5 && hv.r < 0.0) { row = 0.75; }
+  var rgb = textureSampleLevel(lutTex, lutSamp, vec2<f32>(t, row), 0.0).rgb;
+  if (bv.look2.y > 0.5) {
+    let w = max(abs(hv.r), 1e-6);
+    let ab = vec2<f32>(hv.g, hv.b) / w * max(0.0, bv.look2.z);
+    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y) * (0.45 + 0.55 * t);
+  }
+  return rgb;
+}
+
+const SIDES = 8u;
+const RINGS = 4u;
+const GAP = 0.14;
+
+// A peak's ring: how far up (0..1) and its radius there, a share of the half width.
+fn ringS(b : u32) -> f32 {
+  if (b >= RINGS) { return 1.0; }
+  return pow(f32(b) / f32(RINGS), 1.6);
+}
+
+@vertex
+fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
+  var out : VOut;
+  let b = bars[iid];
+  let t = rampT(b.v.r);
+  let h = t * bv.shape.y * bv.look2.w;
+  var row = 0.25;
+  if (bv.look.z > 0.5 && b.v.r < 0.0) { row = 0.75; }
+  let alpha = textureSampleLevel(lutTex, lutSamp, vec2<f32>(t, row), 0.0).a;
+  // Nothing to stand (or nothing the palette shows): outside the clip volume, so its triangles are dropped.
+  if (!(h > 0.0) || alpha < 0.01) {
+    out.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+    return out;
+  }
+  let cell = b.cell;
+  let nx = max(1u, u32(bv.shape.w));
+  let w = bv.origin.w;
+  let c = bv.origin.xz + (vec2<f32>(f32(cell % nx), f32(cell / nx)) + vec2<f32>(0.5)) * w;
+  let foot = bv.origin.y + b.base;
+  var local = vec3<f32>(0.0);
+  var n = vec3<f32>(0.0, 1.0, 0.0);
+  var face = vec2<f32>(0.5);
+  var s = 1.0;
+  if (bv.shape.x < 0.5) {
+    // A column: the top, then four sides.
+    let f = vid / 6u;
+    let q = vid % 6u;
+    let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
+    let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
+    let hw = 0.5 * w * (1.0 - GAP);
+    let u = (a * 2.0 - 1.0) * hw;
+    face = vec2<f32>(a, e);
+    if (f == 0u) {
+      local = vec3<f32>(u, 1.0, (e * 2.0 - 1.0) * hw);
+    } else if (f == 1u) {
+      local = vec3<f32>(hw, e, u);
+      n = vec3<f32>(1.0, 0.0, 0.0);
+    } else if (f == 2u) {
+      local = vec3<f32>(-hw, e, u);
+      n = vec3<f32>(-1.0, 0.0, 0.0);
+    } else if (f == 3u) {
+      local = vec3<f32>(u, e, hw);
+      n = vec3<f32>(0.0, 0.0, 1.0);
+    } else {
+      local = vec3<f32>(u, e, -hw);
+      n = vec3<f32>(0.0, 0.0, -1.0);
+    }
+    s = local.y;
+  } else {
+    // A peak: rings up a profile of (1 - s)^sharpness, its tip a point.
+    let per = 2u * (RINGS - 1u) + 1u;
+    let tri = vid / 3u;
+    let corner = vid % 3u;
+    let side = tri / per;
+    let r = tri % per;
+    var ring = 0u;
+    var around = side;
+    if (r < 2u * (RINGS - 1u)) {
+      let band = r / 2u;
+      if (r % 2u == 0u) {
+        ring = band + select(0u, 1u, corner == 2u);
+        around = side + select(0u, 1u, corner >= 1u);
+      } else {
+        ring = band + select(0u, 1u, corner >= 1u);
+        around = side + select(0u, 1u, corner == 1u);
+      }
+    } else {
+      ring = select(RINGS - 1u, RINGS, corner == 2u);
+      around = side + select(0u, 1u, corner == 1u);
+    }
+    s = ringS(ring);
+    let hw = 0.5 * w;
+    let sharp = max(0.2, bv.shape.z);
+    let theta = f32(around % SIDES) * (6.28318530718 / f32(SIDES));
+    let dir = vec2<f32>(cos(theta), sin(theta));
+    let rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    local = vec3<f32>(dir.x * rad, s, dir.y * rad);
+    if (ring < RINGS) {
+      let slope = hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0);
+      n = normalize(vec3<f32>(dir.x * h, slope, dir.y * h));
+    }
+  }
+  let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
+  out.pos = bv.viewProj * vec4<f32>(p, 1.0);
+  // Peaks colour up the ramp to their tip, as a hill of the density would; a column is its value all the way.
+  var tc = t;
+  if (bv.shape.x > 0.5) { tc = t * (0.25 + 0.75 * s); }
+  out.colour = vec4<f32>(rampColour(b.v, tc) * select(0.72 + 0.28 * s, 1.0, bv.shape.x > 0.5), alpha);
+  out.normal = n;
+  out.face = vec4<f32>(face, s, t);
+  return out;
+}
+
+@fragment
+fn fsBars(in : VOut) -> @location(0) vec4<f32> {
+  let n = normalize(in.normal);
+  let l = normalize(vec3<f32>(-0.35, 0.85, 0.4));
+  let lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
+  // The hottest glow: lit less by the light, more by themselves.
+  let glow = in.face.w * in.face.w * (0.35 + 0.65 * in.face.z);
+  var rgb = in.colour.rgb * mix(lit, 1.3, glow * 0.6);
+  if (bv.shape.x < 0.5) {
+    // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
+    let fw = fwidth(in.face.xy);
+    let d = min(in.face.xy, vec2<f32>(1.0) - in.face.xy) / max(fw, vec2<f32>(1e-6));
+    let line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
+    let far = select(1.0, 0.0, max(fw.x, fw.y) > 0.2);
+    rgb = rgb * (1.0 - 0.3 * line * far);
+  }
+  // Premultiplied, as the cloud's target is laid over the picture.
+  return vec4<f32>(rgb * in.colour.a, in.colour.a);
+}

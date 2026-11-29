@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { barLayout, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, peakVerts } from './worldBars';
+import { worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
+
+const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
+  nx,
+  ny,
+  nz,
+  cell: 1,
+  yEdges: Float32Array.from(edges ?? Array.from({ length: ny + 1 }, (_, i) => i)),
+});
+
+describe('bar layout', () => {
+  it('makes a bar the heat radius across, in whole field cells', () => {
+    const l = barLayout({ nx: 300, nz: 90, cell: 2 }, 6, BARS_MAX);
+    expect(l).toEqual({ k: 3, nx: 100, nz: 30, width: 6 });
+  });
+  it('widens the bars rather than hold more than the most', () => {
+    const l = barLayout({ nx: 4000, nz: 4000, cell: 1 }, 1, 65536);
+    expect(l.nx * l.nz).toBeLessThanOrEqual(65536);
+    expect(l.k).toBeGreaterThan(1);
+    expect(l.width).toBe(l.k);
+  });
+  it('stands the tallest bar a share of the map, times the height asked', () => {
+    expect(barTallest({ nx: 100, nz: 50, cell: 2 }, 1)).toBeCloseTo(24);
+    expect(barTallest({ nx: 100, nz: 50, cell: 2 }, 2)).toBeCloseTo(48);
+  });
+  it("counts the shapes' vertices", () => {
+    expect(barVerts('columns')).toBe(COLUMN_VERTS);
+    expect(peakVerts(8, 4)).toBe(8 * 7 * 3);
+    expect(barVerts('peaks', 6, 3)).toBe(6 * 5 * 3);
+  });
+});
+
+describe('the fold into bars', () => {
+  it('takes every cell under a bar once, its hottest layer, so every row counts', () => {
+    const g = grid(4, 3, 2);
+    const field = new Float32Array(4 * 3 * 2 * 4);
+    const put = (x: number, j: number, z: number, v: number) => (field[((z * 3 + j) * 4 + x) * 4] = v);
+    // A row spread up three layers by the fold (1, then 0.5 either side): counted at its own layer, not thrice.
+    put(1, 1, 0, 1);
+    put(1, 0, 0, 0.5);
+    put(1, 2, 0, 0.5);
+    put(2, 0, 1, 3);
+    const bars = collapseBars(field, g, { k: 2, nx: 2, nz: 1, width: 2 }, null, 10);
+    expect(bars).toHaveLength(2);
+    const [a, b] = bars;
+    // Bar 0 covers x 0..1, z 0..1: one cell of 1 among four.
+    expect(a.v[0]).toBeCloseTo(0.25);
+    expect(b.v[0]).toBeCloseTo(0.75);
+    const total = bars.reduce((s, x) => s + x.v[0] * 4, 0);
+    expect(total).toBeCloseTo(4);
+  });
+  it('stands a bar on the floor its heat is on, or on the ground when asked', () => {
+    // Two floors: layers 0..2 and 10..12 (a thick empty layer between); the heat on the upper floor.
+    const g = grid(1, 3, 1, [0, 2, 10, 12]);
+    const field = new Float32Array(3 * 4);
+    field[2 * 4] = 1;
+    const [up] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1 }, null, 0.5);
+    // Layer 2's centre (11), half a layer down at most half a spot (0.5): 10.5.
+    expect(up.base).toBeCloseTo(10.5);
+    const [flat] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1 }, -3, 0.5);
+    expect(flat.base).toBeCloseTo(-3);
+  });
+  it("keeps the difference's sign and leaves out bars with no heat", () => {
+    const g = grid(2, 1, 1);
+    const field = Float32Array.of(-2, 0, 0, 0, 0, 0, 0, 0);
+    const bars = collapseBars(field, g, { k: 1, nx: 2, nz: 1, width: 1 }, null, 1);
+    expect(bars).toHaveLength(1);
+    expect(bars[0].v[0]).toBe(-2);
+  });
+});
+
+describe('bars as a world heat kind', () => {
+  it('is drawn where the paint is, but never for the rate map', () => {
+    expect(worldHeatKind('bars', true, 'heat-difference', false, false, true)).toBe('bars');
+    expect(worldHeatKind('bars', true, 'heat-simple', false, true, true)).toBeNull();
+    expect(worldHeatKind('bars', true, 'team', false, false, true)).toBeNull();
+  });
+  it("shares the paint's grid, so switching between them keeps the field", () => {
+    const f = new WorldHeatFrames();
+    const input = (kind: 'surface' | 'bars'): WorldFrameInput => ({
+      kind,
+      projectDown: false,
+      dataset: {
+        id: 'd',
+        count: 8,
+        bounds: { minX: 0, maxX: 100, minY: 0, maxY: 10, minZ: 0, maxZ: 100 },
+        py: new Float32Array(8),
+      },
+      radius: 5,
+      kernel: { centre: 1, edge: 0, falloff: 1, smooth: false, curve: null },
+      kernelKey: 'k',
+      channels: 1,
+      stamp: false,
+      sig: 's',
+      windowKey: 'w',
+      rowLo: 0,
+      rowHi: 8,
+      growing: false,
+      now: 0,
+      weight: 1,
+      budgetBytes: 64 * 1024 * 1024,
+      limits: { maxBinding: 1 << 30, max3D: 2048 },
+      volume: { opacity: 1, band: null, slab: null },
+      bars: { style: 'peaks', height: 1, sharpness: 2, ground: null },
+    });
+    const a = f.frame(input('surface'), () => []);
+    expect(a.draw.bars).toBeNull();
+    const b = f.frame(input('bars'), () => []);
+    expect(b.draw.gridKey).toBe(a.draw.gridKey);
+    expect(b.draw.reset).toBe(false);
+    expect(b.draw.bars?.style).toBe('peaks');
+  });
+});

@@ -365,6 +365,11 @@ const HEAT_SETTINGS = [
   { name: 'paint, play cumulative', mode: 'heat-simple', heat: { display: 'surface' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60] },
   // The cloud is drawn beside the heat target, which then holds no heat: judged on its colour.
   { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL, cloud: true },
+  // Bars (render/worldBars.ts) are drawn beside the heat target too, as geometry standing in the world: their colour
+  // is judged for flicker; zooming shows them from another distance, so their colour is not held to the zoom check.
+  { name: 'bars, peaks', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'peaks' }, timeline: ALL, cloud: true },
+  { name: 'bars, columns, difference', textured: true, mode: 'heat-difference', heat: { display: 'bars', barStyle: 'columns' }, timeline: ALL, cloud: true },
+  { name: 'bars, play cumulative', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'columns' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60], cloud: true },
 ];
 
 async function applyHeat(page, cfg, extra = {}) {

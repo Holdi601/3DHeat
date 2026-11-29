@@ -131,6 +131,8 @@ import {
   worldLineWgsl,
   worldPointWgsl,
 } from '../webgpu/worldHeat';
+import { BAR_BYTES, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
+import { BAR_TALL, BARS_MAX, COLUMN_VERTS, peakVerts } from '../worldBars';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 
 /** The shaders, by file name. */
@@ -180,6 +182,8 @@ export function nativeShaders(): Record<string, string> {
     'world_paint.wgsl': WORLD_PAINT_WGSL,
     'world_march.wgsl': WORLD_MARCH_WGSL,
     'world_blit.wgsl': WORLD_BLIT_WGSL,
+    'world_bars_fold.wgsl': BARS_FOLD_WGSL,
+    'world_bars.wgsl': barsDrawWgsl(),
   };
 }
 
@@ -281,6 +285,13 @@ export function nativeConstants(): string {
   int('WORLD_FOLD_TAPS_PER_FRAME', FOLD_TAPS_PER_FRAME);
   int('WORLD_MARCH_STEPS', MARCH_STEPS);
   int('WORLD_VIEW_BYTES', WORLD_VIEW_BYTES);
+  int('BARS_MAX', BARS_MAX);
+  flt('BAR_TALL', BAR_TALL);
+  int('BARS_VIEW_BYTES', BARS_VIEW_BYTES);
+  int('BARS_FOLD_BYTES', BARS_FOLD_BYTES);
+  int('BAR_BYTES', BAR_BYTES);
+  int('BAR_COLUMN_VERTS', COLUMN_VERTS);
+  int('BAR_PEAK_VERTS', peakVerts());
   for (const [k, v] of Object.entries({ W_STAMP, W_TEAM, W_PROJECT, W_LINES, W_RATE })) int(`WORLD_${k}`, v);
   for (const [k, v] of Object.entries({ WORLD_RELEASE, WORLD_RESET, WORLD_FLAG_STAMP, WORLD_PUBLISH, WORLD_UNIFORM_Y, WORLD_PROJECT_DOWN, WORLD_NO_LEVEL, WORLD_SPRITES, WORLD_FLAG_RATE })) int(k, v);
   lines.push('');

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, Overlays, Packet, PlanEntry, Ranges, Spawns, Top, TracksFrame, WorldFold, WorldFrame, Zones};
+use heat3d_viewport::packet::{Contours, Glyphs, Overlays, Packet, PlanEntry, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones};
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -1236,6 +1236,40 @@ fn draws_world_heat_offscreen() {
         }
     }
     assert_eq!(*picture.lock().unwrap(), Some(true), "the cloud's picture read back");
+    // Bars (`world_bars`): the paint's grid folded into a list of bars on the GPU, drawn indirect over
+    // the picture; their meter read back. Peaks, then columns (the list kept), then laid on the ground.
+    let mut bars = world_packet();
+    let mut w = world(false, all, 5, 6, 1, 3, 2);
+    w.bars = Some(WorldBars { peaks: true, height: 1.0, sharpness: 2.5, ground: None });
+    bars.world = Some(w);
+    r.draw(&[bars.clone()], &view, (SIDE, SIDE), false);
+    for _ in 0..10 {
+        if !r.world_heat_folding() {
+            break;
+        }
+        r.draw(&[], &view, (SIDE, SIDE), false);
+    }
+    let mut shown = bars.clone();
+    {
+        let w = shown.world.as_mut().unwrap();
+        w.flags = 0;
+        w.plan.clear();
+        w.edges = None;
+        w.fold = None;
+    }
+    r.draw(&[shown.clone()], &view, (SIDE, SIDE), false);
+    assert!(r.world_heat.bars_shown, "the bars drawn");
+    let peaks = read_back(&r, &out);
+    let meter = read_heat_back(&mut r, &view, 4096);
+    let tall = meter.iter().filter(|v| **v > 0.0).count();
+    eprintln!("bars meter: {} values, {tall} with heat", meter.len());
+    assert!(tall > 10, "no bars folded: {tall} with heat");
+    for look in [WorldBars { peaks: false, height: 2.0, sharpness: 1.0, ground: None }, WorldBars { peaks: false, height: 1.0, sharpness: 1.0, ground: Some(0.4) }] {
+        shown.world.as_mut().unwrap().bars = Some(look);
+        r.draw(&[shown.clone()], &view, (SIDE, SIDE), false);
+    }
+    let columns = read_back(&r, &out);
+    eprintln!("bars: peaks against columns differ by {:.3}", mean_diff(&peaks, &columns));
     // Let go.
     let mut gone = world_packet();
     gone.world = Some(WorldFrame { release: true, ..Default::default() });

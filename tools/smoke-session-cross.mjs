@@ -20,7 +20,7 @@
  * (members follow, from their cache the second time, asked nothing), the tactics board (place
  * with a click, draw with a drag, move and erase someone else's figure, two at once, play,
  * Clear), the match replay (Match tab playing by itself, an event jump, following a unit and
- * the X), team heat and difference as Paint and Cloud, directional heat and the time window
+ * the X), team heat and difference as Paint, Cloud and Bars (their shape from another member), directional heat and the time window
  * (the same picture for the browsers, and different from the spots), the top and isometric
  * views with the cut under full sync, a finding of Insights and the caster's moment with its
  * subtitle; and in case A four more browser members (`--crowd N`, one browser, a context each)
@@ -1099,7 +1099,7 @@ async function heatKindChecks({ host, a, b, all }) {
     await setSlice(host, 'mode', mode);
     await patchSlice(host, 'heat', { display: 'sprites' });
     const spots = await samePicture(all, `${mode} spots`);
-    for (const display of ['surface', 'volume']) {
+    for (const display of ['surface', 'volume', 'bars']) {
       const by = who[i++ % 3];
       await setSlice(by, 'mode', mode);
       await patchSlice(by, 'heat', { display });
@@ -1113,6 +1113,15 @@ async function heatKindChecks({ host, a, b, all }) {
       }
       const shown = await samePicture(all, `${mode} ${display}`);
       check(`${mode} ${display}: drawn differently from the spots (the display took)`, differs(shown[0]), `${JSON.stringify(spots[0])} vs ${JSON.stringify(shown[0])}`);
+      if (display === 'bars') {
+        // The bars' shape and height from another member: everyone's bars the same.
+        const other = who[i % 3];
+        await patchSlice(other, 'heat', { barStyle: 'columns', barHeight: 1.6 });
+        await same(all, `${mode} bars as columns from ${other.label}`, (v) => slice(v, 'heat').then((h) => [h.barStyle, h.barHeight]));
+        await sleep(1500);
+        await samePicture(all, `${mode} columns`);
+        await patchSlice(other, 'heat', { barStyle: 'peaks', barHeight: 1 });
+      }
     }
   }
   await patchSlice(host, 'heat', { display: 'sprites' });
@@ -1463,7 +1472,7 @@ async function heatModeChecks({ host, a, b, all }) {
   await sleep(1500);
   const p = await pose(host);
   for (const v of [a, b]) await engineDo(v, (e, p) => e.setCameraPose(p.position, p.forward), p);
-  for (const display of ['sprites', 'surface', 'volume']) {
+  for (const display of ['sprites', 'surface', 'volume', 'bars']) {
     await patchSlice(host, 'heat', { display });
     await same(all, `heat shown as ${display} from ${host.label}`, (v) => slice(v, 'heat').then((h) => h.display));
     await sleep(3500);

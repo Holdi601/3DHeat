@@ -1,22 +1,23 @@
 ---
-title: Paint and cloud
+title: Paint, cloud and bars
 parent: Heat modes
 nav_order: 10
 ---
 
-# Paint and cloud
+# Paint, cloud and bars
 
-Spots float in front of the level. **Paint** colours the level itself, and **Cloud** fills the air with a coloured fog.
+Spots float in front of the level. **Paint** colours the level itself, **Cloud** fills the air with a coloured fog, and **Bars** stand on the level like a 3D bar chart.
 
-Under the mode bar, **Show the heat as** picks one of three ways to draw any heat mode:
+Under the mode bar, **Show the heat as** picks one of four ways to draw any heat mode:
 
 | Choice | What you see | Good for |
 |---|---|---|
 | **Spots** | Glowing spots floating where things happened (the classic [heat](heat.md)) | everything |
 | **Paint** | The ground, the walls and the roofs coloured by the heat around them, like spray paint | ground battles, buildings, maps with hills |
 | **Cloud** | A coloured 3D cloud you can fly around and cut open | aircraft, helicopters, anything in the air |
+| **Bars** | A bar or a peak on every patch of ground: the more happened there, the taller and brighter | seeing at a glance where the action was, from an angle |
 
-Every heat kind works with all three: plain heat, [difference](difference.md) (with its two-sided colours), [team heat](team-heat.md) (with the team colours), [line heat](line-heat.md) and [directional wedges](directional-heat.md). The [filters](filters.md), the [timeline](timeline.md) window, the [slice](slice.md), value weights and the colour scale with its lock work as they do for spots. The [rate map](difference.md) can be painted (its sums are laid into the grid like the heat), but not drawn as a cloud: there it stays spots. The [direction field](directional-heat.md)'s arrows are drawn over paint and cloud as over spots.
+Every heat kind works with all four: plain heat, [difference](difference.md) (with its two-sided colours), [team heat](team-heat.md) (with the team colours), [line heat](line-heat.md) and [directional wedges](directional-heat.md). The [filters](filters.md), the [timeline](timeline.md) window, the [slice](slice.md), value weights and the colour scale with its lock work as they do for spots. The [rate map](difference.md) can be painted (its sums are laid into the grid like the heat), but not drawn as a cloud or as bars (its colours are a share, not an amount): there it stays spots, and the panel says so. The [direction field](directional-heat.md)'s arrows are drawn over paint, cloud and bars as over spots.
 
 ## Paint
 
@@ -38,6 +39,21 @@ The heat becomes a 3D fog. Where it is thick and bright, things were there most 
 - **Only some heights** keeps the cloud between two heights: for example only low flying, or only above 3,000 m.
 - Turn on the [slice](slice.md) to cut the cloud open along a plane and look at its inside; move the slice to move the cut.
 
+## Bars
+
+Every patch of ground gets a bar standing on it. Its height and its colour both come from the heat there, through the same colour scale as the spots: the hottest bars are the tallest and glow brightest, and the faint end of the scale fades out as it does on the paint.
+
+- **Peaks** (the default) are smooth pointed peaks that colour up to their tip, like mountains of heat. **Peak sharpness** makes them anything from a cone (1) to a thin needle with a wide foot (6).
+- **Columns** are square bars with a thin line round each face, like a bar chart standing on the map.
+- **Bar height** stretches all of them: at 1 the tallest stands a tenth of the map's width.
+- A bar is as wide as the sprite radius under **Heat shape** (wider only where there would be more than 262,144 bars, 65,536 on WebGL2). It shows the heat averaged over its patch, so every row on the patch counts once.
+- A bar stands where its heat is: on the ground, or on the floor or roof the rows were on. **Stand all bars on the ground** stands every bar at the data's ground height and counts the rows above for the ground under them (as **Paint things in the air onto the ground below** does for the paint).
+- The [difference](difference.md): both sides' bars stand up, each in its side's colour from the difference scale. The other side's bars do not hang down: they would vanish into the ground and the floors under them.
+- [Team heat](team-heat.md): a bar takes the mix of the colours of the teams that were there, as the paint and the cloud do (the grid holds the mix, not each team apart).
+- Lines, directional wedges, the timeline window, playback, filters and value weights build the bars from the same grid as the paint.
+
+Bars use the paint's grid, so switching between Paint and Bars keeps what was built.
+
 ## How it works
 
 Spots are drawn on the screen and redrawn whenever the camera moves. Paint and Cloud are built once into a 3D grid fixed in the world ([`worldHeat.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/worldHeat.ts)):
@@ -46,11 +62,11 @@ Spots are drawn on the screen and redrawn whenever the camera moves. Paint and C
 2. **Layers by the data.** For Paint the layers follow where the rows are: thin where most rows are (the ground, each floor), thick where few are (the air). A row far above the ground then never reaches it, however high the aircraft fly. The Cloud's layers are even.
 3. **Size by memory.** Cells are a third of a sprite radius across where the GPU memory allows, and larger where it does not: the grid takes an eighth of the GPU budget, between 64 MB and 768 MB.
 4. **Built a slice at a time.** A frame adds up to 16 million rows (2 million for wedges and lines), and the new field replaces the old one only when it is complete, so a half-built field is never shown. A growing timeline window only adds its new rows; a moving window starts the next build when the current one is done.
-5. **Drawn.** Paint reads the grid at every visible surface into the heat buffer, where the colour scale, the auto-exposure and the legend treat it as any heat. Cloud marches a ray through the grid per heat pixel, colours each step by the heat colours and adds it up front to back; the densest value on each ray is what the auto-exposure meters.
+5. **Drawn.** Paint reads the grid at every visible surface into the heat buffer, where the colour scale, the auto-exposure and the legend treat it as any heat. Cloud marches a ray through the grid per heat pixel, colours each step by the heat colours and adds it up front to back; the densest value on each ray is what the auto-exposure meters. Bars ([`worldBars.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/worldBars.ts)): once a new field is shown, a pass on the GPU folds every column of the grid into a bar (the mean over its patch, each cell's hottest layer, and the height it stands at) and lists the bars with heat; every frame then draws the listed bars in one instanced draw whose count never leaves the GPU, each bar built in the vertex shader, depth-tested against the level. Every bar's value is what the auto-exposure meters, so the exposure does not depend on how tall the bars stand. WebGL2, with no compute and no indirect draw, folds with a fragment pass and runs every bar's vertices, dropping the empty ones.
 
 Until the first field is ready the spots stay on screen, and the paint or cloud then fades in over them in less than half a second. A grid of new settings (another radius, another level) is built while the old field stays shown.
 
-Because the grid does not depend on the camera, moving the camera never rebuilds it: under motion only the paint or the march runs. The colour scale does not change while zooming.
+Because the grid does not depend on the camera, moving the camera never rebuilds it: under motion only the paint, the march or the bars' draw runs. The colour scale does not change while zooming.
 
 WebGPU and WebGL2 both draw them. WebGL2 has no compute passes, so there every row stamps its own shape into the grid ([`webgl2/worldHeat.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/webgl2/worldHeat.ts)): the sprite shader is turned into one that draws, for each row, a square over the cells its spot (or wedge, or line segment) covers in each layer it reaches, into a flat texture that holds the grid's layers side by side. The same sums as on WebGPU come out, so the two look the same; the build takes fewer rows a frame. Only a graphics mode that cannot add up floating-point numbers shows the choices greyed out.
 
@@ -59,7 +75,7 @@ WebGPU and WebGL2 both draw them. WebGL2 has no compute passes, so there every r
 `node tools/probe-world-heat.mjs` (with a dev server on its port):
 
 - `--parity` lays flat synthetic rows on the ground and compares the painted field with the sprites' field from straight above, where both show the same thing.
-- `--shots` takes a picture of every heat kind as spots, paint and cloud.
+- `--shots` takes a picture of every heat kind as spots, paint, cloud and bars (`--bar-style columns` for columns).
 - `--perf` measures frame times while the camera orbits and zooms, and how long a build takes; `--list` takes a file of data files, `--game`/`--map` loads their level.
 
 Measured on an RTX 5080 at 1280×800 (WebGPU), every heat kind:

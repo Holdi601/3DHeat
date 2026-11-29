@@ -60,8 +60,9 @@ function heatOf(): Record<string, unknown> {
 }
 
 const HEAT_NULL = new Set(['weightBy']);
-/** How the heat is shown (`HeatDisplayBar.tsx`): spots, painted on the level, or a cloud. */
-const HEAT_DISPLAYS = ['sprites', 'surface', 'volume'];
+/** How the heat is shown (`HeatDisplayBar.tsx`): spots, painted on the level, a cloud, or bars (columns or peaks). */
+const HEAT_DISPLAYS = ['sprites', 'surface', 'volume', 'bars'];
+const BAR_STYLES = ['columns', 'peaks'];
 const LINE_NULL = new Set(['column', 'maxJump']);
 
 /** The replay's display settings shared: labels, cards, aids, the map, the overlay, the selected unit. */
@@ -253,6 +254,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         }) as Record<string, unknown>;
         // A choice the viewer does not know is not taken (a string is not yet one of the choices).
         if (!HEAT_DISPLAYS.includes(next.display as string)) next.display = cur.display;
+        if (!BAR_STYLES.includes(next.barStyle as string)) next.barStyle = cur.barStyle;
         useStore.getState().patchHeat(next as never);
       },
     },

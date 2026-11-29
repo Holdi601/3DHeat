@@ -669,7 +669,7 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
   // core's octree. 0 when there are none.
   const g = d.grid;
   w.open(SECTION.worldHeat);
-  w.word(d.kind === 'volume' ? 1 : 0);
+  w.word(d.kind === 'volume' ? 1 : d.kind === 'bars' ? 2 : 0);
   w.word(d.channels);
   w.word(
     (o.reset ? WORLD_RESET : 0) |
@@ -707,6 +707,12 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
     w.floats([b.scale, b.place.sx, b.place.sz, b.place.sv]);
     w.word(b.ids.length);
     for (const id of b.ids) w.words([Number(id & 0xffffffffn), Number(id >> 32n)]);
+  }
+  // The bars' look (render/worldBars.ts), after the bricks: shape (1 peaks), height, sharpness, 1 to stand on the
+  // ground and its height.
+  if (d.kind === 'bars') {
+    const l = d.bars;
+    w.floats([l?.style === 'columns' ? 0 : 1, l?.height ?? 1, l?.sharpness ?? 2.5, l && l.ground !== null ? 1 : 0, l?.ground ?? 0]);
   }
   w.close();
 }

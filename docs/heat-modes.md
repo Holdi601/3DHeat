@@ -30,7 +30,7 @@ The mode bar at the top of the Heatmap tab's sidebar picks how the [dataset](glo
 | **Figure overlay** | - | A figure (or box) per person, moving along the timeline: the replay. [Figure overlay](box-replay.md), [Match replay](match-replay.md) | a person column |
 | **Lines** | 4 | Line heat: a line from each sample of a person to their next, heat falling off sideways. [Line heat](line-heat.md) | a person and a time column |
 
-Under the bar, **Show the heat as** draws any of the heat modes as **Spots**, **Paint** (coloured onto the level's surfaces) or **Cloud** (a 3D fog for things in the air). See [Paint and cloud](surface-and-volume-heat.md).
+Under the bar, **Show the heat as** draws any of the heat modes as **Spots**, **Paint** (coloured onto the level's surfaces), **Cloud** (a 3D fog for things in the air) or **Bars** (peaks or columns standing on the level, taller where more happened). See [Paint, cloud and bars](surface-and-volume-heat.md).
 
 A mode the data cannot support is greyed out, and its tooltip gives the reason, for example *Unavailable - Difference mode needs two groups or a kept column to split on; this data has one group.* When a new dataset cannot support the current mode, the view falls back to **Heat**.
 

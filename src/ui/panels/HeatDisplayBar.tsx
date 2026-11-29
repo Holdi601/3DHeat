@@ -9,8 +9,8 @@ import { useTileHeat } from '../../render/heatTiles/tileHeat';
 import { useBrickCloud } from '../../render/heatBricks/cloud';
 
 /**
- * How the heat is shown, next to which heat: spots over the view, paint on the level, or a cloud in the air
- * (render/worldHeat.ts). Every heat kind works with each; the few settings each display has sit under it.
+ * How the heat is shown, next to which heat: spots over the view, paint on the level, a cloud in the air, or bars
+ * standing on the level (render/worldHeat.ts, render/worldBars.ts). Every heat kind works with each; the few settings each display has sit under it.
  */
 export function HeatDisplayBar() {
   useUnits();
@@ -30,6 +30,7 @@ export function HeatDisplayBar() {
     { value: 'sprites', label: t('heat.display.sprites'), title: t('heat.display.spritesTitle') },
     { value: 'surface', label: t('heat.display.surface'), title: off ?? t('heat.display.surfaceTitle'), disabled: !supported },
     { value: 'volume', label: t('heat.display.volume'), title: off ?? t('heat.display.volumeTitle'), disabled: !supported },
+    { value: 'bars', label: t('heat.display.bars'), title: off ?? t('heat.display.barsTitle'), disabled: !supported },
   ];
   const display = supported ? heat.display : 'sprites';
   const rate = heatMode === 'heat-difference' && heat.splitRate;
@@ -43,7 +44,7 @@ export function HeatDisplayBar() {
       </div>
       <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
       <div className="hint" style={{ marginTop: 4 }}>
-        {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : 'heat.display.spritesHint')}
+        {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : display === 'bars' ? 'heat.display.barsHint' : 'heat.display.spritesHint')}
       </div>
       {display === 'volume' && tilesAlone && (
         <div className="hint" style={{ marginTop: 4 }}>
@@ -54,6 +55,51 @@ export function HeatDisplayBar() {
               : bricks.building
                 ? t('heat.display.bricksBuilding', { pct: `${num(Math.round(bricks.fraction * 100))}%` })
                 : null}
+        </div>
+      )}
+      {display === 'bars' && tilesAlone && (
+        <div className="hint" style={{ marginTop: 4, color: 'var(--warm)' }}>
+          {t('heat.display.barsNeedRows')}
+        </div>
+      )}
+      {display === 'bars' && rate && (
+        <div className="hint" style={{ marginTop: 4, color: 'var(--warm)' }}>
+          {t('heat.display.barsRateNote')}
+        </div>
+      )}
+      {display === 'bars' && (
+        <div style={{ marginTop: 6 }}>
+          <Segmented
+            value={heat.barStyle}
+            options={[
+              { value: 'peaks', label: t('heat.display.barPeaks'), title: t('heat.display.barPeaksTitle') },
+              { value: 'columns', label: t('heat.display.barColumns'), title: t('heat.display.barColumnsTitle') },
+            ]}
+            onChange={(v) => patchHeat({ barStyle: v })}
+          />
+          <Slider
+            label={t('heat.display.barHeight')}
+            value={heat.barHeight}
+            min={0.1}
+            max={4}
+            step={0.05}
+            format={(v) => `×${num(v, 2)}`}
+            onChange={(v) => patchHeat({ barHeight: v })}
+          />
+          {heat.barStyle === 'peaks' && (
+            <Slider
+              label={t('heat.display.barSharpness')}
+              value={heat.barSharpness}
+              min={1}
+              max={6}
+              step={0.1}
+              format={(v) => num(v, 1)}
+              onChange={(v) => patchHeat({ barSharpness: v })}
+            />
+          )}
+          <Check label={t('heat.display.barsGround')} title={t('heat.display.barsGroundTitle')} checked={heat.projectDown} onChange={(v) => patchHeat({ projectDown: v })} />
+          {heatMode === 'heat-difference' && <div className="hint">{t('heat.display.barsDiffHint')}</div>}
+          {heatMode === 'heat-teams' && <div className="hint">{t('heat.display.barsTeamHint')}</div>}
         </div>
       )}
       {display === 'volume' && rate && (

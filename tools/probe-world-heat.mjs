@@ -1,5 +1,5 @@
 /**
- * Surface and volume heat (src/render/worldHeat.ts) against the sprites.
+ * Surface and volume heat (src/render/worldHeat.ts) and the bars (src/render/worldBars.ts) against the sprites.
  *
  *   node tools/probe-world-heat.mjs --shots [--port 5619] [--backend webgpu|webgl2]
  *       Screenshots of every heat kind (spots, wedges, lines, teams, difference) as sprites, painted and as a cloud,
@@ -35,7 +35,7 @@ async function open() {
   const browser = await chromium.launch({
     channel: 'chromium',
     headless: true,
-    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--js-flags=--max-old-space-size=16000'],
+    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--js-flags=--max-old-space-size=16000', '--renderer-process-limit=2', '--num-raster-threads=2'],
   });
   const page = await browser.newPage({ viewport: { width, height } });
   await page.routeWebSocket(/./, () => {});
@@ -86,14 +86,15 @@ async function load(page, rows, opts = {}) {
 
 /** Set a heat kind and display, wait until the world grid (if any) is published and the view settled. */
 async function show(page, kind, display) {
+  const barStyle = arg('bar-style', 'peaks');
   await page.evaluate(
-    async ({ kind, display }) => {
+    async ({ kind, display, barStyle }) => {
       const H = globalThis.__3dheat;
       const s = H.useStore.getState();
       const mode = kind === 'difference' || kind === 'rate' ? 'heat-difference' : kind === 'teams' ? 'heat-teams' : kind === 'lines' ? 'heat-lines' : 'heat-simple';
       s.setMode(mode);
       if (kind === 'lines') s.patchLines?.({ view: 'heat' });
-      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360, dirField: kind === 'arrows' ? 'arrows' : 'off', splitRate: kind === 'rate' });
+      s.patchHeat({ display, wedgeOpening: kind === 'wedges' ? 90 : 360, dirField: kind === 'arrows' ? 'arrows' : 'off', splitRate: kind === 'rate', barStyle });
       if (kind === 'rate') s.setTeamSplit([0, 1, 2, 3], [4, 5, 6, 7]);
       const live = globalThis.__3dheat_engine.live;
       const until = performance.now() + 60_000;
@@ -103,12 +104,12 @@ async function show(page, kind, display) {
       }
       await new Promise((r) => setTimeout(r, 600));
     },
-    { kind, display },
+    { kind, display, barStyle },
   );
 }
 
 const KINDS = ['spots', 'wedges', 'lines', 'teams', 'difference'];
-const DISPLAYS = ['sprites', 'surface', 'volume'];
+const DISPLAYS = ['sprites', 'surface', 'volume', 'bars'];
 
 /** Over the level (or the data), looking down at it, so the heat fills the view as it would for someone reading it. */
 async function reframe(page) {

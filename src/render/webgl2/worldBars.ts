@@ -1,0 +1,455 @@
+/**
+ * Bars on WebGL2 (render/worldBars.ts says what they are; webgpu/worldBars.ts is the reference).
+ *
+ * No compute, no indirect draw: the fold of the field shown into bars is a fragment pass over a target a texel a
+ * bar (the field's mean over the bar's footprint, and the meter's value and the height it stands at), run when a new
+ * field is shown. The draw runs every bar's vertices, instanced, and an empty bar drops its triangles outside the
+ * clip volume, so WebGL2 holds fewer bars (`BARS_MAX_GL`) and simpler peaks. The bars go into a colour target of the
+ * scene's size, depth-tested against the scene's depth (blitted in), laid over the picture where the cloud is.
+ */
+
+import type { FrameParams } from '../types';
+import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
+import { barLayout, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, type BarLayout } from '../worldBars';
+import type { UniformCache } from './glutil';
+import { COMPOSITE_FS } from './shaders';
+
+/** WebGL2 runs every bar's vertices: plainer peaks than WebGPU's. */
+export const GL_PEAK_SIDES = 6;
+export const GL_PEAK_RINGS = 3;
+const EDGE_VEC4S = 13;
+
+/** The fold of the field shown into bars: a texel a bar. */
+export const BARS_FOLD_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uField;
+uniform ivec4 uDims;   // field cells across x, layers, cells across z, the atlas's tiles across
+uniform ivec4 uBars;   // bars across x, bars across z, field cells a bar's side covers, 1 to stand on the ground
+uniform vec4  uYs;     // the ground's height (relative to the grid's bottom), the most a bar sinks, a layer's thickness, 1 when even
+uniform vec4  uEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
+layout(location = 0) out vec4 outBar;
+layout(location = 1) out vec4 outAt;
+
+float edge(int i) { return uYs.w > 0.5 ? float(i) * uYs.z : uEdges[i >> 2][i & 3]; }
+vec4 cellAt(int x, int j, int z) {
+  return texelFetch(uField, ivec2((j % uDims.w) * uDims.x + x, (j / uDims.w) * uDims.z + z), 0);
+}
+
+void main() {
+  ivec2 b = ivec2(gl_FragCoord.xy);
+  int k = uBars.z;
+  int x0 = b.x * k;
+  int z0 = b.y * k;
+  int x1 = min(x0 + k, uDims.x);
+  int z1 = min(z0 + k, uDims.z);
+  vec4 sum = vec4(0.0);
+  float n = 0.0;
+  float best = -1.0;
+  ivec3 at = ivec3(x0, 0, z0);
+  // Every cell under the bar, the hottest layer of each, as on WebGPU.
+  for (int z = z0; z < z1; z++) {
+    for (int x = x0; x < x1; x++) {
+      float m = 0.0;
+      int mj = 0;
+      vec4 mv = vec4(0.0);
+      for (int j = 0; j < uDims.y; j++) {
+        vec4 f = cellAt(x, j, z);
+        if (abs(f.r) > m) { m = abs(f.r); mj = j; mv = f; }
+      }
+      sum += mv;
+      n += 1.0;
+      if (m > best) { best = m; at = ivec3(x, mj, z); }
+    }
+  }
+  vec4 v = sum / max(n, 1.0);
+  float base = uYs.x;
+  if (uBars.w == 0 && abs(v.r) > 0.0) {
+    float ws = 0.0;
+    float ys = 0.0;
+    for (int j = max(0, at.y - 1); j <= min(uDims.y - 1, at.y + 1); j++) {
+      float a = abs(cellAt(at.x, j, at.z).r);
+      ws += a;
+      ys += a * 0.5 * (edge(j) + edge(j + 1));
+    }
+    base = ys / max(ws, 1e-20) - min(0.5 * (edge(at.y + 1) - edge(at.y)), uYs.y);
+  }
+  outBar = v;
+  outAt = vec4(v.r, base, 0.0, 0.0);
+}
+`;
+
+/** The Oklab conversion the composite colours team heat with, taken from its source so the two never differ. */
+const OKLAB_GLSL = (() => {
+  const a = COMPOSITE_FS.indexOf('vec3 oklabToSrgb(');
+  const b = COMPOSITE_FS.indexOf('\n}\n', a);
+  if (a < 0 || b < 0) throw new Error('bars shader: oklabToSrgb not found');
+  return COMPOSITE_FS.slice(a, b + 3);
+})();
+
+const BARS_HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+uniform mat4 uViewProj;  // world to clip, relative to the camera's origin
+uniform vec4 uOrigin;    // grid corner x, bottom y, corner z (origin-relative), a bar's width
+uniform vec4 uLook;      // 1 / frame gain, saturation, signed, response
+uniform vec4 uLook2;     // floor, team colours, team boost, how far the bars have risen
+uniform vec4 uShape;     // 1 peaks (0 columns), the tallest bar's height, sharpness, bars across x
+uniform sampler2D uBars;
+uniform sampler2D uAt;
+uniform sampler2D uLut;
+`;
+
+/** The bars: every bar's vertices, instanced; an empty bar's outside the clip volume. */
+export const BARS_VS =
+  BARS_HEAD +
+  OKLAB_GLSL +
+  `
+out vec4 vColour;
+out vec3 vNormal;
+out vec4 vFace;
+const int SIDES = ${GL_PEAK_SIDES};
+const int RINGS = ${GL_PEAK_RINGS};
+const float GAP = ${COLUMN_GAP};
+
+float rampT(float r) {
+  float h = r * uLook.x;
+  float k = abs(h) / max(uLook.y, 1e-6);
+  float t = k;
+  if (uLook.w > 1.5) t = log2(1.0 + k * 7.0) / 3.0; else if (uLook.w > 0.5) t = 1.0 - exp(-k);
+  t = clamp(t, 0.0, 1.0);
+  if (uLook2.x > 0.0 && k > 1e-4) t = mix(uLook2.x, 1.0, t);
+  return t;
+}
+vec3 rampColour(vec4 hv, float t) {
+  float row = (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25;
+  vec3 rgb = textureLod(uLut, vec2(t, row), 0.0).rgb;
+  if (uLook2.y > 0.5) {
+    float w = max(abs(hv.r), 1e-6);
+    vec2 ab = vec2(hv.g, hv.b) / w * max(0.0, uLook2.z);
+    rgb = oklabToSrgb(clamp(abs(hv.a) / w, 0.0, 1.0), ab.x, ab.y) * (0.45 + 0.55 * t);
+  }
+  return rgb;
+}
+float ringS(int b) { return b >= RINGS ? 1.0 : pow(float(b) / float(RINGS), 1.6); }
+
+void main() {
+  int nx = max(1, int(uShape.w));
+  ivec2 bc = ivec2(gl_InstanceID % nx, gl_InstanceID / nx);
+  vec4 hv = texelFetch(uBars, bc, 0);
+  float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
+  float t = rampT(hv.r);
+  float h = t * uShape.y * uLook2.w;
+  float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
+  vColour = vec4(0.0);
+  vNormal = vec3(0.0, 1.0, 0.0);
+  vFace = vec4(0.0);
+  if (!(h > 0.0) || !(abs(hv.r) > 0.0) || alpha < 0.01) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    return;
+  }
+  float w = uOrigin.w;
+  vec2 c = uOrigin.xz + (vec2(bc) + 0.5) * w;
+  vec3 local = vec3(0.0);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  vec2 face = vec2(0.5);
+  float s = 1.0;
+  int vid = gl_VertexID;
+  if (uShape.x < 0.5) {
+    int f = vid / 6;
+    int q = vid % 6;
+    float a = (q == 1 || q == 2 || q == 4) ? 1.0 : 0.0;
+    float e = (q == 2 || q == 4 || q == 5) ? 1.0 : 0.0;
+    float hw = 0.5 * w * (1.0 - GAP);
+    float u = (a * 2.0 - 1.0) * hw;
+    face = vec2(a, e);
+    if (f == 0) local = vec3(u, 1.0, (e * 2.0 - 1.0) * hw);
+    else if (f == 1) { local = vec3(hw, e, u); n = vec3(1.0, 0.0, 0.0); }
+    else if (f == 2) { local = vec3(-hw, e, u); n = vec3(-1.0, 0.0, 0.0); }
+    else if (f == 3) { local = vec3(u, e, hw); n = vec3(0.0, 0.0, 1.0); }
+    else { local = vec3(u, e, -hw); n = vec3(0.0, 0.0, -1.0); }
+    s = local.y;
+  } else {
+    int per = 2 * (RINGS - 1) + 1;
+    int tri = vid / 3;
+    int corner = vid % 3;
+    int side = tri / per;
+    int r = tri % per;
+    int ring;
+    int around;
+    if (r < 2 * (RINGS - 1)) {
+      int band = r / 2;
+      if (r % 2 == 0) {
+        ring = band + (corner == 2 ? 1 : 0);
+        around = side + (corner >= 1 ? 1 : 0);
+      } else {
+        ring = band + (corner >= 1 ? 1 : 0);
+        around = side + (corner == 1 ? 1 : 0);
+      }
+    } else {
+      ring = corner == 2 ? RINGS : RINGS - 1;
+      around = side + (corner == 1 ? 1 : 0);
+    }
+    s = ringS(ring);
+    float hw = 0.5 * w;
+    float sharp = max(0.2, uShape.z);
+    float theta = float(around % SIDES) * (6.28318530718 / float(SIDES));
+    vec2 dir = vec2(cos(theta), sin(theta));
+    float rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    local = vec3(dir.x * rad, s, dir.y * rad);
+    if (ring < RINGS) n = normalize(vec3(dir.x * h, hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0), dir.y * h));
+  }
+  vec3 p = vec3(c.x + local.x, foot + local.y * h, c.y + local.z);
+  gl_Position = uViewProj * vec4(p, 1.0);
+  float tc = uShape.x > 0.5 ? t * (0.25 + 0.75 * s) : t;
+  vColour = vec4(rampColour(hv, tc) * (uShape.x > 0.5 ? 1.0 : 0.72 + 0.28 * s), alpha);
+  vNormal = n;
+  vFace = vec4(face, s, t);
+}
+`;
+
+export const BARS_FS = `#version 300 es
+precision highp float;
+uniform vec4 uShape;
+in vec4 vColour;
+in vec3 vNormal;
+in vec4 vFace;
+layout(location = 0) out vec4 outColor;
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 l = normalize(vec3(-0.35, 0.85, 0.4));
+  float lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
+  float glow = vFace.w * vFace.w * (0.35 + 0.65 * vFace.z);
+  vec3 rgb = vColour.rgb * mix(lit, 1.3, glow * 0.6);
+  if (uShape.x < 0.5) {
+    vec2 fw = fwidth(vFace.xy);
+    vec2 d = min(vFace.xy, vec2(1.0) - vFace.xy) / max(fw, vec2(1e-6));
+    float line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
+    float far = max(fw.x, fw.y) > 0.2 ? 0.0 : 1.0;
+    rgb *= 1.0 - 0.3 * line * far;
+  }
+  outColor = vec4(rgb * vColour.a, vColour.a);
+}
+`;
+
+interface Prog {
+  prog: WebGLProgram;
+  u: UniformCache;
+}
+
+/** The depth targets' format (the scene's), so its depth can be blitted in. */
+export interface DepthFormat {
+  internalFormat: number;
+  format: number;
+  type: number;
+}
+
+export class GlBars {
+  private foldFbo: WebGLFramebuffer | null = null;
+  private barTex: WebGLTexture | null = null;
+  private atTex: WebGLTexture | null = null;
+  /** The bars' meter values (and heights) alone, for reading back (`readHeatField`). */
+  meterFbo: WebGLFramebuffer | null = null;
+  meterW = 0;
+  meterH = 0;
+  private colour: WebGLTexture | null = null;
+  private depth: WebGLTexture | null = null;
+  private fbo: WebGLFramebuffer | null = null;
+  private w = 0;
+  private h = 0;
+  private key = '';
+  private readonly edges = new Float32Array(EDGE_VEC4S * 4);
+  layout: BarLayout | null = null;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly vao: WebGLVertexArrayObject,
+    private readonly reverseZ: boolean,
+    private readonly depthFormat: DepthFormat,
+  ) {}
+
+  /** The bars' colour target, laid over the picture by the cloud's blit. */
+  get colourTex(): WebGLTexture | null {
+    return this.colour;
+  }
+
+  private tex(w: number, h: number, format: number, filter: number): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  private ensureFold(lay: BarLayout): boolean {
+    if (this.foldFbo && this.meterW === lay.nx && this.meterH === lay.nz) return true;
+    const gl = this.gl;
+    this.freeFold();
+    this.barTex = this.tex(lay.nx, lay.nz, gl.RGBA32F, gl.NEAREST);
+    this.atTex = this.tex(lay.nx, lay.nz, gl.RG32F, gl.NEAREST);
+    this.foldFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.foldFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.barTex, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.atTex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    this.meterFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.meterFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.atTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      this.freeFold();
+      return false;
+    }
+    this.meterW = lay.nx;
+    this.meterH = lay.nz;
+    this.key = '';
+    return true;
+  }
+
+  private ensureTarget(w: number, h: number): boolean {
+    if (this.fbo && this.w === w && this.h === h) return true;
+    const gl = this.gl;
+    this.freeTarget();
+    this.colour = this.tex(w, h, gl.RGBA16F, gl.LINEAR);
+    const f = this.depthFormat;
+    this.depth = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.depth);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, f.internalFormat, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colour, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      this.freeTarget();
+      return false;
+    }
+    this.w = w;
+    this.h = h;
+    return true;
+  }
+
+  /** This frame's bars into their target: folded again from the field shown when it is new, then drawn. */
+  render(
+    params: FrameParams,
+    d: WorldHeatDraw,
+    field: { tex: WebGLTexture; grid: WorldGrid; tx: number; id: number },
+    sceneFbo: WebGLFramebuffer,
+    lut: WebGLTexture,
+    width: number,
+    height: number,
+    fold: Prog,
+    draw: Prog,
+  ): boolean {
+    const gl = this.gl;
+    const g = field.grid;
+    const lay = barLayout(g, d.radius, BARS_MAX_GL);
+    this.layout = lay;
+    if (!this.ensureFold(lay) || !this.ensureTarget(width, height)) return false;
+    const ground = d.bars?.ground ?? null;
+    const key = [field.id, lay.k, lay.nx, lay.nz, ground ?? '', d.radius].join('|');
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.colorMask(true, true, true, true);
+    gl.bindVertexArray(this.vao);
+    if (key !== this.key) {
+      this.key = key;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.foldFbo);
+      gl.viewport(0, 0, lay.nx, lay.nz);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(fold.prog);
+      const u = fold.u;
+      const dims = u.loc('uDims');
+      if (dims) gl.uniform4i(dims, g.nx, g.ny, g.nz, field.tx);
+      const bars = u.loc('uBars');
+      if (bars) gl.uniform4i(bars, lay.nx, lay.nz, lay.k, ground !== null ? 1 : 0);
+      const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
+      u.f4('uYs', ground !== null ? ground - g.yEdges[0] : 0, d.radius * 0.5, thick, g.uniformY ? 1 : 0);
+      this.edges.fill(0);
+      if (!g.uniformY) for (let i = 0; i <= g.ny && i < this.edges.length; i++) this.edges[i] = g.yEdges[i] - g.yEdges[0];
+      const e = u.loc('uEdges[0]') ?? u.loc('uEdges');
+      if (e) gl.uniform4fv(e, this.edges);
+      u.i1('uField', 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, field.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    // The scene's depth, so the level hides the bars behind it.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneFbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fbo);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.depthFunc(this.reverseZ ? gl.GEQUAL : gl.LEQUAL);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(draw.prog);
+    const u = draw.u;
+    const o = params.origin;
+    u.mat4('uViewProj', params.viewProjRel);
+    u.f4('uOrigin', g.minX - o[0], g.yEdges[0] - o[1], g.minZ - o[2], lay.width);
+    const h = params.heat;
+    u.f4('uLook', 1 / Math.max(1e-9, params.heatGain), h.saturation, params.mode === 'heat-difference' || h.signed ? 1 : 0, h.response);
+    u.f4('uLook2', h.floor, h.teamColors ? 1 : 0, h.teamBoost, d.sprites ? Math.max(0, Math.min(1, d.fade ?? 1)) : 1);
+    const style = d.bars?.style ?? 'peaks';
+    u.f4('uShape', style === 'peaks' ? 1 : 0, barTallest(g, d.bars?.height ?? 1), d.bars?.sharpness ?? 2.5, lay.nx);
+    u.i1('uBars', 0);
+    u.i1('uAt', 1);
+    u.i1('uLut', 2);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.barTex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.atTex);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, lut);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, barVerts(style, GL_PEAK_SIDES, GL_PEAK_RINGS), lay.nx * lay.nz);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    return true;
+  }
+
+  private freeFold(): void {
+    const gl = this.gl;
+    if (this.barTex) gl.deleteTexture(this.barTex);
+    if (this.atTex) gl.deleteTexture(this.atTex);
+    if (this.foldFbo) gl.deleteFramebuffer(this.foldFbo);
+    if (this.meterFbo) gl.deleteFramebuffer(this.meterFbo);
+    this.barTex = this.atTex = null;
+    this.foldFbo = this.meterFbo = null;
+    this.meterW = this.meterH = 0;
+    this.key = '';
+  }
+
+  private freeTarget(): void {
+    const gl = this.gl;
+    if (this.colour) gl.deleteTexture(this.colour);
+    if (this.depth) gl.deleteTexture(this.depth);
+    if (this.fbo) gl.deleteFramebuffer(this.fbo);
+    this.colour = this.depth = null;
+    this.fbo = null;
+    this.w = this.h = 0;
+  }
+
+  /** A new field must be folded again (the one listed is gone). */
+  forget(): void {
+    this.key = '';
+  }
+
+  dispose(): void {
+    this.freeFold();
+    this.freeTarget();
+  }
+}
