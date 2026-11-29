@@ -6,6 +6,7 @@
  * layout (xyz, rgba), like the race scene's.
  */
 
+import { applyLive } from './live';
 import { VertexBuffer, type Rgb } from '../race/geometry';
 import { CATALOG } from '../figures/catalog';
 import { packFigurePending } from '../figures/figurepack';
@@ -144,6 +145,8 @@ export class BoardScene {
     }
     // Figures where they are at this moment: here on the CPU, or (`instanced`) by the GPU from `figures`.
     const poses = posesAt(plan, view.step, view.u);
+    // Figures another member is dragging: where they are going, before the document has them (live.ts).
+    applyLive(poses, view.step);
     for (const f of plan.figures) {
       const p = poses.get(f.id);
       const t = templateOf(f.kind);
@@ -244,6 +247,8 @@ export class BoardScene {
       out.add(meshOf(t), poseFrame({ x: p.x - ox, y: p.y - oy, z: p.z - oz, yaw: figureHeading(p.yaw), pitch: p.pitch, roll: p.roll }), scale, col, alpha, turret, gun);
     };
     const poses = posesAt(plan, view.step, view.u);
+    // Figures another member is dragging: where they are going, before the document has them (live.ts).
+    applyLive(poses, view.step);
     for (const f of plan.figures) {
       const p = poses.get(f.id);
       if (!p) continue;

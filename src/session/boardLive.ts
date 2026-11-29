@@ -1,0 +1,93 @@
+/**
+ * The tactics board's figures while this viewer drags them, for the others to watch move: a few frames a
+ * second over the view relay (as `clock` messages of their own key, `k: 'live'`; passed on, never kept), not
+ * into the board's document, which gets the place they are let go at, once (`docs.ts`, `holding`). The others
+ * show them eased between frames (`tactics/live.ts`).
+ */
+
+import { usePlanStore } from '../state/planStore';
+import { posesAt } from '../tactics/plan';
+import { endLive, noteLive } from '../tactics/live';
+
+/** A drag's frames at most this often, ms (the relay takes ten messages a second from a member, all kinds). */
+const EVERY_MS = 200;
+/** Figures in one frame at most (a selection of hundreds is sent as its first ones). */
+const MAX_ITEMS = 64;
+
+let lastSent = 0;
+let lastJson = '';
+let dragging = false;
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The figures of the drag under way, for its last frame. */
+let lastIds: string[] = [];
+
+/** Where these figures are now, as a frame carries them. */
+function frameOf(ids: string[]): { s: number; f: (string | number)[][] } {
+  const s = usePlanStore.getState();
+  const poses = posesAt(s.plan, s.step, 0);
+  const f = ids.flatMap((id) => {
+    const p = poses.get(id);
+    return p ? [[id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw)]] : [];
+  });
+  return { s: s.step, f };
+}
+
+/** Called ten times a second: the frame of a drag going on, and its end (with where they were let go). */
+export function boardLiveTick(now: number, send: (json: string) => void): void {
+  const s = usePlanStore.getState();
+  if (s.dragBase) {
+    if (now - lastSent < EVERY_MS) return;
+    const ids = [...new Set(s.selection.map((r) => r.split('#')[0]))].filter((id) => s.plan.figures.some((f) => f.id === id)).slice(0, MAX_ITEMS);
+    if (!ids.length) return;
+    const json = JSON.stringify({ k: 'live', b: frameOf(ids) });
+    if (json === lastJson) return;
+    lastJson = json;
+    lastSent = now;
+    lastIds = ids;
+    dragging = true;
+    send(json);
+  } else if (dragging) {
+    dragging = false;
+    lastJson = '';
+    // The last frame of the drag is where they were let go (a cancelled drag: where they went back to).
+    send(JSON.stringify({ k: 'live', b: { ...frameOf(lastIds), e: 1 } }));
+    lastIds = [];
+  }
+}
+
+const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e9;
+
+/** The figures each member is dragging now, by member id: its drag's end lets go of these alone. */
+const byMember = new Map<number, string[]>();
+
+/** A view message from member `from` that is a drag's frame: shown, and true; anything else: false (it goes to the view sync). */
+export function receiveBoardLive(from: number, json: string, now = performance.now()): boolean {
+  if (!json.startsWith('{"k":"live"')) return false;
+  let m: { b?: unknown };
+  try {
+    m = JSON.parse(json) as { b?: unknown };
+  } catch {
+    return true;
+  }
+  const b = m.b as { s?: unknown; f?: unknown } | null | undefined;
+  if (b === null || b === undefined) {
+    endLive(byMember.get(from) ?? [], now);
+    byMember.delete(from);
+    return true;
+  }
+  if (!num(b.s) || !Array.isArray(b.f)) return true;
+  const items = b.f
+    .slice(0, MAX_ITEMS)
+    .filter((x): x is [string, number, number, number, number] => Array.isArray(x) && x.length === 5 && typeof x[0] === 'string' && x[0].length <= 64 && x.slice(1).every(num))
+    .map(([id, x, y, z, yaw]) => ({ id, x, y, z, yaw }));
+  byMember.set(from, [...new Set([...(byMember.get(from) ?? []), ...items.map((i) => i.id)])]);
+  noteLive(Math.round(b.s), items, now);
+  // The drag's end: where they were let go is its last frame; shown there until the document has them there too.
+  if ((b as { e?: unknown }).e === 1) {
+    endLive(byMember.get(from) ?? [], now);
+    byMember.delete(from);
+  }
+  return true;
+}

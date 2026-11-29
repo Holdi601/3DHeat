@@ -22,6 +22,8 @@ import { Icon } from '../shell/Icon';
 import { usePlanStore } from '../../state/planStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useInsightHighlight } from '../../insights/highlight';
+import { applyLive, liveBoardActive } from '../../tactics/live';
+import { posesAt } from '../../tactics/plan';
 import { useCinema } from '../insights/cinemaStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { toast } from '../shell/kit';
@@ -92,6 +94,15 @@ function makePeer(svg: SVGSVGElement, color: string): PeerEls {
   return { g, frustum, dot, label, ray, ring, stalk, tip, cursorLabel };
 }
 
+/** A board figure where this viewer draws it now (a drag elsewhere included): for the smoke test (tools/smoke-session-cross.mjs). */
+function boardShown(id: string): { x: number; y: number; z: number } | null {
+  const s = usePlanStore.getState();
+  const poses = posesAt(s.plan, s.step, 0);
+  applyLive(poses, s.step);
+  const p = poses.get(id);
+  return p ? { x: p.x, y: p.y, z: p.z } : null;
+}
+
 /** A pointer left still this long fades out, ms. */
 const POINTER_STILL_MS = 5000;
 /** Another member's camera this close to this viewer's is not drawn; it fades in over twice this, metres. */
@@ -108,6 +119,8 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
   const [here, setHere] = useState('');
   const hereRef = useRef('');
   useAnimationFrame(() => {
+    // A figure another member drags on the tactics board glides: the board is drawn every frame meanwhile.
+    if (liveBoardActive()) engine.invalidate(1);
     const root = svg.current;
     if (!root) return;
     const sig = cameraSig(engine);
@@ -719,7 +732,7 @@ export function SessionLayer() {
     registerRoomDoc();
     // For the multi-client smoke test (tools/smoke-session.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
-    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, shownPose, shownCursor, eraseMine, eraseAll, isMine, browserKey });
+    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, shownPose, shownCursor, boardShown, eraseMine, eraseAll, isMine, browserKey });
     const i = urlIntent();
     if (i.host) {
       let name = 'Host';

@@ -4,6 +4,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { CATALOG } from '../../figures/catalog';
 import { posesAt, shown as shownOn, type PlanNote } from '../../tactics/plan';
+import { applyLive } from '../../tactics/live';
 import { noteShown, templateOf } from '../../tactics/scene';
 import { useStore } from '../../state/store';
 import { RIOT_NOTICE } from '../../tactics/valorantMaps';
@@ -47,6 +48,7 @@ export function BoardLabels() {
     const at = momentOf(s, engine.boardPlayTime);
     const time = s.playing || s.scrub !== null ? at.time : null;
     const poses = posesAt(s.plan, at.step, at.u);
+    applyLive(poses, at.step);
     const scale = Math.max(0.05, s.plan.figureScale);
     // Every place first, then every write: a read of the layout between writes would lay the page out each time.
     const w = engine.canvas.clientWidth;

@@ -524,6 +524,8 @@ export class SharedSync {
 
   private flush(s: DocSync): void {
     if (!s.doc) return;
+    // A drag under way: its places go to the others apart from the document (`boardLive.ts`), the end of it here.
+    if (s.doc.holding?.()) return;
     const cur = this.read(s);
     if (cur === s.base && !s.fixes?.length) return;
     const ops = [...(cur === s.base ? [] : this.withSplices(s, diffDocs(s.base, cur, s.doc.colls))), ...(s.fixes ?? [])];

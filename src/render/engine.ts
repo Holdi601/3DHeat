@@ -3729,7 +3729,10 @@ export class Engine {
     // way round. Meter again when the kind of heat changes, in the heat mode it
     // changed to: box replay draws no heat, and metering there would leave the
     // next heat mode with a saturation for nothing.
-    const heatKind = raceTab || s.mode === 'team' ? null : s.mode === 'heat-lines' ? `lines|${this.linesKey}` : 'points';
+    // The mode (heat, difference, team heat count differently) and the display (spots, paint, cloud) are part of
+    // the kind: kept from another, the scale was that one's, and two viewers who switched at different moments of
+    // their metering saw one picture on two scales.
+    const heatKind = raceTab || s.mode === 'team' ? null : s.mode === 'heat-lines' ? `lines|${this.linesKey}` : `points|${s.mode}|${s.heat.display}`;
     if (heatKind !== null && heatKind !== this.meteredKind) {
       if (this.meteredKind !== null && this.dataset) this.meterSoon();
       this.meteredKind = heatKind;

@@ -1001,6 +1001,62 @@ async function tacticsChecks({ host, a, b, all }) {
   const where = (v) => S(v, (id) => { const f = window.__heat3dSession.plan.getState().plan.figures.find((x) => x.id === id); const k = f && (f.keys[0] ?? Object.values(f.keys)[0]); return k ? `${Math.round(k.x)},${Math.round(k.z)}` : null; }, hostFig);
   await same(all, `a figure moved by ${a.label}`, where);
   check('the moved figure stands where it was put, for everyone', (await where(host)) === '77,-33', await where(host));
+  // The host drags it (60 frames a second for two seconds, 30 m): the others watch it glide, the document gets
+  // only where it is let go.
+  const watchers = all.filter((v) => v !== host);
+  const drag = S(host, async (id) => {
+    const s = window.__heat3dSession.plan.getState();
+    s.setTool('select');
+    s.select(id);
+    s.beginDrag();
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    for (let i = 1; i <= 120; i++) {
+      window.__heat3dSession.plan.getState().dragPreview({ kind: 'move', d: { x: i * 0.25, y: 0, z: 0 } });
+      await frame();
+    }
+    window.__heat3dSession.plan.getState().endDrag();
+  }, hostFig);
+  const seen = await Promise.all(watchers.map((v) => S(v, (id) => new Promise((res) => {
+    const pts = [];
+    const docAt = [];
+    const t0 = performance.now();
+    const docX = () => {
+      const f = window.__heat3dSession.plan.getState().plan.figures.find((x) => x.id === id);
+      const k = f && (f.keys[0] ?? Object.values(f.keys)[0]);
+      return k ? k.x : null;
+    };
+    const step = () => {
+      const t = performance.now();
+      const p = window.__heat3dSession.boardShown(id);
+      if (p) pts.push([p.x, p.y, p.z, t]);
+      if (t - t0 > 900 && !docAt.length) docAt.push(docX());
+      if (t - t0 < 2400) requestAnimationFrame(step);
+      else res({ pts, mid: docAt[0] ?? null });
+    };
+    requestAnimationFrame(step);
+  }), hostFig)));
+  await drag;
+  for (const [k, v] of watchers.entries()) {
+    const pts = seen[k].pts;
+    // The frames while it moves (from the first that moved to the last that did).
+    const moved = pts.map((p, i) => (i && Math.hypot(p[0] - pts[i - 1][0], p[2] - pts[i - 1][2]) > 1e-4 ? i : -1)).filter((i) => i >= 0);
+    // (Up to a metre before where it ends: it eases in there, slowing down by design.)
+    const end = pts.at(-1) ?? [0, 0, 0];
+    const span = (moved.length ? pts.slice(Math.max(0, moved[0] - 1), moved.at(-1) + 1) : []).filter((p) => Math.hypot(p[0] - end[0], p[2] - end[2]) > 1);
+    const steps = [];
+    for (let i = 1; i < span.length; i++) steps.push(Math.hypot(span[i][0] - span[i - 1][0], span[i][2] - span[i - 1][2]) / Math.max(1, span[i][3] - span[i - 1][3]));
+    const mean = steps.reduce((a, b) => a + b, 0) / Math.max(1, steps.length);
+    const stalls = steps.filter((x) => x < mean * 0.1).length / Math.max(1, steps.length);
+    let back = 0;
+    for (let i = 2; i < span.length; i++) if ((span[i][0] - span[i - 1][0]) * (span[i - 1][0] - span[i - 2][0]) < 0) back++;
+    const turns = back / Math.max(1, span.length - 2);
+    const stat = { frames: steps.length, mean: +(mean * 1000).toFixed(2), max: +(Math.max(0, ...steps) * 1000).toFixed(2), stalls: +stalls.toFixed(3), turns: +turns.toFixed(3) };
+    check(`${v.label} watches ${host.label}'s drag glide (no hops, no shaking)`, steps.length > 30 && stalls < 0.2 && turns < 0.05, JSON.stringify(stat));
+    check(`${v.label}'s board document gets no in-between places of the drag`, seen[k].mid !== null && Math.abs(seen[k].mid - 77) < 0.01, String(seen[k].mid));
+  }
+  const final = (v) => S(v, (id) => window.__heat3dSession.boardShown(id)?.x.toFixed(1) ?? null, hostFig);
+  await same(all, `where ${host.label} let the dragged figure go`, (v) => where(v));
+  check('it is shown where it was let go, for everyone', (await Promise.all(all.map(final))).every((x) => x === '107.0'), JSON.stringify(await Promise.all(all.map(final))));
   // Two place at once: both kept.
   const n0 = await nFig(host);
   await Promise.all([host, b].map((v, i) => S(v, (i) => {
@@ -1162,6 +1218,12 @@ async function replayChecks({ host, a, b, all }) {
     for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false, camera });
     await sleep(1500);
     for (const v of all.filter((x) => x !== host)) {
+      // Once its camera has come to follow the unit (the start of a follow flies there: a move, not a shake).
+      await until(v, (id) => {
+        const c = window.__heat3dSession.client.engine.cameraPose().position;
+        const p = window.__heat3dSession.shownPose(id)?.position;
+        return !!p && Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < 5;
+      }, host.me, 10_000);
       const m = await motionOf(v, host.me);
       for (const [what, s] of [[`${host.label}'s camera shown`, m.peer], [`its own camera${camera ? ' (moving with the host)' : ''}`, m.cam], ['the playback', m.play]]) {
         check(`${v.label}: ${what} moves smoothly while both follow the moving unit${camera ? ', full sync' : ''}`, s.smooth, JSON.stringify(s));
@@ -1606,11 +1668,14 @@ async function sections(roles) {
   if (only === 'plantiming') return planTiming(roles);
   if (only === 'appleak') return appLeak(roles);
   if (only === 'casterfreeze') return casterChecks(roles);
-  for (const [name, run] of SECTIONS) {
-    if (only && !only.split(',').includes(name)) continue;
-    memStep = name;
-    await run(roles);
-    await mem(name);
+  // `--repeat N`: the sections over again in the same session (a check that fails now and then).
+  for (let r = 0; r < Number(arg('repeat', 1)); r++) {
+    for (const [name, run] of SECTIONS) {
+      if (only && !only.split(',').includes(name)) continue;
+      memStep = name;
+      await run(roles);
+      await mem(name);
+    }
   }
 }
 

@@ -40,6 +40,7 @@ import { identity, signChallenge } from './identity';
 import { readDocState, SharedSync, type DocState, type OutBatch } from './shared';
 import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type SessionRole, type SessionState } from './store';
 import { ViewSync } from './viewSync';
+import { boardLiveTick, receiveBoardLive } from './boardLive';
 import { appSlices } from './viewSlices';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
@@ -439,6 +440,8 @@ class SessionClient {
       }
     }
     this.view.tick();
+    // Figures this viewer drags on the tactics board: the others watch them move.
+    boardLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();
@@ -653,6 +656,8 @@ class SessionClient {
           st.patch({ syncAsks: [...st.syncAsks.filter((a) => a.from !== v.from).slice(-3), { id: ++this.askSeq, from: v.from, fromName: name, json: v.json, at }] });
           break;
         }
+        // A figure dragged on the tactics board, as it moves (not a view change).
+        if (kind === 'clock' && receiveBoardLive(v.from, v.json)) break;
         this.view.receive(v.from, kind, v.json, at);
         break;
       }

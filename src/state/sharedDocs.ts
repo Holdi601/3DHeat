@@ -53,6 +53,11 @@ export interface SharedDoc {
   text?: Readonly<Record<string, readonly string[]>>;
   /** Which entities are private, when that is not each one's own `private` (a private dashboard's pages and tiles). */
   privacy?: (state: object) => (coll: string, e: Record<string, unknown>) => boolean;
+  /**
+   * Whether the viewer's edits are held back for now (a drag under way: its in-between places are not edits,
+   * the place it ends at is one). Sent when it ends, as one change from before it.
+   */
+  holding?: () => boolean;
 }
 
 const docs = new Map<string, SharedDoc>();

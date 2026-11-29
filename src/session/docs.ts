@@ -67,6 +67,8 @@ export function registerBuiltInDocs(): void {
       return emptyPlan(p.id, p.teams);
     },
     hasContent: (state) => hasContent(state as Plan),
+    // Figures being dragged: the place they are let go at is the edit (the others watch the drag in `boardLive.ts`).
+    holding: () => usePlanStore.getState().dragBase !== null,
   });
   registerSharedDoc({
     key: 'marks',

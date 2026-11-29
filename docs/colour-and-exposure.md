@@ -40,7 +40,7 @@ When nothing is lit, the automatic run leaves the saturation alone; the button f
 
 ### Follow the view
 
-**Follow the view** (Heat shape section, default on) meters again each time the camera comes to rest, so a region you fly into uses the whole colour ramp instead of the scale metered for the whole map. Small changes are ignored and the scale glides rather than jumps. It runs in the four heat modes, not in the figure overlay.
+**Follow the view** (Heat shape section, default on) meters again each time the camera comes to rest, so a region you fly into uses the whole colour ramp instead of the scale metered for the whole map. Small changes are ignored and the scale glides rather than jumps. It runs in the four heat modes, not in the figure overlay. Switching the heat mode (heat, difference, team heat, lines) or how the heat is shown (spots, paint, cloud, bars) meters it again too: each counts and shows differently, and a scale kept from the other one was off.
 
 Untick it to keep the scale while the camera moves. Dragging **Saturation point** by hand does that too. To keep it through filters and loads as well, use **Lock the scale** (below).
 
