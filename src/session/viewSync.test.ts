@@ -133,6 +133,24 @@ describe('view sync', () => {
     expect(modes.size).toBe(1);
   });
 
+  it("a change right after someone else's of the same slice is not lost (a busy page ticks late)", () => {
+    // Whenever the second member changes it after the first's arrived (inside the ticks the
+    // stores settle in, or after), everyone ends at the same value: nobody keeps one alone.
+    for (let ticks = 0; ticks <= 6; ticks++) {
+      const w = world(3);
+      w.peers.forEach((p) => (p.sync.askHost = false));
+      w.step(300);
+      w.peers[0].state.mode = 'b';
+      // Until the second member has it.
+      for (let i = 0; i < 20 && w.peers[1].state.mode !== 'b'; i++) w.step(100);
+      w.step(100 * ticks);
+      w.peers[1].state.mode = 'c';
+      w.step(1500);
+      const modes = w.peers.map((p) => p.state.mode);
+      expect(new Set(modes).size, `changed ${ticks} ticks later: ${modes.join(',')}`).toBe(1);
+    }
+  });
+
   it('playback starts at the same moment for everyone, and drift is caught up', () => {
     const w = world(3);
     w.peers.forEach((p) => (p.sync.askHost = false));

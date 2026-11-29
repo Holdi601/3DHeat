@@ -138,6 +138,13 @@ export class ViewSync {
   private quietUntil = 0;
   /** The slices just set from someone: their changes are the stores settling, until then. */
   private keyQuiet = new Map<string, number>();
+  /**
+   * Slices set from someone else, with the reading they were set to: a change of one of them in
+   * the ticks its stores settle in is held back, not lost - once they have settled, a reading
+   * that is not the one set is this viewer's own and goes out (a busy page ticks late, and a
+   * person may change it again inside those ticks).
+   */
+  private putJson = new Map<string, string>();
   private tickNo = 0;
   private lastSend = -Infinity;
   private dirty = new Set<string>();
@@ -186,6 +193,10 @@ export class ViewSync {
       }
       if (s.clock) changed = this.clockJumped(s, now) || changed;
       this.last.set(s.key, { deps, json });
+      if (!quiet && this.putJson.has(s.key)) {
+        if (json !== this.putJson.get(s.key)) changed = true;
+        this.putJson.delete(s.key);
+      }
       // Out of sync, a change is this viewer's alone: no version, so it never outranks the session's later.
       if (changed && (quiet || (!this.enabled && !this.watchers.size))) this.note(`kept ${s.key}${quiet ? ' (quiet)' : ' (out of sync)'}`);
       if (!changed || quiet || (!this.enabled && !this.watchers.size)) continue;
@@ -207,6 +218,7 @@ export class ViewSync {
         }
       }
       this.rebase(Object.keys(again.values));
+      for (const k of Object.keys(again.values)) if (this.putJson.has(k)) this.putJson.set(k, this.last.get(k)?.json ?? '');
     }
     if (this.dirty.size && now - this.lastSend >= SEND_EVERY) {
       const keys = [...this.dirty];
@@ -414,6 +426,7 @@ export class ViewSync {
       }
     }
     this.rebase(keys);
+    if (this.peek === null) for (const k of keys) if (!slices.find((x) => x.key === k)?.clock) this.putJson.set(k, this.last.get(k)?.json ?? '');
     this.onChange({ applied: { from, keys } });
   }
 
@@ -509,6 +522,7 @@ export class ViewSync {
 
   private restore(h: Saved): void {
     this.quietUntil = this.env.now() + QUIET_MS;
+    this.putJson.clear();
     for (const s of this.env.slices()) {
       if (!(s.key in h.values)) continue;
       try {
