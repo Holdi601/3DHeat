@@ -400,6 +400,8 @@ useDash.subscribe((s, p) => {
 registerSharedDoc({
   key: DASH_DOC,
   colls: COLLS,
+  // Names, titles and a text tile's words merge as notes do (`textMerge.ts`): typing at once keeps both.
+  text: { dashboards: ['name'], pages: ['name'], tiles: ['title', 'text'] },
   get: () => {
     const s = useDash.getState();
     return { dashboards: s.dashboards, pages: s.pages, tiles: s.tiles };

@@ -47,7 +47,10 @@ export function registerBuiltInDocs(): void {
   registerSharedDoc({
     key: 'tactics',
     colls: COLLECTIONS,
-    text: { notes: ['text'] },
+    // Typed names and labels merge as notes do: two people renaming different
+    // figures, or typing in the same label, keep each other's letters. The
+    // board's own title is not in a collection and stays the last one typed.
+    text: { notes: ['text'], layers: ['name'], figures: ['label'], areas: ['label'], tasks: ['label'], codes: ['name'] },
     get: () => usePlanStore.getState().plan,
     set: (state) => {
       const plan = state as Plan;

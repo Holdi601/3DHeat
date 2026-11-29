@@ -167,6 +167,8 @@ useVolumeStore.subscribe((v, prev) => {
 registerSharedDoc({
   key: SIGNS_DOC,
   colls: [COLL],
+  // A sign's title merges as a note does: two people typing in it keep both.
+  text: { [COLL]: ['title'] },
   get: () => ({ signs: useSignStore.getState().signs }),
   set: (state) => {
     const list = (state as { signs?: unknown }).signs;
