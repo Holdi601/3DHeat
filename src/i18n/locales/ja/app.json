@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "ネイティブ表示",
   "app.nativeViewport.hint": "ページの下でアプリ自身のグラフィックエンジンが表示を描きます。行はアプリのコアから直接読み込むので、大きなデータでもなめらかです。Windows では最初からオン。グラフィックのエラーが起きると、ふつうの表示が代わりに描きます。ウィンドウを読み込み直すと反映されます。",
   "app.nativeViewport.reload": "今すぐ読み込み直す",
-  "app.nativeViewport.active": "このウィンドウはネイティブ表示で描かれています。"
+  "app.nativeViewport.active": "このウィンドウはネイティブ表示で描かれています。",
+  "app.autoLevel.loading": "レベル {name} を読み込み中…",
+  "app.autoLevel.chip": "レベル: {name}(自動)",
+  "app.autoLevel.change": "変更",
+  "app.autoLevel.fromTracks": "{map}、ユニットの軌跡から地面を描いたもの",
+  "app.autoLevel.chipPicked": "レベル: {name}(あなたのファイルから)",
+  "app.autoLevel.failed": "レベル {name} を読み込めませんでした: {reason}",
+  "app.autoLevel.noMemory": "それを読み込むためのメモリが足りません。ページを再読み込み(F5)して、もう一度試してください。それでも読み込めないときは、このマップは大きすぎて一度に読み込めません。",
+  "app.autoLevel.notServed": "レベルのフォルダからファイルを読み取れませんでした。",
+  "app.autoLevel.unknown": "読み込み中に問題が起きました。",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "このマップの壊れた点 {count} 個が、ほかの点から約 {km} km も離れていました。マップが画面に収まるように、それらは除外しました。",
+  "app.autoLevel.droppedBroken": "このマップの壊れた点 {count} 個を除外しました。"
 }

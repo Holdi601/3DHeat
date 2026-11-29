@@ -87,6 +87,20 @@ describe('filterDataFiles', () => {
     expect(skipped).toHaveLength(1);
   });
 
+  it('takes a level picked with the matches as their level, and its layouts as neither table nor skip', () => {
+    const { accepted, skipped, levels } = filterDataFiles([
+      pick('m/a.3dheat.parquet'),
+      pick('m/b.parquet'),
+      pick('m/Level.glb'),
+      pick('m/Level.layouts.json'),
+    ]);
+    // The matches only: a whole-matches count of these is 2, not 4.
+    expect(accepted.map((f) => f.relativePath)).toEqual(['m/a.3dheat.parquet', 'm/b.parquet']);
+    expect(levels.map((f) => f.relativePath)).toEqual(['m/Level.glb']);
+    expect(skipped).toEqual([]);
+    expect(isDataFile('Level.layouts.json')).toBe(false);
+  });
+
   it('still drops empty files and non-data files', () => {
     const { accepted, skipped } = filterDataFiles([
       pick('a/movement.parquet'),

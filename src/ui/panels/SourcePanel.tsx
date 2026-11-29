@@ -49,7 +49,7 @@ import { SessionOpenReport } from '../session/SessionPanel';
 import { useEngine } from '../EngineContext';
 import { setPendingLoad, type PendingWhole } from '../../state/pendingLoad';
 import { pickIdentity, type PickIdentity } from '../../data/pickIdentity';
-import { noteWantedLevel } from './autoLevel';
+import { loadPickedLevel, noteWantedLevel } from './autoLevel';
 import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
 import { WINDOW_MAX_ROWS } from '../../render/heatTiles/rowWindow';
@@ -166,7 +166,7 @@ export function SourcePanel() {
       void noteR6Maps(chosen.map((f) => f.file));
       // The Battlefield maps they are on (a `map` column), for the level panel to offer those levels.
       void noteFrostbiteMaps(chosen.map((f) => f.file));
-      const { accepted, skipped: bad } = filterDataFiles(raw);
+      const { accepted, skipped: bad, levels } = filterDataFiles(raw);
       for (const name of failed) bad.push({ name, reason: t('data.filePick.notData') });
       setSkipped(bad);
       setPicked(accepted);
@@ -178,6 +178,8 @@ export function SourcePanel() {
       setIdentity(who);
       // The level the files are on, to load by itself once they are (`autoLevel.ts`).
       noteWantedLevel(who.gameId, who.map);
+      // A level file picked with them is their level, in place of one found by itself (the first, if several).
+      if (levels.length) void loadPickedLevel(levels[0].file);
       setPreview(null);
       setMapping(null);
       setSize(null);
@@ -186,7 +188,7 @@ export function SourcePanel() {
       setStrideTouched(false);
       useMatchSubset.getState().setMode('auto');
       if (accepted.length === 0) {
-        setLoad({ error: bad.length ? t('heat.sourcePanel.noLoadable') : null });
+        setLoad({ error: bad.length && !levels.length ? t('heat.sourcePanel.noLoadable') : null });
         return;
       }
       setLoad({ active: true, label: t('heat.sourcePanel.readingSchema'), fraction: null, rowsSoFar: 0, error: null });

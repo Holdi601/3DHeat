@@ -3,12 +3,13 @@ import { notePick } from '../../usage/hooks';
 import { int, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { useFrostbiteMaps } from '../../data/frostbiteLevel';
-import { classify, fingerprint, LEVEL_IMAGE, levelFor, levelForMap, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from '../../data/catalogIndex';
+import { catalogIndexFrom, classify, fetchCatalogIndex, fingerprint, LEVEL_IMAGE, levelFor, levelForMap, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from '../../data/catalogIndex';
 import { folderGameName, mapTitle } from '../../data/mapNames';
 import { notePickedLevel, useCatalogSelection } from '../../state/catalogSelection';
 import { sameLevel } from '../../session/levelRequest';
 import { UnitModels } from './UnitModels';
-import { useAutoLevel } from './autoLevel';
+import { catalogModel, useAutoLevel } from './autoLevel';
+import type { ModelUrl } from '../../data/modelParse';
 import { blobReader, urlReader, type TerrainReader } from '../../world/terrainFormat';
 import { openTerrainLevel } from './terrainLevel';
 import { armaLevelFor, armaWorldOf, armaWorldsOfLabels, type ArmaWorld } from '../../data/armaWorlds';
@@ -17,7 +18,8 @@ import type { Dataset } from '../../state/types';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 
 /** Where the local server answers the catalogue folder's index (vite.config.ts). */
-export const CATALOG_ROUTE = '/__heat3d/catalog';
+export { CATALOG_ROUTE } from '../../data/catalogIndex';
+import { CATALOG_ROUTE } from '../../data/catalogIndex';
 
 /** A folder picked by hand: its files by path under it, for loading. */
 let picked = new Map<string, File>();
@@ -49,19 +51,14 @@ function indexOfPicked(files: FileList): CatalogIndex {
 export async function catalogLevel(same: (item: CatalogItem) => boolean): Promise<CatalogItem | null> {
   let ix = shown;
   if (!ix) {
-    try {
-      const r = await fetch(CATALOG_ROUTE);
-      ix = r.status === 200 ? ((await r.json()) as CatalogIndex) : null;
-    } catch {
-      ix = null;
-    }
+    ix = await fetchCatalogIndex();
   }
   if (!ix || !Array.isArray(ix.items)) return null;
   return ix.items.find((i) => (i.kind === 'level' || i.kind === 'course') && same(i)) ?? null;
 }
 
 /** Loads a level of the folder, its layouts first. */
-export async function loadCatalogItem(item: CatalogItem, loadModel: (file: File) => Promise<void>): Promise<void> {
+export async function loadCatalogItem(item: CatalogItem, loadModel: LoadModel): Promise<void> {
   notePick('catalogue', [item.path]);
   try {
     await loadCatalogItemFiles(item, loadModel);
@@ -72,7 +69,7 @@ export async function loadCatalogItem(item: CatalogItem, loadModel: (file: File)
   }
 }
 
-async function loadCatalogItemFiles(item: CatalogItem, loadModel: (file: File) => Promise<void>): Promise<void> {
+async function loadCatalogItemFiles(item: CatalogItem, loadModel: LoadModel): Promise<void> {
   if (item.layouts) {
     const l = await fileOf(item.layouts);
     if (l) await loadLayoutFiles([new File([l], l.name.endsWith('.layouts.json') ? l.name : `${item.name}.layouts.json`)]);
@@ -84,9 +81,12 @@ async function loadCatalogItemFiles(item: CatalogItem, loadModel: (file: File) =
       return;
     }
   }
-  const f = await fileOf(item);
-  if (f) await loadModel(f);
+  // A picked folder's file as it is; the server's read by the model worker itself, never held as a Blob (`catalogModel`).
+  await loadModel(picked.get(item.path) ?? catalogModel(item.path));
 }
+
+/** Loads a level's model: a file, or one of the levels folder by address. */
+export type LoadModel = (file: File | ModelUrl) => Promise<void>;
 
 /**
  * A level's tiled terrain (`item.terrain`) as its level, its tiles read by
@@ -142,7 +142,7 @@ function armaWantedOf(dataset: Dataset | null): ArmaWorld[] {
  * level panel runs it, open or not; the folder's index is the one the catalogue
  * section showed, else the local server's.
  */
-export function useArmaLevelAuto(loadModel: (file: File) => Promise<void>): void {
+export function useArmaLevelAuto(loadModel: LoadModel): void {
   const dataset = useStore((s) => s.dataset);
   const level = useStore((s) => s.level);
   const wanted = useMemo(() => armaWantedOf(dataset), [dataset]);
@@ -155,9 +155,7 @@ export function useArmaLevelAuto(loadModel: (file: File) => Promise<void>): void
     void (async () => {
       const ix =
         shown ??
-        (await fetch(CATALOG_ROUTE)
-          .then((r) => (r.status === 200 ? (r.json() as Promise<CatalogIndex>) : null))
-          .catch(() => null));
+        (await fetchCatalogIndex());
       const hit = ix && Array.isArray(ix.items) ? wanted.map((w) => armaLevelFor(ix.items, w)).find(Boolean) : null;
       if (!hit || useStore.getState().level) return;
       await loadCatalogItem(hit, loadModel);
@@ -173,7 +171,7 @@ export function useArmaLevelAuto(loadModel: (file: File) => Promise<void>): void
  * Data on a map whose level is there gets that level by itself while none is
  * loaded. Below, the unit models the loaded data is drawn with.
  */
-export function CatalogSection({ loadModel }: { loadModel: (file: File) => Promise<void> }) {
+export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
   const [index, setIndex] = useState<CatalogIndex | null>(null);
   const [server, setServer] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,8 +188,9 @@ export function CatalogSection({ loadModel }: { loadModel: (file: File) => Promi
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = () => {
       fetch(CATALOG_ROUTE)
-        .then((r) => (r.status === 200 ? (r.json() as Promise<CatalogIndex>) : null))
-        .then((ix) => {
+        .then((r) => (r.status === 200 ? r.json() : null))
+        .then((json) => {
+          const ix = catalogIndexFrom(json);
           if (stop) return;
           const ok = !!ix && Array.isArray(ix.items);
           setServer(ok);

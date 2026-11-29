@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { buildAtlas, type BuiltAtlas } from './atlas';
-import { parseModel, type MeshBounds } from './modelParse';
+import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 
@@ -18,7 +18,8 @@ import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } 
 
 export interface ModelRequest {
   id: number;
-  file: File;
+  /** The file, or where the worker fetches it itself (`ModelUrl`). */
+  file: File | ModelUrl;
   /** Total triangle budget, split between ground and structures. */
   targetTriangles: number;
   /** Overrides for parts the classifier got wrong, by part name. */
@@ -62,6 +63,8 @@ export type ModelResponse =
       waterTriangles: number;
       sourceGroundTriangles: number;
       sourceStructureTriangles: number;
+      /** Vertices left out as a broken file's (`RawMesh.droppedVertices`), and how far the furthest lay. */
+      dropped?: { vertices: number; distance: number };
       error: number;
       bounds: MeshBounds;
       /**
@@ -243,6 +246,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         waterTriangles: waterIndices.length / 3,
         sourceGroundTriangles: sourceGround,
         sourceStructureTriangles: sourceStructure,
+        ...(raw.droppedVertices ? { dropped: { vertices: raw.droppedVertices, distance: raw.droppedDistance ?? 0 } } : {}),
         error: Math.max(ground.error, structure.error),
         bounds: raw.bounds,
         groundBand: heightBand(packed.vertices, groundIndices),

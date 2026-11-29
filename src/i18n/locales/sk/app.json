@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Natívne zobrazenie",
   "app.nativeViewport.hint": "Kreslí zobrazenie vlastným grafickým jadrom aplikácie pod stránkou, s riadkami priamo z jadra aplikácie, aby veľké dáta zostali plynulé. Vo Windows zapnuté predvolene. Pri chybe grafiky prevezme normálne zobrazenie. Platí po novom načítaní okna.",
   "app.nativeViewport.reload": "Načítať znova",
-  "app.nativeViewport.active": "Toto okno kreslí natívne zobrazenie."
+  "app.nativeViewport.active": "Toto okno kreslí natívne zobrazenie.",
+  "app.autoLevel.loading": "Načítava sa úroveň {name}…",
+  "app.autoLevel.chip": "Úroveň: {name} (auto)",
+  "app.autoLevel.change": "zmeniť",
+  "app.autoLevel.fromTracks": "{map}, terén nakreslený podľa stôp jednotiek",
+  "app.autoLevel.chipPicked": "Úroveň: {name} (z tvojich súborov)",
+  "app.autoLevel.failed": "Úroveň {name} sa nepodarilo načítať: {reason}",
+  "app.autoLevel.noMemory": "nie je pre ňu dosť pamäte. Načítaj stránku znova (F5) a skús to ešte raz. Ak sa stále nenačíta, táto mapa je príliš veľká na to, aby sa načítala naraz.",
+  "app.autoLevel.notServed": "jej súbor sa nepodarilo prečítať z priečinka úrovní.",
+  "app.autoLevel.unknown": "pri čítaní sa niečo pokazilo.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} pokazených bodov tejto mapy bolo asi {km} km od zvyšku. Vynechali sa, aby sa mapa zmestila na obrazovku.",
+  "app.autoLevel.droppedBroken": "{count} pokazených bodov tejto mapy sa vynechalo."
 }

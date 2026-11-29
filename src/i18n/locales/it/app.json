@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vista nativa",
   "app.nativeViewport.hint": "Disegna la vista con il motore grafico dell'app sotto la pagina, con le righe prese direttamente dal nucleo dell'app, così i caricamenti grandi restano fluidi. Attiva di default su Windows. Se c'è un errore grafico, subentra la vista normale. Vale quando la finestra si ricarica.",
   "app.nativeViewport.reload": "Ricarica ora",
-  "app.nativeViewport.active": "La vista nativa disegna questa finestra."
+  "app.nativeViewport.active": "La vista nativa disegna questa finestra.",
+  "app.autoLevel.loading": "Caricamento del livello {name}…",
+  "app.autoLevel.chip": "Livello: {name} (auto)",
+  "app.autoLevel.change": "cambia",
+  "app.autoLevel.fromTracks": "{map}, terreno ricavato dalle tracce delle unità",
+  "app.autoLevel.chipPicked": "Livello: {name} (dai tuoi file)",
+  "app.autoLevel.failed": "Il livello {name} non è stato caricato: {reason}",
+  "app.autoLevel.noMemory": "non c'è abbastanza memoria per caricarlo. Ricarica la pagina (F5) e riprova. Se ancora non si carica, questa mappa è troppo grande per essere caricata in una volta sola.",
+  "app.autoLevel.notServed": "il suo file non si poteva leggere dalla cartella dei livelli.",
+  "app.autoLevel.unknown": "qualcosa è andato storto durante la lettura.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} punti rotti di questa mappa erano a circa {km} km dal resto. Sono stati esclusi perché la mappa entri nello schermo.",
+  "app.autoLevel.droppedBroken": "{count} punti rotti di questa mappa sono stati esclusi."
 }

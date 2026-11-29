@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "原生視圖",
   "app.nativeViewport.hint": "在頁面下方用應用程式自己的圖形引擎繪製視圖，資料列直接來自應用程式的核心，大量資料也能保持流暢。在 Windows 上預設開啟。如果出現圖形錯誤，會自動換回一般視圖。視窗重新載入後生效。",
   "app.nativeViewport.reload": "立即重新載入",
-  "app.nativeViewport.active": "此視窗由原生視圖繪製。"
+  "app.nativeViewport.active": "此視窗由原生視圖繪製。",
+  "app.autoLevel.loading": "正在載入關卡 {name}…",
+  "app.autoLevel.chip": "關卡:{name}(自動)",
+  "app.autoLevel.change": "更換",
+  "app.autoLevel.fromTracks": "{map},地面依據單位的軌跡畫出",
+  "app.autoLevel.chipPicked": "關卡:{name}(來自你的檔案)",
+  "app.autoLevel.failed": "無法載入關卡 {name}:{reason}",
+  "app.autoLevel.noMemory": "記憶體不夠載入它。請重新整理頁面(F5)再試一次。如果還是載入不了,表示這張地圖太大,沒辦法一次載入。",
+  "app.autoLevel.notServed": "無法從關卡資料夾讀取它的檔案。",
+  "app.autoLevel.unknown": "讀取時出了點問題。",
+  "app.autoLevel.dismiss": "好的",
+  "app.autoLevel.droppedFar": "這張地圖有 {count} 個損壞的點,離其餘的點大約 {km} 公里。為了讓地圖能放進螢幕,它們被去掉了。",
+  "app.autoLevel.droppedBroken": "這張地圖有 {count} 個損壞的點被去掉了。"
 }

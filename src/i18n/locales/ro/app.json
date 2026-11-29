@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vizualizare nativă",
   "app.nativeViewport.hint": "Desenează vizualizarea cu motorul grafic propriu al aplicației sub pagină, cu rândurile luate direct din nucleul aplicației, ca datele mari să rămână fluide. Pornită implicit pe Windows. La o eroare grafică preia vizualizarea normală. Se aplică la reîncărcarea ferestrei.",
   "app.nativeViewport.reload": "Reîncarcă acum",
-  "app.nativeViewport.active": "Vizualizarea nativă desenează această fereastră."
+  "app.nativeViewport.active": "Vizualizarea nativă desenează această fereastră.",
+  "app.autoLevel.loading": "Se încarcă nivelul {name}…",
+  "app.autoLevel.chip": "Nivel: {name} (automat)",
+  "app.autoLevel.change": "schimbă",
+  "app.autoLevel.fromTracks": "{map}, terenul desenat după urmele unităților",
+  "app.autoLevel.chipPicked": "Nivel: {name} (din fișierele tale)",
+  "app.autoLevel.failed": "Nivelul {name} nu a putut fi încărcat: {reason}",
+  "app.autoLevel.noMemory": "nu este destulă memorie pentru el. Reîncarcă pagina (F5) și încearcă din nou. Dacă tot nu se încarcă, această hartă este prea mare ca să fie încărcată dintr-o dată.",
+  "app.autoLevel.notServed": "fișierul lui nu a putut fi citit din dosarul cu niveluri.",
+  "app.autoLevel.unknown": "ceva a mers prost la citire.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} puncte stricate ale acestei hărți erau la circa {km} km de restul. Au fost lăsate deoparte ca harta să încapă pe ecran.",
+  "app.autoLevel.droppedBroken": "{count} puncte stricate ale acestei hărți au fost lăsate deoparte."
 }

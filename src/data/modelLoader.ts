@@ -1,5 +1,6 @@
 import type { PartClass } from './classify';
 import type { ModelRequest, ModelResponse } from './modelWorker';
+import type { ModelUrl } from './modelParse';
 import { msg as message, say } from './msg';
 
 export interface ModelProgress {
@@ -33,6 +34,8 @@ export interface LoadedModel {
   waterTriangles: number;
   sourceTriangles: number;
   sourceStructureTriangles: number;
+  /** Vertices left out as a broken file's: not finite, or absurdly far from the rest (`modelParse.ts`, `dropInsane`). */
+  dropped?: { vertices: number; distance: number };
   /** Geometric deviation reported by the simplifier. */
   error: number;
   partNames: string[];
@@ -75,7 +78,7 @@ class ModelLoader {
   } | null = null;
 
   load(
-    file: File,
+    file: File | ModelUrl,
     targetTriangles: number,
     onProgress?: (p: ModelProgress) => void,
     overrides?: Record<string, PartClass>,
@@ -117,6 +120,7 @@ class ModelLoader {
             waterTriangles: msg.waterTriangles,
             sourceTriangles: msg.sourceGroundTriangles,
             sourceStructureTriangles: msg.sourceStructureTriangles,
+            ...(msg.dropped ? { dropped: msg.dropped } : {}),
             error: msg.error,
             partNames: msg.partNames,
             partClasses: msg.partClasses,

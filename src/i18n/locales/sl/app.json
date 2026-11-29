@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Izvorni pogled",
   "app.nativeViewport.hint": "Nariše pogled z lastnim grafičnim pogonom aplikacije pod stranjo, z vrsticami neposredno iz jedra aplikacije, da veliki nalogi ostanejo tekoči. V sistemu Windows privzeto vklopljeno. Ob grafični napaki prevzame običajni pogled. Velja, ko se okno znova naloži.",
   "app.nativeViewport.reload": "Znova naloži",
-  "app.nativeViewport.active": "Izvorni pogled riše to okno."
+  "app.nativeViewport.active": "Izvorni pogled riše to okno.",
+  "app.autoLevel.loading": "Nalaganje stopnje {name}…",
+  "app.autoLevel.chip": "Stopnja: {name} (samodejno)",
+  "app.autoLevel.change": "spremeni",
+  "app.autoLevel.fromTracks": "{map}, teren narisan po sledeh enot",
+  "app.autoLevel.chipPicked": "Stopnja: {name} (iz tvojih datotek)",
+  "app.autoLevel.failed": "Stopnje {name} ni bilo mogoče naložiti: {reason}",
+  "app.autoLevel.noMemory": "zanjo ni dovolj pomnilnika. Znova naloži stran (F5) in poskusi še enkrat. Če se še vedno ne naloži, je ta zemljevid prevelik, da bi ga naložili naenkrat.",
+  "app.autoLevel.notServed": "njene datoteke ni bilo mogoče prebrati iz mape stopenj.",
+  "app.autoLevel.unknown": "pri branju je šlo nekaj narobe.",
+  "app.autoLevel.dismiss": "V redu",
+  "app.autoLevel.droppedFar": "{count} pokvarjenih točk tega zemljevida je bilo približno {km} km stran od ostalih. Izpuščene so bile, da se zemljevid prilega zaslonu.",
+  "app.autoLevel.droppedBroken": "{count} pokvarjenih točk tega zemljevida je bilo izpuščenih."
 }

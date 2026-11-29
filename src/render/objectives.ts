@@ -590,6 +590,18 @@ export class ObjectiveLayerDraw {
   private zoneFor: Placed[] | null = null;
 
   /**
+   * Lets go of the ground the shapes were laid on (the level, in `key` and the
+   * placing job): a level is gigabytes, and kept here it outlived its
+   * replacement until objectives were drawn again, so big levels one after
+   * another ran the page out of memory. They are laid again on the next build.
+   */
+  dropGround(): void {
+    this.key = [];
+    this.job = null;
+    this.placed = null;
+  }
+
+  /**
    * The objectives' lines appended to `base` (its first `baseCount`
    * vertices, seven floats each); `base` itself when there is nothing to add.
    */

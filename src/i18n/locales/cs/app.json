@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Nativní zobrazení",
   "app.nativeViewport.hint": "Kreslí zobrazení vlastním grafickým jádrem aplikace pod stránkou, s řádky přímo z jádra aplikace, aby velká data zůstala plynulá. Ve Windows zapnuto ve výchozím stavu. Při chybě grafiky převezme normální zobrazení. Platí po novém načtení okna.",
   "app.nativeViewport.reload": "Načíst znovu",
-  "app.nativeViewport.active": "Toto okno kreslí nativní zobrazení."
+  "app.nativeViewport.active": "Toto okno kreslí nativní zobrazení.",
+  "app.autoLevel.loading": "Načítá se úroveň {name}…",
+  "app.autoLevel.chip": "Úroveň: {name} (auto)",
+  "app.autoLevel.change": "změnit",
+  "app.autoLevel.fromTracks": "{map}, terén nakreslený podle stop jednotek",
+  "app.autoLevel.chipPicked": "Úroveň: {name} (z tvých souborů)",
+  "app.autoLevel.failed": "Úroveň {name} se nepodařilo načíst: {reason}",
+  "app.autoLevel.noMemory": "není pro ni dost paměti. Načti stránku znovu (F5) a zkus to ještě jednou. Pokud se pořád nenačte, je tato mapa příliš velká na to, aby se načetla najednou.",
+  "app.autoLevel.notServed": "její soubor se nepodařilo přečíst ze složky úrovní.",
+  "app.autoLevel.unknown": "při čtení se něco pokazilo.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} rozbitých bodů této mapy bylo asi {km} km od zbytku. Vynechaly se, aby se mapa vešla na obrazovku.",
+  "app.autoLevel.droppedBroken": "{count} rozbitých bodů této mapy se vynechalo."
 }

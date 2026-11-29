@@ -671,6 +671,30 @@ describe('unusable vertices', () => {
     expect(m.parts.reduce((sum, p) => sum + p.count, 0)).toBe(3);
   });
 
+  it('drops a few vertices absurdly far from the rest, and says how many and how far', () => {
+    // A level 2 km wide; one bad transform throws a part 98,000 km out (finite, under the 1e8 cut).
+    const lines: string[] = [];
+    const n = 20;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) lines.push(`v ${i * 100} 0 ${j * 100}`);
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) lines.push(`f ${i * n + j + 1} ${i * n + j + 2} ${(i + 1) * n + j + 1}`);
+    lines.push('v 98000000 5 10', 'v 98000100 5 10', 'v 98000000 5 110', `f ${n * n + 1} ${n * n + 2} ${n * n + 3}`);
+    const m = parseObj(lines.join('\n'));
+    expect(m.bounds.maxX).toBe(1900);
+    expect(m.triangles).toBe((n - 1) * (n - 1));
+    expect(m.droppedVertices).toBe(3);
+    expect(m.droppedDistance).toBeGreaterThan(9e7);
+  });
+
+  it('keeps far geometry when much of the level is out there', () => {
+    // Two islands 5,000 km apart, each half the vertices: meant, not broken.
+    const lines: string[] = [];
+    for (const x0 of [0, 5e6]) for (let i = 0; i < 30; i++) lines.push(`v ${x0 + i} 0 ${i % 2}`);
+    for (let i = 1; i <= 58; i++) lines.push(`f ${i} ${i + 1} ${i + 2}`);
+    const m = parseObj(lines.join('\n'));
+    expect(m.droppedVertices ?? 0).toBe(0);
+    expect(m.bounds.maxX).toBeGreaterThan(5e6);
+  });
+
   it('refuses a file with nothing usable left', () => {
     expect(() => parseObj(['v 0 -1e32 0', 'v 1 0 0', 'v 0 0 1', 'f 1 2 3'].join('\n'))).toThrow();
   });

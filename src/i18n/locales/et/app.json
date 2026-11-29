@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Omavaade",
   "app.nativeViewport.hint": "Joonistab vaate rakenduse enda graafikamootoriga lehe alla, read otse rakenduse tuumast, et suured andmed jääksid sujuvaks. Windowsis vaikimisi sees. Graafikavea korral võtab tavavaade üle. Kehtib, kui aken uuesti laaditakse.",
   "app.nativeViewport.reload": "Laadi kohe uuesti",
-  "app.nativeViewport.active": "Seda akent joonistab omavaade."
+  "app.nativeViewport.active": "Seda akent joonistab omavaade.",
+  "app.autoLevel.loading": "Laen taset {name}…",
+  "app.autoLevel.chip": "Tase: {name} (automaatne)",
+  "app.autoLevel.change": "muuda",
+  "app.autoLevel.fromTracks": "{map}, maastik joonistatud üksuste jälgede järgi",
+  "app.autoLevel.chipPicked": "Tase: {name} (sinu failidest)",
+  "app.autoLevel.failed": "Taset {name} ei saanud laadida: {reason}",
+  "app.autoLevel.noMemory": "selle jaoks pole piisavalt mälu. Laadi leht uuesti (F5) ja proovi uuesti. Kui see ikka ei lae, on see kaart liiga suur, et seda korraga laadida.",
+  "app.autoLevel.notServed": "selle faili ei saanud tasemete kaustast lugeda.",
+  "app.autoLevel.unknown": "lugemisel läks midagi valesti.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} katkist punkti sellel kaardil oli umbes {km} km ülejäänutest eemal. Need jäeti välja, et kaart mahuks ekraanile.",
+  "app.autoLevel.droppedBroken": "{count} katkist punkti sellel kaardil jäeti välja."
 }

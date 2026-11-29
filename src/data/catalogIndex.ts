@@ -191,6 +191,41 @@ export function jsonExtras(text: string): { extractor: string | null; gameBuild:
   return { extractor: src ? src[1] : null, gameBuild: build ? build[1] : null };
 }
 
+/**
+ * The index from what a server answered: the development server's index as it
+ * is, or the app's plain list of the folder's files (`native/crates/server/src/catalog.rs`)
+ * told apart here by the same rules, unhashed. Null for anything else (a
+ * server without the folder answers with the page).
+ */
+export function catalogIndexFrom(json: unknown): CatalogIndex | null {
+  if (!json || typeof json !== 'object') return null;
+  const j = json as { items?: unknown; files?: unknown; root?: unknown };
+  if (Array.isArray(j.items)) return json as CatalogIndex;
+  if (!Array.isArray(j.files)) return null;
+  const files = (j.files as Array<{ path?: unknown; bytes?: unknown; mtime?: unknown }>).filter((f) => typeof f?.path === 'string') as Array<{ path: string; bytes?: number; mtime?: number }>;
+  const items: CatalogItem[] = [];
+  for (const f of files) {
+    const c = classify(f.path);
+    if (c) items.push({ path: f.path, bytes: Number(f.bytes) || 0, mtime: Number(f.mtime) || 0, ...c, sha256: null, extractor: null, gameBuild: null });
+  }
+  const images = files.map((f) => f.path).filter((p) => LEVEL_IMAGE.test(p));
+  return { version: 1, root: typeof j.root === 'string' ? j.root : '', items: linkThumbs(linkLayouts(items), images), pending: 0 };
+}
+
+/** Where the page asks for the levels folder's index (the development server, or the app's window server). */
+export const CATALOG_ROUTE = '/__heat3d/catalog';
+
+/** The levels folder's index from the local server, or null where there is none. */
+export async function fetchCatalogIndex(): Promise<CatalogIndex | null> {
+  try {
+    const r = await fetch(CATALOG_ROUTE);
+    if (r.status !== 200) return null;
+    return catalogIndexFrom(await r.json());
+  } catch {
+    return null;
+  }
+}
+
 /** The items grouped by game, games in name order, levels first within each. */
 export function byGame(items: readonly CatalogItem[]): { game: string; items: CatalogItem[] }[] {
   const order: CatalogKind[] = ['level', 'course', 'model-pack', 'catalog', 'figure-pack', 'ranges', 'cars', 'layouts', 'terrain', 'other'];

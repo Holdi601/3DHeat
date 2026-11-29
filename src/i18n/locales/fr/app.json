@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vue native",
   "app.nativeViewport.hint": "Dessine la vue avec le moteur graphique de l'application sous la page, avec les lignes prises directement dans le cœur de l'application, pour que les gros chargements restent fluides. Activée par défaut sous Windows. En cas d'erreur graphique, la vue normale prend le relais. S'applique au prochain chargement de la fenêtre.",
   "app.nativeViewport.reload": "Recharger",
-  "app.nativeViewport.active": "La vue native dessine cette fenêtre."
+  "app.nativeViewport.active": "La vue native dessine cette fenêtre.",
+  "app.autoLevel.loading": "Chargement du niveau {name}…",
+  "app.autoLevel.chip": "Niveau : {name} (auto)",
+  "app.autoLevel.change": "changer",
+  "app.autoLevel.fromTracks": "{map}, sol reconstitué à partir des traces des unités",
+  "app.autoLevel.chipPicked": "Niveau : {name} (d'après tes fichiers)",
+  "app.autoLevel.failed": "Le niveau {name} n'a pas pu être chargé : {reason}",
+  "app.autoLevel.noMemory": "il n'y a pas assez de mémoire pour lui. Recharge la page (F5) et réessaie. Si cela ne se charge toujours pas, cette carte est trop grande pour être chargée d'un coup.",
+  "app.autoLevel.notServed": "son fichier n'a pas pu être lu dans le dossier des niveaux.",
+  "app.autoLevel.unknown": "un problème est survenu pendant la lecture.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} points cassés de cette carte étaient à environ {km} km du reste. Ils ont été laissés de côté pour que la carte tienne à l'écran.",
+  "app.autoLevel.droppedBroken": "{count} points cassés de cette carte ont été laissés de côté."
 }

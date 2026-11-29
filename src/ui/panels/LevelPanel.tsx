@@ -10,7 +10,7 @@ import {
 } from '../../data/levelLibrary';
 import { formatBytes } from '../../data/memory';
 import { modelLoader, type LoadedModel } from '../../data/modelLoader';
-import { MODEL_EXTENSIONS } from '../../data/modelParse';
+import { MODEL_EXTENSIONS, type ModelUrl } from '../../data/modelParse';
 import {
   IMPORT_DEFAULT_LOD,
   LOD_TARGETS,
@@ -53,6 +53,7 @@ import { NumberBox } from '../NumberBox';
 import { useLevelHandoff } from '../../session/dataRefs';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { catalogLevel, CatalogSection, loadCatalogItem, useArmaLevelAuto } from './CatalogSection';
+import { droppedNote } from './autoLevel';
 import { sameLevel, settleLevelRequest, takeLevelRequest, useLevelRequest } from '../../session/levelRequest';
 
 /** Longest edge we upload; larger maps are downscaled to fit the GPU. */
@@ -170,6 +171,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     waterTriangles: m.waterTriangles,
     sourceTriangles: m.sourceTriangles,
     sourceStructureTriangles: m.sourceStructureTriangles,
+    ...(m.dropped ? { droppedVertices: m.dropped } : {}),
     partNames: m.partNames,
     partClasses: m.partClasses,
     partReasons: m.partReasons,
@@ -453,7 +455,7 @@ export function LevelPanel() {
     }
   };
 
-  const loadModel = async (fileArg?: File) => {
+  const loadModel = async (fileArg?: File | ModelUrl) => {
     const file = fileArg ?? (await pick(MODEL_EXTENSIONS));
     if (!file) return;
     setError(null);
@@ -880,6 +882,11 @@ export function LevelPanel() {
                   : t('heat.levelPanel.triangles', { triangles: formatTriangles(mdl.triangles) })
                 : ''}
           </div>
+          {mdl?.droppedVertices && (
+            <div className="hint warn" data-testid="level-dropped">
+              {droppedNote(mdl.droppedVertices)}
+            </div>
+          )}
 
           <Slider
             label={t('heat.levelPanel.opacity')}

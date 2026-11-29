@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vietinis vaizdas",
   "app.nativeViewport.hint": "Piešia vaizdą programos grafikos varikliu po puslapiu, su eilutėmis tiesiai iš programos branduolio, kad dideli duomenys liktų sklandūs. Windows sistemoje įjungta pagal numatymą. Įvykus grafikos klaidai, perima įprastas vaizdas. Galioja, kai langas įkeliamas iš naujo.",
   "app.nativeViewport.reload": "Įkelti iš naujo",
-  "app.nativeViewport.active": "Šį langą piešia vietinis vaizdas."
+  "app.nativeViewport.active": "Šį langą piešia vietinis vaizdas.",
+  "app.autoLevel.loading": "Įkeliamas lygis {name}…",
+  "app.autoLevel.chip": "Lygis: {name} (automatiškai)",
+  "app.autoLevel.change": "keisti",
+  "app.autoLevel.fromTracks": "{map}, žemė nubraižyta pagal vienetų pėdsakus",
+  "app.autoLevel.chipPicked": "Lygis: {name} (iš tavo failų)",
+  "app.autoLevel.failed": "Lygio {name} nepavyko įkelti: {reason}",
+  "app.autoLevel.noMemory": "jam neužtenka atminties. Iš naujo įkelk puslapį (F5) ir pabandyk dar kartą. Jei vis tiek neįsikelia, šis žemėlapis per didelis, kad būtų įkeltas iš karto.",
+  "app.autoLevel.notServed": "jo failo nepavyko perskaityti iš lygių aplanko.",
+  "app.autoLevel.unknown": "skaitant kažkas nepavyko.",
+  "app.autoLevel.dismiss": "Gerai",
+  "app.autoLevel.droppedFar": "{count} sugadintų šio žemėlapio taškų buvo maždaug {km} km nuo likusių. Jie praleisti, kad žemėlapis tilptų ekrane.",
+  "app.autoLevel.droppedBroken": "{count} sugadintų šio žemėlapio taškų praleista."
 }

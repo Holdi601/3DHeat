@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Izvorni prikaz",
   "app.nativeViewport.hint": "Crta prikaz vlastitim grafičkim pogonom aplikacije ispod stranice, s redovima direktno iz jezgre aplikacije, da veliki podaci ostanu glatki. Na Windowsu uključeno po zadanom. Kod grafičke greške preuzima obični prikaz. Vrijedi kad se prozor ponovo učita.",
   "app.nativeViewport.reload": "Ponovo učitaj",
-  "app.nativeViewport.active": "Izvorni prikaz crta ovaj prozor."
+  "app.nativeViewport.active": "Izvorni prikaz crta ovaj prozor.",
+  "app.autoLevel.loading": "Učitavanje nivoa {name}…",
+  "app.autoLevel.chip": "Nivo: {name} (automatski)",
+  "app.autoLevel.change": "promijeni",
+  "app.autoLevel.fromTracks": "{map}, teren nacrtan prema tragovima jedinica",
+  "app.autoLevel.chipPicked": "Nivo: {name} (iz tvojih datoteka)",
+  "app.autoLevel.failed": "Nivo {name} nije moguće učitati: {reason}",
+  "app.autoLevel.noMemory": "nema dovoljno memorije za nju. Ponovo učitaj stranicu (F5) i pokušaj opet. Ako se i dalje ne učitava, ova mapa je prevelika da bi se učitala odjednom.",
+  "app.autoLevel.notServed": "njegovu datoteku nije bilo moguće pročitati iz fascikle nivoa.",
+  "app.autoLevel.unknown": "nešto je pošlo po zlu tokom čitanja.",
+  "app.autoLevel.dismiss": "U redu",
+  "app.autoLevel.droppedFar": "{count} pokvarenih tačaka ove mape bilo je oko {km} km od ostatka. Izostavljene su da mapa stane na ekran.",
+  "app.autoLevel.droppedBroken": "{count} pokvarenih tačaka ove mape je izostavljeno."
 }

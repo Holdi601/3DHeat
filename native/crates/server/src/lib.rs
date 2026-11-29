@@ -17,6 +17,7 @@
 //! is the owner's; with one, only a request carrying it.
 
 pub mod acme;
+pub mod catalog;
 pub mod cli;
 pub mod direct;
 pub mod firewall;
@@ -144,8 +145,13 @@ pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: 
     if let Some(m) = &manager {
         heat3d_extractors::content_watch::start(m);
     }
+    // The levels folder for the page (`catalog.rs`): the automatic level and the Catalogue section, as in the browser.
+    let levels = library.as_ref().map(|l| l.levels_dir()).or_else(|| manager.as_ref().map(|m| m.config().levels.clone()));
     let extractors = heat3d_extractors::router(manager, heat3d_extractors::Auth::Key(Arc::from(owner_key.as_str())));
     let mut app = Router::new().nest_service("/v1", data_router(core.clone(), Some(owner_key.clone()), true)).nest_service("/__heat3d/extractors", extractors);
+    if let Some(dir) = levels {
+        app = app.nest("/__heat3d/catalog", catalog::router(dir, addr));
+    }
     if let Some(lib) = library {
         // Answered to other origins too (the development server's page in `tauri dev`): only with the window's key.
         let cors = tower_http::cors::CorsLayer::new()

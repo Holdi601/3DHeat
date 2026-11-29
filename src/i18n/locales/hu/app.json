@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Natív nézet",
   "app.nativeViewport.hint": "A nézetet az alkalmazás saját grafikus motorja rajzolja az oldal alá, a sorok közvetlenül az alkalmazás magjából jönnek, így a nagy adatok is gördülékenyek. Windowson alapból be van kapcsolva. Grafikus hibánál a normál nézet veszi át. Az ablak újratöltésekor lép életbe.",
   "app.nativeViewport.reload": "Újratöltés most",
-  "app.nativeViewport.active": "Ezt az ablakot a natív nézet rajzolja."
+  "app.nativeViewport.active": "Ezt az ablakot a natív nézet rajzolja.",
+  "app.autoLevel.loading": "A(z) {name} pálya betöltése…",
+  "app.autoLevel.chip": "Pálya: {name} (automatikus)",
+  "app.autoLevel.change": "csere",
+  "app.autoLevel.fromTracks": "{map}, a talaj az egységek nyomaiból megrajzolva",
+  "app.autoLevel.chipPicked": "Pálya: {name} (a fájljaidból)",
+  "app.autoLevel.failed": "A(z) {name} pályát nem sikerült betölteni: {reason}",
+  "app.autoLevel.noMemory": "nincs hozzá elég memória. Töltsd újra az oldalt (F5), és próbáld meg még egyszer. Ha még mindig nem töltődik be, ez a térkép túl nagy ahhoz, hogy egyszerre betöltsük.",
+  "app.autoLevel.notServed": "a fájlját nem sikerült elolvasni a pályák mappájából.",
+  "app.autoLevel.unknown": "valami elromlott olvasás közben.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "A térkép {count} hibás pontja körülbelül {km} km-re volt a többitől. Kihagytuk őket, hogy a térkép elférjen a képernyőn.",
+  "app.autoLevel.droppedBroken": "A térkép {count} hibás pontját kihagytuk."
 }

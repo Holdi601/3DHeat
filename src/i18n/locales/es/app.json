@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vista nativa",
   "app.nativeViewport.hint": "Dibuja la vista con el motor gráfico propio de la app bajo la página, con las filas tomadas directamente del núcleo de la app, para que las cargas grandes sigan fluidas. Activada por defecto en Windows. Si hay un error gráfico, la vista normal toma el relevo. Se aplica cuando la ventana se vuelve a cargar.",
   "app.nativeViewport.reload": "Recargar ahora",
-  "app.nativeViewport.active": "La vista nativa dibuja esta ventana."
+  "app.nativeViewport.active": "La vista nativa dibuja esta ventana.",
+  "app.autoLevel.loading": "Cargando el nivel {name}…",
+  "app.autoLevel.chip": "Nivel: {name} (auto)",
+  "app.autoLevel.change": "cambiar",
+  "app.autoLevel.fromTracks": "{map}, suelo trazado a partir de los rastros de las unidades",
+  "app.autoLevel.chipPicked": "Nivel: {name} (de tus archivos)",
+  "app.autoLevel.failed": "No se pudo cargar el nivel {name}: {reason}",
+  "app.autoLevel.noMemory": "no hay memoria suficiente para cargarlo. Recarga la página (F5) e inténtalo de nuevo. Si sigue sin cargar, este mapa es demasiado grande para cargarlo de una vez.",
+  "app.autoLevel.notServed": "no se pudo leer su archivo de la carpeta de niveles.",
+  "app.autoLevel.unknown": "algo salió mal al leerlo.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} puntos rotos de este mapa estaban a unos {km} km del resto. Se dejaron fuera para que el mapa quepa en la pantalla.",
+  "app.autoLevel.droppedBroken": "{count} puntos rotos de este mapa se dejaron fuera."
 }

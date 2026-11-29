@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Innbyggð sýn",
   "app.nativeViewport.hint": "Teiknar sýnina með eigin grafíkvél forritsins undir síðunni, með raðirnar beint úr kjarna forritsins, svo stór gögn haldist mjúk. Kveikt sjálfgefið í Windows. Ef grafíkvilla kemur upp tekur venjulega sýnin við. Gildir þegar glugginn hleðst aftur.",
   "app.nativeViewport.reload": "Endurhlaða núna",
-  "app.nativeViewport.active": "Innbyggða sýnin teiknar þennan glugga."
+  "app.nativeViewport.active": "Innbyggða sýnin teiknar þennan glugga.",
+  "app.autoLevel.loading": "Hleð borðið {name}…",
+  "app.autoLevel.chip": "Borð: {name} (sjálfvirkt)",
+  "app.autoLevel.change": "breyta",
+  "app.autoLevel.fromTracks": "{map}, landið teiknað eftir slóðum eininganna",
+  "app.autoLevel.chipPicked": "Borð: {name} (úr skránum þínum)",
+  "app.autoLevel.failed": "Ekki tókst að hlaða borðið {name}: {reason}",
+  "app.autoLevel.noMemory": "það er ekki nóg minni fyrir það. Endurhladdu síðuna (F5) og reyndu aftur. Ef það hleðst enn ekki er þetta kort of stórt til að hlaða í einu.",
+  "app.autoLevel.notServed": "ekki tókst að lesa skrána þess úr borðamöppunni.",
+  "app.autoLevel.unknown": "eitthvað fór úrskeiðis við lesturinn.",
+  "app.autoLevel.dismiss": "Í lagi",
+  "app.autoLevel.droppedFar": "{count} biluð stig á þessu korti voru um {km} km frá restinni. Þau voru skilin eftir svo kortið passi á skjáinn.",
+  "app.autoLevel.droppedBroken": "{count} biluð stig á þessu korti voru skilin eftir."
 }

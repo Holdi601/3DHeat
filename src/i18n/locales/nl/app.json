@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Native weergave",
   "app.nativeViewport.hint": "Tekent de weergave met de eigen grafische engine van de app onder de pagina, met de rijen rechtstreeks uit de kern van de app, zodat grote ladingen soepel blijven. Standaard aan op Windows. Bij een grafische fout neemt de normale weergave het over. Geldt wanneer het venster opnieuw laadt.",
   "app.nativeViewport.reload": "Nu herladen",
-  "app.nativeViewport.active": "De native weergave tekent dit venster."
+  "app.nativeViewport.active": "De native weergave tekent dit venster.",
+  "app.autoLevel.loading": "Level {name} wordt geladen…",
+  "app.autoLevel.chip": "Level: {name} (automatisch)",
+  "app.autoLevel.change": "wijzigen",
+  "app.autoLevel.fromTracks": "{map}, grond getekend uit de sporen van de eenheden",
+  "app.autoLevel.chipPicked": "Level: {name} (uit je bestanden)",
+  "app.autoLevel.failed": "Het level {name} kon niet worden geladen: {reason}",
+  "app.autoLevel.noMemory": "er is niet genoeg geheugen voor. Laad de pagina opnieuw (F5) en probeer het nog eens. Als het nog steeds niet laadt, is deze kaart te groot om in één keer te laden.",
+  "app.autoLevel.notServed": "het bestand kon niet uit de levelmap worden gelezen.",
+  "app.autoLevel.unknown": "er ging iets mis bij het lezen.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} kapotte punten van deze kaart lagen ongeveer {km} km van de rest. Ze zijn weggelaten zodat de kaart op het scherm past.",
+  "app.autoLevel.droppedBroken": "{count} kapotte punten van deze kaart zijn weggelaten."
 }

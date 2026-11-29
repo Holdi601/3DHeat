@@ -22,7 +22,7 @@ import { readAutosave } from '../../session/sessionFile';
 import { useSessionStore } from '../../session/store';
 import { reveal } from '../shell/commands';
 import { taskOf, useShell } from '../shell/shellStore';
-import { CATALOG_ROUTE } from './CatalogSection';
+import { fetchCatalogIndex } from '../../data/catalogIndex';
 import { openGames } from '../../plugins/gamesStore';
 
 /** The kinds of file the drop zone and the pickers take, as the drop zone lists them. */
@@ -97,9 +97,8 @@ function useLevelCount(): number {
       .then((l) => !stop && setLibrary(l.length))
       .catch(() => undefined);
     // The levels folder, where a local server has one (a hosted build has none).
-    fetch(CATALOG_ROUTE)
-      .then((r) => (r.status === 200 ? r.json() : null))
-      .then((ix: { items?: Array<{ kind?: string }> } | null) => {
+    fetchCatalogIndex()
+      .then((ix) => {
         if (!stop && ix && Array.isArray(ix.items)) setFolder(ix.items.filter((i) => i.kind === 'level' || i.kind === 'course').length);
       })
       .catch(() => undefined);

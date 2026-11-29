@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "原生视图",
   "app.nativeViewport.hint": "在页面下方用应用自己的图形引擎绘制视图，数据行直接来自应用的核心，大数据也能保持流畅。在 Windows 上默认开启。如果出现图形错误，会自动换回普通视图。窗口重新加载后生效。",
   "app.nativeViewport.reload": "立即重新加载",
-  "app.nativeViewport.active": "此窗口由原生视图绘制。"
+  "app.nativeViewport.active": "此窗口由原生视图绘制。",
+  "app.autoLevel.loading": "正在加载关卡 {name}…",
+  "app.autoLevel.chip": "关卡:{name}(自动)",
+  "app.autoLevel.change": "更换",
+  "app.autoLevel.fromTracks": "{map},地面根据单位的轨迹画出",
+  "app.autoLevel.chipPicked": "关卡:{name}(来自你的文件)",
+  "app.autoLevel.failed": "无法加载关卡 {name}:{reason}",
+  "app.autoLevel.noMemory": "内存不够加载它。请刷新页面(F5)再试一次。如果还是加载不了,说明这张地图太大,没法一次加载。",
+  "app.autoLevel.notServed": "无法从关卡文件夹读取它的文件。",
+  "app.autoLevel.unknown": "读取时出了点问题。",
+  "app.autoLevel.dismiss": "好的",
+  "app.autoLevel.droppedFar": "这张地图有 {count} 个损坏的点,离其余的点大约 {km} 公里。为了让地图能放进屏幕,它们被去掉了。",
+  "app.autoLevel.droppedBroken": "这张地图有 {count} 个损坏的点被去掉了。"
 }

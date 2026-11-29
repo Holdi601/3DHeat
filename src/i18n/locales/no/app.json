@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Innebygd visning",
   "app.nativeViewport.hint": "Tegner visningen med appens egen grafikkmotor under siden, med radene rett fra appens kjerne, så store lastinger forblir jevne. På som standard i Windows. Ved en grafikkfeil tar den vanlige visningen over. Gjelder når vinduet lastes på nytt.",
   "app.nativeViewport.reload": "Last inn på nytt nå",
-  "app.nativeViewport.active": "Den innebygde visningen tegner dette vinduet."
+  "app.nativeViewport.active": "Den innebygde visningen tegner dette vinduet.",
+  "app.autoLevel.loading": "Laster banen {name}…",
+  "app.autoLevel.chip": "Bane: {name} (auto)",
+  "app.autoLevel.change": "bytt",
+  "app.autoLevel.fromTracks": "{map}, bakken tegnet ut fra sporene til enhetene",
+  "app.autoLevel.chipPicked": "Bane: {name} (fra filene dine)",
+  "app.autoLevel.failed": "Banen {name} kunne ikke lastes: {reason}",
+  "app.autoLevel.noMemory": "det er ikke nok minne til den. Last siden på nytt (F5) og prøv igjen. Hvis den fortsatt ikke lastes, er dette kartet for stort til å lastes på én gang.",
+  "app.autoLevel.notServed": "filen kunne ikke leses fra banemappen.",
+  "app.autoLevel.unknown": "noe gikk galt under lesingen.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} ødelagte punkter på dette kartet lå omtrent {km} km fra resten. De ble utelatt slik at kartet får plass på skjermen.",
+  "app.autoLevel.droppedBroken": "{count} ødelagte punkter på dette kartet ble utelatt."
 }

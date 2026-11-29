@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Amharc dúchasach",
   "app.nativeViewport.hint": "Tarraingíonn sé an t-amharc le hinneall grafaice an aip féin faoin leathanach, leis na sraitheanna díreach ó chroí an aip, ionas go bhfanann ualaí móra réidh. Ar siúl de réir réamhshocraithe ar Windows. Má bhíonn earráid grafaice ann, glacann an gnáth-amharc an obair. Bíonn feidhm leis nuair a lódáiltear an fhuinneog arís.",
   "app.nativeViewport.reload": "Athlódáil anois",
-  "app.nativeViewport.active": "Tarraingíonn an t-amharc dúchasach an fhuinneog seo."
+  "app.nativeViewport.active": "Tarraingíonn an t-amharc dúchasach an fhuinneog seo.",
+  "app.autoLevel.loading": "Ag luchtú an leibhéil {name}…",
+  "app.autoLevel.chip": "Leibhéal: {name} (uathoibríoch)",
+  "app.autoLevel.change": "athraigh",
+  "app.autoLevel.fromTracks": "{map}, an talamh tarraingthe ó rianta na n-aonad",
+  "app.autoLevel.chipPicked": "Leibhéal: {name} (ó do chuid comhad)",
+  "app.autoLevel.failed": "Níorbh fhéidir an leibhéal {name} a luchtú: {reason}",
+  "app.autoLevel.noMemory": "níl go leor cuimhne ann dó. Athluchtaigh an leathanach (F5) agus bain triail eile as. Mura luchtaíonn sé fós, tá an léarscáil seo ró-mhór le luchtú in aon iarraidh.",
+  "app.autoLevel.notServed": "níorbh fhéidir a chomhad a léamh ón bhfillteán leibhéal.",
+  "app.autoLevel.unknown": "chuaigh rud éigin ar strae agus é á léamh.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "Bhí {count} pointe briste den léarscáil seo thart ar {km} km ón gcuid eile. Fágadh amach iad ionas go n-oirfidh an léarscáil don scáileán.",
+  "app.autoLevel.droppedBroken": "Fágadh {count} pointe briste den léarscáil seo amach."
 }

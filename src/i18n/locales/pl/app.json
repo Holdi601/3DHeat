@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Widok natywny",
   "app.nativeViewport.hint": "Rysuje widok własnym silnikiem graficznym aplikacji pod stroną, z wierszami prosto z rdzenia aplikacji, by duże dane działały płynnie. Domyślnie włączony w Windows. Przy błędzie grafiki przejmuje zwykły widok. Działa po ponownym wczytaniu okna.",
   "app.nativeViewport.reload": "Wczytaj ponownie",
-  "app.nativeViewport.active": "Widok natywny rysuje to okno."
+  "app.nativeViewport.active": "Widok natywny rysuje to okno.",
+  "app.autoLevel.loading": "Wczytywanie poziomu {name}…",
+  "app.autoLevel.chip": "Poziom: {name} (auto)",
+  "app.autoLevel.change": "zmień",
+  "app.autoLevel.fromTracks": "{map}, teren narysowany ze śladów jednostek",
+  "app.autoLevel.chipPicked": "Poziom: {name} (z twoich plików)",
+  "app.autoLevel.failed": "Nie udało się wczytać poziomu {name}: {reason}",
+  "app.autoLevel.noMemory": "brakuje na nią pamięci. Odśwież stronę (F5) i spróbuj jeszcze raz. Jeśli nadal się nie wczytuje, ta mapa jest za duża, żeby wczytać ją naraz.",
+  "app.autoLevel.notServed": "nie udało się odczytać jego pliku z folderu poziomów.",
+  "app.autoLevel.unknown": "coś poszło nie tak podczas odczytu.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} uszkodzonych punktów tej mapy leżało około {km} km od reszty. Pominięto je, żeby mapa zmieściła się na ekranie.",
+  "app.autoLevel.droppedBroken": "{count} uszkodzonych punktów tej mapy pominięto."
 }

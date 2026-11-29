@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Veduta nattiva",
   "app.nativeViewport.hint": "Tpinġi l-veduta bil-magna grafika tal-app stess taħt il-paġna, bir-ringieli meħuda dritt mill-qalba tal-app, biex tagħbijiet kbar jibqgħu lixxi. Mixgħula awtomatikament fuq Windows. Jekk ikun hemm żball grafiku, tieħu f'idejha l-veduta normali. Tapplika meta t-tieqa terġa' titgħabba.",
   "app.nativeViewport.reload": "Erġa' għabbi issa",
-  "app.nativeViewport.active": "Il-veduta nattiva qed tpinġi din it-tieqa."
+  "app.nativeViewport.active": "Il-veduta nattiva qed tpinġi din it-tieqa.",
+  "app.autoLevel.loading": "Qed jitgħabba l-livell {name}…",
+  "app.autoLevel.chip": "Livell: {name} (awtomatiku)",
+  "app.autoLevel.change": "biddel",
+  "app.autoLevel.fromTracks": "{map}, l-art miżjuda mit-traċċi tal-unitajiet",
+  "app.autoLevel.chipPicked": "Livell: {name} (mill-fajls tiegħek)",
+  "app.autoLevel.failed": "Il-livell {name} ma setax jitgħabba: {reason}",
+  "app.autoLevel.noMemory": "m'hemmx biżżejjed memorja għalih. Erġa' ttella' l-paġna (F5) u erġa' pprova. Jekk għadu ma jitgħabbiex, din il-mappa hija kbira wisq biex titgħabba f'daqqa.",
+  "app.autoLevel.notServed": "il-fajl tiegħu ma setax jinqara mill-folder tal-livelli.",
+  "app.autoLevel.unknown": "xi ħaġa marret ħażin waqt il-qari.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} punti miksura ta' din il-mappa kienu madwar {km} km 'l bogħod mill-bqija. Thallew barra biex il-mappa tidħol fuq l-iskrin.",
+  "app.autoLevel.droppedBroken": "{count} punti miksura ta' din il-mappa thallew barra."
 }

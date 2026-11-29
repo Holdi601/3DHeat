@@ -148,6 +148,8 @@ export interface ModelLevel {
   /** Triangles before simplification, for reporting. */
   sourceTriangles: number;
   sourceStructureTriangles?: number;
+  /** Vertices of the file left out as broken (not finite, or absurdly far from the rest), and how far the furthest lay; the level panel warns. */
+  droppedVertices?: { vertices: number; distance: number };
   /**
    * Part names and how each was classified, so the guess can be inspected.
    *

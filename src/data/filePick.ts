@@ -31,10 +31,20 @@ export interface PickedFile {
  * exporter's `<match>.match.json`, a level's `.json` sidecar, a course file.
  * Only other `.json` files are offered as recordings (OCAP).
  */
-const SIDECAR_JSON = /\.(match|course|level|meta|summary|session|hints)\.json$/i;
+const SIDECAR_JSON = /\.(match|course|level|meta|summary|session|hints|layouts|terrain)\.json$/i;
 
 export function isDataFile(name: string): boolean {
   return DATA_EXT.test(name) && !SIDECAR_JSON.test(name);
+}
+
+/** A level's model (`.glb` and the other model formats), picked with the data to be its level. */
+const LEVEL_MODEL = /\.(glb|gltf|obj|stl|ply)$/i;
+
+/** A level's game-mode layouts, picked with the data: read for the level (`levelLayoutsStore.ts`), not a table. */
+const LAYOUTS_JSON = /\.layouts\.json$/i;
+
+export function isLevelFile(name: string): boolean {
+  return LEVEL_MODEL.test(name);
 }
 
 /**
@@ -62,9 +72,12 @@ export function isSidecar(name: string): boolean {
 export function filterDataFiles(files: PickedFile[]): {
   accepted: PickedFile[];
   skipped: Array<{ name: string; reason: string }>;
+  /** Level models picked with the data: its level, not tables (and not counted as matches). */
+  levels: PickedFile[];
 } {
   const accepted: PickedFile[] = [];
   const skipped: Array<{ name: string; reason: string }> = [];
+  const levels: PickedFile[] = [];
   // A folder of telemetry exports holds one movement file per environment and
   // dozens of unrelated tables beside it. Only the movement files carry
   // positions, so the rest are not "data this can load
@@ -80,7 +93,11 @@ export function filterDataFiles(files: PickedFile[]): {
   const data = files.filter((f) => isDataFile(f.file.name));
   const deliberate = data.length > 0 && data.every((f) => isSidecar(f.file.name));
   for (const f of files) {
-    if (!isDataFile(f.file.name)) {
+    if (isLevelFile(f.file.name) && f.file.size > 0) {
+      levels.push(f);
+    } else if (LAYOUTS_JSON.test(f.file.name)) {
+      // Read for the level beside the tables; neither a table nor a file left out.
+    } else if (!isDataFile(f.file.name)) {
       skipped.push({ name: f.relativePath || f.file.name, reason: t('data.filePick.notData') });
     } else if (f.file.size === 0) {
       skipped.push({ name: f.relativePath || f.file.name, reason: t('data.filePick.empty') });
@@ -99,7 +116,7 @@ export function filterDataFiles(files: PickedFile[]): {
     }
   }
   accepted.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
-  return { accepted, skipped };
+  return { accepted, skipped, levels };
 }
 
 /** Open a native picker. `directory` switches to folder mode (recursive). */
@@ -113,7 +130,8 @@ export function openPicker(directory: boolean, multiple = true): Promise<PickedF
       input.setAttribute('directory', '');
     } else {
       input.multiple = multiple;
-      input.accept = '.3dheat,.parquet,.pq,.csv,.tsv,.txt,.acmi,.json,.jsonl,.gz,.gpx,.kml,.kmz,.nmea,.nma,.igc,.fit';
+      // A level's model too: picked with the matches, it is their level.
+      input.accept = '.3dheat,.parquet,.pq,.csv,.tsv,.txt,.acmi,.json,.jsonl,.gz,.gpx,.kml,.kmz,.nmea,.nma,.igc,.fit,.glb,.gltf';
     }
     input.style.display = 'none';
     document.body.appendChild(input);

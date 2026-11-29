@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { byGame, classify, fingerprint, glbExtras, levelFor, linkLayouts, type CatalogItem } from './catalogIndex';
+import { byGame, catalogIndexFrom, classify, fingerprint, glbExtras, levelFor, levelForMap, linkLayouts, type CatalogItem } from './catalogIndex';
 
 const item = (path: string): CatalogItem => ({ path, ...classify(path)!, bytes: 1, mtime: 1, sha256: null, extractor: null, gameBuild: null });
+
+describe("the app's plain list of the folder's files", () => {
+  it('is told apart as the development server tells it', () => {
+    const files = ['warthunder/test_map/test_map.glb', 'warthunder/test_map/test_map.layouts.json', 'warthunder/test_map/test_map_tankmap.png', 'warthunder/notes.txt.json.bak', 'model-packs/warthunder/units/a.glb'];
+    const ix = catalogIndexFrom({ version: 1, root: 'L', files: files.map((path) => ({ path, bytes: 10, mtime: 5 })) })!;
+    const lv = ix.items.find((i) => i.kind === 'level')!;
+    expect(lv).toMatchObject({ path: 'warthunder/test_map/test_map.glb', game: 'warthunder', name: 'test_map', layouts: 'warthunder/test_map/test_map.layouts.json', thumb: 'warthunder/test_map/test_map_tankmap.png', sha256: null, bytes: 10 });
+    expect(ix.items.some((i) => i.path.startsWith('model-packs/'))).toBe(false);
+    expect(levelForMap(ix.items, 'test_map', 'warthunder')?.path).toBe(lv.path);
+    expect(ix.pending).toBe(0);
+  });
+
+  it("passes the development server's index through, and nothing else", () => {
+    const dev = { version: 1, root: 'L', items: [item('cs2/de_x.glb')], pending: 0 };
+    expect(catalogIndexFrom(dev)).toBe(dev);
+    expect(catalogIndexFrom(null)).toBeNull();
+    expect(catalogIndexFrom('<html>')).toBeNull();
+    expect(catalogIndexFrom({ version: 1 })).toBeNull();
+  });
+});
 
 describe('catalogue folder index', () => {
   it('tells the extracts apart by where they sit', () => {

@@ -84,5 +84,17 @@
   "app.nativeViewport.setting": "Native Ansicht",
   "app.nativeViewport.hint": "Zeichnet die Ansicht mit der eigenen Grafik-Engine der App unter der Seite, mit den Zeilen direkt aus dem Kern der App, damit große Daten flüssig bleiben. Unter Windows standardmäßig an. Bei einem Grafikfehler übernimmt die normale Ansicht. Gilt, wenn das Fenster neu lädt.",
   "app.nativeViewport.reload": "Jetzt neu laden",
-  "app.nativeViewport.active": "Die native Ansicht zeichnet dieses Fenster."
+  "app.nativeViewport.active": "Die native Ansicht zeichnet dieses Fenster.",
+  "app.autoLevel.loading": "Level {name} wird geladen…",
+  "app.autoLevel.chip": "Level: {name} (automatisch)",
+  "app.autoLevel.change": "ändern",
+  "app.autoLevel.fromTracks": "{map}, Boden aus den Spuren der Einheiten nachgezeichnet",
+  "app.autoLevel.chipPicked": "Level: {name} (aus deinen Dateien)",
+  "app.autoLevel.failed": "Das Level {name} konnte nicht geladen werden: {reason}",
+  "app.autoLevel.noMemory": "dafür ist nicht genug Speicher da. Lade die Seite neu (F5) und versuche es noch einmal. Wenn es immer noch nicht lädt, ist diese Karte zu groß, um auf einmal geladen zu werden.",
+  "app.autoLevel.notServed": "seine Datei konnte nicht aus dem Levels-Ordner gelesen werden.",
+  "app.autoLevel.unknown": "beim Lesen ist etwas schiefgelaufen.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} kaputte Punkte dieser Karte lagen etwa {km} km vom Rest entfernt. Sie wurden weggelassen, damit die Karte auf den Bildschirm passt.",
+  "app.autoLevel.droppedBroken": "{count} kaputte Punkte dieser Karte wurden weggelassen."
 }

@@ -72,6 +72,10 @@ export interface RawMesh {
   triangles: number;
   bounds: MeshBounds;
   parts: MeshPart[];
+  /** Vertices left out as a broken file's (`dropInsane`): not finite, or absurdly far from the rest. 0 or absent when none. */
+  droppedVertices?: number;
+  /** How far the furthest of those finite ones lay from the rest, in the file's units; 0 when none. */
+  droppedDistance?: number;
 }
 
 /** An image as it sits in the file: still encoded, so it costs its compressed size. */
@@ -107,6 +111,36 @@ export const MODEL_EXTENSIONS = '.glb,.gltf,.obj,.stl,.ply';
 
 /** Further from the origin than this (1,000 km in centimetres, 100,000 km in metres) a vertex is a broken file's, not geometry. */
 const INSANE = 1e8;
+
+/**
+ * Further than this beyond the bulk of the vertices (the middle 98 % along
+ * each axis), and further than ten times that bulk's size, a vertex is a
+ * broken file's too: one bad transform throws a part tens of thousands of
+ * kilometres out while the level is a few dozen wide, and the camera can
+ * then frame neither. 1,000 km in metres.
+ */
+const FAR_FLOOR = 1e6;
+/** Only a few vertices can be a broken file's: past this share of them, far geometry is meant (a level that big). */
+const FAR_MAX_SHARE = 0.05;
+
+/** The middle 98 % of the vertices along each axis, from a sample of at most ~200k: [lo, hi] for x, y, z. */
+function bulkOf(pos: Float32Array, n: number): Array<[number, number]> | null {
+  const step = Math.max(1, Math.floor(n / 200_000));
+  const m = Math.ceil(n / step);
+  const out: Array<[number, number]> = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const s = new Float32Array(m);
+    let k = 0;
+    for (let i = 0; i < n; i += step) {
+      const v = pos[i * 3 + axis];
+      if (Math.abs(v) <= INSANE) s[k++] = v;
+    }
+    if (k < 10) return null;
+    const a = s.subarray(0, k).sort();
+    out.push([a[Math.floor(0.01 * (k - 1))], a[Math.ceil(0.99 * (k - 1))]]);
+  }
+  return out;
+}
 
 /**
  * Accumulates triangles from any source into one interleaved buffer.
@@ -296,6 +330,8 @@ class MeshBuilder {
 
   /** Vertices `dropInsane` found unusable, left out of the bounds; null when there were none. */
   private insane: Uint8Array | null = null;
+  private dropped = 0;
+  private droppedDistance = 0;
 
   /**
    * The index buffer without triangles that touch an unusable vertex: one not
@@ -307,19 +343,50 @@ class MeshBuilder {
    */
   private dropInsane(indices: Uint32Array, pos: Float32Array, n: number): Uint32Array {
     let bad: Uint8Array | null = null;
+    // Absurdly far from the bulk (`FAR_FLOOR`): the box past which a vertex is a broken one.
+    const bulk = bulkOf(pos, n);
+    let lo = [-INSANE, -INSANE, -INSANE];
+    let hi = [INSANE, INSANE, INSANE];
+    if (bulk) {
+      const size = Math.max(...bulk.map(([a, b]) => b - a), 1);
+      const margin = Math.max(FAR_FLOOR, 10 * size);
+      lo = bulk.map(([a]) => Math.max(-INSANE, a - margin));
+      hi = bulk.map(([, b]) => Math.min(INSANE, b + margin));
+      let far = 0;
+      for (let i = 0; i < n; i++) {
+        const x = pos[i * 3];
+        const y = pos[i * 3 + 1];
+        const z = pos[i * 3 + 2];
+        if (!(x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2])) far++;
+      }
+      // Too many to be a broken part: far geometry the level means. Only the unusable then.
+      if (far > FAR_MAX_SHARE * n) {
+        lo = [-INSANE, -INSANE, -INSANE];
+        hi = [INSANE, INSANE, INSANE];
+      }
+    }
+    let dropped = 0;
+    let furthest = 0;
     for (let i = 0; i < n; i++) {
       const x = pos[i * 3];
       const y = pos[i * 3 + 1];
       const z = pos[i * 3 + 2];
-      if (Math.abs(x) <= INSANE && Math.abs(y) <= INSANE && Math.abs(z) <= INSANE) continue; // NaN fails this too
+      if (x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]) continue; // NaN fails this too
       if (!bad) bad = new Uint8Array(n);
       bad[i] = 1;
+      dropped++;
+      if (bulk && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+        const d = Math.max(bulk[0][0] - x, x - bulk[0][1], bulk[1][0] - y, y - bulk[1][1], bulk[2][0] - z, z - bulk[2][1]);
+        if (d > furthest) furthest = d;
+      }
       pos[i * 3] = 0;
       pos[i * 3 + 1] = 0;
       pos[i * 3 + 2] = 0;
     }
     if (!bad) return indices;
     this.insane = bad;
+    this.dropped = dropped;
+    this.droppedDistance = furthest;
     const kept = new Uint32Array(indices.length);
     let k = 0;
     for (const span of this.partSpans) {
@@ -387,6 +454,7 @@ class MeshBuilder {
       triangles: indices.length / 3,
       bounds: { minX, minY, minZ, maxX, maxY, maxZ },
       parts: this.partSpans.map((span) => describePart(span, vertices, indices)),
+      ...(this.dropped ? { droppedVertices: this.dropped, droppedDistance: this.droppedDistance } : {}),
     };
   }
 }
@@ -1125,12 +1193,53 @@ export function parsePly(buffer: ArrayBuffer): RawMesh {
   return builder.finish();
 }
 
+/**
+ * A model the worker reads from an address itself (a level of the levels
+ * folder): straight into its own memory, never held as a Blob. A page's Blobs
+ * live in the browser's blob store, which a few gigabytes of levels one after
+ * another fill (it frees one only when the page lets go of its File), and then
+ * every next fetch of a level failed.
+ */
+export interface ModelUrl {
+  name: string;
+  url: string;
+}
+
+/**
+ * A response's bytes, read piece by piece into one buffer of its length: the
+ * browser's own `arrayBuffer()` gives up past about 2 GB, and a big theatre's
+ * level is more.
+ */
+async function bodyBytes(r: Response): Promise<ArrayBuffer> {
+  const len = Number(r.headers.get('content-length'));
+  if (!r.body || !(len > 0)) return r.arrayBuffer();
+  const out = new Uint8Array(len);
+  const reader = r.body.getReader();
+  let at = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (at + value.length > len) throw new Error('the file is longer than the server said');
+    out.set(value, at);
+    at += value.length;
+  }
+  return at === len ? out.buffer : out.slice(0, at).buffer;
+}
+
 /** Parse by extension. */
-export async function parseModel(file: File): Promise<RawMesh> {
+export async function parseModel(file: File | ModelUrl): Promise<RawMesh> {
   const format = detectModelFormat(file.name);
   if (!format) throw new MsgError(msg('data.modelParse.unsupported', { file: file.name }));
-  if (format === 'obj') return parseObj(await file.text());
-  const buffer = await file.arrayBuffer();
+  let buffer: ArrayBuffer;
+  if ('url' in file) {
+    const r = await fetch(file.url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    buffer = await bodyBytes(r);
+  } else {
+    if (format === 'obj') return parseObj(await file.text());
+    buffer = await file.arrayBuffer();
+  }
+  if (format === 'obj') return parseObj(new TextDecoder().decode(buffer));
   if (format === 'glb' || format === 'gltf') return parseGlb(buffer);
   if (format === 'stl') return parseStl(buffer);
   return parsePly(buffer);

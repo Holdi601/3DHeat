@@ -1913,6 +1913,18 @@ button.link:disabled {
   font-size: 11px;
 }
 
+/* A level that could not be loaded, or one with broken parts left out: said, and wrapped. */
+.auto-level-error,
+.auto-level [data-testid='auto-level-dropped'] {
+  white-space: normal;
+  max-width: min(560px, calc(100vw - 32px));
+}
+
+.auto-level-error {
+  border-color: var(--bad, #c0392b);
+  color: var(--text);
+}
+
 .fatal {
   position: absolute;
   inset: 24px;

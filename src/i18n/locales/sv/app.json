@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Inbyggd vy",
   "app.nativeViewport.hint": "Ritar vyn med appens egen grafikmotor under sidan, med raderna direkt från appens kärna, så att stora laddningar förblir jämna. På som standard i Windows. Vid ett grafikfel tar den vanliga vyn över. Gäller när fönstret laddas om.",
   "app.nativeViewport.reload": "Ladda om nu",
-  "app.nativeViewport.active": "Den inbyggda vyn ritar det här fönstret."
+  "app.nativeViewport.active": "Den inbyggda vyn ritar det här fönstret.",
+  "app.autoLevel.loading": "Laddar nivån {name}…",
+  "app.autoLevel.chip": "Nivå: {name} (auto)",
+  "app.autoLevel.change": "ändra",
+  "app.autoLevel.fromTracks": "{map}, marken ritad från enheternas spår",
+  "app.autoLevel.chipPicked": "Nivå: {name} (från dina filer)",
+  "app.autoLevel.failed": "Nivån {name} kunde inte laddas: {reason}",
+  "app.autoLevel.noMemory": "det finns inte tillräckligt med minne för den. Ladda om sidan (F5) och försök igen. Om den fortfarande inte laddas är den här kartan för stor för att laddas på en gång.",
+  "app.autoLevel.notServed": "filen kunde inte läsas från nivåmappen.",
+  "app.autoLevel.unknown": "något gick fel när den lästes.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} trasiga punkter på den här kartan låg ungefär {km} km från resten. De lämnades utanför så att kartan ryms på skärmen.",
+  "app.autoLevel.droppedBroken": "{count} trasiga punkter på den här kartan lämnades utanför."
 }

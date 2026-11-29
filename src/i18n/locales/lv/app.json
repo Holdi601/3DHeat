@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vietējais skats",
   "app.nativeViewport.hint": "Zīmē skatu ar lietotnes pašas grafikas dzinēju zem lapas, ar rindām tieši no lietotnes kodola, lai lieli dati paliktu plūstoši. Windows ieslēgts pēc noklusējuma. Grafikas kļūdas gadījumā pārņem parastais skats. Darbojas, kad logs tiek ielādēts no jauna.",
   "app.nativeViewport.reload": "Pārlādēt tagad",
-  "app.nativeViewport.active": "Šo logu zīmē vietējais skats."
+  "app.nativeViewport.active": "Šo logu zīmē vietējais skats.",
+  "app.autoLevel.loading": "Notiek līmeņa {name} ielāde…",
+  "app.autoLevel.chip": "Līmenis: {name} (automātiski)",
+  "app.autoLevel.change": "mainīt",
+  "app.autoLevel.fromTracks": "{map}, zeme uzzīmēta pēc vienību pēdām",
+  "app.autoLevel.chipPicked": "Līmenis: {name} (no taviem failiem)",
+  "app.autoLevel.failed": "Līmeni {name} neizdevās ielādēt: {reason}",
+  "app.autoLevel.noMemory": "tam nepietiek atmiņas. Pārlādē lapu (F5) un mēģini vēlreiz. Ja tā joprojām neielādējas, šī karte ir par lielu, lai to ielādētu vienā reizē.",
+  "app.autoLevel.notServed": "tā failu neizdevās nolasīt no līmeņu mapes.",
+  "app.autoLevel.unknown": "lasīšanas laikā kaut kas noiet greizi.",
+  "app.autoLevel.dismiss": "Labi",
+  "app.autoLevel.droppedFar": "{count} bojāti šīs kartes punkti bija aptuveni {km} km no pārējiem. Tie tika izlaisti, lai karte ietilptu ekrānā.",
+  "app.autoLevel.droppedBroken": "{count} bojāti šīs kartes punkti tika izlaisti."
 }

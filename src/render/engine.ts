@@ -3494,6 +3494,8 @@ export class Engine {
       }
       this.level = s.level;
       this.inspector.setLevel(s.level);
+      // The objectives were laid on the old level: it goes with them, not at their next draw.
+      this.objectiveDraw.dropGround();
       this.geometrySig = '';
     }
 

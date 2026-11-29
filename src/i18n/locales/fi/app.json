@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Natiivinäkymä",
   "app.nativeViewport.hint": "Piirtää näkymän sovelluksen omalla grafiikkamoottorilla sivun alle, rivit suoraan sovelluksen ytimestä, jotta suuret lataukset pysyvät sujuvina. Oletuksena päällä Windowsissa. Grafiikkavirheen sattuessa tavallinen näkymä ottaa vallan. Tulee voimaan, kun ikkuna latautuu uudelleen.",
   "app.nativeViewport.reload": "Lataa uudelleen nyt",
-  "app.nativeViewport.active": "Natiivinäkymä piirtää tämän ikkunan."
+  "app.nativeViewport.active": "Natiivinäkymä piirtää tämän ikkunan.",
+  "app.autoLevel.loading": "Ladataan kenttää {name}…",
+  "app.autoLevel.chip": "Kenttä: {name} (automaattinen)",
+  "app.autoLevel.change": "vaihda",
+  "app.autoLevel.fromTracks": "{map}, maasto piirretty yksiköiden jälkien perusteella",
+  "app.autoLevel.chipPicked": "Kenttä: {name} (omista tiedostoistasi)",
+  "app.autoLevel.failed": "Kenttää {name} ei voitu ladata: {reason}",
+  "app.autoLevel.noMemory": "sille ei ole tarpeeksi muistia. Lataa sivu uudelleen (F5) ja yritä uudestaan. Jos se ei vieläkään lataudu, tämä kartta on liian suuri ladattavaksi kerralla.",
+  "app.autoLevel.notServed": "sen tiedostoa ei voitu lukea kenttäkansiosta.",
+  "app.autoLevel.unknown": "jokin meni vikaan lukemisessa.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} rikkinäistä pistettä tässä kartassa oli noin {km} km muista kauempana. Ne jätettiin pois, jotta kartta mahtuu näytölle.",
+  "app.autoLevel.droppedBroken": "{count} rikkinäistä pistettä tässä kartassa jätettiin pois."
 }

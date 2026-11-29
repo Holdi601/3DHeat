@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vista nativa",
   "app.nativeViewport.hint": "Desenha a vista com o motor gráfico da própria app por baixo da página, com as linhas tiradas diretamente do núcleo da app, para que cargas grandes continuem fluidas. Ligada por omissão no Windows. Se houver um erro gráfico, a vista normal assume. Aplica-se quando a janela recarregar.",
   "app.nativeViewport.reload": "Recarregar agora",
-  "app.nativeViewport.active": "A vista nativa desenha esta janela."
+  "app.nativeViewport.active": "A vista nativa desenha esta janela.",
+  "app.autoLevel.loading": "A carregar o nível {name}…",
+  "app.autoLevel.chip": "Nível: {name} (auto)",
+  "app.autoLevel.change": "mudar",
+  "app.autoLevel.fromTracks": "{map}, chão traçado a partir dos rastos das unidades",
+  "app.autoLevel.chipPicked": "Nível: {name} (dos teus ficheiros)",
+  "app.autoLevel.failed": "Não foi possível carregar o nível {name}: {reason}",
+  "app.autoLevel.noMemory": "não há memória suficiente para ele. Recarrega a página (F5) e tenta outra vez. Se continuar sem carregar, este mapa é demasiado grande para ser carregado de uma só vez.",
+  "app.autoLevel.notServed": "não foi possível ler o ficheiro dele na pasta dos níveis.",
+  "app.autoLevel.unknown": "algo correu mal ao lê-lo.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} pontos estragados deste mapa estavam a cerca de {km} km do resto. Ficaram de fora para o mapa caber no ecrã.",
+  "app.autoLevel.droppedBroken": "{count} pontos estragados deste mapa ficaram de fora."
 }

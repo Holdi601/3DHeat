@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Indbygget visning",
   "app.nativeViewport.hint": "Tegner visningen med appens egen grafikmotor under siden, med rækkerne direkte fra appens kerne, så store indlæsninger forbliver glatte. Slået til som standard på Windows. Ved en grafikfejl overtager den normale visning. Gælder, når vinduet indlæses igen.",
   "app.nativeViewport.reload": "Genindlæs nu",
-  "app.nativeViewport.active": "Den indbyggede visning tegner dette vindue."
+  "app.nativeViewport.active": "Den indbyggede visning tegner dette vindue.",
+  "app.autoLevel.loading": "Indlæser bane {name}…",
+  "app.autoLevel.chip": "Bane: {name} (auto)",
+  "app.autoLevel.change": "skift",
+  "app.autoLevel.fromTracks": "{map}, terræn tegnet ud fra enhedernes spor",
+  "app.autoLevel.chipPicked": "Bane: {name} (fra dine filer)",
+  "app.autoLevel.failed": "Banen {name} kunne ikke indlæses: {reason}",
+  "app.autoLevel.noMemory": "der er ikke hukommelse nok til den. Genindlæs siden (F5), og prøv igen. Hvis den stadig ikke indlæses, er dette kort for stort til at blive indlæst på én gang.",
+  "app.autoLevel.notServed": "dens fil kunne ikke læses fra banemappen.",
+  "app.autoLevel.unknown": "noget gik galt under læsningen.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} ødelagte punkter på dette kort lå omkring {km} km fra resten. De blev udeladt, så kortet kan være på skærmen.",
+  "app.autoLevel.droppedBroken": "{count} ødelagte punkter på dette kort blev udeladt."
 }

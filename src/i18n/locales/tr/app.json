@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Yerel görünüm",
   "app.nativeViewport.hint": "Görünümü sayfanın altında uygulamanın kendi grafik motoruyla çizer; satırlar doğrudan uygulamanın çekirdeğinden gelir, böylece büyük veriler akıcı kalır. Windows'ta varsayılan olarak açık. Bir grafik hatasında normal görünüm devralır. Pencere yeniden yüklendiğinde geçerli olur.",
   "app.nativeViewport.reload": "Şimdi yeniden yükle",
-  "app.nativeViewport.active": "Bu pencereyi yerel görünüm çiziyor."
+  "app.nativeViewport.active": "Bu pencereyi yerel görünüm çiziyor.",
+  "app.autoLevel.loading": "{name} seviyesi yükleniyor…",
+  "app.autoLevel.chip": "Seviye: {name} (otomatik)",
+  "app.autoLevel.change": "değiştir",
+  "app.autoLevel.fromTracks": "{map}, zemin birimlerin izlerinden çizildi",
+  "app.autoLevel.chipPicked": "Seviye: {name} (dosyalarından)",
+  "app.autoLevel.failed": "{name} seviyesi yüklenemedi: {reason}",
+  "app.autoLevel.noMemory": "bunun için yeterli bellek yok. Sayfayı yenile (F5) ve tekrar dene. Yine de yüklenmezse bu harita bir seferde yüklenemeyecek kadar büyüktür.",
+  "app.autoLevel.notServed": "dosyası seviye klasöründen okunamadı.",
+  "app.autoLevel.unknown": "okurken bir şeyler ters gitti.",
+  "app.autoLevel.dismiss": "Tamam",
+  "app.autoLevel.droppedFar": "Bu haritanın {count} bozuk noktası diğerlerinden yaklaşık {km} km uzaktaydı. Harita ekrana sığsın diye dışarıda bırakıldılar.",
+  "app.autoLevel.droppedBroken": "Bu haritanın {count} bozuk noktası dışarıda bırakıldı."
 }

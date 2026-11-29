@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Встроенный вид",
   "app.nativeViewport.hint": "Рисует вид собственным графическим движком приложения под страницей, со строками прямо из ядра приложения, чтобы большие данные шли плавно. В Windows включено по умолчанию. При графической ошибке обычный вид берёт работу на себя. Действует после перезагрузки окна.",
   "app.nativeViewport.reload": "Перезагрузить",
-  "app.nativeViewport.active": "Это окно рисует встроенный вид."
+  "app.nativeViewport.active": "Это окно рисует встроенный вид.",
+  "app.autoLevel.loading": "Загружается уровень {name}…",
+  "app.autoLevel.chip": "Уровень: {name} (авто)",
+  "app.autoLevel.change": "сменить",
+  "app.autoLevel.fromTracks": "{map}, местность нарисована по следам юнитов",
+  "app.autoLevel.chipPicked": "Уровень: {name} (из твоих файлов)",
+  "app.autoLevel.failed": "Не удалось загрузить уровень {name}: {reason}",
+  "app.autoLevel.noMemory": "для него не хватает памяти. Перезагрузи страницу (F5) и попробуй ещё раз. Если уровень всё равно не загружается, эта карта слишком большая, чтобы загрузить её целиком.",
+  "app.autoLevel.notServed": "его файл не удалось прочитать из папки уровней.",
+  "app.autoLevel.unknown": "при чтении что-то пошло не так.",
+  "app.autoLevel.dismiss": "ОК",
+  "app.autoLevel.droppedFar": "{count} битых точек этой карты были примерно в {km} км от остальных. Их убрали, чтобы карта поместилась на экране.",
+  "app.autoLevel.droppedBroken": "{count} битых точек этой карты убрали."
 }

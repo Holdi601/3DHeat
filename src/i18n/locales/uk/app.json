@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Вбудований вигляд",
   "app.nativeViewport.hint": "Малює вигляд власним графічним рушієм застосунку під сторінкою, з рядками просто з ядра застосунку, щоб великі дані йшли плавно. У Windows увімкнено типово. При графічній помилці звичайний вигляд бере роботу на себе. Діє після перезавантаження вікна.",
   "app.nativeViewport.reload": "Перезавантажити",
-  "app.nativeViewport.active": "Це вікно малює вбудований вигляд."
+  "app.nativeViewport.active": "Це вікно малює вбудований вигляд.",
+  "app.autoLevel.loading": "Завантажується рівень {name}…",
+  "app.autoLevel.chip": "Рівень: {name} (авто)",
+  "app.autoLevel.change": "змінити",
+  "app.autoLevel.fromTracks": "{map}, місцевість намальована за слідами юнітів",
+  "app.autoLevel.chipPicked": "Рівень: {name} (з твоїх файлів)",
+  "app.autoLevel.failed": "Не вдалося завантажити рівень {name}: {reason}",
+  "app.autoLevel.noMemory": "для нього не вистачає пам'яті. Перезавантаж сторінку (F5) і спробуй ще раз. Якщо рівень усе одно не завантажується, ця карта завелика, щоб завантажити її одразу.",
+  "app.autoLevel.notServed": "його файл не вдалося прочитати з папки рівнів.",
+  "app.autoLevel.unknown": "під час читання щось пішло не так.",
+  "app.autoLevel.dismiss": "Гаразд",
+  "app.autoLevel.droppedFar": "{count} зламаних точок цієї карти були приблизно за {km} км від решти. Їх прибрали, щоб карта вмістилася на екрані.",
+  "app.autoLevel.droppedBroken": "{count} зламаних точок цієї карти прибрали."
 }

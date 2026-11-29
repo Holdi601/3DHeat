@@ -21,10 +21,10 @@
 
 import { create } from 'zustand';
 import { useEffect } from 'react';
-import { levelForMap, type CatalogIndex, type CatalogItem } from '../../data/catalogIndex';
+import { fetchCatalogIndex, levelForMap, type CatalogItem } from '../../data/catalogIndex';
 import { modelLoader } from '../../data/modelLoader';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
-import { t, useLang } from '../../i18n';
+import { int, t, useLang } from '../../i18n';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { useStore } from '../../state/store';
 import type { Dataset, GeoPlacement } from '../../state/types';
@@ -36,6 +36,7 @@ import { worldToData } from '../../render/pose';
 import { groundPersons } from '../../data/groundFit';
 import { trackGround } from '../../data/trackGround';
 import type { LoadedModel } from '../../data/modelLoader';
+import type { ModelUrl } from '../../data/modelParse';
 import { reveal } from '../shell/commands';
 import { CATALOG_ROUTE, terrainLevelOf } from './CatalogSection';
 import { notePickedLevel } from '../../state/catalogSelection';
@@ -50,13 +51,49 @@ interface AutoLevelState {
   level: string | null;
   /** What the chip calls it: the map or theatre. */
   label: string | null;
+  /** The level picked with the data's files, not found by itself: the chip says so. */
+  picked?: boolean;
+  /** Why the last level could not be loaded, said over the view; null when it was, or none was tried. */
+  error: string | null;
 }
 
-export const useAutoLevel = create<AutoLevelState>(() => ({ wanted: null, status: 'idle', level: null, label: null }));
+export const useAutoLevel = create<AutoLevelState>(() => ({ wanted: null, status: 'idle', level: null, label: null, error: null }));
 
 /** A new pick: the game and map its files name (either may be null). */
 export function noteWantedLevel(game: string | null, map: string | null): void {
-  useAutoLevel.setState({ wanted: { game, map }, status: 'idle', level: null, label: null });
+  useAutoLevel.setState({ wanted: { game, map }, status: 'idle', level: null, label: null, picked: false, error: null });
+}
+
+/**
+ * Why a level could not be loaded, in words a first-time user follows: out of
+ * memory said as such (a page holds a few gigabytes; big levels one after
+ * another can fill it), anything else as the error says it.
+ */
+export function levelFailure(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  if (/memory|allocation|RangeError|Array buffer|too large|Invalid typed array length|QuotaExceeded/i.test(`${(e as Error)?.name ?? ''} ${text}`)) return t('app.autoLevel.noMemory');
+  return text || t('app.autoLevel.unknown');
+}
+
+/**
+ * A level file picked together with the data (a `.glb` beside the matches):
+ * loaded as the level, in place of one found by itself. While it loads the
+ * automatic pick waits (it starts only from 'idle'); if it cannot be read, the
+ * reason is said and the automatic pick runs as without it.
+ */
+export async function loadPickedLevel(file: File): Promise<void> {
+  const label = file.name.replace(/\.[^.]+$/, '');
+  useAutoLevel.setState({ status: 'loading', label, level: null, picked: true, error: null });
+  try {
+    // The level before goes first: its memory is wanted for this one.
+    useStore.getState().setLevel(null);
+    const m = await modelLoader.load(file, LOD_TARGETS[IMPORT_DEFAULT_LOD], () => undefined);
+    const lv = modelLevelFrom(file.name, m);
+    useStore.getState().setLevel(lv);
+    useAutoLevel.setState({ status: 'loaded', level: lv.name, label, picked: true });
+  } catch (e) {
+    useAutoLevel.setState({ status: 'idle', level: null, label: null, picked: false, error: t('app.autoLevel.failed', { name: label, reason: levelFailure(e) }) });
+  }
 }
 
 /** Games whose levels the level panel picks by itself already (Siege by map version, Battlefield by map column). */
@@ -72,10 +109,7 @@ let catalog: Promise<CatalogItem[]> | null = null;
 
 /** The levels folder's items, asked once; nothing without a local server. */
 export function catalogItems(): Promise<CatalogItem[]> {
-  catalog ??= fetch(CATALOG_ROUTE)
-    .then((r) => (r.status === 200 ? (r.json() as Promise<CatalogIndex>) : null))
-    .then((ix) => (ix && Array.isArray(ix.items) ? ix.items : []))
-    .catch(() => [] as CatalogItem[]);
+  catalog ??= fetchCatalogIndex().then((ix) => ix?.items ?? []);
   // An empty answer is asked again next time: the server may have been starting.
   void catalog.then((items) => {
     if (!items.length) catalog = null;
@@ -89,12 +123,17 @@ export async function catalogFile(path: string): Promise<File | null> {
   return new File([await r.blob()], path.split('/').pop() ?? path);
 }
 
+/** A model of the levels folder, for the model worker to fetch itself (no Blob of gigabytes in the page). */
+export function catalogModel(path: string): ModelUrl {
+  return { name: path.split('/').pop() ?? path, url: new URL(`${CATALOG_ROUTE}/file?path=${encodeURIComponent(path)}`, location.href).href };
+}
+
 /** Whether a level was put there since `since`: the person's choice, which stands. */
 const levelTaken = () => !!useStore.getState().level;
 
 /** Loads a level of the levels folder as the level; one the person chose meanwhile stands, unless `replace` (a mission opened on its own map). */
 export async function loadCatalogLevel(item: CatalogItem, replace = false): Promise<void> {
-  useAutoLevel.setState({ status: 'loading', label: item.name });
+  useAutoLevel.setState({ status: 'loading', label: item.name, picked: false, error: null });
   try {
     if (item.layouts) {
       const l = await catalogFile(item.layouts);
@@ -113,20 +152,28 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
       useAutoLevel.setState({ status: 'loaded', level: tiled.name });
       return;
     }
-    const f = await catalogFile(item.path);
-    if (!f) throw new Error('not served');
-    const m = await modelLoader.load(f, LOD_TARGETS[IMPORT_DEFAULT_LOD], () => undefined);
+    // Replacing a level: the one before goes first, so its memory is free for this one.
+    if (replace && useStore.getState().level) useStore.getState().setLevel(null);
+    // Read by the worker from the folder itself, never held as a Blob (`ModelUrl`).
+    const src = catalogModel(item.path);
+    let m: LoadedModel;
+    try {
+      m = await modelLoader.load(src, LOD_TARGETS[IMPORT_DEFAULT_LOD], () => undefined);
+    } catch (e) {
+      throw /^HTTP 404\b/.test(e instanceof Error ? e.message : '') ? new Error(t('app.autoLevel.notServed')) : e;
+    }
     if (levelTaken() && !replace) {
       useAutoLevel.setState({ status: 'none' });
       return;
     }
-    const lv = modelLevelFrom(f.name, m);
+    const lv = modelLevelFrom(src.name, m);
     useStore.getState().setLevel(lv);
     notePickedLevel(item);
     useAutoLevel.setState({ status: 'loaded', level: lv.name });
-  } catch {
-    // The folder's level could not be read: the panel still lists it.
-    useAutoLevel.setState({ status: 'none' });
+  } catch (e) {
+    // The folder's level could not be read: said over the view (the panel still lists it).
+    console.warn('3DHeat: level', item.path, 'not loaded:', e);
+    useAutoLevel.setState({ status: 'none', error: t('app.autoLevel.failed', { name: item.name, reason: levelFailure(e) }) });
   }
 }
 
@@ -182,9 +229,7 @@ async function dcsGroundUnder(d: Dataset, th: Theatre): Promise<{ dcs: DcsGround
   if (!chosen.length) return null;
   const parts: LoadedModel[] = [];
   for (const h of chosen) {
-    const f = await catalogFile(h.item.path);
-    if (!f) return null;
-    parts.push(await modelLoader.load(f, Infinity, () => undefined));
+    parts.push(await modelLoader.load(catalogModel(h.item.path), Infinity, () => undefined));
   }
   const m = await mergeDcsModels(parts);
   const metas = chosen.map((h) => h.meta);
@@ -252,12 +297,26 @@ export function AutoLevelChip() {
   const auto = useAutoLevel((s) => s.level);
   const label = useAutoLevel((s) => s.label);
   const wanted = useAutoLevel((s) => s.wanted);
+  const error = useAutoLevel((s) => s.error);
+  const picked = useAutoLevel((s) => s.picked);
+  const dropped = useStore((s) => (s.level?.kind === 'model' ? (s.level.droppedVertices ?? null) : null));
 
   useEffect(() => {
     if (!dataset || levelName || status !== 'idle' || !wanted) return;
     void pickLevel(dataset);
   }, [dataset, levelName, status, wanted]);
 
+  if (error && !levelName && status !== 'loading') {
+    return (
+      <div className="auto-level auto-level-error" role="alert" data-testid="auto-level-error">
+        {error}
+        {' · '}
+        <button type="button" className="link" onClick={() => useAutoLevel.setState({ error: null })}>
+          {t('app.autoLevel.dismiss')}
+        </button>
+      </div>
+    );
+  }
   if (status === 'loading' && label) {
     return (
       <div className="auto-level" data-testid="auto-level">
@@ -268,11 +327,19 @@ export function AutoLevelChip() {
   if (status !== 'loaded' || !auto || levelName !== auto) return null;
   return (
     <div className="auto-level" data-testid="auto-level">
-      {t('app.autoLevel.chip', { name: label ?? auto })}
+      {t(picked ? 'app.autoLevel.chipPicked' : 'app.autoLevel.chip', { name: label ?? auto })}
       {' · '}
       <button type="button" className="link" onClick={() => void reveal({ path: ['heat.levelPanel.title'] })}>
         {t('app.autoLevel.change')}
       </button>
+      {dropped && <div data-testid="auto-level-dropped">{droppedNote(dropped)}</div>}
     </div>
   );
+}
+
+/** What the level panel and the chip say of a level's vertices left out as broken (`ModelLevel.droppedVertices`). */
+export function droppedNote(d: { vertices: number; distance: number }): string {
+  return d.distance > 0
+    ? t('app.autoLevel.droppedFar', { count: int(d.vertices), km: int(Math.round(d.distance / 1000)) })
+    : t('app.autoLevel.droppedBroken', { count: int(d.vertices) });
 }

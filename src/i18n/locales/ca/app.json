@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Vista nativa",
   "app.nativeViewport.hint": "Dibuixa la vista amb el motor gràfic propi de l'app sota la pàgina, amb les files preses directament del nucli de l'app, perquè les càrregues grans continuïn fluides. Activada per defecte a Windows. Si hi ha un error gràfic, la vista normal pren el relleu. S'aplica quan la finestra es torna a carregar.",
   "app.nativeViewport.reload": "Torna a carregar",
-  "app.nativeViewport.active": "La vista nativa dibuixa aquesta finestra."
+  "app.nativeViewport.active": "La vista nativa dibuixa aquesta finestra.",
+  "app.autoLevel.loading": "S'està carregant el nivell {name}…",
+  "app.autoLevel.chip": "Nivell: {name} (auto)",
+  "app.autoLevel.change": "canvia",
+  "app.autoLevel.fromTracks": "{map}, terra traçat a partir de les petjades de les unitats",
+  "app.autoLevel.chipPicked": "Nivell: {name} (dels teus fitxers)",
+  "app.autoLevel.failed": "No s'ha pogut carregar el nivell {name}: {reason}",
+  "app.autoLevel.noMemory": "no hi ha prou memòria per carregar-lo. Torna a carregar la pàgina (F5) i prova-ho de nou. Si encara no es carrega, aquest mapa és massa gran per carregar-lo d'un sol cop.",
+  "app.autoLevel.notServed": "no s'ha pogut llegir el seu fitxer de la carpeta de nivells.",
+  "app.autoLevel.unknown": "alguna cosa ha anat malament en llegir-lo.",
+  "app.autoLevel.dismiss": "D'acord",
+  "app.autoLevel.droppedFar": "{count} punts trencats d'aquest mapa eren a uns {km} km de la resta. S'han deixat fora perquè el mapa càpiga a la pantalla.",
+  "app.autoLevel.droppedBroken": "{count} punts trencats d'aquest mapa s'han deixat fora."
 }

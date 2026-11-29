@@ -170,7 +170,7 @@ On the development PC (16 cores, NVMe, the machine busy with other work), on a d
 
 ## For developers
 
-The Library is the crate `native/crates/library` (`heat3d-library`). The app's window server mounts it at `/__heat3d/library` (`native/crates/server/src/library.rs`):
+The Library is the crate `native/crates/library` (`heat3d-library`). The app's window server mounts it at `/__heat3d/library` (`native/crates/server/src/library.rs`), and the Library's levels folder at `/__heat3d/catalog` for the page's automatic level and Catalogue section (`native/crates/server/src/catalog.rs`: the folder's files as a plain list, which the page sorts into items as the development server does, and each file with byte ranges; the window's own page only, by its `Host`):
 
 | Module | What it is |
 |---|---|

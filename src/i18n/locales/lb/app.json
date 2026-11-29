@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Native Usiicht",
   "app.nativeViewport.hint": "Zeechent d'Usiicht mat der eegener Grafik-Engine vun der App ënner der Säit, mat de Reien direkt aus dem Kär vun der App, sou datt grouss Daten flësseg bleiwen. Ënner Windows standardméisseg un. Bei engem Grafikfeeler iwwerhëlt déi normal Usiicht. Gëllt, wann d'Fënster nei lued.",
   "app.nativeViewport.reload": "Elo nei lueden",
-  "app.nativeViewport.active": "Déi native Usiicht zeechent dës Fënster."
+  "app.nativeViewport.active": "Déi native Usiicht zeechent dës Fënster.",
+  "app.autoLevel.loading": "De Level {name} gëtt gelueden…",
+  "app.autoLevel.chip": "Level: {name} (automatesch)",
+  "app.autoLevel.change": "änneren",
+  "app.autoLevel.fromTracks": "{map}, de Buedem aus de Spure vun den Eenheeten gezeechent",
+  "app.autoLevel.chipPicked": "Level: {name} (aus denge Dateien)",
+  "app.autoLevel.failed": "De Level {name} konnt net gelueden ginn: {reason}",
+  "app.autoLevel.noMemory": "et ass net genuch Späicher dofir do. Lued d'Säit nei (F5) a probéier et nach eng Kéier. Wann et ëmmer nach net lued, ass dës Kaart ze grouss fir op eemol gelueden ze ginn.",
+  "app.autoLevel.notServed": "seng Datei konnt net aus dem Levelsuerdner gelies ginn.",
+  "app.autoLevel.unknown": "beim Liese ass eppes schifgaangen.",
+  "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.droppedFar": "{count} futtis Punkte vun dëser Kaart waren ongeféier {km} km vum Rescht ewech. Si goufen ewechgelooss, dass d'Kaart um Bildschierm Plaz huet.",
+  "app.autoLevel.droppedBroken": "{count} futtis Punkte vun dëser Kaart goufen ewechgelooss."
 }

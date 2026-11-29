@@ -51,5 +51,17 @@
   "app.nativeViewport.setting": "Pamje vendase",
   "app.nativeViewport.hint": "Vizaton pamjen me motorin grafik të vetë aplikacionit poshtë faqes, me rreshtat drejt nga thelbi i aplikacionit, që të dhënat e mëdha të mbeten të rrjedhshme. Aktive si parazgjedhje në Windows. Në rast gabimi grafik, merr përsipër pamja e zakonshme. Vlen kur dritarja ringarkohet.",
   "app.nativeViewport.reload": "Ringarko tani",
-  "app.nativeViewport.active": "Pamja vendase vizaton këtë dritare."
+  "app.nativeViewport.active": "Pamja vendase vizaton këtë dritare.",
+  "app.autoLevel.loading": "Po ngarkohet niveli {name}…",
+  "app.autoLevel.chip": "Niveli: {name} (automatik)",
+  "app.autoLevel.change": "ndrysho",
+  "app.autoLevel.fromTracks": "{map}, toka e vizatuar nga gjurmët e njësive",
+  "app.autoLevel.chipPicked": "Niveli: {name} (nga skedarët e tu)",
+  "app.autoLevel.failed": "Niveli {name} nuk u ngarkua: {reason}",
+  "app.autoLevel.noMemory": "nuk ka kujtesë të mjaftueshme për të. Ringarko faqen (F5) dhe provo përsëri. Nëse prapë nuk ngarkohet, kjo hartë është shumë e madhe për t'u ngarkuar menjëherë.",
+  "app.autoLevel.notServed": "skedari i tij nuk u lexua nga dosja e niveleve.",
+  "app.autoLevel.unknown": "diçka shkoi keq gjatë leximit.",
+  "app.autoLevel.dismiss": "Në rregull",
+  "app.autoLevel.droppedFar": "{count} pika të prishura të kësaj harte ishin rreth {km} km larg të tjerave. U lanë jashtë që harta të futet në ekran.",
+  "app.autoLevel.droppedBroken": "{count} pika të prishura të kësaj harte u lanë jashtë."
 }
