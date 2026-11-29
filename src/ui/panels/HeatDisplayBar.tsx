@@ -86,18 +86,6 @@ export function HeatDisplayBar() {
             format={(v) => `×${num(v, 2)}`}
             onChange={(v) => patchHeat({ barHeight: v })}
           />
-          {heat.barStyle === 'peaks' && (
-            <Slider
-              label={t('heat.display.barSharpness')}
-              value={heat.barSharpness}
-              min={1}
-              max={6}
-              step={0.1}
-              format={(v) => num(v, 1)}
-              onChange={(v) => patchHeat({ barSharpness: v })}
-            />
-          )}
-          <Check label={t('heat.display.barsGround')} title={t('heat.display.barsGroundTitle')} checked={heat.projectDown} onChange={(v) => patchHeat({ projectDown: v })} />
           {heatMode === 'heat-difference' && <div className="hint">{t('heat.display.barsDiffHint')}</div>}
           {heatMode === 'heat-teams' && <div className="hint">{t('heat.display.barsTeamHint')}</div>}
         </div>

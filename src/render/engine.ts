@@ -4873,7 +4873,7 @@ export class Engine {
       const wf = this.worldFrames.frame(
         {
           kind: worldKind,
-          projectDown: worldKind !== 'volume' && h.projectDown,
+          projectDown: worldKind === 'surface' && h.projectDown,
           dataset: this.dataset,
           clip: s.level?.kind === 'model' ? s.level.bounds : null,
           radius: h.radius,
@@ -4915,8 +4915,8 @@ export class Engine {
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
             slab: sl.enabled ? { axis: sl.axis === 'x' ? 0 : sl.axis === 'y' ? 1 : 2, min: sl.center - sl.thickness * 0.5, max: sl.center + sl.thickness * 0.5 } : null,
           },
-          // Bars (render/worldBars.ts): laid on the ground, they all stand at its height.
-          bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: h.projectDown ? groundY : null },
+          // Bars (render/worldBars.ts): each stands where its heat is; the shape and the height are the user's.
+          bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: null },
         },
         (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
       );

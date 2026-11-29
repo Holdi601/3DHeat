@@ -43,16 +43,16 @@ The heat becomes a 3D fog. Where it is thick and bright, things were there most 
 
 Every patch of ground gets a bar standing on it. Its height and its colour both come from the heat there, through the same colour scale as the spots: the hottest bars are the tallest and glow brightest, and the faint end of the scale fades out as it does on the paint.
 
-- **Peaks** (the default) are smooth pointed peaks that colour up to their tip, like mountains of heat. **Peak sharpness** makes them anything from a cone (1) to a thin needle with a wide foot (6).
-- **Columns** are square bars with a thin line round each face, like a bar chart standing on the map.
-- **Bar height** stretches all of them: at 1 the tallest stands a tenth of the map's width.
+- **Spikes** (the default) are smooth pointed spikes that colour up to their tip, like mountains of heat.
+- **Bars** are square columns with a thin line round each face, like a bar chart standing on the map.
+- **Bar height** stretches all of them: at 1 the tallest stands about a tenth of the map's width.
 - A bar is as wide as the sprite radius under **Heat shape** (wider only where there would be more than 262,144 bars, 65,536 on WebGL2). It shows the heat averaged over its patch, so every row on the patch counts once.
-- A bar stands where its heat is: on the ground, or on the floor or roof the rows were on. **Stand all bars on the ground** stands every bar at the data's ground height and counts the rows above for the ground under them (as **Paint things in the air onto the ground below** does for the paint).
+- A bar stands where its heat is: on the ground, or on the floor or roof the rows were on.
 - The [difference](difference.md): both sides' bars stand up, each in its side's colour from the difference scale. The other side's bars do not hang down: they would vanish into the ground and the floors under them.
 - [Team heat](team-heat.md): a bar takes the mix of the colours of the teams that were there, as the paint and the cloud do (the grid holds the mix, not each team apart).
 - Lines, directional wedges, the timeline window, playback, filters and value weights build the bars from the same grid as the paint.
 
-Bars use the paint's grid, so switching between Paint and Bars keeps what was built. They are drawn with four samples a pixel (smooth edges) and never thinner than about a pixel, so far bars and needle tips do not crawl as the camera moves; with the camera still they do not change at all.
+Bars use the paint's grid, so switching between Paint and Bars keeps what was built (unless the paint is laid on the ground: bars never are). They are drawn with four samples a pixel (smooth edges) and never thinner than about a pixel, so far bars and needle tips do not crawl as the camera moves; with the camera still they do not change at all.
 
 ## How it works
 
