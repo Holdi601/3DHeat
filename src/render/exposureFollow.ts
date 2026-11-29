@@ -108,4 +108,14 @@ export class ExposureFollower {
     this.pending = 0;
     this.glide = null;
   }
+
+  /**
+   * The field changed under it (a new kind of heat, metered afresh): a reading taken before is of the old field
+   * and is dropped when it lands, and a glide towards one stops.
+   */
+  invalidate(): void {
+    this.generation++;
+    this.pending = 0;
+    this.glide = null;
+  }
 }

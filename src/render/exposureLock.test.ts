@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Engine } from './engine';
+import { ExposureFollower } from './exposureFollow';
 import { useStore } from '../state/store';
 
 /**
@@ -16,7 +17,7 @@ interface LockSeam {
 
 const engine = (): LockSeam => {
   const e = Object.create(Engine.prototype) as LockSeam;
-  Object.assign(e, { autoExposePending: 0, shownSaturation: null, dataset: {} });
+  Object.assign(e, { autoExposePending: 0, shownSaturation: null, dataset: {}, follower: new ExposureFollower(), followDue: null });
   return e;
 };
 

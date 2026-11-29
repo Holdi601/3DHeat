@@ -2049,6 +2049,9 @@ export class Engine {
    */
   private meterSoon(): void {
     if (snapshot().heat.exposureLocked) return;
+    // A follow reading under way is of the field before: it would land after this meter and glide the scale back.
+    this.follower.invalidate();
+    this.followDue = null;
     this.autoExposePending = AUTO_EXPOSE_AFTER_FRAMES;
     this.autoExposeWaited = 0;
     this.meterRetries = 0;
@@ -2087,7 +2090,10 @@ export class Engine {
     // No field to meter: a read already under way (the follower's) takes the one readback there
     // is. Metered again a couple of frames on, or the load keeps the analytic estimate, which
     // was 3.6x the metered value on the row-ceiling load.
-    if (!samples && (this.dataset || this.heatTileSource || this.heatBrickSource) && this.meterRetries++ < 3) {
+    // A follow reading still under way is waited out, not counted as a try: three tries could pass
+    // within one slow readback, and the new kind of heat kept the old scale (two session members
+    // showed one picture on two scales).
+    if (!samples && (this.dataset || this.heatTileSource || this.heatBrickSource) && (this.followMetering || this.meterRetries++ < 3)) {
       this.autoExposePending = 2;
       return null;
     }
@@ -3732,7 +3738,7 @@ export class Engine {
     // The mode (heat, difference, team heat count differently) and the display (spots, paint, cloud) are part of
     // the kind: kept from another, the scale was that one's, and two viewers who switched at different moments of
     // their metering saw one picture on two scales.
-    const heatKind = raceTab || s.mode === 'team' ? null : s.mode === 'heat-lines' ? `lines|${this.linesKey}` : `points|${s.mode}|${s.heat.display}`;
+    const heatKind = raceTab || s.mode === 'team' ? null : s.mode === 'heat-lines' ? `lines|${this.linesKey}` : `points|${s.mode}|${s.heat.display}|${s.heat.wedgeOpening < 360 ? 'wedge' : 'disc'}`;
     if (heatKind !== null && heatKind !== this.meteredKind) {
       if (this.meteredKind !== null && this.dataset) this.meterSoon();
       this.meteredKind = heatKind;
