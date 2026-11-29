@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "dritaren kohore",
   "session.sync.what.filters": "filtrat",
   "session.sync.what.slice": "prerjen",
+  "session.sync.what.cut": "prerjen",
   "session.sync.what.layers": "shtresat",
   "session.sync.what.replay": "shfaqjen e riluajtjes",
   "session.sync.what.race": "pamjen e garës",

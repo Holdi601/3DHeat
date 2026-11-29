@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "時間範囲",
   "session.sync.what.filters": "フィルター",
   "session.sync.what.slice": "断面",
+  "session.sync.what.cut": "カット",
   "session.sync.what.layers": "レイヤー",
   "session.sync.what.replay": "リプレイ表示",
   "session.sync.what.race": "レース表示",

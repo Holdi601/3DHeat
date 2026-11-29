@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "laiko langą",
   "session.sync.what.filters": "filtrus",
   "session.sync.what.slice": "pjūvį",
+  "session.sync.what.cut": "pjūvį",
   "session.sync.what.layers": "sluoksnius",
   "session.sync.what.replay": "pakartojimo rodinį",
   "session.sync.what.race": "lenktynių rodinį",

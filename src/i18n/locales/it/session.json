@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "l'intervallo di tempo",
   "session.sync.what.filters": "i filtri",
   "session.sync.what.slice": "la sezione",
+  "session.sync.what.cut": "il taglio",
   "session.sync.what.layers": "i livelli",
   "session.sync.what.replay": "la visualizzazione del replay",
   "session.sync.what.race": "la vista gara",

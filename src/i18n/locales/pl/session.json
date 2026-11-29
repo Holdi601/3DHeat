@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "okno czasu",
   "session.sync.what.filters": "filtry",
   "session.sync.what.slice": "przekrój",
+  "session.sync.what.cut": "przekrój",
   "session.sync.what.layers": "warstwy",
   "session.sync.what.replay": "widok powtórki",
   "session.sync.what.race": "widok wyścigu",

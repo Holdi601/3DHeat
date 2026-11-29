@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "az időablakot",
   "session.sync.what.filters": "a szűrőket",
   "session.sync.what.slice": "a metszetet",
+  "session.sync.what.cut": "a vágást",
   "session.sync.what.layers": "a rétegeket",
   "session.sync.what.replay": "a visszajátszás nézetét",
   "session.sync.what.race": "a versenynézetet",

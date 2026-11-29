@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "zaman aralığını",
   "session.sync.what.filters": "filtreleri",
   "session.sync.what.slice": "kesiti",
+  "session.sync.what.cut": "kesiti",
   "session.sync.what.layers": "katmanları",
   "session.sync.what.replay": "tekrar görünümünü",
   "session.sync.what.race": "yarış görünümünü",

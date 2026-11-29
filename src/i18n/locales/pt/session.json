@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "a janela de tempo",
   "session.sync.what.filters": "os filtros",
   "session.sync.what.slice": "o corte",
+  "session.sync.what.cut": "o corte",
   "session.sync.what.layers": "as camadas",
   "session.sync.what.replay": "a exibição do replay",
   "session.sync.what.race": "a visão da corrida",

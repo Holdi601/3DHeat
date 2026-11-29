@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "tímaglugganum",
   "session.sync.what.filters": "síunum",
   "session.sync.what.slice": "sneiðinni",
+  "session.sync.what.cut": "skurðinn",
   "session.sync.what.layers": "lögunum",
   "session.sync.what.replay": "endurspilunarsýninni",
   "session.sync.what.race": "kappaksturssýninni",

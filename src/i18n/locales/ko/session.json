@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "시간 구간",
   "session.sync.what.filters": "필터 설정",
   "session.sync.what.slice": "단면",
+  "session.sync.what.cut": "절단면",
   "session.sync.what.layers": "레이어 설정",
   "session.sync.what.replay": "리플레이 화면",
   "session.sync.what.race": "레이스 화면",

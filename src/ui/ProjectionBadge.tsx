@@ -31,9 +31,8 @@ export function ProjectionBadge() {
   useLang();
   const engine = useEngine();
   const parallel = useStore((s) => s.camera.projection === 'orthographic');
+  // The turntable has a scene of its own; the race analysis is cut on its laps' track.
   const vehicle = useRaceStore((s) => s.tab === 'vehicle');
-  // The race analysis draws a scene of its own, which the cut does not reach.
-  const race = useRaceStore((s) => s.tab === 'race');
   const [open, setOpen] = useState(false);
   const cut = useLiveCut(engine, parallel && !vehicle);
   if (!parallel || vehicle) return null;
@@ -41,10 +40,10 @@ export function ProjectionBadge() {
   return (
     <>
       {on && engine && <CutOutline engine={engine} />}
-      {open && engine && !race && <CutPanel cut={cut} onClose={() => setOpen(false)} />}
+      {open && engine && <CutPanel cut={cut} onClose={() => setOpen(false)} />}
       <div className="projection-badge" role="status" data-testid="projection-badge">
         <span title={t('shell.projection.parallelTitle')}>{t('shell.projection.parallel')}</span>
-        {!race && <button
+        <button
           type="button"
           className={on ? 'cut-on' : undefined}
           aria-expanded={open}
@@ -53,7 +52,7 @@ export function ProjectionBadge() {
           onClick={() => setOpen((o) => !o)}
         >
           {on ? t('shell.cut.onShort', { depth: lengthOf(cut.depth) }) : t('shell.cut.button')}
-        </button>}
+        </button>
         <button type="button" onClick={() => engine?.setProjection('perspective')}>
           {t('shell.projection.back')}
         </button>

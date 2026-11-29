@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "laika logu",
   "session.sync.what.filters": "filtrus",
   "session.sync.what.slice": "griezumu",
+  "session.sync.what.cut": "griezumu",
   "session.sync.what.layers": "slāņus",
   "session.sync.what.replay": "atkārtojuma attēlojumu",
   "session.sync.what.race": "sacīkšu skatu",

@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "časové okno",
   "session.sync.what.filters": "filtre",
   "session.sync.what.slice": "rez",
+  "session.sync.what.cut": "rez",
   "session.sync.what.layers": "vrstvy",
   "session.sync.what.replay": "zobrazenie záznamu",
   "session.sync.what.race": "pohľad pretekov",

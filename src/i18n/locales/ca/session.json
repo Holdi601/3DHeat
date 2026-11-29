@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "la finestra de temps",
   "session.sync.what.filters": "els filtres",
   "session.sync.what.slice": "el tall",
+  "session.sync.what.cut": "el tall",
   "session.sync.what.layers": "les capes",
   "session.sync.what.replay": "la vista de la repetició",
   "session.sync.what.race": "la vista de cursa",

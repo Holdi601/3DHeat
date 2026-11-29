@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "временскиот прозорец",
   "session.sync.what.filters": "филтрите",
   "session.sync.what.slice": "пресекот",
+  "session.sync.what.cut": "пресекот",
   "session.sync.what.layers": "слоевите",
   "session.sync.what.replay": "приказот на снимката",
   "session.sync.what.race": "приказот на трката",

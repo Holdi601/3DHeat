@@ -343,6 +343,7 @@
   "session.sync.what.timeline": "the time window",
   "session.sync.what.filters": "the filters",
   "session.sync.what.slice": "the slice",
+  "session.sync.what.cut": "the cut",
   "session.sync.what.layers": "the layers",
   "session.sync.what.replay": "the replay display",
   "session.sync.what.race": "the race view",

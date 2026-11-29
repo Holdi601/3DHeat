@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "ajaakna",
   "session.sync.what.filters": "filtrid",
   "session.sync.what.slice": "lõike",
+  "session.sync.what.cut": "lõike",
   "session.sync.what.layers": "kihid",
   "session.sync.what.replay": "korduse kuva",
   "session.sync.what.race": "võistlusvaate",

@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "tidsvinduet",
   "session.sync.what.filters": "filtrene",
   "session.sync.what.slice": "snittet",
+  "session.sync.what.cut": "snittet",
   "session.sync.what.layers": "lagene",
   "session.sync.what.replay": "replay-visningen",
   "session.sync.what.race": "løpsvisningen",

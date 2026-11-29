@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "часове вікно",
   "session.sync.what.filters": "фільтри",
   "session.sync.what.slice": "зріз",
+  "session.sync.what.cut": "розріз",
   "session.sync.what.layers": "шари",
   "session.sync.what.replay": "показ повтору",
   "session.sync.what.race": "вигляд перегонів",

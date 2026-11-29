@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "времевия прозорец",
   "session.sync.what.filters": "филтрите",
   "session.sync.what.slice": "среза",
+  "session.sync.what.cut": "среза",
   "session.sync.what.layers": "слоевете",
   "session.sync.what.replay": "показването на записа",
   "session.sync.what.race": "изгледа на състезанието",

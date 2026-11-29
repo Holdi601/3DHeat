@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "aikaikkunan",
   "session.sync.what.filters": "suodattimet",
   "session.sync.what.slice": "leikkauksen",
+  "session.sync.what.cut": "leikkauksen",
   "session.sync.what.layers": "tasot",
   "session.sync.what.replay": "uusinnan näytön",
   "session.sync.what.race": "kisanäkymän",

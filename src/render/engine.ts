@@ -2297,7 +2297,15 @@ export class Engine {
   }
 
   /** The boxes the cut is measured on, and what they were worked out from. */
-  private cutBoxesOf: { level: Bounds | null | undefined; dataset: Dataset | null; count: number; mirror: string; boxes: Bounds[] | null; fallback: Bounds[] | null } | null = null;
+  private cutBoxesOf: {
+    level: Bounds | null | undefined;
+    dataset: Dataset | null;
+    count: number;
+    mirror: string;
+    laps: RaceState['laps'] | null;
+    boxes: Bounds[] | null;
+    fallback: Bounds[] | null;
+  } | null = null;
   /** The cut as the store last said it, to tell the wheel's changes from the panel's. */
   private lastStoreCut = { depth: 0, slab: 0 };
 
@@ -2305,10 +2313,10 @@ export class Engine {
    * Hand the panel's cut to the camera, and the camera's own changes (the
    * wheel, the cut ending as the view leaves the parallel projection) back
    * to the store; and give the camera the scene's boxes, which it measures
-   * the cut on. Off on the race tab and the turntable, which have scenes of
-   * their own.
+   * the cut on: on the race tab (`race`) the laps' track and the course's
+   * level. Off on the turntable (`ownScene`), which has a scene of its own.
    */
-  private syncCut(s: ReturnType<typeof snapshot>, ownScene: boolean): void {
+  private syncCut(s: ReturnType<typeof snapshot>, ownScene: boolean, race: RaceState | null): void {
     const c = this.camera;
     const want = s.camera.cut;
     if (want.depth !== this.lastStoreCut.depth || want.slab !== this.lastStoreCut.slab) {
@@ -2336,15 +2344,30 @@ export class Engine {
     const mirror = this.mirror.join(',');
     const k = this.cutBoxesOf;
     const count = s.dataset?.count ?? 0;
-    if (!k || k.level !== level || k.dataset !== s.dataset || k.count !== count || k.mirror !== mirror) {
-      this.cutBoxesOf = {
-        level,
-        dataset: s.dataset,
-        count,
-        mirror,
-        boxes: this.sceneBoxes(s),
-        fallback: s.dataset && s.dataset.count > 0 ? [this.toDisplay(s.dataset.bounds)] : null,
-      };
+    const laps = race ? race.laps : null;
+    if (!k || k.level !== level || k.dataset !== s.dataset || k.count !== count || k.mirror !== mirror || k.laps !== laps) {
+      const track = race && race.laps.length ? raceBounds(race) : null;
+      const trackBox = track && Number.isFinite(track.minX) && Number.isFinite(track.maxX) ? this.toDisplay(track) : null;
+      this.cutBoxesOf = race
+        ? {
+            // The race analysis: what it draws is the laps' track (and the course's level, where one is loaded).
+            level,
+            dataset: s.dataset,
+            count,
+            mirror,
+            laps,
+            boxes: trackBox || level ? [...(trackBox ? [trackBox] : []), ...(level ? [this.toDisplay(level)] : [])] : null,
+            fallback: trackBox ? [trackBox] : null,
+          }
+        : {
+            level,
+            dataset: s.dataset,
+            count,
+            mirror,
+            laps,
+            boxes: this.sceneBoxes(s),
+            fallback: s.dataset && s.dataset.count > 0 ? [this.toDisplay(s.dataset.bounds)] : null,
+          };
     }
     c.sceneBoxes = this.cutBoxesOf!.boxes;
     c.sceneFallback = this.cutBoxesOf!.fallback;
@@ -3636,8 +3659,8 @@ export class Engine {
     this.camera.orthoBack = this.camera.projection === 'orthographic' && !raceTab ? this.viewFar : 0;
     // The parallel view's cut (`FlyCamera.cut`): the store's unless the wheel
     // moved it, and measured from where the scene starts along the view.
-    // The race tab draws a scene of its own; the tactics board draws the level, and is cut like the views.
-    this.syncCut(s, race.tab === 'race' || vehicleTab);
+    // The race tab is cut on its laps' track; the tactics board draws the level, and is cut like the views.
+    this.syncCut(s, vehicleTab, race.tab === 'race' ? race : null);
     this.camera.update(dt, width / height, s.camera.fov, this.viewNear, this.viewFar);
     // The pad's "frame" button is a request rather than an action, so the camera
     // does not need to know about the dataset.

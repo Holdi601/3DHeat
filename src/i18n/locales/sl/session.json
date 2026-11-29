@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "časovno okno",
   "session.sync.what.filters": "filtre",
   "session.sync.what.slice": "rez",
+  "session.sync.what.cut": "prerez",
   "session.sync.what.layers": "sloje",
   "session.sync.what.replay": "prikaz posnetka",
   "session.sync.what.race": "pogled dirke",

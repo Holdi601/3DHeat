@@ -6,7 +6,8 @@
  * match, a unit - are matched by name, as a saved view is, so the same data
  * loaded twice means the same thing on both.
  *
- * Not here: the camera (following and "look here" move it), the data and
+ * Not here: the camera (following and "look here" move it; the parallel
+ * view's cut is here, `cut`, since it is a choice of what to show), the data and
  * the level themselves (sharing them is the session's asset sharing), and
  * what the shared layers already carry (the tactics board, marks, notes).
  */
@@ -31,6 +32,9 @@ import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
 const BALANCES: MatchBalance[] = ['none', 'maps', 'modes'];
+
+/** The cut as last shared: this viewer's own while in a parallel view, else the last one seen. */
+let sharedCut = { depth: 0, slab: 0 };
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
@@ -288,6 +292,26 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       },
       capture: captureFilters,
       apply: applyFilters,
+    },
+    {
+      // The parallel view's cut (`FlyCamera.cut`): how deep past the front of what is in view, and the slice.
+      // Only a parallel view has one: a viewer not in one keeps it for when it is, and leaving
+      // the parallel view (which ends this viewer's cut) is not news for the others.
+      key: 'cut',
+      deps: () => [useStore.getState().camera.cut, useStore.getState().camera.projection],
+      capture: () => {
+        const c = useStore.getState().camera;
+        if (c.projection === 'orthographic') sharedCut = { depth: c.cut.depth, slab: c.cut.slab };
+        return sharedCut;
+      },
+      apply: (v) => {
+        const c = useStore.getState().camera;
+        const x = (v ?? {}) as { depth?: unknown; slab?: unknown };
+        const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 1e9;
+        if (!ok(x.depth) || !ok(x.slab)) return;
+        sharedCut = { depth: x.depth, slab: x.slab };
+        if (c.projection === 'orthographic') useStore.getState().patchCamera({ cut: sharedCut });
+      },
     },
     {
       key: 'slice',
@@ -571,6 +595,7 @@ export const SLICE_WORDS: Record<string, string> = {
   timeline: 'timeline',
   filters: 'filters',
   slice: 'slice',
+  cut: 'cut',
   layers: 'layers',
   replay: 'replay',
   race: 'race',

@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "it-tieqa tal-ħin",
   "session.sync.what.filters": "il-filtri",
   "session.sync.what.slice": "il-qatgħa",
+  "session.sync.what.cut": "il-qatgħa",
   "session.sync.what.layers": "is-saffi",
   "session.sync.what.replay": "il-wiri tar-replay",
   "session.sync.what.race": "il-veduta tat-tellieqa",

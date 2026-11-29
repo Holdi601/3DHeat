@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "时间窗口",
   "session.sync.what.filters": "筛选条件",
   "session.sync.what.slice": "切面",
+  "session.sync.what.cut": "剖切",
   "session.sync.what.layers": "图层",
   "session.sync.what.replay": "回放显示",
   "session.sync.what.race": "赛车视图",

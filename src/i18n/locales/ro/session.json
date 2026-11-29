@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "fereastra de timp",
   "session.sync.what.filters": "filtrele",
   "session.sync.what.slice": "secțiunea",
+  "session.sync.what.cut": "tăietura",
   "session.sync.what.layers": "straturile",
   "session.sync.what.replay": "afișarea reluării",
   "session.sync.what.race": "vizualizarea cursei",

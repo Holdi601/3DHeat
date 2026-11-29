@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "het tijdvenster",
   "session.sync.what.filters": "de filters",
   "session.sync.what.slice": "de doorsnede",
+  "session.sync.what.cut": "de doorsnede",
   "session.sync.what.layers": "de lagen",
   "session.sync.what.replay": "de replayweergave",
   "session.sync.what.race": "de raceweergave",

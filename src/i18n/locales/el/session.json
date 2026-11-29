@@ -260,6 +260,7 @@
   "session.sync.what.timeline": "το χρονικό παράθυρο",
   "session.sync.what.filters": "τα φίλτρα",
   "session.sync.what.slice": "την τομή",
+  "session.sync.what.cut": "την τομή",
   "session.sync.what.layers": "τα επίπεδα",
   "session.sync.what.replay": "την προβολή του replay",
   "session.sync.what.race": "την προβολή κούρσας",
