@@ -51,6 +51,20 @@ export function ConnBadge() {
 }
 
 /** The join errors with something the user can do about them: said under the error, the Join button below does it. */
+/** The session server's certificate as the app's bridge took it (`session_bridge`), for the person to compare. */
+const useBridge = create<{ fingerprint: string | null }>(() => ({ fingerprint: null }));
+
+/** Joined through the app's bridge: the certificate's fingerprint, to compare with the host's. */
+function BridgeFingerprint() {
+  const fp = useBridge((s) => s.fingerprint);
+  if (!fp) return null;
+  return (
+    <p className="session-hint" data-testid="bridge-fingerprint">
+      {t('session.bridge.fingerprint', { fp })}
+    </p>
+  );
+}
+
 const TODO = new Set(['badPassword', 'unreachable', 'protocol', 'full', 'dropped', 'refused']);
 
 function JoinForm() {
@@ -75,9 +89,24 @@ function JoinForm() {
       /* not kept */
     }
   };
-  const join = () => {
+  const join = async () => {
     keepName();
-    session.join({ url: server || undefined, name, password, invite });
+    let url = server.trim() || undefined;
+    // An invite link pasted as the server (the app opens no links): its token too.
+    const pasted = url?.match(/#invite=([0-9a-f]{32,128})/i)?.[1]?.toLowerCase();
+    // The desktop app reaches another machine's session through its bridge (`session_bridge`).
+    const invoke = appInvoke();
+    if (invoke && url && new URL(httpUrl(url)).origin !== location.origin) {
+      try {
+        const r = JSON.parse(String(await invoke('session_bridge', { url }))) as { url: string; fingerprint: string | null };
+        useBridge.setState({ fingerprint: r.fingerprint });
+        url = r.url;
+      } catch (e) {
+        toast(t('session.bridge.failed', { why: String(e) }), 'bad', 8000);
+        return;
+      }
+    } else useBridge.setState({ fingerprint: null });
+    session.join({ url, name, password, invite: pasted ?? invite });
   };
   const canHost = useLocalHost(server);
   const host = async () => {
@@ -97,7 +126,7 @@ function JoinForm() {
       className="session-join"
       onSubmit={(e) => {
         e.preventDefault();
-        join();
+        void join();
       }}
     >
       <label className="session-field">
@@ -160,7 +189,7 @@ function CertificateCheck() {
 
 /**
  * The desktop app: "Host a session" starts the session server inside the app
- * and opens the host page in the browser, where the host invites people.
+ * and this window joins it as the host, who invites people from this panel.
  */
 function HostFromApp() {
   const [busy, setBusy] = useState(false);
@@ -169,7 +198,16 @@ function HostFromApp() {
   const start = async () => {
     setBusy(true);
     try {
-      await invoke('host_session');
+      const answer = await invoke('host_session');
+      const { url, token } = JSON.parse(String(answer)) as { url?: string; token?: string };
+      if (!url || !token) throw new Error(String(answer));
+      let name = '';
+      try {
+        name = localStorage.getItem('heat3d.session.name') ?? '';
+      } catch {
+        /* no name kept */
+      }
+      session.join({ url, name: name.trim() || 'Host', hostToken: token });
       toast(t('session.host.appStarted'), 'good', 6000);
     } catch (e) {
       toast(t('session.host.appFailed', { why: String(e) }), 'bad', 8000);
@@ -554,9 +592,9 @@ function InvitePeople() {
 }
 
 /** The server's card (`/__heat3d/server`, the host's token): its join addresses on this network; null before it is read or without one. */
-const useServerCard = create<{ card: { joins: string[] } | null; token: string }>(() => ({ card: null, token: '' }));
+const useServerCard = create<{ card: { joins: string[]; fingerprint?: string } | null; token: string }>(() => ({ card: null, token: '' }));
 
-function useServerCardRead(): { joins: string[] } | null {
+function useServerCardRead(): { joins: string[]; fingerprint?: string } | null {
   const role = useSessionStore((s) => s.role);
   const card = useServerCard((s) => s.card);
   useEffect(() => {
@@ -565,7 +603,11 @@ function useServerCardRead(): { joins: string[] } | null {
     const base = session.serverUrl() ? new URL(session.serverUrl()!, location.href).origin : location.origin;
     fetch(`${base}/__heat3d/server`, { headers: { Authorization: `Bearer ${session.hostToken()}` } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { joins?: unknown } | null) => useServerCard.setState({ card: j && Array.isArray(j.joins) ? { joins: j.joins.filter((x): x is string => typeof x === 'string') } : null }))
+      .then((j: { joins?: unknown; fingerprint?: unknown } | null) =>
+        useServerCard.setState({
+          card: j && Array.isArray(j.joins) ? { joins: j.joins.filter((x): x is string => typeof x === 'string'), ...(typeof j.fingerprint === 'string' ? { fingerprint: j.fingerprint } : {}) } : null,
+        }),
+      )
       .catch(() => undefined);
   }, [role]);
   return role === 'host' ? card : null;
@@ -594,6 +636,11 @@ function ServerCard() {
         {t('session.server.lan')}
       </div>
       {card.joins.length === 0 && <p className="session-hint">{t('session.server.noLan')}</p>}
+      {card.fingerprint && (
+        <p className="session-hint" data-testid="server-fingerprint">
+          {t('session.server.fingerprint', { fp: card.fingerprint })}
+        </p>
+      )}
       {card.joins.map((j) => (
         <div key={j} className="session-link">
           <input readOnly value={j} aria-label={t('session.public.link')} onFocus={(e) => e.target.select()} />
@@ -1011,6 +1058,7 @@ export function SessionPanel() {
         ) : (
           <>
             <InvitePeople />
+            <BridgeFingerprint />
             <ShareAssets />
             <section className="session-sec">
               <h3>

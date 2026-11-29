@@ -15,6 +15,7 @@ pub mod proto {
 }
 
 pub mod auth;
+pub mod bridge;
 pub mod doc;
 pub mod gateway;
 pub mod ipc;

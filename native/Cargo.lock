@@ -2263,6 +2263,7 @@ dependencies = [
  "heat3d-core",
  "heat3d-library",
  "heat3d-server",
+ "heat3d-session",
  "heat3d-video",
  "heat3d-viewport",
  "rfd",

@@ -57,7 +57,11 @@ The session server is one program, `3dheat` (built in `native/` with `cargo buil
 
 ## Host from the desktop app
 
-The desktop app (in the making, Stage 2a) embeds the same server: `heat3d_session::server::start` with the same settings, the app's own window as the host's viewer, and the join address and fingerprint shown in the app to send to the others. Everything below is the same. Until the app ships, host with `3dheat serve`.
+The desktop app embeds the same server. In the app, open the session panel (the people button) and press **Host a session from this PC**: the server starts inside the app on port 7878, on the app's own core, and the app's window joins it as the host - no terminal, no browser. Invite people from the same panel (a password, an invite link, the network addresses to copy, the certificate's fingerprint to compare). The window talks to its own server over plain HTTP on loopback (it cannot accept the self-signed certificate, and nothing on loopback travels over a network); everyone else comes in over TLS as usual. The join addresses list the network the PC's traffic leaves by first, so an invite link does not carry a virtual adapter's address (WSL, Hyper-V) that no other machine reaches.
+
+## Join from the desktop app
+
+Type the server's address (or paste an invite link) in the app's session panel, with your name and the password, and press **Join**. The app's window is its own page, which a session server does not answer, so the app joins through a bridge on its own loopback that speaks for the window with the server's origin (`heat3d_session::bridge`). It takes the server's self-signed certificate once and shows its fingerprint in the panel: it should match the one the host sees under **Invite people** (or the one `3dheat serve` printed). A different certificate on a later connection is refused.
 
 ## Joining
 

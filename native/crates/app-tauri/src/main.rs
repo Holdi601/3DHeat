@@ -66,28 +66,73 @@ struct ViewerBase {
 
 /// Whether this app hosts a session already (`host_session`).
 static HOSTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The host's token of the session this app hosts, for its windows to join it as the host.
+static HOST_TOKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// The port a session hosted from the app listens on.
+const HOST_PORT: u16 = 7878;
 
 /// "Host a session" in the session panel: the session server starts inside
-/// the app, on this window's core, and the host page opens in the browser
-/// (where the host invites people); no terminal. Says why when it cannot
-/// start (the port is taken, say) instead of ending the app.
+/// the app, on this window's core, and the window joins it as its host (where
+/// the host invites people); no terminal, no browser. Answers the address and
+/// the host's token as JSON (`{"url","token"}`), the same again while it runs.
+/// Says why when it cannot start (the port is taken, say) instead of ending the app.
 #[tauri::command]
 async fn host_session(base: tauri::State<'_, ViewerBase>) -> Result<String, String> {
+    let answer = |token: &str| serde_json::json!({ "url": format!("http://127.0.0.1:{HOST_PORT}"), "token": token }).to_string();
     if HOSTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return Ok("running".into());
+        let token = HOST_TOKEN.lock().unwrap().clone();
+        return token.map(|t| answer(&t)).ok_or_else(|| "the session server is starting".to_string());
     }
-    if let Err(e) = heat3d_server::cli::can_serve(7878, base.web.as_deref()) {
+    if let Err(e) = heat3d_server::cli::can_serve(HOST_PORT, base.web.as_deref()) {
         HOSTING.store(false, std::sync::atomic::Ordering::SeqCst);
         return Err(e);
     }
+    let token = random_key();
     let (core, web) = (base.core.clone(), base.web.clone());
-    let mut args = vec!["--open".to_string()];
+    let mut args = vec!["--port".to_string(), HOST_PORT.to_string(), "--host-token".to_string(), token.clone()];
     args.extend(window_origin(base.url.as_deref()));
     tauri::async_runtime::spawn(async move {
         heat3d_server::cli::serve(args, core, web).await;
+        *HOST_TOKEN.lock().unwrap() = None;
         HOSTING.store(false, std::sync::atomic::Ordering::SeqCst);
     });
-    Ok("started".into())
+    // The window joins at once: wait until the server answers (its first start makes a certificate).
+    let up = async {
+        loop {
+            if tokio::net::TcpStream::connect(("127.0.0.1", HOST_PORT)).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    if tokio::time::timeout(std::time::Duration::from_secs(20), up).await.is_err() {
+        return Err("the session server did not start".into());
+    }
+    *HOST_TOKEN.lock().unwrap() = Some(token.clone());
+    Ok(answer(&token))
+}
+
+/// The bridges into other people's sessions, by the address joined (`session_bridge`).
+static BRIDGES: std::sync::Mutex<Vec<(String, heat3d_session::bridge::Bridge)>> = std::sync::Mutex::new(Vec::new());
+
+/// Joining a session someone else hosts, from the session panel: the window cannot talk to that
+/// server itself (another origin; a self-signed certificate its WebView refuses), so a bridge on
+/// this machine's loopback speaks for it (`heat3d_session::bridge`). Answers the address the
+/// window joins and the server certificate's fingerprint, as JSON (`{"url","fingerprint"}`).
+#[tauri::command]
+async fn session_bridge(base: tauri::State<'_, ViewerBase>, url: String) -> Result<String, String> {
+    let page = base.url.as_deref().map(|u| u.trim_end_matches('/').to_string()).ok_or("the window has no loopback server")?;
+    let key = heat3d_session::bridge::Remote::parse(&url)?.origin();
+    let known = BRIDGES.lock().unwrap().iter().find(|(k, _)| *k == key).map(|(_, b)| b.clone());
+    let b = match known {
+        Some(b) => b,
+        None => {
+            let b = heat3d_session::bridge::start(&url, &page).await?;
+            BRIDGES.lock().unwrap().push((key, b.clone()));
+            b
+        }
+    };
+    Ok(serde_json::json!({ "url": format!("http://{}", b.local), "fingerprint": b.fingerprint }).to_string())
 }
 
 /// `--allow-origin` for this app's window (its loopback server's origin): the window joins the
@@ -181,6 +226,7 @@ fn main() {
             pick_folder,
             open_viewer,
             host_session,
+            session_bridge,
             viewport::viewport_start,
             viewport::viewport_stop,
             viewport::viewport_frame,

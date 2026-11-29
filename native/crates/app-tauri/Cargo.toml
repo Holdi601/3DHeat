@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 heat3d-core.workspace = true
 heat3d-server.workspace = true
+heat3d-session.workspace = true
 heat3d-library.workspace = true
 # The native viewport (Stage 5 preview): wgpu under the page.
 heat3d-viewport.workspace = true
@@ -30,7 +31,7 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 getrandom = "0.3"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
 # The card's memory budget (VK_EXT_memory_budget) and the system check's Vulkan device, the loader found at run time.
 ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 # Updates from the GitHub releases, signature checked (src/update.rs).

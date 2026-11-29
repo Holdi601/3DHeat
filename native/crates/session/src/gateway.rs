@@ -507,6 +507,24 @@ impl Gateway {
         let serve = async {
             match acceptor {
                 Some(acc) => {
+                    // This machine's own viewer (the desktop app's window, which hosts the session)
+                    // may speak plain HTTP on loopback: it cannot accept the self-signed certificate,
+                    // and nothing on loopback travels over a network. A TLS hello starts with 0x16.
+                    let mut io = Sniffed { first: None, io };
+                    if loopback(peer.ip()) {
+                        let mut b = [0u8; 1];
+                        match tokio::time::timeout(HANDSHAKE, tokio::io::AsyncReadExt::read(&mut io.io, &mut b)).await {
+                            Ok(Ok(1)) => io.first = Some(b[0]),
+                            _ => {
+                                self.refused.handshakes.fetch_add(1, Ordering::Relaxed);
+                                return;
+                            }
+                        }
+                        if b[0] != 0x16 {
+                            live.set(HTTP_ST);
+                            return serve_http(io, peer, router, hold.clone()).await;
+                        }
+                    }
                     let tls = match tokio::time::timeout(HANDSHAKE, acc.accept(io)).await {
                         Ok(Ok(t)) => t,
                         _ => {
@@ -657,6 +675,47 @@ impl Tls {
             tokio_rustls::TlsAcceptor::from(Arc::new(c))
         };
         Ok(Self { lan: acceptor(false), wan: acceptor(true), certs })
+    }
+}
+
+/// Whether an address is this machine's loopback (IPv4, IPv6, or IPv4 inside IPv6).
+fn loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => v.is_loopback(),
+        IpAddr::V6(v) => v.is_loopback() || v.to_ipv4_mapped().is_some_and(|v| v.is_loopback()),
+    }
+}
+
+/// A connection whose first byte was read to tell TLS from plain HTTP: that byte is read again first.
+struct Sniffed<T> {
+    first: Option<u8>,
+    io: T,
+}
+
+impl<T: AsyncRead + Unpin> AsyncRead for Sniffed<T> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        if let Some(b) = this.first {
+            if buf.remaining() == 0 {
+                return Poll::Ready(Ok(()));
+            }
+            buf.put_slice(&[b]);
+            this.first = None;
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut this.io).poll_read(cx, buf)
+    }
+}
+
+impl<T: AsyncWrite + Unpin> AsyncWrite for Sniffed<T> {
+    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.get_mut().io).poll_write(cx, buf)
+    }
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().io).poll_flush(cx)
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().io).poll_shutdown(cx)
     }
 }
 

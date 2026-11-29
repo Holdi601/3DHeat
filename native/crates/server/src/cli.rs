@@ -150,24 +150,41 @@ fn print_direct(s: &serde_json::Value) {
 pub fn join_links(scheme: &str, ip: IpAddr, port: u16) -> Vec<String> {
     let fmt = |a: IpAddr| if a.is_ipv6() { format!("[{a}]") } else { a.to_string() };
     if ip.is_unspecified() {
-        let mut v: Vec<IpAddr> = local_ips().into_iter().filter(|a| !a.is_loopback() && heat3d_session::lan::is_local(*a)).collect();
-        // IPv4 first: the address people type and read out.
-        v.sort_by_key(|a| a.is_ipv6());
-        v.into_iter().map(|a| format!("{scheme}://{}:{port}/#join", fmt(a))).collect()
+        let v: Vec<IpAddr> = local_ips().into_iter().filter(|a| !a.is_loopback() && heat3d_session::lan::is_local(*a)).collect();
+        order_joins(v, outward_ip()).into_iter().map(|a| format!("{scheme}://{}:{port}/#join", fmt(a))).collect()
     } else {
         vec![format!("{scheme}://{}:{port}/#join", fmt(ip))]
     }
 }
 
+/// This machine's address on the network its traffic leaves by (the default route): the one others
+/// on that network reach. A UDP socket "connected" to an outside address says it; nothing is sent.
+fn outward_ip() -> Option<IpAddr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:9").ok()?;
+    s.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_unspecified())
+}
+
+/// Join addresses in the order people should use them: the one on the default route's network
+/// first (not a virtual adapter's, such as WSL's or Hyper-V's, which no other machine reaches),
+/// then IPv4 (the address people type and read out), then IPv6.
+pub fn order_joins(mut v: Vec<IpAddr>, outward: Option<IpAddr>) -> Vec<IpAddr> {
+    v.sort_by_key(|a| (Some(*a) != outward, a.is_ipv6()));
+    v
+}
+
 /// The server's card for the host's panel: its name and join links (GET), and Stop (POST `/stop`).
-fn server_router(name: String, joins: Vec<String>, stop: Arc<tokio::sync::Notify>) -> axum::Router {
+/// The certificate's fingerprint once the server runs (for the card: people joining from the app compare it).
+type Fingerprint = Arc<std::sync::Mutex<Option<String>>>;
+
+fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, stop: Arc<tokio::sync::Notify>) -> axum::Router {
     use axum::routing::{get, post};
-    let info = serde_json::json!({ "name": name, "joins": joins, "version": crate::update::current() }).to_string();
     axum::Router::new()
         .route(
             "/",
             get(move || {
-                let info = info.clone();
+                let fp = fingerprint.lock().unwrap().clone();
+                let info = serde_json::json!({ "name": name, "joins": joins, "fingerprint": fp, "version": crate::update::current() }).to_string();
                 async move { ([(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")], info) }
             }),
         )
@@ -615,7 +632,8 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     let scheme = if matches!(cfg.tls, TlsMode::Off) { "http" } else { "https" };
     let joins = join_links(scheme, ip, port);
     let stop = Arc::new(tokio::sync::Notify::new());
-    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), stop.clone())));
+    let fingerprint: Fingerprint = Arc::default();
+    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), stop.clone())));
     if cfg.web_root.is_none() {
         eprintln!("3dheat: no web build found (run `npm run build`, then pass --web dist); serving the session only");
     }
@@ -654,6 +672,7 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
         Some(how) => println!("  Gateway sandbox: {how}"),
         None => println!("  Gateway: in this process (--no-sandbox)"),
     }
+    fingerprint.lock().unwrap().clone_from(&running.fingerprint);
     if let Some(fp) = &running.fingerprint {
         println!("  Certificate SHA-256: {fp}");
         println!(
@@ -696,5 +715,21 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     public.shut().await;
     if code != 0 {
         std::process::exit(code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::order_joins;
+    use std::net::IpAddr;
+
+    #[test]
+    fn the_default_routes_address_comes_first() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        // A virtual adapter's address sorts before the network's; the default route's goes first.
+        let v = vec![ip("fd00::5"), ip("172.20.32.1"), ip("192.168.2.4")];
+        assert_eq!(order_joins(v.clone(), Some(ip("192.168.2.4"))), vec![ip("192.168.2.4"), ip("172.20.32.1"), ip("fd00::5")]);
+        // Without one: IPv4 before IPv6.
+        assert_eq!(order_joins(v, None), vec![ip("172.20.32.1"), ip("192.168.2.4"), ip("fd00::5")]);
     }
 }
