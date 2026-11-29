@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Jgħabbi {count, plural, one {# partita} two {# partiti} few {# partiti} many {# partita} other {# partita}} minn {total} ({order}), {rows} ringieli, kull ringiela tinżamm.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {u # mappa oħra} two {u # mapep oħra} few {u # mapep oħra} many {u # mappa oħra} other {u # mappa oħra}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {u # mod ieħor} two {u # modi oħra} few {u # modi oħra} many {u # mod ieħor} other {u # mod ieħor}}",
   "wholeMatches.oneDay": "Intlagħbu fil-{day}.",
   "wholeMatches.days": "Intlagħbu minn {from} sa {to}.",
   "wholeMatches.noneTicked": "Immarka mill-inqas partita waħda.",

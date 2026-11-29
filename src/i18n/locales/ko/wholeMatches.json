@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{total}개 중 {count, plural, other {매치 #개}}를 불러옵니다({order}), {rows}개 행, 모든 행을 남깁니다.",
   "wholeMatches.onMap": "{map}에서 {count}개",
   "wholeMatches.moreMaps": "{count, plural, other {외 지도 #개}}",
+  "wholeMatches.inMode": "{mode}에서 {count}개",
+  "wholeMatches.moreModes": "{count, plural, other {외 모드 #개}}",
   "wholeMatches.oneDay": "{day}에 플레이함.",
   "wholeMatches.days": "{from}부터 {to}까지 플레이함.",
   "wholeMatches.noneTicked": "매치를 하나 이상 체크하세요.",

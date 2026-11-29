@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Laster inn {count, plural, one {# kamp} other {# kamper}} av {total} ({order}), {rows} rader, hver rad beholdes.",
   "wholeMatches.onMap": "{count} på {map}",
   "wholeMatches.moreMaps": "{count, plural, one {og # kart til} other {og # kart til}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {og # modus til} other {og # moduser til}}",
   "wholeMatches.oneDay": "Spilt {day}.",
   "wholeMatches.days": "Spilt fra {from} til {to}.",
   "wholeMatches.noneTicked": "Kryss av minst én kamp.",

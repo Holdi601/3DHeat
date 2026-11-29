@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Загружается # матч} few {Загружаются # матча} many {Загружаются # матчей} other {Загружаются # матча}} из {total} ({order}), строк: {rows}, все строки сохраняются.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {и ещё # карта} few {и ещё # карты} many {и ещё # карт} other {и ещё # карты}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {и ещё # режим} few {и ещё # режима} many {и ещё # режимов} other {и ещё # режима}}",
   "wholeMatches.oneDay": "Сыграно {day}.",
   "wholeMatches.days": "Сыграно с {from} по {to}.",
   "wholeMatches.noneTicked": "Отметь хотя бы один матч.",

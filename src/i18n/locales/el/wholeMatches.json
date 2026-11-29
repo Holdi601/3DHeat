@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Φορτώνει {count, plural, one {# αγώνα} other {# αγώνες}} από {total} ({order}), {rows} εγγραφές, κάθε εγγραφή μένει.",
   "wholeMatches.onMap": "{count} στο {map}",
   "wholeMatches.moreMaps": "{count, plural, one {και # ακόμη χάρτης} other {και # ακόμη χάρτες}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {και # ακόμη λειτουργία} other {και # ακόμη λειτουργίες}}",
   "wholeMatches.oneDay": "Παίχτηκαν στις {day}.",
   "wholeMatches.days": "Παίχτηκαν από {from} έως {to}.",
   "wholeMatches.noneTicked": "Τσέκαρε τουλάχιστον έναν αγώνα.",

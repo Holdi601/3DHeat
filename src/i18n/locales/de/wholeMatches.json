@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Lädt {count, plural, one {# Match} other {# Matches}} von {total} ({order}), {rows} Zeilen, jede Zeile bleibt.",
   "wholeMatches.onMap": "{count} auf {map}",
   "wholeMatches.moreMaps": "{count, plural, one {und # weitere Karte} other {und # weitere Karten}}",
+  "wholeMatches.inMode": "{count} im Modus {mode}",
+  "wholeMatches.moreModes": "{count, plural, one {und # weiterer Modus} other {und # weitere Modi}}",
   "wholeMatches.oneDay": "Gespielt am {day}.",
   "wholeMatches.days": "Gespielt von {from} bis {to}.",
   "wholeMatches.noneTicked": "Kreuze mindestens ein Match an.",

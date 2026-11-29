@@ -45,6 +45,8 @@
   "wholeMatches.summary": "从 {total} 场中加载 {count, plural, other {# 场对局}}（{order}），{rows} 行，每一行都保留。",
   "wholeMatches.onMap": "{map} 上 {count} 场",
   "wholeMatches.moreMaps": "{count, plural, other {以及另外 # 张地图}}",
+  "wholeMatches.inMode": "{mode} 模式 {count} 场",
+  "wholeMatches.moreModes": "{count, plural, other {以及另外 # 种模式}}",
   "wholeMatches.oneDay": "在 {day} 进行。",
   "wholeMatches.days": "在 {from} 到 {to} 之间进行。",
   "wholeMatches.noneTicked": "至少勾选一场对局。",

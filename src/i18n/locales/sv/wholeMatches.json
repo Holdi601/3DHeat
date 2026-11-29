@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Läser in {count, plural, one {# match} other {# matcher}} av {total} ({order}), {rows} rader, varje rad behålls.",
   "wholeMatches.onMap": "{count} på {map}",
   "wholeMatches.moreMaps": "{count, plural, one {och # karta till} other {och # kartor till}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {och # läge till} other {och # lägen till}}",
   "wholeMatches.oneDay": "Spelad {day}.",
   "wholeMatches.days": "Spelade från {from} till {to}.",
   "wholeMatches.noneTicked": "Bocka för minst en match.",

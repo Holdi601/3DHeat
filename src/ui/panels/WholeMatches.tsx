@@ -76,7 +76,8 @@ export function WholeMatchesField(p: WholeMatchesProps) {
   const ticked = new Set(choice.hand);
 
   // How the matches loaded spread: over maps, or over modes when the pick is on one map.
-  const chosenMaps = chosen ? countBy(chosen, maps.length > 1 ? 'map' : 'mode').filter(([m]) => m) : [];
+  const byMap = maps.length > 1;
+  const chosenMaps = chosen ? countBy(chosen, byMap ? 'map' : 'mode').filter(([m]) => m) : [];
   const days = chosen
     ? chosen
         .map((u) => dayOf(u.started))
@@ -315,10 +316,11 @@ export function WholeMatchesField(p: WholeMatchesProps) {
                 <>
                   <br />
                   {list(
-                    chosenMaps.slice(0, 6).map(([m, n]) => t('wholeMatches.onMap', { count: n, map: m })),
+                    // By map, or by mode where all are on one map: each in its own words.
+                    chosenMaps.slice(0, 6).map(([m, n]) => (byMap ? t('wholeMatches.onMap', { count: n, map: m }) : t('wholeMatches.inMode', { count: n, mode: m }))),
                     'unit',
                   )}
-                  {chosenMaps.length > 6 ? ` ${t('wholeMatches.moreMaps', { count: chosenMaps.length - 6 })}` : ''}
+                  {chosenMaps.length > 6 ? ` ${t(byMap ? 'wholeMatches.moreMaps' : 'wholeMatches.moreModes', { count: chosenMaps.length - 6 })}` : ''}
                 </>
               )}
               {days.length > 0 && (

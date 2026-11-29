@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Зарежда # мач} other {Зарежда # мача}} от {total} ({order}), {rows} реда, всеки ред се пази.",
   "wholeMatches.onMap": "{count} на {map}",
   "wholeMatches.moreMaps": "{count, plural, one {и още # карта} other {и още # карти}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {и още # режим} other {и още # режима}}",
   "wholeMatches.oneDay": "Играни на {day}.",
   "wholeMatches.days": "Играни от {from} до {to}.",
   "wholeMatches.noneTicked": "Отметни поне един мач.",

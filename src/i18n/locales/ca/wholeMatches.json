@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Carrega {count, plural, one {# partida} other {# partides}} de {total} ({order}), {rows} files, totes les files es guarden.",
   "wholeMatches.onMap": "{count} a {map}",
   "wholeMatches.moreMaps": "{count, plural, one {i # mapa més} other {i # mapes més}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {i # mode més} other {i # modes més}}",
   "wholeMatches.oneDay": "Jugades el {day}.",
   "wholeMatches.days": "Jugades del {from} al {to}.",
   "wholeMatches.noneTicked": "Marca almenys una partida.",

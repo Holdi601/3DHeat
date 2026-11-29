@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Wczytuje # mecz} few {Wczytuje # mecze} many {Wczytuje # meczów} other {Wczytuje # meczu}} z {total} ({order}), wiersze: {rows}, każdy wiersz zostaje.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {i jeszcze # mapa} few {i jeszcze # mapy} many {i jeszcze # map} other {i jeszcze # mapy}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {i jeszcze # tryb} few {i jeszcze # tryby} many {i jeszcze # trybów} other {i jeszcze # trybu}}",
   "wholeMatches.oneDay": "Rozegrane {day}.",
   "wholeMatches.days": "Rozegrane od {from} do {to}.",
   "wholeMatches.noneTicked": "Zaznacz co najmniej jeden mecz.",

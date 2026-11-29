@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Hleður {count, plural, one {# leik} other {# leikjum}} af {total} ({order}), {rows} raðir, hver röð geymd.",
   "wholeMatches.onMap": "{count} á {map}",
   "wholeMatches.moreMaps": "{count, plural, one {og # kort í viðbót} other {og # kort í viðbót}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {og # hamur í viðbót} other {og # hamir í viðbót}}",
   "wholeMatches.oneDay": "Spilað {day}.",
   "wholeMatches.days": "Spilað frá {from} til {to}.",
   "wholeMatches.noneTicked": "Hakaðu við að minnsta kosti einn leik.",

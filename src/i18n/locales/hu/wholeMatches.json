@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {# meccset} other {# meccset}} tölt be ennyiből: {total} ({order}), {rows} sor, minden sor megmarad.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {és még # térkép} other {és még # térkép}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {és még # mód} other {és még # mód}}",
   "wholeMatches.oneDay": "Játszva: {day}.",
   "wholeMatches.days": "Játszva: {from} – {to}.",
   "wholeMatches.noneTicked": "Jelölj be legalább egy meccset.",

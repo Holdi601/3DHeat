@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Încarcă {count, plural, one {# meci} few {# meciuri} other {# de meciuri}} din {total} ({order}), {rows} rânduri, fiecare rând păstrat.",
   "wholeMatches.onMap": "{count} pe {map}",
   "wholeMatches.moreMaps": "{count, plural, one {și încă # hartă} few {și încă # hărți} other {și încă # de hărți}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {și încă # mod} few {și încă # moduri} other {și încă # de moduri}}",
   "wholeMatches.oneDay": "Jucate pe {day}.",
   "wholeMatches.days": "Jucate între {from} și {to}.",
   "wholeMatches.noneTicked": "Bifează cel puțin un meci.",

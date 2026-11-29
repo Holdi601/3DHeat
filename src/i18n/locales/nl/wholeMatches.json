@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Laadt {count, plural, one {# match} other {# matches}} van {total} ({order}), {rows} rijen, elke rij blijft.",
   "wholeMatches.onMap": "{count} op {map}",
   "wholeMatches.moreMaps": "{count, plural, one {en # andere kaart} other {en # andere kaarten}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {en # andere modus} other {en # andere modi}}",
   "wholeMatches.oneDay": "Gespeeld op {day}.",
   "wholeMatches.days": "Gespeeld van {from} tot {to}.",
   "wholeMatches.noneTicked": "Vink minstens één match aan.",

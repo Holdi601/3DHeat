@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Laadib {count, plural, one {# matši} other {# matši}} {total}-st ({order}), {rows} rida, iga rida jääb alles.",
   "wholeMatches.onMap": "{count} kaardil {map}",
   "wholeMatches.moreMaps": "{count, plural, one {ja veel # kaart} other {ja veel # kaarti}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {ja veel # režiim} other {ja veel # režiimi}}",
   "wholeMatches.oneDay": "Mängitud {day}.",
   "wholeMatches.days": "Mängitud {from} kuni {to}.",
   "wholeMatches.noneTicked": "Märgi vähemalt üks matš.",

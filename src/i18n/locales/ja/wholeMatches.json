@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{total}件中{count, plural, other {#件のマッチ}}を読み込みます（{order}）、{rows}行、すべての行を残します。",
   "wholeMatches.onMap": "{map}で{count}件",
   "wholeMatches.moreMaps": "{count, plural, other {ほか#マップ}}",
+  "wholeMatches.inMode": "{mode}で{count}件",
+  "wholeMatches.moreModes": "{count, plural, other {ほか#モード}}",
   "wholeMatches.oneDay": "{day}にプレイ。",
   "wholeMatches.days": "{from}〜{to}にプレイ。",
   "wholeMatches.noneTicked": "マッチを1件以上チェックしてください。",

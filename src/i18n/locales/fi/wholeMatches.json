@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Lataa {count, plural, one {# ottelun} other {# ottelua}} / {total} ({order}), {rows} riviä, jokainen rivi säilyy.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {ja # kartta lisää} other {ja # karttaa lisää}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {ja # tila lisää} other {ja # tilaa lisää}}",
   "wholeMatches.oneDay": "Pelattu {day}.",
   "wholeMatches.days": "Pelattu {from}–{to}.",
   "wholeMatches.noneTicked": "Valitse ainakin yksi ottelu.",

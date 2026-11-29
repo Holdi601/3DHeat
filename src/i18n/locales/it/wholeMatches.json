@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Carica {count, plural, one {# partita} other {# partite}} di {total} ({order}), {rows} righe, ogni riga tenuta.",
   "wholeMatches.onMap": "{count} su {map}",
   "wholeMatches.moreMaps": "{count, plural, one {e # altra mappa} other {e # altre mappe}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {e # altra modalità} other {e # altre modalità}}",
   "wholeMatches.oneDay": "Giocate il {day}.",
   "wholeMatches.days": "Giocate dal {from} al {to}.",
   "wholeMatches.noneTicked": "Spunta almeno una partita.",

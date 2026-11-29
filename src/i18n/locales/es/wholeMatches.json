@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Carga {count, plural, one {# partida} other {# partidas}} de {total} ({order}), {rows} filas, todas las filas se guardan.",
   "wholeMatches.onMap": "{count} en {map}",
   "wholeMatches.moreMaps": "{count, plural, one {y # mapa más} other {y # mapas más}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {y # modo más} other {y # modos más}}",
   "wholeMatches.oneDay": "Jugadas el {day}.",
   "wholeMatches.days": "Jugadas del {from} al {to}.",
   "wholeMatches.noneTicked": "Marca al menos una partida.",

@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Lódáiltear {count, plural, one {# chluiche} two {# chluiche} few {# chluiche} many {# gcluiche} other {# cluiche}} as {total} ({order}), {rows} ró, coinnítear gach ró.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {agus # léarscáil eile} two {agus # léarscáil eile} few {agus # léarscáil eile} many {agus # léarscáil eile} other {agus # léarscáil eile}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {agus # mód eile} two {agus # mhód eile} few {agus # mhód eile} many {agus # mód eile} other {agus # mód eile}}",
   "wholeMatches.oneDay": "Imeartha ar {day}.",
   "wholeMatches.days": "Imeartha ó {from} go {to}.",
   "wholeMatches.noneTicked": "Cuir tic le cluiche amháin ar a laghad.",

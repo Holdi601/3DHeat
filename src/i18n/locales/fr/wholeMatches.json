@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Charge {count, plural, one {# match} other {# matchs}} sur {total} ({order}), {rows} lignes, chaque ligne gardée.",
   "wholeMatches.onMap": "{count} sur {map}",
   "wholeMatches.moreMaps": "{count, plural, one {et # autre carte} other {et # autres cartes}}",
+  "wholeMatches.inMode": "{mode} : {count}",
+  "wholeMatches.moreModes": "{count, plural, one {et # autre mode} other {et # autres modes}}",
   "wholeMatches.oneDay": "Joué le {day}.",
   "wholeMatches.days": "Joués du {from} au {to}.",
   "wholeMatches.noneTicked": "Coche au moins un match.",

@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Lued {count, plural, one {# Match} other {# Matcher}} vun {total} ({order}), {rows} Zeilen, all Zeil bleift.",
   "wholeMatches.onMap": "{count} op {map}",
   "wholeMatches.moreMaps": "{count, plural, one {an # aner Kaart} other {an # aner Kaarten}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {an # anere Modus} other {an # aner Modi}}",
   "wholeMatches.oneDay": "Gespillt den {day}.",
   "wholeMatches.days": "Gespillt vun {from} bis {to}.",
   "wholeMatches.noneTicked": "Kräiz mindestens ee Match un.",

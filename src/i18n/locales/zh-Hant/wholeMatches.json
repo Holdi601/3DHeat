@@ -45,6 +45,8 @@
   "wholeMatches.summary": "從 {total} 場中載入 {count, plural, other {# 場對戰}}（{order}），{rows} 列，每一列都保留。",
   "wholeMatches.onMap": "{map} 上 {count} 場",
   "wholeMatches.moreMaps": "{count, plural, other {以及另外 # 張地圖}}",
+  "wholeMatches.inMode": "{mode} 模式 {count} 場",
+  "wholeMatches.moreModes": "{count, plural, other {以及另外 # 種模式}}",
   "wholeMatches.oneDay": "於 {day} 進行。",
   "wholeMatches.days": "於 {from} 到 {to} 之間進行。",
   "wholeMatches.noneTicked": "至少勾選一場對戰。",

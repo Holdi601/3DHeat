@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{total} maçtan {count, plural, one {# maçı} other {# maçı}} yükler ({order}), {rows} satır, her satır kalır.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {ve # harita daha} other {ve # harita daha}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {ve # mod daha} other {ve # mod daha}}",
   "wholeMatches.oneDay": "Oynanma: {day}.",
   "wholeMatches.days": "Oynanma: {from} – {to}.",
   "wholeMatches.noneTicked": "En az bir maçı işaretle.",

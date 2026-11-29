@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Ielādē {count, plural, zero {# maču} one {# maču} other {# mačus}} no {total} ({order}), {rows} rindas, katra rinda paliek.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, zero {un vēl # karšu} one {un vēl # karte} other {un vēl # kartes}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, zero {un vēl # režīmu} one {un vēl # režīms} other {un vēl # režīmi}}",
   "wholeMatches.oneDay": "Spēlēts {day}.",
   "wholeMatches.days": "Spēlēts no {from} līdz {to}.",
   "wholeMatches.noneTicked": "Atzīmē vismaz vienu maču.",

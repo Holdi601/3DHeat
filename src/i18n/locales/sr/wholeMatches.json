@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Учитава # меч} few {Учитава # меча} other {Учитава # мечева}} од {total} ({order}), редова: {rows}, сваки ред остаје.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {и још # мапа} few {и још # мапе} other {и још # мапа}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {и још # режим} few {и још # режима} other {и још # режима}}",
   "wholeMatches.oneDay": "Играно {day}.",
   "wholeMatches.days": "Играно од {from} до {to}.",
   "wholeMatches.noneTicked": "Штиклирај бар један меч.",

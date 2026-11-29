@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Loads # match} other {Loads # matches}} of {total} ({order}), {rows} rows, every row kept.",
   "wholeMatches.onMap": "{count} on {map}",
   "wholeMatches.moreMaps": "{count, plural, one {and # more map} other {and # more maps}}",
+  "wholeMatches.inMode": "{count} in {mode}",
+  "wholeMatches.moreModes": "{count, plural, one {and # more mode} other {and # more modes}}",
   "wholeMatches.oneDay": "Played on {day}.",
   "wholeMatches.days": "Played from {from} to {to}.",
   "wholeMatches.noneTicked": "Tick at least one match.",

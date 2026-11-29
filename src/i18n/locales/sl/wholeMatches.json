@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Naloži # tekmo} two {Naloži # tekmi} few {Naloži # tekme} other {Naloži # tekem}} od {total} ({order}), vrstic: {rows}, vsaka vrstica ostane.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {in še # zemljevid} two {in še # zemljevida} few {in še # zemljevidi} other {in še # zemljevidov}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {in še # način} two {in še # načina} few {in še # načini} other {in še # načinov}}",
   "wholeMatches.oneDay": "Igrano {day}.",
   "wholeMatches.days": "Igrano od {from} do {to}.",
   "wholeMatches.noneTicked": "Označi vsaj eno tekmo.",

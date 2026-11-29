@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Ngarkon {count, plural, one {# ndeshje} other {# ndeshje}} nga {total} ({order}), {rows} rreshta, çdo rresht ruhet.",
   "wholeMatches.onMap": "{count} në {map}",
   "wholeMatches.moreMaps": "{count, plural, one {dhe # hartë tjetër} other {dhe # harta të tjera}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {dhe # mënyrë tjetër} other {dhe # mënyra të tjera}}",
   "wholeMatches.oneDay": "Luajtur më {day}.",
   "wholeMatches.days": "Luajtur nga {from} deri më {to}.",
   "wholeMatches.noneTicked": "Shëno të paktën një ndeshje.",

@@ -376,7 +376,8 @@ export function SourcePanel() {
       live = false;
     };
   }, [pickedFiles, mapping]);
-  const coreFit = (rows: number) => (coreBuilt && mapping ? { pageRows: corePageRows(mapping, rows, picked.length, budgets.ram) } : null);
+  // The page's copy of a core-built load (`ramCore`, `checkCoreFit` via `checkFit`), for `tables` of the pick's files.
+  const coreFit = (rows: number, tables = picked.length) => (coreBuilt && mapping ? { pageRows: corePageRows(mapping, rows, tables, budgets.ram) } : null);
 
   const validation = mapping ? validateMapping(mapping, preview) : null;
   const totalRows = size?.rows ?? 0;
@@ -407,7 +408,7 @@ export function SourcePanel() {
     if (!mapping || rows <= 0) return rows <= 0;
     const r = Math.floor(rows * keepShare);
     const fp = estimateFootprint(mapping, r, tables, plan ? (plan.labels * r) / Math.max(1, keptRows) : 0);
-    return checkFit(fp, budgets, coreFit(r)).verdict !== 'too-big';
+    return checkFit(fp, budgets, coreFit(r, tables)).verdict !== 'too-big';
   };
   const wholeOffered = units.length > 1 && !!mapping;
   const maxFit = wholeOffered ? wholeMatchesThatFit(ordered, wholeFits) : 0;
@@ -429,7 +430,7 @@ export function SourcePanel() {
   // The file count matters to the estimate: merging more than one adds a
   // `Source file` column, four bytes a row that no mapping mentions.
   const footprint = mapping ? estimateFootprint(mapping, loadRows, loadPicked.length, plan ? (plan.labels * loadRows) / Math.max(1, keptRows) : 0) : null;
-  const loadCore = footprint ? coreFit(footprint.rows) : null;
+  const loadCore = footprint ? coreFit(footprint.rows, loadPicked.length) : null;
   const fit = footprint ? checkFit(footprint, budgets, loadCore) : null;
   // A core-built load's memory, as the panel shows it: the core's rows and the page's copy, against the machine.
   const native = footprint && loadCore && budgets.ramCore ? coreFootprint(footprint, budgets, loadCore) : null;

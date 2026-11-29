@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Įkeliama: {count, plural, one {# rungtynės} few {# rungtynės} many {# rungtynių} other {# rungtynių}} iš {total} ({order}), {rows} eil., kiekviena eilutė lieka.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {ir dar # žemėlapis} few {ir dar # žemėlapiai} many {ir dar # žemėlapio} other {ir dar # žemėlapių}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {ir dar # režimas} few {ir dar # režimai} many {ir dar # režimo} other {ir dar # režimų}}",
   "wholeMatches.oneDay": "Žaista {day}.",
   "wholeMatches.days": "Žaista nuo {from} iki {to}.",
   "wholeMatches.noneTicked": "Pažymėk bent vienas rungtynes.",

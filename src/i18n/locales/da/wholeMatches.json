@@ -45,6 +45,8 @@
   "wholeMatches.summary": "Indlæser {count, plural, one {# kamp} other {# kampe}} af {total} ({order}), {rows} rækker, hver række beholdes.",
   "wholeMatches.onMap": "{count} på {map}",
   "wholeMatches.moreMaps": "{count, plural, one {og # kort mere} other {og # kort mere}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {og # tilstand mere} other {og # tilstande mere}}",
   "wholeMatches.oneDay": "Spillet den {day}.",
   "wholeMatches.days": "Spillet fra {from} til {to}.",
   "wholeMatches.noneTicked": "Sæt flueben ved mindst én kamp.",

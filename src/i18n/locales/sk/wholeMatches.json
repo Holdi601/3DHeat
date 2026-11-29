@@ -45,6 +45,8 @@
   "wholeMatches.summary": "{count, plural, one {Načíta # zápas} few {Načíta # zápasy} many {Načíta # zápasu} other {Načíta # zápasov}} z {total} ({order}), riadky: {rows}, každý riadok zostane.",
   "wholeMatches.onMap": "{map}: {count}",
   "wholeMatches.moreMaps": "{count, plural, one {a # ďalšia mapa} few {a # ďalšie mapy} many {a # ďalšej mapy} other {a # ďalších máp}}",
+  "wholeMatches.inMode": "{mode}: {count}",
+  "wholeMatches.moreModes": "{count, plural, one {a # ďalší režim} few {a # ďalšie režimy} many {a # ďalšieho režimu} other {a # ďalších režimov}}",
   "wholeMatches.oneDay": "Hrané {day}.",
   "wholeMatches.days": "Hrané od {from} do {to}.",
   "wholeMatches.noneTicked": "Zaškrtni aspoň jeden zápas.",
