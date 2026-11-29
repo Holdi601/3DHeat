@@ -1436,6 +1436,7 @@ async function caseARest({ app, m1, m2, all, link }) {
 async function videoChecks({ host, b }) {
   // A member asks for its view as video, drawn by the app host's native viewport: first a view of
   // its own (not following anyone, its camera its own).
+  const cameraSync = await S(b, () => window.__heat3dSession.store.getState().sync.camera);
   await S(b, () => window.__heat3dSession.client.followMember(null));
   await syncOn(b, { camera: false });
   await openPanel(b);
@@ -1447,7 +1448,7 @@ async function videoChecks({ host, b }) {
   }).catch((e) => String(e));
   const backend = await engineDo(host, (e) => e.live?.backend);
   check(`${b.label} may ask the app host for its view as video`, can, `info ${why}; the app draws with ${backend}`);
-  if (!can) return;
+  if (!can) return syncOn(b, { camera: cameraSync });
   await startBtn.click();
   const playing = await until(b, () => {
     const v = [...document.querySelectorAll('video')].find((x) => x.videoWidth > 0);
@@ -1502,6 +1503,7 @@ async function videoChecks({ host, b }) {
   await clickText(b, 'Stop the video').catch(() => undefined);
   await sleep(1000);
   check('the video stops', await until(b, () => ![...document.querySelectorAll('video')].some((v) => v.videoWidth > 0 && !v.paused), null, 10_000));
+  await syncOn(b, { camera: cameraSync });
   await closePanel(b);
 }
 
