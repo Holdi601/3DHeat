@@ -22,6 +22,9 @@
  * --shared N: a last run with N members following the host (one shared stream) beside the last
  * count's own views; they keep their cameras still.
  * --screens: the first member's page with the video, and with the session panel open, as PNG.
+ * --codec h264|av1|h265: the members' browsers offer only that codec (the codecs the page
+ *   would rank after H.264, tested on their own).
+ * --channel msedge: the members in Edge instead of Playwright's Chromium (Edge decodes H.265).
  * --trace: the viewport notes the governor's figures every 5 s (`HEAT3D_VIDEO_TRACE`), in the
  * result's `viewportLog`. The app runs with a WebView2 profile of its own per run (a second
  * start next to a profile still in use fails with 0x8007139F), removed after.
@@ -52,6 +55,8 @@ const secs = Number(arg('seconds', 10));
 const PORT = Number(arg('port', 7979));
 const CDP = Number(arg('cdp', 9337));
 const screens = arg('screens', null);
+const onlyCodec = arg('codec', null);
+const channel = arg('channel', undefined);
 const PER_FILE = 10_000_000;
 const PW = 'probe video passphrase long';
 const HOST_TOKEN = 'ab'.repeat(32);
@@ -226,8 +231,14 @@ try {
     return out;
   };
 
-  const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu'] });
-  members = browser;
+  // Members in browsers of at most two pages each (each browser kept to two renderer processes:
+  // more pages in one renderer crash it).
+  const launch = () => chromium.launch({ headless: true, channel, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', ...(onlyCodec === 'h265' ? ['--enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport'] : [])] });
+  const browsers = [];
+  members = { close: () => Promise.all(browsers.map((b) => b.close().catch(() => {}))) };
+  // Slot 0: the host's own member page (with --shared); then one per two members.
+  const browserAt = async (k) => (browsers[k] ??= await launch());
+  const browser = await browserAt(0);
   if (shared > 0) {
     // The host in the session as a member with the host's role, for the followers to follow (the shared
     // stream draws the native viewport's camera whoever stands for the host here).
@@ -240,11 +251,32 @@ try {
   }
   for (const run of plan) {
     const n = run.own + run.shared;
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const contexts = [];
+    const contextFor = async (i) => {
+      if (contexts[i >> 1]) return contexts[i >> 1];
+      const ctx = await (await browserAt((i >> 1) + (shared > 0 ? 1 : 0))).newContext({ viewport: { width: 1280, height: 720 } });
+      contexts[i >> 1] = ctx;
+      if (onlyCodec) await onlyThat(ctx);
+      return ctx;
+    };
+    const onlyThat = (ctx) =>
+      ctx.addInitScript((c) => {
+        const get = RTCRtpReceiver.getCapabilities.bind(RTCRtpReceiver);
+        RTCRtpReceiver.getCapabilities = (kind) => {
+          const r = get(kind);
+          if (kind === 'video' && r) r.codecs = r.codecs.filter((x) => x.mimeType.toLowerCase() === `video/${c}` || /rtx|red|ulpfec/i.test(x.mimeType));
+          return r;
+        };
+      }, onlyCodec);
     const pages = [];
     for (let i = 0; i < n; i++) {
       const follower = i >= run.own;
-      const p = await ctx.newPage();
+      const p = await (await contextFor(i)).newPage();
+      // A member page's last words, for a page that crashes.
+      const said = [];
+      p.on('console', (m) => said.push(`${m.type()}: ${m.text().slice(0, 200)}`) > 30 && said.shift());
+      p.on('pageerror', (e) => said.push(`error: ${String(e).slice(0, 200)}`));
+      p.on('crash', () => (result.crashes ??= []).push({ member: i, run: run.own + run.shared, said: said.slice(-12) }));
       await p.goto(`http://127.0.0.1:${PORT}/`);
       await p.waitForFunction(() => !!globalThis.__heat3dSession && !!globalThis.__heat3dVideo?.client.view(), null, { timeout: 60_000 });
       await p.evaluate(({ port, pw, i }) => globalThis.__heat3dSession.client.join({ url: `http://127.0.0.1:${port}`, name: `m${i}`, password: pw }), { port: PORT, pw: PW, i });
@@ -320,10 +352,23 @@ try {
             if (turn) e.camera.setOrientationDegrees(30 + (k++ % 2 ? 25 : -25), -40);
             await new Promise((r) => setTimeout(r, 500));
           }
-          return { ...globalThis.__heat3dVideo.client.measurements(), shared: globalThis.__heat3dVideo.store.getState().shared };
+          // The browser's decoder for the stream (hardware or software, its name) and its own delay figures.
+          let decoder = null;
+          try {
+            const st = await globalThis.__heat3dVideo.client.pc?.getStats();
+            st?.forEach((r) => {
+              if (r.type === 'inbound-rtp' && r.kind === 'video')
+                decoder = { impl: r.decoderImplementation, powerEfficient: r.powerEfficientDecoder, decodeMs: r.framesDecoded ? +((r.totalDecodeTime / r.framesDecoded) * 1e3).toFixed(2) : null, jitterBufferMs: r.jitterBufferEmittedCount ? +((r.jitterBufferDelay / r.jitterBufferEmittedCount) * 1e3).toFixed(1) : null };
+            });
+          } catch {
+            /* no statistics */
+          }
+          return { ...globalThis.__heat3dVideo.client.measurements(), shared: globalThis.__heat3dVideo.store.getState().shared, decoder };
         },
         { s: secs + 2, turn: i < run.own },
-      ),
+      )
+      // A member page that crashed is noted, not left to end the probe with the app still running.
+      .catch((e) => ({ error: String(e).slice(0, 200), latencies: [], encodes: [], renders: [], stats: null })),
     );
     const orbit = await hostOrbit(secs);
     const got = await Promise.all(turning);
@@ -335,14 +380,14 @@ try {
       present: stats(orbit.present, 30),
       page: stats(orbit.page, 30),
       cameraToPicture: stats(got.flatMap((g) => g.latencies)),
-      perMember: got.map((g) => ({ shared: g.shared, ...g.stats, latency: stats(g.latencies) })),
+      perMember: got.map((g) => ({ shared: g.shared, error: g.error, decoder: g.decoder, ...g.stats, latency: stats(g.latencies) })),
       // The host's figures per frame, as it announced them on each member's channel.
       encodeMs: stats(got.flatMap((g) => g.encodes)),
       drawConvertReadbackMs: stats(got.flatMap((g) => g.renders)),
     });
     for (const p of pages) await p.evaluate(() => globalThis.__heat3dVideo.client.stop()).catch(() => {});
     await sleep(1500);
-    await ctx.close();
+    for (const c of contexts) await c.close();
     await sleep(1500);
   }
 } catch (e) {

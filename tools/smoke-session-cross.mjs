@@ -293,6 +293,25 @@ const patchSlice = async (v, key, patch) => setSlice(v, key, { ...(await slice(v
 const engineDo = (v, fn, a) => S(v, ([src, a]) => new Function('e', 'a', `return (${src})(e, a)`)(window.__heat3dSession.client.engine, a), [fn.toString(), a]);
 const pose = (v) => engineDo(v, (e) => e.cameraPose());
 const near = (p, q, d = 2) => p && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < d;
+/** The playing session video's picture, cut to 64 x 36 (RGBA), or null. */
+const videoPixels = (v) =>
+  S(v, () => {
+    const x = [...document.querySelectorAll('video')].find((e) => e.videoWidth > 0);
+    if (!x) return null;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 36;
+    const g = c.getContext('2d');
+    g.drawImage(x, 0, 0, 64, 36);
+    return Array.from(g.getImageData(0, 0, 64, 36).data);
+  });
+/** Mean difference a channel (0-255) of two such pictures; 0 when one is missing. */
+const pixelDiff = (p, q) => {
+  if (!p || !q || p.length !== q.length) return 0;
+  let d = 0;
+  for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) d += Math.abs(p[i + k] - q[i + k]);
+  return d / ((p.length / 4) * 3);
+};
 
 /** Drops files on the view, as from the file manager (bytes from this script). */
 async function dropFiles(v, paths) {
@@ -1415,7 +1434,10 @@ async function caseARest({ app, m1, m2, all, link }) {
 // ---------------------------------------------------------------- video, heat as Paint / Cloud (the app hosts)
 
 async function videoChecks({ host, b }) {
-  // A member asks for its view as video, drawn by the app host's native viewport.
+  // A member asks for its view as video, drawn by the app host's native viewport: first a view of
+  // its own (not following anyone, its camera its own).
+  await S(b, () => window.__heat3dSession.client.followMember(null));
+  await syncOn(b, { camera: false });
   await openPanel(b);
   const startBtn = b.page.getByRole('button', { name: 'Watch as video' });
   const can = await startBtn.isEnabled({ timeout: 10_000 }).catch(() => false);
@@ -1436,11 +1458,46 @@ async function videoChecks({ host, b }) {
   await shot(b, 'video');
   if (playing) {
     const t0 = await S(b, () => [...document.querySelectorAll('video')].find((x) => x.videoWidth > 0).currentTime);
+    const before = await videoPixels(b);
     // Its camera moves the app's drawing of it.
     await engineDo(b, (e) => e.setCameraPose({ x: 200, y: 300, z: 200 }, { x: -0.5, y: -0.7, z: -0.5 }));
     await sleep(3000);
     const t1 = await S(b, () => [...document.querySelectorAll('video')].find((x) => x.videoWidth > 0).currentTime);
     check('the video keeps playing while the member moves its camera', t1 > t0 + 1, `${t0} -> ${t1}`);
+    const moved = pixelDiff(before, await videoPixels(b));
+    check(`the picture follows ${b.label}'s own camera (the app draws it from there)`, moved > 2, `mean change ${moved.toFixed(2)}/255`);
+    // The other way: following the host, the member gets the host's view (one shared stream)
+    // and the app's camera moves the member's picture.
+    await S(b, (id) => window.__heat3dSession.client.followMember(id), host.me);
+    const shared = await until(b, () => window.__heat3dVideo?.store.getState().shared === true && window.__heat3dVideo.store.getState().state === 'on', null, 20_000);
+    const vs = await S(b, () => { const s = window.__heat3dVideo?.store.getState(); return s && { state: s.state, shared: s.shared, reason: s.reason }; });
+    check(`following ${host.label}, ${b.label} watches the host's view as video`, shared, JSON.stringify(vs));
+    if (shared) {
+      await sleep(2500);
+      const a0 = await videoPixels(b);
+      await engineDo(host, (e) => e.setCameraPose({ x: -250, y: 260, z: 180 }, { x: 0.6, y: -0.6, z: -0.5 }));
+      await sleep(3000);
+      const hostMoved = pixelDiff(a0, await videoPixels(b));
+      check(`${host.label}'s camera moves the picture ${b.label} watches`, hostMoved > 2, `mean change ${hostMoved.toFixed(2)}/255`);
+      await shot(b, 'video-following');
+      // Looking around while following ("Drag to look around"): its own view from the host's
+      // place, and "Look where they look" back to the host's.
+      await engineDo(b, (e) => e.setCameraPose(null, { x: -0.8, y: -0.2, z: 0.55 }));
+      const own = await until(b, () => window.__heat3dVideo.store.getState().shared === false && window.__heat3dVideo.store.getState().state === 'on', null, 20_000);
+      check(`looking around while following, ${b.label} gets its own view as video`, own, JSON.stringify(await S(b, () => window.__heat3dVideo.store.getState().state)));
+      if (own) {
+        await sleep(2000);
+        const l0 = await videoPixels(b);
+        await engineDo(b, (e) => e.setCameraPose(null, { x: 0.8, y: -0.4, z: -0.45 }));
+        await sleep(2500);
+        const looked = pixelDiff(l0, await videoPixels(b));
+        check(`its picture turns with ${b.label}'s camera`, looked > 2, `mean change ${looked.toFixed(2)}/255`);
+        await shot(b, 'video-looking-around');
+      }
+      await clickText(b, 'Look where they look').catch(() => undefined);
+      check(`"Look where they look" brings back the host's view`, await until(b, () => window.__heat3dVideo.store.getState().shared === true && window.__heat3dVideo.store.getState().state === 'on', null, 20_000));
+    }
+    await S(b, () => window.__heat3dSession.client.followMember(null));
   }
   await clickText(b, 'Stop the video').catch(() => undefined);
   await sleep(1000);

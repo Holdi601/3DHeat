@@ -34,6 +34,7 @@ import { RoomPrompts } from './RoomPrompts';
 import { VideoLabels } from './VideoLabels';
 import { startLabelSender } from '../../session/videoLabels';
 import { useVideoAuto } from './VideoSection';
+import { useVideoStore } from '../../session/video';
 import './session.css';
 
 type V3 = { x: number; y: number; z: number };
@@ -590,6 +591,11 @@ function FollowDriver({ engine }: { engine: Engine }) {
     lastSet.current = null;
     setFreeLook(false);
   }, [leader]);
+  // In video mode, looking around while following asks the host for this member's own view.
+  useEffect(() => {
+    useVideoStore.getState().patch({ lookingAround: leader !== null && freeLook });
+    return () => useVideoStore.getState().patch({ lookingAround: false });
+  }, [leader, freeLook]);
   useAnimationFrame(() => {
     const id = useSessionStore.getState().followPeer;
     const p = id !== null ? presence.get(id) : undefined;

@@ -86,6 +86,8 @@ interface VideoStore {
   lan: boolean | null;
   /** The picture is the host's view, shared with everyone following the host. */
   shared: boolean;
+  /** Following the host, this member looks around on its own (the follow bar's free look): its own view, from the host's place. */
+  lookingAround: boolean;
   patch: (p: Partial<VideoStore>) => void;
 }
 
@@ -109,6 +111,7 @@ export const useVideoStore = create<VideoStore>((set) => ({
   available: null,
   lan: null,
   shared: false,
+  lookingAround: false,
   patch: (p) => set(p),
 }));
 
@@ -122,6 +125,11 @@ export function followsHost(): boolean {
   const s = useSessionStore.getState();
   const leader = s.followPeer ?? (s.follow.mode === 'enforce' ? s.follow.leader : null);
   return leader != null && s.members.some((m) => m.id === leader && m.role === 'host');
+}
+
+/** Whether the picture should be the host's shared view: following the host, not looking around on its own. */
+export function watchesHostView(): boolean {
+  return followsHost() && !useVideoStore.getState().lookingAround;
 }
 
 /** How long a member the host had no room for waits before asking again. */
@@ -216,7 +224,7 @@ class VideoClient {
     if (!engine) return;
     window.clearTimeout(this.retry);
     const st = useVideoStore.getState();
-    const shared = followsHost();
+    const shared = watchesHostView();
     st.patch({ state: 'starting', reason: '', detail: '', auto, stats: null, shared });
     this.engine = engine;
     this.auto = auto;
@@ -238,10 +246,11 @@ class VideoClient {
       } catch {
         /* not in this browser */
       }
-      // Codecs in the order this browser should get them: H.264 first (every decoder, lowest
-      // latency in hardware), then AV1 and H.265 where the browser decodes them.
+      // Codecs in the order this browser should get them: H.264 first (every browser decodes it,
+      // in hardware on weak devices too), then AV1. Not H.265: Edge's page crashed on the host's
+      // H.265 stream (2026-11-29), and every browser that has H.265 has H.264.
       const caps = RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? [];
-      const rank = (m: string) => ['video/H264', 'video/AV1', 'video/H265'].indexOf(m);
+      const rank = (m: string) => ['video/H264', 'video/AV1'].indexOf(m);
       const prefer = caps.filter((c) => rank(c.mimeType) >= 0).sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
       if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences(prefer);
       const names = [...new Set(prefer.map((c) => c.mimeType.slice(6).toLowerCase()))];
@@ -556,10 +565,11 @@ export const video = new VideoClient();
 useSessionStore.subscribe((s, prev) => {
   if (prev.state === 'joined' && s.state !== 'joined' && useVideoStore.getState().state !== 'off') video.stop('left');
 });
-// Starting or stopping to follow the host switches between the host's shared view and this member's own.
+// Starting or stopping to follow the host, or looking around while following, switches between
+// the host's shared view and this member's own.
 let followedHost = false;
-useSessionStore.subscribe(() => {
-  const now = followsHost();
+const switchView = () => {
+  const now = watchesHostView();
   if (now === followedHost) return;
   followedHost = now;
   const v = useVideoStore.getState();
@@ -569,6 +579,10 @@ useSessionStore.subscribe(() => {
     video.stop();
     void video.start(e, auto);
   }
+};
+useSessionStore.subscribe(switchView);
+useVideoStore.subscribe((s, prev) => {
+  if (s.lookingAround !== prev.lookingAround) switchView();
 });
 // Closing or leaving the page frees the host's stream at once, not after its lease runs out.
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { if (useVideoStore.getState().state !== 'off') video.stop('left'); });

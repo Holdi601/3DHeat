@@ -113,22 +113,39 @@ pub struct Answer {
 }
 
 /// The address of this machine the member reaches best: loopback for this machine, else the
-/// LAN address sharing the longest prefix with the member's.
+/// LAN address sharing the longest prefix with the member's (an IPv4 member seen through a
+/// dual-stack socket as `::ffff:a.b.c.d` counts as IPv4; an IPv6 member gets this machine's
+/// IPv6 address nearest to it, never a link-local one, which would need its interface named).
 pub fn local_ip_for(peer: IpAddr) -> Option<IpAddr> {
+    let peer = peer.to_canonical();
     if peer.is_loopback() {
         return Some(IpAddr::V4(Ipv4Addr::LOCALHOST));
     }
-    let IpAddr::V4(p) = peer else { return None };
-    let p = u32::from(p);
-    if_addrs::get_if_addrs()
-        .ok()?
-        .into_iter()
-        .filter_map(|i| match i.ip() {
-            IpAddr::V4(a) if !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() => Some(a),
-            _ => None,
-        })
-        .max_by_key(|a| (u32::from(*a) ^ p).leading_zeros())
-        .map(IpAddr::V4)
+    let addrs = if_addrs::get_if_addrs().ok()?;
+    match peer {
+        IpAddr::V4(p) => {
+            let p = u32::from(p);
+            addrs
+                .into_iter()
+                .filter_map(|i| match i.ip() {
+                    IpAddr::V4(a) if !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() => Some(a),
+                    _ => None,
+                })
+                .max_by_key(|a| (u32::from(*a) ^ p).leading_zeros())
+                .map(IpAddr::V4)
+        }
+        IpAddr::V6(p) => {
+            let p = u128::from(p);
+            addrs
+                .into_iter()
+                .filter_map(|i| match i.ip() {
+                    IpAddr::V6(a) if !a.is_loopback() && !a.is_unspecified() && (a.segments()[0] & 0xffc0) != 0xfe80 && a.to_ipv4_mapped().is_none() => Some(a),
+                    _ => None,
+                })
+                .max_by_key(|a| (u128::from(*a) ^ p).leading_zeros())
+                .map(IpAddr::V6)
+        }
+    }
 }
 
 fn rtc_codec(c: Codec) -> RtcCodec {
@@ -665,5 +682,24 @@ impl Group {
         push(&mut s.render_ms, f.render_ms);
         push(&mut s.frame_bytes, bytes as u32);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_member_through_a_dual_stack_socket_is_reached_over_ipv4() {
+        let v4: IpAddr = "192.168.1.20".parse().unwrap();
+        let mapped: IpAddr = "::ffff:192.168.1.20".parse().unwrap();
+        assert_eq!(local_ip_for(mapped), local_ip_for(v4));
+        assert_eq!(local_ip_for("::ffff:127.0.0.1".parse().unwrap()), Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+        assert_eq!(local_ip_for("::1".parse().unwrap()), Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+        // An IPv6 member gets an IPv6 address of this machine (or none), never IPv4 or link-local.
+        if let Some(a) = local_ip_for("fd00::1234".parse().unwrap()) {
+            let IpAddr::V6(a) = a else { panic!("{a}: not IPv6") };
+            assert_ne!(a.segments()[0] & 0xffc0, 0xfe80, "{a}: link-local");
+        }
     }
 }
