@@ -142,6 +142,94 @@ describe('the surface index', () => {
   });
 });
 
+describe('the surface index of a theatre', () => {
+  // Kilometres of empty sea around a town: the column count's ceiling makes the columns wide,
+  // so the town's small triangles crowd a few of them, and the sea's big ones make a long big list.
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const v: number[] = [];
+  const ground: number[] = [];
+  const structure: number[] = [];
+  const tri = (out: number[], ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => {
+    const at = v.length / 6;
+    v.push(ax, ay, az, 0, 1, 0, bx, by, bz, 0, 1, 0, cx, cy, cz, 0, 1, 0);
+    out.push(at, at + 1, at + 2);
+  };
+  // The town: 6000 small roofs and walls within 400 m.
+  for (let i = 0; i < 6000; i++) {
+    const x = rnd() * 400;
+    const z = rnd() * 400;
+    const y = rnd() * 30;
+    if (i % 2) tri(structure, x, y, z, x + 2, y, z, x, y, z + 2);
+    else tri(structure, x, y, z, x + 2, y + 3, z, x + 2, y, z);
+  }
+  // The ground under it, 5 m triangles.
+  for (let x = 0; x < 400; x += 5) for (let z = 0; z < 400; z += 5) tri(ground, x, 0, z, x + 5, 0, z, x, 0, z + 5);
+  // The sea: 400 triangles of 20 to 60 km, spread over 2000 km.
+  for (let i = 0; i < 400; i++) {
+    const x = rnd() * 2e6 - 1e6;
+    const z = rnd() * 2e6 - 1e6;
+    const s = 2e4 + rnd() * 4e4;
+    tri(ground, x, -2, z, x + s, -2, z, x, -2, z + s);
+  }
+  // Specks far out, so the bounds are the theatre's.
+  tri(ground, -1e6, -2, -1e6, -1e6 + 1, -2, -1e6, -1e6, -2, -1e6 + 1);
+  tri(ground, 1e6, -2, 1e6, 1e6 + 1, -2, 1e6, 1e6, -2, 1e6 + 1);
+  const vertices = new Float32Array(v);
+  const sets: TriangleSet[] = [
+    { name: 'ground', indices: new Uint32Array(ground) },
+    { name: 'structure', indices: new Uint32Array(structure) },
+  ];
+  const index = finish(buildSurfaceIndex(vertices, sets, 997));
+
+  const brute = (ray: Ray) => {
+    let best = Infinity;
+    for (const set of sets) {
+      for (let t = 0; t < set.indices.length; t += 3) {
+        const [a, b, c] = [set.indices[t] * 6, set.indices[t + 1] * 6, set.indices[t + 2] * 6];
+        const hit = rayTriangle(
+          ray.origin.x, ray.origin.y, ray.origin.z, ray.dir.x, ray.dir.y, ray.dir.z,
+          vertices[a], vertices[a + 1], vertices[a + 2],
+          vertices[b], vertices[b + 1], vertices[b + 2],
+          vertices[c], vertices[c + 1], vertices[c + 2],
+        );
+        if (hit > 0 && hit < best) best = hit;
+      }
+    }
+    return best;
+  };
+
+  it('splits the crowded columns and the long big list into grids of their own', () => {
+    expect(index.fine?.size).toBeGreaterThan(0);
+    expect(index.bigIndex).not.toBeNull();
+    expect(index.big.length).toBe(0);
+    for (const sub of index.fine!.values()) expect(sub.cell).toBeLessThan(index.cell / 4);
+  });
+
+  it('agrees with testing every triangle, straight down and slanted', () => {
+    for (let k = 0; k < 400; k++) {
+      const town = k % 4 !== 3;
+      const o = town ? { x: rnd() * 440 - 20, y: 40 + rnd() * 50, z: rnd() * 440 - 20 } : { x: rnd() * 2e6 - 1e6, y: 500, z: rnd() * 2e6 - 1e6 };
+      const d0 = k % 2 ? { x: 0, y: -1, z: 0 } : { x: rnd() * 2 - 1, y: -rnd() - 0.05, z: rnd() * 2 - 1 };
+      const l = Math.hypot(d0.x, d0.y, d0.z);
+      const ray = { origin: o, dir: { x: d0.x / l, y: d0.y / l, z: d0.z / l } };
+      const best = brute(ray);
+      const got = raycastSurface(index, vertices, ray);
+      if (best === Infinity) expect(got).toBeNull();
+      else expect(got!.t).toBeCloseTo(best, 3);
+    }
+  });
+
+  it('names the set and triangle of the hit through the finer grids', () => {
+    const got = raycastSurface(index, vertices, { origin: { x: 200.5, y: 100, z: 200.5 }, dir: { x: 0, y: -1, z: 0 } })!;
+    const idx = sets[got.set].indices;
+    const [a, b, c] = [idx[got.triangle * 3] * 6, idx[got.triangle * 3 + 1] * 6, idx[got.triangle * 3 + 2] * 6];
+    // The triangle named is the one met, where it was met.
+    const t = rayTriangle(200.5, 100, 200.5, 0, -1, 0, vertices[a], vertices[a + 1], vertices[a + 2], vertices[b], vertices[b + 1], vertices[b + 2], vertices[c], vertices[c + 1], vertices[c + 2]);
+    expect(t).toBeCloseTo(got.t, 4);
+  });
+});
+
 // ------------------------------------------------------------ data points
 
 /** Rows on a line along +x at z = 0, y = 0, one per unit, time = x. */

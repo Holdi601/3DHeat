@@ -115,6 +115,11 @@ export interface SurfaceIndex {
   refs: Uint32Array;
   /** Triangles too large to list per column; tested by every ray. */
   big: Uint32Array;
+  /** A long big list's own coarser grid (then `big` is empty), or null. */
+  bigIndex: SurfaceIndex | null;
+  /** Crowded columns' own finer grids, by column (their triangles are not in `refs`), or null. */
+  fine: Map<number, SurfaceIndex> | null;
+  /** Triangles listed in this grid. */
   triangles: number;
 }
 
@@ -122,6 +127,12 @@ export interface SurfaceIndex {
 const BIG_CELLS = 256;
 /** Ceiling on the column count: 4M columns is 16 MB of offsets. */
 const MAX_CELLS = 1 << 22;
+/** Triangles past which a column gets a finer grid of its own. */
+const CROWDED = 512;
+/** Big-list length past which it gets a coarser grid of its own. */
+const BIG_LIST = 256;
+/** Grids under grids, at most. */
+const MAX_DEPTH = 2;
 
 export interface BuildProgress {
   /** 0..1 over both passes. */
@@ -143,20 +154,62 @@ export function* buildSurfaceIndex(
 ): Generator<BuildProgress, SurfaceIndex, void> {
   const setBase = new Uint32Array(sets.length + 1);
   for (let s = 0; s < sets.length; s++) setBase[s + 1] = setBase[s] + Math.floor(sets[s].indices.length / 3);
-  const triangles = setBase[sets.length];
+  return yield* buildGrid(vertices, sets, setBase, null, { rows: sliceRows, n: 0, fraction: 0 }, 0);
+}
 
-  // Footprint of what the sets actually address, not the whole vertex buffer.
+/** How often a build yields: every `rows` triangles (or columns) over all its grids; the top grid's progress. */
+interface Slicing {
+  rows: number;
+  n: number;
+  fraction: number;
+}
+
+/**
+ * One grid over `ids` (global triangle ids; null: every triangle), then a finer
+ * grid for each column still crowded in it, and a coarser one over its big list
+ * when that is long. On a theatre hundreds of kilometres across, the column
+ * count's ceiling makes the columns a kilometre wide, and a town or an airfield
+ * then puts 10^4 to 10^5 triangles in one: every ray through it tested them
+ * all, and a ground lookup cost tens of milliseconds.
+ */
+function* buildGrid(
+  vertices: Float32Array,
+  sets: TriangleSet[],
+  setBase: Uint32Array,
+  ids: Uint32Array | null,
+  slice: Slicing,
+  depth: number,
+): Generator<BuildProgress, SurfaceIndex, void> {
+  const triangles = ids ? ids.length : setBase[sets.length];
+  const total = Math.max(1, triangles);
+  // The finer and coarser grids under the top one report as its last step.
+  const report = (f: number): BuildProgress => ({ fraction: depth === 0 ? (slice.fraction = f) : slice.fraction });
+  // The k-th triangle's vertex offsets (times six) into `tv`; its global id back.
+  const tv = new Int32Array(3);
+  let cur = 0;
+  const corners = (k: number): number => {
+    const g = ids ? ids[k] : k;
+    while (cur + 1 < sets.length && g >= setBase[cur + 1]) cur++;
+    while (cur > 0 && g < setBase[cur]) cur--;
+    const idx = sets[cur].indices;
+    const t = (g - setBase[cur]) * 3;
+    tv[0] = idx[t] * 6;
+    tv[1] = idx[t + 1] * 6;
+    tv[2] = idx[t + 2] * 6;
+    return g;
+  };
+
+  // Footprint of what the triangles actually address, not the whole vertex buffer.
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
   let maxZ = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  let done = 0;
-  for (const set of sets) {
-    const idx = set.indices;
-    for (let i = 0; i < idx.length; i++) {
-      const o = idx[i] * 6;
+  for (let k = 0; k < triangles; k++) {
+    corners(k);
+    for (let j = 0; j < 3; j++) {
+      const o = tv[j];
       const x = vertices[o];
       const y = vertices[o + 1];
       const z = vertices[o + 2];
@@ -166,15 +219,16 @@ export function* buildSurfaceIndex(
       if (y > maxY) maxY = y;
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
-      if (++done % (sliceRows * 3) === 0) yield { fraction: (0.15 * done) / Math.max(1, triangles * 3) };
     }
+    if (++slice.n % slice.rows === 0) yield report((0.15 * k) / total);
   }
   if (!Number.isFinite(minX)) {
     minX = minZ = minY = 0;
     maxX = maxZ = maxY = 1;
   }
 
-  const cell = chooseCellSize(vertices, sets, maxX - minX, maxZ - minZ, triangles);
+  // A finer grid has at most about two columns a triangle: hundreds of them sit under one level.
+  const cell = chooseCellSize(vertices, triangles, corners, tv, maxX - minX, maxZ - minZ, depth === 0 ? MAX_CELLS : Math.max(64, triangles * 2));
   const nx = Math.max(1, Math.ceil((maxX - minX) / cell) + 1);
   const nz = Math.max(1, Math.ceil((maxZ - minZ) / cell) + 1);
   const cells = nx * nz;
@@ -182,12 +236,13 @@ export function* buildSurfaceIndex(
 
   const counts = new Uint32Array(cells + 1);
   let bigCount = 0;
-  // The footprint in columns of triangle t of a set, into `span`.
+  // The footprint in columns of the k-th triangle, into `span`; its global id back.
   const span = new Int32Array(4);
-  const footprint = (idx: Uint32Array, t: number) => {
-    const a = idx[t * 3] * 6;
-    const b = idx[t * 3 + 1] * 6;
-    const c = idx[t * 3 + 2] * 6;
+  const footprint = (k: number): number => {
+    const g = corners(k);
+    const a = tv[0];
+    const b = tv[1];
+    const c = tv[2];
     const x0 = Math.min(vertices[a], vertices[b], vertices[c]);
     const x1 = Math.max(vertices[a], vertices[b], vertices[c]);
     const z0 = Math.min(vertices[a + 2], vertices[b + 2], vertices[c + 2]);
@@ -196,51 +251,65 @@ export function* buildSurfaceIndex(
     span[1] = clampCell(Math.floor((x1 - minX) * inv), nx);
     span[2] = clampCell(Math.floor((z0 - minZ) * inv), nz);
     span[3] = clampCell(Math.floor((z1 - minZ) * inv), nz);
+    return g;
   };
 
-  let seen = 0;
-  for (const set of sets) {
-    const n = Math.floor(set.indices.length / 3);
-    for (let t = 0; t < n; t++) {
-      footprint(set.indices, t);
-      const w = span[1] - span[0] + 1;
-      const h = span[3] - span[2] + 1;
-      if (w * h > BIG_CELLS) bigCount++;
-      else {
-        for (let cz = span[2]; cz <= span[3]; cz++) {
-          for (let cx = span[0]; cx <= span[1]; cx++) counts[cz * nx + cx + 1]++;
-        }
+  for (let k = 0; k < triangles; k++) {
+    footprint(k);
+    const w = span[1] - span[0] + 1;
+    const h = span[3] - span[2] + 1;
+    if (w * h > BIG_CELLS) bigCount++;
+    else {
+      for (let cz = span[2]; cz <= span[3]; cz++) {
+        for (let cx = span[0]; cx <= span[1]; cx++) counts[cz * nx + cx + 1]++;
       }
-      if (++seen % sliceRows === 0) yield { fraction: 0.15 + (0.4 * seen) / Math.max(1, triangles) };
     }
+    if (++slice.n % slice.rows === 0) yield report(0.15 + (0.35 * k) / total);
   }
   for (let c = 0; c < cells; c++) counts[c + 1] += counts[c];
-  const cellStart = counts;
-  const refs = new Uint32Array(cellStart[cells]);
+  let cellStart = counts;
+  let refs = new Uint32Array(cellStart[cells]);
   const cursor = cellStart.slice(0, cells);
   const big = new Uint32Array(bigCount);
   let bigAt = 0;
 
-  seen = 0;
-  for (let s = 0; s < sets.length; s++) {
-    const set = sets[s];
-    const n = Math.floor(set.indices.length / 3);
-    const base = setBase[s];
-    for (let t = 0; t < n; t++) {
-      footprint(set.indices, t);
-      const w = span[1] - span[0] + 1;
-      const h = span[3] - span[2] + 1;
-      if (w * h > BIG_CELLS) big[bigAt++] = base + t;
-      else {
-        for (let cz = span[2]; cz <= span[3]; cz++) {
-          for (let cx = span[0]; cx <= span[1]; cx++) refs[cursor[cz * nx + cx]++] = base + t;
-        }
+  for (let k = 0; k < triangles; k++) {
+    const g = footprint(k);
+    const w = span[1] - span[0] + 1;
+    const h = span[3] - span[2] + 1;
+    if (w * h > BIG_CELLS) big[bigAt++] = g;
+    else {
+      for (let cz = span[2]; cz <= span[3]; cz++) {
+        for (let cx = span[0]; cx <= span[1]; cx++) refs[cursor[cz * nx + cx]++] = g;
       }
-      if (++seen % sliceRows === 0) yield { fraction: 0.55 + (0.45 * seen) / Math.max(1, triangles) };
     }
+    if (++slice.n % slice.rows === 0) yield report(0.5 + (0.35 * k) / total);
   }
 
-  return { sets, setBase, minX, minZ, minY, maxY, cell, nx, nz, cellStart, refs, big, triangles };
+  // A crowded column gets a finer grid of its own over its triangles, and leaves the list.
+  let fine: Map<number, SurfaceIndex> | null = null;
+  if (depth < MAX_DEPTH) {
+    for (let c = 0; c < cells; c++) {
+      if (++slice.n % slice.rows === 0) yield report(depth === 0 ? 0.85 + (0.1 * c) / cells : slice.fraction);
+      if (cellStart[c + 1] - cellStart[c] <= CROWDED) continue;
+      const sub = yield* buildGrid(vertices, sets, setBase, refs.subarray(cellStart[c], cellStart[c + 1]), slice, depth + 1);
+      // Only where it splits them: the same triangles stacked in one place stay a list.
+      if (sub.nx * sub.nz < 4 || sub.cell > cell * 0.5) continue;
+      (fine ??= new Map()).set(c, sub);
+    }
+    if (fine) {
+      const kept = new Uint32Array(cells + 1);
+      for (let c = 0; c < cells; c++) kept[c + 1] = kept[c] + (fine.has(c) ? 0 : cellStart[c + 1] - cellStart[c]);
+      const left = new Uint32Array(kept[cells]);
+      for (let c = 0; c < cells; c++) if (!fine.has(c)) left.set(refs.subarray(cellStart[c], cellStart[c + 1]), kept[c]);
+      cellStart = kept;
+      refs = left;
+    }
+  }
+  // A long big list gets a coarser grid of its own: its triangles' own footprints set the columns.
+  const bigIndex = depth < MAX_DEPTH && big.length > BIG_LIST ? yield* buildGrid(vertices, sets, setBase, big, slice, depth + 1) : null;
+
+  return { sets, setBase, minX, minZ, minY, maxY, cell, nx, nz, cellStart, refs, big: bigIndex ? new Uint32Array(0) : big, bigIndex, fine, triangles };
 }
 
 /** Run a slice generator to the end on the spot; for tests and small levels. */
@@ -263,30 +332,24 @@ function clampCell(v: number, n: number): number {
  * long tail - a few huge backdrop triangles would drag a mean up to the point
  * where every column holds a city block.
  */
-function chooseCellSize(vertices: Float32Array, sets: TriangleSet[], spanX: number, spanZ: number, triangles: number): number {
+function chooseCellSize(vertices: Float32Array, triangles: number, corners: (k: number) => number, tv: Int32Array, spanX: number, spanZ: number, maxCells: number): number {
   const area = Math.max(1e-6, spanX) * Math.max(1e-6, spanZ);
   const samples: number[] = [];
-  const want = Math.min(4096, triangles);
-  for (const set of sets) {
-    const n = Math.floor(set.indices.length / 3);
-    if (n === 0) continue;
-    const take = Math.max(1, Math.round((want * n) / Math.max(1, triangles)));
-    const step = Math.max(1, Math.floor(n / take));
-    for (let t = 0; t < n; t += step) {
-      const a = set.indices[t * 3] * 6;
-      const b = set.indices[t * 3 + 1] * 6;
-      const c = set.indices[t * 3 + 2] * 6;
-      const w = Math.max(vertices[a], vertices[b], vertices[c]) - Math.min(vertices[a], vertices[b], vertices[c]);
-      const d =
-        Math.max(vertices[a + 2], vertices[b + 2], vertices[c + 2]) - Math.min(vertices[a + 2], vertices[b + 2], vertices[c + 2]);
-      samples.push(Math.max(w, d));
-    }
+  const step = Math.max(1, Math.floor(triangles / 4096));
+  for (let k = 0; k < triangles; k += step) {
+    corners(k);
+    const a = tv[0];
+    const b = tv[1];
+    const c = tv[2];
+    const w = Math.max(vertices[a], vertices[b], vertices[c]) - Math.min(vertices[a], vertices[b], vertices[c]);
+    const d = Math.max(vertices[a + 2], vertices[b + 2], vertices[c + 2]) - Math.min(vertices[a + 2], vertices[b + 2], vertices[c + 2]);
+    samples.push(Math.max(w, d));
   }
   samples.sort((p, q) => p - q);
   const median = samples.length ? samples[samples.length >> 1] : 1;
-  // Never so small that the grid outgrows MAX_CELLS, never so large that the
+  // Never so small that the grid outgrows `maxCells`, never so large that the
   // whole level is a handful of columns.
-  const floor = Math.sqrt(area / MAX_CELLS);
+  const floor = Math.sqrt(area / maxCells);
   const ceiling = Math.max(floor, Math.sqrt(area / 64));
   return Math.max(floor, Math.min(ceiling, Math.max(1e-3, median * 2)));
 }
@@ -303,10 +366,11 @@ export interface SurfaceHit {
  * The nearest triangle the ray meets, or null.
  *
  * A 2D walk (Amanatides-Woo) through the columns under the ray. Each column's
- * triangles are tested in full; a hit only ends the walk once it is nearer
- * than the point where the ray leaves the column, since a triangle listed here
- * may be met further on, in a column not yet visited, by something nearer.
- * `accept`, when given, passes over hits on geometry the view is not drawing.
+ * triangles are tested in full (a crowded column's through its own finer grid,
+ * walked the same way); a hit only ends the walk once it is nearer than the
+ * point where the ray leaves the column, since a triangle listed here may be
+ * met further on, in a column not yet visited, by something nearer. `accept`,
+ * when given, passes over hits on geometry the view is not drawing.
  */
 export function raycastSurface(
   index: SurfaceIndex,
@@ -341,63 +405,69 @@ export function raycastSurface(
     }
   };
 
-  for (let i = 0; i < index.big.length; i++) test(index.big[i]);
+  const walk = (g: SurfaceIndex) => {
+    if (g.bigIndex) walk(g.bigIndex);
+    for (let i = 0; i < g.big.length; i++) test(g.big[i]);
 
-  // The ray's stretch over the grid's footprint and height band.
-  const x0 = index.minX;
-  const z0 = index.minZ;
-  const x1 = x0 + index.nx * index.cell;
-  const z1 = z0 + index.nz * index.cell;
-  let tMin = 0;
-  let tMax = best;
-  const slab = (orig: number, dir: number, lo: number, hi: number) => {
-    if (Math.abs(dir) < 1e-15) {
-      if (orig < lo || orig > hi) tMax = -1;
-      return;
-    }
-    let a = (lo - orig) / dir;
-    let b = (hi - orig) / dir;
-    if (a > b) [a, b] = [b, a];
-    if (a > tMin) tMin = a;
-    if (b < tMax) tMax = b;
-  };
-  slab(o.x, d.x, x0, x1);
-  slab(o.z, d.z, z0, z1);
-  // A little headroom on the height band, so a ray grazing the top of the
-  // tallest thing is not clipped off it by rounding.
-  const pad = (index.maxY - index.minY) * 1e-4 + 1e-3;
-  slab(o.y, d.y, index.minY - pad, index.maxY + pad);
+    // The ray's stretch over the grid's footprint and height band.
+    const x0 = g.minX;
+    const z0 = g.minZ;
+    const x1 = x0 + g.nx * g.cell;
+    const z1 = z0 + g.nz * g.cell;
+    let tMin = 0;
+    let tMax = best;
+    const slab = (orig: number, dir: number, lo: number, hi: number) => {
+      if (Math.abs(dir) < 1e-15) {
+        if (orig < lo || orig > hi) tMax = -1;
+        return;
+      }
+      let a = (lo - orig) / dir;
+      let b = (hi - orig) / dir;
+      if (a > b) [a, b] = [b, a];
+      if (a > tMin) tMin = a;
+      if (b < tMax) tMax = b;
+    };
+    slab(o.x, d.x, x0, x1);
+    slab(o.z, d.z, z0, z1);
+    // A little headroom on the height band, so a ray grazing the top of the
+    // tallest thing is not clipped off it by rounding.
+    const pad = (g.maxY - g.minY) * 1e-4 + 1e-3;
+    slab(o.y, d.y, g.minY - pad, g.maxY + pad);
+    if (!(tMax >= tMin && tMax > 0)) return;
 
-  if (tMax >= tMin && tMax > 0) {
-    const inv = 1 / index.cell;
+    const inv = 1 / g.cell;
     const sx = o.x + d.x * tMin;
     const sz = o.z + d.z * tMin;
-    let cx = clampCell(Math.floor((sx - x0) * inv), index.nx);
-    let cz = clampCell(Math.floor((sz - z0) * inv), index.nz);
+    let cx = clampCell(Math.floor((sx - x0) * inv), g.nx);
+    let cz = clampCell(Math.floor((sz - z0) * inv), g.nz);
     const stepX = d.x > 0 ? 1 : d.x < 0 ? -1 : 0;
     const stepZ = d.z > 0 ? 1 : d.z < 0 ? -1 : 0;
-    const nextX = stepX > 0 ? x0 + (cx + 1) * index.cell : x0 + cx * index.cell;
-    const nextZ = stepZ > 0 ? z0 + (cz + 1) * index.cell : z0 + cz * index.cell;
+    const nextX = stepX > 0 ? x0 + (cx + 1) * g.cell : x0 + cx * g.cell;
+    const nextZ = stepZ > 0 ? z0 + (cz + 1) * g.cell : z0 + cz * g.cell;
     let tX = stepX !== 0 ? (nextX - o.x) / d.x : Infinity;
     let tZ = stepZ !== 0 ? (nextZ - o.z) / d.z : Infinity;
-    const dtX = stepX !== 0 ? index.cell / Math.abs(d.x) : Infinity;
-    const dtZ = stepZ !== 0 ? index.cell / Math.abs(d.z) : Infinity;
+    const dtX = stepX !== 0 ? g.cell / Math.abs(d.x) : Infinity;
+    const dtZ = stepZ !== 0 ? g.cell / Math.abs(d.z) : Infinity;
+    const fine = g.fine;
     for (;;) {
-      const c = cz * index.nx + cx;
-      for (let r = index.cellStart[c]; r < index.cellStart[c + 1]; r++) test(index.refs[r]);
+      const c = cz * g.nx + cx;
+      const sub = fine ? fine.get(c) : undefined;
+      if (sub) walk(sub);
+      else for (let r = g.cellStart[c]; r < g.cellStart[c + 1]; r++) test(g.refs[r]);
       const exit = Math.min(tX, tZ, tMax);
       if (best <= exit + 1e-6 || exit >= tMax) break;
       if (tX < tZ) {
         cx += stepX;
         tX += dtX;
-        if (cx < 0 || cx >= index.nx) break;
+        if (cx < 0 || cx >= g.nx) break;
       } else {
         cz += stepZ;
         tZ += dtZ;
-        if (cz < 0 || cz >= index.nz) break;
+        if (cz < 0 || cz >= g.nz) break;
       }
     }
-  }
+  };
+  walk(index);
 
   if (bestId < 0) return null;
   const set = setOf(index, bestId);
