@@ -153,7 +153,8 @@ export class ViewSync {
   private times = new Map<string, { t: number; wall: number; playing: boolean; rate: number }>();
   private lastBeat = new Map<string, number>();
   private history: Saved[] = [];
-  private again: { at: number; values: Record<string, unknown> } | null = null;
+  /** `own`: this viewer's own view put back (`restore`), not someone else's. */
+  private again: { at: number; values: Record<string, unknown>; own?: boolean } | null = null;
   /** The last events, for the smoke test and the console (`window.__heat3dSession.client.view.events`). */
   readonly events: string[] = [];
   private note(e: string): void {
@@ -222,7 +223,8 @@ export class ViewSync {
         }
       }
       this.rebase(Object.keys(again.values));
-      for (const k of Object.keys(again.values)) if (this.putJson.has(k)) this.putJson.set(k, this.last.get(k)?.json ?? '');
+      // Put again from someone else: held back like the first time (a reading since checked and let go included).
+      if (this.peek === null && !again.own) for (const k of Object.keys(again.values)) this.putJson.set(k, this.last.get(k)?.json ?? '');
     }
     if (this.dirty.size && now - this.lastSend >= SEND_EVERY) {
       const keys = [...this.dirty];
@@ -424,6 +426,7 @@ export class ViewSync {
       if (adopt || newer(e.ver, this.ver.get(k))) this.ver.set(k, e.ver);
       this.dirty.delete(k);
       if (!s.clock) {
+        if (this.again?.own) this.again = null;
         this.again ??= { at: this.tickNo + QUIET_TICKS, values: {} };
         this.again.values[k] = e.value;
         this.again.at = this.tickNo + QUIET_TICKS;
@@ -542,7 +545,7 @@ export class ViewSync {
     this.rebase(this.env.slices().map((s) => s.key));
     const values: Record<string, unknown> = {};
     for (const s of this.env.slices()) if (!s.clock && s.key in h.values) values[s.key] = h.values[s.key];
-    this.again = { at: this.tickNo + QUIET_TICKS, values };
+    this.again = { at: this.tickNo + QUIET_TICKS, values, own: true };
     this.onChange({});
   }
 

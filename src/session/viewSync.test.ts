@@ -85,7 +85,15 @@ function world(n: number, hostId = 1) {
       deliver();
     }
   };
-  return { peers, step, deliver, outbox, at: () => now };
+  /** Moves the clock on and ticks only some (a busy page ticks late: messages pile up between its ticks). */
+  const stepSome = (ids: number[], ms: number) => {
+    for (let k = 0; k < ms / 100; k++) {
+      now += 100;
+      for (const p of peers) if (ids.includes(p.id)) p.sync.tick();
+      deliver();
+    }
+  };
+  return { peers, step, stepSome, deliver, outbox, at: () => now };
 }
 
 describe('view sync', () => {
@@ -155,6 +163,25 @@ describe('view sync', () => {
       w.step(1500);
       const modes = w.peers.map((p) => p.state.mode);
       expect(new Set(modes).size, `changed ${ticks} ticks later: ${modes.join(',')}`).toBe(1);
+    }
+    // The same for a workspace switch, whose stores settle other slices too.
+    for (let busy = 0; busy <= 4; busy++)
+    for (let ticks = 0; ticks <= 6; ticks++) {
+      const w = world(3);
+      w.peers.forEach((p) => (p.sync.askHost = false));
+      w.step(300);
+      w.peers[2].state.tab = 'match';
+      w.peers[2].state.mode = 'm';
+      for (let i = 0; i < 20 && w.peers[0].state.tab !== 'match'; i++) w.step(100);
+      // Another of its slices right after (the workspace's figures), its own message, while the
+      // first one's page is busy and does not tick.
+      w.peers[2].state.heat = { radius: 5, ramp: [0, 1] };
+      w.stepSome([2, 3], 100 * busy);
+      w.step(100 * ticks);
+      w.peers[0].state.tab = 'plan';
+      w.step(1500);
+      const tabs = w.peers.map((p) => p.state.tab);
+      expect(new Set(tabs).size, `busy ${busy}, switched ${ticks} ticks later: ${tabs.join(',')} | ${w.peers[0].sync.events.join(' ; ')}`).toBe(1);
     }
   });
 
