@@ -841,3 +841,18 @@
   height: 100%;
   display: block;
 }
+
+/* Who shares this viewer's place: their cameras are not drawn there (they would flicker through the view). */
+.session-here {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: var(--sp-3);
+  z-index: var(--z-units);
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  opacity: 0.9;
+}

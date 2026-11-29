@@ -269,6 +269,7 @@
   "session.sync.what.follow": "den fulgte enhed",
   "session.sync.what.insight": "det viste fund",
   "session.sync.what.caster": "kommentatoren",
+  "session.here": "Her med dig: {names}",
   "session.sync.what.race": "løbsvisningen",
   "session.sync.what.match": "kampen",
   "session.sync.what.vehicle": "køretøjsvisningen",

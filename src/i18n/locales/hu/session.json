@@ -269,6 +269,7 @@
   "session.sync.what.follow": "a követett egység",
   "session.sync.what.insight": "a mutatott megállapítás",
   "session.sync.what.caster": "a kommentátor",
+  "session.here": "Itt veled: {names}",
   "session.sync.what.race": "a versenynézetet",
   "session.sync.what.match": "a meccset",
   "session.sync.what.vehicle": "a járműnézetet",

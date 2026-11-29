@@ -28,6 +28,134 @@ export const presence = new Map<number, PeerPresence>();
 /** Counts the changes to `presence`: the overlay redraws only when it or the camera moved. */
 export const presenceClock = { v: 0 };
 
+/** How far ahead a peer's camera is carried on along its last motion, ms (a frame or two late at most). */
+const PREDICT_MS = 100;
+/** How fast what is shown closes on where the peer's camera should be, ms (time constant). */
+const SHOW_TAU_MS = 80;
+
+/** A sender says where its camera is ten times a second at most: frames that arrive closer were held up on the way. */
+const SEND_MS = 90;
+
+interface Shown {
+  /** The last frame received (its position) and the one before, with when they arrived. */
+  last: V3;
+  lastAt: number;
+  prev: V3 | null;
+  prevAt: number;
+  /** What is shown now. */
+  pos: V3;
+  fwd: V3;
+  t: number;
+}
+const shown = new Map<number, Shown>();
+
+/**
+ * A peer's camera as this viewer shows it, at `now`: their poses arrive ten times a second at most, a moving
+ * camera (following a vehicle) jumped a tenth of a second's way each time. Carried on along its last motion
+ * for a moment and eased onto that, it moves as smoothly as theirs did. A jump (a cut, a "look here") is taken
+ * at once.
+ */
+export function shownPose(id: number, now = performance.now()): Pose | null {
+  const p = presence.get(id);
+  if (!p) {
+    shown.delete(id);
+    return null;
+  }
+  const pose = p.pose;
+  let s = shown.get(id);
+  if (!s) {
+    s = { last: { ...pose.position }, lastAt: p.at, prev: null, prevAt: 0, pos: { ...pose.position }, fwd: { ...pose.forward }, t: now };
+    shown.set(id, s);
+  }
+  if (p.at !== s.lastAt) {
+    // A new frame: the one before it and this one give the motion.
+    s.prev = s.last;
+    s.prevAt = s.lastAt;
+    s.last = { ...pose.position };
+    s.lastAt = p.at;
+  }
+  const dt = Math.min(250, Math.max(0, now - s.t));
+  s.t = now;
+  let target = pose.position;
+  // A cut: farther than 50 m, or a twentieth of the way from the middle of the world (big theatres).
+  const cut = Math.max(50, Math.hypot(pose.position.x, pose.position.y, pose.position.z) * 0.05);
+  const dist = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const gap = Math.max(SEND_MS, s.lastAt - s.prevAt);
+  if (s.prev && gap < 600 && dist(s.prev, s.last) < cut) {
+    const ahead = Math.min(PREDICT_MS, Math.max(0, now - s.lastAt));
+    const k = ahead / gap;
+    target = { x: target.x + (target.x - s.prev.x) * k, y: target.y + (target.y - s.prev.y) * k, z: target.z + (target.z - s.prev.z) * k };
+  }
+  const k = dist(target, s.pos) > cut ? 1 : 1 - Math.exp(-dt / SHOW_TAU_MS);
+  s.pos = { x: s.pos.x + (target.x - s.pos.x) * k, y: s.pos.y + (target.y - s.pos.y) * k, z: s.pos.z + (target.z - s.pos.z) * k };
+  const f = { x: s.fwd.x + (pose.forward.x - s.fwd.x) * k, y: s.fwd.y + (pose.forward.y - s.fwd.y) * k, z: s.fwd.z + (pose.forward.z - s.fwd.z) * k };
+  const n = Math.hypot(f.x, f.y, f.z) || 1;
+  s.fwd = { x: f.x / n, y: f.y / n, z: f.z / n };
+  return { ...pose, position: s.pos, forward: s.fwd };
+}
+
+const cursors = new Map<number, { pos: V3; t: number }>();
+
+/**
+ * A peer's pointer as this viewer shows it: eased onto where it last pointed (its frames come ten a second at
+ * most, so it stepped), at once when it leaps to something far off.
+ */
+export function shownCursor(id: number, now = performance.now()): V3 | null {
+  const q = presence.get(id)?.cursor ?? null;
+  if (!q) {
+    cursors.delete(id);
+    return null;
+  }
+  const s = cursors.get(id);
+  if (!s) {
+    cursors.set(id, { pos: { ...q }, t: now });
+    return q;
+  }
+  const dt = Math.min(250, Math.max(0, now - s.t));
+  s.t = now;
+  const d = Math.hypot(q.x - s.pos.x, q.y - s.pos.y, q.z - s.pos.z);
+  const k = d > Math.max(200, Math.hypot(q.x, q.y, q.z) * 0.2) ? 1 : 1 - Math.exp(-dt / SHOW_TAU_MS);
+  s.pos = { x: s.pos.x + (q.x - s.pos.x) * k, y: s.pos.y + (q.y - s.pos.y) * k, z: s.pos.z + (q.z - s.pos.z) * k };
+  return s.pos;
+}
+
+/** A glide of this viewer's camera under way (`glideTo`), or none. */
+let glide: { from: Pose; to: Pose; t0: number; ms: number; id: number } | null = null;
+
+/**
+ * This viewer's camera taken to a pose over `ms` (eased in and out) rather than cut there: "look here", a
+ * member's view to look at. Another glide or `applyPose` from elsewhere takes over.
+ */
+export function glideTo(engine: Engine, pose: Pose, ms = 700): void {
+  const from = capturePose(engine);
+  if (!!pose.ortho !== from.ortho) {
+    applyPose(engine, pose);
+    return;
+  }
+  const id = (glide?.id ?? 0) + 1;
+  glide = { from, to: pose, t0: performance.now(), ms, id };
+  const step = () => {
+    if (!glide || glide.id !== id) return;
+    const u = Math.min(1, (performance.now() - glide.t0) / glide.ms);
+    const e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+    const l = (a: V3, b: V3): V3 => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z + (b.z - a.z) * e });
+    if (pose.ortho && pose.orthoHeight > 0 && from.orthoHeight > 0) {
+      engine.camera.orthoHeight = from.orthoHeight * (pose.orthoHeight / from.orthoHeight) ** e;
+      engine.camera.moved = true;
+    }
+    engine.setCameraPose(l(from.position, pose.position), l(from.forward, pose.forward));
+    if (u < 1) requestAnimationFrame(step);
+    else glide = null;
+  };
+  requestAnimationFrame(step);
+}
+
+/** Whether a peer's camera is still being eased on (the overlay draws every frame meanwhile). */
+export function presenceMoving(now = performance.now()): boolean {
+  for (const p of presence.values()) if (now - p.at < PREDICT_MS + 4 * SHOW_TAU_MS) return true;
+  return false;
+}
+
 /** A cheap signature of this viewer's camera, to tell whether anything drawn over the view must move. */
 export function cameraSig(engine: Engine): number[] {
   const p = engine.cameraPose();

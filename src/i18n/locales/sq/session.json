@@ -269,6 +269,7 @@
   "session.sync.what.follow": "njësia e ndjekur",
   "session.sync.what.insight": "gjetja e shfaqur",
   "session.sync.what.caster": "komentatori",
+  "session.here": "Këtu me ty: {names}",
   "session.sync.what.race": "pamjen e garës",
   "session.sync.what.match": "ndeshjen",
   "session.sync.what.vehicle": "pamjen e mjetit",

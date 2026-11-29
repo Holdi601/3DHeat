@@ -269,6 +269,7 @@
   "session.sync.what.follow": "sekotā vienība",
   "session.sync.what.insight": "parādītais atradums",
   "session.sync.what.caster": "komentētājs",
+  "session.here": "Šeit ar tevi: {names}",
   "session.sync.what.race": "sacīkšu skatu",
   "session.sync.what.match": "maču",
   "session.sync.what.vehicle": "transportlīdzekļa skatu",

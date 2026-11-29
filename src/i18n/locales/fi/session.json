@@ -269,6 +269,7 @@
   "session.sync.what.follow": "seurattu yksikkö",
   "session.sync.what.insight": "näytetty havainto",
   "session.sync.what.caster": "selostaja",
+  "session.here": "Täällä kanssasi: {names}",
   "session.sync.what.race": "kisanäkymän",
   "session.sync.what.match": "ottelun",
   "session.sync.what.vehicle": "ajoneuvonäkymän",

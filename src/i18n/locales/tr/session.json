@@ -269,6 +269,7 @@
   "session.sync.what.follow": "takip edilen birim",
   "session.sync.what.insight": "gösterilen bulgu",
   "session.sync.what.caster": "spiker",
+  "session.here": "Burada seninle: {names}",
   "session.sync.what.race": "yarış görünümünü",
   "session.sync.what.match": "maçı",
   "session.sync.what.vehicle": "araç görünümünü",

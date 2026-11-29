@@ -269,6 +269,7 @@
   "session.sync.what.follow": "spremljana enota",
   "session.sync.what.insight": "prikazana ugotovitev",
   "session.sync.what.caster": "komentator",
+  "session.here": "Tukaj z vami: {names}",
   "session.sync.what.race": "pogled dirke",
   "session.sync.what.match": "tekmo",
   "session.sync.what.vehicle": "pogled vozila",

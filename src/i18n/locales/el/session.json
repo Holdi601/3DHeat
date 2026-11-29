@@ -269,6 +269,7 @@
   "session.sync.what.follow": "η μονάδα που ακολουθείται",
   "session.sync.what.insight": "το εύρημα που δείχνεται",
   "session.sync.what.caster": "ο σχολιαστής",
+  "session.here": "Εδώ μαζί σου: {names}",
   "session.sync.what.race": "την προβολή κούρσας",
   "session.sync.what.match": "τον αγώνα",
   "session.sync.what.vehicle": "την προβολή οχήματος",

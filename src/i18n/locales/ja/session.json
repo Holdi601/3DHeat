@@ -269,6 +269,7 @@
   "session.sync.what.follow": "追跡中のユニット",
   "session.sync.what.insight": "表示中の発見",
   "session.sync.what.caster": "実況",
+  "session.here": "ここに一緒にいる人: {names}",
   "session.sync.what.race": "レース表示",
   "session.sync.what.match": "試合",
   "session.sync.what.vehicle": "車両表示",

@@ -269,6 +269,7 @@
   "session.sync.what.follow": "einingin sem er fylgt",
   "session.sync.what.insight": "niðurstaðan sem sýnd er",
   "session.sync.what.caster": "lýsandinn",
+  "session.here": "Hér með þér: {names}",
   "session.sync.what.race": "kappaksturssýninni",
   "session.sync.what.match": "leiknum",
   "session.sync.what.vehicle": "ökutækjasýninni",

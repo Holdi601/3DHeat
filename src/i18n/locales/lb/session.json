@@ -269,6 +269,7 @@
   "session.sync.what.follow": "déi verfollegt Eenheet",
   "session.sync.what.insight": "de gewisene Fond",
   "session.sync.what.caster": "de Kommentator",
+  "session.here": "Hei mat dir: {names}",
   "session.sync.what.race": "d'Course-Usiicht",
   "session.sync.what.match": "de Match",
   "session.sync.what.vehicle": "d'Gefier-Usiicht",

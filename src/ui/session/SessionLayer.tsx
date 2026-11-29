@@ -12,7 +12,7 @@ import type { Engine } from '../../render/engine';
 import { session } from '../../session/client';
 import { registerBuiltInDocs } from '../../session/docs';
 import { browserKey, eraseAll, eraseMine, isMine, useMarks } from '../../session/marks';
-import { applyPose, cameraSig, pointUnder, presence, presenceClock, sameSig } from '../../session/presence';
+import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
 import { autosave } from '../../session/sessionFile';
 import { rankOf, useSessionStore, type LookRequest } from '../../session/store';
 import { useRaceStore } from '../../state/raceStore';
@@ -94,6 +94,8 @@ function makePeer(svg: SVGSVGElement, color: string): PeerEls {
 
 /** A pointer left still this long fades out, ms. */
 const POINTER_STILL_MS = 5000;
+/** Another member's camera this close to this viewer's is not drawn; it fades in over twice this, metres. */
+const MARKER_NEAR_M = 5;
 
 /** The other members' cameras and pointers over the view. */
 function PresenceOverlay({ engine }: { engine: Engine }) {
@@ -101,13 +103,18 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
   const els = useRef(new Map<number, PeerEls>());
   const last = useRef<{ sig: number[] | null; v: number; fade: number }>({ sig: null, v: -1, fade: 0 });
   const joined = useSessionStore((s) => s.state === 'joined');
+  useLang();
+  // Who shares this viewer's place, their cameras not drawn (see below).
+  const [here, setHere] = useState('');
+  const hereRef = useRef('');
   useAnimationFrame(() => {
     const root = svg.current;
     if (!root) return;
     const sig = cameraSig(engine);
     // A still pointer fades: the overlay looks again every half second for it.
     const fade = Math.floor(performance.now() / 500);
-    if (sameSig(last.current.sig, sig) && last.current.v === presenceClock.v && last.current.fade === fade) return;
+    // A peer's camera eased on between its frames (shownPose) is drawn every frame until it rests.
+    if (sameSig(last.current.sig, sig) && last.current.v === presenceClock.v && last.current.fade === fade && !presenceMoving()) return;
     last.current = { sig, v: presenceClock.v, fade };
     const st = useSessionStore.getState();
     const tab = useRaceStore.getState().tab;
@@ -115,6 +122,7 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
     const now = performance.now();
     if (els.current.size && els.current.values().next().value?.g.parentNode !== root) els.current.clear();
     const seen = new Set<number>();
+    const sharing: string[] = [];
     const xy = (q: { x: number; y: number }) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
     for (const [id, p] of presence) {
       // Only those in the same workspace: a board's camera means nothing over a heatmap.
@@ -126,8 +134,17 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         els.current.set(id, e);
       }
       const name = st.members.find((m) => m.id === id)?.name ?? '';
-      const pos = p.pose.position;
-      const f = norm(p.pose.forward);
+      const sp = shownPose(id, now) ?? p.pose;
+      const pos = sp.position;
+      const f = norm(sp.forward);
+      // A camera at this viewer's own place (sharing the view: following them or the same unit, looking where
+      // they look) is not drawn: in front of the eye and behind it by turns it flickered through the view. It
+      // fades out within a few metres, and its name goes to the "here with you" line instead.
+      const near = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z);
+      const shown = st.followPeer === id ? 0 : Math.max(0, Math.min(1, (near - MARKER_NEAR_M) / (2 * MARKER_NEAR_M)));
+      const op = shown >= 1 ? '' : shown.toFixed(2);
+      if (e.frustum.style.opacity !== op) e.frustum.style.opacity = e.dot.style.opacity = e.label.style.opacity = op;
+      if (shown < 0.5 && name) sharing.push(name);
       // A frustum of a size that reads from here: a tenth of the distance to it.
       const d = Math.max(0.5, Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) * 0.1);
       let right = cross(f, { x: 0, y: 1, z: 0 });
@@ -160,7 +177,7 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
       // The pointer as a point in the world: a ring lying on what the ray hit, sized
       // for this viewer's distance so it reads at any zoom, a stalk up from it with the
       // name on top, and the ray from their camera to it.
-      const q = p.cursor;
+      const q = shownCursor(id, now);
       const tip = q ? engine.project(q.x, q.y, q.z) : null;
       const pointer = e.tip.parentNode as SVGGElement;
       if (q && tip) {
@@ -200,9 +217,23 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         els.current.delete(id);
       }
     }
+    const here = sharing.sort().join(', ');
+    if (here !== hereRef.current) {
+      hereRef.current = here;
+      setHere(here);
+    }
   }, joined);
   if (!joined) return null;
-  return <svg ref={svg} className="session-presence" aria-hidden="true" />;
+  return (
+    <>
+      <svg ref={svg} className="session-presence" aria-hidden="true" />
+      {here && (
+        <div className="session-here" role="status" data-testid="session-here">
+          {t('session.here', { names: here })}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** The marks over the view, and the tool that sets, draws and erases them. */
@@ -422,7 +453,8 @@ function LookCard({ r, engine }: { r: LookRequest; engine: Engine }) {
           type="button"
           className="primary small"
           onClick={() => {
-            applyPose(engine, r.pose);
+            // Taken there in a glide, not a cut.
+            glideTo(engine, r.pose);
             if (r.follow) session.followMember(r.from, 'peer');
             drop();
           }}
@@ -602,7 +634,14 @@ function FollowDriver({ engine }: { engine: Engine }) {
     const now = performance.now();
     const dt = lastT.current ? Math.min(1000, now - lastT.current) : 16;
     lastT.current = now;
-    if (!p) return;
+    if (!p || id === null) return;
+    // The replay follows a unit here (the leader's, by view sync, or this viewer's own pick): the camera is that
+    // follow's, worked out here every frame from the unit and the playhead. Pulled towards the leader's camera as
+    // well (ten frames a second, behind the unit), the two fought and the view shook.
+    if (useReplayStore.getState().follow !== null && useStore.getState().mode === 'team') {
+      lastSet.current = null;
+      return;
+    }
     // The camera turned since the last frame, and not by this: the viewer looks around.
     const f = engine.cameraPose().forward;
     const was = lastSet.current;
@@ -612,11 +651,13 @@ function FollowDriver({ engine }: { engine: Engine }) {
     }
     // Smoothed by time, not by frames: a slow frame catches up as far as a fast one would have.
     const k = 1 - Math.exp(-dt / 70);
+    // Their camera as shown here: carried on between its frames, so a moving leader is followed without steps.
+    const pose = shownPose(id, now) ?? p.pose;
     if (own.current) {
       const c = engine.cameraPose().position;
-      const q = p.pose.position;
+      const q = pose.position;
       engine.setCameraPose({ x: c.x + (q.x - c.x) * k, y: c.y + (q.y - c.y) * k, z: c.z + (q.z - c.z) * k }, null);
-    } else applyPose(engine, p.pose, k);
+    } else applyPose(engine, pose, k);
     lastSet.current = engine.cameraPose().forward;
   }, leader !== null);
   if (leader === null || peek !== null) return null;
@@ -678,7 +719,7 @@ export function SessionLayer() {
     registerRoomDoc();
     // For the multi-client smoke test (tools/smoke-session.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
-    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, eraseMine, eraseAll, isMine, browserKey });
+    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, shownPose, shownCursor, eraseMine, eraseAll, isMine, browserKey });
     const i = urlIntent();
     if (i.host) {
       let name = 'Host';

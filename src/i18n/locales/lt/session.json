@@ -269,6 +269,7 @@
   "session.sync.what.follow": "sekamas vienetas",
   "session.sync.what.insight": "rodomas radinys",
   "session.sync.what.caster": "komentatorius",
+  "session.here": "Čia su jumis: {names}",
   "session.sync.what.race": "lenktynių rodinį",
   "session.sync.what.match": "mačą",
   "session.sync.what.vehicle": "transporto priemonės rodinį",

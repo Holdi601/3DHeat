@@ -269,6 +269,7 @@
   "session.sync.what.follow": "śledzona jednostka",
   "session.sync.what.insight": "pokazane spostrzeżenie",
   "session.sync.what.caster": "komentator",
+  "session.here": "Tu z tobą: {names}",
   "session.sync.what.race": "widok wyścigu",
   "session.sync.what.match": "mecz",
   "session.sync.what.vehicle": "widok pojazdu",

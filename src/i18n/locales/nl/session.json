@@ -269,6 +269,7 @@
   "session.sync.what.follow": "de gevolgde eenheid",
   "session.sync.what.insight": "de getoonde bevinding",
   "session.sync.what.caster": "de commentator",
+  "session.here": "Hier met jou: {names}",
   "session.sync.what.race": "de raceweergave",
   "session.sync.what.match": "de wedstrijd",
   "session.sync.what.vehicle": "de voertuigweergave",

@@ -269,6 +269,7 @@
   "session.sync.what.follow": "an t-aonad á leanúint",
   "session.sync.what.insight": "an toradh a thaispeántar",
   "session.sync.what.caster": "an tráchtaire",
+  "session.here": "Anseo leat: {names}",
   "session.sync.what.race": "radharc an rása",
   "session.sync.what.match": "an cluiche",
   "session.sync.what.vehicle": "radharc na feithicle",

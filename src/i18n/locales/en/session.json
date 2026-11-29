@@ -352,6 +352,7 @@
   "session.sync.what.follow": "the unit followed",
   "session.sync.what.insight": "the finding shown",
   "session.sync.what.caster": "the caster",
+  "session.here": "Here with you: {names}",
   "session.sync.what.race": "the race view",
   "session.sync.what.match": "the match",
   "session.sync.what.vehicle": "the vehicle view",

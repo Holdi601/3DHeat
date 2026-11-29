@@ -269,6 +269,7 @@
   "session.sync.what.follow": "跟随的单位",
   "session.sync.what.insight": "显示的发现",
   "session.sync.what.caster": "解说",
+  "session.here": "与你在此：{names}",
   "session.sync.what.race": "赛车视图",
   "session.sync.what.match": "比赛",
   "session.sync.what.vehicle": "载具视图",

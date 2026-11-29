@@ -49,6 +49,8 @@ export interface ViewSlice {
     time(): number;
     /** Puts the time (after `apply` set play state), without a word to the others. */
     seek(t: number): void;
+    /** Takes `dt` seconds more (or less) over the next moment while it plays, instead of jumping there. */
+    nudge?(dt: number): void;
   };
 }
 
@@ -111,6 +113,8 @@ const QUIET_TICKS = 2;
 const BEAT_MS = 2000;
 /** Drift past which a follower of a clock catches up, seconds (times the speed). */
 const DRIFT = 0.25;
+/** Drift up to which a follower makes it up over a moment instead of jumping, seconds (times the speed). */
+const CATCH_UP_MAX = 3;
 /** Slices only a person changes (never a load): not held back while a load settles (`hold`). */
 const OWN_THROUGH_HOLD = new Set(['tab']);
 /** Views kept to go back to. */
@@ -385,7 +389,14 @@ export class ViewSync {
     const local = (s.capture() ?? {}) as { playing?: boolean };
     if (!local.playing || !v.playing) return;
     const want = this.timeNow(v, at);
-    if (Math.abs(s.clock!.time() - want) <= DRIFT * Math.max(1, Math.abs(v.speed))) return;
+    const drift = want - s.clock!.time();
+    const k = Math.max(1, Math.abs(v.speed));
+    if (Math.abs(drift) <= DRIFT * k) return;
+    // A small drift is made up over a moment (the figures hurry or wait a little); a seek would make them hop.
+    if (s.clock!.nudge && Math.abs(drift) <= CATCH_UP_MAX * k) {
+      s.clock!.nudge(drift);
+      return;
+    }
     this.quietFor(key);
     s.clock!.seek(want);
     this.rebase([key]);

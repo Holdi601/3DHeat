@@ -269,6 +269,7 @@
   "session.sync.what.follow": "enheten som følges",
   "session.sync.what.insight": "funnet som vises",
   "session.sync.what.caster": "kommentatoren",
+  "session.here": "Her med deg: {names}",
   "session.sync.what.race": "løpsvisningen",
   "session.sync.what.match": "kampen",
   "session.sync.what.vehicle": "kjøretøyvisningen",

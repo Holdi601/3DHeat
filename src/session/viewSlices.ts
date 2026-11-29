@@ -642,6 +642,11 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       clock: {
         time: () => engine()?.live.playhead ?? useStore.getState().timeline.playhead,
         seek: (t) => useStore.getState().seek(t),
+        nudge: (dt) => {
+          const e = engine();
+          if (e) e.catchUp = dt;
+          else useStore.getState().seek(useStore.getState().timeline.playhead + dt);
+        },
       },
     },
     {

@@ -269,6 +269,7 @@
   "session.sync.what.follow": "따라가는 유닛",
   "session.sync.what.insight": "표시된 발견",
   "session.sync.what.caster": "캐스터",
+  "session.here": "여기 함께: {names}",
   "session.sync.what.race": "레이스 화면",
   "session.sync.what.match": "경기 화면",
   "session.sync.what.vehicle": "차량 화면",

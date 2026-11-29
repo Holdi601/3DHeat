@@ -269,6 +269,7 @@
   "session.sync.what.follow": "відстежуваний юніт",
   "session.sync.what.insight": "показана знахідка",
   "session.sync.what.caster": "коментатор",
+  "session.here": "Тут з вами: {names}",
   "session.sync.what.race": "вигляд перегонів",
   "session.sync.what.match": "матч",
   "session.sync.what.vehicle": "вигляд техніки",

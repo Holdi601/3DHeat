@@ -269,6 +269,7 @@
   "session.sync.what.follow": "l'unità seguita",
   "session.sync.what.insight": "la scoperta mostrata",
   "session.sync.what.caster": "il telecronista",
+  "session.here": "Qui con te: {names}",
   "session.sync.what.race": "la vista gara",
   "session.sync.what.match": "la partita",
   "session.sync.what.vehicle": "la vista del veicolo",

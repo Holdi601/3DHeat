@@ -269,6 +269,7 @@
   "session.sync.what.follow": "sledovaná jednotka",
   "session.sync.what.insight": "zobrazené zjištění",
   "session.sync.what.caster": "komentátor",
+  "session.here": "Tady s vámi: {names}",
   "session.sync.what.race": "pohled závodu",
   "session.sync.what.match": "zápas",
   "session.sync.what.vehicle": "pohled vozidla",

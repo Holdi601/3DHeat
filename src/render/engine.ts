@@ -147,6 +147,8 @@ interface CameraStash {
 
 /** Milliseconds a frame may spend on work done a slice a frame (`data/slices.ts`). */
 const SLICE_MS = 5;
+/** How fast a session member's playback makes up its drift (`catchUp`), seconds (time constant). */
+const CATCH_UP_S = 0.8;
 
 /** Milliseconds a frame may spend working out the hit marks until they are ready. */
 const HIT_MARK_BUDGET_MS = 2;
@@ -766,6 +768,8 @@ export class Engine {
    * (box yaw). What the replay's labels and the follow camera read.
    */
   liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null }[] = [];
+  /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
+  catchUp = 0;
   /** The replay's cockpit, fixed, padlock, target and satellite views (`followRig.ts`). */
   private readonly followRig = new FollowRig();
   /** The near plane the cockpit views ask for (data units), 0 for none. */
@@ -3543,6 +3547,7 @@ export class Engine {
     if (s.timeline.seekNonce !== this.lastSeekNonce) {
       this.lastSeekNonce = s.timeline.seekNonce;
       this.playhead = s.timeline.playhead;
+      this.catchUp = 0;
     }
 
     // The selected session's span, not the whole file's. See `playbackRange`.
@@ -3561,6 +3566,12 @@ export class Engine {
     }
     if (playing) {
       this.playhead += dt * s.timeline.speed * (back ? -1 : 1);
+      // A session's playback made up a little at a time (`catchUp`): the figures hurry or wait, they do not hop.
+      if (this.catchUp !== 0) {
+        const take = Math.abs(this.catchUp) < 1e-3 ? this.catchUp : this.catchUp * Math.min(1, dt / CATCH_UP_S);
+        this.playhead += take;
+        this.catchUp -= take;
+      }
       if (this.playhead > range[1] || this.playhead < range[0]) {
         if (s.timeline.loop) {
           this.playhead = back ? range[1] : range[0];

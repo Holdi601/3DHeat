@@ -269,6 +269,7 @@
   "session.sync.what.follow": "unitatea urmărită",
   "session.sync.what.insight": "constatarea afișată",
   "session.sync.what.caster": "comentatorul",
+  "session.here": "Aici cu tine: {names}",
   "session.sync.what.race": "vizualizarea cursei",
   "session.sync.what.match": "meciul",
   "session.sync.what.vehicle": "vizualizarea vehiculului",

@@ -269,6 +269,7 @@
   "session.sync.what.follow": "следената единица",
   "session.sync.what.insight": "прикажаниот наод",
   "session.sync.what.caster": "коментаторот",
+  "session.here": "Тука со вас: {names}",
   "session.sync.what.race": "приказот на трката",
   "session.sync.what.match": "натпреварот",
   "session.sync.what.vehicle": "приказот на возилото",

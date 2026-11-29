@@ -36,6 +36,10 @@
  * not in the page's capture): the browsers' pictures are compared, the app's are screenshots.
  * With the crowd the browsers need about 5 GB: `--mem-limit 7000 --mem-total 9500`.
  *
+ * The caster with the app in the session (`caster`; alone: `--only casterfreeze`): a browser films and the app takes
+ * the moment in with DevTools let go - attached, the app's WebView2 grows by gigabytes as soon as it films (measured:
+ * without DevTools it keeps its memory, stays in the session and shows the same moment and subtitle).
+ *
  * `--lock`: waits for and holds a file while the browsers and the app run (one such run per
  * machine). The probe's memory (each browser group and the app, with WebView2) is read every
  * few seconds; past `--mem-limit` (5000 MB a group) or `--mem-total` (8000 MB) it stops
@@ -150,7 +154,7 @@ put('model-packs/synthgame/units/tank_a.glb', glbBox(3, true));
 // ---------------------------------------------------------------- the app
 
 /** The app, its window driven over WebView2's DevTools port; `args` after the exe. */
-async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() * 40)) {
+async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() * 40), levels = LEVELS) {
   const dir = join(OUT, label);
   mkdirSync(dir, { recursive: true });
   const proc = spawn(EXE, args, {
@@ -162,13 +166,13 @@ async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() 
       // The app's own session state, Library and levels: none of this PC's.
       APPDATA: join(dir, 'appdata'),
       HEAT3D_DATA_DIR: join(dir, 'data'),
-      HEAT3D_LEVELS: LEVELS,
+      HEAT3D_LEVELS: levels,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   // The app with its WebView2 processes (they outlive the app's own and keep its folder).
   started.push(() => new Promise((r) => execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], () => r())).then(() => proc.kill()));
-  const app = { label, proc, log: '' };
+  const app = { label, proc, log: '', cdp };
   proc.stdout.on('data', (d) => (app.log += d));
   proc.stderr.on('data', (d) => (app.log += d));
   for (const until = Date.now() + 120_000; !app.browser && Date.now() < until; ) {
@@ -724,6 +728,21 @@ async function pointerChecks({ host, a, all }) {
     const cur = await S(to, (id) => window.__heat3dSession.presence.get(id)?.cursor ?? null, from.me);
     check(`the 3D pointer of ${from.label} reaches ${to.label} as a point in the world`, ok, JSON.stringify(cur));
     await shot(to, `pointer-from-${from.label}`);
+    // The pointer swept across the view: on the other side it glides, not in tenth-of-a-second hops.
+    // (Over the middle of the view, where the camera framed the data: the ray stays on the ground there.)
+    const sweep = (async () => {
+      const t0 = Date.now();
+      for (let i = 0; Date.now() - t0 < 4000; i++) {
+        await from.page.mouse.move(box.x + box.width * (0.42 + 0.16 * Math.sin(i / 25)), box.y + box.height * (0.5 + 0.06 * Math.sin(i / 13)));
+        await sleep(30);
+      }
+    })();
+    await sleep(500);
+    const m = await motionOf(to, from.me);
+    await sweep;
+    // A hand's sweep speeds up and slows down (and the ground far off moves faster on screen): judged by the
+    // frames it stands still (a stepped pointer stands still between its frames) and shakes back, not by its speed.
+    check(`the pointer of ${from.label} moves smoothly on ${to.label}'s view`, !m.cursor.still && m.cursor.stalls < 0.2 && m.cursor.turns < 0.05, JSON.stringify(m.cursor));
   }
 }
 
@@ -1033,6 +1052,70 @@ const followOf = (v) =>
     const r = window.__heat3dSession.replay.getState();
     return r.follow === null ? null : `${r.follow}:${r.followUnit ?? ''}:${r.followMode}`;
   });
+/**
+ * Three seconds of a viewer's frames: its own camera and the shown camera of member `id`, a point a frame.
+ * Smooth: no frame moves more than 3x the mean step (no steps or jumps), steps that stall (under a tenth of the
+ * mean, a stepped picture stands still between frames) are fewer than a fifth, and the way it goes turns back in
+ * under 5 % of the frames (two cameras fighting shake back and forth).
+ */
+async function motionOf(v, id) {
+  const r = await S(v, (id) => new Promise((res) => {
+    const cam = [];
+    const peer = [];
+    const cursor = [];
+    const play = [];
+    const markers = [];
+    const t0 = performance.now();
+    const h = window.__heat3dSession;
+    const step = () => {
+      const e = h.client.engine;
+      const c = e.cameraPose().position;
+      const t = performance.now();
+      cam.push([c.x, c.y, c.z, t]);
+      // (A build without it drew the frames as they came.)
+      const s = h.shownPose ? h.shownPose(id) : h.presence.get(id)?.pose;
+      if (s) peer.push([s.position.x, s.position.y, s.position.z, t]);
+      const q = h.shownCursor ? h.shownCursor(id) : h.presence.get(id)?.cursor;
+      if (q) cursor.push([q.x, q.y, q.z, t]);
+      play.push([e.live.playhead, 0, 0, t]);
+      // The other members' camera markers as drawn: the most opaque one this frame.
+      let most = 0;
+      for (const p of document.querySelectorAll('svg.session-presence path.peer-frustum')) {
+        if (!p.getAttribute('d')) continue;
+        const o = p.style.opacity === '' ? 1 : Number(p.style.opacity);
+        most = Math.max(most, o);
+      }
+      markers.push(most);
+      if (performance.now() - t0 < 3000) requestAnimationFrame(step);
+      else res({ cam, peer, cursor, play, markers, here: document.querySelector('[data-testid="session-here"]')?.textContent ?? '' });
+    };
+    requestAnimationFrame(step);
+  }), id);
+  const judge = (pts) => {
+    const steps = [];
+    // Per millisecond: a late frame's longer step is not a jump.
+    for (let i = 1; i < pts.length; i++) {
+      const dt = Math.max(1, pts[i][3] - pts[i - 1][3]);
+      steps.push([0, 1, 2].map((k) => (pts[i][k] - pts[i - 1][k]) / dt));
+    }
+    const len = steps.map((d) => Math.hypot(...d));
+    const mean = len.reduce((a, b) => a + b, 0) / Math.max(1, len.length);
+    if (mean < 1e-5) return { frames: pts.length, mean: 0, smooth: true, still: true };
+    const max = Math.max(...len);
+    const stalls = len.filter((l) => l < mean * 0.1).length / len.length;
+    let back = 0;
+    for (let i = 1; i < steps.length; i++) if (steps[i].reduce((a, x, k) => a + x * steps[i - 1][k], 0) < 0) back++;
+    const turns = back / Math.max(1, steps.length - 1);
+    return { frames: pts.length, mean: +(mean * 1000).toFixed(2), max: +(max * 1000).toFixed(2), stalls: +stalls.toFixed(3), turns: +turns.toFixed(3), smooth: max <= 3 * mean && stalls < 0.2 && turns < 0.05 };
+  };
+  let pops = 0;
+  for (let i = 1; i < r.markers.length; i++) if (Math.abs(r.markers[i] - r.markers[i - 1]) > 0.3) pops++;
+  const play = judge(r.play);
+  // Playback: the playhead goes on at a steady rate (no hop when catching up with the others).
+  play.smooth = play.still || (play.max <= 3 * play.mean && play.stalls < 0.2);
+  return { cam: judge(r.cam), peer: judge(r.peer), cursor: judge(r.cursor), play, markerMax: Math.max(0, ...r.markers), pops, here: r.here };
+}
+
 const tracksOf = (v) => engineDo(v, (e) => e.liveTracks.map((t) => `${t.person}:${Math.round(t.x)},${Math.round(t.z)}`).sort().join(' '));
 
 async function replayChecks({ host, a, b, all }) {
@@ -1073,6 +1156,23 @@ async function replayChecks({ host, a, b, all }) {
     check(`${v.label}'s camera is on the followed unit`, !!u && !!pv && Math.hypot(pv.position.x - u.x, pv.position.z - u.z) < 400, `${JSON.stringify(pv?.position)} unit ${JSON.stringify(u)} host's ${JSON.stringify(unitAt)}`);
   }
   await shot(b, 'replay-follow');
+  // Both following the moving unit while it plays: the host's camera as each member shows it (its frustum, and
+  // the camera of a member who follows the host's) moves smoothly - no steps, no shaking back and forth.
+  for (const camera of [false, true]) {
+    for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false, camera });
+    await sleep(1500);
+    for (const v of all.filter((x) => x !== host)) {
+      const m = await motionOf(v, host.me);
+      for (const [what, s] of [[`${host.label}'s camera shown`, m.peer], [`its own camera${camera ? ' (moving with the host)' : ''}`, m.cam], ['the playback', m.play]]) {
+        check(`${v.label}: ${what} moves smoothly while both follow the moving unit${camera ? ', full sync' : ''}`, s.smooth, JSON.stringify(s));
+      }
+      // Everyone at the same place: the others' camera markers are not drawn there (nor flicker in and out),
+      // and the line at the corner says who is here.
+      check(`${v.label}: no camera marker of the others flickers through its view${camera ? ', full sync' : ''}`, m.markerMax <= 0.05 && m.pops === 0, `most opaque ${m.markerMax}, pops ${m.pops}`);
+      check(`${v.label}: "here with you" names ${host.name}${camera ? ', full sync' : ''}`, m.here.includes(host.name), m.here);
+    }
+  }
+  for (const v of all) if (v !== host) await syncOn(v, { camera: false });
   await S(b, () => window.__heat3dSession.replay.getState().stopFollow());
   await same(all, `follow stopped by ${b.label} (the X)`, followOf);
   check('nobody follows any more', (await followOf(host)) === null, await followOf(host));
@@ -1168,6 +1268,8 @@ async function heatKindChecks({ host, a, b, all }) {
 async function viewChecks({ host, a, b, all }) {
   const members = all.filter((v) => v !== host);
   await setSlice(host, 'tab', 'heat');
+  // The heat as spots (a cut through bars leaves little of them to see).
+  await patchSlice(host, 'heat', { display: 'sprites' });
   for (const v of members) await syncOn(v, { on: true, askHost: false, camera: true });
   for (const v of all) await closePanel(v);
   await sleep(1500);
@@ -1224,35 +1326,39 @@ async function insightChecks({ host, all }) {
   const match = await S(host, () => window.__heat3dSession.viewer.getState().dataset?.sessionLabels?.[0] ?? null);
   await patchSlice(host, 'figures', { match });
   await same(all, 'one match picked', (v) => slice(v, 'figures').then((f) => f.match));
-  const caster = host.page.getByText('Caster', { exact: true }).first();
-  if (await caster.isVisible().catch(() => false)) await caster.click();
-  const moments = await until(host, () => document.querySelectorAll('ol.ins-moments .ins-head').length > 0, null, 30_000);
-  check(`${host.label} gets the caster's moments`, moments);
+  // With the app in the session the caster is checked by `casterChecks` with DevTools let go from the app: while
+  // DevTools is attached, the app's WebView2 grows by gigabytes as soon as it films (not without it).
+  const filmer = host;
+  const watchers = all.filter((v) => v !== filmer);
+  const caster = filmer.page.getByText('Caster', { exact: true }).first();
+  if (!all.some((v) => v.app) && (await caster.isVisible().catch(() => false))) await caster.click();
+  const moments = !all.some((v) => v.app) && (await until(filmer, () => document.querySelectorAll('ol.ins-moments .ins-head').length > 0, null, 30_000));
+  if (!all.some((v) => v.app)) check(`${filmer.label} gets the caster's moments`, moments);
   if (moments) {
-    await host.page.locator('ol.ins-moments .ins-head').first().click();
-    const films = await until(host, () => !!window.__heat3dSession.cinema.getState().moment, null, 15_000);
-    check(`${host.label}'s caster films the moment`, films, JSON.stringify(await S(host, () => ({ on: window.__heat3dSession.cinema.getState().on, mode: window.__heat3dSession.viewer.getState().mode, ev: window.__heat3dSession.client.view.events.slice(-6) }))));
+    await filmer.page.locator('ol.ins-moments .ins-head').first().click();
+    const films = await until(filmer, () => !!window.__heat3dSession.cinema.getState().moment, null, 15_000);
+    check(`${filmer.label}'s caster films the moment`, films, JSON.stringify(await S(filmer, () => ({ on: window.__heat3dSession.cinema.getState().on, mode: window.__heat3dSession.viewer.getState().mode, ev: window.__heat3dSession.client.view.events.slice(-6) }))));
     // Kept paused: the app's WebView2 grows while it plays the replay with DevTools attached (see the top).
     const answers = await Promise.race([
       (async () => {
-        await S(host, () => window.__heat3dSession.cinema.getState().set({ pendingPlay: false }));
-        await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
+        await S(filmer, () => window.__heat3dSession.cinema.getState().set({ pendingPlay: false }));
+        await setSlice(filmer, 'play', { ...(await slice(filmer, 'play')), playing: false });
         return true;
       })(),
       sleep(20_000).then(() => false),
     ]);
-    check(`${host.label}'s page answers while its caster films`, answers);
+    check(`${filmer.label}'s page answers while its caster films`, answers);
     if (!answers) return;
-    const m = await S(host, () => window.__heat3dSession.cinema.getState().moment?.id);
+    const m = await S(filmer, () => window.__heat3dSession.cinema.getState().moment?.id);
     const line = (v) => S(v, () => document.querySelector('.cast-sub-line')?.textContent ?? '');
-    // The members at once (kept short: the app grows while it shows the replay with DevTools attached).
-    const got = await Promise.all(members.map((v) => until(v, (m) => window.__heat3dSession.cinema.getState().moment?.id === m && !!document.querySelector('.cast-sub-line'), m, 15_000)));
-    for (const [k, v] of members.entries()) check(`${v.label} sees the caster's moment and its subtitle`, got[k], `${await S(v, () => window.__heat3dSession.cinema.getState().moment?.id)} vs ${m}; "${await line(v)}"`);
+    const got = await Promise.all(watchers.map((v) => until(v, (m) => window.__heat3dSession.cinema.getState().moment?.id === m && !!document.querySelector('.cast-sub-line'), m, 15_000)));
+    for (const [k, v] of watchers.entries()) check(`${v.label} sees the caster's moment and its subtitle`, got[k], `${await S(v, () => window.__heat3dSession.cinema.getState().moment?.id)} vs ${m}; "${await line(v)}"`);
     const lines = await Promise.all(all.map(line));
     check('the subtitle reads the same for everyone', lines.every((x) => x && x === lines[0]), JSON.stringify(lines));
     for (const v of all) await shot(v, 'caster');
-    await S(host, () => window.__heat3dSession.cinema.getState().set({ moment: null, src: null }));
+    // Out of the replay: the caster stops as it does for a user (its camera's field of view given back).
     await setSlice(host, 'mode', 'heat-simple');
+    await until(filmer, () => !window.__heat3dSession.cinema.getState().moment, null, 5000);
     await same(all, 'the caster stopped', (v) => S(v, () => window.__heat3dSession.cinema.getState().moment?.id ?? null));
   }
   await patchSlice(host, 'figures', { match: null });
@@ -1323,6 +1429,8 @@ async function crowdChecks({ host, all }, _first, n) {
   check(`playing with ${total}: everyone at the same moment (within 1.5 s at speed 4)`, Math.max(...t) - Math.min(...t) < 1.5, t.map((x) => x.toFixed(2)).join(' '));
   await setSlice(crowd[0], 'play', { ...(await slice(crowd[0], 'play')), playing: false });
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
+  // Marks need the drawing role at least (a viewer's are refused): the two first members get it, as in the roles checks.
+  await elevate({ host, a: all[1], b: all[2] });
   for (const v of everyone) await S(v, (txt) => window.__heat3dSession.marks.getState().addPin({ x: Math.random() * 50, y: 0, z: 2 }, txt, txt, window.__heat3dSession.browserKey()), `${v.label}-crowd`);
   await same(everyone, `marks from all ${total}`, pins);
   check(`every one of the ${total} marks reaches everyone`, (await pins(host)).split(',').filter((x) => /-crowd$/.test(x)).length === total, await pins(host));
@@ -1360,6 +1468,7 @@ const SECTIONS = [
   ['heatkinds', heatKindChecks],
   ['views', viewChecks],
   ['insights', insightChecks],
+  ['caster', casterChecks],
   ['reconnect', reconnectChecks],
 ];
 /** How long the host's page is busy around a switch to the tactics board (`--only plantiming`). */
@@ -1404,10 +1513,93 @@ async function appLeak({ host }) {
   }
 }
 
+/**
+ * The caster with the app in the session, DevTools let go from the app (`caster`, `--only casterfreeze`): a
+ * browser films a moment; the app (host or member) takes it in. While DevTools is attached the app's WebView2
+ * grows by gigabytes as soon as it films; without, it must stay in the session, keep its memory, and answer with
+ * the same moment and subtitle when DevTools comes back.
+ */
+async function casterChecks({ host, all }) {
+  const app = all.find((v) => v.app);
+  if (!app) return;
+  const filmer = all.find((v) => !v.app);
+  const browsers = all.filter((v) => !v.app);
+  for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of all) await closePanel(v);
+  await setSlice(host, 'tab', 'heat');
+  const match = await S(host, () => window.__heat3dSession.viewer.getState().dataset?.sessionLabels?.[0] ?? null);
+  await patchSlice(host, 'figures', { match });
+  await same(all, 'one match picked for the caster', (v) => slice(v, 'figures').then((f) => f.match));
+  const before = await readMem();
+  memLimitOff = true;
+  await app.browser.close().catch(() => undefined);
+  // The Insights section opened (unless it is open already: its head closes it again), then its Caster tab.
+  const tab = filmer.page.getByText('Caster', { exact: true }).first();
+  const fhead = filmer.page.getByRole('button', { name: 'Insights', exact: true }).first();
+  if (!(await tab.isVisible().catch(() => false)) && (await fhead.isVisible().catch(() => false))) await fhead.click();
+  await tab.click({ timeout: 10_000 }).catch(() => undefined);
+  const moments = await until(filmer, () => document.querySelectorAll('ol.ins-moments .ins-head').length > 0, null, 60_000);
+  check(`${filmer.label} gets the caster's moments`, moments);
+  if (moments) await filmer.page.locator('ol.ins-moments .ins-head').first().click();
+  check(`${filmer.label}'s caster films the moment`, await until(filmer, () => !!window.__heat3dSession.cinema.getState().moment, null, 15_000));
+  const m = await S(filmer, () => window.__heat3dSession.cinema.getState().moment?.id ?? null);
+  const watcher = browsers.find((v) => v !== filmer) ?? filmer;
+  const appOn = () => S(watcher, (id) => window.__heat3dSession.store.getState().members.find((x) => x.id === id)?.connected ?? false, app.me);
+  const mems = [];
+  let connected = true;
+  for (let i = 0; i < 6; i++) {
+    await sleep(5000);
+    connected &&= await appOn();
+    const r = await readMem();
+    mems.push(r?.[1] ?? -1);
+    console.log(`  app detached ${(i + 1) * 5}s: app ${r?.[1]} MB (largest ${r?.[3]}), in the session ${connected}`);
+  }
+  check(`without DevTools the app (${app.label}) stays in the session while the caster films`, connected);
+  check('without DevTools the app keeps its memory (grows less than 1.5 GB in 30 s)', mems.at(-1) - (before?.[1] ?? mems[0]) < 1500, `${before?.[1]} -> ${mems.join(' ')}`);
+  const line = (v) => S(v, () => document.querySelector('.cast-sub-line')?.textContent ?? '');
+  for (const v of browsers.filter((x) => x !== filmer)) check(`${v.label} sees the caster's moment and its subtitle`, await until(v, (m) => window.__heat3dSession.cinema.getState().moment?.id === m && !!document.querySelector('.cast-sub-line'), m, 10_000));
+  // DevTools back on the app: the same moment and subtitle there?
+  let answer = null;
+  // Attached again (a fresh connection each try until the page answers).
+  for (let i = 0; i < 6 && !Array.isArray(answer); i++) {
+    try {
+      const b = await chromium.connectOverCDP(`http://127.0.0.1:${app.cdp}`);
+      let page = null;
+      for (let k = 0; k < 50 && !page; k++) {
+        page = b.contexts().flatMap((c) => c.pages()).find((p) => /^http:\/\/127\.0\.0\.1:\d+\/(\?.*)?$/.test(p.url())) ?? null;
+        if (!page) await sleep(200);
+      }
+      answer = page ? await Promise.race([page.evaluate(() => [window.__heat3dSession.cinema.getState().moment?.id ?? null, document.querySelector('.cast-sub-line')?.textContent ?? '']), sleep(15_000).then(() => 'no answer')]) : 'no page';
+      if (Array.isArray(answer)) {
+        app.browser = b;
+        app.page = page;
+        watch(app);
+        started.push(() => b.close().catch(() => {}));
+      } else await b.close().catch(() => {});
+    } catch (e) {
+      answer = String(e).slice(0, 200);
+      await sleep(1000);
+    }
+  }
+  console.log(`  the app attached again: ${JSON.stringify(answer)}`);
+  const fl = await line(filmer);
+  // The caster stopped at once (attached again, the app would grow while it films), from the browser that filmed.
+  for (const v of browsers) await shot(v, 'caster-app');
+  // Out of the replay: the caster stops as it does for a user (its camera's field of view given back).
+  await setSlice(filmer, 'mode', 'heat-simple');
+  await until(filmer, () => !window.__heat3dSession.cinema.getState().moment, null, 5000);
+  await patchSlice(filmer, 'figures', { match: null });
+  await same(browsers, 'the caster stopped', (v) => S(v, () => window.__heat3dSession.cinema.getState().moment?.id ?? null));
+  memLimitOff = false;
+  check(`the app (${app.label}) answers when DevTools comes back, on the same moment with the same subtitle`, Array.isArray(answer) && answer[0] === m && answer[1] === fl && !!fl, `${JSON.stringify(answer)} vs ${m} "${fl}"`);
+  for (const v of all) if (v !== host) await syncOn(v, { camera: false });
+}
+
 async function sections(roles) {
   const only = arg('only', '');
   if (only === 'plantiming') return planTiming(roles);
   if (only === 'appleak') return appLeak(roles);
+  if (only === 'casterfreeze') return casterChecks(roles);
   for (const [name, run] of SECTIONS) {
     if (only && !only.split(',').includes(name)) continue;
     memStep = name;
@@ -1579,8 +1771,11 @@ async function caseB() {
   await clickText(host, 'Let in', { exact: true });
   check('the browser member is in', await until(m, () => window.__heat3dSession.store.getState().state === 'joined', null, 20_000));
   // The app joins as a member, from its session panel: the network address, a name, the password.
+  // The app as a member on another PC: a levels folder of its own, without the host's maps.
+  const appLevels = join(OUT, 'appB-levels');
+  mkdirSync(appLevels, { recursive: true });
   // `--no-app`: a second browser in the app's place (headless: no window while someone plays a game on this PC).
-  const app = NO_APP ? await browserMember('mB2', `https://127.0.0.1:${port}/#join`) : await startApp('appB');
+  const app = NO_APP ? await browserMember('mB2', `https://127.0.0.1:${port}/#join`) : await startApp('appB', [], undefined, appLevels);
   app.name = 'Appy';
   app.app = !NO_APP;
   if (!NO_APP) await app.page.locator('.session-btn').click();

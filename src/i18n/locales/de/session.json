@@ -269,6 +269,7 @@
   "session.sync.what.follow": "die verfolgte Einheit",
   "session.sync.what.insight": "der gezeigte Befund",
   "session.sync.what.caster": "der Kommentator",
+  "session.here": "Hier mit dir: {names}",
   "session.sync.what.race": "die Rennansicht",
   "session.sync.what.match": "das Match",
   "session.sync.what.vehicle": "die Fahrzeugansicht",

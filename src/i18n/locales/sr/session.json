@@ -269,6 +269,7 @@
   "session.sync.what.follow": "праћена јединица",
   "session.sync.what.insight": "приказани налаз",
   "session.sync.what.caster": "коментатор",
+  "session.here": "Овде са вама: {names}",
   "session.sync.what.race": "приказ трке",
   "session.sync.what.match": "меч",
   "session.sync.what.vehicle": "приказ возила",
