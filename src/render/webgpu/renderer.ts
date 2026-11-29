@@ -12,6 +12,7 @@ import { GpuSymbols } from './symbols';
 import { KEY_BUFFERS, KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { GpuProfiler } from './profiler';
 import { BIN_RMAX, BIN_SLOTS, GpuHeatBin, listMaxRows, rampFlags, type BinFrame } from './heatBin';
+import { HEAT_LEVEL_MAX_TEXELS } from '../sampling';
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
@@ -204,7 +205,7 @@ const BIN_MIN_ROWS_PER_TEXEL = 0.25;
  * resolution, and binning folds 32 at most (BIN_RMAX). At 12 a first frame of
  * a huge load at full resolution splatted every row (1.4 s at 200M rows).
  */
-const BIN_TYPICAL_MAX = 24;
+const BIN_TYPICAL_MAX = HEAT_LEVEL_MAX_TEXELS;
 /** Drawn heat frames without binning after which its grid is given back. */
 const BIN_RELEASE_FRAMES = 120;
 

@@ -52,6 +52,19 @@ describe('HeatLevel', () => {
     expect(seen.size).toBe(1);
   });
 
+  it('never leaves a sprite wider than its cap in texels: the heat bins up to it', () => {
+    const l = new HeatLevel(16, 1 / 16, 24);
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const px = 16 * Math.SQRT2 * (1 + 0.15 * Math.sin(i));
+      const level = l.update(px, null, 7);
+      expect(px * level).toBeLessThanOrEqual(24);
+      seen.add(level);
+    }
+    // Down once past the cap, and not back up while the size stays.
+    expect([...seen]).toEqual([1, 0.5]);
+  });
+
   it('trims the texel target while the cost is over budget, inside a dead band', () => {
     const l = new HeatLevel();
     // Within the band nothing moves.

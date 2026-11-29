@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { COST_SOURCE, currencyUnit, isMoney, shownValue, valueColumnsOf, type ValueColumn } from '../../data/cost';
 import { int, num, t } from '../../i18n';
 import { useStore } from '../../state/store';
@@ -13,15 +13,65 @@ export function valueColumnLabel(c: ValueColumn, money: 'usd' | 'eur' = 'usd'): 
   return t('value.column', { kind, unit: currencyUnit(c.currency, money) });
 }
 
-/** Each value column's sum over the dataset; once per dataset, not per frame. */
-function totalsOf(ds: Dataset | null): { col: ValueColumn; total: number }[] {
-  if (!ds) return [];
-  return valueColumnsOf(ds.attrs).map((col) => {
-    const a = ds.attrs.find((x) => x.name === col.name)!.data as Float32Array;
-    let s = 0;
-    for (let i = 0; i < a.length; i++) if (a[i] === a[i]) s += a[i];
-    return { col, total: s };
-  });
+/** Rows summed between two hand-backs of the thread. */
+const SUM_SLICE = 1 << 20;
+
+/**
+ * Each value column's sum over the dataset, and the share of priced rows that were estimated:
+ * once per dataset, a slice of rows at a time between frames. Summed in one go on the load's
+ * last frame it held the page up 150 ms on 6.8 million rows. Totals are NaN until summed.
+ */
+function useTotals(ds: Dataset | null): { totals: { col: ValueColumn; total: number }[]; estimated: number | null } {
+  const cols = useMemo(() => (ds ? valueColumnsOf(ds.attrs) : []), [ds]);
+  const [done, setDone] = useState<{ ds: Dataset | null; sums: number[]; estimated: number | null }>({ ds: null, sums: [], estimated: null });
+  useEffect(() => {
+    if (!ds) return;
+    let stop = false;
+    const arrays = cols.map((c) => ds.attrs.find((x) => x.name === c.name)!.data as ArrayLike<number>);
+    const src = ds.attrs.find((a) => a.name === COST_SOURCE)?.data ?? null;
+    const sums = cols.map(() => 0);
+    let priced = 0;
+    let rough = 0;
+    let k = 0;
+    let i = 0;
+    const step = () => {
+      if (stop) return;
+      const until = performance.now() + 6;
+      while (performance.now() < until) {
+        if (k < arrays.length) {
+          const a = arrays[k];
+          const end = Math.min(a.length, i + SUM_SLICE);
+          let s = sums[k];
+          for (; i < end; i++) if (a[i] === a[i]) s += a[i];
+          sums[k] = s;
+          if (i >= a.length) {
+            k++;
+            i = 0;
+          }
+        } else if (src && i < src.length) {
+          const end = Math.min(src.length, i + SUM_SLICE);
+          for (; i < end; i++) {
+            const v = src[i];
+            if (v > 0) {
+              priced++;
+              if (v > 1) rough++;
+            }
+          }
+        } else {
+          setDone({ ds, sums, estimated: priced ? rough / priced : null });
+          return;
+        }
+      }
+      setTimeout(step, 0);
+    };
+    step();
+    return () => {
+      stop = true;
+    };
+  }, [ds, cols]);
+  const ready = done.ds === ds;
+  const totals = useMemo(() => cols.map((col, k) => ({ col, total: ready ? done.sums[k] : NaN })), [cols, ready, done]);
+  return { totals, estimated: ready ? done.estimated : null };
 }
 
 /** Weigh the heat by what rows cost or earned (`data/cost.ts`), with the totals. */
@@ -30,18 +80,7 @@ export function ValueSection() {
   const heat = useStore((s) => s.heat);
   const patchHeat = useStore((s) => s.patchHeat);
   const money = heat.money ?? 'usd';
-  const totals = useMemo(() => totalsOf(dataset), [dataset]);
-  const estimated = useMemo(() => {
-    const src = dataset?.attrs.find((a) => a.name === COST_SOURCE);
-    if (!src) return null;
-    let priced = 0;
-    let rough = 0;
-    for (const v of src.data) if (v > 0) {
-      priced++;
-      if (v > 1) rough++;
-    }
-    return priced ? rough / priced : null;
-  }, [dataset]);
+  const { totals, estimated } = useTotals(dataset);
   const options = useMemo(() => totals.map((x) => ({ value: x.col.name, label: valueColumnLabel(x.col, money) })), [totals, money]);
   const sort = useSort<{ col: ValueColumn; total: number }>(
     'value.totals',
@@ -79,7 +118,7 @@ export function ValueSection() {
           {sorted.map((x) => (
             <div className="value-total" key={x.col.name}>
               <span>{valueColumnLabel(x.col, money)}</span>
-              <span>{int(shownValue(x.total, x.col.currency, money))}</span>
+              <span>{x.total === x.total ? int(shownValue(x.total, x.col.currency, money)) : '…'}</span>
             </div>
           ))}
           {estimated !== null && estimated > 0 && <div className="hint">{t('value.estimated', { pct: num(estimated * 100) })}</div>}

@@ -87,7 +87,7 @@ import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './m
 import { endsOf } from '../data/despawn';
 import { deadAt, deathsOf } from '../data/deaths';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
-import { BudgetController, candidateRange, everyRowBudget, HeatLevel, planFrame } from './sampling';
+import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
 import type { HeatReading, RowWeight, SpriteKernel } from './heatStack';
@@ -582,7 +582,7 @@ export class Engine {
   private filterCache = new WeakMap<FilterSpec, ActiveFilter>();
 
   /** The heat buffer's resolution level, from the sprites' size; see `HeatLevel`. */
-  private readonly heatLevel = new HeatLevel();
+  private readonly heatLevel = new HeatLevel(HEAT_LEVEL_TEXELS, 1 / 16, HEAT_LEVEL_MAX_TEXELS);
   /** The heat scale the buffer was last drawn at; 0 before the first frame. */
   private heatScaleUsed = 0;
   /** Smoothed time of frames that followed a frame which drew, for the controllers. */

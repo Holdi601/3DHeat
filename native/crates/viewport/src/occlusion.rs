@@ -322,6 +322,16 @@ fn simplify(vertices: &[f32], idx: &[u32], b: &[f32; 6]) -> Vec<(f32, Vec<u32>)>
     out
 }
 
+/// The threads a level is made on: half the cores, so the render thread and the page keep
+/// theirs (all of them made a 1.45 GB level's copies a 126 ms frame of the viewport).
+fn level_pool() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+        rayon::ThreadPoolBuilder::new().num_threads((n / 2).max(1)).thread_name(|i| format!("level {i}")).build().expect("level threads")
+    })
+}
+
 /// Coarser copies of each cell of a big set (`simplify`) after its full indices in `sorted`: each
 /// copy's cells together in the cells' order, so a frame's cells at one level still join into
 /// one draw.
@@ -330,7 +340,7 @@ pub fn add_lods(vertices: &[f32], sorted: &mut Vec<u32>, cells: &mut [Cell]) {
     if cells.is_empty() || std::env::var("HEAT3D_VIEWPORT_LOD").as_deref() == Ok("off") {
         return;
     }
-    let copies: Vec<Vec<(f32, Vec<u32>)>> = cells.par_iter().map(|c| simplify(vertices, &sorted[c.start as usize..(c.start + c.count) as usize], &c.bounds)).collect();
+    let copies: Vec<Vec<(f32, Vec<u32>)>> = level_pool().install(|| cells.par_iter().map(|c| simplify(vertices, &sorted[c.start as usize..(c.start + c.count) as usize], &c.bounds)).collect());
     for k in 0..LOD_LEVELS {
         for (c, l) in cells.iter_mut().zip(&copies) {
             if let Some((err, idx)) = l.get(k) {
@@ -366,23 +376,25 @@ pub fn cells_of(vertices: &[f32], idx: &[u32]) -> (Vec<u32>, Vec<Cell>) {
         let (a, b, c) = (at(idx[t * 3]), at(idx[t * 3 + 1]), at(idx[t * 3 + 2]));
         ((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0)
     };
-    let (x0, x1, z0, z1) = (0..tris).into_par_iter().map(|t| {
+    let (x0, x1, z0, z1) = level_pool().install(|| (0..tris).into_par_iter().map(|t| {
         let (x, z) = mid(t);
         (x, x, z, z)
-    }).reduce(|| (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1), a.2.min(b.2), a.3.max(b.3)));
+    }).reduce(|| (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1), a.2.min(b.2), a.3.max(b.3))));
     let side = ((tris as f64 / 16384.0).sqrt().ceil() as usize).clamp(2, 128);
     let (sx, sz) = ((x1 - x0).max(1e-6) / side as f32, (z1 - z0).max(1e-6) / side as f32);
-    let cell_of: Vec<u32> = (0..tris)
-        .into_par_iter()
-        .map(|t| {
-            let (x, z) = mid(t);
-            let cx = (((x - x0) / sx) as usize).min(side - 1);
-            let cz = (((z - z0) / sz) as usize).min(side - 1);
-            // Rows of cells in a snake, so cells next to each other in the buffer are neighbours.
-            let cx = if cz % 2 == 1 { side - 1 - cx } else { cx };
-            (cz * side + cx) as u32
-        })
-        .collect();
+    let cell_of: Vec<u32> = level_pool().install(|| {
+        (0..tris)
+            .into_par_iter()
+            .map(|t| {
+                let (x, z) = mid(t);
+                let cx = (((x - x0) / sx) as usize).min(side - 1);
+                let cz = (((z - z0) / sz) as usize).min(side - 1);
+                // Rows of cells in a snake, so cells next to each other in the buffer are neighbours.
+                let cx = if cz % 2 == 1 { side - 1 - cx } else { cx };
+                (cz * side + cx) as u32
+            })
+            .collect()
+    });
     let k = side * side;
     let mut start = vec![0u32; k + 1];
     for &c in &cell_of {
@@ -481,7 +493,8 @@ impl GpuMesh {
             crate::note(&format!("viewport: {label}: {biggest} bytes past the device's buffer size, not drawn"));
             return None;
         }
-        let vb = |what: &str, data: &[u8], usage: wgpu::BufferUsages| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage });
+        // COPY_SRC: the level thread touches each one once (`GpuMesh::touch`).
+        let vb = |what: &str, data: &[u8], usage: wgpu::BufferUsages| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC });
         // Colours, UVs and tile numbers always backed, so the pipeline's layout never changes:
         // white, -1 ("no texture here"), zeroes.
         let white;
@@ -557,6 +570,21 @@ impl GpuMesh {
             texture_bytes: 0,
             tile,
         })
+    }
+
+    /// A command that reads a word of each of its buffers, submitted where the mesh is made: the
+    /// card takes the new buffers in there, not in the render thread's first frame with them
+    /// (a 1.45 GB level's first frame was a 66-190 ms submit).
+    pub fn touch(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {
+        let sets = [&self.ground, &self.structure, &self.edges, &self.water];
+        let bufs: Vec<&wgpu::Buffer> = [&self.vertices, &self.colours, &self.uvs].into_iter().chain(sets.iter().filter_map(|s| s.as_ref().map(|s| &s.buf))).collect();
+        let scratch = device.create_buffer(&wgpu::BufferDescriptor { label: Some("level touch"), size: 4 * bufs.len() as u64, usage: wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        for (k, b) in bufs.iter().enumerate() {
+            if b.usage().contains(wgpu::BufferUsages::COPY_SRC) && b.size() >= 4 {
+                encoder.copy_buffer_to_buffer(b, 0, &scratch, 4 * k as u64, 4);
+            }
+        }
+        scratch
     }
 
     /// Its texture from `mips` levels of RGBA, each half the one before (`LEVEL_IMAGE`). Refused

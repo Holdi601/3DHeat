@@ -363,8 +363,15 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
     };
     // The buffers' and textures' contents are copied to the card at the next submit: here, on this
     // thread, rather than in the render thread's next frame (a 1.45 GB theatre's was a 65 ms submit).
+    // Waited for here too, so the render thread's next frame does not queue behind the copies.
     if !matches!(made, LevelReady::Raw(_)) {
-        queue.submit(std::iter::empty());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
+        let _scratch = match &made {
+            LevelReady::Mesh(Some(m)) => Some(m.touch(device, &mut encoder)),
+            _ => None,
+        };
+        let i = queue.submit(Some(encoder.finish()));
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: Some(std::time::Duration::from_secs(30)) });
     }
     Ok(made)
 }

@@ -120,6 +120,13 @@ export class HeatLevel {
   constructor(
     private readonly start = HEAT_LEVEL_TEXELS,
     private readonly minLevel = 1 / 16,
+    /**
+     * The widest a sprite may be in texels of its level before the level comes down whatever
+     * the margin: the heat bins only up to `HEAT_LEVEL_MAX_TEXELS` and splats past it, and a
+     * cheap heat that kept its target near 16 let sprites reach 29 texels at full resolution -
+     * every row of a 6.8M-row load splatted wide, a 180 ms frame.
+     */
+    private readonly maxTexels = Infinity,
   ) {
     this.texels = start;
   }
@@ -160,12 +167,15 @@ export class HeatLevel {
     if (want < now - 0.85 || want > now + 0.85) {
       this.level = Math.pow(2, Math.max(lo, Math.min(0, Math.round(want))));
     }
+    while (this.level > this.minLevel && spritePx * this.level > this.maxTexels) this.level /= 2;
     return this.level;
   }
 }
 
 /** Sprite radius, in texels of its level, that the level aims for. */
 export const HEAT_LEVEL_TEXELS = 16;
+/** The widest a sprite gets in texels of its level, where the heat is binned (`BIN_TYPICAL_MAX`). */
+export const HEAT_LEVEL_MAX_TEXELS = 24;
 /** The least it may be trimmed to: below this a sprite is too coarse to be round. */
 const HEAT_LEVEL_MIN = 8;
 /** Drawn frames between trims, enough for a smoothed cost to show the last one. */
