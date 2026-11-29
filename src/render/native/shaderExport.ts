@@ -131,7 +131,7 @@ import {
   worldLineWgsl,
   worldPointWgsl,
 } from '../webgpu/worldHeat';
-import { BAR_BYTES, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
+import { BAR_BYTES, BAR_LEAST_PX, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_SAMPLES, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
 import { BAR_TALL, BARS_MAX, COLUMN_VERTS, peakVerts } from '../worldBars';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 
@@ -292,6 +292,8 @@ export function nativeConstants(): string {
   int('BAR_BYTES', BAR_BYTES);
   int('BAR_COLUMN_VERTS', COLUMN_VERTS);
   int('BAR_PEAK_VERTS', peakVerts());
+  int('BARS_SAMPLES', BARS_SAMPLES);
+  flt('BAR_LEAST_PX', BAR_LEAST_PX);
   for (const [k, v] of Object.entries({ W_STAMP, W_TEAM, W_PROJECT, W_LINES, W_RATE })) int(`WORLD_${k}`, v);
   for (const [k, v] of Object.entries({ WORLD_RELEASE, WORLD_RESET, WORLD_FLAG_STAMP, WORLD_PUBLISH, WORLD_UNIFORM_Y, WORLD_PROJECT_DOWN, WORLD_NO_LEVEL, WORLD_SPRITES, WORLD_FLAG_RATE })) int(k, v);
   lines.push('');

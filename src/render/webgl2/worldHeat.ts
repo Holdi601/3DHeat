@@ -967,14 +967,14 @@ export class GlWorldHeat {
   }
 
   /** The bars of the field shown (worldBars.ts) into their own target, laid over the picture as the cloud is. */
-  drawBars(params: FrameParams, d: WorldHeatDraw, sceneFbo: WebGLFramebuffer, lut: WebGLTexture, width: number, height: number, reverseZ: boolean, depth: DepthFormat): void {
+  drawBars(params: FrameParams, d: WorldHeatDraw, sceneDepth: WebGLTexture, lut: WebGLTexture, width: number, height: number, reverseZ: boolean, depth: DepthFormat): void {
     const fold = this.progs.get('barsFold');
     const draw = this.progs.get('bars');
     const f = this.front;
     this.barsShown = false;
     if (!fold || !draw || !f) return;
     this.bars ??= new GlBars(this.gl, this.vao, reverseZ, depth);
-    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneFbo, lut, width, height, fold, draw)) return;
+    if (!this.bars.render(params, d, { tex: f.tex, grid: f.grid, tx: f.tx, id: this.swaps }, sceneDepth, lut, width, height, fold, draw)) return;
     this.barsShown = true;
     this.cloudShown = true;
   }

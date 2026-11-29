@@ -43,11 +43,16 @@ struct BarsView {
   look2 : vec4<f32>,
   // 1 peaks (0 columns), the tallest bar's height, the peaks' sharpness, bars across x
   shape : vec4<f32>,
+  // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
+  // depth is reversed (nearer larger), 0
+  px : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bv : BarsView;
 @group(0) @binding(1) var<storage, read> bars : array<Bar>;
 @group(0) @binding(2) var lutTex : texture_2d<f32>;
 @group(0) @binding(3) var lutSamp : sampler;
+// The scene's depth: a bar behind the level is cut away a pixel at a time (the bars' own depth is multisampled).
+@group(0) @binding(4) var sceneDepth : texture_depth_2d;
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
@@ -112,6 +117,10 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   let w = bv.origin.w;
   let c = bv.origin.xz + (vec2<f32>(f32(cell % nx), f32(cell / nx)) + vec2<f32>(0.5)) * w;
   let foot = bv.origin.y + b.base;
+  // A pixel at the bar's distance, so a far bar or a peak's needle never thins below the least width: a shape
+  // thinner than a pixel comes and goes between pixels as the camera moves.
+  let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
+  let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
   var local = vec3<f32>(0.0);
   var n = vec3<f32>(0.0, 1.0, 0.0);
   var face = vec2<f32>(0.5);
@@ -122,7 +131,7 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     let q = vid % 6u;
     let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
     let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
-    let hw = 0.5 * w * (1.0 - GAP);
+    let hw = max(0.5 * w * (1.0 - GAP), least);
     let u = (a * 2.0 - 1.0) * hw;
     face = vec2<f32>(a, e);
     if (f == 0u) {
@@ -168,7 +177,8 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     let sharp = max(0.2, bv.shape.z);
     let theta = f32(around % SIDES) * (6.28318530718 / f32(SIDES));
     let dir = vec2<f32>(cos(theta), sin(theta));
-    let rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    var rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    if (ring < RINGS) { rad = max(rad, least); }
     local = vec3<f32>(dir.x * rad, s, dir.y * rad);
     if (ring < RINGS) {
       let slope = hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0);
@@ -188,6 +198,11 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
 
 @fragment
 fn fsBars(in : VOut) -> @location(0) vec4<f32> {
+  let sd = textureLoad(sceneDepth, vec2<i32>(in.pos.xy), 0);
+  // Nearer larger when the depth is reversed. (Apart, so no comparison reads as a template list.)
+  let farther = in.pos.z > sd + 2e-6;
+  let nearer = sd * (1.0 - 1e-5) > in.pos.z;
+  let behind = select(farther, nearer, bv.px.z > 0.5);
   let n = normalize(in.normal);
   let l = normalize(vec3<f32>(-0.35, 0.85, 0.4));
   let lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
@@ -202,6 +217,8 @@ fn fsBars(in : VOut) -> @location(0) vec4<f32> {
     let far = select(1.0, 0.0, max(fw.x, fw.y) > 0.2);
     rgb = rgb * (1.0 - 0.3 * line * far);
   }
+  // Behind the level: cut away (after the derivatives above, which want every pixel of the quad).
+  if (behind) { discard; }
   // Premultiplied, as the cloud's target is laid over the picture.
   return vec4<f32>(rgb * in.colour.a, in.colour.a);
 }

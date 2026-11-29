@@ -1032,8 +1032,7 @@ impl Renderer {
         if width != self.width || height != self.height || self.scene.is_none() {
             let att = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
             self.scene = Some(tex2d(&self.device, "scene", width, height, SCENE_FORMAT, att));
-            // Copied for the bars to test against (`world_bars`).
-            self.depth = Some(tex2d(&self.device, "depth", width, height, DEPTH_FORMAT, att | wgpu::TextureUsages::COPY_SRC));
+            self.depth = Some(tex2d(&self.device, "depth", width, height, DEPTH_FORMAT, att));
             // The nearest structure surface; nothing draws it yet, so it holds the far plane
             // (0, a new texture's zeros) and the heat tells terrain from walls as with no walls.
             self.struct_depth = Some(tex2d(&self.device, "structure depth", width, height, DEPTH_FORMAT, att));

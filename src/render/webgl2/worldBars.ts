@@ -11,6 +11,7 @@
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 import { barLayout, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, type BarLayout } from '../worldBars';
+import { BAR_LEAST_PX } from '../webgpu/worldBars';
 import type { UniformCache } from './glutil';
 import { COMPOSITE_FS } from './shaders';
 
@@ -95,6 +96,7 @@ uniform vec4 uOrigin;    // grid corner x, bottom y, corner z (origin-relative),
 uniform vec4 uLook;      // 1 / frame gain, saturation, signed, response
 uniform vec4 uLook2;     // floor, team colours, team boost, how far the bars have risen
 uniform vec4 uShape;     // 1 peaks (0 columns), the tallest bar's height, sharpness, bars across x
+uniform vec4 uPx;        // a pixel's size in the world per clip w, the least width in pixels, 1 when the depth is reversed
 uniform sampler2D uBars;
 uniform sampler2D uAt;
 uniform sampler2D uLut;
@@ -140,6 +142,9 @@ void main() {
   float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
   float t = rampT(hv.r);
   float h = t * uShape.y * uLook2.w;
+  vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
+  // A pixel at the bar's distance: no bar or needle thinner than the least width (see the WGSL copy).
+  float least = 0.5 * max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0) * uPx.x * uPx.y;
   float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
   vColour = vec4(0.0);
   vNormal = vec3(0.0, 1.0, 0.0);
@@ -160,7 +165,7 @@ void main() {
     int q = vid % 6;
     float a = (q == 1 || q == 2 || q == 4) ? 1.0 : 0.0;
     float e = (q == 2 || q == 4 || q == 5) ? 1.0 : 0.0;
-    float hw = 0.5 * w * (1.0 - GAP);
+    float hw = max(0.5 * w * (1.0 - GAP), least);
     float u = (a * 2.0 - 1.0) * hw;
     face = vec2(a, e);
     if (f == 0) local = vec3(u, 1.0, (e * 2.0 - 1.0) * hw);
@@ -196,6 +201,7 @@ void main() {
     float theta = float(around % SIDES) * (6.28318530718 / float(SIDES));
     vec2 dir = vec2(cos(theta), sin(theta));
     float rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    if (ring < RINGS) rad = max(rad, least);
     local = vec3(dir.x * rad, s, dir.y * rad);
     if (ring < RINGS) n = normalize(vec3(dir.x * h, hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0), dir.y * h));
   }
@@ -211,11 +217,15 @@ void main() {
 export const BARS_FS = `#version 300 es
 precision highp float;
 uniform vec4 uShape;
+uniform vec4 uPx;
+uniform highp sampler2D uDepth;
 in vec4 vColour;
 in vec3 vNormal;
 in vec4 vFace;
 layout(location = 0) out vec4 outColor;
 void main() {
+  float sd = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
+  bool behind = uPx.z > 0.5 ? gl_FragCoord.z < sd * (1.0 - 1e-5) : gl_FragCoord.z > sd + 2e-6;
   vec3 n = normalize(vNormal);
   vec3 l = normalize(vec3(-0.35, 0.85, 0.4));
   float lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
@@ -228,6 +238,7 @@ void main() {
     float far = max(fw.x, fw.y) > 0.2 ? 0.0 : 1.0;
     rgb *= 1.0 - 0.3 * line * far;
   }
+  if (behind) discard;
   outColor = vec4(rgb * vColour.a, vColour.a);
 }
 `;
@@ -252,9 +263,12 @@ export class GlBars {
   meterFbo: WebGLFramebuffer | null = null;
   meterW = 0;
   meterH = 0;
+  /** The resolved colour (laid over the picture), its framebuffer, and the multisampled one drawn into. */
   private colour: WebGLTexture | null = null;
-  private depth: WebGLTexture | null = null;
   private fbo: WebGLFramebuffer | null = null;
+  private msColour: WebGLRenderbuffer | null = null;
+  private msDepth: WebGLRenderbuffer | null = null;
+  private msFbo: WebGLFramebuffer | null = null;
   private w = 0;
   private h = 0;
   private key = '';
@@ -311,22 +325,39 @@ export class GlBars {
     return true;
   }
 
+  /** Samples a pixel: up to four, as many as both the colour and the depth formats take here. */
+  private samples(): number {
+    const gl = this.gl;
+    const most = (format: number) => {
+      const s = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null;
+      return s && s.length ? Math.max(...s) : 0;
+    };
+    return Math.max(0, Math.min(4, most(gl.RGBA8), most(this.depthFormat.internalFormat)));
+  }
+
   private ensureTarget(w: number, h: number): boolean {
     if (this.fbo && this.w === w && this.h === h) return true;
     const gl = this.gl;
     this.freeTarget();
-    this.colour = this.tex(w, h, gl.RGBA16F, gl.LINEAR);
-    const f = this.depthFormat;
-    this.depth = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.depth);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, f.internalFormat, w, h);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    // 8 bits a channel: float targets are not multisampled everywhere, and the bars' colours are the ramp's.
+    this.colour = this.tex(w, h, gl.RGBA8, gl.LINEAR);
     this.fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colour, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    const n = this.samples();
+    this.msColour = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.msColour);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h);
+    this.msDepth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.msDepth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, this.depthFormat.internalFormat, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    this.msFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.msColour);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.msDepth);
+    ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!ok) {
       this.freeTarget();
@@ -336,13 +367,12 @@ export class GlBars {
     this.h = h;
     return true;
   }
-
   /** This frame's bars into their target: folded again from the field shown when it is new, then drawn. */
   render(
     params: FrameParams,
     d: WorldHeatDraw,
     field: { tex: WebGLTexture; grid: WorldGrid; tx: number; id: number },
-    sceneFbo: WebGLFramebuffer,
+    sceneDepth: WebGLTexture,
     lut: WebGLTexture,
     width: number,
     height: number,
@@ -382,15 +412,13 @@ export class GlBars {
       gl.bindTexture(gl.TEXTURE_2D, field.tex);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    // The scene's depth, so the level hides the bars behind it.
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneFbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fbo);
-    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    // Several samples a pixel, the level's depth read a pixel at a time (the fragment shader cuts what it hides).
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFbo);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clearDepth(this.reverseZ ? 0 : 1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.depthFunc(this.reverseZ ? gl.GEQUAL : gl.LEQUAL);
@@ -408,14 +436,24 @@ export class GlBars {
     u.i1('uBars', 0);
     u.i1('uAt', 1);
     u.i1('uLut', 2);
+    u.i1('uDepth', 3);
+    const pv = params.proj[5] || 1;
+    u.f4('uPx', 2 / Math.max(1e-9, Math.max(1, height) * Math.abs(pv)), BAR_LEAST_PX, this.reverseZ ? 1 : 0, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.barTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.atTex);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, lut);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, barVerts(style, GL_PEAK_SIDES, GL_PEAK_RINGS), lay.nx * lay.nz);
     gl.bindVertexArray(null);
+    // The samples into the colour laid over the picture.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msFbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fbo);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
     return true;
@@ -436,10 +474,13 @@ export class GlBars {
   private freeTarget(): void {
     const gl = this.gl;
     if (this.colour) gl.deleteTexture(this.colour);
-    if (this.depth) gl.deleteTexture(this.depth);
     if (this.fbo) gl.deleteFramebuffer(this.fbo);
-    this.colour = this.depth = null;
-    this.fbo = null;
+    if (this.msColour) gl.deleteRenderbuffer(this.msColour);
+    if (this.msDepth) gl.deleteRenderbuffer(this.msDepth);
+    if (this.msFbo) gl.deleteFramebuffer(this.msFbo);
+    this.colour = null;
+    this.fbo = this.msFbo = null;
+    this.msColour = this.msDepth = null;
     this.w = this.h = 0;
   }
 

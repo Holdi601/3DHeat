@@ -91,7 +91,7 @@ fn build(device: &wgpu::Device, heat_formats: [wgpu::TextureFormat; 2], out_form
     });
     let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
     let m_bars = module(device, "bars", W_BARS);
-    // Depth-tested against the scene's (copied in), nearer larger (`GPU_DEPTH_TEST`).
+    // Four samples a pixel, nearer larger (`GPU_DEPTH_TEST`); the scene's depth cuts them a pixel at a time.
     let bars_depth = wgpu::DepthStencilState {
         format: DEPTH_FORMAT,
         depth_write_enabled: Some(true),
@@ -101,7 +101,17 @@ fn build(device: &wgpu::Device, heat_formats: [wgpu::TextureFormat; 2], out_form
     };
     Pipes {
         bars_fold: compute(device, &module(device, "bars fold", W_BARS_FOLD), "csBars"),
-        bars: render_pipe(device, &m_bars, "vsBars", "fsBars", CLOUD_FORMAT, None, &[], Some(bars_depth)),
+        bars: device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("bars"),
+            layout: None,
+            vertex: wgpu::VertexState { module: &m_bars, entry_point: Some("vsBars"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &m_bars, entry_point: Some("fsBars"), targets: &[target(CLOUD_FORMAT)], compilation_options: Default::default() }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
+            depth_stencil: Some(bars_depth),
+            multisample: wgpu::MultisampleState { count: BARS_SAMPLES, ..Default::default() },
+            multiview_mask: None,
+            cache: None,
+        }),
         bin: compute(device, &module(device, "world heat bin", W_BIN), "csWorld"),
         stamp: compute(device, &module(device, "world heat stamp", W_STAMP), "csWorld"),
         lines: compute(device, &module(device, "world heat lines", W_LINES), "csWorld"),
@@ -122,8 +132,8 @@ struct Bars {
     args: wgpu::Buffer,
     meter: (wgpu::Texture, wgpu::TextureView),
     size: (u32, u32),
-    /// Size, colour, depth.
-    colour: Option<((u32, u32), wgpu::Texture, wgpu::TextureView, wgpu::Texture, wgpu::TextureView)>,
+    /// Size, the resolved colour, the multisampled colour and depth drawn into.
+    colour: Option<((u32, u32), wgpu::Texture, wgpu::TextureView, wgpu::TextureView, wgpu::TextureView)>,
     /// What the list was folded from: the field shown, the layout, the ground, the radius.
     key: Option<(u32, u32, u32, u32, u32, u32)>,
     verts: u32,
@@ -966,7 +976,7 @@ impl Renderer {
         let Some(pipes) = made.get().and_then(|p| p.as_ref()) else { return };
         let Some(front) = self.world_heat.front.as_ref() else { return };
         let Some(f) = p.frame.as_ref() else { return };
-        let Some((depth_tex, _)) = self.depth.as_ref() else { return };
+        let Some((_, scene_depth)) = self.depth.as_ref() else { return };
         let g = front.geo;
         let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, w.radius, BARS_MAX);
         let count = bnx as u64 * bnz as u64;
@@ -987,8 +997,20 @@ impl Renderer {
         let b = self.world_heat.bars.as_mut().unwrap();
         if b.colour.as_ref().is_none_or(|c| c.0 != size) {
             let (ct, cv) = tex2d(dev, "bars", size.0, size.1, CLOUD_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
-            let (dt, dv) = tex2d(dev, "bars depth", size.0, size.1, DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST);
-            b.colour = Some((size, ct, cv, dt, dv));
+            let ms = |label: &str, format| {
+                dev.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: BARS_SAMPLES,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+            };
+            b.colour = Some((size, ct, cv, ms("bars (samples)", CLOUD_FORMAT), ms("bars depth", DEPTH_FORMAT)));
         }
         let verts = if look.peaks { BAR_PEAK_VERTS } else { BAR_COLUMN_VERTS };
         let key = (self.world_heat.swaps, k, bnx, bnz, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
@@ -1021,7 +1043,6 @@ impl Renderer {
             self.queue.write_buffer(&b.args, 0, bytemuck::cast_slice(&[verts]));
         }
         let c = b.colour.as_ref().unwrap();
-        encoder.copy_texture_to_texture(depth_tex.as_image_copy(), c.3.as_image_copy(), wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 });
         let o = [f[F_ORIGIN] as f64, f[F_ORIGIN + 1] as f64, f[F_ORIGIN + 2] as f64];
         let mut v = [0f32; BARS_VIEW_BYTES as usize / 4];
         v[..16].copy_from_slice(&f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16]);
@@ -1041,6 +1062,10 @@ impl Renderer {
         v[29] = BAR_TALL * g.nx.max(g.nz) as f32 * g.cell * look.height.max(0.01);
         v[30] = look.sharpness;
         v[31] = bnx as f32;
+        // A pixel's size in the world at clip w 1, the least width in pixels, the depth reversed.
+        v[32] = 2.0 / (size.1 as f32 * p.f(F_PROJ5).abs().max(1e-9));
+        v[33] = BAR_LEAST_PX;
+        v[34] = 1.0;
         let off = self.ring.push(bytemuck::cast_slice(&v), 256);
         let group = dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("bars"),
@@ -1050,20 +1075,21 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 1, resource: b.list.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.lut_view) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(scene_depth) },
             ],
         });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("bars"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &c.2,
-                    resolve_target: None,
+                    view: &c.3,
+                    resolve_target: Some(&c.2),
                     depth_slice: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Discard },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &c.4,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }),
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
                     stencil_ops: None,
                 }),
                 timestamp_writes: None,

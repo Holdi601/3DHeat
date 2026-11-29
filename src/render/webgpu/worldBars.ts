@@ -10,6 +10,7 @@
 
 import { COMPOSITE_WGSL } from './shaders';
 import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, PEAK_RINGS, PEAK_SIDES, type BarLayout } from '../worldBars';
+import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
 
@@ -123,11 +124,16 @@ struct BarsView {
   look2 : vec4<f32>,
   // 1 peaks (0 columns), the tallest bar's height, the peaks' sharpness, bars across x
   shape : vec4<f32>,
+  // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
+  // depth is reversed (nearer larger), 0
+  px : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bv : BarsView;
 @group(0) @binding(1) var<storage, read> bars : array<Bar>;
 @group(0) @binding(2) var lutTex : texture_2d<f32>;
 @group(0) @binding(3) var lutSamp : sampler;
+// The scene's depth: a bar behind the level is cut away a pixel at a time (the bars' own depth is multisampled).
+@group(0) @binding(4) var sceneDepth : texture_depth_2d;
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
@@ -192,6 +198,10 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   let w = bv.origin.w;
   let c = bv.origin.xz + (vec2<f32>(f32(cell % nx), f32(cell / nx)) + vec2<f32>(0.5)) * w;
   let foot = bv.origin.y + b.base;
+  // A pixel at the bar's distance, so a far bar or a peak's needle never thins below the least width: a shape
+  // thinner than a pixel comes and goes between pixels as the camera moves.
+  let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
+  let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
   var local = vec3<f32>(0.0);
   var n = vec3<f32>(0.0, 1.0, 0.0);
   var face = vec2<f32>(0.5);
@@ -202,7 +212,7 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     let q = vid % 6u;
     let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
     let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
-    let hw = 0.5 * w * (1.0 - GAP);
+    let hw = max(0.5 * w * (1.0 - GAP), least);
     let u = (a * 2.0 - 1.0) * hw;
     face = vec2<f32>(a, e);
     if (f == 0u) {
@@ -248,7 +258,8 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     let sharp = max(0.2, bv.shape.z);
     let theta = f32(around % SIDES) * (6.28318530718 / f32(SIDES));
     let dir = vec2<f32>(cos(theta), sin(theta));
-    let rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    var rad = hw * pow(max(0.0, 1.0 - s), sharp);
+    if (ring < RINGS) { rad = max(rad, least); }
     local = vec3<f32>(dir.x * rad, s, dir.y * rad);
     if (ring < RINGS) {
       let slope = hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0);
@@ -268,6 +279,11 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
 
 @fragment
 fn fsBars(in : VOut) -> @location(0) vec4<f32> {
+  let sd = textureLoad(sceneDepth, vec2<i32>(in.pos.xy), 0);
+  // Nearer larger when the depth is reversed. (Apart, so no comparison reads as a template list.)
+  let farther = in.pos.z > sd + 2e-6;
+  let nearer = sd * (1.0 - 1e-5) > in.pos.z;
+  let behind = select(farther, nearer, bv.px.z > 0.5);
   let n = normalize(in.normal);
   let l = normalize(vec3<f32>(-0.35, 0.85, 0.4));
   let lit = 0.58 + 0.42 * max(dot(n, l), 0.0);
@@ -282,6 +298,8 @@ fn fsBars(in : VOut) -> @location(0) vec4<f32> {
     let far = select(1.0, 0.0, max(fw.x, fw.y) > 0.2);
     rgb = rgb * (1.0 - 0.3 * line * far);
   }
+  // Behind the level: cut away (after the derivatives above, which want every pixel of the quad).
+  if (behind) { discard; }
   // Premultiplied, as the cloud's target is laid over the picture.
   return vec4<f32>(rgb * in.colour.a, in.colour.a);
 }
@@ -289,16 +307,21 @@ fn fsBars(in : VOut) -> @location(0) vec4<f32> {
   );
 }
 
-/** `BarsView`: the view, then four vec4s. */
-export const BARS_VIEW_BYTES = 16 * 4 + 4 * 16;
+/** `BarsView`: the view, then five vec4s. */
+export const BARS_VIEW_BYTES = 16 * 4 + 5 * 16;
+/** The bars' samples a pixel: their edges smooth, so a moving camera does not make them crawl. */
+export const BARS_SAMPLES = 4;
+/** The least width of a bar, or of a peak below its tip, in pixels. */
+export const BAR_LEAST_PX = 1.25;
 /** `BarsFold`: three vec4s. */
 export const BARS_FOLD_BYTES = 3 * 16;
 /** A bar record's bytes. */
 export const BAR_BYTES = 32;
 export const BARS_COLOUR_FORMAT: GPUTextureFormat = 'rgba16float';
 
-/** The view uniforms of a frame's bars (`BarsView`), for the field shown on grid `g`. */
-export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: WorldHeatDraw, out: Float32Array): Float32Array {
+
+/** The view uniforms of a frame's bars (`BarsView`), for the field shown on grid `g`, into a target `height` pixels high. */
+export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: WorldHeatDraw, height: number, out: Float32Array): Float32Array {
   const o = params.origin;
   out.set(params.viewProjRel.subarray(0, 16), 0);
   out[16] = g.minX - o[0];
@@ -319,6 +342,11 @@ export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: W
   out[29] = barTallest(g, b?.height ?? 1);
   out[30] = b?.sharpness ?? 2.5;
   out[31] = lay.nx;
+  // A pixel's size in the world at clip w 1: 2 / (the target's height times the projection's y scale).
+  out[32] = 2 / Math.max(1e-9, Math.max(1, height) * Math.abs(params.proj[5] || 1));
+  out[33] = BAR_LEAST_PX;
+  out[34] = 1;
+  out[35] = 0;
   return out;
 }
 
@@ -350,8 +378,11 @@ export class GpuBars {
   private readonly args: GPUBuffer;
   private list: GPUBuffer | null = null;
   meter: GPUTexture | null = null;
+  /** The resolved colour (laid over the picture), and the multisampled colour and depth drawn into. */
   private colour: GPUTexture | null = null;
   colourView: GPUTextureView | null = null;
+  private colourMs: GPUTexture | null = null;
+  private colourMsView: GPUTextureView | null = null;
   private depth: GPUTexture | null = null;
   private depthView: GPUTextureView | null = null;
   private w = 0;
@@ -364,21 +395,9 @@ export class GpuBars {
   layout: BarLayout | null = null;
 
   constructor(private readonly device: GPUDevice) {
-    this.foldParams = device.createBuffer({
-      label: 'bars fold',
-      size: BARS_FOLD_BYTES,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-    this.viewParams = device.createBuffer({
-      label: 'bars view',
-      size: BARS_VIEW_BYTES,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-    this.args = device.createBuffer({
-      label: 'bars draw',
-      size: 16,
-      usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
+    this.foldParams = device.createBuffer({ label: 'bars fold', size: BARS_FOLD_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.viewParams = device.createBuffer({ label: 'bars view', size: BARS_VIEW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.args = device.createBuffer({ label: 'bars draw', size: 16, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   }
 
   /** Start compiling (off the frame); true once both pipelines are there. */
@@ -387,32 +406,18 @@ export class GpuBars {
     if (this.making || this.failed) return false;
     this.making = true;
     const d = this.device;
-    const fm = d.createShaderModule({
-      label: 'bars fold',
-      code: BARS_FOLD_WGSL,
-    });
+    const fm = d.createShaderModule({ label: 'bars fold', code: BARS_FOLD_WGSL });
     const dm = d.createShaderModule({ label: 'bars', code: barsDrawWgsl() });
     Promise.all([
-      d.createComputePipelineAsync({
-        label: 'bars fold',
-        layout: 'auto',
-        compute: { module: fm, entryPoint: 'csBars' },
-      }),
+      d.createComputePipelineAsync({ label: 'bars fold', layout: 'auto', compute: { module: fm, entryPoint: 'csBars' } }),
       d.createRenderPipelineAsync({
         label: 'bars',
         layout: 'auto',
         vertex: { module: dm, entryPoint: 'vsBars' },
-        fragment: {
-          module: dm,
-          entryPoint: 'fsBars',
-          targets: [{ format: BARS_COLOUR_FORMAT }],
-        },
+        fragment: { module: dm, entryPoint: 'fsBars', targets: [{ format: BARS_COLOUR_FORMAT }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
-        depthStencil: {
-          format: depthFormat,
-          depthWriteEnabled: true,
-          depthCompare,
-        },
+        depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare },
+        multisample: { count: BARS_SAMPLES },
       }),
     ]).then(
       ([f, r]) => {
@@ -431,19 +436,15 @@ export class GpuBars {
 
   /**
    * This frame's bars into their colour target: folded again from the field shown when it is new, then drawn from
-   * the list, depth-tested against the scene's depth (copied, so the scene's own stays as it was).
+   * the list, four samples a pixel, cut where the scene's depth is nearer.
    */
   render(
     encoder: GPUCommandEncoder,
     params: FrameParams,
     d: WorldHeatDraw,
-    field: {
-      view: GPUTextureView;
-      grid: WorldGrid;
-      edges: GPUBuffer;
-      id: number;
-    },
-    sceneDepth: GPUTexture,
+    field: { view: GPUTextureView; grid: WorldGrid; edges: GPUBuffer; id: number },
+    sceneDepth: GPUTextureView,
+    depthFormat: GPUTextureFormat,
     lut: GPUTextureView,
     lutSampler: GPUSampler,
     width: number,
@@ -455,41 +456,25 @@ export class GpuBars {
     const lay = barLayout(g, d.radius, BARS_MAX);
     this.layout = lay;
     const count = lay.nx * lay.nz;
-    if (!this.list || this.list.size < count * 32) {
+    if (!this.list || this.list.size < count * BAR_BYTES) {
       this.list?.destroy();
-      this.list = dev.createBuffer({
-        label: 'bars',
-        size: Math.max(64, count * 32),
-        usage: GPUBufferUsage.STORAGE,
-      });
+      this.list = dev.createBuffer({ label: 'bars', size: Math.max(64, count * BAR_BYTES), usage: GPUBufferUsage.STORAGE });
       this.key = '';
     }
     if (!this.meter || this.meter.width !== lay.nx || this.meter.height !== lay.nz) {
       this.meter?.destroy();
-      this.meter = dev.createTexture({
-        label: 'bars meter',
-        size: [lay.nx, lay.nz],
-        format: 'r32float',
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
-      });
+      this.meter = dev.createTexture({ label: 'bars meter', size: [lay.nx, lay.nz], format: 'r32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
       this.key = '';
     }
     if (!this.colour || this.w !== width || this.h !== height) {
       this.colour?.destroy();
+      this.colourMs?.destroy();
       this.depth?.destroy();
-      this.colour = dev.createTexture({
-        label: 'bars',
-        size: [width, height],
-        format: BARS_COLOUR_FORMAT,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-      });
-      this.depth = dev.createTexture({
-        label: 'bars depth',
-        size: [width, height],
-        format: sceneDepth.format,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
-      });
+      this.colour = dev.createTexture({ label: 'bars', size: [width, height], format: BARS_COLOUR_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+      this.colourMs = dev.createTexture({ label: 'bars (samples)', size: [width, height], format: BARS_COLOUR_FORMAT, sampleCount: BARS_SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.depth = dev.createTexture({ label: 'bars depth', size: [width, height], format: depthFormat, sampleCount: BARS_SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
       this.colourView = this.colour.createView();
+      this.colourMsView = this.colourMs.createView();
       this.depthView = this.depth.createView();
       this.w = width;
       this.h = height;
@@ -525,23 +510,11 @@ export class GpuBars {
       this.verts = verts;
       dev.queue.writeBuffer(this.args, 0, Uint32Array.of(verts) as unknown as BufferSource);
     }
-    encoder.copyTextureToTexture({ texture: sceneDepth }, { texture: this.depth! }, [width, height]);
-    dev.queue.writeBuffer(this.viewParams, 0, barsView(params, g, lay, d, this.view) as unknown as BufferSource);
+    dev.queue.writeBuffer(this.viewParams, 0, barsView(params, g, lay, d, height, this.view) as unknown as BufferSource);
     const pass = encoder.beginRenderPass({
       label: 'bars',
-      colorAttachments: [
-        {
-          view: this.colourView!,
-          clearValue: { r: 0, g: 0, b: 0, a: 0 },
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-      depthStencilAttachment: {
-        view: this.depthView!,
-        depthLoadOp: 'load',
-        depthStoreOp: 'discard',
-      },
+      colorAttachments: [{ view: this.colourMsView!, resolveTarget: this.colourView!, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: this.depthView!, depthClearValue: GPU_DEPTH_CLEAR, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     pass.setPipeline(this.draw);
     pass.setBindGroup(
@@ -553,6 +526,7 @@ export class GpuBars {
           { binding: 1, resource: { buffer: this.list } },
           { binding: 2, resource: lut },
           { binding: 3, resource: lutSampler },
+          { binding: 4, resource: sceneDepth },
         ],
       }),
     );
@@ -562,13 +536,14 @@ export class GpuBars {
 
   /** GPU memory held. */
   get bytes(): number {
-    return (this.list?.size ?? 0) + (this.meter ? this.meter.width * this.meter.height * 4 : 0) + this.w * this.h * 12;
+    return (this.list?.size ?? 0) + (this.meter ? this.meter.width * this.meter.height * 4 : 0) + this.w * this.h * (8 + (8 + 4) * BARS_SAMPLES);
   }
 
   destroy(): void {
     this.list?.destroy();
     this.meter?.destroy();
     this.colour?.destroy();
+    this.colourMs?.destroy();
     this.depth?.destroy();
     this.foldParams.destroy();
     this.viewParams.destroy();

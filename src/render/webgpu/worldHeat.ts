@@ -1132,13 +1132,13 @@ export class GpuWorldHeat {
    * The bars of the field shown (worldBars.ts) into their own target, laid over the picture in the composite as
    * the cloud is.
    */
-  drawBars(encoder: GPUCommandEncoder, params: FrameParams, d: WorldHeatDraw, sceneDepth: GPUTexture, lut: GPUTextureView, lutSampler: GPUSampler, width: number, height: number): void {
+  drawBars(encoder: GPUCommandEncoder, params: FrameParams, d: WorldHeatDraw, sceneDepth: GPUTextureView, lut: GPUTextureView, lutSampler: GPUSampler, width: number, height: number): void {
     const f = this.front;
     if (!f || !this.bars) {
       this.barsShown = false;
       return;
     }
-    this.bars.render(encoder, params, d, { view: f.view, grid: f.grid, edges: f.edges, id: this.swaps }, sceneDepth, lut, lutSampler, width, height);
+    this.bars.render(encoder, params, d, { view: f.view, grid: f.grid, edges: f.edges, id: this.swaps }, sceneDepth, GPU_DEPTH_FORMAT, lut, lutSampler, width, height);
     this.barsShown = true;
     this.cloudShown = true;
   }

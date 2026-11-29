@@ -52,7 +52,7 @@ Every patch of ground gets a bar standing on it. Its height and its colour both 
 - [Team heat](team-heat.md): a bar takes the mix of the colours of the teams that were there, as the paint and the cloud do (the grid holds the mix, not each team apart).
 - Lines, directional wedges, the timeline window, playback, filters and value weights build the bars from the same grid as the paint.
 
-Bars use the paint's grid, so switching between Paint and Bars keeps what was built.
+Bars use the paint's grid, so switching between Paint and Bars keeps what was built. They are drawn with four samples a pixel (smooth edges) and never thinner than about a pixel, so far bars and needle tips do not crawl as the camera moves; with the camera still they do not change at all.
 
 ## How it works
 

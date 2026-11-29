@@ -3504,7 +3504,7 @@ export class WebgpuRenderer implements Renderer {
       // The sprites fade out as the bars rise; the bars have a target of their own, the heat target none.
       if (sprites) this.scaleHeat(encoder, 1 - fade);
       else this.clearHeat(encoder);
-      world.drawBars(encoder, params, wh, this.depthTex!, this.lutView(), this.sampler, this.width, this.height);
+      world.drawBars(encoder, params, wh, depth, this.lutView(), this.sampler, this.width, this.height);
       world.cloudFade = fade;
     } else if (wh.kind === 'surface') {
       world.paint(encoder, params, wh, this.heatView!, this.heatFormat, depth, this.heatWidth, this.heatHeight, this.width, last, sprites, fade);
@@ -4868,8 +4868,8 @@ export class WebgpuRenderer implements Renderer {
       size: [width, height],
       format: DEPTH_FORMAT,
       // Sampleable as well as attachable: depth of field reads it in the
-      // composite to work out how far out of focus each pixel is. Copied for the bars to test against.
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+      // composite to work out how far out of focus each pixel is.
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.depthView = this.depthTex.createView();
 

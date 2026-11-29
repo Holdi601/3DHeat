@@ -3021,7 +3021,7 @@ export class Webgl2Renderer implements Renderer {
       // The sprites fade out as the bars rise; the bars have a target of their own, the heat target none.
       if (sprites) this.scaleHeat(1 - fade);
       else this.clearHeat();
-      if (this.sceneFbo) world.drawBars(params, wh, this.sceneFbo, this.lutTex, this.width, this.height, this.reverseZ, this.depthTexFormat());
+      world.drawBars(params, wh, this.sceneDepth, this.lutTex, this.width, this.height, this.reverseZ, this.depthTexFormat());
       world.cloudFade = fade;
     } else if (wh.kind === 'surface') {
       world.paint(params, wh, this.heatFbo, this.sceneDepth, this.heatWidth, this.heatHeight, this.width, sprites, fade);

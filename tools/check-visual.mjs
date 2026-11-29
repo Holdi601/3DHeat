@@ -30,6 +30,7 @@
  *
  *   npm run check:visual                     all three, WebGL2
  *   npm run check:visual -- --webgpu         also on WebGPU (--webgpu-only: WebGPU alone)
+ *   npm run check:visual -- --only=flicker --hw --setting=^bars   on the graphics card, headless (no window)
  *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime | rows)
  *   npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this machine's GPU (Edge)
  *   npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
@@ -104,8 +105,10 @@ async function open(backend, query = '', gpu = false) {
     ? await chromium.launch({ channel: 'msedge', headless: false, args: ['--enable-unsafe-webgpu'] })
     : await chromium.launch({
         ...(backend === 'webgpu' ? { channel: 'chromium' } : {}),
-        args:
-          backend === 'webgpu'
+        // --hw: the graphics card, headless (no window takes the focus), for checks that are slow in software.
+        args: argv.includes('--hw')
+          ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2']
+          : backend === 'webgpu'
             ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--disable-vulkan-surface', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist']
             : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
       });
@@ -367,9 +370,9 @@ const HEAT_SETTINGS = [
   { name: 'cloud', mode: 'heat-simple', heat: { display: 'volume' }, timeline: ALL, cloud: true },
   // Bars (render/worldBars.ts) are drawn beside the heat target too, as geometry standing in the world: their colour
   // is judged for flicker; zooming shows them from another distance, so their colour is not held to the zoom check.
-  { name: 'bars, peaks', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'peaks' }, timeline: ALL, cloud: true },
-  { name: 'bars, columns, difference', textured: true, mode: 'heat-difference', heat: { display: 'bars', barStyle: 'columns' }, timeline: ALL, cloud: true },
-  { name: 'bars, play cumulative', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'columns' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60], cloud: true },
+  { name: 'bars, peaks', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'peaks' }, timeline: ALL, cloud: true, solid: true },
+  { name: 'bars, columns, difference', textured: true, mode: 'heat-difference', heat: { display: 'bars', barStyle: 'columns' }, timeline: ALL, cloud: true, solid: true },
+  { name: 'bars, play cumulative', textured: true, mode: 'heat-simple', heat: { display: 'bars', barStyle: 'columns' }, timeline: { mode: 'play', window: 'cumulative', playing: false }, seek: 150, play: [100, 4 / 60], cloud: true, solid: true },
 ];
 
 async function applyHeat(page, cfg, extra = {}) {
@@ -482,9 +485,9 @@ function sparkle(series) {
 }
 
 /** One small camera move a frame, oblique over the blob, sampling the same world points each frame. */
-async function moveSeries(page, kind, pump, frames = 24) {
+async function moveSeries(page, kind, pump, frames = 24, patch = 1) {
   return page.evaluate(
-    async ({ kind, frames, pts, pump }) => {
+    async ({ kind, frames, pts, pump, patch }) => {
       const eng = globalThis.__3dheat_engine;
       const vc = globalThis.__vc;
       let az = 0.6;
@@ -505,18 +508,18 @@ async function moveSeries(page, kind, pump, frames = 24) {
           st.patchHeat({ saturation: st.heat.saturation * (k % 2 ? pump : 1 / pump) });
         }
         await vc.frames(2);
-        out.push(await vc.sample(pts));
+        out.push(await vc.sample(pts, false, patch));
       }
       return out;
     },
-    { kind, frames, pts: PROBE, pump: pump ?? 0 },
+    { kind, frames, pts: PROBE, pump: pump ?? 0, patch },
   );
 }
 
 /** Playback under a still camera: the playhead stepped a sixtieth of a second at 4x per frame. */
-async function playSeries(page, [from, step], frames = 30) {
+async function playSeries(page, [from, step], frames = 30, patch = 1) {
   return page.evaluate(
-    async ({ frames, pts, from, step }) => {
+    async ({ frames, pts, from, step, patch }) => {
       const eng = globalThis.__3dheat_engine;
       const vc = globalThis.__vc;
       const st = globalThis.__3dheat.useStore;
@@ -527,11 +530,11 @@ async function playSeries(page, [from, step], frames = 30) {
       for (let k = 1; k <= frames; k++) {
         st.getState().seek(from + k * step);
         await vc.frames(2);
-        out.push(await vc.sample(pts));
+        out.push(await vc.sample(pts, false, patch));
       }
       return out;
     },
-    { frames, pts: PROBE, from, step },
+    { frames, pts: PROBE, from, step, patch },
   );
 }
 
@@ -552,7 +555,11 @@ async function checkFlicker(page, backend, pick) {
     }, cfg.budget ?? null);
     const kinds = cfg.play ? (cfg.routes ? ['play'] : ['pan', 'orbit', 'dolly', 'play']) : ['pan', 'orbit', 'dolly'];
     for (const kind of kinds) {
-      const series = kind === 'play' ? await playSeries(page, cfg.play) : await moveSeries(page, kind, cfg.pump);
+      // Solid shapes standing in the world (the bars) cover and uncover a ground point as the camera moves past them:
+      // parallax, which this measure cannot tell from flicker. Sampled over a 17 x 17 patch and reported, not judged;
+      // playback under a still camera is judged (2026-11-29: a still camera changes no pixel of the bars).
+      const patch = cfg.solid ? 8 : 1;
+      const series = kind === 'play' ? await playSeries(page, cfg.play, 30, patch) : await moveSeries(page, kind, cfg.pump, 24, patch);
       const sp = sparkle(series);
       const sat = series.map((s) => s.sat);
       const satMove = Math.max(...sat) / Math.min(...sat) - 1;
@@ -562,6 +569,7 @@ async function checkFlicker(page, backend, pick) {
       const ok = lit && sp.heat <= FLICKER_HEAT && sp.rgb <= FLICKER_RGB;
       const detail = `${lit ? '' : 'NO HEAT READ, '}heat ${pct(sp.heat)}, colour ${sp.rgb.toFixed(1)}/255${satMove > 1e-6 ? `, exposure moved ${pct(satMove)}` : ''}`;
       if (cfg.control) report('flicker', `${backend} ${cfg.name}, ${kind}`, null, `${detail} (must flicker: ${ok ? 'NOT DETECTED' : 'detected'})`);
+      else if (cfg.solid && kind !== 'play') report('flicker', `${backend} ${cfg.name}, ${kind}`, null, `${detail} (solid shapes moving past the points: reported only)`);
       else report('flicker', `${backend} ${cfg.name}, ${kind}`, ok, detail);
     }
   }
