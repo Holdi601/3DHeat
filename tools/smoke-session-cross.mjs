@@ -1786,6 +1786,8 @@ const picture = (v) =>
   });
 
 async function heatModeChecks({ host, a, b, all }) {
+  // Each member's own camera, put where the host's is below (a reloaded page moves with the host's by default).
+  for (const v of [a, b]) await syncOn(v, { on: true, askHost: false, camera: false });
   await setSlice(host, 'tab', 'heat');
   await setSlice(host, 'mode', 'heat-simple');
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
