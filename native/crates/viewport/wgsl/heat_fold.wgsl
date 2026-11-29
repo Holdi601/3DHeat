@@ -78,13 +78,13 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
       let ay = abs(dy);
       let s = i32(floor(r + 0.5));
       if (ax > s || ay > s) { continue; }
-      let f = min(r / 0.125, 128.999);
+      let f = min(r / 0.125, 256.999);
       let l0 = u32(f);
-      let at = u32(ay * 17 + ax);
-      let ta = u32(ax * 17 + ay);
-      let L0 = l0 * 289u;
-      let L1 = L0 + 289u;
-      let J = 37570u;
+      let at = u32(ay * 33 + ax);
+      let ta = u32(ax * 33 + ay);
+      let L0 = l0 * 1089u;
+      let L1 = L0 + 1089u;
+      let J = 280962u;
       let k = mix(lut[L0 + at], lut[L1 + at], fract(f));
       // The first moment: exact where the rows thin out across the cell
       // linearly, which is most of what is left between the cell's mean

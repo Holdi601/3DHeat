@@ -364,11 +364,32 @@ fn binVisible(at : vec2<f32>, occludeAt : f32) -> f32 {
   return vis;
 }
 
+// A workgroup's rows gathered by cell before they reach the grid: rows that
+// land together (a crowd, the same place in many matches, a far view) cost the
+// grid one atomic a cell and channel instead of one a row. Amounts below 2^23
+// only, so 256 of them sum within 32 bits; heavier rows go to the grid alone.
+const WG_ROWS = 256u;
+const WG_EMPTY = 0xffffffffu;
+const WG_SMALL = 8388608;
+var<workgroup> wgKey : array<atomic<u32>, 256>;
+var<workgroup> wgCount : array<atomic<u32>, 256>;
+var<workgroup> wgSum : array<atomic<i32>, 2048>;
+var<workgroup> wgBase : array<u32, 256>;
+
+// Where channel k of a cell's sums starts: weight, its x and y offsets, the
+// radius, |weight|, then the three colour sums.
+fn binAt(k : u32, cell : u32) -> u32 {
+  var p = k;
+  if (k == 3u) { p = bp.chan.y; } else if (k == 4u) { p = bp.chan.z; } else if (k >= 5u) { p = bp.chan.w + k - 5u; }
+  return p * bp.chan.x + cell * 2u;
+}
+
 @compute @workgroup_size(256)
-fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>, @builtin(local_invocation_index) li : u32) {
   var out : VsOut;
   let sprite = gid.x + gid.y * nwg.x * 256u;
-  if (sprite >= bitcast<u32>(u.filterRangeA.x)) { return; }
+  // No early return: the workgroup meets at barriers below.
+  let outOfRange = sprite >= bitcast<u32>(u.filterRangeA.x);
   let corner = 0u;
   let blockShift = u.rowCfg.z;
   let block = sprite >> blockShift;
@@ -534,102 +555,150 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   out.visible = visible;
 
   var clip = u.viewProj * vec4<f32>(p, 1.0);
-  if (reject || fade <= 0.0 || visible <= 0.0 || clip.w <= 0.0) { return; }
+  // A row that is not drawn stays in the workgroup until its last barrier, with no amounts.
+  var ok = !(outOfRange || reject || fade <= 0.0 || visible <= 0.0 || clip.w <= 0.0);
   // The rasteriser's depth clip, which drops a whole sprite: all its corners share one depth.
-  if (clip.z < 0.0 || clip.z > clip.w) { return; }
+  if (clip.z < 0.0 || clip.z > clip.w) { ok = false; }
 
-  let near = u.depthCfg.y;
-  let far = u.depthCfg.z;
-  var dzdd = 1.0 / max(1e-9, far - near);
-  if ((flags & 1u) != 0u) {
-    let dist = max(1e-6, clip.w);
-    dzdd = (near * far) / max(1e-9, dist * dist * (far - near));
+  var w = 0.0;
+  var pixRadius = 0.0;
+  var win = vec2<f32>(0.0);
+  var vis = 0.0;
+  var occludeAt = 0.0;
+  if (ok) {
+    let near = u.depthCfg.y;
+    let far = u.depthCfg.z;
+    var dzdd = 1.0 / max(1e-9, far - near);
+    if ((flags & 1u) != 0u) {
+      let dist = max(1e-6, clip.w);
+      dzdd = (near * far) / max(1e-9, dist * dist * (far - near));
+    }
+    occludeAt = towardCamera(clip.z / clip.w, u.shape.x * dzdd);
+
+    var denom = 1.0;
+    if ((flags & 1u) != 0u) { denom = clip.w; }
+    let viewport = u.viewportClamp.xy;
+    let trueRadius = u.shape.x * u.shape.y / denom * (viewport.y * 0.5);
+    pixRadius = clamp(trueRadius, u.viewportClamp.z, u.viewportClamp.w);
+    w = sgn * fade;
+    if ((flags & 256u) != 0u) {
+      let ratio = trueRadius / max(1e-6, pixRadius);
+      w = w * ratio * ratio;
+    }
+    // Where the sprite's centre lands, in texels of the target.
+    let ndc = clip.xy / clip.w;
+    win = vec2<f32>((ndc.x * 0.5 + 0.5) * viewport.x, (0.5 - ndc.y * 0.5) * viewport.y);
+
+    if (win.x + pixRadius < 0.0 || win.y + pixRadius < 0.0 || win.x - pixRadius > viewport.x || win.y - pixRadius > viewport.y) { ok = false; }
   }
-  let occludeAt = towardCamera(clip.z / clip.w, u.shape.x * dzdd);
 
-  var denom = 1.0;
-  if ((flags & 1u) != 0u) { denom = clip.w; }
-  let viewport = u.viewportClamp.xy;
-  let trueRadius = u.shape.x * u.shape.y / denom * (viewport.y * 0.5);
-  var pixRadius = clamp(trueRadius, u.viewportClamp.z, u.viewportClamp.w);
-  var w = sgn * fade;
-  if ((flags & 256u) != 0u) {
-    let ratio = trueRadius / max(1e-6, pixRadius);
-    w = w * ratio * ratio;
+  if (ok) {
+    // Behind the level, at the centre. A sprite whose texels differ in that -
+    // across a wall's edge - is partly dimmed by the splat, so it is splatted:
+    // the rim is sampled at eight points, which at the radii binned is every
+    // edge that matters.
+    let big = pixRadius > 32.0;
+    vis = binVisible(win, occludeAt);
+    var straddles = false;
+    if (!big && (u.occlusionCfg.w > 0.5 || u.depthCfg.x > 0.0)) {
+      for (var k = 0u; k < 8u; k++) {
+        let a = f32(k) * 0.78539816;
+        if (binVisible(win + vec2<f32>(cos(a), sin(a)) * pixRadius * 0.98, occludeAt) != vis) { straddles = true; break; }
+      }
+    }
+    if (big || straddles) {
+      // Splatted exactly from the list.
+      let slot = u.filterModes.w;
+      let at = atomicAdd(&list[slot], 1u);
+      if (at < atomicLoad(&list[256u + slot])) {
+        atomicStore(&list[512u + u.filterModes.y + at], row);
+        ok = false;
+      } else if (big) {
+        // The list is full: binned, a large one at the largest radius that folds
+        // with its heat kept by area, one across an edge as its centre has it.
+        let s = pixRadius / 32.0;
+        w = w * s * s;
+        pixRadius = 32.0;
+      }
+    }
+    if (vis <= 0.0) { ok = false; }
   }
-  // Where the sprite's centre lands, in texels of the target.
-  let ndc = clip.xy / clip.w;
-  let win = vec2<f32>((ndc.x * 0.5 + 0.5) * viewport.x, (0.5 - ndc.y * 0.5) * viewport.y);
 
-  if (win.x + pixRadius < 0.0 || win.y + pixRadius < 0.0 || win.x - pixRadius > viewport.x || win.y - pixRadius > viewport.y) { return; }
-
-  // Behind the level, at the centre. A sprite whose texels differ in that -
-  // across a wall's edge - is partly dimmed by the splat, so it is splatted:
-  // the rim is sampled at eight points, which at the radii binned is every
-  // edge that matters.
-  let big = pixRadius > 16.0;
-  let vis = binVisible(win, occludeAt);
-  var straddles = false;
-  if (!big && (u.occlusionCfg.w > 0.5 || u.depthCfg.x > 0.0)) {
-    for (var k = 0u; k < 8u; k++) {
-      let a = f32(k) * 0.78539816;
-      if (binVisible(win + vec2<f32>(cos(a), sin(a)) * pixRadius * 0.98, occludeAt) != vis) { straddles = true; break; }
+  var cell = 0u;
+  if (ok) {
+    let apron = f32(bp.grid.z);
+    let g = floor(win) + vec2<f32>(apron);
+    if (g.x < 0.0 || g.y < 0.0 || g.x >= f32(bp.grid.x) || g.y >= f32(bp.grid.y)) {
+      ok = false;
+    } else {
+      w = w * visible * vis;
+      cell = u32(g.y) * bp.grid.x + u32(g.x);
     }
   }
-  if (big || straddles) {
-    // Splatted exactly from the list.
-    let slot = u.filterModes.w;
-    let at = atomicAdd(&list[slot], 1u);
-    if (at < atomicLoad(&list[256u + slot])) {
-      atomicStore(&list[512u + u.filterModes.y + at], row);
-      return;
-    }
-    // The list is full: binned, a large one at the largest radius that folds
-    // with its heat kept by area, one across an edge as its centre has it.
-    if (big) {
-      let s = pixRadius / 16.0;
-      w = w * s * s;
-      pixRadius = 16.0;
+
+  // The row's amounts in fixed point, a channel each (see binAt); 0 where a channel is off.
+  var q = array<i32, 8>(0, 0, 0, 0, 0, 0, 0, 0);
+  if (ok) {
+    let h = binHash(row * 2654435761u + u.filterModes.z * 40503u + 1u);
+    q[0] = binRound(w * bp.scale.x, h);
+    // Where in the cell the weight lies, for the fold's first-moment term.
+    let off = win - floor(win) - vec2<f32>(0.5);
+    q[1] = binRound(w * off.x * bp.scale.x, binHash(h + 6u));
+    q[2] = binRound(w * off.y * bp.scale.x, binHash(h + 7u));
+    if ((bp.grid.w & 1u) != 0u) { q[3] = binRound(abs(w) * pixRadius * bp.scale.y, binHash(h + 1u)); }
+    if ((bp.grid.w & 2u) != 0u) { q[4] = binRound(abs(w) * bp.scale.x, binHash(h + 2u)); }
+    if ((bp.grid.w & 4u) != 0u) {
+      q[5] = binRound(w * out.teamAB.x * bp.scale.x, binHash(h + 3u));
+      q[6] = binRound(w * out.teamAB.y * bp.scale.x, binHash(h + 4u));
+      q[7] = binRound(w * out.teamAB.z * bp.scale.x, binHash(h + 5u));
     }
   }
-  if (vis <= 0.0) { return; }
+  var small = ok;
+  for (var k = 0u; k < 8u; k++) { if (abs(q[k]) >= WG_SMALL) { small = false; } }
 
-  let apron = f32(bp.grid.z);
-  let g = floor(win) + vec2<f32>(apron);
-  if (g.x < 0.0 || g.y < 0.0 || g.x >= f32(bp.grid.x) || g.y >= f32(bp.grid.y)) { return; }
-  w = w * visible * vis;
-
-  let cell = u32(g.y) * bp.grid.x + u32(g.x);
-  let plane = bp.chan.x;
+  atomicStore(&wgKey[li], WG_EMPTY);
+  atomicStore(&wgCount[li], 0u);
+  for (var k = 0u; k < 8u; k++) { atomicStore(&wgSum[k * WG_ROWS + li], 0); }
+  workgroupBarrier();
+  // Gathered: a slot for the cell (open addressing), the row's place among its
+  // cell's rows, and its amounts into the slot's sums.
+  var at = 0u;
+  var rank = 0u;
+  if (small) {
+    at = binHash(cell) % WG_ROWS;
+    loop {
+      let r = atomicCompareExchangeWeak(&wgKey[at], WG_EMPTY, cell);
+      if (r.exchanged || r.old_value == cell) { break; }
+      if (r.old_value != WG_EMPTY) { at = (at + 1u) % WG_ROWS; }
+    }
+    rank = atomicAdd(&wgCount[at], 1u);
+    for (var k = 0u; k < 8u; k++) { if (q[k] != 0) { atomicAdd(&wgSum[k * WG_ROWS + at], q[k]); } }
+  }
+  workgroupBarrier();
+  // One invocation a gathered cell: its count and sums into the grid.
+  let key = atomicLoad(&wgKey[li]);
+  if (key != WG_EMPTY) {
+    wgBase[li] = atomicAdd(&bins[bp.sparse.x + key], atomicLoad(&wgCount[li]));
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, key), atomicLoad(&wgSum[k * WG_ROWS + li])); }
+  }
+  workgroupBarrier();
+  var nth = WG_EMPTY;
+  if (small) {
+    nth = wgBase[at] + rank;
+  } else if (ok) {
+    nth = atomicAdd(&bins[bp.sparse.x + cell], 1u);
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell), q[k]); }
+  }
   // The first rows of a cell exactly: where in it, how heavy, how wide, what colour.
-  let nth = atomicAdd(&bins[bp.sparse.x + cell], 1u);
   // Position to a 256th of a texel, weight and radius as halves, and with team
   // colours the colour: two words a slot, three.
-  if (nth < bp.sparse.z) {
-    let at = bp.sparse.y + (cell * bp.sparse.z + nth) * bp.sparse.w;
+  if (ok && nth < bp.sparse.z) {
+    let slot = bp.sparse.y + (cell * bp.sparse.z + nth) * bp.sparse.w;
     let f = clamp(win - floor(win), vec2<f32>(0.0), vec2<f32>(255.0 / 256.0));
     let light = u32(clamp(out.teamAB.z, 0.0, 1.0) * 65535.0 + 0.5);
-    atomicStore(&bins[at], u32(f.x * 256.0) | (u32(f.y * 256.0) << 8u) | (light << 16u));
+    atomicStore(&bins[slot], u32(f.x * 256.0) | (u32(f.y * 256.0) << 8u) | (light << 16u));
     // A half tops out at 65504; a heavier row (a value weight) is held there.
-    atomicStore(&bins[at + 1u], pack2x16float(vec2<f32>(clamp(w, -65000.0, 65000.0), pixRadius)));
-    if (bp.sparse.w > 2u) { atomicStore(&bins[at + 2u], pack2x16float(out.teamAB.xy)); }
-  }
-  let h = binHash(row * 2654435761u + u.filterModes.z * 40503u + 1u);
-  binAdd(cell * 2u, binRound(w * bp.scale.x, h));
-  // Where in the cell the weight lies, for the fold's first-moment term.
-  let off = win - floor(win) - vec2<f32>(0.5);
-  binAdd(plane + cell * 2u, binRound(w * off.x * bp.scale.x, binHash(h + 6u)));
-  binAdd(plane * 2u + cell * 2u, binRound(w * off.y * bp.scale.x, binHash(h + 7u)));
-  if ((bp.grid.w & 1u) != 0u) {
-    binAdd(bp.chan.y * plane + cell * 2u, binRound(abs(w) * pixRadius * bp.scale.y, binHash(h + 1u)));
-  }
-  if ((bp.grid.w & 2u) != 0u) {
-    binAdd(bp.chan.z * plane + cell * 2u, binRound(abs(w) * bp.scale.x, binHash(h + 2u)));
-  }
-  if ((bp.grid.w & 4u) != 0u) {
-    let t = bp.chan.w * plane + cell * 2u;
-    binAdd(t, binRound(w * out.teamAB.x * bp.scale.x, binHash(h + 3u)));
-    binAdd(t + plane, binRound(w * out.teamAB.y * bp.scale.x, binHash(h + 4u)));
-    binAdd(t + plane * 2u, binRound(w * out.teamAB.z * bp.scale.x, binHash(h + 5u)));
+    atomicStore(&bins[slot + 1u], pack2x16float(vec2<f32>(clamp(w, -65000.0, 65000.0), pixRadius)));
+    if (bp.sparse.w > 2u) { atomicStore(&bins[slot + 2u], pack2x16float(out.teamAB.xy)); }
   }
 }

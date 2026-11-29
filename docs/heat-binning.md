@@ -19,7 +19,7 @@ Splatting draws one triangle per row and lights every texel the sprite covers. A
 | Heat, team colours, difference (any split, sides normalised or not), value weight | Binned | What a row adds is linear in its weight, so a cell's sums carry it exactly |
 | Perspective (every row its own radius) | Binned | A cell keeps its rows' mean radius, and the rows in one texel are at nearly one depth |
 | Clamps, zoom invariance, lifetime fade, time window, slice, volumes, filters, culling, ground projection | Binned | Per-row rules, run by the same shader code as the splat |
-| Sprites larger than 16 heat texels | Splatted from a list, in the same pass | A wide kernel costs the fold the square of its reach on every texel |
+| Sprites larger than 32 heat texels | Splatted from a list, in the same pass | A wide kernel costs the fold the square of its reach on every texel |
 | Sprites across an occlusion edge (a wall's or a hill's outline) | Splatted from a list | The splat dims part of such a sprite, per fragment; a cell can only dim it all or none |
 | Line heat, directional wedges, the direction field, the rate map | Splatted | Their kernels are not one radial function of distance |
 | WebGL2 | Splatted | No compute shaders |
@@ -35,8 +35,9 @@ Splatting draws one triangle per row and lights every texel the sprite covers. A
 - **The kernel averaged over a cell.** The fold does not place a cell's weight at its centre. It uses the kernel averaged over the cell, which is the expected splat of a row anywhere in that cell. A table of it is built on the GPU whenever the sprite shape changes.
 - **A first-moment term.** Each cell also sums where in the cell its weight lies. The fold adds the kernel's first moment times that sum, which is exact when the rows thin out linearly across the cell. Without it, steep density edges and the difference mode (where large positive and negative sums cancel) were 1-3% off.
 - **Sparse cells exactly.** A cell that holds no more than 8 rows keeps their positions (to 1/256 of a texel), weights and radii. The fold draws those rows exactly as the splat would. The rim of the data and one-sample-a-person views are then the splat's, texel for texel.
-- **Wide and straddling sprites splatted.** Sprites larger than 16 heat texels, and sprites whose visibility differs across their footprint (tested at the centre and at 8 points on the rim), go to a list. The splat's own shader draws that list in the same pass. A list that overflows (4 million rows a frame) bins the rest: large ones at 16 texels with their heat kept by area, straddling ones as their centre has them.
+- **Wide and straddling sprites splatted.** Sprites larger than 32 heat texels, and sprites whose visibility differs across their footprint (tested at the centre and at 8 points on the rim), go to a list. The splat's own shader draws that list in the same pass. A list that overflows (4 million rows a frame) bins the rest: large ones at 32 texels with their heat kept by area, straddling ones as their centre has them. Until 2026-11-29 the limit was 16 texels: in a close perspective view of 200M rows that listed up to 700,000 rows a frame and their splat took up to 37 ms; at 32 almost none are listed, and the fold stays near 1.5 ms.
 - **Fixed point.** The sums are 64-bit integers built from 32-bit atomics. Rounding is stochastic, so a row lighter than one step still adds its weight on average.
+- **Gathered by cell first.** The 256 rows of a workgroup are first summed by cell in workgroup memory (exact 32-bit integer sums, rows under 2²³ steps each); one invocation a cell then adds those sums to the grid. Rows that land together cost the grid one atomic a cell and channel instead of one a row. The atomics into the grid were most of the bin pass's time (200M rows: 12-16 ms of 16-24 ms on an RTX 5080).
 
 ## Parity
 

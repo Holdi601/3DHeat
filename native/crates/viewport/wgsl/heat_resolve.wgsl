@@ -58,7 +58,7 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
     } else if (count > 0u && a > 0.0) {
       r = bp.scale.z;
       if ((bp.grid.w & 1u) != 0u) { r = (wide(bp.chan.y * plane + cell * 2u) / bp.scale.y) / a; }
-      r = clamp(r, 1e-3, 16.0);
+      r = clamp(r, 1e-3, 32.0);
       if ((bp.grid.w & 4u) != 0u) {
         let t = bp.chan.w * plane + cell * 2u;
         sum = vec4<f32>(w, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);

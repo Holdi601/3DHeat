@@ -669,11 +669,14 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         // Hidden: a read-back's frame drawn offscreen, nothing presented.
         if !hidden {
             let behind = r.catch_up();
+            r.prof.cpu_add("catchup", behind);
             if behind > 250.0 {
                 crate::note(&format!("viewport: waited {behind:.0} ms for the GPU before the next image"));
             }
         }
+        let t_acquire = std::time::Instant::now();
         let acquired = if hidden { None } else { Some(surface.get_current_texture()) };
+        r.prof.cpu_add("acquire", t_acquire.elapsed().as_secs_f32() * 1e3);
         let (frame, view) = match acquired.unwrap_or(wgpu::CurrentSurfaceTexture::Occluded) {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
@@ -716,9 +719,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 (None, offscreen.as_ref().unwrap().1.clone())
             }
         };
+        let n_packets = packets.iter().filter(|p| p.frame.is_some()).count();
         r.draw(&packets, &view, (config.width, config.height), false);
         if let Some(f) = frame {
+            let t_present = std::time::Instant::now();
             r.queue.present(f);
+            r.prof.cpu_add("present", t_present.elapsed().as_secs_f32() * 1e3);
+            r.prof.cpu_add("packets", n_packets as f32);
             r.presented();
             if idles.len() < 100_000 {
                 idles.push(idle);
@@ -726,7 +733,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             idle = 0.0;
             videos.host_presented();
         }
+        r.prof.cpu_frame();
         r.poll();
+        if r.prof.on() {
+            let extra = format!(" | gpuMs {:?} heatMs {:?} binned {} packets {} superseded {}", r.timer.ms(), r.timer.heat_ms(), r.stats.binned, r.stats.packets, r.stats.superseded);
+            r.prof.collect(&extra);
+        }
         snap.lock().json = snapshot_json(&r, data.page_gen, hidden);
         if videos.active() {
             {

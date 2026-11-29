@@ -194,13 +194,14 @@ impl GpuTimer {
             }
         }
         for x in got {
-            // A reading past a second is a stall (a device busy elsewhere), not what a frame costs.
-            if x.is_finite() && x < 1000.0 {
+            // Every reading, however long: a frame of a huge load can take seconds, and dropping those
+            // as stalls left the governors reading the last short frame while presents took a second.
+            if x.is_finite() && x >= 0.0 {
                 self.ms = Some(self.ms.map_or(x, |m| m + (x - m) * ALPHA));
             }
         }
         for (x, last) in heat {
-            if x.is_finite() && x < 1000.0 {
+            if x.is_finite() && x >= 0.0 {
                 self.heat_ms = Some(self.heat_ms.map_or(x, |m| m + (x - m) * ALPHA));
                 self.heat_last = Some(last);
             }

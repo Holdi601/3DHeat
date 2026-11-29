@@ -37,7 +37,7 @@ const BIN_PARAM_BYTES: usize = 96;
 /// Binned only where rows outnumber texels this much (`BIN_MIN_ROWS_PER_TEXEL`).
 const BIN_MIN_ROWS_PER_TEXEL: f64 = 0.25;
 /// Sprites wider than this many texels splat (`BIN_TYPICAL_MAX`).
-const BIN_TYPICAL_MAX: f32 = 12.0;
+const BIN_TYPICAL_MAX: f32 = 24.0;
 const BIN_RELEASE_FRAMES: u32 = 120;
 /// Uniform slots a frame: heat ones are `HEAT_STRIDE` apart, everything else 256.
 const RING_BYTES: u64 = 8 << 20;
@@ -228,6 +228,8 @@ pub struct Stats {
     pub level_bytes: u64,
     pub frames: u64,
     pub packets: u64,
+    /// Packets whose heat was not drawn: a later one in the same present started the heat over.
+    pub superseded: u64,
     pub binned: bool,
     pub filters_pending: bool,
     /// Present-to-present intervals and CPU encode times since the last `take_times`, ms.
@@ -390,6 +392,8 @@ pub struct Renderer {
     pub stats: Stats,
     /// The frames' GPU time for the page's governors (`gputime.rs`).
     pub timer: crate::gputime::GpuTimer,
+    /// Per-pass GPU and CPU phase times, with HEAT3D_VIEWPORT_PROFILE=1.
+    pub prof: crate::prof::Profile,
     last_present: Option<Instant>,
     /// The last frame's final submit, for `catch_up` before the next image is acquired.
     last_submit: Option<wgpu::SubmissionIndex>,
@@ -658,8 +662,10 @@ impl Renderer {
         let world_heat = world_heat::WorldHeat::new(&device, heat_formats, out_format);
         let stats = Stats { adapter: info.name.clone(), backend: format!("{:?}", info.backend), heat_format: format!("{heat_format:?}"), ..Default::default() };
         let timer = crate::gputime::GpuTimer::new(&device, &queue);
+        let prof = crate::prof::Profile::new(&device, &queue);
         Ok(Self {
             timer,
+            prof,
             device,
             queue,
             info,
@@ -1211,17 +1217,30 @@ impl Renderer {
         self.flush_world();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         self.timer.begin(&mut encoder);
+        self.prof.begin(&mut encoder);
+        self.prof.cpu_start();
         self.figures.begin();
         let mut last: Option<Packet> = None;
         // The GPU tracks are placed and drawn for the last packet drawn only: an earlier packet's scene
         // is drawn over by the next (its heat pass is what counts), and placing every unit again for
         // each packet that queued up made a present cost as many placements and figure draws.
         let last_scene = packets.iter().rposition(|p| p.frame.is_some() && !p.flag(F_COMPOSITE_ONLY));
+        // The last packet whose plain heat starts over (`reset`): it clears the heat before anything is
+        // presented, so an earlier packet's heat in this batch is never seen and is not drawn. With
+        // every row drawn a huge load's heat is the frame's cost, and a slow frame let more packets
+        // queue: drawing each of them made the next frame slower still.
+        // `HEAT3D_VIEWPORT_SUPERSEDE=draw` draws each one all the same (to measure what this saves).
+        let draw_all = std::env::var("HEAT3D_VIEWPORT_SUPERSEDE").as_deref() == Ok("draw");
+        let restart = packets.iter().rposition(|p| {
+            !draw_all
+                && p.frame.is_some() && !p.flag(F_COMPOSITE_ONLY) && p.f(F_MODE) as u32 != 4 && p.f(F_ACCUM) as u32 == 0 && p.world.as_ref().filter(|w| !w.release).is_none()
+        });
         // The last packet whose world heat is to be shown (`drawWorldHeat`), once every packet's rows are in.
         let mut world_at: Option<usize> = None;
         let mut drew = false;
         for (i, p) in packets.iter().enumerate() {
             self.absorb(p);
+            self.prof.cpu("absorb");
             if p.frame.is_none() {
                 continue;
             }
@@ -1239,8 +1258,11 @@ impl Renderer {
                 // The world tiles in this packet's view (`meshesInView`), for its scene, structure depth and layers.
                 self.view_planes = p.frame.as_ref().map(|f| crate::occlusion::frustum_planes(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]));
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
+                self.prof.mark(&mut encoder, "scene");
                 self.structure_depth(&mut encoder, p);
                 self.peel_layers(&mut encoder, p);
+                self.prof.mark(&mut encoder, "structdepth+peel");
+                self.prof.cpu("scene");
                 self.view_planes = None;
                 let world = p.world.as_ref().filter(|w| !w.release && p.f(F_MODE) as u32 != 4);
                 world_at = None;
@@ -1263,12 +1285,19 @@ impl Renderer {
                         self.draw_heat(&mut encoder, p, true);
                     }
                 } else if p.f(F_MODE) as u32 != 4 {
+                    let later = restart.filter(|&r| r > i);
                     self.timer.heat_begin(&mut encoder);
-                    self.draw_heat(&mut encoder, p, false);
-                    if p.f(F_DIR_FIELD) > 0.0 {
+                    if later.is_none() {
+                        self.draw_heat(&mut encoder, p, false);
+                    }
+                    // The direction field is cleared by the later packet only where it draws one.
+                    if p.f(F_DIR_FIELD) > 0.0 && !later.is_some_and(|r| packets[r].f(F_DIR_FIELD) > 0.0) {
                         self.draw_heat(&mut encoder, p, true);
                     }
                     self.timer.heat_end(&mut encoder);
+                    if later.is_some() {
+                        self.stats.superseded += 1;
+                    }
                 } else {
                     self.clear_heat(&mut encoder);
                 }
@@ -1281,7 +1310,11 @@ impl Renderer {
                     }
                     self.figures.flush(&self.queue);
                     let next = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+                    self.prof.cpu("heat");
                     self.queue.submit(Some(std::mem::replace(&mut encoder, next).finish()));
+                    self.prof.cpu("submit.mid");
+                } else {
+                    self.prof.cpu("heat");
                 }
             }
             last = Some(p.clone());
@@ -1308,8 +1341,10 @@ impl Renderer {
                 });
                 drop(pass);
                 self.timer.end(&mut encoder);
+                self.prof.end(&mut encoder);
                 self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
                 self.timer.submitted(&self.queue);
+                self.prof.submitted();
                 return;
             }
         };
@@ -1328,7 +1363,10 @@ impl Renderer {
             let w = sp.world.as_ref().unwrap();
             self.world_show(&mut encoder, &sp, w);
         }
+        self.prof.mark(&mut encoder, "worldshow");
         self.composite_into(&mut encoder, &p, out, out_size, false);
+        self.prof.mark(&mut encoder, "composite");
+        self.prof.cpu("composite");
         if capture || !self.captures.asks.is_empty() {
             self.capture(&mut encoder, &p);
         }
@@ -1343,8 +1381,12 @@ impl Renderer {
         }
         self.figures.flush(&self.queue);
         self.timer.end(&mut encoder);
+        self.prof.end(&mut encoder);
+        self.prof.cpu("finish");
         self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
         self.timer.submitted(&self.queue);
+        self.prof.submitted();
+        self.prof.cpu("submit");
         self.map_readbacks();
         self.last_frame = Some(p);
         let now = Instant::now();
@@ -2072,7 +2114,9 @@ impl Renderer {
             }
             return;
         }
+        self.prof.mark(encoder, "heat.clear+tiles");
         self.build_pass_bits(encoder, &p.plan);
+        self.prof.mark(encoder, "passbits");
 
         // The plan's block starts, packed with a base per entry.
         let mut packed: Vec<u32> = Vec::new();
@@ -2090,7 +2134,13 @@ impl Renderer {
         let lines = p.flag(F_LINE_HEAT) && !self.modes.lines.is_empty() && !field;
         let bin_frame = if field { None } else { self.bin_frame(p, lines, weight) };
         let sprites: Vec<u32> = p.plan.iter().map(|e| e.starts.len().min(MAX_PLAN_BLOCKS as usize) as u32 * SAMPLE_BLOCK).collect();
+        if self.prof.on() && !field {
+            let rows: u64 = sprites.iter().map(|&n| n as u64).sum();
+            self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} binned {}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
+        }
+        self.prof.cpu("heat.plan");
         let bin_bases = bin_frame.as_ref().map(|f| self.bin_begin(encoder, f, &sprites));
+        self.prof.mark(encoder, "bin.begin");
         if !field {
             self.binned = bin_frame.is_some();
             if let Some(b) = &mut self.bin {
@@ -2128,6 +2178,7 @@ impl Renderer {
             offsets.push(Some(self.ring.push(&u, HEAT_STRIDE)));
         }
 
+        self.prof.cpu("heat.uniforms");
         if let Some(f) = bin_frame {
             self.bin_heat(encoder, p, &f, &target, &offsets, &sprites);
         } else {
@@ -2158,6 +2209,9 @@ impl Renderer {
                     pass.draw(0..sprites[i] * if lines { 18 } else { 3 }, 0..1);
                 }
             }
+            drop(pass);
+            self.prof.mark(encoder, "splat");
+            self.prof.cpu("heat.encode");
         }
         if !direct {
             self.merge_heat(encoder, alpha, &heat_view, &scratch_view, format);
@@ -2650,6 +2704,7 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::Sampler(&self.sampler) },
             ],
         });
+        self.prof.cpu("heat.groups");
         {
             let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin"), timestamp_writes: None });
             c.set_pipeline(&b.bin);
@@ -2661,6 +2716,10 @@ impl Renderer {
                     c.dispatch_workgroups(x, groups.div_ceil(x), 1);
                 }
             }
+        }
+        self.prof.mark(encoder, "bin");
+        {
+            let mut c = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("heat bin resolve"), timestamp_writes: None });
             let tw = grid.w.div_ceil(BIN_TILE);
             let th = grid.h.div_ceil(BIN_TILE);
             c.set_pipeline(&b.resolve);
@@ -2673,22 +2732,33 @@ impl Renderer {
             c.set_bind_group(0, &args_g, &[]);
             c.dispatch_workgroups(1, 1, 1);
         }
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("heat fold"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        self.prof.mark(encoder, "resolve");
+        self.prof.copy_list(encoder, &b.list);
+        fn into<'a>(encoder: &'a mut wgpu::CommandEncoder, target: &wgpu::TextureView) -> wgpu::RenderPass<'a> {
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("heat fold"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            })
+        }
+        let mut pass = into(encoder, target);
         pass.set_pipeline(fold_pipe);
         pass.set_bind_group(0, &fold_g, &[]);
         pass.draw(0..3, 0..1);
+        if self.prof.on() {
+            // Profiled: the fold and the listed rows timed apart.
+            drop(pass);
+            self.prof.mark(encoder, "fold");
+            pass = into(encoder, target);
+        }
         pass.set_pipeline(&list_pipe);
         for (i, g) in list_groups.iter().enumerate() {
             if let Some(g) = g {
@@ -2696,6 +2766,9 @@ impl Renderer {
                 pass.draw_indirect(&b.args, i as u64 * 16);
             }
         }
+        drop(pass);
+        self.prof.mark(encoder, "list");
+        self.prof.cpu("heat.encode");
     }
 
     /// `mergeHeat`: acc = acc * (1 - a) + scratch * a.

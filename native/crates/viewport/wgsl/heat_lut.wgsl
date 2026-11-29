@@ -24,12 +24,12 @@ fn kernel(d : f32) -> f32 {
 
 @compute @workgroup_size(64)
 fn csLut(@builtin(global_invocation_id) g : vec3<u32>) {
-  let n = 37570u;
+  let n = 280962u;
   if (g.x >= n) { return; }
-  let level = g.x / 289u;
-  let rest = g.x % 289u;
-  let oy = f32(rest / 17u);
-  let ox = f32(rest % 17u);
+  let level = g.x / 1089u;
+  let rest = g.x % 1089u;
+  let oy = f32(rest / 33u);
+  let ox = f32(rest % 33u);
   let r = f32(level) * 0.125;
   var sum = 0.0;
   var first = 0.0;

@@ -201,9 +201,10 @@ const BIN_MIN_ROWS_PER_TEXEL = 0.25;
 /**
  * The typical sprite radius, in heat texels, past which the heat splats. The
  * heat's level lets a sprite grow to about 29 texels before it halves the
- * resolution, and binning folds 16 at most (BIN_RMAX).
+ * resolution, and binning folds 32 at most (BIN_RMAX). At 12 a first frame of
+ * a huge load at full resolution splatted every row (1.4 s at 200M rows).
  */
-const BIN_TYPICAL_MAX = 12;
+const BIN_TYPICAL_MAX = 24;
 /** Drawn heat frames without binning after which its grid is given back. */
 const BIN_RELEASE_FRAMES = 120;
 
