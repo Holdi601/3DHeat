@@ -727,9 +727,9 @@ mod tests {
     fn the_default_routes_address_comes_first() {
         let ip = |s: &str| s.parse::<IpAddr>().unwrap();
         // A virtual adapter's address sorts before the network's; the default route's goes first.
-        let v = vec![ip("fd00::5"), ip("172.20.32.1"), ip("192.168.2.4")];
-        assert_eq!(order_joins(v.clone(), Some(ip("192.168.2.4"))), vec![ip("192.168.2.4"), ip("172.20.32.1"), ip("fd00::5")]);
+        let v = vec![ip("fd00::5"), ip("172.17.0.1"), ip("192.168.1.20")];
+        assert_eq!(order_joins(v.clone(), Some(ip("192.168.1.20"))), vec![ip("192.168.1.20"), ip("172.17.0.1"), ip("fd00::5")]);
         // Without one: IPv4 before IPv6.
-        assert_eq!(order_joins(v, None), vec![ip("172.20.32.1"), ip("192.168.2.4"), ip("fd00::5")]);
+        assert_eq!(order_joins(v, None), vec![ip("172.17.0.1"), ip("192.168.1.20"), ip("fd00::5")]);
     }
 }
