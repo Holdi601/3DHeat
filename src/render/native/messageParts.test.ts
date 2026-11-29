@@ -107,6 +107,16 @@ describe('sendMessageParts', () => {
     expect(app.s.sharedWorks).toBe(true);
   });
 
+  it('a message given as its pieces arrives as their bytes in order, copied a slice at a time', async () => {
+    for (const shared of [true, false]) {
+      const app = fakeApp({ shared });
+      const m = message(950);
+      const pieces = [m.subarray(0, 18), m.subarray(18, 18), m.subarray(18, 401), m.subarray(401, 950)];
+      await sendMessageParts(app.s, 'viewport_level', 9, pieces, () => true, { ...sizes, slice: 7 });
+      expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: m }]);
+    }
+  });
+
   it('stops between parts once go turns false', async () => {
     const app = fakeApp({ shared: true });
     let left = 2;

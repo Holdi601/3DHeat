@@ -94,38 +94,60 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
     dLayer = vec3<f32>(textureLoad(depthLayer0, dc, 0), textureLoad(depthLayer1, dc, 0), textureLoad(depthLayer2, dc, 0));
   }
   var acc = vec4<f32>(0.0);
-  for (var dy = -reachHere; dy <= reachHere; dy++) {
-    for (var dx = -reachHere; dx <= reachHere; dx++) {
-      let c = g + vec2<i32>(dx, dy);
-      let rad = textureLoad(radii, c, 0);
-      let r = rad.r;
-      if (r == 0.0 && rad.w == 0.0) { continue; }
-      if (r < 0.0) {
-        let n = u32(-r);
-        for (var k = 0u; k < n; k++) {
-          let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
-          let pq = bins[at];
-          let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
-          let wr = unpack2x16float(bins[at + 1u]);
-          // The texel is -(dx, dy) from the cell: the cell is what is gathered.
-          let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
-          if (d > 1.0) { continue; }
-          let v = kernel(d) * wr.x;
-          var ab = vec2<f32>(0.0);
-          if ((bp.grid.w & 4u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
-          var seen = 1.0;
-          if (bp.edge.z != 0u) {
-            let z = bins[at + bp.sparse.w - 1u];
-            if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+  // By blocks of 4 x 4 cells: a block whose cells reach no farther than it lies
+  // from this texel is skipped unread, and in the others only the cells within their reach
+  // are read. A row near the camera makes the tile's reach wide; the cells round it mostly
+  // reach a few texels, and gathering all of them cost the fold the square of that reach.
+  let nt = bp.tiles.x * bp.tiles.y;
+  let bw = i32(bp.tiles.x * 4u);
+  let lo = (g - vec2<i32>(reachHere)) / 4;
+  let hi = (g + vec2<i32>(reachHere)) / 4;
+  for (var by = lo.y; by <= hi.y; by++) {
+    let y0 = by * 4;
+    let ry = max(0, max(y0 - g.y, g.y - (y0 + 3)));
+    for (var bx = lo.x; bx <= hi.x; bx++) {
+      let x0 = bx * 4;
+      let rx = max(0, max(x0 - g.x, g.x - (x0 + 3)));
+      let lim = min(i32(reach[nt + u32(by * bw + bx)]), reachHere);
+      if (lim < max(rx, ry)) { continue; }
+      let cLo = max(vec2<i32>(x0, y0), g - vec2<i32>(lim));
+      let cHi = min(vec2<i32>(x0, y0) + vec2<i32>(3), g + vec2<i32>(lim));
+      for (var cy = cLo.y; cy <= cHi.y; cy++) {
+        for (var cx = cLo.x; cx <= cHi.x; cx++) {
+          let dx = cx - g.x;
+          let dy = cy - g.y;
+          let c = vec2<i32>(cx, cy);
+          let rad = textureLoad(radii, c, 0);
+          let r = rad.r;
+          if (r == 0.0 && rad.w == 0.0) { continue; }
+          if (r < 0.0) {
+            let n = u32(-r);
+            for (var k = 0u; k < n; k++) {
+              let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
+              let pq = bins[at];
+              let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
+              let wr = unpack2x16float(bins[at + 1u]);
+              // The texel is -(dx, dy) from the cell: the cell is what is gathered.
+              let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
+              if (d > 1.0) { continue; }
+              let v = kernel(d) * wr.x;
+              var ab = vec2<f32>(0.0);
+              if ((bp.grid.w & 4u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+              var seen = 1.0;
+              if (bp.edge.z != 0u) {
+                let z = bins[at + bp.sparse.w - 1u];
+                if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+              }
+              acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+            }
+            continue;
           }
-          acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+          if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
+          if (rad.w != 0.0) {
+            let er = textureLoad(edgeRadii, c, 0);
+            acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
+          }
         }
-        continue;
-      }
-      if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
-      if (rad.w != 0.0) {
-        let er = textureLoad(edgeRadii, c, 0);
-        acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
       }
     }
   }

@@ -11,6 +11,12 @@
  * makes it (`viewport_upload`), the part is written into it, the page lets its view go and names
  * the command it is for (`viewport_upload_done`). If a buffer cannot be had, the IPC carries the
  * rest under the same id, and the viewport puts the parts together whichever way they came.
+ *
+ * A message may be given as its pieces in order (`MessageBytes`), so a level's arrays go into the
+ * parts as they are, never first copied into one message of their own; and the bytes are copied
+ * `COPY_SLICE_BYTES` at a time with the thread handed back between, so a big level costs the
+ * page's frames a few milliseconds each and not one copy of hundreds of megabytes (a 1.45 GB
+ * theatre's message was a 400 ms frame).
  */
 
 /** Bytes of one IPC part at most. */
@@ -19,6 +25,52 @@ export const IPC_PART_BYTES = 4 * 1024 * 1024;
 export const SHARED_UPLOAD_MIN = 1024 * 1024;
 /** One shared buffer of such a message at most (the app takes up to 1 GB). */
 export const SHARED_PART_BYTES = 256 * 1024 * 1024;
+/** Bytes copied between two hand-backs of the thread. */
+export const COPY_SLICE_BYTES = 16 * 1024 * 1024;
+
+/** A message: its bytes, or its pieces in order. */
+export type MessageBytes = Uint8Array | readonly Uint8Array[];
+
+/** The bytes of a typed array, as they lie. */
+export function bytesOf(a: ArrayBufferView): Uint8Array {
+  return new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+}
+
+/** The pieces of a message, its length, and `copy` of a range of it into `dst` at `to`. */
+class Pieces {
+  readonly length: number;
+  private readonly starts: number[] = [];
+  constructor(private readonly parts: readonly Uint8Array[]) {
+    let n = 0;
+    for (const p of parts) {
+      this.starts.push(n);
+      n += p.byteLength;
+    }
+    this.length = n;
+  }
+  copy(dst: Uint8Array, to: number, from: number, n: number): void {
+    for (let i = 0; i < this.parts.length && n > 0; i++) {
+      const p = this.parts[i];
+      const s = this.starts[i];
+      if (from >= s + p.byteLength) continue;
+      const k = Math.min(n, s + p.byteLength - from);
+      dst.set(p.subarray(from - s, from - s + k), to);
+      to += k;
+      from += k;
+      n -= k;
+    }
+  }
+}
+
+const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** `n` bytes of the message from `from` into `dst` at `to`, a slice at a time, the thread handed back between. */
+async function copySliced(src: Pieces, dst: Uint8Array, to: number, from: number, n: number, slice: number): Promise<void> {
+  for (let o = 0; o < n; o += slice) {
+    if (o > 0) await nextTask();
+    src.copy(dst, to + o, from + o, Math.min(slice, n - o));
+  }
+}
 
 export interface PartSender {
   invoke(cmd: string, args?: unknown): Promise<unknown>;
@@ -34,18 +86,27 @@ export interface PartSender {
 }
 
 /** Sends `bytes` as message `id` to `cmd`, while `go` holds. */
-export async function sendMessageParts(s: PartSender, cmd: string, id: number, bytes: Uint8Array, go: () => boolean = () => true, sizes = { ipc: IPC_PART_BYTES, sharedMin: SHARED_UPLOAD_MIN, shared: SHARED_PART_BYTES }): Promise<void> {
+export async function sendMessageParts(
+  s: PartSender,
+  cmd: string,
+  id: number,
+  message: MessageBytes,
+  go: () => boolean = () => true,
+  sizes: { ipc: number; sharedMin: number; shared: number; slice?: number } = { ipc: IPC_PART_BYTES, sharedMin: SHARED_UPLOAD_MIN, shared: SHARED_PART_BYTES, slice: COPY_SLICE_BYTES },
+): Promise<void> {
+  const bytes = new Pieces(message instanceof Uint8Array ? [message] : message);
+  const slice = Math.max(1, sizes.slice ?? COPY_SLICE_BYTES);
   let at = 0;
-  if (s.shared && bytes.byteLength >= sizes.sharedMin && s.sharedWorks !== false) {
-    at = await sendShared(s, cmd, id, bytes, go, sizes.shared);
+  if (s.shared && bytes.length >= sizes.sharedMin && s.sharedWorks !== false) {
+    at = await sendShared(s, cmd, id, bytes, go, sizes.shared, slice);
     if (at < 0) return;
   }
-  for (; at === 0 || at < bytes.byteLength; ) {
+  for (; at === 0 || at < bytes.length; ) {
     if (at > 0 && !go()) return;
-    const n = Math.min(sizes.ipc, bytes.byteLength - at);
+    const n = Math.min(sizes.ipc, bytes.length - at);
     const part = new Uint8Array(16 + n);
-    new Uint32Array(part.buffer, 0, 4).set([id, bytes.byteLength, at, 0]);
-    part.set(bytes.subarray(at, at + n), 16);
+    new Uint32Array(part.buffer, 0, 4).set([id, bytes.length, at, 0]);
+    bytes.copy(part, 16, at, n);
     await s.invoke(cmd, part);
     at += n;
     if (n === 0) break;
@@ -53,13 +114,13 @@ export async function sendMessageParts(s: PartSender, cmd: string, id: number, b
 }
 
 /** The shared-memory parts; the offset reached (the IPC sends the rest), -1 when `go` stopped it. */
-async function sendShared(s: PartSender, cmd: string, id: number, bytes: Uint8Array, go: () => boolean, partBytes: number): Promise<number> {
+async function sendShared(s: PartSender, cmd: string, id: number, bytes: Pieces, go: () => boolean, partBytes: number, slice: number): Promise<number> {
   const shared = s.shared!;
   shared.prepare();
   let at = 0;
-  while (at < bytes.byteLength) {
+  while (at < bytes.length) {
     if (at > 0 && !go()) return -1;
-    const n = Math.min(partBytes, bytes.byteLength - at);
+    const n = Math.min(partBytes, bytes.length - at);
     let key: number;
     let buf: ArrayBuffer;
     try {
@@ -73,8 +134,8 @@ async function sendShared(s: PartSender, cmd: string, id: number, bytes: Uint8Ar
       return at;
     }
     s.sharedWorks = true;
-    new Uint32Array(buf, 0, 4).set([id, bytes.byteLength, at, 0]);
-    new Uint8Array(buf, 16, n).set(bytes.subarray(at, at + n));
+    new Uint32Array(buf, 0, 4).set([id, bytes.length, at, 0]);
+    await copySliced(bytes, new Uint8Array(buf, 16, n), 0, at, n, slice);
     shared.release(buf);
     await s.invoke('viewport_upload_done', { id: key, cmd });
     at += n;

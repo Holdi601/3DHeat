@@ -19,6 +19,7 @@
  *   simplification put in place of the old, vertices and texture kept (`setLevelIndices`).
  */
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
+import { bytesOf } from './messageParts';
 
 export const LEVEL_NONE = 0;
 export const LEVEL_MESH = 1;
@@ -46,8 +47,12 @@ export interface MeshSource {
 
 const NONE = new Uint32Array(0);
 
-/** `LEVEL_MESH`: the mesh as `uploadMesh` takes it (colours, UVs and tiles only when whole). */
-export function meshMessage(id: number, m: MeshSource): Uint8Array {
+/**
+ * `LEVEL_MESH`: the mesh as `uploadMesh` takes it (colours, UVs and tiles only when whole), as its
+ * pieces in order (`MessageBytes`): the head, then views of the level's own arrays, which the
+ * parts copy from directly. A 1.45 GB theatre made into one message first was a 400 ms frame.
+ */
+export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
   const nv = m.vertices.length - (m.vertices.length % 6);
   const n = nv / 6;
   const colours = m.colours && m.colours.length >= n * 3 ? m.colours.subarray(0, n * 3) : null;
@@ -55,38 +60,20 @@ export function meshMessage(id: number, m: MeshSource): Uint8Array {
   const tiles = uvs && m.uvTiles && m.uvTiles.length >= n && m.tileRects ? m.uvTiles : null;
   const rects = tiles ? m.tileRects! : null;
   const sets = [m.indices, m.structureIndices ?? NONE, m.structureEdges ?? NONE, m.waterIndices ?? NONE];
-  const words = 2 + 10 + 6 + nv + (colours?.length ?? 0) + (uvs?.length ?? 0) + (tiles ? n : 0) + (rects?.length ?? 0) + sets.reduce((a, s) => a + s.length, 0);
-  const buf = new ArrayBuffer(words * 4);
-  const u = new Uint32Array(buf);
-  const f = new Float32Array(buf);
+  const head = new ArrayBuffer(18 * 4);
+  const u = new Uint32Array(head);
+  const f = new Float32Array(head);
   u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, 0]);
   const b = m.bounds;
   if (b) f.set([b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ], 12);
   else f.set([-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], 12);
-  let at = 18;
-  f.set(m.vertices.subarray(0, nv), at);
-  at += nv;
-  if (colours) {
-    f.set(colours, at);
-    at += colours.length;
-  }
-  if (uvs) {
-    f.set(uvs, at);
-    at += uvs.length;
-  }
-  if (tiles) {
-    for (let i = 0; i < n; i++) u[at + i] = tiles[i];
-    at += n;
-  }
-  if (rects) {
-    f.set(rects, at);
-    at += rects.length;
-  }
-  for (const s of sets) {
-    u.set(s, at);
-    at += s.length;
-  }
-  return new Uint8Array(buf);
+  const out = [new Uint8Array(head), bytesOf(m.vertices.subarray(0, nv))];
+  if (colours) out.push(bytesOf(colours));
+  if (uvs) out.push(bytesOf(uvs));
+  if (tiles) out.push(bytesOf(tiles instanceof Uint32Array ? tiles.subarray(0, n) : Uint32Array.from({ length: n }, (_, i) => tiles[i])));
+  if (rects) out.push(bytesOf(rects));
+  for (const s of sets) if (s.length) out.push(bytesOf(s));
+  return out;
 }
 
 /** A bitmap's RGBA, as `copyExternalImageToTexture` takes it (not premultiplied). */

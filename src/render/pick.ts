@@ -157,11 +157,23 @@ export function* buildSurfaceIndex(
   return yield* buildGrid(vertices, sets, setBase, null, { rows: sliceRows, n: 0, fraction: 0 }, 0);
 }
 
-/** How often a build yields: every `rows` triangles (or columns) over all its grids; the top grid's progress. */
+/**
+ * How often a build yields: every `rows` steps of work over all its grids - a triangle, a column
+ * it lands in, a column passed - and the top grid's progress. Counted by triangles alone, a slice
+ * of big triangles each over hundreds of columns was a 300 ms task.
+ */
 interface Slicing {
   rows: number;
   n: number;
   fraction: number;
+}
+
+/** Books `work` steps; true when a slice is done. */
+function sliceDone(slice: Slicing, work: number): boolean {
+  slice.n += work;
+  if (slice.n < slice.rows) return false;
+  slice.n = 0;
+  return true;
 }
 
 /**
@@ -220,7 +232,7 @@ function* buildGrid(
       if (z < minZ) minZ = z;
       if (z > maxZ) maxZ = z;
     }
-    if (++slice.n % slice.rows === 0) yield report((0.15 * k) / total);
+    if (sliceDone(slice, 1)) yield report((0.15 * k) / total);
   }
   if (!Number.isFinite(minX)) {
     minX = minZ = minY = 0;
@@ -264,9 +276,12 @@ function* buildGrid(
         for (let cx = span[0]; cx <= span[1]; cx++) counts[cz * nx + cx + 1]++;
       }
     }
-    if (++slice.n % slice.rows === 0) yield report(0.15 + (0.35 * k) / total);
+    if (sliceDone(slice, w * h > BIG_CELLS ? 1 : w * h)) yield report(0.15 + (0.35 * k) / total);
   }
-  for (let c = 0; c < cells; c++) counts[c + 1] += counts[c];
+  for (let c = 0; c < cells; c++) {
+    counts[c + 1] += counts[c];
+    if (sliceDone(slice, 1)) yield report(0.5);
+  }
   let cellStart = counts;
   let refs = new Uint32Array(cellStart[cells]);
   const cursor = cellStart.slice(0, cells);
@@ -283,14 +298,14 @@ function* buildGrid(
         for (let cx = span[0]; cx <= span[1]; cx++) refs[cursor[cz * nx + cx]++] = g;
       }
     }
-    if (++slice.n % slice.rows === 0) yield report(0.5 + (0.35 * k) / total);
+    if (sliceDone(slice, w * h > BIG_CELLS ? 1 : w * h)) yield report(0.5 + (0.35 * k) / total);
   }
 
   // A crowded column gets a finer grid of its own over its triangles, and leaves the list.
   let fine: Map<number, SurfaceIndex> | null = null;
   if (depth < MAX_DEPTH) {
     for (let c = 0; c < cells; c++) {
-      if (++slice.n % slice.rows === 0) yield report(depth === 0 ? 0.85 + (0.1 * c) / cells : slice.fraction);
+      if (sliceDone(slice, 1)) yield report(depth === 0 ? 0.85 + (0.1 * c) / cells : slice.fraction);
       if (cellStart[c + 1] - cellStart[c] <= CROWDED) continue;
       const sub = yield* buildGrid(vertices, sets, setBase, refs.subarray(cellStart[c], cellStart[c + 1]), slice, depth + 1);
       // Only where it splits them: the same triangles stacked in one place stay a list.
@@ -299,9 +314,15 @@ function* buildGrid(
     }
     if (fine) {
       const kept = new Uint32Array(cells + 1);
-      for (let c = 0; c < cells; c++) kept[c + 1] = kept[c] + (fine.has(c) ? 0 : cellStart[c + 1] - cellStart[c]);
+      for (let c = 0; c < cells; c++) {
+        kept[c + 1] = kept[c] + (fine.has(c) ? 0 : cellStart[c + 1] - cellStart[c]);
+        if (sliceDone(slice, 1)) yield report(slice.fraction);
+      }
       const left = new Uint32Array(kept[cells]);
-      for (let c = 0; c < cells; c++) if (!fine.has(c)) left.set(refs.subarray(cellStart[c], cellStart[c + 1]), kept[c]);
+      for (let c = 0; c < cells; c++) {
+        if (!fine.has(c)) left.set(refs.subarray(cellStart[c], cellStart[c + 1]), kept[c]);
+        if (sliceDone(slice, 1 + (cellStart[c + 1] - cellStart[c]))) yield report(slice.fraction);
+      }
       cellStart = kept;
       refs = left;
     }

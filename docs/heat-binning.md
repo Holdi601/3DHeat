@@ -80,6 +80,8 @@ Binned, zooming, changing the radius and playing back cost the same as orbiting 
 
 Frame times from `requestAnimationFrame` are reported too. On a loaded machine they show 33-35 ms spikes even with no data loaded, so the probe also gives the engine's own CPU time per frame and the GPU time of all passes. Those two say whether the app can hold 60 fps.
 
+The fold gathers, for each texel, the cells whose rows reach it. A tile of 16 × 16 texels knows the widest reach of any cell within 32 texels of it, and each block of 4 × 4 cells knows its own widest reach. The fold reads no cell of a block that lies farther from the texel than that block reaches, and in the other blocks only the cells within reach. A few rows near the camera make a tile's reach wide, but the cells around them mostly reach a few texels, so the fold no longer pays the square of the widest reach on every texel. It skips only cells that add nothing to the texel.
+
 The GPU memory is about 130-200 bytes per heat texel, depending on the mode: the sums, the counts, the sparse cells' rows, and the grid's float copy. At 1920×1080 that is 290-430 MB, outside the GPU budget for row data. It is allocated on first use, and the grids of the last two heat levels are kept, so a step of the level allocates nothing. After 120 drawn frames without binning (line heat, a small load) all of it is given back.
 
 ## The regulator's reserve

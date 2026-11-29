@@ -16,6 +16,7 @@
 
 import {
   BIN_APRON,
+  BIN_BLOCK,
   BIN_LIST_ROWS,
   BIN_PARAM_BYTES,
   BIN_MAX_BYTES,
@@ -273,6 +274,7 @@ export function nativeConstants(): string {
   int('BIN_PARAM_BYTES', BIN_PARAM_BYTES);
   int('BIN_SPARSE', BIN_SPARSE);
   int('BIN_TILE', TILE);
+  int('BIN_BLOCK', BIN_BLOCK);
   int('BIN_FLAG_RADIUS', BIN_RADIUS);
   int('BIN_FLAG_ABS', BIN_ABS);
   int('BIN_FLAG_TEAM', BIN_TEAM);

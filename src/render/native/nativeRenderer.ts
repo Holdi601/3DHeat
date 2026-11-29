@@ -66,7 +66,7 @@ import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
 import type { LevelIndexSets } from '../levelIndices';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
-import { sendMessageParts, type PartSender } from './messageParts';
+import { sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
@@ -554,7 +554,7 @@ export class NativeRenderer implements Renderer {
    * 200 MB level in 4 MB IPC parts froze the page for tens of seconds: from 1 MB up they go in
    * shared memory where the app has it.
    */
-  private sendParts(cmd: string, bytes: Uint8Array, go: () => boolean = () => true): Promise<void> {
+  private sendParts(cmd: string, bytes: MessageBytes, go: () => boolean = () => true): Promise<void> {
     const id = (this.partId = (this.partId + 1) >>> 0);
     return sendMessageParts(this.parts, cmd, id, bytes, go);
   }
@@ -730,7 +730,7 @@ export class NativeRenderer implements Renderer {
   /** The level's messages, one after the other (parts of two would interleave and a late one overtake). */
   private levelChain: Promise<void> = Promise.resolve();
 
-  private sendLevel(bytes: Uint8Array): void {
+  private sendLevel(bytes: MessageBytes): void {
     this.levelChain = this.levelChain
       .then(() => this.sendParts('viewport_level', bytes))
       .catch((e: unknown) => console.warn('native viewport: level', e));

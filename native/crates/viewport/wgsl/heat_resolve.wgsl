@@ -32,6 +32,8 @@ struct BinParams {
 @group(0) @binding(7) var edgeRadii : texture_storage_2d<rgba32float, write>;
 
 var<workgroup> reach : atomic<u32>;
+// Each block's largest reach (the tile's 4 x 4 blocks), for the fold's skip.
+var<workgroup> blockReach : array<atomic<u32>, 16>;
 
 fn wide(i : u32) -> f32 {
   let lo = bins[i];
@@ -43,9 +45,12 @@ fn wide(i : u32) -> f32 {
 }
 
 @compute @workgroup_size(16, 16)
-fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(local_invocation_id) lid : vec3<u32>, @builtin(workgroup_id) wg : vec3<u32>) {
   if (li == 0u) { atomicStore(&reach, 0u); }
+  if (li < 16u) { atomicStore(&blockReach[li], 0u); }
   workgroupBarrier();
+  // This cell's reach: the farthest texel (in cells, each axis) its rows add to.
+  var cr = 0u;
   if (g.x < bp.grid.x && g.y < bp.grid.y) {
     let cell = g.y * bp.grid.x + g.x;
     let plane = bp.chan.x;
@@ -74,7 +79,7 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
           eSum = vec4<f32>(ew, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
         }
         eRad = vec4<f32>(er, wide(e + plane + cell * 2u) / bp.scale.x, wide(e + plane * 2u + cell * 2u) / bp.scale.x, bitcast<f32>(bins[bp.edge.y + cell]));
-        atomicMax(&reach, u32(floor(er + 0.5)));
+        cr = max(cr, u32(floor(er + 0.5)));
       }
     }
     if (count > 0u && count <= bp.sparse.z) {
@@ -85,7 +90,7 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         let at = bp.sparse.y + (cell * bp.sparse.z + k) * bp.sparse.w;
         m = max(m, u32(floor(unpack2x16float(bins[at + 1u]).y + 0.5)));
       }
-      atomicMax(&reach, m);
+      cr = max(cr, m);
     } else if (count > 0u && a > 0.0) {
       r = bp.scale.z;
       if ((bp.grid.w & 1u) != 0u) { r = (wide(bp.chan.y * plane + cell * 2u) / bp.scale.y) / a; }
@@ -94,7 +99,11 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         let t = bp.chan.w * plane + cell * 2u;
         sum = vec4<f32>(w, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
       }
-      atomicMax(&reach, u32(floor(r + 0.5)));
+      cr = max(cr, u32(floor(r + 0.5)));
+    }
+    if (cr > 0u) {
+      atomicMax(&reach, cr);
+      atomicMax(&blockReach[(lid.y / 4u) * 4u + lid.x / 4u], cr);
     }
     textureStore(sums, vec2<i32>(g.xy), sum);
     // .w: 1 where the cell has rows across a depth edge in the edge textures.
@@ -104,17 +113,28 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
   }
   workgroupBarrier();
   if (li == 0u) { tiles[wg.y * bp.tiles.x + wg.x] = atomicLoad(&reach); }
+  if (li < 16u) {
+    let b = vec2<u32>(wg.x * 4u + li % 4u, wg.y * 4u + li / 4u);
+    tiles[bp.tiles.x * bp.tiles.y + b.y * bp.tiles.x * 4u + b.x] = atomicLoad(&blockReach[li]);
+  }
 }
 
-// Each tile's reach becomes the most any neighbour's cells reach into it.
+// Each tile's reach becomes the most any cell within 32 of it reaches (the tiles two
+// round it), and its blocks' reach is copied beside it for the fold.
 @group(0) @binding(5) var<storage, read_write> reachOut : array<u32>;
 
 @compute @workgroup_size(8, 8)
 fn csDilate(@builtin(global_invocation_id) g : vec3<u32>) {
   if (g.x >= bp.tiles.x || g.y >= bp.tiles.y) { return; }
+  let nt = bp.tiles.x * bp.tiles.y;
+  let bw = bp.tiles.x * 4u;
+  for (var k = 0u; k < 16u; k++) {
+    let b = (g.y * 4u + k / 4u) * bw + g.x * 4u + k % 4u;
+    reachOut[nt + b] = tiles[nt + b];
+  }
   var m = 0u;
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
+  for (var dy = -2; dy <= 2; dy++) {
+    for (var dx = -2; dx <= 2; dx++) {
       let x = i32(g.x) + dx;
       let y = i32(g.y) + dy;
       if (x < 0 || y < 0 || x >= i32(bp.tiles.x) || y >= i32(bp.tiles.y)) { continue; }

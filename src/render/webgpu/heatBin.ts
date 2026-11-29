@@ -51,6 +51,17 @@ export const LUT_LEVELS = BIN_RMAX / LUT_STEP + 2;
 export const LUT_SIDE = BIN_RMAX + 1;
 /** Tile of the radius bound, texels. */
 export const TILE = 16;
+/**
+ * Block of the fold's skip, cells a side (a tile holds 4 x 4): each block keeps the
+ * largest reach of its cells, and the fold reads none of a block's cells where
+ * that reach falls short of the texel. Exact: a cell adds nothing past its reach.
+ */
+export const BIN_BLOCK = 4;
+/** Words of the tile buffers: a tile's reach, then its blocks' (`tileWords`). */
+export function tileWords(gw: number, gh: number): number {
+  const tiles = Math.ceil(gw / TILE) * Math.ceil(gh / TILE);
+  return tiles * (1 + (TILE / BIN_BLOCK) ** 2);
+}
 /** Fixed-point scales: a row's weight, and weight times radius. */
 export const SCALE_W = 65536;
 export const SCALE_R = 2048;
@@ -436,6 +447,8 @@ ${PARAMS_WGSL}
 @group(0) @binding(7) var edgeRadii : texture_storage_2d<rgba32float, write>;
 
 var<workgroup> reach : atomic<u32>;
+// Each block's largest reach (the tile's 4 x 4 blocks), for the fold's skip.
+var<workgroup> blockReach : array<atomic<u32>, ${(TILE / BIN_BLOCK) ** 2}>;
 
 fn wide(i : u32) -> f32 {
   let lo = bins[i];
@@ -447,9 +460,12 @@ fn wide(i : u32) -> f32 {
 }
 
 @compute @workgroup_size(${TILE}, ${TILE})
-fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(local_invocation_id) lid : vec3<u32>, @builtin(workgroup_id) wg : vec3<u32>) {
   if (li == 0u) { atomicStore(&reach, 0u); }
+  if (li < ${(TILE / BIN_BLOCK) ** 2}u) { atomicStore(&blockReach[li], 0u); }
   workgroupBarrier();
+  // This cell's reach: the farthest texel (in cells, each axis) its rows add to.
+  var cr = 0u;
   if (g.x < bp.grid.x && g.y < bp.grid.y) {
     let cell = g.y * bp.grid.x + g.x;
     let plane = bp.chan.x;
@@ -478,7 +494,7 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
           eSum = vec4<f32>(ew, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
         }
         eRad = vec4<f32>(er, wide(e + plane + cell * 2u) / bp.scale.x, wide(e + plane * 2u + cell * 2u) / bp.scale.x, bitcast<f32>(bins[bp.edge.y + cell]));
-        atomicMax(&reach, u32(floor(er + 0.5)));
+        cr = max(cr, u32(floor(er + 0.5)));
       }
     }
     if (count > 0u && count <= bp.sparse.z) {
@@ -489,7 +505,7 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         let at = bp.sparse.y + (cell * bp.sparse.z + k) * bp.sparse.w;
         m = max(m, u32(floor(unpack2x16float(bins[at + 1u]).y + 0.5)));
       }
-      atomicMax(&reach, m);
+      cr = max(cr, m);
     } else if (count > 0u && a > 0.0) {
       r = bp.scale.z;
       if ((bp.grid.w & ${BIN_RADIUS}u) != 0u) { r = (wide(bp.chan.y * plane + cell * 2u) / bp.scale.y) / a; }
@@ -498,7 +514,11 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         let t = bp.chan.w * plane + cell * 2u;
         sum = vec4<f32>(w, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
       }
-      atomicMax(&reach, u32(floor(r + 0.5)));
+      cr = max(cr, u32(floor(r + 0.5)));
+    }
+    if (cr > 0u) {
+      atomicMax(&reach, cr);
+      atomicMax(&blockReach[(lid.y / ${BIN_BLOCK}u) * ${TILE / BIN_BLOCK}u + lid.x / ${BIN_BLOCK}u], cr);
     }
     textureStore(sums, vec2<i32>(g.xy), sum);
     // .w: 1 where the cell has rows across a depth edge in the edge textures.
@@ -508,17 +528,28 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
   }
   workgroupBarrier();
   if (li == 0u) { tiles[wg.y * bp.tiles.x + wg.x] = atomicLoad(&reach); }
+  if (li < ${(TILE / BIN_BLOCK) ** 2}u) {
+    let b = vec2<u32>(wg.x * ${TILE / BIN_BLOCK}u + li % ${TILE / BIN_BLOCK}u, wg.y * ${TILE / BIN_BLOCK}u + li / ${TILE / BIN_BLOCK}u);
+    tiles[bp.tiles.x * bp.tiles.y + b.y * bp.tiles.x * ${TILE / BIN_BLOCK}u + b.x] = atomicLoad(&blockReach[li]);
+  }
 }
 
-// Each tile's reach becomes the most any neighbour's cells reach into it.
+// Each tile's reach becomes the most any cell within ${BIN_RMAX} of it reaches (the tiles two
+// round it), and its blocks' reach is copied beside it for the fold.
 @group(0) @binding(5) var<storage, read_write> reachOut : array<u32>;
 
 @compute @workgroup_size(8, 8)
 fn csDilate(@builtin(global_invocation_id) g : vec3<u32>) {
   if (g.x >= bp.tiles.x || g.y >= bp.tiles.y) { return; }
+  let nt = bp.tiles.x * bp.tiles.y;
+  let bw = bp.tiles.x * ${TILE / BIN_BLOCK}u;
+  for (var k = 0u; k < ${(TILE / BIN_BLOCK) ** 2}u; k++) {
+    let b = (g.y * ${TILE / BIN_BLOCK}u + k / ${TILE / BIN_BLOCK}u) * bw + g.x * ${TILE / BIN_BLOCK}u + k % ${TILE / BIN_BLOCK}u;
+    reachOut[nt + b] = tiles[nt + b];
+  }
   var m = 0u;
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
+  for (var dy = -${Math.ceil(BIN_RMAX / TILE)}; dy <= ${Math.ceil(BIN_RMAX / TILE)}; dy++) {
+    for (var dx = -${Math.ceil(BIN_RMAX / TILE)}; dx <= ${Math.ceil(BIN_RMAX / TILE)}; dx++) {
       let x = i32(g.x) + dx;
       let y = i32(g.y) + dy;
       if (x < 0 || y < 0 || x >= i32(bp.tiles.x) || y >= i32(bp.tiles.y)) { continue; }
@@ -659,38 +690,60 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
     dLayer = vec3<f32>(textureLoad(depthLayer0, dc, 0), textureLoad(depthLayer1, dc, 0), textureLoad(depthLayer2, dc, 0));
   }
   var acc = vec4<f32>(0.0);
-  for (var dy = -reachHere; dy <= reachHere; dy++) {
-    for (var dx = -reachHere; dx <= reachHere; dx++) {
-      let c = g + vec2<i32>(dx, dy);
-      let rad = textureLoad(radii, c, 0);
-      let r = rad.r;
-      if (r == 0.0 && rad.w == 0.0) { continue; }
-      if (r < 0.0) {
-        let n = u32(-r);
-        for (var k = 0u; k < n; k++) {
-          let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
-          let pq = bins[at];
-          let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
-          let wr = unpack2x16float(bins[at + 1u]);
-          // The texel is -(dx, dy) from the cell: the cell is what is gathered.
-          let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
-          if (d > 1.0) { continue; }
-          let v = kernel(d) * wr.x;
-          var ab = vec2<f32>(0.0);
-          if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
-          var seen = 1.0;
-          if (bp.edge.z != 0u) {
-            let z = bins[at + bp.sparse.w - 1u];
-            if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+  // By blocks of ${BIN_BLOCK} x ${BIN_BLOCK} cells: a block whose cells reach no farther than it lies
+  // from this texel is skipped unread, and in the others only the cells within their reach
+  // are read. A row near the camera makes the tile's reach wide; the cells round it mostly
+  // reach a few texels, and gathering all of them cost the fold the square of that reach.
+  let nt = bp.tiles.x * bp.tiles.y;
+  let bw = i32(bp.tiles.x * ${TILE / BIN_BLOCK}u);
+  let lo = (g - vec2<i32>(reachHere)) / ${BIN_BLOCK};
+  let hi = (g + vec2<i32>(reachHere)) / ${BIN_BLOCK};
+  for (var by = lo.y; by <= hi.y; by++) {
+    let y0 = by * ${BIN_BLOCK};
+    let ry = max(0, max(y0 - g.y, g.y - (y0 + ${BIN_BLOCK - 1})));
+    for (var bx = lo.x; bx <= hi.x; bx++) {
+      let x0 = bx * ${BIN_BLOCK};
+      let rx = max(0, max(x0 - g.x, g.x - (x0 + ${BIN_BLOCK - 1})));
+      let lim = min(i32(reach[nt + u32(by * bw + bx)]), reachHere);
+      if (lim < max(rx, ry)) { continue; }
+      let cLo = max(vec2<i32>(x0, y0), g - vec2<i32>(lim));
+      let cHi = min(vec2<i32>(x0, y0) + vec2<i32>(${BIN_BLOCK - 1}), g + vec2<i32>(lim));
+      for (var cy = cLo.y; cy <= cHi.y; cy++) {
+        for (var cx = cLo.x; cx <= cHi.x; cx++) {
+          let dx = cx - g.x;
+          let dy = cy - g.y;
+          let c = vec2<i32>(cx, cy);
+          let rad = textureLoad(radii, c, 0);
+          let r = rad.r;
+          if (r == 0.0 && rad.w == 0.0) { continue; }
+          if (r < 0.0) {
+            let n = u32(-r);
+            for (var k = 0u; k < n; k++) {
+              let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
+              let pq = bins[at];
+              let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
+              let wr = unpack2x16float(bins[at + 1u]);
+              // The texel is -(dx, dy) from the cell: the cell is what is gathered.
+              let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
+              if (d > 1.0) { continue; }
+              let v = kernel(d) * wr.x;
+              var ab = vec2<f32>(0.0);
+              if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+              var seen = 1.0;
+              if (bp.edge.z != 0u) {
+                let z = bins[at + bp.sparse.w - 1u];
+                if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+              }
+              acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+            }
+            continue;
           }
-          acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+          if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
+          if (rad.w != 0.0) {
+            let er = textureLoad(edgeRadii, c, 0);
+            acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
+          }
         }
-        continue;
-      }
-      if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
-      if (rad.w != 0.0) {
-        let er = textureLoad(edgeRadii, c, 0);
-        acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
       }
     }
   }
@@ -939,7 +992,7 @@ export class GpuHeatBin {
         this.grids.delete(key);
       } else {
         const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
-        const tileBytes = Math.max(16, Math.ceil(gw / TILE) * Math.ceil(gh / TILE) * 4);
+        const tileBytes = Math.max(16, tileWords(gw, gh) * 4);
         grid = {
           sums: this.device.createTexture({ label: 'heat bin sums', size: [gw, gh], format: 'rgba32float', usage }),
           radii: this.device.createTexture({ label: 'heat bin radii', size: [gw, gh], format: 'rgba32float', usage }),

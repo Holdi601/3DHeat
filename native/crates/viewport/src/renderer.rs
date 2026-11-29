@@ -2773,7 +2773,8 @@ impl Renderer {
             let (radii, radii_view) = tex2d(&device, "heat bin radii", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
             let (edge_sums, edge_sums_view) = tex2d(&device, "heat bin edge sums", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
             let (edge_radii, edge_radii_view) = tex2d(&device, "heat bin edge radii", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
-            let tile_bytes = ((gw.div_ceil(BIN_TILE) * gh.div_ceil(BIN_TILE) * 4) as u64).max(16);
+            // A tile's reach, then its blocks' (`tileWords`).
+            let tile_bytes = ((gw.div_ceil(BIN_TILE) * gh.div_ceil(BIN_TILE) * (1 + (BIN_TILE / BIN_BLOCK).pow(2)) * 4) as u64).max(16);
             let mk =
                 |label: &str| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: tile_bytes, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
             b.grid = Some(BinGrid {
