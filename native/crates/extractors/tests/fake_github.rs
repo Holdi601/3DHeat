@@ -208,6 +208,7 @@ async fn a_plugin_installed_and_extracted_in_one_click() {
     std::fs::create_dir_all(dir.join("data").join("game-a")).unwrap();
     std::fs::create_dir_all(dir.join("levels")).unwrap();
     std::fs::write(dir.join("levels").join(".fake-install.txt"), "m1\nm2\n").unwrap();
+    std::fs::write(dir.join("levels").join(".fake-items.txt"), "car:c1\ncar:c2\n").unwrap();
     m.set_manifests(vec![fake::plugin("a", "Game A", "heat3d-a", "{data}/game-a"), fake::plugin("b", "Game B", "heat3d-b", "{data}/nowhere")]);
 
     let s = m.plugins_state();
@@ -228,11 +229,43 @@ async fn a_plugin_installed_and_extracted_in_one_click() {
     // Both maps were extracted after the install (the fake writes them into the levels folder).
     assert_eq!(a["maps"]["extract"]["ok"], 2, "{a}");
     assert_eq!(a["maps"]["counts"]["new"], 0);
+    // The catalogue: the program's status lists it (the Games page's button), not extracted with the maps.
+    let cat = &a["catalogue"];
+    assert_eq!((cat["program"].as_str(), cat["known"].as_bool()), (Some("heat3d-a"), Some(true)), "{a}");
+    assert_eq!((cat["entries"][0]["id"].as_str(), cat["entries"][0]["state"].as_str()), (Some("catalog"), Some("new")), "{cat}");
+    assert!(a["models"].is_null(), "no models capability");
+    use heat3d_extractors::maps::ExtractRequest;
+    // The setup's own extract and the status after it may still be finishing: asked again until it starts.
+    let mut tries = 0;
+    while let Err(e) = m.extract("heat3d-a", ExtractRequest { content: vec!["catalog".into()], ..Default::default() }).await {
+        tries += 1;
+        assert!(tries < 300, "the catalogue extract never started: {e}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    until("the catalogue extracted", || {
+        let s = m.plugins_state();
+        let x = &s["plugins"][0]["catalogue"]["extract"];
+        x["finished"] == true && x["running"] == false
+    })
+    .await;
+    assert!(dir.join("levels").join("fakegame").join("catalog.json").is_file());
 
     m.set_welcomed(true).unwrap();
     assert_eq!(m.plugins_state()["settings"]["welcomed"], true);
 
-    assert_eq!(m.remove_plugin("a").unwrap(), ["heat3d-a"]);
+    // The look after the extract may still hold the program a moment: removed once it is free.
+    let mut tries = 0;
+    let removed = loop {
+        match m.remove_plugin("a") {
+            Ok(r) => break r,
+            Err(e) => {
+                tries += 1;
+                assert!(tries < 300, "never removed: {e}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    };
+    assert_eq!(removed, ["heat3d-a"]);
     assert_eq!(m.plugins_state()["plugins"][0]["installed"], false);
     assert!(m.install_plugin("nope", None, false).is_err());
     let _ = std::fs::remove_dir_all(&dir);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INDEX } from '../extractors/manager';
-import { MANIFESTS, pluginProgress, pluginStatus, welcomeDue, welcomeGames, type Plugin, type PluginsState } from './plugins';
+import { contentAction, contentToGet, MANIFESTS, pluginProgress, pluginStatus, welcomeDue, welcomeGames, type Plugin, type PluginContent, type PluginsState } from './plugins';
 
 const plugin = (over: Partial<Plugin> = {}): Plugin => ({
   id: 'x',
@@ -120,5 +120,34 @@ describe('game plugins, as the Games page sees them', () => {
     expect(welcomeDue(state([a, b], true))).toBe(false);
     expect(welcomeDue(state([a, { ...b, installed: true }]))).toBe(false);
     expect(welcomeGames(state([a, b, tool])).map((p) => p.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('the catalogue and models buttons', () => {
+  const c = (entries: [string, string][], over: Partial<PluginContent> = {}): PluginContent => ({
+    program: 'heat3d-x',
+    manual: false,
+    known: true,
+    entries: entries.map(([id, state]) => ({ game: 'g', id, title: id, state })),
+    extract: null,
+    ...over,
+  });
+  it('offers get, update, ready or nothing', () => {
+    expect(contentAction(null)).toBe('none');
+    expect(contentAction(c([], { known: false }))).toBe('get');
+    expect(contentAction(c([]))).toBe('none');
+    expect(contentAction(c([['catalog', 'new']], { manual: true }))).toBe('none');
+    expect(contentAction(c([['catalog', 'new'], ['cars', 'current']]))).toBe('get');
+    expect(contentAction(c([['catalog', 'outdated']]))).toBe('update');
+    expect(contentAction(c([['catalog', 'current'], ['x', 'missing']]))).toBe('ready');
+    expect(contentAction(c([['x', 'missing']]))).toBe('none');
+  });
+  it('gets what is not up to date, else everything again', () => {
+    expect(contentToGet(c([['catalog', 'new'], ['cars', 'current'], ['x', 'missing']]))).toEqual(['catalog']);
+    expect(contentToGet(c([['catalog', 'current'], ['cars', 'current']]))).toEqual(['catalog', 'cars']);
+  });
+  it('a content extract counts as getting', () => {
+    const run = { running: true, total: 1, ok: 0, failed: 0, maps: [], error: null, finished: false };
+    expect(pluginStatus(plugin({ installed: true, catalogue: c([], { extract: run }) }))).toBe('extracting');
   });
 });

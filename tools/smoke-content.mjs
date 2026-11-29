@@ -9,8 +9,10 @@
  * Install an extractor -> the look runs by itself and adds the new maps and
  * list (a card says so) -> "Extract new content automatically" off, a new map
  * -> "New maps for Fake game: 1. Extract now?" -> Extract now -> new cars ->
- * "Update the list" (it replaces a file, so it says so and waits) -> Not now
- * stays put away after a reload -> the game running: not looked at.
+ * "Update the list" (it replaces a file, so it says so and waits) -> the
+ * Library's status line says "1 new thing for your games" and its list
+ * extracts it (a synthetic, empty library answers for the Library's own API)
+ * -> Not now stays put away after a reload -> the game running: not looked at.
  *
  *   node tools/smoke-content.mjs [port]   (default 5297; starts and stops its own servers;
  *                                          CARGO_TARGET_DIR is where cargo builds)
@@ -86,7 +88,7 @@ for (const until = Date.now() + 300_000; ; ) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2'] });
 const WAIT = 180_000;
 let game = null;
 
@@ -103,6 +105,24 @@ try {
     } catch {
       await route.abort().catch(() => {});
     }
+  });
+  // The Library's own API (src/library/api.ts): a synthetic, empty library, only so its status line shows.
+  const LIBRARY = {
+    status: { items: 0, missing: 0, bytes: 0, roots: 0, outdated: 0, unconverted: 2, jobs: { queued: 0, running: 0, failed: 0, paused: false }, scan: { running: false, phase: '', root: null, found: 0, changed: 0, done: 0, deepLeft: 0, last: null }, thumbToken: 't' },
+    roots: [],
+    items: { total: 0, offset: 0, items: [] },
+    ids: { ids: [] },
+    facets: { totals: { items: 0, bytes: 0, seconds: 0, from: null, to: null } },
+    collections: [],
+    jobs: { jobs: [], counts: {}, paused: false, limit: 2, running: 0 },
+    extractors: { extractors: [] },
+    suggest: { folders: [] },
+    levels: { levels: [], extractors: [] },
+    settings: { settings: { outputDir: '', libraryDir: '', maxJobs: 2, hashNetwork: false, rescanMinutes: 0, levelsDir: null }, levels: '', dataDir: '', catalogue: '', jobLimit: 2 },
+  };
+  await page.route('**/__heat3d/library/**', (route) => {
+    const what = new URL(route.request().url()).pathname.split('/__heat3d/library/')[1].split('/')[0];
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(LIBRARY[what] ?? {}) });
   });
   const shot = async (name) => SHOTS && (await page.screenshot({ path: join(SHOTS, `${name}.png`) }));
   const openPanel = async () => {
@@ -145,6 +165,9 @@ try {
     await lookNow();
     await notice('New maps for Fake game: 1. Extract now?').waitFor();
     expect(!existsSync(join(LEVELS, 'fakegame', 'm3.glb')), 'extracted without asking');
+    // The per-program cards are under "Each program on its own (advanced)": open, as a user would.
+    const advanced = section.locator('details.ext-advanced');
+    if (!(await advanced.evaluate((el) => el.open))) await advanced.locator('summary').click();
     await section.locator('[data-new-content="heat3d-beta"]').getByText('1 new').waitFor();
     await shot('content-2-new-map');
     await notice('New maps').getByRole('button', { name: 'Extract now' }).click();
@@ -168,9 +191,31 @@ try {
     await card.locator('.cw-notice').filter({ hasText: 'New cars' }).waitFor({ state: 'detached', timeout: 60_000 });
   });
 
-  await step('"Not now" puts a notice away, also after a reload', async () => {
+  await step('the Library says "1 new thing for your games" and its list extracts it', async () => {
     await section.getByLabel('Extract new content automatically').uncheck();
     writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\n');
+    await lookNow();
+    await notice('New maps for Fake game: 1').waitFor();
+    await page.goto(`${URL_}/?library`, { timeout: 300_000 });
+    const line = page.locator('.lib-status');
+    await line.waitFor({ timeout: WAIT });
+    const inbox = line.getByRole('button', { name: '1 new thing for your games' });
+    await inbox.waitFor({ timeout: 60_000 });
+    await line.getByText('2 replays not converted').waitFor(); // next to it, as the user sees it
+    await inbox.click();
+    const pop = line.locator('.cw-pop');
+    await pop.getByText('New maps for Fake game: 1. Extract now?').waitFor();
+    await shot('content-3b-library');
+    await pop.getByRole('button', { name: 'Extract now' }).click();
+    for (let i = 0; i < 600 && !existsSync(join(LEVELS, 'fakegame', 'm4.glb')); i++) await page.waitForTimeout(100);
+    expect(existsSync(join(LEVELS, 'fakegame', 'm4.glb')), 'Extract now in the Library did not extract it');
+    await inbox.waitFor({ state: 'detached', timeout: 60_000 });
+    section = await openPanel();
+  });
+
+  await step('"Not now" puts a notice away, also after a reload', async () => {
+    await section.getByLabel('Extract new content automatically').uncheck();
+    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\nm5\n');
     await lookNow();
     await notice('New maps for Fake game: 1').getByRole('button', { name: 'Not now' }).click();
     await card.waitFor({ state: 'detached' });
@@ -183,11 +228,11 @@ try {
   await step('the game running: the extractor is not even started', async () => {
     copyFileSync(join(examples, `fake-extractor${EXE}`), join(GAME, `game${EXE}`));
     game = spawn(join(GAME, `game${EXE}`), ['sleep', '120'], { stdio: 'ignore' });
-    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\nm5\n');
+    writeFileSync(join(LEVELS, '.fake-install.txt'), 'm1\nm2\nm3\nm4\nm5\nm6\n');
     await lookNow();
     await section.getByText('not looked at, the game was running').waitFor();
     const s = JSON.parse(readFileSync(join(LEVELS, '.heat3d-status', 'heat3d-beta.json'), 'utf8'));
-    expect(!s.games[0].new_maps.includes('m5'), 'the extractor ran while the game did');
+    expect(!s.games[0].new_maps.includes('m6'), 'the extractor ran while the game did');
     await shot('content-4-running');
   });
 

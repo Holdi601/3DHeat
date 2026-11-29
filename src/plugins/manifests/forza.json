@@ -37,6 +37,10 @@
         "catalog": [
           "heat3d-forza-maps",
           "catalog"
+        ],
+        "checkNew": [
+          "check-new",
+          "--json"
         ]
       }
     }
@@ -58,7 +62,7 @@
     }
   },
   "newContent": {
-    "verb": "status",
+    "verb": "checkNew",
     "everyHours": 6,
     "whileGameClosed": true,
     "autoExtract": [

@@ -7,7 +7,7 @@
  * where 3DHeat with the manager is downloaded.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { formatBytes } from '../data/memory';
 import { extractorIcon, hideBroken } from '../extractors/icon';
@@ -15,7 +15,17 @@ import { releasesUrl } from '../extractors/manager';
 import { ContentWatchBar, NewContentBadge } from '../extractors/ContentNotices';
 import { confirmDialog, Dialog, toast } from '../ui/shell/kit';
 import { openGames, useGames, usePluginsPoll } from './gamesStore';
-import { MANIFESTS, pluginError, pluginProgress, pluginStatus, updatesQuery, type Plugin, type PluginsState } from './plugins';
+import {
+  contentAction,
+  contentToGet,
+  MANIFESTS,
+  pluginError,
+  pluginProgress,
+  pluginStatus,
+  updatesQuery,
+  type Plugin,
+  type PluginsState,
+} from './plugins';
 import './games.css';
 
 const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
@@ -104,10 +114,84 @@ function icon(p: Plugin, route: { base: string } | null): string {
   return p.icon && route ? `${route.base}/plugins/icon/${encodeURIComponent(p.id)}` : extractorIcon(p.main, 64);
 }
 
+type ContentCap = 'catalogue' | 'models';
+const CONTENT_WORDS: Record<ContentCap, { get: string; update: string; ready: string; getting: string }> = {
+  catalogue: { get: 'games.getCatalogue', update: 'games.updateCatalogue', ready: 'games.catalogueReady', getting: 'games.gettingCatalogue' },
+  models: { get: 'games.getModels', update: 'games.updateModels', ready: 'games.modelsReady', getting: 'games.gettingModels' },
+};
+
+/** "Get the vehicle and weapon list" / "Get the 3D models": the program's content entries of that kind. */
+function ContentButton({
+  p,
+  cap,
+  getting,
+  setGetting,
+  place,
+}: {
+  p: Plugin;
+  cap: ContentCap;
+  getting: ContentCap | null;
+  setGetting: (c: ContentCap | null) => void;
+  /** `line`: the "up to date" line over the buttons; `actions`: the button among them. */
+  place: 'line' | 'actions';
+}) {
+  const act = useGames((s) => s.act);
+  const c = p[cap];
+  const what = contentAction(c);
+  if (!c || what === 'none' || (what === 'ready') !== (place === 'line')) return null;
+  const words = CONTENT_WORDS[cap];
+  const get = async () => {
+    setGetting(cap);
+    try {
+      let now = c;
+      if (!c.known || !c.entries.length) {
+        // Nobody asked the program what it lists yet: ask, then read the plugin again.
+        await act('POST', `/status/${encodeURIComponent(c.program)}`);
+        const s = await useGames.getState().reload();
+        now = s?.plugins.find((x) => x.id === p.id)?.[cap] ?? c;
+      }
+      const ids = contentToGet(now);
+      if (!ids.length) {
+        setGetting(null);
+        toast(t('games.noContent'), 'bad', 6000);
+        return;
+      }
+      await act('POST', `/extract/${encodeURIComponent(c.program)}`, { content: ids });
+    } catch (e) {
+      setGetting(null);
+      toast(String((e as Error).message ?? e), 'bad', 6000);
+    }
+  };
+  if (what === 'ready')
+    return (
+      <div className="hint games-content" data-content={cap}>
+        {t(words.ready)}{' '}
+        <button type="button" className="link" disabled={!!getting} onClick={() => void get()} data-testid={`games-${cap}-${p.id}`}>
+          {t('games.getAgain')}
+        </button>
+      </div>
+    );
+  return (
+    <button type="button" disabled={!!getting} onClick={() => void get()} data-content={cap} data-testid={`games-${cap}-${p.id}`}>
+      {t(what === 'update' ? words.update : words.get)}
+    </button>
+  );
+}
+
 function Card({ p, state }: { p: Plugin; state: PluginsState }) {
   const route = useGames((s) => s.route);
   const act = useGames((s) => s.act);
   const [asking, setAsking] = useState(false);
+  // Which content the user asked for, while it is got (the maps' words would be wrong then).
+  const [getting, setGetting] = useState<ContentCap | null>(null);
+  const contentRunning = !!(p.catalogue?.extract?.running || p.models?.extract?.running);
+  useEffect(() => {
+    if (!getting) return;
+    // Over once the extract ran and ended (or never started: a few seconds of grace).
+    if (contentRunning) return;
+    const id = setTimeout(() => setGetting(null), 4000);
+    return () => clearTimeout(id);
+  }, [getting, contentRunning]);
   const status = pluginStatus(p);
   const progress = pluginProgress(p);
   const err = pluginError(p);
@@ -127,10 +211,12 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
           <h3>{p.name}</h3>
           <div className="games-badges">
             <span className={`games-badge b-${status}`}>
-              {t(`games.status.${status}`, {
-                version: p.version ?? '',
-                to: p.updates[0]?.to ?? '',
-              })}
+              {status === 'extracting' && getting
+                ? t('games.status.getting')
+                : t(`games.status.${status}`, {
+                    version: p.version ?? '',
+                    to: p.updates[0]?.to ?? '',
+                  })}
             </span>
             {p.detected && status !== 'found' && <span className="games-badge b-found">{t('games.status.found')}</span>}
             {/* New content the regular look found for this game (src/extractors/ContentNotices.tsx). */}
@@ -152,7 +238,8 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
       {status === 'busy' && (
         <div className="hint">{progress != null ? t('games.downloading', { pct: Math.round(progress * 100) }) : t('games.installing')}</div>
       )}
-      {status === 'extracting' && (
+      {status === 'extracting' && getting && <div className="hint">{t(CONTENT_WORDS[getting].getting)}</div>}
+      {status === 'extracting' && !getting && (
         <div className="hint">
           {p.maps?.extract?.total
             ? t('games.extractingN', {
@@ -181,6 +268,12 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
       )}
       {p.installed && p.replayFolders.length > 0 && <div className="hint games-folder">{t('games.replaysIn', { folder: p.replayFolders[0].path })}</div>}
       {p.installed && p.retired.length > 0 && <div className="hint">{t('games.retired')}</div>}
+      {p.installed && !busy && (
+        <>
+          <ContentButton p={p} cap="catalogue" getting={getting} setGetting={setGetting} place="line" />
+          <ContentButton p={p} cap="models" getting={getting} setGetting={setGetting} place="line" />
+        </>
+      )}
       <div className="games-actions">
         {status === 'unavailable' && <span className="hint">{t('games.unavailable')}</span>}
         {(status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (
@@ -205,6 +298,12 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
           >
             {t('games.remove')}
           </button>
+        )}
+        {p.installed && !busy && (
+          <>
+            <ContentButton p={p} cap="catalogue" getting={getting} setGetting={setGetting} place="actions" />
+            <ContentButton p={p} cap="models" getting={getting} setGetting={setGetting} place="actions" />
+          </>
         )}
         {p.installed && !busy && (
           <button

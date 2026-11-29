@@ -172,7 +172,7 @@ pub fn plugin(id: &str, name: &str, program: &str, detect: &str) -> heat3d_plugi
         "programs": [{ "id": program, "repo": format!("Holdi601/Fake-{program}"), "verbs": {
             "check": ["--check", "--json"], "status": ["status", "--json"], "extract": ["extract", "{maps}", "--progress-json"],
             "convert": ["convert", "{input}", "-o", "{out}"] } }],
-        "capabilities": { "maps": { "program": program }, "replays": { "program": program } },
+        "capabilities": { "maps": { "program": program }, "catalogue": { "program": program }, "replays": { "program": program } },
         "replays": [{ "game": id, "format": "fake", "patterns": ["*.fake"], "folders": [], "converter": { "names": [program] } }],
         "detect": { "paths": [detect] }
     });

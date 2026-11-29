@@ -46,6 +46,8 @@ rmSync(SCRATCH, { recursive: true, force: true });
 mkdirSync(join(SCRATCH, 'levels'), { recursive: true });
 // The fake game's "install": two maps.
 writeFileSync(join(SCRATCH, 'levels', '.fake-install.txt'), 'm1\nm2\n');
+// ... and two cars, for its vehicle list.
+writeFileSync(join(SCRATCH, 'levels', '.fake-items.txt'), 'car:c1\ncar:c2\n');
 
 const built = spawnSync('cargo', ['build', '-q', '-p', 'heat3d-extractors', '--examples'], { cwd: NATIVE, stdio: 'inherit' });
 if (built.status !== 0) throw new Error('cargo build of the examples failed');
@@ -79,7 +81,7 @@ for (const until = Date.now() + 300_000; ; ) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2'] });
 const shot = (page, name) => page.screenshot({ path: join(SCRATCH, `${name}.png`) });
 
 try {
@@ -132,6 +134,18 @@ try {
     await page.locator('[data-plugin="beta"][data-status="missing"]').waitFor();
     await page.waitForTimeout(800);
     await shot(page, '3-games');
+  });
+
+  await step('the vehicle list: one button on the card gets it, then it says it is up to date', async () => {
+    const card = page.locator('[data-plugin="alpha"]');
+    const b = page.getByTestId('games-catalogue-alpha');
+    await b.waitFor();
+    expect((await b.innerText()) === 'Get the vehicle and weapon list', `the button says ${await b.innerText()}`);
+    expect((await page.getByTestId('games-models-alpha').count()) === 0, 'a models button for a game without models');
+    await b.click();
+    await card.getByText('Vehicle and weapon list: up to date').waitFor({ timeout: 60_000 });
+    expect(existsSync(join(SCRATCH, 'levels', 'fakegame', 'catalog.json')), 'no catalog.json');
+    await shot(page, '3b-catalogue');
   });
 
   await step('an update is asked about first, then installed', async () => {

@@ -26,7 +26,13 @@
 //! plugin's manifest (built in, or the installed release's own `plugin.json`,
 //! as plugins.rs reads them) adds the game's process names and its interval,
 //! or says the program is a `legacy` one whose work its plugin's main program
-//! does now (then it is not asked).
+//! does now (then it is not asked). The manifest also says how the program is
+//! asked: `verbs.checkNew` (its arguments) or `newContent.verb: "checkNew"`
+//! means `check-new` without starting the program for its `--help` first; a
+//! `status` verb is the fallback when `--help` names neither. Where the
+//! program's own check names no game folder, the manifest's `detect` (Steam
+//! folders, paths) finds it, so the game is still looked at (running?
+//! updating?) and the program still asked.
 //!
 //! What it keeps, `<data>/extractors/content.json`: when each tool was asked, how,
 //! and which notices the user put away (one per set: a new set shows again). Two
@@ -171,18 +177,35 @@ pub struct PluginInfo {
     pub every_hours: Option<u64>,
     /// The game's process names (lower case), for "only while the game is closed".
     pub processes: Vec<String>,
+    /// `Some(CheckNew)`: the manifest says the program answers `check-new` (no `--help` asked).
+    pub verb: Option<Verb>,
+    /// The manifest's own arguments for `check-new` (`verbs.checkNew`), else the kit's.
+    pub check_new: Option<Vec<String>>,
+    /// The manifest names a `status` verb: asked with it when `--help` names neither verb.
+    pub status: bool,
+    /// The plugin's id and how its game is found on this machine (`detect`), for a program
+    /// whose own check names no game folder.
+    pub game: String,
+    pub detect: heat3d_plugins::Detect,
 }
 
 /// The regular check's view of `man` for its program `id`; `needed`: the programs the plugin needs now.
 pub fn plugin_info(man: &heat3d_plugins::Manifest, id: &str, needed: &[String]) -> Option<PluginInfo> {
     let prog = man.program(id)?;
     let caps = &man.capabilities;
+    // `newContent` speaks for the plugin's main program.
+    let main = !prog.legacy && man.main().id == id;
     Some(PluginInfo {
         name: Some(clip(&man.name, 100)),
         legacy: prog.legacy && !needed.iter().any(|n| n == id),
         nothing: man.new_content.is_none() && caps.maps.is_none() && caps.catalogue.is_none() && caps.models.is_none(),
         every_hours: man.new_content.as_ref().map(|n| u64::from(n.every_hours).clamp(1, 24 * 7)),
         processes: man.detect.processes.iter().filter(|p| !p.is_empty() && p.len() <= 200 && !p.contains(['/', '\\'])).take(64).map(|p| p.to_lowercase()).collect(),
+        verb: (prog.verbs.contains_key("checkNew") || main && man.new_content.as_ref().is_some_and(|n| n.verb == "checkNew")).then_some(Verb::CheckNew),
+        check_new: prog.verbs.get("checkNew").filter(|a| a.first().is_some_and(|f| f == "check-new")).cloned(),
+        status: prog.verbs.contains_key("status") || main && man.new_content.as_ref().is_some_and(|n| n.verb == "status"),
+        game: man.id.clone(),
+        detect: man.detect.clone(),
     })
 }
 
@@ -704,11 +727,16 @@ async fn verb_of(m: &Manager, t: &Tool) -> Option<Verb> {
     if let Some(v) = m.watch.inner.lock().unwrap().verbs.get(&key) {
         return *v;
     }
+    // The manifest says so: no need to start the program to ask.
+    if let Some(v) = t.plugin.as_ref().and_then(|p| p.verb) {
+        return Some(v);
+    }
+    let status = t.plugin.as_ref().is_some_and(|p| p.status);
     let verb = match m.command_as(&t.id, true) {
         Ok((_, mut c)) => {
             c.arg("--help");
             match output(c, Duration::from_secs(60), MAX_HELP_OUT).await {
-                Ok((_, out)) => verb_from_help(&out),
+                Ok((_, out)) => verb_from_help(&out).or(status.then_some(Verb::Status)),
                 Err(_) => return None, // not kept: asked again next time
             }
         }
@@ -738,7 +766,16 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
         run.error = Some(e);
         return run;
     }
-    let installs = installs_of(&check);
+    let mut installs = installs_of(&check);
+    if installs.is_empty() {
+        // The program's check names no folder: the plugin's manifest may still find the game.
+        if let Some(p) = &t.plugin {
+            let (d, env) = (p.detect.clone(), m.env());
+            if let Some(found) = tokio::task::spawn_blocking(move || env.detect(&d)).await.ok().flatten() {
+                installs.push((p.game.clone(), found));
+            }
+        }
+    }
     if installs.is_empty() {
         return skip(run, "notFound");
     }
@@ -761,7 +798,15 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
             let runs: Vec<Option<&String>> = if free.len() == busy.len() { vec![None] } else { free.into_iter().map(Some).collect() };
             for game in runs {
                 let Ok((_, mut c)) = m.command_as(&t.id, true) else { break };
-                c.args(["check-new", "--json"]);
+                match t.plugin.as_ref().and_then(|p| p.check_new.as_deref()) {
+                    Some(args) => {
+                        let levels = m.cfg.levels.to_string_lossy();
+                        c.args(heat3d_plugins::fill(args, None, None, &[], Some(&levels), None).into_iter().filter(|a| !a.is_empty()));
+                    }
+                    None => {
+                        c.args(["check-new", "--json"]);
+                    }
+                }
                 if auto {
                     c.arg("--auto-extract");
                 }
@@ -1137,6 +1182,21 @@ mod tests {
         assert!(plugin_info(&man, "heat3d-g-maps", &["heat3d-g".into()]).unwrap().legacy, "its work is the main program's now");
         assert!(!plugin_info(&man, "heat3d-g-maps", &["heat3d-g-maps".into()]).unwrap().legacy, "still needed: asked");
         assert_eq!(plugin_info(&man, "heat3d-other", &[]), None);
+        // Verbs: `newContent.verb` "check-new" is not the manifest's verb key, so `--help` decides;
+        // "checkNew" (or the program's `verbs.checkNew`) says it without asking.
+        assert_eq!((p.verb, p.check_new.clone(), p.status), (None, None, false));
+        assert_eq!((p.game.as_str(), p.detect.processes.len()), ("g", 2));
+        let named: heat3d_plugins::Manifest = serde_json::from_str(&text.replace(r#""verb":"check-new""#, r#""verb":"checkNew""#)).unwrap();
+        assert_eq!(plugin_info(&named, "heat3d-g", &[]).unwrap().verb, Some(Verb::CheckNew));
+        assert_eq!(plugin_info(&named, "heat3d-g-maps", &[]).unwrap().verb, None, "newContent speaks for the main program");
+        let own: heat3d_plugins::Manifest = serde_json::from_str(&text.replace(
+            r#"{"id":"heat3d-g","repo":"a/b"}"#,
+            r#"{"id":"heat3d-g","repo":"a/b","verbs":{"status":["status","--json"],"checkNew":["check-new","--json","--levels","{levels}"]}}"#,
+        ))
+        .unwrap();
+        let o = plugin_info(&own, "heat3d-g", &[]).unwrap();
+        assert_eq!((o.verb, o.status), (Some(Verb::CheckNew), true));
+        assert_eq!(o.check_new.unwrap(), ["check-new", "--json", "--levels", "{levels}"]);
         let tool: heat3d_plugins::Manifest = serde_json::from_str(&text.replace(r#""maps":{"program":"heat3d-g"}"#, r#""replays":{"program":"heat3d-g"}"#).replace(r#","newContent":{"verb":"check-new","everyHours":3}"#, "")).unwrap();
         assert!(plugin_info(&tool, "heat3d-g", &[]).unwrap().nothing);
     }

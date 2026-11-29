@@ -40,6 +40,10 @@
           "extract",
           "{maps}",
           "--progress-json"
+        ],
+        "checkNew": [
+          "check-new",
+          "--json"
         ]
       }
     }
@@ -50,7 +54,7 @@
     }
   },
   "newContent": {
-    "verb": "status",
+    "verb": "checkNew",
     "everyHours": 6,
     "whileGameClosed": true,
     "autoExtract": [

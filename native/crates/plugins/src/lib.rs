@@ -37,7 +37,7 @@ pub const PLATFORMS: &[&str] = &["windows-x64", "linux-x64", "macos-arm64"];
 /// The placeholders a verb's arguments may hold.
 pub const ARGS: &[&str] = &["{input}", "{out}", "{maps}", "{levels}", "{game}"];
 /// The verbs every extractor of the shared kit answers (tools/extractor-kit).
-pub const VERBS: &[&str] = &["check", "status", "extract", "convert", "info", "catalog", "models"];
+pub const VERBS: &[&str] = &["check", "status", "extract", "convert", "info", "catalog", "models", "checkNew"];
 
 /// A plugin's manifest, `plugin.json`. Fields an older 3DHeat does not know are ignored.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

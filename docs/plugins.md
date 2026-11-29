@@ -70,7 +70,7 @@ A 3DHeat plugin is one program that does everything 3DHeat can do for one game, 
 | `companions` | Programs of other plugins this one uses, installed with it and removed with the last plugin that uses them (a racing game's laps come from `heat3d-gamecapture`). |
 | `capabilities` | What the plugin does, and which program does it: `maps` (maps, levels or courses, by `status` and `extract`), `catalogue` (vehicles, weapons, gadgets), `models` (model packs), `replays` (replays, demos or telemetry). `verb` names the verb where it is not the usual one, `live: true` marks recording while playing, and `manual: true` means "only in the program's own window" (it needs a lap or a file chosen by hand). |
 | `replays` | Per replay format: `game`, `format` (the Library's name: `wrpl`, `dem`, `rec`, `ue-replay`, ...), file `patterns`, the `folders` the game writes them to, and the `converter`: the `names` its converted matches carry, its `output` (`parquet`, `3dheat`), and `currentFrom`. With `currentFrom`, matches converted by that version or later are kept; without it, any match converted by an older version than the one installed is converted again. |
-| `newContent` | How new maps or content are looked for in the background: the verb, how often, only while the game is closed, and which map states may be extracted without asking (`new`), where the user turned that on. |
+| `newContent` | How new maps or content are looked for in the background: the verb (`checkNew`, or `status` for a program from before it), how often, only while the game is closed, and which map states may be extracted without asking (`new`), where the user turned that on. 3DHeat's background check asks `check-new` straight away when the main program has a `checkNew` verb or `newContent.verb` is `checkNew`; otherwise it reads the program's `--help`, and falls back to `status`. Where the program's own `--check --json` names no game folder, `detect` finds the game, so a running or updating game is still left alone. |
 | `requirements` | What the program needs. Its `--check --json` reports each one by `id`; `auto: true` means the program sees to it itself. |
 | `detect` | How 3DHeat knows the game is on this computer before anything is installed: folder names under `steamapps/common` of every Steam library, other `paths`, and the game's `processes`. |
 
@@ -85,6 +85,7 @@ Each verb is the list of arguments after the program, with these placeholders: `
 | `extract` | `extract [maps] [--game g] [--new] [--changed] [--outdated] --progress-json` | one JSON line per map, then `done` |
 | `convert` | `convert <replay> -o <folder>` | one replay into one match |
 | `info` | `info --json <replay>` | the replay's header (map, date, players) |
+| `checkNew` | `check-new --json` | the unattended look for new content (writes `<levels>/.heat3d-status/<program>.json`) |
 
 `catalog` and `models` are the program's own sub-commands, for example `["heat3d-reforger-maps", "catalog"]`.
 

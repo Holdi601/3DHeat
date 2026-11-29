@@ -35,7 +35,7 @@ const MAX_ICON: u64 = 512 << 10;
 
 impl Manager {
     /// The folders of this user, re-read every half minute (a game installed meanwhile is found).
-    fn env(&self) -> hp::Env {
+    pub(crate) fn env(&self) -> hp::Env {
         let mut inner = self.inner.lock().unwrap();
         if let Some((at, e)) = &inner.env {
             if at.elapsed() < ENV_FOR {
@@ -279,6 +279,24 @@ impl Manager {
                 }
                 json!({ "program": p, "manual": m.capabilities.maps.as_ref().is_some_and(|c| c.manual), "counts": x["status"].is_object().then_some(c), "status": x["status"], "extract": x["extract"] })
             });
+            // The catalogue and the model packs: the content entries the program's status lists
+            // (by kind), for the Games page's own buttons.
+            let content = |cap: Cap| {
+                let c = m.capability(cap)?;
+                let p = m.program_for(cap, &v)?.to_owned();
+                let x = by_id(&p);
+                let mut entries = Vec::new();
+                for g in x["status"]["games"].as_array().into_iter().flatten() {
+                    for e in g["content"].as_array().into_iter().flatten() {
+                        if e["kind"].as_str().is_some_and(|k| content_kinds(cap).contains(&k)) {
+                            entries.push(json!({ "game": g["game"], "id": e["id"], "title": e["title"], "state": e["state"] }));
+                        }
+                    }
+                }
+                let known = x["status"].is_object() && x["status"]["error"].is_null();
+                Some(json!({ "program": p, "manual": c.manual, "known": known, "entries": entries, "extract": x["extract"] }))
+            };
+            let (catalogue, models) = (content(Cap::Catalogue), content(Cap::Models));
             let detected = env.detect(&m.detect);
             let folders: Vec<Value> = env.replay_folders(&m).into_iter().map(|(g, f, p)| json!({ "game": g, "format": f, "path": p })).collect();
             let version = m.programs.iter().filter(|p| needed.contains(&p.id)).find_map(|p| self.installed(&p.id));
@@ -296,7 +314,7 @@ impl Manager {
                 "detected": detected, "replayFolders": folders,
                 "installed": installed, "partial": own_installed && !missing.is_empty(), "version": version,
                 "programs": programs, "needed": needed, "missing": missing, "updates": updates, "retired": retired,
-                "maps": maps, "setup": job, "newContent": m.new_content, "requirements": m.requirements,
+                "maps": maps, "catalogue": catalogue, "models": models, "setup": job, "newContent": m.new_content, "requirements": m.requirements,
                 "replays": m.capabilities.replays.as_ref().map(|c| json!({ "program": m.program_for(Cap::Replays, &v), "live": c.live })),
             });
             list.push((rank, m.name.to_lowercase(), value));
@@ -309,6 +327,16 @@ impl Manager {
             "settings": state["settings"],
             "plugins": list.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>(),
         })
+    }
+}
+
+/// The kinds of content entry (a status's `content[].kind`) a capability gets: the catalogue is
+/// the list of vehicles, weapons, gadgets or cars; the models are the model packs.
+pub fn content_kinds(cap: Cap) -> &'static [&'static str] {
+    match cap {
+        Cap::Catalogue => &["catalog", "cars", "gadgets"],
+        Cap::Models => &["models"],
+        _ => &[],
     }
 }
 

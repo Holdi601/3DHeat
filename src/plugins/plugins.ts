@@ -111,8 +111,42 @@ export interface Plugin {
     status: MapStatus | null;
     extract: Extract | null;
   } | null;
+  /** The vehicle and weapon list, and the model packs: the content entries the program's status lists. */
+  catalogue?: PluginContent | null;
+  models?: PluginContent | null;
   setup: PluginJob | null;
   replays: { program: string | null; live: boolean } | null;
+}
+
+/** A catalogue or the model packs of a plugin, as the manager lists them (plugins.rs `content_kinds`). */
+export interface PluginContent {
+  program: string;
+  /** Only in the program's own window. */
+  manual: boolean;
+  /** The program's status was read (else `entries` is empty because nobody asked yet). */
+  known: boolean;
+  entries: { game: string; id: string; title: string; state: string }[];
+  extract: Extract | null;
+}
+
+/** What the Games page offers for a catalogue or the models: get them, update them, they are ready, or nothing. */
+export type ContentAction = 'get' | 'update' | 'ready' | 'none';
+
+export function contentAction(c: PluginContent | null | undefined): ContentAction {
+  if (!c || c.manual) return 'none';
+  if (!c.known) return 'get';
+  const states = c.entries.map((e) => e.state).filter((s) => s !== 'missing');
+  if (!states.length) return 'none';
+  if (states.includes('new')) return 'get';
+  if (states.some((s) => s === 'changed' || s === 'outdated')) return 'update';
+  return 'ready';
+}
+
+/** The entries one click gets: those not up to date (or all of them, to get them again). */
+export function contentToGet(c: PluginContent): string[] {
+  const usable = c.entries.filter((e) => e.state !== 'missing');
+  const due = usable.filter((e) => e.state !== 'current');
+  return [...new Set((due.length ? due : usable).map((e) => e.id))];
 }
 
 export interface PluginsState {
@@ -150,7 +184,7 @@ export type PluginStatus = 'unavailable' | 'busy' | 'extracting' | 'failed' | 'u
 export function pluginStatus(p: Plugin): PluginStatus {
   if (!p.available && !p.installed) return 'unavailable';
   if (p.setup?.phase === 'installing' || p.programs.some((x) => x.job && x.job.phase !== 'failed')) return 'busy';
-  if (p.setup?.phase === 'extracting' || p.maps?.extract?.running) return 'extracting';
+  if (p.setup?.phase === 'extracting' || p.maps?.extract?.running || p.catalogue?.extract?.running || p.models?.extract?.running) return 'extracting';
   if (p.setup?.phase === 'failed' || p.programs.some((x) => x.needed && x.job?.phase === 'failed')) return 'failed';
   if (p.installed && p.updates.length) return 'update';
   if (p.installed) return 'installed';

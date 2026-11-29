@@ -37,6 +37,10 @@
         "catalog": [
           "heat3d-reforger-maps",
           "catalog"
+        ],
+        "checkNew": [
+          "check-new",
+          "--json"
         ]
       }
     }
@@ -51,7 +55,7 @@
     }
   },
   "newContent": {
-    "verb": "status",
+    "verb": "checkNew",
     "everyHours": 6,
     "whileGameClosed": true,
     "autoExtract": [

@@ -41,6 +41,10 @@
         "models": [
           "heat3d-arma3-maps",
           "models"
+        ],
+        "checkNew": [
+          "check-new",
+          "--json"
         ]
       }
     }
@@ -59,7 +63,7 @@
     }
   },
   "newContent": {
-    "verb": "status",
+    "verb": "checkNew",
     "everyHours": 6,
     "whileGameClosed": true,
     "autoExtract": [
