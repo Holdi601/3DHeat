@@ -33,7 +33,7 @@ pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const HEAT_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 const SCENE_CLEAR: [f64; 3] = [0.086, 0.09, 0.102];
 const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 8;
-const BIN_PARAM_BYTES: usize = 96;
+const BIN_PARAM_BYTES: usize = crate::generated::BIN_PARAM_BYTES as usize;
 /// Binned only where rows outnumber texels this much (`BIN_MIN_ROWS_PER_TEXEL`).
 const BIN_MIN_ROWS_PER_TEXEL: f64 = 0.25;
 /// Sprites wider than this many texels splat (`BIN_TYPICAL_MAX`).
@@ -149,12 +149,25 @@ struct HeatSet {
 struct BinGrid {
     sums_view: wgpu::TextureView,
     radii_view: wgpu::TextureView,
+    edge_sums_view: wgpu::TextureView,
+    edge_radii_view: wgpu::TextureView,
     tiles: wgpu::Buffer,
     reach: wgpu::Buffer,
     w: u32,
     h: u32,
-    _sums: wgpu::Texture,
-    _radii: wgpu::Texture,
+    _textures: [wgpu::Texture; 4],
+}
+
+/// The level's occlusion as the splat's uniforms carry it (`BinFrame.occlusion`): rows across its
+/// edges are binned with their depth, and the fold tests each texel.
+#[derive(Clone, Copy)]
+struct BinOcclusion {
+    dim: f32,
+    extra: f32,
+    floor: f32,
+    layers: f32,
+    cut: bool,
+    depth_scale: f32,
 }
 
 /// Stage 0's binning (`GpuHeatBin`): pipelines, buffers, the grid.
@@ -194,6 +207,18 @@ struct BinFrame {
     falloff: f32,
     ramp_flags: u32,
     curve_dirty: bool,
+    occlusion: Option<BinOcclusion>,
+}
+
+/// `slotWordsFor`: position, weight and radius, the team colour, the depth across an edge.
+fn slot_words_for(f: &BinFrame) -> u32 {
+    (if f.team { 3 } else { 2 }) + f.occlusion.is_some() as u32
+}
+
+/// `binCellBytes`: sums, count, sparse slots, and with occlusion the rows across an edge.
+fn bin_cell_bytes(f: &BinFrame) -> u64 {
+    let ch = channels_for(f) as u64;
+    ch * 8 + 4 + BIN_SPARSE as u64 * slot_words_for(f) as u64 * 4 + if f.occlusion.is_some() { ch * 8 + 4 } else { 0 }
 }
 
 /// `listRounds`: each plan entry's list base, and the rounds whose rows fit `capacity` (an entry never split).
@@ -298,6 +323,45 @@ impl Stats {
 }
 
 pub use crate::capture::Captured;
+
+/// A level message made ready on the level thread (`build_level`), for `Renderer::level_ready`.
+pub enum LevelReady {
+    /// The level's mesh with its buffers (None: empty, or past the device's buffer size).
+    Mesh(Option<crate::occlusion::GpuMesh>),
+    /// Its atlas as a texture.
+    Image(crate::occlusion::BuiltImage),
+    /// A new simplification's index sets (None: past the device's buffer size, the old kept).
+    Indices(Option<crate::occlusion::BuiltIndices>),
+    /// Anything else, applied on the render thread as it came (`level_message`): none, world
+    /// tiles (queued and made a few ms a frame), terrain, the map image, drops.
+    Raw(Vec<u8>),
+}
+
+/// The heavy part of a level message, off the render thread: a big theatre's mesh (1.5 GB) was
+/// parsed and its buffers made in one piece there, a present gap of half a second at load.
+pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> anyhow::Result<LevelReady> {
+    let w = |k: usize| -> anyhow::Result<u32> {
+        anyhow::ensure!(b.len() >= k * 4 + 4, "level message head");
+        Ok(u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]))
+    };
+    Ok(match (w(0)?, b.len() >= 8 && w(1)? == 0) {
+        (LEVEL_MESH, true) => {
+            let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
+            LevelReady::Mesh(crate::occlusion::GpuMesh::new(device, &l, "level", false))
+        }
+        (LEVEL_IMAGE, true) => {
+            let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
+            LevelReady::Image(crate::occlusion::build_image(device, queue, false, width, height, mips, &b[20..])?)
+        }
+        (LEVEL_INDICES, _) => {
+            let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
+            anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
+            let words: Vec<u32> = b[16..(4 + ng + ns + ne) * 4].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            LevelReady::Indices(crate::occlusion::build_indices(device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..]))
+        }
+        _ => LevelReady::Raw(b),
+    })
+}
 
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
 
@@ -879,6 +943,37 @@ impl Renderer {
         self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false));
     }
 
+    /// The device and queue the level thread makes a level's buffers and textures with (`build_level`).
+    pub fn level_maker(&self) -> (wgpu::Device, wgpu::Queue) {
+        (self.device.clone(), self.queue.clone())
+    }
+
+    /// A level message `build_level` made ready off this thread: swapped in, nothing made here.
+    pub fn level_ready(&mut self, r: LevelReady) -> anyhow::Result<()> {
+        match r {
+            LevelReady::Mesh(m) => {
+                self.level_token += 1;
+                self.map = None;
+                self.wire_wanted.clear();
+                self.level = m;
+            }
+            LevelReady::Image(img) => {
+                if let Some(m) = self.level.as_mut() {
+                    m.put_image(img);
+                }
+            }
+            LevelReady::Indices(sets) => {
+                // Ground edges built from the old sets are for another level now.
+                self.level_token += 1;
+                if let (Some(m), Some(sets)) = (self.level.as_mut(), sets) {
+                    m.put_indices(sets);
+                }
+            }
+            LevelReady::Raw(b) => self.level_message(&b)?,
+        }
+        Ok(())
+    }
+
     /// One of the page's level messages (`src/render/native/levelMessages.ts`): none, the level's
     /// mesh, its atlas, an image level's picture.
     pub fn level_message(&mut self, b: &[u8]) -> anyhow::Result<()> {
@@ -1330,8 +1425,12 @@ impl Renderer {
                 self.view_planes = p.frame.as_ref().map(|f| crate::occlusion::frustum_planes(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]));
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
                 self.prof.mark(&mut encoder, "scene");
-                self.structure_depth(&mut encoder, p);
-                self.peel_layers(&mut encoder, p);
+                // The structure depth and the peeled layers are for the heat to read (occlusion): a
+                // level drawn with no rows to occlude drew its structures four times more for nothing.
+                if !p.plan.is_empty() || p.world.is_some() {
+                    self.structure_depth(&mut encoder, p);
+                    self.peel_layers(&mut encoder, p);
+                }
                 self.prof.mark(&mut encoder, "structdepth+peel");
                 self.prof.cpu("scene");
                 self.view_planes = None;
@@ -1813,7 +1912,7 @@ impl Renderer {
         let g0 = self.group0(pipe, off);
         let g1 = self.atlas_group(pipe, Some(m));
         m.buffers().set(pass);
-        crate::occlusion::draw_set(pass, pipe, &(g0, g1), set);
+        crate::occlusion::draw_set(pass, pipe, &(g0, g1), set, self.view_planes.as_ref());
     }
 
     /// The see-through structures, faces then edges, after everything solid (`drawLevel` shells).
@@ -2044,8 +2143,7 @@ impl Renderer {
                 pass.set_vertex_buffer(0, l.vertices.slice(..));
                 pass.set_vertex_buffer(1, l.uvs.slice(..));
                 pass.set_vertex_buffer(2, l.tiles.slice(..));
-                pass.set_index_buffer(s.buf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..s.count, 0, 0..1);
+                crate::occlusion::draw_runs(&mut pass, s, self.view_planes.as_ref());
             }
             if let (true, Some(t)) = (self.terrain.any_boxes(p.terrain.as_ref()), &p.terrain) {
                 // Its own group: a group made from one pipeline's automatic layout is not valid with another's.
@@ -2627,10 +2725,25 @@ impl Renderer {
             falloff: p.f(F_FALLOFF).max(0.01),
             ramp_flags: if p.flag(F_USE_CURVE) { FLAG_USE_CURVE } else { 0 } | if p.flag(F_SMOOTH_RAMP) { FLAG_SMOOTH_RAMP } else { 0 },
             curve_dirty: self.curve_dirty,
+            occlusion: None,
         };
+        // The occlusion the splat's uniforms carry (`heat_uniform`): rows across its edges binned with their depth.
+        let dim = if p.flag(F_LEVEL_ON) { p.f(F_OCCLUSION).clamp(0.0, 1.0) } else { 0.0 };
+        let cut = p.flag(F_HIDE_BEHIND_GROUND);
+        let mut f = f;
+        if dim > 0.0 || cut {
+            f.occlusion = Some(BinOcclusion {
+                dim,
+                extra: p.f(F_OCCLUDED_EXTRA),
+                floor: p.f(F_OCCLUSION_FLOOR),
+                layers: self.peel_count(p) as f32,
+                cut,
+                depth_scale: if self.heat_w > 0 { self.width as f32 / self.heat_w as f32 } else { 1.0 },
+            });
+        }
         // `fits`: within one binding and BIN_MAX_BYTES.
         let cells = (f.width + 2 * BIN_APRON) as f64 * (f.height + 2 * BIN_APRON) as f64;
-        let bytes = cells * (channels_for(&f) as f64 * 8.0 + 4.0 + BIN_SPARSE as f64 * if f.team { 3.0 } else { 2.0 } * 4.0) * 1.25;
+        let bytes = cells * bin_cell_bytes(&f) as f64 * 1.25;
         let limits = self.device.limits();
         let cap = (BIN_MAX_BYTES as f64).min(limits.max_storage_buffer_binding_size as f64).min(limits.max_buffer_size as f64);
         let _ = bin;
@@ -2640,12 +2753,12 @@ impl Renderer {
     /// `GpuHeatBin.begin`: grid, parameters, kernel table, list capacities; returns each entry's list base.
     fn bin_begin(&mut self, encoder: &mut wgpu::CommandEncoder, f: &BinFrame, slots: &[u32]) -> Vec<u32> {
         let channels = channels_for(f);
-        let slot_words = if f.team { 3 } else { 2 };
+        let slot_words = slot_words_for(f);
         let gw = f.width + 2 * BIN_APRON;
         let gh = f.height + 2 * BIN_APRON;
         let device = self.device.clone();
         let b = self.bin.as_mut().unwrap();
-        let bin_bytes = gw as u64 * gh as u64 * (channels as u64 * 8 + 4 + BIN_SPARSE as u64 * slot_words as u64 * 4);
+        let bin_bytes = gw as u64 * gh as u64 * bin_cell_bytes(f);
         if b.bins.as_ref().is_none_or(|x| x.size() < bin_bytes) {
             b.bins = Some(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("heat bins"),
@@ -2658,10 +2771,22 @@ impl Renderer {
             let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING;
             let (sums, sums_view) = tex2d(&device, "heat bin sums", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
             let (radii, radii_view) = tex2d(&device, "heat bin radii", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
+            let (edge_sums, edge_sums_view) = tex2d(&device, "heat bin edge sums", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
+            let (edge_radii, edge_radii_view) = tex2d(&device, "heat bin edge radii", gw, gh, wgpu::TextureFormat::Rgba32Float, usage);
             let tile_bytes = ((gw.div_ceil(BIN_TILE) * gh.div_ceil(BIN_TILE) * 4) as u64).max(16);
             let mk =
                 |label: &str| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: tile_bytes, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
-            b.grid = Some(BinGrid { sums_view, radii_view, tiles: mk("heat bin tiles"), reach: mk("heat bin reach"), w: gw, h: gh, _sums: sums, _radii: radii });
+            b.grid = Some(BinGrid {
+                sums_view,
+                radii_view,
+                edge_sums_view,
+                edge_radii_view,
+                tiles: mk("heat bin tiles"),
+                reach: mk("heat bin reach"),
+                w: gw,
+                h: gh,
+                _textures: [sums, radii, edge_sums, edge_radii],
+            });
         }
         let plane = gw * gh * 2;
         let count_at = plane * channels;
@@ -2691,6 +2816,16 @@ impl Renderer {
         for (k, v) in [f.centre, f.edge, f.falloff, f.ramp_flags as f32].iter().enumerate() {
             w[20 + k] = v.to_bits();
         }
+        // The rows across a depth edge: their planes after the sparse slots, then their depths (`begin`).
+        let cells = gw * gh;
+        let edge_at = slot_at + cells * BIN_SPARSE * slot_words;
+        let edge_depth_at = edge_at + plane * channels;
+        let o = f.occlusion;
+        w[24..28].copy_from_slice(&[edge_at, edge_depth_at, o.is_some() as u32, 0]);
+        let occ = o.map(|o| [o.dim, o.extra, o.floor, o.layers, if o.cut { 1.0 } else { 0.0 }, o.depth_scale]).unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        for (k, v) in occ.iter().enumerate() {
+            w[28 + k] = v.to_bits();
+        }
         self.queue.write_buffer(&b.params, 0, bytemuck::cast_slice(&w));
 
         // The list: counters zeroed, each entry room for all its rows, in rounds that fit (`begin`).
@@ -2714,6 +2849,9 @@ impl Renderer {
         }
         self.queue.write_buffer(&b.list, 0, bytemuck::cast_slice(&head));
         encoder.clear_buffer(b.bins.as_ref().unwrap(), 0, Some(slot_at as u64 * 4));
+        if o.is_some() {
+            encoder.clear_buffer(b.bins.as_ref().unwrap(), edge_at as u64 * 4, Some((plane * channels + cells) as u64 * 4));
+        }
 
         let lut_key = format!("{}|{}|{}|{}", f.centre, f.edge, f.falloff, f.ramp_flags);
         if lut_key != b.lut_key || (f.curve_dirty && f.ramp_flags & FLAG_USE_CURVE != 0) {
@@ -2761,6 +2899,8 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 2, resource: grid.tiles.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&grid.sums_view) },
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&grid.radii_view) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&grid.edge_sums_view) },
+                wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&grid.edge_radii_view) },
             ],
         });
         let dilate_g = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2784,6 +2924,8 @@ impl Renderer {
             ],
         });
         let fold_pipe = &b.fold[&format];
+        let depth = &self.depth.as_ref().unwrap().1;
+        let sd = &self.struct_depth.as_ref().unwrap().1;
         let fold_g = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("heat fold"),
             layout: &fold_pipe.get_bind_group_layout(0),
@@ -2796,6 +2938,14 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 7, resource: bins.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&self.curve_view) },
                 wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::TextureView(&grid.edge_sums_view) },
+                wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(&grid.edge_radii_view) },
+                // The scene's depths, as the splat binds them (`heat_group`).
+                wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::TextureView(depth) },
+                wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::TextureView(sd) },
+                wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::TextureView(self.occ.layer(0).unwrap_or(depth)) },
+                wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(self.occ.layer(1).unwrap_or(depth)) },
+                wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(self.occ.layer(2).unwrap_or(depth)) },
             ],
         });
         self.prof.cpu("heat.groups");

@@ -14,6 +14,13 @@ struct BinParams {
   sparse : vec4<u32>,
   // the kernel: centre intensity, edge intensity, falloff, ramp flags
   kern  : vec4<f32>,
+  // rows across a depth edge (the edge class): word of their first channel plane, word of
+  // their depth plane, 1 when binned so; spare
+  edge  : vec4<u32>,
+  // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
+  occ   : vec4<f32>,
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  occ2  : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> bp : BinParams;
@@ -24,6 +31,34 @@ struct BinParams {
 @group(0) @binding(7) var<storage, read> bins : array<u32>;
 @group(0) @binding(8) var curveTex : texture_2d<f32>;
 @group(0) @binding(9) var curveSamp : sampler;
+@group(0) @binding(10) var edgeSums : texture_2d<f32>;
+@group(0) @binding(11) var edgeRadii : texture_2d<f32>;
+@group(0) @binding(12) var sceneDepth : texture_depth_2d;
+@group(0) @binding(13) var structDepth : texture_depth_2d;
+@group(0) @binding(14) var depthLayer0 : texture_depth_2d;
+@group(0) @binding(15) var depthLayer1 : texture_depth_2d;
+@group(0) @binding(16) var depthLayer2 : texture_depth_2d;
+
+// This texel's depths, for the rows across a depth edge (binVisible at one texel).
+var<private> dScene : f32;
+var<private> dStruct : f32;
+var<private> dLayer : vec3<f32>;
+
+// What survives at this texel of a row at depth z: 0 cut, else the dimming (the splat's fsHeat).
+fn texelVisible(z : f32) -> f32 {
+  if (bp.occ2.x > 0.5 && z < dScene && !(z < dStruct)) { return 0.0; }
+  if (bp.occ.x > 0.0 && z < dScene) {
+    var walls = 1.0;
+    let layers = bp.occ.w;
+    if (layers > 0.5 && z < dLayer.x) { walls += 1.0; }
+    if (layers > 1.5 && z < dLayer.y) { walls += 1.0; }
+    if (layers > 2.5 && z < dLayer.z) { walls += 1.0; }
+    var gain = 1.0 - bp.occ.x;
+    if (walls > 1.5) { gain = gain * pow(bp.occ.y, walls - 1.0); }
+    return max(gain, bp.occ.z);
+  }
+  return 1.0;
+}
 
 // The splat's ramp (fsHeat), for the rows a sparse cell keeps.
 fn kernel(d : f32) -> f32 {
@@ -51,12 +86,20 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
   let g = vec2<i32>(pos.xy) + vec2<i32>(apron);
   let reachHere = i32(reach[u32(g.y / 16) * bp.tiles.x + u32(g.x / 16)]);
   if (reachHere == 0) { discard; }
+  if (bp.edge.z != 0u) {
+    let dsz = vec2<i32>(textureDimensions(sceneDepth));
+    let dc = clamp(vec2<i32>(pos.xy * bp.occ2.y), vec2<i32>(0), dsz - vec2<i32>(1));
+    dScene = textureLoad(sceneDepth, dc, 0);
+    dStruct = textureLoad(structDepth, dc, 0);
+    dLayer = vec3<f32>(textureLoad(depthLayer0, dc, 0), textureLoad(depthLayer1, dc, 0), textureLoad(depthLayer2, dc, 0));
+  }
   var acc = vec4<f32>(0.0);
   for (var dy = -reachHere; dy <= reachHere; dy++) {
     for (var dx = -reachHere; dx <= reachHere; dx++) {
       let c = g + vec2<i32>(dx, dy);
-      let r = textureLoad(radii, c, 0).r;
-      if (r == 0.0) { continue; }
+      let rad = textureLoad(radii, c, 0);
+      let r = rad.r;
+      if (r == 0.0 && rad.w == 0.0) { continue; }
       if (r < 0.0) {
         let n = u32(-r);
         for (var k = 0u; k < n; k++) {
@@ -69,15 +112,35 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
           if (d > 1.0) { continue; }
           let v = kernel(d) * wr.x;
           var ab = vec2<f32>(0.0);
-          if (bp.sparse.w > 2u) { ab = unpack2x16float(bins[at + 2u]); }
-          acc += v * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+          if ((bp.grid.w & 4u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+          var seen = 1.0;
+          if (bp.edge.z != 0u) {
+            let z = bins[at + bp.sparse.w - 1u];
+            if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+          }
+          acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
         }
         continue;
       }
+      if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
+      if (rad.w != 0.0) {
+        let er = textureLoad(edgeRadii, c, 0);
+        acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
+      }
+    }
+  }
+  acc = acc * bp.scale.w;
+  if ((bp.grid.w & 4u) != 0u) { return acc; }
+  return vec4<f32>(acc.x, 0.0, 0.0, acc.x * 0.7);
+}
+
+// A dense cell's heat at the texel -(dx, dy) from it: its rows' sums through the averaged
+// kernel of their mean radius r, and their first moment (m.yz).
+fn cellHeat(dx : i32, dy : i32, r : f32, m : vec4<f32>, sum : vec4<f32>) -> vec4<f32> {
       let ax = abs(dx);
       let ay = abs(dy);
       let s = i32(floor(r + 0.5));
-      if (ax > s || ay > s) { continue; }
+      if (ax > s || ay > s) { return vec4<f32>(0.0); }
       let f = min(r / 0.125, 256.999);
       let l0 = u32(f);
       let at = u32(ay * 33 + ax);
@@ -91,15 +154,8 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
       // kernel and the splat of its rows. The texel is at -(dx, dy).
       let jx = mix(lut[J + L0 + at], lut[J + L1 + at], fract(f)) * select(-1.0, 1.0, dx <= 0);
       let jy = mix(lut[J + L0 + ta], lut[J + L1 + ta], fract(f)) * select(-1.0, 1.0, dy <= 0);
-      let m = textureLoad(radii, c, 0);
-      let sum = textureLoad(sums, c, 0);
       let tilt = 12.0 * (m.y * jx + m.z * jy);
-      acc += k * sum + tilt * select(vec4<f32>(1.0, 0.0, 0.0, 0.0), sum / sum.x, sum.x != 0.0 && (bp.grid.w & 4u) != 0u);
-    }
-  }
-  acc = acc * bp.scale.w;
-  if ((bp.grid.w & 4u) != 0u) { return acc; }
-  return vec4<f32>(acc.x, 0.0, 0.0, acc.x * 0.7);
+      return k * sum + tilt * select(vec4<f32>(1.0, 0.0, 0.0, 0.0), sum / sum.x, sum.x != 0.0 && (bp.grid.w & 4u) != 0u);
 }
 
 // Indirect draws for the listed rows, one a plan entry.

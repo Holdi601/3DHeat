@@ -98,6 +98,7 @@ pub const BIN_APRON: u32 = 33;
 pub const BIN_SLOTS: u32 = 256;
 pub const BIN_LIST_HEAD: u32 = 512;
 pub const BIN_LIST_ROWS: u32 = 4194304;
+pub const BIN_PARAM_BYTES: u32 = 144;
 pub const BIN_SPARSE: u32 = 8;
 pub const BIN_TILE: u32 = 16;
 pub const BIN_FLAG_RADIUS: u32 = 1;

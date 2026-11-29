@@ -22,10 +22,13 @@
  * - Under perspective each row's radius differs. A cell keeps the weighted mean
  *   radius of its rows; rows in one cell are at nearly one depth, so this is
  *   the splat's radius except where near and far rows share a texel.
- * - Occlusion is tested at the row's centre rather than per fragment. A sprite
- *   straddling a wall's edge is then all in front or all behind instead of
- *   partly; at the radii binning takes (`BIN_RMAX` texels at most) that is a
- *   sliver along depth edges.
+ * - Occlusion is tested at the row's centre where its whole footprint agrees
+ *   (the centre and 8 points on its rim). A row across a depth edge - a wall's
+ *   outline, a hill's, the ground in front of it seen from low down - is binned
+ *   with its depth in a class of its own, and the fold tests that depth against
+ *   each texel's, as the splat's fragments do (a dense cell at its nearest row's
+ *   depth). These were splatted from the list: on 17 real matches over their
+ *   level that was 6.7M of 6.8M rows and 50-140 ms a frame.
  * - Rows larger than `BIN_RMAX` texels, and rows across a depth edge, go to a
  *   list and are splatted exactly (`listHeatWgsl`). The list has room for every
  *   row of the plan (`listRounds`), in rounds where they would not all fit.
@@ -134,8 +137,18 @@ struct BinParams {
   sparse : vec4<u32>,
   // the kernel: centre intensity, edge intensity, falloff, ramp flags
   kern  : vec4<f32>,
+  // rows across a depth edge (the edge class): word of their first channel plane, word of
+  // their depth plane, 1 when binned so; spare
+  edge  : vec4<u32>,
+  // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
+  occ   : vec4<f32>,
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  occ2  : vec4<f32>,
 };
 `;
+
+/** Bytes of `BinParams`. */
+export const BIN_PARAM_BYTES = 144;
 
 const VS_HEAD = '@vertex\nfn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {\n  var out : VsOut;\n  let sprite = vid / 3u;\n  let corner = vid % 3u;';
 
@@ -214,10 +227,10 @@ var<workgroup> wgBase : array<u32, 256>;
 
 // Where channel k of a cell's sums starts: weight, its x and y offsets, the
 // radius, |weight|, then the three colour sums.
-fn binAt(k : u32, cell : u32) -> u32 {
+fn binAt(k : u32, cell : u32, edge : u32) -> u32 {
   var p = k;
   if (k == 3u) { p = bp.chan.y; } else if (k == 4u) { p = bp.chan.z; } else if (k >= 5u) { p = bp.chan.w + k - 5u; }
-  return p * bp.chan.x + cell * 2u;
+  return select(0u, bp.edge.x, edge != 0u) + p * bp.chan.x + cell * 2u;
 }
 
 @compute @workgroup_size(256)
@@ -249,6 +262,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var win = vec2<f32>(0.0);
   var vis = 0.0;
   var occludeAt = 0.0;
+  var edge = 0u;
   if (ok) {
     let near = u.depthCfg.y;
     let far = u.depthCfg.z;
@@ -290,7 +304,11 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
         if (binVisible(win + vec2<f32>(cos(a), sin(a)) * pixRadius * 0.98, occludeAt) != vis) { straddles = true; break; }
       }
     }
-    if (big || straddles) {
+    if (straddles && !big && bp.edge.z != 0u) {
+      // Binned with its depth instead (the edge class): the fold tests that against each
+      // texel's, as the splat's fragments do. Its centre may be hidden and its rim not.
+      edge = 1u;
+    } else if (big || straddles) {
       // Splatted exactly from the list.
       let slot = u.filterModes.w;
       let at = atomicAdd(&list[slot], 1u);
@@ -305,7 +323,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
         pixRadius = ${BIN_RMAX.toFixed(1)};
       }
     }
-    if (vis <= 0.0) { ok = false; }
+    if (edge == 0u && vis <= 0.0) { ok = false; }
   }
 
   var cell = 0u;
@@ -315,7 +333,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     if (g.x < 0.0 || g.y < 0.0 || g.x >= f32(bp.grid.x) || g.y >= f32(bp.grid.y)) {
       ok = false;
     } else {
-      w = w * visible * vis;
+      w = w * visible * select(vis, 1.0, edge != 0u);
       cell = u32(g.y) * bp.grid.x + u32(g.x);
     }
   }
@@ -348,11 +366,13 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // cell's rows, and its amounts into the slot's sums.
   var at = 0u;
   var rank = 0u;
+  // The gathering key: the cell and whether its rows are across a depth edge.
+  let mine = cell * 2u + edge;
   if (small) {
-    at = binHash(cell) % WG_ROWS;
+    at = binHash(mine) % WG_ROWS;
     loop {
-      let r = atomicCompareExchangeWeak(&wgKey[at], WG_EMPTY, cell);
-      if (r.exchanged || r.old_value == cell) { break; }
+      let r = atomicCompareExchangeWeak(&wgKey[at], WG_EMPTY, mine);
+      if (r.exchanged || r.old_value == mine) { break; }
       if (r.old_value != WG_EMPTY) { at = (at + 1u) % WG_ROWS; }
     }
     rank = atomicAdd(&wgCount[at], 1u);
@@ -362,8 +382,8 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // One invocation a gathered cell: its count and sums into the grid.
   let key = atomicLoad(&wgKey[li]);
   if (key != WG_EMPTY) {
-    wgBase[li] = atomicAdd(&bins[bp.sparse.x + key], atomicLoad(&wgCount[li]));
-    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, key), atomicLoad(&wgSum[k * WG_ROWS + li])); }
+    wgBase[li] = atomicAdd(&bins[bp.sparse.x + (key >> 1u)], atomicLoad(&wgCount[li]));
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, key >> 1u, key & 1u), atomicLoad(&wgSum[k * WG_ROWS + li])); }
   }
   workgroupBarrier();
   var nth = WG_EMPTY;
@@ -371,8 +391,10 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     nth = wgBase[at] + rank;
   } else if (ok) {
     nth = atomicAdd(&bins[bp.sparse.x + cell], 1u);
-    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell), q[k]); }
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell, edge), q[k]); }
   }
+  // A cell's rows across an edge are tested at the depth of the nearest of them.
+  if (ok && edge != 0u) { atomicMax(&bins[bp.edge.y + cell], bitcast<u32>(max(occludeAt, 0.0))); }
   // The first rows of a cell exactly: where in it, how heavy, how wide, what colour.
   // Position to a 256th of a texel, weight and radius as halves, and with team
   // colours the colour: two words a slot, three.
@@ -383,7 +405,9 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     atomicStore(&bins[slot], u32(f.x * 256.0) | (u32(f.y * 256.0) << 8u) | (light << 16u));
     // A half tops out at 65504; a heavier row (a value weight) is held there.
     atomicStore(&bins[slot + 1u], pack2x16float(vec2<f32>(clamp(w, -65000.0, 65000.0), pixRadius)));
-    if (bp.sparse.w > 2u) { atomicStore(&bins[slot + 2u], pack2x16float(out.teamAB.xy)); }
+    if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { atomicStore(&bins[slot + 2u], pack2x16float(out.teamAB.xy)); }
+    // Its own depth where it is across an edge, 0 where its centre decided.
+    if (bp.edge.z != 0u) { atomicStore(&bins[slot + bp.sparse.w - 1u], select(0u, bitcast<u32>(max(occludeAt, 1e-30)), edge != 0u)); }
   }
 }
 `;
@@ -408,6 +432,8 @@ ${PARAMS_WGSL}
 @group(0) @binding(2) var<storage, read_write> tiles : array<u32>;
 @group(0) @binding(3) var sums : texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var radii : texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var edgeSums : texture_storage_2d<rgba32float, write>;
+@group(0) @binding(7) var edgeRadii : texture_storage_2d<rgba32float, write>;
 
 var<workgroup> reach : atomic<u32>;
 
@@ -428,11 +454,33 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
     let cell = g.y * bp.grid.x + g.x;
     let plane = bp.chan.x;
     let count = bins[bp.sparse.x + cell];
+    let dense = count > bp.sparse.z;
     let w = wide(cell * 2u) / bp.scale.x;
     var a = abs(w);
     if ((bp.grid.w & ${BIN_ABS}u) != 0u) { a = wide(bp.chan.z * plane + cell * 2u) / bp.scale.x; }
     var r = 0.0;
     var sum = vec4<f32>(w, 0.0, 0.0, 0.0);
+    // The rows across a depth edge, a dense cell's: their own sums, radius and depth.
+    var eSum = vec4<f32>(0.0);
+    var eRad = vec4<f32>(0.0);
+    if (dense && bp.edge.z != 0u) {
+      let e = bp.edge.x;
+      let ew = wide(e + cell * 2u) / bp.scale.x;
+      var ea = abs(ew);
+      if ((bp.grid.w & ${BIN_ABS}u) != 0u) { ea = wide(e + bp.chan.z * plane + cell * 2u) / bp.scale.x; }
+      if (ea > 0.0) {
+        var er = bp.scale.z;
+        if ((bp.grid.w & ${BIN_RADIUS}u) != 0u) { er = (wide(e + bp.chan.y * plane + cell * 2u) / bp.scale.y) / ea; }
+        er = clamp(er, 1e-3, ${BIN_RMAX.toFixed(1)});
+        eSum = vec4<f32>(ew, 0.0, 0.0, 0.0);
+        if ((bp.grid.w & ${BIN_TEAM}u) != 0u) {
+          let t = e + bp.chan.w * plane + cell * 2u;
+          eSum = vec4<f32>(ew, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
+        }
+        eRad = vec4<f32>(er, wide(e + plane + cell * 2u) / bp.scale.x, wide(e + plane * 2u + cell * 2u) / bp.scale.x, bitcast<f32>(bins[bp.edge.y + cell]));
+        atomicMax(&reach, u32(floor(er + 0.5)));
+      }
+    }
     if (count > 0u && count <= bp.sparse.z) {
       // Folded from its rows: marked by their count, negative.
       r = -f32(count);
@@ -453,7 +501,10 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
       atomicMax(&reach, u32(floor(r + 0.5)));
     }
     textureStore(sums, vec2<i32>(g.xy), sum);
-    textureStore(radii, vec2<i32>(g.xy), vec4<f32>(r, wide(plane + cell * 2u) / bp.scale.x, wide(plane * 2u + cell * 2u) / bp.scale.x, 0.0));
+    // .w: 1 where the cell has rows across a depth edge in the edge textures.
+    textureStore(radii, vec2<i32>(g.xy), vec4<f32>(r, wide(plane + cell * 2u) / bp.scale.x, wide(plane * 2u + cell * 2u) / bp.scale.x, select(0.0, 1.0, eRad.x > 0.0)));
+    textureStore(edgeSums, vec2<i32>(g.xy), eSum);
+    textureStore(edgeRadii, vec2<i32>(g.xy), eRad);
   }
   workgroupBarrier();
   if (li == 0u) { tiles[wg.y * bp.tiles.x + wg.x] = atomicLoad(&reach); }
@@ -545,6 +596,34 @@ ${PARAMS_WGSL}
 @group(0) @binding(7) var<storage, read> bins : array<u32>;
 @group(0) @binding(8) var curveTex : texture_2d<f32>;
 @group(0) @binding(9) var curveSamp : sampler;
+@group(0) @binding(10) var edgeSums : texture_2d<f32>;
+@group(0) @binding(11) var edgeRadii : texture_2d<f32>;
+@group(0) @binding(12) var sceneDepth : texture_depth_2d;
+@group(0) @binding(13) var structDepth : texture_depth_2d;
+@group(0) @binding(14) var depthLayer0 : texture_depth_2d;
+@group(0) @binding(15) var depthLayer1 : texture_depth_2d;
+@group(0) @binding(16) var depthLayer2 : texture_depth_2d;
+
+// This texel's depths, for the rows across a depth edge (binVisible at one texel).
+var<private> dScene : f32;
+var<private> dStruct : f32;
+var<private> dLayer : vec3<f32>;
+
+// What survives at this texel of a row at depth z: 0 cut, else the dimming (the splat's fsHeat).
+fn texelVisible(z : f32) -> f32 {
+  if (bp.occ2.x > 0.5 && z < dScene && !(z < dStruct)) { return 0.0; }
+  if (bp.occ.x > 0.0 && z < dScene) {
+    var walls = 1.0;
+    let layers = bp.occ.w;
+    if (layers > 0.5 && z < dLayer.x) { walls += 1.0; }
+    if (layers > 1.5 && z < dLayer.y) { walls += 1.0; }
+    if (layers > 2.5 && z < dLayer.z) { walls += 1.0; }
+    var gain = 1.0 - bp.occ.x;
+    if (walls > 1.5) { gain = gain * pow(bp.occ.y, walls - 1.0); }
+    return max(gain, bp.occ.z);
+  }
+  return 1.0;
+}
 
 // The splat's ramp (fsHeat), for the rows a sparse cell keeps.
 fn kernel(d : f32) -> f32 {
@@ -572,12 +651,20 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
   let g = vec2<i32>(pos.xy) + vec2<i32>(apron);
   let reachHere = i32(reach[u32(g.y / ${TILE}) * bp.tiles.x + u32(g.x / ${TILE})]);
   if (reachHere == 0) { discard; }
+  if (bp.edge.z != 0u) {
+    let dsz = vec2<i32>(textureDimensions(sceneDepth));
+    let dc = clamp(vec2<i32>(pos.xy * bp.occ2.y), vec2<i32>(0), dsz - vec2<i32>(1));
+    dScene = textureLoad(sceneDepth, dc, 0);
+    dStruct = textureLoad(structDepth, dc, 0);
+    dLayer = vec3<f32>(textureLoad(depthLayer0, dc, 0), textureLoad(depthLayer1, dc, 0), textureLoad(depthLayer2, dc, 0));
+  }
   var acc = vec4<f32>(0.0);
   for (var dy = -reachHere; dy <= reachHere; dy++) {
     for (var dx = -reachHere; dx <= reachHere; dx++) {
       let c = g + vec2<i32>(dx, dy);
-      let r = textureLoad(radii, c, 0).r;
-      if (r == 0.0) { continue; }
+      let rad = textureLoad(radii, c, 0);
+      let r = rad.r;
+      if (r == 0.0 && rad.w == 0.0) { continue; }
       if (r < 0.0) {
         let n = u32(-r);
         for (var k = 0u; k < n; k++) {
@@ -590,15 +677,35 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
           if (d > 1.0) { continue; }
           let v = kernel(d) * wr.x;
           var ab = vec2<f32>(0.0);
-          if (bp.sparse.w > 2u) { ab = unpack2x16float(bins[at + 2u]); }
-          acc += v * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+          if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+          var seen = 1.0;
+          if (bp.edge.z != 0u) {
+            let z = bins[at + bp.sparse.w - 1u];
+            if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+          }
+          acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
         }
         continue;
       }
+      if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
+      if (rad.w != 0.0) {
+        let er = textureLoad(edgeRadii, c, 0);
+        acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
+      }
+    }
+  }
+  acc = acc * bp.scale.w;
+  if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { return acc; }
+  return vec4<f32>(acc.x, 0.0, 0.0, acc.x * ${TEAM_LIGHTNESS});
+}
+
+// A dense cell's heat at the texel -(dx, dy) from it: its rows' sums through the averaged
+// kernel of their mean radius r, and their first moment (m.yz).
+fn cellHeat(dx : i32, dy : i32, r : f32, m : vec4<f32>, sum : vec4<f32>) -> vec4<f32> {
       let ax = abs(dx);
       let ay = abs(dy);
       let s = i32(floor(r + 0.5));
-      if (ax > s || ay > s) { continue; }
+      if (ax > s || ay > s) { return vec4<f32>(0.0); }
       let f = min(r / ${LUT_STEP}, ${(LUT_LEVELS - 1.001).toFixed(3)});
       let l0 = u32(f);
       let at = u32(ay * ${LUT_SIDE} + ax);
@@ -612,15 +719,8 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
       // kernel and the splat of its rows. The texel is at -(dx, dy).
       let jx = mix(lut[J + L0 + at], lut[J + L1 + at], fract(f)) * select(-1.0, 1.0, dx <= 0);
       let jy = mix(lut[J + L0 + ta], lut[J + L1 + ta], fract(f)) * select(-1.0, 1.0, dy <= 0);
-      let m = textureLoad(radii, c, 0);
-      let sum = textureLoad(sums, c, 0);
       let tilt = 12.0 * (m.y * jx + m.z * jy);
-      acc += k * sum + tilt * select(vec4<f32>(1.0, 0.0, 0.0, 0.0), sum / sum.x, sum.x != 0.0 && (bp.grid.w & ${BIN_TEAM}u) != 0u);
-    }
-  }
-  acc = acc * bp.scale.w;
-  if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { return acc; }
-  return vec4<f32>(acc.x, 0.0, 0.0, acc.x * ${TEAM_LIGHTNESS});
+      return k * sum + tilt * select(vec4<f32>(1.0, 0.0, 0.0, 0.0), sum / sum.x, sum.x != 0.0 && (bp.grid.w & ${BIN_TEAM}u) != 0u);
 }
 
 // Indirect draws for the listed rows, one a plan entry.
@@ -663,6 +763,23 @@ export interface BinFrame {
   falloff: number;
   rampFlags: number;
   curveDirty: boolean;
+  /**
+   * The level's occlusion, as the splat's uniforms carry it, or null with none:
+   * rows across a depth edge are then binned with their depth (`binEdgeBytes`)
+   * and the fold tests each texel, where they were splatted from the list.
+   */
+  occlusion: { dim: number; extra: number; floor: number; layers: number; cut: boolean; depthScale: number } | null;
+}
+
+/** Words a sparse slot takes: position, weight and radius, the team colour, the depth across an edge. */
+export function slotWordsFor(f: { team: boolean; occlusion: unknown }): number {
+  return (f.team ? 3 : 2) + (f.occlusion ? 1 : 0);
+}
+
+/** Bytes a cell of the grid takes (`GpuHeatBin.fits`): sums, count, sparse slots, and with occlusion the rows across an edge. */
+export function binCellBytes(f: { perspective: boolean; signed: boolean; team: boolean; occlusion: unknown }): number {
+  const ch = channelsFor(f);
+  return ch * 8 + 4 + BIN_SPARSE * slotWordsFor(f) * 4 + (f.occlusion ? ch * 8 + 4 : 0);
 }
 
 /** Whether the splat path's ramp flags are among `flags`; for `BinFrame.rampFlags`. */
@@ -702,6 +819,11 @@ export class GpuHeatBin {
   private reach: GPUBuffer | null = null;
   private sums: GPUTexture | null = null;
   private radii: GPUTexture | null = null;
+  private edgeSums: GPUTexture | null = null;
+  private edgeRadii: GPUTexture | null = null;
+  /** The scene's depths the fold tests rows across an edge against (`setDepth`), and a name for them. */
+  private depth: GPUTextureView[] = [];
+  private depthKey = '';
   private gridW = 0;
   private gridH = 0;
   private gridId = 0;
@@ -710,10 +832,10 @@ export class GpuHeatBin {
    * heat's level moves in powers of two with the sprites' size, and making a
    * grid on the frame a level changes was an allocation on the frame path.
    */
-  private readonly grids = new Map<string, { sums: GPUTexture; radii: GPUTexture; tiles: GPUBuffer; reach: GPUBuffer; id: number }>();
+  private readonly grids = new Map<string, { sums: GPUTexture; radii: GPUTexture; edgeSums: GPUTexture; edgeRadii: GPUTexture; tiles: GPUBuffer; reach: GPUBuffer; id: number }>();
   private nextGrid = 0;
   private lutKey = '';
-  private readonly paramScratch = new ArrayBuffer(96);
+  private readonly paramScratch = new ArrayBuffer(BIN_PARAM_BYTES);
   private readonly head = new Uint32Array(LIST_HEAD);
   /** Bytes held, for the memory readout. */
   bytes = 0;
@@ -724,7 +846,7 @@ export class GpuHeatBin {
     private readonly sampler: GPUSampler,
   ) {
     const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
-    this.params = device.createBuffer({ label: 'heat bin params', size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.params = device.createBuffer({ label: 'heat bin params', size: BIN_PARAM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.lutParams = device.createBuffer({ label: 'heat bin kernel params', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.lut = device.createBuffer({ label: 'heat bin kernel', size: LUT_LEVELS * LUT_SIDE * LUT_SIDE * 8, usage });
     this.list = device.createBuffer({ label: 'heat bin list', size: (LIST_HEAD + BIN_LIST_ROWS) * 4, usage: usage | GPUBufferUsage.COPY_SRC });
@@ -787,7 +909,7 @@ export class GpuHeatBin {
    */
   fits(f: BinFrame): boolean {
     const cells = (f.width + 2 * BIN_APRON) * (f.height + 2 * BIN_APRON);
-    const bytes = cells * (channelsFor(f) * 8 + 4 + BIN_SPARSE * (f.team ? 3 : 2) * 4) * 1.25;
+    const bytes = cells * binCellBytes(f) * 1.25;
     return bytes <= Math.min(BIN_MAX_BYTES, this.device.limits.maxStorageBufferBindingSize, this.device.limits.maxBufferSize);
   }
 
@@ -800,10 +922,10 @@ export class GpuHeatBin {
   }
 
   /** Grid buffers for a target of `w`×`h` texels and `channels` 64-bit sums a cell. */
-  private ensure(w: number, h: number, channels: number, slotWords: number): void {
+  private ensure(w: number, h: number, cellBytes: number): void {
     const gw = w + 2 * BIN_APRON;
     const gh = h + 2 * BIN_APRON;
-    const binBytes = gw * gh * (channels * 8 + 4 + BIN_SPARSE * slotWords * 4);
+    const binBytes = gw * gh * cellBytes;
     if (!this.bins || this.bins.size < binBytes) {
       this.bins?.destroy();
       // Grown only, with room: a change of mode or level should not reallocate each time.
@@ -821,6 +943,8 @@ export class GpuHeatBin {
         grid = {
           sums: this.device.createTexture({ label: 'heat bin sums', size: [gw, gh], format: 'rgba32float', usage }),
           radii: this.device.createTexture({ label: 'heat bin radii', size: [gw, gh], format: 'rgba32float', usage }),
+          edgeSums: this.device.createTexture({ label: 'heat bin edge sums', size: [gw, gh], format: 'rgba32float', usage }),
+          edgeRadii: this.device.createTexture({ label: 'heat bin edge radii', size: [gw, gh], format: 'rgba32float', usage }),
           tiles: this.device.createBuffer({ label: 'heat bin tiles', size: tileBytes, usage: GPUBufferUsage.STORAGE }),
           reach: this.device.createBuffer({ label: 'heat bin reach', size: tileBytes, usage: GPUBufferUsage.STORAGE }),
           id: ++this.nextGrid,
@@ -829,19 +953,18 @@ export class GpuHeatBin {
       this.grids.set(key, grid);
       while (this.grids.size > 2) {
         const [oldest, g] = this.grids.entries().next().value!;
-        g.sums.destroy();
-        g.radii.destroy();
+        for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
         g.tiles.destroy();
         g.reach.destroy();
         this.grids.delete(oldest);
       }
-      ({ sums: this.sums, radii: this.radii, tiles: this.tiles, reach: this.reach, id: this.gridId } = grid);
+      ({ sums: this.sums, radii: this.radii, edgeSums: this.edgeSums, edgeRadii: this.edgeRadii, tiles: this.tiles, reach: this.reach, id: this.gridId } = grid);
       this.gridW = gw;
       this.gridH = gh;
     }
     this.generation = `${this.binsId}:${this.gridId}:${this.listId}`;
     let gridBytes = 0;
-    for (const g of this.grids.values()) gridBytes += g.sums.width * g.sums.height * 32 + g.tiles.size * 2;
+    for (const g of this.grids.values()) gridBytes += g.sums.width * g.sums.height * 64 + g.tiles.size * 2;
     this.bytes = this.lut.size + this.list.size + this.args.size + this.bins.size + gridBytes;
   }
 
@@ -852,8 +975,8 @@ export class GpuHeatBin {
    */
   begin(encoder: GPUCommandEncoder, f: BinFrame, slots: number[]): number[] {
     const channels = channelsFor(f);
-    const slotWords = f.team ? 3 : 2;
-    this.ensure(f.width, f.height, channels, slotWords);
+    const slotWords = slotWordsFor(f);
+    this.ensure(f.width, f.height, binCellBytes(f));
     const gw = this.gridW;
     const gh = this.gridH;
     const plane = gw * gh * 2;
@@ -871,6 +994,14 @@ export class GpuHeatBin {
     u32.set([Math.ceil(gw / TILE), Math.ceil(gh / TILE), f.width, f.height], 12);
     u32.set([countAt, slotAt, BIN_SPARSE, slotWords], 16);
     f32.set([f.centre, f.edge, f.falloff, f.rampFlags], 20);
+    // The rows across a depth edge: their planes after the sparse slots, then their depths.
+    const cells = gw * gh;
+    const edgeAt = slotAt + cells * BIN_SPARSE * slotWords;
+    const edgeDepthAt = edgeAt + plane * channels;
+    const o = f.occlusion;
+    u32.set([edgeAt, edgeDepthAt, o ? 1 : 0, 0], 24);
+    f32.set([o?.dim ?? 0, o?.extra ?? 0, o?.floor ?? 0, o?.layers ?? 0], 28);
+    f32.set([o?.cut ? 1 : 0, o?.depthScale ?? 1, 0, 0], 32);
     this.device.queue.writeBuffer(this.params, 0, this.paramScratch);
 
     // The list: counters zeroed, each entry room for all its rows, in rounds that fit.
@@ -892,6 +1023,7 @@ export class GpuHeatBin {
     this.device.queue.writeBuffer(this.list, 0, this.head);
     // The sums and the counts; a slot is read only below its cell's count.
     encoder.clearBuffer(this.bins!, 0, slotAt * 4);
+    if (o) encoder.clearBuffer(this.bins!, edgeAt * 4, (plane * channels + cells) * 4);
 
     const lutKey = `${f.centre}|${f.edge}|${f.falloff}|${f.rampFlags}`;
     if (lutKey !== this.lutKey || (f.curveDirty && f.rampFlags & FLAG_USE_CURVE)) {
@@ -923,7 +1055,7 @@ export class GpuHeatBin {
     ];
   }
 
-  private readonly groupCache = new Map<string, { resolve: GPUBindGroup; dilate: GPUBindGroup; fold: Map<GPUTextureFormat, GPUBindGroup>; args: GPUBindGroup }>();
+  private readonly groupCache = new Map<string, { resolve: GPUBindGroup; dilate: GPUBindGroup; fold: Map<string, GPUBindGroup>; args: GPUBindGroup }>();
 
   private groups(format: GPUTextureFormat) {
     const key = this.generation;
@@ -941,6 +1073,8 @@ export class GpuHeatBin {
             { binding: 2, resource: { buffer: this.tiles! } },
             { binding: 3, resource: this.sums!.createView() },
             { binding: 4, resource: this.radii!.createView() },
+            { binding: 6, resource: this.edgeSums!.createView() },
+            { binding: 7, resource: this.edgeRadii!.createView() },
           ],
         }),
         dilate: d.createBindGroup({
@@ -962,8 +1096,10 @@ export class GpuHeatBin {
       };
       this.groupCache.set(key, g);
     }
-    let fold = g.fold.get(format);
+    const foldKey = `${format}|${this.depthKey}`;
+    let fold = g.fold.get(foldKey);
     if (!fold) {
+      while (g.fold.size >= 8) g.fold.delete(g.fold.keys().next().value!);
       fold = this.device.createBindGroup({
         layout: this.foldPipelines.get(format)!.getBindGroupLayout(0),
         entries: [
@@ -975,11 +1111,24 @@ export class GpuHeatBin {
           { binding: 7, resource: { buffer: this.bins! } },
           { binding: 8, resource: this.curveView },
           { binding: 9, resource: this.sampler },
+          { binding: 10, resource: this.edgeSums!.createView() },
+          { binding: 11, resource: this.edgeRadii!.createView() },
+          ...this.depth.map((view, i) => ({ binding: 12 + i, resource: view })),
         ],
       });
-      g.fold.set(format, fold);
+      g.fold.set(foldKey, fold);
     }
     return { ...g, fold };
+  }
+
+  /**
+   * The scene's depths for the fold: the scene, the structures, the three peeled
+   * layers (each falling back to the scene's, as the splat binds them), named by
+   * `key` (changes when any is made again).
+   */
+  setDepth(views: GPUTextureView[], key: string): void {
+    this.depth = views;
+    this.depthKey = key;
   }
 
   /** After a round's bin dispatches: the list's draws for it. */
@@ -1044,14 +1193,13 @@ export class GpuHeatBin {
     this.bins?.destroy();
     this.bins = null;
     for (const g of this.grids.values()) {
-      g.sums.destroy();
-      g.radii.destroy();
+      for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
       g.tiles.destroy();
       g.reach.destroy();
     }
     this.grids.clear();
     this.groupCache.clear();
-    this.sums = this.radii = null;
+    this.sums = this.radii = this.edgeSums = this.edgeRadii = null;
     this.tiles = this.reach = null;
     this.gridW = this.gridH = 0;
     this.binsId++;
@@ -1061,8 +1209,7 @@ export class GpuHeatBin {
   dispose(): void {
     for (const b of [this.params, this.lutParams, this.lut, this.list, this.args, this.bins]) b?.destroy();
     for (const g of this.grids.values()) {
-      g.sums.destroy();
-      g.radii.destroy();
+      for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
       g.tiles.destroy();
       g.reach.destroy();
     }

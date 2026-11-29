@@ -49,7 +49,7 @@ async function open() {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') console.log(m.type(), m.text().slice(0, 300));
   });
-  await page.goto(`http://127.0.0.1:5273/?backend=${backend}&gpuprof`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+  await page.goto(`http://127.0.0.1:${arg('port', 5273)}/?backend=${backend}&gpuprof`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 60_000 });
   await page.waitForTimeout(3000);
   return { browser, page };
@@ -203,6 +203,11 @@ const CASES = [
   { name: 'heat, behind a wall', setup: { wall: true } },
   { name: 'team colours, behind a wall', setup: { wall: true, mode: 'heat-teams' } },
   { name: 'heat, behind a wall, radius 30', setup: { wall: true, heat: { radius: 30 } } },
+  // Rows across a depth edge (the ground in front of them seen from low down, a wall's outline):
+  // binned with their depth and tested per texel by the fold, where they were splatted.
+  { name: 'heat, over the ground from low down', setup: { ground: true, low: true, heat: { hideBehindGround: true } } },
+  { name: 'team colours, over the ground from low down', setup: { ground: true, low: true, mode: 'heat-teams', heat: { hideBehindGround: true } } },
+  { name: 'heat, behind a wall, from low down', setup: { wall: true, low: true } },
   { name: 'heat, fixed window', setup: { window: 'fixed' } },
   { name: 'heat, lifetime fade', setup: { window: 'lifetime' } },
 ];
@@ -234,6 +239,26 @@ async function runParity() {
         st.patchTimeline({ mode: 'play', window: setup.window, windowSeconds: (hi - lo) * 0.2, fadeOut: 0.5, defaultLifetime: 2 });
         st.seek(lo + (hi - lo) * 0.5);
       }
+      if (setup.ground) {
+        // A hilly ground just under the rows (16 x 16 quads), not a structure: rows behind its rises are cut.
+        const b = st.dataset.bounds;
+        const n = 16;
+        const v = [];
+        const idx = [];
+        const hy = (i, j) => b.minY - 5 + Math.sin(i * 0.9) * Math.cos(j * 0.7) * (b.maxY - b.minY + 50) * 0.3;
+        for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) v.push(b.minX + ((b.maxX - b.minX) * i) / n, hy(i, j), b.minZ + ((b.maxZ - b.minZ) * j) / n, 0, 1, 0);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const a = j * (n + 1) + i;
+          idx.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+        }
+        st.setLevel({
+          kind: 'model', name: 'ground', vertices: new Float32Array(v), indices: new Uint32Array(idx), structureIndices: new Uint32Array(0),
+          triangles: idx.length / 3, structureTriangles: 0, sourceTriangles: idx.length / 3, partNames: ['ground'], partClasses: ['ground'], partReasons: ['probe'],
+          bounds: { minX: b.minX, minY: b.minY - 400, minZ: b.minZ, maxX: b.maxX, maxY: b.maxY + 400, maxZ: b.maxZ },
+          opacity: 1, desaturate: 1, brightness: 0.9, wireframe: false, structureOpacity: 0.25, showStructureWire: false,
+        });
+        await new Promise((r) => setTimeout(r, 1500));
+      }
       if (setup.wall) {
         // Two walls crossing in the middle of the data, structures: what is behind them dims.
         const b = st.dataset.bounds;
@@ -255,9 +280,10 @@ async function runParity() {
         });
         await new Promise((r) => setTimeout(r, 1500));
       }
-      if (setup.camera || setup.wall) {
+      if (setup.camera || setup.wall || setup.ground) {
         eng.frameDataset(true);
       }
+      if (setup.low) eng.camera.setOrientationDegrees(30, -8);
       const field = async (mode) => {
         eng.renderer.heatBinMode = mode;
         for (let i = 0; i < 6; i++) {
@@ -278,11 +304,12 @@ async function runParity() {
       st.patchCamera(base.camera);
       st.setMode(base.mode);
       st.patchTimeline({ mode: base.timeline.mode, window: base.timeline.window, windowSeconds: base.timeline.windowSeconds, fadeOut: base.timeline.fadeOut });
-      if (setup.wall) {
+      if (setup.wall || setup.ground) {
         st.setLevel(null);
         await new Promise((r) => setTimeout(r, 500));
       }
-      if (setup.camera || setup.wall) eng.frameDataset(true);
+      if (setup.low) eng.camera.setOrientationDegrees(30, -40);
+      if (setup.camera || setup.wall || setup.ground) eng.frameDataset(true);
       return { splat, bin, counts };
     }, c.setup);
     const { w, h } = r.splat;

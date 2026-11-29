@@ -3694,7 +3694,20 @@ export class WebgpuRenderer implements Renderer {
       falloff: Math.max(0.01, params.heat.falloff),
       rampFlags: rampFlags(params.heat.useCurve, params.heat.smoothRamp),
       curveDirty: params.curveLutDirty,
+      occlusion: null,
     };
+    // The occlusion the splat's uniforms carry (writeHeatUniform): rows across its edges are binned with their depth.
+    const dim = params.level ? Math.max(0, Math.min(1, params.heat.occlusion)) : 0;
+    const cut = params.heat.hideBehindGround && this.structDepthView !== null;
+    if (dim > 0 || cut) {
+      frame.occlusion = { dim, extra: params.heat.occludedExtra, floor: params.heat.occlusionFloor, layers: this.activeLayers(params), cut, depthScale: this.heatWidth > 0 ? this.width / this.heatWidth : 1 };
+    }
+    // Bound always (the fold's layout has them), each falling back to the scene's as the splat's.
+    const depth = this.mustDepthView();
+    bin.setDepth(
+      [depth, this.structDepthView ?? depth, this.peelViews[0] ?? depth, this.peelViews[1] ?? depth, this.peelViews[2] ?? depth],
+      `${this.depthGeneration}:${this.peelViews.length}:${this.structDepthView ? 1 : 0}`,
+    );
     return bin.fits(frame) ? frame : null;
   }
 

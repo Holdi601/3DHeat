@@ -311,6 +311,13 @@ struct BinParams {
   sparse : vec4<u32>,
   // the kernel: centre intensity, edge intensity, falloff, ramp flags
   kern  : vec4<f32>,
+  // rows across a depth edge (the edge class): word of their first channel plane, word of
+  // their depth plane, 1 when binned so; spare
+  edge  : vec4<u32>,
+  // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
+  occ   : vec4<f32>,
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  occ2  : vec4<f32>,
 };
 
 @group(0) @binding(17) var<uniform> bp : BinParams;
@@ -378,10 +385,10 @@ var<workgroup> wgBase : array<u32, 256>;
 
 // Where channel k of a cell's sums starts: weight, its x and y offsets, the
 // radius, |weight|, then the three colour sums.
-fn binAt(k : u32, cell : u32) -> u32 {
+fn binAt(k : u32, cell : u32, edge : u32) -> u32 {
   var p = k;
   if (k == 3u) { p = bp.chan.y; } else if (k == 4u) { p = bp.chan.z; } else if (k >= 5u) { p = bp.chan.w + k - 5u; }
-  return p * bp.chan.x + cell * 2u;
+  return select(0u, bp.edge.x, edge != 0u) + p * bp.chan.x + cell * 2u;
 }
 
 @compute @workgroup_size(256)
@@ -565,6 +572,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var win = vec2<f32>(0.0);
   var vis = 0.0;
   var occludeAt = 0.0;
+  var edge = 0u;
   if (ok) {
     let near = u.depthCfg.y;
     let far = u.depthCfg.z;
@@ -606,7 +614,11 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
         if (binVisible(win + vec2<f32>(cos(a), sin(a)) * pixRadius * 0.98, occludeAt) != vis) { straddles = true; break; }
       }
     }
-    if (big || straddles) {
+    if (straddles && !big && bp.edge.z != 0u) {
+      // Binned with its depth instead (the edge class): the fold tests that against each
+      // texel's, as the splat's fragments do. Its centre may be hidden and its rim not.
+      edge = 1u;
+    } else if (big || straddles) {
       // Splatted exactly from the list.
       let slot = u.filterModes.w;
       let at = atomicAdd(&list[slot], 1u);
@@ -621,7 +633,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
         pixRadius = 32.0;
       }
     }
-    if (vis <= 0.0) { ok = false; }
+    if (edge == 0u && vis <= 0.0) { ok = false; }
   }
 
   var cell = 0u;
@@ -631,7 +643,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     if (g.x < 0.0 || g.y < 0.0 || g.x >= f32(bp.grid.x) || g.y >= f32(bp.grid.y)) {
       ok = false;
     } else {
-      w = w * visible * vis;
+      w = w * visible * select(vis, 1.0, edge != 0u);
       cell = u32(g.y) * bp.grid.x + u32(g.x);
     }
   }
@@ -664,11 +676,13 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // cell's rows, and its amounts into the slot's sums.
   var at = 0u;
   var rank = 0u;
+  // The gathering key: the cell and whether its rows are across a depth edge.
+  let mine = cell * 2u + edge;
   if (small) {
-    at = binHash(cell) % WG_ROWS;
+    at = binHash(mine) % WG_ROWS;
     loop {
-      let r = atomicCompareExchangeWeak(&wgKey[at], WG_EMPTY, cell);
-      if (r.exchanged || r.old_value == cell) { break; }
+      let r = atomicCompareExchangeWeak(&wgKey[at], WG_EMPTY, mine);
+      if (r.exchanged || r.old_value == mine) { break; }
       if (r.old_value != WG_EMPTY) { at = (at + 1u) % WG_ROWS; }
     }
     rank = atomicAdd(&wgCount[at], 1u);
@@ -678,8 +692,8 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // One invocation a gathered cell: its count and sums into the grid.
   let key = atomicLoad(&wgKey[li]);
   if (key != WG_EMPTY) {
-    wgBase[li] = atomicAdd(&bins[bp.sparse.x + key], atomicLoad(&wgCount[li]));
-    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, key), atomicLoad(&wgSum[k * WG_ROWS + li])); }
+    wgBase[li] = atomicAdd(&bins[bp.sparse.x + (key >> 1u)], atomicLoad(&wgCount[li]));
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, key >> 1u, key & 1u), atomicLoad(&wgSum[k * WG_ROWS + li])); }
   }
   workgroupBarrier();
   var nth = WG_EMPTY;
@@ -687,8 +701,10 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     nth = wgBase[at] + rank;
   } else if (ok) {
     nth = atomicAdd(&bins[bp.sparse.x + cell], 1u);
-    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell), q[k]); }
+    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell, edge), q[k]); }
   }
+  // A cell's rows across an edge are tested at the depth of the nearest of them.
+  if (ok && edge != 0u) { atomicMax(&bins[bp.edge.y + cell], bitcast<u32>(max(occludeAt, 0.0))); }
   // The first rows of a cell exactly: where in it, how heavy, how wide, what colour.
   // Position to a 256th of a texel, weight and radius as halves, and with team
   // colours the colour: two words a slot, three.
@@ -699,6 +715,8 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     atomicStore(&bins[slot], u32(f.x * 256.0) | (u32(f.y * 256.0) << 8u) | (light << 16u));
     // A half tops out at 65504; a heavier row (a value weight) is held there.
     atomicStore(&bins[slot + 1u], pack2x16float(vec2<f32>(clamp(w, -65000.0, 65000.0), pixRadius)));
-    if (bp.sparse.w > 2u) { atomicStore(&bins[slot + 2u], pack2x16float(out.teamAB.xy)); }
+    if ((bp.grid.w & 4u) != 0u) { atomicStore(&bins[slot + 2u], pack2x16float(out.teamAB.xy)); }
+    // Its own depth where it is across an edge, 0 where its centre decided.
+    if (bp.edge.z != 0u) { atomicStore(&bins[slot + bp.sparse.w - 1u], select(0u, bitcast<u32>(max(occludeAt, 1e-30)), edge != 0u)); }
   }
 }

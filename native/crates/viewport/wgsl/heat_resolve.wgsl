@@ -14,6 +14,13 @@ struct BinParams {
   sparse : vec4<u32>,
   // the kernel: centre intensity, edge intensity, falloff, ramp flags
   kern  : vec4<f32>,
+  // rows across a depth edge (the edge class): word of their first channel plane, word of
+  // their depth plane, 1 when binned so; spare
+  edge  : vec4<u32>,
+  // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
+  occ   : vec4<f32>,
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  occ2  : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> bp : BinParams;
@@ -21,6 +28,8 @@ struct BinParams {
 @group(0) @binding(2) var<storage, read_write> tiles : array<u32>;
 @group(0) @binding(3) var sums : texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var radii : texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var edgeSums : texture_storage_2d<rgba32float, write>;
+@group(0) @binding(7) var edgeRadii : texture_storage_2d<rgba32float, write>;
 
 var<workgroup> reach : atomic<u32>;
 
@@ -41,11 +50,33 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
     let cell = g.y * bp.grid.x + g.x;
     let plane = bp.chan.x;
     let count = bins[bp.sparse.x + cell];
+    let dense = count > bp.sparse.z;
     let w = wide(cell * 2u) / bp.scale.x;
     var a = abs(w);
     if ((bp.grid.w & 2u) != 0u) { a = wide(bp.chan.z * plane + cell * 2u) / bp.scale.x; }
     var r = 0.0;
     var sum = vec4<f32>(w, 0.0, 0.0, 0.0);
+    // The rows across a depth edge, a dense cell's: their own sums, radius and depth.
+    var eSum = vec4<f32>(0.0);
+    var eRad = vec4<f32>(0.0);
+    if (dense && bp.edge.z != 0u) {
+      let e = bp.edge.x;
+      let ew = wide(e + cell * 2u) / bp.scale.x;
+      var ea = abs(ew);
+      if ((bp.grid.w & 2u) != 0u) { ea = wide(e + bp.chan.z * plane + cell * 2u) / bp.scale.x; }
+      if (ea > 0.0) {
+        var er = bp.scale.z;
+        if ((bp.grid.w & 1u) != 0u) { er = (wide(e + bp.chan.y * plane + cell * 2u) / bp.scale.y) / ea; }
+        er = clamp(er, 1e-3, 32.0);
+        eSum = vec4<f32>(ew, 0.0, 0.0, 0.0);
+        if ((bp.grid.w & 4u) != 0u) {
+          let t = e + bp.chan.w * plane + cell * 2u;
+          eSum = vec4<f32>(ew, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
+        }
+        eRad = vec4<f32>(er, wide(e + plane + cell * 2u) / bp.scale.x, wide(e + plane * 2u + cell * 2u) / bp.scale.x, bitcast<f32>(bins[bp.edge.y + cell]));
+        atomicMax(&reach, u32(floor(er + 0.5)));
+      }
+    }
     if (count > 0u && count <= bp.sparse.z) {
       // Folded from its rows: marked by their count, negative.
       r = -f32(count);
@@ -66,7 +97,10 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
       atomicMax(&reach, u32(floor(r + 0.5)));
     }
     textureStore(sums, vec2<i32>(g.xy), sum);
-    textureStore(radii, vec2<i32>(g.xy), vec4<f32>(r, wide(plane + cell * 2u) / bp.scale.x, wide(plane * 2u + cell * 2u) / bp.scale.x, 0.0));
+    // .w: 1 where the cell has rows across a depth edge in the edge textures.
+    textureStore(radii, vec2<i32>(g.xy), vec4<f32>(r, wide(plane + cell * 2u) / bp.scale.x, wide(plane * 2u + cell * 2u) / bp.scale.x, select(0.0, 1.0, eRad.x > 0.0)));
+    textureStore(edgeSums, vec2<i32>(g.xy), eSum);
+    textureStore(edgeRadii, vec2<i32>(g.xy), eRad);
   }
   workgroupBarrier();
   if (li == 0u) { tiles[wg.y * bp.tiles.x + wg.x] = atomicLoad(&reach); }

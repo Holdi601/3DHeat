@@ -127,6 +127,109 @@ pub fn buffer_fits(device: &wgpu::Device, bytes: u64) -> bool {
 pub struct Indices {
     pub buf: wgpu::Buffer,
     pub count: u32,
+    /// A big set's triangles by where they lie (`cells_of`), each cell's run in the buffer and its
+    /// box, so a frame draws the runs in view (`draw_runs`); empty: drawn whole.
+    pub cells: Vec<Cell>,
+}
+
+/// One cell of a big index set: its run of indices and the box of its triangles.
+#[derive(Clone, Copy, Debug)]
+pub struct Cell {
+    pub start: u32,
+    pub count: u32,
+    pub bounds: [f32; 6],
+}
+
+/// Triangles past which a set is put in cells (`cells_of`).
+pub const CELL_MIN_TRIANGLES: usize = 1 << 18;
+
+/// A big set's triangles sorted into a grid over the ground (x, z) by their middles, about 16k a
+/// cell: the indices in that order (each cell's triangles together, in the order they had), and
+/// the cells. Small sets come back as they are with no cells. A 10M-triangle theatre was drawn
+/// whole in every pass whatever the camera saw; the frame now draws the cells in view, and the
+/// triangles of one cell lie together in memory.
+pub fn cells_of(vertices: &[f32], idx: &[u32]) -> (Vec<u32>, Vec<Cell>) {
+    use rayon::prelude::*;
+    let tris = idx.len() / 3;
+    let n = vertices.len() / 6;
+    if tris < CELL_MIN_TRIANGLES || idx.iter().any(|&i| i as usize >= n) {
+        return (idx.to_vec(), Vec::new());
+    }
+    let at = |i: u32| (vertices[i as usize * 6], vertices[i as usize * 6 + 2]);
+    let mid = |t: usize| {
+        let (a, b, c) = (at(idx[t * 3]), at(idx[t * 3 + 1]), at(idx[t * 3 + 2]));
+        ((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0)
+    };
+    let (x0, x1, z0, z1) = (0..tris).into_par_iter().map(|t| {
+        let (x, z) = mid(t);
+        (x, x, z, z)
+    }).reduce(|| (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1), a.2.min(b.2), a.3.max(b.3)));
+    let side = ((tris as f64 / 16384.0).sqrt().ceil() as usize).clamp(2, 128);
+    let (sx, sz) = ((x1 - x0).max(1e-6) / side as f32, (z1 - z0).max(1e-6) / side as f32);
+    let cell_of: Vec<u32> = (0..tris)
+        .into_par_iter()
+        .map(|t| {
+            let (x, z) = mid(t);
+            let cx = (((x - x0) / sx) as usize).min(side - 1);
+            let cz = (((z - z0) / sz) as usize).min(side - 1);
+            // Rows of cells in a snake, so cells next to each other in the buffer are neighbours.
+            let cx = if cz % 2 == 1 { side - 1 - cx } else { cx };
+            (cz * side + cx) as u32
+        })
+        .collect();
+    let k = side * side;
+    let mut start = vec![0u32; k + 1];
+    for &c in &cell_of {
+        start[c as usize + 1] += 1;
+    }
+    for c in 0..k {
+        start[c + 1] += start[c];
+    }
+    let mut next = start.clone();
+    let mut out = vec![0u32; tris * 3];
+    let mut bounds = vec![[f32::INFINITY, f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY]; k];
+    for t in 0..tris {
+        let c = cell_of[t] as usize;
+        let o = next[c] as usize * 3;
+        next[c] += 1;
+        let b = &mut bounds[c];
+        for j in 0..3 {
+            let v = idx[t * 3 + j];
+            out[o + j] = v;
+            let p = &vertices[v as usize * 6..v as usize * 6 + 3];
+            for a in 0..3 {
+                b[a] = b[a].min(p[a]);
+                b[a + 3] = b[a + 3].max(p[a]);
+            }
+        }
+    }
+    let cells = (0..k).filter(|&c| start[c + 1] > start[c]).map(|c| Cell { start: start[c] * 3, count: (start[c + 1] - start[c]) * 3, bounds: bounds[c] }).collect();
+    (out, cells)
+}
+
+/// The runs of `set` to draw for a frustum (`frustum_planes`): the cells in view, neighbours in the
+/// buffer joined into one draw; the whole set with no planes or no cells.
+pub fn runs(set: &Indices, planes: Option<&[f32; 20]>) -> Vec<std::ops::Range<u32>> {
+    let Some(pl) = planes.filter(|_| !set.cells.is_empty()) else { return vec![0..set.count] };
+    let mut out: Vec<std::ops::Range<u32>> = Vec::new();
+    for c in &set.cells {
+        if box_outside_frustum(pl, &c.bounds) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(r) if r.end == c.start => r.end = c.start + c.count,
+            _ => out.push(c.start..c.start + c.count),
+        }
+    }
+    out
+}
+
+/// Draws `set`'s runs in view with the pass's pipeline and groups as they are set.
+pub fn draw_runs(pass: &mut wgpu::RenderPass<'_>, set: &Indices, planes: Option<&[f32; 20]>) {
+    pass.set_index_buffer(set.buf.slice(..), wgpu::IndexFormat::Uint32);
+    for r in runs(set, planes) {
+        pass.draw_indexed(r, 0, 0..1);
+    }
 }
 
 /// A model level's mesh, or a world tile's, on the GPU (`GpuMesh` in the web renderer).
@@ -201,11 +304,18 @@ impl GpuMesh {
                 None,
             ),
         };
-        let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32 });
-        let ground = set("ground indices", &l.indices);
-        let structure = set("structure indices", &l.structure);
+        let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
+        // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`).
+        let celled = |what: &str, idx: &[u32]| {
+            (!idx.is_empty()).then(|| {
+                let (sorted, cells) = cells_of(&l.vertices[..n * 6], idx);
+                Indices { buf: vb(what, bytemuck::cast_slice(&sorted), wgpu::BufferUsages::INDEX), count: sorted.len() as u32, cells }
+            })
+        };
+        let ground = celled("ground indices", &l.indices);
+        let structure = celled("structure indices", &l.structure);
         let edges = set("structure edges", &l.edges);
-        let water = set("water indices", &l.water);
+        let water = celled("water indices", &l.water);
         let bytes = vertices.size()
             + colours.size()
             + uvs.size()
@@ -236,12 +346,77 @@ impl GpuMesh {
     /// Its texture from `mips` levels of RGBA, each half the one before (`LEVEL_IMAGE`). Refused
     /// past the device's texture size or when the bytes are short.
     pub fn set_image(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, mips: u32, pixels: &[u8]) -> anyhow::Result<()> {
+        let img = build_image(device, queue, self.tile, width, height, mips, pixels)?;
+        self.put_image(img);
+        Ok(())
+    }
+
+    /// An image made by `build_image` (off the render thread) as its texture.
+    pub fn put_image(&mut self, img: BuiltImage) {
+        if let Some((_, old)) = self.texture.replace((img.texture, img.view)).map(|(t, _)| ((), t)) {
+            self.bytes -= self.texture_bytes.min(self.bytes);
+            old.destroy();
+        }
+        self.texture_bytes = img.bytes;
+        self.bytes += img.bytes;
+    }
+
+    /// Index sets made by `build_indices` (off the render thread) in place of the old (`set_indices`).
+    pub fn put_indices(&mut self, sets: BuiltIndices) {
+        let size = |s: &Option<Indices>| s.as_ref().map_or(0, |s| s.buf.size());
+        let was = size(&self.ground) + size(&self.structure) + size(&self.edges) + size(&self.ground_wire);
+        self.ground = sets.ground;
+        self.structure = sets.structure;
+        self.edges = sets.edges;
+        self.ground_wire = None;
+        self.wire_asked = false;
+        self.ground_cpu = sets.ground_cpu;
+        let now = size(&self.ground) + size(&self.structure) + size(&self.edges);
+        self.bytes = self.bytes.saturating_sub(was) + now;
+    }
+}
+
+/// A texture made from `mips` levels of RGBA (`LEVEL_IMAGE`), apart from the mesh it goes on.
+pub struct BuiltImage {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    bytes: u64,
+}
+
+/// A level's new index sets (`LEVEL_INDICES`), apart from the mesh they go on.
+pub struct BuiltIndices {
+    ground: Option<Indices>,
+    structure: Option<Indices>,
+    edges: Option<Indices>,
+    ground_cpu: Option<std::sync::Arc<Vec<u32>>>,
+}
+
+/// `build_indices`: None past the device's buffer size (the old sets are kept).
+pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32]) -> Option<BuiltIndices> {
+    use wgpu::util::DeviceExt;
+    if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
+        crate::note("viewport: level indices past the device's buffer size, kept the old ones");
+        return None;
+    }
+    let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }), count: idx.len() as u32, cells: Vec::new() });
+    Some(BuiltIndices {
+        ground: set("level ground indices", ground),
+        structure: set("level structure indices", structure),
+        edges: set("level structure edges", edges),
+        ground_cpu: (!ground.is_empty()).then(|| std::sync::Arc::new(ground.to_vec())),
+    })
+}
+
+/// A texture from `mips` levels of RGBA, each half the one before. Refused past the device's
+/// texture size or when the bytes are short.
+pub fn build_image(device: &wgpu::Device, queue: &wgpu::Queue, tile: bool, width: u32, height: u32, mips: u32, pixels: &[u8]) -> anyhow::Result<BuiltImage> {
+    {
         let limit = device.limits().max_texture_dimension_2d;
         anyhow::ensure!(width >= 1 && height >= 1 && width <= limit && height <= limit, "image {width} x {height} past the device's {limit}");
         let full = 32 - width.max(height).leading_zeros();
         let mips = mips.clamp(1, full);
         let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(if self.tile { "tile image" } else { "level atlas" }),
+            label: Some(if tile { "tile image" } else { "level atlas" }),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             mip_level_count: mips,
             sample_count: 1,
@@ -266,35 +441,19 @@ impl GpuMesh {
             h = (h / 2).max(1);
         }
         let view = tex.create_view(&Default::default());
-        if let Some((_, old)) = self.texture.replace((tex, view)).map(|(t, _)| ((), t)) {
-            self.bytes -= self.texture_bytes.min(self.bytes);
-            old.destroy();
-        }
-        self.texture_bytes = at as u64;
-        self.bytes += at as u64;
-        Ok(())
+        Ok(BuiltImage { texture: tex, view, bytes: at as u64 })
     }
+}
+
+impl GpuMesh {
 
     /// A new simplification's index sets in place of the old (`settleLevelIndices`): ground,
     /// structures, edges; the vertices, water and texture kept, the ground's own edges built again
     /// when next asked for.
     pub fn set_indices(&mut self, device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32]) {
-        use wgpu::util::DeviceExt;
-        if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
-            crate::note("viewport: level indices past the device's buffer size, kept the old ones");
-            return;
+        if let Some(sets) = build_indices(device, ground, structure, edges) {
+            self.put_indices(sets);
         }
-        let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }), count: idx.len() as u32 });
-        let size = |s: &Option<Indices>| s.as_ref().map_or(0, |s| s.buf.size());
-        let was = size(&self.ground) + size(&self.structure) + size(&self.edges) + size(&self.ground_wire);
-        self.ground = set("level ground indices", ground);
-        self.structure = set("level structure indices", structure);
-        self.edges = set("level structure edges", edges);
-        self.ground_wire = None;
-        self.wire_asked = false;
-        self.ground_cpu = (!ground.is_empty()).then(|| std::sync::Arc::new(ground.to_vec()));
-        let now = size(&self.ground) + size(&self.structure) + size(&self.edges);
-        self.bytes = self.bytes.saturating_sub(was) + now;
     }
 
     /// The ground's edges, built (`edge_list`) off the render thread.
@@ -306,7 +465,7 @@ impl GpuMesh {
         }
         let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("ground edges"), contents: bytemuck::cast_slice(edges), usage: wgpu::BufferUsages::INDEX });
         self.bytes += buf.size();
-        self.ground_wire = Some(Indices { buf, count: edges.len() as u32 });
+        self.ground_wire = Some(Indices { buf, count: edges.len() as u32, cells: Vec::new() });
     }
 
     pub fn buffers(&self) -> LevelBuffers<'_> {
@@ -510,12 +669,11 @@ impl LevelBuffers<'_> {
 }
 
 /// Indexed draws of one index set with a pipeline and its two bind groups.
-pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, groups: &(wgpu::BindGroup, wgpu::BindGroup), set: &Indices) {
+pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, groups: &(wgpu::BindGroup, wgpu::BindGroup), set: &Indices, planes: Option<&[f32; 20]>) {
     pass.set_pipeline(pipe);
     pass.set_bind_group(0, &groups.0, &[]);
     pass.set_bind_group(1, &groups.1, &[]);
-    pass.set_index_buffer(set.buf.slice(..), wgpu::IndexFormat::Uint32);
-    pass.draw_indexed(0..set.count, 0, 0..1);
+    draw_runs(pass, set, planes);
 }
 
 #[cfg(test)]
@@ -542,6 +700,42 @@ mod tests {
         assert!(l.colours.is_none());
         assert!(LevelMesh::parse(&b[..b.len() - 4]).is_none());
         assert!(LevelMesh::parse(&[]).is_none());
+    }
+
+    #[test]
+    fn big_sets_in_cells_every_triangle_kept() {
+        // A 600 x 600 grid of quads: 720k triangles, past the cell threshold.
+        let n = 601usize;
+        let mut v = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                v.extend_from_slice(&[i as f32, (i * j % 7) as f32, j as f32, 0.0, 1.0, 0.0]);
+            }
+        }
+        let mut idx = Vec::new();
+        for j in 0..n - 1 {
+            for i in 0..n - 1 {
+                let a = (j * n + i) as u32;
+                idx.extend_from_slice(&[a, a + 1, a + n as u32 + 1, a, a + n as u32 + 1, a + n as u32]);
+            }
+        }
+        let (sorted, cells) = cells_of(&v, &idx);
+        assert!(cells.len() > 16);
+        assert_eq!(cells.iter().map(|c| c.count).sum::<u32>() as usize, idx.len());
+        let tri = |s: &[u32], t: usize| { let mut a = [s[t * 3], s[t * 3 + 1], s[t * 3 + 2]]; a.sort(); a };
+        let mut a: Vec<_> = (0..idx.len() / 3).map(|t| tri(&idx, t)).collect();
+        let mut b: Vec<_> = (0..sorted.len() / 3).map(|t| tri(&sorted, t)).collect();
+        a.sort();
+        b.sort();
+        assert_eq!(a, b);
+        for c in &cells {
+            for &i in &sorted[c.start as usize..(c.start + c.count) as usize] {
+                let p = &v[i as usize * 6..i as usize * 6 + 3];
+                assert!((0..3).all(|k| p[k] >= c.bounds[k] && p[k] <= c.bounds[k + 3]));
+            }
+        }
+        // No planes: one run, the whole set. A small set: no cells.
+        assert!(cells_of(&v, &idx[..300]).1.is_empty());
     }
 
     #[test]

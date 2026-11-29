@@ -50,8 +50,11 @@ pub enum Msg {
     /// The heat modes' per-row data the core built over every row of its dataset
     /// (`viewport_core_rows`): packed into the chunks' buffers off the render thread.
     CoreRows { kind: u32, gen: u32, ds: Arc<Dataset>, rows: Arc<heat3d_core::rowmodes::CoreRows>, line_box: [f32; 6] },
-    /// A part of one of the page's level messages (`loader::Parts`, then `Renderer::level_message`).
+    /// A part of one of the page's level messages, for the level thread (`loader::Parts`, then
+    /// `renderer::build_level`; `Renderer::level_ready` swaps it in).
     Level(Vec<u8>),
+    /// Internal: a level message the level thread made ready.
+    LevelReady(Box<crate::renderer::LevelReady>),
     /// A mesh's ground edges, built off the render thread: mesh id, level token, edges.
     GroundWire(u32, u64, Vec<u32>),
     /// The picture once the page's packet `after` (its sequence number; 0: the next frame) is drawn.
@@ -271,19 +274,20 @@ struct Data {
     /// Chunks and filter columns the page sends in parts (`loader::Parts`).
     chunk_parts: loader::Parts,
     column_parts: loader::Parts,
-    level_parts: loader::Parts,
     /// The rows' GPU budget, read by the chunk uploader as it goes (`Msg::Budget`).
     budget: Arc<AtomicU64>,
 }
 
 fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::SurfaceConfiguration, rx: Receiver<Msg>, tx: Sender<Msg>, snap: Arc<Mutex<Snapshot>>) {
     let fifo = config.present_mode == wgpu::PresentMode::Fifo;
-    let mut data = Data { generation: Arc::new(AtomicU64::new(0)), core: None, fetching: Arc::new(AtomicBool::new(false)), page_gen: 0, chunk_parts: Default::default(), column_parts: Default::default(), level_parts: Default::default(), budget: Arc::new(AtomicU64::new(u64::MAX)) };
+    let mut data = Data { generation: Arc::new(AtomicU64::new(0)), core: None, fetching: Arc::new(AtomicBool::new(false)), page_gen: 0, chunk_parts: Default::default(), column_parts: Default::default(), budget: Arc::new(AtomicU64::new(u64::MAX)) };
     // A full-page view covers the stage (`Msg::Hide`): nothing drawn or presented. The packets
     // meanwhile are kept from the last one with a frame on (`held`; the earlier ones' tables taken
     // as they are let go) and drawn once it shows again; a read-back asked meanwhile is drawn for
     // offscreen.
     let mut hidden = false;
+    // The level thread (`Msg::Level`), started with the first level message.
+    let mut level_thread: Option<std::sync::mpsc::Sender<Vec<u8>>> = None;
     let mut held: Vec<Packet> = Vec::new();
     let mut dirty = true;
     // While the page sends frames, a present every display refresh (Fifo paces it): a refresh no
@@ -508,16 +512,42 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         dirty = true;
                     }
                 }
-                Msg::Level(part) => match data.level_parts.take(&part) {
-                    Ok(None) => {}
-                    Ok(Some(b)) => {
-                        if let Err(e) = r.level_message(&b) {
-                            crate::note(&format!("viewport: level: {e:#}"));
+                Msg::Level(part) => {
+                    // Put together, parsed and made into buffers on the level thread, in order.
+                    let maker = level_thread.get_or_insert_with(|| {
+                        let (ltx, lrx) = std::sync::mpsc::channel::<Vec<u8>>();
+                        let (device, queue) = r.level_maker();
+                        let back = tx.clone();
+                        let spawned = std::thread::Builder::new().name("viewport level".into()).spawn(move || {
+                            let mut parts = loader::Parts::default();
+                            for part in lrx {
+                                match parts.take(&part) {
+                                    Ok(None) => {}
+                                    Ok(Some(b)) => match crate::renderer::build_level(&device, &queue, b) {
+                                        Ok(ready) => {
+                                            if back.send(Msg::LevelReady(Box::new(ready))).is_err() {
+                                                break;
+                                            }
+                                        }
+                                        Err(e) => crate::note(&format!("viewport: level: {e:#}")),
+                                    },
+                                    Err(e) => crate::note(&format!("viewport: level: {e:#}")),
+                                }
+                            }
+                        });
+                        if let Err(e) = spawned {
+                            crate::note(&format!("viewport: level thread: {e}"));
                         }
-                        dirty = true;
+                        ltx
+                    });
+                    let _ = maker.send(part);
+                }
+                Msg::LevelReady(ready) => {
+                    if let Err(e) = r.level_ready(*ready) {
+                        crate::note(&format!("viewport: level: {e:#}"));
                     }
-                    Err(e) => crate::note(&format!("viewport: level: {e:#}")),
-                },
+                    dirty = true;
+                }
                 Msg::GroundWire(id, token, edges) => {
                     r.set_ground_wire(id, token, &edges);
                     dirty = true;
