@@ -740,7 +740,8 @@ pub fn mesh_pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, dep
 /// slice, no distance cut, no texture with cut-outs - which a shader that may discard keeps the
 /// card from testing depth early.
 pub fn plain_mesh_wgsl() -> String {
-    let mut s = W_MESH.to_string();
+    // As checked out: a Windows checkout may have CRLF line ends.
+    let mut s = W_MESH.replace("\r\n", "\n");
     for line in ["  if (cullsAway(in.world)) { discard; }\n", "    if (sampled.a < 0.5) { discard; }\n", "  if (fade <= 0.0) { discard; }\n"] {
         assert_eq!(s.matches(line).count(), 1, "mesh.wgsl: {line}");
         s = s.replacen(line, "", 1);
