@@ -33,7 +33,14 @@ model packs). A check that needs a missing piece is left out, and the match says
 - `wt.lead`: a first round hits a far, crossing target that needed a large lead.
   - Realistic battles only (arcade shows a lead marker).
   - It is judged against everyone's first-round hits.
-- `wt.pen`: a kinetic round got through more steel armour than its own penetration table allows at that range.
+- `wt.leadAir`: an aircraft's first burst hits a far aircraft crossing its line of fire, where the burst needed a
+  large lead (3D). Realistic and simulator battles only; judged against every pilot's first hits.
+- `wt.leadNaval`: the same for a ship's first salvo at a far, moving ship. The ships' own fire control helps
+  legitimately, so it counts little alone.
+- `wt.pen`: a round got through more steel armour than it can.
+  - Kinetic rounds: against their own penetration table at that range.
+  - Shaped charges (HEAT, HEAT-FS, guided missiles): against their jet's penetration, which is the same at any range
+    (read from the user's install into `levels/warthunder/wt-heat.json`, local only; without it they are skipped).
   - The armour is the struck plate's line-of-sight thickness.
   - It uses only rounds the converter names by their kill.
 - `wt.reach`: a hit from farther than the shell flies.
@@ -49,6 +56,14 @@ model packs). A check that needs a missing piece is left out, and the match says
 - `acmi.g`: an aircraft holding more g than any pilot can.
 - `acmi.speed`: an aircraft faster or climbing faster than anything in the game.
 - `acmi.jump`: an aircraft placed far away between two samples.
+- `acmi.unseen` (DCS, information): a missile fired at an aircraft that nothing on the shooter's side could see.
+  - Its target is the enemy aircraft the missile ended nearest (a hit or a near miss).
+  - Known, and not counted: within 12 km (eyes), inside the shooter's own radar (its range from the catalogue,
+    160 km where the catalogue gives none, 70 degrees either side of the nose), in reach of the target's own radar
+    while the shooter has a radar warner, or in range of any radar of the shooter's side (AWACS 400 km, other
+    aircraft by datalink, ground and ship radars; a unit the catalogue does not know counts as having one).
+  - It counts as a rate against all pilots: servers that show enemies on the map, call-outs and missiles fired
+    blind explain it too.
 
 A missile's life time is not checked: the sims keep missiles flying after it.
 
@@ -73,14 +88,29 @@ A missile's life time is not checked: the sims keep missiles flying after it.
   - shots heard up to 1.5 km and engines up to 150 m;
   - in arcade battles, the game's markers on every enemy a team-mate sees.
 - **Dota 2**: the fog of war as above, and team-mates' pings.
+- **DCS World**: eyes to 12 km, the aircraft's radar and radar warner, and every radar of its side (see
+  `acmi.unseen`).
 - **Other games**: no line of sight is read, so the information checks stay quiet there.
 
 ## Limits
 
 - War Thunder replays keep only rounds that hit, so accuracy is not known.
 - Scouting and spotting marks are not in the replays.
-- The penetration check judges only rolled and cast steel. It leaves out composite armour, reactive armour, screens
-  and HEAT.
+- The penetration check judges only rolled and cast steel. It leaves out composite armour, reactive armour and
+  screens.
 - Positions in Siege replays are rounded and jitter, so the speed and teleport checks are off there.
 - The % is not checked against known cheaters: there is no labelled list. Tests on clean replays give the false alarms
   only.
+
+## Not built (and why)
+
+- **War Thunder, buildings as walls**: the levels have the buildings, but houses can be knocked down and the replay
+  does not say which. A house used as a wall could call an enemy hidden who was in plain view through the rubble, so
+  sight uses the ground only (a hidden enemy is hidden for certain).
+- **VALORANT, line of sight**: there is no VALORANT map geometry to read (no extractor exists), and the match data
+  has only a few samples a second.
+- **Rainbow Six Siege, line of sight**: the levels exist, but walls, floors and hatches are destroyed during a round
+  and the replay does not record it, and drones and cameras (which show enemies legitimately) are not in it either.
+  "Knew too much" would be unfair there, so Siege keeps the aim and statistics checks.
+- **DCS, own sensors in detail**: what a radar or pod really saw (locks, terrain masking, notching) is not in the
+  recordings; `acmi.unseen` only asks whether anything could have seen the target at all.

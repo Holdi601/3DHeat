@@ -95,3 +95,19 @@ describe('detector on made-up matches', () => {
     expect(r.blocks.map((b) => b.id)).not.toContain('damage');
   });
 });
+
+describe('evidence across matches', () => {
+  it('help in every match of a player adds up beyond one match', () => {
+    const matches = [11, 12, 13, 14, 15, 16, 17, 18].map((seed) => synthMatch({ seed, seconds: 60 }));
+    const clean = matches.map((m) => analyseMatch(m));
+    const one = scoreAll([...clean, onlyPlayer(analyseMatch(inject(matches[0], 0, 'snap', 3)), 0)]).players.find((p) => p.key.endsWith('#help'))!;
+    // The same person in four matches (the made-up matches name their players per match).
+    const same = (r: ReturnType<typeof onlyPlayer>, k: number) => ({ ...r, match: `helped ${k}`, players: r.players.map((p, i) => (i === 0 ? { ...p, key: 'same#help' } : p)) });
+    const helped = matches.slice(0, 4).map((m, k) => same(onlyPlayer(analyseMatch(inject(m, 0, 'snap', 3 + k)), 0), k));
+    const all = scoreAll([...clean, ...helped]).players.find((p) => p.key.endsWith('#help'))!;
+    expect(all.matches.length).toBe(4);
+    expect(all.llr).toBeGreaterThanOrEqual(one.llr);
+    const s = Object.values(all.signals).find((x) => x.matchesWith === 4);
+    expect(s).toBeTruthy();
+  });
+});

@@ -43,7 +43,7 @@ let page;
 const errors = [];
 try {
   await ready;
-  browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=d3d11'] });
+  browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2'] });
   page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

@@ -16,6 +16,8 @@
  * - `acmi.g`: an aircraft pulling more than any airframe or pilot can, for two seconds.
  * - `acmi.speed`: an aircraft faster or climbing faster than any can.
  * - `acmi.jump`: a unit placed far from where it was, faster than anything flies (a teleport).
+ * - `acmi.unseen` (information): a missile at an aircraft that nothing of the shooter's side could see - too far for
+ *   eyes, outside their own radar, out of every friendly radar's range (AWACS, datalinked fighters, ground radars).
  *
  * A server's recording comes from the server's own state, and the sims work
  * missiles out there, so a moment that breaks these is as likely a gap in the
@@ -74,6 +76,8 @@ export interface AcmiMatch {
   byId: Map<string, Obj>;
   playerOf: Map<string, number>;
   missiles: Map<string, MissileSpec>;
+  /** Unit name (normalised) -> what it can sense, from the catalogue; empty without one. */
+  radars: Map<string, UnitSense>;
   /** The game's era: IL-2's aircraft fly far slower than DCS's. */
   game: 'dcs' | 'il2';
 }
@@ -98,6 +102,38 @@ export function missileSpecs(raw: unknown): Map<string, MissileSpec> {
     const n = (k: string) => (typeof d[k] === 'number' ? (d[k] as number) : undefined);
     const spec: MissileSpec = { name: w.name, cls: w.cls, machMax: n('machMax'), lifeTime: n('lifeTime'), rangeMax: n('rangeMax'), gLimit: n('gLimit') };
     for (const l of [w.name, ...(w.labels ?? [])]) if (l && !out.has(norm(l))) out.set(norm(l), spec);
+  }
+  return out;
+}
+
+/** A radar whose range the catalogue does not give is taken to see this far (m) - generous. */
+const RADAR_UNKNOWN = 160_000;
+/** Early-warning aircraft see this far (m). */
+const AWACS_RANGE = 400_000;
+const AWACS = /^(E2|E3|A50|KJ2000|E2D|E3A|A50U)/;
+
+/** What a unit can sense: its longest radar (m, 0 = none) and whether it has a radar warner. */
+export interface UnitSense {
+  radar: number;
+  rwr: boolean;
+}
+
+/** Each unit's sensors by every name it goes by, normalised: aircraft, ships, ground radars, AWACS. */
+export function unitRadars(raw: unknown): Map<string, UnitSense> {
+  const out = new Map<string, UnitSense>();
+  const r = raw as { sensors?: Record<string, { kind?: string; range?: number | null }> | { id: string; kind?: string; range?: number | null }[]; units?: { names: string[]; sensors?: string[] }[] } | null;
+  const sensors = new Map<string, { kind: string; range: number }>();
+  const list = Array.isArray(r?.sensors) ? r!.sensors : Object.entries(r?.sensors ?? {}).map(([id, v]) => ({ ...v, id }));
+  for (const x of list as { id: string; kind?: string; range?: number | null }[]) sensors.set(x.id, { kind: x.kind ?? '', range: x.range && x.range > 0 ? x.range : RADAR_UNKNOWN });
+  for (const u of r?.units ?? []) {
+    const own = (u.sensors ?? []).map((id) => sensors.get(id)).filter((x): x is { kind: string; range: number } => !!x);
+    const radar = Math.max(0, ...own.filter((x) => x.kind === 'radar').map((x) => x.range));
+    const rwr = own.some((x) => x.kind === 'rwr');
+    for (const n of u.names) {
+      const k = norm(n);
+      const have = out.get(k);
+      out.set(k, { radar: Math.max(have?.radar ?? 0, AWACS.test(k) ? AWACS_RANGE : radar), rwr: rwr || !!have?.rwr });
+    }
   }
   return out;
 }
@@ -233,7 +269,7 @@ export function acmiMatchOf(c: Columns, name: string, specs: Map<string, Missile
     sight: null,
     rules: ACMI_RULES,
   };
-  const am: AcmiMatch = { input, objects, byId, playerOf, missiles: specs, game };
+  const am: AcmiMatch = { input, objects, byId, playerOf, missiles: specs, radars: new Map(), game };
   ACMI_MATCH.set(input, am);
   return am;
 }
@@ -434,7 +470,101 @@ const jump: SignalModule = {
   },
 };
 
-export const ACMI_SIGNALS: SignalModule[] = [missileSpeed, missileRange, missileG, airG, airSpeed, jump];
+/** Sample of an object at time t (the last one at or before, within a few seconds), or -1. */
+function objAt(o: Obj, t: number): number {
+  if (!o.t.length || t < o.t[0] - 0.5 || t > o.t[o.t.length - 1] + 0.5) return -1;
+  let lo = 0;
+  let hi = o.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (o.t[mid] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return Math.abs(o.t[lo] - t) <= 3 ? lo : -1;
+}
+
+/** Eyes see an aircraft this far (m), on the generous side (labels and good eyes see further). */
+const EYESIGHT = 12000;
+/** A fighter's radar looks this far either side of the nose (deg), generous. */
+const RADAR_CONE = 70;
+
+/**
+ * `acmi.unseen`: a missile fired at an aircraft that nothing the shooter's side had could see when it was fired - too
+ * far for eyes, outside the shooter's own radar (range and cone), and out of range of every radar of their side in
+ * the air or on the ground (AWACS, other fighters' radars shared by datalink, ground radars). Judged against how
+ * often other pilots' missiles are: a server that shows enemies on the map, a call-out by voice or a missile fired
+ * blind can explain it - weak alone.
+ */
+const unseen: SignalModule = {
+  id: 'acmi.unseen',
+  family: 'info',
+  games: ['dcs'],
+  judge: { kind: 'rate', tail: 'high', power: 0.3, cap: 1.5, minBaseline: 50 },
+  observe(m) {
+    const am = ACMI_MATCH.get(m);
+    if (!am || !am.radars.size) return [];
+    const out: Observation[] = [];
+    const air = am.objects.filter((o) => /^Air/.test(o.type));
+    // A unit the catalogue does not know is taken to have a radar (generous).
+    const senseOf = (o: Obj): UnitSense => am.radars.get(norm(o.name)) ?? (AWACS.test(norm(o.name)) ? { radar: AWACS_RANGE, rwr: true } : { radar: RADAR_UNKNOWN, rwr: true });
+    const radarOf = (o: Obj) => senseOf(o).radar;
+    const radars = am.objects.filter((o) => !/Missile|Bomb|Shell|Projectile|Decoy|Misc/.test(o.type) && radarOf(o) > 0);
+    for (const o of am.objects) {
+      if (!/Missile/.test(o.type) || o.t.length < 3) continue;
+      const shooter = shooterOf(am, o);
+      const l = am.byId.get(o.launcher);
+      if (shooter < 0 || !l) continue;
+      // Its target: the enemy aircraft it ended nearest (a hit or a near miss).
+      const e = o.t.length - 1;
+      let target: Obj | null = null;
+      let best = 300;
+      for (const a of air) {
+        if (a === l || !a.side || a.side === l.side) continue;
+        const j = objAt(a, o.t[e]);
+        if (j < 0) continue;
+        const d = Math.hypot(a.x[j] - o.x[e], a.y[j] - o.y[e], a.z[j] - o.z[e]);
+        if (d < best) [best, target] = [d, a];
+      }
+      if (!target) continue;
+      const t = o.t[0];
+      const li = objAt(l, t);
+      const ti = objAt(target, t);
+      if (li < 0 || ti < 0) continue;
+      const dx = target.x[ti] - l.x[li], dy = target.y[ti] - l.y[li], dz = target.z[ti] - l.z[li];
+      const range = Math.hypot(dx, dy, dz);
+      // Off the nose: the angle between the launcher's heading / pitch and the line to the target.
+      const hd = ((90 - l.heading[li]) * Math.PI) / 180;
+      const pt = ((l.pitch[li] === l.pitch[li] ? l.pitch[li] : 0) * Math.PI) / 180;
+      const nose = [Math.cos(pt) * Math.cos(hd), Math.cos(pt) * Math.sin(hd), Math.sin(pt)];
+      const off = (Math.acos(Math.max(-1, Math.min(1, (nose[0] * dx + nose[1] * dy + nose[2] * dz) / Math.max(1, range)))) * 180) / Math.PI;
+      const own = radarOf(l);
+      // Its radar warner shows where an enemy radar looks from (a little further than that radar sees).
+      const warned = senseOf(l).rwr && radarOf(target) * 1.5 >= range;
+      let known = range <= EYESIGHT || (own >= range && off <= RADAR_CONE) || warned;
+      let by = '';
+      if (!known) {
+        for (const r of radars) {
+          if (r === l || r.side !== l.side) continue;
+          const ri = objAt(r, t);
+          if (ri < 0) continue;
+          if (Math.hypot(target.x[ti] - r.x[ri], target.y[ti] - r.y[ri], target.z[ti] - r.z[ri]) <= radarOf(r)) {
+            known = true;
+            by = r.name;
+            break;
+          }
+        }
+      }
+      void by;
+      out.push({
+        signal: 'acmi.unseen', player: shooter, t0: t - 5, t1: o.t[e] + 2, value: known ? 0 : 1,
+        facts: { weapon: o.name, aircraft: l.name, enemy: target.name, range: Math.round(range / 100) / 10, radar: Math.round(own / 100) / 10, off: Math.round(off) },
+      });
+    }
+    return out;
+  },
+};
+
+export const ACMI_SIGNALS: SignalModule[] = [missileSpeed, missileRange, missileG, airG, airSpeed, jump, unseen];
 
 /** Reads a recording: the table, and the game's weapon catalogue where the environment has it. */
 export async function loadAcmi(files: File[], game: 'dcs' | 'il2', env?: GameEnv): Promise<MatchInput> {
@@ -444,6 +574,7 @@ export async function loadAcmi(files: File[], game: 'dcs' | 'il2', env?: GameEnv
   if (!c.num.has('Time') || !c.text.has('Object')) throw new Error('not a Tacview table');
   const raw = env?.ranges ? await env.ranges(game).catch(() => null) : null;
   const am = acmiMatchOf(c, mf.name, missileSpecs(raw), game);
+  am.radars = unitRadars(raw);
   am.input.map = String((mf.manifest?.map as string | undefined) ?? '');
   return am.input;
 }

@@ -190,8 +190,9 @@ const trigger: SignalModule = {
   family: 'aim',
   games: '*',
   // An enemy shows up right where the crosshair already is, and the shot goes off. A human first has to see
-  // them: ~150 ms at best, more with the recording's own delay. A trigger helper fires within a frame or two.
-  judge: { kind: 'value', tail: 'low', hardLimit: 0.06, power: 0.5, cap: 2.5, minBaseline: 100 },
+  // them: ~150 ms at best, more with the recording's own delay. A trigger helper fires within a frame or two. Hard
+  // limit: one 64 Hz tick (of 808 fair moments on pro matches one came this fast, eight within 60 ms).
+  judge: { kind: 'value', tail: 'low', hardLimit: 0.02, power: 0.5, cap: 2.5, minBaseline: 100 },
   observe(m, kit) {
     const out: Observation[] = [];
     const byPlayer = new Map<number, number[]>();

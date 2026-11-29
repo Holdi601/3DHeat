@@ -521,7 +521,8 @@ export async function loadWt(files: File[], env?: GameEnv): Promise<MatchInput> 
   if (!ground) missing.push('level');
   const raw = env?.ranges ? await env.ranges('warthunder').catch(() => null) : null;
   const guns = env?.data ? ((await env.data('warthunder', 'wt-guns.json').catch(() => null)) as Record<string, WtGun> | null) : null;
-  const data = raw ? wtGameData(raw, guns ?? undefined) : null;
+  const heat = env?.data ? ((await env.data('warthunder', 'wt-heat.json').catch(() => null)) as Record<string, { mm: number; type?: string }> | null) : null;
+  const data = raw ? wtGameData(raw, guns ?? undefined, heat ?? undefined) : null;
   if (!data) missing.push('catalogue');
   if (data && !data.guns.size) missing.push('gun data');
   const wt = wtMatchOf(c, mf.name, data, ground, missing);

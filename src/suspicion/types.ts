@@ -263,8 +263,8 @@ export interface PlayerVerdict {
   /** Posterior chance of help (0..1) at the prior used; see `score.ts` for how honest that number is. */
   likelihood: number;
   llr: number;
-  /** Per signal: how many moments, how many unusual, its contribution. */
-  signals: Record<string, { n: number; unusual: number; llr: number; p: number }>;
+  /** Per signal: how many moments, how many unusual, its contribution; with two or more matches, in how many of them it stood out on its own. */
+  signals: Record<string, { n: number; unusual: number; llr: number; p: number; matchesUnusual?: number; matchesWith?: number; pCross?: number }>;
   top: Situation[];
 }
 

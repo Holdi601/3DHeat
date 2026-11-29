@@ -74,7 +74,22 @@ const SOUND_OF: Record<string, SoundKind> = {
 };
 const QUIET_GUNS = /usp|m4a1-s|m4a1_silencer|silencer/i;
 
-const EVENTS = ['shot', 'hurt', 'kill', 'blind', 'position', ...Object.keys(SOUND_OF)];
+const EVENTS = ['shot', 'hurt', 'kill', 'blind', 'position', 'he', 'molotov', 'flash', 'smoke', ...Object.keys(SOUND_OF)];
+/** Grenade names in the table (throw rows' weapon) by what goes off. */
+const UTILITY_OF: Record<string, Cs2Utility['kind']> = {
+  'High Explosive Grenade': 'he', Molotov: 'fire', 'Incendiary Grenade': 'fire', Flashbang: 'flash', 'Smoke Grenade': 'smoke',
+};
+const DETONATION: Record<string, Cs2Utility['kind']> = { he: 'he', molotov: 'fire', flash: 'flash', smoke: 'smoke' };
+
+/** A grenade that went off, with the throw it came from. */
+export interface Cs2Utility {
+  kind: 'he' | 'fire' | 'flash' | 'smoke';
+  player: number;
+  /** When it was thrown and where it went off (m). */
+  thrown: number;
+  t: number;
+  pos: [number, number, number];
+}
 
 export interface Cs2Files {
   table: File;
@@ -121,13 +136,22 @@ export interface Cs2Extra {
   hitRaw: { dmg: number; weapon: string }[];
   /** Mouse input recorded at all in this demo. */
   hasMouse: boolean;
+  /** Per player track, parallel to it: degrees between the view the player's command asked for and the view the
+   *  server gave (fake angles), and the server tick (part x 10,000,000 + tick: one numbering across parts). */
+  cmdOff: Map<number, Float32Array>;
+  tick: Map<number, Int32Array>;
+  /** Grenades that went off; flashes that blinded someone (victim, thrower, seconds); each hit's weapon as the
+   *  table names it (parallel to MatchInput.hits). */
+  utility: Cs2Utility[];
+  flashed: { t: number; victim: number; thrower: number; d: number }[];
+  hitWeapon: string[];
 }
 
 export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; extra: Cs2Extra }> {
   const vm = await tableMeta(files.view);
   const meta = parseViewMeta(vm.meta.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value);
   if (!meta) throw new Error('not a CS2 view sidecar');
-  const vnum = ['slot', 'x', 'y', 'z', 'pitch', 'yaw', 'mouseX', 'mouseY', 'duck', 'vx', 'vy', 'vz', 'flash', 'punchPitch', 'punchYaw', 'zoom', 'airborne', 'sees', 'smoked', 'round'];
+  const vnum = ['slot', 'x', 'y', 'z', 'pitch', 'yaw', 'mouseX', 'mouseY', 'duck', 'vx', 'vy', 'vz', 'flash', 'punchPitch', 'punchYaw', 'zoom', 'airborne', 'sees', 'smoked', 'round', 'cmdOff', 'tick', 'part'];
   const v = await readTable(files.view, vm.meta, vm.available, [], vnum, ['weapon'], 'time');
 
   const tm = await tableMeta(files.table);
@@ -184,6 +208,8 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
   const wcol = v.txt.weapon;
   const tracks: ViewTrack[] = [];
   const sees = new Map<number, { sees: Uint32Array; smoked: Uint32Array }>();
+  const cmdOffs = new Map<number, Float32Array>();
+  const ticks = new Map<number, Int32Array>();
   let mouseSeen = false;
   const bitOfSlot = (mask: number) => mask >>> 0;
   for (const [slot, rs] of rows) {
@@ -208,10 +234,16 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
       weapon: new Uint16Array(n),
     };
     const sm = { sees: new Uint32Array(n), smoked: new Uint32Array(n) };
+    const off = new Float32Array(n);
+    const tk = new Int32Array(n);
     const N = v.num;
     for (let k = 0; k < n; k++) {
       const r = rs[k];
       tr.t[k] = v.time[r];
+      const co = N.cmdOff?.[r] ?? 0;
+      off[k] = Number.isFinite(co) ? co : 0;
+      const tick = N.tick?.[r];
+      tk[k] = Number.isFinite(tick) ? (N.part?.[r] ?? 0) * 10_000_000 + (tick as number) : Math.round(v.time[r] * 64);
       const duck = N.duck?.[r] ?? 0;
       tr.crouch![k] = duck;
       tr.pos[k * 3] = N.x![r] * M;
@@ -245,6 +277,8 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
     }
     tracks.push(tr);
     sees.set(slot, sm);
+    cmdOffs.set(slot, off);
+    ticks.set(slot, tk);
   }
   const level = meta.sight?.level !== false && v.num.sees !== undefined;
 
@@ -257,6 +291,11 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
   const sounds: SoundEvent[] = [];
   const reveals: RevealEvent[] = [];
   const blinds: { player: number; t: number; d: number }[] = [];
+  const flashed: Cs2Extra['flashed'] = [];
+  const utility: Cs2Utility[] = [];
+  const hitWeapon: string[] = [];
+  /** Each player's throws not yet gone off, by kind. */
+  const thrown = new Map<string, number[]>();
   const spotOpen = new Map<string, number>();
   const kills = new Set<string>();
   for (let r = 0; r < tcols.rows; r++) {
@@ -332,11 +371,33 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
         distance: num('distance', r),
       });
       hitRaw.push(raw);
+      hitWeapon.push(txt('weapon', r));
       continue;
     }
     if (e === 'blind') {
       if (who !== undefined) blinds.push({ player: who, t, d: num('duration', r) });
+      const by = byName.get(txt('other', r));
+      if (who !== undefined && by !== undefined) flashed.push({ t, victim: who, thrower: by, d: num('duration', r) });
       continue;
+    }
+    const det = DETONATION[e];
+    if (det) {
+      // The player's earliest throw of that kind not yet gone off, at most 8 s before (a smoke can roll a while).
+      if (who === undefined) continue;
+      const list = thrown.get(`${who}|${det}`);
+      while (list?.length && t - list[0] > 8) list.shift();
+      const at = list?.length && list[0] <= t ? list.shift()! : NaN;
+      if (Number.isFinite(at)) utility.push({ kind: det, player: who, thrown: at, t, pos });
+      continue;
+    }
+    if (e === 'throw' && who !== undefined) {
+      const kind = UTILITY_OF[txt('weapon', r)];
+      if (kind) {
+        const key = `${who}|${kind}`;
+        let list = thrown.get(key);
+        if (!list) thrown.set(key, (list = []));
+        list.push(t);
+      }
     }
     const kind = SOUND_OF[e];
     if (kind && who !== undefined) {
@@ -400,5 +461,5 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
     rounds,
     unitScale: 1 / M,
   };
-  return { input, extra: { sees, shotItem: Int16Array.from(shotItem), shotRecoil: Float32Array.from(shotRecoil), hitRaw, hasMouse: mouseSeen } };
+  return { input, extra: { sees, shotItem: Int16Array.from(shotItem), shotRecoil: Float32Array.from(shotRecoil), hitRaw, hasMouse: mouseSeen, cmdOff: cmdOffs, tick: ticks, utility, flashed, hitWeapon } };
 }

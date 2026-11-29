@@ -38,10 +38,22 @@ export interface ScoreOptions {
 }
 
 /**
- * How much wider the players' spread is than the test assumes, per signal, as measured on pro matches
- * (docs/suspicion.md): used where fewer than 50 players are checked together and the data cannot tell itself.
+ * How much wider the players' spread is than the test assumes, per signal, as measured on 165 pro matches (327
+ * players, 2026-11-29; docs/suspicion.md): used where fewer than 50 players are checked together and the data cannot
+ * tell itself.
  */
-export const DEFAULT_PHI: Record<string, number> = { attention: 11, reaction: 3.4, turn: 2.2, trigger: 1.4, prefire: 1.3 };
+export const DEFAULT_PHI: Record<string, number> = { attention: 10.4, reaction: 3.4, turn: 3.2, firstshot: 4.8, hs: 2.4, spraysame: 2.1, prenade: 1.5, prefire: 1.3, bhop: 1.3, wallhit: 1.1 };
+
+/** A match "stands out on its own" for a signal below this p. */
+export const CROSS_ALPHA = 0.05;
+/** Player-matches needed to measure how often a match stands out (else DEFAULT_CROSS_RATE). */
+const CROSS_MIN = 200;
+/** How much more (log10) the across-matches test may carry than the signal's own cap. */
+const CROSS_EXTRA = 1.5;
+/** Measured on 165 pro matches (docs/suspicion.md): how often a fair player's match stands out per signal, and the
+ *  spread factor of the across-matches test. Used where the loaded data is too small to tell. */
+export const DEFAULT_CROSS_RATE: Record<string, number> = { flick: 0.042, smooth: 0.051, follow: 0.036, silent: 0.058, nomouse: 0.062, recoil: 0.043, strafe: 0.053, backtrack: 0.036, spraysame: 0.121, trigger: 0.051, next: 0.1, reaction: 0.087, lock: 0.1, wallhit: 0.032, turn: 0.087, prenade: 0.024, hs: 0.058, firstshot: 0.121, attention: 0.297, prefire: 0.1, bhop: 0.1 };
+export const DEFAULT_CROSS_PHI: Record<string, number> = {};
 
 export interface Scored {
   players: PlayerVerdict[];
@@ -50,6 +62,10 @@ export interface Scored {
   matches: number;
   /** Per signal, the spread factor used (measured from the data, or DEFAULT_PHI where too few players). */
   phi: Record<string, number>;
+  /** Per signal: how often a player's match stands out on its own (p < CROSS_ALPHA), and the across-matches
+   *  spread factor - measured from the data, or the pro calibration where too few. */
+  crossRate?: Record<string, number>;
+  crossPhi?: Record<string, number>;
 }
 
 // ---------------------------------------------------------------- statistics
@@ -176,6 +192,10 @@ interface PlayerAcc {
   picks: Map<string, Situation[]>;
   /** Attention: expected looks, observed, variance. */
   att: { e: number; h: number; v: number };
+  /** The same per match, for the test across matches: value lists, rate counts, attention totals. */
+  vm: Map<string, Map<string, number[]>>;
+  rm: Map<string, Map<string, [number, number]>>;
+  am: Map<string, { e: number; h: number; v: number }>;
   attZ?: number;
 }
 
@@ -184,7 +204,7 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
   const accs = new Map<string, PlayerAcc>();
   const acc = (key: string, name: string): PlayerAcc => {
     let a = accs.get(key);
-    if (!a) accs.set(key, (a = { key, name, matches: new Set(), values: new Map(), n: new Map(), k: new Map(), picks: new Map(), att: { e: 0, h: 0, v: 0 } }));
+    if (!a) accs.set(key, (a = { key, name, matches: new Set(), values: new Map(), n: new Map(), k: new Map(), picks: new Map(), att: { e: 0, h: 0, v: 0 }, vm: new Map(), rm: new Map(), am: new Map() }));
     return a;
   };
 
@@ -264,6 +284,9 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
       ownTotal.set(r, tot);
     }
     const [ownN, ownH] = tot;
+    // What is normal at a spot needs other matches of the map: at least two matches' worth of looks besides this
+    // one's, or the moment is not judged (a single match alone says nothing about where players usually look).
+    if (mn - ownN < 2 * Math.max(ownN, 500)) return NaN;
     const base = (mh - ownH + 1) / (mn - ownN + 20);
     // The cell over every direction, then the direction, each pulled toward the level above it.
     let cn = 0;
@@ -311,6 +334,11 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
           let vs = a.values.get(b.id);
           if (!vs) a.values.set(b.id, (vs = []));
           vs.push(v);
+          let pm = a.vm.get(b.id);
+          if (!pm) a.vm.set(b.id, (pm = new Map()));
+          let ms = pm.get(r.match);
+          if (!ms) pm.set(r.match, (ms = []));
+          ms.push(v);
         }
       } else if (kind === 'rate') {
         let tot = rateTotals.get(b.id);
@@ -319,9 +347,15 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
           const a = acc(keys[b.player[i]], r.players[b.player[i]].name);
           a.n.set(b.id, (a.n.get(b.id) ?? 0) + 1);
           tot.n++;
+          let pm = a.rm.get(b.id);
+          if (!pm) a.rm.set(b.id, (pm = new Map()));
+          let c = pm.get(r.match);
+          if (!c) pm.set(r.match, (c = [0, 0]));
+          c[0]++;
           if (b.value[i] > 0.5) {
             a.k.set(b.id, (a.k.get(b.id) ?? 0) + 1);
             tot.k++;
+            c[1]++;
           }
         }
       }
@@ -373,6 +407,11 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
       a.att.e += q;
       a.att.v += q * (1 - q);
       a.att.h += at.hit[i];
+      let am = a.am.get(r.match);
+      if (!am) a.am.set(r.match, (am = { e: 0, h: 0, v: 0 }));
+      am.e += q;
+      am.v += q * (1 - q);
+      am.h += at.hit[i];
     }
   }
 
@@ -381,7 +420,15 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
 
   // Per player and signal: the analytic p of their measures together; every pick's own p.
   const pana = new Map<string, Map<string, number>>();
+  /** Per player and signal: the p of each match on its own (the same tests, one match's measures). */
+  const perMatch = new Map<string, Map<string, number[]>>();
   const signalIds = new Set<string>();
+  const players = [...accs.values()];
+  const perMatchOf = (key: string) => {
+    let m = perMatch.get(key);
+    if (!m) perMatch.set(key, (m = new Map()));
+    return m;
+  };
   for (const a of accs.values()) {
     const ps = new Map<string, number>();
     pana.set(a.key, ps);
@@ -399,11 +446,16 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
         if (sig.judge.hardLimit !== undefined && (low ? v <= sig.judge.hardLimit : v >= sig.judge.hardLimit)) p = Math.min(p, 1e-3);
         return p;
       };
-      const ext = low ? Array.from(mine) : Array.from(mine).reverse();
-      const K = Math.min(5, ext.length);
-      let best = 1;
-      for (let k = 1; k <= K; k++) best = Math.min(best, binomTail(k, ext.length, pOf(ext[k - 1])) * K);
-      ps.set(id, best);
+      const kOfN = (vals: ArrayLike<number>) => {
+        const ext = Array.from(vals).sort((x, y) => (low ? x - y : y - x));
+        const K = Math.min(5, ext.length);
+        let best = 1;
+        for (let k = 1; k <= K; k++) best = Math.min(best, binomTail(k, ext.length, pOf(ext[k - 1])) * K);
+        return best;
+      };
+      ps.set(id, kOfN(mine));
+      const ms = a.vm.get(id);
+      if (ms && ms.size > 1) perMatchOf(a.key).set(id, [...ms.values()].map(kOfN));
       signalIds.add(id);
       for (const s of a.picks.get(id) ?? []) s.pLegit = pOf(s.value);
     }
@@ -415,6 +467,8 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
       if (others < (sig.judge.minBaseline ?? 0)) continue;
       const r0 = Math.max(1e-6, (tot.k - k + 0.5) / (others + 1));
       ps.set(id, binomTail(k, n, r0));
+      const ms = a.rm.get(id);
+      if (ms && ms.size > 1) perMatchOf(a.key).set(id, [...ms.values()].map(([mn, mk]) => binomTail(mk, mn, r0)));
       signalIds.add(id);
       for (const s of a.picks.get(id) ?? []) s.pLegit = r0;
     }
@@ -425,6 +479,7 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
       const bestRun = runs.reduce((m, s) => Math.min(m, s.pLegit), 1);
       ps.set('attention', Math.min(normalTail(z), Math.min(1, bestRun * Math.max(1, runs.length))));
       signalIds.add('attention');
+      if (a.am.size > 1) perMatchOf(a.key).set('attention', [...a.am.values()].filter((x) => x.v > 0).map((x) => normalTail((x.h - x.e) / Math.sqrt(x.v))));
     }
     for (const id of ['prefire', 'speed', 'teleport', 'rof', 'damage', 'angles']) {
       const list = a.picks.get(id);
@@ -444,8 +499,48 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
     }
   }
 
+  // Across matches: in how many of a player's matches a signal stood out on its own (p < CROSS_ALPHA), against how
+  // often any player's match does (from the data where enough player-matches are checked, else the pro
+  // calibration). A helper switched on in every match stands out match after match; a lucky day does not repeat.
+  // Matches are far more independent of one another than the moments of one match, so this test may carry more
+  // evidence (its cap is the signal's cap plus CROSS_EXTRA).
+  const cross = new Map<string, Map<string, { p: number; k: number; m: number }>>();
+  const crossRate = new Map<string, number>();
+  for (const id of signalIds) {
+    let n = 0;
+    let k = 0;
+    for (const a of players) {
+      const list = perMatch.get(a.key)?.get(id);
+      if (!list) continue;
+      n += list.length;
+      for (const p of list) if (p < CROSS_ALPHA) k++;
+    }
+    const q = n >= CROSS_MIN ? Math.max(CROSS_ALPHA * 0.2, (k + 1) / (n + 2)) : DEFAULT_CROSS_RATE[id] ?? CROSS_ALPHA * 2;
+    crossRate.set(id, q);
+    for (const a of players) {
+      const list = perMatch.get(a.key)?.get(id);
+      if (!list) continue;
+      const ku = list.filter((p) => p < CROSS_ALPHA).length;
+      let c = cross.get(a.key);
+      if (!c) cross.set(a.key, (c = new Map()));
+      c.set(id, { p: ku >= 2 ? binomTail(ku, list.length, q) : 1, k: ku, m: list.length });
+    }
+  }
+  // The same spread correction between players as for the pooled test, where enough players have two or more
+  // matches: the most unusual tenth should start at z = 1.28.
+  const crossPhi = new Map<string, number>();
+  for (const id of signalIds) {
+    const ps = players.map((a) => cross.get(a.key)?.get(id)?.p).filter((p): p is number => p !== undefined).sort((x, y) => x - y);
+    if (ps.length - 1 < EMPIRICAL_MIN) {
+      if (DEFAULT_CROSS_PHI[id]) crossPhi.set(id, DEFAULT_CROSS_PHI[id]);
+      continue;
+    }
+    // Most players stand out in no or one match (p = 1): then nothing says the test is too wide.
+    const z10 = probit(ps[Math.floor(ps.length * 0.1)]);
+    crossPhi.set(id, z10 > 1.2816 ? (z10 / 1.2816) ** 2 : 1);
+  }
+
   // Between players: never more unusual than the share of other players at least as unusual.
-  const players = [...accs.values()];
   const pfinal = new Map<string, Map<string, number>>();
   // Per signal, how much wider the players' spread is than the test assumes (moments of one player hang together):
   // the tenth of players most unusual should start at z = 1.28; where they start further out, every z is divided
@@ -459,7 +554,7 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
       continue;
     }
     const z10 = probit(ps[Math.floor(ps.length * 0.1)]);
-    phi.set(id, Math.max(1, (z10 / 1.2816) ** 2));
+    phi.set(id, z10 > 1.2816 ? (z10 / 1.2816) ** 2 : 1);
   }
   for (const id of signalIds) {
     for (const a of players) {
@@ -481,10 +576,17 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
     for (const [id, p] of ps) {
       const sig = signalById(id);
       if (!sig) continue;
-      const llr = llrOf(p, sig.judge.power, sig.judge.cap);
+      let llr = llrOf(p, sig.judge.power, sig.judge.cap);
+      const c = cross.get(a.key)?.get(id);
+      let pc = 1;
+      if (c && c.k >= 2) {
+        pc = crossPhi.has(id) ? normalTail(probit(c.p) / Math.sqrt(crossPhi.get(id)!)) : c.p;
+        // Two tests looked at, the better one taken.
+        llr = Math.max(llr, llrOf(Math.min(1, 2 * pc), sig.judge.power, sig.judge.cap + CROSS_EXTRA));
+      }
       fam.set(sig.family, (fam.get(sig.family) ?? 0) + llr);
       const picks = a.picks.get(id) ?? [];
-      signals[id] = { n: a.values.get(id)?.length ?? a.n.get(id) ?? picks.length, unusual: picks.filter((s) => s.pLegit < 0.01).length, llr, p };
+      signals[id] = { n: a.values.get(id)?.length ?? a.n.get(id) ?? picks.length, unusual: picks.filter((s) => s.pLegit < 0.01).length, llr, p, ...(c ? { matchesUnusual: c.k, matchesWith: c.m, pCross: pc } : {}) };
     }
     let llr = -Math.log10(nSignals);
     for (const [f, v] of fam) llr += Math.min(FAMILY_CAP[f], v);
@@ -519,7 +621,7 @@ export function scoreAll(results: MatchResult[], opts: ScoreOptions = {}): Score
     sigSummary[id] = { n: a.length, players: players.filter((p) => p.values.has(id)).length, median: quantile(a, 0.5), p10: quantile(a, 0.1), p90: quantile(a, 0.9) };
   }
   for (const [id, t] of rateTotals) sigSummary[id] = { n: t.n, players: players.filter((p) => p.n.has(id)).length, median: t.n ? t.k / t.n : NaN, p10: NaN, p90: NaN };
-  return { players: verdicts, signals: sigSummary, matches: results.length, phi: Object.fromEntries(phi) };
+  return { players: verdicts, signals: sigSummary, matches: results.length, phi: Object.fromEntries(phi), crossRate: Object.fromEntries(crossRate), crossPhi: Object.fromEntries(crossPhi) };
 }
 
 export type { Observation };

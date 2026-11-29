@@ -55,6 +55,8 @@ export interface WtGameData {
   /** Vehicle id (lower case) -> its weapons. */
   unitWeapons: Map<string, WtWeapon[]>;
   guns: Map<string, WtGun>;
+  /** Shaped-charge rounds (HEAT, HEAT-FS, ATGMs) by name (lower case): penetration in mm, the same at any range. */
+  heat: Map<string, number>;
   built: string;
 }
 
@@ -66,7 +68,7 @@ interface RawCatalogue {
 }
 
 /** The catalogue as read; null when it is not one. `guns` adds or overrides per-vehicle gun data. */
-export function wtGameData(raw: unknown, guns?: Record<string, WtGun>): WtGameData | null {
+export function wtGameData(raw: unknown, guns?: Record<string, WtGun>, heat?: Record<string, { mm: number; type?: string }>): WtGameData | null {
   const r = raw as RawCatalogue;
   if (!r || !Array.isArray(r.weapons)) return null;
   const shells = new Map<string, WtShell>();
@@ -90,7 +92,9 @@ export function wtGameData(raw: unknown, guns?: Record<string, WtGun>): WtGameDa
     }
   }
   for (const [k, g] of Object.entries(guns ?? {})) gunMap.set(k.toLowerCase(), { ...gunMap.get(k.toLowerCase()), ...g });
-  return { shells, weapons, weaponByLabel, unitWeapons, guns: gunMap, built: r.built ?? '' };
+  const heatMap = new Map<string, number>();
+  for (const [k, h] of Object.entries(heat ?? {})) if (h && h.mm > 0 && !/hesh|he_/i.test(h.type ?? '')) heatMap.set(k.toLowerCase(), h.mm);
+  return { shells, weapons, weaponByLabel, unitWeapons, guns: gunMap, heat: heatMap, built: r.built ?? '' };
 }
 
 /** Kinetic rounds whose penetration the tables give; chemical ones (HEAT, HESH, HE, missiles) are left out. */

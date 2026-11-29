@@ -196,6 +196,7 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
               <li key={id}>
                 <div className="sus-meter small"><div style={{ width: `${Math.min(100, (s.llr / 3) * 100)}%` }} /></div>
                 {t('suspicion.player.signalLine', { what: signalName(id), unusual: s.unusual, n: s.n })}
+                {s.matchesWith !== undefined && s.matchesWith > 1 && (s.matchesUnusual ?? 0) > 0 && <span className="sus-dim"> · {t('suspicion.player.acrossMatches', { k: s.matchesUnusual ?? 0, m: s.matchesWith })}</span>}
               </li>
             ))}
           </ul>

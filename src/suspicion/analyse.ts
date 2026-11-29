@@ -10,7 +10,7 @@ import { attentionSamples, BINS, spotHistogram } from './signals/info';
 import type { MatchInput, Observation, SusPlayer } from './types';
 
 /** Raised whenever what the analysis writes changes: cached results of older versions are redone. */
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 5;
 /** Moments kept with their details per player and signal (the most unusual-looking ones). */
 const PICKS = 16;
 

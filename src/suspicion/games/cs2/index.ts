@@ -8,6 +8,7 @@ import { isSidecar } from '../../../data/filePick';
 import { sidecarOf } from '../../../data/container';
 import type { GameModule } from '../../types';
 import { CS2_RULES, readCs2, type Cs2Extra } from './read';
+import { cs2MoreSignals } from './more';
 import { cs2Signals } from './signals';
 
 
@@ -52,5 +53,5 @@ export const cs2Game: GameModule = {
     input.gameData = extra;
     return input;
   },
-  signals: cs2Signals((m) => m.gameData as Cs2Extra | undefined),
+  signals: [...cs2Signals((m) => m.gameData as Cs2Extra | undefined), ...cs2MoreSignals((m) => m.gameData as Cs2Extra | undefined)],
 };

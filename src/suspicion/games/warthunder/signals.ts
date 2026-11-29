@@ -7,8 +7,9 @@
  * them is as likely a game bug, a gap in the damage model or in our reading as
  * help: each says "cheat or game bug" and counts for little on its own.
  *
- * - `wt.pen`: a kinetic round got through more armour than it can at that range (the first plate along its way in,
- *   line of sight, against the shell's penetration table).
+ * - `wt.pen`: a round got through more armour than it can (the first plate along its way in, line of sight): a
+ *   kinetic round against its penetration table at that range, a shaped charge (HEAT, HEAT-FS, ATGM) against its
+ *   jet's penetration (`wt-heat.json` from the install, the same at any range).
  * - `wt.reach`: a hit from farther than the round flies.
  * - `wt.shell`: a round arriving faster than its own drag allows (the converter's `ammoSpeedError`).
  * - `wt.reload`: the main gun loaded faster than the best crew can.
@@ -18,6 +19,8 @@
  *
  * - `wt.lead`: the first round at a crossing target far away hit, where the lead it needed was large (no lead
  *   marker in realistic battles; judged against everyone's first-round hits).
+ * - `wt.leadAir`, `wt.leadNaval`: the same for an aircraft's first burst at an aircraft and a ship's first salvo at
+ *   a ship (3D lead for aircraft).
  * - `wt.turret`: the gun kept following an enemy behind a hill whom neither the player nor any team-mate could
  *   see or had seen, heard or had marked - the gun, not the camera, which players turn freely to look around.
  */
@@ -79,11 +82,14 @@ const pen: SignalModule = {
       if (h.outcome !== 'penetration' && h.outcome !== 'kill') continue;
       if (!h.local || !h.dir || !named(h)) continue;
       const s = shellOf(wt, h);
-      if (!s || !KINETIC.test(s.ammoType)) continue;
+      // A shaped charge's penetration is the same at any range, and it is not turned toward the plate.
+      const heatMm = wt.data.heat.get((h.ammoName || '').toLowerCase());
+      const shaped = heatMm !== undefined && !(s && KINETIC.test(s.ammoType));
+      if (!shaped && (!s || !KINETIC.test(s.ammoType))) continue;
       const model = wt.plates.get(h.victimVehicle);
       if (!model?.plates.length) continue;
       const d = distOf(h);
-      const p = penetrationAt(s, d);
+      const p = shaped ? heatMm! : penetrationAt(s!, d);
       if (!(p > 0)) continue;
       const dl = Math.hypot(...h.dir) || 1;
       const dir: [number, number, number] = [h.dir[0] / dl, h.dir[1] / dl, h.dir[2] / dl];
@@ -102,8 +108,8 @@ const pen: SignalModule = {
       // Past 75 degrees the game bounces most rounds, and a small error in the angle is a large one in thickness.
       if (!plate || plate.cos < 0.26) continue;
       // Overmatch: a round three times the plate's thickness goes through whatever the angle.
-      const cal = s.ballisticCaliber ?? s.caliber ?? h.calibre;
-      const need = cal && cal >= 3 * plate.mm ? plate.mm : plate.los;
+      const cal = s ? s.ballisticCaliber ?? s.caliber ?? h.calibre : h.calibre;
+      const need = !shaped && cal && cal >= 3 * plate.mm ? plate.mm : plate.los;
       const ratio = need / p;
       if (!(ratio > 1)) continue;
       out.push({
@@ -114,7 +120,7 @@ const pen: SignalModule = {
         t1: h.t + 0.5,
         value: ratio,
         p: ratio > 2 ? 0.003 : ratio > 1.4 ? 0.02 : 0.2,
-        facts: facts(h, { plate: plate.plate, armour: Math.round(need), pen: Math.round(p), range: Math.round(d), angle: Math.round(Math.acos(Math.min(1, plate.cos)) / DEG) }),
+        facts: facts(h, { plate: plate.plate, armour: Math.round(need), pen: Math.round(p), range: Math.round(d), angle: Math.round(Math.acos(Math.min(1, plate.cos)) / DEG), shaped: shaped ? 1 : 0 }),
       });
     }
     return out;
@@ -347,6 +353,63 @@ const lead: SignalModule = {
   },
 };
 
+/**
+ * The same for aircraft at aircraft and ships at ships: the first hit of a burst (nothing fired by the life in the
+ * seconds before), at range, on a target crossing the line of fire; the lead it needed, in thousandths of the
+ * distance (3D for aircraft). Judged per kind against everyone's first hits of that kind. Weak: the game's own
+ * sights and fire control help legitimately, a good pilot leads by eye; it counts only where it stands out often.
+ */
+function leadOf(id: string, shooterKind: RegExp, victimKind: RegExp, minRange: number, maxFlight: number, quiet: number, minAcross: number, fallbackSpeed: number): SignalModule {
+  return {
+    id,
+    family: 'aim',
+    games: GAMES,
+    judge: { kind: 'value', tail: 'high', power: 0.3, cap: 1.5, minBaseline: 40 },
+    observe(m) {
+      const wt = WT_MATCH.get(m);
+      if (!wt || wt.difficulty === 'AB') return [];
+      const out: Observation[] = [];
+      const hitTimes = new Map<string, number[]>();
+      for (const h of wt.hits) {
+        const a = hitTimes.get(h.shooterLife);
+        if (a) a.push(h.t);
+        else hitTimes.set(h.shooterLife, [h.t]);
+      }
+      for (const h of rounds(wt)) {
+        const sl = wt.lifeByName.get(h.shooterLife);
+        const vl = wt.lifeByName.get(h.victimLife);
+        if (!sl || !vl || !shooterKind.test(sl.kind) || !victimKind.test(vl.kind)) continue;
+        const d = distOf(h);
+        if (!(d > minRange)) continue;
+        const s = shellOf(wt, h);
+        let tof = s ? flightTime(s, d) : NaN;
+        if (!(tof > 0)) tof = d / fallbackSpeed;
+        if (tof > maxFlight) continue;
+        const tf = h.t - tof;
+        const a = posOf(vl, tf);
+        const b = posOf(vl, h.t);
+        const shooter = posOf(sl, tf);
+        if (!a || !b || !shooter) continue;
+        const v = [(b[0] - a[0]) / tof, (b[1] - a[1]) / tof, (b[2] - a[2]) / tof];
+        const u = [a[0] - shooter[0], a[1] - shooter[1], a[2] - shooter[2]];
+        const ul = Math.hypot(u[0], u[1], u[2]) || 1;
+        const along = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / ul;
+        const across = Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - along ** 2));
+        if (!(across > minAcross)) continue;
+        // The first of a burst: the life fired nothing and hit nothing in the seconds before.
+        const prior = firesIn(wt, h.shooterLife, tf - quiet, tf - 0.3) + ((hitTimes.get(h.shooterLife) ?? []).some((x) => x > tf - quiet && x < h.t - 0.2) ? 1 : 0);
+        if (prior > 0) continue;
+        const mrad = ((across * tof) / d) * 1000;
+        out.push({ signal: id, player: h.shooter, target: h.victim >= 0 ? h.victim : undefined, t0: tf - 2, t1: h.t + 1, value: mrad, facts: { range: Math.round(d), speed: Math.round(across * 3.6), lead: Math.round(mrad * 10) / 10, flight: Math.round(tof * 100) / 100 } });
+      }
+      return out;
+    },
+  };
+}
+
+const leadAir = leadOf('wt.leadAir', /^(aircraft|helicopter)$/, /^(aircraft|helicopter)$/, 300, 3, 4, 40, 850);
+const leadNaval = leadOf('wt.leadNaval', /^(ship|boat)$/, /^(ship|boat)$/, 1500, 30, 15, 4, 800);
+
 /** Gun (turret + elevation) direction of a life at sample i, the detector's yaw and pitch (deg). */
 function gunDir(l: WtLife, i: number): [number, number] | null {
   const tr = l.turret[i];
@@ -450,7 +513,7 @@ const turret: SignalModule = {
   },
 };
 
-export const WT_SIGNALS: SignalModule[] = [pen, reach, shell, reload, traverse, lead, turret];
+export const WT_SIGNALS: SignalModule[] = [pen, reach, shell, reload, traverse, lead, leadAir, leadNaval, turret];
 
 /** For the tests and the tool: the lives of a player (re-exported). */
 export { livesOf };

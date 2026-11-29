@@ -72,6 +72,14 @@ against everyone else's measures in the checked matches (see
 | Jumping from place to place (`teleport`) | movement | a jump between two ticks, then moving on | teleport |
 | Firing faster than the gun can (`rof`) | state, CS2 | shots closer together than the gun's cycle time | rapid-fire hack |
 | More damage than the gun can do (`damage`) | state, CS2 | a hit above the gun's most damage for that body part | damage hack |
+| Hits on where the enemy used to be (`backtrack`) | aim, CS2 | for a hit on a moving enemy, how many ticks back the enemy had to be for the bullet to meet them, against the shooter's own quickest usual number in that match (the fifth of their hits nearest to now: their connection) | lag-compensation abuse ("backtrack") |
+| A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in every checked fair match) | fake angles, anti-aim |
+| Movement held back and sent in bursts (`fakelag`) | movement, CS2 | a moving player standing still for three ticks or more, then catching up, four times within four seconds (fair players: never more than one tick) | fake lag (or a very bad connection) |
+| Air strafing that gains the most speed every tick (`strafe`) | movement, CS2 | in the air above 250 units/s, each tick's speed gain against the most air control allows (30 units/s at a right angle): the weaker quarter of a jump's ticks | auto-strafer |
+| Bunny hops on the first tick (`bhop`) | movement, CS2 | chains of four or more hops: the share taken on the first tick back on the ground | jump scripts (scroll-wheel jumping is allowed: weak) |
+| Grenades at enemies nobody knew about (`prenade`) | info, CS2 | each enemy a grenade hurt or blinded (flash: 1 s or more): could the thrower know of them when it was thrown? A share against everyone's | wallhack used for utility |
+| Sprays that repeat the same mouse movement (`spraysame`) | recoil, CS2 | per spray of 8+ bullets, the bullet-by-bullet mouse movement against the closest other spray of the same gun (0 = the same) | recoil macro |
+| Headshot kills, first shots that hit (`hs`, `firstshot`) | stats, CS2 | shares over all of a player's matches against everyone's | aim help in general (weak alone) |
 
 ### Being fair to good players
 
@@ -87,7 +95,9 @@ quarter second (what the shooter's screen showed lags the server).
 From all checked matches of a map it learns, per 2.5 m spot and direction, how
 often players there look at a hidden enemy in that direction when one is there,
 so that pre-aiming common angles is not suspicious. A match's own looks are
-left out of its own baseline.
+left out of its own baseline. With fewer than two other matches' worth of
+looks on that map, looking at hidden enemies is not judged at all: one match
+alone says nothing about where players usually look.
 
 ## How sure
 
@@ -100,6 +110,15 @@ left out of its own baseline.
   hundreds says little. Where 50 or more players have a signal and more of
   them come out below 5 % than should, every p of that signal is raised by
   that factor.
+- **Across matches**: a player with two or more matches is also tested match
+  by match - in how many of their matches a signal stood out on its own
+  (p below 5 %), against how often any player's match does (measured on the
+  checked matches; the share of fair players' matches that stand out is
+  usually 2-13 % per signal, not exactly 5 %). Help switched on every match
+  stands out match after match; a lucky day does not repeat. Matches are far
+  more independent of each other than the moments of one match, so this test
+  may count for more than one signal's cap (1.5 more, log10). The player's
+  page says "stood out on its own in k of m matches".
 - A p-value is turned into evidence by the most it can be worth (Sellke,
   Bayarri and Berger: a likelihood ratio of at most 1 / (-e p ln p); p = 0.01
   is worth at most 8 to 1), scaled by the signal's power, capped per signal
@@ -118,32 +137,51 @@ never as proof.
 ### Measured
 
 Measured with `src/suspicion/measure.test.ts` on converted pro matches (local
-data, not part of the repository), one player per match given made-up help
-(`src/suspicion/inject.ts`: *snap* - the view jumps onto a head 40 ms after an
-enemy shows; *smooth* - closing a quarter of the gap every tick; *trigger* -
-the shot moved to one tick after an enemy appears at a held angle; *wall* -
-the view follows a hidden, unknown enemy for 2-4 s now and then), each scored
-against the clean matches alone:
+data, not part of the repository), with made-up help put into real players'
+recordings (`src/suspicion/inject.ts`): *snap* - the view jumps onto a head
+40 ms after an enemy shows; *smooth* - the helper closes a quarter of what is
+left of the gap every tick, on top of the player's own hand; *trigger* - the
+shot moved to one tick after an enemy appears at a held angle; *wall* - the
+view follows a hidden, unknown enemy for 2-4 s now and then; *backtrack* -
+half the hits on a moving enemy go to where they were 8-12 ticks before;
+*strafe* - every tick in the air gains 96 % of what air control allows;
+*macro* - every spray repeats the first spray's vertical mouse movement count
+for count. Helpers are scored against the clean matches.
 
-On 64 pro matches (185 players, 8 maps, 2026-11-28; each player in one or more matches) and one made-up helper
-per match, 16 of each kind:
+On 165 pro matches (327 players, 8 maps, 2026-11-29). *One match*: one
+helped player per match (22-24 of each kind). *All their matches*: six
+players per kind helped in every match they played (6-12 matches each):
 
-| | How sure: 10 % or more | 25 % or more | 50 % or more | 90 % or more |
-|---|---|---|---|---|
-| Clean players (false alarms) | 0 % | 0 % | 0 % | 0 % |
-| *snap* aim helper | 100 % | 100 % | 100 % | 25 % |
-| *wall* (following hidden enemies) | 38 % | 38 % | 13 % | 6 % |
-| *trigger* at held angles | 6 % | 0 % | 0 % | 0 % |
-| *smooth* aim helper | 0 % | 0 % | 0 % | 0 % |
+| How sure: 50 % or more (10 % or more) | one match | all their matches |
+|---|---|---|
+| Clean players (false alarms) | 0.6 % (2.1 %) | - |
+| *snap* aim helper | 100 % (100 %) | 100 % (100 %) |
+| *smooth* aim helper | 83 % (92 %) | 100 % (100 %) |
+| *wall* (following hidden enemies) | 21 % (42 %) | 83 % (100 %) |
+| *trigger* at held angles | 17 % (35 %) | 67 % (83 %) |
+| *strafe* (auto-strafer) | 4 % (22 %) | 100 % (100 %) |
+| *macro* (recoil macro) | 4 % (9 %) | 17 % (50 %) |
+| *backtrack* | 0 % (0 %) | 0 % (0 %) |
 
-The most suspicious clean player came out at 4.7 %. So: it is careful - a
-blatant aim helper is found every time, wall-hacking is found when it is
-used a lot, while subtle helpers (smoothed aim, a trigger only at held angles)
-mostly pass as strong play in a single match; more matches of the same player
-add up. The spread factors measured on these matches (how much wider players
-differ than a test that takes every moment as independent) are kept as the
-defaults for small checks (fewer than 50 players): looking at hidden enemies
-11, reactions 3.4, quick turns 2.2, triggers 1.4, prefires 1.3, others 1.
+No clean player reached 90 %; two of 327 came out above 50 % (61 % and 57 %:
+one unusually even air strafing and bullets off the view in three of five
+matches, one similar sprays and a steady crosshair) - the kind of player a
+reviewer would look at and clear. Before (64 matches, 2026-11-28): no false
+alarm above 10 %, *snap* 100 %, *wall* 13 %, *trigger* 0 %, *smooth* 0 % at
+50 % in one match; part of the *smooth* gain is a fixed test helper (it used to
+pull the view toward the head without adding up, which no real helper does).
+What changed: the test across matches, the trigger's hard limit set from the
+fair data (one tick), the new signals, and the spread factors, the share of
+fair matches that stand out per signal and the hard limits of `strafe` and
+`spraysame` measured on these matches (kept as the defaults for small
+checks).
+
+*Backtrack* is not found: a fair hit already meets the enemy 190 ms or more
+further back than the shooter's usual in 1 % of hits (spread, and a shot and
+its hit matched by time), and on online matches the server's own 200 ms limit
+leaves little room above the connection's delay. *macro* is found only where
+a player sprays the same gun several times. Subtle help still needs several
+matches of the same player.
 
 ## For other games
 
@@ -164,16 +202,12 @@ faster than the game's data).
 
 ## Not covered yet
 
-- Jump scripts: scroll-wheel jumping is allowed and gives near-perfect timing
-  on its own.
-- Backtrack, fake lag, lag-compensation abuse: the recording holds the
-  server's ticks and the ping only coarsely.
-- Fake angles / desync: the view sidecar records `cmdOff` (view asked for
-  against view given), zero in every checked match; a signal waits for real
-  examples to set its limits.
-- Pre-nades on unseen spots, rotations toward unseen enemies: utility lineups
-  and rotations follow tactics and call-outs; a fair baseline needs much more
-  data per spot.
-- Sameness of sprays across a match (recoil macros), reloads faster than the
-  gun, statistics against rank (headshot share, accuracy) and help switched on
-  only in some rounds.
+- Rotations toward unseen enemies: rotations follow tactics and call-outs; a
+  fair baseline needs much more data per spot. Pre-nades are judged only as a
+  share against everyone's (`prenade`), not per spot.
+- Reloads faster than the gun (needs the clip per tick), statistics against a
+  player's rank (pro demos have no ranks: the baseline is everyone checked),
+  help switched on only in some rounds.
+- Desync of the body against the view: the sidecar has the view only.
+- Backtrack against the shooter's real ping: the demos have no usable ping, so
+  each hit is judged against the shooter's own usual delay in that match.
