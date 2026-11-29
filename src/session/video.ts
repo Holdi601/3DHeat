@@ -132,6 +132,16 @@ export function watchesHostView(): boolean {
   return followsHost() && !useVideoStore.getState().lookingAround;
 }
 
+/** Whether this device decodes AV1 for WebRTC in hardware (Media Capabilities says power efficient). */
+async function av1InHardware(): Promise<boolean> {
+  try {
+    const r = await navigator.mediaCapabilities?.decodingInfo({ type: 'webrtc', video: { contentType: 'video/AV1', width: 1280, height: 720, framerate: 30, bitrate: 4_000_000 } });
+    return !!r?.supported && !!r.powerEfficient;
+  } catch {
+    return false;
+  }
+}
+
 /** How long a member the host had no room for waits before asking again. */
 const RETRY_FULL_MS = 15_000;
 
@@ -246,11 +256,14 @@ class VideoClient {
       } catch {
         /* not in this browser */
       }
-      // Codecs in the order this browser should get them: H.264 first (every browser decodes it,
-      // in hardware on weak devices too), then AV1. Not H.265: Edge's page crashed on the host's
-      // H.265 stream (2026-11-29), and every browser that has H.265 has H.264.
+      // Codecs in the order this browser should get them: AV1 first where this device decodes it
+      // in hardware (the picture came about 50 ms sooner than H.264 from the same host, at a lower
+      // bitrate), else H.264 (every browser decodes it, in hardware on weak devices too), then AV1.
+      // The host encodes the first it can. Not H.265: Edge's page crashed on the host's H.265
+      // stream (2026-11-29), and every browser that has H.265 has H.264.
       const caps = RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? [];
-      const rank = (m: string) => ['video/H264', 'video/AV1'].indexOf(m);
+      const order = (await av1InHardware()) ? ['video/AV1', 'video/H264'] : ['video/H264', 'video/AV1'];
+      const rank = (m: string) => order.indexOf(m);
       const prefer = caps.filter((c) => rank(c.mimeType) >= 0).sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
       if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences(prefer);
       const names = [...new Set(prefer.map((c) => c.mimeType.slice(6).toLowerCase()))];

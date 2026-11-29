@@ -25,6 +25,7 @@
  * --codec h264|av1|h265: the members' browsers offer only that codec (the codecs the page
  *   would rank after H.264, tested on their own).
  * --channel msedge: the members in Edge instead of Playwright's Chromium (Edge decodes H.265).
+ * --browser-args a,b: more switches for the members' browsers.
  * --trace: the viewport notes the governor's figures every 5 s (`HEAT3D_VIDEO_TRACE`), in the
  * result's `viewportLog`. The app runs with a WebView2 profile of its own per run (a second
  * start next to a profile still in use fails with 0x8007139F), removed after.
@@ -57,6 +58,8 @@ const CDP = Number(arg('cdp', 9337));
 const screens = arg('screens', null);
 const onlyCodec = arg('codec', null);
 const channel = arg('channel', undefined);
+// More switches for the members' browsers, comma-separated (e.g. --disable-accelerated-video-decode).
+const extraArgs = String(arg('browser-args', '')).split(',').filter(Boolean);
 const PER_FILE = 10_000_000;
 const PW = 'probe video passphrase long';
 const HOST_TOKEN = 'ab'.repeat(32);
@@ -233,7 +236,7 @@ try {
 
   // Members in browsers of at most two pages each (each browser kept to two renderer processes:
   // more pages in one renderer crash it).
-  const launch = () => chromium.launch({ headless: true, channel, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', ...(onlyCodec === 'h265' ? ['--enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport'] : [])] });
+  const launch = () => chromium.launch({ headless: true, channel, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', ...(onlyCodec === 'h265' ? ['--enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport'] : []), ...extraArgs] });
   const browsers = [];
   members = { close: () => Promise.all(browsers.map((b) => b.close().catch(() => {}))) };
   // Slot 0: the host's own member page (with --shared); then one per two members.
@@ -362,6 +365,10 @@ try {
             });
           } catch {
             /* no statistics */
+          }
+          if (decoder) {
+            const mc = await navigator.mediaCapabilities?.decodingInfo({ type: 'webrtc', video: { contentType: 'video/AV1', width: 1280, height: 720, framerate: 30, bitrate: 4_000_000 } }).catch(() => null);
+            decoder.av1InHardware = !!mc?.supported && !!mc.powerEfficient;
           }
           return { ...globalThis.__heat3dVideo.client.measurements(), shared: globalThis.__heat3dVideo.store.getState().shared, decoder };
         },
