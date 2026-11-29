@@ -264,6 +264,113 @@ pub fn viewport_level(window: WebviewWindow, request: Request<'_>) {
     with(&window, |v| v.send(Msg::Level(bytes)));
 }
 
+/// Large messages to the viewport (a level's mesh and atlas, a page chunk, a filter column) go
+/// over in WebView2 shared memory on Windows, not as IPC bodies: WebView2 moves a request body at
+/// about 30 MB/s and holds up its own browser process meanwhile (the page's input, DevTools, every
+/// other request), so a 200 MB level froze the page for tens of seconds and a bigger one did not
+/// come back. The page asks for a buffer (`viewport_upload`), writes the raw body it would have
+/// sent into it, lets its view go and names the command it is for (`viewport_upload_done`).
+/// Buffers here are the window's thread's (`shared::sink`); ids start at 2^50, clear of the
+/// core's and the captures' (2^48 up).
+#[cfg(windows)]
+mod uploads {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, LazyLock, Mutex};
+
+    use heat3d_core::dataset::SharedMemory;
+
+    const FIRST_ID: u64 = 1 << 50;
+    static NEXT: AtomicU64 = AtomicU64::new(FIRST_ID);
+    /// Buffers made and posted, not yet named: by id, with the window they are for.
+    pub static OPEN: LazyLock<Mutex<HashMap<u64, (String, Arc<dyn SharedMemory>)>>> = LazyLock::new(Default::default);
+
+    pub fn next() -> u64 {
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A closed window's buffers that were never named.
+    pub fn drop_window(label: &str) {
+        OPEN.lock().unwrap().retain(|_, (w, _)| w != label);
+    }
+}
+
+/// The largest buffer a page may ask for (the page sends larger messages in parts of 256 MB).
+const UPLOAD_MAX: u64 = 1 << 30;
+
+/// A shared buffer of `bytes` for the page to write a message into, posted to it as
+/// `{"heat3d":"shared","id":N}`; the id comes back.
+#[tauri::command]
+pub async fn viewport_upload(window: WebviewWindow, bytes: u64) -> Result<u64, String> {
+    if bytes == 0 || bytes > UPLOAD_MAX {
+        return Err(format!("upload of {bytes} bytes"));
+    }
+    #[cfg(windows)]
+    {
+        use heat3d_core::dataset::SharedSink;
+        let label = window.label().to_owned();
+        tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+            let sink = crate::shared::sink::WebviewSink { window };
+            let mem = sink.create(bytes as usize).map_err(|e| format!("{e:#}"))?;
+            let id = uploads::next();
+            uploads::OPEN.lock().unwrap().insert(id, (label, mem.clone()));
+            if let Err(e) = sink.post(&mem, id) {
+                uploads::OPEN.lock().unwrap().remove(&id);
+                return Err(format!("{e:#}"));
+            }
+            Ok(id)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Err("shared buffers are a WebView2 feature".into())
+    }
+}
+
+/// The page wrote buffer `id` (`viewport_upload`) and let it go: its bytes go to the viewport as
+/// `cmd`'s raw body would have (a level part, a page chunk, a filter column), and the buffer is
+/// let go here too.
+#[tauri::command]
+pub async fn viewport_upload_done(window: WebviewWindow, id: u64, cmd: String) -> Result<(), String> {
+    let wrap: fn(Vec<u8>) -> Msg = match cmd.as_str() {
+        "viewport_level" => Msg::Level,
+        "viewport_chunk" => Msg::PageChunk,
+        "viewport_column" => Msg::PageColumn,
+        _ => return Err(format!("no upload for {cmd}")),
+    };
+    #[cfg(windows)]
+    {
+        let label = window.label().to_owned();
+        let mem = {
+            let mut open = uploads::OPEN.lock().unwrap();
+            match open.get(&id) {
+                Some((w, _)) if *w == label => open.remove(&id).map(|(_, m)| m),
+                Some(_) => return Err(format!("upload {id} is another window's")),
+                None => None,
+            }
+        };
+        let mem = mem.ok_or_else(|| format!("no upload {id}"))?;
+        // Copied off the window's thread; the buffer goes back on it when `mem` drops.
+        let bytes = tauri::async_runtime::spawn_blocking(move || {
+            // SAFETY: the sink's memory, `len` bytes, alive while `mem` is; the page let its view go.
+            let b = unsafe { std::slice::from_raw_parts(mem.ptr(), mem.len()) }.to_vec();
+            drop(mem);
+            b
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        with(&window, |v| v.send(wrap(bytes))).ok_or_else(|| "no viewport".to_owned())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id, wrap);
+        Err("shared buffers are a WebView2 feature".into())
+    }
+}
+
 /// The page's GPU budget for rows changed (`shrinkToBudget`): the viewport gives back what is past it.
 #[tauri::command]
 pub fn viewport_budget(window: WebviewWindow, bytes: u64) {
@@ -280,6 +387,8 @@ pub fn viewport_hide(window: WebviewWindow, hidden: bool) {
 /// before the window's handle does. Taken out of the map first, so the other windows' commands do
 /// not wait on the thread's end.
 pub fn closed(window: &tauri::Window) {
+    #[cfg(windows)]
+    uploads::drop_window(window.label());
     let vp = window.state::<Viewports>().0.lock().unwrap().remove(window.label());
     if let Some(vp) = vp {
         drop(vp);

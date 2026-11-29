@@ -235,6 +235,8 @@ fn main() {
             viewport::viewport_column,
             viewport::viewport_rows,
             viewport::viewport_level,
+            viewport::viewport_upload,
+            viewport::viewport_upload_done,
             viewport::viewport_hide,
             viewport::viewport_budget,
             viewport::viewport_capture,

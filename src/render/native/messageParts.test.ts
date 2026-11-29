@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { sendMessageParts, type PartSender } from './messageParts';
+
+/** The viewport's side (`loader::Parts`): parts by id, the whole message once its bytes are in. */
+function fakeApp(opts: { shared: boolean; failUploadAt?: number[] }) {
+  const open = new Map<number, { buf: Uint8Array; got: number }>();
+  const done: { cmd: string; bytes: Uint8Array }[] = [];
+  const uploads = new Map<number, ArrayBuffer>();
+  const calls: string[] = [];
+  let next = 2 ** 50;
+  let uploadNo = 0;
+  const take = (cmd: string, part: Uint8Array) => {
+    const w = new Uint32Array(part.buffer, part.byteOffset, 4);
+    const [id, total, offset] = [w[0], w[1], w[2]];
+    const body = part.subarray(16);
+    expect(offset + body.length).toBeLessThanOrEqual(total);
+    const m = open.get(id) ?? { buf: new Uint8Array(total), got: 0 };
+    open.set(id, m);
+    m.buf.set(body, offset);
+    m.got += body.length;
+    if (m.got >= total) {
+      open.delete(id);
+      done.push({ cmd, bytes: m.buf });
+    }
+  };
+  const s: PartSender = {
+    invoke: async (cmd, args) => {
+      calls.push(cmd);
+      if (cmd === 'viewport_upload') {
+        const n = uploadNo++;
+        if (opts.failUploadAt?.includes(n)) throw new Error('no buffer');
+        const id = next++;
+        uploads.set(id, new ArrayBuffer((args as { bytes: number }).bytes));
+        return id;
+      }
+      if (cmd === 'viewport_upload_done') {
+        const { id, cmd: target } = args as { id: number; cmd: string };
+        const b = uploads.get(id)!;
+        uploads.delete(id);
+        take(target, new Uint8Array(b));
+        return null;
+      }
+      take(cmd, args as Uint8Array);
+      return null;
+    },
+    shared: opts.shared
+      ? {
+          prepare: () => {},
+          take: async (id) => uploads.get(id)!,
+          release: () => {},
+        }
+      : null,
+    sharedWorks: null,
+  };
+  return { s, done, calls, open };
+}
+
+const message = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3) & 255);
+const sizes = { ipc: 100, sharedMin: 50, shared: 300 };
+
+describe('sendMessageParts', () => {
+  it('the IPC alone in parts of its size where there is no shared memory', async () => {
+    const app = fakeApp({ shared: false });
+    const m = message(950);
+    await sendMessageParts(app.s, 'viewport_level', 1, m, () => true, sizes);
+    expect(app.calls).toEqual(Array(10).fill('viewport_level'));
+    expect(app.done).toHaveLength(1);
+    expect(app.done[0].bytes).toEqual(m);
+  });
+
+  it('a large message in shared buffers, the same bytes arriving', async () => {
+    const app = fakeApp({ shared: true });
+    const m = message(950);
+    await sendMessageParts(app.s, 'viewport_chunk', 2, m, () => true, sizes);
+    expect(app.calls.filter((c) => c === 'viewport_upload')).toHaveLength(4);
+    expect(app.calls).not.toContain('viewport_chunk');
+    expect(app.done).toEqual([{ cmd: 'viewport_chunk', bytes: m }]);
+    expect(app.s.sharedWorks).toBe(true);
+  });
+
+  it('small messages and empty ones by the IPC', async () => {
+    const app = fakeApp({ shared: true });
+    await sendMessageParts(app.s, 'viewport_level', 3, message(40), () => true, sizes);
+    await sendMessageParts(app.s, 'viewport_level', 4, new Uint8Array(0), () => true, sizes);
+    expect(app.calls).toEqual(['viewport_level', 'viewport_level']);
+    expect(app.done.map((d) => d.bytes.length)).toEqual([40, 0]);
+  });
+
+  it('no shared memory at the first try: the IPC carries it, and every message after', async () => {
+    const app = fakeApp({ shared: true, failUploadAt: [0] });
+    const m = message(500);
+    await sendMessageParts(app.s, 'viewport_level', 5, m, () => true, sizes);
+    expect(app.s.sharedWorks).toBe(false);
+    await sendMessageParts(app.s, 'viewport_level', 6, m, () => true, sizes);
+    expect(app.calls.filter((c) => c === 'viewport_upload')).toHaveLength(1);
+    expect(app.done.map((d) => d.bytes)).toEqual([m, m]);
+  });
+
+  it('a buffer failing midway: the rest by the IPC under the same id, put together whole', async () => {
+    const app = fakeApp({ shared: true, failUploadAt: [1] });
+    const m = message(950);
+    await sendMessageParts(app.s, 'viewport_level', 7, m, () => true, sizes);
+    expect(app.calls.slice(0, 3)).toEqual(['viewport_upload', 'viewport_upload_done', 'viewport_upload']);
+    expect(app.calls.slice(3)).toEqual(Array(7).fill('viewport_level'));
+    expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: m }]);
+    // It worked once: later messages still try shared memory.
+    expect(app.s.sharedWorks).toBe(true);
+  });
+
+  it('stops between parts once go turns false', async () => {
+    const app = fakeApp({ shared: true });
+    let left = 2;
+    await sendMessageParts(app.s, 'viewport_chunk', 8, message(950), () => left-- > 0, sizes);
+    expect(app.calls.filter((c) => c === 'viewport_upload_done')).toHaveLength(3);
+    expect(app.done).toHaveLength(0);
+  });
+});

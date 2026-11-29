@@ -50,6 +50,8 @@ fn main() {
                 "viewport_column",
                 "viewport_rows",
                 "viewport_level",
+                "viewport_upload",
+                "viewport_upload_done",
                 "viewport_hide",
                 "viewport_budget",
                 "viewport_capture",

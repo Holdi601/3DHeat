@@ -66,6 +66,7 @@ import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
 import type { LevelIndexSets } from '../levelIndices';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
+import { sendMessageParts, type PartSender } from './messageParts';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
@@ -537,24 +538,23 @@ export class NativeRenderer implements Renderer {
 
   private partId = 0;
 
+  /** How large messages go (`messageParts.ts`): the IPC, or shared memory where the app has it. */
+  private readonly parts: PartSender = {
+    invoke: (cmd, args) => this.invoke(cmd, args),
+    shared: sharedAvailable() ? { prepare: prepareShared, take: takeShared, release: releaseShared } : null,
+    sharedWorks: null,
+    warn: (msg, e) => console.warn(msg, e),
+  };
+
   /**
-   * A large message in parts of `ROW_SLICE_BYTES` (`loader::Parts`): WebView2 reads one large IPC
-   * body slowly and meanwhile starts no worker and serves no other request - a 10k-match load's
-   * 40 MB chunk held the model worker back 15 s, and the GPU tracks' store with it. Each part:
-   * message id, total bytes, offset, 0, then its bytes; one after the other, while `go` holds.
+   * A large message in parts (`loader::Parts`, `messageParts.ts`): one after the other, while `go`
+   * holds. A 10k-match load's 40 MB chunk in one IPC body held the model worker back 15 s, and a
+   * 200 MB level in 4 MB IPC parts froze the page for tens of seconds: from 1 MB up they go in
+   * shared memory where the app has it.
    */
-  private async sendParts(cmd: string, bytes: Uint8Array, go: () => boolean = () => true): Promise<void> {
+  private sendParts(cmd: string, bytes: Uint8Array, go: () => boolean = () => true): Promise<void> {
     const id = (this.partId = (this.partId + 1) >>> 0);
-    for (let at = 0; at === 0 || at < bytes.byteLength; ) {
-      if (at > 0 && !go()) return;
-      const n = Math.min(ROW_SLICE_BYTES, bytes.byteLength - at);
-      const part = new Uint8Array(16 + n);
-      new Uint32Array(part.buffer, 0, 4).set([id, bytes.byteLength, at, 0]);
-      part.set(bytes.subarray(at, at + n), 16);
-      await this.invoke(cmd, part);
-      at += n;
-      if (n === 0) break;
-    }
+    return sendMessageParts(this.parts, cmd, id, bytes, go);
   }
 
   /** A load the page built has its filter columns here: each chunk's rows of each filter's column. */

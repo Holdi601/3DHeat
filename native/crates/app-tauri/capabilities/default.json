@@ -25,6 +25,8 @@
     "allow-viewport-column",
     "allow-viewport-rows",
     "allow-viewport-level",
+    "allow-viewport-upload",
+    "allow-viewport-upload-done",
     "allow-viewport-hide",
     "allow-viewport-budget",
     "allow-viewport-capture",
