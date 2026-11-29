@@ -169,6 +169,8 @@ What the preview draws:
 
 Heat painted on surfaces and heat as a volume cloud are drawn too, and lines of sight are taken from the level and its world tiles as on the web. The heat under the cursor is read from the viewport.
 
+A big level (over about 260,000 triangles in its ground, structures or water) is split into cells over the ground, and only the cells in view are drawn. Where the level has no texture, each cell also keeps coarser copies of itself, its corners snapped together on grids of twice, four times... its own triangle size. A far cell is drawn from the coarsest copy that moves no corner more than three quarters of a pixel on screen and no more than half a heat sprite in the world, so the picture and the heat's hiding behind the ground stay the full level's. A 10-million-triangle DCS theatre seen whole costs about a third of what it did. `HEAT3D_VIEWPORT_LOD=off` draws every cell whole, `HEAT3D_VIEWPORT_CELLS=off` the level whole.
+
 Measured on the PC above (`native/tools/probe-native-viewport.mjs`: the same app and the same load, once with the page's WebGPU engine, once with the native viewport), 10 million rows of the synthetic row-ceiling table, while another 3D program shared the graphics card:
 
 | | Web engine (WebView2) | Native viewport |

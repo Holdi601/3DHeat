@@ -18,3 +18,13 @@ fn shaders_validate() {
     }
     assert!(n >= 10, "only {n} shaders");
 }
+
+#[test]
+fn plain_mesh_validates() {
+    // The level's pipelines without discards (`occlusion::plain_mesh_wgsl`), made from mesh.wgsl at start.
+    let src = heat3d_viewport::occlusion::plain_mesh_wgsl();
+    assert!(!src.contains("discard;"));
+    let module = naga::front::wgsl::parse_str(&src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&src)));
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&module).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&src)));
+    assert!(module.entry_points.iter().any(|e| e.name == "fsDepth"));
+}

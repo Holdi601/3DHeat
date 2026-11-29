@@ -132,12 +132,217 @@ pub struct Indices {
     pub cells: Vec<Cell>,
 }
 
-/// One cell of a big index set: its run of indices and the box of its triangles.
+/// One cell of a big index set: its run of indices, the box of its triangles, and its coarser
+/// copies (`add_lods`), finest first.
 #[derive(Clone, Copy, Debug)]
 pub struct Cell {
     pub start: u32,
     pub count: u32,
     pub bounds: [f32; 6],
+    pub lods: [Lod; LOD_LEVELS],
+    pub n_lods: u8,
+}
+
+/// A cell's coarser copy: its run in the set's buffer, and how far a vertex of it lies at most
+/// from where the full mesh has it, world units.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lod {
+    pub start: u32,
+    pub count: u32,
+    pub err: f32,
+}
+
+/// Coarser copies a cell keeps at most, each on a grid twice the one before.
+pub const LOD_LEVELS: usize = 6;
+/// How far on screen a coarser copy may move the surface, pixels: under one, so the picture and
+/// the depths the heat reads are the full mesh's to the pixel.
+pub const LOD_PIXELS: f32 = 0.75;
+
+impl Cell {
+    /// The run to draw where a vertex may move `allowed` world units: the coarsest copy within it.
+    fn pick(&self, allowed: f32) -> (u32, u32) {
+        let mut r = (self.start, self.count);
+        for l in &self.lods[..self.n_lods as usize] {
+            if l.err > allowed {
+                break;
+            }
+            r = (l.start, l.count);
+        }
+        r
+    }
+}
+
+/// What a frame's view decides about a big set's cells: which are in view (`planes`) and how
+/// fine each is drawn - the coarsest copy that moves no vertex more than `LOD_PIXELS` on
+/// screen, nor more than `max_err` in the world (half a heat sprite: the cut behind the ground
+/// lets a row lie one sprite radius under the surface).
+#[derive(Clone, Copy, Debug)]
+pub struct View {
+    pub planes: [f32; 20],
+    /// The view-projection's last row: clip w (the view depth under perspective, 1 parallel).
+    depth: [f32; 4],
+    /// Pixels a world unit spans at w = 1.
+    px: f32,
+    max_err: f32,
+    lod: bool,
+}
+
+impl View {
+    /// From a column-major view-projection and the target's size in pixels.
+    pub fn new(m: &[f32], width: f32, height: f32, max_err: f32) -> Self {
+        let r = |i: usize, j: usize| m[j * 4 + i];
+        let len = |i: usize| (r(i, 0).powi(2) + r(i, 1).powi(2) + r(i, 2).powi(2)).sqrt();
+        // `HEAT3D_VIEWPORT_LOD=off`: every cell drawn whole (to measure what the copies save).
+        let lod = std::env::var("HEAT3D_VIEWPORT_LOD").as_deref() != Ok("off");
+        Self { planes: frustum_planes(m), depth: [r(3, 0), r(3, 1), r(3, 2), r(3, 3)], px: (len(0) * width * 0.5).max(len(1) * height * 0.5), max_err, lod }
+    }
+
+    /// Triangles drawn of `cells` in this view, and of them at full detail: for probes and tests.
+    pub fn triangles(&self, cells: &[Cell]) -> (usize, usize) {
+        let mut all = (0, 0);
+        for c in cells.iter().filter(|c| !box_outside_frustum(&self.planes, &c.bounds)) {
+            let (start, count) = c.pick(self.allowed(&c.bounds));
+            all.0 += count as usize / 3;
+            if start == c.start {
+                all.1 += count as usize / 3;
+            }
+        }
+        all
+    }
+
+    /// How far a vertex of a cell in box `b` may move, world units: 0 where the box reaches the
+    /// camera's plane. At the box's nearest depth, with half again for a point off the axis (its
+    /// move in depth shifts it on screen too).
+    fn allowed(&self, b: &[f32; 6]) -> f32 {
+        if !self.lod || !(self.px > 0.0) {
+            return 0.0;
+        }
+        let d = &self.depth;
+        let x = if d[0] >= 0.0 { b[0] } else { b[3] };
+        let y = if d[1] >= 0.0 { b[1] } else { b[4] };
+        let z = if d[2] >= 0.0 { b[2] } else { b[5] };
+        let w = d[0] * x + d[1] * y + d[2] * z + d[3];
+        if !(w > 0.0) {
+            return 0.0;
+        }
+        (LOD_PIXELS * w / (1.5 * self.px)).min(self.max_err)
+    }
+}
+
+/// A small fast hash for the simplifier's maps (FxHash's mix).
+#[derive(Default)]
+struct Fx(u64);
+
+impl std::hash::Hasher for Fx {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
+    }
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(i as u64);
+    }
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+type FxBuild = std::hash::BuildHasherDefault<Fx>;
+
+/// A cell's coarser copies: its vertices snapped together on grids of twice, four times... its
+/// typical edge (vertex clustering: each grid box keeps one of its own vertices, the triangles
+/// that collapse go, repeats go), each with the farthest a vertex can have moved (the box's
+/// diagonal). The vertex buffer stays as it is; a copy is indices into it. Copies that save
+/// little are not kept; the last is under 16 triangles or `LOD_LEVELS` grids on.
+fn simplify(vertices: &[f32], idx: &[u32], b: &[f32; 6]) -> Vec<(f32, Vec<u32>)> {
+    use std::collections::{HashMap, HashSet};
+    let tris = idx.len() / 3;
+    if tris < 64 {
+        return Vec::new();
+    }
+    let at = |i: u32| &vertices[i as usize * 6..i as usize * 6 + 3];
+    let step = (tris / 256).max(1);
+    let mut edges: Vec<f32> = (0..tris)
+        .step_by(step)
+        .map(|t| {
+            let (p, q, r) = (at(idx[t * 3]), at(idx[t * 3 + 1]), at(idx[t * 3 + 2]));
+            let e = |a: &[f32], c: &[f32]| ((a[0] - c[0]).powi(2) + (a[1] - c[1]).powi(2) + (a[2] - c[2]).powi(2)).sqrt();
+            e(p, q).max(e(q, r)).max(e(r, p))
+        })
+        .collect();
+    edges.sort_by(|a, c| a.total_cmp(c));
+    let e0 = edges[edges.len() / 2];
+    if !(e0 > 0.0) || !e0.is_finite() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut prev = tris;
+    // Each grid from the one before: its boxes nest in the next one's, so a vertex snapped twice
+    // is still inside its box of the coarser grid (the error stays that box's diagonal), and each
+    // grid works on the fewer triangles the one before left.
+    let mut cur = idx.to_vec();
+    let mut reps: HashMap<u64, u32, FxBuild> = HashMap::default();
+    let mut seen: HashSet<(u32, u32, u32), FxBuild> = HashSet::default();
+    for k in 1..=LOD_LEVELS {
+        let s = e0 * (1u32 << k) as f32;
+        let inv = 1.0 / s;
+        let q = |v: f32, lo: f32| (((v - lo) * inv).max(0.0) as u64).min((1 << 21) - 1);
+        reps.clear();
+        seen.clear();
+        let mut rep = |i: u32| {
+            let p = at(i);
+            let key = q(p[0], b[0]) | q(p[1], b[1]) << 21 | q(p[2], b[2]) << 42;
+            *reps.entry(key).or_insert(i)
+        };
+        let mut next = Vec::new();
+        for t in cur.chunks_exact(3) {
+            let (a, c, d) = (rep(t[0]), rep(t[1]), rep(t[2]));
+            if a == c || c == d || a == d {
+                continue;
+            }
+            // The same triangle once, whichever corner it starts from (winding kept).
+            let key = if a < c && a < d { (a, c, d) } else if c < d { (c, d, a) } else { (d, a, c) };
+            if seen.insert(key) {
+                next.extend_from_slice(&[a, c, d]);
+            }
+        }
+        let n = next.len() / 3;
+        if n as f32 <= 0.8 * prev as f32 {
+            prev = n;
+            out.push((s * 3f32.sqrt(), next.clone()));
+            if n < 16 {
+                break;
+            }
+        }
+        cur = next;
+    }
+    out
+}
+
+/// Coarser copies of each cell of a big set (`simplify`) after its full indices in `sorted`: each
+/// copy's cells together in the cells' order, so a frame's cells at one level still join into
+/// one draw.
+pub fn add_lods(vertices: &[f32], sorted: &mut Vec<u32>, cells: &mut [Cell]) {
+    use rayon::prelude::*;
+    if cells.is_empty() || std::env::var("HEAT3D_VIEWPORT_LOD").as_deref() == Ok("off") {
+        return;
+    }
+    let copies: Vec<Vec<(f32, Vec<u32>)>> = cells.par_iter().map(|c| simplify(vertices, &sorted[c.start as usize..(c.start + c.count) as usize], &c.bounds)).collect();
+    for k in 0..LOD_LEVELS {
+        for (c, l) in cells.iter_mut().zip(&copies) {
+            if let Some((err, idx)) = l.get(k) {
+                if sorted.len() + idx.len() > u32::MAX as usize {
+                    return;
+                }
+                c.lods[k] = Lod { start: sorted.len() as u32, count: idx.len() as u32, err: *err };
+                c.n_lods = k as u8 + 1;
+                sorted.extend_from_slice(idx);
+            }
+        }
+    }
 }
 
 /// Triangles past which a set is put in cells (`cells_of`).
@@ -204,31 +409,35 @@ pub fn cells_of(vertices: &[f32], idx: &[u32]) -> (Vec<u32>, Vec<Cell>) {
             }
         }
     }
-    let cells = (0..k).filter(|&c| start[c + 1] > start[c]).map(|c| Cell { start: start[c] * 3, count: (start[c + 1] - start[c]) * 3, bounds: bounds[c] }).collect();
+    let cells = (0..k).filter(|&c| start[c + 1] > start[c]).map(|c| Cell { start: start[c] * 3, count: (start[c + 1] - start[c]) * 3, bounds: bounds[c], lods: [Lod::default(); LOD_LEVELS], n_lods: 0 }).collect();
     (out, cells)
 }
 
-/// The runs of `set` to draw for a frustum (`frustum_planes`): the cells in view, neighbours in the
-/// buffer joined into one draw; the whole set with no planes or no cells.
-pub fn runs(set: &Indices, planes: Option<&[f32; 20]>) -> Vec<std::ops::Range<u32>> {
-    let Some(pl) = planes.filter(|_| !set.cells.is_empty()) else { return vec![0..set.count] };
+/// The runs of `set` to draw for a view (`View`): the cells in view, each as coarse as the view
+/// lets it be, neighbours in the buffer joined into one draw; the whole set with no view or no cells.
+pub fn runs(set: &Indices, view: Option<&View>) -> Vec<std::ops::Range<u32>> {
+    let Some(v) = view.filter(|_| !set.cells.is_empty()) else { return vec![0..set.count] };
     let mut out: Vec<std::ops::Range<u32>> = Vec::new();
     for c in &set.cells {
-        if box_outside_frustum(pl, &c.bounds) {
+        if box_outside_frustum(&v.planes, &c.bounds) {
+            continue;
+        }
+        let (start, count) = c.pick(v.allowed(&c.bounds));
+        if count == 0 {
             continue;
         }
         match out.last_mut() {
-            Some(r) if r.end == c.start => r.end = c.start + c.count,
-            _ => out.push(c.start..c.start + c.count),
+            Some(r) if r.end == start => r.end = start + count,
+            _ => out.push(start..start + count),
         }
     }
     out
 }
 
 /// Draws `set`'s runs in view with the pass's pipeline and groups as they are set.
-pub fn draw_runs(pass: &mut wgpu::RenderPass<'_>, set: &Indices, planes: Option<&[f32; 20]>) {
+pub fn draw_runs(pass: &mut wgpu::RenderPass<'_>, set: &Indices, view: Option<&View>) {
     pass.set_index_buffer(set.buf.slice(..), wgpu::IndexFormat::Uint32);
-    for r in runs(set, planes) {
+    for r in runs(set, view) {
         pass.draw_indexed(r, 0, 0..1);
     }
 }
@@ -306,10 +515,16 @@ impl GpuMesh {
             ),
         };
         let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
-        // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`).
+        // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`),
+        // far cells from coarser copies (`add_lods`) where the mesh has no texture coordinates: a
+        // snapped vertex would take its neighbour's place in the atlas.
+        let plain = l.uvs.as_ref().is_none_or(|u| u.iter().all(|&x| x < 0.0));
         let celled = |what: &str, idx: &[u32]| {
             (!idx.is_empty()).then(|| {
-                let (sorted, cells) = cells_of(&l.vertices[..n * 6], idx);
+                let (mut sorted, mut cells) = cells_of(&l.vertices[..n * 6], idx);
+                if plain {
+                    add_lods(&l.vertices[..n * 6], &mut sorted, &mut cells);
+                }
                 Indices { buf: vb(what, bytemuck::cast_slice(&sorted), wgpu::BufferUsages::INDEX), count: sorted.len() as u32, cells }
             })
         };
@@ -485,6 +700,11 @@ pub struct Occlusion {
     pub faces: wgpu::RenderPipeline,
     /// Their depth, colour masked (`structDepthPipeline`): the seal and the structure depth.
     pub seal: wgpu::RenderPipeline,
+    /// The same with no fragment work and nothing that discards, for an untextured level with no
+    /// slice and no distance cut (`plain`): the card tests and writes depth before shading.
+    pub seal_plain: wgpu::RenderPipeline,
+    /// The ground, water and solid faces' pipeline without the discards, for the same frames.
+    pub mesh_plain: wgpu::RenderPipeline,
     pub wire: wgpu::RenderPipeline,
     pub peel: wgpu::RenderPipeline,
     /// The peeled layers' targets, at the canvas's size (a member's video view swaps in its own).
@@ -512,10 +732,32 @@ fn depth_state(write: bool) -> wgpu::DepthStencilState {
 
 /// `buildMeshPipeline` with the level's four vertex buffers.
 pub fn mesh_pipe(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, depth_write: bool, colour_write: bool) -> wgpu::RenderPipeline {
-    mesh_pipe_with(device, m, label, depth_write, colour_write, wgpu::PrimitiveTopology::TriangleList)
+    mesh_pipe_with(device, m, label, depth_write, colour_write, wgpu::PrimitiveTopology::TriangleList, "fsMesh")
 }
 
-fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, depth_write: bool, colour_write: bool, topology: wgpu::PrimitiveTopology) -> wgpu::RenderPipeline {
+/// `mesh.wgsl` with nothing that discards, and `fsDepth`, a fragment stage that only keeps the
+/// bindings (its colour is masked): for frames where the mesh shader would discard nothing - no
+/// slice, no distance cut, no texture with cut-outs - which a shader that may discard keeps the
+/// card from testing depth early.
+pub fn plain_mesh_wgsl() -> String {
+    let mut s = W_MESH.to_string();
+    for line in ["  if (cullsAway(in.world)) { discard; }\n", "    if (sampled.a < 0.5) { discard; }\n", "  if (fade <= 0.0) { discard; }\n"] {
+        assert_eq!(s.matches(line).count(), 1, "mesh.wgsl: {line}");
+        s = s.replacen(line, "", 1);
+    }
+    s.push_str(
+        "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas read keeps its bindings, the colour is masked.\n  return textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) * 0.0;\n}\n",
+    );
+    s
+}
+
+/// Whether the mesh shader discards nothing for a set drawn this frame: no slice, no distance
+/// cut, and no texture (whose cut-out texels discard).
+pub fn plain(slice: bool, cull: bool, textured: bool) -> bool {
+    !slice && !cull && !textured && std::env::var("HEAT3D_VIEWPORT_PLAIN").as_deref() != Ok("off")
+}
+
+fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, depth_write: bool, colour_write: bool, topology: wgpu::PrimitiveTopology, fs: &str) -> wgpu::RenderPipeline {
     const POS_NORMAL: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
     const COLOUR: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32x3];
     const UV: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
@@ -532,7 +774,7 @@ fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, de
         },
         fragment: Some(wgpu::FragmentState {
             module: m,
-            entry_point: Some("fsMesh"),
+            entry_point: Some(fs),
             // A zero write mask keeps the attachment bound and the fragment shader running (the
             // slice's discard still applies) while touching only depth.
             targets: &[Some(wgpu::ColorTargetState {
@@ -553,6 +795,7 @@ fn mesh_pipe_with(device: &wgpu::Device, m: &wgpu::ShaderModule, label: &str, de
 impl Occlusion {
     pub fn new(device: &wgpu::Device) -> Self {
         let m_mesh = module(device, "structures", W_MESH);
+        let m_plain = module(device, "structures, no discard", &plain_mesh_wgsl());
         let m_wire = module(device, "structure wire", W_WIRE);
         let m_peel = module(device, "depth peel", W_PEEL);
         const POS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Float32x3];
@@ -615,11 +858,13 @@ impl Occlusion {
             ..Default::default()
         });
         Self {
-            ground_lines: mesh_pipe_with(device, &m_mesh, "ground lines", true, true, wgpu::PrimitiveTopology::LineList),
+            ground_lines: mesh_pipe_with(device, &m_mesh, "ground lines", true, true, wgpu::PrimitiveTopology::LineList, "fsMesh"),
             map,
             atlas_sampler,
             faces: mesh_pipe(device, &m_mesh, "structure faces", false, true),
             seal: mesh_pipe(device, &m_mesh, "structure depth", true, false),
+            seal_plain: mesh_pipe_with(device, &m_plain, "structure depth (plain)", true, false, wgpu::PrimitiveTopology::TriangleList, "fsDepth"),
+            mesh_plain: mesh_pipe(device, &m_plain, "level (plain)", true, true),
             wire,
             peel,
             layers: Vec::new(),
@@ -670,11 +915,11 @@ impl LevelBuffers<'_> {
 }
 
 /// Indexed draws of one index set with a pipeline and its two bind groups.
-pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, groups: &(wgpu::BindGroup, wgpu::BindGroup), set: &Indices, planes: Option<&[f32; 20]>) {
+pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, groups: &(wgpu::BindGroup, wgpu::BindGroup), set: &Indices, view: Option<&View>) {
     pass.set_pipeline(pipe);
     pass.set_bind_group(0, &groups.0, &[]);
     pass.set_bind_group(1, &groups.1, &[]);
-    draw_runs(pass, set, planes);
+    draw_runs(pass, set, view);
 }
 
 #[cfg(test)]
@@ -737,6 +982,52 @@ mod tests {
         }
         // No planes: one run, the whole set. A small set: no cells.
         assert!(cells_of(&v, &idx[..300]).1.is_empty());
+    }
+
+    #[test]
+    fn far_cells_drawn_coarser_near_ones_whole() {
+        // A 600 x 600 grid of unit quads, gently rolling.
+        let n = 601usize;
+        let mut v = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                v.extend_from_slice(&[i as f32, ((i as f32) * 0.05).sin() * 3.0, j as f32, 0.0, 1.0, 0.0]);
+            }
+        }
+        let mut idx = Vec::new();
+        for j in 0..n - 1 {
+            for i in 0..n - 1 {
+                let a = (j * n + i) as u32;
+                idx.extend_from_slice(&[a, a + 1, a + n as u32 + 1, a, a + n as u32 + 1, a + n as u32]);
+            }
+        }
+        let (mut sorted, mut cells) = cells_of(&v, &idx);
+        let full = sorted.len();
+        add_lods(&v, &mut sorted, &mut cells);
+        assert!(sorted.len() > full && sorted.len() < full * 2);
+        for c in &cells {
+            assert!(c.n_lods >= 3, "{c:?}");
+            let mut last = c.count;
+            for l in &c.lods[..c.n_lods as usize] {
+                assert!(l.count < last && l.err > 0.0);
+                last = l.count;
+                // Every vertex of a copy is one of the cell's own, inside its box.
+                for &i in &sorted[l.start as usize..(l.start + l.count) as usize] {
+                    let p = &v[i as usize * 6..i as usize * 6 + 3];
+                    assert!((0..3).all(|k| p[k] >= c.bounds[k] && p[k] <= c.bounds[k + 3]));
+                }
+            }
+        }
+        // Parallel, looking straight down (column-major): a pixel a world unit draws every cell
+        // whole; 1/64 of a pixel draws them coarser; half a sprite of 0.01 units, whole again.
+        let ortho = |s: f32| [s, 0.0, 0.0, 0.0, 0.0, 0.0, 0.001, 0.0, 0.0, s, 0.0, 0.0, -300.0 * s, -300.0 * s, 0.5, 1.0];
+        let tris = |view: &View| -> usize { cells.iter().filter(|c| !box_outside_frustum(&view.planes, &c.bounds)).map(|c| c.pick(view.allowed(&c.bounds)).1 as usize / 3).sum() };
+        let near = View::new(&ortho(2.0 / 600.0), 600.0, 600.0, f32::INFINITY);
+        assert_eq!(tris(&near), full / 3);
+        let far = View::new(&ortho(2.0 / 600.0 / 64.0), 600.0, 600.0, f32::INFINITY);
+        assert!(tris(&far) < full / 3 / 8, "{} of {}", tris(&far), full / 3);
+        let small_sprites = View::new(&ortho(2.0 / 600.0 / 64.0), 600.0, 600.0, 0.005);
+        assert_eq!(tris(&small_sprites), full / 3);
     }
 
     #[test]

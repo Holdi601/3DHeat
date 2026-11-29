@@ -344,7 +344,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
         anyhow::ensure!(b.len() >= k * 4 + 4, "level message head");
         Ok(u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]))
     };
-    Ok(match (w(0)?, b.len() >= 8 && w(1)? == 0) {
+    let made = match (w(0)?, b.len() >= 8 && w(1)? == 0) {
         (LEVEL_MESH, true) => {
             let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
             LevelReady::Mesh(crate::occlusion::GpuMesh::new(device, &l, "level", false))
@@ -360,7 +360,13 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             LevelReady::Indices(crate::occlusion::build_indices(device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..]))
         }
         _ => LevelReady::Raw(b),
-    })
+    };
+    // The buffers' and textures' contents are copied to the card at the next submit: here, on this
+    // thread, rather than in the render thread's next frame (a 1.45 GB theatre's was a 65 ms submit).
+    if !matches!(made, LevelReady::Raw(_)) {
+        queue.submit(std::iter::empty());
+    }
+    Ok(made)
 }
 
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
@@ -460,8 +466,9 @@ pub struct Renderer {
     /// Meshes whose ground edges the frame asked for: (mesh id, level token, ground indices), for
     /// the viewport to build off this thread (`take_wire_wanted`).
     wire_wanted: Vec<(u32, u64, std::sync::Arc<Vec<u32>>)>,
-    /// The packet being drawn's frustum planes (`frustumPlanes`), so only the tiles in view are drawn.
-    view_planes: Option<[f32; 20]>,
+    /// The packet being drawn's view: its frustum planes (`frustumPlanes`), so only the tiles and
+    /// a big level's cells in view are drawn, and how coarse each cell may be (`occlusion::View`).
+    view: Option<crate::occlusion::View>,
     /// The filters drawn, and the ones asked for while their columns are on the way.
     applied: Option<FilterSet>,
     wanted: Option<FilterSet>,
@@ -840,7 +847,7 @@ impl Renderer {
             map: None,
             level_token: 0,
             wire_wanted: Vec::new(),
-            view_planes: None,
+            view: None,
             applied: None,
             wanted: None,
             missing_columns: Vec::new(),
@@ -1081,7 +1088,7 @@ impl Renderer {
     /// The level's mesh and the world tiles', as `frameMeshes` (every tile, none culled).
     /// While a packet is drawn, the tiles outside its view are left out (`meshesInView`); the level never is.
     fn meshes(&self) -> impl Iterator<Item = &crate::occlusion::GpuMesh> {
-        let planes = self.view_planes;
+        let planes = self.view.map(|v| v.planes);
         self.level.iter().chain(self.world.values().filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
     }
 
@@ -1422,7 +1429,10 @@ impl Renderer {
                     continue;
                 }
                 // The world tiles in this packet's view (`meshesInView`), for its scene, structure depth and layers.
-                self.view_planes = p.frame.as_ref().map(|f| crate::occlusion::frustum_planes(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]));
+                // A cell moves no vertex past half a sprite where heat is drawn: the cut behind the
+                // ground lets a row lie one sprite radius under the surface.
+                let max_err = if p.plan.is_empty() && p.world.is_none() { f32::INFINITY } else { 0.5 * p.f(F_RADIUS).max(0.0) };
+                self.view = p.frame.as_ref().map(|f| crate::occlusion::View::new(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16], self.width as f32, self.height as f32, max_err));
                 self.draw_scene(&mut encoder, p, Some(i) == last_scene);
                 self.prof.mark(&mut encoder, "scene");
                 // The structure depth and the peeled layers are for the heat to read (occlusion): a
@@ -1433,7 +1443,7 @@ impl Renderer {
                 }
                 self.prof.mark(&mut encoder, "structdepth+peel");
                 self.prof.cpu("scene");
-                self.view_planes = None;
+                self.view = None;
                 world_at = None;
                 if world.is_none() {
                     self.world_heat.cloud_shown = false;
@@ -1819,7 +1829,8 @@ impl Renderer {
         if lv.on {
             for m in self.meshes() {
                 if let Some(s) = &m.structure {
-                    self.draw_set(&mut pass, &self.occ.seal, lv.seal[m.texture.is_some() as usize], m, s);
+                    let pipe = if self.plain(p, m.texture.is_some()) { &self.occ.seal_plain } else { &self.occ.seal };
+                    self.draw_set(&mut pass, pipe, lv.seal[m.texture.is_some() as usize], m, s);
                 }
             }
             if let (true, Some(t)) = (lv.boxes, &p.terrain) {
@@ -1834,10 +1845,16 @@ impl Renderer {
         if !lv.on {
             return;
         }
-        let ground_pipe = if p.flag(F_LEVEL_WIREFRAME) { &self.occ.ground_lines } else { &self.mesh };
         for m in self.meshes() {
             if let Some(g) = &m.ground {
                 let textured = p.flag(if m.tile { F_TILES_TEXTURE } else { F_LEVEL_TEXTURE }) && m.texture.is_some();
+                let ground_pipe = if p.flag(F_LEVEL_WIREFRAME) {
+                    &self.occ.ground_lines
+                } else if self.plain(p, textured) {
+                    &self.occ.mesh_plain
+                } else {
+                    &self.mesh
+                };
                 self.draw_set(pass, ground_pipe, lv.ground[m.tile as usize][textured as usize], m, g);
             }
         }
@@ -1863,7 +1880,8 @@ impl Renderer {
         {
             for m in self.meshes().filter(|m| p.flag(if m.tile { F_TILES_WATER } else { F_WATER_SHOW })) {
                 if let Some(w) = &m.water {
-                    self.draw_set(pass, &self.mesh, lv.water, m, w);
+                    let pipe = if self.plain(p, false) { &self.occ.mesh_plain } else { &self.mesh };
+                    self.draw_set(pass, pipe, lv.water, m, w);
                 }
             }
         }
@@ -1912,7 +1930,7 @@ impl Renderer {
         let g0 = self.group0(pipe, off);
         let g1 = self.atlas_group(pipe, Some(m));
         m.buffers().set(pass);
-        crate::occlusion::draw_set(pass, pipe, &(g0, g1), set, self.view_planes.as_ref());
+        crate::occlusion::draw_set(pass, pipe, &(g0, g1), set, self.view.as_ref());
     }
 
     /// The see-through structures, faces then edges, after everything solid (`drawLevel` shells).
@@ -1949,6 +1967,12 @@ impl Renderer {
         put(35, if flat { 1.0 } else { 0.0 });
         put(47, texture);
         self.ring.push(&u, 256)
+    }
+
+    /// Whether this frame's mesh draws discard nothing (`occlusion::plain`) for a set drawn
+    /// textured or not.
+    fn plain(&self, p: &Packet, textured: bool) -> bool {
+        crate::occlusion::plain(p.flag(F_SLICE_ON), p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
     }
 
     /// A pipeline's group 0: one uniform slot.
@@ -2083,7 +2107,8 @@ impl Renderer {
         if let Some(offs) = offs {
             for m in self.meshes() {
                 if let Some(s) = &m.structure {
-                    self.draw_set(&mut pass, &self.occ.seal, offs[m.texture.is_some() as usize], m, s);
+                    let pipe = if self.plain(p, m.texture.is_some()) { &self.occ.seal_plain } else { &self.occ.seal };
+                    self.draw_set(&mut pass, pipe, offs[m.texture.is_some() as usize], m, s);
                 }
             }
             if let (true, Some(t)) = (boxes, &p.terrain) {
@@ -2143,7 +2168,7 @@ impl Renderer {
                 pass.set_vertex_buffer(0, l.vertices.slice(..));
                 pass.set_vertex_buffer(1, l.uvs.slice(..));
                 pass.set_vertex_buffer(2, l.tiles.slice(..));
-                crate::occlusion::draw_runs(&mut pass, s, self.view_planes.as_ref());
+                crate::occlusion::draw_runs(&mut pass, s, self.view.as_ref());
             }
             if let (true, Some(t)) = (self.terrain.any_boxes(p.terrain.as_ref()), &p.terrain) {
                 // Its own group: a group made from one pipeline's automatic layout is not valid with another's.
