@@ -1197,7 +1197,13 @@ async function samePicture(views, label) {
   const lit = ps.every((p) => p.lit > 0.002);
   const close = ps.length >= 2 && ps.every((p) => Math.abs(p.lit - ps[0].lit) < 0.05 && Math.abs(p.r - ps[0].r) < 8);
   check(`${label}: drawn (lit) for ${pics.map((x) => x.v.label).join(', ')}`, ps.length >= 2 && lit, JSON.stringify(pics.map((x) => [x.v.label, x.p])));
-  check(`${label}: the same picture for ${pics.map((x) => x.v.label).join(', ')}`, close, JSON.stringify(pics.map((x) => [x.v.label, x.p])));
+  // (Failing, what each one's heat exposure and camera say.)
+  const why = close ? [] : await Promise.all(pics.map((x) => S(x.v, () => {
+    const h = window.__heat3dSession;
+    const st = h.viewer.getState();
+    return { sat: st.heat.saturation, follow: st.heat.followExposure, locked: st.heat.exposureLocked, peer: h.store.getState().followPeer, unit: h.replay.getState().follow, moved: h.client.engine.camera.moved, mode: st.mode };
+  }).catch(() => null)));
+  check(`${label}: the same picture for ${pics.map((x) => x.v.label).join(', ')}`, close, JSON.stringify(pics.map((x) => [x.v.label, x.p])) + JSON.stringify(why));
   for (const v of views) await shot(v, label.replace(/[^a-z0-9]+/gi, '-').toLowerCase());
   return ps;
 }
