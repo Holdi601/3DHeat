@@ -1226,6 +1226,20 @@ async function bodyBytes(r: Response): Promise<ArrayBuffer> {
   return at === len ? out.buffer : out.slice(0, at).buffer;
 }
 
+/**
+ * A picked file's bytes, read a slice at a time into one buffer of its size:
+ * `File.arrayBuffer()` fails past about 2 GB ("The requested file could not be
+ * read"), and a big theatre's level is more.
+ */
+export async function fileBytes(file: Blob, slice = 64 * 1024 * 1024): Promise<ArrayBuffer> {
+  if (file.size <= slice) return file.arrayBuffer();
+  const out = new Uint8Array(file.size);
+  for (let at = 0; at < file.size; at += slice) {
+    out.set(new Uint8Array(await file.slice(at, Math.min(file.size, at + slice)).arrayBuffer()), at);
+  }
+  return out.buffer;
+}
+
 /** Parse by extension. */
 export async function parseModel(file: File | ModelUrl): Promise<RawMesh> {
   const format = detectModelFormat(file.name);
@@ -1237,7 +1251,7 @@ export async function parseModel(file: File | ModelUrl): Promise<RawMesh> {
     buffer = await bodyBytes(r);
   } else {
     if (format === 'obj') return parseObj(await file.text());
-    buffer = await file.arrayBuffer();
+    buffer = await fileBytes(file);
   }
   if (format === 'obj') return parseObj(new TextDecoder().decode(buffer));
   if (format === 'glb' || format === 'gltf') return parseGlb(buffer);

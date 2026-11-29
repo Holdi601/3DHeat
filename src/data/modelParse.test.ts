@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeNormals, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
+import { computeNormals, fileBytes, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
 import { simplifyMesh } from './simplify';
 
 /** A unit cube as 12 triangles, used as the shared fixture across formats. */
@@ -697,5 +697,13 @@ describe('unusable vertices', () => {
 
   it('refuses a file with nothing usable left', () => {
     expect(() => parseObj(['v 0 -1e32 0', 'v 1 0 0', 'v 0 0 1', 'f 1 2 3'].join('\n'))).toThrow();
+  });
+});
+
+describe('picked files', () => {
+  it('are read a slice at a time, byte for byte (past 2 GB arrayBuffer fails)', async () => {
+    const bytes = new Uint8Array(1000).map((_, i) => (i * 7) & 255);
+    const got = new Uint8Array(await fileBytes(new Blob([bytes]), 64));
+    expect(got).toEqual(bytes);
   });
 });

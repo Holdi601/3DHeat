@@ -82,7 +82,9 @@ fn walk(root: &Path, rel: &str, depth: usize, out: &mut Vec<serde_json::Value>) 
             continue;
         }
         let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-        let Ok(meta) = e.metadata() else { continue };
+        // Through a link or junction the user put in the folder (a theatre on another disk), as the
+        // development server lists it: the entry's own metadata is the link's, not a folder's.
+        let Ok(meta) = std::fs::metadata(e.path()) else { continue };
         if meta.is_dir() {
             walk(root, &path, depth + 1, out);
         } else if servable(&name) && out.len() < MAX_FILES {
@@ -125,12 +127,9 @@ async fn file(State(s): State<Shared>, Query(q): Query<FileQuery>, req: Request<
         return StatusCode::NOT_FOUND.into_response();
     };
     let full = s.root.join(rel);
-    // Inside the folder for real (a link out of it is not followed).
-    let inside = match (std::fs::canonicalize(&full), std::fs::canonicalize(&s.root)) {
-        (Ok(f), Ok(r)) => f.starts_with(&r) && f.is_file(),
-        _ => false,
-    };
-    if !inside {
+    // A file the listing names: under the folder by its path (`safe_relative`: no `..`, no hidden
+    // parts), through the links the user put in it (a theatre kept on another disk), as listed.
+    if !full.is_file() {
         return StatusCode::NOT_FOUND.into_response();
     }
     match ServeFile::new(full).oneshot(req).await {
@@ -159,6 +158,31 @@ mod tests {
     fn only_extracts_are_served() {
         assert!(servable("a/B.glb") && servable("a/B.terrain.bin") && servable("a/B_tankmap.png") && servable("a/B.layouts.json"));
         assert!(!servable("a/notes.txt") && !servable("a/x.exe") && !servable("a/log"));
+    }
+
+    #[test]
+    fn levels_through_a_link_are_listed() {
+        // A theatre kept on another disk, linked into the levels folder (a junction on Windows).
+        let base = std::env::temp_dir().join(format!("heat3d-catalog-{}", std::process::id()));
+        let (root, away) = (base.join("levels"), base.join("away"));
+        std::fs::create_dir_all(root.join("game")).unwrap();
+        std::fs::create_dir_all(away.join("Map")).unwrap();
+        std::fs::write(away.join("Map").join("Map.glb"), b"glTF").unwrap();
+        #[cfg(windows)]
+        let linked = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(root.join("game").join("Map"))
+            .arg(away.join("Map"))
+            .output()
+            .is_ok_and(|o| o.status.success());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(away.join("Map"), root.join("game").join("Map")).is_ok();
+        if linked {
+            let mut out = Vec::new();
+            walk(&root, "", 0, &mut out);
+            assert!(out.iter().any(|v| v["path"] == "game/Map/Map.glb" && v["bytes"] == 4), "{out:?}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
