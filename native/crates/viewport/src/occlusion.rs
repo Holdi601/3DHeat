@@ -152,7 +152,8 @@ pub fn cells_of(vertices: &[f32], idx: &[u32]) -> (Vec<u32>, Vec<Cell>) {
     use rayon::prelude::*;
     let tris = idx.len() / 3;
     let n = vertices.len() / 6;
-    if tris < CELL_MIN_TRIANGLES || idx.iter().any(|&i| i as usize >= n) {
+    // `HEAT3D_VIEWPORT_CELLS=off`: drawn whole, as before (to measure what the cells save).
+    if tris < CELL_MIN_TRIANGLES || idx.iter().any(|&i| i as usize >= n) || std::env::var("HEAT3D_VIEWPORT_CELLS").as_deref() == Ok("off") {
         return (idx.to_vec(), Vec::new());
     }
     let at = |i: u32| (vertices[i as usize * 6], vertices[i as usize * 6 + 2]);
