@@ -4,7 +4,7 @@
  * No compute, no indirect draw: the fold of the field shown into bars is a fragment pass over a target a texel a
  * bar (the field's mean over the bar's footprint, and the meter's value and the height it stands at), run when a new
  * field is shown. The draw runs every bar's vertices, instanced, and an empty bar drops its triangles outside the
- * clip volume, so WebGL2 holds fewer bars (`BARS_MAX_GL`) and simpler peaks. The bars go into a colour target of the
+ * clip volume, so WebGL2 holds fewer bars (`BARS_MAX_GL`). The bars go into a colour target of the
  * scene's size, depth-tested against the scene's depth (blitted in), laid over the picture where the cloud is.
  */
 
@@ -15,9 +15,6 @@ import { BAR_LEAST_PX } from '../webgpu/worldBars';
 import type { UniformCache } from './glutil';
 import { COMPOSITE_FS } from './shaders';
 
-/** WebGL2 runs every bar's vertices: plainer peaks than WebGPU's. */
-export const GL_PEAK_SIDES = 6;
-export const GL_PEAK_RINGS = 3;
 const EDGE_VEC4S = 13;
 
 /** The fold of the field shown into bars: a texel a bar. */
@@ -29,12 +26,30 @@ uniform ivec4 uDims;   // field cells across x, layers, cells across z, the atla
 uniform ivec4 uBars;   // bars across x, bars across z, field cells a bar's side covers, 1 to stand on the ground
 uniform vec4  uYs;     // the ground's height (relative to the grid's bottom), the most a bar sinks, a layer's thickness, 1 when even
 uniform vec4  uEdges[${EDGE_VEC4S}];  // the layers' edges relative to the bottom, uneven layers only
+uniform int   uHex;    // 1: hexagons (pointy-topped, k across the flats, odd rows half a hexagon right)
 layout(location = 0) out vec4 outBar;
 layout(location = 1) out vec4 outAt;
 
 float edge(int i) { return uYs.w > 0.5 ? float(i) * uYs.z : uEdges[i >> 2][i & 3]; }
 vec4 cellAt(int x, int j, int z) {
   return texelFetch(uField, ivec2((j % uDims.w) * uDims.x + x, (j / uDims.w) * uDims.z + z), 0);
+}
+// The hexagon a point lies in, held to the grid (render/worldBars.ts hexOf; the WGSL copy rounds half to even too).
+ivec2 hexOf(float px, float pz, float k) {
+  float R = k / 1.7320508;
+  float q = (0.57735027 * px - pz / 3.0) / R;
+  float r = (0.66666667 * pz) / R;
+  float s = -q - r;
+  float rq = roundEven(q);
+  float rr = roundEven(r);
+  float rs = roundEven(s);
+  float dq = abs(rq - q);
+  float dr = abs(rr - r);
+  float ds = abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+  int ir = int(rr);
+  int col = int(rq) + (ir - (ir & 1)) / 2;
+  return ivec2(clamp(col, 0, uBars.x - 1), clamp(ir, 0, uBars.y - 1));
 }
 
 void main() {
@@ -44,6 +59,17 @@ void main() {
   int z0 = b.y * k;
   int x1 = min(x0 + k, uDims.x);
   int z1 = min(z0 + k, uDims.z);
+  float kf = float(k);
+  if (uHex == 1) {
+    // The field cells whose middles lie in this hexagon, from the box round it.
+    float cx = kf * (float(b.x) + 0.5 * float(b.y & 1));
+    float cz = 1.5 * kf / 1.7320508 * float(b.y);
+    float rz = kf / 1.7320508;
+    x0 = int(max(0.0, floor(cx - kf * 0.5 - 1.0)));
+    x1 = int(clamp(ceil(cx + kf * 0.5 + 1.0), 0.0, float(uDims.x)));
+    z0 = int(max(0.0, floor(cz - rz - 1.0)));
+    z1 = int(clamp(ceil(cz + rz + 1.0), 0.0, float(uDims.z)));
+  }
   vec4 sum = vec4(0.0);
   float n = 0.0;
   float best = -1.0;
@@ -51,6 +77,7 @@ void main() {
   // Every cell under the bar, the hottest layer of each, as on WebGPU.
   for (int z = z0; z < z1; z++) {
     for (int x = x0; x < x1; x++) {
+      if (uHex == 1 && hexOf(float(x) + 0.5, float(z) + 0.5, kf) != b) continue;
       float m = 0.0;
       int mj = 0;
       vec4 mv = vec4(0.0);
@@ -95,7 +122,7 @@ uniform mat4 uViewProj;  // world to clip, relative to the camera's origin
 uniform vec4 uOrigin;    // grid corner x, bottom y, corner z (origin-relative), a bar's width
 uniform vec4 uLook;      // 1 / frame gain, saturation, signed, response
 uniform vec4 uLook2;     // floor, team colours, team boost, how far the bars have risen
-uniform vec4 uShape;     // 1 peaks (0 columns), the tallest bar's height, sharpness, bars across x
+uniform vec4 uShape;     // 1 hexagons (0 squares), the tallest bar's height, 0, bars across x
 uniform vec4 uPx;        // a pixel's size in the world per clip w, the least width in pixels, 1 when the depth is reversed
 uniform vec4 uGlow;      // the scale's place the glow starts from, its strength, 1 for a log height
 uniform sampler2D uBars;
@@ -111,8 +138,6 @@ export const BARS_VS =
 out vec4 vTeam;
 out vec4 vNormal;
 out vec4 vFace;
-const int SIDES = ${GL_PEAK_SIDES};
-const int RINGS = ${GL_PEAK_RINGS};
 const float GAP = ${COLUMN_GAP};
 
 float rampT(float r) {
@@ -134,7 +159,6 @@ vec3 rampColour(vec4 hv, float t) {
   }
   return rgb;
 }
-float ringS(int b) { return b >= RINGS ? 1.0 : pow(float(b) / float(RINGS), 1.6); }
 
 void main() {
   int nx = max(1, int(uShape.w));
@@ -146,7 +170,7 @@ void main() {
   float hf = uGlow.z > 0.5 ? clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0) : clamp(k, 0.0, 1.0);
   float h = hf * uShape.y * uLook2.w;
   vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
-  // A pixel at the bar's distance: no bar or needle thinner than the least width (see the WGSL copy).
+  // A pixel at the bar's distance: no bar thinner than the least width (see the WGSL copy).
   float least = 0.5 * max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0) * uPx.x * uPx.y;
   float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
   vTeam = vec4(0.0);
@@ -157,7 +181,7 @@ void main() {
     return;
   }
   float w = uOrigin.w;
-  vec2 c = uOrigin.xz + (vec2(bc) + 0.5) * w;
+  vec2 c = uShape.x > 0.5 ? uOrigin.xz + vec2(w * (float(bc.x) + 0.5 * float(bc.y & 1)), 0.8660254 * w * float(bc.y)) : uOrigin.xz + (vec2(bc) + 0.5) * w;
   vec3 local = vec3(0.0);
   vec3 n = vec3(0.0, 1.0, 0.0);
   vec2 face = vec2(0.5);
@@ -178,37 +202,33 @@ void main() {
     else { local = vec3(u, e, -hw); n = vec3(0.0, 0.0, -1.0); }
     s = local.y;
   } else {
-    int per = 2 * (RINGS - 1) + 1;
-    int tri = vid / 3;
-    int corner = vid % 3;
-    int side = tri / per;
-    int r = tri % per;
-    int ring;
-    int around;
-    if (r < 2 * (RINGS - 1)) {
-      int band = r / 2;
-      if (r % 2 == 0) {
-        ring = band + (corner == 2 ? 1 : 0);
-        around = side + (corner >= 1 ? 1 : 0);
+    // A hexagon: the top as six triangles from its middle, then six sides of two (see the WGSL copy).
+    float rc = max(0.5 * w * (1.0 - GAP), least) * 1.1547005;
+    if (vid < 18) {
+      int tri = vid / 3;
+      int corner = vid % 3;
+      if (corner == 0) {
+        local = vec3(0.0, 1.0, 0.0);
+        face = vec2(0.5, 0.5);
       } else {
-        ring = band + (corner >= 1 ? 1 : 0);
-        around = side + (corner == 1 ? 1 : 0);
+        float a = (float(tri + corner - 1) * 60.0 + 30.0) * 0.017453293;
+        local = vec3(cos(a) * rc, 1.0, sin(a) * rc);
+        face = vec2(0.5, 1.0);
       }
     } else {
-      ring = corner == 2 ? RINGS : RINGS - 1;
-      around = side + (corner == 1 ? 1 : 0);
+      int v = vid - 18;
+      int f = v / 6;
+      int q = v % 6;
+      float a = (q == 1 || q == 2 || q == 4) ? 1.0 : 0.0;
+      float e = (q == 2 || q == 4 || q == 5) ? 1.0 : 0.0;
+      float ar = ((float(f) + a) * 60.0 + 30.0) * 0.017453293;
+      local = vec3(cos(ar) * rc, e, sin(ar) * rc);
+      float mid = (float(f) * 60.0 + 60.0) * 0.017453293;
+      n = vec3(cos(mid), 0.0, sin(mid));
+      face = vec2(a, e);
     }
-    s = ringS(ring);
-    float hw = 0.5 * w;
-    float sharp = max(0.2, uShape.z);
-    float theta = float(around % SIDES) * (6.28318530718 / float(SIDES));
-    vec2 dir = vec2(cos(theta), sin(theta));
-    float rad = hw * pow(max(0.0, 1.0 - s), sharp);
-    if (ring < RINGS) rad = max(rad, least);
-    local = vec3(dir.x * rad, s, dir.y * rad);
-    if (ring < RINGS) n = normalize(vec3(dir.x * h, hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0), dir.y * h));
-  }
-  vec3 p = vec3(c.x + local.x, foot + local.y * h, c.y + local.z);
+    s = local.y;
+  }  vec3 p = vec3(c.x + local.x, foot + local.y * h, c.y + local.z);
   gl_Position = uViewProj * vec4(p, 1.0);
   vTeam = vec4(rampColour(hv, 1.0), alpha);
   vNormal = vec4(n, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25);
@@ -254,7 +274,7 @@ void main() {
   if (uLook2.y > 0.5) base = vTeam.rgb * (0.45 + 0.55 * tc);
   float g = uGlow.y * smoothstep(uGlow.x, max(uGlow.x + 1e-3, 1.0), tc);
   vec3 rgb = base * (lit + 1.2 * g);
-  if (uShape.x < 0.5) {
+  {
     vec2 fw = fwidth(vFace.xy);
     vec2 d = min(vFace.xy, vec2(1.0) - vFace.xy) / max(fw, vec2(1e-6));
     float line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
@@ -430,11 +450,11 @@ export class GlBars {
   ): boolean {
     const gl = this.gl;
     const g = field.grid;
-    const lay = barLayout(g, d.radius, BARS_MAX_GL);
+    const lay = barLayout(g, d.radius, BARS_MAX_GL, (d.bars?.style ?? 'hexagons') === 'hexagons');
     this.layout = lay;
     if (!this.ensureFold(lay) || !this.ensureTarget(width, height)) return false;
     const ground = d.bars?.ground ?? null;
-    const key = [field.id, lay.k, lay.nx, lay.nz, ground ?? '', d.radius].join('|');
+    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', d.radius].join('|');
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.colorMask(true, true, true, true);
@@ -450,6 +470,8 @@ export class GlBars {
       if (dims) gl.uniform4i(dims, g.nx, g.ny, g.nz, field.tx);
       const bars = u.loc('uBars');
       if (bars) gl.uniform4i(bars, lay.nx, lay.nz, lay.k, ground !== null ? 1 : 0);
+      const hexLoc = u.loc('uHex');
+      if (hexLoc) gl.uniform1i(hexLoc, lay.hex ? 1 : 0);
       const thick = g.ny > 0 ? (g.yEdges[g.ny] - g.yEdges[0]) / g.ny : 1;
       u.f4('uYs', ground !== null ? ground - g.yEdges[0] : 0, d.radius * 0.5, thick, g.uniformY ? 1 : 0);
       this.edges.fill(0);
@@ -480,8 +502,8 @@ export class GlBars {
     const h = params.heat;
     u.f4('uLook', 1 / Math.max(1e-9, params.heatGain), h.saturation, params.mode === 'heat-difference' || h.signed ? 1 : 0, h.response);
     u.f4('uLook2', h.floor, h.teamColors ? 1 : 0, h.teamBoost, d.sprites ? Math.max(0, Math.min(1, d.fade ?? 1)) : 1);
-    const style = d.bars?.style ?? 'peaks';
-    u.f4('uShape', style === 'peaks' ? 1 : 0, barTallest(g, d.bars?.height ?? 1), d.bars?.sharpness ?? 2.5, lay.nx);
+    const style = d.bars?.style ?? 'hexagons';
+    u.f4('uShape', style === 'hexagons' ? 1 : 0, barTallest(g, d.bars?.height ?? 1), 0, lay.nx);
     u.i1('uBars', 0);
     u.i1('uAt', 1);
     u.i1('uLut', 2);
@@ -498,7 +520,7 @@ export class GlBars {
     gl.bindTexture(gl.TEXTURE_2D, lut);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, barVerts(style, GL_PEAK_SIDES, GL_PEAK_RINGS), lay.nx * lay.nz);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, barVerts(style), lay.nx * lay.nz);
     gl.bindVertexArray(null);
     // The samples into the colour laid over the picture, and into what glows.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msFbo);

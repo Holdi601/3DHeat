@@ -134,7 +134,7 @@ import {
   worldPointWgsl,
 } from '../webgpu/worldHeat';
 import { BAR_BYTES, BAR_LEAST_PX, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_HALO_WGSL, BARS_SAMPLES, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
-import { BAR_TALL, BARS_MAX, COLUMN_VERTS, HALO_SCALE, peakVerts } from '../worldBars';
+import { BAR_TALL, BARS_MAX, COLUMN_VERTS, HALO_SCALE, HEX_VERTS } from '../worldBars';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 
 /** The shaders, by file name. */
@@ -296,7 +296,7 @@ export function nativeConstants(): string {
   int('BARS_FOLD_BYTES', BARS_FOLD_BYTES);
   int('BAR_BYTES', BAR_BYTES);
   int('BAR_COLUMN_VERTS', COLUMN_VERTS);
-  int('BAR_PEAK_VERTS', peakVerts());
+  int('BAR_HEX_VERTS', HEX_VERTS);
   int('BARS_SAMPLES', BARS_SAMPLES);
   int('BARS_HALO_SCALE', HALO_SCALE);
   flt('BAR_LEAST_PX', BAR_LEAST_PX);

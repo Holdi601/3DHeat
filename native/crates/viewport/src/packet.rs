@@ -126,7 +126,8 @@ pub struct WorldFrame {
 /// sharpness, and the ground height every bar stands at when the heat is laid on the ground.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct WorldBars {
-    pub peaks: bool,
+    /// Hexagonal columns (else square ones).
+    pub hex: bool,
     pub height: f32,
     pub sharpness: f32,
     pub ground: Option<f32>,
@@ -380,7 +381,7 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
     }
     if kind == 2 {
         let v: Vec<f32> = s.slice(5)?.iter().map(|x| f(*x)).collect();
-        let mut bars = WorldBars { peaks: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0 };
+        let mut bars = WorldBars { hex: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0 };
         if s.at + 3 <= s.w.len() {
             let g: Vec<f32> = s.slice(3)?.iter().map(|x| f(*x)).collect();
             (bars.log, bars.glow_from, bars.glow) = (g[0] > 0.5, g[1], g[2]);
@@ -640,7 +641,7 @@ mod tests {
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
         let b = decode(&bytes).unwrap().world.unwrap().bricks.unwrap();
         assert_eq!((b.key.as_str(), b.version, b.scale, b.place, b.ids), ("o1", 5, 4096.0, [-1.0, 1.0, 1.0], vec![7, id]));
-        // Bars (kind 2): no bricks, then the look - peaks, height 1.5, sharpness 3, on the ground at -4.
+        // Bars (kind 2): no bricks, then the look - hexagons, height 1.5, sharpness 3, on the ground at -4.
         let mut bars = body.clone();
         bars[0] = 2;
         let at = bars.len() - 13;
@@ -651,7 +652,7 @@ mod tests {
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
         let wf = decode(&bytes).unwrap().world.unwrap();
         assert!(!wf.volume && wf.bricks.is_none());
-        assert_eq!(wf.bars, Some(WorldBars { peaks: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5 }));
+        assert_eq!(wf.bars, Some(WorldBars { hex: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5 }));
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 4, 1, SECTION_WORLD_HEAT, 1, WORLD_RELEASE];
         w[5] = 1;
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();

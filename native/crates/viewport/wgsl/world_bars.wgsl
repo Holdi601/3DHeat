@@ -41,9 +41,9 @@ struct BarsView {
   look : vec4<f32>,
   // floor, team colours, team boost, how far the bars have risen (0..1)
   look2 : vec4<f32>,
-  // 1 peaks (0 columns), the tallest bar's height, the peaks' sharpness, bars across x
+  // 1 hexagons (0 squares), the tallest bar's height, 0, bars across x
   shape : vec4<f32>,
-  // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
+  // a pixel's size in the world per unit of clip w, the least width of a bar in pixels, 1 when the
   // depth is reversed (nearer larger), 0
   px : vec4<f32>,
   // the colour scale's place the glow starts from, its strength, 1 for a log height, 0
@@ -97,15 +97,7 @@ fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
   return rgb;
 }
 
-const SIDES = 8u;
-const RINGS = 4u;
 const GAP = 0.14;
-
-// A peak's ring: how far up (0..1) and its radius there, a share of the half width.
-fn ringS(b : u32) -> f32 {
-  if (b >= RINGS) { return 1.0; }
-  return pow(f32(b) / f32(RINGS), 1.6);
-}
 
 @vertex
 fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
@@ -128,9 +120,13 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   let cell = b.cell;
   let nx = max(1u, u32(bv.shape.w));
   let w = bv.origin.w;
-  let c = bv.origin.xz + (vec2<f32>(f32(cell % nx), f32(cell / nx)) + vec2<f32>(0.5)) * w;
+  let col = f32(cell % nx);
+  let rowI = cell / nx;
+  var c = bv.origin.xz + (vec2<f32>(col, f32(rowI)) + vec2<f32>(0.5)) * w;
+  // Hexagons: odd rows half a hexagon right, rows 1.5 corners apart (worldBars.ts hexCentre).
+  if (bv.shape.x > 0.5) { c = bv.origin.xz + vec2<f32>(w * (col + 0.5 * f32(rowI & 1u)), 0.8660254 * w * f32(rowI)); }
   let foot = bv.origin.y + b.base;
-  // A pixel at the bar's distance, so a far bar or a peak's needle never thins below the least width: a shape
+  // A pixel at the bar's distance, so a far bar never thins below the least width: a shape
   // thinner than a pixel comes and goes between pixels as the camera moves.
   let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
   let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
@@ -164,41 +160,35 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     }
     s = local.y;
   } else {
-    // A peak: rings up a profile of (1 - s)^sharpness, its tip a point.
-    let per = 2u * (RINGS - 1u) + 1u;
-    let tri = vid / 3u;
-    let corner = vid % 3u;
-    let side = tri / per;
-    let r = tri % per;
-    var ring = 0u;
-    var around = side;
-    if (r < 2u * (RINGS - 1u)) {
-      let band = r / 2u;
-      if (r % 2u == 0u) {
-        ring = band + select(0u, 1u, corner == 2u);
-        around = side + select(0u, 1u, corner >= 1u);
+    // A hexagon: the top as six triangles from its middle, then six sides of two. Pointy-topped, its corners at
+    // 30 + 60 i degrees, a corner R from the middle (the flat sides w / 2 away).
+    let rc = max(0.5 * w * (1.0 - GAP), least) * 1.1547005;
+    if (vid < 18u) {
+      let tri = vid / 3u;
+      let corner = vid % 3u;
+      if (corner == 0u) {
+        local = vec3<f32>(0.0, 1.0, 0.0);
+        face = vec2<f32>(0.5, 0.5);
       } else {
-        ring = band + select(0u, 1u, corner >= 1u);
-        around = side + select(0u, 1u, corner == 1u);
+        let a = (f32(tri + corner - 1u) * 60.0 + 30.0) * 0.017453293;
+        local = vec3<f32>(cos(a) * rc, 1.0, sin(a) * rc);
+        face = vec2<f32>(0.5, 1.0);
       }
     } else {
-      ring = select(RINGS - 1u, RINGS, corner == 2u);
-      around = side + select(0u, 1u, corner == 1u);
+      let v = vid - 18u;
+      let f = v / 6u;
+      let q = v % 6u;
+      let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
+      let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
+      let ang = (f32(f) + a) * 60.0 + 30.0;
+      let ar = ang * 0.017453293;
+      local = vec3<f32>(cos(ar) * rc, e, sin(ar) * rc);
+      let mid = (f32(f) * 60.0 + 60.0) * 0.017453293;
+      n = vec3<f32>(cos(mid), 0.0, sin(mid));
+      face = vec2<f32>(a, e);
     }
-    s = ringS(ring);
-    let hw = 0.5 * w;
-    let sharp = max(0.2, bv.shape.z);
-    let theta = f32(around % SIDES) * (6.28318530718 / f32(SIDES));
-    let dir = vec2<f32>(cos(theta), sin(theta));
-    var rad = hw * pow(max(0.0, 1.0 - s), sharp);
-    if (ring < RINGS) { rad = max(rad, least); }
-    local = vec3<f32>(dir.x * rad, s, dir.y * rad);
-    if (ring < RINGS) {
-      let slope = hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0);
-      n = normalize(vec3<f32>(dir.x * h, slope, dir.y * h));
-    }
-  }
-  let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
+    s = local.y;
+  }  let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
   out.pos = bv.viewProj * vec4<f32>(p, 1.0);
   // The colour runs up the scale from its cold end at the foot to the bar's own value at the tip (the fragment
   // shader reads the scale, so a column's side passes through every colour on the way).
@@ -224,7 +214,7 @@ fn fsBars(in : VOut) -> FOut {
   // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
   let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
   var rgb = base * (lit + 1.2 * g);
-  if (bv.shape.x < 0.5) {
+  {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);
     let d = min(in.face.xy, vec2<f32>(1.0) - in.face.xy) / max(fw, vec2<f32>(1e-6));

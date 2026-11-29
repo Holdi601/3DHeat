@@ -708,7 +708,7 @@ export function writeWorldHeat(w: PacketWriter, d: WorldHeatDraw, o: { gridId: n
     w.word(b.ids.length);
     for (const id of b.ids) w.words([Number(id & 0xffffffffn), Number(id >> 32n)]);
   }
-  // The bars' look (render/worldBars.ts), after the bricks: shape (1 peaks), height, sharpness, 1 to stand on the
+  // The bars' look (render/worldBars.ts), after the bricks: shape (1 hexagons), height, sharpness, 1 to stand on the
   // ground and its height, 1 for a log height, where the glow starts and its strength.
   if (d.kind === 'bars') {
     const l = d.bars;

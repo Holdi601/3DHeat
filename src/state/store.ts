@@ -248,7 +248,7 @@ export interface HeatSettings {
   volumeOpacity: number;
   /** The cloud: only the heights between `lo` and `hi` (world units), when on. */
   volumeBand: { on: boolean; lo: number; hi: number };
-  /** Bars (render/worldBars.ts): square columns or smooth peaks standing on the level. */
+  /** Bars (render/worldBars.ts): hexagonal or square columns standing on the level. */
   barStyle: BarStyle;
   /** Bars: how tall the hottest one stands, times the default (a tenth of the map's width). */
   barHeight: number;
@@ -889,7 +889,7 @@ export const useStore = create<AppState>((set) => ({
     projectDown: false,
     volumeOpacity: 0.5,
     volumeBand: { on: false, lo: 0, hi: 1000 },
-    barStyle: 'peaks',
+    barStyle: 'hexagons',
     barHeight: 1,
     barSharpness: 2.5,
     barHeightScale: 'linear',
@@ -1124,6 +1124,8 @@ export const useStore = create<AppState>((set) => ({
       setTeamPaletteId(active);
       p = { ...p, teamPaletteActive: active };
     }
+    // The pointed spikes were replaced by hexagons (user 2026-11-29): a saved view that asks for them gets hexagons.
+    if ((p.barStyle as string) === 'peaks' || (p.barStyle as string) === 'spikes') p = { ...p, barStyle: 'hexagons' };
     set((s) => ({ heat: { ...s.heat, ...p } }));
   },
   patchSlice: (p) => set((s) => ({ slice: { ...s.slice, ...p } })),

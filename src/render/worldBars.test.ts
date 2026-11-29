@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barLayout, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, peakVerts } from './worldBars';
+import { barLayout, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS } from './worldBars';
 import { worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
 
 const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
@@ -13,7 +13,7 @@ const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
 describe('bar layout', () => {
   it('makes a bar the heat radius across, in whole field cells', () => {
     const l = barLayout({ nx: 300, nz: 90, cell: 2 }, 6, BARS_MAX);
-    expect(l).toEqual({ k: 3, nx: 100, nz: 30, width: 6 });
+    expect(l).toEqual({ k: 3, nx: 100, nz: 30, width: 6, hex: false });
   });
   it('widens the bars rather than hold more than the most', () => {
     const l = barLayout({ nx: 4000, nz: 4000, cell: 1 }, 1, 65536);
@@ -27,8 +27,44 @@ describe('bar layout', () => {
   });
   it("counts the shapes' vertices", () => {
     expect(barVerts('columns')).toBe(COLUMN_VERTS);
-    expect(peakVerts(8, 4)).toBe(8 * 7 * 3);
-    expect(barVerts('peaks', 6, 3)).toBe(6 * 5 * 3);
+    expect(barVerts('hexagons')).toBe(HEX_VERTS);
+  });
+  it('tiles hexagons over the grid: every field cell in exactly one, the one its middle is nearest', () => {
+    const g = { nx: 97, nz: 61, cell: 1 };
+    const lay = barLayout(g, 5, BARS_MAX, true);
+    expect(lay.hex).toBe(true);
+    let n = 0;
+    for (let z = 0; z < g.nz; z++) {
+      for (let x = 0; x < g.nx; x++) {
+        const [hx, hz] = hexOf(x + 0.5, z + 0.5, lay.k, lay.nx, lay.nz);
+        expect(hx >= 0 && hz >= 0 && hx < lay.nx && hz < lay.nz).toBe(true);
+        const [cx, cz] = hexCentre(hx, hz, lay.k);
+        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+        for (let oz = hz - 1; oz <= hz + 1; oz++) {
+          for (let ox = hx - 1; ox <= hx + 1; ox++) {
+            if (ox < 0 || oz < 0 || ox >= lay.nx || oz >= lay.nz) continue;
+            const [px, pz] = hexCentre(ox, oz, lay.k);
+            expect(d).toBeLessThanOrEqual(Math.hypot(x + 0.5 - px, z + 0.5 - pz) + 1e-6);
+          }
+        }
+        n++;
+      }
+    }
+    expect(n).toBe(g.nx * g.nz);
+  });
+  it('folds into hexagons with every row once: an even field stays even, one hot cell lights one hexagon', () => {
+    const g = grid(40, 1, 30);
+    const lay = barLayout(g, 4, BARS_MAX, true);
+    const even = new Float32Array(40 * 30 * 4);
+    for (let i = 0; i < 40 * 30; i++) even[i * 4] = 2;
+    const all = collapseBars(even, g, lay, null, 1);
+    expect(all.length).toBeGreaterThan(30);
+    for (const b of all) expect(b.v[0]).toBeCloseTo(2);
+    const one = new Float32Array(40 * 30 * 4);
+    one[(17 * 40 + 23) * 4] = 5;
+    const lit = collapseBars(one, g, lay, null, 1);
+    expect(lit).toHaveLength(1);
+    expect([lit[0].bx, lit[0].bz]).toEqual(hexOf(23.5, 17.5, lay.k, lay.nx, lay.nz));
   });
 });
 
@@ -42,7 +78,7 @@ describe('the fold into bars', () => {
     put(1, 0, 0, 0.5);
     put(1, 2, 0, 0.5);
     put(2, 0, 1, 3);
-    const bars = collapseBars(field, g, { k: 2, nx: 2, nz: 1, width: 2 }, null, 10);
+    const bars = collapseBars(field, g, { k: 2, nx: 2, nz: 1, width: 2, hex: false }, null, 10);
     expect(bars).toHaveLength(2);
     const [a, b] = bars;
     // Bar 0 covers x 0..1, z 0..1: one cell of 1 among four.
@@ -56,16 +92,16 @@ describe('the fold into bars', () => {
     const g = grid(1, 3, 1, [0, 2, 10, 12]);
     const field = new Float32Array(3 * 4);
     field[2 * 4] = 1;
-    const [up] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1 }, null, 0.5);
+    const [up] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1, hex: false }, null, 0.5);
     // Layer 2's centre (11), half a layer down at most half a spot (0.5): 10.5.
     expect(up.base).toBeCloseTo(10.5);
-    const [flat] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1 }, -3, 0.5);
+    const [flat] = collapseBars(field, g, { k: 1, nx: 1, nz: 1, width: 1, hex: false }, -3, 0.5);
     expect(flat.base).toBeCloseTo(-3);
   });
   it("keeps the difference's sign and leaves out bars with no heat", () => {
     const g = grid(2, 1, 1);
     const field = Float32Array.of(-2, 0, 0, 0, 0, 0, 0, 0);
-    const bars = collapseBars(field, g, { k: 1, nx: 2, nz: 1, width: 1 }, null, 1);
+    const bars = collapseBars(field, g, { k: 1, nx: 2, nz: 1, width: 1, hex: false }, null, 1);
     expect(bars).toHaveLength(1);
     expect(bars[0].v[0]).toBe(-2);
   });
@@ -103,13 +139,13 @@ describe('bars as a world heat kind', () => {
       budgetBytes: 64 * 1024 * 1024,
       limits: { maxBinding: 1 << 30, max3D: 2048 },
       volume: { opacity: 1, band: null, slab: null },
-      bars: { style: 'peaks', height: 1, sharpness: 2, ground: null },
+      bars: { style: 'hexagons', height: 1, sharpness: 2, ground: null },
     });
     const a = f.frame(input('surface'), () => []);
     expect(a.draw.bars).toBeNull();
     const b = f.frame(input('bars'), () => []);
     expect(b.draw.gridKey).toBe(a.draw.gridKey);
     expect(b.draw.reset).toBe(false);
-    expect(b.draw.bars?.style).toBe('peaks');
+    expect(b.draw.bars?.style).toBe('hexagons');
   });
 });

@@ -157,13 +157,22 @@ struct BarTargets {
     halo: (wgpu::Texture, wgpu::TextureView),
 }
 
-/// The bar grid on a field's (`barLayout`): field cells a bar's side, bars across x and z, a bar's width.
-fn bar_layout(nx: u32, nz: u32, cell: f32, radius: f32, max: u32) -> (u32, u32, u32, f32) {
+/// The bar grid on a field's (`barLayout`): field cells a bar is across, bars across x and z, a bar's width.
+/// Hexagons: rows 1.5 corners apart, one more column and row for the half-hexagon offsets.
+fn bar_layout(nx: u32, nz: u32, cell: f32, radius: f32, max: u32, hex: bool) -> (u32, u32, u32, f32) {
+    let counts = |k: u32| {
+        if hex {
+            (nx.div_ceil(k) + 1, (nz as f64 / (1.5 * k as f64 / 3f64.sqrt())).ceil() as u32 + 1)
+        } else {
+            (nx.div_ceil(k), nz.div_ceil(k))
+        }
+    };
     let mut k = ((radius.max(0.0) / cell.max(1e-9)).round() as u32).max(1);
-    while nx.div_ceil(k) as u64 * nz.div_ceil(k) as u64 > max as u64 {
+    while counts(k).0 as u64 * counts(k).1 as u64 > max as u64 {
         k += 1;
     }
-    (k, nx.div_ceil(k), nz.div_ceil(k), k as f32 * cell)
+    let (bx, bz) = counts(k);
+    (k, bx, bz, k as f32 * cell)
 }
 
 /// A grid's place and size (`WorldGrid`): the field shown keeps the one it was folded on.
@@ -1006,7 +1015,7 @@ impl Renderer {
         let Some(f) = p.frame.as_ref() else { return };
         let Some((_, scene_depth)) = self.depth.as_ref() else { return };
         let g = front.geo;
-        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, w.radius, BARS_MAX);
+        let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, w.radius, BARS_MAX, look.hex);
         let count = bnx as u64 * bnz as u64;
         let size = (self.width.max(1), self.height.max(1));
         let dev = &self.device;
@@ -1049,14 +1058,14 @@ impl Renderer {
                 halo: tex2d(dev, "bars halo", hs.0, hs.1, CLOUD_FORMAT, shown),
             });
         }
-        let verts = if look.peaks { BAR_PEAK_VERTS } else { BAR_COLUMN_VERTS };
-        let key = (self.world_heat.swaps, k, bnx, bnz, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
+        let verts = if look.hex { BAR_HEX_VERTS } else { BAR_COLUMN_VERTS };
+        let key = (self.world_heat.swaps, k, bnx, bnz | (look.hex as u32) << 31, look.ground.map_or(u32::MAX, f32::to_bits), w.radius.to_bits());
         if b.key != Some(key) {
             b.key = Some(key);
             b.verts = verts;
             self.queue.write_buffer(&b.args, 0, bytemuck::cast_slice(&[verts, 0u32, 0, 0]));
             let ground = look.ground.map(|y| (y as f64 - g.y0 as f64) as f32);
-            let u: [u32; 12] = [g.nx, g.ny, g.nz, k, bnx, bnz, ground.is_some() as u32, 0, ground.unwrap_or(0.0).to_bits(), (w.radius * 0.5).to_bits(), 0, 0];
+            let u: [u32; 12] = [g.nx, g.ny, g.nz, k, bnx, bnz, ground.is_some() as u32, look.hex as u32, ground.unwrap_or(0.0).to_bits(), (w.radius * 0.5).to_bits(), 0, 0];
             let off = self.ring.push(bytemuck::cast_slice(&u), 256);
             let group = dev.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("bars fold"),
@@ -1095,9 +1104,9 @@ impl Renderer {
         v[25] = if p.flag(F_TEAM_COLORS) { 1.0 } else { 0.0 };
         v[26] = p.f(F_TEAM_BOOST);
         v[27] = fade;
-        v[28] = if look.peaks { 1.0 } else { 0.0 };
+        v[28] = if look.hex { 1.0 } else { 0.0 };
         v[29] = BAR_TALL * g.nx.max(g.nz) as f32 * g.cell * look.height.max(0.01);
-        v[30] = look.sharpness;
+        v[30] = 0.0;
         v[31] = bnx as f32;
         // A pixel's size in the world at clip w 1, the least width in pixels, the depth reversed.
         v[32] = 2.0 / (size.1 as f32 * p.f(F_PROJ5).abs().max(1e-9));

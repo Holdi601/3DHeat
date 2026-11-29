@@ -72,7 +72,7 @@ export function HeatDisplayBar() {
           <Segmented
             value={heat.barStyle}
             options={[
-              { value: 'peaks', label: t('heat.display.barPeaks'), title: t('heat.display.barPeaksTitle') },
+              { value: 'hexagons', label: t('heat.display.barHexagons'), title: t('heat.display.barHexagonsTitle') },
               { value: 'columns', label: t('heat.display.barColumns'), title: t('heat.display.barColumnsTitle') },
             ]}
             onChange={(v) => patchHeat({ barStyle: v })}

@@ -12,7 +12,7 @@ struct Bar {
 struct BarsFold {
   // field cells across x, layers, cells across z, field cells a bar's side covers
   dims : vec4<u32>,
-  // bars across x, bars across z, 1 when every bar stands on the ground height, 0
+  // bars across x, bars across z, 1 when every bar stands on the ground height, 1 for hexagons
   bars : vec4<u32>,
   // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 0, 0
   ys : vec4<f32>,
@@ -27,14 +27,45 @@ struct BarsFold {
 // Every bar's mean density, for the exposure meter.
 @group(0) @binding(5) var meter : texture_storage_2d<r32float, write>;
 
+// The hexagon a point lies in (pointy-topped, k field cells across the flats, odd rows half a hexagon right; field
+// cell units), held to the grid: render/worldBars.ts hexOf.
+fn hexOf(px : f32, pz : f32, k : f32) -> vec2<i32> {
+  let R = k / 1.7320508;
+  let q = (0.57735027 * px - pz / 3.0) / R;
+  let r = (0.66666667 * pz) / R;
+  let s = -q - r;
+  var rq = round(q);
+  var rr = round(r);
+  let rs = round(s);
+  let dq = abs(rq - q);
+  let dr = abs(rr - r);
+  let ds = abs(rs - s);
+  if (dq > dr && dq > ds) { rq = -rr - rs; } else if (dr > ds) { rr = -rq - rs; }
+  let ir = i32(rr);
+  let col = i32(rq) + (ir - (ir & 1)) / 2;
+  return vec2<i32>(clamp(col, 0, i32(bp.bars.x) - 1), clamp(ir, 0, i32(bp.bars.y) - 1));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
   if (g.x >= bp.bars.x || g.y >= bp.bars.y) { return; }
   let k = bp.dims.w;
-  let x0 = g.x * k;
-  let z0 = g.y * k;
-  let x1 = min(x0 + k, bp.dims.x);
-  let z1 = min(z0 + k, bp.dims.z);
+  let hex = bp.bars.w == 1u;
+  var x0 = g.x * k;
+  var z0 = g.y * k;
+  var x1 = min(x0 + k, bp.dims.x);
+  var z1 = min(z0 + k, bp.dims.z);
+  let kf = f32(k);
+  if (hex) {
+    // The field cells whose middles lie in this hexagon, from the box round it.
+    let cx = kf * (f32(g.x) + 0.5 * f32(g.y & 1u));
+    let cz = 1.5 * kf / 1.7320508 * f32(g.y);
+    let rz = kf / 1.7320508;
+    x0 = u32(max(0.0, floor(cx - kf * 0.5 - 1.0)));
+    x1 = u32(clamp(ceil(cx + kf * 0.5 + 1.0), 0.0, f32(bp.dims.x)));
+    z0 = u32(max(0.0, floor(cz - rz - 1.0)));
+    z1 = u32(clamp(ceil(cz + rz + 1.0), 0.0, f32(bp.dims.z)));
+  }
   var sum = vec4<f32>(0.0);
   var n = 0.0;
   var best = -1.0;
@@ -44,6 +75,7 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
   // Every cell under the bar, the hottest layer of each: a row counts once, not once a layer the fold spread it to.
   for (var z = z0; z < z1; z++) {
     for (var x = x0; x < x1; x++) {
+      if (hex && any(hexOf(f32(x) + 0.5, f32(z) + 0.5, kf) != vec2<i32>(g.xy))) { continue; }
       var m = 0.0;
       var mj = 0u;
       var mv = vec4<f32>(0.0);

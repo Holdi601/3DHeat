@@ -9,7 +9,7 @@
  */
 
 import { COMPOSITE_WGSL } from './shaders';
-import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, PEAK_RINGS, PEAK_SIDES, type BarLayout } from '../worldBars';
+import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
@@ -33,7 +33,7 @@ export const BARS_FOLD_WGSL =
 struct BarsFold {
   // field cells across x, layers, cells across z, field cells a bar's side covers
   dims : vec4<u32>,
-  // bars across x, bars across z, 1 when every bar stands on the ground height, 0
+  // bars across x, bars across z, 1 when every bar stands on the ground height, 1 for hexagons
   bars : vec4<u32>,
   // the ground's height (relative to the grid's bottom), the most a bar sinks to its floor, 0, 0
   ys : vec4<f32>,
@@ -48,14 +48,45 @@ struct BarsFold {
 // Every bar's mean density, for the exposure meter.
 @group(0) @binding(5) var meter : texture_storage_2d<r32float, write>;
 
+// The hexagon a point lies in (pointy-topped, k field cells across the flats, odd rows half a hexagon right; field
+// cell units), held to the grid: render/worldBars.ts hexOf.
+fn hexOf(px : f32, pz : f32, k : f32) -> vec2<i32> {
+  let R = k / 1.7320508;
+  let q = (0.57735027 * px - pz / 3.0) / R;
+  let r = (0.66666667 * pz) / R;
+  let s = -q - r;
+  var rq = round(q);
+  var rr = round(r);
+  let rs = round(s);
+  let dq = abs(rq - q);
+  let dr = abs(rr - r);
+  let ds = abs(rs - s);
+  if (dq > dr && dq > ds) { rq = -rr - rs; } else if (dr > ds) { rr = -rq - rs; }
+  let ir = i32(rr);
+  let col = i32(rq) + (ir - (ir & 1)) / 2;
+  return vec2<i32>(clamp(col, 0, i32(bp.bars.x) - 1), clamp(ir, 0, i32(bp.bars.y) - 1));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
   if (g.x >= bp.bars.x || g.y >= bp.bars.y) { return; }
   let k = bp.dims.w;
-  let x0 = g.x * k;
-  let z0 = g.y * k;
-  let x1 = min(x0 + k, bp.dims.x);
-  let z1 = min(z0 + k, bp.dims.z);
+  let hex = bp.bars.w == 1u;
+  var x0 = g.x * k;
+  var z0 = g.y * k;
+  var x1 = min(x0 + k, bp.dims.x);
+  var z1 = min(z0 + k, bp.dims.z);
+  let kf = f32(k);
+  if (hex) {
+    // The field cells whose middles lie in this hexagon, from the box round it.
+    let cx = kf * (f32(g.x) + 0.5 * f32(g.y & 1u));
+    let cz = 1.5 * kf / 1.7320508 * f32(g.y);
+    let rz = kf / 1.7320508;
+    x0 = u32(max(0.0, floor(cx - kf * 0.5 - 1.0)));
+    x1 = u32(clamp(ceil(cx + kf * 0.5 + 1.0), 0.0, f32(bp.dims.x)));
+    z0 = u32(max(0.0, floor(cz - rz - 1.0)));
+    z1 = u32(clamp(ceil(cz + rz + 1.0), 0.0, f32(bp.dims.z)));
+  }
   var sum = vec4<f32>(0.0);
   var n = 0.0;
   var best = -1.0;
@@ -65,6 +96,7 @@ fn csBars(@builtin(global_invocation_id) g : vec3<u32>) {
   // Every cell under the bar, the hottest layer of each: a row counts once, not once a layer the fold spread it to.
   for (var z = z0; z < z1; z++) {
     for (var x = x0; x < x1; x++) {
+      if (hex && any(hexOf(f32(x) + 0.5, f32(z) + 0.5, kf) != vec2<i32>(g.xy))) { continue; }
       var m = 0.0;
       var mj = 0u;
       var mv = vec4<f32>(0.0);
@@ -107,8 +139,8 @@ const OKLAB_WGSL = (() => {
   return COMPOSITE_WGSL.slice(a, b);
 })();
 
-/** The bars: each listed bar built in the vertex shader, a column or a peak. */
-export function barsDrawWgsl(sides = PEAK_SIDES, rings = PEAK_RINGS): string {
+/** The bars: each listed bar built in the vertex shader, a hexagonal or a square column. */
+export function barsDrawWgsl(): string {
   return (
     BAR_STRUCT +
     OKLAB_WGSL +
@@ -122,9 +154,9 @@ struct BarsView {
   look : vec4<f32>,
   // floor, team colours, team boost, how far the bars have risen (0..1)
   look2 : vec4<f32>,
-  // 1 peaks (0 columns), the tallest bar's height, the peaks' sharpness, bars across x
+  // 1 hexagons (0 squares), the tallest bar's height, 0, bars across x
   shape : vec4<f32>,
-  // a pixel's size in the world per unit of clip w, the least width of a bar or a peak's ring in pixels, 1 when the
+  // a pixel's size in the world per unit of clip w, the least width of a bar in pixels, 1 when the
   // depth is reversed (nearer larger), 0
   px : vec4<f32>,
   // the colour scale's place the glow starts from, its strength, 1 for a log height, 0
@@ -178,15 +210,7 @@ fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
   return rgb;
 }
 
-const SIDES = ${sides}u;
-const RINGS = ${rings}u;
 const GAP = ${COLUMN_GAP};
-
-// A peak's ring: how far up (0..1) and its radius there, a share of the half width.
-fn ringS(b : u32) -> f32 {
-  if (b >= RINGS) { return 1.0; }
-  return pow(f32(b) / f32(RINGS), 1.6);
-}
 
 @vertex
 fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
@@ -209,9 +233,13 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   let cell = b.cell;
   let nx = max(1u, u32(bv.shape.w));
   let w = bv.origin.w;
-  let c = bv.origin.xz + (vec2<f32>(f32(cell % nx), f32(cell / nx)) + vec2<f32>(0.5)) * w;
+  let col = f32(cell % nx);
+  let rowI = cell / nx;
+  var c = bv.origin.xz + (vec2<f32>(col, f32(rowI)) + vec2<f32>(0.5)) * w;
+  // Hexagons: odd rows half a hexagon right, rows 1.5 corners apart (worldBars.ts hexCentre).
+  if (bv.shape.x > 0.5) { c = bv.origin.xz + vec2<f32>(w * (col + 0.5 * f32(rowI & 1u)), 0.8660254 * w * f32(rowI)); }
   let foot = bv.origin.y + b.base;
-  // A pixel at the bar's distance, so a far bar or a peak's needle never thins below the least width: a shape
+  // A pixel at the bar's distance, so a far bar never thins below the least width: a shape
   // thinner than a pixel comes and goes between pixels as the camera moves.
   let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
   let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
@@ -245,41 +273,35 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     }
     s = local.y;
   } else {
-    // A peak: rings up a profile of (1 - s)^sharpness, its tip a point.
-    let per = 2u * (RINGS - 1u) + 1u;
-    let tri = vid / 3u;
-    let corner = vid % 3u;
-    let side = tri / per;
-    let r = tri % per;
-    var ring = 0u;
-    var around = side;
-    if (r < 2u * (RINGS - 1u)) {
-      let band = r / 2u;
-      if (r % 2u == 0u) {
-        ring = band + select(0u, 1u, corner == 2u);
-        around = side + select(0u, 1u, corner >= 1u);
+    // A hexagon: the top as six triangles from its middle, then six sides of two. Pointy-topped, its corners at
+    // 30 + 60 i degrees, a corner R from the middle (the flat sides w / 2 away).
+    let rc = max(0.5 * w * (1.0 - GAP), least) * 1.1547005;
+    if (vid < 18u) {
+      let tri = vid / 3u;
+      let corner = vid % 3u;
+      if (corner == 0u) {
+        local = vec3<f32>(0.0, 1.0, 0.0);
+        face = vec2<f32>(0.5, 0.5);
       } else {
-        ring = band + select(0u, 1u, corner >= 1u);
-        around = side + select(0u, 1u, corner == 1u);
+        let a = (f32(tri + corner - 1u) * 60.0 + 30.0) * 0.017453293;
+        local = vec3<f32>(cos(a) * rc, 1.0, sin(a) * rc);
+        face = vec2<f32>(0.5, 1.0);
       }
     } else {
-      ring = select(RINGS - 1u, RINGS, corner == 2u);
-      around = side + select(0u, 1u, corner == 1u);
+      let v = vid - 18u;
+      let f = v / 6u;
+      let q = v % 6u;
+      let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
+      let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
+      let ang = (f32(f) + a) * 60.0 + 30.0;
+      let ar = ang * 0.017453293;
+      local = vec3<f32>(cos(ar) * rc, e, sin(ar) * rc);
+      let mid = (f32(f) * 60.0 + 60.0) * 0.017453293;
+      n = vec3<f32>(cos(mid), 0.0, sin(mid));
+      face = vec2<f32>(a, e);
     }
-    s = ringS(ring);
-    let hw = 0.5 * w;
-    let sharp = max(0.2, bv.shape.z);
-    let theta = f32(around % SIDES) * (6.28318530718 / f32(SIDES));
-    let dir = vec2<f32>(cos(theta), sin(theta));
-    var rad = hw * pow(max(0.0, 1.0 - s), sharp);
-    if (ring < RINGS) { rad = max(rad, least); }
-    local = vec3<f32>(dir.x * rad, s, dir.y * rad);
-    if (ring < RINGS) {
-      let slope = hw * sharp * pow(max(1e-4, 1.0 - s), sharp - 1.0);
-      n = normalize(vec3<f32>(dir.x * h, slope, dir.y * h));
-    }
-  }
-  let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
+    s = local.y;
+  }  let p = vec3<f32>(c.x + local.x, foot + local.y * h, c.y + local.z);
   out.pos = bv.viewProj * vec4<f32>(p, 1.0);
   // The colour runs up the scale from its cold end at the foot to the bar's own value at the tip (the fragment
   // shader reads the scale, so a column's side passes through every colour on the way).
@@ -305,7 +327,7 @@ fn fsBars(in : VOut) -> FOut {
   // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
   let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
   var rgb = base * (lit + 1.2 * g);
-  if (bv.shape.x < 0.5) {
+  {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);
     let d = min(in.face.xy, vec2<f32>(1.0) - in.face.xy) / max(fw, vec2<f32>(1e-6));
@@ -355,7 +377,7 @@ fn fsHalo(in : FsOut) -> @location(0) vec4<f32> {
 `;
 /** The bars' samples a pixel: their edges smooth, so a moving camera does not make them crawl. */
 export const BARS_SAMPLES = 4;
-/** The least width of a bar, or of a peak below its tip, in pixels. */
+/** The least width of a bar, in pixels. */
 export const BAR_LEAST_PX = 1.25;
 /** `BarsFold`: three vec4s. */
 export const BARS_FOLD_BYTES = 3 * 16;
@@ -381,9 +403,9 @@ export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: W
   out[26] = h.teamBoost;
   out[27] = d.sprites ? Math.max(0, Math.min(1, d.fade ?? 1)) : 1;
   const b = d.bars;
-  out[28] = b?.style === 'peaks' ? 1 : 0;
+  out[28] = (b?.style ?? 'hexagons') === 'hexagons' ? 1 : 0;
   out[29] = barTallest(g, b?.height ?? 1);
-  out[30] = b?.sharpness ?? 2.5;
+  out[30] = 0;
   out[31] = lay.nx;
   // A pixel's size in the world at clip w 1: 2 / (the target's height times the projection's y scale).
   out[32] = 2 / Math.max(1e-9, Math.max(1, height) * Math.abs(params.proj[5] || 1));
@@ -410,6 +432,7 @@ export function barsFold(g: WorldGrid, lay: BarLayout, d: WorldHeatDraw): ArrayB
   u[5] = lay.nz;
   const ground = d.bars?.ground ?? null;
   u[6] = ground !== null ? 1 : 0;
+  u[7] = lay.hex ? 1 : 0;
   f[8] = ground !== null ? ground - g.yEdges[0] : 0;
   f[9] = d.radius * 0.5;
   return buf;
@@ -518,7 +541,7 @@ export class GpuBars {
     if (!this.fold || !this.draw || !this.haloPipe) return;
     const dev = this.device;
     const g = field.grid;
-    const lay = barLayout(g, d.radius, BARS_MAX);
+    const lay = barLayout(g, d.radius, BARS_MAX, (d.bars?.style ?? 'hexagons') === 'hexagons');
     this.layout = lay;
     const count = lay.nx * lay.nz;
     if (!this.list || this.list.size < count * BAR_BYTES) {
@@ -592,9 +615,9 @@ export class GpuBars {
       this.w = width;
       this.h = height;
     }
-    const verts = barVerts(d.bars?.style ?? 'peaks');
+    const verts = barVerts(d.bars?.style ?? 'hexagons');
     const ground = d.bars?.ground ?? null;
-    const key = [field.id, lay.k, lay.nx, lay.nz, ground ?? '', d.radius].join('|');
+    const key = [field.id, lay.k, lay.nx, lay.nz, lay.hex ? 'h' : 's', ground ?? '', d.radius].join('|');
     if (key !== this.key) {
       this.key = key;
       this.verts = verts;

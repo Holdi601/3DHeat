@@ -1,13 +1,14 @@
 /**
- * Bars: the heat as columns or peaks standing on the level, one a cell of the ground.
+ * Bars: the heat as hexagonal or square columns standing on the level, one a cell of the ground.
  *
  * They are drawn from the paint's grid (render/worldHeat.ts) once its field is shown. A pass on the GPU folds each
- * column of the field into a bar: the field's mean over the bar's footprint (every cell under it, the hottest layer
- * of each, so every row in the footprint counts once), and the height it stands at (where the hottest of those
- * cells has its heat, a layer's precision refined from its neighbours, so bars stand on the floor the action was
- * on). That runs once a new field is shown; under motion only the instanced draw runs, every bar built in the
- * vertex shader from its own record. Height and colour come from the same mapping the composite colours heat with
- * (saturation, response, floor, the palette and the difference's two sides), so the legend reads the same.
+ * column of the field into a bar: the field's mean over the bar's footprint (every field cell belongs to exactly one
+ * bar - the square or the hexagon its centre lies in - and counts with its hottest layer, so every row counts once),
+ * and the height it stands at (where the hottest of those cells has its heat, a layer's precision refined from its
+ * neighbours, so bars stand on the floor the action was on). That runs once a new field is shown; under motion only
+ * the instanced draw runs, every bar built in the vertex shader from its own record. Height and colour come from the
+ * same mapping the composite colours heat with (saturation, response, floor, the palette and the difference's two
+ * sides), so the legend reads the same.
  *
  * This file holds what every renderer shares: the bar grid's size, the shapes' vertex counts and the CPU reference
  * of the fold the shaders run (`collapseBars`, for the tests). The GPU work is in webgpu/worldBars.ts (the native
@@ -16,14 +17,15 @@
 
 import type { WorldGrid } from './worldHeat';
 
-export type BarStyle = 'columns' | 'peaks';
+/** Hexagonal columns on a hexagon grid (the default), or square ones on a square grid. */
+export type BarStyle = 'hexagons' | 'columns';
 
 /** What a frame of bars asks the renderer for (`WorldHeatDraw.bars`). */
 export interface BarsLook {
   style: BarStyle;
   /** The tallest bar's height, times the default (`BAR_TALL` of the grid's wider side). */
   height: number;
-  /** Peaks: how thin they get towards the tip (the profile's exponent), 1 a cone. */
+  /** Kept for saved settings; no shape uses it since the spikes were replaced. */
   sharpness: number;
   /** Every bar stands at this world height (the heat laid on the ground), or null: where its heat is. */
   ground: number | null;
@@ -37,16 +39,12 @@ export interface BarsLook {
 /** The halo round the glowing bars is drawn at this fraction of the picture's size, then blurred over. */
 export const HALO_SCALE = 4;
 
-/** Sides around a peak, and rings up it (the tip apart). */
-export const PEAK_SIDES = 8;
-export const PEAK_RINGS = 4;
-/** A column: the top and four sides, two triangles each. */
+/** A square column: the top and four sides, two triangles each. */
 export const COLUMN_VERTS = 30;
-export function peakVerts(sides = PEAK_SIDES, rings = PEAK_RINGS): number {
-  return sides * (2 * (rings - 1) + 1) * 3;
-}
-export function barVerts(style: BarStyle, sides = PEAK_SIDES, rings = PEAK_RINGS): number {
-  return style === 'peaks' ? peakVerts(sides, rings) : COLUMN_VERTS;
+/** A hexagonal column: the top as six triangles from its middle, and six sides of two. */
+export const HEX_VERTS = 54;
+export function barVerts(style: BarStyle): number {
+  return style === 'hexagons' ? HEX_VERTS : COLUMN_VERTS;
 }
 
 /**
@@ -59,31 +57,61 @@ export const BARS_MAX_GL = 256 * 256;
 export const BAR_TALL = 0.12;
 /** Columns stand apart by this share of a cell, so neighbours read as bars rather than a block. */
 export const COLUMN_GAP = 0.14;
+const SQRT3 = Math.sqrt(3);
 
 export interface BarLayout {
-  /** Field cells a bar's side covers. */
+  /** Field cells a bar is across (a square's side, a hexagon's width across its flat sides). */
   k: number;
-  /** Bars across x and z. */
+  /** Bars across x and z (hexagons: columns and rows of the grid, odd rows half a hexagon to the right). */
   nx: number;
   nz: number;
   /** A bar's width, world units. */
   width: number;
+  hex: boolean;
+}
+
+/** Bars across and down for `k` field cells a bar. */
+function counts(g: Pick<WorldGrid, 'nx' | 'nz'>, k: number, hex: boolean): [number, number] {
+  if (!hex) return [Math.ceil(g.nx / k), Math.ceil(g.nz / k)];
+  // Rows 1.5 R apart (R = k / sqrt 3, a corner's distance), one more of each for the half-hexagon offsets.
+  return [Math.ceil(g.nx / k) + 1, Math.ceil(g.nz / ((1.5 * k) / SQRT3)) + 1];
 }
 
 /**
  * The bar grid on a field's grid: a bar the heat's radius across (the spot's size), in whole field cells, wider
  * only when there would be more than `max` of them.
  */
-export function barLayout(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell'>, radius: number, max: number): BarLayout {
+export function barLayout(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell'>, radius: number, max: number, hex = false): BarLayout {
   let k = Math.max(1, Math.round(Math.max(0, radius) / Math.max(1e-9, g.cell)));
-  const count = () => Math.ceil(g.nx / k) * Math.ceil(g.nz / k);
-  while (count() > max) k++;
-  return {
-    k,
-    nx: Math.ceil(g.nx / k),
-    nz: Math.ceil(g.nz / k),
-    width: k * g.cell,
-  };
+  while (counts(g, k, hex)[0] * counts(g, k, hex)[1] > max) k++;
+  const [nx, nz] = counts(g, k, hex);
+  return { k, nx, nz, width: k * g.cell, hex };
+}
+
+/**
+ * The hexagon a point lies in (pointy-topped hexagons `k` across their flat sides, odd rows shifted right by half a
+ * hexagon; field cell units), held to the grid: the WGSL `hexOf` and the GLSL copy are the same steps.
+ */
+export function hexOf(px: number, pz: number, k: number, nx: number, nz: number): [number, number] {
+  const R = k / SQRT3;
+  const q = ((SQRT3 / 3) * px - pz / 3) / R;
+  const r = ((2 / 3) * pz) / R;
+  const s = -q - r;
+  let rq = Math.round(q);
+  let rr = Math.round(r);
+  const rs = Math.round(s);
+  const dq = Math.abs(rq - q);
+  const dr = Math.abs(rr - r);
+  const ds = Math.abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  const col = rq + (rr - (rr & 1)) / 2;
+  return [Math.min(nx - 1, Math.max(0, col)), Math.min(nz - 1, Math.max(0, rr))];
+}
+
+/** A hexagon's middle, field cell units. */
+export function hexCentre(col: number, row: number, k: number): [number, number] {
+  return [k * (col + 0.5 * (row & 1)), ((1.5 * k) / SQRT3) * row];
 }
 
 /** The tallest bar's height, world units. */
@@ -119,8 +147,25 @@ export function collapseBars(
       let n = 0;
       let best = -1;
       let bestAt = [0, 0, 0];
-      for (let z = bz * lay.k; z < Math.min(g.nz, bz * lay.k + lay.k); z++) {
-        for (let x = bx * lay.k; x < Math.min(g.nx, bx * lay.k + lay.k); x++) {
+      // The field cells this bar holds: a square of them, or those whose middles lie in its hexagon.
+      let x0 = bx * lay.k;
+      let x1 = Math.min(g.nx, x0 + lay.k);
+      let z0 = bz * lay.k;
+      let z1 = Math.min(g.nz, z0 + lay.k);
+      if (lay.hex) {
+        const [cx, cz] = hexCentre(bx, bz, lay.k);
+        const rz = lay.k / Math.sqrt(3);
+        x0 = Math.max(0, Math.floor(cx - lay.k / 2 - 1));
+        x1 = Math.min(g.nx, Math.ceil(cx + lay.k / 2 + 1));
+        z0 = Math.max(0, Math.floor(cz - rz - 1));
+        z1 = Math.min(g.nz, Math.ceil(cz + rz + 1));
+      }
+      for (let z = z0; z < z1; z++) {
+        for (let x = x0; x < x1; x++) {
+          if (lay.hex) {
+            const [hx, hz] = hexOf(x + 0.5, z + 0.5, lay.k, lay.nx, lay.nz);
+            if (hx !== bx || hz !== bz) continue;
+          }
           let m = 0;
           let mj = 0;
           for (let j = 0; j < g.ny; j++) {

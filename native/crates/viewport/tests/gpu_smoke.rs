@@ -1237,10 +1237,10 @@ fn draws_world_heat_offscreen() {
     }
     assert_eq!(*picture.lock().unwrap(), Some(true), "the cloud's picture read back");
     // Bars (`world_bars`): the paint's grid folded into a list of bars on the GPU, drawn indirect over
-    // the picture; their meter read back. Peaks, then columns (the list kept), then laid on the ground.
+    // the picture; their meter read back. Hexagons, then square columns (the list kept), then laid on the ground.
     let mut bars = world_packet();
     let mut w = world(false, all, 5, 6, 1, 3, 2);
-    w.bars = Some(WorldBars { peaks: true, height: 1.0, sharpness: 2.5, ground: None, log: false, glow_from: 0.9, glow: 1.0 });
+    w.bars = Some(WorldBars { hex: true, height: 1.0, sharpness: 2.5, ground: None, log: false, glow_from: 0.9, glow: 1.0 });
     bars.world = Some(w);
     r.draw(&[bars.clone()], &view, (SIDE, SIDE), false);
     for _ in 0..10 {
@@ -1264,12 +1264,12 @@ fn draws_world_heat_offscreen() {
     let tall = meter.iter().filter(|v| **v > 0.0).count();
     eprintln!("bars meter: {} values, {tall} with heat", meter.len());
     assert!(tall > 10, "no bars folded: {tall} with heat");
-    for look in [WorldBars { peaks: false, height: 2.0, sharpness: 1.0, ground: None, log: true, glow_from: 0.6, glow: 2.0 }, WorldBars { peaks: false, height: 1.0, sharpness: 1.0, ground: Some(0.4), log: false, glow_from: 1.0, glow: 0.0 }] {
+    for look in [WorldBars { hex: false, height: 2.0, sharpness: 1.0, ground: None, log: true, glow_from: 0.6, glow: 2.0 }, WorldBars { hex: false, height: 1.0, sharpness: 1.0, ground: Some(0.4), log: false, glow_from: 1.0, glow: 0.0 }] {
         shown.world.as_mut().unwrap().bars = Some(look);
         r.draw(&[shown.clone()], &view, (SIDE, SIDE), false);
     }
     let columns = read_back(&r, &out);
-    eprintln!("bars: peaks against columns differ by {:.3}", mean_diff(&peaks, &columns));
+    eprintln!("bars: hexagons against columns differ by {:.3}", mean_diff(&peaks, &columns));
     // Let go.
     let mut gone = world_packet();
     gone.world = Some(WorldFrame { release: true, ..Default::default() });
