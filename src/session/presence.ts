@@ -89,6 +89,10 @@ export function applyPose(engine: Engine, pose: Pose, k = 1): void {
     return;
   }
   const cur = engine.cameraPose();
+  // There already (within a centimetre and a thousandth of a radian): left as it is. A camera set again every
+  // frame never comes to rest, and the heat's exposure, metered when it rests, would stay where it was (a follower's
+  // heat then read brighter or darker than the host's).
+  if (!poseMoved({ ...pose, position: cur.position, forward: cur.forward }, pose)) return;
   const lerp = (a: V3, b: V3): V3 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
   engine.setCameraPose(lerp(cur.position, pose.position), lerp(cur.forward, pose.forward));
 }

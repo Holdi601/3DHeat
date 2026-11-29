@@ -353,7 +353,8 @@ async function checkOnce(): Promise<void> {
       setStatus(n.id, 'checking');
       have = await localLevel(n);
     }
-    if (!have && offer && !installed.has(offer.manifest) && offer.kind !== 'data' && (await inCache(offerItem(offer)))) {
+    // A map loaded before and replaced since (the host went to another one and back) is loaded again from the cache.
+    if (!have && offer && (n.kind === 'level' || !installed.has(offer.manifest)) && offer.kind !== 'data' && (await inCache(offerItem(offer)))) {
       // Fetched in this browser before (checked again by hash): loaded at once, nothing to ask.
       have = await loadOffer(offer);
     }

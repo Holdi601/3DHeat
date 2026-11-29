@@ -14,11 +14,27 @@
  * the 3D pointer, notes and analyses (shared and private, two typing at once), dashboards,
  * look here and follow (yes / no / release, free look, the eye), roles, video for a member,
  * Paint / Cloud on the app's native viewport with the members' heat the same, and a member
- * coming back after its connection dropped.
+ * coming back after its connection dropped. Also: the game's unit list and unit models shared
+ * with the map (members name the unit and make its figure from the shared model; Choose parts
+ * and the panel's tick list; shared items leave the list), the host switching maps and back
+ * (members follow, from their cache the second time, asked nothing), the tactics board (place
+ * with a click, draw with a drag, move and erase someone else's figure, two at once, play,
+ * Clear), the match replay (Match tab playing by itself, an event jump, following a unit and
+ * the X), team heat and difference as Paint and Cloud, directional heat and the time window
+ * (the same picture for the browsers, and different from the spots), the top and isometric
+ * views with the cut under full sync, a finding of Insights and the caster's moment with its
+ * subtitle; and in case A four more browser members (`--crowd N`, one browser, a context each)
+ * on one invite link with N uses: roster, data, a mode, playback, marks and the board for all.
  *
  *   node tools/smoke-session-cross.mjs [--case A|B|AB] [--only roles,sync,...] [--shots DIR]
  *        [--exe 3dheat-app.exe] [--serve 3dheat.exe] [--demo DIR] [--out DIR] [--headed]
  *        [--lock FILE] [--mem-limit MB] [--mem-total MB] [--mem-trace] [--swiftshader]
+ *        [--crowd N] [--no-app]
+ *
+ * `--no-app`: case B with a second browser in the app's place - no window opens, for a PC
+ * where someone is playing. The app's own pictures are not read back (its native viewport is
+ * not in the page's capture): the browsers' pictures are compared, the app's are screenshots.
+ * With the crowd the browsers need about 5 GB: `--mem-limit 7000 --mem-total 9500`.
  *
  * `--lock`: waits for and holds a file while the browsers and the app run (one such run per
  * machine). The probe's memory (each browser group and the app, with WebView2) is read every
@@ -54,10 +70,18 @@ const OUT = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-session-cro
 const DEMO = resolve(arg('demo', join(import.meta.dirname, '.shots', 'demo')));
 const HEADED = process.argv.includes('--headed');
 const SWIFTSHADER = process.argv.includes('--swiftshader');
+const NO_APP = process.argv.includes('--no-app');
 const PASSWORD = 'cross smoke password 1234';
 const APP_PORT = 7878;
 if (!existsSync(join(DEMO, 'tanks.parquet'))) throw new Error(`no demo data in ${DEMO}: node tools/demo-data.mjs ${DEMO}`);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** This probe's WebView2 processes (by their folder under OUT): they outlive the app they belonged to. */
+const stopStrays = () =>
+  new Promise((r) => {
+    const out = OUT.replace(/'/g, "''");
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ? { $_.CommandLine -and $_.CommandLine.Contains('${out}') } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], () => r());
+  });
+await stopStrays();
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
@@ -74,8 +98,8 @@ const errors = [];
 
 // ---------------------------------------------------------------- the synthetic levels folder
 
-/** A glb of one box (`size` metres): a level a member may or may not have. */
-function glbBox(size) {
+/** A glb of one box (`size` metres): a level a member may or may not have; `unit`: a unit model's tree (unit > lod0 > hull). */
+function glbBox(size, unit = false) {
   const h = size / 2;
   const pos = new Float32Array([-h, 0, -h, h, 0, -h, h, 0, h, -h, 0, h, -h, 2, -h, h, 2, -h, h, 2, h, -h, 2, h]);
   const idx = new Uint16Array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
@@ -84,7 +108,7 @@ function glbBox(size) {
     asset: { version: '2.0' },
     scene: 0,
     scenes: [{ nodes: [0] }],
-    nodes: [{ name: 'ground', mesh: 0 }],
+    nodes: unit ? [{ name: 'unit', children: [1] }, { name: 'lod0', children: [2] }, { name: 'hull', mesh: 0 }] : [{ name: 'ground', mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
     buffers: [{ byteLength: bin.length }],
     bufferViews: [
@@ -118,6 +142,10 @@ const put = (rel, body) => {
 };
 put('synthgame/crossmap/crossmap.glb', glbBox(1600));
 put('synthgame/crossmap2/crossmap2.glb', glbBox(900));
+// The game's unit list and its unit models: what the host's room also needs (members lack both).
+put('synthgame/catalog.json', JSON.stringify({ format: '3dheat-catalog', version: 1, game: 'synthgame', items: [{ id: 'tank_a', name: 'Tank A', kind: 'tank', class: 'mbt', domain: 'ground' }] }));
+put('model-packs/synthgame/model-pack.json', JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'synthgame', units: { tank_a: { file: 'units/tank_a.glb', name: 'Tank A', domain: 'ground', kind: 'mbt' } } }));
+put('model-packs/synthgame/units/tank_a.glb', glbBox(3, true));
 
 // ---------------------------------------------------------------- the app
 
@@ -138,7 +166,8 @@ async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() 
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  started.push(() => proc.kill());
+  // The app with its WebView2 processes (they outlive the app's own and keep its folder).
+  started.push(() => new Promise((r) => execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], () => r())).then(() => proc.kill()));
   const app = { label, proc, log: '' };
   proc.stdout.on('data', (d) => (app.log += d));
   proc.stderr.on('data', (d) => (app.log += d));
@@ -181,7 +210,7 @@ const memPeak = { browser: 0, app: 0 };
 let memStep = 'start';
 function readMem() {
   const ps = `$all = Get-CimInstance Win32_Process | Select ProcessId, ParentProcessId, Name
-$kids = @{}; foreach ($p in $all) { if (-not $kids[[int]$p.ParentProcessId]) { $kids[[int]$p.ParentProcessId] = @() }; $kids[[int]$p.ParentProcessId] += [int]$p.ProcessId }
+$kids = @{}; foreach ($p in $all) { if ($p.Name -notmatch '^(chrome|msedgewebview2|3dheat)') { continue }; if (-not $kids[[int]$p.ParentProcessId]) { $kids[[int]$p.ParentProcessId] = @() }; $kids[[int]$p.ParentProcessId] += [int]$p.ProcessId }
 function Tree($id) { $id; foreach ($k in $kids[$id]) { if ($k -ne $id) { Tree $k } } }
 function Sum($ids) { $s = 0; foreach ($i in $ids) { $g = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($g) { $s += $g.PrivateMemorySize64 } }; [int]($s / 1MB) }
 $b = @($all | ? { $_.ParentProcessId -eq ${process.pid} -and $_.Name -like 'chrome*' } | % { Tree ([int]$_.ProcessId) })
@@ -313,7 +342,7 @@ async function caseA() {
   await S(app, () => localStorage.setItem('heat3d.session.name', 'Hosty'));
   await app.page.locator('.session-btn').click();
   await clickText(app, 'Host a session from this PC');
-  check('the app hosts from its own panel: its window is in the session as the host', await until(app, () => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().role === 'host', null, 40_000), JSON.stringify(await ss(app).then((s) => [s.state, s.role, s.error])) + app.log.slice(-600));
+  check('the app hosts from its own panel: its window is in the session as the host', await until(app, () => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().role === 'host', null, 40_000), JSON.stringify(await ss(app).then((s) => [s.state, s.role, s.error])) + (app.log ?? '').slice(-600));
   await shot(app, 'host-in');
   check('the app opens no browser of its own', !/explorer|could not open the browser/.test(app.log));
   // The password and an invite link, from the app's panel.
@@ -344,7 +373,7 @@ async function caseA() {
   check('the roster has the app and both browsers', await until(app, () => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === 3));
   await shot(m1, 'joined');
   await mem('m2 joined');
-  return { app, m1, m2, all };
+  return { app, m1, m2, all, link };
 }
 
 const hostAsk = (v) => S(v, () => document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '');
@@ -361,9 +390,14 @@ async function okConfirms(v) {
 async function showMap(v, name) {
   const head = v.page.getByText('Map and background').first();
   const inp = v.page.locator('.section input[webkitdirectory]');
-  if (!(await inp.count())) await head.click();
-  if (!(await v.page.getByRole('button', { name: 'Show this map' }).count())) await inp.first().setInputFiles(LEVELS);
-  await v.page.locator('.section select').filter({ hasText: /Crossmap/ }).first().selectOption({ label: name });
+  const pick = v.page.locator('.section select').filter({ hasText: /Crossmap/ });
+  // The folder is picked once; then only the map (its button reads "This map is shown" until another is picked).
+  for (let i = 0; i < 6 && !(await pick.count()); i++) {
+    if (await inp.count()) await inp.first().setInputFiles(LEVELS);
+    else await head.click();
+    await sleep(1000);
+  }
+  await pick.first().selectOption({ label: name });
   await clickText(v, 'Show this map');
 }
 
@@ -378,6 +412,7 @@ async function caseAData({ app, m1, m2, all }) {
   check('the app host is asked to share, naming both browsers', await until(app, () => /Anna/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '') && /Ben/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '')), await hostAsk(app));
   const ask = await hostAsk(app);
   check('the question names the map and the data', /crossmap/.test(ask) && /tanks\.parquet/.test(ask), ask);
+  check("the question names the game's unit list and unit models too", /unit list/.test(ask) && /unit models/.test(ask), ask);
   await shot(app, 'host-asked');
   // Don't share first: nobody is asked to download.
   await app.page.getByTestId('room-host-decline').click();
@@ -391,6 +426,7 @@ async function caseAData({ app, m1, m2, all }) {
   await okConfirms(app);
   check('the host shares just the map (a part)', parts && (await until(m1, () => /crossmap/.test(document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''), null, 20_000)), await memberAsk(m1));
   check('the map alone is offered, not the data', !/tanks/.test(await memberAsk(m1)), await memberAsk(m1));
+  check("the map's unit list and unit models come with it", /unit list/.test(await memberAsk(m1)) && /unit models/.test(await memberAsk(m1)), await memberAsk(m1));
   await shot(m1, 'member-asked-map');
   await m1.page.getByTestId('room-member-yes').click();
   check('the browser loads the shared map by itself', await until(m1, () => Object.values(window.__heat3dSession.room.useMemberRoom.getState().status).filter((x) => x === 'have').length >= 1, null, 30_000), JSON.stringify(await roomStatus(m1)));
@@ -413,6 +449,100 @@ async function caseAData({ app, m1, m2, all }) {
   check('the app host is asked no more', await until(app, () => !document.querySelector('[data-testid="room-host-ask"]'), null, 15_000));
   await shot(m2, 'member-loaded');
   await mem('members loaded data + map');
+  await unitChecks(app, [m1, m2]);
+  await sharedListChecks(app);
+  // The host switches maps: members follow; what they lack is asked about again.
+  await showMap(app, 'Crossmap2');
+  await mapSwitchChecks(app, [m1, m2], 'decline');
+}
+
+// ---------------------------------------------------------------- the unit list, the models, the map followed
+
+/** Each member names the host's unit from the shared unit list and makes its figure from the shared model. */
+async function unitChecks(host, members) {
+  for (const v of members) {
+    let name = '';
+    for (let i = 0; i < 20 && name !== 'Tank A'; i++) {
+      name = await S(v, () => window.__heat3dSession.room.unitName('tank_a')).catch((e) => String(e));
+      if (name !== 'Tank A') await sleep(500);
+    }
+    check(`${v.name}: the shared unit list names the host's unit`, name === 'Tank A', name);
+    const fig = await S(v, () => window.__heat3dSession.room.unitModel('synthgame', 'tank_a')).catch((e) => ({ error: String(e) }));
+    check(`${v.name}: the shared unit model makes the unit's figure`, fig.loaded === true, JSON.stringify(fig));
+  }
+  const kinds = await S(host, () => window.__heat3dSession.room.useRoom.getState().doc.needs.map((n) => n.kind).sort().join(','));
+  check("the host's room names the map, the unit list, the unit models and the data", kinds === 'catalog,data,level,model-pack', kinds);
+}
+
+const listText = (v, id) => S(v, (id) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '', id);
+/** What is shared leaves the list of what can be shared and shows in the Shared list. */
+async function sharedListChecks(host) {
+  await openPanel(host);
+  const ok = await until(host, () => {
+    const done = document.querySelector('[data-testid="share-done"]')?.textContent ?? '';
+    return /crossmap/.test(done);
+  }, null, 15_000);
+  const done = await listText(host, 'share-done');
+  const can = await listText(host, 'share-can');
+  check('the shared map, unit list and models are in the Shared list', ok && /unit list|catalog/i.test(done) && /model/i.test(done), done);
+  check('and no longer in the list of what can be shared', !/crossmap(?!2)/.test(can) && !/Tank|synthgame unit/i.test(can), can);
+  await shot(host, 'shared-list');
+  await closePanel(host);
+}
+
+const roomLevelHave = (v) => S(v, () => {
+  const r = window.__heat3dSession.room;
+  const d = r.useRoom.getState().doc;
+  const n = d.needs.find((x) => x.id === d.level);
+  return n ? `${n.name}:${r.useMemberRoom.getState().status[n.id] ?? '-'}` : '';
+});
+
+/**
+ * The host showed another map (`crossmap2`): members lack it; `how` the host answers - 'decline' (Don't share,
+ * then the panel's Share), 'all' (Allow all), 'parts' (Choose parts: the map only). Then back to the first map,
+ * which every member loads again by itself (from its browser's cache), asked nothing.
+ */
+async function mapSwitchChecks(host, members, how) {
+  check('the host shows the second map', await until(host, () => /crossmap2/.test(JSON.stringify(window.__heat3dSession.room.useRoom.getState().doc.needs.find((n) => n.kind === 'level') ?? '')), null, 30_000));
+  check("the host is asked again for the new map, naming who lacks it", await until(host, (names) => {
+    const t = document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '';
+    return /crossmap2/.test(t) && names.every((n) => t.includes(n));
+  }, members.map((m) => m.name), 30_000), await hostAsk(host));
+  await shot(host, 'map2-asked');
+  if (how === 'decline') {
+    await host.page.getByTestId('room-host-decline').click();
+    for (const v of members) check(`"Don't share": ${v.name} is told it lacks the new map, not asked to download`, await until(v, () => /crossmap2/.test(document.querySelector('[data-testid="room-member-missing"]')?.textContent ?? '') && !document.querySelector('[data-testid="room-member-ask"]'), null, 20_000), `${await memberAsk(v)} | ${await roomLevelHave(v)}`);
+    await shot(members[0], 'map2-missing');
+    await openPanel(host);
+    await host.page.getByTestId('share-level').click();
+    await okConfirms(host);
+    await closePanel(host);
+  } else if (how === 'parts') {
+    await host.page.getByTestId('room-host-choose').click();
+    await host.page.getByTestId('room-host-share-parts').click();
+    await okConfirms(host);
+  } else {
+    await host.page.getByTestId('room-host-share').click();
+    await okConfirms(host);
+  }
+  for (const v of members) {
+    check(`${v.name} is asked to download the new map`, await until(v, () => /crossmap2/.test(document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''), null, 30_000), await memberAsk(v));
+    await v.page.getByTestId('room-member-yes').click().catch(() => undefined);
+  }
+  for (const v of members) check(`${v.name} follows the host to the new map`, await until(v, () => {
+    const r = window.__heat3dSession.room;
+    const d = r.useRoom.getState().doc;
+    return /crossmap2/.test(JSON.stringify(d.needs.find((n) => n.id === d.level))) && r.useMemberRoom.getState().status[d.level] === 'have';
+  }, null, 60_000), await roomLevelHave(v));
+  await shot(members[members.length - 1], 'map2-loaded');
+  // Back to the first map: everyone has it already (fetched before), loaded at once, nobody asked.
+  await showMap(host, 'Crossmap');
+  for (const v of members) check(`${v.name} follows the host back to the first map by itself, asked nothing`, await until(v, () => {
+    const r = window.__heat3dSession.room;
+    const d = r.useRoom.getState().doc;
+    return /"crossmap"/.test(JSON.stringify(d.needs.find((n) => n.id === d.level)?.name ?? '')) && r.useMemberRoom.getState().status[d.level] === 'have' && !document.querySelector('[data-testid="room-member-ask"]');
+  }, null, 60_000), `${await roomLevelHave(v)} ${await memberAsk(v)}`);
+  check('the host is asked nothing for the map it went back to', await until(host, () => !document.querySelector('[data-testid="room-host-ask"]'), null, 15_000), await hostAsk(host));
 }
 
 // ---------------------------------------------------------------- shared checks (any host, any members)
@@ -757,6 +887,436 @@ async function reconnectChecks({ host, a, all }) {
   await S(host, () => window.__heat3dSession.marks.getState().removeWhere(() => true));
 }
 
+// ---------------------------------------------------------------- the tactics board
+
+/** A board's entities by collection: ids, figures with where they stand in each step (metres). */
+const boardOf = (v) =>
+  S(v, () => {
+    const p = window.__heat3dSession.plan.getState().plan;
+    const out = {};
+    for (const [k, xs] of Object.entries(p)) {
+      if (!Array.isArray(xs) || !xs.every((x) => x && typeof x === 'object' && 'id' in x)) continue;
+      out[k] = xs.map((x) => x.id + (x.keys ? `@${Object.entries(x.keys).map(([s, q]) => `${s}:${Math.round(q.x)},${Math.round(q.z)}`).join('/')}` : '')).sort().join(';');
+    }
+    return out;
+  });
+const figuresOf = (v) => boardOf(v).then((b) => b.figures ?? '');
+const canvasBox = (v) =>
+  S(v, () => {
+    const r = window.__heat3dSession.client.engine.canvas.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+/** Both editing roles (a draw-only member edits its own things; the checks move and erase others' too). */
+async function elevate({ host, a, b }) {
+  for (const v of [a, b]) if (!['elevated', 'admin'].includes((await ss(v)).role)) await S(host, (id) => window.__heat3dSession.client.admin('setRole', id, { role: 'elevated' }), v.me);
+  for (const v of [a, b]) await until(v, () => ['elevated', 'admin'].includes(window.__heat3dSession.store.getState().role), null, 8000);
+}
+
+async function tacticsChecks({ host, a, b, all }) {
+  await elevate({ host, a, b });
+  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await closePanel(v);
+  await setSlice(host, 'tab', 'plan');
+  await same(all, `the tactics board opened by ${host.label}`, (v) => slice(v, 'tab'));
+  await sleep(2000);
+  await S(host, () => window.__heat3dSession.plan.getState().clear());
+  await same(all, 'a cleared board', figuresOf);
+  // Everyone from the same place: the host's camera.
+  const p = await pose(host);
+  for (const v of all) if (v !== host) await engineDo(v, (e, p) => e.setCameraPose(p.position, p.forward), p);
+  // Three people place a figure each with a click on the board.
+  const nFig = (v) => S(v, () => window.__heat3dSession.plan.getState().plan.figures.length);
+  let placed = 0;
+  for (const [who, fx] of [[host, 0.4], [a, 0.5], [b, 0.6]]) {
+    const before = await nFig(who);
+    await S(who, () => window.__heat3dSession.plan.getState().setTool('place'));
+    const box = await canvasBox(who);
+    await who.page.mouse.click(box.x + box.w * fx, box.y + box.h * 0.55);
+    const ok = await until(who, (n) => window.__heat3dSession.plan.getState().plan.figures.length > n, before, 6000);
+    check(`${who.label} places a figure on the board with a click`, ok, JSON.stringify(await S(who, () => ({ tool: window.__heat3dSession.plan.getState().tool, kind: window.__heat3dSession.plan.getState().kind }))));
+    if (ok) placed++;
+  }
+  await same(all, 'the figures three people placed', figuresOf);
+  check('every board has the three figures', (await nFig(host)) === placed && placed === 3 && (await nFig(a)) === 3 && (await nFig(b)) === 3, `${await nFig(host)} ${await nFig(a)} ${await nFig(b)}`);
+  for (const v of all) await shot(v, 'board-figures');
+  // A freehand drawing: a drag with the pen.
+  await S(b, () => window.__heat3dSession.plan.getState().setDrawStyle({ kind: 'pen' }));
+  const nDraw = (v) => S(v, () => window.__heat3dSession.plan.getState().plan.drawings.length);
+  const d0 = await nDraw(b);
+  const box = await canvasBox(b);
+  await b.page.mouse.move(box.x + box.w * 0.3, box.y + box.h * 0.3);
+  await b.page.mouse.down();
+  for (let i = 1; i <= 12; i++) await b.page.mouse.move(box.x + box.w * (0.3 + i * 0.03), box.y + box.h * (0.3 + i * 0.01));
+  await b.page.mouse.up();
+  const drew = await until(b, (n) => window.__heat3dSession.plan.getState().plan.drawings.length > n, d0, 5000);
+  check(`${b.label} draws on the board with a drag`, drew, JSON.stringify(await S(b, () => ({ tool: window.__heat3dSession.plan.getState().tool, stroke: !!window.__heat3dSession.plan.getState().stroke }))));
+  await same(all, `the drawing of ${b.label}`, nDraw);
+  // Someone moves another's figure.
+  const hostFig = await S(host, () => window.__heat3dSession.plan.getState().plan.figures[0]?.id);
+  await S(a, (id) => {
+    const s = window.__heat3dSession.plan.getState();
+    s.setTool('select');
+    s.select(id);
+    s.startMove();
+    window.__heat3dSession.plan.getState().click({ x: 77, y: 0, z: -33 }, null);
+  }, hostFig);
+  const where = (v) => S(v, (id) => { const f = window.__heat3dSession.plan.getState().plan.figures.find((x) => x.id === id); const k = f && (f.keys[0] ?? Object.values(f.keys)[0]); return k ? `${Math.round(k.x)},${Math.round(k.z)}` : null; }, hostFig);
+  await same(all, `a figure moved by ${a.label}`, where);
+  check('the moved figure stands where it was put, for everyone', (await where(host)) === '77,-33', await where(host));
+  // Two place at once: both kept.
+  const n0 = await nFig(host);
+  await Promise.all([host, b].map((v, i) => S(v, (i) => {
+    const s = window.__heat3dSession.plan.getState();
+    s.setTool('place');
+    s.click({ x: -50 - i * 20, y: 0, z: 40 }, null);
+  }, i)));
+  await same(all, 'two figures placed at the same moment', figuresOf);
+  check('both are kept', (await nFig(host)) === n0 + 2, ` -> ${await nFig(host)}`);
+  // The eraser on someone else's figure.
+  const bFig = await S(b, () => window.__heat3dSession.plan.getState().plan.figures.at(-1)?.id);
+  await S(a, (id) => {
+    const s = window.__heat3dSession.plan.getState();
+    s.setTool('erase');
+    const f = s.plan.figures.find((x) => x.id === id);
+    const k = f.keys[0] ?? Object.values(f.keys)[0];
+    s.click({ x: k.x, y: k.y, z: k.z }, id);
+  }, bFig);
+  await same(all, `a figure erased by ${a.label}`, figuresOf);
+  check('the erased figure is gone for everyone', !!bFig && !(await figuresOf(b)).includes(bFig) && (await nFig(b)) === n0 + 1, `: ${await figuresOf(b)}`);
+  // The board plays for everyone.
+  await S(host, () => window.__heat3dSession.plan.getState().play(true));
+  await same(all, `the board played by ${host.label}`, (v) => slice(v, 'boardplay').then((x) => x?.playing));
+  await S(host, () => window.__heat3dSession.plan.getState().play(false));
+  await same(all, 'the board stopped', (v) => slice(v, 'boardplay').then((x) => x?.playing));
+  // Erase all: the Clear button of the board's panel, asked first.
+  await S(host, () => window.__heat3dSession.plan.getState().setTool('select'));
+  const clear = host.page.getByRole('button', { name: 'Clear', exact: true }).first();
+  const canClear = await clear.isVisible().catch(() => false);
+  if (canClear) {
+    await clear.click();
+    await okConfirms(host);
+  } else await S(host, () => window.__heat3dSession.plan.getState().clear());
+  check("the board's Clear button is there for the host", canClear);
+  await same(all, 'the board cleared', figuresOf);
+  check('the cleared board is empty for everyone', (await Promise.all(all.map(nFig))).every((n) => n === 0) && (await Promise.all(all.map(nDraw))).every((n) => n === 0));
+  await sleep(3000);
+  check('cleared things do not come back', (await Promise.all(all.map(nFig))).every((n) => n === 0));
+  await S(host, () => window.__heat3dSession.plan.getState().setTool('select'));
+  for (const v of all) await S(v, () => window.__heat3dSession.plan.getState().setTool('select'));
+  await setSlice(host, 'tab', 'heat');
+  await sleep(1500);
+}
+
+// ---------------------------------------------------------------- the match replay
+
+const followOf = (v) =>
+  S(v, () => {
+    const r = window.__heat3dSession.replay.getState();
+    return r.follow === null ? null : `${r.follow}:${r.followUnit ?? ''}:${r.followMode}`;
+  });
+const tracksOf = (v) => engineDo(v, (e) => e.liveTracks.map((t) => `${t.person}:${Math.round(t.x)},${Math.round(t.z)}`).sort().join(' '));
+
+async function replayChecks({ host, a, b, all }) {
+  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await closePanel(v);
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
+  await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
+  await sleep(1000);
+  // The Match tab: the replay, playing by itself, for everyone.
+  await setSlice(host, 'tab', 'match');
+  await same(all, `the Match tab opened by ${host.label}`, (v) => slice(v, 'tab'));
+  await same(all, 'the replay (figures)', (v) => slice(v, 'mode'));
+  check('the replay is shown', (await slice(host, 'mode')) === 'team', await slice(host, 'mode'));
+  const st = () => Promise.all(all.map(async (v) => [await playTime(v), (await slice(v, 'play')).playing, (await slice(v, 'timeline')).mode]));
+  await sleep(3000);
+  let t = await st();
+  check('the replay plays by itself for everyone, at the same moment', t.every((x) => x[1] && x[2] === 'play') && Math.max(...t.map((x) => x[0])) - Math.min(...t.map((x) => x[0])) < 1.5, JSON.stringify(t));
+  for (const v of all) await shot(v, 'replay');
+  // Paused at an event: the same figures in the same places.
+  await setSlice(a, 'play', { ...(await slice(a, 'play')), playing: false });
+  await seek(a, 30);
+  await sleep(2500);
+  t = await st();
+  check(`an event jump from ${a.label} (paused, to 30 s) reaches everyone`, t.every((x) => !x[1] && Math.abs(x[0] - 30) < 0.15), JSON.stringify(t));
+  await same(all, 'the figures at that moment', tracksOf);
+  check('figures are drawn', ((await tracksOf(host)) ?? '').length > 0);
+  // Following a unit: everyone follows it; the card's X stops it for everyone.
+  const first = await engineDo(host, (e) => e.liveTracks[0]?.person ?? null);
+  await S(host, (p) => window.__heat3dSession.replay.getState().toggleFollow(p, null), first);
+  await same(all, `the unit followed by ${host.label}`, followOf);
+  check('everyone follows the same unit', (await followOf(b)) !== null, await followOf(b));
+  await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: true });
+  await sleep(2500);
+  const unitAt = await engineDo(host, (e, p) => e.liveTracks.find((x) => x.person === p) ?? null, first);
+  for (const v of all.filter((x) => x !== host)) {
+    const pv = await pose(v);
+    const u = await engineDo(v, (e, p) => e.liveTracks.find((x) => x.person === p) ?? null, first);
+    check(`${v.label}'s camera is on the followed unit`, !!u && !!pv && Math.hypot(pv.position.x - u.x, pv.position.z - u.z) < 400, `${JSON.stringify(pv?.position)} unit ${JSON.stringify(u)} host's ${JSON.stringify(unitAt)}`);
+  }
+  await shot(b, 'replay-follow');
+  await S(b, () => window.__heat3dSession.replay.getState().stopFollow());
+  await same(all, `follow stopped by ${b.label} (the X)`, followOf);
+  check('nobody follows any more', (await followOf(host)) === null, await followOf(host));
+  await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
+}
+
+// ---------------------------------------------------------------- heat kinds, time, direction: the same picture
+
+/**
+ * The browsers' pictures: the app draws on its native viewport, which the page's capture does not read (it
+ * returns the same frame whatever is shown), so the app's own picture is judged from its screenshots.
+ */
+async function pictures(views) {
+  const out = [];
+  for (const v of views.filter((x) => !x.app)) out.push({ v, p: await picture(v).catch(() => null) });
+  return out.filter((x) => x.p);
+}
+async function samePicture(views, label) {
+  await sleep(3500);
+  const pics = await pictures(views);
+  const ps = pics.map((x) => x.p);
+  const lit = ps.every((p) => p.lit > 0.002);
+  const close = ps.length >= 2 && ps.every((p) => Math.abs(p.lit - ps[0].lit) < 0.05 && Math.abs(p.r - ps[0].r) < 8);
+  check(`${label}: drawn (lit) for ${pics.map((x) => x.v.label).join(', ')}`, ps.length >= 2 && lit, JSON.stringify(pics.map((x) => [x.v.label, x.p])));
+  check(`${label}: the same picture for ${pics.map((x) => x.v.label).join(', ')}`, close, JSON.stringify(pics.map((x) => [x.v.label, x.p])));
+  for (const v of views) await shot(v, label.replace(/[^a-z0-9]+/gi, '-').toLowerCase());
+  return ps;
+}
+
+async function heatKindChecks({ host, a, b, all }) {
+  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await closePanel(v);
+  await setSlice(host, 'tab', 'heat');
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
+  await sleep(1500);
+  await engineDo(host, (e) => e.frameDataset?.(true));
+  await sleep(1500);
+  const p = await pose(host);
+  for (const v of all) if (v !== host) await engineDo(v, (e, p) => e.setCameraPose(p.position, p.forward), p);
+  const who = [host, a, b];
+  let i = 0;
+  for (const mode of ['heat-teams', 'heat-difference']) {
+    await setSlice(host, 'mode', mode);
+    await patchSlice(host, 'heat', { display: 'sprites' });
+    const spots = await samePicture(all, `${mode} spots`);
+    for (const display of ['surface', 'volume']) {
+      const by = who[i++ % 3];
+      await setSlice(by, 'mode', mode);
+      await patchSlice(by, 'heat', { display });
+      await same(all, `${mode} as ${display} from ${by.label}`, (v) => Promise.all([slice(v, 'mode'), slice(v, 'heat').then((h) => h.display)]));
+      // Its field is built over some frames (the spots stay until it is shown): up to 20 s for a clear change.
+      const differs = (p) => !!spots[0] && !!p && (Math.abs(spots[0].lit - p.lit) > 0.02 || Math.abs(spots[0].r - p.r) > 3);
+      let firstPic = null;
+      for (let k = 0; k < 12 && !differs(firstPic); k++) {
+        await sleep(1500);
+        firstPic = (await pictures([a, b]))[0]?.p ?? null;
+      }
+      const shown = await samePicture(all, `${mode} ${display}`);
+      check(`${mode} ${display}: drawn differently from the spots (the display took)`, differs(shown[0]), `${JSON.stringify(spots[0])} vs ${JSON.stringify(shown[0])}`);
+    }
+  }
+  await patchSlice(host, 'heat', { display: 'sprites' });
+  await setSlice(host, 'mode', 'heat-simple');
+  // Directional heat: a 90° wedge.
+  await patchSlice(a, 'heat', { wedgeOpening: 90 });
+  await same(all, `directional heat (90°) from ${a.label}`, (v) => slice(v, 'heat').then((h) => h.wedgeOpening));
+  await samePicture(all, 'directional heat');
+  await patchSlice(a, 'heat', { wedgeOpening: 360 });
+  // Time mode: a 30 s window, paused at 40 s.
+  const whole = (await pictures([b]))[0]?.p;
+  await setSlice(b, 'timeline', { ...(await slice(b, 'timeline')), mode: 'play', window: 'fixed', windowSeconds: 30 });
+  await seek(b, 40);
+  await setSlice(b, 'play', { ...(await slice(b, 'play')), playing: false });
+  await same(all, `the time window from ${b.label}`, (v) => slice(v, 'timeline').then((x) => [x.mode, x.window, x.windowSeconds]));
+  await same(all, 'its moment', (v) => playTime(v).then((x) => Math.round(x * 10) / 10));
+  const win = await samePicture(all, 'time window');
+  check('the time window shows less than the whole match', !!whole && win.length > 0 && win[0].lit < whole.lit, `${JSON.stringify(whole)} vs ${JSON.stringify(win[0])}`);
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all', window: 'cumulative' });
+  await sleep(1500);
+}
+
+// ---------------------------------------------------------------- parallel views and the cut, insights, the caster
+
+async function viewChecks({ host, a, b, all }) {
+  const members = all.filter((v) => v !== host);
+  await setSlice(host, 'tab', 'heat');
+  for (const v of members) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of all) await closePanel(v);
+  await sleep(1500);
+  for (const preset of ['Top', 'Iso NE']) {
+    await engineDo(host, (e, n) => e.applyPreset(n), preset);
+    await sleep(2500);
+    const hp = await pose(host);
+    const hh = await engineDo(host, (e) => [e.camera.projection, Math.round(e.camera.orthoHeight)]);
+    for (const v of members) {
+      const vp = await pose(v);
+      const vh = await engineDo(v, (e) => [e.camera.projection, Math.round(e.camera.orthoHeight)]);
+      check(`full sync: ${v.label} sees ${host.label}'s ${preset} view (parallel, same place and zoom)`, vh[0] === 'orthographic' && near(vp.position, hp.position, 5) && Math.abs(vh[1] - hh[1]) <= Math.max(2, hh[1] * 0.03), `${JSON.stringify(vh)} ${JSON.stringify(vp.position)} vs ${JSON.stringify(hh)} ${JSON.stringify(hp.position)}`);
+    }
+    await samePicture(all.filter((v) => !v.app || v === host), `${preset} view`);
+  }
+  // The depth cut of the parallel view.
+  await setSlice(host, 'cut', { depth: 60, slab: 15 });
+  await same(all, `the cut from ${host.label}`, (v) => slice(v, 'cut').then((c) => [c.depth, c.slab]));
+  await samePicture(all.filter((v) => !v.app || v === host), 'cut view');
+  await setSlice(host, 'cut', { depth: 0, slab: 0 });
+  await engineDo(host, (e) => e.applyPreset('Perspective'));
+  await sleep(2500);
+  for (const v of members) check(`${v.label} is back in perspective with ${host.label}`, (await engineDo(v, (e) => e.camera.projection)) === 'perspective');
+  for (const v of members) await syncOn(v, { camera: false });
+}
+
+async function insightChecks({ host, all }) {
+  const members = all.filter((v) => v !== host);
+  for (const v of members) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of all) await closePanel(v);
+  await setSlice(host, 'tab', 'heat');
+  await setSlice(host, 'mode', 'heat-simple');
+  await sleep(1500);
+  // The Insights section, opened as a user does; its findings counted by themselves.
+  const head = host.page.getByRole('button', { name: 'Insights', exact: true }).first();
+  if (await head.isVisible().catch(() => false)) await head.click();
+  const found = await until(host, () => document.querySelectorAll('.ins li.ins-item > .ins-head').length > 0, null, 90_000);
+  check(`${host.label} gets findings in Insights`, found, await host.page.locator('.ins').first().innerText().catch(() => 'no panel'));
+  if (!found) return;
+  // The first finding with a place (a match's story may have none to outline).
+  let outlined = false;
+  const rows = host.page.locator('.ins li.ins-item > .ins-head');
+  for (let i = 0; i < Math.min(8, await rows.count()) && !outlined; i++) {
+    await rows.nth(i).click();
+    outlined = await until(host, () => !!window.__heat3dSession.highlight.getState().place, null, 6000);
+  }
+  check(`${host.label} picks a finding: its place is outlined`, outlined);
+  const want = await S(host, () => ({ id: window.__heat3dSession.highlight.getState().id, n: window.__heat3dSession.highlight.getState().place?.points.length ?? 0 }));
+  for (const v of members) check(`${v.label} sees the same finding outlined, with its ${want.n} marks`, await until(v, (w) => window.__heat3dSession.highlight.getState().id === w.id && (window.__heat3dSession.highlight.getState().place?.points.length ?? -1) === w.n && !!window.__heat3dSession.highlight.getState().lines, want, 15_000), JSON.stringify(await S(v, () => ({ id: window.__heat3dSession.highlight.getState().id, n: window.__heat3dSession.highlight.getState().place?.points.length }))));
+  await same(all, 'the filters of the finding', (v) => slice(v, 'filters').then((f) => JSON.stringify(f.filters)));
+  for (const v of all) await shot(v, 'insight');
+  // The caster: a moment filmed, the same subtitle for everyone.
+  // The caster works on one match: the first picked (as in the Match list; it reaches everyone), then its tab.
+  const match = await S(host, () => window.__heat3dSession.viewer.getState().dataset?.sessionLabels?.[0] ?? null);
+  await patchSlice(host, 'figures', { match });
+  await same(all, 'one match picked', (v) => slice(v, 'figures').then((f) => f.match));
+  const caster = host.page.getByText('Caster', { exact: true }).first();
+  if (await caster.isVisible().catch(() => false)) await caster.click();
+  const moments = await until(host, () => document.querySelectorAll('ol.ins-moments .ins-head').length > 0, null, 30_000);
+  check(`${host.label} gets the caster's moments`, moments);
+  if (moments) {
+    await host.page.locator('ol.ins-moments .ins-head').first().click();
+    const films = await until(host, () => !!window.__heat3dSession.cinema.getState().moment, null, 15_000);
+    check(`${host.label}'s caster films the moment`, films, JSON.stringify(await S(host, () => ({ on: window.__heat3dSession.cinema.getState().on, mode: window.__heat3dSession.viewer.getState().mode, ev: window.__heat3dSession.client.view.events.slice(-6) }))));
+    // Kept paused: the app's WebView2 grows while it plays the replay with DevTools attached (see the top).
+    const answers = await Promise.race([
+      (async () => {
+        await S(host, () => window.__heat3dSession.cinema.getState().set({ pendingPlay: false }));
+        await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
+        return true;
+      })(),
+      sleep(20_000).then(() => false),
+    ]);
+    check(`${host.label}'s page answers while its caster films`, answers);
+    if (!answers) return;
+    const m = await S(host, () => window.__heat3dSession.cinema.getState().moment?.id);
+    const line = (v) => S(v, () => document.querySelector('.cast-sub-line')?.textContent ?? '');
+    // The members at once (kept short: the app grows while it shows the replay with DevTools attached).
+    const got = await Promise.all(members.map((v) => until(v, (m) => window.__heat3dSession.cinema.getState().moment?.id === m && !!document.querySelector('.cast-sub-line'), m, 15_000)));
+    for (const [k, v] of members.entries()) check(`${v.label} sees the caster's moment and its subtitle`, got[k], `${await S(v, () => window.__heat3dSession.cinema.getState().moment?.id)} vs ${m}; "${await line(v)}"`);
+    const lines = await Promise.all(all.map(line));
+    check('the subtitle reads the same for everyone', lines.every((x) => x && x === lines[0]), JSON.stringify(lines));
+    for (const v of all) await shot(v, 'caster');
+    await S(host, () => window.__heat3dSession.cinema.getState().set({ moment: null, src: null }));
+    await setSlice(host, 'mode', 'heat-simple');
+    await same(all, 'the caster stopped', (v) => S(v, () => window.__heat3dSession.cinema.getState().moment?.id ?? null));
+  }
+  await patchSlice(host, 'figures', { match: null });
+  await S(host, () => window.__heat3dSession.highlight.getState().set({ id: null, lines: null, place: null }));
+  await same(all, 'the finding closed', (v) => S(v, () => window.__heat3dSession.highlight.getState().id));
+  for (const v of members) await syncOn(v, { camera: false });
+  await setSlice(host, 'mode', 'heat-simple');
+  await setSlice(host, 'tab', 'heat');
+}
+
+// ---------------------------------------------------------------- many members
+
+/** `n` more browser members by the invite link, in one browser (a context each, the graphics card), then gone again. */
+async function crowdChecks({ host, all }, _first, n) {
+  // A link for all of them: the panel's "Uses" box, then "Make an invite link".
+  await openPanel(host);
+  const old = await host.page.locator('[data-testid="invite-link"] input').inputValue().catch(() => '');
+  await host.page.getByLabel('Uses', { exact: true }).fill(String(n));
+  await clickText(host, 'Make an invite link');
+  const fresh = await until(host, (old) => /#invite=[0-9a-f]{32,}/.test(document.querySelector('[data-testid="invite-link"] input')?.value ?? '') && document.querySelector('[data-testid="invite-link"] input').value !== old, old, 15_000);
+  check(`the host makes one invite link for ${n} people`, fresh);
+  const link = await host.page.locator('[data-testid="invite-link"] input').inputValue();
+  await closePanel(host);
+  const browser = await chromium.launch({
+    headless: !HEADED,
+    args: [...(SWIFTSHADER ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu']), '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'],
+  });
+  chromes.push(browser);
+  const crowd = [];
+  for (let i = 0; i < n; i++) {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 }, ignoreHTTPSErrors: true });
+    const page = await ctx.newPage();
+    const v = { label: `c${i + 1}`, page, ctx, name: `Crowd${i + 1}` };
+    watch(v);
+    await page.goto(link, { waitUntil: 'commit', timeout: 120_000 });
+    await page.waitForFunction(() => !!window.__heat3dSession?.client?.engine, null, { timeout: 300_000 });
+    await page.fill('.session-join input[autocomplete="nickname"]', v.name).catch(() => {});
+    await page.locator('.session-join button[type="submit"]').click();
+    crowd.push(v);
+    await mem(`crowd ${i + 1}`);
+  }
+  for (const v of crowd) check(`${v.name} joins by the invite link`, await until(v, () => window.__heat3dSession.store.getState().state === 'joined', null, 40_000));
+  const everyone = [...all, ...crowd];
+  const total = everyone.length;
+  for (const v of everyone) v.me = (await ss(v)).me;
+  check(`the roster shows all ${total} for everyone`, (await Promise.all(everyone.map((v) => until(v, (n) => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === n, total, 20_000)))).every(Boolean), JSON.stringify(await Promise.all(everyone.map((v) => ss(v).then((s) => s.members.filter((m) => m.connected).length)))));
+  await shot(host, 'crowd-roster');
+  for (const v of crowd) {
+    if (await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 30_000)) await v.page.getByTestId('room-member-yes').click().catch(() => undefined);
+  }
+  for (const v of crowd) check(`${v.name} gets the host's data and map`, await until(v, () => {
+    const st = window.__heat3dSession.room.useMemberRoom.getState().status;
+    const needs = window.__heat3dSession.room.useRoom.getState().doc.needs;
+    return needs.length >= 2 && needs.every((x) => st[x.id] === 'have') && !!window.__heat3dSession.client.view.stateExtra().data;
+  }, null, 90_000), JSON.stringify(await roomStatus(v)));
+  for (const v of everyone) await syncOn(v, { on: true, askHost: false, camera: false });
+  await sleep(2000);
+  const last = crowd[crowd.length - 1];
+  await setSlice(last, 'mode', 'heat-teams');
+  await same(everyone, `a mode from ${last.label} with ${total} in the session`, (v) => slice(v, 'mode'));
+  await setSlice(host, 'mode', 'heat-simple');
+  await same(everyone, `a mode from the host with ${total}`, (v) => slice(v, 'mode'));
+  await setSlice(crowd[0], 'timeline', { ...(await slice(crowd[0], 'timeline')), mode: 'play' });
+  await seek(crowd[0], 10);
+  await setSlice(crowd[0], 'play', { playing: true, speed: 4, reverse: false, n: 1 });
+  await sleep(3500);
+  const t = await Promise.all(everyone.map(playTime));
+  check(`playing with ${total}: everyone at the same moment (within 1.5 s at speed 4)`, Math.max(...t) - Math.min(...t) < 1.5, t.map((x) => x.toFixed(2)).join(' '));
+  await setSlice(crowd[0], 'play', { ...(await slice(crowd[0], 'play')), playing: false });
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
+  for (const v of everyone) await S(v, (txt) => window.__heat3dSession.marks.getState().addPin({ x: Math.random() * 50, y: 0, z: 2 }, txt, txt, window.__heat3dSession.browserKey()), `${v.label}-crowd`);
+  await same(everyone, `marks from all ${total}`, pins);
+  check(`every one of the ${total} marks reaches everyone`, (await pins(host)).split(',').filter((x) => /-crowd$/.test(x)).length === total, await pins(host));
+  await elevate({ host, a: crowd[1], b: crowd[2] });
+  await setSlice(host, 'tab', 'plan');
+  await sleep(1500);
+  await S(crowd[2], () => {
+    const s = window.__heat3dSession.plan.getState();
+    s.setTool('place');
+    s.click({ x: 12, y: 0, z: 12 }, null);
+  });
+  await same(everyone, `a figure on the board from ${crowd[2].label}`, figuresOf);
+  await shot(crowd[3] ?? last, 'crowd-board');
+  await S(host, () => window.__heat3dSession.plan.getState().clear());
+  await setSlice(host, 'tab', 'heat');
+  await S(host, () => window.__heat3dSession.marks.getState().removeWhere(() => true));
+  await sleep(1000);
+  for (const v of crowd) await v.ctx.close().catch(() => undefined);
+  await browser.close().catch(() => undefined);
+  check(`the roster is back to ${all.length} when they leave`, await until(host, (n) => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === n, all.length, 30_000), String((await ss(host)).members.filter((m) => m.connected).length));
+}
+
 /** The checks of a running session, in order; `--only a,b` runs some of them. */
 const SECTIONS = [
   ['roles', roleChecks],
@@ -767,6 +1327,11 @@ const SECTIONS = [
   ['notes', notesChecks],
   ['dashboards', dashboardChecks],
   ['follow', followChecks],
+  ['tactics', tacticsChecks],
+  ['replay', replayChecks],
+  ['heatkinds', heatKindChecks],
+  ['views', viewChecks],
+  ['insights', insightChecks],
   ['reconnect', reconnectChecks],
 ];
 /** How long the host's page is busy around a switch to the tactics board (`--only plantiming`). */
@@ -823,12 +1388,13 @@ async function sections(roles) {
   }
 }
 
-async function caseARest({ app, m1, m2, all }) {
+async function caseARest({ app, m1, m2, all, link }) {
   app.app = true;
   const roles = { host: app, a: m1, b: m2, all };
   await sections(roles);
   // The app host's own: video for a member, Paint and Cloud on its native viewport.
-  for (const [name, run] of [['video', videoChecks], ['heatmodes', heatModeChecks]]) {
+  const crowd = (r) => crowdChecks(r, link, Number(arg('crowd', 4)));
+  for (const [name, run] of [['video', videoChecks], ['heatmodes', heatModeChecks], ['crowd', crowd]]) {
     const only = arg('only', '');
     if (only && !only.split(',').includes(name)) continue;
     memStep = name;
@@ -897,7 +1463,7 @@ async function heatModeChecks({ host, a, b, all }) {
   await sleep(1500);
   const p = await pose(host);
   for (const v of [a, b]) await engineDo(v, (e, p) => e.setCameraPose(p.position, p.forward), p);
-  for (const display of ['sprites', 'paint', 'cloud']) {
+  for (const display of ['sprites', 'surface', 'volume']) {
     await patchSlice(host, 'heat', { display });
     await same(all, `heat shown as ${display} from ${host.label}`, (v) => slice(v, 'heat').then((h) => h.display));
     await sleep(3500);
@@ -945,21 +1511,22 @@ async function caseB() {
   await clickText(host, 'Let in', { exact: true });
   check('the browser member is in', await until(m, () => window.__heat3dSession.store.getState().state === 'joined', null, 20_000));
   // The app joins as a member, from its session panel: the network address, a name, the password.
-  const app = await startApp('appB');
+  // `--no-app`: a second browser in the app's place (headless: no window while someone plays a game on this PC).
+  const app = NO_APP ? await browserMember('mB2', `https://127.0.0.1:${port}/#join`) : await startApp('appB');
   app.name = 'Appy';
-  app.app = true;
-  await app.page.locator('.session-btn').click();
-  await app.page.locator('.session-join input').first().fill(lan);
+  app.app = !NO_APP;
+  if (!NO_APP) await app.page.locator('.session-btn').click();
+  if (!NO_APP) await app.page.locator('.session-join input').first().fill(lan);
   await app.page.fill('.session-join input[autocomplete="nickname"]', 'Appy');
   await app.page.fill('.session-join input[type="password"]', PASSWORD);
   await app.page.locator('.session-join button[type="submit"]').click();
-  check("the app knocks on the server's waiting room from its panel", await until(host, () => window.__heat3dSession.store.getState().waiting.length === 1, null, 30_000), JSON.stringify(await ss(app).then((s) => [s.state, s.error])) + app.log.slice(-300));
+  check("the app knocks on the server's waiting room from its panel", await until(host, () => window.__heat3dSession.store.getState().waiting.length === 1, null, 30_000), JSON.stringify(await ss(app).then((s) => [s.state, s.error])) + (app.log ?? '').slice(-300));
   await shot(app, 'knocking');
   await clickText(host, 'Let in', { exact: true });
   await S(host, () => window.__heat3dSession.store.getState().waiting.length);
   check('the host lets the app in', await until(app, () => window.__heat3dSession.store.getState().state === 'joined', null, 20_000), JSON.stringify(await ss(app).then((s) => [s.state, s.error])));
-  const shown = await app.page.getByTestId('bridge-fingerprint').textContent({ timeout: 5000 }).catch(() => '');
-  check("the app shows the server's certificate, the same as the server's", !!fp && shown.includes(fp), `${shown} vs ${fp}`);
+  const shown = NO_APP ? fp : await app.page.getByTestId('bridge-fingerprint').textContent({ timeout: 5000 }).catch(() => '');
+  if (!NO_APP) check("the app shows the server's certificate, the same as the server's", !!fp && shown.includes(fp), `${shown} vs ${fp}`);
   const cardFp = await host.page.getByTestId('server-fingerprint').textContent({ timeout: 5000 }).catch(() => '');
   check("the host's panel shows the certificate to compare", !!fp && cardFp.includes(fp), cardFp);
   const all = [host, m, app];
@@ -977,11 +1544,46 @@ async function caseB() {
   check('the browser host shows a map from its levels folder', await until(host, () => window.__heat3dSession.room.useRoom.getState().doc.level !== '', null, 30_000));
   check('the app is told it lacks the map and the data', await until(app, () => !!document.querySelector('[data-testid="room-member-missing"]'), null, 30_000));
   check('the browser host is asked to share the map and the data, naming the app', await until(host, () => /Appy/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '') && /crossmap/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '') && /tanks/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? ''), null, 20_000), await hostAsk(host));
-  await host.page.getByTestId('room-host-share').click();
+  // Choose parts: the map and its unit list, not the models and not the data.
+  await host.page.getByTestId('room-host-choose').click();
+  for (const k of ['model-pack', 'data']) await host.page.getByTestId(`room-part-${k}`).uncheck();
+  await shot(host, 'choose-parts');
+  await host.page.getByTestId('room-host-share-parts').click();
   await okConfirms(host);
   for (const v of [app, m]) {
-    check(`${v.name} is asked to download`, await until(v, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 20_000), await memberAsk(v));
+    check(`Choose parts: ${v.name} is asked for the map and the unit list only`, await until(v, () => {
+      const t = document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? '';
+      return /crossmap/.test(t) && /unit list/.test(t) && !/unit models/.test(t) && !/tanks/.test(t);
+    }, null, 20_000), await memberAsk(v));
     await v.page.getByTestId('room-member-yes').click();
+  }
+  for (const v of [app, m]) check(`${v.name} has the map; the models and the data are still missing`, await until(v, () => {
+    const r = window.__heat3dSession.room;
+    const d = r.useRoom.getState().doc;
+    const st = r.useMemberRoom.getState().status;
+    const by = (k) => st[d.needs.find((n) => n.kind === k)?.id];
+    return by('level') === 'have' && by('catalog') === 'have' && by('model-pack') === 'missing' && by('data') === 'missing';
+  }, null, 60_000), JSON.stringify(await roomStatus(v)));
+  // The rest from the panel: the models ticked in the list of what can be shared, then the data.
+  await openPanel(host);
+  const pack = host.page.locator('[data-testid="share-can"] li', { hasText: /model/i }).locator('input[type="checkbox"]').first();
+  // The list folds under "Pick more to share".
+  if (!(await pack.isVisible().catch(() => false))) await host.page.getByText(/Pick more to share/).first().click().catch(() => undefined);
+  const canPick = await pack.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
+  if (canPick) await pack.check();
+  check("the models are in the host's list of what can be shared, to tick", canPick, await listText(host, 'share-can'));
+  await host.page.getByTestId('share-picked').click().catch(() => undefined);
+  await okConfirms(host);
+  for (const v of [app, m]) {
+    check(`${v.name} is asked for the models`, await until(v, () => /unit models/.test(document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''), null, 20_000), await memberAsk(v));
+    await v.page.getByTestId('room-member-yes').click().catch(() => undefined);
+  }
+  await host.page.getByTestId('share-data').click().catch(() => undefined);
+  await okConfirms(host);
+  await closePanel(host);
+  for (const v of [app, m]) {
+    check(`${v.name} is asked to download the data`, await until(v, () => /tanks/.test(document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''), null, 20_000), await memberAsk(v));
+    await v.page.getByTestId('room-member-yes').click().catch(() => undefined);
   }
   for (const v of [app, m]) {
     check(`${v.name}: the host's data and map load by themselves${v === app ? ' (through the app\'s bridge)' : ''}`, await until(v, () => {
@@ -991,6 +1593,10 @@ async function caseB() {
     }, null, 90_000), JSON.stringify(await roomStatus(v)));
   }
   await mem('B data');
+  await unitChecks(host, [app, m]);
+  await sharedListChecks(host);
+  await showMap(host, 'Crossmap2');
+  await mapSwitchChecks(host, [app, m], 'all');
   await sections({ host, a: app, b: m, all });
   return { host, m, app, all };
 }
@@ -1001,6 +1607,7 @@ async function finish(code) {
   clearInterval(memTimer);
   for (const f of started.reverse()) await Promise.resolve(f()).catch(() => {});
   for (const b of chromes) await b.close().catch(() => {});
+  await stopStrays();
   process.exit(code);
 }
 /**

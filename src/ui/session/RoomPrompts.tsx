@@ -44,7 +44,22 @@ function RoomDriver() {
     registerRoomDoc();
     // For the sharing smoke test (tools/smoke-session-share.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
-    if (hook) hook.room = { useRoom, useMemberRoom, useHostAsk, useShareIndex };
+    if (hook)
+      hook.room = {
+        useRoom,
+        useMemberRoom,
+        useHostAsk,
+        useShareIndex,
+        // What the shared unit list calls a unit, and whether the shared model of a game's unit makes its figure.
+        unitName: async (id: string) => (await import('../../figures/unitcatalog')).catalogName(id),
+        unitModel: async (game: string, id: string) => {
+          const fp = await import('../../figures/figurepack');
+          const name = fp.ownGameModel(game, id);
+          if (!name) return { name: null, loaded: false };
+          await Promise.race([fp.loadPackFigures([name]), new Promise((r) => setTimeout(r, 20_000))]);
+          return { name, loaded: fp.packFigureLoaded(name) };
+        },
+      };
   }, []);
   // The host: the room follows the loaded map, the catalogue, what is shared and the data.
   useEffect(() => {

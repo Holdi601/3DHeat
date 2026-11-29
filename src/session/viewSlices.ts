@@ -17,7 +17,14 @@ import { toFilterSpec } from '../insights/apply';
 import { useStore } from '../state/store';
 import type { FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { raceClock, useRaceStore } from '../state/raceStore';
-import { useReplayStore } from '../state/replayStore';
+import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../state/replayStore';
+import { clearHighlight, placeOf, showHighlight, useInsightHighlight, type SharedPlace } from '../insights/highlight';
+import { stopCinema, useCinema } from '../ui/insights/cinemaStore';
+import type { Moment } from '../insights/cast/moments';
+import { useSessionStore } from './store';
+import { castSource } from '../insights/cast/source';
+import { matchesOf } from '../match/matches';
+import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { useMatchStore } from '../state/matchStore';
 import { useVehicleStore } from '../state/vehicleStore';
 import { usePlanStore } from '../state/planStore';
@@ -53,6 +60,8 @@ function heatOf(): Record<string, unknown> {
 }
 
 const HEAT_NULL = new Set(['weightBy']);
+/** How the heat is shown (`HeatDisplayBar.tsx`): spots, painted on the level, or a cloud. */
+const HEAT_DISPLAYS = ['sprites', 'surface', 'volume'];
 const LINE_NULL = new Set(['column', 'maxJump']);
 
 /** The replay's display settings shared: labels, cards, aids, the map, the overlay, the selected unit. */
@@ -238,12 +247,13 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       capture: heatOf,
       apply: (v) => {
         const cur = heatOf();
-        useStore.getState().patchHeat(
-          shaped(cur, v, {
-            nullable: HEAT_NULL,
-            records: new Set(['dirSourceBy']),
-          }) as never,
-        );
+        const next = shaped(cur, v, {
+          nullable: HEAT_NULL,
+          records: new Set(['dirSourceBy']),
+        }) as Record<string, unknown>;
+        // A choice the viewer does not know is not taken (a string is not yet one of the choices).
+        if (!HEAT_DISPLAYS.includes(next.display as string)) next.display = cur.display;
+        useStore.getState().patchHeat(next as never);
       },
     },
     {
@@ -378,6 +388,112 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
             nullable: REPLAY_NULL,
           }),
         ),
+    },
+    {
+      // The unit followed in the replay (by its name, so the same data loaded twice follows the same one),
+      // the camera's way of following it and its distance, and the second unit of the padlock and target views.
+      key: 'replayfollow',
+      deps: () => {
+        const r = useReplayStore.getState();
+        return [r.follow, r.followUnit, r.followMode, r.followDistance, r.target];
+      },
+      capture: () => {
+        const r = useReplayStore.getState();
+        const labels = useStore.getState().dataset?.personLabels ?? [];
+        return {
+          person: r.follow === null ? null : (labels[r.follow] ?? null),
+          unit: r.followUnit,
+          mode: r.followMode,
+          distance: r.followDistance,
+          target: r.target,
+        };
+      },
+      apply: (v) => {
+        if (!v || typeof v !== 'object') return;
+        const o = v as Record<string, unknown>;
+        const r = useReplayStore.getState();
+        const labels = useStore.getState().dataset?.personLabels ?? [];
+        const at = typeof o.person === 'string' ? labels.indexOf(o.person) : -1;
+        const follow = at >= 0 ? at : null;
+        const unit = follow !== null && typeof o.unit === 'string' && o.unit.length <= 200 ? o.unit : null;
+        const mode = FOLLOW_MODES.includes(o.mode as FollowMode) ? (o.mode as FollowMode) : r.followMode;
+        if (follow !== r.follow || unit !== r.followUnit || mode !== r.followMode)
+          useReplayStore.setState({ follow, followUnit: unit, followMode: mode, ...(unit ? { selected: unit } : {}) });
+        if (typeof o.distance === 'number' && Number.isFinite(o.distance) && o.distance !== r.followDistance) r.setFollowDistance(o.distance);
+        const target = typeof o.target === 'string' && o.target.length <= 200 ? o.target : null;
+        if (target !== useReplayStore.getState().target) useReplayStore.getState().setTarget(target);
+      },
+    },
+    {
+      // The finding picked in Insights: its place outlined and its events marked, for everyone
+      // (its filters go with `filters`, the camera framed on it with the host's camera).
+      key: 'insight',
+      deps: () => [useInsightHighlight.getState().id, useInsightHighlight.getState().place],
+      capture: () => {
+        const h = useInsightHighlight.getState();
+        return h.id && h.place ? { id: h.id, place: h.place } : null;
+      },
+      apply: (v) => {
+        const redraw = () => engine()?.invalidate(2);
+        const o = (v ?? null) as { id?: unknown; place?: Partial<SharedPlace> } | null;
+        const p = o?.place;
+        const n = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+        const pts = (x: unknown, k: number) => Array.isArray(x) && x.length <= 4000 && x.every((q) => Array.isArray(q) && q.length === k && q.every(n));
+        if (!o || typeof o.id !== 'string' || o.id.length > 200 || !p || ![p.x, p.z, p.radius, p.floor, p.ceil].every(n) || !pts(p.points, 3) || (p.hull !== undefined && !pts(p.hull, 2))) {
+          if (useInsightHighlight.getState().id) clearHighlight(redraw);
+          return;
+        }
+        const cur = useInsightHighlight.getState();
+        if (cur.id === o.id && JSON.stringify(cur.place) === JSON.stringify(p)) return;
+        showHighlight(o.id, placeOf(p as SharedPlace), null, redraw);
+      },
+    },
+    {
+      // The caster filming a moment: the same moment for everyone, with its subtitles and the subjects ringed
+      // (the playhead goes with `play`; a member who follows someone's camera keeps that camera, the caster's waits).
+      key: 'caster',
+      deps: () => {
+        const c = useCinema.getState();
+        return [c.moment, c.on, c.subtitles];
+      },
+      // Not whether this viewer took the camera over: that is its own.
+      capture: () => {
+        const c = useCinema.getState();
+        return { on: c.on, subtitles: c.subtitles, moment: c.moment, match: c.moment ? (c.src?.match.id ?? null) : null };
+      },
+      apply: (v) => {
+        if (!v || typeof v !== 'object') return;
+        const o = v as { on?: unknown; subtitles?: unknown; moment?: unknown; match?: unknown };
+        const c = useCinema.getState();
+        const on = typeof o.on === 'boolean' ? o.on : c.on;
+        const subtitles = typeof o.subtitles === 'boolean' ? o.subtitles : c.subtitles;
+        if (on !== c.on || subtitles !== c.subtitles) c.set({ on, subtitles });
+        const m = o.moment as Moment | null;
+        const ok = !!m && typeof m === 'object' && typeof m.id === 'string' && [m.time, m.from, m.to, m.x, m.y, m.z, m.round, m.actor, m.other].every((x) => typeof x === 'number' && Number.isFinite(x));
+        if (!ok) {
+          if (c.moment) stopCinema();
+          return;
+        }
+        // Someone's camera followed here (full sync, follow): the caster's own camera waits, its words and rings show.
+        const held = useSessionStore.getState().followPeer !== null;
+        if (c.moment?.id === m.id && c.src) {
+          if (held && !c.held) c.set({ held });
+          return;
+        }
+        // The moment's players are numbered in the loaded data, as the caster that found it counts them (not in the
+        // figure overlay's that stands in for it on the heatmap in the replay: that one names each player per match),
+        // in the match the caster named.
+        const st = useStore.getState();
+        const ds = loadedDataset();
+        const match = ds && typeof o.match === 'string' ? (matchesOf(ds).entries.find((e) => e.id === o.match) ?? null) : null;
+        const src = ds && match ? castSource(ds, match) : null;
+        if (!src) return;
+        // The caster films in the replay: this viewer goes there too (out of it, its film would stop at once, and
+        // that stop would reach the others as a change of this viewer's).
+        if (st.mode !== 'team') st.setMode('team');
+        const s = useCinema.getState();
+        s.set({ moment: m, src, held, shot: s.shot + 1, pendingPlay: false });
+      },
     },
     {
       key: 'race',
@@ -598,6 +714,9 @@ export const SLICE_WORDS: Record<string, string> = {
   cut: 'cut',
   layers: 'layers',
   replay: 'replay',
+  replayfollow: 'follow',
+  insight: 'insight',
+  caster: 'caster',
   race: 'race',
   match: 'match',
   vehicle: 'vehicle',

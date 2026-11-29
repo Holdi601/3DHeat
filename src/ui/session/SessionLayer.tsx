@@ -20,6 +20,9 @@ import { useStore } from '../../state/store';
 import { SLICE_WORDS } from '../../session/viewSlices';
 import { Icon } from '../shell/Icon';
 import { usePlanStore } from '../../state/planStore';
+import { useReplayStore } from '../../state/replayStore';
+import { useInsightHighlight } from '../../insights/highlight';
+import { useCinema } from '../insights/cinemaStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { toast } from '../shell/kit';
 import { chooseSessionFile, SessionPanel } from './SessionPanel';
@@ -669,7 +672,7 @@ export function SessionLayer() {
     registerRoomDoc();
     // For the multi-client smoke test (tools/smoke-session.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
-    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, eraseMine, eraseAll, isMine, browserKey });
+    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, eraseMine, eraseAll, isMine, browserKey });
     const i = urlIntent();
     if (i.host) {
       let name = 'Host';

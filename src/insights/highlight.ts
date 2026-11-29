@@ -14,14 +14,31 @@ import type { FittedPlace } from './fit';
 
 type Lines = { data: Float32Array; count: number } | null;
 
+/**
+ * A finding's place as a session shares it with the others (`session/viewSlices.ts`): its outline and
+ * the points it marks, rounded to the metre, without the rows (a member draws the same from it).
+ */
+export interface SharedPlace {
+  x: number;
+  z: number;
+  radius: number;
+  floor: number;
+  ceil: number;
+  hull?: [number, number][];
+  points: [number, number, number][];
+  noOutline?: boolean;
+}
+
 interface HighlightState {
   lines: Lines;
   /** The insight shown, null for none. */
   id: string | null;
+  /** Its place, for the others in a session; null for none. */
+  place: SharedPlace | null;
   set: (p: Partial<HighlightState>) => void;
 }
 
-export const useInsightHighlight = create<HighlightState>((set) => ({ lines: null, id: null, set: (p) => set(p) }));
+export const useInsightHighlight = create<HighlightState>((set) => ({ lines: null, id: null, place: null, set: (p) => set(p) }));
 
 const RING: [number, number, number] = [0.3, 0.95, 1];
 const EVENT: [number, number, number] = [1, 0.85, 0.3];
@@ -84,6 +101,38 @@ export function highlightLines(f: FittedPlace, ds: Dataset | null, pulse: number
   return { data: Float32Array.from(out), count: out.length / 7 };
 }
 
+const r1 = (v: number) => Math.round(v);
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The place as it is shared: the events it marks as points (as many as are drawn), rounded to the metre. */
+export function sharedPlace(f: FittedPlace, ds: Dataset | null): SharedPlace {
+  const points: [number, number, number][] = [];
+  if (f.points) for (const p of f.points.slice(0, MAX_MARKS)) points.push([r1(p[0]), r1(p[1]), r1(p[2])]);
+  else if (ds) {
+    const n = Math.min(f.rows.length, MAX_MARKS);
+    const step = f.rows.length / Math.max(1, n);
+    for (let k = 0; k < n; k++) {
+      const i = f.rows[Math.floor(k * step)];
+      points.push([r1(ds.px[i]), r1(ds.py[i]), r1(ds.pz[i])]);
+    }
+  }
+  return {
+    x: r2(f.x),
+    z: r2(f.z),
+    radius: r2(f.radius),
+    floor: r2(f.floor),
+    ceil: r2(f.ceil),
+    ...(f.hull ? { hull: f.hull.slice(0, 256).map(([x, z]) => [r2(x), r2(z)] as [number, number]) } : {}),
+    points,
+    ...(f.noOutline ? { noOutline: true } : {}),
+  };
+}
+
+/** A shared place back as one to draw: its points marked, no rows. */
+export function placeOf(p: SharedPlace): FittedPlace {
+  return { x: p.x, z: p.z, radius: p.radius, floor: p.floor, ceil: p.ceil, rows: new Int32Array(0), count: p.points.length, fitted: true, hull: p.hull, points: p.points, noOutline: p.noOutline };
+}
+
 let timer = 0;
 
 /**
@@ -94,7 +143,7 @@ export function showHighlight(id: string, f: FittedPlace, ds: Dataset | null, re
   window.clearInterval(timer);
   const t0 = performance.now();
   const st = useInsightHighlight.getState();
-  st.set({ id, lines: highlightLines(f, ds, 0) });
+  st.set({ id, lines: highlightLines(f, ds, 0), place: sharedPlace(f, ds) });
   redraw();
   timer = window.setInterval(() => {
     const u = (performance.now() - t0) / 1000 / seconds;
@@ -112,7 +161,7 @@ export function showHighlight(id: string, f: FittedPlace, ds: Dataset | null, re
 
 export function clearHighlight(redraw?: () => void): void {
   window.clearInterval(timer);
-  useInsightHighlight.getState().set({ id: null, lines: null });
+  useInsightHighlight.getState().set({ id: null, lines: null, place: null });
   redraw?.();
 }
 
