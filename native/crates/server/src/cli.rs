@@ -206,8 +206,32 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, sto
 
 /// Opens an address in this machine's browser (the host page: the server's own machine only).
 pub fn open_in_browser(url: &str) {
+    // This machine's own page over plain HTTP: the server answers it on loopback, and the browser then
+    // shows no warning about the session's self-signed certificate.
+    let local = url.strip_prefix("https://127.0.0.1:").map(|rest| format!("http://127.0.0.1:{rest}"));
+    let url = local.as_deref().unwrap_or(url);
+    // Windows: ShellExecute hands the address to the default browser as it is. `explorer <url>` drops an
+    // address with a `#` part (the host page's key) and opens the Documents folder instead.
     #[cfg(windows)]
-    let r = std::process::Command::new("explorer").arg(url).spawn();
+    let r = {
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn ShellExecuteW(
+                hwnd: *mut std::ffi::c_void,
+                op: *const u16,
+                file: *const u16,
+                params: *const u16,
+                dir: *const u16,
+                show: i32,
+            ) -> isize;
+        }
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (op, file) = (wide("open"), wide(url));
+        // SAFETY: NUL-terminated UTF-16 strings that outlive the call; no owner window; SW_SHOWNORMAL.
+        let h = unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+        // ShellExecute reports success with a value above 32.
+        if h > 32 { Ok(()) } else { Err(std::io::Error::other(format!("ShellExecute returned {h}"))) }
+    };
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
