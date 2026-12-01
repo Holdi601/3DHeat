@@ -104,6 +104,8 @@ export interface JoinOptions {
 const RESUME_KEY = 'heat3d.session.resume';
 /** A place kept longer than this is not taken up again (the server forgets members away for long). */
 const RESUME_MS = 10 * 60_000;
+/** How long a connection to the server may take to open. */
+const OPEN_MS = 8_000;
 
 function keepPlace(v: { url: string; name: string; resume: string } | null): void {
   try {
@@ -321,6 +323,10 @@ class SessionClient {
     }
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    // An address that never answers (one this network does not reach) is given up on, not waited on
+    // in silence: the try counts as failed, and after the last one the panel says so.
+    const opening = window.setTimeout(() => this.ws === ws && ws.readyState === WebSocket.CONNECTING && ws.close(), OPEN_MS);
+    ws.onopen = () => window.clearTimeout(opening);
     // The server speaks first: a challenge the hello signs with this browser's key.
     ws.onmessage = (e) => {
       if (!(e.data instanceof ArrayBuffer)) return;

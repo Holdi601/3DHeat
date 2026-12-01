@@ -60,7 +60,20 @@ async fn pick_folder() -> Option<String> {
 /// Where a viewer window loads from, and the core it hands its files to.
 struct ViewerBase {
     url: Option<String>,
+    /// The window's origin: its loopback server's, or the app's own scheme's when the viewer is not
+    /// beside the app (a build run from its folder, which embeds the viewer).
+    page: String,
     core: Arc<Core>,
+}
+
+/// The origin of a window that loads the viewer the app embeds (`WebviewUrl::App`).
+fn embedded_origin() -> String {
+    if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" }.to_string()
+}
+
+/// The window's origin, from the address its loopback server serves it on (none: the embedded viewer).
+fn page_origin(served: Option<&str>) -> String {
+    served.map(|u| u.trim_end_matches('/').to_string()).unwrap_or_else(embedded_origin)
 }
 
 /// "Host a session" in the session panel, and the main window's own join at start: the
@@ -111,7 +124,7 @@ static BRIDGES: std::sync::Mutex<Vec<(String, heat3d_session::bridge::Bridge)>> 
 /// window joins and the server certificate's fingerprint, as JSON (`{"url","fingerprint"}`).
 #[tauri::command]
 async fn session_bridge(base: tauri::State<'_, ViewerBase>, url: String) -> Result<String, String> {
-    let page = base.url.as_deref().map(|u| u.trim_end_matches('/').to_string()).ok_or("the window has no loopback server")?;
+    let page = base.page.clone();
     let key = heat3d_session::bridge::Remote::parse(&url)?.origin();
     let known = BRIDGES.lock().unwrap().iter().find(|(k, _)| *k == key).map(|(_, b)| b.clone());
     let b = match known {
@@ -125,11 +138,11 @@ async fn session_bridge(base: tauri::State<'_, ViewerBase>, url: String) -> Resu
     Ok(serde_json::json!({ "url": format!("http://{}", b.local), "fingerprint": b.fingerprint }).to_string())
 }
 
-/// `--allow-origin` for this app's window (its loopback server's origin): the window joins the
-/// session the app hosts - as its host, to share what it draws (heat from tiles: the pyramid's
-/// key) - which a session lets in only from its own origin otherwise.
-fn window_origin(served: Option<&str>) -> Vec<String> {
-    served.map(|u| vec!["--allow-origin".to_string(), u.trim_end_matches('/').to_string()]).unwrap_or_default()
+/// `--allow-origin` for this app's window (`page_origin`): the window joins the session the app
+/// hosts - as its host, to share what it draws (heat from tiles: the pyramid's key) - which a
+/// session lets in only from its own origin otherwise.
+fn window_origin(page: &str) -> Vec<String> {
+    vec!["--allow-origin".to_string(), page.to_string()]
 }
 
 /// A viewer window of its own, for items the Library's window opens
@@ -269,11 +282,12 @@ fn main() {
                 (Some(a), Some(_)) => Some(format!("http://{a}/")),
                 _ => None,
             };
-            app.manage(ViewerBase { url: served.clone(), core: core.clone() });
+            // The window's origin in every layout: the session it hosts (and every bridge) lets it in.
+            let page = page_origin(served.as_deref());
+            app.manage(ViewerBase { url: served.clone(), page: page.clone(), core: core.clone() });
             // The session this app hosts (hosting.rs): started by itself a moment after the
             // window, unless switched off, or this is the Library's window, or `--host` hosts one.
-            let origin = served.as_deref().map(|u| u.trim_end_matches('/').to_string());
-            let hosting = hosting::Hosting::new(core.clone(), web.clone(), origin, app.path().app_config_dir().ok());
+            let hosting = hosting::Hosting::new(core.clone(), web.clone(), page.clone(), app.path().app_config_dir().ok());
             if !library_window && host_args.is_none() && hosting.settings().autostart {
                 let h = hosting.clone();
                 tauri::async_runtime::spawn(async move {
@@ -293,6 +307,9 @@ fn main() {
                 .min_inner_size(900.0, 600.0)
                 // HTML drag and drop, as in a browser: the viewer takes the dropped files itself.
                 .disable_drag_drop_handler()
+                // Automated checks while a game runs: no window shown, no focus taken (HEAT3D_HIDDEN_WINDOW=1).
+                .visible(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
+                .focused(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
                 .build()?;
             files::attach(&window, core.clone());
             // Session members whose device cannot draw the data get their view as video, drawn by
@@ -304,7 +321,7 @@ fn main() {
             window_layer::attach(&window);
             if let Some(mut rest) = host_args.clone() {
                 // A session hosted beside the window, on the same core; the window may join it.
-                rest.extend(window_origin(served.as_deref()));
+                rest.extend(window_origin(&page));
                 let (core, web) = (core.clone(), web.clone());
                 tauri::async_runtime::spawn(heat3d_server::cli::serve(rest, core, web));
             }
@@ -316,6 +333,11 @@ fn main() {
         .expect("3DHeat failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                // The session ends with the app: the router's forward and the way in from the internet are closed first.
+                if let Some(h) = app.try_state::<Arc<hosting::Hosting>>() {
+                    let h = h.inner().clone();
+                    tauri::async_runtime::block_on(h.stop_and_wait(std::time::Duration::from_secs(4)));
+                }
                 update::on_exit(app);
             }
         });

@@ -10,6 +10,11 @@
 //! same host token, so the window joins it again) and the panel says so.
 //! "Host a session when the app starts" (`hosting.json`, on by default) and
 //! Stop / Start hosting are the host's.
+//!
+//! When a 3DHeat session server already runs on this PC (3dheat.exe, started first), the app
+//! hosts no second session beside it: the window joins that one as its host (the host's place
+//! a page on this PC may take, through a bridge as for anyone else's server), so there is one
+//! session, and the panel says so. Should that server end, the app hosts the session itself.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -18,9 +23,14 @@ use std::time::{Duration, Instant};
 use heat3d_core::service::Core;
 use serde::{Deserialize, Serialize};
 
-/// The port tried first, and how many after it.
+/// The port tried first (a session server's usual one), and how many after it.
 pub const FIRST_PORT: u16 = 7878;
 const PORTS: u16 = 20;
+
+/// The port tried first: `FIRST_PORT`, or `HEAT3D_SESSION_PORT` (tests beside a session already on 7878).
+fn first_port() -> u16 {
+    std::env::var("HEAT3D_SESSION_PORT").ok().and_then(|v| v.parse().ok()).filter(|p| *p > 0).unwrap_or(FIRST_PORT)
+}
 /// After the window: the server's start keeps out of the window's first second.
 pub const START_DELAY: Duration = Duration::from_millis(1500);
 
@@ -64,6 +74,8 @@ struct Inner {
     error: Option<String>,
     stop: Option<Arc<tokio::sync::Notify>>,
     stopping: bool,
+    /// Joined a session server already running on this PC: the bridge's address and that server's host token.
+    running: Option<(String, String)>,
     /// Bumped on every change (`wait`).
     gen: u64,
 }
@@ -71,8 +83,8 @@ struct Inner {
 pub struct Hosting {
     core: Arc<Core>,
     web: Option<PathBuf>,
-    /// The window's own origin, let in to the session (`--allow-origin`).
-    origin: Option<String>,
+    /// The window's own origin, let in to the session (`--allow-origin`) and to a bridge.
+    origin: String,
     file: Option<PathBuf>,
     settings: Mutex<Settings>,
     inner: Mutex<Inner>,
@@ -94,10 +106,12 @@ pub struct Status {
     pub gen: u64,
     /// The window asking is the app's main window (the one that hosts).
     pub main: bool,
+    /// The session is a 3DHeat session server that already ran on this PC (3dheat.exe), joined as its host.
+    pub running: bool,
 }
 
 impl Hosting {
-    pub fn new(core: Arc<Core>, web: Option<PathBuf>, origin: Option<String>, config_dir: Option<PathBuf>) -> Arc<Self> {
+    pub fn new(core: Arc<Core>, web: Option<PathBuf>, origin: String, config_dir: Option<PathBuf>) -> Arc<Self> {
         let file = config_dir.map(|d| d.join("hosting.json"));
         let settings = file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Arc::new(Self {
@@ -141,10 +155,15 @@ impl Hosting {
         let i = self.inner.lock().unwrap();
         let phase = i.phase.unwrap_or(Phase::Off);
         let on = phase == Phase::On;
+        let running = i.running.as_ref().filter(|_| on);
         Status {
             phase,
-            url: i.port.filter(|_| on).map(|p| format!("http://127.0.0.1:{p}")),
-            token: on.then(|| i.token.clone()),
+            // Always this PC's loopback: the app's own server, or the bridge to the one already running here.
+            url: match running {
+                Some((url, _)) => Some(url.clone()),
+                None => i.port.filter(|_| on).map(|p| format!("http://127.0.0.1:{p}")),
+            },
+            token: on.then(|| running.map(|(_, t)| t.clone()).unwrap_or_else(|| i.token.clone())),
             port: i.port,
             note: i.note.clone(),
             error: i.error.clone(),
@@ -152,6 +171,7 @@ impl Hosting {
             network_asked: s.network_asked,
             gen: i.gen,
             main,
+            running: running.is_some(),
         }
     }
 
@@ -204,6 +224,21 @@ impl Hosting {
         });
     }
 
+    /// Stops hosting and waits (at most `limit`) until the server ended: what it opened on the
+    /// router and to the internet is closed by then (the app's exit).
+    pub async fn stop_and_wait(&self, limit: Duration) {
+        self.stop();
+        let end = Instant::now() + limit;
+        loop {
+            let st = self.status(true);
+            let left = end.saturating_duration_since(Instant::now());
+            if matches!(st.phase, Phase::Off | Phase::Failed) || left.is_zero() {
+                return;
+            }
+            self.wait(st.gen, left).await;
+        }
+    }
+
     /// Until the server runs (its address and the host's token) or why it does not.
     pub async fn ready(self: &Arc<Self>) -> Result<Status, String> {
         loop {
@@ -221,6 +256,15 @@ impl Hosting {
     async fn supervise(self: Arc<Self>) {
         let mut failures: Vec<Instant> = Vec::new();
         let mut restarted = false;
+        // One session on this PC: a 3DHeat session server already running here is joined, not doubled.
+        if let Some(Ended::Stopped) = self.join_running().await {
+            self.bump(|i| {
+                i.phase = Some(Phase::Off);
+                i.stop = None;
+                i.note = None;
+            });
+            return;
+        }
         loop {
             if self.inner.lock().unwrap().stopping {
                 break;
@@ -244,9 +288,7 @@ impl Hosting {
                 .iter()
                 .map(|s| s.to_string())
                 .collect();
-            if let Some(o) = &self.origin {
-                args.extend(["--allow-origin".to_string(), o.clone()]);
-            }
+            args.extend(["--allow-origin".to_string(), self.origin.clone()]);
             self.bump(|i| {
                 i.stop = Some(stop.clone());
                 i.port = Some(port);
@@ -258,7 +300,17 @@ impl Hosting {
             let task = tauri::async_runtime::spawn(heat3d_server::cli::serve_app(args, self.core.clone(), self.web.clone(), hooks));
             let started = rx.await.is_ok();
             if started {
-                let note = if restarted { Some(match note { Some(n) => format!("{n} {}", RESTARTED), None => RESTARTED.to_string() }) } else { note };
+                let gone = self.inner.lock().unwrap().note.as_deref() == Some(RUNNING_GONE);
+                let note = if gone {
+                    Some(RUNNING_GONE.to_string())
+                } else if restarted {
+                    Some(match note {
+                        Some(n) => format!("{n} {}", RESTARTED),
+                        None => RESTARTED.to_string(),
+                    })
+                } else {
+                    note
+                };
                 self.bump(|i| {
                     i.phase = Some(Phase::On);
                     i.error = None;
@@ -304,6 +356,68 @@ impl Hosting {
 }
 
 const RESTARTED: &str = "The session server had stopped by itself; 3DHeat started it again.";
+const RUNNING_GONE: &str = "The 3DHeat session server that ran on this PC was closed, so 3DHeat now hosts your session itself.";
+
+/// How joining the session server already running on this PC ended.
+enum Ended {
+    /// Stop hosting.
+    Stopped,
+    /// That server is gone: the app hosts the session itself now.
+    Gone,
+}
+
+impl Hosting {
+    /// Joins the 3DHeat session server already running on this PC (3dheat.exe on the usual port)
+    /// as its host, and stays with it until it ends or hosting stops; none when there is none, or
+    /// it does not give this PC the host's place (another app's session, or one on the internet).
+    async fn join_running(self: &Arc<Self>) -> Option<Ended> {
+        let first = first_port();
+        let (tls, token) = tauri::async_runtime::spawn_blocking(move || {
+            let tls = server_tls(first)?;
+            claim_host(first, tls).map(|t| (tls, t))
+        })
+        .await
+        .ok()
+        .flatten()?;
+        let scheme = if tls { "https" } else { "http" };
+        let bridge = match heat3d_session::bridge::start(&format!("{scheme}://127.0.0.1:{first}"), &self.origin).await {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("3DHeat: the session server on port {first} could not be joined ({e}); hosting one beside it");
+                return None;
+            }
+        };
+        let stop = Arc::new(tokio::sync::Notify::new());
+        self.bump(|i| {
+            i.phase = Some(Phase::On);
+            i.port = Some(first);
+            i.running = Some((format!("http://{}", bridge.local), token));
+            i.stop = Some(stop.clone());
+            i.error = None;
+            i.note = None;
+        });
+        loop {
+            tokio::select! {
+                _ = stop.notified() => {}
+                _ = tokio::time::sleep(Duration::from_secs(3)) => {}
+            }
+            if self.inner.lock().unwrap().stopping {
+                self.bump(|i| i.running = None);
+                return Some(Ended::Stopped);
+            }
+            let alive = tauri::async_runtime::spawn_blocking(move || server_tls(first).is_some()).await.unwrap_or(false);
+            if !alive {
+                self.bump(|i| {
+                    i.running = None;
+                    i.phase = Some(Phase::Starting);
+                    i.stop = None;
+                    i.note = Some(RUNNING_GONE.to_string());
+                });
+                return Some(Ended::Gone);
+            }
+        }
+    }
+}
 
 /// Whether a program answers on this machine's `port`.
 fn answers(port: u16) -> bool {
@@ -316,39 +430,62 @@ fn free(port: u16) -> bool {
     !answers(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
-/// Whether a 3DHeat session server answers on `port` (its `session.json`).
-fn is_3dheat(port: u16) -> bool {
+/// One HTTP exchange with this PC's `port` (plain HTTP: a session server speaks it on loopback):
+/// the status and the body, or none when nothing answers in time.
+fn exchange(port: u16, request: &str) -> Option<(u16, String)> {
     use std::io::{Read, Write};
-    let Ok(mut s) = std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300)) else {
-        return false;
-    };
-    let _ = s.set_read_timeout(Some(Duration::from_millis(700)));
+    let mut s = std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300)).ok()?;
+    let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
     let _ = s.set_write_timeout(Some(Duration::from_millis(300)));
-    if s.write_all(format!("GET /session.json HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes()).is_err() {
-        return false;
-    }
+    s.write_all(request.as_bytes()).ok()?;
     let mut buf = Vec::new();
     let _ = s.take(64 * 1024).read_to_end(&mut buf);
-    let text = String::from_utf8_lossy(&buf);
-    text.contains("\"3dheat\"")
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let status = text.split_whitespace().nth(1)?.parse().ok()?;
+    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    Some((status, body))
+}
+
+/// Whether a 3DHeat session server answers on `port` (its `session.json`), and whether it speaks TLS.
+fn server_tls(port: u16) -> Option<bool> {
+    let (status, body) = exchange(port, &format!("GET /session.json HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n"))?;
+    let j: serde_json::Value = serde_json::from_str(body.trim()).ok().filter(|_| status == 200)?;
+    (j["app"] == "3dheat").then(|| j["tls"] == true)
+}
+
+fn is_3dheat(port: u16) -> bool {
+    server_tls(port).is_some()
+}
+
+/// The host's token of the session server on this PC's `port`, as its own page on this PC takes it
+/// ("Host this session"); none when that server does not give it (another app's, or one on the internet).
+fn claim_host(port: u16, tls: bool) -> Option<String> {
+    let scheme = if tls { "https" } else { "http" };
+    let req = format!(
+        "POST /api/host-claim HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nOrigin: {scheme}://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
+    );
+    let (status, body) = exchange(port, &req)?;
+    let j: serde_json::Value = serde_json::from_str(body.trim()).ok().filter(|_| status == 200)?;
+    j["token"].as_str().filter(|t| !t.is_empty()).map(str::to_string)
 }
 
 /// The port to host on, and what to tell the host when it is not the usual one.
 async fn pick_port(had: Option<u16>) -> Result<(u16, Option<String>), String> {
+    let first = first_port();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(p) = had {
             if free(p) {
-                return Ok((p, if p == FIRST_PORT { None } else { Some(moved(p)) }));
+                return Ok((p, if p == first { None } else { Some(moved(first, p)) }));
             }
         }
-        for p in FIRST_PORT..FIRST_PORT + PORTS {
+        for p in first..first.saturating_add(PORTS) {
             if free(p) {
-                return Ok((p, if p == FIRST_PORT { None } else { Some(moved(p)) }));
+                return Ok((p, if p == first { None } else { Some(moved(first, p)) }));
             }
         }
         Err(format!(
-            "ports {FIRST_PORT} to {} are all in use by other programs, so 3DHeat cannot host a session. Close the other program (another 3DHeat?) and press Start hosting.",
-            FIRST_PORT + PORTS - 1
+            "ports {first} to {} are all in use by other programs, so 3DHeat cannot host a session. Close the other program (another 3DHeat?) and press Start hosting.",
+            first.saturating_add(PORTS - 1)
         ))
     })
     .await
@@ -356,9 +493,9 @@ async fn pick_port(had: Option<u16>) -> Result<(u16, Option<String>), String> {
 }
 
 /// Says why the session is not on the usual port.
-fn moved(p: u16) -> String {
-    let who = if is_3dheat(FIRST_PORT) { "another 3DHeat session server (3dheat.exe or a second 3DHeat window)" } else { "another program" };
-    format!("Port {FIRST_PORT} is used by {who}, so your session uses port {p}. Invite links already contain the right port.")
+fn moved(first: u16, p: u16) -> String {
+    let who = if is_3dheat(first) { "another 3DHeat session server (3dheat.exe or a second 3DHeat window)" } else { "another program" };
+    format!("Port {first} is used by {who}, so your session uses port {p}. Invite links already contain the right port.")
 }
 
 #[cfg(test)]
@@ -378,5 +515,49 @@ mod tests {
         let p = l.local_addr().unwrap().port();
         assert!(!free(p));
         drop(l);
+    }
+
+    /// A session server on this PC as 3dheat.exe answers on loopback: its `session.json`, and the
+    /// host's token to a page of its own origin (`https://127.0.0.1:PORT` for one with TLS) only.
+    fn fake_server(answers: usize) -> u16 {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..answers {
+                let Ok((mut s, _)) = l.accept() else { return };
+                let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let (status, body) = if req.starts_with("GET /session.json") {
+                    ("200 OK", r#"{"app":"3dheat","proto":1,"tls":true}"#.to_string())
+                } else if req.starts_with("POST /api/host-claim") && req.contains(&format!("Origin: https://127.0.0.1:{port}\r\n")) && req.contains("Content-Type: application/json") {
+                    ("200 OK", r#"{"token":"abc123"}"#.to_string())
+                } else {
+                    ("403 Forbidden", String::new())
+                };
+                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_session_server_already_running_here_is_found_and_hands_this_pc_the_host_token() {
+        let port = fake_server(3);
+        assert_eq!(server_tls(port), Some(true));
+        assert_eq!(claim_host(port, true).as_deref(), Some("abc123"));
+        // Asked as another origin (the wrong scheme), it gives nothing.
+        assert_eq!(claim_host(port, false), None);
+    }
+
+    #[test]
+    fn nothing_running_is_no_session_server() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = l.local_addr().unwrap().port();
+        drop(l);
+        assert_eq!(server_tls(p), None);
+        assert!(!is_3dheat(p));
     }
 }

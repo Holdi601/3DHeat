@@ -28,7 +28,7 @@ import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
-import { fingerprintText, linkFingerprint, usePublic } from '../../session/public';
+import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic } from '../../session/public';
 import { inAppSession, noteNetworkAsked, setAutostart, startHosting, stopHosting, useAppHosting } from '../../session/appHosting';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
@@ -132,7 +132,7 @@ function JoinForm() {
     >
       <label className="session-field">
         <span>{t('session.join.server')}</span>
-        <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://192.168.1.20:7878" spellCheck={false} />
+        <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://192.168.1.20:7878" spellCheck={false} autoComplete="off" />
       </label>
       <label className="session-field">
         <span>{t('session.join.name')}</span>
@@ -195,6 +195,8 @@ function CertificateCheck() {
 function HostFromApp() {
   const [busy, setBusy] = useState(false);
   const st = useAppHosting((s) => s.status);
+  const joinError = useAppHosting((s) => s.joinError);
+  const state = useSessionStore((s) => s.state);
   const invoke = appInvoke();
   if (!invoke) return null;
   const start = async () => {
@@ -209,17 +211,24 @@ function HostFromApp() {
     }
   };
   const phase = st?.phase ?? 'off';
+  // The window on its way into its own session (over this PC's loopback, never the server field below).
+  const joining = phase === 'on' && state === 'connecting' && inAppSession();
   return (
-    <div className="session-host-here" data-testid="app-hosting">
-      {phase === 'starting' && <p className="session-hint">{t('session.app.starting')}</p>}
+    <div className="session-host-here" data-testid="app-hosting" data-phase={phase}>
+      {(phase === 'starting' || joining) && <p className="session-hint">{t(joining ? 'session.app.joining' : 'session.app.starting')}</p>}
       {phase === 'failed' && st?.error && (
         <div className="session-error" role="alert">
           {t('session.host.appFailed', { why: st.error })}
         </div>
       )}
-      {phase !== 'starting' && (
+      {phase === 'on' && joinError && !joining && (
+        <div className="session-error" role="alert" data-testid="app-join-error">
+          {t('session.app.joinFailed', { why: t(`session.error.${joinError}`) })}
+        </div>
+      )}
+      {phase !== 'starting' && !joining && (
         <button type="button" className="primary" disabled={busy} onClick={() => void start()} data-testid="app-host-start">
-          {phase === 'on' ? t('session.app.rejoin') : t('session.app.start')}
+          {phase === 'on' ? (joinError ? t('session.app.retry') : t('session.app.rejoin')) : t('session.app.start')}
         </button>
       )}
       <p className="session-hint">{t('session.host.appHint')}</p>
@@ -587,9 +596,17 @@ function PasswordSetting() {
 function InvitePeople() {
   const role = useSessionStore((s) => s.role);
   const [open, setOpen] = useState(true);
+  const st = useAppHosting((s) => s.status);
   if (rankOf(role) < rankOf('admin')) return null;
+  // The app's own session: said plainly that this person hosts it, the invite right below.
+  const hosting = role === 'host' && st?.phase === 'on' && inAppSession();
   return (
     <section className="session-sec session-invite-sec" data-testid="invite-people">
+      {hosting && (
+        <p className="session-hosting" data-testid="app-hosting-now" data-running={st.running ? 'yes' : 'no'}>
+          <strong>{t('session.app.hosting')}</strong> {st.running ? t('session.app.hostingRunning', { port: st.port ?? '' }) : ''}
+        </p>
+      )}
       <button type="button" className={`session-invite-toggle${open ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         {t('session.invite.people')}
       </button>
@@ -598,6 +615,7 @@ function InvitePeople() {
           <ReachNote />
           <PasswordSetting />
           <Invites />
+          <InternetInvite />
           <ServerCard />
           <details className="session-more">
             <summary>{t('session.invite.fromInternet')}</summary>
@@ -698,8 +716,10 @@ function ServerCard() {
   const role = useSessionStore((s) => s.role);
   const card = useServerCardRead();
   const note = useAppHosting((s) => s.status?.note ?? null);
+  const running = useAppHosting((s) => !!s.status?.running);
   if (role !== 'host' || !card) return null;
-  const app = inAppSession();
+  // The app's own server (Stop hosting); the 3dheat.exe it joined is stopped as any server is.
+  const app = inAppSession() && !running;
   const stopServer = async () => {
     if (app) {
       if (!(await confirmDialog(t('session.app.stopConfirm'), t('session.app.stop')))) return;
@@ -754,10 +774,14 @@ function Invites() {
   const pub = usePublic((s) => (s.status?.phase === 'on' ? s.status.url : null));
   if (rankOf(role) < rankOf('admin')) return null;
   const grantable = ROLES.filter((r) => r !== 'host' && (role === 'host' ? true : rankOf(r) < rankOf('admin')));
-  // A host page on this PC's loopback (the page the server opened) gives others the network address, which they can reach.
-  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  // A host page on this PC's loopback (the page the server opened), or the app's window (its own page, which
+  // nobody else can open), gives others the network address, which they can reach.
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || !!appInvoke();
   const lan = local && joins[0] ? joins[0].replace(/#join$/, '') : '';
-  const link = last?.token ? `${pub ? `${pub.replace(/\/+$/, '')}/` : lan || `${location.origin}${location.pathname}`}#invite=${last.token}${pub ? linkFingerprint() : ''}` : '';
+  // The network's link always; while the session is open to the internet, the internet's beside it.
+  const lanBase = lan || (pub ? '' : `${location.origin}${location.pathname}`);
+  const link = last?.token && lanBase ? `${lanBase}#invite=${last.token}` : '';
+  const netLink = last?.token && pub ? `${pub.replace(/\/+$/, '')}/#invite=${last.token}${linkFingerprint()}` : '';
   return (
     <div className="session-step-block">
       <div className="session-step">
@@ -791,20 +815,8 @@ function Invites() {
       <button type="button" className="primary" onClick={() => void openToNetwork().then(() => session.invite(give, uses, hours * 3600_000, label))} data-testid="invite-make">
         {t('session.invite.make')}
       </button>
-      {link && (
-        <div className="session-link" data-testid="invite-link">
-          <input readOnly value={link} aria-label={t('session.invite.link')} onFocus={(e) => e.target.select()} />
-          <button
-            type="button"
-            className="small"
-            onClick={() => {
-              void navigator.clipboard?.writeText(link).then(() => toast(t('session.invite.copied'), 'good'));
-            }}
-          >
-            {t('session.invite.copy')}
-          </button>
-        </div>
-      )}
+      {netLink && <CopyLink testId="invite-link-internet" label={t('session.net.linkInternet')} link={netLink} />}
+      {link && <CopyLink testId="invite-link" label={netLink ? t('session.net.linkLan') : null} link={link} />}
       {link && last && last.expires > 0 && <p className="session-hint">{t('session.invite.until', { time: new Date(last.expires).toLocaleString() })}</p>}
       {invites.length > 0 && (
         <ul className="session-list">
@@ -820,6 +832,166 @@ function Invites() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** One invite link to copy, with what it is for when there are two. */
+function CopyLink({ link, label, testId }: { link: string; label: string | null; testId: string }) {
+  return (
+    <>
+      {label && <p className="session-hint">{label}</p>}
+      <div className="session-link" data-testid={testId}>
+        <input readOnly value={link} aria-label={label ?? t('session.invite.link')} onFocus={(e) => e.target.select()} />
+        <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(link).then(() => toast(t('session.invite.copied'), 'good'))}>
+          {t('session.invite.copy')}
+        </button>
+      </div>
+    </>
+  );
+}
+
+const NET_NAME = 'heat3d.session.netName';
+const NET_PORT = 'heat3d.session.netPort';
+
+function kept(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function keep(key: string, v: string): void {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    /* not kept */
+  }
+}
+
+/**
+ * People outside the network: the host's own internet name (DynDNS, kept in this window) and the
+ * router's port; opening asks the router to forward the port (UPnP / NAT-PMP / PCP, renewed while
+ * hosting, removed on stop or exit), gets a certificate for the name (DuckDNS: its token, once),
+ * tests the way in, and the invite link above then has an internet link beside the network's.
+ */
+function InternetInvite() {
+  const role = useSessionStore((s) => s.role);
+  const status = usePublic((s) => s.status);
+  const busy = usePublic((s) => s.busy);
+  const missing = usePublic((s) => s.missing);
+  const app = useAppHosting((s) => s.status);
+  const [name, setName] = useState(() => kept(NET_NAME));
+  const [port, setPort] = useState(() => Number(kept(NET_PORT)) || 7878);
+  const [token, setToken] = useState('');
+  useEffect(() => {
+    if (role === 'host') void refreshPublic();
+  }, [role]);
+  if (role !== 'host' || missing || !status?.modes.direct) return null;
+  const direct = status.modes.direct;
+  const on = status.phase === 'on' && status.mode === 'direct';
+  const d = on ? status.direct : null;
+  const clean = name.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
+  const duck = clean.endsWith('.duckdns.org');
+  // The app's own session moved off 7878 (another program has it): a forward made by hand to 7878 misses it.
+  const moved = inAppSession() && !app?.running && !!app?.port && app.port !== 7878 ? app.port : null;
+  const open = async () => {
+    if (!clean) {
+      toast(t('session.net.nameMissing'), 'bad', 5000);
+      return;
+    }
+    keep(NET_NAME, clean);
+    keep(NET_PORT, String(port));
+    setName(clean);
+    const s = await goPublic('direct', { consent: true, lookup: false, name: clean, publicPort: port, ...(token.trim() ? { duckdnsToken: token.trim() } : {}) }).catch((e) => {
+      toast(t('session.net.failed', { why: String(e) }), 'bad', 10000);
+      return null;
+    });
+    setToken('');
+    if (s?.phase === 'failed') toast(t('session.net.failed', { why: s.error ?? '' }), 'bad', 12000);
+  };
+  const checks = on ? status.checks : [];
+  return (
+    <div className="session-step-block" data-testid="internet-invite" data-phase={status.mode === 'direct' ? status.phase : 'off'}>
+      <div className="session-step">{t('session.net.title')}</div>
+      <p className="session-hint">{t('session.net.hint')}</p>
+      <div className="session-grid">
+        <label className="session-field">
+          <span>{t('session.net.name')}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname.duckdns.org" spellCheck={false} autoComplete="off" disabled={on || busy} data-testid="net-name" />
+        </label>
+        <label className="session-field">
+          <span>{t('session.net.port')}</span>
+          <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Math.max(1, Math.min(65535, Number(e.target.value) || 7878)))} disabled={on || busy} data-testid="net-port" />
+        </label>
+      </div>
+      {duck && !direct.duckdnsToken && !on && (
+        <label className="session-field">
+          <span>{t('session.net.token')}</span>
+          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} data-testid="net-token" />
+        </label>
+      )}
+      {moved && <div className="session-warn" data-testid="net-port-moved">{t('session.net.portMoved', { port: moved })}</div>}
+      {status.mode === 'direct' && status.phase === 'starting' && <p className="session-hint">{t('session.net.starting')}</p>}
+      {status.mode === 'direct' && status.phase === 'failed' && status.error && (
+        <div className="session-error" role="alert">
+          {t('session.net.failed', { why: status.error })}
+        </div>
+      )}
+      {d && (
+        <ul className="session-note" role="note" data-testid="net-state">
+          {d.how ? (
+            <li data-testid="net-mapped">{t('session.net.mapped', { port: d.port, how: d.how })}</li>
+          ) : (
+            <li className="session-warn" data-testid="net-manual">
+              {d.routerError ? `${t('session.net.refused', { why: d.routerError })} ` : ''}
+              {t('session.net.manual', { port: d.port, lan: d.lan ?? direct.lan ?? '' })}
+            </li>
+          )}
+          {d.cert.trusted ? (
+            <li>{t('session.net.certOk', { name: d.cert.subject ?? '' })}</li>
+          ) : d.cert.error ? (
+            <li className="session-warn">{t('session.net.certFailed', { why: d.cert.error })}</li>
+          ) : (
+            <li>{t('session.net.certSelf')}</li>
+          )}
+          {checks
+            .filter((c) => c.what !== 'router')
+            .map((c) => (
+              <li key={c.what} className={c.ok ? '' : 'session-warn'} data-testid={`net-check-${c.what}`}>
+                {c.ok ? t('session.net.checkOk', { name: d.name ?? d.address ?? '' }) : t('session.net.checkFailed', { why: c.detail })}
+              </li>
+            ))}
+          {d.firewall.platform === 'windows' &&
+            (d.firewall.added ? (
+              <li>{t('session.public.direct.firewall.added')}</li>
+            ) : (
+              <li>
+                <button type="button" className="small" disabled={busy} onClick={() => void directFirewall({ add: true })} data-testid="net-firewall">
+                  {t('session.public.direct.firewall.add')}
+                </button>{' '}
+                {t('session.public.direct.firewall.addHint')}
+              </li>
+            ))}
+        </ul>
+      )}
+      <div className="session-row">
+        {on ? (
+          <>
+            <button type="button" className="small" disabled={busy} onClick={() => void recheckPublic()} data-testid="net-test">
+              {t('session.net.test')}
+            </button>
+            <button type="button" className="danger small" disabled={busy} onClick={() => void stopPublic()} data-testid="net-stop">
+              {t('session.net.stop')}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="primary" disabled={busy || !clean} onClick={() => void open()} data-testid="net-open">
+            {t('session.net.open')}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1135,7 +1307,15 @@ export function SessionPanel() {
               <h3>{t('session.server.title')}</h3>
               <p className="session-hint">{t('session.server.hint')}</p>
               <HostFromApp />
-              <JoinForm />
+              {appInvoke() ? (
+                // In the app the window hosts its own session; joining someone else's is the other way in.
+                <details className="session-more" data-testid="join-other">
+                  <summary>{t('session.join.other')}</summary>
+                  <JoinForm />
+                </details>
+              ) : (
+                <JoinForm />
+              )}
             </section>
             <MarkTools />
           </>

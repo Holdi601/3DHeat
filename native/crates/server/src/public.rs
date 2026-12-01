@@ -175,6 +175,12 @@ pub struct DirectView {
     pub cert: CertView,
     pub firewall: FirewallView,
     pub renew_error: Option<String>,
+    /// The host's own internet name (DynDNS) guests use, when the host gave one.
+    pub name: Option<String>,
+    /// Why the router forwards nothing (it did not answer, or refused): the host forwards by hand.
+    pub router_error: Option<String>,
+    /// Where a forward by hand points: this PC's LAN address and the server's port (`192.168.1.20:7878`).
+    pub lan: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -231,6 +237,8 @@ pub struct Public {
     /// Our Windows firewall rule's port, while it is in place.
     firewall_added: Mutex<Option<u16>>,
     renewer: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
+    /// The ACME settings Direct runs with: the local configuration's, with the host's own name.
+    acme_now: std::sync::Mutex<Option<crate::acme::AcmeLocal>>,
 }
 
 /// Where the host's browser asks to go public and to stop.
@@ -251,6 +259,7 @@ impl Public {
             issued: Mutex::new(None),
             firewall_added: Mutex::new(None),
             renewer: std::sync::Mutex::new(None),
+            acme_now: std::sync::Mutex::new(None),
         })
     }
 
@@ -277,6 +286,7 @@ impl Public {
             .route("/", get(status))
             .route("/start", post(start))
             .route("/stop", post(stop))
+            .route("/check", post(check))
             .route("/firewall", post(firewall))
             .with_state(self.clone())
     }
@@ -306,7 +316,8 @@ impl Public {
         let ip = match self.cfg.own_domain.as_ref().and_then(|o| o.upstream) {
             Some(ip) => ip,
             None if !self.facts.bind.is_unspecified() => self.facts.bind,
-            None => heat3d_session::tls::local_ips()
+            // The LAN's address, as the join list ranks them (not a VPN's or a virtual switch's).
+            None => crate::joins::rank(heat3d_session::tls::local_ips(), &crate::joins::adapters(), None)
                 .into_iter()
                 .find(|a| a.is_ipv4() && !a.is_loopback() && heat3d_session::lan::is_local(*a))
                 .ok_or("no local network address for the proxy to reach")?,
@@ -338,10 +349,23 @@ impl Public {
                     "lookupProvider": crate::direct::LOOKUP_PROVIDER,
                     "platform": crate::firewall::platform(),
                     "firewallLeft": crate::direct::firewall_left(&self.facts.state_dir).into_iter().map(|(_, p)| p).collect::<Vec<_>>(),
+                    "duckdnsToken": self.duckdns_token_kept(),
+                    "lan": crate::direct::lan_v4().first().map(|a| a.to_string()),
                 },
             },
             "direct": now.direct,
         })
+    }
+
+    /// Where the DuckDNS token the host entered once is kept (readable by this user only).
+    fn duckdns_token_file(&self) -> PathBuf {
+        self.facts.state_dir.join("acme").join("duckdns-token")
+    }
+
+    /// Whether a DuckDNS token is at hand (entered once, or in the local configuration or the environment).
+    fn duckdns_token_kept(&self) -> bool {
+        let configured = self.cfg.direct.as_ref().and_then(|d| d.acme.as_ref()).and_then(|a| a.duckdns.as_ref()).is_some_and(|d| d.token.is_some() || d.token_file.is_some());
+        configured || self.duckdns_token_file().is_file() || std::env::var_os("HEAT3D_DUCKDNS_TOKEN").is_some()
     }
 
     /// The certificates the host may pick for Direct: a name only when the local configuration names one.
@@ -526,15 +550,41 @@ impl Public {
         if self.facts.bind.is_loopback() {
             return Err("the server listens on this machine only: start it on the local network (--bind 0.0.0.0) for the router to reach it".into());
         }
+        // The host's own internet name (DynDNS): where guests go, whatever the router says.
+        let name = match req.name.as_deref().map(|n| n.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|n| !n.is_empty()) {
+            Some(n) if !crate::acme::valid_name(&n) => return Err(format!("\"{n}\" is not an internet name (one like yourname.duckdns.org)")),
+            n => n,
+        };
+        // The name's address first, from this PC's own DNS (nobody else is asked): a wrong name changes nothing on the router.
+        let named = match &name {
+            Some(n) => Some(resolve_v4(n).await.map_err(|e| format!("{n} has no address on the internet ({e}): check the name"))?),
+            None => None,
+        };
         let control = self.control.get().cloned().ok_or("the server is not running yet")?;
         // The router forwards to this machine's network address: the server listens there from now on.
         control.open_lan().await?;
-        let cfg = self.cfg.direct.clone().unwrap_or_default();
-        let opened = direct::open(&cfg, self.facts.port, &self.facts.state_dir, req.lookup).await?;
-        let addr = opened.address();
+        let mut cfg = self.cfg.direct.clone().unwrap_or_default();
+        if let Some(p) = req.public_port.filter(|p| *p > 0) {
+            cfg.external_port = Some(p);
+        }
+        // With a name, a router that does not answer or refuses is no failure: a forward by hand works too.
+        let opened = direct::open_with(&cfg, self.facts.port, &self.facts.state_dir, req.lookup && name.is_none(), name.is_some()).await?;
+        let mut addr = opened.address();
         let shared = opened.v4_shared;
         let looked_up = opened.looked_up;
+        let router_v4 = opened.external_v4;
+        let router_error = opened.router_error.clone();
+        let lan = opened.router.as_ref().map(|r| r.local()).or_else(|| direct::lan_v4().first().copied());
         *self.opened.lock().await = Some(opened);
+        let mut checks = Vec::new();
+        if let (Some(n), Some(a)) = (&name, named) {
+            if let Some(r) = router_v4.filter(|r| direct::is_public_v4(*r)) {
+                let ok = r == a;
+                let detail = if ok { String::new() } else { format!("{n} points at {a}, but your router's internet address is {r}: the name is not up to date (your router or your DynDNS service keeps it current)") };
+                checks.push(Check { what: "name", ok, detail });
+            }
+            addr = Some(IpAddr::V4(a));
+        }
         let Some(addr) = addr else {
             return Err(if shared {
                 "your router's own internet address is shared with other customers (carrier-grade NAT) and this machine has no IPv6 address: guests cannot reach it this way. Use the Cloudflare tunnel instead".into()
@@ -543,10 +593,48 @@ impl Public {
             });
         };
         control.set_open(true)?;
+        // The certificate: for the host's name (DuckDNS: its token, entered once), else as configured.
+        let mut acme_cfg = cfg.acme.clone().unwrap_or_default();
+        let token_file = self.duckdns_token_file();
+        let given = req.duckdns_token.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        if let Some(t) = given {
+            if !t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                return Err("the DuckDNS token looks wrong (copy it from your duckdns.org page)".into());
+            }
+            crate::acme::write_private(&token_file, t.as_bytes())?;
+        }
+        let mut missing_token = false;
+        let mut other_name = false;
+        let kind = match &name {
+            Some(n) if n.ends_with(".duckdns.org") => {
+                let same = acme_cfg.duckdns.as_ref().filter(|d| d.names().1 == *n).cloned();
+                let kept = token_file.is_file().then(|| token_file.clone());
+                let (token, file) = match (given, same) {
+                    (Some(_), _) => (None, kept),
+                    (None, Some(d)) => (d.token, d.token_file.or(kept)),
+                    (None, None) => (None, kept),
+                };
+                missing_token = token.is_none() && file.is_none() && std::env::var_os("HEAT3D_DUCKDNS_TOKEN").is_none();
+                acme_cfg.duckdns = Some(crate::acme::DuckDns { domain: n.clone(), token, token_file: file });
+                CertKind::Duckdns
+            }
+            // Another name: a certificate only for the own domain the local configuration names (it
+            // needs port 80 forwarded for the CA's check); else the server's own, said plainly.
+            Some(n) if acme_cfg.domain.as_deref().map(|d| d.trim().trim_end_matches('.').to_ascii_lowercase()) == Some(n.clone()) => CertKind::Domain,
+            Some(_) => {
+                other_name = true;
+                CertKind::SelfSigned
+            }
+            None => req.cert.or(cfg.certificate).unwrap_or_default(),
+        };
+        *self.acme_now.lock().unwrap() = Some(acme_cfg);
         let base_fp = self.fingerprint.get().cloned().unwrap_or_default();
-        let kind = req.cert.or(cfg.certificate).unwrap_or_default();
         let mut cert = CertView { kind: CertKind::SelfSigned, fingerprint: Some(base_fp.clone()), until: self.facts.cert_file.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| heat3d_session::tls::not_after_of_pem(&b)).map(ms_of), ..Default::default() };
-        if kind != CertKind::SelfSigned {
+        if missing_token {
+            cert.error = Some("no DuckDNS token yet: enter it once (from your duckdns.org page) for a certificate guests' browsers trust; until then they see a warning".into());
+        } else if other_name {
+            cert.error = Some("a trusted certificate comes by itself for a DuckDNS name; for another name set it up as your own domain (docs: Direct, the certificate guests see); until then guests' browsers warn".into());
+        } else if kind != CertKind::SelfSigned {
             match self.certificate(kind).await {
                 Ok(i) => {
                     control.set_public_tls(Some((&i.cert_pem, &i.key_pem, i.name())))?;
@@ -556,7 +644,7 @@ impl Public {
                 Err(e) => cert.error = Some(e),
             }
         }
-        let name = self.issued.lock().await.as_ref().and_then(|i| i.name());
+        let cert_name = self.issued.lock().await.as_ref().and_then(|i| i.name());
         let (port, view) = {
             let g = self.opened.lock().await;
             let o = g.as_ref().ok_or("closed while starting")?;
@@ -574,25 +662,48 @@ impl Public {
                 cert,
                 firewall: FirewallView { platform: crate::firewall::platform(), added: crate::firewall::present(self.facts.port).await, hint: crate::firewall::hint(self.facts.port) },
                 renew_error: None,
+                name: name.clone(),
+                router_error: router_error.clone(),
+                lan: lan.map(|a| SocketAddr::new(IpAddr::V4(a), self.facts.port).to_string()),
             };
             (port, view)
         };
-        let host = match (&name, addr) {
-            (Some(n), _) => n.clone(),
-            (None, IpAddr::V6(a)) => format!("[{a}]"),
-            (None, IpAddr::V4(a)) => a.to_string(),
+        let host = match (&name, &cert_name, addr) {
+            (Some(n), _, _) => n.clone(),
+            (None, Some(n), _) => n.clone(),
+            (None, None, IpAddr::V6(a)) => format!("[{a}]"),
+            (None, None, IpAddr::V4(a)) => a.to_string(),
         };
         let url = format!("https://{host}:{port}");
-        let checks = self.direct_checks(addr, port, name.as_deref()).await;
+        if let Some(e) = &router_error {
+            let to = view.lan.clone().unwrap_or_else(|| format!("this PC:{}", self.facts.port));
+            checks.push(Check { what: "router", ok: false, detail: format!("{e}. Forward port {port} on your router to {to} by hand; a forward already in place works too.") });
+        }
+        checks.extend(self.direct_checks(addr, port, name.as_deref().or(cert_name.as_deref())).await);
         self.now.lock().await.direct = Some(view);
         self.renew_later(cfg);
         Ok((url, checks))
     }
 
+    /// The way in tested again (the panel's Test button): the address and port Direct shows.
+    pub async fn recheck(&self) -> Result<(), String> {
+        let (addr, port, name) = {
+            let now = self.now.lock().await;
+            let d = now.direct.as_ref().ok_or("the session is not open to the internet")?;
+            let addr: IpAddr = d.address.as_deref().and_then(|a| a.parse().ok()).ok_or("no address to test")?;
+            (addr, d.port, d.name.clone().or_else(|| d.cert.subject.clone().filter(|s| s.parse::<IpAddr>().is_err())))
+        };
+        let fresh = self.direct_checks(addr, port, name.as_deref()).await;
+        let mut now = self.now.lock().await;
+        now.checks.retain(|c| c.what != "public");
+        now.checks.extend(fresh.into_iter().filter(|c| c.what == "public"));
+        Ok(())
+    }
+
     /// The certificate for Direct: the one kept while it is good, else a new one from the CA.
     async fn certificate(&self, kind: crate::acme::CertKind) -> Result<crate::acme::Issued, String> {
         use crate::acme::{self, CertKind, Reach};
-        let acme_cfg = self.cfg.direct.as_ref().and_then(|d| d.acme.clone()).unwrap_or_default();
+        let acme_cfg = self.acme_now.lock().unwrap().clone().or_else(|| self.cfg.direct.as_ref().and_then(|d| d.acme.clone())).unwrap_or_default();
         let g = self.opened.lock().await;
         let o = g.as_ref().ok_or("nothing open")?;
         let public_v4 = o.external_v4.filter(|a| crate::direct::is_public_v4(*a) && (o.forward.is_some() || o.looked_up));
@@ -637,8 +748,8 @@ impl Public {
         let r = crate::probe::probe(SocketAddr::new(via, port), name, &fps, Duration::from_secs(8)).await;
         checks.push(match r {
             Ok(v) => Check { what: "public", ok: true, detail: v },
-            // Not every router lets a connection from inside reach its own public address.
-            Err(e) => Check { what: "public", ok: false, detail: format!("could not be tested from this machine ({e}); ask a friend to open the link") },
+            // Not every router lets a connection from inside reach its own public address ("hairpin NAT").
+            Err(e) => Check { what: "public", ok: false, detail: format!("could not be reached from this PC ({e}). Many routers do not let a PC reach its own internet address from inside (no \"hairpin NAT\"), so this can fail even when guests get in: ask someone outside your network (a phone on mobile data) to open the link") },
         });
         checks
     }
@@ -874,7 +985,7 @@ async fn status(State(p): State<Arc<Public>>) -> Response {
     json(p.status_json().await)
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartReq {
     pub mode: Mode,
@@ -887,6 +998,23 @@ pub struct StartReq {
     /// Direct: the certificate guests are shown (default: the local configuration's, else self-signed).
     #[serde(default)]
     pub cert: Option<crate::acme::CertKind>,
+    /// Direct: the host's own internet name (DynDNS) guests use; the router is still asked to
+    /// forward, and when it does not, a forward by hand does the same.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Direct: the port on the router guests use (default: the server's).
+    #[serde(default)]
+    pub public_port: Option<u16>,
+    /// Direct with a DuckDNS name: the account's token, kept (readable by this user only) for the
+    /// certificate. Never logged.
+    #[serde(default)]
+    pub duckdns_token: Option<String>,
+}
+
+impl std::fmt::Debug for StartReq {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StartReq").field("mode", &self.mode).field("consent", &self.consent).field("public_port", &self.public_port).finish_non_exhaustive()
+    }
 }
 
 async fn start(State(p): State<Arc<Public>>, body: Bytes) -> Response {
@@ -958,6 +1086,29 @@ impl Public {
             now.error = err;
         }
     }
+}
+
+/// The way in tested again from this PC (the panel's Test button).
+async fn check(State(p): State<Arc<Public>>) -> Response {
+    if let Err(e) = p.recheck().await {
+        return (StatusCode::CONFLICT, e).into_response();
+    }
+    json(p.status_json().await)
+}
+
+/// The name's IPv4 address, from this machine's own resolver.
+async fn resolve_v4(name: &str) -> Result<std::net::Ipv4Addr, String> {
+    let found = tokio::time::timeout(Duration::from_secs(8), tokio::net::lookup_host((name, 443)))
+        .await
+        .map_err(|_| "the name lookup took too long".to_string())?
+        .map_err(|e| e.to_string())?;
+    found
+        .filter_map(|a| match a.ip() {
+            IpAddr::V4(v4) => Some(v4),
+            IpAddr::V6(_) => None,
+        })
+        .next()
+        .ok_or_else(|| "no IPv4 address".to_string())
 }
 
 async fn stop(State(p): State<Arc<Public>>) -> Response {

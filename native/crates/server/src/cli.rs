@@ -153,26 +153,19 @@ pub fn join_links(scheme: &str, ip: IpAddr, port: u16) -> Vec<String> {
     let fmt = |a: IpAddr| if a.is_ipv6() { format!("[{a}]") } else { a.to_string() };
     if ip.is_unspecified() {
         let v: Vec<IpAddr> = local_ips().into_iter().filter(|a| !a.is_loopback() && heat3d_session::lan::is_local(*a)).collect();
-        order_joins(v, outward_ip()).into_iter().map(|a| format!("{scheme}://{}:{port}/#join", fmt(a))).collect()
+        crate::joins::rank(v, &crate::joins::adapters(), outward_ip()).into_iter().map(|a| format!("{scheme}://{}:{port}/#join", fmt(a))).collect()
     } else {
         vec![format!("{scheme}://{}:{port}/#join", fmt(ip))]
     }
 }
 
-/// This machine's address on the network its traffic leaves by (the default route): the one others
-/// on that network reach. A UDP socket "connected" to an outside address says it; nothing is sent.
+/// This machine's address on the network its traffic leaves by (the default route; a VPN's, when one
+/// is on, which is why it only breaks ties: `joins::rank`). A UDP socket "connected" to an outside
+/// address says it; nothing is sent.
 fn outward_ip() -> Option<IpAddr> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
     s.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_unspecified())
-}
-
-/// Join addresses in the order people should use them: the one on the default route's network
-/// first (not a virtual adapter's, such as WSL's or Hyper-V's, which no other machine reaches),
-/// then IPv4 (the address people type and read out), then IPv6.
-pub fn order_joins(mut v: Vec<IpAddr>, outward: Option<IpAddr>) -> Vec<IpAddr> {
-    v.sort_by_key(|a| (Some(*a) != outward, a.is_ipv6()));
-    v
 }
 
 /// The server's card for the host's panel: its name and join links (GET), and Stop (POST `/stop`).
@@ -437,6 +430,10 @@ fn fail(msg: &str) -> ! {
 }
 
 fn state_dir() -> PathBuf {
+    // A test beside the user's own server keeps its own (as `--state-dir`).
+    if let Some(d) = std::env::var_os("HEAT3D_STATE_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(d);
+    }
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_STATE_HOME"))
         .map(PathBuf::from)
@@ -779,7 +776,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     }
     if direct {
         let s = public
-            .start_now(crate::public::StartReq { mode: crate::public::Mode::Direct, consent: true, lookup: direct_lookup, cert: direct_cert })
+            .start_now(crate::public::StartReq { mode: crate::public::Mode::Direct, consent: true, lookup: direct_lookup, cert: direct_cert, name: None, public_port: None, duckdns_token: None })
             .await;
         print_direct(&s);
     }
@@ -801,21 +798,5 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     match ended {
         Some(e) if hooks.is_some() => Err(e),
         _ => Ok(code),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::order_joins;
-    use std::net::IpAddr;
-
-    #[test]
-    fn the_default_routes_address_comes_first() {
-        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
-        // A virtual adapter's address sorts before the network's; the default route's goes first.
-        let v = vec![ip("fd00::5"), ip("172.17.0.1"), ip("192.168.1.20")];
-        assert_eq!(order_joins(v.clone(), Some(ip("192.168.1.20"))), vec![ip("192.168.1.20"), ip("172.17.0.1"), ip("fd00::5")]);
-        // Without one: IPv4 before IPv6.
-        assert_eq!(order_joins(v, None), vec![ip("172.17.0.1"), ip("192.168.1.20"), ip("fd00::5")]);
     }
 }

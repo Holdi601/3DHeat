@@ -13,7 +13,7 @@ import { session } from './client';
 export type PublicMode = 'own-domain' | 'cloudflare' | 'direct' | 'port-forward';
 
 export interface PublicCheck {
-  what: 'proxy' | 'public' | 'router';
+  what: 'proxy' | 'public' | 'router' | 'name';
   ok: boolean;
   detail: string;
 }
@@ -34,6 +34,12 @@ export interface DirectStatus {
   cert: { kind: CertKind; subject: string | null; until: number | null; fingerprint: string | null; trusted: boolean; error: string | null };
   firewall: { platform: 'windows' | 'linux' | 'other'; added: boolean; hint: string | null };
   renewError: string | null;
+  /** The host's own internet name (DynDNS) guests use, when given. */
+  name?: string | null;
+  /** Why the router forwards nothing (it did not answer, or refused): the host forwards by hand. */
+  routerError?: string | null;
+  /** Where a forward by hand points: this PC's LAN address and the server's port. */
+  lan?: string | null;
 }
 
 export interface DirectMode {
@@ -45,6 +51,10 @@ export interface DirectMode {
   lookupProvider: string;
   platform: 'windows' | 'linux' | 'other';
   firewallLeft: number[];
+  /** A DuckDNS token is kept (entered once), so a DuckDNS name gets a trusted certificate. */
+  duckdnsToken?: boolean;
+  /** This PC's address on its LAN (the real network's, not a VPN's). */
+  lan?: string | null;
 }
 
 export interface PublicStatus {
@@ -62,7 +72,13 @@ export interface PublicStatus {
 export interface DirectStart {
   consent: true;
   lookup: boolean;
-  cert: CertKind;
+  cert?: CertKind;
+  /** The host's own internet name (DynDNS) guests use. */
+  name?: string;
+  /** The port on the router guests use. */
+  publicPort?: number;
+  /** A DuckDNS token, given once: the server keeps it for the certificate. */
+  duckdnsToken?: string;
 }
 
 interface PublicState {
@@ -126,6 +142,16 @@ export async function stopPublic(): Promise<void> {
   usePublic.setState({ busy: true });
   try {
     await call('/stop', {});
+  } finally {
+    usePublic.setState({ busy: false });
+  }
+}
+
+/** Tests the way in from the internet again (from this PC; see the check's words about hairpin NAT). */
+export async function recheckPublic(): Promise<PublicStatus | null> {
+  usePublic.setState({ busy: true });
+  try {
+    return await call('/check', {});
   } finally {
     usePublic.setState({ busy: false });
   }

@@ -253,6 +253,17 @@
   white-space: normal;
 }
 
+/* The app's own session: "You are hosting", above the invite. */
+.session-hosting {
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--good);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--good) 10%, transparent);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
 .session-note {
   margin: 0;
   padding: var(--sp-2) var(--sp-3) var(--sp-2) 26px;
@@ -855,4 +866,11 @@
   color: var(--text);
   background: var(--panel);
   opacity: 0.9;
+}
+
+/* Buttons side by side (the internet invite: Test again, Close). */
+.session-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }

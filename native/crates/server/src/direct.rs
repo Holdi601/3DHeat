@@ -127,6 +127,8 @@ pub struct Opened {
     /// The address came from the lookup service (no router answered).
     pub looked_up: bool,
     pub port: u16,
+    /// Why the router forwards nothing (it did not answer, or refused): the host forwards by hand.
+    pub router_error: Option<String>,
     state_file: PathBuf,
 }
 
@@ -259,9 +261,11 @@ fn same(a: &Saved, b: &Saved) -> bool {
     }
 }
 
-/// This machine's IPv4 addresses on its local networks: where the router search goes out.
-fn lan_v4() -> Vec<Ipv4Addr> {
-    heat3d_session::tls::local_ips()
+/// This machine's IPv4 addresses on its local networks, the real LAN's first (not a VPN's or a
+/// virtual switch's: `joins::rank`): where the router search goes out, and the address a forward
+/// points at when the router does not say.
+pub fn lan_v4() -> Vec<Ipv4Addr> {
+    crate::joins::rank(heat3d_session::tls::local_ips(), &crate::joins::adapters(), None)
         .into_iter()
         .filter_map(|ip| match ip {
             IpAddr::V4(v4)
@@ -490,7 +494,7 @@ pub async fn forward(
                                 file,
                                 |s| matches!(s, Saved::Upnp { external_port, .. } if *external_port == external),
                             );
-                            Err(format!("the router refused the forward: {e}"))
+                            Err(format!("the router refused the forward: {e} (check that UPnP is switched on in the router's settings)"))
                         }
                     }
                 }
@@ -503,7 +507,7 @@ pub async fn forward(
                         igd_next::AddPortError::PortInUse => {
                             format!("port {external} on the router is taken by another forward")
                         }
-                        e => format!("the router refused the forward: {e}"),
+                        e => format!("the router refused the forward: {e} (check that UPnP is switched on in the router's settings)"),
                     })
                 }
             }
@@ -691,6 +695,19 @@ pub async fn open(
     state_dir: &Path,
     lookup: bool,
 ) -> Result<Opened, String> {
+    open_with(cfg, server_port, state_dir, lookup, false).await
+}
+
+/// [`open`]; `manual_ok`: the host's own internet name (DynDNS) says where guests go, so a router
+/// that does not answer or refuses is no failure: the host forwards the port by hand (or did so
+/// already), and [`Opened::router_error`] says why it had to.
+pub async fn open_with(
+    cfg: &DirectLocal,
+    server_port: u16,
+    state_dir: &Path,
+    lookup: bool,
+    manual_ok: bool,
+) -> Result<Opened, String> {
     let file = state_file(state_dir);
     let lease = cfg.lease();
     let external = cfg.external_port.unwrap_or(server_port);
@@ -709,6 +726,7 @@ pub async fn open(
         pinhole: None,
         looked_up: false,
         port: external,
+        router_error: None,
         state_file: file.clone(),
     };
     match find_router(cfg).await {
@@ -720,7 +738,7 @@ pub async fn open(
             if let (Err(e), Router::Upnp { .. }) = (&f, &router) {
                 // Some routers answer UPnP but let nothing be changed: NAT-PMP / PCP may still work.
                 let said = if e.contains("501") || e.contains("606") {
-                    format!("your router answers but does not let programs forward ports (switch on UPnP, or \"allow apps to open ports\", in its settings) [{e}]")
+                    format!("your router answers but does not let programs forward ports: check that UPnP (or \"allow apps to open ports\") is switched on in the router's settings [{e}]")
                 } else {
                     e.clone()
                 };
@@ -741,15 +759,15 @@ pub async fn open(
                     o.port = f.external_port;
                     o.forward = Some(f);
                 }
-                Err(e) if o.v6_addrs.is_empty() => return Err(e),
-                Err(_) => {}
+                Err(e) if o.v6_addrs.is_empty() && !manual_ok => return Err(e),
+                Err(e) => o.router_error = Some(e),
             }
             o.external_v4 = ext;
             o.v4_shared = ext.is_some_and(|a| !is_public_v4(a));
             o.router = Some(router);
         }
-        Err(e) if o.v6_addrs.is_empty() && !lookup => return Err(format!("{e}. Your router did not answer: switch on UPnP in its settings, or forward port {external} by hand and allow the address lookup")),
-        Err(_) => {}
+        Err(e) if o.v6_addrs.is_empty() && !lookup && !manual_ok => return Err(format!("{e}. Your router did not answer: check that UPnP is switched on in its settings, or forward port {external} by hand and allow the address lookup")),
+        Err(e) => o.router_error = Some(format!("{e}. Your router did not answer: check that UPnP is switched on in its settings")),
     }
     if let Some(a) = o.v6_addrs.first().copied() {
         let (v6, ph) = open_v6(o.router.as_ref(), a, server_port, lease, &file).await;

@@ -21,6 +21,7 @@ pub mod catalog;
 pub mod cli;
 pub mod direct;
 pub mod firewall;
+pub mod joins;
 pub mod library;
 pub mod probe;
 pub mod public;

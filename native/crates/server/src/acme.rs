@@ -194,7 +194,7 @@ pub fn subject(kind: CertKind, cfg: &AcmeLocal, public: Option<IpAddr>) -> Resul
     }
 }
 
-fn valid_name(d: &str) -> bool {
+pub fn valid_name(d: &str) -> bool {
     d.len() <= 253
         && d.contains('.')
         && d.parse::<IpAddr>().is_err()

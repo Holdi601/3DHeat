@@ -528,6 +528,9 @@ async fn a_start_that_fails_leaves_nothing_on_the_router() {
             consent: true,
             lookup: false,
             cert: None,
+            name: None,
+            public_port: None,
+            duckdns_token: None,
         })
         .await;
     assert_eq!(s["phase"], "failed", "{s}");
@@ -568,6 +571,9 @@ async fn direct_on_a_running_server_then_stop_removes_it_all() {
             consent: true,
             lookup: false,
             cert: None,
+            name: None,
+            public_port: None,
+            duckdns_token: None,
         })
         .await;
     assert_eq!(s["phase"], "on", "{s}");
@@ -673,5 +679,40 @@ async fn real_router_round_trip() {
         "something stayed recorded: {:?}",
         direct::read_saved(&file)
     );
+    let _ = std::fs::remove_dir_all(state);
+}
+
+/// This network's real router (only with `HEAT3D_REAL_ROUTER=1`, by hand: it changes the router for a
+/// moment): found from the LAN adapter, a forward named "3DHeat session" added, listed, removed.
+#[tokio::test]
+#[ignore = "asks this network's real router: HEAT3D_REAL_ROUTER=1 cargo test -- --ignored real_router"]
+async fn real_router_forward_list_remove() {
+    if std::env::var_os("HEAT3D_REAL_ROUTER").is_none() {
+        return;
+    }
+    let cfg = DirectLocal::default();
+    let router = direct::find_router(&cfg).await.expect("a router answers");
+    let kind = match &router {
+        direct::Router::Upnp { .. } => "UPnP",
+        direct::Router::Pmp { .. } => "NAT-PMP/PCP",
+    };
+    println!("router found by {kind}, this PC's LAN address as it sees it: {}", router.local());
+    let external: u16 = std::env::var("HEAT3D_REAL_ROUTER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47999);
+    let state = dir("real-router");
+    let file = direct::state_file(&state);
+    let internal = SocketAddrV4::new(router.local(), external);
+    let f = direct::forward(&router, external, internal, Duration::from_secs(600), &file)
+        .await
+        .expect("the router forwards");
+    println!("forwarded {external} -> {internal} by {}, lease {}", f.how, if f.until.is_some() { "10 min" } else { "until removed" });
+    let listed = direct::listed(&router, external, internal).await;
+    println!("listed by the router: {listed:?}");
+    direct::unforward(&router, f, &file).await.expect("the forward is removed");
+    let gone = direct::listed(&router, external, internal).await;
+    println!("listed after removing: {gone:?}");
+    if matches!(router, direct::Router::Upnp { .. }) {
+        assert_eq!(listed, Some(true));
+        assert_eq!(gone, Some(false));
+    }
     let _ = std::fs::remove_dir_all(state);
 }

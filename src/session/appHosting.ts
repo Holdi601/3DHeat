@@ -4,6 +4,11 @@
  * app's main one) joins it as its host, quietly: working alone looks as before, the
  * session button only says the session is ready. People get in only once the host
  * invites them (the session panel). Nothing here runs in a browser.
+ *
+ * The window always joins its own session on this PC's loopback, whatever the panel's
+ * server field holds (that is for joining someone else's session); when a 3DHeat session
+ * server already ran on this PC, the app joined that one for it (`running`), still on loopback.
+ * A join that fails is tried again twice, then the panel says why and offers Try again.
  */
 
 import { create } from 'zustand';
@@ -24,18 +29,27 @@ export interface HostStatus {
   gen: number;
   /** This window is the app's main one (the one that hosts). */
   main: boolean;
+  /** The session is the 3DHeat session server that already ran on this PC (3dheat.exe), joined as its host. */
+  running?: boolean;
 }
 
 interface AppHosting {
   status: HostStatus | null;
   /** The host left the session (Leave, Stop hosting): not joined again by itself. */
   left: boolean;
+  /** Why the window could not join its own session (a session error's code), after its last try; null while fine. */
+  joinError: string | null;
 }
 
 export const useAppHosting = create<AppHosting>(() => ({
   status: null,
   left: false,
+  joinError: null,
 }));
+
+/** Tries at joining the app's own session in a row before the panel says why. */
+const JOIN_TRIES = 3;
+let tries = 0;
 
 let started = false;
 /** Whether the session we are in is the one this app hosts. */
@@ -49,10 +63,12 @@ function hostName(): string {
   }
 }
 
-/** This window in the app's session, as its host. */
+/** This window in the app's session, as its host: always over this PC's loopback (`st.url`). */
 function joinOurs(st: HostStatus): void {
   if (!st.url || !st.token) return;
   ours = true;
+  tries++;
+  useAppHosting.setState({ joinError: null });
   session.join({ url: st.url, name: hostName(), hostToken: st.token });
 }
 
@@ -72,8 +88,10 @@ function follow(st: HostStatus): void {
   if (!on || useAppHosting.getState().left) return;
   const ss = useSessionStore.getState();
   const mine = session.serverUrl() === st.url;
-  // Joined only when in no other session: someone else's session stays the person's choice.
-  if (ss.state === 'off' || ss.state === 'closed' || (fresh && mine)) joinOurs(st);
+  if (fresh) tries = 0;
+  // Joined only when in no other session: someone else's session stays the person's choice. A join
+  // still under way when hosting came on (an old place taken up after a reload) gives way to it.
+  if (ss.state === 'off' || ss.state === 'closed' || (fresh && (mine || ss.state === 'connecting'))) joinOurs(st);
 }
 
 /**
@@ -91,10 +109,16 @@ export function startAppHosting(): void {
       useAppHosting.setState({ left: true });
     }
     const st = useAppHosting.getState().status;
-    // Ours, or a reloaded window that took its old place in it up again and was refused.
-    const mine = ours || (!!st?.url && session.serverUrl() === st.url);
+    // The app's own session (joined by this window, or a reloaded one taking its old place up again).
+    const mine = !!st?.url && session.serverUrl() === st.url;
+    if (s.state === 'joined' && mine) {
+      tries = 0;
+      if (useAppHosting.getState().joinError) useAppHosting.setState({ joinError: null });
+    }
     if (s.state === 'closed' && prev.state !== 'closed' && mine && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
-      window.setTimeout(() => useSessionStore.getState().state === 'closed' && joinOurs(st), 1000);
+      // Never in a loop: after the last try the panel says why, and Try again starts over.
+      if (tries >= JOIN_TRIES) useAppHosting.setState({ joinError: s.error ?? 'unreachable' });
+      else window.setTimeout(() => useSessionStore.getState().state === 'closed' && joinOurs(st), 1000);
     }
   });
   void (async () => {
@@ -119,7 +143,8 @@ export function startAppHosting(): void {
 export async function startHosting(): Promise<HostStatus> {
   const invoke = appInvoke();
   if (!invoke) throw new Error('not in the app');
-  useAppHosting.setState({ left: false });
+  useAppHosting.setState({ left: false, joinError: null });
+  tries = 0;
   await invoke('host_session');
   const st = (await invoke('host_status')) as HostStatus;
   useAppHosting.setState({ status: st });
