@@ -14,7 +14,6 @@
 
 import { create } from 'zustand';
 import { session } from './client';
-import { handData, loadedData } from './dataRefs';
 
 export type ShareKind = 'level' | 'course' | 'layouts' | 'ranges' | 'cars' | 'catalog' | 'figure-pack' | 'model-pack' | 'other';
 
@@ -63,7 +62,8 @@ interface Manifest {
   files: { path: string; hash: string; size: number }[];
 }
 
-function base(): string {
+/** The session server's origin (the page's own when it serves the page). */
+export function base(): string {
   const s = session.serverUrl();
   return s ? new URL(s, location.href).origin : location.origin;
 }
@@ -116,16 +116,13 @@ export async function refreshShareIndex(): Promise<ShareIndex | null> {
 /** What an item sends in all, bytes. */
 export const itemBytes = (it: CatalogEntry): number => it.total ?? it.size;
 
-/** The host publishes the loaded data for members to fetch by its hash (the first file), and says so in the session. */
+/**
+ * The host publishes the loaded data - every file of the pick, with a list of
+ * them by hash - for members to fetch, and says so in the session (`dataShare.ts`).
+ */
 export async function publishData(): Promise<boolean> {
-  const { files } = loadedData();
-  if (!files.length) return false;
-  const f = files[0];
-  const res = await fetch(`${base()}/api/publish?name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` }, body: f });
-  if (!res.ok) throw new Error(String(res.status));
-  const { hash, size } = (await res.json()) as { hash: string; size: number };
-  session.dataset({ name: f.name, hash, size, published: true });
-  return true;
+  const { publishLoadedData } = await import('./dataShare');
+  return publishLoadedData();
 }
 export const shareItem = (path: string, rights: boolean, allowExtracted: boolean, confidentialOk = false) =>
   hostCall<{ item: SharedItem }>('', { path, rights, allow_extracted: allowExtracted, confidential_ok: confidentialOk });
@@ -140,8 +137,9 @@ export async function sharedItems(): Promise<SharedItem[]> {
   return (j.items ?? []).filter((i) => HEX64.test(i.manifest));
 }
 
-const CACHE = 'heat3d-assets-v1';
-const cacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
+/** This browser's cache of fetched files, by hash (`dataShare.ts` keeps the host's data in it too). */
+export const CACHE = 'heat3d-assets-v1';
+export const cacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
 
 async function fromCache(hash: string): Promise<ArrayBuffer | null> {
   if (typeof caches === 'undefined') return null;
@@ -197,10 +195,14 @@ export async function inCache(item: SharedItem): Promise<boolean> {
   }
 }
 
-/** The host's published data by its hash, checked, then loaded in the data panel. */
-export async function loadHostData(d: { name: string; hash: string }): Promise<void> {
-  const buf = await fetchVerified(d.hash);
-  handData([new File([buf], d.name)], true);
+/**
+ * The host's published data by its hash, checked, then loaded in the data
+ * panel: every file of the host's pick (`dataShare.ts`), or the one file a
+ * server started with `--publish` names.
+ */
+export async function loadHostData(d: { name: string; hash: string }, onProgress?: (p: import('./dataShare').DataProgress) => void): Promise<void> {
+  const { loadPublishedData } = await import('./dataShare');
+  await loadPublishedData(d, onProgress);
 }
 
 /** A shared item's files, each checked: its manifest first, then every file it names. */

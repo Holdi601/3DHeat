@@ -310,7 +310,7 @@ export function SourcePanel() {
       setTiledPick(false);
       setDataset(ds);
       // What the data is, by content, for the session and its file.
-      noteDataFiles(files);
+      noteDataFiles(files, chosenRef.current);
       // The match documents of the matches loaded: the match tab and what sums matches up count those.
       if (some) {
         besideSubset.current = true;

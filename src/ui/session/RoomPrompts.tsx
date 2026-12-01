@@ -10,11 +10,13 @@
 import { useEffect, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { refreshShareIndex, useShareIndex } from '../../session/assets';
-import { useLoadedRefs } from '../../session/dataRefs';
+import { loadedData, useLoadedRefs } from '../../session/dataRefs';
+import { usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { useLacks } from '../../session/lacks';
 import {
   acceptMemberAsk,
   checkMemberRoom,
+  dataNeedId,
   declineHostAsk,
   declineMemberAsk,
   needSource,
@@ -33,7 +35,25 @@ import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
 import { shareEntries, sizeText } from './shareFlow';
 
-const needLabel = (n: { kind: string; name: string; game: string }) => t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
+const needLabel = (n: { kind: string; name: string; game: string; files?: number }) =>
+  n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
+
+/** A bar for a share or a download that goes by bytes. */
+function Bar({ p }: { p: DataProgress }) {
+  return <progress className="session-room-bar" max={Math.max(1, p.total)} value={Math.min(p.bytes, p.total)} />;
+}
+
+/** The host: its data going up to the session server, file by file, before the members can fetch it. */
+function HostPublishing() {
+  const p = usePublishProgress((s) => s.progress);
+  if (!p) return null;
+  return (
+    <div className="session-room-card" role="status" data-testid="room-host-publishing">
+      {t('session.data.uploading', { done: p.done, all: p.all, got: sizeText(p.bytes), size: sizeText(p.total) })}
+      <Bar p={p} />
+    </div>
+  );
+}
 
 /** Keeps the room: the host's published, a member's checked. Renders nothing. */
 function RoomDriver() {
@@ -50,6 +70,11 @@ function RoomDriver() {
         useMemberRoom,
         useHostAsk,
         useShareIndex,
+        // The data loaded here, as the room names it (the sharing probes compare it with the host's).
+        loadedDataNeed: () => {
+          const { picked } = loadedData();
+          return picked.length ? dataNeedId(picked) : '';
+        },
         // What the shared unit list calls a unit, and whether the shared model of a game's unit makes its figure.
         unitName: async (id: string) => (await import('../../figures/unitcatalog')).catalogName(id),
         unitModel: async (game: string, id: string) => {
@@ -205,9 +230,18 @@ function MemberAsk() {
   const status = useMemberRoom((s) => s.status);
   const missing = needs.filter((n) => status[n.id] === 'missing');
   if (progress) {
+    const bytes = progress.total !== undefined && progress.bytes !== undefined ? (progress as DataProgress & { name: string }) : null;
     return (
       <div className="session-room-card" role="status" data-testid="room-member-progress">
-        {t('session.room.downloading', { name: progress.name, done: progress.done, all: progress.all })}
+        {bytes
+          ? t('session.room.downloadingData', { name: progress.name, done: progress.done, all: progress.all, got: sizeText(bytes.bytes), size: sizeText(bytes.total) })
+          : t('session.room.downloading', { name: progress.name, done: progress.done, all: progress.all })}
+        {bytes && <Bar p={bytes} />}
+        {progress.retrying && (
+          <p className="session-hint" data-testid="room-member-retrying">
+            {t('session.room.retrying')}
+          </p>
+        )}
       </div>
     );
   }
@@ -219,7 +253,7 @@ function MemberAsk() {
         <ul className="session-room-list">
           {ask.map((o) => (
             <li key={o.manifest}>
-              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.name, game: o.game })} · {sizeText(o.size)}
+              {needLabel({ kind: o.kind === 'level' || o.kind === 'course' ? 'level' : o.kind, name: o.name, game: o.game, files: o.files })} · {sizeText(o.size)}
               {o.confidential ? ` · ${t('session.share.confidential')}` : ''}
             </li>
           ))}
@@ -263,7 +297,19 @@ export function RoomPrompts() {
   return (
     <>
       <RoomDriver />
-      {state === 'joined' && <div className="session-room">{role === 'host' ? <HostAsk /> : <MemberAsk />}</div>}
+      {/* While the line is down the cards stay: a download says it waits for the connection and goes on after. */}
+      {(state === 'joined' || state === 'reconnecting') && (
+        <div className="session-room">
+          {role === 'host' ? (
+            <>
+              <HostPublishing />
+              <HostAsk />
+            </>
+          ) : (
+            <MemberAsk />
+          )}
+        </div>
+      )}
     </>
   );
 }

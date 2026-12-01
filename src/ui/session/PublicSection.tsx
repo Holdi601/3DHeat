@@ -275,7 +275,6 @@ export function ShareAssets() {
   const status = usePublic((s) => s.status);
   const index = useShareIndex((s) => s.index);
   const room = useRoom((s) => s.doc);
-  const dataset = useSessionStore((s) => s.info?.dataset ?? null);
   useLoadedRefs((s) => s.version);
   const [filter, setFilter] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -302,7 +301,7 @@ export function ShareAssets() {
     ? room.needs.filter((n) => (n.kind === 'catalog' || n.kind === 'model-pack') && !room.offers.some((o) => o.need === n.id)).map((n) => needSource(n.id)).filter((x): x is CatalogEntry => !!x)
     : [];
   const dataNeed = room.needs.find((n) => n.kind === 'data');
-  const dataShared = !!dataNeed && !!dataset?.published && dataset.name === dataNeed.name;
+  const dataShared = !!dataNeed && room.offers.some((o) => o.need === dataNeed.id);
   const go = async (items: CatalogEntry[], data: { name: string; size: number } | null = null) => {
     if (showsAddress && !consent) {
       toast(t('session.share.needConsent'), 'bad');
@@ -348,7 +347,9 @@ export function ShareAssets() {
         {levelShared && <p className="session-hint">{t('session.share.levelShared', { name: levelNeed!.name })}</p>}
         {dataNeed && !dataShared && (
           <button type="button" disabled={busy} data-testid="share-data" onClick={() => void go([], { name: dataNeed.name, size: dataNeed.size })}>
-            {t('session.share.data', { name: dataNeed.name, size: sizeText(dataNeed.size) })}
+            {(dataNeed.files ?? 0) > 1
+              ? t('session.share.dataMany', { name: dataNeed.name, n: dataNeed.files, size: sizeText(dataNeed.size) })
+              : t('session.share.data', { name: dataNeed.name, size: sizeText(dataNeed.size) })}
           </button>
         )}
       </div>

@@ -39,9 +39,15 @@ export async function fingerprint(file: Blob): Promise<string> {
 interface Loaded {
   files: File[];
   refs: DataRef[];
+  /**
+   * The files as picked (containers, match documents, layouts beside them,
+   * with their paths under a picked folder): what the host shares, so a
+   * member gets the same pick - every match of it - and the same match list.
+   */
+  picked: PickedFile[];
 }
 
-let loaded: Loaded = { files: [], refs: [] };
+let loaded: Loaded = { files: [], refs: [], picked: [] };
 
 /**
  * Counts each change of the loaded data whose references are known, so what
@@ -49,9 +55,9 @@ let loaded: Loaded = { files: [], refs: [] };
  */
 export const useLoadedRefs = create<{ version: number }>(() => ({ version: 0 }));
 
-/** The data panel loaded these files: their references, worked out in the background. */
-export function noteDataFiles(files: File[]): void {
-  const mine = { files, refs: [] as DataRef[] };
+/** The data panel loaded these files (out of `picked`, the files as picked): their references, worked out in the background. */
+export function noteDataFiles(files: File[], picked?: PickedFile[]): void {
+  const mine = { files, refs: [] as DataRef[], picked: picked?.length ? picked : files.map((file) => ({ file, relativePath: file.name })) };
   loaded = mine;
   void Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, fingerprint: await fingerprint(f).catch(() => '') }))).then((refs) => {
     if (loaded !== mine) return;

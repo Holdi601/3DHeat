@@ -23,6 +23,7 @@ import { currentCatalogSelection } from '../state/catalogSelection';
 import { useStore } from '../state/store';
 import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
+import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
 import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
 import { registerSharedDoc } from './shared';
@@ -40,6 +41,8 @@ export interface Need {
   game: string;
   /** What sharing it sends, bytes (0: not known). */
   size: number;
+  /** How many files it is (the host's data: every file of its pick). */
+  files?: number;
 }
 
 /** A shared item that answers a need: what a member fetches. */
@@ -91,11 +94,16 @@ function readRoom(v: unknown): RoomState {
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
   const needs = (Array.isArray(o.needs) ? o.needs : [])
     .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'data'].includes(n.kind))
-    .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size) }));
+    .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}) }));
   const offers = (Array.isArray(o.offers) ? o.offers : [])
     .filter((x) => x && typeof x.id === 'string' && typeof x.need === 'string' && /^[0-9a-f]{64}$/.test(str(x.manifest)))
     .map((x) => ({ id: x.id, need: x.need, kind: x.kind, name: str(x.name), game: str(x.game), size: num(x.size), files: num(x.files), manifest: x.manifest, confidential: !!x.confidential }));
   return { level: str(o.level), needs, offers };
+}
+
+/** The data need's id of a pick: the same for the same files on any machine. */
+export function dataNeedId(picked: Parameters<typeof dataKey>[0]): string {
+  return needId('data', dataKey(picked));
 }
 
 /** A short id for a need (`[a-z0-9_-]`, at most 24: it travels in presence). */
@@ -160,10 +168,11 @@ export function hostRoom(): RoomState {
     needs.push({ id, kind: 'model-pack', name: it.name, game: it.game, size: itemBytes(it) });
     sources.set(id, it);
   }
-  const files = loadedData().files;
-  if (files.length) {
-    const f = files[0];
-    needs.push({ id: needId('data', `${f.name}|${f.size}`), kind: 'data', name: f.name, game: '', size: f.size });
+  // The loaded data: every file of the pick (each match's container and the documents beside them).
+  const picked = loadedData().picked;
+  if (picked.length) {
+    const size = picked.reduce((n, p) => n + p.file.size, 0);
+    needs.push({ id: dataNeedId(picked), kind: 'data', name: dataName(picked), game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
   }
   // What is shared already, by the need it answers.
   const offers: Offer[] = [];
@@ -174,8 +183,13 @@ export function hostRoom(): RoomState {
   }
   const ds = useSessionStore.getState().info?.dataset;
   const dataNeed = needs.find((n) => n.kind === 'data');
-  if (ds?.published && dataNeed && ds.name === dataNeed.name && /^[0-9a-f]{64}$/.test(ds.hash)) {
-    offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
+  const pub = publishedData();
+  if (ds?.published && dataNeed && /^[0-9a-f]{64}$/.test(ds.hash)) {
+    // This pick, as the host published it (its list's hash); or the one file a server was started with.
+    if (pub && pub.manifest === ds.hash && dataNeedId(loadedData().picked) === dataNeed.id)
+      offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: dataNeed.name, game: '', size: pub.size, files: pub.files, manifest: ds.hash });
+    else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
+      offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
   }
   return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers };
 }
@@ -248,7 +262,8 @@ interface MemberRoom {
   ask: Offer[];
   /** Offers the member said No to (asked again only for new ones). */
   declined: Set<string>;
-  progress: { done: number; all: number; name: string } | null;
+  /** A download running: files, and for the host's data its bytes too (and whether the connection dropped). */
+  progress: ({ done: number; all: number; name: string } & Partial<DataProgress>) | null;
   error: string | null;
 }
 
@@ -280,8 +295,12 @@ function haveLevel(n: Need): boolean {
   return !!lv && sameLevel(n.name, { name: lv.name.replace(/\.(glb|gltf)$/i, '') });
 }
 
+/** The host's data is here: the same files loaded (shared before, or this member's own copy of them). */
 function haveData(n: Need): boolean {
-  return loadedData().files.some((f) => f.name === n.name && f.size === n.size);
+  const { picked, files } = loadedData();
+  if (picked.length && dataNeedId(picked) === n.id) return true;
+  // One file of the host's (a server started with it) loaded here among others.
+  return !n.files && files.some((f) => f.name === n.name && f.size === n.size);
 }
 
 async function havePack(n: Need): Promise<boolean> {
@@ -362,6 +381,11 @@ async function checkOnce(): Promise<void> {
       setStatus(n.id, 'have');
       continue;
     }
+    // The host's data downloaded and handed to the data panel: loading now, not asked for again.
+    if (n.kind === 'data' && offer && installed.has(offer.manifest)) {
+      setStatus(n.id, 'loading');
+      continue;
+    }
     lacks.push(n.id);
     if (offer) {
       setStatus(n.id, 'offered');
@@ -379,7 +403,7 @@ const offerItem = (o: Offer): SharedItem => ({ id: o.id, kind: o.kind as ShareKi
 async function loadOffer(o: Offer): Promise<boolean> {
   try {
     if (o.kind === 'data') {
-      await loadHostData({ name: o.name, hash: o.manifest });
+      await loadHostData({ name: o.name, hash: o.manifest }, (p) => useMemberRoom.setState({ progress: { ...p, name: o.name } }));
     } else {
       await loadShared(offerItem(o), (done, all) => useMemberRoom.setState({ progress: { done, all, name: o.name } }));
     }

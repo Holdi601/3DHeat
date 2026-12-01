@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { int, t, useLang } from '../../i18n';
 import { httpUrl, session } from '../../session/client';
-import { publishData } from '../../session/assets';
+import { loadHostData, publishData } from '../../session/assets';
 import { appInvoke } from '../../appHost';
 import { loadedData, handData } from '../../session/dataRefs';
 import { useLevelRequest } from '../../session/levelRequest';
@@ -1120,15 +1120,8 @@ function HostData() {
   const fetchIt = async () => {
     setBusy(true);
     try {
-      const base = session.serverUrl() ? new URL(session.serverUrl()!, location.href).origin : location.origin;
-      const res = await fetch(`${base}/a/${d.hash}`, { headers: { Authorization: `Bearer ${session.token()}` } });
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
-      // Checked before it is used: a file that is not what the host named is dropped.
-      const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-      const hex = [...sum].map((b) => b.toString(16).padStart(2, '0')).join('');
-      if (hex !== d.hash) throw new Error('hash');
-      handData([new File([blob], d.name)]);
+      // Every file of the host's data, each checked by its hash, loaded as the host's pick (`session/dataShare.ts`).
+      await loadHostData(d);
       toast(t('session.data.fetched'), 'good');
     } catch {
       toast(t('session.data.fetchFailed'), 'bad');
