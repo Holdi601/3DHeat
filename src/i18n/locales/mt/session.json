@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Neħħiha",
   "session.join.fp.title": "Iċċekkja ċ-ċertifikat",
   "session.join.fp.body": "Il-browser tiegħek wissiek għax dan l-ospitant juża ċ-ċertifikat tiegħu stess. Kompli biss jekk il-marka diġitali SHA-256 taċ-ċertifikat hija eżattament:",
-  "session.join.fp.how": "Biex tarha: ikklikkja s-sinjal tat-twissija ħdejn l-indirizz, imbagħad iċ-ċertifikat. Jekk tkun differenti, agħlaq din il-paġna u staqsi lill-ospitant."
+  "session.join.fp.how": "Biex tarha: ikklikkja s-sinjal tat-twissija ħdejn l-indirizz, imbagħad iċ-ċertifikat. Jekk tkun differenti, agħlaq din il-paġna u staqsi lill-ospitant.",
+  "session.app.ready": "Is-sessjoni lesta – stieden in-nies",
+  "session.app.starting": "Is-sessjoni tiegħek qed tibda…",
+  "session.app.start": "Ibda tospita",
+  "session.app.rejoin": "Ingħaqad mas-sessjoni tiegħek bħala ospitanti",
+  "session.app.stop": "Ieqaf tospita",
+  "session.app.stopConfirm": "Tieqaf tospita? Kulħadd joħroġ mis-sessjoni tiegħek, u ħadd ma jista' jingħaqad sakemm terġa' tibda tospita.",
+  "session.app.stopped": "Waqaft tospita. Issa ħadd ma jista' jasal għas-sessjoni tiegħek.",
+  "session.app.autostart": "Ospita sessjoni meta tibda l-app",
+  "session.app.onlyThisPc": "Bħalissa dan il-PC biss jista' jasal għas-sessjoni tiegħek. Ħadd ieħor ma jista' jingħaqad sakemm tistieden in-nies: agħmel link tal-istedina jew issettja password.",
+  "session.app.onNetwork": "In-nies fin-netwerk tiegħek jistgħu jaslu għas-sessjoni tiegħek, iżda jidħlu biss b'link tal-istedina, bil-password, jew meta ddaħħalhom int mill-kamra tal-istennija.",
+  "session.app.openNetwork": "Ħalli lin-nies fin-netwerk tiegħi jingħaqdu",
+  "session.app.networkFailed": "Is-sessjoni tiegħek ma setgħetx tinfetaħ għan-netwerk tiegħek: {why}",
+  "session.app.firewall": "L-ewwel darba li tistieden in-nies, Windows jista' jistaqsik jekk 3DHeat jistax juża n-netwerk tiegħek. Agħżel “Allow access” (in-netwerks privati huma biżżejjed). 3DHeat jibqa' jaħdem xorta waħda, iżda n-nies fin-netwerk tiegħek jistgħu jikkonnettjaw biss jekk tippermettih.",
+  "session.app.firewallAfter": "Jekk in-nies fin-netwerk tiegħek ma jistgħux jikkonnettjaw, forsi Windows qed jimblokka 3DHeat: ippermettih taħt Windows Security > Firewall > Allow an app through firewall."
 }

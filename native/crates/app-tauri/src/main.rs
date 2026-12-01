@@ -25,6 +25,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod files;
+mod hosting;
 mod memory;
 mod protocol;
 mod requirements;
@@ -60,56 +61,45 @@ async fn pick_folder() -> Option<String> {
 struct ViewerBase {
     url: Option<String>,
     core: Arc<Core>,
-    /// The viewer as the app bundles it, which a session it hosts hands out.
-    web: Option<std::path::PathBuf>,
 }
 
-/// Whether this app hosts a session already (`host_session`).
-static HOSTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// The host's token of the session this app hosts, for its windows to join it as the host.
-static HOST_TOKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-/// The port a session hosted from the app listens on.
-const HOST_PORT: u16 = 7878;
-
-/// "Host a session" in the session panel: the session server starts inside
-/// the app, on this window's core, and the window joins it as its host (where
-/// the host invites people); no terminal, no browser. Answers the address and
-/// the host's token as JSON (`{"url","token"}`), the same again while it runs.
-/// Says why when it cannot start (the port is taken, say) instead of ending the app.
+/// "Host a session" in the session panel, and the main window's own join at start: the
+/// session the app hosts (`hosting.rs`), started when it is not running, once it runs. Answers
+/// the address and the host's token as JSON (`{"url","token","note"}`); says why when it cannot
+/// start (every port taken, say) instead of ending the app.
 #[tauri::command]
-async fn host_session(base: tauri::State<'_, ViewerBase>) -> Result<String, String> {
-    let answer = |token: &str| serde_json::json!({ "url": format!("http://127.0.0.1:{HOST_PORT}"), "token": token }).to_string();
-    if HOSTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        let token = HOST_TOKEN.lock().unwrap().clone();
-        return token.map(|t| answer(&t)).ok_or_else(|| "the session server is starting".to_string());
-    }
-    if let Err(e) = heat3d_server::cli::can_serve(HOST_PORT, base.web.as_deref()) {
-        HOSTING.store(false, std::sync::atomic::Ordering::SeqCst);
-        return Err(e);
-    }
-    let token = random_key();
-    let (core, web) = (base.core.clone(), base.web.clone());
-    let mut args = vec!["--port".to_string(), HOST_PORT.to_string(), "--host-token".to_string(), token.clone()];
-    args.extend(window_origin(base.url.as_deref()));
-    tauri::async_runtime::spawn(async move {
-        heat3d_server::cli::serve(args, core, web).await;
-        *HOST_TOKEN.lock().unwrap() = None;
-        HOSTING.store(false, std::sync::atomic::Ordering::SeqCst);
-    });
-    // The window joins at once: wait until the server answers (its first start makes a certificate).
-    let up = async {
-        loop {
-            if tokio::net::TcpStream::connect(("127.0.0.1", HOST_PORT)).await.is_ok() {
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
-    };
-    if tokio::time::timeout(std::time::Duration::from_secs(20), up).await.is_err() {
-        return Err("the session server did not start".into());
-    }
-    *HOST_TOKEN.lock().unwrap() = Some(token.clone());
-    Ok(answer(&token))
+async fn host_session(hosting: tauri::State<'_, Arc<hosting::Hosting>>) -> Result<String, String> {
+    let h = hosting.inner().clone();
+    h.start();
+    let st = h.ready().await?;
+    Ok(serde_json::json!({ "url": st.url, "token": st.token, "note": st.note }).to_string())
+}
+
+/// The session the app hosts: phase, address, the host's token once it runs, notes and settings.
+#[tauri::command]
+fn host_status(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting::Hosting>>) -> hosting::Status {
+    hosting.status(window.label() == "main")
+}
+
+/// `host_status`, once something changed after `gen` (at most 25 s later): the page waits here, never polls.
+#[tauri::command]
+async fn host_wait(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting::Hosting>>, gen: u64) -> Result<hosting::Status, String> {
+    let h = hosting.inner().clone();
+    h.wait(gen, std::time::Duration::from_secs(25)).await;
+    Ok(h.status(window.label() == "main"))
+}
+
+/// Stop hosting: the session server ends.
+#[tauri::command]
+fn host_stop(hosting: tauri::State<'_, Arc<hosting::Hosting>>) {
+    hosting.stop();
+}
+
+/// "Host a session when the app starts", and that the network was opened once (Windows asked then).
+#[tauri::command]
+fn host_settings(window: tauri::Window, hosting: tauri::State<'_, Arc<hosting::Hosting>>, autostart: Option<bool>, network_asked: Option<bool>) -> Result<hosting::Status, String> {
+    hosting.set_settings(autostart, network_asked)?;
+    Ok(hosting.status(window.label() == "main"))
 }
 
 /// The bridges into other people's sessions, by the address joined (`session_bridge`).
@@ -178,7 +168,7 @@ fn core_endpoint(endpoint: tauri::State<'_, Option<Endpoint>>) -> Option<Endpoin
     endpoint.inner().clone()
 }
 
-fn random_key() -> String {
+pub(crate) fn random_key() -> String {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).expect("the system's random source");
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -226,6 +216,10 @@ fn main() {
             pick_folder,
             open_viewer,
             host_session,
+            host_status,
+            host_wait,
+            host_stop,
+            host_settings,
             session_bridge,
             viewport::viewport_start,
             viewport::viewport_stop,
@@ -275,7 +269,19 @@ fn main() {
                 (Some(a), Some(_)) => Some(format!("http://{a}/")),
                 _ => None,
             };
-            app.manage(ViewerBase { url: served.clone(), core: core.clone(), web: web.clone() });
+            app.manage(ViewerBase { url: served.clone(), core: core.clone() });
+            // The session this app hosts (hosting.rs): started by itself a moment after the
+            // window, unless switched off, or this is the Library's window, or `--host` hosts one.
+            let origin = served.as_deref().map(|u| u.trim_end_matches('/').to_string());
+            let hosting = hosting::Hosting::new(core.clone(), web.clone(), origin, app.path().app_config_dir().ok());
+            if !library_window && host_args.is_none() && hosting.settings().autostart {
+                let h = hosting.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(hosting::START_DELAY).await;
+                    h.start();
+                });
+            }
+            app.manage(hosting);
             let query = if library_window { "?library" } else { "" };
             let url = match &served {
                 Some(u) => tauri::WebviewUrl::External(format!("{u}{query}").parse().expect("a loopback URL")),

@@ -444,5 +444,19 @@
   "session.public.direct.firewall.remove": "Remove it",
   "session.join.fp.title": "Check the certificate",
   "session.join.fp.body": "Your browser warned you because this host uses its own certificate. Only go on if the certificate's SHA-256 fingerprint is exactly:",
-  "session.join.fp.how": "To see it: click the warning sign next to the address, then the certificate. If it is different, close this page and ask the host."
+  "session.join.fp.how": "To see it: click the warning sign next to the address, then the certificate. If it is different, close this page and ask the host.",
+  "session.app.ready": "Session ready – invite people",
+  "session.app.starting": "Your session is starting…",
+  "session.app.start": "Start hosting",
+  "session.app.rejoin": "Join your session as host",
+  "session.app.stop": "Stop hosting",
+  "session.app.stopConfirm": "Stop hosting? Everyone in your session leaves, and nobody can join until you start hosting again.",
+  "session.app.stopped": "Hosting stopped. Nobody can reach your session now.",
+  "session.app.autostart": "Host a session when the app starts",
+  "session.app.onlyThisPc": "Right now only this PC can reach your session. Nobody else can join until you invite people: make an invite link or set a password.",
+  "session.app.onNetwork": "People on your network can reach your session, but they only get in with an invite link, with the password, or when you let them in from the waiting room.",
+  "session.app.openNetwork": "Let people on my network join",
+  "session.app.networkFailed": "Your session could not be opened to your network: {why}",
+  "session.app.firewall": "When you invite people for the first time, Windows may ask whether 3DHeat may use your network. Choose \"Allow\" (private networks are enough). 3DHeat keeps working either way, but people on your network can only connect if you allow it.",
+  "session.app.firewallAfter": "If people on your network cannot connect, Windows may be blocking 3DHeat: allow it under Windows Security > Firewall > Allow an app through firewall."
 }

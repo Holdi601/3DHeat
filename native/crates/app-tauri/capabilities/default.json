@@ -45,6 +45,10 @@
     "allow-pick-folder",
     "allow-open-viewer",
     "allow-host-session",
+    "allow-host-status",
+    "allow-host-wait",
+    "allow-host-stop",
+    "allow-host-settings",
     "allow-session-bridge"
   ],
   "remote": {

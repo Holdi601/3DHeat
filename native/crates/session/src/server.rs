@@ -77,6 +77,10 @@ pub struct ServeConfig {
     /// The host's browser on this machine may take the host's place without the host
     /// address ("Host this session" in the panel; `gateway::host_claim`). On by default.
     pub local_claim: bool,
+    /// Listen on this machine only (loopback, same port) until the host opens the
+    /// session to the network (`Control::open_lan`): a session that is always there
+    /// (the app's) reaches nobody, and Windows asks nothing, before the host invites.
+    pub network_later: bool,
     pub session: Config,
     pub password: Option<String>,
     /// The host's token; a random one when none.
@@ -126,6 +130,7 @@ impl ServeConfig {
             expose: false,
             allow_origins: Vec::new(),
             local_claim: true,
+            network_later: false,
             session: Config::default(),
             password: None,
             host_token: None,
@@ -168,7 +173,15 @@ pub struct Control {
     /// kept for a gateway started again.
     public_tls: Mutex<Option<(String, String, Option<String>)>>,
     link: Mutex<Option<CtlLink>>,
+    /// Listening on loopback only until opened (`ServeConfig::network_later`).
+    lan_later: bool,
+    lan_open: std::sync::atomic::AtomicBool,
+    /// Asks the accept loop to listen on the network; it answers when it does.
+    lan_ask: Mutex<Option<LanAsks>>,
 }
+
+type LanAsk = tokio::sync::oneshot::Sender<Result<(), String>>;
+type LanAsks = tokio::sync::mpsc::UnboundedSender<LanAsk>;
 
 enum CtlLink {
     Local(Arc<Gateway>),
@@ -176,8 +189,40 @@ enum CtlLink {
 }
 
 impl Control {
-    fn new(p: TrustedProxies, tls: bool) -> Arc<Self> {
-        Arc::new(Self { proxies: RwLock::new(p), open: Default::default(), tls, public_tls: Mutex::new(None), link: Mutex::new(None) })
+    fn new(p: TrustedProxies, tls: bool, lan_later: bool) -> Arc<Self> {
+        Arc::new(Self {
+            proxies: RwLock::new(p),
+            open: Default::default(),
+            tls,
+            public_tls: Mutex::new(None),
+            link: Mutex::new(None),
+            lan_later,
+            lan_open: Default::default(),
+            lan_ask: Mutex::new(None),
+        })
+    }
+
+    /// Who can reach the server now: "local" (this machine only, until `open_lan`) or "network".
+    pub fn network(&self) -> &'static str {
+        if self.lan_later && !self.lan_open.load(std::sync::atomic::Ordering::Relaxed) {
+            "local"
+        } else {
+            "network"
+        }
+    }
+
+    /// From now on the server listens on the network too (`ServeConfig::network_later`),
+    /// on the same port; nothing to do when it does already. Says why when it cannot.
+    pub async fn open_lan(&self) -> Result<(), String> {
+        if self.network() == "network" {
+            return Ok(());
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let sent = self.lan_ask.lock().unwrap().as_ref().map(|a| a.send(tx).is_ok()).unwrap_or(false);
+        if !sent {
+            return Err("the session server is not running".into());
+        }
+        rx.await.unwrap_or_else(|_| Err("the session server stopped".into()))
     }
 
     /// Whether a router port is open for this server now.
@@ -191,6 +236,9 @@ impl Control {
     pub fn set_open(&self, on: bool) -> Result<(), String> {
         if on && !self.tls {
             return Err("a router port needs the server on TLS (drop --plain-http)".into());
+        }
+        if on && self.network() == "local" {
+            return Err("the server listens on this machine only: open it to the network first".into());
         }
         self.open.store(on, std::sync::atomic::Ordering::Relaxed);
         self.send(|gw| gw.set_open(on), serde_json::json!({ "open": on }));
@@ -445,12 +493,20 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         proxies: cfg.proxies.clone(),
         local_claim: cfg.local_claim && !cfg.expose,
     };
-    let control = Control::new(cfg.proxies.clone(), material.is_some());
-
-    let listener = std::net::TcpListener::bind(cfg.bind).map_err(|e| format!("bind {}: {e}", cfg.bind))?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    // Loopback only until the host opens it (`network_later`): the same port, the network's address later.
+    let later = cfg.network_later && cfg.bind.ip().is_unspecified();
+    let control = Control::new(cfg.proxies.clone(), material.is_some(), later);
+    let first = if later { SocketAddr::new(loopback_of(cfg.bind.ip()), cfg.bind.port()) } else { cfg.bind };
+    let listener = listen(first)?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
-    let listener = tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?;
+    let wide = SocketAddr::new(cfg.bind.ip(), addr.port());
+    let lan = if later {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        *control.lan_ask.lock().unwrap() = Some(tx);
+        Some(Lan { rx, wide, control: control.clone() })
+    } else {
+        None
+    };
     let (stop_tx, stop_rx) = watch::channel(false);
     audit.write(&serde_json::json!({ "t": now_ms(), "event": "start", "addr": addr.to_string(), "exposed": cfg.expose, "tls": material.is_some(), "sandbox": cfg.gateway.is_some() }).to_string());
 
@@ -460,7 +516,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
             let link = HostLink::Local { router: core, audit: Arc::new(move |l: String| a.write(&l)) };
             let gw = Gateway::new(gcfg, link)?;
             *control.link.lock().unwrap() = Some(CtlLink::Local(gw.clone()));
-            (tokio::spawn(accept_local(listener, gw, stop_rx)), None)
+            (tokio::spawn(accept_local(listener, lan, gw, stop_rx)), None)
         }
         Some(cmd) => {
             let (mux, how) = spawn_gateway(&cmd, &gcfg, core.clone(), audit.clone()).await?;
@@ -473,7 +529,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
                 limits: PerIp::new(NetLimits { conns: cfg.limits.conns * 4, ..cfg.limits.clone() }),
                 control: control.clone(),
             };
-            (tokio::spawn(sup.run(listener, mux, stop_rx)), Some(how))
+            (tokio::spawn(sup.run(listener, lan, mux, stop_rx)), Some(how))
         }
     };
     Ok(Running {
@@ -488,10 +544,73 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     })
 }
 
+fn loopback_of(ip: std::net::IpAddr) -> std::net::IpAddr {
+    match ip {
+        std::net::IpAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
+        std::net::IpAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+    }
+}
+
+fn listen(at: SocketAddr) -> Result<tokio::net::TcpListener, String> {
+    let l = std::net::TcpListener::bind(at).map_err(|e| format!("bind {at}: {e}"))?;
+    l.set_nonblocking(true).map_err(|e| e.to_string())?;
+    tokio::net::TcpListener::from_std(l).map_err(|e| e.to_string())
+}
+
+/// A server listening on loopback until the host opens it to the network (`ServeConfig::network_later`).
+struct Lan {
+    rx: tokio::sync::mpsc::UnboundedReceiver<LanAsk>,
+    /// Where it listens once open: all addresses, the same port.
+    wide: SocketAddr,
+    control: Arc<Control>,
+}
+
+impl Lan {
+    /// The next ask to open; never, without the way to ask.
+    async fn next(lan: &mut Option<Lan>) -> LanAsk {
+        match lan {
+            Some(l) => match l.rx.recv().await {
+                Some(ask) => ask,
+                None => std::future::pending().await,
+            },
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Listens on the network instead of loopback only. Some systems let the network's listener
+    /// open beside the loopback one, some only once it is gone: then loopback again if the network refuses.
+    fn widen(&self, listener: &mut tokio::net::TcpListener) -> Result<(), String> {
+        if self.control.network() == "network" {
+            return Ok(());
+        }
+        let wide = match listen(self.wide) {
+            Ok(l) => l,
+            Err(_) => {
+                let local = listener.local_addr().map_err(|e| e.to_string())?;
+                *listener = listen(SocketAddr::new(loopback_of(local.ip()), 0))?;
+                match listen(self.wide) {
+                    Ok(l) => l,
+                    Err(e) => {
+                        *listener = listen(local).map_err(|e2| format!("{e}; and this machine's own port is gone too ({e2})"))?;
+                        return Err(format!("port {} cannot be opened to the network: {e}", self.wide.port()));
+                    }
+                }
+            }
+        };
+        *listener = wide;
+        self.control.lan_open.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+}
+
 /// The gateway in this process: each connection straight to it.
-async fn accept_local(listener: tokio::net::TcpListener, gw: Arc<Gateway>, mut stop: watch::Receiver<bool>) -> std::io::Result<()> {
+async fn accept_local(mut listener: tokio::net::TcpListener, mut lan: Option<Lan>, gw: Arc<Gateway>, mut stop: watch::Receiver<bool>) -> std::io::Result<()> {
     loop {
         tokio::select! {
+            ask = Lan::next(&mut lan) => {
+                let r = lan.as_ref().map(|l| l.widen(&mut listener)).unwrap_or(Ok(()));
+                let _ = ask.send(r);
+            }
             a = listener.accept() => {
                 let Ok((tcp, peer)) = a else {
                     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -591,10 +710,14 @@ async fn spawn_gateway(cmd: &GatewayCommand, gcfg: &GatewayConfig, core: Router,
 }
 
 impl Supervisor {
-    async fn run(self, listener: tokio::net::TcpListener, mut mux: Mux, mut stop: watch::Receiver<bool>) -> std::io::Result<()> {
+    async fn run(self, mut listener: tokio::net::TcpListener, mut lan: Option<Lan>, mut mux: Mux, mut stop: watch::Receiver<bool>) -> std::io::Result<()> {
         let mut restarts = 0u32;
         loop {
             tokio::select! {
+                ask = Lan::next(&mut lan) => {
+                    let r = lan.as_ref().map(|l| l.widen(&mut listener)).unwrap_or(Ok(()));
+                    let _ = ask.send(r);
+                }
                 a = listener.accept() => {
                     let Ok((tcp, peer)) = a else {
                         tokio::time::sleep(Duration::from_millis(50)).await;

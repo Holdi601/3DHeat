@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Treu-la",
   "session.join.fp.title": "Comprova el certificat",
   "session.join.fp.body": "El navegador t’ha avisat perquè aquest amfitrió fa servir el seu propi certificat. Continua només si l’empremta SHA-256 del certificat és exactament:",
-  "session.join.fp.how": "Per veure-la: fes clic al senyal d’avís al costat de l’adreça i després al certificat. Si és diferent, tanca aquesta pàgina i pregunta a l’amfitrió."
+  "session.join.fp.how": "Per veure-la: fes clic al senyal d’avís al costat de l’adreça i després al certificat. Si és diferent, tanca aquesta pàgina i pregunta a l’amfitrió.",
+  "session.app.ready": "Sessió a punt – convida gent",
+  "session.app.starting": "La teva sessió s’està iniciant…",
+  "session.app.start": "Comença a fer d’amfitrió",
+  "session.app.rejoin": "Uneix-te a la teva sessió com a amfitrió",
+  "session.app.stop": "Deixa de fer d’amfitrió",
+  "session.app.stopConfirm": "Vols deixar de fer d’amfitrió? Tothom surt de la teva sessió, i ningú no s’hi pot unir fins que tornis a fer d’amfitrió.",
+  "session.app.stopped": "Has deixat de fer d’amfitrió. Ara ningú no pot arribar a la teva sessió.",
+  "session.app.autostart": "Fes d’amfitrió d’una sessió quan s’inicia l’aplicació",
+  "session.app.onlyThisPc": "Ara mateix només aquest PC pot arribar a la teva sessió. Ningú més s’hi pot unir fins que convidis gent: crea un enllaç d’invitació o posa una contrasenya.",
+  "session.app.onNetwork": "La gent de la teva xarxa pot arribar a la teva sessió, però només hi entra amb un enllaç d’invitació, amb la contrasenya o quan la deixes entrar des de la sala d’espera.",
+  "session.app.openNetwork": "Deixa que la gent de la meva xarxa s’hi uneixi",
+  "session.app.networkFailed": "No s’ha pogut obrir la teva sessió a la teva xarxa: {why}",
+  "session.app.firewall": "La primera vegada que convidis gent, potser el Windows et preguntarà si 3DHeat pot fer servir la teva xarxa. Tria «Permet l’accés» (n’hi ha prou amb les xarxes privades). 3DHeat continua funcionant igualment, però la gent de la teva xarxa només s’hi pot connectar si ho permets.",
+  "session.app.firewallAfter": "Si la gent de la teva xarxa no s’hi pot connectar, potser el Windows bloqueja 3DHeat: permet-lo a Seguretat del Windows > Tallafoc > Permet una aplicació a través del tallafoc."
 }

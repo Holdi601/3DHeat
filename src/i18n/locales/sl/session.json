@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Odstrani ga",
   "session.join.fp.title": "Preveri certifikat",
   "session.join.fp.body": "Brskalnik te je opozoril, ker ta gostitelj uporablja lasten certifikat. Nadaljuj le, če je prstni odtis SHA-256 certifikata točno:",
-  "session.join.fp.how": "Da ga vidiš: klikni opozorilni znak ob naslovu, nato certifikat. Če je drugačen, zapri to stran in vprašaj gostitelja."
+  "session.join.fp.how": "Da ga vidiš: klikni opozorilni znak ob naslovu, nato certifikat. Če je drugačen, zapri to stran in vprašaj gostitelja.",
+  "session.app.ready": "Seja je pripravljena – povabi ljudi",
+  "session.app.starting": "Tvoja seja se zaganja…",
+  "session.app.start": "Začni gostiti",
+  "session.app.rejoin": "Pridruži se svoji seji kot gostitelj",
+  "session.app.stop": "Nehaj gostiti",
+  "session.app.stopConfirm": "Nehaš gostiti? Vsi zapustijo tvojo sejo in nihče se ne more pridružiti, dokler spet ne začneš gostiti.",
+  "session.app.stopped": "Gostovanje je ustavljeno. Zdaj nihče ne more do tvoje seje.",
+  "session.app.autostart": "Gosti sejo, ko se aplikacija zažene",
+  "session.app.onlyThisPc": "Zdaj lahko do tvoje seje pride samo ta računalnik. Nihče drug se ne more pridružiti, dokler ne povabiš ljudi: ustvari povezavo za povabilo ali nastavi geslo.",
+  "session.app.onNetwork": "Ljudje v tvojem omrežju lahko pridejo do tvoje seje, a noter pridejo samo s povezavo za povabilo, z geslom ali ko jih spustiš iz čakalnice.",
+  "session.app.openNetwork": "Dovoli ljudem v mojem omrežju, da se pridružijo",
+  "session.app.networkFailed": "Tvoje seje ni bilo mogoče odpreti za tvoje omrežje: {why}",
+  "session.app.firewall": "Ko prvič povabiš ljudi, te Windows morda vpraša, ali sme 3DHeat uporabljati tvoje omrežje. Izberi »Dovoli dostop« (zasebna omrežja so dovolj). 3DHeat deluje v vsakem primeru, ljudje v tvojem omrežju pa se lahko povežejo samo, če to dovoliš.",
+  "session.app.firewallAfter": "Če se ljudje v tvojem omrežju ne morejo povezati, Windows morda blokira 3DHeat: dovoli ga v Varnost sistema Windows > Požarni zid > Dovoli aplikacijo skozi požarni zid."
 }

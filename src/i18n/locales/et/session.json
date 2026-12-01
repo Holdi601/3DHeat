@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Eemalda see",
   "session.join.fp.title": "Kontrolli sertifikaati",
   "session.join.fp.body": "Sinu brauser hoiatas sind, sest see korraldaja kasutab oma sertifikaati. Jätka ainult siis, kui sertifikaadi SHA-256 sõrmejälg on täpselt:",
-  "session.join.fp.how": "Selle nägemiseks klõpsa aadressi kõrval oleval hoiatusmärgil, siis sertifikaadil. Kui see on erinev, sulge see leht ja küsi korraldajalt."
+  "session.join.fp.how": "Selle nägemiseks klõpsa aadressi kõrval oleval hoiatusmärgil, siis sertifikaadil. Kui see on erinev, sulge see leht ja küsi korraldajalt.",
+  "session.app.ready": "Seanss on valmis – kutsu inimesi",
+  "session.app.starting": "Sinu seanss käivitub…",
+  "session.app.start": "Alusta võõrustamist",
+  "session.app.rejoin": "Liitu oma seansiga võõrustajana",
+  "session.app.stop": "Lõpeta võõrustamine",
+  "session.app.stopConfirm": "Lõpetada võõrustamine? Kõik lahkuvad sinu seansist ja keegi ei saa liituda, kuni sa uuesti võõrustama hakkad.",
+  "session.app.stopped": "Võõrustamine on lõpetatud. Keegi ei pääse nüüd sinu seansile ligi.",
+  "session.app.autostart": "Võõrusta seanssi, kui rakendus käivitub",
+  "session.app.onlyThisPc": "Praegu pääseb sinu seansile ligi ainult see arvuti. Keegi teine ei saa liituda, kuni sa inimesi kutsud: tee kutse link või määra parool.",
+  "session.app.onNetwork": "Sinu võrgus olevad inimesed pääsevad sinu seansile ligi, aga sisse saavad nad ainult kutse lingiga, parooliga või kui sa nad ooteruumist sisse lased.",
+  "session.app.openNetwork": "Luba minu võrgus olevatel inimestel liituda",
+  "session.app.networkFailed": "Sinu seanssi ei õnnestunud sinu võrgule avada: {why}",
+  "session.app.firewall": "Kui kutsud inimesi esimest korda, võib Windows küsida, kas 3DHeat tohib sinu võrku kasutada. Vali „Luba juurdepääs“ (privaatvõrkudest piisab). 3DHeat töötab igal juhul edasi, aga sinu võrgus olevad inimesed saavad ühenduse luua ainult siis, kui sa seda lubad.",
+  "session.app.firewallAfter": "Kui sinu võrgus olevad inimesed ei saa ühendust, võib Windows 3DHeati blokeerida: luba see jaotises Windowsi turve > Tulemüür > Luba rakendus läbi tulemüüri."
 }

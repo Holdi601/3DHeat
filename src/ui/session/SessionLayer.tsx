@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { list, t, useLang } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { session } from '../../session/client';
+import { startAppHosting } from '../../session/appHosting';
 import { registerBuiltInDocs } from '../../session/docs';
 import { browserKey, eraseAll, eraseMine, isMine, useMarks } from '../../session/marks';
 import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
@@ -744,6 +745,8 @@ export function SessionLayer() {
       session.join({ url: i.server || undefined, name, hostToken: i.host });
     } else if (!i.invite) session.rejoinAfterReload();
     if (i.join || i.invite) useSessionStore.getState().setPanel(true);
+    // The desktop app hosts a session by itself: its main window joins as the host, quietly.
+    if (!i.host && !i.invite && !i.join) startAppHosting();
   }, []);
 
   useEffect(() => {
@@ -783,7 +786,8 @@ export function SessionLayer() {
   // The host keeps a copy in this browser every two minutes.
   useEffect(() => {
     if (state !== 'joined' || role !== 'host') return;
-    const id = window.setInterval(() => autosave(engine), 120_000);
+    // Only once someone else came: a host working alone (the app's own session) keeps nothing, as before.
+    const id = window.setInterval(() => useSessionStore.getState().members.length > 1 && autosave(engine), 120_000);
     return () => window.clearInterval(id);
   }, [state, role, engine]);
 

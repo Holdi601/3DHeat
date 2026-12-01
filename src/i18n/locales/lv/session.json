@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Noņemt to",
   "session.join.fp.title": "Pārbaudi sertifikātu",
   "session.join.fp.body": "Pārlūks tevi brīdināja, jo šis rīkotājs izmanto savu sertifikātu. Turpini tikai tad, ja sertifikāta SHA-256 nospiedums ir tieši šāds:",
-  "session.join.fp.how": "Kā to redzēt: noklikšķini uz brīdinājuma zīmes blakus adresei, tad uz sertifikāta. Ja tas ir citāds, aizver šo lapu un pajautā rīkotājam."
+  "session.join.fp.how": "Kā to redzēt: noklikšķini uz brīdinājuma zīmes blakus adresei, tad uz sertifikāta. Ja tas ir citāds, aizver šo lapu un pajautā rīkotājam.",
+  "session.app.ready": "Sesija ir gatava – uzaicini cilvēkus",
+  "session.app.starting": "Tava sesija sāk darboties…",
+  "session.app.start": "Sākt rīkot sesiju",
+  "session.app.rejoin": "Pievienoties savai sesijai kā saimniekam",
+  "session.app.stop": "Beigt rīkot sesiju",
+  "session.app.stopConfirm": "Beigt rīkot sesiju? Visi pametīs tavu sesiju, un neviens nevarēs pievienoties, kamēr tu to atkal nerīkosi.",
+  "session.app.stopped": "Sesijas rīkošana beigta. Tagad neviens nevar sasniegt tavu sesiju.",
+  "session.app.autostart": "Rīkot sesiju, kad lietotne startē",
+  "session.app.onlyThisPc": "Pašlaik tavu sesiju var sasniegt tikai šis dators. Neviens cits nevar pievienoties, kamēr tu neuzaicini cilvēkus: izveido uzaicinājuma saiti vai iestati paroli.",
+  "session.app.onNetwork": "Cilvēki tavā tīklā var sasniegt tavu sesiju, bet iekšā tiek tikai ar uzaicinājuma saiti, ar paroli vai tad, kad tu viņus ielaid no uzgaidāmās telpas.",
+  "session.app.openNetwork": "Ļaut pievienoties cilvēkiem manā tīklā",
+  "session.app.networkFailed": "Tavu sesiju neizdevās atvērt tavam tīklam: {why}",
+  "session.app.firewall": "Kad pirmo reizi uzaicināsi cilvēkus, Windows var pajautāt, vai 3DHeat drīkst izmantot tavu tīklu. Izvēlies “Atļaut piekļuvi” (pietiek ar privātajiem tīkliem). 3DHeat darbojas jebkurā gadījumā, bet cilvēki tavā tīklā var pieslēgties tikai tad, ja tu to atļauj.",
+  "session.app.firewallAfter": "Ja cilvēki tavā tīklā nevar pieslēgties, iespējams, Windows bloķē 3DHeat: atļauj to sadaļā Windows drošība > Ugunsmūris > Atļaut programmai darboties caur ugunsmūri."
 }

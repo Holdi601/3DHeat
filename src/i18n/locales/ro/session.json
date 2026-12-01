@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Șterge-o",
   "session.join.fp.title": "Verifică certificatul",
   "session.join.fp.body": "Browserul te-a avertizat pentru că această gazdă folosește propriul ei certificat. Mergi mai departe doar dacă amprenta SHA-256 a certificatului este exact:",
-  "session.join.fp.how": "Ca s-o vezi: dă clic pe semnul de avertisment de lângă adresă, apoi pe certificat. Dacă e diferită, închide această pagină și întreabă gazda."
+  "session.join.fp.how": "Ca s-o vezi: dă clic pe semnul de avertisment de lângă adresă, apoi pe certificat. Dacă e diferită, închide această pagină și întreabă gazda.",
+  "session.app.ready": "Sesiunea e gata – invită oameni",
+  "session.app.starting": "Sesiunea ta pornește…",
+  "session.app.start": "Pornește găzduirea",
+  "session.app.rejoin": "Intră în sesiunea ta ca gazdă",
+  "session.app.stop": "Oprește găzduirea",
+  "session.app.stopConfirm": "Oprești găzduirea? Toți ies din sesiunea ta și nimeni nu poate intra până nu pornești din nou găzduirea.",
+  "session.app.stopped": "Găzduirea s-a oprit. Acum nimeni nu poate ajunge la sesiunea ta.",
+  "session.app.autostart": "Găzduiește o sesiune când pornește aplicația",
+  "session.app.onlyThisPc": "Acum doar acest PC poate ajunge la sesiunea ta. Nimeni altcineva nu poate intra până nu inviți oameni: fă un link de invitație sau setează o parolă.",
+  "session.app.onNetwork": "Oamenii din rețeaua ta pot ajunge la sesiunea ta, dar intră doar cu un link de invitație, cu parola sau când îi lași să intre din sala de așteptare.",
+  "session.app.openNetwork": "Lasă oamenii din rețeaua mea să intre",
+  "session.app.networkFailed": "Sesiunea ta nu a putut fi deschisă pentru rețeaua ta: {why}",
+  "session.app.firewall": "Prima dată când inviți oameni, Windows te poate întreba dacă 3DHeat poate folosi rețeaua ta. Alege „Permiteți accesul” (rețelele private ajung). 3DHeat merge oricum, dar oamenii din rețeaua ta se pot conecta doar dacă permiți asta.",
+  "session.app.firewallAfter": "Dacă oamenii din rețeaua ta nu se pot conecta, poate Windows blochează 3DHeat: permite-l în Securitate Windows > Paravan de protecție > Permiteți o aplicație prin paravanul de protecție."
 }

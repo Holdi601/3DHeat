@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Ta bort den",
   "session.join.fp.title": "Kontrollera certifikatet",
   "session.join.fp.body": "Din webbläsare varnade dig eftersom den här värden använder ett eget certifikat. Fortsätt bara om certifikatets SHA-256-fingeravtryck är exakt:",
-  "session.join.fp.how": "Så ser du det: klicka på varningstecknet bredvid adressen och sedan på certifikatet. Om det är annorlunda, stäng sidan och fråga värden."
+  "session.join.fp.how": "Så ser du det: klicka på varningstecknet bredvid adressen och sedan på certifikatet. Om det är annorlunda, stäng sidan och fråga värden.",
+  "session.app.ready": "Sessionen är klar – bjud in folk",
+  "session.app.starting": "Din session startar…",
+  "session.app.start": "Börja vara värd",
+  "session.app.rejoin": "Gå med i din session som värd",
+  "session.app.stop": "Sluta vara värd",
+  "session.app.stopConfirm": "Sluta vara värd? Alla i din session lämnar den, och ingen kan gå med förrän du är värd igen.",
+  "session.app.stopped": "Du är inte längre värd. Ingen kan nå din session nu.",
+  "session.app.autostart": "Var värd för en session när appen startar",
+  "session.app.onlyThisPc": "Just nu kan bara den här datorn nå din session. Ingen annan kan gå med förrän du bjuder in folk: skapa en inbjudningslänk eller sätt ett lösenord.",
+  "session.app.onNetwork": "Folk i ditt nätverk kan nå din session, men de kommer bara in med en inbjudningslänk, med lösenordet eller när du släpper in dem från väntrummet.",
+  "session.app.openNetwork": "Låt folk i mitt nätverk gå med",
+  "session.app.networkFailed": "Din session kunde inte öppnas för ditt nätverk: {why}",
+  "session.app.firewall": "Första gången du bjuder in folk kan Windows fråga om 3DHeat får använda ditt nätverk. Välj ”Tillåt åtkomst” (privata nätverk räcker). 3DHeat fungerar i alla fall, men folk i ditt nätverk kan bara ansluta om du tillåter det.",
+  "session.app.firewallAfter": "Om folk i ditt nätverk inte kan ansluta kanske Windows blockerar 3DHeat: tillåt det under Windows-säkerhet > Brandvägg > Tillåt en app genom brandväggen."
 }

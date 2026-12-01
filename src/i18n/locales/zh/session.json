@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "删除它",
   "session.join.fp.title": "核对证书",
   "session.join.fp.body": "浏览器向你发出警告，因为这个主持人使用的是自己的证书。只有当证书的 SHA-256 指纹完全是下面这样时才继续：",
-  "session.join.fp.how": "查看方法：点地址旁边的警告标志，再点证书。如果不一样，就关闭这个页面并问问主持人。"
+  "session.join.fp.how": "查看方法：点地址旁边的警告标志，再点证书。如果不一样，就关闭这个页面并问问主持人。",
+  "session.app.ready": "会话已就绪——邀请别人吧",
+  "session.app.starting": "你的会话正在启动…",
+  "session.app.start": "开始主持",
+  "session.app.rejoin": "以主持人身份加入你的会话",
+  "session.app.stop": "停止主持",
+  "session.app.stopConfirm": "要停止主持吗？会话里的所有人都会离开，在你重新开始主持之前，谁都无法加入。",
+  "session.app.stopped": "已停止主持。现在没人能连到你的会话。",
+  "session.app.autostart": "应用启动时主持一个会话",
+  "session.app.onlyThisPc": "现在只有这台电脑能连到你的会话。在你邀请别人之前，其他人都无法加入：创建一个邀请链接，或设置一个密码。",
+  "session.app.onNetwork": "你网络里的人能连到你的会话，但只有用邀请链接、用密码，或者你从等候室放他们进来时，他们才能进入。",
+  "session.app.openNetwork": "让我网络里的人加入",
+  "session.app.networkFailed": "无法向你的网络开放会话：{why}",
+  "session.app.firewall": "你第一次邀请别人时，Windows 可能会问是否允许 3DHeat 使用你的网络。选择“允许访问”（专用网络就够了）。不管怎样 3DHeat 都能继续使用，但只有你允许了，你网络里的人才能连接。",
+  "session.app.firewallAfter": "如果你网络里的人连不上，可能是 Windows 拦截了 3DHeat：在“Windows 安全中心 > 防火墙 > 允许应用通过防火墙”中允许它。"
 }

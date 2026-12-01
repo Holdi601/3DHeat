@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Poista se",
   "session.join.fp.title": "Tarkista varmenne",
   "session.join.fp.body": "Selaimesi varoitti sinua, koska tämä isäntä käyttää omaa varmennettaan. Jatka vain, jos varmenteen SHA-256-sormenjälki on täsmälleen:",
-  "session.join.fp.how": "Näin näet sen: napsauta osoitteen vieressä olevaa varoitusmerkkiä ja sitten varmennetta. Jos se on eri, sulje tämä sivu ja kysy isännältä."
+  "session.join.fp.how": "Näin näet sen: napsauta osoitteen vieressä olevaa varoitusmerkkiä ja sitten varmennetta. Jos se on eri, sulje tämä sivu ja kysy isännältä.",
+  "session.app.ready": "Istunto valmis – kutsu ihmisiä",
+  "session.app.starting": "Istuntosi käynnistyy…",
+  "session.app.start": "Aloita isännöinti",
+  "session.app.rejoin": "Liity istuntoosi isäntänä",
+  "session.app.stop": "Lopeta isännöinti",
+  "session.app.stopConfirm": "Lopetetaanko isännöinti? Kaikki poistuvat istunnostasi, eikä kukaan voi liittyä ennen kuin aloitat isännöinnin uudelleen.",
+  "session.app.stopped": "Isännöinti lopetettu. Kukaan ei nyt tavoita istuntoasi.",
+  "session.app.autostart": "Isännöi istuntoa, kun sovellus käynnistyy",
+  "session.app.onlyThisPc": "Juuri nyt vain tämä PC tavoittaa istuntosi. Kukaan muu ei voi liittyä ennen kuin kutsut ihmisiä: tee kutsulinkki tai aseta salasana.",
+  "session.app.onNetwork": "Verkkosi ihmiset voivat tavoittaa istuntosi, mutta he pääsevät sisään vain kutsulinkillä, salasanalla tai kun päästät heidät sisään odotushuoneesta.",
+  "session.app.openNetwork": "Anna verkkoni ihmisten liittyä",
+  "session.app.networkFailed": "Istuntoasi ei voitu avata verkkoosi: {why}",
+  "session.app.firewall": "Kun kutsut ihmisiä ensimmäistä kertaa, Windows saattaa kysyä, saako 3DHeat käyttää verkkoasi. Valitse ”Salli käyttö” (yksityiset verkot riittävät). 3DHeat toimii joka tapauksessa, mutta verkkosi ihmiset voivat yhdistää vain, jos sallit sen.",
+  "session.app.firewallAfter": "Jos verkkosi ihmiset eivät saa yhteyttä, Windows saattaa estää 3DHeat-sovelluksen: salli se kohdassa Windowsin suojaus > Palomuuri > Salli sovellus palomuurin läpi."
 }

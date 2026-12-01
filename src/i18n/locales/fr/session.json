@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "La retirer",
   "session.join.fp.title": "Vérifiez le certificat",
   "session.join.fp.body": "Votre navigateur vous a averti parce que cet hôte utilise son propre certificat. Ne continuez que si l’empreinte SHA-256 du certificat est exactement :",
-  "session.join.fp.how": "Pour la voir : cliquez sur le signe d’avertissement à côté de l’adresse, puis sur le certificat. Si elle est différente, fermez cette page et demandez à l’hôte."
+  "session.join.fp.how": "Pour la voir : cliquez sur le signe d’avertissement à côté de l’adresse, puis sur le certificat. Si elle est différente, fermez cette page et demandez à l’hôte.",
+  "session.app.ready": "Session prête – invitez des gens",
+  "session.app.starting": "Votre session démarre…",
+  "session.app.start": "Commencer à héberger",
+  "session.app.rejoin": "Rejoindre votre session en tant qu’hôte",
+  "session.app.stop": "Arrêter d’héberger",
+  "session.app.stopConfirm": "Arrêter d’héberger ? Tout le monde quitte votre session, et personne ne peut la rejoindre tant que vous n’hébergez pas à nouveau.",
+  "session.app.stopped": "Hébergement arrêté. Personne ne peut plus atteindre votre session.",
+  "session.app.autostart": "Héberger une session au démarrage de l’app",
+  "session.app.onlyThisPc": "Pour l’instant, seul ce PC peut atteindre votre session. Personne d’autre ne peut la rejoindre tant que vous n’invitez pas de gens : créez un lien d’invitation ou définissez un mot de passe.",
+  "session.app.onNetwork": "Les gens de votre réseau peuvent atteindre votre session, mais ils n’entrent qu’avec un lien d’invitation, avec le mot de passe, ou quand vous les faites entrer depuis la salle d’attente.",
+  "session.app.openNetwork": "Laisser les gens de mon réseau rejoindre",
+  "session.app.networkFailed": "Votre session n’a pas pu être ouverte à votre réseau : {why}",
+  "session.app.firewall": "La première fois que vous invitez des gens, Windows peut demander si 3DHeat a le droit d’utiliser votre réseau. Choisissez « Autoriser l’accès » (les réseaux privés suffisent). 3DHeat continue de marcher dans tous les cas, mais les gens de votre réseau ne peuvent se connecter que si vous l’autorisez.",
+  "session.app.firewallAfter": "Si les gens de votre réseau n’arrivent pas à se connecter, Windows bloque peut-être 3DHeat : autorisez-le dans Sécurité Windows > Pare-feu > Autoriser une application via le pare-feu."
 }

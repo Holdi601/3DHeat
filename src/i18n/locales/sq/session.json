@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Hiqe",
   "session.join.fp.title": "Kontrollo certifikatën",
   "session.join.fp.body": "Shfletuesi yt të paralajmëroi sepse ky pritës përdor certifikatën e vet. Vazhdo vetëm nëse gjurma SHA-256 e certifikatës është saktësisht:",
-  "session.join.fp.how": "Për ta parë: kliko shenjën e paralajmërimit pranë adresës, pastaj certifikatën. Nëse është ndryshe, mbyll këtë faqe dhe pyet pritësin."
+  "session.join.fp.how": "Për ta parë: kliko shenjën e paralajmërimit pranë adresës, pastaj certifikatën. Nëse është ndryshe, mbyll këtë faqe dhe pyet pritësin.",
+  "session.app.ready": "Seanca është gati – fto njerëz",
+  "session.app.starting": "Seanca jote po niset…",
+  "session.app.start": "Nis mikpritjen",
+  "session.app.rejoin": "Hyr në seancën tënde si mikpritës",
+  "session.app.stop": "Ndal mikpritjen",
+  "session.app.stopConfirm": "Ta ndalësh mikpritjen? Të gjithë dalin nga seanca jote dhe askush s'mund të bashkohet derisa ta nisësh sërish mikpritjen.",
+  "session.app.stopped": "Mikpritja u ndal. Tani askush s'mund ta arrijë seancën tënde.",
+  "session.app.autostart": "Nis një seancë si mikpritës kur hapet aplikacioni",
+  "session.app.onlyThisPc": "Tani vetëm ky PC mund ta arrijë seancën tënde. Askush tjetër s'mund të bashkohet derisa të ftosh njerëz: krijo një lidhje ftese ose vendos një fjalëkalim.",
+  "session.app.onNetwork": "Njerëzit në rrjetin tënd mund ta arrijnë seancën tënde, por hyjnë vetëm me një lidhje ftese, me fjalëkalimin ose kur i lë të hyjnë nga dhoma e pritjes.",
+  "session.app.openNetwork": "Lejo njerëzit në rrjetin tim të bashkohen",
+  "session.app.networkFailed": "Seanca jote nuk u hap dot për rrjetin tënd: {why}",
+  "session.app.firewall": "Kur fton njerëz për herë të parë, Windows mund të pyesë nëse 3DHeat mund ta përdorë rrjetin tënd. Zgjidh „Lejo qasjen“ (mjaftojnë rrjetet private). 3DHeat vazhdon të punojë sido që të jetë, por njerëzit në rrjetin tënd mund të lidhen vetëm nëse e lejon.",
+  "session.app.firewallAfter": "Nëse njerëzit në rrjetin tënd nuk mund të lidhen, ndoshta Windows po e bllokon 3DHeat: lejoje te Siguria e Windows > Muri mbrojtës > Lejo një aplikacion përmes murit mbrojtës."
 }

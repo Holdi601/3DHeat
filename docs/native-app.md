@@ -213,6 +213,8 @@ The app and the browser version host multiplayer sessions with one server, `3dhe
 
 Beside the window, the session uses the same core as the window: what the host loaded, the session can serve. A browser from another machine can only use files the host shared, never name a path on the host.
 
+Without any of these the app is self-contained: everything it needs starts with it, in the background, nothing to run first. The window's own loopback server (the viewer, the core's data API at `/v1`, the levels catalogue at `/__heat3d/catalog`, the Extractors panel's route with its regular look for new content, the Library's catalogue) starts before the window and listens again at the same address should it ever stop. The session the app hosts by itself ([Multiplayer](multiplayer.md#host-from-the-desktop-app)) starts a moment after the window, on this PC only until the host invites people; its network gateway runs as a locked-down process of its own, started again by the server should it end, and the server itself is started again by the app should it stop (`native/crates/app-tauri/src/hosting.rs`), each time said in the session panel.
+
 ## The Library
 
 `3dheat-app --library` opens the Library in a window of its own (the Start menu entry **3DHeat Library**); in the viewer, the Library button at the top of the side panel opens it over the view. It catalogues your replays, recordings, matches and levels, converts them with the installed converters, and opens them in 3DHeat: [The Library](library.md).

@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Pašalinti ją",
   "session.join.fp.title": "Patikrinkite sertifikatą",
   "session.join.fp.body": "Naršyklė jus įspėjo, nes šis šeimininkas naudoja savo sertifikatą. Tęskite tik tada, jei sertifikato SHA-256 kontrolinis kodas yra tiksliai toks:",
-  "session.join.fp.how": "Kaip jį pamatyti: spustelėkite įspėjimo ženklą šalia adreso, tada sertifikatą. Jei jis kitoks, uždarykite šį puslapį ir paklauskite šeimininko."
+  "session.join.fp.how": "Kaip jį pamatyti: spustelėkite įspėjimo ženklą šalia adreso, tada sertifikatą. Jei jis kitoks, uždarykite šį puslapį ir paklauskite šeimininko.",
+  "session.app.ready": "Sesija paruošta – pakviesk žmonių",
+  "session.app.starting": "Tavo sesija paleidžiama…",
+  "session.app.start": "Pradėti šeimininkauti",
+  "session.app.rejoin": "Prisijungti prie savo sesijos kaip šeimininkas",
+  "session.app.stop": "Baigti šeimininkauti",
+  "session.app.stopConfirm": "Baigti šeimininkauti? Visi išeis iš tavo sesijos, ir niekas negalės prisijungti, kol vėl nepradėsi šeimininkauti.",
+  "session.app.stopped": "Šeimininkavimas baigtas. Dabar niekas negali pasiekti tavo sesijos.",
+  "session.app.autostart": "Paleisti sesiją, kai įsijungia programa",
+  "session.app.onlyThisPc": "Dabar tavo sesiją gali pasiekti tik šis kompiuteris. Niekas kitas negali prisijungti, kol nepakviesi žmonių: sukurk kvietimo nuorodą arba nustatyk slaptažodį.",
+  "session.app.onNetwork": "Žmonės tavo tinkle gali pasiekti tavo sesiją, bet įeiti gali tik su kvietimo nuoroda, su slaptažodžiu arba kai įleidi juos iš laukimo kambario.",
+  "session.app.openNetwork": "Leisti prisijungti žmonėms iš mano tinklo",
+  "session.app.networkFailed": "Nepavyko atverti tavo sesijos tavo tinklui: {why}",
+  "session.app.firewall": "Kai pirmą kartą pakviesi žmonių, Windows gali paklausti, ar 3DHeat gali naudotis tavo tinklu. Pasirink „Leisti prieigą“ (privačių tinklų užtenka). 3DHeat veikia bet kuriuo atveju, bet žmonės tavo tinkle galės prisijungti tik tada, jei tai leisi.",
+  "session.app.firewallAfter": "Jei žmonės tavo tinkle negali prisijungti, gali būti, kad Windows blokuoja 3DHeat: leisk jį skiltyje Windows sauga > Užkarda > Leisti programai pereiti per užkardą."
 }

@@ -363,9 +363,13 @@ async function caseA() {
   const app = await startApp('appA');
   app.name = 'Hosty';
   await S(app, () => localStorage.setItem('heat3d.session.name', 'Hosty'));
+  // The app hosts a session by itself (hosting.rs): its window joins as the host with no click
+  // (as "Host": the name set above counts from the next join, so leave and join again by the panel's button).
+  check('the app hosts by itself: its window joins its session as the host', await until(app, () => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().role === 'host', null, 40_000));
+  await S(app, () => window.__heat3dSession.client.leave());
   await app.page.locator('.session-btn').click();
-  await clickText(app, 'Host a session from this PC');
-  check('the app hosts from its own panel: its window is in the session as the host', await until(app, () => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().role === 'host', null, 40_000), JSON.stringify(await ss(app).then((s) => [s.state, s.role, s.error])) + (app.log ?? '').slice(-600));
+  await app.page.getByTestId('app-host-start').click();
+  check("the app's session joined again from its panel, as the host", await until(app, () => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().role === 'host', null, 40_000), JSON.stringify(await ss(app).then((s) => [s.state, s.role, s.error])) + (app.log ?? '').slice(-600));
   await shot(app, 'host-in');
   check('the app opens no browser of its own', !/explorer|could not open the browser/.test(app.log));
   // The password and an invite link, from the app's panel.

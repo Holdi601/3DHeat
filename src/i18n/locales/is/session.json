@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Fjarlægja hana",
   "session.join.fp.title": "Athugaðu skilríkin",
   "session.join.fp.body": "Vafrinn þinn varaði þig við því þessi gestgjafi notar eigin skilríki. Haltu aðeins áfram ef SHA-256-fingrafar skilríkjanna er nákvæmlega:",
-  "session.join.fp.how": "Til að sjá það: smelltu á viðvörunarmerkið við hliðina á vistfanginu og svo á skilríkin. Ef það er annað, lokaðu þessari síðu og spurðu gestgjafann."
+  "session.join.fp.how": "Til að sjá það: smelltu á viðvörunarmerkið við hliðina á vistfanginu og svo á skilríkin. Ef það er annað, lokaðu þessari síðu og spurðu gestgjafann.",
+  "session.app.ready": "Lotan er tilbúin – bjóddu fólki",
+  "session.app.starting": "Lotan þín er að ræsast…",
+  "session.app.start": "Byrja að hýsa",
+  "session.app.rejoin": "Taka þátt í lotunni þinni sem gestgjafi",
+  "session.app.stop": "Hætta að hýsa",
+  "session.app.stopConfirm": "Hætta að hýsa? Allir í lotunni þinni fara út og enginn kemst inn fyrr en þú byrjar að hýsa aftur.",
+  "session.app.stopped": "Hýsingu hætt. Enginn nær í lotuna þína núna.",
+  "session.app.autostart": "Hýsa lotu þegar forritið ræsist",
+  "session.app.onlyThisPc": "Núna nær aðeins þessi tölva í lotuna þína. Enginn annar kemst inn fyrr en þú býður fólki: búðu til boðstengil eða settu lykilorð.",
+  "session.app.onNetwork": "Fólk á netinu þínu nær í lotuna þína, en kemst bara inn með boðstengli, með lykilorðinu eða þegar þú hleypir því inn úr biðstofunni.",
+  "session.app.openNetwork": "Leyfa fólki á netinu mínu að taka þátt",
+  "session.app.networkFailed": "Ekki tókst að opna lotuna þína fyrir netinu þínu: {why}",
+  "session.app.firewall": "Þegar þú býður fólki í fyrsta sinn gæti Windows spurt hvort 3DHeat megi nota netið þitt. Veldu „Leyfa aðgang“ (einkanet duga). 3DHeat virkar hvort sem er, en fólk á netinu þínu getur aðeins tengst ef þú leyfir það.",
+  "session.app.firewallAfter": "Ef fólk á netinu þínu nær ekki tengingu gæti Windows verið að loka á 3DHeat: leyfðu það undir Windows-öryggi > Eldveggur > Leyfa forrit í gegnum eldvegg."
 }

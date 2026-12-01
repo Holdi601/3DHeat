@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Quitarla",
   "session.join.fp.title": "Comprueba el certificado",
   "session.join.fp.body": "Tu navegador te avisó porque este anfitrión usa su propio certificado. Sigue solo si la huella SHA-256 del certificado es exactamente:",
-  "session.join.fp.how": "Para verla: haz clic en el signo de aviso junto a la dirección y luego en el certificado. Si es distinta, cierra esta página y pregunta al anfitrión."
+  "session.join.fp.how": "Para verla: haz clic en el signo de aviso junto a la dirección y luego en el certificado. Si es distinta, cierra esta página y pregunta al anfitrión.",
+  "session.app.ready": "Sesión lista – invita a gente",
+  "session.app.starting": "Tu sesión se está iniciando…",
+  "session.app.start": "Empezar a hospedar",
+  "session.app.rejoin": "Unirte a tu sesión como anfitrión",
+  "session.app.stop": "Dejar de hospedar",
+  "session.app.stopConfirm": "¿Dejar de hospedar? Todos los de tu sesión salen, y nadie puede unirse hasta que vuelvas a hospedar.",
+  "session.app.stopped": "Has dejado de hospedar. Ahora nadie puede llegar a tu sesión.",
+  "session.app.autostart": "Hospedar una sesión al iniciar la app",
+  "session.app.onlyThisPc": "Ahora mismo solo este PC puede llegar a tu sesión. Nadie más puede unirse hasta que invites a gente: crea un enlace de invitación o pon una contraseña.",
+  "session.app.onNetwork": "La gente de tu red puede llegar a tu sesión, pero solo entra con un enlace de invitación, con la contraseña o cuando la dejas entrar desde la sala de espera.",
+  "session.app.openNetwork": "Dejar que la gente de mi red se una",
+  "session.app.networkFailed": "No se pudo abrir tu sesión a tu red: {why}",
+  "session.app.firewall": "La primera vez que invites a gente, puede que Windows pregunte si 3DHeat puede usar tu red. Elige «Permitir acceso» (con redes privadas basta). 3DHeat sigue funcionando de todas formas, pero la gente de tu red solo puede conectarse si lo permites.",
+  "session.app.firewallAfter": "Si la gente de tu red no puede conectarse, puede que Windows esté bloqueando 3DHeat: permítelo en Seguridad de Windows > Firewall > Permitir una aplicación a través del firewall."
 }

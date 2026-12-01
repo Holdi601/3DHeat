@@ -371,6 +371,12 @@ impl Public {
                     return Err("the proxy needs the server on TLS (drop --plain-http)".into());
                 }
                 let up = self.upstream()?;
+                if !up.starts_with("127.") {
+                    // A proxy on another machine reaches this one's network address.
+                    if let Some(c) = self.control.get() {
+                        c.open_lan().await?;
+                    }
+                }
                 let stdin = self
                     .facts
                     .cert_file
@@ -521,6 +527,8 @@ impl Public {
             return Err("the server listens on this machine only: start it on the local network (--bind 0.0.0.0) for the router to reach it".into());
         }
         let control = self.control.get().cloned().ok_or("the server is not running yet")?;
+        // The router forwards to this machine's network address: the server listens there from now on.
+        control.open_lan().await?;
         let cfg = self.cfg.direct.clone().unwrap_or_default();
         let opened = direct::open(&cfg, self.facts.port, &self.facts.state_dir, req.lookup).await?;
         let addr = opened.address();

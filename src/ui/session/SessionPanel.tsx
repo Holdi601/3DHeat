@@ -29,6 +29,7 @@ import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
 import { fingerprintText, linkFingerprint, usePublic } from '../../session/public';
+import { inAppSession, noteNetworkAsked, setAutostart, startHosting, stopHosting, useAppHosting } from '../../session/appHosting';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -188,26 +189,18 @@ function CertificateCheck() {
 }
 
 /**
- * The desktop app: "Host a session" starts the session server inside the app
- * and this window joins it as the host, who invites people from this panel.
+ * The desktop app hosts a session by itself (session/appHosting.ts): here, out of it,
+ * its state in words, Start hosting (or join it again), and whether it starts with the app.
  */
 function HostFromApp() {
   const [busy, setBusy] = useState(false);
+  const st = useAppHosting((s) => s.status);
   const invoke = appInvoke();
   if (!invoke) return null;
   const start = async () => {
     setBusy(true);
     try {
-      const answer = await invoke('host_session');
-      const { url, token } = JSON.parse(String(answer)) as { url?: string; token?: string };
-      if (!url || !token) throw new Error(String(answer));
-      let name = '';
-      try {
-        name = localStorage.getItem('heat3d.session.name') ?? '';
-      } catch {
-        /* no name kept */
-      }
-      session.join({ url, name: name.trim() || 'Host', hostToken: token });
+      await startHosting();
       toast(t('session.host.appStarted'), 'good', 6000);
     } catch (e) {
       toast(t('session.host.appFailed', { why: String(e) }), 'bad', 8000);
@@ -215,13 +208,36 @@ function HostFromApp() {
       setBusy(false);
     }
   };
+  const phase = st?.phase ?? 'off';
   return (
-    <div className="session-host-here">
-      <button type="button" className="primary" disabled={busy} onClick={() => void start()}>
-        {t('session.host.app')}
-      </button>
+    <div className="session-host-here" data-testid="app-hosting">
+      {phase === 'starting' && <p className="session-hint">{t('session.app.starting')}</p>}
+      {phase === 'failed' && st?.error && (
+        <div className="session-error" role="alert">
+          {t('session.host.appFailed', { why: st.error })}
+        </div>
+      )}
+      {phase !== 'starting' && (
+        <button type="button" className="primary" disabled={busy} onClick={() => void start()} data-testid="app-host-start">
+          {phase === 'on' ? t('session.app.rejoin') : t('session.app.start')}
+        </button>
+      )}
       <p className="session-hint">{t('session.host.appHint')}</p>
+      {st?.note && <p className="session-hint">{st.note}</p>}
+      <AutostartSetting />
     </div>
+  );
+}
+
+/** "Host a session when the app starts" (the app keeps it, on by default). */
+function AutostartSetting() {
+  const st = useAppHosting((s) => s.status);
+  if (!appInvoke() || !st) return null;
+  return (
+    <label className="session-check">
+      <input type="checkbox" checked={st.autostart} onChange={(e) => void setAutostart(e.target.checked)} data-testid="app-host-autostart" />
+      {t('session.app.autostart')}
+    </label>
   );
 }
 
@@ -549,6 +565,7 @@ function PasswordSetting() {
             return;
           }
           session.settings({ password: pw });
+          void openToNetwork();
           setPw('');
           toast(t('session.host.passwordSet'), 'good');
         }}
@@ -578,6 +595,7 @@ function InvitePeople() {
       </button>
       {open && (
         <>
+          <ReachNote />
           <PasswordSetting />
           <Invites />
           <ServerCard />
@@ -591,21 +609,60 @@ function InvitePeople() {
   );
 }
 
-/** The server's card (`/__heat3d/server`, the host's token): its join addresses on this network; null before it is read or without one. */
-const useServerCard = create<{ card: { joins: string[]; fingerprint?: string } | null; token: string }>(() => ({ card: null, token: '' }));
+/**
+ * The server's card (`/__heat3d/server`, the host's token): its join addresses on this network, and who can
+ * reach it ("local": this PC only, until the host invites people; "network"); null before it is read or without one.
+ */
+interface Card {
+  joins: string[];
+  fingerprint?: string;
+  network: 'local' | 'network';
+  firewall?: string;
+}
+const useServerCard = create<{ card: Card | null; token: string }>(() => ({ card: null, token: '' }));
 
-function useServerCardRead(): { joins: string[]; fingerprint?: string } | null {
+function serverBase(): string {
+  return session.serverUrl() ? new URL(session.serverUrl()!, location.href).origin : location.origin;
+}
+
+/**
+ * Lets people on the network reach the session (a server that listens on this PC only until the host
+ * invites people: the app's own). Windows may ask once then; the card explains it beforehand.
+ */
+export async function openToNetwork(): Promise<void> {
+  const card = useServerCard.getState().card;
+  if (!card || card.network !== 'local') return;
+  try {
+    const res = await fetch(`${serverBase()}/__heat3d/server/network`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` } });
+    const j = (await res.json().catch(() => ({}))) as { network?: string; error?: string | null };
+    if (j.network === 'network') {
+      useServerCard.setState({ card: { ...card, network: 'network' } });
+      void noteNetworkAsked();
+    } else toast(t('session.app.networkFailed', { why: j.error ?? String(res.status) }), 'bad', 10000);
+  } catch (e) {
+    toast(t('session.app.networkFailed', { why: String(e) }), 'bad', 10000);
+  }
+}
+
+function useServerCardRead(): Card | null {
   const role = useSessionStore((s) => s.role);
   const card = useServerCard((s) => s.card);
   useEffect(() => {
     if (role !== 'host' || useServerCard.getState().token === session.hostToken()) return;
     useServerCard.setState({ token: session.hostToken() });
-    const base = session.serverUrl() ? new URL(session.serverUrl()!, location.href).origin : location.origin;
-    fetch(`${base}/__heat3d/server`, { headers: { Authorization: `Bearer ${session.hostToken()}` } })
+    fetch(`${serverBase()}/__heat3d/server`, { headers: { Authorization: `Bearer ${session.hostToken()}` } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { joins?: unknown; fingerprint?: unknown } | null) =>
+      .then((j: { joins?: unknown; fingerprint?: unknown; network?: unknown; firewall?: unknown } | null) =>
         useServerCard.setState({
-          card: j && Array.isArray(j.joins) ? { joins: j.joins.filter((x): x is string => typeof x === 'string'), ...(typeof j.fingerprint === 'string' ? { fingerprint: j.fingerprint } : {}) } : null,
+          card:
+            j && Array.isArray(j.joins)
+              ? {
+                  joins: j.joins.filter((x): x is string => typeof x === 'string'),
+                  ...(typeof j.fingerprint === 'string' ? { fingerprint: j.fingerprint } : {}),
+                  network: j.network === 'local' ? 'local' : 'network',
+                  ...(typeof j.firewall === 'string' ? { firewall: j.firewall } : {}),
+                }
+              : null,
         }),
       )
       .catch(() => undefined);
@@ -617,15 +674,41 @@ function useServerJoins(): string[] {
   return useServerCardRead()?.joins ?? [];
 }
 
-/** The server's card (the host's): the join addresses on this network to copy, and stopping the server. */
+/** Who can reach the session, in words: this PC only, or the network with a way in only. */
+function ReachNote() {
+  const card = useServerCardRead();
+  const asked = useAppHosting((s) => s.status?.networkAsked ?? false);
+  if (!card) return null;
+  const local = card.network === 'local';
+  return (
+    <div className="session-note" role="note" data-testid="session-reach" data-network={card.network}>
+      <p className="session-hint">{local ? t('session.app.onlyThisPc') : t('session.app.onNetwork')}</p>
+      {card.firewall === 'windows' && <p className="session-hint">{local && !asked ? t('session.app.firewall') : t('session.app.firewallAfter')}</p>}
+      {local && (
+        <button type="button" className="small" onClick={() => void openToNetwork()} data-testid="open-network">
+          {t('session.app.openNetwork')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The server's card (the host's): who can reach it, the join addresses on this network to copy, and stopping the server. */
 function ServerCard() {
   const role = useSessionStore((s) => s.role);
   const card = useServerCardRead();
+  const note = useAppHosting((s) => s.status?.note ?? null);
   if (role !== 'host' || !card) return null;
+  const app = inAppSession();
   const stopServer = async () => {
+    if (app) {
+      if (!(await confirmDialog(t('session.app.stopConfirm'), t('session.app.stop')))) return;
+      await stopHosting();
+      toast(t('session.app.stopped'), 'good');
+      return;
+    }
     if (!(await confirmDialog(t('session.server.stopConfirm'), t('session.server.stop')))) return;
-    const base = session.serverUrl() ? new URL(session.serverUrl()!, location.href).origin : location.origin;
-    await fetch(`${base}/__heat3d/server/stop`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` } }).catch(() => undefined);
+    await fetch(`${serverBase()}/__heat3d/server/stop`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` } }).catch(() => undefined);
     session.leave();
     toast(t('session.server.stopped'), 'good');
   };
@@ -635,6 +718,7 @@ function ServerCard() {
         <span className="session-step-n" aria-hidden="true">3</span>
         {t('session.server.lan')}
       </div>
+      {app && note && <p className="session-hint">{note}</p>}
       {card.joins.length === 0 && <p className="session-hint">{t('session.server.noLan')}</p>}
       {card.fingerprint && (
         <p className="session-hint" data-testid="server-fingerprint">
@@ -649,9 +733,10 @@ function ServerCard() {
           </button>
         </div>
       ))}
-      <button type="button" className="danger small" onClick={() => void stopServer()}>
-        {t('session.server.stop')}
+      <button type="button" className="danger small" onClick={() => void stopServer()} data-testid="server-stop">
+        {app ? t('session.app.stop') : t('session.server.stop')}
       </button>
+      {app && <AutostartSetting />}
     </div>
   );
 }
@@ -703,7 +788,7 @@ function Invites() {
           <input type="number" min={1} max={168} value={hours} onChange={(e) => setHours(Math.max(1, Math.min(168, Number(e.target.value) || 24)))} />
         </label>
       </div>
-      <button type="button" className="primary" onClick={() => session.invite(give, uses, hours * 3600_000, label)}>
+      <button type="button" className="primary" onClick={() => void openToNetwork().then(() => session.invite(give, uses, hours * 3600_000, label))} data-testid="invite-make">
         {t('session.invite.make')}
       </button>
       {link && (
@@ -1024,6 +1109,9 @@ export function SessionPanel() {
   const info = useSessionStore((s) => s.info);
   const members = useSessionStore((s) => s.members);
   const role = useSessionStore((s) => s.role);
+  const publicOn = usePublic((s) => s.status?.phase === 'on');
+  // Listening on this PC only (the app's session before the host invites): no proxy or tunnel reaches it yet.
+  const localOnly = useServerCard((s) => s.card?.network === 'local') && !publicOn;
   if (!panel) return null;
   const inside = state === 'joined' || state === 'reconnecting';
   const close = () => useSessionStore.getState().setPanel(false);
@@ -1037,7 +1125,7 @@ export function SessionPanel() {
         </button>
       </div>
       <div className="session-body">
-        {inside && info?.exposed && <div className="session-warn">{t('session.warn.exposed')}</div>}
+        {inside && info?.exposed && !localOnly && <div className="session-warn">{t('session.warn.exposed')}</div>}
         {inside && info && !info.tls && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && <div className="session-warn">{t('session.warn.noTls')}</div>}
         {state === 'off' || state === 'closed' || state === 'connecting' ? (
           <>

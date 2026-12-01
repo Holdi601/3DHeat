@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Odstrániť ho",
   "session.join.fp.title": "Skontroluj certifikát",
   "session.join.fp.body": "Prehliadač ťa varoval, lebo tento hostiteľ používa vlastný certifikát. Pokračuj, len ak je odtlačok SHA-256 certifikátu presne:",
-  "session.join.fp.how": "Ako ho nájdeš: klikni na varovnú značku vedľa adresy a potom na certifikát. Ak sa líši, zatvor túto stránku a opýtaj sa hostiteľa."
+  "session.join.fp.how": "Ako ho nájdeš: klikni na varovnú značku vedľa adresy a potom na certifikát. Ak sa líši, zatvor túto stránku a opýtaj sa hostiteľa.",
+  "session.app.ready": "Relácia je pripravená – pozvi ľudí",
+  "session.app.starting": "Tvoja relácia sa spúšťa…",
+  "session.app.start": "Začať hostiť",
+  "session.app.rejoin": "Pripojiť sa k svojej relácii ako hostiteľ",
+  "session.app.stop": "Prestať hostiť",
+  "session.app.stopConfirm": "Prestať hostiť? Všetci z tvojej relácie odídu a nikto sa nepripojí, kým znova nezačneš hostiť.",
+  "session.app.stopped": "Hostenie skončilo. Teraz sa k tvojej relácii nikto nedostane.",
+  "session.app.autostart": "Hostiť reláciu pri spustení aplikácie",
+  "session.app.onlyThisPc": "Teraz sa k tvojej relácii dostane len tento počítač. Nikto iný sa nepripojí, kým ľudí nepozveš: vytvor odkaz s pozvánkou alebo nastav heslo.",
+  "session.app.onNetwork": "Ľudia v tvojej sieti sa k tvojej relácii dostanú, ale dnu sa dostanú len s odkazom s pozvánkou, s heslom alebo keď ich pustíš z čakárne.",
+  "session.app.openNetwork": "Pustiť ľudí z mojej siete",
+  "session.app.networkFailed": "Tvoju reláciu sa nepodarilo otvoriť pre tvoju sieť: {why}",
+  "session.app.firewall": "Keď prvýkrát pozveš ľudí, Windows sa možno opýta, či 3DHeat smie používať tvoju sieť. Vyber „Povoliť prístup“ (súkromné siete stačia). 3DHeat bude fungovať tak či tak, ale ľudia v tvojej sieti sa pripoja, len ak to povolíš.",
+  "session.app.firewallAfter": "Ak sa ľudia v tvojej sieti nemôžu pripojiť, Windows možno blokuje 3DHeat: povoľ ho v Zabezpečenie systému Windows > Brána firewall > Povoliť aplikáciu cez bránu firewall."
 }

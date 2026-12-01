@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Ewechhuelen",
   "session.join.fp.title": "Zertifikat kontrolléieren",
   "session.join.fp.body": "Däi Browser huet dech gewarnt, well dësen Host säin eegenen Zertifikat benotzt. Maach nëmme weider, wann de SHA-256-Fangerofdrock vum Zertifikat genee dëse ass:",
-  "session.join.fp.how": "Esou gesäis du en: klick op d'Warnzeechen nieft der Adress, dann op den Zertifikat. Wann en anescht ass, maach dës Säit zou a fro den Host."
+  "session.join.fp.how": "Esou gesäis du en: klick op d'Warnzeechen nieft der Adress, dann op den Zertifikat. Wann en anescht ass, maach dës Säit zou a fro den Host.",
+  "session.app.ready": "Sessioun prett – invitéier Leit",
+  "session.app.starting": "Deng Sessioun start…",
+  "session.app.start": "Hosten ufänken",
+  "session.app.rejoin": "Denger Sessioun als Host bäitrieden",
+  "session.app.stop": "Hosten ophalen",
+  "session.app.stopConfirm": "Hosten ophalen? Jidderee verléisst deng Sessioun, a keen ka bäitrieden, bis du rëm hosts.",
+  "session.app.stopped": "Hosten opgehalen. Keen erreecht deng Sessioun elo.",
+  "session.app.autostart": "Eng Sessioun hosten, wann d'App start",
+  "session.app.onlyThisPc": "Am Moment erreecht just dëse PC deng Sessioun. Keen aneren ka bäitrieden, bis du Leit invitéiers: maach en Invitatiounslink oder setz e Passwuert.",
+  "session.app.onNetwork": "Leit an dengem Netzwierk erreechen deng Sessioun, mee eran kommen se just mat engem Invitatiounslink, mam Passwuert oder wann s du se aus dem Waardesall eraloss.",
+  "session.app.openNetwork": "Leit a mengem Netzwierk bäitriede loossen",
+  "session.app.networkFailed": "Deng Sessioun konnt net fir däin Netzwierk opgemaach ginn: {why}",
+  "session.app.firewall": "Wann s du fir d'éischt Leit invitéiers, freet Windows vläicht, ob 3DHeat däin Netzwierk benotzen däerf. Wiel „Zugriff zulassen“ (privat Netzwierker duergen). 3DHeat leeft esou oder esou weider, mee Leit an dengem Netzwierk kënnen sech just verbannen, wann s du et erlaabs.",
+  "session.app.firewallAfter": "Wann Leit an dengem Netzwierk sech net verbanne kënnen, blockéiert Windows vläicht 3DHeat: erlaab et ënner Windows-Sicherheit > Firewall > Zugriff von App durch Firewall zulassen."
 }

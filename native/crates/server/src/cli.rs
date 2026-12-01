@@ -43,6 +43,8 @@ OPTIONS:
     --allow-origin ORIGIN  Also accept the WebSocket from this origin (a dev server; repeatable)
     --state-dir DIR        Where the certificate and uploads are kept
     --host-token HEX       The host's token (default: a new random one each start)
+    --network-later        Listen on this machine only until the host opens the session to the
+                           network (the session panel's Invite people does); the app's own session
     --no-sandbox           Run the network gateway inside this process, not as its own
                            locked-down process (for debugging; not with --expose-internet)
     --expose-internet      EXPERT: answer addresses outside the local network (needs TLS).
@@ -177,15 +179,36 @@ pub fn order_joins(mut v: Vec<IpAddr>, outward: Option<IpAddr>) -> Vec<IpAddr> {
 /// The certificate's fingerprint once the server runs (for the card: people joining from the app compare it).
 type Fingerprint = Arc<std::sync::Mutex<Option<String>>>;
 
-fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, stop: Arc<tokio::sync::Notify>) -> axum::Router {
+/// The running server's control, once it runs (the card answers who can reach it, and opens it).
+type ControlCell = Arc<std::sync::OnceLock<Arc<heat3d_session::server::Control>>>;
+
+fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, control: ControlCell, stop: Arc<tokio::sync::Notify>) -> axum::Router {
     use axum::routing::{get, post};
+    let json = || [(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")];
+    let c2 = control.clone();
     axum::Router::new()
         .route(
             "/",
             get(move || {
                 let fp = fingerprint.lock().unwrap().clone();
-                let info = serde_json::json!({ "name": name, "joins": joins, "fingerprint": fp, "version": crate::update::current() }).to_string();
-                async move { ([(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")], info) }
+                // "local": this machine only until the host opens it (`--network-later`); "network": the local network too.
+                let network = control.get().map(|c| c.network()).unwrap_or("local");
+                let info = serde_json::json!({ "name": name, "joins": joins, "fingerprint": fp, "version": crate::update::current(), "network": network, "firewall": crate::firewall::platform() }).to_string();
+                async move { (json(), info) }
+            }),
+        )
+        .route(
+            "/network",
+            post(move || {
+                let control = c2.clone();
+                async move {
+                    let r = match control.get() {
+                        Some(c) => c.open_lan().await,
+                        None => Err("the session server is starting".into()),
+                    };
+                    let status = if r.is_ok() { axum::http::StatusCode::OK } else { axum::http::StatusCode::CONFLICT };
+                    (status, json(), serde_json::json!({ "network": control.get().map(|c| c.network()).unwrap_or("local"), "error": r.err() }).to_string())
+                }
             }),
         )
         .route(
@@ -437,6 +460,40 @@ fn web_root() -> Option<PathBuf> {
 /// answers from `core`, which the app shares with its window. `default_web` is
 /// the viewer to serve when `--web` is not given (the app's bundled one).
 pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>) {
+    match run(rest, core, default_web, None).await {
+        Ok(0) => {}
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            eprintln!("3dheat: {e}");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// The session the app hosts by itself (`serve_app`), once it runs.
+pub struct AppServer {
+    pub port: u16,
+    pub fingerprint: Option<String>,
+    pub control: Arc<heat3d_session::server::Control>,
+}
+
+/// What the app holds of the session it hosts: Stop, and word when it runs.
+pub struct AppHooks {
+    pub stop: Arc<tokio::sync::Notify>,
+    pub ready: Option<tokio::sync::oneshot::Sender<AppServer>>,
+}
+
+/// `serve` inside the app: never ends the app. Returns when the server stops
+/// (`Ok`) or, said plainly, why it could not start or ended (`Err`).
+pub async fn serve_app(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, hooks: AppHooks) -> Result<(), String> {
+    match run(rest, core, default_web, Some(hooks)).await {
+        Ok(0) => Ok(()),
+        Ok(_) => Err("the session server stopped with an error".into()),
+        Err(e) => Err(e),
+    }
+}
+
+async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, mut hooks: Option<AppHooks>) -> Result<i32, String> {
     let mut port = 7878u16;
     let mut bind: Option<IpAddr> = None;
     let mut web: Option<PathBuf> = None;
@@ -558,11 +615,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
                 open = true;
             }
             "--no-local-claim" => cfg.local_claim = false,
+            "--network-later" => cfg.network_later = true,
             // Tests only: a cheap password hash.
             "--test-cost" => cfg.session.cost = Cost::TEST,
             "-h" | "--help" => {
                 println!("{USAGE}");
-                return;
+                return Ok(0);
             }
             other => fail(&format!("unknown option `{other}`")),
         }
@@ -584,12 +642,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     cfg.bind = SocketAddr::new(ip, port);
     let web_given = web.is_some();
     cfg.web_root = web.or(default_web).or_else(web_root);
-    if let Err(e) = preflight(cfg.bind, &cfg.tls, cfg.web_root.as_deref(), web_given) {
-        eprintln!("3dheat: {e}");
-        std::process::exit(2);
+    if hooks.is_none() {
+        // The app checks its port itself (on loopback: the network's address is opened later).
+        preflight(cfg.bind, &cfg.tls, cfg.web_root.as_deref(), web_given)?;
     }
     // This machine's own settings: the proxy it trusts, how it goes public, what it may share.
-    let local = crate::public::LocalConfig::load(local_config.as_deref(), &cfg.state_dir).unwrap_or_else(|e| fail(&e));
+    let local = crate::public::LocalConfig::load(local_config.as_deref(), &cfg.state_dir)?;
     if update_check && local.update_check != Some(false) {
         // Beside the session, never in its way: a notice, or with auto-update the new version on disk.
         tokio::spawn(crate::update::serve_check(auto_update || local.auto_update == Some(true)));
@@ -633,7 +691,7 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
         fail("--no-sandbox and --expose-internet do not go together");
     }
     if !no_sandbox {
-        cfg.gateway = Some(GatewayCommand::this_program().unwrap_or_else(|e| fail(&e)));
+        cfg.gateway = Some(GatewayCommand::this_program()?);
     }
     // Going public: the host's browser asks (`/__heat3d/public`, the host's token only).
     let public = crate::public::Public::new(
@@ -655,9 +713,10 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     // The server's own card in the host's panel: the join links to copy, and Stop.
     let scheme = if matches!(cfg.tls, TlsMode::Off) { "http" } else { "https" };
     let joins = join_links(scheme, ip, port);
-    let stop = Arc::new(tokio::sync::Notify::new());
+    let stop = hooks.as_ref().map(|h| h.stop.clone()).unwrap_or_else(|| Arc::new(tokio::sync::Notify::new()));
     let fingerprint: Fingerprint = Arc::default();
-    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), stop.clone())));
+    let control_cell: ControlCell = Arc::default();
+    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), control_cell.clone(), stop.clone())));
     if cfg.web_root.is_none() {
         eprintln!("3dheat: no web build found (run `npm run build`, then pass --web dist); serving the session only");
     }
@@ -669,11 +728,12 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
              the server when the session ends.\n"
         );
     }
-    let running = match start(cfg.clone()).await {
-        Ok(r) => r,
-        Err(e) => fail(&e),
-    };
+    let running = start(cfg.clone()).await?;
+    let _ = control_cell.set(running.control());
     public.attach(running.control(), running.fingerprint.clone());
+    if let Some(tx) = hooks.as_mut().and_then(|h| h.ready.take()) {
+        let _ = tx.send(AppServer { port: running.addr.port(), fingerprint: running.fingerprint.clone(), control: running.control() });
+    }
     // What a crash left open on the router goes first (nothing is asked when the record is empty).
     public.cleanup().await;
     let host = if ip.is_unspecified() {
@@ -730,15 +790,17 @@ pub async fn serve(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathB
     if window {
         server_window(cfg.session.name.clone(), host_url.clone(), joins.first().cloned().unwrap_or_default(), stop.clone());
     }
+    let mut ended = None;
     let code = tokio::select! {
-        r = running.wait() => match r { Err(e) => { eprintln!("3dheat: {e}"); 1 } Ok(()) => 0 },
+        r = running.wait() => match r { Err(e) => { eprintln!("3dheat: {e}"); ended = Some(format!("the session server stopped: {e}")); 1 } Ok(()) => 0 },
         _ = tokio::signal::ctrl_c() => { println!("stopping"); 0 }
         _ = stop.notified() => { println!("stopped from the host's panel"); 0 }
     };
     // Nothing stays public after the server: the proxy or tunnel ends with it.
     public.shut().await;
-    if code != 0 {
-        std::process::exit(code);
+    match ended {
+        Some(e) if hooks.is_some() => Err(e),
+        _ => Ok(code),
     }
 }
 

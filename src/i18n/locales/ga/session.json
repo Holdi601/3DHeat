@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Bain í",
   "session.join.fp.title": "Seiceáil an teastas",
   "session.join.fp.body": "Thug do bhrabhsálaí rabhadh duit mar go n-úsáideann an t-óstach seo a theastas féin. Ná lean ar aghaidh ach amháin má tá méarlorg SHA-256 an teastais díreach mar seo:",
-  "session.join.fp.how": "Chun é a fheiceáil: cliceáil ar an gcomhartha rabhaidh in aice leis an seoladh, ansin ar an teastas. Má tá sé difriúil, dún an leathanach seo agus fiafraigh den óstach."
+  "session.join.fp.how": "Chun é a fheiceáil: cliceáil ar an gcomhartha rabhaidh in aice leis an seoladh, ansin ar an teastas. Má tá sé difriúil, dún an leathanach seo agus fiafraigh den óstach.",
+  "session.app.ready": "Seisiún réidh – tabhair cuireadh do dhaoine",
+  "session.app.starting": "Tá do sheisiún ag tosú…",
+  "session.app.start": "Tosaigh ag óstáil",
+  "session.app.rejoin": "Glac páirt i do sheisiún mar óstach",
+  "session.app.stop": "Stop ag óstáil",
+  "session.app.stopConfirm": "Stop ag óstáil? Fágann gach duine do sheisiún, agus ní féidir le duine ar bith páirt a ghlacadh go dtí go dtosaíonn tú ag óstáil arís.",
+  "session.app.stopped": "Stopadh an óstáil. Ní féidir le duine ar bith do sheisiún a bhaint amach anois.",
+  "session.app.autostart": "Óstáil seisiún nuair a thosaíonn an aip",
+  "session.app.onlyThisPc": "Faoi láthair, níl ach an ríomhaire seo in ann do sheisiún a bhaint amach. Ní féidir le duine ar bith eile páirt a ghlacadh go dtí go dtugann tú cuireadh do dhaoine: déan nasc cuiridh nó socraigh pasfhocal.",
+  "session.app.onNetwork": "Is féidir le daoine ar do líonra do sheisiún a bhaint amach, ach ní thagann siad isteach ach le nasc cuiridh, leis an bpasfhocal, nó nuair a ligeann tú isteach iad ón seomra feithimh.",
+  "session.app.openNetwork": "Lig do dhaoine ar mo líonra páirt a ghlacadh",
+  "session.app.networkFailed": "Níorbh fhéidir do sheisiún a oscailt do do líonra: {why}",
+  "session.app.firewall": "An chéad uair a thugann tú cuireadh do dhaoine, d'fhéadfadh Windows fiafraí an bhfuil cead ag 3DHeat do líonra a úsáid. Roghnaigh “Ceadaigh rochtain” (is leor líonraí príobháideacha). Leanann 3DHeat ar aghaidh ag obair cibé ar bith, ach ní féidir le daoine ar do líonra ceangal ach má cheadaíonn tú é.",
+  "session.app.firewallAfter": "Mura bhfuil daoine ar do líonra in ann ceangal, b'fhéidir go bhfuil Windows ag cur bac ar 3DHeat: ceadaigh é faoi Slándáil Windows > Balla dóiteáin > Ceadaigh aip tríd an mballa dóiteáin."
 }

@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Törlés",
   "session.join.fp.title": "Ellenőrizd a tanúsítványt",
   "session.join.fp.body": "A böngésződ figyelmeztetett, mert ez a házigazda saját tanúsítványt használ. Csak akkor menj tovább, ha a tanúsítvány SHA-256 ujjlenyomata pontosan ez:",
-  "session.join.fp.how": "Így látod: kattints a cím melletti figyelmeztető jelre, majd a tanúsítványra. Ha más, zárd be ezt az oldalt, és kérdezd meg a házigazdát."
+  "session.join.fp.how": "Így látod: kattints a cím melletti figyelmeztető jelre, majd a tanúsítványra. Ha más, zárd be ezt az oldalt, és kérdezd meg a házigazdát.",
+  "session.app.ready": "A munkamenet kész – hívj meg másokat",
+  "session.app.starting": "Indul a munkameneted…",
+  "session.app.start": "Indítás házigazdaként",
+  "session.app.rejoin": "Csatlakozás a munkamenetedhez házigazdaként",
+  "session.app.stop": "Munkamenet leállítása",
+  "session.app.stopConfirm": "Leállítod? Mindenki kilép a munkamenetedből, és senki sem csatlakozhat, amíg újra el nem indítod.",
+  "session.app.stopped": "Leállítva. Most senki sem éri el a munkamenetedet.",
+  "session.app.autostart": "Munkamenet indítása az alkalmazás indulásakor",
+  "session.app.onlyThisPc": "Most csak ez a gép éri el a munkamenetedet. Más nem csatlakozhat, amíg meg nem hívsz embereket: készíts meghívó linket, vagy állíts be jelszót.",
+  "session.app.onNetwork": "A hálózatodon lévők elérik a munkamenetedet, de csak meghívó linkkel, a jelszóval, vagy akkor jutnak be, ha beengeded őket a váróteremből.",
+  "session.app.openNetwork": "A hálózatomon lévők is csatlakozhatnak",
+  "session.app.networkFailed": "A munkamenetedet nem sikerült megnyitni a hálózatod felé: {why}",
+  "session.app.firewall": "Amikor először hívsz meg embereket, a Windows megkérdezheti, hogy a 3DHeat használhatja-e a hálózatodat. Válaszd a „Hozzáférés engedélyezése” gombot (a magánhálózatok elegendők). A 3DHeat így is, úgy is működik, de a hálózatodon lévők csak akkor tudnak csatlakozni, ha engedélyezed.",
+  "session.app.firewallAfter": "Ha a hálózatodon lévők nem tudnak csatlakozni, lehet, hogy a Windows blokkolja a 3DHeatet. Engedélyezd itt: Windows biztonság > Tűzfal > Alkalmazás engedélyezése a tűzfalon keresztül."
 }

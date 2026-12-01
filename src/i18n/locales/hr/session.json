@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Ukloni ga",
   "session.join.fp.title": "Provjeri certifikat",
   "session.join.fp.body": "Preglednik te je upozorio jer ovaj domaćin koristi vlastiti certifikat. Nastavi samo ako je SHA-256 otisak certifikata točno:",
-  "session.join.fp.how": "Da ga vidiš: klikni na znak upozorenja pokraj adrese, zatim na certifikat. Ako je drukčiji, zatvori ovu stranicu i pitaj domaćina."
+  "session.join.fp.how": "Da ga vidiš: klikni na znak upozorenja pokraj adrese, zatim na certifikat. Ako je drukčiji, zatvori ovu stranicu i pitaj domaćina.",
+  "session.app.ready": "Sesija je spremna – pozovi ljude",
+  "session.app.starting": "Tvoja sesija se pokreće…",
+  "session.app.start": "Počni biti domaćin",
+  "session.app.rejoin": "Pridruži se svojoj sesiji kao domaćin",
+  "session.app.stop": "Prestani biti domaćin",
+  "session.app.stopConfirm": "Prestati biti domaćin? Svi napuštaju tvoju sesiju i nitko se ne može pridružiti dok ponovno ne postaneš domaćin.",
+  "session.app.stopped": "Više nisi domaćin. Sada nitko ne može doći do tvoje sesije.",
+  "session.app.autostart": "Budi domaćin sesije kad se aplikacija pokrene",
+  "session.app.onlyThisPc": "Trenutno samo ovo računalo može doći do tvoje sesije. Nitko drugi se ne može pridružiti dok ne pozoveš ljude: napravi poveznicu za poziv ili postavi lozinku.",
+  "session.app.onNetwork": "Ljudi u tvojoj mreži mogu doći do tvoje sesije, ali ulaze samo s poveznicom za poziv, s lozinkom ili kad ih pustiš iz čekaonice.",
+  "session.app.openNetwork": "Pusti ljude iz moje mreže da se pridruže",
+  "session.app.networkFailed": "Tvoju sesiju nije bilo moguće otvoriti za tvoju mrežu: {why}",
+  "session.app.firewall": "Kad prvi put pozoveš ljude, Windows te možda pita smije li 3DHeat koristiti tvoju mrežu. Odaberi „Dopusti pristup” (privatne mreže su dovoljne). 3DHeat radi u svakom slučaju, ali ljudi u tvojoj mreži mogu se spojiti samo ako to dopustiš.",
+  "session.app.firewallAfter": "Ako se ljudi u tvojoj mreži ne mogu spojiti, Windows možda blokira 3DHeat: dopusti ga u Sigurnost sustava Windows > Vatrozid > Dopusti aplikaciju kroz vatrozid."
 }

@@ -167,9 +167,20 @@ pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: 
         app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     }
     let svc = app.into_make_service_with_connect_info::<SocketAddr>();
+    // Kept running: should it ever stop, it listens again at the same address (the window's origin).
     tokio::spawn(async move {
-        if let Err(e) = axum::serve(listener, svc).await {
-            eprintln!("3DHeat: the window's server stopped: {e}");
+        let mut listener = listener;
+        loop {
+            match axum::serve(listener, svc.clone()).await {
+                Ok(()) => return,
+                Err(e) => eprintln!("3DHeat: the window's server stopped ({e}); starting it again"),
+            }
+            listener = loop {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                if let Ok(l) = tokio::net::TcpListener::bind(addr).await {
+                    break l;
+                }
+            };
         }
     });
     Ok(addr)

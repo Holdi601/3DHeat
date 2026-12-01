@@ -70,6 +70,10 @@ fn main() {
                 "pick_folder",
                 "open_viewer",
                 "host_session",
+                "host_status",
+                "host_wait",
+                "host_stop",
+                "host_settings",
                 "session_bridge",
             ])),
     )

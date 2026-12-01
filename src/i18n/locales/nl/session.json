@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Weghalen",
   "session.join.fp.title": "Controleer het certificaat",
   "session.join.fp.body": "Je browser waarschuwde je omdat deze host een eigen certificaat gebruikt. Ga alleen verder als de SHA-256-vingerafdruk van het certificaat precies dit is:",
-  "session.join.fp.how": "Zo zie je hem: klik op het waarschuwingsteken naast het adres en dan op het certificaat. Is hij anders, sluit dan deze pagina en vraag het de host."
+  "session.join.fp.how": "Zo zie je hem: klik op het waarschuwingsteken naast het adres en dan op het certificaat. Is hij anders, sluit dan deze pagina en vraag het de host.",
+  "session.app.ready": "Sessie klaar – nodig mensen uit",
+  "session.app.starting": "Je sessie start…",
+  "session.app.start": "Begin met hosten",
+  "session.app.rejoin": "Doe als host mee aan je sessie",
+  "session.app.stop": "Stop met hosten",
+  "session.app.stopConfirm": "Stoppen met hosten? Iedereen in je sessie gaat eruit, en niemand kan meedoen tot je weer gaat hosten.",
+  "session.app.stopped": "Hosten gestopt. Niemand kan je sessie nu bereiken.",
+  "session.app.autostart": "Host een sessie als de app start",
+  "session.app.onlyThisPc": "Op dit moment kan alleen deze pc je sessie bereiken. Niemand anders kan meedoen tot je mensen uitnodigt: maak een uitnodigingslink of stel een wachtwoord in.",
+  "session.app.onNetwork": "Mensen in je netwerk kunnen je sessie bereiken, maar ze komen er alleen in met een uitnodigingslink, met het wachtwoord of als jij ze binnenlaat vanuit de wachtruimte.",
+  "session.app.openNetwork": "Laat mensen in mijn netwerk meedoen",
+  "session.app.networkFailed": "Je sessie kon niet voor je netwerk worden geopend: {why}",
+  "session.app.firewall": "Als je voor het eerst mensen uitnodigt, vraagt Windows misschien of 3DHeat je netwerk mag gebruiken. Kies ‘Toegang toestaan’ (privénetwerken zijn genoeg). 3DHeat blijft hoe dan ook werken, maar mensen in je netwerk kunnen alleen verbinden als je het toestaat.",
+  "session.app.firewallAfter": "Als mensen in je netwerk geen verbinding krijgen, blokkeert Windows misschien 3DHeat: sta het toe onder Windows-beveiliging > Firewall > Een app toestaan via firewall."
 }

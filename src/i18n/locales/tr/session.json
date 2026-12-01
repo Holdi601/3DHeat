@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Kaldır",
   "session.join.fp.title": "Sertifikayı kontrol edin",
   "session.join.fp.body": "Tarayıcınız sizi uyardı, çünkü bu ev sahibi kendi sertifikasını kullanıyor. Yalnızca sertifikanın SHA-256 parmak izi tam olarak şuysa devam edin:",
-  "session.join.fp.how": "Görmek için: adresin yanındaki uyarı işaretine, sonra sertifikaya tıklayın. Farklıysa bu sayfayı kapatın ve ev sahibine sorun."
+  "session.join.fp.how": "Görmek için: adresin yanındaki uyarı işaretine, sonra sertifikaya tıklayın. Farklıysa bu sayfayı kapatın ve ev sahibine sorun.",
+  "session.app.ready": "Oturum hazır – insanları davet et",
+  "session.app.starting": "Oturumun başlıyor…",
+  "session.app.start": "Ev sahipliği yapmaya başla",
+  "session.app.rejoin": "Oturumuna ev sahibi olarak katıl",
+  "session.app.stop": "Ev sahipliğini bırak",
+  "session.app.stopConfirm": "Ev sahipliğini bırakmak mı istiyorsun? Oturumundaki herkes ayrılır ve sen yeniden ev sahipliği yapana kadar kimse katılamaz.",
+  "session.app.stopped": "Ev sahipliği durdu. Artık kimse oturumuna ulaşamaz.",
+  "session.app.autostart": "Uygulama açılınca oturuma ev sahipliği yap",
+  "session.app.onlyThisPc": "Şu anda oturumuna yalnızca bu bilgisayar ulaşabiliyor. Sen insanları davet edene kadar başka kimse katılamaz: bir davet bağlantısı oluştur ya da şifre koy.",
+  "session.app.onNetwork": "Ağındaki kişiler oturumuna ulaşabilir, ama içeri yalnızca bir davet bağlantısıyla, şifreyle ya da sen onları bekleme odasından içeri aldığında girebilir.",
+  "session.app.openNetwork": "Ağımdaki kişiler katılabilsin",
+  "session.app.networkFailed": "Oturumun ağına açılamadı: {why}",
+  "session.app.firewall": "İnsanları ilk kez davet ettiğinde Windows, 3DHeat'in ağını kullanıp kullanamayacağını sorabilir. “Erişime izin ver” seçeneğini seç (özel ağlar yeterli). 3DHeat her durumda çalışmaya devam eder, ama ağındaki kişiler ancak sen izin verirsen bağlanabilir.",
+  "session.app.firewallAfter": "Ağındaki kişiler bağlanamıyorsa Windows 3DHeat'i engelliyor olabilir: Windows Güvenliği > Güvenlik duvarı > Bir uygulamaya güvenlik duvarı üzerinden izin ver bölümünden izin ver."
 }

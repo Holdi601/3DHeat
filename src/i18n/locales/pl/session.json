@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Usuń ją",
   "session.join.fp.title": "Sprawdź certyfikat",
   "session.join.fp.body": "Przeglądarka cię ostrzegła, bo ten gospodarz używa własnego certyfikatu. Kontynuuj tylko, jeśli odcisk SHA-256 certyfikatu to dokładnie:",
-  "session.join.fp.how": "Żeby go zobaczyć: kliknij znak ostrzeżenia obok adresu, a potem certyfikat. Jeśli jest inny, zamknij tę stronę i zapytaj gospodarza."
+  "session.join.fp.how": "Żeby go zobaczyć: kliknij znak ostrzeżenia obok adresu, a potem certyfikat. Jeśli jest inny, zamknij tę stronę i zapytaj gospodarza.",
+  "session.app.ready": "Sesja gotowa – zaproś ludzi",
+  "session.app.starting": "Twoja sesja się uruchamia…",
+  "session.app.start": "Zacznij hostować",
+  "session.app.rejoin": "Dołącz do swojej sesji jako gospodarz",
+  "session.app.stop": "Przestań hostować",
+  "session.app.stopConfirm": "Przestać hostować? Wszyscy opuszczą twoją sesję i nikt nie dołączy, dopóki znowu nie zaczniesz hostować.",
+  "session.app.stopped": "Hostowanie zatrzymane. Nikt teraz nie dotrze do twojej sesji.",
+  "session.app.autostart": "Hostuj sesję, gdy aplikacja się uruchamia",
+  "session.app.onlyThisPc": "Teraz tylko ten komputer może dotrzeć do twojej sesji. Nikt inny nie dołączy, dopóki nie zaprosisz ludzi: utwórz link z zaproszeniem albo ustaw hasło.",
+  "session.app.onNetwork": "Ludzie w twojej sieci mogą dotrzeć do twojej sesji, ale wejdą tylko z linkiem z zaproszeniem, z hasłem albo gdy wpuścisz ich z poczekalni.",
+  "session.app.openNetwork": "Pozwól ludziom z mojej sieci dołączyć",
+  "session.app.networkFailed": "Nie udało się otworzyć twojej sesji dla twojej sieci: {why}",
+  "session.app.firewall": "Gdy pierwszy raz zaprosisz ludzi, Windows może zapytać, czy 3DHeat może używać twojej sieci. Wybierz „Zezwalaj na dostęp” (sieci prywatne wystarczą). 3DHeat działa tak czy inaczej, ale ludzie w twojej sieci połączą się tylko, jeśli na to pozwolisz.",
+  "session.app.firewallAfter": "Jeśli ludzie w twojej sieci nie mogą się połączyć, Windows może blokować 3DHeat: zezwól mu w Zabezpieczenia Windows > Zapora > Zezwalaj aplikacji na dostęp przez zaporę."
 }

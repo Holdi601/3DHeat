@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "刪除它",
   "session.join.fp.title": "核對憑證",
   "session.join.fp.body": "瀏覽器向你發出警告，因為這個主持人使用的是自己的憑證。只有當憑證的 SHA-256 指紋完全是下面這樣時才繼續：",
-  "session.join.fp.how": "查看方法：點位址旁邊的警告標誌，再點憑證。如果不一樣，就關閉這個頁面並問問主持人。"
+  "session.join.fp.how": "查看方法：點位址旁邊的警告標誌，再點憑證。如果不一樣，就關閉這個頁面並問問主持人。",
+  "session.app.ready": "工作階段已就緒——邀請別人吧",
+  "session.app.starting": "你的工作階段正在啟動…",
+  "session.app.start": "開始主持",
+  "session.app.rejoin": "以主持人身分加入你的工作階段",
+  "session.app.stop": "停止主持",
+  "session.app.stopConfirm": "要停止主持嗎？工作階段裡的所有人都會離開，在你重新開始主持之前，誰都無法加入。",
+  "session.app.stopped": "已停止主持。現在沒人能連到你的工作階段。",
+  "session.app.autostart": "應用程式啟動時主持一個工作階段",
+  "session.app.onlyThisPc": "現在只有這台電腦能連到你的工作階段。在你邀請別人之前，其他人都無法加入：建立一個邀請連結，或設定一個密碼。",
+  "session.app.onNetwork": "你網路裡的人能連到你的工作階段，但只有用邀請連結、用密碼，或者你從等候室讓他們進來時，他們才能進入。",
+  "session.app.openNetwork": "讓我網路裡的人加入",
+  "session.app.networkFailed": "無法向你的網路開放工作階段：{why}",
+  "session.app.firewall": "你第一次邀請別人時，Windows 可能會問是否允許 3DHeat 使用你的網路。選擇「允許存取」（私人網路就夠了）。不管怎樣 3DHeat 都能繼續使用，但只有你允許了，你網路裡的人才能連線。",
+  "session.app.firewallAfter": "如果你網路裡的人連不上，可能是 Windows 封鎖了 3DHeat：在「Windows 安全性 > 防火牆 > 允許應用程式通過防火牆」中允許它。"
 }

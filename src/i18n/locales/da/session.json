@@ -361,5 +361,19 @@
   "session.public.direct.firewall.remove": "Fjern den",
   "session.join.fp.title": "Tjek certifikatet",
   "session.join.fp.body": "Din browser advarede dig, fordi denne vært bruger sit eget certifikat. Fortsæt kun, hvis certifikatets SHA-256-fingeraftryk er præcis:",
-  "session.join.fp.how": "Sådan ser du det: klik på advarselstegnet ved siden af adressen og derefter på certifikatet. Hvis det er anderledes, så luk denne side og spørg værten."
+  "session.join.fp.how": "Sådan ser du det: klik på advarselstegnet ved siden af adressen og derefter på certifikatet. Hvis det er anderledes, så luk denne side og spørg værten.",
+  "session.app.ready": "Session klar – inviter folk",
+  "session.app.starting": "Din session starter…",
+  "session.app.start": "Start som vært",
+  "session.app.rejoin": "Deltag i din session som vært",
+  "session.app.stop": "Stop som vært",
+  "session.app.stopConfirm": "Stop som vært? Alle i din session forlader den, og ingen kan deltage, før du er vært igen.",
+  "session.app.stopped": "Du er ikke længere vært. Ingen kan nå din session nu.",
+  "session.app.autostart": "Vær vært for en session, når appen starter",
+  "session.app.onlyThisPc": "Lige nu kan kun denne pc nå din session. Ingen andre kan deltage, før du inviterer folk: lav et invitationslink, eller sæt en adgangskode.",
+  "session.app.onNetwork": "Folk på dit netværk kan nå din session, men de kommer kun ind med et invitationslink, med adgangskoden, eller når du lukker dem ind fra venterummet.",
+  "session.app.openNetwork": "Lad folk på mit netværk deltage",
+  "session.app.networkFailed": "Din session kunne ikke åbnes for dit netværk: {why}",
+  "session.app.firewall": "Første gang du inviterer folk, spørger Windows måske, om 3DHeat må bruge dit netværk. Vælg »Tillad adgang« (private netværk er nok). 3DHeat virker uanset hvad, men folk på dit netværk kan kun oprette forbindelse, hvis du tillader det.",
+  "session.app.firewallAfter": "Hvis folk på dit netværk ikke kan oprette forbindelse, blokerer Windows måske 3DHeat: tillad det under Windows-sikkerhed > Firewall > Tillad en app gennem firewallen."
 }
