@@ -394,8 +394,6 @@
   "session.net.failed": "Níorbh fhéidir oscailt don idirlíon: {why}",
   "session.net.nameMissing": "Cuir isteach do sheoladh idirlín ar dtús.",
   "session.net.mapped": "Seolann do ródaire port {port} ar aghaidh chuig an ríomhaire seo ({how}). Athnuann 3DHeat é fad is atá tú i d'óstach agus baineann sé é nuair a stopann tú.",
-  "session.net.refused": "Níor oscail do ródaire an port: {why}",
-  "session.net.manual": "Seol port {port} (TCP) ar do ródaire ar aghaidh chuig {lan} de láimh. Oibríonn seoladh ar aghaidh atá ann cheana freisin.",
   "session.net.certOk": "Teastas do {name}: ní thaispeánann brabhsálaithe d'aíonna aon rabhadh.",
   "session.net.certSelf": "Tabharfaidh brabhsálaithe d'aíonna rabhadh faoin teastas (is é teastas an ríomhaire seo féin é).",
   "session.net.certFailed": "Níl aon teastas iontaofa: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Tástáil: {why}",
   "session.net.portMoved": "Tá do sheisiún ag rith ar phort {port}, ní 7878, mar go bhfuil clár eile ag úsáid 7878. Ní shroicheann seoladh ar aghaidh a rinne tú de láimh chuig 7878 é (osclaíonn UPnP an port ceart leis féin). Dún an clár eile agus atosaigh 3DHeat chun 7878 a úsáid.",
   "session.net.linkInternet": "Nasc cuiridh don idirlíon",
-  "session.net.linkLan": "Nasc cuiridh do do líonra"
+  "session.net.linkLan": "Nasc cuiridh do do líonra",
+  "session.net.fwd.title": "Ní cheadaíonn do ródaire comhroinnt uathoibríoch. Socraigh é seo uair amháin i do ródaire:",
+  "session.net.fwd.protocol": "Prótacal",
+  "session.net.fwd.external": "Port ón idirlíon (seachtrach)",
+  "session.net.fwd.lanIp": "An ríomhaire seo ar do líonra (IP LAN)",
+  "session.net.fwd.internal": "Port ar an ríomhaire seo (inmheánach)",
+  "session.net.fwd.tcpOnly": "TCP amháin: ní oibríonn físeán ach ar do líonra féin, mar sin níl UDP ag teastáil.",
+  "session.net.fwd.router": "Leathanach socruithe do ródaire:",
+  "session.net.fwd.upnp": "Nó cas air UPnP i socruithe an ródaire, ansin dún don idirlíon agus oscail arís.",
+  "session.net.fwd.why": "Cad a dúirt an ródaire",
+  "session.net.fwd.check": "Seiceáil arís",
+  "session.net.manualOk": "Seolann do ródaire port {port} ar aghaidh chuig an ríomhaire seo (socraithe de láimh). Oibríonn sé."
 }

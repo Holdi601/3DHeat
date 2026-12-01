@@ -394,8 +394,6 @@
   "session.net.failed": "Odpiranje za internet ni uspelo: {why}",
   "session.net.nameMissing": "Najprej vpiši svoj internetni naslov.",
   "session.net.mapped": "Tvoj usmerjevalnik posreduje vrata {port} na ta računalnik ({how}). 3DHeat to obnavlja, dokler gostiš, in odstrani, ko nehaš.",
-  "session.net.refused": "Tvoj usmerjevalnik ni odprl vrat: {why}",
-  "session.net.manual": "Ročno posreduj vrata {port} (TCP) na usmerjevalniku na {lan}. Deluje tudi posredovanje, ki že obstaja.",
   "session.net.certOk": "Potrdilo za {name}: brskalniki tvojih gostov ne kažejo opozorila.",
   "session.net.certSelf": "Brskalniki tvojih gostov bodo opozorili na potrdilo (je lastno potrdilo tega računalnika).",
   "session.net.certFailed": "Ni zaupanja vrednega potrdila: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Preizkus: {why}",
   "session.net.portMoved": "Tvoja seja teče na vratih {port}, ne 7878, ker vrata 7878 uporablja drug program. Ročno posredovanje na 7878 je ne doseže (UPnP sam odpre prava vrata). Zapri drugi program in znova zaženi 3DHeat, da bo uporabljal 7878.",
   "session.net.linkInternet": "Povezava za povabilo za internet",
-  "session.net.linkLan": "Povezava za povabilo za tvoje omrežje"
+  "session.net.linkLan": "Povezava za povabilo za tvoje omrežje",
+  "session.net.fwd.title": "Tvoj usmerjevalnik ne dovoli samodejnega deljenja. To enkrat nastavi v usmerjevalniku:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Vrata iz interneta (zunanja)",
+  "session.net.fwd.lanIp": "Ta računalnik v tvojem omrežju (LAN IP)",
+  "session.net.fwd.internal": "Vrata na tem računalniku (notranja)",
+  "session.net.fwd.tcpOnly": "Samo TCP: video deluje samo v tvojem omrežju, zato UDP ni potreben.",
+  "session.net.fwd.router": "Stran z nastavitvami usmerjevalnika:",
+  "session.net.fwd.upnp": "Ali vklopi UPnP v nastavitvah usmerjevalnika, nato zapri za internet in znova odpri.",
+  "session.net.fwd.why": "Kaj je odgovoril usmerjevalnik",
+  "session.net.fwd.check": "Preveri znova",
+  "session.net.manualOk": "Tvoj usmerjevalnik posreduje vrata {port} na ta računalnik (ročno nastavljeno). Deluje."
 }

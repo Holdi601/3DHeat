@@ -394,8 +394,6 @@
   "session.net.failed": "Tókst ekki að opna fyrir internetinu: {why}",
   "session.net.nameMissing": "Sláðu fyrst inn internetfangið þitt.",
   "session.net.mapped": "Beinirinn þinn áframsendir gátt {port} á þessa tölvu ({how}). 3DHeat endurnýjar það á meðan þú ert gestgjafi og fjarlægir það þegar þú hættir.",
-  "session.net.refused": "Beinirinn þinn opnaði ekki gáttina: {why}",
-  "session.net.manual": "Áframsendu gátt {port} (TCP) á beininum handvirkt á {lan}. Áframsending sem er þegar til virkar líka.",
   "session.net.certOk": "Skilríki fyrir {name}: vafrar gesta þinna sýna enga viðvörun.",
   "session.net.certSelf": "Vafrar gesta þinna munu vara við skilríkinu (það er eigið skilríki þessarar tölvu).",
   "session.net.certFailed": "Ekkert traust skilríki: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Prófun: {why}",
   "session.net.portMoved": "Lotan þín keyrir á gátt {port}, ekki 7878, því annað forrit notar 7878. Áframsending sem þú gerðir handvirkt á 7878 nær ekki til hennar (UPnP opnar réttu gáttina sjálft). Lokaðu hinu forritinu og endurræstu 3DHeat til að nota 7878.",
   "session.net.linkInternet": "Boðstengill fyrir internetið",
-  "session.net.linkLan": "Boðstengill fyrir netið þitt"
+  "session.net.linkLan": "Boðstengill fyrir netið þitt",
+  "session.net.fwd.title": "Beinirinn þinn leyfir ekki sjálfvirka deilingu. Settu þetta upp einu sinni í beininum:",
+  "session.net.fwd.protocol": "Samskiptaregla",
+  "session.net.fwd.external": "Gátt frá internetinu (ytri)",
+  "session.net.fwd.lanIp": "Þessi tölva á netinu þínu (staðarnets-IP)",
+  "session.net.fwd.internal": "Gátt á þessari tölvu (innri)",
+  "session.net.fwd.tcpOnly": "Bara TCP: myndband virkar aðeins á þínu eigin neti, svo UDP þarf ekki.",
+  "session.net.fwd.router": "Stillingasíða beinisins:",
+  "session.net.fwd.upnp": "Eða kveiktu á UPnP í stillingum beinisins, lokaðu svo fyrir internetinu og opnaðu aftur.",
+  "session.net.fwd.why": "Hvað beinirinn sagði",
+  "session.net.fwd.check": "Athuga aftur",
+  "session.net.manualOk": "Beinirinn þinn áframsendir gátt {port} á þessa tölvu (handvirkt). Það virkar."
 }

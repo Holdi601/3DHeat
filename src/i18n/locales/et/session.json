@@ -394,8 +394,6 @@
   "session.net.failed": "Internetile avamine ebaõnnestus: {why}",
   "session.net.nameMissing": "Sisesta kõigepealt oma internetiaadress.",
   "session.net.mapped": "Sinu ruuter suunab pordi {port} sellesse arvutisse ({how}). 3DHeat uuendab seda võõrustamise ajal ja eemaldab, kui lõpetad.",
-  "session.net.refused": "Sinu ruuter ei avanud porti: {why}",
-  "session.net.manual": "Suuna ruuteris port {port} (TCP) käsitsi aadressile {lan}. Juba olemasolev suunamine töötab samuti.",
   "session.net.certOk": "Sertifikaat nimele {name}: sinu külaliste brauserid ei näita hoiatust.",
   "session.net.certSelf": "Sinu külaliste brauserid hoiatavad sertifikaadi eest (see on selle arvuti oma).",
   "session.net.certFailed": "Usaldusväärset sertifikaati pole: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Sinu seanss töötab pordil {port}, mitte 7878, sest mõni teine programm kasutab porti 7878. Käsitsi pordile 7878 tehtud suunamine seda ei jõua (UPnP avab õige pordi ise). Sulge teine programm ja käivita 3DHeat uuesti, et kasutada porti 7878.",
   "session.net.linkInternet": "Kutselink internetile",
-  "session.net.linkLan": "Kutselink sinu võrgule"
+  "session.net.linkLan": "Kutselink sinu võrgule",
+  "session.net.fwd.title": "Sinu ruuter ei luba automaatset jagamist. Seadista see üks kord oma ruuteris:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port internetist (väline)",
+  "session.net.fwd.lanIp": "See arvuti sinu võrgus (LAN IP)",
+  "session.net.fwd.internal": "Port selles arvutis (sisemine)",
+  "session.net.fwd.tcpOnly": "Ainult TCP: video töötab ainult sinu oma võrgus, seega UDP-d pole vaja.",
+  "session.net.fwd.router": "Sinu ruuteri seadete leht:",
+  "session.net.fwd.upnp": "Või lülita ruuteri seadetes UPnP sisse, siis sulge internetile ja ava uuesti.",
+  "session.net.fwd.why": "Mida ruuter vastas",
+  "session.net.fwd.check": "Kontrolli uuesti",
+  "session.net.manualOk": "Sinu ruuter suunab pordi {port} sellesse arvutisse (käsitsi seadistatud). See töötab."
 }

@@ -868,6 +868,32 @@
   opacity: 0.9;
 }
 
+/* A forward to make by hand on the router: one value per row to copy; green once it works. */
+.session-fwd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.session-fwd.ok {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--good);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--good) 10%, transparent);
+  list-style: none;
+}
+
+.session-fwd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) auto;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.session-fwd-row input {
+  min-width: 0;
+}
+
 /* Buttons side by side (the internet invite: Test again, Close). */
 .session-row {
   display: flex;

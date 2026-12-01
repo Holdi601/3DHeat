@@ -28,7 +28,7 @@ import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
-import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic } from '../../session/public';
+import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
 import { inAppSession, noteNetworkAsked, setAutostart, startHosting, stopHosting, useAppHosting } from '../../session/appHosting';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
@@ -836,6 +836,58 @@ function Invites() {
   );
 }
 
+/** One value to copy (a forward by hand: port, address). */
+function CopyValue({ label, value, testId }: { label: string; value: string; testId: string }) {
+  return (
+    <div className="session-fwd-row" data-testid={testId}>
+      <span>{label}</span>
+      <input readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
+      <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(value).then(() => toast(t('session.invite.copied'), 'good'))}>
+        {t('session.invite.copy')}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The router does not forward by itself (UPnP off or refused): the forward to make once by hand,
+ * each value to copy, the router's settings page, and Check again (green once guests get through;
+ * the server remembers a working forward, so this does not come back at every start).
+ */
+function ManualForward({ d, lan, busy }: { d: NonNullable<PublicStatus['direct']>; lan: string; busy: boolean }) {
+  const cut = lan.lastIndexOf(':');
+  const ip = cut > 0 ? lan.slice(0, cut) : lan;
+  const internal = cut > 0 ? lan.slice(cut + 1) : '';
+  return (
+    <div className="session-fwd" data-testid="net-forward-card">
+      <strong>{t('session.net.fwd.title')}</strong>
+      <CopyValue label={t('session.net.fwd.protocol')} value="TCP" testId="fwd-protocol" />
+      <CopyValue label={t('session.net.fwd.external')} value={String(d.port)} testId="fwd-external" />
+      <CopyValue label={t('session.net.fwd.lanIp')} value={ip} testId="fwd-lan" />
+      {internal && <CopyValue label={t('session.net.fwd.internal')} value={internal} testId="fwd-internal" />}
+      <p className="session-hint">{t('session.net.fwd.tcpOnly')}</p>
+      {d.gateway && (
+        <p className="session-hint">
+          {t('session.net.fwd.router')}{' '}
+          <a href={`http://${d.gateway}`} target="_blank" rel="noopener noreferrer" data-testid="fwd-router">
+            http://{d.gateway}
+          </a>
+        </p>
+      )}
+      <p className="session-hint">{t('session.net.fwd.upnp')}</p>
+      {d.routerError && (
+        <details className="session-more">
+          <summary>{t('session.net.fwd.why')}</summary>
+          <p className="session-hint">{d.routerError}</p>
+        </details>
+      )}
+      <button type="button" className="primary small" disabled={busy} onClick={() => void recheckPublic()} data-testid="fwd-check">
+        {t('session.net.fwd.check')}
+      </button>
+    </div>
+  );
+}
+
 /** One invite link to copy, with what it is for when there are two. */
 function CopyLink({ link, label, testId }: { link: string; label: string | null; testId: string }) {
   return (
@@ -943,10 +995,13 @@ function InternetInvite() {
         <ul className="session-note" role="note" data-testid="net-state">
           {d.how ? (
             <li data-testid="net-mapped">{t('session.net.mapped', { port: d.port, how: d.how })}</li>
+          ) : d.manualOk ? (
+            <li className="session-fwd ok" data-testid="net-manual-ok">
+              {t('session.net.manualOk', { port: d.port })}
+            </li>
           ) : (
-            <li className="session-warn" data-testid="net-manual">
-              {d.routerError ? `${t('session.net.refused', { why: d.routerError })} ` : ''}
-              {t('session.net.manual', { port: d.port, lan: d.lan ?? direct.lan ?? '' })}
+            <li data-testid="net-manual">
+              <ManualForward d={d} lan={d.lan ?? (direct.lan ? `${direct.lan}:${direct.port}` : '')} busy={busy} />
             </li>
           )}
           {d.cert.trusted ? (

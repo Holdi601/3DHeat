@@ -394,8 +394,6 @@
   "session.net.failed": "無法向網際網路開放：{why}",
   "session.net.nameMissing": "請先輸入你的網際網路位址。",
   "session.net.mapped": "你的路由器把連接埠 {port} 轉送到這台電腦（{how}）。3DHeat 在你主持期間續期，停止時移除。",
-  "session.net.refused": "你的路由器沒有開啟連接埠：{why}",
-  "session.net.manual": "請在路由器上手動把連接埠 {port}（TCP）轉送到 {lan}。已經存在的轉送也可以。",
   "session.net.certOk": "{name} 的憑證：你的客人的瀏覽器不會顯示警告。",
   "session.net.certSelf": "你的客人的瀏覽器會對憑證發出警告（這是這台電腦自己的憑證）。",
   "session.net.certFailed": "沒有受信任的憑證：{why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "測試：{why}",
   "session.net.portMoved": "因為另一個程式占用了 7878，你的工作階段執行在連接埠 {port} 而不是 7878。你手動轉送到 7878 的設定到不了它（UPnP 會自動開啟正確的連接埠）。關閉另一個程式並重新啟動 3DHeat 即可使用 7878。",
   "session.net.linkInternet": "網際網路邀請連結",
-  "session.net.linkLan": "區域網路邀請連結"
+  "session.net.linkLan": "區域網路邀請連結",
+  "session.net.fwd.title": "你的路由器不允許自動分享。請在路由器裡設定一次：",
+  "session.net.fwd.protocol": "通訊協定",
+  "session.net.fwd.external": "來自網際網路的連接埠（外部）",
+  "session.net.fwd.lanIp": "你網路中的這台電腦（區域網路 IP）",
+  "session.net.fwd.internal": "這台電腦上的連接埠（內部）",
+  "session.net.fwd.tcpOnly": "僅 TCP：視訊只在你自己的網路裡使用，所以不需要 UDP。",
+  "session.net.fwd.router": "路由器的設定頁面：",
+  "session.net.fwd.upnp": "或者在路由器設定中開啟 UPnP，然後對網際網路關閉再重新開放。",
+  "session.net.fwd.why": "路由器的回應",
+  "session.net.fwd.check": "再次檢查",
+  "session.net.manualOk": "你的路由器把連接埠 {port} 轉送到這台電腦（手動設定）。可以使用。"
 }

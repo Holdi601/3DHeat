@@ -181,6 +181,33 @@ pub struct DirectView {
     pub router_error: Option<String>,
     /// Where a forward by hand points: this PC's LAN address and the server's port (`192.168.1.20:7878`).
     pub lan: Option<String>,
+    /// The router's own address on the LAN (its settings page), for a forward by hand.
+    pub gateway: Option<String>,
+    /// A forward made by hand reaches this server: tested now, or remembered from a test before.
+    pub manual_ok: bool,
+}
+
+/// A forward the host made by hand that was seen working (`manual-forward.json` in the state folder):
+/// the panel does not ask for it again while the router's port and this PC's address are the same.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct ManualForward {
+    port: u16,
+    lan: String,
+}
+
+fn manual_file(state_dir: &Path) -> PathBuf {
+    state_dir.join("manual-forward.json")
+}
+
+fn manual_remembered(state_dir: &Path, port: u16, lan: Option<&str>) -> bool {
+    let Some(lan) = lan else { return false };
+    std::fs::read(manual_file(state_dir)).ok().and_then(|b| serde_json::from_slice::<ManualForward>(&b).ok()).is_some_and(|m| m.port == port && m.lan == lan)
+}
+
+fn manual_remember(state_dir: &Path, port: u16, lan: &str) {
+    let m = ManualForward { port, lan: lan.to_string() };
+    let _ = std::fs::create_dir_all(state_dir);
+    let _ = std::fs::write(manual_file(state_dir), serde_json::to_vec(&m).unwrap_or_default());
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -645,10 +672,13 @@ impl Public {
             }
         }
         let cert_name = self.issued.lock().await.as_ref().and_then(|i| i.name());
-        let (port, view) = {
+        // The router's own address on the LAN (its settings page), from the adapter that reaches it.
+        let gateway = lan.and_then(|a| crate::joins::adapters().into_iter().find(|ad| ad.ips.contains(&IpAddr::V4(a)))).and_then(|ad| ad.gateway).filter(|g| !g.is_unspecified()).map(|g| g.to_string());
+        let (port, mut view) = {
             let g = self.opened.lock().await;
             let o = g.as_ref().ok_or("closed while starting")?;
-            let port = o.port_for(self.facts.port);
+            // With the host's name guests reach the router's port (forwarded by it or by hand).
+            let port = if name.is_some() { o.port } else { o.port_for(self.facts.port) };
             let view = DirectView {
                 address: Some(addr.to_string()),
                 port,
@@ -665,6 +695,8 @@ impl Public {
                 name: name.clone(),
                 router_error: router_error.clone(),
                 lan: lan.map(|a| SocketAddr::new(IpAddr::V4(a), self.facts.port).to_string()),
+                gateway,
+                manual_ok: false,
             };
             (port, view)
         };
@@ -680,6 +712,14 @@ impl Public {
             checks.push(Check { what: "router", ok: false, detail: format!("{e}. Forward port {port} on your router to {to} by hand; a forward already in place works too.") });
         }
         checks.extend(self.direct_checks(addr, port, name.as_deref().or(cert_name.as_deref())).await);
+        if router_error.is_some() {
+            // A forward by hand: remembered once it is seen working, so the panel does not ask again.
+            let works = checks.iter().any(|c| c.what == "public" && c.ok);
+            if let (true, Some(l)) = (works, view.lan.as_deref()) {
+                manual_remember(&self.facts.state_dir, port, l);
+            }
+            view.manual_ok = works || manual_remembered(&self.facts.state_dir, port, view.lan.as_deref());
+        }
         self.now.lock().await.direct = Some(view);
         self.renew_later(cfg);
         Ok((url, checks))
@@ -694,9 +734,16 @@ impl Public {
             (addr, d.port, d.name.clone().or_else(|| d.cert.subject.clone().filter(|s| s.parse::<IpAddr>().is_err())))
         };
         let fresh = self.direct_checks(addr, port, name.as_deref()).await;
+        let works = fresh.iter().any(|c| c.what == "public" && c.ok);
         let mut now = self.now.lock().await;
         now.checks.retain(|c| c.what != "public");
         now.checks.extend(fresh.into_iter().filter(|c| c.what == "public"));
+        if let Some(d) = now.direct.as_mut().filter(|d| d.router_error.is_some()) {
+            if let (true, Some(l)) = (works, d.lan.as_deref()) {
+                manual_remember(&self.facts.state_dir, port, l);
+                d.manual_ok = true;
+            }
+        }
         Ok(())
     }
 

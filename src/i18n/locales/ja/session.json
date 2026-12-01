@@ -394,8 +394,6 @@
   "session.net.failed": "インターネットに開けませんでした：{why}",
   "session.net.nameMissing": "先にインターネットアドレスを入力してください。",
   "session.net.mapped": "ルーターがポート {port} をこの PC に転送しています（{how}）。3DHeat はホスト中に更新し、やめると削除します。",
-  "session.net.refused": "ルーターがポートを開けませんでした：{why}",
-  "session.net.manual": "ルーターでポート {port}（TCP）を手動で {lan} に転送してください。すでにある転送でも動きます。",
   "session.net.certOk": "{name} の証明書：ゲストのブラウザーに警告は出ません。",
   "session.net.certSelf": "ゲストのブラウザーは証明書について警告します（この PC 自身の証明書です）。",
   "session.net.certFailed": "信頼された証明書がありません：{why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "テスト：{why}",
   "session.net.portMoved": "別のプログラムが 7878 を使っているため、セッションは 7878 ではなくポート {port} で動いています。手動で 7878 に転送してもそこには届きません（UPnP は正しいポートを自動で開きます）。7878 を使うには、もう一方のプログラムを閉じて 3DHeat を再起動してください。",
   "session.net.linkInternet": "インターネット用の招待リンク",
-  "session.net.linkLan": "ネットワーク用の招待リンク"
+  "session.net.linkLan": "ネットワーク用の招待リンク",
+  "session.net.fwd.title": "ルーターが自動共有を許可していません。ルーターで一度だけ次の設定をしてください：",
+  "session.net.fwd.protocol": "プロトコル",
+  "session.net.fwd.external": "インターネットからのポート（外部）",
+  "session.net.fwd.lanIp": "ネットワーク上のこの PC（LAN IP）",
+  "session.net.fwd.internal": "この PC のポート（内部）",
+  "session.net.fwd.tcpOnly": "TCP のみ：映像は自分のネットワーク内だけで動くので UDP は不要です。",
+  "session.net.fwd.router": "ルーターの設定ページ：",
+  "session.net.fwd.upnp": "または、ルーターの設定で UPnP をオンにしてから、インターネットに閉じてもう一度開いてください。",
+  "session.net.fwd.why": "ルーターの応答",
+  "session.net.fwd.check": "もう一度確認",
+  "session.net.manualOk": "ルーターがポート {port} をこの PC に転送しています（手動設定）。動作しています。"
 }

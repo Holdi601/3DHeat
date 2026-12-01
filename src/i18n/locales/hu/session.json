@@ -394,8 +394,6 @@
   "session.net.failed": "Nem sikerült megnyitni az internet felé: {why}",
   "session.net.nameMissing": "Először add meg az internetcímedet.",
   "session.net.mapped": "A routered a(z) {port}. portot erre a gépre irányítja ({how}). A 3DHeat megújítja, amíg házigazda vagy, és eltávolítja, amikor abbahagyod.",
-  "session.net.refused": "A routered nem nyitotta meg a portot: {why}",
-  "session.net.manual": "Irányítsd át kézzel a routeren a(z) {port}. portot (TCP) erre: {lan}. Egy már meglévő átirányítás is működik.",
   "session.net.certOk": "Tanúsítvány ehhez: {name}: a vendégeid böngészője nem figyelmeztet.",
   "session.net.certSelf": "A vendégeid böngészője figyelmeztetni fog a tanúsítványra (ez a gép saját tanúsítványa).",
   "session.net.certFailed": "Nincs megbízható tanúsítvány: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Teszt: {why}",
   "session.net.portMoved": "A munkameneted a(z) {port}. porton fut, nem a 7878-on, mert egy másik program használja a 7878-at. A kézzel 7878-ra beállított átirányítás nem éri el (az UPnP magától a jó portot nyitja meg). Zárd be a másik programot, és indítsd újra a 3DHeatet, hogy a 7878-at használja.",
   "session.net.linkInternet": "Meghívó link az internetre",
-  "session.net.linkLan": "Meghívó link a hálózatodra"
+  "session.net.linkLan": "Meghívó link a hálózatodra",
+  "session.net.fwd.title": "A routered nem engedi az automatikus megosztást. Állítsd be ezt egyszer a routeren:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port az internet felől (külső)",
+  "session.net.fwd.lanIp": "Ez a gép a hálózatodon (LAN IP)",
+  "session.net.fwd.internal": "Port ezen a gépen (belső)",
+  "session.net.fwd.tcpOnly": "Csak TCP: a videó csak a saját hálózatodon működik, ezért UDP nem kell.",
+  "session.net.fwd.router": "A router beállítási oldala:",
+  "session.net.fwd.upnp": "Vagy kapcsold be az UPnP-t a router beállításaiban, aztán zárd be az internet felé és nyisd meg újra.",
+  "session.net.fwd.why": "Mit válaszolt a router",
+  "session.net.fwd.check": "Ellenőrzés újra",
+  "session.net.manualOk": "A routered a(z) {port}. portot erre a gépre irányítja (kézzel beállítva). Működik."
 }

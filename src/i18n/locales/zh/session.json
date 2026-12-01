@@ -394,8 +394,6 @@
   "session.net.failed": "无法向互联网开放：{why}",
   "session.net.nameMissing": "请先输入你的互联网地址。",
   "session.net.mapped": "你的路由器把端口 {port} 转发到这台电脑（{how}）。3DHeat 在你主持期间续期，停止时移除。",
-  "session.net.refused": "你的路由器没有打开端口：{why}",
-  "session.net.manual": "请在路由器上手动把端口 {port}（TCP）转发到 {lan}。已经存在的转发也可以。",
   "session.net.certOk": "{name} 的证书：你的客人的浏览器不会显示警告。",
   "session.net.certSelf": "你的客人的浏览器会对证书发出警告（这是这台电脑自己的证书）。",
   "session.net.certFailed": "没有受信任的证书：{why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "测试：{why}",
   "session.net.portMoved": "因为另一个程序占用了 7878，你的会话运行在端口 {port} 而不是 7878。你手动转发到 7878 的设置到不了它（UPnP 会自动打开正确的端口）。关闭另一个程序并重启 3DHeat 即可使用 7878。",
   "session.net.linkInternet": "互联网邀请链接",
-  "session.net.linkLan": "局域网邀请链接"
+  "session.net.linkLan": "局域网邀请链接",
+  "session.net.fwd.title": "你的路由器不允许自动共享。请在路由器里设置一次：",
+  "session.net.fwd.protocol": "协议",
+  "session.net.fwd.external": "来自互联网的端口（外部）",
+  "session.net.fwd.lanIp": "你网络中的这台电脑（局域网 IP）",
+  "session.net.fwd.internal": "这台电脑上的端口（内部）",
+  "session.net.fwd.tcpOnly": "仅 TCP：视频只在你自己的网络里使用，所以不需要 UDP。",
+  "session.net.fwd.router": "路由器的设置页面：",
+  "session.net.fwd.upnp": "或者在路由器设置中打开 UPnP，然后对互联网关闭再重新开放。",
+  "session.net.fwd.why": "路由器的回答",
+  "session.net.fwd.check": "再次检查",
+  "session.net.manualOk": "你的路由器把端口 {port} 转发到这台电脑（手动设置）。它能用。"
 }

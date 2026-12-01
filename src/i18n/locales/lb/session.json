@@ -394,8 +394,6 @@
   "session.net.failed": "Konnt net fir den Internet opgemaach ginn: {why}",
   "session.net.nameMissing": "Gëff fir d'éischt deng Internetadress an.",
   "session.net.mapped": "Däi Router leet de Port {port} op dëse PC weider ({how}). 3DHeat erneiert dat, soulaang s du hosts, a läscht et, wann s du ophäls.",
-  "session.net.refused": "Däi Router huet de Port net opgemaach: {why}",
-  "session.net.manual": "Leet de Port {port} (TCP) op dengem Router vun Hand op {lan} weider. Eng Weiderleedung, déi schonn do ass, geet och.",
   "session.net.certOk": "Zertifikat fir {name}: d'Browser vun denge Gäscht weisen keng Warnung.",
   "session.net.certSelf": "D'Browser vun denge Gäscht warnen virum Zertifikat (et ass dat eegent vun dësem PC).",
   "session.net.certFailed": "Kee vertrauenswierdegt Zertifikat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Deng Sessioun leeft um Port {port}, net 7878, well en anert Programm 7878 benotzt. Eng Weiderleedung, déi s du vun Hand op 7878 gemaach hues, erreecht se net (UPnP mécht de richtege Port selwer op). Maach dat anert Programm zou a start 3DHeat nei, fir 7878 ze benotzen.",
   "session.net.linkInternet": "Invitatiounslink fir den Internet",
-  "session.net.linkLan": "Invitatiounslink fir däin Netzwierk"
+  "session.net.linkLan": "Invitatiounslink fir däin Netzwierk",
+  "session.net.fwd.title": "Däi Router erlaabt keen automatescht Deelen. Riicht dat eemol an dengem Router an:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port vum Internet (extern)",
+  "session.net.fwd.lanIp": "Dëse PC an dengem Netzwierk (LAN-IP)",
+  "session.net.fwd.internal": "Port op dësem PC (intern)",
+  "session.net.fwd.tcpOnly": "Nëmmen TCP: Video geet nëmmen an dengem eegene Netzwierk, also brauch et keen UDP.",
+  "session.net.fwd.router": "Astellungssäit vun dengem Router:",
+  "session.net.fwd.upnp": "Oder schalt UPnP an de Router-Astellungen an, dann fir den Internet zoumaachen an nees opmaachen.",
+  "session.net.fwd.why": "Wat de Router geäntwert huet",
+  "session.net.fwd.check": "Nach eng Kéier kucken",
+  "session.net.manualOk": "Däi Router leet de Port {port} op dëse PC weider (vun Hand ageriicht). Et funktionéiert."
 }

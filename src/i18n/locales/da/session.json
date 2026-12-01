@@ -394,8 +394,6 @@
   "session.net.failed": "Kunne ikke åbne for internettet: {why}",
   "session.net.nameMissing": "Skriv din internetadresse først.",
   "session.net.mapped": "Din router videresender port {port} til denne pc ({how}). 3DHeat fornyer det, mens du er vært, og fjerner det, når du stopper.",
-  "session.net.refused": "Din router åbnede ikke porten: {why}",
-  "session.net.manual": "Videresend port {port} (TCP) på din router til {lan} i hånden. En videresendelse, der allerede findes, virker også.",
   "session.net.certOk": "Certifikat for {name}: dine gæsters browsere viser ingen advarsel.",
   "session.net.certSelf": "Dine gæsters browsere vil advare om certifikatet (det er denne pc's eget).",
   "session.net.certFailed": "Intet betroet certifikat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Din session kører på port {port}, ikke 7878, fordi et andet program bruger 7878. En videresendelse, du har lavet i hånden til 7878, når den ikke (UPnP åbner selv den rigtige port). Luk det andet program og genstart 3DHeat for at bruge 7878.",
   "session.net.linkInternet": "Invitationslink til internettet",
-  "session.net.linkLan": "Invitationslink til dit netværk"
+  "session.net.linkLan": "Invitationslink til dit netværk",
+  "session.net.fwd.title": "Din router tillader ikke automatisk deling. Opsæt dette én gang i din router:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Port fra internettet (ekstern)",
+  "session.net.fwd.lanIp": "Denne pc på dit netværk (LAN-IP)",
+  "session.net.fwd.internal": "Port på denne pc (intern)",
+  "session.net.fwd.tcpOnly": "Kun TCP: video virker kun på dit eget netværk, så UDP er ikke nødvendigt.",
+  "session.net.fwd.router": "Din routers indstillingsside:",
+  "session.net.fwd.upnp": "Eller slå UPnP til i routerens indstillinger, og luk så for internettet og åbn igen.",
+  "session.net.fwd.why": "Hvad routeren svarede",
+  "session.net.fwd.check": "Tjek igen",
+  "session.net.manualOk": "Din router videresender port {port} til denne pc (sat op i hånden). Det virker."
 }

@@ -394,8 +394,6 @@
   "session.net.failed": "İnternete açılamadı: {why}",
   "session.net.nameMissing": "Önce internet adresini gir.",
   "session.net.mapped": "Yönlendiricin {port} bağlantı noktasını bu bilgisayara yönlendiriyor ({how}). 3DHeat ev sahibiyken bunu yeniler ve bıraktığında kaldırır.",
-  "session.net.refused": "Yönlendiricin bağlantı noktasını açmadı: {why}",
-  "session.net.manual": "Yönlendiricinde {port} (TCP) bağlantı noktasını elle {lan} adresine yönlendir. Zaten var olan bir yönlendirme de çalışır.",
   "session.net.certOk": "{name} için sertifika: konuklarının tarayıcıları uyarı göstermez.",
   "session.net.certSelf": "Konuklarının tarayıcıları sertifika hakkında uyaracak (bu bilgisayarın kendi sertifikası).",
   "session.net.certFailed": "Güvenilir sertifika yok: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Oturumun 7878 değil {port} bağlantı noktasında çalışıyor, çünkü 7878'i başka bir program kullanıyor. 7878'e elle yaptığın bir yönlendirme ona ulaşmaz (UPnP doğru bağlantı noktasını kendisi açar). 7878'i kullanmak için diğer programı kapat ve 3DHeat'i yeniden başlat.",
   "session.net.linkInternet": "İnternet için davet bağlantısı",
-  "session.net.linkLan": "Ağın için davet bağlantısı"
+  "session.net.linkLan": "Ağın için davet bağlantısı",
+  "session.net.fwd.title": "Yönlendiricin otomatik paylaşıma izin vermiyor. Lütfen bunu yönlendiricide bir kez ayarla:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "İnternetten gelen bağlantı noktası (dış)",
+  "session.net.fwd.lanIp": "Ağındaki bu bilgisayar (LAN IP)",
+  "session.net.fwd.internal": "Bu bilgisayardaki bağlantı noktası (iç)",
+  "session.net.fwd.tcpOnly": "Yalnızca TCP: video yalnızca kendi ağında çalışır, bu yüzden UDP gerekmez.",
+  "session.net.fwd.router": "Yönlendiricinin ayar sayfası:",
+  "session.net.fwd.upnp": "Ya da yönlendirici ayarlarında UPnP'yi aç, sonra internete kapatıp yeniden aç.",
+  "session.net.fwd.why": "Yönlendiricinin yanıtı",
+  "session.net.fwd.check": "Yeniden kontrol et",
+  "session.net.manualOk": "Yönlendiricin {port} bağlantı noktasını bu bilgisayara yönlendiriyor (elle ayarlandı). Çalışıyor."
 }

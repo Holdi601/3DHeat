@@ -394,8 +394,6 @@
   "session.net.failed": "Impossible d'ouvrir à internet : {why}",
   "session.net.nameMissing": "Saisissez d'abord votre adresse internet.",
   "session.net.mapped": "Votre routeur redirige le port {port} vers ce PC ({how}). 3DHeat le renouvelle pendant que vous hébergez et le supprime quand vous arrêtez.",
-  "session.net.refused": "Votre routeur n'a pas ouvert le port : {why}",
-  "session.net.manual": "Redirigez à la main le port {port} (TCP) de votre routeur vers {lan}. Une redirection déjà en place fonctionne aussi.",
   "session.net.certOk": "Certificat pour {name} : les navigateurs de vos invités n'affichent aucun avertissement.",
   "session.net.certSelf": "Les navigateurs de vos invités afficheront un avertissement sur le certificat (c'est celui de ce PC).",
   "session.net.certFailed": "Pas de certificat de confiance : {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test : {why}",
   "session.net.portMoved": "Votre session utilise le port {port}, pas 7878, car un autre programme utilise 7878. Une redirection faite à la main vers 7878 ne l'atteint pas (UPnP ouvre le bon port tout seul). Fermez l'autre programme et redémarrez 3DHeat pour utiliser 7878.",
   "session.net.linkInternet": "Lien d'invitation pour internet",
-  "session.net.linkLan": "Lien d'invitation pour votre réseau"
+  "session.net.linkLan": "Lien d'invitation pour votre réseau",
+  "session.net.fwd.title": "Votre routeur n'autorise pas le partage automatique. Configurez ceci une fois dans votre routeur :",
+  "session.net.fwd.protocol": "Protocole",
+  "session.net.fwd.external": "Port depuis internet (externe)",
+  "session.net.fwd.lanIp": "Ce PC sur votre réseau (IP locale)",
+  "session.net.fwd.internal": "Port sur ce PC (interne)",
+  "session.net.fwd.tcpOnly": "TCP uniquement : la vidéo ne marche que sur votre propre réseau, donc pas besoin d'UDP.",
+  "session.net.fwd.router": "Page de réglages de votre routeur :",
+  "session.net.fwd.upnp": "Ou activez UPnP dans les réglages du routeur, puis fermez à internet et rouvrez.",
+  "session.net.fwd.why": "Ce que le routeur a répondu",
+  "session.net.fwd.check": "Vérifier à nouveau",
+  "session.net.manualOk": "Votre routeur redirige le port {port} vers ce PC (réglé à la main). Ça fonctionne."
 }

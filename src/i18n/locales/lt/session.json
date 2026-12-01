@@ -394,8 +394,6 @@
   "session.net.failed": "Nepavyko atidaryti internetui: {why}",
   "session.net.nameMissing": "Pirmiausia įvesk savo interneto adresą.",
   "session.net.mapped": "Tavo maršrutizatorius peradresuoja prievadą {port} į šį kompiuterį ({how}). 3DHeat jį atnaujina, kol esi šeimininkas, ir pašalina, kai baigi.",
-  "session.net.refused": "Tavo maršrutizatorius neatidarė prievado: {why}",
-  "session.net.manual": "Rankiniu būdu peradresuok maršrutizatoriaus prievadą {port} (TCP) į {lan}. Jau esantis peradresavimas irgi tinka.",
   "session.net.certOk": "Sertifikatas vardui {name}: tavo svečių naršyklės nerodo įspėjimo.",
   "session.net.certSelf": "Tavo svečių naršyklės įspės dėl sertifikato (tai paties šio kompiuterio).",
   "session.net.certFailed": "Nėra patikimo sertifikato: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Patikra: {why}",
   "session.net.portMoved": "Tavo sesija veikia prievade {port}, ne 7878, nes kita programa naudoja 7878. Rankiniu būdu į 7878 padarytas peradresavimas jos nepasiekia (UPnP pats atidaro tinkamą prievadą). Uždaryk kitą programą ir paleisk 3DHeat iš naujo, kad būtų naudojamas 7878.",
   "session.net.linkInternet": "Kvietimo nuoroda internetui",
-  "session.net.linkLan": "Kvietimo nuoroda tavo tinklui"
+  "session.net.linkLan": "Kvietimo nuoroda tavo tinklui",
+  "session.net.fwd.title": "Tavo maršrutizatorius neleidžia automatiškai bendrinti. Vieną kartą nustatyk tai maršrutizatoriuje:",
+  "session.net.fwd.protocol": "Protokolas",
+  "session.net.fwd.external": "Prievadas iš interneto (išorinis)",
+  "session.net.fwd.lanIp": "Šis kompiuteris tavo tinkle (LAN IP)",
+  "session.net.fwd.internal": "Prievadas šiame kompiuteryje (vidinis)",
+  "session.net.fwd.tcpOnly": "Tik TCP: vaizdas veikia tik tavo tinkle, todėl UDP nereikia.",
+  "session.net.fwd.router": "Tavo maršrutizatoriaus nustatymų puslapis:",
+  "session.net.fwd.upnp": "Arba įjunk UPnP maršrutizatoriaus nustatymuose, tada uždaryk internetui ir atidaryk iš naujo.",
+  "session.net.fwd.why": "Ką atsakė maršrutizatorius",
+  "session.net.fwd.check": "Tikrinti dar kartą",
+  "session.net.manualOk": "Tavo maršrutizatorius peradresuoja prievadą {port} į šį kompiuterį (nustatyta rankiniu būdu). Veikia."
 }

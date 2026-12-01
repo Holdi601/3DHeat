@@ -477,8 +477,6 @@
   "session.net.failed": "Could not open to the internet: {why}",
   "session.net.nameMissing": "Enter your internet address first.",
   "session.net.mapped": "Your router forwards port {port} to this PC ({how}). 3DHeat renews it while you host and removes it when you stop.",
-  "session.net.refused": "Your router did not open the port: {why}",
-  "session.net.manual": "Forward port {port} (TCP) on your router to {lan} by hand. A forward that is already there works too.",
   "session.net.certOk": "Certificate for {name}: your guests' browsers show no warning.",
   "session.net.certSelf": "Your guests' browsers will warn about the certificate (it is this PC's own).",
   "session.net.certFailed": "No trusted certificate: {why}",
@@ -486,5 +484,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Your session runs on port {port}, not 7878, because another program uses 7878. A forward you made by hand to 7878 does not reach it (UPnP opens the right port by itself). Close the other program and restart 3DHeat to use 7878.",
   "session.net.linkInternet": "Invite link for the internet",
-  "session.net.linkLan": "Invite link for your network"
+  "session.net.linkLan": "Invite link for your network",
+  "session.net.fwd.title": "Your router doesn't allow automatic sharing. Please forward this once in your router:",
+  "session.net.fwd.protocol": "Protocol",
+  "session.net.fwd.external": "Port from the internet (external)",
+  "session.net.fwd.lanIp": "This PC on your network (LAN IP)",
+  "session.net.fwd.internal": "Port on this PC (internal)",
+  "session.net.fwd.tcpOnly": "TCP only: video works on your own network only, so no UDP is needed.",
+  "session.net.fwd.router": "Your router's settings page:",
+  "session.net.fwd.upnp": "Or switch on UPnP in the router's settings, then close to the internet and open again.",
+  "session.net.fwd.why": "What the router said",
+  "session.net.fwd.check": "Check again",
+  "session.net.manualOk": "Your router forwards port {port} to this PC (set by hand). It works."
 }

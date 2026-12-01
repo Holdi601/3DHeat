@@ -394,8 +394,6 @@
   "session.net.failed": "No se pudo abrir a internet: {why}",
   "session.net.nameMissing": "Escribe primero tu dirección de internet.",
   "session.net.mapped": "Tu router reenvía el puerto {port} a este PC ({how}). 3DHeat lo renueva mientras eres anfitrión y lo quita cuando paras.",
-  "session.net.refused": "Tu router no abrió el puerto: {why}",
-  "session.net.manual": "Reenvía a mano el puerto {port} (TCP) de tu router a {lan}. Un reenvío que ya exista también sirve.",
   "session.net.certOk": "Certificado para {name}: los navegadores de tus invitados no muestran ningún aviso.",
   "session.net.certSelf": "Los navegadores de tus invitados avisarán del certificado (es el propio de este PC).",
   "session.net.certFailed": "Sin certificado de confianza: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Prueba: {why}",
   "session.net.portMoved": "Tu sesión usa el puerto {port}, no el 7878, porque otro programa usa el 7878. Un reenvío hecho a mano al 7878 no llega a ella (UPnP abre el puerto correcto por sí solo). Cierra el otro programa y reinicia 3DHeat para usar el 7878.",
   "session.net.linkInternet": "Enlace de invitación para internet",
-  "session.net.linkLan": "Enlace de invitación para tu red"
+  "session.net.linkLan": "Enlace de invitación para tu red",
+  "session.net.fwd.title": "Tu router no permite compartir automáticamente. Configura esto una vez en tu router:",
+  "session.net.fwd.protocol": "Protocolo",
+  "session.net.fwd.external": "Puerto desde internet (externo)",
+  "session.net.fwd.lanIp": "Este PC en tu red (IP local)",
+  "session.net.fwd.internal": "Puerto en este PC (interno)",
+  "session.net.fwd.tcpOnly": "Solo TCP: el vídeo solo funciona en tu propia red, así que no hace falta UDP.",
+  "session.net.fwd.router": "Página de ajustes de tu router:",
+  "session.net.fwd.upnp": "O activa UPnP en los ajustes del router y luego cierra a internet y vuelve a abrir.",
+  "session.net.fwd.why": "Lo que dijo el router",
+  "session.net.fwd.check": "Comprobar de nuevo",
+  "session.net.manualOk": "Tu router reenvía el puerto {port} a este PC (configurado a mano). Funciona."
 }

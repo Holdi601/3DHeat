@@ -394,8 +394,6 @@
   "session.net.failed": "Kunde inte öppna mot internet: {why}",
   "session.net.nameMissing": "Skriv in din internetadress först.",
   "session.net.mapped": "Din router vidarebefordrar port {port} till den här datorn ({how}). 3DHeat förnyar det medan du är värd och tar bort det när du slutar.",
-  "session.net.refused": "Din router öppnade inte porten: {why}",
-  "session.net.manual": "Vidarebefordra port {port} (TCP) i din router till {lan} för hand. En vidarebefordran som redan finns fungerar också.",
   "session.net.certOk": "Certifikat för {name}: dina gästers webbläsare visar ingen varning.",
   "session.net.certSelf": "Dina gästers webbläsare kommer att varna för certifikatet (det är den här datorns eget).",
   "session.net.certFailed": "Inget betrott certifikat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Din session körs på port {port}, inte 7878, eftersom ett annat program använder 7878. En vidarebefordran du gjort för hand till 7878 når den inte (UPnP öppnar rätt port själv). Stäng det andra programmet och starta om 3DHeat för att använda 7878.",
   "session.net.linkInternet": "Inbjudningslänk för internet",
-  "session.net.linkLan": "Inbjudningslänk för ditt nätverk"
+  "session.net.linkLan": "Inbjudningslänk för ditt nätverk",
+  "session.net.fwd.title": "Din router tillåter inte automatisk delning. Ställ in detta en gång i din router:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port från internet (extern)",
+  "session.net.fwd.lanIp": "Den här datorn i ditt nätverk (LAN-IP)",
+  "session.net.fwd.internal": "Port på den här datorn (intern)",
+  "session.net.fwd.tcpOnly": "Bara TCP: video fungerar bara i ditt eget nätverk, så UDP behövs inte.",
+  "session.net.fwd.router": "Din routers inställningssida:",
+  "session.net.fwd.upnp": "Eller slå på UPnP i routerns inställningar, stäng sedan mot internet och öppna igen.",
+  "session.net.fwd.why": "Vad routern svarade",
+  "session.net.fwd.check": "Kontrollera igen",
+  "session.net.manualOk": "Din router vidarebefordrar port {port} till den här datorn (inställt för hand). Det fungerar."
 }

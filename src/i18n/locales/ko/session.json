@@ -394,8 +394,6 @@
   "session.net.failed": "인터넷에 열 수 없습니다: {why}",
   "session.net.nameMissing": "먼저 인터넷 주소를 입력하세요.",
   "session.net.mapped": "라우터가 포트 {port}을(를) 이 PC로 전달합니다 ({how}). 3DHeat는 호스트하는 동안 갱신하고 그만두면 제거합니다.",
-  "session.net.refused": "라우터가 포트를 열지 않았습니다: {why}",
-  "session.net.manual": "라우터에서 포트 {port}(TCP)을(를) {lan}(으)로 직접 전달하세요. 이미 있는 전달 설정도 됩니다.",
   "session.net.certOk": "{name}의 인증서: 손님의 브라우저에 경고가 나오지 않습니다.",
   "session.net.certSelf": "손님의 브라우저가 인증서에 대해 경고합니다 (이 PC 자체의 인증서입니다).",
   "session.net.certFailed": "신뢰할 수 있는 인증서가 없습니다: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "테스트: {why}",
   "session.net.portMoved": "다른 프로그램이 7878을 쓰고 있어서 세션이 7878이 아닌 포트 {port}에서 실행 중입니다. 7878로 직접 만든 전달은 여기에 닿지 않습니다(UPnP는 올바른 포트를 알아서 엽니다). 7878을 쓰려면 다른 프로그램을 닫고 3DHeat를 다시 시작하세요.",
   "session.net.linkInternet": "인터넷용 초대 링크",
-  "session.net.linkLan": "네트워크용 초대 링크"
+  "session.net.linkLan": "네트워크용 초대 링크",
+  "session.net.fwd.title": "라우터가 자동 공유를 허용하지 않습니다. 라우터에서 한 번만 다음을 설정하세요:",
+  "session.net.fwd.protocol": "프로토콜",
+  "session.net.fwd.external": "인터넷에서 오는 포트 (외부)",
+  "session.net.fwd.lanIp": "네트워크의 이 PC (LAN IP)",
+  "session.net.fwd.internal": "이 PC의 포트 (내부)",
+  "session.net.fwd.tcpOnly": "TCP만: 영상은 내 네트워크에서만 되므로 UDP는 필요 없습니다.",
+  "session.net.fwd.router": "라우터 설정 페이지:",
+  "session.net.fwd.upnp": "또는 라우터 설정에서 UPnP를 켠 뒤 인터넷에 닫고 다시 여세요.",
+  "session.net.fwd.why": "라우터의 응답",
+  "session.net.fwd.check": "다시 확인",
+  "session.net.manualOk": "라우터가 포트 {port}을(를) 이 PC로 전달합니다 (직접 설정). 작동합니다."
 }

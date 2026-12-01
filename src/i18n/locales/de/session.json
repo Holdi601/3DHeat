@@ -394,8 +394,6 @@
   "session.net.failed": "Konnte nicht fürs Internet geöffnet werden: {why}",
   "session.net.nameMissing": "Gib zuerst deine Internetadresse ein.",
   "session.net.mapped": "Dein Router leitet Port {port} an diesen PC weiter ({how}). 3DHeat erneuert das, solange du hostest, und entfernt es, wenn du aufhörst.",
-  "session.net.refused": "Dein Router hat den Port nicht geöffnet: {why}",
-  "session.net.manual": "Leite Port {port} (TCP) an deinem Router von Hand an {lan} weiter. Eine Weiterleitung, die schon da ist, geht auch.",
   "session.net.certOk": "Zertifikat für {name}: Die Browser deiner Gäste zeigen keine Warnung.",
   "session.net.certSelf": "Die Browser deiner Gäste warnen vor dem Zertifikat (es ist das eigene dieses PCs).",
   "session.net.certFailed": "Kein vertrauenswürdiges Zertifikat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Deine Session läuft auf Port {port}, nicht 7878, weil ein anderes Programm 7878 nutzt. Eine Weiterleitung, die du von Hand auf 7878 gemacht hast, erreicht sie nicht (UPnP öffnet den richtigen Port selbst). Schließe das andere Programm und starte 3DHeat neu, um 7878 zu nutzen.",
   "session.net.linkInternet": "Einladungslink fürs Internet",
-  "session.net.linkLan": "Einladungslink für dein Netzwerk"
+  "session.net.linkLan": "Einladungslink für dein Netzwerk",
+  "session.net.fwd.title": "Dein Router erlaubt kein automatisches Freigeben. Bitte richte das einmal in deinem Router ein:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port aus dem Internet (extern)",
+  "session.net.fwd.lanIp": "Dieser PC in deinem Netzwerk (LAN-IP)",
+  "session.net.fwd.internal": "Port auf diesem PC (intern)",
+  "session.net.fwd.tcpOnly": "Nur TCP: Video geht nur in deinem eigenen Netzwerk, also braucht es kein UDP.",
+  "session.net.fwd.router": "Einstellungsseite deines Routers:",
+  "session.net.fwd.upnp": "Oder schalte UPnP in den Router-Einstellungen ein, dann fürs Internet schließen und wieder öffnen.",
+  "session.net.fwd.why": "Was der Router gesagt hat",
+  "session.net.fwd.check": "Nochmal prüfen",
+  "session.net.manualOk": "Dein Router leitet Port {port} an diesen PC weiter (von Hand eingerichtet). Es funktioniert."
 }

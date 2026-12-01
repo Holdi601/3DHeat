@@ -394,8 +394,6 @@
   "session.net.failed": "Internetiin avaaminen ei onnistunut: {why}",
   "session.net.nameMissing": "Kirjoita ensin internetosoitteesi.",
   "session.net.mapped": "Reitittimesi ohjaa portin {port} tähän PC:hen ({how}). 3DHeat uusii sen isännöinnin ajan ja poistaa sen, kun lopetat.",
-  "session.net.refused": "Reititin ei avannut porttia: {why}",
-  "session.net.manual": "Ohjaa reitittimen portti {port} (TCP) käsin osoitteeseen {lan}. Jo olemassa oleva ohjaus toimii myös.",
   "session.net.certOk": "Varmenne nimelle {name}: vieraidesi selaimet eivät näytä varoitusta.",
   "session.net.certSelf": "Vieraidesi selaimet varoittavat varmenteesta (se on tämän PC:n oma).",
   "session.net.certFailed": "Ei luotettua varmennetta: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Testi: {why}",
   "session.net.portMoved": "Istuntosi toimii portissa {port}, ei 7878, koska toinen ohjelma käyttää porttia 7878. Käsin porttiin 7878 tehty ohjaus ei tavoita sitä (UPnP avaa oikean portin itse). Sulje toinen ohjelma ja käynnistä 3DHeat uudelleen käyttääksesi porttia 7878.",
   "session.net.linkInternet": "Kutsulinkki internetiin",
-  "session.net.linkLan": "Kutsulinkki verkkoosi"
+  "session.net.linkLan": "Kutsulinkki verkkoosi",
+  "session.net.fwd.title": "Reitittimesi ei salli automaattista jakamista. Tee tämä kerran reitittimessäsi:",
+  "session.net.fwd.protocol": "Protokolla",
+  "session.net.fwd.external": "Portti internetistä (ulkoinen)",
+  "session.net.fwd.lanIp": "Tämä PC verkossasi (LAN-IP)",
+  "session.net.fwd.internal": "Portti tässä PC:ssä (sisäinen)",
+  "session.net.fwd.tcpOnly": "Vain TCP: video toimii vain omassa verkossasi, joten UDP:tä ei tarvita.",
+  "session.net.fwd.router": "Reitittimesi asetussivu:",
+  "session.net.fwd.upnp": "Tai kytke UPnP päälle reitittimen asetuksista, sulje sitten internetiltä ja avaa uudelleen.",
+  "session.net.fwd.why": "Mitä reititin vastasi",
+  "session.net.fwd.check": "Tarkista uudelleen",
+  "session.net.manualOk": "Reitittimesi ohjaa portin {port} tähän PC:hen (käsin asetettu). Se toimii."
 }

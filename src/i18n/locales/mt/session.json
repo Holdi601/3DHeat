@@ -394,8 +394,6 @@
   "session.net.failed": "Ma setax jinfetaħ għall-internet: {why}",
   "session.net.nameMissing": "L-ewwel daħħal l-indirizz tal-internet tiegħek.",
   "session.net.mapped": "Ir-router tiegħek qed jgħaddi l-port {port} lil dan il-PC ({how}). 3DHeat iġeddu waqt li tkun ospitanti u jneħħih meta tieqaf.",
-  "session.net.refused": "Ir-router tiegħek ma fetaħx il-port: {why}",
-  "session.net.manual": "Għaddi l-port {port} (TCP) fuq ir-router lil {lan} bl-idejn. Anke għadd li diġà jeżisti jaħdem.",
   "session.net.certOk": "Ċertifikat għal {name}: il-browsers tal-mistednin tiegħek ma juru l-ebda twissija.",
   "session.net.certSelf": "Il-browsers tal-mistednin tiegħek se jwissu dwar iċ-ċertifikat (huwa dak ta' dan il-PC stess).",
   "session.net.certFailed": "L-ebda ċertifikat affidabbli: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Is-sessjoni tiegħek qed taħdem fuq il-port {port}, mhux 7878, għax programm ieħor qed juża 7878. Għadd li għamilt bl-idejn lejn 7878 ma jilħaqhiex (UPnP jiftaħ il-port it-tajjeb waħdu). Agħlaq il-programm l-ieħor u erġa' ibda 3DHeat biex juża 7878.",
   "session.net.linkInternet": "Link ta' stedina għall-internet",
-  "session.net.linkLan": "Link ta' stedina għan-network tiegħek"
+  "session.net.linkLan": "Link ta' stedina għan-network tiegħek",
+  "session.net.fwd.title": "Ir-router tiegħek ma jħallix qsim awtomatiku. Jekk jogħġbok issettja dan darba fir-router:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port mill-internet (estern)",
+  "session.net.fwd.lanIp": "Dan il-PC fin-network tiegħek (IP LAN)",
+  "session.net.fwd.internal": "Port fuq dan il-PC (intern)",
+  "session.net.fwd.tcpOnly": "TCP biss: il-vidjo jaħdem biss fin-network tiegħek, allura m'hemmx bżonn UDP.",
+  "session.net.fwd.router": "Il-paġna tas-settings tar-router:",
+  "session.net.fwd.upnp": "Jew ixgħel l-UPnP fis-settings tar-router, imbagħad agħlaq għall-internet u erġa' iftaħ.",
+  "session.net.fwd.why": "X'wieġeb ir-router",
+  "session.net.fwd.check": "Iċċekkja mill-ġdid",
+  "session.net.manualOk": "Ir-router tiegħek qed jgħaddi l-port {port} lil dan il-PC (issettjat bl-idejn). Jaħdem."
 }

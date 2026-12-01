@@ -394,8 +394,6 @@
   "session.net.failed": "No s'ha pogut obrir a internet: {why}",
   "session.net.nameMissing": "Primer escriu la teva adreça d'internet.",
   "session.net.mapped": "El teu router reenvia el port {port} a aquest PC ({how}). 3DHeat el renova mentre ets l'amfitrió i el treu quan pares.",
-  "session.net.refused": "El teu router no ha obert el port: {why}",
-  "session.net.manual": "Reenvia a mà el port {port} (TCP) del router a {lan}. Un reenviament que ja hi sigui també funciona.",
   "session.net.certOk": "Certificat per a {name}: els navegadors dels teus convidats no mostren cap avís.",
   "session.net.certSelf": "Els navegadors dels teus convidats avisaran del certificat (és el propi d'aquest PC).",
   "session.net.certFailed": "Cap certificat de confiança: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Prova: {why}",
   "session.net.portMoved": "La teva sessió funciona al port {port}, no al 7878, perquè un altre programa fa servir el 7878. Un reenviament fet a mà al 7878 no hi arriba (UPnP obre el port correcte tot sol). Tanca l'altre programa i reinicia 3DHeat per fer servir el 7878.",
   "session.net.linkInternet": "Enllaç d'invitació per a internet",
-  "session.net.linkLan": "Enllaç d'invitació per a la teva xarxa"
+  "session.net.linkLan": "Enllaç d'invitació per a la teva xarxa",
+  "session.net.fwd.title": "El teu router no permet compartir automàticament. Configura això un cop al router:",
+  "session.net.fwd.protocol": "Protocol",
+  "session.net.fwd.external": "Port des d'internet (extern)",
+  "session.net.fwd.lanIp": "Aquest PC a la teva xarxa (IP local)",
+  "session.net.fwd.internal": "Port en aquest PC (intern)",
+  "session.net.fwd.tcpOnly": "Només TCP: el vídeo només funciona a la teva xarxa, així que no cal UDP.",
+  "session.net.fwd.router": "Pàgina de configuració del router:",
+  "session.net.fwd.upnp": "O activa l'UPnP a la configuració del router i després tanca a internet i torna a obrir.",
+  "session.net.fwd.why": "Què ha respost el router",
+  "session.net.fwd.check": "Torna a comprovar",
+  "session.net.manualOk": "El teu router reenvia el port {port} a aquest PC (configurat a mà). Funciona."
 }

@@ -394,8 +394,6 @@
   "session.net.failed": "Kon niet openen voor internet: {why}",
   "session.net.nameMissing": "Vul eerst je internetadres in.",
   "session.net.mapped": "Je router stuurt poort {port} door naar deze pc ({how}). 3DHeat vernieuwt dat zolang je host en haalt het weg als je stopt.",
-  "session.net.refused": "Je router heeft de poort niet geopend: {why}",
-  "session.net.manual": "Stuur poort {port} (TCP) op je router met de hand door naar {lan}. Een doorsturing die er al is werkt ook.",
   "session.net.certOk": "Certificaat voor {name}: de browsers van je gasten tonen geen waarschuwing.",
   "session.net.certSelf": "De browsers van je gasten waarschuwen voor het certificaat (het is dat van deze pc zelf).",
   "session.net.certFailed": "Geen vertrouwd certificaat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Je sessie draait op poort {port}, niet 7878, omdat een ander programma 7878 gebruikt. Een doorsturing die je met de hand naar 7878 hebt gemaakt bereikt hem niet (UPnP opent zelf de juiste poort). Sluit het andere programma en start 3DHeat opnieuw om 7878 te gebruiken.",
   "session.net.linkInternet": "Uitnodigingslink voor internet",
-  "session.net.linkLan": "Uitnodigingslink voor je netwerk"
+  "session.net.linkLan": "Uitnodigingslink voor je netwerk",
+  "session.net.fwd.title": "Je router staat automatisch delen niet toe. Stel dit één keer in op je router:",
+  "session.net.fwd.protocol": "Protocol",
+  "session.net.fwd.external": "Poort vanaf internet (extern)",
+  "session.net.fwd.lanIp": "Deze pc in je netwerk (LAN-IP)",
+  "session.net.fwd.internal": "Poort op deze pc (intern)",
+  "session.net.fwd.tcpOnly": "Alleen TCP: video werkt alleen in je eigen netwerk, dus UDP is niet nodig.",
+  "session.net.fwd.router": "Instellingenpagina van je router:",
+  "session.net.fwd.upnp": "Of zet UPnP aan in de routerinstellingen, sluit daarna voor internet en open opnieuw.",
+  "session.net.fwd.why": "Wat de router zei",
+  "session.net.fwd.check": "Opnieuw controleren",
+  "session.net.manualOk": "Je router stuurt poort {port} door naar deze pc (met de hand ingesteld). Het werkt."
 }

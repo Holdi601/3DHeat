@@ -394,8 +394,6 @@
   "session.net.failed": "Nepodařilo se otevřít do internetu: {why}",
   "session.net.nameMissing": "Nejdřív zadej svou internetovou adresu.",
   "session.net.mapped": "Tvůj router přesměrovává port {port} na tento počítač ({how}). 3DHeat to obnovuje, dokud hostuješ, a odstraní, až skončíš.",
-  "session.net.refused": "Tvůj router port neotevřel: {why}",
-  "session.net.manual": "Přesměruj ručně port {port} (TCP) na routeru na {lan}. Přesměrování, které už existuje, funguje také.",
   "session.net.certOk": "Certifikát pro {name}: prohlížeče tvých hostů neukazují žádné varování.",
   "session.net.certSelf": "Prohlížeče tvých hostů budou varovat před certifikátem (je to vlastní certifikát tohoto počítače).",
   "session.net.certFailed": "Žádný důvěryhodný certifikát: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Tvoje relace běží na portu {port}, ne 7878, protože port 7878 používá jiný program. Ručně nastavené přesměrování na 7878 ji nezasáhne (UPnP otevře správný port samo). Zavři ten druhý program a restartuj 3DHeat, aby používal 7878.",
   "session.net.linkInternet": "Odkaz s pozvánkou pro internet",
-  "session.net.linkLan": "Odkaz s pozvánkou pro tvou síť"
+  "session.net.linkLan": "Odkaz s pozvánkou pro tvou síť",
+  "session.net.fwd.title": "Tvůj router nedovoluje automatické sdílení. Nastav tohle jednou v routeru:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Port z internetu (vnější)",
+  "session.net.fwd.lanIp": "Tento počítač v tvé síti (LAN IP)",
+  "session.net.fwd.internal": "Port na tomto počítači (vnitřní)",
+  "session.net.fwd.tcpOnly": "Jen TCP: video funguje jen ve tvé síti, takže UDP není potřeba.",
+  "session.net.fwd.router": "Stránka nastavení tvého routeru:",
+  "session.net.fwd.upnp": "Nebo zapni UPnP v nastavení routeru, pak zavři do internetu a otevři znovu.",
+  "session.net.fwd.why": "Co router odpověděl",
+  "session.net.fwd.check": "Zkontrolovat znovu",
+  "session.net.manualOk": "Tvůj router přesměrovává port {port} na tento počítač (nastaveno ručně). Funguje to."
 }

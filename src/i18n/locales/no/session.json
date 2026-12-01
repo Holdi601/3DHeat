@@ -394,8 +394,6 @@
   "session.net.failed": "Kunne ikke åpne for internett: {why}",
   "session.net.nameMissing": "Skriv inn internettadressen din først.",
   "session.net.mapped": "Ruteren din videresender port {port} til denne PC-en ({how}). 3DHeat fornyer det mens du er vert og fjerner det når du slutter.",
-  "session.net.refused": "Ruteren din åpnet ikke porten: {why}",
-  "session.net.manual": "Videresend port {port} (TCP) på ruteren din til {lan} for hånd. En videresending som allerede finnes, virker også.",
   "session.net.certOk": "Sertifikat for {name}: gjestenes nettlesere viser ingen advarsel.",
   "session.net.certSelf": "Gjestenes nettlesere vil advare om sertifikatet (det er denne PC-ens eget).",
   "session.net.certFailed": "Ikke noe klarert sertifikat: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Økten din kjører på port {port}, ikke 7878, fordi et annet program bruker 7878. En videresending du har laget for hånd til 7878, når den ikke (UPnP åpner riktig port selv). Lukk det andre programmet og start 3DHeat på nytt for å bruke 7878.",
   "session.net.linkInternet": "Invitasjonslenke for internett",
-  "session.net.linkLan": "Invitasjonslenke for nettverket ditt"
+  "session.net.linkLan": "Invitasjonslenke for nettverket ditt",
+  "session.net.fwd.title": "Ruteren din tillater ikke automatisk deling. Sett opp dette én gang i ruteren:",
+  "session.net.fwd.protocol": "Protokoll",
+  "session.net.fwd.external": "Port fra internett (ekstern)",
+  "session.net.fwd.lanIp": "Denne PC-en på nettverket ditt (LAN-IP)",
+  "session.net.fwd.internal": "Port på denne PC-en (intern)",
+  "session.net.fwd.tcpOnly": "Bare TCP: video virker bare på ditt eget nettverk, så UDP trengs ikke.",
+  "session.net.fwd.router": "Ruterens innstillingsside:",
+  "session.net.fwd.upnp": "Eller slå på UPnP i ruterens innstillinger, og lukk så for internett og åpne igjen.",
+  "session.net.fwd.why": "Hva ruteren svarte",
+  "session.net.fwd.check": "Sjekk igjen",
+  "session.net.manualOk": "Ruteren din videresender port {port} til denne PC-en (satt opp for hånd). Det virker."
 }

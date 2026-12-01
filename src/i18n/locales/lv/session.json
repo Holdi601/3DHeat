@@ -394,8 +394,6 @@
   "session.net.failed": "Neizdevās atvērt internetam: {why}",
   "session.net.nameMissing": "Vispirms ievadi savu interneta adresi.",
   "session.net.mapped": "Tavs maršrutētājs pārsūta portu {port} uz šo datoru ({how}). 3DHeat to atjauno, kamēr esi saimnieks, un noņem, kad beidz.",
-  "session.net.refused": "Tavs maršrutētājs neatvēra portu: {why}",
-  "session.net.manual": "Pārsūti maršrutētājā portu {port} (TCP) uz {lan} manuāli. Jau esoša pārsūtīšana arī der.",
   "session.net.certOk": "Sertifikāts nosaukumam {name}: tavu viesu pārlūki nerāda brīdinājumu.",
   "session.net.certSelf": "Tavu viesu pārlūki brīdinās par sertifikātu (tas ir šī datora paša).",
   "session.net.certFailed": "Nav uzticama sertifikāta: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Tests: {why}",
   "session.net.portMoved": "Tava sesija darbojas portā {port}, nevis 7878, jo cita programma izmanto 7878. Manuāli uz 7878 veikta pārsūtīšana to nesasniedz (UPnP pats atver pareizo portu). Aizver otru programmu un restartē 3DHeat, lai izmantotu 7878.",
   "session.net.linkInternet": "Ielūguma saite internetam",
-  "session.net.linkLan": "Ielūguma saite tavam tīklam"
+  "session.net.linkLan": "Ielūguma saite tavam tīklam",
+  "session.net.fwd.title": "Tavs maršrutētājs neatļauj automātisku koplietošanu. Lūdzu, iestati šo vienreiz maršrutētājā:",
+  "session.net.fwd.protocol": "Protokols",
+  "session.net.fwd.external": "Ports no interneta (ārējais)",
+  "session.net.fwd.lanIp": "Šis dators tavā tīklā (LAN IP)",
+  "session.net.fwd.internal": "Ports šajā datorā (iekšējais)",
+  "session.net.fwd.tcpOnly": "Tikai TCP: video darbojas tikai tavā tīklā, tāpēc UDP nav vajadzīgs.",
+  "session.net.fwd.router": "Tava maršrutētāja iestatījumu lapa:",
+  "session.net.fwd.upnp": "Vai ieslēdz UPnP maršrutētāja iestatījumos, tad aizver internetam un atver vēlreiz.",
+  "session.net.fwd.why": "Ko maršrutētājs atbildēja",
+  "session.net.fwd.check": "Pārbaudīt vēlreiz",
+  "session.net.manualOk": "Tavs maršrutētājs pārsūta portu {port} uz šo datoru (iestatīts manuāli). Tas darbojas."
 }

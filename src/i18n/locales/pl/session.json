@@ -394,8 +394,6 @@
   "session.net.failed": "Nie udało się otworzyć na internet: {why}",
   "session.net.nameMissing": "Najpierw wpisz swój adres internetowy.",
   "session.net.mapped": "Twój router przekierowuje port {port} na ten komputer ({how}). 3DHeat odnawia to podczas hostowania i usuwa, gdy skończysz.",
-  "session.net.refused": "Router nie otworzył portu: {why}",
-  "session.net.manual": "Przekieruj ręcznie port {port} (TCP) na routerze na {lan}. Przekierowanie, które już istnieje, też działa.",
   "session.net.certOk": "Certyfikat dla {name}: przeglądarki twoich gości nie pokazują ostrzeżenia.",
   "session.net.certSelf": "Przeglądarki twoich gości ostrzegą przed certyfikatem (to własny certyfikat tego komputera).",
   "session.net.certFailed": "Brak zaufanego certyfikatu: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Twoja sesja działa na porcie {port}, a nie 7878, bo inny program używa portu 7878. Przekierowanie zrobione ręcznie na 7878 do niej nie trafi (UPnP sam otwiera właściwy port). Zamknij tamten program i uruchom ponownie 3DHeat, aby używać 7878.",
   "session.net.linkInternet": "Link z zaproszeniem przez internet",
-  "session.net.linkLan": "Link z zaproszeniem w twojej sieci"
+  "session.net.linkLan": "Link z zaproszeniem w twojej sieci",
+  "session.net.fwd.title": "Twój router nie pozwala na automatyczne udostępnianie. Ustaw to raz w routerze:",
+  "session.net.fwd.protocol": "Protokół",
+  "session.net.fwd.external": "Port z internetu (zewnętrzny)",
+  "session.net.fwd.lanIp": "Ten komputer w twojej sieci (IP LAN)",
+  "session.net.fwd.internal": "Port na tym komputerze (wewnętrzny)",
+  "session.net.fwd.tcpOnly": "Tylko TCP: wideo działa tylko w twojej sieci, więc UDP nie jest potrzebne.",
+  "session.net.fwd.router": "Strona ustawień routera:",
+  "session.net.fwd.upnp": "Albo włącz UPnP w ustawieniach routera, potem zamknij na internet i otwórz ponownie.",
+  "session.net.fwd.why": "Co odpowiedział router",
+  "session.net.fwd.check": "Sprawdź ponownie",
+  "session.net.manualOk": "Twój router przekierowuje port {port} na ten komputer (ustawione ręcznie). Działa."
 }

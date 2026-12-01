@@ -394,8 +394,6 @@
   "session.net.failed": "Otvaranje prema internetu nije uspjelo: {why}",
   "session.net.nameMissing": "Prvo upiši svoju internet adresu.",
   "session.net.mapped": "Tvoj ruter prosljeđuje port {port} na ovaj računar ({how}). 3DHeat to obnavlja dok si domaćin i uklanja kad prestaneš.",
-  "session.net.refused": "Tvoj ruter nije otvorio port: {why}",
-  "session.net.manual": "Ručno proslijedi port {port} (TCP) na ruteru na {lan}. Prosljeđivanje koje već postoji također radi.",
   "session.net.certOk": "Certifikat za {name}: preglednici tvojih gostiju ne prikazuju upozorenje.",
   "session.net.certSelf": "Preglednici tvojih gostiju će upozoriti na certifikat (vlastiti je certifikat ovog računara).",
   "session.net.certFailed": "Nema pouzdanog certifikata: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Tvoja sesija radi na portu {port}, a ne 7878, jer drugi program koristi 7878. Ručno prosljeđivanje na 7878 do nje ne dopire (UPnP sam otvara pravi port). Zatvori drugi program i ponovo pokreni 3DHeat da koristi 7878.",
   "session.net.linkInternet": "Link za pozivnicu za internet",
-  "session.net.linkLan": "Link za pozivnicu za tvoju mrežu"
+  "session.net.linkLan": "Link za pozivnicu za tvoju mrežu",
+  "session.net.fwd.title": "Tvoj ruter ne dozvoljava automatsko dijeljenje. Postavi ovo jednom u ruteru:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Port s interneta (vanjski)",
+  "session.net.fwd.lanIp": "Ovaj računar u tvojoj mreži (LAN IP)",
+  "session.net.fwd.internal": "Port na ovom računaru (unutrašnji)",
+  "session.net.fwd.tcpOnly": "Samo TCP: video radi samo u tvojoj mreži, pa UDP nije potreban.",
+  "session.net.fwd.router": "Stranica postavki tvog rutera:",
+  "session.net.fwd.upnp": "Ili uključi UPnP u postavkama rutera, zatim zatvori prema internetu i ponovo otvori.",
+  "session.net.fwd.why": "Šta je ruter odgovorio",
+  "session.net.fwd.check": "Provjeri ponovo",
+  "session.net.manualOk": "Tvoj ruter prosljeđuje port {port} na ovaj računar (ručno postavljeno). Radi."
 }

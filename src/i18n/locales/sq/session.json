@@ -394,8 +394,6 @@
   "session.net.failed": "Nuk u hap dot për internetin: {why}",
   "session.net.nameMissing": "Shkruaj fillimisht adresën tënde të internetit.",
   "session.net.mapped": "Ruteri yt e përcjell portën {port} te ky kompjuter ({how}). 3DHeat e rinovon sa kohë je nikoqir dhe e heq kur ndalon.",
-  "session.net.refused": "Ruteri yt nuk e hapi portën: {why}",
-  "session.net.manual": "Përcille me dorë portën {port} (TCP) në ruter te {lan}. Edhe një përcjellje që ekziston tashmë funksionon.",
   "session.net.certOk": "Certifikatë për {name}: shfletuesit e të ftuarve të tu nuk tregojnë paralajmërim.",
   "session.net.certSelf": "Shfletuesit e të ftuarve të tu do të paralajmërojnë për certifikatën (është vetë e këtij kompjuteri).",
   "session.net.certFailed": "Asnjë certifikatë e besueshme: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Seanca jote punon në portën {port}, jo 7878, sepse një program tjetër përdor 7878. Një përcjellje që e bëre me dorë te 7878 nuk e arrin (UPnP e hap vetë portën e duhur). Mbyll programin tjetër dhe rinis 3DHeat që të përdorë 7878.",
   "session.net.linkInternet": "Lidhje ftese për internetin",
-  "session.net.linkLan": "Lidhje ftese për rrjetin tënd"
+  "session.net.linkLan": "Lidhje ftese për rrjetin tënd",
+  "session.net.fwd.title": "Ruteri yt nuk lejon ndarje automatike. Të lutem vendose këtë një herë në ruter:",
+  "session.net.fwd.protocol": "Protokolli",
+  "session.net.fwd.external": "Porta nga interneti (e jashtme)",
+  "session.net.fwd.lanIp": "Ky kompjuter në rrjetin tënd (IP LAN)",
+  "session.net.fwd.internal": "Porta në këtë kompjuter (e brendshme)",
+  "session.net.fwd.tcpOnly": "Vetëm TCP: videoja punon vetëm në rrjetin tënd, ndaj s'duhet UDP.",
+  "session.net.fwd.router": "Faqja e cilësimeve të ruterit:",
+  "session.net.fwd.upnp": "Ose ndize UPnP në cilësimet e ruterit, pastaj mbylle për internetin dhe hape sërish.",
+  "session.net.fwd.why": "Çfarë u përgjigj ruteri",
+  "session.net.fwd.check": "Kontrollo sërish",
+  "session.net.manualOk": "Ruteri yt e përcjell portën {port} te ky kompjuter (vendosur me dorë). Funksionon."
 }

@@ -40,6 +40,10 @@ export interface DirectStatus {
   routerError?: string | null;
   /** Where a forward by hand points: this PC's LAN address and the server's port. */
   lan?: string | null;
+  /** The router's own address on the LAN (its settings page). */
+  gateway?: string | null;
+  /** A forward made by hand reaches the server: tested now, or remembered from before. */
+  manualOk?: boolean;
 }
 
 export interface DirectMode {

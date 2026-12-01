@@ -394,8 +394,6 @@
   "session.net.failed": "Não foi possível abrir à internet: {why}",
   "session.net.nameMissing": "Introduza primeiro o seu endereço de internet.",
   "session.net.mapped": "O seu router encaminha a porta {port} para este PC ({how}). O 3DHeat renova-o enquanto é anfitrião e remove-o quando parar.",
-  "session.net.refused": "O seu router não abriu a porta: {why}",
-  "session.net.manual": "Encaminhe à mão a porta {port} (TCP) do router para {lan}. Um encaminhamento que já exista também funciona.",
   "session.net.certOk": "Certificado para {name}: os navegadores dos seus convidados não mostram avisos.",
   "session.net.certSelf": "Os navegadores dos seus convidados vão avisar sobre o certificado (é o próprio deste PC).",
   "session.net.certFailed": "Sem certificado de confiança: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Teste: {why}",
   "session.net.portMoved": "A sua sessão usa a porta {port}, não a 7878, porque outro programa usa a 7878. Um encaminhamento feito à mão para a 7878 não chega a ela (o UPnP abre a porta certa sozinho). Feche o outro programa e reinicie o 3DHeat para usar a 7878.",
   "session.net.linkInternet": "Ligação de convite para a internet",
-  "session.net.linkLan": "Ligação de convite para a sua rede"
+  "session.net.linkLan": "Ligação de convite para a sua rede",
+  "session.net.fwd.title": "O seu router não permite partilha automática. Configure isto uma vez no router:",
+  "session.net.fwd.protocol": "Protocolo",
+  "session.net.fwd.external": "Porta a partir da internet (externa)",
+  "session.net.fwd.lanIp": "Este PC na sua rede (IP local)",
+  "session.net.fwd.internal": "Porta neste PC (interna)",
+  "session.net.fwd.tcpOnly": "Só TCP: o vídeo só funciona na sua própria rede, por isso não é preciso UDP.",
+  "session.net.fwd.router": "Página de definições do router:",
+  "session.net.fwd.upnp": "Ou ative o UPnP nas definições do router e depois feche à internet e abra de novo.",
+  "session.net.fwd.why": "O que o router respondeu",
+  "session.net.fwd.check": "Verificar de novo",
+  "session.net.manualOk": "O seu router encaminha a porta {port} para este PC (configurado à mão). Funciona."
 }

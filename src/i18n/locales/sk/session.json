@@ -394,8 +394,6 @@
   "session.net.failed": "Nepodarilo sa otvoriť do internetu: {why}",
   "session.net.nameMissing": "Najprv zadaj svoju internetovú adresu.",
   "session.net.mapped": "Tvoj router presmerúva port {port} na tento počítač ({how}). 3DHeat to obnovuje, kým hostuješ, a odstráni to, keď skončíš.",
-  "session.net.refused": "Tvoj router port neotvoril: {why}",
-  "session.net.manual": "Presmeruj ručne port {port} (TCP) na routeri na {lan}. Presmerovanie, ktoré už existuje, funguje tiež.",
   "session.net.certOk": "Certifikát pre {name}: prehliadače tvojich hostí neukazujú žiadne upozornenie.",
   "session.net.certSelf": "Prehliadače tvojich hostí budú upozorňovať na certifikát (je to vlastný certifikát tohto počítača).",
   "session.net.certFailed": "Žiadny dôveryhodný certifikát: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Tvoja relácia beží na porte {port}, nie 7878, pretože port 7878 používa iný program. Ručne nastavené presmerovanie na 7878 ju nezasiahne (UPnP otvorí správny port samo). Zatvor ten druhý program a reštartuj 3DHeat, aby používal 7878.",
   "session.net.linkInternet": "Odkaz s pozvánkou pre internet",
-  "session.net.linkLan": "Odkaz s pozvánkou pre tvoju sieť"
+  "session.net.linkLan": "Odkaz s pozvánkou pre tvoju sieť",
+  "session.net.fwd.title": "Tvoj router nedovoľuje automatické zdieľanie. Nastav toto raz v routeri:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Port z internetu (vonkajší)",
+  "session.net.fwd.lanIp": "Tento počítač v tvojej sieti (LAN IP)",
+  "session.net.fwd.internal": "Port na tomto počítači (vnútorný)",
+  "session.net.fwd.tcpOnly": "Len TCP: video funguje len v tvojej sieti, takže UDP netreba.",
+  "session.net.fwd.router": "Stránka nastavení tvojho routera:",
+  "session.net.fwd.upnp": "Alebo zapni UPnP v nastaveniach routera, potom zatvor do internetu a otvor znova.",
+  "session.net.fwd.why": "Čo router odpovedal",
+  "session.net.fwd.check": "Skontrolovať znova",
+  "session.net.manualOk": "Tvoj router presmerúva port {port} na tento počítač (nastavené ručne). Funguje to."
 }

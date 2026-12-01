@@ -394,8 +394,6 @@
   "session.net.failed": "Impossibile aprire a internet: {why}",
   "session.net.nameMissing": "Inserisci prima il tuo indirizzo internet.",
   "session.net.mapped": "Il tuo router inoltra la porta {port} a questo PC ({how}). 3DHeat lo rinnova mentre ospiti e lo rimuove quando smetti.",
-  "session.net.refused": "Il tuo router non ha aperto la porta: {why}",
-  "session.net.manual": "Inoltra a mano la porta {port} (TCP) del router a {lan}. Anche un inoltro già presente va bene.",
   "session.net.certOk": "Certificato per {name}: i browser dei tuoi ospiti non mostrano avvisi.",
   "session.net.certSelf": "I browser dei tuoi ospiti avviseranno del certificato (è quello di questo PC).",
   "session.net.certFailed": "Nessun certificato attendibile: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "La tua sessione usa la porta {port}, non 7878, perché un altro programma usa la 7878. Un inoltro fatto a mano verso la 7878 non la raggiunge (UPnP apre da solo la porta giusta). Chiudi l'altro programma e riavvia 3DHeat per usare la 7878.",
   "session.net.linkInternet": "Link di invito per internet",
-  "session.net.linkLan": "Link di invito per la tua rete"
+  "session.net.linkLan": "Link di invito per la tua rete",
+  "session.net.fwd.title": "Il tuo router non permette la condivisione automatica. Configura questo una volta nel router:",
+  "session.net.fwd.protocol": "Protocollo",
+  "session.net.fwd.external": "Porta da internet (esterna)",
+  "session.net.fwd.lanIp": "Questo PC nella tua rete (IP locale)",
+  "session.net.fwd.internal": "Porta su questo PC (interna)",
+  "session.net.fwd.tcpOnly": "Solo TCP: il video funziona solo nella tua rete, quindi l'UDP non serve.",
+  "session.net.fwd.router": "Pagina delle impostazioni del router:",
+  "session.net.fwd.upnp": "Oppure attiva UPnP nelle impostazioni del router, poi chiudi a internet e riapri.",
+  "session.net.fwd.why": "Cosa ha risposto il router",
+  "session.net.fwd.check": "Controlla di nuovo",
+  "session.net.manualOk": "Il tuo router inoltra la porta {port} a questo PC (impostato a mano). Funziona."
 }

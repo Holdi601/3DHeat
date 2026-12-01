@@ -394,8 +394,6 @@
   "session.net.failed": "Otvaranje prema internetu nije uspjelo: {why}",
   "session.net.nameMissing": "Najprije upiši svoju internetsku adresu.",
   "session.net.mapped": "Tvoj usmjerivač prosljeđuje port {port} na ovo računalo ({how}). 3DHeat to obnavlja dok si domaćin i uklanja kad prestaneš.",
-  "session.net.refused": "Tvoj usmjerivač nije otvorio port: {why}",
-  "session.net.manual": "Ručno proslijedi port {port} (TCP) na usmjerivaču na {lan}. Prosljeđivanje koje već postoji također radi.",
   "session.net.certOk": "Certifikat za {name}: preglednici tvojih gostiju ne prikazuju upozorenje.",
   "session.net.certSelf": "Preglednici tvojih gostiju upozorit će na certifikat (vlastiti je certifikat ovog računala).",
   "session.net.certFailed": "Nema pouzdanog certifikata: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Tvoja sesija radi na portu {port}, a ne 7878, jer drugi program koristi 7878. Ručno prosljeđivanje na 7878 do nje ne dopire (UPnP sam otvara pravi port). Zatvori drugi program i ponovno pokreni 3DHeat da koristi 7878.",
   "session.net.linkInternet": "Poveznica za pozivnicu za internet",
-  "session.net.linkLan": "Poveznica za pozivnicu za tvoju mrežu"
+  "session.net.linkLan": "Poveznica za pozivnicu za tvoju mrežu",
+  "session.net.fwd.title": "Tvoj usmjerivač ne dopušta automatsko dijeljenje. Postavi ovo jednom u usmjerivaču:",
+  "session.net.fwd.protocol": "Protokol",
+  "session.net.fwd.external": "Port s interneta (vanjski)",
+  "session.net.fwd.lanIp": "Ovo računalo u tvojoj mreži (LAN IP)",
+  "session.net.fwd.internal": "Port na ovom računalu (unutarnji)",
+  "session.net.fwd.tcpOnly": "Samo TCP: video radi samo u tvojoj mreži, pa UDP nije potreban.",
+  "session.net.fwd.router": "Stranica postavki tvog usmjerivača:",
+  "session.net.fwd.upnp": "Ili uključi UPnP u postavkama usmjerivača, zatim zatvori prema internetu i ponovno otvori.",
+  "session.net.fwd.why": "Što je usmjerivač odgovorio",
+  "session.net.fwd.check": "Provjeri ponovno",
+  "session.net.manualOk": "Tvoj usmjerivač prosljeđuje port {port} na ovo računalo (ručno postavljeno). Radi."
 }

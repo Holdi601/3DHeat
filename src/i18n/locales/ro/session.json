@@ -394,8 +394,6 @@
   "session.net.failed": "Nu s-a putut deschide spre internet: {why}",
   "session.net.nameMissing": "Introdu mai întâi adresa ta de internet.",
   "session.net.mapped": "Routerul tău redirecționează portul {port} către acest PC ({how}). 3DHeat îl reînnoiește cât timp ești gazdă și îl elimină când te oprești.",
-  "session.net.refused": "Routerul tău nu a deschis portul: {why}",
-  "session.net.manual": "Redirecționează manual portul {port} (TCP) din router către {lan}. Merge și o redirecționare care există deja.",
   "session.net.certOk": "Certificat pentru {name}: browserele invitaților tăi nu arată niciun avertisment.",
   "session.net.certSelf": "Browserele invitaților tăi vor avertiza despre certificat (este chiar al acestui PC).",
   "session.net.certFailed": "Niciun certificat de încredere: {why}",
@@ -403,5 +401,16 @@
   "session.net.checkFailed": "Test: {why}",
   "session.net.portMoved": "Sesiunea ta rulează pe portul {port}, nu 7878, pentru că alt program folosește 7878. O redirecționare făcută manual către 7878 nu ajunge la ea (UPnP deschide singur portul corect). Închide celălalt program și repornește 3DHeat ca să folosească 7878.",
   "session.net.linkInternet": "Link de invitație pentru internet",
-  "session.net.linkLan": "Link de invitație pentru rețeaua ta"
+  "session.net.linkLan": "Link de invitație pentru rețeaua ta",
+  "session.net.fwd.title": "Routerul tău nu permite partajarea automată. Configurează asta o dată în router:",
+  "session.net.fwd.protocol": "Protocol",
+  "session.net.fwd.external": "Port din internet (extern)",
+  "session.net.fwd.lanIp": "Acest PC în rețeaua ta (IP LAN)",
+  "session.net.fwd.internal": "Port pe acest PC (intern)",
+  "session.net.fwd.tcpOnly": "Doar TCP: video merge doar în rețeaua ta, deci nu e nevoie de UDP.",
+  "session.net.fwd.router": "Pagina de setări a routerului:",
+  "session.net.fwd.upnp": "Sau pornește UPnP în setările routerului, apoi închide spre internet și deschide din nou.",
+  "session.net.fwd.why": "Ce a răspuns routerul",
+  "session.net.fwd.check": "Verifică din nou",
+  "session.net.manualOk": "Routerul tău redirecționează portul {port} către acest PC (setat manual). Funcționează."
 }
