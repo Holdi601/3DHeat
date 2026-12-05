@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: en trussel navngis med en kode på høyst tre tegn fra BMS' Ppt.ini (SA2, AAA …); skrevet som de tre første tegnene.",
   "tactics.dcs.warn.bms-lines": "{n} linjer; kassetten rommer fire linjer med seks punkter, resten utelates.",
   "tactics.dcs.warn.rf-task": "{group}: {what} har ikke noe Reforger-veipunkt; det skrives ikke.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} gjelder en enhet uten navn i laget, så rutepunktet kan ikke peke på den; gi enheten et navn i Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: et nytt Cycle-veipunkt gjentar ingenting ennå; velg veipunktene det gjentar i Workbench.",
   "tactics.dcs.warn.rf-sf-route": "{group}: slot-veipunkter fra Scenario Framework blir bare flyttet; legg dem til eller fjern dem i Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: en karakter eller et kjøretøy alene har ingen veipunkter i Reforger; legg det i en gruppe i Workbench.",

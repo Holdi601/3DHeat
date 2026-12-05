@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: hrozba sa označuje kódom s najviac tromi znakmi z Ppt.ini v BMS (SA2, AAA …); zapísané sú prvé tri znaky.",
   "tactics.dcs.warn.bms-lines": "Čiar {n}; kazeta pojme štyri čiary po šiestich bodoch, zvyšok sa vynechá.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nemá bod trasy v Reforgeri; nezapíše sa.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} mieri na jednotku bez mena vo vrstve, takže na ňu bod trasy nemôže ukázať; daj tej jednotke meno vo Workbenchi.",
   "tactics.dcs.warn.rf-cycle": "{group}: nový bod trasy Cycle zatiaľ nič neopakuje; vyberte vo Workbenchi body trasy, ktoré opakuje.",
   "tactics.dcs.warn.rf-sf-route": "{group}: body trasy slotov Scenario Framework sa iba presúvajú; pridávajte alebo odstraňujte ich vo Workbenchi.",
   "tactics.dcs.warn.rf-loose-route": "{group}: samostatná postava alebo vozidlo nemá v Reforgeri body trasy; dajte ich do skupiny vo Workbenchi.",

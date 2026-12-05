@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: bir tehdit, BMS'in Ppt.ini dosyasındaki en çok üç karakterlik bir kodla adlandırılır (SA2, AAA …); ilk üç karakteriyle yazıldı.",
   "tactics.dcs.warn.bms-lines": "{n} çizgi; kartuş altışar noktalı dört çizgi alır, gerisi dışarıda kalır.",
   "tactics.dcs.warn.rf-task": "{group}: {what} için Reforger'da yol noktası yok; yazılmaz.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} katmanda adı olmayan bir birime yöneliktir, bu yüzden rota noktası onu gösteremez; Workbench'te o birime bir ad ver.",
   "tactics.dcs.warn.rf-cycle": "{group}: yeni bir Cycle yol noktası henüz hiçbir şeyi tekrarlamaz; tekrarlayacağı yol noktalarını Workbench'te seçin.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework yuvalarının yol noktaları yalnızca taşınır; eklemek ya da kaldırmak için Workbench'i kullanın.",
   "tactics.dcs.warn.rf-loose-route": "{group}: tek başına bir karakterin ya da aracın Reforger'da yol noktası olmaz; onu Workbench'te bir gruba koyun.",

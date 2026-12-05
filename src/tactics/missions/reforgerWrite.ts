@@ -25,8 +25,8 @@
  * other tasks are listed as warnings.
  */
 
-import { enfBlockText, enfChild, enfEol, enfHead, enfIndent, enfIndentUnit, enfItems, enfLine, enfNumber, enfQuote, parseEnfusion, type EnfNode, type EnfOut } from './enfusionText';
-import { componentOf, prefabPath, rfEntities, rfHeading, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
+import { enfBlockText, enfChild, enfEol, enfHead, enfIndent, enfIndentUnit, enfItems, enfLine, enfNumber, enfQuote, enfValue, parseEnfusion, type EnfNode, type EnfOut } from './enfusionText';
+import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, componentOf, prefabPath, rfCombatSetting, rfEntities, rfHeading, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
 import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
 import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
@@ -104,7 +104,8 @@ const VEHICLES: Record<string, Record<string, string>> = {
 
 /** The prefab a new figure is written as: its class and prefab, and whether it is a guess (another kind than the figure's). */
 export function rfPrefabFor(figure: string, category: UnitCategory, side: string): { cls: string; prefab: string; guessed: boolean; group: boolean } | null {
-  const s = side === 'civ' ? 'indep' : side in GROUPS ? side : 'blufor';
+  const own: Record<string, string> = { civ: 'indep', red: 'opfor', blue: 'blufor', green: 'indep' };
+  const s = side in GROUPS ? side : (own[side] ?? 'blufor');
   if (category === 'infantry') {
     const sniper = /sniper|marksman/.test(figure) ? SNIPERS[s] : undefined;
     return { cls: 'SCR_AIGroup', prefab: sniper ?? GROUPS[s], guessed: false, group: true };
@@ -187,6 +188,21 @@ class RfPatch {
     const at = after ? after.end : node.open + 1;
     this.replace(at, at, `${this.eol}${ind}${line}`);
   }
+  /** A block added as the last thing in a block's body. */
+  insertBlock(node: EnfNode, out: [string, EnfOut[]]) {
+    const ind = enfIndent(this.text, node.start) + this.unit;
+    const block = enfBlockText(out[0], out[1], ind, this.unit, this.eol);
+    const ls = this.text.lastIndexOf('\n', node.close - 1) + 1;
+    if (ls > node.open && this.text.slice(ls, node.close).trim() === '') this.replace(ls, ls, `${ind}${block}${this.eol}`);
+    else this.replace(node.close, node.close, `${this.eol}${ind}${block}${this.eol}${enfIndent(this.text, node.start)}`);
+  }
+  /** New groups' names, kept before anything is written: what waypoints acting on them name. */
+  readonly freshNames = new Map<string, string>();
+  /** The entity name a task's target (a group's ref, a new group by its name) is known by in the layer, or ''. */
+  targetName(ref: string): string {
+    if (ref.startsWith('n:')) return ref.slice(2);
+    return this.freshNames.get(ref) ?? '';
+  }
   /** Takes an entity out: its lines, from the start of its first to the end of its last. */
   remove(node: EnfNode) {
     const ls = this.text.lastIndexOf('\n', node.start - 1) + 1;
@@ -216,10 +232,95 @@ function placeEntity(p: RfPatch, e: RfEntity, at: Vec3, heading: number | null):
   return p.edits.length !== before;
 }
 
-/** A new waypoint entity's text, at the top of the file. */
-function waypointText(p: RfPatch, name: string, type: string, at: Vec3): string {
+/** A new waypoint entity's text, at the top of the file; one acting on an entity names it. */
+function waypointText(p: RfPatch, name: string, type: string, at: Vec3, target: string | null = null): string {
   const w = RF_WAYPOINTS[type] ?? RF_WAYPOINTS.Move;
-  return enfBlockText(`${w.cls} ${name} : ${enfQuote(w.prefab)}`, [`coords ${[at.x, at.y, at.z].map(enfNumber).join(' ')}`], '', p.unit, p.eol);
+  const lines: EnfOut[] = [`coords ${[at.x, at.y, at.z].map(enfNumber).join(' ')}`];
+  if (target) lines.push(paramsBlock(type, target, name));
+  return enfBlockText(`${w.cls} ${name} : ${enfQuote(w.prefab)}`, lines, '', p.unit, p.eol);
+}
+
+// ---------------------------------------------------------------------------
+// Tasks on another group, and from the start
+
+/** Waypoint types that act on an entity, with the id of the parameters object their prefab has ('' for none). */
+const ENTITY_PARAMS: Record<string, string> = { Attack: '', Follow: '{60D91038885C820A}' };
+/** An object id of the Workbench's kind (16 hex digits) made from a seed: the same seed, the same id on every save. */
+function guidOf(seed: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < seed.length; i++) {
+    a = Math.imul(a ^ seed.charCodeAt(i), 0x01000193) >>> 0;
+    b = Math.imul(b ^ seed.charCodeAt(i), 0x5bd1e995) >>> 0;
+  }
+  return `{${((a | 0x40000000) >>> 0).toString(16).toUpperCase().padStart(8, '0')}${b.toString(16).toUpperCase().padStart(8, '0')}}`;
+}
+/** The parameters naming the entity a waypoint acts on. */
+function paramsBlock(type: string, target: string, seed: string): [string, EnfOut[]] {
+  return [`m_EntityWaypointParameters SCR_AIEntityWaypointParameters "${ENTITY_PARAMS[type] || guidOf(`${seed}/target`)}"`, [`m_sEntityName ${enfQuote(target)}`]];
+}
+/** The entity name a waypoint of `type` acts on, from its tasks; null when it acts on none (warned when it has no name in the layer). */
+function targetOf(p: RfPatch, g: MissionGroup, w: MissionWaypoint, type: string): string | null {
+  if (!(type in ENTITY_PARAMS)) return null;
+  const t = (w.tasks ?? []).find((x) => x.target && x.kind && TYPE_OF_KIND[x.kind] === type);
+  if (!t?.target) return null;
+  const name = p.targetName(t.target);
+  if (!name) p.warnings.push({ code: 'rf-target', group: g.name, what: t.name });
+  return name || null;
+}
+
+const COMBAT_OUT: Record<string, string> = { free: 'FIRE_AT_WILL', hold: 'HOLD_FIRE', return: 'RETURN_FIRE', tight: 'RETURN_FIRE' };
+const isState = (t: MissionTask) => t.kind === 'roe' || t.kind === 'alarm';
+
+/** The combat mode a group starts in ('' for its prefab's), warning of the states Reforger has no setting for. */
+function startCombat(p: RfPatch, g: MissionGroup, isGroup: boolean): string {
+  let mode = '';
+  for (const t of (g.route[0]?.tasks ?? []).filter(isState)) {
+    if (t.kind === 'roe' && isGroup && t.state && COMBAT_OUT[t.state]) mode = COMBAT_OUT[t.state];
+    else p.warnings.push({ code: 'rf-task', group: g.name, what: t.name });
+  }
+  return mode;
+}
+/** The combat mode setting block. */
+const combatSetting = (mode: string, seed: string): [string, EnfOut[]] => [`SCR_AIGroupCombatModeSetting "${guidOf(`${seed}/combat`)}"`, [`m_eCombatMode ${mode}`]];
+const settingsBlock = (mode: string, seed: string): [string, EnfOut[]] => [`${RF_SETTINGS} "${RF_SETTINGS_GUID}"`, [['m_aDefaultSettings', [combatSetting(mode, seed)]]]];
+
+/** A group's combat mode from the start: its own settings' value set, added or taken out. */
+function patchCombat(p: RfPatch, e: RfEntity, g: MissionGroup): void {
+  const want = startCombat(p, g, true);
+  const set = rfCombatSetting(e.node);
+  const has = set ? enfValue(set, 'm_eCombatMode') : '';
+  if (want === has || (!want && !RF_COMBAT_IN[has])) return;
+  if (!want) {
+    if (set) p.remove(set);
+    return;
+  }
+  if (set) {
+    p.setLine(set, 'm_eCombatMode', want);
+    return;
+  }
+  const seed = e.name || g.name;
+  const comp = componentOf(e.node, /^SCR_AIGroupSettingsComponent$/);
+  const list = enfChild(comp, 'm_aDefaultSettings');
+  const comps = enfChild(e.node, 'components');
+  if (list) p.insertBlock(list, combatSetting(want, seed));
+  else if (comp) p.insertBlock(comp, ['m_aDefaultSettings', [combatSetting(want, seed)]]);
+  else if (comps) p.insertBlock(comps, settingsBlock(want, seed));
+  else p.insertLine(e.node, enfBlockText('components', [settingsBlock(want, seed)], enfIndent(p.text, e.node.start) + p.unit, p.unit, p.eol));
+}
+
+/**
+ * The route with the board's other tasks from the start as a first waypoint:
+ * Reforger gives a group its tasks at waypoints. It stands at the task's
+ * point, at the group it acts on, or where the group stands.
+ */
+function withStartWaypoint(g: MissionGroup, where: (ref: string) => Vec3 | undefined): MissionGroup {
+  const r0 = g.route[0];
+  const other = (r0?.tasks ?? []).filter((t) => !isState(t));
+  if (!r0 || !other.length) return g;
+  const t = other[0];
+  const at = t.points?.[0] ?? (t.target ? where(t.target) : undefined) ?? r0.at;
+  return { ...g, route: [{ ...r0, tasks: r0.tasks!.filter(isState) }, { at: { ...at }, tasks: other }, ...g.route.slice(1)] };
 }
 
 /** The waypoint type to write for a waypoint's tasks, warning of what it leaves out. */
@@ -251,14 +352,24 @@ function patchRoute(p: RfPatch, groupEnt: RfEntity, g: MissionGroup, byName: Map
     placeEntity(p, o, w.at, null);
     const type = waypointType(o.cls, o.prefab);
     const want = typeOfTasks(w.tasks);
+    let now = type;
     if (want.key !== keyOfType(type)) {
       const t = writableType(p, g, w);
       if (t.key !== keyOfType(type)) {
         const def = RF_WAYPOINTS[t.type];
         const h = enfHead(o.node);
         p.replace(o.node.start, o.node.open, `${def.cls}${h.name ? ` ${o.node.head[1].raw}` : ''} : ${enfQuote(def.prefab)} `);
+        now = t.type;
       }
     } else for (const t of want.rest) p.warnings.push({ code: 'rf-task', group: g.name, what: t.name });
+    // An attack or follow on a group: the waypoint names it.
+    const kind = Object.keys(ENTITY_PARAMS).find((k) => keyOfType(k) === keyOfType(now));
+    const target = kind ? targetOf(p, g, w, kind) : null;
+    if (kind && target) {
+      const params = enfChild(o.node, 'm_EntityWaypointParameters');
+      if (!params) p.insertBlock(o.node, paramsBlock(kind, target, o.name));
+      else if (enfValue(params, 'm_sEntityName') !== target) p.setLine(params, 'm_sEntityName', enfQuote(target));
+    }
   });
   const identity = route.length === oldAt.length && m.every((j, i) => j === i);
   if (identity && old.length === names.length) return;
@@ -271,7 +382,8 @@ function patchRoute(p: RfPatch, groupEnt: RfEntity, g: MissionGroup, byName: Map
       return;
     }
     const name = p.unique(`${g.name}_WP${i}`);
-    p.appended.push(waypointText(p, name, writableType(p, g, w).type, w.at));
+    const type = writableType(p, g, w).type;
+    p.appended.push(waypointText(p, name, type, w.at, targetOf(p, g, w, type)));
     list.push(name);
   });
   // Waypoints left off the route: out of the file when no other group names them.
@@ -305,7 +417,7 @@ function patchSlotRoute(p: RfPatch, e: RfEntity, g: MissionGroup, all: RfEntity[
 }
 
 /** A new group or vehicle's entity text (with its waypoints appended), or null when it has none to be. */
-function newEntity(p: RfPatch, g: MissionGroup): string | null {
+function newEntity(p: RfPatch, g: MissionGroup, where: (ref: string) => Vec3 | undefined): string | null {
   const u = g.units[0];
   if (!u) return null;
   if (g.category === 'static') {
@@ -319,18 +431,22 @@ function newEntity(p: RfPatch, g: MissionGroup): string | null {
   }
   if (pf.guessed) p.warnings.push({ code: 'type-guess', what: `${u.name} → ${prefabPath(pf.prefab).split('/').pop()}` });
   if (g.units.length > 1) p.warnings.push({ code: 'rf-count', group: g.name, n: g.units.length });
-  const name = p.unique(g.name);
+  const name = p.freshNames.get(g.ref ?? g.name) ?? p.unique(g.name);
   g.name = name;
+  const combat = startCombat(p, g, pf.group);
+  g = withStartWaypoint(g, where);
   const lines: EnfOut[] = [`coords ${[u.at.x, u.at.y, u.at.z].map(enfNumber).join(' ')}`, `angleY ${enfNumber(((rfHeading(u.yaw) + 180) % 360) - 180)}`];
   const route = g.route.slice(1);
   if (pf.group && route.length) {
     const wps = route.map((w, i) => {
       const n = p.unique(`${name}_WP${i + 1}`);
-      p.appended.push(waypointText(p, n, writableType(p, g, w).type, w.at));
+      const type = writableType(p, g, w).type;
+      p.appended.push(waypointText(p, n, type, w.at, targetOf(p, g, w, type)));
       return n;
     });
     lines.push(['m_aStaticWaypoints', [wps.map(enfQuote).join(' ')]]);
   } else if (route.length) p.warnings.push({ code: 'rf-loose-route', group: name });
+  if (combat) lines.push(['components', [settingsBlock(combat, name)]]);
   return enfBlockText(`${pf.cls} ${name} : ${enfQuote(pf.prefab)}`, lines, '', p.unit, p.eol);
 }
 
@@ -352,22 +468,31 @@ export function patchReforgerText(text: string, m: MissionState): { text: string
   const summary: MissionExportSummary = { mode: 'patch', map: world, groups: 0, units: 0, waypoints: 0, changed: [], added: [], removed: [], untouched: 0, warnings: p.warnings };
   const fresh: MissionGroup[] = [];
   let linked = 0;
-  for (const g of m.groups) {
+  // New groups' names first: waypoints of the layer's groups may act on them.
+  for (const g of m.groups) if (!(g.ref && byRef.has(g.ref))) p.freshNames.set(g.ref ?? g.name, p.unique(g.name));
+  const at = new Map(m.groups.map((g) => [g.ref ?? g.name, g.units[0]?.at]));
+  const where = (ref: string) => at.get(ref);
+  for (const g0 of m.groups) {
     summary.groups++;
-    summary.units += g.units.length;
-    summary.waypoints += g.route.length;
-    const e = g.ref ? byRef.get(g.ref) : undefined;
+    summary.units += g0.units.length;
+    summary.waypoints += g0.route.length;
+    const e = g0.ref ? byRef.get(g0.ref) : undefined;
     if (!e) {
-      fresh.push(g);
+      fresh.push(g0);
       continue;
     }
     linked++;
     const before = p.edits.length + p.appended.length;
-    const u = g.units[0];
-    if (g.units.length > 1) p.warnings.push({ code: 'rf-count', group: g.name, n: g.units.length });
+    const u = g0.units[0];
+    if (g0.units.length > 1) p.warnings.push({ code: 'rf-count', group: g0.name, n: g0.units.length });
     if (u) placeEntity(p, e, u.at, rfHeading(u.yaw));
-    if (u && !u.type) p.warnings.push({ code: 'rf-retype', group: g.name });
-    if (enfChild(e.node, 'm_aStaticWaypoints') || (/AIGroup/i.test(e.cls) && g.route.length > 1)) patchRoute(p, e, g, byName, usedBy);
+    if (u && !u.type) p.warnings.push({ code: 'rf-retype', group: g0.name });
+    // The group's state from the start in its settings, its other tasks from the start as a first waypoint.
+    const group = /AIGroup/i.test(e.cls);
+    if (group) patchCombat(p, e, g0);
+    else startCombat(p, g0, false);
+    const g = group ? withStartWaypoint(g0, where) : g0;
+    if (enfChild(e.node, 'm_aStaticWaypoints') || (group && g.route.length > 1)) patchRoute(p, e, g, byName, usedBy);
     else if (componentOf(e.node, /^SCR_ScenarioFrameworkSlot(?!Waypoint|Marker|Trigger|Extraction)/)) patchSlotRoute(p, e, g, all);
     else if (g.route.length > 1) p.warnings.push({ code: 'rf-loose-route', group: g.name });
     if (p.edits.length + p.appended.length !== before) summary.changed.push(g.name);
@@ -384,7 +509,7 @@ export function patchReforgerText(text: string, m: MissionState): { text: string
   }
   if (summary.removed.length) p.warnings.push({ code: 'removed', n: summary.removed.length });
   summary.untouched = linked - summary.changed.length;
-  const added = fresh.map((g) => newEntity(p, g)).filter((t, i): t is string => !!t && !!summary.added.push(fresh[i].name));
+  const added = fresh.map((g) => newEntity(p, g, where)).filter((t, i): t is string => !!t && !!summary.added.push(fresh[i].name));
   const tail = [...added, ...p.appended];
   if (tail.length) {
     const pre = text.length && !text.endsWith('\n') ? p.eol : '';

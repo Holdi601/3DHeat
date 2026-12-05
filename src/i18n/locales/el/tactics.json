@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: μια απειλή ονομάζεται με κωδικό έως τριών χαρακτήρων από το Ppt.ini του BMS (SA2, AAA …)· γράφτηκε με τους τρεις πρώτους χαρακτήρες.",
   "tactics.dcs.warn.bms-lines": "Γραμμές {n}· η κασέτα χωρά τέσσερις γραμμές των έξι σημείων, οι υπόλοιπες παραλείπονται.",
   "tactics.dcs.warn.rf-task": "{group}: {what} δεν έχει σημείο διαδρομής στο Reforger· δεν γράφεται.",
+  "tactics.dcs.warn.rf-target": "{group}: το {what} αφορά μια μονάδα χωρίς όνομα στο layer, οπότε το σημείο διαδρομής δεν μπορεί να δείξει σε αυτή· δώσε της όνομα στο Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: ένα νέο σημείο διαδρομής Cycle δεν επαναλαμβάνει ακόμη τίποτα· επιλέξτε στο Workbench τα σημεία που επαναλαμβάνει.",
   "tactics.dcs.warn.rf-sf-route": "{group}: τα σημεία διαδρομής θέσεων του Scenario Framework μόνο μετακινούνται· προσθέστε ή αφαιρέστε τα στο Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: ένας μεμονωμένος χαρακτήρας ή ένα μεμονωμένο όχημα δεν έχει σημεία διαδρομής στο Reforger· βάλτε το σε ομάδα στο Workbench.",

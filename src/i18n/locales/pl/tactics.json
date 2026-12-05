@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: zagrożenie nazywa się kodem z maksymalnie trzech znaków z pliku Ppt.ini BMS (SA2, AAA …); zapisano jego pierwsze trzy znaki.",
   "tactics.dcs.warn.bms-lines": "Linie: {n}; kartridż mieści cztery linie po sześć punktów, reszta zostaje pominięta.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nie ma punktu trasy w Reforgerze; nie jest zapisywane.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} dotyczy jednostki bez nazwy w warstwie, więc punkt trasy nie może na nią wskazać; nadaj jej nazwę w Workbenchu.",
   "tactics.dcs.warn.rf-cycle": "{group}: nowy punkt trasy Cycle jeszcze niczego nie powtarza; wybierz w Workbench punkty trasy, które ma powtarzać.",
   "tactics.dcs.warn.rf-sf-route": "{group}: punkty trasy slotów Scenario Framework są tylko przesuwane; dodawaj je i usuwaj w Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: samotna postać lub pojazd nie ma punktów trasy w Reforgerze; umieść go w grupie w Workbench.",

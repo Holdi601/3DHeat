@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: заканата се именува со код од најмногу три знаци од Ppt.ini на BMS (SA2, AAA …); запишани се првите три знаци.",
   "tactics.dcs.warn.bms-lines": "Линии: {n}; касетата собира четири линии од по шест точки, остатокот е изоставен.",
   "tactics.dcs.warn.rf-task": "{group}: {what} нема точка на патот во Reforger; не се запишува.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} се однесува на единица без име во слојот, па точката од рутата не може да покаже кон неа; дај ѝ име во Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: нова точка Cycle сè уште не повторува ништо; изберете ги точките што ги повторува во Workbench.",
   "tactics.dcs.warn.rf-sf-route": "{group}: точките на патот на слотовите од Scenario Framework само се поместуваат; додавајте ги или отстранувајте ги во Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: лик или возило сам по себе нема точки на патот во Reforger; ставете го во група во Workbench.",

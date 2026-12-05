@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: a fenyegetést a BMS Ppt.ini fájljának legfeljebb háromkarakteres kódja nevezi meg (SA2, AAA …); az első három karakterével írva.",
   "tactics.dcs.warn.bms-lines": "{n} vonal; a kazettába négy hatpontos vonal fér, a többi kimarad.",
   "tactics.dcs.warn.rf-task": "{group}: {what} – nincs ilyen útpont a Reforgerben; nem kerül kiírásra.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} egy olyan egységre vonatkozik, amelynek nincs neve a rétegben, így az útpont nem mutathat rá; adj neki nevet a Workbenchben.",
   "tactics.dcs.warn.rf-cycle": "{group}: egy új Cycle útpont még semmit sem ismétel; a Workbenchben válaszd ki, mely útpontokat ismételje.",
   "tactics.dcs.warn.rf-sf-route": "{group}: a Scenario Framework slotjainak útpontjai csak mozgathatók; a Workbenchben adhatod hozzá vagy veheted el őket.",
   "tactics.dcs.warn.rf-loose-route": "{group}: egy magában álló karakternek vagy járműnek nincsenek útpontjai a Reforgerben; tedd csoportba a Workbenchben.",

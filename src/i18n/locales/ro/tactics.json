@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: o amenințare se numește printr-un cod de cel mult trei caractere din Ppt.ini al BMS (SA2, AAA …); scrisă cu primele trei caractere.",
   "tactics.dcs.warn.bms-lines": "{n} linii; cartușul cuprinde patru linii de câte șase puncte, restul sunt omise.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nu are punct de traseu în Reforger; nu se scrie.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} vizează o unitate fără nume în strat, așa că punctul de traseu nu o poate indica; dă-i un nume în Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: un punct de traseu Cycle nou nu repetă încă nimic; alegeți în Workbench punctele de traseu pe care le repetă.",
   "tactics.dcs.warn.rf-sf-route": "{group}: punctele de traseu ale sloturilor Scenario Framework sunt doar mutate; adăugați-le sau eliminați-le în Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: un personaj sau un vehicul singur nu are puncte de traseu în Reforger; puneți-l într-un grup în Workbench.",

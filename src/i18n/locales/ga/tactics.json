@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: ainmnítear bagairt le cód suas le trí charachtar ó Ppt.ini BMS (SA2, AAA …); scríofa lena chéad trí charachtar.",
   "tactics.dcs.warn.bms-lines": "Línte: {n}; coinníonn an cartús ceithre líne de shé phointe, fágtar an chuid eile ar lár.",
   "tactics.dcs.warn.rf-task": "{group}: níl pointe bealaigh Reforger ag {what}; ní scríobhtar é.",
+  "tactics.dcs.warn.rf-target": "{group}: baineann {what} le haonad gan ainm sa chiseal, mar sin ní féidir leis an bpointe bealaigh díriú air; tabhair ainm dó sa Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: ní athdhéanann pointe bealaigh Cycle nua aon rud fós; roghnaigh sa Workbench na pointí bealaigh a athdhéanann sé.",
   "tactics.dcs.warn.rf-sf-route": "{group}: ní dhéantar ach pointí bealaigh sliotán Scenario Framework a bhogadh; cuir leo nó bain iad sa Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: níl pointí bealaigh ag carachtar ná feithicil leis féin in Reforger; cuir i ngrúpa é sa Workbench.",

@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}：威胁以 BMS 的 Ppt.ini 中最多三个字符的代码命名（SA2、AAA 等）；已按前三个字符写入。",
   "tactics.dcs.warn.bms-lines": "{n} 条线；数据卡最多容纳 4 条、每条 6 个点，其余省略。",
   "tactics.dcs.warn.rf-task": "{group}：{what} 在 Reforger 中没有对应的路径点；不会写入。",
+  "tactics.dcs.warn.rf-target": "{group}：{what} 针对的单位在图层中没有名称，航路点无法指向它；请在 Workbench 中为该单位命名。",
   "tactics.dcs.warn.rf-cycle": "{group}：新的 Cycle 路径点尚未重复任何内容；请在 Workbench 中选择它要重复的路径点。",
   "tactics.dcs.warn.rf-sf-route": "{group}：Scenario Framework 槽位的路径点只会被移动；请在 Workbench 中添加或删除。",
   "tactics.dcs.warn.rf-loose-route": "{group}：单独的角色或载具在 Reforger 中没有路径点；请在 Workbench 中把它放入一个编组。",

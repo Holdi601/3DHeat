@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: en trussel navngives med en kode på højst tre tegn fra BMS' Ppt.ini (SA2, AAA …); skrevet som dens første tre tegn.",
   "tactics.dcs.warn.bms-lines": "{n} linjer; patronen rummer fire linjer á seks punkter, resten udelades.",
   "tactics.dcs.warn.rf-task": "{group}: {what} har intet waypoint i Reforger; den skrives ikke.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} gælder en enhed uden navn i laget, så rutepunktet kan ikke pege på den; giv enheden et navn i Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: et nyt Cycle-waypoint gentager ikke noget endnu; vælg i Workbench de waypoints, det gentager.",
   "tactics.dcs.warn.rf-sf-route": "{group}: waypoints for Scenario Framework-pladser flyttes kun; tilføj eller fjern dem i Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: en enkeltstående figur eller et køretøj har ingen waypoints i Reforger; sæt den i en gruppe i Workbench.",

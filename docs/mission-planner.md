@@ -128,19 +128,57 @@ The writer was checked against the game's own missions (4863 of them, turned int
 
 **Save as mission…** with **Arma 3** writes the board back into the mission it came from, value by value: what the board left as it was stays byte for byte, and a plan with no changes gives the very same file. A moved or turned unit gets a new `position` and `angles` (`azimut` in the older layout); a figure changed to another kind a new class; a moved waypoint a new position; a waypoint's tasks its type, combat mode and behaviour. Waypoints added or taken away, units joining a group or leaving it, groups added or taken out: the list they are in is written again, the items that stay keeping their text under their new number. New entities get ids past the editor's, links to what was taken out go with it, new soldiers and vehicles get stock classes of their side, and new vehicles a stock crew. A binarised `mission.sqm` that changed is written as text, which the game reads the same; a `.pbo` gets its `mission.sqm` replaced and its checksum made again. A new mission is a minimal Eden mission for a world, with the plan's groups, start, date and overcast: put the `mission.sqm` into a mission folder named `<name>.<world>` and save it once in Eden so it lists the addons it needs.
 
-Tasks Arma has no waypoint for (an escort, a phase line) are listed as warnings, as are routes given to an empty vehicle.
+### Board tasks as Arma 3 waypoints
+
+Arma gives a group its tasks at its waypoints: one type per waypoint, with a combat mode and a behaviour.
+
+| Board task | Arma 3 waypoint |
+|---|---|
+| Attack, strike, intercept, CAS, SEAD on a unit | Destroy, attached to that unit (`AttachedTo`, Eden missions) |
+| Attack, strike on a point; sweep, CAS, SEAD, intercept, seize | Destroy; Seek and Destroy |
+| Guard, defend, secure; hold, block; screen; overwatch; patrol; orbit | Guard; Hold; Sentry; Support; Cycle; Loiter |
+| Weapons state, alarm state | The waypoint's combat mode and behaviour; from the start, the group's own (Eden group attributes) |
+
+A task from the start other than a state (a guard, a sweep, an attack) becomes a first waypoint: at the task's point, at the unit it acts on, or where the group stands. A second typed task on the same waypoint, an escort or a phase line have no waypoint and are listed in the summary; so are states from the start in the older layout, which keeps none for a group, and routes given to an empty vehicle.
+
+Board zones: a mission zone (an area marker or a trigger) moved or resized on the board gets a new position and size (an ellipse or rectangle keeps its shape, scaled); a new zone becomes an ellipse marker named as the zone, in its side's colour.
+
+The writer was checked against the game's own missions (282 `mission.sqm` from its mission PBOs, text and binarised): every one read, written back unchanged byte for byte, written with moved routes, an attack on a unit, start states and a start task, a new tank with its own tasks, a zone moved and resized and a new zone, then opened and saved again unchanged, and made into a new mission; every entry the writer puts into a waypoint, group, marker or trigger is one the game's own missions use in the same kind of class.
 
 ## IL-2 Great Battles missions
 
 **Open mission…** reads an IL-2 mission as the mission editor saves it in text (`.Mission`), or in the binary form the game runs and ships its own missions in (`.msnbin`: the single missions, the campaigns, the Tank Crew missions). A binary mission is first turned into the editor's text, which is then read the same way. Planes, vehicles (the drivable tanks too), ships and trains are figures on their coalition's layer (Allies Blue, Axis Red), facing their heading. A leader and the units whose entities follow it are one group. Each group's waypoints, in the order the mission's links lead through them, are its route, with their speeds. Attack-area, attack-target and cover commands come in as close air support, attack and escort at the waypoint that triggers them; other commands come in by name. Airfields, icons, objectives and check zones go on **Mission places**. When the map's level is loaded, the mission is moved onto it from the game's metres, and written back in them. The game's heights count from the map's own zero, which lies below sea level on some maps (50 m on the Moscow map); the level's heights are above sea level, and the difference is added on the way onto the level and taken off on the way back.
 
-**Save as mission…** with **IL-2 Great Battles** patches the mission it came from (`<name> (3DHeat).Mission`) or makes a new one on a map. A mission opened as `.msnbin` is saved as the editor's text `.Mission` of it: open that in the mission editor, which saves the binary form. The board does not write `.msnbin` itself: newer binary files carry a check value whose making is not known. A moved or turned unit gets its new position and heading, with its entity. A moved waypoint gets its position and speed. A waypoint taken away is cut out of the links: what led to it now leads to what it led to. A new waypoint is linked in after the one before it. New units are objects with entities following their leader, and a new group starts at the mission's beginning. Groups taken off the board leave with their own waypoints and commands. IL-2's tasks are command blocks the editor links up; tasks added on the board are listed as warnings.
+**Save as mission…** with **IL-2 Great Battles** patches the mission it came from (`<name> (3DHeat).Mission`) or makes a new one on a map. A mission opened as `.msnbin` is saved as the editor's text `.Mission` of it: open that in the mission editor, which saves the binary form. The board does not write `.msnbin` itself: newer binary files carry a check value whose making is not known. A moved or turned unit gets its new position and heading, with its entity. A moved waypoint gets its position and speed. A waypoint taken away is cut out of the links: what led to it now leads to what it led to. A new waypoint is linked in after the one before it. New units are objects with entities following their leader, and a new group starts at the mission's beginning. Groups taken off the board leave with their own waypoints and commands. Board zones are check zones: one of the mission's moved or resized, a new one added (linked to nothing).
+
+### Board tasks as IL-2 commands
+
+IL-2 gives units their tasks with command blocks: a waypoint (or a timer) leads to a command, the command names the group's lead. The board's tasks are written as commands of their own, as the game's missions build them:
+
+| Board task | IL-2 command |
+|---|---|
+| Attack, strike, intercept, CAS, SEAD, suppress on a unit | Attack Target on that unit |
+| CAS, SEAD, attack, suppress on a point or area | Attack Area on ground units there (a strike: on ground targets such as buildings) |
+| Sweep, intercept, orbit, patrol, screen, hold (aircraft); intercept, defend of anti-aircraft guns | Attack Area on air targets |
+| Defend, guard, block, overwatch (ground units) | Attack Area round the waypoint |
+| Escort, follow (aircraft) | Cover on the other unit |
+| Hold (ground units, ships) | A timer between the waypoint and the next: the group waits its time there |
+| Take-off, landing (game tasks) | Take Off, Land |
+| Weapons state | The waypoints' priority from where it is set on (low: engage at will; medium: when attacked; high: ignore the enemy) |
+
+A task from the start fires a second after the mission begins. A task at a later waypoint fires when the group reaches it; with a waypoint after it, the group goes on after the task's time (10 minutes when the task has none, which the summary says): a timer ends the command (Force Complete) and leads on along the route, as the game's own missions do. Every block the board writes is named `p3d_...` and keeps its task in its description, so opening the mission again shows the task as it was; each save takes them out and writes them again from the board, so change them on the board, not in the mission editor. A task from one of the mission's own commands stays in that command: changed on the board, it is listed in the summary as one to change in the mission editor. Tasks with no IL-2 command (recon, an escort of ground units, a defend of aircraft ...), a hold with no time or no waypoint after it, are listed in the summary.
+
+New units get the paths (script and model) the game's own missions use for that type.
 
 ## Arma Reforger layers
 
 **Open mission…** reads a scenario layer as the Workbench saves it in text (`.layer`, or a world `.ent` saved as text); the game's own worlds ship in a binary form and are refused with the reason. Groups (`SCR_AIGroup`) are one figure each, with the waypoints their `m_aStaticWaypoints` name as their route; characters and vehicles placed on their own are a figure each; Scenario Framework slots that spawn a group, character or vehicle come in with the slot waypoints of the layers their waypoint set names. Waypoints keep their type: Search and Destroy as a sweep, Attack, Defend, Wait as a hold, Cycle as a patrol back round the route, Follow, Suppress, Observation Post as overwatch, Scout as recon; others (Get In, Get Out …) by their names. Military bases, player spawn points, capture areas and Scenario Framework areas and tasks go on the **Mission places** layer. The side is the faction the entity or its prefab names (US BLUFOR, USSR OPFOR, FIA Independent). Positions are the world's (x east, z north), as the Reforger levels lie; a child entity's place is worked out through its parents.
 
-**Save as mission…** with **Arma Reforger** patches the layer: an entity the board left as it was stays byte for byte; moved or turned units get new `coords` and heading in their parent's frame; waypoints moved, added or taken out update the waypoint entities and the group's list (a waypoint no other group uses leaves the file); a waypoint given another task gets that task's stock prefab; new figures become stock US, USSR or FIA fire teams or vehicles; entities taken off the board are taken out. A new layer for Everon, Arland or Kolguyev holds the plan's groups and vehicles, to add to a scenario in the Workbench. Weapons and alarm states, and changes to Scenario Framework routes beyond moving their waypoints, are listed as warnings.
+**Save as mission…** with **Arma Reforger** patches the layer: an entity the board left as it was stays byte for byte; moved or turned units get new `coords` and heading in their parent's frame; waypoints moved, added or taken out update the waypoint entities and the group's list (a waypoint no other group uses leaves the file); a waypoint given another task gets that task's stock prefab; new figures become stock US, USSR or FIA fire teams or vehicles; entities taken off the board are taken out. A new layer for Everon, Arland or Kolguyev holds the plan's groups and vehicles, to add to a scenario in the Workbench.
+
+Tasks: a waypoint's task is its prefab (Search and Destroy for a sweep, Attack, Defend for defend, guard, block and secure, Wait for a hold, Cycle for a patrol, Follow for follow and escort, Suppress, Observation Post for overwatch, Scout for recon and screen). An attack, follow or escort on another group names that group in the waypoint (`m_sEntityName` of its entity parameters; the group needs a name in the layer, new groups get one). A group's weapons state from the start is its own combat mode setting (`SCR_AIGroupSettingsComponent`: fire at will, hold fire, return fire), read and written; its other tasks from the start become a first waypoint, at the task's point, at the group it acts on, or where the group stands. Alarm states, weapons states later on the route, states of vehicles and characters on their own, and changes to Scenario Framework routes beyond moving their waypoints are listed as warnings. Zones are not written yet.
+
+The writer was checked on the game's 89 scenario worlds turned into text: every one read, written back unchanged, written with an attack, a weapons state and a task from the start, two new fire teams (one attacking the other, one following a group of the world), saved again unchanged and made into a new layer; every line it writes is one the game's files use in that kind of block, or (the named entity of an entity waypoint) one the game's scripts declare.
 
 ## Falcon BMS
 
@@ -154,7 +192,7 @@ Campaign and TE files (`.cam`, `.tac`) are opened as far as their text part goes
 
 ## Not yet
 
-- Trigger zones and markers drawn on the board are not written into the mission (War Thunder: zones are, as sphere areas; markers are not).
+- DCS: zones drawn on the board are not written into the mission (War Thunder, IL-2 and Arma 3 write them; notes and markers are not written in any game).
 - Missions written by the board have not yet been flown in the games by this project; the writers were checked by reading the results back: several hundred DCS, War Thunder and Arma 3 missions, the IL-2 game's own binary missions (turned into text and made binary again by the game's resaver, field for field the same), the shipped Falcon BMS cartridges, and Reforger scenario worlds turned into text (no layer saved by the Workbench was at hand).
 - The Reforger game's binary worlds are not read; IL-2's `.msnbin` is read but written as the editor's text.
 - Falcon BMS campaigns and TEs are read only for their teams; the cartridge's steerpoint actions (take-off, landing, CAP ...) are kept for steerpoints the cartridge had, and a new steerpoint gets none.

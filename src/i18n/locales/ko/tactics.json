@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: 위협은 BMS Ppt.ini의 3자 이내 코드(SA2, AAA …)로 이름을 붙입니다. 앞의 세 글자로 썼습니다.",
   "tactics.dcs.warn.bms-lines": "선 {n}개. 카트리지에는 6점짜리 선 4개까지 들어가며 나머지는 빠집니다.",
   "tactics.dcs.warn.rf-task": "{group}: {what}에 해당하는 Reforger 웨이포인트가 없어 쓰지 않습니다.",
+  "tactics.dcs.warn.rf-target": "{group}: {what}의 대상이 레이어에서 이름이 없는 유닛이라 웨이포인트가 가리킬 수 없습니다. Workbench에서 그 유닛에 이름을 붙이세요.",
   "tactics.dcs.warn.rf-cycle": "{group}: 새 Cycle 웨이포인트는 아직 아무것도 반복하지 않습니다. Workbench에서 반복할 웨이포인트를 고르세요.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework 슬롯 웨이포인트는 이동만 반영됩니다. 추가나 삭제는 Workbench에서 하세요.",
   "tactics.dcs.warn.rf-loose-route": "{group}: 단독 캐릭터나 차량은 Reforger에서 웨이포인트를 가질 수 없습니다. Workbench에서 그룹에 넣으세요.",

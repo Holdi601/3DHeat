@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: prijetnja se imenuje kodom od najviše tri znaka iz Ppt.ini u BMS-u (SA2, AAA …); upisana su prva tri znaka.",
   "tactics.dcs.warn.bms-lines": "Linija: {n}; uložak prima četiri linije po šest tačaka, ostatak se izostavlja.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nema tačku puta u Reforgeru; ne upisuje se.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} djeluje na jedinicu bez imena u sloju, pa tačka rute ne može pokazati na nju; daj toj jedinici ime u Workbenchu.",
   "tactics.dcs.warn.rf-cycle": "{group}: nova Cycle tačka puta još ništa ne ponavlja; izaberite u Workbenchu tačke puta koje ponavlja.",
   "tactics.dcs.warn.rf-sf-route": "{group}: tačke puta slotova iz Scenario Frameworka se samo pomjeraju; dodajte ih ili uklonite u Workbenchu.",
   "tactics.dcs.warn.rf-loose-route": "{group}: samostalni lik ili vozilo nema tačke puta u Reforgeru; stavite ga u grupu u Workbenchu.",

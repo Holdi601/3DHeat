@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: grožnja se imenuje s kodo do treh znakov iz datoteke Ppt.ini v BMS (SA2, AAA …); zapisani so prvi trije znaki.",
   "tactics.dcs.warn.bms-lines": "Črt: {n}; kartuša sprejme štiri črte po šest točk, ostale so izpuščene.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nima točke poti v Reforgerju; ne zapiše se.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} cilja enoto brez imena v plasti, zato točka poti ne more kazati nanjo; daj ji ime v Workbenchu.",
   "tactics.dcs.warn.rf-cycle": "{group}: nova točka poti Cycle še ničesar ne ponavlja; v Workbenchu izberite točke poti, ki jih ponavlja.",
   "tactics.dcs.warn.rf-sf-route": "{group}: točke poti slotov Scenario Framework se samo premaknejo; dodajte ali odstranite jih v Workbenchu.",
   "tactics.dcs.warn.rf-loose-route": "{group}: samostojen lik ali vozilo nima točk poti v Reforgerju; dajte ga v skupino v Workbenchu.",

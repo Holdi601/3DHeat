@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: una amenaça es nomena amb un codi de fins a tres caràcters del Ppt.ini de BMS (SA2, AAA …); escrita amb els tres primers caràcters.",
   "tactics.dcs.warn.bms-lines": "{n} línies; el cartutx admet quatre línies de sis punts, la resta s'omet.",
   "tactics.dcs.warn.rf-task": "{group}: {what} no té punt de pas a Reforger; no s'escriu.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} actua sobre una unitat sense nom a la capa, així que el punt de ruta no hi pot apuntar; posa-li un nom al Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: un punt de pas Cycle nou encara no repeteix res; tria al Workbench els punts de pas que repeteix.",
   "tactics.dcs.warn.rf-sf-route": "{group}: els punts de pas de les places de Scenario Framework només es mouen; afegeix-los o treu-los al Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: un personatge o vehicle sol no té punts de pas a Reforger; posa'l en un grup al Workbench.",

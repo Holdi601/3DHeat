@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: заплахата се назовава с код от до три знака от Ppt.ini на BMS (SA2, AAA …); записани са първите три знака.",
   "tactics.dcs.warn.bms-lines": "Линии: {n}; касетата побира четири линии по шест точки, останалите се пропускат.",
   "tactics.dcs.warn.rf-task": "{group}: {what} няма пътна точка в Reforger; не се записва.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} действа срещу единица без име в слоя, затова точката от маршрута не може да сочи към нея; дай ѝ име в Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: нова пътна точка Cycle още не повтаря нищо; изберете в Workbench пътните точки, които повтаря.",
   "tactics.dcs.warn.rf-sf-route": "{group}: пътните точки на слотове от Scenario Framework само се преместват; добавяйте или премахвайте ги в Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: самостоятелен персонаж или превозно средство няма пътни точки в Reforger; сложете го в група в Workbench.",

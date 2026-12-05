@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: hrozba se označuje kódem o nejvýše třech znacích z Ppt.ini v BMS (SA2, AAA …); zapsány jsou první tři znaky.",
   "tactics.dcs.warn.bms-lines": "Čar {n}; kazeta pojme čtyři čáry po šesti bodech, zbytek se vynechá.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nemá v Reforgeru průchozí bod; nezapíše se.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} míří na jednotku bez jména ve vrstvě, takže na ni bod trasy nemůže ukázat; dej té jednotce jméno ve Workbenchi.",
   "tactics.dcs.warn.rf-cycle": "{group}: nový průchozí bod Cycle zatím nic neopakuje; vyberte ve Workbenchi body, které opakuje.",
   "tactics.dcs.warn.rf-sf-route": "{group}: průchozí body slotů Scenario Framework se jen přesouvají; přidávejte nebo odebírejte je ve Workbenchi.",
   "tactics.dcs.warn.rf-loose-route": "{group}: samostatná postava nebo vozidlo nemá v Reforgeru průchozí body; zařaďte je ve Workbenchi do skupiny.",

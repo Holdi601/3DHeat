@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: una amenaza se nombra con un código de hasta tres caracteres del Ppt.ini de BMS (SA2, AAA …); se escribe con sus tres primeros caracteres.",
   "tactics.dcs.warn.bms-lines": "{n} líneas; el cartucho admite cuatro líneas de seis puntos, el resto se omite.",
   "tactics.dcs.warn.rf-task": "{group}: {what} no tiene punto de paso en Reforger; no se escribe.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} actúa sobre una unidad sin nombre en la capa, así que el punto de ruta no puede señalarla; ponle un nombre en el Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: un punto de paso Cycle nuevo aún no repite nada; elige en el Workbench los puntos de paso que repite.",
   "tactics.dcs.warn.rf-sf-route": "{group}: los puntos de paso de slots del Scenario Framework solo se mueven; añádelos o quítalos en el Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: un personaje o vehículo suelto no tiene puntos de paso en Reforger; ponlo en un grupo en el Workbench.",

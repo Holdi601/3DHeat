@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: угроза обозначается кодом до трёх символов из Ppt.ini BMS (SA2, AAA …); записаны первые три символа.",
   "tactics.dcs.warn.bms-lines": "Линий: {n}; картридж вмещает четыре линии по шесть точек, остальные не записаны.",
   "tactics.dcs.warn.rf-task": "{group}: {what} — нет путевой точки в Reforger; не записывается.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} направлено на юнит без имени в слое, поэтому точка маршрута не может на него указать; дай этому юниту имя в Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: новая путевая точка Cycle пока ничего не повторяет; выберите в Workbench путевые точки, которые она повторяет.",
   "tactics.dcs.warn.rf-sf-route": "{group}: путевые точки слотов Scenario Framework только перемещаются; добавляйте и удаляйте их в Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: у одиночного персонажа или техники нет путевых точек в Reforger; поместите их в группу в Workbench.",

@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: oht nimetatakse kuni kolmemärgilise koodiga BMS-i failist Ppt.ini (SA2, AAA …); kirjutatud selle kolme esimese märgiga.",
   "tactics.dcs.warn.bms-lines": "Jooni {n}; kassetti mahub neli kuuepunktilist joont, ülejäänud jäetakse välja.",
   "tactics.dcs.warn.rf-task": "{group}: {what} jaoks pole Reforgeri teekonnapunkti; seda ei kirjutata.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} on suunatud üksusele, millel kihis nime pole, nii et teepunkt ei saa sellele osutada; anna üksusele Workbenchis nimi.",
   "tactics.dcs.warn.rf-cycle": "{group}: uus Cycle-teekonnapunkt ei korda veel midagi; vali Workbenchis teekonnapunktid, mida see kordab.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Frameworki kohtade teekonnapunkte ainult liigutatakse; lisa või eemalda neid Workbenchis.",
   "tactics.dcs.warn.rf-loose-route": "{group}: üksikul tegelasel või sõidukil pole Reforgeris teekonnapunkte; pane see Workbenchis gruppi.",

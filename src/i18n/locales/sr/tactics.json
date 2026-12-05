@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: претња се именује кодом од највише три знака из Ppt.ini у BMS-у (SA2, AAA …); уписана су прва три знака.",
   "tactics.dcs.warn.bms-lines": "Линија: {n}; уложак прима четири линије по шест тачака, остатак се изоставља.",
   "tactics.dcs.warn.rf-task": "{group}: {what} нема тачку пута у Reforger-у; не уписује се.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} се односи на јединицу без имена у слоју, па тачка руте не може да покаже на њу; дај јој име у Workbench-у.",
   "tactics.dcs.warn.rf-cycle": "{group}: нова Cycle тачка пута још ништа не понавља; изаберите тачке пута које понавља у Workbench-у.",
   "tactics.dcs.warn.rf-sf-route": "{group}: тачке пута слотова из Scenario Framework-а само се померају; додајте их или уклоните у Workbench-у.",
   "tactics.dcs.warn.rf-loose-route": "{group}: лик или возило само за себе нема тачке пута у Reforger-у; ставите га у групу у Workbench-у.",

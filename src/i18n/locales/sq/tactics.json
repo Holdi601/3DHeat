@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: një kërcënim emërtohet me një kod deri në tre shenja nga Ppt.ini i BMS (SA2, AAA …); u shkrua me tri shenjat e para.",
   "tactics.dcs.warn.bms-lines": "{n} vija; kaseta mban katër vija me nga gjashtë pika, pjesa tjetër lihet jashtë.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nuk ka pikë rruge në Reforger; nuk shkruhet.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} vepron mbi një njësi pa emër në shtresë, prandaj pika e rrugës nuk mund ta tregojë; jepi një emër në Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: një pikë rruge e re Cycle nuk përsërit ende asgjë; zgjidh pikat e rrugës që përsërit në Workbench.",
   "tactics.dcs.warn.rf-sf-route": "{group}: pikat e rrugës së vendeve të Scenario Framework vetëm zhvendosen; shtoji ose hiqi në Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: një personazh ose mjet më vete nuk ka pika rruge në Reforger; vendose në një grup në Workbench.",

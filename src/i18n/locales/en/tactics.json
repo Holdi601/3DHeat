@@ -359,6 +359,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: a threat is named by a code of up to three letters from BMS's Ppt.ini (SA2, AAA ...); written as its first three letters.",
   "tactics.dcs.warn.bms-lines": "{n} lines; the cartridge holds four lines of six points, the rest are left out.",
   "tactics.dcs.warn.rf-task": "{group}: {what} has no Reforger waypoint; it is not written.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} acts on a unit that has no name in the layer, so the waypoint cannot point at it; give that unit a name in the Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: a new Cycle waypoint repeats nothing yet; choose the waypoints it repeats in the Workbench.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework slot waypoints are only moved; add or remove them in the Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: a character or vehicle on its own has no waypoints in Reforger; put it in a group in the Workbench.",

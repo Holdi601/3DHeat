@@ -210,6 +210,23 @@ export function rfWaypointTasks(type: string, at: Vec3, route: Vec3[]): MissionT
   return [{ name: type, kind }];
 }
 
+/** The entity an attack or follow waypoint acts on: the name its entity parameters give, else ''. */
+export const rfEntityTarget = (w: EnfNode): string => enfValue(enfChild(w, 'm_EntityWaypointParameters'), 'm_sEntityName');
+
+/** The group settings component of the stock group prefab (`Group_Base.et`), which a group's own settings override. */
+export const RF_SETTINGS = 'SCR_AIGroupSettingsComponent';
+export const RF_SETTINGS_GUID = '{6260EB4E8D5C6608}';
+/** The game's group combat modes (`EAIGroupCombatMode`) as weapons states. */
+export const RF_COMBAT_IN: Record<string, string> = { FIRE_AT_WILL: 'free', HOLD_FIRE: 'hold', RETURN_FIRE: 'return' };
+
+/** A group's combat mode setting block, where its own settings set one. */
+export function rfCombatSetting(group: EnfNode): EnfNode | undefined {
+  const settings = enfChild(componentOf(group, /^SCR_AIGroupSettingsComponent$/), 'm_aDefaultSettings');
+  return settings?.nodes.find((n) => n.head.length && enfText(n.head[0]) === 'SCR_AIGroupCombatModeSetting');
+}
+/** A group's own combat mode ('' when its settings set none). */
+export const rfCombatMode = (group: EnfNode): string => enfValue(rfCombatSetting(group), 'm_eCombatMode');
+
 const isWaypoint = (e: RfEntity) => (/Waypoint/i.test(e.cls) && !/ScenarioFramework/i.test(e.cls)) || /^prefabs\/ai\/waypoints\//i.test(prefabPath(e.prefab));
 
 /** An entity's component of a class matching `re`, or undefined. */
@@ -277,6 +294,9 @@ export function readReforgerLayer(text: string, file: string): MissionState {
       const at = rfToBoard(w.world);
       const type = typeOf(w);
       const tasks = rfWaypointTasks(type, at, route.map((r) => r.at).concat(/^cycle/i.test(type) ? [] : [at]));
+      // An attack or follow on an entity: the one its parameters name (a group named so, else no target).
+      const on = rfEntityTarget(w.node);
+      if (on) for (const t of tasks) if (t.kind === 'attack' || t.kind === 'follow') t.target = `n:${on}`;
       route.push({ at, name: w.name || type, kind: type, ...(tasks.length ? { tasks } : {}) });
     }
     return route;
@@ -295,6 +315,12 @@ export function readReforgerLayer(text: string, file: string): MissionState {
         const wps = names.map((n) => byName.get(n)).filter((w): w is RfEntity => !!w);
         if (wps.length < names.length) notes.push(`${e.name || unit.type}: ${names.length - wps.length} waypoint(s) not in this file`);
         if (wps.length) route = routeOf(e.world, wps, (w) => waypointType(w.cls, w.prefab));
+        // Its weapons state from the start: the combat mode of its settings.
+        const mode = rfCombatMode(e.node);
+        if (mode && RF_COMBAT_IN[mode]) {
+          if (!route.length) route = [{ at: rfToBoard(e.world) }];
+          route[0] = { ...route[0], tasks: [{ name: mode, kind: 'roe', state: RF_COMBAT_IN[mode] }] };
+        }
       }
       groups.push({ name: unit.name, side, category: kind.category, units: [unit], route, ref: e.ref });
       continue;
@@ -340,7 +366,10 @@ export function readReforgerLayer(text: string, file: string): MissionState {
       if (task) places.push({ name: enfValue(task, 'm_sTaskTitle') || e.name || 'Task', kind: 'objective', at });
     }
   }
-  if (skipped.size) notes.push(`spawned objects not shown: ${[...skipped].slice(0, 6).join(', ')}${skipped.size > 6 ? ' …' : ''}`);
+  // Targets named in the layer that are not one of its groups: none.
+  const refs = new Set(groups.map((g) => g.ref));
+  for (const g of groups) for (const w of g.route) for (const t of w.tasks ?? []) if (t.target && !refs.has(t.target)) delete t.target;
+  if (skipped.size) notes.push(`spawned objects not shown:${[...skipped].slice(0, 6).join(', ')}${skipped.size > 6 ? ' …' : ''}`);
   if (!groups.length) notes.push('the layer has no groups, characters or vehicles');
   const world = rfWorld(all, file);
   const used = new Set([...groups.map((g) => g.side), ...places.map((p) => p.side).filter(Boolean)]);

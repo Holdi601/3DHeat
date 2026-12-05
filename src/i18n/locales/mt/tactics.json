@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: theddida tissemma b'kodiċi sa tliet karattri mill-Ppt.ini ta' BMS (SA2, AAA …); miktuba bl-ewwel tliet karattri tagħha.",
   "tactics.dcs.warn.bms-lines": "Linji: {n}; l-iskrataċ iżomm erba' linji ta' sitt punti, il-bqija jitħallew barra.",
   "tactics.dcs.warn.rf-task": "{group}: {what} m'għandux waypoint ta' Reforger; ma jinkitibx.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} jaffettwa unità mingħajr isem fis-saff, għalhekk il-waypoint ma jistax jindikaha; agħtiha isem fil-Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: waypoint Cycle ġdid għadu ma jirrepeti xejn; agħżel fil-Workbench il-waypoints li jirrepeti.",
   "tactics.dcs.warn.rf-sf-route": "{group}: il-waypoints tas-slots ta' Scenario Framework jiċċaqilqu biss; żidhom jew neħħihom fil-Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: karattru jew vettura waħedhom m'għandhomx waypoints f'Reforger; poġġihom fi grupp fil-Workbench.",

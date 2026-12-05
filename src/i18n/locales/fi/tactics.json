@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: uhka nimetään enintään kolmen merkin koodilla BMS:n Ppt.ini-tiedostosta (SA2, AAA …); kirjoitettu kolmella ensimmäisellä merkillä.",
   "tactics.dcs.warn.bms-lines": "Viivoja {n}; kasettiin mahtuu neljä kuuden pisteen viivaa, loput jätetään pois.",
   "tactics.dcs.warn.rf-task": "{group}: {what} – Reforgerissa ei ole vastaavaa reittipistettä; sitä ei kirjoiteta.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} kohdistuu yksikköön, jolla ei ole nimeä tasossa, joten reittipiste ei voi osoittaa siihen; anna yksikölle nimi Workbenchissä.",
   "tactics.dcs.warn.rf-cycle": "{group}: uusi Cycle-reittipiste ei vielä toista mitään; valitse Workbenchissa reittipisteet, joita se toistaa.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Frameworkin paikkojen reittipisteitä vain siirretään; lisää tai poista niitä Workbenchissa.",
   "tactics.dcs.warn.rf-loose-route": "{group}: yksittäisellä hahmolla tai ajoneuvolla ei ole reittipisteitä Reforgerissa; laita se ryhmään Workbenchissa.",

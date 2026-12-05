@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: apdraudējumu apzīmē ar līdz trīs rakstzīmju kodu no BMS Ppt.ini (SA2, AAA …); ierakstītas pirmās trīs rakstzīmes.",
   "tactics.dcs.warn.bms-lines": "Līniju: {n}; kasetē ietilpst četras līnijas pa sešiem punktiem, pārējās izlaistas.",
   "tactics.dcs.warn.rf-task": "{group}: {what} nav Reforger ceļa punkta; netiek ierakstīts.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} attiecas uz vienību bez nosaukuma slānī, tāpēc maršruta punkts nevar uz to norādīt; piešķir tai nosaukumu Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: jauns Cycle ceļa punkts vēl neko neatkārto; izvēlies Workbench ceļa punktus, ko tas atkārto.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework slotu ceļa punkti tiek tikai pārvietoti; pievieno vai noņem tos Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: atsevišķam tēlam vai transportlīdzeklim Reforger nav ceļa punktu; ieliec to grupā Workbench.",

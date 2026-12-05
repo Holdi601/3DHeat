@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: een dreiging wordt benoemd met een code van hoogstens drie tekens uit de Ppt.ini van BMS (SA2, AAA …); geschreven als de eerste drie tekens.",
   "tactics.dcs.warn.bms-lines": "{n} lijnen; de cartridge bevat vier lijnen van zes punten, de rest wordt weggelaten.",
   "tactics.dcs.warn.rf-task": "{group}: {what} heeft geen Reforger-waypoint; het wordt niet geschreven.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} richt zich op een eenheid zonder naam in de laag, dus het routepunt kan er niet naar wijzen; geef die eenheid een naam in de Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: een nieuw Cycle-waypoint herhaalt nog niets; kies in de Workbench de waypoints die het herhaalt.",
   "tactics.dcs.warn.rf-sf-route": "{group}: slot-waypoints van het Scenario Framework worden alleen verplaatst; voeg ze toe of verwijder ze in de Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: een personage of voertuig op zichzelf heeft geen waypoints in Reforger; zet het in een groep in de Workbench.",

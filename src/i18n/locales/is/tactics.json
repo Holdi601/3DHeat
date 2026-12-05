@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: ógn er nefnd með kóða sem er í mesta lagi þrír stafir úr Ppt.ini í BMS (SA2, AAA …); skrifað sem fyrstu þrír stafirnir.",
   "tactics.dcs.warn.bms-lines": "{n} línur; hylkið tekur fjórar línur með sex punktum, afgangnum er sleppt.",
   "tactics.dcs.warn.rf-task": "{group}: {what} á sér engan leiðarpunkt í Reforger; það er ekki skrifað.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} beinist að einingu án nafns í laginu, svo leiðarpunkturinn getur ekki vísað á hana; gefðu henni nafn í Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: nýr Cycle-leiðarpunktur endurtekur ekkert enn; veldu í Workbench leiðarpunktana sem hann endurtekur.",
   "tactics.dcs.warn.rf-sf-route": "{group}: leiðarpunktar Scenario Framework-hólfa eru aðeins færðir; bættu þeim við eða fjarlægðu þá í Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: stök persóna eða farartæki hefur enga leiðarpunkta í Reforger; settu það í hóp í Workbench.",

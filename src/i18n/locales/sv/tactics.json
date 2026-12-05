@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: ett hot namnges med en kod på högst tre tecken från BMS Ppt.ini (SA2, AAA …); skrivet som dess tre första tecken.",
   "tactics.dcs.warn.bms-lines": "{n} linjer; kassetten rymmer fyra linjer med sex punkter, resten utelämnas.",
   "tactics.dcs.warn.rf-task": "{group}: {what} har ingen vägpunkt i Reforger; den skrivs inte.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} gäller en enhet utan namn i lagret, så vägpunkten kan inte peka på den; ge enheten ett namn i Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: en ny Cycle-vägpunkt upprepar inget än; välj vilka vägpunkter den upprepar i Workbench.",
   "tactics.dcs.warn.rf-sf-route": "{group}: vägpunkter för Scenario Framework-platser flyttas bara; lägg till eller ta bort dem i Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: en ensam karaktär eller ett ensamt fordon har inga vägpunkter i Reforger; lägg den i en grupp i Workbench.",

@@ -87,6 +87,42 @@ describe('Enfusion entity text', () => {
   });
 });
 
+describe('Arma Reforger tasks on groups and from the start', () => {
+  const TWO = `SCR_AIGroup Alpha : "{AAAA000000000002}Prefabs/Groups/BLUFOR/Group_US_FireTeam.et" {
+ coords 1000 20 2000
+ m_aStaticWaypoints {
+  "WP_A1"
+ }
+}
+SCR_AIWaypoint WP_A1 : "{AAAA000000000003}Prefabs/AI/Waypoints/AIWaypoint_Move.et" {
+ coords 1100 20 2000
+}
+SCR_AIGroup Bravo : "{AAAA000000000012}Prefabs/Groups/OPFOR/Group_USSR_FireGroup.et" {
+ coords 1300 20 2000
+}
+`;
+  it('writes an attack on a group as the waypoint naming it, a weapons state from the start as the group setting, and reads both back', () => {
+    const p = planOf(TWO);
+    const alpha = p.figures.find((f) => f.label === 'Alpha')!;
+    const bravo = p.figures.find((f) => f.label === 'Bravo')!;
+    p.tasks.push({ id: 'k1', step: 0, kind: 'attack', team: alpha.team, figures: [alpha.id], on: { step: 0, from: 1 }, target: bravo.id, label: 'hit' });
+    p.tasks.push({ id: 'k2', step: 0, kind: 'roe', team: bravo.team, figures: [bravo.id], start: 0, state: 'hold', label: 'quiet' });
+    const out = patchReforgerText(TWO, planToMission(p)).text;
+    expect(out).toContain('SCR_EntityWaypoint WP_A1 : "{1B0E3436C30FA211}Prefabs/AI/Waypoints/AIWaypoint_Attack.et" {');
+    expect(out).toMatch(/m_EntityWaypointParameters SCR_AIEntityWaypointParameters "\{[0-9A-F]{16}\}" \{\n {2}m_sEntityName "Bravo"\n }/);
+    expect(out).toMatch(/components \{\n {2}SCR_AIGroupSettingsComponent "\{6260EB4E8D5C6608\}" \{\n {3}m_aDefaultSettings \{\n {4}SCR_AIGroupCombatModeSetting "\{[0-9A-F]{16}\}" \{\n {5}m_eCombatMode HOLD_FIRE/);
+    const m = readReforgerLayer(out, 'test.layer');
+    expect(m.groups[0].route[1].tasks?.[0]).toMatchObject({ kind: 'attack', target: 'n:Bravo' });
+    expect(m.groups[1].route[0].tasks).toEqual([{ name: 'HOLD_FIRE', kind: 'roe', state: 'hold' }]);
+    // Read back and saved again: the same text; the state changed: one value.
+    const q = missionToPlan(m);
+    expect(patchReforgerText(out, planToMission(q)).text).toBe(out);
+    q.tasks.find((t) => t.kind === 'roe')!.state = 'free';
+    const again = patchReforgerText(out, planToMission(q)).text;
+    expect(again).toBe(out.replace('HOLD_FIRE', 'FIRE_AT_WILL'));
+  });
+});
+
 describe('Arma Reforger layers', () => {
   it('reads groups, waypoints, vehicles, child entities, spawn points, Scenario Framework slots and the world', () => {
     const m = readReforgerLayer(LAYER, 'test.layer');

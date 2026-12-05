@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: una minaccia è indicata da un codice di massimo tre caratteri del Ppt.ini di BMS (SA2, AAA …); scritta con i suoi primi tre caratteri.",
   "tactics.dcs.warn.bms-lines": "{n} linee; la cartuccia contiene quattro linee di sei punti, il resto è omesso.",
   "tactics.dcs.warn.rf-task": "{group}: {what} non ha un waypoint di Reforger; non viene scritto.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} riguarda un'unità senza nome nel layer, quindi il waypoint non può indicarla; dalle un nome nel Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: un nuovo waypoint Cycle non ripete ancora nulla; scegli nel Workbench i waypoint che ripete.",
   "tactics.dcs.warn.rf-sf-route": "{group}: i waypoint degli slot di Scenario Framework vengono solo spostati; aggiungili o rimuovili nel Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: un personaggio o un veicolo da solo non ha waypoint in Reforger; mettilo in un gruppo nel Workbench.",

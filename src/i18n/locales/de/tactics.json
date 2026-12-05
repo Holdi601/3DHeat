@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: Eine Bedrohung wird mit einem Code aus bis zu drei Zeichen aus der Ppt.ini von BMS benannt (SA2, AAA …); geschrieben werden die ersten drei Zeichen.",
   "tactics.dcs.warn.bms-lines": "{n} Linien; die Kartusche fasst vier Linien zu je sechs Punkten, der Rest wird weggelassen.",
   "tactics.dcs.warn.rf-task": "{group}: {what} hat keinen Wegpunkt in Reforger; es wird nicht geschrieben.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} gilt einer Einheit ohne Namen in der Ebene, daher kann der Wegpunkt nicht auf sie zeigen; gib ihr in der Workbench einen Namen.",
   "tactics.dcs.warn.rf-cycle": "{group}: Ein neuer Cycle-Wegpunkt wiederholt noch nichts; wähle in der Workbench die Wegpunkte, die er wiederholt.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Wegpunkte von Scenario-Framework-Slots werden nur verschoben; füge sie in der Workbench hinzu oder entferne sie dort.",
   "tactics.dcs.warn.rf-loose-route": "{group}: Eine einzelne Figur oder ein einzelnes Fahrzeug hat in Reforger keine Wegpunkte; setze sie in der Workbench in eine Gruppe.",

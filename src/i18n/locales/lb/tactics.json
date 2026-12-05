@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: eng Bedroung gëtt mat engem Code vu bis zu dräi Zeechen aus der Ppt.ini vu BMS benannt (SA2, AAA …); mat hiren éischten dräi Zeeche geschriwwen.",
   "tactics.dcs.warn.bms-lines": "{n} Linnen; d'Kassett hëlt véier Linne mat sechs Punkten, de Rescht gëtt ausgelooss.",
   "tactics.dcs.warn.rf-task": "{group}: {what} huet kee Reforger-Weepunkt; et gëtt net geschriwwen.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} gëllt enger Eenheet ouni Numm an der Schicht, dofir kann de Wegpunkt net drop weisen; gëff hir e Numm an der Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: e neie Cycle-Weepunkt widderhëlt nach näischt; wielt an der Workbench d'Weepunkten, déi en widderhuele soll.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Slot-Weepunkte vum Scenario Framework ginn nëmme verréckelt; setzt se an der Workbench derbäi oder huelt se ewech.",
   "tactics.dcs.warn.rf-loose-route": "{group}: e Personnage oder e Gefier eleng huet a Reforger keng Weepunkten; setzt en an der Workbench an eng Grupp.",

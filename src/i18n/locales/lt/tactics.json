@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: grėsmė žymima iki trijų ženklų kodu iš BMS Ppt.ini (SA2, AAA …); įrašyti pirmieji trys ženklai.",
   "tactics.dcs.warn.bms-lines": "Linijų: {n}; kasetė talpina keturias linijas po šešis taškus, likusios praleistos.",
   "tactics.dcs.warn.rf-task": "{group}: {what} neturi Reforger kelio taško; neįrašoma.",
+  "tactics.dcs.warn.rf-target": "{group}: {what} taikoma vienetui be pavadinimo sluoksnyje, todėl maršruto taškas negali į jį rodyti; suteik jam pavadinimą Workbench.",
   "tactics.dcs.warn.rf-cycle": "{group}: naujas Cycle kelio taškas dar nieko nekartoja; per Workbench pasirinkite kelio taškus, kuriuos jis kartoja.",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework vietų kelio taškai tik perkeliami; pridėkite ar pašalinkite juos per Workbench.",
   "tactics.dcs.warn.rf-loose-route": "{group}: pavienis veikėjas ar transporto priemonė Reforger neturi kelio taškų; įdėkite jį į grupę per Workbench.",

@@ -356,6 +356,7 @@
   "tactics.dcs.warn.bms-ppt-code": "{what}: 脅威は BMS の Ppt.ini にある 3 文字以内のコード（SA2、AAA など）で名付けます。最初の 3 文字で書き込みました。",
   "tactics.dcs.warn.bms-lines": "ライン {n} 本。カートリッジには 6 点のラインが 4 本までで、残りは省かれます。",
   "tactics.dcs.warn.rf-task": "{group}: {what} に対応する Reforger のウェイポイントがないため、書き込まれません。",
+  "tactics.dcs.warn.rf-target": "{group}: {what} の対象はレイヤー内で名前のないユニットなので、ウェイポイントから指定できません。Workbench でそのユニットに名前を付けてください。",
   "tactics.dcs.warn.rf-cycle": "{group}: 新しい Cycle ウェイポイントはまだ何も繰り返しません。Workbench で繰り返すウェイポイントを選んでください。",
   "tactics.dcs.warn.rf-sf-route": "{group}: Scenario Framework のスロットのウェイポイントは移動のみ反映されます。追加や削除は Workbench で行ってください。",
   "tactics.dcs.warn.rf-loose-route": "{group}: 単独のキャラクターや車両は Reforger ではウェイポイントを持てません。Workbench でグループに入れてください。",
