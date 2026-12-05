@@ -4,7 +4,7 @@
 //! engagement ranges with a view taken from the level, line heat, wedges with the direction
 //! field over them, the rate map, the GPU tracks' place and finish passes and their
 //! indirect draws, surface and volume heat: the world grid binned three ways, folded, painted
-//! and ray-marched), one frame of heat drawn offscreen with
+//! and ray-marched, the page's labels over the picture), one frame of heat drawn offscreen with
 //! no validation error, and the heat read back. Skipped where no adapter is found, unless
 //! `HEAT3D_GPU_SMOKE=1` asks for one (the Linux CI job, with lavapipe installed).
 
@@ -885,6 +885,96 @@ fn draws_post_and_depth_of_field() {
     let rgba = picture.lock().unwrap().take().expect("the picture read back");
     assert_eq!(rgba.len(), (SIDE * SIDE * 4) as usize);
     assert!(rgba.chunks_exact(4).any(|px| px[..3] != [0, 0, 0]), "a black picture");
+}
+
+/// The page's labels (`labels.rs`) drawn over the picture by the camera it is drawn with: a box
+/// and an atlas sprite placed by one world point, at the canvas's place in a larger target. The box's
+/// pixels sit centred on where the camera puts the point, the sprite where its offset says.
+#[test]
+fn draws_labels_on_their_anchor() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE + 16, height: SIDE + 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = out.create_view(&Default::default());
+    // The section: a 2 x 2 white patch, the anchor (0.25, 0, 0.75) - (16, 16) on the canvas with
+    // `packet`'s camera - one group on it, a cyan 6 x 6 box centred on it and the patch as a magenta
+    // sprite, texel for pixel (as glyphs are drawn), 10 pixels right of it.
+    let bits = |v: f32| v.to_bits();
+    let mut w: Vec<u32> = vec![LABEL_ATLAS_RESET, 64, 1, 0, 0, 2, 2];
+    w.extend([0xffff_ffffu32; 4]);
+    w.extend([0u32; 6]);
+    w.extend([1, bits(0.25), bits(0.0), bits(0.75)]);
+    w.extend([1, 0, bits(0.0), bits(0.0), 0]);
+    w.push(2);
+    let item = |kind: u32, o: [f32; 2], size: [f32; 2], uv: [f32; 4], color: u32| {
+        let mut it = vec![0u32; LABEL_ITEM_WORDS as usize];
+        it[0] = kind;
+        it[4] = bits(o[0]);
+        it[5] = bits(o[1]);
+        it[6] = bits(size[0]);
+        it[7] = bits(size[1]);
+        for k in 0..4 {
+            it[10 + k] = bits(uv[k]);
+        }
+        it[18] = bits(-1e9);
+        it[19] = bits(-1e9);
+        it[20] = bits(1e9);
+        it[21] = bits(1e9);
+        it[22] = color;
+        it[27] = bits(1.0);
+        it
+    };
+    w.extend(item(LABEL_BOX, [-3.0, -3.0], [6.0, 6.0], [0.0; 4], 0xffff_ff00));
+    w.extend(item(LABEL_SPRITE, [10.0, -2.0], [2.0, 2.0], [0.0, 0.0, 2.0, 2.0], 0xffff_00ff));
+    let mut p = packet();
+    p.labels = Some(Arc::new(heat3d_viewport::labels::read(&w).expect("the section reads")));
+    let f = p.frame.as_mut().unwrap();
+    f[F_VIEW_X] = 8.0;
+    f[F_VIEW_Y] = 4.0;
+    r.draw(&[p], &view, (SIDE + 16, SIDE + 8), false);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+    let rgba = read_back(&r, &out);
+    let centre = |want: fn(&[u8]) -> bool| {
+        let (mut x, mut y, mut n) = (0f64, 0f64, 0f64);
+        for (i, px) in rgba.chunks_exact(4).enumerate() {
+            if want(px) {
+                x += (i as u32 % SIDE) as f64 + 0.5;
+                y += (i as u32 / SIDE) as f64 + 0.5;
+                n += 1.0;
+            }
+        }
+        (x / n.max(1.0), y / n.max(1.0), n)
+    };
+    let (bx, by, bn) = centre(|px| px[0] < 30 && px[1] > 225 && px[2] > 225);
+    assert!(bn >= 30.0, "the box drawn ({bn} pixels)");
+    assert!((bx - 24.0).abs() < 0.1 && (by - 20.0).abs() < 0.1, "the box centred on its anchor: {bx}, {by}");
+    let (sx, sy, sn) = centre(|px| px[0] > 225 && px[1] < 30 && px[2] > 225);
+    assert!(sn >= 4.0, "the sprite drawn ({sn} pixels)");
+    assert!((sx - 35.0).abs() < 0.1 && (sy - 19.0).abs() < 0.1, "the sprite by its offset: {sx}, {sy}");
 }
 
 /// `tex` (RGBA8 or BGRA8, `SIDE` square, COPY_SRC) read back, tightly packed.
