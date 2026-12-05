@@ -415,7 +415,8 @@ export function SharedByHost() {
   useEffect(() => {
     if (role === 'host' || state !== 'joined') return;
     let stop = false;
-    const ask = () => void sharedItems().then((l) => !stop && setItems(l));
+    // A line that drops between two asks: the list stays as it was until the next.
+    const ask = () => void sharedItems().then((l) => !stop && setItems(l), () => undefined);
     ask();
     const timer = setInterval(ask, 15_000);
     return () => {

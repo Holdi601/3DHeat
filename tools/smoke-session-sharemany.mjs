@@ -141,12 +141,12 @@ async function open(label, serverUrl) {
   browsers.push(browser);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
-  page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  page.on('pageerror', (e) => errors.push(`${label}: ${e.message} (${(e.stack ?? '').split(String.fromCharCode(10)).slice(1, 3).join(' ').trim()}, ${new Date().toISOString().slice(11, 19)})`));
   page.on('crash', () => {
     errors.push(`${label}: the page crashed`);
     console.log(`  (${label}: the page crashed)`);
   });
-  page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text()) && errors.push(`${label}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text()) && errors.push(`${label}: ${m.text()} (${(m.location()?.url ?? '').split('/').pop()}:${m.location()?.lineNumber ?? ''}, ${new Date().toISOString().slice(11, 19)})`));
   if (process.env.DEBUG_NET) {
     page.on('response', (r) => /\/a\/[0-9a-f]{64}/.test(r.url()) && console.log(`  [${label}] ${r.status()} ${r.url().slice(-12)} ${r.request().headers().range ?? ''} ${new Date().toISOString().slice(11, 23)}`));
     page.on('requestfailed', (r) => /\/a\//.test(r.url()) && console.log(`  [${label}] failed ${r.url().slice(-12)} ${r.failure()?.errorText}`));
