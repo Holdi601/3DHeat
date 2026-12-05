@@ -11,7 +11,7 @@
 //! - `POST /stop`: ends it;
 //! - `POST /stats`: the streams' numbers, for the host only.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, OnceLock};
 
 use axum::extract::{DefaultBodyLimit, State};
@@ -32,6 +32,10 @@ pub const ROLE: &str = "x-heat3d-role";
 pub const LIMIT: &str = "x-heat3d-video-limit";
 pub const PEER: &str = "x-heat3d-peer";
 pub const LAN: &str = "x-heat3d-lan";
+/// The member's connection came straight to this server (no proxy or tunnel in between), and the
+/// address it named (its Host header: the DynDNS name or address and the forwarded port).
+pub const DIRECT: &str = "x-heat3d-direct";
+pub const REACHED: &str = "x-heat3d-reached";
 
 /// Who asks, as the gateway named them.
 #[derive(Clone, Debug)]
@@ -41,6 +45,8 @@ pub struct Who {
     pub limit: RoleLimit,
     pub peer: IpAddr,
     pub lan: bool,
+    pub direct: bool,
+    pub reached: Option<String>,
 }
 
 pub fn who(h: &HeaderMap) -> Option<Who> {
@@ -51,6 +57,8 @@ pub fn who(h: &HeaderMap) -> Option<Who> {
         limit: RoleLimit::parse(s(LIMIT)?)?,
         peer: s(PEER)?.parse().ok()?,
         lan: s(LAN)? == "1",
+        direct: s(DIRECT) == Some("1"),
+        reached: s(REACHED).map(str::to_owned),
     })
 }
 
@@ -90,11 +98,14 @@ async fn info(State(host): State<Arc<VideoHost>>, headers: HeaderMap) -> Respons
     let Some(w) = who(&headers) else { return refuse(StatusCode::FORBIDDEN, "not through the session") };
     let list = tokio::task::spawn_blocking(codecs).await.map(|c| c.clone()).unwrap_or_default();
     let ready = host.source().is_some_and(|s| s.ready());
+    let path = media_path(&w, &host).await;
     Json(serde_json::json!({
         "available": ready && host.enabled() && !list.is_empty(),
         "viewport": ready,
         "max": host.max_streams(), "running": host.running(), "encoded": host.encoded(),
-        "lan": w.lan,
+        // Whether the pictures reach this member (`lan`: kept as the page's name for it), and how.
+        "lan": path.is_some(),
+        "path": path.map(|p| if p.udp { "lan" } else { "tcp" }),
         "codecs": list.iter().map(|(c, hw)| serde_json::json!({ "codec": c, "hardware": hw })).collect::<Vec<_>>(),
         "limit": { "width": w.limit.width, "height": w.limit.height, "fps": w.limit.fps, "kbps": w.limit.kbps },
     }))
@@ -126,11 +137,9 @@ struct OfferBody {
 
 async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
     let Some(w) = who(&headers) else { return refuse(StatusCode::FORBIDDEN, "not through the session") };
-    if !w.lan {
-        // Media goes straight between the two machines (host candidates only): a member reached
-        // through a tunnel or proxy would need a TURN relay, and none is configured.
-        return refuse_as(StatusCode::FORBIDDEN, "lan", "video needs the local network (no TURN relay is configured)");
-    }
+    let Some(path) = media_path(&w, &host).await else {
+        return refuse_as(StatusCode::FORBIDDEN, "lan", "video needs the local network or a direct connection to the host's port (not through a tunnel or proxy)");
+    };
     let Ok(b) = serde_json::from_slice::<OfferBody>(&body) else { return refuse(StatusCode::BAD_REQUEST, "not an offer") };
     let Ok(view) = <[f32; 16]>::try_from(b.camera.view.as_slice()) else { return refuse(StatusCode::BAD_REQUEST, "the camera's view") };
     let c = ViewParams { view, fov: b.camera.fov, ortho: b.camera.ortho, ortho_height: b.camera.ortho_height, width: b.camera.width, height: b.camera.height, seq: 0, sent_ms: 0.0, follow_host: false };
@@ -148,12 +157,50 @@ async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axu
     }
     let h = host.clone();
     let follow = b.follow;
-    let r = tokio::task::spawn_blocking(move || stream::start(&h, w.member, w.limit, w.peer, Offer { sdp: b.offer, codecs: list, view, follow })).await;
+    let r = tokio::task::spawn_blocking(move || stream::start(&h, w.member, w.limit, w.peer, Offer { sdp: b.offer, codecs: list, view, follow, path })).await;
     match r {
         Ok(Ok(a)) => Json(a).into_response(),
         Ok(Err(e)) => refuse_as(if e.code == "bad" { StatusCode::BAD_REQUEST } else { StatusCode::SERVICE_UNAVAILABLE }, e.code, &e.why),
         Err(_) => refuse(StatusCode::INTERNAL_SERVER_ERROR, "the stream did not start"),
     }
+}
+
+/// How the pictures reach the member: on the LAN, UDP straight to the stream's socket; from the
+/// internet straight to this server's port (DynDNS / forwarded port), over that same TCP port
+/// (`tcp.rs`); through a tunnel or proxy (Cloudflare, an own reverse proxy) only HTTP gets
+/// through: none. With the public UDP port open (`udp.rs`) the answer names it too, at the same
+/// address and port number, and the browser takes it where the router forwards it.
+async fn media_path(w: &Who, host: &VideoHost) -> Option<stream::Path> {
+    if w.lan {
+        return Some(stream::Path::LAN);
+    }
+    let (reached, peer) = (w.reached.clone()?, w.peer);
+    if !w.direct {
+        return None;
+    }
+    let tcp = tokio::task::spawn_blocking(move || reached_addr(&reached, peer)).await.ok().flatten()?;
+    Some(stream::Path { udp: false, tcp: Some(tcp), udp_public: host.public_udp_port().map(|_| tcp) })
+}
+
+/// The address a member outside the LAN reached this server at (`host[:port]` as its Host header
+/// named it; 443 when it names none), resolved: of the member's own family where it has one.
+pub fn reached_addr(reached: &str, peer: IpAddr) -> Option<SocketAddr> {
+    use std::net::ToSocketAddrs;
+    let r = reached.trim();
+    if r.is_empty() || r.len() > 255 || !r.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b)) {
+        return None;
+    }
+    let named_port = r.parse::<SocketAddr>().is_ok() || r.rsplit_once(':').is_some_and(|(h, p)| !h.contains(':') && !h.is_empty() && p.parse::<u16>().is_ok());
+    let with_port = if named_port {
+        r.to_owned()
+    } else if r.starts_with('[') || !r.contains(':') {
+        format!("{r}:443")
+    } else {
+        format!("[{r}]:443")
+    };
+    let all: Vec<SocketAddr> = with_port.to_socket_addrs().ok()?.filter(|a| !a.ip().is_unspecified() && a.port() != 0).collect();
+    let v4 = peer.to_canonical().is_ipv4();
+    all.iter().find(|a| a.is_ipv4() == v4).or(all.first()).copied()
 }
 
 async fn renew(State(host): State<Arc<VideoHost>>, headers: HeaderMap) -> Response {
@@ -191,6 +238,19 @@ mod tests {
             r = r.header(*k, *v);
         }
         r.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    #[test]
+    fn the_address_a_member_reached_the_server_at() {
+        let v4: IpAddr = "203.0.113.5".parse().unwrap();
+        assert_eq!(reached_addr("127.0.0.1:7979", v4), Some("127.0.0.1:7979".parse().unwrap()));
+        assert_eq!(reached_addr("127.0.0.1", v4), Some("127.0.0.1:443".parse().unwrap()), "no port: HTTPS's");
+        assert_eq!(reached_addr("[::1]:8443", v4), Some("[::1]:8443".parse().unwrap()));
+        assert_eq!(reached_addr("::1", v4), Some("[::1]:443".parse().unwrap()));
+        assert_eq!(reached_addr("localhost:9000", v4).map(|a| a.port()), Some(9000));
+        for bad in ["", "a b:1", "x/y:1", "0.0.0.0:80", "127.0.0.1:0", &"a".repeat(300)] {
+            assert_eq!(reached_addr(bad, v4), None, "{bad}");
+        }
     }
 
     const MEMBER_OK: [(&str, &str); 5] = [(MEMBER, "7"), (ROLE, "viewer"), (LIMIT, "1280,720,30,4000"), (PEER, "192.168.1.20"), (LAN, "1")];

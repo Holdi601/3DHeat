@@ -8,7 +8,7 @@
 //!
 //! The browser's offer names its codecs; the first one this machine encodes is
 //! taken (hardware first; H.264 always, in software if need be). The link's
-//! estimate (TWCC; the slowest member's on a shared stream) sets the bitrate
+//! estimate (`rate.rs`, from receiver reports; the slowest member's on a shared stream) sets the bitrate
 //! and, when it is low, the frame rate; a lost picture, and a member joining,
 //! ask for a key frame (PLI/FIR). Each frame sent is announced on the
 //! data channel with the camera it was drawn from, so the page can tell its
@@ -23,17 +23,18 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
-use str0m::bwe::{Bitrate, BweKind};
 use str0m::change::{SdpAnswer, SdpOffer};
 use str0m::channel::ChannelId;
 use str0m::format::Codec as RtcCodec;
 use str0m::media::{MediaTime, Mid, Pt};
-use str0m::net::{Protocol, Receive};
+use str0m::net::{Protocol, Receive, TcpType};
 use str0m::rtp::Extension;
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
 
 use crate::encode::{self, Codec, Encoder, EncoderInfo, Settings};
 use crate::host::{Frame, Refusal, StreamHandle, VideoHost, LEASE};
+use crate::rate::RateControl;
+use crate::tcp::TcpIn;
 use crate::view::{RoleLimit, ViewParams};
 
 /// What a stream did, for the host's measurements and the member's panel.
@@ -56,6 +57,16 @@ pub struct Stats {
     pub encode_ms: Vec<f32>,
     pub render_ms: Vec<f32>,
     pub frame_bytes: Vec<u32>,
+    /// A member reaches it over the session's TCP port, and packets a slow TCP link had no room for.
+    pub tcp: bool,
+    pub tcp_dropped: u64,
+    /// A member reaches it over the public UDP port.
+    pub public_udp: bool,
+    /// The member's round trip, its last receiver report's (the slowest's on a shared stream: the last).
+    pub rtt_ms: f32,
+    /// Key frames the members asked for (a picture lost), and the bitrate's changes (kbit/s, ms since start).
+    pub key_asks: u64,
+    pub kbps_log: Vec<(u32, u32)>,
 }
 
 fn pct(v: &[f32], p: f32) -> f32 {
@@ -86,6 +97,7 @@ impl Stats {
             "encodeMs": { "p50": pct(&self.encode_ms, 0.5), "p99": pct(&self.encode_ms, 0.99), "max": pct(&self.encode_ms, 1.0) },
             "renderMs": { "p50": pct(&self.render_ms, 0.5), "p99": pct(&self.render_ms, 0.99), "max": pct(&self.render_ms, 1.0) },
             "frameBytes": { "p50": pct(&sizes, 0.5), "p99": pct(&sizes, 0.99), "max": pct(&sizes, 1.0) },
+            "tcp": self.tcp, "publicUdp": self.public_udp, "tcpDropped": self.tcp_dropped, "rttMs": self.rtt_ms, "keyAsks": self.key_asks, "kbpsLog": self.kbps_log,
         })
     }
 }
@@ -98,6 +110,33 @@ pub struct Offer {
     pub view: ViewParams,
     /// It follows the host's camera: the shared stream of the host's view.
     pub follow: bool,
+    /// Where it reaches this machine: its LAN (UDP straight to the stream's socket), and/or the
+    /// session's TCP port as the member sees it (a member outside the LAN: `tcp.rs`).
+    pub path: Path,
+}
+
+/// How a member's media reaches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Path {
+    /// The stream's UDP socket on the LAN address nearest the member.
+    pub udp: bool,
+    /// The session's TCP port at this address (as the member reaches it; the router's
+    /// public address and forwarded port for a member on the internet).
+    pub tcp: Option<SocketAddr>,
+    /// The public UDP port at this address (`udp.rs`), when open: tried first by the browser.
+    pub udp_public: Option<SocketAddr>,
+}
+
+impl Path {
+    pub const LAN: Path = Path { udp: true, tcp: None, udp_public: None };
+}
+
+/// Where a member's packets go when not out of the stream's own UDP socket.
+enum Out {
+    /// Its TCP connection's writer (`tcp.rs`).
+    Tcp(mpsc::SyncSender<Vec<u8>>),
+    /// The public UDP port (`udp.rs`).
+    Udp(Arc<UdpSocket>),
 }
 
 #[derive(Serialize)]
@@ -183,6 +222,7 @@ pub struct GroupKey {
 pub struct GroupHandle {
     pub id: u64,
     add: mpsc::Sender<Peer>,
+    tcp: mpsc::Sender<TcpIn>,
     wake: Arc<UdpSocket>,
     local: SocketAddr,
     info: EncoderInfo,
@@ -207,6 +247,9 @@ pub struct Peer {
     connected: bool,
     connect_by: Instant,
     estimate_kbps: Option<u32>,
+    rate: RateControl,
+    /// Packets its TCP link had no room for since the last report.
+    tcp_dropped: u64,
     /// Camera messages it may send: a bucket of 120, 120 a second.
     cam_budget: f32,
     cam_at: Instant,
@@ -247,14 +290,33 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
         Codec::H265 => cfg.enable_h265(true),
         Codec::Av1 => cfg.enable_av1(true),
     };
-    let mut rtc = cfg.enable_bwe(Some(Bitrate::kbps(start_kbps as u64))).build(Instant::now());
-    let c = Candidate::host(group.local, "udp").map_err(|e| Refusal::new("start", format!("candidate: {e}")))?;
-    rtc.add_local_candidate(c);
+    // No WebRTC estimator (its pacer held each picture back, `rate.rs`): the bitrate from the
+    // member's receiver reports, read every second.
+    let mut rtc = cfg.set_stats_interval(Some(Duration::from_secs(1))).build(Instant::now());
+    let bad = |e: str0m::error::IceError| Refusal::new("start", format!("candidate: {e}"));
+    if offer.path.udp {
+        rtc.add_local_candidate(Candidate::host(group.local, "udp").map_err(bad)?);
+    }
+    if let Some(t) = offer.path.tcp {
+        rtc.add_local_candidate(Candidate::builder().tcp().host(t).tcptype(TcpType::Passive).build().map_err(bad)?);
+    }
+    if let Some(u) = offer.path.udp_public {
+        rtc.add_local_candidate(Candidate::host(u, "udp").map_err(bad)?);
+    }
     let answer = rtc.sdp_api().accept_offer(offer.sdp).map_err(|e| Refusal::new("bad", format!("the offer: {e}")))?;
     let stop = Arc::new(AtomicBool::new(false));
+    if let Some(t) = offer.path.tcp.or(offer.path.udp_public) {
+        // The member's TCP connections and public UDP packets name this answer's user fragment: they go to this stream.
+        let sdp = answer.to_sdp_string();
+        let ufrag = sdp.lines().find_map(|l| l.trim().strip_prefix("a=ice-ufrag:")).map(str::to_owned).ok_or_else(|| Refusal::new("start", "the answer has no ICE user fragment"))?;
+        let route = crate::tcp::TcpRoute { member, to: group.tcp.clone(), wake: group.wake.clone(), wake_to: group.local, local: t, udp_local: offer.path.udp_public, stop: stop.clone() };
+        host.tcp_routes.lock().insert(ufrag, route);
+    }
     let renewed = Arc::new(Mutex::new(Instant::now()));
     let now = Instant::now();
-    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: None, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now };
+    // From the internet (TCP) a modest start, raised as the link shows it takes more.
+    let first = if offer.path.udp { start_kbps } else { start_kbps.min(1500) };
+    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: Some(first), rate: RateControl::new(first, 300, limit.kbps), tcp_dropped: 0, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now };
     {
         // Under the groups' lock: a stream closing for want of members takes no new one.
         let _g = host.groups.lock();
@@ -282,6 +344,7 @@ fn spawn_group(host: &Arc<VideoHost>, src: Arc<dyn crate::FrameSource>, key: Opt
         *n
     };
     let (add_tx, add_rx) = mpsc::channel::<Peer>();
+    let (tcp_tx, tcp_rx) = mpsc::channel::<TcpIn>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<EncoderInfo, Refusal>>();
     let closed = Arc::new(AtomicBool::new(false));
     let over = Arc::new(AtomicBool::new(false));
@@ -352,6 +415,8 @@ fn spawn_group(host: &Arc<VideoHost>, src: Arc<dyn crate::FrameSource>, key: Opt
                 socket,
                 waker_addr,
                 add: add_rx,
+                tcp_in: tcp_rx,
+                conns: Vec::new(),
                 peers: Vec::new(),
                 ever: false,
                 encoder,
@@ -381,7 +446,7 @@ fn spawn_group(host: &Arc<VideoHost>, src: Arc<dyn crate::FrameSource>, key: Opt
         })
         .map_err(|e| Refusal::new("start", e.to_string()))?;
     let info = ready_rx.recv_timeout(Duration::from_secs(10)).map_err(|_| Refusal::new("start", "the stream did not start"))??;
-    let handle = GroupHandle { id, add: add_tx, wake, local, info, closed, over, stats, width: view.width, height: view.height, fps: limit.fps, kbps: start_kbps };
+    let handle = GroupHandle { id, add: add_tx, tcp: tcp_tx, wake, local, info, closed, over, stats, width: view.width, height: view.height, fps: limit.fps, kbps: start_kbps };
     if let Some(k) = key {
         host.groups.lock().insert(k, handle.clone());
     }
@@ -395,6 +460,9 @@ struct Group {
     socket: UdpSocket,
     waker_addr: SocketAddr,
     add: mpsc::Receiver<Peer>,
+    tcp_in: mpsc::Receiver<TcpIn>,
+    /// Members' TCP connections (`tcp.rs`): who, where, and the queue to its writer.
+    conns: Vec<(u64, SocketAddr, Out)>,
     peers: Vec<Peer>,
     /// A member was on it once: when the last goes, so does the stream.
     ever: bool,
@@ -434,6 +502,7 @@ impl Group {
                 // A member joining a running stream starts from a key frame.
                 self.force_key = true;
             }
+            self.tcp_input();
             let now = Instant::now();
             for p in self.peers.iter_mut() {
                 let gone = p.dead || p.stop.load(Ordering::SeqCst) || p.renewed.lock().elapsed() > LEASE || (!p.connected && now > p.connect_by);
@@ -445,6 +514,9 @@ impl Group {
             let before = self.peers.len();
             self.peers.retain(|p| !p.dead);
             if self.peers.len() != before {
+                // A member gone: its TCP connections close (their writers end with the queue).
+                let peers = &self.peers;
+                self.conns.retain(|c| peers.iter().any(|p| p.member == c.0));
                 self.adapt();
             }
             if self.peers.is_empty() && (self.ever || now > self.begun + Duration::from_secs(10)) {
@@ -470,6 +542,22 @@ impl Group {
                         Ok(Output::Timeout(t)) => {
                             next = next.min(t);
                             break;
+                        }
+                        Ok(Output::Transmit(t)) if self.conns.iter().any(|c| c.0 == self.peers[i].member && c.1 == t.destination) => {
+                            let member = self.peers[i].member;
+                            match self.conns.iter().find(|c| c.0 == member && c.1 == t.destination).map(|c| &c.2) {
+                                // To its connection's writer; a full queue (a slow link) drops the packet.
+                                Some(Out::Tcp(q)) if t.proto == Protocol::Tcp => {
+                                    if q.try_send(crate::tcp::framed(&t.contents)).is_err() {
+                                        self.stats.lock().tcp_dropped += 1;
+                                        self.peers[i].tcp_dropped += 1;
+                                    }
+                                }
+                                Some(Out::Udp(s)) if t.proto == Protocol::Udp => {
+                                    let _ = s.send_to(&t.contents, t.destination);
+                                }
+                                _ => {}
+                            }
                         }
                         Ok(Output::Transmit(t)) => {
                             let _ = self.socket.send_to(&t.contents, t.destination);
@@ -532,6 +620,37 @@ impl Group {
         }
     }
 
+    /// What the members' TCP connections brought (`tcp.rs`): new connections, frames, ends.
+    fn tcp_input(&mut self) {
+        while let Ok(m) = self.tcp_in.try_recv() {
+            match m {
+                TcpIn::Conn { member, remote, out } => {
+                    if self.peers.iter().any(|p| p.member == member) {
+                        self.conns.push((member, remote, Out::Tcp(out)));
+                        self.stats.lock().tcp = true;
+                    }
+                }
+                TcpIn::Udp { member, remote, socket } => {
+                    if self.peers.iter().any(|p| p.member == member) && !self.conns.iter().any(|c| c.1 == remote) {
+                        self.conns.push((member, remote, Out::Udp(socket)));
+                        self.stats.lock().public_udp = true;
+                    }
+                }
+                TcpIn::Data { remote, local, data, proto } => {
+                    let Some(member) = self.conns.iter().find(|c| c.1 == remote).map(|c| c.0) else { continue };
+                    let Ok(contents) = data.as_slice().try_into() else { continue };
+                    let input = Input::Receive(Instant::now(), Receive { proto, source: remote, destination: local, contents });
+                    if let Some(p) = self.peers.iter_mut().find(|p| p.member == member) {
+                        if p.rtc.accepts(&input) && p.rtc.handle_input(input).is_err() {
+                            p.dead = true;
+                        }
+                    }
+                }
+                TcpIn::Closed(remote) => self.conns.retain(|c| c.1 != remote),
+            }
+        }
+    }
+
     fn timeouts(&mut self, now: Instant) {
         for p in self.peers.iter_mut() {
             if p.rtc.handle_input(Input::Timeout(now)).is_err() {
@@ -581,21 +700,28 @@ impl Group {
                     }
                 }
             }
-            Event::KeyframeRequest(_) => self.force_key = true,
-            Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) | Event::EgressBitrateEstimate(BweKind::Remb { estimate, .. }) => {
-                self.peers[i].estimate_kbps = Some((estimate.as_u64() / 1000) as u32);
+            Event::KeyframeRequest(_) => {
+                self.force_key = true;
+                self.stats.lock().key_asks += 1;
+            }
+            Event::MediaEgressStats(st) => {
+                let p = &mut self.peers[i];
+                let dropped = std::mem::take(&mut p.tcp_dropped);
+                p.estimate_kbps = Some(p.rate.report(Instant::now(), st.loss, st.rtt, dropped));
+                if let Some(rtt) = st.rtt {
+                    self.stats.lock().rtt_ms = rtt.as_secs_f32() * 1e3;
+                }
                 self.adapt();
             }
             _ => {}
         }
     }
 
-    /// The slowest member's link sets the bitrate (85 % of its estimate, within the role's limit)
-    /// and, when low, the frame rate: one encoder serves them all.
+    /// The slowest member's link sets the bitrate (`rate.rs`, within the role's limit) and, when
+    /// low, the frame rate: one encoder serves them all.
     fn adapt(&mut self) {
         let Some(estimate_kbps) = self.peers.iter().filter_map(|p| p.estimate_kbps).min() else { return };
-        let target = (estimate_kbps as f32 * 0.85) as u32;
-        let target = target.clamp(300, self.limit.kbps);
+        let target = estimate_kbps.clamp(300, self.limit.kbps);
         if (target as f32 - self.kbps as f32).abs() > self.kbps as f32 * 0.1 {
             self.kbps = target;
             self.encoder.set_kbps(target);
@@ -606,6 +732,10 @@ impl Group {
             self.src.set_fps(self.id, fps);
         }
         let mut s = self.stats.lock();
+        if s.kbps != self.kbps && s.kbps_log.len() < 2000 {
+            let at = self.begun.elapsed().as_millis() as u32;
+            s.kbps_log.push((self.kbps, at));
+        }
         s.kbps = self.kbps;
         s.fps = self.fps;
         s.estimate_kbps = estimate_kbps;
@@ -664,6 +794,8 @@ impl Group {
                 continue;
             }
             for e in &out {
+                // A unit's own picture time (an encoder may give a picture's output with the next one).
+                let rtp = if e.time_100ns >= 0 { MediaTime::from_90khz(e.time_100ns as u64 * 9 / 1000) } else { rtp };
                 if let Some(w) = p.rtc.writer(mid) {
                     if w.playout_delay(zero, zero).write(pt, f.drawn, rtp, e.data.clone()).is_err() {
                         p.dead = true;

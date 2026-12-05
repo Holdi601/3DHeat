@@ -81,7 +81,7 @@ fn a_member_receives_its_view() {
     let cid = api.add_channel("cam".into());
     let (offer, pending) = api.apply().unwrap();
     let limit = RoleLimit { width: 1280, height: 720, fps: 30, kbps: 3000 };
-    let answer = stream::start(&host, 7, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow: false }).unwrap();
+    let answer = stream::start(&host, 7, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow: false, path: stream::Path::LAN }).unwrap();
     eprintln!("{} (hardware {}), {:?} {}x{}", answer.encoder, answer.hardware, answer.codec, answer.width, answer.height);
     client.sdp_api().accept_answer(pending, answer.answer).unwrap();
     // A second member past a cap of one is refused before anything starts.
@@ -161,7 +161,7 @@ impl Member {
         api.add_channel("cam".into());
         let (offer, pending) = api.apply().unwrap();
         let limit = RoleLimit { width: 640, height: 360, fps: 30, kbps: 2000 };
-        let answer = stream::start(host, id, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow }).unwrap();
+        let answer = stream::start(host, id, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow, path: stream::Path::LAN }).unwrap();
         rtc.sdp_api().accept_answer(pending, answer.answer).unwrap();
         Member { rtc, sock, frames: 0 }
     }
@@ -187,6 +187,118 @@ impl Member {
             }
             Err(_) => self.rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
         }
+    }
+}
+
+/// Draws pictures with a noisy band (the encoder spends its whole bitrate, as on a busy view),
+/// each stamped with the time it was drawn (`sent_ms`: ms since `epoch`).
+struct Busy {
+    epoch: Instant,
+    stop: Arc<AtomicBool>,
+}
+
+impl FrameSource for Busy {
+    fn open(&self, _: u64, view: ViewParams, fps: u32, sink: FrameSink) -> Result<(), String> {
+        let (epoch, stop) = (self.epoch, self.stop.clone());
+        std::thread::spawn(move || {
+            let mut n = 0u32;
+            let mut seed = 0x9e37_79b9u32;
+            let next = Instant::now();
+            while !stop.load(Ordering::SeqCst) {
+                let mut nv12 = encode::test_picture(view.width, view.height, n);
+                let band = (view.width * view.height / 6) as usize;
+                for b in &mut nv12[..band] {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    *b = 16 + (seed % 200) as u8;
+                }
+                let t0 = Instant::now();
+                sink(Frame { width: view.width, height: view.height, nv12, seq: n + 1, sent_ms: t0.duration_since(epoch).as_secs_f64() * 1e3, drawn: t0, render_ms: 1.0, view_proj: [0.5; 16] });
+                n += 1;
+                let due = next + Duration::from_micros(1_000_000 / fps.max(1) as u64 * n as u64);
+                std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            }
+        });
+        Ok(())
+    }
+    fn update(&self, _: u64, _: ViewParams) {}
+    fn set_fps(&self, _: u64, _: u32) {}
+    fn close(&self, _: u64) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Drawn-to-received time per codec on loopback (the host's send path: encoder, packetizer, pacer;
+/// no browser): `cargo test -p heat3d-video --release --test loopback -- --ignored --nocapture send_path`.
+#[test]
+#[ignore]
+fn send_path_latency() {
+    let codecs: Vec<Codec> = encode::codecs().iter().map(|c| c.0).filter(|c| *c != Codec::H265).collect();
+    for codec in codecs {
+        let host = Arc::new(VideoHost::adaptive());
+        let epoch = Instant::now();
+        let stop = Arc::new(AtomicBool::new(false));
+        host.set_source(Some(Arc::new(Busy { epoch, stop: stop.clone() })));
+        let mut rtc = RtcConfig::new().enable_h264(codec == Codec::H264).enable_av1(codec == Codec::Av1).build(Instant::now());
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rtc.add_local_candidate(Candidate::host(sock.local_addr().unwrap(), "udp").unwrap());
+        let mut api = rtc.sdp_api();
+        api.add_media(MediaKind::Video, Direction::RecvOnly, None, None, None);
+        api.add_channel("cam".into());
+        let (offer, pending) = api.apply().unwrap();
+        let limit = RoleLimit { width: 1280, height: 720, fps: 30, kbps: 4000 };
+        let mut v = camera(0);
+        (v.width, v.height) = (1280, 720);
+        let answer = stream::start(&host, 1, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![codec], view: v, follow: false, path: stream::Path::LAN }).unwrap();
+        rtc.sdp_api().accept_answer(pending, answer.answer).unwrap();
+        let mut drawn_at = std::collections::HashMap::<u32, f64>::new();
+        let mut got_at = std::collections::HashMap::<u32, f64>::new();
+        let mut buf = vec![0u8; 2000];
+        let until = Instant::now() + Duration::from_secs(12);
+        let (mut bytes, mut first) = (0usize, None);
+        while Instant::now() < until {
+            host.renew(1);
+            let timeout = loop {
+                match rtc.poll_output().unwrap() {
+                    Output::Timeout(t) => break t,
+                    Output::Transmit(t) => {
+                        sock.send_to(&t.contents, t.destination).unwrap();
+                    }
+                    Output::Event(Event::MediaData(d)) => {
+                        got_at.insert(d.time.numer() as u32, epoch.elapsed().as_secs_f64() * 1e3);
+                        bytes += d.data.len();
+                        first.get_or_insert_with(Instant::now);
+                    }
+                    Output::Event(Event::ChannelData(d)) => {
+                        let s = String::from_utf8_lossy(&d.data);
+                        let num = |k: &str| s.split(&format!("\"{k}\":")).nth(1).and_then(|r| r.split([',', '}']).next()).and_then(|x| x.parse::<f64>().ok());
+                        if let (Some(t), Some(c)) = (num("t"), num("c")) {
+                            drawn_at.insert(t as u32, c);
+                        }
+                    }
+                    Output::Event(_) => {}
+                }
+            };
+            let wait = timeout.saturating_duration_since(Instant::now()).clamp(Duration::from_micros(200), Duration::from_millis(5));
+            sock.set_read_timeout(Some(wait)).unwrap();
+            match sock.recv_from(&mut buf) {
+                Ok((n, from)) => {
+                    let input = Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source: from, destination: sock.local_addr().unwrap(), contents: buf[..n].try_into().unwrap() });
+                    rtc.handle_input(input).unwrap();
+                }
+                Err(_) => rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
+            }
+        }
+        // The last 8 s (the link's estimate settled).
+        let mut lat: Vec<f64> = got_at.iter().filter_map(|(t, g)| drawn_at.get(t).filter(|c| **c > 4000.0).map(|c| g - c)).collect();
+        lat.sort_by(|a, b| a.total_cmp(b));
+        let secs = first.map(|f| f.elapsed().as_secs_f64()).unwrap_or(1.0);
+        let q = |p: f64| lat.get(((lat.len().max(1) - 1) as f64 * p) as usize).copied().unwrap_or(-1.0);
+        eprintln!("{codec:?} {}: {} frames, drawn->received p50 {:.1} p95 {:.1} max {:.1} ms, {:.0} kbit/s; {}", answer.encoder, lat.len(), q(0.5), q(0.95), q(1.0), bytes as f64 * 8.0 / 1000.0 / secs, host.stats_json()["streams"][0]["stats"]);
+        host.stop(1);
+        stop.store(true, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(300));
     }
 }
 

@@ -175,6 +175,8 @@ export function deviceNeedsVideo(datasetBytes: number): { need: boolean; why: Au
 }
 
 const CAMERA_BYTES = 100;
+/** After the camera came to rest: where it rests, sent again this long after it stopped (ms). */
+const REST_RESEND_MS = [100, 300];
 
 function pct(v: number[], p: number): number {
   if (!v.length) return 0;
@@ -195,6 +197,8 @@ class VideoClient {
   private seq = 0;
   private lastSig = '';
   private lastSend = 0;
+  /** Rest messages sent since the camera stopped (`REST_RESEND_MS`). */
+  private restSent = 0;
   /** Frames the host announced, by RTP time: the camera's seq and send time, the host's times. */
   private announced = new Map<number, { s: number; c: number; e: number; r: number; k: number; m: number[] | null }>();
   private shownSeq = -1;
@@ -257,15 +261,19 @@ class VideoClient {
         /* not in this browser */
       }
       // Codecs in the order this browser should get them: AV1 first where this device decodes it
-      // in hardware (the picture came about 50 ms sooner than H.264 from the same host, at a lower
-      // bitrate), else H.264 (every browser decodes it, in hardware on weak devices too), then AV1.
+      // in hardware (the same picture at about 60 % of H.264's bitrate; as soon on screen since the
+      // host stopped pacing its packets, 2026-12-05), else H.264 (every browser decodes it, in
+      // hardware on weak devices too), then AV1.
       // The host encodes the first it can. Not H.265: Edge's page crashed on the host's H.265
       // stream (2026-11-29), and every browser that has H.265 has H.264.
       const caps = RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? [];
       const order = (await av1InHardware()) ? ['video/AV1', 'video/H264'] : ['video/H264', 'video/AV1'];
       const rank = (m: string) => order.indexOf(m);
       const prefer = caps.filter((c) => rank(c.mimeType) >= 0).sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
-      if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences(prefer);
+      // Retransmissions kept: a lost packet is sent again instead of the picture freezing until
+      // the next key frame (left out of the list, the browser would not offer them).
+      const resend = caps.filter((c) => c.mimeType.toLowerCase() === 'video/rtx');
+      if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences([...prefer, ...resend]);
       const names = [...new Set(prefer.map((c) => c.mimeType.slice(6).toLowerCase()))];
       const dc = pc.createDataChannel('cam', { ordered: false, maxRetransmits: 0 });
       dc.binaryType = 'arraybuffer';
@@ -440,15 +448,23 @@ class VideoClient {
     };
   }
 
-  /** The camera to the host when it moved (or once a second), on the unreliable channel. */
+  /**
+   * The camera to the host when it moved (or once a second), on the unreliable channel; where it
+   * came to rest again 100 and 300 ms later, so a lost last message does not leave the picture a
+   * little off for a second on a lossy link.
+   */
   private sendCamera(): void {
     const dc = this.dc;
     if (!dc || dc.readyState !== 'open' || !this.engine) return;
     const c = this.camera();
     const sig = `${c.view.join(',')}|${c.fov}|${c.ortho}|${c.orthoHeight}|${c.width}x${c.height}`;
     const now = performance.now();
-    if (sig === this.lastSig && now - this.lastSend < 1000) return;
+    if (sig !== this.lastSig) this.restSent = 0;
+    const gap = this.restSent < REST_RESEND_MS.length ? REST_RESEND_MS[this.restSent] - (this.restSent ? REST_RESEND_MS[this.restSent - 1] : 0) : Infinity;
+    const rest = sig === this.lastSig && now - this.lastSend >= gap;
+    if (sig === this.lastSig && now - this.lastSend < 1000 && !rest) return;
     if (dc.bufferedAmount > 64 * 1024) return;
+    if (rest) this.restSent++;
     this.lastSig = sig;
     this.lastSend = now;
     const b = new ArrayBuffer(CAMERA_BYTES);

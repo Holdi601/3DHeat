@@ -107,6 +107,12 @@ pub struct VideoHost {
     pub(crate) software: AtomicUsize,
     /// The host page's labels anchored in the world (`set_labels`): a version and the message.
     pub(crate) labels: Mutex<(u64, Arc<String>)>,
+    /// Streams reached over the session's TCP port, by their answer's ICE user fragment (`tcp.rs`).
+    pub(crate) tcp_routes: Mutex<HashMap<String, crate::tcp::TcpRoute>>,
+    /// TCP connections per member.
+    tcp_conns: Mutex<HashMap<u64, usize>>,
+    /// The public UDP port while the session is open to the internet (`udp.rs`).
+    public_udp: Mutex<Option<crate::udp::PublicUdp>>,
 }
 
 /// The labels' message at most, bytes (one data-channel message).
@@ -157,6 +163,56 @@ impl VideoHost {
             next_id: Mutex::new(1),
             software: AtomicUsize::new(0),
             labels: Mutex::new((0, Arc::new(String::new()))),
+            tcp_routes: Mutex::new(HashMap::new()),
+            tcp_conns: Mutex::new(HashMap::new()),
+            public_udp: Mutex::new(None),
+        }
+    }
+
+    /// Opens (or closes, `None`) the public UDP port for members on the internet: the session's
+    /// port number, forwarded with it. Members' answers then name it beside the TCP port.
+    pub fn set_public_udp(self: &Arc<Self>, port: Option<u16>) -> Result<(), String> {
+        let mut g = self.public_udp.lock();
+        if g.as_ref().map(|p| p.port) == port {
+            return Ok(());
+        }
+        *g = None;
+        if let Some(p) = port {
+            *g = Some(crate::udp::PublicUdp::open(Arc::downgrade(self), p).map_err(|e| format!("UDP port {p}: {e}"))?);
+        }
+        Ok(())
+    }
+
+    /// The public UDP port, while open.
+    pub fn public_udp_port(&self) -> Option<u16> {
+        self.public_udp.lock().as_ref().map(|p| p.port)
+    }
+
+    /// The stream a TCP connection naming `ufrag` belongs to, while its member is on it.
+    pub(crate) fn tcp_route(&self, ufrag: &str) -> Option<crate::tcp::TcpRoute> {
+        let mut m = self.tcp_routes.lock();
+        m.retain(|_, r| !r.stop.load(Ordering::Acquire));
+        m.get(ufrag).cloned()
+    }
+
+    /// One more TCP connection for `member`, unless it has `max` already.
+    pub(crate) fn tcp_conn_admit(&self, member: u64, max: usize) -> bool {
+        let mut m = self.tcp_conns.lock();
+        let n = m.entry(member).or_insert(0);
+        if *n >= max {
+            return false;
+        }
+        *n += 1;
+        true
+    }
+
+    pub(crate) fn tcp_conn_done(&self, member: u64) {
+        let mut m = self.tcp_conns.lock();
+        if let Some(n) = m.get_mut(&member) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                m.remove(&member);
+            }
         }
     }
 

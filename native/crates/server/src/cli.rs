@@ -684,6 +684,9 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     // gateway naming member, role and limit; the pictures come from the app's native viewport
     // (headless there is none, and offers are refused).
     cfg.member_mount.push(("/__heat3d/video".into(), heat3d_video::router::router(heat3d_video::host())));
+    // A member on the internet gets the video over this same port (ICE-TCP; the core tells its
+    // connections from TLS and HTTP by their first bytes): no second port to open on the router.
+    heat3d_session::divert::set(Some(std::sync::Arc::new(|s, peer| heat3d_video::tcp::accept(&heat3d_video::host(), s, peer))));
     if no_sandbox && cfg.expose {
         fail("--no-sandbox and --expose-internet do not go together");
     }

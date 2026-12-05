@@ -1466,6 +1466,11 @@ pub const ROLE_MARK: &str = "x-heat3d-role";
 pub const VIDEO_LIMIT_MARK: &str = "x-heat3d-video-limit";
 pub const PEER_MARK: &str = "x-heat3d-peer";
 pub const LAN_MARK: &str = "x-heat3d-lan";
+/// The member's connection came straight to this server (no proxy or tunnel), and the address it
+/// named in its Host header (the DynDNS name or address and the forwarded port): the video's
+/// ICE-TCP goes to that same port (`divert.rs`).
+pub const DIRECT_MARK: &str = "x-heat3d-direct";
+pub const REACHED_MARK: &str = "x-heat3d-reached";
 /// A member service's request body, at most.
 pub const MAX_MEMBER_BODY: usize = 64 * 1024;
 
@@ -1512,6 +1517,11 @@ async fn member_mounted(State(gw): State<Arc<Gateway>>, ConnectInfo(peer): Conne
     hd.insert(HeaderName::from_static(VIDEO_LIMIT_MARK), hv(format!("{w},{h},{fps},{kbps}")));
     hd.insert(HeaderName::from_static(PEER_MARK), hv(peer.ip().to_string()));
     hd.insert(HeaderName::from_static(LAN_MARK), HeaderValue::from_static(if lan { "1" } else { "0" }));
+    hd.insert(HeaderName::from_static(DIRECT_MARK), HeaderValue::from_static(if via == Via::Direct { "1" } else { "0" }));
+    let reached = parts.headers.get(header::HOST).and_then(|v| v.to_str().ok()).map(str::to_owned).or_else(|| parts.uri.authority().map(|a| a.to_string()));
+    if let Some(h) = reached.filter(|h| h.len() <= 255 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))) {
+        hd.insert(HeaderName::from_static(REACHED_MARK), hv(h));
+    }
     gw.host.http(r).await
 }
 

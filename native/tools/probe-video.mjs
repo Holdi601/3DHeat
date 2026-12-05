@@ -26,6 +26,9 @@
  *   would rank after H.264, tested on their own).
  * --channel msedge: the members in Edge instead of Playwright's Chromium (Edge decodes H.265).
  * --browser-args a,b: more switches for the members' browsers.
+ * --member-gpu hw|webgl|soft: the members' pages with WebGPU, two to a browser (hw, the default);
+ *   WebGL2 on the GPU, one page a browser (webgl: several headless browsers sharing WebGPU lost it
+ *   and crashed); or all in software (soft: costs this PC's processor, which the host needs).
  * --trace: the viewport notes the governor's figures every 5 s (`HEAT3D_VIDEO_TRACE`), in the
  * result's `viewportLog`. The app runs with a WebView2 profile of its own per run (a second
  * start next to a profile still in use fails with 0x8007139F), removed after.
@@ -60,6 +63,12 @@ const onlyCodec = arg('codec', null);
 const channel = arg('channel', undefined);
 // More switches for the members' browsers, comma-separated (e.g. --disable-accelerated-video-decode).
 const extraArgs = String(arg('browser-args', '')).split(',').filter(Boolean);
+// --member-gpu soft: the members' pages draw in software (no WebGPU, SwiftShader WebGL), one page a
+// browser - as a weak device watching as video; several headless browsers sharing the GPU's WebGPU
+// lost it ("external Instance reference no longer exists") and crashed.
+const memberGpu = arg('member-gpu', 'hw');
+const softMembers = memberGpu === 'soft';
+const perBrowser = memberGpu === 'hw' ? 2 : 1;
 const PER_FILE = 10_000_000;
 const PW = 'probe video passphrase long';
 const HOST_TOKEN = 'ab'.repeat(32);
@@ -236,7 +245,9 @@ try {
 
   // Members in browsers of at most two pages each (each browser kept to two renderer processes:
   // more pages in one renderer crash it).
-  const launch = () => chromium.launch({ headless: true, channel, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', ...(onlyCodec === 'h265' ? ['--enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport'] : []), ...extraArgs] });
+  // --member-gpu webgl: the GPU without WebGPU (WebGL2), one page a browser.
+  const gpuArgs = softMembers ? ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebGPU'] : memberGpu === 'webgl' ? ['--disable-features=WebGPU'] : ['--enable-unsafe-webgpu'];
+  const launch = () => chromium.launch({ headless: true, channel, args: ['--autoplay-policy=no-user-gesture-required', ...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', ...(onlyCodec === 'h265' ? ['--enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport'] : []), ...extraArgs] });
   const browsers = [];
   members = { close: () => Promise.all(browsers.map((b) => b.close().catch(() => {}))) };
   // Slot 0: the host's own member page (with --shared); then one per two members.
@@ -256,9 +267,10 @@ try {
     const n = run.own + run.shared;
     const contexts = [];
     const contextFor = async (i) => {
-      if (contexts[i >> 1]) return contexts[i >> 1];
-      const ctx = await (await browserAt((i >> 1) + (shared > 0 ? 1 : 0))).newContext({ viewport: { width: 1280, height: 720 } });
-      contexts[i >> 1] = ctx;
+      const k = Math.floor(i / perBrowser);
+      if (contexts[k]) return contexts[k];
+      const ctx = await (await browserAt(k + (shared > 0 ? 1 : 0))).newContext({ viewport: { width: 1280, height: 720 } });
+      contexts[k] = ctx;
       if (onlyCodec) await onlyThat(ctx);
       return ctx;
     };

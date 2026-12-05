@@ -90,6 +90,11 @@ pub struct MfEncoder {
     need_input: u32,
 }
 
+/// The rate control's buffer: one and a half pictures' share of the bitrate, in bits.
+fn vbv_bits(kbps: u32, fps: u32) -> u32 {
+    (kbps.max(100) as u64 * 1000 * 3 / 2 / fps.max(1) as u64) as u32
+}
+
 fn size(w: u32, h: u32) -> u64 {
     ((w as u64) << 32) | h as u64
 }
@@ -132,6 +137,10 @@ impl MfEncoder {
                 set(&CODECAPI_AVLowLatencyMode, VARIANT::from(true));
                 set(&CODECAPI_AVEncCommonRateControlMode, VARIANT::from(eAVEncCommonRateControlMode_CBR.0 as u32));
                 set(&CODECAPI_AVEncCommonMeanBitRate, VARIANT::from(s.kbps * 1000));
+                // A buffer of about one picture: no picture much larger than the bitrate's share of
+                // a frame, so none waits behind the sender's pacing (a camera turn changes the whole
+                // picture; with a deep buffer that picture came 3-5x larger and 50-100 ms later).
+                set(&CODECAPI_AVEncCommonBufferSize, VARIANT::from(vbv_bits(s.kbps, s.fps)));
                 set(&CODECAPI_AVEncMPVDefaultBPictureCount, VARIANT::from(0u32));
                 // Key frames when the receiver asks (a lost packet), else every ten seconds.
                 set(&CODECAPI_AVEncMPVGOPSize, VARIANT::from(s.fps.max(1) * 10));
@@ -242,7 +251,8 @@ impl MfEncoder {
             let data = if p.is_null() { Vec::new() } else { std::slice::from_raw_parts(p, len as usize).to_vec() };
             buf.Unlock()?;
             let key = sample.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0) != 0;
-            Ok(Some(Encoded { data, key }))
+            let time_100ns = sample.GetSampleTime().unwrap_or(-1);
+            Ok(Some(Encoded { data, key, time_100ns }))
         }
     }
 
@@ -327,6 +337,8 @@ impl Encoder for MfEncoder {
         if let Some(api) = &self.api {
             // SAFETY: the VARIANT lives through the call.
             let _ = unsafe { api.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(kbps * 1000)) };
+            // SAFETY: as above.
+            let _ = unsafe { api.SetValue(&CODECAPI_AVEncCommonBufferSize, &VARIANT::from(vbv_bits(kbps, self.s.fps))) };
         }
     }
 }

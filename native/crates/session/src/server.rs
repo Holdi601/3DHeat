@@ -618,7 +618,13 @@ async fn accept_local(mut listener: tokio::net::TcpListener, mut lan: Option<Lan
                     continue;
                 };
                 let _ = tcp.set_nodelay(true);
-                tokio::spawn(gw.clone().serve_conn(tcp, peer));
+                let gw = gw.clone();
+                tokio::spawn(async move {
+                    // The video's ICE-TCP to its own place (`divert.rs`), the rest to the gateway.
+                    if let Some(tcp) = crate::divert::sniff(tcp, peer).await {
+                        gw.serve_conn(tcp, peer).await;
+                    }
+                });
             }
             _ = stopped(&mut stop) => return Ok(()),
         }
@@ -735,8 +741,9 @@ impl Supervisor {
                     let mux = mux.clone();
                     tokio::spawn(async move {
                         let _slot = slot;
+                        // The video's ICE-TCP to its own place (`divert.rs`), the rest to the gateway.
+                        let Some(mut tcp) = crate::divert::sniff(tcp, peer).await else { return };
                         let Ok(mut stream) = mux.open(peer.to_string().as_bytes()).await else { return };
-                        let mut tcp = tcp;
                         let _ = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await;
                     });
                 }

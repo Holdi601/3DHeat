@@ -25,8 +25,11 @@
 
 pub mod encode;
 pub mod host;
+pub mod rate;
 pub mod router;
 pub mod stream;
+pub mod tcp;
+pub mod udp;
 pub mod view;
 
 pub use host::{host, Frame, FrameSink, FrameSource, Refusal, VideoHost};

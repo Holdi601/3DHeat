@@ -542,6 +542,7 @@ impl Public {
             }
         }
         if let Some(o) = self.opened.lock().await.take() {
+            let _ = heat3d_video::host().set_public_udp(None);
             if let Err(e) = o.close().await {
                 eprintln!("3dheat: closing the router's forward: {e} (it ends with its lease)");
             }
@@ -602,6 +603,11 @@ impl Public {
         let router_v4 = opened.external_v4;
         let router_error = opened.router_error.clone();
         let lan = opened.router.as_ref().map(|r| r.local()).or_else(|| direct::lan_v4().first().copied());
+        // Members' video may come over UDP on the same port number where the router forwards it
+        // (UPnP did, or the host by hand); the browser falls back to the TCP port by itself.
+        if let Err(e) = heat3d_video::host().set_public_udp(Some(self.facts.port)) {
+            eprintln!("3dheat: {e}; members' video over the internet goes over TCP");
+        }
         *self.opened.lock().await = Some(opened);
         let mut checks = Vec::new();
         if let (Some(n), Some(a)) = (&name, named) {

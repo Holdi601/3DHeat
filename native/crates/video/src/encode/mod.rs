@@ -1,9 +1,12 @@
 //! The encoders. Windows: Media Foundation's, the GPU maker's hardware encoder
 //! first (NVENC, AMF, QSV: each registers one), Microsoft's software H.264 when
-//! none takes the stream. Elsewhere none yet (VA-API and a software H.264 are open).
+//! none takes the stream. Linux (and elsewhere): an `ffmpeg` on the PATH, its
+//! hardware encoders first (NVENC, VA-API), x264 for H.264 when none runs.
 
 use serde::{Deserialize, Serialize};
 
+#[cfg_attr(windows, allow(dead_code))]
+pub mod ffmpeg;
 #[cfg(windows)]
 mod mf;
 
@@ -47,6 +50,9 @@ pub struct Settings {
 pub struct Encoded {
     pub data: Vec<u8>,
     pub key: bool,
+    /// The time of the picture it came from (100 ns), as given to `encode`: an encoder may give a
+    /// picture's output with a later call, and the RTP time must be the picture's own.
+    pub time_100ns: i64,
 }
 
 /// An encoder for one stream; made, used and dropped on the stream's own thread.
@@ -76,8 +82,31 @@ pub fn open(s: &Settings, software_only: bool) -> anyhow::Result<Box<dyn Encoder
     }
     #[cfg(not(windows))]
     {
-        let _ = (s, software_only);
-        anyhow::bail!("no video encoder on this platform yet (VA-API and a software H.264 are open)")
+        let mut last = anyhow::anyhow!("no {:?} encoder through ffmpeg (is ffmpeg installed?)", s.codec);
+        for k in ffmpeg_kinds(s.codec) {
+            if software_only && k.hardware() {
+                continue;
+            }
+            match ffmpeg::FfEncoder::open(k, s) {
+                Ok(e) => return Ok(Box::new(e)),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+}
+
+/// The ffmpeg encoders that run on this machine for `codec`, hardware first (checked once).
+#[cfg(not(windows))]
+fn ffmpeg_kinds(codec: Codec) -> Vec<ffmpeg::Kind> {
+    use std::sync::OnceLock;
+    static H264: OnceLock<Vec<ffmpeg::Kind>> = OnceLock::new();
+    static AV1: OnceLock<Vec<ffmpeg::Kind>> = OnceLock::new();
+    let order = [ffmpeg::Kind::Nvenc, ffmpeg::Kind::Vaapi, ffmpeg::Kind::X264];
+    match codec {
+        Codec::H264 => H264.get_or_init(|| ffmpeg::kinds_for(codec, &order)).clone(),
+        Codec::Av1 => AV1.get_or_init(|| ffmpeg::kinds_for(codec, &order)).clone(),
+        Codec::H265 => Vec::new(),
     }
 }
 
@@ -97,7 +126,13 @@ pub fn codecs() -> Vec<(Codec, bool)> {
     }
     #[cfg(not(windows))]
     {
-        Vec::new()
+        [Codec::Av1, Codec::H264]
+            .into_iter()
+            .filter_map(|c| {
+                let k = ffmpeg_kinds(c);
+                (!k.is_empty()).then(|| (c, k.iter().any(|k| k.hardware())))
+            })
+            .collect()
     }
 }
 
@@ -154,6 +189,52 @@ mod tests {
             let first = nal_types(&out[0].data);
             assert!(out[0].key && first.contains(&7) && first.contains(&8) && first.contains(&5), "{}: {first:?}", e.info().name);
             eprintln!("{} (hardware {}): {} units, first {first:?}", e.info().name, e.info().hardware, out.len());
+        }
+    }
+
+    /// How long each hardware encoder holds a picture: pictures fed at 30 a second, each output
+    /// matched to its picture by its time. `cargo test -p heat3d-video --release -- --ignored lag --nocapture`.
+    #[test]
+    #[ignore]
+    fn encoder_lag() {
+        for codec in [Codec::H264, Codec::Av1, Codec::H265] {
+            for software in [false, true] {
+                let s = Settings { codec, width: 1280, height: 720, fps: 30, kbps: 2000 };
+                let Ok(mut e) = open(&s, software) else { continue };
+                let t0 = std::time::Instant::now();
+                let mut fed = std::collections::HashMap::new();
+                let (mut lag_ms, mut lag_calls, mut call_ms) = (Vec::new(), Vec::new(), Vec::new());
+                for n in 0..120u32 {
+                    let pic = test_picture(1280, 720, n);
+                    let at = std::time::Instant::now();
+                    let t = n as i64 * 333_333;
+                    fed.insert(t, (at, n));
+                    let out = e.encode(&pic, t, n == 0).unwrap();
+                    call_ms.push(at.elapsed().as_secs_f32() * 1e3);
+                    for o in out {
+                        if let Some((a, k)) = fed.get(&o.time_100ns) {
+                            lag_ms.push(a.elapsed().as_secs_f32() * 1e3);
+                            lag_calls.push(n - k);
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(33).saturating_sub(at.elapsed()));
+                }
+                let _ = t0;
+                lag_ms.sort_by(|a, b| a.total_cmp(b));
+                call_ms.sort_by(|a, b| a.total_cmp(b));
+                eprintln!(
+                    "{:?} {} (hw {}): outputs {} lag p50 {:.1} ms max {:.1}; calls later p50 {}; call p50 {:.1} max {:.1}",
+                    codec,
+                    e.info().name,
+                    e.info().hardware,
+                    lag_ms.len(),
+                    lag_ms.get(lag_ms.len() / 2).copied().unwrap_or(-1.0),
+                    lag_ms.last().copied().unwrap_or(-1.0),
+                    { let mut c = lag_calls.clone(); c.sort(); c.get(c.len() / 2).copied().unwrap_or(99) },
+                    call_ms[call_ms.len() / 2],
+                    call_ms[call_ms.len() - 1]
+                );
+            }
         }
     }
 

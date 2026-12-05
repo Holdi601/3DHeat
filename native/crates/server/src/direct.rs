@@ -129,7 +129,33 @@ pub struct Opened {
     pub port: u16,
     /// Why the router forwards nothing (it did not answer, or refused): the host forwards by hand.
     pub router_error: Option<String>,
+    /// The same port forwarded for UDP too (members' video, `heat3d_video::udp`): its external
+    /// port, where it points, and until when (None: until removed). UPnP routers only; best effort.
+    pub udp: Option<(u16, SocketAddrV4, Option<SystemTime>)>,
     state_file: PathBuf,
+}
+
+/// Forwards UDP `external` to `internal` on a UPnP router (the video's faster way in; the
+/// session works without it). Written down first, as the TCP forward.
+async fn forward_udp(gw: &Gateway<Tokio>, external: u16, internal: SocketAddrV4, lease: Duration, file: &Path) -> Result<Option<SystemTime>, String> {
+    let secs = lease.as_secs().clamp(60, 86400) as u32;
+    let until = SystemTime::now() + lease;
+    let saved = |until_ms| Saved::UpnpUdp { local: *internal.ip(), external_port: external, internal_port: internal.port(), until_ms };
+    remember(file, saved(ms(until)));
+    match gw.add_port(PortMappingProtocol::UDP, external, SocketAddr::V4(internal), secs, DESCRIPTION).await {
+        Ok(()) => Ok(Some(until)),
+        Err(igd_next::AddPortError::OnlyPermanentLeasesSupported) => {
+            remember(file, saved(0));
+            gw.add_port(PortMappingProtocol::UDP, external, SocketAddr::V4(internal), 0, DESCRIPTION).await.map(|_| None).map_err(|e| {
+                forget(file, |s| matches!(s, Saved::UpnpUdp { external_port, .. } if *external_port == external));
+                format!("UDP: {e}")
+            })
+        }
+        Err(e) => {
+            forget(file, |s| matches!(s, Saved::UpnpUdp { external_port, .. } if *external_port == external));
+            Err(format!("UDP: {e}"))
+        }
+    }
 }
 
 /// What is written down for the cleanup after a crash.
@@ -158,6 +184,13 @@ pub enum Saved {
         id: u16,
         until_ms: u64,
     },
+    /// The same port forwarded for UDP too, for members' video (UPnP routers only).
+    UpnpUdp {
+        local: Ipv4Addr,
+        external_port: u16,
+        internal_port: u16,
+        until_ms: u64,
+    },
     /// A Windows firewall rule (`firewall.rs`): removed only with the host's OK.
     Firewall {
         rule: String,
@@ -172,7 +205,8 @@ impl Saved {
             Saved::Upnp { until_ms, .. }
             | Saved::NatPmp { until_ms, .. }
             | Saved::Pcp { until_ms, .. }
-            | Saved::Pinhole { until_ms, .. } => *until_ms == 0 || *until_ms > now,
+            | Saved::Pinhole { until_ms, .. }
+            | Saved::UpnpUdp { until_ms, .. } => *until_ms == 0 || *until_ms > now,
             Saved::Firewall { .. } => true,
         }
     }
@@ -256,6 +290,7 @@ fn same(a: &Saved, b: &Saved) -> bool {
             },
         ) => x == y,
         (Pinhole { id: x, .. }, Pinhole { id: y, .. }) => x == y,
+        (UpnpUdp { external_port: x, .. }, UpnpUdp { external_port: y, .. }) => x == y,
         (Firewall { rule: x, .. }, Firewall { rule: y, .. }) => x == y,
         _ => false,
     }
@@ -611,11 +646,16 @@ pub async fn listed(router: &Router, external: u16, internal: SocketAddrV4) -> O
 
 /// Our forwards in the router's list: (external port, internal port).
 async fn ours(gw: &Gateway<Tokio>, local: &Ipv4Addr) -> Vec<(u16, u16)> {
+    ours_of(gw, local, PortMappingProtocol::TCP).await
+}
+
+/// [`ours`] for `protocol`.
+async fn ours_of(gw: &Gateway<Tokio>, local: &Ipv4Addr, protocol: PortMappingProtocol) -> Vec<(u16, u16)> {
     let mut v = Vec::new();
     for i in 0..128 {
         match gw.get_generic_port_mapping_entry(i).await {
             Ok(e) => {
-                if e.protocol == PortMappingProtocol::TCP
+                if e.protocol == protocol
                     && e.port_mapping_description == DESCRIPTION
                     && e.internal_client.parse::<Ipv4Addr>().ok() == Some(*local)
                 {
@@ -727,6 +767,7 @@ pub async fn open_with(
         looked_up: false,
         port: external,
         router_error: None,
+        udp: None,
         state_file: file.clone(),
     };
     match find_router(cfg).await {
@@ -757,6 +798,13 @@ pub async fn open_with(
             match f {
                 Ok(f) => {
                     o.port = f.external_port;
+                    // UDP on the same port too, for members' video: best effort (TCP carries it otherwise).
+                    if let Router::Upnp { gw, .. } = &router {
+                        match forward_udp(gw, f.external_port, internal, lease, &file).await {
+                            Ok(until) => o.udp = Some((f.external_port, internal, until)),
+                            Err(e) => eprintln!("3dheat: the router did not forward UDP for video ({e}); video goes over TCP"),
+                        }
+                    }
                     o.forward = Some(f);
                 }
                 Err(e) if o.v6_addrs.is_empty() && !manual_ok => return Err(e),
@@ -853,6 +901,14 @@ impl Opened {
                 }
             }
         }
+        if let (Some(Router::Upnp { gw, .. }), Some((ext, internal, until))) = (&self.router, &mut self.udp) {
+            if until.is_some() {
+                match forward_udp(gw, *ext, *internal, lease, &self.state_file).await {
+                    Ok(u) => *until = u,
+                    Err(e) => eprintln!("3dheat: renewing the UDP forward for video: {e}"),
+                }
+            }
+        }
         if let Some(p) = &mut self.pinhole {
             let secs = lease.as_secs().clamp(60, 86400) as u32;
             match p.fw.update_pinhole(p.id, secs).await {
@@ -875,6 +931,12 @@ impl Opened {
     /// Removes everything opened on the router.
     pub async fn close(mut self) -> Result<(), String> {
         let mut err = None;
+        if let (Some(Router::Upnp { gw, .. }), Some((ext, _, _))) = (&self.router, self.udp.take()) {
+            match gw.remove_port(PortMappingProtocol::UDP, ext).await {
+                Ok(()) | Err(igd_next::RemovePortError::NoSuchPortMapping) => forget(&self.state_file, |s| matches!(s, Saved::UpnpUdp { external_port, .. } if *external_port == ext)),
+                Err(e) => err = Some(format!("the router did not remove the UDP forward: {e}")),
+            }
+        }
         if let (Some(router), Some(f)) = (&self.router, self.forward.take()) {
             if let Err(e) = unforward(router, f, &self.state_file).await {
                 err = Some(e);
@@ -930,6 +992,13 @@ pub async fn cleanup(cfg: &DirectLocal, state_dir: &Path) -> Vec<String> {
                     gw.remove_port(PortMappingProtocol::TCP, *external_port)
                         .await
                         .is_ok()
+                } else {
+                    true
+                }
+            }
+            (Saved::UpnpUdp { local, external_port, internal_port, .. }, Some(Router::Upnp { gw, .. })) => {
+                if ours_of(gw, local, PortMappingProtocol::UDP).await.contains(&(*external_port, *internal_port)) {
+                    gw.remove_port(PortMappingProtocol::UDP, *external_port).await.is_ok()
                 } else {
                     true
                 }

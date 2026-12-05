@@ -13,8 +13,9 @@
 //! own rate (at most the role's, lowered by its link). While the page draws,
 //! a governor sets how many views fit between two host frames: one every
 //! second frame to start, up to two while the host's frames keep their pace,
-//! halved (down to one every four frames) when a host frame came 30 %
-//! late after a member's view was drawn - the host's own frames come first
+//! a little fewer after a lone host frame 30 % late after a member's view was
+//! drawn, halved (down to one every four frames) when a second one follows
+//! within a second - the host's own frames come first
 //! (the no-frame-drops rule); late even at the fewest, the members' pictures
 //! get smaller (down to half their size), and only then is a new view refused
 //! (`saturated`). A view following the host (a stream shared by everyone who
@@ -135,6 +136,9 @@ pub struct Videos {
     credit: f32,
     /// A member's view was drawn since the last host present.
     drew_since_present: bool,
+    /// The last late host frame after a member's view: a second within a second is the members'
+    /// doing; a lone one is as likely the system's (the page's own frames miss now and then).
+    late_at: Option<Instant>,
     /// The host's usual frame interval (median of the last ones), ms.
     nominal: f32,
     /// The members' pictures' size, lowered (to half) when even the fewest views a frame make
@@ -160,6 +164,7 @@ impl Default for Videos {
             allow: 0.5,
             credit: 0.5,
             drew_since_present: false,
+            late_at: None,
             nominal: 0.0,
             scale: 1.0,
             scale_at: Instant::now(),
@@ -231,7 +236,10 @@ impl Videos {
 
     /// The host frame was presented: its interval counts for the governor and the measurements.
     pub fn host_presented(&mut self) {
-        let now = Instant::now();
+        self.host_presented_at(Instant::now());
+    }
+
+    fn host_presented_at(&mut self, now: Instant) {
         if let Some(p) = self.last_present {
             let dt = (now - p).as_secs_f32() * 1e3;
             if self.intervals.len() >= 600 {
@@ -249,7 +257,18 @@ impl Videos {
             }
             // Late after a member's view was drawn (30 % over its pace: past the page's own jitter,
             // before a frame is missed): fewer views until the host keeps its pace again.
-            if self.drew_since_present && self.nominal > 0.0 && dt > self.nominal * LATE {
+            let late = self.drew_since_present && self.nominal > 0.0 && dt > self.nominal * LATE;
+            let again = late && self.late_at.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(1));
+            if late {
+                self.late_at = Some(now);
+            }
+            if late && !again {
+                // A lone late frame: a little fewer views (the host's frames still come first),
+                // not half - a lone miss every second or so, the system's, halved the views each
+                // time and left four views of their own 11-13 frames a second instead of 30.
+                self.allow = (self.allow * 0.85).max(ALLOW_MIN);
+                self.credit = self.credit.min(0.0) - 1.0;
+            } else if late {
                 if self.allow <= ALLOW_MIN && self.scale > SCALE_MIN && self.scale_at.elapsed() > Duration::from_secs(2) {
                     self.scale = (self.scale * 0.85).max(SCALE_MIN);
                     self.scale_at = Instant::now();
@@ -257,7 +276,7 @@ impl Videos {
                 self.allow = (self.allow * 0.5).max(ALLOW_MIN);
                 self.credit = self.credit.min(0.0) - 2.0;
             } else {
-                self.allow = (self.allow + 0.01).min(ALLOW_MAX);
+                self.allow = (self.allow + 0.02).min(ALLOW_MAX);
                 if self.allow >= 1.0 && self.scale < 1.0 && self.scale_at.elapsed() > Duration::from_secs(4) {
                     self.scale = (self.scale + 0.1).min(1.0);
                     self.scale_at = Instant::now();
@@ -517,5 +536,34 @@ impl Videos {
             }
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ten seconds of host frames at 60 Hz with a member's view drawn before each; `late(n)`: the
+    /// n-th frame comes 33 ms after the one before. The views a frame allowed at the end.
+    fn run(late: impl Fn(u32) -> bool) -> f32 {
+        let mut v = Videos::default();
+        let mut t = Instant::now();
+        for n in 0..600u32 {
+            t += Duration::from_micros(if late(n) && n > 120 { 33_300 } else { 16_667 });
+            v.drew_since_present = n > 120;
+            v.host_presented_at(t);
+        }
+        v.allow
+    }
+
+    #[test]
+    fn a_lone_late_frame_now_and_then_keeps_the_views_a_second_within_a_second_halves_them() {
+        assert!(run(|_| false) >= ALLOW_MAX - 0.01, "the host keeps its pace: the most views");
+        // The system's own miss about once a second: the views stay near their most.
+        let lone = run(|n| n % 70 == 0);
+        assert!(lone >= 1.5, "lone late frames: allow {lone}");
+        // Late every few frames (the members' views cost the host its pace): the fewest.
+        let busy = run(|n| n % 6 == 0);
+        assert!(busy <= ALLOW_MIN * 2.0, "the members make the host late: allow {busy}");
     }
 }
