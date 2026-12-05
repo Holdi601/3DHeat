@@ -782,6 +782,9 @@ export class Engine {
   private rangeDraw: import('./types').RangeDraw | null = null;
   /** The battles' objectives on the ground (`objectives.ts`); its labels are the page's. */
   readonly objectiveDraw = new ObjectiveLayerDraw();
+  /** What the last frame showed of them and their zones' state at its playhead (the session probes compare these between viewers). */
+  objectivesShown: readonly ObjectiveSource[] = [];
+  objectiveStateShown = '';
   /** The level layout's spawn points one by one (`spawnMarks.ts`), and what the last frame drew of them. */
   private readonly spawnLayer = new SpawnMarkLayer();
   /** The data notes' pins (`notes/pins.ts`), drawn with the spawn markers. */
@@ -4022,7 +4025,10 @@ export class Engine {
       this.invalidate(2);
     }
     if (this.objectiveDraw.pending) this.invalidate(2);
-    const objectiveSig = objectiveSrc.length ? `${objectives.rev}|${objectiveSrc.map((o) => o.match).join(',')}|${stateKey(objectiveSrc, this.playhead)}|${this.objectiveDraw.pending ? now : ''}` : '';
+    const objectiveState = objectiveSrc.length ? stateKey(objectiveSrc, this.playhead) : '';
+    const objectiveSig = objectiveSrc.length ? `${objectives.rev}|${objectiveSrc.map((o) => o.match).join(',')}|${objectiveState}|${this.objectiveDraw.pending ? now : ''}` : '';
+    this.objectivesShown = objectiveSrc;
+    this.objectiveStateShown = objectiveState;
 
     // ---- what invalidates the accumulation buffer
     const groundY = this.dataset ? this.dataset.bounds.minY : 0;

@@ -1,7 +1,8 @@
 /**
  * Sharing many matches, end to end, as people use it: the host loads a folder
- * of matches, a session's members join over a slow line (a proxy that adds
- * internet latency and a bandwidth cap), the host is asked to share and says
+ * of matches, a session's members join over a bad line (`net-impair.mjs`:
+ * internet delay and jitter, loss and reordering as TCP shows them, a
+ * bandwidth cap), the host is asked to share and says
  * yes, each member says yes to the download - and every member ends up with
  * every match the host has loaded, not just the first file.
  *
@@ -13,20 +14,26 @@
  *   the line is back, and finishes.
  * - Every member loads the same matches (by name), the same rows and the
  *   same match list as the host, and the host is asked no more.
+ * - The objectives: the host shows one match and stops its playback at a few
+ *   times; each member (taking the host's change when asked, as people do)
+ *   shows the same match's objectives in the same places, and its capture
+ *   zones held by the same side, at the same time.
  *
  *   node tools/smoke-session-sharemany.mjs [--data DIR] [--matches N] [--rows N] [--members N]
- *        [--latency MS] [--jitter MS] [--mbit N] [--no-drop] [--shots DIR] [--lock FILE]
+ *        [--delay MS] [--jitter MS] [--loss P] [--burst P] [--mbit N] [--no-drop]
+ *        [--shots DIR] [--lock FILE]
  *
- * Without `--data`: N synthetic matches (`synthetic-matches.mjs`, made up, no game's data).
+ * Without `--data`: N synthetic matches with capture zones (`synthetic-matches.mjs`, made up,
+ * no game's data).
  * Needs the dev server (APP, default http://127.0.0.1:5331/) and the server binary
  * (HEAT3D_SERVE_BIN: `3dheat.exe`). Headless Chromium; no window opens. Exits 1 when a check fails.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { impair } from './net-impair.mjs';
 import { writeSyntheticMatches } from './synthetic-matches.mjs';
 
 const arg = (name, def) => {
@@ -38,15 +45,15 @@ const BIN = process.env.HEAT3D_SERVE_BIN;
 if (!BIN || !existsSync(BIN)) throw new Error('set HEAT3D_SERVE_BIN to the 3dheat server binary');
 const SHOTS = arg('shots', '');
 const MEMBERS = Number(arg('members', '2'));
-const LATENCY = Number(arg('latency', '40'));
-const JITTER = Number(arg('jitter', '40'));
+const DELAY = Number(arg('delay', '50'));
+const JITTER = Number(arg('jitter', '100'));
+const LOSS = Number(arg('loss', '0.03'));
+const BURST = Number(arg('burst', '0.02'));
 const MBIT = Number(arg('mbit', '80'));
 const DROP = !process.argv.includes('--no-drop');
 const LOCK = arg('lock', '');
 const PORT = 7990 + Math.floor(Math.random() * 30);
-const PROXY_PORT = PORT + 40;
 const SERVER = `http://127.0.0.1:${PORT}`;
-const REMOTE = `http://127.0.0.1:${PROXY_PORT}`;
 const PASSWORD = 'a share many smoke password';
 const work = mkdtempSync(join(tmpdir(), 'heat3d-sharemany-'));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -76,7 +83,7 @@ if (LOCK) {
 let dataDir = arg('data', '');
 if (!dataDir) {
   dataDir = join(work, 'matches');
-  await writeSyntheticMatches(dataDir, Number(arg('matches', '10')), Number(arg('rows', '20000')));
+  await writeSyntheticMatches(dataDir, Number(arg('matches', '10')), Number(arg('rows', '20000')), { objectives: true });
 }
 dataDir = resolve(dataDir);
 const files = readdirSync(dataDir)
@@ -86,79 +93,9 @@ const files = readdirSync(dataDir)
 const totalBytes = files.reduce((n, f) => n + statSync(f).size, 0);
 console.log(`${files.length} files, ${(totalBytes / 2 ** 20).toFixed(0)} MiB`);
 
-// ------------------------------------------------------------ a slow line: latency, jitter, a bandwidth cap, and a drop on demand
-const line = (() => {
-  const socks = new Set();
-  let downUntil = 0;
-  /** When the cap lets the next bytes through, per direction. */
-  const free = { down: 0, up: 0 };
-  const rate = (MBIT * 1e6) / 8 / 1000; // bytes per ms
-  const later = (dir) => {
-    let last = 0;
-    return (len) => {
-      const now = Date.now();
-      const d = LATENCY + Math.random() * JITTER;
-      free[dir] = Math.max(free[dir], now) + len / rate;
-      // In order: never before the bytes ahead of it.
-      last = Math.max(last, now + d, free[dir]);
-      return last - now;
-    };
-  };
-  const pipe = (from, to, dir) => {
-    const delay = later(dir);
-    // One timer a direction, the bytes in their order (timers of their own could pass each other).
-    const queue = [];
-    let timer = null;
-    const pump = () => {
-      timer = null;
-      const now = Date.now();
-      while (queue.length && queue[0].due <= now) {
-        const { buf } = queue.shift();
-        if (to.destroyed) continue;
-        if (buf) to.write(buf);
-        else to.end();
-      }
-      if (queue.length) timer = setTimeout(pump, queue[0].due - now);
-    };
-    const push = (buf, ms) => {
-      queue.push({ due: Date.now() + ms, buf });
-      if (!timer) timer = setTimeout(pump, ms);
-    };
-    from.on('data', (b) => push(b, delay(b.length)));
-    // The other side closes once the bytes ahead of its close have gone through.
-    let ended = false;
-    const end = () => {
-      if (ended) return;
-      ended = true;
-      push(null, delay(0));
-    };
-    from.on('end', end);
-    from.on('close', end);
-    from.on('error', () => to.destroy());
-  };
-  const server = net.createServer((client) => {
-    if (Date.now() < downUntil) return client.destroy();
-    const up = net.connect(PORT, '127.0.0.1');
-    socks.add(client);
-    socks.add(up);
-    client.on('close', () => socks.delete(client));
-    up.on('close', () => socks.delete(up));
-    pipe(client, up, 'up');
-    pipe(up, client, 'down');
-  });
-  server.listen(PROXY_PORT, '127.0.0.1');
-  return {
-    /** Every connection cut, and none let through for `ms`. */
-    drop(ms) {
-      downUntil = Date.now() + ms;
-      for (const s of socks) s.destroy();
-    },
-    close: () => {
-      for (const s of socks) s.destroy();
-      server.close();
-    },
-  };
-})();
+// ------------------------------------------------------------ the bad line the members are on
+const line = await impair({ target: PORT, delay: DELAY, jitter: JITTER, loss: LOSS, burst: BURST, mbit: MBIT });
+const REMOTE = `http://127.0.0.1:${line.port}`;
 
 // ------------------------------------------------------------ the server
 const state = join(work, 'state');
@@ -227,6 +164,64 @@ const loaded = (v) =>
     if (!ds) return null;
     return { matches: [...ds.sessionLabels].sort(), rows: ds.count, list: matchesOf(ds).entries.length };
   });
+
+/** What a viewer shows of the objectives: which matches', where each one is, and its zones' owners at its playhead. */
+const objectivesShown = (v) =>
+  S(v, () => {
+    const e = window.__3dheat_engine;
+    const src = e?.objectivesShown ?? [];
+    return {
+      matches: src.map((s) => s.match),
+      places: src.map((s) => s.objectives.map((o) => `${o.type}:${o.letter || o.name}@${o.position.map((x) => Math.round(x)).join(',')}`).join(';')),
+      zones: e?.objectiveStateShown ?? '',
+      playhead: window.__3dheat.useStore.getState().timeline.playhead,
+    };
+  });
+/** A member takes what the host changed when it is asked (the sync card), as people do. */
+async function takeHostChanges(v) {
+  const b = v.page.locator('.session-sync-card button.primary');
+  if (await b.first().isVisible().catch(() => false)) await b.first().click().catch(() => undefined);
+}
+
+/**
+ * The host shows one match and stops at three times; every member must show the same objectives
+ * in the same places with the same zone owners at the same time.
+ */
+async function objectivesSame(host, members, hostHas) {
+  if (!hostHas || hostHas.matches.length < 2) return;
+  const match = hostHas.matches[1];
+  await S(host, (name) => {
+    const st = window.__3dheat.useStore.getState();
+    st.setPlaying(false);
+    st.patchTeam({ session: st.dataset.sessionLabels.indexOf(name) });
+  }, match);
+  const range = await S(host, () => window.__3dheat.useStore.getState().dataset.timeRange);
+  for (const f of [0.25, 0.55, 0.85]) {
+    const t = range[0] + f * (range[1] - range[0]);
+    await S(host, (x) => window.__3dheat.useStore.getState().seek(x), t);
+    let want = null;
+    for (let i = 0; i < 40; i++) {
+      want = await objectivesShown(host);
+      if (want.matches.length === 1 && want.zones && Math.abs(want.playhead - t) < 0.01) break;
+      await wait(500);
+    }
+    const shows = !!want && want.matches.length === 1 && want.places[0].length > 0;
+    check(`the host shows one match's objectives at ${f}`, shows, JSON.stringify(want).slice(0, 300));
+    for (const v of members) {
+      let got = null;
+      let same = false;
+      for (let i = 0; i < 60 && !same; i++) {
+        await takeHostChanges(v);
+        got = await objectivesShown(v);
+        same = JSON.stringify([got.matches, got.places, got.zones]) === JSON.stringify([want?.matches, want?.places, want?.zones]) && Math.abs(got.playhead - t) < 0.5;
+        if (!same) await wait(500);
+      }
+      check(`${v.label}: the same objectives, places and zone owners as the host at ${f}`, same, JSON.stringify({ host: want && [want.matches, want.zones, want.playhead], member: got && [got.matches, got.zones, got.playhead] }).slice(0, 400));
+    }
+  }
+  await shot(members[0], '07-member-objectives');
+  await shot(host, '07-host-objectives');
+}
 
 try {
   const host = await open('host', SERVER);
@@ -326,16 +321,17 @@ try {
     }));
   }
   if (ticker) clearInterval(ticker);
-  console.log(`download and load: ${((Date.now() - t0) / 1000).toFixed(1)} s for ${(totalBytes / 2 ** 20).toFixed(0)} MiB at ${MBIT} Mbit/s, ${LATENCY}+${JITTER} ms`);
+  console.log(`download and load: ${((Date.now() - t0) / 1000).toFixed(1)} s for ${(totalBytes / 2 ** 20).toFixed(0)} MiB at ${MBIT} Mbit/s, ${DELAY}+${JITTER} ms, loss ${LOSS}, bursts ${BURST} (${JSON.stringify(line.stats)})`);
   await shot(members[0], '06-member-loaded');
   check('the host is asked no more', await until(host, () => !document.querySelector('[data-testid="room-host-ask"]'), null, 30_000));
+  await objectivesSame(host, members, hostHas);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {
   check('the run finished', false, e instanceof Error ? e.stack : String(e));
 } finally {
   for (const b of browsers) await b.close().catch(() => undefined);
   server.kill();
-  line.close();
+  await line.close();
   await wait(500);
   rmSync(work, { recursive: true, force: true });
   if (LOCK) rmSync(LOCK, { force: true });

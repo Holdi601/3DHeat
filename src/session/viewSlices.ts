@@ -29,6 +29,7 @@ import { useMatchStore } from '../state/matchStore';
 import { useVehicleStore } from '../state/vehicleStore';
 import { usePlanStore } from '../state/planStore';
 import { useObjectivesStore } from '../state/objectivesStore';
+import type { ObjectiveLayer } from '../match/objectives';
 import { useInspectStore } from '../state/inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
@@ -339,7 +340,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         const o = useObjectivesStore.getState();
         const c = useContourPrefs.getState();
         const i = useInspectStore.getState();
-        return [o.on, o.labels, c.on, c.width, i.heatLabels, i.heatLabelCount];
+        return [o.on, o.labels, o.layers, o.allModes, c.on, c.width, i.heatLabels, i.heatLabelCount];
       },
       capture: () => {
         const o = useObjectivesStore.getState();
@@ -348,6 +349,9 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         return {
           objectives: o.on,
           objectiveLabels: o.labels,
+          // Which kinds of objectives show, and battles of several modes at once: the same objectives everywhere.
+          objectiveLayers: o.layers,
+          objectiveAllModes: o.allModes,
           contours: c.on,
           contourWidth: c.width,
           heatLabels: i.heatLabels,
@@ -362,6 +366,8 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           {
             objectives: o.on,
             objectiveLabels: o.labels,
+            objectiveLayers: o.layers,
+            objectiveAllModes: o.allModes,
             contours: c.on,
             contourWidth: c.width,
             heatLabels: i.heatLabels,
@@ -371,6 +377,8 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         );
         if (o.on !== x.objectives) o.setOn(x.objectives);
         if (o.labels !== x.objectiveLabels) o.setLabels(x.objectiveLabels);
+        for (const [layer, on] of Object.entries(x.objectiveLayers) as [ObjectiveLayer, boolean][]) if (o.layers[layer] !== on) o.setLayer(layer, on);
+        if (o.allModes !== x.objectiveAllModes) o.setAllModes(x.objectiveAllModes);
         if (c.on !== x.contours || c.width !== x.contourWidth) c.set({ on: x.contours, width: x.contourWidth });
         if (i.heatLabels !== x.heatLabels || i.heatLabelCount !== x.heatLabelCount)
           i.patch({

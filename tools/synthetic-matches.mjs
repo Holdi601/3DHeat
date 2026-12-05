@@ -7,7 +7,11 @@
  * every row - and the converter's reading instructions. Made up, all of it:
  * no game's data, no map's name.
  *
- *   node tools/synthetic-matches.mjs <out> [matches] [rows]
+ * With `objectives` (`--objectives`), each match also gets a match document
+ * with three capture zones and a `objectives` sidecar of who held them when,
+ * different in every match (the session probes compare them between viewers).
+ *
+ *   node tools/synthetic-matches.mjs <out> [matches] [rows] [--objectives]
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,7 +36,44 @@ const CATEGORIES = Array.from({ length: 16 }, (_, i) => `c${String(i).padStart(2
 /** A per-row text column with a value on almost every row its own (a vehicle's turret states). */
 const PER_ROW = 'states';
 
-export async function writeSyntheticMatches(out, matches = 45, rows = 300_000) {
+/** Three capture zones and who held them over `seconds`, from the match's own seed. */
+function zonesOf(R, name, seconds) {
+  const letters = ['A', 'B', 'C'];
+  const objectives = letters.map((letter) => ({
+    type: 'capture_zone',
+    letter,
+    name: letter,
+    shape: 'cylinder',
+    position: [(R() - 0.5) * 2000, 30, (R() - 0.5) * 2000],
+    radius: 120 + R() * 80,
+    height: 40,
+    ownerAtStart: 0,
+  }));
+  const rows = { time: [], event: [], zone: [], owner: [], progress: [] };
+  for (const letter of letters) {
+    let owner = 0;
+    for (let t = 0; t <= seconds; t += 20 + R() * 60) {
+      const next = R() < 0.5 ? owner : 1 + Math.floor(R() * 2);
+      rows.time.push(t);
+      rows.event.push(next !== owner ? 'captured' : 'progress');
+      rows.zone.push(letter);
+      rows.owner.push(next);
+      rows.progress.push(Math.round((R() - 0.5) * 200));
+      owner = next;
+    }
+  }
+  const doc = { match: name, map: 'synthetic_map', objectives };
+  const table = [
+    { name: 'time', type: 'DOUBLE', data: rows.time },
+    { name: 'event', type: 'STRING', data: rows.event },
+    { name: 'zone', type: 'STRING', data: rows.zone },
+    { name: 'owner', type: 'INT32', data: rows.owner },
+    { name: 'progress', type: 'INT32', data: rows.progress },
+  ];
+  return { doc, table };
+}
+
+export async function writeSyntheticMatches(out, matches = 45, rows = 300_000, opts = {}) {
   mkdirSync(join(out, '.tmp'), { recursive: true });
   const hints = {
     version: 1,
@@ -83,8 +124,17 @@ export async function writeSyntheticMatches(out, matches = 45, rows = 300_000) {
     const columnData = Object.entries(cols).map(([n, c]) => ({ name: n, type: c.type, data: c.data }));
     const file = join(out, '.tmp', `${name}.parquet`);
     writeFileSync(file, Buffer.from(parquetWriteBuffer({ columnData, rowGroupSize: 100_000, kvMetadata: [{ key: 'heat3d', value: JSON.stringify(hints) }] })));
-    await writeContainer(join(out, `${name}.3dheat`), [{ file, role: 'table' }], { game: 'synthetic', match: name, map: 'synthetic_map', mode: 'test' });
-    rmSync(file);
+    const members = [{ file, role: 'table' }];
+    if (opts.objectives) {
+      const { doc, table } = zonesOf(R, name, Math.floor(rows / units) * 0.25);
+      const docFile = join(out, '.tmp', `${name}.match.json`);
+      const zoneFile = join(out, '.tmp', `${name}.objectives.parquet`);
+      writeFileSync(docFile, JSON.stringify(doc));
+      writeFileSync(zoneFile, Buffer.from(parquetWriteBuffer({ columnData: table })));
+      members.push({ file: docFile, role: 'match' }, { file: zoneFile, role: 'objectives' });
+    }
+    await writeContainer(join(out, `${name}.3dheat`), members, { game: 'synthetic', match: name, map: 'synthetic_map', mode: 'test' });
+    for (const m of members) rmSync(m.file);
   }
   rmSync(join(out, '.tmp'), { recursive: true, force: true });
 }
@@ -95,5 +145,6 @@ if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/').replace(
     console.log('usage: node tools/synthetic-matches.mjs <out> [matches] [rows]');
     process.exit(2);
   }
-  await writeSyntheticMatches(out, Number(process.argv[3] ?? 45), Number(process.argv[4] ?? 300_000));
+  const nums = process.argv.slice(3).filter((a) => !a.startsWith('--'));
+  await writeSyntheticMatches(out, Number(nums[0] ?? 45), Number(nums[1] ?? 300_000), { objectives: process.argv.includes('--objectives') });
 }
