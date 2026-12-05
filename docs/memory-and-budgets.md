@@ -89,7 +89,7 @@ The renderer needs rows in ascending time order, so a mapped time column means s
 |---|---|---|
 | **RAM for row data** | 256 MiB to the RAM ceiling, logarithmic | The RAM budget for the fit check. Marked *(above detected)* past the detected default, *(max)* at the ceiling. |
 | **GPU for row data** | 128 MiB to the GPU ceiling, logarithmic | The GPU budget for the fit check and for uploading rows. Marked *(above detected)* past the detected default, *(max)* at the ceiling. |
-| **Parser threads** | 1 to the logical core count | How many files a load parses at once, each in a worker of its own. Default cores - 2 (cores - 1 on four cores or fewer). See [Parser threads](#parser-threads) (under For developers). |
+| **Parser threads** | 1 to the logical core count, at most 6 | How many files a load parses at once, each in a worker of its own. Default cores - 2 (cores - 1 on four cores or fewer), at most 6. See [Parser threads](#parser-threads) (under For developers). |
 | Sources line | | Where each figure came from (`RAM: …. GPU: …. CPU: ….`). |
 | **Re-detect** | | Asks the dev server for a fresh memory reading and recomputes every budget. |
 | GPU name | | The adapter's short name; the full renderer string is the tooltip. |
@@ -133,6 +133,8 @@ At render time, large datasets are handled by sampling and progressive accumulat
 ### Parser threads
 
 A load of several files parses up to **Parser threads** of them at once, each in a parser worker started by the ingest worker for that load ([`ingestFiles.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/ingestFiles.ts), `parseInOrder`). At 1, or for a single file, files are parsed one after another in the ingest worker itself.
+
+**At most 6 at once** (`MAX_PARSER_THREADS`), however many cores there are, and a saved or passed-in choice of more is brought down to it. All the workers of a tab keep their JavaScript in the tab's one heap (Chromium puts all of a renderer's V8 heaps in one 4 GB cage, the app's WebView2 too), and a parser decoding a big match holds a few hundred megabytes of it. On a 32-core machine the default was 30 parser threads: a folder of 45 War Thunder matches (1.2 GB, 13 million rows) took the tab past that heap at the eighth file ("young object promotion failed"), and the page died without an error, the load never finishing. With 6 the same folder reads in about 20 s and the page's heap stays flat.
 
 Running several at once does not loosen the fit check:
 

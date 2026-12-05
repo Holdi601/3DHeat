@@ -16,6 +16,7 @@ import {
   MIN_GPU_BUDGET,
   MIN_RAM_BUDGET,
   RAM_MARGIN_MAX,
+  MAX_PARSER_THREADS,
   RAM_MARGIN_MIN,
   bytesPerRow,
   checkFit,
@@ -390,7 +391,8 @@ describe('detected budgets', () => {
     });
     expect(greedy.ram).toBe(b.ramCeiling);
     expect(greedy.gpu).toBe(b.gpuCeiling);
-    expect(greedy.cpu).toBe(b.cpuMax);
+    // Threads: the cores, and no more than one tab's heap holds (`MAX_PARSER_THREADS`).
+    expect(greedy.cpu).toBe(Math.min(b.cpuMax, MAX_PARSER_THREADS));
   });
 
   it('allows anything below the ceiling, down to a usable floor', () => {

@@ -344,6 +344,19 @@ const FALLBACK_RAM_MAX = 4 * 1024 ** 3;
 const FALLBACK_GPU_BUDGET = 2 * 1024 ** 3;
 
 /**
+ * Parser threads a page runs at once, however many cores it has.
+ *
+ * Every worker of a tab keeps its JavaScript in the one heap the tab's process
+ * has (Chromium puts all of a renderer's V8 heaps in one 4 GB cage), and a
+ * parser holds a few hundred megabytes of a big match while it decodes it.
+ * Thirty of them, the default of a 32-core machine, took a tab of 45 War
+ * Thunder matches past that heap at the eighth file: the tab died with "young
+ * object promotion failed" and the load never ended (a host that never got to
+ * share). Six keep well inside it and read the whole folder in about 20 s.
+ */
+export const MAX_PARSER_THREADS = 6;
+
+/**
  * The value of `navigator.deviceMemory` that usually means "this or more".
  *
  * Chrome and Edge clamp the reported figure to 8 to limit fingerprinting, so on
@@ -830,7 +843,7 @@ export function detectBudgets(hint?: GpuHint | null, host?: HostMemory | null): 
   // Leave a couple of cores for the compositor and the render loop; an ingest
   // that saturates every core makes the page stop repainting, which reads as a
   // hang even though it is progressing.
-  const cpu = Math.max(1, Math.min(cpuMax, cpuMax > 4 ? cpuMax - 2 : cpuMax - 1 || 1));
+  const cpu = Math.max(1, Math.min(cpuMax, MAX_PARSER_THREADS, cpuMax > 4 ? cpuMax - 2 : cpuMax - 1 || 1));
   const cpuSource = cores
     ? t('data.memory.cpu.cores', { count: cores })
     : t('data.memory.cpu.unknown', { assumed: int(4) });
@@ -874,7 +887,7 @@ export function clampBudgets(b: Budgets): Budgets {
     // often an inference rather than a measurement, and the ceiling is where a
     // deliberate override is allowed to sit.
     gpu: Math.max(MIN_GPU_BUDGET, Math.min(b.gpuCeiling ?? b.gpuMax, b.gpu)),
-    cpu: Math.max(1, Math.min(b.cpuMax, Math.round(b.cpu))),
+    cpu: Math.max(1, Math.min(b.cpuMax, MAX_PARSER_THREADS, Math.round(b.cpu))),
   };
 }
 

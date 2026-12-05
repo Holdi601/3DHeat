@@ -14,6 +14,7 @@ import type { ColumnMapping, Dataset } from '../state/types';
 import { profileParquet, type ColumnProfile } from './columnProfile';
 import { countMatches, type MatchCount, type RowFilterClause } from './rowFilter';
 import { sourceBuffers } from './columnSource';
+import { MAX_PARSER_THREADS } from './memory';
 import { nativeParseFile, type NativeLoad } from './native/readers';
 
 /**
@@ -118,7 +119,8 @@ async function ingestAll(
   req: Extract<WorkerRequest, { kind: 'ingest' }>,
   post: (r: WorkerResponse, transfer?: Transferable[]) => void,
 ): Promise<void> {
-  const threads = Math.max(1, Math.floor(req.threads ?? 1));
+  // A saved choice from before the cap, or a caller's own: still no more than a tab's heap holds.
+  const threads = Math.max(1, Math.min(MAX_PARSER_THREADS, Math.floor(req.threads ?? 1)));
   // One thread is this one, as it always was: no pool, nothing to spin up.
   const pool = threads > 1 && req.files.length > 1 && typeof Worker === 'function' ? new ParsePool() : null;
   let result: Awaited<ReturnType<typeof ingestFiles>>;

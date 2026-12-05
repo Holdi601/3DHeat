@@ -6,6 +6,7 @@ import {
   MIN_RAM_BUDGET,
   detectBudgets,
   formatBytes,
+  MAX_PARSER_THREADS,
 } from '../../data/memory';
 import { probeHostMemory } from '../../data/hostMemory';
 import { ISOMETRIC_PITCH, MIN_FLY_SPEED, VIEW_PRESETS } from '../../render/camera';
@@ -762,10 +763,10 @@ function ResourceBudgets() {
         label={t('heat.viewPanel.resources.threads')}
         value={budgets.cpu}
         min={1}
-        max={budgets.cpuMax}
+        max={Math.min(budgets.cpuMax, MAX_PARSER_THREADS)}
         step={1}
         onChange={(cpu) => setBudgets({ ...budgets, cpu })}
-        format={(v) => t('heat.viewPanel.resources.threadsOf', { value: num(v, 0), max: num(budgets.cpuMax, 0) })}
+        format={(v) => t('heat.viewPanel.resources.threadsOf', { value: num(v, 0), max: num(Math.min(budgets.cpuMax, MAX_PARSER_THREADS), 0) })}
         hint={t('heat.viewPanel.resources.threadsHint')}
       />
       <div className="hint">
