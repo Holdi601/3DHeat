@@ -138,10 +138,18 @@ export class LabelAtlas {
       return null;
     }
     const g = this.canvas(w, h);
-    g.save();
-    draw(g);
-    g.restore();
-    const data = g.getImageData(0, 0, w, h).data;
+    let data: Uint8ClampedArray;
+    try {
+      g.save();
+      draw(g);
+      g.restore();
+      data = g.getImageData(0, 0, w, h).data;
+    } catch {
+      // A picture the canvas may not be read back from (it would stay so): a fresh canvas, no entry.
+      this.scratch = null;
+      this.entries.set(key, null);
+      return null;
+    }
     const e: AtlasEntry = { x: at.x, y: at.y, w, h, ox, oy };
     this.patches.push({ x: at.x, y: at.y, w, h, texels: new Uint32Array(data.buffer.slice(data.byteOffset, data.byteOffset + w * h * 4)) });
     this.used += w * h;
