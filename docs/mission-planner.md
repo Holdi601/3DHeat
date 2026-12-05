@@ -190,10 +190,70 @@ BMS loads the callsign file when the pilot is picked and a TE's cartridge with t
 
 Campaign and TE files (`.cam`, `.tac`) are opened as far as their text part goes: the board gets their teams as sides. Their theatre, time, squadrons, flights and units are in compressed binary parts whose layouts change with the BMS version, and are not read; they are not written either.
 
+## From mission to debrief
+
+A line at the top of the board's sidebar says what comes next, with the button that does it: open a mission (or put your units on the board), pick your side and read the briefing, plan, play the round in the game, load the round's replay, compare. **All steps** shows the whole list with what is done ticked.
+
+## What your side sees
+
+A mission opens the way the side you play sees it in the game. On opening, the board asks **Which side do you play?**; then it shows your side's units, routes and tasks, and of the other sides only what your map and briefing show. Hidden units stay out of everything: the board, the lists, the search, the counts, the distances and the route finder. **Save as mission** needs the whole mission, so it asks for the mission maker view.
+
+| Game | What each side sees |
+|---|---|
+| DCS World | Its own coalition's groups, not the ones set to *Hidden on map* or *Hidden on planner*, nor late-activated groups. Enemy groups only when the mission's forced map option shows all units (or all on the map). Trigger zones are for the mission maker. Map drawings: the common layer for all, each side's layer for that side, the author layer for the mission maker. Each side reads the situation and its own task and briefing pictures, in every language the mission has. |
+| War Thunder | Its own team's units; mission areas are for the mission maker. |
+| IL-2 Great Battles | Its own coalition's units; map icons for the coalitions they list; each objective for its own coalition; check zones for the mission maker. |
+| Arma 3 | Its own side's units; empty vehicles on no side's map; markers on every map except invisible ones; triggers for the mission maker. |
+| Arma Reforger | Its own faction's units and spawn points; Scenario Framework areas for the scenario maker; bases, capture areas and tasks for all. |
+| Falcon BMS | A cartridge is one pilot's own data: all of it is shown. |
+
+The panel **Mission and briefing** shows which side you play, the briefing and its pictures, and which of these rules the mission used.
+
+**Mission maker view: shows everything** is for people who build their own missions; it is off by default. In a [session](multiplayer.md#sides-and-fog-of-war) only the host and the member who opened the mission may turn it on, and the member list shows who has it on; the server sends each member only what their side sees. After the round, **Show everything (after the round)** shows the whole mission to everyone, for the debrief.
+
+## Expected contact
+
+Where your briefing or your map says to expect the enemy, the board draws a faint ring with a **?**: a guess, not a known place. Each says where it comes from ("From the briefing: 'Expect an SA-6 at bullseye 090/10'", "From a map marker", "From briefing picture 2", "Added by the team").
+
+They are read from what your side can read: a sentence of the briefing that names a threat (an SA-6, AAA, fighters, armour, artillery, the enemy; in English, German, French, Spanish and Russian) and a place your side can find - a bearing and range from your bullseye, a waypoint of your own flight ("WP 2", "steerpoint 4"), an airfield, zone or marker by its name - and markers on your map that name a threat. The ring's size is what the threat reaches. Units hidden from your side are never used. Map grid references and latitude/longitude in the text are not read yet; briefing pictures are not read automatically: open one, then **Put on map** and drag a ring where it shows the enemy.
+
+The team can add, change and remove expected contact in the panel; it is saved with the plan and shared in a session. **Routes on the ground** can keep new and moved ground routes out of expected contact, a little, more or strongly.
+
+## Debrief: plan against what happened
+
+After the round, load its replay (the **Debrief** panel in the **Plan** part of the sidebar has a button for it), then **Compare with the replay**. A mission under fog of war is compared in the after-action view: both sides are shown, so the host (or the mission's opener) shows everything first.
+
+Which replay unit is which plan unit is found by the mission's unit names, then the group with the unit's place in it, then player names, then the same kind of unit nearest to where it started. **Which unit is which** lists every match and how it was found; pick another unit where it is wrong. The plan's 0:00 is at the round's start; change it if the plan began later.
+
+On the board each unit's real track is drawn next to the plan: the stretches off the planned route orange, a line from where the plan has the unit to where it really is, a red cross where it was lost. The plan's figures are drawn faintly; the solid ones are the real units. The board's time bar plays plan and replay together, and on past the plan's end while the round went on.
+
+The panel says, per step and per unit:
+
+- each waypoint reached on time, early or late (seconds), or never (and how close it came);
+- where the unit left its route, how long and how far;
+- where it was lost, by whom where the replay says, how far from where the plan had it, and whether contact was expected there;
+- per attack, strike or intercept: whether the target died, when and by whom, whether it was where the plan expected it, and how close the attackers came;
+- per objective: reached or not, and held or lost at the end;
+- per group: whether it kept its shape, and when and by whom it broke up;
+- per expected contact: whether the enemy really was there, whether the plan's routes went through it, the losses there; and the losses where no contact was expected.
+
+Each finding is marked as one of three kinds. **Plan did not survive contact**: the unit was lost, the enemy was not where the attack was planned, the target was elsewhere, the timing asked for more than the unit's top speed ([speeds](tactics-speeds.md)), or a ground route had no way through. **Plan not followed**: the unit left its route, was late though it could have made it, never reached a waypoint, broke the formation, or did not come near its target. **Unclear**: the data does not say why (a unit stood still, attackers came close but the target lived). The first finding in time decides a unit's and a step's verdict. Click a time to see that moment on the board.
+
+Which replay, the plan's 0:00 and the matches are saved with the plan and shared in a session; each member needs the same replay loaded to see the comparison.
+
+| Game | Replay the debrief reads | Matched by |
+|---|---|---|
+| DCS World | Tacview recording (`.acmi`) | Unit name (Tacview's pilot for AI units), group and place in group, player |
+| Falcon BMS | Tacview recording (`.acmi`) | Player and group where recorded, else kind and start |
+| IL-2 Great Battles | Tacview recording (`.acmi`); IL-2's own `.trk` tracks are not read | Pilot and group where recorded, else kind and start |
+| Arma 3, Arma Reforger | OCAP recording | Unit or player name, group |
+| War Thunder | `.wrpl` through its converter | Player and vehicle, else kind and start |
+
 ## Not yet
 
 - DCS: zones drawn on the board are not written into the mission (War Thunder, IL-2 and Arma 3 write them; notes and markers are not written in any game).
 - Missions written by the board have not yet been flown in the games by this project; the writers were checked by reading the results back: several hundred DCS, War Thunder and Arma 3 missions, the IL-2 game's own binary missions (turned into text and made binary again by the game's resaver, field for field the same), the shipped Falcon BMS cartridges, and Reforger scenario worlds turned into text (no layer saved by the Workbench was at hand).
 - The Reforger game's binary worlds are not read; IL-2's `.msnbin` is read but written as the editor's text.
 - Falcon BMS campaigns and TEs are read only for their teams; the cartridge's steerpoint actions (take-off, landing, CAP ...) are kept for steerpoints the cartridge had, and a new steerpoint gets none.
+- Debrief: who destroyed a unit is known where the replay says (OCAP, War Thunder); Tacview recordings name the weapon, not always who fired it, so the debrief says "lost" there. Briefing pictures are not read automatically for expected contact.
 - War Thunder: of the triggers only the unit orders are read (attack, follow, move, weapons state); spawns, objectives, variables and the conditions other than a unit in an area are not. The positions of a block's second and later figures are the board's guess of the game's formation, and are not written.

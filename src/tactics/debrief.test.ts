@@ -4,6 +4,7 @@ import { fogMiz } from './fixtures/fogMission';
 import { debriefReplay, REPLAY_START } from './fixtures/debriefReplay';
 import { compareDebrief, defaultOffset, replayUnits, sideWord, suggestMatches } from './debrief';
 import { readDebrief } from './debriefModel';
+import { debriefOverlay, trackAt } from './debriefOverlay';
 import { readPlan, type Plan } from './plan';
 import type { PlanTask } from './tasks';
 
@@ -101,6 +102,20 @@ describe('the replay laid over the plan', () => {
     // Nobody where the strike was planned: the plan's picture of the enemy was wrong.
     expect(e('t3').findings.map((f) => f.code)).toEqual(['noEnemyThere']);
     expect(e('t3').verdict).toBe('plan');
+  });
+
+  it("draws each matched unit's real track, simplified, and where it is at a moment", async () => {
+    const { plan, units, offset, m, fig } = await setup();
+    const deb = { replay: 'x', offset, units: m.units, how: m.how };
+    const ov = debriefOverlay(plan, units, deb, compareDebrief(plan, units, deb));
+    expect(ov.tracks.length).toBe(3);
+    const lead = ov.tracks.find((tr) => tr.figure === fig('Viper 1-1'))!;
+    // Straight legs need only their corners.
+    expect(lead.t.length).toBeLessThan(units[0].t.length / 4);
+    expect(trackAt(lead, 100)).toMatchObject({ x: 20000, z: 0 });
+    const wing = ov.tracks.find((tr) => tr.figure === fig('Viper 1-2'))!;
+    expect(wing.death).toBe(180);
+    expect(wing.off.some((x) => x === 1)).toBe(true);
   });
 
   it('keeps the debrief with the plan', async () => {

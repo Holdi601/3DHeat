@@ -649,5 +649,24 @@
 .debrief-table tr.exec td:first-child { border-left: 3px solid rgb(255 200 60); }
 .debrief-table tr.ok td:first-child { border-left: 3px solid rgb(90 200 120); }
 .debrief-table tr.unclear td:first-child { border-left: 3px solid rgb(150 150 150); }
-.debrief-verdict { font-size: 12px; margin: 2px 0 6px; }
-.debrief-verdict b { margin-right: 4px; }
+.mission-flow-next { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.mission-flow-next .link { margin-left: auto; }
+.debrief-verdict { font-size: 11px; padding: 0 5px; border-radius: 8px; white-space: nowrap; }
+.debrief-verdict.ok { background: rgb(90 200 120 / 0.25); }
+.debrief-verdict.plan { background: rgb(255 120 80 / 0.3); }
+.debrief-verdict.exec { background: rgb(255 200 60 / 0.3); }
+.debrief-verdict.unclear { background: rgb(150 150 150 / 0.3); }
+.debrief-after { font-size: 12px; font-weight: 600; margin: 6px 0 2px; }
+.debrief-sum { font-size: 12px; margin: 2px 0; }
+.debrief-unit { margin: 4px 0 6px; }
+.debrief-unit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.debrief-findings { margin: 2px 0; padding-left: 16px; font-size: 12px; }
+.debrief-findings li.plan::marker { color: rgb(255 120 80); }
+.debrief-findings li.exec::marker { color: rgb(255 200 60); }
+.debrief-findings li.unclear::marker { color: rgb(150 150 150); }
+.debrief-findings li.ok::marker { color: rgb(90 200 120); }
+.debrief-line { font-size: 12px; margin: 2px 0; padding-left: 6px; border-left: 3px solid transparent; }
+.debrief-line.plan { border-left-color: rgb(255 120 80); }
+.debrief-line.exec { border-left-color: rgb(255 200 60); }
+.debrief-line.ok { border-left-color: rgb(90 200 120); }
+.debrief-line.unclear { border-left-color: rgb(150 150 150); }

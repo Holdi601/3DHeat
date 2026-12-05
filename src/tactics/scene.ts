@@ -21,6 +21,7 @@ import { formationPoints, type FormationKind } from './formation';
 import { gamePreset } from './games';
 import type { ArrivalGrid } from './telemetry';
 import { taskGraphics, taskInstances, type BoardCam } from './taskScene';
+import { LOST, OFF_ROUTE, trackAt, type DebriefOverlay } from './debriefOverlay';
 
 export interface BoardView {
   step: number;
@@ -62,6 +63,8 @@ export interface BoardView {
   /** The task being edited (`tasks.ts`), drawn in white; and the points of one being drawn. */
   task?: string | null;
   taskDraft?: Vec3[] | null;
+  /** The debrief (`debriefOverlay.ts`): the replay's real tracks next to the plan, at `moment`. */
+  debrief?: DebriefOverlay | null;
 }
 
 /** Which routes the viewer wants drawn: by side, by group move, by step, only the selected units'. It changes nothing in the plan. */
@@ -124,6 +127,8 @@ export function figureHeading(yaw: number): number {
 export class BoardScene {
   private readonly frame: BoardFrame = { tris: new VertexBuffer(), lines: new VertexBuffer() };
   private readonly batches = new InstanceBatches();
+  private readonly trackLines = new VertexBuffer();
+  private trackFor: DebriefOverlay | null = null;
 
   build(plan: Plan, view: BoardView): BoardFrame {
     const { tris, lines } = this.frame;
@@ -188,9 +193,21 @@ export class BoardScene {
         if (a.style !== 'throw' && a.points.length >= 2) endMark(lines, line[line.length - 1], bw, color(a.team));
       }
     }
+    // The debrief: each unit's real track (off its planned path in orange), a line
+    // from where the plan has it to where it really is, a cross where it was lost.
+    const poses = posesAt(plan, view.step, view.u);
+    if (view.debrief) {
+      // The tracks themselves change only with the comparison: built once, copied in each frame.
+      if (this.trackFor !== view.debrief) {
+        this.trackFor = view.debrief;
+        this.trackLines.reset();
+        debriefTracks(this.trackLines, view.debrief, color);
+      }
+      lines.append(this.trackLines);
+      debriefLines(lines, view.debrief, view.moment ?? 0, poses, color, width);
+    }
     for (const a of view.pending ?? []) arrow(tris, lines, a.style, routeLine(plan, a), color(a.team), arrowWidth(plan, a), { head: 1, dash: true, alpha: 0.35, ground: onGround(plan, a) }, preset.throwApex);
     // Figures where they are at this moment: here on the CPU, or (`instanced`) by the GPU from `figures`.
-    const poses = posesAt(plan, view.step, view.u);
     // Figures another member is dragging: where they are going, before the document has them (live.ts).
     applyLive(poses, view.step);
     for (const f of plan.figures) {
@@ -303,11 +320,20 @@ export class BoardScene {
     const poses = posesAt(plan, view.step, view.u);
     // Figures another member is dragging: where they are going, before the document has them (live.ts).
     applyLive(poses, view.step);
+    // In the debrief the plan's figures are the faint ones: the replay's units, where they really are, are solid.
+    const deb = view.debrief;
+    const planned = deb ? new Set(deb.tracks.map((tr) => tr.figure)) : null;
+    if (deb)
+      for (const tr of deb.tracks) {
+        const now = view.moment ?? 0;
+        const p = trackAt(tr, now);
+        if (p) put(tr.kind, p, color(tr.team), tr.death !== null && now >= tr.death ? 0.35 : 1);
+      }
     for (const f of plan.figures) {
       const p = poses.get(f.id);
       if (!p) continue;
       const col = color(f.team);
-      put(f.kind, p, col, 1, p.turret ?? 0, p.gun ?? NO_PITCH);
+      put(f.kind, p, col, planned?.has(f.id) ? 0.3 : 1, p.turret ?? 0, p.gun ?? NO_PITCH);
       if (view.u === 0 && onBoard(f, view.step + 1)) {
         const next = f.keys[view.step + 1];
         const now = keyAt(f, view.step);
@@ -593,4 +619,38 @@ function arrow(tris: VertexBuffer, lines: VertexBuffer, style: PlanArrow['style'
   const b = body[body.length - 1];
   const [nx, nz] = side(b, tip);
   tris.triangle([b.x + (nx * head) / 2, b.y + lift, b.z + (nz * head) / 2], [tip.x, tip.y + lift, tip.z], [b.x - (nx * head) / 2, b.y + lift, b.z - (nz * head) / 2], col, Math.min(1, alpha + 0.1));
+}
+
+/** The debrief's real tracks (`BoardView.debrief`), off-route stretches in orange. */
+function debriefTracks(lines: VertexBuffer, ov: DebriefOverlay, color: (team: string) => Rgb): void {
+  for (const tr of ov.tracks) {
+    const col = color(tr.team);
+    const p = tr.pts;
+    for (let i = 0; i + 1 < tr.t.length; i++) {
+      const off = tr.off[i] && tr.off[i + 1];
+      lines.line([p[i * 3], p[i * 3 + 1] + 0.3, p[i * 3 + 2]], [p[i * 3 + 3], p[i * 3 + 4] + 0.3, p[i * 3 + 5]], off ? OFF_ROUTE : col, 0.8);
+    }
+  }
+}
+
+/** What moves with the moment: plan-to-real links, where each unit is, crosses where they were lost. */
+function debriefLines(lines: VertexBuffer, ov: DebriefOverlay, now: number, poses: Map<string, Vec3>, color: (team: string) => Rgb, width: number): void {
+  for (const tr of ov.tracks) {
+    const col = color(tr.team);
+    const real = trackAt(tr, now);
+    const plan = poses.get(tr.figure);
+    if (real && plan && (tr.death === null || now < tr.death)) {
+      lines.line([plan.x, plan.y + 0.3, plan.z], [real.x, real.y + 0.3, real.z], [1, 1, 1], 0.6);
+      ring(lines, real, width * 2, col);
+    }
+    if (tr.death !== null && now >= tr.death) {
+      const at = trackAt(tr, tr.death) ?? trackAt(tr, tr.t[tr.t.length - 1]);
+      if (at) {
+        const r = width * 4;
+        lines.line([at.x - r, at.y + 0.3, at.z - r], [at.x + r, at.y + 0.3, at.z + r], LOST, 1);
+        lines.line([at.x - r, at.y + 0.3, at.z + r], [at.x + r, at.y + 0.3, at.z - r], LOST, 1);
+        ring(lines, at, r * 1.4, LOST);
+      }
+    }
+  }
 }

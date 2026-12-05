@@ -1,8 +1,11 @@
 import { chooseView, MissionFogPanel, SidePickDialog, withPictures } from './FogPanel';
+import { DebriefPanel } from './DebriefPanel';
+import { MissionFlow } from './MissionFlow';
 import type { FogView } from '../../tactics/fog';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Section, Select, Slider } from '../controls';
-import { BOARD_TOOLS, momentOf, movableSelection, usePlanStore, type BoardTool } from '../../state/planStore';
+import { BOARD_TOOLS, momentOf, movableSelection, playEnd, usePlanStore, type BoardTool } from '../../state/planStore';
+import { useDebrief } from '../../state/debriefStore';
 import { toolKeys } from './boardKeys';
 import { LayersPanel } from './LayersPanel';
 import { BoardLookOptions, FormationOptions, RoutingStatus, ShowRoutesPanel } from './RouteOptions';
@@ -16,7 +19,7 @@ import { DrawOptions, NoteOptions, ThrowOptions } from './PenOptions';
 import { useStore } from '../../state/store';
 import { GAMES, gamePreset } from '../../tactics/games';
 import { figureLabel } from '../../tactics/names';
-import { playbackAt, type ArrowStyle, type Plan } from '../../tactics/plan';
+import type { ArrowStyle, Plan } from '../../tactics/plan';
 import { clock } from '../../tactics/timing';
 import { has, num, t, useLang } from '../../i18n';
 import { useHelpStore } from '../../state/helpStore';
@@ -44,6 +47,7 @@ const WRITABLE = new Set(['dcs-miz', 'wt-blk', 'arma-sqm', 'il2-mission', 'refor
  */
 export function TacticsPanel({ load, present }: { load?: ReactNode; present?: ReactNode }) {
   const plan = usePlanStore((s) => s.plan);
+  const debriefSet = !!plan.debrief;
   const tool = usePlanStore((s) => s.tool);
   const kind = usePlanStore((s) => s.kind);
   const team = usePlanStore((s) => s.team);
@@ -246,6 +250,8 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
         </div>
       </div>
 
+      <MissionFlow onOpenMission={() => missionRef.current?.click()} onSaveMission={() => setSaving(true)} />
+
       <TaskBar tab="plan" />
 
       <TaskGroup task="draw">
@@ -357,7 +363,18 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
       </TaskGroup>
 
       <TaskGroup task="plan">
-        <MissionFogPanel />
+        {/* After the round the debrief comes first; before it, the mission and its briefing. */}
+        {debriefSet ? (
+          <>
+            <DebriefPanel />
+            <MissionFogPanel />
+          </>
+        ) : (
+          <>
+            <MissionFogPanel />
+            <DebriefPanel />
+          </>
+        )}
         <TasksPanel />
 
         <Section title={t('tactics.timing.title')}>
@@ -437,7 +454,9 @@ export function BoardBar() {
   const step = usePlanStore((s) => s.step);
   const playing = usePlanStore((s) => s.playing);
   const moment = usePlanStore((s) => momentOf(s).time);
-  const total = playbackAt(plan, Infinity).total;
+  // A debrief's round may run past the plan's end: the bar plays on to its end.
+  useDebrief((s) => s.overlay);
+  const total = playEnd(plan);
   const store = usePlanStore.getState;
   return (
     <div className="board-bar">

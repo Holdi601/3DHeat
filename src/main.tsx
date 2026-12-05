@@ -83,6 +83,7 @@ if (import.meta.env.DEV) {
       'data/automap': () => import('./data/automap'),
       'tactics/missions': () => import('./tactics/missions'),
       'state/planStore': () => import('./state/planStore'),
+      'state/debriefStore': () => import('./state/debriefStore'),
       'ui/panels/autoLevel': () => import('./ui/panels/autoLevel'),
       'tactics/groundPath': () => import('./tactics/groundPath'),
       'tactics/plan': () => import('./tactics/plan'),

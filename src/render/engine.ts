@@ -58,7 +58,8 @@ import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
 import { RangeLayer } from '../ranges/layer';
 import { aimOf } from '../figures/aim';
 import { setGroundProbe } from '../tactics/groundPath';
-import { draftSpacing, drawWidth, figureNear, momentOf, usePlanStore } from '../state/planStore';
+import { draftSpacing, drawWidth, figureNear, momentOf, playEnd, usePlanStore } from '../state/planStore';
+import { useDebrief } from '../state/debriefStore';
 import { editable, playbackAt } from '../tactics/plan';
 import { pickRef, refPoints } from '../tactics/gizmo';
 import { setTerrain } from '../tactics/timing';
@@ -1754,7 +1755,7 @@ export class Engine {
     if (board.playing) {
       const was = this.boardPlayTime ?? board.playTime;
       const now = was + dt;
-      const total = playbackAt(board.plan, now).total;
+      const total = playEnd(board.plan);
       this.boardPlayTime = Math.min(now, total);
       const stepChanged = playbackAt(board.plan, was).step !== playbackAt(board.plan, now).step;
       if (stepChanged || now >= total || now - this.boardLastPublish > 0.25) {
@@ -1788,7 +1789,8 @@ export class Engine {
     // The figures are GPU instances, placed every frame (`boardFigures`); the
     // rest is rebuilt only when it changes - with the moment shown only while
     // something drawn follows a figure (a selection ring, where it looks).
-    const followsTime = board.selection.length > 0 || hasDirectionTracks(board.plan.figures);
+    const debrief = useDebrief.getState().on ? useDebrief.getState().overlay : null;
+    const followsTime = board.selection.length > 0 || hasDirectionTracks(board.plan.figures) || !!debrief;
     const view = {
       step: at.step,
       u: at.u,
@@ -1813,6 +1815,7 @@ export class Engine {
       moment: time,
       task: board.task,
       taskDraft: board.taskDraft?.points ?? null,
+      debrief,
     };
     this.boardView = { plan: board.plan, view };
     const key = [
@@ -1832,6 +1835,8 @@ export class Engine {
       boardIds.of(board.routing?.arrows ?? null),
       board.task ?? '',
       boardIds.of(board.taskDraft),
+      boardIds.of(debrief),
+      debrief ? time.toFixed(2) : '',
       board.routesActiveOnly ? board.activeLayer : '',
       // Time-bound notes come and go while it plays: a tenth of a second is fine enough.
       board.playing && board.plan.notes.some((n) => n.show === 'timed') ? Math.floor(time * 10) : '',

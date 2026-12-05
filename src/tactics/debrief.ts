@@ -723,7 +723,9 @@ export function compareDebrief(plan: Plan, units: ReplayUnit[], deb: PlanDebrief
     if (!attackers.length) findings.push({ kind: 'unclear', code: 'attackersNotInReplay', t: from, values: {} });
     else if (attackersDead) findings.push({ kind: 'plan', code: 'attackersLost', t: from, values: {} });
     else if (targets.length && !allDead) {
-      if (closest === null || closest > reach) findings.push({ kind: 'exec', code: 'noEngage', t: from, values: { m: closest === null ? -1 : Math.round(closest / upm), reach: Math.round(reach / upm) } });
+      // Attackers and target never in the replay at the same time: the data cannot say whether they met.
+      if (closest === null) findings.push({ kind: 'unclear', code: 'noEngageUnseen', t: from, values: {} });
+      else if (closest > reach) findings.push({ kind: 'exec', code: 'noEngage', t: from, values: { m: Math.round(closest / upm), reach: Math.round(reach / upm) } });
       else findings.push({ kind: 'unclear', code: fired ? 'engagedSurvived' : 'closeSurvived', t: from, values: { m: Math.round(closest / upm), n: fired } });
     }
     findings.sort((a, b) => (a.t ?? -1) - (b.t ?? -1));

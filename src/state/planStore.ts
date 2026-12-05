@@ -29,6 +29,7 @@ import { fittingLegs, legsComplete } from '../tactics/groundPath';
 import { routable } from '../tactics/routeLine';
 import { ALL_ROUTES, type RouteFilter } from '../tactics/scene';
 import { redactPlan, redactValue, type FogView } from '../tactics/fog';
+import type { PlanDebrief } from '../tactics/debriefModel';
 
 export type BoardTool = 'select' | 'place' | 'waypoints' | 'throw' | 'area' | 'note' | 'draw' | 'erase' | 'measure';
 
@@ -83,6 +84,8 @@ export interface PlanState {
   setContactThreat: (area: string, threat: string) => void;
   /** How hard ground routes keep out of expected contact (`Plan.avoidContact`). */
   setAvoidContact: (w: number) => void;
+  /** The round compared with the plan (`Plan.debrief`): which replay, its offset, the matches; null removes it. */
+  setDebrief: (d: PlanDebrief | null) => void;
   tool: BoardTool;
   /** The palette's choice: what `place` puts down, what a throw lands. */
   kind: string;
@@ -419,6 +422,14 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     else delete plan.avoidContact;
     set(edit(s, plan));
   },
+  setDebrief: (d) => {
+    const s = get();
+    if (JSON.stringify(s.plan.debrief ?? null) === JSON.stringify(d)) return;
+    const plan = clone(s.plan);
+    if (d) plan.debrief = d;
+    else delete plan.debrief;
+    set(edit(s, plan));
+  },
   tool: 'select',
   kind: 'soldier',
   team: startPlan.teams[0].id,
@@ -513,7 +524,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       return;
     }
     const at = playbackAt(s.plan, t);
-    set({ scrub: Math.max(0, Math.min(at.total, t)), step: at.step, playing: false, draft: null });
+    set({ scrub: Math.max(0, Math.min(playEnd(s.plan), t)), step: at.step, playing: false, draft: null });
   },
   setTrackKey: (id, channel, v, t) => {
     const s = get();
@@ -1238,7 +1249,8 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   setPlayTime: (t) => {
     const s = get();
     const at = playbackAt(s.plan, t);
-    set({ playTime: Math.min(t, at.total), step: at.step, playing: s.playing && t < at.total });
+    const end = playEnd(s.plan);
+    set({ playTime: Math.min(t, end), step: at.step, playing: s.playing && t < end });
   },
   load: (text, level) => {
     const s = get();
@@ -1485,9 +1497,20 @@ export function momentOf(s: Pick<PlanState, 'plan' | 'playing' | 'playTime' | 's
   const t = s.playing ? (engineTime ?? s.playTime) : s.scrub;
   if (t !== null && t !== undefined) {
     const at = playbackAt(s.plan, t);
-    return { step: at.step, u: at.u, time: Math.min(t, at.total) };
+    return { step: at.step, u: at.u, time: Math.min(t, playEnd(s.plan)) };
   }
   return { step: s.step, u: 0, time: stepStart(s.plan, s.step) };
+}
+
+/** Seconds past the plan's end the board plays on: a debrief's round that ran longer than its plan (`debriefStore.ts`). */
+let playExtent = 0;
+export function setPlayExtent(seconds: number): void {
+  playExtent = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+}
+
+/** How far the board plays: the plan's end, or a debrief's round's when it is longer. */
+export function playEnd(plan: Plan): number {
+  return Math.max(playbackAt(plan, Infinity).total, playExtent);
 }
 
 /** Shows or hides, locks or unlocks a layer; what can no longer be changed leaves the selection. */
