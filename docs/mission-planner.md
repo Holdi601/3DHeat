@@ -215,7 +215,17 @@ The panel **Mission and briefing** shows which side you play, the briefing and i
 
 Where your briefing or your map says to expect the enemy, the board draws a faint ring with a **?**: a guess, not a known place. Each says where it comes from ("From the briefing: 'Expect an SA-6 at bullseye 090/10'", "From a map marker", "From briefing picture 2", "Added by the team").
 
-They are read from what your side can read: a sentence of the briefing that names a threat (an SA-6, AAA, fighters, armour, artillery, the enemy; in English, German, French, Spanish and Russian) and a place your side can find - a bearing and range from your bullseye, a waypoint of your own flight ("WP 2", "steerpoint 4"), an airfield, zone or marker by its name - and markers on your map that name a threat. The ring's size is what the threat reaches. Units hidden from your side are never used. Map grid references and latitude/longitude in the text are not read yet; briefing pictures are not read automatically: open one, then **Put on map** and drag a ring where it shows the enemy.
+They are read from what your side can read: a sentence of the briefing that names a threat (an SA-6, AAA, fighters, armour, artillery, the enemy; in English, German, French, Spanish and Russian) and a place your side can find - a bearing and range from your bullseye, a waypoint of your own flight ("WP 2", "steerpoint 4"), a map reference, an airfield, zone or marker by its name - and markers on your map that name a threat. The ring's size is what the threat reaches. Units hidden from your side are never used.
+
+Map references read, per game:
+
+| Game | Read |
+|---|---|
+| DCS World | MGRS ("37T GG 12345 67890", or "GG 1234 5678" with the zone of your side's map) and latitude/longitude ("N42°10'30" E041°40'12"", "N42 10.500 E041 40.200", "42.175N 41.67E") |
+| Arma 3, Arma Reforger | Grid references of 4 to 10 digits after "grid" or "GR" ("grid 045123", "GR 045 123"): the middle of the square |
+| IL-2, War Thunder | Not read: their map squares are the map's own, which the mission file does not carry |
+
+Briefing pictures are not read automatically: open one, then **Put on map** and drag a ring where it shows the enemy.
 
 The team can add, change and remove expected contact in the panel; it is saved with the plan and shared in a session. **Routes on the ground** can keep new and moved ground routes out of expected contact, a little, more or strongly.
 
@@ -239,7 +249,13 @@ The panel says, per step and per unit:
 
 Each finding is marked as one of three kinds. **Plan did not survive contact**: the unit was lost, the enemy was not where the attack was planned, the target was elsewhere, the timing asked for more than the unit's top speed ([speeds](tactics-speeds.md)), or a ground route had no way through. **Plan not followed**: the unit left its route, was late though it could have made it, never reached a waypoint, broke the formation, or did not come near its target. **Unclear**: the data does not say why (a unit stood still, attackers came close but the target lived). The first finding in time decides a unit's and a step's verdict. Click a time to see that moment on the board.
 
-Which replay, the plan's 0:00 and the matches are saved with the plan and shared in a session; each member needs the same replay loaded to see the comparison.
+Which replay, the plan's 0:00 and the matches are saved with the plan and shared in a session; each member needs the same replay loaded to see the comparison. Only the host and members the host lets change the whole plan can change the matches or the 0:00; the others see what they set.
+
+Who destroyed a unit, per replay:
+
+- **OCAP** (Arma 3, Arma Reforger) and **War Thunder** say it: the debrief names the killer.
+- **Tacview recordings converted** by `tools/acmi-to-parquet.mjs` carry the shooter of each hit and kill.
+- **Tacview recordings opened as they are**: a DCS server's recording has positions only, no launch, hit or kill line. The debrief works it out from the tracks, as Tacview does: a missile's launcher is the unit it names as its parent where the recording has one, else the unit nearest where it appeared; a unit removed within a minute (two for aircraft) of a missile ending within 40 m of it was killed by that missile's launcher. The finding says it was worked out. Where no missile or bomb came near - a gun kill the recorder sampled too coarsely, a crash - it says the replay does not say who.
 
 | Game | Replay the debrief reads | Matched by |
 |---|---|---|
@@ -255,5 +271,5 @@ Which replay, the plan's 0:00 and the matches are saved with the plan and shared
 - Missions written by the board have not yet been flown in the games by this project; the writers were checked by reading the results back: several hundred DCS, War Thunder and Arma 3 missions, the IL-2 game's own binary missions (turned into text and made binary again by the game's resaver, field for field the same), the shipped Falcon BMS cartridges, and Reforger scenario worlds turned into text (no layer saved by the Workbench was at hand).
 - The Reforger game's binary worlds are not read; IL-2's `.msnbin` is read but written as the editor's text.
 - Falcon BMS campaigns and TEs are read only for their teams; the cartridge's steerpoint actions (take-off, landing, CAP ...) are kept for steerpoints the cartridge had, and a new steerpoint gets none.
-- Debrief: who destroyed a unit is known where the replay says (OCAP, War Thunder); Tacview recordings name the weapon, not always who fired it, so the debrief says "lost" there. Briefing pictures are not read automatically for expected contact.
+- Debrief: gun kills and crashes in a Tacview recording opened as it is have no killer (see above). Briefing pictures are not read automatically for expected contact.
 - War Thunder: of the triggers only the unit orders are read (attack, follow, move, weapons state); spawns, objectives, variables and the conditions other than a unit in an area are not. The positions of a block's second and later figures are the board's guess of the game's formation, and are not written.

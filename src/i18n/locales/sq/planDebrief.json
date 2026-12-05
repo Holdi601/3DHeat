@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Krahaso planin me atë që ndodhi.",
   "planDebrief.flow.all": "Të gjithë hapat",
   "planDebrief.flow.less": "Më pak",
-  "planDebrief.flow.allDone": "Debrifingu është hapur. Planifiko raundin tjetër kur të jesh gati."
+  "planDebrief.flow.allDone": "Debrifingu është hapur. Planifiko raundin tjetër kur të jesh gati.",
+  "planDebrief.why.byTracks": "(Nxjerrë nga trajektorja e armës: regjistrimi nuk e thotë.)",
+  "planDebrief.why.whoUnknown": "Riprodhimi nuk thotë kush.",
+  "planDebrief.askCompare": "Kërkoji mikpritësit ta krahasojë planin me riprodhimin: atëherë do ta shohësh edhe ti analizën.",
+  "planDebrief.hostSettles": "Vetëm mikpritësi dhe anëtarët që ai i lejon të ndryshojnë gjithë planin mund të zhvendosin fillimin e planit ose të ndryshojnë kush është kush. Ti sheh atë që ata vendosin."
 }

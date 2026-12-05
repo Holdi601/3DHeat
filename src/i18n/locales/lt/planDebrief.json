@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Palygink planą su tuo, kas įvyko.",
   "planDebrief.flow.all": "Visi žingsniai",
   "planDebrief.flow.less": "Mažiau",
-  "planDebrief.flow.allDone": "Aptarimas atidarytas. Planuok kitą mūšį, kai būsi pasiruošęs."
+  "planDebrief.flow.allDone": "Aptarimas atidarytas. Planuok kitą mūšį, kai būsi pasiruošęs.",
+  "planDebrief.why.byTracks": "(Nustatyta pagal ginklo trajektoriją: įrašas to nesako.)",
+  "planDebrief.why.whoUnknown": "Įrašas nesako, kas.",
+  "planDebrief.askCompare": "Paprašyk šeimininko palyginti planą su įrašu: tada ir tu matysi aptarimą.",
+  "planDebrief.hostSettles": "Tik šeimininkas ir nariai, kuriems jis leidžia keisti visą planą, gali perkelti plano pradžią ar pakeisti, kas yra kas. Tu matai, ką jie nustato."
 }

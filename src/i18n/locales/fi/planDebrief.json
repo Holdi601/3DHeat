@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Vertaa suunnitelmaa siihen, mitä tapahtui.",
   "planDebrief.flow.all": "Kaikki vaiheet",
   "planDebrief.flow.less": "Vähemmän",
-  "planDebrief.flow.allDone": "Jälkipuinti on auki. Suunnittele seuraava kierros, kun olet valmis."
+  "planDebrief.flow.allDone": "Jälkipuinti on auki. Suunnittele seuraava kierros, kun olet valmis.",
+  "planDebrief.why.byTracks": "(Päätelty aseen radasta: tallenne ei kerro sitä.)",
+  "planDebrief.why.whoUnknown": "Tallenne ei kerro, kuka.",
+  "planDebrief.askCompare": "Pyydä isäntää vertaamaan suunnitelmaa tallenteeseen: silloin näet myös jälkipuinnin.",
+  "planDebrief.hostSettles": "Vain isäntä ja jäsenet, joiden isäntä sallii muuttaa koko suunnitelmaa, voivat siirtää suunnitelman alkua tai muuttaa, kuka on kuka. Näet, mitä he asettavat."
 }

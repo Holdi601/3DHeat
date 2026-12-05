@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Compara el pla amb el que va passar.",
   "planDebrief.flow.all": "Tots els passos",
   "planDebrief.flow.less": "Menys",
-  "planDebrief.flow.allDone": "Anàlisi oberta. Planifica la ronda següent quan estiguis a punt."
+  "planDebrief.flow.allDone": "Anàlisi oberta. Planifica la ronda següent quan estiguis a punt.",
+  "planDebrief.why.byTracks": "(Deduït de la trajectòria de l'arma: l'enregistrament no ho diu.)",
+  "planDebrief.why.whoUnknown": "La repetició no diu qui.",
+  "planDebrief.askCompare": "Demana a l'amfitrió que compari el pla amb la repetició: aleshores també veuràs l'anàlisi.",
+  "planDebrief.hostSettles": "Només l'amfitrió i els membres a qui deixa canviar tot el pla poden moure l'inici del pla o canviar qui és qui. Tu veus el que ells ajusten."
 }

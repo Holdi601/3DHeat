@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Hasonlítsd össze a tervet azzal, ami történt.",
   "planDebrief.flow.all": "Minden lépés",
   "planDebrief.flow.less": "Kevesebb",
-  "planDebrief.flow.allDone": "A kiértékelés nyitva. Tervezd meg a következő kört, ha készen állsz."
+  "planDebrief.flow.allDone": "A kiértékelés nyitva. Tervezd meg a következő kört, ha készen állsz.",
+  "planDebrief.why.byTracks": "(A fegyver pályájából kikövetkeztetve: a felvétel nem mondja meg.)",
+  "planDebrief.why.whoUnknown": "A visszajátszás nem mondja meg, ki.",
+  "planDebrief.askCompare": "Kérd meg a házigazdát, hogy vesse össze a tervet a visszajátszással: akkor te is látod az értékelést.",
+  "planDebrief.hostSettles": "Csak a házigazda és azok a tagok, akiknek megengedi az egész terv módosítását, tolhatják el a terv kezdetét vagy módosíthatják, ki kicsoda. Te azt látod, amit beállítanak."
 }

@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Sammenlign planen med det som skjedde.",
   "planDebrief.flow.all": "Alle trinn",
   "planDebrief.flow.less": "Færre",
-  "planDebrief.flow.allDone": "Gjennomgangen er åpen. Planlegg neste runde når du er klar."
+  "planDebrief.flow.allDone": "Gjennomgangen er åpen. Planlegg neste runde når du er klar.",
+  "planDebrief.why.byTracks": "(Utledet fra våpenets bane: opptaket sier det ikke.)",
+  "planDebrief.why.whoUnknown": "Reprisen sier ikke hvem.",
+  "planDebrief.askCompare": "Be verten sammenligne planen med reprisen: da ser du også gjennomgangen.",
+  "planDebrief.hostSettles": "Bare verten og medlemmer verten lar endre hele planen, kan flytte planens start eller endre hvem som er hvem. Du ser det de stiller inn."
 }

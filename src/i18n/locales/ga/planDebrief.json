@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Cuir an plean i gcomparáid leis an méid a tharla.",
   "planDebrief.flow.all": "Gach céim",
   "planDebrief.flow.less": "Níos lú",
-  "planDebrief.flow.allDone": "Tá an t-athbhreithniú oscailte. Pleanáil an chéad bhabhta eile nuair a bheidh tú réidh."
+  "planDebrief.flow.allDone": "Tá an t-athbhreithniú oscailte. Pleanáil an chéad bhabhta eile nuair a bheidh tú réidh.",
+  "planDebrief.why.byTracks": "(Oibrithe amach ó rian an airm: ní deir an taifeadadh é.)",
+  "planDebrief.why.whoUnknown": "Ní deir an t-athsheinm cé.",
+  "planDebrief.askCompare": "Iarr ar an óstach an plean a chur i gcomparáid leis an athsheinm: feicfidh tusa an t-athbhreithniú ansin freisin.",
+  "planDebrief.hostSettles": "Ní féidir ach leis an óstach, agus le baill a ligeann sé dóibh an plean ar fad a athrú, tús an phlean a bhogadh nó cé hé cé a athrú. Feiceann tú a socraíonn siad."
 }

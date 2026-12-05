@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Compare le plan avec ce qui s'est passé.",
   "planDebrief.flow.all": "Toutes les étapes",
   "planDebrief.flow.less": "Moins",
-  "planDebrief.flow.allDone": "Débriefing ouvert. Prépare la manche suivante quand tu es prêt."
+  "planDebrief.flow.allDone": "Débriefing ouvert. Prépare la manche suivante quand tu es prêt.",
+  "planDebrief.why.byTracks": "(Déduit de la trajectoire de l'arme : l'enregistrement ne le dit pas.)",
+  "planDebrief.why.whoUnknown": "Le replay ne dit pas qui.",
+  "planDebrief.askCompare": "Demande à l'hôte de comparer le plan avec le replay : tu verras alors le débriefing aussi.",
+  "planDebrief.hostSettles": "Seuls l'hôte et les membres autorisés à modifier tout le plan peuvent déplacer le début du plan ou changer qui est qui. Tu vois ce qu'ils règlent."
 }

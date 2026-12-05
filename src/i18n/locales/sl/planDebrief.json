@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Primerjaj načrt s tem, kar se je zgodilo.",
   "planDebrief.flow.all": "Vsi koraki",
   "planDebrief.flow.less": "Manj",
-  "planDebrief.flow.allDone": "Analiza je odprta. Načrtuj naslednjo rundo, ko boš pripravljen."
+  "planDebrief.flow.allDone": "Analiza je odprta. Načrtuj naslednjo rundo, ko boš pripravljen.",
+  "planDebrief.why.byTracks": "(Izpeljano iz poti orožja: posnetek tega ne pove.)",
+  "planDebrief.why.whoUnknown": "Posnetek ne pove, kdo.",
+  "planDebrief.askCompare": "Prosi gostitelja, naj primerja načrt s posnetkom: potem boš tudi ti videl analizo.",
+  "planDebrief.hostSettles": "Samo gostitelj in člani, ki jim dovoli spreminjati celoten načrt, lahko premaknejo začetek načrta ali spremenijo, kdo je kdo. Vidiš, kar nastavijo."
 }

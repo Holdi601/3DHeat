@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Vergläich de Plang mat deem, wat geschitt ass.",
   "planDebrief.flow.all": "All Schrëtt",
   "planDebrief.flow.less": "Manner",
-  "planDebrief.flow.allDone": "Debriefing op. Plang déi nächst Partie, wann s du prett bass."
+  "planDebrief.flow.allDone": "Debriefing op. Plang déi nächst Partie, wann s du prett bass.",
+  "planDebrief.why.byTracks": "(Aus der Bunn vun der Waff erschloss: d'Opnam seet et net.)",
+  "planDebrief.why.whoUnknown": "De Replay seet net, wien.",
+  "planDebrief.askCompare": "Fro den Host, de Plang mam Replay ze vergläichen: da gesäis du d'Nobespriechung och.",
+  "planDebrief.hostSettles": "Nëmmen den Host a Memberen, déi hien de ganze Plang ännere léisst, kënnen de Start vum Plang verréckelen oder änneren, wien wien ass. Du gesäis, wat si astellen."
 }

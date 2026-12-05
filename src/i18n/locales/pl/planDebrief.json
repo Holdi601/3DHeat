@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Porównaj plan z tym, co się stało.",
   "planDebrief.flow.all": "Wszystkie kroki",
   "planDebrief.flow.less": "Mniej",
-  "planDebrief.flow.allDone": "Omówienie otwarte. Zaplanuj następną rundę, kiedy będziesz gotowy."
+  "planDebrief.flow.allDone": "Omówienie otwarte. Zaplanuj następną rundę, kiedy będziesz gotowy.",
+  "planDebrief.why.byTracks": "(Ustalone z toru broni: nagranie tego nie mówi.)",
+  "planDebrief.why.whoUnknown": "Nagranie nie mówi kto.",
+  "planDebrief.askCompare": "Poproś gospodarza o porównanie planu z nagraniem: wtedy też zobaczysz omówienie.",
+  "planDebrief.hostSettles": "Tylko gospodarz i członkowie, którym pozwala zmieniać cały plan, mogą przesunąć początek planu lub zmienić, kto jest kim. Widzisz to, co ustawią."
 }

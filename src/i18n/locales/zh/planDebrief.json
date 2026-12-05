@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "把计划和实际发生的情况作比较。",
   "planDebrief.flow.all": "全部步骤",
   "planDebrief.flow.less": "收起",
-  "planDebrief.flow.allDone": "复盘已打开。准备好后就计划下一局吧。"
+  "planDebrief.flow.allDone": "复盘已打开。准备好后就计划下一局吧。",
+  "planDebrief.why.byTracks": "（根据武器的轨迹推算：记录中没有写明。）",
+  "planDebrief.why.whoUnknown": "回放没有说明是谁。",
+  "planDebrief.askCompare": "请主持人把计划与回放比较：之后你也能看到复盘。",
+  "planDebrief.hostSettles": "只有主持人和被允许修改整个计划的成员才能移动计划的开始时间或更改谁是谁。你看到的是他们的设置。"
 }

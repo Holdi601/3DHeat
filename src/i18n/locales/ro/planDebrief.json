@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Compară planul cu ce s-a întâmplat.",
   "planDebrief.flow.all": "Toți pașii",
   "planDebrief.flow.less": "Mai puțin",
-  "planDebrief.flow.allDone": "Analiza e deschisă. Planifică runda următoare când ești gata."
+  "planDebrief.flow.allDone": "Analiza e deschisă. Planifică runda următoare când ești gata.",
+  "planDebrief.why.byTracks": "(Dedus din traiectoria armei: înregistrarea nu o spune.)",
+  "planDebrief.why.whoUnknown": "Reluarea nu spune cine.",
+  "planDebrief.askCompare": "Cere-i gazdei să compare planul cu reluarea: atunci vei vedea și tu analiza.",
+  "planDebrief.hostSettles": "Doar gazda și membrii cărora le permite să schimbe tot planul pot muta începutul planului sau schimba cine e cine. Tu vezi ce setează ei."
 }

@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Qabbel il-pjan ma' dak li ġara.",
   "planDebrief.flow.all": "Il-passi kollha",
   "planDebrief.flow.less": "Inqas",
-  "planDebrief.flow.allDone": "Id-debriefing miftuħ. Ippjana l-logħba li jmiss meta tkun lest."
+  "planDebrief.flow.allDone": "Id-debriefing miftuħ. Ippjana l-logħba li jmiss meta tkun lest.",
+  "planDebrief.why.byTracks": "(Maħdum mit-traċċa tal-arma: ir-reġistrazzjoni ma tgħidx.)",
+  "planDebrief.why.whoUnknown": "Ir-replay ma jgħidx min.",
+  "planDebrief.askCompare": "Itlob lill-ospitant iqabbel il-pjan mar-replay: imbagħad tara d-debrief int ukoll.",
+  "planDebrief.hostSettles": "L-ospitant biss, u l-membri li jħallihom ibiddlu l-pjan kollu, jistgħu jċaqilqu l-bidu tal-pjan jew ibiddlu min hu min. Int tara dak li jissettjaw."
 }

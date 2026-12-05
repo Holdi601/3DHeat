@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Uporedi plan sa onim što se desilo.",
   "planDebrief.flow.all": "Svi koraci",
   "planDebrief.flow.less": "Manje",
-  "planDebrief.flow.allDone": "Analiza je otvorena. Planiraj sljedeću rundu kad budeš spreman."
+  "planDebrief.flow.allDone": "Analiza je otvorena. Planiraj sljedeću rundu kad budeš spreman.",
+  "planDebrief.why.byTracks": "(Izvedeno iz putanje oružja: snimak to ne kaže.)",
+  "planDebrief.why.whoUnknown": "Snimak ne kaže ko.",
+  "planDebrief.askCompare": "Zamoli domaćina da uporedi plan sa snimkom: tada ćeš i ti vidjeti analizu.",
+  "planDebrief.hostSettles": "Samo domaćin i članovi kojima dozvoli mijenjati cijeli plan mogu pomjeriti početak plana ili promijeniti ko je ko. Vidiš ono što oni postave."
 }

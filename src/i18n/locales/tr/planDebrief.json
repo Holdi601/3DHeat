@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Planı gerçekte olanlarla karşılaştır.",
   "planDebrief.flow.all": "Tüm adımlar",
   "planDebrief.flow.less": "Daha az",
-  "planDebrief.flow.allDone": "Değerlendirme açık. Hazır olduğunda sonraki raundu planla."
+  "planDebrief.flow.allDone": "Değerlendirme açık. Hazır olduğunda sonraki raundu planla.",
+  "planDebrief.why.byTracks": "(Silahın izinden çıkarıldı: kayıt bunu söylemiyor.)",
+  "planDebrief.why.whoUnknown": "Tekrar kimin yaptığını söylemiyor.",
+  "planDebrief.askCompare": "Ev sahibinden planı tekrarla karşılaştırmasını iste: o zaman sen de değerlendirmeyi görürsün.",
+  "planDebrief.hostSettles": "Yalnızca ev sahibi ve tüm planı değiştirmesine izin verdiği üyeler planın başlangıcını kaydırabilir veya kimin kim olduğunu değiştirebilir. Onların ayarladığını görürsün."
 }

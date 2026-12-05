@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Compare the plan with what happened.",
   "planDebrief.flow.all": "All steps",
   "planDebrief.flow.less": "Fewer",
-  "planDebrief.flow.allDone": "Debrief open. Plan the next round when you are ready."
+  "planDebrief.flow.allDone": "Debrief open. Plan the next round when you are ready.",
+  "planDebrief.why.byTracks": "(Worked out from the weapon's track: the recording does not say it.)",
+  "planDebrief.why.whoUnknown": "The replay does not say who.",
+  "planDebrief.askCompare": "Ask the host to compare the plan with the replay: you then see the debrief too.",
+  "planDebrief.hostSettles": "Only the host, and members the host lets change the whole plan, can move the plan's start or change who is who. You see what they set."
 }

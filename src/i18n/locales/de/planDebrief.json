@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Vergleiche den Plan mit dem, was passiert ist.",
   "planDebrief.flow.all": "Alle Schritte",
   "planDebrief.flow.less": "Weniger",
-  "planDebrief.flow.allDone": "Nachbesprechung offen. Plane die nächste Runde, wenn du bereit bist."
+  "planDebrief.flow.allDone": "Nachbesprechung offen. Plane die nächste Runde, wenn du bereit bist.",
+  "planDebrief.why.byTracks": "(Aus der Bahn der Waffe ermittelt: die Aufzeichnung sagt es nicht.)",
+  "planDebrief.why.whoUnknown": "Das Replay sagt nicht, wer.",
+  "planDebrief.askCompare": "Bitte den Host, den Plan mit dem Replay zu vergleichen: dann siehst du die Nachbesprechung auch.",
+  "planDebrief.hostSettles": "Nur der Host und Mitglieder, die der Host den ganzen Plan ändern lässt, können den Start des Plans verschieben oder ändern, wer wer ist. Du siehst, was sie einstellen."
 }

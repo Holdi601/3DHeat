@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Compara o plano com o que aconteceu.",
   "planDebrief.flow.all": "Todos os passos",
   "planDebrief.flow.less": "Menos",
-  "planDebrief.flow.allDone": "Análise aberta. Planeia a próxima ronda quando estiveres pronto."
+  "planDebrief.flow.allDone": "Análise aberta. Planeia a próxima ronda quando estiveres pronto.",
+  "planDebrief.why.byTracks": "(Deduzido da trajetória da arma: a gravação não o diz.)",
+  "planDebrief.why.whoUnknown": "O replay não diz quem.",
+  "planDebrief.askCompare": "Pede ao anfitrião que compare o plano com o replay: depois também vês o debriefing.",
+  "planDebrief.hostSettles": "Só o anfitrião e os membros a quem ele deixa mudar todo o plano podem mover o início do plano ou mudar quem é quem. Vês o que eles definem."
 }

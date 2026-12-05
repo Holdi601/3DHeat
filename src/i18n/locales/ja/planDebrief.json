@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "作戦と実際に起きたことを比べます。",
   "planDebrief.flow.all": "すべてのステップ",
   "planDebrief.flow.less": "少なく",
-  "planDebrief.flow.allDone": "デブリーフィングを開きました。準備ができたら次の試合の作戦を立てましょう。"
+  "planDebrief.flow.allDone": "デブリーフィングを開きました。準備ができたら次の試合の作戦を立てましょう。",
+  "planDebrief.why.byTracks": "（武器の軌跡から割り出したもの。記録には書かれていません。）",
+  "planDebrief.why.whoUnknown": "リプレイには誰かが記録されていません。",
+  "planDebrief.askCompare": "ホストに計画とリプレイの比較を頼んでください。そうすればあなたにもデブリーフィングが見えます。",
+  "planDebrief.hostSettles": "計画の開始時刻を動かしたり、誰が誰かを変えたりできるのは、ホストと、ホストが計画全体の変更を許可したメンバーだけです。あなたには彼らの設定が見えます。"
 }

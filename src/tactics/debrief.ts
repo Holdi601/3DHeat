@@ -33,6 +33,7 @@
 import type { Dataset } from '../state/types';
 import { CANON, eventKindOf } from '../data/canonical';
 import { deathsOf } from '../data/deaths';
+import { acmiKills } from './acmiKills';
 import { posesAt, playbackAt, routeOf, type Plan, type PlanFigure, type Vec3 } from './plan';
 import { arrivals, planTimings, stepStart, topSpeed, unitsPerMetre } from './timing';
 import { moveClassOf } from './speeds';
@@ -61,6 +62,8 @@ export interface ReplayUnit {
   /** Kills the replay gives it, and who killed it, where the replay says (other units' keys or names). */
   kills: { t: number; victim: string }[];
   killedBy: string | null;
+  /** How the replay knows who: it says so (a kill event, a killer column), or it was worked out from the tracks (`acmiKills.ts`). */
+  killedHow: 'recorded' | 'tracks' | null;
   /** Fire and launch events it made, by time. */
   fired: number[];
 }
@@ -88,7 +91,7 @@ const PILOT = ['pilot', 'player', 'playername', 'unitname', 'callsign', 'unit', 
 const GROUP = ['group', 'groupname', 'squad', 'squadname', 'flight', 'platoon'];
 const TYPE = ['vehicle', 'vehiclename', 'aircraft', 'tank', 'ship', 'unittype', 'name', 'type', 'kind'];
 const OTHER = /^(other|other.?player|other.?name|victim|victim.?name|target|target.?name|opponent)$/i;
-const KILLER = /^(killer|killer.?name|killed.?by|attacker)$/i;
+const KILLER = /^(killer|killer.?name|killed.?by|attacker|shooter)$/i;
 /** Tacview's kinds that are no unit: weapons, shells, chaff, beacons. */
 const NOT_UNIT = /^(Weapon|Projectile|Misc|Navaid|Shrapnel)\b/i;
 
@@ -111,6 +114,8 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
   const kills: { t: number; victim: string }[][] = Array.from({ length: persons }, () => []);
   const fired: number[][] = Array.from({ length: persons }, () => []);
   const killedBy = new Map<string, { t: number; by: string }>();
+  /** The first death event of each, for data that has no alive or health column to say so (`deaths.ts`). */
+  const deathEvent: Record<number, number> = {};
   const time = d.time;
   for (let i = 0; i < d.count; i++) {
     if (session >= 0 && d.sessionId && d.sessionId[i] !== session) continue;
@@ -121,7 +126,9 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
       const victim = other ? (other.categories![(other.data as Uint32Array)[i]] ?? '') : '';
       kills[p].push({ t: time[i], victim });
       if (victim) killedBy.set(victim, { t: time[i], by: d.personLabels[p] });
-    } else if ((k === 'death' || k === 'destroyed') && killer) {
+    } else if (k === 'death' || k === 'destroyed') {
+      if (!(p in deathEvent)) deathEvent[p] = time[i];
+      if (!killer) continue;
       const by = (killer.categories![(killer.data as Uint32Array)[i]] ?? '').trim();
       if (by && !/^(nan|null|none|-)$/i.test(by)) killedBy.set(d.personLabels[p], { t: time[i], by });
     } else if (k === 'fire' || k === 'launch') fired[p].push(time[i]);
@@ -151,6 +158,7 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
           break;
         }
       }
+    if (death === null && p in deathEvent && deathEvent[p] >= t0 - 1) death = deathEvent[p];
     const key = d.personLabels[p];
     const pilot = textOf(pilotCols, rs);
     if (kindCol && NOT_UNIT.test(textOf([kindCol], rs))) continue;
@@ -167,9 +175,36 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
       death,
       kills: kills[p],
       killedBy: (killedBy.get(key) ?? (pilot ? killedBy.get(pilot) : undefined))?.by ?? null,
+      killedHow: null,
       fired: fired[p],
     });
   }
+  // A raw Tacview recording says nothing of who: worked out from the weapons' tracks.
+  const worked = acmiKills(d, session);
+  if (worked) {
+    const byKey = new Map(out.map((u) => [u.key, u]));
+    for (const k of worked) {
+      const victim = byKey.get(d.personLabels[k.victim]);
+      const by = d.personLabels[k.by];
+      if (victim && !victim.killedBy) {
+        victim.killedBy = by;
+        victim.killedHow = 'tracks';
+      }
+      byKey.get(by)?.kills.push({ t: k.t, victim: d.personLabels[k.victim] });
+    }
+  }
+  // A killer named by name (OCAP's Killer, a converter's Shooter) is the unit of that name or label.
+  const named = new Map<string, string>();
+  for (const u of out) {
+    named.set(u.key, u.key);
+    if (u.pilot && !named.has(u.pilot)) named.set(u.pilot, u.key);
+  }
+  for (const u of out)
+    if (u.killedBy && !u.killedHow) {
+      u.killedBy = named.get(u.killedBy) ?? u.killedBy;
+      u.killedHow = 'recorded';
+    }
+  for (const u of out) for (const k of u.kills) k.victim = named.get(k.victim) ?? k.victim;
   return out;
 }
 
@@ -341,7 +376,7 @@ export interface UnitResult {
   /** Spans the track was off the planned path (plan seconds), the most it was off (world units), the share of its time. */
   offRoute: { from: number; to: number; most: number }[];
   offShare: number;
-  death: { t: number; at: Vec3; planned: Vec3 | null; off: number; before: number | null; killer: string | null; inExpected: boolean } | null;
+  death: { t: number; at: Vec3; planned: Vec3 | null; off: number; before: number | null; killer: string | null; killerHow: ReplayUnit['killedHow']; inExpected: boolean } | null;
   kills: { t: number; victim: string }[];
   findings: Finding[];
   verdict: Verdict;
@@ -651,9 +686,9 @@ export function compareDebrief(plan: Plan, units: ReplayUnit[], deb: PlanDebrief
       const pl = plannedAt(f.id, deathT);
       const before = wps.find((w) => w.reached === null || w.reached > deathT)?.point ?? null;
       const inExp = inExpectedOf(f.team, at);
-      res.death = { t: deathT, at, planned: pl, off: pl ? dist2(at, pl) / upm : 0, before, killer: u.killedBy ? label(u.killedBy) : null, inExpected: inExp };
+      res.death = { t: deathT, at, planned: pl, off: pl ? dist2(at, pl) / upm : 0, before, killer: u.killedBy ? label(u.killedBy) : null, killerHow: u.killedBy ? u.killedHow : null, inExpected: inExp };
       if (before !== null || deathT < planEnd)
-        findings.push({ kind: 'plan', code: res.death.killer ? 'lostBy' : 'lost', t: deathT, values: { m: Math.round(res.death.off), wp: before ?? 0, who: res.death.killer ?? '', exp: inExp ? 1 : 0 } });
+        findings.push({ kind: 'plan', code: res.death.killer ? 'lostBy' : 'lost', t: deathT, values: { m: Math.round(res.death.off), wp: before ?? 0, who: res.death.killer ?? '', exp: inExp ? 1 : 0, tracks: res.death.killerHow === 'tracks' ? 1 : 0 } });
     }
     res.kills = u.kills.map((k) => ({ t: k.t - off, victim: label(k.victim) || k.victim }));
     findings.sort((a, b) => (a.t ?? -1) - (b.t ?? -1));

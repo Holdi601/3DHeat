@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Salīdzini plānu ar to, kas notika.",
   "planDebrief.flow.all": "Visi soļi",
   "planDebrief.flow.less": "Mazāk",
-  "planDebrief.flow.allDone": "Izvērtējums atvērts. Plāno nākamo kauju, kad esi gatavs."
+  "planDebrief.flow.allDone": "Izvērtējums atvērts. Plāno nākamo kauju, kad esi gatavs.",
+  "planDebrief.why.byTracks": "(Noteikts pēc ieroča trajektorijas: ieraksts to nesaka.)",
+  "planDebrief.why.whoUnknown": "Ieraksts nesaka, kas.",
+  "planDebrief.askCompare": "Palūdz saimniekam salīdzināt plānu ar ierakstu: tad arī tu redzēsi apskatu.",
+  "planDebrief.hostSettles": "Tikai saimnieks un dalībnieki, kuriem viņš ļauj mainīt visu plānu, var pārvietot plāna sākumu vai mainīt, kurš ir kurš. Tu redzi, ko viņi iestata."
 }

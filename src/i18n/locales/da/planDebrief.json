@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Sammenlign planen med det, der skete.",
   "planDebrief.flow.all": "Alle trin",
   "planDebrief.flow.less": "Færre",
-  "planDebrief.flow.allDone": "Gennemgang åben. Planlæg næste runde, når du er klar."
+  "planDebrief.flow.allDone": "Gennemgang åben. Planlæg næste runde, når du er klar.",
+  "planDebrief.why.byTracks": "(Udledt af våbnets bane: optagelsen siger det ikke.)",
+  "planDebrief.why.whoUnknown": "Replayet siger ikke hvem.",
+  "planDebrief.askCompare": "Bed værten om at sammenligne planen med replayet: så ser du også gennemgangen.",
+  "planDebrief.hostSettles": "Kun værten og medlemmer, som værten lader ændre hele planen, kan flytte planens start eller ændre, hvem der er hvem. Du ser, hvad de indstiller."
 }

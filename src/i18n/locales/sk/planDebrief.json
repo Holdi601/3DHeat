@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Porovnaj plán s tým, čo sa stalo.",
   "planDebrief.flow.all": "Všetky kroky",
   "planDebrief.flow.less": "Menej",
-  "planDebrief.flow.allDone": "Rozbor je otvorený. Naplánuj ďalšie kolo, keď budeš pripravený."
+  "planDebrief.flow.allDone": "Rozbor je otvorený. Naplánuj ďalšie kolo, keď budeš pripravený.",
+  "planDebrief.why.byTracks": "(Odvodené z dráhy zbrane: záznam to nehovorí.)",
+  "planDebrief.why.whoUnknown": "Záznam nehovorí kto.",
+  "planDebrief.askCompare": "Požiadaj hostiteľa, aby porovnal plán so záznamom: potom uvidíš rozbor aj ty.",
+  "planDebrief.hostSettles": "Len hostiteľ a členovia, ktorým dovolí meniť celý plán, môžu posunúť začiatok plánu alebo zmeniť, kto je kto. Vidíš, čo nastavia."
 }

@@ -10,12 +10,14 @@
  * waypoints ("WP 3", "steerpoint 4"), a bearing and range from its bullseye
  * ("bullseye 090/25") - gives an area of expected contact there, its size by
  * the threat (an SA-10 reaches far, AAA does not), with the sentence as its
- * source. A marker whose text names a threat is one too. Map grid
- * references and latitude/longitude are not read yet.
+ * source; so does a map reference (MGRS or latitude/longitude in DCS, a
+ * grid reference in Arma: `gridRefs.ts`). A marker whose text names a
+ * threat is one too.
  */
 
 import type { MissionPlace, MissionState } from './index';
 import type { Vec3 } from '../plan';
+import { gridPlaceIn } from './gridRefs';
 
 interface Threat {
   re: RegExp;
@@ -81,6 +83,9 @@ export function placeIn(sentence: string, m: MissionState, side: string | null):
       return { at: { x: bull.at.x + Math.cos(a) * r, y: 0, z: bull.at.z + Math.sin(a) * r }, by: be[0] };
     }
   }
+  // A map reference: MGRS or latitude/longitude in DCS, a grid reference in Arma (`gridRefs.ts`).
+  const grid = gridPlaceIn(sentence, m, side);
+  if (grid) return grid;
   // One of the side's own flight's waypoints: the group a player flies (else its only group with a route).
   const wp = /\b(?:WP|waypoint|steerpoint|STPT|Wegpunkt|point de passage)\s*#?\s*(\d{1,2})\b/i.exec(sentence);
   if (wp && side) {

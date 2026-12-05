@@ -4,6 +4,8 @@ import { fogMiz } from './fixtures/fogMission';
 import { debriefReplay, REPLAY_START } from './fixtures/debriefReplay';
 import { compareDebrief, defaultOffset, replayUnits, sideWord, suggestMatches } from './debrief';
 import { readDebrief } from './debriefModel';
+import { acmiKills } from './acmiKills';
+import { DatasetBuilder } from '../data/builder';
 import { debriefOverlay, trackAt } from './debriefOverlay';
 import { readPlan, type Plan } from './plan';
 import type { PlanTask } from './tasks';
@@ -59,7 +61,7 @@ describe('the replay laid over the plan', () => {
     expect(lead.verdict).toBe('exec');
     // The wingman left the route first, broke the formation, then was lost: the first decides.
     const wing = r.units.find((u) => u.figure === fig('Viper 1-2'))!;
-    expect(wing.findings.map((f) => f.code)).toEqual(['offRoute', 'formation', 'lost']);
+    expect(wing.findings.map((f) => f.code)).toEqual(['offRoute', 'formation', 'lostBy']);
     expect(wing.death?.t).toBe(180);
     expect(wing.death?.before).toBe(2);
     expect(wing.death?.off).toBeGreaterThan(5000);
@@ -116,6 +118,59 @@ describe('the replay laid over the plan', () => {
     const wing = ov.tracks.find((tr) => tr.figure === fig('Viper 1-2'))!;
     expect(wing.death).toBe(180);
     expect(wing.off.some((x) => x === 1)).toBe(true);
+  });
+
+  it("works out who shot whom from a raw Tacview recording's tracks, or takes the launcher it names", async () => {
+    const { plan, units, offset, m, fig } = await setup();
+    const wing = units.find((u) => u.pilot === 'Viper 1-2')!;
+    expect(wing.killedBy).toMatch(/^Red CAP 1 /);
+    expect(wing.killedHow).toBe('tracks');
+    expect(units.find((u) => u.pilot === 'Red CAP 1')!.kills.map((k) => k.victim)).toEqual([wing.key]);
+    const r = compareDebrief(plan, units, { replay: 'x', offset, units: m.units, how: m.how });
+    const lost = r.units.find((u) => u.figure === fig('Viper 1-2'))!.findings.find((f) => f.code === 'lostBy');
+    expect(lost?.values).toMatchObject({ who: 'Red CAP 1', tracks: 1 });
+    const kills = acmiKills(debriefReplay(true))!;
+    expect(kills.map((k) => [k.victim, k.by, k.named])).toEqual([[1, 2, true]]);
+  });
+
+  it('takes the killer an OCAP recording names', () => {
+    const b = new DatasetBuilder();
+    const rows = [
+      { t: 0, p: 0, x: 0, ev: '', killer: '', victim: '' },
+      { t: 0, p: 1, x: 100, ev: '', killer: '', victim: '' },
+      { t: 5, p: 0, x: 10, ev: '', killer: '', victim: '' },
+      { t: 5, p: 1, x: 90, ev: '', killer: '', victim: '' },
+      { t: 10, p: 1, x: 90, ev: 'killed ← Smith (M4, 80 m)', killer: 'Smith', victim: 'Jones' },
+      { t: 10, p: 0, x: 10, ev: 'kill → Jones (M4, 80 m)', killer: 'Smith', victim: 'Jones' },
+    ];
+    const col = (name: string, v: string[]) => {
+      const labels = [...new Set(v)];
+      return { name, kind: 'category' as const, data: Uint32Array.from(v, (x) => labels.indexOf(x)), categories: labels };
+    };
+    b.append({
+      rows: rows.length,
+      px: Float32Array.from(rows, (r) => r.x),
+      py: new Float32Array(rows.length),
+      pz: new Float32Array(rows.length),
+      time: Float64Array.from(rows, (r) => r.t),
+      timeIsAbsolute: false,
+      yaw: null,
+      pitch: null,
+      personIds: Uint32Array.from(rows, (r) => r.p),
+      personLabels: ['Smith', 'Jones'],
+      teamIds: Uint32Array.from(rows, (r) => r.p),
+      teamLabels: ['WEST', 'EAST'],
+      sessionIds: null,
+      sessionLabels: [],
+      attrs: [col('Event', rows.map((r) => r.ev)), col('Killer', rows.map((r) => r.killer)), col('Victim', rows.map((r) => r.victim)), col('Player', ['Smith', 'Jones', 'Smith', 'Jones', 'Jones', 'Smith'])],
+      rejected: 0,
+      sourceName: 'synthetic.ocap.json',
+    });
+    const units = replayUnits(b.finish('ocap'));
+    const jones = units.find((u) => u.key === 'Jones')!;
+    expect(jones.death).not.toBeNull();
+    expect([jones.killedBy, jones.killedHow]).toEqual(['Smith', 'recorded']);
+    expect(units.find((u) => u.key === 'Smith')!.kills.map((k) => k.victim)).toEqual(['Jones']);
   });
 
   it('keeps the debrief with the plan', async () => {

@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Jämför planen med det som hände.",
   "planDebrief.flow.all": "Alla steg",
   "planDebrief.flow.less": "Färre",
-  "planDebrief.flow.allDone": "Utvärderingen är öppen. Planera nästa runda när du är redo."
+  "planDebrief.flow.allDone": "Utvärderingen är öppen. Planera nästa runda när du är redo.",
+  "planDebrief.why.byTracks": "(Härlett ur vapnets bana: inspelningen säger det inte.)",
+  "planDebrief.why.whoUnknown": "Reprisen säger inte vem.",
+  "planDebrief.askCompare": "Be värden jämföra planen med reprisen: då ser du också genomgången.",
+  "planDebrief.hostSettles": "Bara värden och medlemmar som värden låter ändra hela planen kan flytta planens start eller ändra vem som är vem. Du ser det de ställer in."
 }

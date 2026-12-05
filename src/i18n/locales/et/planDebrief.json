@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Võrdle plaani sellega, mis juhtus.",
   "planDebrief.flow.all": "Kõik sammud",
   "planDebrief.flow.less": "Vähem",
-  "planDebrief.flow.allDone": "Kokkuvõte on avatud. Plaani järgmine voor, kui oled valmis."
+  "planDebrief.flow.allDone": "Kokkuvõte on avatud. Plaani järgmine voor, kui oled valmis.",
+  "planDebrief.why.byTracks": "(Tuletatud relva trajektoorist: salvestis seda ei ütle.)",
+  "planDebrief.why.whoUnknown": "Salvestis ei ütle, kes.",
+  "planDebrief.askCompare": "Palu võõrustajal plaani salvestisega võrrelda: siis näed ka sina kokkuvõtet.",
+  "planDebrief.hostSettles": "Ainult võõrustaja ja liikmed, kellel ta lubab kogu plaani muuta, saavad nihutada plaani algust või muuta, kes on kes. Sa näed, mida nad seavad."
 }

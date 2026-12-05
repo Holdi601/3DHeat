@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Vergelijk het plan met wat er gebeurde.",
   "planDebrief.flow.all": "Alle stappen",
   "planDebrief.flow.less": "Minder",
-  "planDebrief.flow.allDone": "Nabespreking open. Plan de volgende ronde als je klaar bent."
+  "planDebrief.flow.allDone": "Nabespreking open. Plan de volgende ronde als je klaar bent.",
+  "planDebrief.why.byTracks": "(Afgeleid uit de baan van het wapen: de opname zegt het niet.)",
+  "planDebrief.why.whoUnknown": "De replay zegt niet wie.",
+  "planDebrief.askCompare": "Vraag de host het plan met de replay te vergelijken: dan zie jij de nabespreking ook.",
+  "planDebrief.hostSettles": "Alleen de host en leden die de host het hele plan laat wijzigen, kunnen het begin van het plan verschuiven of veranderen wie wie is. Jij ziet wat zij instellen."
 }

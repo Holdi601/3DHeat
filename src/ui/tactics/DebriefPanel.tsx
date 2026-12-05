@@ -21,11 +21,14 @@ import { fogActive } from '../../tactics/fog';
 import { isUnitFigure, replaySessions, sideWord, type Finding, type Verdict } from '../../tactics/debrief';
 import { openData } from '../panels/OpenData';
 import { useFogRights } from './FogPanel';
+import { rankOf, useSessionStore } from '../../session/store';
 
 /** A finding in plain words. */
 export function findingText(f: Finding): string {
   const v = f.values;
   let s = t(`planDebrief.why.${f.code === 'noEnemyThere' && v.m === -1 ? 'noEnemyAnywhere' : f.code}`, v);
+  if (f.code === 'lostBy' && v.tracks) s += ` ${t('planDebrief.why.byTracks')}`;
+  if (f.code === 'lost') s += ` ${t('planDebrief.why.whoUnknown')}`;
   if (f.code === 'lost' || f.code === 'lostBy') s += ` ${t(v.exp ? 'planDebrief.why.inExpected' : 'planDebrief.why.notExpected')}`;
   return s;
 }
@@ -70,6 +73,9 @@ export function DebriefPanel() {
   const dataset = useStore((s) => s.dataset);
   const deb = useDebrief();
   const rights = useFogRights();
+  // The debrief's settings are the plan's own: in a session the host's and elevated members' (the server refuses the rest).
+  const role = useSessionStore((s) => s.role);
+  const mayChange = !rights.session || rankOf(role) >= rankOf('elevated');
   const sessions = useMemo(() => (dataset ? replaySessions(dataset) : []), [dataset]);
   const settings = plan.debrief;
   const routed = plan.arrows.some((a) => a.figure) || (plan.tasks ?? []).length > 0;
@@ -114,7 +120,7 @@ export function DebriefPanel() {
           {sessions.length > 1 && (
             <label className="field">
               <span>{t('planDebrief.round')}</span>
-              <select value={deb.session} onChange={(e) => deb.start(Number(e.target.value))}>
+              <select value={deb.session} disabled={!mayChange} onChange={(e) => deb.start(Number(e.target.value))}>
                 {sessions.map((s) => (
                   <option key={s.index} value={s.index}>
                     {s.label}
@@ -124,9 +130,13 @@ export function DebriefPanel() {
             </label>
           )}
           {!settings || settings.replay !== dataset.name ? (
-            <button className="primary" onClick={() => deb.start()}>
-              {t('planDebrief.compare')}
-            </button>
+            mayChange ? (
+              <button className="primary" onClick={() => deb.start()}>
+                {t('planDebrief.compare')}
+              </button>
+            ) : (
+              <div className="hint">{t('planDebrief.askCompare')}</div>
+            )
           ) : deb.on ? (
             <button onClick={() => deb.close()}>{t('planDebrief.hide')}</button>
           ) : (
@@ -145,9 +155,10 @@ export function DebriefPanel() {
           <div className="hint">{t('planDebrief.legend')}</div>
           <label className="field">
             <span>{t('planDebrief.offset')}</span>
-            <NumberBox value={Math.round((settings.offset - (dataset?.timeRange[0] ?? 0)) * 10) / 10} step={1} digits={1} onChange={(v) => deb.setOffset(v + (dataset?.timeRange[0] ?? 0))} />
+            <NumberBox value={Math.round((settings.offset - (dataset?.timeRange[0] ?? 0)) * 10) / 10} step={1} digits={1} disabled={!mayChange} onChange={(v) => deb.setOffset(v + (dataset?.timeRange[0] ?? 0))} />
           </label>
           <div className="hint">{t('planDebrief.offsetHint')}</div>
+          {!mayChange && <div className="hint">{t('planDebrief.hostSettles')}</div>}
 
           <h4>{t('planDebrief.steps')}</h4>
           <table className="debrief-table">
@@ -258,7 +269,7 @@ export function DebriefPanel() {
                   <tr key={f.id}>
                     <td>{f.label || f.kind}</td>
                     <td>
-                      <select value={key} onChange={(e) => deb.setMatch(f.id, e.target.value)}>
+                      <select value={key} disabled={!mayChange} onChange={(e) => deb.setMatch(f.id, e.target.value)}>
                         <option value="">{t('planDebrief.noUnit')}</option>
                         {sorted.map((u) => (
                           <option key={u.key} value={u.key}>

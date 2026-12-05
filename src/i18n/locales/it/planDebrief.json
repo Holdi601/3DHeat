@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Confronta il piano con ciò che è successo.",
   "planDebrief.flow.all": "Tutti i passi",
   "planDebrief.flow.less": "Meno",
-  "planDebrief.flow.allDone": "Debriefing aperto. Pianifica la prossima partita quando sei pronto."
+  "planDebrief.flow.allDone": "Debriefing aperto. Pianifica la prossima partita quando sei pronto.",
+  "planDebrief.why.byTracks": "(Ricavato dalla traiettoria dell'arma: la registrazione non lo dice.)",
+  "planDebrief.why.whoUnknown": "Il replay non dice chi.",
+  "planDebrief.askCompare": "Chiedi all'host di confrontare il piano con il replay: poi vedrai anche tu il debriefing.",
+  "planDebrief.hostSettles": "Solo l'host e i membri a cui permette di cambiare tutto il piano possono spostare l'inizio del piano o cambiare chi è chi. Tu vedi ciò che impostano."
 }

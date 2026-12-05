@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "把計畫和實際發生的情況作比較。",
   "planDebrief.flow.all": "全部步驟",
   "planDebrief.flow.less": "收起",
-  "planDebrief.flow.allDone": "復盤已開啟。準備好後就計畫下一局吧。"
+  "planDebrief.flow.allDone": "復盤已開啟。準備好後就計畫下一局吧。",
+  "planDebrief.why.byTracks": "（根據武器的軌跡推算：記錄中沒有寫明。）",
+  "planDebrief.why.whoUnknown": "重播沒有說明是誰。",
+  "planDebrief.askCompare": "請主持人把計畫與重播比較：之後你也能看到復盤。",
+  "planDebrief.hostSettles": "只有主持人和被允許修改整個計畫的成員才能移動計畫的開始時間或更改誰是誰。你看到的是他們的設定。"
 }

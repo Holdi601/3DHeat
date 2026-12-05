@@ -165,5 +165,9 @@
   "planDebrief.flow.debrief": "Berðu áætlunina saman við það sem gerðist.",
   "planDebrief.flow.all": "Öll skref",
   "planDebrief.flow.less": "Færri",
-  "planDebrief.flow.allDone": "Yfirferðin er opin. Áætlaðu næstu umferð þegar þú ert tilbúin(n)."
+  "planDebrief.flow.allDone": "Yfirferðin er opin. Áætlaðu næstu umferð þegar þú ert tilbúin(n).",
+  "planDebrief.why.byTracks": "(Fundið út frá ferli vopnsins: upptakan segir það ekki.)",
+  "planDebrief.why.whoUnknown": "Upptakan segir ekki hver.",
+  "planDebrief.askCompare": "Biddu gestgjafann að bera áætlunina saman við upptökuna: þá sérðu yfirferðina líka.",
+  "planDebrief.hostSettles": "Aðeins gestgjafinn og meðlimir sem hann leyfir að breyta allri áætluninni geta fært upphaf hennar eða breytt hver er hver. Þú sérð það sem þeir stilla."
 }

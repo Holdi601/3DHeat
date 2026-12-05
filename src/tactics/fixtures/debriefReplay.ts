@@ -38,7 +38,8 @@ function fly(pts: [number, number, number][], dt = 5): Sample[] {
 /** The replay's clock at the plan's 0:00. */
 export const REPLAY_START = 1000;
 
-export function debriefReplay(): Dataset {
+/** `parent`: the missile names its launcher (Tacview's `Parent`), as some recorders write it; DCS servers do not. */
+export function debriefReplay(parent = false): Dataset {
   const units: { pilot: string; group: string; name: string; type: string; side: string; track: Sample[] }[] = [
     // On time at WP 1 (100 s), a minute late at WP 2 (planned 200 s).
     { pilot: 'Viper 1-1', group: 'Viper 1', name: 'F-16C_50', type: 'Air+FixedWing', side: 'Blue', track: fly([[0, 0, 0], [100, 20000, 0], [260, 20000, 20000], [300, 20000, 24000]]) },
@@ -48,6 +49,9 @@ export function debriefReplay(): Dataset {
     { pilot: '', group: '', name: 'R-77', type: 'Weapon+Missile', side: 'Red', track: fly([[160, 26000, 19000], [180, 30000, 12000]], 2) },
   ];
   units[1].track[units[1].track.length - 1].event = 'Destroyed';
+  // The missile's end: Tacview's removal line, where it struck.
+  const end = units[3].track[units[3].track.length - 1];
+  units[3].track.push({ ...end, event: 'Removed' });
   const rows: { t: number; x: number; z: number; p: number; event: string }[] = [];
   units.forEach((u, p) => u.track.forEach((s) => rows.push({ t: REPLAY_START + s.t, x: s.x, z: s.z, p, event: s.event ?? '' })));
   rows.sort((a, b) => a.t - b.t || a.p - b.p);
@@ -80,6 +84,7 @@ export function debriefReplay(): Dataset {
       col('Pilot', (r) => units[r.p].pilot),
       col('Group', (r) => units[r.p].group),
       col('Event', (r) => r.event),
+      ...(parent ? [col('Parent', (r) => (r.p === 3 ? '103' : ''))] : []),
     ],
     rejected: 0,
     sourceName: 'synthetic.acmi',
