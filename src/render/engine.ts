@@ -16,7 +16,7 @@ import { hasDirectionTracks } from '../tactics/keyframes';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay } from '../figures/replay';
 import { packFiguresVersion } from '../figures/figurepack';
-import { FULL_FROM_PX, FULL_PX_MAX } from '../figures/detail';
+import { FINE_FROM_PX, FINE_PX_MAX, FULL_FROM_PX, FULL_PX_MAX } from '../figures/detail';
 import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -747,6 +747,20 @@ export class Engine {
   private dartPx = 3;
   /** From how long on screen a GPU-placed figure is drawn in its full build (`figures/detail.ts`), raised while frames run late. */
   private fullPx = FULL_FROM_PX;
+  /** From how long on screen a full-detail model's finest build is drawn (`figures/detail.ts`), raised while frames run late. */
+  private finePx = FINE_FROM_PX;
+
+  /**
+   * The finest builds' threshold this frame: raised at once while frames run late (a full-detail model is hundreds of
+   * thousands of triangles), let down slowly (about a tenth in two seconds) while they keep the display's rate, so a
+   * view that only just affords them does not swing between both.
+   */
+  private fineGovern(): number {
+    const ms = this.frameMsAvg;
+    if (ms > 19) this.finePx = Math.min(FINE_PX_MAX, this.finePx * 1.08 + 1);
+    else if (ms < 17.6) this.finePx = Math.max(FINE_FROM_PX, this.finePx * 0.999);
+    return this.finePx;
+  }
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
   /**
@@ -4555,6 +4569,7 @@ export class Engine {
           scale: units * Math.max(0.01, s.team.figureScale),
           unknown: fr.knowsTypes(this.dataset) ? 'box' : 'soldier',
           minPixels: s.team.figurePixels,
+          finePx: this.fineGovern(),
           pixelSize,
           poses: motion ? this.motion.poses : undefined,
           posed: motion ? this.motion.posed : undefined,

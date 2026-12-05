@@ -22,7 +22,7 @@ import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigurePending, packGameOf } from './figurepack';
-import { buildAt, detailLevel } from './detail';
+import { buildAt, detailLevel, FINE_FROM_PX } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
@@ -99,6 +99,8 @@ export interface FigureReplayOptions {
    * to stay this big on screen. 0 or absent: always `scale`.
    */
   minPixels?: number;
+  /** From how long on screen a full-detail model's finest build is drawn (`detail.ts` FINE_FROM_PX; raised while frames run late). */
+  finePx?: number;
   /** Data units a pixel covers at a point (the camera's distance to it over the focal length in pixels). */
   pixelSize?: (x: number, y: number, z: number) => number;
   /** Each box's attitude, x y z w (from `MotionRefiner`), and 1 in `posed` where it has one. */
@@ -606,9 +608,13 @@ export class FigureReplay {
       }
       // Its build by its length on screen (`detail.ts`): a game model's full detail at usual distances, the far build only when tiny.
       const onScreen = o.pixelSize ? (longest(t) * scale) / Math.max(1e-9, o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2])) : Infinity;
-      const level = detailLevel(onScreen);
+      // The far build only of a game model, whose builds all come made from the pack worker: a built figure's far build
+      // is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
+      const lv = detailLevel(onScreen);
+      const level = lv === 2 && !kind!.includes('@model:') ? 1 : lv;
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.
-      const drawn = buildAt(t, level, this.cpuPlace ? 0 : onScreen);
+      const fineBy = (o.finePx ?? FINE_FROM_PX) / FINE_FROM_PX;
+      const drawn = buildAt(t, level, this.cpuPlace ? 0 : onScreen / fineBy);
       if (look && (look.glyph > 0 || look.dart)) {
         const moving = dom !== Domain.Person && dom !== Domain.Static && dom !== Domain.Unknown;
         const w = (word | (moving && !dead ? WORD_MOVING : 0) | deadBit) >>> 0;
@@ -629,7 +635,7 @@ export class FigureReplay {
         const rf = relativeFrame(fr, o.origin);
         this.batches.add(meshOf(drawn), rf, scale, team, alpha * pose.blend, 0, roll);
         const was = pose.prev ? this.template(pose.prev) : null;
-        if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, onScreen)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
+        if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, onScreen / fineBy)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
       } else if (aim && o.time !== undefined && hasJoints(drawn)) {
         // Its turret turned and its gun raised as the data has them now.
         aim.at(row, o.time, aimNow);

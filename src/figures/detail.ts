@@ -9,7 +9,8 @@
  * thousands of triangles) is its second build (tens of thousands) as the full
  * one, and its finest from `FINE_FROM_PX` on, where those extra triangles are
  * more than a pixel each: a tank followed at the default 60 m is over it. The
- * finest is made on demand and kept while drawn (`packModels.ts`).
+ * finest is made on demand and kept while drawn (`packModels.ts`); while
+ * frames run late it starts further up (`render/engine.ts` `fineGovern`).
  *
  * The CPU placing (`replay.ts`) and the GPU tracks (`render/gpuTracks/`) take
  * the same rule; the GPU tracks also raise `fullPx` for a while when frames
@@ -22,6 +23,8 @@ import type { Template } from './kit';
 export const FULL_FROM_PX = 40;
 /** On-screen length (px) from which a full-detail game model is drawn in its finest build (`Template.fine`). */
 export const FINE_FROM_PX = 80;
+/** The most the finest builds' threshold is raised to while frames run late (the CPU placing's governor, `render/engine.ts`). */
+export const FINE_PX_MAX = 1200;
 /** The far build below `fullPx / FAR_RATIO` (about 13 px at the default). */
 export const FAR_RATIO = 3;
 /** The most `fullPx` is raised to while frames run late (the GPU tracks' governor). */

@@ -90,7 +90,6 @@ function adoptFine(a: PackAnswer): void {
   // Drawn from the frame it is whole on the GPU; until then the figure's second build stands in.
   makeResident([mesh], () => {
     keepFine(a.name, t, mesh);
-    packFigureArrived();
   });
 }
 
