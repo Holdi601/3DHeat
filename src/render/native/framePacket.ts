@@ -110,6 +110,12 @@ export const SECTION = {
    * first word of `WORLD_RELEASE` lets the grid go; else see `writeWorldHeat`.
    */
   worldHeat: 24,
+  /**
+   * The picture to show now (`NativeRenderer.syncDisplay`): the sequence number of the frame the
+   * page's own layers are placed by in this frame. The viewport holds each drawn picture until it
+   * is named here, so the page's labels and the world change on the same display refresh.
+   */
+  show: 25,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */

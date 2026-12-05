@@ -543,6 +543,20 @@ fn compute(device: &wgpu::Device, m: &wgpu::ShaderModule, entry: &str) -> wgpu::
     })
 }
 
+/// `compute` for a shader that sets every word of its workgroup memory itself before reading it
+/// (the heat bin's gather tables): wgpu's zeroing of it left out. On DX12 that zeroing is a loop
+/// over the 2,816 words that the HLSL compiler (FXC) unrolled for 41 s - most of the app's start.
+fn compute_own_init(device: &wgpu::Device, m: &wgpu::ShaderModule, entry: &str) -> wgpu::ComputePipeline {
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(entry),
+        layout: None,
+        module: m,
+        entry_point: Some(entry),
+        compilation_options: wgpu::PipelineCompilationOptions { zero_initialize_workgroup_memory: false, ..Default::default() },
+        cache: None,
+    })
+}
+
 pub(crate) const ADD: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
     alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
@@ -679,16 +693,6 @@ impl Renderer {
             color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::Src, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::Src, operation: wgpu::BlendOperation::Add },
         };
-        let mut splat = HashMap::new();
-        let mut decay = HashMap::new();
-        let mut merge = HashMap::new();
-        for f in heat_formats {
-            splat.insert(f, render_pipe(&device, &m_splat, "vsHeat", "fsHeat", f, Some(ADD), &[], None));
-            decay.insert(f, render_pipe(&device, &m_decay, "vsFullscreen", "fsDecay", f, Some(decay_blend), &[], None));
-            merge.insert(f, render_pipe(&device, &m_merge, "vsFullscreen", "fsMerge", f, Some(ADD), &[], None));
-        }
-        let post = crate::post::Post::new(&device, out_format);
-        let composite = render_pipe(&device, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
         let vbuf =
             |stride: u64, attrs: &'static [wgpu::VertexAttribute]| wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Vertex, attributes: attrs };
         const POS_NORMAL: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
@@ -699,77 +703,129 @@ impl Renderer {
             color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
         };
-        let mesh = render_pipe(
-            &device,
-            &m_mesh,
-            "vsMesh",
-            "fsMesh",
-            SCENE_FORMAT,
-            Some(alpha_blend),
-            &[Some(vbuf(24, &POS_NORMAL)), Some(vbuf(12, &COLOUR)), Some(vbuf(8, &UV)), Some(vbuf(4, &TILE))],
-            // Reverse-Z: nearer is larger, an equal depth passes (`GPU_DEPTH_TEST`).
-            Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-        );
-        let filter_pass = compute(&device, &m_filter, "main");
-        let figures = crate::figures::Figures::new(&device, out_format);
-        let overlays = crate::overlays::Overlays::new(&device, out_format);
-        let ranges = crate::ranges::Ranges::new(&device);
-        let modes = crate::heatmodes::HeatModes::new(&device, out_format);
-        let occ = crate::occlusion::Occlusion::new(&device);
-        let tracks = crate::tracks::Tracks::new(&device);
-        let m_line = module(&device, "line", W_LINE);
-        const LINE_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
-        let line = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("line"),
-            layout: None,
-            vertex: wgpu::VertexState { module: &m_line, entry_point: Some("vsLine"), buffers: &[Some(vbuf(28, &LINE_ATTRS))], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &m_line,
-                entry_point: Some("fsLine"),
-                targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend), write_mask: wgpu::ColorWrites::ALL })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::LineList, ..Default::default() },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        let bin = {
-            let m_bin = module(&device, "heat bin", W_HEAT_BIN);
-            let m_list = module(&device, "heat bin list", W_HEAT_LIST);
-            let m_res = module(&device, "heat bin resolve", W_HEAT_RESOLVE);
-            let m_lut = module(&device, "heat bin kernel", W_HEAT_LUT);
-            let m_fold = module(&device, "heat bin fold", W_HEAT_FOLD);
-            let mut fold = HashMap::new();
-            let mut list_pipe = HashMap::new();
-            for f in heat_formats {
-                fold.insert(f, render_pipe(&device, &m_fold, "vsFold", "fsFold", f, Some(ADD), &[], None));
-                list_pipe.insert(f, render_pipe(&device, &m_list, "vsHeat", "fsHeat", f, Some(ADD), &[], None));
-            }
-            let lut_n = (BIN_LUT_LEVELS * BIN_LUT_SIDE * BIN_LUT_SIDE) as u64;
+        // The pipelines, on several threads: each compile is the driver's and the shader compiler's
+        // CPU time (on DX12 the HLSL compiler's), one after another they held the viewport's start.
+        fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
+            h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
+        }
+        let software = info.device_type == wgpu::DeviceType::Cpu && std::env::var_os("HEAT3D_GPU_SMOKE").is_none();
+        let started = std::time::Instant::now();
+        let (heat_pipes, post, figures, overlays, ranges, modes, occ, tracks, terrain, world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
+            let d = &device;
+            let heat_pipes = sc.spawn(|| {
+                let mut splat = HashMap::new();
+                let mut decay = HashMap::new();
+                let mut merge = HashMap::new();
+                for f in heat_formats {
+                    splat.insert(f, render_pipe(d, &m_splat, "vsHeat", "fsHeat", f, Some(ADD), &[], None));
+                    decay.insert(f, render_pipe(d, &m_decay, "vsFullscreen", "fsDecay", f, Some(decay_blend), &[], None));
+                    merge.insert(f, render_pipe(d, &m_merge, "vsFullscreen", "fsMerge", f, Some(ADD), &[], None));
+                }
+                (splat, decay, merge)
+            });
+            let post = sc.spawn(|| crate::post::Post::new(d, out_format));
+            let figures = sc.spawn(|| crate::figures::Figures::new(d, out_format));
+            let overlays = sc.spawn(|| crate::overlays::Overlays::new(d, out_format));
+            let ranges = sc.spawn(|| crate::ranges::Ranges::new(d));
+            let modes = sc.spawn(|| crate::heatmodes::HeatModes::new(d, out_format));
+            let occ = sc.spawn(|| crate::occlusion::Occlusion::new(d));
+            let tracks = sc.spawn(|| crate::tracks::Tracks::new(d));
+            let terrain = sc.spawn(|| crate::terrain::Terrain::new(d));
+            let world_heat = sc.spawn(|| world_heat::WorldHeat::new(d, heat_formats, out_format));
             // Not on a software adapter, as the web: no faster than the splat on a CPU, and the grid's
             // memory is the process's there (the smoke tests on lavapipe still bin, to cover the path).
-            let software = info.device_type == wgpu::DeviceType::Cpu && std::env::var_os("HEAT3D_GPU_SMOKE").is_none();
-            (!software).then(|| HeatBin {
-                bin: compute(&device, &m_bin, "csBin"),
-                resolve: compute(&device, &m_res, "csResolve"),
-                dilate: compute(&device, &m_res, "csDilate"),
-                lut: compute(&device, &m_lut, "csLut"),
-                args_pipe: compute(&device, &m_fold, "csArgs"),
+            let bin_pipes = sc.spawn(move || {
+                (!software).then(|| {
+                    let m_bin = module(d, "heat bin", W_HEAT_BIN);
+                    let m_res = module(d, "heat bin resolve", W_HEAT_RESOLVE);
+                    (compute_own_init(d, &m_bin, "csBin"), compute(d, &m_res, "csResolve"), compute(d, &m_res, "csDilate"))
+                })
+            });
+            let bin_rest = sc.spawn(move || {
+                (!software).then(|| {
+                    let m_list = module(d, "heat bin list", W_HEAT_LIST);
+                    let m_lut = module(d, "heat bin kernel", W_HEAT_LUT);
+                    let m_fold = module(d, "heat bin fold", W_HEAT_FOLD);
+                    let mut fold = HashMap::new();
+                    let mut list_pipe = HashMap::new();
+                    for f in heat_formats {
+                        fold.insert(f, render_pipe(d, &m_fold, "vsFold", "fsFold", f, Some(ADD), &[], None));
+                        list_pipe.insert(f, render_pipe(d, &m_list, "vsHeat", "fsHeat", f, Some(ADD), &[], None));
+                    }
+                    (compute(d, &m_lut, "csLut"), compute(d, &m_fold, "csArgs"), fold, list_pipe)
+                })
+            });
+            // The scene's own pipelines here meanwhile.
+            let composite = render_pipe(d, &m_comp, "vsFullscreen", "fsComposite", out_format, None, &[], None);
+            let mesh = render_pipe(
+                d,
+                &m_mesh,
+                "vsMesh",
+                "fsMesh",
+                SCENE_FORMAT,
+                Some(alpha_blend),
+                &[Some(vbuf(24, &POS_NORMAL)), Some(vbuf(12, &COLOUR)), Some(vbuf(8, &UV)), Some(vbuf(4, &TILE))],
+                // Reverse-Z: nearer is larger, an equal depth passes (`GPU_DEPTH_TEST`).
+                Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+            );
+            let filter_pass = compute(d, &m_filter, "main");
+            let m_line = module(d, "line", W_LINE);
+            const LINE_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+            let line = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("line"),
+                layout: None,
+                vertex: wgpu::VertexState { module: &m_line, entry_point: Some("vsLine"), buffers: &[Some(vbuf(28, &LINE_ATTRS))], compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState {
+                    module: &m_line,
+                    entry_point: Some("fsLine"),
+                    targets: &[Some(wgpu::ColorTargetState { format: SCENE_FORMAT, blend: Some(alpha_blend), write_mask: wgpu::ColorWrites::ALL })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::LineList, ..Default::default() },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+            let bin_pipes = join(bin_pipes).zip(join(bin_rest));
+            (
+                join(heat_pipes),
+                join(post),
+                join(figures),
+                join(overlays),
+                join(ranges),
+                join(modes),
+                join(occ),
+                join(tracks),
+                join(terrain),
+                join(world_heat),
+                bin_pipes,
+                (composite, mesh, filter_pass, line),
+            )
+        });
+        crate::note(&format!("viewport: pipelines made in {} ms", started.elapsed().as_millis()));
+        let (splat, decay, merge) = heat_pipes;
+        let (composite, mesh, filter_pass, line) = scene_pipes;
+        let bin = bin_pipes.map(|((bin, resolve, dilate), (lut, args_pipe, fold, list_pipe))| {
+            let lut_n = (BIN_LUT_LEVELS * BIN_LUT_SIDE * BIN_LUT_SIDE) as u64;
+            HeatBin {
+                bin,
+                resolve,
+                dilate,
+                lut,
+                args_pipe,
                 fold,
                 list_pipe,
                 params: buf("heat bin params", BIN_PARAM_BYTES as u64, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST),
@@ -783,11 +839,8 @@ impl Renderer {
                 grid: None,
                 lut_key: String::new(),
                 idle: 0,
-            })
-        };
-
-        let terrain = crate::terrain::Terrain::new(&device);
-        let world_heat = world_heat::WorldHeat::new(&device, heat_formats, out_format);
+            }
+        });
         let stats = Stats { adapter: info.name.clone(), backend: format!("{:?}", info.backend), heat_format: format!("{heat_format:?}"), ..Default::default() };
         let timer = crate::gputime::GpuTimer::new(&device, &queue);
         let prof = crate::prof::Profile::new(&device, &queue);
@@ -1611,6 +1664,11 @@ impl Renderer {
     /// error variant"). Waited here, the acquire finds its image free.
     /// Returns the wait in ms. Elsewhere (DX12, Linux) the acquire times out without harm;
     /// `HEAT3D_VIEWPORT_CATCHUP=all` waits there too, to measure how far behind the queue runs.
+    /// The frame's last submission (what a held picture waits on, `sync.rs`).
+    pub fn last_submission(&self) -> Option<wgpu::SubmissionIndex> {
+        self.last_submit.clone()
+    }
+
     pub fn catch_up(&mut self) -> f32 {
         let Some(i) = self.last_submit.take() else { return 0.0 };
         let all = std::env::var("HEAT3D_VIEWPORT_CATCHUP").as_deref() == Ok("all");

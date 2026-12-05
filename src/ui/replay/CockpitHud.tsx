@@ -69,7 +69,8 @@ export function CockpitHud() {
     g.clearRect(0, 0, w, h);
     const s = useStore.getState();
     const r = useReplayStore.getState();
-    const cam = engine.camera;
+    // The pose of the picture on screen now (the native viewport may show an older one than the camera).
+    const cam = engine.displayPose();
     const focal = h / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
     const cx = w / 2;
     const cy = h / 2;

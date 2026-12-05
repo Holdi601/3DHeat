@@ -20,6 +20,8 @@
     "allow-viewport-start",
     "allow-viewport-stop",
     "allow-viewport-frame",
+    "allow-viewport-sync",
+    "allow-viewport-show",
     "allow-viewport-dataset",
     "allow-viewport-chunk",
     "allow-viewport-column",

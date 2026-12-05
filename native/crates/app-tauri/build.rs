@@ -45,6 +45,8 @@ fn main() {
                 "viewport_start",
                 "viewport_stop",
                 "viewport_frame",
+                "viewport_sync",
+                "viewport_show",
                 "viewport_dataset",
                 "viewport_chunk",
                 "viewport_column",

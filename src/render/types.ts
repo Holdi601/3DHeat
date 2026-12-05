@@ -327,6 +327,8 @@ export interface FrameParams {
   view: Float32Array;
   proj: Float32Array;
   cameraPos: Float32Array;
+  /** The camera's yaw, pitch and roll in radians (`Engine.displayPose`); absent outside the engine. */
+  cameraPose?: Float32Array;
   /** Unit vector the camera looks along, for the planar distance cull. */
   cameraForward: Float32Array;
   /** False for an orthographic projection, where sprite size is distance-independent. */
@@ -974,6 +976,16 @@ export interface Renderer {
    * Absent or null: the page's frame times say it.
    */
   readonly gpuFrameMs?: number | null;
+  /**
+   * Where the picture is drawn away from the page (the native viewport) and shown in step with it:
+   * the view-projection of the picture on screen with this frame, which the page's own layers
+   * (labels, markers) are placed by (`Engine.project`). Null or absent: the engine's own camera.
+   */
+  readonly displayViewProj?: Float32Array | null;
+  /** The yaw, pitch and roll of that picture's camera (`FrameParams.cameraPose`), null as `displayViewProj`. */
+  readonly displayPose?: Float32Array | null;
+  /** After each of the engine's frames, drawn or not (the native viewport names a finished picture). */
+  endFrame?(): void;
   readonly gpuBytesUsed: number;
   readonly residentRows: number;
   /**

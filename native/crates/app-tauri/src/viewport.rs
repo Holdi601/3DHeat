@@ -102,6 +102,38 @@ async fn linux_surface(window: &WebviewWindow) -> Result<(heat3d_viewport::viewp
     Ok((make, size))
 }
 
+/// Presents in step with the page (`heat3d_viewport::sync`): a few words of shared memory the page
+/// reads every frame, posted to it as `id`. False where this window has no shared memory (not Windows).
+#[tauri::command]
+pub async fn viewport_sync(window: WebviewWindow, id: u64) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        use heat3d_core::dataset::SharedSink;
+        // Made and posted on the window's thread (`shared::sink`): not from a command that runs there.
+        let sink = crate::shared::sink::WebviewSink { window: window.clone() };
+        let mem = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+            let mem = sink.create(64).map_err(|e| format!("{e:#}"))?;
+            sink.post(&mem, id).map_err(|e| format!("{e:#}"))?;
+            Ok(mem)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        with(&window, |v| v.send(Msg::Sync(mem))).ok_or_else(|| "no viewport in this window".to_owned())?;
+        Ok(true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id);
+        Ok(false)
+    }
+}
+
+/// The page names the held picture `seq` with no packet to carry it (`heat3d_viewport::sync`).
+#[tauri::command]
+pub fn viewport_show(window: WebviewWindow, seq: u32) {
+    with(&window, |v| v.send(Msg::Show(seq)));
+}
+
 /// One frame (raw packet); answers the viewport's counters as JSON.
 #[tauri::command]
 pub fn viewport_frame(window: WebviewWindow, request: Request<'_>) -> String {

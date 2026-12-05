@@ -158,6 +158,8 @@ const SIGN_SCRATCH = new Float32Array(FILTER_MASK_WIDTH * 2);
 const POST_SCENE_CLEAR = [0.086, 0.09, 0.102] as const;
 /** Shared buffer ids of captured pictures: far above the core's own (a counter from 1). */
 const CAPTURE_SHARED_IDS = 2 ** 48;
+/** `sync.rs` MAGIC: the viewport holds its pictures for the page ("SYN1"). */
+const SYNC_MAGIC = 0x53594e31;
 /** `viewport_rows` kinds. */
 const ROW_DIRS = 0;
 const ROW_LINES = 1;
@@ -207,6 +209,68 @@ export class NativeRenderer implements Renderer {
 
   private readonly writer = new PacketWriter();
   private seq = 0;
+
+  /**
+   * Presents in step with the viewport (`native/crates/viewport/src/sync.rs`): the words it writes
+   * (0 the drawn picture waiting to be shown, 2 `SYNC_MAGIC` while it holds pictures for the page),
+   * the cameras sent by packet, and the one the page's own layers are placed by now
+   * (`displayViewProj`). Null where the window has no shared memory: the layers follow the engine's camera.
+   */
+  private syncWords: Uint32Array | null = null;
+  private readonly sentViews = new Map<number, { viewProj: Float32Array; pose: Float32Array | null }>();
+  private shownSeq = 0;
+  private display: { viewProj: Float32Array; pose: Float32Array | null } | null = null;
+
+  /** The camera of the picture on screen with this frame (`Engine.project`), null when not in step. */
+  get displayViewProj(): Float32Array | null {
+    return this.syncWords && this.syncWords[2] === SYNC_MAGIC ? (this.display?.viewProj ?? null) : null;
+  }
+
+  /** The yaw, pitch and roll of that picture's camera, null as `displayViewProj`. */
+  get displayPose(): Float32Array | null {
+    return this.syncWords && this.syncWords[2] === SYNC_MAGIC ? (this.display?.pose ?? null) : null;
+  }
+
+  /** A drawn picture the page has not shown yet whose camera it knows: its packet's number, else 0. */
+  private syncReady(): number {
+    const w = this.syncWords;
+    if (!w || w[2] !== SYNC_MAGIC) return 0;
+    const ready = w[0];
+    return ready > this.shownSeq && this.sentViews.has(ready) ? ready : 0;
+  }
+
+  /** This frame's layers placed by picture `seq`, which the viewport shows now. */
+  private syncShown(seq: number): void {
+    this.shownSeq = seq;
+    this.display = this.sentViews.get(seq) ?? this.display;
+    for (const k of this.sentViews.keys()) if (k < seq) this.sentViews.delete(k);
+  }
+
+  /**
+   * After the engine's frame (`Engine.start`): a picture the viewport finished that no packet named
+   * this frame is named now, so it is shown with the layers placed by it.
+   */
+  endFrame(): void {
+    const ready = this.syncReady();
+    if (!ready) return;
+    this.syncShown(ready);
+    void this.invoke('viewport_show', { seq: ready }).catch(() => {});
+  }
+
+  /** Asks the viewport to present in step with this page (Windows: shared memory); quietly not where it cannot. */
+  private async startSync(): Promise<void> {
+    if (!sharedAvailable()) return;
+    prepareShared();
+    // Ids far above the core's own, which count up from 1.
+    const id = 2 ** 52 + Math.floor(Math.random() * 2 ** 30);
+    try {
+      if (!(await this.invoke('viewport_sync', { id }))) return;
+      const buf = await takeShared(id, 10_000);
+      this.syncWords = new Uint32Array(buf, 0, 4);
+    } catch (e) {
+      console.warn('native viewport: presents not in step with the page', e);
+    }
+  }
   private snap: Snapshot = {};
   private dataset: Dataset | null = null;
   // From a random start: a viewport still running from this window's last page must not take a
@@ -283,7 +347,9 @@ export class NativeRenderer implements Renderer {
     // this window's last page lets the old ones go first, as their ids start over with the page.
     await t.invoke('viewport_mesh', new Uint8Array(new Uint32Array([0xffffffff, 0, 0, 0]).buffer)).catch(() => {});
     setMeshUploader(true);
-    return new NativeRenderer(canvas, info);
+    const r = new NativeRenderer(canvas, info);
+    void r.startSync();
+    return r;
   }
 
   /**
@@ -855,6 +921,14 @@ export class NativeRenderer implements Renderer {
     const w = this.writer;
     w.begin(++this.seq);
     const first = this.seq === 1;
+    // The picture the viewport finished since the last frame: shown with this packet, the page's
+    // layers placed by its camera in this same frame (`displayViewProj`).
+    const show = this.syncReady();
+    if (show) {
+      w.open(SECTION.show);
+      w.word(show);
+      w.close();
+    }
     const all = first || this.resend;
     this.resend = false;
     // What the viewport holds of the kept arrays before this packet: put back if it is not sent.
@@ -1000,6 +1074,10 @@ export class NativeRenderer implements Renderer {
       this.worldSent(world);
       this.inFlight++;
       this.sentSeq = this.seq;
+      if (this.syncWords) {
+        this.sentViews.set(this.seq, { viewProj: Float32Array.from(p.viewProj), pose: p.cameraPose ? Float32Array.from(p.cameraPose) : null });
+        if (show) this.syncShown(show);
+      }
       const t0 = performance.now();
       void this.invoke('viewport_frame', w.view().slice())
         .then((s) => {

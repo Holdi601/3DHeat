@@ -21,6 +21,7 @@ pub mod packet;
 pub mod post;
 pub mod prof;
 pub mod renderer;
+pub mod sync;
 pub mod terrain;
 pub mod tracks;
 pub mod video;

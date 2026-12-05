@@ -237,6 +237,8 @@ fn main() {
             viewport::viewport_start,
             viewport::viewport_stop,
             viewport::viewport_frame,
+            viewport::viewport_sync,
+            viewport::viewport_show,
             viewport::viewport_dataset,
             viewport::viewport_chunk,
             viewport::viewport_column,

@@ -252,12 +252,28 @@ impl std::hash::Hasher for Fx {
 
 type FxBuild = std::hash::BuildHasherDefault<Fx>;
 
+/// A textured mesh's texture coordinates per vertex (`uvs`, two floats; -1 on a vertex with no
+/// tile: no texture) and repeating-image tile numbers (`tiles`, 0: the atlas's own coordinates),
+/// for `simplify`'s clusters.
+#[derive(Clone, Copy)]
+pub struct Texturing<'a> {
+    pub uvs: &'a [f32],
+    pub tiles: Option<&'a [u32]>,
+}
+
 /// A cell's coarser copies: its vertices snapped together on grids of twice, four times... its
 /// typical edge (vertex clustering: each grid box keeps one of its own vertices, the triangles
 /// that collapse go, repeats go), each with the farthest a vertex can have moved (the box's
 /// diagonal). The vertex buffer stays as it is; a copy is indices into it. Copies that save
 /// little are not kept; the last is under 16 triangles or `LOD_LEVELS` grids on.
-fn simplify(vertices: &[f32], idx: &[u32], b: &[f32; 6]) -> Vec<(f32, Vec<u32>)> {
+///
+/// Textured (`tex`): a box's vertices join only where they also share an atlas tile and lie in
+/// one box of a texture-coordinate grid scaled to the cell's texture density (its typical
+/// coordinate change per world unit, times twice the box's size). Along a surface the coordinates
+/// change smoothly, so its vertices still join and the image moves with the surface; across a
+/// seam (the same corner with another place in the atlas) they jump: there the corners stay put on
+/// both sides, so no triangle stretches over the atlas and no crack opens along the seam.
+fn simplify(vertices: &[f32], tex: Option<Texturing>, idx: &[u32], b: &[f32; 6]) -> Vec<(f32, Vec<u32>)> {
     use std::collections::{HashMap, HashSet};
     let tris = idx.len() / 3;
     if tris < 64 {
@@ -278,24 +294,90 @@ fn simplify(vertices: &[f32], idx: &[u32], b: &[f32; 6]) -> Vec<(f32, Vec<u32>)>
     if !(e0 > 0.0) || !e0.is_finite() {
         return Vec::new();
     }
+    let uv_at = |i: u32| tex.map(|t| (t.uvs[i as usize * 2], t.uvs[i as usize * 2 + 1]));
+    let tile_at = |i: u32| tex.and_then(|t| t.tiles).map_or(0, |t| t[i as usize]);
+    // As the mesh shader has it: a tiled coordinate may be negative, an atlas one is -1 for none.
+    let textured = |i: u32, u: (f32, f32)| tile_at(i) != 0 || u.0 >= 0.0;
+    // Texture coordinates per world unit along the cell's edges (their median), per tile (a
+    // repeating image runs at its own rate), for the coordinate grid; none where nothing is textured.
+    let mut density: HashMap<u32, f32, FxBuild> = HashMap::default();
+    if tex.is_some() {
+        let mut by_tile: HashMap<u32, Vec<f32>, FxBuild> = HashMap::default();
+        for t in (0..tris).step_by(step) {
+            for (i, j) in [(idx[t * 3], idx[t * 3 + 1]), (idx[t * 3 + 1], idx[t * 3 + 2]), (idx[t * 3 + 2], idx[t * 3])] {
+                let (Some(u), Some(v)) = (uv_at(i), uv_at(j)) else { continue };
+                if !textured(i, u) || !textured(j, v) || tile_at(i) != tile_at(j) {
+                    continue;
+                }
+                let (p, q) = (at(i), at(j));
+                let world = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+                let uv = ((u.0 - v.0).powi(2) + (u.1 - v.1).powi(2)).sqrt();
+                if world > 0.0 && uv.is_finite() {
+                    by_tile.entry(tile_at(i)).or_default().push(uv / world);
+                }
+            }
+        }
+        for (tile, mut d) in by_tile {
+            let m = d.len() / 2;
+            density.insert(tile, *d.select_nth_unstable_by(m, |a, c| a.total_cmp(c)).1);
+        }
+    }
+    // Seam corners: a vertex whose exact place another vertex shares with another tile or other
+    // coordinates (beyond a quarter of a typical edge's change). They stay where they are in every
+    // copy, so both sides of a seam keep the same border: no crack opens along it, and no triangle
+    // reaches over the atlas.
+    let mut seam: HashSet<u32, FxBuild> = HashSet::default();
+    if tex.is_some() {
+        let mut first: HashMap<[u32; 3], u32, FxBuild> = HashMap::default();
+        for &i in idx {
+            let p = at(i);
+            let f = *first.entry([p[0].to_bits(), p[1].to_bits(), p[2].to_bits()]).or_insert(i);
+            if f == i || seam.contains(&i) {
+                continue;
+            }
+            let (u, v) = (uv_at(i).unwrap_or_default(), uv_at(f).unwrap_or_default());
+            let (ti, tf) = (textured(i, u).then(|| tile_at(i)), textured(f, v).then(|| tile_at(f)));
+            let eps = ti.and_then(|t| density.get(&t)).map_or(0.0, |d| 0.25 * d * e0);
+            if ti != tf || ((u.0 - v.0).powi(2) + (u.1 - v.1).powi(2)).sqrt() > eps {
+                seam.insert(i);
+                seam.insert(f);
+            }
+        }
+    }
     let mut out = Vec::new();
     let mut prev = tris;
     // Each grid from the one before: its boxes nest in the next one's, so a vertex snapped twice
     // is still inside its box of the coarser grid (the error stays that box's diagonal), and each
     // grid works on the fewer triangles the one before left.
     let mut cur = idx.to_vec();
-    let mut reps: HashMap<u64, u32, FxBuild> = HashMap::default();
+    let mut reps: HashMap<(u64, u32, i64), u32, FxBuild> = HashMap::default();
     let mut seen: HashSet<(u32, u32, u32), FxBuild> = HashSet::default();
     for k in 1..=LOD_LEVELS {
         let s = e0 * (1u32 << k) as f32;
         let inv = 1.0 / s;
         let q = |v: f32, lo: f32| (((v - lo) * inv).max(0.0) as u64).min((1 << 21) - 1);
+        // The texture-coordinate grid: twice the change across a box (no change measured: one box per tile).
+        let uv_inv = |tile: u32| density.get(&tile).filter(|&&d| d > 0.0).map_or(0.0, |d| 1.0 / (2.0 * d * s));
         reps.clear();
         seen.clear();
         let mut rep = |i: u32| {
+            if seam.contains(&i) {
+                return i;
+            }
             let p = at(i);
             let key = q(p[0], b[0]) | q(p[1], b[1]) << 21 | q(p[2], b[2]) << 42;
-            *reps.entry(key).or_insert(i)
+            let (tile, uv) = match uv_at(i) {
+                // No texture here: its own class, the colours join as on an untextured mesh.
+                None => (0, 0),
+                Some(u) if !textured(i, u) => (u32::MAX, 0),
+                Some(u) => {
+                    let tile = tile_at(i);
+                    let inv = uv_inv(tile);
+                    let g = |x: f32| ((x * inv).floor() as i64).clamp(-(1 << 30), 1 << 30);
+                    (tile, g(u.0) << 32 ^ g(u.1) & 0xffff_ffff)
+                }
+            };
+            *reps.entry((key, tile, uv)).or_insert(i)
         };
         let mut next = Vec::new();
         for t in cur.chunks_exact(3) {
@@ -334,13 +416,14 @@ fn level_pool() -> &'static rayon::ThreadPool {
 
 /// Coarser copies of each cell of a big set (`simplify`) after its full indices in `sorted`: each
 /// copy's cells together in the cells' order, so a frame's cells at one level still join into
-/// one draw.
-pub fn add_lods(vertices: &[f32], sorted: &mut Vec<u32>, cells: &mut [Cell]) {
+/// one draw. `tex`: the mesh's texture coordinates, where it has any.
+pub fn add_lods(vertices: &[f32], tex: Option<Texturing>, sorted: &mut Vec<u32>, cells: &mut [Cell]) {
     use rayon::prelude::*;
     if cells.is_empty() || std::env::var("HEAT3D_VIEWPORT_LOD").as_deref() == Ok("off") {
         return;
     }
-    let copies: Vec<Vec<(f32, Vec<u32>)>> = level_pool().install(|| cells.par_iter().map(|c| simplify(vertices, &sorted[c.start as usize..(c.start + c.count) as usize], &c.bounds)).collect());
+    let copies: Vec<Vec<(f32, Vec<u32>)>> =
+        level_pool().install(|| cells.par_iter().map(|c| simplify(vertices, tex, &sorted[c.start as usize..(c.start + c.count) as usize], &c.bounds)).collect());
     for k in 0..LOD_LEVELS {
         for (c, l) in cells.iter_mut().zip(&copies) {
             if let Some((err, idx)) = l.get(k) {
@@ -529,15 +612,18 @@ impl GpuMesh {
         };
         let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
         // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`),
-        // far cells from coarser copies (`add_lods`) where the mesh has no texture coordinates: a
-        // snapped vertex would take its neighbour's place in the atlas.
-        let plain = l.uvs.as_ref().is_none_or(|u| u.iter().all(|&x| x < 0.0));
+        // far cells from coarser copies (`add_lods`); a textured mesh's vertices join only where
+        // their places in the atlas run on smoothly (`simplify`).
+        let tile_numbers = l.uv_tiles.as_deref().filter(|t| t.len() >= n);
+        let tex = l
+            .uvs
+            .as_deref()
+            .filter(|u| u.len() >= n * 2 && (u.iter().any(|&x| x >= 0.0) || tile_numbers.is_some_and(|t| t.iter().any(|&k| k != 0))))
+            .map(|uvs| Texturing { uvs, tiles: tile_numbers });
         let celled = |what: &str, idx: &[u32]| {
             (!idx.is_empty()).then(|| {
                 let (mut sorted, mut cells) = cells_of(&l.vertices[..n * 6], idx);
-                if plain {
-                    add_lods(&l.vertices[..n * 6], &mut sorted, &mut cells);
-                }
+                add_lods(&l.vertices[..n * 6], tex, &mut sorted, &mut cells);
                 Indices { buf: vb(what, bytemuck::cast_slice(&sorted), wgpu::BufferUsages::INDEX), count: sorted.len() as u32, cells }
             })
         };
@@ -1032,7 +1118,7 @@ mod tests {
         }
         let (mut sorted, mut cells) = cells_of(&v, &idx);
         let full = sorted.len();
-        add_lods(&v, &mut sorted, &mut cells);
+        add_lods(&v, None, &mut sorted, &mut cells);
         assert!(sorted.len() > full && sorted.len() < full * 2);
         for c in &cells {
             assert!(c.n_lods >= 3, "{c:?}");

@@ -554,6 +554,8 @@ export class Engine {
   private readonly viewArr = new Float32Array(16);
   private readonly projArr = new Float32Array(16);
   private readonly camPos = new Float32Array(3);
+  /** The camera's yaw, pitch and roll (radians) with this frame's view (`FrameParams.cameraPose`). */
+  private readonly camPose = new Float32Array(3);
   private readonly viewProjRelArr = new Float32Array(16);
   private readonly originArr = new Float32Array(3);
   /** Unit vector the camera looks along; see the planar distance cull. */
@@ -1945,6 +1947,8 @@ export class Engine {
       frameEnd.run(true);
       const t0 = performance.now();
       this.frame(now);
+      // The native viewport's finished picture shown with this frame, whether or not it drew (`displayViewProj`).
+      this.renderer?.endFrame?.();
       // Two clock reads a frame: the frame's own work, which the display's pacing cannot hide or inflate.
       const w = this.frameWork;
       w.cpu[w.n++ % w.cpu.length] = performance.now() - t0;
@@ -3800,6 +3804,9 @@ export class Engine {
     this.camPos[0] = cam.position.x * mx;
     this.camPos[1] = cam.position.y * my;
     this.camPos[2] = cam.position.z * mz;
+    this.camPose[0] = this.camera.yaw;
+    this.camPose[1] = this.camera.pitch;
+    this.camPose[2] = this.camera.roll;
     // The same view relative to the camera's (32-bit) position, for figures: see
     // FrameParams.viewProjRel. The translation is folded in while still double.
     this.originArr.set(this.camPos);
@@ -5117,6 +5124,7 @@ export class Engine {
       view: this.viewArr,
       proj: this.projArr,
       cameraPos: this.camPos,
+      cameraPose: this.camPose,
       cameraForward: this.camFwd,
       perspective: s.camera.projection === 'perspective',
       width,
@@ -5695,9 +5703,23 @@ export class Engine {
     this.camera.frame(this.toDisplay(b), snapshot().camera.fov, true);
   }
 
+  /**
+   * The camera's yaw, pitch and roll (radians) of the picture on screen with this frame, for page
+   * layers drawn by angle (the cockpit's pitch ladder): the native viewport's shown picture, as
+   * `project`, else the camera's own.
+   */
+  displayPose(): { yaw: number; pitch: number; roll: number } {
+    const p = this.renderer?.displayPose;
+    if (p) return { yaw: p[0], pitch: p[1], roll: p[2] };
+    return { yaw: this.camera.yaw, pitch: this.camera.pitch, roll: this.camera.roll };
+  }
+
   /** Where a world point lands on the canvas, in CSS pixels; null behind the camera. */
   project(x: number, y: number, z: number): { x: number; y: number } | null {
-    const e = this.viewProj.elements;
+    // By the camera of the picture on screen with this frame: the native viewport shows its pictures
+    // in step with the page, a frame or more after the camera moved (`displayViewProj`). The depth
+    // remap of reverse-Z changes only the depth row, which this does not read.
+    const e = this.renderer?.displayViewProj ?? this.viewProj.elements;
     const cx = e[0] * x + e[4] * y + e[8] * z + e[12];
     const cy = e[1] * x + e[5] * y + e[9] * z + e[13];
     const w = e[3] * x + e[7] * y + e[11] * z + e[15];

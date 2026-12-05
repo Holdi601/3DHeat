@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import fixture from './fixtures/mapSides.json';
-import { applySideTable, axisOf, mapKeyOf, shownTeamIndex, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
+import { applySideTable, axisOf, lineUpSides, lineUpSidesSliced, mapKeyOf, shownTeamIndex, sideCheckOf, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -218,6 +218,18 @@ describe('team sides and the converters’ map side columns', () => {
     // 10 + 6 matches, and the clan match's 30 rounds; the three-team match is left as it is.
     expect(cols.check.sessions).toBe(17);
     expect(cols.check.skipped).toBe(1);
+  });
+
+  it('lines up a load a pass at a time ahead of the store, the same as at once', async () => {
+    const whole = withTeamSides(fixtureDataset(true), true)!;
+    const d = fixtureDataset(true);
+    await lineUpSidesSliced(d);
+    const sliced = lineUpSides(d);
+    expect(sliced).not.toBe(d);
+    // Found done: the same dataset again, not lined up a second time.
+    expect(lineUpSides(d)).toBe(sliced);
+    expect(shown(sliced)).toEqual(shown(whole.dataset));
+    expect(sideCheckOf(sliced)).toEqual(whole.check);
   });
 
   it('holds a spawn line within 22.5 degrees of east-west east, any other north', () => {

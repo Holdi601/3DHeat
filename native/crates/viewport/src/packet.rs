@@ -39,6 +39,8 @@ impl FilterSet {
 #[derive(Clone, Default)]
 pub struct Packet {
     pub seq: u32,
+    /// The drawn picture the page shows its layers for now (`SECTION_SHOW`), by its packet's `seq`.
+    pub show: Option<u32>,
     pub frame: Option<Vec<f32>>,
     pub plan: Vec<PlanEntry>,
     /// RGBA8, `LUT_WIDTH` x `LUT_HEIGHT`.
@@ -410,6 +412,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 p.frame = Some(body[..FRAME_WORDS].iter().map(|w| f32::from_bits(*w)).collect());
             }
             SECTION_PLAN => p.plan = read_plan(&mut s)?,
+            SECTION_SHOW => p.show = Some(s.take()?),
             SECTION_COLOR_LUT => p.color_lut = Some(bytemuck::cast_slice::<u32, u8>(body).to_vec()),
             SECTION_CURVE_LUT => p.curve_lut = Some(body.iter().map(|w| f32::from_bits(*w)).collect()),
             SECTION_SIGNS => p.signs = Some(body.iter().map(|w| f32::from_bits(*w)).collect()),

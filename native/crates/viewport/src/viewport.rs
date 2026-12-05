@@ -77,6 +77,10 @@ pub enum Msg {
     /// The core's heat-brick store: the cloud from an octree is laid from it (`renderer/world_heat.rs`).
     BrickStore(Arc<heat3d_core::bricks::BrickStore>),
     Hide(bool),
+    /// Present in step with the page (`sync.rs`): the words it reads, in shared memory.
+    Sync(Arc<dyn heat3d_core::dataset::SharedMemory>),
+    /// The page names a held picture with no packet to carry it (`sync.rs`).
+    Show(u32),
     /// A session member's view for the video fallback (`video.rs`): drawn at up to `fps`, frames to `sink`.
     VideoOpen { id: u64, cam: crate::MemberCamera, seq: u32, sent_ms: f64, fps: u32, sink: crate::VideoSink },
     VideoCamera { id: u64, cam: crate::MemberCamera, seq: u32, sent_ms: f64 },
@@ -308,6 +312,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // the thread ends, and the snapshot says why.
     let lost = |r: &Renderer| r.lost.lock().clone().map(|why| mark_lost(&snap, &why)).is_some();
     let mut surface_invalid = false;
+    // In step with the page (`Msg::Sync`, mailbox only): drawn pictures held until it names them,
+    // and the packets that come meanwhile kept for the next picture.
+    let mut sync: Option<crate::sync::PresentSync> = None;
+    let mut queued: Vec<Packet> = Vec::new();
     loop {
         if lost(&r) {
             return;
@@ -331,6 +339,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             } else {
                 videos.wait().unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))
             };
+            let wait = sync.as_ref().and_then(|s| s.wait_hint()).map_or(wait, |h| wait.min(h));
             let t = std::time::Instant::now();
             let got = rx.recv_timeout(wait);
             idle += t.elapsed().as_secs_f32() * 1e3;
@@ -347,11 +356,20 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             match m {
                 Msg::Stop => return,
                 Msg::Packet(bytes) => match packet::decode(&bytes) {
-                    Ok(p) => packets.push(p),
+                    Ok(p) => {
+                        if let (Some(s), Some(seq)) = (sync.as_mut(), p.show) {
+                            s.name(seq);
+                        }
+                        packets.push(p)
+                    }
                     Err(e) => crate::note(&format!("viewport: {e:#}")),
                 },
                 Msg::Resize(w, h) => {
                     if w > 0 && h > 0 && (w, h) != (config.width, config.height) {
+                        // The held picture goes first: the surface cannot be set up again around it.
+                        if sync.as_mut().is_some_and(|s| s.present_now(&r.queue)) {
+                            r.presented();
+                        }
                         config.width = w;
                         config.height = h;
                         surface.configure(&r.device, &config);
@@ -359,6 +377,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::Hide(h) => {
+                    if h && sync.as_mut().is_some_and(|s| s.present_now(&r.queue)) {
+                        r.presented();
+                    }
                     if h != hidden {
                         let mut s = snap.lock();
                         if s.lost.is_none() {
@@ -598,6 +619,21 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         snap.lock().video_saturated = false;
                     }
                 }
+                Msg::Sync(mem) => {
+                    if let Some(s) = sync.as_mut() {
+                        s.present_now(&r.queue);
+                    }
+                    // A swap chain that shows every refresh (Fifo) presents on its own clock: not in step.
+                    // `HEAT3D_VIEWPORT_SYNC=off`: presented as drawn, as before (to measure the difference).
+                    let off = std::env::var("HEAT3D_VIEWPORT_SYNC").as_deref() == Ok("off");
+                    sync = if fifo || off { None } else { crate::sync::PresentSync::new(mem, r.device.clone()) };
+                    crate::note(&format!("viewport: presents in step with the page: {}", sync.is_some()));
+                }
+                Msg::Show(seq) => {
+                    if let Some(s) = sync.as_mut() {
+                        s.name(seq);
+                    }
+                }
                 Msg::Times(reply) => {
                     let (iv, cpu) = r.take_times();
                     let list = |v: &[f32]| v.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",");
@@ -684,6 +720,28 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             held.append(&mut packets);
             packets = std::mem::take(&mut held);
         }
+        if let Some(s) = sync.as_mut() {
+            s.batch();
+            if s.present_due(&r.queue) {
+                r.presented();
+                idles.push(idle);
+                idle = 0.0;
+                videos.host_presented();
+            }
+            // A read-back waits on a frame: the held picture goes now, unnamed.
+            if s.holding() && (want_capture || r.heat_overdue() || r.capture_overdue()) && s.present_now(&r.queue) {
+                r.presented();
+            }
+            if s.holding() {
+                // The next picture once this one is shown: the packets wait, in order.
+                queued.append(&mut packets);
+                continue;
+            }
+            if !queued.is_empty() {
+                queued.append(&mut packets);
+                packets = std::mem::take(&mut queued);
+            }
+        }
         if packets.is_empty() && !want_capture && !dirty && !active && !r.heat_overdue() && !r.capture_overdue() {
             // The page idle: members' views on their own clock. The page drawing: only after its frames.
             if videos.active() && !page_drawing {
@@ -751,6 +809,20 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         };
         let n_packets = packets.iter().filter(|p| p.frame.is_some()).count();
         r.draw(&packets, &view, (config.width, config.height), false);
+        let frame = match (frame, sync.as_mut()) {
+            // In step with the page: held until it names this picture (`sync.rs`).
+            (Some(f), Some(s)) => {
+                if s.hold(f, r.stats.last_seq, r.last_submission(), &r.queue) {
+                    r.presented();
+                }
+                None
+            }
+            (None, Some(s)) => {
+                s.drawn_unseen(r.stats.last_seq);
+                None
+            }
+            (f, None) => f,
+        };
         if let Some(f) = frame {
             let t_present = std::time::Instant::now();
             r.queue.present(f);

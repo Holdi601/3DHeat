@@ -319,8 +319,23 @@ export function sideSwaps(
   team: Uint16Array,
   labels: readonly string[] = d.teamLabels,
 ): { swaps: (PartSides | null)[]; parts: Segments; check: SideCheck } {
+  return finish(sideSwapsSteps(d, team, labels));
+}
+
+/** Runs a sliced job (`lineUpSidesSliced`) to its end at once. */
+function finish<T>(g: Generator<void, T, void>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `sideSwaps` with a pause after each pass over the rows (`lineUpSidesSliced`). */
+function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[]): Generator<void, { swaps: (PartSides | null)[]; parts: Segments; check: SideCheck }, void> {
   const parts = segmentsOf(d);
+  yield;
   const sp = d.personId ? spawns(d, team, labels, parts) : [];
+  yield;
   const byMap = new Map<string, SegmentSpawns[]>();
   for (const s of sp) {
     if (!s || !Number.isFinite(s.ca[0] + s.ca[1] + s.cb[0] + s.cb[1])) continue;
@@ -329,6 +344,7 @@ export function sideSwaps(
   }
   const axes = new Map([...byMap].map(([k, v]) => [k, axisOf(v)] as const));
   const written = columnSides(d, team, labels, parts);
+  yield;
   const swaps = sp.map((s, i): PartSides | null => {
     // The converter's sides where it wrote them for this part.
     if (written?.[i]) return written[i];
@@ -413,6 +429,11 @@ export function teamMapOf(d: Dataset): TeamMapSpec | undefined {
  * `on` false, the dataset with the data's own teams back (null where it has no `teamRaw`).
  */
 export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; check: SideCheck } | null {
+  return finish(withTeamSidesSteps(d, on));
+}
+
+/** `withTeamSides` with a pause after each pass over the rows (`lineUpSidesSliced`). */
+function* withTeamSidesSteps(d: Dataset, on: boolean): Generator<void, { dataset: Dataset; check: SideCheck } | null, void> {
   if (!d.teamId || !d.personId) return null;
   const raw = rawTeams(d);
   if (!raw) return null;
@@ -426,7 +447,7 @@ export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; chec
       check: none,
     };
   }
-  const { swaps, parts, check } = sideSwaps(d, raw.team, raw.labels);
+  const { swaps, parts, check } = yield* sideSwapsSteps(d, raw.team, raw.labels);
   if (!check.sessions) return null;
   // The new teams: the two sides, then every team some row keeps (a part not lined up, a third team, nobody's).
   const labels: string[] = [...SIDE_LABELS];
@@ -449,6 +470,7 @@ export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; chec
     const t = raw.team[r];
     team[r] = s && t === s.a ? 0 : s && t === s.b ? 1 : keep(t);
   }
+  yield;
   swaps.forEach((s, i) => {
     const session = parts.session[i];
     if (!s || maps[session]) return;
@@ -559,12 +581,36 @@ export function sideCheckOf(d: Dataset | null): SideCheck | undefined {
   return d ? checks.get(d) : undefined;
 }
 
+/** Datasets `lineUpSidesSliced` lined up ahead of `lineUpSides`. */
+const linedUp = new WeakMap<Dataset, Dataset>();
+
 /** `withTeamSides` on, remembered for `sideCheckOf`; the dataset unchanged where there is nothing to line up. */
 export function lineUpSides(d: Dataset): Dataset {
+  const ready = linedUp.get(d);
+  if (ready) return ready;
   const r = withTeamSides(d, true);
   if (!r) return d;
   checks.set(r.dataset, r.check);
   return r.dataset;
+}
+
+/**
+ * `lineUpSides` ahead of the store taking `d` (a load's last step, before `setDataset`): a pass over the
+ * rows a task, so a big load's line-up (6.8M rows: 70-80 ms in one piece) is no long frame in the
+ * one that shows it. `lineUpSides(d)` then finds it done.
+ */
+export async function lineUpSidesSliced(d: Dataset): Promise<void> {
+  if (linedUp.has(d) || !teamSidesSaved()) return;
+  const g = withTeamSidesSteps(d, true);
+  for (;;) {
+    const r = g.next();
+    if (r.done) {
+      if (r.value) checks.set(r.value.dataset, r.value.check);
+      linedUp.set(d, r.value?.dataset ?? d);
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 0));
+  }
 }
 
 /**
