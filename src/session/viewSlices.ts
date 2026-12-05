@@ -37,6 +37,8 @@ import { shaped, type ClockValue, type ViewSlice } from './viewSync';
 import { useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
+import { playbackRange } from '../data/sessions';
+import { playbackDriver } from '../state/playbackDriver';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
@@ -288,7 +290,8 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
     {
       key: 'lines',
       deps: () => [useStore.getState().lines],
-      capture: () => useStore.getState().lines,
+      // With the fields it may lack filled in as `apply` fills them: the same lines read the same everywhere.
+      capture: () => ({ maxJump: null, view: 'heat', ...useStore.getState().lines }),
       apply: (v) => useStore.getState().patchLines(shaped({ maxJump: null, view: 'heat', ...useStore.getState().lines }, v, { nullable: LINE_NULL })),
     },
     {
@@ -686,10 +689,18 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       },
       clock: {
         // Paused and easing to where someone dragged the timeline: that is its time already. Playing from the
-        // session's clock: the time it says now (the frame's playhead is up to a frame old).
+        // session's clock: the time it says now (the frame's playhead is up to a frame old). Sought but not
+        // drawn yet: the time sought (a seek and a play in one go made the line from the place left).
         time: () => {
           const e = engine();
-          if (!e) return useStore.getState().timeline.playhead;
+          const st = useStore.getState();
+          const tl = st.timeline;
+          // A seek the engine has not drawn yet (a slow frame): the time sought, not the frame before's, and
+          // inside the range played, as the frame will show it.
+          if (!e || e.seekShown !== tl.seekNonce) {
+            const [lo, hi] = playbackRange(st.dataset, st.mode, st.team.session);
+            return hi > lo ? Math.min(hi, Math.max(lo, tl.playhead)) : tl.playhead;
+          }
           return e.glideTarget ?? e.sessionClock?.() ?? e.live.playhead;
         },
         seek: (t) => useStore.getState().seek(t),
@@ -701,6 +712,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         drive: (a, serverNow) => {
           const e = engine();
           if (!e) return;
+          playbackDriver.session = !!a;
           if (!a) {
             e.sessionClock = null;
             return;

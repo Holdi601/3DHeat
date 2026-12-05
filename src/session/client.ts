@@ -218,8 +218,48 @@ class SessionClient {
     send: (kind, json, to) => {
       this.send({ case: 'view', value: { kind: VIEW_NUM[kind], json, to: to ?? [] } });
     },
+    // The data a view is compared on: its rows and matches (the same pick loaded the same everywhere).
+    dataKey: () => {
+      const d = loadedDataset();
+      return d ? `${d.count}:${d.sessionLabels.length}` : '';
+    },
   });
+  /** A whole view asked for because this viewer found itself out of step (taken without keeping the view before). */
+  private resyncing = false;
+  /** The shared layers' sequence number fell behind the host's at the last digest (a second time: caught up by a reconnect). */
+  private docsBehind = 0;
+  /** The next connection asks for the shared layers whole (they differed from the host's), not only what came after. */
+  private freshDocs = false;
   private sliceList: ReturnType<typeof appSlices> | null = null;
+
+  /**
+   * The shared layers (marks, the board, notes) against the host's digest: at the same sequence number they
+   * must be the same; behind it twice running, ops went missing. Either way the connection is made again and
+   * the server sends them (what came after, or all of them when they differ).
+   */
+  private checkDocs(x: Record<string, unknown>): void {
+    const st = useSessionStore.getState();
+    const sync = this.sync;
+    if (!sync || st.role === 'host' || st.state !== 'joined' || !this.ws) return;
+    const seq = typeof x.seq === 'number' && Number.isSafeInteger(x.seq) ? x.seq : null;
+    const docs = x.docs && typeof x.docs === 'object' ? (x.docs as Record<string, unknown>) : null;
+    if (seq === null || !docs) return;
+    if (st.seq < seq) {
+      if (++this.docsBehind < 2) return;
+      this.docsBehind = 0;
+      this.view.logResync(`behind shared layers ${st.seq} < ${seq}`);
+      this.ws.close();
+      return;
+    }
+    this.docsBehind = 0;
+    if (st.seq !== seq || sync.pendingCount()) return;
+    const mine = sync.confirmedHashes();
+    const differ = Object.keys(docs).filter((k) => k in mine && typeof docs[k] === 'string' && docs[k] !== mine[k]);
+    if (!differ.length) return;
+    this.view.logResync(`differs shared ${differ.join(',')}`);
+    this.freshDocs = true;
+    this.ws.close();
+  }
 
   private slices() {
     return (this.sliceList ??= appSlices(() => this.engine));
@@ -229,6 +269,14 @@ class SessionClient {
     setPresenceClock(() => this.clock.now());
     this.view.stateExtra = () => ({ data: useStore.getState().dataset?.name ?? '' });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
+    // Self-healing: the host says what its view is every second; a member out of step takes the whole of it again.
+    this.view.digestExtra = () => ({ seq: useSessionStore.getState().seq, docs: this.sync?.confirmedHashes() ?? {} });
+    this.view.onResync = (host) => {
+      this.awaiting = host;
+      this.resyncing = true;
+      this.view.want(host);
+    };
+    this.view.onDigest = (d) => this.checkDocs(d.x);
     this.view.onChange = (w) => {
       const st = useSessionStore.getState();
       const p = this.view.pending;
@@ -379,7 +427,7 @@ class SessionClient {
         clientKey: keyPub.length ? '' : browserKey(),
         keyPub,
         keySig,
-        sinceSeq: BigInt(this.resume ? seq : 0),
+        sinceSeq: BigInt(this.resume && !this.freshDocs ? seq : 0),
       },
     });
   }
@@ -444,6 +492,8 @@ class SessionClient {
         if (host !== st.me && st.sync.on && st.peek === null) {
           this.awaiting = host;
           this.view.want(host);
+          // Asked for already: the digest does not ask again meanwhile.
+          this.view.resynced();
         }
       }
     }
@@ -606,6 +656,8 @@ class SessionClient {
         }
         this.sync.snapshot(states, st.role === 'host');
         st.patch({ seq: Number(b.value.seq) });
+        this.freshDocs = false;
+        this.docsBehind = 0;
         break;
       }
       case 'look': {
@@ -654,7 +706,9 @@ class SessionClient {
             }
           } else if (this.awaiting === v.from && st.sync.on && st.peek === null) {
             this.awaiting = null;
-            this.view.takeState(v.from, v.json, at);
+            this.view.takeState(v.from, v.json, at, !this.resyncing);
+            this.resyncing = false;
+            this.view.resynced();
           }
           break;
         }

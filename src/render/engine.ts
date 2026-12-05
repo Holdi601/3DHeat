@@ -173,6 +173,8 @@ export interface LiveReadout {
   /** Surface or volume heat (render/worldHeat.ts): the grid's cells, whether a field is shown, rows added this frame. */
   worldHeat?: { kind: WorldHeatKind; cells: number; ready: boolean; rows: number; bricks?: number; brickKey?: string; settled?: boolean } | null;
   playhead: number;
+  /** When this frame worked the playhead out (performance.now()): what it shows is the time then, not when it is read. */
+  playheadAt: number;
   fps: number;
   frameMs: number;
   splats: number;
@@ -457,6 +459,7 @@ export class Engine {
   /** The playhead the team view's units were last placed at; NaN before the first. */
   private teamDrawnAt = NaN;
   private lastSeekNonce = -1;
+  private playheadAt = 0;
   private lastPublish = 0;
 
   private geometrySig = '';
@@ -616,6 +619,7 @@ export class Engine {
 
   readonly live: LiveReadout = {
     playhead: 0,
+    playheadAt: 0,
     fps: 0,
     frameMs: 0,
     splats: 0,
@@ -803,6 +807,10 @@ export class Engine {
   sessionClock: (() => number | null) | null = null;
   /** A paused playhead eased to here (someone else dragging the timeline, a step at a time), or null. */
   glideTarget: number | null = null;
+  /** The seek the playhead last took (the timeline's `seekNonce`): a newer one in the store is not shown yet. */
+  get seekShown(): number {
+    return this.lastSeekNonce;
+  }
   /** The replay's cockpit, fixed, padlock, target and satellite views (`followRig.ts`). */
   private readonly followRig = new FollowRig();
   /** The near plane the cockpit views ask for (data units), 0 for none. */
@@ -817,6 +825,8 @@ export class Engine {
   /** What the last frame showed of them and their zones' state at its playhead (the session probes compare these between viewers). */
   objectivesShown: readonly ObjectiveSource[] = [];
   objectiveStateShown = '';
+  /** The playhead `objectiveStateShown` was worked out at (the last frame drawn, not the store's playhead). */
+  objectiveStateAt = NaN;
   /** The level layout's spawn points one by one (`spawnMarks.ts`), and what the last frame drew of them. */
   private readonly spawnLayer = new SpawnMarkLayer();
   /** The data notes' pins (`notes/pins.ts`), drawn with the spawn markers. */
@@ -3682,6 +3692,7 @@ export class Engine {
       this.invalidate(1);
     }
     this.playhead = Math.min(range[1], Math.max(range[0], this.playhead));
+    this.playheadAt = performance.now();
     const race = useRaceStore.getState();
     // The tactics board draws its own scene over the level, as the race tab does,
     // and no heat: everything that skips the heat for the race skips it for the board.
@@ -4122,6 +4133,7 @@ export class Engine {
     const objectiveSig = objectiveSrc.length ? `${objectives.rev}|${objectiveSrc.map((o) => o.match).join(',')}|${objectiveState}|${this.objectiveDraw.pending ? now : ''}` : '';
     this.objectivesShown = objectiveSrc;
     this.objectiveStateShown = objectiveState;
+    this.objectiveStateAt = this.playhead;
 
     // ---- what invalidates the accumulation buffer
     const groundY = this.dataset ? this.dataset.bounds.minY : 0;
@@ -5749,6 +5761,7 @@ export class Engine {
     noteFrame(dtRaw * 1000, now);
     const live = this.live;
     live.playhead = this.playhead;
+    live.playheadAt = this.playheadAt;
     live.frameMs = this.smoothedFrameMs;
     live.splats = splats;
     live.candidates = candidates;

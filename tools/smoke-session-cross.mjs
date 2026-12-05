@@ -66,6 +66,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
+import { apart, motionOf as playMotionOf, playState, sample } from './playback-motion.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -764,38 +765,10 @@ async function syncChecks({ host, a, b, all }) {
  * is against the server's clock (data time less speed x server time: the same for everyone on one clock).
  */
 async function playMotion(views, ms) {
-  const runs = await Promise.all(views.map((v) => S(v, (ms) => new Promise((done) => {
-    const c = window.__heat3dSession.client;
-    const e = c.engine;
-    const out = [];
-    const t0 = performance.now();
-    const step = () => {
-      const tl = window.__heat3dSession.viewer.getState().timeline;
-      out.push([performance.now(), e.live.playhead, c.clock.now(), tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0]);
-      if (performance.now() - t0 < ms) requestAnimationFrame(step);
-      else done(out);
-    };
-    requestAnimationFrame(step);
-  }), ms)));
-  return runs.map((r) => {
-    let hop = 0;
-    const frames = [];
-    const lines = [];
-    for (let i = 1; i < r.length; i++) {
-      const [p0, t0] = r[i - 1];
-      const [p1, t1, w1, rate] = r[i];
-      frames.push(p1 - p0);
-      if (!rate) continue;
-      lines.push(t1 - (rate * w1) / 1000);
-      // A loop back to the start is not a hop.
-      if (Math.abs(t1 - t0) > Math.abs(rate) * 30) continue;
-      hop = Math.max(hop, (Math.abs(t1 - t0 - (rate * (p1 - p0)) / 1000) / Math.abs(rate)) * 1000);
-    }
-    frames.sort((x, y) => x - y);
-    lines.sort((x, y) => x - y);
-    const rate = r[r.length - 1]?.[3] || 1;
-    return { hopMs: Math.round(hop), p99: Math.round(frames[Math.floor(frames.length * 0.99)] ?? 0), frames: frames.length, line: ((lines[lines.length >> 1] ?? 0) / Math.abs(rate)) * 1000 };
-  });
+  const runs = await Promise.all(views.map((v) => S(v, sample, ms)));
+  const motion = runs.map(playMotionOf);
+  const gap = apart(motion);
+  return { runs, motion, gap };
 }
 
 async function playbackChecks({ host, a, b, all }) {
@@ -811,11 +784,12 @@ async function playbackChecks({ host, a, b, all }) {
   check(`play from ${a.label} reaches everyone with its speed`, t.every((x) => x[1] && x[2] === 4), JSON.stringify(t));
   check('playing, everyone is at the same moment (within 1.2 s of data at speed 4)', spread(t) < 1.2, t.map((x) => x[0].toFixed(2)).join(' '));
   // One clock for everyone, moving evenly: no hops, and everyone on the same line of the server's clock.
-  const motion = await playMotion(all, 6000);
-  console.log(`  playback motion (${IMPAIR || 'no impairment'}): ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, ...m, line: Math.round(m.line - motion[0].line) })))}`);
-  check("playing, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion));
-  const lines = motion.map((m) => m.line);
-  check('playing, everyone shows the same moment of the one clock (within 60 ms)', Math.max(...lines) - Math.min(...lines) <= 60, JSON.stringify(lines.map((x) => Math.round(x - lines[0]))));
+  const { runs, motion, gap } = await playMotion(all, 6000);
+  console.log(`  playback motion (${IMPAIR || 'no impairment'}): ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, hopMs: m.hopMs, p99: m.p99, max: m.max, frames: m.frames, apartMs: gap[i] })))}`);
+  check("playing, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion.map(({ line, ...m }) => m)));
+  const same = gap.every((d) => Math.abs(d) <= 60);
+  check('playing, everyone shows the same moment of the one clock (within 60 ms)', same, JSON.stringify(gap));
+  if (!same || motion.some((m) => m.hopMs > 25)) for (let i = 0; i < all.length; i++) console.log(`    ${all[i].label} plays: ${JSON.stringify(playState(runs[i]))}`);
   await seek(host, 5);
   await setSlice(host, 'play', { ...(await slice(host, 'play')), speed: 2 });
   await sleep(1500);

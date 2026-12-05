@@ -28,6 +28,7 @@
  * Needs the dev server (APP, default http://127.0.0.1:5331/) and the server binary
  * (HEAT3D_SERVE_BIN: `3dheat.exe`). Headless Chromium; no window opens. Exits 1 when a check fails.
  */
+import { apart, motionOf, playState, sample } from './playback-motion.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -202,6 +203,8 @@ const objectivesShown = (v) =>
       matches: src.map((s) => s.match),
       places: src.map((s) => s.objectives.map((o) => `${o.type}:${o.letter || o.name}@${o.position.map((x) => Math.round(x)).join(',')}`).join(';')),
       zones: e?.objectiveStateShown ?? '',
+      // The zones are those of the last frame drawn: read only once it was drawn at the playhead.
+      zonesAt: e?.objectiveStateAt ?? NaN,
       playhead: window.__3dheat.useStore.getState().timeline.playhead,
     };
   });
@@ -230,7 +233,7 @@ async function objectivesSame(host, members, hostHas) {
     let want = null;
     for (let i = 0; i < 40; i++) {
       want = await objectivesShown(host);
-      if (want.matches.length === 1 && want.zones && Math.abs(want.playhead - t) < 0.01) break;
+      if (want.matches.length === 1 && want.zones && Math.abs(want.playhead - t) < 0.01 && Math.abs(want.zonesAt - t) < 0.01) break;
       await wait(500);
     }
     const shows = !!want && want.matches.length === 1 && want.places[0].length > 0;
@@ -241,10 +244,10 @@ async function objectivesSame(host, members, hostHas) {
       for (let i = 0; i < 60 && !same; i++) {
         await takeHostChanges(v);
         got = await objectivesShown(v);
-        same = JSON.stringify([got.matches, got.places, got.zones]) === JSON.stringify([want?.matches, want?.places, want?.zones]) && Math.abs(got.playhead - t) < 0.5;
+        same = JSON.stringify([got.matches, got.places, got.zones]) === JSON.stringify([want?.matches, want?.places, want?.zones]) && Math.abs(got.playhead - t) < 0.5 && Math.abs(got.zonesAt - want.zonesAt) < 1e-3;
         if (!same) await wait(500);
       }
-      check(`${v.label}: the same objectives, places and zone owners as the host at ${f}`, same, JSON.stringify({ host: want && [want.matches, want.zones, want.playhead], member: got && [got.matches, got.zones, got.playhead] }).slice(0, 400));
+      check(`${v.label}: the same objectives, places and zone owners as the host at ${f}`, same, JSON.stringify({ host: want && [want.matches, want.zones, want.playhead, want.zonesAt], member: got && [got.matches, got.zones, got.playhead, got.zonesAt] }).slice(0, 400));
     }
   }
   await shot(members[0], '07-member-objectives');
@@ -258,6 +261,47 @@ async function objectivesSame(host, members, hostHas) {
  * server's clock (data time less speed x server time: the same for everyone on one clock). Then the host drags
  * the timeline while paused: the members follow as it drags and end where it let go. Nobody is asked anything.
  */
+/** Each viewer's view as the host's digest says it (slices hashed, play state) and the shared layers. */
+const digestOf = (v) => S(v, () => {
+  const c = window.__heat3dSession.client;
+  const d = c.view.digest();
+  return { h: d.h, data: d.data, own: [...c.view.own], seq: window.__heat3dSession.store.getState().seq, docs: c.sync?.confirmedHashes() ?? {} };
+});
+
+/**
+ * Self-healing: after a change has settled, every member's digest is the host's (each slice, the data, the
+ * shared layers), but for the parts a member keeps to itself. Waits up to `ms` for it.
+ */
+async function digestSame(host, members, what, ms = 8000) {
+  const t0 = Date.now();
+  let diff = [];
+  for (;;) {
+    const h = await digestOf(host);
+    diff = [];
+    for (const v of members) {
+      const m = await digestOf(v);
+      const keys = Object.keys(h.h).filter((k) => !m.own.includes(k) && m.h[k] !== h.h[k]);
+      const docs = Object.keys(h.docs).filter((k) => m.docs[k] !== h.docs[k]);
+      if (keys.length || docs.length || m.data !== h.data || m.seq !== h.seq) diff.push({ who: v.label, keys, docs, data: m.data === h.data, seq: [m.seq, h.seq] });
+    }
+    if (!diff.length || Date.now() - t0 > ms) break;
+    await wait(500);
+  }
+  check(`every member's view is the host's, digest for digest (${what})`, !diff.length, JSON.stringify(diff));
+  if (diff.length) {
+    console.log(`  host digests: ${await S(host, () => window.__heat3dSession.client.view.digests)}, lines: ${await S(host, () => JSON.stringify(window.__3dheat.useStore.getState().lines))}`);
+    for (const v of members) console.log(`  ${v.label}: lines ${await S(v, () => JSON.stringify(window.__3dheat.useStore.getState().lines))}, events ${JSON.stringify(await S(v, () => window.__heat3dSession.client.view.events.slice(-12)))}`);
+  }
+}
+
+/** How often each member found itself out of step and took the host's view again, and why. */
+async function resyncCount(all) {
+  const r = [];
+  for (const v of all) r.push({ who: v.label, ...(await S(v, () => ({ resyncs: window.__heat3dSession.client.view.resyncs.map((x) => x.why), eased: window.__heat3dSession.client.view.eased, digests: window.__heat3dSession.client.view.digests }))) });
+  console.log(`resyncs: ${JSON.stringify(r)}`);
+  return r;
+}
+
 async function playbackSmooth(host, members) {
   const all = [host, ...members];
   for (const v of members) await S(v, () => {
@@ -273,41 +317,16 @@ async function playbackSmooth(host, members) {
     st.setPlaying(true);
   });
   await wait(4000);
-  const runs = await Promise.all(all.map((v) => S(v, (ms) => new Promise((done) => {
-    const c = window.__heat3dSession.client;
-    const e = c.engine;
-    const out = [];
-    const t0 = performance.now();
-    const step = () => {
-      const tl = window.__3dheat.useStore.getState().timeline;
-      out.push([performance.now(), e.live.playhead, c.clock.now(), tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0]);
-      if (performance.now() - t0 < ms) requestAnimationFrame(step);
-      else done(out);
-    };
-    requestAnimationFrame(step);
-  }), 8000)));
-  const motion = runs.map((r) => {
-    let hop = 0;
-    const frames = [];
-    const lines = [];
-    for (let i = 1; i < r.length; i++) {
-      const [p0, t0] = r[i - 1];
-      const [p1, t1, w1, rate] = r[i];
-      frames.push(p1 - p0);
-      if (!rate) continue;
-      lines.push(t1 - (rate * w1) / 1000);
-      if (Math.abs(t1 - t0) > Math.abs(rate) * 30) continue;
-      hop = Math.max(hop, (Math.abs(t1 - t0 - (rate * (p1 - p0)) / 1000) / Math.abs(rate)) * 1000);
-    }
-    frames.sort((x, y) => x - y);
-    lines.sort((x, y) => x - y);
-    const rate = r[r.length - 1]?.[3] || 1;
-    return { hopMs: Math.round(hop), p99: Math.round(frames[Math.floor(frames.length * 0.99)] ?? 0), max: Math.round(frames[frames.length - 1] ?? 0), frames: frames.length, line: ((lines[lines.length >> 1] ?? 0) / Math.abs(rate)) * 1000 };
-  });
-  console.log(`playback over the bad line: ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, ...m, line: Math.round(m.line - motion[0].line) })))}`);
-  check("playing together, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion));
-  const lines = motion.map((m) => m.line);
-  check('playing together, everyone shows the same moment (within 60 ms of the clock)', Math.max(...lines) - Math.min(...lines) <= 60, JSON.stringify(lines.map((x) => Math.round(x - lines[0]))));
+  const runs = await Promise.all(all.map((v) => S(v, sample, 8000)));
+  const motion = runs.map(motionOf);
+  const gap = apart(motion);
+  console.log(`playback over the bad line: ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, hopMs: m.hopMs, p99: m.p99, max: m.max, frames: m.frames, apartMs: gap[i] })))}`);
+  check("playing together, every clock within one frame of the host's (17 ms)", gap.every((d) => Math.abs(d) <= 17), JSON.stringify(gap));
+  await digestSame(host, members, 'playing');
+  check("playing together, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion.map(({ line, ...m }) => m)));
+  const same = gap.every((d) => Math.abs(d) <= 60);
+  check('playing together, everyone shows the same moment (within 60 ms of the clock)', same, JSON.stringify(gap));
+  if (!same || motion.some((m) => m.hopMs > 25)) for (let i = 0; i < all.length; i++) console.log(`  ${all[i].label} plays: ${JSON.stringify(playState(runs[i]))}`);
   // Paused, the host drags the timeline back and forth.
   await S(host, () => window.__3dheat.useStore.getState().setPlaying(false));
   await wait(1500);
@@ -316,8 +335,10 @@ async function playbackSmooth(host, members) {
     clearInterval(window.__dragI);
     window.__dragI = setInterval(() => window.__drag.push(window.__heat3dSession.client.engine.live.playhead), 40);
   });
-  const t0 = await S(host, () => window.__3dheat.useStore.getState().dataset.timeRange[0]);
-  const path = [60, 75, 95, 120, 150, 180, 150, 120, 90, 70, 85, 110, 133.5].map((x) => t0 + x);
+  // The path in parts of the range played (a short synthetic match or a long real one), inside it.
+  const [t0, t1] = await S(host, () => window.__3dheat.useStore.getState().dataset.timeRange);
+  const at = (f) => t0 + f * Math.min(t1 - t0, 200);
+  const path = [0.3, 0.375, 0.475, 0.6, 0.75, 0.9, 0.75, 0.6, 0.45, 0.35, 0.425, 0.55, 0.6675].map(at);
   for (const x of path) {
     await S(host, (x) => window.__3dheat.useStore.getState().seek(x), x);
     await wait(70);
@@ -328,12 +349,13 @@ async function playbackSmooth(host, members) {
     const moves = d.filter((x, i) => i && Math.abs(x - d[i - 1]) > 1e-3).length;
     const peak = Math.max(...d);
     const end = await S(v, () => window.__heat3dSession.client.engine.live.playhead);
-    const back = d.slice(d.indexOf(peak)).some((x) => x < t0 + 110);
-    check(`${v.label} follows the host's drag of the timeline as it drags (both ways), and ends where it let go`, moves >= 6 && peak > t0 + 140 && back && Math.abs(end - path[path.length - 1]) < 1e-3, JSON.stringify({ moves, peak: peak - t0, back, end: end - t0 }));
+    const back = d.slice(d.indexOf(peak)).some((x) => x < at(0.55));
+    check(`${v.label} follows the host's drag of the timeline as it drags (both ways), and ends where it let go`, moves >= 6 && peak > at(0.7) && back && Math.abs(end - path[path.length - 1]) < 1e-3, JSON.stringify({ moves, peak: peak - t0, back, end: end - t0, want: path[path.length - 1] - t0 }));
   }
   const asked = [];
   for (const v of members) asked.push(await S(v, () => { clearInterval(window.__askedI); return window.__asked; }));
   check('in full sync nobody was asked anything ("Apply too" never showed)', asked.every((x) => x === 0), JSON.stringify(asked));
+  await digestSame(host, members, 'after the drag');
   await shot(members[0], '08-member-played');
 }
 
@@ -491,7 +513,11 @@ try {
     members.push(v);
   }
   await objectivesSame(host, members, hostHas);
+  await digestSame(host, members, 'data shared and loaded');
   await playbackSmooth(host, members);
+  const rs = await resyncCount([host, ...members]);
+  // The host never; a member only where something was lost (the dropped line) or missed while it joined.
+  check('self-healing: the host never resyncs, a member at most a few times (lost on the dropped line)', rs[0].resyncs.length === 0 && rs.slice(1).every((x) => x.resyncs.length <= 3), JSON.stringify(rs));
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {
   check('the run finished', false, e instanceof Error ? e.stack : String(e));

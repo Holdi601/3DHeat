@@ -5,7 +5,7 @@ import { shaped, ViewSync, type ClockAnchor, type ViewSlice } from './viewSync';
 interface Peer {
   id: number;
   state: { tab: string; mode: string; heat: { radius: number; ramp: number[] } };
-  clock: { playing: boolean; speed: number; t: number; n: number; anchor: ClockAnchor | null; glide: number | null };
+  clock: { playing: boolean; speed: number; t: number; n: number; anchor: ClockAnchor | null; made: number; glide: number | null };
   sync: ViewSync;
   /** Each step's playhead while playing (to check it moves evenly). */
   seen: number[];
@@ -33,7 +33,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
     const p = {
       id: i,
       state: { tab: 'heat', mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
-      clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, glide: null },
+      clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, made: 0, glide: null },
       seen: [],
     } as unknown as Peer;
     const slices: ViewSlice[] = [
@@ -70,12 +70,21 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           p.clock.speed = c.speed;
         },
         clock: {
-          time: () => p.clock.glide ?? p.clock.t,
+          // As the slice's: a line played from says the time now, else the step's playhead.
+          time: () => {
+            const a = p.clock.anchor;
+            if (p.clock.glide !== null) return p.clock.glide;
+            return p.clock.playing && a && p.clock.made === p.clock.n ? a.t + ((now - a.w) / 1000) * a.rate : p.clock.t;
+          },
           seek: (t) => {
             p.clock.t = t;
             p.clock.glide = null;
           },
-          drive: (a) => (p.clock.anchor = a),
+          // As the engine's: the line holds for the seek it was made at (a seek here ends it).
+          drive: (a) => {
+            p.clock.anchor = a;
+            p.clock.made = p.clock.n;
+          },
           glide: (t) => (p.clock.glide = t),
         },
       },
@@ -88,16 +97,25 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
       send: (kind, json, to) => outbox.push({ from: i, kind, json, to: to ?? [], at: now }),
     });
     p.sync.hostId = () => hostId;
+    // Out of step: the host's whole view asked for (the client does this).
+    p.sync.onResync = (host) => p.sync.want(host);
     peers.push(p);
   }
   /** Each message for each member, due when the way there says (`net`), else now. */
   const inbound: { to: Peer; m: (typeof outbox)[number]; due: number; at: number }[] = [];
+  /** Messages lost on the way (a connection dropped and its messages with it): kind and member. */
+  const lose: { kind: string; to: number }[] = [];
   const deliver = (): void => {
     if (!outbox.length && !(inbound.length && inbound[0].due <= now)) return;
     while (outbox.length) {
       const m = outbox.shift()!;
       for (const p of peers) {
         if (p.id === m.from || (m.to.length && !m.to.includes(p.id))) continue;
+        const l = lose.findIndex((x) => x.kind === m.kind && x.to === p.id);
+        if (l >= 0) {
+          lose.splice(l, 1);
+          continue;
+        }
         // The server passes it on half way.
         const due = way(m.from, p.id);
         inbound.push({ to: p, m, due, at: net ? (m.at ?? now) + (due - (m.at ?? now)) / 2 : now });
@@ -106,7 +124,10 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
     inbound.sort((x, y) => x.due - y.due);
     while (inbound.length && inbound[0].due <= now) {
       const { to: p, m, at } = inbound.shift()!;
-      if (m.kind === 'state') p.sync.takeState(m.from, m.json, at);
+      if (m.kind === 'state') {
+        p.sync.takeState(m.from, m.json, at, false);
+        p.sync.resynced();
+      }
       else p.sync.receive(m.from, m.kind as 'change', m.json, at);
     }
     // What the ones who got something said in turn ("send me your view" answered).
@@ -121,7 +142,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           p.clock.t = p.clock.glide;
           p.clock.glide = null;
         }
-        if (p.clock.playing && p.clock.anchor) p.clock.t = p.clock.anchor.t + ((now - p.clock.anchor.w) / 1000) * p.clock.anchor.rate;
+        if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = p.clock.anchor.t + ((now - p.clock.anchor.w) / 1000) * p.clock.anchor.rate;
         else if (p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
         else if (p.clock.glide !== null) p.clock.t += (p.clock.glide - p.clock.t) * 0.5;
         if (p.clock.playing) p.seen.push(p.clock.t);
@@ -138,7 +159,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
       deliver();
     }
   };
-  return { peers, step, stepSome, deliver, outbox, at: () => now };
+  return { peers, step, stepSome, deliver, outbox, lose, at: () => now };
 }
 
 describe('view sync', () => {
@@ -321,6 +342,83 @@ describe('view sync', () => {
     }
     w.step(1500, 20);
     for (const p of [b, c]) expect(p.clock.glide ?? p.clock.t).toBeCloseTo(77, 6);
+  });
+
+  it("a member's playhead moved by its own stores (a mode's range, a load) goes back on the session's line", () => {
+    const w = world(2, 1, { delay: 80, jitter: 60 });
+    w.step(500);
+    const [a, b] = w.peers;
+    a.clock.t = 10;
+    a.clock.playing = true;
+    a.clock.speed = 8;
+    w.step(1000, 20);
+    // What came in sets off a reaction here: the playhead put back to the start, nobody's doing.
+    b.sync.hold(300);
+    b.clock.t = 0;
+    b.clock.n++;
+    w.step(400, 20);
+    expect(b.clock.made).toBe(b.clock.n);
+    expect(Math.abs(b.clock.t - a.clock.t)).toBeLessThan(1e-6);
+    w.step(3000, 20);
+    expect(Math.abs(b.clock.t - a.clock.t)).toBeLessThan(1e-6);
+    expect(a.clock.t).toBeGreaterThan(40);
+  });
+
+  it('heals itself: a member that lost a change or went its own way takes the host’s view again, and only then', () => {
+    const w = world(3, 1, { delay: 100, jitter: 50 });
+    w.step(1500, 20);
+    const [a, b, c] = w.peers;
+    // Clean: changes from everyone, playing, a few seconds of digests - nobody resyncs.
+    a.state.mode = 'lines';
+    w.step(400, 20);
+    b.state.heat = { radius: 3, ramp: [0, 1] };
+    a.clock.t = 10;
+    a.clock.playing = true;
+    a.clock.speed = 4;
+    w.step(4000, 20);
+    expect(w.peers.map((p) => p.sync.resyncs.length)).toEqual([0, 0, 0]);
+    expect(c.state.heat.radius).toBe(3);
+    // A change lost on its way to one member: found at the next digest, the whole view taken again.
+    w.lose.push({ kind: 'change', to: 3 });
+    a.state.mode = 'teams';
+    w.step(2500, 20);
+    expect(c.state.mode).toBe('teams');
+    expect(c.sync.resyncs.map((r) => r.why)).toEqual(['behind mode']);
+    // A member's settings moved by something that is not a change (no version): the same.
+    c.state.heat = { radius: 9, ramp: [0, 1] };
+    (c.sync as unknown as { last: Map<string, unknown> }).last.delete('heat');
+    c.sync.hold(50);
+    w.step(4000, 20);
+    expect(c.state.heat.radius).toBe(3);
+    expect(c.sync.resyncs.length).toBe(2);
+    // Its clock a little off the host's line: eased back, no resync; far off: the whole view again.
+    c.clock.anchor = { ...c.clock.anchor!, t: c.clock.anchor!.t + 0.2 };
+    w.step(3000, 20);
+    expect(c.sync.eased, c.sync.events.slice(-12).join(" | ")).toBeGreaterThan(0);
+    expect(c.sync.resyncs.length).toBe(2);
+    expect(Math.abs(c.clock.t - a.clock.t)).toBeLessThan(1e-6);
+    // The host's seek lost on its way: the playhead far off the host's (a resync, not a race to catch up).
+    w.lose.push({ kind: 'change', to: 3 });
+    a.clock.t = 100;
+    a.clock.n++;
+    w.step(4000, 20);
+    expect(c.sync.resyncs.map((r) => r.why)).toEqual(['behind mode', 'differs heat', 'behind play']);
+    expect(Math.abs(c.clock.t - a.clock.t)).toBeLessThan(1e-6);
+    // The host and the other member never asked.
+    expect([a.sync.resyncs.length, b.sync.resyncs.length]).toEqual([0, 0]);
+  });
+
+  it('a difference a resync does not mend is left as it is after one try (no loop)', () => {
+    const w = world(2, 1, { delay: 60, jitter: 20 });
+    w.step(1000, 20);
+    const [a, b] = w.peers;
+    // This member cannot take that mode (its data has none): what comes in does not stick.
+    const mode = b.sync['env'].slices().find((x) => x.key === 'mode')!;
+    mode.apply = (v) => v === 'heat' && (b.state.mode = 'heat');
+    a.state.mode = 'special';
+    w.step(8000, 20);
+    expect(b.sync.resyncs.length).toBe(1);
+    expect(b.sync.events.some((e) => e.endsWith('stays different mode'))).toBe(true);
   });
 
   it('a part kept to itself is not played from the session’s clock, and sync off plays by itself', () => {

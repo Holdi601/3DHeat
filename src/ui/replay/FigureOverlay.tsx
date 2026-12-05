@@ -1,3 +1,4 @@
+import { playbackDriver } from '../../state/playbackDriver';
 import { useEffect, useMemo } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
@@ -60,7 +61,8 @@ export function useFigureOverlay(): void {
     if (next === dataset) return;
     if (!isOverlay(dataset)) original = { d: base, filters: s.filters };
     useStore.setState({ dataset: next, filters: next === base && original ? original.filters : [], team: { ...s.team, session: next === base ? s.team.session : -1 } });
-    if (next !== base) s.seek(next.timeRange[0]);
+    // From the start; in a session playing from its shared clock the clock says where (no hop to the start and back).
+    if (next !== base && !(playbackDriver.session && s.timeline.playing)) s.seek(next.timeRange[0]);
   }, [tab, mode, dataset, overlay]);
 }
 

@@ -84,6 +84,30 @@ export interface ViewEnv {
   /** The server's clock, milliseconds since 1970. */
   serverNow(): number;
   send(kind: 'change' | 'state' | 'ask' | 'want' | 'clock' | 'release', json: string, to?: number[]): void;
+  /** What data is loaded, said with the digest: a view is only compared on the same data (none: not compared by it). */
+  dataKey?(): string;
+}
+
+/** What the host's digest said, for the slices, its clocks and the rest the viewer checks (`ViewSync.onDigest`). */
+export interface Digest {
+  ver: Record<string, Ver>;
+  /** Each slice's value, hashed (a clock's play state, not its time). */
+  h: Record<string, string>;
+  /** Each clock: its play state and its time `t` at the server's time `w`. */
+  c: Record<string, ClockValue>;
+  data: string;
+  /** Anything else the host put in (`digestExtra`): the shared layers' sequence and hashes. */
+  x: Record<string, unknown>;
+}
+
+/** A short hash of a string (FNV-1a, 32 bits, hex): equal views hash equal; it only has to tell a difference. */
+export function hashText(t: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
 }
 
 /** Changes from someone, waiting for this viewer's answer. */
@@ -150,6 +174,14 @@ const CATCH_UP_MAX = 3;
 const OWN_THROUGH_HOLD = new Set(['tab']);
 /** Views kept to go back to. */
 const HISTORY = 20;
+/** The host says what its view is (a digest) this often, ms: each member checks its own against it. */
+const DIGEST_MS = 1000;
+/** After asking for the whole view again: no new ask until it came, or this long, ms. */
+const RESYNC_WAIT_MS = 3000;
+/** A playing clock this far from the host's (ms of the server's clock) is put back on the host's line, eased. */
+const CLOCK_TOL_MS = 16;
+/** Past this (ms of the server's clock) easing would be seen racing: the whole view is taken again. */
+const CLOCK_EASE_MAX_MS = 1500;
 
 export class ViewSync {
   /** Keeps this viewer's view in sync with everyone's (sends its changes, takes theirs). */
@@ -170,6 +202,23 @@ export class ViewSync {
   hostId: () => number | null = () => null;
   /** Said with a whole view (the data's name, for whoever looks through this viewer's eyes). */
   stateExtra: () => Record<string, unknown> = () => ({});
+  /** Said with the host's digest besides the view (the shared layers' state). */
+  digestExtra: () => Record<string, unknown> = () => ({});
+  /** The host's digest came (after this viewer compared its view): the rest is checked by the caller. */
+  onDigest: (d: Digest, from: number) => void = () => {};
+  /** This viewer's view differs from the host's: the caller asks the host for the whole of it (`want`), and puts it in with `takeState`. */
+  onResync: (host: number, why: string) => void = () => {};
+  /** Every time this viewer found itself out of step and took the host's view again (for the probe and the console). */
+  readonly resyncs: { at: number; why: string }[] = [];
+  /** Clocks put back on the host's line, eased (small drift, not a resync). */
+  eased = 0;
+  /** Digests sent (the host) and checked (a member). */
+  digests = 0;
+  private lastDigest = -Infinity;
+  private resyncAt = -Infinity;
+  /** What a resync was for (slice, the host's version and hash): the same again after it is not asked for again. */
+  private tried = new Map<string, string>();
+  private stuck = new Set<string>();
 
   private last = new Map<string, { deps: readonly unknown[]; json: string }>();
   private ver = new Map<string, Ver>();
@@ -247,6 +296,9 @@ export class ViewSync {
       const mine = (!this.enabled || this.own.has(s.key)) && !this.watchers.size;
       if (changed && (quiet || mine)) this.note(`kept ${s.key}${quiet ? ' (quiet)' : ' (out of sync)'}`);
       if (s.clock && changed && !quiet && mine) this.drive(s, null);
+      // A clock moved by what came in or by the stores' own reactions (a mode's range, a load putting the
+      // playhead back): not a person's doing, so the session's line still holds, taken up again from here.
+      if (s.clock && changed && quiet && !mine) this.redrive(s);
       if (!changed || quiet || mine) continue;
       this.ver.set(s.key, [++this.lamport, this.env.me()]);
       this.dirty.add(s.key);
@@ -283,6 +335,163 @@ export class ViewSync {
       this.out('change', this.payload(keys));
     }
     this.beats(now);
+    this.sendDigest(now, held);
+  }
+
+  /** The digest of this viewer's view: each slice's version and hash, each clock's line. */
+  digest(): Digest {
+    const ver: Record<string, Ver> = {};
+    const h: Record<string, string> = {};
+    const c: Record<string, ClockValue> = {};
+    for (const s of this.env.slices()) {
+      const v = this.ver.get(s.key);
+      if (v) ver[s.key] = v;
+      const cap = s.capture() ?? null;
+      if (s.clock) {
+        const p = (cap ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
+        const value: ClockValue = { playing: !!p.playing, speed: p.speed ?? 1, reverse: !!p.reverse, t: s.clock.time(), w: this.env.serverNow() };
+        c[s.key] = value;
+        h[s.key] = hashText(JSON.stringify([value.playing, value.speed, value.reverse]));
+      } else h[s.key] = hashText(JSON.stringify(cap));
+    }
+    return { ver, h, c, data: this.env.dataKey?.() ?? '', x: {} };
+  }
+
+  /** The host: its digest, every `DIGEST_MS`, when nothing of its own waits to go out (then it would say a view not sent yet). */
+  private sendDigest(now: number, held: boolean): void {
+    if (!this.enabled || this.peek !== null || this.hostId() !== this.env.me()) return;
+    if (held || this.dirty.size || now - this.lastDigest < DIGEST_MS) return;
+    this.lastDigest = now;
+    const d = this.digest();
+    this.digests++;
+    this.env.send('clock', JSON.stringify({ dg: 1, l: this.lamport, ver: d.ver, h: d.h, c: d.c, data: d.data, x: this.digestExtra() }));
+  }
+
+  /** The host's digest in: this viewer's view checked against it, slice by slice and clock by clock. */
+  private takeDigest(from: number, msg: Record<string, unknown>, at: number): void {
+    if (from !== this.hostId() || from === this.env.me()) return;
+    const ver: Record<string, Ver> = {};
+    const h: Record<string, string> = {};
+    const c: Record<string, ClockValue> = {};
+    const rec = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+    for (const [k, v] of Object.entries(rec(msg.ver))) {
+      const r = readVer(v);
+      if (r) ver[k] = r;
+    }
+    for (const [k, v] of Object.entries(rec(msg.h))) if (typeof v === 'string' && v.length <= 16) h[k] = v;
+    for (const [k, v] of Object.entries(rec(msg.c))) {
+      const r = readClock(v);
+      if (r) c[k] = r;
+    }
+    const d: Digest = { ver, h, c, data: typeof msg.data === 'string' ? msg.data : '', x: rec(msg.x) };
+    this.onDigest(d, from);
+    if (!this.enabled || this.peek !== null) return;
+    const now = this.env.now();
+    // Data still coming, settling or asked for again already: compared next time.
+    if (now < this.quietUntil || now - this.resyncAt < RESYNC_WAIT_MS) return;
+    if (this.env.dataKey && d.data !== this.env.dataKey()) return;
+    this.digests++;
+    const mine = this.digest();
+    const why: string[] = [];
+    for (const s of this.env.slices()) {
+      const k = s.key;
+      if (this.own.has(k) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
+      // [0, 0]: a whole view taken from someone who never changed it either - no version.
+      const real = (v: Ver | undefined) => (v && v[0] > 0 ? v : undefined);
+      const theirs = real(d.ver[k]);
+      const have = real(this.ver.get(k));
+      // A change of this viewer's own on its way (newer than the host has): not a difference yet.
+      if (newer(have, theirs)) continue;
+      const mark = `${theirs?.join('.') ?? '-'}:${d.h[k]}`;
+      const behind = !!theirs && newer(theirs, have);
+      if (!behind && mine.h[k] === d.h[k]) {
+        this.tried.delete(k);
+        continue;
+      }
+      if (this.stuck.has(`${k}=${mark}`)) continue;
+      // Asked for once already for this very version and it did not come out the same here (other data, a part
+      // that cannot be set): left as it is, said once - asking again would loop.
+      if (this.tried.get(k) === mark) {
+        this.stuck.add(`${k}=${mark}`);
+        this.note(`stays different ${k}`);
+        continue;
+      }
+      this.tried.set(k, mark);
+      why.push(`${behind ? 'behind' : 'differs'} ${k}`);
+    }
+    // The clocks: on the host's line within a frame; a little off is eased back, far off (or another play state) taken anew.
+    for (const s of this.env.slices()) {
+      const k = s.key;
+      const hc = d.c[k];
+      if (!s.clock || !hc || this.own.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
+      if (why.some((w) => w.endsWith(` ${k}`))) continue;
+      const v = mine.c[k];
+      if (!v) continue;
+      // The same play state of the same version off again after a resync: it stays as it is (said once).
+      const mark = `${d.ver[k]?.join('.') ?? '-'}:${hc.playing}:${hc.speed}:${hc.reverse}${hc.playing ? '' : `:${hc.t}`}`;
+      const off = (r: string) => {
+        if (this.stuck.has(`${k}=${mark}`)) return;
+        if (this.tried.get(`${k}@`) === mark) {
+          this.stuck.add(`${k}=${mark}`);
+          this.note(`stays different ${k}`);
+          return;
+        }
+        this.tried.set(`${k}@`, mark);
+        why.push(r);
+      };
+      if (v.playing !== hc.playing || v.speed !== hc.speed || v.reverse !== hc.reverse) {
+        off(`clock ${k}`);
+        continue;
+      }
+      const want = this.timeNow(hc, at);
+      const gapMs = (Math.abs(s.clock.time() - want) / Math.max(1e-3, Math.abs(hc.playing ? hc.speed : 1))) * 1000;
+      if (!hc.playing) {
+        if (Math.abs(s.clock.time() - want) > 1e-3) off(`time ${k}`);
+        else this.tried.delete(`${k}@`);
+        continue;
+      }
+      // A clock that plays by itself (no line to play from: the race's, the board's) is made up a little at a
+      // time, as its beats do.
+      if (!s.clock.drive) {
+        const drift = want - s.clock.time();
+        const kk = Math.max(1, Math.abs(hc.speed));
+        if (Math.abs(drift) <= DRIFT * kk) this.tried.delete(`${k}@`);
+        else if (s.clock.nudge && Math.abs(drift) <= CATCH_UP_MAX * kk) {
+          this.eased++;
+          s.clock.nudge(drift);
+        } else off(`time ${k} ${gapMs.toFixed(0)} ms`);
+        continue;
+      }
+      if (gapMs <= CLOCK_TOL_MS) {
+        this.tried.delete(`${k}@`);
+        continue;
+      }
+      if (gapMs <= CLOCK_EASE_MAX_MS) {
+        this.eased++;
+        this.note(`eased ${k} ${gapMs.toFixed(0)} ms`);
+        this.drive(s, this.lineOf(hc, at));
+        this.rebase([k]);
+        continue;
+      }
+      off(`time ${k} ${gapMs.toFixed(0)} ms`);
+    }
+    if (!why.length) return;
+    this.resyncAt = now;
+    const reason = why.join(', ');
+    this.logResync(reason);
+    this.onResync(from, reason);
+  }
+
+  /** A resync, counted and said (the shared layers' too: the caller takes those up again). */
+  logResync(why: string): void {
+    this.resyncs.push({ at: Math.round(this.env.now()), why });
+    if (this.resyncs.length > 200) this.resyncs.shift();
+    this.note(`resync: ${why}`);
+  }
+
+  /** The whole view asked for again came: in, as it is, nothing kept to go back to. */
+  resynced(): void {
+    this.resyncAt = this.env.now();
   }
 
   /** Whether a clock's time went where its play state does not take it (a seek); its reading kept. */
@@ -331,6 +540,14 @@ export class ViewSync {
     if (a) this.anchors.set(s.key, a);
     else if (!this.anchors.delete(s.key)) return;
     s.clock.drive(a, () => this.env.serverNow());
+  }
+
+  /** The line clock `s` plays from, held again after a change here that was not a person's (it plays on). */
+  private redrive(s: ViewSlice): void {
+    const a = this.anchors.get(s.key);
+    if (!a || !(s.capture() as { playing?: boolean } | null)?.playing) return;
+    this.note(`line ${s.key} held`);
+    this.drive(s, a);
   }
 
   /** This viewer's own clock as the line from now on: its time now, at the server's time now. */
@@ -391,7 +608,8 @@ export class ViewSync {
         this.change(from, msg, at);
         return null;
       case 'clock':
-        this.clockBeat(from, msg, at);
+        if (msg.dg === 1) this.takeDigest(from, msg, at);
+        else this.clockBeat(from, msg, at);
         return null;
       case 'state':
       case 'ask':
@@ -470,6 +688,8 @@ export class ViewSync {
       if (!cur || cur.rate !== line.rate || off > (REANCHOR_MS / 1000) * Math.max(1e-3, Math.abs(line.rate))) {
         this.note(`line ${key} ${Number.isFinite(off) ? off.toFixed(3) : 'new'}`);
         this.drive(s, line);
+        // Its time moved with the line: not a seek of this viewer's.
+        this.rebase([key]);
       }
       return;
     }

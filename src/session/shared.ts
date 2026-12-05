@@ -21,6 +21,7 @@
  * registry.
  */
 
+import { hashText } from './viewSync';
 import { applyDocOps, diffDocs, type DocOp } from '../tactics/ops';
 import { applySplice, readSplice, spliceOf, textHash } from './textMerge';
 import { registerSharedDoc as registerInApp, sharedDoc as appDoc, sharedDocs as appDocs, type SharedDoc as AppSharedDoc } from '../state/sharedDocs';
@@ -387,6 +388,13 @@ export class SharedSync {
   /** The batches not yet numbered, to send again after a reconnect (the host applies each once). */
   unconfirmed(): OutBatch[] {
     return [...this.byKey.values()].flatMap((s) => s.pending);
+  }
+
+  /** Each document as the server numbered it so far, hashed: the same for everyone at the same sequence number. */
+  confirmedHashes(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, s] of this.byKey) if (s.doc) out[k] = hashText(JSON.stringify(s.confirmed));
+    return out;
   }
 
   pendingCount(): number {
