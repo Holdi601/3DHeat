@@ -33,16 +33,17 @@ import {
   type Pose as PoseMsg,
   type ServerMsg,
 } from './proto/heat3d/session/v1/session_pb';
-import { capturePose, pointerTarget, poseMoved, presence, presenceClock } from './presence';
+import { capturePose, pointerTarget, poseMoved, presence, presenceClock, setPresenceClock } from './presence';
 import { browserKey, useMarks } from './marks';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
 import { readDocState, SharedSync, type DocState, type OutBatch } from './shared';
 import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type SessionRole, type SessionState } from './store';
+import { ServerClock } from './serverClock';
 import { ViewSync } from './viewSync';
 import { boardLiveTick, receiveBoardLive } from './boardLive';
 import { markLiveTick, receiveMarkLive } from './markLive';
-import { appSlices } from './viewSlices';
+import { appSlices, SLICE_WORDS } from './viewSlices';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
 
@@ -198,9 +199,8 @@ class SessionClient {
   private retries = 0;
   private leaving = false;
   sync: SharedSync | null = null;
-  /** The server's clock less this browser's, ms (from the pongs: the one with the shortest round trip). */
-  private clockOffset = 0;
-  private bestRtt = Infinity;
+  /** The server's clock as this viewer reads it: smooth, never going back (the session's one playback clock reads it). */
+  readonly clock = new ServerClock();
   /** Asks the host for the session's view once the roster says who the host is (joining, sync turned on, data loaded). */
   private wantState = false;
   /** Whose whole view is awaited (joining, sync turned on): taken when it comes. */
@@ -214,7 +214,7 @@ class SessionClient {
     slices: () => this.slices(),
     me: () => useSessionStore.getState().me ?? 0,
     now: () => performance.now(),
-    serverNow: () => Date.now() + this.clockOffset,
+    serverNow: () => this.clock.now(),
     send: (kind, json, to) => {
       this.send({ case: 'view', value: { kind: VIEW_NUM[kind], json, to: to ?? [] } });
     },
@@ -226,6 +226,7 @@ class SessionClient {
   }
 
   constructor() {
+    setPresenceClock(() => this.clock.now());
     this.view.stateExtra = () => ({ data: useStore.getState().dataset?.name ?? '' });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
     this.view.onChange = (w) => {
@@ -274,13 +275,13 @@ class SessionClient {
       peek: null,
     });
     this.view.enabled = st.sync.on;
-    this.view.askHost = st.sync.askHost;
+    this.ownParts(st.sync);
     this.view.peek = null;
     this.view.pending = null;
     this.view.watchers.clear();
     this.wantState = st.sync.on;
     this.awaiting = null;
-    this.bestRtt = Infinity;
+    this.clock.reset();
     this.sync = new SharedSync(
       (b) => this.enqueue(b),
       (n) => useSessionStore.getState().patch({ notice: n ? 'tooBig' : null }),
@@ -289,7 +290,7 @@ class SessionClient {
     void identity();
     this.open();
     this.timers.push(window.setInterval(() => this.tick(), 100));
-    this.timers.push(window.setInterval(() => this.ping(), 15_000));
+    this.timers.push(window.setInterval(() => this.ping(), 5_000));
   }
 
   /** Leaves the session; a member's own layers come back (the host's stay as the session left them). */
@@ -475,6 +476,8 @@ class SessionClient {
           mode: useStore.getState().mode.slice(0, 24),
           // What of the host's room this viewer lacks (room.ts): the host is asked to share it.
           lacks: myLacks(),
+          // When this was taken, by the server's clock: the others show it moving from these times.
+          sentAt: this.clock.now(),
         },
       });
     }
@@ -492,7 +495,9 @@ class SessionClient {
         // A member's place, for this tab after a reload (the host comes back by its token).
         keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume });
         st.patch({ state: 'joined', me: w.you, role, error: null, seq: Number(w.seq) });
+        // A few pings at once: the playback clock everyone shares reads the server's clock from their answers.
         this.ping();
+        for (const ms of [300, 700, 1200, 2000, 3500]) window.setTimeout(() => this.ping(), ms);
         // The host of `3dheat serve`: its server keeps the usage statistics for the host's browser (by its token).
         if (role === 'host') void import('../usage/recorder').then((u) => u.probeLocal()).catch(() => undefined);
         // The batches not yet numbered go again (the server applies each once).
@@ -571,6 +576,7 @@ class SessionClient {
             tab: it.presence.tab,
             mode: it.presence.mode,
             at: now,
+            sentAt: Number.isFinite(it.presence.sentAt) && it.presence.sentAt > 0 ? it.presence.sentAt : 0,
           });
           noteLacks(it.member, it.presence.lacks);
         }
@@ -639,7 +645,7 @@ class SessionClient {
         const at = Number(v.at);
         if (kind === 'state') {
           if (st.peek === v.from) {
-            this.view.takeState(v.from, v.json, at, false);
+            this.view.takeState(v.from, v.json, at, false, true);
             try {
               const d = (JSON.parse(v.json) as { data?: unknown }).data;
               st.patch({ peekData: typeof d === 'string' ? d.slice(0, 200) : '' });
@@ -735,12 +741,7 @@ class SessionClient {
         st.patch({ notice: b.value.kind === NoticeKind.LOGIN_FLOOD ? 'loginFlood' : b.value.kind === NoticeKind.STATE_REPLACED ? 'stateReplaced' : b.value.kind === NoticeKind.YOU_CHANGED ? 'youChanged' : null });
         break;
       case 'pong': {
-        const rtt = performance.now() - b.value.t;
-        const server = Number(b.value.serverMs);
-        if (server > 0 && rtt >= 0 && rtt < 10_000 && rtt <= this.bestRtt * 1.5 + 5) {
-          this.bestRtt = Math.min(this.bestRtt, rtt);
-          this.clockOffset = server + rtt / 2 - Date.now();
-        }
+        this.clock.sample(Number(b.value.serverMs), b.value.t, performance.now());
         break;
       }
     }
@@ -797,21 +798,32 @@ class SessionClient {
   // ------------------------------------------------------------ view sync
 
   /** Keeps this viewer's view in sync with everyone's, or not; turned on, it takes the session's view. */
-  setSync(p: { on?: boolean; askHost?: boolean; camera?: boolean }): void {
+  setSync(p: { on?: boolean; own?: string[]; ask?: boolean; camera?: boolean }): void {
     const st = useSessionStore.getState();
-    const sync = { ...st.sync, ...p };
+    const sync = { ...st.sync, ...('on' in p ? { on: p.on! } : {}), ...('own' in p ? { own: [...new Set(p.own)] } : {}), ...('ask' in p ? { ask: p.ask! } : {}), ...('camera' in p ? { camera: p.camera! } : {}) };
+    // A part back in sync takes the session's view of it.
+    const back = st.sync.own.some((w) => !sync.own.includes(w));
     st.patch({ sync });
     if ((!sync.on || !sync.camera) && st.followSource === 'sync') st.patch({ followPeer: null, followSource: null });
     this.view.enabled = sync.on;
-    this.view.askHost = sync.askHost;
+    this.ownParts(sync);
     if (p.on === false && this.view.pending) this.view.answer(false);
-    if (p.on === true && st.state === 'joined' && st.role !== 'host') this.wantState = true;
+    if ((p.on === true || (back && sync.on)) && st.state === 'joined' && st.role !== 'host') this.wantState = true;
   }
 
-  /** The host's waiting changes: 'take', 'ignore', or 'never' (ignore, and stop keeping in sync). */
+  /** The parts kept to this viewer (words) as slice keys, and whether others' changes to them are asked about. */
+  private ownParts(sync: { own: string[]; ask: boolean }): void {
+    this.view.own.clear();
+    for (const [key, word] of Object.entries(SLICE_WORDS)) if (sync.own.includes(word)) this.view.own.add(key);
+    this.view.askOwn = sync.ask;
+    // Nothing kept any more, or no questions: nothing waits for an answer.
+    if (this.view.pending && (!sync.ask || !Object.keys(this.view.pending.slices).some((k) => this.view.own.has(k)))) this.view.answer(false);
+  }
+
+  /** The waiting changes to parts kept to itself: 'take', 'ignore', or 'never' (ignore, and do not ask again). */
   answerSync(a: 'take' | 'ignore' | 'never'): void {
     this.view.answer(a === 'take');
-    if (a === 'never') this.setSync({ on: false });
+    if (a === 'never') this.setSync({ ask: false });
   }
 
   /** "Switch to my view" for the members named (everyone when none are). */
@@ -826,7 +838,7 @@ class SessionClient {
     st.patch({ syncAsks: st.syncAsks.filter((x) => x.id !== id) });
     if (a && take) {
       if (st.peek !== null) this.endPeek();
-      this.view.takeState(a.from, a.json, a.at);
+      this.view.takeState(a.from, a.json, a.at, true, true);
     }
   }
 

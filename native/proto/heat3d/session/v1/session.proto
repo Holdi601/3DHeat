@@ -113,6 +113,10 @@ message Presence {
   // What of the host's room (its map, catalogues, packs: the ids of the
   // host's "host-room" document) this member does not have, comma-separated.
   string lacks = 6;
+  // When the sender took this, by its reading of the server's clock (ms since
+  // 1970); 0 from older senders. The others show a moving camera or pointer
+  // from these times, not from when it reached them (the way adds jitter).
+  double sent_at = 7;
 }
 
 enum OpKind {

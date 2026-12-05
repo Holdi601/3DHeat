@@ -255,6 +255,7 @@ fn build(b: &Body) -> Option<client_msg::Body> {
             tab: tab.clone(),
             mode: mode.clone(),
             lacks: lacks.clone(),
+            sent_at: 0.0,
         }),
         Body::Batch { doc, id, ops, at } => client_msg::Body::Batch(Batch {
             doc: doc.clone(),

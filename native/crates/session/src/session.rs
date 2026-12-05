@@ -980,6 +980,7 @@ impl Session {
             || !short_id(&p.tab)
             || !short_id(&p.mode)
             || !lacks_ok(&p.lacks)
+            || !(p.sent_at.is_finite() && p.sent_at >= 0.0)
         {
             return vec![ack(conn, 0, proto::Err::Invalid, 0)];
         }

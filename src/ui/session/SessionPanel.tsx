@@ -433,7 +433,10 @@ function WaitingRoom() {
   );
 }
 
-/** View sync: keep the view in sync with everyone, take the host's changes only when asked, go back, ask others. */
+/** The parts of the view a member may keep to itself, in the order the panel lists them (`SLICE_WORDS` words). */
+const SYNC_PARTS = ['play', 'tab', 'mode', 'heat', 'figures', 'lines', 'timeline', 'filters', 'layers', 'replay', 'follow', 'match', 'slice', 'cut', 'race', 'vehicle', 'board', 'insight', 'caster'];
+
+/** View sync: everything in sync with everyone by default, parts kept to oneself, go back, ask others. */
 function SyncSection() {
   const sync = useSessionStore((s) => s.sync);
   const back = useSessionStore((s) => s.syncBack);
@@ -449,16 +452,32 @@ function SyncSection() {
       </label>
       <p className="session-hint">{t(sync.on ? 'session.sync.onHint' : 'session.sync.offHint')}</p>
       {role !== 'host' && sync.on && (
-        <>
-          <label className="session-check">
-            <input type="checkbox" checked={sync.camera} onChange={(e) => session.setSync({ camera: e.target.checked })} />
-            {t('session.sync.camera')}
-          </label>
-          <label className="session-check">
-            <input type="checkbox" checked={sync.askHost} onChange={(e) => session.setSync({ askHost: e.target.checked })} />
-            {t('session.sync.askHost')}
-          </label>
-        </>
+        <label className="session-check">
+          <input type="checkbox" checked={sync.camera} onChange={(e) => session.setSync({ camera: e.target.checked })} />
+          {t('session.sync.camera')}
+        </label>
+      )}
+      {sync.on && (
+        <details className="session-sync-parts" open={sync.own.length > 0}>
+          <summary>{t('session.sync.parts')}</summary>
+          {SYNC_PARTS.map((w) => (
+            <label key={w} className="session-check">
+              <input
+                type="checkbox"
+                data-part={w}
+                checked={!sync.own.includes(w)}
+                onChange={(e) => session.setSync({ own: e.target.checked ? sync.own.filter((x) => x !== w) : [...sync.own, w] })}
+              />
+              {t(`session.sync.what.${w}`)}
+            </label>
+          ))}
+          {sync.own.length > 0 && (
+            <label className="session-check">
+              <input type="checkbox" checked={sync.ask} onChange={(e) => session.setSync({ ask: e.target.checked })} />
+              {t('session.sync.askOwn')}
+            </label>
+          )}
+        </details>
       )}
       <div className="session-actions">
         <button type="button" className="small" disabled={!back} onClick={() => session.syncBack()}>

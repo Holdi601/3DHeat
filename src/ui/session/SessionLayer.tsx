@@ -520,6 +520,7 @@ function LookCard({ r, engine }: { r: LookRequest; engine: Engine }) {
 }
 
 const nameOf = (id: number) => useSessionStore.getState().members.find((m) => m.id === id)?.name ?? '?';
+const isHost = (id: number) => useSessionStore.getState().members.find((m) => m.id === id)?.role === 'host';
 
 /** What changed, in words: "the heat settings and the filters". */
 function whatChanged(keys: string[]): string {
@@ -550,14 +551,14 @@ function FollowAskCard() {
   );
 }
 
-/** The host changed the view: take it too, not this time, or never. */
+/** Someone changed a part this viewer keeps to itself: take it too, not this time, or never ask again. */
 function SyncPendingCard() {
   const p = useSessionStore((s) => s.syncPending);
   if (!p) return null;
   return (
     <div className="session-look session-sync-card" role="alert">
       <div className="session-look-who" style={{ color: memberColor(p.from) }}>
-        {t('session.sync.hostChanged', { name: nameOf(p.from), what: whatChanged(p.keys) })}
+        {t(isHost(p.from) ? 'session.sync.hostChanged' : 'session.sync.changed', { name: nameOf(p.from), what: whatChanged(p.keys) })}
       </div>
       <div className="session-actions">
         <button type="button" className="primary small" onClick={() => session.answerSync('take')}>
@@ -709,7 +710,8 @@ function FollowDriver({ engine }: { engine: Engine }) {
       engine.setCameraPose({ x: c.x + (q.x - c.x) * k, y: c.y + (q.y - c.y) * k, z: c.z + (q.z - c.z) * k }, null);
     } else applyPose(engine, pose, k);
     lastSet.current = engine.cameraPose().forward;
-  }, leader !== null);
+    // Before the engine's frame: the frame, and everything drawn over it after, from where this put the camera.
+  }, leader !== null, 'before');
   if (leader === null || peek !== null) return null;
   const stop = () => session.followMember(null);
   return (

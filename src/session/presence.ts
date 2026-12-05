@@ -20,6 +20,8 @@ export interface PeerPresence {
   mode: string;
   /** When it arrived, `performance.now()`. */
   at: number;
+  /** When the sender took it, by the server's clock (ms); 0 from an older sender. */
+  sentAt?: number;
 }
 
 /** Presence by member id. */
@@ -49,6 +51,137 @@ interface Shown {
 }
 const shown = new Map<number, Shown>();
 
+/** The server's clock as this viewer reads it (the client sets it): timed frames are placed on it. */
+let serverNow: () => number = () => Date.now();
+export function setPresenceClock(fn: () => number): void {
+  serverNow = fn;
+}
+
+/** Timed frames kept a peer, for showing their camera a little in the past, between two of them. */
+const TIMED_KEEP = 24;
+/**
+ * Shown this far in the past, ms: nearly now. Frames say when they were taken, so the motion between and past
+ * them is known at the pace it had (not the pace the way delivered it): carried on past the newest along it,
+ * what is shown stays where the peer is now - two members following the same unit stay together on screen.
+ */
+const TIMED_LAG_MS = 40;
+/** Never shown further in the past than this, ms. */
+const TIMED_MAX_MS = 700;
+/** Carried on past the newest frame along its motion for at most this long, ms (a frame held up or sent again on the way). */
+const TIMED_AHEAD_MS = 450;
+/** What is shown follows the timed frames critically damped (no overshoot), this smooth, seconds. */
+const DAMP_S = 0.1;
+
+interface Timed {
+  frames: { t: number; pos: V3; fwd: V3 }[];
+  lastSent: number;
+}
+const timed = new Map<number, Timed>();
+
+const lerp3 = (a: V3, b: V3, u: number): V3 => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u });
+const dist3 = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const norm3 = (a: V3): V3 => {
+  const n = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / n, y: a.y / n, z: a.z / n };
+};
+
+/**
+ * A peer's camera from its timed frames, at (nearly) the server's now: between two frames when they are
+ * here, else carried on along the newest two (their times are the sender's, so the speed is the one it had,
+ * however unevenly they arrived). A jump (a cut, "look here") is taken where it happened.
+ */
+function timedPose(id: number, p: PeerPresence, server: number): Pose | null {
+  const sent = p.sentAt ?? 0;
+  if (!(sent > 0)) {
+    timed.delete(id);
+    return null;
+  }
+  let s = timed.get(id);
+  if (!s) {
+    s = { frames: [], lastSent: 0 };
+    timed.set(id, s);
+  }
+  if (sent !== s.lastSent) {
+    if (sent < s.lastSent) s.frames = [];
+    s.lastSent = sent;
+    s.frames.push({ t: sent, pos: { ...p.pose.position }, fwd: { ...p.pose.forward } });
+    if (s.frames.length > TIMED_KEEP) s.frames.shift();
+  }
+  const at = server - TIMED_LAG_MS;
+  const f = s.frames;
+  const cut = Math.max(50, Math.hypot(p.pose.position.x, p.pose.position.y, p.pose.position.z) * 0.05);
+  let pos: V3;
+  let fwd: V3;
+  if (f.length === 1 || at <= f[0].t) {
+    pos = f[0].pos;
+    fwd = f[0].fwd;
+  } else if (at >= f[f.length - 1].t) {
+    const b = f[f.length - 1];
+    const a = f[f.length - 2];
+    const ahead = Math.min(TIMED_AHEAD_MS, at - b.t);
+    const gap = b.t - a.t;
+    const u = gap > 0 && dist3(a.pos, b.pos) < cut ? ahead / gap : 0;
+    pos = lerp3(b.pos, { x: 2 * b.pos.x - a.pos.x, y: 2 * b.pos.y - a.pos.y, z: 2 * b.pos.z - a.pos.z }, Math.min(5, u));
+    fwd = b.fwd;
+  } else {
+    let i = f.length - 1;
+    while (i > 0 && f[i - 1].t > at) i--;
+    const a = f[i - 1];
+    const b = f[i];
+    // After a still moment (no frames sent for a while), the move starts a frame before the first new frame.
+    const from = b.t - a.t > 250 ? b.t - 100 : a.t;
+    const u = b.t > from ? Math.max(0, (at - from) / (b.t - from)) : 1;
+    if (dist3(a.pos, b.pos) >= cut) {
+      pos = u < 1 ? a.pos : b.pos;
+      fwd = u < 1 ? a.fwd : b.fwd;
+    } else {
+      pos = lerp3(a.pos, b.pos, u);
+      fwd = norm3(lerp3(a.fwd, b.fwd, u));
+    }
+  }
+  return { ...p.pose, position: pos, forward: fwd };
+}
+
+/** What is shown of a peer's timed camera: position and look, and how fast each moves. */
+const damped = new Map<number, { pos: V3; vel: V3; fwd: V3; fvel: V3; t: number }>();
+
+/** One step of a critically damped follow of `target` (Unity's SmoothDamp): smooth in speed, never past it. */
+function damp(cur: V3, vel: V3, target: V3, dt: number): [V3, V3] {
+  const omega = 2 / DAMP_S;
+  const x = omega * dt;
+  const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const one = (c: number, v: number, t: number): [number, number] => {
+    const change = c - t;
+    const temp = (v + omega * change) * dt;
+    return [t + (change + temp) * e, (v - omega * temp) * e];
+  };
+  const [px, vx] = one(cur.x, vel.x, target.x);
+  const [py, vy] = one(cur.y, vel.y, target.y);
+  const [pz, vz] = one(cur.z, vel.z, target.z);
+  return [
+    { x: px, y: py, z: pz },
+    { x: vx, y: vy, z: vz },
+  ];
+}
+
+/** A timed pose as shown at `now`: followed critically damped, a jump (a cut) taken at once. */
+function dampedPose(id: number, pose: Pose, now: number): Pose {
+  const cut = Math.max(50, Math.hypot(pose.position.x, pose.position.y, pose.position.z) * 0.05);
+  let d = damped.get(id);
+  if (!d || dist3(d.pos, pose.position) > cut) {
+    d = { pos: { ...pose.position }, vel: { x: 0, y: 0, z: 0 }, fwd: { ...pose.forward }, fvel: { x: 0, y: 0, z: 0 }, t: now };
+    damped.set(id, d);
+    return pose;
+  }
+  const dt = Math.min(0.25, Math.max(0, (now - d.t) / 1000));
+  d.t = now;
+  if (dt > 0) {
+    [d.pos, d.vel] = damp(d.pos, d.vel, pose.position, dt);
+    [d.fwd, d.fvel] = damp(d.fwd, d.fvel, pose.forward, dt);
+  }
+  return { ...pose, position: d.pos, forward: norm3(d.fwd) };
+}
+
 /**
  * A peer's camera as this viewer shows it, at `now`: their poses arrive ten times a second at most, a moving
  * camera (following a vehicle) jumped a tenth of a second's way each time. Carried on along its last motion
@@ -59,7 +192,15 @@ export function shownPose(id: number, now = performance.now()): Pose | null {
   const p = presence.get(id);
   if (!p) {
     shown.delete(id);
+    timed.delete(id);
+    damped.delete(id);
     return null;
+  }
+  // Frames that say when they were taken: shown at their own pace (`timedPose`).
+  const tp = timedPose(id, p, serverNow());
+  if (tp) {
+    shown.delete(id);
+    return dampedPose(id, tp, now);
   }
   const pose = p.pose;
   let s = shown.get(id);
@@ -152,7 +293,7 @@ export function glideTo(engine: Engine, pose: Pose, ms = 700): void {
 
 /** Whether a peer's camera is still being eased on (the overlay draws every frame meanwhile). */
 export function presenceMoving(now = performance.now()): boolean {
-  for (const p of presence.values()) if (now - p.at < PREDICT_MS + 4 * SHOW_TAU_MS) return true;
+  for (const p of presence.values()) if (now - p.at < PREDICT_MS + 4 * SHOW_TAU_MS + (p.sentAt ? TIMED_MAX_MS : 0)) return true;
   return false;
 }
 

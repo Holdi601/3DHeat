@@ -1,25 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { shaped, ViewSync, type ViewSlice } from './viewSync';
+import { shaped, ViewSync, type ClockAnchor, type ViewSlice } from './viewSync';
 
 /** A viewer: a settings object, a clock, and its sync. */
 interface Peer {
   id: number;
   state: { tab: string; mode: string; heat: { radius: number; ramp: number[] } };
-  clock: { playing: boolean; speed: number; t: number };
+  clock: { playing: boolean; speed: number; t: number; n: number; anchor: ClockAnchor | null; glide: number | null };
   sync: ViewSync;
+  /** Each step's playhead while playing (to check it moves evenly). */
+  seen: number[];
 }
 
-/** Members wired through a stand-in server that passes messages on at once, with a shared clock. */
-function world(n: number, hostId = 1) {
+/**
+ * Members wired through a stand-in server with a shared clock: it passes messages on at once, or (`net`) each
+ * after a delay with jitter, in the order each member sent them (TCP), stamped with when the server passed them.
+ */
+function world(n: number, hostId = 1, net?: { delay: number; jitter: number; seed?: number }) {
   let now = 0;
   const peers: Peer[] = [];
-  const outbox: { from: number; kind: string; json: string; to: number[] }[] = [];
+  const outbox: { from: number; kind: string; json: string; to: number[]; due?: number; at?: number }[] = [];
+  let seed = net?.seed ?? 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const lastDue = new Map<string, number>();
+  const way = (a: number, b: number) => {
+    if (!net) return 0;
+    const key = `${a}>${b}`;
+    const due = Math.max(lastDue.get(key) ?? 0, now + net.delay + (rand() * 2 - 1) * net.jitter);
+    lastDue.set(key, due);
+    return due;
+  };
   for (let i = 1; i <= n; i++) {
     const p = {
       id: i,
       state: { tab: 'heat', mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
-      clock: { playing: false, speed: 1, t: 0 },
-    } as Peer;
+      clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, glide: null },
+      seen: [],
+    } as unknown as Peer;
     const slices: ViewSlice[] = [
       {
         key: 'tab',
@@ -42,7 +58,7 @@ function world(n: number, hostId = 1) {
       },
       {
         key: 'play',
-        deps: () => [p.clock.playing, p.clock.speed],
+        deps: () => [p.clock.playing, p.clock.speed, p.clock.n],
         capture: () => ({
           playing: p.clock.playing,
           speed: p.clock.speed,
@@ -53,7 +69,15 @@ function world(n: number, hostId = 1) {
           p.clock.playing = c.playing;
           p.clock.speed = c.speed;
         },
-        clock: { time: () => p.clock.t, seek: (t) => (p.clock.t = t) },
+        clock: {
+          time: () => p.clock.glide ?? p.clock.t,
+          seek: (t) => {
+            p.clock.t = t;
+            p.clock.glide = null;
+          },
+          drive: (a) => (p.clock.anchor = a),
+          glide: (t) => (p.clock.glide = t),
+        },
       },
     ];
     p.sync = new ViewSync({
@@ -61,26 +85,47 @@ function world(n: number, hostId = 1) {
       me: () => i,
       now: () => now,
       serverNow: () => now,
-      send: (kind, json, to) => outbox.push({ from: i, kind, json, to: to ?? [] }),
+      send: (kind, json, to) => outbox.push({ from: i, kind, json, to: to ?? [], at: now }),
     });
     p.sync.hostId = () => hostId;
     peers.push(p);
   }
-  const deliver = () => {
+  /** Each message for each member, due when the way there says (`net`), else now. */
+  const inbound: { to: Peer; m: (typeof outbox)[number]; due: number; at: number }[] = [];
+  const deliver = (): void => {
+    if (!outbox.length && !(inbound.length && inbound[0].due <= now)) return;
     while (outbox.length) {
       const m = outbox.shift()!;
       for (const p of peers) {
         if (p.id === m.from || (m.to.length && !m.to.includes(p.id))) continue;
-        if (m.kind === 'state') p.sync.takeState(m.from, m.json, now);
-        else p.sync.receive(m.from, m.kind as 'change', m.json, now);
+        // The server passes it on half way.
+        const due = way(m.from, p.id);
+        inbound.push({ to: p, m, due, at: net ? (m.at ?? now) + (due - (m.at ?? now)) / 2 : now });
       }
     }
+    inbound.sort((x, y) => x.due - y.due);
+    while (inbound.length && inbound[0].due <= now) {
+      const { to: p, m, at } = inbound.shift()!;
+      if (m.kind === 'state') p.sync.takeState(m.from, m.json, at);
+      else p.sync.receive(m.from, m.kind as 'change', m.json, at);
+    }
+    // What the ones who got something said in turn ("send me your view" answered).
+    deliver();
   };
-  /** Moves the clock on (playing clocks advance) and ticks everyone. */
-  const step = (ms: number) => {
-    for (let k = 0; k < ms / 100; k++) {
-      now += 100;
-      for (const p of peers) if (p.clock.playing) p.clock.t += 0.1 * p.clock.speed;
+  /** Moves the clock on (playing clocks advance: from the session's line where one drives, else by the step) and ticks everyone. */
+  const step = (ms: number, every = 100) => {
+    for (let k = 0; k < ms / every; k++) {
+      now += every;
+      for (const p of peers) {
+        if (p.clock.playing && p.clock.glide !== null) {
+          p.clock.t = p.clock.glide;
+          p.clock.glide = null;
+        }
+        if (p.clock.playing && p.clock.anchor) p.clock.t = p.clock.anchor.t + ((now - p.clock.anchor.w) / 1000) * p.clock.anchor.rate;
+        else if (p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
+        else if (p.clock.glide !== null) p.clock.t += (p.clock.glide - p.clock.t) * 0.5;
+        if (p.clock.playing) p.seen.push(p.clock.t);
+      }
       for (const p of peers) p.sync.tick();
       deliver();
     }
@@ -116,14 +161,29 @@ describe('view sync', () => {
     expect(b.state.mode).toBe('team');
   });
 
-  it("asks before taking the host's changes: apply, ignore, and back", () => {
+  it("takes the host's changes without asking; a part kept to itself is asked about: apply, ignore, and back", () => {
     const w = world(3);
     w.step(300);
     const [host, b, c] = w.peers;
+    // Full sync (the default): it goes in, nobody is asked.
+    host.state.mode = 'lines';
+    w.step(500);
+    expect([b.state.mode, c.state.mode]).toEqual(['lines', 'lines']);
+    expect([b.sync.pending, c.sync.pending]).toEqual([null, null]);
+    // The heat kept to themselves: asked about, the rest still goes in.
+    for (const p of [b, c]) p.sync.own.add('heat');
     host.state.heat = { radius: 5, ramp: [0, 0.5, 1] };
+    host.state.mode = 'team';
     w.step(500);
     expect(b.sync.pending?.from).toBe(1);
+    expect(Object.keys(b.sync.pending?.slices ?? {})).toEqual(['heat']);
     expect(b.state.heat.radius).toBe(1);
+    expect(b.state.mode).toBe('team');
+    // Their own change of it stays with them.
+    c.state.heat = { radius: 9, ramp: [0, 1] };
+    w.step(500);
+    expect(host.state.heat.radius).toBe(5);
+    c.state.heat = { radius: 1, ramp: [0, 1] };
     b.sync.answer(true);
     expect(b.state.heat).toEqual({ radius: 5, ramp: [0, 0.5, 1] });
     c.sync.answer(false);
@@ -135,11 +195,16 @@ describe('view sync', () => {
     // Going back is this viewer's own: nobody else moves.
     w.step(500);
     expect(host.state.heat.radius).toBe(5);
+    // Not asked any more: ignored.
+    c.sync.askOwn = false;
+    host.state.heat = { radius: 6, ramp: [0, 1] };
+    w.step(500);
+    expect(c.sync.pending).toBe(null);
+    expect(c.state.heat.radius).toBe(1);
   });
 
   it('two changing the same slice at once end at the same value', () => {
     const w = world(3);
-    w.peers.forEach((p) => (p.sync.askHost = false));
     w.step(300);
     w.peers[1].state.mode = 'b';
     w.peers[2].state.mode = 'c';
@@ -153,8 +218,7 @@ describe('view sync', () => {
     // stores settle in, or after), everyone ends at the same value: nobody keeps one alone.
     for (let ticks = 0; ticks <= 6; ticks++) {
       const w = world(3);
-      w.peers.forEach((p) => (p.sync.askHost = false));
-      w.step(300);
+        w.step(300);
       w.peers[0].state.mode = 'b';
       // Until the second member has it.
       for (let i = 0; i < 20 && w.peers[1].state.mode !== 'b'; i++) w.step(100);
@@ -168,8 +232,7 @@ describe('view sync', () => {
     for (let busy = 0; busy <= 4; busy++)
     for (let ticks = 0; ticks <= 6; ticks++) {
       const w = world(3);
-      w.peers.forEach((p) => (p.sync.askHost = false));
-      w.step(300);
+        w.step(300);
       w.peers[2].state.tab = 'match';
       w.peers[2].state.mode = 'm';
       for (let i = 0; i < 20 && w.peers[0].state.tab !== 'match'; i++) w.step(100);
@@ -187,7 +250,6 @@ describe('view sync', () => {
 
   it('a workspace switch that loads data with it still reaches everyone', () => {
     const w = world(3);
-    w.peers.forEach((p) => (p.sync.askHost = false));
     w.step(300);
     // The switch and the load it brings land in the same tick: the load holds the resets back.
     w.peers[2].state.tab = 'plan';
@@ -201,7 +263,6 @@ describe('view sync', () => {
 
   it('playback starts at the same moment for everyone, and drift is caught up', () => {
     const w = world(3);
-    w.peers.forEach((p) => (p.sync.askHost = false));
     w.step(300);
     const [a, b, c] = w.peers;
     a.clock.t = 10;
@@ -226,6 +287,58 @@ describe('view sync', () => {
     w.step(500);
     expect(a.clock.playing).toBe(false);
     expect(c.clock.playing).toBe(false);
+  });
+
+  it('over a bad line (80 ms ± 60 ms, jittery steps) everyone plays one clock: the same time, moving evenly', () => {
+    const w = world(3, 1, { delay: 80, jitter: 60 });
+    w.step(500);
+    const [a, b, c] = w.peers;
+    a.clock.t = 10;
+    a.clock.playing = true;
+    a.clock.speed = 8;
+    w.step(1000, 20);
+    for (const p of w.peers) p.seen = [];
+    // Ten seconds of playing, beats and all: every member on the same line, each step the same size.
+    w.step(10_000, 20);
+    for (const p of [b, c]) expect(Math.abs(p.clock.t - a.clock.t)).toBeLessThan(1e-6);
+    for (const p of w.peers) {
+      const steps = p.seen.slice(1).map((t, i) => t - p.seen[i]);
+      expect(Math.max(...steps) - Math.min(...steps), `member ${p.id}`).toBeLessThan(1e-6);
+    }
+    // A seek while playing reaches everyone on the new line.
+    b.clock.t = 100;
+    b.clock.n++;
+    w.step(600, 20);
+    for (const p of [a, c]) expect(Math.abs(p.clock.t - b.clock.t)).toBeLessThan(1e-6);
+    // Pause, and drag the timeline while paused: the others ease after it and end exactly where it was let go.
+    b.clock.playing = false;
+    w.step(600, 20);
+    expect(w.peers.map((p) => p.clock.playing)).toEqual([false, false, false]);
+    for (let x = 0; x < 10; x++) {
+      a.clock.t = 50 + x * 3;
+      a.clock.n++;
+      w.step(60, 20);
+    }
+    w.step(1500, 20);
+    for (const p of [b, c]) expect(p.clock.glide ?? p.clock.t).toBeCloseTo(77, 6);
+  });
+
+  it('a part kept to itself is not played from the session’s clock, and sync off plays by itself', () => {
+    const w = world(2);
+    w.step(300);
+    const [a, b] = w.peers;
+    b.sync.own.add('play');
+    a.clock.playing = true;
+    w.step(500);
+    expect(b.clock.playing).toBe(false);
+    b.sync.own.delete('play');
+    a.clock.speed = 3;
+    w.step(500);
+    expect(b.clock.playing).toBe(true);
+    expect(b.clock.anchor?.rate).toBe(3);
+    b.sync.enabled = false;
+    w.step(200);
+    expect(b.clock.anchor).toBe(null);
   });
 
   it('looking through someone’s eyes takes their view, then comes back', () => {

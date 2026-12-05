@@ -14,10 +14,19 @@
  * someone else is not sent back.
  *
  * A playback clock is a slice too: play, pause, speed and direction are its
- * value, the time travels beside it with the server's clock, so a member
- * whose message took 80 ms starts 80 ms further on. While it plays, the
- * member whose clock it is says the time every two seconds and the others
- * catch up when they drifted.
+ * value, the time travels beside it with the server's time it was read at
+ * (`w`, by the sender's reading of the server's clock). Playing, that is one
+ * line - this data time at that server time, at this speed - and everyone
+ * who keeps in sync, the one who pressed Play included, shows each frame the
+ * time that line says (`drive`): one clock for everyone, not one each kept
+ * close by corrections, so nobody hurries or waits and a slow frame leaves
+ * nobody behind. While it plays, the member whose clock it is says the line
+ * again every two seconds (a member who missed it, a clock read anew).
+ *
+ * Everything keeps in sync by default and goes in without a question. A
+ * member may keep parts of the view to itself (`own`, by slice): its changes
+ * to them stay here, and someone else's change to one is asked about
+ * (`pending`, unless it said not to ask) instead of going in.
  *
  * What arrives is checked against what this viewer has (`shaped`): only
  * fields it knows, of the types it holds, within sizes. It never reaches the
@@ -32,6 +41,15 @@ export interface ClockValue {
   speed: number;
   reverse: boolean;
   t: number;
+  /** When `t` was read, by the sender's reading of the server's clock (ms); absent from older senders. */
+  w?: number;
+}
+
+/** A playing clock as one line: data time `t` at server time `w` (ms), `rate` data seconds a second. */
+export interface ClockAnchor {
+  t: number;
+  w: number;
+  rate: number;
 }
 
 export interface ViewSlice {
@@ -51,6 +69,10 @@ export interface ViewSlice {
     seek(t: number): void;
     /** Takes `dt` seconds more (or less) over the next moment while it plays, instead of jumping there. */
     nudge?(dt: number): void;
+    /** Plays from the session's one clock (`anchor`, read with `serverNow`), or by itself again (null). */
+    drive?(anchor: ClockAnchor | null, serverNow: () => number): void;
+    /** Paused: eases the time to `t` (someone dragging the timeline) instead of jumping there. */
+    glide?(t: number): void;
   };
 }
 
@@ -96,11 +118,16 @@ function readClock(v: unknown): ClockValue | null {
     speed: Math.max(-1000, Math.min(1000, speed)),
     reverse: o.reverse === true,
     t,
+    ...(typeof o.w === 'number' && Number.isFinite(o.w) && o.w > 0 ? { w: o.w } : {}),
   };
 }
 
-/** Sends at most this often, ms (the server allows ten a second). */
+/** Sends at most this often, ms (the server allows ten a second, thirty at once). */
 const SEND_EVERY = 200;
+/** A change of the playback alone (a drag of the timeline) goes at most this often, ms. */
+const SEND_CLOCK_EVERY = 95;
+/** The playback clocks' slices. */
+const CLOCK_KEYS = new Set(['play', 'raceplay', 'boardplay']);
 /** After a view from someone else went in: changes it set off are its, not this viewer's. */
 const QUIET_MS = 450;
 /**
@@ -111,6 +138,10 @@ const QUIET_MS = 450;
 const QUIET_TICKS = 2;
 /** A clock's time said this often while it plays, ms. */
 const BEAT_MS = 2000;
+/** A clock's line said again that differs from the one played by more than this (ms of the server's clock) is taken. */
+const REANCHOR_MS = 25;
+/** Paused, a time from someone else this soon after their last one is a drag: eased there (`glide`). */
+const DRAG_MS = 700;
 /** Drift past which a follower of a clock catches up, seconds (times the speed). */
 const DRIFT = 0.25;
 /** Drift up to which a follower makes it up over a moment instead of jumping, seconds (times the speed). */
@@ -123,17 +154,19 @@ const HISTORY = 20;
 export class ViewSync {
   /** Keeps this viewer's view in sync with everyone's (sends its changes, takes theirs). */
   enabled = true;
-  /** Changes from the host wait for an answer (`pending`) rather than going in. */
-  askHost = true;
+  /** Slices this viewer keeps to itself (by key): its changes to them stay here; others' are asked about (`askOwn`). */
+  readonly own = new Set<string>();
+  /** Someone else's change to a slice kept to itself is asked about (`pending`); false: it is ignored. */
+  askOwn = true;
   /** Looking through a member's eyes: only theirs go in, this viewer's own go nowhere. */
   peek: number | null = null;
   /** Members looking through this viewer's eyes: they get its changes even when it is not in sync. */
   readonly watchers = new Set<number>();
-  /** The host's changes waiting for an answer. */
+  /** Changes to slices this viewer keeps to itself, waiting for its answer. */
   pending: PendingChange | null = null;
   /** Calls back when `pending`, the history or what was applied changed (for the UI). */
   onChange: (what: { applied?: { from: number; keys: string[] }; pending?: boolean }) => void = () => {};
-  /** The member who is host (their changes are asked about). */
+  /** The member who is host. */
   hostId: () => number | null = () => null;
   /** Said with a whole view (the data's name, for whoever looks through this viewer's eyes). */
   stateExtra: () => Record<string, unknown> = () => ({});
@@ -155,6 +188,10 @@ export class ViewSync {
   private lastSend = -Infinity;
   private dirty = new Set<string>();
   private times = new Map<string, { t: number; wall: number; playing: boolean; rate: number }>();
+  /** Clocks played from a session's line now (`drive`), with the line. */
+  private anchors = new Map<string, ClockAnchor>();
+  /** When a paused clock last took a time from someone else (`performance.now()`): a drag eases. */
+  private lastRemoteSeek = new Map<string, number>();
   private lastBeat = new Map<string, number>();
   private history: Saved[] = [];
   /** `own`: this viewer's own view put back (`restore`), not someone else's. */
@@ -206,12 +243,18 @@ export class ViewSync {
         if (json !== this.putJson.get(s.key)) changed = true;
         this.putJson.delete(s.key);
       }
-      // Out of sync, a change is this viewer's alone: no version, so it never outranks the session's later.
-      if (changed && (quiet || (!this.enabled && !this.watchers.size))) this.note(`kept ${s.key}${quiet ? ' (quiet)' : ' (out of sync)'}`);
-      if (!changed || quiet || (!this.enabled && !this.watchers.size)) continue;
+      // Out of sync (or a part kept to itself), a change is this viewer's alone: no version, so it never outranks the session's later.
+      const mine = (!this.enabled || this.own.has(s.key)) && !this.watchers.size;
+      if (changed && (quiet || mine)) this.note(`kept ${s.key}${quiet ? ' (quiet)' : ' (out of sync)'}`);
+      if (s.clock && changed && !quiet && mine) this.drive(s, null);
+      if (!changed || quiet || mine) continue;
       this.ver.set(s.key, [++this.lamport, this.env.me()]);
       this.dirty.add(s.key);
+      // This viewer's own play, pause, seek or speed: the line everyone plays from from now on, this viewer too.
+      if (s.clock) this.driveLocal(s);
     }
+    // Out of sync, every clock plays by itself again.
+    if (!this.enabled && this.peek === null) for (const s of this.env.slices()) if (s.clock && this.anchors.has(s.key)) this.drive(s, null);
     // Once the stores' own reactions to what came in have run (a tab switch picks its mode a
     // frame later, say), what came in is put again, so it is what stays.
     const again = this.again;
@@ -230,7 +273,9 @@ export class ViewSync {
       // Put again from someone else: held back like the first time (a reading since checked and let go included).
       if (this.peek === null && !again.own) for (const k of Object.keys(again.values)) this.putJson.set(k, this.last.get(k)?.json ?? '');
     }
-    if (this.dirty.size && now - this.lastSend >= SEND_EVERY) {
+    // Playback alone (someone dragging the timeline) goes every tick, so the others follow the drag closely.
+    const clocksOnly = [...this.dirty].every((k) => CLOCK_KEYS.has(k));
+    if (this.dirty.size && now - this.lastSend >= (clocksOnly ? SEND_CLOCK_EVERY : SEND_EVERY)) {
       const keys = [...this.dirty];
       this.dirty.clear();
       this.lastSend = now;
@@ -274,10 +319,31 @@ export class ViewSync {
         JSON.stringify({
           k: s.key,
           ver: v,
-          v: { ...(s.capture() as object), t: s.clock.time() },
+          v: { ...(s.capture() as object), t: s.clock.time(), w: this.env.serverNow() },
         }),
       );
     }
+  }
+
+  /** Plays clock `s` from line `a` (null: by itself), where the slice can. */
+  private drive(s: ViewSlice, a: ClockAnchor | null): void {
+    if (!s.clock?.drive) return;
+    if (a) this.anchors.set(s.key, a);
+    else if (!this.anchors.delete(s.key)) return;
+    s.clock.drive(a, () => this.env.serverNow());
+  }
+
+  /** This viewer's own clock as the line from now on: its time now, at the server's time now. */
+  private driveLocal(s: ViewSlice): void {
+    const v = (s.capture() ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
+    if (!v.playing) return this.drive(s, null);
+    this.drive(s, { t: s.clock!.time(), w: this.env.serverNow(), rate: (v.speed ?? 1) * (v.reverse ? -1 : 1) });
+  }
+
+  /** The line a clock's value says, or null while it is paused. */
+  private lineOf(v: ClockValue, at: number): ClockAnchor | null {
+    if (!v.playing) return null;
+    return { t: v.t, w: v.w ?? at, rate: v.speed * (v.reverse ? -1 : 1) };
   }
 
   /** The slices named (all of them when none are), as they travel. */
@@ -287,7 +353,7 @@ export class ViewSync {
     for (const sl of this.env.slices()) {
       if (keys && !keys.includes(sl.key)) continue;
       const v = sl.capture();
-      s[sl.key] = sl.clock ? { ...(v as object), t: sl.clock.time() } : v;
+      s[sl.key] = sl.clock ? { ...(v as object), t: sl.clock.time(), w: this.env.serverNow() } : v;
       const vv = this.ver.get(sl.key);
       if (vv) ver[sl.key] = vv;
     }
@@ -366,14 +432,20 @@ export class ViewSync {
         .join(',')}`,
     );
     if (!Object.keys(fresh).length) return;
-    const host = this.hostId();
-    if (this.askHost && host !== null && from === host && this.env.me() !== host) {
+    // Parts this viewer keeps to itself: asked about (or ignored); everything else goes in as it is.
+    const asked: PendingChange['slices'] = {};
+    for (const k of Object.keys(fresh)) {
+      if (!this.own.has(k)) continue;
+      if (this.askOwn) asked[k] = fresh[k];
+      delete fresh[k];
+    }
+    if (Object.keys(asked).length) {
       // The newest of each slice waits; the answer takes them all.
-      const p = this.pending && this.pending.from === from ? this.pending : { from, slices: {} };
-      for (const [k, e] of Object.entries(fresh)) p.slices[k] = e;
+      const p = this.pending ?? { from, slices: {} };
+      p.from = from;
+      for (const [k, e] of Object.entries(asked)) p.slices[k] = e;
       this.pending = p;
       this.onChange({ pending: true });
-      return;
     }
     this.put(fresh, from, true);
   }
@@ -385,9 +457,22 @@ export class ViewSync {
     if (!s || !v) return;
     const mine = this.ver.get(key);
     // Only the clock this viewer took from that member (or the one it looks through).
-    if (this.peek !== null ? from !== this.peek : !this.enabled || !mine || mine[1] !== from) return;
+    if (this.peek !== null ? from !== this.peek : !this.enabled || this.own.has(key) || !mine || mine[1] !== from) return;
     const local = (s.capture() ?? {}) as { playing?: boolean };
     if (!local.playing || !v.playing) return;
+    // Played from one line: the line said again is taken when it is not the one played (a clock read anew),
+    // eased over by the slice; the same line (the usual) changes nothing.
+    if (s.clock!.drive) {
+      const line = this.lineOf(v, at)!;
+      const cur = this.anchors.get(key);
+      const now = this.env.serverNow();
+      const off = cur ? Math.abs(cur.t + ((now - cur.w) / 1000) * cur.rate - (line.t + ((now - line.w) / 1000) * line.rate)) : Infinity;
+      if (!cur || cur.rate !== line.rate || off > (REANCHOR_MS / 1000) * Math.max(1e-3, Math.abs(line.rate))) {
+        this.note(`line ${key} ${Number.isFinite(off) ? off.toFixed(3) : 'new'}`);
+        this.drive(s, line);
+      }
+      return;
+    }
     const want = this.timeNow(v, at);
     const drift = want - s.clock!.time();
     const k = Math.max(1, Math.abs(v.speed));
@@ -402,10 +487,10 @@ export class ViewSync {
     this.rebase([key]);
   }
 
-  /** A clock's time now, from its value and when the server passed it on. */
+  /** A clock's time now, from its value and when it was read (`w`), else when the server passed it on. */
   private timeNow(v: ClockValue, at: number): number {
     if (!v.playing) return v.t;
-    const late = Math.max(0, Math.min(10_000, this.env.serverNow() - at)) / 1000;
+    const late = (v.w !== undefined ? Math.max(-2000, Math.min(3_600_000, this.env.serverNow() - v.w)) : Math.max(0, Math.min(10_000, this.env.serverNow() - at))) / 1000;
     return v.t + late * v.speed * (v.reverse ? -1 : 1);
   }
 
@@ -428,8 +513,15 @@ export class ViewSync {
         if (s.clock) {
           const v = readClock(e.value);
           if (!v) continue;
+          const wasPlaying = !!((s.capture() ?? {}) as { playing?: boolean }).playing;
           s.apply(v);
-          s.clock.seek(this.timeNow(v, e.at));
+          const now = this.env.now();
+          const drag = !v.playing && !wasPlaying && now - (this.lastRemoteSeek.get(k) ?? -Infinity) < DRAG_MS;
+          this.lastRemoteSeek.set(k, now);
+          // Paused, someone dragging the timeline: eased from step to step. Else the time, and playing, the line.
+          if (drag && s.clock.glide) s.clock.glide(v.t);
+          else s.clock.seek(this.timeNow(v, e.at));
+          if (this.peek !== null || this.enabled) this.drive(s, this.lineOf(v, e.at));
         } else s.apply(e.value);
       } catch {
         continue;
@@ -474,7 +566,7 @@ export class ViewSync {
   }
 
   /** Puts a whole view in (an answer to "send me your view", a request taken): every slice, with its versions. */
-  takeState(from: number, json: string, at: number, remember = true): void {
+  takeState(from: number, json: string, at: number, remember = true, all = false): void {
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(json) as Record<string, unknown>;
@@ -483,13 +575,15 @@ export class ViewSync {
       return;
     }
     if (typeof msg.l === 'number' && Number.isSafeInteger(msg.l) && msg.l > this.lamport) this.lamport = msg.l;
-    const all = this.entries(msg, at);
+    const entries = this.entries(msg, at);
+    // The parts this viewer keeps to itself stay as they are (unless it asked for the whole view).
+    if (!all && this.peek === null) for (const k of this.own) delete entries[k];
     // Its versions as they are: this viewer takes the session's view, and what it changed
     // meanwhile on its own does not outrank the next change anyone makes.
-    this.put(all, from, remember, true);
+    this.put(entries, from, remember, true);
   }
 
-  /** The host's waiting changes: in, or dropped. */
+  /** The waiting changes (to parts kept to itself): in, or dropped. */
   answer(take: boolean): void {
     const p = this.pending;
     this.pending = null;

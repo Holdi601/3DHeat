@@ -1013,6 +1013,41 @@ fn message_flood_is_limited_then_cut_off() {
 }
 
 #[test]
+fn presence_says_when_it_was_taken() {
+    let mut w = World::new(false);
+    let (host, _) = w.host();
+    let (a, _) = w.member(host, "a", Role::Viewer, 2);
+    // A time that is no time is refused; a real one travels to the others as it was said.
+    for bad in [f64::NAN, f64::INFINITY, -1.0] {
+        let outs = w.send(
+            a,
+            client_msg::Body::Presence(Presence {
+                pose: Some(pose()),
+                sent_at: bad,
+                ..Default::default()
+            }),
+        );
+        assert_eq!(ack_code(&outs, a, &w.s), Some(proto::Err::Invalid), "{bad}");
+    }
+    w.send(
+        a,
+        client_msg::Body::Presence(Presence {
+            pose: Some(pose()),
+            sent_at: 1_765_000_000_123.5,
+            ..Default::default()
+        }),
+    );
+    let (frame, _) = w.s.tick(w.now);
+    let Some(ServerMsg {
+        body: Some(server_msg::Body::Presence(f)),
+    }) = frame
+    else {
+        panic!("a frame")
+    };
+    assert_eq!(f.items[0].presence.as_ref().map(|p| p.sent_at), Some(1_765_000_000_123.5));
+}
+
+#[test]
 fn presence_frames_ten_a_second_and_gone() {
     let mut w = World::new(false);
     let (host, _) = w.host();

@@ -110,9 +110,13 @@ export interface SessionState {
   followAsk: number | null;
   /** The leader whose session "follow me" this viewer answered (yes or no): not asked again. */
   followAnswered: number | null;
-  /** View sync: on, keeps this viewer's view in sync with everyone's; ask before taking the host's changes; move the camera with the host's. */
-  sync: { on: boolean; askHost: boolean; camera: boolean };
-  /** The host's changes waiting for an answer: who, and what they changed (slice keys). */
+  /**
+   * View sync: on, keeps this viewer's view in sync with everyone's (every part, no questions); `own`, the parts
+   * (`SLICE_WORDS` words) this viewer keeps to itself; `ask`, someone's change to one of those is asked about;
+   * `camera`, the camera moves with the host's.
+   */
+  sync: { on: boolean; own: string[]; ask: boolean; camera: boolean };
+  /** Changes to parts kept to itself waiting for an answer: who, and what they changed (slice keys). */
   syncPending: { from: number; keys: string[] } | null;
   /** The last change from someone else that went in (for a moment, with a way back). */
   syncApplied: { from: number; keys: string[]; at: number } | null;
@@ -157,7 +161,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   followSource: null,
   followAsk: null,
   followAnswered: null,
-  sync: { on: true, askHost: true, camera: true },
+  sync: { on: true, own: [], ask: true, camera: true },
   syncPending: null,
   syncApplied: null,
   syncBack: false,

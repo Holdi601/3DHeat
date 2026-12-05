@@ -223,6 +223,92 @@ async function objectivesSame(host, members, hostHas) {
   await shot(host, '07-host-objectives');
 }
 
+/**
+ * Playing the loaded matches together over the bad line: one clock for everyone. Each viewer's playhead,
+ * a frame at a time for a few seconds: how evenly it moves (the largest hop: a frame that moved the time more
+ * or less than its length at the speed, in ms of the clock), its frame times, and where it stands against the
+ * server's clock (data time less speed x server time: the same for everyone on one clock). Then the host drags
+ * the timeline while paused: the members follow as it drags and end where it let go. Nobody is asked anything.
+ */
+async function playbackSmooth(host, members) {
+  const all = [host, ...members];
+  for (const v of members) await S(v, () => {
+    window.__asked = 0;
+    clearInterval(window.__askedI);
+    window.__askedI = setInterval(() => { if (document.querySelector('.session-sync-card')) window.__asked++; }, 50);
+  });
+  await S(host, () => {
+    const st = window.__3dheat.useStore.getState();
+    st.setMode('team');
+    st.patchTimeline({ mode: 'play', speed: 8, loop: true });
+    st.seek(st.dataset.timeRange[0] + 30);
+    st.setPlaying(true);
+  });
+  await wait(4000);
+  const runs = await Promise.all(all.map((v) => S(v, (ms) => new Promise((done) => {
+    const c = window.__heat3dSession.client;
+    const e = c.engine;
+    const out = [];
+    const t0 = performance.now();
+    const step = () => {
+      const tl = window.__3dheat.useStore.getState().timeline;
+      out.push([performance.now(), e.live.playhead, c.clock.now(), tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0]);
+      if (performance.now() - t0 < ms) requestAnimationFrame(step);
+      else done(out);
+    };
+    requestAnimationFrame(step);
+  }), 8000)));
+  const motion = runs.map((r) => {
+    let hop = 0;
+    const frames = [];
+    const lines = [];
+    for (let i = 1; i < r.length; i++) {
+      const [p0, t0] = r[i - 1];
+      const [p1, t1, w1, rate] = r[i];
+      frames.push(p1 - p0);
+      if (!rate) continue;
+      lines.push(t1 - (rate * w1) / 1000);
+      if (Math.abs(t1 - t0) > Math.abs(rate) * 30) continue;
+      hop = Math.max(hop, (Math.abs(t1 - t0 - (rate * (p1 - p0)) / 1000) / Math.abs(rate)) * 1000);
+    }
+    frames.sort((x, y) => x - y);
+    lines.sort((x, y) => x - y);
+    const rate = r[r.length - 1]?.[3] || 1;
+    return { hopMs: Math.round(hop), p99: Math.round(frames[Math.floor(frames.length * 0.99)] ?? 0), max: Math.round(frames[frames.length - 1] ?? 0), frames: frames.length, line: ((lines[lines.length >> 1] ?? 0) / Math.abs(rate)) * 1000 };
+  });
+  console.log(`playback over the bad line: ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, ...m, line: Math.round(m.line - motion[0].line) })))}`);
+  check("playing together, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion));
+  const lines = motion.map((m) => m.line);
+  check('playing together, everyone shows the same moment (within 60 ms of the clock)', Math.max(...lines) - Math.min(...lines) <= 60, JSON.stringify(lines.map((x) => Math.round(x - lines[0]))));
+  // Paused, the host drags the timeline back and forth.
+  await S(host, () => window.__3dheat.useStore.getState().setPlaying(false));
+  await wait(1500);
+  for (const v of members) await S(v, () => {
+    window.__drag = [];
+    clearInterval(window.__dragI);
+    window.__dragI = setInterval(() => window.__drag.push(window.__heat3dSession.client.engine.live.playhead), 40);
+  });
+  const t0 = await S(host, () => window.__3dheat.useStore.getState().dataset.timeRange[0]);
+  const path = [60, 75, 95, 120, 150, 180, 150, 120, 90, 70, 85, 110, 133.5].map((x) => t0 + x);
+  for (const x of path) {
+    await S(host, (x) => window.__3dheat.useStore.getState().seek(x), x);
+    await wait(70);
+  }
+  await wait(2500);
+  for (const v of members) {
+    const d = await S(v, () => { clearInterval(window.__dragI); return window.__drag; });
+    const moves = d.filter((x, i) => i && Math.abs(x - d[i - 1]) > 1e-3).length;
+    const peak = Math.max(...d);
+    const end = await S(v, () => window.__heat3dSession.client.engine.live.playhead);
+    const back = d.slice(d.indexOf(peak)).some((x) => x < t0 + 110);
+    check(`${v.label} follows the host's drag of the timeline as it drags (both ways), and ends where it let go`, moves >= 6 && peak > t0 + 140 && back && Math.abs(end - path[path.length - 1]) < 1e-3, JSON.stringify({ moves, peak: peak - t0, back, end: end - t0 }));
+  }
+  const asked = [];
+  for (const v of members) asked.push(await S(v, () => { clearInterval(window.__askedI); return window.__asked; }));
+  check('in full sync nobody was asked anything ("Apply too" never showed)', asked.every((x) => x === 0), JSON.stringify(asked));
+  await shot(members[0], '08-member-played');
+}
+
 try {
   const host = await open('host', SERVER);
   await host.page.fill('.session-join input[autocomplete="nickname"]', 'Hosty');
@@ -325,6 +411,7 @@ try {
   await shot(members[0], '06-member-loaded');
   check('the host is asked no more', await until(host, () => !document.querySelector('[data-testid="room-host-ask"]'), null, 30_000));
   await objectivesSame(host, members, hostHas);
+  await playbackSmooth(host, members);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {
   check('the run finished', false, e instanceof Error ? e.stack : String(e));

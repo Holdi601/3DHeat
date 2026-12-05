@@ -465,6 +465,11 @@ async function caseAData({ app, m1, m2, all }) {
   await mem('host data + map');
   check('the browsers are told they lack the map and the data', await until(m1, () => /crossmap/.test(document.querySelector('[data-testid="room-member-missing"]')?.textContent ?? '') && /tanks/.test(document.querySelector('[data-testid="room-member-missing"]')?.textContent ?? '')));
   check('the app host is asked to share, naming both browsers', await until(app, () => /Anna/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '') && /Ben/.test(document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '')), await hostAsk(app));
+  // Over a bad line what each member lacks arrives a piece at a time (their presence frames): the question grows with it.
+  await until(app, () => {
+    const q = document.querySelector('[data-testid="room-host-ask"]')?.textContent ?? '';
+    return /crossmap/.test(q) && /tanks\.parquet/.test(q) && /unit list/.test(q) && /unit models/.test(q);
+  }, null, 30_000);
   const ask = await hostAsk(app);
   check('the question names the map and the data', /crossmap/.test(ask) && /tanks\.parquet/.test(ask), ask);
   check("the question names the game's unit list and unit models too", /unit list/.test(ask) && /unit models/.test(ask), ask);
@@ -661,13 +666,38 @@ const seek = (v, t) => S(v, (t) => window.__heat3dSession.client.slices().find((
 
 /** Who changes what (`host` the session's host; `a`, `b` two members); the app is one of them. */
 async function syncChecks({ host, a, b, all }) {
-  // ------------------------------------------------ the host's change is asked about
-  await syncOn(a, { on: true, askHost: true });
-  await syncOn(b, { on: true, askHost: true });
+  // ------------------------------------------------ full sync (as a member joins): everything goes in, nobody is asked
+  for (const v of [a, b]) await syncOn(v, { on: true, own: [], ask: true });
   await sleep(1500);
+  const asked = [];
+  for (const v of [a, b]) await S(v, () => {
+    window.__asked = 0;
+    clearInterval(window.__askedI);
+    window.__askedI = setInterval(() => { if (document.querySelector('.session-sync-card')) window.__asked++; }, 50);
+  });
+  await patchSlice(host, 'heat', { radius: 6.5 });
+  await setSlice(host, 'mode', 'heat-lines');
+  await patchSlice(host, 'figures', { figureScale: 1.5 });
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'play' });
+  await seek(host, 7);
+  await setSlice(host, 'play', { ...(await slice(host, 'play')), speed: 3 });
+  await same(all, `${host.label} (host) -> members in full sync: heat, mode, figures, time window, playback`, async (v) => [(await slice(v, 'heat')).radius, await slice(v, 'mode'), (await slice(v, 'figures')).figureScale, (await slice(v, 'timeline')).mode, (await slice(v, 'play')).speed, Math.round((await playTime(v)) * 10) / 10]);
+  for (const v of [a, b]) asked.push(await S(v, () => { clearInterval(window.__askedI); return window.__asked; }));
+  check('full sync asks nobody anything ("Apply too" never shows)', asked.every((x) => x === 0), JSON.stringify(asked));
+  // ------------------------------------------------ a part kept to oneself (the panel's tick list): asked about
+  await openPanel(a);
+  await a.page.locator('.session-sync-parts summary').click();
+  await a.page.locator('.session-sync-parts input[data-part="heat"]').uncheck();
+  await closePanel(a);
+  await openPanel(b);
+  await b.page.locator('.session-sync-parts summary').click();
+  await b.page.locator('.session-sync-parts input[data-part="heat"]').uncheck();
+  await closePanel(b);
+  check('unticking "the heat settings" keeps them to oneself', (await ss(a)).sync.own.includes('heat') && (await ss(b)).sync.own.includes('heat'), JSON.stringify((await ss(a)).sync));
   await patchSlice(host, 'heat', { radius: 7.5 });
+  await setSlice(host, 'mode', 'heat-simple');
   const pa = await until(a, () => !!window.__heat3dSession.store.getState().syncPending, null, 10_000);
-  check(`${host.label} (host) -> members: the change is asked about, not forced`, pa && (await slice(a, 'heat')).radius !== 7.5, JSON.stringify(await pending(a)));
+  check(`${host.label} (host) -> a member keeping the heat to itself: that change is asked about, the rest goes in`, pa && (await slice(a, 'heat')).radius !== 7.5 && (await slice(a, 'mode')) === 'heat-simple', JSON.stringify(await pending(a)));
   await shot(a, 'host-change-prompt');
   await clickText(a, 'Apply too', { exact: true });
   check(`${a.label}: "Apply too" takes it`, await until(a, () => window.__heat3dSession.client.slices().find((s) => s.key === 'heat').capture().radius === 7.5, null, 5000));
@@ -688,13 +718,17 @@ async function syncChecks({ host, a, b, all }) {
   await until(b, () => !!window.__heat3dSession.store.getState().syncPending, null, 10_000);
   await clickText(b, 'Ignore all from now on');
   await sleep(400);
-  check(`${b.label}: "Ignore all from now on" turns its sync off`, !(await ss(b)).sync.on);
+  check(`${b.label}: "Ignore all from now on" stops the questions, sync stays on`, (await ss(b)).sync.on && !(await ss(b)).sync.ask);
+  await patchSlice(host, 'heat', { radius: 9.5 });
+  await sleep(2000);
+  check(`${b.label}: the host's heat changes now stay away without a question`, (await slice(b, 'heat')).radius !== 9.5 && !(await pending(b)));
+  await syncOn(b, { on: false });
   await setSlice(host, 'mode', 'heat-teams');
   await patchSlice(b, 'heat', { radius: 3.25 });
   await sleep(2000);
   check(`${b.label} out of sync: the host's changes stay away, its own reach nobody`, (await slice(b, 'mode')) !== 'heat-teams' && (await slice(host, 'heat')).radius !== 3.25 && (await slice(a, 'heat')).radius !== 3.25);
-  await syncOn(b, { on: true, askHost: false });
-  await syncOn(a, { askHost: false });
+  await syncOn(b, { on: true, own: [], ask: true });
+  await syncOn(a, { own: [], ask: true });
   check(`${b.label}: sync on again takes the session's view`, await until(b, () => window.__heat3dSession.client.slices().find((s) => s.key === 'mode').capture() === 'heat-teams', null, 8000), await slice(b, 'mode'));
   // ------------------------------------------------ every mode, tab, setting and filter
   for (const [who, mode] of [[a, 'heat-simple'], [host, 'heat-difference'], [b, 'heat-teams'], [a, 'heat-lines'], [host, 'team'], [b, 'heat-simple']]) {
@@ -724,6 +758,46 @@ async function syncChecks({ host, a, b, all }) {
   await sleep(2500);
 }
 
+/**
+ * Each viewer's playback over `ms`, a frame at a time: how evenly its playhead moves (a hop: a frame that moved
+ * the time more or less than the frame's length at the speed, in ms of the clock), its frame times, and where it
+ * is against the server's clock (data time less speed x server time: the same for everyone on one clock).
+ */
+async function playMotion(views, ms) {
+  const runs = await Promise.all(views.map((v) => S(v, (ms) => new Promise((done) => {
+    const c = window.__heat3dSession.client;
+    const e = c.engine;
+    const out = [];
+    const t0 = performance.now();
+    const step = () => {
+      const tl = window.__heat3dSession.viewer.getState().timeline;
+      out.push([performance.now(), e.live.playhead, c.clock.now(), tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0]);
+      if (performance.now() - t0 < ms) requestAnimationFrame(step);
+      else done(out);
+    };
+    requestAnimationFrame(step);
+  }), ms)));
+  return runs.map((r) => {
+    let hop = 0;
+    const frames = [];
+    const lines = [];
+    for (let i = 1; i < r.length; i++) {
+      const [p0, t0] = r[i - 1];
+      const [p1, t1, w1, rate] = r[i];
+      frames.push(p1 - p0);
+      if (!rate) continue;
+      lines.push(t1 - (rate * w1) / 1000);
+      // A loop back to the start is not a hop.
+      if (Math.abs(t1 - t0) > Math.abs(rate) * 30) continue;
+      hop = Math.max(hop, (Math.abs(t1 - t0 - (rate * (p1 - p0)) / 1000) / Math.abs(rate)) * 1000);
+    }
+    frames.sort((x, y) => x - y);
+    lines.sort((x, y) => x - y);
+    const rate = r[r.length - 1]?.[3] || 1;
+    return { hopMs: Math.round(hop), p99: Math.round(frames[Math.floor(frames.length * 0.99)] ?? 0), frames: frames.length, line: ((lines[lines.length >> 1] ?? 0) / Math.abs(rate)) * 1000 };
+  });
+}
+
 async function playbackChecks({ host, a, b, all }) {
   await setSlice(a, 'mode', 'heat-simple');
   await setSlice(a, 'timeline', { ...(await slice(a, 'timeline')), mode: 'play' });
@@ -736,6 +810,12 @@ async function playbackChecks({ host, a, b, all }) {
   let t = await ph();
   check(`play from ${a.label} reaches everyone with its speed`, t.every((x) => x[1] && x[2] === 4), JSON.stringify(t));
   check('playing, everyone is at the same moment (within 1.2 s of data at speed 4)', spread(t) < 1.2, t.map((x) => x[0].toFixed(2)).join(' '));
+  // One clock for everyone, moving evenly: no hops, and everyone on the same line of the server's clock.
+  const motion = await playMotion(all, 6000);
+  console.log(`  playback motion (${IMPAIR || 'no impairment'}): ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, ...m, line: Math.round(m.line - motion[0].line) })))}`);
+  check("playing, every viewer's playhead moves evenly (no frame jumps it by more than 25 ms of the clock)", motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion));
+  const lines = motion.map((m) => m.line);
+  check('playing, everyone shows the same moment of the one clock (within 60 ms)', Math.max(...lines) - Math.min(...lines) <= 60, JSON.stringify(lines.map((x) => Math.round(x - lines[0]))));
   await seek(host, 5);
   await setSlice(host, 'play', { ...(await slice(host, 'play')), speed: 2 });
   await sleep(1500);
@@ -749,6 +829,36 @@ async function playbackChecks({ host, a, b, all }) {
   await sleep(1500);
   t = await ph();
   check(`a seek while paused from ${host.label} reaches everyone`, t.every((x) => Math.abs(x[0] - 12.5) < 0.1), JSON.stringify(t));
+  // The host drags the timeline back and forth (paused): the members follow while it drags, and end where it let go.
+  const others = all.filter((v) => v !== host);
+  for (const v of others) await S(v, () => {
+    window.__drag = [];
+    clearInterval(window.__dragI);
+    window.__dragI = setInterval(() => window.__drag.push(window.__heat3dSession.client.engine.live.playhead), 40);
+  });
+  await S(host, async () => {
+    const tl = document.querySelector('.scrub input[type=range]');
+    const set = (x) => {
+      const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      proto.set.call(tl, String(x));
+      tl.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    tl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    for (const x of [13, 15, 18, 22, 26, 30, 26, 21, 17, 14, 16, 19, 23.25]) {
+      set(x);
+      await new Promise((r) => setTimeout(r, 70));
+    }
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+  await sleep(2000);
+  for (const v of others) {
+    const d = await S(v, () => { clearInterval(window.__dragI); return window.__drag; });
+    const moves = d.filter((x, i) => i && Math.abs(x - d[i - 1]) > 1e-3).length;
+    const peak = Math.max(...d);
+    const end = await playTime(v);
+    const back = d.slice(d.indexOf(peak)).some((x) => x < 20);
+    check(`${v.label} follows the host's drag of the timeline as it drags (both ways), and ends where it let go`, moves >= 6 && peak > 24.5 && back && Math.abs(end - 23.25) < 1e-3, JSON.stringify({ moves, peak, back, end }));
+  }
   await setSlice(host, 'mode', 'heat-simple');
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
   await sleep(1500);
@@ -823,7 +933,7 @@ async function drawWhilePlaying({ host, a, all }) {
   await S(host, () => window.__heat3dSession.marks.getState().removeWhere(() => true));
   await same(all, 'marks cleared before drawing while playing', strokeIds);
   // The members take the host's changes without asking (the panel's default asks; the sync section answers it).
-  for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false });
+  for (const v of all) if (v !== host) await syncOn(v, { on: true });
   await engineDo(host, (e) => e.frameDataset?.(true));
   await setSlice(host, 'mode', 'heat-simple');
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'play' });
@@ -1093,7 +1203,7 @@ async function reconnectChecks({ host, a, all }) {
   check(`${a.label} reloads and is back in the session by itself`, rejoined, JSON.stringify(await ss(a).then((s) => [s.state, s.error])));
   check('the roster is whole again', await until(host, (n) => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === n, before, 15_000));
   // A reloaded page asks before it takes the host's changes again (the setting's default).
-  await syncOn(a, { on: true, askHost: false });
+  await syncOn(a, { on: true });
   // Its data went with the page: it is offered the host's again, and loads it by itself.
   check(`${a.label} is offered the host's data again after the reload`, await until(a, () => !!document.querySelector('[data-testid="room-member-ask"]'), null, 30_000), await memberAsk(a));
   await a.page.getByTestId('room-member-yes').click().catch(() => undefined);
@@ -1132,7 +1242,7 @@ async function elevate({ host, a, b }) {
 
 async function tacticsChecks({ host, a, b, all }) {
   await elevate({ host, a, b });
-  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await syncOn(v, { on: true, camera: false });
   for (const v of all) await closePanel(v);
   await setSlice(host, 'tab', 'plan');
   await same(all, `the tactics board opened by ${host.label}`, (v) => slice(v, 'tab'));
@@ -1355,7 +1465,7 @@ async function motionOf(v, id) {
 const tracksOf = (v) => engineDo(v, (e) => e.liveTracks.map((t) => `${t.person}:${Math.round(t.x)},${Math.round(t.z)}`).sort().join(' '));
 
 async function replayChecks({ host, a, b, all }) {
-  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await syncOn(v, { on: true, camera: false });
   for (const v of all) await closePanel(v);
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
   await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
@@ -1395,7 +1505,7 @@ async function replayChecks({ host, a, b, all }) {
   // Both following the moving unit while it plays: the host's camera as each member shows it (its frustum, and
   // the camera of a member who follows the host's) moves smoothly - no steps, no shaking back and forth.
   for (const camera of [false, true]) {
-    for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false, camera });
+    for (const v of all) if (v !== host) await syncOn(v, { on: true, camera });
     await sleep(1500);
     for (const v of all.filter((x) => x !== host)) {
       // Once its camera has come to follow the unit (the start of a follow flies there: a move, not a shake).
@@ -1451,7 +1561,7 @@ async function samePicture(views, label) {
 }
 
 async function heatKindChecks({ host, a, b, all }) {
-  for (const v of all) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of all) await syncOn(v, { on: true, camera: false });
   for (const v of all) await closePanel(v);
   await setSlice(host, 'tab', 'heat');
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
@@ -1518,7 +1628,7 @@ async function viewChecks({ host, a, b, all }) {
   await setSlice(host, 'tab', 'heat');
   // The heat as spots (a cut through bars leaves little of them to see).
   await patchSlice(host, 'heat', { display: 'sprites' });
-  for (const v of members) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of members) await syncOn(v, { on: true, camera: true });
   for (const v of all) await closePanel(v);
   await sleep(1500);
   for (const preset of ['Top', 'Iso NE']) {
@@ -1546,7 +1656,7 @@ async function viewChecks({ host, a, b, all }) {
 
 async function insightChecks({ host, all }) {
   const members = all.filter((v) => v !== host);
-  for (const v of members) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of members) await syncOn(v, { on: true, camera: true });
   for (const v of all) await closePanel(v);
   await setSlice(host, 'tab', 'heat');
   await setSlice(host, 'mode', 'heat-simple');
@@ -1662,7 +1772,7 @@ async function crowdChecks({ host, all }, _first, n) {
     const needs = window.__heat3dSession.room.useRoom.getState().doc.needs;
     return needs.length >= 2 && needs.every((x) => st[x.id] === 'have') && !!window.__heat3dSession.client.view.stateExtra().data;
   }, null, 90_000), JSON.stringify(await roomStatus(v)));
-  for (const v of everyone) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of everyone) await syncOn(v, { on: true, camera: false });
   await sleep(2000);
   const last = crowd[crowd.length - 1];
   await setSlice(last, 'mode', 'heat-teams');
@@ -1772,7 +1882,7 @@ async function casterChecks({ host, all }) {
   if (!app) return;
   const filmer = all.find((v) => !v.app);
   const browsers = all.filter((v) => !v.app);
-  for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false, camera: true });
+  for (const v of all) if (v !== host) await syncOn(v, { on: true, camera: true });
   for (const v of all) await closePanel(v);
   await setSlice(host, 'tab', 'heat');
   const match = await S(host, () => window.__heat3dSession.viewer.getState().dataset?.sessionLabels?.[0] ?? null);
@@ -1967,7 +2077,7 @@ const picture = (v) =>
 
 async function heatModeChecks({ host, a, b, all }) {
   // Each member's own camera, put where the host's is below (a reloaded page moves with the host's by default).
-  for (const v of [a, b]) await syncOn(v, { on: true, askHost: false, camera: false });
+  for (const v of [a, b]) await syncOn(v, { on: true, camera: false });
   await setSlice(host, 'tab', 'heat');
   await setSlice(host, 'mode', 'heat-simple');
   await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });

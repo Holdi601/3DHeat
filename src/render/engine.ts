@@ -134,6 +134,7 @@ import { unitsOf } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
 import { codesOf } from '../ui/shell/shortcuts';
 import { actionBounds } from './actionFrame';
+import { frameEnd } from './frameEnd';
 import { sameData } from '../state/lineage';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
@@ -152,6 +153,8 @@ interface CameraStash {
 const SLICE_MS = 5;
 /** How fast a session member's playback makes up its drift (`catchUp`), seconds (time constant). */
 const CATCH_UP_S = 0.8;
+/** How fast a paused playhead eases to where someone else dragged the timeline, seconds (time constant). */
+const GLIDE_S = 0.07;
 
 /** Milliseconds a frame may spend working out the hit marks until they are ready. */
 const HIT_MARK_BUDGET_MS = 2;
@@ -789,6 +792,15 @@ export class Engine {
   liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null }[] = [];
   /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
   catchUp = 0;
+  /**
+   * The session's playback clock, when this viewer plays in step with a session: the data time to show this
+   * frame (from the shared start time, speed and the server's clock), or null when it does not drive playback.
+   * One clock for everyone and for every layer: the playhead is read from it each frame, not added up from
+   * frame times (a slow frame does not leave this viewer behind, and nothing has to catch up afterwards).
+   */
+  sessionClock: (() => number | null) | null = null;
+  /** A paused playhead eased to here (someone else dragging the timeline, a step at a time), or null. */
+  glideTarget: number | null = null;
   /** The replay's cockpit, fixed, padlock, target and satellite views (`followRig.ts`). */
   private readonly followRig = new FollowRig();
   /** The near plane the cockpit views ask for (data units), 0 for none. */
@@ -1929,17 +1941,25 @@ export class Engine {
     const tick = (now: number) => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(tick);
+      // What moves the camera (following someone) first, then the frame draws from there.
+      frameEnd.run(true);
       const t0 = performance.now();
       this.frame(now);
       // Two clock reads a frame: the frame's own work, which the display's pacing cannot hide or inflate.
       const w = this.frameWork;
       w.cpu[w.n++ % w.cpu.length] = performance.now() - t0;
+      // The readouts and what is drawn over the view: this frame's camera and time, not the last one's.
+      frameEnd.run();
     };
     this.raf = requestAnimationFrame(tick);
+    frameEnd.live++;
   }
 
   stop(): void {
-    if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      frameEnd.live = Math.max(0, frameEnd.live - 1);
+    }
     this.raf = 0;
   }
 
@@ -3592,6 +3612,7 @@ export class Engine {
       this.lastSeekNonce = s.timeline.seekNonce;
       this.playhead = s.timeline.playhead;
       this.catchUp = 0;
+      this.glideTarget = null;
     }
 
     // The selected session's span, not the whole file's. See `playbackRange`.
@@ -3608,7 +3629,26 @@ export class Engine {
       if (span > 0 && !back && this.playhead >= range[1] - span * 1e-4) this.playhead = range[0];
       if (span > 0 && back && this.playhead <= range[0] + span * 1e-4) this.playhead = range[1];
     }
-    if (playing) {
+    // Played while easing to someone's drag: from where the drag ended.
+    if (playing && this.glideTarget !== null) {
+      this.playhead = this.glideTarget;
+      this.glideTarget = null;
+    }
+    // The session's clock, where it drives: the time it says, the range wrapped as a loop would.
+    let clocked = playing && this.sessionClock ? this.sessionClock() : null;
+    if (clocked !== null && !Number.isFinite(clocked)) clocked = null;
+    if (clocked !== null && s.timeline.loop && (clocked > range[1] || clocked < range[0])) {
+      const span = range[1] - range[0];
+      clocked = span > 0 ? range[0] + ((((clocked - range[0]) % span) + span) % span) : range[0];
+    }
+    if (playing && clocked !== null) {
+      this.playhead = clocked;
+      this.catchUp = 0;
+      if (this.playhead > range[1] || this.playhead < range[0]) {
+        this.playhead = back ? range[0] : range[1];
+        useStore.getState().setPlaying(false);
+      }
+    } else if (playing) {
       this.playhead += dt * s.timeline.speed * (back ? -1 : 1);
       // A session's playback made up a little at a time (`catchUp`): the figures hurry or wait, they do not hop.
       if (this.catchUp !== 0) {
@@ -3624,6 +3664,18 @@ export class Engine {
           useStore.getState().setPlaying(false);
         }
       }
+    }
+    // Paused, someone else's drag of the timeline arrives a step at a time: eased there, not hopped.
+    if (!playing && this.glideTarget !== null) {
+      const to = this.glideTarget;
+      const k = 1 - Math.exp(-Math.max(0, dtRaw) / GLIDE_S);
+      this.playhead += (to - this.playhead) * Math.min(1, k);
+      if (Math.abs(to - this.playhead) <= Math.max(1e-4, (range[1] - range[0]) * 1e-6)) {
+        this.playhead = to;
+        this.glideTarget = null;
+        this.publishPlayhead();
+      }
+      this.invalidate(1);
     }
     this.playhead = Math.min(range[1], Math.max(range[0], this.playhead));
     const race = useRaceStore.getState();

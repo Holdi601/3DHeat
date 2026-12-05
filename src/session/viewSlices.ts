@@ -35,6 +35,7 @@ import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
 import { shaped, type ClockValue, type ViewSlice } from './viewSync';
 import { useMatchSubset, type FitMode } from '../state/matchSubset';
+import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
@@ -623,6 +624,40 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         useMatchSubset.setState({ mode: FIT_MODES.includes(x.mode) ? x.mode : s.mode, choice });
       },
     },
+    {
+      // The scene around the data: the axes mirrored (where everything stands), the grid and axes, and how a
+      // layout's spawns show (which, and lines to what they belong to): the same picture for everyone.
+      key: 'scene',
+      deps: () => {
+        const s = useStore.getState();
+        const sp = useSpawnDisplay.getState();
+        return [s.camera.mirror, s.showGrid, s.showAxes, sp.mode, sp.lines, sp.owner, sp.team, sp.stage];
+      },
+      capture: () => {
+        const s = useStore.getState();
+        const sp = useSpawnDisplay.getState();
+        return { mirror: s.camera.mirror, grid: s.showGrid, axes: s.showAxes, spawns: sp.mode, spawnLines: sp.lines, spawnOwner: sp.owner, spawnTeam: sp.team, spawnStage: sp.stage };
+      },
+      apply: (v) => {
+        const s = useStore.getState();
+        const sp = useSpawnDisplay.getState();
+        const x = shaped(
+          { mirror: s.camera.mirror, grid: s.showGrid, axes: s.showAxes, spawns: sp.mode as string, spawnLines: sp.lines, spawnOwner: sp.owner, spawnTeam: sp.team, spawnStage: sp.stage },
+          v,
+          { nullable: new Set(['spawnOwner', 'spawnTeam', 'spawnStage']) },
+        );
+        if (JSON.stringify(x.mirror) !== JSON.stringify(s.camera.mirror)) s.patchCamera({ mirror: x.mirror });
+        if (x.grid !== s.showGrid) s.toggle('showGrid');
+        if (x.axes !== s.showAxes) s.toggle('showAxes');
+        if (x.spawns !== sp.mode && (SPAWN_MODES as string[]).includes(x.spawns)) sp.setMode(x.spawns as (typeof SPAWN_MODES)[number]);
+        if (x.spawnLines !== sp.lines) sp.setLines(x.spawnLines);
+        const num = (n: unknown) => (n === null || (typeof n === 'number' && Number.isInteger(n)) ? (n as number | null) : undefined);
+        const owner = x.spawnOwner === null || typeof x.spawnOwner === 'string' ? x.spawnOwner : sp.owner;
+        const team = num(x.spawnTeam) === undefined ? sp.team : num(x.spawnTeam)!;
+        const stage = num(x.spawnStage) === undefined ? sp.stage : num(x.spawnStage)!;
+        if (owner !== sp.owner || team !== sp.team || stage !== sp.stage) sp.setFilter({ owner, team, stage });
+      },
+    },
     // ---------------------------------------------------------------- the clocks
     {
       key: 'play',
@@ -650,12 +685,58 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         if (st.timeline.playing !== c.playing) useStore.getState().setPlaying(c.playing);
       },
       clock: {
-        time: () => engine()?.live.playhead ?? useStore.getState().timeline.playhead,
+        // Paused and easing to where someone dragged the timeline: that is its time already. Playing from the
+        // session's clock: the time it says now (the frame's playhead is up to a frame old).
+        time: () => {
+          const e = engine();
+          if (!e) return useStore.getState().timeline.playhead;
+          return e.glideTarget ?? e.sessionClock?.() ?? e.live.playhead;
+        },
         seek: (t) => useStore.getState().seek(t),
         nudge: (dt) => {
           const e = engine();
           if (e) e.catchUp = dt;
           else useStore.getState().seek(useStore.getState().timeline.playhead + dt);
+        },
+        drive: (a, serverNow) => {
+          const e = engine();
+          if (!e) return;
+          if (!a) {
+            e.sessionClock = null;
+            return;
+          }
+          // The line holds while the play state it was made for does (a seek, pause or new speed here ends it
+          // at once: this viewer's own until the sync says the new line).
+          const tl = useStore.getState().timeline;
+          const made = { n: tl.seekNonce, speed: tl.speed, reverse: !!tl.reverse };
+          const prev = e.sessionClock;
+          const lineAt = (now: number) => a.t + ((now - a.w) / 1000) * a.rate;
+          // The same play state on a line read anew (a clock estimate that moved): eased over half a second.
+          let from: { at: number; dt: number } | null = null;
+          if (prev && tl.playing) {
+            const was = prev();
+            const now = serverNow();
+            if (was !== null && Math.abs(was - lineAt(now)) < 2 * Math.max(1, Math.abs(a.rate))) from = { at: now, dt: was - lineAt(now) };
+          }
+          e.sessionClock = () => {
+            const t = useStore.getState().timeline;
+            if (!t.playing || t.seekNonce !== made.n || t.speed !== made.speed || !!t.reverse !== made.reverse) return null;
+            const now = serverNow();
+            let v = lineAt(now);
+            if (from) {
+              const u = (now - from.at) / 500;
+              if (u >= 1) from = null;
+              else v += from.dt * (1 - u);
+            }
+            return v;
+          };
+        },
+        glide: (t) => {
+          const e = engine();
+          if (e) {
+            e.glideTarget = t;
+            e.invalidate(1);
+          } else useStore.getState().seek(t);
         },
       },
     },
@@ -738,6 +819,8 @@ export const SLICE_WORDS: Record<string, string> = {
   match: 'match',
   vehicle: 'vehicle',
   board: 'board',
+  matches: 'match',
+  scene: 'layers',
   play: 'play',
   raceplay: 'play',
   boardplay: 'play',
