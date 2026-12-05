@@ -58,6 +58,7 @@ message ClientMsg {
     SettingsSet settings = 18;
     Dataset dataset = 19;
     ViewSync view = 20;
+    SeatSet seat = 21;
   }
 }
 
@@ -323,6 +324,11 @@ message Member {
   // Milliseconds since 1970; 0 for good.
   int64 muted_until = 5;
   bool connected = 6;
+  // The side they play (empty: none picked) and whether their mission maker view is on.
+  string side = 7;
+  bool maker = 8;
+  // Whether they opened the mission under fog of war (may turn the mission maker view on).
+  bool fog_owner = 9;
 }
 
 message Roster {
@@ -466,4 +472,12 @@ enum NoticeKind {
 
 message Notice {
   NoticeKind kind = 1;
+}
+
+// The side this member plays, and whether they see the whole mission (mission
+// maker view: the host or whoever opened the mission). A shared document with
+// fog of war on (`fog` in its meta) is sent to each member as their side sees it.
+message SeatSet {
+  string side = 1;
+  bool maker = 2;
 }

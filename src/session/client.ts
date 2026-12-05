@@ -228,6 +228,8 @@ class SessionClient {
   private resyncing = false;
   /** The shared layers' sequence number fell behind the host's at the last digest (a second time: caught up by a reconnect). */
   private docsBehind = 0;
+  /** When the seat was last asked for again (`seat.ts`). */
+  private seatSentAt = -Infinity;
   /** The next connection asks for the shared layers whole (they differed from the host's), not only what came after. */
   private freshDocs = false;
   private sliceList: ReturnType<typeof appSlices> | null = null;
@@ -590,11 +592,20 @@ class SessionClient {
             muted: x.muted,
             mutedUntil: Number(x.mutedUntil),
             connected: x.connected,
+            side: x.side,
+            maker: x.maker,
+            fogOwner: x.fogOwner,
           })),
         });
         {
           const mine = b.value.members.find((x) => x.id === st.me);
           if (mine && ROLE_NAME[mine.role] !== st.role) st.patch({ role: ROLE_NAME[mine.role] ?? 'viewer' });
+          // The seat asked for, again after a fresh join (the server keeps it across a resume).
+          const want = useSessionStore.getState().wantSeat;
+          if (mine && want && (mine.side !== want.side || mine.maker !== want.maker) && performance.now() - this.seatSentAt > 2000) {
+            this.seatSentAt = performance.now();
+            this.request({ case: 'seat', value: want }, 'seat');
+          }
           // Presence of members no longer here.
           const here = new Set(b.value.members.filter((x) => x.connected).map((x) => x.id));
           for (const id of [...presence.keys()]) if (!here.has(id)) presence.delete(id);
@@ -750,6 +761,8 @@ class SessionClient {
           st.patch({ pending: this.sync?.pendingCount() ?? 0 });
         } else if (a.code !== Err.OK) {
           st.patch({ notice: errKey(a.code), retryMs: a.retryMs });
+          // A seat refused (the sides are locked, no mission maker view for this member): not asked for again.
+          if (p.what === 'seat') st.patch({ wantSeat: null });
         }
         break;
       }

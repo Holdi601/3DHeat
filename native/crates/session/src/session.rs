@@ -15,13 +15,14 @@ use std::net::IpAddr;
 
 use crate::auth::{self, Cost, Lockout};
 use crate::doc::{self, Doc, OpError};
+use crate::fog;
 use crate::limits::Budgets;
 use crate::proto::{
     self, client_msg, server_msg, Ack, AdminAction, AdminKind, Ban, BanList, Batch, ClientMsg,
     CloseReason, Dataset, Denied, DocState, FollowMode, FollowSet, FollowState, Hello, InviteList,
     InviteMade, InviteNew, LookEvent, LookHere, Member as MemberMsg, Notice, NoticeKind, Pong,
     Pose, Presence, PresenceFrame, PresenceOf, Role, Roster, Sequenced, ServerMsg, SessionInfo,
-    SettingsSet, Snapshot, ViewEvent, ViewKind, ViewSync, Waiter as WaiterMsg, Waiting, WaitingList,
+    SeatSet, SettingsSet, Snapshot, ViewEvent, ViewKind, ViewSync, Waiter as WaiterMsg, Waiting, WaitingList,
     Welcome,
 };
 use crate::roles::{self, at_least};
@@ -158,6 +159,9 @@ struct Member {
     left_at: i64,
     presence: Option<Presence>,
     dirty: bool,
+    /// The side they play (empty: none picked) and whether they see the whole mission (`fog.rs`).
+    side: String,
+    maker: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -710,6 +714,8 @@ impl Session {
                 left_at: 0,
                 presence: None,
                 dirty: false,
+                side: String::new(),
+                maker: false,
             },
         );
         id
@@ -747,7 +753,8 @@ impl Session {
         }
         let (role, resume) = (m.role, m.resume.clone());
         let base = self.log.front().map(|s| s.seq - 1).unwrap_or(self.seq);
-        let tail = resuming && since > 0 && since <= self.seq && since >= base;
+        // Under fog of war the log holds what this member may not see: the state as their side sees it instead.
+        let tail = resuming && since > 0 && since <= self.seq && since >= base && !self.docs.values().any(fog::fog_on);
         let to = Target::Conn(conn);
         out.push(Out::Send(
             to.clone(),
@@ -764,7 +771,7 @@ impl Session {
                 out.push(Out::Send(to.clone(), msg(server_msg::Body::Op(s.clone()))));
             }
         } else {
-            out.push(Out::Send(to.clone(), self.snapshot_msg()));
+            out.push(Out::Send(to.clone(), self.snapshot_for(id)));
         }
         out.push(self.info_to(to.clone()));
         out.push(Out::Send(
@@ -881,6 +888,7 @@ impl Session {
             client_msg::Body::Settings(s) => self.settings(conn, rid, me, s),
             client_msg::Body::Dataset(d) => self.dataset_set(conn, rid, me, d),
             client_msg::Body::View(v) => self.view(conn, rid, me, v, now_ms),
+            client_msg::Body::Seat(st) => self.seat(conn, rid, me, st),
         }
     }
 
@@ -1019,8 +1027,8 @@ impl Session {
                 Err(_) => return vec![ack(conn, rid, proto::Err::Invalid, 0)],
             }
         }
-        let (role, key, author_name) = match self.members.get(&me) {
-            Some(m) => (m.role, m.client_key.clone(), m.name.clone()),
+        let (role, key, author_name, side, maker) = match self.members.get(&me) {
+            Some(m) => (m.role, m.client_key.clone(), m.name.clone(), m.side.clone(), m.maker),
             None => return vec![],
         };
         if !self.docs.contains_key(&b.doc)
@@ -1041,9 +1049,23 @@ impl Session {
         // batch is a tenth of a second of one member's edits, so one forbidden
         // change must not take the allowed ones with it.
         let existing = self.docs.get(&b.doc);
+        // Under fog of war (`fog.rs`): the fog settings are the host's and the mission opener's, and a
+        // member who sees the mission as a side sees it changes nothing hidden from them.
+        let restricted = !maker && existing.is_some_and(fog::fog_on);
+        let fog_owner = existing.and_then(fog::fog_owner).map(str::to_string);
+        let fog_set = existing.and_then(fog::fog_of).is_some();
         let allowed: Vec<bool> = checked
             .iter()
-            .map(|o| roles::may_op(role, &key, &b.doc, existing, o))
+            .map(|o| {
+                roles::may_op(role, &key, &b.doc, existing, o)
+                    && (!restricted || fog::may_restricted(o, existing, &side))
+                    && match o {
+                        doc::Checked::Meta { fields, unset } if fields.contains_key("fog") || unset.iter().any(|k| k == "fog") => {
+                            role == Role::Host || !fog_set || fog_owner.as_deref() == Some(key.as_str())
+                        }
+                        _ => true,
+                    }
+            })
             .collect();
         let dropped = allowed.iter().filter(|a| !**a).count();
         if dropped == allowed.len() {
@@ -1067,6 +1089,21 @@ impl Session {
             let mut keep = allowed.iter();
             checked.retain(|_| *keep.next().unwrap_or(&false));
         }
+        // Who opened the mission under fog is kept with the settings: the first to set them.
+        let owner_key = fog_owner.unwrap_or_else(|| key.clone());
+        for (o, c) in b.ops.iter_mut().zip(checked.iter_mut()) {
+            if let doc::Checked::Meta { fields, .. } = c {
+                if let Some(serde_json::Value::Object(f)) = fields.get_mut("fog") {
+                    f.insert("owner".into(), serde_json::Value::String(owner_key.clone()));
+                    o.json = serde_json::Value::Object(fields.clone()).to_string();
+                }
+            }
+        }
+        let before = self.docs.get(&b.doc);
+        let fog_before = before.is_some_and(fog::fog_on);
+        let empty = Doc::default();
+        let vis_change = fog::changes_visibility(&checked, before.unwrap_or(&empty));
+        let targets = (fog_before && !vis_change).then(|| fog::Targets::of(&checked, before.unwrap_or(&empty)));
         let d = self.docs.entry(b.doc.clone()).or_default();
         let owner = if role == Role::Host {
             None
@@ -1105,7 +1142,7 @@ impl Session {
         while self.log.len() > LOG_KEEP {
             self.log.pop_front();
         }
-        let mut out = vec![Out::Send(Target::Joined, msg(server_msg::Body::Op(s)))];
+        let mut out = self.sequenced_out(s, fog_before, vis_change, targets.as_ref());
         if dropped > 0 {
             out.push(ack(conn, rid, proto::Err::Forbidden, 0));
         } else if rid != 0 {
@@ -1292,6 +1329,8 @@ impl Session {
                         left_at: 0,
                         presence: None,
                         dirty: false,
+                        side: String::new(),
+                        maker: false,
                     },
                 );
                 let mut out = self.attach(wconn, id, 0, false, now_ms);
@@ -1674,15 +1713,20 @@ impl Session {
         self.seq += 1;
         // Nobody catches up across a replacement: the log starts again.
         self.log.clear();
-        Ok(vec![
-            Out::Send(Target::Joined, self.snapshot_msg()),
-            Out::Send(
+        let mut out: Vec<Out> = self
+            .members
+            .values()
+            .filter(|m| m.conn.is_some())
+            .map(|m| Out::Send(Target::Members(vec![m.id]), self.snapshot_for(m.id)))
+            .collect();
+        out.push(self.roster_msg());
+        out.push(Out::Send(
                 Target::Joined,
                 msg(server_msg::Body::Notice(Notice {
                     kind: NoticeKind::StateReplaced as i32,
                 })),
-            ),
-        ])
+            ));
+        Ok(out)
     }
 
     /// The data the session looks at, set by the server itself (a file published at the start).
@@ -1694,13 +1738,18 @@ impl Session {
         self.seq
     }
 
-    fn snapshot_msg(&self) -> ServerMsg {
+    /// The whole state as member `id` sees it: a document under fog of war as their side sees it.
+    fn snapshot_for(&self, id: MemberId) -> ServerMsg {
+        let seat = self.members.get(&id).map(|m| (m.side.as_str(), m.maker));
         let docs = self
             .docs
             .iter()
             .map(|(k, d)| DocState {
                 doc: k.clone(),
-                json: d.to_json(),
+                json: match seat {
+                    Some((side, false)) if fog::fog_on(d) => fog::doc_json_for(d, side),
+                    _ => d.to_json(),
+                },
             })
             .collect();
         msg(server_msg::Body::Snapshot(Snapshot {
@@ -1720,12 +1769,99 @@ impl Session {
                 muted: m.muted_until.is_some(),
                 muted_until: m.muted_until.unwrap_or(0),
                 connected: m.conn.is_some(),
+                side: m.side.clone(),
+                maker: m.maker,
+                fog_owner: self.owns_fog(&m.client_key),
             })
             .collect();
         Out::Send(
             Target::Joined,
             msg(server_msg::Body::Roster(Roster { members })),
         )
+    }
+
+    /// Whether this key opened a document under fog of war (it may see the whole mission).
+    fn owns_fog(&self, key: &str) -> bool {
+        self.docs.values().any(|d| fog::fog_owner(d) == Some(key))
+    }
+
+    /// A numbered batch out to everyone: under fog of war each member gets it as their side sees it,
+    /// and when it changed who sees what, a member under fog gets the whole state again after it.
+    fn sequenced_out(&self, s: Sequenced, fog_before: bool, vis_change: bool, targets: Option<&fog::Targets>) -> Vec<Out> {
+        let doc_name = s.batch.as_ref().map(|b| b.doc.clone()).unwrap_or_default();
+        let fog_after = self.docs.get(&doc_name).is_some_and(fog::fog_on);
+        if !fog_before && !fog_after {
+            return vec![Out::Send(Target::Joined, msg(server_msg::Body::Op(s)))];
+        }
+        let mut full: Vec<MemberId> = Vec::new();
+        let mut by_side: BTreeMap<&str, Vec<MemberId>> = BTreeMap::new();
+        let mut again: Vec<MemberId> = Vec::new();
+        for m in self.members.values().filter(|m| m.conn.is_some()) {
+            if m.maker {
+                full.push(m.id);
+            } else if vis_change {
+                again.push(m.id);
+            } else {
+                by_side.entry(m.side.as_str()).or_default().push(m.id);
+            }
+        }
+        let mut out = Vec::new();
+        let with_ops = |ops: Vec<proto::Op>| {
+            let mut t = s.clone();
+            if let Some(b) = t.batch.as_mut() {
+                b.ops = ops;
+            }
+            msg(server_msg::Body::Op(t))
+        };
+        if !full.is_empty() {
+            out.push(Out::Send(Target::Members(full), msg(server_msg::Body::Op(s.clone()))));
+        }
+        if !again.is_empty() {
+            // The number goes out (with nothing in it), so everyone's count stays whole; then the state.
+            out.push(Out::Send(Target::Members(again.clone()), with_ops(Vec::new())));
+            for id in again {
+                out.push(Out::Send(Target::Members(vec![id]), self.snapshot_for(id)));
+            }
+        }
+        let ops = s.batch.as_ref().map(|b| b.ops.as_slice()).unwrap_or(&[]);
+        for (side, ids) in by_side {
+            let red = targets.map(|t| fog::redact_ops(ops, t, side)).unwrap_or_default();
+            out.push(Out::Send(Target::Members(ids), with_ops(red)));
+        }
+        out
+    }
+
+    /// The side a member plays and their mission maker view (`fog.rs`).
+    fn seat(&mut self, conn: ConnId, rid: u32, me: MemberId, st: SeatSet) -> Vec<Out> {
+        if !st.side.is_empty() && !text::ident(&st.side, 32) {
+            return vec![ack(conn, rid, proto::Err::Invalid, 0)];
+        }
+        let Some(m) = self.members.get(&me) else {
+            return vec![];
+        };
+        let host = m.role == Role::Host;
+        if st.maker && !host && !self.owns_fog(&m.client_key) {
+            return vec![ack(conn, rid, proto::Err::Forbidden, 0)];
+        }
+        if !host && !m.side.is_empty() && st.side != m.side && self.docs.values().any(fog::fog_locked) {
+            return vec![ack(conn, rid, proto::Err::Forbidden, 0)];
+        }
+        if m.side == st.side && m.maker == st.maker {
+            return vec![ack(conn, rid, proto::Err::Ok, 0)];
+        }
+        if let Some(m) = self.members.get_mut(&me) {
+            m.side = st.side;
+            m.maker = st.maker;
+        }
+        let mut out = vec![self.roster_msg()];
+        // What they see changed: the state again, as they see it now.
+        if self.docs.values().any(|d| fog::fog_of(d).is_some()) {
+            out.push(Out::Send(Target::Members(vec![me]), self.snapshot_for(me)));
+        }
+        if rid != 0 {
+            out.push(ack(conn, rid, proto::Err::Ok, 0));
+        }
+        out
     }
 
     fn info_to(&self, to: Target) -> Out {

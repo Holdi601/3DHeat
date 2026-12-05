@@ -9,7 +9,7 @@ use arbitrary::Arbitrary;
 use heat3d_session::auth::Cost;
 use heat3d_session::proto::{
     self, client_msg, AdminAction, Batch, ClientMsg, Dataset, FollowSet, Hello, InviteNew,
-    LookHere, Op, Ping, Pose, Presence, SettingsSet, Vec3, ViewSync,
+    LookHere, Op, Ping, Pose, Presence, SeatSet, SettingsSet, Vec3, ViewSync,
 };
 use heat3d_session::session::{Config, Session};
 use libfuzzer_sys::fuzz_target;
@@ -200,6 +200,10 @@ enum Body {
         kind: i32,
         json: Json,
     },
+    Seat {
+        side: String,
+        maker: bool,
+    },
     Empty,
 }
 
@@ -356,6 +360,10 @@ fn build(b: &Body) -> Option<client_msg::Body> {
                 json: text,
             })
         }
+        Body::Seat { side, maker } => client_msg::Body::Seat(SeatSet {
+            side: side.clone(),
+            maker: *maker,
+        }),
         Body::Empty => return None,
     })
 }

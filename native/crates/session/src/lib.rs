@@ -18,6 +18,7 @@ pub mod auth;
 pub mod bridge;
 pub mod divert;
 pub mod doc;
+pub mod fog;
 pub mod gateway;
 pub mod ipc;
 pub mod lan;

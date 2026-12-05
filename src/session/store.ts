@@ -36,6 +36,11 @@ export interface SessionMember {
   /** Milliseconds since 1970; 0 for good. */
   mutedUntil: number;
   connected: boolean;
+  /** The side they play under fog of war (a plan team's id; '' none picked) and whether they see the whole mission (`seat.ts`). */
+  side?: string;
+  maker?: boolean;
+  /** They opened the mission under fog: they may turn the mission maker view on. */
+  fogOwner?: boolean;
 }
 
 export type FollowModeName = 'off' | 'follow' | 'enforce';
@@ -100,6 +105,8 @@ export interface SessionState {
   role: SessionRole | null;
   name: string;
   members: SessionMember[];
+  /** The seat this viewer asked for (`seat.ts`): sent again after a fresh join; null when none was asked for. */
+  wantSeat: { side: string; maker: boolean } | null;
   info: SessionInfoState | null;
   follow: { mode: FollowModeName; leader: number };
   /** The member whose camera this viewer follows (it said yes to a request, chose to, or looks through their eyes); null for none. */
@@ -155,6 +162,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   role: null,
   name: '',
   members: [],
+  wantSeat: null,
   info: null,
   follow: { mode: 'off', leader: 0 },
   followPeer: null,

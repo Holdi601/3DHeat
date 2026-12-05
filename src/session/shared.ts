@@ -115,6 +115,12 @@ export function fromDocState(ds: DocState, d: SharedDoc): object {
   return out;
 }
 
+/** Whether a document is under fog of war now (`fog: {on, reveal}` in its own fields): the server sends it to each member as their side sees it. */
+export function underFog(doc: unknown): boolean {
+  const f = doc && typeof doc === 'object' ? (doc as { fog?: { on?: unknown; reveal?: unknown } }).fog : undefined;
+  return !!f && typeof f === 'object' && f.on === true && f.reveal !== true;
+}
+
 /** A document's state checked as it arrives: an object of an object and arrays of entities with ids. */
 export function readDocState(v: unknown): DocState | null {
   if (!v || typeof v !== 'object') return null;
@@ -393,7 +399,8 @@ export class SharedSync {
   /** Each document as the server numbered it so far, hashed: the same for everyone at the same sequence number. */
   confirmedHashes(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [k, s] of this.byKey) if (s.doc) out[k] = hashText(JSON.stringify(s.confirmed));
+    // A document under fog of war differs by design: each member has it as their side sees it (`fog.rs`).
+    for (const [k, s] of this.byKey) if (s.doc && !underFog(s.confirmed)) out[k] = hashText(JSON.stringify(s.confirmed));
     return out;
   }
 

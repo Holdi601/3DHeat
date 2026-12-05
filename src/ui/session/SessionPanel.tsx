@@ -19,6 +19,7 @@ import { downloadSession, readAutosave, readSessionBlob, SESSION_EXT } from '../
 import { applyPending, closeOpenReport, findMissingData, restoreSession, useSessionOpen } from '../../session/sessionOpen';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
+import { usePlanStore } from '../../state/planStore';
 import { rankOf, ROLES, useSessionStore, type SessionMember, type SessionRole } from '../../session/store';
 import { useEngine } from '../EngineContext';
 import { VideoSection } from './VideoSection';
@@ -289,6 +290,21 @@ const DURATIONS: { ms: number; key: string }[] = [
   { ms: 0, key: 'session.duration.forever' },
 ];
 
+/** The side a member plays under fog of war, and whether they see the whole mission. */
+function SeatTags({ m }: { m: SessionMember }) {
+  const sideName = usePlanStore((s) => s.plan.teams.find((x) => x.id === m.side)?.name ?? m.side);
+  return (
+    <>
+      {m.side && <span className="session-flag">{t('session.seat.side', { side: sideName })}</span>}
+      {m.maker && (
+        <span className="session-flag" title={t('session.seat.makerTitle')}>
+          {t('session.seat.maker')}
+        </span>
+      )}
+    </>
+  );
+}
+
 function MemberRow({ m }: { m: SessionMember }) {
   const me = useSessionStore((s) => s.me);
   const myRole = useSessionStore((s) => s.role);
@@ -306,6 +322,7 @@ function MemberRow({ m }: { m: SessionMember }) {
           {self ? ` (${t('session.you')})` : ''}
         </span>
         <RoleBadge role={m.role} />
+        <SeatTags m={m} />
         {m.muted && <span className="session-flag">{t('session.muted')}</span>}
         {!m.connected && <span className="session-flag">{t('session.away')}</span>}
         {!self && m.connected && (

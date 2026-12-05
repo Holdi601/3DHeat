@@ -123,6 +123,12 @@ Shared layers are changed by small operations - add this, set that field, delete
 
 **Moderation.** Open a member's menu (**⋯**) in the panel: change the role, **mute** (no marks, no drawing, no requests; for 5 minutes, an hour, a day or for good), **remove** (they may knock again), **ban** (for a while or for good; lifted from the *Bans* list). A ban holds the member's browser key, name and address; anyone determined can come back under another name, which is why invite links and the waiting room are the reliable way to keep a session among the people meant to be in it.
 
+### Sides and fog of war
+
+A mission opened on the tactics board under fog of war is shown to each member as the side they play sees it: their own units, what their briefing gives them, the places everyone knows. The server sends every member only that: what is hidden from a side never reaches the browsers of that side's members, and they cannot change it either. Each member picks the side they play; the member list shows it.
+
+The **mission maker view** shows the whole mission, for people who build their own missions. Only the host and the member who opened the mission may turn it on, and the member list shows who has it on. The host or the mission's opener can lock the sides (members keep the side they picked) and, after the round, show everything to everyone for the debrief.
+
 ## Saving and opening a session
 
 A session file needs no server: it is your work as one file. **Save session** and **Open session…** are in the data panel (the **Load** tab of the sidebar), in this panel under **Session file** (apart from joining a server, below it), and in the command palette (Ctrl+K). **Save session** writes one file, `name.3dheat-session`. It holds:
