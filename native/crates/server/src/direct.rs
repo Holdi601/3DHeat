@@ -6,9 +6,9 @@
 //!
 //! Nothing here happens without the host asking for it (the session panel's
 //! "Direct (router)", or `3dheat serve --direct`). The router is on the local
-//! network; no service on the internet is contacted, except the "what is my
-//! address" lookup the host may agree to when the router says nothing
-//! ([`LOOKUP_PROVIDER`]).
+//! network; no service on the internet is contacted. When the router does not
+//! say the public address, the host types it (nothing asks a "what is my
+//! address" website).
 //!
 //! Every forward made is written down in the state folder
 //! (`direct-open.json`) before it is used, so one left by a crash or a power
@@ -28,8 +28,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const DESCRIPTION: &str = "3DHeat session";
 /// How long a forward is asked for (renewed at half of it while public).
 pub const LEASE: Duration = Duration::from_secs(2 * 3600);
-/// The "what is my address" service asked only when the host agrees to it.
-pub const LOOKUP_PROVIDER: &str = "api.ipify.org";
 const STATE_FILE: &str = "direct-open.json";
 
 /// The host's settings for Direct (`direct` in the local configuration).
@@ -50,6 +48,9 @@ pub struct DirectLocal {
     /// The self-test connects to this address (with the public port) instead of the public
     /// address: for tests, or a router known not to loop back.
     pub check_via: Option<IpAddr>,
+    /// How often the router is asked for its public address while Direct is on, seconds
+    /// (default 60): a new address shows in the host's panel with the new link.
+    pub address_check_secs: Option<u64>,
     /// Which certificate guests are shown (`acme.rs`).
     pub certificate: Option<crate::acme::CertKind>,
     pub acme: Option<crate::acme::AcmeLocal>,
@@ -116,7 +117,7 @@ pub enum V6 {
 pub struct Opened {
     pub router: Option<Router>,
     pub forward: Option<Forward>,
-    /// The router's public IPv4 address (or the lookup's).
+    /// The router's public IPv4 address, as the router says it.
     pub external_v4: Option<Ipv4Addr>,
     /// That address is itself behind another network (carrier-grade NAT, a second router):
     /// a forward here does not make it reachable from the internet.
@@ -124,8 +125,6 @@ pub struct Opened {
     pub v6_addrs: Vec<Ipv6Addr>,
     pub v6: V6,
     pub pinhole: Option<Pinhole>,
-    /// The address came from the lookup service (no router answered).
-    pub looked_up: bool,
     pub port: u16,
     /// Why the router forwards nothing (it did not answer, or refused): the host forwards by hand.
     pub router_error: Option<String>,
@@ -726,26 +725,19 @@ pub async fn open_v6(
 }
 
 /// Opens the way in: the router found, its public address asked, the port
-/// forwarded and (over IPv6) a pinhole opened. `lookup`: the host agreed to
-/// ask [`LOOKUP_PROVIDER`] for the address should no router answer (the port
-/// is then forwarded by hand, by the host).
-pub async fn open(
-    cfg: &DirectLocal,
-    server_port: u16,
-    state_dir: &Path,
-    lookup: bool,
-) -> Result<Opened, String> {
-    open_with(cfg, server_port, state_dir, lookup, false).await
+/// forwarded and (over IPv6) a pinhole opened.
+pub async fn open(cfg: &DirectLocal, server_port: u16, state_dir: &Path) -> Result<Opened, String> {
+    open_with(cfg, server_port, state_dir, false).await
 }
 
-/// [`open`]; `manual_ok`: the host's own internet name (DynDNS) says where guests go, so a router
-/// that does not answer or refuses is no failure: the host forwards the port by hand (or did so
-/// already), and [`Opened::router_error`] says why it had to.
+/// [`open`]; `manual_ok`: a router that does not answer or refuses is no failure: the host
+/// forwards the port by hand (or did so already), and [`Opened::router_error`] says why it had
+/// to. Where guests go then comes from the router's own answer, the host's name (DynDNS) or the
+/// address the host typed.
 pub async fn open_with(
     cfg: &DirectLocal,
     server_port: u16,
     state_dir: &Path,
-    lookup: bool,
     manual_ok: bool,
 ) -> Result<Opened, String> {
     let file = state_file(state_dir);
@@ -764,7 +756,6 @@ pub async fn open_with(
         v6_addrs,
         v6: V6::None,
         pinhole: None,
-        looked_up: false,
         port: external,
         router_error: None,
         udp: None,
@@ -814,7 +805,7 @@ pub async fn open_with(
             o.v4_shared = ext.is_some_and(|a| !is_public_v4(a));
             o.router = Some(router);
         }
-        Err(e) if o.v6_addrs.is_empty() && !lookup && !manual_ok => return Err(format!("{e}. Your router did not answer: check that UPnP is switched on in its settings, or forward port {external} by hand and allow the address lookup")),
+        Err(e) if o.v6_addrs.is_empty() && !manual_ok => return Err(format!("{e}. Your router did not answer: check that UPnP is switched on in its settings, or forward port {external} by hand and type your internet address")),
         Err(e) => o.router_error = Some(format!("{e}. Your router did not answer: check that UPnP is switched on in its settings")),
     }
     if let Some(a) = o.v6_addrs.first().copied() {
@@ -822,33 +813,7 @@ pub async fn open_with(
         o.v6 = v6;
         o.pinhole = ph;
     }
-    if o.router.is_none() && lookup {
-        o.external_v4 = Some(lookup_v4().await?);
-        o.looked_up = true;
-        o.v4_shared = false;
-    }
     Ok(o)
-}
-
-/// The public IPv4 address from [`LOOKUP_PROVIDER`]: only with the host's OK.
-pub async fn lookup_v4() -> Result<Ipv4Addr, String> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let http = reqwest::Client::builder()
-        .https_only(true)
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let t = http
-        .get(format!("https://{LOOKUP_PROVIDER}/"))
-        .send()
-        .await
-        .map_err(|e| format!("{LOOKUP_PROVIDER}: {}", e.without_url()))?
-        .text()
-        .await
-        .map_err(|e| format!("{LOOKUP_PROVIDER}: {}", e.without_url()))?;
-    t.trim()
-        .parse()
-        .map_err(|_| format!("{LOOKUP_PROVIDER} gave no address"))
 }
 
 impl Opened {
@@ -856,7 +821,7 @@ impl Opened {
     pub fn address(&self) -> Option<IpAddr> {
         let v4 = self
             .external_v4
-            .filter(|_| !self.v4_shared && (self.forward.is_some() || self.looked_up));
+            .filter(|_| !self.v4_shared && self.forward.is_some());
         v4.map(IpAddr::V4).or_else(|| match self.v6 {
             V6::Pinhole | V6::Open | V6::Manual => self.v6_addrs.first().copied().map(IpAddr::V6),
             V6::None => None,

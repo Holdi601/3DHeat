@@ -30,7 +30,11 @@ export interface DirectStatus {
   v4Shared: boolean;
   v6: 'none' | 'pinhole' | 'open' | 'manual' | null;
   v6Address: string | null;
-  lookedUp: boolean;
+  /** The host typed the address (the router did not say it). */
+  typed?: boolean;
+  /** The address guests used before the router's address changed, and when it changed (ms). */
+  previousAddress?: string | null;
+  addressChanged?: number | null;
   cert: { kind: CertKind; subject: string | null; until: number | null; fingerprint: string | null; trusted: boolean; error: string | null };
   firewall: { platform: 'windows' | 'linux' | 'other'; added: boolean; hint: string | null };
   renewError: string | null;
@@ -52,7 +56,6 @@ export interface DirectMode {
   port: number;
   certChoices: CertKind[];
   certificate: CertKind;
-  lookupProvider: string;
   platform: 'windows' | 'linux' | 'other';
   firewallLeft: number[];
   /** A DuckDNS token is kept (entered once), so a DuckDNS name gets a trusted certificate. */
@@ -67,6 +70,8 @@ export interface PublicStatus {
   url: string | null;
   checks: PublicCheck[];
   error: string | null;
+  /** The last start failed because the router did not say the public address: the host types it. */
+  needsAddress?: boolean;
   modes: Record<Exclude<PublicMode, 'direct'>, { available: boolean; showsAddress: boolean; named?: boolean; url?: string | null; port?: number }> & { direct?: DirectMode };
   direct?: DirectStatus | null;
   firewallError?: string | null;
@@ -75,8 +80,9 @@ export interface PublicStatus {
 /** Direct's choices, given with the host's OK (nothing is asked of the router without it). */
 export interface DirectStart {
   consent: true;
-  lookup: boolean;
   cert?: CertKind;
+  /** The public address, typed by the host when the router does not say it. */
+  address?: string;
   /** The host's own internet name (DynDNS) guests use. */
   name?: string;
   /** The port on the router guests use. */
@@ -173,8 +179,9 @@ export async function directFirewall(what: { add?: boolean; removeLeft?: boolean
 
 /**
  * What a link to the public address carries besides its token: the
- * self-signed certificate's fingerprint while Direct shows it, so a guest
- * can check the certificate the browser warns about (`&fp=<hex>`).
+ * self-signed certificate's fingerprint while Direct shows it (`&fp=<hex>`):
+ * the app checks it by itself (no question), a browser guest may compare it
+ * with the certificate the browser warned about.
  */
 export function linkFingerprint(): string {
   const s = usePublic.getState().status;

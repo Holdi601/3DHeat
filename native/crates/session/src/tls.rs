@@ -159,6 +159,17 @@ pub fn material(mode: &TlsMode) -> Result<Option<Material>, String> {
     }
 }
 
+/// Whether a kept self-signed certificate naming `kept` stays, on a machine with the addresses
+/// `now` (see `self_signed`).
+fn keep_certificate(kept: &[&str], now: &[String], ends: Option<std::time::SystemTime>) -> bool {
+    let all_local = kept.iter().all(|n| n.parse::<IpAddr>().is_ok_and(crate::lan::is_local));
+    let lan_v4 = |n: &str| n.parse::<IpAddr>().is_ok_and(|ip| matches!(ip, IpAddr::V4(v4) if v4.is_private()));
+    let ours_now: Vec<&String> = now.iter().filter(|n| lan_v4(n)).collect();
+    let still_here = ours_now.is_empty() || ours_now.iter().any(|n| kept.contains(&n.as_str()));
+    let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(30 * 86400);
+    all_local && still_here && ends.is_some_and(|e| e > soon)
+}
+
 fn self_signed(dir: &Path) -> Result<Material, String> {
     let (cp, kp, sp) = (
         dir.join("cert.pem"),
@@ -174,15 +185,18 @@ fn self_signed(dir: &Path) -> Result<Material, String> {
         .filter(|ip| crate::lan::is_local(*ip))
         .collect();
     let names: Vec<String> = ips.iter().map(|i| i.to_string()).collect();
-    // Kept while it names exactly these addresses (one made by an earlier
-    // version, naming more, is made again).
+    // Kept across restarts: its fingerprint is in the invite links people
+    // were sent (and the app checks it), so a VPN or a virtual adapter coming
+    // and going makes no new one. Made again only when it names an address
+    // that is not a local network's (an earlier version's), names none of this
+    // machine's LAN addresses any more (another network), or ends within 30 days.
     if let (Ok(c), Ok(k), Ok(s)) = (
         std::fs::read(&cp),
         std::fs::read(&kp),
         std::fs::read_to_string(&sp),
     ) {
-        let kept: Vec<&str> = s.lines().collect();
-        if names.len() == kept.len() && names.iter().all(|n| kept.contains(&n.as_str())) {
+        let kept: Vec<&str> = s.lines().filter(|l| !l.trim().is_empty()).collect();
+        if keep_certificate(&kept, &names, not_after_of_pem(&c)) {
             let fingerprint = fingerprint_of_pem(&c);
             return Ok(Material {
                 cert_pem: c,
@@ -250,6 +264,25 @@ mod tests {
         // Made for 825 days.
         assert!(left > 820 * 86400 && left <= 825 * 86400 + 60, "{left}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_kept_certificate_stays_when_adapters_come_and_go() {
+        let year = Some(std::time::SystemTime::now() + std::time::Duration::from_secs(365 * 86400));
+        let now = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // A VPN came (or went): the LAN address is still named.
+        assert!(keep_certificate(&["192.168.1.20", "fe80::1"], &now(&["192.168.1.20", "10.8.0.2", "fe80::1"]), year));
+        assert!(keep_certificate(&["192.168.1.20", "10.8.0.2"], &now(&["192.168.1.20"]), year));
+        // No LAN address at all right now (offline): kept.
+        assert!(keep_certificate(&["192.168.1.20"], &now(&[]), year));
+        // Another network: made again.
+        assert!(!keep_certificate(&["192.168.1.20"], &now(&["10.0.0.5"]), year));
+        // An address of the internet named (an earlier version): made again.
+        assert!(!keep_certificate(&["192.168.1.20", "81.2.3.4"], &now(&["192.168.1.20"]), year));
+        // Ends within 30 days, or cannot be read: made again.
+        let soon = Some(std::time::SystemTime::now() + std::time::Duration::from_secs(10 * 86400));
+        assert!(!keep_certificate(&["192.168.1.20"], &now(&["192.168.1.20"]), soon));
+        assert!(!keep_certificate(&["192.168.1.20"], &now(&["192.168.1.20"]), None));
     }
 
     #[test]

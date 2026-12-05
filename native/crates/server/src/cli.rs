@@ -57,8 +57,8 @@ OPTIONS:
     --direct-cert KIND     The certificate guests see with --direct: self-signed (default; browsers
                            warn, the link carries its fingerprint), ip (Let's Encrypt for the public
                            address), domain or duckdns (named in the local config)
-    --direct-lookup        With --direct: when no router answers, ask api.ipify.org for the public
-                           address (you forwarded the port by hand)
+    --direct-address IP    With --direct: the public address guests use, when the router does not
+                           say it (you forwarded the port by hand); no website is asked for it
     --trusted-proxy ADDR   A reverse proxy (address or network) whose X-Forwarded-For /
                            X-Real-IP name the client (repeatable); nobody else's are believed
     --trust-cloudflared    Believe CF-Connecting-IP from cloudflared on this machine (a tunnel
@@ -111,10 +111,16 @@ fn print_direct(s: &serde_json::Value) {
     }
     let d = &s["direct"];
     println!("  Direct (router): ON - the internet reaches this server without a filtering proxy");
-    println!("    Join (send this): {}/#join", s["url"].as_str().unwrap_or(""));
+    // The server's own certificate: its fingerprint rides in the link (the app checks it; a browser warns once).
+    let fp = match d["cert"]["kind"].as_str() {
+        Some("self-signed") | None => d["cert"]["fingerprint"].as_str().map(|f| format!("&fp={}", f.replace(':', "").to_ascii_lowercase())).unwrap_or_default(),
+        _ => String::new(),
+    };
+    println!("    Join (send this): {}/#join{fp}", s["url"].as_str().unwrap_or(""));
     match d["how"].as_str() {
         Some(how) => println!("    Router forward: {} port {} -> this machine ({how}), lease left {}, renewed while running", d["v4"].as_str().unwrap_or("?"), d["port"], until(&d["until"])),
-        None if d["lookedUp"] == true => println!("    Address from {}; the port is forwarded by hand (nothing renewed)", crate::direct::LOOKUP_PROVIDER),
+        None if d["typed"] == true => println!("    Address as you gave it; the port is forwarded by hand (nothing renewed)"),
+        None if d["routerError"].is_string() => println!("    The router forwards nothing ({}): forward TCP port {} to this machine by hand", d["routerError"].as_str().unwrap_or(""), d["port"]),
         None => println!("    No IPv4 forward (IPv6 only)"),
     }
     if d["v4Shared"] == true {
@@ -506,7 +512,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let mut window = false;
     let mut direct = false;
     let mut direct_cert: Option<crate::acme::CertKind> = None;
-    let mut direct_lookup = false;
+    let mut direct_address: Option<String> = None;
     let (mut cert, mut key) = (None, None);
     let mut cfg = ServeConfig::new("0.0.0.0:7878".parse().unwrap(), state_dir());
     let mut i = 0;
@@ -590,7 +596,11 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
                 let v = val(&mut i, "--direct-cert");
                 direct_cert = Some(crate::acme::CertKind::parse(&v).unwrap_or_else(|| fail("--direct-cert: self-signed, ip, domain or duckdns")));
             }
-            "--direct-lookup" => direct_lookup = true,
+            "--direct-address" => {
+                let v = val(&mut i, "--direct-address");
+                crate::public::typed_address(&v).unwrap_or_else(|e| fail(&format!("--direct-address: {e}")));
+                direct_address = Some(v);
+            }
             "--trusted-proxy" => trusted.push(
                 val(&mut i, "--trusted-proxy")
                     .parse()
@@ -779,7 +789,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     }
     if direct {
         let s = public
-            .start_now(crate::public::StartReq { mode: crate::public::Mode::Direct, consent: true, lookup: direct_lookup, cert: direct_cert, name: None, public_port: None, duckdns_token: None })
+            .start_now(crate::public::StartReq { mode: crate::public::Mode::Direct, consent: true, address: direct_address, cert: direct_cert, name: None, public_port: None, duckdns_token: None })
             .await;
         print_direct(&s);
     }

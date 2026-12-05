@@ -1,9 +1,13 @@
 //! Making a session public: reachable from the internet through the host's
 //! own domain (a reverse proxy the host runs), a Cloudflare Tunnel
 //! (`cloudflared`, user level: no admin, no service), Direct (router): the
-//! router asked to forward the port for a while (`direct.rs`), with a
-//! certificate for the public address or name where the host wants one
-//! (`acme.rs`), or a port forward the host made by hand (expert). The host's
+//! router asked to forward the port for a while (`direct.rs`), with the
+//! server's own certificate (its fingerprint in the invite link) or a trusted
+//! one for the public address or name where the host wants one (`acme.rs`), or
+//! a port forward the host made by hand (expert). Direct needs nothing but the
+//! router: its public address comes from the router (UPnP / NAT-PMP), or the
+//! host types it; no website is asked, and the router is asked again every
+//! minute so a new address shows at once. The host's
 //! own browser asks for it (`/__heat3d/public`, forwarded with the host's
 //! token only); `3dheat serve --direct` asks for Direct on a headless server.
 //!
@@ -154,6 +158,8 @@ struct Now {
     tunnel: Option<tokio::process::Child>,
     /// What Direct opened, for the host's panel.
     direct: Option<DirectView>,
+    /// The last start failed because nobody could say the public address: the host types it.
+    needs_address: bool,
 }
 
 /// Direct, as the host's panel shows it: which address and port are open, how, until when, which certificate.
@@ -171,7 +177,12 @@ pub struct DirectView {
     pub v4_shared: bool,
     pub v6: Option<crate::direct::V6>,
     pub v6_address: Option<String>,
-    pub looked_up: bool,
+    /// The host typed the address (the router did not say it).
+    pub typed: bool,
+    /// The address guests used before the router's address changed (home addresses change).
+    pub previous_address: Option<String>,
+    /// When it changed (ms since 1970).
+    pub address_changed: Option<u64>,
     pub cert: CertView,
     pub firewall: FirewallView,
     pub renew_error: Option<String>,
@@ -264,6 +275,8 @@ pub struct Public {
     /// Our Windows firewall rule's port, while it is in place.
     firewall_added: Mutex<Option<u16>>,
     renewer: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
+    /// Asks the router for its public address now and then while Direct is on.
+    watcher: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
     /// The ACME settings Direct runs with: the local configuration's, with the host's own name.
     acme_now: std::sync::Mutex<Option<crate::acme::AcmeLocal>>,
 }
@@ -286,6 +299,7 @@ impl Public {
             issued: Mutex::new(None),
             firewall_added: Mutex::new(None),
             renewer: std::sync::Mutex::new(None),
+            watcher: std::sync::Mutex::new(None),
             acme_now: std::sync::Mutex::new(None),
         })
     }
@@ -363,6 +377,7 @@ impl Public {
             "url": now.url,
             "checks": now.checks,
             "error": now.error,
+            "needsAddress": now.needs_address,
             "modes": {
                 "own-domain": { "available": self.cfg.own_domain.is_some(), "url": self.cfg.own_domain.as_ref().map(|o| o.url.clone()), "showsAddress": true },
                 "cloudflare": { "available": self.cloudflared_path().is_some(), "named": self.cfg.cloudflared.as_ref().and_then(|c| c.tunnel.as_ref()).is_some(), "showsAddress": false },
@@ -373,7 +388,6 @@ impl Public {
                     "port": self.facts.port,
                     "certChoices": self.cert_choices(),
                     "certificate": self.cfg.direct.as_ref().and_then(|d| d.certificate).unwrap_or_default(),
-                    "lookupProvider": crate::direct::LOOKUP_PROVIDER,
                     "platform": crate::firewall::platform(),
                     "firewallLeft": crate::direct::firewall_left(&self.facts.state_dir).into_iter().map(|(_, p)| p).collect::<Vec<_>>(),
                     "duckdnsToken": self.duckdns_token_kept(),
@@ -532,7 +546,7 @@ impl Public {
             c.set_proxies(self.facts.base.clone());
         }
         // Direct: the internet shut out first, then the router's forward and pinhole removed.
-        if let Some(h) = self.renewer.lock().unwrap().take() {
+        for h in [self.renewer.lock().unwrap().take(), self.watcher.lock().unwrap().take()].into_iter().flatten() {
             h.abort();
         }
         if let Some(c) = self.control.get() {
@@ -588,6 +602,11 @@ impl Public {
             Some(n) => Some(resolve_v4(n).await.map_err(|e| format!("{n} has no address on the internet ({e}): check the name"))?),
             None => None,
         };
+        // The address the host typed (when the router does not say it): an internet address only.
+        let typed = match req.address.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+            None => None,
+            Some(a) => Some(typed_address(a)?),
+        };
         let control = self.control.get().cloned().ok_or("the server is not running yet")?;
         // The router forwards to this machine's network address: the server listens there from now on.
         control.open_lan().await?;
@@ -595,14 +614,23 @@ impl Public {
         if let Some(p) = req.public_port.filter(|p| *p > 0) {
             cfg.external_port = Some(p);
         }
-        // With a name, a router that does not answer or refuses is no failure: a forward by hand works too.
-        let opened = direct::open_with(&cfg, self.facts.port, &self.facts.state_dir, req.lookup && name.is_none(), name.is_some()).await?;
-        let mut addr = opened.address();
+        // A router that does not answer or refuses is no failure: a forward by hand works too.
+        let opened = direct::open_with(&cfg, self.facts.port, &self.facts.state_dir, true).await?;
         let shared = opened.v4_shared;
-        let looked_up = opened.looked_up;
         let router_v4 = opened.external_v4;
         let router_error = opened.router_error.clone();
         let lan = opened.router.as_ref().map(|r| r.local()).or_else(|| direct::lan_v4().first().copied());
+        // Where guests go: the host's name, else what the router says (forwarded by it, or by hand
+        // when it refused; the router's answer is the fresh one), else the address the host typed,
+        // else this machine's IPv6 address (opened in the router's firewall by hand).
+        let by_hand = router_v4.filter(|r| direct::is_public_v4(*r)).map(IpAddr::V4);
+        let auto = match opened.address() {
+            Some(IpAddr::V6(_)) if opened.v6 == direct::V6::Manual => by_hand.or(typed).or(opened.address()),
+            Some(a) => Some(a),
+            None => by_hand,
+        };
+        let addr = named.map(IpAddr::V4).or(auto).or(typed);
+        let from_typed = name.is_none() && typed.is_some() && addr == typed;
         // Members' video may come over UDP on the same port number where the router forwards it
         // (UPnP did, or the host by hand); the browser falls back to the TCP port by itself.
         if let Err(e) = heat3d_video::host().set_public_udp(Some(self.facts.port)) {
@@ -616,13 +644,15 @@ impl Public {
                 let detail = if ok { String::new() } else { format!("{n} points at {a}, but your router's internet address is {r}: the name is not up to date (your router or your DynDNS service keeps it current)") };
                 checks.push(Check { what: "name", ok, detail });
             }
-            addr = Some(IpAddr::V4(a));
         }
         let Some(addr) = addr else {
+            if !shared {
+                self.now.lock().await.needs_address = true;
+            }
             return Err(if shared {
                 "your router's own internet address is shared with other customers (carrier-grade NAT) and this machine has no IPv6 address: guests cannot reach it this way. Use the Cloudflare tunnel instead".into()
             } else {
-                "no address the internet reaches was found".into()
+                "your router did not say your internet address. Type it in below: your router's settings page shows it (often as \"WAN\" or \"public IP\")".into()
             });
         };
         control.set_open(true)?;
@@ -683,8 +713,8 @@ impl Public {
         let (port, mut view) = {
             let g = self.opened.lock().await;
             let o = g.as_ref().ok_or("closed while starting")?;
-            // With the host's name guests reach the router's port (forwarded by it or by hand).
-            let port = if name.is_some() { o.port } else { o.port_for(self.facts.port) };
+            // Over IPv4 guests reach the router's port (forwarded by it or by hand); over IPv6 this PC's own.
+            let port = if addr.is_ipv4() { o.port } else { self.facts.port };
             let view = DirectView {
                 address: Some(addr.to_string()),
                 port,
@@ -694,7 +724,9 @@ impl Public {
                 v4_shared: shared,
                 v6: (!o.v6_addrs.is_empty()).then_some(o.v6),
                 v6_address: o.v6_addrs.first().map(|a| a.to_string()),
-                looked_up,
+                typed: from_typed,
+                previous_address: None,
+                address_changed: None,
                 cert,
                 firewall: FirewallView { platform: crate::firewall::platform(), added: crate::firewall::present(self.facts.port).await, hint: crate::firewall::hint(self.facts.port) },
                 renew_error: None,
@@ -726,8 +758,13 @@ impl Public {
             }
             view.manual_ok = works || manual_remembered(&self.facts.state_dir, port, view.lan.as_deref());
         }
+        let watch = name.is_none() && !from_typed && addr.is_ipv4();
         self.now.lock().await.direct = Some(view);
+        let every = Duration::from_secs(cfg.address_check_secs.unwrap_or(60).clamp(1, 3600));
         self.renew_later(cfg);
+        if watch {
+            self.watch_address(every);
+        }
         Ok((url, checks))
     }
 
@@ -759,7 +796,7 @@ impl Public {
         let acme_cfg = self.acme_now.lock().unwrap().clone().or_else(|| self.cfg.direct.as_ref().and_then(|d| d.acme.clone())).unwrap_or_default();
         let g = self.opened.lock().await;
         let o = g.as_ref().ok_or("nothing open")?;
-        let public_v4 = o.external_v4.filter(|a| crate::direct::is_public_v4(*a) && (o.forward.is_some() || o.looked_up));
+        let public_v4 = o.external_v4.filter(|a| crate::direct::is_public_v4(*a) && o.forward.is_some());
         let subject = acme::subject(kind, &acme_cfg, if kind == CertKind::Ip { public_v4.map(IpAddr::V4) } else { o.address() })?;
         if let Some(i) = acme::stored(&self.facts.state_dir, kind, &subject) {
             return Ok(i);
@@ -805,6 +842,41 @@ impl Public {
             Err(e) => Check { what: "public", ok: false, detail: format!("could not be reached from this PC ({e}). Many routers do not let a PC reach its own internet address from inside (no \"hairpin NAT\"), so this can fail even when guests get in: ask someone outside your network (a phone on mobile data) to open the link") },
         });
         checks
+    }
+
+    /// Home addresses change: the router is asked for its public address every `every` while
+    /// Direct is on (it answers on the local network; nobody else is asked). A new one becomes the
+    /// address and the link; the old one is kept for the panel ("your address changed").
+    fn watch_address(self: &Arc<Self>, every: Duration) {
+        let me = self.clone();
+        let h = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(every).await;
+                let Some(router) = me.opened.lock().await.as_ref().and_then(|o| o.router.clone()) else { return };
+                let Ok(v4) = crate::direct::external_v4(&router).await else { continue };
+                if !crate::direct::is_public_v4(v4) {
+                    continue;
+                }
+                if let Some(o) = me.opened.lock().await.as_mut() {
+                    o.external_v4 = Some(v4);
+                }
+                let mut now = me.now.lock().await;
+                let Some(d) = now.direct.as_mut() else { return };
+                d.v4 = Some(v4.to_string());
+                let fresh = v4.to_string();
+                if d.address.as_deref() == Some(fresh.as_str()) {
+                    continue;
+                }
+                d.previous_address = d.address.replace(fresh);
+                d.address_changed = Some(crate::direct::now_ms());
+                let port = d.port;
+                now.url = Some(format!("https://{v4}:{port}"));
+                eprintln!("3dheat: the router's internet address changed; invite links made before it no longer reach this PC");
+            }
+        });
+        if let Some(old) = self.watcher.lock().unwrap().replace(h.abort_handle()) {
+            old.abort();
+        }
     }
 
     /// Renews the forward (at half its lease) and the certificate (with a third of its life left) while Direct is on.
@@ -1045,9 +1117,9 @@ pub struct StartReq {
     /// Direct: the host read what it opens and agreed. Nothing is asked of the router without it.
     #[serde(default)]
     pub consent: bool,
-    /// Direct: the host agreed to ask the address lookup service when no router answers.
+    /// Direct: the public address, typed by the host when the router does not say it.
     #[serde(default)]
-    pub lookup: bool,
+    pub address: Option<String>,
     /// Direct: the certificate guests are shown (default: the local configuration's, else self-signed).
     #[serde(default)]
     pub cert: Option<crate::acme::CertKind>,
@@ -1085,6 +1157,7 @@ async fn start(State(p): State<Arc<Public>>, body: Bytes) -> Response {
         }
         now.phase = "starting";
         now.error = None;
+        now.needs_address = false;
         now.checks.clear();
     }
     // Started in the background: the host's browser asks for the status until it is on or failed.
@@ -1099,6 +1172,7 @@ impl Public {
         {
             let mut now = self.now.lock().await;
             now.phase = "starting";
+            now.needs_address = false;
         }
         self.clone().begin(req).await;
         self.status_json().await
@@ -1147,6 +1221,25 @@ async fn check(State(p): State<Arc<Public>>) -> Response {
         return (StatusCode::CONFLICT, e).into_response();
     }
     json(p.status_json().await)
+}
+
+/// An address the host typed: an internet address (IPv4, or IPv6 in or out of brackets), never one
+/// of the local network's.
+pub fn typed_address(a: &str) -> Result<IpAddr, String> {
+    let ip: IpAddr = a
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse()
+        .map_err(|_| format!("\"{a}\" is not an internet address (one looks like 203.0.113.25)"))?;
+    let public = match ip {
+        IpAddr::V4(v4) => crate::direct::is_public_v4(v4),
+        IpAddr::V6(v6) => crate::direct::is_global_v6(v6),
+    };
+    if !public {
+        return Err(format!("{ip} is an address inside your network, not your internet address (your router's settings page shows that one, often as \"WAN\" or \"public IP\")"));
+    }
+    Ok(ip)
 }
 
 /// The name's IPv4 address, from this machine's own resolver.

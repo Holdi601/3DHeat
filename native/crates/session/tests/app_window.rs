@@ -42,8 +42,9 @@ async fn a_tls_session_answers_plain_http_from_this_machine() {
 async fn the_bridge_speaks_for_the_app_window() {
     let r = tls_server().await;
     let page = "http://127.0.0.1:1";
-    let b = bridge::start(&format!("https://{}/#join", r.addr), page).await.expect("bridge");
+    let b = bridge::start(&format!("https://{}/#join", r.addr), page, None).await.expect("bridge");
     assert_eq!(b.fingerprint, r.fingerprint, "the certificate the bridge took is the server's");
+    assert!(!b.pinned);
     let local = b.local.to_string();
     // The window's page: answered, with CORS for its origin.
     let (code, text) = plain(b.local, &local, &format!("Origin: {page}\r\n"), "/session.json").await;
@@ -62,4 +63,24 @@ async fn the_bridge_speaks_for_the_app_window() {
     let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut buf)).await.unwrap().unwrap();
     let head = String::from_utf8_lossy(&buf[..n]);
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+}
+
+#[tokio::test]
+async fn the_bridge_lets_through_only_the_certificate_the_invite_link_names() {
+    let r = tls_server().await;
+    let page = "http://127.0.0.1:1";
+    let fp = r.fingerprint.clone().unwrap();
+    // As the link carries it: 64 hex digits, lower case, no colons.
+    let link_fp = fp.replace(':', "").to_ascii_lowercase();
+    let url = format!("https://{}/#invite=00&fp={link_fp}", r.addr);
+    let b = bridge::start(&url, page, Some(&link_fp)).await.expect("the host's own certificate");
+    assert!(b.pinned);
+    assert_eq!(b.fingerprint.as_deref(), Some(fp.as_str()));
+    let (code, _) = plain(b.local, &b.local.to_string(), &format!("Origin: {page}\r\n"), "/session.json").await;
+    assert_eq!(code, 200);
+    // Another machine answering at that address (a changed home address now someone else's): refused.
+    let other = "ab".repeat(32);
+    let e = bridge::start(&url, page, Some(&other)).await.expect_err("another certificate");
+    assert!(e.contains("not the host's computer"), "{e}");
+    assert!(bridge::start(&url, page, Some("12ab")).await.is_err(), "a damaged fingerprint");
 }

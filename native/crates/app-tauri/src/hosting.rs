@@ -380,7 +380,7 @@ impl Hosting {
         .ok()
         .flatten()?;
         let scheme = if tls { "https" } else { "http" };
-        let bridge = match heat3d_session::bridge::start(&format!("{scheme}://127.0.0.1:{first}"), &self.origin).await {
+        let bridge = match heat3d_session::bridge::start(&format!("{scheme}://127.0.0.1:{first}"), &self.origin, None).await {
             Ok(b) => b,
             Err(e) => {
                 eprintln!("3DHeat: the session server on port {first} could not be joined ({e}); hosting one beside it");

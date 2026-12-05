@@ -6,9 +6,10 @@
 //! own page (its loopback server's), which a session server refuses (its WebSocket and HTTP
 //! answer their own origin only), and whose WebView cannot accept the server's self-signed
 //! certificate. The bridge speaks for the window: the server's origin on each request, the
-//! server's certificate taken once and its SHA-256 fingerprint shown to the person to compare
-//! with the host's (as a browser's certificate warning asks), and CORS for the window's origin
-//! only. It holds no token of its own: the window's requests carry theirs.
+//! server's certificate checked against the fingerprint the invite link carries (`&fp=`: a match
+//! is the host's machine, no question asked; another certificate is refused) or, with no
+//! fingerprint given, taken once and its SHA-256 fingerprint shown to the person to compare with
+//! the host's (as a browser's certificate warning asks), and CORS for the window's origin only. It holds no token of its own: the window's requests carry theirs.
 
 use axum::body::Body;
 use hyper::body::Incoming;
@@ -98,6 +99,15 @@ pub struct Bridge {
     pub remote: Remote,
     /// The SHA-256 of the server's certificate (`AA:BB:...`, as `3dheat serve` prints it); none over plain HTTP.
     pub fingerprint: Option<String>,
+    /// The certificate was the one the invite link named.
+    pub pinned: bool,
+}
+
+/// A fingerprint as an invite link carries it (`&fp=` 64 hex digits) or as printed (`AA:BB:...`),
+/// in the printed form; None when it is not a SHA-256 fingerprint.
+pub fn normal_fingerprint(text: &str) -> Option<String> {
+    let hex: String = text.chars().filter(|c| *c != ':').collect::<String>().to_ascii_uppercase();
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hex.as_bytes().chunks(2).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(":"))
 }
 
 /// Takes the server's certificate whatever it is, keeping its fingerprint: the person compares it
@@ -125,7 +135,7 @@ impl ServerCertVerifier for Pin {
         let fp = fingerprint(end_entity.as_ref());
         let mut seen = self.seen.lock().unwrap();
         match seen.as_ref() {
-            Some(s) if *s != fp => Err(rustls::Error::General("the session server's certificate changed".into())),
+            Some(s) if *s != fp => Err(rustls::Error::General("this is not the host's computer: its certificate does not match the invite link".into())),
             _ => {
                 *seen = Some(fp);
                 Ok(ServerCertVerified::assertion())
@@ -182,18 +192,25 @@ impl Link {
 }
 
 /// Starts a bridge to `remote` for the window at `page_origin` (`http://127.0.0.1:PORT`): it
-/// reaches the server once (the certificate's fingerprint), then listens on loopback.
-pub async fn start(remote: &str, page_origin: &str) -> Result<Bridge, String> {
+/// reaches the server once (the certificate's fingerprint), then listens on loopback. `expect`:
+/// the fingerprint the invite link carries; only that certificate is let through.
+pub async fn start(remote: &str, page_origin: &str, expect: Option<&str>) -> Result<Bridge, String> {
     let remote = Remote::parse(remote)?;
+    let expect = match expect.map(str::trim).filter(|e| !e.is_empty()) {
+        Some(e) => Some(normal_fingerprint(e).ok_or("the invite link's certificate fingerprint is damaged: copy the whole link again")?),
+        None => None,
+    };
+    let pinned = expect.is_some();
     let _ = rustls::crypto::ring::default_provider().install_default();
     let pin = Arc::new(Pin {
-        seen: Mutex::new(None),
+        seen: Mutex::new(expect),
         schemes: rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes(),
     });
     let tls = remote.tls.then(|| {
         let cfg = rustls::ClientConfig::builder().dangerous().with_custom_certificate_verifier(pin.clone()).with_no_client_auth();
         tokio_rustls::TlsConnector::from(Arc::new(cfg))
     });
+    let link_tls = tls.is_some();
     let link = Arc::new(Link { remote: remote.clone(), tls, pin, page: page_origin.trim_end_matches('/').to_string() });
     // Once now: unreachable or not TLS is said before anyone joins, and the certificate is seen.
     drop(link.dial().await?);
@@ -216,7 +233,7 @@ pub async fn start(remote: &str, page_origin: &str) -> Result<Bridge, String> {
             });
         }
     });
-    Ok(Bridge { local, remote, fingerprint })
+    Ok(Bridge { local, remote, fingerprint, pinned: pinned && link_tls })
 }
 
 fn text(status: StatusCode, what: &str) -> Response<Body> {
@@ -309,7 +326,18 @@ async fn pass(link: &Link, mut req: Request<Incoming>) -> Response<Body> {
 
 #[cfg(test)]
 mod tests {
-    use super::Remote;
+    use super::{normal_fingerprint, Remote};
+
+    #[test]
+    fn fingerprints_as_links_carry_them() {
+        let hex = "ab".repeat(32);
+        let printed = normal_fingerprint(&hex).unwrap();
+        assert_eq!(printed.len(), 32 * 3 - 1);
+        assert!(printed.starts_with("AB:AB:"));
+        assert_eq!(normal_fingerprint(&printed).as_deref(), Some(printed.as_str()));
+        assert!(normal_fingerprint("abc").is_none());
+        assert!(normal_fingerprint(&"zz".repeat(32)).is_none());
+    }
 
     #[test]
     fn addresses_people_type() {

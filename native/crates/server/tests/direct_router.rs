@@ -242,7 +242,7 @@ async fn a_forward_is_made_with_a_lease_listed_renewed_and_removed() {
         ipv6: Some(false),
         ..Default::default()
     };
-    let mut o = direct::open(&cfg, 47878, &state, false)
+    let mut o = direct::open(&cfg, 47878, &state)
         .await
         .expect("open");
     assert_eq!(o.external_v4, Some("81.2.3.4".parse().unwrap()));
@@ -356,7 +356,7 @@ async fn a_shared_address_is_told_and_not_used() {
         ipv6: Some(false),
         ..Default::default()
     };
-    let o = direct::open(&cfg, 47879, &state, false)
+    let o = direct::open(&cfg, 47879, &state)
         .await
         .expect("open");
     assert!(o.v4_shared);
@@ -385,7 +385,7 @@ async fn a_crashs_leftover_is_removed_at_the_next_start_and_only_ours() {
             lease: 0,
         },
     );
-    let o = direct::open(&cfg, 47880, &state, false)
+    let o = direct::open(&cfg, 47880, &state)
         .await
         .expect("open");
     // The program ends without closing (a crash).
@@ -463,15 +463,38 @@ async fn call(
     )
 }
 
+/// The status, as the host's panel asks for it.
+async fn status(p: &Arc<heat3d_server::public::Public>) -> serde_json::Value {
+    use tower::ServiceExt;
+    let res = p.router().oneshot(axum::http::Request::get("/").body(axum::body::Body::empty()).unwrap()).await.unwrap();
+    let b = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+    serde_json::from_slice(&b).unwrap()
+}
+
 fn public(
     search: SocketAddr,
     state: &std::path::Path,
     port: u16,
     bind: &str,
 ) -> Arc<heat3d_server::public::Public> {
+    public_with(search, state, port, bind, serde_json::json!({}))
+}
+
+/// [`public`] with more of `direct`'s local configuration.
+fn public_with(
+    search: SocketAddr,
+    state: &std::path::Path,
+    port: u16,
+    bind: &str,
+    more: serde_json::Value,
+) -> Arc<heat3d_server::public::Public> {
     // IPv6 off: the way in is the stand-in router's alone, whatever this machine's addresses are.
     // The self-test goes to this machine, never to the stand-in public address.
-    let local: heat3d_server::public::LocalConfig = serde_json::from_value(serde_json::json!({ "direct": { "upnpSearch": search.to_string(), "ipv6": false, "checkVia": "127.0.0.1" } })).unwrap();
+    let mut direct = serde_json::json!({ "upnpSearch": search.to_string(), "ipv6": false, "checkVia": "127.0.0.1" });
+    for (k, v) in more.as_object().unwrap() {
+        direct[k] = v.clone();
+    }
+    let local: heat3d_server::public::LocalConfig = serde_json::from_value(serde_json::json!({ "direct": direct })).unwrap();
     heat3d_server::public::Public::new(
         local,
         heat3d_server::public::ServerFacts {
@@ -526,7 +549,7 @@ async fn a_start_that_fails_leaves_nothing_on_the_router() {
         .start_now(heat3d_server::public::StartReq {
             mode: heat3d_server::public::Mode::Direct,
             consent: true,
-            lookup: false,
+            address: None,
             cert: None,
             name: None,
             public_port: None,
@@ -569,7 +592,7 @@ async fn direct_on_a_running_server_then_stop_removes_it_all() {
         .start_now(heat3d_server::public::StartReq {
             mode: heat3d_server::public::Mode::Direct,
             consent: true,
-            lookup: false,
+            address: None,
             cert: None,
             name: None,
             public_port: None,
@@ -618,6 +641,97 @@ async fn direct_on_a_running_server_then_stop_removes_it_all() {
     assert!(igd.pinholes.lock().unwrap().is_empty(), "no pinhole left");
     assert!(!direct::state_file(&state).exists());
     running.stop().await;
+    let _ = std::fs::remove_dir_all(state);
+}
+
+async fn tls_server(state: &std::path::Path) -> heat3d_session::server::Running {
+    let mut cfg = heat3d_session::server::ServeConfig::new("0.0.0.0:0".parse().unwrap(), state.to_path_buf());
+    cfg.tls = heat3d_session::tls::TlsMode::SelfSigned(state.join("tls"));
+    cfg.session.cost = heat3d_session::auth::Cost::TEST;
+    heat3d_session::server::start(cfg).await.expect("server")
+}
+
+fn direct_req(address: Option<&str>) -> heat3d_server::public::StartReq {
+    heat3d_server::public::StartReq {
+        mode: heat3d_server::public::Mode::Direct,
+        consent: true,
+        address: address.map(str::to_string),
+        cert: None,
+        name: None,
+        public_port: None,
+        duckdns_token: None,
+    }
+}
+
+/// No DynDNS name, no token, no website: the router's own answer is the address, the link
+/// carries the server's own certificate's fingerprint, and a new router address shows (with the
+/// old one) within the check's interval.
+#[tokio::test]
+async fn without_a_name_the_routers_address_is_used_and_followed_when_it_changes() {
+    let (igd, search) = igd("81.2.3.4").await;
+    let state = dir("follow");
+    let running = tls_server(&state).await;
+    let port = running.addr.port();
+    let p = public_with(search, &state, port, "0.0.0.0", serde_json::json!({ "addressCheckSecs": 1 }));
+    p.attach(running.control(), running.fingerprint.clone());
+    let s = p.start_now(direct_req(None)).await;
+    assert_eq!(s["phase"], "on", "{s}");
+    assert_eq!(s["url"], format!("https://81.2.3.4:{port}"));
+    assert_eq!(s["direct"]["cert"]["kind"], "self-signed");
+    assert_eq!(s["direct"]["cert"]["fingerprint"].as_str(), running.fingerprint.as_deref());
+    assert_eq!(s["direct"]["typed"], false);
+    assert!(s["direct"]["previousAddress"].is_null());
+    *igd.external.lock().unwrap() = "81.2.3.99".into();
+    let mut seen = serde_json::Value::Null;
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let st = status(&p).await;
+        if st["url"] == format!("https://81.2.3.99:{port}") {
+            seen = st;
+            break;
+        }
+    }
+    assert_eq!(seen["direct"]["address"], "81.2.3.99", "the new address was not taken: {seen}");
+    assert_eq!(seen["direct"]["previousAddress"], "81.2.3.4");
+    assert!(seen["direct"]["addressChanged"].as_u64().is_some());
+    let (_, s) = call(&p, "/stop", "{}").await;
+    assert_eq!(s["phase"], "off");
+    assert!(igd.table.lock().unwrap().is_empty());
+    running.stop().await;
+    let _ = std::fs::remove_dir_all(state);
+}
+
+/// A router that does not answer: the start says the address is needed (no website asked); with
+/// the address typed it opens, the forward by hand is asked for, and an address of the local
+/// network is refused.
+#[tokio::test]
+async fn no_router_the_host_types_the_address() {
+    // Nobody answers the search here.
+    let quiet = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let search = quiet.local_addr().unwrap();
+    let state = dir("typed");
+    let running = tls_server(&state).await;
+    let port = running.addr.port();
+    let p = public_with(search, &state, port, "0.0.0.0", serde_json::json!({ "natPmp": false }));
+    p.attach(running.control(), running.fingerprint.clone());
+    let s = p.start_now(direct_req(None)).await;
+    assert_eq!(s["phase"], "failed", "{s}");
+    assert_eq!(s["needsAddress"], true, "{s}");
+    assert!(!running.control().is_open());
+    let s = p.start_now(direct_req(Some("192.168.1.1"))).await;
+    assert_eq!(s["phase"], "failed", "{s}");
+    assert!(s["error"].as_str().unwrap().contains("inside your network"), "{s}");
+    let s = p.start_now(direct_req(Some(" 81.2.3.7 "))).await;
+    assert_eq!(s["phase"], "on", "{s}");
+    assert_eq!(s["needsAddress"], false);
+    assert_eq!(s["url"], format!("https://81.2.3.7:{port}"));
+    assert_eq!(s["direct"]["typed"], true);
+    assert!(s["direct"]["routerError"].is_string(), "the forward by hand is asked for: {s}");
+    assert!(running.control().is_open());
+    let (_, s) = call(&p, "/stop", "{}").await;
+    assert_eq!(s["phase"], "off");
+    running.stop().await;
+    drop(quiet);
     let _ = std::fs::remove_dir_all(state);
 }
 

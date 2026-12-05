@@ -120,22 +120,27 @@ static BRIDGES: std::sync::Mutex<Vec<(String, heat3d_session::bridge::Bridge)>> 
 
 /// Joining a session someone else hosts, from the session panel: the window cannot talk to that
 /// server itself (another origin; a self-signed certificate its WebView refuses), so a bridge on
-/// this machine's loopback speaks for it (`heat3d_session::bridge`). Answers the address the
-/// window joins and the server certificate's fingerprint, as JSON (`{"url","fingerprint"}`).
+/// this machine's loopback speaks for it (`heat3d_session::bridge`). `fingerprint`: the one the
+/// invite link carries (`&fp=`); only that certificate is let through, and nobody is asked.
+/// Answers the address the window joins, the server certificate's fingerprint and whether it was
+/// the link's, as JSON (`{"url","fingerprint","pinned"}`).
 #[tauri::command]
-async fn session_bridge(base: tauri::State<'_, ViewerBase>, url: String) -> Result<String, String> {
+async fn session_bridge(base: tauri::State<'_, ViewerBase>, url: String, fingerprint: Option<String>) -> Result<String, String> {
     let page = base.page.clone();
     let key = heat3d_session::bridge::Remote::parse(&url)?.origin();
-    let known = BRIDGES.lock().unwrap().iter().find(|(k, _)| *k == key).map(|(_, b)| b.clone());
+    let want = fingerprint.as_deref().and_then(heat3d_session::bridge::normal_fingerprint);
+    let known = BRIDGES.lock().unwrap().iter().find(|(k, b)| *k == key && (want.is_none() || b.fingerprint == want)).map(|(_, b)| b.clone());
     let b = match known {
         Some(b) => b,
         None => {
-            let b = heat3d_session::bridge::start(&url, &page).await?;
-            BRIDGES.lock().unwrap().push((key, b.clone()));
+            let b = heat3d_session::bridge::start(&url, &page, fingerprint.as_deref()).await?;
+            let mut all = BRIDGES.lock().unwrap();
+            all.retain(|(k, _)| *k != key);
+            all.push((key, b.clone()));
             b
         }
     };
-    Ok(serde_json::json!({ "url": format!("http://{}", b.local), "fingerprint": b.fingerprint }).to_string())
+    Ok(serde_json::json!({ "url": format!("http://{}", b.local), "fingerprint": b.fingerprint, "pinned": want.is_some() && b.fingerprint == want }).to_string())
 }
 
 /// `--allow-origin` for this app's window (`page_origin`): the window joins the session the app

@@ -27,8 +27,8 @@ function left(ms: number | null): string {
   return min >= 48 * 60 ? t('session.public.direct.days', { n: Math.floor(min / 1440) }) : t('session.public.direct.hm', { h: Math.floor(min / 60), m: min % 60 });
 }
 
-/** Direct, before it is on: what it opens, said plainly; the certificate; the lookup the host may allow. */
-function DirectChoices({ mode, cert, setCert, lookup, setLookup }: { mode: DirectMode; cert: CertKind; setCert: (c: CertKind) => void; lookup: boolean; setLookup: (v: boolean) => void }) {
+/** Direct, before it is on: what it opens, said plainly; the certificate. */
+function DirectChoices({ mode, cert, setCert }: { mode: DirectMode; cert: CertKind; setCert: (c: CertKind) => void }) {
   return (
     <>
       <ul className="session-note" role="note" data-testid="direct-notes">
@@ -51,10 +51,6 @@ function DirectChoices({ mode, cert, setCert, lookup, setLookup }: { mode: Direc
         </div>
         {cert !== 'self-signed' && <p className="session-hint">{t('session.public.direct.certNote')}</p>}
       </div>
-      <label className="session-check">
-        <input type="checkbox" checked={lookup} onChange={(e) => setLookup(e.target.checked)} />
-        {t('session.public.direct.lookup', { provider: mode.lookupProvider })}
-      </label>
     </>
   );
 }
@@ -62,7 +58,6 @@ function DirectChoices({ mode, cert, setCert, lookup, setLookup }: { mode: Direc
 /** Direct, while on: which address and port are open, how and for how long, the certificate, this machine's firewall. */
 function DirectOn({ d, status }: { d: DirectStatus; status: PublicStatus }) {
   const busy = usePublic((s) => s.busy);
-  const provider = status.modes.direct?.lookupProvider ?? '';
   const fw = d.firewall;
   return (
     <div className="session-direct" data-testid="direct-on">
@@ -71,7 +66,7 @@ function DirectOn({ d, status }: { d: DirectStatus; status: PublicStatus }) {
       </p>
       <ul className="session-note" role="note">
         {d.how && <li>{d.until ? t('session.public.direct.how', { how: d.how, left: left(d.until) }) : t('session.public.direct.permanent', { how: d.how })}</li>}
-        {d.lookedUp && <li>{t('session.public.direct.handForwarded', { provider })}</li>}
+        {d.typed && <li>{t('session.public.direct.typed')}</li>}
         {d.v4Shared && <li>{t('session.public.direct.shared')}</li>}
         {d.v6 && d.v6 !== 'none' && d.v6Address && <li>{t(`session.public.direct.v6.${d.v6}`, { address: d.v6Address, port: status.modes.direct?.port ?? d.port })}</li>}
         {d.cert.trusted ? (
@@ -119,7 +114,6 @@ export function GoPublic() {
   const [mode, setMode] = useState<PublicMode | null>(null);
   const [understood, setUnderstood] = useState(false);
   const [cert, setCert] = useState<CertKind | null>(null);
-  const [lookup, setLookup] = useState(false);
   useEffect(() => {
     if (role === 'host') void refreshPublic();
   }, [role]);
@@ -135,7 +129,7 @@ export function GoPublic() {
     // Public links keep the waiting room: only invite links (with their role) skip it.
     if (info.passwordSet && !info.waitingRoom) session.settings({ waitingRoom: true });
     try {
-      const s = await goPublic(pick, pick === 'direct' ? { consent: true, lookup, cert: certPick } : undefined);
+      const s = await goPublic(pick, pick === 'direct' ? { consent: true, cert: certPick } : undefined);
       if (s?.phase === 'on') toast(t('session.public.started'), 'good');
       else toast(t('session.public.failed'), 'bad');
     } catch {
@@ -174,7 +168,7 @@ export function GoPublic() {
             <li>{modes[pick]?.showsAddress ? t('session.public.addressShown') : t('session.public.addressHidden')}</li>
             <li>{t('session.public.waitingRoom')}</li>
           </ul>
-          {pick === 'direct' && direct && <DirectChoices mode={direct} cert={certPick} setCert={setCert} lookup={lookup} setLookup={setLookup} />}
+          {pick === 'direct' && direct && <DirectChoices mode={direct} cert={certPick} setCert={setCert} />}
           <div className="session-step">
             <span className="session-step-n" aria-hidden="true">3</span>
             {t('session.public.step.start')}

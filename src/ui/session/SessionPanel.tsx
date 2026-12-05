@@ -54,15 +54,19 @@ export function ConnBadge() {
 
 /** The join errors with something the user can do about them: said under the error, the Join button below does it. */
 /** The session server's certificate as the app's bridge took it (`session_bridge`), for the person to compare. */
-const useBridge = create<{ fingerprint: string | null }>(() => ({ fingerprint: null }));
+const useBridge = create<{ fingerprint: string | null; pinned: boolean }>(() => ({ fingerprint: null, pinned: false }));
 
-/** Joined through the app's bridge: the certificate's fingerprint, to compare with the host's. */
+/**
+ * Joined through the app's bridge: checked against the invite link's fingerprint (said, nothing to
+ * do), or the certificate's fingerprint to compare with the host's when the link named none.
+ */
 function BridgeFingerprint() {
   const fp = useBridge((s) => s.fingerprint);
+  const pinned = useBridge((s) => s.pinned);
   if (!fp) return null;
   return (
-    <p className="session-hint" data-testid="bridge-fingerprint">
-      {t('session.bridge.fingerprint', { fp })}
+    <p className="session-hint" data-testid="bridge-fingerprint" data-pinned={pinned ? '1' : '0'}>
+      {pinned ? t('session.bridge.pinned') : t('session.bridge.fingerprint', { fp })}
     </p>
   );
 }
@@ -96,18 +100,20 @@ function JoinForm() {
     let url = server.trim() || undefined;
     // An invite link pasted as the server (the app opens no links): its token too.
     const pasted = url?.match(/#invite=([0-9a-f]{32,128})/i)?.[1]?.toLowerCase();
+    // The host's certificate as the internet invite link names it: the app lets only that one through.
+    const fp = url?.match(/[#&]fp=([0-9a-f]{64})(?![0-9a-f])/i)?.[1]?.toLowerCase() ?? urlIntent().fp;
     // The desktop app reaches another machine's session through its bridge (`session_bridge`).
     const invoke = appInvoke();
     if (invoke && url && new URL(httpUrl(url)).origin !== location.origin) {
       try {
-        const r = JSON.parse(String(await invoke('session_bridge', { url }))) as { url: string; fingerprint: string | null };
-        useBridge.setState({ fingerprint: r.fingerprint });
+        const r = JSON.parse(String(await invoke('session_bridge', { url, fingerprint: fp || null }))) as { url: string; fingerprint: string | null; pinned?: boolean };
+        useBridge.setState({ fingerprint: r.fingerprint, pinned: !!r.pinned });
         url = r.url;
       } catch (e) {
         toast(t('session.bridge.failed', { why: String(e) }), 'bad', 8000);
         return;
       }
-    } else useBridge.setState({ fingerprint: null });
+    } else useBridge.setState({ fingerprint: null, pinned: false });
     session.join({ url, name, password, invite: pasted ?? invite });
   };
   const canHost = useLocalHost(server);
@@ -172,9 +178,9 @@ function JoinForm() {
 }
 
 /**
- * A link to a Direct session with the host's own certificate names that
- * certificate's fingerprint: the guest is told how to compare it with the
- * one the browser warned about (only a match means it is the host's).
+ * A link to a Direct session with the host's own certificate names that certificate's
+ * fingerprint. The guest's browser warned once (Advanced, Continue): said to be normal here,
+ * with the fingerprint to compare for whoever wants to (only a match means it is the host's).
  */
 function CertificateCheck() {
   const fp = fingerprintText(urlIntent().fp);
@@ -183,8 +189,12 @@ function CertificateCheck() {
     <div className="session-note" role="note" data-testid="session-fingerprint">
       <strong>{t('session.join.fp.title')}</strong>
       <p className="session-hint">{t('session.join.fp.body')}</p>
-      <code className="session-fp">{fp}</code>
-      <p className="session-hint">{t('session.join.fp.how')}</p>
+      <details className="session-more">
+        <summary>{t('session.join.fp.check')}</summary>
+        <p className="session-hint">{t('session.join.fp.compare')}</p>
+        <code className="session-fp">{fp}</code>
+        <p className="session-hint">{t('session.join.fp.how')}</p>
+      </details>
     </div>
   );
 }
@@ -808,6 +818,10 @@ function Invites() {
   const [label, setLabel] = useState('');
   // While the session is public, invite links point at its public address.
   const pub = usePublic((s) => (s.status?.phase === 'on' ? s.status.url : null));
+  const bases = useLinkBases();
+  useEffect(() => {
+    if (last?.token && pub && !linkBases.getState()[last.token]) noteLinkBase(last.token, pub);
+  }, [last?.token, pub]);
   if (rankOf(role) < rankOf('admin')) return null;
   const grantable = ROLES.filter((r) => r !== 'host' && (role === 'host' ? true : rankOf(r) < rankOf('admin')));
   // A host page on this PC's loopback (the page the server opened), or the app's window (its own page, which
@@ -818,6 +832,9 @@ function Invites() {
   const lanBase = lan || (pub ? '' : `${location.origin}${location.pathname}`);
   const link = last?.token && lanBase ? `${lanBase}#invite=${last.token}` : '';
   const netLink = last?.token && pub ? `${pub.replace(/\/+$/, '')}/#invite=${last.token}${linkFingerprint()}` : '';
+  // The internet address the link was made with: home addresses change, and a link sent before then misses.
+  const madeWith = last?.token ? bases[last.token] : undefined;
+  const moved = !!(netLink && madeWith && pub && madeWith !== pub);
   return (
     <div className="session-step-block">
       <div className="session-step">
@@ -851,7 +868,32 @@ function Invites() {
       <button type="button" className="primary" onClick={() => void openToNetwork().then(() => session.invite(give, uses, hours * 3600_000, label))} data-testid="invite-make">
         {t('session.invite.make')}
       </button>
+      {moved && (
+        <div className="session-warn" role="alert" data-testid="net-address-changed">
+          {t('session.net.changed', { old: hostOf(madeWith) })}{' '}
+          <button
+            type="button"
+            className="primary small"
+            onClick={() => {
+              // Seen: the new link is the one in the box from now on (copied too, where the browser lets it).
+              noteLinkBase(last!.token, pub!);
+              void navigator.clipboard?.writeText(netLink).then(() => toast(t('session.invite.copied'), 'good'));
+            }}
+            data-testid="net-copy-new"
+          >
+            {t('session.net.copyNew')}
+          </button>
+        </div>
+      )}
       {netLink && <CopyLink testId="invite-link-internet" label={t('session.net.linkInternet')} link={netLink} />}
+      {netLink && linkFingerprint() && (
+        <div className="session-row">
+          <p className="session-hint" data-testid="net-browser-step">{t('session.net.browserStep')}</p>
+          <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(t('session.net.inviteText', { link: netLink })).then(() => toast(t('session.invite.copied'), 'good'))} data-testid="net-copy-text">
+            {t('session.net.inviteCopy')}
+          </button>
+        </div>
+      )}
       {link && <CopyLink testId="invite-link" label={netLink ? t('session.net.linkLan') : null} link={link} />}
       {link && last && last.expires > 0 && <p className="session-hint">{t('session.invite.until', { time: new Date(last.expires).toLocaleString() })}</p>}
       {invites.length > 0 && (
@@ -941,6 +983,36 @@ function CopyLink({ link, label, testId }: { link: string; label: string | null;
 
 const NET_NAME = 'heat3d.session.netName';
 const NET_PORT = 'heat3d.session.netPort';
+const NET_ADDRESS = 'heat3d.session.netAddress';
+const LINK_BASES = 'heat3d.session.netLinkBases';
+
+/** The internet address each invite link was made with (by its token; the last 20 kept on this PC). */
+const linkBases = create<Record<string, string>>(() => {
+  try {
+    return JSON.parse(localStorage.getItem(LINK_BASES) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+});
+const useLinkBases = () => linkBases();
+
+function noteLinkBase(token: string, base: string): void {
+  const next = Object.fromEntries([...Object.entries(linkBases.getState()).filter(([k]) => k !== token), [token, base]].slice(-20));
+  linkBases.setState(next, true);
+  try {
+    localStorage.setItem(LINK_BASES, JSON.stringify(next));
+  } catch {
+    /* this window only */
+  }
+}
+
+function hostOf(url: string | undefined): string {
+  try {
+    return url ? new URL(url).hostname.replace(/^\[|\]$/g, '') : '';
+  } catch {
+    return '';
+  }
+}
 
 function kept(key: string): string {
   try {
@@ -959,10 +1031,12 @@ function keep(key: string, v: string): void {
 }
 
 /**
- * People outside the network: the host's own internet name (DynDNS, kept in this window) and the
- * router's port; opening asks the router to forward the port (UPnP / NAT-PMP / PCP, renewed while
- * hosting, removed on stop or exit), gets a certificate for the name (DuckDNS: its token, once),
- * tests the way in, and the invite link above then has an internet link beside the network's.
+ * People outside the network, with nothing but the router: opening asks the router to forward the
+ * port (UPnP / NAT-PMP / PCP, renewed while hosting, removed on stop or exit) and for the public
+ * address; the server's own certificate (its fingerprint in the link: the app checks it, a browser
+ * warns once) needs nothing else. When the router does not say the address, the host types it;
+ * a DynDNS name (DuckDNS: its token, once) is the optional upgrade to a certificate browsers trust.
+ * The way in is tested, and the invite link above gets an internet link beside the network's.
  */
 function InternetInvite() {
   const role = useSessionStore((s) => s.role);
@@ -972,63 +1046,73 @@ function InternetInvite() {
   const app = useAppHosting((s) => s.status);
   const [name, setName] = useState(() => kept(NET_NAME));
   const [port, setPort] = useState(() => Number(kept(NET_PORT)) || 7878);
+  const [address, setAddress] = useState(() => kept(NET_ADDRESS));
   const [token, setToken] = useState('');
+  // Asked once (the router did not say the address): the field stays up top from then on.
+  const [ask, setAsk] = useState(() => !!kept(NET_ADDRESS));
+  const on = status?.phase === 'on' && status.mode === 'direct';
+  const routerSilent = !on && status?.mode === 'direct' && status.phase === 'failed' && !!status.needsAddress;
+  useEffect(() => {
+    if (routerSilent) setAsk(true);
+  }, [routerSilent]);
   useEffect(() => {
     if (role === 'host') void refreshPublic();
   }, [role]);
+  // While open: the router's address is followed by the server; asked here now and then to show a change.
+  useEffect(() => {
+    if (role !== 'host' || !on) return;
+    const timer = setInterval(() => void refreshPublic(), 20_000);
+    return () => clearInterval(timer);
+  }, [role, on]);
   if (role !== 'host' || missing || !status?.modes.direct) return null;
   const direct = status.modes.direct;
-  const on = status.phase === 'on' && status.mode === 'direct';
   const d = on ? status.direct : null;
   const clean = name.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
+  const typed = address.trim().replace(/^\[|\]$/g, '');
   const duck = clean.endsWith('.duckdns.org');
+  const needsAddress = routerSilent;
   // The app's own session moved off 7878 (another program has it): a forward made by hand to 7878 misses it.
   const moved = inAppSession() && !app?.running && !!app?.port && app.port !== 7878 ? app.port : null;
   const open = async () => {
-    if (!clean) {
-      toast(t('session.net.nameMissing'), 'bad', 5000);
-      return;
-    }
     keep(NET_NAME, clean);
     keep(NET_PORT, String(port));
+    keep(NET_ADDRESS, typed);
     setName(clean);
-    const s = await goPublic('direct', { consent: true, lookup: false, name: clean, publicPort: port, ...(token.trim() ? { duckdnsToken: token.trim() } : {}) }).catch((e) => {
+    const s = await goPublic('direct', {
+      consent: true,
+      publicPort: port,
+      ...(clean ? { name: clean } : {}),
+      ...(typed ? { address: typed } : {}),
+      ...(token.trim() ? { duckdnsToken: token.trim() } : {}),
+    }).catch((e) => {
       toast(t('session.net.failed', { why: String(e) }), 'bad', 10000);
       return null;
     });
     setToken('');
-    if (s?.phase === 'failed') toast(t('session.net.failed', { why: s.error ?? '' }), 'bad', 12000);
+    if (s?.phase === 'failed' && !s.needsAddress) toast(t('session.net.failed', { why: s.error ?? '' }), 'bad', 12000);
   };
   const checks = on ? status.checks : [];
   return (
     <div className="session-step-block" data-testid="internet-invite" data-phase={status.mode === 'direct' ? status.phase : 'off'}>
       <div className="session-step">{t('session.net.title')}</div>
       <p className="session-hint">{t('session.net.hint')}</p>
-      <div className="session-grid">
+      {ask && !on && (
         <label className="session-field">
-          <span>{t('session.net.name')}</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname.duckdns.org" spellCheck={false} autoComplete="off" disabled={on || busy} data-testid="net-name" />
-        </label>
-        <label className="session-field">
-          <span>{t('session.net.port')}</span>
-          <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Math.max(1, Math.min(65535, Number(e.target.value) || 7878)))} disabled={on || busy} data-testid="net-port" />
-        </label>
-      </div>
-      {duck && !direct.duckdnsToken && !on && (
-        <label className="session-field">
-          <span>{t('session.net.token')}</span>
-          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} data-testid="net-token" />
+          <span>{t('session.net.address')}</span>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="203.0.113.25" spellCheck={false} autoComplete="off" disabled={busy} data-testid="net-address" />
         </label>
       )}
+      {needsAddress && <p className="session-hint" data-testid="net-needs-address">{t('session.net.addressHint')}</p>}
       {moved && <div className="session-warn" data-testid="net-port-moved">{t('session.net.portMoved', { port: moved })}</div>}
       {status.mode === 'direct' && status.phase === 'starting' && <p className="session-hint">{t('session.net.starting')}</p>}
-      {status.mode === 'direct' && status.phase === 'failed' && status.error && (
+      {status.mode === 'direct' && status.phase === 'failed' && status.error && !needsAddress && (
         <div className="session-error" role="alert">
           {t('session.net.failed', { why: status.error })}
         </div>
       )}
       {d && (
         <ul className="session-note" role="note" data-testid="net-state">
+          {d.address && <li data-testid="net-reach">{t('session.net.reach', { address: d.name ?? d.address, port: d.port })}</li>}
           {d.how ? (
             <li data-testid="net-mapped">{t('session.net.mapped', { port: d.port, how: d.how })}</li>
           ) : d.manualOk ? (
@@ -1042,10 +1126,10 @@ function InternetInvite() {
           )}
           {d.cert.trusted ? (
             <li>{t('session.net.certOk', { name: d.cert.subject ?? '' })}</li>
-          ) : d.cert.error ? (
+          ) : d.cert.error && d.name ? (
             <li className="session-warn">{t('session.net.certFailed', { why: d.cert.error })}</li>
           ) : (
-            <li>{t('session.net.certSelf')}</li>
+            <li data-testid="net-cert-self">{t('session.net.certSelf')}</li>
           )}
           {checks
             .filter((c) => c.what !== 'router')
@@ -1078,11 +1162,39 @@ function InternetInvite() {
             </button>
           </>
         ) : (
-          <button type="button" className="primary" disabled={busy || !clean} onClick={() => void open()} data-testid="net-open">
+          <button type="button" className="primary" disabled={busy} onClick={() => void open()} data-testid="net-open">
             {t('session.net.open')}
           </button>
         )}
       </div>
+      {!on && (
+        <details className="session-more" data-testid="net-more">
+          <summary>{t('session.net.more')}</summary>
+          <div className="session-grid">
+            <label className="session-field">
+              <span>{t('session.net.port')}</span>
+              <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Math.max(1, Math.min(65535, Number(e.target.value) || 7878)))} disabled={busy} data-testid="net-port" />
+            </label>
+            {!ask && (
+              <label className="session-field">
+                <span>{t('session.net.addressOwn')}</span>
+                <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="203.0.113.25" spellCheck={false} autoComplete="off" disabled={busy} data-testid="net-address-own" />
+              </label>
+            )}
+          </div>
+          <p className="session-hint">{t('session.net.trusted')}</p>
+          <label className="session-field">
+            <span>{t('session.net.name')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname.duckdns.org" spellCheck={false} autoComplete="off" disabled={busy} data-testid="net-name" />
+          </label>
+          {duck && !direct.duckdnsToken && (
+            <label className="session-field">
+              <span>{t('session.net.token')}</span>
+              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} data-testid="net-token" />
+            </label>
+          )}
+        </details>
+      )}
     </div>
   );
 }
