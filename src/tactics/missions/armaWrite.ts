@@ -28,8 +28,9 @@ import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { lineIndent } from './blk';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
 import { parseSqm, sqmClass, sqmClassText, sqmItems, sqmList, sqmNum, sqmNumber, sqmSpan, sqmStr, sqmString, type SqmClass, type SqmValue } from './sqm';
-import { BEHAVIOUR, COMBAT, SIDES, armaSqmText, armaWaypointItems, behaviourOf, pboEntries, pboMissionSqm, sideOf, waypointPos } from './arma';
+import { BEHAVIOUR, COMBAT, SIDES, armaKind, armaMarkerRadius, armaSqmText, armaTriggerName, armaTriggerRadius, armaWaypointItems, behaviourOf, isAreaMarker, pboEntries, pboMissionSqm, sideOf, waypointPos } from './arma';
 import { CATALOG } from '../../figures/catalog';
+import { catalogItems } from '../../figures/unitcatalog';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
 
 // ---------------------------------------------------------------------------
@@ -83,8 +84,37 @@ const CLASSES: Record<string, [string, string, string, string]> = {
 const BY_CATEGORY: Record<UnitCategory, string> = { infantry: 'soldier', ground: 'mrap', air: 'attack', heli: 'heli-transport', sea: 'patrol-boat', static: 'towed-gun' };
 const SIDE_INDEX: Record<Side, number> = { B: 0, O: 1, I: 2, C: 3 };
 
-/** The Arma 3 class for a board figure: its figure class's stock one on its side; `guessed` when only its category says. */
+/** The game's catalogue's vehicle classes (where the levels folder has it) by the board figure each is drawn as, and by side. */
+let catalogued: { n: number; byFigure: Map<string, Partial<Record<Side, string>>> } | null = null;
+function catalogClasses(): Map<string, Partial<Record<Side, string>>> {
+  const items = catalogItems('arma3');
+  if (catalogued?.n === items.length) return catalogued.byFigure;
+  const byFigure = new Map<string, Partial<Record<Side, string>>>();
+  for (const it of items) {
+    if (it.kind !== 'vehicle') continue;
+    const side = /^([BOIC])_/.exec(it.id)?.[1] as Side | undefined;
+    if (!side) continue;
+    const fig = armaKind(it.id).hint;
+    if (!fig) continue;
+    const row = byFigure.get(fig) ?? {};
+    // The game's own (`_F`) and plainest class first.
+    const was = row[side];
+    const score = (id: string) => (id.endsWith('_F') ? 0 : 1000) + id.length;
+    if (!was || score(it.id) < score(was)) row[side] = it.id;
+    byFigure.set(fig, row);
+  }
+  catalogued = { n: items.length, byFigure };
+  return byFigure;
+}
+
+/**
+ * The Arma 3 class for a board figure: a class of the game's catalogue drawn
+ * as that figure on its side, else its figure class's stock one; `guessed`
+ * when only its category says.
+ */
 export function armaClassFor(kind: string, category: UnitCategory, side: Side): { type: string; guessed: boolean } {
+  const own = catalogClasses().get(kind)?.[side];
+  if (own) return { type: own, guessed: false };
   const cls = String(CATALOG[kind]?.cls ?? '');
   const row = CLASSES[kind] ?? CLASSES[cls];
   if (row) return { type: row[SIDE_INDEX[side]], guessed: !CLASSES[kind] && !cls };
@@ -110,8 +140,29 @@ function crewOf(category: UnitCategory, kind: string, side: Side): { type: strin
 // Tasks as waypoint fields
 
 /** The board's tasks as Eden's waypoint types (the older layout's in upper case: `LEGACY_TYPE`). */
-const EDEN_TYPE: Record<string, string> = { sweep: 'SeekAndDestroy', attack: 'Destroy', guard: 'Guard', defend: 'Guard', hold: 'Hold', block: 'Hold', screen: 'Sentry', overwatch: 'Support', patrol: 'Cycle', orbit: 'Loiter' };
-const LEGACY_TYPE: Record<string, string> = { sweep: 'SAD', attack: 'DESTROY', guard: 'GUARD', defend: 'GUARD', hold: 'HOLD', block: 'HOLD', screen: 'SENTRY', overwatch: 'SUPPORT', patrol: 'CYCLE', orbit: 'LOITER' };
+const EDEN_TYPE: Record<string, string> = {
+  sweep: 'SeekAndDestroy',
+  cas: 'SeekAndDestroy',
+  sead: 'SeekAndDestroy',
+  intercept: 'SeekAndDestroy',
+  seize: 'SeekAndDestroy',
+  attack: 'Destroy',
+  strike: 'Destroy',
+  guard: 'Guard',
+  defend: 'Guard',
+  secure: 'Guard',
+  hold: 'Hold',
+  block: 'Hold',
+  screen: 'Sentry',
+  overwatch: 'Support',
+  patrol: 'Cycle',
+  orbit: 'Loiter',
+};
+const LEGACY_TYPE: Record<string, string> = Object.fromEntries(
+  Object.entries(EDEN_TYPE).map(([k, v]) => [k, v === 'SeekAndDestroy' ? 'SAD' : v.toUpperCase()]),
+);
+/** Tasks on another unit: a Destroy waypoint attached to it. */
+const ON_UNIT = new Set(['attack', 'strike', 'intercept', 'cas', 'sead']);
 const ROE_OUT: Record<string, string> = { hold: 'BLUE', return: 'GREEN', tight: 'WHITE', free: 'RED' };
 const ALARM_OUT: Record<string, string> = { safe: 'SAFE', aware: 'AWARE', combat: 'COMBAT', stealth: 'STEALTH' };
 /** The waypoint types a task of the game's own name may carry (the reader's names for the ones the board has no task for). */
@@ -130,6 +181,8 @@ interface WaypointFields {
   type: string;
   combatMode?: string;
   behaviour?: string;
+  /** The group (its ref) the waypoint is attached to: a Destroy on its leader. */
+  attach?: string;
 }
 
 /** A waypoint's fields for its tasks; the tasks Arma has no waypoint for are warned of. */
@@ -143,6 +196,10 @@ function fieldsOf(tasks: MissionTask[] | undefined, eden: boolean, warn: (w: Exp
     } else if (t.kind === 'alarm' && t.state) {
       if (ALARM_OUT[t.state]) out.behaviour = ALARM_OUT[t.state];
       else warn({ code: 'state', group, what: t.state });
+    } else if (!typed && t.kind && ON_UNIT.has(t.kind) && t.target && eden) {
+      out.type = 'Destroy';
+      out.attach = t.target;
+      typed = true;
     } else if (!typed && t.kind && EDEN_TYPE[t.kind]) {
       out.type = (eden ? EDEN_TYPE : LEGACY_TYPE)[t.kind];
       typed = true;
@@ -181,6 +238,8 @@ class ArmaPatch {
   idsIssued = false;
   /** The ids of what was taken out, for the links to it. */
   readonly gone = new Set<number>();
+  /** The id of an object of each group (by its ref, a new one's by its name): what a waypoint on that group is attached to. */
+  readonly leadIds = new Map<string, number>();
   constructor(readonly text: string) {
     this.eol = text.includes('\r\n') ? '\r\n' : '\n';
     const m = /\n([ \t]+)class /.exec(text);
@@ -215,6 +274,20 @@ class ArmaPatch {
     const lineEnd = nl < 0 ? this.text.length : nl + 1;
     if (own && this.text.slice(e.end, lineEnd).trim() === '') this.replace(ls, lineEnd, '');
     else this.replace(e.start, e.end, '');
+  }
+  /** Takes an inner class out, with its lines. */
+  dropClass(c: SqmClass) {
+    const sp = sqmSpan(c);
+    if (!sp) return;
+    const ls = this.text.lastIndexOf('\n', sp.start - 1) + 1;
+    const nl = this.text.indexOf('\n', sp.end);
+    const lineEnd = nl < 0 ? this.text.length : nl + 1;
+    if (this.text.slice(ls, sp.start).trim() === '' && this.text.slice(sp.end, lineEnd).trim() === '') this.replace(ls, lineEnd, '');
+    else this.replace(sp.start, sp.end, '');
+  }
+  /** A class added as the last thing in a class. */
+  insertClass(c: SqmClass, name: string, inner: SqmClass) {
+    this.insert(c, this.nl(sqmClassText(name, inner, lineIndent(this.text, sqmSpan(c)!.start) + this.step, this.step)));
   }
   /** A line added as the last thing in a class. */
   insert(c: SqmClass, line: string) {
@@ -293,6 +366,14 @@ function patchWaypoint(p: ArmaPatch, w: SqmClass, wp: MissionWaypoint, eden: boo
   const f = fieldsOf(wp.tasks, eden, (x) => p.warnings.push(x), group);
   const had = sqmStr(w.type);
   if (had ? !sameType(had, f.type) : !sameType(f.type, 'MOVE')) p.set(w, 'type', sqmString(f.type));
+  // A Destroy on a unit: attached to it (one the board no longer attaches leaves it; attachments of other types stay).
+  const att = sqmClass(w.AttachedTo);
+  if (eden && f.attach !== undefined) {
+    const id = p.leadIds.get(f.attach);
+    if (id === undefined) p.warnings.push({ code: 'no-target', group, what: f.type });
+    else if (!att) p.insertClass(w, 'AttachedTo', { id, offset: [0, 0, 0] });
+    else if (sqmNum(att.id, -1) !== id) p.set(att, 'id', String(id));
+  } else if (att && had && sameType(had, 'Destroy') && !sameType(f.type, 'Destroy')) p.dropClass(att);
   const mode = sqmStr(w.combatMode).toUpperCase();
   if (f.combatMode) {
     if (COMBAT[mode] !== COMBAT[f.combatMode]) p.set(w, 'combatMode', sqmString(f.combatMode));
@@ -313,6 +394,11 @@ function newWaypoint(p: ArmaPatch, wp: MissionWaypoint, eden: boolean, group: st
   c.Effects = {};
   c.showWP = 'NEVER';
   if (eden) c.id = p.id();
+  if (eden && f.attach !== undefined) {
+    const id = p.leadIds.get(f.attach);
+    if (id === undefined) p.warnings.push({ code: 'no-target', group, what: f.type });
+    else c.AttachedTo = { id, offset: [0, 0, 0] };
+  }
   return c;
 }
 
@@ -329,12 +415,19 @@ function sideLetter(side: string, sides: string[]): Side {
 const SIDE_NAME: Record<Side, [string, string]> = { B: ['West', 'WEST'], O: ['East', 'EAST'], I: ['Independent', 'GUER'], C: ['Civilian', 'CIV'] };
 
 /** New Eden objects for a unit: the unit, or a vehicle with its stock crew and the links that seat them. */
-function newEdenUnits(p: ArmaPatch, u: MissionUnit, side: Side, leader: boolean, crewLinks: SqmClass[]): SqmClass[] {
+function newEdenUnits(p: ArmaPatch, u: MissionUnit, side: Side, leader: boolean, crewLinks: SqmClass[], firstId?: number): SqmClass[] {
   const kind = u.figure ?? '';
   const cls = u.type ? { type: u.type, guessed: false } : armaClassFor(kind, u.category, side);
   if (cls.guessed) p.warnings.push({ code: 'type-guess', what: `${u.name} → ${cls.type}` });
   const at = game(u.at);
-  const obj = (type: string, flags: number): SqmClass => ({ dataType: 'Object', PositionInfo: { position: at, angles: [0, turn(u.yaw), 0] }, side: SIDE_NAME[side][0], flags, Attributes: {}, id: p.id(), type });
+  // The first object made (the soldier, or the vehicle) takes the id kept for it, which waypoints attached to the group name.
+  let id0 = firstId;
+  const nextId = () => {
+    const id = id0 ?? p.id();
+    id0 = undefined;
+    return id;
+  };
+  const obj = (type: string, flags: number): SqmClass => ({ dataType: 'Object', PositionInfo: { position: at, angles: [0, turn(u.yaw), 0] }, side: SIDE_NAME[side][0], flags, Attributes: {}, id: nextId(), type });
   if (u.category === 'infantry') return [obj(cls.type, leader ? 6 : 4)];
   const vehicle = obj(cls.type, 6);
   const crew = crewOf(u.category, kind, side).map((c, i) => ({ c, o: obj(c.type, leader && i === 0 ? 6 : 4) }));
@@ -356,24 +449,80 @@ function crewLinksClass(links: SqmClass[]): SqmClass {
   return { LinkIDProvider: { nextID: links.length }, Links: listOf(links.map((l, i) => ({ linkID: i, ...l }))) };
 }
 
+// ---------------------------------------------------------------------------
+// Tasks from the start
+
+type Vec = { x: number; y: number; z: number };
+/** Where a group (by its ref, a new one by its name) stands on the board. */
+type StartOf = (ref: string) => Vec | undefined;
+const isState = (t: MissionTask) => t.kind === 'roe' || t.kind === 'alarm';
+/** The weapons and alarm states a group has from the start. */
+const startStates = (g: MissionGroup) => (g.route[0]?.tasks ?? []).filter(isState);
+
+/**
+ * The route with the board's other tasks from the start as a first waypoint:
+ * Arma gives a group its tasks at waypoints. It stands at the task's point,
+ * at the group it acts on, or where the group stands.
+ */
+function withStartWaypoint(g: MissionGroup, where: StartOf): MissionWaypoint[] {
+  const r0 = g.route[0];
+  const other = (r0?.tasks ?? []).filter((t) => !isState(t));
+  if (!r0 || !other.length) return g.route;
+  const t = other[0];
+  const at = t.points?.[0] ?? (t.target ? where(t.target) : undefined) ?? r0.at;
+  return [{ ...r0, tasks: r0.tasks!.filter(isState) }, { at: { ...at }, tasks: other }, ...g.route.slice(1)];
+}
+
+/** An Eden group's weapons and alarm state from the start: its own attributes `combatMode` and `behaviour`. */
+function patchGroupState(p: ArmaPatch, gc: SqmClass, g: MissionGroup): void {
+  const f = fieldsOf(startStates(g), true, (x) => p.warnings.push(x), g.name);
+  const attrs = sqmClass(gc.Attributes);
+  const add: SqmClass = {};
+  const mode = sqmStr(attrs?.combatMode).toUpperCase();
+  if (f.combatMode) {
+    if (COMBAT[mode] !== COMBAT[f.combatMode]) {
+      if (attrs) p.set(attrs, 'combatMode', sqmString(f.combatMode));
+      else add.combatMode = f.combatMode;
+    }
+  } else if (attrs && COMBAT[mode]) p.drop(attrs, 'combatMode');
+  const was = sqmStr(attrs?.behaviour).toUpperCase();
+  if (f.behaviour) {
+    if (BEHAVIOUR[was] !== BEHAVIOUR[f.behaviour]) {
+      if (attrs) p.set(attrs, 'behaviour', sqmString(f.behaviour));
+      else add.behaviour = f.behaviour;
+    }
+  } else if (attrs && BEHAVIOUR[was]) p.drop(attrs, 'behaviour');
+  if (Object.keys(add).length) p.insertClass(gc, 'Attributes', add);
+}
+
+/** The older layout keeps no state for a group: its states from the start are listed. */
+function legacyStates(p: ArmaPatch, g: MissionGroup): void {
+  for (const t of startStates(g)) p.warnings.push({ code: 'arma-task', group: g.name, what: t.name });
+}
+
 /** A new group of the mission's kind: an Eden group (or its own object, for what has no crew), or one of the older layout. */
-function newGroup(p: ArmaPatch, g: MissionGroup, side: Side, eden: boolean): SqmClass | null {
+function newGroup(p: ArmaPatch, g: MissionGroup, side: Side, eden: boolean, start: StartOf): SqmClass | null {
   if (g.category === 'static' || !g.units.length) {
     p.warnings.push({ code: 'static', group: g.name });
     return null;
   }
-  const route = g.route.slice(1);
+  const route = withStartWaypoint(g, start).slice(1);
   if (eden) {
     const links: SqmClass[] = [];
-    const objects = g.units.flatMap((u, i) => newEdenUnits(p, u, side, i === 0, links));
+    const objects = g.units.flatMap((u, i) => newEdenUnits(p, u, side, i === 0, links, i === 0 ? p.leadIds.get(g.ref ?? g.name) : undefined));
     const wps = route.map((w) => newWaypoint(p, w, true, g.name));
-    const c: SqmClass = { dataType: 'Group', side: SIDE_NAME[side][0], Entities: listOf([...objects, ...wps]), Attributes: {} };
+    const state = fieldsOf(startStates(g), true, (x) => p.warnings.push(x), g.name);
+    const attrs: SqmClass = {};
+    if (state.combatMode) attrs.combatMode = state.combatMode;
+    if (state.behaviour) attrs.behaviour = state.behaviour;
+    const c: SqmClass = { dataType: 'Group', side: SIDE_NAME[side][0], Entities: listOf([...objects, ...wps]), Attributes: attrs };
     if (links.length) c.CrewLinks = crewLinksClass(links);
     c.id = p.id();
     if (links.length) p.warnings.push({ code: 'arma-crew', group: g.name });
     return c;
   }
   const vehicles = g.units.map((u, i) => newLegacyVehicle(p, u, side, i === 0));
+  legacyStates(p, g);
   const c: SqmClass = { side: SIDE_NAME[side][1], Vehicles: listOf(vehicles) };
   if (route.length) c.Waypoints = listOf(route.map((w) => newWaypoint(p, w, false, g.name)));
   return c;
@@ -384,7 +533,7 @@ function newGroup(p: ArmaPatch, g: MissionGroup, side: Side, eden: boolean): Sqm
  * added), its waypoints (moved, retasked; added or taken out: the list
  * written again). Returns whether anything changed.
  */
-function patchGroup(p: ArmaPatch, gc: SqmClass, g: MissionGroup, eden: boolean, side: Side): boolean {
+function patchGroup(p: ArmaPatch, gc: SqmClass, g: MissionGroup, eden: boolean, side: Side, start: StartOf): boolean {
   const before = p.edits.length;
   const unitList = eden ? sqmClass(gc.Entities) : sqmClass(gc.Vehicles);
   const all = sqmItems(unitList ?? undefined);
@@ -411,7 +560,10 @@ function patchGroup(p: ArmaPatch, gc: SqmClass, g: MissionGroup, eden: boolean, 
   const old = armaWaypointItems(gc).filter((w) => waypointPos(w).length >= 3);
   const lead = g.units[0] && g.units[0].ref !== undefined ? byRef.get(g.units[0].ref) : undefined;
   const leadAt = lead ? board(sqmList((eden ? sqmClass(lead.PositionInfo) : null)?.position ?? lead.position)) : g.units[0]?.at;
-  const route = g.route.length ? g.route : leadAt ? [{ at: leadAt }] : [];
+  if (eden) patchGroupState(p, gc, g);
+  else legacyStates(p, g);
+  const own = withStartWaypoint(g, start);
+  const route = own.length ? own : leadAt ? [{ at: leadAt }] : [];
   const oldAt = [leadAt ?? { x: 0, y: 0, z: 0 }, ...old.map((w) => board(waypointPos(w)))];
   const m = alignRoute(
     route.map((w) => w.at),
@@ -470,8 +622,7 @@ function patchLoose(p: ArmaPatch, o: SqmClass, g: MissionGroup, eden: boolean, s
   const before = p.edits.length;
   const u = g.units[0];
   if (u) patchUnit(p, o, u, side, eden, g.name);
-  if (g.route.length > 1) p.warnings.push({ code: 'arma-loose-route', group: g.name });
-  if (g.units.length > 1) p.warnings.push({ code: 'arma-loose-route', group: g.name });
+  if (g.route.length > 1 || g.units.length > 1 || g.route[0]?.tasks?.length) p.warnings.push({ code: 'arma-loose-route', group: g.name });
   return p.edits.length !== before;
 }
 
@@ -502,6 +653,106 @@ function indexMission(mission: SqmClass, eden: boolean): Map<string, Found> {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Zones
+
+interface FileZone {
+  c: SqmClass;
+  /** Where its position and size are: the class itself, or its PositionInfo / Attributes. */
+  pos: SqmClass;
+  size: SqmClass | null;
+  keys: [string, string];
+  name: string;
+  at: Vec;
+  r: number;
+}
+
+/** The mission's area markers and triggers, as the reader puts them on the board. */
+function fileZones(mission: SqmClass, eden: boolean): FileZone[] {
+  const out: FileZone[] = [];
+  const marker = (m: SqmClass) => {
+    if (!isAreaMarker(m) || sqmList(m.position).length < 3) return;
+    out.push({ c: m, pos: m, size: m, keys: ['a', 'b'], name: sqmStr(m.name), at: board(sqmList(m.position)), r: armaMarkerRadius(m) });
+  };
+  const trigger = (t: SqmClass) => {
+    const pos = sqmClass(t.PositionInfo) ?? t;
+    if (sqmList(pos.position).length < 3) return;
+    const attrs = sqmClass(t.Attributes);
+    out.push({ c: t, pos, size: attrs ?? t, keys: attrs ? ['sizeA', 'sizeB'] : ['a', 'b'], name: armaTriggerName(t), at: board(sqmList(pos.position)), r: armaTriggerRadius(t) });
+  };
+  if (eden) {
+    const walk = (list: SqmClass | null) =>
+      sqmItems(list ?? undefined).forEach((it) => {
+        const dt = sqmStr(it.dataType).toLowerCase();
+        if (dt === 'marker') marker(it);
+        else if (dt === 'trigger') trigger(it);
+        else if (dt === 'layer') walk(sqmClass(it.Entities));
+      });
+    walk(sqmClass(mission.Entities));
+  } else {
+    sqmItems(mission.Markers).forEach(marker);
+    sqmItems(mission.Sensors).forEach(trigger);
+  }
+  return out;
+}
+
+const MARKER_COLOR: Record<string, string> = { blue: 'ColorBLUFOR', red: 'ColorOPFOR', green: 'ColorIndependent' };
+
+/**
+ * Board zones: one of the mission's area markers or triggers of that name
+ * moved or resized (an ellipse or rectangle keeps its shape, scaled), a new
+ * one an ellipse marker named as the zone. Returns the new markers.
+ */
+function writeZones(p: ArmaPatch, m: MissionState, mission: SqmClass, eden: boolean): SqmClass[] {
+  const zones = fileZones(mission, eden);
+  const used = new Set<FileZone>();
+  const names = new Set<string>();
+  const markerNames = (list: SqmClass | null): void =>
+    sqmItems(list ?? undefined).forEach((it) => {
+      if (sqmStr(it.name)) names.add(sqmStr(it.name).toLowerCase());
+      if (sqmStr(it.dataType).toLowerCase() === 'layer') markerNames(sqmClass(it.Entities));
+    });
+  markerNames(eden ? sqmClass(mission.Entities) : sqmClass(mission.Markers));
+  const fresh: SqmClass[] = [];
+  for (const z of m.places) {
+    if (z.kind !== 'zone' || !z.radius) continue;
+    let best: FileZone | undefined;
+    let bd = Infinity;
+    for (const f of zones) {
+      if (used.has(f) || f.name !== z.name) continue;
+      const d = flat(f.at, z.at);
+      if (d < bd) [bd, best] = [d, f];
+    }
+    if (best) {
+      used.add(best);
+      if (bd > 0.5) {
+        const old = sqmList(best.pos.position);
+        p.set(best.pos, 'position', listText([z.at.x, sqmNum(old[1] as number), -z.at.z]), true);
+      }
+      if (Math.abs(best.r - z.radius) > 0.5) {
+        const k = z.radius / best.r;
+        const [ka, kb] = best.keys;
+        const size = (key: string) => {
+          const v = best!.size?.[key];
+          return typeof v === 'number' ? v : best!.r;
+        };
+        for (const key of [ka, kb]) p.set(best.size ?? best.c, key, sqmNumber(Number((size(key) * k).toFixed(3))));
+      }
+      continue;
+    }
+    let name = z.name || 'zone';
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${z.name || 'zone'}_${n}`;
+    names.add(name.toLowerCase());
+    const r = Math.round(z.radius);
+    const c: SqmClass = eden ? { dataType: 'Marker', position: game(z.at), name } : { position: game(z.at), name };
+    if (z.name) c.text = z.name;
+    Object.assign(c, { markerType: 'ELLIPSE', type: 'Empty', colorName: MARKER_COLOR[z.side ?? ''] ?? 'ColorBlack', a: r, b: r });
+    if (eden) c.id = p.id();
+    fresh.push(c);
+  }
+  return fresh;
+}
+
 /** The mission's text with the plan's changes made (`MissionState` from `planToMission`). */
 export function patchArmaMissionText(text: string, m: MissionState): { text: string; summary: MissionExportSummary } {
   const root = parseSqm(text);
@@ -516,6 +767,14 @@ export function patchArmaMissionText(text: string, m: MissionState): { text: str
   const summary: MissionExportSummary = { mode: 'patch', map: m.map, groups: 0, units: 0, waypoints: 0, changed: [], added: [], removed: [], untouched: 0, warnings: p.warnings };
   const fresh: MissionGroup[] = [];
   let linked = 0;
+  // What a waypoint on a group is attached to: an object of it (a new group's first one gets its id now).
+  for (const [ref, f] of found) {
+    const o = f.kind === 'loose' ? f.c : sqmItems(f.c.Entities).find(objectOf);
+    if (o?.id !== undefined) p.leadIds.set(ref, sqmNum(o.id));
+  }
+  if (eden) for (const g of m.groups) if (!(g.ref && found.has(g.ref)) && g.category !== 'static' && g.units.length) p.leadIds.set(g.ref ?? g.name, p.id());
+  const where = new Map(m.groups.map((g) => [g.ref ?? g.name, g.units[0]?.at]));
+  const start: StartOf = (ref) => where.get(ref);
   for (const g of m.groups) {
     summary.groups++;
     summary.units += g.units.length;
@@ -527,7 +786,7 @@ export function patchArmaMissionText(text: string, m: MissionState): { text: str
     }
     linked++;
     const side = sideLetter(sqmStr(f.c.side) || g.side, sides);
-    const changed = f.kind === 'group' ? patchGroup(p, f.c, g, eden, side) : patchLoose(p, f.c, g, eden, side);
+    const changed = f.kind === 'group' ? patchGroup(p, f.c, g, eden, side, start) : patchLoose(p, f.c, g, eden, side);
     if (changed) summary.changed.push(g.name);
   }
   // Groups taken out, and new ones, in the lists they are in.
@@ -547,12 +806,22 @@ export function patchArmaMissionText(text: string, m: MissionState): { text: str
   const orphans: SqmClass[] = [];
   for (const g of fresh) {
     const side = sideLetter(g.side, sides);
-    const c = newGroup(p, g, side, eden);
+    const c = newGroup(p, g, side, eden, start);
     if (!c) continue;
     if (top) planOf(top).add.push(c);
     else orphans.push(c);
     summary.added.push(g.name);
     if (g.category === 'air' || g.category === 'heli') p.warnings.push({ code: 'arma-air', group: g.name });
+  }
+  // Zones: the mission's moved or resized, new ones as markers (the older layout keeps them in a list of their own).
+  const markers = writeZones(p, m, mission, eden);
+  if (markers.length && eden) {
+    if (top) planOf(top).add.push(...markers);
+    else orphans.push(...markers);
+  } else if (markers.length) {
+    const ml = sqmClass(mission.Markers);
+    if (ml) planOf(ml).add.push(...markers);
+    else p.insert(mission, p.nl(sqmClassText('Markers', listOf(markers), lineIndent(text, sqmSpan(mission)!.start) + p.step, p.step)));
   }
   if (orphans.length) p.insert(mission, p.nl(sqmClassText(eden ? 'Entities' : 'Groups', listOf(orphans), lineIndent(text, sqmSpan(mission)!.start) + p.step, p.step)));
   // Inner lists (a layer's) before the lists they are in.

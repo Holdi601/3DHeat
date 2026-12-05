@@ -288,6 +288,33 @@ describe('Arma 3 missions written back', () => {
     expect(readArmaMission(out.text, 'old.Altis.pbo').groups[0].route).toHaveLength(3);
   });
 
+  it('writes an attack on a unit attached to it, start states as group attributes, a start task as a first waypoint, zones as markers', () => {
+    const p = plan(EDEN);
+    const lead = p.figures.find((f) => f.label === 'lead')!;
+    const enemy = p.figures.find((f) => f.label === 'O_Soldier_F')!;
+    p.tasks = p.tasks.filter((t) => t.kind !== 'sweep');
+    p.tasks.push({ id: 'k1', step: 0, kind: 'attack', team: lead.team, figures: [lead.id], on: { step: 0, from: 2 }, target: enemy.id, label: 'hit' });
+    p.tasks.push({ id: 'k2', step: 0, kind: 'roe', team: enemy.team, figures: [enemy.id], start: 0, state: 'hold', label: 'quiet' });
+    p.tasks.push({ id: 'k3', step: 0, kind: 'guard', team: enemy.team, figures: [enemy.id], start: 0, label: 'watch' });
+    p.areas.push({ id: 'z1', step: 0, team: 'blue', centre: { x: 2000, y: 0, z: -3000 }, radius: 250, label: 'LZ' });
+    const out = back(EDEN, p);
+    expect(out.text).toMatch(/type="Destroy";[\s\S]*class AttachedTo\r\n\t+\{\r\n\t+id=6;\r\n\t+offset\[\]=\{0,0,0\};/);
+    expect(out.text).toContain('combatMode="BLUE";');
+    expect(out.text).toMatch(/markerType="ELLIPSE";\r\n\t+type="Empty";\r\n\t+colorName="ColorBLUFOR";\r\n\t+a=250;\r\n\t+b=250;/);
+    const m = readArmaMission(out.text, 'raid.Stratis/mission.sqm');
+    expect(m.groups[0].route[2].tasks?.find((t) => t.kind === 'attack')?.target).toBe('g:5');
+    expect(m.groups[1].route[0].tasks?.map((t) => `${t.kind}=${t.state}`)).toEqual(['roe=hold']);
+    expect(m.groups[1].route[1].tasks?.map((t) => t.name)).toEqual(['GUARD']);
+    expect(m.places.find((z) => z.name === 'LZ')).toMatchObject({ kind: 'zone', radius: 250 });
+    // Read back and saved again: the same file.
+    expect(back(out.text, missionToPlan(m)).text).toBe(out.text);
+    // A zone of the mission moved and made larger keeps its shape.
+    const q = missionToPlan(m);
+    const lz = q.areas.find((a) => a.label === 'LZ')!;
+    lz.radius = 500;
+    expect(back(out.text, q).text).toMatch(/a=500;\r\n\t+b=500;/);
+  });
+
   it('makes a new Eden mission', () => {
     const p = plan(EDEN);
     const r = newArmaMissionText('Altis', planToMission(p));

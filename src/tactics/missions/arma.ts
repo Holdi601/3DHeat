@@ -63,6 +63,7 @@ export function armaWaypointTasks(w: SqmClass, at: { x: number; y: number; z: nu
     if (kind === 'sweep') out.push({ name: type, kind, points: [at, { x: at.x + 50, y: at.y, z: at.z }] });
     else if (kind === 'patrol') out.push({ name: type, kind, points: route.length >= 2 ? route.slice() : [at], loops: 2 });
     else if (kind === 'orbit') out.push({ name: type, kind, points: [at], range: sqmNum(w.loiterRadius ?? attrs?.loiterRadius, 0) || undefined });
+    else if (kind === 'attack' && sqmClass(w.AttachedTo)) out.push({ name: type, kind, target: `#${sqmNum(sqmClass(w.AttachedTo)!.id, -1)}` });
     else if (kind) out.push({ name: type, kind });
   } else if (type) out.push({ name: sqmStr(w.type) });
   const combat = sqmStr(w.combatMode ?? attrs?.combatMode).toUpperCase();
@@ -213,12 +214,14 @@ function walkEden(entities: SqmClass | null, groups: MissionGroup[], places: Mis
         .filter((u): u is MissionUnit => !!u);
       if (!units.length) return;
       const route = waypointsOf(it, units[0].at);
+      // The group's own combat mode and behaviour: its weapons and alarm state from the start.
+      const start = groupStateTasks(sqmClass(it.Attributes));
       groups.push({
         name: sqmStr(sqmClass(it.Attributes)?.name) || `Group ${groups.length + 1}`,
         side: sideOf(sqmStr(it.side)),
         category: groupCategory(units),
         units,
-        route: route.length ? [{ at: units[0].at }, ...route] : [],
+        route: route.length || start.length ? [{ at: units[0].at, ...(start.length ? { tasks: start } : {}) }, ...route] : [],
         ref: `g:${id}`,
         country: sqmStr(it.side),
       });
@@ -230,11 +233,10 @@ function walkEden(entities: SqmClass | null, groups: MissionGroup[], places: Mis
       else if (u) groups.push({ name: u.name, side: sideOf(sqmStr(it.side, 'civ')), category: u.category, units: [u], route: [], ref: `o:${id}`, country: sqmStr(it.side, 'Empty') });
     } else if (dt === 'marker') {
       const pos = sqmList(it.position);
-      if (pos.length >= 3) places.push({ name: sqmStr(it.name), kind: /objective|flag|end/i.test(sqmStr(it.type)) ? 'objective' : 'marker', at: world(pos), text: sqmStr(it.text) || undefined });
+      if (pos.length >= 3) places.push(markerPlace(it, world(pos)));
     } else if (dt === 'trigger') {
       const pos = sqmList(sqmClass(it.PositionInfo)?.position ?? it.position);
-      const size = sqmList(sqmClass(it.Attributes)?.size3 ?? it.size3);
-      if (pos.length >= 3) places.push({ name: sqmStr(sqmClass(it.Attributes)?.text) || sqmStr(it.name) || 'Trigger', kind: 'zone', at: world(pos), radius: Math.max(1, Math.max(sqmNum(size[0] as number, 50), sqmNum(size[1] as number, 50))) });
+      if (pos.length >= 3) places.push({ name: armaTriggerName(it), kind: 'zone', at: world(pos), radius: armaTriggerRadius(it) });
     } else if (dt === 'layer') walkEden(sqmClass(it.Entities), groups, places, `${path}${i}.`, props);
   });
 }
@@ -265,12 +267,41 @@ function walkLegacy(mission: SqmClass, groups: MissionGroup[], places: MissionPl
   });
   for (const m of sqmItems(mission.Markers)) {
     const pos = sqmList(m.position);
-    if (pos.length >= 3) places.push({ name: sqmStr(m.name), kind: 'marker', at: world(pos), text: sqmStr(m.text) || undefined });
+    if (pos.length >= 3) places.push(markerPlace(m, world(pos)));
   }
   for (const s of sqmItems(mission.Sensors)) {
     const pos = sqmList(s.position);
-    if (pos.length >= 3) places.push({ name: sqmStr(s.text) || sqmStr(s.name) || 'Trigger', kind: 'zone', at: world(pos), radius: Math.max(1, sqmNum(s.a, 50), sqmNum(s.b, 50)) });
+    if (pos.length >= 3) places.push({ name: armaTriggerName(s), kind: 'zone', at: world(pos), radius: armaTriggerRadius(s) });
   }
+}
+
+/** An area marker (an ellipse or a rectangle) is a zone; any other marker a note or objective. */
+export const isAreaMarker = (m: SqmClass) => /^(ellipse|rectangle)$/i.test(sqmStr(m.markerType)) || /^(ellipse|rectangle)$/i.test(sqmStr(m.type));
+/** An area's radius: the larger of its half sizes. */
+export const armaMarkerRadius = (m: SqmClass) => Math.max(1, sqmNum(m.a, 1), sqmNum(m.b, 1));
+function markerPlace(m: SqmClass, at: { x: number; y: number; z: number }): MissionPlace {
+  if (isAreaMarker(m)) return { name: sqmStr(m.name), kind: 'zone', at, radius: armaMarkerRadius(m), ...(sqmStr(m.text) ? { text: sqmStr(m.text) } : {}) };
+  return { name: sqmStr(m.name), kind: /objective|flag|end/i.test(sqmStr(m.type)) ? 'objective' : 'marker', at, text: sqmStr(m.text) || undefined };
+}
+/** A trigger's name on the board: its text, its name, else "Trigger". */
+export const armaTriggerName = (t: SqmClass) => sqmStr(sqmClass(t.Attributes)?.text) || sqmStr(sqmClass(t.Attributes)?.name) || sqmStr(t.text) || sqmStr(t.name) || 'Trigger';
+/** A trigger's radius: the larger of its half sizes (Eden `sizeA`/`sizeB`, older `a`/`b`). */
+export function armaTriggerRadius(t: SqmClass): number {
+  const at = sqmClass(t.Attributes);
+  const size = sqmList(at?.size3 ?? t.size3);
+  const a = sqmNum(at?.sizeA ?? t.a ?? (size[0] as number), 50);
+  const b = sqmNum(at?.sizeB ?? t.b ?? (size[1] as number), 50);
+  return Math.max(1, a, b);
+}
+
+/** A group's combat mode and behaviour (its Eden attributes) as weapons and alarm states from the start. */
+function groupStateTasks(attrs: SqmClass | null): MissionTask[] {
+  const out: MissionTask[] = [];
+  const combat = sqmStr(attrs?.combatMode).toUpperCase();
+  if (COMBAT[combat]) out.push({ name: combat, kind: 'roe', state: COMBAT[combat] });
+  const behaviour = sqmStr(attrs?.behaviour).toUpperCase();
+  if (BEHAVIOUR[behaviour]) out.push({ name: behaviour, kind: 'alarm', state: BEHAVIOUR[behaviour] });
+  return out;
 }
 
 /** The vanilla terrains' sizes, metres: a mission whose units lie beyond one is not on it. */
@@ -338,6 +369,17 @@ export function readArmaMission(text: string, name: string, notes: string[] = []
   if (sqmClass(mission.Entities)) walkEden(sqmClass(mission.Entities), groups, places, 'e', props);
   else walkLegacy(mission, groups, places);
   if (props.n) notes.push(`${props.n} props (walls, boxes, signs) are left off the board and stay in the file as they are`);
+  // A waypoint attached to an object (a Destroy on it): the group the object is in.
+  const groupOfId = new Map<string, string>();
+  for (const g of groups) for (const u of g.units) if (u.ref !== undefined && g.ref) groupOfId.set(`#${u.ref}`, g.ref);
+  for (const g of groups)
+    for (const w of g.route)
+      for (const t of w.tasks ?? [])
+        if (t.target?.startsWith('#')) {
+          const ref = groupOfId.get(t.target);
+          if (ref) t.target = ref;
+          else delete t.target;
+        }
   const used = new Set([...groups.map((g) => g.side), ...places.map((p) => p.side).filter(Boolean)]);
   const { world: map, how } = armaWorld(root, mission, name, groups);
   if (how === 'addons') notes.push(`the world is not named in mission.sqm; taken as ${map} from the addons it needs`);
