@@ -221,6 +221,12 @@ export interface Template {
   coarse?: () => Template;
   /** Coarser still, for crowds of figures far off (`withCoarse`); same bounds. */
   far?: () => Template;
+  /**
+   * A full-detail model's finest build, made only when asked for (`buildMeshFigure`): the template itself is then
+   * the model's second level, and this is drawn where the figure is big on screen (`figures/detail.ts`). Null while
+   * it is not here yet (on the page it comes from a worker, `packModels.ts`); the template stands in meanwhile.
+   */
+  fine?: () => Template | null;
 }
 
 export function newKit(): Kit {

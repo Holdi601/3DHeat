@@ -45,6 +45,11 @@ function saved(): Record<string, ModelChoice> {
 interface ModelChoiceState {
   /** By game (`warthunder`, `dcs`, `OTHER_DATA`). */
   choices: Record<string, ModelChoice>;
+  /**
+   * In a session, the host's choice for the game of the data on screen, which a member follows so everyone sees the
+   * same models (`session/room.ts`); null otherwise. Not kept: the member's own choice is back once it is over.
+   */
+  host: { game: string; choice: ModelChoice } | null;
   set: (game: string, choice: ModelChoice) => void;
 }
 
@@ -52,6 +57,7 @@ let stamp = 0;
 
 export const useModelChoice = create<ModelChoiceState>((set) => ({
   choices: typeof localStorage === 'undefined' ? {} : saved(),
+  host: null,
   set: (game, choice) =>
     set((s) => {
       const choices = { ...s.choices };
@@ -72,9 +78,21 @@ export function modelChoiceStamp(): number {
   return stamp;
 }
 
-/** The choice for data of `game` (null: a game no pack could tell). */
+/** The choice for data of `game` (null: a game no pack could tell): the session host's for that game, else this browser's. */
 export function modelChoiceOf(game: string | null): ModelChoice {
-  return useModelChoice.getState().choices[game || OTHER_DATA] ?? '';
+  const s = useModelChoice.getState();
+  const key = game || OTHER_DATA;
+  if (s.host && s.host.game === key) return s.host.choice;
+  return s.choices[key] ?? '';
+}
+
+/** A session member follows the host's choice for `game` (null: its own again). */
+export function setHostModelChoice(x: { game: string; choice: ModelChoice } | null): void {
+  const cur = useModelChoice.getState().host;
+  const next = x && /^[\w-]{1,40}$/.test(x.game || OTHER_DATA) && /^[\w-]{0,40}$/.test(x.choice) ? { game: x.game || OTHER_DATA, choice: x.choice } : null;
+  if (cur?.game === next?.game && cur?.choice === next?.choice) return;
+  stamp++;
+  useModelChoice.setState({ host: next });
 }
 
 const MODEL = '@model:';

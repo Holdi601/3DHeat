@@ -30,13 +30,15 @@ The level is shared by all three tabs: a course loaded in the Race analysis tab 
 
 ## Unit models
 
-Under the maps, **Unit models** says how the units of the loaded data are drawn, chosen for each game on its own:
+**Unit models** says how the units of the loaded data are drawn, chosen for each game on its own. It is the first setting under **Figures** (team mode and the match replay) and also sits under the maps:
 
-- **<Game> models (its own)**, the default: the game's own model pack, made from your install by its tool. A vehicle the pack lacks borrows another game's model of the same vehicle, else gets a built-in figure.
-- **Simple built-in figures**: no game's models at all.
+- **Game models (full detail)**, the default: the game's own model pack, made from your install by its tool. A vehicle the pack lacks borrows another game's model of the same vehicle, else gets a simple figure.
+- **Simple figures**: no game's models at all.
 - **<Other game> models**: that game's models wherever it has the same or a similar vehicle (matched by the real vehicle's name, an aircraft only for an aircraft), for example War Thunder's models on a DCS recording. The rest keep their usual look.
 
-The choice is kept in this browser and applies at once. A choice for one game never changes another game's recordings.
+A line under the choice says what it does now: game models for so many of the units, game models on this PC but not in use, none found (the units are simple figures), or, in a session, that the host uses game models you do not have yet. The match replay's unit list repeats that line. Packs are found in the levels folder (`<levels>/model-packs/<game>/`) without any setting; `HEAT3D_MODEL_PACK` or `modelPack` in `tools/local-data.json` name other places.
+
+The choice is kept in this browser and applies at once. A choice for one game never changes another game's recordings. In a session, members draw what the host picked for its data's game (their own choice is back after the session), and a host whose own server has no packs (the app, `3dheat serve`) draws the packs it shares from the shared copy, as the members do.
 
 ## What a level does for the heat
 

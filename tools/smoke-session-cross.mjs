@@ -15,7 +15,8 @@
  * look here and follow (yes / no / release, free look, the eye), roles, video for a member,
  * Paint / Cloud on the app's native viewport with the members' heat the same, and a member
  * coming back after its connection dropped. Also: the game's unit list and unit models shared
- * with the map (members name the unit and make its figure from the shared model; Choose parts
+ * with the map (members name the unit and make its figure from the shared model, are told when they lack the
+ * host's models, and draw game models or simple figures as the host picks them; Choose parts
  * and the panel's tick list; shared items leave the list), the host switching maps and back
  * (members follow, from their cache the second time, asked nothing), the tactics board (place
  * with a click, draw with a drag, move and erase someone else's figure, two at once, play,
@@ -153,7 +154,7 @@ put('synthgame/crossmap/crossmap.glb', glbBox(1600));
 put('synthgame/crossmap2/crossmap2.glb', glbBox(900));
 // The game's unit list and its unit models: what the host's room also needs (members lack both).
 put('synthgame/catalog.json', JSON.stringify({ format: '3dheat-catalog', version: 1, game: 'synthgame', items: [{ id: 'tank_a', name: 'Tank A', kind: 'tank', class: 'mbt', domain: 'ground' }] }));
-put('model-packs/synthgame/model-pack.json', JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'synthgame', units: { tank_a: { file: 'units/tank_a.glb', name: 'Tank A', domain: 'ground', kind: 'mbt' } } }));
+put('model-packs/synthgame/model-pack.json', JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'synthgame', units: { tank_a: { file: 'units/tank_a.glb', name: 'Tank A', aliases: ['t-72b3'], domain: 'ground', kind: 'mbt' } } }));
 put('model-packs/synthgame/units/tank_a.glb', glbBox(3, true));
 
 // ---------------------------------------------------------------- the app
@@ -526,6 +527,36 @@ async function unitChecks(host, members) {
   }
   const kinds = await S(host, () => window.__heat3dSession.room.useRoom.getState().doc.needs.map((n) => n.kind).sort().join(','));
   check("the host's room names the map, the unit list, the unit models and the data", kinds === 'catalog,data,level,model-pack', kinds);
+  await modelChoiceChecks(host, members);
+}
+
+/**
+ * The unit models: game models by default where a pack has the unit; members draw what the host draws (the host's
+ * choice in its room), and the line under the choice says so.
+ */
+async function modelChoiceChecks(host, members) {
+  const um = (v) => S(v, () => window.__heat3dSession.room.unitModels()).catch((e) => ({ status: String(e) }));
+  // The demo data's T-72B3s are the pack's `tank_a` (its alias): drawn as that model, by the host (from what it
+  // shared, when its own server hands out no packs) and by every member alike.
+  const inUse = (x) => /Game models for \d+ of \d+ units/.test(x.status ?? '');
+  const ready = await until(host, () => window.__heat3dSession.room.unitModels().then((x) => /Game models for/.test(x.status)), null, 30_000);
+  const h = await um(host);
+  check('the host draws game models by default', ready && h.choice === '' && inUse(h), JSON.stringify(h));
+  for (const v of members) {
+    await until(v, () => window.__heat3dSession.room.unitModels().then((x) => /Game models for/.test(x.status)), null, 30_000);
+    const x = await um(v);
+    check(`${v.name} draws the host's game models too, and is told so`, x.choice === '' && inUse(x) && x.status === h.status, `${JSON.stringify(x)} vs host ${h.status}`);
+  }
+  await S(host, () => window.__heat3dSession.room.setUnitModels('figures'));
+  for (const v of members) {
+    const ok = await until(v, () => window.__heat3dSession.room.unitModels().then((x) => x.choice === 'figures' && x.host?.choice === 'figures'), null, 15_000);
+    check(`the host picks simple figures: ${v.name} follows`, ok, JSON.stringify(await um(v)));
+  }
+  await S(host, () => window.__heat3dSession.room.setUnitModels(''));
+  for (const v of members) {
+    const ok = await until(v, () => window.__heat3dSession.room.unitModels().then((x) => x.choice === ''), null, 15_000);
+    check(`and back to game models: ${v.name} follows`, ok, JSON.stringify(await um(v)));
+  }
 }
 
 const listText = (v, id) => S(v, (id) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '', id);
@@ -2041,6 +2072,11 @@ async function caseB() {
     const by = (k) => st[d.needs.find((n) => n.kind === k)?.id];
     return by('level') === 'have' && by('catalog') === 'have' && by('model-pack') === 'missing' && by('data') === 'missing';
   }, null, 60_000), JSON.stringify(await roomStatus(v)));
+  // Where the units are drawn, the member is told plainly that the host's game models are not here (yet).
+  for (const v of [app, m]) {
+    const um = await S(v, () => window.__heat3dSession.room.unitModels()).catch((e) => ({ status: String(e) }));
+    check(`${v.name}: the unit models say the host uses game models it does not have`, /host uses game models you don/.test(um.status), JSON.stringify(um));
+  }
   // The rest from the panel: the models ticked in the list of what can be shared, then the data.
   await openPanel(host);
   const pack = host.page.locator('[data-testid="share-can"] li', { hasText: /model/i }).locator('input[type="checkbox"]').first();

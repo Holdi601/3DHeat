@@ -16,6 +16,7 @@ import { hasDirectionTracks } from '../tactics/keyframes';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay } from '../figures/replay';
 import { packFiguresVersion } from '../figures/figurepack';
+import { FULL_FROM_PX, FULL_PX_MAX } from '../figures/detail';
 import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -744,6 +745,8 @@ export class Engine {
   private gpuTracksParams: GpuTracksParams | null = null;
   /** Below this many pixels at true size a GPU-placed unit is a dart; steered by the frame time. */
   private dartPx = 3;
+  /** From how long on screen a GPU-placed figure is drawn in its full build (`figures/detail.ts`), raised while frames run late. */
+  private fullPx = FULL_FROM_PX;
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
   /**
@@ -2593,6 +2596,9 @@ export class Engine {
     if (ms > 19) this.dartPx = Math.min(400, this.dartPx * 1.08 + 0.25);
     // "At a distance: figure" keeps every model it can; the governor still turns the smallest into darts on slow frames.
     else if (ms < 17.6) this.dartPx = Math.max(s.team.farMode === 'figure' ? 0.25 : 2, this.dartPx * 0.985);
+    // Likewise the full detail: from 40 px on screen (`figures/detail.ts`), drawn from further up while frames run late.
+    if (ms > 19) this.fullPx = Math.min(FULL_PX_MAX, this.fullPx * 1.06 + 0.5);
+    else if (ms < 17.6) this.fullPx = Math.max(FULL_FROM_PX, this.fullPx * 0.99);
     this.gpuTracksParams = {
       store,
       t,
@@ -2601,7 +2607,7 @@ export class Engine {
       minPixels: s.team.figurePixels,
       stale: s.timeline.defaultLifetime,
       scale: store.units * Math.max(0.01, s.team.figureScale),
-      fullPx: 120,
+      fullPx: this.fullPx,
       dartPx: this.dartPx,
       triangleBudget: 40_000_000,
       trailSeconds: s.team.trailSeconds,

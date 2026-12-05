@@ -1,8 +1,8 @@
 /**
  * The compute shaders of the GPU tracks: `place` puts every track at the
  * playhead (`evaluate.ts` line for line), culls it to the view, picks how
- * it is drawn - the full figure when it is big on screen at true size (120 px),
- * the coarse one from 40 px, the far one below, the dart when tiny - and appends its instance to
+ * it is drawn - the full figure when it is big on screen (`figures/detail.ts`: 40 px, raised while
+ * frames run late), the coarse one from a third of that, the far one below, the dart when tiny - and appends its instance to
  * that mesh's run; `finish` writes each run's count into the indirect draw
  * arguments, no more than the run has room for.
  *
@@ -16,6 +16,7 @@ import { GAP_FADE_WGSL } from '../../data/gaps';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
+import { FAR_RATIO } from '../../figures/detail';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
 
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -392,13 +393,13 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var glyphA = look.y;
   var dart = look.z > 0.5;
   if (look.x > 0.0) {
-    // Full when big as drawn (after the smallest-figure growth), coarse from a third of that, far below.
+    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that, far below (\`figures/detail.ts\`).
     var scale = u.lod.y;
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;
     var mesh = meshes & 0xffffu;
     if (drawnLen < u.lod.z) { mesh = meshes >> 16u; }
-    if (drawnLen < u.lod.z / 3.0) { mesh = tracks[b + 6u] & 0xffffu; }
+    if (drawnLen < u.lod.z / ${f(FAR_RATIO)}) { mesh = tracks[b + 6u] & 0xffffu; }
     let slot = atomicAdd(&counts[mesh], 1u);
     if (slot < runs[mesh].y) {
       let o = (runs[mesh].x + slot) * 4u;

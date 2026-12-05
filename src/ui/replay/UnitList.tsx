@@ -15,6 +15,7 @@ import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { clearLook, lookAtUnit } from './pair';
 import { NoteBadge } from '../notes/NoteBadge';
+import { UnitModelsNote } from '../panels/UnitModels';
 
 /** Rows a section lists before asking for a search. */
 const MAX_ROWS = 400;
@@ -188,6 +189,7 @@ export function UnitList() {
   return (
     <Section title={t('replay.units.title')} defaultOpen right={<span className="count">{int(inPlay ? inPlay.size : index.units.length)}</span>}>
       <input className="unit-search" type="search" placeholder={t('replay.units.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <UnitModelsNote />
       {index.units.length > 1 && <SortControl sort={sort} />}
       {block('player', groups.player, true)}
       {block('ai', groups.ai, groups.player.length === 0 || !!query)}

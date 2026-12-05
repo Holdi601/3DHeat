@@ -375,7 +375,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var glyphA = look.y;
   var dart = look.z > 0.5;
   if (look.x > 0.0) {
-    // Full when big as drawn (after the smallest-figure growth), coarse from a third of that, far below.
+    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that, far below (`figures/detail.ts`).
     var scale = u.lod.y;
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;

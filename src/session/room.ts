@@ -18,7 +18,7 @@
  */
 
 import { create } from 'zustand';
-import { FIGURES_ONLY } from '../figures/modelChoice';
+import { FIGURES_ONLY, OTHER_DATA, setHostModelChoice } from '../figures/modelChoice';
 import { currentCatalogSelection } from '../state/catalogSelection';
 import { useStore } from '../state/store';
 import { inCache, itemBytes, loadHostData, loadShared, refreshShareIndex, useShareIndex, type CatalogEntry, type ShareKind, type SharedItem } from './assets';
@@ -65,6 +65,13 @@ export interface RoomState {
   level: string;
   needs: Need[];
   offers: Offer[];
+  /**
+   * The unit models the host draws the data with (its choice, `figures/modelChoice.ts`: '' each game's own models,
+   * `FIGURES_ONLY`, or a game drawn first) and the game of the data it is for: members follow it, so everyone sees
+   * the same models (where they have them, else as the room asks).
+   */
+  models?: string;
+  modelsGame?: string;
 }
 
 const EMPTY: RoomState = { level: '', needs: [], offers: [] };
@@ -98,7 +105,9 @@ function readRoom(v: unknown): RoomState {
   const offers = (Array.isArray(o.offers) ? o.offers : [])
     .filter((x) => x && typeof x.id === 'string' && typeof x.need === 'string' && /^[0-9a-f]{64}$/.test(str(x.manifest)))
     .map((x) => ({ id: x.id, need: x.need, kind: x.kind, name: str(x.name), game: str(x.game), size: num(x.size), files: num(x.files), manifest: x.manifest, confidential: !!x.confidential }));
-  return { level: str(o.level), needs, offers };
+  const models = /^[\w-]{0,40}$/.test(str(o.models)) ? str(o.models) : '';
+  const modelsGame = /^[\w-]{0,40}$/.test(str(o.modelsGame)) ? str(o.modelsGame) : '';
+  return { level: str(o.level), needs, offers, ...(models || modelsGame ? { models, modelsGame } : {}) };
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
@@ -191,7 +200,30 @@ export function hostRoom(): RoomState {
     else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
   }
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers };
+  const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...models };
+}
+
+/** Model packs the host shared and installed for itself (by manifest), so it is not done twice. */
+const hostAdopted = new Set<string>();
+
+/**
+ * The host draws what it shares: a model pack its own page's server does not hand out (the app's window, a browser
+ * on `3dheat serve`) is installed here from the shared copy, as each member installs it, so host and members draw
+ * the same models. A page whose server has the pack (the dev and preview servers) keeps its own.
+ */
+export async function adoptHostPacks(): Promise<void> {
+  for (const o of useRoom.getState().doc.offers) {
+    if (o.kind !== 'model-pack' || hostAdopted.has(o.manifest)) continue;
+    hostAdopted.add(o.manifest);
+    const { fetchModelPackIndex } = await import('../figures/modelpack');
+    if ((await fetchModelPackIndex())?.packs.some((p) => p.game === o.game)) continue;
+    try {
+      await loadShared(offerItem(o));
+    } catch {
+      hostAdopted.delete(o.manifest);
+    }
+  }
 }
 
 /** Puts the host's room into the document when it changed (the sync sends the difference). */
@@ -277,11 +309,13 @@ const triedLocal = new Set<string>();
 const installed = new Set<string>();
 
 export function resetMemberRoom(): void {
+  hostAdopted.clear();
   followed = '';
   triedLocal.clear();
   installed.clear();
   useMemberRoom.setState({ status: {}, ask: [], declined: new Set(), progress: null, error: null });
   setMyLacks([]);
+  setHostModelChoice(null);
 }
 
 function setStatus(id: string, s: NeedStatus): void {
@@ -356,6 +390,8 @@ export async function checkMemberRoom(): Promise<void> {
 
 async function checkOnce(): Promise<void> {
   const { doc } = useRoom.getState();
+  // The host's unit models for its data, followed here (a host of an older version says none: the member's own).
+  setHostModelChoice(doc.modelsGame ? { game: doc.modelsGame, choice: doc.models ?? '' } : null);
   const lacks: string[] = [];
   const ask: Offer[] = [];
   const declined = useMemberRoom.getState().declined;

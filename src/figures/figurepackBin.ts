@@ -7,7 +7,8 @@
  * Layout: u32 magic, u32 length of a UTF-8 JSON header (the figure without
  * its builds, plus `words`, each build's length in 16-bit words), the header
  * padded to 4 bytes, then each build padded to 4 bytes. A build is coded as
- * the packer wrote it (u16 part count, per part vertex and triangle counts,
+ * the packer wrote it (u16 part count, per part vertex and triangle counts
+ * (`WIDE_COUNTS`: triangle counts in two words),
  * per part positions then indices), except that each part's positions are
  * stored axis by axis as differences from the one before, and its indices as
  * differences from the highest index seen so far plus one (both zigzag-coded
@@ -20,6 +21,12 @@
 export interface PackFigure {
   lods: (string | Uint16Array)[];
 }
+
+/**
+ * Changes when what the servers make of a model changes (2: triangle counts over 65,535 kept, `WIDE_COUNTS`), so
+ * a browser's copy kept for good under the old tag is asked for again.
+ */
+export const PACK_FIGURE_FORMAT = 2;
 
 /** 'H3FP', little-endian. */
 const MAGIC = 0x50463348;
@@ -38,14 +45,37 @@ const unzig = (z: number) => (z >>> 1) ^ -(z & 1);
 /** A difference of two 16-bit values, wrapped into -32768..32767. */
 const wrap = (d: number) => (d << 16) >> 16;
 
+/**
+ * Set on a build's first word (its part count) when each part's triangle count takes two words (low, then high): a
+ * part of a full-detail model may have more than 65,535 triangles (its vertices stay within 16 bits). Builds without
+ * it read as before.
+ */
+export const WIDE_COUNTS = 0x8000;
+
+/** A build's part counts: vertices and triangles per part, and where the parts' data starts. Null when the header overruns. */
+export function lodCounts(d: Uint16Array): { nv: number[]; nt: number[]; start: number } | null {
+  const wide = (d[0] & WIDE_COUNTS) !== 0;
+  const n = d[0] & ~WIDE_COUNTS;
+  const per = wide ? 3 : 2;
+  const start = 1 + n * per;
+  if (start > d.length) return null;
+  const nv: number[] = [];
+  const nt: number[] = [];
+  for (let i = 0; i < n; i++) {
+    nv.push(d[1 + i * per]);
+    nt.push(wide ? d[2 + i * per] + d[3 + i * per] * 0x10000 : d[2 + i * per]);
+  }
+  return { nv, nt, start };
+}
+
 /** Walks a build's parts: `f(offset of positions, vertices, offset of indices, triangles)`. False when the counts overrun. */
 function eachPart(d: Uint16Array, f: (po: number, nv: number, io: number, nt: number) => void): boolean {
-  const n = d[0];
-  let o = 1 + n * 2;
-  if (o > d.length) return false;
-  for (let i = 0; i < n; i++) {
-    const nv = d[1 + i * 2];
-    const nt = d[2 + i * 2];
+  const c = lodCounts(d);
+  if (!c) return false;
+  let o = c.start;
+  for (let i = 0; i < c.nv.length; i++) {
+    const nv = c.nv[i];
+    const nt = c.nt[i];
     if (o + nv * 3 + nt * 3 > d.length) return false;
     f(o, nv, o + nv * 3, nt);
     o += nv * 3 + nt * 3;

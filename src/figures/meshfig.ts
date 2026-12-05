@@ -16,7 +16,7 @@
 
 import type { Frame3, Rgb, Vec3 } from '../race/geometry';
 import { atDetail, COARSE, FAR, finish, into, joint, newKit, PAINT, type Anchor, type FigBuffer, type Kit, type Template } from './kit';
-import { lodWords } from './figurepackBin';
+import { lodCounts, lodWords } from './figurepackBin';
 import { Mesh } from './mesh';
 import { ring } from './parts';
 
@@ -64,7 +64,8 @@ export interface MeshFigureData {
    */
   ring?: 'own';
   /**
-   * Full, coarse and far builds, base64: u16 part count, per part u16 vertex and triangle counts, then per part its
+   * Full, coarse and far builds, base64: u16 part count, per part u16 vertex and triangle counts (two words for the
+   * triangles when the part count carries `WIDE_COUNTS`), then per part its
    * positions (u16 x, y, z over `box`) and triangles (u16 vertex indices). A local figure pack's figures arrive as
    * the 16-bit words themselves (`figurepackBin.ts`).
    */
@@ -86,13 +87,14 @@ const FACING_FORWARD: Frame3 = {
 /** The parts of one level of detail: positions in metres and triangles, per part. */
 export function decodeLod(m: MeshFigureData, lod: number): { p: Float32Array; idx: Uint16Array }[] {
   const d = lodWords(m.lods[lod]);
-  const n = d[0];
-  let o = 1 + n * 2;
+  const c = lodCounts(d);
+  if (!c) return [];
+  let o = c.start;
   const out: { p: Float32Array; idx: Uint16Array }[] = [];
   const b = m.box;
-  for (let i = 0; i < n; i++) {
-    const nv = d[1 + i * 2];
-    const nt = d[2 + i * 2];
+  for (let i = 0; i < c.nv.length; i++) {
+    const nv = c.nv[i];
+    const nt = c.nt[i];
     const p = new Float32Array(nv * 3);
     for (let v = 0; v < nv * 3; v++) {
       const a = v % 3;
@@ -267,10 +269,62 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
 }
 
 /**
+ * Above this many triangles a model's finest build is not made with the figure (`fine`): a game's full-detail model
+ * is hundreds of thousands of triangles, tens of megabytes as a mesh, and a recording draws dozens of models.
+ */
+export const FINE_EAGER_TRIS = 50_000;
+
+/** Triangles in a build of a mesh figure, from its counts alone. */
+export function lodTriangles(m: MeshFigureData, lod: number): number {
+  const c = m.lods[lod] === undefined ? null : lodCounts(lodWords(m.lods[lod]));
+  return c ? c.nt.reduce((s, n) => s + n, 0) : 0;
+}
+
+/** Whether a mesh figure's finest build waits until it is asked for (`buildMeshFigure`). */
+export function finestDeferred(m: MeshFigureData): boolean {
+  return m.hull !== 'built' && m.lods.length >= 3 && lodTriangles(m, 0) > FINE_EAGER_TRIS;
+}
+
+/** A mesh figure's finest build on its own (`fine` of a deferred one), with the figure's bounds. */
+export function buildMeshFine(m: MeshFigureData): Template {
+  const t = buildLod(m, 0);
+  if (m.bounds?.length === 6 && m.bounds.every(Number.isFinite)) {
+    t.min = [m.bounds[0], m.bounds[1], m.bounds[2]];
+    t.max = [m.bounds[3], m.bounds[4], m.bounds[5]];
+  }
+  return t;
+}
+
+/**
  * A mesh figure's template, its coarse and far builds made when first asked for, with the full one's bounds. A
  * hybrid (`hull: 'built'`) takes its hull from `built` (the catalogue's own builder for the name), level by level.
+ * A full-detail model (`finestDeferred`) is its second build, which is also its coarse one, with its finest as
+ * `fine`, made when first asked for.
  */
 export function buildMeshFigure(m: MeshFigureData, built?: () => Template): Template {
+  if (finestDeferred(m)) {
+    const t = buildMeshFine({ ...m, lods: [m.lods[1]] });
+    let f: Template | undefined;
+    let fine: Template | undefined;
+    t.coarse = () => t;
+    t.far = () => {
+      if (!f) {
+        f = atDetail(FAR, () => buildLod(m, 2));
+        f.min = t.min;
+        f.max = t.max;
+      }
+      return f;
+    };
+    t.fine = () => {
+      if (!fine) {
+        fine = buildMeshFine(m);
+        fine.min = t.min;
+        fine.max = t.max;
+      }
+      return fine;
+    };
+    return t;
+  }
   const base = m.hull === 'built' && built ? built() : undefined;
   const t = buildLod(m, 0, base);
   if (m.bounds?.length === 6 && m.bounds.every(Number.isFinite)) {

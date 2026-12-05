@@ -292,14 +292,18 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
   const bounds = aerials && Number.isFinite(blo[0]) ? [...blo, ...bhi].map((x) => x * scale) : undefined;
   for (let a = 0; a < 3; a++) if (hi[a] - lo[a] < 1e-3) hi[a] = lo[a] + 1e-3;
   const words = lods.map((l) => {
-    const counts: number[] = [order.length];
+    // A full-detail part may have more than 65,535 triangles: then every triangle count takes two words
+    // (`WIDE_COUNTS` in figurepackBin.ts; a count in one word wrapped and the rest of the build read as garbage).
+    const wide = order.some((name) => (l.get(name)?.idx.length ?? 0) / 3 > 0xffff);
+    const counts: number[] = [order.length | (wide ? 0x8000 : 0)];
     const body: number[][] = [];
     for (const name of order) {
       const q = l.get(name);
       const nv = q ? q.p.length / 3 : 0;
       const nt = q ? q.idx.length / 3 : 0;
       if (nv > 0xffff) throw new Error(`${name}: ${nv} vertices, over 16 bits`);
-      counts.push(nv, nt);
+      if (wide) counts.push(nv, nt & 0xffff, Math.floor(nt / 0x10000));
+      else counts.push(nv, nt);
       const w = new Array<number>(nv * 3 + nt * 3);
       for (let v = 0; v < nv * 3; v++) {
         const a = v % 3;

@@ -13,6 +13,7 @@
 import type { Dataset } from '../../state/types';
 import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
+import { FAR_RATIO } from '../../figures/detail';
 import { gearUpPitch, INSTANCE_STRIDE, NO_PITCH, spinPitch, type FigureBatch } from '../../figures/instances';
 import { aimOf, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
@@ -191,7 +192,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     const drawnLen = (L * scale) / pxSize;
     let mesh = meshes & 0xffff;
     if (drawnLen < f.fullPx) mesh = meshes >>> 16;
-    if (drawnLen < f.fullPx / 3) mesh = s.trackData[i * TRACK_U32 + 6] & 0xffff;
+    if (drawnLen < f.fullPx / FAR_RATIO) mesh = s.trackData[i * TRACK_U32 + 6] & 0xffff;
     const c = s.trackData[i * TRACK_U32 + 2];
     const out = runs.add(mesh);
     out[0] = pose.x - ox;

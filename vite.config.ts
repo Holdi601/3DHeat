@@ -7,7 +7,7 @@ import os from 'node:os';
 import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
-import { encodePackFigure, type PackFigure } from './src/figures/figurepackBin.ts';
+import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
 import { figureFromModelGlb, platesFromModelGlb } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
@@ -258,7 +258,8 @@ const MODEL_PACK_ROUTE = '/__heat3d/model-pack';
  * each unit would get. Where they are comes from the `HEAT3D_MODEL_PACK`
  * environment variable (paths separated by `;`) or the `modelPack` entry of the
  * git-ignored `tools/local-data.json`: one path, a list, or `{ <game>: path }`;
- * each path a pack's `model-pack.json` or the folder holding it. Without any the
+ * each path a pack's `model-pack.json` or the folder holding it. Without either,
+ * every pack in the levels folder's `model-packs` (`levelsRoot`); without any the
  * route answers 204 and nothing changes.
  *
  * The route answers with an index (per pack its game and, per unit, a tag, the
@@ -280,7 +281,18 @@ function modelPack(): Plugin {
         given = undefined;
       }
     }
-    const list = typeof given === 'string' ? [given] : Array.isArray(given) ? given : given && typeof given === 'object' ? Object.values(given) : [];
+    const list: unknown[] = typeof given === 'string' ? [given] : Array.isArray(given) ? given : given && typeof given === 'object' ? Object.values(given) : [];
+    // None given: every pack the extractors wrote into the levels folder (`<levels>/model-packs/<game>/`), so a
+    // game's extracted models are drawn by default, without a setting.
+    if (!list.length) {
+      const root = levelsRoot();
+      const dir = root ? `${root.replace(/[\\/]+$/, '')}/model-packs` : '';
+      try {
+        if (dir && existsSync(dir)) for (const g of readdirSync(dir).sort()) if (existsSync(`${dir}/${g}/model-pack.json`)) list.push(`${dir}/${g}`);
+      } catch {
+        // An unreadable folder: no packs.
+      }
+    }
     return list
       .filter((p): p is string => typeof p === 'string' && p.trim() !== '')
       .map((p) => (/\.json$/i.test(p) ? p : `${p.replace(/[\\/]+$/, '')}/model-pack.json`));
@@ -322,7 +334,7 @@ function modelPack(): Plugin {
       if (!e || typeof e.file !== 'string' || /[\\/]|\.\./.test(e.file)) continue;
       const unit = id.toLowerCase();
       files[unit] = e.file;
-      const tag = createHash('sha1').update(`${e.file}|${e.key ?? ''}|${e.gameBuild ?? ''}|${e.source ?? ''}|${pack.scale ?? 1}`).digest('hex').slice(0, 16);
+      const tag = createHash('sha1').update(`${e.file}|${e.key ?? ''}|${e.gameBuild ?? ''}|${e.source ?? ''}|${pack.scale ?? 1}|${PACK_FIGURE_FORMAT}`).digest('hex').slice(0, 16);
       const strings = (x: unknown) => (Array.isArray(x) ? x.filter((a): a is string => typeof a === 'string') : []);
       const aliases = strings(e.aliases);
       const names = strings(e.names);

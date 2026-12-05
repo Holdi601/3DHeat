@@ -441,6 +441,11 @@ export function packFigureLoaded(name: string): boolean {
   return here(name);
 }
 
+/** A pack figure's data, once fetched (`loadPackFigures`); undefined before, or for a figure of no pack. */
+export function packFigureData(name: string): MeshFigureData | undefined {
+  return dataOf(name);
+}
+
 /** Where a shared pack's unit model is made into its figure (`session/sharedPacks.ts`; the page and the pack worker each register it). */
 let sharedFigure: ((at: string) => Promise<ArrayBuffer | Uint8Array | null>) | null = null;
 
@@ -455,7 +460,9 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
       const m = bytes ? decodePackFigure(bytes) : null;
       return m && valid(m) ? m : null;
     }
-    const r = await fetch(`${at}?v=${encodeURIComponent(tag)}`);
+    // A fetch that hangs (seen in a browser with many requests to the same server at once) gives up after a
+    // minute, so the figure is asked for again later instead of waiting for good.
+    const r = await fetch(`${at}?v=${encodeURIComponent(tag)}`, { signal: AbortSignal.timeout(60_000) });
     if (!r.ok) return null;
     const m = decodePackFigure(await r.arrayBuffer());
     return valid(m) ? m : null;

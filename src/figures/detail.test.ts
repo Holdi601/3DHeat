@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import { buildAt, detailLevel, FAR_RATIO, FINE_FROM_PX, FULL_FROM_PX } from './detail';
+import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
+import type { Template } from './kit';
+import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
+import { figureFromModelGlb } from './modelpack';
+
+/** A flat grid of `n` x `n` corners, 2 (n - 1)^2 triangles, `size` metres across. */
+function grid(n: number, size: number): { p: Float32Array; i: Uint16Array } {
+  const p = new Float32Array(n * n * 3);
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      const o = (z * n + x) * 3;
+      p[o] = (x / (n - 1) - 0.5) * size;
+      p[o + 1] = 1 + 0.2 * Math.sin(x * 0.3) * Math.cos(z * 0.2);
+      p[o + 2] = (z / (n - 1) - 0.5) * size;
+    }
+  const i = new Uint16Array((n - 1) * (n - 1) * 6);
+  let k = 0;
+  for (let z = 0; z + 1 < n; z++)
+    for (let x = 0; x + 1 < n; x++) {
+      const a = z * n + x;
+      i.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k);
+      k += 6;
+    }
+  return { p, i };
+}
+
+/** A unit file in the pack layout with one `hull` part per level of detail, each the given grid. */
+function glbOf(levels: { p: Float32Array; i: Uint16Array }[]): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const views: object[] = [];
+  const accessors: object[] = [];
+  const meshes: object[] = [];
+  const nodes: { name: string; mesh?: number; children?: number[]; extras?: object }[] = [{ name: 'unit', children: [], extras: { anchor: 'ground' } }];
+  const add = (b: Uint8Array) => {
+    views.push({ buffer: 0, byteOffset: size, byteLength: b.length });
+    chunks.push(b);
+    size += (b.length + 3) & ~3;
+    if (b.length & 3) chunks.push(new Uint8Array(4 - (b.length & 3)));
+    return views.length - 1;
+  };
+  levels.forEach((g, l) => {
+    accessors.push({ bufferView: add(new Uint8Array(g.p.buffer)), componentType: 5126, count: g.p.length / 3, type: 'VEC3' });
+    accessors.push({ bufferView: add(new Uint8Array(g.i.buffer)), componentType: 5123, count: g.i.length, type: 'SCALAR' });
+    meshes.push({ primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1 }] });
+    const hull = nodes.push({ name: 'hull', mesh: meshes.length - 1 }) - 1;
+    nodes[0].children!.push(nodes.push({ name: `lod${l}`, children: [hull] }) - 1);
+  });
+  let js = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, nodes, meshes, accessors, bufferViews: views, buffers: [{ byteLength: size }] }));
+  if (js.length & 3) js = new Uint8Array([...js, ...new Array(4 - (js.length & 3)).fill(32)]);
+  const bin = new Uint8Array(size);
+  let o = 0;
+  for (const c of chunks) {
+    bin.set(c, o);
+    o += c.length;
+  }
+  const out = new Uint8Array(28 + js.length + bin.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, out.length, true);
+  dv.setUint32(12, js.length, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  out.set(js, 20);
+  dv.setUint32(20 + js.length, bin.length, true);
+  dv.setUint32(24 + js.length, 0x004e4942, true);
+  out.set(bin, 28 + js.length);
+  return out;
+}
+
+const tpl = (n: number): Template => ({ team: new Float32Array(0), fixed: new Float32Array(0), min: [0, 0, 0], max: [1, 1, 1], anchor: 'ground', triangles: n });
+
+describe('figure detail by size on screen', () => {
+  it('draws the full build from 40 px, the far build only when truly tiny', () => {
+    expect(FULL_FROM_PX).toBe(40);
+    expect(detailLevel(600)).toBe(0);
+    expect(detailLevel(120)).toBe(0);
+    // A tank at a usual viewing distance (60 m away, about 70 px long) is full detail; it was the coarse build below 120 px.
+    expect(detailLevel(70)).toBe(0);
+    expect(detailLevel(40)).toBe(0);
+    expect(detailLevel(39)).toBe(1);
+    expect(detailLevel(40 / FAR_RATIO)).toBe(1);
+    expect(detailLevel(12)).toBe(2);
+    expect(detailLevel(2)).toBe(2);
+    // Raised while frames run late (the GPU tracks' governor): the same rule from higher up.
+    expect(detailLevel(70, 100)).toBe(1);
+    expect(detailLevel(30, 100)).toBe(2);
+    // No size known: full.
+    expect(detailLevel(0)).toBe(0);
+  });
+
+  it("picks a full-detail model's finest build when it is here, its own build until then", () => {
+    const fine = tpl(200_000);
+    const far = tpl(2_000);
+    const t = tpl(60_000);
+    let here = false;
+    t.coarse = () => t;
+    t.far = () => far;
+    t.fine = () => (here ? fine : null);
+    expect(buildAt(t, 0)).toBe(t);
+    here = true;
+    expect(buildAt(t, 0)).toBe(fine);
+    // Its finest only where those triangles show: a tank followed at the default 60 m (about 90 px) has it, one
+    // 50 px long keeps its own full build (tens of thousands of triangles).
+    expect(FINE_FROM_PX).toBe(80);
+    expect(buildAt(t, 0, 90)).toBe(fine);
+    expect(buildAt(t, 0, 50)).toBe(t);
+    expect(buildAt(t, 1)).toBe(t);
+    expect(buildAt(t, 2)).toBe(far);
+    // A built figure: itself, its coarse build, its far build.
+    const b = tpl(3000);
+    const bc = tpl(1500);
+    b.coarse = () => bc;
+    expect(buildAt(b, 0)).toBe(b);
+    expect(buildAt(b, 1)).toBe(bc);
+    expect(buildAt(b, 2)).toBe(bc);
+  });
+
+  it('keeps every triangle of a model part over 65,535 triangles (the count once wrapped and the build read as garbage)', () => {
+    const full = grid(190, 8); // 71,442 triangles, 36,100 corners
+    const mid = grid(60, 8);
+    const far = grid(12, 8);
+    const fig = figureFromModelGlb(glbOf([full, mid, far]));
+    const back = decodePackFigure(encodePackFigure(fig))!;
+    const m = { ...fig, lods: back.lods } as MeshFigureData;
+    expect(lodWords(m.lods[0])[0] & WIDE_COUNTS).toBe(WIDE_COUNTS);
+    expect(lodCounts(lodWords(m.lods[0]))!.nt).toEqual([71_442]);
+    // Smaller builds keep the one-word counts they always had.
+    expect(lodWords(m.lods[1])[0] & WIDE_COUNTS).toBe(0);
+    const [hull] = decodeLod(m, 0);
+    expect(hull.idx.length / 3).toBe(71_442);
+    expect(hull.p.length / 3).toBe(36_100);
+    expect(hull.idx.reduce((a, b) => Math.max(a, b), 0)).toBe(36_099);
+    expect(lodTriangles(m, 0)).toBe(71_442);
+  });
+
+  it("makes a full-detail model's finest build only when asked for: the figure is its second build until then", () => {
+    const fig = figureFromModelGlb(glbOf([grid(190, 8), grid(60, 8), grid(12, 8)]));
+    const m = fig as MeshFigureData;
+    expect(finestDeferred(m)).toBe(true);
+    const t = buildMeshFigure(m);
+    expect(t.triangles).toBe(2 * 59 * 59);
+    expect(t.coarse!()).toBe(t);
+    expect(t.far!().triangles).toBe(2 * 11 * 11);
+    const fine = t.fine!()!;
+    expect(fine.triangles).toBe(71_442);
+    expect(fine.min).toEqual(t.min);
+    expect(t.fine!()).toBe(fine);
+    // A small model is built whole at once, as before.
+    const small = figureFromModelGlb(glbOf([grid(60, 8), grid(30, 8), grid(12, 8)])) as MeshFigureData;
+    expect(finestDeferred(small)).toBe(false);
+    const s = buildMeshFigure(small);
+    expect(s.triangles).toBe(2 * 59 * 59);
+    expect(s.fine).toBeUndefined();
+    expect(s.coarse!().triangles).toBe(2 * 29 * 29);
+  });
+});

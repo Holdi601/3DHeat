@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Template } from './kit';
 import type { ModelPackIndex } from './modelpack';
 import { installModelPackIndex, packGames, removeFigurePack } from './figurepack';
-import { builtInOf, chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp, modelGameOf, useModelChoice } from './modelChoice';
+import { builtInOf, chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp, modelGameOf, setHostModelChoice, useModelChoice } from './modelChoice';
 
 const own = (): Template => ({ team: new Float32Array(0), fixed: new Float32Array(0), min: [0, 0, 0], max: [1, 1, 1], anchor: 'ground', triangles: 0 });
 
@@ -27,6 +27,7 @@ function install() {
 
 afterEach(() => {
   for (const g of Object.keys(useModelChoice.getState().choices)) useModelChoice.getState().set(g, '');
+  setHostModelChoice(null);
 });
 
 describe('unit models choice', () => {
@@ -66,5 +67,38 @@ describe('unit models choice', () => {
       removeFigurePack(catalog);
     }
     expect(packGames()).toEqual([]);
+  });
+
+  it("draws a game's own models by default; a session member follows the host's choice, its own back after", () => {
+    const { catalog } = install();
+    try {
+      const entry = (n: string) => catalog[n];
+      const wtOwn = 'leopard-2a5@model:warthunder:germ_leopard_2a5';
+      // Nothing chosen: game models wherever a pack has the unit.
+      expect(modelChoiceOf('warthunder')).toBe('');
+      expect(chooseModel(wtOwn, 'warthunder', ['germ_leopard_2a5'], entry)).toBe(wtOwn);
+      // The host draws simple figures: so does the member, whatever it chose itself.
+      useModelChoice.getState().set('warthunder', 'dcs');
+      const before = modelChoiceStamp();
+      setHostModelChoice({ game: 'warthunder', choice: FIGURES_ONLY });
+      expect(modelChoiceStamp()).not.toBe(before);
+      expect(modelChoiceOf('warthunder')).toBe(FIGURES_ONLY);
+      expect(chooseModel(wtOwn, 'warthunder', ['germ_leopard_2a5'], entry)).toBe('leopard-2a5');
+      // Only for the game of the host's data.
+      expect(modelChoiceOf('dcs')).toBe('');
+      // The same again changes nothing (no figures worked out anew).
+      const same = modelChoiceStamp();
+      setHostModelChoice({ game: 'warthunder', choice: FIGURES_ONLY });
+      expect(modelChoiceStamp()).toBe(same);
+      // The host's game models: the member's game models too.
+      setHostModelChoice({ game: 'warthunder', choice: '' });
+      expect(chooseModel(wtOwn, 'warthunder', ['germ_leopard_2a5'], entry)).toBe(wtOwn);
+      // The session over: the member's own choice, kept all along.
+      setHostModelChoice(null);
+      expect(modelChoiceOf('warthunder')).toBe('dcs');
+      expect(useModelChoice.getState().choices.warthunder).toBe('dcs');
+    } finally {
+      removeFigurePack(catalog);
+    }
   });
 });

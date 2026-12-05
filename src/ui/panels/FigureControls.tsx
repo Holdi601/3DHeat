@@ -11,7 +11,8 @@ const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min
 
 /**
  * The figures' controls, the same settings wherever they are shown (the team
- * panel, the match replay): figures instead of boxes, their size as a
+ * panel, the match replay): figures instead of boxes, the unit models (game
+ * models or simple figures, `UnitModels`), their size as a
  * multiple of true size, the smallest they are drawn on screen, and what
  * they become far off - their model, an arrow of their kind, or a map
  * symbol (`render/symbols/`).
@@ -44,6 +45,8 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
           title={t('heat.teamPanel.figuresTitle')}
         />
       )}
+      {/* First, where people look for it: game models or simple figures (and what is used now). */}
+      <UnitModels />
       {figures && (
         <>
           <Slider
@@ -66,7 +69,6 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
             format={(v) => (v < 0.5 ? t('heat.teamPanel.trueSize') : t('heat.teamPanel.pixels', { value: num(v, 0) }))}
             hint={t('heat.teamPanel.figurePixelsHint')}
           />
-          <UnitModels />
           <div className="field">
             <div className="label">
               <span>{t('far.label')}</span>

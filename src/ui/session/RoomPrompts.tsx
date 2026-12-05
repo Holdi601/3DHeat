@@ -15,6 +15,7 @@ import { usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { useLacks } from '../../session/lacks';
 import {
   acceptMemberAsk,
+  adoptHostPacks,
   checkMemberRoom,
   dataNeedId,
   declineHostAsk,
@@ -84,6 +85,16 @@ function RoomDriver() {
           await Promise.race([fp.loadPackFigures([name]), new Promise((r) => setTimeout(r, 20_000))]);
           return { name, loaded: fp.packFigureLoaded(name) };
         },
+        // The unit models: the line the Figures settings show, the host's choice a member follows, and (the host) a choice.
+        unitModels: async () => {
+          const [ui, mc, cs] = await Promise.all([import('../panels/UnitModels'), import('../../figures/modelChoice'), import('../../state/catalogSelection')]);
+          const game = cs.currentCatalogSelection().dataGame;
+          return { status: ui.currentUnitModelsStatus()?.text ?? '', host: mc.useModelChoice.getState().host, choice: mc.modelChoiceOf(game), game };
+        },
+        setUnitModels: async (choice: string) => {
+          const [mc, cs] = await Promise.all([import('../../figures/modelChoice'), import('../../state/catalogSelection')]);
+          mc.useModelChoice.getState().set(cs.currentCatalogSelection().dataGame || mc.OTHER_DATA, choice);
+        },
       };
   }, []);
   // The host: the room follows the loaded map, the catalogue, what is shared and the data.
@@ -100,6 +111,8 @@ function RoomDriver() {
       // Asked again when a member joins, lacks something, or the map changes.
       useLacks.subscribe(() => updateHostAsk()),
       useRoom.subscribe(() => updateHostAsk()),
+      // What the host shares it draws too (a model pack its own server does not hand out).
+      useRoom.subscribe(() => void adoptHostPacks()),
       useSessionStore.subscribe((s, p) => s.members !== p.members && updateHostAsk()),
     ];
     // The catalogue folder may change (a new extraction): read again now and then.
