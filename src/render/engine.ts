@@ -135,6 +135,7 @@ import { setViewElement, viewKey } from '../ui/viewKeys';
 import { codesOf } from '../ui/shell/shortcuts';
 import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
+import { nativeLabels } from './native/labels/layer';
 import { sameData } from '../state/lineage';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
@@ -1228,6 +1229,7 @@ export class Engine {
         return;
       }
       this.renderer = created.renderer;
+      nativeLabels.attach(created.renderer.drawsLabels ? this : null);
       this.backendFallbackReason = created.fallbackReason;
       this.live.backend = created.backend;
       this.live.gpuName = created.renderer.gpuName;
@@ -1309,6 +1311,7 @@ export class Engine {
     console.error(`3DHeat: the ${from} renderer stopped (${reason}); the web engine takes over`);
     this.stop();
     this.renderer = null;
+    nativeLabels.attach(null);
     // Asked before the old one lets go of its canvas: the browser may give the context back meanwhile.
     const restored = (old as { contextRestored?: (ms: number) => Promise<boolean> }).contextRestored?.(CONTEXT_RESTORE_MS);
     try {
@@ -1351,6 +1354,7 @@ export class Engine {
         return;
       }
       this.renderer = created.renderer;
+      nativeLabels.attach(created.renderer.drawsLabels ? this : null);
       to = created.backend;
       this.backendFallbackReason = reason;
       this.live.backend = created.backend;
@@ -1964,6 +1968,8 @@ export class Engine {
       w.cpu[w.n++ % w.cpu.length] = performance.now() - t0;
       // The readouts and what is drawn over the view: this frame's camera and time, not the last one's.
       frameEnd.run();
+      // The native viewport's packet goes now, with the labels the layers just laid out (`labels/layer.ts`).
+      this.renderer?.afterLayers?.();
     };
     this.raf = requestAnimationFrame(tick);
     frameEnd.live++;
@@ -2012,6 +2018,7 @@ export class Engine {
     this.detachVolumes?.();
     this.renderer?.dispose();
     this.renderer = null;
+    nativeLabels.attach(null);
     if (this.drawCanvas !== this.canvas) this.drawCanvas.remove();
   }
 

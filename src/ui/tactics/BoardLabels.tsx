@@ -10,6 +10,7 @@ import { useStore } from '../../state/store';
 import { RIOT_NOTICE } from '../../tactics/valorantMaps';
 import { BoardGizmo } from './BoardGizmo';
 import './tactics.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** A note's own colour and size. */
 function noteStyle(n: PlanNote): React.CSSProperties | undefined {
@@ -57,6 +58,7 @@ export function BoardLabels() {
     out.length = labels.length;
     let n = 0;
     const said: import('../../session/videoLabels').WorldLabel[] = [];
+    const worlds: ([number, number, number] | null)[] = [];
     labels.forEach((l, i) => {
       let p: { x: number; y: number } | null = null;
       let world: [number, number, number] | null = null;
@@ -66,6 +68,7 @@ export function BoardLabels() {
         const t = kind ? templateOf(kind) : null;
         if (pose && t) world = [pose.x, pose.y + t.max[1] * scale + 0.4, pose.z];
       } else if (l.note && noteShown(l.note, { step: at.step, time })) world = [l.note.at.x, l.note.at.y + 2.5, l.note.at.z];
+      worlds[i] = world;
       if (world) {
         p = engine.project(world[0], world[1], world[2]);
         said.push({ p: world, t: l.text, g: 'race-labels', k: `race-label ${l.note ? 'stat board-note' : 'corner'}`, tf: 'translate(-50%, -100%)' });
@@ -86,6 +89,8 @@ export function BoardLabels() {
       }
       if (el.style.display === 'none') el.style.display = '';
       if (el.style.transform !== tr) el.style.transform = tr;
+      const wp = worlds[i];
+      if (wp) nativeLabels.anchor(el, wp[0], wp[1], wp[2]);
     });
   }, labels.length > 0);
 

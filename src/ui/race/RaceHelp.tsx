@@ -17,6 +17,7 @@ import { raceClock, raceHover, useRaceStore } from '../../state/raceStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { KeyGroup, KeyRamp, KeyRow } from '../help/HelpPanel';
 import { causeLabel } from './RacePanel';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Each glyph's ramp in the key, and the words for its ends. */
 const GLYPH_KEYS: Record<WheelGlyph, { label: () => string; color: (t: number) => Rgb; low: () => string; middle?: () => string; high: () => string }> = {
@@ -261,6 +262,8 @@ export function RaceWheelLabels() {
       const across = p.x < middleX ? 'calc(-100% - 14px)' : '14px';
       const down = p.y < middleY ? 'calc(-100% - 6px)' : '6px';
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(${across}, ${down})`;
+      const q = places[w];
+      nativeLabels.anchor(el, q[0], q[1], q[2]);
     });
   }, places.length > 0);
 

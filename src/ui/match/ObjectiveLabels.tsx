@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import type { ObjectiveLabel } from '../../render/objectives';
 import './objectives.css';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Pixels kept between two labels. */
 const GAP = 3;
@@ -109,6 +110,7 @@ export function ObjectiveLabels() {
         if (el.style.getPropertyValue('--p') !== p) el.style.setProperty('--p', p);
       }
       el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
+      nativeLabels.anchor(el, q.l.x, q.l.y, q.l.z);
     });
   }, on && !!engine);
 

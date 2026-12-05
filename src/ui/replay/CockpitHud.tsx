@@ -11,6 +11,8 @@ import { t } from '../../i18n';
 import './replay.css';
 import { unitPrefs } from '../../state/unitsStore';
 import { cameraTracks } from '../../render/lookAids';
+import { nativeLabels } from '../../render/native/labels/layer';
+import type { Hud2D } from '../../render/native/labels/hud';
 
 const GREEN = 'rgba(124, 255, 138, 0.92)';
 const sample = emptySample();
@@ -63,7 +65,8 @@ export function CockpitHud() {
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
     }
-    const g = c.getContext('2d');
+    // Where the native viewport draws the world, the HUD goes with its picture (`labels/hud.ts`).
+    const g: Hud2D | null = nativeLabels.hud(c) ?? c.getContext('2d');
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);

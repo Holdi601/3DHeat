@@ -10,6 +10,7 @@ import { int, num, t } from '../../i18n';
 import { showEvent, showFinding } from './actions';
 import { unitPrefs } from '../../state/unitsStore';
 import { formatIn } from '../../units/format';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 interface Label {
   key: string;
@@ -149,6 +150,7 @@ export function RaceLabels() {
       }
       el.style.display = '';
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      nativeLabels.anchor(el, l.x, l.y, l.z);
     }
   }, labels.length > 0);
 

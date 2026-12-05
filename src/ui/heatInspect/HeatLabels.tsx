@@ -17,6 +17,7 @@ import { useStore } from '../../state/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import './heatInspect.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** How often the field and the camera are looked at, ms. */
 const POLL_MS = 250;
@@ -113,6 +114,7 @@ export function HeatLabels() {
       const text = labelText(l, name, signed.current);
       if (el.textContent !== text) el.textContent = text;
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -130%)`;
+      nativeLabels.anchor(el, l.x, l.y, l.z);
     });
   }, on && !!engine);
 

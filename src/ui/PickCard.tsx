@@ -18,6 +18,7 @@ import { NoteBadge } from './notes/NoteBadge';
 import { noteHere } from './notes/actions';
 import { heatToAnalysis } from './notes/from';
 import { dataKey } from '../notes/anchors';
+import { nativeLabels } from '../render/native/labels/layer';
 
 /**
  * Eye height for "stand here" on a surface, in world units (metres): standing
@@ -63,6 +64,7 @@ export function PickCard() {
     const ox = hud?.offsetLeft ?? 0;
     const oy = hud?.offsetTop ?? 0;
     el.style.transform = `translate(${at.x - ox - 9}px, ${at.y - oy - 9}px)`;
+    if (p) nativeLabels.anchor(el, p.x, p.y, p.z);
   }, !!engine && !!pick?.point);
 
   if (!pick) return null;

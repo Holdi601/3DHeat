@@ -1543,6 +1543,11 @@ button.link:disabled {
  * a screenshot carries it. The speed readout steps up to make room.
  */
 /* A world backdrop's place names, written over the view (src/ui/WorldOverlay). */
+/* A label the native viewport draws in its own picture (render/native/labels/layer.ts): laid out here, not shown. */
+[data-nd] {
+  opacity: 0 !important;
+}
+
 .world-labels {
   position: absolute;
   z-index: var(--z-world);

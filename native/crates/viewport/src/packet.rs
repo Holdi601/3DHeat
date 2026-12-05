@@ -81,6 +81,8 @@ pub struct Packet {
     pub post: Option<Option<PostFrame>>,
     /// Surface or volume heat (`SECTION_WORLD_HEAT`, `renderer/world_heat.rs`).
     pub world: Option<WorldFrame>,
+    /// The page's in-world labels (`SECTION_LABELS`, `labels.rs`).
+    pub labels: Option<std::sync::Arc<crate::labels::LabelFrame>>,
 }
 
 /// `SECTION_WORLD_HEAT` (`writeWorldHeat` in framePacket.ts): this frame's surface or volume heat,
@@ -586,6 +588,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 });
             }
             SECTION_WORLD_HEAT => p.world = Some(read_world(&mut s)?),
+            SECTION_LABELS => p.labels = Some(std::sync::Arc::new(crate::labels::read(body)?)),
             _ => bail!("unknown section {tag}"),
         }
     }

@@ -40,6 +40,7 @@ import { startLabelSender } from '../../session/videoLabels';
 import { useVideoAuto } from './VideoSection';
 import { useVideoStore } from '../../session/video';
 import './session.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 type V3 = { x: number; y: number; z: number };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -179,6 +180,9 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         path += `M${pts.map(xy).join('L')}Z`;
       }
       e.frustum.setAttribute('d', path);
+      // Drawn by the native viewport where it draws the world (`labels/layer.ts`).
+      if (path) nativeLabels.segments(e.frustum, [...corners.flatMap((k) => [pos.x, pos.y, pos.z, k.x, k.y, k.z]), ...corners.flatMap((k, i) => { const n = corners[(i + 1) % 4]; return [k.x, k.y, k.z, n.x, n.y, n.z]; })]);
+      else nativeLabels.segments(e.frustum, []);
       if (apex) {
         e.dot.setAttribute('cx', apex.x.toFixed(1));
         e.dot.setAttribute('cy', apex.y.toFixed(1));
@@ -186,6 +190,8 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         e.label.setAttribute('y', (apex.y - 8).toFixed(1));
         if (e.label.textContent !== name) e.label.textContent = name;
         e.dot.style.display = e.label.style.display = '';
+        nativeLabels.anchor(e.dot, pos.x, pos.y, pos.z);
+        nativeLabels.anchor(e.label, pos.x, pos.y, pos.z);
       } else {
         e.dot.style.display = e.label.style.display = 'none';
       }
@@ -200,19 +206,29 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         const r = dist * 0.018;
         let ring = '';
         let pen = false;
+        const ringPts: number[] = [];
+        let prev: [number, number, number] | null = null;
         for (let i = 0; i <= 24; i++) {
           const a = (i / 24) * Math.PI * 2;
-          const s = engine.project(q.x + Math.cos(a) * r, q.y, q.z + Math.sin(a) * r);
+          const w: [number, number, number] = [q.x + Math.cos(a) * r, q.y, q.z + Math.sin(a) * r];
+          const s = engine.project(w[0], w[1], w[2]);
           if (!s) {
             pen = false;
             continue;
           }
           ring += `${pen ? 'L' : 'M'}${xy(s)}`;
+          if (pen && prev) ringPts.push(...prev, ...w);
+          prev = w;
           pen = true;
         }
         e.ring.setAttribute('d', ring);
+        nativeLabels.segments(e.ring, ringPts);
         const top = engine.project(q.x, q.y + r * 3, q.z);
         e.stalk.setAttribute('d', top ? `M${xy(tip)}L${xy(top)}` : '');
+        nativeLabels.segments(e.stalk, top ? [q.x, q.y, q.z, q.x, q.y + r * 3, q.z] : []);
+        nativeLabels.anchor(e.tip, q.x, q.y, q.z);
+        if (top) nativeLabels.anchor(e.cursorLabel, q.x, q.y + r * 3, q.z);
+        else nativeLabels.anchor(e.cursorLabel, q.x, q.y, q.z);
         e.tip.setAttribute('cx', tip.x.toFixed(1));
         e.tip.setAttribute('cy', tip.y.toFixed(1));
         const at = top ?? tip;
@@ -220,6 +236,7 @@ function PresenceOverlay({ engine }: { engine: Engine }) {
         e.cursorLabel.setAttribute('y', (at.y - 4).toFixed(1));
         if (e.cursorLabel.textContent !== name) e.cursorLabel.textContent = name;
         e.ray.setAttribute('d', apex ? `M${xy(apex)}L${xy(tip)}` : '');
+        nativeLabels.segments(e.ray, apex ? [pos.x, pos.y, pos.z, q.x, q.y, q.z] : []);
         pointer.style.display = '';
         pointer.style.opacity = now - p.cursorMoved > POINTER_STILL_MS ? '0' : '1';
       } else {
@@ -282,9 +299,12 @@ function MarksOverlay({ engine }: { engine: Engine }) {
     if (sameSig(last.current.sig, sig) && last.current.doc === doc && last.current.draft === draft.current && last.current.live === live) return;
     last.current = { sig, doc, draft: draft.current, live };
     const css = (c: [number, number, number]) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
-    const line = (pts: V3[]) => {
+    // The path on the page, and its segments in the world for the native viewport (`labels/layer.ts`).
+    const line = (pts: V3[], el?: SVGElement) => {
       let d = '';
       let pen = false;
+      const world: number[] = [];
+      let prev: V3 | null = null;
       for (const q of pts) {
         const s = engine.project(q.x, q.y, q.z);
         if (!s) {
@@ -292,8 +312,11 @@ function MarksOverlay({ engine }: { engine: Engine }) {
           continue;
         }
         d += `${pen ? 'L' : 'M'}${s.x.toFixed(1)} ${s.y.toFixed(1)}`;
+        if (pen && prev) world.push(prev.x, prev.y, prev.z, q.x, q.y, q.z);
+        prev = q;
         pen = true;
       }
+      if (el) nativeLabels.segments(el, world);
       return d;
     };
     // Each mark keeps its element: a frame only moves them (a new one made, a gone one taken out).
@@ -319,14 +342,14 @@ function MarksOverlay({ engine }: { engine: Engine }) {
         p.style.strokeWidth = String(s.width);
         return p;
       });
-      p.setAttribute('d', line(s.points));
+      p.setAttribute('d', line(s.points, p));
     }
     const d = el('~draft', () => {
       const p = document.createElementNS(SVG, 'path');
       p.setAttribute('class', 'mark-stroke draft');
       return p;
     });
-    d.setAttribute('d', draft.current ? line(draft.current) : '');
+    d.setAttribute('d', draft.current ? line(draft.current, d) : line([], d));
     // The others' lines while they draw them, until the finished line is in the document.
     const lines = liveLines((id) => doc.strokes.some((x) => x.id === id));
     lines.forEach((l, i) => {
@@ -336,7 +359,7 @@ function MarksOverlay({ engine }: { engine: Engine }) {
         return p;
       });
       p.style.stroke = css(l.color);
-      p.setAttribute('d', line(l.points));
+      p.setAttribute('d', line(l.points, p));
     });
     // A big room's marks (hundreds): only those on screen are drawn, the nearest MAX_PINS of them, and only the
     // nearest MAX_LABELS carry their text; the rest are the glyph alone. Text is what costs a frame, and a
@@ -370,6 +393,7 @@ function MarksOverlay({ engine }: { engine: Engine }) {
       const label = g.lastChild as SVGTextElement;
       if (label.textContent !== text) label.textContent = text;
       g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      nativeLabels.anchor(g, pin.at.x, pin.at.y, pin.at.z);
     }
     for (const [id, e] of pool) {
       if (!seen.has(id)) {

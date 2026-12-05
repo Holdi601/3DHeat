@@ -425,6 +425,8 @@ pub struct Renderer {
     pub figures: crate::figures::Figures,
     /// The capture zones, spawn marks and volume contours (`overlays.rs`).
     pub overlays: crate::overlays::Overlays,
+    /// The page's in-world labels over the picture (`labels.rs`).
+    pub labels: crate::labels::Labels,
     /// The engagement ranges (`ranges.rs`).
     pub ranges: crate::ranges::Ranges,
     /// Line heat, the wedges' bearings and the direction field (`heatmodes.rs`).
@@ -844,6 +846,7 @@ impl Renderer {
         let stats = Stats { adapter: info.name.clone(), backend: format!("{:?}", info.backend), heat_format: format!("{heat_format:?}"), ..Default::default() };
         let timer = crate::gputime::GpuTimer::new(&device, &queue);
         let prof = crate::prof::Profile::new(&device, &queue);
+        let labels = crate::labels::Labels::new(&device, out_format);
         Ok(Self {
             timer,
             prof,
@@ -876,6 +879,7 @@ impl Renderer {
             grid: None,
             figures,
             overlays,
+            labels,
             ranges,
             modes,
             terrain,
@@ -1415,6 +1419,9 @@ impl Renderer {
         if let Some(t) = &p.tracks {
             self.tracks.take_vis(&self.queue, t);
         }
+        if let Some(l) = &p.labels {
+            self.labels.take(&self.device, &self.queue, l);
+        }
     }
 
     /// A picture, the heat or a probe asked for and not yet drawn for (`request_capture_after`,
@@ -1605,6 +1612,14 @@ impl Renderer {
         self.prof.mark(&mut encoder, "worldshow");
         self.composite_into(&mut encoder, &p, out, out_size, false);
         self.prof.mark(&mut encoder, "composite");
+        // The page's labels over it, placed by this picture's own camera.
+        if self.labels.any() {
+            if let Some(f) = p.frame.as_ref() {
+                let origin = (p.f(F_VIEW_X).max(0.0), p.f(F_VIEW_Y).max(0.0));
+                let size = (self.width as f32, self.height as f32);
+                self.labels.draw(&self.device, &self.queue, &mut encoder, out, out_size, &f[F_VIEW_PROJ..F_VIEW_PROJ + 16], origin, size);
+            }
+        }
         self.prof.cpu("composite");
         if capture || !self.captures.asks.is_empty() {
             self.capture(&mut encoder, &p);

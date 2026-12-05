@@ -986,6 +986,10 @@ export interface Renderer {
   readonly displayPose?: Float32Array | null;
   /** After each of the engine's frames, drawn or not (the native viewport names a finished picture). */
   endFrame?(): void;
+  /** After the page's layers laid out the engine's frame (`frameEnd`): the native viewport sends the frame with their labels. */
+  afterLayers?(): void;
+  /** The page's in-world labels are drawn by this renderer (`render/native/labels/layer.ts`). */
+  readonly drawsLabels?: boolean;
   readonly gpuBytesUsed: number;
   readonly residentRows: number;
   /**

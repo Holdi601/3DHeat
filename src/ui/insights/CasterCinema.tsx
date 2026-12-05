@@ -28,6 +28,7 @@ import { unitsPerMetre } from '../replay/replayData';
 import { momentLine } from './Caster';
 import { castTracks, holdCinema, resumeCinema, setCinemaFov, stopCinema, useCinema } from './cinemaStore';
 import './insights.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Seconds the camera stays on a kill after it, before it moves on to the next. */
 const BEAT_HOLD = 1.5;
@@ -273,6 +274,9 @@ export function CasterCinema() {
           c.setAttribute('cy', mk.y.toFixed(1));
           c.setAttribute('r', (c === hole ? mk.r * 1.8 : mk.r).toFixed(1));
         }
+        // The ring drawn by the native viewport where it draws the world (`labels/layer.ts`).
+        const at = placed[i];
+        if (ring && mk && at) nativeLabels.anchor(ring, at.x, at.y, at.z);
       }
       const aim = el.querySelector<SVGLineElement>('.cast-aim');
       const a0 = marks[0];
@@ -284,6 +288,9 @@ export function CasterCinema() {
           aim.setAttribute('x2', a1.x.toFixed(1));
           aim.setAttribute('y2', a1.y.toFixed(1));
           aim.style.display = '';
+          const p0 = placed[0];
+          const p1 = placed[1];
+          if (p0 && p1) nativeLabels.segments(aim, [p0.x, p0.y, p0.z, p1.x, p1.y, p1.z]);
         } else aim.style.display = 'none';
       }
     }
@@ -299,7 +306,8 @@ export function CasterCinema() {
       for (let i = 0; i < kids.length; i++) {
         const tag = kids[i] as HTMLElement;
         const role = tag.dataset.role;
-        const mk = role === 'cap' ? (marks[lead] ?? marks[1 - lead] ?? null) : (marks[role === 'a' ? 0 : 1] ?? null);
+        const which = role === 'cap' ? (marks[lead] ? lead : 1 - lead) : role === 'a' ? 0 : 1;
+        const mk = marks[which] ?? null;
         if (!mk) {
           if (tag.style.display !== 'none') tag.style.display = 'none';
           continue;
@@ -315,6 +323,8 @@ export function CasterCinema() {
         } else {
           tag.style.transform = `translate(${(mk.x + mk.r * 0.72 + 4).toFixed(1)}px, ${(mk.y + mk.r * 0.5).toFixed(1)}px)`;
         }
+        const at = placed[which];
+        if (at) nativeLabels.anchor(tag, at.x, at.y, at.z);
       }
     }
   }, active);

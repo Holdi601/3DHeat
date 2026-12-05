@@ -11,6 +11,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { useReplayStore } from '../../state/replayStore';
 import './maneuvers.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 const css = (rgb: [number, number, number]) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
 
@@ -63,6 +64,7 @@ export function ManeuverLabels() {
       const c = css(l.rgb);
       if (el.style.getPropertyValue('--c') !== c) el.style.setProperty('--c', c);
       el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`;
+      nativeLabels.anchor(el, l.x, l.y, l.z);
     });
   }, on && !!engine);
 

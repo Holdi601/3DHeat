@@ -54,7 +54,7 @@ export function planeBoxPolygon(b: Bounds, n: V3, d: number): V3[] {
 }
 
 /** The cut's near plane (and a slice's far one) on the scene's box, in CSS pixels of the canvas; null without a cut. */
-export function cutOutline(engine: Engine): { near: [number, number][] | null; far: [number, number][] | null } | null {
+export function cutOutline(engine: Engine): { near: [number, number][] | null; far: [number, number][] | null; nearWorld: V3[]; farWorld: V3[] } | null {
   const c = engine.camera;
   const boxes = c.sceneBoxes;
   if (c.projection !== 'orthographic' || !boxes?.length || !c.cutOn) return null;
@@ -81,7 +81,9 @@ export function cutOutline(engine: Engine): { near: [number, number][] | null; f
       return [(p.x * 0.5 + 0.5) * w, (1 - (p.y * 0.5 + 0.5)) * h];
     });
   };
-  const near = toScreen(planeBoxPolygon(box, n, at + cam.near));
-  const far = c.slab > 0 ? toScreen(planeBoxPolygon(box, n, at + cam.far)) : null;
-  return { near, far };
+  const nearWorld = planeBoxPolygon(box, n, at + cam.near);
+  const farWorld = c.slab > 0 ? planeBoxPolygon(box, n, at + cam.far) : [];
+  const near = toScreen(nearWorld);
+  const far = c.slab > 0 ? toScreen(farWorld) : null;
+  return { near, far, nearWorld, farWorld };
 }

@@ -19,6 +19,7 @@ import type { Engine } from '../../render/engine';
 import './replay.css';
 import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Pixels a click may be off a unit and still be on it. */
 const HIT_PX = 16;
@@ -294,6 +295,7 @@ export function ReplayOverlay() {
         nodes.current.set(tr.person, el);
       }
       el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
+      nativeLabels.anchor(el, tr.x, tr.y, tr.z);
       if (el.textContent !== text) el.textContent = text;
       const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
       if (el.style.borderLeftColor !== color) el.style.borderLeftColor = color;
@@ -358,6 +360,9 @@ export function ReplayOverlay() {
         line.current.setAttribute('stroke-dasharray', blocked ? '3 5' : '6 4');
         lineText.current.classList.toggle('blocked', blocked);
         lineText.current.style.transform = `translate(${((pa.x + pb.x) / 2).toFixed(1)}px, ${((pa.y + pb.y) / 2).toFixed(1)}px) translate(-50%, -50%)`;
+        // Drawn by the native viewport where it draws the world (`labels/layer.ts`); its place as the page's.
+        nativeLabels.segments(line.current, [a.x, a.y, a.z, b.x, b.y, b.z]);
+        nativeLabels.anchor(lineText.current, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
         lineText.current.textContent = t('replay.braa', {
           bearing: String(Math.round(m.bearing) % 360).padStart(3, '0'),
           range: m.slant >= 1000 ? t('replay.km', { v: num(m.slant / 1000, 1) }) : t('replay.m', { v: num(m.slant, 0) }),
@@ -412,6 +417,7 @@ export function ReplayOverlay() {
         }
         el.style.opacity = String(1 - age / 10);
         el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        nativeLabels.anchor(el, dataset.px[row], dataset.py[row], dataset.pz[row]);
         if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: el.textContent ?? '', g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
       }
     }

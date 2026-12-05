@@ -13,6 +13,7 @@ pub mod generated;
 pub mod gputime;
 pub mod heatmodes;
 pub mod heattiles;
+pub mod labels;
 pub mod occlusion;
 pub mod loader;
 pub mod overlays;

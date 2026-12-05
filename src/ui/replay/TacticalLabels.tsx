@@ -14,6 +14,7 @@ import './replay.css';
 import { unitPrefs } from '../../state/unitsStore';
 import { runSliced } from '../../render/inspector';
 import { activeExchanges, engagedTracks, engagementsOf, exchangeSpan } from './engagements';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Most engagement lines drawn at once: the nearest pairs first. */
 const MAX_LINES = 60;
@@ -82,6 +83,9 @@ export function TacticalLabels() {
       return !!u && unitCategory(dataset, u) === s;
     };
     const texts: { x: number; y: number; s: string; cls: string; w: [number, number, number] }[] = [];
+    // The lines' ends in the world, for the native viewport (`labels/layer.ts`).
+    const hard: number[] = [];
+    const softPts: number[] = [];
     // The lines for members watching as video, anchored in the world (`videoLabels.ts`).
     const said: WorldLabel[] = [];
     const wanted = labelsWanted();
@@ -153,8 +157,13 @@ export function TacticalLabels() {
         if (!pa || !pb) continue;
         drawn++;
         const seg = `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
-        if (phase === 'fight') d += seg;
-        else dSoft += seg;
+        if (phase === 'fight') {
+          d += seg;
+          hard.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        } else {
+          dSoft += seg;
+          softPts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
         const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
         if (!visible(m2)) continue;
         const [, end] = exchangeSpan(x, aids.engageBefore, aids.engageAfter);
@@ -200,12 +209,15 @@ export function TacticalLabels() {
         const pb = project(b);
         if (!pa || !pb) continue;
         dSoft += `M${pa.x.toFixed(1)},${pa.y.toFixed(1)}L${pb.x.toFixed(1)},${pb.y.toFixed(1)}`;
+        softPts.push(a.x, a.y, a.z, b.x, b.y, b.z);
         const m2 = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
         if (visible(m2)) texts.push({ x: m2.x, y: m2.y, s: formatValue('distance', dist, unitPrefs()), cls: 'replay-engage', w: mid(a, b) });
       }
     }
     lines.current?.setAttribute('d', d);
     soft.current?.setAttribute('d', dSoft);
+    if (lines.current) nativeLabels.segments(lines.current, hard);
+    if (soft.current) nativeLabels.segments(soft.current, softPts);
     if (wanted) labelsFrom('tactical', said);
 
     // ---- the words, from a pool
@@ -226,6 +238,7 @@ export function TacticalLabels() {
       if (el.className !== tx.cls) el.className = tx.cls;
       if (el.textContent !== tx.s) el.textContent = tx.s;
       el.style.transform = `translate(${tx.x.toFixed(1)}px, ${tx.y.toFixed(1)}px) translate(-50%, -50%)`;
+      nativeLabels.anchor(el, tx.w[0], tx.w[1], tx.w[2]);
     });
   }, on);
 

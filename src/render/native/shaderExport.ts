@@ -136,6 +136,7 @@ import {
 import { BAR_BYTES, BAR_LEAST_PX, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_HALO_WGSL, BARS_SAMPLES, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
 import { BAR_TALL, BARS_MAX, COLUMN_VERTS, HALO_SCALE, HEX_VERTS } from '../worldBars';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
+import { LABELS_WGSL, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_BOX, LABEL_GPU_WORDS, LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_LINE, LABEL_NONE, LABEL_SNAP, LABEL_SPRITE, LABEL_TRI } from './labels/format';
 
 /** The shaders, by file name. */
 export function nativeShaders(): Record<string, string> {
@@ -187,6 +188,7 @@ export function nativeShaders(): Record<string, string> {
     'world_bars_fold.wgsl': BARS_FOLD_WGSL,
     'world_bars.wgsl': barsDrawWgsl(),
     'world_bars_halo.wgsl': BARS_HALO_WGSL,
+    'labels.wgsl': LABELS_WGSL,
   };
 }
 
@@ -242,6 +244,7 @@ export function nativeConstants(): string {
   int('HEAT_DEPTH_LAYERS', HEAT_DEPTH_LAYERS);
   int('PEEL_UNIFORM_BYTES', PEEL_UNIFORM_BYTES);
   int('MAP_UNIFORM_BYTES', MAP_UNIFORM_BYTES);
+  for (const [k, v] of Object.entries({ LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_GPU_WORDS, LABEL_NONE, LABEL_SNAP, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_BOX, LABEL_SPRITE, LABEL_LINE, LABEL_TRI })) int(k, v);
   for (const [k, v] of Object.entries({ LEVEL_NONE, LEVEL_MESH, LEVEL_IMAGE, LEVEL_MAP, LEVEL_DROP, LEVEL_INDICES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, LEVEL_BOXES, TERRAIN_LAYERS, BOX_FLOATS })) int(k, v);
   int('TERRAIN_INSTANCE_FLOATS', TERRAIN_INSTANCE_FLOATS);
   int('ATLAS_MIP_LEVELS', ATLAS_MIP_LEVELS);

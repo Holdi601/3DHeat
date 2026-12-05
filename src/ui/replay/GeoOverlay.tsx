@@ -15,6 +15,7 @@ import { num, t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import type { Dataset } from '../../state/types';
 import './replay.css';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Glideslopes per recording placement, once downloaded; what the panel says of them. */
 export type GlideState = { status: 'idle' | 'loading' | 'done' | 'failed'; slopes: Glideslope[] };
@@ -71,9 +72,10 @@ export function useGlideslopes(d: Dataset | null, on: boolean): GlideState | nul
 }
 
 /** A polyline of places at a height through the view, as SVG path data; pieces behind the camera left out. */
-function pathOf(engine: Engine, frame: GeoFrame, pts: [number, number, number][], W: number, H: number): string {
+function pathOf(engine: Engine, frame: GeoFrame, pts: [number, number, number][], W: number, H: number, world?: number[]): string {
   let d = '';
   let pen = false;
+  let last: { x: number; y: number; z: number } | null = null;
   for (const [lat, lon, h] of pts) {
     const w = frame.world(lat, lon, h);
     const p = engine.project(w.x, w.y, w.z);
@@ -83,6 +85,9 @@ function pathOf(engine: Engine, frame: GeoFrame, pts: [number, number, number][]
       continue;
     }
     d += `${pen ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    // The same segments in the world, for the native viewport (`labels/layer.ts`).
+    if (pen && last && world) world.push(last.x, last.y, last.z, w.x, w.y, w.z);
+    last = w;
     pen = true;
   }
   return d;
@@ -119,12 +124,15 @@ export function GeoOverlay() {
     const ground = groundProbe(engine, dataset)(cam.position.x, cam.position.y, cam.position.z) ?? dataset.bounds.minY;
     const height = Math.max(50, cam.position.y - ground);
     const [, , groundH] = frame.latLon(cam.position.x, ground, cam.position.z);
-    const texts: { x: number; y: number; s: string; cls: string }[] = [];
+    const texts: { x: number; y: number; s: string; cls: string; w: { x: number; y: number; z: number } }[] = [];
+    const gridPts: number[] = [];
+    const slopePts: number[] = [];
+    const edgePts: number[] = [];
     const firstOnScreen = (pts: [number, number, number][]) => {
       for (const [lat, lon, h] of pts) {
         const w = frame.world(lat, lon, h);
         const p = engine.project(w.x, w.y, w.z);
-        if (p && p.x > 30 && p.x < W - 60 && p.y > 30 && p.y < H - 20) return p;
+        if (p && p.x > 30 && p.x < W - 60 && p.y > 30 && p.y < H - 20) return { x: p.x, y: p.y, w };
       }
       return null;
     };
@@ -146,13 +154,14 @@ export function GeoOverlay() {
       }
       for (const l of lines) {
         const pts = l.pts.map(([la, lo]) => [la, lo, groundH] as [number, number, number]);
-        gd += pathOf(engine, frame, pts, W, H);
+        gd += pathOf(engine, frame, pts, W, H, gridPts);
         const at = firstOnScreen(pts);
         if (at && texts.length < 60)
-          texts.push({ x: at.x, y: at.y, s: l.kind === 'lat' || l.kind === 'lon' ? latLonLabel(l.kind, l.value) : mgrsLabel(l.value, step), cls: 'geo-grid-label' });
+          texts.push({ x: at.x, y: at.y, s: l.kind === 'lat' || l.kind === 'lon' ? latLonLabel(l.kind, l.value) : mgrsLabel(l.value, step), cls: 'geo-grid-label', w: at.w });
       }
     }
     grid.current?.setAttribute('d', gd);
+    if (grid.current) nativeLabels.segments(grid.current, gridPts);
 
     // ---- glideslopes within 60 km of the camera
     let sp = '';
@@ -163,22 +172,24 @@ export function GeoOverlay() {
         const dlon = (g.threshold[1] - clon) * 111000 * Math.cos((clat * Math.PI) / 180);
         if (Math.hypot(dlat, dlon) > 60000 + height) continue;
         const path = g.path.map((p) => [p.lat, p.lon, p.h] as [number, number, number]);
-        sp += pathOf(engine, frame, path, W, H);
-        se += pathOf(engine, frame, g.upper.map((p) => [p.lat, p.lon, p.h]), W, H);
-        se += pathOf(engine, frame, g.lower.map((p) => [p.lat, p.lon, p.h]), W, H);
+        sp += pathOf(engine, frame, path, W, H, slopePts);
+        se += pathOf(engine, frame, g.upper.map((p) => [p.lat, p.lon, p.h]), W, H, edgePts);
+        se += pathOf(engine, frame, g.lower.map((p) => [p.lat, p.lon, p.h]), W, H, edgePts);
         // A tick down to the ground at every nautical mile.
         for (const p of g.path) {
           if (Math.abs(p.nm - Math.round(p.nm)) > 1e-6 || p.nm === 0) continue;
-          se += pathOf(engine, frame, [[p.lat, p.lon, p.h], [p.lat, p.lon, g.elevation]], W, H);
+          se += pathOf(engine, frame, [[p.lat, p.lon, p.h], [p.lat, p.lon, g.elevation]], W, H, edgePts);
         }
         const end = g.path[g.path.length - 1];
         const w = frame.world(end.lat, end.lon, end.h);
         const at = engine.project(w.x, w.y, w.z);
-        if (at && at.x > 0 && at.x < W && at.y > 0 && at.y < H && texts.length < 80) texts.push({ x: at.x, y: at.y, s: `${g.airport} ${g.ident} · 3°`, cls: 'geo-gs-label' });
+        if (at && at.x > 0 && at.x < W && at.y > 0 && at.y < H && texts.length < 80) texts.push({ x: at.x, y: at.y, s: `${g.airport} ${g.ident} · 3°`, cls: 'geo-gs-label', w });
       }
     }
     gsPath.current?.setAttribute('d', sp);
     gsEdge.current?.setAttribute('d', se);
+    if (gsPath.current) nativeLabels.segments(gsPath.current, slopePts);
+    if (gsEdge.current) nativeLabels.segments(gsEdge.current, edgePts);
 
     // ---- labels, from a pool
     const g = labels.current;
@@ -196,6 +207,7 @@ export function GeoOverlay() {
         el.setAttribute('y', tx.y.toFixed(0));
         el.setAttribute('class', tx.cls);
         if (el.textContent !== tx.s) el.textContent = tx.s;
+        nativeLabels.anchor(el, tx.w.x, tx.w.y, tx.w.z);
       });
     }
 

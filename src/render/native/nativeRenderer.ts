@@ -70,6 +70,7 @@ import { sendMessageParts, type MessageBytes, type PartSender } from './messageP
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
+import { nativeLabels, nativeLabelsWanted } from './labels/layer';
 
 interface Tauri {
   invoke(cmd: string, args?: unknown, options?: unknown): Promise<unknown>;
@@ -315,7 +316,9 @@ export class NativeRenderer implements Renderer {
   private constructor(
     private readonly canvas: HTMLCanvasElement,
     info: string,
+    drawsLabels = false,
   ) {
+    this.drawsLabels = drawsLabels;
     this.gpuName = info;
     this.heatPrecision = /heat f32/.test(info) ? 'f32' : 'f16';
     // The card's own limits, as the viewport made its device (`texture N, buffer N` in its info).
@@ -347,8 +350,10 @@ export class NativeRenderer implements Renderer {
     // this window's last page lets the old ones go first, as their ids start over with the page.
     await t.invoke('viewport_mesh', new Uint8Array(new Uint32Array([0xffffffff, 0, 0, 0]).buffer)).catch(() => {});
     setMeshUploader(true);
-    const r = new NativeRenderer(canvas, info);
-    void r.startSync();
+    const r = new NativeRenderer(canvas, info, nativeLabelsWanted());
+    // The labels drawn by the viewport are in every picture with its camera: no need to hold pictures
+    // for the page's layers (which tied the viewport's presents to the page's slow frames).
+    if (!r.drawsLabels) void r.startSync();
     return r;
   }
 
@@ -1078,17 +1083,13 @@ export class NativeRenderer implements Renderer {
         this.sentViews.set(this.seq, { viewProj: Float32Array.from(p.viewProj), pose: p.cameraPose ? Float32Array.from(p.cameraPose) : null });
         if (show) this.syncShown(show);
       }
-      const t0 = performance.now();
-      void this.invoke('viewport_frame', w.view().slice())
-        .then((s) => {
-          this.frameAnswered(s, null);
-          if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
-          this.gpuMs = performance.now() - t0;
-        })
-        .catch((e: unknown) => this.frameAnswered(null, e))
-        .finally(() => this.inFlight--);
       this.sceneOwed = false;
       this.heatOwed = false;
+      // Sent once the page's layers have laid out this frame (`afterLayers`): their labels go with it,
+      // placed by the viewport with this packet's camera. A microtask sends it where no engine frame follows.
+      this.packetOwed = true;
+      if (!this.labelsOn) this.sendPacket();
+      else queueMicrotask(() => this.sendPacket());
     } else {
       this.resend = true;
       this.topSent = keptBefore.top;
@@ -1102,6 +1103,53 @@ export class NativeRenderer implements Renderer {
       if (world.draw) this.worldOwed = { plan: world.plan, reset: world.reset, publish: world.publish };
     }
     return { gpuMs: null };
+  }
+
+  /** The packet `render` wrote waits for the page's layers (`afterLayers`). */
+  private packetOwed = false;
+  /** The page's in-world labels are drawn by the viewport (`labels/layer.ts`). */
+  readonly drawsLabels: boolean;
+  private get labelsOn(): boolean {
+    return this.drawsLabels && nativeLabels.on;
+  }
+
+  /** Sends the packet `render` wrote, with the labels' section. */
+  private sendPacket(): void {
+    if (!this.packetOwed) return;
+    this.packetOwed = false;
+    const w = this.writer;
+    if (this.labelsOn) nativeLabels.write(w);
+    const t0 = performance.now();
+    void this.invoke('viewport_frame', w.view().slice())
+      .then((s) => {
+        this.frameAnswered(s, null);
+        if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
+        this.gpuMs = performance.now() - t0;
+      })
+      .catch((e: unknown) => this.frameAnswered(null, e))
+      .finally(() => this.inFlight--);
+  }
+
+  /**
+   * After the page's layers laid out the engine's frame: the frame's packet goes with their labels;
+   * with no packet this frame, labels that changed go alone (the viewport draws its last picture again under them).
+   */
+  afterLayers(): void {
+    if (this.packetOwed) return this.sendPacket();
+    if (!this.labelsOn || this.lost || this.inFlight >= 3) return;
+    const w = this.writer;
+    w.begin(++this.seq);
+    if (!nativeLabels.write(w)) return;
+    this.inFlight++;
+    const t0 = performance.now();
+    void this.invoke('viewport_frame', w.view().slice())
+      .then((s) => {
+        this.frameAnswered(s, null);
+        if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
+        this.gpuMs = performance.now() - t0;
+      })
+      .catch((e: unknown) => this.frameAnswered(null, e))
+      .finally(() => this.inFlight--);
   }
 
   // ------------------------------------------------------------ surface and volume heat

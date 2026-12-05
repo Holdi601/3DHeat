@@ -116,6 +116,12 @@ export const SECTION = {
    * is named here, so the page's labels and the world change on the same display refresh.
    */
   show: 25,
+  /**
+   * The page's in-world labels, markers and HUD marks, drawn by the viewport with the camera of
+   * the picture it draws (`labels/format.ts`, `labels.rs`). The viewport keeps the last ones until
+   * a packet brings new ones.
+   */
+  labels: 26,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */

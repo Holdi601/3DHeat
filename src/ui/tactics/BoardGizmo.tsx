@@ -7,6 +7,7 @@ import { modeSpeed, moveClassOf, speedTable } from '../../tactics/speeds';
 import { clock, planTimings, stepStart, unitsPerMetre } from '../../tactics/timing';
 import type { Engine } from '../../render/engine';
 import { num, t } from '../../i18n';
+import { nativeLabels } from '../../render/native/labels/layer';
 
 /** Text or a double-quoted attribute value: a board's ids and words come from the session's other members. */
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -49,11 +50,14 @@ export function BoardGizmo() {
   useAnimationFrame(() => {
     const el = svg.current;
     if (!engine || !el) return;
-    const html = render(engine);
+    const r = render(engine);
+    const html = r.out.join('');
     if (html !== last.current) {
       last.current = html;
       el.innerHTML = html;
     }
+    // In the desktop app the viewport draws the handles, placed by their world points each frame.
+    if (nativeLabels.on) for (let i = 0; i < r.nat.length; i++) if (r.nat[i] && el.children[i]) r.nat[i]!(el.children[i]);
   }, true);
 
   const onDown = (e: React.PointerEvent) => {
@@ -204,11 +208,23 @@ function transformFor(engine: Engine, d: Drag, x: number, y: number, snap: boole
 
 const f1 = (v: number) => v.toFixed(1);
 
-function render(engine: Engine): string {
+type Native = ((el: Element) => void) | null;
+
+const at = (p: Vec3): Native => (el) => nativeLabels.anchor(el, p.x, p.y, p.z);
+const xyz = (ps: Vec3[]) => ps.flatMap((p) => [p.x, p.y, p.z]);
+
+/** The gizmo's markup, one element a string, and how the desktop viewport places each (null: left to the page). */
+function render(engine: Engine): { out: string[]; nat: Native[] } {
   const s = usePlanStore.getState();
-  if (s.playing) return '';
-  const plan = s.plan;
   const out: string[] = [];
+  const nat: Native[] = [];
+  const done = { out, nat };
+  if (s.playing) return done;
+  const plan = s.plan;
+  const put = (html: string, n: Native) => {
+    out.push(html);
+    nat.push(n);
+  };
   const P = (p: Vec3) => engine.project(p.x, p.y, p.z);
   // Handles on the points of this step's arrows, and the time to each waypoint of a route.
   const timings = planTimings(plan);
@@ -221,15 +237,16 @@ function render(engine: Engine): string {
       const q = P(p);
       if (!q) return;
       const ref = `${a.id}#${i}`;
-      if (s.tool === 'select') out.push(`<circle class="wp${sel.has(ref) || sel.has(a.id) ? ' on' : ''}" data-ref="${esc(ref)}" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/>`);
-      if (t && i > 0) out.push(`<text class="eta" x="${f1(q.x + 8)}" y="${f1(q.y - 8)}">+${(t.arrive[i] - t.depart[i - 1]).toFixed(1)} s · ${clock(t0 + t.arrive[i])}</text>`);
+      if (s.tool === 'select') put(`<circle class="wp${sel.has(ref) || sel.has(a.id) ? ' on' : ''}" data-ref="${esc(ref)}" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/>`, at(p));
+      if (t && i > 0) put(`<text class="eta" x="${f1(q.x + 8)}" y="${f1(q.y - 8)}">+${(t.arrive[i] - t.depart[i - 1]).toFixed(1)} s · ${clock(t0 + t.arrive[i])}</text>`, at(p));
     });
   }
   // What is being drawn: how many points, and how to end it, by its last point.
   const d = s.draft;
   if (d && d.kind === 'arrow') {
-    const q = P(d.points[d.points.length - 1]);
-    if (q) out.push(`<text class="draft" x="${f1(q.x + 10)}" y="${f1(q.y + 18)}">${esc(t('tactics.draft.finish', { n: d.points.length - 1, group: d.group?.length ?? 1 }))}</text>`);
+    const w = d.points[d.points.length - 1];
+    const q = P(w);
+    if (q) put(`<text class="draft" x="${f1(q.x + 10)}" y="${f1(q.y + 18)}">${esc(t('tactics.draft.finish', { n: d.points.length - 1, group: d.group?.length ?? 1 }))}</text>`, at(w));
   }
   // The ruler's length, and the time it takes on foot.
   const m = s.measure;
@@ -239,32 +256,38 @@ function render(engine: Engine): string {
     for (let i = 1; i < m.points.length; i++) len += Math.hypot(m.points[i].x - m.points[i - 1].x, m.points[i].y - m.points[i - 1].y, m.points[i].z - m.points[i - 1].z);
     const metres = len / upm;
     const run = modeSpeed(speedTable(plan.game), 'soldier', 'run');
-    const q = P(m.points[m.points.length - 1]);
-    if (q) out.push(`<text class="draft" x="${f1(q.x + 10)}" y="${f1(q.y - 10)}">${esc(t('tactics.measure.label', { m: num(metres, metres < 100 ? 1 : 0), run: run ? num(metres / run, 1) : '-' }))}</text>`);
+    const w = m.points[m.points.length - 1];
+    const q = P(w);
+    if (q) put(`<text class="draft" x="${f1(q.x + 10)}" y="${f1(q.y - 10)}">${esc(t('tactics.measure.label', { m: num(metres, metres < 100 ? 1 : 0), run: run ? num(metres / run, 1) : '-' }))}</text>`, at(w));
   }
   const b = engine.boardBox;
-  if (b) out.push(`<rect class="box" x="${f1(Math.min(b.x0, b.x1))}" y="${f1(Math.min(b.y0, b.y1))}" width="${f1(Math.abs(b.x1 - b.x0))}" height="${f1(Math.abs(b.y1 - b.y0))}"/>`);
-  if (s.tool !== 'select' || !s.selection.length) return out.join('');
+  // The shift-drag box is screen-fixed: it stays on the page.
+  if (b) put(`<rect class="box" x="${f1(Math.min(b.x0, b.x1))}" y="${f1(Math.min(b.y0, b.y1))}" width="${f1(Math.abs(b.x1 - b.x0))}" height="${f1(Math.abs(b.y1 - b.y0))}"/>`, null);
+  if (s.tool !== 'select' || !s.selection.length) return done;
   const pivot = pivotOf(plan, s.step, s.selection);
   const c = pivot && P(pivot);
-  if (!pivot || !c) return out.join('');
+  if (!pivot || !c) return done;
   const L = worldPerPixels(engine, pivot, 90);
-  if (!(L > 0)) return out.join('');
+  if (!(L > 0)) return done;
   const axes = gizmoAxes();
   const seg = (a: Vec3, bb: Vec3, cls: string, h: string, color: string) => {
     const p = P(a);
     const q = P(bb);
     if (!p || !q) return;
     const d = `M${f1(p.x)} ${f1(p.y)}L${f1(q.x)} ${f1(q.y)}`;
-    out.push(`<path class="${cls}" d="${d}" stroke="${color}"/><path class="hit" data-h="${h}" d="${d}"/>`);
+    const line = xyz([a, bb]);
+    put(`<path class="${cls}" d="${d}" stroke="${color}"/>`, (el) => nativeLabels.segments(el, line));
+    put(`<path class="hit" data-h="${h}" d="${d}"/>`, null);
   };
   if (s.gizmo === 'move') {
     for (const pl of PLANES) {
       const A = axes[pl.a];
       const B = axes[pl.b];
-      const pts = [add(add(pivot, A, L * 0.18), B, L * 0.18), add(add(pivot, A, L * 0.36), B, L * 0.18), add(add(pivot, A, L * 0.36), B, L * 0.36), add(add(pivot, A, L * 0.18), B, L * 0.36)].map(P);
+      const corners = [add(add(pivot, A, L * 0.18), B, L * 0.18), add(add(pivot, A, L * 0.36), B, L * 0.18), add(add(pivot, A, L * 0.36), B, L * 0.36), add(add(pivot, A, L * 0.18), B, L * 0.36)];
+      const pts = corners.map(P);
       if (pts.some((p) => !p)) continue;
-      out.push(`<polygon class="plane" data-h="${pl.id}" fill="${COLORS[pl.n]}" points="${pts.map((p) => `${f1(p!.x)},${f1(p!.y)}`).join(' ')}"/>`);
+      const world = xyz(corners);
+      put(`<polygon class="plane" data-h="${pl.id}" fill="${COLORS[pl.n]}" points="${pts.map((p) => `${f1(p!.x)},${f1(p!.y)}`).join(' ')}"/>`, (el) => nativeLabels.polygon(el, world));
     }
     for (const a of ['x', 'y', 'z'] as Axis[]) {
       const end = add(pivot, axes[a], L);
@@ -277,10 +300,15 @@ function render(engine: Engine): string {
         const l = Math.hypot(dx, dy) || 1;
         const nx = -dy / l;
         const ny = dx / l;
-        out.push(`<polygon class="head" data-h="${a}" fill="${COLORS[a]}" points="${f1(q.x + (dx / l) * 6)},${f1(q.y + (dy / l) * 6)} ${f1(q.x + nx * 6)},${f1(q.y + ny * 6)} ${f1(q.x - nx * 6)},${f1(q.y - ny * 6)}"/>`);
+        const world = xyz([end, end, end]);
+        const offsets = [(dx / l) * 6, (dy / l) * 6, nx * 6, ny * 6, -nx * 6, -ny * 6];
+        put(
+          `<polygon class="head" data-h="${a}" fill="${COLORS[a]}" points="${f1(q.x + (dx / l) * 6)},${f1(q.y + (dy / l) * 6)} ${f1(q.x + nx * 6)},${f1(q.y + ny * 6)} ${f1(q.x - nx * 6)},${f1(q.y - ny * 6)}"/>`,
+          (el) => nativeLabels.polygon(el, world, offsets),
+        );
       }
     }
-    out.push(`<circle class="centre" data-h="c" cx="${f1(c.x)}" cy="${f1(c.y)}" r="7"/>`);
+    put(`<circle class="centre" data-h="c" cx="${f1(c.x)}" cy="${f1(c.y)}" r="7"/>`, at(pivot));
   } else if (s.gizmo === 'rotate') {
     for (const a of ['y', 'x', 'z'] as Axis[]) {
       const n = axes[a];
@@ -289,25 +317,31 @@ function render(engine: Engine): string {
       const u = norm(cross(n, helper));
       const v = cross(n, u);
       const pts: string[] = [];
+      const line: number[] = [];
+      let was: Vec3 | null = null;
       for (let i = 0; i <= 64; i++) {
         const t = (i / 64) * Math.PI * 2;
-        const q = P(add(add(pivot, u, Math.cos(t) * L * 0.85), v, Math.sin(t) * L * 0.85));
+        const w = add(add(pivot, u, Math.cos(t) * L * 0.85), v, Math.sin(t) * L * 0.85);
+        const q = P(w);
         if (q) pts.push(`${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`);
+        if (was) line.push(was.x, was.y, was.z, w.x, w.y, w.z);
+        was = w;
       }
       const d = pts.join('');
-      out.push(`<path class="ring" d="${d}" stroke="${COLORS[a]}"/><path class="hit" data-h="r${a}" d="${d}"/>`);
+      put(`<path class="ring" d="${d}" stroke="${COLORS[a]}"/>`, (el) => nativeLabels.segments(el, line));
+      put(`<path class="hit" data-h="r${a}" d="${d}"/>`, null);
     }
-    out.push(`<circle class="centre" data-h="c" cx="${f1(c.x)}" cy="${f1(c.y)}" r="5"/>`);
+    put(`<circle class="centre" data-h="c" cx="${f1(c.x)}" cy="${f1(c.y)}" r="5"/>`, at(pivot));
   } else {
     for (const a of ['x', 'y', 'z'] as Axis[]) {
       const end = add(pivot, axes[a], L);
       seg(pivot, end, 'axis', `s${a}`, COLORS[a]);
       const q = P(end);
-      if (q) out.push(`<rect class="head" data-h="s${a}" fill="${COLORS[a]}" x="${f1(q.x - 5)}" y="${f1(q.y - 5)}" width="10" height="10"/>`);
+      if (q) put(`<rect class="head" data-h="s${a}" fill="${COLORS[a]}" x="${f1(q.x - 5)}" y="${f1(q.y - 5)}" width="10" height="10"/>`, at(end));
     }
-    out.push(`<rect class="centre" data-h="sc" x="${f1(c.x - 7)}" y="${f1(c.y - 7)}" width="14" height="14"/>`);
+    put(`<rect class="centre" data-h="sc" x="${f1(c.x - 7)}" y="${f1(c.y - 7)}" width="14" height="14"/>`, at(pivot));
   }
-  return out.join('');
+  return done;
 }
 
 function cross(a: Vec3, b: Vec3): Vec3 {

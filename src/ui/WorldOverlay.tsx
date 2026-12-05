@@ -7,6 +7,7 @@ import { groundPinsSteps } from '../world/pinsOfData';
 import type { Dataset, GeoPlacement } from '../state/types';
 import { useAnimationFrame, useEngine } from './EngineContext';
 import { labelsFrom, labelsWanted } from '../session/videoLabels';
+import { nativeLabels } from '../render/native/labels/layer';
 
 /**
  * What a world backdrop shows over the canvas and does while the view moves:
@@ -114,6 +115,7 @@ export function WorldOverlay() {
       if (el.className !== cls) el.className = cls;
       if (el.textContent !== s.l.text) el.textContent = s.l.text;
       el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      nativeLabels.anchor(el, s.l.x, s.l.y, s.l.z);
     });
   }, !!level);
 

@@ -1,0 +1,971 @@
+/**
+ * In-world labels drawn by the native viewport (`format.ts`, `labels.rs`).
+ *
+ * In the app the world is drawn by the native viewport under the page, and the page's label layers
+ * (units' names, markers, objectives, measurements, the cockpit's ladder) were the page's own DOM
+ * over it: two pictures on two clocks, which slid against each other while the camera moved. Here
+ * the layers keep laying their elements out exactly as before - which, where, decluttered, faded -
+ * and say what each one is anchored to (`anchor`, `segments`, `ring`, `hud`). After the frame, every
+ * element so anchored is read back (its box, its words, its colours) and sent to the viewport with
+ * the frame's packet as boxes, glyphs and lines, each group at its anchor in the world; the viewport
+ * places them with the camera of the very picture it draws. The page's own copies stay laid out
+ * (clicks find them) but are not shown (`data-nd`).
+ *
+ * Off (the browser, the web engine in the app, `heat3d.nativeLabels` = 'off') every call returns at once.
+ */
+
+import { PacketWriter, SECTION } from '../framePacket';
+import { LabelAtlas, type AtlasEntry } from './atlas';
+import {
+  LABEL_ATLAS_RESET,
+  LABEL_BOX,
+  LABEL_GROUP_WORDS,
+  LABEL_ITEM,
+  LABEL_ITEM_WORDS,
+  LABEL_KEEP_ITEMS,
+  LABEL_LINE,
+  LABEL_NONE,
+  LABEL_SNAP,
+  LABEL_SPRITE,
+  LABEL_TRI,
+} from './format';
+import { HudRecorder } from './hud';
+
+/** The attribute that hides a page copy the viewport draws. */
+export const HIDDEN_ATTR = 'data-nd';
+/** The setting: 'off' keeps the labels on the page (as before, with the presents in step). */
+export const NATIVE_LABELS_KEY = 'heat3d.nativeLabels';
+
+/** What the layers need of the engine. */
+export interface LabelEngine {
+  project(x: number, y: number, z: number): { x: number; y: number } | null;
+  cameraPose(): { position: { x: number; y: number; z: number } };
+  readonly canvas: HTMLCanvasElement;
+}
+
+/** A growable run of words, written as u32 or f32. */
+export class WordRun {
+  u32 = new Uint32Array(1024);
+  f32 = new Float32Array(this.u32.buffer);
+  n = 0;
+  reset(): void {
+    this.n = 0;
+  }
+  room(k: number): number {
+    if (this.n + k > this.u32.length) {
+      let size = this.u32.length;
+      while (this.n + k > size) size *= 2;
+      const next = new Uint32Array(size);
+      next.set(this.u32.subarray(0, this.n));
+      this.u32 = next;
+      this.f32 = new Float32Array(next.buffer);
+    }
+    const at = this.n;
+    this.n += k;
+    return at;
+  }
+  view(): Uint32Array {
+    return this.u32.subarray(0, this.n);
+  }
+}
+
+/** Not clipped (the viewport cuts to the canvas). */
+const NO_CLIP = [-1e7, -1e7, 1e7, 1e7] as const;
+
+/** One item's words; the caller fills in what it needs. */
+export function item(run: WordRun, kind: number, group: number, clip: readonly number[] = NO_CLIP): number {
+  const at = run.room(LABEL_ITEM_WORDS);
+  const u = run.u32;
+  const f = run.f32;
+  u.fill(0, at, at + LABEL_ITEM_WORDS);
+  u[at + LABEL_ITEM.kind] = kind;
+  u[at + LABEL_ITEM.g0] = group;
+  u[at + LABEL_ITEM.g1] = LABEL_NONE;
+  u[at + LABEL_ITEM.g2] = LABEL_NONE;
+  for (let k = 0; k < 4; k++) f[at + LABEL_ITEM.clip + k] = clip[k];
+  f[at + LABEL_ITEM.opacity] = 1;
+  return at;
+}
+
+// ---------------------------------------------------------------- colours and styles
+
+/** A CSS colour as computed (`rgb()`, `rgba()`, `color(srgb ...)`) as RGBA8, red in the low byte; null when none. */
+export function packColor(css: string | null | undefined, alpha = 1): number {
+  if (!css || css === 'none' || css === 'transparent') return 0;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let a = 1;
+  const m = /^rgba?\(([^)]+)\)/.exec(css);
+  if (m) {
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat);
+    [r, g, b] = p;
+    if (p.length > 3) a = p[3];
+  } else {
+    const c = /^color\(srgb\s+([^)]+)\)/.exec(css);
+    if (c) {
+      const p = c[1].split(/[\s/]+/).filter(Boolean).map(parseFloat);
+      r = p[0] * 255;
+      g = p[1] * 255;
+      b = p[2] * 255;
+      if (p.length > 3) a = p[3];
+    } else if (/^#[0-9a-f]{3,8}$/i.test(css)) {
+      const h = css.slice(1);
+      const x = h.length <= 4 ? [...h].map((d) => parseInt(d + d, 16)) : (h.match(/../g) ?? []).map((d) => parseInt(d, 16));
+      [r, g, b] = x;
+      if (x.length > 3) a = x[3] / 255;
+    } else return 0;
+  }
+  a = Math.max(0, Math.min(1, a * alpha));
+  const q = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return (q(r) | (q(g) << 8) | (q(b) << 16) | (q(a * 255) << 24)) >>> 0;
+}
+
+/** The shadows of a computed `text-shadow` (colour first, as Chromium writes it), topmost first. */
+export function textShadows(css: string): { dx: number; dy: number; blur: number; color: number }[] {
+  if (!css || css === 'none') return [];
+  const out: { dx: number; dy: number; blur: number; color: number }[] = [];
+  let depth = 0;
+  let start = 0;
+  const parts: string[] = [];
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(css.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(css.slice(start));
+  for (const p of parts) {
+    const s = p.trim();
+    const col = /^(rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-f]+)/i.exec(s) ?? /(rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-f]+)$/i.exec(s);
+    const rest = col ? s.replace(col[0], '') : s;
+    const n = rest.match(/-?[\d.]+px/g)?.map(parseFloat) ?? [];
+    out.push({ dx: n[0] ?? 0, dy: n[1] ?? 0, blur: n[2] ?? 0, color: packColor(col ? col[0] : 'rgb(0,0,0)') });
+  }
+  return out;
+}
+
+/** A canvas font for a computed style at `size` pixels. */
+export function fontOf(cs: CSSStyleDeclaration, size: number): string {
+  const style = cs.fontStyle && cs.fontStyle !== 'normal' ? `${cs.fontStyle} ` : '';
+  const weight = cs.fontWeight && cs.fontWeight !== '400' && cs.fontWeight !== 'normal' ? `${cs.fontWeight} ` : '';
+  return `${style}${weight}${Math.round(size * 100) / 100}px ${cs.fontFamily}`;
+}
+
+/** A computed `content` as its words, or null for none. */
+function contentText(c: string): string | null {
+  if (!c || c === 'none' || c === 'normal') return null;
+  const m = /^"((?:[^"\\]|\\.)*)"$/.exec(c);
+  if (!m) return null;
+  return m[1].replace(/\\(.)/g, '$1');
+}
+
+// ---------------------------------------------------------------- an element read back
+
+interface BoxPart {
+  k: 'box';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  bg: number;
+  bw: [number, number, number, number];
+  bc: [number, number, number, number];
+}
+interface TextPart {
+  k: 'text';
+  /** Canvas font without its size, and the size (CSS pixels). */
+  cs: CSSStyleDeclaration;
+  family: string;
+  size: number;
+  /** Each line: its pen start and baseline (CSS pixels from the element's top left) and words. */
+  lines: { x: number; base: number; text: string }[];
+  color: number;
+  shadows: { dx: number; dy: number; blur: number; color: number }[];
+}
+/** A piece the viewport cannot draw from boxes and glyphs (gradients, shadows, SVG shapes, canvases): its picture. */
+interface PicturePart {
+  k: 'pic';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  key: string;
+}
+type Part = BoxPart | TextPart | PicturePart;
+
+interface Visual {
+  sig: string;
+  w: number;
+  h: number;
+  parts: Part[];
+  classOpacity: number;
+  z: number;
+  /** The items as made for `dpr` and the atlas's generation, relative to the group (g0 0). */
+  items: Uint32Array | null;
+  dpr: number;
+  gen: number;
+  /** A picture of it was still on its way when the items were made (`picturesReady` then). */
+  waiting: number;
+}
+
+/** Inline style that only places the element: left out of what it looks like. */
+const PLACE_STYLE = /(?:^|;)\s*(?:transform|opacity|left|top|right|bottom|display|visibility|will-change|translate)\s*:[^;]*/g;
+
+function signature(el: Element): string {
+  const style = (el.getAttribute('style') ?? '').replace(PLACE_STYLE, '');
+  const inner = el.childElementCount ? el.innerHTML : (el.textContent ?? '');
+  return `${el.getAttribute('class') ?? ''}\u0000${style}\u0000${inner}`;
+}
+
+/** The z-index of the nearest ancestor that has one (the layer's), 0 for none. */
+function layerZ(el: Element): number {
+  for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
+    const z = getComputedStyle(p).zIndex;
+    if (z && z !== 'auto') return parseFloat(z) || 0;
+  }
+  return 0;
+}
+
+const measureCache = new Map<string, Float64Array>();
+
+/** Where each character of `text` starts in `font` (and the end), in the font's pixels: the page's layout, kerning and all. */
+function advances(atlas: LabelAtlas, font: string, text: string): Float64Array {
+  const key = `${font}\u0000${text}`;
+  let a = measureCache.get(key);
+  if (a) return a;
+  const g = atlas.measure();
+  g.font = font;
+  a = new Float64Array(text.length + 1);
+  for (let i = 1; i <= text.length; i++) a[i] = g.measureText(text.slice(0, i)).width;
+  if (measureCache.size > 4000) measureCache.clear();
+  measureCache.set(key, a);
+  return a;
+}
+
+function fontMetrics(atlas: LabelAtlas, font: string): { asc: number; desc: number } {
+  const g = atlas.measure();
+  g.font = font;
+  const t = g.measureText('Hg');
+  return { asc: t.fontBoundingBoxAscent ?? t.actualBoundingBoxAscent, desc: t.fontBoundingBoxDescent ?? t.actualBoundingBoxDescent };
+}
+
+// ---------------------------------------------------------------- pictures
+
+/** Pictures of the pieces drawn as pictures, by key: null while on their way. */
+const pictures = new Map<string, { img: HTMLImageElement | null }>();
+/** Counts pictures that arrived: items made while one was missing are made again. */
+let picturesReady = 0;
+
+const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'use', 'image', 'foreignObject']);
+
+/** Whether `e` (with its children) needs a picture: what boxes and glyphs do not draw. */
+function complex(e: Element, cs: CSSStyleDeclaration): boolean {
+  if (e instanceof SVGElement) {
+    if (SHAPES.has(e.tagName)) return true;
+    for (const c of e.children) if (c instanceof SVGElement && SHAPES.has(c.tagName)) return true;
+    return false;
+  }
+  if (e instanceof HTMLCanvasElement || e instanceof HTMLImageElement || e instanceof HTMLVideoElement) return true;
+  if (cs.backgroundImage !== 'none' || (cs.boxShadow && cs.boxShadow !== 'none') || (cs.filter && cs.filter !== 'none')) return true;
+  for (const which of ['::before', '::after'] as const) {
+    const p = getComputedStyle(e, which);
+    if (p.content === 'none' || p.content === 'normal') continue;
+    if (contentText(p.content) === null || p.backgroundImage !== 'none' || packColor(p.backgroundColor) >>> 24 || parseFloat(p.borderTopWidth) > 0) return true;
+  }
+  return false;
+}
+
+/** A copy of `src` with its computed style written on it (and its pseudo-elements' as rules in `rules`). */
+function styledCopy(src: Element, rules: string[], root: boolean): Node {
+  const copy = src.cloneNode(false) as Element;
+  copy.removeAttribute(HIDDEN_ATTR);
+  copy.removeAttribute('id');
+  const cs = getComputedStyle(src);
+  const decl = (s: CSSStyleDeclaration) => {
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const k = s[i];
+      out += `${k}:${s.getPropertyValue(k)};`;
+    }
+    return out;
+  };
+  let style = decl(cs);
+  if (root) style += 'position:static;transform:none;left:0;top:0;margin:0;opacity:1;visibility:visible;';
+  copy.setAttribute('style', style);
+  if (root && src instanceof SVGElement) copy.removeAttribute('transform');
+  for (const which of ['::before', '::after'] as const) {
+    const p = getComputedStyle(src, which);
+    if (p.content === 'none' || p.content === 'normal') continue;
+    const cls = `nl${rules.length}`;
+    copy.setAttribute('class', `${copy.getAttribute('class') ?? ''} ${cls}`);
+    rules.push(`.${cls}${which}{${decl(p)}}`);
+  }
+  for (const n of src.childNodes) {
+    if (n instanceof HTMLCanvasElement) {
+      const img = document.createElementNS('http://www.w3.org/1999/xhtml', 'img');
+      try {
+        img.setAttribute('src', n.toDataURL());
+      } catch {
+        continue;
+      }
+      img.setAttribute('style', decl(getComputedStyle(n)));
+      copy.appendChild(img);
+    } else if (n instanceof Element) copy.appendChild(styledCopy(n, rules, false));
+    else if (n.nodeType === Node.TEXT_NODE) copy.appendChild(n.cloneNode());
+  }
+  return copy;
+}
+
+/** The picture of `e` (CSS pixels `r`), drawn by the browser from an SVG of it; its key, null where none can be made. */
+function pictureOf(e: Element, r: DOMRect): { key: string; margin: number } | null {
+  if (r.width < 0.5 || r.height < 0.5) return null;
+  const svg = e instanceof SVGGraphicsElement;
+  // SVG shapes' strokes reach past their box.
+  const margin = svg ? 4 : (e instanceof HTMLElement && getComputedStyle(e).boxShadow !== 'none' ? 4 : 0);
+  const key = `${signature(e)}\u0000${e instanceof SVGElement ? (e.getAttribute('d') ?? '') : ''}\u0000${Math.round(r.width * 4)}x${Math.round(r.height * 4)}`;
+  if (pictures.has(key)) return { key, margin };
+  if (pictures.size > 2000) pictures.clear();
+  const slot: { img: HTMLImageElement | null } = { img: null };
+  pictures.set(key, slot);
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const W = r.width + margin * 2;
+  const H = r.height + margin * 2;
+  const rules: string[] = [];
+  let body: string;
+  const ser = new XMLSerializer();
+  if (svg) {
+    let box: DOMRect | SVGRect;
+    try {
+      box = (e as SVGGraphicsElement).getBBox();
+    } catch {
+      return null;
+    }
+    const copy = styledCopy(e, rules, true);
+    body = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(W * dpr)}" height="${Math.ceil(H * dpr)}" viewBox="${box.x - margin} ${box.y - margin} ${box.width + margin * 2} ${box.height + margin * 2}">${rules.length ? `<style>${rules.join('')}</style>` : ''}${ser.serializeToString(copy)}</svg>`;
+  } else {
+    const copy = styledCopy(e, rules, true);
+    body = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(W * dpr)}" height="${Math.ceil(H * dpr)}" viewBox="${-margin} ${-margin} ${W} ${H}"><foreignObject x="0" y="0" width="${r.width}" height="${r.height}"><div xmlns="http://www.w3.org/1999/xhtml">${rules.length ? `<style>${rules.join('')}</style>` : ''}${ser.serializeToString(copy)}</div></foreignObject></svg>`;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`;
+  img
+    .decode()
+    .then(() => {
+      slot.img = img;
+      picturesReady++;
+    })
+    .catch(() => {
+      // Left out: the piece is not drawn (its key stays, so it is not tried every frame).
+    });
+  return { key, margin };
+}
+
+/** The element's look, read back from the page's own layout and styles (CSS pixels from its top left). */
+function readVisual(el: Element, rect: DOMRect, atlas: LabelAtlas): Omit<Visual, 'sig' | 'items' | 'dpr' | 'gen' | 'waiting'> {
+  const parts: Part[] = [];
+  const text = (node: Text, cs: CSSStyleDeclaration, before: { text: string; cs: CSSStyleDeclaration } | null, after: { text: string; cs: CSSStyleDeclaration } | null) => {
+    const raw = node.data;
+    if (!raw.trim() && !before && !after) return;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 || r.height > 0);
+    const size = parseFloat(cs.fontSize) || 11;
+    const font = fontOf(cs, size);
+    const m = fontMetrics(atlas, font);
+    const pre = cs.whiteSpace.startsWith('pre') || cs.whiteSpace === 'break-spaces';
+    let lines = pre ? raw.split('\n') : [raw.replace(/\s+/g, ' ').trim()];
+    if (!pre && lines[0] === '') lines = [];
+    const color = packColor(el instanceof SVGElement ? cs.fill : cs.color);
+    const shadows = textShadows(cs.textShadow);
+    const out: TextPart = { k: 'text', cs, family: cs.fontFamily, size, lines: [], color, shadows };
+    // Line boxes: the rects by their top.
+    const tops: DOMRect[] = [];
+    for (const r of rects) if (!tops.some((t) => Math.abs(t.top - r.top) < 1)) tops.push(r);
+    const nonEmpty = lines.filter((l) => l.length > 0);
+    if (tops.length === nonEmpty.length || (tops.length === 1 && nonEmpty.length === 1)) {
+      let k = 0;
+      for (const l of lines) {
+        if (!l.length) continue;
+        const r = tops[k++];
+        if (!r) break;
+        out.lines.push({ x: r.left - rect.left, base: r.top - rect.top + m.asc, text: l });
+      }
+    } else if (raw.length < 400) {
+      // Wrapped or otherwise unknown lines: each character where the layout put it.
+      for (let i = 0; i < raw.length; i++) {
+        if (!raw[i].trim()) continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const r = range.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        out.lines.push({ x: r.left - rect.left, base: r.top - rect.top + m.asc, text: raw[i] });
+      }
+    }
+    // A sign before or after the words (`::before`, `::after`): beside the first or last line.
+    if (before && out.lines[0]) {
+      const bs = parseFloat(before.cs.fontSize) || size;
+      const bfont = fontOf(before.cs, bs);
+      const w = advances(atlas, bfont, before.text);
+      const gap = parseFloat(before.cs.marginRight) || 0;
+      const first = out.lines[0];
+      parts.push({ k: 'text', cs: before.cs, family: before.cs.fontFamily, size: bs, lines: [{ x: first.x - gap - w[w.length - 1], base: first.base, text: before.text }], color: packColor(before.cs.color), shadows: textShadows(before.cs.textShadow) });
+    }
+    if (out.lines.length) parts.push(out);
+    if (after && out.lines.length) {
+      const as = parseFloat(after.cs.fontSize) || size;
+      const last = out.lines[out.lines.length - 1];
+      const w = advances(atlas, font, last.text);
+      parts.push({ k: 'text', cs: after.cs, family: after.cs.fontFamily, size: as, lines: [{ x: last.x + w[w.length - 1] + (parseFloat(after.cs.marginLeft) || 0), base: last.base, text: after.text }], color: packColor(after.cs.color), shadows: textShadows(after.cs.textShadow) });
+    }
+  };
+  const walk = (e: Element) => {
+    const cs = getComputedStyle(e);
+    if (cs.display === 'none') return;
+    const r = e === el ? rect : e.getBoundingClientRect();
+    const x = r.left - rect.left;
+    const y = r.top - rect.top;
+    if (complex(e, cs)) {
+      const pic = pictureOf(e, r);
+      if (pic) parts.push({ k: 'pic', x: x - pic.margin, y: y - pic.margin, w: r.width + pic.margin * 2, h: r.height + pic.margin * 2, key: pic.key });
+      return;
+    }
+    if (e instanceof SVGCircleElement || e instanceof SVGRectElement || e instanceof SVGEllipseElement) {
+      const sw = parseFloat(cs.strokeWidth) || 0;
+      const stroke = cs.stroke !== 'none' ? packColor(cs.stroke, parseFloat(cs.strokeOpacity) || 1) : 0;
+      const fill = cs.fill !== 'none' ? packColor(cs.fill, parseFloat(cs.fillOpacity) || 1) : 0;
+      const round = !(e instanceof SVGRectElement);
+      parts.push({ k: 'box', x: x - sw / 2, y: y - sw / 2, w: r.width + sw, h: r.height + sw, r: round ? (Math.min(r.width, r.height) + sw) / 2 : 0, bg: fill, bw: [sw, sw, sw, sw], bc: [stroke, stroke, stroke, stroke] });
+      return;
+    }
+    if (!(e instanceof SVGElement)) {
+      const bw: [number, number, number, number] = [parseFloat(cs.borderLeftWidth) || 0, parseFloat(cs.borderTopWidth) || 0, parseFloat(cs.borderRightWidth) || 0, parseFloat(cs.borderBottomWidth) || 0];
+      const bc: [number, number, number, number] = [packColor(cs.borderTopColor), packColor(cs.borderRightColor), packColor(cs.borderBottomColor), packColor(cs.borderLeftColor)];
+      const bg = packColor(cs.backgroundColor);
+      const rr = cs.borderTopLeftRadius;
+      const radius = rr.endsWith('%') ? (parseFloat(rr) / 100) * Math.min(r.width, r.height) : parseFloat(rr) || 0;
+      if (bg >>> 24 || bw.some((w, i) => w > 0 && bc[i] >>> 24)) parts.push({ k: 'box', x, y, w: r.width, h: r.height, r: radius, bg, bw, bc });
+    }
+    const pseudo = (which: '::before' | '::after') => {
+      const p = getComputedStyle(e, which);
+      const t = contentText(p.content);
+      return t ? { text: t, cs: p } : null;
+    };
+    const before = pseudo('::before');
+    const after = pseudo('::after');
+    let wroteSigns = false;
+    for (const n of e.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        text(n as Text, cs, wroteSigns ? null : before, null);
+        wroteSigns = wroteSigns || !!before;
+      } else if (n instanceof Element) walk(n);
+    }
+    if (after) {
+      // After the last text node's words.
+      const last = [...e.childNodes].reverse().find((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.trim()) as Text | undefined;
+      if (last) text(last, cs, null, after);
+    }
+    if (before && !wroteSigns) {
+      // Only the sign: at the content box's start, on the first line.
+      const m = fontMetrics(atlas, fontOf(before.cs, parseFloat(before.cs.fontSize) || 11));
+      const px = x + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
+      const lh = parseFloat(cs.lineHeight) || (m.asc + m.desc);
+      const py = y + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0) + (lh - (m.asc + m.desc)) / 2 + m.asc;
+      parts.push({ k: 'text', cs: before.cs, family: before.cs.fontFamily, size: parseFloat(before.cs.fontSize) || 11, lines: [{ x: px, base: py, text: before.text }], color: packColor(before.cs.color), shadows: textShadows(before.cs.textShadow) });
+    }
+  };
+  walk(el);
+  // The element's own opacity by its classes (the hiding attribute set aside).
+  const had = el.hasAttribute(HIDDEN_ATTR);
+  if (had) el.removeAttribute(HIDDEN_ATTR);
+  const own = parseFloat(getComputedStyle(el).opacity);
+  if (had) el.setAttribute(HIDDEN_ATTR, '');
+  return { w: rect.width, h: rect.height, parts, classOpacity: Number.isFinite(own) ? own : 1, z: layerZ(el) };
+}
+
+/** A visual's items for `dpr`: group 0, offsets in device pixels from the group's (whole-pixel) place. */
+function makeItems(v: Visual, dpr: number, atlas: LabelAtlas): Uint32Array {
+  const run = new WordRun();
+  const shadows: (() => void)[] = [];
+  for (const p of v.parts) {
+    if (p.k === 'pic') {
+      const img = pictures.get(p.key)?.img;
+      if (!img) {
+        v.waiting = picturesReady;
+        continue;
+      }
+      const w = Math.max(1, Math.round(p.w * dpr));
+      const h = Math.max(1, Math.round(p.h * dpr));
+      const e = atlas.entry(`pic\u0000${p.key}\u0000${w}x${h}`, w, h, 0, 0, (g) => g.drawImage(img, 0, 0, w, h));
+      if (!e) continue;
+      const at = item(run, LABEL_SPRITE, 0);
+      const f = run.f32;
+      f[at + LABEL_ITEM.o0] = Math.round(p.x * dpr);
+      f[at + LABEL_ITEM.o0 + 1] = Math.round(p.y * dpr);
+      f[at + LABEL_ITEM.o1] = e.w;
+      f[at + LABEL_ITEM.o1 + 1] = e.h;
+      f[at + LABEL_ITEM.uv] = e.x;
+      f[at + LABEL_ITEM.uv + 1] = e.y;
+      f[at + LABEL_ITEM.uv + 2] = e.w;
+      f[at + LABEL_ITEM.uv + 3] = e.h;
+      run.u32[at + LABEL_ITEM.color] = 0xffffffff;
+      continue;
+    }
+    if (p.k === 'box') {
+      const at = item(run, LABEL_BOX, 0);
+      const f = run.f32;
+      f[at + LABEL_ITEM.o0] = p.x * dpr;
+      f[at + LABEL_ITEM.o0 + 1] = p.y * dpr;
+      f[at + LABEL_ITEM.o1] = p.w * dpr;
+      f[at + LABEL_ITEM.o1 + 1] = p.h * dpr;
+      for (let k = 0; k < 4; k++) f[at + LABEL_ITEM.uv + k] = p.bw[k] * dpr;
+      f[at + LABEL_ITEM.r] = p.r * dpr;
+      run.u32[at + LABEL_ITEM.color] = p.bg;
+      for (let k = 0; k < 4; k++) run.u32[at + LABEL_ITEM.borders + k] = p.bc[k];
+      continue;
+    }
+    glyphRun(run, atlas, p, dpr, shadows);
+  }
+  // Shadows under every word of the element, then the words (a later word's shadow must not cover an earlier word).
+  if (shadows.length) {
+    const words = run.view().slice();
+    run.reset();
+    for (const s of shadows) s();
+    const at = run.room(words.length);
+    run.u32.set(words, at);
+  }
+  return run.view().slice();
+}
+
+/** A text part's glyphs (and, through `shadows`, their shadows' glyphs) as sprites. */
+function glyphRun(run: WordRun, atlas: LabelAtlas, p: TextPart, dpr: number, shadows: (() => void)[]): void {
+  const font = fontOf(p.cs, p.size * dpr);
+  const put = (r: WordRun, e: AtlasEntry, x: number, y: number, color: number) => {
+    const at = item(r, LABEL_SPRITE, 0);
+    const f = r.f32;
+    f[at + LABEL_ITEM.o0] = x - e.ox;
+    f[at + LABEL_ITEM.o0 + 1] = y - e.oy;
+    f[at + LABEL_ITEM.o1] = e.w;
+    f[at + LABEL_ITEM.o1 + 1] = e.h;
+    f[at + LABEL_ITEM.uv] = e.x;
+    f[at + LABEL_ITEM.uv + 1] = e.y;
+    f[at + LABEL_ITEM.uv + 2] = e.w;
+    f[at + LABEL_ITEM.uv + 3] = e.h;
+    r.u32[at + LABEL_ITEM.color] = color;
+  };
+  for (const l of p.lines) {
+    const adv = advances(atlas, font, l.text);
+    const base = Math.round(l.base * dpr);
+    const x0 = l.x * dpr;
+    for (let i = 0; i < l.text.length; i++) {
+      const ch = l.text[i];
+      // A surrogate pair is one glyph.
+      const code = ch.charCodeAt(0);
+      const glyph = code >= 0xd800 && code < 0xdc00 && i + 1 < l.text.length ? l.text.slice(i, i + 2) : ch;
+      const pen = x0 + adv[i];
+      let whole = Math.floor(pen);
+      let phase = Math.round((pen - whole) * 4);
+      if (phase === 4) {
+        whole++;
+        phase = 0;
+      }
+      if (glyph.trim()) {
+        for (let s = p.shadows.length - 1; s >= 0; s--) {
+          const sh = p.shadows[s];
+          if (!(sh.color >>> 24)) continue;
+          const blur = Math.round(sh.blur * dpr * 2) / 2;
+          shadows.push(() => {
+            const e = atlas.glyph(font, glyph, phase, blur);
+            if (e) put(run, e, whole + Math.round(sh.dx * dpr), base + Math.round(sh.dy * dpr), sh.color);
+          });
+          // Made now, so the atlas has it before the frame is written.
+          atlas.glyph(font, glyph, phase, blur);
+        }
+        const e = atlas.glyph(font, glyph, phase, 0);
+        if (e) put(run, e, whole, base, p.color);
+      }
+      if (glyph.length === 2) i++;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the layer
+
+interface Anchored {
+  x: number;
+  y: number;
+  z: number;
+  /** Where the anchor was on the canvas (CSS pixels) when the element was placed by it. */
+  px: number;
+  py: number;
+  visual: Visual | null;
+}
+
+interface Segments {
+  pts: number[];
+  sig: string;
+  look: { color: number; width: number; on: number; off: number } | null;
+}
+
+export class NativeLabels {
+  private engine: LabelEngine | null = null;
+  private readonly atlas = new LabelAtlas();
+  private readonly anchored = new Map<Element, Anchored>();
+  private readonly segs = new Map<Element, Segments>();
+  private readonly huds = new Map<Element, HudRecorder>();
+  private readonly polys = new Map<Element, { world: number[]; offsets: number[] | null; color: number; sig: string }>();
+  private readonly hidden = new Set<Element>();
+  private readonly anchors: number[] = [];
+  private readonly groups = new WordRun();
+  private readonly items = new WordRun();
+  private lastItems = new Uint32Array(0);
+  private lastGroups = new Uint32Array(0);
+  private lastAnchors = new Float64Array(0);
+  /** Labels the viewport has (none sent yet, or the last section's). */
+  private sentAny = false;
+  /** Whether the labels are drawn by the viewport (in the app, with the native viewport, unless turned off). */
+  get on(): boolean {
+    return this.engine !== null;
+  }
+
+  /** Starts drawing through the viewport for `engine`; null stops (the page's own layers shown again). */
+  attach(engine: LabelEngine | null): void {
+    this.engine = engine;
+    if (!engine) {
+      for (const el of this.hidden) el.removeAttribute(HIDDEN_ATTR);
+      this.hidden.clear();
+      this.anchored.clear();
+      this.segs.clear();
+      this.huds.clear();
+      this.polys.clear();
+    }
+    this.atlas.clear();
+    this.sentAny = false;
+  }
+
+  private hide(el: Element): void {
+    if (this.hidden.has(el)) return;
+    el.setAttribute(HIDDEN_ATTR, '');
+    this.hidden.add(el);
+  }
+
+  /** `el` is placed on the canvas by the world point `x, y, z` this frame (call it where the element's place is set). */
+  anchor(el: Element, x: number, y: number, z: number): void {
+    const e = this.engine;
+    if (!e) return;
+    const p = e.project(x, y, z);
+    let a = this.anchored.get(el);
+    if (!a) {
+      a = { x, y, z, px: 0, py: 0, visual: null };
+      this.anchored.set(el, a);
+      this.hide(el);
+    }
+    a.x = x;
+    a.y = y;
+    a.z = z;
+    if (p) {
+      a.px = p.x;
+      a.py = p.y;
+    } else a.px = NaN;
+  }
+
+  /**
+   * A filled SVG polygon (or path) by its corners: each at a world point, `offsets` (CSS pixels, two a
+   * corner) from where that lands; drawn as a fan of triangles in its fill colour.
+   */
+  polygon(el: Element, world: number[], offsets?: number[]): void {
+    if (!this.engine) return;
+    let s = this.polys.get(el);
+    if (!s) {
+      s = { world, offsets: offsets ?? null, color: -1, sig: '' };
+      this.polys.set(el, s);
+      this.hide(el);
+    }
+    s.world = world;
+    s.offsets = offsets ?? null;
+  }
+
+  /** An SVG line or path drawn as straight segments between world points (six numbers a segment: from, to). */
+  segments(el: Element, pts: number[]): void {
+    if (!this.engine) return;
+    let s = this.segs.get(el);
+    if (!s) {
+      s = { pts, sig: '', look: null };
+      this.segs.set(el, s);
+      this.hide(el);
+    }
+    s.pts = pts;
+  }
+
+  /**
+   * A canvas whose picture moves with the camera (a cockpit HUD): its drawing is recorded this frame
+   * instead (screen-fixed, in the canvas's pixels) and drawn by the viewport with the frame. Null when
+   * off: draw into the canvas as before.
+   */
+  hud(canvas: HTMLCanvasElement): HudRecorder | null {
+    if (!this.engine) return null;
+    let h = this.huds.get(canvas);
+    if (!h) {
+      h = new HudRecorder(this.atlas);
+      this.huds.set(canvas, h);
+      this.hide(canvas);
+    }
+    h.begin();
+    return h;
+  }
+
+  /**
+   * After the frame's layers: the section for the packet (`SECTION.labels`). Writes nothing when
+   * nothing changed since the last one sent; false then.
+   */
+  write(w: PacketWriter): boolean {
+    const e = this.engine;
+    if (!e) return false;
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        this.build(e);
+        if (!this.atlas.overflowed) break;
+        this.atlas.clear();
+      }
+    } catch (err) {
+      // A label that cannot be read never holds up the view: the frame goes without new labels.
+      const errors = ((globalThis as { __nlErrors?: string[] }).__nlErrors ??= []);
+      if (errors.length < 20) errors.push(String(err instanceof Error ? (err.stack ?? err.message) : err).slice(0, 400));
+      return false;
+    }
+    const groups = this.groups.view();
+    const items = this.items.view();
+    const sameItems = this.sentAny && equal(items, this.lastItems);
+    const same = sameItems && equal(groups, this.lastGroups) && equalF(this.anchors, this.lastAnchors) && !this.atlas.pending;
+    if (same) return false;
+    const { reset, patches } = this.atlas.take();
+    const base = e.cameraPose().position;
+    w.open(SECTION.labels);
+    w.word((reset ? LABEL_ATLAS_RESET : 0) | (sameItems && !reset ? LABEL_KEEP_ITEMS : 0));
+    w.word(this.atlas.side);
+    w.word(patches.length);
+    for (const p of patches) {
+      w.words([p.x, p.y, p.w, p.h]);
+      w.words(p.texels);
+    }
+    const b = new Float64Array([base.x, base.y, base.z]);
+    w.words(new Uint32Array(b.buffer));
+    w.word(this.anchors.length / 3);
+    const rel = new Float32Array(this.anchors.length);
+    for (let i = 0; i < this.anchors.length; i += 3) {
+      rel[i] = this.anchors[i] - base.x;
+      rel[i + 1] = this.anchors[i + 1] - base.y;
+      rel[i + 2] = this.anchors[i + 2] - base.z;
+    }
+    w.floats(rel);
+    w.word(groups.length / LABEL_GROUP_WORDS);
+    w.words(groups);
+    if (sameItems && !reset) w.word(0);
+    else {
+      w.word(items.length / LABEL_ITEM_WORDS);
+      w.words(items);
+    }
+    w.close();
+    this.lastItems = items.slice();
+    this.lastGroups = groups.slice();
+    this.lastAnchors = Float64Array.from(this.anchors);
+    this.sentAny = true;
+    return true;
+  }
+
+  /** Counts for the probes: groups and items of the last section built. */
+  get counts(): { groups: number; items: number; elements: number } {
+    return { groups: this.groups.n / LABEL_GROUP_WORDS, items: this.items.n / LABEL_ITEM_WORDS, elements: this.anchored.size };
+  }
+
+  private group(anchor: number, ox: number, oy: number, snap: boolean): number {
+    const at = this.groups.room(LABEL_GROUP_WORDS);
+    this.groups.u32[at] = anchor;
+    this.groups.f32[at + 1] = ox;
+    this.groups.f32[at + 2] = oy;
+    this.groups.u32[at + 3] = snap ? LABEL_SNAP : 0;
+    return at / LABEL_GROUP_WORDS;
+  }
+
+  private anchorOf(x: number, y: number, z: number): number {
+    this.anchors.push(x, y, z);
+    return this.anchors.length / 3 - 1;
+  }
+
+  private build(e: LabelEngine): void {
+    this.atlas.beginFrame();
+    this.anchors.length = 0;
+    this.groups.reset();
+    this.items.reset();
+    const canvas = e.canvas.getBoundingClientRect();
+    const dpr = e.canvas.width / Math.max(1, canvas.width);
+    const opacities = new Map<Element, number>();
+    const chain = (el: Element): number => {
+      let o = 1;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        let v = opacities.get(p);
+        if (v === undefined) {
+          v = this.hidden.has(p) ? 1 : parseFloat(getComputedStyle(p).opacity);
+          if (!Number.isFinite(v)) v = 1;
+          opacities.set(p, v);
+        }
+        o *= v;
+        if (o <= 0) break;
+      }
+      return o;
+    };
+    // ---- elements, the lower layers first
+    const list: { el: Element; a: Anchored; rect: DOMRect }[] = [];
+    for (const [el, a] of this.anchored) {
+      if (!el.isConnected) {
+        this.anchored.delete(el);
+        this.hidden.delete(el);
+        continue;
+      }
+      if (!Number.isFinite(a.px)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 && rect.height <= 0) continue;
+      list.push({ el, a, rect });
+    }
+    for (const it of list) {
+      const sig = signature(it.el);
+      const v = it.a.visual;
+      if (!v || v.sig !== sig || Math.abs(v.w - it.rect.width) > 0.25 || Math.abs(v.h - it.rect.height) > 0.25) {
+        it.a.visual = { ...readVisual(it.el, it.rect, this.atlas), sig, items: null, dpr: 0, gen: 0, waiting: -1 };
+      }
+    }
+    list.sort((p, q) => (p.a.visual?.z ?? 0) - (q.a.visual?.z ?? 0));
+    for (const { el, a, rect } of list) {
+      const v = a.visual!;
+      const inline = (el as HTMLElement).style?.opacity;
+      const own = inline !== undefined && inline !== '' ? parseFloat(inline) : v.classOpacity;
+      const opacity = own * chain(el);
+      if (!(opacity > 0.002)) continue;
+      if (!v.items || v.dpr !== dpr || v.gen !== this.atlas.generation || (v.waiting >= 0 && v.waiting !== picturesReady)) {
+        v.waiting = -1;
+        v.items = makeItems(v, dpr, this.atlas);
+        v.dpr = dpr;
+        v.gen = this.atlas.generation;
+      }
+      if (!v.items.length) continue;
+      const g = this.group(this.anchorOf(a.x, a.y, a.z), (rect.left - canvas.left - a.px) * dpr, (rect.top - canvas.top - a.py) * dpr, true);
+      const at = this.items.room(v.items.length);
+      this.items.u32.set(v.items, at);
+      for (let k = at; k < at + v.items.length; k += LABEL_ITEM_WORDS) {
+        this.items.u32[k + LABEL_ITEM.g0] = g;
+        this.items.f32[k + LABEL_ITEM.opacity] *= opacity;
+      }
+    }
+    // ---- lines between world points
+    for (const [el, s] of this.segs) {
+      if (!el.isConnected) {
+        this.segs.delete(el);
+        this.hidden.delete(el);
+        continue;
+      }
+      if (!s.pts.length) continue;
+      const sig = `${el.getAttribute('class') ?? ''}\u0000${el.getAttribute('stroke') ?? ''}\u0000${el.getAttribute('stroke-width') ?? ''}\u0000${el.getAttribute('stroke-dasharray') ?? ''}\u0000${(el.getAttribute('style') ?? '').replace(PLACE_STYLE, '')}`;
+      if (s.sig !== sig || !s.look) {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        const dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray.split(/[\s,]+/).map(parseFloat).filter(Number.isFinite) : [];
+        s.look = { color: packColor(cs.stroke, parseFloat(cs.strokeOpacity) || 1), width: parseFloat(cs.strokeWidth) || 1, on: dash[0] ?? 0, off: dash[1] ?? dash[0] ?? 0 };
+        s.sig = sig;
+      }
+      if ((el as SVGElement).style?.display === 'none' || getComputedStyle(el).display === 'none') continue;
+      const look = s.look;
+      const opacity = chain(el);
+      if (!(opacity > 0.002) || !(look.color >>> 24)) continue;
+      for (let i = 0; i + 5 < s.pts.length; i += 6) {
+        const ga = this.group(this.anchorOf(s.pts[i], s.pts[i + 1], s.pts[i + 2]), 0, 0, false);
+        const gb = this.group(this.anchorOf(s.pts[i + 3], s.pts[i + 4], s.pts[i + 5]), 0, 0, false);
+        const at = item(this.items, LABEL_LINE, ga);
+        this.items.u32[at + LABEL_ITEM.g1] = gb;
+        const f = this.items.f32;
+        f[at + LABEL_ITEM.r] = look.width * dpr;
+        f[at + LABEL_ITEM.dash] = look.on * dpr;
+        f[at + LABEL_ITEM.dash + 1] = look.off * dpr;
+        this.items.u32[at + LABEL_ITEM.color] = look.color;
+        f[at + LABEL_ITEM.opacity] = opacity;
+      }
+    }
+    // ---- filled shapes by their corners
+    for (const [el, s] of this.polys) {
+      if (!el.isConnected) {
+        this.polys.delete(el);
+        this.hidden.delete(el);
+        continue;
+      }
+      if (s.world.length < 9) continue;
+      const sig = `${el.getAttribute('class') ?? ''}\u0000${el.getAttribute('fill') ?? ''}\u0000${el.getAttribute('style') ?? ''}\u0000${el.matches(':hover')}`;
+      if (s.sig !== sig) {
+        const cs = getComputedStyle(el);
+        s.color = cs.display === 'none' || cs.fill === 'none' ? 0 : packColor(cs.fill, parseFloat(cs.fillOpacity) || 1);
+        s.sig = sig;
+      }
+      const opacity = chain(el);
+      if (!(opacity > 0.002) || !(s.color >>> 24)) continue;
+      const n = s.world.length / 3;
+      const gs: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const ox = (s.offsets?.[k * 2] ?? 0) * dpr;
+        const oy = (s.offsets?.[k * 2 + 1] ?? 0) * dpr;
+        gs.push(this.group(this.anchorOf(s.world[k * 3], s.world[k * 3 + 1], s.world[k * 3 + 2]), ox, oy, false));
+      }
+      for (let k = 1; k + 1 < n; k++) {
+        const at = item(this.items, LABEL_TRI, gs[0]);
+        this.items.u32[at + LABEL_ITEM.g1] = gs[k];
+        this.items.u32[at + LABEL_ITEM.g2] = gs[k + 1];
+        this.items.u32[at + LABEL_ITEM.color] = s.color;
+        this.items.f32[at + LABEL_ITEM.opacity] = opacity;
+      }
+    }
+    // ---- HUDs recorded this frame, over the rest
+    for (const [canvasEl, h] of this.huds) {
+      if (!canvasEl.isConnected || !h.fresh) {
+        if (!canvasEl.isConnected) {
+          this.huds.delete(canvasEl);
+          this.hidden.delete(canvasEl);
+        }
+        continue;
+      }
+      const r = canvasEl.getBoundingClientRect();
+      const g = this.group(LABEL_NONE, (r.left - canvas.left) * dpr, (r.top - canvas.top) * dpr, true);
+      h.emit(this.items, g, dpr);
+      h.fresh = false;
+    }
+  }
+}
+
+function equal(a: Uint32Array, b: Uint32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function equalF(a: number[], b: Float64Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** The one layer the page's label layers talk to. */
+export const nativeLabels = new NativeLabels();
+// For the probes (tools/, the desync measurement): a page marker drawn as a label is.
+(globalThis as { __3dheat_labels?: NativeLabels }).__3dheat_labels = nativeLabels;
+
+/** Whether labels should be drawn by the viewport where it draws the world (`heat3d.nativeLabels`; default on). */
+export function nativeLabelsWanted(): boolean {
+  try {
+    if (new URLSearchParams(globalThis.location?.search ?? '').get('nativeLabels') === 'off') return false;
+    return globalThis.localStorage?.getItem(NATIVE_LABELS_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+

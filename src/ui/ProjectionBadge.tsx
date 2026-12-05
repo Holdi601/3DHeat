@@ -8,6 +8,7 @@ import type { Engine } from '../render/engine';
 import { cutOutline } from './cutOutline';
 import { Rich } from './controls';
 import { t, useLang } from '../i18n';
+import { nativeLabels } from '../render/native/labels/layer';
 
 /**
  * Says so while the view is a parallel projection, with the way back.
@@ -170,6 +171,10 @@ function CutOutline({ engine }: { engine: Engine }) {
     };
     put(near.current, o?.near ?? null);
     put(far.current, o?.far ?? null);
+    // Drawn by the native viewport where it draws the world (`labels/layer.ts`): the polygon's edges.
+    const ring = (pts: readonly (readonly number[])[] | undefined) => (pts && pts.length > 2 ? pts.flatMap((q, i) => [...q, ...pts[(i + 1) % pts.length]]) : []);
+    if (near.current) nativeLabels.segments(near.current, o?.near ? ring(o.nearWorld) : []);
+    if (far.current) nativeLabels.segments(far.current, o?.far ? ring(o.farWorld) : []);
   });
   return (
     <svg className="cut-outline" aria-hidden="true" data-testid="cut-outline">
