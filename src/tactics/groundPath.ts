@@ -151,7 +151,25 @@ function groundAhead(c: Ctx, x: number, z: number, from: number, run: number): P
     if (c.m.water === 'no' && h.water) return null;
   } else if (c.m.water === 'only') return null;
   if (c.nav && c.m.kind === 'foot' && h.nav === false) return null;
+  // Room to stand there: nothing solid just over it. A surface under another - a second, lower layer of ground
+  // under the terrain, a floor inside a rock - is not one a unit can get onto (a tunnel or a bridge has the room).
+  if (!h.water && c.probe.hits(x, h.y + 0.05 * c.upm, z, x, h.y + c.m.height * c.upm, z)) return null;
   return h;
+}
+
+/**
+ * Where a unit stands at (x, z) near height y: the surface under it with room
+ * over it - looked for from a little above, then higher, so a figure put down
+ * a little under the ground (or on a second layer under it) stands on top.
+ */
+function standAt(c: Ctx, x: number, y: number, z: number): ProbeHit | null {
+  const h = c.m.height * c.upm;
+  for (const up of [1, 2, 4, 8]) {
+    const from = y + h * up;
+    const hit = c.probe.down(x, from, z, from - (y - 3 * h));
+    if (hit && (hit.water || !c.probe.hits(x, hit.y + 0.05 * c.upm, z, x, hit.y + h, z))) return hit;
+  }
+  return c.probe.down(x, y + h, z, 4 * h);
 }
 
 /** Whether a unit gets from p (on the ground) to q (on the ground) in one short move: nothing in the way at knee or roof height. */
@@ -246,9 +264,9 @@ const DIRS: [number, number][] = [
 export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: Vec3): Generator<void, Leg, void> {
   const c: Ctx = { probe, m, upm, nav: probe.hasNav(), water: probe.hasWater() };
   // The start on the ground under it (a figure stands on it); the end looked for from above the unit's own height there.
-  const sa = probe.down(a.x, a.y + m.height * upm, a.z, m.height * 3 * upm);
+  const sa = standAt(c, a.x, a.y, a.z);
   const start: Vec3 = { x: a.x, y: sa?.y ?? a.y, z: a.z };
-  const sb = probe.down(b.x, b.y + m.height * upm, b.z, m.height * 3 * upm);
+  const sb = standAt(c, b.x, b.y, b.z);
   const goalY = sb?.y ?? b.y;
   const straight = walk(c, start, b.x, b.z);
   if (straight && Math.abs(straight[straight.length - 1].y - goalY) < m.height * upm) return { points: simplify([start, ...straight], SIMPLIFY_M * upm), reached: true };
@@ -308,6 +326,15 @@ export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: 
     heap.push(n);
   };
   add(start.x, start.y, start.z, ci(start.x), cj(start.z), 0, -1);
+  // A unit standing half in something (a wall's corner, a wreck) may leave it the first step: nothing else lets it out.
+  const free = (p: Vec3) =>
+    DIRS.some(([di, dj]) => {
+      const qx = x0 + (ci(p.x) + di) * cell;
+      const qz = z0 + (cj(p.z) + dj) * cell;
+      const gh = groundAhead(c, qx, qz, p.y, Math.hypot(qx - p.x, qz - p.z));
+      return !!gh && clear(c, p, { x: qx, y: gh.y, z: qz });
+    });
+  const escape = !free(start);
   let best = 0;
   let bestH = h(start.x, start.z);
   let goal = -1;
@@ -346,7 +373,7 @@ export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: 
       const gh = groundAhead(c, qx, qz, py, run);
       if (!gh) continue;
       const q = { x: qx, y: gh.y, z: qz };
-      if (!clear(c, p, q)) continue;
+      if (!clear(c, p, q) && !(escape && id === 0)) continue;
       const rise = Math.abs(q.y - py) / Math.max(1e-9, run);
       // Steeper ground costs more, and water to a swimmer a lot more: the search keeps to easy ground where it can.
       const k = 1 + 0.8 * (rise / m.slope) ** 2 + (gh.water && m.water === 'swim' ? 3 : 0);

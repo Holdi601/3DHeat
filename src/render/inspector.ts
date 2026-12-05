@@ -387,6 +387,15 @@ export class Inspector {
     const tiles = () => this.tiles;
     const index = () => (level === this.level ? this.index : null);
     const isWater = (ix: LevelIndex, set: number) => ix.main.sets[set]?.name === 'water';
+    // Trees and bushes are neither ground nor in the way: a tank pushes through them, people walk between them.
+    const names = level.partNames ?? [];
+    const plants = new Set(names.flatMap((n, i) => (/(trees?|forest|bush(es)?|vegetation|foliage|grass|plants?)/i.test(n) ? [i] : [])));
+    const isPlant = (ix: LevelIndex, set: number, triangle: number) => {
+      if (!plants.size) return false;
+      const cls = ix.main.sets[set]?.name;
+      const runs = cls === 'structure' || cls === 'ground' || cls === 'water' ? level.partRuns?.[cls] : null;
+      return plants.has(partOfTriangle(runs, triangle));
+    };
     /** The nearest surface along a ray within maxT (ray lengths), water or not as asked. */
     const along = (o: Vec3, d: Vec3, maxT: number, water: boolean): { t: number; y: number; water: boolean } | null => {
       let best: { t: number; y: number; water: boolean } | null = null;
@@ -398,12 +407,12 @@ export class Inspector {
         const ix = index();
         if (ix) {
           let from = 0;
-          // Past water surfaces when only solid things count: a few at most lie on one short segment.
-          for (let k = 0; k < 4; k++) {
+          // Past plants, and water surfaces when only solid things count: a few at most lie on one short segment.
+          for (let k = 0; k < 12; k++) {
             const r = raycastSurface(ix.main, level.vertices, { origin: { x: o.x + d.x * from, y: o.y + d.y * from, z: o.z + d.z * from }, dir: d }, maxT - from, null);
             if (!r) break;
             const w = isWater(ix, r.set);
-            if (!w || water) {
+            if (!isPlant(ix, r.set, r.triangle) && (!w || water)) {
               best = { t: from + r.t, y: r.point.y, water: w };
               break;
             }

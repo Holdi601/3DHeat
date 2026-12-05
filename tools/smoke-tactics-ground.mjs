@@ -8,8 +8,10 @@
  * in one move, in a wedge, each on the ground; the arrows thinner and dashed;
  * one side's routes hidden. Screenshots go to SHOTS (default tools/.smoke/).
  *
- * The level is picked by itself: of the first War Thunder ground levels, the
- * one with the steepest hill. TACTICS_GPU=1 runs on the real GPU (ANGLE D3D11).
+ * The level is picked by itself: from the War Thunder ground levels (from
+ * LEVEL_INDEX on, default the first), the first with a hill too steep for a
+ * tank in its tank map's middle, else the one with the steepest. TACTICS_GPU=1
+ * runs on the real GPU (ANGLE D3D11).
  *
  *   node tools/smoke-tactics-ground.mjs [url]
  */
@@ -81,49 +83,76 @@ try {
     const items = await page.evaluate(async () => (await globalThis.__3dheat.modules['ui/panels/autoLevel']()).catalogItems());
     const wt = items.filter((i) => i.kind === 'level' && /^war ?thunder$/i.test(i.game) && /^avg_/.test(i.name.replace(/\.glb$/, '')));
     expect(wt.length, 'no War Thunder ground level in the levels folder');
-    const pick = wt[Number(process.env.LEVEL_INDEX ?? 0) % wt.length];
-    await page.evaluate(async (item) => (await globalThis.__3dheat.modules['ui/panels/autoLevel']()).loadCatalogLevel(item, true), pick);
-    await page.waitForFunction(() => !!globalThis.__3dheat.useStore.getState().level, null, { timeout: 240_000 });
-    await page.getByRole('tab', { name: /^Tactics/ }).click();
-    await page.evaluate(() => globalThis.__3dheat_plan.getState().setGame('air'));
-    // The surface index: built when first asked.
-    await page.waitForFunction(
-      async () => {
+    // Level after level until one has a hill too steep for a tank to drive up: higher than 25 m over the ground 40 m round it.
+    let pick = null;
+    let best = null;
+    for (const item of wt.slice(Number(process.env.LEVEL_INDEX ?? 0), Number(process.env.LEVEL_INDEX ?? 0) + 12)) {
+      await page.evaluate(async (item) => (await globalThis.__3dheat.modules['ui/panels/autoLevel']()).loadCatalogLevel(item, true), item);
+      await page.waitForFunction((name) => globalThis.__3dheat.useStore.getState().level?.name === name.split('/').pop(), item.path, { timeout: 240_000 });
+      if (!pick) await page.getByRole('tab', { name: /^Tactics/ }).click();
+      await page.evaluate(() => globalThis.__3dheat_plan.getState().setGame('air'));
+      // The surface index: built when first asked (a frame or two on the Tactics tab).
+      for (let i = 0; ; i++) {
+        const ready = await page.evaluate(async () => !!(await globalThis.__3dheat.modules['tactics/groundPath']()).groundProbe()?.ready());
+        if (ready) break;
+        if (i > 120) throw new Error('the level surface never got ready');
+        await page.waitForTimeout(1000);
+      }
+      pick = item;
+      const found = await page.evaluate(async () => {
         const g = await globalThis.__3dheat.modules['tactics/groundPath']();
-        return !!g.groundProbe()?.ready();
-      },
-      null,
-      { timeout: 180_000, polling: 500 },
-    );
-    // The steepest hill: of a grid of samples, the one highest over the ring round it.
-    hill = await page.evaluate(async () => {
-      const g = await globalThis.__3dheat.modules['tactics/groundPath']();
-      const p = g.groundProbe();
-      const b = globalThis.__3dheat.useStore.getState().level.bounds;
-      const n = 48;
-      const at = (x, z) => p.down(x, b.maxY + 100, z, b.maxY - b.minY + 200)?.y ?? null;
-      // Keep inside the middle of the level: its edges are backdrop.
-      const x0 = b.minX + (b.maxX - b.minX) * 0.2;
-      const z0 = b.minZ + (b.maxZ - b.minZ) * 0.2;
-      const sx = ((b.maxX - b.minX) * 0.6) / n;
-      const sz = ((b.maxZ - b.minZ) * 0.6) / n;
-      let best = null;
-      for (let j = 0; j < n; j++)
-        for (let i = 0; i < n; i++) {
-          const x = x0 + i * sx;
-          const z = z0 + j * sz;
-          const h = at(x, z);
-          if (h === null) continue;
-          const r = 90;
-          const ring = [at(x - r, z), at(x + r, z), at(x, z - r), at(x, z + r)];
-          if (ring.some((v) => v === null)) continue;
-          const lift = h - Math.max(...ring);
-          if (!best || lift > best.lift) best = { x, z, y: h, lift, west: ring[0], east: ring[1] };
-        }
-      return best;
-    });
-    expect(hill && hill.lift > 8, `no hill found (${JSON.stringify(hill)})`);
-    return `${pick.name.replace(/\.glb$/, '').replace(/./g, (c, i) => (i < 3 ? c : '*'))}; hill ${hill.lift.toFixed(0)} m over the ground 90 m round it`;
+        const p = g.groundProbe();
+        const lv = globalThis.__3dheat.useStore.getState().level;
+        const b0 = lv.bounds;
+        // Where the battle is: the level's tank map part where it has one, else 4 km round its middle (the rest is backdrop).
+        const ti = (lv.partNames ?? []).findIndex((n) => /tank map/i.test(n));
+        const pb = lv.partBounds;
+        const cx = (b0.minX + b0.maxX) / 2;
+        const cz = (b0.minZ + b0.maxZ) / 2;
+        const b = ti >= 0 && pb ? { minX: pb[ti * 6], minZ: pb[ti * 6 + 2], maxX: pb[ti * 6 + 3], maxZ: pb[ti * 6 + 5] } : { minX: cx - 2000, maxX: cx + 2000, minZ: cz - 2000, maxZ: cz + 2000 };
+        const at = (x, z) => p.down(x, b0.maxY + 100, z, b0.maxY - b0.minY + 200)?.y ?? null;
+        const n = 70;
+        const x0 = b.minX + (b.maxX - b.minX) * 0.2;
+        const z0 = b.minZ + (b.maxZ - b.minZ) * 0.2;
+        const sx = ((b.maxX - b.minX) * 0.6) / n;
+        const sz = ((b.maxZ - b.minZ) * 0.6) / n;
+        let best = null;
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) {
+            const x = x0 + i * sx;
+            const z = z0 + j * sz;
+            const h = at(x, z);
+            if (h === null) continue;
+            const r = 40;
+            const ring = [at(x - r, z), at(x + r, z), at(x, z - r), at(x, z + r)];
+            const far = [at(x - 160, z), at(x + 160, z), at(x - 230, z), at(x + 240, z), at(x + 210, z - 60), at(x + 210, z + 60)];
+            if (ring.some((v) => v === null) || far.some((v) => v === null)) continue;
+            // Lower ground on both sides to drive between.
+            if (Math.max(far[0], far[1]) > h - 10) continue;
+            const lift = h - Math.max(...ring);
+            // A hill, not a roof or a cliff: the ground half way out is between the top and the foot on every side.
+            const half = [at(x - 20, z), at(x + 20, z), at(x, z - 20), at(x, z + 20)];
+            if (half.some((v, k) => v === null || v > h - 0.15 * lift || v < ring[k] + 0.1 * lift)) continue;
+            if (!best || lift > best.lift) best = { x, z, y: h, lift };
+          }
+        return best;
+      });
+      console.log(`     level ${wt.indexOf(item)}: ${found ? `hill ${found.lift.toFixed(0)} m` : 'no hill'}`);
+      if (found && (!hill || found.lift > hill.lift)) {
+        hill = found;
+        best = item;
+      }
+      if (hill && hill.lift > 25) break;
+    }
+    // Back to the level with the best hill.
+    if (best && best !== pick) {
+      await page.evaluate(async (item) => (await globalThis.__3dheat.modules['ui/panels/autoLevel']()).loadCatalogLevel(item, true), best);
+      await page.waitForFunction((name) => globalThis.__3dheat.useStore.getState().level?.name === name.split('/').pop(), best.path, { timeout: 240_000 });
+      for (let i = 0; i < 120 && !(await page.evaluate(async () => !!(await globalThis.__3dheat.modules['tactics/groundPath']()).groundProbe()?.ready())); i++) await page.waitForTimeout(1000);
+      pick = best;
+    }
+    expect(hill && hill.lift > 15, `no hill found (${JSON.stringify(hill)})`);
+    return `${pick.name.replace(/\.glb$/, '').replace(/./g, (c, i) => (i < 3 ? c : '*'))}; hill ${hill.lift.toFixed(0)} m over the ground 40 m round it`;
   });
 
   // Look at a spot: in 3D from a little to the side and above, or (top) straight down; `d` metres across.
@@ -148,11 +177,12 @@ try {
   let A;
   let B;
   await step('a tank placed before the hill, a route clicked straight over it', async () => {
-    A = { x: hill.x - 130, z: hill.z };
-    B = { x: hill.x + 130, z: hill.z };
+    A = { x: hill.x - 160, z: hill.z };
+    B = { x: hill.x + 160, z: hill.z };
     A.y = await ground(A.x, A.z);
     B.y = await ground(B.x, B.z);
-    await look({ ...hill }, 380);
+    // Clicked from straight above, so a click lands where it is aimed.
+    await look({ ...hill }, 420, true);
     await page.evaluate(() => globalThis.__3dheat_plan.getState().setKind('m1a2-abrams'));
     await page.getByRole('button', { name: /^Place/ }).first().click();
     await clickAt(A);
@@ -178,9 +208,24 @@ try {
       const line = (a.legs ?? []).flat();
       let worst = 0;
       let through = 0;
+      // Steepest stretch (over 4 m at least) of the way, and of the straight line between the same ends on the ground.
+      const steepest = (pts) => {
+        let m = 0;
+        for (let i = 0; i < pts.length; i++)
+          for (let j = i + 1; j < pts.length; j++) {
+            const run = Math.hypot(pts[j].x - pts[i].x, pts[j].z - pts[i].z);
+            if (run < 4) continue;
+            m = Math.max(m, Math.abs(pts[j].y - pts[i].y) / run);
+            break;
+          }
+        return m;
+      };
+      const straight = g.drape([a.points[0], a.points[a.points.length - 1]], 2, 1, p);
+      const grades = { route: steepest(line), straight: steepest(straight), straightTop: Math.max(...straight.map((q) => q.y)) };
+      // On the ground: the surface just under each point (a road under a bridge is ground too).
       for (let i = 0; i < line.length; i++) {
         const q = line[i];
-        const h = p.down(q.x, q.y + 3, q.z, 20);
+        const h = p.down(q.x, q.y + 0.5, q.z, 2);
         if (h) worst = Math.max(worst, Math.abs(h.y - q.y));
         else worst = Math.max(worst, 99);
         if (i && p.hits(line[i - 1].x, line[i - 1].y + 1.1, line[i - 1].z, q.x, q.y + 1.1, q.z)) through++;
@@ -192,21 +237,24 @@ try {
       for (const u of [0.2, 0.4, 0.6, 0.8]) {
         const pose = ps.posesAt(globalThis.__3dheat_plan.getState().plan, 0, u).get(fid);
         if (pose) {
-          const h = p.down(pose.x, pose.y + 3, pose.z, 20);
+          const h = p.down(pose.x, pose.y + 0.5, pose.z, 2);
           off.push(h ? Math.abs(h.y - pose.y) : 99);
         }
       }
-      return { legs: a.legs?.length ?? 0, points: line.length, worst, through, top: Math.max(...line.map((q) => q.y)), off, lenStraight: Math.hypot(a.points[1].x - a.points[0].x, a.points[1].z - a.points[0].z), len: line.reduce((m, q, i) => (i ? m + Math.hypot(q.x - line[i - 1].x, q.z - line[i - 1].z) : 0), 0) };
+      return { grades, legs: a.legs?.length ?? 0, points: line.length, worst, through, top: Math.max(...line.map((q) => q.y)), off, lenStraight: Math.hypot(a.points[1].x - a.points[0].x, a.points[1].z - a.points[0].z), len: line.reduce((m, q, i) => (i ? m + Math.hypot(q.x - line[i - 1].x, q.z - line[i - 1].z) : 0), 0) };
     });
     expect(r.legs === 1 && r.points >= 3, `no way found: ${JSON.stringify(r)}`);
     expect(r.through === 0, `${r.through} stretches go through something`);
     expect(r.worst < 1.5, `the route is ${r.worst.toFixed(2)} m off the ground`);
-    expect(r.top < hill.y - 5, `the route goes over the hill top (${r.top.toFixed(1)} vs ${hill.y.toFixed(1)})`);
+    // The straight line is too steep for a tank somewhere; the way found is not.
+    expect(r.grades.straight > 0.6, `the straight line is not too steep (${r.grades.straight.toFixed(2)})`);
+    // A tank's slope (0.6) and its step (0.8 m) over the 4 m the steepness is taken over.
+    expect(r.grades.route <= 0.82, `the route climbs ${r.grades.route.toFixed(2)} (tank 0.6 and a 0.8 m step)`);
     expect(r.off.every((d) => d < 1.5), `the tank is off the ground: ${r.off.map((d) => d.toFixed(2)).join(', ')}`);
     await shot('2-round-the-hill');
     await look(hill, 420, true);
     await shot('3-round-the-hill-top');
-    return `${r.points} points, ${r.len.toFixed(0)} m against ${r.lenStraight.toFixed(0)} m straight; highest ${r.top.toFixed(1)} m (hill ${hill.y.toFixed(1)} m); ≤ ${r.worst.toFixed(2)} m off the ground; tank off the ground ≤ ${Math.max(...r.off).toFixed(2)} m`;
+    return `${r.points} points, ${r.len.toFixed(0)} m against ${r.lenStraight.toFixed(0)} m straight; steepest ${r.grades.route.toFixed(2)} against ${r.grades.straight.toFixed(2)} straight; highest ${r.top.toFixed(1)} m against ${r.grades.straightTop.toFixed(1)} m straight; ≤ ${r.worst.toFixed(2)} m off the ground; tank off the ground ≤ ${Math.max(...r.off).toFixed(2)} m`;
   });
 
   await step('the tank half way along, seen in 3D', async () => {
@@ -218,24 +266,27 @@ try {
   });
 
   await step('four tanks selected, Wedge, one point clicked: four routes in one move, in a wedge, on the ground', async () => {
-    const C = { x: hill.x, z: hill.z - 200 };
+    const C = { x: hill.x - 230, z: hill.z };
     C.y = await ground(C.x, C.z);
-    const T = { x: hill.x, z: hill.z + 220 };
+    const T = { x: hill.x + 220, z: hill.z };
     T.y = await ground(T.x, T.z);
-    await look({ x: hill.x, y: hill.y, z: hill.z }, 520);
+    await look({ x: hill.x, y: hill.y, z: hill.z }, 560, true);
     const ids = await page.evaluate(
       async ([c]) => {
         const st = () => globalThis.__3dheat_plan.getState();
+        const p = (await globalThis.__3dheat.modules['tactics/groundPath']()).groundProbe();
         st().setTool('place');
         st().setKind('m1a2-abrams');
         const out = [];
         for (const [dx, dz] of [
-          [-20, 0],
+          [0, -20],
           [0, 0],
-          [20, 0],
           [0, 20],
+          [-20, 0],
         ]) {
-          st().click({ x: c.x + dx, y: c.y, z: c.z + dz }, null);
+          const x = c.x + dx;
+          const z = c.z + dz;
+          st().click({ x, y: p.down(x, 5000, z, 10000)?.y ?? c.y, z }, null);
           out.push(st().selected);
         }
         st().setTool('select');
@@ -249,7 +300,7 @@ try {
     await page.getByRole('radio', { name: 'Wedge' }).click();
     await shot('5-formation-options');
     // Begun off every figure, at the group; then the point to go to.
-    await clickAt({ x: C.x + 60, y: C.y, z: C.z });
+    await clickAt({ x: C.x, y: C.y, z: C.z + 60 });
     await clickAt(T);
     await page.waitForTimeout(300);
     await shot('6-wedge-preview');
@@ -262,26 +313,32 @@ try {
         const p = g.groundProbe();
         const routes = s.plan.arrows.filter((a) => ids.includes(a.figure));
         let worst = 0;
+        let where = null;
         for (const a of routes) for (const q of (a.legs ?? []).flat()) {
-          const h = p.down(q.x, q.y + 3, q.z, 20);
-          worst = Math.max(worst, h ? Math.abs(h.y - q.y) : 99);
+          const h = p.down(q.x, q.y + 0.5, q.z, 2);
+          const d = h ? Math.abs(h.y - q.y) : 99;
+          if (d > worst) {
+            worst = d;
+            where = { q, top: p.down(q.x, q.y + 500, q.z, 1000) };
+          }
         }
-        return { n: routes.length, groups: new Set(routes.map((a) => a.group)).size, shape: routes[0]?.formation, ends: routes.map((a) => a.points[a.points.length - 1]), withLegs: routes.filter((a) => a.legs?.length).length, batches: s.log.length - logBefore, worst };
+        return { n: routes.length, groups: new Set(routes.map((a) => a.group)).size, shape: routes[0]?.formation, ends: routes.map((a) => a.points[a.points.length - 1]), withLegs: routes.filter((a) => a.legs?.length).length, batches: s.log.length - logBefore, worst, where, short: s.routeShort };
       },
       [ids, logBefore],
     );
-    expect(r.n === 4 && r.groups === 1 && r.shape === 'wedge', JSON.stringify(r));
-    expect(r.withLegs === 4, `${r.withLegs} of 4 routes on the ground`);
-    expect(r.batches === 1, `${r.batches} board actions (one wanted)`);
-    expect(r.worst < 1.5, `a route is ${r.worst.toFixed(2)} m off the ground`);
-    // A wedge going +z: the lead furthest forward, the others behind it either side.
-    const ends = [...r.ends].sort((a, b) => b.z - a.z);
-    const lead = ends[0];
-    expect(ends.slice(1).every((e) => e.z < lead.z - 1), `not a wedge: ${JSON.stringify(ends)}`);
-    expect(ends.slice(1).some((e) => e.x < lead.x - 1) && ends.slice(1).some((e) => e.x > lead.x + 1), `not a wedge: ${JSON.stringify(ends)}`);
     await shot('7-wedge');
     await look(hill, 650, true);
     await shot('8-wedge-top');
+    expect(r.n === 4 && r.groups === 1 && r.shape === 'wedge', JSON.stringify(r));
+    expect(r.withLegs === 4, `${r.withLegs} of 4 routes on the ground`);
+    expect(r.batches === 1, `${r.batches} board actions (one wanted)`);
+    expect(r.worst < 1.5, `a route is ${r.worst.toFixed(2)} m off the ground at ${JSON.stringify(r.where)}`);
+    // A wedge going +x: the lead furthest forward, the others behind it either side.
+    const ends = [...r.ends].sort((a, b) => b.x - a.x);
+    const lead = ends[0];
+    expect(ends.slice(1).every((e) => e.x < lead.x - 1), `not a wedge: ${JSON.stringify(ends)}`);
+    expect(ends.slice(1).some((e) => e.z < lead.z - 1) && ends.slice(1).some((e) => e.z > lead.z + 1), `not a wedge: ${JSON.stringify(ends)}`);
+    expect(r.short === 0, `${r.short} routes could not reach their places`);
     await page.evaluate(() => globalThis.__3dheat_plan.getState().setScrub(globalThis.__3dheat_plan.getState().plan.steps[0].seconds || 4));
     await page.waitForTimeout(1000);
     await shot('9-wedge-arrived');
