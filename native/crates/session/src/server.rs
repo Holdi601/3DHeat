@@ -35,6 +35,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeader;
 
 use crate::auth;
 use crate::gateway::{self, Gateway, GatewayConfig, HostLink, NetLimits, StartData};
@@ -803,11 +804,15 @@ fn core_router(store: Arc<Store>, web_root: Option<PathBuf>, mounts: &[(String, 
         r = r.nest_service(path, service.clone().layer(middleware::from_fn(member_marked)));
     }
     r = match web_root {
-        Some(root) => r.fallback_service(
+        // Asked again on every load (a 304 when unchanged): a member's browser never keeps an
+        // older viewer than the host's after an update.
+        Some(root) => r.fallback_service(SetResponseHeader::if_not_present(
             ServeDir::new(&root)
                 .append_index_html_on_directories(true)
                 .fallback(ServeFile::new(root.join("index.html"))),
-        ),
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        )),
         None => r.fallback(|| async { (StatusCode::NOT_FOUND, "No web build: run `npm run build` and pass --web dist") }),
     };
     r.layer(middleware::from_fn(remote_only))

@@ -13,6 +13,7 @@ import { session } from '../../session/client';
 import { startAppHosting } from '../../session/appHosting';
 import { registerBuiltInDocs } from '../../session/docs';
 import { browserKey, eraseAll, eraseMine, isMine, useMarks } from '../../session/marks';
+import { drawingLine, liveLines, useLiveLines } from '../../session/markLive';
 import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
 import { autosave } from '../../session/sessionFile';
 import { rankOf, useSessionStore, type LookRequest } from '../../session/store';
@@ -261,21 +262,25 @@ function MarksOverlay({ engine }: { engine: Engine }) {
   const visible = useMarks((s) => s.visible);
   const tool = useMarks((s) => s.tool);
   const count = useMarks((s) => (s.doc.pins?.length ?? 0) + (s.doc.strokes?.length ?? 0));
-  const last = useRef<{ sig: number[] | null; doc: unknown; draft: V3[] | null }>({ sig: null, doc: null, draft: null });
+  // The lines the others are drawing right now (`markLive.ts`).
+  const liveCount = useLiveLines((s) => s.lines.size);
+  const last = useRef<{ sig: number[] | null; doc: unknown; draft: V3[] | null; live: number }>({ sig: null, doc: null, draft: null, live: -1 });
   const draft = useRef<V3[] | null>(null);
   const els = useRef(new Map<string, SVGElement>());
   const [ask, setAsk] = useState<{ x: number; y: number; at: V3 } | null>(null);
   const [text, setText] = useState('');
   const role = useSessionStore((s) => s.role);
   const state = useSessionStore((s) => s.state);
+  const drawing = visible && (count > 0 || tool !== 'off' || liveCount > 0);
 
   useAnimationFrame(() => {
     const root = svg.current;
     if (!root) return;
     const doc = useMarks.getState().doc;
     const sig = cameraSig(engine);
-    if (sameSig(last.current.sig, sig) && last.current.doc === doc && last.current.draft === draft.current) return;
-    last.current = { sig, doc, draft: draft.current };
+    const live = useLiveLines.getState().n;
+    if (sameSig(last.current.sig, sig) && last.current.doc === doc && last.current.draft === draft.current && last.current.live === live) return;
+    last.current = { sig, doc, draft: draft.current, live };
     const css = (c: [number, number, number]) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
     const line = (pts: V3[]) => {
       let d = '';
@@ -322,6 +327,17 @@ function MarksOverlay({ engine }: { engine: Engine }) {
       return p;
     });
     d.setAttribute('d', draft.current ? line(draft.current) : '');
+    // The others' lines while they draw them, until the finished line is in the document.
+    const lines = liveLines((id) => doc.strokes.some((x) => x.id === id));
+    lines.forEach((l, i) => {
+      const p = el(`~live${i}`, () => {
+        const p = document.createElementNS(SVG, 'path');
+        p.setAttribute('class', 'mark-stroke draft live');
+        return p;
+      });
+      p.style.stroke = css(l.color);
+      p.setAttribute('d', line(l.points));
+    });
     // A big room's marks (hundreds): only those on screen are drawn, the nearest MAX_PINS of them, and only the
     // nearest MAX_LABELS carry their text; the rest are the glyph alone. Text is what costs a frame, and a
     // hundred members marking would otherwise cost the host its frame rate.
@@ -361,7 +377,15 @@ function MarksOverlay({ engine }: { engine: Engine }) {
         pool.delete(id);
       }
     }
-  }, visible && (count > 0 || tool !== 'off'));
+  }, drawing);
+  // Nothing left to draw (the last marks erased, here or by someone else) and no tool on: the frame loop stops,
+  // so the picture it left is taken down here - else erased marks stay on the screen of everyone not drawing.
+  useEffect(() => {
+    if (drawing) return;
+    for (const e of els.current.values()) e.remove();
+    els.current.clear();
+    last.current = { sig: null, doc: null, draft: null, live: -1 };
+  }, [drawing]);
 
   const myName = () => useSessionStore.getState().name || '';
   const at = (e: React.PointerEvent) => {
@@ -416,17 +440,29 @@ function MarksOverlay({ engine }: { engine: Engine }) {
             }
             (e.target as HTMLElement).setPointerCapture(e.pointerId);
             draft.current = [w];
+            drawingLine(draft.current, useMarks.getState().color);
           }}
           onPointerMove={(e) => {
             if (!draft.current) return;
-            const p = at(e);
-            const w = pointUnder(engine, p.x, p.y);
-            if (w) draft.current = [...draft.current, w];
+            // Every place the mouse passed since the last event: a busy frame (playing, a big scene) hands
+            // several over at once, and the line keeps them all instead of cutting corners.
+            const moves = e.nativeEvent.getCoalescedEvents?.() ?? [];
+            const r = engine.canvas.getBoundingClientRect();
+            const add: V3[] = [];
+            for (const m of moves.length ? moves : [e.nativeEvent]) {
+              const w = pointUnder(engine, m.clientX - r.left, m.clientY - r.top);
+              if (w) add.push(w);
+            }
+            if (add.length) {
+              draft.current = [...draft.current, ...add];
+              drawingLine(draft.current, useMarks.getState().color);
+            }
           }}
           onPointerUp={() => {
             if (!draft.current) return;
-            useMarks.getState().addStroke(draft.current, myName(), browserKey());
+            const id = useMarks.getState().addStroke(draft.current, myName(), browserKey());
             draft.current = null;
+            drawingLine(null, useMarks.getState().color, id);
           }}
         />
       )}

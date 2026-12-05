@@ -143,6 +143,33 @@ describe('the shared layers', () => {
     expect(a.get().pins).toEqual([]);
   });
 
+  it('marks erased by someone else stay erased for a member who missed it, its own late edit included', () => {
+    const srv = server();
+    const host = viewer({ pins: [] }, (b) => srv.inbox.push({ from: 0, b }));
+    const bob = viewer({ pins: [] }, (b) => srv.inbox.push({ from: 1, b }));
+    host.sync.snapshot({}, true);
+    bob.sync.snapshot({}, false);
+    bob.edit((s) => ({ ...s, pins: [{ id: 'b1', label: 'x' }] }));
+    bob.sync.tick();
+    for (const x of srv.run()) for (const v of [host, bob]) v.sync.remote('marks', x.b.id, x.b.ops);
+    // Bob changes his mark while the host erases all; Bob's connection drops before he hears of it.
+    bob.edit((s) => ({ ...s, pins: s.pins.map((p) => ({ ...p, label: 'y' })) }));
+    bob.sync.tick();
+    host.edit((s) => ({ ...s, pins: [] }));
+    host.sync.tick();
+    const order = srv.inbox.splice(0).reverse();
+    srv.inbox.push(...order);
+    const sent = srv.run();
+    for (const x of sent) host.sync.remote('marks', x.b.id, x.b.ops);
+    // Back by the whole state, his change sent again: the mark stays gone, here and on the server.
+    bob.sync.snapshot({ marks: toDocState(srv.state(), ['pins']) }, false);
+    expect(bob.get().pins).toEqual([]);
+    for (const x of sent) if (x.from === 1) bob.sync.acked(x.b.id);
+    expect(bob.get().pins).toEqual([]);
+    expect(host.get().pins).toEqual([]);
+    expect((srv.state() as Pins).pins).toEqual([]);
+  });
+
   it('cuts big edits into batches that fit a message', () => {
     const ops: DocOp[] = Array.from({ length: 1000 }, (_, i) => ({ op: 'add', coll: 'pins', id: `p${i}`, value: { id: `p${i}`, text: 'x'.repeat(100) } }));
     const { chunks, tooBig } = chunkOps(ops);

@@ -29,7 +29,11 @@
  *   node tools/smoke-session-cross.mjs [--case A|B|AB] [--only roles,sync,...] [--shots DIR]
  *        [--exe 3dheat-app.exe] [--serve 3dheat.exe] [--demo DIR] [--out DIR] [--headed]
  *        [--lock FILE] [--mem-limit MB] [--mem-total MB] [--mem-trace] [--swiftshader]
- *        [--crowd N] [--no-app]
+ *        [--crowd N] [--no-app] [--impair DELAY,JITTER,LOSS]
+ *
+ * `--impair 120,40,0.03`: every browser member reaches the session through `tools/net-impair.mjs`
+ * (one-way delay and jitter in ms, the share of packets lost and sent again), as a member far
+ * away over the internet does; the host stays on this PC. The proxies' figures print at the end.
  *
  * `--no-app`: case B with a second browser in the app's place - no window opens, for a PC
  * where someone is playing. The app's own pictures are not read back (its native viewport is
@@ -60,6 +64,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { impair } from './net-impair.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -254,7 +259,29 @@ async function mem(step) {
 // ---------------------------------------------------------------- the browsers
 
 const chromes = [];
-async function browserMember(label, url) {
+const IMPAIR = arg('impair', '');
+/** Proxies by the address they stand in front of (`--impair`). */
+const proxies = new Map();
+/** A member's address through an impairing proxy (`--impair`): same host, the proxy's port. */
+async function viaNet(url) {
+  if (!IMPAIR) return url;
+  const [delay = 80, jitter = 40, loss = 0.02] = IMPAIR.split(',').map(Number);
+  const u = new URL(url);
+  const key = `${u.hostname}:${u.port || 443}`;
+  if (!proxies.has(key)) {
+    proxies.set(key, impair({ target: key, host: u.hostname, delay, jitter, loss, seed: proxies.size + 1 }));
+    started.push(async () => {
+      const p = await proxies.get(key);
+      console.log(`impaired ${key} (${IMPAIR}): ${JSON.stringify(p.stats)}`);
+      await p.close();
+    });
+  }
+  u.port = String((await proxies.get(key)).port);
+  return u.toString();
+}
+
+async function browserMember(label, url, direct = false) {
+  if (!direct) url = await viaNet(url);
   // Each member its own browser (its own profile and GPU process): two pages drawing in one
   // headless browser on SwiftShader grow its GPU process by ~100 MB a second, which a hardware
   // GPU's does not (tools/smoke-session-cross.mjs found it; one page per browser stays flat).
@@ -689,21 +716,59 @@ async function playbackChecks({ host, a, b, all }) {
 }
 
 const pins = (v) => S(v, () => window.__heat3dSession.marks.getState().doc.pins.map((p) => p.text).sort().join(','));
+const strokeIds = (v) => S(v, () => window.__heat3dSession.marks.getState().doc.strokes.map((x) => x.id).sort().join(','));
+/** What a member's screen shows of the marks (not its store: a picture left standing is what people see). */
+const drawnMarks = (v) => S(v, () => ({ strokes: document.querySelectorAll('svg.session-marks .mark-stroke:not(.draft)').length, pins: document.querySelectorAll('svg.session-marks .mark-pin').length }));
+const allDrawn = (views) => Promise.all(views.map(drawnMarks));
+/** Waits until every view's screen passes `ok` (the frame after the change). */
+async function screensUntil(views, ok, ms = 8000) {
+  const end = Date.now() + ms;
+  let d;
+  do {
+    d = await allDrawn(views);
+    if (d.every(ok)) return [true, d];
+    await sleep(300);
+  } while (Date.now() < end);
+  return [false, d];
+}
 async function markChecks({ host, a, b, all }) {
+  // As people use it: the others are not drawing (their mark tool is off) while someone erases.
+  for (const v of all) await S(v, () => window.__heat3dSession.marks.getState().setTool('off'));
   for (const v of all) for (const k of [1, 2]) await S(v, (txt) => window.__heat3dSession.marks.getState().addPin({ x: Math.random() * 50, y: 0, z: 2 }, txt, txt, window.__heat3dSession.browserKey()), `${v.label}-${k}`);
+  for (const v of all) await S(v, (txt) => window.__heat3dSession.marks.getState().addStroke([{ x: 0, y: 1, z: 0 }, { x: 10, y: 1, z: 5 }, { x: 20, y: 1, z: 0 }], txt, window.__heat3dSession.browserKey()), `${v.label}-line`);
   const want = all.flatMap((v) => [`${v.label}-1`, `${v.label}-2`]).sort().join(',');
   await same(all, "everyone's marks", pins);
+  await same(all, "everyone's drawings", strokeIds);
   check("everyone sees everyone's marks", (await pins(host)) === want, await pins(host));
+  let [ok, d] = await screensUntil(all, (x) => x.strokes === all.length);
+  check("everyone's screen shows everyone's drawings", ok, JSON.stringify(d));
   await openPanel(a);
   await clickText(a, 'Erase mine');
   const left = all.filter((v) => v !== a).flatMap((v) => [`${v.label}-1`, `${v.label}-2`]).sort().join(',');
   await sleep(1500);
   check(`"Erase mine" from ${a.label} reaches everyone`, (await Promise.all(all.map(pins))).every((x) => x === left), (await Promise.all(all.map(pins))).join(' | '));
+  [ok, d] = await screensUntil(all, (x) => x.strokes === all.length - 1);
+  check(`"Erase mine" from ${a.label}: its drawing is gone from every screen, the others' stay`, ok, JSON.stringify(d));
   await openPanel(host);
   await clickText(host, 'Erase all');
   await host.page.getByRole('button', { name: 'Erase all' }).last().click().catch(() => undefined);
   await sleep(1500);
   check(`"Erase all" from ${host.label} clears everyone's, for everyone`, (await Promise.all(all.map(pins))).every((x) => x === ''));
+  [ok, d] = await screensUntil(all, (x) => x.strokes === 0 && x.pins === 0);
+  check(`"Erase all" from ${host.label}: no mark left on anyone's screen`, ok, JSON.stringify(d));
+  // A member's connection drops and comes back: by the server's log (resume), then by its whole state
+  // (a snapshot: the member's own count of what it has seen gone) - nothing erased comes back.
+  for (const fresh of [false, true]) {
+    const me = b.me;
+    await S(b, (fresh) => {
+      if (fresh) window.__heat3dSession.store.getState().patch({ seq: 0 });
+      window.__heat3dSession.client.ws.close();
+    }, fresh);
+    const back = await until(b, (me) => window.__heat3dSession.store.getState().state === 'joined' && window.__heat3dSession.store.getState().me === me, me, 30_000);
+    await sleep(2500);
+    [ok, d] = await screensUntil(all, (x) => x.strokes === 0 && x.pins === 0, 3000);
+    check(`${b.label} back after a drop (${fresh ? 'whole state' : 'from the log'}): erased marks stay gone everywhere`, back && ok && (await Promise.all(all.map(pins))).every((x) => x === '') && (await Promise.all(all.map(strokeIds))).every((x) => x === ''), JSON.stringify([back, d]));
+  }
   await sleep(3000);
   check('erased marks do not come back', (await Promise.all(all.map(pins))).every((x) => x === ''));
   // A drawing (a line in the world) both ways.
@@ -711,6 +776,78 @@ async function markChecks({ host, a, b, all }) {
   const strokes = (v) => S(v, () => window.__heat3dSession.marks.getState().doc.strokes?.length ?? -1);
   await same(all, `a drawing from ${a.label}`, strokes);
   for (const v of all) await closePanel(v);
+  await drawWhilePlaying({ host, a, all });
+}
+
+/** One line drawn by hand with the Draw tool while the session plays: whole, the same for everyone, where it was drawn. */
+async function drawWhilePlaying({ host, a, all }) {
+  await S(host, () => window.__heat3dSession.marks.getState().removeWhere(() => true));
+  await same(all, 'marks cleared before drawing while playing', strokeIds);
+  // The members take the host's changes without asking (the panel's default asks; the sync section answers it).
+  for (const v of all) if (v !== host) await syncOn(v, { on: true, askHost: false });
+  await engineDo(host, (e) => e.frameDataset?.(true));
+  await setSlice(host, 'mode', 'heat-simple');
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'play' });
+  await sleep(1000);
+  await seek(host, 2);
+  await setSlice(host, 'play', { playing: true, speed: 4, reverse: false, n: 1 });
+  const p0 = await playTime(a);
+  check(`playing reaches ${a.label}`, await until(a, (p0) => window.__heat3dSession.client.slices().find((s) => s.key === 'play').clock.time() > p0 + 0.5, p0, 10_000), JSON.stringify(await slice(a, 'play')));
+  await openPanel(a);
+  await clickText(a, 'Draw', { exact: true });
+  await closePanel(a);
+  const box = await S(a, () => {
+    const r = window.__heat3dSession.client.engine.canvas.getBoundingClientRect();
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  });
+  // A loop by hand around the middle of the view, a move every 30 ms (as a mouse sends them).
+  const at = (i) => ({ x: box.x + box.width * (0.5 + 0.12 * Math.cos(i / 8)), y: box.y + box.height * (0.55 + 0.1 * Math.sin(i / 8)) });
+  const t0 = await playTime(a);
+  // Meanwhile the host turns its camera slowly, and the member's follows it (sync's default).
+  let turning = true;
+  const turn = (async () => {
+    for (let k = 0; turning; k++) {
+      await engineDo(host, (e, k) => {
+        const p = e.cameraPose();
+        const yaw = 0.004;
+        const f = p.forward;
+        e.setCameraPose(p.position, { x: f.x * Math.cos(yaw) - f.z * Math.sin(yaw), y: f.y, z: f.x * Math.sin(yaw) + f.z * Math.cos(yaw) });
+      }, k);
+      await sleep(40);
+    }
+  })();
+  await a.page.mouse.move(at(0).x, at(0).y);
+  await a.page.mouse.down();
+  const N = 50;
+  for (let i = 1; i <= N; i++) {
+    await a.page.mouse.move(at(i).x, at(i).y);
+    await sleep(30);
+  }
+  turning = false;
+  await turn;
+  // Still drawing: the others watch the line grow (before it is let go).
+  const others = all.filter((v) => v !== a);
+  const growing = await Promise.all(others.map((v) => until(v, () => [...document.querySelectorAll('svg.session-marks .mark-stroke.live')].some((p) => (p.getAttribute('d') ?? '').length > 20), null, 6000)));
+  check(`the others watch ${a.label}'s line grow while it is drawn`, growing.every(Boolean), JSON.stringify(growing));
+  await a.page.mouse.up();
+  const t1 = await playTime(a);
+  check(`playback ran on while ${a.label} drew`, t1 - t0 > 1, `${t0} -> ${t1}`);
+  const line = (v) => S(v, () => window.__heat3dSession.marks.getState().doc.strokes.map((s) => ({ id: s.id, n: s.points.length, p: s.points })));
+  await same(all, `a line drawn by hand while playing, from ${a.label}`, line);
+  const got = await line(a);
+  const pts = got[0]?.p ?? [];
+  const gaps = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y, q.z - pts[i].z)).sort((x, y) => x - y);
+  const med = gaps[Math.floor(gaps.length / 2)] ?? 0;
+  check(`the line drawn while playing is whole (one line, every move in it)`, got.length === 1 && pts.length >= N * 0.8, JSON.stringify(got.map((x) => x.n)));
+  check('the line drawn while playing has no jumps', gaps.length > 2 && med > 0 && gaps[gaps.length - 1] < med * 6, JSON.stringify({ med, max: gaps[gaps.length - 1] }));
+  const [ok, d] = await screensUntil(all, (x) => x.strokes === 1);
+  check('everyone sees the line drawn while playing', ok, JSON.stringify(d));
+  await shot(a, 'drawn-while-playing');
+  await S(a, () => window.__heat3dSession.marks.getState().setTool('off'));
+  await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
+  await setSlice(host, 'timeline', { ...(await slice(host, 'timeline')), mode: 'all' });
+  await S(host, () => window.__heat3dSession.marks.getState().removeWhere(() => true));
+  await sleep(1000);
 }
 
 async function pointerChecks({ host, a, all }) {
@@ -1465,7 +1602,7 @@ async function crowdChecks({ host, all }, _first, n) {
     const page = await ctx.newPage();
     const v = { label: `c${i + 1}`, page, ctx, name: `Crowd${i + 1}` };
     watch(v);
-    await page.goto(link, { waitUntil: 'commit', timeout: 120_000 });
+    await page.goto(await viaNet(link), { waitUntil: 'commit', timeout: 120_000 });
     await page.waitForFunction(() => !!window.__heat3dSession?.client?.engine, null, { timeout: 300_000 });
     await page.fill('.session-join input[autocomplete="nickname"]', v.name).catch(() => {});
     await page.locator('.session-join button[type="submit"]').click();
@@ -1831,7 +1968,7 @@ async function caseB() {
   const lan = srvLog.match(/Join: (https:\/\/\d+\.\d+\.\d+\.\d+:\d+)\/#join/)?.[1] ?? `https://127.0.0.1:${port}`;
   check('3dheat serve runs (TLS, password)', !!fp, srvLog.slice(-400));
   // The host: a browser on the server's own page, "Host this session".
-  const host = await browserMember('hostB', `https://127.0.0.1:${port}/`);
+  const host = await browserMember('hostB', `https://127.0.0.1:${port}/`, true);
   host.name = 'Hanna';
   await openPanel(host);
   await host.page.fill('.session-join input[autocomplete="nickname"]', 'Hanna');
