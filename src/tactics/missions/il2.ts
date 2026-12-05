@@ -394,7 +394,7 @@ export function il2Route(byIndex: Map<number, Il2Block>, entities: Set<number>):
 }
 
 /** A command an IL-2 group is given, as the board's task. */
-function commandTask(b: Il2Block, entityOfGroup: Map<number, string>): MissionTask | null {
+function commandTask(b: Il2Block, entityOfGroup: Map<number, string>, inAir = true): MissionTask | null {
   // One the board wrote holds its task; its helpers (timers, force-completes) hold none.
   if (il2IsOwn(b)) return il2OwnTask(b);
   const at = il2At(b);
@@ -403,7 +403,9 @@ function commandTask(b: Il2Block, entityOfGroup: Map<number, string>): MissionTa
       const r = il2Num(b, 'AttackArea', 500);
       const air = il2Num(b, 'AttackAir') > 0;
       const ground = il2Num(b, 'AttackGround') > 0 || il2Num(b, 'AttackGTargets') > 0;
-      return { name: 'AttackArea', kind: ground ? 'cas' : air ? 'sweep' : 'attack', points: [at, { x: at.x + r, y: at.y, z: at.z }], altitude: at.y, ...(il2Num(b, 'Time') > 0 ? { duration: il2Num(b, 'Time') } : {}) };
+      // Aircraft: close air support or a sweep; ground units and ships: an attack there, or (on aircraft) a defence of the area.
+      const kind = inAir ? (ground ? 'cas' : air ? 'sweep' : 'attack') : !ground && air ? 'defend' : 'attack';
+      return { name: 'AttackArea', kind, points: [at, { x: at.x + r, y: at.y, z: at.z }], altitude: at.y, ...(il2Num(b, 'Time') > 0 ? { duration: il2Num(b, 'Time') } : {}) };
     }
     case 'MCU_CMD_AttackTarget': {
       const target = il2List(b, 'Targets').map((t) => entityOfGroup.get(t)).find(Boolean);
@@ -482,6 +484,7 @@ export function readIl2Mission(text: string, file: string): MissionState {
         ...(il2Num(u.block, 'CoopStart') > 0 || /player/i.test(il2Str(u.block, 'Name')) ? { player: true } : {}),
       };
     });
+    const inAir = units[0]?.category === 'air' || units[0]?.category === 'heli';
     const country = il2Num(lead.block, 'Country');
     const entities = new Set(g.units.map((u) => u.entity).filter(Boolean));
     // Commands for the group, where the links put them.
@@ -509,7 +512,7 @@ export function readIl2Mission(text: string, file: string): MissionState {
       for (const c of reach(byIndex, w, (_, j) => cmds.has(j))) {
         if (placed.has(c)) continue;
         placed.add(c);
-        const t = commandTask(cmds.get(c)!, groupOfEntity);
+        const t = commandTask(cmds.get(c)!, groupOfEntity, inAir);
         if (t) tasks.push(t);
       }
       const speed = il2Num(w, 'Speed') / 3.6;
@@ -517,7 +520,7 @@ export function readIl2Mission(text: string, file: string): MissionState {
     }
     for (const [i, c] of cmds) {
       if (placed.has(i)) continue;
-      const t = commandTask(c, groupOfEntity);
+      const t = commandTask(c, groupOfEntity, inAir);
       if (t) startTasks.push(t);
     }
     if (startTasks.length) route[0].tasks = startTasks;
