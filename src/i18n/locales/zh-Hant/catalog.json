@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "主持人使用了你沒有的遊戲模型。同意下載後就能看到一樣的畫面。",
   "catalog.models.hostLoading": "正在取得主持人的模型：{done} / {all}",
   "catalog.models.hostPicks": "本次工作階段由主持人選擇單位模型。",
+  "catalog.models.detail": "模型細節",
+  "catalog.models.detailAuto": "自動",
+  "catalog.models.detailAutoTitle": "看得見的地方用完整細節，畫面會卡頓時稍微降低。",
+  "catalog.models.detailHigh": "高",
+  "catalog.models.detailHighTitle": "精細模型，但不用最精細的一級：在較慢的顯示卡上更流暢。",
+  "catalog.models.detailHighest": "最高",
+  "catalog.models.detailHighestTitle": "單位在螢幕上夠大時一律用最精細的一級，即使畫面卡頓。",
   "catalog.models.note": "{status} 在 {where} 中變更。",
   "catalog.models.other": "{game} 模型",
   "catalog.models.otherHint": "{game} 也有的載具使用 {game} 的模型。其餘的保持原樣。"

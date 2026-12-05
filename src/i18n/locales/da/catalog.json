@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Værten bruger spilmodeller, som du ikke har. Sig ja til downloaden for at se det samme.",
   "catalog.models.hostLoading": "Henter værtens spilmodeller: {done} af {all}",
   "catalog.models.hostPicks": "I denne session vælger værten enhedsmodellerne.",
+  "catalog.models.detail": "Modeldetaljer",
+  "catalog.models.detailAuto": "Automatisk",
+  "catalog.models.detailAutoTitle": "Fuld detalje, hvor man kan se den, lidt mindre mens billedet ville hakke.",
+  "catalog.models.detailHigh": "Høj",
+  "catalog.models.detailHighTitle": "Detaljerede modeller, aldrig det allerfineste niveau: mere flydende på langsomme grafikkort.",
+  "catalog.models.detailHighest": "Højeste",
+  "catalog.models.detailHighestTitle": "Det fineste niveau overalt, hvor en enhed er stor nok på skærmen, også hvis billedet hakker.",
   "catalog.models.note": "{status} Skift det under {where}.",
   "catalog.models.other": "{game}-modeller",
   "catalog.models.otherHint": "Køretøjer, som {game} også har, ligner {game}s modeller. Resten ser ud som de plejer."

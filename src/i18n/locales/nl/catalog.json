@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "De host gebruikt spelmodellen die jij niet hebt. Zeg ja tegen de download om hetzelfde te zien.",
   "catalog.models.hostLoading": "Spelmodellen van de host ophalen: {done} van {all}",
   "catalog.models.hostPicks": "In deze sessie kiest de host de eenheidsmodellen.",
+  "catalog.models.detail": "Modeldetail",
+  "catalog.models.detailAuto": "Automatisch",
+  "catalog.models.detailAutoTitle": "Volledig detail waar je het ziet, iets minder zolang het beeld zou haperen.",
+  "catalog.models.detailHigh": "Hoog",
+  "catalog.models.detailHighTitle": "Gedetailleerde modellen, nooit het allerfijnste niveau: vloeiender op tragere videokaarten.",
+  "catalog.models.detailHighest": "Hoogst",
+  "catalog.models.detailHighestTitle": "Het fijnste niveau overal waar een eenheid groot genoeg in beeld is, ook als het beeld hapert.",
   "catalog.models.note": "{status} Wijzigen onder {where}.",
   "catalog.models.other": "Modellen van {game}",
   "catalog.models.otherHint": "Voertuigen die {game} ook heeft, zien eruit als de modellen van {game}. De rest ziet eruit zoals altijd."

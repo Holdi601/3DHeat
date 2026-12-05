@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "O anfitrião usa modelos do jogo que não tens. Aceita a transferência para ver o mesmo.",
   "catalog.models.hostLoading": "A obter os modelos do anfitrião: {done} de {all}",
   "catalog.models.hostPicks": "Nesta sessão é o anfitrião que escolhe os modelos das unidades.",
+  "catalog.models.detail": "Detalhe dos modelos",
+  "catalog.models.detailAuto": "Automático",
+  "catalog.models.detailAutoTitle": "Detalhe total onde se vê, um pouco menos quando a imagem engasgaria.",
+  "catalog.models.detailHigh": "Alto",
+  "catalog.models.detailHighTitle": "Modelos detalhados, nunca o nível mais fino: mais fluido em placas gráficas lentas.",
+  "catalog.models.detailHighest": "Máximo",
+  "catalog.models.detailHighestTitle": "O nível mais fino sempre que uma unidade é grande o suficiente no ecrã, mesmo que a imagem engasgue.",
   "catalog.models.note": "{status} Muda isto em {where}.",
   "catalog.models.other": "Modelos de {game}",
   "catalog.models.otherHint": "Os veículos que {game} também tem parecem os modelos de {game}. Os restantes ficam com o aspeto de sempre."

@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Verten bruker spillmodeller du ikke har. Si ja til nedlastingen for å se det samme.",
   "catalog.models.hostLoading": "Henter vertens spillmodeller: {done} av {all}",
   "catalog.models.hostPicks": "I denne økten velger verten enhetsmodellene.",
+  "catalog.models.detail": "Modelldetaljer",
+  "catalog.models.detailAuto": "Automatisk",
+  "catalog.models.detailAutoTitle": "Full detalj der den synes, litt mindre mens bildet ville hakke.",
+  "catalog.models.detailHigh": "Høy",
+  "catalog.models.detailHighTitle": "Detaljerte modeller, aldri det aller fineste nivået: jevnere på tregere skjermkort.",
+  "catalog.models.detailHighest": "Høyest",
+  "catalog.models.detailHighestTitle": "Det fineste nivået overalt der en enhet er stor nok på skjermen, også om bildet hakker.",
   "catalog.models.note": "{status} Endre under {where}.",
   "catalog.models.other": "{game}-modeller",
   "catalog.models.otherHint": "Kjøretøy som {game} også har, ser ut som {game} sine modeller. Resten ser ut som vanlig."

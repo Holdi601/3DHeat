@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Хост использует модели из игры, которых у тебя нет. Согласись на загрузку, чтобы видеть то же самое.",
   "catalog.models.hostLoading": "Загружаю модели хоста: {done} из {all}",
   "catalog.models.hostPicks": "В этой сессии модели юнитов выбирает хост.",
+  "catalog.models.detail": "Детализация моделей",
+  "catalog.models.detailAuto": "Автоматически",
+  "catalog.models.detailAutoTitle": "Полная детализация там, где её видно, чуть меньше, пока картинка подтормаживала бы.",
+  "catalog.models.detailHigh": "Высокая",
+  "catalog.models.detailHighTitle": "Подробные модели, никогда не самый тонкий уровень: плавнее на медленных видеокартах.",
+  "catalog.models.detailHighest": "Наивысшая",
+  "catalog.models.detailHighestTitle": "Самый тонкий уровень везде, где юнит достаточно крупный на экране, даже если картинка тормозит.",
   "catalog.models.note": "{status} Изменить: {where}.",
   "catalog.models.other": "Модели {game}",
   "catalog.models.otherHint": "Техника, которая есть и в {game}, выглядит как модели {game}. Остальное выглядит как обычно."

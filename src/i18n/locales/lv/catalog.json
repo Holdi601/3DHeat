@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Saimnieks izmanto spēles modeļus, kuru tev nav. Piekrīti lejupielādei, lai redzētu to pašu.",
   "catalog.models.hostLoading": "Iegūst saimnieka modeļus: {done} no {all}",
   "catalog.models.hostPicks": "Šajā sesijā vienību modeļus izvēlas saimnieks.",
+  "catalog.models.detail": "Modeļu detalizācija",
+  "catalog.models.detailAuto": "Automātiski",
+  "catalog.models.detailAutoTitle": "Pilna detalizācija, kur to var redzēt, mazliet mazāk, kamēr attēls raustītos.",
+  "catalog.models.detailHigh": "Augsta",
+  "catalog.models.detailHighTitle": "Detalizēti modeļi, nekad pats smalkākais līmenis: plūstošāk uz lēnākām videokartēm.",
+  "catalog.models.detailHighest": "Augstākā",
+  "catalog.models.detailHighestTitle": "Smalkākais līmenis visur, kur vienība ekrānā ir pietiekami liela, pat ja attēls raustās.",
   "catalog.models.note": "{status} Maini sadaļā {where}.",
   "catalog.models.other": "{game} modeļi",
   "catalog.models.otherHint": "Transportlīdzekļi, kas ir arī {game}, izskatās kā {game} modeļi. Pārējie izskatās kā parasti."

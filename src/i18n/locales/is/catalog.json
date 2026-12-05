@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Gestgjafinn notar leikjalíkön sem þú átt ekki. Segðu já við niðurhalinu til að sjá það sama.",
   "catalog.models.hostLoading": "Sæki leikjalíkön gestgjafans: {done} af {all}",
   "catalog.models.hostPicks": "Í þessari lotu velur gestgjafinn líkön eininganna.",
+  "catalog.models.detail": "Smáatriði líkana",
+  "catalog.models.detailAuto": "Sjálfvirkt",
+  "catalog.models.detailAutoTitle": "Full smáatriði þar sem þau sjást, aðeins minna meðan myndin myndi hökta.",
+  "catalog.models.detailHigh": "Mikil",
+  "catalog.models.detailHighTitle": "Nákvæm líkön, aldrei allra fínasta stigið: mýkra á hægari skjákortum.",
+  "catalog.models.detailHighest": "Mest",
+  "catalog.models.detailHighestTitle": "Fínasta stigið alls staðar þar sem eining er nógu stór á skjánum, jafnvel þótt myndin hökti.",
   "catalog.models.note": "{status} Breyttu því undir {where}.",
   "catalog.models.other": "{game}-líkön",
   "catalog.models.otherHint": "Farartæki sem {game} hefur líka líta út eins og líkön {game}. Hin líta út eins og venjulega."

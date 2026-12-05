@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Värden använder spelmodeller som du inte har. Säg ja till nedladdningen för att se samma sak.",
   "catalog.models.hostLoading": "Hämtar värdens spelmodeller: {done} av {all}",
   "catalog.models.hostPicks": "I den här sessionen väljer värden enhetsmodellerna.",
+  "catalog.models.detail": "Modelldetalj",
+  "catalog.models.detailAuto": "Automatisk",
+  "catalog.models.detailAutoTitle": "Full detalj där den syns, lite mindre medan bilden skulle hacka.",
+  "catalog.models.detailHigh": "Hög",
+  "catalog.models.detailHighTitle": "Detaljerade modeller, aldrig den allra finaste nivån: jämnare på långsammare grafikkort.",
+  "catalog.models.detailHighest": "Högsta",
+  "catalog.models.detailHighestTitle": "Den finaste nivån överallt där en enhet är stor nog på skärmen, även om bilden hackar.",
   "catalog.models.note": "{status} Ändra under {where}.",
   "catalog.models.other": "{game}-modeller",
   "catalog.models.otherHint": "Fordon som {game} också har ser ut som {game}s modeller. Resten ser ut som vanligt."

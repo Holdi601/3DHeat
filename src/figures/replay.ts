@@ -22,7 +22,7 @@ import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigurePending, packGameOf } from './figurepack';
-import { buildAt, detailLevel, FINE_FROM_PX } from './detail';
+import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
@@ -173,6 +173,8 @@ export class FigureReplay {
   private readonly kinds = new Map<string, string | null>();
   /** Per person, where they were drawn last and which way they went: the heading when the data has none. */
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
+  /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
+  private readonly detailHeld = new Map<number, number>();
   private readonly templates = new TemplateCache();
   /** Per person, how many times true size it was drawn last frame. */
   readonly drawnScale = new Map<number, number>();
@@ -608,13 +610,17 @@ export class FigureReplay {
       }
       // Its build by its length on screen (`detail.ts`): a game model's full detail at usual distances, the far build only when tiny.
       const onScreen = o.pixelSize ? (longest(t) * scale) / Math.max(1e-9, o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2])) : Infinity;
+      // Held per unit (`detailLevelHeld`): a unit at a threshold does not flick between builds.
+      const who = row >= 0 && d.personId ? d.personId[row] : -1 - i;
+      const had = this.detailHeld.get(who);
+      const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3);
       // The far build only of a game model, whose builds all come made from the pack worker: a built figure's far build
       // is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
-      const lv = detailLevel(onScreen);
       const level = lv === 2 && !kind!.includes('@model:') ? 1 : lv;
+      const fine = !this.cpuPlace && level === 0 && !!t.fine && fineHeld(onScreen, had !== undefined && (had & 4) !== 0, o.finePx ?? FINE_FROM_PX);
+      this.detailHeld.set(who, lv | (fine ? 4 : 0));
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.
-      const fineBy = (o.finePx ?? FINE_FROM_PX) / FINE_FROM_PX;
-      const drawn = buildAt(t, level, this.cpuPlace ? 0 : onScreen / fineBy);
+      const drawn = buildAt(t, level, fine ? Infinity : 0);
       if (look && (look.glyph > 0 || look.dart)) {
         const moving = dom !== Domain.Person && dom !== Domain.Static && dom !== Domain.Unknown;
         const w = (word | (moving && !dead ? WORD_MOVING : 0) | deadBit) >>> 0;
@@ -635,7 +641,7 @@ export class FigureReplay {
         const rf = relativeFrame(fr, o.origin);
         this.batches.add(meshOf(drawn), rf, scale, team, alpha * pose.blend, 0, roll);
         const was = pose.prev ? this.template(pose.prev) : null;
-        if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, onScreen / fineBy)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
+        if (was && pose.blend < 1) this.batches.add(meshOf(buildAt(was, level, fine ? Infinity : 0)), rf, scale, team, alpha * (1 - pose.blend), 0, roll);
       } else if (aim && o.time !== undefined && hasJoints(drawn)) {
         // Its turret turned and its gun raised as the data has them now.
         aim.at(row, o.time, aimNow);

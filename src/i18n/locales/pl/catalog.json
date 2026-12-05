@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Gospodarz używa modeli z gry, których nie masz. Zgódź się na pobranie, aby widzieć to samo.",
   "catalog.models.hostLoading": "Pobieranie modeli gospodarza: {done} z {all}",
   "catalog.models.hostPicks": "W tej sesji modele jednostek wybiera gospodarz.",
+  "catalog.models.detail": "Szczegółowość modeli",
+  "catalog.models.detailAuto": "Automatyczna",
+  "catalog.models.detailAutoTitle": "Pełne szczegóły tam, gdzie je widać, trochę mniej, gdy obraz by się zacinał.",
+  "catalog.models.detailHigh": "Wysoka",
+  "catalog.models.detailHighTitle": "Szczegółowe modele, nigdy najdrobniejszy poziom: płynniej na wolniejszych kartach graficznych.",
+  "catalog.models.detailHighest": "Najwyższa",
+  "catalog.models.detailHighestTitle": "Najdrobniejszy poziom wszędzie, gdzie jednostka jest dość duża na ekranie, nawet jeśli obraz się zacina.",
   "catalog.models.note": "{status} Zmienisz to w {where}.",
   "catalog.models.other": "Modele {game}",
   "catalog.models.otherHint": "Pojazdy, które ma też {game}, wyglądają jak modele {game}. Reszta wygląda jak zwykle."

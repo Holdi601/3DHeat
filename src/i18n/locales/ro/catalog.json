@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Gazda folosește modele din joc pe care nu le ai. Acceptă descărcarea ca să vezi la fel.",
   "catalog.models.hostLoading": "Se preiau modelele gazdei: {done} din {all}",
   "catalog.models.hostPicks": "În această sesiune gazda alege modelele unităților.",
+  "catalog.models.detail": "Detaliul modelelor",
+  "catalog.models.detailAuto": "Automat",
+  "catalog.models.detailAutoTitle": "Detaliu complet unde se vede, puțin mai puțin cât imaginea ar sacada.",
+  "catalog.models.detailHigh": "Ridicat",
+  "catalog.models.detailHighTitle": "Modele detaliate, niciodată nivelul cel mai fin: mai fluid pe plăci video mai lente.",
+  "catalog.models.detailHighest": "Maxim",
+  "catalog.models.detailHighestTitle": "Nivelul cel mai fin oriunde o unitate e destul de mare pe ecran, chiar dacă imaginea sacadează.",
   "catalog.models.note": "{status} Schimbă la {where}.",
   "catalog.models.other": "Modele {game}",
   "catalog.models.otherHint": "Vehiculele pe care le are și {game} arată ca modelele din {game}. Restul arată ca de obicei."

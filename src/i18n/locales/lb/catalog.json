@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "De Host benotzt Spillmodeller, déi s du net hues. So Jo zum Download, da gesäis du datselwecht.",
   "catalog.models.hostLoading": "Spillmodeller vum Host ginn ofgeruff: {done} vun {all}",
   "catalog.models.hostPicks": "An dëser Sessioun wielt de Host d’Eenheetemodeller.",
+  "catalog.models.detail": "Modelldetailer",
+  "catalog.models.detailAuto": "Automatesch",
+  "catalog.models.detailAutoTitle": "Voll Detailer, wou een se gesäit, e bësse manner, soulaang d’Bild géif ruckelen.",
+  "catalog.models.detailHigh": "Héich",
+  "catalog.models.detailHighTitle": "Detailléiert Modeller, ni déi allerfeinste Stuf: méi flësseg op méi luese Grafikkaarten.",
+  "catalog.models.detailHighest": "Héchst",
+  "catalog.models.detailHighestTitle": "Déi feinste Stuf iwwerall, wou eng Eenheet grouss genuch am Bild ass, och wann d’Bild ruckelt.",
   "catalog.models.note": "{status} Änneren ënner {where}.",
   "catalog.models.other": "{game}-Modeller",
   "catalog.models.otherHint": "Gefierer, déi {game} och huet, gesi wéi d’Modeller vu {game} aus. De Rescht gesäit aus wéi soss."

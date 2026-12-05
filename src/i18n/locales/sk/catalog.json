@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Hostiteľ používa modely z hry, ktoré nemáš. Potvrď stiahnutie a uvidíš to isté.",
   "catalog.models.hostLoading": "Sťahujem modely hostiteľa: {done} z {all}",
   "catalog.models.hostPicks": "V tejto relácii vyberá modely jednotiek hostiteľ.",
+  "catalog.models.detail": "Detail modelov",
+  "catalog.models.detailAuto": "Automaticky",
+  "catalog.models.detailAutoTitle": "Plné detaily tam, kde je ich vidieť, trochu menej, keď by sa obraz trhal.",
+  "catalog.models.detailHigh": "Vysoký",
+  "catalog.models.detailHighTitle": "Podrobné modely, nikdy najjemnejšia úroveň: plynulejšie na pomalších grafických kartách.",
+  "catalog.models.detailHighest": "Najvyšší",
+  "catalog.models.detailHighestTitle": "Najjemnejšia úroveň všade, kde je jednotka na obrazovke dosť veľká, aj keď sa obraz trhá.",
   "catalog.models.note": "{status} Zmeníš to v {where}.",
   "catalog.models.other": "Modely {game}",
   "catalog.models.otherHint": "Vozidlá, ktoré má aj {game}, vyzerajú ako modely {game}. Ostatné vyzerajú ako zvyčajne."

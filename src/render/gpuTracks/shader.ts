@@ -398,9 +398,14 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;
     var mesh = meshes & 0xffffu;
-    if (drawnLen < u.lod.z) { mesh = meshes >> 16u; }
-    if (drawnLen < u.lod.z / ${f(FAR_RATIO)}) { mesh = tracks[b + 6u] & 0xffffu; }
-    let slot = atomicAdd(&counts[mesh], 1u);
+    let coarseMesh = meshes >> 16u;
+    let farMesh = tracks[b + 6u] & 0xffffu;
+    if (drawnLen < u.lod.z) { mesh = coarseMesh; }
+    if (drawnLen < u.lod.z / ${f(FAR_RATIO)}) { mesh = farMesh; }
+    var slot = atomicAdd(&counts[mesh], 1u);
+    // Its build's run full (the triangle budget's share of a heavy model): the next coarser build, not a dart.
+    if (slot >= runs[mesh].y && mesh != coarseMesh) { mesh = coarseMesh; slot = atomicAdd(&counts[mesh], 1u); }
+    if (slot >= runs[mesh].y && mesh != farMesh) { mesh = farMesh; slot = atomicAdd(&counts[mesh], 1u); }
     if (slot < runs[mesh].y) {
       let o = (runs[mesh].x + slot) * 4u;
       // The turret and gun, where the store has them after the tracks: between keys the short way round.

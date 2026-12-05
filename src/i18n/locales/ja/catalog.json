@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "ホストはあなたが持っていないゲームのモデルを使っています。ダウンロードに「はい」と答えると同じ表示になります。",
   "catalog.models.hostLoading": "ホストのモデルを取得中: {done} / {all}",
   "catalog.models.hostPicks": "このセッションではホストがユニットのモデルを選びます。",
+  "catalog.models.detail": "モデルの詳細度",
+  "catalog.models.detailAuto": "自動",
+  "catalog.models.detailAutoTitle": "見える所ではフル詳細、画面がカクつきそうな間は少し下げます。",
+  "catalog.models.detailHigh": "高",
+  "catalog.models.detailHighTitle": "詳細なモデル、ただし最も細かいレベルは使いません: 遅いグラフィックカードでも滑らか。",
+  "catalog.models.detailHighest": "最高",
+  "catalog.models.detailHighestTitle": "ユニットが画面で十分大きい所では常に最も細かいレベル。カクついても使います。",
   "catalog.models.note": "{status} 変更は {where} で。",
   "catalog.models.other": "{game} のモデル",
   "catalog.models.otherHint": "{game} にもある車両は {game} のモデルで表示されます。それ以外はいつもどおりです。"

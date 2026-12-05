@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Nikoqiri përdor modele të lojës që ti nuk i ke. Prano shkarkimin për të parë të njëjtën gjë.",
   "catalog.models.hostLoading": "Po merren modelet e nikoqirit: {done} nga {all}",
   "catalog.models.hostPicks": "Në këtë seancë modelet e njësive i zgjedh nikoqiri.",
+  "catalog.models.detail": "Detajet e modeleve",
+  "catalog.models.detailAuto": "Automatik",
+  "catalog.models.detailAutoTitle": "Detaj i plotë aty ku duket, pak më pak kur figura do të ngecte.",
+  "catalog.models.detailHigh": "I lartë",
+  "catalog.models.detailHighTitle": "Modele të detajuara, kurrë niveli më i imët: më i rrjedhshëm në karta grafike më të ngadalta.",
+  "catalog.models.detailHighest": "Më i larti",
+  "catalog.models.detailHighestTitle": "Niveli më i imët kudo ku një njësi është mjaft e madhe në ekran, edhe nëse figura ngec.",
   "catalog.models.note": "{status} Ndryshoje te {where}.",
   "catalog.models.other": "Modelet e {game}",
   "catalog.models.otherHint": "Mjetet që i ka edhe {game} duken si modelet e {game}. Të tjerat duken si zakonisht."

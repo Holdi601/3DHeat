@@ -16,6 +16,7 @@ import { HelpButton } from '../help/HelpPanel';
 import { LanguagePicker } from '../LanguagePicker';
 import { MotionSetting } from '../MotionSetting';
 import { UnitsPicker } from '../UnitsPicker';
+import { ModelDetailSetting } from '../panels/UnitModels';
 import { SessionButton } from '../session/SessionButton';
 import { LibraryButton } from '../../library/LibraryView';
 import { UsageSettingsRow } from '../usage/UsageUI';
@@ -299,6 +300,9 @@ export function SettingsMenu() {
           </div>
           <div className="settings-row">
             <MotionSetting />
+          </div>
+          <div className="settings-row">
+            <ModelDetailSetting />
           </div>
           <div className="settings-row">
             <span>{t('units.title')}</span>

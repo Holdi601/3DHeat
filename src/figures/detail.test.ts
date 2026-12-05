@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, FAR_RATIO, FINE_FROM_PX, FULL_FROM_PX } from './detail';
+import { buildAt, detailLevel, detailLevelHeld, FAR_RATIO, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, MODEL_DETAILS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
@@ -89,6 +89,39 @@ describe('figure detail by size on screen', () => {
     expect(detailLevel(30, 100)).toBe(2);
     // No size known: full.
     expect(detailLevel(0)).toBe(0);
+  });
+
+  it('holds a unit at its level until it is clearly past the line, so a unit near it does not pop back and forth', () => {
+    expect(HOLD).toBeGreaterThan(0.7);
+    expect(HOLD).toBeLessThan(1);
+    // Coming closer: finer at once.
+    expect(detailLevelHeld(41, 1)).toBe(0);
+    expect(detailLevelHeld(14, 2)).toBe(1);
+    // Moving away: kept at full detail down to 40 * HOLD = 34 px, coarse below that.
+    expect(detailLevelHeld(39, 0)).toBe(0);
+    expect(detailLevelHeld(35, 0)).toBe(0);
+    expect(detailLevelHeld(33, 0)).toBe(1);
+    // Far straight from full when it shrank that much at once.
+    expect(detailLevelHeld(5, 0)).toBe(2);
+    // A unit seen for the first time: the plain rule.
+    expect(detailLevelHeld(39, undefined)).toBe(1);
+    // Hovering around 40 px with a few percent of wobble: one change, not one per frame.
+    let lv: 0 | 1 | 2 | undefined;
+    let changes = 0;
+    for (let f = 0; f < 600; f++) {
+      const px = 40 + 2.5 * Math.sin(f * 0.7);
+      const now = detailLevelHeld(px, lv);
+      if (lv !== undefined && now !== lv) changes++;
+      lv = now;
+    }
+    expect(changes).toBe(0);
+    // The finest build the same way.
+    expect(fineHeld(85, false)).toBe(true);
+    expect(fineHeld(75, false)).toBe(false);
+    expect(fineHeld(75, true)).toBe(true);
+    expect(fineHeld(60, true)).toBe(false);
+    expect(fineHeld(70, false, Infinity)).toBe(false);
+    expect(MODEL_DETAILS).toEqual(['auto', 'high', 'highest']);
   });
 
   it("picks a full-detail model's finest build when it is here, its own build until then", () => {

@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Ο οικοδεσπότης χρησιμοποιεί μοντέλα παιχνιδιού που δεν έχεις. Δέξου τη λήψη για να βλέπεις τα ίδια.",
   "catalog.models.hostLoading": "Λήψη μοντέλων του οικοδεσπότη: {done} από {all}",
   "catalog.models.hostPicks": "Σε αυτή τη συνεδρία ο οικοδεσπότης διαλέγει τα μοντέλα των μονάδων.",
+  "catalog.models.detail": "Λεπτομέρεια μοντέλων",
+  "catalog.models.detailAuto": "Αυτόματη",
+  "catalog.models.detailAutoTitle": "Πλήρης λεπτομέρεια όπου φαίνεται, λίγο λιγότερη όσο η εικόνα θα κολλούσε.",
+  "catalog.models.detailHigh": "Υψηλή",
+  "catalog.models.detailHighTitle": "Λεπτομερή μοντέλα, ποτέ το πιο λεπτό επίπεδο: πιο ομαλά σε πιο αργές κάρτες γραφικών.",
+  "catalog.models.detailHighest": "Μέγιστη",
+  "catalog.models.detailHighestTitle": "Το πιο λεπτό επίπεδο όπου μια μονάδα είναι αρκετά μεγάλη στην οθόνη, ακόμη κι αν η εικόνα κολλάει.",
   "catalog.models.note": "{status} Αλλαγή στο {where}.",
   "catalog.models.other": "Μοντέλα του {game}",
   "catalog.models.otherHint": "Τα οχήματα που έχει και το {game} μοιάζουν με τα μοντέλα του {game}. Τα υπόλοιπα μένουν όπως συνήθως."

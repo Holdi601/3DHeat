@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Хост выкарыстоўвае мадэлі з гульні, якіх у цябе няма. Пагадзіся на загрузку, каб бачыць тое ж самае.",
   "catalog.models.hostLoading": "Загружаю мадэлі хоста: {done} з {all}",
   "catalog.models.hostPicks": "У гэтай сесіі мадэлі юнітаў выбірае хост.",
+  "catalog.models.detail": "Дэталізацыя мадэляў",
+  "catalog.models.detailAuto": "Аўтаматычна",
+  "catalog.models.detailAutoTitle": "Поўная дэталізацыя там, дзе яе відаць, крыху менш, пакуль малюнак тармазіў бы.",
+  "catalog.models.detailHigh": "Высокая",
+  "catalog.models.detailHighTitle": "Падрабязныя мадэлі, ніколі не найтанчэйшы ўзровень: плаўней на павольных відэакартах.",
+  "catalog.models.detailHighest": "Найвышэйшая",
+  "catalog.models.detailHighestTitle": "Найтанчэйшы ўзровень усюды, дзе юніт дастаткова вялікі на экране, нават калі малюнак тармозіць.",
   "catalog.models.note": "{status} Змяніць: {where}.",
   "catalog.models.other": "Мадэлі {game}",
   "catalog.models.otherHint": "Тэхніка, якая ёсць і ў {game}, выглядае як мадэлі {game}. Астатняе выглядае як звычайна."

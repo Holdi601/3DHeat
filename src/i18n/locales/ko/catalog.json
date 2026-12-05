@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "호스트가 당신에게 없는 게임 모델을 씁니다. 다운로드에 예라고 하면 같은 화면을 봅니다.",
   "catalog.models.hostLoading": "호스트의 모델 받는 중: {done} / {all}",
   "catalog.models.hostPicks": "이 세션에서는 호스트가 유닛 모델을 고릅니다.",
+  "catalog.models.detail": "모델 디테일",
+  "catalog.models.detailAuto": "자동",
+  "catalog.models.detailAutoTitle": "보이는 곳은 최대 디테일, 화면이 끊길 것 같으면 조금 낮춥니다.",
+  "catalog.models.detailHigh": "높음",
+  "catalog.models.detailHighTitle": "자세한 모델, 가장 세밀한 단계는 쓰지 않음: 느린 그래픽카드에서 더 부드러움.",
+  "catalog.models.detailHighest": "최고",
+  "catalog.models.detailHighestTitle": "유닛이 화면에서 충분히 크면 언제나 가장 세밀한 단계, 화면이 끊겨도.",
   "catalog.models.note": "{status} 변경: {where}.",
   "catalog.models.other": "{game} 모델",
   "catalog.models.otherHint": "{game}에도 있는 차량은 {game} 모델처럼 보입니다. 나머지는 평소와 같습니다."

@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "L’hôte utilise des modèles du jeu que tu n’as pas. Accepte le téléchargement pour voir la même chose.",
   "catalog.models.hostLoading": "Récupération des modèles de l’hôte : {done} sur {all}",
   "catalog.models.hostPicks": "Dans cette session, l’hôte choisit les modèles des unités.",
+  "catalog.models.detail": "Détail des modèles",
+  "catalog.models.detailAuto": "Automatique",
+  "catalog.models.detailAutoTitle": "Tous les détails là où ils se voient, un peu moins quand l’image saccaderait.",
+  "catalog.models.detailHigh": "Élevé",
+  "catalog.models.detailHighTitle": "Modèles détaillés, jamais le niveau le plus fin : plus fluide sur les cartes graphiques lentes.",
+  "catalog.models.detailHighest": "Maximum",
+  "catalog.models.detailHighestTitle": "Le niveau le plus fin partout où une unité est assez grande à l’écran, même si l’image saccade.",
   "catalog.models.note": "{status} À changer sous {where}.",
   "catalog.models.other": "Modèles de {game}",
   "catalog.models.otherHint": "Les véhicules que {game} possède aussi ont l'apparence des modèles de {game}. Les autres gardent leur apparence habituelle."

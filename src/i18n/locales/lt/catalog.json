@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Šeimininkas naudoja žaidimo modelius, kurių tu neturi. Sutik su atsisiuntimu, kad matytum tą patį.",
   "catalog.models.hostLoading": "Gaunami šeimininko modeliai: {done} iš {all}",
   "catalog.models.hostPicks": "Šioje sesijoje vienetų modelius renkasi šeimininkas.",
+  "catalog.models.detail": "Modelių detalumas",
+  "catalog.models.detailAuto": "Automatiškai",
+  "catalog.models.detailAutoTitle": "Visa detalė ten, kur ją matyti, šiek tiek mažiau, kol vaizdas strigtų.",
+  "catalog.models.detailHigh": "Aukštas",
+  "catalog.models.detailHighTitle": "Detalūs modeliai, niekada ne pats smulkiausias lygis: sklandžiau su lėtesnėmis vaizdo plokštėmis.",
+  "catalog.models.detailHighest": "Aukščiausias",
+  "catalog.models.detailHighestTitle": "Smulkiausias lygis visur, kur vienetas ekrane pakankamai didelis, net jei vaizdas stringa.",
   "catalog.models.note": "{status} Pakeisk skiltyje {where}.",
   "catalog.models.other": "{game} modeliai",
   "catalog.models.otherHint": "Transporto priemonės, kurias turi ir {game}, atrodo kaip {game} modeliai. Kitos atrodo kaip įprastai."

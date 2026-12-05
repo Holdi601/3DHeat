@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "El anfitrión usa modelos del juego que no tienes. Acepta la descarga para ver lo mismo.",
   "catalog.models.hostLoading": "Bajando los modelos del anfitrión: {done} de {all}",
   "catalog.models.hostPicks": "En esta sesión el anfitrión elige los modelos de las unidades.",
+  "catalog.models.detail": "Detalle de los modelos",
+  "catalog.models.detailAuto": "Automático",
+  "catalog.models.detailAutoTitle": "Todo el detalle donde se ve, un poco menos cuando la imagen se trabaría.",
+  "catalog.models.detailHigh": "Alto",
+  "catalog.models.detailHighTitle": "Modelos detallados, nunca el nivel más fino: más fluido en tarjetas gráficas lentas.",
+  "catalog.models.detailHighest": "Máximo",
+  "catalog.models.detailHighestTitle": "El nivel más fino donde una unidad se ve lo bastante grande, aunque la imagen se trabe.",
   "catalog.models.note": "{status} Cámbialo en {where}.",
   "catalog.models.other": "Modelos de {game}",
   "catalog.models.otherHint": "Los vehículos que {game} también tiene se ven como los modelos de {game}. El resto mantiene su aspecto habitual."

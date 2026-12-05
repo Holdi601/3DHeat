@@ -1,3 +1,4 @@
+import type { ModelDetail } from '../figures/detail';
 import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
@@ -329,6 +330,11 @@ export interface TeamSettings {
    * Tacview draws them. 0 keeps true size at any distance.
    */
   figurePixels: number;
+  /**
+   * How much of a game model's detail is drawn (`figures/detail.ts`): automatic (full detail where it shows, less
+   * while frames run late), high (never the finest level), highest (the finest wherever the full build is drawn).
+   */
+  modelDetail: ModelDetail;
   /** How a unit is drawn far off: its model, its domain's arrow, or a map symbol (`render/symbols/lod.ts`). */
   farMode: FarMode;
   /** The symbols' convention: NATO APP-6, Russian tactical signs, a game map's glyphs, or shape-only (`symbols/atlas.ts`). */
@@ -487,8 +493,8 @@ function paletteFor(pref: TeamPalettePref, d: Dataset): TeamPaletteId {
 
 const FAR_KEY = 'heat3d.far';
 
-type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'aimLines'>;
-const FAR_DEFAULTS: FarSettings = { farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, aimLines: false };
+type FarSettings = Pick<TeamSettings, 'farMode' | 'symbolStyle' | 'symbolPx' | 'mySide' | 'symbolOthers' | 'symbolTicks' | 'weaponMarks' | 'hitMarks' | 'hitMarkSeconds' | 'hitMarkFloat' | 'aimLines' | 'modelDetail'>;
+const FAR_DEFAULTS: FarSettings = { modelDetail: 'auto', farMode: 'figure', symbolStyle: 'nato', symbolPx: 28, mySide: -1, symbolOthers: 'hostile', symbolTicks: true, weaponMarks: false, hitMarks: true, hitMarkSeconds: 0, hitMarkFloat: false, aimLines: false };
 
 /** The far-off settings this viewer last had, as the other figure settings, per browser. */
 function savedFar(): FarSettings {
@@ -508,6 +514,7 @@ function savedFar(): FarSettings {
         hitMarkSeconds: Number.isFinite(v.hitMarkSeconds) ? Math.max(0, Math.min(600, v.hitMarkSeconds)) : FAR_DEFAULTS.hitMarkSeconds,
         hitMarkFloat: v.hitMarkFloat === true,
         aimLines: v.aimLines === true,
+        modelDetail: pick<ModelDetail>(v.modelDetail, ['auto', 'high', 'highest'], FAR_DEFAULTS.modelDetail),
       };
     }
   } catch {
@@ -518,7 +525,7 @@ function savedFar(): FarSettings {
 
 function saveFar(t: TeamSettings): void {
   try {
-    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, aimLines: t.aimLines };
+    const f: FarSettings = { farMode: t.farMode, symbolStyle: t.symbolStyle, symbolPx: t.symbolPx, mySide: t.mySide, symbolOthers: t.symbolOthers, symbolTicks: t.symbolTicks, weaponMarks: t.weaponMarks, hitMarks: t.hitMarks, hitMarkSeconds: t.hitMarkSeconds, hitMarkFloat: t.hitMarkFloat, aimLines: t.aimLines, modelDetail: t.modelDetail };
     localStorage.setItem(FAR_KEY, JSON.stringify(f));
   } catch {
     // Private windows and blocked storage: the settings last this session only.

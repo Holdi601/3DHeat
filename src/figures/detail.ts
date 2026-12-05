@@ -19,6 +19,10 @@
 
 import type { Template } from './kit';
 
+/** The Figures setting "Model detail": automatic, high (no finest level), highest (the finest wherever full). */
+export type ModelDetail = 'auto' | 'high' | 'highest';
+export const MODEL_DETAILS: readonly ModelDetail[] = ['auto', 'high', 'highest'];
+
 /** On-screen length (px) from which a figure is drawn in its full build. */
 export const FULL_FROM_PX = 40;
 /** On-screen length (px) from which a full-detail game model is drawn in its finest build (`Template.fine`). */
@@ -35,6 +39,25 @@ export function detailLevel(px: number, fullPx = FULL_FROM_PX): 0 | 1 | 2 {
   if (!(px > 0)) return 0;
   if (px >= fullPx) return 0;
   return px >= fullPx / FAR_RATIO ? 1 : 2;
+}
+
+/**
+ * How far under a threshold a unit goes before it changes to the coarser build (a share of the threshold): one at
+ * the edge, or bobbing on its way, does not flick between builds. Finer builds come at the threshold itself.
+ */
+export const HOLD = 0.85;
+
+/** `detailLevel` for a unit last drawn at `prev`: finer at once, coarser only once clearly past (`HOLD`). */
+export function detailLevelHeld(px: number, prev: number | undefined, fullPx = FULL_FROM_PX): 0 | 1 | 2 {
+  const now = detailLevel(px, fullPx);
+  if (prev === undefined || now <= prev) return now;
+  const held = detailLevel(px / HOLD, fullPx);
+  return (held > prev ? held : prev) as 0 | 1 | 2;
+}
+
+/** Whether a unit `px` long is drawn in its finest build, held as `detailLevelHeld` holds (it was: `was`). */
+export function fineHeld(px: number, was: boolean, finePx = FINE_FROM_PX): boolean {
+  return px >= (was ? finePx * HOLD : finePx);
 }
 
 /**

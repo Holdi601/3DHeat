@@ -35,6 +35,13 @@
   "catalog.models.hostOffers": "The host uses game models you don’t have. Say yes to the download to see the same.",
   "catalog.models.hostLoading": "Getting the host’s game models: {done} of {all}",
   "catalog.models.hostPicks": "In this session the host picks the unit models.",
+  "catalog.models.detail": "Model detail",
+  "catalog.models.detailAuto": "Automatic",
+  "catalog.models.detailAutoTitle": "Full detail where you can see it, a little less while the picture would stutter.",
+  "catalog.models.detailHigh": "High",
+  "catalog.models.detailHighTitle": "Detailed models, never the very finest level: smoother on slower graphics cards.",
+  "catalog.models.detailHighest": "Highest",
+  "catalog.models.detailHighestTitle": "The finest level wherever a unit is big enough on screen, even if the picture stutters.",
   "catalog.models.note": "{status} Change it under {where}.",
   "catalog.models.other": "{game} models",
   "catalog.models.otherHint": "Vehicles that {game} also has look like {game}'s models. The rest keep their usual look."

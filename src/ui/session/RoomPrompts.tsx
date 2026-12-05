@@ -95,6 +95,9 @@ function RoomDriver() {
           const [mc, cs] = await Promise.all([import('../../figures/modelChoice'), import('../../state/catalogSelection')]);
           mc.useModelChoice.getState().set(cs.currentCatalogSelection().dataGame || mc.OTHER_DATA, choice);
         },
+        // How fine the models are drawn (Settings › Model detail), shared with the figures' view.
+        modelDetail: async () => (await import('../../state/store')).useStore.getState().team.modelDetail,
+        setModelDetail: async (v: 'auto' | 'high' | 'highest') => (await import('../../state/store')).useStore.getState().patchTeam({ modelDetail: v }),
       };
   }, []);
   // The host: the room follows the loaded map, the catalogue, what is shared and the data.

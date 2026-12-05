@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Gostitelj uporablja modele iz igre, ki jih nimaš. Potrdi prenos, da vidiš isto.",
   "catalog.models.hostLoading": "Prenašam gostiteljeve modele: {done} od {all}",
   "catalog.models.hostPicks": "V tej seji modele enot izbira gostitelj.",
+  "catalog.models.detail": "Podrobnost modelov",
+  "catalog.models.detailAuto": "Samodejno",
+  "catalog.models.detailAutoTitle": "Vse podrobnosti, kjer se vidijo, malo manj, ko bi slika zatikala.",
+  "catalog.models.detailHigh": "Visoka",
+  "catalog.models.detailHighTitle": "Podrobni modeli, nikoli najfinejša raven: bolj gladko na počasnejših grafičnih karticah.",
+  "catalog.models.detailHighest": "Najvišja",
+  "catalog.models.detailHighestTitle": "Najfinejša raven povsod, kjer je enota na zaslonu dovolj velika, tudi če slika zatika.",
   "catalog.models.note": "{status} Spremeniš v {where}.",
   "catalog.models.other": "Modeli {game}",
   "catalog.models.otherHint": "Vozila, ki jih ima tudi {game}, so videti kot modeli {game}. Ostala so videti kot običajno."

@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Хост використовує моделі з гри, яких у тебе немає. Погодься на завантаження, щоб бачити те саме.",
   "catalog.models.hostLoading": "Завантажую моделі хоста: {done} з {all}",
   "catalog.models.hostPicks": "У цій сесії моделі юнітів вибирає хост.",
+  "catalog.models.detail": "Деталізація моделей",
+  "catalog.models.detailAuto": "Автоматично",
+  "catalog.models.detailAutoTitle": "Повна деталізація там, де її видно, трохи менше, поки зображення гальмувало б.",
+  "catalog.models.detailHigh": "Висока",
+  "catalog.models.detailHighTitle": "Докладні моделі, ніколи не найтонший рівень: плавніше на повільніших відеокартах.",
+  "catalog.models.detailHighest": "Найвища",
+  "catalog.models.detailHighestTitle": "Найтонший рівень усюди, де юніт достатньо великий на екрані, навіть якщо зображення гальмує.",
   "catalog.models.note": "{status} Змінити: {where}.",
   "catalog.models.other": "Моделі {game}",
   "catalog.models.otherHint": "Техніка, яка є і в {game}, виглядає як моделі {game}. Решта виглядає як звичайно."

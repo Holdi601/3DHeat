@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Úsáideann an t-óstach samhlacha cluiche nach bhfuil agatsa. Abair tá leis an íoslódáil chun an rud céanna a fheiceáil.",
   "catalog.models.hostLoading": "Samhlacha an óstaigh á bhfáil: {done} as {all}",
   "catalog.models.hostPicks": "Sa seisiún seo roghnaíonn an t-óstach samhlacha na n-aonad.",
+  "catalog.models.detail": "Mionsonraí na samhlacha",
+  "catalog.models.detailAuto": "Uathoibríoch",
+  "catalog.models.detailAutoTitle": "Mionsonraí iomlána nuair is féidir iad a fheiceáil, beagán níos lú agus an pictiúr ag stopadh.",
+  "catalog.models.detailHigh": "Ard",
+  "catalog.models.detailHighTitle": "Samhlacha mionsonraithe, ní riamh an leibhéal is míne: níos réidhe ar chártaí grafaicí níos moille.",
+  "catalog.models.detailHighest": "Is airde",
+  "catalog.models.detailHighestTitle": "An leibhéal is míne áit ar bith a bhfuil aonad mór go leor ar an scáileán, fiú má stopann an pictiúr.",
   "catalog.models.note": "{status} Athraigh é faoi {where}.",
   "catalog.models.other": "Samhlacha {game}",
   "catalog.models.otherHint": "Tá cuma shamhlacha {game} ar fheithiclí atá ag {game} freisin. Tá an chuid eile mar is gnách."

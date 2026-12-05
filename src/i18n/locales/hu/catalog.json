@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "A házigazda olyan játékmodelleket használ, amelyek nincsenek meg neked. Fogadd el a letöltést, hogy ugyanazt lásd.",
   "catalog.models.hostLoading": "A házigazda modelljeinek letöltése: {done} / {all}",
   "catalog.models.hostPicks": "Ebben a munkamenetben a házigazda választja az egységmodelleket.",
+  "catalog.models.detail": "Modellek részletessége",
+  "catalog.models.detailAuto": "Automatikus",
+  "catalog.models.detailAutoTitle": "Teljes részletesség, ahol látszik, kicsit kevesebb, amíg a kép akadna.",
+  "catalog.models.detailHigh": "Magas",
+  "catalog.models.detailHighTitle": "Részletes modellek, soha nem a legfinomabb szint: gördülékenyebb lassabb videókártyákon.",
+  "catalog.models.detailHighest": "Legmagasabb",
+  "catalog.models.detailHighestTitle": "A legfinomabb szint mindenhol, ahol egy egység elég nagy a képen, akkor is, ha a kép akad.",
   "catalog.models.note": "{status} Itt módosíthatod: {where}.",
   "catalog.models.other": "{game}-modellek",
   "catalog.models.otherHint": "Azok a járművek, amelyek a(z) {game} játékban is megvannak, a(z) {game} modelljeinek néznek ki. A többi a megszokott."

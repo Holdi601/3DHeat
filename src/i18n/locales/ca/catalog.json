@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "L’amfitrió fa servir models del joc que no tens. Accepta la baixada per veure el mateix.",
   "catalog.models.hostLoading": "Baixant els models de l’amfitrió: {done} de {all}",
   "catalog.models.hostPicks": "En aquesta sessió l’amfitrió tria els models de les unitats.",
+  "catalog.models.detail": "Detall dels models",
+  "catalog.models.detailAuto": "Automàtic",
+  "catalog.models.detailAutoTitle": "Tot el detall on es veu, una mica menys mentre la imatge s’encallaria.",
+  "catalog.models.detailHigh": "Alt",
+  "catalog.models.detailHighTitle": "Models detallats, mai el nivell més fi: més fluid en targetes gràfiques lentes.",
+  "catalog.models.detailHighest": "Màxim",
+  "catalog.models.detailHighestTitle": "El nivell més fi allà on una unitat és prou gran a la pantalla, encara que la imatge s’encalli.",
   "catalog.models.note": "{status} Canvia-ho a {where}.",
   "catalog.models.other": "Models de {game}",
   "catalog.models.otherHint": "Els vehicles que també té {game} s’assemblen als models de {game}. La resta es veu com sempre."

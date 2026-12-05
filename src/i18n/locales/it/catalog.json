@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "L’host usa modelli del gioco che non hai. Accetta il download per vedere lo stesso.",
   "catalog.models.hostLoading": "Scarico i modelli dell’host: {done} di {all}",
   "catalog.models.hostPicks": "In questa sessione l’host sceglie i modelli delle unità.",
+  "catalog.models.detail": "Dettaglio dei modelli",
+  "catalog.models.detailAuto": "Automatico",
+  "catalog.models.detailAutoTitle": "Pieno dettaglio dove si vede, un po’ meno quando l’immagine scatterebbe.",
+  "catalog.models.detailHigh": "Alto",
+  "catalog.models.detailHighTitle": "Modelli dettagliati, mai il livello più fine: più fluido su schede grafiche lente.",
+  "catalog.models.detailHighest": "Massimo",
+  "catalog.models.detailHighestTitle": "Il livello più fine ovunque un’unità sia abbastanza grande sullo schermo, anche se l’immagine scatta.",
   "catalog.models.note": "{status} Puoi cambiarlo in {where}.",
   "catalog.models.other": "Modelli di {game}",
   "catalog.models.otherHint": "I veicoli che ha anche {game} hanno l'aspetto dei modelli di {game}. Gli altri restano come sempre."

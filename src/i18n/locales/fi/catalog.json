@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Isäntä käyttää pelin malleja, joita sinulla ei ole. Hyväksy lataus, niin näet saman.",
   "catalog.models.hostLoading": "Haetaan isännän pelin malleja: {done}/{all}",
   "catalog.models.hostPicks": "Tässä istunnossa isäntä valitsee yksiköiden mallit.",
+  "catalog.models.detail": "Mallien tarkkuus",
+  "catalog.models.detailAuto": "Automaattinen",
+  "catalog.models.detailAutoTitle": "Täysi tarkkuus siellä missä sen näkee, hieman vähemmän kun kuva nykisi.",
+  "catalog.models.detailHigh": "Korkea",
+  "catalog.models.detailHighTitle": "Tarkat mallit, ei koskaan hienointa tasoa: sulavampi hitaammilla näytönohjaimilla.",
+  "catalog.models.detailHighest": "Korkein",
+  "catalog.models.detailHighestTitle": "Hienoin taso aina kun yksikkö on ruudulla tarpeeksi suuri, vaikka kuva nykisi.",
   "catalog.models.note": "{status} Muuta kohdassa {where}.",
   "catalog.models.other": "{game}-mallit",
   "catalog.models.otherHint": "Ajoneuvot, jotka löytyvät myös pelistä {game}, näyttävät pelin {game} malleilta. Muut näyttävät tavalliselta."

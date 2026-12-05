@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Домакинът използва модели от играта, които нямаш. Приеми изтеглянето, за да виждаш същото.",
   "catalog.models.hostLoading": "Изтеглям моделите на домакина: {done} от {all}",
   "catalog.models.hostPicks": "В тази сесия домакинът избира моделите на единиците.",
+  "catalog.models.detail": "Детайлност на моделите",
+  "catalog.models.detailAuto": "Автоматично",
+  "catalog.models.detailAutoTitle": "Пълни детайли, където се виждат, малко по-малко, докато картината би насеквала.",
+  "catalog.models.detailHigh": "Висока",
+  "catalog.models.detailHighTitle": "Подробни модели, никога най-финото ниво: по-плавно на по-бавни видеокарти.",
+  "catalog.models.detailHighest": "Най-висока",
+  "catalog.models.detailHighestTitle": "Най-финото ниво навсякъде, където единицата е достатъчно голяма на екрана, дори ако картината насеква.",
   "catalog.models.note": "{status} Промени го в {where}.",
   "catalog.models.other": "Модели от {game}",
   "catalog.models.otherHint": "Превозните средства, които {game} също има, изглеждат като моделите на {game}. Останалите изглеждат както обикновено."

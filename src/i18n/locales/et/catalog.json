@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Võõrustaja kasutab mängu mudeleid, mida sul pole. Nõustu allalaadimisega, et näha sama.",
   "catalog.models.hostLoading": "Võõrustaja mudelite toomine: {done} / {all}",
   "catalog.models.hostPicks": "Selles seansis valib üksuste mudelid võõrustaja.",
+  "catalog.models.detail": "Mudelite detailsus",
+  "catalog.models.detailAuto": "Automaatne",
+  "catalog.models.detailAutoTitle": "Täielik detailsus seal, kus seda näeb, veidi vähem, kui pilt muidu hakiks.",
+  "catalog.models.detailHigh": "Kõrge",
+  "catalog.models.detailHighTitle": "Detailsed mudelid, mitte kunagi kõige peenem tase: sujuvam aeglasematel graafikakaartidel.",
+  "catalog.models.detailHighest": "Kõrgeim",
+  "catalog.models.detailHighestTitle": "Kõige peenem tase kõikjal, kus üksus on ekraanil piisavalt suur, isegi kui pilt hakib.",
   "catalog.models.note": "{status} Muuda kohas {where}.",
   "catalog.models.other": "{game} mudelid",
   "catalog.models.otherHint": "Sõidukid, mis on ka mängus {game}, näevad välja nagu mängu {game} mudelid. Ülejäänud näevad välja nagu tavaliselt."

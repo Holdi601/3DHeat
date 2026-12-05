@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Ev sahibi sende olmayan oyun modellerini kullanıyor. Aynısını görmek için indirmeye evet de.",
   "catalog.models.hostLoading": "Ev sahibinin modelleri alınıyor: {done} / {all}",
   "catalog.models.hostPicks": "Bu oturumda birim modellerini ev sahibi seçer.",
+  "catalog.models.detail": "Model ayrıntısı",
+  "catalog.models.detailAuto": "Otomatik",
+  "catalog.models.detailAutoTitle": "Göründüğü yerde tam ayrıntı, görüntü takılacaksa biraz daha az.",
+  "catalog.models.detailHigh": "Yüksek",
+  "catalog.models.detailHighTitle": "Ayrıntılı modeller, asla en ince seviye değil: yavaş ekran kartlarında daha akıcı.",
+  "catalog.models.detailHighest": "En yüksek",
+  "catalog.models.detailHighestTitle": "Bir birim ekranda yeterince büyük olduğu her yerde en ince seviye, görüntü takılsa bile.",
   "catalog.models.note": "{status} Değiştirmek için: {where}.",
   "catalog.models.other": "{game} modelleri",
   "catalog.models.otherHint": "{game} oyununda da olan araçlar {game} modelleri gibi görünür. Diğerleri her zamanki gibi görünür."

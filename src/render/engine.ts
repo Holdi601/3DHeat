@@ -2611,7 +2611,9 @@ export class Engine {
     // "At a distance: figure" keeps every model it can; the governor still turns the smallest into darts on slow frames.
     else if (ms < 17.6) this.dartPx = Math.max(s.team.farMode === 'figure' ? 0.25 : 2, this.dartPx * 0.985);
     // Likewise the full detail: from 40 px on screen (`figures/detail.ts`), drawn from further up while frames run late.
-    if (ms > 19) this.fullPx = Math.min(FULL_PX_MAX, this.fullPx * 1.06 + 0.5);
+    // ("Model detail" other than automatic: the full build from 40 px whatever the frame time.)
+    if (s.team.modelDetail !== 'auto') this.fullPx = FULL_FROM_PX;
+    else if (ms > 19) this.fullPx = Math.min(FULL_PX_MAX, this.fullPx * 1.06 + 0.5);
     else if (ms < 17.6) this.fullPx = Math.max(FULL_FROM_PX, this.fullPx * 0.99);
     this.gpuTracksParams = {
       store,
@@ -4569,7 +4571,8 @@ export class Engine {
           scale: units * Math.max(0.01, s.team.figureScale),
           unknown: fr.knowsTypes(this.dataset) ? 'box' : 'soldier',
           minPixels: s.team.figurePixels,
-          finePx: this.fineGovern(),
+          // "Model detail": automatic (the governor), high (never a game model's finest level), highest (it wherever full).
+          finePx: s.team.modelDetail === 'high' ? Infinity : s.team.modelDetail === 'highest' ? FULL_FROM_PX : this.fineGovern(),
           pixelSize,
           poses: motion ? this.motion.poses : undefined,
           posed: motion ? this.motion.posed : undefined,

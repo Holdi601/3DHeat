@@ -9,6 +9,8 @@ import { modelUse } from '../../figures/modelUse';
 import { folderGameName } from '../../data/mapNames';
 import { useMemberRoom, useRoom } from '../../session/room';
 import { useSessionStore } from '../../session/store';
+import { Segmented } from '../controls';
+import { MODEL_DETAILS, type ModelDetail } from '../../figures/detail';
 
 /** The model packs' games once their index is here (null before). */
 function usePackGames(): readonly string[] | null {
@@ -169,6 +171,29 @@ export function UnitModelsNote() {
   return (
     <div className="hint" data-unit-models-note={status.tone}>
       {t('catalog.models.note', { status: status.text, where: `${t('units.figures.title')} › ${t('catalog.models.label')}` })}
+    </div>
+  );
+}
+
+/**
+ * How fine the game models are drawn (`team.modelDetail`, figures/detail.ts): Automatic keeps full detail where it
+ * shows and steps the finest build back while frames run late; High never draws the finest build; Highest draws it
+ * wherever a unit is big enough on screen. Saved with the settings and shared in a session with the figures.
+ */
+export function ModelDetailSetting() {
+  const detail = useStore((s) => s.team.modelDetail);
+  const patchTeam = useStore((s) => s.patchTeam);
+  const label = (d: ModelDetail) => (d === 'auto' ? 'detailAuto' : d === 'high' ? 'detailHigh' : 'detailHighest');
+  return (
+    <div className="field" data-testid="model-detail">
+      <div className="label">
+        <span>{t('catalog.models.detail')}</span>
+      </div>
+      <Segmented<ModelDetail>
+        value={detail}
+        options={MODEL_DETAILS.map((d) => ({ value: d, label: t(`catalog.models.${label(d)}`), title: t(`catalog.models.${label(d)}Title`) }))}
+        onChange={(v) => patchTeam({ modelDetail: v })}
+      />
     </div>
   );
 }

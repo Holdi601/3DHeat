@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Домаћин користи моделе из игре које немаш. Прихвати преузимање да видиш исто.",
   "catalog.models.hostLoading": "Преузимам домаћинове моделе: {done} од {all}",
   "catalog.models.hostPicks": "У овој сесији домаћин бира моделе јединица.",
+  "catalog.models.detail": "Детаљи модела",
+  "catalog.models.detailAuto": "Аутоматски",
+  "catalog.models.detailAutoTitle": "Пуни детаљи где се виде, мало мање док би слика сецкала.",
+  "catalog.models.detailHigh": "Високи",
+  "catalog.models.detailHighTitle": "Детаљни модели, никад најфинији ниво: глађе на споријим графичким картицама.",
+  "catalog.models.detailHighest": "Највиши",
+  "catalog.models.detailHighestTitle": "Најфинији ниво свуда где је јединица довољно велика на екрану, чак и ако слика сецка.",
   "catalog.models.note": "{status} Промени под {where}.",
   "catalog.models.other": "Модели из {game}",
   "catalog.models.otherHint": "Возила која има и {game} изгледају као модели из {game}. Остала изгледају као иначе."

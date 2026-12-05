@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Il-host juża mudelli tal-logħba li m’għandekx. Għid iva għat-tniżżil biex tara l-istess.",
   "catalog.models.hostLoading": "Qed jinġiebu l-mudelli tal-host: {done} minn {all}",
   "catalog.models.hostPicks": "F’din is-sessjoni l-host jagħżel il-mudelli tal-unitajiet.",
+  "catalog.models.detail": "Dettall tal-mudelli",
+  "catalog.models.detailAuto": "Awtomatiku",
+  "catalog.models.detailAutoTitle": "Dettall sħiħ fejn jidher, ftit inqas waqt li l-istampa tkun se twaqqaf.",
+  "catalog.models.detailHigh": "Għoli",
+  "catalog.models.detailHighTitle": "Mudelli dettaljati, qatt l-iktar livell fin: iktar bla xkiel fuq karti grafiċi iktar bil-mod.",
+  "catalog.models.detailHighest": "L-ogħla",
+  "catalog.models.detailHighestTitle": "L-iktar livell fin kull fejn unità tkun kbira biżżejjed fuq l-iskrin, anki jekk l-istampa twaqqaf.",
   "catalog.models.note": "{status} Ibdlu taħt {where}.",
   "catalog.models.other": "Mudelli ta’ {game}",
   "catalog.models.otherHint": "Il-vetturi li għandha wkoll {game} jidhru bħall-mudelli ta’ {game}. Il-bqija jidhru bħas-soltu."

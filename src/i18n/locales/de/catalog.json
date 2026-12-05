@@ -33,6 +33,13 @@
   "catalog.models.hostOffers": "Der Host nutzt Spielmodelle, die du nicht hast. Sag Ja zum Download, dann siehst du dasselbe.",
   "catalog.models.hostLoading": "Spielmodelle des Hosts werden geholt: {done} von {all}",
   "catalog.models.hostPicks": "In dieser Sitzung wählt der Host die Einheitenmodelle.",
+  "catalog.models.detail": "Modelldetails",
+  "catalog.models.detailAuto": "Automatisch",
+  "catalog.models.detailAutoTitle": "Volle Details, wo man sie sieht, etwas weniger, solange das Bild ruckeln würde.",
+  "catalog.models.detailHigh": "Hoch",
+  "catalog.models.detailHighTitle": "Detaillierte Modelle, nie die allerfeinste Stufe: flüssiger auf langsameren Grafikkarten.",
+  "catalog.models.detailHighest": "Höchste",
+  "catalog.models.detailHighestTitle": "Die feinste Stufe überall, wo eine Einheit groß genug im Bild ist, auch wenn das Bild ruckelt.",
   "catalog.models.note": "{status} Ändern unter {where}.",
   "catalog.models.other": "{game}-Modelle",
   "catalog.models.otherHint": "Fahrzeuge, die es auch in {game} gibt, sehen aus wie die Modelle von {game}. Der Rest sieht aus wie sonst."

@@ -557,6 +557,14 @@ async function modelChoiceChecks(host, members) {
     const ok = await until(v, () => window.__heat3dSession.room.unitModels().then((x) => x.choice === ''), null, 15_000);
     check(`and back to game models: ${v.name} follows`, ok, JSON.stringify(await um(v)));
   }
+  // Model detail travels with the figures' view: the host picks High, every member draws High; then back.
+  for (const want of ['high', 'auto']) {
+    await S(host, (w) => window.__heat3dSession.room.setModelDetail(w), want);
+    for (const v of members) {
+      const ok = await until(v, (w) => window.__heat3dSession.room.modelDetail().then((x) => x === w), want, 15_000);
+      check(`model detail ${want}: ${v.name} follows the host`, ok, await S(v, () => window.__heat3dSession.room.modelDetail()).catch(String));
+    }
+  }
 }
 
 const listText = (v, id) => S(v, (id) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '', id);
