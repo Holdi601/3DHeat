@@ -21,14 +21,14 @@
  *
  *   node tools/smoke-session-sharemany.mjs [--data DIR] [--matches N] [--rows N] [--members N]
  *        [--delay MS] [--jitter MS] [--loss P] [--burst P] [--mbit N] [--no-drop]
- *        [--shots DIR] [--lock FILE]
+ *        [--shots DIR] [--lock FILE] [--gpu] [--edge] [--watch]
  *
  * Without `--data`: N synthetic matches with capture zones (`synthetic-matches.mjs`, made up,
  * no game's data).
  * Needs the dev server (APP, default http://127.0.0.1:5331/) and the server binary
  * (HEAT3D_SERVE_BIN: `3dheat.exe`). Headless Chromium; no window opens. Exits 1 when a check fails.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -51,6 +51,9 @@ const LOSS = Number(arg('loss', '0.03'));
 const BURST = Number(arg('burst', '0.02'));
 const MBIT = Number(arg('mbit', '80'));
 const DROP = !process.argv.includes('--no-drop');
+const GPU = process.argv.includes('--gpu');
+const EDGE = process.argv.includes('--edge');
+const WATCH = process.argv.includes('--watch') || !!process.env.DEBUG_NET;
 const LOCK = arg('lock', '');
 const PORT = 7990 + Math.floor(Math.random() * 30);
 const SERVER = `http://127.0.0.1:${PORT}`;
@@ -67,16 +70,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ the one browser/app run per machine
 if (LOCK) {
+  // Taken the moment it is free (created only if nobody else did), or once it is older than 20 minutes.
   for (;;) {
     try {
-      const age = Date.now() - statSync(LOCK).mtimeMs;
-      if (age > 20 * 60_000) break;
-      await wait(5000);
-    } catch {
+      writeFileSync(LOCK, `smoke-session-sharemany ${new Date().toISOString()}`, { flag: 'wx' });
       break;
+    } catch {
+      try {
+        if (Date.now() - statSync(LOCK).mtimeMs > 20 * 60_000) {
+          writeFileSync(LOCK, `smoke-session-sharemany ${new Date().toISOString()}`);
+          break;
+        }
+      } catch {
+        continue;
+      }
+      await wait(500);
     }
   }
-  writeFileSync(LOCK, `smoke-session-sharemany ${new Date().toISOString()}`);
 }
 
 // ------------------------------------------------------------ the data
@@ -121,12 +131,19 @@ const browsers = [];
 const errors = [];
 async function open(label, serverUrl) {
   const browser = await chromium.launch({
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'],
+    ...(EDGE ? { channel: 'msedge' } : {}),
+    // Software drawing by default (no window, any machine); `--gpu` draws on the graphics card, as members do
+    // (a pick of a gigabyte and more needs it).
+    args: [...(GPU ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2'],
   });
   browsers.push(browser);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  page.on('crash', () => {
+    errors.push(`${label}: the page crashed`);
+    console.log(`  (${label}: the page crashed)`);
+  });
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text()) && errors.push(`${label}: ${m.text()}`));
   if (process.env.DEBUG_NET) {
     page.on('response', (r) => /\/a\/[0-9a-f]{64}/.test(r.url()) && console.log(`  [${label}] ${r.status()} ${r.url().slice(-12)} ${r.request().headers().range ?? ''} ${new Date().toISOString().slice(11, 23)}`));
@@ -136,7 +153,11 @@ async function open(label, serverUrl) {
   await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__3dheat_engine, null, { timeout: 600_000 });
   return { label, page, ctx };
 }
-const S = (v, fn, a) => v.page.evaluate(fn, a);
+/** A page call; a page that hangs (a busy main thread, a lost renderer) fails it after two minutes rather than the run. */
+const S = (v, fn, a, ms = 120_000) => {
+  let timer;
+  return Promise.race([v.page.evaluate(fn, a), new Promise((_, no) => (timer = setTimeout(() => no(new Error(`${v.label} did not answer in ${ms / 1000} s`)), ms)))]).finally(() => clearTimeout(timer));
+};
 const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 15_000 }).catch((e) => console.log(`  (no picture ${name}: ${String(e).split('\n')[0]})`)));
 const until = async (v, fn, a, ms = 30_000) => {
   const t0 = Date.now();
@@ -322,7 +343,7 @@ try {
   await loadBtn.waitFor({ timeout: 300_000 });
   await host.page.waitForFunction(() => !document.querySelector('[data-testid=load-card-go]')?.disabled, null, { timeout: 300_000 }).catch(() => undefined);
   await loadBtn.click();
-  const hostHas = (await until(host, () => !!window.__3dheat.useStore.getState().dataset && !window.__3dheat.useStore.getState().load.active, null, 900_000)) ? await loaded(host) : null;
+  const hostHas = (await until(host, () => !!window.__3dheat.useStore.getState().dataset && !window.__3dheat.useStore.getState().load.active, null, 1_800_000)) ? await loaded(host) : null;
   check('the host loads every match of the folder', !!hostHas && hostHas.matches.length >= 2, JSON.stringify(hostHas && { matches: hostHas.matches.length, rows: hostHas.rows }));
   await shot(host, '01-host-loaded');
 
@@ -368,7 +389,24 @@ try {
   await shot(members[0], '03-member-asked');
   const t0 = Date.now();
   for (const v of members) await v.page.getByTestId('room-member-yes').click();
-  const ticker = process.env.DEBUG_NET ? setInterval(() => void S(members[0], () => JSON.stringify(window.__heat3dSession.room.useMemberRoom.getState().progress)).then((p) => console.log(`  progress ${p}`)).catch(() => undefined), 5000) : null;
+  // --watch: every 15 s, where each page is (download, load, matches, heap) and the server's memory.
+  const ticker = WATCH
+    ? setInterval(() => {
+        const at = new Date().toISOString().slice(11, 19);
+        for (const v of [host, ...members])
+          void S(v, () => {
+            const st = window.__3dheat.useStore.getState();
+            const p = window.__heat3dSession.room.useMemberRoom.getState().progress;
+            const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 2 ** 20) : -1;
+            return JSON.stringify({ p: p && { done: p.done, all: p.all, mb: Math.round((p.bytes ?? 0) / 2 ** 20), retrying: p.retrying }, load: st.load.active, matches: st.dataset?.sessionLabels.length ?? 0, heap });
+          }, null, 10_000)
+            .then((x) => console.log(`  ${at} [${v.label}] ${x}`))
+            .catch((e) => console.log(`  ${at} [${v.label}] ${String(e).split('\n')[0]}`));
+        const mem = spawnSync('tasklist', ['/FI', 'IMAGENAME eq 3dheat.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split('","').pop()?.replace(/"/g, '')).join(' + ');
+        console.log(`  ${at} [server] ${mem}`);
+      }, 15_000)
+    : null;
+  ticker?.unref();
   check('the download shows its bytes', await until(members[0], () => /of/.test(document.querySelector('[data-testid="room-member-progress"]')?.textContent ?? '') && !!document.querySelector('[data-testid="room-member-progress"] progress'), null, 60_000));
   await shot(members[0], '04-member-downloading');
   if (DROP) {
