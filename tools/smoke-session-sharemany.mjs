@@ -21,7 +21,7 @@
  *
  *   node tools/smoke-session-sharemany.mjs [--data DIR] [--matches N] [--rows N] [--members N]
  *        [--delay MS] [--jitter MS] [--loss P] [--burst P] [--mbit N] [--no-drop]
- *        [--shots DIR] [--lock FILE] [--gpu] [--edge] [--watch]
+ *        [--shots DIR] [--lock FILE] [--gpu] [--edge] [--watch] [--late]
  *
  * Without `--data`: N synthetic matches with capture zones (`synthetic-matches.mjs`, made up,
  * no game's data).
@@ -54,6 +54,7 @@ const DROP = !process.argv.includes('--no-drop');
 const GPU = process.argv.includes('--gpu');
 const EDGE = process.argv.includes('--edge');
 const WATCH = process.argv.includes('--watch') || !!process.env.DEBUG_NET;
+const LATE = process.argv.includes('--late');
 const LOCK = arg('lock', '');
 const PORT = 7990 + Math.floor(Math.random() * 30);
 const SERVER = `http://127.0.0.1:${PORT}`;
@@ -151,7 +152,13 @@ async function open(label, serverUrl) {
   }
   await page.goto(`${APP}?backend=webgl2&session=${encodeURIComponent(serverUrl)}#join`, { waitUntil: 'commit', timeout: 180_000 });
   await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__3dheat_engine, null, { timeout: 600_000 });
-  return { label, page, ctx };
+  // --watch: a page that stops answering is paused, to show where its main thread is.
+  let cdp = null;
+  if (WATCH) {
+    cdp = await ctx.newCDPSession(page);
+    await cdp.send('Debugger.enable');
+  }
+  return { label, page, ctx, cdp, stuck: 0 };
 }
 /** A page call; a page that hangs (a busy main thread, a lost renderer) fails it after two minutes rather than the run. */
 const S = (v, fn, a, ms = 120_000) => {
@@ -332,6 +339,34 @@ async function playbackSmooth(host, members) {
 
 try {
   const host = await open('host', SERVER);
+  const watched = [host];
+  // --watch: every 15 s, where each page is (download, load, matches, heap) and the server's memory.
+  const ticker = WATCH
+    ? setInterval(() => {
+        const at = new Date().toISOString().slice(11, 19);
+        for (const v of watched)
+          void S(v, () => {
+            const st = window.__3dheat.useStore.getState();
+            const p = window.__heat3dSession.room.useMemberRoom.getState().progress;
+            const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 2 ** 20) : -1;
+            return JSON.stringify({ p: p && { done: p.done, all: p.all, mb: Math.round((p.bytes ?? 0) / 2 ** 20), retrying: p.retrying }, load: st.load.active && [st.load.label, st.load.fraction, st.load.rowsSoFar], matches: st.dataset?.sessionLabels.length ?? 0, heap });
+          }, null, 10_000)
+            .then((x) => console.log(`  ${at} [${v.label}] ${x}`))
+            .catch((e) => {
+              console.log(`  ${at} [${v.label}] ${String(e).split('\n')[0]}`);
+              if (!v.cdp || v.stuck++ % 4) return;
+              v.cdp.once('Debugger.paused', (ev) => {
+                const where = ev.callFrames.slice(0, 18).map((f) => `${f.functionName || '(anon)'} ${f.url.replace(/^.*\/src\//, 'src/').replace(/\?.*$/, '')}:${f.location.lineNumber + 1}`);
+                console.log(`  ${at} [${v.label}] stuck in:\n    ${where.join('\n    ')}`);
+                void v.cdp.send('Debugger.resume').catch(() => undefined);
+              });
+              void v.cdp.send('Debugger.pause').catch((x) => console.log(`  (pause: ${String(x).split('\n')[0]})`));
+            });
+        const mem = spawnSync('tasklist', ['/FI', 'IMAGENAME eq 3dheat.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split('","').pop()?.replace(/"/g, '')).join(' + ');
+        console.log(`  ${at} [server] ${mem}`);
+      }, 15_000)
+    : null;
+  ticker?.unref();
   await host.page.fill('.session-join input[autocomplete="nickname"]', 'Hosty');
   await host.page.getByTestId('session-host-here').click();
   check('the host is in, as the host', await until(host, () => window.__heat3dSession.store.getState().role === 'host'));
@@ -355,6 +390,7 @@ try {
     await v.page.fill('.session-join input[type="password"]', PASSWORD);
     await v.page.locator('.session-join button[type="submit"]').click();
     members.push(v);
+    watched.push(v);
   }
   check('the members wait for the host', await until(host, (n) => window.__heat3dSession.store.getState().waiting.length === n, MEMBERS));
   for (let i = 0; i < MEMBERS; i++) {
@@ -389,24 +425,6 @@ try {
   await shot(members[0], '03-member-asked');
   const t0 = Date.now();
   for (const v of members) await v.page.getByTestId('room-member-yes').click();
-  // --watch: every 15 s, where each page is (download, load, matches, heap) and the server's memory.
-  const ticker = WATCH
-    ? setInterval(() => {
-        const at = new Date().toISOString().slice(11, 19);
-        for (const v of [host, ...members])
-          void S(v, () => {
-            const st = window.__3dheat.useStore.getState();
-            const p = window.__heat3dSession.room.useMemberRoom.getState().progress;
-            const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 2 ** 20) : -1;
-            return JSON.stringify({ p: p && { done: p.done, all: p.all, mb: Math.round((p.bytes ?? 0) / 2 ** 20), retrying: p.retrying }, load: st.load.active, matches: st.dataset?.sessionLabels.length ?? 0, heap });
-          }, null, 10_000)
-            .then((x) => console.log(`  ${at} [${v.label}] ${x}`))
-            .catch((e) => console.log(`  ${at} [${v.label}] ${String(e).split('\n')[0]}`));
-        const mem = spawnSync('tasklist', ['/FI', 'IMAGENAME eq 3dheat.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split('","').pop()?.replace(/"/g, '')).join(' + ');
-        console.log(`  ${at} [server] ${mem}`);
-      }, 15_000)
-    : null;
-  ticker?.unref();
   check('the download shows its bytes', await until(members[0], () => /of/.test(document.querySelector('[data-testid="room-member-progress"]')?.textContent ?? '') && !!document.querySelector('[data-testid="room-member-progress"] progress'), null, 60_000));
   await shot(members[0], '04-member-downloading');
   if (DROP) {
@@ -448,6 +466,30 @@ try {
   console.log(`download and load: ${((Date.now() - t0) / 1000).toFixed(1)} s for ${(totalBytes / 2 ** 20).toFixed(0)} MiB at ${MBIT} Mbit/s, ${DELAY}+${JITTER} ms, loss ${LOSS}, bursts ${BURST} (${JSON.stringify(line.stats)})`);
   await shot(members[0], '06-member-loaded');
   check('the host is asked no more', await until(host, () => !document.querySelector('[data-testid="room-host-ask"]'), null, 30_000));
+  if (LATE) {
+    // ---------------------------------------------- one more joins late, over the same bad line
+    const v = await open('late', REMOTE);
+    watched.push(v);
+    await v.page.fill('.session-join input[autocomplete="nickname"]', 'Late');
+    await v.page.fill('.session-join input[type="password"]', PASSWORD);
+    await v.page.locator('.session-join button[type="submit"]').click();
+    check('the late member waits for the host', await until(host, () => window.__heat3dSession.store.getState().waiting.length === 1));
+    await host.page.locator('.session-sec button.primary.small', { hasText: /Let in/ }).first().click();
+    check('the late member is in', await until(v, () => window.__heat3dSession.store.getState().state === 'joined'));
+    // The files are on the server already: the late one is offered them as they are.
+    check(`the late member is asked to download all ${nFiles} files`, await until(v, (n) => new RegExp(`\\(${n} files\\)`).test(document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''), nFiles, 120_000), await S(v, () => document.querySelector('[data-testid="room-member-ask"]')?.textContent ?? ''));
+    const tl = Date.now();
+    await v.page.getByTestId('room-member-yes').click();
+    const ok = await until(v, (n) => {
+      const st = window.__3dheat.useStore.getState();
+      return !!st.dataset && !st.load.active && st.dataset.sessionLabels.length === n;
+    }, hostHas?.matches.length ?? 0, 1_200_000);
+    const got = await loaded(v);
+    check(`the late member has every match the host has (${hostHas?.matches.length})`, ok && JSON.stringify(got?.matches) === JSON.stringify(hostHas?.matches) && got?.rows === hostHas?.rows && got?.list === hostHas?.list, JSON.stringify(got && { matches: got.matches.length, rows: got.rows, list: got.list }));
+    console.log(`late member: download and load ${((Date.now() - tl) / 1000).toFixed(1)} s`);
+    check('the host was not asked again for the late member', !(await S(host, () => !!document.querySelector('[data-testid="room-host-ask"]'))));
+    members.push(v);
+  }
   await objectivesSame(host, members, hostHas);
   await playbackSmooth(host, members);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
