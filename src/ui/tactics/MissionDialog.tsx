@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../shell/kit';
 import { int, list, num, t } from '../../i18n';
 import { usePlanStore } from '../../state/planStore';
+import { useSeesAll } from './FogPanel';
 import { planToMission } from '../../tactics/missions/fromPlan';
 import { theatreOf, writeDcsMiz, type ExportWarning, type MissionExportSummary } from '../../tactics/missions/dcsWrite';
 import { writeArmaMission } from '../../tactics/missions/armaWrite';
@@ -146,7 +147,24 @@ function fileName(f: FormatDef, base: Base, stem: string, ext: string, map: stri
  * the file is written.
  */
 export function MissionSaveDialog({ onClose }: { onClose: () => void }) {
-  const plan = usePlanStore((s) => s.plan);
+  // Under fog of war the whole mission is written: only from the mission maker view, where the board holds all of it.
+  const seesAll = useSeesAll();
+  if (!seesAll)
+    return (
+      <Dialog title={t('tactics.mission.saveTitle')} onClose={onClose}>
+        <p className="confirm-text">{t('planDebrief.save.needsMaker')}</p>
+        <div className="dialog-actions">
+          <button type="button" className="primary" autoFocus onClick={onClose}>
+            {t('shell.confirm.ok')}
+          </button>
+        </div>
+      </Dialog>
+    );
+  return <MissionSaveBody onClose={onClose} />;
+}
+
+function MissionSaveBody({ onClose }: { onClose: () => void }) {
+  const plan = usePlanStore((s) => s.full ?? s.plan);
   const link = plan.mission;
   const [format, setFormat] = useState<MissionFormat>(formatOf(link?.format, plan.game));
   const f = FORMATS[format];

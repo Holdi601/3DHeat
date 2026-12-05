@@ -8,6 +8,7 @@
 import { usePlanStore } from '../state/planStore';
 import { posesAt } from '../tactics/plan';
 import { endLive, noteLive } from '../tactics/live';
+import { fogActive } from '../tactics/fog';
 
 /** A drag's frames at most this often, ms (the relay takes ten messages a second from a member, all kinds). */
 const EVERY_MS = 200;
@@ -39,7 +40,10 @@ export function boardLiveTick(now: number, send: (json: string) => void): void {
   const s = usePlanStore.getState();
   if (s.dragBase) {
     if (now - lastSent < EVERY_MS) return;
-    const ids = [...new Set(s.selection.map((r) => r.split('#')[0]))].filter((id) => s.plan.figures.some((f) => f.id === id)).slice(0, MAX_ITEMS);
+    // Under fog of war the frames go to every member: only figures every side sees move live (the rest land when let go, by side).
+    const teams = s.plan.teams.map((t) => t.id);
+    const everyone = (f: { vis?: string[] }) => !fogActive(s.full ?? s.plan) || !f.vis || teams.every((t) => f.vis!.includes(t));
+    const ids = [...new Set(s.selection.map((r) => r.split('#')[0]))].filter((id) => s.plan.figures.some((f) => f.id === id && everyone(f))).slice(0, MAX_ITEMS);
     if (!ids.length) return;
     const json = JSON.stringify({ k: 'live', b: frameOf(ids) });
     if (json === lastJson) return;

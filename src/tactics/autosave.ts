@@ -7,6 +7,7 @@
  */
 
 import { readPlan, type Plan } from './plan';
+import type { FogView } from './fog';
 
 const KEY = 'heat3d.tactics.autosave';
 const AUTHOR = 'heat3d.tactics.author';
@@ -73,4 +74,24 @@ export function saveAuthor(name: string): void {
 /** Whether a plan holds anything worth keeping. */
 export function hasContent(plan: Plan): boolean {
   return plan.figures.length + plan.arrows.length + plan.areas.length + plan.notes.length + (plan.drawings?.length ?? 0) > 0 || plan.layers.length > 1;
+}
+
+const VIEW = 'heat3d.tactics.view';
+
+/** The side this viewer plays on a mission under fog of war, and the mission maker view (`fog.ts`). */
+export function loadView(): FogView {
+  try {
+    const v = JSON.parse(storage()?.getItem(VIEW) ?? 'null') as Partial<FogView> | null;
+    return { side: typeof v?.side === 'string' && v.side ? v.side : null, maker: v?.maker === true };
+  } catch {
+    return { side: null, maker: false };
+  }
+}
+
+export function saveView(v: FogView): void {
+  try {
+    storage()?.setItem(VIEW, JSON.stringify(v));
+  } catch {
+    // Kept for this visit only.
+  }
 }

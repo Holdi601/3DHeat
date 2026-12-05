@@ -40,6 +40,7 @@
  * written out as this text first (`il2Bin.ts`) and read the same way.
  */
 
+import { ownSideFog } from './fogRules';
 import { figureFor } from '../../figures/match';
 import { CATALOG } from '../../figures/catalog';
 import { il2BinaryText, isIl2Binary } from './il2Bin';
@@ -539,8 +540,13 @@ export function readIl2Mission(text: string, file: string): MissionState {
   const places: MissionPlace[] = [];
   for (const b of il2Objects(root, (c) => c.name === 'Airfield')) places.push({ name: il2Str(b, 'Name') || 'Airfield', kind: 'airbase', at: il2At(b), side: il2Side(il2Num(b, 'Country'), coalitions) });
   for (const b of byIndex.values()) {
-    if (b.name === 'MCU_Icon' && il2Num(b, 'IconId') > 0) places.push({ name: il2Str(b, 'Name') || 'Icon', kind: 'marker', at: il2At(b) });
-    else if (b.name === 'MCU_TR_MissionObjective') places.push({ name: il2Str(b, 'Name') || 'Objective', kind: 'objective', at: il2At(b), side: il2Num(b, 'Coalition') === 2 ? 'red' : 'blue' });
+    // An icon shows on the map of the coalitions it lists (0 neutral, 1 Allies, 2 Axis); none: the mission maker's.
+    if (b.name === 'MCU_Icon' && il2Num(b, 'IconId') > 0)
+      places.push({ name: il2Str(b, 'Name') || 'Icon', kind: 'marker', at: il2At(b), vis: il2List(b, 'Coalitions').map((c) => (c === 1 ? 'blue' : c === 2 ? 'red' : 'neutral')) });
+    else if (b.name === 'MCU_TR_MissionObjective') {
+      const side = il2Num(b, 'Coalition') === 2 ? 'red' : 'blue';
+      places.push({ name: il2Str(b, 'Name') || 'Objective', kind: 'objective', at: il2At(b), side, vis: [side] });
+    }
     else if (b.name === 'MCU_CheckZone') places.push({ name: il2Str(b, 'Name') || 'Check zone', kind: 'zone', at: il2At(b), radius: Math.max(1, il2Num(b, 'Zone', 100)) });
   }
   const statics = il2Objects(root, (c) => c.name === 'Block' || c.name === 'Bridge').length;
@@ -560,6 +566,9 @@ export function readIl2Mission(text: string, file: string): MissionState {
   };
 }
 
+/** Each coalition sees its own units, the icons that list it and its objectives; check zones are the editor's; airfields everyone's (`fogRules.ts`). */
+const il2Fog = (m: MissionState) => ownSideFog(m, ['il2.coalition', 'il2.icons', 'il2.objectives', 'il2.zones'], (p) => (p.kind === 'zone' ? [] : undefined));
+
 export const il2Mission: MissionImporter = {
   id: 'il2-mission',
   name: 'IL-2 Great Battles (.Mission, .msnbin)',
@@ -569,9 +578,9 @@ export const il2Mission: MissionImporter = {
     if (isIl2Binary(bytes)) {
       const m = readIl2Mission(il2BinaryText(bytes), file);
       m.notes.unshift("read from the binary .msnbin; it is written back as the editor's text .Mission");
-      return m;
+      return il2Fog(m);
     }
     if (/\.msnbin$/i.test(name)) throw new Error('not an IL-2 binary mission (.msnbin) this reader knows');
-    return readIl2Mission(new TextDecoder('utf-8').decode(bytes), file);
+    return il2Fog(readIl2Mission(new TextDecoder('utf-8').decode(bytes), file));
   },
 };

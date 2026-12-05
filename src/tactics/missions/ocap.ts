@@ -11,6 +11,7 @@
  * the Reforger levels.
  */
 
+import { ownSideFog } from './fogRules';
 import { firstPlaceOf, NotOcapError, ocapText, pathOf, readOcapDocument, type RawEntity } from '../../data/ocap';
 import { armaWorldOf } from '../../data/armaWorlds';
 import { arma3RealVehicle, reforgerUnitId } from '../../data/armaUnits';
@@ -162,7 +163,8 @@ export const ocapRecording: MissionImporter = {
   read: async (bytes, name) => {
     const text = await ocapText(new Blob([bytes as BlobPart]));
     try {
-      return readOcapMission(text, name.split(/[\\/]/).pop() ?? name);
+      // A recording as a starting state: each side sees its own (`fogRules.ts`).
+      return ownSideFog(readOcapMission(text, name.split(/[\\/]/).pop() ?? name), ['arma.side'], () => undefined);
     } catch (e) {
       if (e instanceof NotOcapError) throw new Error(`"${name}" is no OCAP recording`);
       throw e;

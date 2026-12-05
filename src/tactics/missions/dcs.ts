@@ -19,6 +19,7 @@ import { zipEntries } from '../../data/zip';
 import { luaList, luaNum, luaStr, luaTable, parseLuaAssignments, type LuaTable, type LuaValue } from './lua';
 import type { MissionGroup, MissionImporter, MissionInfo, MissionPlace, MissionState, MissionTask, UnitCategory } from './index';
 import type { TaskKind } from '../tasks';
+import { applyDcsFog, dcsFiles } from './dcsFog';
 
 /** DCS task ids the board has a task for. */
 const DCS_TASKS: Record<string, TaskKind> = {
@@ -325,6 +326,9 @@ export const dcsMiz: MissionImporter = {
   read: async (bytes, name) => {
     const { mission, dictionary } = await missionTables(bytes);
     const names = await dcsAirbaseNames(luaStr(mission.theatre));
-    return readDcsMission(mission, dictionary, name.split(/[\\/]/).pop() ?? name, names);
+    const m = readDcsMission(mission, dictionary, name.split(/[\\/]/).pop() ?? name, names);
+    // What each coalition's players see and read before the round (`dcsFog.ts`).
+    await applyDcsFog(m, mission, await dcsFiles(bytes));
+    return m;
   },
 };

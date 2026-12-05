@@ -14,7 +14,7 @@ import { aimAt, withKey } from '../tactics/keyframes';
 import { parseThrow, projectileById, projectilesFor, solveThrow, throwKey, type ThrowMove } from '../tactics/ballistics';
 import { templateOf } from '../tactics/scene';
 import { applyOps, diffPlans, isOpBatch, type OpBatch } from '../tactics/ops';
-import { loadAuthor, loadLocal, saveAuthor, saveLocal } from '../tactics/autosave';
+import { loadAuthor, loadLocal, loadView, saveAuthor, saveLocal, saveView } from '../tactics/autosave';
 import { gamePreset } from '../tactics/games';
 import { CATALOG } from '../figures/catalog';
 import { figureLabel } from '../tactics/names';
@@ -22,12 +22,13 @@ import { applyTransform, type GizmoMode, type Transform } from '../tactics/gizmo
 import type { Mode } from '../tactics/speeds';
 import { routeModes, stepStart, unitsPerMetre } from '../tactics/timing';
 import { taskDef, type GoCode, type PlanTask, type TaskKind } from '../tactics/tasks';
-import { routesIn, type ArrowLook, type PlanArrow } from '../tactics/plan';
+import { routesIn, type ArrowLook, type ExpectedContact, type PlanArrow } from '../tactics/plan';
 import { defaultSpacing, formationPoints, type FormationKind } from '../tactics/formation';
 import { routeArrows, setFigureSize, wantsRouting } from '../tactics/router';
 import { fittingLegs, legsComplete } from '../tactics/groundPath';
 import { routable } from '../tactics/routeLine';
 import { ALL_ROUTES, type RouteFilter } from '../tactics/scene';
+import { redactPlan, redactValue, type FogView } from '../tactics/fog';
 
 export type BoardTool = 'select' | 'place' | 'waypoints' | 'throw' | 'area' | 'note' | 'draw' | 'erase' | 'measure';
 
@@ -63,7 +64,25 @@ export interface BoardMeasure {
 }
 
 export interface PlanState {
+  /** The plan as this viewer sees it: under fog of war (`tactics/fog.ts`) its side's part of `full`. */
   plan: Plan;
+  /** The whole plan while fog of war applies (what `plan` is made from, saved and shared); null otherwise. */
+  full: Plan | null;
+  /** The side this viewer plays and the mission maker view. */
+  view: FogView;
+  /** Plays another side, or turns the mission maker view on or off: the board shows that side's part (undo starts afresh). */
+  setView: (view: FogView) => void;
+  /** The whole plan from elsewhere (a session, a file): shown as this viewer's side sees it. */
+  setWhole: (plan: Plan) => void;
+  /** After the round: everything shown to everyone (the after-action view), or hidden again. */
+  setReveal: (on: boolean) => void;
+  /** The next area drawn is expected contact, from this source (a briefing picture, the team). */
+  contactNext: ExpectedContact | null;
+  setContactNext: (c: ExpectedContact | null) => void;
+  /** An expected contact area's threat (its label too). */
+  setContactThreat: (area: string, threat: string) => void;
+  /** How hard ground routes keep out of expected contact (`Plan.avoidContact`). */
+  setAvoidContact: (w: number) => void;
   tool: BoardTool;
   /** The palette's choice: what `place` puts down, what a throw lands. */
   kind: string;
@@ -257,11 +276,49 @@ function logged(state: PlanState, from: Plan, to: Plan): Partial<PlanState> {
   const ops = diffPlans(from, to);
   if (!ops.length) return {};
   const batch: OpBatch = { id: newId('o'), author: state.author || 'local', at: Date.now(), ops };
-  return { log: [...(state.log.length >= LOG_KEEP ? state.log.slice(-LOG_KEEP + 1) : state.log), batch], rev: state.rev + 1 };
+  return { log: [...(state.log.length >= LOG_KEEP ? state.log.slice(-LOG_KEEP + 1) : state.log), batch], rev: state.rev + 1, ...(state.full ? { full: intoWhole(state.full, ops, state.view) } : {}) };
+}
+
+/**
+ * An edit of the side's view made on the whole plan: what changed of what the
+ * side sees. A field of the plan's own that holds hidden parts (the mission's
+ * groups) keeps them when the view's copy of it did not change.
+ */
+function intoWhole(full: Plan, ops: ReturnType<typeof diffPlans>, view: FogView): Plan {
+  const own = ops.map((o) => {
+    if (o.op !== 'meta') return o;
+    const fields = Object.fromEntries(
+      Object.entries(o.fields).filter(([k, v]) => {
+        const was = (full as unknown as Record<string, unknown>)[k];
+        return JSON.stringify(redactValue(was, view.side)) !== JSON.stringify(v);
+      }),
+    );
+    return { ...o, fields };
+  });
+  return applyOps(full, own);
+}
+
+/** What `full` shows `view`: the board's plan and the whole one under fog, the plan alone without. */
+function viewOf(whole: Plan, view: FogView): { plan: Plan; full: Plan | null } {
+  return whole.fog?.on ? { plan: redactPlan(whole, view), full: whole } : { plan: whole, full: null };
 }
 
 function edit(state: PlanState, next: Plan): Partial<PlanState> {
   return { plan: next, past: [...state.past.slice(-99), state.plan], future: [], ...logged(state, state.plan, next) };
+}
+
+/**
+ * A whole new plan on the board (a file, a mission). Under fog of war on
+ * either side of it, it is the whole plan and the board shows the side's
+ * part; undo starts afresh then, as an undo across it could not tell the
+ * side's part from the rest.
+ */
+function replaceWhole(state: PlanState, whole: Plan): Partial<PlanState> {
+  if (!whole.fog?.on && !state.full) return edit(state, whole);
+  const v = viewOf(whole, state.view);
+  const ops = diffPlans(state.full ?? state.plan, whole);
+  const batch: OpBatch = { id: newId('o'), author: state.author || 'local', at: Date.now(), ops };
+  return { ...v, past: [], future: [], ...(ops.length ? { log: [...state.log.slice(-LOG_KEEP + 1), batch], rev: state.rev + 1 } : {}) };
 }
 
 /** The Draw tool's line width, plan units: its own, else half the game's arrow (wider for a highlighter). */
@@ -310,10 +367,58 @@ export function figureNear(plan: Plan, step: number, at: Vec3, reachOf: (f: Plan
 const first = gamePreset('cs2');
 // The board as it was left, when the browser kept it (`tactics/autosave.ts`).
 const restored = loadLocal();
-const startPlan = restored?.plan ?? emptyPlan(first.id, first.teams);
+const startView = loadView();
+const start = viewOf(restored?.plan ?? emptyPlan(first.id, first.teams), startView);
+const startPlan = start.plan;
 
 export const usePlanStore = create<PlanState>((set, get) => ({
   plan: startPlan,
+  full: start.full,
+  view: startView,
+  setView: (view) => {
+    const s = get();
+    saveView(view);
+    if (!s.full) return set({ view });
+    const plan = redactPlan(s.full, view);
+    set({ view, plan, past: [], future: [], selection: [], selected: null, draft: null, dragBase: null, team: view.side && plan.teams.some((t) => t.id === view.side) ? view.side : s.team });
+  },
+  setWhole: (whole) => {
+    const s = get();
+    const v = viewOf(whole, s.view);
+    set({ ...v, ...(v.full || s.full ? { past: [], future: [] } : {}) });
+  },
+  setReveal: (on) => {
+    const s = get();
+    const whole = s.full ?? s.plan;
+    if (!whole.fog?.on || !!whole.fog.reveal === on) return;
+    const next = { ...structuredClone(whole), fog: { ...whole.fog, ...(on ? { reveal: true } : {}) } };
+    if (!on) delete next.fog.reveal;
+    const ops = diffPlans(whole, next);
+    const batch: OpBatch = { id: newId('o'), author: s.author || 'local', at: Date.now(), ops };
+    set({ ...viewOf(next, s.view), past: [], future: [], log: [...s.log.slice(-LOG_KEEP + 1), batch], rev: s.rev + 1 });
+  },
+  contactNext: null,
+  setContactNext: (c) => set(c ? { contactNext: c, tool: 'area', draft: null } : { contactNext: null }),
+  setContactThreat: (id, threat) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const a = plan.areas.find((x) => x.id === id);
+    if (!a?.expected) return;
+    const text = threat.trim().slice(0, 80);
+    a.expected.threat = text || undefined;
+    if (!text) delete a.expected.threat;
+    a.label = `? ${text}`;
+    const n = plan.notes.find((x) => x.id === a.expected!.note);
+    if (n) n.text = `? ${text}`;
+    set(edit(s, plan));
+  },
+  setAvoidContact: (w) => {
+    const s = get();
+    const plan = clone(s.plan);
+    if (w > 0) plan.avoidContact = Math.min(20, w);
+    else delete plan.avoidContact;
+    set(edit(s, plan));
+  },
   tool: 'select',
   kind: 'soldier',
   team: startPlan.teams[0].id,
@@ -806,7 +911,16 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       plan.drawings.push({ id: newId('d'), step: s.step, kind: 'circle', points: d.points.slice(0, 2), color: st.color, width: drawWidth(s), ...(st.always ? { always: true } : {}), ...onLayer(s) });
     } else if (d.kind === 'area' && d.points.length >= 2) {
       const [c, e] = d.points;
-      plan.areas.push({ id: newId('a'), step: s.step, team: d.team, centre: c, radius: Math.max(0.5, Math.hypot(e.x - c.x, e.z - c.z)), label: '', ...onLayer(s) });
+      const radius = Math.max(0.5, Math.hypot(e.x - c.x, e.z - c.z));
+      if (s.contactNext) {
+        // Expected contact the team put on the map: for its own side under fog of war, labelled as a maybe.
+        const note = newId('n');
+        const vis = (s.full ?? s.plan).fog?.on && s.view.side ? { vis: [s.view.side] } : {};
+        const threat = s.contactNext.threat ?? '';
+        plan.areas.push({ id: newId('a'), step: s.step, team: s.view.side ?? d.team, centre: c, radius, label: `? ${threat}`, ...onLayer(s), ...vis, expected: { ...s.contactNext, note } });
+        plan.notes.push({ id: note, step: s.step, at: c, text: `? ${threat}`, show: 'always', color: [1, 0.72, 0.2], ...onLayer(s), ...vis });
+        set({ contactNext: null });
+      } else plan.areas.push({ id: newId('a'), step: s.step, team: d.team, centre: c, radius, label: '', ...onLayer(s) });
     } else if (d.kind !== 'area' && d.kind !== 'circle' && d.points.length >= 2) {
       const id = newId('r');
       const arrow = { id, step: s.step, team: d.team, style: d.style ?? 'move', points: d.points, ...(d.figure ? { figure: d.figure } : {}), ...onLayer(s) } as Plan['arrows'][number];
@@ -973,8 +1087,10 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       for (const t of plan.tasks) if (t.target === id) delete t.target;
     }
     plan.arrows = plan.arrows.filter((a) => a.id !== id);
+    // An expected contact area takes its label with it.
+    const label = plan.areas.find((a) => a.id === id)?.expected?.note;
     plan.areas = plan.areas.filter((a) => a.id !== id);
-    plan.notes = plan.notes.filter((n) => n.id !== id);
+    plan.notes = plan.notes.filter((n) => n.id !== id && n.id !== label);
     plan.drawings = plan.drawings.filter((d) => d.id !== id);
     const selection = s.selection.filter((r) => r !== id && !r.startsWith(`${id}#`));
     set({ ...edit(s, plan), selection, selected: selection[selection.length - 1] ?? null });
@@ -1128,12 +1244,12 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const s = get();
     const plan = readPlan(text);
     if (!plan.level) plan.level = level;
-    set({ ...edit(s, plan), step: 0, selected: null, selection: [], draft: null, team: plan.teams[0].id, activeLayer: BASE_LAYER });
+    set({ ...replaceWhole(s, plan), step: 0, selected: null, selection: [], draft: null, team: plan.teams[0].id, activeLayer: BASE_LAYER });
   },
   replacePlan: (plan) => {
     const s = get();
     const proj = projectilesFor(plan.game)[0];
-    set({ ...edit(s, plan), step: 0, selected: null, selection: [], draft: null, scrub: null, team: plan.teams[0].id, activeLayer: BASE_LAYER, throwSpec: { projectile: proj.id, strength: proj.strengths[0].id, move: 'stand' } });
+    set({ ...replaceWhole(s, plan), step: 0, selected: null, selection: [], draft: null, scrub: null, team: plan.teams[0].id, activeLayer: BASE_LAYER, throwSpec: { projectile: proj.id, strength: proj.strengths[0].id, move: 'stand' } });
   },
   clear: () => {
     const s = get();
@@ -1241,9 +1357,12 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   applyRemote: (batch) => {
     const s = get();
     if (!isOpBatch(batch) || s.log.some((b) => b.id === batch.id)) return;
-    const plan = applyOps(s.plan, batch.ops);
+    // Under fog: onto the whole plan, the side's part of it shown.
+    const v = s.full ? viewOf(applyOps(s.full, batch.ops), s.view) : null;
+    const plan = v ? v.plan : applyOps(s.plan, batch.ops);
     quietly(() => set({
       plan,
+      ...(v ? { full: v.full } : {}),
       log: [...(s.log.length >= LOG_KEEP ? s.log.slice(-LOG_KEEP + 1) : s.log), batch],
       rev: s.rev + 1,
       step: Math.min(s.step, Math.max(0, plan.steps.length - 1)),
@@ -1398,7 +1517,7 @@ usePlanStore.subscribe((s, prev) => {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     const st = usePlanStore.getState();
-    const r = saveLocal(st.plan);
+    const r = saveLocal(st.full ?? st.plan);
     if (r !== 'off') usePlanStore.setState({ autosave: { at: r === 'ok' ? new Date().toISOString() : st.autosave.at, restored: false, full: r === 'full' } });
   }, 800);
 });

@@ -139,6 +139,22 @@ interface Ctx {
   upm: number;
   nav: boolean;
   water: boolean;
+  risk: RiskArea[];
+}
+
+/** An area a route keeps out of where it can (expected contact): its middle, radius, and how much more a metre in it costs. */
+export interface RiskArea {
+  x: number;
+  z: number;
+  r: number;
+  weight: number;
+}
+
+/** What a metre at (x, z) costs over the usual for the risk there. */
+function riskAt(risk: RiskArea[], x: number, z: number): number {
+  let k = 0;
+  for (const a of risk) if ((x - a.x) ** 2 + (z - a.z) ** 2 < a.r * a.r) k += a.weight;
+  return k;
 }
 
 /** The ground at (x, z) for a unit standing at height `from`: what it would drive onto there, or null. */
@@ -261,15 +277,17 @@ const DIRS: [number, number][] = [
  * the board stays smooth) and returns the leg. Without a way to b it ends at
  * the nearest place it got to (`reached` false).
  */
-export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: Vec3): Generator<void, Leg, void> {
-  const c: Ctx = { probe, m, upm, nav: probe.hasNav(), water: probe.hasWater() };
+export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: Vec3, risk: RiskArea[] = []): Generator<void, Leg, void> {
+  const c: Ctx = { probe, m, upm, nav: probe.hasNav(), water: probe.hasWater(), risk };
   // The start on the ground under it (a figure stands on it); the end looked for from above the unit's own height there.
   const sa = standAt(c, a.x, a.y, a.z);
   const start: Vec3 = { x: a.x, y: sa?.y ?? a.y, z: a.z };
   const sb = standAt(c, b.x, b.y, b.z);
   const goalY = sb?.y ?? b.y;
+  // The straight way, unless it runs through an area to keep out of.
   const straight = walk(c, start, b.x, b.z);
-  if (straight && Math.abs(straight[straight.length - 1].y - goalY) < m.height * upm) return { points: simplify([start, ...straight], SIMPLIFY_M * upm), reached: true };
+  const risky = risk.length > 0 && !!straight && straight.some((p) => riskAt(risk, p.x, p.z) > 0);
+  if (straight && !risky && Math.abs(straight[straight.length - 1].y - goalY) < m.height * upm) return { points: simplify([start, ...straight], SIMPLIFY_M * upm), reached: true };
   yield;
 
   // The search grid: round both ends, wider for a longer leg, its cells no finer than the unit and no more than MAX_SIDE a side.
@@ -376,7 +394,7 @@ export function* findLeg(probe: GroundProbe, m: Mover, upm: number, a: Vec3, b: 
       if (!clear(c, p, q) && !(escape && id === 0)) continue;
       const rise = Math.abs(q.y - py) / Math.max(1e-9, run);
       // Steeper ground costs more, and water to a swimmer a lot more: the search keeps to easy ground where it can.
-      const k = 1 + 0.8 * (rise / m.slope) ** 2 + (gh.water && m.water === 'swim' ? 3 : 0);
+      const k = 1 + 0.8 * (rise / m.slope) ** 2 + (gh.water && m.water === 'swim' ? 3 : 0) + (risk.length ? riskAt(risk, qx, qz) : 0);
       add(qx, q.y, qz, ni, nj, g[id] + Math.hypot(run, q.y - py) * k, id);
     }
   }
@@ -504,13 +522,13 @@ export function legsComplete(a: PlanArrow): boolean {
  * ended. A waypoint it cannot get to moves to the nearest place it can (the
  * returned `points`). Yields progress while it works.
  */
-export function* routeLegs(probe: GroundProbe, m: Mover, upm: number, points: Vec3[]): Generator<RouteProgress, { points: Vec3[]; legs: Vec3[][]; short: boolean }, void> {
+export function* routeLegs(probe: GroundProbe, m: Mover, upm: number, points: Vec3[], risk: RiskArea[] = []): Generator<RouteProgress, { points: Vec3[]; legs: Vec3[][]; short: boolean }, void> {
   const pts = points.map((p) => ({ ...p }));
   const legs: Vec3[][] = [];
   let short = false;
   for (let i = 0; i + 1 < pts.length; i++) {
     yield { leg: i, legs: pts.length - 1 };
-    const gen = findLeg(probe, m, upm, pts[i], pts[i + 1]);
+    const gen = findLeg(probe, m, upm, pts[i], pts[i + 1], risk);
     let r = gen.next();
     while (!r.done) {
       yield { leg: i, legs: pts.length - 1 };

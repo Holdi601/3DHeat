@@ -6,8 +6,8 @@
  * few frames when it is first asked).
  */
 
-import { groundProbe, moverOf, routeLegs, type GroundProbe, type Mover } from './groundPath';
-import type { Plan, PlanArrow } from './plan';
+import { groundProbe, moverOf, routeLegs, type GroundProbe, type Mover, type RiskArea } from './groundPath';
+import { shown, type Plan, type PlanArrow } from './plan';
 import { routable } from './routeLine';
 import { unitsPerMetre } from './timing';
 
@@ -36,6 +36,17 @@ export function wantsRouting(plan: Plan, arrows: PlanArrow[]): boolean {
   return !!groundProbe() && arrows.some((a) => !!moverFor(plan, a));
 }
 
+/**
+ * The areas of expected contact on the board, to keep out of where it can, at
+ * the plan's risk weight (`Plan.avoidContact`: 0 not at all). Only what the
+ * board shows this viewer - the side's own expected contact - never a hidden unit.
+ */
+export function riskAreas(plan: Plan): RiskArea[] {
+  const w = plan.avoidContact ?? 0;
+  if (!(w > 0)) return [];
+  return plan.areas.filter((a) => a.expected && shown(plan, a)).map((a) => ({ x: a.centre.x, z: a.centre.z, r: a.radius, weight: w }));
+}
+
 const SLICE_MS = 8;
 const nextTick = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -61,6 +72,7 @@ export async function routeArrows(plan: Plan, arrows: PlanArrow[], progress?: (f
   const todo = arrows.filter((a) => moverFor(plan, a));
   if (todo.length && !(await whenReady(probe))) return { arrows, short };
   const upm = unitsPerMetre(plan);
+  const risk = riskAreas(plan);
   let done = 0;
   for (const a of arrows) {
     const m = moverFor(plan, a);
@@ -68,7 +80,7 @@ export async function routeArrows(plan: Plan, arrows: PlanArrow[], progress?: (f
       out.push(a);
       continue;
     }
-    const gen = routeLegs(probe, m, upm, a.points);
+    const gen = routeLegs(probe, m, upm, a.points, risk);
     let t0 = performance.now();
     let r = gen.next();
     while (!r.done) {

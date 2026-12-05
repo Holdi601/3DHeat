@@ -1,3 +1,5 @@
+import { chooseView, MissionFogPanel, SidePickDialog, withPictures } from './FogPanel';
+import type { FogView } from '../../tactics/fog';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Section, Select, Slider } from '../controls';
 import { BOARD_TOOLS, momentOf, movableSelection, usePlanStore, type BoardTool } from '../../state/planStore';
@@ -14,7 +16,7 @@ import { DrawOptions, NoteOptions, ThrowOptions } from './PenOptions';
 import { useStore } from '../../state/store';
 import { GAMES, gamePreset } from '../../tactics/games';
 import { figureLabel } from '../../tactics/names';
-import { playbackAt, type ArrowStyle } from '../../tactics/plan';
+import { playbackAt, type ArrowStyle, type Plan } from '../../tactics/plan';
 import { clock } from '../../tactics/timing';
 import { has, num, t, useLang } from '../../i18n';
 import { useHelpStore } from '../../state/helpStore';
@@ -127,7 +129,9 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
   const save = () => {
     const name = (plan.title || 'plan').replace(/[^\w\- ]+/g, '_');
     const author = usePlanStore.getState().author;
-    const out = { ...plan, ...(author ? { savedBy: author } : {}), savedAt: new Date().toISOString() };
+    // The whole plan under fog of war (each side's view is made from it when opened), with its debrief.
+    const whole = usePlanStore.getState().full ?? plan;
+    const out = { ...whole, ...(author ? { savedBy: author } : {}), savedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -139,6 +143,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
   const [imported, setImported] = useState<string | null>(null);
   const [opened, setOpened] = useState<MissionState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [askSide, setAskSide] = useState<{ plan: Plan; finish: (v: FogView) => void } | null>(null);
   const importMission = async (file: File) => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -146,26 +151,38 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
       if (hasContent(usePlanStore.getState().plan) && !(await confirmDialog(t('tactics.mission.replace'), t('tactics.mission.replaceOk')))) return;
       // Its level from the levels folder, and the mission moved onto it where the level lies in another frame.
       const lv = await findMissionLevel(read).catch(() => null);
-      const m = lv?.placement ? placeMission(read, lv.placement) : read;
+      const m = await withPictures(lv?.placement ? placeMission(read, lv.placement) : read);
       // Kept for writing the plan back into it (Save as mission).
       const writable = WRITABLE.has(m.format);
       if (writable) keepMissionFile(m.title, bytes);
-      store().replacePlan(missionToPlan(m));
-      if (writable) setOpened(m);
-      if (lv) void loadMissionLevel(lv).then(() => engine?.frameDataset(true));
-      const units = m.groups.reduce((n, g) => n + g.units.length, 0);
-      const count = (k: string) => m.places.filter((p) => p.kind === k).length;
-      setImported(
-        [
-          t('tactics.mission.done', { units, groups: m.groups.length, airbases: count('airbase') + count('farp'), zones: count('zone'), markers: count('marker') + count('objective') + count('bullseye') }),
-          m.map ? (lv ? t('tactics.mission.levelFound', { name: lv.item.name }) : t('tactics.mission.map', { map: levelNameOf(m.map) || m.map })) : '',
-          ...m.notes,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
-      setError(null);
-      engine?.frameDataset(true);
+      const plan = missionToPlan(m);
+      const finish = (view: FogView | null) => {
+        // The side first, so the board (and a session) gets the mission as that side sees it.
+        if (view) chooseView(view);
+        store().replacePlan(plan);
+        if (writable && !view) setOpened(m);
+        if (lv) void loadMissionLevel(lv).then(() => engine?.frameDataset(true));
+        const shown = usePlanStore.getState().plan;
+        const units = m.groups.reduce((n, g) => n + g.units.length, 0);
+        const count = (k: string) => m.places.filter((p) => p.kind === k).length;
+        const placesLayer = shown.mission?.placesLayer;
+        setImported(
+          [
+            // Under fog of war: what this side sees, never how much it does not.
+            view
+              ? t('planDebrief.opened', { units: shown.figures.filter((f) => f.layer !== placesLayer).length, side: shown.teams.find((x) => x.id === view.side)?.name ?? '' })
+              : t('tactics.mission.done', { units, groups: m.groups.length, airbases: count('airbase') + count('farp'), zones: count('zone'), markers: count('marker') + count('objective') + count('bullseye') }),
+            m.map ? (lv ? t('tactics.mission.levelFound', { name: lv.item.name }) : t('tactics.mission.map', { map: levelNameOf(m.map) || m.map })) : '',
+            ...(view ? [] : m.notes),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+        setError(null);
+        engine?.frameDataset(true);
+      };
+      if (plan.fog?.on) setAskSide({ plan, finish: (v) => (setAskSide(null), finish(v)) });
+      else finish(null);
     } catch (e) {
       setImported(null);
       setError(t('tactics.mission.bad', { reason: e instanceof Error ? e.message : String(e) }));
@@ -340,6 +357,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
       </TaskGroup>
 
       <TaskGroup task="plan">
+        <MissionFogPanel />
         <TasksPanel />
 
         <Section title={t('tactics.timing.title')}>
@@ -387,6 +405,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
             }}
           />
           {opened && <MissionOpenedDialog mission={opened} onClose={() => setOpened(null)} />}
+          {askSide && <SidePickDialog plan={askSide.plan} onPick={askSide.finish} onClose={() => setAskSide(null)} />}
           {saving && <MissionSaveDialog onClose={() => setSaving(false)} />}
           {imported && <div className="hint">{imported}</div>}
           {error && <div className="hint" style={{ color: 'var(--warm)' }}>{error}</div>}

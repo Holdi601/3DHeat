@@ -28,6 +28,7 @@
  * `angleY` (or the middle of `angles`), degrees clockwise from north.
  */
 
+import { ownSideFog } from './fogRules';
 import { enfChild, enfChildEntities, enfHead, enfItems, enfNumbers, enfText, enfValue, parseEnfusion, type EnfNode } from './enfusionText';
 import { armaWorldOf } from '../../data/armaWorlds';
 import { reforgerUnitId, sideOfFaction } from '../../data/armaUnits';
@@ -354,13 +355,14 @@ export function readReforgerLayer(text: string, file: string): MissionState {
       places.push({ name: nm, kind: 'objective', at, ...(sideOfRfFaction(factionOf(e.node)) ? { side: sideOfRfFaction(factionOf(e.node))! } : {}) });
     } else if ((/SpawnPoint$/i.test(e.cls) || /^prefabs\/mp\/spawning\//.test(pw)) && !/ambient/.test(pw)) {
       const f = factionOf(e.node);
-      places.push({ name: e.name || `Spawn point${f ? ` (${f})` : ''}`, kind: 'marker', at, ...(sideOfRfFaction(f) ? { side: sideOfRfFaction(f)! } : {}) });
+      places.push({ name: e.name || `Spawn point${f ? ` (${f})` : ''}`, kind: 'marker', at, ...(sideOfRfFaction(f) ? { side: sideOfRfFaction(f)!, vis: [sideOfRfFaction(f)!] } : {}) });
     } else if (/CaptureAndHoldArea|CaptureArea|SeizingArea/i.test(e.cls) || componentOf(e.node, /SeizingComponent$|CaptureAreaComponent$/)) {
       const r = Number(enfValue(e.node, 'm_fAreaRadius') || enfValue(e.node, 'm_fRadius')) || 50;
       places.push({ name: e.name || 'Capture area', kind: 'zone', at, radius: r });
     } else if (componentOf(e.node, /^SCR_ScenarioFrameworkArea$/)) {
       const r = Number(enfValue(componentOf(e.node, /^SCR_ScenarioFrameworkArea$/), 'm_fAreaRadius')) || 0;
-      places.push({ name: e.name || 'Area', ...(r > 0 ? { kind: 'zone' as const, radius: r } : { kind: 'marker' as const }), at });
+      // A Scenario Framework area is the scenario maker's: players do not see it.
+      places.push({ name: e.name || 'Area', ...(r > 0 ? { kind: 'zone' as const, radius: r } : { kind: 'marker' as const }), at, vis: [] });
     } else {
       const task = componentOf(e.node, /^SCR_ScenarioFrameworkLayerTask/);
       if (task) places.push({ name: enfValue(task, 'm_sTaskTitle') || e.name || 'Task', kind: 'objective', at });
@@ -394,6 +396,7 @@ export const reforgerLayer: MissionImporter = {
   accepts: (name) => name.endsWith('.layer') || name.endsWith('.ent'),
   read: async (bytes, name) => {
     if (isEbin(bytes)) throw new Error('this world file is in the binary form the game ships (EBIN): open the layer files the Workbench saved for your scenario (text) instead');
-    return readReforgerLayer(new TextDecoder('utf-8').decode(bytes), name.split(/[\\/]/).pop() ?? name);
+    // Each faction sees its own units and spawn points; bases, capture areas and tasks are everyone's (`fogRules.ts`).
+    return ownSideFog(readReforgerLayer(new TextDecoder('utf-8').decode(bytes), name.split(/[\\/]/).pop() ?? name), ['reforger.faction', 'reforger.spawns', 'reforger.areas'], () => undefined);
   },
 };

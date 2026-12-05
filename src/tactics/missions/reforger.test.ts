@@ -147,7 +147,7 @@ describe('Arma Reforger layers', () => {
       { x: 500, y: 10, z: 500 },
       { x: 600, y: 10, z: 700 },
     ]);
-    expect(m.places).toEqual([{ name: 'Spawn_East', kind: 'marker', at: { x: 3100, y: 30, z: 4100 }, side: 'opfor' }]);
+    expect(m.places).toEqual([{ name: 'Spawn_East', kind: 'marker', at: { x: 3100, y: 30, z: 4100 }, side: 'opfor', vis: ['opfor'] }]);
   });
 
   it('writes the layer back unchanged when the board is unchanged, CRLF too', () => {

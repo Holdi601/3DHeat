@@ -21,6 +21,7 @@
  * name is made of.
  */
 
+import { ownSideFog } from './fogRules';
 import { derapifyText, isBinarisedSqm, parseSqm, sqmClass, sqmItems, sqmList, sqmNum, sqmStr, type SqmClass } from './sqm';
 import { catalogItem } from '../../figures/unitcatalog';
 import { figureFor, figureForClass } from '../../figures/match';
@@ -236,7 +237,7 @@ function walkEden(entities: SqmClass | null, groups: MissionGroup[], places: Mis
       if (pos.length >= 3) places.push(markerPlace(it, world(pos)));
     } else if (dt === 'trigger') {
       const pos = sqmList(sqmClass(it.PositionInfo)?.position ?? it.position);
-      if (pos.length >= 3) places.push({ name: armaTriggerName(it), kind: 'zone', at: world(pos), radius: armaTriggerRadius(it) });
+      if (pos.length >= 3) places.push({ name: armaTriggerName(it), kind: 'zone', at: world(pos), radius: armaTriggerRadius(it), vis: [] });
     } else if (dt === 'layer') walkEden(sqmClass(it.Entities), groups, places, `${path}${i}.`, props);
   });
 }
@@ -271,7 +272,7 @@ function walkLegacy(mission: SqmClass, groups: MissionGroup[], places: MissionPl
   }
   for (const s of sqmItems(mission.Sensors)) {
     const pos = sqmList(s.position);
-    if (pos.length >= 3) places.push({ name: armaTriggerName(s), kind: 'zone', at: world(pos), radius: armaTriggerRadius(s) });
+    if (pos.length >= 3) places.push({ name: armaTriggerName(s), kind: 'zone', at: world(pos), radius: armaTriggerRadius(s), vis: [] });
   }
 }
 
@@ -280,8 +281,10 @@ export const isAreaMarker = (m: SqmClass) => /^(ellipse|rectangle)$/i.test(sqmSt
 /** An area's radius: the larger of its half sizes. */
 export const armaMarkerRadius = (m: SqmClass) => Math.max(1, sqmNum(m.a, 1), sqmNum(m.b, 1));
 function markerPlace(m: SqmClass, at: { x: number; y: number; z: number }): MissionPlace {
-  if (isAreaMarker(m)) return { name: sqmStr(m.name), kind: 'zone', at, radius: armaMarkerRadius(m), ...(sqmStr(m.text) ? { text: sqmStr(m.text) } : {}) };
-  return { name: sqmStr(m.name), kind: /objective|flag|end/i.test(sqmStr(m.type)) ? 'objective' : 'marker', at, text: sqmStr(m.text) || undefined };
+  // Markers are on every side's map, but for one made invisible (alpha 0), which only scripts show.
+  const hidden = sqmNum(m.alpha ?? sqmClass(m.Attributes)?.alpha, 1) <= 0 ? { vis: [] as string[] } : {};
+  if (isAreaMarker(m)) return { name: sqmStr(m.name), kind: 'zone', at, radius: armaMarkerRadius(m), ...(sqmStr(m.text) ? { text: sqmStr(m.text) } : {}), ...hidden };
+  return { name: sqmStr(m.name), kind: /objective|flag|end/i.test(sqmStr(m.type)) ? 'objective' : 'marker', at, text: sqmStr(m.text) || undefined, ...hidden };
 }
 /** A trigger's name on the board: its text, its name, else "Trigger". */
 export const armaTriggerName = (t: SqmClass) => sqmStr(sqmClass(t.Attributes)?.text) || sqmStr(sqmClass(t.Attributes)?.name) || sqmStr(t.text) || sqmStr(t.name) || 'Trigger';
@@ -475,6 +478,15 @@ export function armaSqmText(bytes: Uint8Array): { text: string; binarised: boole
   return { text: new TextDecoder('utf-8').decode(bytes), binarised: false };
 }
 
+/**
+ * Each side sees its own units; empty vehicles and triggers are on no player's map; markers are on every
+ * side's but for invisible ones (`fogRules.ts`).
+ */
+export function armaFog(m: MissionState): MissionState {
+  for (const g of m.groups) if (/^empty$/i.test(g.country ?? '')) g.vis = [];
+  return ownSideFog(m, ['arma.side', 'arma.empty', 'arma.markers', 'arma.triggers'], () => undefined);
+}
+
 export const armaSqm: MissionImporter = {
   id: 'arma-sqm',
   name: 'Arma 3 (mission.sqm, mission .pbo)',
@@ -484,6 +496,6 @@ export const armaSqm: MissionImporter = {
     const sqm = name.toLowerCase().endsWith('.pbo') ? pboMissionSqm(bytes).bytes : bytes;
     const { text, binarised } = armaSqmText(sqm);
     if (binarised) notes.push('the mission.sqm is binarised: read back as text, and written back as text');
-    return readArmaMission(text, name.split(/[\\/]/).pop() ?? name, notes);
+    return armaFog(readArmaMission(text, name.split(/[\\/]/).pop() ?? name, notes));
   },
 };

@@ -139,6 +139,13 @@ export class BoardScene {
     if (view.heat) heatGrid(tris, view.heat);
     // Areas, under everything else.
     for (const a of plan.areas) {
+      // Expected contact: in every step, faint and with a broken edge - a maybe, not a known place.
+      if (a.expected) {
+        if (!shown(plan, a)) continue;
+        uncertain(tris, lines, a.centre, a.radius);
+        if (sel.has(a.id)) ring(lines, a.centre, a.radius * 1.02, white);
+        continue;
+      }
       if (a.step !== view.step || !shown(plan, a)) continue;
       disc(tris, lines, a.centre, a.radius, color(a.team), 0.18);
       if (sel.has(a.id)) ring(lines, a.centre, a.radius * 1.02, white);
@@ -462,6 +469,20 @@ function disc(tris: VertexBuffer, lines: VertexBuffer, c: Vec3, r: number, col: 
     const a1 = ((i + 1) / n) * Math.PI * 2;
     tris.triangle([c.x, y, c.z], [c.x + Math.cos(a1) * r, y, c.z + Math.sin(a1) * r], [c.x + Math.cos(a0) * r, y, c.z + Math.sin(a0) * r], col, alpha);
     lines.line([c.x + Math.cos(a0) * r, y, c.z + Math.sin(a0) * r], [c.x + Math.cos(a1) * r, y, c.z + Math.sin(a1) * r], col, Math.min(1, alpha * 4));
+  }
+}
+
+const CONTACT: Rgb = [1, 0.72, 0.2];
+
+/** An area of expected contact: a faint disc and a dashed edge. */
+function uncertain(tris: VertexBuffer, lines: VertexBuffer, c: Vec3, r: number): void {
+  const n = 48;
+  const y = c.y + 0.07;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2;
+    tris.triangle([c.x, y, c.z], [c.x + Math.cos(a1) * r, y, c.z + Math.sin(a1) * r], [c.x + Math.cos(a0) * r, y, c.z + Math.sin(a0) * r], CONTACT, 0.07);
+    if (i % 2 === 0) lines.line([c.x + Math.cos(a0) * r, y, c.z + Math.sin(a0) * r], [c.x + Math.cos(a1) * r, y, c.z + Math.sin(a1) * r], CONTACT, 0.9);
   }
 }
 

@@ -627,3 +627,27 @@
   flex: none;
   border-radius: 50%;
 }
+
+/* A mission's briefing, its pictures and the side's expected contact (FogPanel.tsx). */
+.mission-briefing { margin: 4px 0 8px; }
+.mission-briefing-text { white-space: pre-wrap; font-size: 12px; line-height: 1.4; max-height: 14em; overflow: auto; opacity: 0.9; }
+.mission-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; }
+.mission-pictures figure { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.mission-pictures img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; cursor: zoom-in; }
+.mission-picture-big { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; }
+.contact-list { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.contact-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 4px; border-left: 3px dashed rgb(255 184 51); padding-left: 6px; }
+.contact-list li.on { background: rgb(255 184 51 / 0.12); }
+.contact-list li .hint { grid-column: 1 / -1; }
+.mission-flow { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line, #444); border-radius: 6px; }
+.mission-flow ol { margin: 0; padding-left: 18px; font-size: 12px; }
+.mission-flow li.done { opacity: 0.6; }
+.mission-flow li.now { font-weight: 600; }
+.debrief-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.debrief-table td, .debrief-table th { padding: 2px 4px; text-align: left; vertical-align: top; }
+.debrief-table tr.plan td:first-child { border-left: 3px solid rgb(255 120 80); }
+.debrief-table tr.exec td:first-child { border-left: 3px solid rgb(255 200 60); }
+.debrief-table tr.ok td:first-child { border-left: 3px solid rgb(90 200 120); }
+.debrief-table tr.unclear td:first-child { border-left: 3px solid rgb(150 150 150); }
+.debrief-verdict { font-size: 12px; margin: 2px 0 6px; }
+.debrief-verdict b { margin-right: 4px; }

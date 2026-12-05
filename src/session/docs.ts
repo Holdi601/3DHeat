@@ -8,6 +8,7 @@
  */
 
 import { BASE_LAYER, emptyPlan, type Plan } from '../tactics/plan';
+import { redactPlan } from '../tactics/fog';
 import { COLLECTIONS } from '../tactics/ops';
 import { hasContent } from '../tactics/autosave';
 import { gamePreset } from '../tactics/games';
@@ -51,12 +52,16 @@ export function registerBuiltInDocs(): void {
     // figures, or typing in the same label, keep each other's letters. The
     // board's own title is not in a collection and stays the last one typed.
     text: { notes: ['text'], layers: ['name'], figures: ['label'], areas: ['label'], tasks: ['label'], codes: ['name'] },
-    get: () => usePlanStore.getState().plan,
+    // Under fog of war the whole plan is the document (the server sends each member their side's part of it).
+    get: () => usePlanStore.getState().full ?? usePlanStore.getState().plan,
     set: (state) => {
-      const plan = state as Plan;
       const s = usePlanStore.getState();
+      const whole = state as Plan;
+      const fog = !!whole.fog?.on;
+      const plan = fog ? redactPlan(whole, s.view) : whole;
       usePlanStore.setState({
         plan,
+        full: fog ? whole : null,
         step: Math.min(s.step, Math.max(0, (plan.steps?.length ?? 1) - 1)),
         activeLayer: plan.layers?.some((l) => l.id === s.activeLayer) ? s.activeLayer : BASE_LAYER,
         selection: s.selection.length ? s.selection.filter((r) => idsOf(plan).has(r.split('#')[0])) : s.selection,

@@ -17,6 +17,7 @@
  * block's name), the others in rows behind it, as the game lines them up.
  */
 
+import { ownSideFog } from './fogRules';
 import { blkAll, blkChild, blkNum, blkParam, blkStr, blkValue, parseBlk, type BlkBlock } from './blk';
 import { figureFor } from '../../figures/match';
 import { CATALOG } from '../../figures/catalog';
@@ -229,6 +230,7 @@ export const wtBlk: MissionImporter = {
     const text = new TextDecoder('utf-8').decode(bytes);
     // The game's own archives hold BLKs in a binary form; a user mission is text.
     if (bytes.length && (bytes[0] < 9 || !/[{:]/.test(text.slice(0, 4096)))) throw new Error('not a text BLK: save the mission from the War Thunder mission editor');
-    return readWtMission(text, name);
+    // Each team sees its own units; the mission's areas are the editor's (`fogRules.ts`).
+    return ownSideFog(readWtMission(text, name), ['wt.team', 'wt.areas'], () => []);
   },
 };

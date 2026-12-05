@@ -18,6 +18,8 @@ import { channelAt } from './keyframes';
 import { applyTaskMoves, readCodes, readTasks, type GoCode, type PlanTask } from './tasks';
 import { readPlanMission, type PlanMission } from './missionLink';
 import { bodySpan, fittingLegs, moverOf, poseAlong } from './groundPath';
+import { readFog, readVis, type PlanFog } from './fog';
+import { readDebrief, type PlanDebrief } from './debriefModel';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -84,6 +86,8 @@ export interface PlanFigure {
   profile?: string;
   /** Its own speed per mode, metres a second, over the game's. */
   speeds?: Partial<Record<Mode, number>>;
+  /** The sides that may see it (`fog.ts`); [] the mission maker only; absent everyone. */
+  vis?: string[];
 }
 
 export type ArrowStyle = 'move' | 'attack' | 'look' | 'throw';
@@ -153,6 +157,20 @@ export interface PlanArrow {
   /** The group move it is part of (one id for all its routes) and the shape the group moved in (`formation.ts`). */
   group?: string;
   formation?: string;
+  vis?: string[];
+}
+
+/** Where enemy contact is expected, and what says so: the briefing's words, a briefing picture, a marker, or the team. */
+export interface ExpectedContact {
+  source: 'briefing' | 'image' | 'marker' | 'team';
+  /** The briefing's words it was read from. */
+  quote?: string;
+  /** Which briefing picture (its index in the mission's pictures). */
+  image?: number;
+  /** What is expected there, as the briefing says (an SA-6 site, armour). */
+  threat?: string;
+  /** The note that labels it on the board ("? SA-6"), taken away with it. */
+  note?: string;
 }
 
 export interface PlanArea {
@@ -163,6 +181,9 @@ export interface PlanArea {
   radius: number;
   label: string;
   layer?: string;
+  vis?: string[];
+  /** An area where contact is expected (drawn as uncertain), not a known place. */
+  expected?: ExpectedContact;
 }
 
 /** When a note shows: in its step, always (every step, and all through playback), or for a while of playback. */
@@ -183,6 +204,7 @@ export interface PlanNote {
   /** For 'timed': from `start` seconds of playback for `duration` seconds. */
   start?: number;
   duration?: number;
+  vis?: string[];
 }
 
 /** A freehand stroke, a circle or a highlighter mark drawn on the level. */
@@ -198,6 +220,7 @@ export interface PlanDrawing {
   /** Shown in every step, not only its own. */
   always?: boolean;
   layer?: string;
+  vis?: string[];
 }
 
 /** Keyframes of a figure, per channel: values at playback times (seconds from the plan's start), radians. */
@@ -238,6 +261,12 @@ export interface Plan {
   mission?: PlanMission;
   /** How the board's arrows look, over the usual (`lookOf`). */
   arrowLook?: Partial<ArrowLook>;
+  /** Fog of war (`fog.ts`): what each side may see of the mission. */
+  fog?: PlanFog;
+  /** The round played to this plan, and how its units match the plan's (`debrief.ts`). */
+  debrief?: PlanDebrief;
+  /** How hard ground routes keep out of expected contact areas: what a metre in one costs over the usual (0 or absent: not at all). */
+  avoidContact?: number;
 }
 
 export function emptyPlan(game: string, teams: PlanTeam[], level = ''): Plan {
@@ -530,7 +559,7 @@ export function readPlan(text: string): Plan {
     }
     return Object.keys(out).length ? out : undefined;
   };
-  return {
+  const out: Plan = {
     version: 3,
     title: String(p.title ?? ''),
     game: String(p.game ?? 'generic'),
@@ -612,5 +641,31 @@ export function readPlan(text: string): Plan {
     ...(readLook(p.arrowLook) ? { arrowLook: readLook(p.arrowLook) } : {}),
     ...(str(p.savedBy) ? { savedBy: str(p.savedBy) } : {}),
     ...(str(p.savedAt) ? { savedAt: str(p.savedAt) } : {}),
+    ...(readFog(p.fog) ? { fog: readFog(p.fog) } : {}),
+    ...(typeof p.avoidContact === 'number' && p.avoidContact > 0 ? { avoidContact: Math.min(20, p.avoidContact) } : {}),
+    ...(readDebrief(p.debrief) ? { debrief: readDebrief(p.debrief) } : {}),
   };
+  // Who may see what (`fog.ts`), and the expected contact areas, as the file has them.
+  const raw = p as unknown as Record<string, unknown>;
+  for (const coll of ['figures', 'arrows', 'areas', 'notes', 'drawings', 'tasks'] as const) {
+    const byId = new Map(arr(raw[coll]).map((e: { id?: unknown }) => [String(e?.id), e as Record<string, unknown>]));
+    for (const e of out[coll] as { id: string; vis?: string[] }[]) {
+      const v = readVis(byId.get(e.id)?.vis);
+      if (v) e.vis = v;
+    }
+  }
+  const rawAreas = new Map(arr(raw.areas).map((e: { id?: unknown }) => [String(e?.id), e as Record<string, unknown>]));
+  for (const a of out.areas) {
+    const x = rawAreas.get(a.id)?.expected as Record<string, unknown> | undefined;
+    if (x && typeof x === 'object' && ['briefing', 'image', 'marker', 'team'].includes(String(x.source))) {
+      a.expected = {
+        source: x.source as ExpectedContact['source'],
+        ...(typeof x.quote === 'string' && x.quote ? { quote: x.quote.slice(0, 500) } : {}),
+        ...(typeof x.image === 'number' && Number.isInteger(x.image) && x.image >= 0 ? { image: x.image } : {}),
+        ...(typeof x.threat === 'string' && x.threat ? { threat: x.threat.slice(0, 80) } : {}),
+        ...(typeof x.note === 'string' && x.note ? { note: x.note } : {}),
+      };
+    }
+  }
+  return out;
 }

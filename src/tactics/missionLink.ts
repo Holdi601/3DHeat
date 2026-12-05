@@ -12,6 +12,7 @@
  */
 
 import { readPlacement, type MissionPlacement } from './missions/placement';
+import { readVis } from './fog';
 
 export interface MissionWeather {
   /** The editor's preset name, when it has one. */
@@ -39,6 +40,27 @@ export interface MissionInfo {
   /** The briefing's text and the sortie name, where the file has them. */
   description?: string;
   sortie?: string;
+  /** Each side's briefing (and the one for all), in every language the mission has: what its players read before the round. */
+  briefings?: MissionBriefing[];
+  /** The briefing's pictures, each for the sides that see it (data URLs, made small). */
+  pictures?: MissionPicture[];
+}
+
+export interface MissionBriefing {
+  /** The language (`en`, `de`, or the mission's folder name); absent: the mission's default. */
+  lang?: string;
+  /** What it is: the situation for all, or one side's task. */
+  title: string;
+  text: string;
+  /** The sides that read it (`fog.ts`); absent everyone. */
+  vis?: string[];
+}
+
+export interface MissionPicture {
+  name: string;
+  /** A data URL. */
+  src: string;
+  vis?: string[];
 }
 
 export interface PlanMissionUnit {
@@ -63,6 +85,8 @@ export interface PlanMissionGroup {
   units: PlanMissionUnit[];
   /** The plan task that stands for the group's own task from the start, when it has one. */
   mainTask?: string;
+  /** The sides that may see it (`fog.ts`). */
+  vis?: string[];
 }
 
 export interface PlanMission {
@@ -78,6 +102,8 @@ export interface PlanMission {
   groups: PlanMissionGroup[];
   /** How the mission was moved onto its level, to write it back in the game's own metres (`missions/placement.ts`). */
   placement?: MissionPlacement;
+  /** The game's rules of who sees what that the reader applied (`fog.ts`), as short codes the board says in words. */
+  visibility?: string[];
 }
 
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -98,6 +124,14 @@ function readInfo(x: unknown): MissionInfo | undefined {
   }
   if (str(i.description)) out.description = str(i.description);
   if (str(i.sortie)) out.sortie = str(i.sortie);
+  if (Array.isArray(i.briefings))
+    out.briefings = i.briefings
+      .filter((b) => b && typeof b === 'object' && str(b.text))
+      .map((b) => ({ ...(str(b.lang) ? { lang: str(b.lang) } : {}), title: str(b.title), text: str(b.text), ...(readVis(b.vis) ? { vis: readVis(b.vis) } : {}) }));
+  if (Array.isArray(i.pictures))
+    out.pictures = i.pictures
+      .filter((p) => p && typeof p === 'object' && /^data:image\/(png|jpeg|webp);base64,/.test(str(p.src)))
+      .map((p) => ({ name: str(p.name), src: str(p.src), ...(readVis(p.vis) ? { vis: readVis(p.vis) } : {}) }));
   return out;
 }
 
@@ -118,6 +152,7 @@ export function readPlanMission(x: unknown): PlanMission | undefined {
         .filter((u) => u && typeof u === 'object' && str(u.figure))
         .map((u) => ({ figure: str(u.figure), ref: str(u.ref), type: str(u.type), kind: str(u.kind), ...(str(u.skill) ? { skill: str(u.skill) } : {}) })),
       ...(str(g.mainTask) ? { mainTask: str(g.mainTask) } : {}),
+      ...(readVis(g.vis) ? { vis: readVis(g.vis) } : {}),
     }));
   const info = readInfo(m.info);
   const placement = readPlacement(m.placement);
@@ -129,5 +164,6 @@ export function readPlanMission(x: unknown): PlanMission | undefined {
     ...(str(m.placesLayer) ? { placesLayer: str(m.placesLayer) } : {}),
     groups,
     ...(placement ? { placement } : {}),
+    ...(Array.isArray(m.visibility) ? { visibility: m.visibility.filter((v): v is string => typeof v === 'string').slice(0, 64) } : {}),
   };
 }

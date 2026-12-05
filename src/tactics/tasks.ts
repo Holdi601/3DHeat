@@ -163,6 +163,8 @@ export interface PlanTask {
   label?: string;
   /** A game's own task name, as a mission had it. */
   game?: string;
+  /** The sides that may see it (`fog.ts`). */
+  vis?: string[];
 }
 
 /** A figure's domain letter for `TaskDef.for`; null for what does not move by itself. */

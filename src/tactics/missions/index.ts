@@ -13,6 +13,7 @@
  * cartridge (.ini) is read and written (`bms.ts`).
  */
 
+import { briefingContacts } from './briefingContacts';
 import { BASE_LAYER, baseLayer, emptyPlan, newId, type Plan, type PlanFigure, type PlanTeam, type Vec3 } from '../plan';
 import { taskDef, type PlanTask, type TaskKind } from '../tasks';
 import { gamePreset } from '../games';
@@ -109,6 +110,8 @@ export interface MissionGroup {
   ref?: string;
   /** The country it belongs to, by the game's name. */
   country?: string;
+  /** The sides whose players see it before the round (`fog.ts`); [] none (hidden, late activation); absent all. */
+  vis?: string[];
 }
 
 export interface MissionPlace {
@@ -119,6 +122,10 @@ export interface MissionPlace {
   /** A zone's radius, metres. */
   radius?: number;
   text?: string;
+  /** The sides that see it (`fog.ts`); [] the mission maker only; absent all. */
+  vis?: string[];
+  /** A place where the briefing or a marker says enemy contact is to be expected. */
+  expected?: { source: 'briefing' | 'marker'; quote?: string; threat?: string };
 }
 
 /** A line the mission draws (a Falcon BMS cartridge's FLOT lines), board coordinates. */
@@ -126,6 +133,7 @@ export interface MissionLine {
   name: string;
   points: Vec3[];
   side?: string;
+  vis?: string[];
 }
 
 export interface MissionState {
@@ -149,6 +157,10 @@ export interface MissionState {
   removed?: string[];
   /** Where it was moved onto its level, when the level is not in the game's own metres (`placement.ts`). */
   placement?: MissionPlacement;
+  /** The game's rules of who sees what, as the reader applied them (`vis` on groups and places): short codes. Present: the plan starts under fog of war. */
+  visibility?: string[];
+  /** The briefing's pictures as the file holds them; the board makes them small before they go on the plan. */
+  pictureFiles?: { name: string; bytes: Uint8Array; mime: string; vis?: string[] }[];
 }
 
 export interface MissionImporter {
@@ -170,6 +182,9 @@ export async function readMission(name: string, bytes: Uint8Array): Promise<Miss
   if (!imp) throw new Error(`no mission reader for "${name}" (reads ${IMPORTERS.map((i) => i.name).join(', ')})`);
   return imp.read(bytes, name);
 }
+
+/** The colour of expected contact: an amber that reads as "maybe" beside the sides' own. */
+export const CONTACT_RGB: [number, number, number] = [1, 0.72, 0.2];
 
 const FALLBACK: Record<UnitCategory, string> = { air: 'f-16c', heli: 'uh-1h-huey', ground: 'truck', sea: 'patrol-boat', infantry: 'soldier', static: 'forward-base' };
 const TAG: Record<UnitCategory, string> = { air: 'Air+FixedWing', heli: 'Air+Rotorcraft', ground: 'Ground', sea: 'Sea', infantry: 'Infantry', static: 'Building' };
@@ -206,15 +221,19 @@ export function missionToPlan(m: MissionState): Plan {
   const team = (id: string) => (sides.some((s) => s.id === id) ? id : sides[0].id);
   const aimed: [PlanTask, string][] = [];
   const link: PlanMission = { format: m.format, source: m.title, map: m.map, ...(m.info ? { info: m.info } : {}), ...(m.placement ? { placement: m.placement } : {}), ...(m.places.length || m.lines?.length ? { placesLayer } : {}), groups: [] };
+  const fog = !!m.visibility;
   for (const g of m.groups) {
     const layer = layerOfSide.get(g.side);
     const lead = g.units[0];
     const first = plan.figures.length;
-    const linked: PlanMission['groups'][number] | null = g.ref !== undefined ? { ref: g.ref, name: g.name, side: g.side, category: g.category, ...(g.country ? { country: g.country } : {}), units: [] } : null;
+    // Under fog: the units for the sides that see them; their routes and tasks (the side's own orders) for their own side only.
+    const seen = fog ? { vis: g.vis ? [...g.vis] : plan.teams.map((t) => t.id) } : {};
+    const orders = fog ? { vis: !g.vis || g.vis.includes(g.side) ? [g.side] : [] } : {};
+    const linked: PlanMission['groups'][number] | null = g.ref !== undefined ? { ref: g.ref, name: g.name, side: g.side, category: g.category, ...(g.country ? { country: g.country } : {}), units: [], ...seen } : null;
     if (linked) link.groups.push(linked);
     for (const u of g.units) {
       const kind = figureOfUnit(u);
-      const f: PlanFigure = { id: newId('f'), kind, team: team(g.side), label: u.name || figureLabel(kind), keys: { 0: { ...u.at, yaw: u.yaw } }, from: 0, ...(layer && layer !== BASE_LAYER ? { layer } : {}) };
+      const f: PlanFigure = { id: newId('f'), kind, team: team(g.side), label: u.name || figureLabel(kind), keys: { 0: { ...u.at, yaw: u.yaw } }, from: 0, ...(layer && layer !== BASE_LAYER ? { layer } : {}), ...seen };
       if (linked && u.ref !== undefined) linked.units.push({ figure: f.id, ref: u.ref, type: u.type, kind, ...(u.skill ? { skill: u.skill } : {}) });
       const speed = g.route.find((w, i) => i > 0 && w.speed && w.speed > 0)?.speed;
       // The mission's leg speed as the figure's own cruise (air) or normal (ground) speed.
@@ -234,6 +253,7 @@ export function missionToPlan(m: MissionState): Plan {
           ...(at.some((x) => x !== null) ? { at } : {}),
           ...(u.category === 'air' || u.category === 'heli' ? { mode: 'cruise' as const } : {}),
           ...(layer ? { layer } : {}),
+          ...orders,
         });
       }
     }
@@ -261,6 +281,7 @@ export function missionToPlan(m: MissionState): Plan {
         ...(t.state ? { state: t.state } : {}),
         ...(t.pattern === 'loop' || t.pattern === 'back' ? { pattern: t.pattern } : {}),
         ...(layer ? { layer } : {}),
+        ...orders,
       };
       plan.tasks.push(task);
       if (t.target) aimed.push([task, t.target]);
@@ -273,12 +294,18 @@ export function missionToPlan(m: MissionState): Plan {
     if (ids.length) g.route.forEach((w, i) => w.tasks?.forEach((t) => make(t, w.at, i)));
   }
   const seen = new Set<string>();
-  for (const p of m.places) {
+  // Where the side's briefing and markers say to expect the enemy (`briefingContacts.ts`).
+  for (const p of [...m.places, ...briefingContacts(m)]) {
     const key = `${p.kind}|${p.name}|${Math.round(p.at.x)}|${Math.round(p.at.z)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const layer = { layer: placesLayer };
-    if (p.kind === 'zone' && p.radius) {
+    const layer = { layer: placesLayer, ...(fog && p.vis ? { vis: [...p.vis] } : {}) };
+    if (p.expected) {
+      const threat = p.expected.threat ?? p.name;
+      const note = newId('n');
+      plan.areas.push({ id: newId('a'), step: 0, team: team(p.side ?? sides[0].id), centre: p.at, radius: p.radius ?? 1000, label: `? ${threat}`, ...layer, expected: { source: p.expected.source, ...(p.expected.quote ? { quote: p.expected.quote } : {}), threat, note } });
+      plan.notes.push({ id: note, step: 0, at: p.at, text: `? ${threat}`, show: 'always', color: CONTACT_RGB, ...layer });
+    } else if (p.kind === 'zone' && p.radius) {
       plan.areas.push({ id: newId('a'), step: 0, team: team(p.side ?? sides[0].id), centre: p.at, radius: p.radius, label: p.name, ...layer });
       plan.notes.push({ id: newId('n'), step: 0, at: p.at, text: p.name, show: 'always', ...layer });
     } else if (p.kind === 'airbase' || p.kind === 'farp' || p.kind === 'objective') {
@@ -290,7 +317,7 @@ export function missionToPlan(m: MissionState): Plan {
   }
   // Lines the mission draws, on the places layer.
   for (const l of m.lines ?? [])
-    plan.drawings.push({ id: newId('d'), step: 0, kind: 'stroke', points: l.points.map((p) => ({ ...p })), color: [0.95, 0.85, 0.3], width: 150, always: true, layer: placesLayer });
+    plan.drawings.push({ id: newId('d'), step: 0, kind: 'stroke', points: l.points.map((p) => ({ ...p })), color: [0.95, 0.85, 0.3], width: 150, always: true, layer: placesLayer, ...(fog && l.vis ? { vis: [...l.vis] } : {}) });
   if (m.lines?.length && !plan.layers.some((x) => x.id === placesLayer)) plan.layers.push({ id: placesLayer, name: 'Mission places', visible: true, locked: false });
   // Tasks on another group (followed, escorted, attacked): the lead of the group the mission names.
   const leadOf = new Map<string, string>();
@@ -301,6 +328,10 @@ export function missionToPlan(m: MissionState): Plan {
   }
   // The base layer carries nothing of a mission; it stays for the planners' own work.
   if (!plan.layers.some((l) => l.id === BASE_LAYER)) plan.layers.unshift(baseLayer());
-  if (link.groups.length) plan.mission = link;
+  if (fog) {
+    link.visibility = [...m.visibility!];
+    plan.fog = { on: true };
+  }
+  if (link.groups.length || fog || m.info?.briefings?.length) plan.mission = link;
   return plan;
 }
