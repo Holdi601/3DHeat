@@ -43,6 +43,7 @@
 import { figureFor } from '../../figures/match';
 import { CATALOG } from '../../figures/catalog';
 import { il2BinaryText, isIl2Binary } from './il2Bin';
+import { il2IsOwn, il2OwnTask, IL2_PRIORITY_ROE } from './il2Tasks';
 import type { MissionGroup, MissionImporter, MissionInfo, MissionPlace, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
 
 // ---------------------------------------------------------------------------
@@ -352,13 +353,15 @@ function reach(byIndex: Map<number, Il2Block>, from: Il2Block, stop: (b: Il2Bloc
   let front = il2List(from, 'Targets');
   for (let d = 0; d < depth && front.length; d++) {
     const next: number[] = [];
-    for (const i of front) {
+    // The board's own timers count no link: the mission reads as far on as it did before the board wrote into it.
+    for (let k = 0; k < front.length; k++) {
+      const i = front[k];
       if (seen.has(i)) continue;
       seen.add(i);
       const b = byIndex.get(i);
       if (!b) continue;
       if (stop(b, i)) out.push(i);
-      else if (b.name.startsWith('MCU_') && !b.name.startsWith('MCU_CMD') && b.name !== 'MCU_Waypoint') next.push(...il2List(b, 'Targets'));
+      else if (b.name.startsWith('MCU_') && !b.name.startsWith('MCU_CMD') && b.name !== 'MCU_Waypoint') (il2IsOwn(b) ? front : next).push(...il2List(b, 'Targets'));
     }
     front = next;
   }
@@ -392,6 +395,8 @@ export function il2Route(byIndex: Map<number, Il2Block>, entities: Set<number>):
 
 /** A command an IL-2 group is given, as the board's task. */
 function commandTask(b: Il2Block, entityOfGroup: Map<number, string>): MissionTask | null {
+  // One the board wrote holds its task; its helpers (timers, force-completes) hold none.
+  if (il2IsOwn(b)) return il2OwnTask(b);
   const at = il2At(b);
   switch (b.name) {
     case 'MCU_CMD_AttackArea': {
@@ -454,6 +459,8 @@ export function readIl2Mission(text: string, file: string): MissionState {
   const groupOfEntity = new Map<number, string>();
   for (const g of raw) for (const u of g.units) if (u.entity) groupOfEntity.set(u.entity, String(g.units[0].index));
   const unknown = new Set<string>();
+  // The board's own timers holding a task (its holds).
+  const ownTimers = [...byIndex].filter(([, b]) => b.name === 'MCU_Timer' && il2OwnTask(b));
   for (const g of raw) {
     const lead = g.units[0];
     const units: MissionUnit[] = g.units.map((u) => {
@@ -480,11 +487,25 @@ export function readIl2Mission(text: string, file: string): MissionState {
     // Commands for the group, where the links put them.
     const cmds = new Map<number, Il2Block>();
     for (const [i, b] of byIndex) if (b.name.startsWith('MCU_CMD_') && il2List(b, 'Objects').some((o) => entities.has(o))) cmds.set(i, b);
+    // The board's holds: its timers on the group's route (before its first waypoint, or between two).
+    const route0 = new Set(g.waypoints.map((w) => il2Num(w, 'Index')));
+    for (const [i, b] of ownTimers) if ((il2List(b, 'Targets').some((t) => route0.has(t)) || [...route0].some((w) => il2List(byIndex.get(w), 'Targets').includes(i)))) cmds.set(i, b);
     const placed = new Set<number>();
     const route: MissionWaypoint[] = [{ at: units[0].at }];
     const startTasks: MissionTask[] = [];
-    for (const w of g.waypoints) {
+    // The weapons state from the waypoints' priorities: set where it changes (a waypoint's priority holds on the leg to it).
+    let prio = 1;
+    const roeAt = new Map<number, MissionTask>();
+    g.waypoints.forEach((w, k) => {
+      const now = il2Num(w, 'Priority', 1);
+      if (now !== prio && IL2_PRIORITY_ROE[now]) roeAt.set(k, { name: 'Priority', kind: 'roe', state: IL2_PRIORITY_ROE[now] });
+      prio = now;
+    });
+    if (roeAt.has(0)) startTasks.push(roeAt.get(0)!);
+    for (const [k, w] of g.waypoints.entries()) {
       const tasks: MissionTask[] = [];
+      const roe = roeAt.get(k + 1);
+      if (roe) tasks.push(roe);
       for (const c of reach(byIndex, w, (_, j) => cmds.has(j))) {
         if (placed.has(c)) continue;
         placed.add(c);

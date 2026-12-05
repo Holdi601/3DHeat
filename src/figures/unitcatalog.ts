@@ -32,6 +32,9 @@ export interface CatalogUnit {
   /** More names of the same vehicle (a short form, another army's designation). */
   names?: string[];
   domain?: string;
+  /** The game's own name of the unit and the folder it is filed in, where they differ from its id (IL-2: `bf109e4` in `planes`), for writing missions. */
+  unit?: string;
+  folder?: string;
   /** The game's type word, its rank and its battle rating by difficulty (`ab`, `rb`, `sb`), where given (War Thunder). */
   type?: string;
   rank?: number;
@@ -73,6 +76,11 @@ export function catalogItem(id: string, game?: string): (CatalogUnit & { game?: 
   if (!id || (!byId.size && !byGame.size)) return undefined;
   const k = id.toLowerCase();
   return game ? byGame.get(game.toLowerCase())?.get(k) : byId.get(k);
+}
+
+/** Every unit of a game's catalogue, in its order (empty without one). */
+export function catalogItems(game: string): CatalogUnit[] {
+  return [...(byGame.get(game.toLowerCase())?.values() ?? [])];
 }
 
 /** The catalogue's display name of a unit id, or '' when no catalogue lists it. */

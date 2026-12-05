@@ -21,9 +21,11 @@
  * `landscape_moscow_w`): its options, the countries of both coalitions, and
  * the plan's groups.
  *
- * IL-2 gives units their tasks through command MCUs linked from waypoints;
- * the commands a mission has stay as they are, and a task the board adds is
- * listed as one to give in the mission editor.
+ * **Tasks.** IL-2 gives units their tasks through command MCUs linked from
+ * waypoints; the mission's own commands stay as they are, and the board's
+ * tasks are written as commands of their own (`il2Tasks.ts`), taken out and
+ * written again each save. Board zones are check zones: one of the mission's
+ * moved or resized, a new one added (not linked to anything).
  */
 
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
@@ -51,7 +53,9 @@ import {
   type Il2Block,
 } from './il2';
 import { il2BinaryText, isIl2Binary } from './il2Bin';
-import type { MissionGroup, MissionState, MissionWaypoint, UnitCategory } from './index';
+import { il2CommandFor, il2IsOwn, il2PriorityOf, il2TaskDesc, il2TaskKey, IL2_OWN, IL2_TASK_TIME } from './il2Tasks';
+import { catalogItems } from '../../figures/unitcatalog';
+import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
 
 /** Script and model of IL-2 units by type, for new units (the game's own names; planes follow one pattern). */
 const VEHICLES: Record<string, string> = {
@@ -98,27 +102,60 @@ const SHIPS = ['torpboatg5s11b', 'landboata', 'subtype2b', 'largecargoshiptype1'
 function pathsOf(type: string, c: UnitCategory, known: Map<string, { script: string; model: string }>): { script: string; model: string } {
   const own = known.get(type.toLowerCase());
   if (own) return own;
+  // The game's catalogue files a unit under its folder (planes, vehicles, artillery, ships), its model as `graphics\<folder>\<unit>\<unit>.mgm`.
+  const it = catalogUnits().get(type.replace(/^_+/, '').toLowerCase());
+  if (it && !VEHICLES[type]) {
+    const scripts = it.folder === 'planes' ? 'Planes' : it.folder === 'ships' ? 'Ships' : 'vehicles';
+    return { script: `LuaScripts\\WorldObjects\\${scripts}\\${type}.txt`, model: `graphics\\${it.folder}\\${type}\\${type}.mgm` };
+  }
   if (c === 'air' || c === 'heli') return { script: `LuaScripts\\WorldObjects\\Planes\\${type}.txt`, model: `graphics\\planes\\${type}\\${type}.mgm` };
   if (c === 'sea') return { script: `LuaScripts\\WorldObjects\\Ships\\${type}.txt`, model: `graphics\\ships\\${type}\\${type}.mgm` };
-  const v = VEHICLES[type.replace(/^_+/, '')] ?? `vehicles\\${type}\\${type}`;
+  const v = VEHICLES[type] ?? `vehicles\\${type}\\${type}`;
   return { script: `LuaScripts\\WorldObjects\\vehicles\\${type}.txt`, model: `graphics\\${v}.mgm` };
 }
 
-let byFigure: Map<string, string> | null = null;
-/** An IL-2 type for a figure: one the game names it by, else one of its kind of unit for its side. */
+/** The units of the game's catalogue (where the levels folder has it) by their own name, with the folder they are filed in. */
+let catalogued: { n: number; units: Map<string, { folder: string; domain: string; nation: string }> } | null = null;
+const CATALOG_FOLDERS = new Set(['planes', 'vehicles', 'artillery', 'ships']);
+function catalogUnits() {
+  const items = catalogItems('il2');
+  if (catalogued?.n === items.length) return catalogued.units;
+  const units = new Map<string, { folder: string; domain: string; nation: string }>();
+  for (const it of items) if (it.unit && it.folder && CATALOG_FOLDERS.has(it.folder)) units.set(it.unit.toLowerCase(), { folder: it.folder, domain: it.domain ?? '', nation: it.nation ?? '' });
+  catalogued = { n: items.length, units };
+  byFigure = null;
+  return units;
+}
+
+/** Nations of the Allies (Blue) in the catalogue. */
+const ALLIED = new Set(['su', 'us', 'gb', 'uk', 'fr', 'ru', 'pl']);
+let byFigure: Map<string, { type: string; nation: string }[]> | null = null;
+/** An IL-2 type for a figure: one the game names it by (the game's catalogue first, its side's nation first), else one of its kind of unit for its side. */
 export function il2TypeFor(kind: string, c: UnitCategory, side: string): { type: string; guessed: boolean } {
+  const units = catalogUnits();
   if (!byFigure) {
     byFigure = new Map();
-    const add = (type: string, cat: UnitCategory, model: string) => {
+    const add = (type: string, cat: UnitCategory, model: string, nation = '') => {
       const f = il2Figure(type, model, cat);
-      if (f && !byFigure!.has(f)) byFigure!.set(f, type);
+      if (!f) return;
+      const l = byFigure!.get(f) ?? [];
+      if (!l.some((x) => x.type === type)) l.push({ type, nation });
+      byFigure!.set(f, l);
     };
+    for (const [type, it] of units) add(type, it.domain === 'air' || it.folder === 'planes' ? 'air' : it.folder === 'ships' ? 'sea' : 'ground', `graphics\\${it.folder}\\${type}\\${type}.mgm`, it.nation);
     for (const p of PLANES) add(p, 'air', `graphics\\planes\\${p}\\${p}.mgm`);
     for (const [t, v] of Object.entries(VEHICLES)) add(t, 'ground', `graphics\\${v}.mgm`);
     for (const s of SHIPS) add(s, 'sea', `graphics\\ships\\${s}\\${s}.mgm`);
   }
   const own = byFigure.get(kind);
-  if (own) return { type: own, guessed: false };
+  if (own?.length) {
+    const blue = side !== 'red';
+    // The AI's own model first (a name starting with _ is the one a player drives).
+    const ai = own.filter((x) => !x.type.startsWith('_'));
+    const l = ai.length ? ai : own;
+    const pick = l.find((x) => x.nation && ALLIED.has(x.nation) === blue) ?? l[0];
+    return { type: pick.type, guessed: false };
+  }
   const red = side === 'red';
   const type = c === 'air' || c === 'heli' ? (red ? 'bf109f4' : 'yak1s69') : c === 'sea' ? (red ? 'torpboatg5s11b' : 'subtypesh10') : red ? 'pziii-l' : 't34-76stz';
   return { type, guessed: true };
@@ -156,22 +193,76 @@ class Il2Patch {
     readonly byIndex: Map<number, Il2Block>,
   ) {
     this.nl = text.includes('\r\n') ? '\r\n' : '\n';
-    this.next = Math.max(0, ...byIndex.keys()) + 1;
+    // New blocks take the indexes after the mission's own; the board's own blocks are written again each save, so theirs do not count.
+    let max = 0;
+    for (const [i, b] of byIndex) if (i > max && !il2IsOwn(b)) max = i;
+    this.next = max + 1;
+  }
+  /** Sets a waypoint's priority (one of the mission's, or a new one). */
+  setPriority(i: number, v: number) {
+    const f = this.freshBy.get(i);
+    if (f) {
+      const k = f.lines.findIndex((l) => l.startsWith('Priority = '));
+      if (k >= 0 && f.lines[k] !== `Priority = ${v};`) {
+        f.lines[k] = `Priority = ${v};`;
+        this.dirty++;
+      }
+      return;
+    }
+    const b = this.byIndex.get(i);
+    if (b) this.set(b, 'Priority', String(v));
   }
   replace(start: number, end: number, text: string) {
     this.edits.push({ start, end, text });
+  }
+  /** Values set so far by where they stand: a block two groups share (a waypoint both follow) is set once, the last value kept. */
+  private readonly setAt = new Map<number, TextEdit>();
+  /** Where a block stands as written (game metres): its values set so far, else its own; a new block's lines. */
+  posOf(i: number): { x: number; y: number; z: number } | null {
+    const f = this.freshBy.get(i);
+    const b = f ? null : this.byIndex.get(i);
+    if (!f && !b) return null;
+    const v = (name: string) => {
+      if (f) return Number(/=\s*(-?[\d.]+)/.exec(f.lines.find((l) => l.startsWith(`${name} = `)) ?? '')?.[1] ?? 0);
+      const p = il2Param(b!, name);
+      const e = p ? this.setAt.get(p.valueStart) : undefined;
+      return Number(e ? e.text : (p?.raw ?? 0));
+    };
+    return { x: v('XPos'), y: v('YPos'), z: v('ZPos') };
   }
   /** A parameter's value, replaced where it differs. */
   set(b: Il2Block, name: string, value: string) {
     const p = il2Param(b, name);
     if (!p) return;
+    const had = this.setAt.get(p.valueStart);
+    if (had) {
+      if (had.text !== value) {
+        had.text = value;
+        this.dirty++;
+      }
+      return;
+    }
     if (this.text.slice(p.valueStart, p.valueEnd) !== value) {
-      this.replace(p.valueStart, p.valueEnd, value);
+      const e = { start: p.valueStart, end: p.valueEnd, text: value };
+      this.edits.push(e);
+      this.setAt.set(p.valueStart, e);
       this.dirty++;
     }
   }
+  /** New blocks by index (an index of one of the board's own blocks taken out is used again). */
+  readonly freshBy = new Map<number, Fresh>();
+  add(f: Fresh) {
+    this.fresh.push(f);
+    this.freshBy.set(f.index, f);
+  }
+  /** A link to a block that is no more. */
+  gone(i: number) {
+    return this.removed.has(i) && !this.freshBy.has(i);
+  }
   targetsOf(i: number): number[] {
-    const own = this.targets.get(i) ?? this.fresh.find((f) => f.index === i)?.targets;
+    const f = this.freshBy.get(i);
+    if (f) return f.targets;
+    const own = this.targets.get(i);
     if (own) return own;
     let t = this.parsed.get(i);
     if (!t) {
@@ -182,7 +273,7 @@ class Il2Patch {
   }
   setTargets(i: number, t: number[]) {
     this.dirty++;
-    const f = this.fresh.find((x) => x.index === i);
+    const f = this.freshBy.get(i);
     if (f) f.targets = t;
     else this.targets.set(i, t);
   }
@@ -203,7 +294,7 @@ class Il2Patch {
         if (i === goal) return true;
         if (seen.has(i)) continue;
         seen.add(i);
-        const b = this.byIndex.get(i);
+        const b = this.freshBy.has(i) ? { name: this.freshBy.get(i)!.head } : this.byIndex.get(i);
         if (b && (b.name === 'MCU_Waypoint' || b.name.startsWith('MCU_CMD_') || !b.name.startsWith('MCU_'))) continue;
         next.push(...this.targetsOf(i));
       }
@@ -224,7 +315,7 @@ class Il2Patch {
   block(head: string, lines: string[], targets: number[] | null, objects: number[] | null): number {
     const index = this.next++;
     this.dirty++;
-    this.fresh.push({ index, head, lines, targets: targets ?? [], objects: objects ?? [] });
+    this.add({ index, head, lines, targets: targets ?? [], objects: objects ?? [] });
     return index;
   }
 }
@@ -251,10 +342,12 @@ function newUnit(p: Il2Patch, u: MissionGroup['units'][number], g: MissionGroup,
   const head = isAir(c) ? 'Plane' : c === 'sea' ? 'Ship' : 'Vehicle';
   const rest = isAir(c)
     ? [`Country = ${country};`, 'Desc = "";', 'Skin = "";', 'AILevel = 2;', 'CoopStart = 0;', `NumberInFormation = ${slot};`, 'Vulnerable = 1;', 'Engageable = 1;', 'LimitAmmo = 1;', 'StartInAir = 0;', 'Callsign = 0;', 'Callnum = 0;', 'Time = 60;', 'DamageReport = 50;', 'DamageThreshold = 1;', 'PayloadId = 0;', 'WMMask = 1;', 'AiRTBDecision = 1;', 'DeleteAfterDeath = 1;', 'Spotter = -1;', 'Fuel = 1;']
-    : ['Desc = "";', `Country = ${country};`, ...(c === 'sea' ? [] : [`NumberInFormation = ${slot};`]), 'Vulnerable = 1;', 'Engageable = 1;', 'LimitAmmo = 1;', 'AILevel = 2;', 'DamageReport = 50;', 'DamageThreshold = 1;', 'DeleteAfterDeath = 1;', 'CoopStart = 0;', 'Spotter = -1;', 'BeaconChannel = 0;', 'Callsign = 0;'];
+    : ['Desc = "";', `Country = ${country};`, ...(c === 'sea' ? [] : [`NumberInFormation = ${slot};`]), 'Vulnerable = 1;', 'Engageable = 1;', 'LimitAmmo = 1;', 'AILevel = 2;', 'DamageReport = 50;', 'DamageThreshold = 1;', 'DeleteAfterDeath = 1;', ...(c === 'sea' ? [] : ['CoopStart = 0;']), 'Spotter = -1;', 'BeaconChannel = 0;', 'Callsign = 0;',
+        // The rest of what the game's missions give every vehicle (support for friendlies off).
+        ...(c === 'sea' ? [] : ['PayloadId = 0;', 'WMMask = 1;', 'Fuel = 1;', 'Callnum = 0;', 'RepairFriendlies = 0;', 'RehealFriendlies = 0;', 'RearmFriendlies = 0;', 'RefuelFriendlies = 0;', 'RepairTime = 0;', 'RehealTime = 0;', 'RearmTime = 0;', 'RefuelTime = 0;', 'MaintenanceRadius = 10;'])];
   p.dirty++;
-  p.fresh.push({ index: obj, head, lines: [...common, ...rest], targets: [], objects: [] });
-  p.fresh.push({
+  p.add({ index: obj, head, lines: [...common, ...rest], targets: [], objects: [] });
+  p.add({
     index: entity,
     head: 'MCU_TR_Entity',
     lines: [`Name = ${il2Text(`${head} entity`)};`, 'Desc = "";', '@Targets', '@Objects', ...pos({ ...g0, y: g0.y + 0.2 }), ...ori(), 'Enabled = 1;', `MisObjID = ${obj};`],
@@ -312,7 +405,14 @@ function linkIn(p: Il2Patch, n: number, prev: number | null, next: number | unde
   p.setTargets(prev, [...out.filter((t) => !on.includes(t)), n]);
 }
 
-function patchGroup(p: Il2Patch, g: MissionGroup, old: { units: { block: Il2Block; index: number; entity: number }[]; waypoints: Il2Block[] }, coalitions: Map<number, number>, oldTasks: Set<string>): boolean {
+/** A group whose tasks are to be written: its lead's entity, and the waypoint (its index) at each point of its route (null at the start). */
+interface TaskJob {
+  g: MissionGroup;
+  entity: number | null;
+  wps: (number | null)[];
+}
+
+function patchGroup(p: Il2Patch, g: MissionGroup, old: { units: { block: Il2Block; index: number; entity: number }[]; waypoints: Il2Block[] }, coalitions: Map<number, number>): { changed: boolean; job: TaskJob } {
   const before = p.dirty;
   const kept = new Set(g.units.map((u) => u.ref).filter(Boolean));
   const oldLead = old.units[0];
@@ -365,8 +465,6 @@ function patchGroup(p: Il2Patch, g: MissionGroup, old: { units: { block: Il2Bloc
     if (angle((il2Num(o.block, 'YOri') * Math.PI) / 180, u.yaw) > 0.003) p.set(o.block, 'YOri', il2Fixed(degrees(u.yaw), 2));
     if (!u.type) p.warnings.push({ code: 'il2-type', group: g.name, what: u.name });
   });
-  // Tasks the mission does not have.
-  for (const t of g.route.flatMap((w) => w.tasks ?? [])) if (!oldTasks.has(t.name)) p.warnings.push({ code: 'il2-task', group: g.name, what: t.name });
   // The route.
   const route = g.route.length ? g.route : [{ at: g.units[0]?.at ?? il2At(oldLead.block) }];
   const oldAt = [il2At(oldLead.block), ...old.waypoints.map(il2At)];
@@ -389,6 +487,7 @@ function patchGroup(p: Il2Patch, g: MissionGroup, old: { units: { block: Il2Bloc
     const kmh = w.speed !== undefined ? Math.round(w.speed * 3.6) : null;
     if (kmh !== null && kmh > 0 && (movedAt[i] || movedAt[i - 1]) && Math.abs(il2Num(b, 'Speed') - kmh) > 1) p.set(b, 'Speed', String(kmh));
   });
+  const wps: (number | null)[] = route.map((_, i) => (i > 0 && m[i] > 0 ? il2Num(old.waypoints[m[i] - 1], 'Index') : null));
   const keptOld = new Set(m.filter((j) => j > 0));
   old.waypoints.forEach((b, j) => {
     if (!keptOld.has(j + 1)) p.remove(il2Num(b, 'Index'), true);
@@ -407,14 +506,15 @@ function patchGroup(p: Il2Patch, g: MissionGroup, old: { units: { block: Il2Bloc
         const next = nextJ !== undefined ? il2Num(old.waypoints[nextJ - 1], 'Index') : undefined;
         const n = newWaypoint(p, w, alts[i], leadEntity!, c);
         linkIn(p, n, prev, next, route[0].at);
+        wps[i] = n;
         prev = n;
       });
     }
   }
-  return p.dirty !== before;
+  return { changed: p.dirty !== before, job: { g, entity: leadEntity, wps } };
 }
 
-function newGroup(p: Il2Patch, g: MissionGroup, coalitions: Map<number, number>): boolean {
+function newGroup(p: Il2Patch, g: MissionGroup, coalitions: Map<number, number>): TaskJob | null {
   let lead: number | null = null;
   g.units.forEach((u, slot) => {
     const e = newUnit(p, u, g, lead, slot, coalitions);
@@ -422,20 +522,21 @@ function newGroup(p: Il2Patch, g: MissionGroup, coalitions: Map<number, number>)
   });
   if (lead === null) {
     p.warnings.push({ code: 'static', group: g.name });
-    return false;
+    return null;
   }
-  for (const t of g.route.flatMap((w) => w.tasks ?? [])) p.warnings.push({ code: 'il2-task', group: g.name, what: t.name });
   const route = g.route;
+  const wps: (number | null)[] = route.map(() => null);
   const alts = lifted(route, () => true, g.category, (n) => p.warnings.push({ code: 'ground', group: g.name, n }));
   let prev: number | null = null;
   for (let i = 1; i < route.length; i++) {
     const n = newWaypoint(p, route[i], alts[i], lead, g.category);
     if (prev === null) startRoute(p, route[0].at, n);
     else p.setTargets(prev, [...p.targetsOf(prev), n]);
+    wps[i] = n;
     prev = n;
   }
   if (isAir(g.category)) p.warnings.push({ code: 'new-air', group: g.name });
-  return true;
+  return { g, entity: lead, wps };
 }
 
 /** The text with the patch's changes made: values, links, blocks taken out and the new ones before the end. */
@@ -461,7 +562,7 @@ function finish(p: Il2Patch, text: string): string {
       ['Objects', p.objects.get(i)],
     ] as const) {
       const was = il2List(b, key);
-      const want = (now ?? was).filter((x) => !p.removed.has(x));
+      const want = (now ?? was).filter((x) => !p.gone(x));
       if (want.length !== was.length || want.some((x, k) => x !== was[k])) p.set(b, key, list(want));
     }
   }
@@ -469,7 +570,7 @@ function finish(p: Il2Patch, text: string): string {
     const nl = p.nl;
     const body = p.fresh
       .map((f) => {
-        const lines = [`Index = ${f.index};`, ...f.lines].map((l) => (l === '@Targets' ? `Targets = ${list(f.targets.filter((x) => !p.removed.has(x)))};` : l === '@Objects' ? `Objects = ${list(f.objects)};` : l));
+        const lines = [`Index = ${f.index};`, ...f.lines].map((l) => (l === '@Targets' ? `Targets = ${list(f.targets.filter((x) => !p.gone(x)))};` : l === '@Objects' ? `Objects = ${list(f.objects)};` : l));
         // The editor writes the index after the name for objects, first for MCUs.
         if (!f.head.startsWith('MCU_')) lines.splice(0, 2, lines[1], lines[0]);
         return `${f.head}${nl}{${nl}${lines.map((l) => `  ${l}${nl}`).join('')}}${nl}${nl}${nl}${nl}`;
@@ -495,19 +596,46 @@ export function patchIl2MissionText(text: string, m: MissionState): { text: stri
   }
   const coalitions = il2Coalitions(root);
   const byRef = new Map(old.map((g) => [String(g.units[0].index), g]));
-  // The tasks each group came in with, by name.
-  const tasksOf = new Map<string, Set<string>>();
-  for (const g of readIl2Mission(text, 'mission').groups) tasksOf.set(g.ref ?? '', new Set(g.route.flatMap((w) => w.tasks ?? []).map((t) => t.name)));
+  // The board's own blocks of the last save go; they are written again from the board.
+  const own = [...byIndex].filter(([, b]) => il2IsOwn(b));
+  for (const [i, b] of own) p.remove(i, b.name === 'MCU_Timer');
+  // Links to them dropped now: their indexes are used again.
+  if (own.length)
+    for (const k of byIndex.keys()) {
+      if (p.removed.has(k)) continue;
+      const t = p.targetsOf(k);
+      if (t.some((x) => p.removed.has(x))) p.setTargets(k, t.filter((x) => !p.removed.has(x)));
+    }
+  // The tasks the mission's own commands give each group, and the ones the board gave it last time.
+  const tasks = (t: string) => new Map(readIl2Mission(t, 'mission').groups.map((g) => [g.ref ?? '', g.route.flatMap((w) => w.tasks ?? []).filter((x) => x.kind !== 'roe')]));
+  const mine = own.length ? tasks(withoutOwn(text, byIndex)) : tasks(text);
+  const before = new Map<string, string>();
+  if (own.length)
+    for (const [ref, all] of tasks(text)) {
+      const left = (mine.get(ref) ?? []).map(il2TaskKey);
+      const ours: string[] = [];
+      for (const k of all.map(il2TaskKey)) {
+        const j = left.indexOf(k);
+        if (j >= 0) left.splice(j, 1);
+        else ours.push(k);
+      }
+      if (ours.length) before.set(ref, ours.sort().join('\n'));
+    }
   const map = il2MapName(il2Child(root, 'Options'));
   const summary: MissionExportSummary = { mode: 'patch', map, groups: 0, units: 0, waypoints: 0, changed: [], added: [], removed: [], untouched: 0, warnings: p.warnings };
   const fresh: MissionGroup[] = [];
+  const jobs: TaskJob[] = [];
   for (const g of m.groups) {
     summary.groups++;
     summary.units += g.units.length;
     summary.waypoints += g.route.length;
     const o = g.ref ? byRef.get(g.ref) : undefined;
     if (!o) fresh.push(g);
-    else if (patchGroup(p, g, o, coalitions, tasksOf.get(g.ref!) ?? new Set())) summary.changed.push(g.name);
+    else {
+      const r = patchGroup(p, g, o, coalitions);
+      if (r.changed) summary.changed.push(g.name);
+      jobs.push(r.job);
+    }
   }
   for (const ref of m.removed ?? []) {
     const o = byRef.get(ref);
@@ -526,9 +654,188 @@ export function patchIl2MissionText(text: string, m: MissionState): { text: stri
     summary.removed.push(il2Str(o.units[0].block, 'Name') || ref);
   }
   if (summary.removed.length) p.warnings.push({ code: 'removed', n: summary.removed.length });
+  for (const g of fresh) {
+    const job = newGroup(p, g, coalitions);
+    if (!job) continue;
+    summary.added.push(g.name);
+    jobs.push(job);
+  }
+  writeZones(p, m);
+  // The tasks last, so their blocks take the last indexes and a second save writes them the same.
+  const keys = new Map<string, Set<string>>();
+  for (const [ref, l] of mine) keys.set(ref, new Set(l.map(il2TaskKey)));
+  const names = new Map<string, Set<string>>();
+  for (const [ref, l] of mine) names.set(ref, new Set(l.map((t) => t.name)));
+  const touched = writeTasks(p, jobs, keys, names, before);
+  for (const g of touched) if (!summary.changed.includes(g) && !summary.added.includes(g)) summary.changed.push(g);
   summary.untouched = byRef.size - summary.changed.length - summary.removed.length;
-  for (const g of fresh) if (newGroup(p, g, coalitions)) summary.added.push(g.name);
   return { text: finish(p, text), summary };
+}
+
+/** The text without the board's own blocks (as the mission was before the board wrote into it). */
+function withoutOwn(text: string, byIndex: Map<number, Il2Block>): string {
+  const q = new Il2Patch(text, byIndex);
+  for (const [i, b] of byIndex) if (il2IsOwn(b)) q.remove(i, b.name === 'MCU_Timer');
+  return finish(q, text);
+}
+
+/** Board zones as check zones: the mission's of that name moved or resized, new ones added (linked to nothing). */
+function writeZones(p: Il2Patch, m: MissionState) {
+  const zones = [...p.byIndex].filter(([i, b]) => b.name === 'MCU_CheckZone' && !p.removed.has(i));
+  const used = new Set<number>();
+  for (const z of m.places) {
+    if (z.kind !== 'zone' || !z.radius) continue;
+    let best: [number, Il2Block] | undefined;
+    let bd = Infinity;
+    for (const e of zones) {
+      if (used.has(e[0]) || (il2Str(e[1], 'Name') || 'Check zone') !== z.name) continue;
+      const d = flat(il2At(e[1]), z.at);
+      if (d < bd) [bd, best] = [d, e];
+    }
+    const g = il2Game(z.at);
+    if (best) {
+      used.add(best[0]);
+      const b = best[1];
+      if (bd > 0.5) {
+        p.set(b, 'XPos', il2Fixed(g.x));
+        p.set(b, 'ZPos', il2Fixed(g.z));
+      }
+      if (Math.abs(il2Num(b, 'Zone') - z.radius) > 0.5) p.set(b, 'Zone', String(Math.round(z.radius)));
+      continue;
+    }
+    p.block('MCU_CheckZone', [`Name = ${il2Text(z.name)};`, 'Desc = "";', '@Targets', '@Objects', ...pos(g), ...ori(), `Zone = ${Math.round(z.radius)};`, 'Cylinder = 1;', 'Closer = 1;'], [], []);
+  }
+}
+
+/** Anti-aircraft guns by their type (or figure): their defend and hold tasks are on aircraft. */
+const AA = /flak|61k|72k|52k|-aa$|-aa-|dshk|maksim4|spaa|bofors|m16|zsu/i;
+
+/**
+ * The board's tasks as the group's commands (`il2Tasks.ts`); the mission's
+ * own (`keys`) left to the mission's commands, ones it changed listed.
+ * Returns the groups whose tasks differ from what the board wrote last time.
+ */
+function writeTasks(p: Il2Patch, jobs: TaskJob[], keys: Map<string, Set<string>>, names: Map<string, Set<string>>, before: Map<string, string>): string[] {
+  const entityOf = new Map<string, number>();
+  for (const j of jobs) if (j.entity) entityOf.set(j.g.ref ?? j.g.name, j.entity);
+  const touched: string[] = [];
+  const helper = (name: string) => [`Name = ${il2Text(IL2_OWN + name)};`, 'Desc = "3DHeat";', '@Targets', '@Objects'];
+  for (const j of jobs) {
+    const g = j.g;
+    const route = g.route;
+    const warn = (code: string, what?: string) => p.warnings.push({ code, group: g.name, ...(what ? { what } : {}) });
+    const d0 = p.dirty;
+    // The weapons state: the waypoints' priority, from where it is set on.
+    let state: number | null = null;
+    route.forEach((w, i) => {
+      const wi = j.wps[i];
+      if (i > 0 && state !== null && wi !== null && wi !== undefined) p.setPriority(wi, state);
+      for (const t of w.tasks ?? []) {
+        if (t.kind !== 'roe') continue;
+        const v = il2PriorityOf(t.state);
+        if (v === null) warn('state', t.name);
+        else state = v;
+      }
+    });
+    const prio = p.dirty !== d0;
+    const file = keys.get(g.ref ?? '\u0000');
+    const fileNames = names.get(g.ref ?? '\u0000');
+    const lead = g.units[0];
+    const aa = AA.test(`${lead?.type ?? ''} ${lead?.figure ?? ''}`);
+    const ours: string[] = [];
+    const start: number[] = [];
+    let startHold: { time: number; task: MissionTask } | null = null;
+    route.forEach((w, i) => {
+      const cmds: number[] = [];
+      let hold: { time: number; task: MissionTask } | null = null;
+      let wait = 0;
+      const untimed: string[] = [];
+      for (const t of w.tasks ?? []) {
+        if (t.kind === 'roe') continue;
+        const key = il2TaskKey(t);
+        if (file?.has(key)) continue;
+        // A task of one of the mission's commands, changed on the board: the command stays as it is.
+        if (fileNames?.has(t.name)) {
+          warn('il2-command', t.name);
+          continue;
+        }
+        const c = il2CommandFor(t, g.category, w.at, aa);
+        if (c.kind === 'roe') continue;
+        if (c.kind === 'none') {
+          warn(c.code, t.name);
+          continue;
+        }
+        if (!j.entity) {
+          warn('il2-no-entity');
+          continue;
+        }
+        if (c.kind === 'hold') {
+          const time = t.duration ?? (i === 0 ? t.until : undefined);
+          // At the last waypoint a hold is what the group does anyway.
+          if (!time || time <= 0 || hold) {
+            if (i < route.length - 1) warn('il2-hold', t.name);
+            continue;
+          }
+          hold = { time: Math.round(time), task: t };
+          ours.push(key);
+          continue;
+        }
+        const target = c.target ? entityOf.get(c.target) : undefined;
+        if (c.target && !target) {
+          warn('no-target', t.name);
+          continue;
+        }
+        // At the waypoint: where the waypoint is written (one two groups share stands where the last of them put it).
+        const here = c.at === w.at && i > 0 && j.wps[i] !== null && j.wps[i] !== undefined ? p.posOf(j.wps[i]!) : null;
+        const at = here ?? il2Game({ ...c.at, y: c.at === w.at ? c.at.y : w.at.y });
+        cmds.push(p.block(c.head, [`Name = ${il2Text(IL2_OWN + (t.kind ?? 'task'))};`, `Desc = ${il2Text(il2TaskDesc(t))};`, '@Targets', '@Objects', ...pos({ ...at, x: at.x + 20 * cmds.length }), ...ori(), ...c.params], target ? [target] : [], [j.entity]));
+        ours.push(key);
+        if (t.duration && t.duration > 0) wait = Math.max(wait, Math.round(t.duration));
+        else untimed.push(t.name);
+      }
+      if (i === 0) {
+        start.push(...cmds);
+        startHold = hold;
+        return;
+      }
+      const wi = j.wps[i];
+      if (wi === null || wi === undefined) return;
+      if (cmds.length) p.setTargets(wi, [...p.targetsOf(wi), ...cmds]);
+      const next = j.wps[i + 1];
+      if (next === null || next === undefined) return;
+      // The group goes on along its route after the task's time: a timer that ends the commands and leads on.
+      const goOn = Math.max(hold?.time ?? 0, cmds.length ? wait || IL2_TASK_TIME : 0);
+      if (!goOn) return;
+      if (cmds.length && !wait && untimed.length) warn('il2-time', untimed.join(', '));
+      const on = p.targetsOf(wi).filter((t) => !cmds.includes(t) && p.reaches(t, next));
+      if (!on.length) return;
+      const gp = p.posOf(wi) ?? il2Game(w.at);
+      const fc = cmds.length ? p.block('MCU_CMD_ForceComplete', [...helper('done'), ...pos({ ...gp, x: gp.x + 40 }), ...ori(), 'Priority = 2;', 'EmergencyOrdnanceDrop = 0;'], [], [j.entity!]) : null;
+      const timer = p.block('MCU_Timer', [`Name = ${il2Text(IL2_OWN + (hold ? 'hold' : 'wait'))};`, `Desc = ${il2Text(hold ? il2TaskDesc(hold.task) : '3DHeat')};`, '@Targets', '@Objects', ...pos({ ...gp, x: gp.x + 60 }), ...ori(), `Time = ${goOn};`, 'Random = 100;'], [...(fc !== null ? [fc] : []), ...on], []);
+      // The timer where the first link on was: taken out again, the links come back in their order.
+      const cur = p.targetsOf(wi);
+      const rest = cur.filter((t) => !on.includes(t));
+      rest.splice(cur.findIndex((t) => on.includes(t)), 0, timer);
+      p.setTargets(wi, rest);
+    });
+    const g0 = il2Game(route[0]?.at ?? lead?.at ?? { x: 0, y: 0, z: 0 });
+    if (start.length) {
+      const timer = p.block('MCU_Timer', [...helper('start'), ...pos({ ...g0, x: g0.x + 40, z: g0.z + 40 }), ...ori(), 'Time = 1;', 'Random = 100;'], start, []);
+      p.block('MCU_TR_MissionBegin', [...helper('begin'), ...pos({ ...g0, x: g0.x + 80, z: g0.z + 40 }), ...ori(), 'Enabled = 1;'], [timer], []);
+    }
+    const sh = startHold as { time: number; task: MissionTask } | null;
+    const w1 = j.wps[1];
+    if (sh && w1 !== null && w1 !== undefined) {
+      // A hold at the start: what sets the group off now waits for it first (its own waypoints looping back excepted).
+      const into = p.leadingTo(w1).filter((k) => !j.wps.includes(k));
+      if (into.length) {
+        const timer = p.block('MCU_Timer', [`Name = ${il2Text(`${IL2_OWN}hold`)};`, `Desc = ${il2Text(il2TaskDesc(sh.task))};`, '@Targets', '@Objects', ...pos({ ...g0, x: g0.x + 40, z: g0.z - 40 }), ...ori(), `Time = ${sh.time};`, 'Random = 100;'], [w1], []);
+        for (const k of into) p.setTargets(k, p.targetsOf(k).map((t) => (t === w1 ? timer : t)));
+      } else warn('il2-hold', sh.task.name);
+    }
+    if (prio || ours.sort().join('\n') !== (g.ref ? (before.get(g.ref) ?? '') : '')) touched.push(g.name);
+  }
+  return touched;
 }
 
 /** What season a map is in, by its name's end (`_w` winter, `_su` summer ...). */

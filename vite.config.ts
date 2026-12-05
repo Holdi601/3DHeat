@@ -499,7 +499,7 @@ const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'uniform', 'ma
 
 function unitCatalogs(): Plugin {
   const cache = new Map<string, { key: string; game: string; items: unknown[] }>();
-  const keep = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain'] as const;
+  const keep = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain', 'unit', 'folder'] as const;
   const read = (): { game: string; items: unknown[] }[] => {
     const root = levelsRoot();
     if (!root || !existsSync(root)) return [];

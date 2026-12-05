@@ -4,6 +4,7 @@ import { newIl2MissionText, patchIl2MissionText, writeIl2Mission } from './il2Wr
 import { missionToPlan } from './index';
 import { planToMission } from './fromPlan';
 import { routeOf } from '../plan';
+import type { PlanTask } from '../tasks';
 
 /** A small mission as the IL-2 editor saves one; every name and number made up. */
 const MISSION = [
@@ -338,6 +339,63 @@ describe('IL-2 missions', () => {
     expect(storm.route.map((w) => Math.round(w.at.z) + 0)).toEqual([0, -3000]);
     expect(r.text.endsWith('# end of file')).toBe(true);
     expect(r.text).not.toContain('Tank One');
+  });
+
+  it('writes board tasks as commands of its own, reads them back, and saves again the same', () => {
+    const plan = missionToPlan(readIl2Mission(MISSION, 'test.Mission'));
+    const lead = plan.figures.find((f) => f.label === 'Hawk Lead')!;
+    const tank = plan.figures.find((f) => f.label === 'Tank One')!;
+    const task = (t: Partial<PlanTask> & { kind: PlanTask['kind'] }): PlanTask => ({ id: `k${plan.tasks.length}`, team: 'red', figures: [lead.id], step: 0, ...t });
+    plan.tasks.push(
+      // An attack on the tank from the start, weapons held from the start, CAS at wp1 for 5 minutes.
+      task({ kind: 'attack', start: 0, target: tank.id }),
+      task({ kind: 'roe', start: 0, state: 'hold' }),
+      task({ kind: 'cas', on: { step: 0, from: 1 }, points: [{ x: 1200, y: 0, z: -6200 }, { x: 1200, y: 0, z: -5400 }], duration: 300 }),
+      // A recon has no IL-2 command.
+      task({ kind: 'recon', on: { step: 0, from: 1 }, points: [{ x: 1200, y: 0, z: -6200 }] }),
+    );
+    // A new tank with a route that holds at its first waypoint for two minutes, and a new zone.
+    plan.figures.push({ id: 'nt', kind: 'mbt', team: 'blue', label: 'Tank Two', keys: { 0: { x: 2000, y: 100, z: -3000, yaw: 0 } }, from: 0 });
+    plan.arrows.push({ id: 'na', step: 0, team: 'blue', style: 'move', figure: 'nt', points: [{ x: 2000, y: 100, z: -3000 }, { x: 2000, y: 100, z: -3500 }, { x: 2000, y: 100, z: -4000 }] });
+    plan.tasks.push({ id: 'kh', kind: 'hold', team: 'blue', figures: ['nt'], step: 0, on: { step: 0, from: 1 }, duration: 120 });
+    plan.areas.push({ id: 'z1', step: 0, team: 'blue', centre: { x: 3000, y: 0, z: -3000 }, radius: 800, label: 'Bridge' });
+    const r = patchIl2MissionText(MISSION, planToMission(plan));
+    const { byIndex } = il2Groups(parseIl2(r.text));
+    const blocks = [...byIndex.values()];
+    const at = blocks.find((b) => b.name === 'MCU_CMD_AttackTarget')!;
+    expect(il2List(at, 'Objects')).toEqual([11]);
+    expect(il2List(at, 'Targets')).toEqual([32]);
+    const area = blocks.find((b) => b.name === 'MCU_CMD_AttackArea' && il2Num(b, 'Index') !== 24)!;
+    expect(il2Num(area, 'AttackArea')).toBe(800);
+    expect(il2Num(area, 'Time')).toBe(300);
+    // wp1 leads to the CAS and to a 5-minute timer that ends it and goes on to wp2.
+    const wp1 = il2List(byIndex.get(22), 'Targets');
+    expect(wp1).toContain(il2Num(area, 'Index'));
+    const timer = byIndex.get(wp1.find((i) => byIndex.get(i)?.name === 'MCU_Timer')!)!;
+    expect(il2Num(timer, 'Time')).toBe(300);
+    expect(il2List(timer, 'Targets').map((i) => byIndex.get(i)?.name)).toEqual(['MCU_CMD_ForceComplete', 'MCU_Waypoint']);
+    // Weapons held: high priority on the flight's waypoints.
+    expect(il2Num(byIndex.get(22), 'Priority')).toBe(2);
+    expect(il2Num(byIndex.get(23), 'Priority')).toBe(2);
+    // The new tank's hold is a timer between its waypoints; the zone a check zone.
+    const hold = blocks.find((b) => b.name === 'MCU_Timer' && il2Num(b, 'Time') === 120)!;
+    expect(il2List(hold, 'Targets').map((i) => byIndex.get(i)?.name)).toEqual(['MCU_Waypoint']);
+    const zone = blocks.find((b) => b.name === 'MCU_CheckZone')!;
+    expect(il2Num(zone, 'Zone')).toBe(800);
+    expect(r.summary.warnings.some((w) => w.code === 'il2-task' && w.what === 'recon')).toBe(true);
+    // Read back: the board's tasks as they were.
+    const again = readIl2Mission(r.text, 'x');
+    const hawk = again.groups.find((g) => g.name === 'Hawk Lead')!;
+    expect(hawk.route[0].tasks?.map((t) => t.kind).sort()).toEqual(['attack', 'roe']);
+    expect(hawk.route[1].tasks?.map((t) => t.kind)).toEqual(['cas']);
+    expect(hawk.route[2].tasks?.map((t) => t.kind)).toEqual(['cas']);
+    const two = again.groups.find((g) => g.name === 'Tank Two')!;
+    expect(two.route[1].tasks?.map((t) => [t.kind, t.duration])).toEqual([['hold', 120]]);
+    expect(again.places.some((p) => p.kind === 'zone' && p.name === 'Bridge' && p.radius === 800)).toBe(true);
+    // Saved again from the board as it reads now: the very same file.
+    const r2 = patchIl2MissionText(r.text, planToMission(missionToPlan(again)));
+    expect(r2.text).toBe(r.text);
+    expect(r2.summary.changed).toEqual([]);
   });
 
   it('makes a new mission on a map', () => {
