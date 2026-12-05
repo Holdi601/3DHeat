@@ -11,7 +11,7 @@ import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
 import { HEAT_RESPONSE_CODE, snapshot, useStore, type HeatSettings } from '../state/store';
 import { raceClock, raceHover, replayLength, useRaceStore, type RaceState } from '../state/raceStore';
 import { RaceScene } from '../race/scene';
-import { BoardScene, templateOf } from '../tactics/scene';
+import { BoardScene, routeWeight, templateOf } from '../tactics/scene';
 import { hasDirectionTracks } from '../tactics/keyframes';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay } from '../figures/replay';
@@ -56,7 +56,8 @@ import type { SymbolParams } from './types';
 import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
 import { RangeLayer } from '../ranges/layer';
 import { aimOf } from '../figures/aim';
-import { drawWidth, figureNear, momentOf, usePlanStore } from '../state/planStore';
+import { setGroundProbe } from '../tactics/groundPath';
+import { draftSpacing, drawWidth, figureNear, momentOf, usePlanStore } from '../state/planStore';
 import { editable, playbackAt } from '../tactics/plan';
 import { pickRef, refPoints } from '../tactics/gizmo';
 import { setTerrain } from '../tactics/timing';
@@ -971,6 +972,7 @@ export class Engine {
       return (e.shiftKey && tool === 'select') || tool === 'draw';
     };
     setTerrain((x, y, z, reach) => this.surfaceBelow(x, y, z, reach), 0);
+    setGroundProbe(this.inspector.groundProbe());
     this.detachVolumes = this.attachVolumeInput(canvas);
   }
 
@@ -1638,7 +1640,9 @@ export class Engine {
       return Math.max(1.2, size) * scale;
     };
     if (board.tool === 'select') {
-      const ref = pickRef(board.plan, board.step, at, (kind) => reachOf({ kind }), gamePreset(board.plan.game).arrowWidth);
+      // Only routes this viewer sees (the Show routes list) can be picked.
+      const sel = new Set(board.selection);
+      const ref = pickRef(board.plan, board.step, at, (kind) => reachOf({ kind }), gamePreset(board.plan.game).arrowWidth, (a) => routeWeight(a, board.step, board.routeView, sel) > 0);
       board.click(at, ref, additive);
       return;
     }
@@ -1725,6 +1729,8 @@ export class Engine {
       this.boardTerrainKey = lvl;
       this.boardTerrainReady = ready;
       setTerrain((x, y, z, reach) => this.surfaceBelow(x, y, z, reach), ++this.boardTerrainStamp);
+      // The ground router's view of the level (`tactics/groundPath.ts`): routes on the ground go round what is in the way.
+      setGroundProbe(this.inspector.groundProbe());
       this.boardKey = '';
     }
     const heat = useTelemetry.getState().heat;
@@ -1747,6 +1753,9 @@ export class Engine {
       draft: board.draft,
       measure: board.measure,
       formation: board.formation,
+      spacing: board.draft?.group ? draftSpacing(board) : undefined,
+      routes: board.routeView,
+      pending: board.routing?.arrows ?? null,
       pen: board.tool === 'draw' ? { kind: board.drawStyle.kind, color: board.drawStyle.color, width: drawWidth(board) } : null,
       stroke: board.stroke,
       throwWeapon: board.tool === 'throw' ? `${board.throwSpec.projectile}|${board.throwSpec.strength}|${board.throwSpec.move}` : null,
@@ -1773,6 +1782,9 @@ export class Engine {
       board.tool === 'throw' ? boardIds.of(board.throwSpec) : '',
       board.tool === 'draw' ? boardIds.of(board.drawStyle) : '',
       board.formation,
+      board.spacing,
+      boardIds.of(board.routeView),
+      boardIds.of(board.routing?.arrows ?? null),
       board.task ?? '',
       boardIds.of(board.taskDraft),
       board.routesActiveOnly ? board.activeLayer : '',

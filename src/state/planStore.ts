@@ -22,7 +22,12 @@ import { applyTransform, type GizmoMode, type Transform } from '../tactics/gizmo
 import type { Mode } from '../tactics/speeds';
 import { routeModes, stepStart, unitsPerMetre } from '../tactics/timing';
 import { taskDef, type GoCode, type PlanTask, type TaskKind } from '../tactics/tasks';
-import { routesIn } from '../tactics/plan';
+import { routesIn, type ArrowLook, type PlanArrow } from '../tactics/plan';
+import { defaultSpacing, formationPoints, type FormationKind } from '../tactics/formation';
+import { routeArrows, setFigureSize, wantsRouting } from '../tactics/router';
+import { fittingLegs, legsComplete } from '../tactics/groundPath';
+import { routable } from '../tactics/routeLine';
+import { ALL_ROUTES, type RouteFilter } from '../tactics/scene';
 
 export type BoardTool = 'select' | 'place' | 'waypoints' | 'throw' | 'area' | 'note' | 'draw' | 'erase' | 'measure';
 
@@ -82,8 +87,16 @@ export interface PlanState {
   /** The plan as a gizmo drag began, while one is under way. */
   dragBase: Plan | null;
   draft: Draft | null;
-  /** A group route keeps the group's shape (each figure offset from the clicked points), or sends all along the same points. */
-  formation: boolean;
+  /** The shape a group route takes (`tactics/formation.ts`): kept as they stand, a column, a line, a wedge... */
+  formation: FormationKind;
+  /** Metres between the units of a shape; 0: by their size. */
+  spacing: number;
+  /** Which routes this viewer sees (the Show routes list): only the view, never the plan. */
+  routeView: RouteFilter;
+  /** Routes being led over the ground before they go on the board: how far (0..1), and the routes meanwhile (drawn faintly). */
+  routing: { progress: number; arrows: PlanArrow[] } | null;
+  /** The last routing's routes that could not get all the way (they stop at the nearest place they can reach). */
+  routeShort: number;
   measure: BoardMeasure | null;
   /** Moving a selected figure: the next click puts it there. */
   moving: boolean;
@@ -170,7 +183,16 @@ export interface PlanState {
   finish: () => void;
   /** Takes back the last point of what is being drawn (Backspace); drops it when only its start is left. */
   undoPoint: () => void;
-  setFormation: (on: boolean) => void;
+  setFormation: (kind: FormationKind) => void;
+  setSpacing: (metres: number) => void;
+  setRouteView: (patch: Partial<RouteFilter>) => void;
+  /** The board's arrow look (null: the usual), and one arrow's own (null: the board's). */
+  setBoardLook: (patch: Partial<ArrowLook> | null) => void;
+  setArrowLook: (id: string, patch: Partial<ArrowLook> | null) => void;
+  /** A route laid on the ground and led round obstacles (false), or a straight line (true). */
+  setStraight: (id: string, on: boolean) => void;
+  /** Finds a route's way over the ground again. */
+  reroute: (id: string) => void;
   cancel: () => void;
   /** Removes every selected thing in one undo step. */
   removeSelection: () => void;
@@ -482,7 +504,11 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   angleStep: 15,
   dragBase: null,
   draft: null,
-  formation: true,
+  formation: 'keep',
+  spacing: 0,
+  routeView: ALL_ROUTES,
+  routing: null,
+  routeShort: 0,
   measure: null,
   moving: false,
   playing: false,
@@ -520,7 +546,9 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       const end = route?.points[route.points.length - 1];
       const k = keyAt(f, last);
       if (end && k) {
-        const prev = route!.points[route!.points.length - 2] ?? k;
+        // The way it came in: its last leg's last stretch where it was led over the ground.
+        const leg = fittingLegs(route!)?.[route!.points.length - 2];
+        const prev = (leg && leg.length >= 2 ? leg[leg.length - 2] : null) ?? route!.points[route!.points.length - 2] ?? k;
         const moved = Math.hypot(end.x - prev.x, end.z - prev.z) > 1e-3;
         f.keys[last + 1] = { ...end, yaw: moved ? Math.atan2(end.x - prev.x, -(end.z - prev.z)) : k.yaw };
       }
@@ -751,22 +779,26 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     }
     const d = s.draft;
     if (!d) return;
+    if (s.routing) return;
     const plan = clone(s.plan);
     if (d.group && d.points.length >= 2) {
-      // Each figure of the group its own route: from where it stands, through
-      // the clicked points (offset by where it stood in the group, to keep the
-      // shape), replacing its route in this step.
-      const c = d.points[0];
-      for (const fid of d.group) {
-        const f = plan.figures.find((x) => x.id === fid);
-        const k = f && keyAt(f, s.step);
-        if (!f || !k) continue;
-        const off = s.formation ? { x: k.x - c.x, z: k.z - c.z } : { x: 0, z: 0 };
-        const points = [{ x: k.x, y: k.y, z: k.z }, ...d.points.slice(1).map((p) => ({ x: p.x + off.x, y: p.y, z: p.z + off.z }))];
-        plan.arrows = plan.arrows.filter((a) => !(a.step === s.step && a.figure === fid && a.style === 'move' && layerOf(a) === s.activeLayer));
-        plan.arrows.push({ id: newId('r'), step: s.step, team: f.team, style: 'move', points, figure: fid, ...onLayer(s) });
-      }
-      set({ ...edit(s, plan), draft: null });
+      // Each figure of the group its own route: from where it stands to its
+      // place in the shape at each clicked point (`formation.ts`), replacing
+      // its route in this step; all of them one move, one undo step.
+      const members = d.group.map((fid) => ({ f: plan.figures.find((x) => x.id === fid), fid })).filter((m) => m.f && keyAt(m.f, s.step));
+      const starts = members.map((m) => {
+        const k = keyAt(m.f!, s.step)!;
+        return { x: k.x, y: k.y, z: k.z };
+      });
+      const each = formationPoints(s.formation, starts, d.points, groupSpacing(s, d.group));
+      const group = newId('g');
+      const made: PlanArrow[] = [];
+      members.forEach((m, i) => {
+        plan.arrows = plan.arrows.filter((a) => !(a.step === s.step && a.figure === m.fid && a.style === 'move' && layerOf(a) === s.activeLayer));
+        made.push({ id: newId('r'), step: s.step, team: m.f!.team, style: 'move', points: each[i], figure: m.fid, group, formation: s.formation, ...onLayer(s) });
+      });
+      plan.arrows.push(...made);
+      commitRouted(s, plan, made);
       return;
     }
     if (d.kind === 'circle' && d.points.length >= 2) {
@@ -802,6 +834,8 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       // A figure's new route replaces its old one in this step on this layer (another layer's is an alternative).
       if (arrow.figure && arrow.style === 'move') plan.arrows = plan.arrows.filter((a) => !(a.step === s.step && a.figure === arrow.figure && a.style === 'move' && layerOf(a) === s.activeLayer));
       plan.arrows.push(arrow);
+      commitRouted(s, plan, [arrow]);
+      return;
     } else {
       set({ draft: null });
       return;
@@ -822,7 +856,47 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     set({ draft: s.draft.points.length > 1 ? { ...s.draft, points: s.draft.points.slice(0, -1) } : null });
   },
   setFormation: (formation) => set({ formation }),
-  cancel: () => set({ draft: null, moving: false, measure: null, taskDraft: null }),
+  setSpacing: (spacing) => set({ spacing: Math.max(0, Math.min(500, spacing)) }),
+  setRouteView: (patch) => set({ routeView: { ...get().routeView, ...patch } }),
+  setBoardLook: (patch) => {
+    const s = get();
+    const plan = clone(s.plan);
+    if (patch === null) delete plan.arrowLook;
+    else plan.arrowLook = { ...plan.arrowLook, ...patch };
+    set(edit(s, plan));
+  },
+  setArrowLook: (id, patch) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const a = plan.arrows.find((x) => x.id === id);
+    if (!a) return;
+    if (patch === null) delete a.look;
+    else a.look = { ...a.look, ...patch };
+    set(edit(s, plan));
+  },
+  setStraight: (id, on) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const a = plan.arrows.find((x) => x.id === id);
+    if (!a || !!a.straight === on) return;
+    if (on) {
+      a.straight = true;
+      delete a.legs;
+      set(edit(s, plan));
+      return;
+    }
+    delete a.straight;
+    commitRouted(s, plan, [a], false);
+  },
+  reroute: (id) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const a = plan.arrows.find((x) => x.id === id);
+    if (!a) return;
+    delete a.legs;
+    commitRouted(s, plan, [a], false);
+  },
+  cancel: () => set({ draft: null, moving: false, measure: null, taskDraft: null, ...(get().routing ? { routing: null } : {}) }),
   removeSelection: () => {
     const s = get();
     if (!s.selection.length) return;
@@ -1029,13 +1103,13 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const s = get();
     const prev = s.past[s.past.length - 1];
     if (!prev) return;
-    set({ plan: prev, past: s.past.slice(0, -1), future: [s.plan, ...s.future], draft: null, dragBase: null, step: Math.min(s.step, prev.steps.length - 1), ...logged(s, s.plan, prev) });
+    quietly(() => set({ plan: prev, past: s.past.slice(0, -1), future: [s.plan, ...s.future], draft: null, dragBase: null, step: Math.min(s.step, prev.steps.length - 1), ...logged(s, s.plan, prev) }));
   },
   redo: () => {
     const s = get();
     const next = s.future[0];
     if (!next) return;
-    set({ plan: next, past: [...s.past, s.plan], future: s.future.slice(1), draft: null, step: Math.min(s.step, next.steps.length - 1), ...logged(s, s.plan, next) });
+    quietly(() => set({ plan: next, past: [...s.past, s.plan], future: s.future.slice(1), draft: null, step: Math.min(s.step, next.steps.length - 1), ...logged(s, s.plan, next) }));
   },
   play: (on) => {
     const s = get();
@@ -1168,15 +1242,120 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const s = get();
     if (!isOpBatch(batch) || s.log.some((b) => b.id === batch.id)) return;
     const plan = applyOps(s.plan, batch.ops);
-    set({
+    quietly(() => set({
       plan,
       log: [...(s.log.length >= LOG_KEEP ? s.log.slice(-LOG_KEEP + 1) : s.log), batch],
       rev: s.rev + 1,
       step: Math.min(s.step, Math.max(0, plan.steps.length - 1)),
       activeLayer: plan.layers.some((l) => l.id === s.activeLayer) ? s.activeLayer : BASE_LAYER,
-    });
+    }));
   },
 }));
+
+/** Spacing for a group move, plan units: the one set, else a few widths of its widest unit. */
+function groupSpacing(s: PlanState, group: string[]): number {
+  const upm = unitsPerMetre(s.plan);
+  if (s.spacing > 0) return s.spacing * upm;
+  let widest = 0;
+  for (const id of group) {
+    const f = s.plan.figures.find((x) => x.id === id);
+    const t = f && templateOf(f.kind);
+    if (t) widest = Math.max(widest, t.max[0] - t.min[0], t.max[2] - t.min[2]);
+  }
+  return defaultSpacing(widest || 1.5) * upm;
+}
+
+/** The spacing of the group route being drawn, plan units (what the board's preview places them by). */
+export function draftSpacing(s: PlanState): number {
+  return groupSpacing(s, s.draft?.group ?? []);
+}
+
+/** The spacing the Formation options show, metres: the one set, else the one a group of the selection would get. */
+export function shownSpacing(s: PlanState): number {
+  return s.spacing > 0 ? s.spacing : groupSpacing(s, movableSelection(s.plan, s.step, s.selection)) / unitsPerMetre(s.plan);
+}
+
+// A figure's size for the router (how wide a gap it fits through, how tall a tunnel it needs): its model's, in metres.
+setFigureSize((kind) => {
+  const t = templateOf(kind);
+  return t ? { width: Math.min(t.max[0] - t.min[0], t.max[2] - t.min[2]), height: t.max[1] - t.min[1] } : null;
+});
+
+/** Changes made while this runs are not this viewer's own edits (undo, redo, a peer's): nothing is led over the ground for them. */
+let quiet = 0;
+function quietly(fn: () => void): void {
+  quiet++;
+  try {
+    fn();
+  } finally {
+    quiet--;
+  }
+}
+
+let routeToken = 0;
+
+/**
+ * Puts `plan` on the board with `made` (routes in it) led over the ground
+ * first where they are ground routes and there is a level to lead them on;
+ * at once otherwise. The board meanwhile shows them faintly, and a change
+ * someone else made in the meantime is kept: what this edit changes is laid
+ * over the board as it is by then (its operations, `ops.ts`). `newEdit`
+ * false folds it into the last undo step (a route moved and found again).
+ */
+function commitRouted(s: PlanState, plan: Plan, made: PlanArrow[], newEdit = true): void {
+  const base = s.plan;
+  if (!wantsRouting(plan, made)) {
+    usePlanStore.setState({ ...edit(s, plan), draft: null });
+    return;
+  }
+  const token = ++routeToken;
+  usePlanStore.setState({ draft: null, routing: { progress: 0, arrows: made }, routeShort: 0 });
+  void routeArrows(
+    plan,
+    made,
+    (f) => {
+      const st = usePlanStore.getState();
+      if (token === routeToken && st.routing && Math.abs(st.routing.progress - f) > 0.02) usePlanStore.setState({ routing: { ...st.routing, progress: f } });
+    },
+    () => token !== routeToken || !usePlanStore.getState().routing,
+  ).then((r) => {
+    if (token !== routeToken || !usePlanStore.getState().routing) return;
+    const routed = clone(plan);
+    if (r) for (const a of r.arrows) routed.arrows = routed.arrows.map((x) => (x.id === a.id ? a : x));
+    const now = usePlanStore.getState();
+    // What this edit does, on the board as it is now.
+    const next = now.plan === base ? routed : applyOps(now.plan, diffPlans(base, routed));
+    if (newEdit) usePlanStore.setState({ ...edit(now, next), routing: null, routeShort: r?.short ?? 0 });
+    else usePlanStore.setState({ plan: next, ...logged(now, now.plan, next), routing: null, routeShort: r?.short ?? 0 });
+  });
+}
+
+/**
+ * A ground route moved (a waypoint dragged, one taken out, its figure moved
+ * with it): found again over the ground a moment later, folded into the same
+ * undo step. Only for this viewer's own edits - a peer finds its own.
+ */
+let rerouteTimer: ReturnType<typeof setTimeout> | null = null;
+usePlanStore.subscribe((s, prev) => {
+  if (s.plan === prev.plan || s.dragBase || quiet || s.routing) return;
+  const before = new Map(prev.plan.arrows.map((a) => [a.id, a]));
+  const moved = s.plan.arrows.filter((a) => {
+    const was = before.get(a.id);
+    return !!was && was !== a && routable(s.plan, a) && !legsComplete(a) && JSON.stringify(was.points) !== JSON.stringify(a.points);
+  });
+  if (!moved.length) return;
+  if (rerouteTimer) clearTimeout(rerouteTimer);
+  const ids = moved.map((a) => a.id);
+  rerouteTimer = setTimeout(() => {
+    rerouteTimer = null;
+    const st = usePlanStore.getState();
+    if (st.routing || st.dragBase) return;
+    const arrows = st.plan.arrows.filter((a) => ids.includes(a.id) && !legsComplete(a));
+    if (!arrows.length || !wantsRouting(st.plan, arrows)) return;
+    const plan = clone(st.plan);
+    commitRouted(st, plan, plan.arrows.filter((a) => ids.includes(a.id)), false);
+  }, 250);
+});
 
 /**
  * The moment the board shows: while playing, the playback time (`engineTime`

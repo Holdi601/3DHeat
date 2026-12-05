@@ -9,6 +9,7 @@
 import { keyAt, onBoard, routesIn, shown, type Plan, type PlanArrow, type PlanFigure, type Vec3 } from './plan';
 import { DEFAULT_MODE, MODES, modeSpeed, moveClassOf, speedTable, defaultUnitsPerMetre, type Mode, type SlopeModel } from './speeds';
 import { taskPauses } from './tasks';
+import { fittingLegs, poseAlong } from './groundPath';
 
 /** The floor near a point: the level's surface height below `y` (within `reach`), or null. */
 export type HeightAt = (x: number, y: number, z: number, reach: number) => number | null;
@@ -67,6 +68,8 @@ export interface RouteOptions {
   maxSpeed?: number | null;
   /** When to be at each point, seconds from the route's start (null: by the segment's mode). */
   at?: (number | null)[];
+  /** The way each segment takes on the ground, where one was found (`groundPath.ts`): its length and slopes are the way's. */
+  legs?: (Vec3[] | null)[] | null;
 }
 
 /** Times a polyline. Pure: everything it needs comes in. */
@@ -82,9 +85,20 @@ export function timeRoute(points: Vec3[], o: RouteOptions): RouteTiming {
     const flat = Math.hypot(b.x - a.x, b.z - a.z);
     let length = 0;
     let seconds = 0;
+    const leg = o.legs?.[i];
     if (!o.ground) {
       length = Math.hypot(flat, b.y - a.y);
       seconds = v > 0 ? length / v : 0;
+    } else if (leg && leg.length >= 2) {
+      // Along the way found on the ground: its pieces' own lengths and slopes.
+      for (let k = 1; k < leg.length; k++) {
+        const dxz = Math.hypot(leg[k].x - leg[k - 1].x, leg[k].z - leg[k - 1].z);
+        const dy = leg[k].y - leg[k - 1].y;
+        const piece = o.slope === 'horizontal' ? dxz : Math.hypot(dxz, dy);
+        const f = slopeFactor(o.slope, dxz > 1e-9 ? dy / dxz : 0);
+        length += piece;
+        if (v > 0) seconds += piece / (v * f);
+      }
     } else {
       // Sampled every couple of metres, up to 64 pieces, on the surface where there is one.
       const n = Math.max(1, Math.min(64, Math.ceil(flat / (2 * o.unitsPerMetre))));
@@ -156,22 +170,33 @@ export function timeRoute(points: Vec3[], o: RouteOptions): RouteTiming {
   return { segs, arrive, depart, total: arrive[arrive.length - 1], minTotal, late };
 }
 
-/** Where along a timed route a figure is `t` seconds after it set off: the point and heading (box yaw). */
-export function poseOnRoute(points: Vec3[], timing: RouteTiming, t: number): { p: Vec3; yaw: number; done: boolean } {
+/**
+ * Where along a timed route a figure is `t` seconds after it set off: the
+ * point and heading (box yaw). Where a segment has a way found on the ground
+ * (`legs`), along that way, turning and (`span` > 0, a vehicle) tilting with
+ * it over about its own length; `leg` says the pose is on such a way.
+ */
+export function poseOnRoute(points: Vec3[], timing: RouteTiming, t: number, legs?: (Vec3[] | null)[] | null, span = 0): { p: Vec3; yaw: number; done: boolean; pitch?: number; leg: boolean } {
   const last = points.length - 1;
   const head = (a: Vec3, b: Vec3) => Math.atan2(b.x - a.x, -(b.z - a.z));
-  if (last < 1) return { p: { ...points[0] }, yaw: 0, done: true };
+  if (last < 1) return { p: { ...points[0] }, yaw: 0, done: true, leg: false };
+  const onLeg = (i: number, u: number, done: boolean) => {
+    const r = poseAlong(legs![i]!, u, span > 0 ? span : 1);
+    return { p: r.p, yaw: r.yaw, done, leg: true, ...(span > 0 ? { pitch: r.pitch } : {}) };
+  };
   for (let i = 0; i < last; i++) {
     const a = points[i];
     const b = points[i + 1];
-    if (t < timing.depart[i]) return { p: { ...a }, yaw: head(a, b), done: false };
+    if (t < timing.depart[i]) return legs?.[i] ? onLeg(i, 0, false) : { p: { ...a }, yaw: head(a, b), done: false, leg: false };
     if (t < timing.arrive[i + 1]) {
       const d = timing.arrive[i + 1] - timing.depart[i];
       const u = d > 0 ? (t - timing.depart[i]) / d : 1;
-      return { p: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, yaw: head(a, b), done: false };
+      if (legs?.[i]) return onLeg(i, u, false);
+      return { p: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, yaw: head(a, b), done: false, leg: false };
     }
   }
-  return { p: { ...points[last] }, yaw: head(points[last - 1], points[last]), done: true };
+  if (legs?.[last - 1]) return onLeg(last - 1, 1, true);
+  return { p: { ...points[last] }, yaw: head(points[last - 1], points[last]), done: true, leg: false };
 }
 
 /** Plan units in a metre: the plan's, else the game's usual. */
@@ -242,6 +267,7 @@ export function timeArrow(plan: Plan, arrow: PlanArrow, figure: PlanFigure, heig
     heightAt,
     maxSpeed: (topSpeed(plan, figure) ?? 0) * upm,
     at: arrow.at,
+    legs: fittingLegs(arrow),
   });
   // A task at the route's end (a patrol from there, an orbit) is waited for too: the route lasts until it is done.
   const end = extra?.[arrow.points.length - 1] ?? 0;

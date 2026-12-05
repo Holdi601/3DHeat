@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyAt } from './plan';
+import { unitsPerMetre } from './timing';
 import { usePlanStore } from '../state/planStore';
 import { boardKeyDown } from '../ui/tactics/boardKeys';
 import { answerConfirm } from '../ui/shell/kit';
@@ -25,7 +26,7 @@ function place(kind: string, x: number, z: number): string {
 describe('the board tools', () => {
   beforeEach(() => {
     st().clear();
-    usePlanStore.setState({ past: [], future: [], step: 0, tool: 'select', selected: null, selection: [], draft: null, measure: null, formation: true });
+    usePlanStore.setState({ past: [], future: [], step: 0, tool: 'select', selected: null, selection: [], draft: null, measure: null, formation: 'keep', spacing: 0 });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -87,8 +88,9 @@ describe('the board tools', () => {
     expect(ra.points[0]).toEqual({ x: 0, y: 0, z: 0 });
     expect(ra.points[1].x).toBeCloseTo(0);
     expect(rb.points[1].x).toBeCloseTo(4);
-    // Without the shape, both go to the same point; the new routes replace the old.
-    st().setFormation(false);
+    // In a line across the way they go, the set spacing apart round the point; the new routes replace the old, as one move.
+    st().setFormation('line');
+    st().setSpacing(3);
     st().selectRefs([a, b], false);
     st().setTool('waypoints');
     st().click(at(2, 0), a);
@@ -96,7 +98,13 @@ describe('the board tools', () => {
     st().finish();
     routes = st().plan.arrows;
     expect(routes).toHaveLength(2);
-    for (const r of routes) expect(r.points[1].x).toBeCloseTo(2);
+    const upm = unitsPerMetre(st().plan);
+    const xa = routes.find((r) => r.figure === a)!.points[1].x;
+    const xb = routes.find((r) => r.figure === b)!.points[1].x;
+    expect(xb - xa).toBeCloseTo(3 * upm);
+    expect((xa + xb) / 2).toBeCloseTo(2);
+    expect(new Set(routes.map((r) => r.group)).size).toBe(1);
+    expect(routes[0].formation).toBe('line');
   });
 
   it("removes the selection after asking (in the viewer's dialog), in one undo step", async () => {

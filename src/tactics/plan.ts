@@ -13,10 +13,11 @@
  */
 
 import type { Mode } from './speeds';
-import { planTimings, poseOnRoute, stepDuration, stepStart } from './timing';
+import { groundAt, planTimings, poseOnRoute, stepDuration, stepStart, unitsPerMetre } from './timing';
 import { channelAt } from './keyframes';
 import { applyTaskMoves, readCodes, readTasks, type GoCode, type PlanTask } from './tasks';
 import { readPlanMission, type PlanMission } from './missionLink';
+import { bodySpan, fittingLegs, moverOf, poseAlong } from './groundPath';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -87,6 +88,37 @@ export interface PlanFigure {
 
 export type ArrowStyle = 'move' | 'attack' | 'look' | 'throw';
 
+/** How an arrow looks: thickness and head size (1 is the usual), dashed or solid, and how solid it is drawn (0..1). */
+export interface ArrowLook {
+  width: number;
+  head: number;
+  dash: boolean;
+  opacity: number;
+}
+
+export const DEFAULT_LOOK: ArrowLook = { width: 1, head: 1, dash: false, opacity: 0.85 };
+
+/** An arrow's look: its own over the board's over the usual. */
+export function lookOf(plan: Plan, a: Pick<PlanArrow, 'look'>): ArrowLook {
+  return { ...DEFAULT_LOOK, ...plan.arrowLook, ...a.look };
+}
+
+/** A look from a file or a peer: only its known fields, in range. */
+export function readLook(x: unknown): Partial<ArrowLook> | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const o = x as Record<string, unknown>;
+  const out: Partial<ArrowLook> = {};
+  const n = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined);
+  const w = n(o.width, 0.05, 10);
+  const h = n(o.head, 0, 10);
+  const op = n(o.opacity, 0.05, 1);
+  if (w !== undefined) out.width = w;
+  if (h !== undefined) out.head = h;
+  if (op !== undefined) out.opacity = op;
+  if (typeof o.dash === 'boolean') out.dash = o.dash;
+  return Object.keys(out).length ? out : undefined;
+}
+
 export interface PlanArrow {
   id: string;
   step: number;
@@ -107,6 +139,20 @@ export interface PlanArrow {
   /** When to be at each point, seconds from the step's start (null: as fast as its modes go); never faster than the figure's top speed. */
   at?: (number | null)[];
   layer?: string;
+  /**
+   * A ground route's way between each two of its points, on the level's
+   * surface and round what is in the way (`groundPath.ts`), found by whoever
+   * drew it so everyone drives the same; a leg whose ends no longer meet its
+   * points (moved since) is found again, and meanwhile drawn straight on the ground.
+   */
+  legs?: Vec3[][];
+  /** A straight line, not laid on the ground nor led round obstacles. */
+  straight?: boolean;
+  /** Its own look over the board's (`lookOf`). */
+  look?: Partial<ArrowLook>;
+  /** The group move it is part of (one id for all its routes) and the shape the group moved in (`formation.ts`). */
+  group?: string;
+  formation?: string;
 }
 
 export interface PlanArea {
@@ -190,6 +236,8 @@ export interface Plan {
   realTime?: boolean;
   /** The mission file the plan was made from, and which figures are which of its units (`missionLink.ts`). */
   mission?: PlanMission;
+  /** How the board's arrows look, over the usual (`lookOf`). */
+  arrowLook?: Partial<ArrowLook>;
 }
 
 export function emptyPlan(game: string, teams: PlanTeam[], level = ''): Plan {
@@ -321,12 +369,31 @@ function figurePose(plan: Plan, f: PlanFigure, step: number, u: number, routes: 
   const next = f.keys[step + 1];
   if (route && route.points.length >= 2 && u > 0) {
     const timing = plan.realTime === false ? undefined : planTimings(plan).get(route.id);
+    // A ground route drives its legs on the surface, tilting with it.
+    const legs = fittingLegs(route);
+    const span = legs ? bodySpan(f.kind, unitsPerMetre(plan)) : 0;
+    let onGround = false;
     if (timing && timing.total > 0) {
-      const r = poseOnRoute(route.points, timing, u * length);
-      pose = { ...r.p, yaw: r.yaw, pitch: here.pitch, roll: here.roll };
+      const r = poseOnRoute(route.points, timing, u * length, legs, span);
+      onGround = r.leg;
+      pose = { ...r.p, yaw: r.yaw, pitch: r.pitch ?? here.pitch, roll: r.pitch !== undefined ? undefined : here.roll };
+      if (pose.roll === undefined) delete pose.roll;
+      if (pose.pitch === undefined) delete pose.pitch;
+    } else if (legs && legs.every(Boolean)) {
+      const line = (legs as Vec3[][]).flatMap((l, i) => (i ? l.slice(1) : l));
+      const r = poseAlong(line, u, span);
+      onGround = true;
+      pose = { ...r.p, yaw: r.yaw, ...(span > 0 ? { pitch: r.pitch } : {}) };
     } else {
       const a = along(route.points, u);
       pose = { ...a.p, yaw: a.yaw };
+    }
+    // A ground route not (yet) led over the ground: the figure kept on the surface under its line all the same.
+    if (!onGround && !route.straight) {
+      const m = moverOf(f.kind);
+      const upm = unitsPerMetre(plan);
+      const y = m && m.kind !== 'ship' ? groundAt(pose.x, pose.y + 3 * upm, pose.z, 60 * upm) : null;
+      if (y !== null) pose = { ...pose, y };
     }
   } else if (next && u > 0) {
     const dx = next.x - here.x;
@@ -505,6 +572,11 @@ export function readPlan(text: string): Plan {
       ...(Array.isArray(a.pauses) ? { pauses: a.pauses.map((x) => Math.max(0, num(x, 0))) } : {}),
       ...(Array.isArray(a.at) ? { at: a.at.map((x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null)) } : {}),
       ...(a.weapon ? { weapon: String(a.weapon) } : {}),
+      ...(Array.isArray(a.legs) ? { legs: arr(a.legs).map((l) => arr(l).map(vec)) } : {}),
+      ...(a.straight === true ? { straight: true } : {}),
+      ...(readLook(a.look) ? { look: readLook(a.look) } : {}),
+      ...(str(a.group) ? { group: str(a.group) } : {}),
+      ...(str(a.formation) ? { formation: str(a.formation) } : {}),
       ...layer(a),
     })),
     areas: arr(p.areas).map((a: PlanArea) => ({ id: String(a.id), step: num(a.step, 0), team: String(a.team), centre: vec(a.centre), radius: num(a.radius, 5), label: String(a.label ?? ''), ...layer(a) })),
@@ -537,6 +609,7 @@ export function readPlan(text: string): Plan {
     ...(typeof p.unitsPerMetre === 'number' && p.unitsPerMetre > 0 ? { unitsPerMetre: p.unitsPerMetre } : {}),
     ...(p.realTime === false ? { realTime: false } : {}),
     ...(readPlanMission(p.mission) ? { mission: readPlanMission(p.mission) } : {}),
+    ...(readLook(p.arrowLook) ? { arrowLook: readLook(p.arrowLook) } : {}),
     ...(str(p.savedBy) ? { savedBy: str(p.savedBy) } : {}),
     ...(str(p.savedAt) ? { savedAt: str(p.savedAt) } : {}),
   };

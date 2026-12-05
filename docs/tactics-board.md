@@ -82,9 +82,21 @@ A note is text placed in the world. With **Note** in hand, set the next note's *
 
 A selected note can be changed in **Selected**: its text, colour, size, when it shows, and **From** the moment shown. Notes and drawings are on layers like everything else, can be selected, moved with the gizmo and erased.
 
-### Group routes
+### Routes on the ground
 
-Select several figures (Shift+click or Shift+drag) and draw with **Waypoints**, starting on one of them or off every figure: each figure gets its own route through the clicked points, from where it stands. With **Keep the group's shape** (on by default) each route is the clicked one moved by where the figure stood in the group, so the group keeps its formation; off, every figure walks to the same points. While drawing, each figure's way shows faintly. Each new route replaces the figure's route in that step.
+A route of a unit that drives, walks or sails lies **on the ground** and goes **around** what is in the way: when it is finished (or a waypoint of it is moved), each stretch between two waypoints is looked for over the level's own surface - no steeper than the unit climbs (about 24° on wheels, 31° on tracks, 42° on foot), no step higher than it gets up, round buildings, rocks and walls, never through a mountain. A road through a tunnel or over a bridge is taken where the level has one. Vehicles that are not amphibious stay off water; ships stay on it; soldiers swim only where there is no way round. Where the level has a navigation mesh, soldiers keep to it. Aircraft and helicopters keep straight lines in the air.
+
+While the way is looked for, the sidebar says **Finding a way around obstacles…** (with **Stop**) and the route shows dashed. A waypoint the unit cannot get to (inside a building, up a cliff) moves to the closest place it can reach, and the sidebar says so. Played back, the unit drives along the way found, turning and tilting with the ground. The way is stored with the route, so everyone in a session and anyone opening the file sees the same.
+
+In **Selected**, a route has **Drive on the ground** (off: a straight line, as drawn) and **Find the way again** (after the level changed, or for a plan made without a level). An **Attack** arrow lies on the ground too; a **Watch** line stays at eye height.
+
+### How arrows look
+
+Under **Waypoints**, **How arrows look** sets every arrow on the board: **Thickness**, **Arrow head** (0: none), **Visibility** and the **Line**, **Solid** or **Dashed**. **Back to normal** resets it. A selected arrow has **How this arrow looks**, its own over the board's; **Same as the other arrows** drops it. A unit's arrow is never wider than suits it: a soldier's at most 0.8 m, a vehicle's 3 m, a ship's 10 m, before the thickness. The look is part of the plan: saved, and shared in a session.
+
+### Group routes and formations
+
+Select several units (Shift+click or Shift+drag), take **Waypoints**, and pick a **Formation**: **Keep shape** (they keep how they stand now), **Column**, **Line**, **Wedge**, **V**, **Echelon left**, **Echelon right**, **Box** or **Spread out**, and the **Space between units** (auto: about three of the widest unit's widths). Then click where the group should go - one point, or a few on the way - and press Enter or double-click. Each unit gets its own route to its place in the shape at every point, the shape turned the way the group moves there; who takes which place is worked out so nobody crosses the group. Each route is then laid on the ground as above. While drawing, each unit's way and its place show faintly. The whole move is one change: one Undo, and in a session it reaches everyone at once. Each new route replaces the unit's route in that step.
 
 **Undo** and **Redo** (`Ctrl+Z`; `Ctrl+Y` or `Ctrl+Shift+Z`) step through every change; removing a selection of many things is one step. A line under the plan shows how many figures, routes and steps it has. **Top view** looks straight down (orthographic), **3D view** returns to perspective, **Frame** fits the plan, or the level when the plan is empty.
 
@@ -171,6 +183,19 @@ The **Layers** section lists the board's layers, the top one first. Everything o
 | **Draw only the active layer's routes** | Leaves the other layers' routes and arrows out of the view while they still play: see every figure move, and only the routes of the squad being worked on. |
 
 Where two shown layers both give a figure a route in the same step, the route on the upper layer is the one it walks; the panel says how many figures that is in the shown step. To compare alternatives, keep them on separate layers and show one at a time: playback, timing and arrivals follow what is shown.
+
+### Show routes
+
+**Show routes**, under the layers, picks which routes and arrows you see - only the view: units still move, nothing in the plan changes, and everyone in a session picks their own.
+
+| Control | What it shows |
+|---|---|
+| **Steps**: **This step**, **This and the one before**, **All steps** | Routes of the shown step only; also the step before, faintly (the usual); or of every step, the others faintly. |
+| **Only the selected units** | Only the routes of the selected units (and selected arrows). |
+| **Teams** | A box per side: off hides that side's routes. |
+| **Group moves** | A box per formation move (its shape, how many units, its step): off hides its routes. |
+
+A hidden route cannot be picked on the board.
 
 ## Saving
 

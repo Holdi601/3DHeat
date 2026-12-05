@@ -7,7 +7,8 @@
  */
 
 import { poseFrame } from '../figures/kit';
-import { editable, keyAt, routeOf, type Plan, type PlanKey, type Vec3 } from './plan';
+import { editable, keyAt, routeOf, type Plan, type PlanArrow, type PlanKey, type Vec3 } from './plan';
+import { fittingLegs } from './groundPath';
 
 export type GizmoMode = 'move' | 'rotate' | 'scale';
 export type Axis = 'x' | 'y' | 'z';
@@ -231,7 +232,7 @@ export function applyTransform(base: Plan, step: number, refs: string[], t: Tran
 }
 
 /** The figure, arrow point, arrow, note or area nearest a point on the board, within reach, in that order of preference. */
-export function pickRef(plan: Plan, step: number, at: Vec3, figureReach: (kind: string) => number, width: number): string | null {
+export function pickRef(plan: Plan, step: number, at: Vec3, figureReach: (kind: string) => number, width: number, drawn: (a: PlanArrow) => boolean = () => true): string | null {
   const flat = (p: Vec3) => Math.hypot(p.x - at.x, p.z - at.z);
   let best: string | null = null;
   let bestD = Infinity;
@@ -243,7 +244,7 @@ export function pickRef(plan: Plan, step: number, at: Vec3, figureReach: (kind: 
   };
   // Only what can be changed: on a shown, unlocked layer.
   const ok = (e: { layer?: string }) => editable(plan, e);
-  for (const a of plan.arrows) if (a.step === step && ok(a)) a.points.forEach((p, i) => take(`${a.id}#${i}`, flat(p), width * 1.5));
+  for (const a of plan.arrows) if (a.step === step && ok(a) && drawn(a)) a.points.forEach((p, i) => take(`${a.id}#${i}`, flat(p), width * 1.5));
   if (best) return best;
   for (const f of plan.figures) {
     if (step < f.from || (f.to !== undefined && step > f.to) || !ok(f)) continue;
@@ -252,8 +253,13 @@ export function pickRef(plan: Plan, step: number, at: Vec3, figureReach: (kind: 
   }
   if (best) return best;
   for (const a of plan.arrows) {
-    if (a.step !== step || !ok(a)) continue;
-    for (let i = 0; i + 1 < a.points.length; i++) take(a.id, segDist(at, a.points[i], a.points[i + 1]), width * 1.5);
+    if (a.step !== step || !ok(a) || !drawn(a)) continue;
+    // Along the way it is drawn: a ground route's legs where it has them.
+    const legs = fittingLegs(a);
+    for (let i = 0; i + 1 < a.points.length; i++) {
+      const leg = legs?.[i] ?? [a.points[i], a.points[i + 1]];
+      for (let k = 0; k + 1 < leg.length; k++) take(a.id, segDist(at, leg[k], leg[k + 1]), width * 1.5);
+    }
   }
   for (const n of plan.notes) if (n.step === step && ok(n)) take(n.id, flat(n.at), width * 3);
   for (const d of plan.drawings ?? []) {

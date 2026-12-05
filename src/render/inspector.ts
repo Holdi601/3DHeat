@@ -15,6 +15,7 @@ import {
 } from './pick';
 import { rowLookDirection, type Vec3 } from './pose';
 import { raycastTiles, type TileHit } from './tilePick';
+import type { GroundProbe } from '../tactics/groundPath';
 import type { WorldTile } from '../world/tileSet';
 import { t } from '../i18n';
 import { heatStackAlongRay, type RowWeight, type SpriteKernel } from './heatStack';
@@ -370,6 +371,69 @@ export class Inspector {
     else if (!this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
     const tile = raycastTiles(this.tiles, ray, hit ? hit.t : Infinity, null);
     return (tile ?? hit)?.point ?? null;
+  }
+
+  /**
+   * The level's surface as the tactics board's ground router asks it
+   * (`tactics/groundPath.ts`): what lies under a point and what it is, and
+   * whether anything solid lies along a segment. Null for a level with no
+   * surface to drive on (a flat map image) or none at all. A model level's
+   * index is started when the probe is made; `ready` says when it is there.
+   */
+  groundProbe(): GroundProbe | null {
+    const level = this.level;
+    if (level?.kind !== 'model') return null;
+    if (!level.terrain && !this.index && !this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
+    const tiles = () => this.tiles;
+    const index = () => (level === this.level ? this.index : null);
+    const isWater = (ix: LevelIndex, set: number) => ix.main.sets[set]?.name === 'water';
+    /** The nearest surface along a ray within maxT (ray lengths), water or not as asked. */
+    const along = (o: Vec3, d: Vec3, maxT: number, water: boolean): { t: number; y: number; water: boolean } | null => {
+      let best: { t: number; y: number; water: boolean } | null = null;
+      if (level.terrain) {
+        const len = Math.hypot(d.x, d.y, d.z) || 1;
+        const h = level.terrain.raycast([o.x, o.y, o.z], [d.x / len, d.y / len, d.z / len], maxT * len);
+        if (h && h.t / len <= maxT) best = { t: h.t / len, y: h.point[1], water: false };
+      } else {
+        const ix = index();
+        if (ix) {
+          let from = 0;
+          // Past water surfaces when only solid things count: a few at most lie on one short segment.
+          for (let k = 0; k < 4; k++) {
+            const r = raycastSurface(ix.main, level.vertices, { origin: { x: o.x + d.x * from, y: o.y + d.y * from, z: o.z + d.z * from }, dir: d }, maxT - from, null);
+            if (!r) break;
+            const w = isWater(ix, r.set);
+            if (!w || water) {
+              best = { t: from + r.t, y: r.point.y, water: w };
+              break;
+            }
+            from += r.t + 1e-4;
+            if (from >= maxT) break;
+          }
+        }
+      }
+      const tile = raycastTiles(tiles(), { origin: o, dir: d }, best ? best.t : maxT, null);
+      if (tile && (water || tile.cls !== 'water')) best = { t: tile.t, y: tile.point.y, water: tile.cls === 'water' };
+      return best;
+    };
+    return {
+      ready: () => !!level.terrain || !!index(),
+      down: (x, y, z, reach) => {
+        const h = along({ x, y, z }, { x: 0, y: -reach, z: 0 }, 1, true);
+        if (!h) return null;
+        const ix = index();
+        if (!ix?.nav || h.water) return { y: h.y, water: h.water };
+        // On the nav mesh: within a little of the surface found (a nav mesh floats a little over its ground).
+        const n = raycastSurface(ix.nav, level.vertices, { origin: { x, y: h.y + 0.8, z }, dir: { x: 0, y: -1.6, z: 0 } }, 1, null);
+        return { y: h.y, water: false, nav: !!n };
+      },
+      hits: (ax, ay, az, bx, by, bz) => !!along({ x: ax, y: ay, z: az }, { x: bx - ax, y: by - ay, z: bz - az }, 1, false),
+      hasWater: () => {
+        const ix = index();
+        return (!!ix && ix.main.sets.some((st) => st.name === 'water' && st.indices.length > 0)) || tiles().length > 0;
+      },
+      hasNav: () => !!index()?.nav,
+    };
   }
 
   private ensureIndex(level: ModelLevel, onProgress: (f: number) => void): Promise<LevelIndex | null> {

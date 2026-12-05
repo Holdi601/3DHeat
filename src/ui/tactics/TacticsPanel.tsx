@@ -3,6 +3,7 @@ import { Section, Select, Slider } from '../controls';
 import { BOARD_TOOLS, momentOf, movableSelection, usePlanStore, type BoardTool } from '../../state/planStore';
 import { toolKeys } from './boardKeys';
 import { LayersPanel } from './LayersPanel';
+import { BoardLookOptions, FormationOptions, RoutingStatus, ShowRoutesPanel } from './RouteOptions';
 import { MISSION_ACCEPT, missionToPlan, readMission, type MissionState } from '../../tactics/missions';
 import { keepMissionFile } from '../../tactics/missions/sources';
 import { MissionOpenedDialog, MissionSaveDialog } from './MissionDialog';
@@ -116,7 +117,6 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
   const measuring = usePlanStore((s) => s.measure);
   const author = usePlanStore((s) => s.author);
   const autosave = usePlanStore((s) => s.autosave);
-  const formation = usePlanStore((s) => s.formation);
   const groupSize = usePlanStore((s) => movableSelection(s.plan, s.step, s.selection).length);
   const styles: { id: ArrowStyle; label: string }[] = [
     { id: 'move', label: t('tactics.arrow.move') },
@@ -253,12 +253,8 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
                       </button>
                     ))}
                   </div>
-                  {groupSize > 1 && (
-                    <label className="field" style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <input type="checkbox" checked={formation} onChange={(e) => store().setFormation(e.target.checked)} />
-                      <span>{t('tactics.formation', { n: groupSize })}</span>
-                    </label>
-                  )}
+                  {groupSize > 1 && <FormationOptions count={groupSize} />}
+                  <BoardLookOptions />
                 </>
               )}
               {tool === 'select' && <GizmoControls />}
@@ -271,6 +267,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
             tool={moving ? 'moving' : tool}
             finishing={!!draft || (tool === 'measure' && !!measuring && !measuring.done)}
           />
+          <RoutingStatus />
           {draft && (
             <div className="tactics-tools">
               <button className="on" onClick={() => store().finish()} title="Enter">
@@ -339,6 +336,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
         </Section>
 
         <LayersPanel />
+        <ShowRoutesPanel />
       </TaskGroup>
 
       <TaskGroup task="plan">

@@ -1,3 +1,4 @@
+import { ArrowRouteOptions } from './RouteOptions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Section } from '../controls';
 import { momentOf, usePlanStore } from '../../state/planStore';
@@ -131,6 +132,7 @@ export function SelectionInspector() {
       {figure && moveClassOf(figure.kind) && <FigureSpeeds plan={plan} figure={figure} />}
       {figure && moveClassOf(figure.kind) && <Keyframes plan={plan} figure={figure} />}
       {arrow && routeFigure && <RouteTable plan={plan} arrow={arrow} figure={routeFigure} />}
+      {arrow && (kind === 'arrow' || kind === 'point' || !!figure) && <ArrowRouteOptions arrow={arrow} />}
       <div className="tactics-tools">
         {figure && (
           <button onClick={() => store().startMove()} title="M">

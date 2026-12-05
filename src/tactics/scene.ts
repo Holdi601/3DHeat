@@ -15,7 +15,9 @@ import { InstanceBatches, meshOf, NO_PITCH, type FigureBatch } from '../figures/
 import { directionOf } from './keyframes';
 import { parseThrow, reach, solveThrow } from './ballistics';
 import { unitsPerMetre } from './timing';
-import { BASE_LAYER, keyAt, layerOf, onBoard, posesAt, shown, throwArc, type Plan, type PlanArrow, type PlanDrawing, type PlanNote, type Vec3 } from './plan';
+import { BASE_LAYER, keyAt, layerOf, lookOf, onBoard, posesAt, shown, throwArc, type Plan, type PlanArrow, type PlanDrawing, type PlanNote, type Vec3 } from './plan';
+import { arrowWidth, baseWidth, onGround, routeLine } from './routeLine';
+import { formationPoints, type FormationKind } from './formation';
 import { gamePreset } from './games';
 import type { ArrivalGrid } from './telemetry';
 import { taskGraphics, taskInstances, type BoardCam } from './taskScene';
@@ -30,7 +32,7 @@ export interface BoardView {
   /** The earliest-arrival overlay from telemetry, when shown. */
   heat?: ArrivalGrid | null;
   /** Points of an arrow or area being drawn, and where the cursor is. */
-  draft: { kind: 'arrow' | 'throw' | 'area' | 'circle'; style?: PlanArrow['style']; points: Vec3[]; team: string; group?: string[] } | null;
+  draft: { kind: 'arrow' | 'throw' | 'area' | 'circle'; style?: PlanArrow['style']; points: Vec3[]; team: string; figure?: string; group?: string[] } | null;
   /** The Draw tool's pen while it is in hand, and the freehand stroke being drawn with it. */
   pen?: { kind: PlanDrawing['kind']; color: Rgb; width: number } | null;
   stroke?: Vec3[] | null;
@@ -39,8 +41,13 @@ export interface BoardView {
   cursor: Vec3 | null;
   /** The figure about to be placed, shown at the cursor. */
   placing: { kind: string; team: string; yaw: number } | null;
-  /** A group route keeps its shape (the store's `formation`); absent: it does. */
-  formation?: boolean;
+  /** The shape a group route takes and the spacing (plan units) (the store's `formation`); absent: they keep their shape. */
+  formation?: FormationKind;
+  spacing?: number;
+  /** Which routes and arrows are drawn (the Show routes list); absent: all of this step and the last. */
+  routes?: RouteFilter | null;
+  /** Routes being led over the ground before they go on the board: drawn faintly, dashed, meanwhile. */
+  pending?: PlanArrow[] | null;
   /** The figures are drawn as GPU instances (`BoardScene.figures`), not into the triangles. */
   instanced?: boolean;
   /** The layer being drawn on, and whether only its routes and arrows are drawn. */
@@ -55,6 +62,31 @@ export interface BoardView {
   /** The task being edited (`tasks.ts`), drawn in white; and the points of one being drawn. */
   task?: string | null;
   taskDraft?: Vec3[] | null;
+}
+
+/** Which routes the viewer wants drawn: by side, by group move, by step, only the selected units'. It changes nothing in the plan. */
+export interface RouteFilter {
+  hiddenTeams: string[];
+  hiddenGroups: string[];
+  /** This step's only, this and the last one's (the last faintly), or every step's (the others faintly). */
+  steps: 'current' | 'near' | 'all';
+  selectedOnly: boolean;
+}
+
+export const ALL_ROUTES: RouteFilter = { hiddenTeams: [], hiddenGroups: [], steps: 'near', selectedOnly: false };
+
+/**
+ * Whether an arrow is drawn in a step under a filter, and how strongly: 1 in
+ * its own step, a faint share in another shown one, 0 not at all.
+ */
+export function routeWeight(a: PlanArrow, step: number, f: RouteFilter | null | undefined, selected: ReadonlySet<string>): number {
+  const r = f ?? ALL_ROUTES;
+  const here = a.step === step;
+  if (!here && (r.steps === 'current' || (r.steps === 'near' && a.step !== step - 1))) return 0;
+  if (r.hiddenTeams.includes(a.team)) return 0;
+  if (a.group && r.hiddenGroups.includes(a.group)) return 0;
+  if (r.selectedOnly && !selected.has(a.id) && !(a.figure && selected.has(a.figure)) && !(a.lands && selected.has(a.lands))) return 0;
+  return here ? 1 : 0.26;
 }
 
 /** Whether a note shows now: in its step, always, or (time-bound) while playback is in its window. */
@@ -129,20 +161,27 @@ export class BoardScene {
       for (let i = 0; i + 1 < pts.length; i++) lines.line([pts[i].x, pts[i].y + 0.2, pts[i].z], [pts[i + 1].x, pts[i + 1].y + 0.2, pts[i + 1].z], white, 1);
       for (const p of view.taskDraft) ring(lines, p, width * 0.8, white);
     }
-    // Arrows of this step, and the last step's faintly, so a phase reads as following on:
-    // shown layers' (the active layer's only, when the others' routes are to stay out of the way).
+    // Arrows of this step, and the last step's faintly, so a phase reads as following on (or as the
+    // Show routes list says): shown layers' (the active layer's only, when the others' routes are to
+    // stay out of the way). Each on the ground where it lies on it, in its look.
     const only = view.routesActiveOnly ? (view.activeLayer ?? BASE_LAYER) : null;
     for (const a of plan.arrows) {
-      const here = a.step === view.step;
-      if (!here && a.step !== view.step - 1) continue;
+      const weight = routeWeight(a, view.step, view.routes, sel);
+      if (!weight) continue;
       if (!shown(plan, a) || (only !== null && layerOf(a) !== only)) continue;
-      arrow(tris, lines, a, color(a.team), width, here ? 0.85 : 0.22, preset.throwApex, a.style === 'throw' ? throwPath(plan, a) : null);
+      const here = weight === 1;
+      const look = lookOf(plan, a);
+      const w = arrowWidth(plan, a);
+      const line = routeLine(plan, a);
+      arrow(tris, lines, a.style, line, color(a.team), w, { head: look.head, dash: look.dash, alpha: look.opacity * weight, ground: onGround(plan, a) }, preset.throwApex, a.style === 'throw' ? throwPath(plan, a) : null);
       if (here) {
-        a.points.forEach((p, i) => (sel.has(a.id) || sel.has(`${a.id}#${i}`)) && ring(lines, p, width * 0.9, white));
+        const bw = baseWidth(plan, a);
+        a.points.forEach((p, i) => (sel.has(a.id) || sel.has(`${a.id}#${i}`)) && ring(lines, p, bw * 0.9, white));
         // A route's end: a ring round its last waypoint, so where it stops reads at a glance.
-        if (a.style !== 'throw' && a.points.length >= 2) endMark(lines, a.points[a.points.length - 1], width, color(a.team));
+        if (a.style !== 'throw' && a.points.length >= 2) endMark(lines, line[line.length - 1], bw, color(a.team));
       }
     }
+    for (const a of view.pending ?? []) arrow(tris, lines, a.style, routeLine(plan, a), color(a.team), arrowWidth(plan, a), { head: 1, dash: true, alpha: 0.35, ground: onGround(plan, a) }, preset.throwApex);
     // Figures where they are at this moment: here on the CPU, or (`instanced`) by the GPU from `figures`.
     const poses = posesAt(plan, view.step, view.u);
     // Figures another member is dragging: where they are going, before the document has them (live.ts).
@@ -199,20 +238,28 @@ export class BoardScene {
             path = f.points.map((q) => scaled(q, upm));
           }
         }
-        arrow(tris, lines, { id: 'draft', step: view.step, team: d.team, style, points: pts }, col, width, 0.55, preset.throwApex, path);
-        // A group route: each figure's own way, faintly, from where it stands.
+        const draft: PlanArrow = { id: 'draft', step: view.step, team: d.team, style, points: pts, ...(d.figure ? { figure: d.figure } : {}) };
+        const look = lookOf(plan, draft);
+        const dw = arrowWidth(plan, draft);
+        const ground = style !== 'throw' && onGround(plan, draft);
+        // A group route: each figure's own way, faintly, from where it stands to its place in the shape.
         if (d.group && d.group.length > 1) {
-          const c = d.points[0];
+          const starts: Vec3[] = [];
           for (const fid of d.group) {
             const f = plan.figures.find((x) => x.id === fid);
-            const k = f && keyAt(f, view.step);
-            if (!k) continue;
-            const off = view.formation === false ? { x: 0, z: 0 } : { x: k.x - c.x, z: k.z - c.z };
-            arrow(tris, lines, { id: 'draft', step: view.step, team: d.team, style, points: [k, ...pts.slice(1).map((p) => ({ x: p.x + off.x, y: p.y, z: p.z + off.z }))] }, col, width * 0.6, 0.3, preset.throwApex);
+            const k = f ? keyAt(f, view.step) : null;
+            if (k) starts.push(k);
           }
-        }
+          const each = formationPoints(view.formation ?? 'keep', starts, pts, view.spacing ?? width * 10);
+          for (const route of each) {
+            if (route.length < 2) continue;
+            arrow(tris, lines, style, ground ? routeLine(plan, { ...draft, points: route }, true) : route, col, dw * 0.7, { head: look.head, dash: look.dash, alpha: 0.4, ground }, preset.throwApex);
+            ring(lines, route[route.length - 1], dw * 1.5, col);
+          }
+          arrow(tris, lines, style, ground ? routeLine(plan, draft, true) : pts, col, dw * 0.5, { head: look.head, dash: true, alpha: 0.35, ground }, preset.throwApex, path);
+        } else arrow(tris, lines, style, ground ? routeLine(plan, draft, true) : pts, col, dw, { head: look.head, dash: look.dash, alpha: 0.55, ground }, preset.throwApex, path);
       }
-      for (const p of d.points) ring(lines, p, width * 0.6, col);
+      for (const p of d.points) ring(lines, p, baseWidth(plan, { figure: d.figure }) * 1.2, col);
     }
     // The ruler: a white line through its points, a ring at each.
     const m = view.measure;
@@ -418,15 +465,23 @@ function disc(tris: VertexBuffer, lines: VertexBuffer, c: Vec3, r: number, col: 
   }
 }
 
+/** An arrow's look as drawn: head size (1 the usual), dashed, how solid, and whether it lies on the ground. */
+interface DrawLook {
+  head: number;
+  dash: boolean;
+  alpha: number;
+  ground: boolean;
+}
+
 /**
  * An arrow: a flat ribbon along the points with a head at the end, lifted a
- * little off the surface it was drawn on. A throw is an arc in lines instead,
- * a look a thin line; an attack has a wider head.
+ * little off the surface it lies on - dashed when its look says so. A throw
+ * is an arc in lines instead, a look a thin line; an attack has a wider head.
  */
-function arrow(tris: VertexBuffer, lines: VertexBuffer, a: PlanArrow, col: Rgb, width: number, alpha: number, apex: number, flight: Vec3[] | null = null): void {
-  const pts = a.points;
+function arrow(tris: VertexBuffer, lines: VertexBuffer, style: PlanArrow['style'], pts: Vec3[], col: Rgb, width: number, look: DrawLook, apex: number, flight: Vec3[] | null = null): void {
+  const alpha = look.alpha;
   if (pts.length < 2) return;
-  if (a.style === 'throw') {
+  if (style === 'throw') {
     const arc = flight && flight.length >= 2 ? flight : throwArc(pts[0], pts[pts.length - 1], apex);
     for (let i = 0; i + 1 < arc.length; i++) {
       // Dashed: every other segment.
@@ -436,19 +491,34 @@ function arrow(tris: VertexBuffer, lines: VertexBuffer, a: PlanArrow, col: Rgb, 
     ring(lines, arc[arc.length - 1], width * 1.2, col);
     return;
   }
-  if (a.style === 'look') {
+  if (style === 'look') {
     for (let i = 0; i + 1 < pts.length; i++) lines.line([pts[i].x, pts[i].y + 1.5, pts[i].z], [pts[i + 1].x, pts[i + 1].y + 1.5, pts[i + 1].z], col, alpha);
     return;
   }
-  const lift = Math.max(0.05, width * 0.12);
-  const head = width * (a.style === 'attack' ? 3.2 : 2.4);
-  const headLen = width * 2.6;
-  // Shorten the last segment by the head's length so the head ends at the last point.
-  const last = pts[pts.length - 1];
-  const prev = pts[pts.length - 2];
-  const segLen = Math.hypot(last.x - prev.x, last.z - prev.z) || 1;
-  const k = Math.max(0, 1 - headLen / segLen);
-  const body = [...pts.slice(0, -1), { x: prev.x + (last.x - prev.x) * k, y: prev.y + (last.y - prev.y) * k, z: prev.z + (last.z - prev.z) * k }];
+  // On the ground: a little more lift, so the ribbon stays over the surface between the points it was laid through.
+  const lift = Math.max(0.05, width * (look.ground ? 0.3 : 0.12));
+  const head = width * (style === 'attack' ? 3.2 : 2.4) * look.head;
+  const headLen = width * 2.6 * Math.max(0.3, look.head);
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+  const showHead = look.head > 0 && total > headLen * 1.2;
+  // The body stops where the head begins: the head's length back along the line from its end.
+  const bodyLen = showHead ? total - headLen : total;
+  const body: Vec3[] = [pts[0]];
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (run + l >= bodyLen) {
+      const t = l > 0 ? (bodyLen - run) / l : 0;
+      body.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+      break;
+    }
+    body.push(b);
+    run += l;
+  }
+  const tip = pts[pts.length - 1];
   const half = width / 2;
   const side = (p: Vec3, q: Vec3): [number, number] => {
     const dx = q.x - p.x;
@@ -456,22 +526,50 @@ function arrow(tris: VertexBuffer, lines: VertexBuffer, a: PlanArrow, col: Rgb, 
     const l = Math.hypot(dx, dz) || 1;
     return [-dz / l, dx / l];
   };
+  // Dashes: on for four widths, off for three, measured along the line.
+  const dashOn = width * 4;
+  const dashAll = width * 7;
+  let along = 0;
   for (let i = 0; i + 1 < body.length; i++) {
     const p = body[i];
     const q = body[i + 1];
     const [nx, nz] = side(p, q);
+    const l = Math.hypot(q.x - p.x, q.z - p.z);
+    if (look.dash) {
+      // This piece's stretches that fall in an "on" part of the pattern.
+      let s = 0;
+      while (s < l) {
+        const phase = (along + s) % dashAll;
+        const onPart = phase < dashOn;
+        const next = Math.min(l, s + (onPart ? dashOn - phase : dashAll - phase));
+        if (onPart && next > s) {
+          const t0 = s / l;
+          const t1 = next / l;
+          const a = { x: p.x + (q.x - p.x) * t0, y: p.y + (q.y - p.y) * t0, z: p.z + (q.z - p.z) * t0 };
+          const b = { x: p.x + (q.x - p.x) * t1, y: p.y + (q.y - p.y) * t1, z: p.z + (q.z - p.z) * t1 };
+          tris.quad([a.x + nx * half, a.y + lift, a.z + nz * half], [b.x + nx * half, b.y + lift, b.z + nz * half], [b.x - nx * half, b.y + lift, b.z - nz * half], [a.x - nx * half, a.y + lift, a.z - nz * half], col, alpha);
+        }
+        s = Math.max(next, s + 1e-6 * (width || 1));
+      }
+      along += l;
+      continue;
+    }
     tris.quad([p.x + nx * half, p.y + lift, p.z + nz * half], [q.x + nx * half, q.y + lift, q.z + nz * half], [q.x - nx * half, q.y + lift, q.z - nz * half], [p.x - nx * half, p.y + lift, p.z - nz * half], col, alpha);
-    // A round joint so turns have no notch.
+    // A round joint where it turns, so turns have no notch (not at every point a line laid on the ground has).
     if (i > 0) {
-      const n = 8;
-      for (let j = 0; j < n; j++) {
-        const a0 = (j / n) * Math.PI * 2;
-        const a1 = ((j + 1) / n) * Math.PI * 2;
-        tris.triangle([p.x, p.y + lift, p.z], [p.x + Math.cos(a1) * half, p.y + lift, p.z + Math.sin(a1) * half], [p.x + Math.cos(a0) * half, p.y + lift, p.z + Math.sin(a0) * half], col, alpha);
+      const [px, pz] = side(body[i - 1], p);
+      if (Math.abs(px * nz - pz * nx) > 0.05 || px * nx + pz * nz < 0) {
+        const n = 8;
+        for (let j = 0; j < n; j++) {
+          const a0 = (j / n) * Math.PI * 2;
+          const a1 = ((j + 1) / n) * Math.PI * 2;
+          tris.triangle([p.x, p.y + lift, p.z], [p.x + Math.cos(a1) * half, p.y + lift, p.z + Math.sin(a1) * half], [p.x + Math.cos(a0) * half, p.y + lift, p.z + Math.sin(a0) * half], col, alpha);
+        }
       }
     }
   }
+  if (!showHead) return;
   const b = body[body.length - 1];
-  const [nx, nz] = side(prev, last);
-  tris.triangle([b.x + (nx * head) / 2, b.y + lift, b.z + (nz * head) / 2], [last.x, last.y + lift, last.z], [b.x - (nx * head) / 2, b.y + lift, b.z - (nz * head) / 2], col, Math.min(1, alpha + 0.1));
+  const [nx, nz] = side(b, tip);
+  tris.triangle([b.x + (nx * head) / 2, b.y + lift, b.z + (nz * head) / 2], [tip.x, tip.y + lift, tip.z], [b.x - (nx * head) / 2, b.y + lift, b.z - (nz * head) / 2], col, Math.min(1, alpha + 0.1));
 }
