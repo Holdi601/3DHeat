@@ -1,5 +1,5 @@
 import { hiddenAt, hiddenSpans } from '../../data/acmiFlags';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import type { Dataset, FilterSpec } from '../../state/types';
@@ -12,6 +12,7 @@ import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
 import { personAt, sortUnits, unitsInPlaySteps, unitsOf, vehicleOf, type Unit, type UnitKind } from './units';
 import { useSoonWith } from '../useSoon';
+import { useStagedCount } from '../Staged';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { clearLook, lookAtUnit } from './pair';
@@ -168,8 +169,7 @@ export function UnitList() {
     const persons = list.flatMap((u) => u.persons);
     const anyShown = list.some(visible);
     return (
-      <details className="unit-group" open={open}>
-        <summary>
+      <UnitGroup key={kind} open={open} list={list} row={row}>
           <span>
             {t(`replay.units.${kind}`)} <span className="count">{int(list.length)}</span>
           </span>
@@ -182,10 +182,7 @@ export function UnitList() {
           >
             {anyShown ? t('replay.units.hideAll') : t('replay.units.showAll')}
           </button>
-        </summary>
-        {list.slice(0, MAX_ROWS).map(row)}
-        {list.length > MAX_ROWS && <div className="hint">{t('replay.units.more', { count: list.length - MAX_ROWS })}</div>}
-      </details>
+      </UnitGroup>
     );
   };
 
@@ -204,5 +201,23 @@ export function UnitList() {
       {index.aiFrom === 'pilot' && <div className="hint">{t('replay.units.aiByPilot')}</div>}
       {index.aiFrom === 'userId' && <div className="hint">{t('replay.units.aiByUser')}</div>}
     </Section>
+  );
+}
+
+/**
+ * A group of the unit list: its rows only while it is open (a closed group's hundreds of AI units and weapons
+ * were built all the same as the Match tab opened), put on screen a few dozen a frame (`useStagedCount`).
+ */
+function UnitGroup({ open, list, row, children }: { open: boolean; list: Unit[]; row: (u: Unit) => ReactNode; children: ReactNode }) {
+  const [isOpen, setOpen] = useState(open);
+  // Opened or closed by the list (a search), as the attribute says.
+  useEffect(() => setOpen(open), [open]);
+  const n = useStagedCount(isOpen ? Math.min(list.length, MAX_ROWS) : 0);
+  return (
+    <details className="unit-group" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>{children}</summary>
+      {isOpen && list.slice(0, n).map(row)}
+      {isOpen && list.length > MAX_ROWS && n >= MAX_ROWS && <div className="hint">{t('replay.units.more', { count: list.length - MAX_ROWS })}</div>}
+    </details>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { figureFromModelGlb, isOwnModel, kinFor, modelVariantName, packSide, platesFromModelGlb, sidesMeet, vehicleKey, type ModelPackIndex } from './modelpack';
 import { buildMeshFigure } from './meshfig';
-import { installModelPackIndex, ownGameModel, ownGameModelNamed, ownModelIn, packGameOf, removeFigurePack } from './figurepack';
+import { installModelPackIndex, installModelPackIndexJob, ownGameModel, ownGameModelNamed, ownModelIn, packGameOf, removeFigurePack } from './figurepack';
 import type { Template } from './kit';
 
 /** A box as a glb mesh: 8 corners, 12 triangles. */
@@ -159,6 +159,29 @@ describe('model pack', () => {
     expect(aliases.b_m2a4).toBe('m2a4');
     expect(aliases[vehicleKey('T-72B3 mod. 2016')]).toBeUndefined();
     expect(catalog['m2a4@model:gamea:a_m2a4']).toBeUndefined();
+  });
+
+  it('installs a pack a slice at a time, the aliases changed only at its end', () => {
+    const own = (): Template => ({ team: new Float32Array(0), fixed: new Float32Array(0), min: [0, 0, 0], max: [1, 1, 1], anchor: 'ground', triangles: 0 });
+    const catalog: Record<string, { domain: string; cls: string; build: () => Template }> = { 't-72b3': { domain: 'ground', cls: 'mbt', build: own } };
+    const units: Record<string, { tag: string; name?: string }> = {};
+    for (let i = 0; i < 600; i++) units[`u${i}`] = { tag: `t${i}`, name: `T-72B${i}` };
+    const aliases: Record<string, string> = { b_t72: 't-72b3', ...Object.fromEntries(Object.keys(units).map((u) => [u, 't-72b3'])) };
+    const before = { ...aliases };
+    const job = installModelPackIndexJob(catalog, { version: 1, packs: [{ game: 'gamea', units }] }, undefined, aliases);
+    let steps = 0;
+    let r = job.next();
+    while (!r.done) {
+      steps++;
+      expect(aliases).toEqual(before);
+      r = job.next();
+    }
+    expect(steps).toBeGreaterThan(4);
+    expect(r.value).toBe(600);
+    expect(aliases.u7).toBe(modelVariantName('t-72b3', 'gamea', 'u7'));
+    expect(aliases.b_t72).toBe(modelVariantName('t-72b3', 'gamea', 'u0'));
+    removeFigurePack(catalog);
+    expect(aliases).toEqual(before);
   });
 
   it("draws a unit id two games' packs both have as its own game's model, whatever the pack order", () => {

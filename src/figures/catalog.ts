@@ -23,10 +23,11 @@ import { fitOutlines } from './specs/outline-fit';
 import { fitDetails } from './specs/detail-fit';
 import { buildMeshFigure } from './meshfig';
 import { MESH_FIGURES } from './meshes';
-import { fetchFigurePackIndex, installFigurePackIndex, installModelPackIndex } from './figurepack';
+import { inFrames } from '../data/slices';
+import { fetchFigurePackIndex, installFigurePackIndex, installModelPackIndex, installModelPackIndexJob } from './figurepack';
 import { fetchModelPackIndex, type ModelPackIndex } from './modelpack';
 import { clearLegacyModelPreference } from './modelprefer';
-import { fetchUnitCatalogs, installUnitCatalogs, lendCatalogModels, type UnitCatalogIndex } from './unitcatalog';
+import { fetchUnitCatalogs, installUnitCatalogs, lendCatalogModels, lendCatalogModelsJob, type UnitCatalogIndex } from './unitcatalog';
 
 export type FigureDomain = 'person' | 'ground' | 'air' | 'heli' | 'missile' | 'sea' | 'marker';
 
@@ -230,10 +231,18 @@ export const figurePackReady: Promise<number> =
     ? Promise.resolve(0)
     : Promise.all([fetchFigurePackIndex(), fetchModelPackIndex(), fetchUnitCatalogs()]).then(([p, m, c]) => {
         served = { models: m, catalogs: c };
-        const n = (p ? installFigurePackIndex(CATALOG, p, FIGURES, ALIASES) : 0) + (m ? installModelPackIndex(CATALOG, m, FIGURES, ALIASES) : 0);
-        // The games' unit catalogues: names for the unit list, and other games' models for units by their real vehicle.
-        installUnitCatalogs(c);
-        return n + lendCatalogModels(c, m, ALIASES);
+        // A slice a frame between the engine's frames (`inFrames`): every game's packs and catalogues were one task
+        // of about 200 ms as they arrived, a held frame at every start.
+        return inFrames(
+          (function* () {
+            const n = (p ? installFigurePackIndex(CATALOG, p, FIGURES, ALIASES) : 0) + (m ? yield* installModelPackIndexJob(CATALOG, m, FIGURES, ALIASES) : 0);
+            yield;
+            // The games' unit catalogues: names for the unit list, and other games' models for units by their real vehicle.
+            installUnitCatalogs(c);
+            yield;
+            return n + (yield* lendCatalogModelsJob(c, m, ALIASES));
+          })(),
+        );
       });
 
 /**

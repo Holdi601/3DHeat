@@ -210,6 +210,30 @@ function familyKey(name: string): string {
   return designation(c) || nameKey(c);
 }
 
+/** A name's keys (`strongKeys`, `familyKey` and its `family`, `nickname`). */
+interface NameKeys {
+  strong: string[];
+  fk: string;
+  fam: string;
+  nick: string;
+}
+/**
+ * Names worked out before: each takes a dozen expressions, and the packs' and catalogues' 20,000 names were worked
+ * out three times over at every start (100 ms of one task). Bounded: cleared whole when full.
+ */
+const keyMemo = new Map<string, NameKeys>();
+const KEY_MEMO_MAX = 200_000;
+function keysOf(name: string): NameKeys {
+  let k = keyMemo.get(name);
+  if (!k) {
+    const fk = familyKey(name);
+    k = { strong: strongKeys(name), fk, fam: family(fk), nick: nickname(name) };
+    if (keyMemo.size >= KEY_MEMO_MAX) keyMemo.clear();
+    keyMemo.set(name, k);
+  }
+  return k;
+}
+
 /** What a vehicle is, as far as matching goes: 'air', 'heli', 'ground', 'sea' or '' (unknown). */
 export function vehicleSide(domain?: string, kind?: string): string {
   const d = (domain ?? '').toLowerCase();
@@ -246,18 +270,16 @@ export class VehicleNames<T> {
     const seen = new Set<string>();
     for (const n of names) {
       if (typeof n !== 'string' || !n.trim()) continue;
-      strongKeys(n).forEach((k, i) => {
+      const { strong, fk, fam: f, nick: nk } = keysOf(n);
+      strong.forEach((k, i) => {
         if (seen.has(`s${k}`)) return;
         seen.add(`s${k}`);
         VehicleNames.put(this.strong, k, { value, side, rank: i === 0 ? 0 : 1 });
       });
-      const fk = familyKey(n);
-      const f = family(fk);
       if (f && !seen.has(`f${fk}`)) {
         seen.add(`f${fk}`);
         VehicleNames.put(this.fam, f, { key: fk, value, side, rank: 1 });
       }
-      const nk = nickname(n);
       if (nk && !seen.has(`n${nk}`)) {
         seen.add(`n${nk}`);
         VehicleNames.put(this.nick, nk, { value, side, rank: 1 });
@@ -272,7 +294,7 @@ export class VehicleNames<T> {
     const first = (filed: Filed<T>[] | undefined) => filed?.find((f) => ok(f.side) && f.rank === 0) ?? filed?.find((f) => ok(f.side));
     if (tiers.includes('same')) {
       for (const n of list) {
-        for (const k of strongKeys(n)) {
+        for (const k of keysOf(n).strong) {
           const hit = first(this.strong.get(k));
           if (hit) return { value: hit.value, tier: 'same' };
         }
@@ -280,8 +302,7 @@ export class VehicleNames<T> {
     }
     if (tiers.includes('family')) {
       for (const n of list) {
-        const k = familyKey(n);
-        const f = family(k);
+        const { fk: k, fam: f } = keysOf(n);
         if (!f || WIDE_FAMILY.has(f) || /[a-z]{5,}/.test(k.slice(f.length))) continue;
         // Longest shared start; then a parent ("f4e" for "f4e45mc"); then the nearest next character (2A6 for a
         // 2A7 rather than 2A4); then the shortest.
@@ -299,7 +320,8 @@ export class VehicleNames<T> {
     }
     if (tiers.includes('nickname')) {
       for (const n of list) {
-        for (const k of [nickname(n), ...strongKeys(n)]) {
+        const nk = keysOf(n);
+        for (const k of [nk.nick, ...nk.strong]) {
           const hit = k ? first(this.nick.get(k)) : undefined;
           if (hit) return { value: hit.value, tier: 'nickname' };
         }

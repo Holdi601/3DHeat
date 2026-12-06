@@ -61,3 +61,28 @@ export function Staged({
   }, [more, shown]);
   return <>{shown >= list.length ? list : list.slice(0, shown)}</>;
 }
+
+/**
+ * How many of a list's `total` rows to put on screen: `first` at once, `step` more each turn (the same one turn a
+ * frame as `Staged`'s panels). A long list (the units, a scoreboard) built and its text shaped in one frame held
+ * that frame for 15-20 ms; this way it fills in over a few frames. Every row at once without the frame loop.
+ */
+export function useStagedCount(total: number, first = 16, step = 32): number {
+  const [shown, setShown] = useState(() => (slicing() ? first : Infinity));
+  const more = shown < total;
+  useEffect(() => {
+    if (!more) return;
+    let live = true;
+    const go = () => {
+      if (live) setShown((n) => n + step);
+    };
+    waiting.push(go);
+    ask();
+    return () => {
+      live = false;
+      const i = waiting.indexOf(go);
+      if (i >= 0) waiting.splice(i, 1);
+    };
+  }, [more, shown, step]);
+  return Math.min(shown, total);
+}

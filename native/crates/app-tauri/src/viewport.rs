@@ -538,8 +538,9 @@ pub fn viewport_test_lose(window: WebviewWindow, kind: String) -> Result<(), Str
 }
 
 /// Present intervals and CPU times since the last call (the parity probe), each packet's way to the
-/// viewport (`transit`: number, taken by the app, taken by the viewport, the way it came; wall ms)
-/// and, with `HEAT3D_UI_WATCH=1`, what held the UI thread meanwhile (`ui`, `ui_watch.rs`).
+/// viewport (`transit`: number, taken by the app, taken by the viewport, the way it came, its frame's
+/// page clock; wall ms), each present's own steps (`steps`: wake, messages, decode, acquire, encode,
+/// present call, frames, own picture, wait for its beat) and, with `HEAT3D_UI_WATCH=1`, what held the UI thread meanwhile (`ui`, `ui_watch.rs`).
 #[tauri::command]
 pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
     let (tx, rx) = std::sync::mpsc::channel();

@@ -98,28 +98,47 @@ export function catalogName(id: string): string {
  * `<figure>@model:<game>:<unit>`. Returns how many ids it lent a model.
  */
 export function lendCatalogModels(index: UnitCatalogIndex | null, packs: ModelPackIndex | null, aliases: Record<string, string>): number {
+  const g = lendCatalogModelsJob(index, packs, aliases);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** Items between two of `lendCatalogModelsJob`'s checkpoints. */
+const ITEMS_A_STEP = 128;
+
+/**
+ * `lendCatalogModels` as a job that yields at checkpoints (`data/slices.ts`), taken a slice a frame at start (it
+ * was 60-90 ms of one task). The aliases change at the end, all at once.
+ */
+export function* lendCatalogModelsJob(index: UnitCatalogIndex | null, packs: ModelPackIndex | null, aliases: Record<string, string>): Generator<void, number, void> {
   if (!index || !packs || !Array.isArray(packs.packs) || !Array.isArray(index.games)) return 0;
   const filed = new VehicleNames<string>();
+  let step = 0;
   for (const pack of packs.packs) {
     for (const [unit, info] of Object.entries(pack?.units ?? {})) {
+      if (++step % ITEMS_A_STEP === 0) yield;
       const fig = aliases[unit.toLowerCase()];
       if (!fig || !fig.includes('@model:') || !info) continue;
       filed.add([info.name, ...(info.names ?? [])], fig, vehicleSide(info.domain, `${info.kind ?? ''} ${info.type ?? ''}`));
     }
   }
-  let lent = 0;
+  const lent = new Map<string, string>();
+  let n = 0;
   for (const g of index.games) {
     for (const it of g?.items ?? []) {
+      if (++step % ITEMS_A_STEP === 0) yield;
       if (!it || typeof it.id !== 'string' || (it.kind && it.kind !== 'vehicle')) continue;
       const id = it.id.toLowerCase();
-      if (aliases[id]?.includes('@model:')) continue;
+      if ((lent.get(id) ?? aliases[id])?.includes('@model:')) continue;
       const hit = filed.find([it.key, it.name, ...(Array.isArray(it.names) ? it.names : [])], vehicleSide(it.domain, it.class));
       if (!hit) continue;
-      aliases[id] = hit.value;
-      lent++;
+      lent.set(id, hit.value);
+      n++;
     }
   }
-  return lent;
+  for (const [id, fig] of lent) aliases[id] = fig;
+  return n;
 }
 
 /** The catalogues the server hands out, or null (none, no route). Never throws. */

@@ -29,6 +29,7 @@ import { Section } from '../controls';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useRecent, useSort, useSorted, type Sort } from '../sort/useSort';
 import { RecordingInfoSection } from './RecordingInfo';
+import { useStagedCount } from '../Staged';
 
 /** How a round ended: its mark in the round strip, and the message that says it. */
 const REASON: Record<MatchRound['reason'], { mark: string; words: string }> = {
@@ -514,6 +515,8 @@ function Scoreboard({ doc }: { doc: MatchDoc }) {
 function TeamScore({ doc, team, sort }: { doc: MatchDoc; team: string; sort: Sort<MatchPlayer> }) {
   const players = useMemo(() => doc.players.filter((p) => p.team === team), [doc, team]);
   const rows = useSorted(players, sort);
+  // A few rows a frame as the tab opens (`useStagedCount`).
+  const n = useStagedCount(rows.length, 8, 16);
   return (
     <div className="score-scroll">
       <table className="score-table">
@@ -532,7 +535,7 @@ function TeamScore({ doc, team, sort }: { doc: MatchDoc; team: string; sort: Sor
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => (
+          {rows.slice(0, n).map((p) => (
             <PlayerRow key={p.steamid} doc={doc} p={p} />
           ))}
         </tbody>

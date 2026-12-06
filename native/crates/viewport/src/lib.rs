@@ -9,6 +9,7 @@
 
 pub mod capture;
 pub mod clock;
+pub mod pace;
 pub mod figures;
 pub mod generated;
 pub mod gputime;

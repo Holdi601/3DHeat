@@ -55,7 +55,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { symbolAtlas } from '../symbols/atlas';
@@ -1845,16 +1845,20 @@ export class NativeRenderer implements Renderer {
   /**
    * Present intervals and CPU times the viewport measured since the last call (probes); each packet's
    * way (`transit`: number, sent by the page, taken by the app, taken by the viewport, answered (wall
-   * ms), the way it came - 0 the commands, 1 the channel - and its bytes) and when each present was (`presentAt`).
+   * ms), the way it came - 0 the commands, 1 the channel - its bytes, and when its frame began (wall ms; 0: no
+   * frame)) and when each present was (`presentAt`).
    */
   async times(): Promise<{ intervals: number[]; cpu: number[]; frames: number; packets: number; carried?: number; transit?: number[][]; channel?: boolean } | null> {
     try {
       const t = JSON.parse((await this.invoke('viewport_times')) as string) as { transit?: number[][]; channel?: boolean };
-      // [seq, took, recv, via] from the app, the page's own times put in: [seq, sent, took, recv, answered, via, bytes].
-      t.transit = (t.transit ?? []).map(([seq, took, recv, via]) => {
+      // [seq, took, recv, via, frameTime] from the app, the page's own times put in: [seq, sent, took, recv, answered,
+      // via, bytes, frame began]. The frame's clock (`frameStart`, wrapped) back to wall ms, by the time it was sent.
+      t.transit = (t.transit ?? []).map(([seq, took, recv, via, ft]) => {
         const p = this.packetTimes.get(seq);
         this.packetTimes.delete(seq);
-        return [seq, p?.[0] ?? 0, took, recv, p?.[1] ?? 0, via, p?.[2] ?? 0];
+        const sent = p?.[0] ?? 0;
+        const began = ft !== undefined && ft >= 0 && sent ? sent - (((sent - performance.timeOrigin - ft) % FRAME_TIME_WRAP) + FRAME_TIME_WRAP) % FRAME_TIME_WRAP : 0;
+        return [seq, sent, took, recv, p?.[1] ?? 0, via, p?.[2] ?? 0, began];
       });
       // Packets the viewport never took (dropped while it was hidden) are not kept for ever.
       if (this.packetTimes.size > 10_000) this.packetTimes.clear();

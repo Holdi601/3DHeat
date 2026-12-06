@@ -329,10 +329,20 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // The viewport's own clock (`clock.rs`): with the page's frame late and the camera moving, the
     // last scene drawn again with the camera carried on, so a slow page frame never holds the view.
     let mut clock = crate::clock::Clock::new();
+    // Each page frame presented on the page's beat (`pace.rs`).
+    let mut pacer = crate::pace::Pacer::new();
     // Each packet's way here, for `Msg::Times`: its number, when the app took it, when this thread
     // did (wall ms), and the way it came. A packet held on the way shows as a gap between the two,
     // or before the first (the page keeps when it sent each one).
-    let mut transit: Vec<[f64; 4]> = Vec::new();
+    let mut transit: Vec<[f64; 5]> = Vec::new();
+    // Each present's own way (`Msg::Times` `steps`): when its batch woke the thread, the messages'
+    // time (decoding the packets in it), the image's acquire, the encode, the present call (ms), the
+    // frames drawn, whether it was the viewport's own picture, and its wait for its beat (`pace.rs`).
+    // What a long present spent its time on.
+    let mut steps: Vec<[f32; 9]> = Vec::new();
+    let mut woke = 0f64;
+    let mut msgs_ms = 0f32;
+    let mut decode_ms = 0f32;
     loop {
         if lost(&r) {
             return;
@@ -372,20 +382,35 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             }
         };
         let got_any = first.is_some();
+        let t_msgs = std::time::Instant::now();
+        if got_any && woke == 0.0 {
+            woke = crate::wall_ms();
+        }
         let mut packets: Vec<Packet> = Vec::new();
         let mut want_capture = false;
         for m in first.into_iter().chain(rx.try_iter()) {
             match m {
                 Msg::Stop => return,
-                Msg::Packet { bytes, took, via } => match packet::decode(&bytes) {
+                Msg::Packet { bytes, took, via } => match {
+                    let t = std::time::Instant::now();
+                    let d = packet::decode(&bytes);
+                    decode_ms += t.elapsed().as_secs_f32() * 1e3;
+                    d
+                } {
                     Ok(p) => {
                         if transit.len() < TRANSIT_MAX {
-                            transit.push([p.seq as f64, took, crate::wall_ms(), via as f64]);
+                            // and the page's clock of its frame (`F_FRAME_TIME`; -1: no frame): how long after its
+                            // frame began the page sent it.
+                            let ft = p.frame.as_ref().filter(|f| f.len() > crate::generated::F_FRAME_TIME).map_or(-1.0, |f| f[crate::generated::F_FRAME_TIME] as f64);
+                            transit.push([p.seq as f64, took, crate::wall_ms(), via as f64, ft]);
                         }
                         if let (Some(s), Some(seq)) = (sync.as_mut(), p.show) {
                             s.name(seq);
                         }
                         clock.seen(&p, std::time::Instant::now());
+                        if let Some(f) = p.frame.as_ref().filter(|f| f.len() > crate::generated::F_FRAME_TIME) {
+                            pacer.seen(f[crate::generated::F_FRAME_TIME] as f64, std::time::Instant::now());
+                        }
                         packets.push(p)
                     }
                     Err(e) => crate::note(&format!("viewport: {e:#}")),
@@ -670,9 +695,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     // came): a long interval that is all idle is a picture with nothing new, not a drop.
                     let waited = std::mem::take(&mut idles);
                     let at = std::mem::take(&mut r.stats.present_at).iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",");
-                    let ways = std::mem::take(&mut transit).iter().map(|t| format!("[{},{:.3},{:.3},{}]", t[0], t[1], t[2], t[3])).collect::<Vec<_>>().join(",");
+                    let ways = std::mem::take(&mut transit).iter().map(|t| format!("[{},{:.3},{:.3},{},{:.3}]", t[0], t[1], t[2], t[3], t[4])).collect::<Vec<_>>().join(",");
+                    let st = std::mem::take(&mut steps).iter().map(|t| format!("[{:.1},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2}]", t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8])).collect::<Vec<_>>().join(",");
                     reply(format!(
-                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}",
+                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"steps\":[{st}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}",
                         list(&iv),
                         list(&cpu),
                         list(&waited),
@@ -684,6 +710,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 }
             }
         }
+        msgs_ms += t_msgs.elapsed().as_secs_f32() * 1e3;
         // Filter columns the frames asked for, fetched from the core off this thread.
         let wanted = r.wanted_columns();
         if !wanted.is_empty() && !data.fetching.load(Ordering::SeqCst) {
@@ -857,6 +884,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             }
         };
         let n_packets = packets.iter().filter(|p| p.frame.is_some()).count();
+        let acquire_ms = t_acquire.elapsed().as_secs_f32() * 1e3;
+        let t_draw = std::time::Instant::now();
         if carried {
             r.draw_carried(&packets, &view, (config.width, config.height));
             if let Some(p) = packets.pop() {
@@ -883,9 +912,22 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             }
             (f, None) => f,
         };
+        let draw_ms = t_draw.elapsed().as_secs_f32() * 1e3;
         if let Some(f) = frame {
+            // A page frame drawn before it is due waits for its beat (`pace.rs`); the viewport's own
+            // pictures are late already, a swap chain on its own clock (Fifo) paces itself.
+            let held = if !carried && n_packets > 0 && !fifo { pacer.hold() } else { 0.0 };
             let t_present = std::time::Instant::now();
             r.queue.present(f);
+            if steps.len() < TRANSIT_MAX {
+                // Wall ms of the wake relative to the present's (negative: before it).
+                let now = crate::wall_ms();
+                let since = if woke > 0.0 { (woke - now) as f32 } else { 0.0 };
+                steps.push([since, msgs_ms, decode_ms, acquire_ms, draw_ms, t_present.elapsed().as_secs_f32() * 1e3, n_packets as f32, carried as u8 as f32, held]);
+            }
+            woke = 0.0;
+            msgs_ms = 0.0;
+            decode_ms = 0.0;
             r.prof.cpu_add("present", t_present.elapsed().as_secs_f32() * 1e3);
             r.prof.cpu_add("packets", n_packets as f32);
             if !carried {

@@ -208,7 +208,37 @@ export function installModelPackIndex<E extends Entry & { domain?: string; cls?:
   builders: Record<string, () => Template> | undefined,
   aliases: Record<string, string>,
 ): number {
+  return whole(installModelPackIndexJob(catalog, index, builders, aliases));
+}
+
+/** A job run to its end at once. */
+function whole<T>(g: Generator<unknown, T, void>): T {
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** Units between two of the job's checkpoints. */
+const UNITS_A_STEP = 128;
+
+/**
+ * `installModelPackIndex` as a job that yields at checkpoints (`data/slices.ts`), so the page takes it a slice a
+ * frame: with every game's pack (20,000 vehicle names) it was one task of 100-200 ms when the index arrived. What
+ * the rest of the page reads (the catalogue, the aliases, the packs' tables) changes only at the end, all at once.
+ */
+export function* installModelPackIndexJob<E extends Entry & { domain?: string; cls?: string }>(
+  catalog: Record<string, E>,
+  index: ModelPackIndex,
+  builders: Record<string, () => Template> | undefined,
+  aliases: Record<string, string>,
+): Generator<void, number, void> {
   if (!index || index.version !== 1 || !Array.isArray(index.packs)) return 0;
+  let step = 0;
+  // Read by the page meanwhile: filled here, put in place at the end.
+  const newIndexed = new Map<string, { tag: string; at: string }>();
+  const newNamesByGame = new Map<string, Map<string, string>>();
+  const newVehiclesByGame = new Map<string, VehicleNames<string>>();
+  const newRealNames = new Map<string, string[]>();
   const names: string[] = [];
   const units: Record<string, string> = {};
   /** A pack unit as it may be lent: its own variant, where its model is, its side. */
@@ -229,13 +259,10 @@ export function installModelPackIndex<E extends Entry & { domain?: string; cls?:
   // Each game's units by id, so one listed twice counts once (an id another unit of the game has as an alias still
   // counts: Arma 3's "HEMTT Repair" shares its file with "HEMTT Box", which lists it, and keeps its own names).
   const seen = new Set<string>();
-  namesByGame.clear();
-  vehiclesByGame.clear();
-  realNames.clear();
-  packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   for (const [pi, pack] of index.packs.entries()) {
     if (!pack || typeof pack.game !== 'string' || typeof pack.units !== 'object') continue;
     for (const [unit, info] of Object.entries(pack.units)) {
+      if (++step % UNITS_A_STEP === 0) yield;
       const id = unit.trim().toLowerCase();
       if (!info || typeof info.tag !== 'string' || seen.has(`${pack.game}:${id}`)) continue;
       seen.add(`${pack.game}:${id}`);
@@ -245,20 +272,20 @@ export function installModelPackIndex<E extends Entry & { domain?: string; cls?:
       const name = modelVariantName(kin, pack.game, id);
       // A pack a session's host shared names where each unit's model is (`session/sharedPacks.ts`).
       const ix = { tag: info.tag, at: info.at ?? `${MODEL_PACK_ROUTE}/u/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}` };
-      indexed.set(name, ix);
+      newIndexed.set(name, ix);
       names.push(name);
       // The pack's vehicles by their real names, for recordings of another game drawn with this game's models
       // (`modelOfVehicleIn`, the unit models choice).
       const real = [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== '');
       if (real.length) {
-        let vn = vehiclesByGame.get(pack.game);
-        if (!vn) vehiclesByGame.set(pack.game, (vn = new VehicleNames<string>()));
+        let vn = newVehiclesByGame.get(pack.game);
+        if (!vn) newVehiclesByGame.set(pack.game, (vn = new VehicleNames<string>()));
         vn.add(real, name, vehicleSide(info.domain, `${info.kind ?? ''} ${info.type ?? ''}`));
-        realNames.set(name, real);
+        newRealNames.set(name, real);
       }
       // The vehicle's names in its own game's recordings (an Arma 3 vehicle without a real counterpart: "Motorboat").
-      let named = namesByGame.get(pack.game);
-      if (!named) namesByGame.set(pack.game, (named = new Map()));
+      let named = newNamesByGame.get(pack.game);
+      if (!named) newNamesByGame.set(pack.game, (named = new Map()));
       for (const n of [info.name, ...(info.names ?? [])]) if (typeof n === 'string' && n.trim() && !named.has(n.trim().toLowerCase())) named.set(n.trim().toLowerCase(), name);
       for (const k of [id, ...(info.aliases ?? []).map((a) => a.trim().toLowerCase())]) {
         units[k] ??= name;
@@ -279,7 +306,57 @@ export function installModelPackIndex<E extends Entry & { domain?: string; cls?:
       sameVehicle.add([info.name, ...(info.names ?? [])], lent, vehicleSide(info.domain, `${info.kind ?? ''} ${info.type ?? ''}`));
     }
   }
-  install(catalog, names, lazyBuilder, units, builders, aliases);
+  // Other games' units of the same vehicles (below), worked out before anything changes: what they lend, and
+  // where (an alias key -> a variant name; a new variant's model).
+  const lends = new Map<string, string>();
+  const extraIx = new Map<string, { tag: string; at: string }>();
+  const isIndexed = (name: string) => extraIx.has(name) || newIndexed.has(name) || indexed.has(name);
+  const named = new Set(names);
+  // Other games' units of the same vehicles: aliases left on a figure a pack model stands for, and real names. A
+  // lent model sits on the borrowing unit's own figure (a DCS Mi-8MT on the Mi-8MTV2's, not on whatever figure the
+  // lending game's unit stands in for), and only where the two are of one side: a helicopter's model never on a
+  // fighter's figure, a drone's never on a crewed aircraft's.
+  const extra: string[] = [];
+  const lend = (key: string, l: Lent, onFigure: string | null) => {
+    let name = l.name;
+    if (onFigure && base(l.name) !== onFigure) {
+      name = modelVariantName(onFigure, l.game, l.id);
+      if (!isIndexed(name)) {
+        extraIx.set(name, l.ix);
+        extra.push(name);
+      }
+    }
+    if (aliases[key] === name) return;
+    lends.set(key, name);
+  };
+  for (const [key, fig] of Object.entries(aliases)) {
+    if (++step % (UNITS_A_STEP * 4) === 0) yield;
+    if (units[key] || fig.includes('@model:')) continue;
+    const kin = base(fig);
+    const e = catalog[kin];
+    if (!e) continue;
+    const side = figureSide(e);
+    const meets = (l: Lent | undefined) => (l && sidesMeet(l.side, side, e.cls) ? l : undefined);
+    const l = meets(byFigure.get(kin)) ?? meets(byName.get(vehicleKey(key))) ?? meets(sameVehicle.find([key], side === 'drone' ? '' : side, ['same'])?.value);
+    if (l) lend(key, l, kin);
+  }
+  // A real vehicle name the catalogue has no figure or alias of: the lending unit's own variant (in the catalogue
+  // once installed below).
+  for (const [key, l] of byName) if (!aliases[key] && !units[key] && !catalog[key] && (catalog[l.name] || named.has(l.name))) lend(key, l, null);
+  yield;
+  // The units' figures into the catalogue, a slice at a time: no alias names them until the end.
+  const { have } = yield* installNames(catalog, names, lazyBuilder, builders);
+  yield;
+  // All at once from here: the page sees the old packs or the new, never half.
+  for (const [n, ix] of newIndexed) indexed.set(n, ix);
+  namesByGame.clear();
+  for (const [g, m] of newNamesByGame) namesByGame.set(g, m);
+  vehiclesByGame.clear();
+  for (const [g, v] of newVehiclesByGame) vehiclesByGame.set(g, v);
+  realNames.clear();
+  for (const [n, r] of newRealNames) realNames.set(n, r);
+  packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
+  installUnits(catalog, have, units, aliases);
   ownByGame.clear();
   idsByGame.clear();
   for (const [id, by] of claimed) {
@@ -291,37 +368,13 @@ export function installModelPackIndex<E extends Entry & { domain?: string; cls?:
     }
   }
   packIndexStamp++;
-  // Other games' units of the same vehicles: aliases left on a figure a pack model stands for, and real names. A
-  // lent model sits on the borrowing unit's own figure (a DCS Mi-8MT on the Mi-8MTV2's, not on whatever figure the
-  // lending game's unit stands in for), and only where the two are of one side: a helicopter's model never on a
-  // fighter's figure, a drone's never on a crewed aircraft's.
-  const extra: string[] = [];
-  const lend = (key: string, l: Lent, onFigure: string | null) => {
-    let name = l.name;
-    if (onFigure && base(l.name) !== onFigure) {
-      name = modelVariantName(onFigure, l.game, l.id);
-      if (!indexed.has(name)) {
-        indexed.set(name, l.ix);
-        extra.push(name);
-      }
-    }
-    if (aliases[key] === name) return;
+  aliasTable = aliases;
+  for (const [n, ix] of extraIx) indexed.set(n, ix);
+  for (const [key, name] of lends) {
+    if (aliases[key] === name) continue;
     if (!aliased.has(key)) aliased.set(key, aliases[key]);
     aliases[key] = name;
-  };
-  aliasTable = aliases;
-  for (const [key, fig] of Object.entries(aliases)) {
-    if (units[key] || fig.includes('@model:')) continue;
-    const kin = base(fig);
-    const e = catalog[kin];
-    if (!e) continue;
-    const side = figureSide(e);
-    const meets = (l: Lent | undefined) => (l && sidesMeet(l.side, side, e.cls) ? l : undefined);
-    const l = meets(byFigure.get(kin)) ?? meets(byName.get(vehicleKey(key))) ?? meets(sameVehicle.find([key], side === 'drone' ? '' : side, ['same'])?.value);
-    if (l) lend(key, l, kin);
   }
-  // A real vehicle name the catalogue has no figure or alias of: the lending unit's own variant.
-  for (const [key, l] of byName) if (!aliases[key] && !catalog[key] && catalog[l.name]) lend(key, l, null);
   if (extra.length) install(catalog, extra, lazyBuilder, undefined, builders);
   return names.length;
 }
@@ -599,10 +652,23 @@ function install<E extends Entry>(
   builders?: Record<string, () => Template>,
   aliases?: Record<string, string>,
 ): number {
+  const { n, have } = whole(installNames(catalog, names, builder, builders));
+  installUnits(catalog, have, units, aliases);
+  return n;
+}
+
+/** `install`'s figures, a checkpoint every few hundred (`installModelPackIndexJob`): no alias names them yet. */
+function* installNames<E extends Entry>(
+  catalog: Record<string, E>,
+  names: string[],
+  builder: (name: string, own: () => Template) => () => Template,
+  builders?: Record<string, () => Template>,
+): Generator<void, { n: number; have: Set<string> }, void> {
   let n = 0;
   version++;
   const have = new Set<string>();
-  for (const name of names) {
+  for (const [i, name] of names.entries()) {
+    if (i % 512 === 511) yield;
     const at = name.indexOf('@');
     const kin = at > 0 ? catalog[name.slice(0, at)] : undefined;
     if (at > 0 && kin && !catalog[name]) {
@@ -626,6 +692,11 @@ function install<E extends Entry>(
     have.add(name);
     n++;
   }
+  return { n, have };
+}
+
+/** `install`'s units: each one's alias to its figure. */
+function installUnits<E extends Entry>(catalog: Record<string, E>, have: Set<string>, units: Record<string, string> | undefined, aliases?: Record<string, string>): void {
   if (aliases && units && typeof units === 'object') {
     aliasTable = aliases;
     for (const [unit, name] of Object.entries(units)) {
@@ -635,7 +706,6 @@ function install<E extends Entry>(
       aliases[key] = name;
     }
   }
-  return n;
 }
 
 /** Puts the catalogue's own figures and aliases back. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { int, t } from '../../i18n';
 import { matchesOf, pickedMatches, pickMatches, type MatchEntry } from '../../match/matches';
 import { killWeapon, type GameMatch } from '../../match/wtMatch';
@@ -16,6 +16,7 @@ import { clock } from '../replay/hooks';
 import { eventRows } from '../replay/replayData';
 import type { Dataset } from '../../state/types';
 import { NoteBadge } from '../notes/NoteBadge';
+import { useStagedCount } from '../Staged';
 
 function duration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
@@ -142,8 +143,20 @@ export function MatchPicker() {
 /** A player's unit in the replay, by name. */
 function unitOf(d: Dataset | null, name: string): Unit | null {
   if (!d) return null;
-  return unitsOf(d).units.find((u) => u.name === name || u.key === name) ?? null;
+  const units = unitsOf(d).units;
+  // By name, made once per unit list: a scoreboard asks once per player.
+  let by = unitByName.get(units);
+  if (!by) {
+    by = new Map();
+    for (const u of units) {
+      if (!by.has(u.name)) by.set(u.name, u);
+      if (!by.has(u.key)) by.set(u.key, u);
+    }
+    unitByName.set(units, by);
+  }
+  return by.get(name) ?? null;
 }
+const unitByName = new WeakMap<object, Map<string, Unit>>();
 
 /**
  * The scoreboard and kill feed of the picked matches' summaries (War
@@ -163,9 +176,15 @@ export function GameOverview() {
   const ids = set && set.via !== 'whole' ? set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id) : null;
   const shown = ids ? games.filter((g) => ids.some((id) => id === g.match || id.startsWith(g.match))) : games;
   const list = shown.length ? shown : games;
+  return <GameList list={list} dataset={dataset} engine={engine} />;
+}
+
+/** The summaries, one more a frame (`useStagedCount`): seventeen matches' scoreboards were laid out in one frame. */
+function GameList({ list, dataset, engine }: { list: GameMatch[]; dataset: Dataset | null; engine: ReturnType<typeof useEngine> }) {
+  const n = useStagedCount(list.length, 1, 1);
   return (
     <>
-      {list.map((g) => (
+      {list.slice(0, n).map((g) => (
         <Game
           key={g.match}
           g={g}
@@ -236,6 +255,7 @@ function Game({ g, dataset, onKill }: { g: GameMatch; dataset: Dataset | null; o
     'time',
   );
   const kills = useSorted(g.kills, killSort);
+  const [killsOpen, setKillsOpen] = useState(false);
   return (
     <Section title={t('match.game.title', { map: g.map })} defaultOpen right={<span className="count">{duration(g.duration)}</span>}>
       <div className="match-sub">
@@ -245,10 +265,11 @@ function Game({ g, dataset, onKill }: { g: GameMatch; dataset: Dataset | null; o
         <GameTeam key={team} g={g} team={team} dataset={dataset} sort={sort} />
       ))}
       {g.kills.length > 0 && (
-        <details className="kill-list">
+        <details className="kill-list" onToggle={(e) => setKillsOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary>{t('match.game.kills', { count: g.kills.length })}</summary>
-          {g.kills.length > 1 && <SortControl sort={killSort} />}
-          <div className="replay-events">
+          {killsOpen && g.kills.length > 1 && <SortControl sort={killSort} />}
+          {/* Built once opened: hundreds of lines nobody sees otherwise. */}
+          {killsOpen && <div className="replay-events">
             {kills.map((k, i) => (
               <button key={i} onClick={() => onKill(k.time, dataset ? victimName(k) : k.victim)} title={t('replay.jump')}>
                 <span>{clock(k.time - start)}</span>
@@ -259,7 +280,7 @@ function Game({ g, dataset, onKill }: { g: GameMatch; dataset: Dataset | null; o
                 </span>
               </button>
             ))}
-          </div>
+          </div>}
         </details>
       )}
       {!dataset && <div className="hint">{t('match.game.noData')}</div>}
@@ -271,6 +292,7 @@ function GameTeam({ g, team, dataset, sort }: { g: GameMatch; team: GameMatch['t
   // By name first, so players level on what the sort is by stay in name order.
   const all = useMemo(() => g.players.filter((p) => p.team === team).sort((a, b) => a.name.localeCompare(b.name)), [g, team]);
   const players = useSorted(all, sort);
+  const n = useStagedCount(players.length, 8, 16);
   if (!players.length) return null;
   return (
     <table className="score-table">
@@ -285,7 +307,7 @@ function GameTeam({ g, team, dataset, sort }: { g: GameMatch; team: GameMatch['t
         </tr>
       </thead>
       <tbody>
-        {players.map((p) => {
+        {players.slice(0, n).map((p) => {
           const u = unitOf(dataset, p.name);
           return (
             <tr
