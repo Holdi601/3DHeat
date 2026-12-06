@@ -1089,8 +1089,7 @@ export class Engine {
     if (cw <= 1e-9) return null;
     // What the parallel view's cut takes away has no place on screen: no label, no mark, no click.
     if (this.cutAway(x, y, z)) return null;
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
+    const [w, h] = this.cssSize();
     return [((cx / cw) * 0.5 + 0.5) * w, (1 - ((cy / cw) * 0.5 + 0.5)) * h];
   }
 
@@ -5864,9 +5863,10 @@ export class Engine {
     const w = e[3] * x + e[7] * y + e[11] * z + e[15];
     if (w <= 1e-6) return null;
     if (this.cutAway(x, y, z)) return null;
+    const [cssW, cssH] = this.cssSize();
     return {
-      x: (cx / w * 0.5 + 0.5) * this.canvas.clientWidth,
-      y: (1 - (cy / w * 0.5 + 0.5)) * this.canvas.clientHeight,
+      x: (cx / w * 0.5 + 0.5) * cssW,
+      y: (1 - (cy / w * 0.5 + 0.5)) * cssH,
     };
   }
 
@@ -5919,12 +5919,26 @@ export class Engine {
     }
   }
 
+  /**
+   * The canvas's size in CSS pixels as read at the start of this frame, for
+   * `project` and `toScreen`. Read there, per point, it was a layout read after
+   * the labels' style writes: a forced layout per label, 2000 a frame.
+   */
+  private cssW = 0;
+  private cssH = 0;
+
+  private cssSize(): [number, number] {
+    return this.cssW > 0 ? [this.cssW, this.cssH] : [this.canvas.clientWidth, this.canvas.clientHeight];
+  }
+
   private resizeCanvas(): { width: number; height: number } {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cssW = this.canvas.clientWidth;
+    this.cssH = this.canvas.clientHeight;
     // A video render's own size (render/record.ts): the drawing buffer at it, whatever the window.
     const fixed = this.renderSize;
-    const w = fixed ? fixed.width : Math.max(1, Math.round(this.canvas.clientWidth * dpr));
-    const h = fixed ? fixed.height : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    const w = fixed ? fixed.width : Math.max(1, Math.round(this.cssW * dpr));
+    const h = fixed ? fixed.height : Math.max(1, Math.round(this.cssH * dpr));
     const c = this.drawCanvas;
     if (c.width !== w || c.height !== h) {
       c.width = w;

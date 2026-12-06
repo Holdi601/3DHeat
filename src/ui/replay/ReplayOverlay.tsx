@@ -33,6 +33,52 @@ interface Placed {
   person: number;
 }
 
+/**
+ * Labels whose words are made afresh in a frame, beyond the ones in question.
+ * The rest keep last frame's words and take their turn: with 2000 units on show
+ * each label's words are at most a quarter of a second old, and making them all
+ * every frame cost 9 ms of a 16 ms frame.
+ */
+const TEXTS_PER_FRAME = 150;
+
+/** A label's words as last made, and what they were made from. */
+interface LabelText {
+  text: string;
+  w: number;
+  h: number;
+  rule: unknown;
+  fields: unknown;
+  prefs: unknown;
+  follow: number | null;
+  frame: number;
+}
+
+/** Side of a cell of the grid the overlap test looks labels up in, in CSS pixels. */
+const LABEL_CELL = 128;
+
+/** The labels placed so far, by the cells they cover: the overlap test asks only its neighbours, not all 2000. */
+class LabelGrid {
+  private cells = new Map<number, Placed[]>();
+  private each(b: Omit<Placed, 'person'>, fn: (key: number) => boolean | undefined | void): boolean {
+    const cx0 = Math.floor(b.x0 / LABEL_CELL);
+    const cx1 = Math.floor(b.x1 / LABEL_CELL);
+    const cy0 = Math.floor(b.y0 / LABEL_CELL);
+    const cy1 = Math.floor(b.y1 / LABEL_CELL);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (fn((cy + 4096) * 8192 + cx + 4096)) return true;
+    return false;
+  }
+  covers(b: Omit<Placed, 'person'>): boolean {
+    return this.each(b, (key) => this.cells.get(key)?.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1));
+  }
+  add(b: Placed): void {
+    this.each(b, (key) => {
+      const c = this.cells.get(key);
+      if (c) c.push(b);
+      else this.cells.set(key, [b]);
+    });
+  }
+}
+
 /** Select a unit and follow it with the camera. */
 export function selectAndFollow(unit: Unit, person: number): void {
   useReplayStore.setState({ selected: unit.key, follow: person, followUnit: unit.key });
@@ -62,6 +108,8 @@ export function ReplayOverlay() {
   const events = useRef(new Map<number, HTMLDivElement>());
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
+  const texts = useRef(new Map<number, LabelText>());
+  const frameNo = useRef(0);
   const suppressPick = useRef(0);
   const on = mode === 'team' && !!dataset;
 
@@ -222,11 +270,17 @@ export function ReplayOverlay() {
         const base = unit ? r.labelRules[labelCategory(dataset, unit, special !== null)] : r.labelRules.ground;
         const rule = unit && special === null && (unit.decoy || (unit.kind === 'weapon' && weaponMarks)) ? { ...base, show: !unit.decoy } : base;
         const rank = labelRank(special, rule.priority);
-        return { tr, unit, rank, rule, dist: Math.hypot(tr.x - cam.x, tr.y - cam.y, tr.z - cam.z) };
+        return { tr, unit, rank, rule, base, dist: Math.hypot(tr.x - cam.x, tr.y - cam.y, tr.z - cam.z) };
       })
       .sort((a, b) => a.rank - b.rank || a.dist - b.dist);
     const out: Placed[] = [];
+    const grid = new LabelGrid();
     const seen = new Set<number>();
+    const fno = ++frameNo.current;
+    const prefs = unitPrefs();
+    // Each label made afresh every `period` frames, a different share of them each frame.
+    const period = Math.max(1, Math.ceil(order.length / TEXTS_PER_FRAME));
+    const cache = texts.current;
     const W = host.clientWidth;
     const H = host.clientHeight;
     // The labels' size, as the viewer set it; the layout below is in the same scale.
@@ -244,7 +298,7 @@ export function ReplayOverlay() {
     // The words for members watching as video, anchored in the world (`videoLabels.ts`).
     const said: WorldLabel[] = [];
     const wanted = labelsWanted();
-    for (const { tr, unit, rank, rule } of order) {
+    for (const { tr, unit, rank, rule, base } of order) {
       if (!unit || newest.get(unit) !== tr.person) continue;
       if (!showLabels && rank > 1) continue;
       // A kind of object whose rule hides its labels is labelled only when it is one in question.
@@ -253,22 +307,38 @@ export function ReplayOverlay() {
       const onScreen = !!p && p.x >= -50 && p.y >= -50 && p.x <= W + 50 && p.y <= H + 50;
       // Off the host's screen: words only for members watching as video (their own camera may see it).
       if (!onScreen && !wanted) continue;
-      const c = ctxOf(unit, tr.person, tr);
-      const head: string[] = [];
-      const nums: string[] = [];
-      for (const f of ruleFields(dataset, rule, r.labelFields, unitCategory(dataset, unit))) {
-        const v = fieldText(c, f, team);
-        if (!v) continue;
-        if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
-        else head.push(v);
+      let words = cache.get(tr.person);
+      if (
+        !words ||
+        rank <= 2 ||
+        (tr.person + fno) % period === 0 ||
+        words.rule !== base ||
+        words.fields !== r.labelFields ||
+        words.prefs !== prefs ||
+        words.follow !== r.follow
+      ) {
+        const c = ctxOf(unit, tr.person, tr);
+        const head: string[] = [];
+        const nums: string[] = [];
+        for (const f of ruleFields(dataset, rule, r.labelFields, unitCategory(dataset, unit))) {
+          const v = fieldText(c, f, team);
+          if (!v) continue;
+          if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
+          else head.push(v);
+        }
+        if (!head.length) head.push(unit.name);
+        const lines = [head.join(' · ')];
+        if (nums.length) lines.push(nums.join(' · '));
+        // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
+        let longest = 0;
+        for (const l of lines) longest = Math.max(longest, l.length);
+        words = { text: lines.join('\n'), w: longest * 6.2 + 12, h: lines.length * 14 + 4, rule: base, fields: r.labelFields, prefs, follow: r.follow, frame: fno };
+        cache.set(tr.person, words);
       }
-      if (!head.length) head.push(unit.name);
-      const lines = [head.join(' · ')];
-      if (nums.length) lines.push(nums.join(' · '));
-      const text = lines.join('\n');
-      // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
-      const w = (Math.max(...lines.map((l) => l.length)) * 6.2 + 12) * scale;
-      const h = (lines.length * 14 + 4) * scale;
+      words.frame = fno;
+      const text = words.text;
+      const w = words.w * scale;
+      const h = words.h * scale;
       if (!onScreen || !p) {
         const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
         said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: 'replay-label', dx: -w / 2, dy: -h - (rank === 0 ? 22 : 10), st: { borderLeftColor: color } });
@@ -288,9 +358,11 @@ export function ReplayOverlay() {
       let at: [number, number] | null = null;
       for (const [dx, dy] of spots) {
         const box = { x0: p.x + dx, y0: p.y + dy, x1: p.x + dx + w, y1: p.y + dy + h };
-        if (!r.declutter || rank <= 1 || !out.some((o) => o.x0 < box.x1 && box.x0 < o.x1 && o.y0 < box.y1 && box.y0 < o.y1)) {
+        if (!r.declutter || rank <= 1 || !grid.covers(box)) {
           at = [box.x0, box.y0];
-          out.push({ ...box, person: tr.person });
+          const b = { ...box, person: tr.person };
+          out.push(b);
+          grid.add(b);
           break;
         }
       }
@@ -317,6 +389,8 @@ export function ReplayOverlay() {
       if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: el.className, dx: at[0] - p.x, dy: at[1] - p.y, st: { borderLeftColor: color } });
     }
     placed.current = out;
+    // Words of units gone from the view a while are let go.
+    if (fno % 300 === 0) for (const [person, e] of cache) if (fno - e.frame > 300) cache.delete(person);
     for (const [person, el] of nodes.current) {
       if (seen.has(person)) continue;
       el.remove();
