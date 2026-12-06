@@ -23,7 +23,13 @@ use std::time::{Duration, Instant};
 pub const FRAME_TIME_WRAP: f64 = (1u32 << 20) as f64;
 /// How far past the page's last frame the camera is carried on, at most, ms: a page stopped for
 /// longer is left standing rather than guessed further.
-pub const MAX_LEAD_MS: f64 = 60.0;
+pub const MAX_LEAD_MS: f64 = 100.0;
+/// The GPU's time a frame may take, in the page's frame intervals, for pictures of our own: one is
+/// drawn at most every `LATE` intervals, so up to that the GPU keeps up with them; past it the GPU is
+/// what holds the page, and drawing more would hold it longer.
+pub const GPU_SHARE: f64 = LATE;
+/// The camera counts as moving for this many frame intervals after its last step.
+pub const RECENT: f64 = 2.5;
 /// A picture is drawn once the page is this many of its frame intervals late.
 pub const LATE: f64 = 1.25;
 
@@ -168,10 +174,15 @@ impl Pose {
 
     /// The camera moved from `a` to `self`, carried on `s` times as far again.
     pub fn carried(&self, a: &Pose, s: f64) -> Pose {
-        let inv_a = [-a.q[0], -a.q[1], -a.q[2], a.q[3]];
-        let step = qmul(&self.q, &inv_a);
+        self.stepped(a, self, s)
+    }
+
+    /// This camera moved on by `s` times the step from `from` to `to`.
+    pub fn stepped(&self, from: &Pose, to: &Pose, s: f64) -> Pose {
+        let inv = [-from.q[0], -from.q[1], -from.q[2], from.q[3]];
+        let step = qmul(&to.q, &inv);
         let q = qmul(&qpow(&step, s), &self.q);
-        let pos = std::array::from_fn(|i| self.pos[i] + s * (self.pos[i] - a.pos[i]));
+        let pos = std::array::from_fn(|i| self.pos[i] + s * (to.pos[i] - from.pos[i]));
         Pose { q, pos, proj: self.proj, origin: self.origin }
     }
 
@@ -223,9 +234,11 @@ struct Seen {
 pub struct Clock {
     off: bool,
     epoch: Option<Instant>,
-    /// The page's last two frames with a camera.
-    a: Option<Seen>,
+    /// The page's last frame with a camera, and its camera's last step (the two frames it moved
+    /// between): a frame or two the camera stands in (a mouse read less often than the display
+    /// refreshes) does not stop it.
     b: Option<Seen>,
+    step: Option<(Seen, Seen)>,
     /// Unwrapping the page's clock.
     last_wrapped: Option<f64>,
     unwrapped: f64,
@@ -236,8 +249,23 @@ pub struct Clock {
     last_packet: Option<Instant>,
     /// The scene last drawn from the page, kept to be drawn again.
     scene: Option<Packet>,
-    /// The page's clock the last picture of ours was drawn for.
+    /// Pictures of ours drawn, and those due but not drawn by why (`Refused`).
     pub drawn: u64,
+    refused: [u64; 6],
+    /// Long present intervals with none of ours between, by the clock's state: no scene kept, the
+    /// camera standing, moving (refused or not yet due).
+    gaps: [u64; 3],
+    retry_at: Option<Instant>,
+}
+
+#[derive(Clone, Copy)]
+enum Refused {
+    Period = 0,
+    Gpu = 1,
+    Standing = 2,
+    Gap = 3,
+    Lead = 4,
+    Scene = 5,
 }
 
 fn median(v: &VecDeque<f64>) -> Option<f64> {
@@ -270,6 +298,7 @@ impl Clock {
         }
         let at_ms = self.ms(at);
         self.last_packet = Some(at);
+        self.retry_at = None;
         let wrapped = f[F_FRAME_TIME] as f64;
         let page_ms = match self.last_wrapped {
             Some(prev) => self.unwrapped + (wrapped - prev).rem_euclid(FRAME_TIME_WRAP),
@@ -279,7 +308,7 @@ impl Clock {
         self.last_wrapped = Some(wrapped);
         self.unwrapped = page_ms;
         let Some(pose) = Pose::of(f) else {
-            self.a = None;
+            self.step = None;
             self.b = None;
             return;
         };
@@ -300,7 +329,12 @@ impl Clock {
         if self.latency.len() > 64 {
             self.latency.pop_front();
         }
-        self.a = self.b.take();
+        if let Some(b) = self.b.take() {
+            let (turn, dist) = pose.moved(&b.pose);
+            if turn > 1e-7 || dist > 1e-6 {
+                self.step = Some((b, Seen { pose: pose.clone(), page_ms }));
+            }
+        }
         self.b = Some(Seen { pose, page_ms });
     }
 
@@ -324,11 +358,12 @@ impl Clock {
         self.scene = Some(p);
     }
 
-    /// The camera is moving: the page's last two frames apart.
-    fn moving(&self) -> Option<(&Seen, &Seen)> {
-        let (a, b) = (self.a.as_ref()?, self.b.as_ref()?);
-        let (turn, dist) = b.pose.moved(&a.pose);
-        (turn > 1e-7 || dist > 1e-6).then_some((a, b))
+    /// The camera is moving: its last step, and the page's last frame, at most `RECENT` frame
+    /// intervals after that step.
+    fn moving(&self) -> Option<(&Seen, &Seen, &Seen)> {
+        let ((a, m), b) = (self.step.as_ref()?, self.b.as_ref()?);
+        let p = self.period()?;
+        (b.page_ms - m.page_ms <= RECENT * p).then_some((a, m, b))
     }
 
     /// When a picture of ours is due if no page frame comes first: none while the camera stands.
@@ -339,7 +374,26 @@ impl Clock {
         self.moving()?;
         let p = self.period()?;
         let since = last_present.max(self.last_packet)?;
-        Some(since + Duration::from_secs_f64(p * LATE / 1e3))
+        let due = since + Duration::from_secs_f64(p * LATE / 1e3);
+        // One not drawn is tried again a frame interval on, not at once (the loop would spin).
+        Some(self.retry_at.map_or(due, |r| due.max(r)))
+    }
+
+    /// A present that came long after the one before (more than `LATE` frame intervals) with no
+    /// picture of ours between: counted by why, to see where the clock did not help.
+    pub fn gap(&mut self, interval_ms: f64) {
+        let Some(p) = self.period() else { return };
+        if interval_ms <= p * LATE + 2.0 {
+            return;
+        }
+        let why = if self.scene.is_none() {
+            0
+        } else if self.moving().is_none() {
+            1
+        } else {
+            2
+        };
+        self.gaps[why] += 1;
     }
 
     /// The scene again with the camera carried on to now, if one is due: the packet to draw (handed
@@ -349,40 +403,62 @@ impl Clock {
         if now < due {
             return None;
         }
-        let period = self.period()?;
-        if gpu_ms.is_some_and(|g| g as f64 > 0.5 * period) {
-            return None;
+        let r = self.carry(now, gpu_ms);
+        match &r {
+            Err(why) => {
+                self.refused[*why as usize] += 1;
+                let p = self.period().unwrap_or(16.7);
+                self.retry_at = Some(now + Duration::from_secs_f64(p / 1e3));
+            }
+            Ok(_) => self.retry_at = None,
         }
-        let latency = median(&self.latency)?;
+        r.ok()
+    }
+
+    fn carry(&mut self, now: Instant, gpu_ms: Option<f32>) -> Result<Packet, Refused> {
+        let period = self.period().ok_or(Refused::Period)?;
+        if gpu_ms.is_some_and(|g| g as f64 > GPU_SHARE * period) {
+            return Err(Refused::Gpu);
+        }
+        let latency = median(&self.latency).ok_or(Refused::Period)?;
         let now_ms = self.ms(now);
-        let (a, b) = self.moving()?;
-        let dt = b.page_ms - a.page_ms;
+        let (a, m, b) = self.moving().ok_or(Refused::Standing)?;
+        let dt = m.page_ms - a.page_ms;
         if !(dt > 0.0 && dt < 4.0 * period) {
-            return None;
+            return Err(Refused::Gap);
         }
         // The page's clock now, as its frames come: arrival minus their usual lateness.
-        let lead = (now_ms - latency - b.page_ms).clamp(0.0, MAX_LEAD_MS);
-        if lead <= 0.0 || now_ms - latency - b.page_ms > MAX_LEAD_MS {
-            return None;
+        let ahead = now_ms - latency - b.page_ms;
+        if ahead <= 0.0 || ahead > MAX_LEAD_MS {
+            return Err(Refused::Lead);
         }
-        let pose = b.pose.carried(&a.pose, lead / dt);
-        let page_ms = b.page_ms + lead;
-        let scene = self.scene.as_ref()?;
+        let pose = b.pose.stepped(&a.pose, &m.pose, ahead / dt);
+        let page_ms = b.page_ms + ahead;
+        let scene = self.scene.as_ref().ok_or(Refused::Scene)?;
         let ok = scene.frame.as_ref().is_some_and(|f| {
             !(f[F_COMPOSITE_ONLY] != 0.0)
                 && (f[F_MODE] as u32 == 4 || f[F_ACCUM] as u32 == 0)
                 && scene.world.as_ref().filter(|w| !w.release).is_none()
         });
         if !ok {
-            return None;
+            return Err(Refused::Scene);
         }
-        let mut p = self.scene.take()?;
-        let f = p.frame.as_mut()?;
+        let mut p = self.scene.take().ok_or(Refused::Scene)?;
+        let f = p.frame.as_mut().ok_or(Refused::Scene)?;
         pose.write(f);
-        f[F_SPIN_TIME] = ((f[F_SPIN_TIME] as f64 + lead / 1e3) % 3600.0) as f32;
+        f[F_SPIN_TIME] = ((f[F_SPIN_TIME] as f64 + ahead / 1e3) % 3600.0) as f32;
         f[F_FRAME_TIME] = page_ms.rem_euclid(FRAME_TIME_WRAP) as f32;
         self.drawn += 1;
-        Some(p)
+        Ok(p)
+    }
+
+    /// Why pictures that were due were not drawn, counted (`Msg::Times`): the page's interval not
+    /// known yet, the GPU without room, the camera's last step too long ago, the page gone past the
+    /// lead, a scene that cannot be drawn again.
+    pub fn refused_json(&self) -> String {
+        let [p, g, s, gap, l, sc] = self.refused;
+        let [none, standing, moving] = self.gaps;
+        format!("{{\"drawn\":{},\"period\":{p},\"gpu\":{g},\"standing\":{s},\"gap\":{gap},\"lead\":{l},\"scene\":{sc},\"gapsNoScene\":{none},\"gapsStanding\":{standing},\"gapsMoving\":{moving}}}", self.drawn)
     }
 
     /// The scene handed back after a picture of ours: kept as it was from the page (its camera is
@@ -552,14 +628,26 @@ mod tests {
         assert!(((g[0] - w[0]) * 800.0).abs() < 0.5 && ((g[1] - w[1]) * 500.0).abs() < 0.5, "figures' view");
         c.give_back(p);
         // A GPU without room: none.
-        assert!(c.picture(at(t + 4.0 + 21.0), Some(last), Some(12.0)).is_none());
+        assert!(c.picture(at(t + 4.0 + 21.0), Some(last), Some(25.0)).is_none());
         // The page gone for longer than the lead allows: left standing.
-        assert!(c.picture(at(t + 4.0 + 80.0), Some(at(t + 60.0)), Some(2.0)).is_none());
-        // The camera standing: none.
+        assert!(c.picture(at(t + 4.0 + 120.0), Some(at(t + 100.0)), Some(2.0)).is_none());
+        // A frame the camera stood in (the mouse not read that refresh): still moving, by its last step.
         let p = packet(frame(orbit(t), AT, t + 16.7), 99);
         c.seen(&p, at(t + 20.7));
         c.keep(p);
-        assert!(c.due(Some(at(t + 20.7))).is_none());
+        let p = c.picture(at(t + 20.7 + 21.0), Some(at(t + 20.7)), Some(2.0)).expect("still moving");
+        let f = p.frame.as_ref().unwrap();
+        let want = frame(orbit(t + 21.0), AT, t + 21.0);
+        let (g, w) = (ndc(f, F_VIEW_PROJ, AT), ndc(&want, F_VIEW_PROJ, AT));
+        assert!(((g[0] - w[0]) * 800.0).abs() < 0.5 && ((g[1] - w[1]) * 500.0).abs() < 0.5, "carried from where it stood");
+        c.give_back(p);
+        // Standing longer: none.
+        for k in 2..5 {
+            let p = packet(frame(orbit(t), AT, t + 16.7 * k as f64), 100 + k);
+            c.seen(&p, at(t + 16.7 * k as f64 + 4.0));
+            c.keep(p);
+        }
+        assert!(c.due(Some(at(t + 16.7 * 4.0 + 4.0))).is_none());
     }
 
     #[test]

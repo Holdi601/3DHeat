@@ -653,7 +653,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     // `idle`: of each present interval, the time spent waiting for the page (no packet
                     // came): a long interval that is all idle is a picture with nothing new, not a drop.
                     let waited = std::mem::take(&mut idles);
-                    reply(format!("{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"frames\":{},\"packets\":{},\"carried\":{}}}", list(&iv), list(&cpu), list(&waited), r.stats.frames, r.stats.packets, r.stats.carried));
+                    reply(format!("{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}", list(&iv), list(&cpu), list(&waited), r.stats.frames, r.stats.packets, r.stats.carried, clock.refused_json()));
                 }
             }
         }
@@ -861,6 +861,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             r.queue.present(f);
             r.prof.cpu_add("present", t_present.elapsed().as_secs_f32() * 1e3);
             r.prof.cpu_add("packets", n_packets as f32);
+            if !carried {
+                if let Some(prev) = r.last_present() {
+                    clock.gap(prev.elapsed().as_secs_f64() * 1e3);
+                }
+            }
             r.presented();
             if idles.len() < 100_000 {
                 idles.push(idle);
