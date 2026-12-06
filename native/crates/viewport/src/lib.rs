@@ -35,6 +35,12 @@ pub use video::{VideoFrame, VideoSink};
 
 /// A line about something that went wrong, on stderr and, with `HEAT3D_VIEWPORT_LOG` set to a file,
 /// appended there too: the released app has no console, so its stderr goes nowhere.
+/// Wall-clock milliseconds (the page's `performance.timeOrigin + performance.now()` reads the same
+/// clock): a packet's way from the page to the viewport is timed by it (`viewport_times` "transit").
+pub fn wall_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3)
+}
+
 pub fn note(line: &str) {
     eprintln!("{line}");
     if let Some(path) = std::env::var_os("HEAT3D_VIEWPORT_LOG") {

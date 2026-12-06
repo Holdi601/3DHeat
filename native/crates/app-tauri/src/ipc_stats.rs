@@ -26,6 +26,15 @@ pub fn counted<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + '
         });
     }
     move |invoke: Invoke<R>| {
+        // The UI thread's own time for the command (`ui_watch`): the handler runs a sync command
+        // there and returns; an async one is only started.
+        let watch = crate::ui_watch::on().then(|| {
+            let bytes = match invoke.message.payload() {
+                InvokeBody::Raw(v) => v.len() as u64,
+                InvokeBody::Json(_) => 0,
+            };
+            (invoke.message.command().to_string(), heat3d_viewport::wall_ms(), bytes)
+        });
         if on {
             let bytes = match invoke.message.payload() {
                 InvokeBody::Raw(v) => v.len() as u64,
@@ -72,6 +81,10 @@ pub fn counted<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + '
                 }
             }
         }
-        handler(invoke)
+        let handled = handler(invoke);
+        if let Some((name, started, bytes)) = watch {
+            crate::ui_watch::command(&name, started, bytes);
+        }
+        handled
     }
 }

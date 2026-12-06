@@ -45,6 +45,7 @@ fn main() {
                 "viewport_start",
                 "viewport_stop",
                 "viewport_frame",
+                "viewport_channel",
                 "viewport_sync",
                 "viewport_show",
                 "viewport_dataset",

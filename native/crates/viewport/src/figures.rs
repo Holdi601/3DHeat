@@ -746,8 +746,8 @@ fn take_part(positions: &mut HashMap<u64, (u32, Vec<f32>)>, part: &PointPart) {
 }
 
 /// A keyed array, seven floats a vertex: its points in its colour runs; none while points are missing
-/// or when the runs do not cover them.
-fn build_keyed(count: u32, total: u32, xyz: &[f32], runs: &[f32]) -> Option<Vec<f32>> {
+/// or when the runs do not cover them (also a frame's geometry sent as points and runs, `packet.rs`).
+pub(crate) fn build_keyed(count: u32, total: u32, xyz: &[f32], runs: &[f32]) -> Option<Vec<f32>> {
     if total != count || xyz.len() != count as usize * 3 {
         return None;
     }

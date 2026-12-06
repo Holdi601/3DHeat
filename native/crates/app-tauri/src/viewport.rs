@@ -133,18 +133,27 @@ pub async fn viewport_sync(window: WebviewWindow, id: u64) -> Result<bool, Strin
     }
 }
 
+/// The address of the viewport's own channel for this window's page (`frame_channel.rs`), or none:
+/// the page then sends its frames as commands.
+#[tauri::command]
+pub fn viewport_channel(window: WebviewWindow, base: tauri::State<'_, crate::ViewerBase>) -> Option<String> {
+    crate::frame_channel::address(window.app_handle(), window.label(), &base.page)
+}
+
 /// The page names the held picture `seq` with no packet to carry it (`heat3d_viewport::sync`).
 #[tauri::command]
 pub fn viewport_show(window: WebviewWindow, seq: u32) {
     with(&window, |v| v.send(Msg::Show(seq)));
 }
 
-/// One frame (raw packet); answers the viewport's counters as JSON.
+/// One frame (raw packet); answers the viewport's counters as JSON. The page sends its frames over
+/// the viewport's own channel where it can (`frame_channel.rs`), off the UI thread this runs on.
 #[tauri::command]
 pub fn viewport_frame(window: WebviewWindow, request: Request<'_>) -> String {
+    let took = heat3d_viewport::wall_ms();
     let bytes = raw(&request).to_vec();
     with(&window, |v| {
-        v.send(Msg::Packet(bytes));
+        v.send(Msg::Packet { bytes, took, via: heat3d_viewport::viewport::VIA_IPC });
         v.snapshot.lock().json.clone()
     })
     .unwrap_or_default()
@@ -424,6 +433,7 @@ pub fn viewport_hide(window: WebviewWindow, hidden: bool) {
 /// before the window's handle does. Taken out of the map first, so the other windows' commands do
 /// not wait on the thread's end.
 pub fn closed(window: &tauri::Window) {
+    crate::frame_channel::closed(window.label());
     #[cfg(windows)]
     uploads::drop_window(window.label());
     let vp = window.state::<Viewports>().0.lock().unwrap().remove(window.label());
@@ -527,10 +537,16 @@ pub fn viewport_test_lose(window: WebviewWindow, kind: String) -> Result<(), Str
     with(&window, |v| v.send(Msg::TestLose(kind))).ok_or_else(|| "no viewport".to_owned())
 }
 
-/// Present intervals and CPU times since the last call (the parity probe).
+/// Present intervals and CPU times since the last call (the parity probe), each packet's way to the
+/// viewport (`transit`: number, taken by the app, taken by the viewport, the way it came; wall ms)
+/// and, with `HEAT3D_UI_WATCH=1`, what held the UI thread meanwhile (`ui`, `ui_watch.rs`).
 #[tauri::command]
 pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     with(&window, |v| v.send(Msg::Times(Box::new(move |s| drop(tx.send(s)))))).ok_or("no viewport")?;
-    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(10)).ok()).await.map_err(|e| e.to_string())?.ok_or_else(|| "no answer".to_owned())
+    let got = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(10)).ok()).await.map_err(|e| e.to_string())?.ok_or_else(|| "no answer".to_owned())?;
+    Ok(match got.strip_suffix('}') {
+        Some(head) => format!("{head},\"ui\":{}}}", crate::ui_watch::take_json()),
+        None => got,
+    })
 }

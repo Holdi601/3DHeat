@@ -20,6 +20,7 @@
     "allow-viewport-start",
     "allow-viewport-stop",
     "allow-viewport-frame",
+    "allow-viewport-channel",
     "allow-viewport-sync",
     "allow-viewport-show",
     "allow-viewport-dataset",

@@ -296,6 +296,9 @@ pub struct Stats {
     /// Present-to-present intervals and CPU encode times since the last `take_times`, ms.
     pub intervals: Vec<f32>,
     pub cpu: Vec<f32>,
+    /// When each present was (wall ms, `crate::wall_ms`), since the last `Msg::Times`: set beside
+    /// the packets' way here (`viewport_times` "transit").
+    pub present_at: Vec<f64>,
     pub last_seq: u32,
     /// Pictures of the viewport's own clock: the page's scene with the camera carried on (`clock.rs`).
     pub carried: u64,
@@ -1691,6 +1694,9 @@ impl Renderer {
     /// After the frame was presented: the present-to-present interval.
     pub fn presented(&mut self) {
         let now = Instant::now();
+        if self.stats.present_at.len() < 100_000 {
+            self.stats.present_at.push(crate::wall_ms());
+        }
         if let Some(prev) = self.last_present {
             self.stats.intervals.push((now - prev).as_secs_f32() * 1e3);
             if self.stats.intervals.len() > 100_000 {

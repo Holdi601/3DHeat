@@ -25,6 +25,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod files;
+mod frame_channel;
 mod hosting;
 mod ipc_stats;
 mod levels;
@@ -32,6 +33,7 @@ mod memory;
 mod protocol;
 mod requirements;
 mod shared;
+mod ui_watch;
 mod update;
 mod video;
 mod viewport;
@@ -247,6 +249,7 @@ fn main() {
             viewport::viewport_start,
             viewport::viewport_stop,
             viewport::viewport_frame,
+            viewport::viewport_channel,
             viewport::viewport_sync,
             viewport::viewport_show,
             viewport::viewport_dataset,
@@ -346,6 +349,8 @@ fn main() {
             }
             // Asks GitHub for a newer release; updates only when asked to (update.rs).
             update::start(app.handle().clone());
+            // What holds the window's UI thread, for probes (HEAT3D_UI_WATCH=1).
+            ui_watch::start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

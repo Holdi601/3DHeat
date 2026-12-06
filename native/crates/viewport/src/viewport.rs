@@ -21,8 +21,17 @@ use crate::renderer::{Captured, GpuChunk, Renderer};
 
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
 
+/// A packet that came as a Tauri command (`viewport_frame`), through the window's UI thread.
+pub const VIA_IPC: u8 = 0;
+/// A packet that came over the viewport's own channel (the app's `frame_channel.rs`), off the UI thread.
+pub const VIA_CHANNEL: u8 = 1;
+/// Packets timed on their way at most, between two `Msg::Times` (a probe reads them).
+const TRANSIT_MAX: usize = 50_000;
+
 pub enum Msg {
-    Packet(Vec<u8>),
+    /// A frame packet (`framePacket.ts`); `took`: when the app took it from the page (`wall_ms`),
+    /// `via`: by which way (`VIA_IPC`, `VIA_CHANNEL`).
+    Packet { bytes: Vec<u8>, took: f64, via: u8 },
     Resize(u32, u32),
     /// A dataset the core built (rows straight from it), or none; `rows` all of them, `budget` GPU bytes for rows.
     CoreDataset {
@@ -320,6 +329,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // The viewport's own clock (`clock.rs`): with the page's frame late and the camera moving, the
     // last scene drawn again with the camera carried on, so a slow page frame never holds the view.
     let mut clock = crate::clock::Clock::new();
+    // Each packet's way here, for `Msg::Times`: its number, when the app took it, when this thread
+    // did (wall ms), and the way it came. A packet held on the way shows as a gap between the two,
+    // or before the first (the page keeps when it sent each one).
+    let mut transit: Vec<[f64; 4]> = Vec::new();
     loop {
         if lost(&r) {
             return;
@@ -364,8 +377,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         for m in first.into_iter().chain(rx.try_iter()) {
             match m {
                 Msg::Stop => return,
-                Msg::Packet(bytes) => match packet::decode(&bytes) {
+                Msg::Packet { bytes, took, via } => match packet::decode(&bytes) {
                     Ok(p) => {
+                        if transit.len() < TRANSIT_MAX {
+                            transit.push([p.seq as f64, took, crate::wall_ms(), via as f64]);
+                        }
                         if let (Some(s), Some(seq)) = (sync.as_mut(), p.show) {
                             s.name(seq);
                         }
@@ -653,7 +669,18 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     // `idle`: of each present interval, the time spent waiting for the page (no packet
                     // came): a long interval that is all idle is a picture with nothing new, not a drop.
                     let waited = std::mem::take(&mut idles);
-                    reply(format!("{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}", list(&iv), list(&cpu), list(&waited), r.stats.frames, r.stats.packets, r.stats.carried, clock.refused_json()));
+                    let at = std::mem::take(&mut r.stats.present_at).iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",");
+                    let ways = std::mem::take(&mut transit).iter().map(|t| format!("[{},{:.3},{:.3},{}]", t[0], t[1], t[2], t[3])).collect::<Vec<_>>().join(",");
+                    reply(format!(
+                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}",
+                        list(&iv),
+                        list(&cpu),
+                        list(&waited),
+                        r.stats.frames,
+                        r.stats.packets,
+                        r.stats.carried,
+                        clock.refused_json()
+                    ));
                 }
             }
         }

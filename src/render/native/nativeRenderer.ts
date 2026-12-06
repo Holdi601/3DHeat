@@ -55,7 +55,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { symbolAtlas } from '../symbols/atlas';
@@ -72,6 +72,7 @@ import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
 import { nativeLabels, nativeLabelsWanted } from './labels/layer';
 import { INLINE_BYTES, KeptPoints, RUN_FLOATS, colourRuns, samePoints, splitArray } from './keptArrays';
+import { FRAME, FrameChannel, SHOW, channelWanted, type Body } from './frameChannel';
 
 interface Tauri {
   invoke(cmd: string, args?: unknown, options?: unknown): Promise<unknown>;
@@ -276,7 +277,7 @@ export class NativeRenderer implements Renderer {
     const ready = this.syncReady();
     if (!ready) return;
     this.syncShown(ready);
-    void this.invoke('viewport_show', { seq: ready }).catch(() => {});
+    void this.sendRaw(SHOW, ready).catch(() => {});
   }
 
   /** Asks the viewport to present in step with this page (Windows: shared memory); quietly not where it cannot. */
@@ -372,6 +373,13 @@ export class NativeRenderer implements Renderer {
     await t.invoke('viewport_mesh', new Uint8Array(new Uint32Array([0xffffffff, 0, 0, 0]).buffer)).catch(() => {});
     setMeshUploader(true);
     const r = new NativeRenderer(canvas, info, nativeLabelsWanted());
+    // The frames over the viewport's own channel, off the app's UI thread (`frameChannel.ts`); the
+    // commands where it cannot open.
+    if (channelWanted()) {
+      const url = (await t.invoke('viewport_channel').catch(() => null)) as string | null;
+      if (url) r.channel = await FrameChannel.open(url, (cmd, body) => (typeof body === 'number' ? t.invoke(cmd, { seq: body }) : t.invoke(cmd, body)));
+      if (url && !r.channel) console.warn('native viewport: its channel did not open; frames go as commands');
+    }
     // The labels drawn by the viewport are in every picture with its camera: no need to hold pictures
     // for the page's layers (which tied the viewport's presents to the page's slow frames).
     if (!r.drawsLabels) void r.startSync();
@@ -486,6 +494,30 @@ export class NativeRenderer implements Renderer {
     return tauri()!.invoke(cmd, args);
   }
 
+  /** The viewport's own channel (`frameChannel.ts`), null where the commands carry everything. */
+  private channel: FrameChannel | null = null;
+
+  /** A frame packet or a held picture's name: over the channel where it is open, else as its command. */
+  private sendRaw(cmd: string, body: Body): Promise<unknown> {
+    if (this.channel) return this.channel.send(cmd, body);
+    return typeof body === 'number' ? this.invoke(cmd, { seq: body }) : this.invoke(cmd, body);
+  }
+
+  /**
+   * Each packet's way, for probes (`times`): its number, when the page sent it and when the answer
+   * came (wall ms, as the app's `wall_ms`), joined there with when the app and the viewport took it.
+   */
+  private readonly packetTimes = new Map<number, [number, number, number]>();
+  private packetSent(bytes: Uint8Array): number {
+    const seq = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
+    if (this.packetTimes.size < 50_000) this.packetTimes.set(seq, [performance.timeOrigin + performance.now(), 0, bytes.byteLength]);
+    return seq;
+  }
+  private packetAnswered(seq: number): void {
+    const t = this.packetTimes.get(seq);
+    if (t) t[1] = performance.timeOrigin + performance.now();
+  }
+
   setDataset(dataset: Dataset | null): void {
     this.dataset = dataset;
     this.tracks.reset();
@@ -512,6 +544,8 @@ export class NativeRenderer implements Renderer {
     const send = native && dataset && teamMapOf(dataset)
       ? import('../../data/native/build').then((m) => m.coreTeamMap(dataset)).then((teamMap) => this.invoke('viewport_dataset', { ...args, teamMap }))
       : this.invoke('viewport_dataset', args);
+    // The frames for the new dataset go after it: drawn before it, one would plan the new rows over the old ones.
+    this.channel?.barrier(send);
     this.datasetSent = send
       .then(() => {
         if (dataset && !native && gen === this.datasetGen) void this.sendPageChunks(dataset, gen);
@@ -1033,7 +1067,7 @@ export class NativeRenderer implements Renderer {
       w.open(SECTION.geometry);
       for (const [data, n] of [[p.sceneTris, tris], [p.trailVerts, trails], [p.overlayVerts, overlay]] as const) {
         w.word(n);
-        if (n > 0) w.reserveFloats(n * 7).set(data!.subarray(0, n * 7));
+        if (n > 0) writeGeometry(w, data!, n);
       }
       w.close();
     }
@@ -1143,8 +1177,11 @@ export class NativeRenderer implements Renderer {
     const w = this.writer;
     if (this.labelsOn) nativeLabels.write(w);
     const t0 = performance.now();
-    void this.invoke('viewport_frame', w.view().slice())
+    const bytes = w.view().slice();
+    const seq = this.packetSent(bytes);
+    void this.sendRaw(FRAME, bytes)
       .then((s) => {
+        this.packetAnswered(seq);
         this.frameAnswered(s, null);
         if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
         this.gpuMs = performance.now() - t0;
@@ -1165,8 +1202,11 @@ export class NativeRenderer implements Renderer {
     if (!nativeLabels.write(w)) return;
     this.inFlight++;
     const t0 = performance.now();
-    void this.invoke('viewport_frame', w.view().slice())
+    const bytes = w.view().slice();
+    const seq = this.packetSent(bytes);
+    void this.sendRaw(FRAME, bytes)
       .then((s) => {
+        this.packetAnswered(seq);
         this.frameAnswered(s, null);
         if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
         this.gpuMs = performance.now() - t0;
@@ -1760,10 +1800,24 @@ export class NativeRenderer implements Renderer {
     }
   }
 
-  /** Present intervals and CPU times the viewport measured since the last call (probes). */
-  async times(): Promise<{ intervals: number[]; cpu: number[]; frames: number; packets: number; carried?: number } | null> {
+  /**
+   * Present intervals and CPU times the viewport measured since the last call (probes); each packet's
+   * way (`transit`: number, sent by the page, taken by the app, taken by the viewport, answered (wall
+   * ms), the way it came - 0 the commands, 1 the channel - and its bytes) and when each present was (`presentAt`).
+   */
+  async times(): Promise<{ intervals: number[]; cpu: number[]; frames: number; packets: number; carried?: number; transit?: number[][]; channel?: boolean } | null> {
     try {
-      return JSON.parse((await this.invoke('viewport_times')) as string);
+      const t = JSON.parse((await this.invoke('viewport_times')) as string) as { transit?: number[][]; channel?: boolean };
+      // [seq, took, recv, via] from the app, the page's own times put in: [seq, sent, took, recv, answered, via, bytes].
+      t.transit = (t.transit ?? []).map(([seq, took, recv, via]) => {
+        const p = this.packetTimes.get(seq);
+        this.packetTimes.delete(seq);
+        return [seq, p?.[0] ?? 0, took, recv, p?.[1] ?? 0, via, p?.[2] ?? 0];
+      });
+      // Packets the viewport never took (dropped while it was hidden) are not kept for ever.
+      if (this.packetTimes.size > 10_000) this.packetTimes.clear();
+      t.channel = !!this.channel?.usable;
+      return t as Awaited<ReturnType<NativeRenderer['times']>>;
     } catch {
       return null;
     }
@@ -1773,6 +1827,7 @@ export class NativeRenderer implements Renderer {
     this.unCover();
     setMeshUploader(false);
     document.documentElement.classList.remove('native-viewport');
+    this.channel?.close();
     void this.invoke('viewport_stop').catch(() => {});
   }
 }

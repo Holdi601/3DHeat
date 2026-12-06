@@ -496,9 +496,24 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 }
             }
             SECTION_GEOMETRY => {
+                // Each list: its vertex count, then (when any) 0 and seven floats a vertex, or 1, the
+                // points (three floats a vertex) and their colours as runs (vertex count, rgba).
+                let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
                 for out in [&mut p.tris, &mut p.trails, &mut p.overlay] {
                     let n = s.take()? as usize;
-                    *out = s.slice(n * 7)?.iter().map(|w| f32::from_bits(*w)).collect();
+                    *out = match if n == 0 { 0 } else { s.take()? } {
+                        0 => f(s.slice(n * 7)?),
+                        1 => {
+                            let xyz = f(s.slice(n * 3)?);
+                            let runs = s.take()? as usize;
+                            let runs = f(s.slice(runs * 5)?);
+                            match crate::figures::build_keyed(n as u32, n as u32, &xyz, &runs) {
+                                Some(v) => v,
+                                None => bail!("geometry: colour runs that do not cover its {n} points"),
+                            }
+                        }
+                        m => bail!("geometry: list kind {m}"),
+                    };
                 }
             }
             SECTION_SYMBOLS => {
@@ -704,6 +719,33 @@ mod tests {
         assert!(t.tris_data.is_none() && t.ground_data.is_none() && t.ground_keyed.is_none() && t.ground_count == 6);
         assert!(t.under && t.under_keep && t.under_lines.is_empty());
         assert_eq!(t.under_runs, Some((2, vec![2.0, 1.0, 1.0, 1.0, 0.5])));
+    }
+
+    #[test]
+    fn geometry_section_as_it_is_or_in_colour_runs() {
+        let b = |v: f32| v.to_bits();
+        let geo = |body: Vec<u32>| {
+            let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_GEOMETRY, body.len() as u32];
+            w.extend_from_slice(&body);
+            let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+            decode(&bytes).map(|p| (p.tris, p.trails, p.overlay))
+        };
+        // Triangles: three points in two colour runs; one trail vertex as it is; no overlay.
+        let mut body = vec![3u32, 1];
+        body.extend([1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0].map(b));
+        body.extend([2, b(2.0), b(0.1), b(0.2), b(0.3), b(1.0), b(1.0), b(0.5), b(0.5), b(0.5), b(0.25)]);
+        body.extend([1, 0]);
+        body.extend([1.0f32, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0].map(b));
+        body.push(0);
+        let (tris, trails, overlay) = geo(body).unwrap();
+        assert_eq!(tris, vec![1.0, 2.0, 3.0, 0.1, 0.2, 0.3, 1.0, 4.0, 5.0, 6.0, 0.1, 0.2, 0.3, 1.0, 7.0, 8.0, 9.0, 0.5, 0.5, 0.5, 0.25]);
+        assert_eq!(trails, vec![1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        assert!(overlay.is_empty());
+        // Runs that leave a point out, and a kind the app does not know, are refused.
+        let mut short = vec![2u32, 1, b(0.0), b(0.0), b(0.0), b(1.0), b(1.0), b(1.0), 1, b(1.0), b(1.0), b(1.0), b(1.0), b(1.0)];
+        short.extend([0, 0]);
+        assert!(geo(short).is_err());
+        assert!(geo(vec![1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
     }
 
     #[test]

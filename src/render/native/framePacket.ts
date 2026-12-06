@@ -21,6 +21,7 @@ import { CURVE_LUT_SIZE } from '../../state/curve';
 import { holeTexels, type HeatTileDraw } from '../heatTiles/source';
 import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
 import type { WorldHeatDraw } from '../worldHeat';
+import { RUN_FLOATS, colourRuns } from './keptArrays';
 
 export const PACKET_MAGIC = 0x46563348; // "H3VF"
 export const PACKET_VERSION = 1;
@@ -755,4 +756,43 @@ export function writeFilters(w: PacketWriter, filters: readonly ActiveFilter[], 
   }
   w.word(table.length);
   w.words(table);
+}
+
+/**
+ * One of the frame's geometry lists (`SECTION.geometry`), seven floats a vertex: as they are (0), or
+ * where its colours come in long runs - the figures' marks and fires, a colour a triangle and more -
+ * as its points and the runs (1): about half the bytes. A replay's figures carry 30-60 thousand
+ * vertices a frame (1-1.6 MB as they are), which took the channel 8-15 ms a frame.
+ */
+export function writeGeometry(w: PacketWriter, data: Float32Array, n: number): void {
+  if (geometryRunsPay(data, n)) {
+    const runs = colourRuns(data, n);
+    w.word(1);
+    const xyz = w.reserveFloats(n * 3);
+    for (let v = 0, i = 0; v < n; v++, i += 3) {
+      const at = v * 7;
+      xyz[i] = data[at];
+      xyz[i + 1] = data[at + 1];
+      xyz[i + 2] = data[at + 2];
+    }
+    w.word(runs.length / RUN_FLOATS);
+    w.floats(runs);
+    return;
+  }
+  w.word(0);
+  w.reserveFloats(n * 7).set(data.subarray(0, n * 7));
+}
+
+/** Whether `data`'s colours come in runs long enough to send it as points and runs (one run in four vertices at most). */
+function geometryRunsPay(data: Float32Array, n: number): boolean {
+  if (n < 64) return false;
+  const most = n >> 2;
+  let runs = 1;
+  for (let v = 1; v < n; v++) {
+    const a = v * 7 + 3;
+    if (data[a] !== data[a - 7] || data[a + 1] !== data[a - 6] || data[a + 2] !== data[a - 5] || data[a + 3] !== data[a - 4]) {
+      if (++runs > most) return false;
+    }
+  }
+  return true;
 }
