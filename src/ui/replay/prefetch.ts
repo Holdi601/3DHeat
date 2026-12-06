@@ -11,12 +11,12 @@
  * frame is left, so it does not take frames from a camera move.
  */
 
-import { flightSeries, flightSeriesReady } from '../../data/flight';
+import { requestFlightSeries } from '../../data/flight';
 import type { Engine } from '../../render/engine';
 import type { Dataset } from '../../state/types';
 import { MotionModel } from '../../figures/motion';
 import { aimSteps } from '../../figures/aim';
-import { firesOf } from '../../data/fires';
+import { firesSteps } from '../../data/fires';
 import { hitsOfSteps } from '../../vehicle/hits';
 
 /** Idle time left in a frame below which no step starts. */
@@ -45,13 +45,14 @@ export function warmReplay(engine: Engine | null, d: Dataset, session: number, p
   let cancel: () => void = () => undefined;
   const figures = engine ? engine.warmFigures(d) : null;
   let figuresDone = !figures;
-  let next = 0;
   let motionDone = false;
   // The aim of the guns (steps of a fraction of a millisecond) and the fires: worked out once a dataset.
   const aim = aimSteps(d);
   let aimDone = false;
   const hits = hitsOfSteps(d);
   let hitsDone = false;
+  // The fires a step of about a millisecond at a time (worked out whole, a battle's held an idle callback for 0.1 s).
+  const fires = firesSteps(d);
   let firesDone = false;
   const step = (idle: Idle) => {
     if (stopped) return;
@@ -71,17 +72,16 @@ export function warmReplay(engine: Engine | null, d: Dataset, session: number, p
         continue;
       }
       if (!firesDone) {
-        firesOf(d);
-        firesDone = true;
+        firesDone = !!fires.next().done;
         continue;
       }
       if (!figuresDone) {
         if (figures!.next().done) figuresDone = true;
         continue;
       }
-      while (next < persons.length && flightSeriesReady(d, persons[next], session)) next++;
-      if (next >= persons.length) return;
-      flightSeries(d, persons[next++], session);
+      // The tracks' flight data: gathered a slice a frame and worked out in a worker (`requestFlightSeries`).
+      for (const p of persons) requestFlightSeries(d, p, session);
+      return;
     }
     cancel = onIdle(step);
   };

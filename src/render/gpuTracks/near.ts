@@ -15,7 +15,7 @@ import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
 import { farBelowPx } from '../../figures/detail';
 import { gearUpPitch, INSTANCE_STRIDE, NO_PITCH, spinPitch, type FigureBatch } from '../../figures/instances';
-import { aimOf, type AimNow } from '../../figures/aim';
+import { aimSoon, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { farPxOf, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
 import { wreckColour } from '../../figures/wreck';
@@ -153,7 +153,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
   const persp = f.focalPx > 0;
   const m = f.viewProj;
   // Turrets and guns as the data has them now, where it has them and the keys have rows.
-  const aim = s.keysAim && s.keyRow ? aimOf(s.dataset) : null;
+  const aim = s.keysAim && s.keyRow ? aimSoon(s.dataset) : null;
   const spin = s.keyRow ? spinOf(s.dataset) : null;
   let n = 0;
   const mode = f.farMode ?? 1;

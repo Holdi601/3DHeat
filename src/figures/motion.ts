@@ -77,6 +77,9 @@ export function emptySample(): MotionSample {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: [0, 0, 0, 1], hasAttitude: false };
 }
 
+/** Rows a step of the model's work goes through, about: well under a millisecond's worth for each pass. */
+const ROWS_A_STEP = 1 << 15;
+
 const cache = new WeakMap<Dataset, MotionModel | null>();
 const jobs = new WeakMap<Dataset, SliceJob<MotionModel | null>>();
 
@@ -299,18 +302,28 @@ export class MotionModel {
     const start = new Int32Array(persons + 1);
     let n = 0;
     for (let p = 0; p < persons; p++) {
+      if ((since += counts[p + 1] - counts[p]) > ROWS_A_STEP) {
+        since = 0;
+        yield;
+      }
       start[p] = n;
       for (let k = counts[p]; k < counts[p + 1]; k++) if (keep[k] === 1) n++;
     }
     start[persons] = n;
     const knots = new Int32Array(n);
     n = 0;
-    for (let k = 0; k < raw.length; k++) if (keep[k] === 1) knots[n++] = raw[k];
+    for (let k = 0; k < raw.length; k++) {
+      if ((k & (ROWS_A_STEP - 1)) === 0) yield;
+      if (keep[k] === 1) knots[n++] = raw[k];
+    }
     yield;
     this.knots = knots;
     this.start = start;
     const times = new Float64Array(n);
-    for (let k = 0; k < n; k++) times[k] = t[knots[k]];
+    for (let k = 0; k < n; k++) {
+      if ((k & (ROWS_A_STEP - 1)) === 0) yield;
+      times[k] = t[knots[k]];
+    }
     this.times = times;
 
     const end = new Uint8Array(n);
@@ -318,6 +331,10 @@ export class MotionModel {
     for (let p = 0; p < persons; p++) {
       const a = start[p];
       const b = start[p + 1];
+      if ((since += b - a) > ROWS_A_STEP) {
+        since = 0;
+        yield;
+      }
       for (let k = a; k < b; k++) {
         const last = k === b - 1;
         end[k] = last || (shared && shared[p]) || (session && session[knots[k]] !== session[knots[k + 1]]) ? 1 : 0;
@@ -328,7 +345,11 @@ export class MotionModel {
     const gapRaw = new Uint8Array(raw.length);
     let rawGaps = 0;
     for (let p = 0; p < persons; p++) {
-      if ((p & 1023) === 1023) yield;
+      // By rows, not persons: a battle's few dozen tracks of a million rows held a frame for a tenth of a second.
+      if ((since += counts[p + 1] - counts[p]) > ROWS_A_STEP) {
+        since = 0;
+        yield;
+      }
       rawGaps += markGaps(raw, counts[p], counts[p + 1], t, px, py, pz, this.units, gapRaw);
     }
     const gap = new Uint8Array(n);
@@ -336,6 +357,10 @@ export class MotionModel {
     if (rawGaps) {
       let kn = 0;
       for (let p = 0; p < persons; p++) {
+        if ((since += counts[p + 1] - counts[p]) > ROWS_A_STEP) {
+          since = 0;
+          yield;
+        }
         let cur = -1;
         for (let k = counts[p]; k < counts[p + 1]; k++) {
           if (keep[k] === 1) cur = kn++;
@@ -432,7 +457,7 @@ export class MotionModel {
       const quat = new Float32Array(n * 4);
       const q: [number, number, number, number] = [0, 0, 0, 1];
       for (let k = 0; k < n; k++) {
-        if ((k & 0x1fff) === 0) yield;
+        if ((k & 0x7ff) === 0) yield;
         const r = knots[k];
         const rl = roll ? (roll[r] * Math.PI) / 180 : 0;
         const fr = poseFrame({ x: 0, y: 0, z: 0, yaw: Math.PI - d.yaw[r], pitch: d.pitch ? d.pitch[r] || 0 : 0, roll: Number.isFinite(rl) ? this.rollSign * rl : 0 });
@@ -451,7 +476,8 @@ export class MotionModel {
       const off = (60 * Math.PI) / 180;
       const mid = new Float32Array(4);
       for (let k = 1; k + 1 < n; k++) {
-        if ((k & 0x3fff) === 0) yield;
+        // acos twice a knot: a step of 16k knots held a frame for 30 ms.
+        if ((k & 0x3ff) === 0) yield;
         if (end[k - 1] || end[k]) continue;
         const a = (k - 1) * 4;
         const b = k * 4;

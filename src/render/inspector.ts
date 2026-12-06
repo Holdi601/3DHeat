@@ -61,37 +61,60 @@ export interface PickContext {
   heat?: { kernel: SpriteKernel; weight: RowWeight | null } | null;
 }
 
+/** The browser's idle callbacks, where it has them. */
+type IdleDeadline = { timeRemaining(): number; didTimeout: boolean };
+const idleApi = globalThis as { requestIdleCallback?: (f: (d: IdleDeadline) => void, o?: { timeout: number }) => number };
+
 /**
  * Runs a slice generator a few milliseconds at a time, handing the thread back
  * between slices. Resolves null when `cancelled` turns true first.
+ *
+ * `idle`: slices only in the time the viewer leaves between its frames (idle
+ * callbacks), for work nobody waits on. Run on timers, back to back, its
+ * slices (10 ms and a step over) sat in front of the frames: building a big
+ * level's index after loading, a scrub through the replay dropped every
+ * other frame.
  */
 export function runSliced<T>(
   gen: Generator<unknown, T, void>,
   cancelled: () => boolean,
   onYield?: (v: unknown) => void,
   budgetMs = 10,
+  idle = false,
 ): Promise<T | null> {
+  const ric = idle ? idleApi.requestIdleCallback : undefined;
   return new Promise((resolve) => {
-    const step = () => {
+    const step = (deadline?: IdleDeadline) => {
       if (cancelled()) {
         resolve(null);
         return;
       }
-      const until = performance.now() + budgetMs;
-      for (;;) {
-        const r = gen.next();
-        if (r.done) {
-          resolve(r.value);
-          return;
+      // Idle: what is left before the next frame, a short slice when the frames leave none for a while.
+      const ms = deadline ? (deadline.didTimeout ? Math.min(budgetMs, IDLE_FORCED_MS) : Math.min(budgetMs, deadline.timeRemaining() - IDLE_MARGIN_MS)) : budgetMs;
+      if (ms > 0) {
+        const until = performance.now() + ms;
+        for (;;) {
+          const r = gen.next();
+          if (r.done) {
+            resolve(r.value);
+            return;
+          }
+          onYield?.(r.value);
+          if (performance.now() >= until) break;
         }
-        onYield?.(r.value);
-        if (performance.now() >= until) break;
       }
-      setTimeout(step, 0);
+      if (ric) ric(step, { timeout: IDLE_TIMEOUT_MS });
+      else setTimeout(step, 0);
     };
-    step();
+    if (ric) ric(step, { timeout: IDLE_TIMEOUT_MS });
+    else step();
   });
 }
+
+/** Idle slices: kept this far inside the time left, at most this long when forced, forced after this wait. */
+const IDLE_MARGIN_MS = 2;
+const IDLE_FORCED_MS = 3;
+const IDLE_TIMEOUT_MS = 250;
 
 /** The level's indexes: what is drawn, and the navigation mesh, which is not. */
 interface LevelIndex {
@@ -456,6 +479,8 @@ export class Inspector {
         (v) => {
           this.buildFraction = (v as { fraction: number }).fraction;
         },
+        10,
+        true,
       ).then((index) => {
         if (token !== this.buildToken) return null;
         this.index = index;

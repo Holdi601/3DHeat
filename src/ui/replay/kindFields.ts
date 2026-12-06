@@ -12,7 +12,7 @@
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { personRows } from '../../data/flight';
-import { aimOf, type AimNow } from '../../figures/aim';
+import { aimSoon, type AimNow } from '../../figures/aim';
 import { catalogItem } from '../../figures/unitcatalog';
 import { hitsHeld, hitsOf, penetrated, type HitSet, type VehicleHit } from '../../vehicle/hits';
 import { figureOfVehicle } from '../../vehicle/scene';
@@ -256,7 +256,7 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
     }
     case 'turretHeading':
     case 'gunElevation': {
-      const aim = aimOf(d);
+      const aim = aimSoon(d);
       const row = rowAtTime(d, person, time);
       if (!aim || row < 0) return '';
       aim.at(row, time, aimNow);

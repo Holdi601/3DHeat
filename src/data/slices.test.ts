@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { runSlice, sliceBudget, sliceFrame, type SliceJob } from './slices';
+import { runSlice, sliceBudget, sliceFrame, sliceLeft, type SliceJob } from './slices';
 
 /** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
 function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
@@ -43,5 +43,20 @@ describe('sliced work', () => {
     const before = done.steps;
     runSlice(g);
     expect(done.steps).toBeGreaterThan(before);
+  });
+
+  it("says what is left of the frame's budget, so a caller asked many times a frame starts no step once it is spent", () => {
+    expect(sliceLeft()).toBe(Infinity);
+    sliceBudget.ms = 5;
+    sliceFrame();
+    expect(sliceLeft()).toBe(5);
+    const done = { steps: 0 };
+    const g = job(100, 2, done);
+    // Forty figures asking in one frame: past the budget, none starts a step (runSlice alone takes one each).
+    for (let k = 0; k < 40; k++) if (sliceLeft() > 0) runSlice(g);
+    expect(done.steps).toBeLessThanOrEqual(4);
+    expect(sliceLeft()).toBeLessThanOrEqual(0);
+    sliceFrame();
+    expect(sliceLeft()).toBe(5);
   });
 });

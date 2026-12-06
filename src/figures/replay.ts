@@ -26,7 +26,7 @@ import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld, FULL_FROM_PX } from '
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
-import { aimOf, type AimNow } from './aim';
+import { aimSoon, type AimNow } from './aim';
 import { cameraTracks } from '../render/lookAids';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { frameOfQuat, MotionModel } from './motion';
@@ -35,6 +35,7 @@ import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deathsOf } from '../data/deaths';
 import { personRows } from '../data/flight';
+import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
 import { chaffMetres, decoyAlpha, farLook, glyphPx } from '../render/symbols/lod';
 import { dartMesh } from '../render/symbols/darts';
@@ -440,7 +441,10 @@ export class FigureReplay {
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
       if (!kind || seen.has(kind)) continue;
       seen.add(kind);
-      this.template(kind);
+      if (!this.madeKinds.has(kind)) {
+        this.template(kind)?.coarse?.();
+        this.madeKinds.add(kind);
+      }
       yield p / persons;
     }
   }
@@ -470,8 +474,47 @@ export class FigureReplay {
     if (this.interim.has(kind) && !packFigurePending(kind)) {
       this.interim.delete(kind);
       this.templates.drop(kind);
+      this.madeKinds.delete(kind);
     } else if (!this.interim.has(kind) && packFigurePending(kind)) this.interim.add(kind);
     return this.templates.get(kind, e.build);
+  }
+
+  /** Kinds whose template and coarse build are made (`templateSoon`). */
+  private readonly madeKinds = new Set<string>();
+  /** Kinds being made, a step a frame. */
+  private readonly making = new Map<string, SliceJob<void>>();
+
+  /**
+   * A kind's template for this frame's draw: at once when made, else made
+   * within the frame's share of time (`data/slices.ts`), and null meanwhile
+   * (the unit drawn as its box or symbol). A template and its coarse build
+   * are each up to tens of milliseconds, and a jump to a new moment brings a
+   * dozen kinds on screen at once: made in that frame, they held it for a
+   * tenth of a second.
+   */
+  private templateSoon(kind: string): Template | null {
+    if (this.madeKinds.has(kind)) return this.template(kind);
+    if (sliceLeft() <= 0) {
+      markSlicePending();
+      return null;
+    }
+    let job = this.making.get(kind);
+    if (!job) this.making.set(kind, (job = this.makeKind(kind)));
+    if (!runSlice(job)) {
+      markSlicePending();
+      return null;
+    }
+    this.making.delete(kind);
+    return this.template(kind);
+  }
+
+  private *makeKind(kind: string): SliceJob<void> {
+    const t = this.template(kind);
+    if (t?.coarse) {
+      yield FRESH;
+      t.coarse();
+    }
+    this.madeKinds.add(kind);
   }
 
   /** Kinds built before their pack model's data was here. */
@@ -492,7 +535,7 @@ export class FigureReplay {
     this.restCount = 0;
     this.glyphs.count = 0;
     if (d !== this.dataset) this.attach(d);
-    const aim = o.time !== undefined ? aimOf(d) : null;
+    const aim = o.time !== undefined ? aimSoon(d) : null;
     const far = o.farMode ?? -1;
     // A recorded camera is drawn as a camera with the display aids, not as a figure.
     const cams = cameraTracks(d);
@@ -540,7 +583,7 @@ export class FigureReplay {
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];
       const deadBit = dead ? WORD_DEAD : 0;
-      const t = kind ? this.template(kind) : null;
+      const t = kind ? this.templateSoon(kind) : null;
       this.kindsDrawn[i] = t ? kind! : '';
       if (!t && far === 2 && o.pixelSize && dom !== Domain.Marker) {
         const yaw = cubes[c + 6];

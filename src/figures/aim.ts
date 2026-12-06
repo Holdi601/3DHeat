@@ -35,6 +35,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { columnsPending } from '../data/columnWant';
+import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 
 const YAW_NAMES = ['turretYaw', 'turret_yaw', 'TurretYaw', 'turretHeading'];
 const PITCH_NAMES = ['gunPitch', 'gun_pitch', 'GunPitch', 'gunElevation', 'gun_elevation'];
@@ -394,6 +395,37 @@ export function aimOf(d: Dataset): Aim | null {
     const r = g.next();
     if (r.done) return r.value;
   }
+}
+
+const jobs = new WeakMap<Dataset, SliceJob<Aim | null>>();
+
+/**
+ * The aim for drawing this frame: at once when worked out, else worked out
+ * within the frame's share of time (`data/slices.ts`) and null meanwhile.
+ * Worked out whole in the first frame that drew the figures, a battle's aim
+ * held it for most of a second.
+ */
+export function aimSoon(d: Dataset): Aim | null {
+  const hit = cache.get(d);
+  if (hit !== undefined && (hit.full || columnsPending(AIM_COLUMNS))) return hit.aim;
+  if (sliceLeft() <= 0) {
+    markSlicePending();
+    return hit?.aim ?? null;
+  }
+  let g = jobs.get(d);
+  if (!g) jobs.set(d, (g = aimSteps(d)));
+  const r = runSlice(g);
+  if (!r) {
+    markSlicePending();
+    return hit?.aim ?? null;
+  }
+  jobs.delete(d);
+  return r.value;
+}
+
+/** Whether a dataset has columns an aim comes from (`aimOf` may still find none usable): asked without the work. */
+export function hasAimColumns(d: Dataset): boolean {
+  return !!(column(d, YAW_NAMES) || column(d, PITCH_NAMES) || column(d, STEP_NAMES) || (d.yaw && column(d, VIEW_YAW_NAMES)) || (d.pitch && column(d, VIEW_PITCH_NAMES)));
 }
 
 /**

@@ -32,6 +32,7 @@ import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
 import { dataToWorld } from './pose';
 import { emptySample, type MotionModel, type MotionSample } from '../figures/motion';
+import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 
 type Rgb = [number, number, number];
 
@@ -174,7 +175,7 @@ function directionOf(d: Dataset, row: number): Vec3 | null {
 }
 
 /** Persons by every name they go by: the track label, its name before " #", a player column's value. */
-function namesOf(d: Dataset): Map<string, number[]> {
+function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
   const out = new Map<string, number[]>();
   const add = (name: string, p: number) => {
     const k = name.trim().toLowerCase();
@@ -192,6 +193,7 @@ function namesOf(d: Dataset): Map<string, number[]> {
   if (player && d.personId) {
     const seen = new Uint8Array(d.personLabels.length);
     for (let r = 0; r < d.count; r++) {
+      if ((r & ROWS_MASK) === ROWS_MASK) yield;
       const p = d.personId[r];
       if (seen[p]) continue;
       seen[p] = 1;
@@ -201,11 +203,37 @@ function namesOf(d: Dataset): Map<string, number[]> {
   return out;
 }
 
+/** Rows between the steps of the events' work (`eventsSteps`): about a millisecond. */
+const ROWS_MASK = (1 << 15) - 1;
+const jobs = new WeakMap<Dataset, SliceJob<Events>>();
+const noEvents = (): Events => ({ shots: [], bursts: [], struck: [], launches: [], ends: [], longestShot: 0 });
+
+/**
+ * A dataset's shots, bursts and hits, worked out once within the frames' share
+ * of time (`data/slices.ts`); none meanwhile. Worked out whole in the first
+ * frame that drew them, a battle's took a tenth of a second.
+ */
 function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null): Events {
-  let e = cache.get(d);
-  if (e) return e;
-  e = { shots: [], bursts: [], struck: [], launches: [], ends: [], longestShot: 0 };
-  cache.set(d, e);
+  const hit = cache.get(d);
+  if (hit) return hit;
+  if (sliceLeft() <= 0) {
+    markSlicePending();
+    return noEvents();
+  }
+  let g = jobs.get(d);
+  if (!g) jobs.set(d, (g = eventsSteps(d, units, motion, kindOfRow)));
+  const r = runSlice(g);
+  if (!r) {
+    markSlicePending();
+    return noEvents();
+  }
+  jobs.delete(d);
+  cache.set(d, r.value);
+  return r.value;
+}
+
+function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null): SliceJob<Events> {
+  const e = noEvents();
   const time = d.time;
   const ev = category(d, /^events?$/i);
   if (!time || !d.personId) return e;
@@ -216,6 +244,7 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
   const firstRow = new Int32Array(persons).fill(-1);
   const lastRow = new Int32Array(persons).fill(-1);
   for (let r = 0; r < d.count; r++) {
+    if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const p = pid[r];
     if (firstRow[p] < 0) firstRow[p] = r;
     lastRow[p] = r;
@@ -250,11 +279,12 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
   const valueCol = numeric(d, /^(value|speed)$/i);
   const other = category(d, /^(other|attacker|killer|victim|target)$/i);
   const weapon = category(d, /^(weapon|ammo|ammunition)$/i);
-  const names = other ? namesOf(d) : null;
+  const names = other ? yield* namesOf(d) : null;
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
   for (let r = 0; r < d.count; r++) {
+    if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     if (isImpact[id]) {
       if (shotCol && Number.isFinite(shotCol[r]) && !impactAt.has(shotCol[r])) impactAt.set(shotCol[r], [d.px[r], d.py[r], d.pz[r]]);
@@ -281,6 +311,7 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
   };
 
   for (let r = 0; r < d.count; r++) {
+    if ((r & ROWS_MASK) === ROWS_MASK) yield;
     const id = ev.ids[r];
     const t = time[r];
     if (isShot[id]) {

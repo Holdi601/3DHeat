@@ -39,16 +39,28 @@ export interface Deaths {
 
 const cache = new WeakMap<Dataset, Deaths>();
 
-/** A column's value at a row as a number: a category's label read as yes or no, NaN for neither. */
-function valueAt(a: AttributeColumn, r: number): number {
+/** A category label as a number: yes or no, a number written out, NaN for neither. */
+function labelValue(label: string | undefined): number {
+  const l = (label ?? '').trim();
+  if (/^(1|true|yes|alive)$/i.test(l)) return 1;
+  if (/^(0|false|no|dead)$/i.test(l)) return 0;
+  const v = Number(l);
+  return l !== '' && Number.isFinite(v) ? v : NaN;
+}
+
+/**
+ * A column's values as numbers by row: a category's labels read once each
+ * (`labelValue`). Read row by row, the label tests took a battle's deaths a
+ * quarter of a second.
+ */
+function reader(a: AttributeColumn): (r: number) => number {
   if (a.kind === 'category') {
-    const l = (a.categories![(a.data as Uint32Array)[r]] ?? '').trim();
-    if (/^(1|true|yes|alive)$/i.test(l)) return 1;
-    if (/^(0|false|no|dead)$/i.test(l)) return 0;
-    const v = Number(l);
-    return l !== '' && Number.isFinite(v) ? v : NaN;
+    const values = (a.categories ?? []).map(labelValue);
+    const ids = a.data as Uint32Array;
+    return (r) => values[ids[r]] ?? NaN;
   }
-  return a.data[r];
+  const data = a.data;
+  return (r) => data[r];
 }
 
 /** Per person, when it is dead (`Deaths`). Worked out once a dataset. */
@@ -70,6 +82,7 @@ export function deathsOf(d: Dataset): Deaths {
   }
   const { own, ids } = positionRows(d);
   const evIds = ev ? (ev.data as Uint32Array) : null;
+  const aliveAt = alive ? reader(alive) : null;
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
@@ -79,7 +92,7 @@ export function deathsOf(d: Dataset): Deaths {
       const r = idx.rows[k];
       const t = time[r];
       const e = evIds ? evIds[r] : -1;
-      let state = alive ? valueAt(alive, r) : NaN;
+      let state = aliveAt ? aliveAt(r) : NaN;
       if (Number.isNaN(state) && health && (!own || !ids || own[ids[r]])) state = health.data[r];
       if (Number.isNaN(since)) {
         if ((death && e >= 0 && death[e]) || state <= 0) since = t;

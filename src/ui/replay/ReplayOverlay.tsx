@@ -20,6 +20,7 @@ import './replay.css';
 import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
 import { nativeLabels } from '../../render/native/labels/layer';
+import { warmReplay } from './prefetch';
 
 /** Pixels a click may be off a unit and still be on it. */
 const HIT_PX = 16;
@@ -73,6 +74,14 @@ export function ReplayOverlay() {
     const r = useReplayStore.getState();
     useReplayStore.setState({ follow: null, followUnit: null, selected: null, pair: null, pairFrom: null, eventUnit: null, target: null, targetPerson: null, chart: { ...r.chart, units: [] } });
   }, [dataset]);
+
+  // What a jump in the replay needs, worked out in idle time once the match is open: the motion model, the
+  // guns' aim, the hits, the fires and every kind's figure (`prefetch.ts`). Left to the first jump, they were
+  // built in the frames right after it, each kind's figure up to tens of milliseconds.
+  useEffect(() => {
+    if (!on || !dataset) return;
+    return warmReplay(engine, dataset, useStore.getState().team.session, []);
+  }, [on, engine, dataset]);
 
   // The pointer, for the hover card; clicks on units; the wheel while following.
   useEffect(() => {

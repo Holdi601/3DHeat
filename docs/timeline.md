@@ -72,6 +72,16 @@ How the heat is kept steady while the window moves depends on the history ([Accu
 
 Switching between All and Play, or changing the history, restarts the accumulation.
 
+## Why a jump does not hold the view
+
+A jump to a new moment (a seek, or scrubbing the timeline) brings dozens of units on screen that the viewer has not drawn before. What their first frame needs is worked out so that no frame waits for it:
+
+- **Flight data for the labels** (speeds, G, angle of attack...) is worked out in a worker. The page only gathers each track's samples, within a few milliseconds of each frame; a label shows its values a few frames after the jump.
+- **Figures, the guns' aim, the shots and fires, the motion model** are built a slice a frame, a few milliseconds of each; a unit whose figure is not built yet shows as its box or symbol for those frames. When the Match tab opens they are built ahead in the time the viewer leaves between frames, so a jump usually finds them ready.
+- **The level's pick index** (what a click on the ground hits) is built only in that spare time too, not in front of the frames.
+
+Worked out in the frame of the jump, these held it for up to a second on the first jump into a big battle (17 War Thunder matches: one frame of 420 ms, several of 100-160 ms; right after loading, one of 800 ms). Now the browser's first 30 jumps take at most 42 ms a frame and a long scrub at most 28 ms.
+
 ## Keyboard
 
 | Key | Effect |

@@ -12,7 +12,7 @@ import { tacticalColumns, type AidMissing } from '../../render/tactical';
 import { num, t } from '../../i18n';
 import { useUnits } from '../../state/unitsStore';
 import { formatLong } from '../../units/format';
-import { aimOf } from '../../figures/aim';
+import { hasAimColumns } from '../../figures/aim';
 import { cameraTracks } from '../../render/lookAids';
 import { unitsOf } from './units';
 import { selectAndFollow } from './ReplayOverlay';
@@ -69,7 +69,8 @@ export function DisplayPanel() {
   const has = useMemo(() => (dataset ? tacticalColumns(dataset) : null), [dataset]);
   const units = useUnits();
   const lookOn = useStore((s) => s.team.showLookDirection);
-  const hasAim = useMemo(() => (dataset ? !!aimOf(dataset) : false), [dataset]);
+  // The columns, not the aim itself: worked out here, the aim held the page for most of a second on opening a battle.
+  const hasAim = useMemo(() => (dataset ? hasAimColumns(dataset) : false), [dataset]);
   // The recorded cameras, each by its unit and its first track.
   const cameras = useMemo(() => {
     if (!dataset) return [];

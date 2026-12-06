@@ -17,6 +17,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 
 export const G0 = 9.80665;
 const R_AIR = 287.053;
@@ -359,61 +360,52 @@ export function flightSeriesReady(d: Dataset, person: number, session = -1): boo
   return !!seriesCache.get(d)?.has(`${person}|${session}`);
 }
 
-/** Milliseconds a frame may spend working out series for what is on screen (labels, the map); the rest waits. */
-const FRAME_SERIES_MS = 3;
-const FRAME_WINDOW_MS = 12;
-let frameStart = -Infinity;
-let frameSpent = 0;
-const waiting = new Map<string, () => void>();
-let idleQueued = false;
-
-function runWaiting(deadline?: { timeRemaining(): number }): void {
-  idleQueued = false;
-  for (const [k, f] of waiting) {
-    if (deadline && deadline.timeRemaining() < 4) break;
-    waiting.delete(k);
-    f();
-    if (!deadline) break;
-  }
-  if (waiting.size) queueIdle();
-}
-
-function queueIdle(): void {
-  if (idleQueued) return;
-  idleQueued = true;
-  const ric = (globalThis as { requestIdleCallback?: (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  if (ric) ric(runWaiting, { timeout: 500 });
-  else setTimeout(() => runWaiting(), 16);
-}
-
 /**
- * A track's series for drawing this frame: at once when it is worked out
- * already or the frame has time left for it, else null now and worked out
- * when the viewer is idle. A jump to a new moment brings dozens of tracks on
- * screen at once, each tens of milliseconds to work out: done in one frame
- * they held it for half a second.
+ * What working out a track's series needs from the dataset, gathered on the
+ * main thread (`gatherTrack`, well under a millisecond a track) so the work
+ * itself (`deriveSeries`, tens of milliseconds for a long track) can go to a
+ * worker.
  */
-export function flightSeriesSoon(d: Dataset, person: number, session = -1): FlightSeries | null {
-  if (flightSeriesReady(d, person, session)) return flightSeries(d, person, session);
-  const now = performance.now();
-  if (now - frameStart > FRAME_WINDOW_MS) {
-    frameStart = now;
-    frameSpent = 0;
-  }
-  if (frameSpent < FRAME_SERIES_MS) {
-    const s = flightSeries(d, person, session);
-    frameSpent += performance.now() - now;
-    return s;
-  }
-  const key = `${person}|${session}`;
-  if (!waiting.has(key)) waiting.set(key, () => void flightSeries(d, person, session));
-  queueIdle();
-  return null;
+export interface TrackInput {
+  person: number;
+  rows: Uint32Array;
+  time: Float64Array;
+  /** World position, metres. */
+  x: Float64Array;
+  y: Float64Array;
+  z: Float64Array;
+  /** The recording's own values by parameter (columns, summed columns), where it has any. */
+  values: Record<string, Float64Array>;
+  /** An Altitude column's values: the recording's own height above sea level. */
+  altitude: Float64Array | null;
+  /** The look yaw and pitch as stored (radians), where the data has them. */
+  yaw: Float64Array | null;
+  pitch: Float64Array | null;
 }
 
-function computeSeries(d: Dataset, person: number, session: number): FlightSeries | null {
-  const idx = personRows(d);
-  if (!idx || !d.time || person < 0 || person + 1 >= idx.start.length) return null;
+/** A dataset's columns behind each parameter, found once (names compared case-insensitively). */
+const paramColumns = new WeakMap<Dataset, { id: string; cols: Float32Array[]; sum: boolean }[]>();
+
+function columnsOf(d: Dataset): { id: string; cols: Float32Array[]; sum: boolean }[] {
+  let out = paramColumns.get(d);
+  if (out) return out;
+  out = [];
+  for (const p of PARAMS) {
+    if (p.columns) {
+      const col = numericAttr(d, p.columns);
+      if (col) out.push({ id: p.id, cols: [col], sum: false });
+    } else if (p.sumColumns) {
+      const cols = d.attrs.filter((a) => a.kind === 'number' && p.sumColumns!.test(a.name.trim())).map((a) => a.data as Float32Array);
+      if (cols.length) out.push({ id: p.id, cols, sum: true });
+    }
+  }
+  paramColumns.set(d, out);
+  return out;
+}
+
+/** A track's samples and the recording's values at them (`TrackInput`); null without any. */
+export function gatherTrack(d: Dataset, idx: { start: Uint32Array; rows: Uint32Array }, person: number, session: number): TrackInput | null {
+  if (!d.time || person < 0 || person + 1 >= idx.start.length) return null;
   let rowsAll = idx.rows.subarray(idx.start[person], idx.start[person + 1]);
   if (session >= 0 && d.sessionId) {
     const sid = d.sessionId;
@@ -434,51 +426,190 @@ function computeSeries(d: Dataset, person: number, session: number): FlightSerie
   const x = new Float64Array(n);
   const y = new Float64Array(n);
   const z = new Float64Array(n);
+  const py = d.pyTrue ?? d.py;
   for (let i = 0; i < n; i++) {
     const r = rows[i];
     time[i] = d.time[r];
     x[i] = d.px[r] / k;
     // As recorded, not as drawn on the level's ground (`Dataset.pyTrue`).
-    y[i] = (d.pyTrue ?? d.py)[r] / k;
+    y[i] = py[r] / k;
     z[i] = d.pz[r] / k;
   }
-  const values: Record<string, Float64Array> = {};
-  const source: Record<string, Source> = {};
-  const fromColumn = (col: Float32Array) => {
+  const fromColumn = (col: ArrayLike<number>) => {
     const out = new Float64Array(n);
     for (let i = 0; i < n; i++) out[i] = col[rows[i]];
     return out;
   };
   const hasValues = (a: Float64Array) => a.some((v) => Number.isFinite(v));
-  // Columns first: what the recording says wins.
-  for (const p of PARAMS) {
-    if (p.columns) {
-      const col = numericAttr(d, p.columns);
-      if (col) {
-        const v = fromColumn(col);
-        if (hasValues(v)) {
-          values[p.id] = v;
-          source[p.id] = 'data';
-        }
-      }
-    } else if (p.sumColumns) {
-      const cols = d.attrs.filter((a) => a.kind === 'number' && p.sumColumns!.test(a.name.trim()));
-      if (cols.length) {
-        const v = new Float64Array(n).fill(NaN);
-        for (const c of cols) {
-          const data = c.data as Float32Array;
-          for (let i = 0; i < n; i++) {
-            const x0 = data[rows[i]];
-            if (Number.isFinite(x0)) v[i] = (Number.isFinite(v[i]) ? v[i] : 0) + x0;
-          }
-        }
-        if (hasValues(v)) {
-          values[p.id] = v;
-          source[p.id] = 'data';
+  const values: Record<string, Float64Array> = {};
+  for (const { id, cols, sum } of columnsOf(d)) {
+    let v: Float64Array;
+    if (!sum) v = fromColumn(cols[0]);
+    else {
+      v = new Float64Array(n).fill(NaN);
+      for (const data of cols) {
+        for (let i = 0; i < n; i++) {
+          const x0 = data[rows[i]];
+          if (Number.isFinite(x0)) v[i] = (Number.isFinite(v[i]) ? v[i] : 0) + x0;
         }
       }
     }
+    if (hasValues(v)) values[id] = v;
   }
+  const altCol = numericAttr(d, ['Altitude']);
+  return {
+    person,
+    rows,
+    time,
+    x,
+    y,
+    z,
+    values,
+    altitude: altCol ? fromColumn(altCol) : null,
+    yaw: d.yaw ? fromColumn(d.yaw) : null,
+    pitch: d.pitch ? fromColumn(d.pitch) : null,
+  };
+}
+
+function computeSeries(d: Dataset, person: number, session: number): FlightSeries | null {
+  const idx = personRows(d);
+  const input = idx ? gatherTrack(d, idx, person, session) : null;
+  return input ? deriveSeries(input) : null;
+}
+
+// ------------------------------------------------------------------ off the main thread
+
+/**
+ * Series for what is on screen come from a worker (`flightWorker.ts`): a jump
+ * to a new moment brings dozens of tracks on screen at once, each up to tens
+ * of milliseconds to work out, and worked out in the frame they held it for
+ * a quarter of a second. The main thread only gathers each track's samples,
+ * within the frame's share of time (`data/slices.ts`). Without workers
+ * (tests, tools) they are worked out where asked.
+ */
+let worker: Worker | null | undefined;
+const asked = new WeakMap<Dataset, Set<string>>();
+const queue: { d: Dataset; person: number; session: number; key: string }[] = [];
+const replies = new Map<number, { d: Dataset; key: string }>();
+let nextAsk = 1;
+let gatherJob: SliceJob<void> | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
+
+function seriesWorker(): Worker | null {
+  if (worker === undefined) {
+    try {
+      worker = typeof Worker === 'undefined' ? null : new Worker(new URL('./flightWorker.ts', import.meta.url), { type: 'module' });
+      worker?.addEventListener('message', (e: MessageEvent<{ id: number; series: FlightSeries | null }>) => {
+        const job = replies.get(e.data.id);
+        if (!job) return;
+        replies.delete(e.data.id);
+        settle(job.d, job.key, e.data.series);
+        markSlicePending();
+      });
+      worker?.addEventListener('error', () => {
+        // A worker that cannot start (a blocked module): what it was asked is worked out here.
+        worker?.terminate();
+        worker = null;
+        for (const job of replies.values()) settle(job.d, job.key, computeSeries(job.d, ...parseKey(job.key)));
+        replies.clear();
+      });
+    } catch {
+      worker = null;
+    }
+  }
+  return worker;
+}
+
+const parseKey = (key: string): [number, number] => {
+  const [p, s] = key.split('|');
+  return [Number(p), Number(s)];
+};
+
+function settle(d: Dataset, key: string, s: FlightSeries | null): void {
+  asked.get(d)?.delete(key);
+  let cache = seriesCache.get(d);
+  if (!cache) seriesCache.set(d, (cache = new Map()));
+  // Worked out here meanwhile (a panel asked for it at once): that one stays.
+  if (!cache.has(key)) cache.set(key, s);
+}
+
+/** Gathers the queued tracks, a step each, and hands them to the worker. */
+function* gatherSteps(): SliceJob<void> {
+  for (;;) {
+    const job = queue.shift();
+    if (!job) return;
+    const { d, person, session, key } = job;
+    if (seriesCache.get(d)?.has(key)) continue;
+    const idx = yield* personRowsSteps(d);
+    yield FRESH;
+    const input = idx ? gatherTrack(d, idx, person, session) : null;
+    const w = input ? seriesWorker() : null;
+    if (!input || !w) {
+      settle(d, key, input ? deriveSeries(input) : null);
+      yield;
+      continue;
+    }
+    const id = nextAsk++;
+    replies.set(id, { d, key });
+    const buffers = new Set<ArrayBuffer>([input.rows.buffer, input.time.buffer, input.x.buffer, input.y.buffer, input.z.buffer] as ArrayBuffer[]);
+    for (const v of [...Object.values(input.values), input.altitude, input.yaw, input.pitch]) if (v) buffers.add(v.buffer as ArrayBuffer);
+    w.postMessage({ id, input }, [...buffers]);
+    yield;
+  }
+}
+
+function pump(): void {
+  if (!queue.length && !gatherJob) return;
+  if (sliceLeft() > 0) {
+    gatherJob ??= gatherSteps();
+    if (runSlice(gatherJob)) gatherJob = null;
+  }
+  if (queue.length || gatherJob) {
+    markSlicePending();
+    // Asked again by the next frame's labels; this keeps it going when nothing asks.
+    retry ??= setTimeout(() => {
+      retry = null;
+      pump();
+    }, 50);
+  }
+}
+
+/**
+ * Asks for a track's series without waiting for it: gathered within the
+ * frame's share of time, worked out in the worker, kept with the dataset.
+ */
+export function requestFlightSeries(d: Dataset, person: number, session = -1): void {
+  const key = `${person}|${session}`;
+  if (seriesCache.get(d)?.has(key)) return;
+  let mine = asked.get(d);
+  if (!mine) asked.set(d, (mine = new Set()));
+  if (!mine.has(key)) {
+    mine.add(key);
+    queue.push({ d, person, session, key });
+  }
+  pump();
+}
+
+/**
+ * A track's series for drawing this frame: at once when it is worked out
+ * already, else null now and asked for (`requestFlightSeries`), there a few
+ * frames later.
+ */
+export function flightSeriesSoon(d: Dataset, person: number, session = -1): FlightSeries | null {
+  const key = `${person}|${session}`;
+  const hit = seriesCache.get(d)?.get(key);
+  if (hit !== undefined) return hit;
+  requestFlightSeries(d, person, session);
+  return seriesCache.get(d)?.get(key) ?? null;
+}
+
+/** Works a track's series out from its gathered samples (`gatherTrack`): on the main thread or in the worker. */
+export function deriveSeries(inp: TrackInput): FlightSeries {
+  const { person, rows, time, x, y, z } = inp;
+  const n = time.length;
+  const values: Record<string, Float64Array> = { ...inp.values };
+  const source: Record<string, Source> = {};
+  for (const id of Object.keys(values)) source[id] = 'data';
 
   // ---- kinematics, in east-north-up metres
   const E = x;
@@ -508,8 +639,7 @@ function computeSeries(d: Dataset, person: number, session: number): FlightSerie
   const alt = new Float64Array(n);
   for (let i = 0; i < n; i++) alt[i] = U[i];
   // An Altitude column is the recording's own height above sea level.
-  const altCol = numericAttr(d, ['Altitude']);
-  put('alt', altCol ? fromColumn(altCol) : alt, altCol ? 'data' : 'derived');
+  put('alt', inp.altitude ?? alt, inp.altitude ? 'data' : 'derived');
 
   const gs = arr();
   const speed3 = arr();
@@ -544,16 +674,18 @@ function computeSeries(d: Dataset, person: number, session: number): FlightSerie
   put('cas', cas, 'estimate');
 
   // ---- attitude: heading from the column or the look yaw, pitch likewise, roll only from a column
-  const headingDeg = values.heading ?? (d.yaw ? (() => {
+  const yawRad = inp.yaw;
+  const headingDeg = values.heading ?? (yawRad ? (() => {
     const h = new Float64Array(n);
-    for (let i = 0; i < n; i++) h[i] = (((d.yaw![rows[i]] / RAD) % 360) + 360) % 360;
+    for (let i = 0; i < n; i++) h[i] = (((yawRad[i] / RAD) % 360) + 360) % 360;
     return h;
   })() : null);
   if (headingDeg) put('heading', headingDeg, 'data');
   else put('heading', course, 'derived');
-  const pitchDeg = values.pitch ?? (d.pitch ? (() => {
+  const pitchRad = inp.pitch;
+  const pitchDeg = values.pitch ?? (pitchRad ? (() => {
     const p = new Float64Array(n);
-    for (let i = 0; i < n; i++) p[i] = d.pitch![rows[i]] / RAD;
+    for (let i = 0; i < n; i++) p[i] = pitchRad[i] / RAD;
     return p;
   })() : null);
   if (pitchDeg) put('pitch', pitchDeg, 'data');

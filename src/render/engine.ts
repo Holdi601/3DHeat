@@ -24,7 +24,7 @@ import { EffectLayer } from '../figures/effects';
 import { emptySample, MotionModel, MotionRefiner } from '../figures/motion';
 import { WeaponLayer } from './weapons';
 import { FireLayer, type FirePose, type FireView } from '../figures/fires';
-import { FireBody, firesOf } from '../data/fires';
+import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, hitMarksStep, stepStats, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
@@ -57,7 +57,7 @@ import { sideTable, SYMBOL_STYLE_ID } from './symbols/affiliation';
 import type { SymbolParams } from './types';
 import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
 import { RangeLayer } from '../ranges/layer';
-import { aimOf } from '../figures/aim';
+import { aimSoon } from '../figures/aim';
 import { setGroundProbe } from '../tactics/groundPath';
 import { draftSpacing, drawWidth, figureNear, momentOf, playEnd, usePlanStore } from '../state/planStore';
 import { useDebrief } from '../state/debriefStore';
@@ -2738,7 +2738,7 @@ export class Engine {
    * tracks place the units, the burning ones are evaluated here).
    */
   private drawFires(d: Dataset, store: GpuTrackStore | null, t: number, eye: ArrayLike<number>, pixelSize: (x: number, y: number, z: number) => number): void {
-    const fires = firesOf(d);
+    const fires = firesSoon(d);
     if (!fires.count) return;
     this.posesFor(d, store, t, eye, pixelSize);
     const v = this.fireView;
@@ -4818,9 +4818,9 @@ export class Engine {
         if (rs.pair) for (const p of rs.pair) selected.add(p);
         const fr = this.figureReplay;
         // Where each looks for the view cone and a drone's camera: the data's view (a player's camera, a sight) on top of the hull's heading.
-        const view = rs.ranges.view || rs.ranges.sensors ? (aimOf(d)?.view ?? null) : null;
+        const view = rs.ranges.view || rs.ranges.sensors ? (aimSoon(d)?.view ?? null) : null;
         // Where turrets and guns point, for the sensors and sights that turn with them.
-        const turret = rs.ranges.sensors ? aimOf(d) : null;
+        const turret = rs.ranges.sensors ? aimSoon(d) : null;
         const now = { yaw: NaN, pitch: NaN };
         const tracks = this.liveTracks.map((tr) => {
           if (rs.selected && index.units[index.personUnit[tr.person]]?.key === rs.selected) selected.add(tr.person);

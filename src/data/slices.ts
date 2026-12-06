@@ -78,10 +78,25 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
   return undefined;
 }
 
+/**
+ * Milliseconds of this frame's budget left (Infinity without a budget): what
+ * a caller asked many times a frame checks before starting a step, since
+ * `runSlice` always takes one.
+ */
+export function sliceLeft(now = performance.now()): number {
+  if (sliceBudget.ms === Infinity) return Infinity;
+  if (now - windowStart > (frameDriven ? FRAME_FALLBACK_MS : WINDOW_MS)) return sliceBudget.ms;
+  return sliceBudget.ms - spent;
+}
+
 /** Jobs not done yet: the engine keeps drawing frames while there are any, so they finish while nothing moves. */
 let pendingAt = -Infinity;
 export function slicePending(): boolean {
   return performance.now() - pendingAt < 250;
+}
+/** Work under way elsewhere (a worker) whose answer the next frames show: the engine keeps drawing a while. */
+export function markSlicePending(): void {
+  pendingAt = performance.now();
 }
 
 /**

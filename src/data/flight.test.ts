@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aeroAngles, bodyAxes, casOf, flightSeries, G0, isa, loadFactor, machOf, segmentsOf, valueAt, windowSlope } from './flight';
+import { aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
+import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
 
 /** A dataset of one person's samples, positions in metres (x east, y up, z south). */
@@ -150,5 +151,52 @@ describe('flight data', () => {
     // Heading between 350 and 10 is 0, not 180.
     const h = flightSeries(track([{ t: 0, x: 0, y: 0, z: 0 }, { t: 1, x: 1, y: 0, z: 0 }], { HDG: [350, 10] }), 0)!;
     expect(valueAt(h, 'heading', 0.5)).toBeCloseTo(0);
+  });
+
+  it('works a series out the same from gathered samples, as the worker does', () => {
+    const samples = Array.from({ length: 300 }, (_, i) => ({ t: i * 0.25, x: 200 * Math.sin(i / 40) * 50, y: 2000 + i, z: -i * 30, heading: (i * 3) % 360, pitch: 2, roll: 20 }));
+    const d = track(samples, { IAS: samples.map(() => 150), FuelWeight: samples.map(() => 900), FuelWeight2: samples.map(() => 100) });
+    const whole = flightSeries(d, 0)!;
+    // What the worker gets: a structured clone of the gathered samples.
+    const viaWorker = deriveSeries(structuredClone(gatherTrack(d, personRows(d)!, 0, -1)!));
+    expect(Object.keys(viaWorker.values).sort()).toEqual(Object.keys(whole.values).sort());
+    for (const id of Object.keys(whole.values)) expect(Array.from(viaWorker.values[id])).toEqual(Array.from(whole.values[id]));
+    expect(viaWorker.source).toEqual(whole.source);
+    expect(viaWorker.rollSign).toBe(whole.rollSign);
+  });
+
+  it("works tracks out for the screen within the frame's budget, the rest in later frames", () => {
+    // Forty tracks on screen at once (a jump to a new moment), each long.
+    const persons = 40;
+    const per = 4000;
+    const n = persons * per;
+    const time = new Float32Array(n);
+    const pid = new Uint32Array(n);
+    const px = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      time[i] = Math.floor(i / persons) * 0.1;
+      pid[i] = i % persons;
+      px[i] = time[i] * 100 + pid[i];
+    }
+    const d = { ...track([{ t: 0, x: 0, y: 0, z: 0 }]), count: n, time, personId: pid, px, py: new Float32Array(n).fill(500), pz: new Float32Array(n), personLabels: Array.from({ length: persons }, (_, p) => `p${p}`) } as unknown as Dataset;
+    personRows(d);
+    sliceBudget.ms = 5;
+    try {
+      sliceFrame();
+      const start = performance.now();
+      let shown = 0;
+      for (let p = 0; p < persons; p++) if (flightSeriesSoon(d, p)) shown++;
+      // A frame's share: a few tracks, not all forty (worked out whole, the frame took a quarter of a second).
+      expect(shown).toBeLessThan(persons);
+      expect(performance.now() - start).toBeLessThan(150);
+      for (let frame = 0; frame < 400 && !flightSeriesReady(d, persons - 1); frame++) {
+        sliceFrame();
+        for (let p = 0; p < persons; p++) flightSeriesSoon(d, p);
+      }
+      for (let p = 0; p < persons; p++) expect(flightSeriesReady(d, p)).toBe(true);
+      expect(valueAt(flightSeriesSoon(d, 3)!, 'gs', 100)).toBeCloseTo(100, 0);
+    } finally {
+      sliceBudget.ms = Infinity;
+    }
   });
 });

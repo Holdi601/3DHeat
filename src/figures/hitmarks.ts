@@ -51,7 +51,7 @@ import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure } from '../vehicle/s
 import { hitPartName, hitPartSide, namesOf, packUnitOf, platesHere } from '../vehicle/plates';
 import { turretOf, type TurretBox } from './turret';
 import { fitScale, reachOf, snapToFigure, SNAP_STRIDE } from './snap';
-import { aimOf, aimSteps, type AimNow } from './aim';
+import { aimSoon, aimSteps, type AimNow } from './aim';
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
@@ -255,7 +255,7 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
   // In time order already where the rows are (most data): a sort of many hits is too long for one step.
   if (!sorted) keep.sort((a, b) => a.h.time - b.h.time);
   yield;
-  const aim = aimOf(d);
+  const aim = yield* aimSteps(d);
   const now: AimNow = { yaw: NaN, pitch: NaN };
   const out = empty(keep.length);
   const index = new Map<string, number>();
@@ -616,7 +616,7 @@ export class HitMarkLayer {
       this.cap = RAMP;
     } else this.cap = Math.min(MAX_MARKS, this.cap + RAMP);
     const cap = this.cap;
-    const aim = aimOf(v.dataset);
+    const aim = aimSoon(v.dataset);
     const n = m.persons.length;
     if (this.dist.length < n) {
       this.poses = new Float64Array(n * 12);

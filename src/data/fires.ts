@@ -14,7 +14,8 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
-import { personRows } from './flight';
+import { personRowsSteps } from './flight';
+import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 
 export const FIRE_ON = /^(fire_on|on_fire|burning|fire)$/i;
 export const FIRE_OFF = /^(fire_off|fire_out|extinguished)$/i;
@@ -54,8 +55,44 @@ export function bodyOf(label: string): FireBody {
 export function firesOf(d: Dataset): Fires {
   const hit = cache.get(d);
   if (hit) return hit;
+  const g = firesSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+const jobs = new WeakMap<Dataset, SliceJob<Fires>>();
+
+/**
+ * The fires for drawing this frame: worked out within the frame's share of
+ * time (`data/slices.ts`), none meanwhile. Worked out whole in the first
+ * frame that drew them, a battle's took a tenth of a second.
+ */
+export function firesSoon(d: Dataset): Fires {
+  const hit = cache.get(d);
+  if (hit) return hit;
+  if (sliceLeft() <= 0) {
+    markSlicePending();
+    return NONE;
+  }
+  let g = jobs.get(d);
+  if (!g) jobs.set(d, (g = firesSteps(d)));
+  const r = runSlice(g);
+  if (!r) {
+    markSlicePending();
+    return NONE;
+  }
+  jobs.delete(d);
+  return r.value;
+}
+
+/** `firesOf` in steps of about a millisecond, for work spread over frames or idle time. */
+export function* firesSteps(d: Dataset): SliceJob<Fires> {
+  const again = cache.get(d);
+  if (again) return again;
   const ev = named(d, /^events?$/i, 'category');
-  const idx = personRows(d);
+  const idx = yield* personRowsSteps(d);
   const time = d.time;
   const on = ev ? ev.categories!.map((c) => FIRE_ON.test(c.trim())) : null;
   if (!ev || !idx || !time || !on || !on.some(Boolean)) {
@@ -77,11 +114,16 @@ export function firesOf(d: Dataset): Fires {
   const persons = Math.max(1, d.personLabels.length);
   // Per person: the spans still burning, by fire id (-1 none), oldest first.
   const open: { id: number; k: number }[] = [];
+  let since = 0;
   for (let p = 0; p < persons; p++) {
     open.length = 0;
     const a = idx.start[p];
     const b = idx.start[p + 1];
     if (a === b) continue;
+    if ((since += b - a) > 1 << 15) {
+      since = 0;
+      yield;
+    }
     const lastT = time[idx.rows[b - 1]];
     for (let k = a; k < b; k++) {
       const r = idx.rows[k];

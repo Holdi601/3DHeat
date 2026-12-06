@@ -25,7 +25,7 @@ import { unitCategory } from '../ui/replay/objectType';
 import { unitsPerMetre } from '../ui/replay/replayData';
 import { unitShape } from '../ui/replay/objectType';
 import { useStore } from '../state/store';
-import { aimOf, type AimNow } from '../figures/aim';
+import { aimSoon, type AimNow } from '../figures/aim';
 import { cameraGlyph, cameraTracks, fovAt, viewCone, type LookFrame } from './lookAids';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
@@ -478,7 +478,7 @@ export class TacticalLayer {
     colour: ArrayLike<number>,
     k: number,
     cams: ReturnType<typeof cameraTracks>,
-    aim: ReturnType<typeof aimOf>,
+    aim: ReturnType<typeof aimSoon>,
     cone: boolean,
     gun: boolean,
     camera: boolean,
@@ -542,7 +542,7 @@ export class TacticalLayer {
     p: Vec3,
     colour: ArrayLike<number>,
     k: number,
-    aim: NonNullable<ReturnType<typeof aimOf>>,
+    aim: NonNullable<ReturnType<typeof aimSoon>>,
     length: number,
     t: number,
     axesNow: () => { fwd: Vec3; up: Vec3; right: Vec3 },
@@ -639,7 +639,7 @@ export class TacticalLayer {
     // Where people look: view cones (with the team panel's look direction on), turrets' aim, the recorded camera.
     const team = useStore.getState().team;
     const lookOn = team.showLookDirection && wanted(aids.look);
-    const aim = wanted(aids.aim) || team.aimLines ? aimOf(d) : null;
+    const aim = wanted(aids.aim) || team.aimLines ? aimSoon(d) : null;
     const cams = cameraTracks(d);
     const lookAids = lookOn || !!aim || (aids.camera && cams.any);
     if (!tracks.length || (!motionAids && !cols.any && !lookAids)) return null;

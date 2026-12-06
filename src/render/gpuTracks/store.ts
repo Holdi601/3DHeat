@@ -49,7 +49,7 @@ import { endsOf, holdAfterKeys } from '../../data/despawn';
 import { FRESH, sliceBudget, sliced, WAIT, type SliceJob } from '../../data/slices';
 import type { ModelAnswer } from '../../figures/modelWorker';
 import { deadInSpan, deathsOf, lastDeadSpan, packDeadSpan } from '../../data/deaths';
-import { aimOf, type AimNow } from '../../figures/aim';
+import { aimSteps, type AimNow } from '../../figures/aim';
 import { gearColumns, gearUpKeys } from '../../figures/gearstate';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32 } from './chunks';
 import { dartIndex, dartMeshes } from '../symbols/darts';
@@ -737,7 +737,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
  * (`GEAR_UP_WORD` on a key with no aim); marks the tracks that have them.
  */
 function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number): SliceJob<Uint32Array | null> {
-  const aim = aimOf(d);
+  const aim = yield* aimSteps(d);
   if (!d.time) return null;
   const gc = gearColumns(d);
   // Gear only for the aircraft and helicopters among the tracks.
