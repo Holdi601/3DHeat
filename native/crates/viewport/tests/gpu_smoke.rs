@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, Overlays, Packet, PlanEntry, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones};
+use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones};
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -110,6 +110,7 @@ fn packet() -> Packet {
             under: false,
             under_lines: Vec::new(),
             under_keep: false,
+            ..Default::default()
         }),
         overlays: Some(overlays()),
         ranges: Some(ranges(&vp)),
@@ -976,6 +977,76 @@ fn draws_labels_on_their_anchor() {
     let (sx, sy, sn) = centre(|px| px[0] > 225 && px[1] < 30 && px[2] > 225);
     assert!(sn >= 4.0, "the sprite drawn ({sn} pixels)");
     assert!((sx - 35.0).abs() < 0.1 && (sy - 19.0).abs() < 0.1, "the sprite by its offset: {sx}, {sy}");
+}
+
+/// The objectives' big arrays by their points' key (`keptArrays.ts`): the points in two slices over
+/// two frames, then the colours as runs, draw the same picture as the arrays sent whole; other runs
+/// recolour them with no points sent again.
+#[test]
+fn draws_kept_arrays_by_key() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let picture = |packets: Vec<Packet>| {
+        let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+        let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let out = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = out.create_view(&Default::default());
+        for p in packets {
+            r.draw(&[p], &view, (SIDE, SIDE), false);
+        }
+        let error = pollster::block_on(scope.pop());
+        assert!(error.is_none(), "validation error: {error:?}");
+        read_back(&r, &out)
+    };
+    // Only the marks over the picture and on the ground, so they are what the pictures differ by.
+    let bare = || {
+        let mut p = packet();
+        p.plan.clear();
+        p.top.as_mut().unwrap().lines.clear();
+        p
+    };
+    let whole = picture(vec![bare()]);
+    let xyz: Vec<f32> = tri().chunks_exact(7).flat_map(|v| v[..3].to_vec()).collect();
+    let keyed = |runs: Vec<f32>, parts: Vec<PointPart>, seq: u32| {
+        let mut p = bare();
+        p.seq = seq;
+        let t = p.top.as_mut().unwrap();
+        t.tris_data = None;
+        t.ground_data = None;
+        t.tris_keyed = Some(KeyedArray { key: 42, runs: runs.clone() });
+        t.ground_keyed = Some(KeyedArray { key: 42, runs });
+        t.points = Arc::new(parts);
+        p
+    };
+    let white = vec![3.0, 1.0, 1.0, 1.0, 1.0];
+    let first = PointPart { key: 42, total: 3, first: 0, xyz: xyz[..6].to_vec() };
+    let rest = PointPart { key: 42, total: 3, first: 2, xyz: xyz[6..].to_vec() };
+    let by_key = picture(vec![keyed(white.clone(), vec![first.clone()], 1), keyed(white.clone(), vec![rest.clone()], 2)]);
+    assert!(mean_diff(&whole, &by_key) < 0.01, "by key as whole: {}", mean_diff(&whole, &by_key));
+    let red = vec![1.0, 1.0, 0.0, 0.0, 1.0, 2.0, 1.0, 0.0, 0.0, 1.0];
+    let recoloured = picture(vec![keyed(white.clone(), vec![first, rest], 1), keyed(red, Vec::new(), 2)]);
+    assert!(mean_diff(&by_key, &recoloured) > 0.05, "recoloured: {}", mean_diff(&by_key, &recoloured));
 }
 
 /// `tex` (RGBA8 or BGRA8, `SIDE` square, COPY_SRC) read back, tightly packed.

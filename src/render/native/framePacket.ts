@@ -58,8 +58,12 @@ export const SECTION = {
   /**
    * The objectives' marks and the lines over the finished picture, seven floats a vertex:
    * `topVerts` (count, floats); `topStatic` (version, count, then 1 and the floats when the
-   * version is new to the viewport, else 0); `topTris` and `groundTris` (count, then 1 and the
-   * floats when the array is new, else 0); `objectivesUnder` (0, or 1, a line count, its floats).
+   * version is new to the viewport, else 0); the kept points (`keptArrays.ts`): 1 to forget all,
+   * the sets let go (count, then two key words each), the slices on their way (count, then each
+   * key lo, key hi, its total vertices, the first vertex, the vertex count, xyz a vertex);
+   * `topTris` and `groundTris` (count, then 0 as before, 1 and the floats, or 2, the points' key
+   * (two words), the colour runs' count and the runs: count, rgba); `objectivesUnder` (0; 1, a
+   * line count, its floats; 2 the same lines; 3, the line count, the colour runs' count, the runs).
    */
   top: 13,
   /**

@@ -261,8 +261,39 @@ pub struct Top {
     /// The objectives drawn under the units, in the scene (`FrameParams.objectivesUnder`).
     pub under: bool,
     pub under_lines: Vec<f32>,
-    /// The same lines as the last packet's: `under_lines` is empty, the viewport draws the ones it kept.
+    /// The same lines as the last packet's: `under_lines` is empty, the viewport draws the ones it kept
+    /// (with `under_runs`, in these colours: their vertex count and the runs, five floats each).
     pub under_keep: bool,
+    pub under_runs: Option<(u32, Vec<f32>)>,
+    /// The big kept arrays' points (`keptArrays.ts`): the viewport forgets all of them, the sets it
+    /// lets go, the slices on their way. Taken in order, and taking them twice leaves them as once.
+    pub points_clear: bool,
+    pub points_drop: Vec<u64>,
+    pub points: std::sync::Arc<Vec<PointPart>>,
+    /// `tris` and `ground` as a kept set's points and colour runs, drawn once all the points are in.
+    pub tris_keyed: Option<KeyedArray>,
+    pub ground_keyed: Option<KeyedArray>,
+}
+
+/// A slice of a kept point set: its key, the set's vertex count, the first vertex, xyz a vertex.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointPart {
+    pub key: u64,
+    pub total: u32,
+    pub first: u32,
+    pub xyz: Vec<f32>,
+}
+
+/// A kept array by its points' key and its colours: runs of five floats (vertex count, rgba).
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyedArray {
+    pub key: u64,
+    pub runs: Vec<f32>,
+}
+
+/// The two key words as one.
+pub fn key64(lo: u32, hi: u32) -> u64 {
+    (hi as u64) << 32 | lo as u64
 }
 
 #[derive(Clone, Default)]
@@ -312,6 +343,21 @@ impl<'a> Words<'a> {
 }
 
 /// A plan as `writePlan` writes it: per entry its chunk, rows, blocks, then the block starts as runs or a list.
+/// A big kept array's count and how it comes (`SECTION_TOP`): as before, whole, or by its points' key.
+fn read_kept(s: &mut Words) -> Result<(u32, Option<Vec<f32>>, Option<KeyedArray>)> {
+    let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
+    let count = s.take()?;
+    Ok(match s.take()? {
+        1 => (count, Some(f(s.slice(count as usize * 7)?)), None),
+        2 => {
+            let (lo, hi) = (s.take()?, s.take()?);
+            let runs = s.take()? as usize;
+            (count, None, Some(KeyedArray { key: key64(lo, hi), runs: f(s.slice(runs * 5)?) }))
+        }
+        _ => (count, None, None),
+    })
+}
+
 fn read_plan(s: &mut Words) -> Result<Vec<PlanEntry>> {
     let n = s.take()?;
     let mut plan = Vec::new();
@@ -473,19 +519,35 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 if s.take()? == 1 {
                     t.static_data = Some(f(s.slice(t.static_count as usize * 7)?));
                 }
-                t.tris_count = s.take()?;
-                if s.take()? == 1 {
-                    t.tris_data = Some(f(s.slice(t.tris_count as usize * 7)?));
+                // The kept points (`keptArrays.ts`): forget all, the sets let go, the slices on their way.
+                t.points_clear = s.take()? == 1;
+                let drops = s.take()? as usize;
+                for _ in 0..drops {
+                    let (lo, hi) = (s.take()?, s.take()?);
+                    t.points_drop.push(key64(lo, hi));
                 }
-                t.ground_count = s.take()?;
-                if s.take()? == 1 {
-                    t.ground_data = Some(f(s.slice(t.ground_count as usize * 7)?));
+                let parts = s.take()? as usize;
+                let mut list = Vec::with_capacity(parts);
+                for _ in 0..parts {
+                    let (lo, hi) = (s.take()?, s.take()?);
+                    let total = s.take()?;
+                    let first = s.take()?;
+                    let n = s.take()? as usize;
+                    list.push(PointPart { key: key64(lo, hi), total, first, xyz: f(s.slice(n * 3)?) });
                 }
+                t.points = std::sync::Arc::new(list);
+                (t.tris_count, t.tris_data, t.tris_keyed) = read_kept(&mut s)?;
+                (t.ground_count, t.ground_data, t.ground_keyed) = read_kept(&mut s)?;
                 let under = s.take()?;
                 t.under = under >= 1;
-                t.under_keep = under == 2;
+                t.under_keep = under >= 2;
                 let n = s.take()? as usize;
-                t.under_lines = f(s.slice(n * 7)?);
+                if under == 3 {
+                    let runs = s.take()? as usize;
+                    t.under_runs = Some((n as u32, f(s.slice(runs * 5)?)));
+                } else {
+                    t.under_lines = f(s.slice(n * 7)?);
+                }
                 p.top = Some(t);
             }
             SECTION_OVERLAYS => {
@@ -607,7 +669,8 @@ mod tests {
     fn top_section_keeps_the_objectives_lines() {
         let top = |under: u32, lines: &[f32]| {
             // No lines over the picture, no static, no triangles, no ground; then the objectives under the units.
-            let mut body = vec![0u32, 0, 0, 0, 0, 0, 0, 0, under, (lines.len() / 7) as u32];
+            // No kept points (forget none, drop none, no slices).
+            let mut body = vec![0u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, under, (lines.len() / 7) as u32];
             body.extend(lines.iter().map(|v| v.to_bits()));
             let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_TOP, body.len() as u32];
             w.extend_from_slice(&body);
@@ -619,6 +682,28 @@ mod tests {
         let kept = top(2, &[]);
         assert!(kept.under && kept.under_keep && kept.under_lines.is_empty());
         assert!(!top(0, &[]).under);
+    }
+
+    #[test]
+    fn top_section_keyed_arrays() {
+        let b = |v: f32| v.to_bits();
+        // No lines, no static; forget all, drop one set, one slice of two vertices of a set of three.
+        let mut body = vec![0u32, 0, 0, 0, 1, 1, 7, 0, 1, 5, 9, 3, 0, 2];
+        body.extend([1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0].map(b));
+        // The triangles by key (lo 5, hi 9) in one run; the ground as before; the lines under in other colours.
+        body.extend([3, 2, 5, 9, 1, b(3.0), b(0.1), b(0.2), b(0.3), b(1.0), 6, 0, 3, 2, 1, b(2.0), b(1.0), b(1.0), b(1.0), b(0.5)]);
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_TOP, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let t = decode(&bytes).unwrap().top.unwrap();
+        assert!(t.points_clear);
+        assert_eq!(t.points_drop, vec![key64(7, 0)]);
+        assert_eq!(*t.points, vec![PointPart { key: key64(5, 9), total: 3, first: 0, xyz: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }]);
+        assert_eq!(t.tris_count, 3);
+        assert_eq!(t.tris_keyed, Some(KeyedArray { key: key64(5, 9), runs: vec![3.0, 0.1, 0.2, 0.3, 1.0] }));
+        assert!(t.tris_data.is_none() && t.ground_data.is_none() && t.ground_keyed.is_none() && t.ground_count == 6);
+        assert!(t.under && t.under_keep && t.under_lines.is_empty());
+        assert_eq!(t.under_runs, Some((2, vec![2.0, 1.0, 1.0, 1.0, 0.5])));
     }
 
     #[test]

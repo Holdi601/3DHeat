@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 use crate::generated::*;
-use crate::packet::{Packet, Top};
+use crate::packet::{KeyedArray, Packet, PointPart, Top};
 use crate::renderer::{DEPTH_FORMAT, SCENE_FORMAT};
 
 const W_FIGURE: &str = include_str!("../wgsl/figure.wgsl");
@@ -85,8 +85,17 @@ pub struct Figures {
     under_tri: wgpu::RenderPipeline,
     /// The kept arrays: `topStatic` (its version), `topTris`, `groundTris`.
     top_static: Option<(u32, wgpu::Buffer)>,
-    top_tris: Option<wgpu::Buffer>,
-    ground_tris: Option<wgpu::Buffer>,
+    /// With their vertex counts: a keyed array's new points still on their way, the last one drawn.
+    top_tris: Option<(wgpu::Buffer, u32)>,
+    ground_tris: Option<(wgpu::Buffer, u32)>,
+    /// The big kept arrays' points by key (`keptArrays.ts`): the set's vertex count and xyz so far.
+    /// Let go only when the page says so (`Top::points_drop`, `points_clear`).
+    positions: HashMap<u64, (u32, Vec<f32>)>,
+    /// `topTris` and `groundTris` by key, waiting for their points; and what each was last made of.
+    tris_want: Option<(u32, KeyedArray)>,
+    ground_want: Option<(u32, KeyedArray)>,
+    tris_made: Option<KeyedArray>,
+    ground_made: Option<KeyedArray>,
     cube_vb: wgpu::Buffer,
     cube_ib: wgpu::Buffer,
     look_vb: wgpu::Buffer,
@@ -327,7 +336,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { layout, solid, see, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { layout, solid, see, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -421,11 +430,7 @@ impl Figures {
         let inst_bytes = (p.instances.len() * 4) as u64;
         let cube_bytes = (p.cubes.len() * 4) as u64;
         let glyph_bytes = p.glyphs.as_ref().map_or(0, |g| g.instances.len() * 4) as u64;
-        // The objectives' lines under the units: as the packet has them, or the ones kept from an earlier one.
-        if let Some(t) = p.top.as_ref().filter(|t| t.under && !t.under_keep) {
-            self.under_kept.clear();
-            self.under_kept.extend_from_slice(&t.under_lines);
-        }
+        // The objectives' lines under the units: as the packet had them, or the ones kept from an earlier one (`take_top`).
         let under_bytes = p.top.as_ref().filter(|t| t.under).map_or(0, |_| self.under_kept.len() * 4) as u64;
         let geo_bytes = ((p.tris.len() + p.trails.len() + p.overlay.len()) * 4) as u64 + glyph_bytes + under_bytes;
         let objectives = p.top.as_ref().is_some_and(|t| t.ground_count > 0 || t.under);
@@ -610,17 +615,55 @@ impl Figures {
         pass.draw_indirect(args, args_at);
     }
 
-    /// A packet's kept arrays over the picture and on the ground, when new.
+    /// A packet's kept arrays over the picture and on the ground, when new; the kept points it
+    /// brings or lets go, and the lines under the units. Taking a packet twice leaves them as once.
     pub fn take_top(&mut self, device: &wgpu::Device, top: &Top) {
         let mk = |label: &str, v: &[f32]| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
         if let Some(d) = top.static_data.as_ref().filter(|d| !d.is_empty()) {
             self.top_static = Some((top.static_version, mk("static top lines", d)));
         }
+        if top.points_clear {
+            self.positions.clear();
+        }
+        for k in &top.points_drop {
+            self.positions.remove(k);
+        }
+        for part in top.points.iter() {
+            take_part(&mut self.positions, part);
+        }
         if let Some(d) = top.tris_data.as_ref().filter(|d| !d.is_empty()) {
-            self.top_tris = Some(mk("top triangles", d));
+            self.top_tris = Some((mk("top triangles", d), (d.len() / 7) as u32));
+            self.tris_want = None;
+            self.tris_made = None;
         }
         if let Some(d) = top.ground_data.as_ref().filter(|d| !d.is_empty()) {
-            self.ground_tris = Some(mk("ground triangles", d));
+            self.ground_tris = Some((mk("ground triangles", d), (d.len() / 7) as u32));
+            self.ground_want = None;
+            self.ground_made = None;
+        }
+        if let Some(k) = &top.tris_keyed {
+            if self.tris_made.as_ref() != Some(k) {
+                self.tris_want = Some((top.tris_count, k.clone()));
+            }
+        }
+        if let Some(k) = &top.ground_keyed {
+            if self.ground_made.as_ref() != Some(k) {
+                self.ground_want = Some((top.ground_count, k.clone()));
+            }
+        }
+        // Made once all their points are in; until then the last ones stay drawn.
+        for (want, made, slot, label) in [(&mut self.tris_want, &mut self.tris_made, &mut self.top_tris, "top triangles"), (&mut self.ground_want, &mut self.ground_made, &mut self.ground_tris, "ground triangles")] {
+            let Some((count, k)) = want.as_ref() else { continue };
+            if let Some(v) = self.positions.get(&k.key).and_then(|(total, xyz)| build_keyed(*count, *total, xyz, &k.runs)) {
+                *slot = (!v.is_empty()).then(|| (mk(label, &v), *count));
+                *made = want.take().map(|(_, k)| k);
+            }
+        }
+        if top.under && !top.under_keep {
+            self.under_kept.clear();
+            self.under_kept.extend_from_slice(&top.under_lines);
+        } else if let Some((n, runs)) = top.under_runs.as_ref().filter(|_| top.under) {
+            recolour(&mut self.under_kept, *n, runs);
         }
     }
 
@@ -628,11 +671,11 @@ impl Figures {
     /// (`drawObjectivesOnGround`).
     pub fn draw_ground(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, group: &wgpu::BindGroup) {
         let Some(top) = &p.top else { return };
-        if let (true, Some(b)) = (top.ground_count > 0, &self.ground_tris) {
+        if let (true, Some((b, n))) = (top.ground_count > 0, &self.ground_tris) {
             pass.set_pipeline(&self.tri_see);
             pass.set_bind_group(0, group, &[]);
             pass.set_vertex_buffer(0, b.slice(..));
-            pass.draw(0..top.ground_count, 0..1);
+            pass.draw(0..*n, 0..1);
         }
     }
 
@@ -640,11 +683,11 @@ impl Figures {
     /// the ground marks (`draw_ground`), the edges that show through the ground, without depth.
     pub fn draw_under_tris(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, group: &wgpu::BindGroup) {
         let Some(top) = p.top.as_ref().filter(|t| t.under) else { return };
-        if let (true, Some(b)) = (top.tris_count > 0, &self.top_tris) {
+        if let (true, Some((b, n))) = (top.tris_count > 0, &self.top_tris) {
             pass.set_pipeline(&self.under_tri);
             pass.set_bind_group(0, group, &[]);
             pass.set_vertex_buffer(0, b.slice(..));
-            pass.draw(0..top.tris_count, 0..1);
+            pass.draw(0..*n, 0..1);
         }
     }
 
@@ -667,11 +710,11 @@ impl Figures {
     /// unless they went under the units.
     pub fn draw_top_tris(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, group: &wgpu::BindGroup) {
         let Some(top) = &p.top else { return };
-        if let (true, false, Some(b)) = (top.tris_count > 0, top.under, &self.top_tris) {
+        if let (true, false, Some((b, n))) = (top.tris_count > 0, top.under, &self.top_tris) {
             pass.set_pipeline(&self.top_tri);
             pass.set_bind_group(0, group, &[]);
             pass.set_vertex_buffer(0, b.slice(..));
-            pass.draw(0..top.tris_count, 0..1);
+            pass.draw(0..*n, 0..1);
         }
     }
 
@@ -687,5 +730,91 @@ impl Figures {
                 pass.draw(0..top.static_count, 0..1);
             }
         }
+    }
+}
+
+/// A slice of a kept point set into `positions`, in order: a slice already taken, or one past a gap, is left.
+fn take_part(positions: &mut HashMap<u64, (u32, Vec<f32>)>, part: &PointPart) {
+    let e = positions.entry(part.key).or_insert_with(|| (part.total, Vec::new()));
+    if e.0 != part.total || part.first == 0 {
+        // A set starting again (sent anew after the page forgot it) begins at its first vertex.
+        *e = (part.total, Vec::with_capacity(part.total as usize * 3));
+    }
+    if e.1.len() == part.first as usize * 3 && e.1.len() + part.xyz.len() <= part.total as usize * 3 {
+        e.1.extend_from_slice(&part.xyz);
+    }
+}
+
+/// A keyed array, seven floats a vertex: its points in its colour runs; none while points are missing
+/// or when the runs do not cover them.
+fn build_keyed(count: u32, total: u32, xyz: &[f32], runs: &[f32]) -> Option<Vec<f32>> {
+    if total != count || xyz.len() != count as usize * 3 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(count as usize * 7);
+    let mut v = 0usize;
+    for r in runs.chunks_exact(5) {
+        let n = r[0] as usize;
+        if v + n > count as usize {
+            return None;
+        }
+        for i in v..v + n {
+            out.extend_from_slice(&xyz[i * 3..i * 3 + 3]);
+            out.extend_from_slice(&r[1..5]);
+        }
+        v += n;
+    }
+    (v == count as usize).then_some(out)
+}
+
+/// Kept lines, seven floats a vertex, in new colour runs; left as they are when the runs do not fit them.
+fn recolour(lines: &mut [f32], n: u32, runs: &[f32]) {
+    if lines.len() != n as usize * 7 || runs.chunks_exact(5).map(|r| r[0] as usize).sum::<usize>() != n as usize {
+        return;
+    }
+    let mut v = 0usize;
+    for r in runs.chunks_exact(5) {
+        for i in v..v + r[0] as usize {
+            lines[i * 7 + 3..i * 7 + 7].copy_from_slice(&r[1..5]);
+        }
+        v += r[0] as usize;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kept_points_arrive_in_slices_and_take_their_colours() {
+        let mut pos = HashMap::new();
+        let part = |first: u32, xyz: &[f32]| PointPart { key: 7, total: 3, first, xyz: xyz.to_vec() };
+        take_part(&mut pos, &part(0, &[1.0, 2.0, 3.0]));
+        // A slice past a gap is left; the next in order is taken, and taken twice counts once.
+        take_part(&mut pos, &part(2, &[7.0, 8.0, 9.0]));
+        assert_eq!(pos[&7].1.len(), 3);
+        take_part(&mut pos, &part(1, &[4.0, 5.0, 6.0]));
+        take_part(&mut pos, &part(1, &[4.0, 5.0, 6.0]));
+        let runs = [1.0, 0.1, 0.2, 0.3, 1.0];
+        assert!(build_keyed(3, pos[&7].0, &pos[&7].1, &runs).is_none(), "points missing");
+        take_part(&mut pos, &part(2, &[7.0, 8.0, 9.0]));
+        assert!(build_keyed(3, pos[&7].0, &pos[&7].1, &runs).is_none(), "runs short of the points");
+        let runs = [1.0, 0.1, 0.2, 0.3, 1.0, 2.0, 0.5, 0.5, 0.5, 0.25];
+        let v = build_keyed(3, pos[&7].0, &pos[&7].1, &runs).unwrap();
+        assert_eq!(v, vec![1.0, 2.0, 3.0, 0.1, 0.2, 0.3, 1.0, 4.0, 5.0, 6.0, 0.5, 0.5, 0.5, 0.25, 7.0, 8.0, 9.0, 0.5, 0.5, 0.5, 0.25]);
+        // Sent anew from its first slice: the set starts over.
+        take_part(&mut pos, &part(0, &[1.0, 2.0, 3.0]));
+        assert_eq!(pos[&7].1.len(), 3);
+    }
+
+    #[test]
+    fn kept_lines_recoloured() {
+        let mut lines = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+        recolour(&mut lines, 2, &[2.0, 0.5, 0.0, 0.0, 0.8]);
+        assert_eq!(&lines[3..7], &[0.5, 0.0, 0.0, 0.8]);
+        assert_eq!(&lines[7..14], &[1.0, 1.0, 1.0, 0.5, 0.0, 0.0, 0.8]);
+        // Runs for another line count: left as they are.
+        recolour(&mut lines, 3, &[3.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(&lines[3..7], &[0.5, 0.0, 0.0, 0.8]);
     }
 }

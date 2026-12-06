@@ -71,6 +71,7 @@ import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
 import { nativeLabels, nativeLabelsWanted } from './labels/layer';
+import { INLINE_BYTES, KeptPoints, RUN_FLOATS, colourRuns, samePoints, splitArray } from './keptArrays';
 
 interface Tauri {
   invoke(cmd: string, args?: unknown, options?: unknown): Promise<unknown>;
@@ -172,6 +173,13 @@ function sameFloats(a: Float32Array, b: Float32Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false;
   return true;
+}
+
+/** A big kept array as the viewport holds it: the array last sent, its vertex count, its points' key when keyed. */
+interface KeptSlot {
+  data: Float32Array | null;
+  n: number;
+  key: { key: string; lo: number; hi: number; count: number } | null;
 }
 
 /** Figure mesh bytes sent in one frame at most, as `GpuFigures` writes them; less while playback starts. */
@@ -1324,17 +1332,18 @@ export class NativeRenderer implements Renderer {
   // ------------------------------------------------------------ marks over the picture
 
   /**
-   * What the viewport holds of the kept arrays (`topStatic` by version, `topTris`/`groundTris` by identity, the
-   * objectives' lines under the units by content: the engine makes them anew each frame, mostly the same).
+   * What the viewport holds of the kept arrays (`topStatic` by version, `topTris`/`groundTris` by identity, then by
+   * their points' key (`keptArrays.ts`), the objectives' lines under the units by content: the engine makes them
+   * anew each frame, mostly the same).
    */
-  private topSent: { version: number; tris: Float32Array | null; trisN: number; ground: Float32Array | null; groundN: number; under: Float32Array | null } = {
+  private topSent: { version: number; tris: KeptSlot; ground: KeptSlot; under: Float32Array | null } = {
     version: -1,
-    tris: null,
-    trisN: 0,
-    ground: null,
-    groundN: 0,
+    tris: { data: null, n: 0, key: null },
+    ground: { data: null, n: 0, key: null },
     under: null,
   };
+  /** The points of the big kept arrays the viewport keeps, by key. */
+  private readonly keptPoints = new KeptPoints();
 
   /** The `top` section, when anything in it is drawn; the kept arrays only when new to the viewport. */
   private writeTop(p: FrameParams, all: boolean): void {
@@ -1344,7 +1353,10 @@ export class NativeRenderer implements Renderer {
     const ground = p.groundTris && p.groundTriCount ? p.groundTriCount : 0;
     const under = p.objectivesUnder ?? null;
     if (!top && !st && !tris && !ground && !under) return;
-    if (all) this.topSent = { version: -1, tris: null, trisN: 0, ground: null, groundN: 0, under: null };
+    if (all) {
+      this.topSent = { version: -1, tris: { data: null, n: 0, key: null }, ground: { data: null, n: 0, key: null }, under: null };
+      this.keptPoints.reset();
+    }
     const s = this.topSent;
     const w = this.writer;
     const floats = (data: Float32Array, n: number) => w.reserveFloats(n * 7).set(data.subarray(0, n * 7));
@@ -1359,34 +1371,83 @@ export class NativeRenderer implements Renderer {
       floats(st.data, st.count);
       s.version = st.version;
     }
-    w.word(tris);
-    const trisNew = tris > 0 && (s.tris !== p.topTris || s.trisN !== tris);
-    w.word(trisNew ? 1 : 0);
-    if (trisNew) {
-      floats(p.topTris!, tris);
-      s.tris = p.topTris!;
-      s.trisN = tris;
+    // The big arrays: what each is now (inline, or its points' key and colours), then the points still on their way.
+    const triRef = this.keptRef(s.tris, p.topTris ?? null, tris, s.ground);
+    const groundRef = this.keptRef(s.ground, p.groundTris ?? null, ground, s.tris);
+    const cache = this.keptPoints.take();
+    w.word(cache.clear ? 1 : 0);
+    w.word(cache.drops.length);
+    for (const [lo, hi] of cache.drops) {
+      w.word(lo);
+      w.word(hi);
     }
-    w.word(ground);
-    const groundNew = ground > 0 && (s.ground !== p.groundTris || s.groundN !== ground);
-    w.word(groundNew ? 1 : 0);
-    if (groundNew) {
-      floats(p.groundTris!, ground);
-      s.ground = p.groundTris!;
-      s.groundN = ground;
+    w.word(cache.parts.length);
+    for (const part of cache.parts) {
+      const n = part.xyz.length / 3;
+      w.word(part.lo);
+      w.word(part.hi);
+      w.word(part.total);
+      w.word(part.first);
+      w.word(n);
+      w.reserveFloats(n * 3).set(part.xyz);
+    }
+    for (const [ref, n, data] of [[triRef, tris, p.topTris], [groundRef, ground, p.groundTris]] as const) {
+      w.word(n);
+      w.word(ref === 'keep' ? 0 : ref === 'inline' ? 1 : 2);
+      if (ref === 'inline') floats(data!, n);
+      else if (ref !== 'keep') {
+        w.word(ref.lo);
+        w.word(ref.hi);
+        w.word(ref.runs.length / RUN_FLOATS);
+        w.reserveFloats(ref.runs.length).set(ref.runs);
+      }
     }
     const ul = under && under.lines && under.lineCount ? under.lineCount : 0;
-    // The same lines as the viewport holds: "as before" (2) instead of them again. A battle's objectives are
-    // tens of thousands of points; sent every frame they were megabytes a frame through the app's calls.
+    // The same lines as the viewport holds: "as before" (2) instead of them again; the same points in other colours
+    // (a zone's owner): their colours only (3). A battle's objectives are tens of thousands of points; sent every
+    // frame they were megabytes a frame through the app's calls.
     const lines = ul ? under!.lines!.subarray(0, ul * 7) : null;
     const same = !!lines && !!s.under && sameFloats(s.under, lines);
-    w.word(under ? (same ? 2 : 1) : 0);
+    const recolour = !!lines && !same && !!s.under && s.under.length === lines.length && samePoints(s.under, lines, ul);
+    w.word(under ? (same ? 2 : recolour ? 3 : 1) : 0);
     w.word(same ? 0 : ul);
-    if (ul && !same) {
+    if (recolour) {
+      const runs = colourRuns(lines!, ul);
+      w.word(runs.length / RUN_FLOATS);
+      w.reserveFloats(runs.length).set(runs);
+      s.under = lines!.slice();
+    } else if (ul && !same) {
       floats(under!.lines!, ul);
       s.under = lines!.slice();
     } else if (!ul) s.under = null;
     w.close();
+  }
+
+  /**
+   * How a big kept array goes this frame: as the viewport holds it (`keep`), whole (`inline`, small ones), or as its
+   * points' key and colour runs, the points queued once (`keptArrays.ts`).
+   */
+  private keptRef(slot: KeptSlot, data: Float32Array | null, n: number, other: KeptSlot): 'keep' | 'inline' | { lo: number; hi: number; runs: Float32Array } {
+    if (!n || !data) return 'keep';
+    if (slot.data === data && slot.n === n) return 'keep';
+    const prev = slot.data;
+    const prevKey = slot.key;
+    slot.data = data;
+    slot.n = n;
+    slot.key = null;
+    if (n * 7 * 4 <= INLINE_BYTES) return 'inline';
+    // The same points as before in other colours (a zone's owner, the side colours of another battle): the colours only.
+    if (prev && prevKey && prevKey.count === n && samePoints(prev, data, n)) {
+      slot.key = prevKey;
+      return { lo: prevKey.lo, hi: prevKey.hi, runs: colourRuns(data, n) };
+    }
+    const split = splitArray(data, n);
+    if (!split) return 'inline';
+    slot.key = { key: split.key, lo: split.lo, hi: split.hi, count: n };
+    const inUse = new Set<string>([split.key]);
+    if (other.key) inUse.add(other.key.key);
+    this.keptPoints.want(split, inUse);
+    return { lo: split.lo, hi: split.hi, runs: split.runs };
   }
 
   /** The kept overlay arrays the viewport holds, by identity. */
