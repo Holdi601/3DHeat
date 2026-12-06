@@ -655,7 +655,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
       }>;
     }>;
     materials?: Array<{
-      pbrMetallicRoughness?: { baseColorTexture?: { index: number; texCoord?: number } };
+      pbrMetallicRoughness?: { baseColorTexture?: { index: number; texCoord?: number }; baseColorFactor?: number[] };
       alphaMode?: string;
       alphaCutoff?: number;
     }>;
@@ -762,6 +762,24 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
 
   /**
+   * A primitive with no COLOR_0 takes its material's baseColorFactor as its
+   * vertex colour, so a level whose materials carry only a colour (a track's
+   * road, kerbs and grass) shows them under Colours instead of all grey. The
+   * factor is used as stored, in the same space extractors write COLOR_0 in;
+   * white (glTF's default) adds nothing. Where the part is textured the
+   * texture is drawn and this colour stays its fallback, as COLOR_0 is.
+   */
+  const factorColours = (prim: { material?: number }, vertices: number): Float32Array | null => {
+    const f = gltf.materials?.[prim.material ?? -1]?.pbrMetallicRoughness?.baseColorFactor;
+    if (!Array.isArray(f) || f.length < 3 || vertices <= 0) return null;
+    const rgb = [f[0], f[1], f[2]].map((c) => (typeof c === 'number' && Number.isFinite(c) ? Math.min(1, Math.max(0, c)) : 1));
+    if (rgb.every((c) => c === 1)) return null;
+    const out = new Float32Array(vertices * 3);
+    for (let i = 0; i < vertices; i++) out.set(rgb, i * 3);
+    return out;
+  };
+
+  /**
    * The image a primitive's base colour comes from, and the UVs that address it.
    *
    * Only the base-colour texture. Coordinates stored as normalised shorts or
@@ -803,7 +821,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
         // Only the colour channels are wanted; alpha on a level surface would
         // mean "see through the ground", which is not what a capture is saying.
         const colRaw = readAccessor(prim.attributes.COLOR_0);
-        const col = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : null;
+        const col = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : factorColours(prim, pos.length / 3);
         const tex = textureOf(prim);
         builder.addTriangleSoup(
           pos,
@@ -841,7 +859,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
           idxRaw ? new Uint32Array(idxRaw) : null,
           null,
           'mesh',
-          colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : null,
+          colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : factorColours(prim, pos.length / 3),
           tex.uvs,
           tex.image,
         );

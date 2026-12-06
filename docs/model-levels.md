@@ -25,7 +25,7 @@ A 3D level is a model of the place - hills, streets, buildings - that your data 
 
 | Format | What is read | Limits |
 |---|---|---|
-| `.glb` | Every mesh primitive with `mode` 4 (triangles) or no mode, with each node's world transform applied; `POSITION`; `COLOR_0` (vec3 or vec4) as vertex colour; the material's `baseColorTexture` and its `TEXCOORD_n` as a texture; node and mesh names as part names. | Lines and points are skipped. |
+| `.glb` | Every mesh primitive with `mode` 4 (triangles) or no mode, with each node's world transform applied; `POSITION`; `COLOR_0` (vec3 or vec4) as vertex colour, or the material's `baseColorFactor` where a primitive has no `COLOR_0`; the material's `baseColorTexture` and its `TEXCOORD_n` as a texture (drawn as it is: a textured part's vertex colour is only its fallback under Colours, never multiplied in); node and mesh names as part names. | Lines and points are skipped. |
 | `.gltf` | The same. | Only with embedded buffers: a glTF that references an external `.bin` is refused with *Export as a single .glb so the geometry is embedded.* |
 | `.obj` | Faces, with `o` and `g` blocks as parts. | Geometry only (no materials). |
 | `.stl` | Binary and ASCII (`solid …`). | One part. |

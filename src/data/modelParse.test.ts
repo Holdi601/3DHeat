@@ -441,7 +441,7 @@ describe('simplifyMesh', () => {
  * images encoded and never decodes them, which is the point: the atlas is built
  * in the worker, where a canvas exists.
  */
-function glbTexturedAndPlain(plainFirst = false, mask: Record<string, unknown> = {}): ArrayBuffer {
+function glbTexturedAndPlain(plainFirst = false, mask: Record<string, unknown> = {}, plainFactor = [0.5, 0.5, 0.5, 1]): ArrayBuffer {
   const quad = [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1];
   const positionsA = new Float32Array(quad);
   const positionsB = new Float32Array(quad.map((v, i) => (i % 3 === 0 ? v + 5 : v)));
@@ -474,7 +474,7 @@ function glbTexturedAndPlain(plainFirst = false, mask: Record<string, unknown> =
     ],
     materials: [
       { pbrMetallicRoughness: { baseColorTexture: { index: 0 } }, ...mask },
-      { pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 1] } },
+      { pbrMetallicRoughness: { baseColorFactor: plainFactor } },
     ],
     textures: [{ source: 0, sampler: 0 }],
     samplers: [{}],
@@ -518,6 +518,20 @@ describe('glTF textures', () => {
     expect(parseGlb(glbTexturedAndPlain(false, { alphaMode: 'MASK' })).images![0].cutoff).toBe(0.5);
     // BLEND is translucency, not a cut-out; it is still drawn opaque.
     expect(parseGlb(glbTexturedAndPlain(false, { alphaMode: 'BLEND' })).images![0].cutoff).toBeUndefined();
+  });
+
+  it("colours a part with no COLOR_0 by its material's baseColorFactor", () => {
+    const m = parseGlb(glbTexturedAndPlain(false, {}, [0.72, 0.2, 0.1, 1]));
+    const imageOf = Array.from(m.imageOf!);
+    const plain = imageOf.findIndex((i) => i === -1);
+    const textured = imageOf.findIndex((i) => i === 0);
+    expect(Array.from(m.colours!.slice(plain * 3, plain * 3 + 3))).toEqual([0.72, 0.2, 0.1].map(Math.fround));
+    // The part's own COLOR_0 wins over any factor.
+    expect(Array.from(m.colours!.slice(textured * 3, textured * 3 + 3))).toEqual([0.9, 0.2, 0.1].map(Math.fround));
+    // White, glTF's default, is no colour: such a part stays the file's grey.
+    const white = parseGlb(glbTexturedAndPlain(false, {}, [1, 1, 1, 1]));
+    const w = Array.from(white.imageOf!).findIndex((i) => i === -1);
+    expect(Array.from(white.colours!.slice(w * 3, w * 3 + 3))).toEqual([0.5, 0.5, 0.5]);
   });
 
   it('keeps the UVs, which image each vertex uses, and the image itself', () => {
