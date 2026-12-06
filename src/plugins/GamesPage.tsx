@@ -115,10 +115,54 @@ function icon(p: Plugin, route: { base: string } | null): string {
 }
 
 type ContentCap = 'catalogue' | 'models';
-const CONTENT_WORDS: Record<ContentCap, { get: string; update: string; ready: string; getting: string }> = {
+type Words = { get: string; update: string; ready: string; getting: string };
+const CONTENT_WORDS: Record<ContentCap, Words> = {
   catalogue: { get: 'games.getCatalogue', update: 'games.updateCatalogue', ready: 'games.catalogueReady', getting: 'games.gettingCatalogue' },
   models: { get: 'games.getModels', update: 'games.updateModels', ready: 'games.modelsReady', getting: 'games.gettingModels' },
 };
+
+/** A catalogue that is not vehicles and weapons: cars and tracks, or characters and items. */
+type CatalogueKind = 'racing' | 'characters';
+const CATALOGUE_KIND: Record<string, CatalogueKind> = {
+  acc: 'racing',
+  acevo: 'racing',
+  acrally: 'racing',
+  assettocorsa: 'racing',
+  beamng: 'racing',
+  forza: 'racing',
+  dota2: 'characters',
+  riot: 'characters',
+};
+const CATALOGUE_WORDS: Record<CatalogueKind, Words & { cap: string }> = {
+  racing: {
+    cap: 'games.cap.catalogueRacing',
+    get: 'games.getCatalogueRacing',
+    update: 'games.updateCatalogueRacing',
+    ready: 'games.catalogueReadyRacing',
+    getting: 'games.gettingCatalogueRacing',
+  },
+  characters: {
+    cap: 'games.cap.catalogueCharacters',
+    get: 'games.getCatalogueCharacters',
+    update: 'games.updateCatalogueCharacters',
+    ready: 'games.catalogueReadyCharacters',
+    getting: 'games.gettingCatalogueCharacters',
+  },
+};
+
+/** The words for `cap`, fitted to the game: "Get the car and track list" for a racing game. */
+function contentWords(p: Plugin, cap: ContentCap): Words {
+  const kind = cap === 'catalogue' ? CATALOGUE_KIND[p.id] : undefined;
+  return kind ? CATALOGUE_WORDS[kind] : CONTENT_WORDS[cap];
+}
+
+/** The tag for a capability on the game's card. */
+function capWord(p: Plugin, c: string): string {
+  const kind = CATALOGUE_KIND[p.id];
+  if (c === 'catalogue' && kind) return t(CATALOGUE_WORDS[kind].cap);
+  if (c === 'replays' && p.replays?.live) return t('games.cap.replaysLive');
+  return t(`games.cap.${c}`);
+}
 
 /** "Get the vehicle and weapon list" / "Get the 3D models": the program's content entries of that kind. */
 function ContentButton({
@@ -139,7 +183,7 @@ function ContentButton({
   const c = p[cap];
   const what = contentAction(c);
   if (!c || what === 'none' || (what === 'ready') !== (place === 'line')) return null;
-  const words = CONTENT_WORDS[cap];
+  const words = contentWords(p, cap);
   const get = async () => {
     setGetting(cap);
     try {
@@ -227,7 +271,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
       <p className="games-what">{p.what}</p>
       <ul className="games-caps" aria-label={t('games.capsLabel')}>
         {p.caps.map((c) => (
-          <li key={c}>{t(`games.cap.${c}${c === 'replays' && p.replays?.live ? 'Live' : ''}`)}</li>
+          <li key={c}>{capWord(p, c)}</li>
         ))}
       </ul>
       {progress != null && (
@@ -238,7 +282,7 @@ function Card({ p, state }: { p: Plugin; state: PluginsState }) {
       {status === 'busy' && (
         <div className="hint">{progress != null ? t('games.downloading', { pct: Math.round(progress * 100) }) : t('games.installing')}</div>
       )}
-      {status === 'extracting' && getting && <div className="hint">{t(CONTENT_WORDS[getting].getting)}</div>}
+      {status === 'extracting' && getting && <div className="hint">{t(contentWords(p, getting).getting)}</div>}
       {status === 'extracting' && !getting && (
         <div className="hint">
           {p.maps?.extract?.total
