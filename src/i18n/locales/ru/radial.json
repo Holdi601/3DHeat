@@ -1,0 +1,17 @@
+{
+  "radial.title": "Быстрые действия",
+  "radial.hint.mouse": "Наведи на действие и отпусти",
+  "radial.hint.key": "Стрелки или 1–8 выбирают, Enter выполняет, Esc закрывает",
+  "radial.hint.pad": "Наклони стик к действию, отпусти X",
+  "radial.item.resetView": "Сбросить вид",
+  "radial.item.toStart": "В начало",
+  "radial.item.noteHere": "Заметка здесь",
+  "radial.item.cullToggle": "Дальняя отсечка",
+  "radial.item.goTo": "Перейти к точке",
+  "radial.item.nextEvent": "Следующее событие",
+  "radial.item.prevEvent": "Предыдущее событие",
+  "radial.item.map": "2D-карта",
+  "radial.item.followView": "Следующая камера",
+  "radial.item.hud": "Индикатор на стекле (HUD)",
+  "radial.item.frameAll": "Показать всё"
+}

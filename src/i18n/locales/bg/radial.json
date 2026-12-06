@@ -1,0 +1,17 @@
+{
+  "radial.title": "Бързи действия",
+  "radial.hint.mouse": "Посочи действие и пусни",
+  "radial.hint.key": "Стрелки или 1–8 избират, Enter изпълнява, Esc затваря",
+  "radial.hint.pad": "Наклони лост към действие, пусни X",
+  "radial.item.resetView": "Нулиране на изгледа",
+  "radial.item.toStart": "В началото",
+  "radial.item.noteHere": "Бележка тук",
+  "radial.item.cullToggle": "Далечно отрязване",
+  "radial.item.goTo": "Към точка",
+  "radial.item.nextEvent": "Следващо събитие",
+  "radial.item.prevEvent": "Предишно събитие",
+  "radial.item.map": "2D карта",
+  "radial.item.followView": "Следваща камера",
+  "radial.item.hud": "Дисплей пред очите (HUD)",
+  "radial.item.frameAll": "Обхвани всичко"
+}

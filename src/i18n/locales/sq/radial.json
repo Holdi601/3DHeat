@@ -1,0 +1,17 @@
+{
+  "radial.title": "Veprime të shpejta",
+  "radial.hint.mouse": "Drejtoje te një veprim dhe lësho",
+  "radial.hint.key": "Shigjetat ose 1–8 për të zgjedhur, Enter për ta bërë, Esc për ta mbyllur",
+  "radial.hint.pad": "Anoje levën drejt një veprimi, lësho X",
+  "radial.item.resetView": "Rivendos pamjen",
+  "radial.item.toStart": "Në fillim",
+  "radial.item.noteHere": "Shënim këtu",
+  "radial.item.cullToggle": "Prerje e largët",
+  "radial.item.goTo": "Shko te një pikë",
+  "radial.item.nextEvent": "Ngjarja tjetër",
+  "radial.item.prevEvent": "Ngjarja e mëparshme",
+  "radial.item.map": "Hartë 2D",
+  "radial.item.followView": "Kamera tjetër",
+  "radial.item.hud": "Ekran HUD",
+  "radial.item.frameAll": "Kornizo gjithçka"
+}

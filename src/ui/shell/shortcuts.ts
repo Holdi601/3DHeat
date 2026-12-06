@@ -18,8 +18,8 @@
  * (ui/viewKeys.ts).
  *
  * Actions: a handler may bind a shortcut's action (`bindActions`), so the
- * overview can run it from a click, and a quick menu (the radial wheel, later)
- * can offer the same actions by id.
+ * overview can run it from a click, and the quick wheel (`radial.ts`) can
+ * offer the same actions by id.
  */
 
 export type ShortcutScope =
@@ -129,6 +129,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('copyPose', 'look', [['Shift', 'C']], { places: ['heat', 'match', 'race', 'plan'] }),
   k('goTo', 'look', [['G']], { places: ['heat', 'match', 'race', 'plan'] }),
   k('tactical', 'look', [['T']], { places: ['heat', 'match', 'race', 'plan'] }),
+  k('radial', 'look', [['C'], ['Middle hold']], hold),
 
   // Time, on the heat and match views.
   k('play', 'view', [['K']]),
@@ -285,7 +286,7 @@ const NAMED: Record<string, string[]> = {
 };
 
 /** Mouse and touch: in the table, never a key code. */
-export const POINTER_CAPS = new Set(['Drag', 'Right drag', 'Middle drag', 'Wheel', 'Pinch', 'Double-click', 'Touch']);
+export const POINTER_CAPS = new Set(['Drag', 'Right drag', 'Middle drag', 'Middle hold', 'Wheel', 'Pinch', 'Double-click', 'Touch']);
 const MODIFIERS = new Set(['Ctrl', 'Shift', 'Alt']);
 
 /** The key codes a cap stands for; empty for a mouse action, `null` for a character matched by itself (`?`). */
@@ -398,14 +399,17 @@ export function shortcutAt(place: Place, ev: KeyLike): Shortcut | null {
 
 // ---------------------------------------------------------------- actions
 
-const actions = new Map<string, () => void>();
+/** A shortcut's action; `arg` picks one of several where the shortcut has a run of keys (a heat mode, a board tool), from 0. */
+export type ShortcutAction = (arg?: number) => void;
+
+const actions = new Map<string, ShortcutAction>();
 
 /**
  * The actions of some shortcuts, by id, for as long as their owner is there:
- * the overview runs them from a click, and a quick menu can offer them.
+ * the overview runs them from a click, and the quick wheel offers them.
  * Returns their removal.
  */
-export function bindActions(map: Record<string, () => void>): () => void {
+export function bindActions(map: Record<string, ShortcutAction>): () => void {
   for (const [id, fn] of Object.entries(map)) {
     if (!BY_ID.has(id)) throw new Error(`no shortcut "${id}"`);
     actions.set(id, fn);
@@ -420,10 +424,10 @@ export function hasAction(id: string): boolean {
   return actions.has(id);
 }
 
-/** Runs a shortcut's action; false when nothing is bound for it now. */
-export function runShortcut(id: string): boolean {
+/** Runs a shortcut's action (`arg`: which of its run); false when nothing is bound for it now. */
+export function runShortcut(id: string, arg?: number): boolean {
   const fn = actions.get(id);
   if (!fn) return false;
-  fn();
+  fn(arg);
   return true;
 }

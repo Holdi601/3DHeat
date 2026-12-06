@@ -1,0 +1,17 @@
+{
+  "radial.title": "快捷操作",
+  "radial.hint.mouse": "指向一個操作後放開",
+  "radial.hint.key": "方向鍵或 1–8 選擇，Enter 執行，Esc 關閉",
+  "radial.hint.pad": "把搖桿推向一個操作，放開 X",
+  "radial.item.resetView": "重設視圖",
+  "radial.item.toStart": "回到開頭",
+  "radial.item.noteHere": "在此加入備註",
+  "radial.item.cullToggle": "遠處裁切",
+  "radial.item.goTo": "前往某點",
+  "radial.item.nextEvent": "下一個事件",
+  "radial.item.prevEvent": "上一個事件",
+  "radial.item.map": "2D 地圖",
+  "radial.item.followView": "下一個鏡頭",
+  "radial.item.hud": "抬頭顯示器",
+  "radial.item.frameAll": "全部框入"
+}

@@ -12,7 +12,7 @@ import { BOARD_TOOLS, usePlanStore } from '../../state/planStore';
 import { t } from '../../i18n';
 import { TASKS, taskDef } from '../../tactics/tasks';
 import { confirmDialog } from '../shell/kit';
-import { digitOf, hit, hitIndex } from '../shell/shortcuts';
+import { digitOf, hit, hitIndex, type ShortcutAction } from '../shell/shortcuts';
 
 /** Asks (in the viewer's dialog) before removing the selection; true when it was removed. */
 export async function confirmRemoveSelection(): Promise<boolean> {
@@ -128,4 +128,28 @@ export function boardKeyDown(ev: KeyboardEvent): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * The board's actions by shortcut id, for a click in the keyboard overview
+ * and the quick wheel: the same as their keys. `tools` takes which tool
+ * (0 = Select, in the toolbar's order).
+ */
+export function boardActions(): Record<string, ShortcutAction> {
+  const board = usePlanStore.getState;
+  return {
+    undo: () => board().undo(),
+    redo: () => board().redo(),
+    selectAll: () => board().selectAll(),
+    boardPlay: () => board().play(!board().playing),
+    taskPicker: () => board().setTaskPicker(!board().taskPicker),
+    taskLegend: () => board().setTaskLegend(!board().taskLegend),
+    rotateLeft: () => board().rotateSelected(Math.PI / 12),
+    rotateRight: () => board().rotateSelected(-Math.PI / 12),
+    remove: () => void confirmRemoveSelection(),
+    tools: (arg) => {
+      const tool = BOARD_TOOLS[Math.max(0, Math.min(BOARD_TOOLS.length - 1, arg ?? 0))];
+      board().setTool(tool.id);
+    },
+  };
 }

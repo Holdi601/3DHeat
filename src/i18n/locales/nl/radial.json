@@ -1,0 +1,17 @@
+{
+  "radial.title": "Snelle acties",
+  "radial.hint.mouse": "Wijs een actie aan en laat los",
+  "radial.hint.key": "Pijlen of 1–8 om te kiezen, Enter om uit te voeren, Esc om te sluiten",
+  "radial.hint.pad": "Kantel een stick naar een actie, laat X los",
+  "radial.item.resetView": "Weergave herstellen",
+  "radial.item.toStart": "Naar het begin",
+  "radial.item.noteHere": "Notitie hier",
+  "radial.item.cullToggle": "Verre afsnijding",
+  "radial.item.goTo": "Naar een punt",
+  "radial.item.nextEvent": "Volgende gebeurtenis",
+  "radial.item.prevEvent": "Vorige gebeurtenis",
+  "radial.item.map": "2D-kaart",
+  "radial.item.followView": "Volgende camera",
+  "radial.item.hud": "Head-up display",
+  "radial.item.frameAll": "Alles in beeld"
+}

@@ -1,0 +1,17 @@
+{
+  "radial.title": "Brze radnje",
+  "radial.hint.mouse": "Pokaži na radnju i pusti",
+  "radial.hint.key": "Strelice ili 1–8 biraju, Enter izvršava, Esc zatvara",
+  "radial.hint.pad": "Nagni palicu prema radnji, pusti X",
+  "radial.item.resetView": "Vrati prikaz",
+  "radial.item.toStart": "Na početak",
+  "radial.item.noteHere": "Bilješka ovdje",
+  "radial.item.cullToggle": "Daljinsko rezanje",
+  "radial.item.goTo": "Idi na tačku",
+  "radial.item.nextEvent": "Sljedeći događaj",
+  "radial.item.prevEvent": "Prethodni događaj",
+  "radial.item.map": "2D mapa",
+  "radial.item.followView": "Sljedeća kamera",
+  "radial.item.hud": "Prikaz u vidnom polju (HUD)",
+  "radial.item.frameAll": "Uokviri sve"
+}

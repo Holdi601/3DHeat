@@ -1,0 +1,17 @@
+{
+  "radial.title": "Kiirtoimingud",
+  "radial.hint.mouse": "Osuta toimingule ja vabasta",
+  "radial.hint.key": "Nooled või 1–8 valivad, Enter teeb, Esc sulgeb",
+  "radial.hint.pad": "Kalluta kangi toimingu poole, vabasta X",
+  "radial.item.resetView": "Lähtesta vaade",
+  "radial.item.toStart": "Algusesse",
+  "radial.item.noteHere": "Märge siia",
+  "radial.item.cullToggle": "Kauglõikus",
+  "radial.item.goTo": "Mine punkti",
+  "radial.item.nextEvent": "Järgmine sündmus",
+  "radial.item.prevEvent": "Eelmine sündmus",
+  "radial.item.map": "2D-kaart",
+  "radial.item.followView": "Järgmine kaamera",
+  "radial.item.hud": "Pea-üleval-näidik",
+  "radial.item.frameAll": "Kõik kaadrisse"
+}

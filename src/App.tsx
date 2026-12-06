@@ -103,6 +103,7 @@ import { VehicleOverlay } from './ui/vehicle/VehicleOverlay';
 import { guardBrowserKeys } from './ui/browserKeys';
 import { Brand, More, TaskBar, TaskGroup, WorkspaceBar } from './ui/shell/Shell';
 import { CommandPalette } from './ui/shell/CommandPalette';
+import { RadialWheel } from './ui/shell/RadialWheel';
 import { ShortcutSheet } from './ui/shell/ShortcutSheet';
 import { GamesPage } from './plugins/GamesPage';
 import { WelcomeHost } from './plugins/Welcome';
@@ -666,6 +667,7 @@ export function App() {
         </div>
 
         <CommandPalette />
+        <RadialWheel engine={engine} />
         <ShortcutSheet />
         <GamesPage />
         <WelcomeHost />

@@ -1,0 +1,17 @@
+{
+  "radial.title": "Брзи дејства",
+  "radial.hint.mouse": "Покажи на дејство и пушти",
+  "radial.hint.key": "Стрелки или 1–8 избираат, Enter извршува, Esc затвора",
+  "radial.hint.pad": "Навали палка кон дејство, пушти X",
+  "radial.item.resetView": "Ресетирај приказ",
+  "radial.item.toStart": "На почеток",
+  "radial.item.noteHere": "Белешка тука",
+  "radial.item.cullToggle": "Далечно сечење",
+  "radial.item.goTo": "Оди до точка",
+  "radial.item.nextEvent": "Следен настан",
+  "radial.item.prevEvent": "Претходен настан",
+  "radial.item.map": "2Д карта",
+  "radial.item.followView": "Следна камера",
+  "radial.item.hud": "Приказ пред очи (HUD)",
+  "radial.item.frameAll": "Врамни сè"
+}

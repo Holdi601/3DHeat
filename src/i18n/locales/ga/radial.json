@@ -1,0 +1,17 @@
+{
+  "radial.title": "Gníomhartha tapa",
+  "radial.hint.mouse": "Dírigh ar ghníomh agus scaoil",
+  "radial.hint.key": "Saigheada nó 1–8 le roghnú, Enter lena dhéanamh, Esc le dúnadh",
+  "radial.hint.pad": "Claon maide i dtreo gnímh, scaoil X",
+  "radial.item.resetView": "Athshocraigh an t-amharc",
+  "radial.item.toStart": "Go dtí an tús",
+  "radial.item.noteHere": "Nóta anseo",
+  "radial.item.cullToggle": "Gearradh i bhfad",
+  "radial.item.goTo": "Téigh go pointe",
+  "radial.item.nextEvent": "An chéad imeacht eile",
+  "radial.item.prevEvent": "An t-imeacht roimhe",
+  "radial.item.map": "Léarscáil 2T",
+  "radial.item.followView": "An chéad cheamara eile",
+  "radial.item.hud": "Taispeáint chinn-in-airde",
+  "radial.item.frameAll": "Cuir gach rud i bhfráma"
+}

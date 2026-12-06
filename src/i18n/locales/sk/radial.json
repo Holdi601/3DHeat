@@ -1,0 +1,17 @@
+{
+  "radial.title": "Rýchle akcie",
+  "radial.hint.mouse": "Ukáž na akciu a pusti",
+  "radial.hint.key": "Šípky alebo 1–8 vyberajú, Enter vykoná, Esc zatvorí",
+  "radial.hint.pad": "Nakloň páčku k akcii, pusti X",
+  "radial.item.resetView": "Obnoviť pohľad",
+  "radial.item.toStart": "Na začiatok",
+  "radial.item.noteHere": "Poznámka sem",
+  "radial.item.cullToggle": "Vzdialené orezanie",
+  "radial.item.goTo": "Ísť na bod",
+  "radial.item.nextEvent": "Ďalšia udalosť",
+  "radial.item.prevEvent": "Predchádzajúca udalosť",
+  "radial.item.map": "2D mapa",
+  "radial.item.followView": "Ďalšia kamera",
+  "radial.item.hud": "Priehľadový displej",
+  "radial.item.frameAll": "Zarámovať všetko"
+}

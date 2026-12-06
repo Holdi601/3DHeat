@@ -28,8 +28,9 @@ Any device the browser maps to the standard gamepad layout works. A flight stick
 | `LB` (held) | 15% speed |
 | `A` (held) | 3× sprint (combines with RB/LB) |
 | `Y` (press) | Frame the action (the dense part of the data, as `F` does) |
+| `X` (held) | The [quick wheel](keyboard-reference.md#quick-wheel): tilt either stick toward an action, let go of X to do it; `B` closes it. The sticks fly nothing while it is open |
 
-Button numbers follow the standard layout: A 0, Y 3, LB 4, RB 5, LT 6, RT 7; sticks on axes 0-1 (left) and 2-3 (right).
+Button numbers follow the standard layout: A 0, B 1, X 2, Y 3, LB 4, RB 5, LT 6, RT 7; sticks on axes 0-1 (left) and 2-3 (right).
 
 ## The Gamepad settings
 

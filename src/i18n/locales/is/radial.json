@@ -1,0 +1,17 @@
+{
+  "radial.title": "Flýtiaðgerðir",
+  "radial.hint.mouse": "Bentu á aðgerð og slepptu",
+  "radial.hint.key": "Örvar eða 1–8 til að velja, Enter til að gera, Esc til að loka",
+  "radial.hint.pad": "Hallaðu pinna að aðgerð, slepptu X",
+  "radial.item.resetView": "Endurstilla sýn",
+  "radial.item.toStart": "Á byrjunina",
+  "radial.item.noteHere": "Athugasemd hér",
+  "radial.item.cullToggle": "Fjarlæg afmörkun",
+  "radial.item.goTo": "Fara á punkt",
+  "radial.item.nextEvent": "Næsti atburður",
+  "radial.item.prevEvent": "Fyrri atburður",
+  "radial.item.map": "2D-kort",
+  "radial.item.followView": "Næsta myndavél",
+  "radial.item.hud": "Sjónlínuskjár",
+  "radial.item.frameAll": "Ramma allt inn"
+}

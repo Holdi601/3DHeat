@@ -1,0 +1,17 @@
+{
+  "radial.title": "Брзе радње",
+  "radial.hint.mouse": "Покажи на радњу и пусти",
+  "radial.hint.key": "Стрелице или 1–8 бирају, Enter извршава, Esc затвара",
+  "radial.hint.pad": "Нагни палицу према радњи, пусти X",
+  "radial.item.resetView": "Врати приказ",
+  "radial.item.toStart": "На почетак",
+  "radial.item.noteHere": "Белешка овде",
+  "radial.item.cullToggle": "Даљинско сечење",
+  "radial.item.goTo": "Иди на тачку",
+  "radial.item.nextEvent": "Следећи догађај",
+  "radial.item.prevEvent": "Претходни догађај",
+  "radial.item.map": "2Д мапа",
+  "radial.item.followView": "Следећа камера",
+  "radial.item.hud": "Приказ у видном пољу (HUD)",
+  "radial.item.frameAll": "Уоквири све"
+}

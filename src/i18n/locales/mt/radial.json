@@ -1,0 +1,17 @@
+{
+  "radial.title": "Azzjonijiet malajr",
+  "radial.hint.mouse": "Ipponta lejn azzjoni u erħi",
+  "radial.hint.key": "Vleġeġ jew 1–8 biex tagħżel, Enter biex tagħmilha, Esc biex tagħlaq",
+  "radial.hint.pad": "Inklina stikk lejn azzjoni, erħi X",
+  "radial.item.resetView": "Irrisettja l-wiri",
+  "radial.item.toStart": "Għall-bidu",
+  "radial.item.noteHere": "Nota hawn",
+  "radial.item.cullToggle": "Qtugħ fil-bogħod",
+  "radial.item.goTo": "Mur f'punt",
+  "radial.item.nextEvent": "L-avveniment li jmiss",
+  "radial.item.prevEvent": "L-avveniment ta' qabel",
+  "radial.item.map": "Mappa 2D",
+  "radial.item.followView": "Il-kamera li jmiss",
+  "radial.item.hud": "Wiri HUD",
+  "radial.item.frameAll": "Qiegħed kollox fil-qafas"
+}

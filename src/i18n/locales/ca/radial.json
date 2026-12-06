@@ -1,0 +1,17 @@
+{
+  "radial.title": "Accions ràpides",
+  "radial.hint.mouse": "Apunta a una acció i deixa anar",
+  "radial.hint.key": "Fletxes o 1–8 per triar, Retorn per fer-ho, Esc per tancar",
+  "radial.hint.pad": "Inclina un estic cap a una acció, deixa anar X",
+  "radial.item.resetView": "Restableix la vista",
+  "radial.item.toStart": "A l'inici",
+  "radial.item.noteHere": "Nota aquí",
+  "radial.item.cullToggle": "Tall llunyà",
+  "radial.item.goTo": "Ves a un punt",
+  "radial.item.nextEvent": "Esdeveniment següent",
+  "radial.item.prevEvent": "Esdeveniment anterior",
+  "radial.item.map": "Mapa 2D",
+  "radial.item.followView": "Càmera següent",
+  "radial.item.hud": "Visualitzador frontal (HUD)",
+  "radial.item.frameAll": "Enquadra-ho tot"
+}

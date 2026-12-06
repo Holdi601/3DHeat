@@ -1,0 +1,17 @@
+{
+  "radial.title": "Ātrās darbības",
+  "radial.hint.mouse": "Norādi uz darbību un atlaid",
+  "radial.hint.key": "Bultas vai 1–8 izvēlas, Enter izpilda, Esc aizver",
+  "radial.hint.pad": "Noliec sviru pret darbību, atlaid X",
+  "radial.item.resetView": "Atiestatīt skatu",
+  "radial.item.toStart": "Uz sākumu",
+  "radial.item.noteHere": "Piezīme šeit",
+  "radial.item.cullToggle": "Tālā nogriešana",
+  "radial.item.goTo": "Iet uz punktu",
+  "radial.item.nextEvent": "Nākamais notikums",
+  "radial.item.prevEvent": "Iepriekšējais notikums",
+  "radial.item.map": "2D karte",
+  "radial.item.followView": "Nākamā kamera",
+  "radial.item.hud": "Vējstikla displejs",
+  "radial.item.frameAll": "Ietvert visu"
+}

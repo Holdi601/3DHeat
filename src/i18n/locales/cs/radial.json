@@ -1,0 +1,17 @@
+{
+  "radial.title": "Rychlé akce",
+  "radial.hint.mouse": "Ukaž na akci a pusť",
+  "radial.hint.key": "Šipky nebo 1–8 vybírají, Enter provede, Esc zavře",
+  "radial.hint.pad": "Nakloň páčku k akci, pusť X",
+  "radial.item.resetView": "Obnovit pohled",
+  "radial.item.toStart": "Na začátek",
+  "radial.item.noteHere": "Poznámka sem",
+  "radial.item.cullToggle": "Vzdálené oříznutí",
+  "radial.item.goTo": "Jít na bod",
+  "radial.item.nextEvent": "Další událost",
+  "radial.item.prevEvent": "Předchozí událost",
+  "radial.item.map": "2D mapa",
+  "radial.item.followView": "Další kamera",
+  "radial.item.hud": "Průhledový displej",
+  "radial.item.frameAll": "Zarámovat vše"
+}

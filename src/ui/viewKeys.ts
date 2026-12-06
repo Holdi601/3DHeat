@@ -58,6 +58,11 @@ export function setViewElement(el: HTMLElement | null): void {
   view = el;
 }
 
+/** The view's canvas, when there is one. */
+export function viewElement(): HTMLElement | null {
+  return view;
+}
+
 /**
  * Whether the view has the keyboard: the canvas has the focus, or something
  * over it on the stage that takes no text (the quick bar's buttons, a card's).

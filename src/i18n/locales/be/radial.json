@@ -1,0 +1,17 @@
+{
+  "radial.title": "Хуткія дзеянні",
+  "radial.hint.mouse": "Навядзі на дзеянне і адпусці",
+  "radial.hint.key": "Стрэлкі або 1–8 выбіраюць, Enter выконвае, Esc закрывае",
+  "radial.hint.pad": "Нахілі стык да дзеяння, адпусці X",
+  "radial.item.resetView": "Скінуць выгляд",
+  "radial.item.toStart": "У пачатак",
+  "radial.item.noteHere": "Нататка тут",
+  "radial.item.cullToggle": "Далёкае адсячэнне",
+  "radial.item.goTo": "Перайсці да пункта",
+  "radial.item.nextEvent": "Наступная падзея",
+  "radial.item.prevEvent": "Папярэдняя падзея",
+  "radial.item.map": "2D-карта",
+  "radial.item.followView": "Наступная камера",
+  "radial.item.hud": "Індыкатар на шкле (HUD)",
+  "radial.item.frameAll": "Паказаць усё"
+}

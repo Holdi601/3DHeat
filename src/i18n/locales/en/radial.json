@@ -1,0 +1,17 @@
+{
+  "radial.title": "Quick actions",
+  "radial.hint.mouse": "Point at an action and let go",
+  "radial.hint.key": "Arrows or 1–8 to pick, Enter to do it, Esc to close",
+  "radial.hint.pad": "Tilt a stick at an action, let go of X",
+  "radial.item.resetView": "Reset view",
+  "radial.item.toStart": "To the start",
+  "radial.item.noteHere": "Note here",
+  "radial.item.cullToggle": "Far cut-off",
+  "radial.item.goTo": "Go to a point",
+  "radial.item.nextEvent": "Next event",
+  "radial.item.prevEvent": "Previous event",
+  "radial.item.map": "2D map",
+  "radial.item.followView": "Next camera",
+  "radial.item.hud": "Head-up display",
+  "radial.item.frameAll": "Frame everything"
+}

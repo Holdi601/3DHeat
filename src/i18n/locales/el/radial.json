@@ -1,0 +1,17 @@
+{
+  "radial.title": "Γρήγορες ενέργειες",
+  "radial.hint.mouse": "Δείξε μια ενέργεια και άφησε",
+  "radial.hint.key": "Βέλη ή 1–8 για επιλογή, Enter για εκτέλεση, Esc για κλείσιμο",
+  "radial.hint.pad": "Γείρε έναν μοχλό προς μια ενέργεια, άφησε το X",
+  "radial.item.resetView": "Επαναφορά προβολής",
+  "radial.item.toStart": "Στην αρχή",
+  "radial.item.noteHere": "Σημείωση εδώ",
+  "radial.item.cullToggle": "Μακρινή αποκοπή",
+  "radial.item.goTo": "Μετάβαση σε σημείο",
+  "radial.item.nextEvent": "Επόμενο συμβάν",
+  "radial.item.prevEvent": "Προηγούμενο συμβάν",
+  "radial.item.map": "Χάρτης 2D",
+  "radial.item.followView": "Επόμενη κάμερα",
+  "radial.item.hud": "Οθόνη HUD",
+  "radial.item.frameAll": "Πλαισίωση όλων"
+}

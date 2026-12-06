@@ -89,6 +89,16 @@ On every 3D tab, from [`viewShortcuts.ts`](https://github.com/Holdi601/3DHeat/bl
 | `Shift+C` | Copy the camera's position, yaw and pitch ([camera readout](camera.md#camera-readout)) |
 | `G` | Go to a typed point: opens the box under the camera readout |
 | `T` | Tactical display look on or off ([Match replay](match-replay.md#display-style)) |
+| `C` held, or middle mouse button held still | The quick wheel (below) |
+
+## Quick wheel
+
+Hold the **middle mouse button** on the view without moving it (about a quarter of a second) and a ring of up to eight actions opens around the pointer: move onto one and let go to do it; let go in the middle to do nothing. A middle press that moves first stays a drag (the map view's pan), and a short middle click does nothing.
+
+- **`C` held**: the same, with the ring around the pointer (or the middle of the view); let go of `C` over an action. **`C` tapped**: the ring stays open; the arrow keys or `Tab` move round it, `1` … `8` or `Enter` do an action, `Esc` closes, a click picks one.
+- **Gamepad**: hold **X**, tilt either stick toward an action, let go of X; **B** closes. The sticks do not fly the camera while the ring is open.
+
+The ring shows the actions of the open tab - play, framing, top view, heat modes and displays on the Heatmap tab; events, bookmarks and the 2D map on the Match tab; the board's tools, undo and redo on the Tactics tab - the ones you use most first. Every action you do from the ring or by its key counts, on this computer only; until there are counts the usual ones are shown. It runs the same action as the key, from the one shortcut table ([`radial.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/radial.ts)).
 
 ## Time and view
 

@@ -1,0 +1,17 @@
+{
+  "radial.title": "Schnellaktionen",
+  "radial.hint.mouse": "Auf eine Aktion zeigen und loslassen",
+  "radial.hint.key": "Pfeile oder 1–8 wählen, Enter führt aus, Esc schließt",
+  "radial.hint.pad": "Stick zu einer Aktion neigen, X loslassen",
+  "radial.item.resetView": "Ansicht zurücksetzen",
+  "radial.item.toStart": "Zum Anfang",
+  "radial.item.noteHere": "Notiz hier",
+  "radial.item.cullToggle": "Fernbegrenzung",
+  "radial.item.goTo": "Zu einem Punkt",
+  "radial.item.nextEvent": "Nächstes Ereignis",
+  "radial.item.prevEvent": "Voriges Ereignis",
+  "radial.item.map": "2D-Karte",
+  "radial.item.followView": "Nächste Kamera",
+  "radial.item.hud": "Head-up-Display",
+  "radial.item.frameAll": "Alles einpassen"
+}

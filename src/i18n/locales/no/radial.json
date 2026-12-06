@@ -1,0 +1,17 @@
+{
+  "radial.title": "Hurtighandlinger",
+  "radial.hint.mouse": "Pek på en handling og slipp",
+  "radial.hint.key": "Piler eller 1–8 for å velge, Enter for å utføre, Esc for å lukke",
+  "radial.hint.pad": "Vipp en spak mot en handling, slipp X",
+  "radial.item.resetView": "Tilbakestill visning",
+  "radial.item.toStart": "Til starten",
+  "radial.item.noteHere": "Notat her",
+  "radial.item.cullToggle": "Fjern avskjæring",
+  "radial.item.goTo": "Gå til et punkt",
+  "radial.item.nextEvent": "Neste hendelse",
+  "radial.item.prevEvent": "Forrige hendelse",
+  "radial.item.map": "2D-kart",
+  "radial.item.followView": "Neste kamera",
+  "radial.item.hud": "Head-up-display",
+  "radial.item.frameAll": "Ramme inn alt"
+}

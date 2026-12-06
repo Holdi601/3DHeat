@@ -94,6 +94,7 @@ const CAP_WORDS: Record<string, string> = {
   Drag: 'shell.cap.drag',
   'Right drag': 'shell.cap.rightDrag',
   'Middle drag': 'shell.cap.middleDrag',
+  'Middle hold': 'shell.cap.middleHold',
   Wheel: 'shell.cap.wheel',
   Pinch: 'shell.cap.pinch',
   'Double-click': 'shell.cap.doubleClick',

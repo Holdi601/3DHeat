@@ -30,10 +30,10 @@ import { useInspectStore } from '../state/inspectStore';
 import { lengthText } from '../state/unitsStore';
 import { copyCameraPose } from './CameraReadout';
 import { clearLook } from './replay/pair';
-import { boardKeyDown } from './tactics/boardKeys';
+import { boardActions, boardKeyDown } from './tactics/boardKeys';
 import { toast } from './shell/kit';
 import { useShell } from './shell/shellStore';
-import { bindActions, digitOf, hitIndex, placesOf, shortcut, type Place } from './shell/shortcuts';
+import { bindActions, digitOf, hitIndex, placesOf, shortcut, type Place, type ShortcutAction } from './shell/shortcuts';
 import { typesCharacter, typing, viewHasKeys } from './viewKeys';
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines'];
@@ -388,8 +388,9 @@ export function installViewKeys(engine: Engine | null, hint: () => void): () => 
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onUp);
   window.addEventListener('blur', onBlur);
-  const clicks: Record<string, () => void> = {};
-  for (const [id, fn] of Object.entries(acts)) clicks[id] = () => fn(null, -1);
+  // The overview's clicks and the quick wheel run the same actions; the board's too (ui/tactics/boardKeys.ts).
+  const clicks: Record<string, ShortcutAction> = { ...boardActions() };
+  for (const [id, fn] of Object.entries(acts)) clicks[id] = (arg) => fn(null, arg ?? -1);
   const unbind = bindActions(clicks);
   return () => {
     window.removeEventListener('keydown', onKey);

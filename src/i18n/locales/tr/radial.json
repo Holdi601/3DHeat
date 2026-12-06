@@ -1,0 +1,17 @@
+{
+  "radial.title": "Hızlı işlemler",
+  "radial.hint.mouse": "Bir işleme yönel ve bırak",
+  "radial.hint.key": "Seçmek için oklar veya 1–8, yapmak için Enter, kapatmak için Esc",
+  "radial.hint.pad": "Bir çubuğu işleme doğru eğ, X'i bırak",
+  "radial.item.resetView": "Görünümü sıfırla",
+  "radial.item.toStart": "Başa",
+  "radial.item.noteHere": "Buraya not",
+  "radial.item.cullToggle": "Uzak kesme",
+  "radial.item.goTo": "Bir noktaya git",
+  "radial.item.nextEvent": "Sonraki olay",
+  "radial.item.prevEvent": "Önceki olay",
+  "radial.item.map": "2B harita",
+  "radial.item.followView": "Sonraki kamera",
+  "radial.item.hud": "Baş üstü gösterge (HUD)",
+  "radial.item.frameAll": "Hepsini çerçevele"
+}

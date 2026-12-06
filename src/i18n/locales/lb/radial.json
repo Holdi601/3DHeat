@@ -1,0 +1,17 @@
+{
+  "radial.title": "Séier Aktiounen",
+  "radial.hint.mouse": "Op eng Aktioun weisen a lassloossen",
+  "radial.hint.key": "Feiler oder 1–8 wielen, Enter mécht et, Esc mécht zou",
+  "radial.hint.pad": "E Stick op eng Aktioun kippen, X lassloossen",
+  "radial.item.resetView": "Usiicht zrécksetzen",
+  "radial.item.toStart": "Op den Ufank",
+  "radial.item.noteHere": "Notiz hei",
+  "radial.item.cullToggle": "Wäit Ofschnëtt",
+  "radial.item.goTo": "Op e Punkt goen",
+  "radial.item.nextEvent": "Nächst Evenement",
+  "radial.item.prevEvent": "Viregt Evenement",
+  "radial.item.map": "2D-Kaart",
+  "radial.item.followView": "Nächst Kamera",
+  "radial.item.hud": "Head-up-Display",
+  "radial.item.frameAll": "Alles araumen"
+}

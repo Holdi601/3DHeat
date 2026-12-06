@@ -1,0 +1,17 @@
+{
+  "radial.title": "Hitra dejanja",
+  "radial.hint.mouse": "Pokaži na dejanje in spusti",
+  "radial.hint.key": "Puščice ali 1–8 izberejo, Enter izvede, Esc zapre",
+  "radial.hint.pad": "Nagni palico proti dejanju, spusti X",
+  "radial.item.resetView": "Ponastavi pogled",
+  "radial.item.toStart": "Na začetek",
+  "radial.item.noteHere": "Opomba tukaj",
+  "radial.item.cullToggle": "Daljna odrezava",
+  "radial.item.goTo": "Pojdi na točko",
+  "radial.item.nextEvent": "Naslednji dogodek",
+  "radial.item.prevEvent": "Prejšnji dogodek",
+  "radial.item.map": "2D zemljevid",
+  "radial.item.followView": "Naslednja kamera",
+  "radial.item.hud": "Prikaz pred očmi (HUD)",
+  "radial.item.frameAll": "Uokviri vse"
+}

@@ -1,0 +1,17 @@
+{
+  "radial.title": "クイック操作",
+  "radial.hint.mouse": "操作を指して離す",
+  "radial.hint.key": "矢印か 1–8 で選び、Enter で実行、Esc で閉じる",
+  "radial.hint.pad": "スティックを操作の方へ倒し、X を離す",
+  "radial.item.resetView": "視点をリセット",
+  "radial.item.toStart": "最初へ",
+  "radial.item.noteHere": "ここにメモ",
+  "radial.item.cullToggle": "遠方カット",
+  "radial.item.goTo": "地点へ移動",
+  "radial.item.nextEvent": "次のイベント",
+  "radial.item.prevEvent": "前のイベント",
+  "radial.item.map": "2D マップ",
+  "radial.item.followView": "次のカメラ",
+  "radial.item.hud": "ヘッドアップ表示",
+  "radial.item.frameAll": "全体を収める"
+}

@@ -1,0 +1,17 @@
+{
+  "radial.title": "Szybkie akcje",
+  "radial.hint.mouse": "Wskaż akcję i puść",
+  "radial.hint.key": "Strzałki lub 1–8 wybierają, Enter wykonuje, Esc zamyka",
+  "radial.hint.pad": "Przechyl gałkę w stronę akcji, puść X",
+  "radial.item.resetView": "Resetuj widok",
+  "radial.item.toStart": "Na początek",
+  "radial.item.noteHere": "Notatka tutaj",
+  "radial.item.cullToggle": "Daleka granica",
+  "radial.item.goTo": "Idź do punktu",
+  "radial.item.nextEvent": "Następne zdarzenie",
+  "radial.item.prevEvent": "Poprzednie zdarzenie",
+  "radial.item.map": "Mapa 2D",
+  "radial.item.followView": "Następna kamera",
+  "radial.item.hud": "Wyświetlacz HUD",
+  "radial.item.frameAll": "Pokaż wszystko"
+}

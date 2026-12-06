@@ -1,0 +1,17 @@
+{
+  "radial.title": "빠른 작업",
+  "radial.hint.mouse": "작업을 가리키고 놓기",
+  "radial.hint.key": "화살표나 1–8로 고르고, Enter로 실행, Esc로 닫기",
+  "radial.hint.pad": "스틱을 작업 쪽으로 기울이고 X를 놓기",
+  "radial.item.resetView": "보기 초기화",
+  "radial.item.toStart": "처음으로",
+  "radial.item.noteHere": "여기에 메모",
+  "radial.item.cullToggle": "먼 거리 잘라내기",
+  "radial.item.goTo": "지점으로 이동",
+  "radial.item.nextEvent": "다음 이벤트",
+  "radial.item.prevEvent": "이전 이벤트",
+  "radial.item.map": "2D 지도",
+  "radial.item.followView": "다음 카메라",
+  "radial.item.hud": "헤드업 디스플레이",
+  "radial.item.frameAll": "모두 맞추기"
+}

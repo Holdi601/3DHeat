@@ -1,0 +1,17 @@
+{
+  "radial.title": "Snabbåtgärder",
+  "radial.hint.mouse": "Peka på en åtgärd och släpp",
+  "radial.hint.key": "Pilar eller 1–8 för att välja, Enter för att göra det, Esc för att stänga",
+  "radial.hint.pad": "Luta en spak mot en åtgärd, släpp X",
+  "radial.item.resetView": "Återställ vy",
+  "radial.item.toStart": "Till början",
+  "radial.item.noteHere": "Anteckning här",
+  "radial.item.cullToggle": "Fjärrgräns",
+  "radial.item.goTo": "Gå till en punkt",
+  "radial.item.nextEvent": "Nästa händelse",
+  "radial.item.prevEvent": "Föregående händelse",
+  "radial.item.map": "2D-karta",
+  "radial.item.followView": "Nästa kamera",
+  "radial.item.hud": "Head-up-display",
+  "radial.item.frameAll": "Rama in allt"
+}

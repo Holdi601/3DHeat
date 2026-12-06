@@ -1,0 +1,17 @@
+{
+  "radial.title": "Greitieji veiksmai",
+  "radial.hint.mouse": "Nukreipk į veiksmą ir atleisk",
+  "radial.hint.key": "Rodyklės arba 1–8 renkasi, Enter atlieka, Esc uždaro",
+  "radial.hint.pad": "Palenk svirtį į veiksmą, atleisk X",
+  "radial.item.resetView": "Atkurti vaizdą",
+  "radial.item.toStart": "Į pradžią",
+  "radial.item.noteHere": "Pastaba čia",
+  "radial.item.cullToggle": "Tolimasis nukirpimas",
+  "radial.item.goTo": "Eiti į tašką",
+  "radial.item.nextEvent": "Kitas įvykis",
+  "radial.item.prevEvent": "Ankstesnis įvykis",
+  "radial.item.map": "2D žemėlapis",
+  "radial.item.followView": "Kita kamera",
+  "radial.item.hud": "Priekinis ekranas (HUD)",
+  "radial.item.frameAll": "Įrėminti viską"
+}

@@ -1220,3 +1220,98 @@ button.icon-btn.on {
   pointer-events: none;
   animation: fade-in var(--motion-fast) var(--motion-ease) both;
 }
+
+/* The quick wheel (RadialWheel.tsx): a ring of actions round the pointer. */
+.radial {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  animation: fade-in var(--motion-base) var(--motion-ease);
+}
+
+.radial-ring {
+  position: absolute;
+  left: -192px;
+  top: -192px;
+  width: 384px;
+  height: 384px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(10, 16, 24, 0.82) 0 30%, rgba(10, 16, 24, 0.55) 31% 66%, rgba(10, 16, 24, 0) 67%);
+  box-shadow: inset 0 0 0 1px rgba(70, 200, 255, 0.08);
+}
+
+.radial-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 90px;
+  min-height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-3);
+  font-size: var(--fs-sm);
+  line-height: 1.15;
+  text-align: center;
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+.radial.sticky .radial-item {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.radial-item.on {
+  background: var(--accent-fill-strong);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow:
+    var(--shadow-3),
+    var(--accent-glow);
+}
+
+.radial-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.radial-num {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.radial-middle {
+  position: absolute;
+  left: -64px;
+  top: -40px;
+  width: 128px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.radial-middle span {
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.25;
+}

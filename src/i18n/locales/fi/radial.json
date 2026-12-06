@@ -1,0 +1,17 @@
+{
+  "radial.title": "Pikatoiminnot",
+  "radial.hint.mouse": "Osoita toimintoa ja päästä irti",
+  "radial.hint.key": "Nuolet tai 1–8 valitsevat, Enter tekee, Esc sulkee",
+  "radial.hint.pad": "Kallista sauvaa toimintoa kohti, päästä X irti",
+  "radial.item.resetView": "Palauta näkymä",
+  "radial.item.toStart": "Alkuun",
+  "radial.item.noteHere": "Muistiinpano tähän",
+  "radial.item.cullToggle": "Kaukorajaus",
+  "radial.item.goTo": "Siirry pisteeseen",
+  "radial.item.nextEvent": "Seuraava tapahtuma",
+  "radial.item.prevEvent": "Edellinen tapahtuma",
+  "radial.item.map": "2D-kartta",
+  "radial.item.followView": "Seuraava kamera",
+  "radial.item.hud": "Heijastusnäyttö",
+  "radial.item.frameAll": "Rajaa kaikki"
+}

@@ -316,6 +316,8 @@ export class FlyCamera {
   keyFilter: ((e: KeyboardEvent) => boolean) | null = null;
   /** Presses another tool takes (the board's box select); true leaves the camera still. */
   pressFilter: ((e: MouseEvent) => boolean) | null = null;
+  /** The pad's sticks pick on the quick wheel (ui/shell/RadialWheel.tsx): they fly nothing meanwhile. */
+  padPaused = false;
   /** What the wheel does in perspective (`WheelAction`); Shift does the other. */
   wheelAction: WheelAction = 'zoom';
   /**
@@ -930,7 +932,7 @@ export class FlyCamera {
     // at once and neither has to be "the" input device.
     const pad = this.pad.read(dt, this.gamepad);
     this.padState = pad;
-    if (pad.connected) {
+    if (pad.connected && !this.padPaused) {
       fwd += pad.forward;
       strafe += pad.strafe;
       rise += pad.rise;

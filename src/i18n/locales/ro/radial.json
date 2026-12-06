@@ -1,0 +1,17 @@
+{
+  "radial.title": "Acțiuni rapide",
+  "radial.hint.mouse": "Arată spre o acțiune și eliberează",
+  "radial.hint.key": "Săgeți sau 1–8 pentru a alege, Enter pentru a face, Esc pentru a închide",
+  "radial.hint.pad": "Înclină un stick spre o acțiune, eliberează X",
+  "radial.item.resetView": "Resetează vederea",
+  "radial.item.toStart": "La început",
+  "radial.item.noteHere": "Notă aici",
+  "radial.item.cullToggle": "Tăiere la distanță",
+  "radial.item.goTo": "Mergi la un punct",
+  "radial.item.nextEvent": "Evenimentul următor",
+  "radial.item.prevEvent": "Evenimentul anterior",
+  "radial.item.map": "Hartă 2D",
+  "radial.item.followView": "Camera următoare",
+  "radial.item.hud": "Afișaj HUD",
+  "radial.item.frameAll": "Încadrează tot"
+}

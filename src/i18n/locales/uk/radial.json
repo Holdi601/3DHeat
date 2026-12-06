@@ -1,0 +1,17 @@
+{
+  "radial.title": "Швидкі дії",
+  "radial.hint.mouse": "Наведи на дію і відпусти",
+  "radial.hint.key": "Стрілки або 1–8 вибирають, Enter виконує, Esc закриває",
+  "radial.hint.pad": "Нахили стік до дії, відпусти X",
+  "radial.item.resetView": "Скинути вигляд",
+  "radial.item.toStart": "На початок",
+  "radial.item.noteHere": "Нотатка тут",
+  "radial.item.cullToggle": "Дальнє відсікання",
+  "radial.item.goTo": "Перейти до точки",
+  "radial.item.nextEvent": "Наступна подія",
+  "radial.item.prevEvent": "Попередня подія",
+  "radial.item.map": "2D-мапа",
+  "radial.item.followView": "Наступна камера",
+  "radial.item.hud": "Індикатор на склі (HUD)",
+  "radial.item.frameAll": "Показати все"
+}

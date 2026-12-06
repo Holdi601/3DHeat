@@ -1,0 +1,17 @@
+{
+  "radial.title": "Gyors műveletek",
+  "radial.hint.mouse": "Mutass egy műveletre, és engedd el",
+  "radial.hint.key": "Nyilak vagy 1–8 a választáshoz, Enter végrehajtja, Esc bezárja",
+  "radial.hint.pad": "Döntsd a kart egy művelet felé, engedd el az X-et",
+  "radial.item.resetView": "Nézet visszaállítása",
+  "radial.item.toStart": "Az elejére",
+  "radial.item.noteHere": "Jegyzet ide",
+  "radial.item.cullToggle": "Távoli levágás",
+  "radial.item.goTo": "Ugrás egy pontra",
+  "radial.item.nextEvent": "Következő esemény",
+  "radial.item.prevEvent": "Előző esemény",
+  "radial.item.map": "2D térkép",
+  "radial.item.followView": "Következő kamera",
+  "radial.item.hud": "Szélvédőkijelző (HUD)",
+  "radial.item.frameAll": "Minden a képbe"
+}
