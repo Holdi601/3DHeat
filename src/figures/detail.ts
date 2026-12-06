@@ -20,8 +20,9 @@
  * keep the thresholds above.
  *
  * The CPU placing (`replay.ts`) and the GPU tracks (`render/gpuTracks/`) take
- * the same rule; the GPU tracks also raise `fullPx` for a while when frames
- * run late (`render/engine.ts`) and never draw a finest build.
+ * the same rule; both raise `fullPx` for a while when frames run late
+ * (`render/engine.ts`), the CPU placing also while its figures come to more
+ * vertices than a frame affords, and the GPU tracks never draw a finest build.
  */
 
 import type { Template } from './kit';

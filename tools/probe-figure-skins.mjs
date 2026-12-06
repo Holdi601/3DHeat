@@ -6,14 +6,15 @@
  * at the default distance and from far above, with the atlases on and with none (budget 0). Says the frame
  * gaps (median, p99, max) of each, the atlases on the GPU and their megabytes, and saves a picture of each.
  *
- *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8]
+ *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8] [--pack=DIR]
+ *   --pack: a model pack folder (model-pack.json + .glb, e.g. extracted samples) used instead of the synthetic one
  *
  * Nothing here is game data: the models and their images are made here.
  */
 
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
@@ -24,7 +25,9 @@ const UNITS = Number(opt('units', 2000));
 const BACKEND = opt('backend', 'webgpu');
 const PORT = Number(opt('port', 5291));
 const SECONDS = Number(opt('seconds', 8));
-const PACK = join(OUT, 'pack');
+const FOLLOW = Number(opt('follow', 0));
+const OWN_PACK = opt('pack', '');
+const PACK = OWN_PACK ? resolve(OWN_PACK) : join(OUT, 'pack');
 const SHOTS = join(OUT, 'shots');
 mkdirSync(PACK, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
@@ -183,17 +186,21 @@ const TYPES = {
   skinprobe_winter: camo([[230, 230, 230], [160, 165, 170], [80, 85, 90]], 3),
 };
 const units = {};
-for (const [id, img] of Object.entries(TYPES)) {
-  writeFileSync(join(PACK, `${id}.glb`), tank(img));
-  units[id] = { file: `${id}.glb`, name: id.replace('_', ' '), domain: 'ground', type: 'tank' };
+if (!OWN_PACK) {
+  for (const [id, img] of Object.entries(TYPES)) {
+    writeFileSync(join(PACK, `${id}.glb`), tank(img));
+    units[id] = { file: `${id}.glb`, name: id.replace('_', ' '), domain: 'ground', type: 'tank' };
+  }
+  writeFileSync(join(PACK, 'model-pack.json'), JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'skinprobe', units }));
 }
-writeFileSync(join(PACK, 'model-pack.json'), JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'skinprobe', units }));
 
 // ------------------------------------------------------------------ a recording
 
-const ids = Object.keys(TYPES);
+const ownIndex = OWN_PACK ? JSON.parse(readFileSync(join(PACK, 'model-pack.json'), 'utf8')) : null;
+const GAME = ownIndex ? ownIndex.game : 'skinprobe';
+const ids = ownIndex ? Object.keys(ownIndex.units) : Object.keys(TYPES);
 const side = Math.ceil(Math.sqrt(UNITS));
-const rows = ['time,player,team,x,y,z,yaw,vehicle'];
+const rows = ['time,player_id,team,x,y,z,yaw,vehicle'];
 for (let t = 0; t <= 60; t += 0.5)
   for (let u = 0; u < UNITS; u++) {
     const heading = ((u * 37) % 360) * (Math.PI / 180);
@@ -223,8 +230,10 @@ await new Promise((res, rej) => {
   server.on('exit', (c) => rej(new Error(`dev server exited ${c}`)));
 });
 
+// Headless Edge: Playwright's own Chromium fails to make a WebGPU device here (dxcompiler.dll does not load).
 const browser = await chromium.launch({
   headless: true,
+  channel: 'msedge',
   args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--renderer-process-limit=2', '--num-raster-threads=2'],
 });
 const errors = [];
@@ -240,8 +249,19 @@ try {
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
   const backend = await page.evaluate(() => globalThis.__3dheat_engine.live.backend);
   console.log(`backend: ${backend}`);
-  const loaded = await page.evaluate(async () => {
+  // The pack index is installed off the frame path after start; a recording loaded before it names no pack game.
+  await page.waitForFunction(
+    async ([id, game]) => (await import('/src/figures/figurepack.ts')).packGameOf([id]) === game,
+    [ids[0], GAME],
+    { timeout: 120_000, polling: 500 },
+  );
+  // No atlases until the timed run without them is done.
+  await page.evaluate(async () => (await import('/src/render/figureSkins.ts')).setFigureSkinBudget(0));
+  const loaded = await page.evaluate(async (game) => {
     const h = globalThis.__3dheat;
+    // The recording's unit ids name the pack's game; should they not, draw it with the pack anyway ("Unit models").
+    const { useModelChoice, OTHER_DATA } = await import('/src/figures/modelChoice.ts');
+    useModelChoice.getState().set(OTHER_DATA, game);
     const r = await h.loadUrls(['/__skinprobe/units.csv']);
     const st = h.useStore.getState();
     st.setMode('team');
@@ -250,9 +270,55 @@ try {
     st.seek(d.timeRange[0] + (d.timeRange[1] - d.timeRange[0]) * 0.2);
     st.patchTimeline({ mode: 'play', window: 'cumulative', playing: true, speed: 1 });
     return r;
-  });
+  }, GAME);
   console.log(`loaded: ${JSON.stringify(loaded)}`);
-  await page.waitForTimeout(4000);
+  // The models fetched, built and on the GPU before anything is timed (up to a minute).
+  const t0 = Date.now();
+  await page.waitForFunction(async () => { const s = (await import('/src/figures/packModels.ts')).packModelsState(); return s.asked > 0 && s.here === s.asked; }, null, { timeout: 60_000, polling: 500 }).catch(() => console.log('models still loading after a minute'));
+  await page.waitForTimeout(2000);
+  console.log(`models in place after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // Where the look goes: the server's figure of the first unit, then the meshes the frame draws.
+  const diagnosis = await page.evaluate(
+    async ([game, id]) => {
+      const out = {};
+      try {
+        const idx = await (await fetch('/__heat3d/model-pack')).json();
+        const tag = idx.packs.find((p) => p.game === game)?.units[id]?.tag;
+        const r = await fetch(`/__heat3d/model-pack/u/${encodeURIComponent(game)}/${encodeURIComponent(id)}?v=${encodeURIComponent(tag)}`);
+        const bin = await import('/src/figures/figurepackBin.ts');
+        const m = bin.decodePackFigure(new Uint8Array(await r.arrayBuffer()));
+        out.route = { status: r.status, type: r.headers.get('content-type'), materials: m?.materials?.length ?? 0, images: m?.images?.length ?? 0, skins: m?.skins?.length ?? 0 };
+      } catch (e) {
+        out.route = String(e);
+      }
+      const e = globalThis.__3dheat_engine;
+      const meshes = [...(e.figureBatches ?? []).map((b) => b.mesh)];
+      const store = (await import('/src/render/gpuTracks/store.ts')).registeredGpuTrackStore(globalThis.__3dheat.useStore.getState().dataset);
+      if (store) meshes.push(...store.meshes);
+      const tints = {};
+      let skinned = 0;
+      for (const m of meshes) {
+        if (m.skin) skinned++;
+        for (let v = 0; v < m.count; v += 97) {
+          const w = m.data[v * 24 + 11];
+          tints[w] = (tints[w] ?? 0) + 1;
+        }
+      }
+      out.meshes = { cpuBatches: e.figureBatches?.length ?? 0, gpuTrackMeshes: store?.meshes.length ?? 0, skinned, tints };
+      const pm = await import('/src/figures/packModels.ts');
+      out.packModels = pm.packModelsState();
+      const fp = await import('/src/figures/figurepack.ts');
+      const { CATALOG } = await import('/src/figures/catalog.ts');
+      const own = fp.ownGameModel(game, id);
+      out.model = { game: fp.packGameOf([id]), own, inCatalog: !!(own && CATALOG[own]) };
+      out.batchMeshes = (e.figureBatches ?? []).map((b) => ({ count: b.mesh.count, n: b.count, skin: !!b.mesh.skin }));
+      const a = await navigator.gpu?.requestAdapter();
+      out.adapter = a ? `${a.info?.vendor} ${a.info?.architecture} ${a.info?.description}` : 'no WebGPU adapter';
+      return out;
+    },
+    [GAME, ids[0]],
+  );
+  console.log(`diagnosis: ${JSON.stringify(diagnosis)}`);
 
   const skins = () => page.evaluate(async () => (await import('/src/render/figureSkins.ts')).figureSkinsState());
   const view = (follow, distance) =>
@@ -273,6 +339,16 @@ try {
       (ms) =>
         new Promise((done) => {
           const gaps = [];
+          // Long tasks on the page's thread meanwhile: a long gap with none is the GPU's.
+          let longMs = 0;
+          let longest = 0;
+          const po = new PerformanceObserver((l) => {
+            for (const x of l.getEntries()) {
+              longMs += x.duration;
+              longest = Math.max(longest, x.duration);
+            }
+          });
+          po.observe({ type: 'longtask' });
           let last = performance.now();
           const end = last + ms;
           const tick = (t) => {
@@ -280,22 +356,55 @@ try {
             last = t;
             if (t < end) requestAnimationFrame(tick);
             else {
+              po.disconnect();
               const s = gaps.slice(2).sort((a, b) => a - b);
-              done({ frames: s.length, median: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1] });
+              done({ frames: s.length, median: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1], longMs: Math.round(longMs), longest: Math.round(longest) });
             }
           };
           requestAnimationFrame(tick);
         }),
       ms,
     );
-  const fmt = (r) => `median ${r.median.toFixed(2)} ms, p99 ${r.p99.toFixed(2)} ms, max ${r.max.toFixed(2)} ms (${r.frames} frames)`;
+  const fmt = (r) => `median ${r.median.toFixed(2)} ms, p99 ${r.p99.toFixed(2)} ms, max ${r.max.toFixed(2)} ms (${r.frames} frames; long tasks ${r.longMs} ms, longest ${r.longest})`;
+  // --profile: where the page's thread spends 4 s at the default distance (self time by function).
+  if (argv.includes('--profile')) {
+    await view(FOLLOW, 60);
+    await page.waitForTimeout(2000);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.start');
+    await page.waitForTimeout(4000);
+    const { profile } = await cdp.send('Profiler.stop');
+    const self = new Map();
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const dt = profile.timeDeltas;
+    for (let i = 0; i < profile.samples.length; i++) {
+      const n = byId.get(profile.samples[i]);
+      const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+      self.set(k, (self.get(k) ?? 0) + (dt[i] ?? 0) / 1000);
+    }
+    console.log('profile, self ms over 4 s:');
+    for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${v.toFixed(0).padStart(6)}  ${k}`);
+  }
+  // What a frame draws: vertices over the figure batches, and how many of them come from an atlas.
+  const drawn = () =>
+    page.evaluate(() => {
+      let all = 0;
+      let skinned = 0;
+      for (const b of globalThis.__3dheat_engine.figureBatches ?? []) {
+        all += b.mesh.count * b.count;
+        if (b.mesh.skin) skinned += b.mesh.count * b.count;
+      }
+      const each = (globalThis.__3dheat_engine.figureBatches ?? []).filter((b) => b.count).map((b) => `${b.mesh.count}x${b.count}`);
+      return `${(all / 1e6).toFixed(1)} M vertices drawn, ${(skinned / 1e6).toFixed(1)} M textured [${each.join(' ')}]`;
+    });
   const results = [];
   for (const [label, follow, distance, bytes] of [
     // None first: an atlas once made stays until it goes for room.
-    ['close, no atlases', 0, 14, 0],
-    ['close, atlases on', 0, 14, 256 * 1024 * 1024],
-    ['default distance, atlases on', 0, 60, 256 * 1024 * 1024],
-    ['overview, atlases on', 0, 900, 256 * 1024 * 1024],
+    ['close, no atlases', FOLLOW, 14, 0],
+    ['close, atlases on', FOLLOW, 14, 256 * 1024 * 1024],
+    ['default distance, atlases on', FOLLOW, 60, 256 * 1024 * 1024],
+    ['overview, atlases on', FOLLOW, 900, 256 * 1024 * 1024],
   ]) {
     await budget(bytes);
     await view(follow, distance);
@@ -303,10 +412,11 @@ try {
     await page.waitForTimeout(3000);
     const r = await measure(SECONDS * 1000);
     const s = await skins();
+    const d = await drawn();
     const shot = join(SHOTS, `${BACKEND}-${label.replace(/[^a-z]+/gi, '-')}.png`);
     await page.screenshot({ path: shot });
-    results.push({ label, ...r, skins: s });
-    console.log(`${label}: ${fmt(r)}; atlases ready ${s.ready}, coming ${s.coming}, waiting ${s.waiting}, ${s.mb} MB of ${s.budgetMb} MB, failed ${s.failed}`);
+    results.push({ label, ...r, skins: s, drawn: d });
+    console.log(`${label}: ${fmt(r)}; ${d}; atlases ready ${s.ready}, coming ${s.coming}, waiting ${s.waiting}, ${s.mb} MB of ${s.budgetMb} MB, failed ${s.failed}`);
   }
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify({ backend, units: UNITS, results, errors }, null, 1));
 } finally {

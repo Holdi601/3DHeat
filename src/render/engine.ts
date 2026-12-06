@@ -241,6 +241,8 @@ if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as 
 
 /** From this many tracked things the GPU places the units (where it can). */
 const GPU_TRACKS_FROM = 3000;
+/** The most vertices the CPU-placed figures' meshes should come to in a frame before their builds get lighter (`fullGovern`). */
+const FIGURE_VERTEX_BUDGET = 45_000_000;
 
 /** Units a hover looks at in one frame for the one under the pointer (about a millisecond). */
 const PICK_SLICE = 1 << 17;
@@ -778,6 +780,23 @@ export class Engine {
     if (ms > 19) this.finePx = Math.min(FINE_PX_MAX, this.finePx * 1.08 + 1);
     else if (ms < 17.6) this.finePx = Math.max(FINE_FROM_PX, this.finePx * 0.999);
     return this.finePx;
+  }
+  /** From how long on screen a CPU-placed figure is drawn in its full build (`figures/detail.ts`); see `fullGovern`. */
+  private cpuFullPx = FULL_FROM_PX;
+  /** Vertices the CPU-placed figures' meshes came to last frame. */
+  private figureVertices = 0;
+  /**
+   * The full builds' threshold of the CPU placing this frame, from what the last frame drew (`drawn`, vertices): raised
+   * at once while frames run late or the figures come to more than `FIGURE_VERTEX_BUDGET` - two thousand game models
+   * a few hundred thousand vertices each in view were 250 million a frame, 50 ms on a fast card - and let down slowly
+   * while both have room. The far build's threshold rises with it (`farBelowPx`), so the nearest keep their detail.
+   */
+  private fullGovern(drawn: number, detail: string): number {
+    if (detail !== 'auto') return (this.cpuFullPx = FULL_FROM_PX);
+    const ms = this.frameMsAvg;
+    if (ms > 19 || drawn > FIGURE_VERTEX_BUDGET) this.cpuFullPx = Math.min(FINE_PX_MAX, this.cpuFullPx * 1.12 + 1);
+    else if (ms < 17.6 && drawn < FIGURE_VERTEX_BUDGET * 0.7) this.cpuFullPx = Math.max(FULL_FROM_PX, this.cpuFullPx * 0.995);
+    return this.cpuFullPx;
   }
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
@@ -4697,6 +4716,7 @@ export class Engine {
           minPixels: s.team.figurePixels,
           // "Model detail": automatic (the governor), high (never a game model's finest level), highest (it wherever full).
           finePx: s.team.modelDetail === 'high' ? Infinity : s.team.modelDetail === 'highest' ? FULL_FROM_PX : this.fineGovern(),
+          fullPx: this.fullGovern(this.figureVertices, s.team.modelDetail),
           pixelSize,
           poses: motion ? this.motion.poses : undefined,
           posed: motion ? this.motion.posed : undefined,
@@ -4719,6 +4739,9 @@ export class Engine {
         }, fr.tris);
         this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         this.figureBatches = fr.batches.list;
+        let verts = 0;
+        for (const b of fr.batches.list) verts += b.count * b.mesh.count;
+        this.figureVertices = verts;
         if (this.pickCubes) this.pickCubes.figureHit = (o, dir) => fr.hit(o, dir);
         cubes = fr.rest;
         cubeCount = fr.restCount;

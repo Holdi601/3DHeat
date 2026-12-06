@@ -21,7 +21,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
-import { modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
+import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld, FULL_FROM_PX } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
@@ -103,6 +103,8 @@ export interface FigureReplayOptions {
   minPixels?: number;
   /** From how long on screen a full-detail model's finest build is drawn (`detail.ts` FINE_FROM_PX; raised while frames run late). */
   finePx?: number;
+  /** From how long on screen a figure is drawn in its full build (`detail.ts` FULL_FROM_PX; raised while the frame draws too much). */
+  fullPx?: number;
   /** Data units a pixel covers at a point (the camera's distance to it over the focal length in pixels). */
   pixelSize?: (x: number, y: number, z: number) => number;
   /** Each box's attitude, x y z w (from `MotionRefiner`), and 1 in `posed` where it has one. */
@@ -520,6 +522,9 @@ export class FigureReplay {
   private builtSoon(kind: string, draw = true): Template | null | undefined {
     const pack = packFigureIndexed(kind);
     if (pack && !packFigurePending(kind)) return undefined;
+    // A pack model's data asked for now (once; it arrives built from the pack worker), its stand-in built meanwhile:
+    // the stand-in alone never asks for it (`CATALOG[kind].build` would, which the page no longer runs for it).
+    if (pack && draw) void loadPackFigures([kind]);
     const t = builtFigure(kind, draw);
     if (t === null) {
       if (draw) markSlicePending();
@@ -682,7 +687,7 @@ export class FigureReplay {
       // Held per unit (`detailLevelHeld`): a unit at a threshold does not flick between builds.
       const who = row >= 0 && d.personId ? d.personId[row] : -1 - i;
       const had = this.detailHeld.get(who);
-      const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3, FULL_FROM_PX, t.farFromPx);
+      const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3, o.fullPx ?? FULL_FROM_PX, t.farFromPx);
       // The far build only of a game model, whose builds all come made from the pack worker: a built figure's far build
       // is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
       const level = lv === 2 && !kind!.includes('@model:') ? 1 : lv;

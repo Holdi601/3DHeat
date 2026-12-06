@@ -32,7 +32,7 @@ fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
   var base = own;
   if (tw > 1.5) {
     let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * 2.4, 0.35, 1.0);
-    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(0.5));
+    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(0.22));
   }
   if (tw - 2.0 * floor(tw * 0.5) > 0.5) { base = team * base; }
   return base;

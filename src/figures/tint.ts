@@ -6,9 +6,9 @@
  * - `TINT_TEAM`: the vertex's colour is a shade, times the team's colour - every
  *   built figure's team part, and a pack model without materials.
  * - `TINT_WASH`: a pack model's paint (`extras.kind` "paint", or every body
- *   material of a model that marks none): drawn in the game's colours, washed
- *   with the team's (`PAINT_WASH`), so the camouflage stays readable as light
- *   and dark while the team shows at any distance. Glass, lights, tracks and
+ *   material of a model that marks none): drawn in the game's colours with a
+ *   hint of the team's (`PAINT_WASH`), so the model stays recognisable, its
+ *   camouflage readable as light and dark, and the team shows at any distance. Glass, lights, tracks and
  *   decals keep the game's colours.
  * - From `TINT_CUT` up, the word carries a cut-out's alpha threshold (glTF
  *   `MASK`), in 255ths: texels below it are not drawn.
@@ -20,7 +20,7 @@ export const TINT_WASH = 2;
 export const TINT_CUT = 8;
 
 /** How much of a washed paint is the team's colour (0: the game's, 1: the team's alone). */
-export const PAINT_WASH = 0.5;
+export const PAINT_WASH = 0.22;
 /** The team's colour on washed paint is scaled by the paint's lightness times this, kept within `WASH_RANGE`. */
 export const WASH_GAIN = 2.4;
 export const WASH_RANGE: readonly [number, number] = [0.35, 1];
