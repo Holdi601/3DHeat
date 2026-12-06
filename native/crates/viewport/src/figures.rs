@@ -92,6 +92,8 @@ pub struct Figures {
     look_vb: wgpu::Buffer,
     meshes: HashMap<u32, FigureMesh>,
     ring: VertexRing,
+    /// The objectives' lines under the units the page sent last (`Top::under_keep` draws them again).
+    under_kept: Vec<f32>,
     /// Bytes the meshes hold on the GPU.
     pub bytes: u64,
 }
@@ -325,7 +327,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { layout, solid, see, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, bytes: 0 }
+        Self { layout, solid, see, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -419,7 +421,12 @@ impl Figures {
         let inst_bytes = (p.instances.len() * 4) as u64;
         let cube_bytes = (p.cubes.len() * 4) as u64;
         let glyph_bytes = p.glyphs.as_ref().map_or(0, |g| g.instances.len() * 4) as u64;
-        let under_bytes = p.top.as_ref().map_or(0, |t| t.under_lines.len() * 4) as u64;
+        // The objectives' lines under the units: as the packet has them, or the ones kept from an earlier one.
+        if let Some(t) = p.top.as_ref().filter(|t| t.under && !t.under_keep) {
+            self.under_kept.clear();
+            self.under_kept.extend_from_slice(&t.under_lines);
+        }
+        let under_bytes = p.top.as_ref().filter(|t| t.under).map_or(0, |_| self.under_kept.len() * 4) as u64;
         let geo_bytes = ((p.tris.len() + p.trails.len() + p.overlay.len()) * 4) as u64 + glyph_bytes + under_bytes;
         let objectives = p.top.as_ref().is_some_and(|t| t.ground_count > 0 || t.under);
         if inst_bytes + cube_bytes + geo_bytes == 0 && !objectives {
@@ -449,8 +456,10 @@ impl Figures {
         f.overlay = geo(&p.overlay);
         if let Some(top) = &p.top {
             f.objectives = top.ground_count > 0 || top.under;
-            if top.under && !top.under_lines.is_empty() {
-                f.under_lines = Some(((top.under_lines.len() / 7) as u32, self.push(bytemuck::cast_slice(&top.under_lines))));
+            if top.under && !self.under_kept.is_empty() {
+                let lines = std::mem::take(&mut self.under_kept);
+                f.under_lines = Some(((lines.len() / 7) as u32, self.push(bytemuck::cast_slice(&lines))));
+                self.under_kept = lines;
             }
         }
         // Glyphs only once the atlas is here.

@@ -167,6 +167,13 @@ const ROW_LINES = 1;
 /** Bytes of per-row data in one `viewport_rows` message at most. */
 const ROW_SLICE_BYTES = 4 * 1024 * 1024;
 const DATA_SLICE_ROWS = 262_144;
+/** Whether two arrays hold the same numbers. */
+function sameFloats(a: Float32Array, b: Float32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false;
+  return true;
+}
+
 /** Figure mesh bytes sent in one frame at most, as `GpuFigures` writes them; less while playback starts. */
 const MESH_BYTES_PER_FRAME = 2 * 1024 * 1024;
 const MESH_BYTES_STARTING = 512 * 1024;
@@ -1316,13 +1323,17 @@ export class NativeRenderer implements Renderer {
 
   // ------------------------------------------------------------ marks over the picture
 
-  /** What the viewport holds of the kept arrays (`topStatic` by version, `topTris`/`groundTris` by identity). */
-  private topSent: { version: number; tris: Float32Array | null; trisN: number; ground: Float32Array | null; groundN: number } = {
+  /**
+   * What the viewport holds of the kept arrays (`topStatic` by version, `topTris`/`groundTris` by identity, the
+   * objectives' lines under the units by content: the engine makes them anew each frame, mostly the same).
+   */
+  private topSent: { version: number; tris: Float32Array | null; trisN: number; ground: Float32Array | null; groundN: number; under: Float32Array | null } = {
     version: -1,
     tris: null,
     trisN: 0,
     ground: null,
     groundN: 0,
+    under: null,
   };
 
   /** The `top` section, when anything in it is drawn; the kept arrays only when new to the viewport. */
@@ -1333,7 +1344,7 @@ export class NativeRenderer implements Renderer {
     const ground = p.groundTris && p.groundTriCount ? p.groundTriCount : 0;
     const under = p.objectivesUnder ?? null;
     if (!top && !st && !tris && !ground && !under) return;
-    if (all) this.topSent = { version: -1, tris: null, trisN: 0, ground: null, groundN: 0 };
+    if (all) this.topSent = { version: -1, tris: null, trisN: 0, ground: null, groundN: 0, under: null };
     const s = this.topSent;
     const w = this.writer;
     const floats = (data: Float32Array, n: number) => w.reserveFloats(n * 7).set(data.subarray(0, n * 7));
@@ -1365,9 +1376,16 @@ export class NativeRenderer implements Renderer {
       s.groundN = ground;
     }
     const ul = under && under.lines && under.lineCount ? under.lineCount : 0;
-    w.word(under ? 1 : 0);
-    w.word(ul);
-    if (ul) floats(under!.lines!, ul);
+    // The same lines as the viewport holds: "as before" (2) instead of them again. A battle's objectives are
+    // tens of thousands of points; sent every frame they were megabytes a frame through the app's calls.
+    const lines = ul ? under!.lines!.subarray(0, ul * 7) : null;
+    const same = !!lines && !!s.under && sameFloats(s.under, lines);
+    w.word(under ? (same ? 2 : 1) : 0);
+    w.word(same ? 0 : ul);
+    if (ul && !same) {
+      floats(under!.lines!, ul);
+      s.under = lines!.slice();
+    } else if (!ul) s.under = null;
     w.close();
   }
 

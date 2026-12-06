@@ -26,6 +26,8 @@
 
 mod files;
 mod hosting;
+mod ipc_stats;
+mod levels;
 mod memory;
 mod protocol;
 mod requirements;
@@ -47,10 +49,11 @@ struct Endpoint {
     key: String,
 }
 
-/// The Library's folder picker: a folder's path, or none when cancelled.
+/// A folder picker (the Library's, the levels folder's: `title` in the page's language): a folder's path, or none when cancelled.
 #[tauri::command]
-async fn pick_folder() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title("Add a folder to the 3DHeat Library").pick_folder())
+async fn pick_folder(title: Option<String>) -> Option<String> {
+    let title = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "Add a folder to the 3DHeat Library".into());
+    tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_title(title).pick_folder())
         .await
         .ok()
         .flatten()
@@ -221,7 +224,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::State::default())
         .manage(viewport::Viewports::default())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(ipc_stats::counted(tauri::generate_handler![
             core_endpoint,
             memory::host_memory,
             shared::shared_echo,
@@ -232,6 +235,8 @@ fn main() {
             update::update_now,
             update::update_settings,
             pick_folder,
+            levels::levels_status,
+            levels::levels_choose,
             open_viewer,
             host_session,
             host_status,
@@ -266,22 +271,29 @@ fn main() {
             viewport::viewport_core_rows,
             viewport::viewport_heat_tiles,
             viewport::viewport_times
-        ])
+        ]))
         .register_asynchronous_uri_scheme_protocol("heat3d", move |_ctx, request, responder| {
             let core = scheme_core.clone();
             // Off the event loop: a load takes seconds, and the window keeps drawing meanwhile.
             std::thread::spawn(move || responder.respond(protocol::answer(&core, request)));
         })
         .setup(move |app| {
-            // The viewer as the app bundles it, which the servers hand out.
-            let web = app.path().resource_dir().ok().map(|d| d.join("web")).filter(|d| d.join("index.html").is_file());
+            // The viewer as the app bundles it, which the servers hand out; else the `dist` folder beside the
+            // program (a copy of the app with the session server's layout: 3dheat-app.exe, 3dheat.exe, dist).
+            let beside_dist = || std::env::current_exe().ok()?.parent().map(|d| d.join("dist")).filter(|d| d.join("index.html").is_file());
+            let web = app.path().resource_dir().ok().map(|d| d.join("web")).filter(|d| d.join("index.html").is_file()).or_else(beside_dist);
             // The window's own server: loopback only, the owner by a key only this
             // window is told. The window loads the viewer from it too (`spawn_local`).
             let key = random_key();
             // The Library's catalogue, on this machine only (docs/library.md): scanning,
             // thumbnails and conversions run in its own threads, off the window's.
             let library = heat3d_library::Library::start(&heat3d_library::data_dir()).map_err(|e| eprintln!("the Library did not start ({e:#})")).ok();
-            let addr = tauri::async_runtime::block_on(heat3d_server::spawn_local_with(core.clone(), web.clone(), key.clone(), library))
+            // The levels folder the window's maps and unit models come from (`levels.rs`): the user's pick.
+            let levels = heat3d_server::levels::Levels::for_window(library.clone());
+            app.manage(levels.clone());
+            // The same port as last time where it is free: the page's origin, and the settings it saved, stay.
+            let keep_port = heat3d_library::data_dir().join(if library_window { "window-port-library.txt" } else { "window-port.txt" });
+            let addr = tauri::async_runtime::block_on(heat3d_server::spawn_local_levels(core.clone(), web.clone(), key.clone(), library, levels, Some(keep_port)))
                 .map_err(|e| eprintln!("the window's core server did not start ({e:#}); using the heat3d scheme"))
                 .ok();
             app.manage(addr.map(|a| Endpoint { url: format!("http://{a}/v1"), key }));

@@ -396,6 +396,38 @@ export function platesFromModelGlb(bytes: Uint8Array): ModelPlate[] {
   return out;
 }
 
+/**
+ * A unit's damage-model parts as a server hands them out (`/dm/<game>/<unit>` under `MODEL_PACK_ROUTE`): the
+ * development server's JSON (arrays in base64), or the unit's model itself (the app's window server), read here.
+ * Null when the unit has none or the answer is not one.
+ */
+export async function modelPlatesFrom(r: Response): Promise<ModelPlate[] | null> {
+  if (!r.ok || r.status === 204) return null;
+  if ((r.headers.get('content-type') ?? '').includes('gltf-binary')) {
+    const plates = platesFromModelGlb(new Uint8Array(await r.arrayBuffer()));
+    return plates.length ? plates : null;
+  }
+  type Wire = { name: string; part?: string; mm?: number | null; cls?: string; group?: string; zone?: string; hp?: number; v: string; i: string; wide?: boolean };
+  const doc = (await r.json()) as { plates?: Wire[] } | null;
+  if (!doc || !Array.isArray(doc.plates)) return null;
+  const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return doc.plates.map((p) => {
+    const vb = bytes(p.v);
+    const ib = bytes(p.i);
+    return {
+      name: p.name,
+      part: p.part ?? 'hull',
+      ...(typeof p.mm === 'number' ? { mm: p.mm } : {}),
+      ...(p.cls ? { cls: p.cls } : {}),
+      ...(p.group ? { group: p.group } : {}),
+      ...(p.zone ? { zone: p.zone } : {}),
+      ...(typeof p.hp === 'number' ? { hp: p.hp } : {}),
+      pos: new Float32Array(vb.buffer, vb.byteOffset, vb.byteLength >> 2),
+      idx: p.wide ? new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength >> 2) : new Uint16Array(ib.buffer, ib.byteOffset, ib.byteLength >> 1),
+    };
+  });
+}
+
 /** Outer-surface regions of an aircraft's hull, by where a triangle's middle lies (x forward, z right, the model's box). */
 function airZone(x: number, z: number, lo: number[], hi: number[]): string {
   const len = hi[0] - lo[0], span = hi[2] - lo[2];

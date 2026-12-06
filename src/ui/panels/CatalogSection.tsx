@@ -16,6 +16,8 @@ import { armaLevelFor, armaWorldOf, armaWorldsOfLabels, type ArmaWorld } from '.
 import { previewedWorlds } from '../../data/ingestOcap';
 import type { Dataset } from '../../state/types';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
+import { LEVELS_CHANGED, MapsFrom, NoMaps } from '../levels/LevelsFolder';
+import { inApp } from '../../appHost';
 
 /** Where the local server answers the catalogue folder's index (vite.config.ts). */
 export { CATALOG_ROUTE } from '../../data/catalogIndex';
@@ -204,9 +206,18 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
         });
     };
     ask();
+    // Another levels folder picked (the app's Settings): its maps.
+    const again = () => {
+      picked = new Map();
+      if (timer) clearTimeout(timer);
+      setIndex(null);
+      ask();
+    };
+    globalThis.addEventListener?.(LEVELS_CHANGED, again);
     return () => {
       stop = true;
       if (timer) clearTimeout(timer);
+      globalThis.removeEventListener?.(LEVELS_CHANGED, again);
     };
   }, []);
 
@@ -254,6 +265,7 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
 
   return (
     <div className="catalog" data-catalog>
+      {(server || inApp()) && <MapsFrom root={index?.root} />}
       {index && index.pending > 0 && <div className="hint">{t('catalog.hashing', { count: int(index.pending) })}</div>}
       {!level &&
         armaMissing.map((w) => (
@@ -261,7 +273,9 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
             {t(w.game === 'arma3' ? 'catalog.armaNoLevel3' : 'catalog.armaNoLevel', { world: w.name })}
           </div>
         ))}
-      {index && !games.length && <div className="hint">{t('catalog.none')}</div>}
+      {index && !games.length && <NoMaps root={index.root} />}
+      {/* The app's levels folder is not there (yet): where it looked, and how to pick another. */}
+      {!index && server === false && inApp() && <NoMaps missing />}
       {games.length > 0 && (
         <>
           <div className="field">
@@ -310,7 +324,7 @@ export function CatalogSection({ loadModel }: { loadModel: LoadModel }) {
           {map?.item.layouts && <div className="hint">{t('catalog.layouts')}</div>}
         </>
       )}
-      {server === false && (
+      {server === false && !inApp() && (
         <div className="row">
           <button disabled={busy} onClick={() => input.current?.click()} title={t('catalog.pickTitle')}>
             {t('catalog.pick')}

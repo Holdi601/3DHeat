@@ -22,6 +22,7 @@ import { LibraryButton } from '../../library/LibraryView';
 import { UsageSettingsRow } from '../usage/UsageUI';
 import { AppUpdateSettingsRow } from '../AppUpdate';
 import { NativeViewportSettingsRow } from '../NativeViewportSetting';
+import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
 import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
@@ -303,6 +304,9 @@ export function SettingsMenu() {
           </div>
           <div className="settings-row">
             <ModelDetailSetting />
+          </div>
+          <div className="settings-row">
+            <MapsFrom />
           </div>
           <div className="settings-row">
             <span>{t('units.title')}</span>

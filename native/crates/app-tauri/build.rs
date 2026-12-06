@@ -70,6 +70,8 @@ fn main() {
                 "viewport_heat_tiles",
                 "viewport_times",
                 "pick_folder",
+                "levels_status",
+                "levels_choose",
                 "open_viewer",
                 "host_session",
                 "host_status",

@@ -17,7 +17,7 @@
  */
 
 import type { Vec3, VertexBuffer } from '../race/geometry';
-import { MODEL_PACK_ROUTE } from '../figures/modelpack';
+import { MODEL_PACK_ROUTE, modelPlatesFrom, type ModelPlate } from '../figures/modelpack';
 import { HitPart } from '../figures/snap';
 import type { VehicleHit } from './hits';
 
@@ -63,15 +63,11 @@ export function packUnitOf(figure: string | null): { game: string; unit: string 
   return m ? { game: m[1], unit: m[2] } : null;
 }
 
-const b64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
-function decode(doc: { plates?: { name: string; part?: string; mm?: number; cls?: string; group?: string; zone?: string; hp?: number; v: string; i: string; wide?: boolean }[] }): Plate[] {
+function decode(list: readonly ModelPlate[]): Plate[] {
   const out: Plate[] = [];
-  for (const p of doc.plates ?? []) {
-    const vb = b64(p.v);
-    const ib = b64(p.i);
-    const v = new Float32Array(vb.buffer, vb.byteOffset, vb.byteLength >> 2);
-    const idx = p.wide ? new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength >> 2) : new Uint16Array(ib.buffer, ib.byteOffset, ib.byteLength >> 1);
+  for (const p of list) {
+    const v = p.pos;
+    const idx = p.idx;
     const tris = new Float32Array(idx.length * 3);
     const min: Vec3 = [Infinity, Infinity, Infinity];
     const max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -109,8 +105,8 @@ export function platesOf(figure: string | null): Plate[] | null | undefined {
     plates.set(
       key,
       fetch(`${MODEL_PACK_ROUTE}/dm/${encodeURIComponent(u.game)}/${encodeURIComponent(u.unit)}`)
-        .then((r) => (r.ok && r.status !== 204 ? r.json() : null))
-        .then((doc) => void plates.set(key, doc ? decode(doc) : null))
+        .then(modelPlatesFrom)
+        .then((list) => void plates.set(key, list ? decode(list) : null))
         .catch(() => void plates.set(key, null))
         .finally(() => version++),
     );

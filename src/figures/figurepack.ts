@@ -27,9 +27,9 @@
  * tools install a whole pack file with `installFigurePack`.
  */
 
-import { decodePackFigure } from './figurepackBin';
+import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
-import { figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type UnitSide } from './modelpack';
+import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type UnitSide } from './modelpack';
 import { VehicleNames, vehicleSide } from './vehiclenames';
 import type { Template } from './kit';
 
@@ -550,7 +550,12 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
       });
       let m: unknown = null;
       try {
-        m = decodePackFigure(bytes);
+        // The app's window server hands out the unit's model as the pack has it: made into its figure here, as the
+        // development server does before sending it (vite.config.ts), the same way as a shared pack's (`sharedFigure.ts`).
+        if ((r.headers.get('content-type') ?? '').includes('gltf-binary')) {
+          const scale = Number(r.headers.get('x-heat3d-scale'));
+          m = decodePackFigure(encodePackFigure(figureFromModelGlb(bytes, scale > 0 ? scale : 1)));
+        } else m = decodePackFigure(bytes);
       } catch {
         m = null;
       }

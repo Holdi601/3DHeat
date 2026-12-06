@@ -13,6 +13,7 @@
 
 import type { ArmourPlate } from '../warthunder/armour';
 import { urlSource, type ByteSource } from './terrain';
+import { modelPlatesFrom } from '../../../figures/modelpack';
 
 export interface GameEnv {
   /** The match's level glb (read by ranges), by game folder and map name; null where the levels folder lacks it. */
@@ -28,20 +29,6 @@ export interface GameEnv {
 const CATALOG_FILE = '/__heat3d/catalog/file?path=';
 const RANGES = '/__heat3d/ranges/';
 const MODEL_PACK = '/__heat3d/model-pack';
-
-function b64(s: string, wide: boolean): Uint16Array | Uint32Array | Float32Array {
-  const bin = atob(s);
-  const u8 = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  return wide ? new Uint32Array(u8.buffer) : new Uint16Array(u8.buffer);
-}
-
-function f32(s: string): Float32Array {
-  const bin = atob(s);
-  const u8 = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  return new Float32Array(u8.buffer);
-}
 
 /** The viewer's servers as the environment (works in a worker: URLs are made absolute against `origin`). */
 export function browserEnv(origin: string): GameEnv {
@@ -65,12 +52,12 @@ export function browserEnv(origin: string): GameEnv {
     },
     ranges: (game) => json(`${RANGES}${encodeURIComponent(game === 'warthunder' ? 'wt' : game)}`),
     async plates(game, unit) {
-      const doc = (await json(`${MODEL_PACK}/dm/${encodeURIComponent(game)}/${encodeURIComponent(unit)}`)) as {
-        plates?: { name: string; part: string; mm: number | null; cls?: string; v: string; i: string; wide: boolean }[];
-      } | null;
-      if (!doc?.plates) return null;
+      const list = await fetch(url(`${MODEL_PACK}/dm/${encodeURIComponent(game)}/${encodeURIComponent(unit)}`))
+        .then(modelPlatesFrom)
+        .catch(() => null);
+      if (!list) return null;
       return {
-        plates: doc.plates.map((p) => ({ name: p.name, part: p.part, mm: p.mm ?? undefined, cls: p.cls, pos: f32(p.v), idx: b64(p.i, p.wide) as Uint16Array | Uint32Array })),
+        plates: list.map((p) => ({ name: p.name, part: p.part, mm: p.mm, cls: p.cls, pos: p.pos, idx: p.idx })),
         turret: null,
       };
     },

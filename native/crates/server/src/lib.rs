@@ -22,7 +22,9 @@ pub mod cli;
 pub mod direct;
 pub mod firewall;
 pub mod joins;
+pub mod levels;
 pub mod library;
+pub mod packs;
 pub mod probe;
 pub mod public;
 pub mod update;
@@ -138,7 +140,42 @@ pub async fn spawn_local(core: Arc<Core>, web: Option<PathBuf>, owner_key: Strin
 
 /// `spawn_local`, with the Library's catalogue at `/__heat3d/library` (by the same key).
 pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: String, library: Option<Arc<heat3d_library::Library>>) -> Result<SocketAddr> {
-    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.context("binding a loopback port")?;
+    let levels = levels::Levels::for_window(library.clone());
+    spawn_local_levels(core, web, owner_key, library, levels, None).await
+}
+
+/// The window's loopback port: the one in `keep` when it is free, else any free one, then noted in `keep`. The
+/// same port from one start to the next keeps the window's origin, and with it what the page saved (its settings).
+async fn bind_window(keep: Option<&std::path::Path>) -> Result<tokio::net::TcpListener> {
+    if let Some(f) = keep {
+        if let Some(port) = std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u16>().ok()).filter(|p| *p >= 1024) {
+            if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await {
+                return Ok(l);
+            }
+        }
+    }
+    let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.context("binding a loopback port")?;
+    if let (Some(f), Ok(a)) = (keep, l.local_addr()) {
+        if let Some(d) = f.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(f, a.port().to_string());
+    }
+    Ok(l)
+}
+
+/// `spawn_local_with`, with the levels folder the window reads its maps, unit catalogues and models from
+/// (`levels.rs`: the user's pick, which may change while the window is open), on the port noted in `keep_port`
+/// when it is free (`bind_window`).
+pub async fn spawn_local_levels(
+    core: Arc<Core>,
+    web: Option<PathBuf>,
+    owner_key: String,
+    library: Option<Arc<heat3d_library::Library>>,
+    levels: Arc<levels::Levels>,
+    keep_port: Option<PathBuf>,
+) -> Result<SocketAddr> {
+    let listener = bind_window(keep_port.as_deref()).await?;
     let addr = listener.local_addr()?;
     // The Extractors panel's route (docs/extractors.md): this window only, by the same key.
     let manager = heat3d_extractors::Manager::shared();
@@ -146,13 +183,15 @@ pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: 
     if let Some(m) = &manager {
         heat3d_extractors::content_watch::start(m);
     }
-    // The levels folder for the page (`catalog.rs`): the automatic level and the Catalogue section, as in the browser.
-    let levels = library.as_ref().map(|l| l.levels_dir()).or_else(|| manager.as_ref().map(|m| m.config().levels.clone()));
     let extractors = heat3d_extractors::router(manager, heat3d_extractors::Auth::Key(Arc::from(owner_key.as_str())));
     let mut app = Router::new().nest_service("/v1", data_router(core.clone(), Some(owner_key.clone()), true)).nest_service("/__heat3d/extractors", extractors);
-    if let Some(dir) = levels {
-        app = app.nest("/__heat3d/catalog", catalog::router(dir, addr));
-    }
+    // The levels folder for the page: the automatic level and the Catalogue section (`catalog.rs`), the unit
+    // models and catalogues (`packs.rs`), as in the browser; asked at each request, as the user may change it.
+    let root = levels.clone();
+    app = app
+        .nest("/__heat3d/catalog", catalog::router_with(Arc::new(move || root.current()), addr))
+        .nest("/__heat3d/model-pack", packs::model_pack_router(levels.clone(), addr))
+        .nest("/__heat3d/unit-catalogs", packs::unit_catalogs_router(levels, addr));
     if let Some(lib) = library {
         // Answered to other origins too (the development server's page in `tauri dev`): only with the window's key.
         let cors = tower_http::cors::CorsLayer::new()

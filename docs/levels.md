@@ -28,6 +28,15 @@ The level is shared by all three tabs: a course loaded in the Race analysis tab 
 5. Press **F** in the view to frame everything. Use **Opacity** and **Brightness** until the heat stands out from the level.
 6. Press **Save to library** if you will use the level again ([Level library](level-library.md)).
 
+## Where the maps come from
+
+The maps and unit models come from one folder, the **levels folder**, which the map tools ([Extractors](extractors.md)) write into. **Maps from:** above the map list (and under Settings) names it.
+
+- **In the app**, the first start asks *Where are your maps?*: it lists the folders on this computer that hold maps or unit models (the one `HEAT3D_LEVELS` names, the one a browser version running here reads, the map tools' standard folder `%LOCALAPPDATA%\3DHeat\levels`, and folders named `3DHeat-Data\levels` or `3DHeat\levels` in your home folder or on a disk, at its top or one folder down), each with how many maps and unit model packs it has, the fullest picked. **Use this folder** keeps it; **Choose another folder…** picks one by hand. **Change** next to *Maps from* asks again later. The map tools then write into that folder too. With nothing open the window starts again on the new folder; with data open the maps follow at once and the unit models after **Restart now**.
+- **In a browser** the folder is the one the local server reads: `HEAT3D_LEVELS`, else `levels` in `tools/local-data.json`, else the map tools' standard folder.
+
+With no maps there, the panel says which folder it looked in and how to fix it (pick the folder that holds them, or make maps with the map tools).
+
 ## Unit models
 
 **Unit models** says how the units of the loaded data are drawn, chosen for each game on its own. It is the first setting under **Figures** (team mode and the match replay) and also sits under the maps:
@@ -38,7 +47,7 @@ The level is shared by all three tabs: a course loaded in the Race analysis tab 
 
 A line under the choice says what it does now: game models for so many of the units, game models on this PC but not in use, none found (the units are simple figures), or, in a session, that the host uses game models you do not have yet. While models are still on their way it says how many ("Still loading: 3."), and it names those that could not be loaded and stay simple figures. A model whose download failed on the way (no answer, a dropped line, a busy server) is asked for again after 2, 5, 10, 20, 40 seconds and then every minute, and counts as still loading meanwhile; at most four models download at once, and a download is given up only after 30 seconds without a byte. The match replay's unit list repeats that line. Packs are found in the levels folder (`<levels>/model-packs/<game>/`) without any setting; `HEAT3D_MODEL_PACK` or `modelPack` in `tools/local-data.json` name other places.
 
-The choice is kept in this browser and applies at once. A choice for one game never changes another game's recordings. In a session, members draw what the host picked for its data's game (their own choice is back after the session), and a host whose own server has no packs (the app, `3dheat serve`) draws the packs it shares from the shared copy, as the members do.
+The choice is kept in this browser and applies at once. A choice for one game never changes another game's recordings. In a session, members draw what the host picked for its data's game (their own choice is back after the session), and a host whose own server has no packs (`3dheat serve`) draws the packs it shares from the shared copy, as the members do. The app's window reads the packs of its levels folder itself, with the same levels of detail and **Model detail** as the browser.
 
 ## What a level does for the heat
 

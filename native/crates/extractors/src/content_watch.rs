@@ -699,7 +699,7 @@ fn tools(m: &Manager) -> Vec<Tool> {
 }
 
 fn status_path(m: &Manager, id: &str) -> PathBuf {
-    m.cfg.levels.join(STATUS_DIR).join(format!("{id}.json"))
+    m.levels().join(STATUS_DIR).join(format!("{id}.json"))
 }
 
 /// The tool's status file, if it wrote one.
@@ -800,7 +800,8 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool) -> ToolRun {
                 let Ok((_, mut c)) = m.command_as(&t.id, true) else { break };
                 match t.plugin.as_ref().and_then(|p| p.check_new.as_deref()) {
                     Some(args) => {
-                        let levels = m.cfg.levels.to_string_lossy();
+                        let levels = m.levels();
+                        let levels = levels.to_string_lossy();
                         c.args(heat3d_plugins::fill(args, None, None, &[], Some(&levels), None).into_iter().filter(|a| !a.is_empty()));
                     }
                     None => {

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The viewer's windows (the first one, \"main\", and the ones the Library opens, \"viewer-N\": open_viewer), loaded from the app's own loopback server: core events and the app's commands (core_endpoint, shared_echo, host_memory, the system check, the update notice, the native viewport's - each window its own -, the Library's folder picker and viewer windows, hosting a session). The native core itself is reached over that server, not through commands. The updater plugin's own commands are not granted: the app's update commands use it from Rust.",
+  "description": "The viewer's windows (the first one, \"main\", and the ones the Library opens, \"viewer-N\": open_viewer), loaded from the app's own loopback server: core events and the app's commands (core_endpoint, shared_echo, host_memory, the system check, the update notice, the native viewport's - each window its own -, the folder picker, the levels folder (levels_status, levels_choose), the Library's viewer windows, hosting a session). The native core itself is reached over that server, not through commands. The updater plugin's own commands are not granted: the app's update commands use it from Rust.",
   "windows": [
     "main",
     "viewer-*"
@@ -45,6 +45,8 @@
     "allow-viewport-heat-tiles",
     "allow-viewport-times",
     "allow-pick-folder",
+    "allow-levels-status",
+    "allow-levels-choose",
     "allow-open-viewer",
     "allow-host-session",
     "allow-host-status",

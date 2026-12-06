@@ -261,6 +261,8 @@ pub struct Top {
     /// The objectives drawn under the units, in the scene (`FrameParams.objectivesUnder`).
     pub under: bool,
     pub under_lines: Vec<f32>,
+    /// The same lines as the last packet's: `under_lines` is empty, the viewport draws the ones it kept.
+    pub under_keep: bool,
 }
 
 #[derive(Clone, Default)]
@@ -479,7 +481,9 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 if s.take()? == 1 {
                     t.ground_data = Some(f(s.slice(t.ground_count as usize * 7)?));
                 }
-                t.under = s.take()? == 1;
+                let under = s.take()?;
+                t.under = under >= 1;
+                t.under_keep = under == 2;
                 let n = s.take()? as usize;
                 t.under_lines = f(s.slice(n * 7)?);
                 p.top = Some(t);
@@ -598,6 +602,24 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_section_keeps_the_objectives_lines() {
+        let top = |under: u32, lines: &[f32]| {
+            // No lines over the picture, no static, no triangles, no ground; then the objectives under the units.
+            let mut body = vec![0u32, 0, 0, 0, 0, 0, 0, 0, under, (lines.len() / 7) as u32];
+            body.extend(lines.iter().map(|v| v.to_bits()));
+            let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_TOP, body.len() as u32];
+            w.extend_from_slice(&body);
+            let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+            decode(&bytes).unwrap().top.unwrap()
+        };
+        let sent = top(1, &[1.0; 14]);
+        assert!(sent.under && !sent.under_keep && sent.under_lines.len() == 14);
+        let kept = top(2, &[]);
+        assert!(kept.under && kept.under_keep && kept.under_lines.is_empty());
+        assert!(!top(0, &[]).under);
+    }
 
     #[test]
     fn heat_tiles_section() {

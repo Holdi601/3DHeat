@@ -13,6 +13,8 @@
  *   budget(gpu?)            the budgets, the live reading and the rows on the GPU; with `gpu`, that GPU budget chosen
  *   store()                 the app's state store, for probes that set a view up (`native/tools/probe-native-viewport.mjs`)
  *   replayStore()           the replay's store (ranges, labels), for the same
+ *   units()                 the loaded data's units (key, vehicles, tracks, spans), for a probe to follow one
+ *   models()                the unit models: catalogue variants installed, models asked for and in place
  *   terrainLevel(name, index, bin)  a tiled terrain's level from its index text and .bin bytes (the probe's made-up one)
  *   heatTiles(query, place) heat from the core's tile pyramid instead of rows (Stage 6), null stops; then
  *   heatTileStats()         the pyramid, bytes and tiles received, time to the first tile
@@ -131,6 +133,19 @@ export function installNativeHook(): void {
 
     async store() {
       return (await import('../../state/store')).useStore;
+    },
+
+    async units() {
+      const { unitsOf } = await import('../../ui/replay/units');
+      const d = (await import('../../state/store')).useStore.getState().dataset;
+      return d ? unitsOf(d).units.map((u) => ({ key: u.key, vehicle: u.vehicle, vehicles: u.vehicles, persons: u.persons, spans: u.spans })) : [];
+    },
+
+    async models() {
+      const { CATALOG, figurePackReady } = await import('../../figures/catalog');
+      const { packModelsState } = await import('../../figures/packModels');
+      const installed = await figurePackReady;
+      return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState() };
     },
 
     async replayStore() {

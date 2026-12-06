@@ -205,6 +205,8 @@ pub struct Manager {
     pub(crate) inner: Mutex<Inner>,
     /// The regular check for new content (`content_watch`).
     pub(crate) watch: crate::content_watch::Watch,
+    /// The levels folder the user picked in the app (`set_levels`), in place of `cfg.levels`.
+    levels: std::sync::RwLock<Option<PathBuf>>,
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -259,7 +261,7 @@ impl Manager {
             .map_err(|e| format!("no HTTPS client: {e}"))?;
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
         let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch })
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, levels: Default::default() })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).
@@ -270,6 +272,16 @@ impl Manager {
 
     pub fn config(&self) -> &Config {
         &self.cfg
+    }
+
+    /// The levels folder the extractors write into: the one the user picked in the app, else `cfg.levels`.
+    pub fn levels(&self) -> PathBuf {
+        self.levels.read().unwrap().clone().unwrap_or_else(|| self.cfg.levels.clone())
+    }
+
+    /// The levels folder the user picked (the app's Settings, its first-run welcome).
+    pub fn set_levels(&self, dir: PathBuf) {
+        *self.levels.write().unwrap() = Some(dir);
     }
 
     fn root(&self, id: &str) -> PathBuf {
@@ -675,7 +687,8 @@ impl Manager {
         let e = self.entry(id)?;
         let v = self.installed(id).ok_or("not installed")?;
         let exe = self.exe(e, &v);
-        let _ = std::fs::create_dir_all(&self.cfg.levels);
+        let levels = self.levels();
+        let _ = std::fs::create_dir_all(&levels);
         #[cfg(unix)]
         let nice = ["/usr/bin/nice", "/bin/nice"].into_iter().map(Path::new).find(|p| low && p.is_file());
         #[cfg(not(unix))]
@@ -690,7 +703,7 @@ impl Manager {
         };
         c.current_dir(exe.parent().unwrap_or(Path::new(".")))
             .env("HEAT3D_MANAGED", "1")
-            .env("HEAT3D_LEVELS", &self.cfg.levels)
+            .env("HEAT3D_LEVELS", &levels)
             .stdin(Stdio::null());
         #[cfg(windows)]
         {
@@ -797,7 +810,7 @@ impl Manager {
             "format": "3dheat-extractors-state",
             "platform": self.cfg.platform,
             "data": self.cfg.data.join("extractors"),
-            "levels": self.cfg.levels,
+            "levels": self.levels(),
             "free": self.free_space(),
             "settings": self.settings(),
             "extractors": list,

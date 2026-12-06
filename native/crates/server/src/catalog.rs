@@ -29,7 +29,8 @@ use tower_http::services::ServeFile;
 
 #[derive(Clone)]
 struct Shared {
-    root: PathBuf,
+    /// The folder, asked at each request: the app's may change (`levels.rs`).
+    root: std::sync::Arc<dyn Fn() -> PathBuf + Send + Sync>,
     port: u16,
 }
 
@@ -40,6 +41,11 @@ const MAX_DEPTH: usize = 5;
 
 /// The route, to nest at `/__heat3d/catalog`: the files of `root`, for pages of `addr` only.
 pub fn router(root: PathBuf, addr: SocketAddr) -> Router {
+    router_with(std::sync::Arc::new(move || root.clone()), addr)
+}
+
+/// `router`, with the folder asked at each request (the app's levels folder, which the user may change).
+pub fn router_with(root: std::sync::Arc<dyn Fn() -> PathBuf + Send + Sync>, addr: SocketAddr) -> Router {
     Router::new().route("/", get(index)).route("/file", get(file)).with_state(Shared { root, port: addr.port() })
 }
 
@@ -98,11 +104,12 @@ async fn index(State(s): State<Shared>, headers: HeaderMap) -> Response {
     if !own_page(&headers, s.port) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if !s.root.is_dir() {
+    let root = (s.root)();
+    if !root.is_dir() {
         // No levels folder is not an error, as on the development server.
         return StatusCode::NO_CONTENT.into_response();
     }
-    let root = s.root.clone();
+    let at = root.clone();
     let files = tokio::task::spawn_blocking(move || {
         let mut out = Vec::new();
         walk(&root, "", 0, &mut out);
@@ -110,7 +117,7 @@ async fn index(State(s): State<Shared>, headers: HeaderMap) -> Response {
     })
     .await
     .unwrap_or_default();
-    let body = serde_json::json!({ "version": 1, "root": s.root.to_string_lossy(), "files": files });
+    let body = serde_json::json!({ "version": 1, "root": at.to_string_lossy(), "files": files });
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], body.to_string()).into_response()
 }
 
@@ -126,7 +133,7 @@ async fn file(State(s): State<Shared>, Query(q): Query<FileQuery>, req: Request<
     let Some(rel) = q.path.as_deref().filter(|p| servable(p)).and_then(safe_relative) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let full = s.root.join(rel);
+    let full = (s.root)().join(rel);
     // A file the listing names: under the folder by its path (`safe_relative`: no `..`, no hidden
     // parts), through the links the user put in it (a theatre kept on another disk), as listed.
     if !full.is_file() {

@@ -109,6 +109,7 @@ import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
 import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
+import { LevelsFolderHost } from './ui/levels/LevelsFolder';
 import { ContentWatchHost } from './extractors/ContentNotices';
 import { installViewKeys } from './ui/viewShortcuts';
 import { ProjectionBadge } from './ui/ProjectionBadge';
@@ -668,6 +669,7 @@ export function App() {
         <WelcomeHost />
         <LibraryView />
         <ConfirmHost />
+        <LevelsFolderHost />
         <UsageHost />
         <div className="timeline-bar">{vehicleTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline />}</div>
       </div>
