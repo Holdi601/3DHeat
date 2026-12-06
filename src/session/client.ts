@@ -34,6 +34,7 @@ import {
   type ServerMsg,
 } from './proto/heat3d/session/v1/session_pb';
 import { capturePose, pointerTarget, poseMoved, presence, presenceClock, setPresenceClock } from './presence';
+import { setLiveClock } from '../tactics/live';
 import { browserKey, useMarks } from './marks';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
@@ -269,6 +270,7 @@ class SessionClient {
 
   constructor() {
     setPresenceClock(() => this.clock.now());
+    setLiveClock(() => this.clock.now());
     this.view.stateExtra = () => ({ data: useStore.getState().dataset?.name ?? '' });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
     // Self-healing: the host says what its view is every second; a member out of step takes the whole of it again.
@@ -501,7 +503,7 @@ class SessionClient {
     }
     this.view.tick();
     // Figures this viewer drags on the tactics board: the others watch them move.
-    boardLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    boardLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }), this.clock.now());
     // A line this viewer is drawing: the others watch it grow.
     markLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.

@@ -813,6 +813,9 @@ export class Engine {
   sessionClock: (() => number | null) | null = null;
   /** A paused playhead eased to here (someone else dragging the timeline, a step at a time), or null. */
   glideTarget: number | null = null;
+  /** The session's clock for the race replay and the tactics board's playback, as `sessionClock` is for the data's. */
+  raceSessionClock: (() => number | null) | null = null;
+  boardSessionClock: (() => number | null) | null = null;
   /** The seek the playhead last took (the timeline's `seekNonce`): a newer one in the store is not shown yet. */
   get seekShown(): number {
     return this.lastSeekNonce;
@@ -1758,7 +1761,9 @@ export class Engine {
     const board = usePlanStore.getState();
     if (board.playing) {
       const was = this.boardPlayTime ?? board.playTime;
-      const now = was + dt;
+      // From the session's clock where one drives (everyone at the same moment), else by the frame's time.
+      const clocked = this.boardSessionClock?.() ?? null;
+      const now = clocked !== null && Number.isFinite(clocked) ? Math.max(0, clocked) : was + dt;
       const total = playEnd(board.plan);
       this.boardPlayTime = Math.min(now, total);
       const stepChanged = playbackAt(board.plan, was).step !== playbackAt(board.plan, now).step;
@@ -5426,10 +5431,23 @@ export class Engine {
 
   // ------------------------------------------------------------------ race
 
-  /** Run the replay clock: forward while playing, looping or stopping at the end. */
+  /** Run the replay clock: forward while playing (from the session's clock where one drives), looping or stopping at the end. */
   private advanceRace(race: RaceState, dt: number): void {
     if (!race.replay.playing) return;
     const end = replayLength(race);
+    const clocked = this.raceSessionClock?.() ?? null;
+    if (clocked !== null && Number.isFinite(clocked)) {
+      let t = clocked;
+      if (t > end) {
+        if (race.replay.loop && end > 0) t %= end;
+        else {
+          t = end;
+          race.patchReplay({ playing: false });
+        }
+      }
+      raceClock.advance(Math.max(0, t));
+      return;
+    }
     let t = raceClock.time + dt * race.replay.speed;
     if (t > end) {
       if (race.replay.loop) t = 0;
@@ -5438,7 +5456,7 @@ export class Engine {
         race.patchReplay({ playing: false });
       }
     }
-    raceClock.set(t);
+    raceClock.advance(t);
   }
 
   /**

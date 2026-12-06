@@ -33,7 +33,7 @@ import type { ObjectiveLayer } from '../match/objectives';
 import { useInspectStore } from '../state/inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
-import { shaped, type ClockValue, type ViewSlice } from './viewSync';
+import { shaped, type ClockAnchor, type ClockValue, type ViewSlice } from './viewSync';
 import { useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
@@ -721,27 +721,10 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           // at once: this viewer's own until the sync says the new line).
           const tl = useStore.getState().timeline;
           const made = { n: tl.seekNonce, speed: tl.speed, reverse: !!tl.reverse };
-          const prev = e.sessionClock;
-          const lineAt = (now: number) => a.t + ((now - a.w) / 1000) * a.rate;
-          // The same play state on a line read anew (a clock estimate that moved): eased over half a second.
-          let from: { at: number; dt: number } | null = null;
-          if (prev && tl.playing) {
-            const was = prev();
-            const now = serverNow();
-            if (was !== null && Math.abs(was - lineAt(now)) < 2 * Math.max(1, Math.abs(a.rate))) from = { at: now, dt: was - lineAt(now) };
-          }
-          e.sessionClock = () => {
+          e.sessionClock = lineClock(a, serverNow, tl.playing ? e.sessionClock : null, () => {
             const t = useStore.getState().timeline;
-            if (!t.playing || t.seekNonce !== made.n || t.speed !== made.speed || !!t.reverse !== made.reverse) return null;
-            const now = serverNow();
-            let v = lineAt(now);
-            if (from) {
-              const u = (now - from.at) / 500;
-              if (u >= 1) from = null;
-              else v += from.dt * (1 - u);
-            }
-            return v;
-          };
+            return t.playing && t.seekNonce === made.n && t.speed === made.speed && !!t.reverse === made.reverse;
+          });
         },
         glide: (t) => {
           const e = engine();
@@ -756,11 +739,11 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       key: 'raceplay',
       deps: () => {
         const r = useRaceStore.getState().replay;
-        return [r.playing, r.speed];
+        return [r.playing, r.speed, raceClock.seeks];
       },
       capture: () => {
         const r = useRaceStore.getState().replay;
-        return { playing: r.playing, speed: r.speed, reverse: false };
+        return { playing: r.playing, speed: r.speed, reverse: false, n: raceClock.seeks };
       },
       apply: (v) => {
         const c = v as ClockValue;
@@ -772,8 +755,24 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           });
       },
       clock: {
-        time: () => raceClock.time,
+        // Playing from the session's clock: the time it says now (the frame's is up to a frame old).
+        time: () => engine()?.raceSessionClock?.() ?? raceClock.time,
         seek: (t) => raceClock.set(Math.max(0, t)),
+        // As the data's playback: one line for everyone, until a seek, a pause or a new speed here.
+        drive: (a, serverNow) => {
+          const e = engine();
+          if (!e) return;
+          if (!a) {
+            e.raceSessionClock = null;
+            return;
+          }
+          const r = useRaceStore.getState().replay;
+          const made = { n: raceClock.seeks, speed: r.speed };
+          e.raceSessionClock = lineClock(a, serverNow, r.playing ? e.raceSessionClock : null, () => {
+            const x = useRaceStore.getState().replay;
+            return x.playing && raceClock.seeks === made.n && x.speed === made.speed;
+          });
+        },
       },
     },
     {
@@ -795,7 +794,19 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       clock: {
         time: () => {
           const p = usePlanStore.getState();
-          return p.playing ? (engine()?.boardPlayTime ?? p.playTime) : (p.scrub ?? p.playTime);
+          const e = engine();
+          return p.playing ? (e?.boardSessionClock?.() ?? e?.boardPlayTime ?? p.playTime) : (p.scrub ?? p.playTime);
+        },
+        // One line for everyone while the plan plays (a pause or a new start here ends it).
+        drive: (a, serverNow) => {
+          const e = engine();
+          if (!e) return;
+          if (!a) {
+            e.boardSessionClock = null;
+            return;
+          }
+          const p = usePlanStore.getState();
+          e.boardSessionClock = lineClock(a, serverNow, p.playing ? e.boardSessionClock : null, () => usePlanStore.getState().playing);
         },
         seek: (t) => {
           const p = usePlanStore.getState();
@@ -837,3 +848,29 @@ export const SLICE_WORDS: Record<string, string> = {
   raceplay: 'play',
   boardplay: 'play',
 };
+
+/**
+ * A playback clock from a session's line (`a`: time `t` at the server's time `w`, at `rate`): the time it says
+ * now, while `still()` (the play state it was made for holds), else null. Taken over from the clock played
+ * before (`prev`, the same play state on a line read anew) over half a second, not in a hop.
+ */
+function lineClock(a: ClockAnchor, serverNow: () => number, prev: (() => number | null) | null, still: () => boolean): () => number | null {
+  const lineAt = (now: number) => a.t + ((now - a.w) / 1000) * a.rate;
+  let from: { at: number; dt: number } | null = null;
+  if (prev) {
+    const was = prev();
+    const now = serverNow();
+    if (was !== null && Math.abs(was - lineAt(now)) < 2 * Math.max(1, Math.abs(a.rate))) from = { at: now, dt: was - lineAt(now) };
+  }
+  return () => {
+    if (!still()) return null;
+    const now = serverNow();
+    let v = lineAt(now);
+    if (from) {
+      const u = (now - from.at) / 500;
+      if (u >= 1) from = null;
+      else v += from.dt * (1 - u);
+    }
+    return v;
+  };
+}

@@ -482,14 +482,15 @@ function InsightsSection() {
     ],
     'importance',
   );
-  if (!analysis || !focusId) {
+  // A focus that names no lap loaded here (one picked on another viewer of a session) shows nothing.
+  const lap = focusId ? laps.find((l) => l.id === focusId) : undefined;
+  if (!analysis || !lap) {
     return (
       <Section title={t('race.ui.insights.title')} defaultOpen>
         <div className="hint">{t('race.ui.insights.empty')}</div>
       </Section>
     );
   }
-  const lap = laps.find((l) => l.id === focusId)!;
   const ref = analysis.alignment.reference;
   const name = (id: string) => analysis.names.get(id) ?? '';
   const colour = (id: string) => rgbCss(colors.get(id) ?? [0.6, 0.6, 0.6]);
@@ -664,7 +665,7 @@ function CornersSection() {
     const quickest = times[0];
     if (quickest) best += quickest.t;
     else complete = false;
-    const focus = focusId ? analysis.segmentTimes.get(focusId)!.corners[k] : Number.NaN;
+    const focus = (focusId ? analysis.segmentTimes.get(focusId)?.corners[k] : undefined) ?? Number.NaN;
     const line = quickest ? analysis.lines.get(quickest.id)![k] : null;
     return {
       seg,

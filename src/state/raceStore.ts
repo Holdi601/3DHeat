@@ -353,12 +353,21 @@ class RaceClock {
   private value = 0;
   private listeners = new Set<() => void>();
   private pending = false;
+  /** Counts the seeks (`set`), not the engine's steps (`advance`): a session's clock line ends at one. */
+  seeks = 0;
 
   get time(): number {
     return this.value;
   }
 
+  /** A seek: someone put the replay somewhere. */
   set(t: number): void {
+    this.seeks++;
+    this.advance(t);
+  }
+
+  /** The engine's step while it plays (not a seek). */
+  advance(t: number): void {
     if (t === this.value) return;
     this.value = t;
     if (this.pending) return;

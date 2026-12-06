@@ -202,7 +202,7 @@ async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() 
 }
 
 function watch(v) {
-  v.page.on('pageerror', (e) => errors.push(`${v.label}: ${e.message}`));
+  v.page.on('pageerror', (e) => errors.push(`${v.label}: ${e.message} (${(e.stack ?? '').split(String.fromCharCode(10)).slice(1, 4).join(' ').trim()})`));
   v.page.on('console', (m) => {
     if (m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text())) errors.push(`${v.label}: ${m.text().slice(0, 300)}`);
   });
@@ -764,8 +764,8 @@ async function syncChecks({ host, a, b, all }) {
  * the time more or less than the frame's length at the speed, in ms of the clock), its frame times, and where it
  * is against the server's clock (data time less speed x server time: the same for everyone on one clock).
  */
-async function playMotion(views, ms) {
-  const runs = await Promise.all(views.map((v) => S(v, sample, ms)));
+async function playMotion(views, ms, what = 'play') {
+  const runs = await Promise.all(views.map((v) => S(v, sample, { ms, what })));
   const motion = runs.map(playMotionOf);
   const gap = apart(motion);
   return { runs, motion, gap };
@@ -1320,7 +1320,10 @@ async function tacticsChecks({ host, a, b, all }) {
   }
   const final = (v) => S(v, (id) => window.__heat3dSession.boardShown(id)?.x.toFixed(1) ?? null, hostFig);
   await same(all, `where ${host.label} let the dragged figure go`, (v) => where(v));
-  check('it is shown where it was let go, for everyone', (await Promise.all(all.map(final))).every((x) => x === '107.0'), JSON.stringify(await Promise.all(all.map(final))));
+  // The glide eases onto the place it was let go: give it its last steps.
+  let shown = [];
+  for (let k = 0; k < 20 && !(shown = await Promise.all(all.map(final))).every((x) => x === '107.0'); k++) await sleep(100);
+  check('it is shown where it was let go, for everyone', shown.every((x) => x === '107.0'), JSON.stringify(shown));
   // Two place at once: both kept.
   const n0 = await nFig(host);
   await Promise.all([host, b].map((v, i) => S(v, (i) => {
@@ -1344,6 +1347,14 @@ async function tacticsChecks({ host, a, b, all }) {
   // The board plays for everyone.
   await S(host, () => window.__heat3dSession.plan.getState().play(true));
   await same(all, `the board played by ${host.label}`, (v) => slice(v, 'boardplay').then((x) => x?.playing));
+  // One clock for the board too: every viewer at the same moment of the plan, moving evenly.
+  {
+    const { runs, motion, gap } = await playMotion(all, 2500, 'board');
+    console.log(`  board playback (${IMPAIR || 'no impairment'}): ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, hopMs: m.hopMs, p99: m.p99, frames: m.frames, apartMs: gap[i] })))}`);
+    const playing = motion.filter((m) => m.frames > 10);
+    check('the board plays on one clock: everyone within a frame (17 ms), moving evenly (no hop over 25 ms)', playing.length === all.length && gap.every((d) => Math.abs(d) <= 17) && motion.every((m) => m.hopMs <= 25), JSON.stringify({ gap, hops: motion.map((m) => m.hopMs) }));
+    if (gap.some((d) => Math.abs(d) > 17)) for (let i = 0; i < all.length; i++) console.log(`    ${all[i].label} plays: ${JSON.stringify(playState(runs[i]))}`);
+  }
   await S(host, () => window.__heat3dSession.plan.getState().play(false));
   await same(all, 'the board stopped', (v) => slice(v, 'boardplay').then((x) => x?.playing));
   // Erase all: the Clear button of the board's panel, asked first.
@@ -1785,6 +1796,35 @@ async function crowdChecks({ host, all }, _first, n) {
   check(`the roster is back to ${all.length} when they leave`, await until(host, (n) => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === n, all.length, 30_000), String((await ss(host)).members.filter((m) => m.connected).length));
 }
 
+/** The race replay played together: the same demo laps on every viewer, one clock for everyone. */
+async function racePlayChecks({ host, all }) {
+  // The same laps (the same ids) on every viewer, as when everyone opens the same files.
+  for (const v of all) await S(v, () => window.__heat3dSession.raceDemo(1));
+  check('every viewer has the demo laps', await Promise.all(all.map((v) => until(v, () => window.__heat3dSession.race.getState().laps.length >= 3, null, 20_000))).then((x) => x.every(Boolean)));
+  await setSlice(host, 'tab', 'race');
+  await same(all, 'the race tab', (v) => slice(v, 'tab'));
+  await S(host, () => {
+    const h = window.__heat3dSession;
+    h.raceClock.set(5);
+    h.race.getState().patchReplay({ playing: true, speed: 2 });
+  });
+  await same(all, `the race replay played by ${host.label}`, (v) => slice(v, 'raceplay').then((x) => x?.playing && x.speed));
+  await sleep(2500);
+  const { runs, motion, gap } = await playMotion(all, 5000, 'race');
+  console.log(`  race playback (${IMPAIR || 'no impairment'}): ${JSON.stringify(motion.map((m, i) => ({ who: all[i].label, hopMs: m.hopMs, p99: m.p99, frames: m.frames, apartMs: gap[i] })))}`);
+  check('the race replay plays on one clock: everyone within a frame (17 ms)', gap.every((d) => Math.abs(d) <= 17), JSON.stringify(gap));
+  check('the race replay moves evenly for everyone (no hop over 25 ms of the clock)', motion.every((m) => m.hopMs <= 25 && m.frames > 30), JSON.stringify(motion.map(({ line, ...m }) => m)));
+  if (gap.some((d) => Math.abs(d) > 17) || motion.some((m) => m.hopMs > 25)) for (let i = 0; i < all.length; i++) console.log(`    ${all[i].label} plays: ${JSON.stringify(playState(runs[i]))}`);
+  // A seek while it plays reaches everyone on the new line.
+  await S(host, () => window.__heat3dSession.raceClock.set(20));
+  await sleep(1500);
+  const again = await playMotion(all, 2000, 'race');
+  check('a seek of the race replay while it plays: everyone on the new line', again.gap.every((d) => Math.abs(d) <= 17) && again.runs.every((r) => r.rows.length && r.rows[0][1] >= 20), JSON.stringify({ gap: again.gap, at: again.runs.map((r) => r.rows[0]?.[1]) }));
+  await S(host, () => window.__heat3dSession.race.getState().patchReplay({ playing: false }));
+  await same(all, 'the race replay paused', (v) => slice(v, 'raceplay').then((x) => x?.playing));
+  await setSlice(host, 'tab', 'heat');
+}
+
 /** The checks of a running session, in order; `--only a,b` runs some of them. */
 const SECTIONS = [
   ['roles', roleChecks],
@@ -1796,6 +1836,7 @@ const SECTIONS = [
   ['dashboards', dashboardChecks],
   ['follow', followChecks],
   ['tactics', tacticsChecks],
+  ['raceplay', racePlayChecks],
   ['replay', replayChecks],
   ['heatkinds', heatKindChecks],
   ['views', viewChecks],

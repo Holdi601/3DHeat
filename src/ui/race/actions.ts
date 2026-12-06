@@ -240,11 +240,11 @@ export async function openMistakesInHeatmap(engine?: Engine | null): Promise<voi
   engine?.frameDataset(true);
 }
 
-/** Three laps of the demo circuit: a clean one, one with mistakes, one in a different car. */
-export function loadDemoLaps(): void {
+/** Three laps of the demo circuit: a clean one, one with mistakes, one in a different car (`stamp` in their ids). */
+export function loadDemoLaps(stamp = Date.now()): void {
   const [grip, power] = DEMO_CARS;
   const laps = [
-    syntheticLap(grip, { wheels: true }, `demo-clean-${Date.now()}`),
+    syntheticLap(grip, { wheels: true }, `demo-clean-${stamp}`),
     syntheticLap(
       grip,
       {
@@ -254,9 +254,9 @@ export function loadDemoLaps(): void {
         overslow: { corner: 4, factor: 0.88 },
         offset: 1.2,
       },
-      `demo-mistakes-${Date.now()}`,
+      `demo-mistakes-${stamp}`,
     ),
-    syntheticLap(power, { wheels: true, offset: -1.2 }, `demo-power-${Date.now()}`),
+    syntheticLap(power, { wheels: true, offset: -1.2 }, `demo-power-${stamp}`),
   ];
   const store = useRaceStore.getState();
   store.addLaps(laps);

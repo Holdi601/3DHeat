@@ -219,6 +219,8 @@ class ParsePool {
   /** Rows each worker has read, for `RECYCLE_ROWS`. */
   private readonly read = new WeakMap<Worker, number>();
   private nextId = 1;
+  /** Files read once more after their thread died (once each). */
+  private readonly retried = new WeakSet<File>();
   private unavailable = false;
   private closed = false;
   private core: { load: NativeLoad; files: File[] } | null = null;
@@ -269,6 +271,11 @@ class ParsePool {
         if (!this.spoke.has(worker) && !this.anySpoke) {
           this.unavailable = true;
           parseHere(file, mapping, columns, stride, onProgress).then(resolve, reject);
+        } else if (!this.retried.has(file) && !this.closed) {
+          // A thread that died mid-file (most often its heap, with the tab short of memory): the file is read
+          // once more on a fresh one before the load gives up.
+          this.retried.add(file);
+          this.parse(file, mapping, columns, stride, onProgress).then(resolve, reject);
         } else {
           reject(new ParserCrash(msg('data.loader.crashed')));
         }

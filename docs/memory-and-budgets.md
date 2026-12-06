@@ -145,7 +145,7 @@ Running several at once does not loosen the fit check:
 
 The *peak while loading* figure is the peak of a one-at-a-time load, which comes at the sort, after every file has been read. Files parsed side by side can take memory above that figure while they are read; the reservations keep it within the RAM budget, as far as the estimates above are right.
 
-The merge order is the order of the selection, whatever order the files finish in, so the person, group and session numbering, the rows and the `Source file` values are identical to a one-at-a-time load. A file that cannot be read is skipped and listed exactly as before. A parser worker that dies ends the whole load, as the death of the ingest worker always did, and every parser worker is terminated when the load ends, however it ends. If parser workers cannot be started at all, the files are parsed in the ingest worker instead.
+The merge order is the order of the selection, whatever order the files finish in, so the person, group and session numbering, the rows and the `Source file` values are identical to a one-at-a-time load. A file that cannot be read is skipped and listed exactly as before. A parser worker that dies mid-file (most often its heap, the machine short of memory) has that file read once more on a fresh worker; if that one dies too, the whole load ends, as the death of the ingest worker always did, and every parser worker is terminated when the load ends, however it ends. If parser workers cannot be started at all, the files are parsed in the ingest worker instead.
 
 ### How the figures are detected
 

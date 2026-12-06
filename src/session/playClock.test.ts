@@ -48,3 +48,29 @@ describe("the play clock", () => {
     expect(play.clock!.time()).toBe(599);
   });
 });
+
+describe('the race and board clocks', () => {
+  it('play from the session line, until a seek, a pause or a new speed here', async () => {
+    const { useRaceStore, raceClock } = await import('../state/raceStore');
+    const { usePlanStore } = await import('../state/planStore');
+    const e = { raceSessionClock: null, boardSessionClock: null, boardPlayTime: null } as unknown as Engine;
+    const slices = appSlices(() => e);
+    const race = slices.find((s) => s.key === 'raceplay')!;
+    const board = slices.find((s) => s.key === 'boardplay')!;
+    let now = 1_000_000;
+    const serverNow = () => now;
+    useRaceStore.setState({ replay: { ...useRaceStore.getState().replay, playing: true, speed: 2 } });
+    race.clock!.drive!({ t: 10, w: now, rate: 2 }, serverNow);
+    now += 500;
+    expect(race.clock!.time()).toBeCloseTo(11, 9);
+    raceClock.set(3);
+    expect(race.clock!.time()).toBe(3);
+    // Board: while the plan plays; paused, its own time again.
+    vi.spyOn(usePlanStore, 'getState').mockReturnValue({ ...usePlanStore.getState(), playing: true, playTime: 0, scrub: null } as never);
+    board.clock!.drive!({ t: 4, w: now, rate: 1 }, serverNow);
+    now += 250;
+    expect(board.clock!.time()).toBeCloseTo(4.25, 9);
+    vi.spyOn(usePlanStore, 'getState').mockReturnValue({ ...usePlanStore.getState(), playing: false, playTime: 7, scrub: null } as never);
+    expect(board.clock!.time()).toBe(7);
+  });
+});

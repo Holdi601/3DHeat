@@ -10,35 +10,54 @@
  * wrap taken into account.
  */
 
-/** In the page: samples the playback for `ms`. */
-export function sample(ms) {
+/**
+ * In the page: samples a playback for `ms` - the data's (`what` "play", the default), the race replay's
+ * ("race") or the tactics board's ("board"): each frame's time, as the frame worked it out.
+ */
+export function sample(arg) {
+  const { ms, what = "play" } = typeof arg === "number" ? { ms: arg } : arg;
   return new Promise((done) => {
-    const c = window.__heat3dSession.client;
+    const h = window.__heat3dSession;
+    const c = h.client;
     const e = c.engine;
-    const store = window.__heat3dSession.viewer ?? window.__3dheat.useStore;
+    const store = h.viewer ?? window.__3dheat.useStore;
+    const read = () => {
+      if (what === "race") {
+        const r = h.race.getState().replay;
+        return [h.raceClock.time, r.playing ? r.speed : 0];
+      }
+      if (what === "board") {
+        const p = h.plan.getState();
+        return [
+          p.playing ? (e.boardPlayTime ?? p.playTime) : (p.scrub ?? p.playTime),
+          p.playing ? 1 : 0,
+        ];
+      }
+      const tl = store.getState().timeline;
+      return [
+        e.live.playhead,
+        tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0,
+      ];
+    };
     const out = [];
     let lastAt = -1;
     const t0 = performance.now();
     const step = () => {
       const now = performance.now();
-      const tl = store.getState().timeline;
       const at = e.live.playheadAt;
       // One row per frame drawn, timed when the frame worked the playhead out (a slow frame's playhead
-      // is the time it was made for, not when a later callback reads it).
+      // is the time it was made for, not when a later callback reads it); the race's and the board's
+      // clocks move in the same frame.
       if (at && at !== lastAt) {
         lastAt = at;
-        out.push([
-          at,
-          e.live.playhead,
-          c.clock.now() - (now - at),
-          tl.playing ? tl.speed * (tl.reverse ? -1 : 1) : 0,
-        ]);
+        const [t, rate] = read();
+        out.push([at, t, c.clock.now() - (now - at), rate]);
       }
       if (now - t0 < ms) requestAnimationFrame(step);
       else {
         const s = store.getState();
         const ds = s.dataset;
-        let range = ds?.timeRange ?? [0, 0];
+        let range = what === "play" ? (ds?.timeRange ?? [0, 0]) : [0, 0];
         const k = s.team?.session ?? -1;
         if (
           s.mode === "team" &&
@@ -53,14 +72,21 @@ export function sample(ms) {
           rows: out,
           span: [Math.round(t0), Math.round(now)],
           range: [range[0], range[1]],
-          loop: !!s.timeline.loop,
+          loop: what === "play" && !!s.timeline.loop,
           mode: s.mode,
           session: k,
           match: k >= 0 ? (ds?.sessionLabels?.[k] ?? null) : null,
           seek: [s.timeline.seekNonce, e.seekShown],
           driven:
             typeof e.sessionClock === "function" && e.sessionClock() !== null,
-          anchor: view?.anchors?.get?.("play") ?? null,
+          anchor:
+            view?.anchors?.get?.(
+              what === "race"
+                ? "raceplay"
+                : what === "board"
+                  ? "boardplay"
+                  : "play",
+            ) ?? null,
           events: (view?.events ?? []).slice(-25),
         });
       }

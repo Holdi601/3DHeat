@@ -16,7 +16,6 @@ const EVERY_MS = 200;
 const MAX_ITEMS = 64;
 
 let lastSent = 0;
-let lastJson = '';
 let dragging = false;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -35,8 +34,11 @@ function frameOf(ids: string[]): { s: number; f: (string | number)[][] } {
   return { s: s.step, f };
 }
 
-/** Called ten times a second: the frame of a drag going on, and its end (with where they were let go). */
-export function boardLiveTick(now: number, send: (json: string) => void): void {
+/**
+ * Called ten times a second: the frame of a drag going on, and its end (with where they were let go). Each
+ * says when it was taken by the server's clock (`server`), so the others show the motion at its own pace.
+ */
+export function boardLiveTick(now: number, send: (json: string) => void, server?: number): void {
   const s = usePlanStore.getState();
   if (s.dragBase) {
     if (now - lastSent < EVERY_MS) return;
@@ -45,28 +47,33 @@ export function boardLiveTick(now: number, send: (json: string) => void): void {
     const everyone = (f: { vis?: string[] }) => !fogActive(s.full ?? s.plan) || !f.vis || teams.every((t) => f.vis!.includes(t));
     const ids = [...new Set(s.selection.map((r) => r.split('#')[0]))].filter((id) => s.plan.figures.some((f) => f.id === id && everyone(f))).slice(0, MAX_ITEMS);
     if (!ids.length) return;
-    const json = JSON.stringify({ k: 'live', b: frameOf(ids) });
-    if (json === lastJson) return;
-    lastJson = json;
+    // A figure held still mid-drag keeps getting frames: the others see it stop there (no carrying on).
+    const frame = frameOf(ids);
+    const json = JSON.stringify({ k: 'live', b: { ...frame, ...taken(server) } });
     lastSent = now;
     lastIds = ids;
     dragging = true;
     send(json);
   } else if (dragging) {
     dragging = false;
-    lastJson = '';
     // The last frame of the drag is where they were let go (a cancelled drag: where they went back to).
-    send(JSON.stringify({ k: 'live', b: { ...frameOf(lastIds), e: 1 } }));
+    send(JSON.stringify({ k: 'live', b: { ...frameOf(lastIds), ...taken(server), e: 1 } }));
     lastIds = [];
   }
 }
+
+/** When a frame was taken, by the server's clock (ms, whole), when known. */
+const taken = (server: number | undefined) => (server !== undefined && Number.isFinite(server) ? { w: Math.round(server) } : {});
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e9;
 
 /** The figures each member is dragging now, by member id: its drag's end lets go of these alone. */
 const byMember = new Map<number, string[]>();
 
-/** A view message from member `from` that is a drag's frame: shown, and true; anything else: false (it goes to the view sync). */
+/**
+ * A view message from member `from` that is a drag's frame: shown, and true; anything else: false (it goes to
+ * the view sync). A frame says when it was taken by the server's clock: shown at that pace (`tactics/live.ts`).
+ */
 export function receiveBoardLive(from: number, json: string, now = performance.now()): boolean {
   if (!json.startsWith('{"k":"live"')) return false;
   let m: { b?: unknown };
@@ -87,7 +94,8 @@ export function receiveBoardLive(from: number, json: string, now = performance.n
     .filter((x): x is [string, number, number, number, number] => Array.isArray(x) && x.length === 5 && typeof x[0] === 'string' && x[0].length <= 64 && x.slice(1).every(num))
     .map(([id, x, y, z, yaw]) => ({ id, x, y, z, yaw }));
   byMember.set(from, [...new Set([...(byMember.get(from) ?? []), ...items.map((i) => i.id)])]);
-  noteLive(Math.round(b.s), items, now);
+  const w = (b as { w?: unknown }).w;
+  noteLive(Math.round(b.s), items, now, typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : undefined);
   // The drag's end: where they were let go is its last frame; shown there until the document has them there too.
   if ((b as { e?: unknown }).e === 1) {
     endLive(byMember.get(from) ?? [], now);

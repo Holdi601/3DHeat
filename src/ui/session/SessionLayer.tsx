@@ -6,6 +6,7 @@
  * never through React and never touching the engine's frame.
  */
 
+import { matchesOf } from '../../match/matches';
 import { useEffect, useRef, useState } from 'react';
 import { list, t, useLang } from '../../i18n';
 import type { Engine } from '../../render/engine';
@@ -17,7 +18,7 @@ import { drawingLine, liveLines, useLiveLines } from '../../session/markLive';
 import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
 import { autosave } from '../../session/sessionFile';
 import { rankOf, useSessionStore, type LookRequest } from '../../session/store';
-import { useRaceStore } from '../../state/raceStore';
+import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { SLICE_WORDS } from '../../session/viewSlices';
 import { Icon } from '../shell/Icon';
@@ -795,7 +796,28 @@ export function SessionLayer() {
     registerRoomDoc();
     // For the multi-client smoke test (tools/smoke-session.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
-    if (hook) Object.assign(hook, { marks: useMarks, plan: usePlanStore, viewer: useStore, replay: useReplayStore, highlight: useInsightHighlight, cinema: useCinema, shownPose, shownCursor, boardShown, eraseMine, eraseAll, isMine, browserKey });
+    if (hook)
+      Object.assign(hook, {
+        marks: useMarks,
+        plan: usePlanStore,
+        viewer: useStore,
+        replay: useReplayStore,
+        highlight: useInsightHighlight,
+        cinema: useCinema,
+        shownPose,
+        shownCursor,
+        boardShown,
+        eraseMine,
+        eraseAll,
+        isMine,
+        browserKey,
+        race: useRaceStore,
+        raceClock,
+        // The match list as the Match tab reads it (the probes compare members' with the host's).
+        matchesOf,
+        // The race tab's demo laps (made up, in the app): the same laps on every viewer, for the smoke's race playback.
+        raceDemo: (stamp?: number) => import('../race/actions').then((m) => m.loadDemoLaps(stamp)),
+      });
     const i = urlIntent();
     if (i.host) {
       let name = 'Host';
