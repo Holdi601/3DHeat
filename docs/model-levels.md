@@ -114,9 +114,10 @@ A level arrives without holding a frame, however big ([`webgpu/renderer.ts`](htt
 
 - its buffers and its atlas are written **8 MB a frame** (WebGL2: 1 MB writes for at most 4 ms a frame), and the level is drawn once all of it is there;
 - the white colours and empty texture coordinates of a level without them are written from one shared slice, not made as arrays (770 MB on a 37M-vertex theatre);
-- the ground's wireframe edges are built in a worker when the wire is first shown (3.4 s on that theatre), and the edges are built by a counting sort by vertex, about 4x faster than sorting.
+- the ground's wireframe edges are built in a worker when the wire is first shown (3.4 s on that theatre), and the edges are built by a counting sort by vertex, about 4x faster than sorting;
+- the native viewport (desktop app) gets the atlas's mip levels as parts of one message, not copied into one buffer first (a 370 ms frame on an 8k atlas).
 
-Measured on this machine (RTX-class GPU, headless Edge, WebGPU): a 225 MB textured CS2 map (4.5M triangles, 247 images) in about 6 s from file to drawn, no frame over 50 ms; a 1.4 GB DCS theatre (47M triangles) in about 25 s, longest frame 38 ms. WebGL2 still has one long frame on a multi-gigabyte level, the first write into a buffer near a gigabyte (the browser clears it then).
+Measured on this machine (RTX-class GPU, headless Edge, WebGPU; partly while a game ran): a 225 MB textured CS2 map (4.5M triangles, 247 images) in about 4-6 s from file to drawn, no frame over 50 ms; a 1.4 GB DCS theatre (47M triangles) in about 25 s, longest frame 38 ms; a 1.3 GB Battlefield 6 map (29M triangles, 1,395 images) in about 28 s, with three frames over 50 ms (longest 318 ms, the GPU shared with a running game). WebGL2 still has one long frame on a multi-gigabyte level, the first write into a buffer near a gigabyte (the browser clears it then).
 
 ### The exporter contract
 

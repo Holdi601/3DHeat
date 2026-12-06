@@ -142,7 +142,7 @@ Rainbow Six Siege matches bring their bomb sites: each site's two rooms are draw
 
 ## Labels and statistics
 
-- **Labels**: rules per kind (**Selected**, **Aircraft**, **Ground**, **Ships**, **Weapons**, **AI**): shown or not, which values, and a **Priority** for who gets the space when labels overlap. **Keep labels apart** moves a label beside its unit when it would cover another, and leaves it out where there is no room. **Label size** is 60 to 250 %, and sizes every label over the view: units, events, lock and engagement readouts, objectives, the map grid, place names, and the race and tactics board labels. **Back to name, vehicle, altitude and speed** resets the rules.
+- **Labels**: rules per kind (**Selected**, **Aircraft**, **Ground**, **Ships**, **Weapons**, **AI**): shown or not, which values, and a **Priority** for who gets the space when labels overlap. **Keep labels apart** moves a label beside its unit when it would cover another, and leaves it out where there is no room. **Label size** is 60 to 250 %, and sizes every label over the view: units, events, lock and engagement readouts, objectives, the map grid, place names, and the race and tactics board labels. **Back to name, vehicle, altitude and speed** resets the rules. With many units on screen (hundreds to thousands) a label's values are refreshed in turns, at most about a quarter of a second old; the followed, selected and paired units' labels every frame.
   - Ground units start with name, vehicle and speed.
   - Aircraft start with name, vehicle, altitude and speed.
   - Ships start with name, vehicle, speed and heading.
