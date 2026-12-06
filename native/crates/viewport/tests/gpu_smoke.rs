@@ -109,6 +109,7 @@ fn packet() -> Packet {
             ground_data: Some(tri()),
             under: false,
             under_lines: Vec::new(),
+            under_keep: false,
         }),
         overlays: Some(overlays()),
         ranges: Some(ranges(&vp)),
