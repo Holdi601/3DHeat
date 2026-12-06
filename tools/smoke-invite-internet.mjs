@@ -62,7 +62,13 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let phase = '';
 let secret = [];
-const hide = (s) => secret.reduce((t, x) => t.split(x).join('<public>'), String(s));
+// The real router's public address never reaches the output: named ones, and in phase 1 any
+// address that is not a home-network or test one.
+const ownNet = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|81\.2\.3\.|0\.)/;
+const hide = (s) =>
+  secret
+    .reduce((t, x) => t.split(x).join('<public>'), String(s))
+    .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, (a) => (phase === 'real-router' && !ownNet.test(a) ? '<public>' : a));
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name: `${phase} ${name}`, ok: !!ok });
