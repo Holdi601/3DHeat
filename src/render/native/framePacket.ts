@@ -273,7 +273,17 @@ export const FRAME_FIELDS: ReadonlyArray<readonly [string, number]> = [
   ['cubeSize', 1],
   ['showLook', 1],
   ['lookLength', 1],
+  /**
+   * The camera's projection (`FrameParams.clockProj`) and the page's clock for this frame's camera, ms
+   * wrapped at `FRAME_TIME_WRAP`: the viewport carries the camera on between the page's frames
+   * (`native/crates/viewport/src/clock.rs`) when one is late.
+   */
+  ['clockProj', 16],
+  ['frameTime', 1],
 ];
+
+/** Where the frame's clock wraps (ms): float32 keeps 1/16 ms below it. */
+export const FRAME_TIME_WRAP = 1 << 20;
 
 /** Each field's first float. */
 export const FRAME_AT: Readonly<Record<string, number>> = (() => {
@@ -452,7 +462,7 @@ export function writeHeatTiles(w: PacketWriter, d: HeatTileDraw, neutralL: numbe
 }
 
 /** The frame's numbers (`FRAME_FIELDS`), into an open section. */
-export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, viewX = 0, viewY = 0, spinTime = 0): void {
+export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, viewX = 0, viewY = 0, spinTime = 0, frameTime = 0): void {
   const f = new Float32Array(FRAME_WORDS);
   const set = (name: string, v: number | boolean) => {
     f[FRAME_AT[name]] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
@@ -602,6 +612,8 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
   set('cubeSize', p.cubeSize);
   set('showLook', p.showLookDirection);
   set('lookLength', p.lookLength);
+  if (p.clockProj) f.set(p.clockProj.subarray(0, 16), FRAME_AT.clockProj);
+  set('frameTime', frameTime % FRAME_TIME_WRAP);
   w.floats(f);
 }
 

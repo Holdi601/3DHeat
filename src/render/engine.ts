@@ -559,6 +559,9 @@ export class Engine {
   private readonly viewProjArr = new Float32Array(16);
   private readonly viewArr = new Float32Array(16);
   private readonly projArr = new Float32Array(16);
+  /** `FrameParams.clockProj`, and the matrix it is worked out in. */
+  private readonly clockProjArr = new Float32Array(16);
+  private readonly clockProjMat = new Matrix4();
   private readonly camPos = new Float32Array(3);
   /** The camera's yaw, pitch and roll (radians) with this frame's view (`FrameParams.cameraPose`). */
   private readonly camPose = new Float32Array(3);
@@ -1971,6 +1974,7 @@ export class Engine {
     const tick = (now: number) => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(tick);
+      this.renderer?.frameStart?.(now);
       // What moves the camera (following someone) first, then the frame draws from there.
       frameEnd.run(true);
       const t0 = performance.now();
@@ -3834,6 +3838,13 @@ export class Engine {
     this.viewProjArr.set(this.viewProj.elements);
     this.viewArr.set(this.viewMirrored.elements);
     this.projArr.set(cam.projectionMatrix.elements);
+    // What turns the plain view into `viewProj` (the depth remap included), for the native viewport
+    // to carry the camera on; none in a mirrored view (its view is no plain turn).
+    if (mx === 1 && my === 1 && mz === 1) {
+      this.clockProjMat.copy(cam.projectionMatrix);
+      if (renderer.reverseZ) this.clockProjMat.premultiply(this.depthRemap);
+      this.clockProjArr.set(this.clockProjMat.elements);
+    } else this.clockProjArr.fill(0);
     this.camPos[0] = cam.position.x * mx;
     this.camPos[1] = cam.position.y * my;
     this.camPos[2] = cam.position.z * mz;
@@ -5170,6 +5181,7 @@ export class Engine {
       origin: this.originArr,
       view: this.viewArr,
       proj: this.projArr,
+      clockProj: this.clockProjArr,
       cameraPos: this.camPos,
       cameraPose: this.camPose,
       cameraForward: this.camFwd,

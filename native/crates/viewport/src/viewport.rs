@@ -317,6 +317,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // and the packets that come meanwhile kept for the next picture.
     let mut sync: Option<crate::sync::PresentSync> = None;
     let mut queued: Vec<Packet> = Vec::new();
+    // The viewport's own clock (`clock.rs`): with the page's frame late and the camera moving, the
+    // last scene drawn again with the camera carried on, so a slow page frame never holds the view.
+    let mut clock = crate::clock::Clock::new();
     loop {
         if lost(&r) {
             return;
@@ -341,6 +344,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 videos.wait().unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))
             };
             let wait = sync.as_ref().and_then(|s| s.wait_hint()).map_or(wait, |h| wait.min(h));
+            // Woken when a picture of the viewport's own clock is due.
+            let wait = match clock.due(r.last_present()) {
+                Some(due) if !hidden && sync.is_none() => wait.min(due.saturating_duration_since(std::time::Instant::now())),
+                _ => wait,
+            };
             let t = std::time::Instant::now();
             let got = rx.recv_timeout(wait);
             idle += t.elapsed().as_secs_f32() * 1e3;
@@ -361,6 +369,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         if let (Some(s), Some(seq)) = (sync.as_mut(), p.show) {
                             s.name(seq);
                         }
+                        clock.seen(&p, std::time::Instant::now());
                         packets.push(p)
                     }
                     Err(e) => crate::note(&format!("viewport: {e:#}")),
@@ -644,7 +653,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     // `idle`: of each present interval, the time spent waiting for the page (no packet
                     // came): a long interval that is all idle is a picture with nothing new, not a drop.
                     let waited = std::mem::take(&mut idles);
-                    reply(format!("{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"frames\":{},\"packets\":{}}}", list(&iv), list(&cpu), list(&waited), r.stats.frames, r.stats.packets));
+                    reply(format!("{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"frames\":{},\"packets\":{},\"carried\":{}}}", list(&iv), list(&cpu), list(&waited), r.stats.frames, r.stats.packets, r.stats.carried));
                 }
             }
         }
@@ -746,6 +755,15 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 packets = std::mem::take(&mut queued);
             }
         }
+        // No frame from the page by the refresh it was due for, the camera moving: the last scene with
+        // the camera carried on to now (`clock.rs`). Not while the page holds pictures (`sync`).
+        let mut carried = false;
+        if !hidden && sync.is_none() && !want_capture && !packets.iter().any(|p| p.frame.is_some()) {
+            if let Some(p) = clock.picture(std::time::Instant::now(), r.last_present(), r.gpu_ms()) {
+                packets.push(p);
+                carried = true;
+            }
+        }
         if packets.is_empty() && !want_capture && !dirty && !active && !r.heat_overdue() && !r.capture_overdue() {
             // The page idle: members' views on their own clock. The page drawing: only after its frames.
             if videos.active() && !page_drawing {
@@ -812,7 +830,18 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             }
         };
         let n_packets = packets.iter().filter(|p| p.frame.is_some()).count();
-        r.draw(&packets, &view, (config.width, config.height), false);
+        if carried {
+            r.draw_carried(&packets, &view, (config.width, config.height));
+            if let Some(p) = packets.pop() {
+                clock.give_back(p);
+            }
+        } else {
+            r.draw(&packets, &view, (config.width, config.height), false);
+            // The scene just drawn, kept to be drawn again with the camera carried on.
+            if let Some(i) = packets.iter().rposition(|p| p.frame.is_some() && !p.flag(crate::generated::F_COMPOSITE_ONLY)) {
+                clock.keep(packets.swap_remove(i));
+            }
+        }
         let frame = match (frame, sync.as_mut()) {
             // In step with the page: held until it names this picture (`sync.rs`).
             (Some(f), Some(s)) => {

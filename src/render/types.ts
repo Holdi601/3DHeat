@@ -326,6 +326,12 @@ export interface FrameParams {
   origin: Float32Array;
   view: Float32Array;
   proj: Float32Array;
+  /**
+   * What turns the plain view (a turn and a move) into `viewProj`: the projection with the depth
+   * remap, none (zeros or absent) in a mirrored view. The native viewport carries the camera on by it
+   * when the page's next frame is late (`native/crates/viewport/src/clock.rs`).
+   */
+  clockProj?: Float32Array;
   cameraPos: Float32Array;
   /** The camera's yaw, pitch and roll in radians (`Engine.displayPose`); absent outside the engine. */
   cameraPose?: Float32Array;
@@ -984,6 +990,8 @@ export interface Renderer {
   readonly displayViewProj?: Float32Array | null;
   /** The yaw, pitch and roll of that picture's camera (`FrameParams.cameraPose`), null as `displayViewProj`. */
   readonly displayPose?: Float32Array | null;
+  /** Before each of the engine's frames: its clock (the animation frame's time, ms), which the camera moved by. */
+  frameStart?(now: number): void;
   /** After each of the engine's frames, drawn or not (the native viewport names a finished picture). */
   endFrame?(): void;
   /** After the page's layers laid out the engine's frame (`frameEnd`): the native viewport sends the frame with their labels. */

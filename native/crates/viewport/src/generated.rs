@@ -287,4 +287,6 @@ pub const F_SPIN_TIME: usize = 175;
 pub const F_CUBE_SIZE: usize = 176;
 pub const F_SHOW_LOOK: usize = 177;
 pub const F_LOOK_LENGTH: usize = 178;
-pub const FRAME_WORDS: usize = 179;
+pub const F_CLOCK_PROJ: usize = 179;
+pub const F_FRAME_TIME: usize = 195;
+pub const FRAME_WORDS: usize = 196;

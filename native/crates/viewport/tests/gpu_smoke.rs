@@ -979,6 +979,99 @@ fn draws_labels_on_their_anchor() {
     assert!((sx - 35.0).abs() < 0.1 && (sy - 19.0).abs() < 0.1, "the sprite by its offset: {sx}, {sy}");
 }
 
+/// The viewport's own clock (`clock.rs`): with the page's frame late, the last scene drawn again with
+/// the camera carried on is the picture the page would have sent for that camera - the heat, figures
+/// and marks moved with it - and another picture than the last one sent.
+#[test]
+fn carries_the_camera_on_when_the_page_is_late() {
+    use heat3d_viewport::clock::Clock;
+    use std::time::{Duration, Instant};
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    let c = chunk().upload(&r.device).expect("fits the card");
+    r.add_chunk(c);
+    r.figures.mesh_slice(&r.device, &r.queue, &mesh_slice()).expect("mesh");
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = out.create_view(&Default::default());
+    // `packet`'s view as a camera looking straight down from (x, 5, 0): an orthographic projection
+    // (clip x = 2 cx - 1, clip y = -2 cy - 1, a little depth) after the plain view.
+    let proj: [f32; 16] = [2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, -1.0, -1.0, 0.55, 1.0];
+    let frame_at = |x: f32, t: f32, seq: u32| {
+        let mut p = packet();
+        p.seq = seq;
+        let f = p.frame.as_mut().unwrap();
+        // view: rows (1,0,0), (0,0,-1), (0,1,0), moved by -(x, 0, 5) in camera terms.
+        let v: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -x, 0.0, -5.0, 1.0];
+        let mut vp = [0f32; 16];
+        for c in 0..4 {
+            for row in 0..4 {
+                vp[c * 4 + row] = (0..4).map(|k| proj[k * 4 + row] * v[c * 4 + k]).sum();
+            }
+        }
+        f[F_VIEW_PROJ..F_VIEW_PROJ + 16].copy_from_slice(&vp);
+        f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].copy_from_slice(&vp);
+        f[F_CLOCK_PROJ..F_CLOCK_PROJ + 16].copy_from_slice(&proj);
+        f[F_CAMERA_POS..F_CAMERA_POS + 3].copy_from_slice(&[x, 5.0, 0.0]);
+        f[F_CAMERA_FORWARD..F_CAMERA_FORWARD + 3].copy_from_slice(&[0.0, -1.0, 0.0]);
+        f[F_FRAME_TIME] = t;
+        p
+    };
+    // The page's frames 16 ms apart, the camera moving 1/40 of the box each, 4 ms on the way.
+    let mut clock = Clock::new();
+    let t0 = Instant::now();
+    let at = |ms: f64| t0 + Duration::from_secs_f64(ms / 1e3);
+    let mut x = 0.0;
+    for i in 0..12u32 {
+        x = -0.3 + 0.025 * i as f32;
+        let p = frame_at(x, 1000.0 + 16.0 * i as f32, i + 1);
+        clock.seen(&p, at(16.0 * i as f64 + 4.0));
+        r.draw(std::slice::from_ref(&p), &view, (SIDE, SIDE), false);
+        clock.keep(p);
+    }
+    let last = read_back(&r, &out);
+    // 20 ms past the last frame's arrival (it came 4 ms after its time): the camera 20 ms on.
+    let carried = clock.picture(at(16.0 * 11.0 + 4.0 + 20.0), Some(at(16.0 * 11.0 + 4.0)), Some(1.0)).expect("a picture is due");
+    let seq = r.stats.last_seq;
+    r.draw_carried(std::slice::from_ref(&carried), &view, (SIDE, SIDE));
+    clock.give_back(carried);
+    let ours = read_back(&r, &out);
+    assert_eq!(r.stats.last_seq, seq, "not counted as one of the page's packets");
+    assert_eq!(r.stats.carried, 1);
+    let want_x = x + 0.025 * 20.0 / 16.0;
+    r.draw(&[frame_at(want_x, 1020.0 + 16.0 * 11.0, 99)], &view, (SIDE, SIDE), false);
+    let page = read_back(&r, &out);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+    let (to_page, to_last) = (mean_diff(&ours, &page), mean_diff(&ours, &last));
+    eprintln!("carried picture: {to_page:.3} from the page's for that camera, {to_last:.3} from the last one");
+    assert!(to_page < 0.5, "the page's picture for that camera ({to_page})");
+    assert!(to_last > 4.0 * to_page.max(0.1), "the camera moved on ({to_last})");
+}
+
 /// The objectives' big arrays by their points' key (`keptArrays.ts`): the points in two slices over
 /// two frames, then the colours as runs, draw the same picture as the arrays sent whole; other runs
 /// recolour them with no points sent again.

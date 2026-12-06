@@ -8,6 +8,7 @@
 //! straight from the core's built dataset. See docs/native-app.md.
 
 pub mod capture;
+pub mod clock;
 pub mod figures;
 pub mod generated;
 pub mod gputime;

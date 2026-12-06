@@ -266,6 +266,12 @@ export class NativeRenderer implements Renderer {
    * After the engine's frame (`Engine.start`): a picture the viewport finished that no packet named
    * this frame is named now, so it is shown with the layers placed by it.
    */
+  /** The engine's frame clock (`frameStart`): the time its camera was placed for, sent with the frame. */
+  private frameNow = 0;
+  frameStart(now: number): void {
+    this.frameNow = now;
+  }
+
   endFrame(): void {
     const ready = this.syncReady();
     if (!ready) return;
@@ -959,7 +965,7 @@ export class NativeRenderer implements Renderer {
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
     // The spinning parts' clock as `pushSceneUniform` has it: seconds, wrapped before float32 loses the fraction.
-    writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), (performance.now() / 1000) % 3600);
+    writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), (performance.now() / 1000) % 3600, this.frameNow);
     w.close();
     w.open(SECTION.plan);
     writePlan(w, p.plan, MAX_PLAN_BLOCKS);
@@ -1755,7 +1761,7 @@ export class NativeRenderer implements Renderer {
   }
 
   /** Present intervals and CPU times the viewport measured since the last call (probes). */
-  async times(): Promise<{ intervals: number[]; cpu: number[]; frames: number; packets: number } | null> {
+  async times(): Promise<{ intervals: number[]; cpu: number[]; frames: number; packets: number; carried?: number } | null> {
     try {
       return JSON.parse((await this.invoke('viewport_times')) as string);
     } catch {

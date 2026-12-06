@@ -297,6 +297,8 @@ pub struct Stats {
     pub intervals: Vec<f32>,
     pub cpu: Vec<f32>,
     pub last_seq: u32,
+    /// Pictures of the viewport's own clock: the page's scene with the camera carried on (`clock.rs`).
+    pub carried: u64,
 }
 
 impl Stats {
@@ -489,6 +491,8 @@ pub struct Renderer {
     value_cols: (String, String),
     // State carried between packets.
     last_frame: Option<Packet>,
+    /// A picture of the viewport's own clock is drawn (`clock.rs`): not one of the page's packets.
+    carried: bool,
     curve_dirty: bool,
     binned: bool,
     readbacks: Vec<Readback>,
@@ -919,6 +923,7 @@ impl Renderer {
             has_time: false,
             value_cols: (String::new(), String::new()),
             last_frame: None,
+            carried: false,
             curve_dirty: true,
             binned: false,
             readbacks: Vec::new(),
@@ -1409,6 +1414,10 @@ impl Renderer {
     /// viewport hidden, a later frame drawn in its place: `viewport.rs`) has them taken here.
     /// Taking a packet's sections twice leaves them as once.
     pub fn absorb(&mut self, p: &Packet) {
+        // The page's last scene again (`draw_carried`): its sections were taken when it was drawn.
+        if self.carried {
+            return;
+        }
         if p.world.as_ref().is_some_and(|w| w.release) {
             self.world_heat.release();
         }
@@ -1463,14 +1472,16 @@ impl Renderer {
             if p.frame.is_none() {
                 continue;
             }
-            self.stats.packets += 1;
-            self.stats.last_seq = p.seq;
+            if !self.carried {
+                self.stats.packets += 1;
+                self.stats.last_seq = p.seq;
+            }
             let width = (p.f(F_WIDTH) as u32).max(1);
             let height = (p.f(F_HEIGHT) as u32).max(1);
             let channels = if p.flag(F_TEAM_COLORS) || p.flag(F_RATE_ON) { 4 } else { 1 };
             self.ensure_targets(width, height, p.f(F_HEAT_SCALE).max(1e-3), channels);
             if !p.flag(F_COMPOSITE_ONLY) {
-                if !self.member_drawing && p.f(F_MODE) as u32 != 4 {
+                if !self.member_drawing && !self.carried && p.f(F_MODE) as u32 != 4 {
                     self.heat_log.note(p);
                 }
                 drew = true;
@@ -1656,6 +1667,25 @@ impl Renderer {
             self.stats.list_max_rows = list_max_rows(&self.device.limits());
             self.stats.list_rounds = b.rounds.len().max(1) as u32;
         }
+    }
+
+    /// The page's last scene drawn again with the camera carried on (`clock.rs`): drawn as a packet
+    /// of its own, not counted as one of the page's.
+    pub fn draw_carried(&mut self, packets: &[Packet], out: &wgpu::TextureView, out_size: (u32, u32)) {
+        self.carried = true;
+        self.draw(packets, out, out_size, false);
+        self.carried = false;
+        self.stats.carried += 1;
+    }
+
+    /// When the last picture was presented.
+    pub fn last_present(&self) -> Option<Instant> {
+        self.last_present
+    }
+
+    /// The frames' GPU time, smoothed, ms.
+    pub fn gpu_ms(&self) -> Option<f32> {
+        self.timer.ms()
     }
 
     /// After the frame was presented: the present-to-present interval.
