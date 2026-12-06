@@ -24,6 +24,8 @@
   "catalog.models.game": "Modelet e lojës (detaj i plotë)",
   "catalog.models.simple": "Figura të thjeshta",
   "catalog.models.inUse": "Modele të lojës për {used} nga {all} njësi.",
+  "catalog.models.loading": "Ende po ngarkohet: {count}.",
+  "catalog.models.failed": "Nuk u ngarkuan: {count} (shfaqen si figura të thjeshta).",
   "catalog.models.notUsed": "Modelet e {game} janë në këtë kompjuter, por nuk përdoren.",
   "catalog.models.notUsedAny": "Modele të lojës janë në këtë kompjuter, por nuk përdoren.",
   "catalog.models.notFound": "Nuk u gjetën modele të lojës në këtë kompjuter, ndaj njësitë janë figura të thjeshta.",

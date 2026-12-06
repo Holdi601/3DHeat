@@ -26,6 +26,8 @@
   "catalog.models.game": "Game models (full detail)",
   "catalog.models.simple": "Simple figures",
   "catalog.models.inUse": "Game models for {used} of {all} units.",
+  "catalog.models.loading": "Still loading: {count}.",
+  "catalog.models.failed": "Could not be loaded: {count} (shown as simple figures).",
   "catalog.models.notUsed": "{game} models are on this PC but not in use.",
   "catalog.models.notUsedAny": "Game models are on this PC but not in use.",
   "catalog.models.notFound": "No game models found on this PC, so units are simple figures.",

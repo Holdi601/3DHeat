@@ -24,6 +24,8 @@
   "catalog.models.game": "Oyun modelleri (tam ayrıntı)",
   "catalog.models.simple": "Basit figürler",
   "catalog.models.inUse": "{all} birimin {used} tanesi için oyun modelleri.",
+  "catalog.models.loading": "Hâlâ yükleniyor: {count}.",
+  "catalog.models.failed": "Yüklenemedi: {count} (basit figür olarak gösteriliyor).",
   "catalog.models.notUsed": "{game} modelleri bu bilgisayarda var ama kullanılmıyor.",
   "catalog.models.notUsedAny": "Oyun modelleri bu bilgisayarda var ama kullanılmıyor.",
   "catalog.models.notFound": "Bu bilgisayarda oyun modeli bulunamadı, bu yüzden birimler basit figürler.",

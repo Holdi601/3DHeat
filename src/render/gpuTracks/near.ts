@@ -13,11 +13,11 @@
 import type { Dataset } from '../../state/types';
 import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
-import { FAR_RATIO } from '../../figures/detail';
+import { farBelowPx } from '../../figures/detail';
 import { gearUpPitch, INSTANCE_STRIDE, NO_PITCH, spinPitch, type FigureBatch } from '../../figures/instances';
 import { aimOf, type AimNow } from '../../figures/aim';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
+import { farPxOf, GEAR_UP_WORD, keyTime, TRACK_U32, trackDeadAt, type GpuTrackStore } from './store';
 import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
@@ -192,7 +192,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     const drawnLen = (L * scale) / pxSize;
     let mesh = meshes & 0xffff;
     if (drawnLen < f.fullPx) mesh = meshes >>> 16;
-    if (drawnLen < f.fullPx / FAR_RATIO) mesh = s.trackData[i * TRACK_U32 + 6] & 0xffff;
+    if (drawnLen < farBelowPx(f.fullPx, farPxOf(flags))) mesh = s.trackData[i * TRACK_U32 + 6] & 0xffff;
     const c = s.trackData[i * TRACK_U32 + 2];
     const out = runs.add(mesh);
     out[0] = pose.x - ox;

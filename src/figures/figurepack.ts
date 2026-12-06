@@ -69,6 +69,12 @@ const indexed = new Map<string, { tag: string; at: string }>();
  */
 const fetched = new Map<string, MeshFigureData>();
 const fetching = new Map<string, Promise<void>>();
+/**
+ * Why a figure's last fetch brought nothing: 'retry' a fetch that failed on its way (no answer in time, the line
+ * dropped, the server busy), worth asking again; 'gone' the server has no such model or it does not read.
+ */
+export type PackFetchFailure = 'retry' | 'gone';
+const failedAt = new Map<string, PackFetchFailure>();
 const source = (name: string): string | undefined => {
   const ix = indexed.get(name);
   return ix ? `${ix.at}?v=${ix.tag}` : undefined;
@@ -422,11 +428,13 @@ export function loadPackFigures(names: Iterable<string>): Promise<void> {
     if (ix === undefined || key === undefined || fetched.has(key)) continue;
     let w = fetching.get(key);
     if (!w) {
+      failedAt.delete(key);
       w = fetchPackFigure(ix.at, ix.tag).then((m) => {
-        if (m && fetching.has(key)) {
+        if (!fetching.has(key)) return;
+        if (typeof m !== 'string') {
           fetched.set(key, m);
           version++;
-        }
+        } else failedAt.set(key, m);
         fetching.delete(key);
       });
       fetching.set(key, w);
@@ -441,6 +449,16 @@ export function packFigureLoaded(name: string): boolean {
   return here(name);
 }
 
+/**
+ * Why an installed index's figure is not here after `loadPackFigures` (undefined: it is here, under way, never asked
+ * for, or of no pack): 'retry' its fetch failed on the way and a later `loadPackFigures` fetches it again; 'gone' the
+ * server has no readable model for it.
+ */
+export function packFigureFailure(name: string): PackFetchFailure | undefined {
+  const key = source(name);
+  return key === undefined ? undefined : failedAt.get(key);
+}
+
 /** A pack figure's data, once fetched (`loadPackFigures`); undefined before, or for a figure of no pack. */
 export function packFigureData(name: string): MeshFigureData | undefined {
   return dataOf(name);
@@ -453,22 +471,96 @@ export function setSharedFigureSource(f: typeof sharedFigure): void {
   sharedFigure = f;
 }
 
-async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData | null> {
+/**
+ * At most this many model fetches at once from one thread. Each waits its turn here, not in the browser's own
+ * queue (six a server): there a fetch's time limit ran while it waited behind others, and of 19 large models asked
+ * at once only 7 were here within the minute; the rest gave up without a byte.
+ */
+export const PACK_FETCHES_AT_ONCE = 4;
+/** A fetch that has brought no byte for this long (ms) gives up: the line is gone, not slow. */
+export const PACK_FETCH_STALL_MS = 30_000;
+let fetchesRunning = 0;
+const fetchTurns: (() => void)[] = [];
+
+async function fetchTurn<T>(f: () => Promise<T>): Promise<T> {
+  if (fetchesRunning >= PACK_FETCHES_AT_ONCE) await new Promise<void>((go) => fetchTurns.push(go));
+  fetchesRunning++;
   try {
-    if (at.startsWith('shared:')) {
+    return await f();
+  } finally {
+    fetchesRunning--;
+    fetchTurns.shift()?.();
+  }
+}
+
+/** A response's body whole, given up when no byte came for `PACK_FETCH_STALL_MS` (`abort` ends the fetch). */
+async function bodyOf(r: Response, cameAndGaveUp: () => boolean): Promise<Uint8Array> {
+  if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  const reader = r.body.getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (cameAndGaveUp()) throw new Error('stalled');
+    if (done) break;
+    parts.push(value);
+    n += value.byteLength;
+  }
+  if (parts.length === 1 && parts[0].byteOffset === 0) return parts[0];
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.byteLength;
+  }
+  return out;
+}
+
+/** A pack figure's data, or why there is none (`PackFetchFailure`). */
+async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData | PackFetchFailure> {
+  if (at.startsWith('shared:')) {
+    try {
       const bytes = sharedFigure ? await sharedFigure(at) : null;
       const m = bytes ? decodePackFigure(bytes) : null;
-      return m && valid(m) ? m : null;
+      return m && valid(m) ? m : bytes ? 'gone' : 'retry';
+    } catch {
+      return 'retry';
     }
-    // A fetch that hangs (seen in a browser with many requests to the same server at once) gives up after a
-    // minute, so the figure is asked for again later instead of waiting for good.
-    const r = await fetch(`${at}?v=${encodeURIComponent(tag)}`, { signal: AbortSignal.timeout(60_000) });
-    if (!r.ok) return null;
-    const m = decodePackFigure(await r.arrayBuffer());
-    return valid(m) ? m : null;
-  } catch {
-    return null;
   }
+  return fetchTurn(async () => {
+    // Given up only when nothing comes for a while (`PACK_FETCH_STALL_MS`): a large model on a slow line keeps
+    // coming, and a fetch that hangs (seen with many requests to one server at once) ends and is asked again.
+    const abort = new AbortController();
+    let last = performance.now();
+    let gaveUp = false;
+    const watch = setInterval(() => {
+      if (performance.now() - last < PACK_FETCH_STALL_MS) return;
+      gaveUp = true;
+      abort.abort();
+    }, 1000);
+    try {
+      const r = await fetch(`${at}?v=${encodeURIComponent(tag)}`, { signal: abort.signal });
+      last = performance.now();
+      // Not there, or not allowed: asking again changes nothing. A busy or failing server: later.
+      if (!r.ok) return r.status >= 500 || r.status === 408 || r.status === 429 ? 'retry' : 'gone';
+      const bytes = await bodyOf(r, () => {
+        // A part came: the watch starts again from now.
+        last = performance.now();
+        return gaveUp;
+      });
+      let m: unknown = null;
+      try {
+        m = decodePackFigure(bytes);
+      } catch {
+        m = null;
+      }
+      return valid(m) ? m : 'gone';
+    } catch {
+      return 'retry';
+    } finally {
+      clearInterval(watch);
+    }
+  });
 }
 
 function install<E extends Entry>(
@@ -544,6 +636,7 @@ export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, bu
   indexed.clear();
   fetched.clear();
   fetching.clear();
+  failedAt.clear();
   version++;
 }
 

@@ -111,8 +111,14 @@ export function afterPlaybackStart(
   f: () => void,
   now: number = performance.now(),
 ): void {
-  if (playbackStarting(now)) held.push(f);
-  else f();
+  if (!playbackStarting(now)) {
+    f();
+    return;
+  }
+  held.push(f);
+  // Let go by the frames (`notePlayback`), or by the clock should no frame come (a page in the background, a
+  // view that stopped drawing): a model asked for is never held for good.
+  if (held.length === 1) setTimeout(() => notePlayback(wasPlaying, performance.now()), holdUntil - now + 50);
 }
 
 /** Whether a mesh is on the GPU, or there is no uploader to wait for. */

@@ -24,6 +24,8 @@
   "catalog.models.game": "Játékmodellek (teljes részletesség)",
   "catalog.models.simple": "Egyszerű figurák",
   "catalog.models.inUse": "Játékmodell {all} egységből {used} egységnél.",
+  "catalog.models.loading": "Még töltődik: {count}.",
+  "catalog.models.failed": "Nem sikerült betölteni: {count} (egyszerű figurákként látszanak).",
   "catalog.models.notUsed": "A(z) {game} modellek ezen a gépen vannak, de nincsenek használatban.",
   "catalog.models.notUsedAny": "Játékmodellek vannak ezen a gépen, de nincsenek használatban.",
   "catalog.models.notFound": "Ezen a gépen nincs játékmodell, ezért az egységek egyszerű figurák.",

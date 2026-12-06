@@ -24,6 +24,8 @@
   "catalog.models.game": "Modele z gry (pełne szczegóły)",
   "catalog.models.simple": "Proste figury",
   "catalog.models.inUse": "Modele z gry dla {used} z {all} jednostek.",
+  "catalog.models.loading": "Wciąż się wczytuje: {count}.",
+  "catalog.models.failed": "Nie wczytano: {count} (pokazane jako proste figury).",
   "catalog.models.notUsed": "Modele {game} są na tym komputerze, ale nie są używane.",
   "catalog.models.notUsedAny": "Modele z gry są na tym komputerze, ale nie są używane.",
   "catalog.models.notFound": "Nie znaleziono modeli z gry na tym komputerze, więc jednostki to proste figury.",

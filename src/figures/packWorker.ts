@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { loadPackFigures, packFigureData, packFigureLoaded, setSharedFigureSource } from "./figurepack";
+import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, setSharedFigureSource } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
@@ -49,8 +49,17 @@ export interface PackAnswer {
   fine?: boolean;
   /** This answer is that finest build (to `PackAsk.fine`): `lods` and `meshes` hold it alone. */
   finest?: boolean;
+  /**
+   * Not an answer yet: the figure's fetch failed on its way and is tried again (this many times so far, with
+   * `PACK_RETRY_S` between); the answer comes once it is here or the server says there is no such model.
+   */
+  retrying?: number;
   error?: string;
 }
+
+/** Seconds between a failed fetch and the next try, then the last of them for good: a model is never given up on. */
+export const PACK_RETRY_S = [2, 5, 10, 20, 40, 60];
+const tries = new Map<string, number>();
 
 const ARRAYS = ["team", "fixed", "teamN", "fixedN", "teamJ", "fixedJ"] as const;
 
@@ -95,8 +104,18 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
   await figurePackReady;
   await loadPackFigures([name]);
   const entry = CATALOG[name];
+  if (entry && !packFigureLoaded(name) && packFigureFailure(name) === "retry") {
+    // Asked again a while later, and the page told (its unit stays the stand-in, counted as still loading).
+    const key = fineAsk ? `fine|${name}` : name;
+    const n = (tries.get(key) ?? 0) + 1;
+    tries.set(key, n);
+    if (!fineAsk) post({ name, retrying: n });
+    setTimeout(() => void answer(name, fineAsk), PACK_RETRY_S[Math.min(n, PACK_RETRY_S.length) - 1] * 1000);
+    return;
+  }
+  tries.delete(fineAsk ? `fine|${name}` : name);
   if (!entry || !packFigureLoaded(name)) {
-    post({ name, ...(fineAsk ? { finest: true } : {}) });
+    post({ name, ...(fineAsk ? { finest: true } : {}), ...(entry ? { error: "no readable model on the server" } : {}) });
     return;
   }
   try {

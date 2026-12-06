@@ -24,6 +24,8 @@
   "catalog.models.game": "Pelin mallit (täysi tarkkuus)",
   "catalog.models.simple": "Yksinkertaiset hahmot",
   "catalog.models.inUse": "Pelin mallit {used}/{all} yksikölle.",
+  "catalog.models.loading": "Latautuu vielä: {count}.",
+  "catalog.models.failed": "Ei voitu ladata: {count} (näytetään yksinkertaisina hahmoina).",
   "catalog.models.notUsed": "{game}-mallit ovat tällä koneella, mutta niitä ei käytetä.",
   "catalog.models.notUsedAny": "Pelin malleja on tällä koneella, mutta niitä ei käytetä.",
   "catalog.models.notFound": "Tältä koneelta ei löytynyt pelin malleja, joten yksiköt ovat yksinkertaisia hahmoja.",

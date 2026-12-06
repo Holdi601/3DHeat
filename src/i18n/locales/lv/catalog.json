@@ -24,6 +24,8 @@
   "catalog.models.game": "Spēles modeļi (pilna detalizācija)",
   "catalog.models.simple": "Vienkāršas figūras",
   "catalog.models.inUse": "Spēles modeļi {used} no {all} vienībām.",
+  "catalog.models.loading": "Vēl ielādējas: {count}.",
+  "catalog.models.failed": "Neizdevās ielādēt: {count} (rādīti kā vienkāršas figūras).",
   "catalog.models.notUsed": "{game} modeļi ir šajā datorā, bet netiek izmantoti.",
   "catalog.models.notUsedAny": "Spēles modeļi ir šajā datorā, bet netiek izmantoti.",
   "catalog.models.notFound": "Šajā datorā nav atrasti spēles modeļi, tāpēc vienības ir vienkāršas figūras.",

@@ -375,7 +375,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var glyphA = look.y;
   var dart = look.z > 0.5;
   if (look.x > 0.0) {
-    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that, far below (`figures/detail.ts`).
+    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that (or the figure's own far threshold), far below (`figures/detail.ts`).
     var scale = u.lod.y;
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;
@@ -383,7 +383,9 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let coarseMesh = meshes >> 16u;
     let farMesh = tracks[b + 6u] & 0xffffu;
     if (drawnLen < u.lod.z) { mesh = coarseMesh; }
-    if (drawnLen < u.lod.z / 3.0) { mesh = farMesh; }
+    // The far build from a third of that, or higher where the coarse build is heavy (its own threshold, `farBelowPx`).
+    let farPx = f32((flags >> 8u) & 255u);
+    if (drawnLen < max(u.lod.z / 3.0, farPx * u.lod.z / 40.0)) { mesh = farMesh; }
     var slot = atomicAdd(&counts[mesh], 1u);
     // Its build's run full (the triangle budget's share of a heavy model): the next coarser build, not a dart.
     if (slot >= runs[mesh].y && mesh != coarseMesh) { mesh = coarseMesh; slot = atomicAdd(&counts[mesh], 1u); }

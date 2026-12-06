@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, detailLevelHeld, FAR_RATIO, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, MODEL_DETAILS } from './detail';
+import { buildAt, detailLevel, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
@@ -89,6 +89,26 @@ describe('figure detail by size on screen', () => {
     expect(detailLevel(30, 100)).toBe(2);
     // No size known: full.
     expect(detailLevel(0)).toBe(0);
+  });
+
+  it('hands a heavy second build over to the far one by its triangles, not at a fixed 13 px', () => {
+    // A light coarse build keeps the usual third of the full threshold.
+    expect(lodFromPx(15_000)).toBeLessThanOrEqual(40 / FAR_RATIO);
+    expect(farBelowPx(FULL_FROM_PX, lodFromPx(15_000))).toBe(40 / FAR_RATIO);
+    // A helicopter whose second build is 990,000 triangles: the far build (8,000) until about 100 px, not 13.
+    const heavy = lodFromPx(990_000);
+    expect(heavy).toBe(100);
+    expect(detailLevel(13, FULL_FROM_PX, heavy)).toBe(2);
+    expect(detailLevel(60, FULL_FROM_PX, heavy)).toBe(2);
+    expect(detailLevel(99, FULL_FROM_PX, heavy)).toBe(2);
+    expect(detailLevel(100, FULL_FROM_PX, heavy)).toBe(0);
+    // Raised with the governor's threshold, and held on the way down like the rest.
+    expect(detailLevel(150, 80, heavy)).toBe(2);
+    expect(detailLevelHeld(95, 0, FULL_FROM_PX, heavy)).toBe(0);
+    expect(detailLevelHeld(80, 0, FULL_FROM_PX, heavy)).toBe(2);
+    // Never past what a byte of the GPU tracks' slot holds.
+    expect(lodFromPx(1e12)).toBe(255);
+    expect(lodFromPx(0)).toBe(0);
   });
 
   it('holds a unit at its level until it is clearly past the line, so a unit near it does not pop back and forth', () => {

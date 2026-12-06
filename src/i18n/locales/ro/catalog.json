@@ -24,6 +24,8 @@
   "catalog.models.game": "Modele din joc (detaliu complet)",
   "catalog.models.simple": "Figuri simple",
   "catalog.models.inUse": "Modele din joc pentru {used} din {all} unități.",
+  "catalog.models.loading": "Încă se încarcă: {count}.",
+  "catalog.models.failed": "Nu s-au putut încărca: {count} (afișate ca figuri simple).",
   "catalog.models.notUsed": "Modelele {game} sunt pe acest PC, dar nu sunt folosite.",
   "catalog.models.notUsedAny": "Există modele din joc pe acest PC, dar nu sunt folosite.",
   "catalog.models.notFound": "Nu s-au găsit modele din joc pe acest PC, așa că unitățile sunt figuri simple.",

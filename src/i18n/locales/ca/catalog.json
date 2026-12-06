@@ -24,6 +24,8 @@
   "catalog.models.game": "Models del joc (tot el detall)",
   "catalog.models.simple": "Figures simples",
   "catalog.models.inUse": "Models del joc per a {used} de {all} unitats.",
+  "catalog.models.loading": "Encara carregant: {count}.",
+  "catalog.models.failed": "No s'han pogut carregar: {count} (es mostren com a figures simples).",
   "catalog.models.notUsed": "Els models de {game} són en aquest PC però no es fan servir.",
   "catalog.models.notUsedAny": "Hi ha models del joc en aquest PC però no es fan servir.",
   "catalog.models.notFound": "No s’han trobat models del joc en aquest PC: les unitats són figures simples.",

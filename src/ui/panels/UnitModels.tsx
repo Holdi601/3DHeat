@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { int, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { currentCatalogSelection, useCatalogSelection } from '../../state/catalogSelection';
@@ -6,6 +6,7 @@ import { figurePackReady } from '../../figures/catalog';
 import { modelPackIndexStamp, packGames } from '../../figures/figurepack';
 import { FIGURES_ONLY, OTHER_DATA, useModelChoice } from '../../figures/modelChoice';
 import { modelUse } from '../../figures/modelUse';
+import { onPackModelsChange, packModelsStamp, packModelsStatus } from '../../figures/packModels';
 import { folderGameName } from '../../data/mapNames';
 import { useMemberRoom, useRoom } from '../../session/room';
 import { useSessionStore } from '../../session/store';
@@ -44,6 +45,8 @@ export interface UnitModelsInput {
   progress: { done: number; all: number; name: string } | null;
   /** Data loaded, and how many of its units are drawn as game models. */
   use: { units: number; models: number } | null;
+  /** Game models asked for and still on their way, and those that could not be loaded (`packModelsStatus`). */
+  models?: { loading: number; failed: number };
 }
 
 /**
@@ -67,7 +70,13 @@ export function unitModelsStatus(x: UnitModelsInput): { text: string; tone: 'ok'
   if (x.value === FIGURES_ONLY) return { text: x.game && x.games.includes(x.game) ? t('catalog.models.notUsed', { game: name }) : t('catalog.models.notUsedAny'), tone: 'note' };
   if (!x.use || !x.use.units) return null;
   if (!x.use.models) return { text: x.game ? t('catalog.models.noneFor', { game: name }) : t('catalog.models.noneForData'), tone: 'note' };
-  return { text: t('catalog.models.inUse', { used: int(x.use.models), all: int(x.use.units) }), tone: 'ok' };
+  const text = t('catalog.models.inUse', { used: int(x.use.models), all: int(x.use.units) });
+  // Said plainly while models are on their way, or when some could not be had: never a stand-in passed off as done.
+  const more = [
+    x.models?.loading ? t('catalog.models.loading', { count: int(x.models.loading) }) : '',
+    x.models?.failed ? t('catalog.models.failed', { count: int(x.models.failed) }) : '',
+  ].filter(Boolean);
+  return { text: [text, ...more].join(' '), tone: more.length ? 'note' : 'ok' };
 }
 
 let packsHere = false;
@@ -90,6 +99,7 @@ export function currentUnitModelsStatus(fallback = ''): { text: string; tone: 'o
     status: member.status,
     progress: member.progress,
     use: dataset && packsHere ? modelUse(dataset) : null,
+    models: packModelsStatus(),
   });
 }
 
@@ -104,6 +114,7 @@ export function useUnitModelsStatus(fallback = ''): { text: string; tone: 'ok' |
   useMemberRoom((s) => s.status);
   useMemberRoom((s) => s.progress);
   useSessionStore((s) => s.role);
+  useSyncExternalStore(onPackModelsChange, packModelsStamp);
   return currentUnitModelsStatus(fallback);
 }
 

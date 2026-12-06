@@ -24,6 +24,8 @@
   "catalog.models.game": "Samhlacha an chluiche (mionsonraí iomlána)",
   "catalog.models.simple": "Figiúirí simplí",
   "catalog.models.inUse": "Samhlacha an chluiche do {used} as {all} aonad.",
+  "catalog.models.loading": "Fós á lódáil: {count}.",
+  "catalog.models.failed": "Níorbh fhéidir a lódáil: {count} (taispeántar mar fhigiúirí simplí).",
   "catalog.models.notUsed": "Tá samhlacha {game} ar an ríomhaire seo ach níl siad in úsáid.",
   "catalog.models.notUsedAny": "Tá samhlacha cluiche ar an ríomhaire seo ach níl siad in úsáid.",
   "catalog.models.notFound": "Níor aimsíodh samhlacha cluiche ar an ríomhaire seo, mar sin is figiúirí simplí iad na haonaid.",

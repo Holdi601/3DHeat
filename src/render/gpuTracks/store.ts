@@ -41,6 +41,7 @@ import type { Dataset } from '../../state/types';
 import { teamMemberColor } from '../colors';
 import { FigureReplay } from '../../figures/replay';
 import { meshOf, type FigureMesh } from '../../figures/instances';
+import { noteStandIn } from '../../figures/packModels';
 import { poseFrame } from '../../figures/kit';
 import { positionRows, quatOfFrame } from '../../figures/motion';
 import { CATALOG } from '../../figures/catalog';
@@ -84,6 +85,12 @@ export const HOLD_ON = 2e9;
 export const FLAG_AIM = 8;
 /** The track has gaps in its samples: a key with `GAP_BIT` set in its attitude word is followed by one (`data/gaps.ts`). */
 export const FLAG_GAPS = 16;
+/** Where in slot 5 a track's own far threshold is (`figures/detail.ts` `farBelowPx`): bits 8-15, px; 0 the usual. */
+export const FAR_PX_SHIFT = 8;
+/** A track's own far threshold (px at the default `fullPx`, 0: the usual third) from its slot 5. */
+export function farPxOf(slot5: number): number {
+  return (slot5 >>> FAR_PX_SHIFT) & 255;
+}
 /**
  * In a key's attitude word (`keysB`): a gap follows the key. The attitude's w
  * is kept 0 or more (the slerps take the short arc whichever sign a key has),
@@ -199,6 +206,8 @@ interface KindModels {
   far: FigureMesh | null;
   longest: number;
   air: boolean;
+  /** `Template.farFromPx` (0: the usual threshold). */
+  farPx: number;
 }
 
 /** Ids for the meshes the worker built: far above the ones `meshOf` counts up from, so the two never meet. */
@@ -206,7 +215,7 @@ let workerMeshId = 1 << 30;
 /** Above 0 while a store is built whole (`gpuTrackStore`): the kinds are built on this thread then. */
 let syncBuild = 0;
 let modelWorker: Worker | null | undefined;
-const kindJobs = new Map<string, { done: boolean; value: KindModels | null; failed: boolean }>();
+const kindJobs = new Map<string, { done: boolean; value: KindModels | null; failed: boolean; standIn?: boolean }>();
 
 /**
  * A kind's models from the worker (`figures/modelWorker.ts`), asked for once:
@@ -229,10 +238,13 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         if (!job) return;
         const m = e.data.models;
         const adopt = (x: { data: Float32Array; count: number } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count } : null);
-        job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air } : null;
+        job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0 } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
         if (job.value) makeResident([job.value.full, job.value.coarse, job.value.far].filter((x): x is FigureMesh => !!x));
         job.failed = !!e.data.error;
+        job.standIn = !!e.data.standIn;
+        // Said where the unit models' line counts what could not be loaded (`figures/packModels.ts`).
+        if (job.standIn) noteStandIn(e.data.kind);
         job.done = true;
       };
       // A worker that cannot start: every kind asked of it is built here instead.
@@ -250,14 +262,16 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
 }
 
 /** How many kinds were asked of the model worker, how many are back, and how many came back with meshes (for probes). */
-export function kindModelsState(): { asked: number; back: number; meshes: number } {
+export function kindModelsState(): { asked: number; back: number; meshes: number; standIns: number } {
   let back = 0;
   let meshes = 0;
+  let standIns = 0;
   for (const job of kindJobs.values()) {
     if (job.done) back++;
     if (job.value) meshes++;
+    if (job.standIn) standIns++;
   }
-  return { asked: kindJobs.size, back, meshes };
+  return { asked: kindJobs.size, back, meshes, standIns };
 }
 
 export class TrackFigures {
@@ -265,7 +279,7 @@ export class TrackFigures {
   /** Per mesh, the tracks that may draw with it. */
   readonly meshTracks = new Uint32Array(0x10000);
   private readonly meshIndex = new Map<FigureMesh, number>(DARTS.map((m, i) => [m, i]));
-  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean } | null>();
+  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number } | null>();
   private readonly fr = new FigureReplay();
   private readonly knows: boolean;
 
@@ -320,7 +334,7 @@ export class TrackFigures {
         else {
           const full = this.meshFor(v.full);
           const coarse = v.coarse ? this.meshFor(v.coarse) : full;
-          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air });
+          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air, farPx: v.farPx });
         }
         return;
       }
@@ -341,7 +355,7 @@ export class TrackFigures {
     const fa = t.far?.();
     yield FRESH;
     const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre' });
+    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0 });
   }
 
   place(trackData: Uint32Array, f32: Float32Array, o8: number, p: number, row: number, attitude: boolean, colour?: [number, number, number] | null, weapon = false): void {
@@ -356,7 +370,7 @@ export class TrackFigures {
         const coarse = c ? this.meshFor(meshOf(c)) : full;
         const fa = t.far?.();
         const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre' };
+        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0 };
       } else km = null;
       this.kindMeshes.set(kind, km);
     }
@@ -368,7 +382,8 @@ export class TrackFigures {
     trackData[o8 + 3] = km ? (km.full | (km.coarse << 16)) >>> 0 : 0;
     f32[o8 + 4] = km ? km.longest : 1;
     // The upper halves of slots 5 and 6 are the dead span's (`setDeadSpan`), kept.
-    trackData[o8 + 5] = ((trackData[o8 + 5] & 0xffff0000) | (km && km.air ? FLAG_AIR : 0) | (attitude ? FLAG_ATTITUDE : 0) | (weapon || isWeaponKind(kind) ? FLAG_WEAPON : 0)) >>> 0;
+    // Bits 8-15: below which length the far build is drawn, where the figure's coarse build is heavy (`farPxOf`).
+    trackData[o8 + 5] = ((trackData[o8 + 5] & 0xffff0000) | (km && km.air ? FLAG_AIR : 0) | (attitude ? FLAG_ATTITUDE : 0) | (weapon || isWeaponKind(kind) ? FLAG_WEAPON : 0) | (Math.min(255, Math.round(km?.farPx ?? 0)) << FAR_PX_SHIFT)) >>> 0;
     trackData[o8 + 6] = ((trackData[o8 + 6] & 0xffff0000) | (km ? km.far : 0)) >>> 0;
     // What it is far off: its domain, symbol class and team (`symbolClass.ts`).
     const uc = classify(kind, row >= 0 ? this.fr.typeText(d, row) : '');

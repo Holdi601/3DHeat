@@ -227,6 +227,13 @@ export interface Template {
    * it is not here yet (on the page it comes from a worker, `packModels.ts`); the template stands in meanwhile.
    */
   fine?: () => Template | null;
+  /**
+   * Below this on-screen length (px, at the default threshold) the far build is drawn, where the coarse build is so
+   * heavy that the usual third of `FULL_FROM_PX` would waste its triangles (`figures/detail.ts` `lodFromPx`).
+   */
+  farFromPx?: number;
+  /** From this length (px) on the finest build (`fine`) is worth its triangles (`lodFromPx`). */
+  fineFromPx?: number;
 }
 
 export function newKit(): Kit {

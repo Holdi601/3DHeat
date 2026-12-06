@@ -11,12 +11,12 @@
  * after the tracks where the store has them, `store.ts`).
  */
 
-import { CHUNK_SHIFT, CHUNK_U32, FLAG_GAPS, KEYS_PER_BUFFER, TRACK_U32 } from './store';
+import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, KEYS_PER_BUFFER, TRACK_U32 } from './store';
 import { GAP_FADE_WGSL } from '../../data/gaps';
 import { dartIndex as dartIndexOf } from '../symbols/darts';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { GEAR_UP, NO_PITCH } from '../../figures/instances';
-import { FAR_RATIO } from '../../figures/detail';
+import { FAR_RATIO, FULL_FROM_PX } from '../../figures/detail';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
 
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
@@ -393,7 +393,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   var glyphA = look.y;
   var dart = look.z > 0.5;
   if (look.x > 0.0) {
-    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that, far below (\`figures/detail.ts\`).
+    // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that (or the figure's own far threshold), far below (\`figures/detail.ts\`).
     var scale = u.lod.y;
     if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;
@@ -401,7 +401,9 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let coarseMesh = meshes >> 16u;
     let farMesh = tracks[b + 6u] & 0xffffu;
     if (drawnLen < u.lod.z) { mesh = coarseMesh; }
-    if (drawnLen < u.lod.z / ${f(FAR_RATIO)}) { mesh = farMesh; }
+    // The far build from a third of that, or higher where the coarse build is heavy (its own threshold, \`farBelowPx\`).
+    let farPx = f32((flags >> ${FAR_PX_SHIFT}u) & 255u);
+    if (drawnLen < max(u.lod.z / ${f(FAR_RATIO)}, farPx * u.lod.z / ${f(FULL_FROM_PX)})) { mesh = farMesh; }
     var slot = atomicAdd(&counts[mesh], 1u);
     // Its build's run full (the triangle budget's share of a heavy model): the next coarser build, not a dart.
     if (slot >= runs[mesh].y && mesh != coarseMesh) { mesh = coarseMesh; slot = atomicAdd(&counts[mesh], 1u); }

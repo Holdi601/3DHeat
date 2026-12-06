@@ -12,6 +12,13 @@
  * finest is made on demand and kept while drawn (`packModels.ts`); while
  * frames run late it starts further up (`render/engine.ts` `fineGovern`).
  *
+ * A build is drawn only where it has at most about `TRIS_PER_PX2` triangles
+ * per square pixel of the figure's length (`lodFromPx`): a full-detail model
+ * whose second build is a million triangles (a helicopter's) hands over to its
+ * far build (a few thousand) at about 100 px instead of 13, and its finest
+ * comes only past where its own triangle count pays. Figures with light builds
+ * keep the thresholds above.
+ *
  * The CPU placing (`replay.ts`) and the GPU tracks (`render/gpuTracks/`) take
  * the same rule; the GPU tracks also raise `fullPx` for a while when frames
  * run late (`render/engine.ts`) and never draw a finest build.
@@ -34,11 +41,33 @@ export const FAR_RATIO = 3;
 /** The most `fullPx` is raised to while frames run late (the GPU tracks' governor). */
 export const FULL_PX_MAX = 160;
 
-/** 0: finest, 1: coarse, 2: far, for a figure `px` long on screen. */
-export function detailLevel(px: number, fullPx = FULL_FROM_PX): 0 | 1 | 2 {
+/**
+ * Triangles a build may have per square pixel of the figure's on-screen length before a lighter one is drawn instead
+ * (`lodFromPx`). A far build (at most ~8,000) at its 13 px has about 47; a coarse build of up to ~17,000 keeps the
+ * usual 13 px.
+ */
+export const TRIS_PER_PX2 = 100;
+/** The most a build's threshold is raised to by its triangles (it fits a byte of the GPU tracks' slots). */
+export const LOD_PX_MAX = 255;
+
+/** On-screen length (px) from which a build of `tris` triangles is worth drawing (`TRIS_PER_PX2`), 0 for none. */
+export function lodFromPx(tris: number): number {
+  return tris > 0 ? Math.min(LOD_PX_MAX, Math.ceil(Math.sqrt(tris / TRIS_PER_PX2))) : 0;
+}
+
+/**
+ * Below which length (px) the far build is drawn: a third of `fullPx`, or higher for a figure whose coarse build is
+ * heavy (`Template.farFromPx`), raised with `fullPx` when the governor raises it.
+ */
+export function farBelowPx(fullPx: number, farFromPx = 0): number {
+  return Math.max(fullPx / FAR_RATIO, (farFromPx * fullPx) / FULL_FROM_PX);
+}
+
+/** 0: finest, 1: coarse, 2: far, for a figure `px` long on screen (`farFromPx`: the figure's own, `farBelowPx`). */
+export function detailLevel(px: number, fullPx = FULL_FROM_PX, farFromPx = 0): 0 | 1 | 2 {
   if (!(px > 0)) return 0;
-  if (px >= fullPx) return 0;
-  return px >= fullPx / FAR_RATIO ? 1 : 2;
+  if (px < farBelowPx(fullPx, farFromPx)) return 2;
+  return px >= fullPx ? 0 : 1;
 }
 
 /**
@@ -48,10 +77,10 @@ export function detailLevel(px: number, fullPx = FULL_FROM_PX): 0 | 1 | 2 {
 export const HOLD = 0.85;
 
 /** `detailLevel` for a unit last drawn at `prev`: finer at once, coarser only once clearly past (`HOLD`). */
-export function detailLevelHeld(px: number, prev: number | undefined, fullPx = FULL_FROM_PX): 0 | 1 | 2 {
-  const now = detailLevel(px, fullPx);
+export function detailLevelHeld(px: number, prev: number | undefined, fullPx = FULL_FROM_PX, farFromPx = 0): 0 | 1 | 2 {
+  const now = detailLevel(px, fullPx, farFromPx);
   if (prev === undefined || now <= prev) return now;
-  const held = detailLevel(px / HOLD, fullPx);
+  const held = detailLevel(px / HOLD, fullPx, farFromPx);
   return (held > prev ? held : prev) as 0 | 1 | 2;
 }
 

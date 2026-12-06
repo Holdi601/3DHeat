@@ -24,6 +24,8 @@
   "catalog.models.game": "Modelos do jogo (detalhe total)",
   "catalog.models.simple": "Figuras simples",
   "catalog.models.inUse": "Modelos do jogo para {used} de {all} unidades.",
+  "catalog.models.loading": "Ainda a carregar: {count}.",
+  "catalog.models.failed": "Não carregados: {count} (mostrados como figuras simples).",
   "catalog.models.notUsed": "Os modelos de {game} estão neste PC, mas não são usados.",
   "catalog.models.notUsedAny": "Há modelos do jogo neste PC, mas não são usados.",
   "catalog.models.notFound": "Nenhum modelo do jogo encontrado neste PC: as unidades são figuras simples.",

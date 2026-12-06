@@ -24,6 +24,8 @@
   "catalog.models.game": "Mudelli tal-logħba (dettall sħiħ)",
   "catalog.models.simple": "Figuri sempliċi",
   "catalog.models.inUse": "Mudelli tal-logħba għal {used} minn {all} unità.",
+  "catalog.models.loading": "Għadu qed jitgħabba: {count}.",
+  "catalog.models.failed": "Ma setgħux jitgħabbew: {count} (murija bħala figuri sempliċi).",
   "catalog.models.notUsed": "Il-mudelli ta’ {game} jinsabu fuq dan il-PC iżda mhumiex qed jintużaw.",
   "catalog.models.notUsedAny": "Hemm mudelli tal-logħba fuq dan il-PC iżda mhumiex qed jintużaw.",
   "catalog.models.notFound": "Ma nstabux mudelli tal-logħba fuq dan il-PC, għalhekk l-unitajiet huma figuri sempliċi.",

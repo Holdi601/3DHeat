@@ -24,6 +24,8 @@
   "catalog.models.game": "Spelmodellen (volledig detail)",
   "catalog.models.simple": "Eenvoudige figuren",
   "catalog.models.inUse": "Spelmodellen voor {used} van {all} eenheden.",
+  "catalog.models.loading": "Nog aan het laden: {count}.",
+  "catalog.models.failed": "Niet geladen: {count} (getoond als eenvoudige figuren).",
   "catalog.models.notUsed": "{game}-modellen staan op deze pc maar worden niet gebruikt.",
   "catalog.models.notUsedAny": "Er staan spelmodellen op deze pc maar ze worden niet gebruikt.",
   "catalog.models.notFound": "Geen spelmodellen gevonden op deze pc, dus eenheden zijn eenvoudige figuren.",

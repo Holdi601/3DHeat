@@ -24,6 +24,8 @@
   "catalog.models.game": "Modeli iz igre (puni detalji)",
   "catalog.models.simple": "Jednostavne figure",
   "catalog.models.inUse": "Modeli iz igre za {used} od {all} jedinica.",
+  "catalog.models.loading": "Još se učitava: {count}.",
+  "catalog.models.failed": "Nije učitano: {count} (prikazano kao jednostavne figure).",
   "catalog.models.notUsed": "Modeli {game} su na ovom računalu, ali se ne koriste.",
   "catalog.models.notUsedAny": "Modeli iz igre su na ovom računalu, ali se ne koriste.",
   "catalog.models.notFound": "Na ovom računalu nema modela iz igre, pa su jedinice jednostavne figure.",

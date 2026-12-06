@@ -24,6 +24,8 @@
   "catalog.models.game": "Spelmodeller (full detalj)",
   "catalog.models.simple": "Enkla figurer",
   "catalog.models.inUse": "Spelmodeller för {used} av {all} enheter.",
+  "catalog.models.loading": "Laddas fortfarande: {count}.",
+  "catalog.models.failed": "Kunde inte laddas: {count} (visas som enkla figurer).",
   "catalog.models.notUsed": "{game}-modeller finns på den här datorn men används inte.",
   "catalog.models.notUsedAny": "Det finns spelmodeller på den här datorn men de används inte.",
   "catalog.models.notFound": "Inga spelmodeller hittades på den här datorn, så enheterna är enkla figurer.",

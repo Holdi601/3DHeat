@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { ALIASES, CATALOG, FIGURES } from './catalog';
-import { installFigurePack, installFigurePackIndex, loadPackFigures, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
+import { installFigurePack, installFigurePackIndex, loadPackFigures, PACK_FETCHES_AT_ONCE, packFigureFailure, packFigureLoaded, removeFigurePack, type FigurePack } from './figurepack';
 import { decodePackFigure, encodePackFigure, lodWords } from './figurepackBin';
 import { figureForName } from './match';
 import type { MeshFigureData } from './meshfig';
@@ -97,6 +97,44 @@ describe('the local figure pack', () => {
     expect(CATALOG[name].build().triangles).toBe(before);
     expect(CATALOG[variant]).toBeUndefined();
     expect(packFigureLoaded(name)).toBe(false);
+  });
+
+  it('fetches a few models at a time, says which failures are worth another try, and fetches those again', async () => {
+    const names = ['tiger-i-e', 'leopard-2a6', 't-72b3', 'm1a2-sep', 'challenger-2', 'leclerc'].filter((n) => CATALOG[n]);
+    expect(names.length).toBeGreaterThan(PACK_FETCHES_AT_ONCE);
+    let running = 0;
+    let most = 0;
+    const status = new Map<string, number>([[names[0], 503], [names[1], 404]]);
+    vi.stubGlobal('fetch', async (url: string) => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      const name = decodeURIComponent(/\/f\/([^?]+)/.exec(url)![1]);
+      const s = status.get(name) ?? 200;
+      if (s === 0) throw new TypeError('network');
+      return new Response(s === 200 ? encodePackFigure(boxFigure()).slice().buffer : null, { status: s });
+    });
+    try {
+      installFigurePackIndex(CATALOG, { version: 1, figures: Object.fromEntries(names.map((n) => [n, 't'])) }, FIGURES, ALIASES);
+      await loadPackFigures(names);
+      expect(most).toBeLessThanOrEqual(PACK_FETCHES_AT_ONCE);
+      expect(packFigureFailure(names[0])).toBe('retry');
+      expect(packFigureFailure(names[1])).toBe('gone');
+      expect(names.slice(2).every((n) => packFigureLoaded(n) && packFigureFailure(n) === undefined)).toBe(true);
+      // The busy server answers now: asked again, it is here.
+      status.set(names[0], 200);
+      await loadPackFigures([names[0]]);
+      expect(packFigureLoaded(names[0])).toBe(true);
+      expect(packFigureFailure(names[0])).toBeUndefined();
+      // A dropped line is worth another try too.
+      status.set(names[1], 0);
+      await loadPackFigures([names[1]]);
+      expect(packFigureFailure(names[1])).toBe('retry');
+    } finally {
+      removeFigurePack(CATALOG, FIGURES);
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ignores what is not a pack', () => {

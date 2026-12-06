@@ -24,6 +24,8 @@
   "catalog.models.game": "Modely ze hry (plné detaily)",
   "catalog.models.simple": "Jednoduché figurky",
   "catalog.models.inUse": "Modely ze hry pro {used} z {all} jednotek.",
+  "catalog.models.loading": "Ještě se načítá: {count}.",
+  "catalog.models.failed": "Nenačteno: {count} (zobrazeno jako jednoduché figury).",
   "catalog.models.notUsed": "Modely {game} jsou na tomto PC, ale nepoužívají se.",
   "catalog.models.notUsedAny": "Modely ze hry jsou na tomto PC, ale nepoužívají se.",
   "catalog.models.notFound": "Na tomto PC se nenašly žádné modely ze hry, takže jednotky jsou jednoduché figurky.",

@@ -24,6 +24,8 @@
   "catalog.models.game": "Модели из игры (полная детализация)",
   "catalog.models.simple": "Простые фигуры",
   "catalog.models.inUse": "Модели из игры для {used} из {all} юнитов.",
+  "catalog.models.loading": "Ещё загружается: {count}.",
+  "catalog.models.failed": "Не загружено: {count} (показаны простыми фигурами).",
   "catalog.models.notUsed": "Модели {game} есть на этом ПК, но не используются.",
   "catalog.models.notUsedAny": "Модели из игры есть на этом ПК, но не используются.",
   "catalog.models.notFound": "На этом ПК не найдено моделей из игры, поэтому юниты — простые фигуры.",

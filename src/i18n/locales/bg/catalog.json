@@ -24,6 +24,8 @@
   "catalog.models.game": "Модели от играта (пълни детайли)",
   "catalog.models.simple": "Прости фигури",
   "catalog.models.inUse": "Модели от играта за {used} от {all} единици.",
+  "catalog.models.loading": "Още се зарежда: {count}.",
+  "catalog.models.failed": "Не са заредени: {count} (показани като прости фигури).",
   "catalog.models.notUsed": "Моделите на {game} са на този компютър, но не се използват.",
   "catalog.models.notUsedAny": "На този компютър има модели от играта, но не се използват.",
   "catalog.models.notFound": "Не са намерени модели от играта на този компютър, затова единиците са прости фигури.",

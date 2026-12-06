@@ -24,6 +24,8 @@
   "catalog.models.game": "Mängu mudelid (täielik detail)",
   "catalog.models.simple": "Lihtsad figuurid",
   "catalog.models.inUse": "Mängu mudelid {used} üksusel {all}-st.",
+  "catalog.models.loading": "Veel laadimas: {count}.",
+  "catalog.models.failed": "Ei saanud laadida: {count} (näidatud lihtsate kujudena).",
   "catalog.models.notUsed": "{game} mudelid on selles arvutis, kuid pole kasutusel.",
   "catalog.models.notUsedAny": "Mängu mudelid on selles arvutis, kuid pole kasutusel.",
   "catalog.models.notFound": "Selles arvutis ei leitud mängu mudeleid, seega on üksused lihtsad figuurid.",

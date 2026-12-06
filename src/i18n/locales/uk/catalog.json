@@ -24,6 +24,8 @@
   "catalog.models.game": "Моделі з гри (повна деталізація)",
   "catalog.models.simple": "Прості фігури",
   "catalog.models.inUse": "Моделі з гри для {used} з {all} юнітів.",
+  "catalog.models.loading": "Ще завантажується: {count}.",
+  "catalog.models.failed": "Не завантажено: {count} (показано простими фігурами).",
   "catalog.models.notUsed": "Моделі {game} є на цьому ПК, але не використовуються.",
   "catalog.models.notUsedAny": "Моделі з гри є на цьому ПК, але не використовуються.",
   "catalog.models.notFound": "На цьому ПК не знайдено моделей з гри, тому юніти — прості фігури.",

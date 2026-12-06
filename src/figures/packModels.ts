@@ -21,6 +21,45 @@ let worker: Worker | null = null;
 const adopted = new Map<string, Template>();
 const asked = new Map<string, Promise<void>>();
 const answers = new Map<string, () => void>();
+/** Figures asked for and not drawn yet: fetched, built or put on the GPU (`packModelsStatus`). */
+const pending = new Set<string>();
+/** Figures whose fetch failed on its way and is being tried again (`PackAnswer.retrying`): still loading. */
+const retrying = new Set<string>();
+/** Figures the worker could not have (no readable model, or it failed to build): drawn as their stand-ins. */
+const failed = new Set<string>();
+const listeners = new Set<() => void>();
+let stateStamp = 0;
+const changed = (): void => {
+  stateStamp++;
+  for (const f of listeners) f();
+};
+
+/** Calls `f` whenever pack figures are asked for, arrive, are tried again or fail (`packModelsStatus`); returns the undo. */
+export function onPackModelsChange(f: () => void): () => void {
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
+
+/** Changes whenever `packModelsStatus` may have (for `useSyncExternalStore`). */
+export function packModelsStamp(): number {
+  return stateStamp;
+}
+
+/** A game model the GPU tracks' model worker could not have (`render/gpuTracks/store.ts`): drawn as its stand-in. */
+export function noteStandIn(name: string): void {
+  if (failed.has(name)) return;
+  console.warn(`pack figure ${name}: could not be loaded, drawn as a simple figure`);
+  failed.add(name);
+  changed();
+}
+
+/**
+ * The game models asked for and not drawn yet, honestly: `loading` still on their way (fetched, built or uploaded,
+ * `retrying` of them after a failed fetch) and `failed` that could not be had and stay their stand-ins.
+ */
+export function packModelsStatus(): { loading: number; retrying: number; failed: number } {
+  return { loading: pending.size, retrying: retrying.size, failed: failed.size };
+}
 
 /**
  * Full-detail models' finest builds (`Template.fine`), asked of the worker when a figure is big on screen and kept
@@ -99,15 +138,29 @@ function adoptFine(a: PackAnswer): void {
 }
 
 function adopt(a: PackAnswer): void {
+  if (a.retrying !== undefined) {
+    // Not an answer: tried again in the worker, and the figure counts as still loading meanwhile.
+    if (a.retrying === 1) console.info(`pack figure ${a.name}: fetch failed, trying again`);
+    if (!retrying.has(a.name)) {
+      retrying.add(a.name);
+      changed();
+    }
+    return;
+  }
   if (a.finest) {
     adoptFine(a);
     return;
   }
+  retrying.delete(a.name);
   const done = answers.get(a.name);
   answers.delete(a.name);
   if (!a.lods?.length || !a.meshes || a.meshes.length !== a.lods.length) {
     if (a.error) console.warn(`pack figure ${a.name}: ${a.error}`);
+    // Nothing to draw it as but its stand-in (no model, or none for this name): counted as such when it had one.
+    if (a.error) failed.add(a.name);
+    pending.delete(a.name);
     done?.();
+    changed();
     return;
   }
   const lods: Template[] = a.lods.map((x) => ({ ...x }));
@@ -123,8 +176,11 @@ function adopt(a: PackAnswer): void {
   if (a.fine) full.fine = () => fineOf(a.name);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
+    failed.delete(a.name);
+    pending.delete(a.name);
     packFigureArrived();
     done?.();
+    changed();
   });
 }
 
@@ -138,6 +194,8 @@ function load(names: string[]): Promise<void> {
       asked.set(name, w);
       // Not into the start of playback: asked once it is over.
       afterPlaybackStart(() => worker?.postMessage({ name }));
+      pending.add(name);
+      changed();
     }
     waits.push(w);
   }
@@ -184,6 +242,9 @@ export function installPackModels(): boolean {
     worker = null;
     for (const done of answers.values()) done();
     answers.clear();
+    retrying.clear();
+    pending.clear();
+    changed();
   };
   setPackTemplateSource({ get: (name) => adopted.get(name), load });
   return true;

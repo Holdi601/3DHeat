@@ -24,6 +24,8 @@
   "catalog.models.game": "遊戲模型（完整細節）",
   "catalog.models.simple": "簡單人偶",
   "catalog.models.inUse": "{all} 個單位中有 {used} 個使用遊戲模型。",
+  "catalog.models.loading": "仍在載入：{count}。",
+  "catalog.models.failed": "無法載入：{count}（以簡單圖形顯示）。",
   "catalog.models.notUsed": "這台電腦上有 {game} 模型，但沒有使用。",
   "catalog.models.notUsedAny": "這台電腦上有遊戲模型，但沒有使用。",
   "catalog.models.notFound": "這台電腦上找不到遊戲模型，所以單位顯示為簡單人偶。",

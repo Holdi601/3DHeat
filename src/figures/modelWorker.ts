@@ -7,7 +7,7 @@
  */
 
 import { CATALOG, figurePackReady } from './catalog';
-import { loadPackFigures } from './figurepack';
+import { loadPackFigures, packFigureFailure, packFigurePending } from './figurepack';
 import { TemplateCache } from './kit';
 import { meshOf, type FigureMesh } from './instances';
 
@@ -23,9 +23,14 @@ export interface ModelMesh {
 export interface ModelAnswer {
   kind: string;
   /** null: the catalogue has no figure for the kind. */
-  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean } | null;
+  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number } | null;
+  /** The kind is a game model that could not be had (after `RETRY_S`): `models` are its stand-in figure's. */
+  standIn?: boolean;
   error?: string;
 }
+
+/** Seconds before each further try of a game model whose fetch failed on its way; the tracks wait for it meanwhile. */
+const RETRY_S = [2, 5, 10];
 
 const templates = new TemplateCache();
 const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count } : null);
@@ -45,6 +50,12 @@ self.onmessage = async (e: MessageEvent<ModelAsk>) => {
   // from it is here before the kind is built.
   await figurePackReady;
   await loadPackFigures([kind]);
+  for (const s of RETRY_S) {
+    if (packFigureFailure(kind) !== 'retry') break;
+    await new Promise((go) => setTimeout(go, s * 1000));
+    await loadPackFigures([kind]);
+  }
+  const standIn = packFigurePending(kind);
   try {
     const entry = CATALOG[kind];
     const t = entry ? templates.get(kind, entry.build) : null;
@@ -57,12 +68,14 @@ self.onmessage = async (e: MessageEvent<ModelAsk>) => {
     const fa = t.far?.();
     post({
       kind,
+      ...(standIn ? { standIn } : {}),
       models: {
         full: plain(full)!,
         coarse: plain(c ? meshOf(c) : null),
         far: plain(fa ? meshOf(fa) : null),
         longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1),
         air: t.anchor === 'centre',
+        ...(t.farFromPx ? { farPx: t.farFromPx } : {}),
       },
     });
   } catch (err) {

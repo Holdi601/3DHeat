@@ -24,6 +24,8 @@
   "catalog.models.game": "Leikjalíkön (full smáatriði)",
   "catalog.models.simple": "Einfaldar fígúrur",
   "catalog.models.inUse": "Leikjalíkön fyrir {used} af {all} einingum.",
+  "catalog.models.loading": "Enn að hlaðast: {count}.",
+  "catalog.models.failed": "Tókst ekki að hlaða: {count} (sýnt sem einfaldar myndir).",
   "catalog.models.notUsed": "{game}-líkön eru á þessari tölvu en ekki í notkun.",
   "catalog.models.notUsedAny": "Leikjalíkön eru á þessari tölvu en ekki í notkun.",
   "catalog.models.notFound": "Engin leikjalíkön fundust á þessari tölvu, svo einingar eru einfaldar fígúrur.",

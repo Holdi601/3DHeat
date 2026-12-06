@@ -24,6 +24,8 @@
   "catalog.models.game": "Modeli iz igre (vse podrobnosti)",
   "catalog.models.simple": "Preproste figure",
   "catalog.models.inUse": "Modeli iz igre za {used} od {all} enot.",
+  "catalog.models.loading": "Še se nalaga: {count}.",
+  "catalog.models.failed": "Ni naloženo: {count} (prikazano kot preproste figure).",
   "catalog.models.notUsed": "Modeli {game} so na tem računalniku, a se ne uporabljajo.",
   "catalog.models.notUsedAny": "Modeli iz igre so na tem računalniku, a se ne uporabljajo.",
   "catalog.models.notFound": "Na tem računalniku ni modelov iz igre, zato so enote preproste figure.",
