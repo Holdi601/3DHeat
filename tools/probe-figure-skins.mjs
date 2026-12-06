@@ -6,7 +6,7 @@
  * at the default distance and from far above, with the atlases on and with none (budget 0). Says the frame
  * gaps (median, p99, max) of each, the atlases on the GPU and their megabytes, and saves a picture of each.
  *
- *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8] [--pack=DIR]
+ *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8] [--pack=DIR] [--profile[=DISTANCE]]
  *   --pack: a model pack folder (model-pack.json + .glb, e.g. extracted samples) used instead of the synthetic one
  *
  * Nothing here is game data: the models and their images are made here.
@@ -366,9 +366,11 @@ try {
       ms,
     );
   const fmt = (r) => `median ${r.median.toFixed(2)} ms, p99 ${r.p99.toFixed(2)} ms, max ${r.max.toFixed(2)} ms (${r.frames} frames; long tasks ${r.longMs} ms, longest ${r.longest})`;
-  // --profile: where the page's thread spends 4 s at the default distance (self time by function).
-  if (argv.includes('--profile')) {
-    await view(FOLLOW, 60);
+  // --profile[=DISTANCE]: where the page's thread spends 4 s at the default distance or DISTANCE metres (900: the
+  // overview), self and total time by function.
+  const profileAt = argv.find((a) => a === '--profile' || a.startsWith('--profile='));
+  if (profileAt) {
+    await view(FOLLOW, Number(profileAt.split('=')[1]) || 60);
     await page.waitForTimeout(2000);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Profiler.enable');
@@ -376,15 +378,28 @@ try {
     await page.waitForTimeout(4000);
     const { profile } = await cdp.send('Profiler.stop');
     const self = new Map();
+    const total = new Map();
     const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const parent = new Map();
+    for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+    const name = (n) => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop().split('?')[0]}:${n.callFrame.lineNumber + 1}`;
     const dt = profile.timeDeltas;
     for (let i = 0; i < profile.samples.length; i++) {
       const n = byId.get(profile.samples[i]);
-      const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
-      self.set(k, (self.get(k) ?? 0) + (dt[i] ?? 0) / 1000);
+      const ms = (dt[i] ?? 0) / 1000;
+      self.set(name(n), (self.get(name(n)) ?? 0) + ms);
+      const seen = new Set();
+      for (let id = profile.samples[i]; id !== undefined; id = parent.get(id)) {
+        const k = name(byId.get(id));
+        if (seen.has(k)) continue;
+        seen.add(k);
+        total.set(k, (total.get(k) ?? 0) + ms);
+      }
     }
     console.log('profile, self ms over 4 s:');
     for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${v.toFixed(0).padStart(6)}  ${k}`);
+    console.log('profile, total ms over 4 s:');
+    for (const [k, v] of [...total].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`  ${v.toFixed(0).padStart(6)}  ${k}`);
   }
   // What a frame draws: vertices over the figure batches, and how many of them come from an atlas.
   const drawn = () =>
