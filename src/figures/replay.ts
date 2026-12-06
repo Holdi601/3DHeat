@@ -175,6 +175,11 @@ export class FigureReplay {
   /** Per person, the swing-wing state drawn last, the row it was worked out at, and the Mach then. */
   private readonly sweeps = new Map<number, { row: number; mach: number; state: Sweep | null }>();
   private readonly kinds = new Map<string, string | null>();
+  /**
+   * `kinds` by the rows' category numbers, where there are at most two name and type columns: asked
+   * for every unit every frame, the labels joined into a key were most of the figures' frame time.
+   */
+  private readonly kindsByIndex = new Map<number, string | null>();
   /** Per person, where they were drawn last and which way they went: the heading when the data has none. */
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
   /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
@@ -255,6 +260,7 @@ export class FigureReplay {
     this.dataset = d;
     this.packStamp = -1;
     this.kinds.clear();
+    this.kindsByIndex.clear();
     this.words?.clear();
     this.lives?.clear();
     this.specials.clear();
@@ -343,7 +349,19 @@ export class FigureReplay {
       this.packStamp = modelPackIndexStamp();
       this.choiceStamp = modelChoiceStamp();
       this.kinds.clear();
+    this.kindsByIndex.clear();
       this.packGame = packGameOf(this.names.flatMap((a) => a.categories ?? []));
+    }
+    const cols = this.names.length + this.types.length;
+    let quick = -1;
+    if (cols <= 2) {
+      const a = (this.names[0] ?? this.types[0]).data as Uint32Array;
+      const b = cols === 2 ? ((this.names[1] ?? this.types[this.names.length === 1 ? 0 : 1]).data as Uint32Array) : null;
+      if (a[row] < 1 << 26 && (!b || b[row] < 1 << 26)) {
+        quick = a[row] * (1 << 26) + (b ? b[row] : 0);
+        const known = this.kindsByIndex.get(quick);
+        if (known !== undefined) return known;
+      }
     }
     const names = this.names.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
     const types = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
@@ -359,6 +377,7 @@ export class FigureReplay {
       k = chooseModel(k, g, names, (n) => CATALOG[n]);
       this.kinds.set(key, k);
     }
+    if (quick >= 0) this.kindsByIndex.set(quick, k);
     return k;
   }
 

@@ -266,10 +266,10 @@ export class GlFigures {
       }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-    if (this.capacity < need) {
-      this.capacity = Math.max(need, this.capacity * 2, 1024 * INSTANCE_STRIDE);
-      gl.bufferData(gl.ARRAY_BUFFER, this.capacity * 4, gl.DYNAMIC_DRAW);
-    }
+    if (this.capacity < need) this.capacity = Math.max(need, this.capacity * 2, 1024 * INSTANCE_STRIDE);
+    // New storage every frame (orphaned) before the write: written in place, the buffer the last frame's draws
+    // still read made the write wait for them - 1.7 of 4 s on 2000 units, in this call.
+    gl.bufferData(gl.ARRAY_BUFFER, this.capacity * 4, gl.DYNAMIC_DRAW);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.staging, 0, need);
 
     // Each batch's atlas, where it is drawn with one: the atlas program's uniforms set too when any is.
