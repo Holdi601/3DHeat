@@ -27,6 +27,7 @@ pub mod renderer;
 pub mod sync;
 pub mod terrain;
 pub mod tracks;
+pub mod trailkeep;
 pub mod video;
 pub mod viewport;
 

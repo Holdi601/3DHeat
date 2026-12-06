@@ -1,3 +1,4 @@
+import type { KeptTrails } from './native/keptTrails';
 import type { VolumeDraw } from '../volumes/gpu';
 import type { VolumeContourDraw } from './volumeContours';
 import type { FigureBatch } from '../figures/instances';
@@ -530,6 +531,11 @@ export interface FrameParams {
 
   trailVerts: Float32Array | null;
   trailVertCount: number;
+  /**
+   * The replay's trails as the native viewport keeps them (`Renderer.keptTrails`), worked out this
+   * frame; drawn besides `trailVerts`. Absent: the trails are in `trailVerts`.
+   */
+  keptTrails?: KeptTrails | null;
 
   /**
    * World-space triangles in their own colours, seven floats a vertex (xyz,
@@ -998,6 +1004,8 @@ export interface Renderer {
   afterLayers?(): void;
   /** The page's in-world labels are drawn by this renderer (`render/native/labels/layer.ts`). */
   readonly drawsLabels?: boolean;
+  /** The trails kept where the picture is drawn (the native viewport): the engine fills them, not `trailVerts`. */
+  readonly keptTrails?: KeptTrails;
   readonly gpuBytesUsed: number;
   readonly residentRows: number;
   /**

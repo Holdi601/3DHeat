@@ -61,6 +61,9 @@ pub struct Packet {
     pub tris: Vec<f32>,
     pub trails: Vec<f32>,
     pub overlay: Vec<f32>,
+    /// The trails kept between frames (`SECTION_TRAILS`): applied as the packet arrives, their lines
+    /// added to `trails` (`trailkeep.rs`).
+    pub kept_trails: Option<crate::trailkeep::TrailMsg>,
     /// The far-off glyphs the CPU placed: style, mode, ticks, the sides' colours (64 floats), the
     /// instances (`INSTANCE_STRIDE` floats each).
     pub glyphs: Option<Glyphs>,
@@ -693,6 +696,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
             }
             SECTION_WORLD_HEAT => p.world = Some(read_world(&mut s)?),
             SECTION_LABELS => p.labels = Some(std::sync::Arc::new(crate::labels::read(body)?)),
+            SECTION_TRAILS => p.kept_trails = Some(crate::trailkeep::read(body)?),
             _ => bail!("unknown section {tag}"),
         }
     }

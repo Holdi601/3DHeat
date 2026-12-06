@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLines, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playbackRange } from '../data/sessions';
+import type { KeptTrails } from './native/keptTrails';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
@@ -31,7 +32,7 @@ import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
-import type { FigureBatch } from '../figures/instances';
+import { InstanceBatches, type FigureBatch } from '../figures/instances';
 import { VertexBuffer } from '../race/geometry';
 import { useReplayStore } from '../state/replayStore';
 import { useMatchStore } from '../state/matchStore';
@@ -719,6 +720,8 @@ export class Engine {
   private paletteShown: string | null = null;
   /** Weapons, shots, hits and kills in box replay (render/weapons.ts). */
   private readonly weapons = new WeaponLayer();
+  /** The weapons' balls this frame, as instances (`WeaponView.balls`). */
+  private readonly weaponBalls = new InstanceBatches();
   private readonly weaponTris = new VertexBuffer();
   /** Fires burning on units, from the data's fire_on to fire_off (figures/fires.ts); the GPU tracks' own triangles. */
   private readonly fireLayer = new FireLayer();
@@ -3054,6 +3057,37 @@ export class Engine {
     return { data: out, count: v };
   }
 
+  /**
+   * `smoothTrails` as the native viewport keeps them (`keptTrails.ts`): the same units, colours and
+   * fading, the points a step apart rounded up to a power of two of the least step (a step that
+   * changed with every unit coming or going would send every trail again).
+   */
+  private keepTrails(kept: KeptTrails, d: Dataset, motion: MotionModel, t: number, seconds: number, session: number): void {
+    const tracks = this.liveTracks;
+    const raw = Math.max(0.04, (tracks.length * seconds * 2.5) / (1 << 17));
+    const step = 0.04 * 2 ** Math.ceil(Math.log2(raw / 0.04) - 1e-9);
+    kept.begin(motion, t, step, `${seconds}|${session}`);
+    const deaths = deathsOf(d);
+    const still = motion.units;
+    const sessions = session >= 0 && d.sessionId ? d.sessionId : null;
+    const knots = motion.knots;
+    const otherSession = sessions ? (k: number) => k >= 0 && sessions[knots[k]] !== session : null;
+    const seen = new Set<number>();
+    for (const tr of tracks) {
+      const p = tr.person;
+      if (seen.has(p) || (d.personShared && d.personShared[p])) continue;
+      seen.add(p);
+      // A wreck leaves no trail.
+      if (deaths.any && deadAt(deaths, p, t)) continue;
+      // Chaff, shells and debris leave no trail; a flare a short one of smoke (`symbolClass.ts`).
+      const dom = this.domainOfRow(tr.row);
+      if (dom === Domain.Chaff || dom === Domain.Shell || dom === Domain.Misc) continue;
+      const flare = dom === Domain.Flare;
+      const [r, g, b] = flare ? [0.78, 0.78, 0.76] : this.cursor!.personColor(p);
+      kept.unit(p, flare ? Math.min(seconds, 1.2) : seconds, r, g, b, flare ? 0.5 : 0.8, still, otherSession);
+    }
+  }
+
   /** Who the sample-to-sample trails are drawn for: the visible, wrecks not (`smoothTrails` the same). */
   private trailVisible(visible: (p: number) => boolean, t: number): (p: number) => boolean {
     const d = this.dataset;
@@ -4629,6 +4663,7 @@ export class Engine {
     let cubeCount = 0;
     let trailVerts: Float32Array | null = null;
     let trailVertCount = 0;
+    let keptTrails: KeptTrails | null = null;
     // A dataset of many thousands of units (an overlay of many matches): every
     // unit placed by the GPU, the CPU only sets the playhead (gpuTracks/).
     const gpuAsked = s.mode === 'team' && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
@@ -4787,6 +4822,8 @@ export class Engine {
           }
         }
         const inspector = this.inspector;
+        // With the figures, the balls (bursts, fireballs) go as instances of one mesh beside them.
+        this.weaponBalls.reset();
         const drawn = this.weapons.build(
           d,
           {
@@ -4804,10 +4841,12 @@ export class Engine {
               const along = (hit.x - a[0]) * dir[0] + (hit.y - a[1]) * dir[1] + (hit.z - a[2]) * dir[2];
               return along >= 0 && along <= len ? along : null;
             },
+            balls: this.figureTris && this.figureBatches ? { batches: this.weaponBalls, origin: this.originArr } : null,
           },
           { cubes: liveCubes, stride: CUBE_STRIDE, count: liveCount, rows: this.cursor.cubeRows, kinds: fr.kindsDrawn },
           out,
         );
+        if (this.weaponBalls.total > 0 && this.figureBatches) this.figureBatches = [...this.figureBatches, ...this.weaponBalls.list];
         if (this.figureTris) this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         else if (drawn > 0) this.figureTris = { data: this.weaponTris.data, count: this.weaponTris.count };
       }
@@ -4818,9 +4857,16 @@ export class Engine {
       else this.hitMarkLayer.drawn.count = 0;
       if (s.team.trailSeconds > 0 && !drawEverySample) {
         // Along the same curves the boxes move on, where there is one; else sample to sample.
-        const tr = motion && this.dataset ? this.smoothTrails(this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session) : this.cursor.buildTrails(cursorAt, s.team.trailSeconds, this.trailVisible(visible, cursorAt));
-        trailVerts = tr.data;
-        trailVertCount = tr.count;
+        // Kept where the native viewport draws them: each frame sends only what changed (`keptTrails.ts`).
+        const kept = motion && this.dataset ? renderer.keptTrails : undefined;
+        if (kept && motion && this.dataset) {
+          this.keepTrails(kept, this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session);
+          keptTrails = kept;
+        } else {
+          const tr = motion && this.dataset ? this.smoothTrails(this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session) : this.cursor.buildTrails(cursorAt, s.team.trailSeconds, this.trailVisible(visible, cursorAt));
+          trailVerts = tr.data;
+          trailVertCount = tr.count;
+        }
       }
       // Drop lines, as Tacview draws them: from each live track straight down
       // to the data's floor, so a height reads in a 3D view.
@@ -4963,6 +5009,7 @@ export class Engine {
       cubeCount = 0;
       trailVerts = raceBuilt.lines.data;
       trailVertCount = raceBuilt.lines.count;
+      keptTrails = null;
       sceneTris = raceBuilt.tris.data;
       sceneTriVertCount = raceBuilt.tris.count;
       compositeOnly = !(raceChanged || geometryChanged || cameraMoved || compositeChanged || this.raceCars.busy);
@@ -5354,6 +5401,7 @@ export class Engine {
       gridExtent,
       trailVerts,
       trailVertCount,
+      keptTrails,
       sceneTris,
       sceneTriVertCount,
       figureBatches: boardTab ? this.boardFigures() : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,

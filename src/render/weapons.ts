@@ -30,6 +30,8 @@
 import type { VertexBuffer, Vec3 } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
+import { MESH_STRIDE, newMesh, type FigureMesh, type InstanceBatches } from '../figures/instances';
+import { TINT_TEAM } from '../figures/tint';
 import { dataToWorld } from './pose';
 import { emptySample, type MotionModel, type MotionSample } from '../figures/motion';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
@@ -55,6 +57,11 @@ export interface WeaponView {
    * level cannot say yet (its index is still being built).
    */
   ground?: (a: Vec3, dir: Vec3, len: number) => number | null | undefined;
+  /**
+   * Where the balls (bursts, fireballs, smoke puffs) go as instances of one mesh (`ballMesh`), their
+   * places relative to `origin`: 16 floats a ball to the renderer instead of 504 vertices. Absent: triangles.
+   */
+  balls?: { batches: InstanceBatches; origin: ArrayLike<number> } | null;
 }
 
 /** The live boxes of this frame, with the figure each got ('' none, '~projectile', '~explosion'). */
@@ -387,6 +394,15 @@ export class WeaponLayer {
   drawn = 0;
 
   build(d: Dataset, view: WeaponView, live: LiveBoxes, out: VertexBuffer): number {
+    ballSink = view.balls ?? null;
+    try {
+      return this.buildAll(d, view, live, out);
+    } finally {
+      ballSink = null;
+    }
+  }
+
+  private buildAll(d: Dataset, view: WeaponView, live: LiveBoxes, out: VertexBuffer): number {
     const units = d.entitySize ? d.entitySize / 0.8 : 1;
     const e = eventsOf(d, units, view.motion, view.kindOfRow);
     const t = view.t;
@@ -727,8 +743,59 @@ for (let i = 0; i <= LAT; i++) {
     UNIT.push([Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]);
   }
 }
+/** Where `ball` puts its balls while a frame's weapons are built (`WeaponView.balls`). */
+let ballSink: WeaponView['balls'] = null;
+
+let ballMeshMade: FigureMesh | null = null;
+/**
+ * The ball as a figure mesh (`figures/instances.ts`): the unit sphere `ball` draws, lit from above as it
+ * is, unlit by the figures' light and times the instance's colour (`TINT_TEAM`).
+ */
+export function ballMesh(): FigureMesh {
+  if (ballMeshMade) return ballMeshMade;
+  const count = LAT * LON * 6;
+  const data = new Float32Array(count * MESH_STRIDE);
+  let o = 0;
+  const v = (k: number) => {
+    const u = UNIT[k];
+    const light = 0.75 + 0.25 * u[1];
+    data[o] = u[0];
+    data[o + 1] = u[1];
+    data[o + 2] = u[2];
+    data[o + 3] = light;
+    data[o + 4] = light;
+    data[o + 5] = light;
+    data[o + 6] = 1;
+    data[o + 11] = TINT_TEAM;
+    o += MESH_STRIDE;
+  };
+  for (let i = 0; i < LAT; i++) {
+    for (let j = 0; j < LON; j++) {
+      const a = i * (LON + 1) + j;
+      const b = a + LON + 1;
+      v(a);
+      v(b);
+      v(a + 1);
+      v(a + 1);
+      v(b);
+      v(b + 1);
+    }
+  }
+  ballMeshMade = newMesh(data, count);
+  return ballMeshMade;
+}
+
+const BALL_F: Vec3 = [1, 0, 0];
+const BALL_R: Vec3 = [0, 0, 1];
+const BALL_U: Vec3 = [0, 1, 0];
+
 export function ball(out: VertexBuffer, c: Vec3, r: number, col: Rgb, alpha: number): void {
   if (alpha <= 0.01) return;
+  if (ballSink) {
+    const o = ballSink.origin;
+    ballSink.batches.add(ballMesh(), { o: [c[0] - o[0], c[1] - o[1], c[2] - o[2]], f: BALL_F, r: BALL_R, u: BALL_U }, r, col, alpha);
+    return;
+  }
   const v = (k: number) => {
     const u = UNIT[k];
     const light = 0.75 + 0.25 * u[1];

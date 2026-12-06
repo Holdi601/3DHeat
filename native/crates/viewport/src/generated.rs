@@ -25,6 +25,7 @@ pub const SECTION_POST: u32 = 23;
 pub const SECTION_WORLD_HEAT: u32 = 24;
 pub const SECTION_SHOW: u32 = 25;
 pub const SECTION_LABELS: u32 = 26;
+pub const SECTION_TRAILS: u32 = 27;
 pub const SAMPLE_BLOCK: u32 = 4096;
 pub const MAX_PLAN_BLOCKS: u32 = 65536;
 pub const CHUNK_ROWS: u32 = 8388608;

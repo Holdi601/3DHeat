@@ -56,6 +56,7 @@ import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
 import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { KeptTrails } from './keptTrails';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { symbolAtlas } from '../symbols/atlas';
@@ -234,6 +235,8 @@ export class NativeRenderer implements Renderer {
   }
 
   private readonly writer = new PacketWriter();
+  /** The trails the viewport keeps (`keptTrails.ts`): the engine fills them, each packet carries what changed. */
+  readonly keptTrails = new KeptTrails();
   private seq = 0;
 
   /**
@@ -1002,6 +1005,8 @@ export class NativeRenderer implements Renderer {
     }
     const all = first || this.resend;
     this.resend = false;
+    // A viewport made again holds no trails.
+    if (first) this.keptTrails.reset();
     // What the viewport holds of the kept arrays before this packet: put back if it is not sent.
     const keptBefore = { top: { ...this.topSent }, overlays: { ...this.overlaySent }, rangeMesh: this.rangeMeshSent };
     const r = this.canvas.getBoundingClientRect();
@@ -1080,6 +1085,11 @@ export class NativeRenderer implements Renderer {
       }
       w.close();
     }
+    if (p.keptTrails) {
+      w.open(SECTION.trails);
+      p.keptTrails.write(w);
+      w.close();
+    }
     if (p.colorLutDirty || all) {
       w.open(SECTION.colorLut);
       w.bytes(p.colorLut);
@@ -1143,6 +1153,7 @@ export class NativeRenderer implements Renderer {
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
       this.worldSent(world);
+      p.keptTrails?.sent();
       this.inFlight++;
       this.sentSeq = this.seq;
       if (this.syncWords) {

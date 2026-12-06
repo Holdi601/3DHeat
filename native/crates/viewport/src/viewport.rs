@@ -331,6 +331,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     let mut clock = crate::clock::Clock::new();
     // Each page frame presented on the page's beat (`pace.rs`).
     let mut pacer = crate::pace::Pacer::new();
+    // The trails kept between packets (`trailkeep.rs`): every packet's section applied in order as it arrives.
+    let mut kept_trails = crate::trailkeep::KeptTrails::default();
     // Each packet's way here, for `Msg::Times`: its number, when the app took it, when this thread
     // did (wall ms), and the way it came. A packet held on the way shows as a gap between the two,
     // or before the first (the page keeps when it sent each one).
@@ -397,7 +399,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     decode_ms += t.elapsed().as_secs_f32() * 1e3;
                     d
                 } {
-                    Ok(p) => {
+                    Ok(mut p) => {
+                        if let Some(m) = p.kept_trails.take() {
+                            kept_trails.apply(&m, &mut p.trails);
+                        }
                         if transit.len() < TRANSIT_MAX {
                             // and the page's clock of its frame (`F_FRAME_TIME`; -1: no frame): how long after its
                             // frame began the page sent it.

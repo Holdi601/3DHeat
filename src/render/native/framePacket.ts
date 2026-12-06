@@ -127,6 +127,12 @@ export const SECTION = {
    * a packet brings new ones.
    */
   labels: 26,
+  /**
+   * The replay's trails kept in the viewport (`keptTrails.ts`, `trailkeep.rs`): the time, the units
+   * drawn, each its person, whether it starts again, rgb, alpha and seconds, the old points to let
+   * go, the new kept points and the points up to the playhead (five floats each: xyz, time, join).
+   */
+  trails: 27,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
