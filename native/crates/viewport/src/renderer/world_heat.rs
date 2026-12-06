@@ -1105,7 +1105,7 @@ impl Renderer {
         v[26] = p.f(F_TEAM_BOOST);
         v[27] = fade;
         v[28] = if look.hex { 1.0 } else { 0.0 };
-        v[29] = BAR_TALL * g.nx.max(g.nz) as f32 * g.cell * look.height.max(0.01);
+        v[29] = BAR_TALL * (if look.span > 0.0 { look.span } else { g.nx.max(g.nz) as f32 * g.cell }) * look.height.max(0.01);
         v[30] = 0.0;
         v[31] = bnx as f32;
         // A pixel's size in the world at clip w 1, the least width in pixels, the depth reversed.
@@ -1116,6 +1116,8 @@ impl Renderer {
         v[36] = look.glow_from.clamp(0.0, 1.0);
         v[37] = look.glow.max(0.0);
         v[38] = if look.log { 1.0 } else { 0.0 };
+        // The log's span: the scale's top in bars of one row (worldBars.ts barLogRange).
+        v[39] = if !look.log { 0.0 } else if look.one_row > 0.0 { (p.f(F_SATURATION) / look.one_row).max(1.0) } else { 1000.0 };
         let off = self.ring.push(bytemuck::cast_slice(&v), 256);
         let group = dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("bars"),

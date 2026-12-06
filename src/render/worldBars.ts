@@ -23,14 +23,26 @@ export type BarStyle = 'hexagons' | 'columns';
 /** What a frame of bars asks the renderer for (`WorldHeatDraw.bars`). */
 export interface BarsLook {
   style: BarStyle;
-  /** The tallest bar's height, times the default (`BAR_TALL` of the grid's wider side). */
+  /** The tallest bar's height, times the default (`BAR_TALL` of `span`). */
   height: number;
+  /**
+   * What the tallest bar is measured against, world units: the wider side of where the action is (actionFrame.ts),
+   * or 0 for the grid's wider side. The grid holds every row - a War Thunder battle's airfields 20 km out - and
+   * bars a tenth of that stood kilometres tall over a town two across, the first look's camera inside them.
+   */
+  span?: number;
   /** Kept for saved settings; no shape uses it since the spikes were replaced. */
   sharpness: number;
   /** Every bar stands at this world height (the heat laid on the ground), or null: where its heat is. */
   ground: number | null;
   /** Height on a log scale of the heat (else straight from it), both up to the colour scale's top. */
   log?: boolean;
+  /**
+   * The heat of a bar holding one row (one row's sprite mass over a bar's area, `barOneRow`): the log scale's foot,
+   * so a bar's height counts its rows in powers of ten, from one row to the tallest. 0: not known (a thousandth of
+   * the top stands in).
+   */
+  oneRow?: number;
   /** The place on the colour scale (0..1) the glow starts from, and how strong it is (0..2). */
   glowFrom?: number;
   glow?: number;
@@ -53,7 +65,7 @@ export function barVerts(style: BarStyle): number {
  */
 export const BARS_MAX = 512 * 512;
 export const BARS_MAX_GL = 256 * 256;
-/** The tallest bar at height 1: this share of the grid's wider side. */
+/** The tallest bar at height 1: this share of the action's wider side (`BarsLook.span`), else the grid's. */
 export const BAR_TALL = 0.12;
 /** Columns stand apart by this share of a cell, so neighbours read as bars rather than a block. */
 export const COLUMN_GAP = 0.14;
@@ -114,9 +126,48 @@ export function hexCentre(col: number, row: number, k: number): [number, number]
   return [k * (col + 0.5 * (row & 1)), ((1.5 * k) / SQRT3) * row];
 }
 
+/** A bar's footprint, square metres: a hexagon `width` across its flat sides, or a square. */
+export function barArea(lay: Pick<BarLayout, 'width' | 'hex'>): number {
+  return lay.hex ? (SQRT3 / 2) * lay.width * lay.width : lay.width * lay.width;
+}
+
+/** The heat of a bar holding one row: one row's sprite mass (heat x m², `spriteMass` x r²) spread over the bar. */
+export function barOneRow(rowMass: number, lay: Pick<BarLayout, 'width' | 'hex'>): number {
+  const a = barArea(lay);
+  return rowMass > 0 && a > 0 ? rowMass / a : 0;
+}
+
+/** The log scale's span: the scale's top (the tallest bar) in bars of one row, at least 1. */
+export function barLogRange(saturation: number, oneRow: number): number {
+  return oneRow > 0 ? Math.max(1, saturation / oneRow) : 1000;
+}
+
+/**
+ * A bar's height, 0..1 of the tallest, from `k` (its heat over the scale's top): straight, or on a log scale from a
+ * bar of one row (`range`, `barLogRange`) to the top, log(1 + k range) / log(1 + range) - the shaders' steps. A
+ * bar ten times another's stands a fixed step taller wherever it is on the scale, so the ordinary places and the
+ * hot ones both read: real heat spans thousands to one between a spawn and the open ground (2026-12-06: linear,
+ * nine bars in ten stood under a tenth of the tallest; exposed from the 98th percentile, the top 2 % stood equally
+ * tall).
+ */
+export function barHeightOf(k: number, log: boolean, range: number): number {
+  const x = Math.max(0, k);
+  if (!log) return Math.min(1, x);
+  const r = Math.max(1, range);
+  return Math.min(1, Math.log(1 + x * r) / Math.log(1 + r));
+}
+
+/** The heat over the scale's top that stands at `h` (0..1) of the tallest: `barHeightOf`'s inverse, for the legend. */
+export function barHeightInverse(h: number, log: boolean, range: number): number {
+  const x = Math.min(1, Math.max(0, h));
+  if (!log) return x;
+  const r = Math.max(1, range);
+  return (Math.pow(1 + r, x) - 1) / r;
+}
+
 /** The tallest bar's height, world units. */
-export function barTallest(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell'>, height: number): number {
-  return BAR_TALL * Math.max(g.nx, g.nz) * g.cell * Math.max(0.01, height);
+export function barTallest(g: Pick<WorldGrid, 'nx' | 'nz' | 'cell'>, height: number, span = 0): number {
+  return BAR_TALL * (span > 0 ? span : Math.max(g.nx, g.nz) * g.cell) * Math.max(0.01, height);
 }
 
 /** A bar: the field's four channels over its footprint, and the height it stands at (relative to the grid's bottom). */

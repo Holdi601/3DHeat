@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXPOSURE, autoExposure } from './exposure';
+import { BARS_EXPOSURE, DEFAULT_EXPOSURE, autoExposure } from './exposure';
 
 /** A field that is mostly empty with a lit region, like every real heat frame. */
 function field(empty: number, lit: number[]): Float32Array {
@@ -95,5 +95,19 @@ describe('autoExposure', () => {
     expect(t(90)).toBeGreaterThan(0.5);
     // And the sparse tail should stay near the bottom, not wash out to white.
     expect(t(3)).toBeLessThan(0.15);
+  });
+
+  it('stands the bars up to the tallest: a small place ten times as hot is ten times as tall', () => {
+    // 2,000 bars of background and 20 bars (1 %) of a hotspot ten times as dense: the picture's 98th percentile is
+    // background, so the hotspot and the background stood all but equally tall (1 against 0.85).
+    const bars: number[] = [];
+    for (let i = 0; i < 2000; i++) bars.push(1 + (i % 10) * 0.01);
+    for (let i = 0; i < 20; i++) bars.push(10);
+    const height = (v: number, sat: number) => Math.min(1, v / sat);
+    const before = autoExposure(Float32Array.from(bars)).saturation!;
+    expect(height(10, before) / height(1, before)).toBeLessThan(1.3);
+    const after = autoExposure(Float32Array.from(bars), BARS_EXPOSURE).saturation!;
+    expect(height(10, after)).toBe(1);
+    expect(height(10, after) / height(1, after)).toBeCloseTo(10, 5);
   });
 });

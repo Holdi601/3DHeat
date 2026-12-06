@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barLayout, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS } from './worldBars';
+import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS } from './worldBars';
 import { worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
 
 const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
@@ -24,6 +24,30 @@ describe('bar layout', () => {
   it('stands the tallest bar a share of the map, times the height asked', () => {
     expect(barTallest({ nx: 100, nz: 50, cell: 2 }, 1)).toBeCloseTo(24);
     expect(barTallest({ nx: 100, nz: 50, cell: 2 }, 2)).toBeCloseTo(48);
+    // Against the action's size when it is given: a battle 2 km across in a grid of 37 km.
+    expect(barTallest({ nx: 740, nz: 700, cell: 50 }, 1, 2000)).toBeCloseTo(240);
+  });
+  it("puts the log scale's foot at a bar of one row and its top at the tallest", () => {
+    const lay = { width: 10, hex: false };
+    expect(barArea(lay)).toBe(100);
+    expect(barArea({ width: 10, hex: true })).toBeCloseTo(86.6, 1);
+    // One row's mass 50 over 100 m²: a bar of one row holds 0.5; a top of 5,000 is 10,000 rows.
+    const one = barOneRow(50, lay);
+    expect(one).toBe(0.5);
+    const r = barLogRange(5000, one);
+    expect(r).toBe(10_000);
+    const h = (rows: number) => barHeightOf((rows * one) / 5000, true, r);
+    expect(h(10_000)).toBeCloseTo(1, 6);
+    expect(h(0)).toBe(0);
+    // Each tenfold is about a quarter of the height here (four decades): the places a spawn dwarfs still stand up.
+    expect(h(1000) - h(100)).toBeCloseTo(h(100) - h(10), 1);
+    expect(h(10)).toBeGreaterThan(0.2);
+    // Linear: twice the heat, twice as tall, the top at the tallest.
+    expect(barHeightOf(0.25, false, r)).toBe(0.25);
+    expect(barHeightOf(3, false, r)).toBe(1);
+    for (const x of [0, 0.1, 0.5, 0.9, 1]) expect(barHeightOf(barHeightInverse(x, true, r), true, r)).toBeCloseTo(x, 6);
+    // Nothing known of one row: a thousand to one.
+    expect(barLogRange(5000, 0)).toBe(1000);
   });
   it("counts the shapes' vertices", () => {
     expect(barVerts('columns')).toBe(COLUMN_VERTS);

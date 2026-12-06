@@ -9,7 +9,7 @@
  */
 
 import { COMPOSITE_WGSL } from './shaders';
-import { barLayout, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
+import { barLayout, barLogRange, barTallest, barVerts, BARS_MAX, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
@@ -150,7 +150,7 @@ struct BarsView {
   viewProj : mat4x4<f32>,
   // grid corner x, bottom y, corner z (origin-relative), a bar's width
   origin : vec4<f32>,
-  // 1 / frame gain, saturation, signed, response
+  // 1 / frame gain, saturation, signed, response (not the bars': they have their own scale)
   look : vec4<f32>,
   // floor, team colours, team boost, how far the bars have risen (0..1)
   look2 : vec4<f32>,
@@ -159,7 +159,7 @@ struct BarsView {
   // a pixel's size in the world per unit of clip w, the least width of a bar in pixels, 1 when the
   // depth is reversed (nearer larger), 0
   px : vec4<f32>,
-  // the colour scale's place the glow starts from, its strength, 1 for a log height, 0
+  // the colour scale's place the glow starts from, its strength, 1 for a log height, the log's span (barLogRange)
   glow : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bv : BarsView;
@@ -185,17 +185,6 @@ struct FOut {
   @location(1) glow : vec4<f32>,
 };
 
-// The composite's ramp (shaders.ts fsComposite): density to the ramp's place, 0..1.
-fn rampT(r : f32) -> f32 {
-  let h = r * bv.look.x;
-  let k = abs(h) / max(bv.look.y, 1e-6);
-  var t = k;
-  if (bv.look.w > 1.5) { t = log2(1.0 + k * 7.0) / 3.0; } else if (bv.look.w > 0.5) { t = 1.0 - exp(-k); }
-  t = clamp(t, 0.0, 1.0);
-  if (bv.look2.x > 0.0 && k > 1e-4) { t = mix(bv.look2.x, 1.0, t); }
-  return t;
-}
-
 // The colour at a place on the ramp: the palette (its negative row for the difference's other side), or the
 // teams' mix.
 fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
@@ -216,11 +205,19 @@ const GAP = ${COLUMN_GAP};
 fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
   var out : VOut;
   let b = bars[iid];
-  let t = rampT(b.v.r);
-  // The height: straight from the heat or on a log scale of it, both up to the colour scale's top.
+  // Height and colour on one scale: straight from the heat (twice the heat, twice as tall) or on a log scale of it,
+  // up to the scale's top - the tallest bar once the exposure has metered the bars (render/exposure.ts). Not the
+  // composite's response: its saturating curve put the full height at two thirds of the colours, so every bar
+  // past it stood equally tall (2026-12-06).
   let k = abs(b.v.r * bv.look.x) / max(bv.look.y, 1e-6);
   var hf = clamp(k, 0.0, 1.0);
-  if (bv.glow.z > 0.5) { hf = clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0); }
+  if (bv.glow.z > 0.5) {
+    // From a bar of one row to the tallest (worldBars.ts barHeightOf): ten times the heat, one step taller.
+    let r = max(bv.glow.w, 1.0);
+    hf = clamp(log(1.0 + k * r) / log(1.0 + r), 0.0, 1.0);
+  }
+  var t = hf;
+  if (bv.look2.x > 0.0 && k > 1e-4) { t = mix(bv.look2.x, 1.0, hf); }
   let h = hf * bv.shape.y * bv.look2.w;
   var row = 0.25;
   if (bv.look.z > 0.5 && b.v.r < 0.0) { row = 0.75; }
@@ -414,7 +411,7 @@ export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: W
   out[27] = d.sprites ? Math.max(0, Math.min(1, d.fade ?? 1)) : 1;
   const b = d.bars;
   out[28] = (b?.style ?? 'hexagons') === 'hexagons' ? 1 : 0;
-  out[29] = barTallest(g, b?.height ?? 1);
+  out[29] = barTallest(g, b?.height ?? 1, b?.span ?? 0);
   out[30] = 0;
   out[31] = lay.nx;
   // A pixel's size in the world at clip w 1: 2 / (the target's height times the projection's y scale).
@@ -425,7 +422,7 @@ export function barsView(params: FrameParams, g: WorldGrid, lay: BarLayout, d: W
   out[36] = Math.max(0, Math.min(1, b?.glowFrom ?? 0.9));
   out[37] = Math.max(0, b?.glow ?? 1);
   out[38] = b?.log ? 1 : 0;
-  out[39] = 0;
+  out[39] = b?.log ? barLogRange(h.saturation, b.oneRow ?? 0) : 0;
   return out;
 }
 

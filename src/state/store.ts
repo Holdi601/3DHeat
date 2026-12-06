@@ -899,7 +899,9 @@ export const useStore = create<AppState>((set) => ({
     barStyle: 'hexagons',
     barHeight: 1,
     barSharpness: 2.5,
-    barHeightScale: 'linear',
+    // Log: real heat spans thousands to one between a spawn and the open ground, and straight heights stood nine bars
+    // in ten under a tenth of the tallest (2026-12-06, worldBars.ts barHeightOf).
+    barHeightScale: 'log',
     barGlowFrom: 0.9,
     barGlow: 1,
     dirOnClick: false,

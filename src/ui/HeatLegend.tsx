@@ -16,6 +16,7 @@ import { wonLostOf } from '../data/wonLost';
 import { lang, num, t, useLang } from '../i18n';
 import { heatScale, type HeatScale } from '../render/heatScale';
 import { overallShare } from '../render/rateMap';
+import { barHeightInverse, barLogRange } from '../render/worldBars';
 import { useSplitStatus } from '../state/splitStatus';
 import { useTileHeat } from '../render/heatTiles/tileHeat';
 import { useStore } from '../state/store';
@@ -69,11 +70,15 @@ export function HeatLegend() {
   const counts = heat.splitPer === 'matches' && status.positiveMatches > 0 && status.negativeMatches > 0
     ? { per: 'matches' as const, positive: status.positiveMatches, negative: status.negativeMatches }
     : { per: 'rows' as const, positive: status.positive, negative: status.negative };
-  const scale = useMemo(
+  // Bars: height and colour on the bars' own scale, straight or log (render/webgpu/worldBars.ts), not the response.
+  const bars = heat.display === 'bars';
+  const barsLog = bars && heat.barHeightScale === 'log';
+  const response = bars ? 'linear' : heat.response;
+  const linearScale = useMemo(
     () =>
       heatScale({
         saturation: heat.saturation,
-        response: heat.response,
+        response,
         floor: heat.floor,
         kernel: {
           radius: heat.radius,
@@ -90,8 +95,20 @@ export function HeatLegend() {
         shares: shares ? counts : null,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [heat.saturation, heat.response, heat.floor, heat.radius, heat.minPixelRadius, heat.maxPixelRadius, heat.zoomInvariant, heat.centerIntensity, heat.edgeIntensity, heat.falloff, heat.smoothRamp, heat.useCurve, heat.curve, heat.weightBy, mode, shares, counts.per, counts.positive, counts.negative],
+    [heat.saturation, response, heat.floor, heat.radius, heat.minPixelRadius, heat.maxPixelRadius, heat.zoomInvariant, heat.centerIntensity, heat.edgeIntensity, heat.falloff, heat.smoothRamp, heat.useCurve, heat.curve, heat.weightBy, mode, shares, counts.per, counts.positive, counts.negative],
   );
+  // The bars' log scale: the middle tick where a bar stands half as tall as the tallest (worldBars.ts barHeightOf).
+  const range = barsLog ? barLogRange(heat.saturation, engine?.barsOneRow ?? 0) : 1;
+  const scale: HeatScale = barsLog
+    ? {
+        ...linearScale,
+        ticks: linearScale.ticks.map((k, i) => {
+          if (i === 0) return k;
+          const f = barHeightInverse(i === 1 ? 0.5 : 1, true, range) / (i === 1 ? 0.5 : 1);
+          return { ...k, heat: k.heat * f, value: k.value * f };
+        }),
+      }
+    : linearScale;
 
   if ((!dataset && !tilesOn) || !shown || (mode !== 'heat-simple' && mode !== 'heat-difference' && mode !== 'heat-lines')) return null;
 
@@ -137,7 +154,7 @@ export function HeatLegend() {
   }
 
   const locked = heat.exposureLocked;
-  const title = rate ? t('heat.legend.rateTitle') : difference ? t('heat.legend.diffTitle') : t('heat.legend.title');
+  const title = rate ? t('heat.legend.rateTitle') : difference ? t('heat.legend.diffTitle') : bars ? t('heat.display.barsLegendTitle') : t('heat.legend.title');
   return (
     <div className="heat-legend" data-testid="heat-legend" role="figure" aria-label={title}>
       <div className="heat-legend-head">
@@ -172,6 +189,11 @@ export function HeatLegend() {
         {rate ? t('heat.legend.unit.rate') : unitText(scale)}
         {locked && <> · {t('heat.legend.lockedAt', { value: legendNumber(heat.saturation) })}</>}
       </div>
+      {bars && !rate && (
+        <div className="heat-legend-unit" data-testid="heat-legend-bars">
+          {t(barsLog ? 'heat.display.barsLegendLog' : 'heat.display.barsLegendLinear')}
+        </div>
+      )}
     </div>
   );
 }

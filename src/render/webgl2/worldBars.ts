@@ -10,7 +10,7 @@
 
 import type { FrameParams } from '../types';
 import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
-import { barLayout, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
+import { barLayout, barLogRange, barTallest, barVerts, BARS_MAX_GL, COLUMN_GAP, HALO_SCALE, type BarLayout } from '../worldBars';
 import { BAR_LEAST_PX } from '../webgpu/worldBars';
 import type { UniformCache } from './glutil';
 import { COMPOSITE_FS } from './shaders';
@@ -147,7 +147,7 @@ uniform vec4 uLook;      // 1 / frame gain, saturation, signed, response
 uniform vec4 uLook2;     // floor, team colours, team boost, how far the bars have risen
 uniform vec4 uShape;     // 1 hexagons (0 squares), the tallest bar's height, 0, bars across x
 uniform vec4 uPx;        // a pixel's size in the world per clip w, the least width in pixels, 1 when the depth is reversed
-uniform vec4 uGlow;      // the scale's place the glow starts from, its strength, 1 for a log height
+uniform vec4 uGlow;      // the scale's place the glow starts from, its strength, 1 for a log height, the log's span
 uniform sampler2D uBars;
 uniform sampler2D uAt;
 uniform sampler2D uLut;
@@ -163,15 +163,6 @@ out vec4 vNormal;
 out vec4 vFace;
 const float GAP = ${COLUMN_GAP};
 
-float rampT(float r) {
-  float h = r * uLook.x;
-  float k = abs(h) / max(uLook.y, 1e-6);
-  float t = k;
-  if (uLook.w > 1.5) t = log2(1.0 + k * 7.0) / 3.0; else if (uLook.w > 0.5) t = 1.0 - exp(-k);
-  t = clamp(t, 0.0, 1.0);
-  if (uLook2.x > 0.0 && k > 1e-4) t = mix(uLook2.x, 1.0, t);
-  return t;
-}
 vec3 rampColour(vec4 hv, float t) {
   float row = (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25;
   vec3 rgb = textureLod(uLut, vec2(t, row), 0.0).rgb;
@@ -188,9 +179,11 @@ void main() {
   ivec2 bc = ivec2(gl_InstanceID % nx, gl_InstanceID / nx);
   vec4 hv = texelFetch(uBars, bc, 0);
   float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
-  float t = rampT(hv.r);
+  // Height and colour on one scale (see the WGSL copy): straight from the heat or on a log scale of it.
   float k = abs(hv.r * uLook.x) / max(uLook.y, 1e-6);
-  float hf = uGlow.z > 0.5 ? clamp(log2(1.0 + k * 7.0) / 3.0, 0.0, 1.0) : clamp(k, 0.0, 1.0);
+  float lr = max(uGlow.w, 1.0);
+  float hf = uGlow.z > 0.5 ? clamp(log(1.0 + k * lr) / log(1.0 + lr), 0.0, 1.0) : clamp(k, 0.0, 1.0);
+  float t = (uLook2.x > 0.0 && k > 1e-4) ? mix(uLook2.x, 1.0, hf) : hf;
   float h = hf * uShape.y * uLook2.w;
   vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
   // A pixel at the bar's distance: no bar thinner than the least width (see the WGSL copy).
@@ -599,7 +592,7 @@ export class GlBars {
     u.f4('uLook', 1 / Math.max(1e-9, params.heatGain), h.saturation, params.mode === 'heat-difference' || h.signed ? 1 : 0, h.response);
     u.f4('uLook2', h.floor, h.teamColors ? 1 : 0, h.teamBoost, d.sprites ? Math.max(0, Math.min(1, d.fade ?? 1)) : 1);
     const style = d.bars?.style ?? 'hexagons';
-    u.f4('uShape', style === 'hexagons' ? 1 : 0, barTallest(g, d.bars?.height ?? 1), 0, lay.nx);
+    u.f4('uShape', style === 'hexagons' ? 1 : 0, barTallest(g, d.bars?.height ?? 1, d.bars?.span ?? 0), 0, lay.nx);
     u.i1('uBars', 0);
     u.i1('uAt', 1);
     u.i1('uLut', 2);
@@ -607,7 +600,7 @@ export class GlBars {
     const pv = params.proj[5] || 1;
     u.f4('uPx', 2 / Math.max(1e-9, Math.max(1, height) * Math.abs(pv)), BAR_LEAST_PX, this.reverseZ ? 1 : 0, 0);
     const strength = Math.max(0, d.bars?.glow ?? 1);
-    u.f4('uGlow', Math.max(0, Math.min(1, d.bars?.glowFrom ?? 0.9)), strength, d.bars?.log ? 1 : 0, 0);
+    u.f4('uGlow', Math.max(0, Math.min(1, d.bars?.glowFrom ?? 0.9)), strength, d.bars?.log ? 1 : 0, d.bars?.log ? barLogRange(h.saturation, d.bars.oneRow ?? 0) : 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.barTex);
     gl.activeTexture(gl.TEXTURE1);

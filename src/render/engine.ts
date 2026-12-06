@@ -76,7 +76,9 @@ import { useNotes } from '../notes/store';
 import { useSpawnDisplay } from '../state/spawnDisplayStore';
 import { shownLayout, wantLayouts } from '../state/levelLayoutsStore';
 import type { Projection } from './camera';
-import { autoExposure, type ExposureResult } from './exposure';
+import { autoExposure, BARS_EXPOSURE, type ExposureResult } from './exposure';
+import { spriteMass } from './heatScale';
+import { barLayout, barOneRow, BARS_MAX, BARS_MAX_GL } from './worldBars';
 import { FlyCamera, MIN_FLY_SPEED } from './camera';
 import { createRenderer, type BackendPreference } from './createRenderer';
 import {
@@ -2199,6 +2201,7 @@ export class Engine {
     // Metering a half-finished estimate would expose for the noise, so give the
     // accumulation a moment to converge first.
     this.forceRenderFrames = Math.max(this.forceRenderFrames, 2);
+    const bars = this.barsMetered();
     const samples = await renderer.readHeatField(EXPOSURE_SAMPLES);
     // No field to meter: a read already under way (the follower's) takes the one readback there
     // is. Metered again a couple of frames on, or the load keeps the analytic estimate, which
@@ -2216,12 +2219,33 @@ export class Engine {
     if (samples && gain !== 1) {
       for (let i = 0; i < samples.length; i++) samples[i] /= gain;
     }
-    const result = autoExposure(samples);
+    const result = autoExposure(samples, bars ? BARS_EXPOSURE : undefined);
     if (result.saturation !== null) {
       useStore.getState().patchHeat({ saturation: result.saturation });
     }
     this.exposuresMetered++;
     return result;
+  }
+
+  /** The heat of a bar of one row, as last drawn (the legend's log scale): 0 before the bars are. */
+  barsOneRow = 0;
+  private rowMassKey = '';
+  private rowMassValue = 0;
+
+  /** One row's sprite mass, heat x m² (heatScale.ts `spriteMass` x r²), computed again only when the kernel changes. */
+  private rowMass(h: HeatSettings): number {
+    const key = `${h.radius}|${h.centerIntensity}|${h.edgeIntensity}|${h.falloff}|${h.smoothRamp}|${h.useCurve ? JSON.stringify(h.curve) : ''}`;
+    if (key !== this.rowMassKey) {
+      this.rowMassKey = key;
+      const kernel = { radius: h.radius, minPx: h.minPixelRadius, maxPx: h.maxPixelRadius, zoomInvariant: h.zoomInvariant, center: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? h.curve : null };
+      this.rowMassValue = spriteMass(kernel) * h.radius * h.radius;
+    }
+    return this.rowMassValue;
+  }
+
+  /** The meter reads the bars (every bar's value, `BARS_EXPOSURE`) rather than the picture. */
+  private barsMetered(): boolean {
+    return this.live.worldHeat?.kind === 'bars' && snapshot().heat.display === 'bars';
   }
 
   /**
@@ -2234,12 +2258,13 @@ export class Engine {
     if (!renderer || !this.dataset) return;
     this.followMetering = true;
     try {
+      const bars = this.barsMetered();
       const samples = await renderer.readHeatField(EXPOSURE_SAMPLES);
       const gain = this.currentGain();
       if (samples && gain !== 1) {
         for (let i = 0; i < samples.length; i++) samples[i] /= gain;
       }
-      const result = autoExposure(samples);
+      const result = autoExposure(samples, bars ? BARS_EXPOSURE : undefined);
       const heat = useStore.getState().heat;
       if (result.saturation !== null && heat.followExposure) {
         this.follower.propose(generation, this.shownSaturation ?? heat.saturation, result.saturation, performance.now());
@@ -4318,6 +4343,9 @@ export class Engine {
       saturation,
       h.response,
       h.floor,
+      // The bars' look is laid on at their draw, never in the field: a change must draw a frame, or switching to a
+      // log height or dragging the bar height changed nothing on screen until the camera moved (2026-12-06).
+      h.display === 'bars' ? `${h.barStyle},${h.barHeight},${h.barHeightScale},${h.barGlowFrom},${h.barGlow}` : '',
       lutSig,
       // Culling the level redraws the scene and leaves the heat field alone —
       // which is what this signature is for. In `geometrySig` it would throw away
@@ -5131,6 +5159,15 @@ export class Engine {
         (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
       );
       worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade, rate: !!rateMap };
+      // Bars: the heat of a bar of one row, the log height's foot (worldBars.ts barHeightOf), and the tallest's
+      // height from the action's size rather than the grid's (`BarsLook.span`).
+      if (worldHeat.bars) {
+        const lay = barLayout(wf.draw.grid, h.radius, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
+        this.barsOneRow = barOneRow(this.rowMass(h), lay);
+        const box = actionBounds(this.dataset);
+        const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
+        worldHeat.bars = { ...worldHeat.bars, oneRow: this.barsOneRow, span: Number.isFinite(span) && span > 0 ? span : 0 };
+      }
       if (worldSprites) {
         this.invalidate(1);
         compositeOnly = false;

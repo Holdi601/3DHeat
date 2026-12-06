@@ -50,6 +50,19 @@ export const DEFAULT_EXPOSURE: Required<ExposureOptions> = {
 };
 
 /**
+ * The bars' exposure: the top of the scale at the tallest bar, so a bar's height (and its colour, on the same
+ * scale) is its heat over the tallest's. The meter holds every bar's mean over its footprint, the whole grid
+ * whatever the view (so the follower finds nothing to change as the camera moves), each a mean of an exact field
+ * rather than a noisy pixel. The 98th percentile the picture is exposed from left any hot place smaller than a
+ * fiftieth of the bars - a spawn, a chokepoint - standing as tall as the ordinary ones round it (2026-12-06).
+ */
+export const BARS_EXPOSURE: Required<ExposureOptions> = {
+  percentile: 1,
+  target: 1,
+  epsilon: 1e-4,
+};
+
+/**
  * Choose a saturation point from a sample of the accumulated field.
  *
  * `samples` are magnitudes; sign does not matter, since the difference mode's two

@@ -139,6 +139,10 @@ pub struct WorldBars {
     pub log: bool,
     pub glow_from: f32,
     pub glow: f32,
+    /// The heat of a bar of one row: the log height's foot (worldBars.ts barHeightOf); 0 not known.
+    pub one_row: f32,
+    /// What the tallest bar is measured against (the action's wider side), world units; 0 the grid's wider side.
+    pub span: f32,
 }
 
 /// The bricks a cloud is laid from (`writeWorldHeat`): the octree's key, the set's version (a new one
@@ -433,10 +437,16 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
     }
     if kind == 2 {
         let v: Vec<f32> = s.slice(5)?.iter().map(|x| f(*x)).collect();
-        let mut bars = WorldBars { hex: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0 };
+        let mut bars = WorldBars { hex: v[0] > 0.5, height: v[1], sharpness: v[2], ground: (v[3] > 0.5).then_some(v[4]), log: false, glow_from: 0.9, glow: 1.0, one_row: 0.0, span: 0.0 };
         if s.at + 3 <= s.w.len() {
             let g: Vec<f32> = s.slice(3)?.iter().map(|x| f(*x)).collect();
             (bars.log, bars.glow_from, bars.glow) = (g[0] > 0.5, g[1], g[2]);
+        }
+        if s.at < s.w.len() {
+            bars.one_row = f(s.take()?);
+        }
+        if s.at < s.w.len() {
+            bars.span = f(s.take()?);
         }
         w.bars = Some(bars);
     }
@@ -821,13 +831,13 @@ mod tests {
         bars[0] = 2;
         let at = bars.len() - 13;
         bars.truncate(at);
-        bars.extend([0, f(1.0), f(1.5), f(3.0), f(1.0), f(-4.0), f(1.0), f(0.8), f(1.5)]);
+        bars.extend([0, f(1.0), f(1.5), f(3.0), f(1.0), f(-4.0), f(1.0), f(0.8), f(1.5), f(0.25), f(900.0)]);
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 3, 1, SECTION_WORLD_HEAT, bars.len() as u32];
         w.extend_from_slice(&bars);
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
         let wf = decode(&bytes).unwrap().world.unwrap();
         assert!(!wf.volume && wf.bricks.is_none());
-        assert_eq!(wf.bars, Some(WorldBars { hex: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5 }));
+        assert_eq!(wf.bars, Some(WorldBars { hex: true, height: 1.5, sharpness: 3.0, ground: Some(-4.0), log: true, glow_from: 0.8, glow: 1.5, one_row: 0.25, span: 900.0 }));
         let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 4, 1, SECTION_WORLD_HEAT, 1, WORLD_RELEASE];
         w[5] = 1;
         let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
