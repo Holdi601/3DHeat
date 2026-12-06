@@ -19,11 +19,11 @@
 
 import type { Dataset, FilterSpec } from '../state/types';
 import type { GameMatch } from '../match/wtMatch';
-import { matchesOf, pickedMatches } from '../match/matches';
+import { matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
 import { SOURCE_COLUMN } from '../data/builder';
 import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
 import { ShapeUtils, Vector2 } from 'three';
-import { runSlice, WAIT, type SliceJob } from '../data/slices';
+import { runSlice, soon, WAIT, type SliceJob } from '../data/slices';
 import { MAX_ZONES, ZONE_PART, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from './zoneShaders';
 
 /** One battle's objectives and where its replay seconds are on the dataset's clock. */
@@ -108,6 +108,8 @@ export type GroundAt = (x: number, z: number) => number | null;
 /**
  * The battles to draw: those the replay plays or the heat shows (the picked
  * matches), with their objectives; the summaries without any left out.
+ * With `wait` (the frame), null while the matches are still being worked out
+ * between frames (`matchesSteps`), so the frame the data comes in is not held.
  */
 export function objectiveSources(
   d: Dataset | null,
@@ -115,13 +117,34 @@ export function objectiveSources(
   timelines: Record<string, ObjectiveTimeline>,
   filters: FilterSpec[],
   session: number,
-): ObjectiveSource[] {
+): ObjectiveSource[];
+export function objectiveSources(
+  d: Dataset | null,
+  games: (Pick<GameMatch, 'match' | 'objectives'> & { ownerLabels?: Record<number, string> })[],
+  timelines: Record<string, ObjectiveTimeline>,
+  filters: FilterSpec[],
+  session: number,
+  wait: true,
+): ObjectiveSource[] | null;
+export function objectiveSources(
+  d: Dataset | null,
+  games: (Pick<GameMatch, 'match' | 'objectives'> & { ownerLabels?: Record<number, string> })[],
+  timelines: Record<string, ObjectiveTimeline>,
+  filters: FilterSpec[],
+  session: number,
+  wait = false,
+): ObjectiveSource[] | null {
   const withObjectives = games.filter((g) => g.objectives && g.objectives.length);
   if (!withObjectives.length) return [];
   const offset = d && d.epochMs === null ? (d.timeOrigin ?? 0) : 0;
   let shown = withObjectives;
   if (d) {
-    const set = matchesOf(d);
+    let set: MatchSet;
+    if (wait) {
+      const s = soon(matchesSteps, d);
+      if (!('value' in s)) return null;
+      set = s.value;
+    } else set = matchesOf(d);
     if (set.via !== 'whole') {
       const picked = pickedMatches(set, filters, session);
       const ids = set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id);

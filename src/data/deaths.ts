@@ -16,7 +16,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
-import { personRows } from './flight';
+import { personRowsSteps } from './flight';
 import { positionRows } from '../figures/motion';
 import { rowsOf } from '../state/lineage';
 
@@ -66,6 +66,22 @@ function reader(a: AttributeColumn): (r: number) => number {
 
 /** Per person, when it is dead (`Deaths`). Worked out once a dataset. */
 export function deathsOf(d: Dataset): Deaths {
+  return drain(deathsSteps(d));
+}
+
+/** Rows a step of the sliced work goes through, about (`deathsSteps`, `ghostRowsSteps`). */
+const STEP_ROWS = 1 << 15;
+
+/** Runs a generator to its end. */
+function drain<T>(g: Generator<void, T, void>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `deathsOf` in steps of a fraction of a millisecond, for work spread over frames (`data/slices.ts`). */
+export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = Math.max(1, d.personLabels.length);
@@ -75,9 +91,13 @@ export function deathsOf(d: Dataset): Deaths {
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
   const death = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
   const revive = ev ? ev.categories!.map((c) => REVIVE_EVENT.test(c.trim())) : null;
-  const idx = personRows(d);
   const time = d.time;
-  if (!idx || !time || (!alive && !health && !(death && death.some(Boolean)))) {
+  if (!d.personId || !time || (!alive && !health && !(death && death.some(Boolean)))) {
+    cache.set(rowsOf(d), none);
+    return none;
+  }
+  const idx = yield* personRowsSteps(d);
+  if (!idx) {
     cache.set(rowsOf(d), none);
     return none;
   }
@@ -87,8 +107,13 @@ export function deathsOf(d: Dataset): Deaths {
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
+  let done = 0;
   for (let p = 0; p < persons; p++) {
     let since = NaN;
+    if ((done += idx.start[p + 1] - idx.start[p]) > STEP_ROWS) {
+      done = 0;
+      yield;
+    }
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       const r = idx.rows[k];
       const t = time[r];
@@ -178,9 +203,14 @@ export function lastDeadSpan(e: Deaths, p: number): [number, number] | null {
 const ghostCache = new WeakMap<Dataset, Uint8Array | null>();
 
 export function ghostRows(d: Dataset): Uint8Array | null {
+  return drain(ghostRowsSteps(d));
+}
+
+/** `ghostRows` in steps of a fraction of a millisecond, for work spread over frames (`data/slices.ts`). */
+export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, void> {
   if (ghostCache.has(rowsOf(d))) return ghostCache.get(rowsOf(d))!;
-  const spans = deathsOf(d);
-  const idx = personRows(d);
+  const spans = yield* deathsSteps(d);
+  const idx = spans.any ? yield* personRowsSteps(d) : null;
   const time = d.time;
   if (!spans.any || !idx || !time) {
     ghostCache.set(rowsOf(d), null);
@@ -193,10 +223,15 @@ export function ghostRows(d: Dataset): Uint8Array | null {
   const out = new Uint8Array(d.count);
   let any = false;
   const persons = spans.start.length - 1;
+  let done = 0;
   for (let p = 0; p < persons; p++) {
     const s0 = spans.start[p];
     const s1 = spans.start[p + 1];
     if (s1 <= s0) continue;
+    if ((done += idx.start[p + 1] - idx.start[p]) > STEP_ROWS) {
+      done = 0;
+      yield;
+    }
     let k = s0;
     let counted = -1;
     for (let q = idx.start[p]; q < idx.start[p + 1]; q++) {

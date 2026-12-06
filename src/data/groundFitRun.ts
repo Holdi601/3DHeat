@@ -4,14 +4,16 @@
  * match off by one height lifted onto it, and the result kept for the
  * dataset panel to say. Worked out in slices of a few milliseconds between
  * frames; the moved heights go in as a copy of the dataset, the way a load
- * would put them.
+ * would put them. While the check runs, the dataset's heights are said to be
+ * settling (`settleHeights`): work that reads them waits for the result.
  */
 
 import { create } from 'zustand';
 import type { Dataset } from '../state/types';
 import type { Level } from '../render/level';
 import { isOverlay } from '../match/overlay';
-import { deriveHeights } from '../state/lineage';
+import { deriveHeights, settleHeights } from '../state/lineage';
+import { inFrames } from './slices';
 import { t, num } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import {
@@ -51,9 +53,6 @@ const madeHere = new WeakMap<Dataset, GroundFix[]>();
 const groundedHere = new WeakMap<Dataset, GroundedSession[]>();
 const groundedOf = (d: Dataset | null) => (d ? (groundedHere.get(d) ?? []) : []);
 
-/** Milliseconds of work a slice. */
-const SLICE_MS = 6;
-
 interface Host {
   getState: () => { dataset: Dataset | null; level: Level | null };
   setState: (p: { dataset: Dataset }) => void;
@@ -65,21 +64,21 @@ function perMetre(d: Dataset): number {
   return d.entitySize ? d.entitySize / 0.8 : 1;
 }
 
-/** Runs `g` in slices between frames; resolves with its value, or null once `stale()` says the work is no longer wanted. */
+/**
+ * Runs `g` a slice a frame in what the frame's budget leaves (`inFrames`); resolves with its value, or null once
+ * `stale()` says the work is no longer wanted.
+ */
 function sliced<T>(g: Generator<void, T, void>, stale: () => boolean): Promise<T | null> {
-  return new Promise((resolve) => {
-    const step = () => {
-      if (stale()) return resolve(null);
-      const end = performance.now() + SLICE_MS;
+  return inFrames(
+    (function* (): Generator<void, T | null, void> {
       for (;;) {
+        if (stale()) return null;
         const r = g.next();
-        if (r.done) return resolve(r.value);
-        if (performance.now() >= end) break;
+        if (r.done) return r.value;
+        yield;
       }
-      setTimeout(step, 0);
-    };
-    setTimeout(step, 0);
-  });
+    })(),
+  );
 }
 
 /** Follows the store: once, at startup. */
@@ -189,7 +188,9 @@ export function installGroundFit(store: Host): () => void {
       useGroundFit.setState({ dataset: s.dataset, level: s.level, checks: [], fixes: s.dataset ? (madeHere.get(s.dataset) ?? []) : [], grounded: groundedOf(s.dataset) });
       return;
     }
-    void run(s.dataset, s.level);
+    const d = s.dataset;
+    settleHeights(d, true);
+    void run(d, s.level).finally(() => settleHeights(d, false));
   };
   check();
   return store.subscribe(check);

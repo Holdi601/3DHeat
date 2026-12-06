@@ -41,6 +41,42 @@ export interface EventRows {
 
 const eventCache = new WeakMap<Dataset, EventRows | null>();
 
+/** The events' kinds as numbers: `ids[i]` is event i's kind in `names`; `counts` how many events each has. */
+export interface EventKinds {
+  ids: Int32Array;
+  names: string[];
+  counts: Int32Array;
+}
+
+const kindsCache = new WeakMap<EventRows, EventKinds>();
+
+/**
+ * The kinds of the events by number, once a set of events: lists that filter by kind test a flag per event
+ * rather than a set of strings (the events list of a battle went through hundreds of thousands).
+ */
+export function eventKinds(ev: EventRows): EventKinds {
+  const hit = kindsCache.get(ev);
+  if (hit) return hit;
+  const at = new Map<string, number>();
+  const ids = new Int32Array(ev.labels.length);
+  const names: string[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const l = ev.labels[i];
+    let k = at.get(l);
+    if (k === undefined) {
+      k = names.length;
+      at.set(l, k);
+      names.push(l);
+    }
+    ids[i] = k;
+  }
+  const counts = new Int32Array(names.length);
+  for (let i = 0; i < ids.length; i++) counts[ids[i]]++;
+  const out = { ids, names, counts };
+  kindsCache.set(ev, out);
+  return out;
+}
+
 /** Labels an event column uses for rows that are only samples. */
 const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|none|-)$/i;
 
@@ -89,6 +125,23 @@ export function eventWords(label: string): string {
 }
 
 export function eventRows(d: Dataset): EventRows | null {
+  const g = eventRowsSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Whether `d`'s event rows are worked out (`eventRows` answers at once). */
+export function eventRowsReady(d: Dataset): boolean {
+  return eventCache.has(rowsOf(d));
+}
+
+/** Rows a step of `eventRowsSteps` goes through, about. */
+const EVENT_STEP = 1 << 16;
+
+/** `eventRows` in steps of about a millisecond, for work spread over frames (`data/slices.ts`). */
+export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, void> {
   if (eventCache.has(rowsOf(d))) return eventCache.get(rowsOf(d))!;
   const col = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?( ?type| ?kind)?$/i.test(a.name.trim()));
   if (!col || !col.categories) {
@@ -99,16 +152,36 @@ export function eventRows(d: Dataset): EventRows | null {
   // A plain sample is not an event, whatever the column calls it: CS2 tables mark every position row "position".
   const isEvent = col.categories.map((c) => !!c && !NOT_EVENTS.test(c.trim()));
   const rows: number[] = [];
-  for (let i = 0; i < d.count; i++) if (isEvent[ids[i]]) rows.push(i);
-  if (d.time) rows.sort((a, b) => d.time![a] - d.time![b]);
+  const time = d.time;
+  let ordered = true;
+  for (let i = 0; i < d.count; i++) {
+    if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
+    if (!isEvent[ids[i]]) continue;
+    if (time && rows.length && time[i] < time[rows[rows.length - 1]]) ordered = false;
+    rows.push(i);
+  }
+  // In time order; the rows of a load mostly are already.
+  if (time && !ordered) {
+    yield;
+    rows.sort((a, b) => time[a] - time[b]);
+  }
+  yield;
   // "Message: Maverick has violated ATC directives" is a Message, its words apart: one kind, not one per text.
   const kinds = col.categories.map((c) => splitEvent(c));
-  const out: EventRows = {
-    rows: Uint32Array.from(rows),
-    labels: rows.map((r) => kinds[ids[r]].kind),
-    texts: rows.map((r) => kinds[ids[r]].text),
-    persons: Int32Array.from(rows.map((r) => (d.personId ? d.personId[r] : -1))),
-  };
+  const n = rows.length;
+  const labels: string[] = new Array(n);
+  const texts: string[] = new Array(n);
+  const persons = new Int32Array(n);
+  const pid = d.personId;
+  for (let k = 0; k < n; k++) {
+    if ((k & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
+    const r = rows[k];
+    const kind = kinds[ids[r]];
+    labels[k] = kind.kind;
+    texts[k] = kind.text;
+    persons[k] = pid ? pid[r] : -1;
+  }
+  const out: EventRows = { rows: Uint32Array.from(rows), labels, texts, persons };
   eventCache.set(rowsOf(d), out);
   return out;
 }

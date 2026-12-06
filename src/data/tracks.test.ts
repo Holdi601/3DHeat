@@ -95,6 +95,22 @@ describe('TrackCursor and sessions', () => {
     expect(firstX(cursor.buildCubes(25, true, 1e9, all))).toBeCloseTo(1050, 5);
   });
 
+  it("finds a session's rows whatever its kept row count says", () => {
+    const at = (ds: Dataset) => {
+      const cursor = new TrackCursor(ds);
+      cursor.setSession(1);
+      cursor.update(25);
+      return firstX(cursor.buildCubes(25, true, 1e9, all));
+    };
+    const ds = twoSessions();
+    const right = at(ds);
+    expect(right).toBeCloseTo(1050, 5);
+    // A count short of the rows (a dataset made from another), or over them: the same rows drawn.
+    expect(at({ ...ds, sessionRows: new Uint32Array([2, 1]) })).toBe(right);
+    expect(at({ ...ds, sessionRows: new Uint32Array([2, 9]) })).toBe(right);
+    expect(at({ ...ds, sessionRows: null })).toBe(right);
+  });
+
   it('holds the last position of a selected session rather than jumping ahead', () => {
     const ds = twoSessions();
     const cursor = new TrackCursor(ds);

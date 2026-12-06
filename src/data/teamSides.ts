@@ -100,7 +100,11 @@ interface Segments {
   roundKey?: Int32Array;
 }
 
-function segmentsOf(d: Dataset): Segments {
+/** Rows gone through between the pauses of `segmentsSteps` (a few milliseconds' worth). */
+const SEGMENT_ROWS = 1 << 18;
+
+/** The parts, with a pause every `SEGMENT_ROWS` rows: 17 battles' rows in one go held a frame for 23 ms. */
+function* segmentsSteps(d: Dataset): Generator<void, Segments, void> {
   const sessions = Math.max(1, d.sessionLabels.length);
   const whole = { seg: null, count: sessions, session: Int32Array.from({ length: sessions }, (_, i) => i) };
   const col = d.attrs.find((a) => ROUND_COLUMN.test(a.name) && (a.kind === 'category' ? (a.categories?.length ?? 0) < 10_000 : a.max < 10_000));
@@ -117,6 +121,7 @@ function segmentsOf(d: Dataset): Segments {
   let last = -1;
   const data = col.data;
   for (let r = 0; r < d.count; r++) {
+    if (r && r % SEGMENT_ROWS === 0) yield;
     const v = data[r];
     const round = Number.isFinite(v) ? Math.round(v) + 1 : 0;
     const s = sid ? sid[r] : 0;
@@ -332,7 +337,7 @@ function finish<T>(g: Generator<void, T, void>): T {
 
 /** `sideSwaps` with a pause after each pass over the rows (`lineUpSidesSliced`). */
 function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[]): Generator<void, { swaps: (PartSides | null)[]; parts: Segments; check: SideCheck }, void> {
-  const parts = segmentsOf(d);
+  const parts = yield* segmentsSteps(d);
   yield;
   const sp = d.personId ? spawns(d, team, labels, parts) : [];
   yield;

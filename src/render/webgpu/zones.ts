@@ -27,57 +27,81 @@ export class GpuZones {
   private readonly slots: Record<ZoneSlot, Slot>;
   private readonly staging = new Float32Array(ZONE_UNIFORM_BYTES / 4);
 
+  /**
+   * Made with its pipelines compiled off the GPU's main thread (`createRenderPipelineAsync`): compiled where they
+   * were first drawn, as a match finished loading, they held the browser's GPU process and its frames.
+   */
+  static async create(device: GPUDevice, sceneFormat: GPUTextureFormat, depthFormat: GPUTextureFormat, canvasFormat: GPUTextureFormat): Promise<GpuZones> {
+    const d = GpuZones.descriptors(device, sceneFormat, depthFormat, canvasFormat);
+    const [ground, under, top] = await Promise.all([d.ground, d.under, d.top].map((x) => device.createRenderPipelineAsync(x)));
+    return new GpuZones(device, sceneFormat, depthFormat, canvasFormat, { ground, under, top });
+  }
+
+  /** The three slots' pipelines: on the ground, under the units, over the picture. */
+  private static descriptors(
+    device: GPUDevice,
+    sceneFormat: GPUTextureFormat,
+    depthFormat: GPUTextureFormat,
+    canvasFormat: GPUTextureFormat,
+  ): Record<ZoneSlot, GPURenderPipelineDescriptor> {
+    const module = device.createShaderModule({ label: 'zones', code: ZONE_WGSL });
+    const desc = (label: string, format: GPUTextureFormat, depth: GPUCompareFunction | null): GPURenderPipelineDescriptor => ({
+      label,
+      layout: 'auto',
+      vertex: {
+        module,
+        entryPoint: 'vsZone',
+        buffers: [
+          {
+            arrayStride: ZONE_VERTEX_FLOATS * 4,
+            attributes: [
+              { shaderLocation: 0, offset: 0, format: 'float32x3' },
+              { shaderLocation: 1, offset: 12, format: 'float32x3' },
+              { shaderLocation: 2, offset: 24, format: 'float32x4' },
+            ],
+          },
+        ],
+      },
+      fragment: {
+        module,
+        entryPoint: 'fsZone',
+        targets: [
+          {
+            format,
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            },
+          },
+        ],
+      },
+      primitive: { topology: 'triangle-list' },
+      // In the scene pass the depth attachment is there either way; under the units it is not tested.
+      ...(depth ? { depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: depth } } : {}),
+    });
+    return {
+      ground: desc('zones on the ground', sceneFormat, GPU_DEPTH_TEST),
+      under: desc('zones under the units', sceneFormat, 'always'),
+      top: desc('zones over the picture', canvasFormat, null),
+    };
+  }
+
+  /** `made`: the pipelines compiled ahead (`create`); without, compiled here. */
   constructor(
     private readonly device: GPUDevice,
     sceneFormat: GPUTextureFormat,
     depthFormat: GPUTextureFormat,
     canvasFormat: GPUTextureFormat,
+    made?: Record<ZoneSlot, GPURenderPipeline>,
   ) {
-    const module = device.createShaderModule({ label: 'zones', code: ZONE_WGSL });
-    const make = (label: string, format: GPUTextureFormat, depth: GPUCompareFunction | null): Slot => {
-      const pipeline = device.createRenderPipeline({
-        label,
-        layout: 'auto',
-        vertex: {
-          module,
-          entryPoint: 'vsZone',
-          buffers: [
-            {
-              arrayStride: ZONE_VERTEX_FLOATS * 4,
-              attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x3' },
-                { shaderLocation: 2, offset: 24, format: 'float32x4' },
-              ],
-            },
-          ],
-        },
-        fragment: {
-          module,
-          entryPoint: 'fsZone',
-          targets: [
-            {
-              format,
-              blend: {
-                color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-                alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              },
-            },
-          ],
-        },
-        primitive: { topology: 'triangle-list' },
-        // In the scene pass the depth attachment is there either way; under the units it is not tested.
-        ...(depth ? { depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: depth } } : {}),
-      });
-      const uniforms = device.createBuffer({ label: `${label} uniforms`, size: ZONE_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const d = made ? null : GpuZones.descriptors(device, sceneFormat, depthFormat, canvasFormat);
+    const make = (slot: ZoneSlot): Slot => {
+      const pipeline = made ? made[slot] : device.createRenderPipeline(d![slot]);
+      const uniforms = device.createBuffer({ label: `${pipeline.label} uniforms`, size: ZONE_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uniforms } }] });
       return { pipeline, uniforms, group };
     };
-    this.slots = {
-      ground: make('zones on the ground', sceneFormat, GPU_DEPTH_TEST),
-      under: make('zones under the units', sceneFormat, 'always'),
-      top: make('zones over the picture', canvasFormat, null),
-    };
+    this.slots = { ground: make('ground'), under: make('under'), top: make('top') };
   }
 
   /** Uploads what the draw needs; call before the pass that draws (`draw`). */

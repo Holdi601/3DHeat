@@ -428,22 +428,38 @@ const playCache = new WeakMap<Dataset, Map<string, Set<string>>>();
  * Null when every unit is.
  */
 export function unitsInPlay(d: Dataset, session: number, match: { column: string; allowed: number[] } | null): Set<string> | null {
+  const g = unitsInPlaySteps(d, session, match);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `unitsInPlay` in steps of about a millisecond, for work spread over frames (`data/slices.ts`). */
+export function* unitsInPlaySteps(d: Dataset, session: number, match: { column: string; allowed: number[] } | null): Generator<void, Set<string> | null, void> {
   if (session < 0 && !match) return null;
   const key = `${session}|${match ? `${match.column}:${match.allowed.join(',')}` : ''}`;
   let cache = playCache.get(rowsOf(d));
   if (!cache) playCache.set(rowsOf(d), (cache = new Map()));
   const hit = cache.get(key);
   if (hit) return hit;
-  const idx = personRows(d);
+  const idx = yield* personRowsSteps(d);
   const { units, personUnit } = unitsOf(d);
   const out = new Set<string>();
   const col = match ? d.attrs.find((a) => a.name === match.column) : undefined;
   const allowed = match ? new Set(match.allowed) : null;
   if (idx) {
+    let done = 0;
     for (let p = 0; p < personUnit.length; p++) {
       const u = units[personUnit[p]];
       if (!u || out.has(u.key)) continue;
-      for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
+      const a = idx.start[p];
+      const b = idx.start[p + 1];
+      if ((done += b - a) > 1 << 16) {
+        done = 0;
+        yield;
+      }
+      for (let k: number = a; k < b; k++) {
         const r = idx.rows[k];
         if (session >= 0 && d.sessionId && d.sessionId[r] !== session) continue;
         if (allowed && col && !allowed.has((col.data as Uint32Array)[r])) continue;

@@ -36,6 +36,7 @@ import { ReplayOverlay } from './ui/replay/ReplayOverlay';
 import { HitMarkTip } from './ui/replay/HitMarkTip';
 import { ReplayExtras } from './ui/replay/ReplayExtras';
 import { ReplayPanel } from './ui/replay/ReplayPanel';
+import { Staged } from './ui/Staged';
 import { UnitCard } from './ui/replay/UnitCard';
 import { OverlayPanel, useFigureOverlay } from './ui/replay/FigureOverlay';
 import { LeanOverlayPanel } from './ui/overlay/LeanOverlayPanel';
@@ -447,38 +448,39 @@ export function App() {
               <TaskBar tab="match" />
               {/* Grouped by task (ui/shell/Shell.tsx); the level first: it is loaded before the data. */}
               <TaskGroup task="load">
-                <LevelPanel />
-                {!dataset && <SourcePanel />}
-                <MatchPicker />
-                <SeriesPanel />
-                <GameOverview />
-                {dataset && <SourcePanel />}
+                <Staged>
+                  <LevelPanel />
+                  {!dataset && <SourcePanel />}
+                  <MatchPicker />
+                  <SeriesPanel />
+                  <GameOverview />
+                  {dataset && <SourcePanel />}
+                </Staged>
               </TaskGroup>
               <TaskGroup task="explore">
-                {matchView === 'replay' ? (
-                  <>
-                    <ReplayPanel />
-                    <ObjectivesPanel />
-                    <TeamPanel />
-                  </>
-                ) : (
-                  <>
-                    <HeatPanel />
-                    <ObjectivesPanel />
-                  </>
-                )}
-                <MatchPanel />
-                <FilterPanel />
+                {/* One panel a frame as the tab opens (`Staged`): each its own child, so each takes its own turn. */}
+                <Staged first={0}>
+                  {matchView === 'replay' && <ReplayPanel />}
+                  {matchView !== 'replay' && <HeatPanel />}
+                  <ObjectivesPanel />
+                  {matchView === 'replay' && <TeamPanel />}
+                  <MatchPanel />
+                  <FilterPanel />
+                </Staged>
               </TaskGroup>
               <TaskGroup task="compare">
-                <VolumePanel />
-                <InsightsPanel />
-                <SuspicionPanel />
+                <Staged first={0}>
+                  <VolumePanel />
+                  <InsightsPanel />
+                  <SuspicionPanel />
+                </Staged>
               </TaskGroup>
               <TaskGroup task="present">
-                <ViewsPanel />
-                <NotesPanel />
-                <CameraPanel />
+                <Staged first={0}>
+                  <ViewsPanel />
+                  <NotesPanel />
+                  <CameraPanel />
+                </Staged>
               </TaskGroup>
             </>
           ) : (

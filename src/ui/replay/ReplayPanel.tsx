@@ -19,6 +19,7 @@ import { ToolsPanels } from './ToolsPanel';
 import { num, t } from '../../i18n';
 import { usePlayhead, useRowsDataset } from './hooks';
 import './replay.css';
+import { Staged } from '../Staged';
 import { UnitsSettings } from '../UnitsPicker';
 import { FigureControls } from '../panels/FigureControls';
 import { ObjectivesPanel } from '../match/ObjectivesPanel';
@@ -29,8 +30,9 @@ import { applyBuildings } from './buildings';
  * bookmarks, the tactical display, statistics, and the labels.
  */
 export function ReplayPanel() {
+  // One panel a frame as the tab opens (`Staged`): built in one, they held a frame for a fifth of a second.
   return (
-    <>
+    <Staged>
       <FigurePanel />
       <ObjectivesPanel />
       <CameraPanel />
@@ -43,7 +45,7 @@ export function ReplayPanel() {
       <StatsPanel />
       <ToolsPanels />
       <LabelPanel />
-    </>
+    </Staged>
   );
 }
 

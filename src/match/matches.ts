@@ -53,6 +53,21 @@ function sessionsAreMatches(d: Dataset): boolean {
  * dataset that made them; `pickMatches` takes the heights of the one it is given.
  */
 export function matchesOf(d: Dataset): MatchSet {
+  const g = matchesSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Rows gone through between yields of `matchesSteps` (a few milliseconds' worth). */
+const STEP_ROWS = 1 << 18;
+
+/**
+ * `matchesOf` a step at a time, for the frames' slices (`data/slices.ts`): the spans of 17 battles' 4 million rows
+ * held the frame the data came in for 45 ms.
+ */
+export function* matchesSteps(d: Dataset): Generator<void, MatchSet, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   let out: MatchSet;
@@ -62,40 +77,47 @@ export function matchesOf(d: Dataset): MatchSet {
     out = { via: 'whole', entries: [{ index: 0, id: d.series.campaign, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
   } else if (column) {
     const a = d.attrs.find((x) => x.name === column)!;
-    out = { via: 'column', column, entries: groups(d, a.data as Uint32Array, a.categories!).filter((e) => e.id !== '') };
+    out = { via: 'column', column, entries: (yield* groups(d, a.data as Uint32Array, a.categories!)).filter((e) => e.id !== '') };
   } else if (d.sessionId && (d.sessionLabels.length > 1 || sessionsAreMatches(d))) {
-    out = { via: 'session', entries: groups(d, d.sessionId, d.sessionLabels) };
+    out = { via: 'session', entries: yield* groups(d, d.sessionId, d.sessionLabels) };
   } else {
     out = { via: 'whole', entries: [{ index: 0, id: d.sessionLabels[0] ?? d.name, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
   }
+  // Another asker may have worked it out meanwhile: the first set stays (askers compare them by identity).
+  const had = cache.get(rowsOf(d));
+  if (had) return had;
   cache.set(rowsOf(d), out);
   return out;
 }
 
 /** Each group's time span, rows and extent, in one pass; the empty ones left out. */
-function groups(d: Dataset, ids: Uint32Array, labels: string[]): MatchEntry[] {
+function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void, MatchEntry[], void> {
   const n = labels.length;
   const start = new Float64Array(n).fill(Infinity);
   const end = new Float64Array(n).fill(-Infinity);
   const rows = new Uint32Array(n);
   const b = new Float64Array(n * 6);
   for (let c = 0; c < n; c++) b.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], c * 6);
-  for (let i = 0; i < d.count; i++) {
-    const c = ids[i];
-    rows[c]++;
-    const t = d.time ? d.time[i] : 0;
-    if (t < start[c]) start[c] = t;
-    if (t > end[c]) end[c] = t;
-    const o = c * 6;
-    const x = d.px[i];
-    const y = d.py[i];
-    const z = d.pz[i];
-    if (x < b[o]) b[o] = x;
-    if (y < b[o + 1]) b[o + 1] = y;
-    if (z < b[o + 2]) b[o + 2] = z;
-    if (x > b[o + 3]) b[o + 3] = x;
-    if (y > b[o + 4]) b[o + 4] = y;
-    if (z > b[o + 5]) b[o + 5] = z;
+  for (let from = 0; from < d.count; from += STEP_ROWS) {
+    if (from) yield;
+    const to = Math.min(d.count, from + STEP_ROWS);
+    for (let i = from; i < to; i++) {
+      const c = ids[i];
+      rows[c]++;
+      const t = d.time ? d.time[i] : 0;
+      if (t < start[c]) start[c] = t;
+      if (t > end[c]) end[c] = t;
+      const o = c * 6;
+      const x = d.px[i];
+      const y = d.py[i];
+      const z = d.pz[i];
+      if (x < b[o]) b[o] = x;
+      if (y < b[o + 1]) b[o + 1] = y;
+      if (z < b[o + 2]) b[o + 2] = z;
+      if (x > b[o + 3]) b[o + 3] = x;
+      if (y > b[o + 4]) b[o + 4] = y;
+      if (z > b[o + 5]) b[o + 5] = z;
+    }
   }
   return labels
     .map((id, index) => {

@@ -6,6 +6,7 @@ import type { Dataset } from '../../state/types';
 import { Section, Segmented, Select } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
+import { inFrames } from '../../data/slices';
 
 /** A value column said in words: what it counts and in what. */
 export function valueColumnLabel(c: ValueColumn, money: 'usd' | 'eur' = 'usd'): string {
@@ -13,8 +14,8 @@ export function valueColumnLabel(c: ValueColumn, money: 'usd' | 'eur' = 'usd'): 
   return t('value.column', { kind, unit: currencyUnit(c.currency, money) });
 }
 
-/** Rows summed between two hand-backs of the thread. */
-const SUM_SLICE = 1 << 20;
+/** Rows summed in one step. */
+const SUM_SLICE = 1 << 18;
 
 /**
  * Each value column's sum over the dataset, and the share of priced rows that were estimated:
@@ -30,25 +31,23 @@ function useTotals(ds: Dataset | null): { totals: { col: ValueColumn; total: num
     const arrays = cols.map((c) => ds.attrs.find((x) => x.name === c.name)!.data as ArrayLike<number>);
     const src = ds.attrs.find((a) => a.name === COST_SOURCE)?.data ?? null;
     const sums = cols.map(() => 0);
-    let priced = 0;
-    let rough = 0;
-    let k = 0;
-    let i = 0;
-    const step = () => {
-      if (stop) return;
-      const until = performance.now() + 6;
-      while (performance.now() < until) {
-        if (k < arrays.length) {
-          const a = arrays[k];
+    // A slice of rows a step, run between the viewer's frames in what their budget leaves (`inFrames`).
+    function* sum(): Generator<void, void, void> {
+      let priced = 0;
+      let rough = 0;
+      for (let k = 0; k < arrays.length; k++) {
+        const a = arrays[k];
+        for (let i = 0; i < a.length; ) {
           const end = Math.min(a.length, i + SUM_SLICE);
           let s = sums[k];
           for (; i < end; i++) if (a[i] === a[i]) s += a[i];
           sums[k] = s;
-          if (i >= a.length) {
-            k++;
-            i = 0;
-          }
-        } else if (src && i < src.length) {
+          if (stop) return;
+          yield;
+        }
+      }
+      if (src)
+        for (let i = 0; i < src.length; ) {
           const end = Math.min(src.length, i + SUM_SLICE);
           for (; i < end; i++) {
             const v = src[i];
@@ -57,14 +56,12 @@ function useTotals(ds: Dataset | null): { totals: { col: ValueColumn; total: num
               if (v > 1) rough++;
             }
           }
-        } else {
-          setDone({ ds, sums, estimated: priced ? rough / priced : null });
-          return;
+          if (stop) return;
+          yield;
         }
-      }
-      setTimeout(step, 0);
-    };
-    step();
+      if (!stop) setDone({ ds: ds!, sums, estimated: priced ? rough / priced : null });
+    }
+    void inFrames(sum());
     return () => {
       stop = true;
     };

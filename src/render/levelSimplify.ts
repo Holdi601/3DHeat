@@ -79,6 +79,21 @@ const frame = () => new Promise<void>((r) => (typeof requestAnimationFrame === '
  */
 export async function resimplifyLevel(level: ModelLevel, preset: LodPreset): Promise<Resimplified> {
   cancelResimplify();
+  // Asked again for a target it was simplified to (the level panel put on screen again, as a tab opens): those
+  // very sets, so the level is not sent to the GPU again.
+  const done = results.get(level.vertices)?.get(preset);
+  if (done) return done;
+  const r = await simplifyLevel(level, preset);
+  let byPreset = results.get(level.vertices);
+  if (!byPreset) results.set(level.vertices, (byPreset = new Map()));
+  byPreset.set(preset, r);
+  return r;
+}
+
+/** Simplifications made, by the level's vertex array and target. */
+const results = new WeakMap<Float32Array, Map<LodPreset, Resimplified>>();
+
+async function simplifyLevel(level: ModelLevel, preset: LodPreset): Promise<Resimplified> {
   const src = sourceOf(level);
   const target = LOD_TARGETS[preset];
   const structureTris = (src.structureIndices?.length ?? 0) / 3;

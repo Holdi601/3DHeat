@@ -9,8 +9,8 @@
 import { create } from 'zustand';
 import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
-import { eventRows } from './replayData';
-import { ghostRows } from '../../data/deaths';
+import { eventRowsSteps } from './replayData';
+import { ghostRowsSteps } from '../../data/deaths';
 import { rowsOf } from '../../state/lineage';
 
 export interface Bookmark {
@@ -60,16 +60,34 @@ const autoCache = new WeakMap<Dataset, AutoBookmark[]>();
  * a moment (War Thunder's "dead" and "death") is one.
  */
 export function autoBookmarks(d: Dataset): AutoBookmark[] {
+  const g = autoBookmarksSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `autoBookmarks` if worked out already, else undefined (`autoBookmarksSteps` works it out a slice a frame). */
+export function autoBookmarksReady(d: Dataset): AutoBookmark[] | undefined {
+  return autoCache.get(rowsOf(d));
+}
+
+/** `autoBookmarks` in steps of about a millisecond, for work spread over frames (`data/slices.ts`). */
+export function* autoBookmarksSteps(d: Dataset): Generator<void, AutoBookmark[], void> {
   const hit = autoCache.get(rowsOf(d));
   if (hit) return hit;
-  const ev = eventRows(d);
+  const ev = yield* eventRowsSteps(d);
   const out: AutoBookmark[] = [];
   if (ev && d.time) {
     const lastDeath = new Map<number, number>();
-    // The same destruction said again later (a burning or falling wreck's `dead` rows): no further mark.
-    const ghost = ghostRows(d);
+    const ghost = yield* ghostRowsSteps(d);
+    // A kind per label, worked out once: the labels are few, the events many.
+    const kinds = new Map<string, AutoKind | null>();
     for (let i = 0; i < ev.rows.length; i++) {
-      const kind = autoKind(ev.labels[i]);
+      if ((i & 0x7fff) === 0x7fff) yield;
+      const l = ev.labels[i];
+      let kind = kinds.get(l);
+      if (kind === undefined) kinds.set(l, (kind = autoKind(l)));
       if (!kind) continue;
       const row = ev.rows[i];
       const t = d.time[row];

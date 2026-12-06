@@ -64,3 +64,24 @@ export function rowsOf(d: Dataset): Dataset {
 export function heightsOnly(prev: Dataset | null, next: Dataset | null): boolean {
   return !!prev && !!next && prev !== next && rowsOf(prev) === rowsOf(next);
 }
+
+/** Datasets whose heights the ground fit may still change, and since when (ms). */
+const settling = new WeakMap<Dataset, number>();
+/** Longest a dataset counts as settling: work waiting on it goes ahead after this whatever the fit does. */
+const SETTLE_MAX_MS = 15_000;
+
+/**
+ * Says that the ground fit is checking `d` (`on`), or done with it: while it checks, the heights may still be
+ * handed over as a new dataset (`deriveHeights`), and work that reads heights and is costly to make (the motion
+ * model) waits rather than being made twice.
+ */
+export function settleHeights(d: Dataset, on: boolean): void {
+  if (on) settling.set(d, performance.now());
+  else settling.delete(d);
+}
+
+/** Whether `d`'s heights may still change (`settleHeights`), for at most `SETTLE_MAX_MS`. */
+export function heightsSettling(d: Dataset): boolean {
+  const since = settling.get(d);
+  return since !== undefined && performance.now() - since < SETTLE_MAX_MS;
+}

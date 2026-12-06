@@ -12,12 +12,15 @@ import { mixTeamColor, teamHeatColor } from './render/colors';
 import { CURVE_PRESETS, evalCurve } from './state/curve';
 import { installColumnDemand } from './data/columnStore';
 import { installGroundFit } from './data/groundFitRun';
+import { installMatchWarm } from './ui/replay/warmMatch';
 import './app.css';
 
 // The columns on demand follow the view: read what it uses, evict what it does not (data/columnStore).
 installColumnDemand(useStore);
 // Each match's ground units against the 3D level: a match off by one height lifted onto it, and said (data/groundFit).
 installGroundFit(useStore);
+// The Match tab's events and marks, worked out between frames after a load (ui/replay/warmMatch).
+installMatchWarm(useStore);
 
 const el = document.getElementById('root');
 if (!el) throw new Error('#root missing');

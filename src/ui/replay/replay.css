@@ -108,6 +108,10 @@
   text-align: left;
   padding: 2px 4px;
   font-size: 12px;
+  /* Hundreds of lines in a box that shows a dozen: those out of sight are not laid out (opening the Match tab
+     laid out all 600 at once). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20px;
 }
 .replay-events button span:first-child {
   opacity: 0.65;
@@ -174,6 +178,9 @@
   cursor: pointer;
   font-size: 12px;
   border: 1px solid transparent;
+  /* Rows out of the side panel's sight are not laid out: their names' text is shaped once scrolled to. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22px;
 }
 .unit-row:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);

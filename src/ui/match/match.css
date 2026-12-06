@@ -37,6 +37,9 @@
   border-radius: 5px;
   cursor: pointer;
   border: 1px solid transparent;
+  /* Rows out of the side panel's sight are not laid out until scrolled to. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
 }
 
 .match-row:hover {

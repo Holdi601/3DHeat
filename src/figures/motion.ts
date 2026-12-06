@@ -36,7 +36,8 @@
 import type { Dataset } from '../state/types';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { poseFrame } from './kit';
-import { sliced, type SliceJob } from '../data/slices';
+import { markSlicePending, sliced, type SliceJob } from '../data/slices';
+import { heightsSettling } from '../state/lineage';
 import { gapFade, markGaps } from '../data/gaps';
 
 /** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
@@ -126,6 +127,12 @@ export class MotionModel {
       cache.set(d, null);
       return null;
     }
+    // Heights the ground fit may still hand over as a new dataset (`heightsSettling`): the model reads them, so it
+    // waits for them rather than being made twice. Linear motion meanwhile, as while it is made.
+    if (!jobs.has(d) && heightsSettling(d)) {
+      markSlicePending();
+      return null;
+    }
     // A slice a frame in the viewer (`data/slices.ts`): null - linear motion - until it is ready.
     return sliced(cache, jobs, d, () => MotionModel.steps(d)) ?? null;
   }
@@ -193,6 +200,8 @@ export class MotionModel {
       }
       let last = -1;
       for (let k = a; k < b; k++) {
+        // Within a track too: one of a long recording's tracks has tens of thousands of samples.
+        if (((k - a) & 0x3fff) === 0x3fff) yield;
         const r = raw[k];
         if (last >= 0 && t[r] - t[last] < 1e-3 && (!session || session[r] === session[last])) continue;
         keep[k] = guessed && guessed[r] > 0.5 ? 2 : 1;
@@ -205,6 +214,7 @@ export class MotionModel {
       let prev1 = -1;
       let inRun = false;
       for (let k = guessed ? b : a; k < b; k++) {
+        if (((k - a) & 0x1fff) === 0x1fff) yield;
         if (!keep[k]) continue;
         const r = raw[k];
         if (prev2 >= 0) {
@@ -269,7 +279,13 @@ export class MotionModel {
       for (let k = counts[p]; k < counts[p + 1]; k++) if (keep[k] === 1) list.push(k);
       const devs = new Float64Array(list.length);
       for (let j = 2; j + 2 < list.length; j++) {
-        const [r0, r1, r, r3, r4] = [raw[list[j - 2]], raw[list[j - 1]], raw[list[j]], raw[list[j + 1]], raw[list[j + 2]]];
+        // Within a track too (a step of a long track's samples held a frame for 7 ms).
+        if ((j & 0xfff) === 0) yield;
+        const r0 = raw[list[j - 2]];
+        const r1 = raw[list[j - 1]];
+        const r = raw[list[j]];
+        const r3 = raw[list[j + 1]];
+        const r4 = raw[list[j + 2]];
         if (session && (session[r0] !== session[r4])) continue;
         const h = t[r3] - t[r1];
         const ha = t[r1] - t[r0];

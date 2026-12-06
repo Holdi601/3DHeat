@@ -15,12 +15,20 @@ import { requestFlightSeries } from '../../data/flight';
 import type { Engine } from '../../render/engine';
 import type { Dataset } from '../../state/types';
 import { MotionModel } from '../../figures/motion';
+import { heightsSettling } from '../../state/lineage';
 import { aimSteps } from '../../figures/aim';
 import { firesSteps } from '../../data/fires';
 import { hitsOfSteps } from '../../vehicle/hits';
 
 /** Idle time left in a frame below which no step starts. */
 const MIN_IDLE_MS = 6;
+/**
+ * The most one idle callback works, whatever time the browser says is left: an idle stretch the browser
+ * reckoned long (no frame asked for yet) let a callback run 45 ms, and the frame asked for meanwhile waited.
+ */
+const IDLE_CAP_MS = 8;
+/** The most a run of small steps (the aim, the hits) takes before the time left is asked again. */
+const BATCH_MS = 1.5;
 
 type Idle = { timeRemaining(): number; didTimeout?: boolean };
 
@@ -54,21 +62,30 @@ export function warmReplay(engine: Engine | null, d: Dataset, session: number, p
   // The fires a step of about a millisecond at a time (worked out whole, a battle's held an idle callback for 0.1 s).
   const fires = firesSteps(d);
   let firesDone = false;
+  // Small steps one after another until done or `BATCH_MS` is up.
+  const batch = (g: Generator<unknown, unknown, void>): boolean => {
+    const until = performance.now() + BATCH_MS;
+    do if (g.next().done) return true;
+    while (performance.now() < until);
+    return false;
+  };
   const step = (idle: Idle) => {
     if (stopped) return;
-    while (idle.timeRemaining() >= MIN_IDLE_MS) {
+    const until = performance.now() + IDLE_CAP_MS;
+    while (idle.timeRemaining() >= MIN_IDLE_MS && performance.now() < until) {
       // The motion model first (a step of it each call, `data/slices.ts`), then the figures, then the tracks.
       if (!motionDone) {
         MotionModel.of(d);
-        motionDone = MotionModel.ready(d);
+        // Heights still settling: the model waits for the ground fit's dataset (`heightsSettling`), the frames make it.
+        motionDone = MotionModel.ready(d) || heightsSettling(d);
         continue;
       }
       if (!aimDone) {
-        for (let k = 0; k < 64 && !aimDone; k++) aimDone = !!aim.next().done;
+        aimDone = batch(aim);
         continue;
       }
       if (!hitsDone) {
-        for (let k = 0; k < 64 && !hitsDone; k++) hitsDone = !!hits.next().done;
+        hitsDone = batch(hits);
         continue;
       }
       if (!firesDone) {

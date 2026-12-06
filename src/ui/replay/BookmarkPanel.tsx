@@ -9,7 +9,7 @@ import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useEngine } from '../EngineContext';
 import {
-  autoBookmarks,
+  autoBookmarksSteps,
   parseBookmarks,
   useBookmarkStore,
   type AutoBookmark,
@@ -21,6 +21,9 @@ import { flyTo } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { eventWords } from './EventList';
 import { download } from './stats';
+import { useSoon } from '../useSoon';
+
+const NO_MARKS: AutoBookmark[] = [];
 
 /** A bookmark of now: the playhead and the camera as it is, following or free. */
 export function addBookmark(engine: Engine, d: Dataset, label = ''): Bookmark {
@@ -107,7 +110,8 @@ export function BookmarkPanel() {
   useEffect(() => {
     useBookmarkStore.getState().open(dataset);
   }, [dataset]);
-  const marks = useMemo(() => (dataset ? autoBookmarks(dataset) : []), [dataset]);
+  // Worked out between frames (`useSoon`): none listed for the few frames until then.
+  const marks = useSoon(autoBookmarksSteps, dataset) ?? NO_MARKS;
   const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
   const nameOf = (b: Bookmark) =>
     b.label ||

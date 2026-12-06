@@ -10,7 +10,6 @@ import { SYMBOL_BLEND, SYMBOL_UNIFORM_FLOATS, symbolWgsl } from '../symbols/shad
 import type { SymbolParams } from '../types';
 
 export class GpuSymbols {
-  private readonly pipeline: GPURenderPipeline;
   private readonly uniform: GPUBuffer;
   private readonly u = new Float32Array(SYMBOL_UNIFORM_FLOATS);
   private readonly uCpu = new Float32Array(SYMBOL_UNIFORM_FLOATS);
@@ -20,13 +19,13 @@ export class GpuSymbols {
   private atlas: GPUTexture | null = null;
   private instances: GPUBuffer | null = null;
 
-  constructor(
-    private readonly device: GPUDevice,
-    colorFormat: GPUTextureFormat,
-    depthFormat: GPUTextureFormat,
-  ) {
+  /**
+   * Made with its pipeline compiled off the GPU's main thread (`createRenderPipelineAsync`): compiled where it was
+   * first drawn, the shader held the browser's GPU process - and every frame - for 90 ms as the Match tab opened.
+   */
+  static async create(device: GPUDevice, colorFormat: GPUTextureFormat, depthFormat: GPUTextureFormat): Promise<GpuSymbols> {
     const module = device.createShaderModule({ label: 'glyphs', code: symbolWgsl() });
-    this.pipeline = device.createRenderPipeline({
+    const pipeline = await device.createRenderPipelineAsync({
       label: 'glyphs',
       layout: 'auto',
       vertex: {
@@ -49,6 +48,13 @@ export class GpuSymbols {
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'always' },
     });
+    return new GpuSymbols(device, pipeline);
+  }
+
+  private constructor(
+    private readonly device: GPUDevice,
+    private readonly pipeline: GPURenderPipeline,
+  ) {
     this.uniform = device.createBuffer({ label: 'glyph uniforms', size: SYMBOL_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.uniformCpu = device.createBuffer({ label: 'glyph uniforms (cpu)', size: SYMBOL_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }

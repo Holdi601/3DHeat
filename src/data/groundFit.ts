@@ -136,8 +136,14 @@ export function* surfaceGridSteps(
   const nx = Math.ceil(w / size) + 1;
   const nz = Math.ceil(dz / size) + 1;
   const h = new Float32Array(nx * nz).fill(NaN);
+  // A step by work, triangles and the cells they cover: a level's big ground triangles cover hundreds of cells
+  // each, and a step of a fixed count of them held a frame for 15 ms.
+  let work = 0;
   for (let i = 0; i + 2 < indices.length; i += 3) {
-    if ((i & (STEP - 1)) < 3) yield;
+    if (++work > STEP / 3) {
+      work = 0;
+      yield;
+    }
     const a = indices[i] * 6;
     const b = indices[i + 1] * 6;
     const c = indices[i + 2] * 6;
@@ -150,6 +156,7 @@ export function* surfaceGridSteps(
     const x1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - area.minX) / size));
     const z0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - area.minZ) / size));
     const z1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - area.minZ) / size));
+    if (z1 >= z0 && x1 >= x0) work += (z1 - z0 + 1) * (x1 - x0 + 1);
     for (let gz = z0; gz <= z1; gz++) {
       const z = area.minZ + gz * size;
       for (let gx = x0; gx <= x1; gx++) {

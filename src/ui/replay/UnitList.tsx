@@ -10,7 +10,8 @@ import { SortControl } from '../sort/SortControl';
 import { sortList } from '../sort/order';
 import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
-import { personAt, sortUnits, unitsInPlay, unitsOf, vehicleOf, type Unit, type UnitKind } from './units';
+import { personAt, sortUnits, unitsInPlaySteps, unitsOf, vehicleOf, type Unit, type UnitKind } from './units';
+import { useSoonWith } from '../useSoon';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { clearLook, lookAtUnit } from './pair';
@@ -57,10 +58,11 @@ export function UnitList() {
     return f && f.kind === 'persons' ? new Set(f.allowed) : null;
   }, [filters]);
   // Only the units of the matches being played.
-  const inPlay = useMemo(() => {
+  // Worked out between frames (`useSoonWith`): the list shows once it is (undefined till then; null: every unit).
+  const inPlay = useSoonWith(() => {
     if (!dataset) return null;
     const f = filters.find((x) => x.kind === 'categories' && /^(match(_?id)?|source file)$/i.test(x.column.trim()));
-    return unitsInPlay(dataset, session, f && f.kind === 'categories' ? { column: f.column, allowed: f.allowed } : null);
+    return unitsInPlaySteps(dataset, session, f && f.kind === 'categories' ? { column: f.column, allowed: f.allowed } : null);
   }, [dataset, session, filters]);
   const sort = useSort<Unit>(
     'replay.units',
@@ -76,7 +78,7 @@ export function UnitList() {
   );
   const language = useLang();
   const groups = useMemo(() => {
-    if (!index) return null;
+    if (!index || inPlay === undefined) return null;
     const q = query.trim().toLowerCase();
     const match = (u: Unit) =>
       (!inPlay || inPlay.has(u.key)) &&

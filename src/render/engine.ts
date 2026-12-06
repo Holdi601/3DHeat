@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLines, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playbackRange } from '../data/sessions';
-import { sliceBudget, sliceFrame, slicePending } from '../data/slices';
+import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -1988,6 +1988,8 @@ export class Engine {
       frameEnd.run();
       // The native viewport's packet goes now, with the labels the layers just laid out (`labels/layer.ts`).
       this.renderer?.afterLayers?.();
+      // The frame's own work sets what the next frames' slices may take (`data/slices.ts`).
+      sliceFrameEnd();
     };
     this.raf = requestAnimationFrame(tick);
     frameEnd.live++;
@@ -4155,11 +4157,11 @@ export class Engine {
     // The battles' objectives: which, and the zones' state at the playhead, which redraws the scene when it changes
     // (every frame while they are being laid on the ground).
     const objectives = useObjectivesStore.getState();
-    let objectiveSrc: ObjectiveSource[] =
-      !raceTab && objectives.on && this.dataset
-        ? // Battles of several modes shown at once: none of their objectives, unless all are asked for.
-          objectivesOfOneMode(objectiveSources(this.dataset, this.objectiveGames(objectives.lite), objectives.timelines, s.filters, s.team.session), objectives.allModes)
-        : [];
+    // Null while the data's matches are worked out between frames (`matchesSteps`): nothing drawn yet, not the layout.
+    const battles =
+      !raceTab && objectives.on && this.dataset ? objectiveSources(this.dataset, this.objectiveGames(objectives.lite), objectives.timelines, s.filters, s.team.session, true) : [];
+    // Battles of several modes shown at once: none of their objectives, unless all are asked for.
+    let objectiveSrc: ObjectiveSource[] = battles ? objectivesOfOneMode(battles, objectives.allModes) : [];
     // A many-match load's objectives, and the shown battle's capture zones, read when first wanted (`objectivesLazy.ts`).
     if (!raceTab && objectives.on && this.dataset) {
       wantObjectives();
@@ -4167,7 +4169,7 @@ export class Engine {
     }
     // Without a battle's own objectives, the level's layout for the data's mode (`state/levelLayoutsStore.ts`);
     // on the tactics board too, as the plan's reference, with or without data.
-    if (!objectiveSrc.length && (!raceTab || boardTab) && objectives.on) {
+    if (battles && !objectiveSrc.length && (!raceTab || boardTab) && objectives.on) {
       const layout = levelLayoutSource(s.level);
       if (layout) objectiveSrc = [layout];
     }

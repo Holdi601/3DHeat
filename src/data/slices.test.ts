@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { runSlice, sliceBudget, sliced, sliceFrame, sliceLeft, type SliceJob } from './slices';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { inFrames, inFramesPending, runSlice, sliceBudget, sliced, sliceFrame, sliceFrameEnd, sliceLeft, soon, type SliceJob } from './slices';
 
 /** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
 function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
@@ -45,6 +45,42 @@ describe('sliced work', () => {
     expect(done.steps).toBeGreaterThan(before);
   });
 
+  it('takes one step only in a frame whose own work is long already', () => {
+    sliceBudget.ms = 5;
+    sliceFrame();
+    // The frame's own work (the first frame of the replay): 13 ms before any slice.
+    const end = performance.now() + 13;
+    while (performance.now() < end) {
+      /* the frame's work */
+    }
+    expect(sliceLeft()).toBeLessThanOrEqual(0);
+    const done = { steps: 0 };
+    runSlice(job(20, 0.5, done));
+    expect(done.steps).toBe(1);
+  });
+
+  it("gives the slices what the frames' own work leaves", () => {
+    sliceBudget.ms = 5;
+    const t = 1000;
+    // A frame whose own work took 11 ms: the next ones' slices get 2 ms of the 13.
+    sliceFrame(t);
+    sliceFrameEnd(t + 11);
+    sliceFrame(performance.now());
+    expect(sliceLeft()).toBeGreaterThan(1.5);
+    expect(sliceLeft()).toBeLessThanOrEqual(2);
+    // Light frames bring the full budget back, slowly.
+    for (let i = 0; i < 100; i++) {
+      sliceFrame(t);
+      sliceFrameEnd(t + 1);
+    }
+    sliceFrame(performance.now());
+    expect(sliceLeft()).toBeCloseTo(5, 1);
+    for (let i = 0; i < 100; i++) {
+      sliceFrame(t);
+      sliceFrameEnd(t);
+    }
+  });
+
   it("says what is left of the frame's budget, so a caller asked many times a frame starts no step once it is spent", () => {
     expect(sliceLeft()).toBe(Infinity);
     sliceBudget.ms = 5;
@@ -75,5 +111,85 @@ describe('sliced work', () => {
     sliceFrame();
     sliced(cache, jobs, key, () => job(1000, 1, done));
     expect(done.steps).toBeGreaterThan(before);
+  });
+});
+
+describe('work between frames', () => {
+  afterEach(() => {
+    sliceBudget.ms = Infinity;
+    vi.unstubAllGlobals();
+  });
+
+  /** A frame loop by hand: `frame()` runs what asked for the next frame, after the engine's frame start. */
+  function frames(): { frame: () => void } {
+    let asked: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => {
+      asked.push(f);
+      return asked.length;
+    });
+    return {
+      frame: () => {
+        sliceFrame();
+        const now = asked;
+        asked = [];
+        for (const f of now) f(performance.now());
+      },
+    };
+  }
+
+  it('runs a job whole at once without the frame loop (tests, tools)', async () => {
+    const done = { steps: 0 };
+    expect(await inFrames(job(20, 0, done))).toBe(20);
+    expect(done.steps).toBe(20);
+    expect(soon(() => job(5, 0, { steps: 0 }), {})).toEqual({ value: 5 });
+  });
+
+  it("keeps a frame's queued jobs within its budget, a slice a frame, until done", async () => {
+    const loop = frames();
+    sliceBudget.ms = 4;
+    const done = { steps: 0 };
+    const result = inFrames(job(30, 1, done));
+    expect(done.steps).toBe(0);
+    let n = 0;
+    while (inFramesPending() && n < 100) {
+      const before = done.steps;
+      loop.frame();
+      n++;
+      // About the budget a frame: four 1 ms steps and the one that crosses it.
+      expect(done.steps - before).toBeLessThanOrEqual(6);
+    }
+    expect(await result).toBe(30);
+    expect(n).toBeGreaterThan(4);
+  });
+
+  it('works a value out once however many ask for it, and answers at once when it is worked out', async () => {
+    const loop = frames();
+    sliceBudget.ms = 4;
+    const cache = new WeakMap<object, number>();
+    const key = {};
+    let started = 0;
+    const steps = (k: object): SliceJob<number> =>
+      (function* () {
+        const hit = cache.get(k);
+        if (hit !== undefined) return hit;
+        started++;
+        for (let i = 0; i < 10; i++) {
+          const end = performance.now() + 1;
+          while (performance.now() < end) {
+            /* a step's work */
+          }
+          yield;
+        }
+        cache.set(k, 42);
+        return 42;
+      })();
+    const a = soon(steps, key);
+    const b = soon(steps, key);
+    expect(a).toBeInstanceOf(Promise);
+    expect(b).toBe(a);
+    for (let i = 0; i < 50 && inFramesPending(); i++) loop.frame();
+    expect(await a).toBe(42);
+    expect(started).toBe(1);
+    expect(soon(steps, key)).toEqual({ value: 42 });
   });
 });

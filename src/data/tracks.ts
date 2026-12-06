@@ -2,6 +2,7 @@ import { teamMemberColor } from '../render/colors';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { holdLimit, type Ends } from './despawn';
+import { sessionRowsFromIndex } from './sessionIndex';
 
 /** Floats per cube instance: x,y,z, r,g,b, yaw,pitch. */
 export const CUBE_STRIDE = 8;
@@ -123,8 +124,25 @@ export class TrackCursor {
   }
 
   private rowsOfSession(session: number): Int32Array | null {
-    const { sessionId, count } = this.dataset;
+    const { sessionId, sessionRows, count } = this.dataset;
     if (!sessionId) return null;
+    // Worked out between frames after the load (`sessionIndex.ts`): the list as it is.
+    const indexed = sessionRowsFromIndex(this.dataset, session);
+    if (indexed) return indexed;
+    // The count the load kept, as the list's size: one pass over every row, not two, as the Match tab opens on a
+    // match. A count that falls short (a dataset made from another) is counted again.
+    const hint = sessionRows && session < sessionRows.length ? sessionRows[session] : -1;
+    if (hint >= 0) {
+      const list = new Int32Array(hint);
+      let k = 0;
+      let i = 0;
+      for (; i < count; i++) {
+        if (sessionId[i] !== session) continue;
+        if (k === hint) break;
+        list[k++] = i;
+      }
+      if (i === count) return k === hint ? list : list.subarray(0, k);
+    }
     let n = 0;
     for (let i = 0; i < count; i++) if (sessionId[i] === session) n++;
     const list = new Int32Array(n);

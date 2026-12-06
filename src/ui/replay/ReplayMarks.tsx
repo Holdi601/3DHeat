@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useEngine } from '../EngineContext';
-import { autoBookmarks, useBookmarkStore } from './bookmarks';
+import { autoBookmarksSteps, useBookmarkStore } from './bookmarks';
+import { useSoon } from '../useSoon';
+import { useRowsDataset } from './hooks';
 import { goToBookmark } from './BookmarkPanel';
 import { unitsOf } from './units';
 import './replay.css';
@@ -38,7 +40,8 @@ export function markColumns(
  */
 export function ReplayMarks({ range }: { range: readonly number[] }) {
   const engine = useEngine();
-  const dataset = useStore((s) => s.dataset);
+  // Its rows only: the ground fit's new heights change no mark.
+  const dataset = useRowsDataset();
   const mode = useStore((s) => s.mode);
   const session = useStore((s) => s.team.session);
   const list = useBookmarkStore((s) => s.list);
@@ -52,9 +55,10 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
   const on = !!dataset?.time && mode === 'team';
 
   // What is drawn: every mark's time, the own unit's and the bookmarks apart.
+  // Worked out between frames (`useSoon`): the bar shows once they are.
+  const all = useSoon(autoBookmarksSteps, on ? dataset : null);
   const marks = useMemo(() => {
-    if (!dataset || !on) return null;
-    const all = autoBookmarks(dataset);
+    if (!dataset || !on || !all) return null;
     const index = unitsOf(dataset);
     const mine = followUnit ?? selected;
     const other: number[] = [];
@@ -72,14 +76,14 @@ export function ReplayMarks({ range }: { range: readonly number[] }) {
       else other.push(m.time);
     }
     return { other, own, recorded };
-  }, [dataset, on, session, followUnit, selected]);
+  }, [dataset, on, all, session, followUnit, selected]);
 
   useEffect(() => {
     const c = canvas.current;
     if (!c || !on) return;
+    // Its first call comes with the first layout: read here, the width laid the whole new panel out at once.
     const ro = new ResizeObserver(() => setWidth(c.clientWidth));
     ro.observe(c);
-    setWidth(c.clientWidth);
     return () => ro.disconnect();
   }, [on]);
 

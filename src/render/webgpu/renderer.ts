@@ -502,6 +502,8 @@ export class WebgpuRenderer implements Renderer {
   /** Units placed by the GPU, made on first use. */
   private tracks: GpuTracks | null = null;
   private symbols: GpuSymbols | null = null;
+  /** The glyphs' pipeline being compiled (`makeSymbols`). */
+  private symbolsMaking = false;
   /** The heat by compute binning where it matches the splat (heatBin.ts); made at prewarm. */
   private heatBin: GpuHeatBin | null = null;
   /** Surface and volume heat (worldHeat.ts), made when first asked for. */
@@ -807,6 +809,8 @@ export class WebgpuRenderer implements Renderer {
     this.structDepthPipeline = this.buildMeshPipeline('triangle-list', true, false);
     this.peelPipeline = this.buildPeelPipeline();
     this.wirePipeline = this.buildWirePipeline();
+    // Compiled in the background from the start (`makeAhead`).
+    this.makeAhead();
   }
 
   private makeBuffer(data: ArrayBufferView, usage: number, label: string, spread = false): GPUBuffer {
@@ -2758,9 +2762,12 @@ export class WebgpuRenderer implements Renderer {
 
     // The far-off glyphs: map symbols, weapons, decoys (`symbols/`), over everything in the scene.
     if (params.symbols) {
-      this.symbols ??= new GpuSymbols(this.device, SCENE_FORMAT, DEPTH_FORMAT);
-      if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(pass, this.symbols, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
-      this.symbols.draw(pass, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
+      // Made ahead (`makeSymbols`, at start): drawn from the frame its pipeline is compiled.
+      this.makeSymbols();
+      if (this.symbols) {
+        if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(pass, this.symbols, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
+        this.symbols.draw(pass, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
+      }
     }
 
     if (params.overlayVerts && params.overlayVertCount > 0) {
@@ -4647,30 +4654,34 @@ export class WebgpuRenderer implements Renderer {
     return this.cubeInstanceBuffer;
   }
 
+  /** The pipeline of the lines or triangles over the picture: into the canvas, without depth. */
+  private topDesc(label: string, topology: GPUPrimitiveTopology): GPURenderPipelineDescriptor {
+    const module = this.device.createShaderModule({ label, code: LINE_WGSL });
+    return {
+      label,
+      layout: 'auto',
+      vertex: {
+        module,
+        entryPoint: 'vsLine',
+        buffers: [
+          {
+            arrayStride: 28,
+            attributes: [
+              { shaderLocation: 0, offset: 0, format: 'float32x3' },
+              { shaderLocation: 1, offset: 12, format: 'float32x4' },
+            ],
+          },
+        ],
+      },
+      fragment: { module, entryPoint: 'fsLine', targets: [{ format: this.canvasFormat, blend: alphaBlend() }] },
+      primitive: { topology },
+    };
+  }
+
   /** The lines over the picture: uploaded, with a pipeline into the canvas without depth. */
   private topLines(params: FrameParams, data: Float32Array, count: number): { pipeline: GPURenderPipeline; group: GPUBindGroup; buffer: GPUBuffer; count: number } {
-    if (!this.topPipeline) {
-      const module = this.device.createShaderModule({ label: 'top lines', code: LINE_WGSL });
-      this.topPipeline = this.device.createRenderPipeline({
-        label: 'top lines',
-        layout: 'auto',
-        vertex: {
-          module,
-          entryPoint: 'vsLine',
-          buffers: [
-            {
-              arrayStride: 28,
-              attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x4' },
-              ],
-            },
-          ],
-        },
-        fragment: { module, entryPoint: 'fsLine', targets: [{ format: this.canvasFormat, blend: alphaBlend() }] },
-        primitive: { topology: 'line-list' },
-      });
-    }
+    // Compiled ahead (`makeAhead`); here only if drawn before that was done.
+    this.topPipeline ??= this.device.createRenderPipeline(this.topDesc('top lines', 'line-list'));
     this.topBuffer = this.uploadLines(this.topBuffer, data, count, 'top lines');
     const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1);
     return { pipeline: this.topPipeline, group: this.sceneBindGroup(this.topPipeline, 'top', offset), buffer: this.topBuffer, count };
@@ -4744,28 +4755,7 @@ export class WebgpuRenderer implements Renderer {
 
   /** `topLines` for triangles, uploaded only when they are a new array. */
   private topTriangles(params: FrameParams, data: Float32Array, count: number): { pipeline: GPURenderPipeline; group: GPUBindGroup; buffer: GPUBuffer; count: number } {
-    if (!this.topTriPipeline) {
-      const module = this.device.createShaderModule({ label: 'top triangles', code: LINE_WGSL });
-      this.topTriPipeline = this.device.createRenderPipeline({
-        label: 'top triangles',
-        layout: 'auto',
-        vertex: {
-          module,
-          entryPoint: 'vsLine',
-          buffers: [
-            {
-              arrayStride: 28,
-              attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x4' },
-              ],
-            },
-          ],
-        },
-        fragment: { module, entryPoint: 'fsLine', targets: [{ format: this.canvasFormat, blend: alphaBlend() }] },
-        primitive: { topology: 'triangle-list' },
-      });
-    }
+    this.topTriPipeline ??= this.device.createRenderPipeline(this.topDesc('top triangles', 'triangle-list'));
     if (!this.topTriBuffer || this.topTriData !== data || this.topTriCount !== count) {
       this.topTriBuffer = this.uploadLines(this.topTriBuffer, data, count, 'top triangles');
       this.topTriData = data;
@@ -5186,6 +5176,46 @@ export class WebgpuRenderer implements Renderer {
       }
       this.fieldPending = false;
     }
+  }
+
+  /** The far-off glyphs' pipeline compiled in the background (`GpuSymbols.create`), once. */
+  private makeSymbols(): void {
+    if (this.symbols || this.symbolsMaking || this.disposed) return;
+    this.symbolsMaking = true;
+    const device = this.device;
+    GpuSymbols.create(device, SCENE_FORMAT, DEPTH_FORMAT).then(
+      (made) => {
+        this.symbolsMaking = false;
+        if (this.disposed || this.device !== device) made.dispose();
+        else this.symbols = made;
+      },
+      (err: unknown) => {
+        // Not asked for again (each frame would): the glyphs stay off.
+        console.error('WebGPU: glyph pipeline', err);
+      },
+    );
+  }
+
+  /**
+   * Pipelines first drawn while a match loads or its tab opens, compiled in the background from the start
+   * (`createRenderPipelineAsync`): compiled where first drawn, each held the browser's GPU process - and with it
+   * every frame - for up to 90 ms. One still being compiled when it is first needed is compiled there, as before.
+   */
+  private makeAhead(): void {
+    this.makeSymbols();
+    const device = this.device;
+    const mine = () => !this.disposed && this.device === device;
+    const fail = (err: unknown) => console.error('WebGPU: pipeline compiled ahead', err);
+    void GpuZones.create(device, SCENE_FORMAT, DEPTH_FORMAT, this.canvasFormat).then((made) => {
+      if (mine() && !this.zones) this.zones = made;
+      else made.dispose();
+    }, fail);
+    void device.createRenderPipelineAsync(this.topDesc('top lines', 'line-list')).then((p) => {
+      if (mine()) this.topPipeline ??= p;
+    }, fail);
+    void device.createRenderPipelineAsync(this.topDesc('top triangles', 'triangle-list')).then((p) => {
+      if (mine()) this.topTriPipeline ??= p;
+    }, fail);
   }
 
   dispose(): void {

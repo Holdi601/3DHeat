@@ -10,6 +10,7 @@ import { CATALOG } from './catalog';
 import { placeFrame, poseFrame } from './kit';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
 import { SUN_DIR } from './light';
+import { deriveHeights, settleHeights } from '../state/lineage';
 
 /**
  * A synthetic match: tracks given as samples (t, x, y, z, heading deg, pitch deg, roll deg), each person's
@@ -115,6 +116,29 @@ describe('motion between samples', () => {
     expect(worst).toBeLessThan(own * 1.5);
     // A straight line between the same samples turns by the whole step at every sample.
     expect((100 / 800) * 0.25).toBeGreaterThan(own * 10);
+  });
+
+  it('waits for heights the ground fit may still change, then is made once, for the dataset it hands over', () => {
+    const d = dataset(circle(0, 20, 0.25), ['a']);
+    settleHeights(d, true);
+    // Linear motion meanwhile: nothing made for heights about to be replaced.
+    expect(MotionModel.of(d)).toBeNull();
+    expect(MotionModel.ready(d)).toBe(false);
+    // The fit hands over the moved heights; the model is made for those.
+    const moved: Dataset = { ...d, py: d.py.map((y) => y + 2) };
+    deriveHeights(moved, d);
+    settleHeights(d, false);
+    const m = MotionModel.of(moved)!;
+    expect(m).not.toBeNull();
+    expect(m.at(0, d.time![10], -1, sample)).toBe(true);
+    expect(sample.y).toBeCloseTo(d.py[10] + 2, 3);
+    expect(MotionModel.ready(d)).toBe(false);
+    // A fit that changes nothing: the model is made for the dataset as it is.
+    const e = dataset(circle(0, 20, 0.25), ['a']);
+    settleHeights(e, true);
+    expect(MotionModel.of(e)).toBeNull();
+    settleHeights(e, false);
+    expect(MotionModel.of(e)).not.toBeNull();
   });
 
   it('leaves out a client dead reckoning run and the sample that jumps back', () => {

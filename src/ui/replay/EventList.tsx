@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useMatchStore } from '../../state/matchStore';
@@ -9,7 +9,9 @@ import { int, t } from '../../i18n';
 import { Check, Section } from '../controls';
 import { download, eventsCsv } from './stats';
 import { useEngine } from '../EngineContext';
-import { defaultEventKinds, eventBursts, eventRows, eventText, eventWords, type EventBurst } from './replayData';
+import { defaultEventKinds, eventBursts, eventKinds, eventRowsSteps, eventText, eventWords, type EventBurst, type EventRows } from './replayData';
+import { useSoon, useSoonWith } from '../useSoon';
+import type { SliceJob } from '../../data/slices';
 import { clock, useRowsDataset, withHeights } from './hooks';
 import { partyName, sortUnits, unitsOf } from './units';
 import { flyTo } from './replayView';
@@ -38,6 +40,57 @@ function textAt(a: AttributeColumn | undefined, row: number): string {
 }
 
 export { eventWords };
+
+interface Listed {
+  all: number[];
+  bursts: EventBurst[];
+}
+const NO_LISTED: Listed = { all: [], bursts: [] };
+/** Events gone through between the steps of `listedSteps` (a millisecond or two). */
+const LIST_STEP = 1 << 14;
+
+/**
+ * The events the filters let through, and their bursts: a step at a time between frames. Worked out in the
+ * list's render, a battle's 100,000 events held the frame the Match tab opened in for 12 ms.
+ */
+function* listedSteps(
+  dataset: Dataset,
+  events: EventRows,
+  index: ReturnType<typeof unitsOf>,
+  filters: FilterSpec[],
+  session: number,
+  effective: readonly string[],
+  unitKey: string | null,
+): SliceJob<Listed> {
+  const matchFilter = filters.find((f) => f.kind === 'categories' && f.column.trim().toLowerCase() === 'match');
+  const matchCol = matchFilter && matchFilter.kind === 'categories' ? dataset.attrs.find((a) => a.name === matchFilter.column) : undefined;
+  const allowedMatch = matchFilter && matchFilter.kind === 'categories' ? new Set(matchFilter.allowed) : null;
+  // The outcome filters (round and match won or lost, how it ended) narrow
+  // the events as they narrow the heat: an event row is its side's.
+  const outcome = outcomeTests(dataset, filters);
+  const kindSet = new Set(effective);
+  // A flag per kind, tested by the event's kind number (`eventKinds`).
+  const kinds = eventKinds(events);
+  const wanted = Uint8Array.from(kinds.names, (n) => (kindSet.has(n) ? 1 : 0));
+  const out: number[] = [];
+  for (let i = 0; i < events.rows.length; i++) {
+    if (i && i % LIST_STEP === 0) yield;
+    if (!wanted[kinds.ids[i]]) continue;
+    const row = events.rows[i];
+    if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
+    if (allowedMatch && matchCol && !allowedMatch.has((matchCol.data as Uint32Array)[row])) continue;
+    if (outcome.length && !outcome.every((ok) => ok(row))) continue;
+    if (unitKey) {
+      const p = events.persons[i];
+      if (p < 0 || index.units[index.personUnit[p]]?.key !== unitKey) continue;
+    }
+    out.push(i);
+  }
+  yield;
+  // A burst of the same by the same against the same is one line.
+  const other = attr(dataset, 'other');
+  return { all: out, bursts: eventBursts(dataset, events, out, (i) => `${events.persons[i] >= 0 ? index.personUnit[events.persons[i]] : -1}|${textAt(other, events.rows[i])}`) };
+}
 
 /**
  * The recording's events, in time order: a click goes to the moment and flies
@@ -73,7 +126,8 @@ export function EventList() {
   const unitKey = useReplayStore((s) => s.eventUnit);
   const games = useMatchStore((s) => s.games);
   const timelines = useObjectivesStore((s) => s.timelines);
-  const events = useMemo(() => (dataset ? eventRows(dataset) : null), [dataset]);
+  // Worked out between frames (`useSoon`): the list shows once they are.
+  const events = useSoon(eventRowsSteps, dataset) ?? null;
   // The battles' captures: zone, side, moment, of the matches played.
   const captures = useMemo(() => (dataset ? captureMarks(dataset, objectiveSources(dataset, games, timelines, filters, session)) : []), [dataset, games, timelines, filters, session]);
   const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
@@ -82,7 +136,10 @@ export function EventList() {
   // Every kind and how often it happens, for the chips.
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    if (events) for (const l of events.labels) m.set(l, (m.get(l) ?? 0) + 1);
+    if (events) {
+      const k = eventKinds(events);
+      for (let i = 0; i < k.names.length; i++) m.set(k.names[i], k.counts[i]);
+    }
     if (captures.length) m.set(CAPTURE, captures.length);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [events, captures.length]);
@@ -99,34 +156,17 @@ export function EventList() {
   const effective = kinds ?? defaults;
 
   const pauseOnEvent = useReplayStore((s) => s.pauseOnEvent);
-  const listed = useMemo(() => {
-    if (!dataset || !events || !index) return { all: [] as number[], bursts: [] as ReturnType<typeof eventBursts> };
-    const matchFilter = filters.find((f) => f.kind === 'categories' && f.column.trim().toLowerCase() === 'match');
-    const matchCol = matchFilter && matchFilter.kind === 'categories' ? dataset.attrs.find((a) => a.name === matchFilter.column) : undefined;
-    const allowedMatch = matchFilter && matchFilter.kind === 'categories' ? new Set(matchFilter.allowed) : null;
-    // The outcome filters (round and match won or lost, how it ended) narrow
-    // the events as they narrow the heat: an event row is its side's.
-    const outcome = outcomeTests(dataset, filters);
-    const kindSet = new Set(effective);
-    const out: number[] = [];
-    for (let i = 0; i < events.rows.length; i++) {
-      const row = events.rows[i];
-      if (!kindSet.has(events.labels[i])) continue;
-      if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
-      if (allowedMatch && matchCol && !allowedMatch.has((matchCol.data as Uint32Array)[row])) continue;
-      if (outcome.length && !outcome.every((ok) => ok(row))) continue;
-      if (unitKey) {
-        const p = events.persons[i];
-        if (p < 0 || index.units[index.personUnit[p]]?.key !== unitKey) continue;
-      }
-      out.push(i);
-    }
-    // A burst of the same by the same against the same is one line.
-    const other = attr(dataset, 'other');
-    return { all: out, bursts: eventBursts(dataset, events, out, (i) => `${events.persons[i] >= 0 ? index.personUnit[events.persons[i]] : -1}|${textAt(other, events.rows[i])}`) };
+  // Worked out between frames (`listedSteps`); the last list stays on screen meanwhile.
+  const fresh = useSoonWith(
+    () => (dataset && events && index ? listedSteps(dataset, events, index, filters, session, effective, unitKey) : null),
     // `effective` by its contents.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, events, index, filters, session, effective.join('|'), unitKey]);
+    [dataset, events, index, filters, session, effective.join('|'), unitKey],
+  );
+  const kept = useRef<{ events: EventRows; listed: Listed } | null>(null);
+  if (fresh && events) kept.current = { events, listed: fresh };
+  const listed = fresh ?? (kept.current && kept.current.events === events ? kept.current.listed : null) ?? NO_LISTED;
+  const listReady = !!fresh || listed !== NO_LISTED;
   const shown = listed.bursts;
   const capturesShown = effective.includes(CAPTURE) ? captures : NO_CAPTURES;
 
@@ -164,7 +204,7 @@ export function EventList() {
   );
   const lines = useSorted(merged, sort, [events, index]);
 
-  if (!dataset || !events || events.rows.length === 0 || !dataset.time || !index) return null;
+  if (!dataset || !events || events.rows.length === 0 || !dataset.time || !index || !listReady) return null;
   // Names of the units a summary knows that have no track: what a bomb destroyed.
   const known = new Map<number, string>();
   for (const g of games) for (const [k, v] of g.unitNames) known.set(k, v);

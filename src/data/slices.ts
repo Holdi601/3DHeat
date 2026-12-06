@@ -14,6 +14,22 @@ export const sliceBudget = { ms: Infinity };
 const WINDOW_MS = 12;
 /** With the engine saying when its frames start (`sliceFrame`): the window is its frame, and only this long a gap starts a new one. */
 const FRAME_FALLBACK_MS = 100;
+/**
+ * Milliseconds from a frame's start (`sliceFrame`) after which its slices take one step each and no more: a frame
+ * whose own work is long already (the first frame of the replay as the Match tab opens: 20 ms) is not made longer
+ * by the budget on top of it.
+ */
+const FRAME_WORK_MS = 12;
+/**
+ * What a frame's own work and its slices together aim to stay under (`sliceFrameEnd`): the slices get what the
+ * frame's own work leaves of it, at least `MIN_SLICE_MS`. In the app a frame's own work (the viewport's packet
+ * besides the picture) is 10-12 ms, and the full budget on top made every other frame miss the display's refresh
+ * for as long as a job ran (the motion model after a load).
+ */
+const FRAME_TARGET_MS = 13;
+const MIN_SLICE_MS = 1;
+/** The frames' own work, ms: up at once with a long frame, down slowly. */
+let ownMs = 0;
 
 let windowStart = -Infinity;
 let spent = 0;
@@ -29,6 +45,18 @@ export function sliceFrame(now = performance.now()): void {
   frameDriven = true;
   windowStart = now;
   spent = 0;
+}
+
+/** A frame's work is done (the engine's, after its layers): its own part, without its slices, sets the next budgets. */
+export function sliceFrameEnd(now = performance.now()): void {
+  if (!frameDriven) return;
+  const own = Math.max(0, now - windowStart - spent);
+  ownMs = own > ownMs ? own : ownMs * 0.9 + own * 0.1;
+}
+
+/** This frame's budget: the engine's, less what its own work leaves no room for. */
+function budget(): number {
+  return Math.max(MIN_SLICE_MS, Math.min(sliceBudget.ms, FRAME_TARGET_MS - ownMs));
 }
 /** The longest single step seen, ms: what a slice cannot split. */
 export const sliceStats = { longest: 0, steps: 0 };
@@ -59,7 +87,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
     windowStart = now;
     spent = 0;
   }
-  const end = now + Math.max(0, sliceBudget.ms - spent);
+  const end = Math.min(now + Math.max(0, budget() - spent), frameDriven ? windowStart + FRAME_WORK_MS : Infinity);
   let t = now;
   // One step at least a frame, so a job always moves on.
   for (;;) {
@@ -85,8 +113,8 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
  */
 export function sliceLeft(now = performance.now()): number {
   if (sliceBudget.ms === Infinity) return Infinity;
-  if (now - windowStart > (frameDriven ? FRAME_FALLBACK_MS : WINDOW_MS)) return sliceBudget.ms;
-  return sliceBudget.ms - spent;
+  if (now - windowStart > (frameDriven ? FRAME_FALLBACK_MS : WINDOW_MS)) return budget();
+  return Math.min(budget() - spent, frameDriven ? windowStart + FRAME_WORK_MS - now : Infinity);
 }
 
 /** Jobs not done yet: the engine keeps drawing frames while there are any, so they finish while nothing moves. */
@@ -128,4 +156,106 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
   jobs.delete(key);
   cache.set(key, r.value);
   return r.value;
+}
+
+/** A job asked of `inFrames`: its generator and who waits for it. */
+interface Queued {
+  g: SliceJob<unknown>;
+  resolve: (v: unknown) => void;
+}
+
+const queued: Queued[] = [];
+let pumping = false;
+/** When a queued job last took a step: one is taken whatever the budget once it waited this long. */
+let lastQueuedStep = -Infinity;
+/** Milliseconds a queued job waits at most while the frames' jobs spend the whole budget. */
+const STARVED_MS = 100;
+
+/**
+ * Runs the queued jobs in what the frame's budget leaves. Asked for by the frame after the engine's own (its
+ * request was made first), so the engine's sliced jobs have taken their share and this one takes the rest:
+ * the frame's jobs together stay within the one budget.
+ */
+function pump(): void {
+  pumping = false;
+  const now = performance.now();
+  if (sliceLeft(now) <= 0 && now - lastQueuedStep < STARVED_MS) {
+    schedule();
+    return;
+  }
+  while (queued.length) {
+    const job = queued[0];
+    const r = runSlice(job.g);
+    lastQueuedStep = performance.now();
+    if (!r) break;
+    queued.shift();
+    job.resolve(r.value);
+    if (sliceLeft() <= 0) break;
+  }
+  if (queued.length) schedule();
+}
+
+function schedule(): void {
+  if (pumping) return;
+  pumping = true;
+  requestAnimationFrame(pump);
+}
+
+/**
+ * Work nobody draws from this frame (the panels' lists, the ground fit) done a slice a frame between the
+ * engine's frames, in the same budget as the frame's own jobs (`runSlice`): a panel that opens, or data that
+ * settles after a load, never holds a frame. Jobs run one after another in the order asked. Without a frame
+ * loop (tests, tools) the job runs whole at once.
+ *
+ * Chained on timers instead, slices ran back to back while the browser put its frames off: a ground fit's
+ * 6 ms slices held one frame for 130 ms.
+ */
+export function inFrames<T>(g: SliceJob<T>): Promise<T> {
+  if (!slicing()) return Promise.resolve(drainJob(g));
+  return new Promise<T>((resolve) => {
+    queued.push({ g, resolve: resolve as (v: unknown) => void });
+    schedule();
+  });
+}
+
+/** Whether work goes a slice a frame: the viewer's frame loop runs (`sliceBudget` set). Tests and tools: no. */
+export function slicing(): boolean {
+  return sliceBudget.ms !== Infinity && typeof requestAnimationFrame === 'function';
+}
+
+/** Runs a job to its end, now. */
+function drainJob<T>(g: SliceJob<T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Jobs queued for `inFrames` and not done: tests and probes wait for none. */
+export function inFramesPending(): number {
+  return queued.length;
+}
+
+/** Jobs of `soon` under way: per kind of work, per key. */
+const soonJobs = new Map<(k: never) => SliceJob<unknown>, WeakMap<object, Promise<unknown>>>();
+
+/**
+ * A value worked out between frames (`inFrames`), once for each kind of work and key: `{ value }` when it is
+ * worked out (a job whose first step finds it cached ends there), else the promise of the one job working it
+ * out, which every asker shares.
+ */
+export function soon<K extends object, T>(steps: (k: K) => SliceJob<T>, key: K): { value: T } | Promise<T> {
+  let byKey = soonJobs.get(steps as (k: never) => SliceJob<unknown>);
+  if (!byKey) soonJobs.set(steps as (k: never) => SliceJob<unknown>, (byKey = new WeakMap()));
+  const running = byKey.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const g = steps(key);
+  // Without the frame loop (tests, tools) whole, now.
+  if (!slicing()) return { value: drainJob(g) };
+  const first = g.next();
+  if (first.done) return { value: first.value };
+  const job = inFrames(g);
+  byKey.set(key, job);
+  void job.then(() => byKey.delete(key));
+  return job;
 }

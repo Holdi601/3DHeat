@@ -172,7 +172,8 @@ export function bullseyes(d: Dataset): Map<number, { x: number; z: number }> {
   if (type?.categories && d.personId) {
     const ids = type.data as Uint32Array;
     const isBull = type.categories.map((c) => /bullseye/i.test(c));
-    for (let r = 0; r < d.count; r++) {
+    // No type says bullseye: nothing to look for in every row (a battle's millions took 7 ms).
+    for (let r = isBull.some(Boolean) ? 0 : d.count; r < d.count; r++) {
       if (!isBull[ids[r]]) continue;
       const team = d.personTeam ? d.personTeam[d.personId[r]] : -1;
       if (!out.has(team)) out.set(team, { x: d.px[r], z: d.pz[r] });

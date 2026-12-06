@@ -23,8 +23,17 @@ interface HudEvent extends DirectorEvent {
   label: string;
 }
 
-/** The recording's events in time order, the noisy kinds (each shell, each puff) left out. */
+const NO_EVENTS: HudEvent[] = [];
+const hudCache = new WeakMap<Dataset, HudEvent[]>();
+
+/** The recording's events in time order, the noisy kinds (each shell, each puff) left out. Once a dataset. */
 function hudEvents(d: Dataset): HudEvent[] {
+  let out = hudCache.get(d);
+  if (!out) hudCache.set(d, (out = hudEventsOf(d)));
+  return out;
+}
+
+function hudEventsOf(d: Dataset): HudEvent[] {
   const ev = eventRows(d);
   if (!ev) return [];
   const keep = new Set(defaultEventKinds(ev.labels));
@@ -145,7 +154,8 @@ export function TacticalHud() {
   const on =!!engine && !!dataset && mode === 'team' && look.on;
   // The events by the rows alone: kept when the ground fit only moves heights.
   const rows = useRowsDataset();
-  const events = useMemo(() => (rows ? hudEvents(rows) : []), [rows]);
+  // Only while the look is on: worked out for every Match tab opened, they held its first frame 8 ms more.
+  const events = useMemo(() => (rows && on ? hudEvents(rows) : NO_EVENTS), [rows, on]);
   const [upTo, setUpTo] = useState(0);
   const [shot, setShot] = useState<Shot | null>(null);
   const shotRef = useRef<Shot | null>(null);
