@@ -19,6 +19,7 @@
 
 import { VertexBuffer, type Frame3, type Rgb, type Vec3 } from '../race/geometry';
 import { AMBIENT, GROUND_COLOR, knee, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from './light';
+import type { SkinRef } from './skinLayout';
 
 /**
  * A kit's vertex buffer: the usual seven floats a vertex, and beside them the
@@ -33,6 +34,23 @@ export class FigBuffer extends VertexBuffer {
   jnt = new Uint8Array(4096);
   /** The joint the next vertices are written into (set by `into`). */
   joint = 0;
+  /**
+   * Per vertex its look, where a model's materials give one (`setLook`; null until a vertex has one): its tint word
+   * (`instances.ts` `TINT_*`) and its place in the figure's atlas (`skinLayout.ts` `packSkinUv`, 0: none).
+   */
+  ext: Float32Array | null = null;
+
+  /** The last vertex's look: its tint word and its packed atlas place. */
+  setLook(tint: number, uv: number): void {
+    const i = this.count - 1;
+    if (!this.ext || (i + 1) * 2 > this.ext.length) {
+      const next = new Float32Array(Math.max(this.nrm.length / 2, (i + 1) * 4));
+      if (this.ext) next.set(this.ext);
+      this.ext = next;
+    }
+    this.ext[i * 2] = tint;
+    this.ext[i * 2 + 1] = uv;
+  }
 
   override vertex(x: number, y: number, z: number, r: number, g: number, b: number, a: number): void {
     super.vertex(x, y, z, r, g, b, a);
@@ -217,6 +235,13 @@ export interface Template {
   joints?: Joint[];
   teamJ?: Uint8Array;
   fixedJ?: Uint8Array;
+  /**
+   * A pack model's look (`FigBuffer.ext`): per vertex of the fixed part its tint word and its packed place in the
+   * figure's atlas; absent, the fixed part keeps its own colours and the team part takes the team's, as ever.
+   */
+  fixedX?: Float32Array;
+  /** The atlas `fixedX` places its vertices in (`skinLayout.ts`): only on the builds drawn big on screen. */
+  skin?: SkinRef;
   /** The same figure built coarse, for when it is small on screen (`withCoarse`); same bounds. */
   coarse?: () => Template;
   /** Coarser still, for crowds of figures far off (`withCoarse`); same bounds. */
@@ -262,6 +287,12 @@ export function finish(k: Kit, anchor: Anchor): Template {
   const teamN = normalsOf(team, k.team.nrm.slice(0, k.team.count * 4), mid);
   const fixedN = normalsOf(fixed, k.fixed.nrm.slice(0, k.fixed.count * 4), mid);
   const t: Template = { team, fixed, teamN, fixedN, min, max, anchor, triangles: (k.team.count + k.fixed.count) / 3 };
+  if (k.fixed.ext) {
+    // Grown in steps: the vertices after the last with a look have none.
+    const x = new Float32Array(k.fixed.count * 2);
+    x.set(k.fixed.ext.subarray(0, Math.min(x.length, k.fixed.ext.length)));
+    t.fixedX = x;
+  }
   if (k.joints.length) {
     t.joints = k.joints.map((j) => ({ ...j, pivot: [...j.pivot] as Vec3 }));
     t.teamJ = k.team.jnt.slice(0, k.team.count);

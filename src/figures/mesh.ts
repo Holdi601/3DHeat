@@ -16,6 +16,15 @@ import type { FigBuffer } from './kit';
 /** Faces bending more than this from each other meet in a sharp edge, degrees. */
 export const CREASE = 52;
 
+/** A corner's look as `Mesh.emit`'s `corner` sets it: colour, alpha, gloss, tint word and packed atlas place (`FigBuffer.setLook`). */
+export interface Corner {
+  col: Rgb;
+  alpha: number;
+  gloss: number;
+  tint: number;
+  uv: number;
+}
+
 export class Mesh {
   readonly p: number[] = [];
   readonly c: number[] = [];
@@ -85,8 +94,12 @@ export class Mesh {
    * `wound`: the triangles are wound with their fronts outward already (a
    * piece of a closed solid, whose own volume says nothing).
    */
-  emit(out: FigBuffer, opts: { alpha?: number; gloss?: number; crease?: number; facing?: Vec3; axis?: [Vec3, Vec3, boolean?]; unlit?: boolean; wound?: boolean } = {}): void {
-    const { alpha = 1, gloss = 0, crease = CREASE, unlit = false } = opts;
+  emit(
+    out: FigBuffer,
+    opts: { alpha?: number; gloss?: number; crease?: number; facing?: Vec3; axis?: [Vec3, Vec3, boolean?]; unlit?: boolean; wound?: boolean; corner?: (t: number, v: number, c: Corner) => void } = {},
+  ): void {
+    const { alpha = 1, gloss = 0, crease = CREASE, unlit = false, corner } = opts;
+    const look: Corner = { col: [0, 0, 0], alpha, gloss, tint: 0, uv: 0 };
     const p = this.p;
     const idx = this.idx;
     const nt = idx.length / 3;
@@ -174,7 +187,18 @@ export class Mesh {
         col[0] = this.c[v * 3];
         col[1] = this.c[v * 3 + 1];
         col[2] = this.c[v * 3 + 2];
-        out.vn(pos, n, col, alpha, gloss);
+        if (!corner) {
+          out.vn(pos, n, col, alpha, gloss);
+          continue;
+        }
+        look.col = col;
+        look.alpha = alpha;
+        look.gloss = gloss;
+        look.tint = 0;
+        look.uv = 0;
+        corner(t, v, look);
+        out.vn(pos, n, look.col, look.alpha, look.gloss);
+        out.setLook(look.tint, look.uv);
       }
     }
   }

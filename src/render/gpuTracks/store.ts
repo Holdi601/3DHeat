@@ -237,7 +237,7 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         const job = kindJobs.get(e.data.kind);
         if (!job) return;
         const m = e.data.models;
-        const adopt = (x: { data: Float32Array; count: number } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count } : null);
+        const adopt = (x: { data: Float32Array; count: number; skin?: FigureMesh['skin'] } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count, ...(x.skin ? { skin: x.skin } : {}) } : null);
         job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0 } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
         if (job.value) makeResident([job.value.full, job.value.coarse, job.value.far].filter((x): x is FigureMesh => !!x));

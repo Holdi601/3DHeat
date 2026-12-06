@@ -9,12 +9,14 @@
  *
  * Mesh vertex (24 floats): x, y, z (template metres; x forward, y up, z
  * right), r, g, b (the unlit colour: the shade on the team part), a, nx, ny,
- * nz (template-frame normal; 0 0 0 unlit), gloss, tint (1: times the team's
- * colour), then how it moves (`articulate`): kind (0 fixed, 1 a turret, 2 a
+ * nz (template-frame normal; 0 0 0 unlit), gloss, the tint word (`tint.ts`:
+ * 1 times the team's colour, 2 a model's paint washed with it, a cut-out's
+ * threshold), then how it moves (`articulate`): kind (0 fixed, 1 a turret, 2 a
  * gun on a turret, 3 a gun on the hull), the turret's pivot x and z and the
  * yaw it was built facing, the gun's trunnion x, y, z and the yaw it was
  * built pointing, the elevation it was built at, a spare (a dart's shape,
- * `symbols/darts.ts`), the edge code (`markEdges`) and a zero.
+ * `symbols/darts.ts`), the edge code (`markEdges`) and the vertex's packed
+ * place in its mesh's atlas (`SKIN_AT`; 0 none).
  *
  * Instance (16 floats): o.x, o.y, o.z, scale, f.x, f.y, f.z, alpha, u.x, u.y,
  * u.z, turret yaw (radians from the hull's forward, right positive), team r,
@@ -26,6 +28,8 @@
 import { VertexBuffer, type Frame3, type Rgb } from '../race/geometry';
 import type { Joint, Template } from './kit';
 import { shade } from './light';
+import type { SkinRef } from './skinLayout';
+import { TINT_TEAM, tintOf, washed } from './tint';
 import { wreckShade } from './wreck';
 
 export const MESH_STRIDE = 24;
@@ -53,7 +57,15 @@ export interface FigureMesh {
   readonly data: Float32Array;
   /** Vertices (a triangle list). */
   readonly count: number;
+  /**
+   * The atlas its vertices' packed places (`SKIN_AT`) are in: a pack model's build drawn big on screen. A renderer
+   * draws the mesh with it once it is on the GPU (`render/figureSkins.ts`), in its vertex colours until then.
+   */
+  readonly skin?: SkinRef;
 }
+
+/** Where a mesh vertex keeps its packed place in its mesh's atlas (`skinLayout.ts` `packSkinUv`; 0: none), the last float. */
+export const SKIN_AT = 23;
 
 /** One mesh's instances this frame. */
 export interface FigureBatch {
@@ -69,15 +81,15 @@ const meshes = new WeakMap<Template, FigureMesh>();
 export function meshOf(t: Template): FigureMesh {
   let m = meshes.get(t);
   if (m) return m;
-  const parts: [Float32Array, Float32Array | undefined, Uint8Array | undefined, number][] = [
-    [t.fixed, t.fixedN, t.fixedJ, 0],
-    [t.team, t.teamN, t.teamJ, 1],
+  const parts: [Float32Array, Float32Array | undefined, Uint8Array | undefined, number, Float32Array | undefined][] = [
+    [t.fixed, t.fixedN, t.fixedJ, 0, t.fixedX],
+    [t.team, t.teamN, t.teamJ, TINT_TEAM, undefined],
   ];
   const joints = t.joints ?? [];
   const count = (t.fixed.length + t.team.length) / 7;
   const data = new Float32Array(count * MESH_STRIDE);
   let o = 0;
-  for (const [d, n, jn, tint] of parts) {
+  for (const [d, n, jn, tint, x] of parts) {
     for (let i = 0, j = 0, v = 0; i < d.length; i += 7, j += 4, v++) {
       data[o] = d[i];
       data[o + 1] = d[i + 1];
@@ -90,22 +102,23 @@ export function meshOf(t: Template): FigureMesh {
       data[o + 8] = n ? n[j + 1] : 0;
       data[o + 9] = n ? n[j + 2] : 0;
       data[o + 10] = n ? n[j + 3] : 0;
-      data[o + 11] = tint;
+      data[o + 11] = x ? x[v * 2] : tint;
       const ji = jn ? jn[v] - 1 : -1;
       const jt = ji >= 0 ? joints[ji] : undefined;
       if (jt) writeJoint(data, o + 12, jt, jt.parent >= 0 ? joints[jt.parent] : undefined, joints);
+      if (x) data[o + SKIN_AT] = x[v * 2 + 1];
       o += MESH_STRIDE;
     }
   }
   markEdges(data, count);
-  m = { id: nextId++, data, count };
+  m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}) };
   meshes.set(t, m);
   return m;
 }
 
 /** A template's mesh built elsewhere (a worker's `meshOf`, `packWorker.ts`): what `meshOf` gives for it from now on. */
 export function adoptMesh(t: Template, data: Float32Array, count: number): FigureMesh {
-  const m = { id: nextId++, data, count };
+  const m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}) };
   meshes.set(t, m);
   return m;
 }
@@ -387,8 +400,9 @@ export function expand(b: FigureBatch, out: VertexBuffer): void {
       const p = v * MESH_STRIDE;
       articulate(m, p, m[p], m[p + 1], m[p + 2], yaw, pitch, true, at);
       const a = at[0] * k, bb = at[1] * k, c = at[2] * k;
-      const tint = m[p + 11] > 0.5;
-      const base: Rgb = tr < 0 ? wreckShade(m[p + 3], m[p + 4], m[p + 5], [-tr, -tg, -tb]) : tint ? [tr * m[p + 3], tg * m[p + 4], tb * m[p + 5]] : [m[p + 3], m[p + 4], m[p + 5]];
+      const tint = tintOf(m[p + 11]);
+      const own: Rgb = tint.wash ? washed([m[p + 3], m[p + 4], m[p + 5]], [tr, tg, tb]) : [m[p + 3], m[p + 4], m[p + 5]];
+      const base: Rgb = tr < 0 ? wreckShade(m[p + 3], m[p + 4], m[p + 5], [-tr, -tg, -tb]) : tint.team ? [tr * own[0], tg * own[1], tb * own[2]] : own;
       articulate(m, p, m[p + 7], m[p + 8], m[p + 9], yaw, pitch, false, at);
       const na = at[0], nb = at[1], nc = at[2];
       const lit = shade(base, [fx * na + ux * nb + rx * nc, fy * na + uy * nb + ry * nc, fz * na + uz * nb + rz * nc], m[p + 10]);

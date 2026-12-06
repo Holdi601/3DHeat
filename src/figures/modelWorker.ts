@@ -18,6 +18,8 @@ export interface ModelAsk {
 export interface ModelMesh {
   data: Float32Array;
   count: number;
+  /** The mesh's atlas (`FigureMesh.skin`). */
+  skin?: import('./skinLayout').SkinRef;
 }
 
 export interface ModelAnswer {
@@ -33,14 +35,14 @@ export interface ModelAnswer {
 const RETRY_S = [2, 5, 10];
 
 const templates = new TemplateCache();
-const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count } : null);
+const plain = (m: FigureMesh | null): ModelMesh | null => (m ? { data: m.data, count: m.count, ...(m.skin ? { skin: m.skin } : {}) } : null);
 
 self.onmessage = async (e: MessageEvent<ModelAsk>) => {
   const kind = e.data.kind;
   // The meshes handed over, not copied: a copy is made on the page's thread as the message is read.
   const post = (a: ModelAnswer) => {
     const m = a.models;
-    const own = (x: ModelMesh | null) => (x ? { data: x.data.slice(), count: x.count } : null);
+    const own = (x: ModelMesh | null) => (x ? { ...x, data: x.data.slice() } : null);
     const models = m ? { ...m, full: own(m.full)!, coarse: own(m.coarse), far: own(m.far) } : null;
     const transfer = new Set<ArrayBuffer>();
     for (const x of models ? [models.full, models.coarse, models.far] : []) if (x) transfer.add(x.data.buffer as ArrayBuffer);

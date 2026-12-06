@@ -521,13 +521,19 @@ async function bodyOf(r: Response, cameAndGaveUp: () => boolean): Promise<Uint8A
   return out;
 }
 
+/** A pack figure's data with where its model's images are read from, when it has any (`MeshFigureData.skinAt`). */
+function withSkinAt(m: MeshFigureData, at: string, tag: string): MeshFigureData {
+  if (m.images?.length) m.skinAt = { at, tag };
+  return m;
+}
+
 /** A pack figure's data, or why there is none (`PackFetchFailure`). */
 async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData | PackFetchFailure> {
   if (at.startsWith('shared:')) {
     try {
       const bytes = sharedFigure ? await sharedFigure(at) : null;
       const m = bytes ? decodePackFigure(bytes) : null;
-      return m && valid(m) ? m : bytes ? 'gone' : 'retry';
+      return m && valid(m) ? withSkinAt(m, at, tag) : bytes ? 'gone' : 'retry';
     } catch {
       return 'retry';
     }
@@ -564,7 +570,7 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
       } catch {
         m = null;
       }
-      return valid(m) ? m : 'gone';
+      return valid(m) ? withSkinAt(m, at, tag) : 'gone';
     } catch {
       return 'retry';
     } finally {

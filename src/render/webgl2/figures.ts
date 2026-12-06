@@ -14,6 +14,17 @@ const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
 import { compileProgram, UniformCache } from './glutil';
+import { FigureSkins } from '../figureSkins';
+
+/** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
+const SKIN_BYTES_PER_FRAME = 2 * 1024 * 1024;
+/** The texture unit the figures' atlases are bound to: one nothing else uses (the renderer's go up to 19), so no other draw's binding is touched. */
+const SKIN_UNIT = 20;
+
+interface SkinGl {
+  tex: WebGLTexture;
+  w: number;
+}
 
 interface MeshGl {
   buf: WebGLBuffer;
@@ -28,6 +39,11 @@ interface MeshGl {
 export class GlFigures {
   private readonly prog: WebGLProgram;
   private readonly u: UniformCache;
+  /** The program for a mesh drawn with its atlas (`figureGlslVs(true)`), made the first time one is. */
+  private skinProg: WebGLProgram | null = null;
+  private su: UniformCache | null = null;
+  /** Pack models' atlases (`figureSkins.ts`); only the renderer's own figures (the `uploader`) have them. */
+  private readonly skins: FigureSkins<SkinGl> | null;
   private readonly meshes = new Map<number, MeshGl>();
   private readonly instances: WebGLBuffer;
   private capacity = 0;
@@ -49,6 +65,53 @@ export class GlFigures {
     if (!b) throw new Error('createBuffer failed (figure instances)');
     this.instances = b;
     if (uploader) setMeshUploader(true);
+    this.skins = uploader
+      ? new FigureSkins<SkinGl>(
+          {
+            create: (w, h, levels) => {
+              const tex = gl.createTexture()!;
+              this.withSkinUnit(tex, () => {
+                gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
+              });
+              return { tex, w };
+            },
+            write: (t, level, y, rows, data) =>
+              this.withSkinUnit(t.tex, () => {
+                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+                gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+                gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+                gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, Math.max(1, t.w >> level), rows, gl.RGBA, gl.UNSIGNED_BYTE, data);
+              }),
+            destroy: (t) => gl.deleteTexture(t.tex),
+          },
+          SKIN_BYTES_PER_FRAME,
+        )
+      : null;
+  }
+
+  /** Runs `f` with `tex` bound on the atlases' own unit, the first unit active again after. */
+  private withSkinUnit(tex: WebGLTexture, f: () => void): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + SKIN_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    f();
+    // Every draw here sets the unit it binds to; the first is where they expect to start.
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** The atlas program, made when first needed (a WebGL2 page without pack models never compiles it). */
+  private skinProgram(): { prog: WebGLProgram; u: UniformCache } {
+    if (!this.skinProg) {
+      this.skinProg = compileProgram(this.gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas');
+      this.su = new UniformCache(this.gl, this.skinProg);
+    }
+    return { prog: this.skinProg, u: this.su! };
   }
 
   /** Mesh bytes written this frame (`pump` starts the count); see `meshFor`. */
@@ -128,7 +191,7 @@ export class GlFigures {
 
   /** Whether meshes are on their way (`pump` carries them on). */
   get uploading(): boolean {
-    return this.partial.size > 0 || (this.uploader && uploadsWaiting() > 0);
+    return this.partial.size > 0 || (this.uploader && uploadsWaiting() > 0) || (this.skins?.busy ?? false);
   }
 
   /**
@@ -136,6 +199,7 @@ export class GlFigures {
    * draw (`makeResident`) started, while the budget lasts.
    */
   pump(): void {
+    this.skins?.pump();
     this.uploadedBytes = 0;
     const starting = playbackStarting();
     this.budget = starting ? MESH_BYTES_STARTING : MESH_BYTES_PER_FRAME;
@@ -195,19 +259,31 @@ export class GlFigures {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.staging, 0, need);
 
-    gl.useProgram(this.prog);
-    gl.uniformMatrix4fv(this.u.loc('uViewProj'), false, viewProj);
-    this.u.f3('uCameraPos', cameraPos[0], cameraPos[1], cameraPos[2]);
-    this.u.f1('uFadeStart', 1e9);
-    this.u.f1('uFadeEnd', 1e9 + 1);
-    this.u.f1('uAlphaPass', pass);
-    this.u.f1('uSpinTime', (performance.now() / 1000) % 3600);
+    // Each batch's atlas, where it is drawn with one: the atlas program's uniforms set too when any is.
+    const skins = this.skinsOf(batches);
+    const progs: [WebGLProgram, UniformCache][] = [[this.prog, this.u]];
+    if (skins) {
+      const sp = this.skinProgram();
+      progs.push([sp.prog, sp.u]);
+    }
+    for (const [prog, u] of progs) {
+      gl.useProgram(prog);
+      gl.uniformMatrix4fv(u.loc('uViewProj'), false, viewProj);
+      u.f3('uCameraPos', cameraPos[0], cameraPos[1], cameraPos[2]);
+      u.f1('uFadeStart', 1e9);
+      u.f1('uFadeEnd', 1e9 + 1);
+      u.f1('uAlphaPass', pass);
+      u.f1('uSpinTime', (performance.now() / 1000) % 3600);
+      if (prog === this.skinProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
+    }
+    let current: WebGLProgram = progs[progs.length - 1][0];
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(pass !== 2);
     const S = INSTANCE_STRIDE * 4;
     let first = 0;
-    for (const b of batches) {
+    for (let i = 0; i < batches.length; i++) {
+      const b = batches[i];
       if (!b.count) continue;
       const m = this.meshFor(b.mesh);
       if (!m) {
@@ -215,6 +291,17 @@ export class GlFigures {
         continue;
       }
       m.used = this.frame;
+      const skin = skins?.[i] ?? null;
+      const want = skin ? this.skinProg! : this.prog;
+      if (current !== want) {
+        gl.useProgram(want);
+        current = want;
+      }
+      if (skin) {
+        gl.activeTexture(gl.TEXTURE0 + SKIN_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, skin.tex);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.bindVertexArray(m.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
       // The instance attributes point at this batch's run of the buffer.
@@ -237,8 +324,23 @@ export class GlFigures {
     }
   }
 
+  /** Per batch its atlas when whole on the GPU (asked for otherwise); null when no batch has one. */
+  private skinsOf(batches: FigureBatch[]): (SkinGl | null)[] | null {
+    if (!this.skins) return null;
+    let out: (SkinGl | null)[] | null = null;
+    for (let i = 0; i < batches.length; i++) {
+      const sk = batches[i].count && batches[i].mesh.skin ? this.skins.get(batches[i].mesh.skin) : null;
+      if (!sk) continue;
+      out ??= new Array<SkinGl | null>(batches.length).fill(null);
+      out[i] = sk;
+    }
+    return out;
+  }
+
   dispose(): void {
     const gl = this.gl;
+    this.skins?.dispose();
+    if (this.skinProg) gl.deleteProgram(this.skinProg);
     for (const m of this.meshes.values()) {
       gl.deleteBuffer(m.buf);
       gl.deleteVertexArray(m.vao);

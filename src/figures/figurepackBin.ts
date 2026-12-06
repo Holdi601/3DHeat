@@ -14,19 +14,24 @@
  * differences from the highest index seen so far plus one (both zigzag-coded
  * in 16 bits), and the build's bytes are split into all low bytes, then all
  * high bytes. Neighbouring vertices sit close and new indices mostly count up,
- * so the differences are small and the high bytes mostly zero.
+ * so the differences are small and the high bytes mostly zero. A model with
+ * materials then has each build's look (`skins`, lengths in `skinWords`), its
+ * bytes split the same way; its materials and images are in the header.
  */
 
 /** A pack figure (`MeshFigureData` in `meshfig.ts`; this module stands alone so the servers' config can take it). */
 export interface PackFigure {
   lods: (string | Uint16Array)[];
+  /** How each build looks (`ModelFigure.skins` in `modelpack.ts`), where the model has materials. */
+  skins?: (string | Uint16Array)[];
 }
 
 /**
- * Changes when what the servers make of a model changes (2: triangle counts over 65,535 kept, `WIDE_COUNTS`), so
+ * Changes when what the servers make of a model changes (2: triangle counts over 65,535 kept, `WIDE_COUNTS`; 3: every
+ * primitive of a part read, with its materials, colours and texture coordinates, `skins`), so
  * a browser's copy kept for good under the old tag is asked for again.
  */
-export const PACK_FIGURE_FORMAT = 2;
+export const PACK_FIGURE_FORMAT = 3;
 
 /** 'H3FP', little-endian. */
 const MAGIC = 0x50463348;
@@ -135,11 +140,30 @@ function uncodeLod(b: Uint8Array, words: number): Uint16Array | null {
 
 const pad4 = (n: number) => (n + 3) & ~3;
 
-/** A pack figure as the servers send it (before compression). */
+/** A build's skin words (`PackFigure.skins`) as bytes: all low bytes, then all high bytes. */
+function codeSkin(d: Uint16Array): Uint8Array {
+  const b = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+  const out = new Uint8Array(b.length);
+  const h = d.length;
+  for (let i = 0; i < h; i++) {
+    out[i] = b[2 * i];
+    out[h + i] = b[2 * i + 1];
+  }
+  return out;
+}
+
+function uncodeSkin(b: Uint8Array, words: number): Uint16Array {
+  const c = new Uint16Array(words);
+  for (let i = 0; i < words; i++) c[i] = b[i] | (b[words + i] << 8);
+  return c;
+}
+
+/** A pack figure as the servers send it (before compression); its skins, where it has them, after its builds. */
 export function encodePackFigure(m: PackFigure): Uint8Array {
   const lods = m.lods.map(lodWords);
-  const header = new TextEncoder().encode(JSON.stringify({ ...m, lods: undefined, words: lods.map((l) => l.length) }));
-  const coded = lods.map(codeLod);
+  const skins = m.skins?.map(lodWords);
+  const header = new TextEncoder().encode(JSON.stringify({ ...m, lods: undefined, skins: undefined, words: lods.map((l) => l.length), ...(skins ? { skinWords: skins.map((l) => l.length) } : {}) }));
+  const coded = [...lods.map(codeLod), ...(skins ?? []).map(codeSkin)];
   let size = 8 + pad4(header.length);
   for (const c of coded) size += pad4(c.length);
   const out = new Uint8Array(size);
@@ -162,7 +186,7 @@ export function decodePackFigure(buf: ArrayBuffer | Uint8Array): PackFigure | nu
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     if (b.length < 8 || dv.getUint32(0, true) !== MAGIC) return null;
     const hl = dv.getUint32(4, true);
-    const head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + hl))) as { words: number[]; [field: string]: unknown };
+    const head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + hl))) as { words: number[]; skinWords?: number[]; [field: string]: unknown };
     if (!Array.isArray(head.words)) return null;
     let o = 8 + pad4(hl);
     const lods: Uint16Array[] = [];
@@ -173,8 +197,17 @@ export function decodePackFigure(buf: ArrayBuffer | Uint8Array): PackFigure | nu
       lods.push(l);
       o += pad4(w * 2);
     }
-    const { words: _words, ...rest } = head;
-    return { ...rest, lods };
+    let skins: Uint16Array[] | undefined;
+    if (Array.isArray(head.skinWords)) {
+      skins = [];
+      for (const w of head.skinWords) {
+        if (o + w * 2 > b.length) return null;
+        skins.push(uncodeSkin(b.subarray(o, o + w * 2), w));
+        o += pad4(w * 2);
+      }
+    }
+    const { words: _words, skinWords: _skinWords, ...rest } = head;
+    return { ...rest, lods, ...(skins ? { skins } : {}) };
   } catch {
     return null;
   }

@@ -61,6 +61,7 @@ import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/ins
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
 import { NativeTracks } from './nativeTracks';
+import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
@@ -189,6 +190,11 @@ interface KeptSlot {
  */
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
+/** Pack models' atlas bytes sent in one frame at most (`render/figureSkins.ts`), beside the meshes'. */
+const SKIN_BYTES_PER_FRAME = 1024 * 1024;
+/** `viewport_mesh` headers of an atlas's slice and of a mesh's atlas (`native/crates/viewport/src/figures.rs`). */
+const SKIN_SLICE = 0xfffffffe;
+const MESH_SKIN = 0xfffffffd;
 /** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
 const FRAME_FAILURES_LOST = 30;
 
@@ -1634,9 +1640,31 @@ export class NativeRenderer implements Renderer {
   private atlasSent = false;
   private meshBytes = 0;
   private meshBudget = MESH_BYTES_PER_FRAME;
+  /** Pack models' atlases in the viewport (ids of its own), and the atlas each mesh there was last told to draw with. */
+  private nextSkin = 1;
+  private readonly skins = new FigureSkins<{ id: number; w: number; h: number; levels: number }>(
+    {
+      create: (w, h, levels) => ({ id: this.nextSkin++, w, h, levels }),
+      write: (t, level, y, rows, data) => {
+        const buf = new ArrayBuffer(32 + data.byteLength);
+        new Uint32Array(buf, 0, 8).set([SKIN_SLICE, t.id, t.w, t.h, t.levels, level, y, rows]);
+        new Uint8Array(buf, 32).set(data);
+        void this.invoke('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
+      },
+      destroy: (t) => {
+        void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, t.id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
+      },
+    },
+    SKIN_BYTES_PER_FRAME,
+  );
+  private readonly meshSkin = new Map<number, number>();
 
-  /** Whether `mesh` is whole in the viewport; if not, sends what this frame's budget allows of it. */
-  private meshFor(mesh: FigureMesh): boolean {
+  /**
+   * Whether `mesh` is whole in the viewport; if not, sends what this frame's budget allows of it. `drawn`: the frame
+   * draws it (its atlas, if it has one, asked for and kept; not for a mesh only sent ahead).
+   */
+  private meshFor(mesh: FigureMesh, drawn = true): boolean {
+    if (drawn && mesh.skin) this.skinFor(mesh);
     const m = this.meshes.get(mesh.id);
     if (m) {
       m.used = this.meshFrame;
@@ -1649,6 +1677,15 @@ export class NativeRenderer implements Renderer {
       this.meshPartial.set(mesh.id, u);
     }
     return this.sendMesh(u);
+  }
+
+  /** Tells the viewport which atlas a drawn mesh draws with, once it is whole there (none until then, or after it went). */
+  private skinFor(mesh: FigureMesh): void {
+    const id = this.skins.get(mesh.skin)?.id ?? 0;
+    if ((this.meshSkin.get(mesh.id) ?? 0) === id) return;
+    if (id) this.meshSkin.set(mesh.id, id);
+    else this.meshSkin.delete(mesh.id);
+    void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([MESH_SKIN, mesh.id, id, 0]).buffer)).catch(() => {});
   }
 
   /** One slice of a mesh (`viewport_mesh`: id, vertices, total bytes, offset, then the bytes). */
@@ -1676,6 +1713,7 @@ export class NativeRenderer implements Renderer {
 
   /** A frame's start: uploads under way carried on, then meshes asked for ahead (`makeResident`). */
   private pumpMeshes(): void {
+    this.skins.pump();
     this.meshBytes = 0;
     const starting = playbackStarting();
     this.meshBudget = starting ? MESH_BYTES_STARTING : MESH_BYTES_PER_FRAME;
@@ -1687,7 +1725,7 @@ export class NativeRenderer implements Renderer {
     while (this.meshBytes < this.meshBudget) {
       const mesh = nextToUpload();
       if (!mesh) return;
-      this.meshFor(mesh);
+      this.meshFor(mesh, false);
     }
   }
 
@@ -1697,6 +1735,7 @@ export class NativeRenderer implements Renderer {
     for (const [id, m] of this.meshes) {
       if (this.meshFrame - m.used < 600) continue;
       this.meshes.delete(id);
+      this.meshSkin.delete(id);
       markResident(id, false);
       const buf = new Uint32Array([id, 0, 0, 0]);
       void this.invoke('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
@@ -1705,7 +1744,7 @@ export class NativeRenderer implements Renderer {
 
   /** Whether figure meshes are on their way. */
   get uploading(): boolean {
-    return this.meshPartial.size > 0 || uploadsWaiting() > 0 || this.tracks.uploading;
+    return this.meshPartial.size > 0 || uploadsWaiting() > 0 || this.tracks.uploading || this.skins.busy;
   }
 
   private sameSigns(s: Float32Array): boolean {
@@ -1829,6 +1868,7 @@ export class NativeRenderer implements Renderer {
   dispose(): void {
     this.unCover();
     setMeshUploader(false);
+    this.skins.dispose();
     document.documentElement.classList.remove('native-viewport');
     this.channel?.close();
     void this.invoke('viewport_stop').catch(() => {});

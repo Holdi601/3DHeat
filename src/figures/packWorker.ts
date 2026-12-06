@@ -73,7 +73,7 @@ export interface PackAnswer {
 export const PACK_RETRY_S = [2, 5, 10, 20, 40, 60];
 const tries = new Map<string, number>();
 
-const ARRAYS = ["team", "fixed", "teamN", "fixedN", "teamJ", "fixedJ"] as const;
+const ARRAYS = ["team", "fixed", "teamN", "fixedN", "teamJ", "fixedJ", "fixedX"] as const;
 
 setSharedFigureSource(sharedFigureBytes);
 

@@ -179,13 +179,15 @@ fn instance() -> Vec<f32> {
     vec![0.5, 0.5, 0.5, 0.1, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, -100.0]
 }
 
-/// A one-triangle figure mesh (`MESH_STRIDE` floats a vertex), sent as the page sends it.
+/// A one-triangle figure mesh (`MESH_STRIDE` floats a vertex), sent as the page sends it; each
+/// vertex with a place in an atlas (the last float, the atlas's corner), read when one is bound.
 fn mesh_slice() -> Vec<u8> {
     let mut v = Vec::new();
     for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
         v.extend_from_slice(&p);
         v.extend_from_slice(&[0.8, 0.8, 0.8, 1.0, 0.0, 1.0, 0.0, 0.5, 1.0]);
-        v.extend_from_slice(&[0.0; 12]);
+        v.extend_from_slice(&[0.0; 11]);
+        v.push(-1.0);
     }
     let bytes: &[u8] = bytemuck::cast_slice(&v);
     let mut out = Vec::new();
@@ -310,6 +312,16 @@ fn draws_heat_offscreen() {
     let c = chunk().upload(&r.device).expect("fits the card");
     r.add_chunk(c);
     r.figures.mesh_slice(&r.device, &r.queue, &mesh_slice()).expect("mesh");
+    // The mesh's atlas (`figureSkins.ts`, `nativeRenderer.ts`): 4 x 4 and its two smaller levels, a
+    // level a slice, then the mesh told to draw with it.
+    let le = |w: &[u32]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    for (level, side) in [(0u32, 4u32), (1, 2), (2, 1)] {
+        let mut m = le(&[0xFFFF_FFFE, 1, 4, 4, 3, level, 0, side]);
+        m.extend(std::iter::repeat_n([90u8, 160, 40, 255], (side * side) as usize).flatten());
+        r.figures.mesh_slice(&r.device, &r.queue, &m).expect("atlas slice");
+    }
+    assert_eq!(r.figures.skin_bytes, (16 + 4 + 1) * 4);
+    r.figures.mesh_slice(&r.device, &r.queue, &le(&[0xFFFF_FFFD, 7, 1, 0])).expect("mesh's atlas");
     for m in tracks_messages() {
         r.tracks.message(&r.device, &r.queue, &m).expect("tracks message");
     }

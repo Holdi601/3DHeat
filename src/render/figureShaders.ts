@@ -16,6 +16,8 @@
 import { GEAR_UP, GEAR_UP_BELOW, MESH_STRIDE, NO_PITCH_BELOW } from '../figures/instances';
 import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
+import { SKIN_UV_STEPS } from '../figures/skinLayout';
+import { PAINT_WASH, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 
 /**
  * A part, or a triangle of the scene, at least this opaque is drawn solid: in
@@ -136,28 +138,89 @@ fn edgeShade(e : vec3<f32>) -> f32 {
 }`;
 }
 
-/** The figures' fragment shader in GLSL ES 3.0: the scene's distance fade, the feature lines. */
-export function figureGlslFs(): string {
+/**
+ * A vertex's colour as its tint word says (`figures/tint.ts`): times the team's colour (a built figure's team part),
+ * or a model's paint washed with it at its own lightness; else its own. GLSL ES 3.0.
+ */
+function glslLook(): string {
+  return `
+vec3 lookColour(vec3 own, vec3 team, float tw) {
+  vec3 base = own;
+  if (tw > 1.5) {
+    float k = clamp(dot(own, vec3(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
+    base = mix(own, min(team * k, vec3(1.0)), ${f(PAINT_WASH)});
+  }
+  if (mod(tw, 2.0) > 0.5) base = team * base;
+  return base;
+}`;
+}
+
+function wgslLook(): string {
+  return `
+fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
+  var base = own;
+  if (tw > 1.5) {
+    let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * ${f(WASH_GAIN)}, ${f(WASH_RANGE[0])}, ${f(WASH_RANGE[1])});
+    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(${f(PAINT_WASH)}));
+  }
+  if (tw - 2.0 * floor(tw * 0.5) > 0.5) { base = team * base; }
+  return base;
+}`;
+}
+
+/**
+ * The figures' fragment shader in GLSL ES 3.0: the scene's distance fade, the feature lines. `skin`: the variant that
+ * draws a mesh with its atlas (`figures/skinLayout.ts`): the texel where a vertex has a place in it, cut-outs, and the
+ * light per pixel (the colour is only known here).
+ */
+export function figureGlslFs(skin = false): string {
   return `#version 300 es
 precision highp float;
 in vec4 vColor;
 in vec3 vWorld;
 in vec3 vEdge;
 flat in float vSolid;
+${
+  skin
+    ? `in vec3 vNormal;
+in float vGloss;
+in vec2 vUv;
+// Whether the triangle is in the atlas, its cut-out threshold, its tint word; the team's colour.
+flat in vec3 vSkin;
+flat in vec3 vTeam;
+uniform sampler2D uSkin;`
+    : ''
+}
 uniform vec3  uCameraPos;
 uniform float uFadeStart;
 uniform float uFadeEnd;
 // 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW).
 uniform float uAlphaPass;
 layout(location = 0) out vec4 outColor;
-${glslEdgeShade()}
+${glslEdgeShade()}${skin ? `${glslShade()}${glslLook()}` : ''}
 void main() {
-  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
+${
+  skin
+    ? `  vec4 tex = texture(uSkin, vUv);
   float k = edgeShade(vEdge);
+  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
+  bool inAtlas = vSkin.x > 0.5;
+  if (inAtlas && tex.a < vSkin.y) discard;
+  vec3 own = inAtlas ? tex.rgb : vColor.rgb;
+  vec3 base = lookColour(own, vTeam, vSkin.z);
+  if (vTeam.r < 0.0) base = -vTeam * (${f(WRECK_BASE)} + ${f(WRECK_GAIN)} * dot(own, vec3(0.299, 0.587, 0.114)));
+  float nl = length(vNormal);
+  vec3 lit = shadeFigure(base, nl > 1e-6 ? vNormal / nl : vec3(0.0), vGloss);
+  float a = vColor.a * (inAtlas && vSolid < 0.5 ? tex.a : 1.0);`
+    : `  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
+  float k = edgeShade(vEdge);
+  vec3 lit = vColor.rgb;
+  float a = vColor.a;`
+}
   float d = distance(vWorld, uCameraPos);
   float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, d);
   if (fade <= 0.001) discard;
-  outColor = vec4(vColor.rgb * k, vColor.a * fade);
+  outColor = vec4(lit * k, a * fade);
 }
 `;
 }
@@ -253,20 +316,24 @@ fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, point : bool, art0 : vec4
 }`;
 }
 
-export function figureGlslVs(): string {
+/**
+ * The figures' vertex shader in GLSL ES 3.0. `skin`: the atlas variant (`figureGlslFs`), which hands the light's
+ * inputs and the vertex's place in the atlas to the fragment shader instead of a lit colour.
+ */
+export function figureGlslVs(skin = false): string {
   return `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aColor;
 layout(location = 2) in vec4 aNormal;   // nx, ny, nz, gloss
-layout(location = 3) in float aTint;
+layout(location = 3) in float aTint;    // the tint word (figures/tint.ts)
 layout(location = 4) in vec4 iOrigin;   // x, y, z, scale
 layout(location = 5) in vec4 iForward;  // x, y, z, alpha
 layout(location = 6) in vec4 iUp;
 layout(location = 7) in vec4 iTeam;     // r, g, b, gun elevation
 layout(location = 8) in vec4 aArt0;     // kind, turret pivot x, z, turret built yaw
 layout(location = 9) in vec4 aArt1;     // trunnion x, y, z, gun built yaw
-layout(location = 10) in vec4 aArt2;    // gun built elevation
+layout(location = 10) in vec4 aArt2;    // gun built elevation, dart shape, edge code, place in the atlas
 uniform mat4 uViewProj;
 // Seconds on the scene's clock (wrapped), for spinning parts.
 uniform float uSpinTime;
@@ -274,7 +341,16 @@ out vec4 vColor;
 out vec3 vWorld;
 out vec3 vEdge;
 flat out float vSolid;
-${glslShade()}
+${
+  skin
+    ? `out vec3 vNormal;
+out float vGloss;
+out vec2 vUv;
+flat out vec3 vSkin;
+flat out vec3 vTeam;`
+    : ''
+}
+${skin ? '' : `${glslShade()}${glslLook()}`}
 ${glslEdgeOf()}
 ${glslArticulate()}
 void main() {
@@ -287,7 +363,7 @@ void main() {
     vColor = vec4(0.0);
     vWorld = vec3(0.0);
     vEdge = vec3(1.0);
-    vSolid = 1.0;
+    vSolid = 1.0;${skin ? '\n    vNormal = vec3(0.0);\n    vGloss = 0.0;\n    vUv = vec2(0.0);\n    vSkin = vec3(0.0);\n    vTeam = vec3(0.0);' : ''}
     return;
   }
   vec3 f = iForward.xyz;
@@ -297,10 +373,23 @@ void main() {
   vec3 world = iOrigin.xyz + f * p.x + u * p.y + r * p.z;
   vec3 an = articulate(aNormal.xyz, iUp.w, iTeam.w, false);
   vec3 n = f * an.x + u * an.y + r * an.z;
-  vec3 base = aTint > 0.5 ? iTeam.rgb * aColor.rgb : aColor.rgb;
+  float tw = mod(aTint, ${f(TINT_CUT)});
+${
+  skin
+    ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
+  float q = max(-aArt2.w - 1.0, 0.0);
+  float qx = floor(q / 4096.0);
+  vUv = vec2(qx, q - qx * 4096.0) / ${f(SKIN_UV_STEPS)};
+  vSkin = vec3(aArt2.w < -0.5 ? 1.0 : 0.0, floor(aTint / ${f(TINT_CUT)}) / 255.0, tw);
+  vTeam = iTeam.rgb;
+  vNormal = n;
+  vGloss = aNormal.w;
+  vColor = vec4(aColor.rgb, aColor.a * iForward.w);`
+    : `  vec3 base = lookColour(aColor.rgb, iTeam.rgb, tw);
   // A wreck (\`figures/wreck.ts\`): the whole figure charred, its own shade kept as detail.
   if (iTeam.r < 0.0) base = -iTeam.rgb * (${f(WRECK_BASE)} + ${f(WRECK_GAIN)} * dot(aColor.rgb, vec3(0.299, 0.587, 0.114)));
-  vColor = vec4(shadeFigure(base, n, aNormal.w), aColor.a * iForward.w);
+  vColor = vec4(shadeFigure(base, n, aNormal.w), aColor.a * iForward.w);`
+}
   vWorld = world;
   vEdge = edgeOf(aArt2.z);
   vSolid = aColor.a >= ${f(SEE_THROUGH_BELOW)} ? 1.0 : 0.0;
@@ -309,7 +398,11 @@ void main() {
 `;
 }
 
-export function figureWgsl(): string {
+/**
+ * The figures' shaders in WGSL (`vsFigure`, `fsFigure`). `skin`: the atlas variant (`figureGlslFs`), its atlas and
+ * sampler in group 1.
+ */
+export function figureWgsl(skin = false): string {
   return /* wgsl */ `
 struct SceneUniforms {
   viewProj : mat4x4<f32>,
@@ -317,17 +410,28 @@ struct SceneUniforms {
   cfg      : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
-
+${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}
 struct FigureOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
   @location(1) world : vec3<f32>,
   @location(2) edge : vec3<f32>,
-  @location(3) @interpolate(flat) solid : f32,
+  @location(3) @interpolate(flat) solid : f32,${
+    skin
+      ? `
+  @location(4) normal : vec3<f32>,
+  @location(5) gloss : f32,
+  @location(6) uv : vec2<f32>,
+  // Whether the triangle is in the atlas, its cut-out threshold, its tint word; the team's colour.
+  @location(7) @interpolate(flat) skin : vec3<f32>,
+  @location(8) @interpolate(flat) team : vec3<f32>,`
+      : ''
+  }
 };
 // 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW): a constant of the pipeline.
 override alphaPass : f32 = 0.0;
 ${wgslShade()}
+${wgslLook()}
 ${wgslEdgeOf()}
 ${wgslEdgeShade()}
 ${wgslArticulate()}
@@ -356,7 +460,7 @@ fn vsFigure(
     out.colour = vec4<f32>(0.0);
     out.world = vec3<f32>(0.0);
     out.edge = vec3<f32>(1.0);
-    out.solid = 1.0;
+    out.solid = 1.0;${skin ? '\n    out.normal = vec3<f32>(0.0);\n    out.gloss = 0.0;\n    out.uv = vec2<f32>(0.0);\n    out.skin = vec3<f32>(0.0);\n    out.team = vec3<f32>(0.0);' : ''}
     return out;
   }
   let f = forward.xyz;
@@ -366,11 +470,23 @@ fn vsFigure(
   let world = origin.xyz + f * p.x + up * p.y + r * p.z;
   let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
-  var base = colour.rgb;
-  if (tint > 0.5) { base = team.rgb * colour.rgb; }
+  let tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
+${
+  skin
+    ? `  // The place in the atlas: -(1 + x * 4096 + y), 12 bits an axis (figures/skinLayout.ts packSkinUv).
+  let q = max(-art2.w - 1.0, 0.0);
+  let qx = floor(q / 4096.0);
+  out.uv = vec2<f32>(qx, q - qx * 4096.0) / ${f(SKIN_UV_STEPS)};
+  out.skin = vec3<f32>(select(0.0, 1.0, art2.w < -0.5), floor(tint / ${f(TINT_CUT)}) / 255.0, tw);
+  out.team = team.rgb;
+  out.normal = n;
+  out.gloss = normal.w;
+  out.colour = vec4<f32>(colour.rgb, colour.a * forward.w);`
+    : `  var base = lookColour(colour.rgb, team.rgb, tw);
   // A wreck (\`figures/wreck.ts\`): the whole figure charred, its own shade kept as detail.
   if (team.r < 0.0) { base = -team.rgb * (${f(WRECK_BASE)} + ${f(WRECK_GAIN)} * dot(colour.rgb, vec3<f32>(0.299, 0.587, 0.114))); }
-  out.colour = vec4<f32>(shadeFigure(base, n, normal.w), colour.a * forward.w);
+  out.colour = vec4<f32>(shadeFigure(base, n, normal.w), colour.a * forward.w);`
+}
   out.world = world;
   out.edge = edgeOf(art2.z);
   out.solid = select(0.0, 1.0, colour.a >= ${f(SEE_THROUGH_BELOW)});
@@ -380,12 +496,31 @@ fn vsFigure(
 
 @fragment
 fn fsFigure(in : FigureOut) -> @location(0) vec4<f32> {
-  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+${
+  skin
+    ? `  // Sampled before anything is left out, in uniform control flow.
+  let tex = textureSample(skinTex, skinSampler, in.uv);
   let k = edgeShade(in.edge);
+  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  let inAtlas = in.skin.x > 0.5;
+  if (inAtlas && tex.a < in.skin.y) { discard; }
+  let own = select(in.colour.rgb, tex.rgb, inAtlas);
+  var base = lookColour(own, in.team, in.skin.z);
+  if (in.team.r < 0.0) { base = -in.team * (${f(WRECK_BASE)} + ${f(WRECK_GAIN)} * dot(own, vec3<f32>(0.299, 0.587, 0.114))); }
+  let nl = length(in.normal);
+  var nn = vec3<f32>(0.0);
+  if (nl > 1e-6) { nn = in.normal / nl; }
+  let lit = shadeFigure(base, nn, in.gloss);
+  let a = in.colour.a * select(1.0, tex.a, inAtlas && in.solid < 0.5);`
+    : `  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
+  let k = edgeShade(in.edge);
+  let lit = in.colour.rgb;
+  let a = in.colour.a;`
+}
   let d = distance(in.world, u.camera.xyz);
   let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
   if (fade <= 0.001) { discard; }
-  return vec4<f32>(in.colour.rgb * k, in.colour.a * fade);
+  return vec4<f32>(lit * k, a * fade);
 }
 `;
 }

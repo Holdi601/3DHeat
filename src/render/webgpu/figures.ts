@@ -10,6 +10,17 @@ import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { figureWgsl, seeThrough } from '../figureShaders';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
+import { FigureSkins } from '../figureSkins';
+
+/** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
+const SKIN_BYTES_PER_FRAME = 4 * 1024 * 1024;
+
+/** A figure atlas on the GPU, with the bind group the skinned pipelines read it through. */
+interface SkinGpu {
+  tex: GPUTexture;
+  w: number;
+  group: GPUBindGroup;
+}
 
 /** Figure mesh bytes written in one frame at most; see `meshFor`. */
 const MESH_BYTES_PER_FRAME = 2 * 1024 * 1024;
@@ -39,6 +50,8 @@ interface SeeDraw {
   /** Byte offset of the run in `instances`. */
   offset: number;
   group: GPUBindGroup;
+  /** The mesh's atlas, when it is drawn with it. */
+  skin: SkinGpu | null;
   /** Instance count, or with `args` the byte offset of its indirect arguments. */
   count: number;
   args: GPUBuffer | null;
@@ -49,6 +62,11 @@ export class GpuFigures {
   readonly pipeline: GPURenderPipeline;
   /** The see-through parts, after everything solid, not writing depth (`SEE_THROUGH_BELOW`). */
   private readonly seePipeline: GPURenderPipeline;
+  /** The same two for a mesh drawn with its atlas (`figureWgsl(true)`), the atlas in group 1. */
+  private readonly skinPipeline: GPURenderPipeline;
+  private readonly seeSkinPipeline: GPURenderPipeline;
+  /** Pack models' atlases (`figureSkins.ts`). */
+  readonly skins: FigureSkins<SkinGpu>;
   private readonly seeDraws: SeeDraw[] = [];
   private readonly meshes = new Map<number, MeshGpu>();
   private instances: GPUBuffer | null = null;
@@ -62,22 +80,28 @@ export class GpuFigures {
     blend: GPUBlendState,
   ) {
     const module = device.createShaderModule({ label: 'figures', code: figureWgsl() });
+    const skinModule = device.createShaderModule({ label: 'figures with atlas', code: figureWgsl(true) });
     const M = MESH_STRIDE * 4;
     const I = INSTANCE_STRIDE * 4;
     // One layout for both, so a bind group made for `pipeline` serves the see-through pass too.
-    const layout = device.createPipelineLayout({
-      bindGroupLayouts: [
-        device.createBindGroupLayout({
-          label: 'figures',
-          entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
-        }),
+    const scene = device.createBindGroupLayout({
+      label: 'figures',
+      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
+    });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [scene] });
+    const skinGroup = device.createBindGroupLayout({
+      label: 'figure atlas',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       ],
     });
-    const pipeline = (alphaPass: number, depthWriteEnabled: boolean): GPURenderPipeline => device.createRenderPipeline({
-      label: alphaPass === 2 ? 'figures see-through' : 'figures',
-      layout,
+    const skinLayout = device.createPipelineLayout({ bindGroupLayouts: [scene, skinGroup] });
+    const pipeline = (alphaPass: number, depthWriteEnabled: boolean, skin = false): GPURenderPipeline => device.createRenderPipeline({
+      label: `figures${alphaPass === 2 ? ' see-through' : ''}${skin ? ' with atlas' : ''}`,
+      layout: skin ? skinLayout : layout,
       vertex: {
-        module,
+        module: skin ? skinModule : module,
         entryPoint: 'vsFigure',
         buffers: [
           {
@@ -105,12 +129,31 @@ export class GpuFigures {
           },
         ],
       },
-      fragment: { module, entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
+      fragment: { module: skin ? skinModule : module, entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depthFormat, depthWriteEnabled, depthCompare: GPU_DEPTH_TEST },
     });
     this.pipeline = pipeline(1, true);
     this.seePipeline = pipeline(2, false);
+    this.skinPipeline = pipeline(1, true, true);
+    this.seeSkinPipeline = pipeline(2, false, true);
+    // Mip levels, and an oblique look at a hull kept sharp.
+    const sampler = device.createSampler({ label: 'figure atlas', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 });
+    this.skins = new FigureSkins<SkinGpu>(
+      {
+        create: (w, h, levels) => {
+          const tex = device.createTexture({ label: 'figure atlas', size: [w, h], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+          const group = device.createBindGroup({ label: 'figure atlas', layout: skinGroup, entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: sampler }] });
+          return { tex, w, group };
+        },
+        write: (t, level, y, rows, data) => {
+          const lw = Math.max(1, t.w >> level);
+          device.queue.writeTexture({ texture: t.tex, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: lw * 4, rowsPerImage: rows }, { width: lw, height: rows });
+        },
+        destroy: (t) => t.tex.destroy(),
+      },
+      SKIN_BYTES_PER_FRAME,
+    );
     setMeshUploader(true);
   }
 
@@ -166,7 +209,7 @@ export class GpuFigures {
 
   /** Whether meshes are on their way (`pump` carries them on). */
   get uploading(): boolean {
-    return this.partial.size > 0 || uploadsWaiting() > 0;
+    return this.partial.size > 0 || uploadsWaiting() > 0 || this.skins.busy;
   }
 
   /**
@@ -174,6 +217,7 @@ export class GpuFigures {
    * draw (`makeResident`) started, while the budget lasts.
    */
   pump(): void {
+    this.skins.pump();
     this.uploadedBytes = 0;
     // While playback starts the meshes asked for ahead wait; the frame's own draws take a smaller slice.
     const starting = playbackStarting();
@@ -197,18 +241,35 @@ export class GpuFigures {
    */
   drawIndirect(pass: GPURenderPassEncoder, meshes: FigureMesh[], instances: GPUBuffer, first: Uint32Array, room: Uint32Array, args: GPUBuffer, bindGroup: GPUBindGroup): void {
     this.frame++;
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, bindGroup);
+    const cur = { p: null as GPURenderPipeline | null };
     for (let i = 0; i < meshes.length; i++) {
       if (!room[i]) continue;
       const m = this.meshFor(meshes[i]);
       if (!m) continue;
       m.used = this.frame;
+      const skin = this.bind(pass, this.skinOf(meshes[i]), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, instances, first[i] * INSTANCE_STRIDE * 4);
       pass.drawIndirect(args, i * 16);
-      if (m.see) this.seeDraws.push({ m, instances, offset: first[i] * INSTANCE_STRIDE * 4, group: bindGroup, count: i * 16, args });
+      if (m.see) this.seeDraws.push({ m, instances, offset: first[i] * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: i * 16, args });
     }
+  }
+
+  /** A mesh's atlas once it is whole on the GPU (asked for otherwise); null: drawn in its vertex colours. */
+  private skinOf(mesh: FigureMesh): SkinGpu | null {
+    return mesh.skin ? this.skins.get(mesh.skin) : null;
+  }
+
+  /** Sets the pipeline a mesh is drawn with, with its atlas or without (`cur`: the one set last); returns the atlas. */
+  private bind(pass: GPURenderPassEncoder, skin: SkinGpu | null, see: boolean, cur: { p: GPURenderPipeline | null }, group: GPUBindGroup): SkinGpu | null {
+    const p = skin ? (see ? this.seeSkinPipeline : this.skinPipeline) : see ? this.seePipeline : this.pipeline;
+    if (cur.p !== p) {
+      pass.setPipeline(p);
+      pass.setBindGroup(0, group);
+      cur.p = p;
+    }
+    if (skin) pass.setBindGroup(1, skin.group);
+    return skin;
   }
 
   /**
@@ -217,9 +278,10 @@ export class GpuFigures {
    */
   drawSeeThrough(pass: GPURenderPassEncoder): void {
     if (!this.seeDraws.length) return;
-    pass.setPipeline(this.seePipeline);
+    const cur = { p: null as GPURenderPipeline | null };
     for (const d of this.seeDraws) {
-      pass.setBindGroup(0, d.group);
+      cur.p = null;
+      this.bind(pass, d.skin, true, cur, d.group);
       pass.setVertexBuffer(0, d.m.buf);
       pass.setVertexBuffer(1, d.instances, d.offset);
       if (d.args) pass.drawIndirect(d.args, d.count);
@@ -258,8 +320,7 @@ export class GpuFigures {
       this.instances = this.device.createBuffer({ label: 'figure instances', size: Math.max(need * 4 * 2, 1024 * INSTANCE_STRIDE * 4), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     }
     this.device.queue.writeBuffer(this.instances, 0, this.staging.buffer, 0, need * 4);
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, bindGroup);
+    const cur = { p: null as GPURenderPipeline | null };
     let first = 0;
     for (const b of batches) {
       if (!b.count) continue;
@@ -269,10 +330,11 @@ export class GpuFigures {
         continue;
       }
       m.used = this.frame;
+      const skin = this.bind(pass, this.skinOf(b.mesh), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, this.instances, first * INSTANCE_STRIDE * 4);
       pass.draw(m.count, b.count);
-      if (m.see) this.seeDraws.push({ m, instances: this.instances, offset: first * INSTANCE_STRIDE * 4, group: bindGroup, count: b.count, args: null });
+      if (m.see) this.seeDraws.push({ m, instances: this.instances, offset: first * INSTANCE_STRIDE * 4, group: bindGroup, skin, count: b.count, args: null });
       first += b.count;
     }
     if (this.frame % 600 === 0) {
@@ -287,6 +349,7 @@ export class GpuFigures {
 
   dispose(): void {
     setMeshUploader(false);
+    this.skins.dispose();
     for (const m of this.meshes.values()) m.buf.destroy();
     this.meshes.clear();
     for (const u of this.partial.values()) u.buf.destroy();

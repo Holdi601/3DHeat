@@ -268,7 +268,8 @@ const MODEL_PACK_ROUTE = '/__heat3d/model-pack';
  * model converted to a pack figure (`figureFromModelGlb`, then the figure pack's
  * binary form), compressed, made once and kept for the most recent units asked
  * for. A unit's tag changes when its file does, so the browser keeps a model
- * until it is rebuilt.
+ * until it is rebuilt. With `raw=1` the unit's `.glb` itself, for its textures
+ * (`figures/skinWorker.ts`).
  */
 function modelPack(): Plugin {
   const where = (): string[] => {
@@ -459,6 +460,22 @@ function modelPack(): Plugin {
       const tag = sw?.tag ?? pack.units[unit].tag;
       const from = sw ? { dir: sw.pack.dir, file: sw.pack.files[sw.unit], scale: sw.pack.scale } : { dir: pack.dir, file: pack.files[unit], scale: pack.scale };
       res.setHeader('Cache-Control', url.searchParams.get('v') === tag ? 'public, max-age=31536000, immutable' : 'no-cache');
+      // `raw=1`: the model's file itself, for its atlas (`figures/skinWorker.ts`); already packed, sent as it is.
+      if (url.searchParams.get('raw') === '1') {
+        if (fresh(`"${tag}-raw"`)) return;
+        let file: Buffer;
+        try {
+          file = readFileSync(`${from.dir}/${from.file}`);
+        } catch {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader('Content-Type', 'model/gltf-binary');
+        res.setHeader('Content-Length', file.length);
+        res.end(file);
+        return;
+      }
       res.setHeader('Content-Type', 'application/octet-stream');
       res.setHeader('Vary', 'Accept-Encoding');
       if (fresh(`"${tag}"`)) return;

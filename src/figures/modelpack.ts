@@ -20,7 +20,9 @@
  * `rest`: the yaw it was built facing) and `rotor.N` (a propeller or rotor:
  * extras `{ spin: 'rotor', pivot, axis, diameter }`). Positions are float32 metres
  * in the figure frame (x forward, y up, z right) about the unit's own origin,
- * where the game puts it. A `dm` node may hold further parts (damage-model
+ * where the game puts it. Every primitive of a part is read, with its
+ * `COLOR_0`, `TEXCOORD_0` and material (`baseColorFactor`, base colour
+ * texture, `alphaMode`, `extras.kind`: `modelSkin.ts`). A `dm` node may hold further parts (damage-model
  * parts with their armour in extras); they are not drawn. A unit whose `kind`
  * is `static` (a barrier, building or container) stands for no unit.
  *
@@ -29,7 +31,8 @@
  * `tools/local-data.json` (vite.config.ts): the index as `{ version: 1, packs:
  * [{ game, units: { <unit id>: { tag, domain, type, name, names, aliases } } }] }`,
  * and each unit's model, converted on the server to a pack figure
- * (`figurepackBin.ts`), at `/u/<game>/<unit id>?v=<tag>`.
+ * (`figurepackBin.ts`), at `/u/<game>/<unit id>?v=<tag>` (with `&raw=1` the
+ * `.glb` itself, whose images the atlas is made from: `skinWorker.ts`).
  *
  * A unit is drawn as, in turn: its own game's model (the data names the unit's
  * id), another game's model of the same vehicle (the catalogue figure both
@@ -38,6 +41,8 @@
  * as a variant of the figure it replaces (`<figure>@model:<game>:<unit id>`),
  * so it is placed, lit, jointed and drawn by the same code as every figure.
  */
+
+import { halfBits, modelMaterials, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial } from './modelSkin';
 
 type Vec3 = [number, number, number];
 
@@ -53,6 +58,8 @@ export interface ModelPart {
   /** A turret's yaw as built, radians, right positive (PI: a ship's after turret). */
   rest?: number;
   track?: boolean;
+  /** More of the part `of` (an index into the parts): a part over 65,535 vertices, in pieces that move with it. */
+  of?: number;
 }
 
 /**
@@ -69,7 +76,22 @@ export interface ModelFigure {
   prop?: { at: Vec3; diameter: number };
   /** The box of the body without its `aerial` parts (antennas, whips): what the figure's size is taken from. */
   bounds?: number[];
+  /** The model's materials and base-colour images, where its file has any (`modelSkin.ts`). */
+  materials?: ModelMaterial[];
+  images?: ModelImage[];
+  /**
+   * Per build (as `lods`), how each part looks (`SKIN_WORDS`): for every part in order its runs of triangles by material
+   * (u16 count, then per run u16 material (`NO_MATERIAL`: the team's colour), u16 triangles low, u16 high), then per
+   * vertex its colour (u16 r | g << 8, u16 b | a << 8, sRGB) and texture coordinates (two half floats; NaN: none).
+   * Absent: a model with no material or vertex colour, drawn in the team's colour as before.
+   */
+  skins?: Uint16Array[];
 }
+
+/** A run of triangles without a material in `ModelFigure.skins`: drawn in the team's colour. */
+export const NO_MATERIAL = 0xffff;
+/** Words per vertex in `ModelFigure.skins`: colour (2), texture coordinates (2). */
+export const SKIN_WORDS = 4;
 
 /** Where the servers serve the model packs' index (204 when there is none); a unit's model is at `/u/<game>/<unit>?v=<tag>` under it. */
 export const MODEL_PACK_ROUTE = '/__heat3d/model-pack';
@@ -159,14 +181,22 @@ interface GltfNode {
   extras?: Record<string, unknown>;
 }
 
-interface Gltf {
-  nodes: GltfNode[];
-  meshes: { primitives: { attributes: { POSITION: number }; indices: number }[] }[];
-  accessors: { bufferView: number; componentType: number; count: number; byteOffset?: number }[];
-  bufferViews: { byteOffset?: number; byteLength: number }[];
+interface GltfPrimitive {
+  attributes: { POSITION: number; COLOR_0?: number; TEXCOORD_0?: number };
+  indices: number;
+  material?: number;
+  mode?: number;
 }
 
-function readGlb(bytes: Uint8Array): { json: Gltf; bin: Uint8Array } {
+export interface Gltf extends GltfSkinParts {
+  nodes: GltfNode[];
+  meshes: { primitives: GltfPrimitive[] }[];
+  accessors: { bufferView: number; componentType: number; count: number; byteOffset?: number; type?: string; normalized?: boolean }[];
+  bufferViews: { byteOffset?: number; byteLength: number; byteStride?: number }[];
+}
+
+/** A `.glb`'s JSON and binary chunk. */
+export function readGlb(bytes: Uint8Array): { json: Gltf; bin: Uint8Array } {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
   let o = 12;
@@ -187,8 +217,15 @@ function readGlb(bytes: Uint8Array): { json: Gltf; bin: Uint8Array } {
 function accessor(g: Gltf, bin: Uint8Array, i: number): Float32Array | Uint16Array | Uint32Array {
   const a = g.accessors[i];
   const v = g.bufferViews[a.bufferView];
+  // Positions interleaved with other attributes: read vertex by vertex.
+  if (a.componentType === 5126 && v.byteStride && v.byteStride !== 12) {
+    const r = readFloats(g, bin, i);
+    if (!r) throw new Error('accessor does not read');
+    return r.data;
+  }
   const at = bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
   const src = bin.buffer.slice(at, at + v.byteLength - (a.byteOffset ?? 0));
+  if (a.componentType === 5121) return Uint16Array.from(new Uint8Array(src, 0, a.count));
   if (a.componentType === 5126) return new Float32Array(src, 0, a.count * 3);
   if (a.componentType === 5123) return new Uint16Array(src, 0, a.count);
   if (a.componentType === 5125) return new Uint32Array(src, 0, a.count);
@@ -198,9 +235,134 @@ function accessor(g: Gltf, bin: Uint8Array, i: number): Float32Array | Uint16Arr
 const vec3 = (x: unknown): Vec3 | null =>
   Array.isArray(x) && x.length === 3 && x.every((c) => typeof c === 'number' && Number.isFinite(c)) ? [x[0], x[1], x[2]] : null;
 
+/** One primitive of a part as read: positions, triangles, colours (rgba, sRGB) and texture coordinates where it has them, its material. */
+interface Prim {
+  p: Float32Array;
+  idx: ArrayLike<number>;
+  col: Float32Array | null;
+  uv: Float32Array | null;
+  mat: number;
+}
+
+/** A part's vertices and triangles at one level as written, at most 65,535 vertices, with its runs of triangles by material. */
+interface Piece {
+  p: Float32Array;
+  idx: Uint32Array;
+  /** 4 a vertex (sRGB rgba) and 2 a vertex (NaN: none), with `runs` (material, triangles, ...): only for a model with a look. */
+  col: Float32Array | null;
+  uv: Float32Array | null;
+  runs: number[];
+}
+
+function primsOf(g: Gltf, bin: Uint8Array, mesh: number): Prim[] {
+  const out: Prim[] = [];
+  for (const q of g.meshes[mesh]?.primitives ?? []) {
+    if ((q.mode ?? 4) !== 4 || q.attributes.POSITION === undefined) continue;
+    const p = accessor(g, bin, q.attributes.POSITION) as Float32Array;
+    const n = p.length / 3;
+    const idx = q.indices !== undefined ? accessor(g, bin, q.indices) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
+    let col: Float32Array | null = null;
+    const c = readFloats(g, bin, q.attributes.COLOR_0);
+    if (c && (c.comps === 3 || c.comps === 4) && c.data.length === n * c.comps) {
+      col = new Float32Array(n * 4);
+      for (let v = 0; v < n; v++) {
+        col[v * 4] = toSrgb(c.data[v * c.comps]);
+        col[v * 4 + 1] = toSrgb(c.data[v * c.comps + 1]);
+        col[v * 4 + 2] = toSrgb(c.data[v * c.comps + 2]);
+        col[v * 4 + 3] = c.comps === 4 ? Math.max(0, Math.min(1, c.data[v * 4 + 3])) : 1;
+      }
+    }
+    const t = readFloats(g, bin, q.attributes.TEXCOORD_0);
+    const uv = t && t.comps === 2 && t.data.length === n * 2 ? t.data : null;
+    out.push({ p, idx, col, uv, mat: q.material ?? NO_MATERIAL });
+  }
+  return out;
+}
+
+/** A vertex's colour and texture coordinates into a piece: its own colour, else its material's, else white. */
+function lookOf(q: Prim, v: number, mats: ModelMaterial[], col: Float32Array | number[], uv: Float32Array | number[], at: number): void {
+  const m = mats[q.mat];
+  for (let c = 0; c < 4; c++) col[at * 4 + c] = q.col ? q.col[v * 4 + c] : m ? m.color[c] : 1;
+  uv[at * 2] = q.uv ? q.uv[v * 2] : NaN;
+  uv[at * 2 + 1] = q.uv ? q.uv[v * 2 + 1] : NaN;
+}
+
+/**
+ * A part's primitives as one piece, or, past 65,535 vertices in all, as several (each triangle whole in one): a game's
+ * full-detail hull in several materials may well be more.
+ */
+function piecesOf(prims: Prim[], mats: ModelMaterial[] | null): Piece[] {
+  const total = prims.reduce((s, q) => s + q.p.length / 3, 0);
+  const run = (runs: number[], mat: number, nt: number) => {
+    const m = mats && mat < mats.length ? mat : NO_MATERIAL;
+    if (runs.length && runs[runs.length - 2] === m) runs[runs.length - 1] += nt;
+    else runs.push(m, nt);
+  };
+  if (total <= 0xffff) {
+    const p = new Float32Array(total * 3);
+    const idx = new Uint32Array(prims.reduce((s, q) => s + q.idx.length - (q.idx.length % 3), 0));
+    const col = mats ? new Float32Array(total * 4) : null;
+    const uv = mats ? new Float32Array(total * 2) : null;
+    const runs: number[] = [];
+    let vo = 0;
+    let io = 0;
+    for (const q of prims) {
+      const nv = q.p.length / 3;
+      const ni = q.idx.length - (q.idx.length % 3);
+      p.set(q.p, vo * 3);
+      for (let k = 0; k < ni; k++) idx[io + k] = q.idx[k] + vo;
+      if (mats) for (let v = 0; v < nv; v++) lookOf(q, v, mats, col!, uv!, vo + v);
+      run(runs, q.mat, ni / 3);
+      vo += nv;
+      io += ni;
+    }
+    return [{ p, idx, col, uv, runs }];
+  }
+  const out: Piece[] = [];
+  let P: number[] = [];
+  let I: number[] = [];
+  let C: number[] = [];
+  let U: number[] = [];
+  let runs: number[] = [];
+  let nv = 0;
+  const flush = () => {
+    if (I.length) out.push({ p: Float32Array.from(P), idx: Uint32Array.from(I), col: mats ? Float32Array.from(C) : null, uv: mats ? Float32Array.from(U) : null, runs });
+    P = [];
+    I = [];
+    C = [];
+    U = [];
+    runs = [];
+    nv = 0;
+  };
+  for (const q of prims) {
+    const map = new Int32Array(q.p.length / 3).fill(-1);
+    const nt = Math.floor(q.idx.length / 3);
+    for (let t = 0; t < nt; t++) {
+      const tri = [q.idx[t * 3], q.idx[t * 3 + 1], q.idx[t * 3 + 2]];
+      const need = tri.reduce((s, v) => s + (map[v] < 0 ? 1 : 0), 0);
+      if (nv + need > 0xffff) {
+        flush();
+        map.fill(-1);
+      }
+      for (const v of tri) {
+        if (map[v] >= 0) continue;
+        map[v] = nv++;
+        P.push(q.p[v * 3], q.p[v * 3 + 1], q.p[v * 3 + 2]);
+        if (mats) lookOf(q, v, mats, C, U, map[v]);
+      }
+      I.push(map[tri[0]], map[tri[1]], map[tri[2]]);
+      run(runs, q.mat, 1);
+    }
+  }
+  flush();
+  return out;
+}
+
 /**
  * A pack model (`.glb` bytes in the layout above) as a mesh figure: its three levels of detail, 16-bit over their
- * common box, with the turret and gun as jointed parts. Throws on a file of another layout.
+ * common box, with the turret and gun as jointed parts. Every primitive of a part is read; where the model has
+ * materials or vertex colours, their colours, images and texture coordinates come along (`skins`). Throws on a file of
+ * another layout.
  */
 export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
   const { json: g, bin } = readGlb(bytes);
@@ -210,26 +372,30 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
   const lodNodes = (root.children ?? []).map((i) => g.nodes[i]).filter((n) => /^lod\d$/.test(n.name ?? '')).sort((a, b) => (a.name! < b.name! ? -1 : 1));
   if (!lodNodes.length) throw new Error('no levels of detail');
   const lods = lodNodes.map((ln) => {
-    const parts = new Map<string, { p: Float32Array; idx: Uint16Array | Uint32Array; extras?: Record<string, unknown> }>();
+    const parts = new Map<string, { prims: Prim[]; extras?: Record<string, unknown> }>();
     for (const ci of ln.children ?? []) {
       const n = g.nodes[ci];
       if (n.mesh === undefined || !PART_NAME.test(n.name ?? '')) continue;
-      const prim = g.meshes[n.mesh].primitives[0];
-      parts.set(n.name!, { p: accessor(g, bin, prim.attributes.POSITION) as Float32Array, idx: accessor(g, bin, prim.indices) as Uint16Array, extras: n.extras });
+      const prims = primsOf(g, bin, n.mesh);
+      if (prims.length) parts.set(n.name!, { prims, extras: n.extras });
     }
     return parts;
   });
+  // A look (materials, vertex colours) only where a part has one: a model without is drawn as before.
+  const looks = lods.some((l) => [...l.values()].some((x) => x.prims.some((q) => q.mat !== NO_MATERIAL || q.col)));
+  const look = looks ? modelMaterials(g, bin) : null;
   const present = [...new Set(lods.flatMap((l) => [...l.keys()]))].sort((a, b) => {
     const [ka, pa] = partRank(a);
     const [kb, pb] = partRank(b);
     return ka - kb || pa - pb;
   });
+  const pieces = lods.map((l) => new Map([...l].map(([name, x]) => [name, piecesOf(x.prims, look ? look.materials : null)])));
   const extrasOf = (name: string) => lods.map((l) => l.get(name)?.extras).find((e) => e);
   // Joints: a turret turns about its ring when it has a pivot; a gun raises about its trunnion, on its turret when
   // there is one (`parent` counts jointed parts). Rotors are drawn where they stand (figures have no spinning joint);
   // a propeller gets the faint disc of a turning one.
   const parts: ModelPart[] = [];
-  const order: string[] = [];
+  const order: { name: string; k: number }[] = [];
   const jointIndex = new Map<string, number>();
   let prop: ModelFigure['prop'];
   for (const name of present) {
@@ -237,6 +403,7 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     const x = extrasOf(name) ?? {};
     const pivot = vec3(x.pivot);
     const unnumbered = name === base;
+    const own = parts.length;
     // An aircraft's landing gear (`retract`) is down on the ground and when slow and low, up in flight (`GEAR_UP`
     // in instances.ts): drawn in its own colour, folded into its pivot when up. A ground unit's is running gear.
     if (base === 'gear' && x.retract === true && pivot) {
@@ -262,54 +429,63 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
       parts.push({ name, pivot, joint: 'spin', axis, rate: 2 * Math.PI * (main ? 3 : 4) });
       if (!prop && axis[0] > 0.9 && typeof x.diameter === 'number') prop = { at: pivot, diameter: x.diameter };
     } else parts.push({ name, pivot: [0, 0, 0] });
-    order.push(name);
+    order.push({ name, k: 0 });
+    // A part in pieces: the further pieces move with the first.
+    const n = Math.max(1, ...pieces.map((l) => l.get(name)?.length ?? 0));
+    for (let k = 1; k < n; k++) {
+      parts.push({ name, pivot: [0, 0, 0], of: own, ...(parts[own].track ? { track: true } : {}) });
+      order.push({ name, k });
+    }
   }
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (const l of lods)
-    for (const { p } of l.values())
-      for (let v = 0; v < p.length; v += 3)
-        for (let a = 0; a < 3; a++) {
-          if (p[v + a] < lo[a]) lo[a] = p[v + a];
-          if (p[v + a] > hi[a]) hi[a] = p[v + a];
-        }
+    for (const { prims } of l.values())
+      for (const { p } of prims)
+        for (let v = 0; v < p.length; v += 3)
+          for (let a = 0; a < 3; a++) {
+            if (p[v + a] < lo[a]) lo[a] = p[v + a];
+            if (p[v + a] > hi[a]) hi[a] = p[v + a];
+          }
   if (!Number.isFinite(lo[0])) throw new Error('no geometry');
   // The body's box without the thin parts that stand off it (antennas): what the figure's size is taken from.
   const blo = [Infinity, Infinity, Infinity];
   const bhi = [-Infinity, -Infinity, -Infinity];
   let aerials = false;
-  for (const [name, { p }] of lods[0]) {
+  for (const [name, { prims }] of lods[0]) {
     if (name.startsWith('aerial')) {
       aerials = true;
       continue;
     }
-    for (let v = 0; v < p.length; v += 3)
-      for (let a = 0; a < 3; a++) {
-        if (p[v + a] < blo[a]) blo[a] = p[v + a];
-        if (p[v + a] > bhi[a]) bhi[a] = p[v + a];
-      }
+    for (const { p } of prims)
+      for (let v = 0; v < p.length; v += 3)
+        for (let a = 0; a < 3; a++) {
+          if (p[v + a] < blo[a]) blo[a] = p[v + a];
+          if (p[v + a] > bhi[a]) bhi[a] = p[v + a];
+        }
   }
   const bounds = aerials && Number.isFinite(blo[0]) ? [...blo, ...bhi].map((x) => x * scale) : undefined;
   for (let a = 0; a < 3; a++) if (hi[a] - lo[a] < 1e-3) hi[a] = lo[a] + 1e-3;
-  const words = lods.map((l) => {
+  const words = pieces.map((l) => {
     // A full-detail part may have more than 65,535 triangles: then every triangle count takes two words
     // (`WIDE_COUNTS` in figurepackBin.ts; a count in one word wrapped and the rest of the build read as garbage).
-    const wide = order.some((name) => (l.get(name)?.idx.length ?? 0) / 3 > 0xffff);
+    const at = (o: { name: string; k: number }) => l.get(o.name)?.[o.k];
+    const wide = order.some((o) => (at(o)?.idx.length ?? 0) / 3 > 0xffff);
     const counts: number[] = [order.length | (wide ? 0x8000 : 0)];
-    const body: number[][] = [];
-    for (const name of order) {
-      const q = l.get(name);
+    const body: Uint16Array[] = [];
+    for (const o of order) {
+      const q = at(o);
       const nv = q ? q.p.length / 3 : 0;
       const nt = q ? q.idx.length / 3 : 0;
-      if (nv > 0xffff) throw new Error(`${name}: ${nv} vertices, over 16 bits`);
+      if (nv > 0xffff) throw new Error(`${o.name}: ${nv} vertices, over 16 bits`);
       if (wide) counts.push(nv, nt & 0xffff, Math.floor(nt / 0x10000));
       else counts.push(nv, nt);
-      const w = new Array<number>(nv * 3 + nt * 3);
+      const w = new Uint16Array(nv * 3 + nt * 3);
       for (let v = 0; v < nv * 3; v++) {
         const a = v % 3;
         w[v] = Math.round(((q!.p[v] - lo[a]) / (hi[a] - lo[a])) * 65535);
       }
-      for (let t = 0; t < nt * 3; t++) w[nv * 3 + t] = q!.idx[t];
+      if (q) w.set(q.idx, nv * 3);
       body.push(w);
     }
     const out = new Uint16Array(counts.length + body.reduce((s, b) => s + b.length, 0));
@@ -322,6 +498,28 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     return out;
   });
   while (words.length < 3) words.push(words[words.length - 1]);
+  const skins = look
+    ? pieces.map((l) => {
+        const out: number[] = [];
+        const byte = (x: number) => Math.max(0, Math.min(255, Math.round(x * 255)));
+        for (const o of order) {
+          const q = l.get(o.name)?.[o.k];
+          if (!q) {
+            out.push(0);
+            continue;
+          }
+          out.push(q.runs.length / 2);
+          for (let r = 0; r < q.runs.length; r += 2) out.push(q.runs[r], q.runs[r + 1] & 0xffff, Math.floor(q.runs[r + 1] / 0x10000));
+          const nv = q.p.length / 3;
+          for (let v = 0; v < nv; v++) {
+            const c = q.col!;
+            out.push(byte(c[v * 4]) | (byte(c[v * 4 + 1]) << 8), byte(c[v * 4 + 2]) | (byte(c[v * 4 + 3]) << 8), halfBits(q.uv![v * 2]), halfBits(q.uv![v * 2 + 1]));
+          }
+        }
+        return Uint16Array.from(out);
+      })
+    : undefined;
+  if (skins) while (skins.length < 3) skins.push(skins[skins.length - 1]);
   // A pack whose models are in another measure than its game's data (`scale` in its index): the box and the pivots
   // scaled, the 16-bit positions span the box whatever it is.
   if (scale !== 1) {
@@ -336,6 +534,7 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     lods: words.slice(0, 3),
     ...(prop ? { prop } : {}),
     ...(bounds ? { bounds } : {}),
+    ...(look && skins ? { materials: look.materials, images: look.images, skins: skins.slice(0, 3) } : {}),
   };
 }
 

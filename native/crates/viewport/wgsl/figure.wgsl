@@ -28,6 +28,16 @@ fn shadeFigure(base : vec3<f32>, n : vec3<f32>, gloss : f32) -> vec3<f32> {
   return min(c, vec3<f32>(0.7)) + 0.3 * (1.0 - exp(-max(c - vec3<f32>(0.7), vec3<f32>(0.0)) / 0.3));
 }
 
+fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
+  var base = own;
+  if (tw > 1.5) {
+    let k = clamp(dot(own, vec3<f32>(0.299, 0.587, 0.114)) * 2.4, 0.35, 1.0);
+    base = mix(own, min(team * k, vec3<f32>(1.0)), vec3<f32>(0.5));
+  }
+  if (tw - 2.0 * floor(tw * 0.5) > 0.5) { base = team * base; }
+  return base;
+}
+
 fn edgeOf(code : f32) -> vec3<f32> {
   if (code < 0.5) { return vec3<f32>(1.0); }
   let c = u32(code - 0.5);
@@ -127,8 +137,8 @@ fn vsFigure(
   let world = origin.xyz + f * p.x + up * p.y + r * p.z;
   let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
-  var base = colour.rgb;
-  if (tint > 0.5) { base = team.rgb * colour.rgb; }
+  let tw = tint - 8.0 * floor(tint / 8.0);
+  var base = lookColour(colour.rgb, team.rgb, tw);
   // A wreck (`figures/wreck.ts`): the whole figure charred, its own shade kept as detail.
   if (team.r < 0.0) { base = -team.rgb * (0.55 + 0.9 * dot(colour.rgb, vec3<f32>(0.299, 0.587, 0.114))); }
   out.colour = vec4<f32>(shadeFigure(base, n, normal.w), colour.a * forward.w);
@@ -143,8 +153,10 @@ fn vsFigure(
 fn fsFigure(in : FigureOut) -> @location(0) vec4<f32> {
   if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
   let k = edgeShade(in.edge);
+  let lit = in.colour.rgb;
+  let a = in.colour.a;
   let d = distance(in.world, u.camera.xyz);
   let fade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, d);
   if (fade <= 0.001) { discard; }
-  return vec4<f32>(in.colour.rgb * k, in.colour.a * fade);
+  return vec4<f32>(lit * k, a * fade);
 }

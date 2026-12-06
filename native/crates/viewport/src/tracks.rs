@@ -395,7 +395,7 @@ impl Tracks {
     /// parts (`see` false) or, after everything solid, the see-through ones.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, figures: &Figures, group: &wgpu::BindGroup, see: bool) {
         let Some(s) = self.store.as_ref().filter(|_| self.placed) else { return };
-        let mut set = false;
+        let mut cur = 0u8;
         for (i, &id) in s.meshes.iter().enumerate() {
             if s.run_room[i] == 0 {
                 continue;
@@ -404,11 +404,7 @@ impl Tracks {
             if see && !has_see {
                 continue;
             }
-            if !set {
-                figures.set_pipeline(pass, see);
-                pass.set_bind_group(0, group, &[]);
-                set = true;
-            }
+            figures.bind_mesh(pass, id, see, group, &mut cur);
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, s.instances.slice(s.run_first[i] as u64 * INSTANCE_STRIDE as u64 * 4..));
             pass.draw_indirect(&s.args, i as u64 * 16);

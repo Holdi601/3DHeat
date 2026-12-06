@@ -163,6 +163,7 @@ export function nativeShaders(): Record<string, string> {
     'peel.wgsl': PEEL_WGSL,
     'line.wgsl': LINE_WGSL,
     'figure.wgsl': figureWgsl(),
+    'figure_skin.wgsl': figureWgsl(true),
     'cube.wgsl': CUBE_WGSL,
     'look.wgsl': LOOK_WGSL,
     'symbol.wgsl': symbolWgsl(),

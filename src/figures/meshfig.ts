@@ -17,7 +17,11 @@
 import type { Frame3, Rgb, Vec3 } from '../race/geometry';
 import { atDetail, COARSE, FAR, finish, into, joint, newKit, PAINT, type Anchor, type FigBuffer, type Kit, type Template } from './kit';
 import { lodCounts, lodWords } from './figurepackBin';
-import { Mesh } from './mesh';
+import { Mesh, type Corner } from './mesh';
+import { halfValue, type ModelImage, type ModelMaterial } from './modelSkin';
+import { NO_MATERIAL } from './modelpack';
+import { packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
+import { TINT_CUT, TINT_WASH } from './tint';
 import { ring } from './parts';
 import { lodFromPx } from './detail';
 
@@ -38,6 +42,8 @@ export interface MeshPart {
   tone?: number;
   /** Running gear: the whole part in the track colour. */
   track?: boolean;
+  /** A further piece of the part `of` (an index into `parts`): it moves with that part (a part over 16-bit vertices). */
+  of?: number;
 }
 
 export interface MeshFigureData {
@@ -71,6 +77,12 @@ export interface MeshFigureData {
    * the 16-bit words themselves (`figurepackBin.ts`).
    */
   lods: (string | Uint16Array)[];
+  /** A pack model's materials and images (`modelSkin.ts`), and per build how each part looks (`ModelFigure.skins`). */
+  materials?: ModelMaterial[];
+  images?: ModelImage[];
+  skins?: (string | Uint16Array)[];
+  /** Where the model's file is, to read its images from when its atlas is made (`figurepack.ts` sets it). */
+  skinAt?: { at: string; tag: string };
 }
 
 /** The team colour's shade on a mesh figure's body, as on a built hull. */
@@ -106,6 +118,125 @@ export function decodeLod(m: MeshFigureData, lod: number): { p: Float32Array; id
     o += nt * 3;
   }
   return out;
+}
+
+/** How one part of a build looks (`MeshFigureData.skins`): its runs of triangles (material, count, ...), per vertex colour (rgba) and texture coordinates (NaN: none). */
+export interface PartSkin {
+  runs: number[];
+  col: Float32Array;
+  uv: Float32Array;
+}
+
+/** The parts of one build's skin (null for a part without one); null when the figure has none or it does not read. */
+export function decodeSkin(m: MeshFigureData, lod: number): (PartSkin | null)[] | null {
+  const w = m.skins?.[lod];
+  if (w === undefined || m.lods[lod] === undefined) return null;
+  const d = lodWords(w);
+  const c = lodCounts(lodWords(m.lods[lod]));
+  if (!c) return null;
+  const out: (PartSkin | null)[] = [];
+  let o = 0;
+  for (let i = 0; i < c.nv.length; i++) {
+    if (o >= d.length) return null;
+    const n = d[o++];
+    if (!n) {
+      out.push(null);
+      continue;
+    }
+    const runs: number[] = [];
+    for (let r = 0; r < n; r++, o += 3) runs.push(d[o], d[o + 1] + d[o + 2] * 0x10000);
+    const nv = c.nv[i];
+    if (o + nv * 4 > d.length) return null;
+    const col = new Float32Array(nv * 4);
+    const uv = new Float32Array(nv * 2);
+    for (let v = 0; v < nv; v++, o += 4) {
+      col[v * 4] = (d[o] & 0xff) / 255;
+      col[v * 4 + 1] = (d[o] >> 8) / 255;
+      col[v * 4 + 2] = (d[o + 1] & 0xff) / 255;
+      col[v * 4 + 3] = (d[o + 1] >> 8) / 255;
+      uv[v * 2] = halfValue(d[o + 2]);
+      uv[v * 2 + 1] = halfValue(d[o + 3]);
+    }
+    out.push({ runs, col, uv });
+  }
+  return out;
+}
+
+const layouts = new WeakMap<MeshFigureData, SkinLayout | null>();
+
+/** A figure's atlas layout (`skinLayout.ts`), worked out once. */
+function layoutOf(m: MeshFigureData): SkinLayout | null {
+  let l = layouts.get(m);
+  if (l === undefined) {
+    l = skinLayout(m.images, m.materials);
+    layouts.set(m, l);
+  }
+  return l;
+}
+
+/** The kinds of surface that are never washed with the team's colour (`tint.ts`). */
+const OWN_COLOUR = new Set(['glass', 'light', 'track', 'decal', 'emissive']);
+
+/** Whether a material is the paint the team's colour washes: marked so, or, on a model that marks none, any body surface. */
+function isPaint(m: MeshFigureData, mat: ModelMaterial): boolean {
+  const marked = m.materials!.some((q) => q.kind === 'paint');
+  return marked ? mat.kind === 'paint' : !OWN_COLOUR.has(mat.kind ?? '') && mat.alpha !== 'blend';
+}
+
+/**
+ * One part's triangles that have a material, written into the fixed part with their own colours and, where `layout`,
+ * their places in the atlas: a triangle whose texture coordinates span more than one image (a tiled track) keeps its
+ * colour alone. Returns whether any corner was placed in the atlas.
+ */
+function emitLook(k: Kit, m: MeshFigureData, p: Float32Array, idx: Uint16Array, sk: PartSkin, keep: Uint8Array, shift: Vec3, crease: number, layout: SkinLayout | null): boolean {
+  const mats = m.materials!;
+  const nt = idx.length / 3;
+  const matOf = new Int32Array(nt).fill(NO_MATERIAL);
+  for (let r = 0, t = 0; r < sk.runs.length; r += 2) for (let e = t + sk.runs[r + 1]; t < e && t < nt; t++) matOf[t] = sk.runs[r];
+  const look = new Mesh();
+  for (let v = 0; v < p.length / 3; v++) look.v([p[v * 3] + shift[0], p[v * 3 + 1] + shift[1], p[v * 3 + 2] + shift[2]], [sk.col[v * 4], sk.col[v * 4 + 1], sk.col[v * 4 + 2]]);
+  const lookMat: number[] = [];
+  for (let t = 0; t < nt; t++) {
+    if (!keep[t] || matOf[t] === NO_MATERIAL || !mats[matOf[t]]) continue;
+    look.tri(idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]);
+    lookMat.push(matOf[t]);
+  }
+  if (!lookMat.length) return false;
+  let placed = false;
+  // The triangle the corners are of, and its whole-image shift (texture coordinates past 1 that repeat the image).
+  let at = -1;
+  let du = 0;
+  let dv = 0;
+  let fits = false;
+  const paint = mats.map((q) => isPaint(m, q));
+  const corner = (t: number, v: number, c: Corner): void => {
+    const mat = mats[lookMat[t]];
+    c.gloss = mat.kind === 'glass' ? 1 : 0;
+    // See-through (BLEND) at its alpha, or part see-through where the file gives none; a cut-out or opaque part solid.
+    const a = mat.color[3] < 0.99 ? mat.color[3] : sk.col[v * 4 + 3];
+    c.alpha = mat.alpha !== 'blend' ? 1 : a < 0.99 ? a : mat.kind === 'glass' ? 0.45 : 0.6;
+    const cell = layout ? layout.cellOf[lookMat[t]] : -1;
+    let uv = 0;
+    if (cell >= 0 && layout) {
+      if (at !== t) {
+        at = t;
+        const us = [0, 1, 2].map((q) => sk.uv[look.idx[t * 3 + q] * 2]);
+        const vs = [0, 1, 2].map((q) => sk.uv[look.idx[t * 3 + q] * 2 + 1]);
+        fits = us.every(Number.isFinite) && vs.every(Number.isFinite);
+        if (fits) {
+          du = Math.floor(Math.min(...us) + 1e-4);
+          dv = Math.floor(Math.min(...vs) + 1e-4);
+          fits = Math.max(...us) - du <= 1.001 && Math.max(...vs) - dv <= 1.001;
+        }
+      }
+      if (fits) uv = packSkinUv(layout.cells[cell], sk.uv[v * 2] - du, sk.uv[v * 2 + 1] - dv, layout.w, layout.h);
+    }
+    if (uv) placed = true;
+    c.uv = uv;
+    c.tint = (paint[lookMat[t]] ? TINT_WASH : 0) + (uv && mat.alpha === 'mask' ? TINT_CUT * Math.max(1, Math.round((mat.cutoff ?? 0.5) * 255)) : 0);
+  };
+  look.emit(k.fixed, { crease, wound: true, corner });
+  return placed;
 }
 
 /** The built figure's hull triangles (every vertex on no joint: hull and running gear), copied with their paint and normals. */
@@ -203,10 +334,19 @@ export function singleSided(p: Float32Array, idx: ArrayLike<number>): Uint8Array
   return keep;
 }
 
-function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
+/**
+ * One build of a mesh figure. `skinned`: a build drawn big on screen, whose material triangles are placed in the
+ * figure's atlas (`Template.skin`); the others draw a model's materials in their colours alone.
+ */
+function buildLod(m: MeshFigureData, lod: number, base?: Template, skinned = false): Template {
   const k = newKit();
   const parts = decodeLod(m, lod);
+  const skins = m.materials?.length ? decodeSkin(m, lod) : null;
+  const layout = skinned && skins && m.skinAt ? layoutOf(m) : null;
+  let placed = false;
   const joints: number[] = [];
+  /** Per part, the joint it moves with (-1: the hull): a further piece of a part (`of`) moves with it. */
+  const jointOfPart: number[] = [];
   // A hybrid: the built hull, and this model's turret moved onto the built turret's ring.
   const hybrid = m.hull === 'built' && base !== undefined;
   const shift: Vec3 = [0, 0, 0];
@@ -224,9 +364,11 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
     shift[1] = deckUnder(base, parts[ti].p, shift) - own[1];
   }
   m.parts.forEach((part, i) => {
+    jointOfPart[i] = -1;
     if (hybrid && !part.joint) return;
     let j = -1;
-    if (part.joint) {
+    if (part.of !== undefined) j = jointOfPart[part.of] ?? -1;
+    else if (part.joint) {
       const parent = part.parent !== undefined ? (joints[part.parent] ?? -1) : -1;
       j = joint(k, {
         kind: part.joint,
@@ -238,9 +380,20 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
       });
       joints.push(j);
     }
+    jointOfPart[i] = j;
     into(k, j);
+    if (!parts[i]) return;
     const { p, idx } = parts[i];
     if (!idx.length) return;
+    const keep = singleSided(p, idx);
+    const crease = m.crease ?? CREASE;
+    // A model's materials: their triangles in their own colours (and atlas places), the rest as below.
+    const sk = skins?.[i];
+    if (sk && sk.runs.some((x, r) => r % 2 === 0 && x !== NO_MATERIAL)) {
+      if (emitLook(k, m, p, idx, sk, keep, shift, crease, layout)) placed = true;
+      const nt = idx.length / 3;
+      for (let r = 0, t = 0; r < sk.runs.length; r += 2) for (let e = t + sk.runs[r + 1]; t < e && t < nt; t++) if (sk.runs[r] !== NO_MATERIAL) keep[t] = 0;
+    }
     const tone = part.tone ?? HULL_TONE;
     const body: Rgb = [tone, tone, tone];
     const team = new Mesh();
@@ -251,7 +404,6 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
       fixed.v(at, PAINT.track);
     }
     const gear = !part.joint ? m.gear : undefined;
-    const keep = singleSided(p, idx);
     for (let t = 0; t < idx.length; t += 3) {
       if (!keep[t / 3]) continue;
       const a = idx[t],
@@ -260,13 +412,14 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template): Template {
       const dst = part.track || (gear && (p[a * 3 + 1] + p[b * 3 + 1] + p[c * 3 + 1]) / 3 < gear.top && Math.abs(p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 > gear.inner) ? fixed : team;
       dst.tri(a, b, c);
     }
-    const crease = m.crease ?? CREASE;
     if (team.idx.length) team.emit(k.team, { crease, wound: true });
     if (fixed.idx.length) fixed.emit(k.fixed, { crease, wound: true });
   });
   into(k, -1);
   if (m.prop) ring(k.fixed, FACING_FORWARD, m.prop.at[1], m.prop.at[2], m.prop.at[0] - 0.02, m.prop.diameter / 2, PAINT.rotor, 0.18, 28);
-  return finish(k, m.anchor);
+  const t = finish(k, m.anchor);
+  if (placed && layout && m.skinAt) t.skin = { key: `${m.skinAt.at}?v=${m.skinAt.tag}`, at: m.skinAt.at, tag: m.skinAt.tag, w: layout.w, h: layout.h, cells: layout.cells };
+  return t;
 }
 
 /**
@@ -286,9 +439,12 @@ export function finestDeferred(m: MeshFigureData): boolean {
   return m.hull !== 'built' && m.lods.length >= 3 && lodTriangles(m, 0) > FINE_EAGER_TRIS;
 }
 
-/** A mesh figure's finest build on its own (`fine` of a deferred one), with the figure's bounds. */
-export function buildMeshFine(m: MeshFigureData): Template {
-  const t = buildLod(m, 0);
+/**
+ * A mesh figure's finest build on its own (`fine` of a deferred one), with the figure's bounds; `lod` another build
+ * drawn as its full one (a deferred figure's second). Both are drawn big on screen: placed in the figure's atlas.
+ */
+export function buildMeshFine(m: MeshFigureData, lod = 0): Template {
+  const t = buildLod(m, lod, undefined, true);
   if (m.bounds?.length === 6 && m.bounds.every(Number.isFinite)) {
     t.min = [m.bounds[0], m.bounds[1], m.bounds[2]];
     t.max = [m.bounds[3], m.bounds[4], m.bounds[5]];
@@ -304,7 +460,7 @@ export function buildMeshFine(m: MeshFigureData): Template {
  */
 export function buildMeshFigure(m: MeshFigureData, built?: () => Template): Template {
   if (finestDeferred(m)) {
-    const t = buildMeshFine({ ...m, lods: [m.lods[1]] });
+    const t = buildMeshFine(m, 1);
     let f: Template | undefined;
     let fine: Template | undefined;
     t.coarse = () => t;
@@ -330,7 +486,7 @@ export function buildMeshFigure(m: MeshFigureData, built?: () => Template): Temp
     return t;
   }
   const base = m.hull === 'built' && built ? built() : undefined;
-  const t = buildLod(m, 0, base);
+  const t = buildLod(m, 0, base, true);
   if (m.bounds?.length === 6 && m.bounds.every(Number.isFinite)) {
     t.min = [m.bounds[0], m.bounds[1], m.bounds[2]];
     t.max = [m.bounds[3], m.bounds[4], m.bounds[5]];

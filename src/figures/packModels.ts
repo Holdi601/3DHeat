@@ -77,7 +77,7 @@ const fineFailed = new Set<string>();
 let fineBytes = 0;
 
 const templateBytes = (t: Template, mesh: FigureMesh): number =>
-  mesh.data.byteLength + [t.team, t.fixed, t.teamN, t.fixedN, t.teamJ, t.fixedJ].reduce((s, a) => s + (a?.byteLength ?? 0), 0);
+  mesh.data.byteLength + [t.team, t.fixed, t.teamN, t.fixedN, t.teamJ, t.fixedJ, t.fixedX].reduce((s, a) => s + (a?.byteLength ?? 0), 0);
 
 /** A figure's finest build when it is here (and on the GPU); else null, and it is asked for. */
 function fineOf(name: string): Template | null {
