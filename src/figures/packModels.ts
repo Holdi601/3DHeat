@@ -31,7 +31,7 @@ const FINE_BYTES = 768e6;
 /** How long a finest build not drawn is kept at least, ms. */
 const FINE_IDLE_MS = 3000;
 const fines = new Map<string, { t: Template; bytes: number; used: number }>();
-/** Finest builds asked of the worker and not back yet. */
+/** Finest builds asked of the worker and not whole on the GPU yet. */
 const fineAsked = new Set<string>();
 /** Figures whose finest build could not be had: not asked for again this visit. */
 const fineFailed = new Set<string>();
@@ -59,6 +59,8 @@ function fineOf(name: string): Template | null {
 function keepFine(name: string, t: Template, mesh: FigureMesh): void {
   const now = performance.now();
   const bytes = templateBytes(t, mesh);
+  const had = fines.get(name);
+  if (had) fineBytes -= had.bytes;
   fines.set(name, { t, bytes, used: now });
   fineBytes += bytes;
   // Over the budget: those drawn longest ago go first, never one drawn in the last few seconds.
@@ -71,10 +73,10 @@ function keepFine(name: string, t: Template, mesh: FigureMesh): void {
 }
 
 function adoptFine(a: PackAnswer): void {
-  fineAsked.delete(a.name);
   const x = a.lods?.[0];
   const m = a.meshes?.[0];
   if (!x || !m) {
+    fineAsked.delete(a.name);
     if (a.error) console.warn(`pack figure ${a.name} (full detail): ${a.error}`);
     fineFailed.add(a.name);
     return;
@@ -87,8 +89,11 @@ function adoptFine(a: PackAnswer): void {
     t.max = base.max;
   }
   const mesh = adoptMesh(t, m.data, m.count);
-  // Drawn from the frame it is whole on the GPU; until then the figure's second build stands in.
+  // Drawn from the frame it is whole on the GPU; until then the figure's second build stands in. It counts as asked
+  // for until then: its upload takes seconds, and asked again each frame meanwhile, the worker built it over and
+  // over and each copy queued hundreds of megabytes more for the GPU.
   makeResident([mesh], () => {
+    fineAsked.delete(a.name);
     keepFine(a.name, t, mesh);
   });
 }
@@ -151,7 +156,7 @@ export function packModelsState(): {
   asked: number;
   here: number;
   waiting: number;
-  /** Full-detail builds here, asked for and not back, and their megabytes. */
+  /** Full-detail builds here, asked for and not on the GPU yet, and their megabytes. */
   fine: { here: number; asked: number; mb: number };
 } {
   return { asked: asked.size, here: adopted.size, waiting: answers.size, fine: { here: fines.size, asked: fineAsked.size, mb: Math.round(fineBytes / 1e6) } };
