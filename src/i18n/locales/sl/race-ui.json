@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model avtomobila naložen} two {# modela avtomobila naložena} few {# modeli avtomobilov naloženi} other {# modelov avtomobilov naloženih}}",
   "race.ui.shapes.none": "Ni datoteke z avtomobili: lastni avtomobili pregledovalnika po vrsti in dobi. Za obliko vsakega avtomobila jo enkrat ustvarite iz nameščene igre z:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Narisan kot: {name}} sameModel {Narisan kot: {name} (isti model, najbližji po letih)} sameMake {Narisan kot: {name} (ista znamka, najbližja po letih)} similar {Narisan kot: {name} (najbližji avtomobil)} plain {Narisan kot: {name}} other {Narisan kot: enosedežnik}}",
+  "race.ui.shapes.sizeFromLaps": "Velikost koles izmerjena iz vaših krogov",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasični} retro {iz 80. in 90. let} other {sodobni}}",
   "race.ui.shapes.body.saloon": "limuzina",
   "race.ui.shapes.body.coupe": "kupe",

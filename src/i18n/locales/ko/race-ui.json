@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, other {차량 모델 #개 불러옴}}",
   "race.ui.shapes.none": "차량 파일 없음: 뷰어 자체 차량을 종류와 시대별로 표시합니다. 각 차량 고유의 형태를 쓰려면 설치된 게임에서 한 번만 만드세요:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {표시 형태: {name}} sameModel {표시 형태: {name} (같은 모델, 연식이 가장 가까운 차)} sameMake {표시 형태: {name} (같은 제조사, 연식이 가장 가까운 차)} similar {표시 형태: {name} (가장 비슷한 차)} plain {표시 형태: {name}} other {표시 형태: 싱글시터}}",
+  "race.ui.shapes.sizeFromLaps": "휠 크기는 내 랩에서 측정",
   "race.ui.shapes.body": "{body}, {era, select, classic {클래식} retro {80~90년대} other {현대}}",
   "race.ui.shapes.body.saloon": "세단",
   "race.ui.shapes.body.coupe": "쿠페",

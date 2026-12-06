@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# модел кола е зареден} other {# модела коли са заредени}}",
   "race.ui.shapes.none": "Няма файл с коли: собствените коли на визуализатора по вид и епоха. За формата на всяка кола създайте файл веднъж от инсталираната си игра с:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Изобразена като: {name}} sameModel {Изобразена като: {name} (същият модел, най-близък по години)} sameMake {Изобразена като: {name} (същата марка, най-близка по години)} similar {Изобразена като: {name} (най-близката кола)} plain {Изобразена като: {name}} other {Изобразена като: едноместен болид}}",
+  "race.ui.shapes.sizeFromLaps": "Размерът на колелата е измерен от вашите обиколки",
   "race.ui.shapes.body": "{body}, {era, select, classic {класически} retro {80-те и 90-те} other {модерен}}",
   "race.ui.shapes.body.saloon": "седан",
   "race.ui.shapes.body.coupe": "купе",

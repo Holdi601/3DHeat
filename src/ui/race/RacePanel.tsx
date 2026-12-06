@@ -106,7 +106,8 @@ function shapeLine(lap: LapTrace, packs: CarPack[]): string {
   const name = match.car
     ? (model?.name ?? '')
     : (match.spec?.name ?? t('race.ui.shapes.body', { body: BODY_NAMES[match.body](), era: match.era }));
-  return t('race.ui.shapes.drawnAs', { kind: match.kind, name });
+  const line = t('race.ui.shapes.drawnAs', { kind: match.kind, name });
+  return model?.pack?.car.wheelSize === 'telemetry' ? `${line} · ${t('race.ui.shapes.sizeFromLaps')}` : line;
 }
 
 /** The car files in use, and how to add one. */

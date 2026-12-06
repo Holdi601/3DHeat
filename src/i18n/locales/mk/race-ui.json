@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# модел на автомобил е вчитан} other {# модели на автомобили се вчитани}}",
   "race.ui.shapes.none": "Нема датотека со автомобили: сопствените автомобили на прегледувачот, по вид и епоха. За обликот на секој автомобил, создајте ја еднаш од вашата инсталирана игра со:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Нацртан како: {name}} sameModel {Нацртан како: {name} (ист модел, најблизок по години)} sameMake {Нацртан како: {name} (иста марка, најблиска по години)} similar {Нацртан како: {name} (најблизок автомобил)} plain {Нацртан како: {name}} other {Нацртан како: едносед болид}}",
+  "race.ui.shapes.sizeFromLaps": "Големината на тркалата е измерена од вашите кругови",
   "race.ui.shapes.body": "{body}, {era, select, classic {класичен} retro {80-тите и 90-тите} other {современ}}",
   "race.ui.shapes.body.saloon": "седан",
   "race.ui.shapes.body.coupe": "купе",

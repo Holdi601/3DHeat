@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# autómodell betöltve} other {# autómodell betöltve}}",
   "race.ui.shapes.none": "Nincs autófájl: a megjelenítő saját autói, fajta és korszak szerint. Minden autó saját alakjához készítsd el egyszer a telepített játékból ezzel:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Ábrázolva: {name}} sameModel {Ábrázolva: {name} (ugyanaz a modell, évek szerint a legközelebbi)} sameMake {Ábrázolva: {name} (ugyanaz a márka, évek szerint a legközelebbi)} similar {Ábrázolva: {name} (legközelebbi autó)} plain {Ábrázolva: {name}} other {Ábrázolva: együléses versenyautó}}",
+  "race.ui.shapes.sizeFromLaps": "A kerékméret a köreidből mérve",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasszikus} retro {80-as és 90-es évek} other {modern}}",
   "race.ui.shapes.body.saloon": "szedán",
   "race.ui.shapes.body.coupe": "kupé",

@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model auta načítaný} few {# modely áut načítané} many {# modelu áut načítaného} other {# modelov áut načítaných}}",
   "race.ui.shapes.none": "Žiadny súbor s autami: vlastné autá prehliadača podľa druhu a éry. Pre tvar každého auta ho raz vytvorte z nainštalovanej hry pomocou:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Vykreslené ako: {name}} sameModel {Vykreslené ako: {name} (ten istý model, najbližší podľa rokov)} sameMake {Vykreslené ako: {name} (tá istá značka, najbližšia podľa rokov)} similar {Vykreslené ako: {name} (najbližšie auto)} plain {Vykreslené ako: {name}} other {Vykreslené ako: monopost}}",
+  "race.ui.shapes.sizeFromLaps": "Veľkosť kolies zmeraná z vašich kôl",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasické} retro {80. a 90. roky} other {moderné}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "kupé",

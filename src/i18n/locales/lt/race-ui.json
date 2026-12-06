@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# automobilio modelis įkeltas} few {# automobilio modeliai įkelti} many {# automobilio modelio įkelta} other {# automobilio modelių įkelta}}",
   "race.ui.shapes.none": "Nėra automobilių failo: žiūryklės savi automobiliai pagal rūšį ir erą. Kiekvieno automobilio savitai formai vieną kartą sukurkite jį iš įdiegto žaidimo naudodami:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Nupiešta kaip: {name}} sameModel {Nupiešta kaip: {name} (tas pats modelis, artimiausias pagal metus)} sameMake {Nupiešta kaip: {name} (ta pati markė, artimiausia pagal metus)} similar {Nupiešta kaip: {name} (artimiausias automobilis)} plain {Nupiešta kaip: {name}} other {Nupiešta kaip: vienvietis lenktynių automobilis}}",
+  "race.ui.shapes.sizeFromLaps": "Ratų dydis išmatuotas iš jūsų ratų",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasikinis} retro {devintojo ir dešimtojo dešimtmečio} other {šiuolaikinis}}",
   "race.ui.shapes.body.saloon": "sedanas",
   "race.ui.shapes.body.coupe": "kupė",

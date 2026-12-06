@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# automodel geladen} other {# automodellen geladen}}",
   "race.ui.shapes.none": "Geen autobestand: de eigen auto's van de viewer, naar soort en tijdperk. Voor de eigen vorm van elke auto maak je er eenmalig een uit je geïnstalleerde game met:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Getekend als: {name}} sameModel {Getekend als: {name} (zelfde model, dichtstbijzijnde in jaren)} sameMake {Getekend als: {name} (zelfde merk, dichtstbijzijnde in jaren)} similar {Getekend als: {name} (dichtstbijzijnde auto)} plain {Getekend als: {name}} other {Getekend als: een eenzitter}}",
+  "race.ui.shapes.sizeFromLaps": "Wielmaat gemeten uit je ronden",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassiek} retro {jaren 80 en 90} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

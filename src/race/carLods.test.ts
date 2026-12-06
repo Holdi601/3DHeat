@@ -123,6 +123,15 @@ describe('car file version 2', () => {
     expect(model.roof).toBe(1.3);
   });
 
+  it('says where the wheel size comes from: measured from laps, else estimated', async () => {
+    const measured = boxCar();
+    measured.car.wheelSize = 'telemetry';
+    const unsaid = boxCar();
+    unsaid.car.key = 'TST_Box_21';
+    const pack = await readCarPack(await v2File([measured, unsaid]));
+    expect(pack.cars.map((c) => c.wheelSize)).toEqual(['telemetry', 'estimate']);
+  });
+
   it('refuses a header whose parts do not add up', async () => {
     const bad = async (change: (c: Partial<PackCar>) => void) => {
       const c = boxCar();

@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, other {#車種を読み込みました}}",
   "race.ui.shapes.none": "車ファイルがありません：ビューア独自の車を種類と年代別に表示します。各車固有の形状にするには、インストール済みのゲームから一度だけ作成します：",
   "race.ui.shapes.drawnAs": "{kind, select, exact {描画：{name}} sameModel {描画：{name} (同じモデル、年式が最も近い車)} sameMake {描画：{name} (同じメーカー、年式が最も近い車)} similar {描画：{name} (最も近い車)} plain {描画：{name}} other {描画：シングルシーター}}",
+  "race.ui.shapes.sizeFromLaps": "ホイールサイズはあなたのラップから計測",
   "race.ui.shapes.body": "{body}、{era, select, classic {クラシック} retro {80〜90年代} other {現代}}",
   "race.ui.shapes.body.saloon": "セダン",
   "race.ui.shapes.body.coupe": "クーペ",

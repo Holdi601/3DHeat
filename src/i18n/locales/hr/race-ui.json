@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model automobila učitan} few {# modela automobila učitana} other {# modela automobila učitano}}",
   "race.ui.shapes.none": "Nema datoteke s automobilima: vlastiti automobili preglednika, po vrsti i epohi. Za oblik svakog automobila jednom je izradite iz instalirane igre pomoću:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Prikazan kao: {name}} sameModel {Prikazan kao: {name} (isti model, najbliži po godinama)} sameMake {Prikazan kao: {name} (ista marka, najbliža po godinama)} similar {Prikazan kao: {name} (najbliži automobil)} plain {Prikazan kao: {name}} other {Prikazan kao: jednosjed}}",
+  "race.ui.shapes.sizeFromLaps": "Veličina kotača izmjerena iz vaših krugova",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasični} retro {80-ih i 90-ih} other {moderni}}",
   "race.ui.shapes.body.saloon": "limuzina",
   "race.ui.shapes.body.coupe": "kupe",

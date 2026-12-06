@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# modelo de carro carregado} other {# modelos de carro carregados}}",
   "race.ui.shapes.none": "Sem ficheiro de carros: os carros próprios do visualizador, por tipo e época. Para a forma de cada carro, crie um uma só vez a partir do jogo instalado com:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Desenhado como: {name}} sameModel {Desenhado como: {name} (mesmo modelo, o mais próximo em anos)} sameMake {Desenhado como: {name} (mesma marca, a mais próxima em anos)} similar {Desenhado como: {name} (carro mais próximo)} plain {Desenhado como: {name}} other {Desenhado como: um monolugar}}",
+  "race.ui.shapes.sizeFromLaps": "Tamanho das rodas medido a partir das suas voltas",
   "race.ui.shapes.body": "{body}, {era, select, classic {clássico} retro {anos 80 e 90} other {moderno}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

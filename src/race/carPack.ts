@@ -39,6 +39,8 @@ export interface PackCar {
   dataAt?: number;
   dataBytes?: number;
   rawBytes?: number;
+  /** Version 2: where the wheels' size comes from - `telemetry`: measured from the laps the tool found for the car; `estimate`: from its shape. */
+  wheelSize?: 'telemetry' | 'estimate';
 }
 
 /** What a material is: `paint` takes the lap's colour, `taillight` lights up as the car brakes, `tyre` shows its temperature. */
@@ -160,6 +162,7 @@ function checkCarV2(car: PackCar, size: number): void {
   }
   // A kind this viewer does not know (a newer tool's) is drawn as any other material.
   for (const m of materials) if (!KINDS.has(m.kind)) m.kind = 'other';
+  if (car.wheelSize !== 'telemetry') car.wheelSize = 'estimate';
   if (!Array.isArray(car.lods) || !car.lods.length) throw bad('no levels of detail');
   for (const lod of car.lods) {
     if (!Array.isArray(lod?.parts) || !lod.parts.some((p) => p?.role === 'body')) throw bad('a level without its body');

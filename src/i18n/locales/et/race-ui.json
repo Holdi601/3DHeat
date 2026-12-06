@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# automudel laaditud} other {# automudelit laaditud}}",
   "race.ui.shapes.none": "Autofaili pole: vaaturi enda autod liigi ja ajastu järgi. Iga auto enda kuju jaoks tee see ühe korra oma installitud mängust käsuga:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Joonistatud kujul: {name}} sameModel {Joonistatud kujul: {name} (sama mudel, aastate poolest lähim)} sameMake {Joonistatud kujul: {name} (sama mark, aastate poolest lähim)} similar {Joonistatud kujul: {name} (lähim auto)} plain {Joonistatud kujul: {name}} other {Joonistatud kujul: ühekohaline võidusõiduauto}}",
+  "race.ui.shapes.sizeFromLaps": "Rataste suurus mõõdetud sinu ringidelt",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassikaline} retro {80ndad ja 90ndad} other {kaasaegne}}",
   "race.ui.shapes.body.saloon": "sedaan",
   "race.ui.shapes.body.coupe": "kupee",

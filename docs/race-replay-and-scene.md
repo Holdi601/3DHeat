@@ -219,6 +219,13 @@ browser. Only the list of cars is read at once: a car's shape is read from the
 file the first time a lap is drawn as that car. It holds the game's shapes, so
 it is not something to pass on, and the viewer ships none.
 
+A car's wheels, and so how high it stands, are its true size where your laps
+can say: Forza's tool measures each tyre from the laps you recorded in that car
+(speed over wheel spin on straight, steady stretches where no tyre slips, the
+median of many, front and rear apart), and the lap's tooltip then says the size
+was measured from your laps. A car you have not driven gets an estimate from
+its shape.
+
 Which car stands in for a lap's is worked out from what is loaded each time and
 never stored, so a car with no counterpart today gets its own as soon as a newer
 file has it ([`carMatch.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carMatch.ts)):

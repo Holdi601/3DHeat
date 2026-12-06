@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# bílgerð hlaðin} other {# bílgerðir hlaðnar}}",
   "race.ui.shapes.none": "Engin bílaskrá: eigin bílar skoðarans, eftir gerð og tímabili. Fyrir lögun hvers bíls skaltu búa til eina einu sinni úr uppsetta leiknum þínum með:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Teiknaður sem: {name}} sameModel {Teiknaður sem: {name} (sama gerð, næst í árum)} sameMake {Teiknaður sem: {name} (sama tegund, næst í árum)} similar {Teiknaður sem: {name} (næsti bíll)} plain {Teiknaður sem: {name}} other {Teiknaður sem: eins sætis kappakstursbíll}}",
+  "race.ui.shapes.sizeFromLaps": "Hjólastærð mæld út frá hringjunum þínum",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassískur} retro {frá níunda og tíunda áratugnum} other {nútímalegur}}",
   "race.ui.shapes.body.saloon": "fólksbíll",
   "race.ui.shapes.body.coupe": "coupé",

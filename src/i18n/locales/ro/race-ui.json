@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model de mașină încărcat} few {# modele de mașină încărcate} other {# de modele de mașină încărcate}}",
   "race.ui.shapes.none": "Niciun fișier cu mașini: mașinile proprii ale vizualizatorului, după tip și epocă. Pentru forma fiecărei mașini, creați unul o singură dată din jocul instalat cu:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Desenată ca: {name}} sameModel {Desenată ca: {name} (același model, cel mai apropiat ca ani)} sameMake {Desenată ca: {name} (aceeași marcă, cea mai apropiată ca ani)} similar {Desenată ca: {name} (cea mai apropiată mașină)} plain {Desenată ca: {name}} other {Desenată ca: un monopost}}",
+  "race.ui.shapes.sizeFromLaps": "Dimensiunea roților măsurată din turele tale",
   "race.ui.shapes.body": "{body}, {era, select, classic {clasic} retro {anii '80 și '90} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

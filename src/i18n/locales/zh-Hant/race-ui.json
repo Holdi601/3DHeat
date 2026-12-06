@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, other {已載入 # 個車型}}",
   "race.ui.shapes.none": "沒有車輛檔案：使用檢視器自帶的車，按類型和年代區分。要取得每輛車自己的形狀，請用已安裝的遊戲一次性產生：",
   "race.ui.shapes.drawnAs": "{kind, select, exact {繪製為：{name}} sameModel {繪製為：{name} (同一車型，年份最接近)} sameMake {繪製為：{name} (同一品牌，年份最接近)} similar {繪製為：{name} (最接近的車)} plain {繪製為：{name}} other {繪製為：單座賽車}}",
+  "race.ui.shapes.sizeFromLaps": "車輪尺寸根據你的圈速紀錄測得",
   "race.ui.shapes.body": "{body}，{era, select, classic {經典} retro {80 和 90 年代} other {現代}}",
   "race.ui.shapes.body.saloon": "轎車",
   "race.ui.shapes.body.coupe": "雙門轎跑",

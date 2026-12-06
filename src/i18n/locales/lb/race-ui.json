@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# Automodell gelueden} other {# Automodeller gelueden}}",
   "race.ui.shapes.none": "Keng Autosdatei: d'eegen Autoe vum Viewer, no Zort an Epoche. Fir d'Form vun all eenzelen Auto eemol aus dengem installéierte Spill erstellen mat:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Gezeechent als: {name}} sameModel {Gezeechent als: {name} (datselwecht Modell, no de Joeren am nootste)} sameMake {Gezeechent als: {name} (datselwecht Fabrikat, no de Joeren am nootste)} similar {Gezeechent als: {name} (nootst Auto)} plain {Gezeechent als: {name}} other {Gezeechent als: en Eenzëtzer}}",
+  "race.ui.shapes.sizeFromLaps": "Gréisst vun de Rieder aus denge Ronne gemooss",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassesch} retro {80er an 90er} other {modern}}",
   "race.ui.shapes.body.saloon": "Limousine",
   "race.ui.shapes.body.coupe": "Coupé",

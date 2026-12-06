@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {Загружена # модель машины} few {Загружены # модели машин} many {Загружено # моделей машин} other {Загружено # модели машин}}",
   "race.ui.shapes.none": "Нет файла машин: собственные машины просмотрщика по типу и эпохе. Для формы каждой машины создайте файл один раз из установленной игры командой:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Нарисована как: {name}} sameModel {Нарисована как: {name} (та же модель, ближайшая по годам)} sameMake {Нарисована как: {name} (та же марка, ближайшая по годам)} similar {Нарисована как: {name} (ближайшая машина)} plain {Нарисована как: {name}} other {Нарисована как: одноместный болид}}",
+  "race.ui.shapes.sizeFromLaps": "Размер колёс измерен по вашим кругам",
   "race.ui.shapes.body": "{body}, {era, select, classic {классический} retro {80-х и 90-х} other {современный}}",
   "race.ui.shapes.body.saloon": "седан",
   "race.ui.shapes.body.coupe": "купе",

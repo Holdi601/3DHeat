@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, zero {# automašīnu modeļu ielādēti} one {# automašīnas modelis ielādēts} other {# automašīnu modeļi ielādēti}}",
   "race.ui.shapes.none": "Nav automašīnu faila: skatītāja paša automašīnas pēc veida un laikmeta. Katras automašīnas pašas formai vienreiz izveidojiet to no instalētās spēles ar:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Zīmēts kā: {name}} sameModel {Zīmēts kā: {name} (tas pats modelis, tuvākais pēc gadiem)} sameMake {Zīmēts kā: {name} (tā pati marka, tuvākā pēc gadiem)} similar {Zīmēts kā: {name} (tuvākā automašīna)} plain {Zīmēts kā: {name}} other {Zīmēts kā: vienvietīgs sacīkšu auto}}",
+  "race.ui.shapes.sizeFromLaps": "Riteņu izmērs izmērīts no jūsu apļiem",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasisks} retro {80. un 90. gadu} other {mūsdienīgs}}",
   "race.ui.shapes.body.saloon": "sedans",
   "race.ui.shapes.body.coupe": "kupeja",

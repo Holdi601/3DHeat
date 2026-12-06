@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# mudell ta' karozza mgħabbi} two {# mudelli ta' karozza mgħabbija} few {# mudelli ta' karozza mgħabbija} many {# mudell ta' karozza mgħabbi} other {# mudell ta' karozza mgħabbi}}",
   "race.ui.shapes.none": "L-ebda fajl tal-karozzi: il-karozzi proprji tal-viewer, skont it-tip u l-epoka. Għall-forma ta' kull karozza, agħmel wieħed darba mil-logħba installata tiegħek b'dan:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Immarkat bħala: {name}} sameModel {Immarkat bħala: {name} (l-istess mudell, l-eqreb fis-snin)} sameMake {Immarkat bħala: {name} (l-istess marka, l-eqreb fis-snin)} similar {Immarkat bħala: {name} (l-eqreb karozza)} plain {Immarkat bħala: {name}} other {Immarkat bħala: single-seater}}",
+  "race.ui.shapes.sizeFromLaps": "Id-daqs tar-roti mkejjel mit-tidwiriet tiegħek",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassiku} retro {is-snin 80 u 90} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

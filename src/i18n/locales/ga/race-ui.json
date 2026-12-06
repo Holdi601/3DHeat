@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# mhodh cairr luchtaithe} two {# mhodh cairr luchtaithe} few {# mhodh cairr luchtaithe} many {# modh cairr luchtaithe} other {# modh cairr luchtaithe}}",
   "race.ui.shapes.none": "Níl aon chomhad carranna ann: carranna an amharclann féin, de réir cineáil agus ré. Do chruth gach cairr, déan ceann uair amháin as do chluiche suiteáilte le:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Tarraingthe mar: {name}} sameModel {Tarraingthe mar: {name} (an tsamhail chéanna, is gaire i mblianta)} sameMake {Tarraingthe mar: {name} (an mhargadh chéanna, is gaire i mblianta)} similar {Tarraingthe mar: {name} (an carr is gaire)} plain {Tarraingthe mar: {name}} other {Tarraingthe mar: carr aon-suíocháin}}",
+  "race.ui.shapes.sizeFromLaps": "Méid na rothaí tomhaiste ó do chuarta",
   "race.ui.shapes.body": "{body}, {era, select, classic {clasaiceach} retro {na 80idí agus na 90idí} other {nua-aimseartha}}",
   "race.ui.shapes.body.saloon": "salún",
   "race.ui.shapes.body.coupe": "cúpé",

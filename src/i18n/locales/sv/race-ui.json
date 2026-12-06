@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# bilmodell inläst} other {# bilmodeller inlästa}}",
   "race.ui.shapes.none": "Ingen bilfil: visarens egna bilar, efter slag och epok. För varje bils egen form, skapa en en gång från ditt installerade spel med:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Ritad som: {name}} sameModel {Ritad som: {name} (samma modell, närmast i år)} sameMake {Ritad som: {name} (samma märke, närmast i år)} similar {Ritad som: {name} (närmaste bil)} plain {Ritad som: {name}} other {Ritad som: en ensitsig racerbil}}",
+  "race.ui.shapes.sizeFromLaps": "Hjulstorlek uppmätt från dina varv",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassisk} retro {80- och 90-tal} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

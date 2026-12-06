@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# modèle de voiture chargé} other {# modèles de voiture chargés}}",
   "race.ui.shapes.none": "Pas de fichier de voitures : les voitures propres au visualiseur, par type et époque. Pour la forme propre de chaque voiture, créez-en un une seule fois à partir de votre jeu installé avec :",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Dessinée comme : {name}} sameModel {Dessinée comme : {name} (même modèle, le plus proche en années)} sameMake {Dessinée comme : {name} (même marque, la plus proche en années)} similar {Dessinée comme : {name} (voiture la plus proche)} plain {Dessinée comme : {name}} other {Dessinée comme : une monoplace}}",
+  "race.ui.shapes.sizeFromLaps": "Taille des roues mesurée sur vos tours",
   "race.ui.shapes.body": "{body}, {era, select, classic {classique} retro {années 80 et 90} other {moderne}}",
   "race.ui.shapes.body.saloon": "berline",
   "race.ui.shapes.body.coupe": "coupé",

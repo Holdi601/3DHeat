@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model de cotxe carregat} other {# models de cotxe carregats}}",
   "race.ui.shapes.none": "Cap fitxer de cotxes: els cotxes propis del visor, per tipus i època. Per a la forma de cada cotxe, crea'n un una sola vegada a partir del joc instal·lat amb:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Dibuixat com: {name}} sameModel {Dibuixat com: {name} (el mateix model, el més proper en anys)} sameMake {Dibuixat com: {name} (la mateixa marca, la més propera en anys)} similar {Dibuixat com: {name} (el cotxe més semblant)} plain {Dibuixat com: {name}} other {Dibuixat com: un monoplaça}}",
+  "race.ui.shapes.sizeFromLaps": "Mida de les rodes mesurada a partir de les vostres voltes",
   "race.ui.shapes.body": "{body}, {era, select, classic {clàssic} retro {anys 80 i 90} other {modern}}",
   "race.ui.shapes.body.saloon": "berlina",
   "race.ui.shapes.body.coupe": "cupè",

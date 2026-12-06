@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# model makine u ngarkua} other {# modele makinash u ngarkuan}}",
   "race.ui.shapes.none": "Asnjë skedar makinash: makinat e vetë shikuesit, sipas llojit dhe epokës. Për formën e secilës makinë, krijo një herë nga loja e instaluar me:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Vizatuar si: {name}} sameModel {Vizatuar si: {name} (i njëjti model, më i afërti në vite)} sameMake {Vizatuar si: {name} (e njëjta markë, më e afërta në vite)} similar {Vizatuar si: {name} (makina më e afërt)} plain {Vizatuar si: {name}} other {Vizatuar si: një njëvendësh}}",
+  "race.ui.shapes.sizeFromLaps": "Madhësia e rrotave e matur nga xhirot tuaja",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasik} retro {vitet '80 dhe '90} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "kupe",

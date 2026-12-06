@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# car model loaded} other {# car models loaded}}",
   "race.ui.shapes.none": "No car file: the viewer's own cars, by kind and era. For each car's own shape, make one once from your installed game with:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Drawn as: {name}} sameModel {Drawn as: {name} (same model, nearest in years)} sameMake {Drawn as: {name} (same make, nearest in years)} similar {Drawn as: {name} (nearest car)} plain {Drawn as: {name}} other {Drawn as: a single-seater}}",
+  "race.ui.shapes.sizeFromLaps": "Wheel size measured from your laps",
   "race.ui.shapes.body": "{body}, {era, select, classic {classic} retro {80s and 90s} other {modern}}",
   "race.ui.shapes.body.saloon": "saloon",
   "race.ui.shapes.body.coupe": "coupé",

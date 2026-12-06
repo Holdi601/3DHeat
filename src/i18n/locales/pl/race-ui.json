@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {Wczytano # model samochodu} few {Wczytano # modele samochodów} many {Wczytano # modeli samochodów} other {Wczytano # modelu samochodu}}",
   "race.ui.shapes.none": "Brak pliku z samochodami: własne samochody przeglądarki, według rodzaju i epoki. Aby uzyskać kształt każdego samochodu, utwórz plik raz z zainstalowanej gry poleceniem:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Narysowano jako: {name}} sameModel {Narysowano jako: {name} (ten sam model, najbliższy rocznikiem)} sameMake {Narysowano jako: {name} (ta sama marka, najbliższa rocznikiem)} similar {Narysowano jako: {name} (najbliższy samochód)} plain {Narysowano jako: {name}} other {Narysowano jako: bolid jednomiejscowy}}",
+  "race.ui.shapes.sizeFromLaps": "Rozmiar kół zmierzony na podstawie twoich okrążeń",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasyczny} retro {z lat 80. i 90.} other {współczesny}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# araç modeli yüklendi} other {# araç modeli yüklendi}}",
   "race.ui.shapes.none": "Araç dosyası yok: görüntüleyicinin kendi araçları, tür ve döneme göre. Her aracın kendi biçimi için kurulu oyununuzdan bir kez şu komutla oluşturun:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Çizim: {name}} sameModel {Çizim: {name} (aynı model, yıl olarak en yakın)} sameMake {Çizim: {name} (aynı marka, yıl olarak en yakın)} similar {Çizim: {name} (en yakın araç)} plain {Çizim: {name}} other {Çizim: tek kişilik yarış aracı}}",
+  "race.ui.shapes.sizeFromLaps": "Tekerlek boyutu turlarınızdan ölçüldü",
   "race.ui.shapes.body": "{body}, {era, select, classic {klasik} retro {80'ler ve 90'lar} other {modern}}",
   "race.ui.shapes.body.saloon": "sedan",
   "race.ui.shapes.body.coupe": "coupé",

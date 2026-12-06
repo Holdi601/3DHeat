@@ -273,6 +273,7 @@
   "race.ui.shapes.loaded": "{count, plural, one {# Automodell geladen} other {# Automodelle geladen}}",
   "race.ui.shapes.none": "Keine Autodatei: die eigenen Autos des Viewers, nach Art und Epoche. Für die Form jedes einzelnen Autos einmalig aus dem installierten Spiel erzeugen mit:",
   "race.ui.shapes.drawnAs": "{kind, select, exact {Dargestellt als: {name}} sameModel {Dargestellt als: {name} (gleiches Modell, nächstes Baujahr)} sameMake {Dargestellt als: {name} (gleiche Marke, nächstes Baujahr)} similar {Dargestellt als: {name} (nächstes Auto)} plain {Dargestellt als: {name}} other {Dargestellt als: Einsitzer}}",
+  "race.ui.shapes.sizeFromLaps": "Radgröße aus deinen Runden gemessen",
   "race.ui.shapes.body": "{body}, {era, select, classic {klassisch} retro {80er und 90er} other {modern}}",
   "race.ui.shapes.body.saloon": "Limousine",
   "race.ui.shapes.body.coupe": "Coupé",
