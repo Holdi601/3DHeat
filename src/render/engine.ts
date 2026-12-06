@@ -11,6 +11,7 @@ import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
 import { HEAT_RESPONSE_CODE, snapshot, useStore, type HeatSettings } from '../state/store';
 import { raceClock, raceHover, replayLength, useRaceStore, type RaceState } from '../state/raceStore';
 import { RaceScene } from '../race/scene';
+import { RaceCars } from '../race/carDraws';
 import { BoardScene, routeWeight, templateOf } from '../tactics/scene';
 import { hasDirectionTracks } from '../tactics/keyframes';
 import { VehicleStage } from '../vehicle/stage';
@@ -682,6 +683,9 @@ export class Engine {
   private overlayBuf: Float32Array = new Float32Array(0);
   /** The race tab's geometry, and what it was last built from. */
   private readonly raceScene = new RaceScene();
+  /** The race tab's cars from a version 2 car file, drawn as figure instances (`carDraws.ts`). */
+  private readonly raceCars = new RaceCars();
+  private raceCarBatches: FigureBatch[] | null = null;
   private raceBuiltFrom: RaceState | null = null;
   private raceBuiltAt = Number.NaN;
   private raceBuiltHover: number | null = null;
@@ -2017,6 +2021,7 @@ export class Engine {
     if (this.budgetTimer) clearInterval(this.budgetTimer);
     this.budgetTimer = null;
     this.directions.dispose();
+    this.raceCars.dispose();
     this.stop();
     this.detachInput?.();
     this.detachMeasure?.();
@@ -3731,11 +3736,11 @@ export class Engine {
     let raceChanged = false;
     if (vehicleTab) {
       const [frame, changed] = this.vehicleStage.build(this.dataset, s.heat.scheme);
-      raceBuilt = { ...frame, cars: new Map() };
+      raceBuilt = { ...frame, cars: new Map(), carDraws: [] };
       raceChanged = changed;
     } else if (boardTab) {
       const [frame, changed] = this.buildBoard(dt);
-      raceBuilt = { ...frame, cars: new Map() };
+      raceBuilt = { ...frame, cars: new Map(), carDraws: [] };
       raceChanged = changed;
     } else if (raceTab) {
       this.advanceRace(race, dt);
@@ -3838,6 +3843,19 @@ export class Engine {
       const [ox, oy, oz] = this.originArr;
       this.viewProjRelArr.set(e);
       for (let r = 0; r < 4; r++) this.viewProjRelArr[12 + r] = e[r] * ox + e[4 + r] * oy + e[8 + r] * oz + e[12 + r];
+    }
+    // The race tab's cars from a car file: placed now the camera is, for each car's level of detail.
+    this.raceCarBatches = null;
+    if (raceBuilt && race.tab === 'race' && (raceBuilt.carDraws.length || this.raceCars.busy)) {
+      const hgt = Math.max(1, this.canvas.height);
+      const tanHalf = Math.tan((s.camera.fov * Math.PI) / 360);
+      const ortho = this.camera.projection !== 'perspective';
+      const orthoPx = hgt / Math.max(1e-6, this.camera.orthoHeight);
+      this.raceCarBatches = this.raceCars.frame(
+        raceBuilt.carDraws,
+        { eye: this.camPos, pxPerMetre: (d) => (ortho ? orthoPx : hgt / (2 * d * tanHalf)) },
+        this.originArr,
+      );
     }
     // The view axis, read out of the view matrix's third row rather than
     // recomputed from yaw and pitch: the matrix is the thing the projection
@@ -4874,7 +4892,7 @@ export class Engine {
       trailVertCount = raceBuilt.lines.count;
       sceneTris = raceBuilt.tris.data;
       sceneTriVertCount = raceBuilt.tris.count;
-      compositeOnly = !(raceChanged || geometryChanged || cameraMoved || compositeChanged);
+      compositeOnly = !(raceChanged || geometryChanged || cameraMoved || compositeChanged || this.raceCars.busy);
     }
 
     // What a click on a data point is answered against: the rows this frame
@@ -5255,7 +5273,7 @@ export class Engine {
       trailVertCount,
       sceneTris,
       sceneTriVertCount,
-      figureBatches: boardTab ? this.boardFigures() : !raceBuilt && s.mode === 'team' ? this.figureBatches : null,
+      figureBatches: boardTab ? this.boardFigures() : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
       gpuTracks: !raceBuilt && s.mode === 'team' ? this.gpuTracksParams : null,
       symbols: !raceBuilt && s.mode === 'team' && s.team.figures ? this.symbolParams(s) : null,
       overlayVerts,

@@ -207,12 +207,17 @@ wheelbase ([`carSpecs.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race
 1990s 3 series gets that car's size and stance, still as a plain shape with no
 badge or grille.
 
-The car file is made on your own machine from your own copy of the game. It holds a low-detail model of each car, about 900 triangles, with
-its wheel positions (see [the extractor's `cars`
-command](https://github.com/Holdi601/3DHeat-GameFiles/blob/main/docs/commands.md#cars)).
-**Load car file...** in the view settings, or dropping the file on the race
-tab, loads it; it stays in this browser. It holds the game's shapes, so it is
-not something to pass on, and the viewer ships none.
+The car file is made on your own machine from your own copy of the game (see
+[the extractor's `cars`
+command](https://github.com/Holdi601/3DHeat-GameFiles/blob/main/docs/commands.md#cars)):
+Forza with `heat3d-forza-maps cars`, Assetto Corsa with `heat3d-ac cars`. It
+holds each car as the game draws it: every level of detail the game has, the
+finest whole, the body and the four wheels apart, and each face's material
+(paint, glass, lamps, tyres, rims, chrome, trim). **Load car file...** in the
+view settings, or dropping the file on the race tab, loads it; it stays in this
+browser. Only the list of cars is read at once: a car's shape is read from the
+file the first time a lap is drawn as that car. It holds the game's shapes, so
+it is not something to pass on, and the viewer ships none.
 
 Which car stands in for a lap's is worked out from what is loaded each time and
 never stored, so a car with no counterpart today gets its own as soon as a newer
@@ -233,10 +238,27 @@ a car newer than the file shows its nearest relation until the file is made
 again. A lap's tooltip, and the line under the car size for the focused lap, say
 what it is drawn as and how near that is.
 
-The viewer's own cars have dark windows. A car file's models are one colour all
-over, because the file has no paint or glass to go by. The wheels, tail lights, lamps and telemetry
-glyphs below are drawn as on the single-seater; the pushrod runs up the outside
-of the wheel, where it can be seen, and the wishbones are left out.
+The viewer's own cars have dark windows. A car from a car file is painted in its
+lap's colour; its glass is see-through, its tail lamps light up as it brakes,
+its tyres show their temperature in the tyre colours below, and its rims, lamps,
+chrome and trim keep their own colours. Its own wheels turn with the steering and
+roll along with the car. The GPU draws these cars: each level of detail is built
+once and uploaded a few megabytes a frame, so a finely made car never holds up a
+frame ([`carDraws.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carDraws.ts)). Each car is drawn at the level of detail its size on
+screen calls for: the finest from about 400 pixels long (a chase camera's
+view), each next level at half that size, or where the game itself
+switches when the file gives the game's distances. A car keeps its level until
+its size is a tenth past the switch, so it does not flicker between two. Until
+the level it needs has arrived, a car is drawn at the one it had (for its first
+moment on screen, at none). A car whose data cannot be read is left out and
+named in the browser's console.
+
+An older car file (version 1: one low-detail shell a car, one colour all over)
+still loads; make it again for the cars' full shapes. With one, and with the
+viewer's own cars, the wheels, tail lights and lamps are drawn as on the
+single-seater. The telemetry glyphs below are drawn on every car; the pushrod
+runs up the outside of the wheel, where it can be seen, and the wishbones are
+left out.
 
 **The single-seater** is an open-wheeler in the lap's colour, so the front is
 obvious from any angle and nothing hides the wheels: tub, engine cover, sidepods, cockpit

@@ -10,6 +10,7 @@
 import type { RaceState } from '../state/raceStore';
 import type { Analysis, Finding } from './analysis';
 import { carBody } from './carMatch';
+import type { CarDraw } from './carDraws';
 import { buildCar } from './glyph';
 import { impacts, type Impact } from './impacts';
 import { CAUSE_COLORS, deltaColor, lapColor, mix, VertexBuffer, type Rgb, type Vec3 } from './geometry';
@@ -23,6 +24,8 @@ export interface RaceFrame {
   tris: VertexBuffer;
   /** Each visible lap's state this frame, by lap id. */
   cars: Map<string, CarState>;
+  /** The cars from a version 2 car file, for the GPU (`carDraws.ts`). */
+  carDraws: CarDraw[];
 }
 
 /** Colour of every lap, in load order - stable as laps are hidden. */
@@ -88,6 +91,7 @@ export class RaceScene {
     lines: new VertexBuffer(),
     tris: new VertexBuffer(),
     cars: new Map(),
+    carDraws: [],
   };
 
   /** `hasLevel`: a course model is loaded, so the laps' own track surface is not drawn. */
@@ -96,6 +100,7 @@ export class RaceScene {
     lines.reset();
     tris.reset();
     cars.clear();
+    this.frame.carDraws.length = 0;
     const analysis = state.analysis;
     const colors = lapColors(state);
     const visible = state.laps.filter((l) => !state.hidden[l.id]);
@@ -145,6 +150,8 @@ export class RaceScene {
           selected: state.follow === lap.id,
           detail: crowd && !looked.has(lap.id) ? 'plain' : 'full',
           model: state.view.carShapes ? carBody(lap, state.carPacks).model : undefined,
+          draws: this.frame.carDraws,
+          key: lap.id,
         });
         // The moment of a hit: a shock ring spreading from the car.
         for (const hit of impacts(lap)) {

@@ -110,6 +110,11 @@ export function adoptMesh(t: Template, data: Float32Array, count: number): Figur
   return m;
 }
 
+/** A mesh made elsewhere and drawn as it is (a race car's level of detail, `race/carDraws.ts`). */
+export function newMesh(data: Float32Array, count: number): FigureMesh {
+  return { id: nextId++, data, count };
+}
+
 /** Where a mesh vertex keeps its edge code (`markEdges`), the third of the three spare floats. */
 export const EDGE_AT = 22;
 

@@ -35,6 +35,8 @@ import {
   type VertexBuffer,
 } from './geometry';
 import type { CarModel } from './carModel';
+import { uprightFrame, type CarDraw } from './carDraws';
+import { carGround } from './carPack';
 import type { CarState } from './replay';
 import { CHANNELS, type WheelGlyph } from './schema';
 import { disc, lightOn, loft, rod, tread, wheel as drawWheel, type Section } from './shapes';
@@ -57,6 +59,12 @@ export interface GlyphOptions {
   detail?: 'full' | 'plain';
   /** The car's own body, in place of the single-seater. See `carMatch.ts`. */
   model?: CarModel;
+  /**
+   * Where a car file's car drawn by the GPU goes (`carDraws.ts`): its body and wheels are placed here rather than
+   * built as triangles. `key` names the lap, so the car keeps its level of detail from frame to frame.
+   */
+  draws?: CarDraw[];
+  key?: string;
 }
 
 /** How far under the recorded position the road is, metres. */
@@ -498,10 +506,44 @@ function modelCar(
 ): void {
   const k = o.scale;
   const full = o.detail !== 'plain';
-  shell(out, b, model, body, top, o.wheelSide);
   const lit = Math.max(0, Math.min(1, state.brake));
   const brakeCol: Rgb = lit > 0.05 ? mix([0.6, 0.05, 0.05], [1, 0.15, 0.1], lit) : [0.3, 0.04, 0.04];
-  for (const [fwd, side, up] of model.lights) box(out, b, fwd - 0.03, side * o.wheelSide, up, 0.08, 0.3, 0.09, brakeCol);
+  // A car file's car in its own shape, drawn by the GPU: its body and its own wheels placed, nothing built here.
+  const gpu = model.pack && o.draws && o.key !== undefined ? model.pack : undefined;
+  if (gpu) {
+    const ground = carGround(gpu.car);
+    const roll = (state.distance || 0) % 1e6;
+    const wheelFrames = wheels.map(([fx, side], w) => {
+      const hub = gpu.car.wheels[w];
+      const at0 = at(s, fx, side, hub[1] - ground);
+      const wf = headingFrame(at0[0], at0[1], at0[2], state.heading + (w < 2 ? steer : 0));
+      // Rolled along: the top of the wheel goes forward by the distance driven.
+      const a = roll / Math.max(0.1, hub[3]);
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const f: [number, number, number] = [wf.f[0] * c - wf.u[0] * sn, wf.f[1] * c - wf.u[1] * sn, wf.f[2] * c - wf.u[2] * sn];
+      const u: [number, number, number] = [wf.u[0] * c + wf.f[0] * sn, wf.u[1] * c + wf.f[1] * sn, wf.u[2] * c + wf.f[2] * sn];
+      return { o: at0, f, r: wf.r, u };
+    });
+    const tyres = glyphs.map((g): Rgb => (g.tyreColour !== undefined ? temperatureColor(g.tyreColour) : TYRE));
+    o.draws!.push({
+      key: o.key!,
+      pack: gpu.pack,
+      car: gpu.car,
+      mirror: o.wheelSide < 0,
+      body: uprightFrame(b.o, b.f, b.r),
+      wheels: wheelFrames,
+      scale: k,
+      paint: body,
+      brake: brakeCol,
+      tyres,
+    });
+  } else {
+    shell(out, b, model, body, top, o.wheelSide);
+  }
+  // Brake lamps where the car has none of its own to light.
+  const ownLamps = gpu?.car.materials?.some((m) => m.kind === 'taillight');
+  if (!ownLamps) for (const [fwd, side, up] of model.lights) box(out, b, fwd - 0.03, side * o.wheelSide, up, 0.08, 0.3, 0.09, brakeCol);
   if (full && o.telemetry) {
     const lamps = litLamps(state);
     lamps.forEach((lamp, n) => {
@@ -519,7 +561,7 @@ function modelCar(
     const wf = headingFrame(hubAt[0], hubAt[1], hubAt[2], state.heading + (front ? steer : 0));
     const ws: Frame3 = { o: hubAt, f: scaled(wf.f, k), r: scaled(wf.r, k), u: [0, k, 0] };
     const tyreCol = g.tyreColour !== undefined ? temperatureColor(g.tyreColour) : TYRE;
-    drawWheel(out, ws, 0, radius, radius, width, tyreCol, RIM, Math.sign(side), full ? 18 : 8);
+    if (!gpu) drawWheel(out, ws, 0, radius, radius, width, tyreCol, RIM, Math.sign(side), full ? 18 : 8);
     if (!full) return;
     const d: WheelDraw = { out, car: s, body: b, wheel: ws, fx, side, hub: radius, radius, width, scale: k, value: 0, closed: true };
     for (const [kind, value] of Object.entries(g) as [WheelGlyph, number][]) {

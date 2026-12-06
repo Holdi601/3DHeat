@@ -4,6 +4,8 @@
  * one, and so does each of the viewer's own bodies (`carBodies.ts`).
  */
 
+import type { CarPack, PackCar } from './carPack';
+
 /** Forward, side (right positive) and radius of one wheel, metres. */
 export interface ModelWheel {
   fx: number;
@@ -26,6 +28,8 @@ export interface CarModel {
   lights: [number, number, number][];
   /** The highest point of the body. */
   roof: number;
+  /** A version 2 car file's car: drawn by the GPU from its levels of detail (`carDraws.ts`), `positions` empty. */
+  pack?: { pack: CarPack; car: PackCar };
 }
 
 /** A shell as the file has it: x right, y up, z forward. */
