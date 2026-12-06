@@ -753,6 +753,9 @@ async function checkGlow(page, backend, pick) {
       let detail = `${lit.length} lit blocks of ${GLOW_BLOCK} px, glow ${level.toFixed(1)}/255 a pixel there; worst jump ${pct(jump)} of it`;
       if (verbose) detail += ` [saturation ${got.sat.toFixed(1)}]`;
       if (cfg.control) report('flicker', `${backend} ${cfg.name}, ${run}`, null, `${detail} (must flicker: ${ok ? 'NOT DETECTED' : 'detected'})`);
+      // SwiftShader's WebGPU reads about 8 % on the far runs with the very shaders that read under 1 % on a graphics card
+      // (2026-12-06, both backends there, and WebGL2 in software): the software adapter's own, reported, judged with --hw.
+      else if (far && backend === 'webgpu' && !argv.includes('--hw')) report('flicker', `${backend} ${cfg.name}, ${run}`, null, `${detail} (software WebGPU far away: reported only, judged with --hw)`);
       else report('flicker', `${backend} ${cfg.name}, ${run}`, ok, detail);
     }
   }
