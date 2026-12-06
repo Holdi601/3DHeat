@@ -1050,8 +1050,11 @@ function InternetInvite() {
   const [token, setToken] = useState('');
   // Asked once (the router did not say the address): the field stays up top from then on.
   const [ask, setAsk] = useState(() => !!kept(NET_ADDRESS));
+  // This panel made the last try: a failed start reports no mode, so its failure is shown here by this.
+  const [tried, setTried] = useState(false);
   const on = status?.phase === 'on' && status.mode === 'direct';
-  const routerSilent = !on && status?.mode === 'direct' && status.phase === 'failed' && !!status.needsAddress;
+  const failed = status?.phase === 'failed' && (status.mode === 'direct' || (tried && !status.mode));
+  const routerSilent = !on && failed && !!status?.needsAddress;
   useEffect(() => {
     if (routerSilent) setAsk(true);
   }, [routerSilent]);
@@ -1078,7 +1081,9 @@ function InternetInvite() {
     keep(NET_PORT, String(port));
     keep(NET_ADDRESS, typed);
     setName(clean);
-    const s = await goPublic('direct', {
+    setTried(true);
+    // A failure stays in the panel (below), with what to do.
+    await goPublic('direct', {
       consent: true,
       publicPort: port,
       ...(clean ? { name: clean } : {}),
@@ -1089,11 +1094,10 @@ function InternetInvite() {
       return null;
     });
     setToken('');
-    if (s?.phase === 'failed' && !s.needsAddress) toast(t('session.net.failed', { why: s.error ?? '' }), 'bad', 12000);
   };
   const checks = on ? status.checks : [];
   return (
-    <div className="session-step-block" data-testid="internet-invite" data-phase={status.mode === 'direct' ? status.phase : 'off'}>
+    <div className="session-step-block" data-testid="internet-invite" data-phase={status.mode === 'direct' ? status.phase : failed ? 'failed' : 'off'}>
       <div className="session-step">{t('session.net.title')}</div>
       <p className="session-hint">{t('session.net.hint')}</p>
       {ask && !on && (
@@ -1105,7 +1109,7 @@ function InternetInvite() {
       {needsAddress && <p className="session-hint" data-testid="net-needs-address">{t('session.net.addressHint')}</p>}
       {moved && <div className="session-warn" data-testid="net-port-moved">{t('session.net.portMoved', { port: moved })}</div>}
       {status.mode === 'direct' && status.phase === 'starting' && <p className="session-hint">{t('session.net.starting')}</p>}
-      {status.mode === 'direct' && status.phase === 'failed' && status.error && !needsAddress && (
+      {failed && status.error && !needsAddress && (
         <div className="session-error" role="alert">
           {t('session.net.failed', { why: status.error })}
         </div>
