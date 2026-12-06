@@ -137,7 +137,84 @@ function adoptFine(a: PackAnswer): void {
   });
 }
 
+/**
+ * Figures built for the page by a worker of their own (`PackAsk.built`): the catalogue's figures, and what a pack
+ * figure stands in as until its model is here. A vehicle's build and its coarse build are tens of milliseconds, and a
+ * jump in time brings a dozen kinds on screen at once: built on the page they held its frames. Kept by kind once all
+ * of a figure's meshes are on the GPU (`residency.ts`); until then its unit is drawn as its box or symbol.
+ */
+let builder: Worker | null = null;
+/** Built figures here, with their meshes; `resident` once those are on the GPU. */
+const built = new Map<string, { t: Template; meshes: FigureMesh[]; resident: boolean }>();
+/** Kinds asked of the builder and not here yet. */
+const building = new Set<string>();
+/** Kinds asked to be built ahead of their first draw (kept in the worker until drawn). */
+const ahead = new Set<string>();
+/** Kinds the builder could not build, or whose finest build only the page makes: built on the page as before. */
+const buildHere = new Set<string>();
+
+function adoptBuilt(a: PackAnswer): void {
+  building.delete(a.name);
+  if (!a.lods?.length || !a.meshes || a.meshes.length !== a.lods.length || a.fineHere) {
+    if (a.error) console.warn(`figure ${a.name}: ${a.error}`);
+    buildHere.add(a.name);
+    return;
+  }
+  const lods: Template[] = a.lods.map((x) => ({ ...x }));
+  const meshes: FigureMesh[] = lods.map((t, i) => adoptMesh(t, a.meshes![i].data, a.meshes![i].count));
+  const full = lods[0];
+  const coarse = a.coarse !== undefined && a.coarse >= 0 ? lods[a.coarse] : undefined;
+  const far = a.far !== undefined && a.far >= 0 ? lods[a.far] : undefined;
+  if (coarse) full.coarse = () => coarse;
+  if (far) full.far = () => far;
+  // Asked for by a unit to draw (figures built ahead stay in the worker): on the GPU a slice a frame
+  // (`residency.ts`), then drawn from the next frame on.
+  const b = { t: full, meshes, resident: false };
+  built.set(a.name, b);
+  makeResident(meshes, () => (b.resident = true));
+}
+
+/**
+ * A figure built off the page's thread, as `CATALOG[kind].build()` (or, for a pack figure whose model is not here,
+ * its stand-in) would build it here: the template once it is built and its meshes are on the GPU; null while it is
+ * on its way (asked for now); undefined where the page builds it itself (no worker, or a figure the worker cannot
+ * build whole). `draw` false: only built ahead (`FigureReplay.warm`) and kept in the worker until a unit draws it.
+ */
+export function builtFigure(kind: string, draw = true): Template | null | undefined {
+  const b = built.get(kind);
+  if (b) return b.resident ? b.t : null;
+  if (!builder || buildHere.has(kind)) return undefined;
+  if (!draw) {
+    // Built ahead and kept in the worker; asked for whole once a unit draws it.
+    if (!ahead.has(kind)) {
+      ahead.add(kind);
+      builder.postMessage({ name: kind, built: true, ahead: true });
+    }
+    return null;
+  }
+  if (!building.has(kind)) {
+    building.add(kind);
+    builder.postMessage({ name: kind, built: true });
+  }
+  return null;
+}
+
+/** The figures built for the page (`builtFigure`): how many are here, on the GPU, on their way, and their megabytes (for probes). */
+export function builtFiguresState(): { here: number; resident: number; building: number; mb: number } {
+  let bytes = 0;
+  let resident = 0;
+  for (const b of built.values()) {
+    if (b.resident) resident++;
+    for (const m of b.meshes) bytes += m.data.byteLength;
+  }
+  return { here: built.size, resident, building: building.size, mb: Math.round(bytes / 1e6) };
+}
+
 function adopt(a: PackAnswer): void {
+  if (a.built) {
+    adoptBuilt(a);
+    return;
+  }
   if (a.retrying !== undefined) {
     // Not an answer: tried again in the worker, and the figure counts as still loading meanwhile.
     if (a.retrying === 1) console.info(`pack figure ${a.name}: fetch failed, trying again`);
@@ -206,6 +283,8 @@ function load(names: string[]): Promise<void> {
 export function postSessionPacks(msg: import("./packWorker").PackInstall): boolean {
   if (!worker) return false;
   worker.postMessage(msg);
+  // The builder's catalogue too; what it built before stands as built (as the page's own builds did).
+  builder?.postMessage(msg);
   return true;
 }
 
@@ -236,6 +315,18 @@ export function installPackModels(): boolean {
     return false;
   }
   worker.onmessage = (e: MessageEvent<PackAnswer>) => adopt(e.data);
+  // A second one for the page's built figures (`builtFigure`): beside a pack model's build, never behind it.
+  try {
+    builder = new Worker(new URL("./packWorker.ts", import.meta.url), { type: "module" });
+    builder.onmessage = (e: MessageEvent<PackAnswer>) => adopt(e.data);
+    builder.onerror = () => {
+      builder = null;
+      for (const k of building) buildHere.add(k);
+      building.clear();
+    };
+  } catch {
+    builder = null;
+  }
   // A worker that cannot run: the figures it was asked for stay their stand-ins, and later ones are built here.
   worker.onerror = () => {
     setPackTemplateSource(null);

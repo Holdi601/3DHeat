@@ -1,12 +1,17 @@
 /**
  * Instanced figures for the WebGL2 renderer: each figure mesh uploaded once
- * (keyed by its id), each frame's instances in one buffer, one instanced draw
+ * (keyed by its id, a slice a frame), each frame's instances in one buffer, one instanced draw
  * a mesh. Drawn where the CPU-placed figure triangles were, with the same
  * blending and depth writes.
  */
 
-import type { FigureBatch } from '../../figures/instances';
+import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
+import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
+
+/** Figure mesh bytes written in one frame at most (a megabyte is about a millisecond); less while playback starts. */
+const MESH_BYTES_PER_FRAME = 1024 * 1024;
+const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
 import { compileProgram, UniformCache } from './glutil';
 
@@ -30,23 +35,71 @@ export class GlFigures {
   private frame = 0;
   private readonly seeBatches: FigureBatch[] = [];
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  /**
+   * `uploader`: the renderer's own, which takes the meshes asked for ahead of their draw (`figures/residency.ts`);
+   * not one made only to start its program linking.
+   */
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly uploader = false,
+  ) {
     this.prog = compileProgram(gl, figureGlslVs(), figureGlslFs(), 'figures');
     this.u = new UniformCache(gl, this.prog);
     const b = gl.createBuffer();
     if (!b) throw new Error('createBuffer failed (figure instances)');
     this.instances = b;
+    if (uploader) setMeshUploader(true);
   }
 
-  private meshFor(batch: FigureBatch): MeshGl {
-    const gl = this.gl;
-    let m = this.meshes.get(batch.mesh.id);
+  /** Mesh bytes written this frame (`pump` starts the count); see `meshFor`. */
+  private uploadedBytes = 0;
+  private budget = MESH_BYTES_PER_FRAME;
+  /** Meshes part way to the GPU, by id: written a slice a frame, drawn once whole. */
+  private readonly partial = new Map<number, { mesh: FigureMesh; buf: WebGLBuffer; at: number; see: boolean }>();
+
+  /**
+   * A mesh's buffer, written a megabyte or so a frame at most and null until it is whole (as `webgpu/figures.ts`):
+   * a jump in time brings a dozen new figures on screen, and a game model's meshes are megabytes. A mesh not whole
+   * yet is drawn from the frame it is; meshes asked for ahead of their first draw (`figures/residency.ts`) take
+   * what a frame's draws leave.
+   */
+  private meshFor(mesh: FigureMesh): MeshGl | null {
+    const m = this.meshes.get(mesh.id);
     if (m) return m;
-    const buf = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, batch.mesh.data, gl.STATIC_DRAW);
+    let u = this.partial.get(mesh.id);
+    if (!u) {
+      if (this.uploadedBytes >= this.budget) return null;
+      const gl = this.gl;
+      const buf = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, Math.max(16, mesh.data.byteLength), gl.STATIC_DRAW);
+      u = { mesh, buf, at: 0, see: false };
+      this.partial.set(mesh.id, u);
+    }
+    return this.write(u);
+  }
+
+  /** Writes what this frame's budget allows of an upload; the mesh once it is whole, else null. */
+  private write(u: { mesh: FigureMesh; buf: WebGLBuffer; at: number; see: boolean }): MeshGl | null {
+    const gl = this.gl;
+    const d = u.mesh.data;
+    const room = this.budget - this.uploadedBytes;
+    if (room <= 0) return null;
+    // Whole vertices, so the see-through test reads each one once.
+    const V = MESH_STRIDE * 4;
+    const n = Math.min(d.byteLength - u.at, Math.max(V, Math.floor(room / V) * V));
+    if (n > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, u.buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, u.at, d, u.at / 4, n / 4);
+      u.see ||= seeThrough(d.subarray(u.at / 4, (u.at + n) / 4));
+      u.at += n;
+      this.uploadedBytes += n;
+    }
+    if (u.at < d.byteLength) return null;
+    this.partial.delete(u.mesh.id);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, u.buf);
     const S = MESH_STRIDE * 4;
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0);
@@ -67,9 +120,35 @@ export class GlFigures {
       gl.vertexAttribDivisor(4 + k, 1);
     }
     gl.bindVertexArray(null);
-    m = { buf, vao, count: batch.mesh.count, see: seeThrough(batch.mesh.data), used: 0 };
-    this.meshes.set(batch.mesh.id, m);
+    const m: MeshGl = { buf: u.buf, vao, count: u.mesh.count, see: u.see, used: this.frame };
+    this.meshes.set(u.mesh.id, m);
+    if (this.uploader) markResident(u.mesh.id, true);
     return m;
+  }
+
+  /** Whether meshes are on their way (`pump` carries them on). */
+  get uploading(): boolean {
+    return this.partial.size > 0 || (this.uploader && uploadsWaiting() > 0);
+  }
+
+  /**
+   * A frame's start: the budget counted afresh, uploads under way carried on, then meshes asked for ahead of their
+   * draw (`makeResident`) started, while the budget lasts.
+   */
+  pump(): void {
+    this.uploadedBytes = 0;
+    const starting = playbackStarting();
+    this.budget = starting ? MESH_BYTES_STARTING : MESH_BYTES_PER_FRAME;
+    for (const u of this.partial.values()) {
+      if (this.uploadedBytes >= this.budget) return;
+      this.write(u);
+    }
+    if (starting || !this.uploader) return;
+    while (this.uploadedBytes < this.budget) {
+      const mesh = nextToUpload();
+      if (!mesh) return;
+      this.meshFor(mesh);
+    }
   }
 
   /**
@@ -130,7 +209,11 @@ export class GlFigures {
     let first = 0;
     for (const b of batches) {
       if (!b.count) continue;
-      const m = this.meshFor(b);
+      const m = this.meshFor(b.mesh);
+      if (!m) {
+        first += b.count;
+        continue;
+      }
       m.used = this.frame;
       gl.bindVertexArray(m.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
@@ -149,6 +232,7 @@ export class GlFigures {
         gl.deleteBuffer(m.buf);
         gl.deleteVertexArray(m.vao);
         this.meshes.delete(id);
+        if (this.uploader) markResident(id, false);
       }
     }
   }
@@ -160,6 +244,9 @@ export class GlFigures {
       gl.deleteVertexArray(m.vao);
     }
     this.meshes.clear();
+    for (const u of this.partial.values()) gl.deleteBuffer(u.buf);
+    this.partial.clear();
+    if (this.uploader) setMeshUploader(false);
     gl.deleteBuffer(this.instances);
     gl.deleteProgram(this.prog);
   }

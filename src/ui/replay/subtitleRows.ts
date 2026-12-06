@@ -5,6 +5,7 @@
  * with who said it and when, in time order. Worked out once per dataset.
  */
 
+import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
 import { eventRows, trackName } from './replayData';
 
@@ -24,7 +25,7 @@ const CHAT_COLUMN = /^(chat|chat ?message|message|messages|comment|comments|say|
 const cache = new WeakMap<Dataset, Subtitle[]>();
 
 export function subtitlesOf(d: Dataset): Subtitle[] {
-  const hit = cache.get(d);
+  const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const out: Subtitle[] = [];
   const time = d.time;
@@ -66,7 +67,7 @@ export function subtitlesOf(d: Dataset): Subtitle[] {
     }
   }
   out.sort((a, b) => a.time - b.time);
-  cache.set(d, out);
+  cache.set(rowsOf(d), out);
   return out;
 }
 

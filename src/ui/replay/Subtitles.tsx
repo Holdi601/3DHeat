@@ -2,13 +2,15 @@ import { useMemo, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
+import { useRowsDataset } from './hooks';
 import { subtitlesAt, subtitlesOf } from './subtitleRows';
 import './replay.css';
 
 /** The recording's messages, comments and chat at the bottom of the view as they are said, as Tacview shows comments. */
 export function Subtitles() {
   const engine = useEngine();
-  const dataset = useStore((s) => s.dataset);
+  // Its rows only: the ground fit's new heights change nothing here.
+  const dataset = useRowsDataset();
   const show = useReplayStore((s) => s.subtitles);
   const list = useMemo(() => (dataset ? subtitlesOf(dataset) : []), [dataset]);
   const box = useRef<HTMLDivElement>(null);

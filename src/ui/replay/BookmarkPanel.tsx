@@ -15,7 +15,7 @@ import {
   type AutoBookmark,
   type Bookmark,
 } from './bookmarks';
-import { clock } from './hooks';
+import { clock, useRowsDataset, withHeights } from './hooks';
 import { personAt, unitsOf } from './units';
 import { flyTo } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
@@ -75,7 +75,10 @@ export function goToMark(engine: Engine, d: Dataset, m: AutoBookmark): void {
         followMode: useReplayStore.getState().followMode === 'satellite' ? 'satellite' : 'chase',
       });
     selectAndFollow(u, personAt(u, m.time - 4));
-  } else flyTo(engine, d, { x: d.px[m.row], y: d.py[m.row], z: d.pz[m.row] }, 400);
+  } else {
+    const h = withHeights(d);
+    flyTo(engine, h, { x: h.px[m.row], y: h.py[m.row], z: h.pz[m.row] }, 400);
+  }
 }
 
 /** Lines the recording's own marks show at most. */
@@ -94,7 +97,8 @@ function whoOf(d: Dataset, index: ReturnType<typeof unitsOf>, m: AutoBookmark): 
  */
 export function BookmarkPanel() {
   const engine = useEngine();
-  const dataset = useStore((s) => s.dataset);
+  // The same across the ground fit's new heights (`useRowsDataset`): a flight to a mark takes them (`withHeights`).
+  const dataset = useRowsDataset();
   const session = useStore((s) => s.team.session);
   const list = useBookmarkStore((s) => s.list);
   const [editing, setEditing] = useState<string | null>(null);

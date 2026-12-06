@@ -16,6 +16,15 @@ function readBack(w: PacketWriter, n: number): { kind: number; data: Float32Arra
   let at = 4;
   const kind = u32[at++];
   if (kind === 0) return { kind, data: f32.slice(at, at + n * 7) };
+  if (kind === 2) {
+    const top = f32[at++];
+    const out = new Float32Array(n * 7);
+    for (let i = 0; i < n; i++) {
+      const c = u32[at + n * 3 + i];
+      out.set([...f32.subarray(at + i * 3, at + i * 3 + 3), ...[0, 1, 2, 3].map((k) => (((c >>> (8 * k)) & 255) / 255) * top)], i * 7);
+    }
+    return { kind, data: out };
+  }
   const xyz = f32.slice(at, at + n * 3);
   at += n * 3;
   const runs = u32[at++];
@@ -41,12 +50,31 @@ describe('frame geometry', () => {
     expect(w.view().byteLength).toBeLessThan((4 + 600 * 7) * 4 * 0.56);
   });
 
-  it('sends short runs and small lists as they are', () => {
-    for (const [n, band] of [
-      [600, 2],
-      [40, 40],
-    ]) {
-      const d = verts(n, band);
+  it('sends short runs as points and a byte colour a vertex, in steps of the top value (a glow past 1 too)', () => {
+    const bright = verts(600, 2);
+    for (let v = 0; v < 600; v += 7) bright[v * 7 + 4] = 1.8;
+    for (const [d, top] of [
+      [verts(600, 2), 1],
+      [bright, 1.8],
+    ] as const) {
+      const w = new PacketWriter();
+      w.begin(1);
+      writeGeometry(w, d, 600);
+      const back = readBack(w, 600);
+      expect(back.kind).toBe(2);
+      for (let i = 0; i < d.length; i++) expect(Math.abs(back.data[i] - d[i])).toBeLessThanOrEqual(i % 7 < 3 ? 0 : (0.5 * top) / 255 + 1e-6);
+      // 16 bytes a vertex, not 28.
+      expect(w.view().byteLength).toBeLessThan((4 + 600 * 7) * 4 * 0.58);
+    }
+  });
+
+  it('sends colours below 0, and small lists, as they are', () => {
+    const odd = verts(600, 2);
+    odd[5 * 7 + 3] = -1;
+    for (const [n, d] of [
+      [600, odd],
+      [40, verts(40, 40)],
+    ] as const) {
       const w = new PacketWriter();
       w.begin(1);
       writeGeometry(w, d, n);

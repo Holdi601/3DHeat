@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { runSlice, sliceBudget, sliceFrame, sliceLeft, type SliceJob } from './slices';
+import { runSlice, sliceBudget, sliced, sliceFrame, sliceLeft, type SliceJob } from './slices';
 
 /** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
 function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
@@ -58,5 +58,22 @@ describe('sliced work', () => {
     expect(sliceLeft()).toBeLessThanOrEqual(0);
     sliceFrame();
     expect(sliceLeft()).toBe(5);
+  });
+
+  it('gives a result asked for many times a frame one step past the budget, not one each asking', () => {
+    sliceBudget.ms = 3;
+    sliceFrame();
+    const done = { steps: 0 };
+    const cache = new WeakMap<object, number>();
+    const jobs = new WeakMap<object, SliceJob<number>>();
+    const key = {};
+    // The motion model, asked once per figure: fifty figures in a frame.
+    for (let k = 0; k < 50; k++) sliced(cache, jobs, key, () => job(1000, 1, done));
+    expect(done.steps).toBeLessThanOrEqual(5);
+    // Each frame moves it on.
+    const before = done.steps;
+    sliceFrame();
+    sliced(cache, jobs, key, () => job(1000, 1, done));
+    expect(done.steps).toBeGreaterThan(before);
   });
 });

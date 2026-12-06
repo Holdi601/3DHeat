@@ -324,6 +324,11 @@ export class TemplateCache {
     return t;
   }
 
+  /** Takes a build made elsewhere (a worker's, `packModels.ts` `builtFigure`) as `key`'s. */
+  set(key: string, t: Template): void {
+    this.built.set(key, t);
+  }
+
   /** Forgets a build, so the next `get` builds it again. */
   drop(key: string): void {
     this.built.delete(key);

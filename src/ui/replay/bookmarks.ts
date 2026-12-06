@@ -11,6 +11,7 @@ import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
 import { eventRows } from './replayData';
 import { ghostRows } from '../../data/deaths';
+import { rowsOf } from '../../state/lineage';
 
 export interface Bookmark {
   id: string;
@@ -59,7 +60,7 @@ const autoCache = new WeakMap<Dataset, AutoBookmark[]>();
  * a moment (War Thunder's "dead" and "death") is one.
  */
 export function autoBookmarks(d: Dataset): AutoBookmark[] {
-  const hit = autoCache.get(d);
+  const hit = autoCache.get(rowsOf(d));
   if (hit) return hit;
   const ev = eventRows(d);
   const out: AutoBookmark[] = [];
@@ -82,7 +83,7 @@ export function autoBookmarks(d: Dataset): AutoBookmark[] {
       out.push({ kind, time: t, row, label: ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i] });
     }
   }
-  autoCache.set(d, out);
+  autoCache.set(rowsOf(d), out);
   return out;
 }
 

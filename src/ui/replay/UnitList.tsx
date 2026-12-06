@@ -9,7 +9,7 @@ import { Check, Section } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { sortList } from '../sort/order';
 import { useSort } from '../sort/useSort';
-import { usePlayhead } from './hooks';
+import { usePlayhead, useRowsDataset } from './hooks';
 import { personAt, sortUnits, unitsInPlay, unitsOf, vehicleOf, type Unit, type UnitKind } from './units';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
@@ -40,7 +40,8 @@ export function setUnitsShown(d: Dataset, persons: number[], shown: boolean): vo
  * dimmed while it is not in the match at the playhead.
  */
 export function UnitList() {
-  const dataset = useStore((s) => s.dataset);
+  // The same across the ground fit's new heights (`useRowsDataset`): nothing here reads a height.
+  const dataset = useRowsDataset();
   const filters = useStore((s) => s.filters);
   const session = useStore((s) => s.team.session);
   const follow = useReplayStore((s) => s.followUnit);

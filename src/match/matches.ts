@@ -9,6 +9,7 @@
 
 import { SOURCE_COLUMN } from '../data/builder';
 import { useStore } from '../state/store';
+import { rowsOf } from '../state/lineage';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 
 export interface MatchEntry {
@@ -47,8 +48,12 @@ function sessionsAreMatches(d: Dataset): boolean {
   return !!d.sessionId && d.sessionLabels.length > 0 && /^match(_?id)?$/i.test(d.roleColumns?.session?.trim() ?? '') && !d.attrs.some((a) => /^match(_?id)?$/i.test(a.name) && a.kind === 'category');
 }
 
+/**
+ * Kept by the rows (`rowsOf`): the ground fit's new heights make no new set. Their `bounds` hold the heights of the
+ * dataset that made them; `pickMatches` takes the heights of the one it is given.
+ */
 export function matchesOf(d: Dataset): MatchSet {
-  const hit = cache.get(d);
+  const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   let out: MatchSet;
   const column = matchColumn(d);
@@ -63,7 +68,7 @@ export function matchesOf(d: Dataset): MatchSet {
   } else {
     out = { via: 'whole', entries: [{ index: 0, id: d.sessionLabels[0] ?? d.name, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
   }
-  cache.set(d, out);
+  cache.set(rowsOf(d), out);
   return out;
 }
 
@@ -110,8 +115,19 @@ export function pickedMatches(set: MatchSet, filters: FilterSpec[], session: num
   return null;
 }
 
+/** How `matchesOf` tells the matches apart, without going through the rows (as `matchesOf` would, for their spans). */
+function matchShape(d: Dataset): Pick<MatchSet, 'via' | 'column'> {
+  const hit = cache.get(rowsOf(d));
+  if (hit) return hit;
+  if (d.series) return { via: 'whole' };
+  const column = matchColumn(d);
+  if (column) return { via: 'column', column };
+  if (d.sessionId && (d.sessionLabels.length > 1 || sessionsAreMatches(d))) return { via: 'session' };
+  return { via: 'whole' };
+}
+
 /** Whether each match is also a session of the data, so the replay can play one alone. */
-export function matchesAreSessions(d: Dataset, set: MatchSet = matchesOf(d)): boolean {
+export function matchesAreSessions(d: Dataset, set: Pick<MatchSet, 'via' | 'column'> = matchShape(d)): boolean {
   if (set.via === 'session') return true;
   if (set.via !== 'column' || !d.sessionId) return false;
   const role = d.roleColumns?.session;
@@ -152,5 +168,23 @@ export function pickMatches(d: Dataset, picked: number[] | null): Bounds | null 
         : e.bounds,
     null,
   );
-  return b && Number.isFinite(b.minX) ? b : null;
+  return b && Number.isFinite(b.minX) ? { ...b, ...heightsOf(d, set, chosen) } : null;
+}
+
+/** The height span of the picked matches' rows in `d` itself (its heights may be newer than the set's). */
+function heightsOf(d: Dataset, set: MatchSet, chosen: MatchEntry[]): Pick<Bounds, 'minY' | 'maxY'> | null {
+  if (rowsOf(d) === d) return null;
+  const ids = set.via === 'column' ? (d.attrs.find((x) => x.name === set.column)?.data as Uint32Array | undefined) : set.via === 'session' ? d.sessionId : undefined;
+  if (!ids) return { minY: d.bounds.minY, maxY: d.bounds.maxY };
+  const want = new Uint8Array(Math.max(0, ...chosen.map((e) => e.index)) + 1);
+  for (const e of chosen) want[e.index] = 1;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < d.count; i++) {
+    if (!want[ids[i]]) continue;
+    const y = d.py[i];
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return minY <= maxY ? { minY, maxY } : null;
 }

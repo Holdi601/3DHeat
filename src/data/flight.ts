@@ -18,6 +18,7 @@
 
 import type { Dataset } from '../state/types';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
+import { rowsOf } from '../state/lineage';
 
 export const G0 = 9.80665;
 const R_AIR = 287.053;
@@ -292,7 +293,7 @@ const ROWS_STEP = 1 << 17;
 /** `personRows` in steps of `ROWS_STEP` rows (and a person's sort each), for work spread over frames. */
 export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Array; rows: Uint32Array } | null, void> {
   if (!d.personId) return null;
-  const hit = rowIndexCache.get(d);
+  const hit = rowIndexCache.get(rowsOf(d));
   if (hit) return hit;
   const persons = Math.max(d.personLabels.length, 1);
   const start = new Uint32Array(persons + 1);
@@ -318,10 +319,10 @@ export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Arr
     }
   }
   // Another caller may have built it meanwhile: one index per dataset.
-  const again = rowIndexCache.get(d);
+  const again = rowIndexCache.get(rowsOf(d));
   if (again) return again;
   const out = { start, rows };
-  rowIndexCache.set(d, out);
+  rowIndexCache.set(rowsOf(d), out);
   return out;
 }
 

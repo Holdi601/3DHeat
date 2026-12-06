@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import type { Dataset } from '../state/types';
 import type { Level } from '../render/level';
 import { isOverlay } from '../match/overlay';
+import { deriveHeights } from '../state/lineage';
 import { t, num } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import {
@@ -114,6 +115,7 @@ export function installGroundFit(store: Host): () => void {
           const next: Dataset = { ...d, py: done.py, pyTrue: d.pyTrue ?? d.py, bounds };
           groundedHere.set(next, done.grounded);
           madeHere.set(next, madeHere.get(d) ?? []);
+          deriveHeights(next, d);
           useGroundFit.setState({ dataset: next, level, checks: [], fixes: madeHere.get(d) ?? [], grounded: done.grounded });
           store.setState({ dataset: next });
           toast(
@@ -164,6 +166,10 @@ export function installGroundFit(store: Host): () => void {
     const next: Dataset = { ...d, py, ...(pyTrue ? { pyTrue } : {}), bounds: { ...d.bounds, minY: Math.min(d.bounds.minY, minY), maxY: Math.max(d.bounds.maxY, maxY) } };
     madeHere.set(next, fixes.length ? fixes : (earlier ?? []));
     if (groundedHere.has(d)) groundedHere.set(next, groundedOf(d));
+    deriveHeights(next, d);
+    // Its checks are this one's: not made again for the dataset it hands over (the heights it moved are final).
+    useGroundFit.setState({ dataset: next, level, checks, fixes: madeHere.get(next)! });
+    seen = [next, level];
     store.setState({ dataset: next });
     if (!fixes.length) return;
     toast(

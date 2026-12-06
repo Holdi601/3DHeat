@@ -21,7 +21,8 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
-import { modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigurePending, packGameOf } from './figurepack';
+import { modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
+import { builtFigure } from './packModels';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld, FULL_FROM_PX } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
@@ -441,7 +442,8 @@ export class FigureReplay {
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
       if (!kind || seen.has(kind)) continue;
       seen.add(kind);
-      if (!this.madeKinds.has(kind)) {
+      // Asked of the worker that builds figures where there is one (`builtFigure`); else built here.
+      if (!this.madeKinds.has(kind) && this.builtSoon(kind, false) === undefined) {
         this.template(kind)?.coarse?.();
         this.madeKinds.add(kind);
       }
@@ -494,6 +496,8 @@ export class FigureReplay {
    */
   private templateSoon(kind: string): Template | null {
     if (this.madeKinds.has(kind)) return this.template(kind);
+    const b = this.making.has(kind) ? undefined : this.builtSoon(kind);
+    if (b !== undefined) return b;
     if (sliceLeft() <= 0) {
       markSlicePending();
       return null;
@@ -506,6 +510,28 @@ export class FigureReplay {
     }
     this.making.delete(kind);
     return this.template(kind);
+  }
+
+  /**
+   * A kind's figure built off the page's thread (`builtFigure`), its meshes put on the GPU a slice a frame: the
+   * template once it is, null meanwhile; undefined where the page builds it (no worker, or a pack figure whose model
+   * is here: that one came built from the pack worker).
+   */
+  private builtSoon(kind: string, draw = true): Template | null | undefined {
+    const pack = packFigureIndexed(kind);
+    if (pack && !packFigurePending(kind)) return undefined;
+    const t = builtFigure(kind, draw);
+    if (t === null) {
+      if (draw) markSlicePending();
+      return null;
+    }
+    if (!t) return undefined;
+    // Its pack model arrived while the stand-in was on its way: the model, as the page has it.
+    if (pack && !packFigurePending(kind)) return undefined;
+    this.templates.set(kind, t);
+    if (pack) this.interim.add(kind);
+    this.madeKinds.add(kind);
+    return t;
   }
 
   private *makeKind(kind: string): SliceJob<void> {

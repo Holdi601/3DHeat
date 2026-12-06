@@ -17,7 +17,7 @@ import { TacticalLookPanel } from './TacticalLookPanel';
 import { StatsPanel } from './StatsPanel';
 import { ToolsPanels } from './ToolsPanel';
 import { num, t } from '../../i18n';
-import { usePlayhead } from './hooks';
+import { usePlayhead, useRowsDataset } from './hooks';
 import './replay.css';
 import { UnitsSettings } from '../UnitsPicker';
 import { FigureControls } from '../panels/FigureControls';
@@ -193,7 +193,8 @@ function CameraPanel() {
 
 /** What the labels over the units say, and how: for every unit, and by rules for each kind of object. */
 function LabelPanel() {
-  const dataset = useStore((s) => s.dataset);
+  // Its rows only: the ground fit's new heights change no label field.
+  const dataset = useRowsDataset();
   const labels = useReplayStore((s) => s.labels);
   const declutter = useReplayStore((s) => s.declutter);
   const labelFields = useReplayStore((s) => s.labelFields);

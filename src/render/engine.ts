@@ -138,7 +138,7 @@ import { codesOf } from '../ui/shell/shortcuts';
 import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
-import { sameData } from '../state/lineage';
+import { heightsOnly, sameData } from '../state/lineage';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
 interface CameraStash {
@@ -3472,7 +3472,10 @@ export class Engine {
      * apparent freeze — which is what this looked like, and it was reported as a
      * crash "at computing lifetimes", the last thing the ingest worker had said.
      */
-    if (s.dataset !== this.dataset && s.dataset && this.uploadAnnounced !== s.dataset) {
+    // The same rows with other heights (the ground fit, `data/groundFitRun.ts`): no load to announce, and the time,
+    // the exposure and the view stay as they are; the rows go up again with their new heights.
+    const newHeights = heightsOnly(this.dataset, s.dataset);
+    if (s.dataset !== this.dataset && s.dataset && this.uploadAnnounced !== s.dataset && !newHeights) {
       this.uploadAnnounced = s.dataset;
       useStore.getState().setLoad({
         active: true,
@@ -3532,7 +3535,7 @@ export class Engine {
       // stops at caps it, so a value set from the console cannot exceed that.
       renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
       renderer.setDataset(s.dataset);
-      if (s.dataset) {
+      if (s.dataset && !newHeights) {
         // Cleared only once the upload is actually done, so the panel does not
         // claim success while the thread is still packing buffers.
         useStore.getState().setLoad({
@@ -3551,14 +3554,16 @@ export class Engine {
       // press of Play either snaps instantly back to the beginning (loop on) or
       // does nothing at all (loop off), both of which read as a broken button.
       // `all` mode ignores the playhead anyway, so nothing is lost by doing this.
-      this.playhead = s.dataset ? s.dataset.timeRange[0] : 0;
-      this.publishPlayhead();
+      if (!newHeights) {
+        this.playhead = s.dataset ? s.dataset.timeRange[0] : 0;
+        this.publishPlayhead();
+      }
       // Meter the exposure once this dataset has something on screen to meter.
       // Doing it automatically matters more than it sounds: the analytic estimate
       // it replaces can leave the interesting part of the data in the bottom
       // quarter of the ramp, and a first-time user has no reason to suspect the
       // saturation slider rather than the data.
-      if (!tileRows) {
+      if (!tileRows && !newHeights) {
         this.autoExposePending = 0;
         if (s.dataset) this.meterSoon();
       }

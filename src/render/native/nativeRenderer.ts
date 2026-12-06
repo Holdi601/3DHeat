@@ -183,9 +183,12 @@ interface KeptSlot {
   key: { key: string; lo: number; hi: number; count: number } | null;
 }
 
-/** Figure mesh bytes sent in one frame at most, as `GpuFigures` writes them; less while playback starts. */
-const MESH_BYTES_PER_FRAME = 2 * 1024 * 1024;
-const MESH_BYTES_STARTING = 512 * 1024;
+/**
+ * Figure mesh bytes sent in one frame at most, as `GpuFigures` writes them; less while playback starts. A megabyte
+ * takes the frame's packet a few milliseconds more on its way: a jump in time brings a dozen figures' meshes at once.
+ */
+const MESH_BYTES_PER_FRAME = 1024 * 1024;
+const MESH_BYTES_STARTING = 256 * 1024;
 /** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
 const FRAME_FAILURES_LOST = 30;
 

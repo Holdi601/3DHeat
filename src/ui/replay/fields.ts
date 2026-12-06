@@ -11,6 +11,7 @@
 import { domainOfWord, isVehicleField, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
 import { flightSeries, flightSeriesSoon, PARAM_BY_ID, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
+import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
 import type { UnitSystem } from '../../state/replayStore';
 import { formatIn } from '../../units/format';
@@ -164,7 +165,7 @@ const bullCache = new WeakMap<Dataset, Map<number, { x: number; z: number }>>();
  * objects typed Bullseye (`Navaid+Static+Bullseye`), where they first are.
  */
 export function bullseyes(d: Dataset): Map<number, { x: number; z: number }> {
-  const hit = bullCache.get(d);
+  const hit = bullCache.get(rowsOf(d));
   if (hit) return hit;
   const out = new Map<number, { x: number; z: number }>();
   const type = d.attrs.find((a) => a.kind === 'category' && /^type$/i.test(a.name.trim()));
@@ -177,7 +178,7 @@ export function bullseyes(d: Dataset): Map<number, { x: number; z: number }> {
       if (!out.has(team)) out.set(team, { x: d.px[r], z: d.pz[r] });
     }
   }
-  bullCache.set(d, out);
+  bullCache.set(rowsOf(d), out);
   return out;
 }
 
@@ -297,7 +298,7 @@ const driving = new WeakMap<Dataset, boolean>();
 
 /** Whether the data has ground units or ships (its `kind` or `type` words), or turrets. */
 function drivesOrSails(d: Dataset): boolean {
-  const had = driving.get(d);
+  const had = driving.get(rowsOf(d));
   if (had !== undefined) return had;
   const words = d.attrs.filter((a) => a.kind === 'category' && /^(kind|type)$/i.test(a.name.trim())).flatMap((a) => a.categories ?? []);
   const out =
@@ -305,7 +306,7 @@ function drivesOrSails(d: Dataset): boolean {
       const dom = domainOfWord(w);
       return dom === 'ground' || dom === 'sea';
     }) || d.attrs.some((a) => /^(turretYaw|turret_yaw|gunPitch|gunStep)$/i.test(a.name.trim()));
-  driving.set(d, out);
+  driving.set(rowsOf(d), out);
   return out;
 }
 

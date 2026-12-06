@@ -38,3 +38,29 @@ export function sameData(a: Dataset | null, b: Dataset | null): boolean {
   if (a === b || rootOf(a) === rootOf(b)) return true;
   return a.count > 0 && a.px === b.px && a.pz === b.pz;
 }
+
+const sameRows = new WeakMap<Dataset, Dataset>();
+
+/**
+ * Records that `derived` is `from` with other heights alone (`py`, `pyTrue`, the bounds' heights): the ground fit's
+ * dataset (`data/groundFitRun.ts`). Everything else - rows, units, times, events - is the same, so work that reads no
+ * heights is kept for both (`rowsOf`).
+ */
+export function deriveHeights(derived: Dataset, from: Dataset): void {
+  if (derived === from) return;
+  parents.set(derived, from);
+  sameRows.set(derived, rowsOf(from));
+}
+
+/**
+ * The dataset whose rows `d` has, heights aside (itself unless the ground fit made it): the key for anything worked
+ * out from a dataset that never reads a height, so the ground fit moving units onto the level does not make it again.
+ */
+export function rowsOf(d: Dataset): Dataset {
+  return sameRows.get(d) ?? d;
+}
+
+/** Whether `next` differs from `prev` in its heights alone (`deriveHeights`). */
+export function heightsOnly(prev: Dataset | null, next: Dataset | null): boolean {
+  return !!prev && !!next && prev !== next && rowsOf(prev) === rowsOf(next);
+}

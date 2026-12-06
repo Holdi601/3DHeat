@@ -143,9 +143,9 @@ export function installNativeHook(): void {
 
     async models() {
       const { CATALOG, figurePackReady } = await import('../../figures/catalog');
-      const { packModelsState } = await import('../../figures/packModels');
+      const { builtFiguresState, packModelsState } = await import('../../figures/packModels');
       const installed = await figurePackReady;
-      return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState() };
+      return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState(), built: builtFiguresState() };
     },
 
     async replayStore() {

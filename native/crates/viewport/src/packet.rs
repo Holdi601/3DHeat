@@ -497,7 +497,9 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
             }
             SECTION_GEOMETRY => {
                 // Each list: its vertex count, then (when any) 0 and seven floats a vertex, or 1, the
-                // points (three floats a vertex) and their colours as runs (vertex count, rgba).
+                // points (three floats a vertex) and their colours as runs (vertex count, rgba), or 2,
+                // the colours' top value, the points and a colour a vertex, a byte each of r, g, b, a
+                // (0-255 for 0 to the top value).
                 let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
                 for out in [&mut p.tris, &mut p.trails, &mut p.overlay] {
                     let n = s.take()? as usize;
@@ -511,6 +513,17 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                                 Some(v) => v,
                                 None => bail!("geometry: colour runs that do not cover its {n} points"),
                             }
+                        }
+                        2 => {
+                            let top = f32::from_bits(s.take()?);
+                            let xyz = s.slice(n * 3)?;
+                            let rgba = s.slice(n)?;
+                            let mut v = Vec::with_capacity(n * 7);
+                            for (p, c) in xyz.chunks_exact(3).zip(rgba) {
+                                v.extend(p.iter().map(|x| f32::from_bits(*x)));
+                                v.extend((0..4).map(|i| ((c >> (8 * i)) & 255) as f32 * top / 255.0));
+                            }
+                            v
                         }
                         m => bail!("geometry: list kind {m}"),
                     };
@@ -722,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn geometry_section_as_it_is_or_in_colour_runs() {
+    fn geometry_section_as_it_is_in_colour_runs_or_byte_colours() {
         let b = |v: f32| v.to_bits();
         let geo = |body: Vec<u32>| {
             let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_GEOMETRY, body.len() as u32];
@@ -745,7 +758,14 @@ mod tests {
         let mut short = vec![2u32, 1, b(0.0), b(0.0), b(0.0), b(1.0), b(1.0), b(1.0), 1, b(1.0), b(1.0), b(1.0), b(1.0), b(1.0)];
         short.extend([0, 0]);
         assert!(geo(short).is_err());
-        assert!(geo(vec![1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(geo(vec![1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        // Points with a byte colour each: r, g, b, a from the low byte up, 255 for the top value (1 here).
+        let mut body = vec![2u32, 2, b(1.0)];
+        body.extend([1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0].map(b));
+        body.extend([u32::from_le_bytes([255, 0, 51, 255]), u32::from_le_bytes([0, 102, 255, 0])]);
+        body.extend([0, 0]);
+        let (tris, _, _) = geo(body).unwrap();
+        assert_eq!(tris, vec![1.0, 2.0, 3.0, 1.0, 0.0, 0.2, 1.0, 4.0, 5.0, 6.0, 0.0, 0.4, 1.0, 0.0]);
     }
 
     #[test]

@@ -9,6 +9,8 @@ import { useStore } from '../../state/store';
 import { has } from '../../i18n';
 import type { Dataset } from '../../state/types';
 import { PRESET_UNITS } from '../../units/units';
+import { deriveHeights } from '../../state/lineage';
+import { autoBookmarks } from './bookmarks';
 
 describe('debrief', () => {
   it('reads bearing, range and height from one track to another, north being -z', () => {
@@ -119,6 +121,15 @@ describe('units', () => {
     expect(sortUnits(units.filter((u) => u.kind === 'player')).map((u) => u.name)).toEqual(['Pilot A', 'Pilot B']);
   });
 
+  it('keeps what reads no heights when the ground fit moves units onto the level', () => {
+    const d = wtLike();
+    const fitted: Dataset = { ...d, py: d.py.map((y) => y + 2), pyTrue: d.py };
+    deriveHeights(fitted, d);
+    expect(unitsOf(fitted)).toBe(unitsOf(d));
+    expect(eventRows(fitted)).toBe(eventRows(d));
+    expect(autoBookmarks(fitted)).toBe(autoBookmarks(d));
+  });
+
   it('falls back when nothing says what is AI', () => {
     const d = wtLike();
     d.attrs = d.attrs.filter((a) => a.name !== 'ai');
@@ -179,6 +190,19 @@ describe('matches', () => {
     expect(b?.maxX).toBe(21);
     pickMatches(d, null);
     expect(useStore.getState().filters).toEqual([]);
+  });
+
+  it('keeps the matches when the ground fit moves heights, and frames a pick at the new heights', () => {
+    const d = wtLike();
+    d.attrs.push({ name: 'match', kind: 'category', data: Uint32Array.from([0, 0, 0, 0, 0, 0, 1, 1, 1]), min: 0, max: 1, categories: ['a', 'b'] });
+    const before = pickMatches(d, [1])!;
+    const fitted: Dataset = { ...d, py: d.py.map((y) => y + 100), pyTrue: d.py };
+    deriveHeights(fitted, d);
+    expect(matchesOf(fitted)).toBe(matchesOf(d));
+    const after = pickMatches(fitted, [1])!;
+    expect(after.maxX).toBe(before.maxX);
+    expect(after.minY).toBe(before.minY + 100);
+    expect(after.maxY).toBe(before.maxY + 100);
   });
 });
 

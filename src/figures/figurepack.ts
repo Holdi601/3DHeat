@@ -444,6 +444,11 @@ export function loadPackFigures(names: Iterable<string>): Promise<void> {
   return Promise.all(waits).then(() => undefined);
 }
 
+/** Whether `name` is a figure of an installed index (a pack figure, built from its data once that is here). */
+export function packFigureIndexed(name: string): boolean {
+  return indexed.has(name);
+}
+
 /** Whether an installed index's figure has its data here (`loadPackFigures`). */
 export function packFigureLoaded(name: string): boolean {
   return here(name);
@@ -568,6 +573,18 @@ async function fetchPackFigure(at: string, tag: string): Promise<MeshFigureData 
   });
 }
 
+/** What each installed figure is built as until its data is here (`packStandIn`). */
+const standIns = new Map<string, () => Template>();
+
+/**
+ * The figure an installed index's figure is drawn as until its data is here (the catalogue's own figure of that name,
+ * or its kin's), to build without asking for the data (`packWorker.ts`, a figure built for the page); undefined for a
+ * figure of no index.
+ */
+export function packStandIn(name: string): (() => Template) | undefined {
+  return indexed.has(name) ? standIns.get(name) : undefined;
+}
+
 function install<E extends Entry>(
   catalog: Record<string, E>,
   names: string[],
@@ -585,6 +602,7 @@ function install<E extends Entry>(
     if (at > 0 && kin && !catalog[name]) {
       // A variant: the kin's own builder stands behind it (a hybrid takes that one's hull).
       const own = replaced.get(name.slice(0, at)) ?? kin.build;
+      standIns.set(name, own);
       catalog[name] = { ...kin, build: builder(name, own) };
       added.add(name);
       if (builders) builders[name] = catalog[name].build;
@@ -596,6 +614,7 @@ function install<E extends Entry>(
     if (!e) continue;
     const own = replaced.get(name) ?? e.build;
     replaced.set(name, own);
+    standIns.set(name, own);
     e.build = builder(name, own);
     if (builders) builders[name] = e.build;
     have.add(name);
@@ -625,6 +644,7 @@ export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, bu
     if (builders) delete builders[name];
   }
   added.clear();
+  standIns.clear();
   if (aliasTable) {
     for (const [key, was] of aliased) {
       if (was === undefined) delete aliasTable[key];

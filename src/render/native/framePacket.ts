@@ -381,6 +381,14 @@ export class PacketWriter {
     return this.f32.subarray(at, at + n);
   }
 
+  /** `n` words to fill in place. */
+  reserveWords(n: number): Uint32Array {
+    this.ensure(n);
+    const at = this.at;
+    this.at += n;
+    return this.u32.subarray(at, at + n);
+  }
+
   /** Bytes, padded to whole words. */
   bytes(b: Uint8Array): void {
     const n = Math.ceil(b.length / 4);
@@ -762,7 +770,11 @@ export function writeFilters(w: PacketWriter, filters: readonly ActiveFilter[], 
  * One of the frame's geometry lists (`SECTION.geometry`), seven floats a vertex: as they are (0), or
  * where its colours come in long runs - the figures' marks and fires, a colour a triangle and more -
  * as its points and the runs (1): about half the bytes. A replay's figures carry 30-60 thousand
- * vertices a frame (1-1.6 MB as they are), which took the channel 8-15 ms a frame.
+ * vertices a frame (1-1.6 MB as they are), which took the channel 8-15 ms a frame. Where the colours
+ * change from vertex to vertex (the weapons' shell bursts and smoke, lit and fading: up to 100 thousand
+ * vertices a frame while scrubbing), as the points, the colours' top value and a colour of four bytes a vertex
+ * (2), a byte per channel as the screen keeps them (in steps of the top value over 255 where a glow goes past
+ * 1): 16 bytes a vertex instead of 28.
  */
 export function writeGeometry(w: PacketWriter, data: Float32Array, n: number): void {
   if (geometryRunsPay(data, n)) {
@@ -779,8 +791,37 @@ export function writeGeometry(w: PacketWriter, data: Float32Array, n: number): v
     w.floats(runs);
     return;
   }
+  const top = n >= 64 ? colourTop(data, n) : 0;
+  if (top > 0) {
+    w.word(2);
+    w.floats([top]);
+    const k = 255 / top;
+    const xyz = w.reserveFloats(n * 3);
+    const rgba = w.reserveWords(n);
+    for (let v = 0, i = 0; v < n; v++, i += 3) {
+      const at = v * 7;
+      xyz[i] = data[at];
+      xyz[i + 1] = data[at + 1];
+      xyz[i + 2] = data[at + 2];
+      rgba[v] = (Math.round(data[at + 3] * k) | (Math.round(data[at + 4] * k) << 8) | (Math.round(data[at + 5] * k) << 16) | (Math.round(data[at + 6] * k) << 24)) >>> 0;
+    }
+    return;
+  }
   w.word(0);
   w.reserveFloats(n * 7).set(data.subarray(0, n * 7));
+}
+
+/** The top of `data`'s colour values, at least 1: what a byte a channel spans; 0 where one is below 0, past 16 or not a number. */
+function colourTop(data: Float32Array, n: number): number {
+  let top = 1;
+  for (let v = 0; v < n; v++) {
+    for (let a = v * 7 + 3, e = a + 4; a < e; a++) {
+      const c = data[a];
+      if (!(c >= 0 && c <= 16)) return 0;
+      if (c > top) top = c;
+    }
+  }
+  return top;
 }
 
 /** Whether `data`'s colours come in runs long enough to send it as points and runs (one run in four vertices at most). */

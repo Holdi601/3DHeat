@@ -8,16 +8,24 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, setSharedFigureSource } from "./figurepack";
+import { loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packStandIn, setSharedFigureSource } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
+import { TemplateCache } from "./kit";
 import type { Template } from "./kit";
 
 export interface PackAsk {
   name: string;
   /** The figure's finest build alone (a full-detail model's, `Template.fine`), asked for when it is big on screen. */
   fine?: boolean;
+  /**
+   * The figure as the page would build it now, without its data from a pack: a catalogue figure, or what a pack
+   * figure whose data is not on the page yet stands in as (`builtFigure` in `packModels.ts`).
+   */
+  built?: boolean;
+  /** With `built`: only built here ahead of its first draw and kept (no answer); a later `built` ask takes it from here. */
+  ahead?: boolean;
 }
 
 /** Packs a session's host shared, installed here as on the page (`session/sharedPacks.ts`). */
@@ -49,6 +57,10 @@ export interface PackAnswer {
   fine?: boolean;
   /** This answer is that finest build (to `PackAsk.fine`): `lods` and `meshes` hold it alone. */
   finest?: boolean;
+  /** This answer is to `PackAsk.built`. */
+  built?: boolean;
+  /** The built figure has a finest build of its own (`Template.fine`), which only the page makes: it builds it there. */
+  fineHere?: boolean;
   /**
    * Not an answer yet: the figure's fetch failed on its way and is tried again (this many times so far, with
    * `PACK_RETRY_S` between); the answer comes once it is here or the server says there is no such model.
@@ -90,6 +102,15 @@ self.onmessage = async (e: MessageEvent<PackAsk | PackInstall>) => {
     await installSessionPacks(e.data.session.models, e.data.session.catalogs);
     return;
   }
+  if (e.data.built) {
+    if (e.data.ahead) {
+      if (!aheadQueue.includes(e.data.name)) aheadQueue.push(e.data.name);
+      pumpAhead();
+      return;
+    }
+    await answerBuilt(e.data.name);
+    return;
+  }
   if (e.data.fine) {
     if (!fineQueue.includes(e.data.name)) fineQueue.unshift(e.data.name);
     pumpFine();
@@ -127,50 +148,97 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
       post({ name, finest: true });
       return;
     }
-    const c = fineAsk ? null : (t.coarse?.() ?? null);
-    const f = fineAsk ? null : (t.far?.() ?? null);
-    const transfer = new Set<ArrayBuffer>();
-    // Each array copied into its own buffer before it is handed over: a build may share its arrays with what it
-    // keeps (a hybrid's built hull).
-    const plain = (x: Template | null): PlainTemplate | null => {
-      if (!x) return null;
-      const { coarse: _c, far: _f, fine: _n, ...rest } = x;
-      const out: PlainTemplate = { ...rest };
-      for (const k of ARRAYS) {
-        const a = out[k];
-        if (!a) continue;
-        // A finest build goes to the page for its mesh alone (it is drawn, never placed or read on the page's
-        // thread): its arrays stay behind, a third of its tens of megabytes.
-        const own = fineAsk ? a.slice(0, 0) : a.slice();
-        transfer.add(own.buffer as ArrayBuffer);
-        (out as Record<string, unknown>)[k] = own;
-      }
-      return out;
-    };
-    const mesh = (x: Template | null): PackMesh | null => {
-      if (!x) return null;
-      // Made for this build alone (`meshOf` keeps it with the template, which goes nowhere else).
-      const m = meshOf(x);
-      transfer.add(m.data.buffer as ArrayBuffer);
-      return { data: m.data, count: m.count };
-    };
-    const lods = [t];
-    const at = (x: Template | null) =>
-      x ? (lods.includes(x) ? lods.indexOf(x) : lods.push(x) - 1) : -1;
-    const coarse = at(c);
-    const far = at(f);
-    post(
-      {
-        name,
-        lods: lods.map((x) => plain(x)!),
-        meshes: lods.map((x) => mesh(x)!),
-        coarse,
-        far,
-        ...(fineAsk ? { finest: true } : deferred && t.fine ? { fine: true } : {}),
-      },
-      [...transfer],
-    );
+    post(...packed(name, t, fineAsk, { ...(fineAsk ? { finest: true } : deferred && t.fine ? { fine: true } : {}) }));
   } catch (err) {
     post({ name, error: String(err), ...(fineAsk ? { finest: true } : {}) });
   }
+}
+
+/** Figures built for the page (`PackAsk.built`), kept here: those built ahead wait here until a unit draws them. */
+const builtHere = new TemplateCache();
+/** Figures asked for ahead (`PackAsk.ahead`), built one at a time between the asks for figures to draw now. */
+const aheadQueue: string[] = [];
+let aheadRunning = false;
+
+function pumpAhead(): void {
+  if (aheadRunning || !aheadQueue.length) return;
+  aheadRunning = true;
+  setTimeout(() => {
+    void figurePackReady.then(() => {
+      const name = aheadQueue.shift()!;
+      try {
+        const t = buildFor(name);
+        t?.coarse?.();
+        t?.far?.();
+      } catch {
+        // Asked again when drawn: the error is answered then.
+      }
+      aheadRunning = false;
+      pumpAhead();
+    });
+  }, 0);
+}
+
+/** A figure as the page's catalogue builds it, a pack figure as its stand-in (kept: `builtHere`); null for none. */
+function buildFor(name: string): Template | null {
+  const entry = CATALOG[name];
+  if (!entry) return null;
+  const own = packStandIn(name);
+  return builtHere.get(name, own ?? entry.build);
+}
+
+/** A figure built for the page (`PackAsk.built`): as the page's catalogue builds it, a pack figure as its stand-in. */
+async function answerBuilt(name: string): Promise<void> {
+  const post = (a: PackAnswer, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(a, transfer);
+  // A local figure pack and the model packs are in place first, as on the page.
+  await figurePackReady;
+  try {
+    const t = buildFor(name);
+    if (!t) {
+      post({ name, built: true });
+      return;
+    }
+    post(...packed(name, t, false, { built: true, ...(t.fine ? { fineHere: true } : {}) }));
+    // The page keeps it from here (its meshes went with the answer).
+    builtHere.drop(name);
+  } catch (err) {
+    post({ name, built: true, error: String(err) });
+  }
+}
+
+/** A built figure's answer: its builds (full, coarse, far) and their meshes, each array its own buffer, handed over. */
+function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<PackAnswer>): [PackAnswer, Transferable[]] {
+  const c = fineAsk ? null : (t.coarse?.() ?? null);
+  const f = fineAsk ? null : (t.far?.() ?? null);
+  const transfer = new Set<ArrayBuffer>();
+  // Each array copied into its own buffer before it is handed over: a build may share its arrays with what it
+  // keeps (a hybrid's built hull).
+  const plain = (x: Template | null): PlainTemplate | null => {
+    if (!x) return null;
+    const { coarse: _c, far: _f, fine: _n, ...rest } = x;
+    const out: PlainTemplate = { ...rest };
+    for (const k of ARRAYS) {
+      const a = out[k];
+      if (!a) continue;
+      // A finest build goes to the page for its mesh alone (it is drawn, never placed or read on the page's
+      // thread): its arrays stay behind, a third of its tens of megabytes.
+      const own = fineAsk ? a.slice(0, 0) : a.slice();
+      transfer.add(own.buffer as ArrayBuffer);
+      (out as Record<string, unknown>)[k] = own;
+    }
+    return out;
+  };
+  const mesh = (x: Template | null): PackMesh | null => {
+    if (!x) return null;
+    // Made for this build alone (`meshOf` keeps it with the template, which goes nowhere else).
+    const m = meshOf(x);
+    transfer.add(m.data.buffer as ArrayBuffer);
+    return { data: m.data, count: m.count };
+  };
+  const lods = [t];
+  const at = (x: Template | null) =>
+    x ? (lods.includes(x) ? lods.indexOf(x) : lods.push(x) - 1) : -1;
+  const coarse = at(c);
+  const far = at(f);
+  return [{ name, lods: lods.map((x) => plain(x)!), meshes: lods.map((x) => mesh(x)!), coarse, far, ...extra }, [...transfer]];
 }

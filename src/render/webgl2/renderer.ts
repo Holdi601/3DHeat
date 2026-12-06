@@ -1059,9 +1059,9 @@ export class Webgl2Renderer implements Renderer {
   /** Tiles set but not yet made; see `flushTiles`. */
   private tileQueue: WorldTile[] = [];
 
-  /** Whether world tiles or a level's new indices are still on their way; the engine redraws the scene when they land. */
+  /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
-    return this.tileQueue.length > 0 || this.levelIndices !== null;
+    return this.tileQueue.length > 0 || this.levelIndices !== null || (this.figures?.uploading ?? false);
   }
 
   /** A level's new index sets on their way, a slice a frame (src/render/levelIndices.ts). */
@@ -1800,17 +1800,19 @@ export class Webgl2Renderer implements Renderer {
       }
     }
 
+    // Figure meshes on their way to the GPU, a slice a frame (`figures/residency.ts`).
+    this.figures?.pump();
     // Figures relative to the camera: see FrameParams.viewProjRel.
     const o = params.origin;
     this.relCamera[0] = params.cameraPos[0] - o[0];
     this.relCamera[1] = params.cameraPos[1] - o[1];
     this.relCamera[2] = params.cameraPos[2] - o[2];
     if (params.figureBatches && params.figureBatches.length) {
-      this.figures ??= new GlFigures(this.gl);
+      this.figures ??= new GlFigures(this.gl, true);
       this.figures.draw(params.figureBatches, params.viewProjRel, this.relCamera, null, 1);
     }
     if (params.gpuTracks) {
-      this.figures ??= new GlFigures(this.gl);
+      this.figures ??= new GlFigures(this.gl, true);
       this.tracks ??= new GlTracks(this.gl);
       this.tracks.draw(params.gpuTracks, params.viewProj, params.cameraPos, this.figures, { viewProj: params.viewProjRel, camera: this.relCamera, origin: o });
     }

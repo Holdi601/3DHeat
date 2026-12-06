@@ -1,5 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useEngine } from '../EngineContext';
+import { useStore } from '../../state/store';
+import { rowsOf } from '../../state/lineage';
+import type { Dataset } from '../../state/types';
+
+/**
+ * The shown dataset for a panel that reads no heights (`rowsOf`): the same object when the ground fit moves units
+ * onto the level, so such a panel is not drawn again, nor what it worked out made again, a few seconds after a load.
+ * Anything that reads a height (a flight to a row) takes `withHeights` of it.
+ */
+export function useRowsDataset(): Dataset | null {
+  return useStore((s) => (s.dataset ? rowsOf(s.dataset) : null));
+}
+
+/** `d` with the heights shown now: the store's dataset when it has `d`'s rows, else `d`. */
+export function withHeights(d: Dataset): Dataset {
+  const now = useStore.getState().dataset;
+  return now && rowsOf(now) === rowsOf(d) ? now : d;
+}
 
 /** The playhead, read every `ms`: for lists that say what is live without re-rendering at frame rate. */
 export function usePlayhead(ms = 500): number {

@@ -99,6 +99,9 @@ export function markSlicePending(): void {
   pendingAt = performance.now();
 }
 
+/** The frame (`windowStart`) each job last took a step in (`sliced`). */
+const steppedIn = new WeakMap<object, number>();
+
 /**
  * A result worked out a slice a frame, once per key: the result when done,
  * `undefined` while it is being worked out.
@@ -110,7 +113,14 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
     g = start();
     jobs.set(key, g);
   }
+  // Its one step past the budget taken this frame already: asked again (the motion model, once per figure), it
+  // waits for the next. Each asking took a step, and a frame that drew fifty figures spent a tenth of a second.
+  if (sliceLeft() <= 0 && steppedIn.get(g) === windowStart) {
+    pendingAt = performance.now();
+    return undefined;
+  }
   const r = runSlice(g);
+  steppedIn.set(g, windowStart);
   if (!r) {
     pendingAt = performance.now();
     return undefined;

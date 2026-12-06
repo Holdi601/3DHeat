@@ -10,6 +10,7 @@ import { unitsOf } from './units';
 import { unitCategory } from './objectType';
 import { defaultEventKinds, eventRows, unitsPerMetre } from './replayData';
 import { eventWords } from './EventList';
+import { useRowsDataset } from './hooks';
 import { classifyEvent, feedFilter, isCut, latestEvents, nextShot, type DirectorEvent, type Shot } from './director';
 import { unitPrefs } from '../../state/unitsStore';
 import { int, t } from '../../i18n';
@@ -142,7 +143,9 @@ export function TacticalHud() {
   const follow = useReplayStore((s) => s.follow);
   const held = useReplayStore((s) => s.directorHeld);
   const on =!!engine && !!dataset && mode === 'team' && look.on;
-  const events = useMemo(() => (dataset ? hudEvents(dataset) : []), [dataset]);
+  // The events by the rows alone: kept when the ground fit only moves heights.
+  const rows = useRowsDataset();
+  const events = useMemo(() => (rows ? hudEvents(rows) : []), [rows]);
   const [upTo, setUpTo] = useState(0);
   const [shot, setShot] = useState<Shot | null>(null);
   const shotRef = useRef<Shot | null>(null);

@@ -6,7 +6,7 @@ import { parseAcmi } from './acmi';
 import { gpuTrackStore } from '../render/gpuTracks/store';
 import { isGreyed, isShown, visWords, withHidden } from '../render/gpuTracks/visibility';
 import { hiddenAt } from './acmiFlags';
-import { sliceBudget } from './slices';
+import { sliceBudget, sliceFrame } from './slices';
 import { MotionModel } from '../figures/motion';
 import { defaultEventKinds, eventRows, eventText, splitEvent } from '../ui/replay/replayData';
 import { recordingInfo } from '../ui/match/RecordingInfo';
@@ -145,7 +145,10 @@ describe("ACMI's Visible and Disabled", () => {
       const big = dataset([...track(0, 0, 400, 0.01), ...track(1, 0, 400, 0.01)], 2);
       let m = MotionModel.of(big);
       let frames = 1;
-      for (; !m && frames < 10000; frames++) m = MotionModel.of(big);
+      for (; !m && frames < 10000; frames++) {
+        sliceFrame();
+        m = MotionModel.of(big);
+      }
       expect(frames).toBeGreaterThan(1);
       expect(m!.knots.length).toBe(new MotionModel(big).knots.length);
     } finally {

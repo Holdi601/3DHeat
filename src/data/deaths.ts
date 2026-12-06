@@ -18,6 +18,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRows } from './flight';
 import { positionRows } from '../figures/motion';
+import { rowsOf } from '../state/lineage';
 
 export const DEATH_EVENT = /^(death|dead|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
 export const REVIVE_EVENT = /^(spawn(ed)?|respawn(ed)?|revived?|resurrect(ed)?)$/i;
@@ -65,7 +66,7 @@ function reader(a: AttributeColumn): (r: number) => number {
 
 /** Per person, when it is dead (`Deaths`). Worked out once a dataset. */
 export function deathsOf(d: Dataset): Deaths {
-  const hit = cache.get(d);
+  const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = Math.max(1, d.personLabels.length);
   const none: Deaths = { start: new Int32Array(persons + 1), from: new Float64Array(0), to: new Float64Array(0), any: false };
@@ -77,7 +78,7 @@ export function deathsOf(d: Dataset): Deaths {
   const idx = personRows(d);
   const time = d.time;
   if (!idx || !time || (!alive && !health && !(death && death.some(Boolean)))) {
-    cache.set(d, none);
+    cache.set(rowsOf(d), none);
     return none;
   }
   const { own, ids } = positionRows(d);
@@ -110,7 +111,7 @@ export function deathsOf(d: Dataset): Deaths {
     }
   }
   if (!P.length) {
-    cache.set(d, none);
+    cache.set(rowsOf(d), none);
     return none;
   }
   // The spans are in person order already.
@@ -118,7 +119,7 @@ export function deathsOf(d: Dataset): Deaths {
   for (const p of P) start[p + 1]++;
   for (let p = 0; p < persons; p++) start[p + 1] += start[p];
   const out: Deaths = { start, from: Float64Array.from(F), to: Float64Array.from(T), any: true };
-  cache.set(d, out);
+  cache.set(rowsOf(d), out);
   return out;
 }
 
@@ -177,12 +178,12 @@ export function lastDeadSpan(e: Deaths, p: number): [number, number] | null {
 const ghostCache = new WeakMap<Dataset, Uint8Array | null>();
 
 export function ghostRows(d: Dataset): Uint8Array | null {
-  if (ghostCache.has(d)) return ghostCache.get(d)!;
+  if (ghostCache.has(rowsOf(d))) return ghostCache.get(rowsOf(d))!;
   const spans = deathsOf(d);
   const idx = personRows(d);
   const time = d.time;
   if (!spans.any || !idx || !time) {
-    ghostCache.set(d, null);
+    ghostCache.set(rowsOf(d), null);
     return null;
   }
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
@@ -219,6 +220,6 @@ export function ghostRows(d: Dataset): Uint8Array | null {
     }
   }
   const res = any ? out : null;
-  ghostCache.set(d, res);
+  ghostCache.set(rowsOf(d), res);
   return res;
 }

@@ -24,6 +24,7 @@ import { trackName } from './replayData';
 import { isOverlay } from '../../match/overlay';
 import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';
+import { rowsOf } from '../../state/lineage';
 
 export type UnitKind = 'player' | 'ai' | 'weapon';
 
@@ -137,7 +138,7 @@ function* sortSteps(keys: string[]): Generator<void, Int32Array, void> {
 const WEAPON_TYPE = /(weapon|missile|rocket|bomb|shell|projectile|torpedo|bullet|grenade|decoy|flare|chaff)/i;
 
 export function unitsOf(d: Dataset): UnitIndex {
-  const hit = cache.get(d);
+  const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const g = unitsSteps(d);
   for (;;) {
@@ -148,7 +149,7 @@ export function unitsOf(d: Dataset): UnitIndex {
 
 /** The unit index if it has been worked out already, else null; never works it out. */
 export function unitsReady(d: Dataset): UnitIndex | null {
-  return cache.get(d) ?? null;
+  return cache.get(rowsOf(d)) ?? null;
 }
 
 /** Milliseconds `prepareUnits` works before it lets a frame through. */
@@ -167,12 +168,12 @@ const PREPARE_FRAME_SLICE_MS = 2;
  * run into the next frame.
  */
 export async function prepareUnits(d: Dataset, perFrame = false): Promise<void> {
-  if (cache.has(d)) return;
+  if (cache.has(rowsOf(d))) return;
   const g = unitsSteps(d);
   const pace = perFrame && typeof requestAnimationFrame === 'function';
   for (;;) {
     if (pace) await afterFrame();
-    if (cache.has(d)) return;
+    if (cache.has(rowsOf(d))) return;
     const end = performance.now() + (pace ? PREPARE_FRAME_SLICE_MS : PREPARE_SLICE_MS);
     for (;;) {
       if (g.next().done) return;
@@ -194,7 +195,7 @@ function afterFrame(): Promise<void> {
 }
 
 function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
-  const hit = cache.get(d);
+  const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = d.personLabels.length;
   const idx = yield* personRowsSteps(d);
@@ -327,7 +328,7 @@ function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const order = yield* sortSteps(keys);
   for (let r = 0; r < order.length; r++) units[order[r]].rank = r;
   const out: UnitIndex = { units, byKey, personUnit, aiFrom };
-  cache.set(d, out);
+  cache.set(rowsOf(d), out);
   return out;
 }
 
@@ -389,7 +390,7 @@ const uidCache = new WeakMap<Dataset, Map<number, Unit>>();
 
 /** Units by the game's unit id (a `uid` column), for events that name their other party only by it ("uid 106"). */
 export function unitByUid(d: Dataset): Map<number, Unit> {
-  const hit = uidCache.get(d);
+  const hit = uidCache.get(rowsOf(d));
   if (hit) return hit;
   const out = new Map<number, Unit>();
   const col = attr(d, ['uid']);
@@ -404,7 +405,7 @@ export function unitByUid(d: Dataset): Map<number, Unit> {
       if (Number.isFinite(v) && u.kind !== 'weapon' && !out.has(v)) out.set(v, u);
     }
   }
-  uidCache.set(d, out);
+  uidCache.set(rowsOf(d), out);
   return out;
 }
 
@@ -429,8 +430,8 @@ const playCache = new WeakMap<Dataset, Map<string, Set<string>>>();
 export function unitsInPlay(d: Dataset, session: number, match: { column: string; allowed: number[] } | null): Set<string> | null {
   if (session < 0 && !match) return null;
   const key = `${session}|${match ? `${match.column}:${match.allowed.join(',')}` : ''}`;
-  let cache = playCache.get(d);
-  if (!cache) playCache.set(d, (cache = new Map()));
+  let cache = playCache.get(rowsOf(d));
+  if (!cache) playCache.set(rowsOf(d), (cache = new Map()));
   const hit = cache.get(key);
   if (hit) return hit;
   const idx = personRows(d);

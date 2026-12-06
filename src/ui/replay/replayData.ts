@@ -6,6 +6,7 @@
 
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
+import { rowsOf } from '../../state/lineage';
 
 const nameCache = new WeakMap<Dataset, (string | undefined)[]>();
 
@@ -15,8 +16,8 @@ const nameCache = new WeakMap<Dataset, (string | undefined)[]>();
  */
 export function trackName(d: Dataset, person: number, row: number): string {
   // By track number, not by a key made for each call: an overlay of many matches has millions of tracks.
-  let cache = nameCache.get(d);
-  if (!cache) nameCache.set(d, (cache = []));
+  let cache = nameCache.get(rowsOf(d));
+  if (!cache) nameCache.set(rowsOf(d), (cache = []));
   const hit = cache[person];
   if (hit !== undefined) return hit;
   const label = d.personLabels[person] ?? String(person);
@@ -88,10 +89,10 @@ export function eventWords(label: string): string {
 }
 
 export function eventRows(d: Dataset): EventRows | null {
-  if (eventCache.has(d)) return eventCache.get(d)!;
+  if (eventCache.has(rowsOf(d))) return eventCache.get(rowsOf(d))!;
   const col = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?( ?type| ?kind)?$/i.test(a.name.trim()));
   if (!col || !col.categories) {
-    eventCache.set(d, null);
+    eventCache.set(rowsOf(d), null);
     return null;
   }
   const ids = col.data as Uint32Array;
@@ -108,7 +109,7 @@ export function eventRows(d: Dataset): EventRows | null {
     texts: rows.map((r) => kinds[ids[r]].text),
     persons: Int32Array.from(rows.map((r) => (d.personId ? d.personId[r] : -1))),
   };
-  eventCache.set(d, out);
+  eventCache.set(rowsOf(d), out);
   return out;
 }
 

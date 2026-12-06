@@ -10,7 +10,7 @@ import { Check, Section } from '../controls';
 import { download, eventsCsv } from './stats';
 import { useEngine } from '../EngineContext';
 import { defaultEventKinds, eventBursts, eventRows, eventText, eventWords, type EventBurst } from './replayData';
-import { clock } from './hooks';
+import { clock, useRowsDataset, withHeights } from './hooks';
 import { partyName, sortUnits, unitsOf } from './units';
 import { flyTo } from './replayView';
 import { useObjectivesStore } from '../../state/objectivesStore';
@@ -65,7 +65,8 @@ export function outcomeTests(d: Dataset, filters: readonly FilterSpec[]): ((row:
 
 export function EventList() {
   const engine = useEngine();
-  const dataset = useStore((s) => s.dataset);
+  // The same across the ground fit's new heights (`useRowsDataset`): nothing here reads a height.
+  const dataset = useRowsDataset();
   const filters = useStore((s) => s.filters);
   const session = useStore((s) => s.team.session);
   const kinds = useReplayStore((s) => s.eventKinds);
@@ -271,7 +272,8 @@ export function EventList() {
               key={row}
               onClick={() => {
                 useStore.getState().seek(time[row]);
-                if (engine) flyTo(engine, dataset, { x: dataset.px[row], y: dataset.py[row], z: dataset.pz[row] }, 220);
+                const h = withHeights(dataset);
+                if (engine) flyTo(engine, h, { x: h.px[row], y: h.py[row], z: h.pz[row] }, 220);
               }}
               title={t('replay.jump')}
             >
