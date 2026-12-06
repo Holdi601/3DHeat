@@ -8,14 +8,14 @@ import { alignRoute, dcsTaskEntries, newDcsMissionFiles, patchDcsMissionText, wr
 import { dcsYaw, readDcsMission } from './dcs';
 import { makeZip, rewriteZip } from '../../data/zipWrite';
 import { zipEntries } from '../../data/zip';
-import { readPlan, routeOf, type Plan } from '../plan';
+import { newId, readPlan, routeOf, type Plan } from '../plan';
 
 const L = <T,>(...a: T[]) => Object.fromEntries(a.map((v, i) => [String(i + 1), v]));
 const combo = (...tasks: LuaTable[]) => ({ id: 'ComboTask', params: { tasks: L(...tasks.map((t, i) => ({ enabled: true, auto: false, number: i + 1, ...t }))) } });
 const point = (x: number, y: number, alt: number, extra: LuaTable = {}): LuaTable => ({ alt, type: 'Turning Point', action: 'Turning Point', alt_type: 'BARO', speed: 200, x, y, ETA: 0, ETA_locked: false, task: combo(), ...extra });
 
 /** A small mission as the editor writes one (tabs, one entry a line), every value made up. */
-function fixture(): string {
+function fixture(zones: LuaTable[] = []): string {
   const viper = {
     groupId: 1,
     name: 'Viper',
@@ -51,7 +51,7 @@ function fixture(): string {
       red: { country: L({ id: 0, name: 'Russia', vehicle: { group: L(sam, tanks) } }) },
       neutrals: { country: {} },
     },
-    triggers: { zones: L({ name: 'Target area', x: 30000, y: 5000, radius: 2500, zoneId: 1 }) },
+    triggers: { zones: L({ name: 'Target area', x: 30000, y: 5000, radius: 2500, zoneId: 1 } as LuaTable, ...zones) },
   };
   return luaFile('mission', mission as unknown as LuaTable);
 }
@@ -255,5 +255,112 @@ describe('board tasks as DCS tasks', () => {
     expect(alignRoute([old[0], old[1], { x: 150, z: 900 }, old[2], old[3]], old)).toEqual([0, 1, -1, 2, 3]);
     expect(alignRoute([old[0], { x: 100, z: 700 }, old[2], old[3]], old)).toEqual([0, 1, 2, 3]);
     expect(alignRoute([old[0], old[3]], old)).toEqual([0, 3]);
+  });
+});
+
+describe('board zones as DCS trigger zones', () => {
+  const quad: LuaTable = {
+    name: 'Border',
+    zoneId: 7,
+    type: 2,
+    x: 10000,
+    y: 20000,
+    radius: 3000,
+    heading: 0,
+    hidden: true,
+    color: L(1, 1, 1, 0.15),
+    properties: {},
+    verticies: L({ x: 9000, y: 19000 }, { x: 11000, y: 19000 }, { x: 11000, y: 22000 }, { x: 9000, y: 22000 }),
+  };
+  const zone = (plan: Plan, label: string) => plan.areas.find((a) => a.label === label)!;
+  const zonesOf = (text: string) => (((parseLuaAssignments(text).mission as LuaTable).triggers as LuaTable).zones as LuaTable);
+
+  it('reads a quad zone as the circle round its corners and writes the file back unchanged', () => {
+    const text = fixture([quad]);
+    const plan = planOf(text);
+    expect(zone(plan, 'Border').radius).toBeCloseTo(Math.hypot(1000, 2000), 6);
+    const r = patchDcsMissionText(text, planToMission(plan));
+    expect(r.text).toBe(text);
+    expect(r.summary.changed).toEqual([]);
+  });
+
+  it('moves and resizes a circle zone, and moves a quad keeping its shape', () => {
+    const text = fixture([quad]);
+    const plan = planOf(text);
+    const target = zone(plan, 'Target area');
+    target.centre = { ...target.centre, x: 31000 };
+    target.radius = 4000;
+    const border = zone(plan, 'Border');
+    border.centre = { ...border.centre, x: 10500, z: 20100 };
+    border.radius *= 2;
+    const r = patchDcsMissionText(text, planToMission(plan));
+    expect(r.summary.changed.sort()).toEqual(['Border', 'Target area']);
+    const zs = zonesOf(r.text);
+    expect(zs[1]).toMatchObject({ name: 'Target area', x: 31000, y: 5000, radius: 4000, zoneId: 1 });
+    expect(zs[2]).toMatchObject({ name: 'Border', x: 10500, y: 20100, type: 2, radius: 3000, hidden: true });
+    // Corners about the new middle, twice as far out: the same quad, moved and scaled.
+    expect(Object.values((zs[2] as LuaTable).verticies as LuaTable)).toEqual([
+      { x: 8500, y: 18100 },
+      { x: 12500, y: 18100 },
+      { x: 12500, y: 24100 },
+      { x: 8500, y: 24100 },
+    ]);
+    // Read back: where the board put them.
+    const again = planOf(r.text);
+    expect(zone(again, 'Target area')).toMatchObject({ radius: 4000, centre: { x: 31000, z: 5000 } });
+    expect(zone(again, 'Border').radius).toBeCloseTo(2 * Math.hypot(1000, 2000), 6);
+    // Saved again: nothing more changes.
+    expect(patchDcsMissionText(r.text, planToMission(again)).text).toBe(r.text);
+  });
+
+  it('adds a zone drawn on the board as a new circular trigger zone in its side colour', () => {
+    const text = fixture([quad]);
+    const plan = planOf(text);
+    plan.areas.push({ id: newId('a'), step: 0, team: 'red', centre: { x: 50000, y: 0, z: -2000 }, radius: 1500, label: 'Red rally' });
+    const r = patchDcsMissionText(text, planToMission(plan));
+    expect(r.summary.added).toEqual(['Red rally']);
+    expect(zonesOf(r.text)[3]).toEqual({ name: 'Red rally', x: 50000, y: -2000, radius: 1500, zoneId: 8, type: 0, heading: 0, hidden: false, properties: {}, color: L(1, 0, 0, 0.15) });
+    const again = planOf(r.text);
+    expect(zone(again, 'Red rally')).toMatchObject({ radius: 1500, centre: { x: 50000, z: -2000 } });
+    expect(patchDcsMissionText(r.text, planToMission(again)).text).toBe(r.text);
+  });
+
+  it('puts the plan zones into a new mission', () => {
+    const plan: Plan = { ...planOf(fixture()), mission: undefined };
+    plan.areas.push({ id: newId('a'), step: 0, team: 'blue', centre: { x: 100, y: 0, z: 200 }, radius: 900, label: 'Blue CAP box' });
+    const { files } = newDcsMissionFiles('Syria', planToMission(plan));
+    const zs = Object.values(zonesOf(files.mission)) as LuaTable[];
+    expect(zs.map((z) => [z.name, z.zoneId, z.radius])).toEqual([
+      ['Target area', 1, 2500],
+      ['Blue CAP box', 2, 900],
+    ]);
+    expect(zs[1].color).toEqual(L(0, 0, 1, 0.15));
+  });
+
+  it('under fog of war writes a side only its own zones; the mission maker view all of them', () => {
+    const plan = planOf(fixture());
+    plan.fog = { on: true };
+    // A trigger zone read from a mission is the mission maker's (`dcsFog.ts`).
+    zone(plan, 'Target area').vis = [];
+    plan.areas.push({ id: newId('a'), step: 0, team: 'blue', centre: { x: 100, y: 0, z: 200 }, radius: 900, label: 'Blue box', vis: ['blue'] });
+    plan.areas.push({ id: newId('a'), step: 0, team: 'red', centre: { x: 300, y: 0, z: 200 }, radius: 900, label: 'Red box', vis: ['red'] });
+    plan.areas.push({ id: newId('a'), step: 0, team: 'blue', centre: { x: 500, y: 0, z: 200 }, radius: 900, label: 'Maker box', vis: [] });
+    const names = (m: ReturnType<typeof planToMission>) => m.places.map((p) => p.name).sort();
+    expect(names(planToMission(plan, { side: 'blue', maker: false }))).toEqual(['Blue box']);
+    expect(names(planToMission(plan, { side: 'red', maker: false }))).toEqual(['Red box']);
+    expect(names(planToMission(plan, { side: 'blue', maker: true }))).toEqual(['Blue box', 'Maker box', 'Red box', 'Target area']);
+    plan.fog = undefined;
+    expect(names(planToMission(plan, { side: 'blue', maker: false }))).toHaveLength(4);
+  });
+});
+
+describe('zones drawn without a name', () => {
+  it('get names of their own, and the same plan saved into the written mission again adds none', () => {
+    const text = fixture();
+    const plan = planOf(text);
+    for (const x of [1000, 2000]) plan.areas.push({ id: newId('a'), step: 0, team: 'blue', centre: { x, y: 0, z: 0 }, radius: 500, label: '' });
+    const r = patchDcsMissionText(text, planToMission(plan));
+    expect(r.summary.added).toEqual(['Zone', 'Zone #2']);
+    expect(patchDcsMissionText(r.text, planToMission(plan)).text).toBe(r.text);
   });
 });

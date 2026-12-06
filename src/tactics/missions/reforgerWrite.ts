@@ -26,7 +26,7 @@
  */
 
 import { enfBlockText, enfChild, enfEol, enfHead, enfIndent, enfIndentUnit, enfItems, enfLine, enfNumber, enfQuote, enfValue, parseEnfusion, type EnfNode, type EnfOut } from './enfusionText';
-import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, componentOf, prefabPath, rfCombatSetting, rfEntities, rfHeading, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
+import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, RF_TRIGGER, componentOf, rfZone, prefabPath, rfCombatSetting, rfEntities, rfHeading, rfWorld, slotWaypoints, turnOffset, waypointType, type RfEntity } from './reforger';
 import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
 import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
@@ -450,6 +450,44 @@ function newEntity(p: RfPatch, g: MissionGroup, where: (ref: string) => Vec3 | u
   return enfBlockText(`${pf.cls} ${name} : ${enfQuote(pf.prefab)}`, lines, '', p.unit, p.eol);
 }
 
+/**
+ * Board zones as the layer's own zone entities: a capture area, Scenario
+ * Framework area or trigger of that name (the nearest when names repeat)
+ * moved and its radius set where the entity keeps it; a new zone a trigger
+ * entity (`RF_TRIGGER`, a sphere of the zone's radius). An entity the board
+ * no longer shows stays: the scenario's logic may use it. Returns the new
+ * entities' texts; zone names go to the summary.
+ */
+function writeZones(p: RfPatch, m: MissionState, all: RfEntity[], summary: MissionExportSummary): string[] {
+  const zones = all.map((e) => ({ e, z: rfZone(e) })).filter((x): x is { e: RfEntity; z: NonNullable<ReturnType<typeof rfZone>> } => !!x.z && x.z.r > 0);
+  const used = new Set<RfEntity>();
+  const out: string[] = [];
+  for (const z of m.places) {
+    if (z.kind !== 'zone' || !z.radius) continue;
+    let best: (typeof zones)[number] | undefined;
+    let bd = Infinity;
+    for (const x of zones) {
+      // A zone the board added before is named as an entity may be (`Rally_point`, `Zone_2` when the name was taken).
+      if (used.has(x.e) || (x.z.name !== z.name && x.e.name.replace(/_\d+$/, '') !== safeName(z.name))) continue;
+      const d = flat(x.e.world, z.at);
+      if (d < bd) [bd, best] = [d, x];
+    }
+    if (best) {
+      used.add(best.e);
+      const before = p.edits.length;
+      // Moved on the ground: its height stays the file's.
+      if (bd > 0.01) placeEntity(p, best.e, { x: z.at.x, y: best.e.world.y, z: z.at.z }, null);
+      if (Math.abs(best.z.r - z.radius) > 0.01) p.setLine(best.z.node, best.z.key, enfNumber(z.radius));
+      if (p.edits.length !== before) summary.changed.push(z.name);
+      continue;
+    }
+    const name = p.unique(z.name || 'Zone');
+    out.push(enfBlockText(`${RF_TRIGGER.cls} ${name} : ${enfQuote(RF_TRIGGER.prefab)}`, [`coords ${[z.at.x, z.at.y, z.at.z].map(enfNumber).join(' ')}`, `SphereRadius ${enfNumber(z.radius)}`], '', p.unit, p.eol));
+    summary.added.push(z.name || 'Zone');
+  }
+  return out;
+}
+
 /** The layer's text with the plan's changes made (`MissionState` from `planToMission`). */
 export function patchReforgerText(text: string, m: MissionState): { text: string; summary: MissionExportSummary } {
   const root = parseEnfusion(text);
@@ -510,7 +548,7 @@ export function patchReforgerText(text: string, m: MissionState): { text: string
   if (summary.removed.length) p.warnings.push({ code: 'removed', n: summary.removed.length });
   summary.untouched = linked - summary.changed.length;
   const added = fresh.map((g) => newEntity(p, g, where)).filter((t, i): t is string => !!t && !!summary.added.push(fresh[i].name));
-  const tail = [...added, ...p.appended];
+  const tail = [...added, ...p.appended, ...writeZones(p, m, all, summary)];
   if (tail.length) {
     const pre = text.length && !text.endsWith('\n') ? p.eol : '';
     p.replace(text.length, text.length, `${pre}${tail.map((t) => `${t}${p.eol}`).join('')}`);

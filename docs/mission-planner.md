@@ -78,6 +78,8 @@ An aircraft's waypoint drawn on the ground (where a click on the map puts it) is
 | ROE, alarm state | The ROE and alarm state options |
 | A task's time limit | A stop condition after that many seconds |
 
+Board zones are trigger zones: a mission's zone of that name moved or resized on the board gets its new middle and radius (a quad zone keeps its shape: its four corners are moved and scaled about its middle; the board shows a quad as the circle round its corners); a map drawing's circle of that name is moved or resized the same way; a new zone becomes a circular trigger zone in its side's colour. A trigger zone the board no longer shows stays in the mission, because its triggers may use it. Checked on 400 of the game's missions (2,732 zones, 314 quads): written back unchanged, then every zone moved, resized and one added, read back where the board put them, saved again unchanged.
+
 A new group's main task follows its tasks (SEAD, CAS, Ground Attack, Fighter Sweep, Intercept, Escort, CAP); a mission's own groups keep theirs. A ground patrol, a ground sweep and the board's other tasks (seize, breach, phase lines …) have no DCS task; they are listed as warnings and the route is written without them.
 
 ## War Thunder user missions
@@ -176,6 +178,8 @@ New units get the paths (script and model) the game's own missions use for that 
 
 **Save as mission…** with **Arma Reforger** patches the layer: an entity the board left as it was stays byte for byte; moved or turned units get new `coords` and heading in their parent's frame; waypoints moved, added or taken out update the waypoint entities and the group's list (a waypoint no other group uses leaves the file); a waypoint given another task gets that task's stock prefab; new figures become stock US, USSR or FIA fire teams or vehicles; entities taken off the board are taken out. A new layer for Everon, Arland or Kolguyev holds the plan's groups and vehicles, to add to a scenario in the Workbench.
 
+Zones: a capture area, Scenario Framework area or trigger of the zone's name moved on the board gets new `coords` (its height kept), resized a new radius where the entity keeps it (`SphereRadius`, or the area's `m_fAreaRadius`); a new zone becomes a character trigger (the stock `TriggerCharacterSlow` prefab, a sphere of the zone's radius), named as the zone. Opening the layer again shows triggers as zones for the scenario maker.
+
 Tasks: a waypoint's task is its prefab (Search and Destroy for a sweep, Attack, Defend for defend, guard, block and secure, Wait for a hold, Cycle for a patrol, Follow for follow and escort, Suppress, Observation Post for overwatch, Scout for recon and screen). An attack, follow or escort on another group names that group in the waypoint (`m_sEntityName` of its entity parameters; the group needs a name in the layer, new groups get one). A group's weapons state from the start is its own combat mode setting (`SCR_AIGroupSettingsComponent`: fire at will, hold fire, return fire), read and written; its other tasks from the start become a first waypoint, at the task's point, at the group it acts on, or where the group stands. Alarm states, weapons states later on the route, states of vehicles and characters on their own, and changes to Scenario Framework routes beyond moving their waypoints are listed as warnings. Zones are not written yet.
 
 The writer was checked on the game's 89 scenario worlds turned into text: every one read, written back unchanged, written with an attack, a weapons state and a task from the start, two new fire teams (one attacking the other, one following a group of the world), saved again unchanged and made into a new layer; every line it writes is one the game's files use in that kind of block, or (the named entity of an entity waypoint) one the game's scripts declare.
@@ -204,7 +208,7 @@ A mission opens the way the side you play sees it in the game. On opening, the b
 | War Thunder | Its own team's units; mission areas are for the mission maker. |
 | IL-2 Great Battles | Its own coalition's units; map icons for the coalitions they list; each objective for its own coalition; check zones for the mission maker. |
 | Arma 3 | Its own side's units; empty vehicles on no side's map; markers on every map except invisible ones; triggers for the mission maker. |
-| Arma Reforger | Its own faction's units and spawn points; Scenario Framework areas for the scenario maker; bases, capture areas and tasks for all. |
+| Arma Reforger | Its own faction's units and spawn points; Scenario Framework areas and triggers for the scenario maker; bases, capture areas and tasks for all. |
 | Falcon BMS | A cartridge is one pilot's own data: all of it is shown. |
 
 The panel **Mission and briefing** shows which side you play, the briefing and its pictures, and which of these rules the mission used.
@@ -267,7 +271,7 @@ Who destroyed a unit, per replay:
 
 ## Not yet
 
-- DCS: zones drawn on the board are not written into the mission (War Thunder, IL-2 and Arma 3 write them; notes and markers are not written in any game).
+- Notes and markers drawn on the board are not written in any game (zones are, in every game). Under fog of war a mission is saved from the mission maker view; a side's view would write only that side's own zones.
 - Missions written by the board have not yet been flown in the games by this project; the writers were checked by reading the results back: several hundred DCS, War Thunder and Arma 3 missions, the IL-2 game's own binary missions (turned into text and made binary again by the game's resaver, field for field the same), the shipped Falcon BMS cartridges, and Reforger scenario worlds turned into text (no layer saved by the Workbench was at hand).
 - The Reforger game's binary worlds are not read; IL-2's `.msnbin` is read but written as the editor's text.
 - Falcon BMS campaigns and TEs are read only for their teams; the cartridge's steerpoint actions (take-off, landing, CAP ...) are kept for steerpoints the cartridge had, and a new steerpoint gets none.

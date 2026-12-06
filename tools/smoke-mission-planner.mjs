@@ -1,5 +1,5 @@
 /**
- * The IL-2, Arma 3 and Arma Reforger mission planners (docs/mission-planner.md)
+ * The IL-2, Arma 3, Arma Reforger and DCS mission planners (docs/mission-planner.md)
  * in a real browser against the dev server, as a first-time user goes through
  * them: the Tactics tab, Open mission… with a mission of the game, the summary
  * dialog, the mission's level loaded where the levels folder has it, a small
@@ -9,13 +9,15 @@
  * saved again without a byte changing, then a new mission. Screenshots go to
  * tools/.smoke/. Fails on a console error or a step that is not as it should be.
  *
- * GAME=il2 | arma | reforger picks the game (Reforger zones are not written, so\n * not checked); MISSION=<a mission file> uses that
- * one (local only), else a small made-up mission.
+ * GAME=il2 | arma | reforger | dcs picks the game; MISSION=<a mission file>
+ * uses that one (local only), else a small made-up mission. A zone drawn with
+ * the zone tool must come back from the written mission too.
  *
  *   GAME=arma node tools/smoke-mission-planner.mjs [url]
  */
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -132,8 +134,6 @@ const GAMES = {
     back: 'back.layer',
     tank: 'soldier',
     task: 'defend',
-    // Reforger zones are not written: the zone is not checked.
-    zones: false,
     synth: () =>
       [
         'SubScene {',
@@ -154,10 +154,83 @@ const GAMES = {
         'SCR_AIGroup Bravo : "{30ED11AA4F0D41E5}Prefabs/Groups/OPFOR/Group_USSR_FireGroup.et" {',
         ' coords 1300 20 2200',
         '}',
+        'SCR_CaptureAndHoldArea Hill : "{11E28821DF729BEC}Prefabs/MP/Modes/CaptureAndHold/Areas/CaptureAndHoldArea_Minor.et" {',
+        ' coords 1250 25 2150',
+        ' TriggerShapeType 1',
+        ' SphereRadius 60',
+        '}',
         '',
       ].join('\n'),
   },
+  dcs: {
+    format: 'dcs-miz',
+    accept: '.miz',
+    name: 'smoke.miz',
+    back: 'back.miz',
+    tank: 'm1a2-abrams',
+    task: 'defend',
+    synth: () => {
+      const pt = (x, y, alt, extra = '') => `{ ["x"] = ${x}, ["y"] = ${y}, ["alt"] = ${alt}, ["type"] = "Turning Point", ["action"] = "Turning Point", ["alt_type"] = "BARO", ["speed"] = 200, ["ETA"] = 0, ["ETA_locked"] = false, ["task"] = { ["id"] = "ComboTask", ["params"] = { ["tasks"] = {} } }${extra} }`;
+      const mission = [
+        'mission = {',
+        '\t["theatre"] = "Caucasus",',
+        '\t["start_time"] = 28800,',
+        '\t["date"] = { ["Day"] = 3, ["Year"] = 2011, ["Month"] = 6 },',
+        '\t["coalition"] = {',
+        `\t\t["blue"] = { ["bullseye"] = { ["x"] = -280000, ["y"] = 640000 }, ["country"] = { [1] = { ["id"] = 2, ["name"] = "USA", ["plane"] = { ["group"] = { [1] = { ["groupId"] = 1, ["name"] = "Viper", ["task"] = "CAP", ["x"] = -280000, ["y"] = 640000, ["route"] = { ["points"] = { [1] = ${pt(-280000, 640000, 3000)}, [2] = ${pt(-270000, 650000, 6000)} } }, ["units"] = { [1] = { ["type"] = "F-16C_50", ["name"] = "Viper 1-1", ["unitId"] = 1, ["x"] = -280000, ["y"] = 640000, ["alt"] = 3000, ["heading"] = 0, ["skill"] = "High" } } } } } } } },`,
+        `\t\t["red"] = { ["country"] = { [1] = { ["id"] = 0, ["name"] = "Russia", ["vehicle"] = { ["group"] = { [1] = { ["groupId"] = 2, ["name"] = "Tanks", ["task"] = "Ground Nothing", ["x"] = -275000, ["y"] = 645000, ["route"] = { ["points"] = { [1] = ${pt(-275000, 645000, 0, ', ["action"] = "Off Road"')} } }, ["units"] = { [1] = { ["type"] = "T-72B", ["name"] = "Tank 1", ["unitId"] = 2, ["x"] = -275000, ["y"] = 645000, ["heading"] = 0, ["skill"] = "Average" } } } } } } } },`,
+        '\t\t["neutrals"] = { ["country"] = {} },',
+        '\t},',
+        '\t["triggers"] = { ["zones"] = {',
+        '\t\t[1] = { ["name"] = "Hill", ["x"] = -276000, ["y"] = 644000, ["radius"] = 2000, ["zoneId"] = 1, ["type"] = 0, ["heading"] = 0, ["hidden"] = false, ["properties"] = {}, ["color"] = { [1] = 1, [2] = 1, [3] = 1, [4] = 0.15 } },',
+        '\t\t[2] = { ["name"] = "Border", ["x"] = -278000, ["y"] = 648000, ["radius"] = 3000, ["zoneId"] = 2, ["type"] = 2, ["heading"] = 0, ["hidden"] = true, ["properties"] = {}, ["color"] = { [1] = 1, [2] = 1, [3] = 1, [4] = 0.15 }, ["verticies"] = { [1] = { ["x"] = -279000, ["y"] = 647000 }, [2] = { ["x"] = -277000, ["y"] = 647000 }, [3] = { ["x"] = -277000, ["y"] = 650000 }, [4] = { ["x"] = -279000, ["y"] = 650000 } } },',
+        '\t} },',
+        '}',
+        '',
+      ].join('\n');
+      return storedZip({ mission, theatre: 'Caucasus' });
+    },
+  },
 };
+
+/** A zip of text files, stored (what a .miz may be). */
+function storedZip(files) {
+  const local = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text, 'utf8');
+    const n = Buffer.from(name, 'utf8');
+    const crc = crc32(data);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(data.length, 18);
+    head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(n.length, 26);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE(20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(data.length, 20);
+    dir.writeUInt32LE(data.length, 24);
+    dir.writeUInt16LE(n.length, 28);
+    dir.writeUInt32LE(offset, 42);
+    local.push(head, n, data);
+    central.push(dir, n);
+    offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, cd, end]);
+}
 
 function unit(head, name, index, entity, x, y, z, script, model, country) {
   return [
@@ -281,7 +354,7 @@ const readBack = (file) =>
   );
 
 async function saveDialog(mode, file) {
-  await page.getByRole('button', { name: 'Save as mission…' }).click();
+  await page.getByRole('button', { name: 'Save as mission…' }).first().click();
   const dlg = page.locator('.mission-dialog');
   await dlg.waitFor();
   await dlg.locator('select').first().selectOption(GAME);
@@ -310,7 +383,7 @@ try {
 
   await step('the Tactics tab', async () => {
     await page.getByRole('tab', { name: /^Tactics/ }).click();
-    await page.getByRole('button', { name: 'Open mission…' }).waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Open mission…' }).first().waitFor({ timeout: 30_000 });
   });
 
   await step(`Open mission… with a ${GAME} mission`, async () => {
@@ -321,7 +394,12 @@ try {
     await dlg.waitFor({ timeout: 60_000 });
     const text = await dlg.innerText();
     await shot('opened');
-    await dlg.locator('.dialog-head button').click();
+    // Under fog of war the board asks which side you play: the mission maker view (saving a whole mission needs it).
+    const maker = page.getByRole('button', { name: /^Mission maker view/ });
+    if (await maker.count()) await maker.first().click();
+    else await dlg.locator('.dialog-head button').click();
+    await page.waitForTimeout(500);
+    for (const d of await page.locator('.dialog .dialog-head button').all()) await d.click().catch(() => undefined);
     const s = await page.evaluate(async () => {
       const { usePlanStore } = await globalThis.__3dheat.modules['state/planStore']();
       const p = usePlanStore.getState().plan;
@@ -380,6 +458,12 @@ try {
           st().setAreaRadius(z.id, z.radius + 50);
           out.zone = `${z.label}:${Math.round(z.radius + 50)}`;
         }
+        // A zone drawn with the zone tool: its middle, then a point on its edge.
+        st().setTool('area');
+        st().click({ x: at.x - 400, y: at.y, z: at.z - 400 }, null);
+        st().click({ x: at.x - 400, y: at.y, z: at.z - 100 }, null);
+        st().setTool('select');
+        out.drawn = st().plan.areas.length > (z ? 1 : 0) ? 'Zone:300' : '';
         st().select(null);
         return out;
       },
@@ -397,7 +481,8 @@ try {
     expect(b.groups.length > 0, 'nothing read back');
     expect(b.tasks.some((t) => t.startsWith(`${plan.tank}:`) || /:(defend|guard|cas|sweep|GUARD)/.test(t)), `no task of the new tank: ${b.tasks.join(', ')}`);
     if (plan?.attack) expect(b.tasks.some((t) => /:attack>/.test(t)), `no attack on a unit read back: ${b.tasks.join(', ')}`);
-    if (plan?.zone && game.zones !== false) expect(b.zones.includes(plan.zone.replace(/:(\d+)$/, (_, r) => `:${r}`)), `zone not resized: ${b.zones.join(', ')} (want ${plan.zone})`);
+    if (plan?.zone) expect(b.zones.includes(plan.zone), `zone not resized: ${b.zones.join(', ')} (want ${plan.zone})`);
+    expect(plan?.drawn && b.zones.includes(plan.drawn), `drawn zone not written: ${b.zones.join(', ')} (want ${plan?.drawn})`);
     return `${r.name}: tasks ${b.tasks.filter((t) => !/(roe|alarm)/.test(t)).slice(0, 8).join(', ')}; dialog: ${r.text.replace(/\s+/g, ' ').slice(0, 400)}`;
   });
 
@@ -412,6 +497,7 @@ try {
         let out;
         if (which === 'il2') out = (await import('/src/tactics/missions/il2Write.ts')).writeIl2Mission(plan, u).bytes;
         else if (which === 'arma') out = (await (await import('/src/tactics/missions/armaWrite.ts')).writeArmaMission(plan, u)).bytes;
+        else if (which === 'dcs') out = (await (await import('/src/tactics/missions/dcsWrite.ts')).writeDcsMiz(plan, u)).bytes;
         else out = (await import('/src/tactics/missions/reforgerWrite.ts')).writeReforgerLayer(plan, u).bytes;
         return out.length === u.length && out.every((b, i) => b === u[i]);
       },

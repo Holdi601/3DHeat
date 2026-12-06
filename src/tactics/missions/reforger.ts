@@ -267,6 +267,29 @@ export function rfWorld(entities: RfEntity[], file: string): string {
 }
 
 /** The text of a Reforger layer read into a mission. */
+/** The stock trigger a new board zone is written as: a sphere that fires for any character (the Scenario Framework's). */
+export const RF_TRIGGER = { cls: 'SCR_CharacterTriggerEntity', prefab: '{47D49EA6A216CFD5}Prefabs/Systems/ScenarioFramework/Triggers/TriggerCharacterSlow.et', radius: 5 };
+
+/**
+ * An entity that is a zone: a capture area (Conflict, Capture and Hold), a
+ * Scenario Framework area, or a trigger; its name as the board shows it, its
+ * radius, and the block and key the radius is written in (the prefab's
+ * default when the entity sets none: a trigger's 5 m).
+ */
+export function rfZone(e: RfEntity): { kind: 'capture' | 'area' | 'trigger'; name: string; r: number; node: EnfNode; key: string } | null {
+  const own = (keys: string[], node: EnfNode) => keys.find((k) => enfValue(node, k) !== '');
+  if (/CaptureAndHoldArea|CaptureArea|SeizingArea/i.test(e.cls) || componentOf(e.node, /SeizingComponent$|CaptureAreaComponent$/)) {
+    const key = own(['SphereRadius', 'm_fAreaRadius', 'm_fRadius'], e.node) ?? 'SphereRadius';
+    return { kind: 'capture', name: e.name || 'Capture area', r: Number(enfValue(e.node, key)) || 50, node: e.node, key };
+  }
+  const area = componentOf(e.node, /^SCR_ScenarioFrameworkArea$/);
+  if (area) return { kind: 'area', name: e.name || 'Area', r: Number(enfValue(area, 'm_fAreaRadius')) || 0, node: area, key: 'm_fAreaRadius' };
+  const sfTrigger = /TriggerEntity$/.test(e.cls) && /^prefabs\/systems\/scenarioframework\/triggers\//i.test(prefabPath(e.prefab));
+  if (sfTrigger || e.cls === RF_TRIGGER.cls)
+    return { kind: 'trigger', name: e.name || 'Trigger', r: Number(enfValue(e.node, 'SphereRadius')) || RF_TRIGGER.radius, node: e.node, key: 'SphereRadius' };
+  return null;
+}
+
 export function readReforgerLayer(text: string, file: string): MissionState {
   const root = parseEnfusion(text);
   const all = rfEntities(root);
@@ -356,13 +379,11 @@ export function readReforgerLayer(text: string, file: string): MissionState {
     } else if ((/SpawnPoint$/i.test(e.cls) || /^prefabs\/mp\/spawning\//.test(pw)) && !/ambient/.test(pw)) {
       const f = factionOf(e.node);
       places.push({ name: e.name || `Spawn point${f ? ` (${f})` : ''}`, kind: 'marker', at, ...(sideOfRfFaction(f) ? { side: sideOfRfFaction(f)!, vis: [sideOfRfFaction(f)!] } : {}) });
-    } else if (/CaptureAndHoldArea|CaptureArea|SeizingArea/i.test(e.cls) || componentOf(e.node, /SeizingComponent$|CaptureAreaComponent$/)) {
-      const r = Number(enfValue(e.node, 'm_fAreaRadius') || enfValue(e.node, 'm_fRadius')) || 50;
-      places.push({ name: e.name || 'Capture area', kind: 'zone', at, radius: r });
-    } else if (componentOf(e.node, /^SCR_ScenarioFrameworkArea$/)) {
-      const r = Number(enfValue(componentOf(e.node, /^SCR_ScenarioFrameworkArea$/), 'm_fAreaRadius')) || 0;
-      // A Scenario Framework area is the scenario maker's: players do not see it.
-      places.push({ name: e.name || 'Area', ...(r > 0 ? { kind: 'zone' as const, radius: r } : { kind: 'marker' as const }), at, vis: [] });
+    } else if (rfZone(e)) {
+      const z = rfZone(e)!;
+      // Scenario Framework areas and triggers are the scenario maker's: players do not see them.
+      if (z.kind === 'capture') places.push({ name: z.name, kind: 'zone', at, radius: z.r });
+      else places.push({ name: z.name, ...(z.r > 0 ? { kind: 'zone' as const, radius: z.r } : { kind: 'marker' as const }), at, vis: [] });
     } else {
       const task = componentOf(e.node, /^SCR_ScenarioFrameworkLayerTask/);
       if (task) places.push({ name: enfValue(task, 'm_sTaskTitle') || e.name || 'Task', kind: 'objective', at });

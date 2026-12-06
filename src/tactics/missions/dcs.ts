@@ -49,6 +49,23 @@ const DCS_MAIN: Record<string, TaskKind> = { Reconnaissance: 'recon', AFAC: 'rec
 const ROE: Record<number, string> = { 0: 'free', 1: 'free', 2: 'free', 3: 'return', 4: 'hold' };
 const ALARM: Record<number, string> = { 0: 'auto', 1: 'green', 2: 'red' };
 
+/** A quad trigger zone's four corners (DCS x north, y east), from its `verticies`; null for a circle. */
+export function dcsZoneCorners(z: LuaTable): { x: number; y: number }[] | null {
+  if (luaNum(z.type) !== 2) return null;
+  const pts = luaList(luaTable(z.verticies))
+    .map((v) => luaTable(v))
+    .filter((v): v is LuaTable => !!v)
+    .map((v) => ({ x: luaNum(v.x), y: luaNum(v.y) }));
+  return pts.length >= 3 ? pts : null;
+}
+
+/** A trigger zone's radius: a circle's own; a quad's the farthest corner from its middle (the circle round it). */
+export function dcsZoneRadius(z: LuaTable): number {
+  const q = dcsZoneCorners(z);
+  if (q) return Math.max(1, ...q.map((p) => Math.hypot(p.x - luaNum(z.x), p.y - luaNum(z.y))));
+  return Math.max(1, luaNum(z.radius, 100));
+}
+
 /** Target types that make a zone's engagement a SEAD, and those that make it a sweep (air targets only). */
 const SEAD_TYPES = /^(Air Defence|SAM|SAM SR|SAM TR|SAM LL|SAM CC|AAA|EWR)$/;
 const AIR_TYPES = /^(Air|Planes|Helicopters|Fighters|Bombers|Multirole fighters)$/;
@@ -261,7 +278,7 @@ export function readDcsMission(mission: LuaTable, dictionary: LuaTable | null, n
   for (const zv of luaList(luaTable(mission.triggers)?.zones)) {
     const z = luaTable(zv);
     if (!z) continue;
-    places.push({ name: dict(luaStr(z.name, 'Zone')), kind: 'zone', at: { x: luaNum(z.x), y: 0, z: luaNum(z.y) }, radius: Math.max(1, luaNum(z.radius, 100)) });
+    places.push({ name: dict(luaStr(z.name, 'Zone')), kind: 'zone', at: { x: luaNum(z.x), y: 0, z: luaNum(z.y) }, radius: dcsZoneRadius(z) });
   }
   const units = groups.reduce((n, g) => n + g.units.length, 0);
   if (!units) notes.push('the mission has no units');

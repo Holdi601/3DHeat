@@ -226,3 +226,67 @@ describe('Arma Reforger layers', () => {
     await expect(reforgerLayer.read(new Uint8Array([0x45, 0x42, 0x49, 0x4e, 0, 0]), 'w.ent')).rejects.toThrow(/binary/);
   });
 });
+
+describe('board zones as Arma Reforger zone entities', () => {
+  const ZONES = `SCR_AIGroup Alpha : "{AAAA000000000002}Prefabs/Groups/BLUFOR/Group_US_FireTeam.et" {
+ coords 1000 20 2000
+}
+SCR_CaptureAndHoldArea Hill : "{AAAA000000000020}Prefabs/MP/Modes/CaptureAndHold/Areas/CaptureAndHoldArea_Minor.et" {
+ coords 1500 40 2500
+ TriggerShapeType 1
+ SphereRadius 60
+ DrawShape 0
+}
+GenericEntity Village : "{AAAA000000000021}Prefabs/Systems/ScenarioFramework/Components/Area.et" {
+ components {
+  SCR_ScenarioFrameworkArea "{AAAA000000000022}" {
+   m_fAreaRadius 200
+  }
+ }
+ coords 3000 10 3000
+}
+SCR_CharacterTriggerEntity Gate : "{AAAA000000000023}Prefabs/Systems/ScenarioFramework/Triggers/TriggerCharacterSlow.et" {
+ coords 800 15 900
+}
+`;
+  const zone = (p: ReturnType<typeof planOf>, label: string) => p.areas.find((a) => a.label === label)!;
+
+  it('reads capture areas, Scenario Framework areas and triggers with their radius, and writes the layer back unchanged', () => {
+    const p = planOf(ZONES);
+    expect(zone(p, 'Hill').radius).toBe(60);
+    expect(zone(p, 'Village').radius).toBe(200);
+    // A trigger without its own radius: the stock trigger's 5 m.
+    expect(zone(p, 'Gate').radius).toBe(5);
+    expect(patchReforgerText(ZONES, planToMission(p)).text).toBe(ZONES);
+  });
+
+  it('moves and resizes each where the entity keeps its radius, height kept', () => {
+    const p = planOf(ZONES);
+    zone(p, 'Hill').centre = { x: 1550, y: 0, z: 2450 };
+    zone(p, 'Hill').radius = 90;
+    zone(p, 'Village').radius = 250;
+    zone(p, 'Gate').radius = 25;
+    const r = patchReforgerText(ZONES, planToMission(p));
+    expect(r.summary.changed.sort()).toEqual(['Gate', 'Hill', 'Village']);
+    expect(r.text).toContain(' coords 1550 40 2450\n TriggerShapeType 1\n SphereRadius 90\n');
+    expect(r.text).toContain('   m_fAreaRadius 250\n');
+    expect(r.text).toContain(' coords 800 15 900\n SphereRadius 25\n');
+    const again = planOf(r.text);
+    expect([zone(again, 'Hill').radius, zone(again, 'Village').radius, zone(again, 'Gate').radius]).toEqual([90, 250, 25]);
+    expect(zone(again, 'Hill').centre).toMatchObject({ x: 1550, z: 2450 });
+    expect(patchReforgerText(r.text, planToMission(again)).text).toBe(r.text);
+  });
+
+  it('writes a new zone as a trigger entity of its radius, read back as a zone', () => {
+    const p = planOf(ZONES);
+    p.areas.push({ id: 'a9', step: 0, team: p.teams[0].id, centre: { x: 4000, y: 12, z: 4100 }, radius: 75, label: 'Rally' });
+    const r = patchReforgerText(ZONES, planToMission(p));
+    expect(r.summary.added).toEqual(['Rally']);
+    expect(r.text.endsWith('SCR_CharacterTriggerEntity Rally : "{47D49EA6A216CFD5}Prefabs/Systems/ScenarioFramework/Triggers/TriggerCharacterSlow.et" {\n coords 4000 12 4100\n SphereRadius 75\n}\n')).toBe(true);
+    const again = planOf(r.text);
+    expect(zone(again, 'Rally')).toMatchObject({ radius: 75, centre: { x: 4000, z: 4100 } });
+    expect(patchReforgerText(r.text, planToMission(again)).text).toBe(r.text);
+    // A new layer carries the zone too.
+    expect(newReforgerText('Arland', planToMission(p)).text).toContain('SCR_CharacterTriggerEntity Rally');
+  });
+});

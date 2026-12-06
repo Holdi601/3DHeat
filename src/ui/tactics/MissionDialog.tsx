@@ -177,7 +177,9 @@ function MissionSaveBody({ onClose }: { onClose: () => void }) {
   const [theatre, setTheatre] = useState(DCS_THEATRES.find((th) => th.id.toLowerCase() === guess.toLowerCase())?.id ?? DCS_THEATRES[0].id);
   const [level, setLevel] = useState(levelNameOf(link?.map ?? plan.level).replace(/\.[a-z0-9]+$/i, ''));
   const [levels, setLevels] = useState<string[]>([]);
-  const mission = useMemo(() => planToMission(plan), [plan]);
+  const view = usePlanStore((s) => s.view);
+  // Under fog of war only what the view may write (the mission maker view: all of it).
+  const mission = useMemo(() => planToMission(plan, view), [plan, view]);
   const [result, setResult] = useState<Written | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

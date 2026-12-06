@@ -28,6 +28,7 @@ import { moveClassOf } from '../speeds';
 import type { PlanTask } from '../tasks';
 import type { PlanMissionGroup } from '../missionLink';
 import { unplaceMission } from './placement';
+import { fogActive, seenBy, type FogView } from '../fog';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
 
 /** A figure's mission category by what it is; null for what is not a unit (markers, utility, weapons). */
@@ -129,8 +130,13 @@ function missionTask(t: PlanTask, groupOfFigure: Map<string, string>, upm: numbe
  * The plan in the neutral mission shape, for a writer. `notes` says what the
  * board has that a mission does not hold (a figure that is no unit, a task
  * timed to start later than its waypoint).
+ *
+ * Zones under fog of war (`fog.ts`): the mission maker view writes every
+ * zone; a side's view only its own side's zones that it may see, so a side's
+ * mission never carries the other side's or the mission maker's. Areas of
+ * expected contact (from the briefing) are the board's reading, not zones.
  */
-export function planToMission(plan: Plan): MissionState {
+export function planToMission(plan: Plan, view?: FogView): MissionState {
   const link = plan.mission;
   const upm = unitsPerMetre(plan);
   const byId = new Map(plan.figures.map((f) => [f.id, f]));
@@ -265,6 +271,8 @@ export function planToMission(plan: Plan): MissionState {
     .filter((d) => d.kind === 'stroke' && d.points.length >= 2 && shown(plan, d))
     .map((d, i) => ({ name: `Line ${i + 1}`, points: d.points.map((p) => ({ x: p.x / upm, y: p.y / upm, z: p.z / upm })) }));
   const notes: string[] = [];
+  const fog = fogActive(plan) && !!view && !view.maker;
+  const zoneFor = (a: Plan['areas'][number]) => !fog || (a.team === view!.side && seenBy(a.vis, view!.side));
   if (skipped) notes.push(`skipped:${skipped}`);
   if (flags.has('start')) notes.push('start');
   const out: MissionState = {
@@ -274,7 +282,7 @@ export function planToMission(plan: Plan): MissionState {
     map: link?.map ?? plan.level,
     sides: plan.teams,
     groups,
-    places: plan.areas.filter((a) => shown(plan, a)).map((a) => ({ name: a.label || 'Zone', kind: 'zone' as const, at: { x: a.centre.x / upm, y: a.centre.y / upm, z: a.centre.z / upm }, radius: a.radius / upm, side: a.team })),
+    places: plan.areas.filter((a) => shown(plan, a) && !a.expected && zoneFor(a)).map((a) => ({ name: a.label || 'Zone', kind: 'zone' as const, at: { x: a.centre.x / upm, y: a.centre.y / upm, z: a.centre.z / upm }, radius: a.radius / upm, side: a.team })),
     notes,
     ...(lines.length ? { lines } : {}),
     ...(link?.info ? { info: link.info } : {}),

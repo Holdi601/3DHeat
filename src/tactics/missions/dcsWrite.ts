@@ -35,7 +35,7 @@ import { zipEntries } from '../../data/zip';
 import { makeZip, rewriteZip } from '../../data/zipWrite';
 import { luaNum, luaSpans, luaStr, luaTable, parseLuaAssignments, type LuaSpans, type LuaTable, type LuaValue } from './lua';
 import { applyEdits, depthAt, indentUnit, luaFile, luaKey, luaNumber, luaString, luaValue, takeSpan, type TextEdit } from './luaWrite';
-import { dcsTask } from './dcs';
+import { dcsTask, dcsZoneCorners, dcsZoneRadius } from './dcs';
 import { headingOfYaw } from './fromPlan';
 import { areaOf, taskDef } from '../tasks';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
@@ -889,6 +889,110 @@ function newCountry(p: MissionPatch, mission: LuaTable, side: string): LuaTable 
   return { id: pick.id, name: pick.name };
 }
 
+/** A new trigger zone's colour by side, as the Mission Editor's (alpha 0.15): blue, red, else white. */
+const ZONE_COLOR: Record<string, number[]> = { blue: [0, 0, 1, 0.15], red: [1, 0, 0, 0.15] };
+
+/**
+ * Board zones as trigger zones: one of the mission's of that name (the
+ * nearest when names repeat) moved and resized - a quad's four corners moved
+ * and scaled about its middle, so it keeps its shape - or a map drawing's
+ * circle of that name (the board shows those as zones too); a new zone a new
+ * circular trigger zone. A trigger zone the board no longer has stays in the
+ * file: the mission's triggers may use it. Zone names go to the summary.
+ */
+function writeZones(p: MissionPatch, mission: LuaTable, m: MissionState, summary: MissionExportSummary): void {
+  const triggers = luaTable(mission.triggers);
+  const list = luaTable(triggers?.zones);
+  const file = p.entries(list).map((e) => ({ z: e.v, name: p.dict(luaStr(e.v.name)), at: { x: luaNum(e.v.x), z: luaNum(e.v.y) }, r: dcsZoneRadius(e.v) }));
+  const drawn: { o: LuaTable; name: string; at: { x: number; z: number }; r: number }[] = [];
+  for (const layer of p.entries(luaTable(luaTable(mission.drawings)?.layers)))
+    for (const e of p.entries(luaTable(layer.v.objects))) {
+      const o = e.v;
+      const mode = luaStr(o.polygonMode);
+      if (luaStr(o.primitiveType) !== 'Polygon' || (mode !== 'circle' && mode !== 'oval')) continue;
+      drawn.push({ o, name: luaStr(o.text) || luaStr(o.name) || 'Circle', at: { x: luaNum(o.mapX), z: luaNum(o.mapY) }, r: luaNum(o.radius, Math.max(luaNum(o.r1), luaNum(o.r2))) });
+    }
+  const used = new Set<LuaTable>();
+  const nearest = <T extends { name: string; at: { x: number; z: number } } & ({ z: LuaTable } | { o: LuaTable })>(xs: T[], name: string, at: { x: number; z: number }): T | undefined => {
+    let best: T | undefined;
+    let bd = Infinity;
+    for (const x of xs) {
+      const t = 'z' in x ? x.z : x.o;
+      // A zone the board added before is named `<name> #2` when the name was taken.
+      if (used.has(t) || (x.name !== name && x.name.replace(/ #\d+$/, '') !== name)) continue;
+      const d = flat(x.at, at);
+      if (d < bd) [bd, best] = [d, x];
+    }
+    if (best) used.add('z' in best ? best.z : best.o);
+    return best;
+  };
+  let maxId = file.reduce((n, f) => Math.max(n, luaNum(f.z.zoneId, 0)), 0);
+  const names = new Set(file.map((f) => f.name));
+  const uniqueName = (base: string) => {
+    let n = base;
+    for (let i = 2; names.has(n); i++) n = `${base} #${i}`;
+    names.add(n);
+    return n;
+  };
+  const fresh: LuaTable[] = [];
+  for (const z of m.places) {
+    if (z.kind !== 'zone' || !z.radius) continue;
+    const f = nearest(file, z.name, z.at);
+    if (f) {
+      const moved = flat(f.at, z.at) > 0.5;
+      const k = Math.abs(z.radius - f.r) > 0.5 ? z.radius / f.r : 1;
+      if (!moved && k === 1) continue;
+      if (moved) {
+        p.setNum(f.z, 'x', z.at.x);
+        p.setNum(f.z, 'y', z.at.z);
+      }
+      const corners = dcsZoneCorners(f.z);
+      if (corners) {
+        const vs = p.entries(luaTable(f.z.verticies));
+        vs.forEach(({ v }, i) => {
+          const c = corners[i];
+          if (!c) return;
+          p.setNum(v, 'x', z.at.x + (c.x - f.at.x) * k);
+          p.setNum(v, 'y', z.at.z + (c.y - f.at.z) * k);
+        });
+      } else if (k !== 1) p.setNum(f.z, 'radius', z.radius);
+      summary.changed.push(z.name);
+      continue;
+    }
+    const d = nearest(drawn, z.name, z.at);
+    if (d) {
+      const moved = flat(d.at, z.at) > 0.5;
+      const k = d.r > 0 && Math.abs(z.radius - d.r) > 0.5 ? z.radius / d.r : 1;
+      if (!moved && k === 1) continue;
+      if (moved) {
+        p.setNum(d.o, 'mapX', z.at.x);
+        p.setNum(d.o, 'mapY', z.at.z);
+      }
+      if (k !== 1) for (const key of ['radius', 'r1', 'r2']) if (typeof d.o[key] === 'number') p.setNum(d.o, key, (d.o[key] as number) * k);
+      summary.changed.push(z.name);
+      continue;
+    }
+    const name = uniqueName(z.name || 'Zone');
+    fresh.push({
+      radius: Number(luaNumber(z.radius)),
+      zoneId: ++maxId,
+      color: list1(ZONE_COLOR[z.side ?? ''] ?? [1, 1, 1, 0.15]),
+      properties: {},
+      hidden: false,
+      y: Number(luaNumber(z.at.z)),
+      x: Number(luaNumber(z.at.x)),
+      name,
+      heading: 0,
+      type: 0,
+    });
+    summary.added.push(name);
+  }
+  if (!fresh.length) return;
+  if (list) p.listChange(list).add.push(...fresh);
+  else if (triggers) p.set(triggers, 'zones', list1(fresh));
+  else p.set(mission, 'triggers', { zones: list1(fresh) });
+}
+
 /**
  * The `mission` file's text with the plan's changes made (`MissionState` from
  * `planToMission`): its groups by `ref` changed in place, new ones added,
@@ -923,6 +1027,7 @@ export function patchDcsMissionText(text: string, m: MissionState, dictionary: L
   }
   if (summary.removed.length) p.warnings.push({ code: 'removed', n: summary.removed.length });
   summary.untouched = orig.size - summary.changed.length - summary.removed.length;
+  writeZones(p, mission, m, summary);
   const coalitions = luaTable(mission.coalition);
   // New groups for a country without that kind of unit yet, or a kind without a group list: written as one table each.
   const pending = new Map<LuaTable, Map<string, LuaTable[]>>();
