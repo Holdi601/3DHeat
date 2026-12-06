@@ -105,7 +105,18 @@ Every texture is packed into **one atlas** in the import worker ([`atlas.ts`](ht
 
 - packed in shelves at each image's own size, shrunk only if the set would not fit **8192 px** either way (WebGPU's default texture size limit);
 - a **16-pixel gutter** around every image, and only the 5 mip levels that gutter protects, so a distant sign never samples its neighbour's texture;
-- **repeating textures** stay repeating. An image whose glTF sampler repeats (the glTF default) and whose texture coordinates leave 0..1 - a brick wall whose UV runs 0 to 40 along it - becomes a *tile*: its vertices keep their own coordinates and a 16-bit tile number, and the shaders wrap the coordinate into the tile's rectangle per pixel, taking the mip level from the unwrapped coordinate so the seams do not show. A tile's gutter holds its own opposite edge. An axis whose sampler clamps is clamped; an image whose coordinates stay inside 0..1 is drawn as before. A level with tiles costs 4 bytes a vertex more.
+- **repeating textures** stay repeating. An image whose glTF sampler repeats (the glTF default) and whose texture coordinates leave 0..1 - a brick wall whose UV runs 0 to 40 along it - becomes a *tile*: its vertices keep their own coordinates and a 16-bit tile number, and the shaders wrap the coordinate into the tile's rectangle per pixel, taking the mip level from the unwrapped coordinate so the seams do not show. A tile's gutter holds its own opposite edge. An axis whose sampler clamps is clamped; an image whose coordinates stay inside 0..1 is drawn as before. A level with tiles costs 4 bytes a vertex more;
+- kept **as pixels, not encoded**: the worker reads the drawn atlas back once and makes its mip levels itself, and the renderer writes them to the GPU a slice a frame. Encoding it (WebP) took 18 of the 24 s an 8k-atlas level took to load, and decoding and scaling it again held the main thread for 300 ms. Only the [level library](level-library.md) encodes its copy (JPEG, or WebP with cut-outs), in its own worker. A device whose texture limit is below the atlas takes the first mip level that fits.
+
+### Big levels
+
+A level arrives without holding a frame, however big ([`webgpu/renderer.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/webgpu/renderer.ts) `flushUploads`, [`webgl2/renderer.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/webgl2/renderer.ts) `flushGeometry`):
+
+- its buffers and its atlas are written **8 MB a frame** (WebGL2: 1 MB writes for at most 4 ms a frame), and the level is drawn once all of it is there;
+- the white colours and empty texture coordinates of a level without them are written from one shared slice, not made as arrays (770 MB on a 37M-vertex theatre);
+- the ground's wireframe edges are built in a worker when the wire is first shown (3.4 s on that theatre), and the edges are built by a counting sort by vertex, about 4x faster than sorting.
+
+Measured on this machine (RTX-class GPU, headless Edge, WebGPU): a 225 MB textured CS2 map (4.5M triangles, 247 images) in about 6 s from file to drawn, no frame over 50 ms; a 1.4 GB DCS theatre (47M triangles) in about 25 s, longest frame 38 ms. WebGL2 still has one long frame on a multi-gigabyte level, the first write into a buffer near a gigabyte (the browser clears it then).
 
 ### The exporter contract
 

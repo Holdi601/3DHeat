@@ -18,7 +18,7 @@
  * - `LEVEL_INDICES`: the level's ground, structure and edge index counts, then the sets - a new
  *   simplification put in place of the old, vertices and texture kept (`setLevelIndices`).
  */
-import { ATLAS_MIP_LEVELS } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
 import { bytesOf } from './messageParts';
 
 export const LEVEL_NONE = 0;
@@ -112,6 +112,12 @@ export async function imageLevels(
   chain = true,
   limit = NATIVE_TEXTURE_LIMIT,
 ): Promise<{ width: number; height: number; levels: Uint8Array[] } | null> {
+  if (source instanceof Blob && isRawAtlas(source)) {
+    // A raw atlas (`RAW_ATLAS_TYPE`) has its levels already: nothing decoded or scaled here.
+    const raw = await readRawAtlas(source, limit);
+    if (!raw || stale()) return null;
+    return { width: raw.width, height: raw.height, levels: raw.levels.slice(0, Math.max(1, mipCap)) };
+  }
   // Every bitmap made here is closed at the end; a bitmap passed in belongs to its caller.
   const made: ImageBitmap[] = [];
   const make = async (from: ImageBitmap | Blob, opts: ImageBitmapOptions) => {

@@ -477,49 +477,71 @@ export function buildEdgeList(indices: Uint32Array): Uint32Array {
   const triangles = Math.floor(indices.length / 3);
   if (triangles === 0) return new Uint32Array(0);
 
-  // Sorted keys rather than a Set, because a Set cannot hold this many.
+  // Bucketed by the lower vertex of each edge, rather than a Set or a sort.
   //
-  // The obvious version — pack each edge into a number, dedupe through a
-  // `Set<number>`, push survivors into an array — worked until an export got
-  // large enough to matter and then failed outright with "Set maximum size
-  // exceeded". V8 caps a Set at 2^24 entries, about 16.7 million, and a mesh has
-  // three edges per triangle before deduplication: any structure mesh past
-  // roughly five and a half million triangles hits the wall. It took a 463 MB
-  // export to reach it, and the whole level then refused to load rather than
-  // degrading, which is the worst way for a limit to be discovered.
-  //
-  // Sorting has no such ceiling and a flat cost: one typed array of keys, one
-  // sort, one pass to emit runs. It also drops the boxed `number[]`, which for
-  // fifteen million edges was several hundred megabytes of doubles on its own.
-  const keys = new Float64Array(triangles * 3);
-  let n = 0;
-  const add = (a: number, b: number) => {
-    const lo = a < b ? a : b;
-    const hi = a < b ? b : a;
-    // Pack the pair into one number; exact for indices below 2^26, which is far
-    // more than a level mesh's vertex count will ever reach.
-    keys[n++] = lo * 67108864 + hi;
-  };
-  for (let i = 0; i + 2 < indices.length; i += 3) {
-    add(indices[i], indices[i + 1]);
-    add(indices[i + 1], indices[i + 2]);
-    add(indices[i + 2], indices[i]);
+  // The obvious version - pack each edge into a number, dedupe through a
+  // `Set<number>` - failed outright on a 463 MB export with "Set maximum size
+  // exceeded": V8 caps a Set at 2^24 entries, and a mesh has three edges per
+  // triangle before deduplication. Sorting the packed keys had no ceiling but
+  // took 8 s for 24M triangles (73M doubles). A counting sort by the lower
+  // vertex is linear: one count, one fill, then each vertex's few higher
+  // neighbours sorted and deduplicated in place - the same edges, in the same
+  // order (by lower vertex, then higher), in a second or so and half the memory.
+  const n = triangles * 3;
+  let maxV = 0;
+  for (let i = 0; i < n; i++) if (indices[i] > maxV) maxV = indices[i];
+  const start = new Uint32Array(maxV + 2);
+  for (let i = 0; i < n; i += 3) {
+    const a = indices[i];
+    const b = indices[i + 1];
+    const c = indices[i + 2];
+    start[(a < b ? a : b) + 1]++;
+    start[(b < c ? b : c) + 1]++;
+    start[(c < a ? c : a) + 1]++;
   }
-
-  const packed = keys.subarray(0, n);
-  packed.sort();
+  for (let v = 0; v <= maxV; v++) start[v + 1] += start[v];
+  const his = new Uint32Array(n);
+  const cursor = start.slice(0, maxV + 1);
+  for (let i = 0; i < n; i += 3) {
+    const a = indices[i];
+    const b = indices[i + 1];
+    const c = indices[i + 2];
+    if (a < b) his[cursor[a]++] = b;
+    else his[cursor[b]++] = a;
+    if (b < c) his[cursor[b]++] = c;
+    else his[cursor[c]++] = b;
+    if (c < a) his[cursor[c]++] = a;
+    else his[cursor[a]++] = c;
+  }
+  // Each bucket sorted and its repeats dropped, in place; `cursor` then marks each bucket's unique end.
   let unique = 0;
-  for (let i = 0; i < n; i++) {
-    if (i === 0 || packed[i] !== packed[i - 1]) unique++;
+  for (let v = 0; v <= maxV; v++) {
+    const s0 = start[v];
+    const s1 = start[v + 1];
+    if (s1 - s0 > 24) his.subarray(s0, s1).sort();
+    else {
+      for (let i = s0 + 1; i < s1; i++) {
+        const x = his[i];
+        let j = i - 1;
+        while (j >= s0 && his[j] > x) {
+          his[j + 1] = his[j];
+          j--;
+        }
+        his[j + 1] = x;
+      }
+    }
+    let w = s0;
+    for (let i = s0; i < s1; i++) if (i === s0 || his[i] !== his[i - 1]) his[w++] = his[i];
+    cursor[v] = w;
+    unique += w - s0;
   }
   const out = new Uint32Array(unique * 2);
-  let w = 0;
-  for (let i = 0; i < n; i++) {
-    if (i > 0 && packed[i] === packed[i - 1]) continue;
-    const key = packed[i];
-    const lo = Math.floor(key / 67108864);
-    out[w++] = lo;
-    out[w++] = key - lo * 67108864;
+  let o = 0;
+  for (let v = 0; v <= maxV; v++) {
+    for (let i = start[v]; i < cursor[v]; i++) {
+      out[o++] = v;
+      out[o++] = his[i];
+    }
   }
   return out;
 }

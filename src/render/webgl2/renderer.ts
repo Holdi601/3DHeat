@@ -8,7 +8,7 @@ import { GlSymbols } from './symbols';
 import { GlPost } from './post';
 import { GlTracks } from './tracks';
 import { GlDirField } from './dirField';
-import { ATLAS_MIP_LEVELS } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
@@ -73,7 +73,8 @@ import {
   BLEND_FS,
   SCALE_FS,
 } from './shaders';
-import { buildEdgeList, type Level } from '../level';
+import { type Level } from '../level';
+import { groundEdges } from '../groundEdges';
 import { IndexUpload, type LevelIndexSets } from '../levelIndices';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
@@ -204,6 +205,10 @@ interface GlMesh {
   /** Ground edges, built the first time the ground is asked for as a wireframe. */
   groundWireIbo: WebGLBuffer | null;
   groundWireCount: number;
+  /** The ground indices whose edges are being built in the worker (`ensureGroundWire`). */
+  groundWireAsked?: Uint32Array;
+  /** Let go (`freeMesh`): a late answer for it is dropped. */
+  freed?: boolean;
   groundIndices: Uint32Array;
   /** GPU footprint, growing as the atlas and the ground's edges arrive. */
   bytes: number;
@@ -621,7 +626,7 @@ export class Webgl2Renderer implements Renderer {
     // The figures', the GPU tracks' and the glyphs' programs, started now and linked in the background: the
     // first frame of a replay would otherwise wait for them (a quarter of a second for the tracks' place pass).
     warmPrograms(gl, () => {
-      new GlFigures(gl);
+      GlFigures.warm(gl);
       new GlTracks(gl);
       new GlSymbols(gl);
     });
@@ -862,6 +867,7 @@ export class Webgl2Renderer implements Renderer {
       },
       null,
       false,
+      true,
     );
     this.levelMesh = mesh;
     this.levelOwnBytes = mesh.bytes;
@@ -875,11 +881,21 @@ export class Webgl2Renderer implements Renderer {
    * vertices because they came from one mesh and duplicating them would undo the
    * memory the decimation saved; only the index sets differ.
    */
-  private uploadMesh(src: MeshSource, bounds: Bounds | null, tile: boolean): GlMesh {
+  private uploadMesh(src: MeshSource, bounds: Bounds | null, tile: boolean, spread = false): GlMesh {
     const gl = this.gl;
+    // No VAO current: an element buffer bound below would become that VAO's.
+    gl.bindVertexArray(null);
+    // A level's buffers are made empty and filled a slice a frame (`flushGeometry`) when `spread`.
+    const fill = (target: number, b: WebGLBuffer, data: ArrayBufferView) => {
+      gl.bindBuffer(target, b);
+      if (spread && data.byteLength > GEOMETRY_SLICE_BYTES) {
+        gl.bufferData(target, data.byteLength, gl.STATIC_DRAW);
+        this.geometry.push({ target, buf: b, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), at: 0 });
+        this.geometryPending.add(b);
+      } else gl.bufferData(target, data, gl.STATIC_DRAW);
+    };
     const vbo = mustBuffer(gl);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, src.vertices, gl.STATIC_DRAW);
+    fill(gl.ARRAY_BUFFER, vbo, src.vertices);
 
     // The interleaved buffer is position+normal at 24 bytes; colour rides in
     // its own buffer. A mesh without colour still gets one, filled with white,
@@ -892,23 +908,29 @@ export class Webgl2Renderer implements Renderer {
     // which is a third of the interleaved buffer — acceptable next to a branch
     // that would have to be right in two renderers.
     const vertexCount = src.vertices.length / 6;
-    const colours =
-      src.colours && src.colours.length >= vertexCount * 3
-        ? src.colours
-        : new Float32Array(vertexCount * 3).fill(1);
-    const colourVbo = mustBuffer(gl);
-    gl.bindBuffer(gl.ARRAY_BUFFER, colourVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, colours, gl.STATIC_DRAW);
+    // A level's white and -1 are written a slice a frame from one shared slice (`flushGeometry`):
+    // an array of them was 770 MB on a 37M-vertex theatre, made in one frame.
+    const constant = (values: number, value: number): WebGLBuffer => {
+      const b = mustBuffer(gl);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      if (spread && values * 4 > GEOMETRY_SLICE_BYTES) {
+        gl.bufferData(gl.ARRAY_BUFFER, values * 4, gl.STATIC_DRAW);
+        let slice = this.fillSlices.get(value);
+        if (!slice) this.fillSlices.set(value, (slice = new Float32Array(GEOMETRY_SLICE_BYTES / 4).fill(value)));
+        this.geometry.push({ target: gl.ARRAY_BUFFER, buf: b, data: new Uint8Array(slice.buffer), at: 0, fill: values * 4 });
+        this.geometryPending.add(b);
+      } else gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values).fill(value), gl.STATIC_DRAW);
+      return b;
+    };
+    const hasColours = !!src.colours && src.colours.length >= vertexCount * 3;
+    const colourVbo = hasColours ? mustBuffer(gl) : constant(vertexCount * 3, 1);
+    if (hasColours) fill(gl.ARRAY_BUFFER, colourVbo, src.colours!);
 
     // UVs likewise always backed: -1 everywhere on an untextured mesh, which
     // the shader reads as "no texture here".
-    const uvs =
-      src.uvs && src.uvs.length >= vertexCount * 2
-        ? src.uvs
-        : new Float32Array(vertexCount * 2).fill(-1);
-    const uvVbo = mustBuffer(gl);
-    gl.bindBuffer(gl.ARRAY_BUFFER, uvVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+    const hasUvs = !!src.uvs && src.uvs.length >= vertexCount * 2;
+    const uvVbo = hasUvs ? mustBuffer(gl) : constant(vertexCount * 2, -1);
+    if (hasUvs) fill(gl.ARRAY_BUFFER, uvVbo, src.uvs!);
 
     // Per-vertex tile numbers, 4 bytes a vertex, and the tiles' rectangles as an
     // RGBA32F texture the vertex shader reads by number (see TILE_VS). Both null
@@ -918,24 +940,19 @@ export class Webgl2Renderer implements Renderer {
     let tileTex: WebGLTexture | null = null;
     if (src.uvTiles && src.uvTiles.length >= vertexCount && src.tileRects) {
       tileVbo = mustBuffer(gl);
-      gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
       // As floats, exact for every 16-bit tile number. Not the shorts they
       // arrive as: Direct3D has no vertex format that reads an unsigned short
       // as a float, so ANGLE would keep a converted copy of its own anyway.
-      gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from(src.uvTiles.subarray(0, vertexCount)), gl.STATIC_DRAW);
+      fill(gl.ARRAY_BUFFER, tileVbo, Float32Array.from(src.uvTiles.subarray(0, vertexCount)));
       tileTex = this.makeTileTable(src.tileRects);
     }
 
     const ibo = (data: Uint32Array): WebGLBuffer | null => {
       if (data.length === 0) return null;
       const b = mustBuffer(gl);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      fill(gl.ELEMENT_ARRAY_BUFFER, b, data);
       return b;
     };
-    // Bound with no VAO current would rebind the last VAO's element buffer, so
-    // make sure there is none.
-    gl.bindVertexArray(null);
     const groundIbo = ibo(src.indices);
     const structIbo = ibo(src.structureIndices);
     const wireIbo = ibo(src.structureEdges);
@@ -995,8 +1012,7 @@ export class Webgl2Renderer implements Renderer {
       groundIndices: src.indices,
       bytes:
         src.vertices.byteLength +
-        colours.byteLength +
-        uvs.byteLength +
+        vertexCount * 20 +
         (tileVbo ? vertexCount * 4 : 0) +
         src.indices.byteLength +
         src.structureIndices.byteLength +
@@ -1009,6 +1025,7 @@ export class Webgl2Renderer implements Renderer {
 
   private freeMesh(mesh: GlMesh): void {
     const gl = this.gl;
+    mesh.freed = true;
     gl.deleteVertexArray(mesh.vao);
     gl.deleteVertexArray(mesh.wireVao);
     for (const b of [
@@ -1022,7 +1039,10 @@ export class Webgl2Renderer implements Renderer {
       mesh.waterIbo,
       mesh.groundWireIbo,
     ]) {
-      if (b) gl.deleteBuffer(b);
+      if (b) {
+        this.geometryPending.delete(b);
+        gl.deleteBuffer(b);
+      }
     }
     if (mesh.texture) gl.deleteTexture(mesh.texture);
     if (mesh.tileTex) gl.deleteTexture(mesh.tileTex);
@@ -1061,11 +1081,101 @@ export class Webgl2Renderer implements Renderer {
 
   /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
-    return this.tileQueue.length > 0 || this.levelIndices !== null || (this.figures?.uploading ?? false);
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false);
   }
 
   /** A level's new index sets on their way, a slice a frame (src/render/levelIndices.ts). */
   private levelIndices: IndexUpload<WebGLBuffer> | null = null;
+
+  /**
+   * A level's geometry on its way, a slice a frame (as the WebGPU renderer's
+   * `flushUploads`): one `bufferData` of a big level was a frame of seconds,
+   * and the level is drawn once all of it is there (`meshReady`).
+   */
+  private readonly geometry: { target: number; buf: WebGLBuffer; data: Uint8Array; at: number; fill?: number }[] = [];
+  /** The slices a level's constant colours and UVs are written from, by value. */
+  private readonly fillSlices = new Map<number, Float32Array>();
+  private readonly geometryPending = new Set<WebGLBuffer>();
+  /** Raw atlases on their way (`loadAtlas`): rows of each level, within the same budget. */
+  private readonly atlasUploads: {
+    tex: WebGLTexture;
+    mesh: GlMesh;
+    levels: Uint8Array[];
+    width: number;
+    height: number;
+    level: number;
+    row: number;
+    token: number;
+  }[] = [];
+
+  /** Whether all of a mesh's geometry has arrived. */
+  private meshReady(m: GlMesh): boolean {
+    if (this.geometryPending.size === 0) return true;
+    for (const b of [m.vbo, m.colourVbo, m.uvVbo, m.tileVbo, m.groundIbo, m.structIbo, m.wireIbo, m.waterIbo]) {
+      if (b && this.geometryPending.has(b)) return false;
+    }
+    return true;
+  }
+
+  /** This frame's slice of geometry and atlas rows, `GEOMETRY_SLICE_BYTES` at most. */
+  private flushGeometry(): void {
+    if (this.geometry.length === 0 && this.atlasUploads.length === 0) return;
+    const gl = this.gl;
+    // Bytes and time both: ANGLE's copies into a big buffer ran at a few hundred MB/s, so 8 MB
+    // in one call was a 40 ms frame. Small writes until the time is used, one at least.
+    let budget = GEOMETRY_SLICE_BYTES;
+    const until = performance.now() + GEOMETRY_SLICE_MS;
+    const timeLeft = () => performance.now() < until;
+    gl.bindVertexArray(null);
+    while (budget > 0 && this.geometry.length > 0) {
+      const u = this.geometry[0];
+      if (!this.geometryPending.has(u.buf)) {
+        this.geometry.shift();
+        continue;
+      }
+      // A fill writes its one slice over and over: every float in it is the same.
+      const end = u.fill ?? u.data.byteLength;
+      const n = Math.min(budget, GEOMETRY_WRITE_BYTES, end - u.at, u.fill !== undefined ? u.data.byteLength : Infinity) & ~3;
+      gl.bindBuffer(u.target, u.buf);
+      gl.bufferSubData(u.target, u.at, u.data, u.fill !== undefined ? 0 : u.at, n);
+      u.at += n;
+      budget -= n;
+      if (u.at >= end) {
+        this.geometry.shift();
+        this.geometryPending.delete(u.buf);
+      }
+      if (!timeLeft()) budget = 0;
+    }
+    while (budget > 0 && this.atlasUploads.length > 0) {
+      const t = this.atlasUploads[0];
+      if (t.token !== this.atlasToken || this.levelMesh !== t.mesh) {
+        gl.deleteTexture(t.tex);
+        this.atlasUploads.shift();
+        continue;
+      }
+      const w = Math.max(1, t.width >> t.level);
+      const h = Math.max(1, t.height >> t.level);
+      const rows = Math.min(h - t.row, Math.max(1, Math.floor(Math.min(budget, GEOMETRY_WRITE_BYTES) / (w * 4))));
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+      gl.texSubImage2D(gl.TEXTURE_2D, t.level, 0, t.row, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, t.levels[t.level], t.row * w * 4);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      budget = timeLeft() ? budget - rows * w * 4 : 0;
+      t.row += rows;
+      if (t.row < h) continue;
+      t.row = 0;
+      t.level++;
+      if (t.level < t.levels.length) continue;
+      this.atlasUploads.shift();
+      t.mesh.texture = t.tex;
+      const bytes = t.levels.reduce((a, l) => a + l.byteLength, 0);
+      t.mesh.bytes += bytes;
+      this.levelOwnBytes += bytes;
+    }
+  }
 
   /** The loaded level's ground, structure and edge indices replaced; the old ones drawn until the new are all up. */
   setLevelIndices(sets: LevelIndexSets): void {
@@ -1196,6 +1306,35 @@ export class Webgl2Renderer implements Renderer {
    */
   private loadAtlas(atlas: Blob, mesh: GlMesh): void {
     const token = this.atlasToken;
+    if (isRawAtlas(atlas)) {
+      // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame (`flushGeometry`).
+      const limit = (this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number) || 4096;
+      void readRawAtlas(atlas, limit)
+        .then((raw) => {
+          if (!raw || token !== this.atlasToken || this.levelMesh !== mesh) return;
+          const gl = this.gl;
+          const tex = gl.createTexture();
+          if (!tex) return;
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texStorage2D(gl.TEXTURE_2D, raw.levels.length, gl.RGBA8, raw.width, raw.height);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, raw.levels.length - 1);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+          if (aniso) {
+            const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+            gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
+          }
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          this.atlasUploads.push({ tex, mesh, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token });
+        })
+        .catch(() => {
+          // An atlas that will not read costs the texture, not the level.
+        });
+      return;
+    }
     void createImageBitmap(atlas, { imageOrientation: 'none' }).then(
       (bitmap) => {
         if (token !== this.atlasToken || this.levelMesh !== mesh) {
@@ -1621,6 +1760,7 @@ export class Webgl2Renderer implements Renderer {
   render(params: FrameParams): FrameResult {
     const gl = this.gl;
     this.flushTiles();
+    this.flushGeometry();
     this.flushLevelIndices();
     this.flushDataUpload();
     // Whole-frame GPU time, only while a frame-time check asks for it (frameTimer.ts). After the uploads: their
@@ -1708,7 +1848,7 @@ export class Webgl2Renderer implements Renderer {
     // The units' lines of sight, a few faces a frame, after everything that read them: the next
     // frame's scene reads what is taken now (its views say where from), and the faces are never
     // drawn into while this frame's shells may still be reading them.
-    if (params.ranges && !params.compositeOnly && params.level?.kind === 'model' && this.levelMesh) {
+    if (params.ranges && !params.compositeOnly && params.level?.kind === 'model' && this.levelMesh && this.meshReady(this.levelMesh)) {
       const meshes = [this.levelMesh, ...this.tileMeshes.values()];
       (this.ranges ??= new GlRanges(gl, this.clipControl)).takeViews(params.ranges, meshes, this.levelMesh);
     }
@@ -2104,7 +2244,7 @@ export class Webgl2Renderer implements Renderer {
   private meshesInView(params: FrameParams): GlMesh[] {
     if (params.level?.kind !== 'model') return [];
     const out: GlMesh[] = [];
-    if (this.levelMesh) out.push(this.levelMesh);
+    if (this.levelMesh && this.meshReady(this.levelMesh)) out.push(this.levelMesh);
     if (this.tileMeshes.size === 0) return out;
     frustumPlanes(params.viewProj, this.planes);
     for (const m of this.tileMeshes.values()) {
@@ -2299,7 +2439,7 @@ export class Webgl2Renderer implements Renderer {
         this.setSlice(wire.u, params.slice);
         this.setCull(wire.u, params);
         for (const m of grounds) {
-          if (!m.groundWireIbo || m.groundWireCount === 0) continue;
+          if (!m.groundWireIbo || m.groundWireCount === 0 || this.geometryPending.has(m.groundWireIbo)) continue;
           gl.bindVertexArray(m.vao);
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.groundWireIbo);
           gl.drawElements(gl.LINES, m.groundWireCount, gl.UNSIGNED_INT, 0);
@@ -2465,15 +2605,34 @@ export class Webgl2Renderer implements Renderer {
    * shaded view never needs it.
    */
   private ensureGroundWire(m: GlMesh): void {
-    if (m.groundWireIbo || m.groundIndices.length === 0) return;
-    const edges = buildEdgeList(m.groundIndices);
-    if (edges.length === 0) return;
+    if (m.groundWireIbo || m.groundIndices.length === 0 || m.groundWireAsked === m.groundIndices) return;
+    const indices = m.groundIndices;
+    const edges = groundEdges(indices);
+    if (edges instanceof Uint32Array) return this.putGroundWire(m, edges);
+    // Built in a worker (`groundEdges`): the wire shows once they are here.
+    m.groundWireAsked = indices;
+    void edges.then(
+      (e) => {
+        // A level let go, or new indices put in, while they were being built.
+        if (m.groundIndices === indices && !m.freed) this.putGroundWire(m, e);
+      },
+      () => undefined,
+    );
+  }
+
+  private putGroundWire(m: GlMesh, edges: Uint32Array): void {
+    if (m.groundWireIbo || edges.length === 0) return;
     const gl = this.gl;
     // No VAO current, or the upload would replace that VAO's element buffer.
     gl.bindVertexArray(null);
     const buffer = mustBuffer(gl);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, edges, gl.STATIC_DRAW);
+    if (edges.byteLength > GEOMETRY_SLICE_BYTES) {
+      // A slice a frame, as the level's own geometry (`flushGeometry`).
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, edges.byteLength, gl.STATIC_DRAW);
+      this.geometry.push({ target: gl.ELEMENT_ARRAY_BUFFER, buf: buffer, data: new Uint8Array(edges.buffer, edges.byteOffset, edges.byteLength), at: 0 });
+      this.geometryPending.add(buffer);
+    } else gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, edges, gl.STATIC_DRAW);
     m.groundWireIbo = buffer;
     m.groundWireCount = edges.length;
     m.bytes += edges.byteLength;
@@ -4289,6 +4448,12 @@ const TILE_UPLOAD_MS = 3;
  * frame, cost the next vsync.
  */
 const TILE_UPLOAD_BYTES = 1024 * 1024;
+/** Level geometry and atlas bytes written per frame while a level arrives (`flushGeometry`), as the WebGPU renderer's. */
+const GEOMETRY_SLICE_BYTES = 8 * 1024 * 1024;
+/** Milliseconds a frame spends on them, past its first write. */
+const GEOMETRY_SLICE_MS = 4;
+/** Bytes in one write. */
+const GEOMETRY_WRITE_BYTES = 1024 * 1024;
 /** Rows read or packed between checks of the clock: whole texture rows, few of them, as the first slices run before the code is optimised. */
 const DATA_SLICE_ROWS = 2 * ROW_TEX_WIDTH;
 

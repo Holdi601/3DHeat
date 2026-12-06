@@ -9,6 +9,7 @@
  * transferred (no copy on the way), and a listing sends back only the small
  * descriptions, never the geometry.
  */
+import { encodeAtlas } from './atlas';
 import { listLevelMetas, putLevelRecord } from './levelDb';
 
 export type LevelStoreRequest = { id: number; op: 'put'; record: unknown } | { id: number; op: 'list' };
@@ -23,9 +24,24 @@ const reply = (msg: LevelStoreResponse) => (self as unknown as Worker).postMessa
 
 self.onmessage = (ev: MessageEvent<LevelStoreRequest>) => {
   const req = ev.data;
-  const work: Promise<unknown[] | void> = req.op === 'put' ? putLevelRecord(req.record) : listLevelMetas();
+  const work: Promise<unknown[] | void> = req.op === 'put' ? encoded(req.record).then(putLevelRecord) : listLevelMetas();
   work.then(
     (metas) => reply({ id: req.id, ...(metas ? { metas } : {}) }),
     (err: unknown) => reply({ id: req.id, error: err instanceof Error ? err.message : String(err) }),
   );
 };
+
+/**
+ * A record with its raw atlas (`RAW_ATLAS_TYPE`, the pixels as a level load
+ * makes them) encoded for keeping: here, where the seconds an 8k atlas takes
+ * hold up nothing.
+ */
+async function encoded(record: unknown): Promise<unknown> {
+  const r = record as { atlas?: Blob };
+  if (!(r.atlas instanceof Blob)) return record;
+  try {
+    return { ...r, atlas: await encodeAtlas(r.atlas) };
+  } catch {
+    return record;
+  }
+}

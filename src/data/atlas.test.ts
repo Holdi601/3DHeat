@@ -4,7 +4,13 @@ import {
   GUTTER,
   TILE_SLACK,
   atlasType,
+  halveRgba,
+  headerSize,
+  isRawAtlas,
+  mipChain,
   planAtlas,
+  rawAtlasBlob,
+  readRawAtlas,
   planTiling,
   remapUvs,
   settleAlpha,
@@ -220,5 +226,58 @@ describe('planTiling', () => {
     expect(out[5]).toBeCloseTo(0.5);
     // No cell: no texture.
     expect(Array.from(out.slice(12))).toEqual([-1, -1]);
+  });
+});
+
+describe('raw atlas', () => {
+  it('halves by the mean of each two-by-two, odd edges repeated', () => {
+    // 3 x 2: columns (10, 30) average, the third column repeats itself.
+    const src = new Uint8Array([10, 0, 0, 255, 30, 0, 0, 255, 50, 0, 0, 0, 10, 0, 0, 255, 30, 0, 0, 255, 50, 0, 0, 0]);
+    const out = halveRgba(src, 3, 2);
+    expect(Array.from(out)).toEqual([20, 0, 0, 255]);
+  });
+
+  it('keeps a cut-out premultiplied: an empty texel darkens the mean and lowers its alpha', () => {
+    const src = new Uint8Array([200, 100, 0, 255, 0, 0, 0, 0, 200, 100, 0, 255, 0, 0, 0, 0]);
+    expect(Array.from(halveRgba(src, 2, 2))).toEqual([100, 50, 0, 128]);
+  });
+
+  it('makes a chain down to one texel at most', () => {
+    const top = new Uint8Array(8 * 4 * 4).fill(255);
+    const chain = mipChain(top, 8, 4, 10);
+    expect(chain.map((l) => l.length / 4)).toEqual([32, 8, 2, 1]);
+  });
+
+  it('reads back what it wrote, from the first level a limit allows', async () => {
+    const levels = mipChain(new Uint8Array(16 * 8 * 4).map((_, i) => i & 255), 16, 8, 3);
+    const blob = rawAtlasBlob(16, 8, levels);
+    expect(isRawAtlas(blob)).toBe(true);
+    const all = await readRawAtlas(blob);
+    expect(all?.width).toBe(16);
+    expect(all?.levels.length).toBe(3);
+    expect(Array.from(all!.levels[1])).toEqual(Array.from(levels[1]));
+    const small = await readRawAtlas(blob, 8);
+    expect([small?.width, small?.height, small?.levels.length]).toEqual([8, 4, 2]);
+    expect(Array.from(small!.levels[0])).toEqual(Array.from(levels[1]));
+    expect(await readRawAtlas(new Blob([new Uint8Array(32)], { type: 'image/png' }))).toBeNull();
+  });
+});
+
+describe('headerSize', () => {
+  it('reads a PNG header', () => {
+    const b = new Uint8Array(24);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 0, 0, 0, 1, 0]);
+    expect(headerSize(b)).toEqual({ width: 512, height: 256 });
+  });
+
+  it('reads a JPEG frame header past other segments', () => {
+    const app0 = [0xff, 0xe0, 0, 4, 0, 0];
+    const sof2 = [0xff, 0xc2, 0, 11, 8, 300 >> 8, 300 & 255, 0, 200, 3, 0, 0, 0, 0];
+    const b = new Uint8Array([0xff, 0xd8, ...app0, ...sof2]);
+    expect(headerSize(b)).toEqual({ width: 200, height: 300 });
+  });
+
+  it('gives up on anything else', () => {
+    expect(headerSize(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))).toBeNull();
   });
 });

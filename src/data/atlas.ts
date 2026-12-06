@@ -311,14 +311,19 @@ export function settleAlpha(pixels: Uint8ClampedArray, cutoff: number | undefine
 /**
  * Draw the images into one, and encode it.
  *
- * Returns an encoded blob rather than pixels because the atlas is also what the
- * level library stores, and a JPEG of a 4096-pixel atlas is a few megabytes
- * where its pixels are sixty-four.
+ * Encoded (JPEG, or WebP with cut-outs), or with `raw` the pixels and their mip
+ * levels (`RAW_ATLAS_TYPE`), which is what a level load asks for: encoding an
+ * 8k atlas took far longer than drawing it, and the library encodes its own
+ * copy (`encodeAtlas`).
  */
+/** Images decoded ahead of the one `composeAtlas` draws. */
+const DECODE_AHEAD = 6;
+
 export async function composeAtlas(
   images: RawImage[],
   plan: AtlasPlan,
   tiling?: AtlasTiling,
+  raw = false,
 ): Promise<Blob | null> {
   if (plan.width === 0 || typeof OffscreenCanvas === 'undefined') return null;
   const canvas = new OffscreenCanvas(plan.width, plan.height);
@@ -328,12 +333,23 @@ export async function composeAtlas(
   ctx.fillRect(0, 0, plan.width, plan.height);
   ctx.imageSmoothingQuality = 'high';
   const type = atlasType(images, plan);
-  for (let i = 0; i < images.length; i++) {
-    const cell = plan.cells[i];
-    if (!cell || images[i].bytes.length === 0) continue;
-    const bitmap = await createImageBitmap(
-      new Blob([images[i].bytes], { type: images[i].mime || 'image/jpeg' }),
-    );
+  // Decoded a few ahead of the one being drawn: one at a time, the decoder sat idle while the canvas drew.
+  const decoding = new Map<number, Promise<ImageBitmap>>();
+  const wanted = images.map((_, i) => i).filter((i) => plan.cells[i] && images[i].bytes.length > 0);
+  const decode = (k: number) => {
+    const i = wanted[k];
+    if (i === undefined || decoding.has(i)) return;
+    decoding.set(i, createImageBitmap(new Blob([images[i].bytes], { type: images[i].mime || 'image/jpeg' })));
+  };
+  for (let k = 0; k < DECODE_AHEAD; k++) decode(k);
+  // Cells whose alpha is settled from the one readback at the end (raw), not a readback each.
+  const settle: { outer: readonly [number, number, number, number]; cutoff: number | undefined }[] = [];
+  for (let k = 0; k < wanted.length; k++) {
+    const i = wanted[k];
+    const cell = plan.cells[i]!;
+    decode(k + DECODE_AHEAD);
+    const bitmap = await decoding.get(i)!;
+    decoding.delete(i);
     const outer = [cell.x - GUTTER, cell.y - GUTTER, cell.width + 2 * GUTTER, cell.height + 2 * GUTTER] as const;
     const cutoff = images[i].cutoff;
     // A cut-out image goes onto nothing rather than onto the grey: drawn over
@@ -365,12 +381,149 @@ export async function composeAtlas(
     // Only an atlas that keeps alpha needs it settled, and in it only the cells
     // that can hold any: a JPEG is opaque already.
     if (type !== 'image/jpeg' && (cutoff !== undefined || !/jpe?g/i.test(images[i].mime))) {
+      if (raw) {
+        settle.push({ outer, cutoff });
+        continue;
+      }
       const pixels = ctx.getImageData(...outer);
       settleAlpha(pixels.data, cutoff);
       ctx.putImageData(pixels, outer[0], outer[1]);
     }
   }
+  if (raw) {
+    // The pixels and their mip levels as they are (`RAW_ATLAS_TYPE`): one readback, no encoding.
+    const px = ctx.getImageData(0, 0, plan.width, plan.height).data;
+    for (const { outer, cutoff } of settle) {
+      const [x, y, w, h] = outer;
+      for (let r = y; r < y + h; r++) settleAlpha(px.subarray((r * plan.width + x) * 4, (r * plan.width + x + w) * 4), cutoff);
+    }
+    const top = new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
+    return rawAtlasBlob(plan.width, plan.height, mipChain(top, plan.width, plan.height, ATLAS_MIP_LEVELS));
+  }
   return canvas.convertToBlob({ type, quality: 0.92 });
+}
+
+/**
+ * The atlas's pixels as they go to the GPU, mip levels and all, in a blob of
+ * this type - not an encoded image.
+ *
+ * Encoding was most of a textured level's load: a WebP of an 8160 x 7648
+ * atlas took 18 s of the 24 s dust2 took, and decoding it again and scaling
+ * each mip level ran on the main thread, a 300 ms frame. Raw, the level loads
+ * in seconds and each renderer writes it a slice a frame. The library still
+ * keeps an encoded copy (`encodeAtlas`, in its worker): raw is several times the
+ * bytes on disk.
+ */
+export const RAW_ATLAS_TYPE = 'application/x-3dheat-atlas';
+/** 'H3DA', then width, height and the level count, before the levels' RGBA. */
+const RAW_ATLAS_MAGIC = 0x41443348;
+
+/** Whether `blob` is a raw atlas (`RAW_ATLAS_TYPE`) rather than an encoded image. */
+export function isRawAtlas(blob: Blob): boolean {
+  return blob.type === RAW_ATLAS_TYPE;
+}
+
+/** A raw atlas: `levels[0]` is width x height RGBA, each next level half the one before. */
+export function rawAtlasBlob(width: number, height: number, levels: Uint8Array[]): Blob {
+  const head = new Uint32Array([RAW_ATLAS_MAGIC, width, height, levels.length]);
+  return new Blob([head, ...(levels as Uint8Array<ArrayBuffer>[])], { type: RAW_ATLAS_TYPE });
+}
+
+/** The levels of a raw atlas, from the one at most `limit` on its longer side; null if `blob` is not one. */
+export async function readRawAtlas(
+  blob: Blob,
+  limit = Infinity,
+): Promise<{ width: number; height: number; levels: Uint8Array[] } | null> {
+  if (!isRawAtlas(blob) || blob.size < 16) return null;
+  const head = new Uint32Array(await blob.slice(0, 16).arrayBuffer());
+  if (head[0] !== RAW_ATLAS_MAGIC) return null;
+  let width = head[1];
+  let height = head[2];
+  const count = head[3];
+  let at = 16;
+  let first = 0;
+  // Levels past the limit are skipped, not read: a smaller device takes the first level it can hold.
+  while (first + 1 < count && Math.max(width, height) > limit) {
+    at += width * height * 4;
+    width = Math.max(1, width >> 1);
+    height = Math.max(1, height >> 1);
+    first++;
+  }
+  const bytes = new Uint8Array(await blob.slice(at).arrayBuffer());
+  const levels: Uint8Array[] = [];
+  let w = width;
+  let h = height;
+  let o = 0;
+  for (let i = first; i < count && o + w * h * 4 <= bytes.length; i++) {
+    levels.push(bytes.subarray(o, o + w * h * 4));
+    o += w * h * 4;
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+  }
+  return levels.length ? { width, height, levels } : null;
+}
+
+/**
+ * The next mip level of RGBA `src` (`w` x `h`): each texel the mean of the
+ * two-by-two below it (an odd edge repeats). A cut-out's empty texels are
+ * black (`settleAlpha`), so the mean is premultiplied, as the browser's own
+ * scaler gave before and as the shaders' divide by alpha expects.
+ */
+export function halveRgba(src: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const nw = Math.max(1, w >> 1);
+  const nh = Math.max(1, h >> 1);
+  const out = new Uint8Array(nw * nh * 4);
+  for (let y = 0; y < nh; y++) {
+    const r0 = Math.min(h - 1, y * 2) * w * 4;
+    const r1 = Math.min(h - 1, y * 2 + 1) * w * 4;
+    let o = y * nw * 4;
+    for (let x = 0; x < nw; x++) {
+      const c0 = Math.min(w - 1, x * 2) * 4;
+      const c1 = Math.min(w - 1, x * 2 + 1) * 4;
+      for (let k = 0; k < 4; k++) {
+        out[o + k] = (src[r0 + c0 + k] + src[r0 + c1 + k] + src[r1 + c0 + k] + src[r1 + c1 + k] + 2) >> 2;
+      }
+      o += 4;
+    }
+  }
+  return out;
+}
+
+/** `levels` mip levels of RGBA `top` (`levels[0]` is `top` itself). */
+export function mipChain(top: Uint8Array, width: number, height: number, levels: number): Uint8Array[] {
+  const out = [top];
+  let w = width;
+  let h = height;
+  for (let i = 1; i < levels && (w > 1 || h > 1); i++) {
+    out.push(halveRgba(out[i - 1], w, h));
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+  }
+  return out;
+}
+
+/**
+ * A raw atlas encoded for keeping (the level library): WebP where a texel is
+ * not opaque - a cut-out's empty texels must stay empty - else JPEG, as
+ * `atlasType` chose before atlases were raw. Any other blob comes back as it is.
+ */
+export async function encodeAtlas(blob: Blob): Promise<Blob> {
+  if (!isRawAtlas(blob) || typeof OffscreenCanvas === 'undefined') return blob;
+  const raw = await readRawAtlas(blob);
+  if (!raw) return blob;
+  const top = raw.levels[0];
+  let opaque = true;
+  for (let i = 3; i < top.length; i += 4) {
+    if (top[i] !== 255) {
+      opaque = false;
+      break;
+    }
+  }
+  const canvas = new OffscreenCanvas(raw.width, raw.height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return blob;
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(top.buffer as ArrayBuffer, top.byteOffset, top.byteLength), raw.width, raw.height), 0, 0);
+  return canvas.convertToBlob({ type: opaque ? 'image/jpeg' : 'image/webp', quality: 0.92 });
 }
 
 /** What the worker carries on from the atlas: per-vertex arrays and the image. */
@@ -383,6 +536,35 @@ export interface BuiltAtlas {
   atlas: Blob;
 }
 
+/** A PNG's or JPEG's size from its header, or null (another format, or a header not understood). */
+export function headerSize(b: Uint8Array): { width: number; height: number } | null {
+  if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[12] === 0x49 && b[13] === 0x48) {
+    const width = ((b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]) >>> 0;
+    const height = ((b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23]) >>> 0;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let at = 2;
+  while (at + 9 < b.length) {
+    if (b[at] !== 0xff) return null;
+    const marker = b[at + 1];
+    if (marker === 0xff) {
+      at++;
+      continue;
+    }
+    const length = (b[at + 2] << 8) | b[at + 3];
+    // Start of frame (baseline, progressive, ...); not DHT (c4), JPG (c8) or DAC (cc).
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = (b[at + 5] << 8) | b[at + 6];
+      const width = (b[at + 7] << 8) | b[at + 8];
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (marker === 0xd9 || marker === 0xda) return null;
+    at += 2 + length;
+  }
+  return null;
+}
+
 /** Everything the worker needs to do, in one call: plan, remap, draw. */
 export async function buildAtlas(
   uvs: Float32Array | null | undefined,
@@ -393,6 +575,9 @@ export async function buildAtlas(
   const sizes = await Promise.all(
     images.map(async (image) => {
       if (image.bytes.length === 0 || typeof createImageBitmap === 'undefined') return null;
+      // From the file's header where it says: decoding every image only to measure it was a whole decode pass.
+      const known = headerSize(image.bytes);
+      if (known) return known;
       const bitmap = await createImageBitmap(new Blob([image.bytes], { type: image.mime || 'image/jpeg' }));
       const size = { width: bitmap.width, height: bitmap.height };
       bitmap.close();
@@ -401,7 +586,7 @@ export async function buildAtlas(
   );
   const plan = planAtlas(sizes);
   const tiling = planTiling(uvs, imageOf, images, plan);
-  const atlas = await composeAtlas(images, plan, tiling);
+  const atlas = await composeAtlas(images, plan, tiling, true);
   if (!atlas) return null;
   const uvTiles = tileVertices(imageOf, tiling);
   return {

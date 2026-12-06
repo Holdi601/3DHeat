@@ -13,7 +13,7 @@ import { KEY_BUFFERS, KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { GpuProfiler } from './profiler';
 import { BIN_RMAX, BIN_SLOTS, GpuHeatBin, listMaxRows, rampFlags, type BinFrame } from './heatBin';
 import { HEAT_LEVEL_MAX_TEXELS } from '../sampling';
-import { ATLAS_MIP_LEVELS } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
@@ -22,7 +22,8 @@ import type { WorldHeatDraw } from '../worldHeat';
 import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
-import { buildEdgeList, type Level } from '../level';
+import { type Level } from '../level';
+import { groundEdges } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
@@ -828,6 +829,25 @@ export class WebgpuRenderer implements Renderer {
     return buf;
   }
 
+  /** One float `value` per element: `values` of them, the buffer filled a slice a frame from one shared slice of them. */
+  private makeFilledBuffer(values: number, value: number, usage: number, label: string, spread: boolean): GPUBuffer {
+    const buf = this.device.createBuffer({ label, size: Math.max(4, values * 4), usage: usage | GPUBufferUsage.COPY_DST });
+    if (values === 0) return buf;
+    let slice = this.fillSlices.get(value);
+    if (!slice) this.fillSlices.set(value, (slice = new Float32Array(UPLOAD_SLICE_BYTES / 4).fill(value)));
+    if (spread && values * 4 > UPLOAD_SLICE_BYTES) {
+      this.uploads.push({ buf, data: slice, offset: 0, fill: values * 4 });
+      this.uploading.add(buf);
+    } else {
+      // A world tile is drawn the frame it is made: all of it now.
+      for (let at = 0; at < values; at += slice.length) this.device.queue.writeBuffer(buf, at * 4, slice, 0, Math.min(slice.length, values - at));
+    }
+    return buf;
+  }
+
+  /** The slices `makeFilledBuffer` writes from, by value. */
+  private readonly fillSlices = new Map<number, Float32Array>();
+
   /**
    * Geometry waiting to reach the GPU, a slice a frame.
    *
@@ -836,11 +856,54 @@ export class WebgpuRenderer implements Renderer {
    * moment the level appeared. Spread, the level arrives over a second or so
    * and is drawn once all of it is there.
    */
-  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView; offset: number }[] = [];
+  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView; offset: number; fill?: number }[] = [];
   private readonly uploading = new Set<GPUBuffer>();
+
+  /**
+   * Raw atlases on their way (`loadRawAtlas`): rows of each mip level written
+   * within the same per-frame budget as geometry, the texture put on the mesh
+   * once its last row is in.
+   */
+  private readonly textureUploads: {
+    texture: GPUTexture;
+    levels: Uint8Array[];
+    width: number;
+    height: number;
+    level: number;
+    row: number;
+    stale: () => boolean;
+    done: () => void;
+  }[] = [];
 
   private flushUploads(): void {
     let budget = UPLOAD_SLICE_BYTES;
+    while (budget > 0 && this.textureUploads.length > 0) {
+      const t = this.textureUploads[0];
+      if (t.stale()) {
+        t.texture.destroy();
+        this.textureUploads.shift();
+        continue;
+      }
+      const w = Math.max(1, t.width >> t.level);
+      const h = Math.max(1, t.height >> t.level);
+      const rows = Math.min(h - t.row, Math.max(1, Math.floor(budget / (w * 4))));
+      this.device.queue.writeTexture(
+        { texture: t.texture, mipLevel: t.level, origin: [0, t.row] },
+        t.levels[t.level] as Uint8Array<ArrayBuffer>,
+        { offset: t.row * w * 4, bytesPerRow: w * 4, rowsPerImage: rows },
+        [w, rows],
+      );
+      budget -= rows * w * 4;
+      t.row += rows;
+      if (t.row >= h) {
+        t.row = 0;
+        t.level++;
+        if (t.level >= t.levels.length) {
+          this.textureUploads.shift();
+          t.done();
+        }
+      }
+    }
     while (budget > 0 && this.uploads.length > 0) {
       const u = this.uploads[0];
       if (!this.uploading.has(u.buf)) {
@@ -848,11 +911,13 @@ export class WebgpuRenderer implements Renderer {
         this.uploads.shift();
         continue;
       }
-      const n = Math.min(budget, u.data.byteLength - u.offset);
-      this.device.queue.writeBuffer(u.buf, u.offset, u.data.buffer as ArrayBuffer, u.data.byteOffset + u.offset, align4(n));
+      // A fill (`makeFilledBuffer`) writes its one slice over and over: every float in it is the same.
+      const end = u.fill ?? u.data.byteLength;
+      const n = Math.min(budget, end - u.offset, u.fill !== undefined ? u.data.byteLength : Infinity);
+      this.device.queue.writeBuffer(u.buf, u.offset, u.data.buffer as ArrayBuffer, u.data.byteOffset + (u.fill !== undefined ? 0 : u.offset), align4(n));
       u.offset += n;
       budget -= n;
-      if (u.offset >= u.data.byteLength) {
+      if (u.offset >= end) {
         this.uploads.shift();
         this.uploading.delete(u.buf);
       }
@@ -913,7 +978,7 @@ export class WebgpuRenderer implements Renderer {
 
   /** Whether geometry is still on its way; the engine redraws the scene when it lands. */
   get uploadsPending(): boolean {
-    return this.levelIndices !== null || this.uploading.size > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false);
+    return this.levelIndices !== null || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false);
   }
 
   /** Whether all of a mesh's geometry has arrived. */
@@ -2044,18 +2109,18 @@ export class WebgpuRenderer implements Renderer {
     // pipeline's vertex layout never changes and there is one mesh shader
     // rather than two.
     const vertexCount = src.vertices.length / 6;
-    const colours =
+    // White and -1 for a mesh without them are filled a slice a frame from one shared slice
+    // (`makeFilledBuffer`): an array of them was 770 MB on a 37M-vertex theatre, made in one frame.
+    const colourBuffer =
       src.colours && src.colours.length >= vertexCount * 3
-        ? src.colours
-        : new Float32Array(vertexCount * 3).fill(1);
-    const colourBuffer = this.makeBuffer(colours, GPUBufferUsage.VERTEX, `${label} colours`, true);
+        ? this.makeBuffer(src.colours, GPUBufferUsage.VERTEX, `${label} colours`, true)
+        : this.makeFilledBuffer(vertexCount * 3, 1, GPUBufferUsage.VERTEX, `${label} colours (white)`, !tile);
     // UVs always backed as well: -1 everywhere on an untextured mesh, which
     // the shader reads as "no texture here".
-    const uvs =
+    const uvBuffer =
       src.uvs && src.uvs.length >= vertexCount * 2
-        ? src.uvs
-        : new Float32Array(vertexCount * 2).fill(-1);
-    const uvBuffer = this.makeBuffer(uvs, GPUBufferUsage.VERTEX, `${label} uvs`, true);
+        ? this.makeBuffer(src.uvs, GPUBufferUsage.VERTEX, `${label} uvs`, true)
+        : this.makeFilledBuffer(vertexCount * 2, -1, GPUBufferUsage.VERTEX, `${label} uvs (none)`, !tile);
     // Per-vertex tile numbers as uint32 - a vertex attribute here is at least
     // four bytes wide - and the tiles' rectangles as a storage buffer the vertex
     // shader reads by number (see ATLAS_WGSL). A mesh with no repeating texture
@@ -2101,8 +2166,8 @@ export class WebgpuRenderer implements Renderer {
       groundIndices: src.indices,
       bytes:
         src.vertices.byteLength +
-        colours.byteLength +
-        uvs.byteLength +
+        colourBuffer.size +
+        uvBuffer.size +
         tileBuffer.size +
         (tileTable ? tileTable.size : 0) +
         src.indices.byteLength +
@@ -2275,6 +2340,41 @@ export class WebgpuRenderer implements Renderer {
   private loadAtlas(atlas: Blob, mesh: GpuMesh): void {
     const token = this.atlasToken;
     const stale = () => token !== this.atlasToken || mesh.freed;
+    if (isRawAtlas(atlas)) {
+      // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame.
+      void readRawAtlas(atlas, this.device.limits.maxTextureDimension2D)
+        .then((raw) => {
+          if (!raw || stale()) return;
+          const texture = this.device.createTexture({
+            label: 'level atlas',
+            size: [raw.width, raw.height],
+            format: 'rgba8unorm',
+            mipLevelCount: raw.levels.length,
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+          });
+          const bytes = raw.levels.reduce((a, l) => a + l.byteLength, 0);
+          this.textureUploads.push({
+            texture,
+            levels: raw.levels,
+            width: raw.width,
+            height: raw.height,
+            level: 0,
+            row: 0,
+            stale,
+            done: () => {
+              mesh.texture = texture;
+              mesh.textureLevels = null;
+              mesh.atlasGroups.clear();
+              mesh.bytes += bytes;
+              this.levelOwnBytes += bytes;
+            },
+          });
+        })
+        .catch(() => {
+          // An atlas that will not read costs the texture, not the level.
+        });
+      return;
+    }
     void (async () => {
       let level = await createImageBitmap(atlas, { imageOrientation: 'none' });
       const limit = this.device.limits.maxTextureDimension2D;
@@ -2445,14 +2545,22 @@ export class WebgpuRenderer implements Renderer {
    * triangle and none of the rest.
    */
   private ensureGroundWire(m: GpuMesh): void {
-    if (m.groundWireBuffer || m.groundIndices.length === 0) return;
-    const edges = buildEdgeList(m.groundIndices);
-    if (edges.length === 0) return;
-    m.groundWireBuffer = this.makeBuffer(edges, GPUBufferUsage.INDEX, 'ground edges');
-    m.groundWireCount = edges.length;
-    m.bytes += edges.byteLength;
-    if (m.tile) this.tileBytes += edges.byteLength;
-    else this.levelOwnBytes += edges.byteLength;
+    if (m.groundWireBuffer || m.groundIndices.length === 0 || m.groundWireAsked === m.groundIndices) return;
+    const indices = m.groundIndices;
+    const put = (edges: Uint32Array) => {
+      // A level let go, or new indices put in, while a big ground's edges were being built.
+      if (m.freed || m.groundIndices !== indices || m.groundWireBuffer || edges.length === 0) return;
+      m.groundWireBuffer = this.makeBuffer(edges, GPUBufferUsage.INDEX, 'ground edges', true);
+      m.groundWireCount = edges.length;
+      m.bytes += edges.byteLength;
+      if (m.tile) this.tileBytes += edges.byteLength;
+      else this.levelOwnBytes += edges.byteLength;
+    };
+    const edges = groundEdges(indices);
+    if (edges instanceof Uint32Array) return put(edges);
+    // Built in a worker (`groundEdges`): the wire shows once they are here.
+    m.groundWireAsked = indices;
+    void edges.then(put, () => undefined);
   }
 
   /**
@@ -3048,7 +3156,7 @@ export class WebgpuRenderer implements Renderer {
     // sampling density are two different questions and both get asked.
     if (level.groundWireOpacity > 0) {
       for (const m of meshes) {
-        if (!m.groundWireBuffer || m.groundWireCount === 0) continue;
+        if (!m.groundWireBuffer || m.groundWireCount === 0 || this.uploading.has(m.groundWireBuffer)) continue;
         pass.setPipeline(this.wirePipeline);
         pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, 'groundwire', slots.groundWire));
         this.setMeshBuffers(pass, m);
@@ -5429,6 +5537,8 @@ interface GpuMesh {
   /** Ground edges, built the first time the ground is asked for as a wireframe. */
   groundWireBuffer: GPUBuffer | null;
   groundWireCount: number;
+  /** The ground indices whose edges are being built in the worker (`ensureGroundWire`). */
+  groundWireAsked?: Uint32Array;
   /** Kept so the ground's edge list can be built on demand rather than upfront. */
   groundIndices: Uint32Array;
   /** GPU footprint, growing as the texture and the ground's edges arrive. */

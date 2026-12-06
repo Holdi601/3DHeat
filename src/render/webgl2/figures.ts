@@ -13,7 +13,7 @@ import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsW
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
-import { compileProgram, UniformCache } from './glutil';
+import { compileProgram, programStillCompiling, UniformCache } from './glutil';
 import { FigureSkins } from '../figureSkins';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
@@ -105,9 +105,22 @@ export class GlFigures {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  /** The atlas program, made when first needed (a WebGL2 page without pack models never compiles it). */
-  private skinProgram(): { prog: WebGLProgram; u: UniformCache } {
+  /**
+   * Both programs started (`warmPrograms`): the atlas one too, which a frame would otherwise compile and link the
+   * moment the first textured model is drawn - a 60-70 ms frame.
+   */
+  static warm(gl: WebGL2RenderingContext): void {
+    new GlFigures(gl);
+    compileProgram(gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas');
+  }
+
+  /**
+   * The atlas program, made when first needed (a WebGL2 page without pack models never compiles it); null while
+   * the driver is still compiling it in the background (`GlFigures.warm`): figures keep their colours till then.
+   */
+  private skinProgram(): { prog: WebGLProgram; u: UniformCache } | null {
     if (!this.skinProg) {
+      if (programStillCompiling(this.gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas')) return null;
       this.skinProg = compileProgram(this.gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas');
       this.su = new UniformCache(this.gl, this.skinProg);
     }
@@ -260,12 +273,11 @@ export class GlFigures {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.staging, 0, need);
 
     // Each batch's atlas, where it is drawn with one: the atlas program's uniforms set too when any is.
-    const skins = this.skinsOf(batches);
+    const asked = this.skinsOf(batches);
+    const sp = asked ? this.skinProgram() : null;
+    const skins = sp ? asked : null;
     const progs: [WebGLProgram, UniformCache][] = [[this.prog, this.u]];
-    if (skins) {
-      const sp = this.skinProgram();
-      progs.push([sp.prog, sp.u]);
-    }
+    if (sp) progs.push([sp.prog, sp.u]);
     for (const [prog, u] of progs) {
       gl.useProgram(prog);
       gl.uniformMatrix4fv(u.loc('uViewProj'), false, viewProj);
