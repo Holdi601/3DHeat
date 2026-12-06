@@ -67,3 +67,9 @@
 [submodule "exporters/ext/assettocorsa-maps"]
 	path = exporters/ext/assettocorsa-maps
 	url = https://github.com/Holdi601/3DHeat-Ext-AssettoCorsa.git
+[submodule "exporters/ext/acc-maps"]
+	path = exporters/ext/acc-maps
+	url = https://github.com/Holdi601/3DHeat-Ext-ACC.git
+[submodule "exporters/ext/acevo-maps"]
+	path = exporters/ext/acevo-maps
+	url = https://github.com/Holdi601/3DHeat-Ext-ACEvo.git

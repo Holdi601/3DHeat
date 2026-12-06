@@ -50,10 +50,6 @@
           "catalogue",
           "-o",
           "{levels}/assetto-corsa/catalogue.json"
-        ],
-        "checkNew": [
-          "check-new",
-          "--json"
         ]
       }
     }
@@ -94,7 +90,7 @@
     }
   ],
   "newContent": {
-    "verb": "checkNew",
+    "verb": "status",
     "everyHours": 6,
     "whileGameClosed": true,
     "autoExtract": [
@@ -110,13 +106,10 @@
   ],
   "detect": {
     "steam": [
-      "assettocorsa",
-      "Assetto Corsa Competizione",
-      "Assetto Corsa EVO"
+      "assettocorsa"
     ],
     "processes": [
-      "acs.exe",
-      "AC2-Win64-Shipping.exe"
+      "acs.exe"
     ]
   }
 }

@@ -136,7 +136,7 @@
       "id": "heat3d-acrally",
       "name": "Assetto Corsa Rally",
       "games": ["Assetto Corsa Rally"],
-      "what": "Stages from your own install as courses around a recorded lap",
+      "what": "Whole stages as courses, every car's shape and the catalogue, from your own install",
       "repo": "Holdi601/3DHeat-Ext-ACRally",
       "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz"},
       "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}"},
@@ -148,6 +148,26 @@
       "games": ["Assetto Corsa"],
       "what": "Track layouts as courses with the racing line, pit lane and timing lines, a car file, the catalogue, and replays as sessions, from your own install",
       "repo": "Holdi601/3DHeat-Ext-AssettoCorsa",
+      "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz"},
+      "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}"},
+      "sums": "SHA256SUMS"
+    },
+    {
+      "id": "heat3d-acc",
+      "name": "Assetto Corsa Competizione",
+      "games": ["Assetto Corsa Competizione"],
+      "what": "Tracks as courses with the racing line, every car's shape and the catalogue, from your own install",
+      "repo": "Holdi601/3DHeat-Ext-ACC",
+      "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz"},
+      "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}"},
+      "sums": "SHA256SUMS"
+    },
+    {
+      "id": "heat3d-acevo",
+      "name": "Assetto Corsa EVO",
+      "games": ["Assetto Corsa EVO"],
+      "what": "Track layouts as courses, every car's shape and the catalogue, from your own install",
+      "repo": "Holdi601/3DHeat-Ext-ACEvo",
       "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz"},
       "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}"},
       "sums": "SHA256SUMS"

@@ -4,7 +4,7 @@
   "id": "acrally",
   "name": "Assetto Corsa Rally",
   "kind": "game",
-  "what": "Stages from your install as courses, and your runs from the game's telemetry",
+  "what": "Whole stages as courses with their routes, every car's shape, the catalogue, and your runs from the game's telemetry",
   "games": [
     {
       "id": "acrally",
@@ -28,6 +28,23 @@
         "status": [
           "status",
           "--json"
+        ],
+        "extract": [
+          "extract",
+          "{maps}",
+          "--progress-json"
+        ],
+        "cars": [
+          "heat3d-acrally-maps",
+          "cars",
+          "-o",
+          "{levels}/acrally/acrally.h3dcars"
+        ],
+        "catalog": [
+          "heat3d-acrally-maps",
+          "catalogue",
+          "-o",
+          "{levels}/acrally/catalogue.json"
         ]
       }
     }
@@ -37,13 +54,28 @@
   ],
   "capabilities": {
     "maps": {
+      "program": "heat3d-acrally"
+    },
+    "cars": {
       "program": "heat3d-acrally",
-      "manual": true
+      "verb": "cars"
+    },
+    "catalogue": {
+      "program": "heat3d-acrally",
+      "verb": "catalog"
     },
     "replays": {
       "program": "heat3d-gamecapture",
       "live": true
     }
+  },
+  "newContent": {
+    "verb": "status",
+    "everyHours": 6,
+    "whileGameClosed": true,
+    "autoExtract": [
+      "new"
+    ]
   },
   "requirements": [
     {

@@ -187,6 +187,8 @@ try {
         "--use-gl=angle",
         "--use-angle=swiftshader",
         "--enable-unsafe-swiftshader",
+        "--renderer-process-limit=2",
+        "--num-raster-threads=2",
       ],
     });
     const page = await browser.newPage({
