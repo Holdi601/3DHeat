@@ -100,10 +100,12 @@ Visual checks on rendered frames: the bugs a user would otherwise find by lookin
 ```
 npm run check:visual                     all three, WebGL2
 npm run check:visual -- --webgpu         also on WebGPU
-npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime)
+npm run check:visual -- --only=jitter    one property (zoom | flicker | glow | jitter | frametime | rows)
 npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this machine's GPU (Edge)
 npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
 ```
+
+The flicker property includes the bars' glow: the camera slides a fraction of a pixel a frame over hexagon and square bars, each pose drawn with the glow on and off, and the glow's light in 24 px blocks must change smoothly from pose to pose (a glow pumped 5 % up and down every frame is the control it must catch). `--only=glow` runs just that.
 
 ### `convert-media.mjs`
 

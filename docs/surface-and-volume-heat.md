@@ -43,7 +43,7 @@ The heat becomes a 3D fog. Where it is thick and bright, things were there most 
 
 Every patch of ground gets a bar standing on it. Its height and its colour both come from the heat there, through the same colour scale as the spots. The colour runs up each bar: the foot is the cold end of the scale and only the tip shows the bar's own value, so a tall bar passes through every colour and a short one only through the low ones (in the [difference](difference.md), from neutral at the foot to its side's colour at the tip). The faint end of the scale fades out as it does on the paint.
 
-- **Hexagons** (the default) are six-sided columns on a honeycomb grid, a thin gap and a thin line round each face so neighbours read apart.
+- **Hexagons** (the default) are six-sided columns on a honeycomb grid, a thin gap and a thin line round each face so neighbours read apart. From far away, where the gap would be under two pixels and a face only a few pixels across, the gap closes and the lines fade out, so a field of small bars does not shimmer as the camera moves.
 - **Bars** are square columns on a square grid, like a bar chart standing on the map.
 - **Bar height** stretches all of them: at 1 the tallest stands about a tenth of the map's width.
 - **How heights grow**: **Linear** (twice the heat, twice as tall) or **Logarithmic** (huge peaks squeezed, so the small ones still show). Both reach full height at the top of the colour scale; the colours do not change.

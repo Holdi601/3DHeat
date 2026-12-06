@@ -130,6 +130,9 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   // thinner than a pixel comes and goes between pixels as the camera moves.
   let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
   let least = 0.5 * max(cw, 0.0) * bv.px.x * bv.px.y;
+  // The gap between bars closes as it gets under two pixels: a gap a pixel wide falls between the samples one frame
+  // and on them the next, and over a field of small glowing bars that shimmers as the camera moves (2026-12-06).
+  let gap = GAP * smoothstep(0.75, 2.0, w * GAP / max(max(cw, 0.0) * bv.px.x, 1e-9));
   var local = vec3<f32>(0.0);
   var n = vec3<f32>(0.0, 1.0, 0.0);
   var face = vec2<f32>(0.5);
@@ -140,7 +143,7 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     let q = vid % 6u;
     let a = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
     let e = select(0.0, 1.0, q == 2u || q == 4u || q == 5u);
-    let hw = max(0.5 * w * (1.0 - GAP), least);
+    let hw = max(0.5 * w * (1.0 - gap), least);
     let u = (a * 2.0 - 1.0) * hw;
     face = vec2<f32>(a, e);
     if (f == 0u) {
@@ -162,7 +165,7 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
   } else {
     // A hexagon: the top as six triangles from its middle, then six sides of two. Pointy-topped, its corners at
     // 30 + 60 i degrees, a corner R from the middle (the flat sides w / 2 away).
-    let rc = max(0.5 * w * (1.0 - GAP), least) * 1.1547005;
+    let rc = max(0.5 * w * (1.0 - gap), least) * 1.1547005;
     if (vid < 18u) {
       let tri = vid / 3u;
       let corner = vid % 3u;
@@ -213,15 +216,18 @@ fn fsBars(in : VOut) -> FOut {
   if (bv.look2.y > 0.5) { base = in.team.rgb * (0.45 + 0.55 * tc); }
   // The hottest part of the scale glows in its own colour: lit by itself more than by the light.
   let g = bv.glow.y * smoothstep(bv.glow.x, max(bv.glow.x + 1e-3, 1.0), tc);
-  var rgb = base * (lit + 0.6 * g);
+  var rgb = base * lit;
   {
     // A thin darker line round each face, a pixel wide, so neighbouring columns read apart.
     let fw = fwidth(in.face.xy);
     let d = min(in.face.xy, vec2<f32>(1.0) - in.face.xy) / max(fw, vec2<f32>(1e-6));
     let line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
-    let far = select(1.0, 0.0, max(fw.x, fw.y) > 0.2);
+    // Faded out from faces of 12 pixels down to 5, never cut at once: a cut flickers on faces the camera brings to it.
+    let far = 1.0 - smoothstep(0.08, 0.2, max(fw.x, fw.y));
     rgb = rgb * (1.0 - 0.3 * line * far);
   }
+  // The glow after the lines: what lights itself has no dark rim, so a glowing top reads as one even light.
+  rgb = rgb + base * 0.6 * g;
   // Behind the level: cut away (after the derivatives above, which want every pixel of the quad).
   if (behind) { discard; }
   var o : FOut;

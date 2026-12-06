@@ -31,7 +31,7 @@
  *   npm run check:visual                     all three, WebGL2
  *   npm run check:visual -- --webgpu         also on WebGPU (--webgpu-only: WebGPU alone)
  *   npm run check:visual -- --only=flicker --hw --setting=^bars   on the graphics card, headless (no window)
- *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime | rows)
+ *   npm run check:visual -- --only=jitter    one property (zoom | flicker | jitter | frametime | rows; glow: the bars' glow part of flicker)
  *   npm run check:visual -- --only=frametime --webgpu --gpu   frame times on this machine's GPU (Edge)
  *   npm run check:visual -- --url=http://127.0.0.1:5285/   against a server already running
  *   --setting=<regex>   only the heat settings whose name matches
@@ -499,7 +499,7 @@ async function moveSeries(page, kind, pump, frames = 24, patch = 1) {
       const out = [];
       let dx = 0;
       for (let k = 0; k < frames; k++) {
-        if (kind === 'pan') dx += 0.6;
+        if (kind === 'pan') dx += 1.2;
         if (kind === 'orbit') az += 0.004;
         if (kind === 'dolly') dist *= 0.99;
         place(dx);
@@ -647,6 +647,114 @@ async function checkFlicker(page, backend, pick) {
     const ok = diff !== null && diff.moved <= 0.002 && diff.shown >= 0.01;
     report('flicker', `${backend} ${cfg.name}, re-estimated still`, ok, diff ? `field on ${pct(diff.shown)} of pixels; ${pct(diff.moved)} changed by more than 24/255` : 'no frame captured');
     if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/field-${field}.png` });
+  }
+  await applyHeat(page, { mode: 'heat-simple', heat: {}, timeline: ALL });
+}
+
+/**
+ * The bars' glow under camera moves (2026-12-06): the camera slides a fraction
+ * of a pixel a frame, and each pose is drawn twice, glow on and glow off. What
+ * the two differ by is the glow and its halo alone, so bars covering and
+ * uncovering the ground (parallax) cancel out. Its energy in blocks of 24 px
+ * must change smoothly from pose to pose: a halo that snaps to a coarse grid
+ * jumps, a block at a time. Measured as the largest second difference of a
+ * block's energy, against the mean energy of the lit blocks. Near (bars about
+ * six pixels across) and far (two or three on WebGPU).
+ */
+const GLOW_BLOCK = 24;
+const GLOW_FLICKER = 0.06;
+async function glowSeries(page, kind, pump, far, frames = 20) {
+  return page.evaluate(
+    async ({ kind, frames, pump, block, far }) => {
+      const eng = globalThis.__3dheat_engine;
+      const vc = globalThis.__vc;
+      const st = globalThis.__3dheat.useStore;
+      const glow = st.getState().heat.barGlow;
+      // The blob's middle seen whole: near, its bars (16 m, the heat's radius) are about six pixels across; far, two
+      // or three on WebGPU (whose grid keeps every bar at the radius; WebGL2's coarser grid makes them wider).
+      let az = 0.6;
+      let dist = far ? 4200 : 2100;
+      let dx = 0;
+      const place = () => eng.placeCamera({ x: dx + Math.sin(az) * dist * 0.7, y: dist * 0.7, z: Math.cos(az) * dist * 0.7 }, { x: dx, y: 0, z: 0 });
+      place();
+      await vc.settle();
+      const draw = async (g) => {
+        st.getState().patchHeat({ barGlow: g });
+        await vc.frames(2);
+        return eng.captureFrame();
+      };
+      const out = [];
+      for (let k = 0; k < frames; k++) {
+        // About a third of a pixel a frame on screen.
+        if (kind === 'pan') dx += far ? 1.2 : 0.6;
+        if (kind === 'orbit') az += far ? 0.0008 : 0.0004;
+        if (kind === 'dolly') dist *= 0.998;
+        place();
+        // The control: the glow made 5 % stronger and weaker by turns.
+        const on = await draw(pump ? glow * (k % 2 ? pump : 1 / pump) : glow);
+        const off = await draw(0);
+        if (!on || !off || on.rgba.length !== off.rgba.length) return null;
+        const bw = Math.ceil(on.width / block);
+        const bh = Math.ceil(on.height / block);
+        const e = new Float64Array(bw * bh);
+        for (let y = 0; y < on.height; y++) {
+          for (let x = 0; x < on.width; x++) {
+            const i = (y * on.width + x) * 4;
+            const d = on.rgba[i] - off.rgba[i] + on.rgba[i + 1] - off.rgba[i + 1] + on.rgba[i + 2] - off.rgba[i + 2];
+            if (d > 0) e[Math.floor(y / block) * bw + Math.floor(x / block)] += d;
+          }
+        }
+        out.push(Array.from(e, (v) => v / (block * block)));
+      }
+      st.getState().patchHeat({ barGlow: glow });
+      return { blocks: out, sat: st.getState().heat.saturation };
+    },
+    { kind, frames, pump: pump ?? 0, block: GLOW_BLOCK, far },
+  );
+}
+
+async function checkGlow(page, backend, pick) {
+  // Exposed for an eighth of the blob's peak, so the middle reaches the top of the scale and glows.
+  const bars = { display: 'bars', barGlow: 2, barGlowFrom: 0.8 };
+  const saturation = HEAT_BASE.saturation / 8;
+  const settings = [
+    { name: 'bars glow, hexagons', mode: 'heat-simple', heat: { ...bars, barStyle: 'hexagons', barHeightScale: 'log' }, timeline: ALL },
+    { name: 'bars glow, columns', mode: 'heat-simple', heat: { ...bars, barStyle: 'columns' }, timeline: ALL },
+    { name: 'control: bars glow pumping 5%', mode: 'heat-simple', heat: { ...bars, barStyle: 'hexagons', barHeightScale: 'log' }, timeline: ALL, control: true, pump: 1.05 },
+  ].filter(pick);
+  for (const cfg of settings) {
+    await applyHeat(page, cfg);
+    // Turning the bars on exposes them afresh: the exposure set after that, the same for every setting.
+    await page.evaluate(async (saturation) => {
+      await globalThis.__vc.settle();
+      globalThis.__3dheat.useStore.getState().patchHeat({ saturation });
+    }, saturation);
+    for (const run of cfg.control ? ['pan'] : ['pan', 'orbit', 'dolly', 'pan far', 'dolly far']) {
+      const [kind, far] = run.split(' ');
+      const got = await glowSeries(page, kind, cfg.pump, !!far);
+      const series = got?.blocks;
+      if (opt('shot')) await page.screenshot({ path: `${opt('shot')}/glow-${cfg.name.replace(/\W+/g, '_')}-${run.replace(' ', '-')}.png` });
+      if (!series) {
+        report('flicker', `${backend} ${cfg.name}, ${run}`, false, 'no frame captured');
+        continue;
+      }
+      // The blocks the glow lights in every pose; a block it barely touches is noise.
+      const n = series[0].length;
+      const mean = new Float64Array(n);
+      for (const s of series) s.forEach((v, b) => (mean[b] += v / series.length));
+      const lit = [...mean.keys()].filter((b) => mean[b] > 0.5);
+      const level = lit.reduce((a, b) => a + mean[b], 0) / Math.max(1, lit.length);
+      let worst = 0;
+      for (let k = 1; k < series.length - 1; k++) {
+        for (const b of lit) worst = Math.max(worst, Math.abs(series[k][b] - (series[k - 1][b] + series[k + 1][b]) / 2));
+      }
+      const jump = worst / Math.max(1e-9, level);
+      const ok = lit.length >= 6 && jump <= GLOW_FLICKER;
+      let detail = `${lit.length} lit blocks of ${GLOW_BLOCK} px, glow ${level.toFixed(1)}/255 a pixel there; worst jump ${pct(jump)} of it`;
+      if (verbose) detail += ` [saturation ${got.sat.toFixed(1)}]`;
+      if (cfg.control) report('flicker', `${backend} ${cfg.name}, ${run}`, null, `${detail} (must flicker: ${ok ? 'NOT DETECTED' : 'detected'})`);
+      else report('flicker', `${backend} ${cfg.name}, ${run}`, ok, detail);
+    }
   }
   await applyHeat(page, { mode: 'heat-simple', heat: {}, timeline: ALL });
 }
@@ -1364,7 +1472,7 @@ async function checkRows(backend) {
 try {
   for (const backend of backends) {
     console.log(`\n${backend}`);
-    if (want('zoom') || want('flicker')) {
+    if (want('zoom') || want('flicker') || want('glow')) {
       const { browser, page } = await open(backend);
       try {
         // Point heat on the blob, then line heat on its own routes.
@@ -1373,6 +1481,7 @@ try {
           await loadBlob(page, routes);
           if (want('zoom')) await checkZoom(page, backend, pick);
           if (want('flicker')) await checkFlicker(page, backend, pick);
+          if ((want('flicker') || want('glow')) && !routes) await checkGlow(page, backend, pick);
         }
       } finally {
         await browser.close();

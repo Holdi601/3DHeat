@@ -194,7 +194,11 @@ void main() {
   float h = hf * uShape.y * uLook2.w;
   vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
   // A pixel at the bar's distance: no bar thinner than the least width (see the WGSL copy).
-  float least = 0.5 * max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0) * uPx.x * uPx.y;
+  float cw = max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0);
+  float least = 0.5 * cw * uPx.x * uPx.y;
+  // The gap between bars closes as it gets under two pixels: a gap a pixel wide falls between the samples one frame
+  // and on them the next, and over a field of small glowing bars that shimmers as the camera moves (2026-12-06).
+  float gap = GAP * smoothstep(0.75, 2.0, uOrigin.w * GAP / max(cw * uPx.x, 1e-9));
   float alpha = textureLod(uLut, vec2(t, (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25), 0.0).a;
   vTeam = vec4(0.0);
   vNormal = vec4(0.0, 1.0, 0.0, 0.25);
@@ -215,7 +219,7 @@ void main() {
     int q = vid % 6;
     float a = (q == 1 || q == 2 || q == 4) ? 1.0 : 0.0;
     float e = (q == 2 || q == 4 || q == 5) ? 1.0 : 0.0;
-    float hw = max(0.5 * w * (1.0 - GAP), least);
+    float hw = max(0.5 * w * (1.0 - gap), least);
     float u = (a * 2.0 - 1.0) * hw;
     face = vec2(a, e);
     if (f == 0) local = vec3(u, 1.0, (e * 2.0 - 1.0) * hw);
@@ -226,7 +230,7 @@ void main() {
     s = local.y;
   } else {
     // A hexagon: the top as six triangles from its middle, then six sides of two (see the WGSL copy).
-    float rc = max(0.5 * w * (1.0 - GAP), least) * 1.1547005;
+    float rc = max(0.5 * w * (1.0 - gap), least) * 1.1547005;
     if (vid < 18) {
       int tri = vid / 3;
       int corner = vid % 3;
@@ -259,7 +263,12 @@ void main() {
 }
 `;
 
-/** What glows, a quarter the size: each texel the mean of its 4 x 4 pixels (four bilinear reads). */
+/**
+ * What glows, a quarter the size: each texel a tent over the 8 x 8 pixels round it (sixteen bilinear reads, each
+ * two pixels in the tent's ratio). Neighbouring tents overlap by half, so a glowing pixel sliding across the picture
+ * hands its light from one texel to the next a little at a time; a 4 x 4 mean dropped it into the next texel whole,
+ * and the halo jumped by a texel as the camera moved (2026-12-06).
+ */
 export const BARS_HALO_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -267,8 +276,14 @@ uniform sampler2D uGlowTex;
 layout(location = 0) out vec4 outColor;
 void main() {
   vec2 t = 1.0 / vec2(textureSize(uGlowTex, 0));
-  outColor = 0.25 * (texture(uGlowTex, vUv + vec2(-1.0, -1.0) * t) + texture(uGlowTex, vUv + vec2(1.0, -1.0) * t) +
-    texture(uGlowTex, vUv + vec2(-1.0, 1.0) * t) + texture(uGlowTex, vUv + vec2(1.0, 1.0) * t));
+  // Pixels 0.5/1.5 out weigh 3.5:2.5, 2.5/3.5 out 1.5:0.5: one read between each pair, weighted by the pair's sum.
+  vec4 o = vec4(-2.75, -0.9166667, 0.9166667, 2.75);
+  vec4 w = vec4(0.125, 0.375, 0.375, 0.125);
+  vec4 s = vec4(0.0);
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) s += w[i] * w[j] * texture(uGlowTex, vUv + vec2(o[i], o[j]) * t);
+  }
+  outColor = s;
 }
 `;
 
@@ -296,14 +311,17 @@ void main() {
   vec3 base = textureLod(uLut, vec2(tc, vNormal.w), 0.0).rgb;
   if (uLook2.y > 0.5) base = vTeam.rgb * (0.45 + 0.55 * tc);
   float g = uGlow.y * smoothstep(uGlow.x, max(uGlow.x + 1e-3, 1.0), tc);
-  vec3 rgb = base * (lit + 0.6 * g);
+  vec3 rgb = base * lit;
   {
     vec2 fw = fwidth(vFace.xy);
     vec2 d = min(vFace.xy, vec2(1.0) - vFace.xy) / max(fw, vec2(1e-6));
     float line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
-    float far = max(fw.x, fw.y) > 0.2 ? 0.0 : 1.0;
+    // Faded out from faces of 12 pixels down to 5, never cut at once: a cut flickers on faces the camera brings to it.
+    float far = 1.0 - smoothstep(0.08, 0.2, max(fw.x, fw.y));
     rgb *= 1.0 - 0.3 * line * far;
   }
+  // The glow after the lines: what lights itself has no dark rim, so a glowing top reads as one even light.
+  rgb += base * 0.6 * g;
   if (behind) discard;
   outColor = vec4(rgb * vTeam.a, vTeam.a);
   outGlow = vec4(base * g * vTeam.a, 0.0);

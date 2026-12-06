@@ -15,9 +15,13 @@ fn vsFull(@builtin(vertex_index) vid : u32) -> FsOut {
 @fragment
 fn fsHalo(in : FsOut) -> @location(0) vec4<f32> {
   let t = 1.0 / vec2<f32>(textureDimensions(glowTex));
-  var s = textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(-1.0, -1.0) * t, 0.0);
-  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(1.0, -1.0) * t, 0.0);
-  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(-1.0, 1.0) * t, 0.0);
-  s += textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(1.0, 1.0) * t, 0.0);
-  return s * 0.25;
+  let o = vec4<f32>(-2.75, -0.9166667, 0.9166667, 2.75);
+  let w = vec4<f32>(0.125, 0.375, 0.375, 0.125);
+  var s = vec4<f32>(0.0);
+  for (var j = 0; j < 4; j++) {
+    for (var i = 0; i < 4; i++) {
+      s += w[i] * w[j] * textureSampleLevel(glowTex, samp, in.uv + vec2<f32>(o[i], o[j]) * t, 0.0);
+    }
+  }
+  return s;
 }
