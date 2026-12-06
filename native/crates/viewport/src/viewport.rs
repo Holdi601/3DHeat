@@ -77,8 +77,9 @@ pub enum Msg {
     /// The core's heat-brick store: the cloud from an octree is laid from it (`renderer/world_heat.rs`).
     BrickStore(Arc<heat3d_core::bricks::BrickStore>),
     Hide(bool),
-    /// Present in step with the page (`sync.rs`): the words it reads, in shared memory.
-    Sync(Arc<dyn heat3d_core::dataset::SharedMemory>),
+    /// Present in step with the page (`sync.rs`): the words it reads, in shared memory; none: present
+    /// as drawn again (a page that draws its labels in the viewport, after one that held pictures).
+    Sync(Option<Arc<dyn heat3d_core::dataset::SharedMemory>>),
     /// The page names a held picture with no packet to carry it (`sync.rs`).
     Show(u32),
     /// A session member's view for the video fallback (`video.rs`): drawn at up to `fps`, frames to `sink`.
@@ -626,7 +627,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     // A swap chain that shows every refresh (Fifo) presents on its own clock: not in step.
                     // `HEAT3D_VIEWPORT_SYNC=off`: presented as drawn, as before (to measure the difference).
                     let off = std::env::var("HEAT3D_VIEWPORT_SYNC").as_deref() == Ok("off");
-                    sync = if fifo || off { None } else { crate::sync::PresentSync::new(mem, r.device.clone()) };
+                    sync = match mem {
+                        Some(mem) if !fifo && !off => crate::sync::PresentSync::new(mem, r.device.clone()),
+                        _ => None,
+                    };
                     crate::note(&format!("viewport: presents in step with the page: {}", sync.is_some()));
                 }
                 Msg::Show(seq) => {

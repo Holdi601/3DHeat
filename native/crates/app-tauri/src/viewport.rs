@@ -104,8 +104,13 @@ async fn linux_surface(window: &WebviewWindow) -> Result<(heat3d_viewport::viewp
 
 /// Presents in step with the page (`heat3d_viewport::sync`): a few words of shared memory the page
 /// reads every frame, posted to it as `id`. False where this window has no shared memory (not Windows).
+/// `id` 0: presents as drawn again (the page draws its labels in the viewport).
 #[tauri::command]
 pub async fn viewport_sync(window: WebviewWindow, id: u64) -> Result<bool, String> {
+    if id == 0 {
+        with(&window, |v| v.send(Msg::Sync(None))).ok_or_else(|| "no viewport in this window".to_owned())?;
+        return Ok(false);
+    }
     #[cfg(windows)]
     {
         use heat3d_core::dataset::SharedSink;
@@ -118,7 +123,7 @@ pub async fn viewport_sync(window: WebviewWindow, id: u64) -> Result<bool, Strin
         })
         .await
         .map_err(|e| e.to_string())??;
-        with(&window, |v| v.send(Msg::Sync(mem))).ok_or_else(|| "no viewport in this window".to_owned())?;
+        with(&window, |v| v.send(Msg::Sync(Some(mem)))).ok_or_else(|| "no viewport in this window".to_owned())?;
         Ok(true)
     }
     #[cfg(not(windows))]

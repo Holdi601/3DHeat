@@ -354,6 +354,8 @@ export class NativeRenderer implements Renderer {
     // The labels drawn by the viewport are in every picture with its camera: no need to hold pictures
     // for the page's layers (which tied the viewport's presents to the page's slow frames).
     if (!r.drawsLabels) void r.startSync();
+    // A viewport still holding pictures for this window's last page (labels drawn by the page then) presents as drawn again.
+    else await t.invoke('viewport_sync', { id: 0 }).catch(() => {});
     return r;
   }
 
