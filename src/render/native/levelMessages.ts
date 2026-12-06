@@ -70,7 +70,12 @@ export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
   const out = [new Uint8Array(head), bytesOf(m.vertices.subarray(0, nv))];
   if (colours) out.push(bytesOf(colours));
   if (uvs) out.push(bytesOf(uvs));
-  if (tiles) out.push(bytesOf(tiles instanceof Uint32Array ? tiles.subarray(0, n) : Uint32Array.from({ length: n }, (_, i) => tiles[i])));
+  if (tiles) {
+    // Widened by `set`, the engine's own copy: a mapping `from` was seconds on a 38M-vertex level.
+    const wide = tiles instanceof Uint32Array ? tiles.subarray(0, n) : new Uint32Array(n);
+    if (!(tiles instanceof Uint32Array)) wide.set(ArrayBuffer.isView(tiles) ? (tiles as Uint16Array).subarray(0, n) : Array.prototype.slice.call(tiles, 0, n));
+    out.push(bytesOf(wide));
+  }
   if (rects) out.push(bytesOf(rects));
   for (const s of sets) if (s.length) out.push(bytesOf(s));
   return out;

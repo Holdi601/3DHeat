@@ -2130,7 +2130,8 @@ export class WebgpuRenderer implements Renderer {
     let tileTable: GPUBuffer | null = null;
     if (src.uvTiles && src.uvTiles.length >= vertexCount && src.tileRects) {
       tileBuffer = this.makeBuffer(
-        Uint32Array.from(src.uvTiles.subarray(0, vertexCount)),
+        // `set` widens natively; `from` called back per element, 200 ms for a 38M-vertex level.
+        widen(new Uint32Array(vertexCount), src.uvTiles),
         GPUBufferUsage.VERTEX,
         `${label} tiles`,
         true,
@@ -5678,3 +5679,9 @@ function buildGridVertices(
 
 
 
+
+/** `into` filled with `from`'s first values, widened by the engine's own copy. */
+function widen<T extends Uint32Array | Float32Array>(into: T, from: Uint16Array): T {
+  into.set(from.subarray(0, into.length));
+  return into;
+}

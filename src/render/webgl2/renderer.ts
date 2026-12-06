@@ -943,7 +943,10 @@ export class Webgl2Renderer implements Renderer {
       // As floats, exact for every 16-bit tile number. Not the shorts they
       // arrive as: Direct3D has no vertex format that reads an unsigned short
       // as a float, so ANGLE would keep a converted copy of its own anyway.
-      fill(gl.ARRAY_BUFFER, tileVbo, Float32Array.from(src.uvTiles.subarray(0, vertexCount)));
+      // `set` widens natively; `from` called back per element, 200 ms for a 38M-vertex level.
+      const tiles = new Float32Array(vertexCount);
+      tiles.set(src.uvTiles.subarray(0, vertexCount));
+      fill(gl.ARRAY_BUFFER, tileVbo, tiles);
       tileTex = this.makeTileTable(src.tileRects);
     }
 
