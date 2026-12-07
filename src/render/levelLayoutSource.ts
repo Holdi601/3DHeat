@@ -13,10 +13,24 @@ import { useSpawnDisplay } from '../state/spawnDisplayStore';
 /** A level's game and name from its part names (` @<game>/<level>`, as the map tools write them). */
 const PART = /\s@([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9_\-.]+)\s*$/;
 
+/** The tag found in a level's part names, by the names' array: asked every frame, and a map's placed objects are tens of thousands of parts. */
+const tagged = new WeakMap<readonly string[], { game: string; level: string } | null>();
+
 export function levelIdOf(partNames: readonly string[] | undefined, name?: string): { game: string; level: string } | null {
-  for (const part of partNames ?? []) {
-    const m = PART.exec(part);
-    if (m) return { game: m[1], level: m[2] };
+  if (partNames) {
+    let id = tagged.get(partNames);
+    if (id === undefined) {
+      id = null;
+      for (const part of partNames) {
+        const m = PART.exec(part);
+        if (m) {
+          id = { game: m[1], level: m[2] };
+          break;
+        }
+      }
+      tagged.set(partNames, id);
+    }
+    if (id) return { ...id };
   }
   // Parts that name no game (an older tool's): the level's own name, and any game's layouts of that name.
   const stem = (name ?? '').replace(/[.](glb|gltf|obj|ply|fbx)$/i, '').trim();

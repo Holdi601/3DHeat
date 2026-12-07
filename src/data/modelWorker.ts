@@ -24,6 +24,8 @@ export interface ModelRequest {
   targetTriangles: number;
   /** Overrides for parts the classifier got wrong, by part name. */
   overrides?: Record<string, PartClass>;
+  /** `structures`: only the file's placed objects (`ParseOptions`), for a tiled terrain's level. */
+  only?: 'structures';
 }
 
 export type ModelResponse =
@@ -96,13 +98,13 @@ export type ModelResponse =
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
-  const { id, file, targetTriangles, overrides } = ev.data;
+  const { id, file, targetTriangles, overrides, only } = ev.data;
   const post = (r: ModelResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
 
   try {
     post({ id, kind: 'progress', label: msg('data.modelWorker.parsing', { file: file.name }), fraction: null });
-    const raw = await parseModel(file);
+    const raw = await parseModel(file, only ? { only } : {});
 
     // Textures are packed before anything is simplified or compacted, so that
     // from here on a textured level is just one more per-vertex array riding

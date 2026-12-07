@@ -212,10 +212,17 @@ export interface ModelLevel {
   stream?: { theatre: string; runways: boolean; imagery: boolean; dcs?: DcsGroundData | null };
   /**
    * A tiled terrain (src/world/terrainStream.ts): the ground drawn from its
-   * height tiles round the camera, the placed objects as instanced boxes, the
-   * sea as a world tile. The level's own arrays are then empty. Absent on every other level.
+   * height tiles round the camera, the placed objects as instanced boxes (or, once
+   * loaded from the level's .glb, as its own structures: `cullStructures`), the
+   * sea as a world tile. The level's ground and water arrays are then empty. Absent on every other level.
    */
   terrain?: TerrainStream;
+  /**
+   * The structures are a tiled terrain's placed objects in order of place (`withTerrainObjects`): WebGPU and WebGL2
+   * cut them into small slabs (`CULL_SLAB_BYTES`) and draw only those in view and within reach of the camera
+   * (`objectReach`), as the boxes were. The desktop app's viewport draws them all.
+   */
+  cullStructures?: boolean;
 
   // Ground appearance.
   opacity: number;

@@ -22,8 +22,12 @@ export async function loadSharedLevel(name: string, files: File[]): Promise<bool
       const bin = (JSON.parse(text) as { bin?: unknown }).bin;
       const tiles = typeof bin === 'string' ? files.find((f) => sharedPath(f) === bin || f.name === bin) : undefined;
       if (tiles) {
-        const { openTerrainLevel } = await import('../ui/panels/terrainLevel');
-        useStore.getState().setLevel(await openTerrainLevel(name, text, blobReader(tiles)));
+        const { loadTerrainObjects, openTerrainLevel } = await import('../ui/panels/terrainLevel');
+        const lv = await openTerrainLevel(name, text, blobReader(tiles));
+        useStore.getState().setLevel(lv);
+        // Its placed objects from the shared .glb, as their own models once loaded.
+        const glb = files.find((f) => /\.(glb|gltf)$/i.test(f.name));
+        if (glb) void loadTerrainObjects(lv, glb);
         return true;
       }
     } catch {

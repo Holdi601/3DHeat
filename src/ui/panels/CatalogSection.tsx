@@ -11,7 +11,7 @@ import { UnitModels } from './UnitModels';
 import { catalogModel, useAutoLevel } from './autoLevel';
 import type { ModelUrl } from '../../data/modelParse';
 import { blobReader, urlReader, type TerrainReader } from '../../world/terrainFormat';
-import { openTerrainLevel } from './terrainLevel';
+import { loadTerrainObjects, openTerrainLevel } from './terrainLevel';
 import { armaLevelFor, armaWorldOf, armaWorldsOfLabels, type ArmaWorld } from '../../data/armaWorlds';
 import { previewedWorlds } from '../../data/ingestOcap';
 import type { Dataset } from '../../state/types';
@@ -80,6 +80,7 @@ async function loadCatalogItemFiles(item: CatalogItem, loadModel: LoadModel): Pr
     const lv = await terrainLevelOf(item);
     if (lv) {
       useStore.getState().setLevel(lv);
+      terrainObjectsOf(item, lv);
       return;
     }
   }
@@ -110,6 +111,15 @@ export async function terrainLevelOf(item: CatalogItem): Promise<import('../../r
   } catch {
     return null;
   }
+}
+
+/**
+ * A tiled terrain level's placed objects from the level's .glb beside it, as
+ * their own models once loaded (`loadTerrainObjects`); the boxes until then.
+ */
+export function terrainObjectsOf(item: CatalogItem, level: import('../../render/level').ModelLevel): void {
+  if (!/\.(glb|gltf)$/i.test(item.path)) return;
+  void loadTerrainObjects(level, picked.get(item.path) ?? catalogModel(item.path));
 }
 
 async function fileOf(item: CatalogItem | string): Promise<File | null> {

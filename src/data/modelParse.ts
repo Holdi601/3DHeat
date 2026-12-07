@@ -657,12 +657,22 @@ const TYPE_COMPONENTS: Record<string, number> = {
   MAT4: 16,
 };
 
-export function parseGlb(buffer: ArrayBuffer): RawMesh {
+/** What of a file to read: `structures` keeps only its placed objects (`structure:*` nodes), for a tiled terrain's level. */
+export interface ParseOptions {
+  only?: 'structures';
+}
+
+/** A node the contract names a structure (`structure:*`, or `structure|*`). */
+export function isStructureNode(name: string | undefined): boolean {
+  return !!name && /^structure[:|]/i.test(name);
+}
+
+export function parseGlb(buffer: ArrayBuffer, opts: ParseOptions = {}): RawMesh {
   const view = new DataView(buffer);
   if (view.byteLength < 12) throw new MsgError(msg('data.modelParse.glbTooShort'));
   if (view.getUint32(0, true) !== GLB_MAGIC) {
     // A .gltf JSON file, or something else entirely.
-    return parseGltfJson(new TextDecoder().decode(buffer), null);
+    return parseGltfJson(new TextDecoder().decode(buffer), null, opts);
   }
 
   const length = view.getUint32(8, true);
@@ -681,10 +691,10 @@ export function parseGlb(buffer: ArrayBuffer): RawMesh {
     offset = start + chunkLength + ((4 - (chunkLength % 4)) % 4);
   }
   if (!json) throw new MsgError(msg('data.modelParse.glbNoJson'));
-  return parseGltfJson(json, bin);
+  return parseGltfJson(json, bin, opts);
 }
 
-function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
+function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOptions = {}): RawMesh {
   const gltf = JSON.parse(jsonText) as {
     meshes?: Array<{
       name?: string;
@@ -857,7 +867,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
     const local = nodeMatrix(node);
     const world = parent ? multiply(parent, local) : local;
 
-    if (node.mesh !== undefined) {
+    // Only the placed objects: the ground, water and roads come from the tiled terrain.
+    if (node.mesh !== undefined && (opts.only !== 'structures' || isStructureNode(node.name))) {
       const mesh = gltf.meshes?.[node.mesh];
       for (const prim of mesh?.primitives ?? []) {
         // mode 4 is TRIANGLES; anything else is lines or points, not surface.
@@ -891,10 +902,13 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
   };
 
   const sceneIndex = gltf.scene ?? 0;
-  const roots = gltf.scenes?.[sceneIndex]?.nodes ?? gltf.nodes?.map((_, i) => i) ?? [];
+  let roots = gltf.scenes?.[sceneIndex]?.nodes ?? gltf.nodes?.map((_, i) => i) ?? [];
+  // A tiled terrain's placed objects in order of place, so the renderers can cut them into patches of the map
+  // and leave out those out of view (`ModelLevel.cullStructures`).
+  if (opts.only === 'structures') roots = byPlace(roots, gltf.nodes ?? []);
   for (const r of roots) visit(r, null, 0);
 
-  if (builder.vertexCount === 0) {
+  if (builder.vertexCount === 0 && !opts.only) {
     // No usable scene graph; fall back to every mesh at the origin.
     for (const mesh of gltf.meshes ?? []) {
       for (const prim of mesh.primitives) {
@@ -1103,6 +1117,33 @@ function partName(
   nodeIndex: number,
 ): string {
   return node.name || mesh?.name || `node_${nodeIndex}`;
+}
+
+/**
+ * Nodes in order of place: by the Z-order (Morton) code of the 256 m cell their
+ * translation (x, z) falls in, so nodes near each other come together.
+ */
+export function byPlace(roots: number[], nodes: Array<{ matrix?: number[]; translation?: number[] }>): number[] {
+  const CELL = 256;
+  const spread = (v: number) => {
+    let x = Math.max(0, Math.min(0xffff, v)) >>> 0;
+    x = (x | (x << 8)) & 0x00ff00ff;
+    x = (x | (x << 4)) & 0x0f0f0f0f;
+    x = (x | (x << 2)) & 0x33333333;
+    x = (x | (x << 1)) & 0x55555555;
+    return x >>> 0;
+  };
+  const keyed = roots.map((r, i) => {
+    const n = nodes[r];
+    const x = n?.matrix ? n.matrix[12] : (n?.translation?.[0] ?? 0);
+    const z = n?.matrix ? n.matrix[14] : (n?.translation?.[2] ?? 0);
+    // Offset so a map either side of the origin stays in range (+-8 M metres).
+    const cx = Math.floor((Number.isFinite(x) ? x : 0) / CELL) + 0x8000;
+    const cz = Math.floor((Number.isFinite(z) ? z : 0) / CELL) + 0x8000;
+    return { r, i, k: (spread(cx) | (spread(cz) << 1)) >>> 0 };
+  });
+  keyed.sort((a, b) => a.k - b.k || a.i - b.i);
+  return keyed.map((e) => e.r);
 }
 
 function nodeMatrix(node: {
@@ -1385,7 +1426,7 @@ export async function fileBytes(file: Blob, slice = 64 * 1024 * 1024): Promise<A
 }
 
 /** Parse by extension. */
-export async function parseModel(file: File | ModelUrl): Promise<RawMesh> {
+export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {}): Promise<RawMesh> {
   const format = detectModelFormat(file.name);
   if (!format) throw new MsgError(msg('data.modelParse.unsupported', { file: file.name }));
   let buffer: ArrayBuffer;
@@ -1398,7 +1439,7 @@ export async function parseModel(file: File | ModelUrl): Promise<RawMesh> {
     buffer = await fileBytes(file);
   }
   if (format === 'obj') return parseObj(new TextDecoder().decode(buffer));
-  if (format === 'glb' || format === 'gltf') return parseGlb(buffer);
+  if (format === 'glb' || format === 'gltf') return parseGlb(buffer, opts);
   if (format === 'stl') return parseStl(buffer);
   return parsePly(buffer);
 }

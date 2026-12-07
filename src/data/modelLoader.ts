@@ -88,6 +88,7 @@ class ModelLoader {
     targetTriangles: number,
     onProgress?: (p: ModelProgress) => void,
     overrides?: Record<string, PartClass>,
+    only?: 'structures',
   ): Promise<LoadedModel> {
     this.cancel();
     const worker = new Worker(new URL('./modelWorker.ts', import.meta.url), { type: 'module' });
@@ -148,7 +149,7 @@ class ModelLoader {
         if (this.worker === worker) this.worker = null;
         done?.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
       };
-      worker.postMessage({ id, file, targetTriangles, overrides } satisfies ModelRequest);
+      worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}) } satisfies ModelRequest);
     });
   }
 

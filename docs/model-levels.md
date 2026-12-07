@@ -91,7 +91,8 @@ Ground texture is shown by default when present; structures that carry textures 
 A whole island of 30 km at 7.5 m a sample is too big to load as one mesh. An extractor can also write such a map **tiled**: `<Level>.terrain.json` and `<Level>.terrain.bin` beside the level's `.glb` in the levels folder. When both are there the viewer loads the tiled one, and the level shows in about a second:
 
 - the ground is drawn from its height samples near the camera in full detail and coarser further off, the finer pieces loaded as you look round; changes of detail blend in rather than pop;
-- buildings and other placed objects show within a few kilometres of the camera (further when it is high);
+- buildings and other placed objects show within a few kilometres of the camera (further when it is high), as boxes at first;
+- when the level's `.glb` carries its placed objects as their own models (`asset.extras.objects` is `"meshes"`: a mesh per model, a `structure:*` node per placement; the Arma 3 extractor 0.9.0 and later), the viewer reads only those nodes from it in the background (its ground, water and roads come from the tiles) and then draws every object in its own shape and textures over the tiled ground instead of the boxes. They come in order of place, so WebGPU and WebGL2 cut them into patches of the map and draw only the patches in view within 2.5 km of the camera (up to 6 km when it is high); the desktop app's viewport draws them all;
 - the GPU keeps a fixed amount for the ground (about 13 MB), whatever the map's size;
 - the ground's colours (beach, rock, roads ...) are its ground texture: **Ground texture** in the panel turns them off;
 - a tiled level stays in the levels folder: **Save to library** keeps no copy of it.

@@ -38,7 +38,7 @@ import { trackGround } from '../../data/trackGround';
 import type { LoadedModel } from '../../data/modelLoader';
 import type { ModelUrl } from '../../data/modelParse';
 import { reveal } from '../shell/commands';
-import { CATALOG_ROUTE, terrainLevelOf } from './CatalogSection';
+import { CATALOG_ROUTE, terrainLevelOf, terrainObjectsOf } from './CatalogSection';
 import { notePickedLevel } from '../../state/catalogSelection';
 import { modelLevelFrom, worldLevelFrom } from './LevelPanel';
 import { dcsLabels, streamedLevel, type DcsLevelMeta } from './WorldBackdrop';
@@ -148,6 +148,7 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
         return;
       }
       useStore.getState().setLevel(tiled);
+      terrainObjectsOf(item, tiled);
       notePickedLevel(item);
       useAutoLevel.setState({ status: 'loaded', level: tiled.name });
       return;

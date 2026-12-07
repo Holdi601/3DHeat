@@ -77,7 +77,7 @@ import {
 } from './shaders';
 import { t } from '../../i18n';
 import type { LevelIndexSets } from '../levelIndices';
-import { SLAB_BYTES, glassCounts, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, type SetSplit, type SlabPlan } from '../levelSlabs';
+import { CULL_SLAB_BYTES, SLAB_BYTES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, type SetSplit, type SlabPlan } from '../levelSlabs';
 import type { NativeChunk } from '../../state/types';
 import { leastUsedChunk } from '../evict';
 import { GpuHeatTiles } from './heatTilesPass';
@@ -579,6 +579,8 @@ export class WebgpuRenderer implements Renderer {
   private readonly boxPlanes = new Float32Array(20);
   private readonly plainAtlas = new Map<GPURenderPipeline, GPUBindGroup>();
   private readonly planes = new Float32Array(20);
+  /** The level's slabs are culled by view and reach (`ModelLevel.cullStructures`). */
+  private levelCull = false;
   private tilePlaceholder: GPUBuffer | null = null;
   /** Bumped per level so a late atlas is not uploaded onto the next level. */
   private atlasToken = 0;
@@ -2245,7 +2247,9 @@ export class WebgpuRenderer implements Renderer {
     // Its buffers made over frames (`stepLevelJobs`), then the meshes are the level's: one, or a big level's slabs.
     const atlas = level.atlas && level.uvs ? level.atlas : null;
     const surface = atlas && level.surface ? level.surface : null;
-    const plan = slabPlan(src);
+    // A tiled terrain's placed objects: small slabs, each with its box, culled by view and reach (`meshesInView`).
+    this.levelCull = !!level.cullStructures;
+    const plan = slabPlan(src, this.levelCull ? CULL_SLAB_BYTES : SLAB_BYTES);
     this.levelJobs.push({ kind: 'build', made: [], steps: plan ? this.slabLevelSteps(src, plan, atlas, surface) : this.wholeLevelSteps(src, atlas, surface) });
     this.stepLevelJobs();
   }
@@ -2271,7 +2275,7 @@ export class WebgpuRenderer implements Renderer {
     const glass = glassCounts(src.structureIndices, src.structureGlass ?? 0, plan);
     const meshes: GpuMesh[] = [];
     for (let k = 0; k < plan.count; k++) {
-      const m = yield* this.indexSteps(verts[k], { ...cut.slabs[k], structureGlass: glass[k] }, null, false, `level ${k}`);
+      const m = yield* this.indexSteps(verts[k], { ...cut.slabs[k], structureGlass: glass[k] }, this.levelCull ? slabBounds(src.vertices, plan, k) : null, false, `level ${k}`);
       m.slab = k;
       // Not kept: the slab's ground wire is cut from the level's ground in the edge worker when asked for.
       m.groundIndices = EMPTY_INDICES;
@@ -2938,9 +2942,18 @@ export class WebgpuRenderer implements Renderer {
     // (`touchSlab`): the card's work grows a slab a frame instead of the whole level at once.
     const level = this.levelMeshes;
     const one = level.length < 2;
-    for (const m of level) if (this.meshReady(m) && (one || m.late || m.touched)) out.push(m);
+    // A tiled terrain's placed objects: a slab out of view, or further than the boxes reached, is not drawn.
+    const cull = this.levelCull && !one;
+    if (cull) frustumPlanes(params.viewProj, this.planes);
+    const cam = params.cameraPos;
+    const reach = cull ? objectReach(cam[1] - (params.terrain?.stream.heightAt(cam[0], cam[2]) ?? 0)) : 0;
+    for (const m of level) {
+      if (!this.meshReady(m) || !(one || m.late || m.touched)) continue;
+      if (cull && m.bounds && (beyondReach(m.bounds, cam, reach) || boxOutsideFrustum(this.planes, m.bounds))) continue;
+      out.push(m);
+    }
     if (this.tileMeshes.size === 0) return out;
-    frustumPlanes(params.viewProj, this.planes);
+    if (!cull) frustumPlanes(params.viewProj, this.planes);
     for (const m of this.tileMeshes.values()) {
       if (m.bounds && boxOutsideFrustum(this.planes, m.bounds)) continue;
       out.push(m);

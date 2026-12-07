@@ -19,6 +19,45 @@ export const SLAB_BYTES = 128 * 1024 * 1024;
 /** Indices one step of the split goes through: a few milliseconds. */
 export const SPLIT_SLICE = 1_000_000;
 
+/**
+ * A tiled terrain's placed objects (`ModelLevel.cullStructures`) are cut into slabs of this size instead: their
+ * vertices come in order of place (`ParseOptions.only`), so each slab covers one patch of the map, and a slab out
+ * of view or out of reach is not drawn (`slabOutOfReach`).
+ */
+export const CULL_SLAB_BYTES = 8 * 1024 * 1024;
+/** Placed objects are drawn this far from the camera, further when it is high (twice its height), at most `OBJECT_REACH_MAX`. */
+export const OBJECT_REACH = 2500;
+export const OBJECT_REACH_MAX = 6000;
+
+/** The box of slab `k`'s vertices (position + normal, 6 floats a vertex). */
+export function slabBounds(vertices: Float32Array, plan: SlabPlan, k: number): { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } {
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const end = Math.min(plan.vertexCount, (k + 1) * plan.slabVerts) * 6;
+  for (let i = k * plan.slabVerts * 6; i < end; i += 6) {
+    const x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return { minX, minY, minZ, maxX, maxY, maxZ };
+}
+
+/** How far placed objects are drawn from a camera `above` metres over the ground. */
+export function objectReach(above: number): number {
+  return Math.min(OBJECT_REACH_MAX, Math.max(OBJECT_REACH, (Number.isFinite(above) ? Math.max(0, above) : 0) * 2));
+}
+
+/** Whether box `b` is further than `reach` from the camera at `cam` (x, y, z). */
+export function beyondReach(b: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }, cam: ArrayLike<number>, reach: number): boolean {
+  const dx = Math.max(b.minX - cam[0], 0, cam[0] - b.maxX);
+  const dy = Math.max(b.minY - cam[1], 0, cam[1] - b.maxY);
+  const dz = Math.max(b.minZ - cam[2], 0, cam[2] - b.maxZ);
+  return dx * dx + dy * dy + dz * dz > reach * reach;
+}
+
 /** A mesh as the renderers upload it (`MeshSource` in each). */
 export interface SlabSource {
   vertices: Float32Array;
