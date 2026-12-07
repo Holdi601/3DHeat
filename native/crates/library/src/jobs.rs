@@ -21,7 +21,7 @@ use anyhow::{anyhow, Context, Result};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 
-use crate::db::now_ms;
+use crate::db::{self, now_ms};
 use crate::extractors::{self, Extractor};
 use crate::Library;
 
@@ -103,13 +103,19 @@ fn worker(lib: &Library) {
             }
         };
         let log: Vec<String> = job.log.lock().unwrap().iter().cloned().collect();
-        if let Ok(c) = lib.writer() {
-            let _ = c.execute(
-                "UPDATE jobs SET state = ?1, message = ?2, hint = ?3, log = ?4, finished = ?5, progress = CASE WHEN ?1 = 'done' THEN 1 ELSE progress END WHERE id = ?6",
-                params![state, message, hint, log.join("\n"), now_ms(), id],
-            );
+        // The job's end and what it changed (each replay's conversion state, which reads the job's state) in one
+        // transaction: a reader never sees the job done while its replay still reads "none".
+        let all = lib.extractors();
+        if let Ok(mut c) = lib.writer() {
+            if let Ok(tx) = c.transaction() {
+                let _ = tx.execute(
+                    "UPDATE jobs SET state = ?1, message = ?2, hint = ?3, log = ?4, finished = ?5, progress = CASE WHEN ?1 = 'done' THEN 1 ELSE progress END WHERE id = ?6",
+                    params![state, message, hint, log.join("\n"), now_ms(), id],
+                );
+                let _ = db::relink(&tx, &|conv, ver| extractors::output_current(&all, conv, ver));
+                let _ = tx.commit();
+            }
         }
-        let _ = lib.relink();
         q.wake();
     }
 }
