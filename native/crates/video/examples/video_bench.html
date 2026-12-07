@@ -4,20 +4,21 @@
 <video id="v" muted playsinline autoplay style="width:1280px;height:720px"></video>
 <script>
 // The member's side of `video_bench`: receives, moves its camera every frame, measures.
-// ?codec=h264|av1 &transport=udp|tcp &seconds=20 &rtx=0|1 (offer retransmissions) &warm=4
+// ?codec=h264|av1 &transport=udp|tcp|pubudp|both &seconds=20 &rtx=0|1 (offer retransmissions) &fec=0|1 (offer RED + ULPFEC) &warm=4
 const q = new URLSearchParams(location.search);
 const codec = q.get('codec') || 'h264';
 const transport = q.get('transport') || 'udp';
 const secs = Number(q.get('seconds') || 20);
 const warm = Number(q.get('warm') || 4);
 const rtx = q.get('rtx') !== '0';
+const fec = q.get('fec') !== '0';
 window.result = null;
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1) : null; };
 (async () => {
   const pc = new RTCPeerConnection({ iceServers: [] });
   const tr = pc.addTransceiver('video', { direction: 'recvonly' });
   try { tr.receiver.jitterBufferTarget = 0; } catch {}
-  const caps = RTCRtpReceiver.getCapabilities('video').codecs.filter((c) => c.mimeType.toLowerCase() === `video/${codec}` || (rtx && /rtx/i.test(c.mimeType)));
+  const caps = RTCRtpReceiver.getCapabilities('video').codecs.filter((c) => c.mimeType.toLowerCase() === `video/${codec}` || (rtx && /rtx/i.test(c.mimeType)) || (fec && /^video\/(red|ulpfec)$/i.test(c.mimeType)));
   tr.setCodecPreferences(caps);
   const dc = pc.createDataChannel('cam', { ordered: false, maxRetransmits: 0 });
   const announced = new Map();
@@ -73,19 +74,22 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length 
     const st = await pc.getStats();
     let s = null, tp = null;
     st.forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') s = r; if (r.type === 'transport') tp = r; });
-    if (s) samples.push({ t: performance.now(), bytes: s.bytesReceived, frames: s.framesDecoded, freezes: s.freezeCount, freezeS: s.totalFreezesDuration, nack: s.nackCount, pli: s.pliCount, lost: s.packetsLost, dropped: s.framesDropped, jb: s.jitterBufferDelay, jbn: s.jitterBufferEmittedCount, dec: s.totalDecodeTime, impl: s.decoderImplementation, rtt: null });
+    if (s) samples.push({ t: performance.now(), bytes: s.bytesReceived, frames: s.framesDecoded, freezes: s.freezeCount, freezeS: s.totalFreezesDuration, nack: s.nackCount, pli: s.pliCount, lost: s.packetsLost, dropped: s.framesDropped, fecRx: s.fecPacketsReceived, fecDisc: s.fecPacketsDiscarded, rtxRx: s.retransmittedPacketsReceived, pkts: s.packetsReceived, jb: s.jitterBufferDelay, jbn: s.jitterBufferEmittedCount, dec: s.totalDecodeTime, impl: s.decoderImplementation, rtt: null });
   }, 1000);
   await new Promise((r) => setTimeout(r, (secs + warm) * 1000 + 3000));
   clearInterval(poll); clearInterval(renew);
   const a = samples.find((x) => x.t - connectedAt >= warm * 1000) || samples[0];
   const b = samples[samples.length - 1];
   const dt = a && b ? (b.t - a.t) / 1000 : 1;
-  let pair = null;
-  (await pc.getStats()).forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+  let pair = null, proto = null;
+  const fin = await pc.getStats();
+  fin.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = fin.get(r.selectedCandidatePairId); });
+  if (!pair) fin.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+  if (pair) proto = fin.get(pair.remoteCandidateId)?.protocol ?? null;
   const host = await (await fetch('/stats', { method: 'POST' })).json().catch(() => null);
   const hs = host?.streams?.find((x) => x.member === j.member)?.stats;
   window.result = {
-    codec, transport, rtx, encoder: j.encoder,
+    codec, transport, rtx, fec, encoder: j.encoder, selected: proto, fecOffered: /ulpfec/i.test(j.answer.sdp),
     cameraToPicture: { n: lat.length, p50: pct(lat, 0.5), p95: pct(lat, 0.95), max: pct(lat, 1) },
     receiveToDisplay: { p50: pct(recv, 0.5), p95: pct(recv, 0.95) },
     fps: a && b ? +((b.frames - a.frames) / dt).toFixed(1) : null,
@@ -95,10 +99,11 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length 
     newCameraShare: fresh.length ? +(fresh.reduce((x, y) => x + y, 0) / fresh.length).toFixed(3) : null,
     newCameraGapMs: { p50: pct(freshGaps, 0.5), p99: pct(freshGaps, 0.99), max: pct(freshGaps, 1) },
     nack: b?.nack, pli: b?.pli, lost: b?.lost, dropped: b?.dropped,
+    packets: a && b ? b.pkts - a.pkts : null, fecReceived: a && b ? (b.fecRx ?? 0) - (a.fecRx ?? 0) : null, fecDiscarded: a && b ? (b.fecDisc ?? 0) - (a.fecDisc ?? 0) : null, rtxReceived: a && b ? (b.rtxRx ?? 0) - (a.rtxRx ?? 0) : null,
     jitterBufferMs: b?.jbn ? +((b.jb / b.jbn) * 1000).toFixed(1) : null,
     decodeMs: b?.frames ? +((b.dec / b.frames) * 1000).toFixed(2) : null,
     decoder: b?.impl, rttMs: pair?.currentRoundTripTime ? Math.round(pair.currentRoundTripTime * 1000) : null,
-    host: hs ? { kbps: hs.kbps, estimateKbps: hs.estimateKbps, fps: hs.fps, keyframes: hs.keyframes, keyAsks: hs.keyAsks, tcp: hs.tcp, tcpDropped: hs.tcpDropped, kbpsLog: hs.kbpsLog?.slice(-12), encodeMs: hs.encodeMs } : null,
+    host: hs ? { kbps: hs.kbps, sentKbps: hs.sentKbps, fecKbps: hs.fecKbps, fecRate: hs.fecRate, udpBlocked: hs.udpBlocked, estimateKbps: hs.estimateKbps, fps: hs.fps, keyframes: hs.keyframes, keyAsks: hs.keyAsks, tcp: hs.tcp, tcpDropped: hs.tcpDropped, kbpsLog: hs.kbpsLog?.slice(-12), encodeMs: hs.encodeMs } : null,
   };
   pc.close();
 })().catch((e) => { window.result = { error: String(e && e.stack || e) }; });

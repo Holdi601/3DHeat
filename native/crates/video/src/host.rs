@@ -109,6 +109,9 @@ pub struct VideoHost {
     pub(crate) labels: Mutex<(u64, Arc<String>)>,
     /// Streams reached over the session's TCP port, by their answer's ICE user fragment (`tcp.rs`).
     pub(crate) tcp_routes: Mutex<HashMap<String, crate::tcp::TcpRoute>>,
+    /// Members whose video came over TCP though UDP was offered (UDP blocked on the way), and
+    /// whether that UDP was this PC's LAN socket (then most likely this PC's firewall).
+    pub(crate) udp_blocked: Mutex<HashMap<u64, bool>>,
     /// TCP connections per member.
     tcp_conns: Mutex<HashMap<u64, usize>>,
     /// The public UDP port while the session is open to the internet (`udp.rs`).
@@ -164,6 +167,7 @@ impl VideoHost {
             software: AtomicUsize::new(0),
             labels: Mutex::new((0, Arc::new(String::new()))),
             tcp_routes: Mutex::new(HashMap::new()),
+            udp_blocked: Mutex::new(HashMap::new()),
             tcp_conns: Mutex::new(HashMap::new()),
             public_udp: Mutex::new(None),
         }
@@ -347,12 +351,28 @@ impl VideoHost {
         ids.len()
     }
 
+    pub(crate) fn note_udp_blocked(&self, member: u64, lan: bool) {
+        self.udp_blocked.lock().insert(member, lan);
+    }
+
+    pub(crate) fn forget_udp_blocked(&self, member: u64) {
+        self.udp_blocked.lock().remove(&member);
+    }
+
+    /// Members watching now whose video comes over TCP because UDP is blocked: (on the LAN, from the internet).
+    pub fn udp_blocked(&self) -> (usize, usize) {
+        let streams = self.streams.lock();
+        let b = self.udp_blocked.lock();
+        let live = b.iter().filter(|(m, _)| streams.contains_key(m));
+        live.fold((0, 0), |(l, i), (_, lan)| if *lan { (l + 1, i) } else { (l, i + 1) })
+    }
+
     pub fn stats_json(&self) -> serde_json::Value {
         let m = self.streams.lock();
         let streams: Vec<_> = m.iter().map(|(k, s)| serde_json::json!({ "member": k, "stream": s.group, "shared": s.shared, "stats": s.stats.lock().json() })).collect();
         drop(m);
         let host = self.source().and_then(|s| s.host_frames()).map(|(a, b, c)| serde_json::json!({ "p50": a, "p99": b, "max": c }));
-        serde_json::json!({ "max": self.max_streams(), "encoded": self.encoded(), "streams": streams, "hostFrames": host, "saturated": self.source().is_some_and(|s| s.saturated()) })
+        serde_json::json!({ "max": self.max_streams(), "encoded": self.encoded(), "streams": streams, "hostFrames": host, "saturated": self.source().is_some_and(|s| s.saturated()), "udpBlocked": { "lan": self.udp_blocked().0, "internet": self.udp_blocked().1 } })
     }
 }
 

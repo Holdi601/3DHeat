@@ -81,9 +81,9 @@ fn a_member_receives_its_view() {
     let cid = api.add_channel("cam".into());
     let (offer, pending) = api.apply().unwrap();
     let limit = RoleLimit { width: 1280, height: 720, fps: 30, kbps: 3000 };
-    let answer = stream::start(&host, 7, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow: false, path: stream::Path::LAN }).unwrap();
+    let answer = stream::start(&host, 7, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow: false, path: stream::Path::LAN, fec: None }).unwrap();
     eprintln!("{} (hardware {}), {:?} {}x{}", answer.encoder, answer.hardware, answer.codec, answer.width, answer.height);
-    client.sdp_api().accept_answer(pending, answer.answer).unwrap();
+    client.sdp_api().accept_answer(pending, answer.answer.str0m()).unwrap();
     // A second member past a cap of one is refused before anything starts.
     host.set_max_streams(1);
     assert!(host.admit(8, true).is_err());
@@ -161,8 +161,8 @@ impl Member {
         api.add_channel("cam".into());
         let (offer, pending) = api.apply().unwrap();
         let limit = RoleLimit { width: 640, height: 360, fps: 30, kbps: 2000 };
-        let answer = stream::start(host, id, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow, path: stream::Path::LAN }).unwrap();
-        rtc.sdp_api().accept_answer(pending, answer.answer).unwrap();
+        let answer = stream::start(host, id, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![Codec::H264], view: camera(0), follow, path: stream::Path::LAN, fec: None }).unwrap();
+        rtc.sdp_api().accept_answer(pending, answer.answer.str0m()).unwrap();
         Member { rtc, sock, frames: 0 }
     }
 
@@ -250,8 +250,8 @@ fn send_path_latency() {
         let limit = RoleLimit { width: 1280, height: 720, fps: 30, kbps: 4000 };
         let mut v = camera(0);
         (v.width, v.height) = (1280, 720);
-        let answer = stream::start(&host, 1, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![codec], view: v, follow: false, path: stream::Path::LAN }).unwrap();
-        rtc.sdp_api().accept_answer(pending, answer.answer).unwrap();
+        let answer = stream::start(&host, 1, limit, IpAddr::V4(Ipv4Addr::LOCALHOST), Offer { sdp: offer, codecs: vec![codec], view: v, follow: false, path: stream::Path::LAN, fec: None }).unwrap();
+        rtc.sdp_api().accept_answer(pending, answer.answer.str0m()).unwrap();
         let mut drawn_at = std::collections::HashMap::<u32, f64>::new();
         let mut got_at = std::collections::HashMap::<u32, f64>::new();
         let mut buf = vec![0u8; 2000];

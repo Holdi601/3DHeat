@@ -32,6 +32,7 @@ use str0m::rtp::Extension;
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
 
 use crate::encode::{self, Codec, Encoder, EncoderInfo, Settings};
+use crate::fec::{FecControl, FecPts};
 use crate::host::{Frame, Refusal, StreamHandle, VideoHost, LEASE};
 use crate::rate::RateControl;
 use crate::tcp::TcpIn;
@@ -67,6 +68,12 @@ pub struct Stats {
     /// Key frames the members asked for (a picture lost), and the bitrate's changes (kbit/s, ms since start).
     pub key_asks: u64,
     pub kbps_log: Vec<(u32, u32)>,
+    /// FEC (`fec.rs`): the highest rate a member's link has now, and the bytes of FEC sent to all members.
+    pub fec_rate: f32,
+    pub fec_bytes: u64,
+    /// A member reaches it over TCP though UDP was offered and none of its UDP packets came:
+    /// UDP is blocked on the way (this PC's firewall, or the router).
+    pub udp_blocked: bool,
 }
 
 fn pct(v: &[f32], p: f32) -> f32 {
@@ -98,6 +105,7 @@ impl Stats {
             "renderMs": { "p50": pct(&self.render_ms, 0.5), "p99": pct(&self.render_ms, 0.99), "max": pct(&self.render_ms, 1.0) },
             "frameBytes": { "p50": pct(&sizes, 0.5), "p99": pct(&sizes, 0.99), "max": pct(&sizes, 1.0) },
             "tcp": self.tcp, "publicUdp": self.public_udp, "tcpDropped": self.tcp_dropped, "rttMs": self.rtt_ms, "keyAsks": self.key_asks, "kbpsLog": self.kbps_log,
+            "fecRate": self.fec_rate, "fecKbps": (self.fec_bytes as f64 * 8.0 / 1000.0 / secs).round(), "udpBlocked": self.udp_blocked,
         })
     }
 }
@@ -113,6 +121,8 @@ pub struct Offer {
     /// Where it reaches this machine: its LAN (UDP straight to the stream's socket), and/or the
     /// session's TCP port as the member sees it (a member outside the LAN: `tcp.rs`).
     pub path: Path,
+    /// The payload types its browser offered for FEC (`fec::from_offer` on the offer's text).
+    pub fec: Option<FecPts>,
 }
 
 /// How a member's media reaches it.
@@ -139,9 +149,24 @@ enum Out {
     Udp(Arc<UdpSocket>),
 }
 
+/// The answer as the page takes it (`{type, sdp}`): str0m's, with FEC's payload types added.
+#[derive(Serialize, Clone, Debug)]
+pub struct AnswerSdp {
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub sdp: String,
+}
+
+impl AnswerSdp {
+    /// For a str0m peer (tests): str0m's own reading of it.
+    pub fn str0m(&self) -> SdpAnswer {
+        SdpAnswer::from_sdp_string(&self.sdp).expect("an answer str0m wrote")
+    }
+}
+
 #[derive(Serialize)]
 pub struct Answer {
-    pub answer: SdpAnswer,
+    pub answer: AnswerSdp,
     pub codec: Codec,
     pub encoder: String,
     pub hardware: bool,
@@ -257,6 +282,21 @@ pub struct Peer {
     /// The labels' version it was sent last, and when.
     labels_sent: u64,
     labels_at: Instant,
+    /// FEC: the payload types its browser offered, whether the stream has them yet, how much FEC its link gets.
+    fec_pts: Option<FecPts>,
+    fec_set: bool,
+    fec: FecControl,
+    /// FEC bytes sent to it, at its last report, and the share of the media they add (0.2 = 20 % more).
+    fec_bytes: u64,
+    fec_share: f32,
+    media_bytes_at: u64,
+    /// UDP offered (LAN or public port), and whether packets came over UDP / TCP.
+    udp_offered: bool,
+    /// The UDP offered was the LAN socket's (else the public port's).
+    udp_lan: bool,
+    udp_seen: bool,
+    tcp_seen: bool,
+    connected_at: Option<Instant>,
 }
 
 const VIEWPORT_OFF: &str = "the host's native viewport is not running (Settings > Native viewport)";
@@ -304,10 +344,16 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
         rtc.add_local_candidate(Candidate::host(u, "udp").map_err(bad)?);
     }
     let answer = rtc.sdp_api().accept_offer(offer.sdp).map_err(|e| Refusal::new("bad", format!("the offer: {e}")))?;
+    // FEC's payload types into the answer (str0m does not negotiate them for video; it sends them, `fec.rs`).
+    let fec_pts = offer.fec.filter(|_| !matches!(std::env::var("HEAT3D_VIDEO_FEC").as_deref(), Ok("off" | "0")));
+    let answer_sdp = match &fec_pts {
+        Some(f) => crate::fec::add_to_answer(&answer.to_sdp_string(), f),
+        None => answer.to_sdp_string(),
+    };
     let stop = Arc::new(AtomicBool::new(false));
     if let Some(t) = offer.path.tcp.or(offer.path.udp_public) {
         // The member's TCP connections and public UDP packets name this answer's user fragment: they go to this stream.
-        let sdp = answer.to_sdp_string();
+        let sdp = &answer_sdp;
         let ufrag = sdp.lines().find_map(|l| l.trim().strip_prefix("a=ice-ufrag:")).map(str::to_owned).ok_or_else(|| Refusal::new("start", "the answer has no ICE user fragment"))?;
         let route = crate::tcp::TcpRoute { member, to: group.tcp.clone(), wake: group.wake.clone(), wake_to: group.local, local: t, udp_local: offer.path.udp_public, stop: stop.clone() };
         host.tcp_routes.lock().insert(ufrag, route);
@@ -316,7 +362,9 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
     let now = Instant::now();
     // From the internet (TCP) a modest start, raised as the link shows it takes more.
     let first = if offer.path.udp { start_kbps } else { start_kbps.min(1500) };
-    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: Some(first), rate: RateControl::new(first, 300, limit.kbps), tcp_dropped: 0, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now };
+    let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: Some(first), rate: RateControl::new(first, 300, limit.kbps), tcp_dropped: 0, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now,
+        fec_pts, fec_set: false, fec: FecControl::from_env(), fec_bytes: 0, fec_share: 0.0, media_bytes_at: 0,
+        udp_offered: offer.path.udp || offer.path.udp_public.is_some(), udp_lan: offer.path.udp, udp_seen: false, tcp_seen: false, connected_at: None };
     {
         // Under the groups' lock: a stream closing for want of members takes no new one.
         let _g = host.groups.lock();
@@ -327,7 +375,7 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
     let _ = group.wake.send_to(&[0], group.local);
     host.insert(member, StreamHandle { stop, renewed, stats: group.stats.clone(), group: group.id, shared: key.is_some(), over: group.over.clone() });
     let info = group.info.clone();
-    Ok(Answer { answer, codec: info.codec, encoder: info.name, hardware: info.hardware, width: group.width, height: group.height, fps: group.fps, kbps: group.kbps })
+    Ok(Answer { answer: AnswerSdp { kind: "answer", sdp: answer_sdp }, codec: info.codec, encoder: info.name, hardware: info.hardware, width: group.width, height: group.height, fps: group.fps, kbps: group.kbps })
 }
 
 /// A stream's thread: its encoder (made there: Media Foundation's objects stay where they were
@@ -512,6 +560,11 @@ impl Group {
                 }
             }
             let before = self.peers.len();
+            if let Some(h) = self.host.upgrade() {
+                for p in self.peers.iter().filter(|p| p.dead) {
+                    h.forget_udp_blocked(p.member);
+                }
+            }
             self.peers.retain(|p| !p.dead);
             if self.peers.len() != before {
                 // A member gone: its TCP connections close (their writers end with the queue).
@@ -586,6 +639,7 @@ impl Group {
                     let Ok(contents) = buf[..n].try_into() else { continue };
                     let input = Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source: from, destination: self.socket.local_addr()?, contents });
                     if let Some(p) = self.peers.iter_mut().find(|p| p.rtc.accepts(&input)) {
+                        p.udp_seen = true;
                         if p.rtc.handle_input(input).is_err() {
                             p.dead = true;
                         }
@@ -641,6 +695,11 @@ impl Group {
                     let Ok(contents) = data.as_slice().try_into() else { continue };
                     let input = Input::Receive(Instant::now(), Receive { proto, source: remote, destination: local, contents });
                     if let Some(p) = self.peers.iter_mut().find(|p| p.member == member) {
+                        if proto == Protocol::Udp {
+                            p.udp_seen = true;
+                        } else {
+                            p.tcp_seen = true;
+                        }
                         if p.rtc.accepts(&input) && p.rtc.handle_input(input).is_err() {
                             p.dead = true;
                         }
@@ -665,6 +724,7 @@ impl Group {
             Event::IceConnectionStateChange(IceConnectionState::Disconnected) => self.peers[i].dead = true,
             Event::Connected => {
                 self.peers[i].connected = true;
+                self.peers[i].connected_at = Some(Instant::now());
                 self.force_key = true;
             }
             Event::MediaAdded(m) => {
@@ -681,6 +741,7 @@ impl Group {
                         .or(params.first())
                         .map(|(pt, _)| *pt);
                 }
+                self.set_fec(i);
             }
             Event::ChannelOpen(id, label) if label == "cam" => self.peers[i].chan = Some(id),
             Event::ChannelData(d) if Some(d.id) == self.peers[i].chan && d.binary => {
@@ -705,11 +766,43 @@ impl Group {
                 self.stats.lock().key_asks += 1;
             }
             Event::MediaEgressStats(st) => {
+                self.set_fec(i);
+                let media_bytes = self.stats.lock().bytes;
                 let p = &mut self.peers[i];
                 let dropped = std::mem::take(&mut p.tcp_dropped);
                 p.estimate_kbps = Some(p.rate.report(Instant::now(), st.loss, st.rtt, dropped));
-                if let Some(rtt) = st.rtt {
-                    self.stats.lock().rtt_ms = rtt.as_secs_f32() * 1e3;
+                // FEC for its link, and what it added to the media since the last report.
+                let rate = p.fec.report(st.loss, st.rtt);
+                let mut fec_delta = 0;
+                if let Some(m) = p.mid {
+                    let mut api = p.rtc.direct_api();
+                    if let Some(s) = api.stream_tx_by_mid(m, None) {
+                        s.set_fec_rate(rate);
+                        s.set_fec_copies(p.fec.copies());
+                        if let Some(f) = s.fec_stats() {
+                            fec_delta = f.fec_bytes.saturating_sub(p.fec_bytes);
+                            p.fec_bytes = f.fec_bytes;
+                        }
+                    }
+                }
+                let media_delta = media_bytes.saturating_sub(p.media_bytes_at).max(1);
+                p.media_bytes_at = media_bytes;
+                p.fec_share = (fec_delta as f32 / media_delta as f32).min(1.0);
+                // UDP offered, the link up a while over TCP, and not one UDP packet: blocked on the way.
+                let blocked = p.udp_offered && !p.udp_seen && p.tcp_seen && p.connected_at.is_some_and(|t| t.elapsed() > Duration::from_secs(2));
+                let member = p.member;
+                {
+                    let mut s = self.stats.lock();
+                    if let Some(rtt) = st.rtt {
+                        s.rtt_ms = rtt.as_secs_f32() * 1e3;
+                    }
+                    s.fec_bytes += fec_delta;
+                    s.udp_blocked |= blocked;
+                }
+                if blocked {
+                    if let Some(h) = self.host.upgrade() {
+                        h.note_udp_blocked(member, self.peers[i].udp_lan);
+                    }
                 }
                 self.adapt();
             }
@@ -717,10 +810,29 @@ impl Group {
         }
     }
 
+    /// FEC on member `i`'s stream once its media and payload type are known (`fec.rs`).
+    fn set_fec(&mut self, i: usize) {
+        let p = &mut self.peers[i];
+        if p.fec_set {
+            return;
+        }
+        let (Some(f), Some(mid), Some(pt)) = (p.fec_pts, p.mid, p.pt) else { return };
+        let rate = p.fec.rate();
+        let mut api = p.rtc.direct_api();
+        if let Some(s) = api.stream_tx_by_mid(mid, None) {
+            s.set_video_fec(Some(f.video_fec(pt)));
+            s.set_fec_rate(rate);
+            s.set_fec_copies(p.fec.copies());
+            p.fec_set = true;
+        }
+    }
+
     /// The slowest member's link sets the bitrate (`rate.rs`, within the role's limit) and, when
     /// low, the frame rate: one encoder serves them all.
     fn adapt(&mut self) {
-        let Some(estimate_kbps) = self.peers.iter().filter_map(|p| p.estimate_kbps).min() else { return };
+        // What the encoder may use of each member's estimate: the FEC sent to it comes on top.
+        let Some(estimate_kbps) = self.peers.iter().filter_map(|p| p.estimate_kbps.map(|k| (k as f32 / (1.0 + p.fec_share)) as u32)).min() else { return };
+        self.stats.lock().fec_rate = self.peers.iter().map(|p| p.fec.rate()).fold(0.0, f32::max);
         let target = estimate_kbps.clamp(300, self.limit.kbps);
         if (target as f32 - self.kbps as f32).abs() > self.kbps as f32 * 0.1 {
             self.kbps = target;

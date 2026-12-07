@@ -329,6 +329,7 @@ impl Public {
             .route("/stop", post(stop))
             .route("/check", post(check))
             .route("/firewall", post(firewall))
+            .route("/video", get(video_udp))
             .with_state(self.clone())
     }
 
@@ -1271,6 +1272,19 @@ struct FirewallReq {
     /// Remove the rules an earlier run left (Windows asks for permission).
     #[serde(default)]
     remove_left: bool,
+    /// Add the video's UDP rule (this program, any UDP port; Windows asks for permission).
+    #[serde(default)]
+    video_udp: bool,
+}
+
+/// The video's faster way (UDP) as the host's panel shows it: members whose video comes over
+/// TCP because UDP did not get through (on this network, from the internet), and whether our
+/// Windows firewall rule for it is there.
+async fn video_udp(State(_p): State<Arc<Public>>) -> Response {
+    let (lan, internet) = heat3d_video::host().udp_blocked();
+    // The rule is only looked up while someone's video is affected (netsh takes a moment).
+    let rule = if lan + internet > 0 { crate::firewall::video_udp_present().await } else { false };
+    json(serde_json::json!({ "platform": crate::firewall::platform(), "blocked": { "lan": lan, "internet": internet }, "rule": rule }))
 }
 
 /// The host's own firewall, for Direct: our Windows rule added (then the way in tested again), or earlier ones removed.
@@ -1325,6 +1339,13 @@ async fn firewall(State(p): State<Arc<Public>>, body: Bytes) -> Response {
                 crate::direct::forget(&record, |s| matches!(s, crate::direct::Saved::Firewall { port: q, .. } if *q == port));
                 error = Some(e);
             }
+        }
+    }
+    if req.video_udp {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let r = if crate::firewall::video_udp_present().await { Ok(()) } else { crate::firewall::add_video_udp(&exe).await };
+        if let Err(e) = r {
+            error = Some(e);
         }
     }
     let mut v = p.status_json().await;

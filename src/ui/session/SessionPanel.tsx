@@ -22,7 +22,7 @@ import { useStore } from '../../state/store';
 import { usePlanStore } from '../../state/planStore';
 import { rankOf, ROLES, useSessionStore, type SessionMember, type SessionRole } from '../../session/store';
 import { useEngine } from '../EngineContext';
-import { VideoSection } from './VideoSection';
+import { VideoSection, VideoUdpHint } from './VideoSection';
 import { Icon } from '../shell/Icon';
 import { confirmDialog, toast } from '../shell/kit';
 import { openSection } from '../shell/sections';
@@ -1541,6 +1541,7 @@ export function SessionPanel() {
             <WaitingRoom />
             <SyncSection />
             <VideoSection />
+            <VideoUdpHint />
             <LookHere />
             <MarkTools />
             <HostData />

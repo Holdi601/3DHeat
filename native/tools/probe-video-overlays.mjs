@@ -432,6 +432,21 @@ try {
     mkdirSync(screens, { recursive: true });
     await f.screenshot({ path: join(screens, `${tag}-follower-page.png`) });
   }
+  // The link as the host sees it (FEC share and bytes, members whose UDP is blocked) and the
+  // follower's (the way it takes: slowPath = TCP).
+  const hs = await hostMember.evaluate((port) =>
+    fetch(`http://127.0.0.1:${port}/__heat3d/video/stats`, { method: 'POST', headers: { Authorization: `Bearer ${globalThis.__heat3dSession.client.token()}` } })
+      .then((r) => r.json())
+      .catch((e) => ({ error: String(e) })),
+  PORT);
+  result.link = {
+    udpBlocked: hs.udpBlocked ?? hs.error,
+    streams: (hs.streams ?? []).map((s) => ({ shared: s.shared, sentKbps: s.stats?.sentKbps, fecKbps: s.stats?.fecKbps, fecRate: s.stats?.fecRate, estimateKbps: s.stats?.estimateKbps })),
+    follower: await f.evaluate(() => {
+      const s = globalThis.__heat3dVideo.store.getState().stats;
+      return s && { codec: s.codec, fps: s.fps, kbps: s.kbps, slowPath: s.slowPath };
+    }),
+  };
 } catch (e) {
   result.error = String(e?.stack ?? e);
   result.log = log.slice(-1500);

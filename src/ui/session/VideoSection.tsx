@@ -6,9 +6,10 @@
  * own frames too slow for a while - or by hand with the button.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import type { Engine } from '../../render/engine';
+import { directFirewall, videoUdpStatus } from '../../session/public';
 import { useSessionStore } from '../../session/store';
 import { deviceNeedsVideo, setVideoAutoPref, useVideoStore, video, type AutoWhy } from '../../session/video';
 import { useEngine } from '../EngineContext';
@@ -105,6 +106,71 @@ export function VideoSection() {
           {t('session.video.stats', { w: s.width, h: s.height, fps: s.fps, kbps: s.kbps, lat: Math.round(s.latencyP50) })}
         </p>
       )}
+      {s?.slowPath && st.state === 'on' && (
+        <p className="session-hint" role="note" data-testid="video-slow-path">
+          {t('session.video.slowPath')}
+        </p>
+      )}
     </section>
+  );
+}
+
+interface VideoUdp {
+  platform: string;
+  blocked: { lan: number; internet: number };
+  rule: boolean;
+}
+
+/**
+ * The host's side of the video's faster way (UDP): when members' video comes over TCP because UDP
+ * is blocked, says so in plain words and, on Windows, offers the one-click fix (a firewall rule for
+ * 3DHeat only; Windows asks for permission). Nothing shows while every member's video takes UDP.
+ */
+export function VideoUdpHint() {
+  const role = useSessionStore((s) => s.role);
+  const joined = useSessionStore((s) => s.state === 'joined');
+  const [v, setV] = useState<VideoUdp | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (role !== 'host' || !joined) return;
+    let gone = false;
+    const ask = () =>
+      void videoUdpStatus().then((s) => {
+        if (!gone) setV(s);
+      });
+    ask();
+    const timer = window.setInterval(ask, 10_000);
+    return () => {
+      gone = true;
+      window.clearInterval(timer);
+    };
+  }, [role, joined]);
+  if (role !== 'host' || !v || v.blocked.lan + v.blocked.internet === 0) return null;
+  const fix = async () => {
+    setBusy(true);
+    setError('');
+    const s = await directFirewall({ videoUdp: true });
+    setBusy(false);
+    if (s?.firewallError) setError(s.firewallError);
+    else if (s) setDone(true);
+  };
+  const windows = v.platform === 'windows';
+  return (
+    <div className="session-warn" role="note" data-testid="video-udp-blocked">
+      {v.blocked.lan > 0 && <p>{t('session.video.udp.lan')}</p>}
+      {v.blocked.internet > 0 && <p>{t('session.video.udp.internet')}</p>}
+      {windows && v.blocked.lan > 0 && !v.rule && !done && (
+        <p>
+          <button type="button" className="small" disabled={busy} onClick={() => void fix()} data-testid="video-udp-fix">
+            {t('session.video.udp.fix')}
+          </button>{' '}
+          {t('session.video.udp.fixHint')}
+        </p>
+      )}
+      {(done || v.rule) && <p>{t('session.video.udp.added')}</p>}
+      {error && <p className="session-error">{t('session.video.udp.failed', { error })}</p>}
+    </div>
   );
 }

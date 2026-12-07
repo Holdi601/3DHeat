@@ -167,8 +167,18 @@ export async function recheckPublic(): Promise<PublicStatus | null> {
   }
 }
 
-/** Direct: our Windows firewall rule for the port added, or the ones an earlier run left removed (Windows asks first). */
-export async function directFirewall(what: { add?: boolean; removeLeft?: boolean }): Promise<PublicStatus | null> {
+/** The video's faster way (UDP): members whose video comes over TCP because UDP is blocked, and our firewall rule for it. */
+export async function videoUdpStatus(): Promise<{ platform: string; blocked: { lan: number; internet: number }; rule: boolean } | null> {
+  try {
+    const res = await fetch(`${base()}${ROUTE}/video`, { headers: { Authorization: `Bearer ${session.hostToken()}` } });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Direct: our Windows firewall rule for the port added, or the ones an earlier run left removed; or the video's UDP rule (Windows asks first). */
+export async function directFirewall(what: { add?: boolean; removeLeft?: boolean; videoUdp?: boolean }): Promise<PublicStatus | null> {
   usePublic.setState({ busy: true });
   try {
     return await call('/firewall', what);

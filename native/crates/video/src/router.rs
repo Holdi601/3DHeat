@@ -141,6 +141,8 @@ async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axu
         return refuse_as(StatusCode::FORBIDDEN, "lan", "video needs the local network or a direct connection to the host's port (not through a tunnel or proxy)");
     };
     let Ok(b) = serde_json::from_slice::<OfferBody>(&body) else { return refuse(StatusCode::BAD_REQUEST, "not an offer") };
+    // FEC's payload types from the offer's own text (str0m's reading drops them for video).
+    let fec = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["offer"]["sdp"].as_str().and_then(crate::fec::from_offer));
     let Ok(view) = <[f32; 16]>::try_from(b.camera.view.as_slice()) else { return refuse(StatusCode::BAD_REQUEST, "the camera's view") };
     let c = ViewParams { view, fov: b.camera.fov, ortho: b.camera.ortho, ortho_height: b.camera.ortho_height, width: b.camera.width, height: b.camera.height, seq: 0, sent_ms: 0.0, follow_host: false };
     // The same checks as every camera message (finite, in range, within the role's size).
@@ -157,7 +159,7 @@ async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axu
     }
     let h = host.clone();
     let follow = b.follow;
-    let r = tokio::task::spawn_blocking(move || stream::start(&h, w.member, w.limit, w.peer, Offer { sdp: b.offer, codecs: list, view, follow, path })).await;
+    let r = tokio::task::spawn_blocking(move || stream::start(&h, w.member, w.limit, w.peer, Offer { sdp: b.offer, codecs: list, view, follow, path, fec })).await;
     match r {
         Ok(Ok(a)) => Json(a).into_response(),
         Ok(Err(e)) => refuse_as(if e.code == "bad" { StatusCode::BAD_REQUEST } else { StatusCode::SERVICE_UNAVAILABLE }, e.code, &e.why),
@@ -165,20 +167,25 @@ async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axu
     }
 }
 
-/// How the pictures reach the member: on the LAN, UDP straight to the stream's socket; from the
+/// How the pictures reach the member: on the LAN, UDP straight to the stream's socket (and the
+/// session's TCP port as the fallback the browser takes by itself when UDP is blocked); from the
 /// internet straight to this server's port (DynDNS / forwarded port), over that same TCP port
 /// (`tcp.rs`); through a tunnel or proxy (Cloudflare, an own reverse proxy) only HTTP gets
 /// through: none. With the public UDP port open (`udp.rs`) the answer names it too, at the same
 /// address and port number, and the browser takes it where the router forwards it.
 async fn media_path(w: &Who, host: &VideoHost) -> Option<stream::Path> {
+    let (reached, peer) = (w.reached.clone(), w.peer);
+    let reached_tcp = async move { tokio::task::spawn_blocking(move || reached_addr(&reached?, peer)).await.ok().flatten() };
     if w.lan {
-        return Some(stream::Path::LAN);
+        // UDP first; the session's own TCP port (which the member reached already) where UDP does
+        // not get through, as when this PC's firewall lets the session in but not the video's UDP.
+        let tcp = if w.direct { reached_tcp.await } else { None };
+        return Some(stream::Path { tcp, ..stream::Path::LAN });
     }
-    let (reached, peer) = (w.reached.clone()?, w.peer);
     if !w.direct {
         return None;
     }
-    let tcp = tokio::task::spawn_blocking(move || reached_addr(&reached, peer)).await.ok().flatten()?;
+    let tcp = reached_tcp.await?;
     Some(stream::Path { udp: false, tcp: Some(tcp), udp_public: host.public_udp_port().map(|_| tcp) })
 }
 

@@ -4,7 +4,7 @@
 //! Driven by `native/tools/probe-video-link.mjs`.
 //!
 //!   cargo run -p heat3d-video --release --example video_bench -- --port 7990
-//!        [--delay-ms 50] [--loss 0.02] [--limit 1280,720,30,4000]
+//!        [--delay-ms 50] [--jitter-ms 20] [--loss 0.02] [--block-udp] [--limit 1280,720,30,4000]
 //!
 //! - `GET /`: a page that offers to receive (`?codec=h264|av1&transport=udp|tcp&seconds=20`),
 //!   moves its camera every frame and measures; its result lands in `window.result`;
@@ -15,7 +15,12 @@
 //! does (`heat3d_video::tcp`). `--delay-ms`/`--loss` put a relay in front of the stream in both
 //! directions: UDP packets each held that long and dropped at that rate; TCP chunks held that
 //! long, and at that rate one held a retransmission longer (2 x delay + 200 ms) with all after
-//! it (TCP's head-of-line wait).
+//! it (TCP's head-of-line wait). `--jitter-ms` adds 0 to that much more to each packet, never
+//! passing the one ahead (a queue on the way; Chrome reports reordered packets as lost). `--block-udp` drops every UDP
+//! packet (a firewall that blocks UDP): with `transport=both` the browser must fall back to TCP.
+//! `--drop-first` drops the second packet of every frame on the way to the browser (FEC's check),
+//! `--drop-fec` the packet after each frame's last (marked) one: its first FEC packet.
+//! FEC follows `HEAT3D_VIDEO_FEC` (off, a rate 0-1, or by the link) and the page's `fec=0|1`.
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -116,7 +121,13 @@ impl FrameSource for Busy {
 #[derive(Clone, Copy)]
 struct Impair {
     delay: Duration,
+    jitter: Duration,
     loss: f64,
+    /// Drop the second RTP packet of every new frame on its way to the browser (`--drop-first`):
+    /// a loss FEC can always repair, so a working FEC shows as pictures not waiting a round trip.
+    drop_first: bool,
+    /// Drop the first packet after each frame's last media packet (its first FEC packet, `--drop-fec`).
+    drop_fec: bool,
 }
 
 fn rand01(seed: &mut u64) -> f64 {
@@ -155,14 +166,51 @@ fn udp_relay(to: SocketAddr, im: Impair) -> u16 {
         std::thread::spawn(move || {
             let mut seed = if up { 0x1234_5678_9abc } else { 0xfeed_beef_cafe };
             let mut buf = vec![0u8; 2000];
+            let mut newest_ts: Option<u32> = None;
+            let mut in_frame = 0u32;
+            let mut marked = false;
+            let mut last = Instant::now();
             while let Ok((n, from)) = sock.recv_from(&mut buf) {
                 if up {
                     *br.lock() = Some(from);
                 }
+                // SRTP (version 2, not RTCP's 192-223 second byte): the frame's time is clear text;
+                // resends carry an older one and are never dropped.
+                if (im.drop_first || im.drop_fec) && !up && n >= 12 && buf[0] >> 6 == 2 && !(192..=223).contains(&buf[1]) {
+                    let ts = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]);
+                    if newest_ts.is_none_or(|t| ts > t) {
+                        newest_ts = Some(ts);
+                        in_frame = 0;
+                        marked = false;
+                    }
+                    if im.drop_fec && Some(ts) == newest_ts {
+                        if marked {
+                            marked = false;
+                            in_frame = u32::MAX;
+                            continue;
+                        }
+                        marked = in_frame != u32::MAX && buf[1] & 0x80 != 0;
+                    }
+                    if im.drop_first && Some(ts) == newest_ts {
+                        in_frame += 1;
+                        // The second (the first may carry a key frame's parameter sets, which the
+                        // browser needs before the rest; a key frame without them is asked again).
+                        if in_frame == 2 {
+                            continue;
+                        }
+                    }
+                }
                 if rand01(&mut seed) < im.loss {
                     continue;
                 }
-                q.lock().push_back((Instant::now() + im.delay, up, buf[..n].to_vec()));
+                // Jitter as a queue on the way that grows and shrinks: the delay varies, the order
+                // stays (packets passing each other at random make Chrome report 15-40 % loss).
+                let mut at = Instant::now() + im.delay + im.jitter.mul_f64(rand01(&mut seed));
+                at = at.max(last);
+                last = at;
+                let mut q = q.lock();
+                let i = q.iter().rposition(|x| x.0 <= at).map_or(0, |i| i + 1);
+                q.insert(i, (at, up, buf[..n].to_vec()));
             }
         });
     }
@@ -206,7 +254,7 @@ fn tcp_relay(to: SocketAddr, im: Impair) -> u16 {
                         if n == 0 {
                             break;
                         }
-                        let mut at = Instant::now() + im.delay;
+                        let mut at = Instant::now() + im.delay + im.jitter.mul_f64(rand01(&mut seed));
                         if rand01(&mut seed) < im.loss {
                             at += im.delay * 2 + Duration::from_millis(200);
                         }
@@ -226,6 +274,7 @@ fn tcp_relay(to: SocketAddr, im: Impair) -> u16 {
 struct App {
     host: Arc<VideoHost>,
     im: Impair,
+    block_udp: bool,
     limit: RoleLimit,
     port: u16,
     next: AtomicU64,
@@ -237,9 +286,12 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
         return (axum::http::StatusCode::BAD_REQUEST, "offer").into_response();
     };
     let codec = Codec::parse(v["codec"].as_str().unwrap_or("h264")).unwrap_or(Codec::H264);
+    let fec = v["offer"]["sdp"].as_str().and_then(heat3d_video::fec::from_offer);
     // tcp: over the port's TCP only; pubudp: the public UDP port too (the browser picks).
     let pubudp = v["transport"] == "pubudp";
-    let tcp = v["transport"] == "tcp" || pubudp;
+    // both: the LAN's UDP and the port's TCP (as a LAN member gets them; UDP first).
+    let both = v["transport"] == "both";
+    let tcp = v["transport"] == "tcp" || pubudp || both;
     let mut view = [0f32; 16];
     (view[0], view[5], view[10], view[15]) = (1.0, 1.0, 1.0, 1.0);
     let (w, h) = (v["width"].as_u64().unwrap_or(1280) as u32, v["height"].as_u64().unwrap_or(720) as u32);
@@ -254,7 +306,8 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
         sent_ms: 0.0,
         follow_host: false,
     };
-    let lossy = app.im.delay > Duration::ZERO || app.im.loss > 0.0;
+    let lossy = app.im.delay > Duration::ZERO || app.im.jitter > Duration::ZERO || app.im.loss > 0.0 || app.im.drop_first || app.im.drop_fec;
+    let udp_im = if app.block_udp { Impair { loss: 1.0, ..app.im } } else { app.im };
     // TCP: the relay's port stands for the forwarded port (it passes on to this server's).
     let tcp_at = tcp.then(|| {
         SocketAddr::new(
@@ -264,11 +317,12 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
     });
     let udp_public = pubudp.then(|| {
         let p = app.host.public_udp_port().unwrap_or(0);
-        SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), if lossy { udp_relay(SocketAddr::from(([127, 0, 0, 1], p)), app.im) } else { p })
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), if lossy || app.block_udp { udp_relay(SocketAddr::from(([127, 0, 0, 1], p)), udp_im) } else { p })
     });
-    let path = Path { udp: !tcp, tcp: tcp_at, udp_public };
+    let path = Path { udp: !tcp || both, tcp: tcp_at, udp_public };
     let member = app.next.fetch_add(1, Ordering::SeqCst);
-    let (host, limit, im) = (app.host.clone(), app.limit, app.im);
+    let (host, limit, im) = (app.host.clone(), app.limit, udp_im);
+    let relay_udp = (!tcp || both) && (lossy || app.block_udp);
     let r = tokio::task::spawn_blocking(move || {
         stream::start(
             &host,
@@ -281,6 +335,7 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
                 view: cam,
                 follow: false,
                 path,
+                fec,
             },
         )
     })
@@ -290,7 +345,7 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
         Ok(a) => {
             let mut j = serde_json::to_value(&a).unwrap();
             j["member"] = member.into();
-            if !tcp && lossy {
+            if relay_udp {
                 // The candidate through the relay.
                 let sdp = j["answer"]["sdp"].as_str().unwrap_or("").to_owned();
                 let mut out = String::new();
@@ -371,7 +426,10 @@ fn main() {
     let port: u16 = arg("port").and_then(|p| p.parse().ok()).unwrap_or(7990);
     let im = Impair {
         delay: Duration::from_millis(arg("delay-ms").and_then(|p| p.parse().ok()).unwrap_or(0)),
+        jitter: Duration::from_millis(arg("jitter-ms").and_then(|p| p.parse().ok()).unwrap_or(0)),
         loss: arg("loss").and_then(|p| p.parse().ok()).unwrap_or(0.0),
+        drop_first: std::env::args().any(|a| a == "--drop-first"),
+        drop_fec: std::env::args().any(|a| a == "--drop-fec"),
     };
     let limit = arg("limit").and_then(|l| RoleLimit::parse(&l)).unwrap_or(RoleLimit {
         width: 1280,
@@ -392,6 +450,7 @@ fn main() {
     let app = Arc::new(App {
         host: host.clone(),
         im,
+        block_udp: std::env::args().any(|a| a == "--block-udp"),
         limit,
         port,
         next: AtomicU64::new(1),

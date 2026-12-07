@@ -24,6 +24,7 @@
 #![deny(unsafe_code)]
 
 pub mod encode;
+pub mod fec;
 pub mod host;
 pub mod rate;
 pub mod router;

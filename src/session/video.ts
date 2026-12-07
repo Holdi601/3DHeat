@@ -67,6 +67,8 @@ export interface VideoStats {
   /** The host's encode and draw time per frame (median, ms). */
   encodeMs: number;
   renderMs: number;
+  /** The video comes over TCP though the host offered UDP: UDP is blocked on the way (slower when packets are lost). */
+  slowPath?: boolean;
 }
 
 interface VideoStore {
@@ -210,6 +212,8 @@ class VideoClient {
   private encodes: number[] = [];
   private renders: number[] = [];
   private bytesAt: { t: number; b: number; f: number } | null = null;
+  /** The host's answer named a UDP candidate (the LAN socket or the public port). */
+  private udpOffered = false;
 
   /** What the host offers this member (the role's limit, the codecs it encodes). */
   async info(): Promise<{ available: boolean; lan: boolean; viewport: boolean } | null> {
@@ -273,7 +277,10 @@ class VideoClient {
       // Retransmissions kept: a lost packet is sent again instead of the picture freezing until
       // the next key frame (left out of the list, the browser would not offer them).
       const resend = caps.filter((c) => c.mimeType.toLowerCase() === 'video/rtx');
-      if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences([...prefer, ...resend]);
+      // Forward error correction (ULPFEC in RED; the host adds it while the link loses packets):
+      // a lost packet rebuilt at once instead of waiting a round trip for its resend.
+      const fec = caps.filter((c) => ['video/red', 'video/ulpfec'].includes(c.mimeType.toLowerCase()));
+      if (prefer.length && tr.setCodecPreferences) tr.setCodecPreferences([...prefer, ...resend, ...fec]);
       const names = [...new Set(prefer.map((c) => c.mimeType.slice(6).toLowerCase()))];
       const dc = pc.createDataChannel('cam', { ordered: false, maxRetransmits: 0 });
       dc.binaryType = 'arraybuffer';
@@ -330,6 +337,7 @@ class VideoClient {
         return;
       }
       await pc.setRemoteDescription(j.answer);
+      this.udpOffered = /^a=candidate:\S+ \d+ udp /im.test(String(j.answer?.sdp ?? ''));
       useVideoStore.getState().patch({ stats: { codec: j.codec, encoder: j.encoder, hardware: !!j.hardware, width: j.width, height: j.height, fps: 0, kbps: 0, targetKbps: j.kbps, latencyP50: 0, latencyP95: 0, encodeMs: 0, renderMs: 0 } });
       this.renew = window.setInterval(() => {
         void post('renew').then((r) => {
@@ -546,14 +554,20 @@ class VideoClient {
     let frames = 0;
     let width = prev.width;
     let height = prev.height;
-    rep.forEach((r: { type: string; kind?: string; bytesReceived?: number; framesDecoded?: number; frameWidth?: number; frameHeight?: number }) => {
+    let pairId = '';
+    rep.forEach((r: { type: string; kind?: string; bytesReceived?: number; framesDecoded?: number; frameWidth?: number; frameHeight?: number; selectedCandidatePairId?: string }) => {
       if (r.type === 'inbound-rtp' && r.kind === 'video') {
         bytes = r.bytesReceived ?? 0;
         frames = r.framesDecoded ?? 0;
         width = r.frameWidth ?? width;
         height = r.frameHeight ?? height;
       }
+      if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
     });
+    // The way the browser took: TCP while the host offered UDP too means UDP did not get through.
+    const pair = pairId ? (rep.get(pairId) as { remoteCandidateId?: string } | undefined) : undefined;
+    const remote = pair?.remoteCandidateId ? (rep.get(pair.remoteCandidateId) as { protocol?: string } | undefined) : undefined;
+    const slowPath = this.udpOffered && remote?.protocol === 'tcp';
     const now = performance.now();
     let fps = prev.fps;
     let kbps = prev.kbps;
@@ -578,6 +592,7 @@ class VideoClient {
         latencyP95: pct(this.latencies, 0.95),
         encodeMs: pct(this.encodes, 0.5),
         renderMs: pct(this.renders, 0.5),
+        slowPath,
       },
     });
   }

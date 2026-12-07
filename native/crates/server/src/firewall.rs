@@ -2,6 +2,11 @@
 //! lets the server's port in, for this program only, added and removed with
 //! the host's OK (Windows asks for an administrator's permission each time);
 //! on Linux the command to run, when a firewall tool is there.
+//!
+//! And the video's faster way (UDP, `heat3d_video`): members' video comes over
+//! UDP when it gets through, else over the session's TCP port. Its UDP ports
+//! change with each stream, so that rule is for this program only, any UDP port
+//! (as Windows' own "Allow" prompt makes it), added with the host's OK.
 
 use std::path::Path;
 
@@ -9,6 +14,9 @@ use std::path::Path;
 pub fn rule_name(port: u16) -> String {
     format!("3DHeat session TCP {port}")
 }
+
+/// The video's UDP rule (this program, inbound UDP, any port).
+pub const VIDEO_UDP_RULE: &str = "3DHeat video UDP";
 
 /// What this platform does: "windows" (a rule can be added here), "linux" (a command to run), "other".
 pub fn platform() -> &'static str {
@@ -71,6 +79,35 @@ pub async fn add(port: u16, program: &Path) -> Result<(), String> {
     elevated(&args).await
 }
 
+/// Whether the video's UDP rule is there (Windows).
+pub async fn video_udp_present() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let out = tokio::process::Command::new("netsh")
+        .args(["advfirewall", "firewall", "show", "rule"])
+        .arg(format!("name={VIDEO_UDP_RULE}"))
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .await;
+    matches!(out, Ok(o) if o.status.success())
+}
+
+/// Windows: adds the video's UDP rule (inbound UDP, this program only). Windows shows its
+/// permission prompt; declining it is an error.
+pub async fn add_video_udp(program: &Path) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("only on Windows".into());
+    }
+    let exe = program.to_string_lossy().replace('"', "");
+    elevated(&video_udp_args(&exe)).await
+}
+
+fn video_udp_args(exe: &str) -> String {
+    format!("advfirewall firewall add rule name=\"{VIDEO_UDP_RULE}\" dir=in action=allow protocol=UDP program=\"{exe}\" enable=yes")
+}
+
 /// Windows: removes our rule for `port` (Windows asks again).
 pub async fn remove(port: u16) -> Result<(), String> {
     if !cfg!(windows) {
@@ -110,5 +147,13 @@ mod tests {
     fn one_rule_per_port() {
         assert_eq!(super::rule_name(7878), "3DHeat session TCP 7878");
         assert_ne!(super::rule_name(7878), super::rule_name(7879));
+    }
+
+    #[test]
+    fn the_video_rule_is_udp_for_this_program_only() {
+        let a = super::video_udp_args(r"C:\Program Files\3DHeat\3dheat.exe");
+        assert!(a.contains("protocol=UDP") && a.contains("dir=in") && a.contains("action=allow"), "{a}");
+        assert!(a.contains(r#"program="C:\Program Files\3DHeat\3dheat.exe""#), "{a}");
+        assert!(!a.contains("localport"), "any UDP port: the streams' ports change");
     }
 }

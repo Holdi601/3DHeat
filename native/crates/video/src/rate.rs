@@ -82,7 +82,9 @@ impl RateControl {
             1.08
         } else if loss >= 0.02 && rtt_ms >= LOSSY_FAR_MS && self.kbps > LOSSY_FAR_KBPS {
             // Losses on a long route: each one waits a round trip for its resend and holds the
-            // pictures behind it; fewer packets a picture, fewer pictures hit.
+            // pictures behind it; fewer packets a picture, fewer pictures hit. With FEC too: kept
+            // at 3 Mbit/s, a key frame's 100+ packets lost twice over at 5 % stalled the picture
+            // 3 s (and it was asked again), where 1 Mbit/s did not.
             0.92
         } else {
             1.0

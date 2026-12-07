@@ -2,7 +2,7 @@
 resolver = "2"
 members = ["crates/proto", "crates/core", "crates/library", "crates/sandbox", "crates/session", "crates/server", "crates/extractors", "crates/plugins", "crates/viewport", "crates/video", "crates/app-tauri"]
 # Built with nightly by cargo-fuzz, apart from the rest.
-exclude = ["crates/session/fuzz"]
+exclude = ["crates/session/fuzz", "vendor/str0m"]
 
 [workspace.package]
 version = "0.2.0"
@@ -32,3 +32,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 [profile.release]
 codegen-units = 4
 lto = "thin"
+
+# str0m with ULPFEC/RED for video (what changed: the head of vendor/str0m/Cargo.toml).
+[patch.crates-io]
+str0m = { path = "vendor/str0m" }
