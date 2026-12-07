@@ -23,7 +23,7 @@ import { NO_MATERIAL } from './modelpack';
 import { packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
 import { TINT_CUT, TINT_WASH } from './tint';
 import { ring } from './parts';
-import { lodFromPx } from './detail';
+import { FAR_TRIS_PER_PX2, lodFromPx } from './detail';
 
 /** One part of a mesh figure: the hull (no joint), a turret (`yaw`) or a gun (`pitch` on the turret `parent`). */
 export interface MeshPart {
@@ -481,7 +481,7 @@ export function buildMeshFigure(m: MeshFigureData, built?: () => Template): Temp
       return fine;
     };
     // Its second build drawn only where its triangles pay, its finest likewise (`detail.ts` `lodFromPx`).
-    t.farFromPx = lodFromPx(lodTriangles(m, 1));
+    t.farFromPx = lodFromPx(lodTriangles(m, 1), FAR_TRIS_PER_PX2);
     t.fineFromPx = lodFromPx(lodTriangles(m, 0));
     return t;
   }
@@ -503,6 +503,6 @@ export function buildMeshFigure(m: MeshFigureData, built?: () => Template): Temp
   t.coarse = () => (c ??= lod(1));
   t.far = () => (f ??= lod(2));
   // A heavy coarse build hands over to a lighter far one earlier (`detail.ts` `lodFromPx`).
-  if (m.lods.length >= 3 && lodTriangles(m, 2) < lodTriangles(m, 1)) t.farFromPx = lodFromPx(lodTriangles(m, 1));
+  if (m.lods.length >= 3 && lodTriangles(m, 2) < lodTriangles(m, 1)) t.farFromPx = lodFromPx(lodTriangles(m, 1), FAR_TRIS_PER_PX2);
   return t;
 }

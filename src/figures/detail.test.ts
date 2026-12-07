@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
+import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
 import { figureFromModelGlb } from './modelpack';
+import { TINY_TRIANGLES, tinyBuild, tinyReady } from './tiny';
 
 /** A flat grid of `n` x `n` corners, 2 (n - 1)^2 triangles, `size` metres across. */
 function grid(n: number, size: number): { p: Float32Array; i: Uint16Array } {
@@ -126,7 +127,7 @@ describe('figure detail by size on screen', () => {
     // A unit seen for the first time: the plain rule.
     expect(detailLevelHeld(39, undefined)).toBe(1);
     // Hovering around 40 px with a few percent of wobble: one change, not one per frame.
-    let lv: 0 | 1 | 2 | undefined;
+    let lv: DetailLevel | undefined;
     let changes = 0;
     for (let f = 0; f < 600; f++) {
       const px = 40 + 2.5 * Math.sin(f * 0.7);
@@ -208,5 +209,48 @@ describe('figure detail by size on screen', () => {
     expect(s.triangles).toBe(2 * 59 * 59);
     expect(s.fine).toBeUndefined();
     expect(s.coarse!().triangles).toBe(2 * 29 * 29);
+  });
+
+  it('draws a game model tiny where its far build is too many triangles for its size, the far one between', async () => {
+    // A far build of 3,200 triangles: tiny below 40 px at the default, far up to 40, never tiny straight to coarse.
+    expect(tinyFromPx(3_200)).toBe(40);
+    expect(tinyBelowPx(FULL_FROM_PX, 40)).toBe(40);
+    expect(tinyBelowPx(FULL_FROM_PX, 0)).toBe(0);
+    expect(detailLevel(36, FULL_FROM_PX, 0, 40)).toBe(3);
+    expect(detailLevel(39.9, FULL_FROM_PX, 0, 40)).toBe(3);
+    expect(detailLevel(40, FULL_FROM_PX, 0, 40)).toBe(0);
+    // A lighter far build: tiny below 20 px, far up to 20 * FAR_OVER_TINY, coarse after.
+    expect(detailLevel(19, FULL_FROM_PX, 0, 20)).toBe(3);
+    expect(detailLevel(20, FULL_FROM_PX, 0, 20)).toBe(2);
+    expect(detailLevel(20 * FAR_OVER_TINY - 0.1, FULL_FROM_PX, 0, 20)).toBe(2);
+    expect(detailLevel(20 * FAR_OVER_TINY, FULL_FROM_PX, 0, 20)).toBe(1);
+    // Raised with the governor's threshold, never past it.
+    expect(detailLevel(59, 80, 0, 20)).toBe(2);
+    expect(detailLevel(60, 80, 0, 20)).toBe(1);
+    expect(detailLevel(39, 80, 0, 20)).toBe(3);
+    expect(tinyBelowPx(80, 255)).toBe(80);
+    // Held: one at the edge does not flick between tiny and far.
+    let lv: DetailLevel | undefined;
+    let changes = 0;
+    for (let f = 0; f < 600; f++) {
+      const now = detailLevelHeld(20 + 1.2 * Math.sin(f * 0.7), lv, FULL_FROM_PX, 0, 20);
+      if (lv !== undefined && now !== lv) changes++;
+      lv = now;
+    }
+    expect(changes).toBeLessThanOrEqual(1);
+    // buildAt: the tiny build where there is one, else the far one.
+    const far = tpl(3_000);
+    const tiny = tpl(500);
+    const t = { ...tpl(60_000), far: () => far };
+    expect(buildAt(t, 3)).toBe(far);
+    expect(buildAt({ ...t, tiny: () => tiny }, 3)).toBe(tiny);
+    // A pack model's far build cut to a tiny one.
+    await tinyReady;
+    const m = figureFromModelGlb(glbOf([grid(60, 8), grid(50, 8), grid(41, 8)])) as MeshFigureData;
+    const f = buildMeshFigure(m).far!();
+    expect(f.triangles).toBe(2 * 40 * 40);
+    const small = tinyBuild(f)!;
+    expect(small.triangles).toBeLessThanOrEqual(TINY_TRIANGLES * 1.5);
+    expect(small.min).toEqual(f.min);
   });
 });

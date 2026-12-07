@@ -246,6 +246,10 @@ export interface Template {
   coarse?: () => Template;
   /** Coarser still, for crowds of figures far off (`withCoarse`); same bounds. */
   far?: () => Template;
+  /** A pack model's tiny build (`tiny.ts`), made in the pack worker from its far build; same bounds and joints. */
+  tiny?: () => Template;
+  /** Below this on-screen length (px, at the default threshold) the tiny build is drawn (`figures/detail.ts` `tinyFromPx`). */
+  tinyFromPx?: number;
   /**
    * A full-detail model's finest build, made only when asked for (`buildMeshFigure`): the template itself is then
    * the model's second level, and this is drawn where the figure is big on screen (`figures/detail.ts`). Null while

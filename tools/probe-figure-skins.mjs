@@ -8,6 +8,10 @@
  *
  *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8] [--pack=DIR] [--profile[=DISTANCE]]
  *   --pack: a model pack folder (model-pack.json + .glb, e.g. extracted samples) used instead of the synthetic one
+ *   --tiny=off: game models without their tiny builds (src/figures/tiny.ts), as before them
+ *   --pair-only: no timed views, only the pair below
+ *   --tiny-pair: at the end, playback paused, a picture of the overview and the default distance with the tiny builds
+ *     and one without, and how many pixels differ (the change between them must not show)
  *
  * Nothing here is game data: the models and their images are made here.
  */
@@ -277,6 +281,8 @@ try {
   await page.waitForFunction(async () => { const s = (await import('/src/figures/packModels.ts')).packModelsState(); return s.asked > 0 && s.here === s.asked; }, null, { timeout: 60_000, polling: 500 }).catch(() => console.log('models still loading after a minute'));
   await page.waitForTimeout(2000);
   console.log(`models in place after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const tinyOn = (on) => page.evaluate(async (on) => ((await import('/src/figures/detail.ts')).tinyBuilds.on = on), on);
+  await tinyOn(opt('tiny', 'on') !== 'off');
   // Where the look goes: the server's figure of the first unit, then the meshes the frame draws.
   const diagnosis = await page.evaluate(
     async ([game, id]) => {
@@ -414,7 +420,7 @@ try {
       return `${(all / 1e6).toFixed(1)} M vertices drawn, ${(skinned / 1e6).toFixed(1)} M textured [${each.join(' ')}]`;
     });
   const results = [];
-  for (const [label, follow, distance, bytes] of [
+  for (const [label, follow, distance, bytes] of argv.includes('--pair-only') ? [] : [
     // None first: an atlas once made stays until it goes for room.
     ['close, no atlases', FOLLOW, 14, 0],
     ['close, atlases on', FOLLOW, 14, 256 * 1024 * 1024],
@@ -432,6 +438,55 @@ try {
     await page.screenshot({ path: shot });
     results.push({ label, ...r, skins: s, drawn: d });
     console.log(`${label}: ${fmt(r)}; ${d}; atlases ready ${s.ready}, coming ${s.coming}, waiting ${s.waiting}, ${s.mb} MB of ${s.budgetMb} MB, failed ${s.failed}`);
+  }
+  if (argv.includes('--tiny-pair')) {
+    // The same paused frame with and without the tiny builds: pixels that differ by more than 24 of 255 in a channel.
+    await page.evaluate(() => globalThis.__3dheat.useStore.getState().patchTimeline({ playing: false }));
+    const diff = (a, b) =>
+      page.evaluate(
+        async ([a, b]) => {
+          const img = async (s) => {
+            const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
+            const c = new OffscreenCanvas(bm.width, bm.height);
+            const g = c.getContext('2d');
+            g.drawImage(bm, 0, 0);
+            return g.getImageData(0, 0, bm.width, bm.height).data;
+          };
+          const [x, y] = [await img(a), await img(b)];
+          let n = 0;
+          let sum = 0;
+          for (let i = 0; i < x.length; i += 4) {
+            const d = Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2]));
+            sum += d;
+            if (d > 24) n++;
+          }
+          return { differ: n, share: +((n / (x.length / 4)) * 100).toFixed(3), mean: +(sum / (x.length / 4)).toFixed(3) };
+        },
+        [a.toString('base64'), b.toString('base64')],
+      );
+    for (const [label, distance] of [
+      ['overview', 900],
+      ['default distance', 60],
+    ]) {
+      await view(FOLLOW, distance);
+      const shots = [];
+      for (const on of [true, false, true]) {
+        await tinyOn(on);
+        // Paused, the view is drawn again only when asked.
+        // Each unit's held build forgotten, so the switch takes effect at once (`detail.ts` `detailLevelHeld`).
+        await page.evaluate(() => {
+          globalThis.__3dheat_engine.figureReplay?.detailHeld?.clear();
+          globalThis.__3dheat_engine.invalidate(30);
+        });
+        await page.waitForTimeout(1500);
+        const d = await drawn();
+        const png = await page.screenshot({ path: join(SHOTS, `${BACKEND}-pair-${label.replace(/ /g, '-')}-${on ? 'tiny' : 'notiny'}.png`) });
+        shots.push({ on, png, d });
+      }
+      // Tiny against none, and tiny against itself (what differs from frame to frame with nothing changed).
+      console.log(`tiny pair, ${label}: with ${shots[0].d}; without ${shots[1].d}; differ ${JSON.stringify(await diff(shots[0].png, shots[1].png))}, same frame again ${JSON.stringify(await diff(shots[0].png, shots[2].png))}`);
+    }
+    await tinyOn(true);
   }
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify({ backend, units: UNITS, results, errors }, null, 1));
 } finally {

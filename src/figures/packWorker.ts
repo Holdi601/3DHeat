@@ -13,6 +13,8 @@ import { buildMeshFine, finestDeferred } from "./meshfig";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
 import { TemplateCache } from "./kit";
+import { tinyFromPx } from "./detail";
+import { tinyBuild, tinyReady } from "./tiny";
 import type { Template } from "./kit";
 
 export interface PackAsk {
@@ -53,6 +55,9 @@ export interface PackAnswer {
   /** Which of `lods` the coarse and far builds are (-1: the figure has none). */
   coarse?: number;
   far?: number;
+  /** Which of `lods` is the tiny build (`tiny.ts`; -1 or absent: none), and below which length it is drawn (`Template.tinyFromPx`). */
+  tiny?: number;
+  tinyPx?: number;
   /** The figure has a finest build, asked for on its own (`PackAsk.fine`). */
   fine?: boolean;
   /** This answer is that finest build (to `PackAsk.fine`): `lods` and `meshes` hold it alone. */
@@ -124,6 +129,8 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
     (self as unknown as Worker).postMessage(a, transfer);
   await figurePackReady;
   await loadPackFigures([name]);
+  // The tiny builds' simplifier (a module of its own, loaded once).
+  if (!fineAsk) await tinyReady;
   const entry = CATALOG[name];
   if (entry && !packFigureLoaded(name) && packFigureFailure(name) === "retry") {
     // Asked again a while later, and the page told (its unit stays the stand-in, counted as still loading).
@@ -148,7 +155,7 @@ async function answer(name: string, fineAsk: boolean): Promise<void> {
       post({ name, finest: true });
       return;
     }
-    post(...packed(name, t, fineAsk, { ...(fineAsk ? { finest: true } : deferred && t.fine ? { fine: true } : {}) }));
+    post(...packed(name, t, fineAsk, { ...(fineAsk ? { finest: true } : deferred && t.fine ? { fine: true } : {}) }, !fineAsk));
   } catch (err) {
     post({ name, error: String(err), ...(fineAsk ? { finest: true } : {}) });
   }
@@ -207,9 +214,18 @@ async function answerBuilt(name: string): Promise<void> {
 }
 
 /** A built figure's answer: its builds (full, coarse, far) and their meshes, each array its own buffer, handed over. */
-function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<PackAnswer>): [PackAnswer, Transferable[]] {
+function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<PackAnswer>, withTiny = false): [PackAnswer, Transferable[]] {
   const c = fineAsk ? null : (t.coarse?.() ?? null);
   const f = fineAsk ? null : (t.far?.() ?? null);
+  // A game model's tiny build, from its far one (null where the far build is light already or nothing is left).
+  let tiny: Template | null = null;
+  if (withTiny && f && f !== t) {
+    try {
+      tiny = tinyBuild(f);
+    } catch {
+      tiny = null;
+    }
+  }
   const transfer = new Set<ArrayBuffer>();
   // Each array copied into its own buffer before it is handed over: a build may share its arrays with what it
   // keeps (a hybrid's built hull).
@@ -240,5 +256,7 @@ function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<Pack
     x ? (lods.includes(x) ? lods.indexOf(x) : lods.push(x) - 1) : -1;
   const coarse = at(c);
   const far = at(f);
-  return [{ name, lods: lods.map((x) => plain(x)!), meshes: lods.map((x) => mesh(x)!), coarse, far, ...extra }, [...transfer]];
+  const tinyAt = at(tiny);
+  const tinyExtra = tiny && f ? { tiny: tinyAt, tinyPx: tinyFromPx(f.triangles) } : {};
+  return [{ name, lods: lods.map((x) => plain(x)!), meshes: lods.map((x) => mesh(x)!), coarse, far, ...tinyExtra, ...extra }, [...transfer]];
 }

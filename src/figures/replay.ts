@@ -706,10 +706,10 @@ export class FigureReplay {
       // Held per unit (`detailLevelHeld`): a unit at a threshold does not flick between builds.
       const who = row >= 0 && d.personId ? d.personId[row] : -1 - i;
       const had = this.detailHeld.get(who);
-      const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3, o.fullPx ?? FULL_FROM_PX, t.farFromPx);
-      // The far build only of a game model, whose builds all come made from the pack worker: a built figure's far build
-      // is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
-      const level = lv === 2 && !kind!.includes('@model:') ? 1 : lv;
+      const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3, o.fullPx ?? FULL_FROM_PX, t.farFromPx, t.tinyFromPx);
+      // The far and tiny builds only of a game model, whose builds all come made from the pack worker: a built figure's
+      // far build is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
+      const level = lv >= 2 && !kind!.includes('@model:') ? 1 : lv;
       const fine = !this.cpuPlace && level === 0 && !!t.fine && fineHeld(onScreen, had !== undefined && (had & 4) !== 0, Math.max(o.finePx ?? FINE_FROM_PX, t.fineFromPx ?? 0));
       this.detailHeld.set(who, lv | (fine ? 4 : 0));
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.

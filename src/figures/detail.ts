@@ -19,6 +19,13 @@
  * comes only past where its own triangle count pays. Figures with light builds
  * keep the thresholds above.
  *
+ * A game model from a pack also has a tiny build (`tiny.ts`, a few hundred triangles, made from its far build in the
+ * pack worker), drawn below `tinyBelowPx`: where its far build would have more than `TINY_TRIS_PER_PX2` triangles a
+ * square pixel - about 40 px for a far build of 3,000 triangles, so two thousand units held at the Figures' minimum
+ * length draw a few hundred triangles each instead of thousands. Between the tiny and the coarse build the far one is
+ * always drawn for a while (`FAR_OVER_TINY`): each change is one step, never from a few hundred triangles straight to
+ * tens of thousands. The CPU placing only; the GPU tracks keep three builds.
+ *
  * The CPU placing (`replay.ts`) and the GPU tracks (`render/gpuTracks/`) take
  * the same rule; both raise `fullPx` for a while when frames run late
  * (`render/engine.ts`), the CPU placing also while its figures come to more
@@ -48,12 +55,37 @@ export const FULL_PX_MAX = 160;
  * usual 13 px.
  */
 export const TRIS_PER_PX2 = 100;
+/**
+ * The same for a game model's coarse build against its far one (`Template.farFromPx`): tighter, since two thousand
+ * units held at the Figures' minimum length (36 px) drew their coarse builds of tens of thousands of triangles each.
+ * A coarse build of 21,000 triangles (a pack's median) hands over at 46 px, one of 95,000 at 98 px; at those lengths
+ * far and coarse builds differ on screen as they did at 13 px (`raster.ts`, 40 pack models).
+ */
+export const FAR_TRIS_PER_PX2 = 10;
 /** The most a build's threshold is raised to by its triangles (it fits a byte of the GPU tracks' slots). */
 export const LOD_PX_MAX = 255;
 
-/** On-screen length (px) from which a build of `tris` triangles is worth drawing (`TRIS_PER_PX2`), 0 for none. */
-export function lodFromPx(tris: number): number {
-  return tris > 0 ? Math.min(LOD_PX_MAX, Math.ceil(Math.sqrt(tris / TRIS_PER_PX2))) : 0;
+/** On-screen length (px) from which a build of `tris` triangles is worth drawing (`perPx2` a square pixel), 0 for none. */
+export function lodFromPx(tris: number, perPx2 = TRIS_PER_PX2): number {
+  return tris > 0 ? Math.min(LOD_PX_MAX, Math.ceil(Math.sqrt(tris / perPx2))) : 0;
+}
+
+/** Triangles a far build may have per square pixel of the figure's length before its tiny build is drawn instead. */
+export const TINY_TRIS_PER_PX2 = 2;
+/** The far build is drawn up to at least this many times the tiny build's threshold (capped at `fullPx`). */
+export const FAR_OVER_TINY = 1.5;
+
+/** On-screen length (px, at the default `fullPx`) below which a far build of `farTris` triangles hands over to the tiny one. */
+export function tinyFromPx(farTris: number): number {
+  return farTris > 0 ? Math.min(LOD_PX_MAX, Math.ceil(Math.sqrt(farTris / TINY_TRIS_PER_PX2))) : 0;
+}
+
+/** Tiny builds drawn at all: off, every unit takes the three builds it had before them (probes compare the two). */
+export const tinyBuilds = { on: true };
+
+/** Below which length (px) the tiny build is drawn (`Template.tinyFromPx`, 0: it has none), raised with `fullPx`, never past it. */
+export function tinyBelowPx(fullPx: number, tinyPx = 0): number {
+  return tinyPx > 0 && tinyBuilds.on ? Math.min(fullPx, (tinyPx * fullPx) / FULL_FROM_PX) : 0;
 }
 
 /**
@@ -64,10 +96,18 @@ export function farBelowPx(fullPx: number, farFromPx = 0): number {
   return Math.max(fullPx / FAR_RATIO, (farFromPx * fullPx) / FULL_FROM_PX);
 }
 
-/** 0: finest, 1: coarse, 2: far, for a figure `px` long on screen (`farFromPx`: the figure's own, `farBelowPx`). */
-export function detailLevel(px: number, fullPx = FULL_FROM_PX, farFromPx = 0): 0 | 1 | 2 {
+/** A build: 0 finest, 1 coarse, 2 far, 3 tiny. */
+export type DetailLevel = 0 | 1 | 2 | 3;
+
+/**
+ * The build for a figure `px` long on screen (`farFromPx`: the figure's own, `farBelowPx`; `tinyPx`: its
+ * `Template.tinyFromPx`, `tinyBelowPx`).
+ */
+export function detailLevel(px: number, fullPx = FULL_FROM_PX, farFromPx = 0, tinyPx = 0): DetailLevel {
   if (!(px > 0)) return 0;
-  if (px < farBelowPx(fullPx, farFromPx)) return 2;
+  const tiny = tinyBelowPx(fullPx, tinyPx);
+  if (px < tiny) return 3;
+  if (px < Math.max(farBelowPx(fullPx, farFromPx), Math.min(fullPx, tiny * FAR_OVER_TINY))) return 2;
   return px >= fullPx ? 0 : 1;
 }
 
@@ -78,11 +118,11 @@ export function detailLevel(px: number, fullPx = FULL_FROM_PX, farFromPx = 0): 0
 export const HOLD = 0.85;
 
 /** `detailLevel` for a unit last drawn at `prev`: finer at once, coarser only once clearly past (`HOLD`). */
-export function detailLevelHeld(px: number, prev: number | undefined, fullPx = FULL_FROM_PX, farFromPx = 0): 0 | 1 | 2 {
-  const now = detailLevel(px, fullPx, farFromPx);
+export function detailLevelHeld(px: number, prev: number | undefined, fullPx = FULL_FROM_PX, farFromPx = 0, tinyPx = 0): DetailLevel {
+  const now = detailLevel(px, fullPx, farFromPx, tinyPx);
   if (prev === undefined || now <= prev) return now;
-  const held = detailLevel(px / HOLD, fullPx, farFromPx);
-  return (held > prev ? held : prev) as 0 | 1 | 2;
+  const held = detailLevel(px / HOLD, fullPx, farFromPx, tinyPx);
+  return (held > prev ? held : prev) as DetailLevel;
 }
 
 /** Whether a unit `px` long is drawn in its finest build, held as `detailLevelHeld` holds (it was: `was`). */
@@ -92,10 +132,15 @@ export function fineHeld(px: number, was: boolean, finePx = FINE_FROM_PX): boole
 
 /**
  * The build of `t` drawn at `level` for a figure `px` long on screen: at 0 its full build (a full-detail model's
- * finest from `FINE_FROM_PX` on, once it is here), at 1 its coarse build, at 2 its far build (else the coarse one).
+ * finest from `FINE_FROM_PX` on, once it is here), at 1 its coarse build, at 2 its far build (else the coarse one), at
+ * 3 its tiny build (else the far one).
  */
-export function buildAt(t: Template, level: 0 | 1 | 2, px = Infinity): Template {
+export function buildAt(t: Template, level: DetailLevel, px = Infinity): Template {
   if (level === 0) return (px >= FINE_FROM_PX ? t.fine?.() : null) ?? t;
   if (level === 1) return t.coarse?.() ?? t;
+  if (level === 3) {
+    const tiny = t.tiny?.();
+    if (tiny) return tiny;
+  }
   return t.far?.() ?? t.coarse?.() ?? t;
 }

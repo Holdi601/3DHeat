@@ -250,6 +250,11 @@ function adopt(a: PackAnswer): void {
   const far = a.far !== undefined && a.far >= 0 ? lods[a.far] : undefined;
   if (coarse) full.coarse = () => coarse;
   if (far) full.far = () => far;
+  const tiny = a.tiny !== undefined && a.tiny >= 0 ? lods[a.tiny] : undefined;
+  if (tiny && a.tinyPx) {
+    full.tiny = () => tiny;
+    full.tinyFromPx = a.tinyPx;
+  }
   if (a.fine) full.fine = () => fineOf(a.name);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
@@ -292,11 +297,13 @@ export function postSessionPacks(msg: import("./packWorker").PackInstall): boole
 export function packModelsState(): {
   asked: number;
   here: number;
+  /** Of those, with a tiny build (`tiny.ts`). */
+  tiny: number;
   waiting: number;
   /** Full-detail builds here, asked for and not on the GPU yet, and their megabytes. */
   fine: { here: number; asked: number; mb: number };
 } {
-  return { asked: asked.size, here: adopted.size, waiting: answers.size, fine: { here: fines.size, asked: fineAsked.size, mb: Math.round(fineBytes / 1e6) } };
+  return { asked: asked.size, here: adopted.size, tiny: [...adopted.values()].filter((t) => t.tiny).length, waiting: answers.size, fine: { here: fines.size, asked: fineAsked.size, mb: Math.round(fineBytes / 1e6) } };
 }
 
 /**
