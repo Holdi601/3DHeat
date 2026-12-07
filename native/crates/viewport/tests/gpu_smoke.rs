@@ -473,7 +473,8 @@ fn draws_heat_offscreen() {
     r.level_message(&idx).expect("level indices");
     r.draw(&[textured.clone()], &view, (SIDE, SIDE), false);
     let wanted = r.take_wire_wanted();
-    assert!(wanted.iter().any(|(id, _, i)| *id == 0 && i.len() == 3), "the new ground's edges asked for");
+    // The level's first slab asks as `LEVEL_WIRE_ID | 0` (a world tile by its key).
+    assert!(wanted.iter().any(|(id, _, i)| *id == 0x8000_0000 && i.len() == 3), "the new ground's edges asked for");
     for (id, token, idx) in wanted {
         r.set_ground_wire(id, token, &heat3d_viewport::occlusion::edge_list(&idx));
     }
