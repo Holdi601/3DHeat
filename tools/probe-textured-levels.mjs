@@ -4,7 +4,7 @@
  * the load time (the model read, and until all of it is on the GPU), the longest frame while it loaded and the
  * frame gaps (median, p99, max) of the orbit, with a picture of each.
  *
- *   node tools/probe-textured-levels.mjs --out=DIR [--backend=webgpu|webgl2] [--port=5313] [--seconds=8] [--profile] a.glb b.glb ...
+ *   node tools/probe-textured-levels.mjs --out=DIR [--backend=webgpu|webgl2] [--port=5313] [--seconds=8] [--profile] [--user-data=DIR] a.glb b.glb ...
  *
  * --trace records the browser's own trace (all threads) of the load and the orbit and lists, per long frame, the
  * main thread's longest events by name.
@@ -73,7 +73,10 @@ await new Promise((res, rej) => {
 });
 
 // Headless Edge: Playwright's own Chromium fails to make a WebGPU device here (dxcompiler.dll does not load).
-const browser = await chromium.launch({
+// --user-data=DIR keeps the browser's profile (its shader caches) between runs, as a returning user's: a fresh one
+// compiles the compositor's and the page's shaders on first use, 100-200 ms frames that a returning user never sees.
+const USER_DATA = opt('user-data', '');
+const launchOptions = {
   headless: true,
   channel: 'msedge',
   args: [
@@ -86,7 +89,30 @@ const browser = await chromium.launch({
     '--renderer-process-limit=2',
     '--num-raster-threads=2',
   ],
-});
+};
+const context = USER_DATA ? await chromium.launchPersistentContext(resolve(USER_DATA), { ...launchOptions, viewport: { width: 1600, height: 900 } }) : null;
+/** A kept profile's trace, through the page's DevTools session (`Tracing`): Playwright traces only a browser it launched. */
+let traceSession = null;
+const cdpTracing = {
+  async startTracing(page, { categories }) {
+    traceSession = await context.newCDPSession(page);
+    await traceSession.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: categories, recordMode: 'recordContinuously' } });
+  },
+  async stopTracing() {
+    const done = new Promise((r) => traceSession.once('Tracing.tracingComplete', r));
+    await traceSession.send('Tracing.end');
+    const { stream } = await done;
+    const parts = [];
+    for (;;) {
+      const { data, eof, base64Encoded } = await traceSession.send('IO.read', { handle: stream, size: 8 << 20 });
+      parts.push(Buffer.from(data, base64Encoded ? 'base64' : 'utf8'));
+      if (eof) break;
+    }
+    await traceSession.send('IO.close', { handle: stream });
+    return Buffer.concat(parts);
+  },
+};
+const browser = context ? { newPage: () => context.newPage(), close: () => context.close(), ...cdpTracing } : await chromium.launch(launchOptions);
 /**
  * What the page's main thread did in each long frame: `frames` are [start, end] in the page's performance.now(),
  * `mark` the page time at which it ran `__heat3dProbeMark` (a 3 ms busy loop whose samples tie the profile's clock to

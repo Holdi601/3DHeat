@@ -14,8 +14,8 @@
  *
  * A message may be given as its pieces in order (`MessageBytes`), so a level's arrays go into the
  * parts as they are, never first copied into one message of their own; and the bytes are copied
- * `COPY_SLICE_BYTES` at a time with the thread handed back between, so a big level costs the
- * page's frames a few milliseconds each and not one copy of hundreds of megabytes (a 1.45 GB
+ * `COPY_SLICE_BYTES` at a time, the thread handed back once a copy has run `COPY_TASK_MS`, so a big
+ * level costs the page's frames a few milliseconds each and not one copy of hundreds of megabytes (a 1.45 GB
  * theatre's message was a 400 ms frame).
  */
 
@@ -25,8 +25,13 @@ export const IPC_PART_BYTES = 4 * 1024 * 1024;
 export const SHARED_UPLOAD_MIN = 1024 * 1024;
 /** One shared buffer of such a message at most (the app takes up to 1 GB). */
 export const SHARED_PART_BYTES = 256 * 1024 * 1024;
-/** Bytes copied between two hand-backs of the thread. */
-export const COPY_SLICE_BYTES = 16 * 1024 * 1024;
+/** Bytes copied before the clock is looked at again. */
+export const COPY_SLICE_BYTES = 1024 * 1024;
+/**
+ * Milliseconds of copying between two hand-backs of the thread. A fixed 16 MB a task took 30-47 ms
+ * in the app: the shared memory is fresh, and each of its pages costs a fault when first written.
+ */
+const COPY_TASK_MS = 6;
 
 /** A message: its bytes, or its pieces in order. */
 export type MessageBytes = Uint8Array | readonly Uint8Array[];
@@ -64,10 +69,14 @@ class Pieces {
 
 const nextTask = () => new Promise<void>((r) => setTimeout(r, 0));
 
-/** `n` bytes of the message from `from` into `dst` at `to`, a slice at a time, the thread handed back between. */
+/** `n` bytes of the message from `from` into `dst` at `to`, a slice at a time, the thread handed back every `COPY_TASK_MS`. */
 async function copySliced(src: Pieces, dst: Uint8Array, to: number, from: number, n: number, slice: number): Promise<void> {
+  let until = performance.now() + COPY_TASK_MS;
   for (let o = 0; o < n; o += slice) {
-    if (o > 0) await nextTask();
+    if (o > 0 && performance.now() >= until) {
+      await nextTask();
+      until = performance.now() + COPY_TASK_MS;
+    }
     src.copy(dst, to + o, from + o, Math.min(slice, n - o));
   }
 }

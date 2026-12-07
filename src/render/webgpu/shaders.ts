@@ -118,9 +118,10 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
 }
 `;
 
-/** In the page: which of the mesh's colour, UV and tile attributes it has (x, y, z: 1 or 0). One it has not
- * is bound to a buffer of a few bytes and read as white, -1 and 0 here: a 37M-vertex theatre's white and -1
- * were 740 MB. The native viewport backs every attribute (ATTRIBUTES_NATIVE_WGSL). */
+/** Which of the mesh's colour, UV and tile attributes it has (x, y, z: 1 or 0). One it has not is bound to a
+ * buffer of a few bytes and read as white, -1 and 0 here: a 37M-vertex theatre's white and -1 were 740 MB. The
+ * page and the native viewport alike; the terrain and box shaders, which bind no mesh, take
+ * ATTRIBUTES_NATIVE_WGSL (every attribute read as it is). */
 const ATTRIBUTES_WGSL = /* wgsl */ `
 @group(1) @binding(3) var<uniform> backed : vec4<u32>;
 
@@ -198,7 +199,7 @@ fn fsPeel(in : PeelOut) {
 }
 `;
 
-/** The peel shader, as the page uses it (stand-in attributes) and as the native viewport does. */
+/** The peel shader with stand-in attributes (a level's meshes), and with every attribute read (the boxes'). */
 export const PEEL_WGSL = peelWgsl(ATTRIBUTES_WGSL);
 export const PEEL_NATIVE_WGSL = peelWgsl(ATTRIBUTES_NATIVE_WGSL);
 
@@ -1709,7 +1710,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
 }
 `;
 
-/** The level shader, as the page uses it (stand-in attributes) and as the native viewport does. */
+/** The level shader with stand-in attributes (a level's meshes), and with every attribute read (terrain, boxes). */
 export const MESH_WGSL = meshWgsl(ATTRIBUTES_WGSL);
 export const MESH_NATIVE_WGSL = meshWgsl(ATTRIBUTES_NATIVE_WGSL);
 

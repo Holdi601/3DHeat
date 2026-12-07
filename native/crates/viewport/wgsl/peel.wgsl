@@ -22,9 +22,11 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
 }
 
 
-fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
-fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
-fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+@group(1) @binding(3) var<uniform> backed : vec4<u32>;
+
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(1.0), colour, backed.x != 0u); }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return select(vec2<f32>(-1.0), uv, backed.y != 0u); }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(select(0u, tile, backed.z != 0u)); }
 
 struct PeelUniforms {
   viewProj : mat4x4<f32>,

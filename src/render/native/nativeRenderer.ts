@@ -28,7 +28,7 @@
  */
 
 import type { Dataset } from '../../state/types';
-import type { Level } from '../level';
+import type { Level, ModelLevel } from '../level';
 import { packLineStarts, type LineData, type LineSettings } from '../../data/lines';
 import type { DirSource } from '../direction';
 import { coreDirsRequest, coreLinesRequest } from './coreRows';
@@ -67,7 +67,8 @@ import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, LEVEL_SURFACE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
 import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
-import type { LevelIndexSets } from '../levelIndices';
+import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
+import { slabPlan, type SlabSource } from '../levelSlabs';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
 import { sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
 import { teamMapOf } from '../../data/teamSides';
@@ -897,7 +898,7 @@ export class NativeRenderer implements Renderer {
     if (level.indices.length === 0) return;
     // The ground, the structures (faces and edges), the water, the UVs and tiles: the viewport
     // draws them, seals the structures' depth and peels their layers for the heat's occlusion.
-    this.sendLevel(meshMessage(0, { ...level, uvTiles: level.uvs && level.tileRects ? level.uvTiles : null, bounds: null }));
+    this.sendLevelMesh(level, levelIndexSets(level), false);
     if (level.atlas && level.uvs) {
       // `loadAtlas`: decoded, its mip levels by the browser's scaler, sent once whole.
       void imageLevels(level.atlas, ATLAS_MIP_LEVELS, stale)
@@ -926,7 +927,24 @@ export class NativeRenderer implements Renderer {
    * keeping the vertices and the atlas (`settleLevelIndices`).
    */
   setLevelIndices(sets: LevelIndexSets): void {
+    const level = this.rangeLevel;
+    // The viewport cuts a big level into slabs from the whole of it (`LevelMesh::into_slabs`): a new
+    // simplification of one, or one that makes it big, goes over as the level again, texture kept.
+    if (level?.kind === 'model' && (this.levelSlabbed || slabPlan(nativeSource(level, sets)))) {
+      this.sendLevelMesh(level, sets, true);
+      return;
+    }
     this.sendLevel(indicesMessage(sets));
+  }
+
+  /** Whether the viewport holds the level in slabs (levelSlabs.ts), as it was last sent. */
+  private levelSlabbed = false;
+
+  /** The level's mesh with these index sets (`LEVEL_MESH`), the texture kept when it is the same level again. */
+  private sendLevelMesh(level: ModelLevel, sets: LevelIndexSets, keepTexture: boolean): void {
+    const src = nativeSource(level, sets);
+    this.levelSlabbed = slabPlan(src) !== null;
+    this.sendLevel(meshMessage(0, { ...src, structureGlass: sets.glass, bounds: null }, keepTexture));
   }
 
   /** The world tiles sent (`setWorldTiles`): by the tile set's id, the viewport's mesh id and the tile. */
@@ -1913,4 +1931,19 @@ export class NativeRenderer implements Renderer {
     this.channel?.close();
     void this.invoke('viewport_stop').catch(() => {});
   }
+}
+
+/** A model level as the viewport is sent it, with these index sets. */
+function nativeSource(level: ModelLevel, sets: LevelIndexSets): SlabSource {
+  return {
+    vertices: level.vertices,
+    colours: level.colours,
+    uvs: level.uvs,
+    uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
+    tileRects: level.tileRects,
+    indices: sets.ground,
+    structureIndices: sets.structure,
+    structureEdges: sets.edges,
+    waterIndices: level.waterIndices ?? new Uint32Array(0),
+  };
 }

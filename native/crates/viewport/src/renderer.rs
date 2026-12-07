@@ -333,10 +333,16 @@ impl Stats {
 
 pub use crate::capture::Captured;
 
+/// The ground-wire id of the level's mesh k (`set_ground_wire`): `LEVEL_WIRE_ID | k`; a world tile's
+/// is its own id, which the page counts up from 1.
+const LEVEL_WIRE_ID: u32 = 0x8000_0000;
+
 /// A level message made ready on the level thread (`build_level`), for `Renderer::level_ready`.
 pub enum LevelReady {
-    /// The level's mesh with its buffers (None: empty, or past the device's buffer size).
-    Mesh(Option<crate::occlusion::GpuMesh>),
+    /// The level's meshes with their buffers: one, or a big level's slabs (none: empty, or past the
+    /// device's buffer size); and whether it is the same level again with other index sets, its
+    /// texture kept (a slabbed level's new simplification, `setLevelIndices`).
+    Mesh(Vec<crate::occlusion::GpuMesh>, bool),
     /// Its atlas as a texture.
     Image(crate::occlusion::BuiltImage),
     /// A new simplification's index sets (None: past the device's buffer size, the old kept).
@@ -356,7 +362,23 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
     let made = match (w(0)?, b.len() >= 8 && w(1)? == 0) {
         (LEVEL_MESH, true) => {
             let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
-            LevelReady::Mesh(crate::occlusion::GpuMesh::new(device, &l, "level", false))
+            let keep = w(11)? >> 31 != 0;
+            drop(b);
+            // A big level in slabs of at most `SLAB_BYTES` a buffer, each made, copied to the card and
+            // waited for on its own: the render thread's frames go to the card between them, not
+            // behind one copy of the whole level.
+            let parts = l.into_slabs().unwrap_or_else(|l| vec![l]);
+            let mut made = Vec::with_capacity(parts.len());
+            for (k, part) in parts.into_iter().enumerate() {
+                let Some(m) = crate::occlusion::GpuMesh::new(device, &part, if k == 0 { "level" } else { "level slab" }, false) else { continue };
+                drop(part);
+                let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
+                let _scratch = m.touch(device, &mut encoder);
+                let i = queue.submit(Some(encoder.finish()));
+                let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: Some(std::time::Duration::from_secs(30)) });
+                made.push(m);
+            }
+            return Ok(LevelReady::Mesh(made, keep));
         }
         (LEVEL_IMAGE, true) => {
             let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
@@ -378,7 +400,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
     if !matches!(made, LevelReady::Raw(_)) {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
         let _scratch = match &made {
-            LevelReady::Mesh(Some(m)) => Some(m.touch(device, &mut encoder)),
+            LevelReady::Mesh(m, _) => m.first().map(|m| m.touch(device, &mut encoder)),
             _ => None,
         };
         let i = queue.submit(Some(encoder.finish()));
@@ -426,6 +448,8 @@ pub struct Renderer {
     atlas_tiles: wgpu::Buffer,
     /// The level's surface atlas placeholder (1 x 1: the mesh shader then reads none).
     surface_view: wgpu::TextureView,
+    /// The `backed` uniform without a mesh: every attribute its own (never read: no mesh, no draw).
+    atlas_backed: wgpu::Buffer,
     // Pipelines.
     splat: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     decay: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
@@ -475,7 +499,8 @@ pub struct Renderer {
     pub resident_rows: u64,
     pub dropped_rows: u64,
     pub gpu_bytes: u64,
-    level: Option<crate::occlusion::GpuMesh>,
+    /// The level's meshes: one, or a big level's slabs and their spill (`LevelMesh::into_slabs`).
+    level: Vec<crate::occlusion::GpuMesh>,
     /// The streamed world tiles (`setWorldTiles`) by the page's mesh id, drawn with a model level.
     world: std::collections::BTreeMap<u32, crate::occlusion::GpuMesh>,
     /// Tile messages (meshes, images) not made yet: a few milliseconds of them a frame, so a
@@ -701,6 +726,8 @@ impl Renderer {
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None },
             wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         );
+        let atlas_backed = buf("atlas backed", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        queue.write_buffer(&atlas_backed, 0, bytemuck::cast_slice(&[1u32, 1, 1, 0]));
         // Everything visible by default, as the page's first frame has it.
         let signs: Vec<f32> = (0..SIGN_TABLE_SIZE * 2).map(|i| if i < SIGN_TABLE_SIZE { 1.0 } else { 0.0 }).collect();
         queue.write_buffer(&sign_buf, 0, bytemuck::cast_slice(&signs));
@@ -893,6 +920,7 @@ impl Renderer {
             atlas_view,
             atlas_tiles,
             surface_view,
+            atlas_backed,
             splat,
             decay,
             merge,
@@ -928,7 +956,7 @@ impl Renderer {
             resident_rows: 0,
             dropped_rows: 0,
             gpu_bytes: 0,
-            level: None,
+            level: Vec::new(),
             world: Default::default(),
             world_queue: Default::default(),
             map: None,
@@ -1035,7 +1063,7 @@ impl Renderer {
         self.level_token += 1;
         self.map = None;
         self.wire_wanted.clear();
-        self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false));
+        self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false)).into_iter().collect();
     }
 
     /// The device and queue the level thread makes a level's buffers and textures with (`build_level`).
@@ -1046,22 +1074,31 @@ impl Renderer {
     /// A level message `build_level` made ready off this thread: swapped in, nothing made here.
     pub fn level_ready(&mut self, r: LevelReady) -> anyhow::Result<()> {
         match r {
-            LevelReady::Mesh(m) => {
+            LevelReady::Mesh(mut m, keep) => {
                 self.level_token += 1;
                 self.map = None;
                 self.wire_wanted.clear();
+                if keep {
+                    if let Some(old) = self.level.first() {
+                        for (k, n) in m.iter_mut().enumerate() {
+                            n.share_texture(old, k == 0);
+                        }
+                    }
+                }
                 self.level = m;
             }
             LevelReady::Image(img) => {
-                if let Some(m) = self.level.as_mut() {
-                    m.put_image(img);
+                // On every one of the level's meshes (a big level's slabs share it), counted once.
+                for (k, m) in self.level.iter_mut().enumerate() {
+                    m.put_image_shared(&img, k == 0);
                 }
             }
             LevelReady::Indices(sets) => {
                 // Ground edges built from the old sets are for another level now.
                 self.level_token += 1;
-                if let (Some(m), Some(sets)) = (self.level.as_mut(), sets) {
-                    m.put_indices(sets);
+                // A slabbed level's new simplification comes as a new level (`setLevelIndices`).
+                if let (true, Some(sets)) = (self.level.len() == 1, sets) {
+                    self.level[0].put_indices(sets);
                 }
             }
             LevelReady::Raw(b) => self.level_message(&b)?,
@@ -1087,15 +1124,21 @@ impl Renderer {
             }
             LEVEL_IMAGE => {
                 let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
-                if let Some(m) = self.level.as_mut() {
-                    m.set_image(&self.device, &self.queue, width, height, mips, &b[20..])?;
+                if !self.level.is_empty() {
+                    let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
+                    for (k, m) in self.level.iter_mut().enumerate() {
+                        m.put_image_shared(&img, k == 0);
+                    }
                 }
             }
             LEVEL_SURFACE => {
                 let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
-                if let Some(m) = self.level.as_mut() {
+                if !self.level.is_empty() {
                     let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
-                    m.put_surface(img);
+                    // On every slab of the level, counted once.
+                    for (k, m) in self.level.iter_mut().enumerate() {
+                        m.put_surface_shared(&img, k == 0);
+                    }
                 }
             }
             LEVEL_INDICES => {
@@ -1105,7 +1148,7 @@ impl Renderer {
                 let glass = w(4 + ng + ns + ne).unwrap_or(0) as usize;
                 // Ground edges built from the old sets are for another level now.
                 self.level_token += 1;
-                if let Some(m) = self.level.as_mut() {
+                if let [m] = self.level.as_mut_slice() {
                     m.set_indices(&self.device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..], glass);
                 }
             }
@@ -1195,11 +1238,11 @@ impl Renderer {
 
     /// A mesh's ground edges, built off this thread (`edge_list`).
     pub fn set_ground_wire(&mut self, id: u32, token: u64, edges: &[u32]) {
-        let m = if id == 0 {
+        let m = if id & LEVEL_WIRE_ID != 0 {
             if token != self.level_token {
                 return;
             }
-            self.level.as_mut()
+            self.level.get_mut((id & !LEVEL_WIRE_ID) as usize)
         } else {
             self.world.get_mut(&id)
         };
@@ -2138,10 +2181,12 @@ impl Renderer {
         let view = m.and_then(|m| m.texture.as_ref()).map_or(&self.atlas_view, |t| &t.1);
         let tiles = m.and_then(|m| m.tile_table.as_ref()).unwrap_or(&self.atlas_tiles);
         let surface = m.and_then(|m| m.surface.as_ref()).map_or(&self.surface_view, |t| &t.1);
+        let backed = m.map_or(&self.atlas_backed, |m| &m.backed);
         let mut entries = vec![
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
             wgpu::BindGroupEntry { binding: 2, resource: tiles.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 3, resource: backed.as_entire_binding() },
         ];
         // Every mesh pipeline's shader reads the surface atlas (the plain depth one too); the peel does not.
         if !std::ptr::eq(pipe, &self.occ.peel) {
@@ -2209,7 +2254,7 @@ impl Renderer {
             g.ground_wire = Some(self.mesh_uniform(p, (f[F_GROUND_WIRE_FADE], f[F_GROUND_WIRE_FADE + 1]), gw, [1.0; 3], 0.0, false, false, false, 0.0));
             // `ensureGroundWire`: built off this thread, the first time it is asked for.
             let token = self.level_token;
-            for (id, m) in self.level.iter_mut().map(|m| (0, m)).chain(self.world.iter_mut().map(|(k, m)| (*k, m))) {
+            for (id, m) in self.level.iter_mut().enumerate().map(|(k, m)| (LEVEL_WIRE_ID | k as u32, m)).chain(self.world.iter_mut().map(|(k, m)| (*k, m))) {
                 if m.ground_wire.is_none() && !m.wire_asked {
                     if let Some(idx) = m.ground_cpu.clone() {
                         m.wire_asked = true;
@@ -3427,7 +3472,7 @@ impl Renderer {
         let Some(r) = p.ranges.as_ref() else { return g };
         let off = self.ring.push(bytemuck::cast_slice(&r.shell_uniform), 256);
         g.shell = Some(self.ranges.view_group(&self.device, &self.ring.buf, off, SHELL_UNIFORM_BYTES as u64));
-        if self.level.is_none() {
+        if self.level.is_empty() {
             return g;
         }
         if let Some(u) = &r.ground {

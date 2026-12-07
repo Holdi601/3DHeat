@@ -124,6 +124,30 @@ const BTN_RB = 5;
 const BTN_LT = 6;
 const BTN_RT = 7;
 
+/** Whether a pad may be plugged in: set by the page's gamepad events and by a look when the page gets focus. */
+let padsThere = false;
+let watching = false;
+
+/**
+ * Whether `navigator.getGamepads` is worth asking this frame. Asked every frame, it sometimes waited on the browser
+ * (in the desktop app, two frames of 100-110 ms while a 1.4 GB level loaded), so it is asked only while a pad has
+ * been seen. The events only come while the page has focus, so the pads are looked at again on focus.
+ */
+function padsMayBeThere(): boolean {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return true;
+  if (!watching) {
+    watching = true;
+    const look = () => {
+      padsThere = [...navigator.getGamepads()].some((p) => p?.connected);
+    };
+    window.addEventListener('gamepadconnected', () => (padsThere = true));
+    window.addEventListener('gamepaddisconnected', look);
+    window.addEventListener('focus', look);
+    look();
+  }
+  return padsThere;
+}
+
 export class GamepadReader {
   private lastFrameButton = false;
   /** Index of the pad we are following, so two pads don't fight. */
@@ -134,8 +158,9 @@ export class GamepadReader {
    * independent.
    */
   read(dt: number, settings: GamepadSettings): GamepadInput {
-    if (!settings.enabled || typeof navigator === 'undefined' || !navigator.getGamepads) {
+    if (!settings.enabled || typeof navigator === 'undefined' || !navigator.getGamepads || !padsMayBeThere()) {
       this.lastFrameButton = false;
+      this.activeIndex = null;
       return IDLE;
     }
 

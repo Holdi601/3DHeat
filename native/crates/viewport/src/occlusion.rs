@@ -27,8 +27,9 @@ const W_MAP: &str = include_str!("../wgsl/map.wgsl");
 
 impl LevelMesh {
     /// `LEVEL_MESH`'s body after its kind and id: a 10-word head (vertex floats, ground indices,
-    /// has colours, structure indices, edge indices, water indices, has UVs, has tile numbers,
-    /// tile-table floats, the structure indices' glass at their end), the bounds (6 floats), then
+    /// has colours, structure indices, edge indices, water indices, has UVs, tile numbers (0 none,
+    /// 1 u32, 2 u16 padded to a whole word), tile-table floats, the structure indices' glass at
+    /// their end (its top bit: the same level again, texture kept)), the bounds (6 floats), then
     /// positions+normals, colours, UVs, tile numbers, the tile table and the four index sets; the
     /// glass is taken off the structures into a set of its own. None for a short body.
     pub fn parse(b: &[u8]) -> Option<Self> {
@@ -37,11 +38,17 @@ impl LevelMesh {
             return None;
         }
         let w = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]) as usize;
-        let (nv, ng, has_colours, ns, ne, nw, has_uvs, has_tiles, nr, nglass) = (w(0), w(1), w(2) != 0, w(3), w(4), w(5), w(6) != 0, w(7) != 0, w(8), w(9));
+        let (nv, ng, has_colours, ns, ne, nw, has_uvs, has_tiles, nr, nglass) = (w(0), w(1), w(2) != 0, w(3), w(4), w(5), w(6) != 0, w(7) != 0, w(8), w(9) & 0x7fff_ffff);
         let n = nv / 6;
         let nc = if has_colours { n * 3 } else { 0 };
         let nu = if has_uvs { n * 2 } else { 0 };
-        let nt = if has_tiles { n } else { 0 };
+        // The page sends 16-bit tile numbers as they are (widening them there held its frame).
+        let narrow = w(7) == 2;
+        let nt = match (has_tiles, narrow) {
+            (false, _) => 0,
+            (true, false) => n,
+            (true, true) => n.checked_add(1)? / 2,
+        };
         let words = nv.checked_add(nc)?.checked_add(nu)?.checked_add(nt)?.checked_add(nr)?.checked_add(ng)?.checked_add(ns)?.checked_add(ne)?.checked_add(nw)?;
         if b.len() < HEAD + words.checked_mul(4)? {
             return None;
@@ -58,7 +65,14 @@ impl LevelMesh {
         let vertices = floats(take(nv));
         let colours = has_colours.then(|| floats(take(nc)));
         let uvs = has_uvs.then(|| floats(take(nu)));
-        let uv_tiles = has_tiles.then(|| words(take(nt)));
+        let uv_tiles = has_tiles.then(|| {
+            let s = take(nt);
+            if narrow {
+                s.chunks_exact(2).take(n).map(|c| u16::from_le_bytes([c[0], c[1]]) as u32).collect::<Vec<u32>>()
+            } else {
+                words(s)
+            }
+        });
         let tile_rects = has_tiles.then(|| floats(take(nr)));
         let indices = words(take(ng));
         let (structure, glass) = split_glass(words(take(ns)), nglass);
@@ -83,6 +97,112 @@ pub fn split_glass(mut structure: Vec<u32>, glass: usize) -> (Vec<u32>, Vec<u32>
     let at = structure.len() - (glass - glass % 3).min(structure.len());
     let glass = structure.split_off(at);
     (structure, glass)
+}
+
+/// The largest buffer a level slab is given (`SLAB_BYTES` in src/render/levelSlabs.ts): making and
+/// filling a near-gigabyte buffer in one piece held the card for a frame and more.
+pub const SLAB_BYTES: usize = 128 << 20;
+
+/// One index set (primitives of `per` indices) cut into `count` slabs of `n` vertices: each slab's
+/// primitives numbered from its first vertex, and the ones across slabs (or past the last vertex) as
+/// they were (`splitSet`).
+fn cut_set(set: &[u32], per: usize, n: usize, count: usize) -> (Vec<Vec<u32>>, Vec<u32>) {
+    let mut slabs: Vec<Vec<u32>> = vec![Vec::new(); count];
+    let mut spill = Vec::new();
+    for p in set.chunks_exact(per) {
+        let k = p[0] as usize / n;
+        let lo = (k * n) as u32;
+        let hi = lo.saturating_add(n as u32);
+        if k < count && p.iter().all(|&v| v >= lo && v < hi) {
+            slabs[k].extend(p.iter().map(|&v| v - lo));
+        } else {
+            spill.extend_from_slice(p);
+        }
+    }
+    (slabs, spill)
+}
+
+impl LevelMesh {
+    /// A level past `SLAB_BYTES` a buffer cut into slabs (`slabPlan`, `splitLevel`): slab k holds
+    /// the vertices [k n, (k + 1) n) and the primitives whose corners all lie there; the few across
+    /// slabs go into one more mesh with copies of their vertices (the spill), last. None when it fits.
+    /// Taken apart from the end, so the vertices are copied once, a slab at a time.
+    pub fn into_slabs(self) -> Result<Vec<LevelMesh>, LevelMesh> {
+        self.into_slabs_of(SLAB_BYTES)
+    }
+
+    /// `into_slabs` with slabs of at most `slab_bytes` a buffer.
+    pub fn into_slabs_of(mut self, slab_bytes: usize) -> Result<Vec<LevelMesh>, LevelMesh> {
+        let nv = self.vertices.len() / 6;
+        let biggest = [self.indices.len(), self.structure.len(), self.glass.len(), self.edges.len(), self.water.len()].into_iter().max().unwrap_or(0);
+        let count = (nv * 24).div_ceil(slab_bytes).max((biggest * 4).div_ceil(slab_bytes));
+        if count <= 1 || nv == 0 {
+            return Err(self);
+        }
+        let n = nv.div_ceil(count);
+        let (mut ground, g_spill) = cut_set(&std::mem::take(&mut self.indices), 3, n, count);
+        let (mut structure, s_spill) = cut_set(&std::mem::take(&mut self.structure), 3, n, count);
+        let (mut glass, gl_spill) = cut_set(&std::mem::take(&mut self.glass), 3, n, count);
+        let (mut edges, e_spill) = cut_set(&std::mem::take(&mut self.edges), 2, n, count);
+        let (mut water, w_spill) = cut_set(&std::mem::take(&mut self.water), 3, n, count);
+        let has = |a: &Option<Vec<f32>>, per: usize| a.as_ref().is_some_and(|a| a.len() >= nv * per);
+        let (has_c, has_u, has_t) = (has(&self.colours, 3), has(&self.uvs, 2), self.uv_tiles.as_ref().is_some_and(|t| t.len() >= nv));
+        // The spill, from the vertices before they are taken apart.
+        let spill = {
+            let mut ids: Vec<u32> = g_spill.iter().chain(&s_spill).chain(&gl_spill).chain(&e_spill).chain(&w_spill).copied().collect();
+            ids.sort_unstable();
+            ids.dedup();
+            let local = |set: &[u32]| set.iter().map(|v| ids.binary_search(v).unwrap_or(0) as u32).collect::<Vec<u32>>();
+            let gather = |a: &[f32], per: usize| {
+                let mut out = vec![0f32; ids.len() * per];
+                for (l, &v) in ids.iter().enumerate() {
+                    if let Some(src) = a.get(v as usize * per..v as usize * per + per) {
+                        out[l * per..l * per + per].copy_from_slice(src);
+                    }
+                }
+                out
+            };
+            (!ids.is_empty()).then(|| LevelMesh {
+                vertices: gather(&self.vertices, 6),
+                colours: has_c.then(|| gather(self.colours.as_ref().unwrap(), 3)),
+                uvs: has_u.then(|| gather(self.uvs.as_ref().unwrap(), 2)),
+                uv_tiles: has_t.then(|| {
+                    let t = self.uv_tiles.as_ref().unwrap();
+                    ids.iter().map(|&v| t.get(v as usize).copied().unwrap_or(0)).collect()
+                }),
+                tile_rects: self.tile_rects.clone(),
+                indices: local(&g_spill),
+                structure: local(&s_spill),
+                glass: local(&gl_spill),
+                edges: local(&e_spill),
+                water: local(&w_spill),
+                bounds: self.bounds,
+            })
+        };
+        let mut out = Vec::with_capacity(count + 1);
+        for k in (0..count).rev() {
+            let lo = (k * n).min(nv);
+            let take = |a: &mut Option<Vec<f32>>, per: usize, has: bool| if has { a.as_mut().map(|a| a.split_off(lo * per)) } else { None };
+            let colours = take(&mut self.colours, 3, has_c);
+            let uvs = take(&mut self.uvs, 2, has_u);
+            out.push(LevelMesh {
+                vertices: self.vertices.split_off(lo * 6),
+                colours,
+                uvs,
+                uv_tiles: if has_t { self.uv_tiles.as_mut().map(|t| t.split_off(lo)) } else { None },
+                tile_rects: self.tile_rects.clone(),
+                indices: std::mem::take(&mut ground[k]),
+                structure: std::mem::take(&mut structure[k]),
+                glass: std::mem::take(&mut glass[k]),
+                edges: std::mem::take(&mut edges[k]),
+                water: std::mem::take(&mut water[k]),
+                bounds: self.bounds,
+            });
+        }
+        out.reverse();
+        out.extend(spill);
+        Ok(out)
+    }
 }
 
 /// `buildEdgeList`: every edge of a triangle list once, as line-list index pairs, in the order of
@@ -554,6 +674,9 @@ pub struct GpuMesh {
     pub colours: wgpu::Buffer,
     pub uvs: wgpu::Buffer,
     pub tiles: wgpu::Buffer,
+    /// Which of colours, UVs and tiles are the mesh's own (x, y, z: 1 or 0), the shader's `backed`
+    /// uniform: one it has not is a stand-in of a few bytes, read as white, -1 and 0.
+    pub backed: wgpu::Buffer,
     /// The repeating images' rectangles in the atlas (`tileRects`), when any.
     pub tile_table: Option<wgpu::Buffer>,
     /// Its texture once sent: the level's atlas, a tile's image.
@@ -594,38 +717,31 @@ impl GpuMesh {
         }
         // COPY_SRC: the level thread touches each one once (`GpuMesh::touch`).
         let vb = |what: &str, data: &[u8], usage: wgpu::BufferUsages| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC });
-        // Colours, UVs and tile numbers always backed, so the pipeline's layout never changes:
-        // white, -1 ("no texture here"), zeroes.
-        let white;
-        let colours: &[f32] = match &l.colours {
-            Some(c) if c.len() >= n * 3 => &c[..n * 3],
-            _ => {
-                white = vec![1f32; n * 3];
-                &white
-            }
-        };
-        let none;
-        let uvs: &[f32] = match &l.uvs {
-            Some(u) if u.len() >= n * 2 => &u[..n * 2],
-            _ => {
-                none = vec![-1f32; n * 2];
-                &none
-            }
-        };
+        // Colours, UVs and tile numbers only when the mesh has them: one it has not binds a stand-in
+        // of a few bytes and the shader reads white, -1 ("no texture here") and 0 (`backed`, as the
+        // page's). White and -1 buffers were 740 MB on a 37M-vertex theatre, the zero tiles 150 MB more.
+        let stand_in = |what: &str| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what} (none)")), contents: &[0u8; 16], usage: wgpu::BufferUsages::VERTEX });
         let vertices = vb("verts", bytemuck::cast_slice(&l.vertices[..n * 6]), wgpu::BufferUsages::VERTEX);
-        let colours = vb("colours", bytemuck::cast_slice(colours), wgpu::BufferUsages::VERTEX);
-        let uvs = vb("uvs", bytemuck::cast_slice(uvs), wgpu::BufferUsages::VERTEX);
+        let has_colours = l.colours.as_ref().is_some_and(|c| c.len() >= n * 3);
+        let colours = match &l.colours {
+            Some(c) if has_colours => vb("colours", bytemuck::cast_slice(&c[..n * 3]), wgpu::BufferUsages::VERTEX),
+            _ => stand_in("colours"),
+        };
+        let has_uvs = l.uvs.as_ref().is_some_and(|u| u.len() >= n * 2);
+        let uvs = match &l.uvs {
+            Some(u) if has_uvs => vb("uvs", bytemuck::cast_slice(&u[..n * 2]), wgpu::BufferUsages::VERTEX),
+            _ => stand_in("uvs"),
+        };
         let (tiles, tile_table) = match (&l.uv_tiles, &l.tile_rects) {
             (Some(t), Some(r)) if t.len() >= n && !r.is_empty() => {
                 let mut rects = r.clone();
                 rects.resize(rects.len().div_ceil(4).max(1) * 4, 0.0);
                 (vb("tiles", bytemuck::cast_slice(&t[..n]), wgpu::BufferUsages::VERTEX), Some(vb("tile table", bytemuck::cast_slice(&rects), wgpu::BufferUsages::STORAGE)))
             }
-            _ => (
-                device.create_buffer(&wgpu::BufferDescriptor { label: Some(&format!("{label} tiles (none)")), size: (n * 4).max(4) as u64, usage: wgpu::BufferUsages::VERTEX, mapped_at_creation: false }),
-                None,
-            ),
+            _ => (stand_in("tiles"), None),
         };
+        let flags: [u32; 4] = [has_colours as u32, has_uvs as u32, tile_table.is_some() as u32, 0];
+        let backed = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} backed")), contents: bytemuck::cast_slice(&flags), usage: wgpu::BufferUsages::UNIFORM });
         let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
         // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`),
         // far cells from coarser copies (`add_lods`); a textured mesh's vertices join only where
@@ -659,6 +775,7 @@ impl GpuMesh {
             colours,
             uvs,
             tiles,
+            backed,
             tile_table,
             texture: None,
             surface: None,
@@ -701,6 +818,23 @@ impl GpuMesh {
         Ok(())
     }
 
+    /// `other`'s texture and surface atlas as its own too (the same level again with other index sets); their bytes
+    /// counted when `count`.
+    pub fn share_texture(&mut self, other: &GpuMesh, count: bool) {
+        if let Some((t, v)) = &other.texture {
+            self.put_image(BuiltImage { texture: t.clone(), view: v.clone(), bytes: if count { other.texture_bytes } else { 0 } });
+        }
+        if let Some((t, v)) = &other.surface {
+            self.put_surface(BuiltImage { texture: t.clone(), view: v.clone(), bytes: if count { other.surface_bytes } else { 0 } });
+        }
+    }
+
+    /// An image made by `build_image` as its texture, shared with the level's other slabs; its bytes
+    /// counted on one of them (`count`).
+    pub fn put_image_shared(&mut self, img: &BuiltImage, count: bool) {
+        self.put_image(BuiltImage { texture: img.texture.clone(), view: img.view.clone(), bytes: if count { img.bytes } else { 0 } });
+    }
+
     /// An image made by `build_image` (off the render thread) as its texture.
     pub fn put_image(&mut self, img: BuiltImage) {
         if let Some((_, old)) = self.texture.replace((img.texture, img.view)).map(|(t, _)| ((), t)) {
@@ -709,6 +843,12 @@ impl GpuMesh {
         }
         self.texture_bytes = img.bytes;
         self.bytes += img.bytes;
+    }
+
+    /// A surface atlas made by `build_image`, shared with the level's other slabs; its bytes counted
+    /// on one of them (`count`).
+    pub fn put_surface_shared(&mut self, img: &BuiltImage, count: bool) {
+        self.put_surface(BuiltImage { texture: img.texture.clone(), view: img.view.clone(), bytes: if count { img.bytes } else { 0 } });
     }
 
     /// The level's surface atlas (`LEVEL_SURFACE`), made by `build_image`, in place of any before.
@@ -1075,6 +1215,106 @@ pub fn draw_set(pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline, gr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_widens_narrow_tile_numbers() {
+        // Three vertices with UVs, their tile numbers as u16 (2 in the head) and padded to a word.
+        let mut b: Vec<u8> = Vec::new();
+        let word = |b: &mut Vec<u8>, x: u32| b.extend_from_slice(&x.to_le_bytes());
+        let float = |b: &mut Vec<u8>, x: f32| b.extend_from_slice(&x.to_le_bytes());
+        for x in [18, 3, 0, 0, 0, 0, 1, 2, 4, 0] {
+            word(&mut b, x);
+        }
+        for _ in 0..6 {
+            float(&mut b, 0.0);
+        }
+        for k in 0..18 {
+            float(&mut b, k as f32);
+        }
+        for k in 0..6 {
+            float(&mut b, k as f32 / 10.0);
+        }
+        for t in [5u16, 0, 65535] {
+            b.extend_from_slice(&t.to_le_bytes());
+        }
+        b.extend_from_slice(&[0, 0]);
+        for k in 0..4 {
+            float(&mut b, k as f32);
+        }
+        for i in [0, 1, 2] {
+            word(&mut b, i);
+        }
+        let m = LevelMesh::parse(&b).expect("parses");
+        assert_eq!(m.uv_tiles.as_deref(), Some(&[5u32, 0, 65535][..]));
+        assert_eq!(m.tile_rects.as_deref(), Some(&[0.0f32, 1.0, 2.0, 3.0][..]));
+        assert_eq!(m.indices, vec![0, 1, 2]);
+    }
+
+    /// A strip of `nv` vertices (x = the vertex's number), triangles among neighbours and a few
+    /// reaching far back; edges every third vertex and one across the whole.
+    fn strip(nv: usize) -> LevelMesh {
+        let mut vertices = Vec::new();
+        for v in 0..nv {
+            vertices.extend_from_slice(&[v as f32, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        }
+        let mut indices: Vec<u32> = (0..nv as u32 - 2).flat_map(|v| [v, v + 1, v + 2]).collect();
+        indices.extend_from_slice(&[0, nv as u32 - 1, 1, 7, 2, nv as u32 - 3]);
+        let edges: Vec<u32> = (0..nv as u32 - 1).step_by(3).flat_map(|v| [v, v + 1]).chain([0, nv as u32 - 1]).collect();
+        LevelMesh {
+            colours: Some(vertices.chunks(6).flat_map(|c| [c[0], 0.5, 0.5]).collect()),
+            uv_tiles: Some((0..nv as u32).map(|v| v % 5).collect()),
+            tile_rects: Some(vec![0.0; 4]),
+            uvs: Some(vec![0.0; nv * 2]),
+            vertices,
+            water: vec![1, 2, 3],
+            structure: Vec::new(),
+            glass: vec![4, 5, 6, 0, 1, nv as u32 - 1],
+            indices,
+            edges,
+            bounds: [0.0; 6],
+        }
+    }
+
+    /// The primitives of `set` as their corners' x (the vertex number), sorted.
+    fn prims(m: &LevelMesh, set: &[u32], per: usize) -> Vec<Vec<u32>> {
+        let mut out: Vec<Vec<u32>> = set.chunks_exact(per).map(|p| p.iter().map(|&i| m.vertices[i as usize * 6] as u32).collect()).collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn slabs_keep_every_primitive_once() {
+        let whole = strip(1000);
+        let want_g = prims(&whole, &whole.indices, 3);
+        let want_e = prims(&whole, &whole.edges, 2);
+        let want_w = prims(&whole, &whole.water, 3);
+        let mut want_glass = prims(&whole, &whole.glass, 3);
+        want_glass.sort();
+        assert!(strip(100).into_slabs().is_err());
+        let slabs = whole.into_slabs_of(24 * 300).ok().unwrap();
+        assert_eq!(slabs.len(), 5, "four slabs and the spill");
+        let (mut g, mut e, mut w, mut gl) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for s in &slabs {
+            let n = s.vertices.len() / 6;
+            assert!(s.indices.iter().chain(&s.edges).chain(&s.water).all(|&i| (i as usize) < n));
+            for v in 0..n {
+                assert_eq!(s.colours.as_ref().unwrap()[v * 3], s.vertices[v * 6]);
+                assert_eq!(s.uv_tiles.as_ref().unwrap()[v], s.vertices[v * 6] as u32 % 5);
+            }
+            g.extend(prims(s, &s.indices, 3));
+            e.extend(prims(s, &s.edges, 2));
+            w.extend(prims(s, &s.water, 3));
+            gl.extend(prims(s, &s.glass, 3));
+        }
+        gl.sort();
+        assert_eq!(gl, want_glass, "the glass kept apart, each pane once");
+        g.sort();
+        e.sort();
+        w.sort();
+        assert_eq!((g, e, w), (want_g, want_e, want_w));
+        assert_eq!(slabs[1].vertices[0], 250.0);
+        assert!(slabs[4].indices.len() / 3 < 10, "only what reaches across slabs spills");
+    }
 
     #[test]
     fn level_parses() {

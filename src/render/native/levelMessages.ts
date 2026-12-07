@@ -8,10 +8,12 @@
  *
  * - `LEVEL_NONE`: no level (and no map);
  * - `LEVEL_MESH`: a mesh id (0 the level, else a world tile), a 10-word head (vertex floats,
- *   ground indices, has colours, structure indices, edge indices, water indices, has UVs, has
- *   tile numbers, tile-table floats, the structure indices' glass at their end:
- *   `ModelLevel.structureGlass`), the bounds (6 floats), then positions+normals, colours,
- *   UVs, tile numbers (u32), the tile table and the four index sets;
+ *   ground indices, has colours, structure indices, edge indices, water indices, has UVs, tile
+ *   numbers (0 none, 1 u32, 2 u16 padded to a whole word), tile-table floats, the structure
+ *   indices' glass at their end (`ModelLevel.structureGlass`) with the top bit set when it is the
+ *   same level again with other index sets, its texture kept), the bounds (6 floats), then
+ *   positions+normals, colours, UVs, tile numbers, the tile table and the four index sets. The
+ *   viewport cuts a big level into slabs of at most `SLAB_BYTES` a buffer (src/render/levelSlabs.ts);
  * - `LEVEL_IMAGE`: a mesh id, width, height, mip count, then each level's RGBA (the level's
  *   atlas, a tile's image), each half the one before;
  * - `LEVEL_SURFACE`: as `LEVEL_IMAGE`, the level's surface atlas (normal, roughness, metal; mesh 0 only);
@@ -59,7 +61,7 @@ const NONE = new Uint32Array(0);
  * pieces in order (`MessageBytes`): the head, then views of the level's own arrays, which the
  * parts copy from directly. A 1.45 GB theatre made into one message first was a 400 ms frame.
  */
-export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
+export function meshMessage(id: number, m: MeshSource, keepTexture = false): Uint8Array[] {
   const nv = m.vertices.length - (m.vertices.length % 6);
   const n = nv / 6;
   const colours = m.colours && m.colours.length >= n * 3 ? m.colours.subarray(0, n * 3) : null;
@@ -70,7 +72,7 @@ export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
   const head = new ArrayBuffer(18 * 4);
   const u = new Uint32Array(head);
   const f = new Float32Array(head);
-  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, Math.min(sets[1].length, m.structureGlass ?? 0)]);
+  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, (Math.min(sets[1].length, m.structureGlass ?? 0) | (keepTexture ? 0x8000_0000 : 0)) >>> 0]);
   const b = m.bounds;
   if (b) f.set([b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ], 12);
   else f.set([-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], 12);
@@ -78,10 +80,15 @@ export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
   if (colours) out.push(bytesOf(colours));
   if (uvs) out.push(bytesOf(uvs));
   if (tiles) {
-    // Widened by `set`, the engine's own copy: a mapping `from` was seconds on a 38M-vertex level.
-    const wide = tiles instanceof Uint32Array ? tiles.subarray(0, n) : new Uint32Array(n);
-    if (!(tiles instanceof Uint32Array)) wide.set(ArrayBuffer.isView(tiles) ? (tiles as Uint16Array).subarray(0, n) : Array.prototype.slice.call(tiles, 0, n));
-    out.push(bytesOf(wide));
+    // 16-bit ones as they are (2 in the head), the viewport widens them: widened here, a 1 GB map's held the frame 20 ms.
+    if (tiles instanceof Uint16Array) {
+      u[9] = 2;
+      out.push(bytesOf(tiles.subarray(0, n)));
+      if (n % 2) out.push(new Uint8Array(2));
+    } else {
+      const wide = tiles instanceof Uint32Array ? tiles.subarray(0, n) : Uint32Array.from(Array.prototype.slice.call(tiles, 0, n) as number[]);
+      out.push(bytesOf(wide));
+    }
   }
   if (rects) out.push(bytesOf(rects));
   for (const s of sets) if (s.length) out.push(bytesOf(s));

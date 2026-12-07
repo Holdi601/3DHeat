@@ -9,6 +9,7 @@
  */
 
 import { buildEdgeList } from './level';
+import { trianglesInRange } from './levelSlabs';
 
 /** Indices past which the edges are built in the worker (100k triangles: a few milliseconds here). */
 const AT_ONCE_INDICES = 300_000;
@@ -49,5 +50,25 @@ export function groundEdges(indices: Uint32Array): Uint32Array | Promise<Uint32A
     waiting.set(id, { done, fail: () => fail(new Error('edge worker failed')) });
     // A copy: the renderer keeps drawing from the indices meanwhile.
     w.postMessage({ id, indices });
+  });
+}
+
+/** The ground the worker keeps for `groundEdgesInRange`, by key. */
+let keptGround: { indices: Uint32Array; key: number } | null = null;
+
+/**
+ * The edges of the triangles of `indices` with every corner in [lo, hi), numbered from `lo`: one slab's ground wire
+ * (levelSlabs.ts). The whole ground goes to the worker once for all the slabs that ask, not a copy each.
+ */
+export function groundEdgesInRange(indices: Uint32Array, lo: number, hi: number): Promise<Uint32Array> {
+  const w = edgeWorker();
+  if (!w) return Promise.resolve(buildEdgeList(trianglesInRange(indices, lo, hi)));
+  const id = nextId++;
+  const send = keptGround?.indices !== indices;
+  if (send) keptGround = { indices, key: id };
+  const key = keptGround!.key;
+  return new Promise((done, fail) => {
+    waiting.set(id, { done, fail: () => fail(new Error('edge worker failed')) });
+    w.postMessage(send ? { id, indices, key, lo, hi } : { id, key, lo, hi });
   });
 }

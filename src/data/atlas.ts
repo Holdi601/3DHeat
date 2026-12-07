@@ -327,7 +327,9 @@ export async function composeAtlas(
 ): Promise<Blob | null> {
   if (plan.width === 0 || typeof OffscreenCanvas === 'undefined') return null;
   const canvas = new OffscreenCanvas(plan.width, plan.height);
-  const ctx = canvas.getContext('2d');
+  // Drawn in this worker's memory, not on the GPU: a GPU canvas held the browser's GPU process while it loaded its
+  // shaders (60-70 ms), read the atlas back (130 ms for 8k) and went away (40 ms), and every page frame waited.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, plan.width, plan.height);
