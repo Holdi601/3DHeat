@@ -7,7 +7,10 @@
  * whole, each the body and the four wheels apart, every face with its material
  * (`carLods.ts`). Its header is read at once; a car's own data (one gzip
  * member each) only when a lap is drawn as that car, so a file of hundreds of
- * cars stays on disk.
+ * cars stays on disk. Version 3 adds the game's look: texture coordinates per
+ * piece, the car's images (JPEG or PNG, stored outside any gzip and decoded
+ * straight from the file, `carSkin.ts`), and per material its image, how its
+ * alpha is drawn, its roughness and metal.
  *
  * The shapes are the game's, so the viewer ships none: the file is made on the
  * machine the game is on, loaded once, and kept in this browser.
@@ -39,19 +42,46 @@ export interface PackCar {
   dataAt?: number;
   dataBytes?: number;
   rawBytes?: number;
+  /** Version 3: the car's images; materials point into this list. Identical images of several cars are stored once. */
+  images?: PackImage[];
   /** Version 2: where the wheels' size comes from - `telemetry`: measured from the laps the tool found for the car; `estimate`: from its shape. */
   wheelSize?: 'telemetry' | 'estimate';
 }
 
-/** What a material is: `paint` takes the lap's colour, `taillight` lights up as the car brakes, `tyre` shows its temperature. */
-export type MaterialKind = 'paint' | 'glass' | 'light' | 'taillight' | 'tyre' | 'rim' | 'chrome' | 'trim' | 'interior' | 'other';
+/**
+ * What a material is: `paint` is the body's paint (the game's livery, or the lap's colour), `decal` a livery's number,
+ * logo or stripe over it, `taillight` lights up as the car brakes, `tyre` shows its temperature.
+ */
+export type MaterialKind = 'paint' | 'decal' | 'glass' | 'light' | 'taillight' | 'tyre' | 'rim' | 'chrome' | 'trim' | 'interior' | 'other';
 
 export interface PackMaterial {
   name: string;
   kind: MaterialKind;
-  /** sRGB, 0-1. */
+  /** sRGB, 0-1: the material's colour, a textured one's average (what a far car is drawn in). */
   colour: number[];
   alpha?: number;
+  /** Version 3, each optional: its base-colour image (an index into the car's `images`), normal and roughness/metal maps. */
+  texture?: number;
+  normalTexture?: number;
+  /** G: roughness, B: metal. */
+  mrTexture?: number;
+  /** `MASK`: texels below `alphaCutoff` are not drawn; `BLEND`: see-through. Absent: glass blends, the rest is opaque. */
+  alphaMode?: 'OPAQUE' | 'MASK' | 'BLEND';
+  alphaCutoff?: number;
+  doubleSided?: boolean;
+  roughness?: number;
+  metallic?: number;
+  /** Which texture coordinates the images use: the piece's `uvAt` (0, the default) or `uv2At` (1). */
+  uvSet?: number;
+}
+
+/** A version 3 image: `at` is its first byte in the file itself (no gzip round it), so it is decoded straight from there. */
+export interface PackImage {
+  at: number;
+  bytes: number;
+  mime: 'image/jpeg' | 'image/png';
+  width: number;
+  height: number;
 }
 
 export interface PackLod {
@@ -80,6 +110,9 @@ export interface PackPiece {
   faces: number;
   /** Material index and face count, tiling the faces in order. */
   groups: [number, number][];
+  /** Version 3: float32 u, v a vertex (v 0 at the image's top), 4-byte aligned in the car's data; -1 or absent: none. */
+  uvAt?: number;
+  uv2At?: number;
 }
 
 export interface CarPack {
@@ -90,7 +123,7 @@ export interface CarPack {
   data: ArrayBuffer;
   /** 1 when absent. */
   version?: number;
-  /** Version 2: the file itself, each car's data read from it when needed. */
+  /** Version 2 and 3: the file itself, each car's data (and version 3's images) read from it when needed. */
   blob?: Blob;
 }
 
@@ -98,7 +131,12 @@ const MAGIC = 'H3DCARS1';
 const FORMAT_VERSION = 1;
 const MAGIC_V2 = 'H3DCARS2';
 const FORMAT_V2 = 2;
-const KINDS = new Set<MaterialKind>(['paint', 'glass', 'light', 'taillight', 'tyre', 'rim', 'chrome', 'trim', 'interior', 'other']);
+const MAGIC_V3 = 'H3DCARS3';
+const FORMAT_V3 = 3;
+const KINDS = new Set<MaterialKind>(['paint', 'decal', 'glass', 'light', 'taillight', 'tyre', 'rim', 'chrome', 'trim', 'interior', 'other']);
+const MIMES = new Set(['image/jpeg', 'image/png']);
+/** The largest image side this viewer takes (the files' own budget is 1024). */
+const MAX_IMAGE_SIDE = 8192;
 /** Most vertices one piece may index (16 bits). */
 export const MAX_PIECE_VERTICES = 65_535;
 
@@ -135,23 +173,26 @@ function wholeWheels(car: PackCar): boolean {
 }
 
 /**
- * A version 2 header, checked as far as it can be without the cars' data: every offset inside the file, every
- * piece within 16 bits, every group on a material. The data itself is checked as each car is read (`carLods.ts`).
+ * A version 2 or 3 header, checked as far as it can be without the cars' data: every offset inside the file (version
+ * 3's images too), every piece within 16 bits, every group on a material, every material's image in the car's list.
+ * The data itself is checked as each car is read (`carLods.ts`), an image as it is decoded (`carSkin.ts`).
  */
 export function parseCarPackV2(head: ArrayBuffer, size: number, blob: Blob): CarPack {
   const bytes = new Uint8Array(head);
-  if (head.byteLength < 12 || String.fromCharCode(...bytes.subarray(0, 8)) !== MAGIC_V2) throw new Error('not a car file');
+  const magic = head.byteLength < 12 ? '' : String.fromCharCode(...bytes.subarray(0, 8));
+  if (magic !== MAGIC_V2 && magic !== MAGIC_V3) throw new Error('not a car file');
+  const version = magic === MAGIC_V3 ? FORMAT_V3 : FORMAT_V2;
   const length = new DataView(head).getUint32(8, true);
   if (12 + length > head.byteLength) throw new Error('car file: the header runs past what was read');
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + length))) as Omit<CarPack, 'data'>;
-  if (header.version !== FORMAT_V2 || typeof header.game !== 'string' || !Array.isArray(header.cars)) {
+  if (header.version !== version || typeof header.game !== 'string' || !Array.isArray(header.cars)) {
     throw new Error('not a car file this viewer can read');
   }
-  for (const car of header.cars) checkCarV2(car, size);
-  return { game: header.game, source: header.source, cars: header.cars, data: new ArrayBuffer(0), version: FORMAT_V2, blob };
+  for (const car of header.cars) checkCarV2(car, size, version);
+  return { game: header.game, source: header.source, cars: header.cars, data: new ArrayBuffer(0), version, blob };
 }
 
-function checkCarV2(car: PackCar, size: number): void {
+function checkCarV2(car: PackCar, size: number, version: number): void {
   const bad = (what: string) => new Error(`car file: ${car?.key ?? 'a car'}: ${what}`);
   if (!wholeWheels(car)) throw bad('wheels');
   const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
@@ -162,6 +203,16 @@ function checkCarV2(car: PackCar, size: number): void {
   }
   // A kind this viewer does not know (a newer tool's) is drawn as any other material.
   for (const m of materials) if (!KINDS.has(m.kind)) m.kind = 'other';
+  if (version >= FORMAT_V3) checkLook(car, size, bad);
+  else {
+    // Version 2 has no images: anything a v3 field might say is not read.
+    delete car.images;
+    for (const m of materials) {
+      delete m.texture;
+      delete m.normalTexture;
+      delete m.mrTexture;
+    }
+  }
   if (car.wheelSize !== 'telemetry') car.wheelSize = 'estimate';
   if (!Array.isArray(car.lods) || !car.lods.length) throw bad('no levels of detail');
   for (const lod of car.lods) {
@@ -181,15 +232,49 @@ function checkCarV2(car: PackCar, size: number): void {
           n += g[1];
         }
         if (n !== pc.faces) throw bad('groups that do not cover the faces');
+        for (const k of ['uvAt', 'uv2At'] as const) {
+          const at = pc[k];
+          if (version < FORMAT_V3 || at === undefined || at === -1) {
+            pc[k] = -1;
+            continue;
+          }
+          if (!whole(at) || at % 4 !== 0 || at + pc.vertices * 8 > car.rawBytes!) throw bad('texture coordinates past the data');
+        }
       }
     }
   }
 }
 
-/** A car file of either version: a gzipped version 1, or a version 2 whose header alone is read now. */
+/** A version 3 car's images and its materials' looks: every image inside the file, every material's image in the list. */
+function checkLook(car: PackCar, size: number, bad: (what: string) => Error): void {
+  const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  const images = car.images ?? [];
+  if (!Array.isArray(images)) throw bad('images');
+  for (const im of images) {
+    if (!im || !whole(im.at) || !whole(im.bytes) || im.bytes < 8 || im.at + im.bytes > size) throw bad('an image past the end of the file');
+    if (!MIMES.has(im.mime)) throw bad('an image neither JPEG nor PNG');
+    if (!whole(im.width) || !whole(im.height) || !im.width || !im.height || im.width > MAX_IMAGE_SIDE || im.height > MAX_IMAGE_SIDE) throw bad('an image size');
+  }
+  car.images = images;
+  const unit = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 1;
+  for (const m of car.materials!) {
+    for (const k of ['texture', 'normalTexture', 'mrTexture'] as const) {
+      if (m[k] !== undefined && !(whole(m[k]) && m[k] < images.length)) throw bad(`a material's ${k} not in the car's images`);
+    }
+    // A newer tool's alpha mode, or a number out of range: drawn as if it were not given.
+    if (m.alphaMode !== undefined && m.alphaMode !== 'OPAQUE' && m.alphaMode !== 'MASK' && m.alphaMode !== 'BLEND') delete m.alphaMode;
+    if (m.alphaCutoff !== undefined && !unit(m.alphaCutoff)) delete m.alphaCutoff;
+    if (m.roughness !== undefined && !unit(m.roughness)) delete m.roughness;
+    if (m.metallic !== undefined && !unit(m.metallic)) delete m.metallic;
+    if (m.uvSet !== undefined && m.uvSet !== 0 && m.uvSet !== 1) delete m.uvSet;
+  }
+}
+
+/** A car file of any version: a gzipped version 1, or a version 2 or 3 whose header alone is read now. */
 export async function readCarPack(file: Blob): Promise<CarPack> {
   const start = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (start.length >= 12 && String.fromCharCode(...start.subarray(0, 8)) === MAGIC_V2) {
+  const magic = start.length >= 12 ? String.fromCharCode(...start.subarray(0, 8)) : '';
+  if (magic === MAGIC_V2 || magic === MAGIC_V3) {
     const length = new DataView(start.buffer).getUint32(8, true);
     if (12 + length > file.size) throw new Error('car file: the header runs past the end');
     return parseCarPackV2(await file.slice(0, 12 + length).arrayBuffer(), file.size, file);
@@ -198,7 +283,7 @@ export async function readCarPack(file: Blob): Promise<CarPack> {
   return parseCarPack(await new Response(stream).arrayBuffer());
 }
 
-/** A version 2 car's data, after its gzip. */
+/** A version 2 or 3 car's data, after its gzip. */
 export async function readPackCarData(pack: CarPack, car: PackCar): Promise<ArrayBuffer> {
   if (!pack.blob || car.dataAt === undefined || car.dataBytes === undefined) throw new Error(`car file: ${car.key}: no data`);
   const slice = pack.blob.slice(car.dataAt, car.dataAt + car.dataBytes);

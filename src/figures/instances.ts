@@ -123,9 +123,9 @@ export function adoptMesh(t: Template, data: Float32Array, count: number): Figur
   return m;
 }
 
-/** A mesh made elsewhere and drawn as it is (a race car's level of detail, `race/carDraws.ts`). */
-export function newMesh(data: Float32Array, count: number): FigureMesh {
-  return { id: nextId++, data, count };
+/** A mesh made elsewhere and drawn as it is (a race car's level of detail, `race/carDraws.ts`), with its atlas if any. */
+export function newMesh(data: Float32Array, count: number, skin?: SkinRef): FigureMesh {
+  return { id: nextId++, data, count, ...(skin ? { skin } : {}) };
 }
 
 /** Where a mesh vertex keeps its edge code (`markEdges`), the third of the three spare floats. */

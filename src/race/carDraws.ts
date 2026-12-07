@@ -17,11 +17,19 @@
  * pixel), while the car stays at the level it had; so no frame waits on a
  * finely made car arriving. A level nobody has drawn for half a minute is let
  * go, and built again when needed.
+ *
+ * Version 3 cars carry the game's images (`carSkin.ts`): levels drawn big
+ * enough to show them (from about `SKIN_MIN_PX` long) carry their places in
+ * the car's atlas, which every renderer puts on the GPU a slice a frame and
+ * shares between all cars drawing the same images; smaller cars, and any car
+ * until its atlas is there, are drawn in their materials' colours.
  */
 
 import { InstanceBatches, newMesh, type FigureBatch, type FigureMesh } from '../figures/instances';
+import type { SkinRef } from '../figures/skinLayout';
 import type { CarPack, PackCar } from './carPack';
-import { buildLod, lodTriangles, STRIDE, type LodMeshes } from './carLods';
+import { buildLod, lodTriangles, STRIDE, tyreGain, type CarLook, type LodMeshes } from './carLods';
+import { carSkin, type CarSkinPlan } from './carSkin';
 import type { LodReply, LodRequest } from './carLodWorker';
 import type { Frame3, Rgb, Vec3 } from './geometry';
 
@@ -38,9 +46,13 @@ export interface CarDraw {
   /** Each wheel at its hub, turned by the steering and rolled along. */
   wheels: Frame3[];
   scale: number;
+  /** The lap's colour: the paint's when `look` is "laps". */
   paint: Rgb;
   brake: Rgb;
-  tyres: Rgb[];
+  /** Each tyre's temperature colour; null: the tyre as it is. */
+  tyres: (Rgb | null)[];
+  /** As the game draws the car (the default), or its paint in the lap's colour. */
+  look?: CarLook;
 }
 
 /** How big a metre is on screen at a distance, in device pixels. */
@@ -62,6 +74,9 @@ const COLD_FRAMES = 300;
 const DROP_FRAMES = 1800;
 /** Levels built at once. */
 const IN_FLIGHT = 2;
+/** A level used for cars at least this long on screen (device pixels) carries the car's images; smaller, its colours. */
+export const SKIN_MIN_PX = 150;
+const WHITE: Rgb = [1, 1, 1];
 
 interface LodState {
   status: 'queued' | 'loading' | 'ready' | 'failed';
@@ -72,6 +87,8 @@ interface LodState {
   all: FigureMesh[];
   warm: number;
   lastFrame: number;
+  /** The car's atlas its meshes draw with, when the level shows the car's images. */
+  skin?: SkinRef;
 }
 
 interface Request {
@@ -80,6 +97,12 @@ interface Request {
   car: PackCar;
   lod: number;
   mirror: boolean;
+  look: CarLook;
+}
+
+/** Whether level `k` of a car is drawn big enough to show the car's images. */
+export function skinnedLevel(car: Pick<PackCar, 'lods' | 'length'>, k: number): boolean {
+  return k === 0 || lodThreshold(car, k - 1) >= SKIN_MIN_PX;
 }
 
 const EMPTY: FigureMesh[] = [];
@@ -121,10 +144,12 @@ export class RaceCars {
       const target = this.state(d, want);
       const coarsest = this.state(d, sizes.length - 1);
       let show = -1;
+      let shown: LodState | undefined;
       if (ready(target)) show = want;
       else {
         const before = this.shown.get(d.key);
         if (before !== undefined && ready(this.peek(d, before))) show = before;
+        else if (before !== undefined && ready((shown = this.peek(d, before, other(d))))) show = before;
         else {
           for (let k = 0; k < sizes.length && show < 0; k++) {
             for (const j of [want - k, want + k]) {
@@ -149,12 +174,16 @@ export class RaceCars {
       }
       if (show < 0) continue;
       this.shown.set(d.key, show);
-      const s = this.peek(d, show)!;
+      // The level in the look asked for; the other look's while that one comes (the look was just switched).
+      const s = ready(this.peek(d, show)) ? this.peek(d, show)! : shown!;
       s.lastFrame = this.frameNo;
       for (const m of s.body) this.batches.add(m, d.body, d.scale, d.paint);
       for (const m of s.lamps) this.batches.add(m, d.body, d.scale, d.brake);
+      const gain = tyreGain(d.car);
       s.wheels.forEach((ms, w) => {
-        for (const m of ms) this.batches.add(m, d.wheels[w], d.scale, d.tyres[w]);
+        const t = d.tyres[w];
+        const tyre: Rgb = t ? [t[0] * gain, t[1] * gain, t[2] * gain] : WHITE;
+        for (const m of ms) this.batches.add(m, d.wheels[w], d.scale, tyre);
       });
     }
     for (const key of this.shown.keys()) if (!seen.has(key)) this.shown.delete(key);
@@ -174,8 +203,8 @@ export class RaceCars {
     return this.batches.list;
   }
 
-  private peek(d: CarDraw, lod: number): LodState | undefined {
-    return this.states.get(d.car)?.get(`${lod}|${d.mirror ? 1 : 0}`);
+  private peek(d: CarDraw, lod: number, look: CarLook = d.look ?? 'game'): LodState | undefined {
+    return this.states.get(d.car)?.get(`${lod}|${d.mirror ? 1 : 0}|${look}`);
   }
 
   /** A level's state, asked for if it is not yet. */
@@ -185,13 +214,14 @@ export class RaceCars {
       byCar = new Map();
       this.states.set(d.car, byCar);
     }
-    const key = `${lod}|${d.mirror ? 1 : 0}`;
+    const look = d.look ?? 'game';
+    const key = `${lod}|${d.mirror ? 1 : 0}|${look}`;
     let s = byCar.get(key);
     if (!s) {
       s = { status: 'queued', body: EMPTY, lamps: EMPTY, wheels: [], all: EMPTY, warm: 0, lastFrame: this.frameNo };
       byCar.set(key, s);
       this.live.add({ car: d.car, key, state: s });
-      this.queue.push({ state: s, pack: d.pack, car: d.car, lod, mirror: d.mirror });
+      this.queue.push({ state: s, pack: d.pack, car: d.car, lod, mirror: d.mirror, look });
     }
     return s;
   }
@@ -215,7 +245,9 @@ export class RaceCars {
       if (r.state.status !== 'queued') continue;
       r.state.status = 'loading';
       this.inFlight++;
-      void this.build(r)
+      const skin = skinnedLevel(r.car, r.lod) ? carSkin(r.pack, r.car) : null;
+      r.state.skin = skin?.ref;
+      void this.build(r, skin?.plan ?? null)
         .then((m) => this.adopt(r.state, m))
         .catch((err: unknown) => {
           r.state.status = 'failed';
@@ -230,7 +262,7 @@ export class RaceCars {
   }
 
   private adopt(s: LodState, m: LodMeshes): void {
-    const mesh = (a: Float32Array) => newMesh(a, a.length / STRIDE);
+    const mesh = (a: Float32Array) => newMesh(a, a.length / STRIDE, s.skin);
     s.body = m.body.map(mesh);
     s.lamps = m.lamps.map(mesh);
     s.wheels = m.wheels.map((w) => w.map(mesh));
@@ -239,19 +271,20 @@ export class RaceCars {
     s.status = 'ready';
   }
 
-  private build(r: Request): Promise<LodMeshes> {
+  private build(r: Request, skin: CarSkinPlan | null): Promise<LodMeshes> {
     const car = r.car;
     if (!r.pack.blob || car.dataAt === undefined || car.dataBytes === undefined) return Promise.reject(new Error('no data'));
+    const opts = { look: r.look, skin };
     const w = this.workerOf();
     if (!w) {
       // No workers (tests): on this thread.
-      return readData(r.pack.blob, car).then((raw) => buildLod(raw, car, r.lod, r.mirror));
+      return readData(r.pack.blob, car).then((raw) => buildLod(raw, car, r.lod, r.mirror, opts));
     }
     const id = this.nextId++;
     return new Promise<LodMeshes>((resolve, reject) => {
       this.pending.set(id, (reply) => ('error' in reply ? reject(new Error(reply.error)) : resolve(reply.meshes)));
       const header = { key: car.key, wheels: car.wheels, materials: car.materials, lods: car.lods, rawBytes: car.rawBytes, dataAt: car.dataAt!, dataBytes: car.dataBytes! };
-      w.postMessage({ id, blob: r.pack.blob!, car: header, lod: r.lod, mirror: r.mirror } satisfies LodRequest);
+      w.postMessage({ id, blob: r.pack.blob!, car: header, lod: r.lod, mirror: r.mirror, opts } satisfies LodRequest);
     });
   }
 
@@ -278,6 +311,10 @@ export class RaceCars {
     for (const done of this.pending.values()) done({ id: 0, error: 'closed' });
     this.pending.clear();
   }
+}
+
+function other(d: CarDraw): CarLook {
+  return (d.look ?? 'game') === 'game' ? 'laps' : 'game';
 }
 
 function ready(s: LodState | undefined): boolean {

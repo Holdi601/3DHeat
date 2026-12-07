@@ -47,6 +47,12 @@ export interface SkinRef {
   w: number;
   h: number;
   cells: SkinCell[];
+  /**
+   * A race car file's images (`race/carSkin.ts`): read from this file at their offsets in place of a model's `.glb`
+   * (`at` and `tag` then only name it); a cell's `src` is an index into `images`.
+   */
+  blob?: Blob;
+  images?: { at: number; bytes: number; mime: string }[];
 }
 
 export interface SkinLayout {
@@ -131,7 +137,7 @@ export const SKIN_UV_STEPS = 4095;
  * A vertex's texture coordinates (`u`, `v` within the image, 0..1, v down from the top) in `cell` of a `w` x `h` atlas,
  * as the one float a mesh vertex keeps it in: -(1 + x * 4096 + y), x and y in 0..4095 across the atlas.
  */
-export function packSkinUv(cell: SkinCell, u: number, v: number, w: number, h: number): number {
+export function packSkinUv(cell: Pick<SkinCell, 'x' | 'y' | 'w' | 'h'>, u: number, v: number, w: number, h: number): number {
   const cu = u < 0 ? 0 : u > 1 ? 1 : u;
   const cv = v < 0 ? 0 : v > 1 ? 1 : v;
   const x = Math.round(((cell.x + cu * cell.w) / w) * SKIN_UV_STEPS);

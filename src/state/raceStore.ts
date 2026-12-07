@@ -13,6 +13,7 @@ import { onLanguageChange, t } from '../i18n';
 import { useUnitsStore } from './unitsStore';
 import { analyse, classOf, type Analysis } from '../race/analysis';
 import type { CarPack } from '../race/carPack';
+import type { CarLook } from '../race/carLods';
 import { unnamedCar, type LapTrace } from '../race/lap';
 import {
   lapMotion,
@@ -55,6 +56,8 @@ export interface RaceView {
   cars: boolean;
   /** Each car in its own shape (see `carMatch.ts`), not the single-seater that hides nothing. */
   carShapes: boolean;
+  /** A car file's cars as the game draws them (its paint, decals, glass, tyres), or their paint in each lap's colour. */
+  carLook: CarLook;
   /** Car size multiplier: 1 is the car's size in the game, and only the slider changes it. */
   carScale: number;
   /** Tyre, slip and suspension colours on the cars. */
@@ -202,6 +205,7 @@ export const useRaceStore = create<RaceState>((set, get) => ({
     map: 'where',
     cars: true,
     carShapes: true,
+    carLook: 'game',
     carScale: 1,
     telemetry: true,
     labels: true,

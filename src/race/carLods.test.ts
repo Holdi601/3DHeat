@@ -150,7 +150,7 @@ describe('car file version 2', () => {
 
   it('builds a level: body, lamps and wheels apart, in the figure frame, on the road', () => {
     const { car, raw } = boxCar();
-    const m = buildLod(raw.buffer as ArrayBuffer, car as PackCar, 0, false);
+    const m = buildLod(raw.buffer as ArrayBuffer, car as PackCar, 0, false, { look: 'laps' });
     expect(m.triangles).toBe(4 + 8);
     // Paint and glass in the body (3 triangles), the lamp alone, a tyre and a rim triangle per wheel.
     expect(m.body.map((a) => a.length / STRIDE)).toEqual([9]);
@@ -159,7 +159,7 @@ describe('car file version 2', () => {
     const b = m.body[0];
     // The first vertex (file -0.9, 0.3, 2): forward 2, up 0.3 over the road (the wheels' bottoms at 0), right -0.9.
     expect([b[0], b[1], b[2]]).toEqual([2, expect.closeTo(0.3, 5), expect.closeTo(-0.9, 5)]);
-    // Paint is tinted with the lap's colour; glass keeps its colour and is see-through.
+    // In the laps' colours paint is tinted with the lap's colour; glass keeps its colour and is see-through.
     expect(b[11]).toBe(1);
     const glass = 6 * STRIDE;
     expect(b[glass + 11]).toBe(0);
@@ -174,6 +174,10 @@ describe('car file version 2', () => {
     expect(w[3 * STRIDE + 11]).toBe(0);
     expect(Math.hypot(w[7], w[8], w[9])).toBeCloseTo(1);
     expect(m.hubs[0].at).toEqual([1.3, expect.closeTo(0.33, 5), -0.8]);
+    // As the game draws it (the default): the paint in its own colour, untinted.
+    const g = buildLod(raw.buffer as ArrayBuffer, car as PackCar, 0, false).body[0];
+    expect(g[11]).toBe(0);
+    expect(g[3]).toBeCloseTo(0.8);
   });
 
   it('mirrored: the right drawn on the left, the faces turned to keep their outside', () => {

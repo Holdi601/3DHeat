@@ -152,6 +152,7 @@ export class RaceScene {
           model: state.view.carShapes ? carBody(lap, state.carPacks).model : undefined,
           draws: this.frame.carDraws,
           key: lap.id,
+          look: state.view.carLook,
         });
         // The moment of a hit: a shock ring spreading from the car.
         for (const hit of impacts(lap)) {

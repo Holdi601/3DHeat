@@ -76,7 +76,9 @@ export function tintCell(px: Uint8Array, w: number, x0: number, y0: number, cw: 
 
 async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[] }> {
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('no OffscreenCanvas in this browser');
-  const { json, bin } = readGlb(await glbOf(skin.at, skin.tag));
+  // A race car file's images are read from the file itself at their offsets, never copied whole.
+  const file = skin.blob && skin.images ? { blob: skin.blob, images: skin.images } : null;
+  const { json, bin } = file ? { json: null, bin: null } : readGlb(await glbOf(skin.at, skin.tag));
   const canvas = new OffscreenCanvas(skin.w, skin.h);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('no 2D canvas');
@@ -86,9 +88,16 @@ async function build(skin: SkinRef): Promise<SkinAnswer & { levels: Uint8Array[]
   for (const c of skin.cells) {
     let bmp = bitmaps.get(c.src);
     if (bmp === undefined) {
-      const img = imageBytes(json, bin, c.src);
+      let src: Blob | null = null;
+      if (file) {
+        const im = file.images[c.src];
+        src = im ? file.blob.slice(im.at, im.at + im.bytes, im.mime) : null;
+      } else {
+        const img = imageBytes(json!, bin!, c.src);
+        src = img ? new Blob([img.bytes.slice()], { type: img.mime }) : null;
+      }
       try {
-        bmp = img ? await createImageBitmap(new Blob([img.bytes.slice()], { type: img.mime }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
+        bmp = src ? await createImageBitmap(src, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
       } catch {
         bmp = null;
       }

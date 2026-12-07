@@ -36,6 +36,7 @@ import {
 } from './geometry';
 import type { CarModel } from './carModel';
 import { uprightFrame, type CarDraw } from './carDraws';
+import type { CarLook } from './carLods';
 import { carGround } from './carPack';
 import type { CarState } from './replay';
 import { CHANNELS, type WheelGlyph } from './schema';
@@ -65,6 +66,8 @@ export interface GlyphOptions {
    */
   draws?: CarDraw[];
   key?: string;
+  /** A car file's car as the game draws it (the default), or its paint in the lap's colour. */
+  look?: CarLook;
 }
 
 /** How far under the recorded position the road is, metres. */
@@ -525,7 +528,8 @@ function modelCar(
       const u: [number, number, number] = [wf.u[0] * c + wf.f[0] * sn, wf.u[1] * c + wf.f[1] * sn, wf.u[2] * c + wf.f[2] * sn];
       return { o: at0, f, r: wf.r, u };
     });
-    const tyres = glyphs.map((g): Rgb => (g.tyreColour !== undefined ? temperatureColor(g.tyreColour) : TYRE));
+    // A tyre as it is, or in its temperature's colour when the telemetry shows it.
+    const tyres = glyphs.map((g): Rgb | null => (g.tyreColour !== undefined ? temperatureColor(g.tyreColour) : null));
     o.draws!.push({
       key: o.key!,
       pack: gpu.pack,
@@ -537,6 +541,7 @@ function modelCar(
       paint: body,
       brake: brakeCol,
       tyres,
+      look: o.look ?? 'game',
     });
   } else {
     shell(out, b, model, body, top, o.wheelSide);

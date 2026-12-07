@@ -5,7 +5,7 @@
  * data is read from the file here too, and kept for the car's other levels.
  */
 
-import { buildLod, type LodCar, type LodMeshes } from './carLods';
+import { buildLod, type LodCar, type LodMeshes, type LodOptions } from './carLods';
 
 export interface LodRequest {
   id: number;
@@ -13,6 +13,7 @@ export interface LodRequest {
   car: LodCar & { dataAt: number; dataBytes: number };
   lod: number;
   mirror: boolean;
+  opts?: LodOptions;
 }
 
 export type LodReply = { id: number; meshes: LodMeshes } | { id: number; error: string };
@@ -45,7 +46,7 @@ self.onmessage = async (e: MessageEvent<LodRequest>) => {
   try {
     const raw = await dataOf(r);
     if (raw.byteLength !== r.car.rawBytes) throw new Error(`car file: ${r.car.key}: its data is ${raw.byteLength} bytes, not ${r.car.rawBytes}`);
-    const meshes = buildLod(raw, r.car, r.lod, r.mirror);
+    const meshes = buildLod(raw, r.car, r.lod, r.mirror, r.opts);
     (self as unknown as Worker).postMessage({ id: r.id, meshes } satisfies LodReply, transfers(meshes));
   } catch (err) {
     (self as unknown as Worker).postMessage({ id: r.id, error: err instanceof Error ? err.message : String(err) } satisfies LodReply);

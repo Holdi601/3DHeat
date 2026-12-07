@@ -103,6 +103,7 @@ highlighted.
 | **Track from the laps** | on | a road surface for a course with no extracted model (hidden while a course model is loaded) |
 | **All values on the cards** | off | every channel listed on each HUD card |
 | **Real car shapes** | on | each car in the shape of its counterpart (see [The cars](#the-cars)); off: the open single-seater, which hides nothing of the telemetry |
+| **Car look**: *As in the game* / *Lap colours* | As in the game | (cars from a car file) each car in the game's own paint, decals, glass and tyres; or its paint plain in its lap's colour, no decals, so the laps are told apart |
 | **Car size** | 1× | 1× to 10× in steps of 0.5; 1× is the car's real size, as long and wide as it is in the game. Nothing but this slider changes it |
 
 ## Driven lines
@@ -188,8 +189,9 @@ every colour on screen, on all three tabs ([`HelpPanel.tsx`](https://github.com/
 
 ## The cars
 
-**Each car in its own shape**, in its lap's colour and at its real size. The
-shapes come from a car file, made once on the machine the game is on:
+**Each car in its own shape**, at its real size, and with a car file that
+holds the game's images, **in its own paint**. The shapes come from a car file,
+made once on the machine the game is on:
 
 ```
 python -m heat3d_gamefiles cars -o forza.h3dcars
@@ -245,11 +247,18 @@ a car newer than the file shows its nearest relation until the file is made
 again. A lap's tooltip, and the line under the car size for the focused lap, say
 what it is drawn as and how near that is.
 
-The viewer's own cars have dark windows. A car from a car file is painted in its
-lap's colour; its glass is see-through, its tail lamps light up as it brakes,
-its tyres show their temperature in the tyre colours below, and its rims, lamps,
-chrome and trim keep their own colours. Its own wheels turn with the steering and
-roll along with the car. The GPU draws these cars: each level of detail is built
+The viewer's own cars have dark windows. A car from a car file is drawn as the
+game draws it (**Car look** *As in the game*): a file of version 3 carries the
+game's images, so the paint shows the car's default livery, numbers and logos
+lie on it as decals (cut out round their edges), the glass is see-through by
+its image's own alpha, and tyres, rims and the rest wear their images; a file
+without images (version 2) draws each material in its own colour. *Lap colours*
+paints the body plain in the lap's colour instead and leaves the decals out;
+glass, tyres and rims stay as in the game. Either way its tail lamps light up
+as it brakes, and with *Tyres & suspension* on its tyres take their
+temperature colours below (over the tyre's image, brightened so a black tyre
+shows them). Its own wheels turn with the steering and roll along with the
+car. The GPU draws these cars: each level of detail is built
 once and uploaded a few megabytes a frame, so a finely made car never holds up a
 frame ([`carDraws.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carDraws.ts)). Each car is drawn at the level of detail its size on
 screen calls for: the finest from about 400 pixels long (a chase camera's
@@ -260,8 +269,21 @@ the level it needs has arrived, a car is drawn at the one it had (for its first
 moment on screen, at none). A car whose data cannot be read is left out and
 named in the browser's console.
 
+A car's images go into **one atlas per car** (up to 2048 pixels a side, with
+mip levels so a small car reads the smaller levels), made off the page's
+thread straight from the file at the images' places in it, and put on the
+graphics card a slice a frame by WebGPU, WebGL2 and the app's viewport alike
+([`carSkin.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carSkin.ts), [`figureSkins.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/figureSkins.ts)). Every lap of the same
+car, and cars that draw the very same images, share one atlas. Only the
+levels of detail used for a car at least about 150 pixels long carry the
+images; smaller cars, and any car until its atlas has arrived, are drawn in
+their materials' colours (a textured material's colour is its image's
+average). The atlases share the figures' memory budget: past it, atlases not
+drawn for a while go first, and a car waiting for room keeps its colours.
+
 An older car file (version 1: one low-detail shell a car, one colour all over)
-still loads; make it again for the cars' full shapes. With one, and with the
+still loads; make it again for the cars' full shapes, and with a tool that
+writes version 3 for their paint. With one, and with the
 viewer's own cars, the wheels, tail lights and lamps are drawn as on the
 single-seater. The telemetry glyphs below are drawn on every car; the pushrod
 runs up the outside of the wheel, where it can be seen, and the wishbones are
@@ -349,6 +371,46 @@ Code: [`src/race/replay.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ra
 [`src/race/glyph.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/glyph.ts),
 [`src/ui/race/RaceBar.tsx`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/race/RaceBar.tsx) (`Transport`),
 [`src/ui/race/RaceLabels.tsx`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/race/RaceLabels.tsx).
+
+### Car files
+
+A car file (`.h3dcars`) starts with 8 bytes of magic, a little-endian uint32
+header length and the header as UTF-8 JSON, padded with spaces to 4 bytes
+([`carPack.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carPack.ts)).
+
+- `H3DCARS1` (version 1): the whole file gzipped; each car one shell of int16
+  millimetre positions and uint16 faces.
+- `H3DCARS2` (version 2): header `{format: "heat3d-cars", version: 2, game,
+  source, cars}`. Each car: `key`, `ordinals`, `make`, `model`, `year`,
+  `height`, `length`, `wheels` (x, y, z, radius: FL, FR, RL, RR; metres, x
+  right, y up, z forward), `lights`, `wheelSize`, `materials` (`name`, `kind`:
+  paint, glass, light, taillight, tyre, rim, chrome, trim, interior, other;
+  `colour` sRGB 0-1, `alpha`), `lods` (finest first, optional `distance`; each
+  `parts` with `role` body or wheel, `wheel` 0-3, `pivot`, `pieces`) and its
+  data: `dataAt`/`dataBytes` (one gzip member in the file), `rawBytes` (after
+  the gzip). A piece is at most 65,535 vertices: `vertexAt` (int16 mm x, y, z),
+  `normalAt` (int8 x, y, z, or -1), `faceAt` (uint16 triangles), `faces`,
+  `groups` ([material, face count] in face order); offsets are into the
+  car's data after its gzip.
+- `H3DCARS3` (version 3): version 2 plus the game's look. A piece adds `uvAt`
+  (float32 u, v a vertex, 4-byte aligned, v 0 at the image's top; -1 none) and
+  `uv2At`. A car adds `images`: `{at, bytes, mime: "image/jpeg" | "image/png",
+  width, height}`, `at` a byte offset into the file itself (outside any gzip);
+  identical images of several cars are stored once and listed by each. A
+  material adds `texture` (base colour), `normalTexture`, `mrTexture` (G
+  roughness, B metal), each an index into the car's `images`; `alphaMode`
+  (`OPAQUE`, `MASK` with `alphaCutoff`, `BLEND`; absent: glass blends, the
+  rest is opaque), `doubleSided`, `roughness`, `metallic`, and `uvSet` (0: `uvAt`,
+  1: `uv2At`). Kind `decal` is a livery's number, logo or stripe (`MASK` or
+  `BLEND`). A textured material's `colour` is its image's average, what a far car is
+  drawn in. A textured part draws its image alone, never times its colour.
+
+A file is refused whole when an offset runs past the file or the car's data,
+a piece is over 16 bits, a group points past the materials, or a material's
+image is not in its car's list; an unknown kind or alpha mode (a newer tool's)
+is read as `other` or as none given. The viewer reads normal and
+roughness/metal maps but does not draw them on cars yet: cars are lit from
+their vertex normals, `roughness` sets their shine.
 
 ### What a car is at a moment
 

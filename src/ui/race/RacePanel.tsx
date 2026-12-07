@@ -14,6 +14,7 @@ import { causeGroup, lapColors } from '../../race/scene';
 import { SHOW_ALL_UP_TO, useRaceStore, type CourseChoice, type RaceMap } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { Check, Section, Segmented, Slider } from '../controls';
+import type { CarLook } from '../../race/carLods';
 import { openPicker } from '../../data/filePick';
 import { int, list, num, t } from '../../i18n';
 import type { Values } from '../../i18n/message';
@@ -1182,6 +1183,19 @@ function RaceViewSection() {
           title={t('race.ui.view.hudDetailsTitle')}
         />
       </div>
+      {view.cars && view.carShapes && (
+        <div className="row wrap" style={{ gap: 8, marginTop: 8, alignItems: 'center' }} title={t('race.ui.look.title')}>
+          <span>{t('race.ui.look.label')}</span>
+          <Segmented<CarLook>
+            value={view.carLook}
+            options={[
+              { value: 'game', label: t('race.ui.look.game'), title: t('race.ui.look.gameTitle') },
+              { value: 'laps', label: t('race.ui.look.laps'), title: t('race.ui.look.lapsTitle') },
+            ]}
+            onChange={(carLook) => patch({ carLook })}
+          />
+        </div>
+      )}
       <Slider
         label={t('race.ui.view.carScale')}
         value={view.carScale}
