@@ -6,6 +6,7 @@ import { carSkin } from './carSkin';
 import { RaceCars, skinnedLevel, uprightFrame, type CarDraw } from './carDraws';
 import { unpackSkinUv } from '../figures/skinLayout';
 import { tintOf } from '../figures/tint';
+import { markResident, nextToUpload, setMeshUploader } from '../figures/residency';
 
 const file = (count = 1) => new Blob([syntheticCarFile(count).slice()]);
 
@@ -109,8 +110,9 @@ describe('a version 3 car as the game draws it', () => {
     expect(u * skin.plan.w).toBeGreaterThanOrEqual(cell.x - 1);
     expect(u * skin.plan.w).toBeLessThanOrEqual(cell.x + cell.w + 1);
     expect(v * skin.plan.h).toBeGreaterThanOrEqual(cell.y - 1);
-    // Decals: cut out at the file's cutoff, lifted off the flank.
-    const decals = body.filter((v) => tintOf(v.tint).cut > 0);
+    // Decals: apart (drawn once the atlas is there), cut out at the file's cutoff, lifted off the flank.
+    expect(body.some((v) => tintOf(v.tint).cut > 0)).toBe(false);
+    const decals = vertices(meshes.decals);
     expect(decals).toHaveLength(12);
     expect(tintOf(decals[0].tint).cut).toBeCloseTo(0.5, 2);
     expect(Math.abs(decals[0].at[2])).toBeCloseTo(0.902, 3);
@@ -126,7 +128,7 @@ describe('a version 3 car as the game draws it', () => {
     const paint = body.filter((v) => tintOf(v.tint).team);
     expect(paint.length).toBeGreaterThan(0);
     expect(paint.every((v) => v.skin === 0)).toBe(true);
-    expect(body.some((v) => tintOf(v.tint).cut > 0)).toBe(false);
+    expect(meshes.decals).toHaveLength(0);
     // The glass keeps its image.
     expect(body.some((v) => v.skin < 0 && v.rgba[3] < 0.995)).toBe(true);
   });
@@ -144,6 +146,14 @@ describe('a version 3 car as the game draws it', () => {
     }
     // A dark tyre's temperature colour is brightened to show on it.
     expect(tyreGain(car)).toBeCloseTo(8.5);
+  });
+
+  it('a level drawn without the atlas has no decals', async () => {
+    const pack = await readCarPack(file());
+    const car = pack.cars[0];
+    const m = buildLod(await readPackCarData(pack, car), car, 0, false, { look: 'game', skin: null });
+    expect(m.decals).toHaveLength(0);
+    expect(vertices(m.body).every((v) => v.skin === 0)).toBe(true);
   });
 
   it('a level drawn small has no atlas places', async () => {
@@ -192,6 +202,30 @@ describe('version 3 cars drawn by the GPU', () => {
     expect([...wheel.data.slice(12, 15)]).toEqual([1, 1, 1]);
     const hot = await settle(cars, draw(pack, 'game', [[0.1, 0, 0], [0.1, 0, 0], [0.1, 0, 0], [0.1, 0, 0]]), 2000);
     expect(hot[hot.length - 1].data[12]).toBeCloseTo(0.85);
+  });
+
+  it('shows a level only once the renderer has every piece of it on the GPU', async () => {
+    const pack = await readCarPack(file());
+    const cars = new RaceCars();
+    const view = { eye: [10, 0, 0], pxPerMetre: () => 40 / 4.4 };
+    setMeshUploader(true);
+    try {
+      const d = draw(pack, 'game');
+      let batches = cars.frame([d], view, [0, 0, 0]);
+      for (let i = 0; i < 40 && !batches.length; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+        batches = cars.frame([d], view, [0, 0, 0]);
+        // The renderer takes one asked-for mesh a frame.
+        if (i % 3 === 2) {
+          const m = nextToUpload();
+          if (m) markResident(m.id, true);
+        }
+        if (!batches.length) expect(cars.busy).toBe(true);
+      }
+      expect(batches).toHaveLength(1);
+    } finally {
+      setMeshUploader(false);
+    }
   });
 
   it('switching the look keeps the car on screen while the other look is built', async () => {

@@ -70,6 +70,11 @@ export interface LodOptions {
 export interface LodMeshes {
   body: Float32Array[];
   lamps: Float32Array[];
+  /**
+   * The body's decals, drawn only once the car's atlas is on the GPU (`carDraws.ts`): without their images they would
+   * be patches of their average colour. Empty in a level without the atlas, and in the laps' colours.
+   */
+  decals: Float32Array[];
   /** FL, FR, RL, RR, each about its hub; empty when the level has no such wheel. */
   wheels: Float32Array[][];
   /** Each wheel's hub in the figure frame (forward, up, right), and its radius. */
@@ -94,6 +99,7 @@ export function buildLod(raw: ArrayBuffer, car: LodCar, lod: number, mirror: boo
   const side = mirror ? -1 : 1;
   const body = new Builder();
   const lamps = new Builder();
+  const decals = new Builder();
   const wheels = [0, 1, 2, 3].map(() => new Builder());
   const hubs = car.wheels.map((w) => ({ at: [w[2], w[1] - ground, w[0] * side] as [number, number, number], radius: w[3] }));
   let triangles = 0;
@@ -107,11 +113,11 @@ export function buildLod(raw: ArrayBuffer, car: LodCar, lod: number, mirror: boo
       emitPiece(raw, car.key, pc, (mat) => {
         const m = materials[mat];
         if (wheel >= 0) return wheels[wheel];
-        return m?.kind === 'taillight' ? lamps : body;
+        return m?.kind === 'taillight' ? lamps : m?.kind === 'decal' ? decals : body;
       }, materials, ground, side, pivot, look, skin);
     }
   }
-  return { body: body.done(), lamps: lamps.done(), wheels: wheels.map((w) => w.done()), hubs, triangles };
+  return { body: body.done(), lamps: lamps.done(), decals: decals.done(), wheels: wheels.map((w) => w.done()), hubs, triangles };
 }
 
 /** Triangles into pieces of at most `CHUNK_TRIANGLES`. */
@@ -174,8 +180,9 @@ function emitPiece(
   for (const [mat, count] of pc.groups) {
     const m = materials[mat];
     const kind: MaterialKind = m?.kind ?? 'other';
-    // In the laps' colours a livery's decals are left out: the paint under them is the lap's.
-    if (kind === 'decal' && look === 'laps') {
+    // In the laps' colours a livery's decals are left out (the paint under them is the lap's); so are they in a level
+    // drawn without the car's images, where they would be patches of their average colour.
+    if (kind === 'decal' && (look === 'laps' || !skin)) {
       face += count;
       continue;
     }

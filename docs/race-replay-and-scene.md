@@ -259,8 +259,9 @@ as it brakes, and with *Tyres & suspension* on its tyres take their
 temperature colours below (over the tyre's image, brightened so a black tyre
 shows them). Its own wheels turn with the steering and roll along with the
 car. The GPU draws these cars: each level of detail is built
-once and uploaded a few megabytes a frame, so a finely made car never holds up a
-frame ([`carDraws.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carDraws.ts)). Each car is drawn at the level of detail its size on
+once and put on the graphics card a slice a frame by the renderer that draws it,
+so a finely made car never holds up a frame, and a level is shown only once all
+of it is there (no car with pieces missing) ([`carDraws.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carDraws.ts)). Each car is drawn at the level of detail its size on
 screen calls for: the finest from about 400 pixels long (a chase camera's
 view), each next level at half that size, or where the game itself
 switches when the file gives the game's distances. A car keeps its level until
@@ -278,7 +279,7 @@ car, and cars that draw the very same images, share one atlas. Only the
 levels of detail used for a car at least about 150 pixels long carry the
 images; smaller cars, and any car until its atlas has arrived, are drawn in
 their materials' colours (a textured material's colour is its image's
-average). The atlases share the figures' memory budget: past it, atlases not
+average), without their decals, which would only be patches of colour. The atlases share the figures' memory budget: past it, atlases not
 drawn for a while go first, and a car waiting for room keeps its colours.
 
 An older car file (version 1: one low-detail shell a car, one colour all over)

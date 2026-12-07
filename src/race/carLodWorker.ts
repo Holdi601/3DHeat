@@ -38,7 +38,7 @@ async function dataOf(r: LodRequest): Promise<ArrayBuffer> {
 }
 
 function transfers(m: LodMeshes): ArrayBuffer[] {
-  return [...m.body, ...m.lamps, ...m.wheels.flat()].map((a) => a.buffer as ArrayBuffer);
+  return [...m.body, ...m.lamps, ...m.decals, ...m.wheels.flat()].map((a) => a.buffer as ArrayBuffer);
 }
 
 self.onmessage = async (e: MessageEvent<LodRequest>) => {

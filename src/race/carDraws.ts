@@ -12,11 +12,12 @@
  * each level. A car keeps its level until its size is a tenth past the
  * switch, so it does not flick between two.
  *
- * A level is shown only once all of it is on the GPU. Its meshes are
- * uploaded a few megabytes a frame, first drawn at size nothing (they cover no
- * pixel), while the car stays at the level it had; so no frame waits on a
- * finely made car arriving. A level nobody has drawn for half a minute is let
- * go, and built again when needed.
+ * A level is shown only once all of it is on the GPU. Its meshes are asked
+ * for ahead of their draw (`figures/residency.ts`): the renderer that draws
+ * them puts a slice on the GPU each frame and says when each is there, while
+ * the car stays at the level it had; so no frame waits on a finely made car
+ * arriving, and no car is drawn with pieces still missing. A level nobody has
+ * drawn for half a minute is let go, and built again when needed.
  *
  * Version 3 cars carry the game's images (`carSkin.ts`): levels drawn big
  * enough to show them (from about `SKIN_MIN_PX` long) carry their places in
@@ -26,6 +27,8 @@
  */
 
 import { InstanceBatches, newMesh, type FigureBatch, type FigureMesh } from '../figures/instances';
+import { makeResident, meshResident } from '../figures/residency';
+import { figureSkinReady } from '../render/figureSkins';
 import type { SkinRef } from '../figures/skinLayout';
 import type { CarPack, PackCar } from './carPack';
 import { buildLod, lodTriangles, STRIDE, tyreGain, type CarLook, type LodMeshes } from './carLods';
@@ -66,9 +69,7 @@ const FINEST_PX = 400;
 /** The game's view the files' distances are for: 60 degrees, 1080 pixels high. */
 const GAME_PX_PER_METRE_AT_1M = 1080 / (2 * Math.tan(Math.PI / 6));
 const HYSTERESIS = 0.1;
-/** At most this much new mesh goes to the GPU in a frame (at least one piece). */
-const UPLOAD_BYTES = 6 * 1024 * 1024;
-/** A level not drawn for this many frames may have been dropped by the renderer (it frees after 600): upload again first. */
+/** A level not drawn for this many frames may have been dropped by the renderer (it frees after 600): asked for again first. */
 const COLD_FRAMES = 300;
 /** A level not drawn for this many frames is let go. */
 const DROP_FRAMES = 1800;
@@ -82,10 +83,12 @@ interface LodState {
   status: 'queued' | 'loading' | 'ready' | 'failed';
   body: FigureMesh[];
   lamps: FigureMesh[];
+  decals: FigureMesh[];
   wheels: FigureMesh[][];
-  /** Every mesh, in upload order, and how many of them have been drawn at least once. */
+  /** Every mesh, in upload order; whether they were asked for, and whether all are on the GPU. */
   all: FigureMesh[];
-  warm: number;
+  asked: boolean;
+  resident: boolean;
   lastFrame: number;
   /** The car's atlas its meshes draw with, when the level shows the car's images. */
   skin?: SkinRef;
@@ -130,7 +133,6 @@ export class RaceCars {
   frame(draws: CarDraw[], view: CarView, origin: ArrayLike<number>): FigureBatch[] {
     this.frameNo++;
     this.batches.reset();
-    let budget = UPLOAD_BYTES;
     let uploading = false;
     const seen = new Set<string>();
     for (const d of draws) {
@@ -161,16 +163,15 @@ export class RaceCars {
           }
         }
       }
-      // Upload what is wanted, a piece at a time: the coarsest first when nothing shows yet.
+      // Ask for what is wanted to be put on the GPU: the coarsest first when nothing shows yet.
       for (const s of show < 0 ? [coarsest, target] : [target]) {
-        if (s.status !== 'ready' || s.warm >= s.all.length) continue;
-        while (s.warm < s.all.length && (budget > 0 || !uploading)) {
-          const m = s.all[s.warm++];
-          this.batches.add(m, d.body, 0, [0, 0, 0]);
-          budget -= m.count * STRIDE * 4;
-          uploading = true;
+        if (s.status !== 'ready' || ready(s)) continue;
+        if (!s.asked) {
+          makeResident(s.all);
+          s.asked = true;
         }
         s.lastFrame = this.frameNo;
+        uploading = true;
       }
       if (show < 0) continue;
       this.shown.set(d.key, show);
@@ -179,6 +180,8 @@ export class RaceCars {
       s.lastFrame = this.frameNo;
       for (const m of s.body) this.batches.add(m, d.body, d.scale, d.paint);
       for (const m of s.lamps) this.batches.add(m, d.body, d.scale, d.brake);
+      // Decals only with their images: until the car's atlas is on the GPU the paint shows bare.
+      if (s.decals.length && s.skin && figureSkinReady(s.skin)) for (const m of s.decals) this.batches.add(m, d.body, d.scale, d.paint);
       const gain = tyreGain(d.car);
       s.wheels.forEach((ms, w) => {
         const t = d.tyres[w];
@@ -218,7 +221,7 @@ export class RaceCars {
     const key = `${lod}|${d.mirror ? 1 : 0}|${look}`;
     let s = byCar.get(key);
     if (!s) {
-      s = { status: 'queued', body: EMPTY, lamps: EMPTY, wheels: [], all: EMPTY, warm: 0, lastFrame: this.frameNo };
+      s = { status: 'queued', body: EMPTY, lamps: EMPTY, decals: EMPTY, wheels: [], all: EMPTY, asked: false, resident: false, lastFrame: this.frameNo };
       byCar.set(key, s);
       this.live.add({ car: d.car, key, state: s });
       this.queue.push({ state: s, pack: d.pack, car: d.car, lod, mirror: d.mirror, look });
@@ -235,7 +238,7 @@ export class RaceCars {
       if (idle > DROP_FRAMES) {
         this.states.get(entry.car)?.delete(entry.key);
         this.live.delete(entry);
-      } else if (idle > COLD_FRAMES) s.warm = 0;
+      } else if (idle > COLD_FRAMES) s.asked = s.resident = false;
     }
   }
 
@@ -265,9 +268,10 @@ export class RaceCars {
     const mesh = (a: Float32Array) => newMesh(a, a.length / STRIDE, s.skin);
     s.body = m.body.map(mesh);
     s.lamps = m.lamps.map(mesh);
+    s.decals = m.decals.map(mesh);
     s.wheels = m.wheels.map((w) => w.map(mesh));
-    s.all = [...s.body, ...s.lamps, ...s.wheels.flat()];
-    s.warm = 0;
+    s.all = [...s.body, ...s.lamps, ...s.decals, ...s.wheels.flat()];
+    s.asked = s.resident = false;
     s.status = 'ready';
   }
 
@@ -317,8 +321,11 @@ function other(d: CarDraw): CarLook {
   return (d.look ?? 'game') === 'game' ? 'laps' : 'game';
 }
 
+/** A level built and all of it on the GPU (checked mesh by mesh until it is, then kept). */
 function ready(s: LodState | undefined): boolean {
-  return !!s && s.status === 'ready' && s.warm >= s.all.length;
+  if (!s || s.status !== 'ready') return false;
+  if (!s.resident && s.asked) s.resident = s.all.every((m) => meshResident(m.id));
+  return s.resident;
 }
 
 async function readData(blob: Blob, car: PackCar): Promise<ArrayBuffer> {

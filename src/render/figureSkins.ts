@@ -199,6 +199,11 @@ export class FigureSkins<T> {
     return e.state === 'ready' ? e.tex! : null;
   }
 
+  /** Whether this store has an atlas whole on the GPU. */
+  has(key: string): boolean {
+    return this.entries.get(key)?.state === 'ready';
+  }
+
   /** Whether atlases are on their way (asked for, being made or written). */
   get busy(): boolean {
     for (const e of this.entries.values()) if (e.state === 'building' || e.state === 'uploading' || (e.state === 'wanted' && !e.blocked && this.frame - e.used <= 2)) return true;
@@ -315,6 +320,12 @@ export class FigureSkins<T> {
     for (const [k, e] of [...this.entries]) this.drop(k, e);
     stores.delete(this as FigureSkins<unknown>);
   }
+}
+
+/** Whether an atlas is whole on the GPU in any renderer: what draws only with its atlas (a car's decals) waits for it. */
+export function figureSkinReady(ref: SkinRef): boolean {
+  for (const s of stores) if (s.has(ref.key)) return true;
+  return false;
 }
 
 /**
