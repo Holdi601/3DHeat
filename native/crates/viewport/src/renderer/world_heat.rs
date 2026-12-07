@@ -1028,7 +1028,7 @@ impl Renderer {
                 usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            let meter = tex2d(dev, "bars meter", bnx, bnz, METER_FORMAT, wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC);
+            let meter = tex2d(dev, "bars meter", bnx, bnz, METER_FORMAT, wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING);
             self.world_heat.bars = Some(Bars { list, cap: count, args, meter, size: (bnx, bnz), colour, halo: 0.0, key: None, verts: 0 });
         }
         let b = self.world_heat.bars.as_mut().unwrap();
@@ -1128,6 +1128,8 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.lut_view) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(scene_depth) },
+                // Every bar's density: a far bar takes its neighbours' mean height.
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&b.meter.1) },
             ],
         });
         {

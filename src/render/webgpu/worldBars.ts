@@ -168,6 +168,8 @@ struct BarsView {
 @group(0) @binding(3) var lutSamp : sampler;
 // The scene's depth: a bar behind the level is cut away a pixel at a time (the bars' own depth is multisampled).
 @group(0) @binding(4) var sceneDepth : texture_depth_2d;
+// Every bar's mean density, empty ones too (the fold's meter): a far bar takes its neighbours' mean height.
+@group(0) @binding(5) var barGrid : texture_2d<f32>;
 
 struct VOut {
   @builtin(position) pos : vec4<f32>,
@@ -201,21 +203,63 @@ fn rampColour(hv : vec4<f32>, t : f32) -> vec3<f32> {
 
 const GAP = ${COLUMN_GAP};
 
+// A bar's height, 0..1 of the tallest: straight from the heat or on a log scale of it.
+fn heightOf(v : f32) -> f32 {
+  let k = abs(v * bv.look.x) / max(bv.look.y, 1e-6);
+  if (bv.glow.z > 0.5) {
+    // From a bar of one row to the tallest (worldBars.ts barHeightOf): ten times the heat, one step taller.
+    let r = max(bv.glow.w, 1.0);
+    return clamp(log(1.0 + k * r) / log(1.0 + r), 0.0, 1.0);
+  }
+  return clamp(k, 0.0, 1.0);
+}
+
+// A bar's neighbour's height; off the grid counts as empty.
+fn heightAt(x : i32, z : i32) -> f32 {
+  let d = vec2<i32>(textureDimensions(barGrid));
+  if (x < 0 || z < 0 || x >= d.x || z >= d.y) { return 0.0; }
+  return heightOf(textureLoad(barGrid, vec2<i32>(x, z), 0).r);
+}
+
+// The mean height of a bar and its ring: six round a hexagon (odd rows half a bar right), eight round a square.
+fn ringHeight(x : i32, z : i32, own : f32) -> f32 {
+  var sum = own + heightAt(x - 1, z) + heightAt(x + 1, z);
+  if (bv.shape.x > 0.5) {
+    let o = select(-1, 0, (z & 1) == 1);
+    sum += heightAt(x + o, z - 1) + heightAt(x + o + 1, z - 1) + heightAt(x + o, z + 1) + heightAt(x + o + 1, z + 1);
+    return sum / 7.0;
+  }
+  sum += heightAt(x - 1, z - 1) + heightAt(x, z - 1) + heightAt(x + 1, z - 1) + heightAt(x - 1, z + 1) + heightAt(x, z + 1) + heightAt(x + 1, z + 1);
+  return sum / 9.0;
+}
+
 @vertex
 fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) -> VOut {
   var out : VOut;
   let b = bars[iid];
+  let cell = b.cell;
+  let nx = max(1u, u32(bv.shape.w));
+  let w = bv.origin.w;
+  let col = f32(cell % nx);
+  let rowI = cell / nx;
+  var c = bv.origin.xz + (vec2<f32>(col, f32(rowI)) + vec2<f32>(0.5)) * w;
+  // Hexagons: odd rows half a hexagon right, rows 1.5 corners apart (worldBars.ts hexCentre).
+  if (bv.shape.x > 0.5) { c = bv.origin.xz + vec2<f32>(w * (col + 0.5 * f32(rowI & 1u)), 0.8660254 * w * f32(rowI)); }
+  let foot = bv.origin.y + b.base;
   // Height and colour on one scale: straight from the heat (twice the heat, twice as tall) or on a log scale of it,
   // up to the scale's top - the tallest bar once the exposure has metered the bars (render/exposure.ts). Not the
   // composite's response: its saturating curve put the full height at two thirds of the colours, so every bar
   // past it stood equally tall (2026-12-06).
   let k = abs(b.v.r * bv.look.x) / max(bv.look.y, 1e-6);
-  var hf = clamp(k, 0.0, 1.0);
-  if (bv.glow.z > 0.5) {
-    // From a bar of one row to the tallest (worldBars.ts barHeightOf): ten times the heat, one step taller.
-    let r = max(bv.glow.w, 1.0);
-    hf = clamp(log(1.0 + k * r) / log(1.0 + r), 0.0, 1.0);
-  }
+  var hf = heightOf(b.v.r);
+  // A bar only a few pixels across stands on pixels it partly covers, beside neighbours of other heights: as the
+  // camera moves, tops and sides trade pixels and a far field of bars shimmers - more so on a log scale, where the
+  // sparse edges of the heat stand tall too. So from 6 pixels across down to 2.5 a bar takes on the mean height of
+  // its ring of neighbours (an empty one counting 0): the detail filtered to what the pixels can hold, smoothly with
+  // the distance, never a jump (2026-12-07).
+  let bpx = w / max(max((bv.viewProj * vec4<f32>(c.x, foot, c.y, 1.0)).w, 0.0) * bv.px.x, 1e-9);
+  let lod = 1.0 - smoothstep(2.5, 6.0, bpx);
+  if (lod > 0.0) { hf = mix(hf, ringHeight(i32(col), i32(rowI), hf), lod); }
   var t = hf;
   if (bv.look2.x > 0.0 && k > 1e-4) { t = mix(bv.look2.x, 1.0, hf); }
   let h = hf * bv.shape.y * bv.look2.w;
@@ -227,15 +271,6 @@ fn vsBars(@builtin(vertex_index) vid : u32, @builtin(instance_index) iid : u32) 
     out.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
     return out;
   }
-  let cell = b.cell;
-  let nx = max(1u, u32(bv.shape.w));
-  let w = bv.origin.w;
-  let col = f32(cell % nx);
-  let rowI = cell / nx;
-  var c = bv.origin.xz + (vec2<f32>(col, f32(rowI)) + vec2<f32>(0.5)) * w;
-  // Hexagons: odd rows half a hexagon right, rows 1.5 corners apart (worldBars.ts hexCentre).
-  if (bv.shape.x > 0.5) { c = bv.origin.xz + vec2<f32>(w * (col + 0.5 * f32(rowI & 1u)), 0.8660254 * w * f32(rowI)); }
-  let foot = bv.origin.y + b.base;
   // A pixel at the bar's distance, so a far bar never thins below the least width: a shape
   // thinner than a pixel comes and goes between pixels as the camera moves.
   let cw = (bv.viewProj * vec4<f32>(c.x, foot + 0.5 * h, c.y, 1.0)).w;
@@ -562,7 +597,8 @@ export class GpuBars {
         label: 'bars meter',
         size: [lay.nx, lay.nz],
         format: 'r32float',
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
+        // Read back for the exposure, and by the draw: a far bar takes its neighbours' mean height.
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
       });
       this.key = '';
     }
@@ -673,6 +709,7 @@ export class GpuBars {
           { binding: 2, resource: lut },
           { binding: 3, resource: lutSampler },
           { binding: 4, resource: sceneDepth },
+          { binding: 5, resource: this.meter!.createView() },
         ],
       }),
     );

@@ -163,6 +163,29 @@ out vec4 vNormal;
 out vec4 vFace;
 const float GAP = ${COLUMN_GAP};
 
+// A bar's height, 0..1 of the tallest (see the WGSL copy).
+float heightOf(float v) {
+  float k = abs(v * uLook.x) / max(uLook.y, 1e-6);
+  float lr = max(uGlow.w, 1.0);
+  return uGlow.z > 0.5 ? clamp(log(1.0 + k * lr) / log(1.0 + lr), 0.0, 1.0) : clamp(k, 0.0, 1.0);
+}
+float heightAt(ivec2 p) {
+  ivec2 d = textureSize(uBars, 0);
+  if (p.x < 0 || p.y < 0 || p.x >= d.x || p.y >= d.y) return 0.0;
+  return heightOf(texelFetch(uBars, p, 0).r);
+}
+// The mean height of a bar and its ring: six round a hexagon (odd rows half a bar right), eight round a square.
+float ringHeight(ivec2 b, float own) {
+  float sum = own + heightAt(b + ivec2(-1, 0)) + heightAt(b + ivec2(1, 0));
+  if (uShape.x > 0.5) {
+    int o = (b.y & 1) == 1 ? 0 : -1;
+    sum += heightAt(b + ivec2(o, -1)) + heightAt(b + ivec2(o + 1, -1)) + heightAt(b + ivec2(o, 1)) + heightAt(b + ivec2(o + 1, 1));
+    return sum / 7.0;
+  }
+  sum += heightAt(b + ivec2(-1, -1)) + heightAt(b + ivec2(0, -1)) + heightAt(b + ivec2(1, -1)) + heightAt(b + ivec2(-1, 1)) + heightAt(b + ivec2(0, 1)) + heightAt(b + ivec2(1, 1));
+  return sum / 9.0;
+}
+
 vec3 rampColour(vec4 hv, float t) {
   float row = (uLook.z > 0.5 && hv.r < 0.0) ? 0.75 : 0.25;
   vec3 rgb = textureLod(uLut, vec2(t, row), 0.0).rgb;
@@ -181,11 +204,14 @@ void main() {
   float foot = uOrigin.y + texelFetch(uAt, bc, 0).y;
   // Height and colour on one scale (see the WGSL copy): straight from the heat or on a log scale of it.
   float k = abs(hv.r * uLook.x) / max(uLook.y, 1e-6);
-  float lr = max(uGlow.w, 1.0);
-  float hf = uGlow.z > 0.5 ? clamp(log(1.0 + k * lr) / log(1.0 + lr), 0.0, 1.0) : clamp(k, 0.0, 1.0);
+  float hf = heightOf(hv.r);
+  vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
+  // From 6 pixels across down to 2.5 a bar takes on its ring's mean height (see the WGSL copy).
+  float bpx = uOrigin.w / max(max((uViewProj * vec4(c0.x, foot, c0.y, 1.0)).w, 0.0) * uPx.x, 1e-9);
+  float lod = 1.0 - smoothstep(2.5, 6.0, bpx);
+  if (lod > 0.0) hf = mix(hf, ringHeight(bc, hf), lod);
   float t = (uLook2.x > 0.0 && k > 1e-4) ? mix(uLook2.x, 1.0, hf) : hf;
   float h = hf * uShape.y * uLook2.w;
-  vec2 c0 = uOrigin.xz + (vec2(bc) + 0.5) * uOrigin.w;
   // A pixel at the bar's distance: no bar thinner than the least width (see the WGSL copy).
   float cw = max((uViewProj * vec4(c0.x, foot + 0.5 * h, c0.y, 1.0)).w, 0.0);
   float least = 0.5 * cw * uPx.x * uPx.y;
