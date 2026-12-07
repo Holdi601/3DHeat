@@ -1125,6 +1125,15 @@ pub struct TwccSendRecord {
     size: u16,
 
     recv_report: Option<TwccRecvReport>,
+
+    /// 3DHeat patch: a repeated copy (same RTP sequence number) the receiver drops as a replay
+    /// when the first copy came: not counted in [`TwccSendRegister::loss_between`].
+    repeat: bool,
+
+    /// 3DHeat patch: of a repeated copy, the first copy's packet (the latest earlier one of its
+    /// size): when the copy overtakes it, the receiver drops the first as the replay, and the
+    /// copy received stands for it.
+    copy_of: Option<TwccSeq>,
 }
 
 impl TwccSendRecord {
@@ -1186,6 +1195,8 @@ impl TwccSendRecord {
                 remote_recv_time,
                 apply_report_counter: 0,
             }),
+            repeat: false,
+            copy_of: None,
         }
     }
 }
@@ -1223,6 +1234,8 @@ impl TwccSendRegister {
             size: size as u16,
             // The recv report, derived from TWCC feedback later.
             recv_report: None,
+            repeat: false,
+            copy_of: None,
         });
         while self.queue.len() > self.keep {
             self.queue.pop_front();
@@ -1388,6 +1401,45 @@ impl TwccSendRegister {
     /// Calculate the RTT for the most recently reported packet.
     pub fn rtt(&self) -> Option<Duration> {
         self.queue.iter().rev().find_map(|s| s.rtt())
+    }
+
+    /// Marks the packet registered last as a repeated copy (3DHeat patch, see `repeat`).
+    pub fn mark_last_repeat(&mut self) {
+        let Some(last) = self.queue.back() else { return };
+        let size = last.size;
+        // The first copy left just before, other streams' packets perhaps between.
+        let copy_of = self.queue.iter().rev().skip(1).take(8).find(|r| !r.repeat && r.size == size).map(|r| r.seq());
+        let last = self.queue.back_mut().expect("checked");
+        last.repeat = true;
+        last.copy_of = copy_of;
+    }
+
+    /// The loss of the packets sent from `from` to `to` that feedback has reported on (3DHeat
+    /// patch): (lost fraction, packets reported). A packet reported missing and then received
+    /// (it came out of order, or late) counts as received; packets sent after `to` are left out
+    /// so a packet still on its way, or reordered behind a later one, is not counted as lost.
+    pub fn loss_between(&self, from: Instant, to: Instant) -> Option<(f32, u32)> {
+        let (mut total, mut lost) = (0u32, 0u32);
+        // First copies whose repeated copy came (seen first: newest first).
+        let mut by_copy: Vec<TwccSeq> = Vec::new();
+        for s in self.queue.iter().rev() {
+            if s.local_send_time < from {
+                break;
+            }
+            if s.repeat {
+                if let (Some(o), Some(_)) = (s.copy_of, s.remote_recv_time()) {
+                    by_copy.push(o);
+                }
+                continue;
+            }
+            if s.local_send_time >= to {
+                continue;
+            }
+            let Some(rr) = s.recv_report.as_ref() else { continue };
+            total += 1;
+            lost += (rr.remote_recv_time.is_none() && !by_copy.contains(&s.seq())) as u32;
+        }
+        (total > 0).then(|| (lost as f32 / total as f32, total))
     }
 }
 
@@ -2527,6 +2579,54 @@ mod test {
             pct, 25,
             "The loss percentage should be 25 as 2 out of 8 packets are lost"
         );
+    }
+
+    /// 3DHeat patch: a packet reported missing that a later report has received (it came out of
+    /// order) is not lost; packets sent after the window's end, and repeated copies, are left out.
+    #[test]
+    fn test_twcc_send_register_loss_between_heals_reordered() {
+        use PacketStatus::{NotReceived as N, ReceivedSmallDelta as R};
+        let mut reg = TwccSendRegister::new(25);
+        let start = Instant::now();
+        let mut now = start;
+        for i in 0..9 {
+            // Packet 4 a FEC packet (its own size), 8 its repeated copy.
+            reg.register_seq(TwccPacketId::new(i), now, if i == 4 || i == 8 { 900 } else { 0 });
+            if i == 8 {
+                // A repeated copy: left out.
+                reg.mark_last_repeat();
+            }
+            now = now + Duration::from_millis(15);
+        }
+        let report = |base: u16, chunks: Vec<PacketChunk>, n: u16| Twcc {
+            sender_ssrc: Ssrc::new(),
+            ssrc: Ssrc::new(),
+            base_seq: base,
+            status_count: n,
+            reference_time: 35,
+            feedback_count: 0,
+            chunks: chunks.into(),
+            delta: (0..n).map(|_| Delta::Small(10)).collect::<Vec<_>>().into(),
+        };
+        // Packets 2, 4 and 8 missing (6 deltas for the 6 received).
+        let mut first = report(0, vec![PacketChunk::Run(R, 2), PacketChunk::Run(N, 1), PacketChunk::Run(R, 1), PacketChunk::Run(N, 1), PacketChunk::Run(R, 3), PacketChunk::Run(N, 1)], 9);
+        first.delta = (0..6).map(|_| Delta::Small(10)).collect::<Vec<_>>().into();
+        let _ = reg.apply_report(first, now);
+        let end = start + Duration::from_millis(15 * 9);
+        let (loss, n) = reg.loss_between(start, end).unwrap();
+        assert_eq!((n, (loss * 8.0).round() as u32), (8, 2));
+        assert_eq!(reg.queue.back().unwrap().copy_of, Some(4.into()));
+        // Packet 2 came late: reported received.
+        let _ = reg.apply_report(report(2, vec![PacketChunk::Run(R, 1)], 1), now + Duration::from_millis(40));
+        let (loss, n) = reg.loss_between(start, end).unwrap();
+        assert_eq!((n, (loss * 8.0).round() as u32), (8, 1));
+        // Only the packets sent before 4 (0..=3): none lost now.
+        let (loss, n) = reg.loss_between(start, start + Duration::from_millis(15 * 4)).unwrap();
+        assert_eq!((n, loss), (4, 0.0));
+        // Packet 4's copy (8) overtook it and 4 was dropped as its replay: 4 counts as received.
+        let _ = reg.apply_report(report(8, vec![PacketChunk::Run(R, 1)], 1), now + Duration::from_millis(60));
+        let (loss, n) = reg.loss_between(start, end).unwrap();
+        assert_eq!((n, loss), (8, 0.0));
     }
 
     #[test]

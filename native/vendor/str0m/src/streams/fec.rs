@@ -87,11 +87,38 @@ pub(crate) struct FecSender {
     /// The FEC packet to send once more, at the head of the queue.
     pub(crate) repeat: Option<(u64, std::sync::Arc<[u8]>)>,
     pub(crate) stats: FecStats,
+    /// The frames sent lately: their first media packet, how many, and all their FEC packets'
+    /// sequence numbers (`frame_fec_of`).
+    frames: VecDeque<(u64, usize, Vec<u64>)>,
+    /// A media packet's resend brings its frame's FEC packets (on by default; off for measuring).
+    pub(crate) resend_frame_fec: bool,
 }
+
+/// Frames remembered for `frame_fec_of` (a few seconds of them).
+const MAX_FRAMES: usize = 256;
 
 impl FecSender {
     pub(crate) fn new(cfg: VideoFec) -> Self {
-        FecSender { cfg, rate: 0.0, groups: VecDeque::new(), copies: 1, repeat: None, stats: FecStats::default() }
+        FecSender { cfg, rate: 0.0, groups: VecDeque::new(), copies: 1, repeat: None, stats: FecStats::default(), frames: VecDeque::new(), resend_frame_fec: true }
+    }
+
+    /// A frame's media packets (`count` from `first`) and its FEC packets' sequence numbers.
+    pub(crate) fn add_frame(&mut self, first: u64, count: usize, fec_seqs: Vec<u64>) {
+        if fec_seqs.is_empty() {
+            return;
+        }
+        while self.frames.len() >= MAX_FRAMES {
+            self.frames.pop_front();
+        }
+        self.frames.push_back((first, count, fec_seqs));
+    }
+
+    /// The FEC packets of the frame media packet `seq` is in. A browser that waits for a resend
+    /// of `seq` may forget, meanwhile, the frame's FEC packets it got (Chrome keeps such
+    /// "padding" for 100 sequence numbers); without them it holds every later H.264 frame until
+    /// a key frame. Resent after `seq`, they come in again once the frame is whole.
+    pub(crate) fn frame_fec_of(&self, seq: u64) -> Option<&[u64]> {
+        self.frames.iter().rev().find(|(f, n, _)| seq >= *f && seq < *f + *n as u64).map(|(_, _, s)| s.as_slice())
     }
 
     pub(crate) fn set_rate(&mut self, rate: f32) {
@@ -290,6 +317,20 @@ pub(crate) fn build_group(first: u64, packets: &[Option<Vec<u8>>], m: usize) -> 
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_frames_fec_packets_are_found_by_any_of_its_media_packets() {
+        let mut f = FecSender::new(VideoFec { media_pt: Pt::from(102), red_pt: Pt::from(116), ulpfec_pt: Pt::from(118), rtx_red_pt: None });
+        f.add_frame(100, 60, vec![160, 161, 162, 163]);
+        f.add_frame(164, 5, vec![169]);
+        f.add_frame(170, 3, vec![]);
+        assert_eq!(f.frame_fec_of(100), Some(&[160, 161, 162, 163][..]));
+        assert_eq!(f.frame_fec_of(159), Some(&[160, 161, 162, 163][..]));
+        assert_eq!(f.frame_fec_of(166), Some(&[169][..]));
+        // An FEC packet itself, or a frame sent without FEC: none.
+        assert_eq!(f.frame_fec_of(161), None);
+        assert_eq!(f.frame_fec_of(171), None);
+    }
 
     /// A media packet: version 2, the given seq, timestamp and payload, with a one-byte
     /// extension block holding a transport-wide sequence number (id 3) and a mid (id 4).

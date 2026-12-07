@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::Candidate;
 use crate::IceCreds;
@@ -195,6 +196,15 @@ impl<'a> DirectApi<'a> {
     /// Enable twcc feedback.
     pub fn enable_twcc_feedback(&mut self) {
         self.rtc.session.enable_twcc_feedback()
+    }
+
+    /// The egress loss transport-wide feedback (TWCC) reported for the packets sent from
+    /// `settle + window` ago to `settle` ago (3DHeat patch): (lost fraction, packets reported).
+    /// Packets that arrived out of order or late count as received; None without feedback.
+    pub fn twcc_egress_loss(&self, window: Duration, settle: Duration, now: Instant) -> Option<(f32, u32)> {
+        let to = now.checked_sub(settle)?;
+        let from = to.checked_sub(window)?;
+        self.rtc.session.twcc_egress_loss(from, to)
     }
 
     /// Generate a ssrc that is not already used in session

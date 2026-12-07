@@ -186,6 +186,23 @@ function pct(v: number[], p: number): number {
   return s[Math.round((s.length - 1) * p)];
 }
 
+/** The host's key frame ask on the camera channel (`native/crates/video/src/stream.rs`, `KEY_ASK`). */
+const KEY_ASK = new Uint8Array([0x48, 0x33, 0x56, 0x4b]); // "H3VK"
+
+/**
+ * Whether to ask the host for a key frame: the picture has stood still this long while the host
+ * announced frames (ms since the first one not shown), and the last ask is as old. A resend comes
+ * within about a round trip; longer, the browser holds every later frame behind one it will not
+ * get (H.264 with FEC in Chrome) and asks for a key frame itself only after 3 s. The key frame
+ * takes another round trip and a frame: asked later, a stall outlasts half a second at 150 ms.
+ * Asks within a round trip of the host's last key frame are held there (`key_ask_held`).
+ */
+export function keyAskDue(now: number, stuckSince: number, askedAt: number, rttMs: number): boolean {
+  if (!stuckSince) return false;
+  const limit = Math.max(200, rttMs + 60);
+  return now - stuckSince > limit && now - askedAt > limit;
+}
+
 class VideoClient {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
@@ -214,6 +231,12 @@ class VideoClient {
   private bytesAt: { t: number; b: number; f: number } | null = null;
   /** The host's answer named a UDP candidate (the LAN socket or the public port). */
   private udpOffered = false;
+  /** A frame announced and none shown since (performance.now), the last key frame asked, the round trip, asks sent (`keyAskDue`). */
+  private stuckSince = 0;
+  private keyAskedAt = 0;
+  private rttMs = 100;
+  private keyAsks = 0;
+  private stallTimer = 0;
 
   /** What the host offers this member (the role's limit, the codecs it encodes). */
   async info(): Promise<{ available: boolean; lan: boolean; viewport: boolean } | null> {
@@ -345,6 +368,7 @@ class VideoClient {
         }, () => undefined);
       }, 5000);
       this.statsTimer = window.setInterval(() => void this.poll(), 1000);
+      this.stallTimer = window.setInterval(() => this.checkStall(), 25);
       const tick = () => {
         this.sendCamera();
         this.place();
@@ -410,6 +434,9 @@ class VideoClient {
     useVideoLabels.getState().set([]);
     window.clearInterval(this.renew);
     window.clearInterval(this.statsTimer);
+    window.clearInterval(this.stallTimer);
+    this.stuckSince = 0;
+    this.keyAskedAt = 0;
     cancelAnimationFrame(this.raf);
     this.dc?.close();
     this.pc?.close();
@@ -503,6 +530,7 @@ class VideoClient {
       if (typeof j.t !== 'number') return;
       const m = Array.isArray(j.m) && j.m.length === 16 && j.m.every((x: unknown) => typeof x === 'number' && Number.isFinite(x)) ? (j.m as number[]) : null;
       this.announced.set(j.t >>> 0, { s: j.s, c: j.c, e: j.e, r: j.r, k: j.k, m });
+      if (!this.stuckSince) this.stuckSince = performance.now();
       // Until a frame on screen is matched to its announcement: the newest view.
       if (m && !this.shownView) this.shownView = m;
       if (this.announced.size > 300) this.announced.delete(this.announced.keys().next().value as number);
@@ -522,6 +550,7 @@ class VideoClient {
     const v = this.video as (HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, m: { rtpTimestamp?: number; expectedDisplayTime: number }) => void) => number }) | null;
     if (!v?.requestVideoFrameCallback) return;
     const cb = (_now: number, m: { rtpTimestamp?: number; expectedDisplayTime: number }) => {
+      this.stuckSince = 0;
       if (m.rtpTimestamp !== undefined) {
         const a = this.announced.get(m.rtpTimestamp >>> 0);
         if (a?.m && a.m !== this.shownView) {
@@ -541,6 +570,16 @@ class VideoClient {
       if (this.video === v) v.requestVideoFrameCallback!(cb);
     };
     v.requestVideoFrameCallback(cb);
+  }
+
+  /** The picture stands still while frames come: a key frame asked of the host (`keyAskDue`). */
+  private checkStall(): void {
+    const dc = this.dc;
+    const now = performance.now();
+    if (!dc || dc.readyState !== 'open' || !keyAskDue(now, this.stuckSince, this.keyAskedAt, this.rttMs)) return;
+    dc.send(KEY_ASK);
+    this.keyAskedAt = now;
+    this.keyAsks++;
   }
 
   private async poll(): Promise<void> {
@@ -565,7 +604,8 @@ class VideoClient {
       if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
     });
     // The way the browser took: TCP while the host offered UDP too means UDP did not get through.
-    const pair = pairId ? (rep.get(pairId) as { remoteCandidateId?: string } | undefined) : undefined;
+    const pair = pairId ? (rep.get(pairId) as { remoteCandidateId?: string; currentRoundTripTime?: number } | undefined) : undefined;
+    if (pair?.currentRoundTripTime) this.rttMs = pair.currentRoundTripTime * 1000;
     const remote = pair?.remoteCandidateId ? (rep.get(pair.remoteCandidateId) as { protocol?: string } | undefined) : undefined;
     const slowPath = this.udpOffered && remote?.protocol === 'tcp';
     const now = performance.now();
@@ -599,7 +639,7 @@ class VideoClient {
 
   /** The raw figures, for the measuring probe. */
   measurements() {
-    return { latencies: [...this.latencies], encodes: [...this.encodes], renders: [...this.renders], stats: useVideoStore.getState().stats };
+    return { latencies: [...this.latencies], encodes: [...this.encodes], renders: [...this.renders], stats: useVideoStore.getState().stats, keyAsks: this.keyAsks };
   }
 }
 

@@ -16,10 +16,13 @@
 //! directions: UDP packets each held that long and dropped at that rate; TCP chunks held that
 //! long, and at that rate one held a retransmission longer (2 x delay + 200 ms) with all after
 //! it (TCP's head-of-line wait). `--jitter-ms` adds 0 to that much more to each packet, never
-//! passing the one ahead (a queue on the way; Chrome reports reordered packets as lost). `--block-udp` drops every UDP
+//! passing the one ahead (a queue on the way), or with `--reorder` passing it (a route over several
+//! paths: the receiver reports' loss reads high, the transport feedback's does not). `--block-udp` drops every UDP
 //! packet (a firewall that blocks UDP): with `transport=both` the browser must fall back to TCP.
 //! `--drop-first` drops the second packet of every frame on the way to the browser (FEC's check),
 //! `--drop-fec` the packet after each frame's last (marked) one: its first FEC packet.
+//! `--fec-gone-ms 3000` drops such an FEC packet with every copy of it that often (only its
+//! resend repairs it: does the picture go on?).
 //! FEC follows `HEAT3D_VIDEO_FEC` (off, a rate 0-1, or by the link) and the page's `fec=0|1`.
 
 use std::collections::VecDeque;
@@ -128,6 +131,10 @@ struct Impair {
     drop_first: bool,
     /// Drop the first packet after each frame's last media packet (its first FEC packet, `--drop-fec`).
     drop_fec: bool,
+    /// Jitter lets packets pass each other (`--reorder`): a route over several paths.
+    reorder: bool,
+    /// Every this often an FEC packet lost with all its copies (`--fec-gone-ms`): only a resend repairs it.
+    fec_gone: Option<Duration>,
 }
 
 fn rand01(seed: &mut u64) -> f64 {
@@ -170,13 +177,37 @@ fn udp_relay(to: SocketAddr, im: Impair) -> u16 {
             let mut in_frame = 0u32;
             let mut marked = false;
             let mut last = Instant::now();
+            // `--fec-gone-ms`: the FEC packet (every copy of it) to drop, and when the next is due.
+            let mut gone: Option<[u8; 6]> = None;
+            let mut gone_due = Instant::now() + Duration::from_secs(6);
+            let mut after_mark = false;
             while let Ok((n, from)) = sock.recv_from(&mut buf) {
                 if up {
                     *br.lock() = Some(from);
                 }
                 // SRTP (version 2, not RTCP's 192-223 second byte): the frame's time is clear text;
                 // resends carry an older one and are never dropped.
-                if (im.drop_first || im.drop_fec) && !up && n >= 12 && buf[0] >> 6 == 2 && !(192..=223).contains(&buf[1]) {
+                let rtp = !up && n >= 12 && buf[0] >> 6 == 2 && !(192..=223).contains(&buf[1]);
+                if let (true, Some(every)) = (rtp, im.fec_gone) {
+                    // Sequence number and SSRC: the same in every copy, not in a resend (RTX).
+                    let id = [buf[2], buf[3], buf[8], buf[9], buf[10], buf[11]];
+                    if gone == Some(id) {
+                        continue;
+                    }
+                    // The packet after a frame's last (marked) one, of that frame: its first FEC packet.
+                    let ts = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]);
+                    let fec = after_mark && Some(ts) == newest_ts;
+                    after_mark = buf[1] & 0x80 != 0;
+                    if newest_ts.is_none_or(|t| ts > t) {
+                        newest_ts = Some(ts);
+                    }
+                    if fec && Instant::now() >= gone_due {
+                        gone = Some(id);
+                        gone_due = Instant::now() + every;
+                        continue;
+                    }
+                }
+                if (im.drop_first || im.drop_fec) && rtp {
                     let ts = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]);
                     if newest_ts.is_none_or(|t| ts > t) {
                         newest_ts = Some(ts);
@@ -206,7 +237,9 @@ fn udp_relay(to: SocketAddr, im: Impair) -> u16 {
                 // Jitter as a queue on the way that grows and shrinks: the delay varies, the order
                 // stays (packets passing each other at random make Chrome report 15-40 % loss).
                 let mut at = Instant::now() + im.delay + im.jitter.mul_f64(rand01(&mut seed));
-                at = at.max(last);
+                if !im.reorder {
+                    at = at.max(last);
+                }
                 last = at;
                 let mut q = q.lock();
                 let i = q.iter().rposition(|x| x.0 <= at).map_or(0, |i| i + 1);
@@ -306,7 +339,7 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
         sent_ms: 0.0,
         follow_host: false,
     };
-    let lossy = app.im.delay > Duration::ZERO || app.im.jitter > Duration::ZERO || app.im.loss > 0.0 || app.im.drop_first || app.im.drop_fec;
+    let lossy = app.im.delay > Duration::ZERO || app.im.jitter > Duration::ZERO || app.im.loss > 0.0 || app.im.drop_first || app.im.drop_fec || app.im.fec_gone.is_some();
     let udp_im = if app.block_udp { Impair { loss: 1.0, ..app.im } } else { app.im };
     // TCP: the relay's port stands for the forwarded port (it passes on to this server's).
     let tcp_at = tcp.then(|| {
@@ -430,6 +463,8 @@ fn main() {
         loss: arg("loss").and_then(|p| p.parse().ok()).unwrap_or(0.0),
         drop_first: std::env::args().any(|a| a == "--drop-first"),
         drop_fec: std::env::args().any(|a| a == "--drop-fec"),
+        reorder: std::env::args().any(|a| a == "--reorder"),
+        fec_gone: arg("fec-gone-ms").and_then(|p| p.parse().ok()).map(Duration::from_millis),
     };
     let limit = arg("limit").and_then(|l| RoleLimit::parse(&l)).unwrap_or(RoleLimit {
         width: 1280,

@@ -201,7 +201,9 @@ impl Session {
             last_twcc: already_happened(),
             twcc: 0,
             twcc_rx_register: TwccRecvRegister::new(100),
-            twcc_tx_register: TwccSendRegister::new(1000),
+            // 3DHeat patch: 3000 (was 1000), so the loss over the last second and a half
+            // (`twcc_egress_loss`) still has every packet of an 8 Mbit/s stream with its FEC.
+            twcc_tx_register: TwccSendRegister::new(3000),
             max_rx_seq_lookup: HashMap::new(),
             bwe,
             bwe_last_event: None,
@@ -1260,6 +1262,7 @@ impl Session {
             seq_no,
             is_padding,
             payload_size,
+            is_repeat,
         } = receipt;
 
         trace!(payload_size, is_padding, "Poll RTP: {:?}", header);
@@ -1287,6 +1290,9 @@ impl Session {
             };
             self.twcc_tx_register
                 .register_seq(packet_id, now, payload_size);
+            if is_repeat {
+                self.twcc_tx_register.mark_last_repeat();
+            }
         }
 
         // Update BWE subsystem
@@ -1401,6 +1407,11 @@ impl Session {
         snapshot.egress_loss_fraction = self.twcc_tx_register.loss(Duration::from_secs(1), now);
         snapshot.rtt = self.twcc_tx_register.rtt();
         snapshot.ingress_loss_fraction = self.twcc_rx_register.loss();
+    }
+
+    /// TWCC egress loss of the packets sent between `from` and `to` (3DHeat patch).
+    pub fn twcc_egress_loss(&self, from: Instant, to: Instant) -> Option<(f32, u32)> {
+        self.twcc_tx_register.loss_between(from, to)
     }
 
     pub fn set_bwe_bitrate(&mut self, minimum: Bitrate, desired: Bitrate) {
@@ -1558,6 +1569,9 @@ pub struct PacketReceipt {
     pub seq_no: SeqNo,
     pub is_padding: bool,
     pub payload_size: usize,
+    /// 3DHeat patch: a second copy of a video FEC packet (`streams/fec.rs`): the receiver drops it
+    /// as a replay when the first came, so its transport feedback says "not received".
+    pub is_repeat: bool,
 }
 
 /// Find the PayloadParams for the given Pt, either when the Pt is the main Pt for the Codec or

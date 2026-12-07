@@ -136,6 +136,8 @@ const NEAR_LOSS: f32 = 0.03;
 const MAX_RATE: f32 = 0.34;
 /// From this loss on, FEC packets go twice.
 const TWICE_LOSS: f32 = 0.01;
+/// A key frame's FEC at the least (FEC packets per media packet) while the link has any.
+const KEY_RATE: f32 = 0.5;
 
 impl FecControl {
     pub fn new(fixed: Option<(f32, u8)>) -> Self {
@@ -154,6 +156,13 @@ impl FecControl {
 
     pub fn copies(&self) -> u8 {
         self.copies
+    }
+
+    /// For a key frame, while the link has FEC: a stronger rate, each FEC packet twice. A key
+    /// frame is many times a picture's packets, and one it cannot rebuild holds every picture
+    /// after it (H.264 has nothing to show until the key frame is whole).
+    pub fn key_frame(&self) -> Option<(f32, u8)> {
+        (self.fixed.is_none() && self.rate > 0.0).then(|| ((self.rate * 2.0).max(KEY_RATE).min(1.0), 2))
     }
 
     /// A receiver report: its loss fraction and round trip. The new rate.
@@ -249,6 +258,9 @@ a=rtpmap:118 ulpfec/90000\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\
         assert_eq!(c.copies(), 1);
         c.report(Some(0.02), ms(100));
         assert_eq!(c.copies(), 2);
+        // A key frame: stronger, twice, while the link has FEC; none on a clean link.
+        assert_eq!(c.key_frame(), Some((KEY_RATE, 2)));
+        assert_eq!(FecControl::new(None).key_frame(), None);
         // Fixed (measuring).
         let mut f = FecControl::new(Some((0.25, 2)));
         assert_eq!(f.report(Some(0.0), ms(1)), 0.25);

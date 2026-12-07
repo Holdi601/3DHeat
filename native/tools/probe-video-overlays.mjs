@@ -19,8 +19,9 @@
  *             words, at the same place in the picture: the largest gap, as a share of the picture,
  *             by kind; and a member with a camera of its own (turned away from the host's) shows
  *             labels the host's screen does not;
- *   marks     a session pin and a pointer at points of the match, on the follower's page, against
- *             where the host's camera puts those points: the largest gap.
+ *   marks     session pins the host member sets and a pointer at points of the match, on the
+ *             follower's page, against where the host's camera puts those points: received, drawn,
+ *             the largest gap; and whether a viewer's own pin is refused (viewers may not mark).
  *
  * Needs the real GPU (no game running) and the match and levels folder on this machine; they stay
  * here (the screens are written only where --screens says).
@@ -326,10 +327,19 @@ try {
     }
     return out;
   });
-  const marks = await f.evaluate(async (points) => {
-    const m = globalThis.__heat3dSession.marks.getState();
-    const ids = points.map((q, i) => m.addPin(q.p, `probe ${i}`, 'probe', 'probe-key'));
-    await new Promise((r) => setTimeout(r, 1500));
+  // The pins set by the host member (a viewer, as the follower joined, may not set marks: the session
+  // takes its pins back, and the probe counted 0 drawn), through the session to the follower.
+  const pinIds = await hostMember.evaluate(
+    (points) => points.map((q, i) => globalThis.__heat3dSession.marks.getState().addPin(q.p, `probe ${i}`, 'probe', globalThis.__heat3dSession.browserKey?.() ?? 'probe-key')),
+    points,
+  );
+  // The follower's own pin, as a viewer: kept or taken back by the session.
+  const viewerPin = await f.evaluate(() => globalThis.__heat3dSession.marks.getState().addPin({ x: 0, y: 0, z: 0 }, 'viewer pin', 'follower', 'viewer-key'));
+  await sleep(1500);
+  const marks = await f.evaluate(async ({ points, viewerPin }) => {
+    const doc = globalThis.__heat3dSession.marks.getState().doc;
+    const ownKept = doc.pins.some((p) => p.id === viewerPin);
+    const received = doc.pins.filter((p) => /^probe \d+$/.test(p.text)).length;
     const v = document.querySelector('video.session-video');
     const c = globalThis.__heat3dVideo.client.view().canvas;
     const W = c.clientWidth;
@@ -357,15 +367,16 @@ try {
       const cy = tip ? Number(tip.getAttribute('cy')) : NaN;
       if (Number.isFinite(cx)) pointer = { u: (cx - (W - bw) / 2) / bw, v: (cy - (H - bh) / 2) / bh };
     }
-    ids.forEach((id) => m.remove(id));
-    return { at, pointer };
-  }, points);
+    return { at, pointer, received, ownKept };
+  }, { points, viewerPin });
+  await hostMember.evaluate((ids) => ids.forEach((id) => globalThis.__heat3dSession.marks.getState().remove(id)), pinIds);
   let mw = 0;
   points.forEach((q, i) => {
     const a = marks.at[i];
     if (a) mw = Math.max(mw, Math.hypot(a.u - q.u, a.v - q.v));
   });
-  result.marks = { points: points.length, drawn: marks.at.filter(Boolean).length, worstGap: +mw.toFixed(4) };
+  // received: the host's pins in the follower's marks; drawn: those over its video; viewerPinKept: a viewer's own pin (false: the session refused it).
+  result.marks = { points: points.length, received: marks.received, drawn: marks.at.filter(Boolean).length, worstGap: +mw.toFixed(4), viewerPinKept: marks.ownKept };
   if (marks.pointer && points[0]) result.pointer = { gap: +Math.hypot(marks.pointer.u - points[0].u, marks.pointer.v - points[0].v).toFixed(4) };
   else result.pointer = null;
 

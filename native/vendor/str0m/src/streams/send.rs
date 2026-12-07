@@ -170,6 +170,10 @@ pub struct StreamTx {
     /// ULPFEC in RED for video (3DHeat patch, `fec.rs`).
     fec: Option<FecSender>,
 
+    /// 3DHeat patch: resends dropped by the RTX ratio cap, NACKed packets no longer cached, and
+    /// NACKs skipped as resent within the round trip (see [`Self::resend_counts`]).
+    resend_counts: (u64, u64, u64),
+
     // The _main_ PT to use for padding. This is main PT, since the poll_packet() loop
     // figures out the param.resend() RTX PT using main.
     pt_for_padding: Option<Pt>,
@@ -392,6 +396,7 @@ impl StreamTx {
             stats: StreamTxStats::new(enable_stats),
             rtx_ratio: (0.0, already_happened()),
             fec: None,
+            resend_counts: (0, 0, 0),
             pt_for_padding: None,
             remote_acked_ssrc: false,
             remote_acked_rtx_ssrc: false,
@@ -483,6 +488,17 @@ impl StreamTx {
         self.rtx_ratio_cap = rtx_ratio_cap;
     }
 
+    /// Change only the share of resent bytes above which queued resends are dropped (see
+    /// [`StreamTx::set_rtx_cache`]), keeping the cache. With FEC, a NACK also resends the frame's
+    /// FEC packets, which the default 0.15 cuts off on a lossy link just when they are needed.
+    pub fn set_rtx_ratio_cap(&mut self, rtx_ratio_cap: Option<f32>) {
+        if rtx_ratio_cap.is_some() {
+            self.stats.bytes_transmitted.get_or_insert_with(ValueHistory::default);
+            self.stats.bytes_retransmitted.get_or_insert_with(ValueHistory::default);
+        }
+        self.rtx_ratio_cap = rtx_ratio_cap;
+    }
+
     /// Set whether this stream is unpaced or not.
     ///
     /// This is only relevant when BWE (Bandwidth Estimation) is enabled. By default, audio is unpaced
@@ -518,9 +534,23 @@ impl StreamTx {
         }
     }
 
+    /// Whether a media packet's resend brings its frame's FEC packets after it (default: yes;
+    /// see `fec.rs`, `frame_fec_of`).
+    pub fn set_fec_resend_frame(&mut self, on: bool) {
+        if let Some(f) = self.fec.as_mut() {
+            f.resend_frame_fec = on;
+        }
+    }
+
     /// What the FEC sender sent, while FEC is on.
     pub fn fec_stats(&self) -> Option<FecStats> {
         self.fec.as_ref().map(|f| f.stats)
+    }
+
+    /// 3DHeat patch: (resends dropped by the RTX ratio cap, NACKed packets no longer in the
+    /// cache, NACKs skipped as the packet was resent within the round trip), since the start.
+    pub fn resend_counts(&self) -> (u64, u64, u64) {
+        self.resend_counts
     }
 
     /// Whether frames written now get FEC (on, with a rate above 0).
@@ -547,9 +577,11 @@ impl StreamTx {
             groups.push((*first + at as u64, len, seqs));
         }
         let fec = self.fec.as_mut().expect("fec checked above");
+        let all: Vec<u64> = groups.iter().flat_map(|g| g.2.iter().copied()).collect();
         for (f, len, seqs) in groups {
             fec.add_group(f, len, seqs);
         }
+        fec.add_frame(*first, count, all);
     }
 
     /// Write RTP packet to a send stream.
@@ -727,11 +759,14 @@ impl StreamTx {
         let mut fec_payload: Option<Arc<[u8]>> = None;
         // A FEC packet sent twice stays at the head of the queue for its second copy.
         let mut fec_again = false;
+        // The second copy of a FEC packet (for the transport feedback's loss, `PacketReceipt`).
+        let mut fec_repeat = false;
         if next.kind == NextPacketKind::Regular {
             if let Some(f) = fec.as_mut() {
                 let seq = *next.seq_no;
                 if let Some((_, p)) = f.repeat.take().filter(|(s, _)| *s == seq) {
                     fec_payload = Some(p);
+                    fec_repeat = true;
                 } else if f.is_fec_seq(seq) {
                     if let Some(payload) = f.take(seq) {
                         let payload: Arc<[u8]> = payload.into();
@@ -965,6 +1000,7 @@ impl StreamTx {
             seq_no,
             is_padding,
             payload_size: body_len,
+            is_repeat: fec_repeat,
         })
     }
 
@@ -1010,6 +1046,7 @@ impl StreamTx {
 
             // If we hit the cap, stop doing resends by clearing those we have queued.
             if ratio > ratio_cap {
+                self.resend_counts.0 += self.resends.len() as u64;
                 self.resends.clear();
                 return None;
             }
@@ -1214,18 +1251,37 @@ impl StreamTx {
 
         let window = self.stats.rtt().unwrap_or(DEFAULT_RTT);
 
+        // 3DHeat patch: a media packet's resend brings its frame's FEC packets after it
+        // (`FecSender::frame_fec_of`).
+        let mut asked: Vec<SeqNo> = iter.collect();
+        if let Some(f) = self.fec.as_ref().filter(|f| f.resend_frame_fec) {
+            let mut extra = vec![];
+            for s in &asked {
+                if let Some(fec) = f.frame_fec_of(**s) {
+                    for x in fec.iter().map(|x| SeqNo::from(*x)) {
+                        if !asked.contains(&x) && !extra.contains(&x) {
+                            extra.push(x);
+                        }
+                    }
+                }
+            }
+            asked.extend(extra);
+        }
+
         // Schedule all resends. They will be handled on next poll_packet
-        for seq_no in iter {
+        for seq_no in asked {
             // Keep a single queued resend even if pacing delays it beyond one RTT.
             if self.resends.iter().any(|r| r.seq_no == seq_no) {
                 continue;
             }
             let Some(cached) = self.rtx_cache.get_cached_packet_by_seq_no(seq_no) else {
                 // Packet was not available in RTX cache, it has probably expired.
+                self.resend_counts.1 += 1;
                 continue;
             };
             let resent_within_rtt = |at| now.saturating_duration_since(at) < window;
             if cached.last_resend.is_some_and(resent_within_rtt) {
+                self.resend_counts.2 += 1;
                 continue;
             }
 

@@ -74,6 +74,17 @@ pub struct Stats {
     /// A member reaches it over TCP though UDP was offered and none of its UDP packets came:
     /// UDP is blocked on the way (this PC's firewall, or the router).
     pub udp_blocked: bool,
+    /// The loss the member's receiver reports say and the loss its transport feedback (TWCC)
+    /// shows, at the last report (FEC and the bitrate go by the second when there is one):
+    /// (receiver report, TWCC or -1, ms since start) a report.
+    pub loss_log: Vec<(f32, f32, u32)>,
+    /// Key frames: asked for and made (ms since start; asked = 1, sent = 2, an ask left as one is
+    /// on its way = 3), and asks left so.
+    pub key_log: Vec<(u32, u8)>,
+    pub key_asks_held: u64,
+    /// Resends (str0m): dropped by its RTX ratio cap, asked for but no longer kept, asked again
+    /// within the round trip; the slowest member's.
+    pub resends: (u64, u64, u64),
 }
 
 fn pct(v: &[f32], p: f32) -> f32 {
@@ -83,6 +94,41 @@ fn pct(v: &[f32], p: f32) -> f32 {
     let mut s = v.to_vec();
     s.sort_by(|a, b| a.total_cmp(b));
     s[((s.len() - 1) as f32 * p).round() as usize]
+}
+
+/// The share of resent bytes (RTX and the FEC resent with it) above which a member's queued
+/// resends are dropped: str0m's 0.15 drops them on a link losing 5 %, and a frame then waits for a
+/// key frame instead.
+const RTX_RATIO_CAP: f32 = 0.35;
+
+/// A member page's ask for a key frame on the camera channel: its picture stood still while frames
+/// were announced (H.264 in Chrome: a frame its FEC left behind holds every later one, and the
+/// browser asks again only after 3 s).
+pub const KEY_ASK: &[u8] = b"H3VK";
+
+/// `HEAT3D_VIDEO_OFF=keyfec,keyhold,twcc,fecresend,rtxcap` (for measuring against): no stronger FEC on
+/// key frames, every key frame asked for made, the receiver reports' loss instead of the transport
+/// feedback's, a media packet's resend without its frame's FEC packets, str0m's resend cap.
+fn off(what: &str) -> bool {
+    static OFF: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    OFF.get_or_init(|| std::env::var("HEAT3D_VIDEO_OFF").unwrap_or_default()).split(',').any(|x| x.trim() == what)
+}
+
+/// A key frame asked for less than a round trip after the last one left was asked before the
+/// member could have had it: that one answers it. (Held for at most half a second; with no round
+/// trip known yet, never.)
+pub fn key_ask_held(last_key: Option<Instant>, now: Instant, rtt: Option<Duration>) -> bool {
+    let (Some(k), Some(rtt)) = (last_key, rtt) else { return false };
+    now.saturating_duration_since(k) < rtt.mul_f32(0.9).min(Duration::from_millis(500))
+}
+
+/// The member's loss from its transport feedback (TWCC): the packets of the second before the
+/// last round trip and a fifth of a second, so one that came out of order or late, and was
+/// reported again, counts as arrived. None while too few were reported (or no feedback comes).
+fn twcc_loss(rtc: &mut Rtc, rtt: Option<Duration>, now: Instant) -> Option<f32> {
+    let settle = (rtt.unwrap_or(Duration::from_millis(100)) + Duration::from_millis(200)).min(Duration::from_secs(1));
+    let (loss, n) = rtc.direct_api().twcc_egress_loss(Duration::from_secs(1), settle, now)?;
+    (n >= 20).then_some(loss)
 }
 
 fn push<T>(v: &mut Vec<T>, x: T) {
@@ -106,6 +152,9 @@ impl Stats {
             "frameBytes": { "p50": pct(&sizes, 0.5), "p99": pct(&sizes, 0.99), "max": pct(&sizes, 1.0) },
             "tcp": self.tcp, "publicUdp": self.public_udp, "tcpDropped": self.tcp_dropped, "rttMs": self.rtt_ms, "keyAsks": self.key_asks, "kbpsLog": self.kbps_log,
             "fecRate": self.fec_rate, "fecKbps": (self.fec_bytes as f64 * 8.0 / 1000.0 / secs).round(), "udpBlocked": self.udp_blocked,
+            "lossLog": self.loss_log.iter().rev().take(60).rev().map(|(r, t, at)| [(r * 1000.0).round() / 1000.0, (t * 1000.0).round() / 1000.0, *at as f32]).collect::<Vec<_>>(),
+            "keyLog": self.key_log.iter().rev().take(200).rev().collect::<Vec<_>>(), "keyAsksHeld": self.key_asks_held,
+            "resends": { "capped": self.resends.0, "uncached": self.resends.1, "withinRtt": self.resends.2 },
         })
     }
 }
@@ -297,6 +346,8 @@ pub struct Peer {
     udp_seen: bool,
     tcp_seen: bool,
     connected_at: Option<Instant>,
+    /// Its round trip at the last report.
+    rtt: Option<Duration>,
 }
 
 const VIEWPORT_OFF: &str = "the host's native viewport is not running (Settings > Native viewport)";
@@ -364,7 +415,7 @@ pub fn start(host: &Arc<VideoHost>, member: u64, limit: RoleLimit, peer: IpAddr,
     let first = if offer.path.udp { start_kbps } else { start_kbps.min(1500) };
     let p = Peer { member, rtc, stop: stop.clone(), renewed: renewed.clone(), mid: None, pt: None, chan: None, connected: false, connect_by: now + Duration::from_secs(20), estimate_kbps: Some(first), rate: RateControl::new(first, 300, limit.kbps), tcp_dropped: 0, cam_budget: 120.0, cam_at: now, dead: false, labels_sent: 0, labels_at: now,
         fec_pts, fec_set: false, fec: FecControl::from_env(), fec_bytes: 0, fec_share: 0.0, media_bytes_at: 0,
-        udp_offered: offer.path.udp || offer.path.udp_public.is_some(), udp_lan: offer.path.udp, udp_seen: false, tcp_seen: false, connected_at: None };
+        udp_offered: offer.path.udp || offer.path.udp_public.is_some(), udp_lan: offer.path.udp, udp_seen: false, tcp_seen: false, connected_at: None, rtt: None };
     {
         // Under the groups' lock: a stream closing for want of members takes no new one.
         let _g = host.groups.lock();
@@ -476,6 +527,7 @@ fn spawn_group(host: &Arc<VideoHost>, src: Arc<dyn crate::FrameSource>, key: Opt
                 pending: pd,
                 closed: cl,
                 force_key: true,
+                last_key: None,
                 kbps: start_kbps,
                 fps: limit.fps,
                 begun: Instant::now(),
@@ -523,6 +575,8 @@ struct Group {
     pending: Arc<Mutex<Option<Frame>>>,
     closed: Arc<AtomicBool>,
     force_key: bool,
+    /// When the last key frame went out (`key_ask`).
+    last_key: Option<Instant>,
     kbps: u32,
     fps: u32,
     begun: Instant,
@@ -744,6 +798,11 @@ impl Group {
                 self.set_fec(i);
             }
             Event::ChannelOpen(id, label) if label == "cam" => self.peers[i].chan = Some(id),
+            Event::ChannelData(d) if Some(d.id) == self.peers[i].chan && d.binary && d.data.as_slice() == KEY_ASK => {
+                // The member's page saw its picture stand still while frames were announced: a key
+                // frame, as for a PLI (whose repeat the browser leaves 3 s, and which may be lost).
+                self.key_ask(i, true);
+            }
             Event::ChannelData(d) if Some(d.id) == self.peers[i].chan && d.binary => {
                 // The host's picture (a shared stream) follows the host, not a member's camera.
                 if self.key.is_some() {
@@ -761,19 +820,23 @@ impl Group {
                     }
                 }
             }
-            Event::KeyframeRequest(_) => {
-                self.force_key = true;
-                self.stats.lock().key_asks += 1;
-            }
+            Event::KeyframeRequest(_) => self.key_ask(i, false),
             Event::MediaEgressStats(st) => {
                 self.set_fec(i);
                 let media_bytes = self.stats.lock().bytes;
+                let now = Instant::now();
                 let p = &mut self.peers[i];
+                p.rtt = st.rtt.or(p.rtt);
+                // The loss from the member's transport feedback (TWCC: every packet, by its own
+                // number, out-of-order arrivals counted as arrived), else its receiver report's.
+                let twcc = twcc_loss(&mut p.rtc, p.rtt, now);
+                let loss = if off("twcc") { st.loss } else { twcc.or(st.loss) };
                 let dropped = std::mem::take(&mut p.tcp_dropped);
-                p.estimate_kbps = Some(p.rate.report(Instant::now(), st.loss, st.rtt, dropped));
+                p.estimate_kbps = Some(p.rate.report(now, loss, st.rtt, dropped));
                 // FEC for its link, and what it added to the media since the last report.
-                let rate = p.fec.report(st.loss, st.rtt);
+                let rate = p.fec.report(loss, st.rtt);
                 let mut fec_delta = 0;
+                let mut resends = (0, 0, 0);
                 if let Some(m) = p.mid {
                     let mut api = p.rtc.direct_api();
                     if let Some(s) = api.stream_tx_by_mid(m, None) {
@@ -783,7 +846,15 @@ impl Group {
                             fec_delta = f.fec_bytes.saturating_sub(p.fec_bytes);
                             p.fec_bytes = f.fec_bytes;
                         }
+                        resends = s.resend_counts();
                     }
+                }
+                {
+                    let mut s = self.stats.lock();
+                    if s.loss_log.len() < 4000 {
+                        s.loss_log.push((st.loss.unwrap_or(0.0), twcc.unwrap_or(-1.0), now.saturating_duration_since(self.begun).as_millis() as u32));
+                    }
+                    s.resends = resends;
                 }
                 let media_delta = media_bytes.saturating_sub(p.media_bytes_at).max(1);
                 p.media_bytes_at = media_bytes;
@@ -810,6 +881,24 @@ impl Group {
         }
     }
 
+    /// Member `i` asks for a key frame: its browser (PLI/FIR) or its page (`page`, `KEY_ASK`).
+    fn key_ask(&mut self, i: usize, page: bool) {
+        let now = Instant::now();
+        let at = now.saturating_duration_since(self.begun).as_millis() as u32;
+        // Asked before the member could have seen the key frame already on its way: that one
+        // answers it (a second one, a burst of many packets more, only adds loss).
+        let held = !off("keyhold") && key_ask_held(self.last_key, now, self.peers[i].rtt);
+        if !held {
+            self.force_key = true;
+        }
+        let mut s = self.stats.lock();
+        s.key_asks += 1;
+        s.key_asks_held += held as u64;
+        if s.key_log.len() < 4000 {
+            s.key_log.push((at, if held { 3 } else if page { 4 } else { 1 }));
+        }
+    }
+
     /// FEC on member `i`'s stream once its media and payload type are known (`fec.rs`).
     fn set_fec(&mut self, i: usize) {
         let p = &mut self.peers[i];
@@ -821,6 +910,10 @@ impl Group {
         let mut api = p.rtc.direct_api();
         if let Some(s) = api.stream_tx_by_mid(mid, None) {
             s.set_video_fec(Some(f.video_fec(pt)));
+            s.set_fec_resend_frame(!off("fecresend"));
+            if !off("rtxcap") {
+                s.set_rtx_ratio_cap(Some(RTX_RATIO_CAP));
+            }
             s.set_fec_rate(rate);
             s.set_fec_copies(p.fec.copies());
             p.fec_set = true;
@@ -908,17 +1001,38 @@ impl Group {
             for e in &out {
                 // A unit's own picture time (an encoder may give a picture's output with the next one).
                 let rtp = if e.time_100ns >= 0 { MediaTime::from_90khz(e.time_100ns as u64 * 9 / 1000) } else { rtp };
+                // A key frame with stronger FEC while the link has any (`fec.rs`), then back.
+                let boost = if e.key && p.fec_set && !off("keyfec") { p.fec.key_frame() } else { None };
+                let fec_now = |rtc: &mut Rtc, (rate, copies): (f32, u8)| {
+                    if let Some(s) = rtc.direct_api().stream_tx_by_mid(mid, None) {
+                        s.set_fec_rate(rate);
+                        s.set_fec_copies(copies);
+                    }
+                };
+                if let Some(b) = boost {
+                    fec_now(&mut p.rtc, b);
+                }
                 if let Some(w) = p.rtc.writer(mid) {
                     if w.playout_delay(zero, zero).write(pt, f.drawn, rtp, e.data.clone()).is_err() {
                         p.dead = true;
                     }
+                }
+                if boost.is_some() {
+                    fec_now(&mut p.rtc, (p.fec.rate(), p.fec.copies()));
                 }
             }
             if let Some(mut c) = p.chan.and_then(|c| p.rtc.channel(c)) {
                 let _ = c.write(false, msg.as_bytes());
             }
         }
+        if keys > 0 {
+            self.last_key = Some(Instant::now());
+        }
         let mut s = self.stats.lock();
+        if keys > 0 && s.key_log.len() < 4000 {
+            let at = self.begun.elapsed().as_millis() as u32;
+            s.key_log.push((at, 2));
+        }
         s.frames += 1;
         s.keyframes += keys;
         s.bytes += bytes as u64;
@@ -932,6 +1046,22 @@ impl Group {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_frame_asked_before_the_last_could_arrive_is_held() {
+        let t = Instant::now();
+        let ms = |v| Duration::from_millis(v);
+        let rtt = Some(ms(150));
+        // 150 ms round trip: an ask 60 ms after a key frame left was sent before the member had it.
+        assert!(key_ask_held(Some(t), t + ms(60), rtt));
+        // One a round trip later is about that key frame (lost too): a new one.
+        assert!(!key_ask_held(Some(t), t + ms(150), rtt));
+        // No key frame yet, or no round trip known: always made.
+        assert!(!key_ask_held(None, t, rtt));
+        assert!(!key_ask_held(Some(t), t + ms(1), None));
+        // A very long round trip holds half a second at the most.
+        assert!(!key_ask_held(Some(t), t + ms(501), Some(ms(2000))));
+    }
 
     #[test]
     fn a_member_through_a_dual_stack_socket_is_reached_over_ipv4() {
