@@ -271,7 +271,8 @@ moment on screen, at none). A car whose data cannot be read is left out and
 named in the browser's console.
 
 A car's images go into **one atlas per car** (up to 2048 pixels a side, with
-mip levels so a small car reads the smaller levels), made off the page's
+mip levels so a small car reads the smaller levels; its normal and
+roughness/metal maps into a surface atlas of half that size beside it), made off the page's
 thread straight from the file at the images' places in it, and put on the
 graphics card a slice a frame by WebGPU, WebGL2 and the app's viewport alike
 ([`carSkin.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/race/carSkin.ts), [`figureSkins.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/figureSkins.ts)). Every lap of the same
@@ -409,9 +410,11 @@ header length and the header as UTF-8 JSON, padded with spaces to 4 bytes
 A file is refused whole when an offset runs past the file or the car's data,
 a piece is over 16 bits, a group points past the materials, or a material's
 image is not in its car's list; an unknown kind or alpha mode (a newer tool's)
-is read as `other` or as none given. The viewer reads normal and
-roughness/metal maps but does not draw them on cars yet: cars are lit from
-their vertex normals, `roughness` sets their shine.
+is read as `other` or as none given. Normal and roughness/metal maps, and the
+materials' `roughness` and `metallic`, go into the figures' surface atlas
+beside the colour atlas and light the textured parts per pixel, as on the
+pack models' figures; untextured parts are lit from their vertex normals,
+`roughness` setting their shine.
 
 ### What a car is at a moment
 

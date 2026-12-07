@@ -92,6 +92,9 @@ describe('a version 3 car as the game draws it', () => {
     expect(skin.plan.cells).toHaveLength(4);
     expect(skin.ref.blob).toBe(pack.blob);
     expect(skin.ref.w).toBeLessThanOrEqual(2048);
+    // The paint's roughness, the rims' metal: a surface atlas beside the colours (lit per pixel).
+    expect(skin.ref.surface).toBe(true);
+    expect(skin.plan.cells.length).toBe(4);
     // The same car again (a second lap) and a copy of it: the same atlas.
     const twin = { ...car, materials: car.materials!.map((m) => ({ ...m })) };
     expect(carSkin(pack, twin)!.ref.key).toBe(skin.ref.key);

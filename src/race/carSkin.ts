@@ -6,6 +6,9 @@
  * car file at the images' offsets (`figures/skinWorker.ts`), and put on the
  * GPU a slice a frame by every renderer (`render/figureSkins.ts`).
  *
+ * Normal and roughness/metal maps (and the materials' roughness and metal)
+ * go into the figures' surface atlas beside it, cell for cell.
+ *
  * Cars whose materials use the very same images (the same bytes in the file)
  * share one atlas. A textured part draws its image alone: the material's
  * colour is what a far car, or one whose atlas is still on its way, is drawn
@@ -42,15 +45,25 @@ function makeSkin(pack: CarPack, car: PackCar): { ref: SkinRef; plan: CarSkinPla
   const images = car.images;
   if (!pack.blob || !images?.length || !car.materials?.length) return null;
   const modelImages: ModelImage[] = images.map((im, i) => ({ w: im.width, h: im.height, png: im.mime === 'image/png', src: i }));
-  const materials: ModelMaterial[] = car.materials.map((m) => ({
-    color: [1, 1, 1, 1],
-    ...(m.texture !== undefined && !UNTEXTURED.has(m.kind) ? { image: m.texture } : {}),
-  }));
+  // Only a material with a base-colour image gets a cell; its normal and roughness/metal maps and factors go with it
+  // into the surface atlas (`skinLayout.ts`), which the renderers light per pixel.
+  const materials: ModelMaterial[] = car.materials.map((m) => {
+    if (m.texture === undefined || UNTEXTURED.has(m.kind)) return { color: [1, 1, 1, 1] };
+    return {
+      color: [1, 1, 1, 1],
+      image: m.texture,
+      ...(m.normalTexture !== undefined ? { normal: m.normalTexture } : {}),
+      ...(m.mrTexture !== undefined ? { mr: m.mrTexture } : {}),
+      ...(m.roughness !== undefined ? { rough: m.roughness } : {}),
+      ...(m.metallic !== undefined ? { metal: m.metallic } : {}),
+    };
+  });
   const layout: SkinLayout | null = skinLayout(modelImages, materials);
   if (!layout) return null;
   // One atlas for every car of the file drawing the same images the same way: keyed by the file, the images' places in
   // it and their cells.
-  const used = layout.cells.map((c) => `${images[c.src ?? -1]?.at}+${images[c.src ?? -1]?.bytes}@${c.x},${c.y},${c.w},${c.h}`).join(';');
+  const at = (k: number | undefined) => (k === undefined || !images[k] ? '' : `${images[k].at}+${images[k].bytes}`);
+  const used = layout.cells.map((c) => `${at(c.src)}|${at(c.nrm)}|${at(c.mr)}|${c.rough ?? ''}|${c.metal ?? ''}@${c.x},${c.y},${c.w},${c.h}`).join(';');
   const file = `${pack.game}|${pack.source}|${pack.blob.size}`;
   const ref: SkinRef = {
     key: `car:${file}:${layout.w}x${layout.h}:${used}`,
@@ -61,6 +74,7 @@ function makeSkin(pack: CarPack, car: PackCar): { ref: SkinRef; plan: CarSkinPla
     cells: layout.cells,
     blob: pack.blob,
     images: images.map((im) => ({ at: im.at, bytes: im.bytes, mime: im.mime })),
+    ...(layout.surface ? { surface: true } : {}),
   };
   const plan: CarSkinPlan = { w: layout.w, h: layout.h, cells: layout.cells.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h, png: c.png })), cellOf: layout.cellOf };
   return { ref, plan };
