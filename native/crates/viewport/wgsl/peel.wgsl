@@ -21,6 +21,11 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
   return textureSampleGrad(atlas, atlasSampler, tile.xy + local * size, dx * size, dy * size);
 }
 
+
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+
 struct PeelUniforms {
   viewProj : mat4x4<f32>,
   // xy: viewport in pixels, z: depth-compare epsilon, w: 1 once the atlas has
@@ -45,8 +50,8 @@ fn vsPeel(
 ) -> PeelOut {
   var out : PeelOut;
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
-  out.uv = uv;
-  out.tile = tileRect(tile);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   return out;
 }
 

@@ -4,7 +4,13 @@
  * the load time (the model read, and until all of it is on the GPU), the longest frame while it loaded and the
  * frame gaps (median, p99, max) of the orbit, with a picture of each.
  *
- *   node tools/probe-textured-levels.mjs --out=DIR [--backend=webgpu|webgl2] [--port=5313] [--seconds=8] a.glb b.glb ...
+ *   node tools/probe-textured-levels.mjs --out=DIR [--backend=webgpu|webgl2] [--port=5313] [--seconds=8] [--profile] a.glb b.glb ...
+ *
+ * --trace records the browser's own trace (all threads) of the load and the orbit and lists, per long frame, the
+ * main thread's longest events by name.
+ *
+ * --profile samples the page's main thread through the load and names the functions inside its long tasks (stretches
+ * of 50 ms or more without a pause), with the .cpuprofile beside the pictures.
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -18,6 +24,12 @@ const OUT = resolve(opt('out', 'tools/.shots/texlevels'));
 const BACKEND = opt('backend', 'webgpu');
 const PORT = Number(opt('port', 5313));
 const SECONDS = Number(opt('seconds', 8));
+const PROFILE = argv.includes('--profile');
+// --trace: a browser trace of the load, and per long frame the main thread's longest native events (what the
+// profile shows only as "(program)": message decoding, GPU calls, garbage collection, layout).
+const TRACE = argv.includes('--trace');
+// --paced: frames at the display's rate, as a person sees them (default: unpaced, every frame as fast as it goes).
+const PACED = argv.includes('--paced');
 const FILES = argv.filter((a) => !a.startsWith('--'));
 mkdirSync(OUT, { recursive: true });
 
@@ -62,12 +74,84 @@ const browser = await chromium.launch({
     '--use-angle=d3d11',
     '--enable-gpu',
     '--ignore-gpu-blocklist',
-    '--disable-gpu-vsync',
-    '--disable-frame-rate-limit',
+    // Unpaced frames would fill a trace's buffer with hundreds of thousands of frames in seconds.
+    ...(TRACE || PACED ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']),
     '--renderer-process-limit=2',
     '--num-raster-threads=2',
   ],
 });
+/**
+ * What the page's main thread did in each long frame: `frames` are [start, end] in the page's performance.now(),
+ * `mark` the page time at which it ran `__heat3dProbeMark` (a 3 ms busy loop whose samples tie the profile's clock to
+ * the page's). Per frame the functions it spent its time in, self and with their callers.
+ */
+function longFrames(profile, frames, mark) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const label = (n) => `${n.callFrame.functionName || '(anon)'} ${basename(n.callFrame.url || '')}:${n.callFrame.lineNumber + 1}`;
+  const times = [];
+  let t = profile.startTime;
+  for (let i = 0; i < profile.samples.length; i++) times.push((t += profile.timeDeltas[i]));
+  const isMark = (id) => {
+    for (let n = id; n !== undefined; n = parent.get(n)) if (byId.get(n).callFrame.functionName === '__heat3dProbeMark') return true;
+    return false;
+  };
+  const m = profile.samples.findIndex(isMark);
+  if (m < 0) return [];
+  const toProfile = (now) => times[m] + (now - mark) * 1000;
+  return frames.map(([from, to]) => {
+    const self = new Map();
+    const total = new Map();
+    const a = toProfile(from);
+    const b = toProfile(to);
+    for (let i = 0; i < times.length; i++) {
+      if (times[i] < a || times[i] > b) continue;
+      const id = profile.samples[i];
+      const dt = (times[i + 1] ?? times[i]) - times[i];
+      const s = label(byId.get(id));
+      self.set(s, (self.get(s) ?? 0) + dt);
+      const seen = new Set();
+      for (let n = id; n !== undefined; n = parent.get(n)) {
+        const l = label(byId.get(n));
+        if (seen.has(l)) continue;
+        seen.add(l);
+        total.set(l, (total.get(l) ?? 0) + dt);
+      }
+    }
+    const top = (map, k) => [...map].sort((x, y) => y[1] - x[1]).slice(0, k).map(([l, us]) => `${Math.round(us / 1000)} ${l}`);
+    return { atMs: Math.round(from - mark), ms: Math.round(to - from), self: top(self, 6), total: top(total, 16) };
+  });
+}
+
+/**
+ * The events of the page's main thread and of the GPU process's inside each long frame of a trace, longest first
+ * by name (time summed over the frame). The page's clock is tied to the trace's by the `heat3d-probe-t0` mark.
+ */
+function traceFrames(trace, frames, mark) {
+  const ev = trace.traceEvents ?? trace;
+  const at = ev.find((e) => e.name === 'heat3d-probe-t0');
+  if (!at) return frames.map(() => ['no mark']);
+  const thread = (pid, tid) => ev.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur > 1000 && !/RunTask$/.test(e.name));
+  const main = thread(at.pid, at.tid);
+  const gpuName = ev.find((e) => e.name === 'thread_name' && e.args?.name === 'CrGpuMain');
+  const gpu = gpuName ? thread(gpuName.pid, gpuName.tid) : [];
+  const sum = (own, a, b) => {
+    const m = new Map();
+    for (const e of own) {
+      const s = Math.max(a, e.ts);
+      const t = Math.min(b, e.ts + e.dur);
+      if (t > s) m.set(e.name, (m.get(e.name) ?? 0) + (t - s));
+    }
+    return [...m].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k, us]) => `${Math.round(us / 1000)} ${k}`);
+  };
+  return frames.map(([from, to]) => {
+    const a = at.ts + (from - mark) * 1000;
+    const b = at.ts + (to - mark) * 1000;
+    return { atMs: Math.round(from - mark), ms: Math.round(to - from), main: sum(main, a, b), gpu: sum(gpu, a, b) };
+  });
+}
+
 const results = [];
 try {
   for (const file of FILES) {
@@ -101,16 +185,34 @@ try {
       return page.close().catch(() => {});
     };
     let load;
+    if (TRACE)
+      await browser.startTracing(page, {
+        categories: ['devtools.timeline', 'blink.user_timing', 'gpu.dawn', 'disabled-by-default-v8.gc', ...(process.env.TRACE_MORE ? process.env.TRACE_MORE.split(',') : [])],
+      });
+    const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
+    if (cdp) {
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+      await cdp.send('Profiler.start');
+    }
     try {
       load = await page.evaluate(async ([n, port]) => {
         const bytes = await (await fetch(`http://127.0.0.1:${port}/${encodeURIComponent(n)}`)).blob();
         const t0 = performance.now();
+        globalThis.__heat3dProbeMark = function __heat3dProbeMark() {
+          for (const end = performance.now() + 3; performance.now() < end; );
+        };
+        globalThis.__heat3dProbeMark();
+        globalThis.__heat3dProbeT0 = t0;
+        performance.mark('heat3d-probe-t0');
         // Every frame gap from here until the level is all on the GPU: a load must not hold a frame.
         const gaps = [];
         let last = t0;
         let watching = true;
+        const long = [];
         const tick = (now) => {
           gaps.push(now - last);
+          if (now - last > 50) long.push([last, now]);
           last = now;
           if (watching) requestAnimationFrame(tick);
         };
@@ -133,6 +235,7 @@ try {
           readyMs,
           loadFrameMax: Math.round(Math.max(0, ...gaps)),
           loadFramesOver50: gaps.filter((g) => g > 50).length,
+          long,
           mb: +(bytes.size / 1e6).toFixed(1),
           tris: lv?.triangles,
           textured: !!lv?.atlas,
@@ -157,10 +260,12 @@ try {
           };
           const r = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.45;
           const s = [];
+          const long = [];
           const t0 = performance.now();
           let last = t0;
           const tick = (now) => {
             s.push(now - last);
+            if (now - last > 50) long.push([last, now]);
             last = now;
             const a = ((now - t0) / 1000) * 0.6;
             e.placeCamera(
@@ -180,6 +285,7 @@ try {
                 median: s[s.length >> 1],
                 p99: s[Math.floor(s.length * 0.99)],
                 max: s[s.length - 1],
+                long,
               });
             }
           };
@@ -187,9 +293,33 @@ try {
         }),
       SECONDS,
     );
-    await page.screenshot({
-      path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.png`),
-    });
+    await page
+      .screenshot({ path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.png`), timeout: 60_000 })
+      .catch((e) => errors.push(`no picture: ${String(e.message).split('\n')[0]}`));
+    if (TRACE) {
+      const buf = await browser.stopTracing();
+      writeFileSync(join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.trace.json`), buf);
+      const mark = await page.evaluate(() => globalThis.__heat3dProbeT0);
+      const frames = (PROFILE ? [] : [...load.long, ...timing.long]).map((f) => f.slice());
+      if (!PROFILE) {
+        const named = buf.length < 0x1fffffe8 ? traceFrames(JSON.parse(String(buf)), frames, mark) : frames.map(() => ['trace too big to read here']);
+        load.traced = named.slice(0, load.long.length);
+        timing.traced = named.slice(load.long.length);
+      }
+    }
+    if (cdp) {
+      const { profile } = await cdp.send('Profiler.stop');
+      writeFileSync(join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.cpuprofile`), JSON.stringify(profile));
+      const mark = await page.evaluate(() => globalThis.__heat3dProbeT0);
+      load.long = longFrames(profile, load.long, mark);
+      timing.orbitLong = longFrames(profile, timing.long, mark);
+    } else {
+      load.long = load.long.length;
+      timing.orbitLong = timing.long.length;
+    }
+    delete timing.long;
+    if (timing.traced) timing.orbitTraced = timing.traced;
+    delete timing.traced;
     const r = {
       name,
       ...load,

@@ -228,17 +228,21 @@ export class FigureSkins<T> {
     this.entries.delete(k);
   }
 
-  /** The atlases here: whole on the GPU, on their way, waiting for room, and their megabytes. */
-  state(): { ready: number; coming: number; waiting: number; mb: number } {
+  /** The atlases here: whole on the GPU, on their way (being made, being written), waiting for room, and their megabytes. */
+  state(): { ready: number; coming: number; making: number; waiting: number; mb: number } {
     let ready = 0;
     let coming = 0;
+    let making = 0;
     let waiting = 0;
     for (const e of this.entries.values()) {
       if (e.state === 'ready') ready++;
       else if (e.state === 'wanted') waiting++;
-      else coming++;
+      else {
+        coming++;
+        if (e.state === 'building') making++;
+      }
     }
-    return { ready, coming, waiting, mb: Math.round(this.bytes / 1e5) / 10 };
+    return { ready, coming, making, waiting, mb: Math.round(this.bytes / 1e5) / 10 };
   }
 
   dispose(): void {
@@ -248,12 +252,13 @@ export class FigureSkins<T> {
 }
 
 /** Every renderer's atlases together (for probes and the resources view): counts, megabytes, the budget, images that failed. */
-export function figureSkinsState(): { ready: number; coming: number; waiting: number; failed: number; badImages: number; mb: number; budgetMb: number } {
-  const out = { ready: 0, coming: 0, waiting: 0, failed: failed.size, badImages, mb: 0, budgetMb: Math.round(budget / 1e6) };
+export function figureSkinsState(): { ready: number; coming: number; making: number; waiting: number; failed: number; badImages: number; mb: number; budgetMb: number } {
+  const out = { ready: 0, coming: 0, making: 0, waiting: 0, failed: failed.size, badImages, mb: 0, budgetMb: Math.round(budget / 1e6) };
   for (const s of stores) {
     const x = s.state();
     out.ready += x.ready;
     out.coming += x.coming;
+    out.making += x.making;
     out.waiting += x.waiting;
     out.mb += x.mb;
   }

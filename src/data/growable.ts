@@ -42,6 +42,17 @@ export class GrowableF32 {
     this.n += count;
   }
 
+  /**
+   * Appends `count` zeros and says where they start: the caller writes them through `raw()` (taken after this
+   * call, which may grow the store). One call for a whole part instead of one per value.
+   */
+  extend(count: number): number {
+    if (this.n + count > this.buf.length) this.grow(this.n + count);
+    const base = this.n;
+    this.n += count;
+    return base;
+  }
+
   get length(): number {
     return this.n;
   }
@@ -149,6 +160,17 @@ export class GrowableU32 {
     if (this.n + count > this.buf.length) this.grow(this.n + count);
     this.buf.fill(0, this.n, this.n + count);
     this.n += count;
+  }
+
+  /**
+   * Appends `count` zeros and says where they start: the caller writes them through `raw()` (taken after this
+   * call, which may grow the store). One call for a whole part instead of one per value.
+   */
+  extend(count: number): number {
+    if (this.n + count > this.buf.length) this.grow(this.n + count);
+    const base = this.n;
+    this.n += count;
+    return base;
   }
 
   get length(): number {

@@ -117,6 +117,23 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
 }
 `;
 
+/** In the page: which of the mesh's colour, UV and tile attributes it has (x, y, z: 1 or 0). One it has not
+ * is bound to a buffer of a few bytes and read as white, -1 and 0 here: a 37M-vertex theatre's white and -1
+ * were 740 MB. The native viewport backs every attribute (ATTRIBUTES_NATIVE_WGSL). */
+const ATTRIBUTES_WGSL = /* wgsl */ `
+@group(1) @binding(3) var<uniform> backed : vec4<u32>;
+
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(1.0), colour, backed.x != 0u); }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return select(vec2<f32>(-1.0), uv, backed.y != 0u); }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(select(0u, tile, backed.z != 0u)); }
+`;
+
+const ATTRIBUTES_NATIVE_WGSL = /* wgsl */ `
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+`;
+
 /**
  * Depth peeling: keep only what is behind the layer already recorded.
  *
@@ -135,8 +152,9 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
  * whenever it has decoded (cfg.w), whether or not the structures are drawn from
  * it: foliage never occludes heat, the shell look included.
  */
-export const PEEL_WGSL = /* wgsl */ `
+const peelWgsl = (attributes: string): string => /* wgsl */ `
 ${ATLAS_WGSL}
+${attributes}
 struct PeelUniforms {
   viewProj : mat4x4<f32>,
   // xy: viewport in pixels, z: depth-compare epsilon, w: 1 once the atlas has
@@ -161,8 +179,8 @@ fn vsPeel(
 ) -> PeelOut {
   var out : PeelOut;
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
-  out.uv = uv;
-  out.tile = tileRect(tile);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   return out;
 }
 
@@ -178,6 +196,10 @@ fn fsPeel(in : PeelOut) {
   if (u.cfg.w > 0.5 && (in.tile.z != 0.0 || in.uv.x >= 0.0) && alpha < 0.5) { discard; }
 }
 `;
+
+/** The peel shader, as the page uses it (stand-in attributes) and as the native viewport does. */
+export const PEEL_WGSL = peelWgsl(ATTRIBUTES_WGSL);
+export const PEEL_NATIVE_WGSL = peelWgsl(ATTRIBUTES_NATIVE_WGSL);
 
 /** Bytes in the peel pass uniform buffer: a mat4 and one vec4. */
 export const PEEL_UNIFORM_BYTES = 80;
@@ -1429,7 +1451,7 @@ fn fsMap(in : MapOut) -> @location(0) vec4<f32> {
  * the viewer, nearly invisible face-on — which is what makes a building read as
  * a transparent shell you can see the heat inside, rather than a foggy box.
  */
-export const MESH_WGSL = /* wgsl */ `
+const meshWgsl = (attributes: string): string => /* wgsl */ `
 struct MeshUniforms {
   viewProj : mat4x4<f32>,
   camera   : vec4<f32>,
@@ -1460,6 +1482,7 @@ struct MeshUniforms {
 // uniforms' bind group - shared with every other pipeline - does not have to
 // know textures exist. A 1x1 placeholder is bound when the level has none.
 ${ATLAS_WGSL}
+${attributes}
 
 struct MeshOut {
   @builtin(position) pos : vec4<f32>,
@@ -1474,21 +1497,20 @@ struct MeshOut {
 fn vsMesh(
   @location(0) position : vec3<f32>,
   @location(1) normal : vec3<f32>,
-  // Captured colour, in its own buffer. The renderer binds a constant white one
-  // when the level has no colour, so this is always backed.
+  // Captured colour, in its own buffer; white on a mesh without (meshColour).
   @location(2) colour : vec3<f32>,
-  // Texture coordinate into the atlas; -1 marks a vertex with none. Always
-  // backed, for the same reason as the colour. A tiled vertex's is its image's own.
+  // Texture coordinate into the atlas; -1 marks a vertex with none, and every vertex of a mesh without
+  // (meshUv). A tiled vertex's is its image's own.
   @location(3) uv : vec2<f32>,
-  // Its tile number, 0 for an atlas UV; a zero buffer when nothing tiles.
+  // Its tile number, 0 for an atlas UV and on a mesh where nothing tiles (meshTile).
   @location(4) tile : u32,
 ) -> MeshOut {
   var out : MeshOut;
   out.normal = normal;
   out.world = position;
-  out.colour = colour;
-  out.uv = uv;
-  out.tile = tileRect(tile);
+  out.colour = meshColour(colour);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
   return out;
 }
@@ -1627,6 +1649,10 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
 }
 `;
 
+/** The level shader, as the page uses it (stand-in attributes) and as the native viewport does. */
+export const MESH_WGSL = meshWgsl(ATTRIBUTES_WGSL);
+export const MESH_NATIVE_WGSL = meshWgsl(ATTRIBUTES_NATIVE_WGSL);
+
 /** Structure wireframe: constant tint, no shading, so edges stay crisp. */
 export const WIRE_WGSL = /* wgsl */ `
 struct MeshUniforms {
@@ -1707,7 +1733,7 @@ fn fsWire(in : WireOut) -> @location(0) vec4<f32> {
  * The fragment stage is the level's own (`fsMesh`): the same relief, contours,
  * slice and cull as any ground, with the ground's class colour per vertex.
  */
-export const TERRAIN_WGSL = MESH_WGSL + /* wgsl */ `
+export const TERRAIN_WGSL = MESH_NATIVE_WGSL + /* wgsl */ `
 struct TerrainU {
   palette : array<vec4<f32>, 16>,
   // x: samples a tile row (side)
@@ -1786,7 +1812,7 @@ fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> ve
 }
 `;
 
-export const BOX_WGSL = MESH_WGSL + BOX_VS_WGSL + /* wgsl */ `
+export const BOX_WGSL = MESH_NATIVE_WGSL + BOX_VS_WGSL + /* wgsl */ `
 @vertex
 fn vsBox(
   // the unit cube's corner (0..1) and its face's normal
@@ -1809,7 +1835,7 @@ fn vsBox(
 }
 `;
 
-export const PEEL_BOX_WGSL = PEEL_WGSL + BOX_VS_WGSL + /* wgsl */ `
+export const PEEL_BOX_WGSL = PEEL_NATIVE_WGSL + BOX_VS_WGSL + /* wgsl */ `
 @vertex
 fn vsPeelBox(
   @location(0) corner : vec3<f32>,

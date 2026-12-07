@@ -98,8 +98,17 @@ const TILE_UPLOAD_BYTES = 1024 * 1024;
 const DATA_UPLOAD_MS = 3;
 /** Rows read or packed between checks of the clock: small, as the first slices run before the code is optimised. */
 const DATA_SLICE_ROWS = 16_384;
-/** Geometry bytes written to the GPU per frame while a level arrives; see `flushUploads`. */
+/** Geometry bytes written to the GPU per frame while a level arrives, to start with; see `flushUploads`. */
 const UPLOAD_SLICE_BYTES = 8 * 1024 * 1024;
+/** Bytes of a level's buffers made in one frame (`stepLevelBuild`), past its first. */
+const BUILD_BYTES_PER_FRAME = 256 * 1024 * 1024;
+/** The least and most a frame's writes grow or shrink to (`flushUploads`). */
+const UPLOAD_MIN_BYTES = 2 * 1024 * 1024;
+const UPLOAD_MAX_BYTES = 48 * 1024 * 1024;
+/** Bytes in one write, so the clock is read between them. */
+const UPLOAD_WRITE_BYTES = 1024 * 1024;
+/** Milliseconds a frame's writes may take: past it the rest waits for the next frame. */
+const UPLOAD_MS = 3;
 /** Heat target sets kept across resolution changes: the levels in use and their neighbours. */
 const HEAT_SETS_KEPT = 8;
 const SCENE_FORMAT: GPUTextureFormat = 'rgba8unorm';
@@ -829,24 +838,42 @@ export class WebgpuRenderer implements Renderer {
     return buf;
   }
 
-  /** One float `value` per element: `values` of them, the buffer filled a slice a frame from one shared slice of them. */
-  private makeFilledBuffer(values: number, value: number, usage: number, label: string, spread: boolean): GPUBuffer {
-    const buf = this.device.createBuffer({ label, size: Math.max(4, values * 4), usage: usage | GPUBufferUsage.COPY_DST });
-    if (values === 0) return buf;
-    let slice = this.fillSlices.get(value);
-    if (!slice) this.fillSlices.set(value, (slice = new Float32Array(UPLOAD_SLICE_BYTES / 4).fill(value)));
-    if (spread && values * 4 > UPLOAD_SLICE_BYTES) {
-      this.uploads.push({ buf, data: slice, offset: 0, fill: values * 4 });
-      this.uploading.add(buf);
-    } else {
-      // A world tile is drawn the frame it is made: all of it now.
-      for (let at = 0; at < values; at += slice.length) this.device.queue.writeBuffer(buf, at * 4, slice, 0, Math.min(slice.length, values - at));
-    }
+  /**
+   * `count` uint32s widened from `from` (zero past its end). A level's are widened a slice at a time as they are
+   * written (`flushUploads`): the whole of a 38M-vertex level's at once was 25 ms of one frame, and 150 MB more.
+   */
+  private makeWidenedBuffer(from: Uint16Array, count: number, usage: number, label: string): GPUBuffer {
+    if (count * 4 <= UPLOAD_SLICE_BYTES) return this.makeBuffer(widen(new Uint32Array(count), from), usage, label);
+    const buf = this.device.createBuffer({ label, size: count * 4, usage: usage | GPUBufferUsage.COPY_DST });
+    this.uploads.push({ buf, data: from, offset: 0, fill: count * 4, widen: from });
+    this.uploading.add(buf);
     return buf;
   }
 
-  /** The slices `makeFilledBuffer` writes from, by value. */
-  private readonly fillSlices = new Map<number, Float32Array>();
+  /**
+   * What a mesh without colours, UVs or tile numbers binds in their place: a few bytes, never read - the
+   * shader takes white, -1 and 0 instead (`backed` in ATLAS_WGSL). An indexed draw does not check its
+   * per-vertex buffers' length; a read past this one's end is the GPU's bounds-checked read, its value unused.
+   */
+  private standInBuffer: GPUBuffer | null = null;
+
+  private standIn(): GPUBuffer {
+    return (this.standInBuffer ??= this.device.createBuffer({ label: 'no attribute', size: 16, usage: GPUBufferUsage.VERTEX }));
+  }
+
+  /** The `backed` uniform of the atlas group, one per combination of attributes a mesh has. */
+  private readonly backedBuffers = new Map<number, GPUBuffer>();
+
+  private backedBuffer(m: GpuMesh): GPUBuffer {
+    const key = (m.backed[0] ? 1 : 0) | (m.backed[1] ? 2 : 0) | (m.backed[2] ? 4 : 0);
+    let buf = this.backedBuffers.get(key);
+    if (!buf) {
+      buf = this.device.createBuffer({ label: `backed ${key}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.device.queue.writeBuffer(buf, 0, new Uint32Array([key & 1, (key >> 1) & 1, (key >> 2) & 1, 0]));
+      this.backedBuffers.set(key, buf);
+    }
+    return buf;
+  }
 
   /**
    * Geometry waiting to reach the GPU, a slice a frame.
@@ -856,7 +883,15 @@ export class WebgpuRenderer implements Renderer {
    * moment the level appeared. Spread, the level arrives over a second or so
    * and is drawn once all of it is there.
    */
-  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView; offset: number; fill?: number }[] = [];
+  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView; offset: number; fill?: number; widen?: Uint16Array }[] = [];
+  /**
+   * Bytes the next frame may write (`flushUploads`): grown while the writes go quickly, halved when one waits
+   * (the GPU process still busy with the last ones), so a level arrives as fast as the frame allows and never
+   * holds one.
+   */
+  private uploadBudget = UPLOAD_SLICE_BYTES;
+  /** The scratch a `widen` upload's slice is widened into. */
+  private widenScratch: Uint32Array | null = null;
   private readonly uploading = new Set<GPUBuffer>();
 
   /**
@@ -876,7 +911,18 @@ export class WebgpuRenderer implements Renderer {
   }[] = [];
 
   private flushUploads(): void {
-    let budget = UPLOAD_SLICE_BYTES;
+    if (this.textureUploads.length === 0 && this.uploads.length === 0) return;
+    let budget = this.uploadBudget;
+    const t0 = performance.now();
+    let waited = false;
+    // One write at a time, the clock read after each: a write that waits (Chrome copies it to the GPU process,
+    // which may still be busy with the last frame's) ends the frame's writes and halves the next frame's.
+    const wrote = (bytes: number, t: number) => {
+      budget -= bytes;
+      const now = performance.now();
+      if (now - t > 1.5) waited = true;
+      if (waited || now - t0 > UPLOAD_MS) budget = 0;
+    };
     while (budget > 0 && this.textureUploads.length > 0) {
       const t = this.textureUploads[0];
       if (t.stale()) {
@@ -886,14 +932,15 @@ export class WebgpuRenderer implements Renderer {
       }
       const w = Math.max(1, t.width >> t.level);
       const h = Math.max(1, t.height >> t.level);
-      const rows = Math.min(h - t.row, Math.max(1, Math.floor(budget / (w * 4))));
+      const rows = Math.min(h - t.row, Math.max(1, Math.floor(Math.min(budget, UPLOAD_WRITE_BYTES) / (w * 4))));
+      const at = performance.now();
       this.device.queue.writeTexture(
         { texture: t.texture, mipLevel: t.level, origin: [0, t.row] },
         t.levels[t.level] as Uint8Array<ArrayBuffer>,
         { offset: t.row * w * 4, bytesPerRow: w * 4, rowsPerImage: rows },
         [w, rows],
       );
-      budget -= rows * w * 4;
+      wrote(rows * w * 4, at);
       t.row += rows;
       if (t.row >= h) {
         t.row = 0;
@@ -913,15 +960,34 @@ export class WebgpuRenderer implements Renderer {
       }
       // A fill (`makeFilledBuffer`) writes its one slice over and over: every float in it is the same.
       const end = u.fill ?? u.data.byteLength;
-      const n = Math.min(budget, end - u.offset, u.fill !== undefined ? u.data.byteLength : Infinity);
-      this.device.queue.writeBuffer(u.buf, u.offset, u.data.buffer as ArrayBuffer, u.data.byteOffset + (u.fill !== undefined ? 0 : u.offset), align4(n));
+      const n = Math.min(budget, UPLOAD_WRITE_BYTES, end - u.offset, u.fill !== undefined && !u.widen ? u.data.byteLength : Infinity);
+      const at = performance.now();
+      if (u.widen) {
+        // Tile numbers widened a slice at a time, never the whole level's at once.
+        const count = align4(n) / 4;
+        if (!this.widenScratch || this.widenScratch.length < count) this.widenScratch = new Uint32Array(UPLOAD_WRITE_BYTES / 4);
+        const from = u.offset / 4;
+        const slice = this.widenScratch.subarray(0, count);
+        slice.set(u.widen.subarray(from, from + count));
+        if (from + count > u.widen.length) slice.fill(0, Math.max(0, u.widen.length - from));
+        this.device.queue.writeBuffer(u.buf, u.offset, slice);
+      } else {
+        this.device.queue.writeBuffer(u.buf, u.offset, u.data.buffer as ArrayBuffer, u.data.byteOffset + (u.fill !== undefined ? 0 : u.offset), align4(n));
+      }
       u.offset += n;
-      budget -= n;
+      wrote(n, at);
       if (u.offset >= end) {
         this.uploads.shift();
         this.uploading.delete(u.buf);
       }
     }
+    // Whole megabytes: a write's offset and size stay multiples of four.
+    const MB = 1024 * 1024;
+    this.uploadBudget = waited
+      ? Math.max(UPLOAD_MIN_BYTES, Math.floor(this.uploadBudget / 2 / MB) * MB)
+      : performance.now() - t0 < UPLOAD_MS / 2
+        ? Math.min(UPLOAD_MAX_BYTES, Math.ceil((this.uploadBudget * 1.25) / MB) * MB)
+        : this.uploadBudget;
   }
 
   /** A level's new index sets on their way (`setLevelIndices`): the buffers, null for an empty set, and the sets. */
@@ -937,7 +1003,8 @@ export class WebgpuRenderer implements Renderer {
     if (!this.levelMesh) return;
     const list = [sets.ground, sets.structure, sets.edges];
     const what = ['ground', 'structures', 'edges'];
-    this.levelIndices = { buffers: list.map((d, i) => (d.length ? this.makeBuffer(d, GPUBufferUsage.INDEX, `level ${what[i]}`, true) : null)), sets: list };
+    // The edges as the level's own: sent when the wire is shown (`ensureStructureWire`).
+    this.levelIndices = { buffers: list.map((d, i) => (d.length && i < 2 ? this.makeBuffer(d, GPUBufferUsage.INDEX, `level ${what[i]}`, true) : null)), sets: list };
   }
 
   private dropLevelIndices(): void {
@@ -958,16 +1025,21 @@ export class WebgpuRenderer implements Renderer {
     if (!m) return this.dropLevelIndices();
     if (job.buffers.some((b) => b && this.uploading.has(b))) return;
     this.levelIndices = null;
-    const [ground, struct, wire] = job.buffers;
+    const [ground, struct] = job.buffers;
     const [g, st, w] = job.sets;
-    for (const b of [m.groundBuffer, m.structBuffer, m.wireBuffer, m.groundWireBuffer]) b?.destroy();
-    const was = (m.groundCount + m.structCount + m.wireCount + m.groundWireCount) * 4;
-    const now = g.byteLength + st.byteLength + w.byteLength;
+    for (const b of [m.groundBuffer, m.structBuffer, m.wireBuffer, m.groundWireBuffer]) {
+      if (!b) continue;
+      this.uploading.delete(b);
+      b.destroy();
+    }
+    const was = (m.groundCount + m.structCount + (m.wireBuffer ? m.wireCount : 0) + m.groundWireCount) * 4;
+    const now = g.byteLength + st.byteLength;
     m.bytes += now - was;
     this.levelOwnBytes += now - was;
     m.groundBuffer = ground;
     m.structBuffer = struct;
-    m.wireBuffer = wire;
+    m.wireBuffer = null;
+    m.wireSource = w.length ? w : null;
     m.groundCount = g.length;
     m.structCount = st.length;
     m.wireCount = w.length;
@@ -978,13 +1050,14 @@ export class WebgpuRenderer implements Renderer {
 
   /** Whether geometry is still on its way; the engine redraws the scene when it lands. */
   get uploadsPending(): boolean {
-    return this.levelIndices !== null || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false);
+    return this.levelIndices !== null || this.levelBuild !== null || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false);
   }
 
   /** Whether all of a mesh's geometry has arrived. */
   private meshReady(m: GpuMesh): boolean {
     if (this.uploading.size === 0) return true;
-    for (const b of [m.vertexBuffer, m.colourBuffer, m.uvBuffer, m.tileBuffer, m.groundBuffer, m.structBuffer, m.wireBuffer, m.waterBuffer]) {
+    // Not the structure edges: the wire is drawn once they are all there (`ensureStructureWire`), the rest before.
+    for (const b of [m.vertexBuffer, m.colourBuffer, m.uvBuffer, m.tileBuffer, m.groundBuffer, m.structBuffer, m.waterBuffer]) {
       if (b && this.uploading.has(b)) return false;
     }
     return true;
@@ -2040,6 +2113,7 @@ export class WebgpuRenderer implements Renderer {
 
   setLevel(level: Level | null): void {
     this.dropLevelIndices();
+    this.dropLevelBuild();
     this.mapTexture?.destroy();
     this.mapTexture = null;
     // Invalidate any cached bind group that held a view of the old map.
@@ -2070,7 +2144,7 @@ export class WebgpuRenderer implements Renderer {
       return;
     }
 
-    const mesh = this.uploadMesh(
+    const steps = this.meshSteps(
       {
         vertices: level.vertices,
         colours: level.colours,
@@ -2088,9 +2162,54 @@ export class WebgpuRenderer implements Renderer {
       false,
       'level',
     );
-    this.levelMesh = mesh;
-    this.levelOwnBytes = mesh.bytes;
-    if (level.atlas && level.uvs) this.loadAtlas(level.atlas, mesh);
+    // Its buffers made over frames (`stepLevelBuild`), then the mesh is the level's.
+    const atlas = level.atlas && level.uvs ? level.atlas : null;
+    this.levelBuild = {
+      steps,
+      made: [],
+      done: (mesh) => {
+        this.levelMesh = mesh;
+        this.levelOwnBytes = mesh.bytes;
+        if (atlas) this.loadAtlas(atlas, mesh);
+      },
+    };
+    this.stepLevelBuild();
+  }
+
+  /**
+   * A level's mesh on its way: its buffers made a few hundred megabytes a frame. Making a 47M-triangle theatre's
+   * 2.3 GB of buffers in one frame held the browser's GPU process (and so the frame) for 100-200 ms.
+   */
+  private levelBuild: { steps: Generator<GPUBuffer | null, GpuMesh, void>; made: GPUBuffer[]; done: (mesh: GpuMesh) => void } | null = null;
+
+  /** Makes the next of the level's buffers, as many as `BUILD_BYTES_PER_FRAME` allows (one at least). */
+  private stepLevelBuild(): void {
+    const b = this.levelBuild;
+    if (!b) return;
+    let bytes = 0;
+    for (;;) {
+      const r = b.steps.next();
+      if (r.done) {
+        this.levelBuild = null;
+        b.done(r.value);
+        return;
+      }
+      if (!r.value) continue;
+      b.made.push(r.value);
+      bytes += r.value.size;
+      if (bytes >= BUILD_BYTES_PER_FRAME) return;
+    }
+  }
+
+  /** A level's mesh given up half made: its buffers let go. */
+  private dropLevelBuild(): void {
+    const b = this.levelBuild;
+    if (!b) return;
+    this.levelBuild = null;
+    for (const buf of b.made) {
+      this.uploading.delete(buf);
+      buf.destroy();
+    }
   }
 
   /**
@@ -2101,7 +2220,17 @@ export class WebgpuRenderer implements Renderer {
    * the decimation saved.
    */
   private uploadMesh(src: MeshSource, bounds: Bounds | null, tile: boolean, label: string): GpuMesh {
+    const steps = this.meshSteps(src, bounds, tile, label);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /** `uploadMesh` a buffer at a time: each yielded as it is made (`stepLevelBuild` spreads a level's over frames). */
+  private *meshSteps(src: MeshSource, bounds: Bounds | null, tile: boolean, label: string): Generator<GPUBuffer | null, GpuMesh, void> {
     const vertexBuffer = this.makeBuffer(src.vertices, GPUBufferUsage.VERTEX, `${label} verts`, true);
+    yield vertexBuffer;
     // Interleaved position+normal is 24 bytes; colour rides in its own buffer.
     // A mesh without colour still gets one, filled with white, so the location
     // is never left unbound — which is a validation error here rather than the
@@ -2109,55 +2238,54 @@ export class WebgpuRenderer implements Renderer {
     // pipeline's vertex layout never changes and there is one mesh shader
     // rather than two.
     const vertexCount = src.vertices.length / 6;
-    // White and -1 for a mesh without them are filled a slice a frame from one shared slice
-    // (`makeFilledBuffer`): an array of them was 770 MB on a 37M-vertex theatre, made in one frame.
-    const colourBuffer =
-      src.colours && src.colours.length >= vertexCount * 3
-        ? this.makeBuffer(src.colours, GPUBufferUsage.VERTEX, `${label} colours`, true)
-        : this.makeFilledBuffer(vertexCount * 3, 1, GPUBufferUsage.VERTEX, `${label} colours (white)`, !tile);
-    // UVs always backed as well: -1 everywhere on an untextured mesh, which
-    // the shader reads as "no texture here".
-    const uvBuffer =
-      src.uvs && src.uvs.length >= vertexCount * 2
-        ? this.makeBuffer(src.uvs, GPUBufferUsage.VERTEX, `${label} uvs`, true)
-        : this.makeFilledBuffer(vertexCount * 2, -1, GPUBufferUsage.VERTEX, `${label} uvs (none)`, !tile);
+    // A mesh without colours or UVs binds the stand-in in their place and the shader reads white and -1
+    // (`backed`): buffers of them were 740 MB on a 37M-vertex theatre, uploaded for nothing.
+    const hasColours = !!src.colours && src.colours.length >= vertexCount * 3;
+    const colourBuffer = hasColours ? this.makeBuffer(src.colours!, GPUBufferUsage.VERTEX, `${label} colours`, true) : this.standIn();
+    if (hasColours) yield colourBuffer;
+    const hasUvs = !!src.uvs && src.uvs.length >= vertexCount * 2;
+    const uvBuffer = hasUvs ? this.makeBuffer(src.uvs!, GPUBufferUsage.VERTEX, `${label} uvs`, true) : this.standIn();
+    if (hasUvs) yield uvBuffer;
     // Per-vertex tile numbers as uint32 - a vertex attribute here is at least
     // four bytes wide - and the tiles' rectangles as a storage buffer the vertex
     // shader reads by number (see ATLAS_WGSL). A mesh with no repeating texture
-    // gets a zeroed tile buffer - WebGPU zeroes a new buffer, so it costs no
-    // upload - and the one-entry placeholder table.
+    // binds the stand-in (read as tile 0) and the one-entry placeholder table.
     let tileBuffer: GPUBuffer;
     let tileTable: GPUBuffer | null = null;
-    if (src.uvTiles && src.uvTiles.length >= vertexCount && src.tileRects) {
-      tileBuffer = this.makeBuffer(
-        // `set` widens natively; `from` called back per element, 200 ms for a 38M-vertex level.
-        widen(new Uint32Array(vertexCount), src.uvTiles),
-        GPUBufferUsage.VERTEX,
-        `${label} tiles`,
-        true,
-      );
-      tileTable = this.makeBuffer(src.tileRects, GPUBufferUsage.STORAGE, `${label} tile table`);
-    } else {
-      tileBuffer = this.device.createBuffer({
-        label: `${label} tiles (none)`,
-        size: Math.max(4, vertexCount * 4),
-        usage: GPUBufferUsage.VERTEX,
-      });
-    }
+    const hasTiles = !!src.uvTiles && src.uvTiles.length >= vertexCount && !!src.tileRects;
+    if (hasTiles) {
+      tileBuffer = this.makeWidenedBuffer(src.uvTiles!, vertexCount, GPUBufferUsage.VERTEX, `${label} tiles`);
+      yield tileBuffer;
+      tileTable = this.makeBuffer(src.tileRects!, GPUBufferUsage.STORAGE, `${label} tile table`);
+      yield tileTable;
+    } else tileBuffer = this.standIn();
     const index = (data: Uint32Array, what: string) =>
       data.length > 0 ? this.makeBuffer(data, GPUBufferUsage.INDEX, `${label} ${what}`, true) : null;
+    const lazyWire = !tile && src.structureEdges.byteLength > UPLOAD_SLICE_BYTES;
+    const groundBuffer = index(src.indices, 'ground indices');
+    yield groundBuffer;
+    const structBuffer = index(src.structureIndices, 'structure indices');
+    yield structBuffer;
+    const wireBuffer = lazyWire ? null : index(src.structureEdges, 'structure edges');
+    yield wireBuffer;
+    const waterBuffer = index(src.waterIndices, 'water indices');
+    yield waterBuffer;
     return {
       vertexBuffer,
       colourBuffer,
       uvBuffer,
       tileBuffer,
+      backed: [hasColours, hasUvs, hasTiles],
       tileTable,
       texture: null,
       textureLevels: null,
-      groundBuffer: index(src.indices, 'ground indices'),
-      structBuffer: index(src.structureIndices, 'structure indices'),
-      wireBuffer: index(src.structureEdges, 'structure edges'),
-      waterBuffer: index(src.waterIndices, 'water indices'),
+      groundBuffer,
+      structBuffer,
+      // A big level's structure edges wait until the wire is shown (`ensureStructureWire`): off by default on
+      // a dense level, and they were half a gigabyte of a 47M-triangle theatre's uploads.
+      wireBuffer,
+      wireSource: lazyWire ? src.structureEdges : null,
+      waterBuffer,
       groundCount: src.indices.length,
       structCount: src.structureIndices.length,
       wireCount: src.structureEdges.length,
@@ -2167,13 +2295,13 @@ export class WebgpuRenderer implements Renderer {
       groundIndices: src.indices,
       bytes:
         src.vertices.byteLength +
-        colourBuffer.size +
-        uvBuffer.size +
-        tileBuffer.size +
+        (hasColours ? colourBuffer.size : 0) +
+        (hasUvs ? uvBuffer.size : 0) +
+        (hasTiles ? tileBuffer.size : 0) +
         (tileTable ? tileTable.size : 0) +
         src.indices.byteLength +
         src.structureIndices.byteLength +
-        src.structureEdges.byteLength +
+        (lazyWire ? 0 : src.structureEdges.byteLength) +
         src.waterIndices.byteLength,
       bounds,
       tile,
@@ -2188,9 +2316,9 @@ export class WebgpuRenderer implements Renderer {
     }
     for (const b of [
       mesh.vertexBuffer,
-      mesh.colourBuffer,
-      mesh.uvBuffer,
-      mesh.tileBuffer,
+      mesh.backed[0] ? mesh.colourBuffer : null,
+      mesh.backed[1] ? mesh.uvBuffer : null,
+      mesh.backed[2] ? mesh.tileBuffer : null,
       mesh.tileTable,
       mesh.groundBuffer,
       mesh.structBuffer,
@@ -2470,6 +2598,7 @@ export class WebgpuRenderer implements Renderer {
           { binding: 0, resource: view },
           { binding: 1, resource: this.atlasSamplerCache! },
           { binding: 2, resource: { buffer: tiles } },
+          { binding: 3, resource: { buffer: this.backedBuffer(mesh) } },
         ],
       });
       mesh.atlasGroups.set(pipeline, group);
@@ -2545,6 +2674,18 @@ export class WebgpuRenderer implements Renderer {
    * are (0,1) (2,3) (4,5), so it renders one and a half edges of every second
    * triangle and none of the rest.
    */
+  /** Whether the mesh's structure edges are on the GPU, sending them when they are still waiting (`wireSource`). */
+  private ensureStructureWire(m: GpuMesh): boolean {
+    if (m.wireSource) {
+      const edges = m.wireSource;
+      m.wireSource = null;
+      m.wireBuffer = this.makeBuffer(edges, GPUBufferUsage.INDEX, 'level structure edges', true);
+      m.bytes += edges.byteLength;
+      this.levelOwnBytes += edges.byteLength;
+    }
+    return !!m.wireBuffer && !this.uploading.has(m.wireBuffer);
+  }
+
   private ensureGroundWire(m: GpuMesh): void {
     if (m.groundWireBuffer || m.groundIndices.length === 0 || m.groundWireAsked === m.groundIndices) return;
     const indices = m.groundIndices;
@@ -2642,6 +2783,7 @@ export class WebgpuRenderer implements Renderer {
     // cache keys stable rather than growing without bound.
     this.uniforms.reset();
     this.flushTiles();
+    this.stepLevelBuild();
     this.flushUploads();
     this.settleLevelIndices();
     this.flushDataUpload();
@@ -3116,11 +3258,12 @@ export class WebgpuRenderer implements Renderer {
     if (shells) {
       if (!solid) this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');
       for (const m of meshes) {
-        if (!m.wireBuffer || m.wireCount === 0 || !(m.tile ? look.wire : s.showWire)) continue;
+        if (m.wireCount === 0 || !(m.tile ? look.wire : s.showWire)) continue;
+        if (!this.ensureStructureWire(m)) continue;
         pass.setPipeline(this.wirePipeline);
         pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, 'wire', slots.wire));
         this.setMeshBuffers(pass, m);
-        pass.setIndexBuffer(m.wireBuffer, 'uint32');
+        pass.setIndexBuffer(m.wireBuffer!, 'uint32');
         pass.drawIndexed(m.wireCount);
       }
       return;
@@ -5510,15 +5653,16 @@ interface MeshSource {
 interface GpuMesh {
   vertexBuffer: GPUBuffer;
   /**
-   * Captured vertex colour, or constant white when the mesh has none.
-   *
-   * Always allocated, so the pipeline's vertex layout never changes and there is
-   * one mesh shader rather than two.
+   * Captured vertex colour, or the renderer's few-byte stand-in when the mesh has none (`backed`), so the
+   * pipeline's vertex layout never changes and there is one mesh shader rather than two.
    */
   colourBuffer: GPUBuffer;
+  /** Texture coordinates, or the stand-in on an untextured mesh. */
   uvBuffer: GPUBuffer;
-  /** Per-vertex tile numbers; zeroed on a mesh without a repeating texture. */
+  /** Per-vertex tile numbers, or the stand-in on a mesh without a repeating texture. */
   tileBuffer: GPUBuffer;
+  /** Whether the colour, UV and tile buffers are the mesh's own; the shader reads white, -1 and 0 for one that is not. */
+  backed: [boolean, boolean, boolean];
   tileTable: GPUBuffer | null;
   /** The level's atlas once decoded, or a tile's own image; null without one. */
   texture: GPUTexture | null;
@@ -5530,6 +5674,8 @@ interface GpuMesh {
   groundBuffer: GPUBuffer | null;
   structBuffer: GPUBuffer | null;
   wireBuffer: GPUBuffer | null;
+  /** Structure edges not uploaded yet: sent the first frame the wire is drawn (`ensureStructureWire`). */
+  wireSource: Uint32Array | null;
   waterBuffer: GPUBuffer | null;
   groundCount: number;
   structCount: number;

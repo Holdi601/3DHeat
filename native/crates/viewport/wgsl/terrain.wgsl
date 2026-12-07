@@ -51,6 +51,11 @@ fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
 }
 
 
+fn meshColour(colour : vec3<f32>) -> vec3<f32> { return colour; }
+fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
+fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
+
+
 struct MeshOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) normal : vec3<f32>,
@@ -64,21 +69,20 @@ struct MeshOut {
 fn vsMesh(
   @location(0) position : vec3<f32>,
   @location(1) normal : vec3<f32>,
-  // Captured colour, in its own buffer. The renderer binds a constant white one
-  // when the level has no colour, so this is always backed.
+  // Captured colour, in its own buffer; white on a mesh without (meshColour).
   @location(2) colour : vec3<f32>,
-  // Texture coordinate into the atlas; -1 marks a vertex with none. Always
-  // backed, for the same reason as the colour. A tiled vertex's is its image's own.
+  // Texture coordinate into the atlas; -1 marks a vertex with none, and every vertex of a mesh without
+  // (meshUv). A tiled vertex's is its image's own.
   @location(3) uv : vec2<f32>,
-  // Its tile number, 0 for an atlas UV; a zero buffer when nothing tiles.
+  // Its tile number, 0 for an atlas UV and on a mesh where nothing tiles (meshTile).
   @location(4) tile : u32,
 ) -> MeshOut {
   var out : MeshOut;
   out.normal = normal;
   out.world = position;
-  out.colour = colour;
-  out.uv = uv;
-  out.tile = tileRect(tile);
+  out.colour = meshColour(colour);
+  out.uv = meshUv(uv);
+  out.tile = meshTile(tile);
   out.pos = u.viewProj * vec4<f32>(position, 1.0);
   return out;
 }

@@ -8,7 +8,7 @@ import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, ope
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
-import { figureFromModelGlb, platesFromModelGlb } from './src/figures/modelpack.ts';
+import { platesFromModelGlb } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
@@ -265,11 +265,10 @@ const MODEL_PACK_ROUTE = '/__heat3d/model-pack';
  * The route answers with an index (per pack its game and, per unit, a tag, the
  * domain, the type word, the real vehicle's names and the unit's further ids), in the
  * order the packs are given, and, at `/u/<game>/<unit>?v=<tag>`, with one unit's
- * model converted to a pack figure (`figureFromModelGlb`, then the figure pack's
- * binary form), compressed, made once and kept for the most recent units asked
- * for. A unit's tag changes when its file does, so the browser keeps a model
- * until it is rebuilt. With `raw=1` the unit's `.glb` itself, for its textures
- * (`figures/skinWorker.ts`).
+ * `.glb` as it is and its scale (`x-heat3d-scale`), made into its figure by the
+ * page, as the app's server does. A unit's tag changes when its file does, so the
+ * browser keeps a model until it is rebuilt. With `raw=1` the same file, for its
+ * textures (`figures/skinWorker.ts`).
  */
 function modelPack(): Plugin {
   const where = (): string[] => {
@@ -317,7 +316,6 @@ function modelPack(): Plugin {
     scale: number;
   }
   const packs = new Map<string, Pack>();
-  const bodies = new Map<string, Buffer>();
   let swapMemo: { key: string; map: ReturnType<typeof preferredModels> } | null = null;
   const load = (p: string): Pack | null => {
     const st = statSync(p);
@@ -476,38 +474,23 @@ function modelPack(): Plugin {
         res.end(file);
         return;
       }
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Vary', 'Accept-Encoding');
+      // The model's file as the pack has it, its scale in a header: the page makes it into its figure in its pack
+      // worker (`figures/figurepack.ts`), as the app's server has it do. Made here, a model was a third of a second
+      // of this server's one thread and its compression more: 259 units asked at once held every other request (an
+      // atlas's file among them) for minutes.
       if (fresh(`"${tag}"`)) return;
-      const accept = String(req.headers['accept-encoding'] ?? '');
-      const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
-      const bodyKey = `${enc}|${pack.game}|${unit}|${tag}`;
-      let body = bodies.get(bodyKey);
-      if (!body) {
-        let raw: Buffer;
-        try {
-          raw = Buffer.from(encodePackFigure(figureFromModelGlb(readFileSync(`${from.dir}/${from.file}`), from.scale)));
-        } catch {
-          res.statusCode = 404;
-          res.end();
-          return;
-        }
-        body =
-          enc === 'br'
-            ? brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } })
-            : enc === 'gzip'
-              ? gzipSync(raw, { level: 9 })
-              : raw;
-        // Kept for the most recent units asked for: packs of thousands are never all in memory.
-        if (bodies.size >= 400) bodies.delete(bodies.keys().next().value!);
-        bodies.set(bodyKey, body);
-      } else {
-        bodies.delete(bodyKey);
-        bodies.set(bodyKey, body);
+      let file: Buffer;
+      try {
+        file = readFileSync(`${from.dir}/${from.file}`);
+      } catch {
+        res.statusCode = 404;
+        res.end();
+        return;
       }
-      if (enc) res.setHeader('Content-Encoding', enc);
-      res.setHeader('Content-Length', body.length);
-      res.end(body);
+      res.setHeader('Content-Type', 'model/gltf-binary');
+      res.setHeader('x-heat3d-scale', String(from.scale > 0 ? from.scale : 1));
+      res.setHeader('Content-Length', file.length);
+      res.end(file);
     });
   };
   return { name: 'heat3d-model-pack', configureServer: handler, configurePreviewServer: handler };

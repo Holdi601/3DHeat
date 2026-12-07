@@ -184,8 +184,10 @@ interface MeshSource {
  */
 interface GlMesh {
   vbo: WebGLBuffer;
-  colourVbo: WebGLBuffer;
-  uvVbo: WebGLBuffer;
+  /** Null without colours: the attribute reads constant white (`bindAtlas`). */
+  colourVbo: WebGLBuffer | null;
+  /** Null without UVs: the attribute reads constant -1 (`bindAtlas`). */
+  uvVbo: WebGLBuffer | null;
   tileVbo: WebGLBuffer | null;
   tileTex: WebGLTexture | null;
   /** The level's atlas once decoded, or a tile's own image; null without one. */
@@ -197,6 +199,8 @@ interface GlMesh {
   groundIbo: WebGLBuffer | null;
   structIbo: WebGLBuffer | null;
   wireIbo: WebGLBuffer | null;
+  /** Structure edges not uploaded yet: sent the first frame the wire is drawn (`ensureStructureWire`). */
+  wireSource: Uint32Array | null;
   waterIbo: WebGLBuffer | null;
   groundCount: number;
   structCount: number;
@@ -898,39 +902,21 @@ export class Webgl2Renderer implements Renderer {
     fill(gl.ARRAY_BUFFER, vbo, src.vertices);
 
     // The interleaved buffer is position+normal at 24 bytes; colour rides in
-    // its own buffer. A mesh without colour still gets one, filled with white,
-    // so the attribute is never unbound — an unbound attribute reads as
-    // (0,0,0,1) on some drivers and as the last value left in the register on
-    // others, which is a black level on one machine and not on the next.
-    //
-    // Always allocated, so the mesh shader has one code path instead of two. A
-    // white buffer costs 12 bytes a vertex on levels that will never use it,
-    // which is a third of the interleaved buffer — acceptable next to a branch
-    // that would have to be right in two renderers.
+    // its own buffer. A mesh without colour has none: the attribute stays
+    // disabled and reads the constant white `bindAtlas` sets wherever the mesh
+    // is drawn - set every time, as an attribute left unset reads (0,0,0,1) on
+    // some drivers and the last value in the register on others. A white buffer
+    // was 12 bytes a vertex, 440 MB on a 37M-vertex theatre.
     const vertexCount = src.vertices.length / 6;
-    // A level's white and -1 are written a slice a frame from one shared slice (`flushGeometry`):
-    // an array of them was 770 MB on a 37M-vertex theatre, made in one frame.
-    const constant = (values: number, value: number): WebGLBuffer => {
-      const b = mustBuffer(gl);
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      if (spread && values * 4 > GEOMETRY_SLICE_BYTES) {
-        gl.bufferData(gl.ARRAY_BUFFER, values * 4, gl.STATIC_DRAW);
-        let slice = this.fillSlices.get(value);
-        if (!slice) this.fillSlices.set(value, (slice = new Float32Array(GEOMETRY_SLICE_BYTES / 4).fill(value)));
-        this.geometry.push({ target: gl.ARRAY_BUFFER, buf: b, data: new Uint8Array(slice.buffer), at: 0, fill: values * 4 });
-        this.geometryPending.add(b);
-      } else gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values).fill(value), gl.STATIC_DRAW);
-      return b;
-    };
     const hasColours = !!src.colours && src.colours.length >= vertexCount * 3;
-    const colourVbo = hasColours ? mustBuffer(gl) : constant(vertexCount * 3, 1);
-    if (hasColours) fill(gl.ARRAY_BUFFER, colourVbo, src.colours!);
+    const colourVbo = hasColours ? mustBuffer(gl) : null;
+    if (colourVbo) fill(gl.ARRAY_BUFFER, colourVbo, src.colours!);
 
-    // UVs likewise always backed: -1 everywhere on an untextured mesh, which
-    // the shader reads as "no texture here".
+    // UVs likewise: none on an untextured mesh, the constant -1 read instead,
+    // which the shader takes as "no texture here".
     const hasUvs = !!src.uvs && src.uvs.length >= vertexCount * 2;
-    const uvVbo = hasUvs ? mustBuffer(gl) : constant(vertexCount * 2, -1);
-    if (hasUvs) fill(gl.ARRAY_BUFFER, uvVbo, src.uvs!);
+    const uvVbo = hasUvs ? mustBuffer(gl) : null;
+    if (uvVbo) fill(gl.ARRAY_BUFFER, uvVbo, src.uvs!);
 
     // Per-vertex tile numbers, 4 bytes a vertex, and the tiles' rectangles as an
     // RGBA32F texture the vertex shader reads by number (see TILE_VS). Both null
@@ -943,10 +929,19 @@ export class Webgl2Renderer implements Renderer {
       // As floats, exact for every 16-bit tile number. Not the shorts they
       // arrive as: Direct3D has no vertex format that reads an unsigned short
       // as a float, so ANGLE would keep a converted copy of its own anyway.
-      // `set` widens natively; `from` called back per element, 200 ms for a 38M-vertex level.
-      const tiles = new Float32Array(vertexCount);
-      tiles.set(src.uvTiles.subarray(0, vertexCount));
-      fill(gl.ARRAY_BUFFER, tileVbo, tiles);
+      // A level's widened a slice at a time as they are written (`flushGeometry`): the whole of a 38M-vertex
+      // level's at once was 25 ms of one frame, and 150 MB more.
+      if (spread && vertexCount * 4 > GEOMETRY_SLICE_BYTES) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, vertexCount * 4, gl.STATIC_DRAW);
+        this.geometry.push({ target: gl.ARRAY_BUFFER, buf: tileVbo, data: new Uint8Array(0), at: 0, fill: vertexCount * 4, widen: src.uvTiles });
+        this.geometryPending.add(tileVbo);
+      } else {
+        // `set` widens natively; `from` called back per element, 200 ms for a 38M-vertex level.
+        const tiles = new Float32Array(vertexCount);
+        tiles.set(src.uvTiles.subarray(0, vertexCount));
+        fill(gl.ARRAY_BUFFER, tileVbo, tiles);
+      }
       tileTex = this.makeTileTable(src.tileRects);
     }
 
@@ -958,7 +953,10 @@ export class Webgl2Renderer implements Renderer {
     };
     const groundIbo = ibo(src.indices);
     const structIbo = ibo(src.structureIndices);
-    const wireIbo = ibo(src.structureEdges);
+    // A big level's structure edges wait until the wire is shown (`ensureStructureWire`): off by default on a
+    // dense level, and they were half a gigabyte of a 47M-triangle theatre's uploads.
+    const lazyWire = spread && !tile && src.structureEdges.byteLength > GEOMETRY_SLICE_BYTES;
+    const wireIbo = lazyWire ? null : ibo(src.structureEdges);
     const waterIbo = ibo(src.waterIndices);
 
     // Two VAOs: the shaded pass needs normals, the wireframe only positions.
@@ -972,12 +970,18 @@ export class Webgl2Renderer implements Renderer {
       if (withNormals) {
         gl.enableVertexAttribArray(1);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-        gl.bindBuffer(gl.ARRAY_BUFFER, colourVbo);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 12, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, uvVbo);
-        gl.enableVertexAttribArray(3);
-        gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 8, 0);
+        // Without colours or UVs the attribute stays disabled and reads the
+        // constant set in bindAtlas.
+        if (colourVbo) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, colourVbo);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 12, 0);
+        }
+        if (uvVbo) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, uvVbo);
+          gl.enableVertexAttribArray(3);
+          gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 8, 0);
+        }
         // Without tiles the attribute stays disabled and reads the constant
         // set in bindAtlas.
         if (tileVbo) {
@@ -1003,6 +1007,7 @@ export class Webgl2Renderer implements Renderer {
       groundIbo,
       structIbo,
       wireIbo,
+      wireSource: lazyWire ? src.structureEdges : null,
       waterIbo,
       groundCount: src.indices.length,
       structCount: src.structureIndices.length,
@@ -1015,11 +1020,12 @@ export class Webgl2Renderer implements Renderer {
       groundIndices: src.indices,
       bytes:
         src.vertices.byteLength +
-        vertexCount * 20 +
+        (hasColours ? vertexCount * 12 : 0) +
+        (hasUvs ? vertexCount * 8 : 0) +
         (tileVbo ? vertexCount * 4 : 0) +
         src.indices.byteLength +
         src.structureIndices.byteLength +
-        src.structureEdges.byteLength +
+        (lazyWire ? 0 : src.structureEdges.byteLength) +
         src.waterIndices.byteLength,
       bounds,
       tile,
@@ -1089,15 +1095,17 @@ export class Webgl2Renderer implements Renderer {
 
   /** A level's new index sets on their way, a slice a frame (src/render/levelIndices.ts). */
   private levelIndices: IndexUpload<WebGLBuffer> | null = null;
+  /** The edges of the level indices on their way (`setLevelIndices`), kept for the wire to send when shown. */
+  private levelIndexEdges: Uint32Array | null = null;
 
   /**
    * A level's geometry on its way, a slice a frame (as the WebGPU renderer's
    * `flushUploads`): one `bufferData` of a big level was a frame of seconds,
    * and the level is drawn once all of it is there (`meshReady`).
    */
-  private readonly geometry: { target: number; buf: WebGLBuffer; data: Uint8Array; at: number; fill?: number }[] = [];
-  /** The slices a level's constant colours and UVs are written from, by value. */
-  private readonly fillSlices = new Map<number, Float32Array>();
+  private readonly geometry: { target: number; buf: WebGLBuffer; data: Uint8Array; at: number; fill?: number; widen?: Uint16Array }[] = [];
+  /** The scratch a `widen` write's slice is widened into. */
+  private widenScratch: Float32Array | null = null;
   private readonly geometryPending = new Set<WebGLBuffer>();
   /** Raw atlases on their way (`loadAtlas`): rows of each level, within the same budget. */
   private readonly atlasUploads: {
@@ -1114,10 +1122,33 @@ export class Webgl2Renderer implements Renderer {
   /** Whether all of a mesh's geometry has arrived. */
   private meshReady(m: GlMesh): boolean {
     if (this.geometryPending.size === 0) return true;
-    for (const b of [m.vbo, m.colourVbo, m.uvVbo, m.tileVbo, m.groundIbo, m.structIbo, m.wireIbo, m.waterIbo]) {
+    // Not the structure edges: the wire is drawn once they are all there (`ensureStructureWire`), the rest before.
+    for (const b of [m.vbo, m.colourVbo, m.uvVbo, m.tileVbo, m.groundIbo, m.structIbo, m.waterIbo]) {
       if (b && this.geometryPending.has(b)) return false;
     }
     return true;
+  }
+
+  /** Whether the mesh's structure edges are on the GPU, sending them when they are still waiting (`wireSource`). */
+  private ensureStructureWire(m: GlMesh): boolean {
+    if (m.wireSource) {
+      const gl = this.gl;
+      const edges = m.wireSource;
+      m.wireSource = null;
+      gl.bindVertexArray(null);
+      const b = mustBuffer(gl);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, edges.byteLength, gl.STATIC_DRAW);
+      this.geometry.push({ target: gl.ELEMENT_ARRAY_BUFFER, buf: b, data: new Uint8Array(edges.buffer, edges.byteOffset, edges.byteLength), at: 0 });
+      this.geometryPending.add(b);
+      m.wireIbo = b;
+      m.bytes += edges.byteLength;
+      this.levelOwnBytes += edges.byteLength;
+      gl.bindVertexArray(m.wireVao);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
+      gl.bindVertexArray(null);
+    }
+    return !!m.wireIbo && !this.geometryPending.has(m.wireIbo);
   }
 
   /** This frame's slice of geometry and atlas rows, `GEOMETRY_SLICE_BYTES` at most. */
@@ -1138,9 +1169,17 @@ export class Webgl2Renderer implements Renderer {
       }
       // A fill writes its one slice over and over: every float in it is the same.
       const end = u.fill ?? u.data.byteLength;
-      const n = Math.min(budget, GEOMETRY_WRITE_BYTES, end - u.at, u.fill !== undefined ? u.data.byteLength : Infinity) & ~3;
+      const n = Math.min(budget, GEOMETRY_WRITE_BYTES, end - u.at, u.fill !== undefined && !u.widen ? u.data.byteLength : Infinity) & ~3;
       gl.bindBuffer(u.target, u.buf);
-      gl.bufferSubData(u.target, u.at, u.data, u.fill !== undefined ? 0 : u.at, n);
+      if (u.widen) {
+        // Tile numbers as floats, widened a slice at a time (`uploadMesh`).
+        if (!this.widenScratch || this.widenScratch.length < n / 4) this.widenScratch = new Float32Array(GEOMETRY_WRITE_BYTES / 4);
+        const from = u.at / 4;
+        const slice = this.widenScratch.subarray(0, n / 4);
+        slice.set(u.widen.subarray(from, from + n / 4));
+        if (from + n / 4 > u.widen.length) slice.fill(0, Math.max(0, u.widen.length - from));
+        gl.bufferSubData(u.target, u.at, slice);
+      } else gl.bufferSubData(u.target, u.at, u.data, u.fill !== undefined ? 0 : u.at, n);
       u.at += n;
       budget -= n;
       if (u.at >= end) {
@@ -1187,7 +1226,8 @@ export class Webgl2Renderer implements Renderer {
     const gl = this.gl;
     // No VAO current, or the buffer would become that VAO's element buffer.
     gl.bindVertexArray(null);
-    this.levelIndices = new IndexUpload([sets.ground, sets.structure, sets.edges], (count) => {
+    this.levelIndexEdges = sets.edges;
+    this.levelIndices = new IndexUpload([sets.ground, sets.structure], (count) => {
       const b = mustBuffer(gl);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, count * 4, gl.STATIC_DRAW);
@@ -1215,16 +1255,24 @@ export class Webgl2Renderer implements Renderer {
     });
     if (!done) return;
     this.levelIndices = null;
-    const [ground, struct, wire] = job.buffers;
-    const [g, st, w] = job.sets;
-    for (const b of [m.groundIbo, m.structIbo, m.wireIbo, m.groundWireIbo]) if (b) gl.deleteBuffer(b);
-    const was = (m.groundCount + m.structCount + m.wireCount + m.groundWireCount) * 4;
-    const now = g.byteLength + st.byteLength + w.byteLength;
+    const [ground, struct] = job.buffers;
+    const [g, st] = job.sets;
+    const w = this.levelIndexEdges ?? new Uint32Array(0);
+    this.levelIndexEdges = null;
+    for (const b of [m.groundIbo, m.structIbo, m.wireIbo, m.groundWireIbo]) {
+      if (!b) continue;
+      this.geometryPending.delete(b);
+      gl.deleteBuffer(b);
+    }
+    const was = (m.groundCount + m.structCount + (m.wireIbo ? m.wireCount : 0) + m.groundWireCount) * 4;
+    const now = g.byteLength + st.byteLength;
     m.bytes += now - was;
     this.levelOwnBytes += now - was;
     m.groundIbo = ground;
     m.structIbo = struct;
-    m.wireIbo = wire;
+    // The edges as the level's own: sent when the wire is shown (`ensureStructureWire`).
+    m.wireIbo = null;
+    m.wireSource = w.length ? w : null;
     m.groundCount = g.length;
     m.structCount = st.length;
     m.wireCount = w.length;
@@ -1235,7 +1283,7 @@ export class Webgl2Renderer implements Renderer {
     gl.bindVertexArray(m.vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ground);
     gl.bindVertexArray(m.wireVao);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
     gl.bindVertexArray(null);
   }
 
@@ -1418,6 +1466,8 @@ export class Webgl2Renderer implements Renderer {
     gl.bindTexture(gl.TEXTURE_2D, mesh.tileTex ?? this.blankTileTex());
     u.i1('uTiles', TILE_UNIT);
     if (!mesh.tileVbo) gl.vertexAttrib1f(4, 0);
+    if (!mesh.colourVbo) gl.vertexAttrib3f(2, 1, 1, 1);
+    if (!mesh.uvVbo) gl.vertexAttrib2f(3, -1, -1);
     gl.activeTexture(gl.TEXTURE0 + unit);
   }
 
@@ -2573,7 +2623,7 @@ export class Webgl2Renderer implements Renderer {
       gl.disable(gl.BLEND);
     }
 
-    const wires = shells ? meshes.filter((m) => m.wireIbo && m.wireCount > 0 && (m.tile ? look.wire : s.showWire)) : [];
+    const wires = shells ? meshes.filter((m) => m.wireCount > 0 && (m.tile ? look.wire : s.showWire) && this.ensureStructureWire(m)) : [];
     if (wires.length > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

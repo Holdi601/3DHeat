@@ -292,7 +292,10 @@ try {
         const tag = idx.packs.find((p) => p.game === game)?.units[id]?.tag;
         const r = await fetch(`/__heat3d/model-pack/u/${encodeURIComponent(game)}/${encodeURIComponent(id)}?v=${encodeURIComponent(tag)}`);
         const bin = await import('/src/figures/figurepackBin.ts');
-        const m = bin.decodePackFigure(new Uint8Array(await r.arrayBuffer()));
+        // The model's file, as the app's server and the development server hand it out (vite.config.ts), or a pack figure.
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        const glb = (r.headers.get('content-type') ?? '').includes('gltf-binary');
+        const m = glb ? (await import('/src/figures/modelpack.ts')).figureFromModelGlb(bytes, Number(r.headers.get('x-heat3d-scale')) || 1) : bin.decodePackFigure(bytes);
         out.route = { status: r.status, type: r.headers.get('content-type'), materials: m?.materials?.length ?? 0, images: m?.images?.length ?? 0, skins: m?.skins?.length ?? 0 };
       } catch (e) {
         out.route = String(e);
@@ -429,15 +432,16 @@ try {
   ]) {
     await budget(bytes);
     await view(follow, distance);
-    // Settle: the atlases asked for made and written, then timed while the camera chases a moving unit.
-    await page.waitForTimeout(3000);
+    // Settle: the atlases asked for made and written (timed too: they must arrive without holding a frame), then
+    // timed while the camera chases a moving unit.
+    const settle = await measure(3000);
     const r = await measure(SECONDS * 1000);
     const s = await skins();
     const d = await drawn();
     const shot = join(SHOTS, `${BACKEND}-${label.replace(/[^a-z]+/gi, '-')}.png`);
     await page.screenshot({ path: shot });
-    results.push({ label, ...r, skins: s, drawn: d });
-    console.log(`${label}: ${fmt(r)}; ${d}; atlases ready ${s.ready}, coming ${s.coming}, waiting ${s.waiting}, ${s.mb} MB of ${s.budgetMb} MB, failed ${s.failed}`);
+    results.push({ label, ...r, settle, skins: s, drawn: d });
+    console.log(`${label}: ${fmt(r)}; arriving: max ${settle.max.toFixed(1)} ms, long tasks ${settle.longMs} ms (longest ${settle.longest}); ${d}; atlases ready ${s.ready}, coming ${s.coming}, waiting ${s.waiting}, ${s.mb} MB of ${s.budgetMb} MB, failed ${s.failed}`);
   }
   if (argv.includes('--tiny-pair')) {
     // The same paused frame with and without the tiny builds: pixels that differ by more than 24 of 255 in a channel.

@@ -173,7 +173,8 @@ class MeshBuilder {
   private colours(): GrowableF32 {
     if (!this.col) {
       this.col = new GrowableF32(Math.max(1, this.pos.length));
-      for (let i = 0; i < this.pos.length; i++) this.col.push(0.5);
+      const at = this.col.extend(this.pos.length);
+      this.col.raw().fill(0.5, at, at + this.pos.length);
     }
     return this.col;
   }
@@ -205,7 +206,14 @@ class MeshBuilder {
     const indexStart = this.idx.length;
     const base = this.pos.length / 3;
     const count = positions.length / 3;
-    if (normals && normals.some((v) => v !== 0)) this.hasNormals = true;
+    if (normals && !this.hasNormals) {
+      for (let i = 0; i < normals.length; i++) {
+        if (normals[i] !== 0) {
+          this.hasNormals = true;
+          break;
+        }
+      }
+    }
     // A texture with no coordinates, or coordinates for a different vertex
     // count, is a file that cannot be drawn textured; it falls back to
     // untextured rather than sampling garbage.
@@ -221,68 +229,68 @@ class MeshBuilder {
         this.img.fill(-1, count);
       }
     }
-    const col = this.col;
 
-    for (let i = 0; i < count; i++) {
-      let x = positions[i * 3];
-      let y = positions[i * 3 + 1];
-      let z = positions[i * 3 + 2];
-      if (matrix) {
-        const m = matrix;
+    // Whole parts at a time into the columns' own stores, not a value at a time: a 47M-triangle theatre spent
+    // seconds in the calls alone.
+    const pb = this.pos.extend(count * 3);
+    const P = this.pos.raw();
+    const m = matrix;
+    if (!m) P.set(positions.subarray(0, count * 3), pb);
+    else {
+      for (let i = 0; i < count; i++) {
+        const x = positions[i * 3];
+        const y = positions[i * 3 + 1];
+        const z = positions[i * 3 + 2];
         const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
-        const tx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
-        const ty = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
-        const tz = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
-        x = tx;
-        y = ty;
-        z = tz;
-      }
-      this.pos.push(x);
-      this.pos.push(y);
-      this.pos.push(z);
-
-      if (col) {
-        if (colours) {
-          col.push(colours[i * 3]);
-          col.push(colours[i * 3 + 1]);
-          col.push(colours[i * 3 + 2]);
-        } else {
-          // Mid-grey for a part with no colour in a file where other parts
-          // have some. Black would read as a hole once colour is switched on.
-          col.push(0.5);
-          col.push(0.5);
-          col.push(0.5);
-        }
-      }
-
-      if (normals) {
-        let nx = normals[i * 3];
-        let ny = normals[i * 3 + 1];
-        let nz = normals[i * 3 + 2];
-        if (matrix) {
-          // Rotation part only; a normal is a direction, not a position.
-          const m = matrix;
-          const tx = m[0] * nx + m[4] * ny + m[8] * nz;
-          const ty = m[1] * nx + m[5] * ny + m[9] * nz;
-          const tz = m[2] * nx + m[6] * ny + m[10] * nz;
-          const len = Math.hypot(tx, ty, tz) || 1;
-          nx = tx / len;
-          ny = ty / len;
-          nz = tz / len;
-        }
-        this.nrm.push(nx);
-        this.nrm.push(ny);
-        this.nrm.push(nz);
-      } else {
-        this.nrm.pad(3);
+        P[pb + i * 3] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
+        P[pb + i * 3 + 1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
+        P[pb + i * 3 + 2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
       }
     }
 
-    if (indices) {
-      for (let i = 0; i < indices.length; i++) this.idx.push(base + indices[i]);
-    } else {
-      for (let i = 0; i < count; i++) this.idx.push(base + i);
+    const col = this.col;
+    if (col) {
+      const cb = col.extend(count * 3);
+      const C = col.raw();
+      // Mid-grey for a part with no colour in a file where other parts have
+      // some. Black would read as a hole once colour is switched on.
+      if (colours && colours.length >= count * 3) C.set(colours.subarray(0, count * 3), cb);
+      else if (colours) for (let i = 0; i < count * 3; i++) C[cb + i] = colours[i];
+      else C.fill(0.5, cb, cb + count * 3);
     }
+
+    // Without normals the part's stay zero (derived in `finish` when no part has any).
+    const nb = this.nrm.extend(count * 3);
+    if (normals) {
+      const N = this.nrm.raw();
+      if (!m && normals.length >= count * 3) N.set(normals.subarray(0, count * 3), nb);
+      else {
+        for (let i = 0; i < count; i++) {
+          let nx = normals[i * 3];
+          let ny = normals[i * 3 + 1];
+          let nz = normals[i * 3 + 2];
+          if (m) {
+            // Rotation part only; a normal is a direction, not a position.
+            const tx = m[0] * nx + m[4] * ny + m[8] * nz;
+            const ty = m[1] * nx + m[5] * ny + m[9] * nz;
+            const tz = m[2] * nx + m[6] * ny + m[10] * nz;
+            const len = Math.hypot(tx, ty, tz) || 1;
+            nx = tx / len;
+            ny = ty / len;
+            nz = tz / len;
+          }
+          N[nb + i * 3] = nx;
+          N[nb + i * 3 + 1] = ny;
+          N[nb + i * 3 + 2] = nz;
+        }
+      }
+    }
+
+    const n = indices ? indices.length : count;
+    const ib = this.idx.extend(n);
+    const I = this.idx.raw();
+    if (indices) for (let i = 0; i < n; i++) I[ib + i] = base + indices[i];
+    else for (let i = 0; i < n; i++) I[ib + i] = base + i;
     this.partSpans.push({ name, start: indexStart, count: this.idx.length - indexStart });
   }
 
@@ -473,30 +481,30 @@ function describePart(
 ): MeshPart {
   let up = 0;
   let total = 0;
-  const b: MeshBounds = {
-    minX: Infinity,
-    minY: Infinity,
-    minZ: Infinity,
-    maxX: -Infinity,
-    maxY: -Infinity,
-    maxZ: -Infinity,
-  };
-
-  for (let i = span.start; i < span.start + span.count; i += 3) {
+  // Locals, no array per triangle: this runs over every triangle of the file (1.7 s of a 47M-triangle theatre).
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  const end = span.start + span.count;
+  for (let i = span.start; i < end; i++) {
+    const o = indices[i] * 6;
+    const x = vertices[o];
+    const y = vertices[o + 1];
+    const z = vertices[o + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  for (let i = span.start; i < end; i += 3) {
     const a = indices[i] * 6;
     const c = indices[i + 1] * 6;
     const d = indices[i + 2] * 6;
-    for (const o of [a, c, d]) {
-      const x = vertices[o];
-      const y = vertices[o + 1];
-      const z = vertices[o + 2];
-      if (x < b.minX) b.minX = x;
-      if (x > b.maxX) b.maxX = x;
-      if (y < b.minY) b.minY = y;
-      if (y > b.maxY) b.maxY = y;
-      if (z < b.minZ) b.minZ = z;
-      if (z > b.maxZ) b.maxZ = z;
-    }
     const e1x = vertices[c] - vertices[a];
     const e1y = vertices[c + 1] - vertices[a + 1];
     const e1z = vertices[c + 2] - vertices[a + 2];
@@ -506,12 +514,13 @@ function describePart(
     const nx = e1y * e2z - e1z * e2y;
     const ny = e1z * e2x - e1x * e2z;
     const nz = e1x * e2y - e1y * e2x;
-    const area = Math.hypot(nx, ny, nz);
-    if (area <= 0) continue;
+    const area = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (!(area > 0)) continue;
     total += area;
     // ny/area is the cosine between the face normal and world up.
     if (Math.abs(ny) / area > 0.7) up += area;
   }
+  const b: MeshBounds = { minX, minY, minZ, maxX, maxY, maxZ };
 
   return {
     name: span.name,
@@ -568,14 +577,22 @@ export function computeNormals(vertices: Float32Array, indices: Uint32Array): vo
     const nx = e1y * e2z - e1z * e2y;
     const ny = e1z * e2x - e1x * e2z;
     const nz = e1x * e2y - e1y * e2x;
-    for (const o of [a, b, c]) {
-      vertices[o + 3] += nx;
-      vertices[o + 4] += ny;
-      vertices[o + 5] += nz;
-    }
+    // Written out, no array per triangle (a 47M-triangle theatre has no normals of its own).
+    vertices[a + 3] += nx;
+    vertices[a + 4] += ny;
+    vertices[a + 5] += nz;
+    vertices[b + 3] += nx;
+    vertices[b + 4] += ny;
+    vertices[b + 5] += nz;
+    vertices[c + 3] += nx;
+    vertices[c + 4] += ny;
+    vertices[c + 5] += nz;
   }
   for (let i = 0; i < vertices.length; i += 6) {
-    const len = Math.hypot(vertices[i + 3], vertices[i + 4], vertices[i + 5]);
+    const x = vertices[i + 3];
+    const y = vertices[i + 4];
+    const z = vertices[i + 5];
+    const len = Math.sqrt(x * x + y * y + z * z);
     if (len > 1e-20) {
       vertices[i + 3] /= len;
       vertices[i + 4] /= len;
@@ -708,6 +725,14 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
     const stride = bv.byteStride ?? comps * compSize;
     const dv = new DataView(buf);
     const total = acc.count * comps;
+    // Tightly packed (the usual case): the bytes copied whole, as the little-endian values they are, not read one
+    // at a time (seconds on a gigabyte file). A copy starts its own buffer, so any offset is aligned.
+    if (stride === comps * compSize && !acc.normalized && base + total * compSize <= buf.byteLength) {
+      if (acc.componentType === 5126) return new Float32Array(buf.slice(base, base + total * 4));
+      if (acc.componentType === 5125) return new Uint32Array(buf.slice(base, base + total * 4));
+      if (acc.componentType === 5123) return new Uint32Array(new Uint16Array(buf.slice(base, base + total * 2)));
+      if (acc.componentType === 5121) return new Uint32Array(new Uint8Array(buf, base, total));
+    }
 
     // Interleaved buffer views are legal and common, so read element by element
     // rather than assuming a tight typed-array view.
@@ -816,7 +841,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
         const nrmRaw = readAccessor(prim.attributes.NORMAL);
         const nrm = nrmRaw instanceof Float32Array ? nrmRaw : null;
         const idxRaw = readAccessor(prim.indices);
-        const idx = idxRaw ? new Uint32Array(idxRaw) : null;
+        const idx = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : null;
         // COLOR_0 is optional and, per the specification, may be VEC3 or VEC4.
         // Only the colour channels are wanted; alpha on a level surface would
         // mean "see through the ground", which is not what a capture is saying.
