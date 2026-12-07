@@ -75,6 +75,7 @@ if (import.meta.env.DEV) {
       'data/groundFitRun': () => import('./data/groundFitRun'),
       'ui/heatInspect/jump': () => import('./ui/heatInspect/jump'),
       'state/raceStore': () => import('./state/raceStore'),
+      'render/figureSkins': () => import('./render/figureSkins'),
       'state/catalogSelection': () => import('./state/catalogSelection'),
       'figures/modelChoice': () => import('./figures/modelChoice'),
       'state/matchStore': () => import('./state/matchStore'),

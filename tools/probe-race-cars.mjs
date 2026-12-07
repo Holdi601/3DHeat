@@ -5,14 +5,16 @@
  *
  *   RACE_LAPS="a.json;b.json" CARS=forza.h3dcars node tools/probe-race-cars.mjs [url] [seconds=12]
  *
- * PROBE_GPU=1 draws on the machine's GPU (headless, no window); otherwise SwiftShader. Pictures in tools/.shots.
+ * RACE_SHOW_ALL=1 shows every lap at once. PROBE_GPU=1 draws on the machine's GPU (headless, no window); otherwise SwiftShader. Pictures in tools/.shots
+ * (SHOTS=dir for another place). Close-ups are taken as in the game and again in the laps' colours; the car atlases'
+ * state (`figureSkinsState`) is printed with each step.
  */
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/?backend=webgl2';
 const seconds = Number(process.argv[3] ?? 12);
-const OUT = 'tools/.shots';
+const OUT = process.env.SHOTS ?? 'tools/.shots';
 mkdirSync(OUT, { recursive: true });
 const tag = process.env.RACE_TAG ?? 'cars';
 const laps = (process.env.RACE_LAPS ?? '').split(';').filter(Boolean);
@@ -20,9 +22,11 @@ if (!laps.length || !process.env.CARS) throw new Error('RACE_LAPS and CARS are n
 
 const gpu = process.env.PROBE_GPU === '1';
 const browser = await chromium.launch({
+  // On the GPU: Edge, whose headless WebGPU works (`?backend=webgpu`).
+  ...(gpu ? { channel: 'msedge' } : {}),
   args: [
     // Frames not held to the display's rate, so the gaps are what a frame costs.
-    ...(gpu ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+    ...(gpu ? ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--renderer-process-limit=2',
     '--num-raster-threads=2',
   ],
@@ -48,6 +52,11 @@ const info = await page.evaluate(async () => {
   return { laps: s.laps.map((l) => l.id), packs: s.carPacks.map((p) => `${p.game} v${p.version ?? 1}: ${p.cars.length} cars`) };
 });
 console.log(`laps ${info.laps.length}, car files: ${info.packs.join(', ')}`);
+// RACE_SHOW_ALL=1: every lap on the track at once (past 8 laps only those that matter are shown).
+if (process.env.RACE_SHOW_ALL === '1') {
+  await page.evaluate(async () => (await window.__3dheat.modules['state/raceStore']()).useRaceStore.setState({ hidden: {} }));
+  await page.waitForTimeout(1000);
+}
 
 async function act(fn, arg) {
   await page.evaluate(
@@ -84,10 +93,18 @@ async function measure(ms) {
 }
 
 async function carState() {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const e = window.__3dheat_engine;
     const b = e.raceCarBatches ?? [];
-    return { batches: b.length, instances: b.reduce((n, x) => n + x.count, 0), vertices: b.reduce((n, x) => n + x.mesh.count * x.count, 0), busy: e.raceCars.busy };
+    const skins = (await window.__3dheat.modules['render/figureSkins']?.())?.figureSkinsState?.();
+    return {
+      batches: b.length,
+      instances: b.reduce((n, x) => n + x.count, 0),
+      vertices: b.reduce((n, x) => n + x.mesh.count * x.count, 0),
+      textured: b.filter((x) => x.mesh.skin).length,
+      busy: e.raceCars.busy,
+      ...(skins ? { atlases: `${skins.ready} ready, ${skins.coming} coming, ${skins.mb} MB, ${skins.badImages} bad images` } : {}),
+    };
   });
 }
 
@@ -102,7 +119,11 @@ console.log(`chase: ${fmt(chase)}`);
 // Close up, paused: the first car from four sides, a few metres off.
 await act("st.getState().setFollow(null); st.getState().patchReplay({ playing: false });");
 await page.waitForTimeout(500);
-for (const [name, angle, dist] of [['rear', 0, 7], ['side', Math.PI / 2, 6], ['front', Math.PI, 7], ['quarter', -Math.PI / 4, 5]]) {
+const views = [['rear', 0, 7], ['side', Math.PI / 2, 6], ['front', Math.PI, 7], ['quarter', -Math.PI / 4, 5], ['laps-quarter', -Math.PI / 4, 5], ['near', -Math.PI / 3, 3]];
+for (const [name, angle, dist] of views) {
+  // The same car in the laps' colours, then as in the game again.
+  if (name === 'laps-quarter') await act("st.getState().patchView({ carLook: 'laps' });");
+  if (name === 'near') await act("st.getState().patchView({ carLook: 'game' });");
   await page.evaluate(
     ([id, angle, dist]) => {
       const e = window.__3dheat_engine;

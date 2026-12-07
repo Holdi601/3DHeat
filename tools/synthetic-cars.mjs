@@ -4,7 +4,7 @@
  * textured tyres whose tread repeats round the wheel, plain rims and tail lamps; a finest level and a coarse one.
  * Every car gets its own livery; the tyre, glass and decal images are shared (stored once in the file).
  *
- *   node tools/synthetic-cars.mjs out.h3dcars [cars=1]
+ *   node tools/synthetic-cars.mjs out.h3dcars [cars=1] [game=synthetic] [first car number=9000]
  *
  * Nothing in it comes from a game.
  */
@@ -222,8 +222,8 @@ const MATERIALS = () => [
   { name: 'grille', kind: 'trim', colour: [0.08, 0.08, 0.09] },
 ];
 
-/** A version 3 file of `count` cars: its bytes. */
-export function syntheticCarFile(count = 1) {
+/** A version 3 file of `count` cars of `game`, numbered from `first`: its bytes. */
+export function syntheticCarFile(count = 1, game = 'synthetic', first = 9000) {
   const shared = [decal(), glass(), tyre()];
   const liveries = Array.from({ length: count }, (_, i) => livery((i * 0.618) % 1));
   // Images after the cars' data: the shared ones once, then each car's livery.
@@ -241,7 +241,7 @@ export function syntheticCarFile(count = 1) {
     datas.push(gz);
     cars.push({
       key: `SYN_Saloon_${i}`,
-      ordinals: [9000 + i],
+      ordinals: [first + i],
       make: 'Synthetic',
       model: `Saloon_${i}`,
       year: 2020,
@@ -276,7 +276,7 @@ export function syntheticCarFile(count = 1) {
       // Each car's list: the shared three, then its livery.
       c.images = [0, 1, 2, 3 + i].map((k) => ({ at: imageAt[k], bytes: imageBlobs[k].length, mime: 'image/png', width: meta[k][0], height: meta[k][1] }));
     });
-    header = new TextEncoder().encode(JSON.stringify({ format: 'heat3d-cars', version: 3, game: 'synthetic', source: 'tools/synthetic-cars.mjs', cars }));
+    header = new TextEncoder().encode(JSON.stringify({ format: 'heat3d-cars', version: 3, game, source: 'tools/synthetic-cars.mjs', cars }));
     const next = 12 + header.length + (-(12 + header.length) & 3);
     if (next === start) break;
     start = next;
@@ -290,8 +290,8 @@ export function syntheticCarFile(count = 1) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
   const out = process.argv[2];
-  if (!out) throw new Error('usage: node tools/synthetic-cars.mjs out.h3dcars [cars=1]');
-  const bytes = syntheticCarFile(Number(process.argv[3] ?? 1));
+  if (!out) throw new Error('usage: node tools/synthetic-cars.mjs out.h3dcars [cars=1] [game] [first car number]');
+  const bytes = syntheticCarFile(Number(process.argv[3] ?? 1), process.argv[4] ?? 'synthetic', Number(process.argv[5] ?? 9000));
   writeFileSync(out, bytes);
   console.log(`${out}: ${bytes.length} bytes`);
 }
