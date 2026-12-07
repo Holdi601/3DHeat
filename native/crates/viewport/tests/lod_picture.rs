@@ -99,7 +99,7 @@ fn far_cells_coarser_same_picture() {
     // The cells and copies the renderer makes of it, to count what each view draws.
     let (mut sorted, mut cells) = heat3d_viewport::occlusion::cells_of(&vertices, &indices);
     heat3d_viewport::occlusion::add_lods(&vertices, None, &mut sorted, &mut cells);
-    r.set_level(Some(&LevelMesh { vertices, colours: None, indices, structure: Vec::new(), edges: Vec::new(), water: Vec::new(), uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
+    r.set_level(Some(&LevelMesh { vertices, colours: None, indices, structure: Vec::new(), glass: Vec::new(), edges: Vec::new(), water: Vec::new(), uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
     let out = r.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("out"),
         size: wgpu::Extent3d { width: W, height: H, depth_or_array_layers: 1 },

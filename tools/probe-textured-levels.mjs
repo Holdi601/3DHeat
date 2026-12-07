@@ -11,10 +11,15 @@
  *
  * --profile samples the page's main thread through the load and names the functions inside its long tasks (stretches
  * of 50 ms or more without a pause), with the .cpuprofile beside the pictures.
+ *
+ * --glass: after the orbit, a close look at the level's glass (`ModelLevel.structureGlass`: the pane nearest the
+ * level's middle, from a few metres) with a picture, the frame gaps of a slow swing about it, and how many pixels of
+ * two pictures of it held still differ (flicker); `--at=x,y,z,tx,ty,tz` puts that camera there instead (the same
+ * view in a build without glass, for a before/after).
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
 
@@ -31,6 +36,8 @@ const TRACE = argv.includes('--trace');
 // --paced: frames at the display's rate, as a person sees them (default: unpaced, every frame as fast as it goes).
 const PACED = argv.includes('--paced');
 const FILES = argv.filter((a) => !a.startsWith('--'));
+const AT = opt('at', '') ? opt('at', '').split(',').map(Number) : null;
+const GLASS = argv.includes('--glass') || !!AT;
 mkdirSync(OUT, { recursive: true });
 
 // The levels from a file server of their own, streamed from disk. Not `page.route`: its body goes to the page
@@ -296,6 +303,7 @@ try {
     await page
       .screenshot({ path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.png`), timeout: 60_000 })
       .catch((e) => errors.push(`no picture: ${String(e.message).split('\n')[0]}`));
+    if (GLASS) load.glass = await glassLook(page, name, errors);
     if (TRACE) {
       const buf = await browser.stopTracing();
       writeFileSync(join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}.trace.json`), buf);
@@ -332,6 +340,110 @@ try {
   }
 } finally {
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify(results, null, 1));
+  await finish();
+}
+
+/** The close look at the glass (see --glass at the top). */
+async function glassLook(page, name, errors) {
+  const view = await page.evaluate((at) => {
+    const e = globalThis.__3dheat_engine;
+    const lv = globalThis.__3dheat.useStore.getState().level;
+    const si = lv?.structureIndices;
+    const glass = Math.min(si?.length ?? 0, lv?.structureGlass ?? 0);
+    if (at) {
+      const v = { eye: { x: at[0], y: at[1], z: at[2] }, target: { x: at[3], y: at[4], z: at[5] } };
+      e.placeCamera(v.eye, v.target);
+      return { panes: glass / 3, ...v };
+    }
+    if (!glass) return { panes: 0 };
+    const b = lv.bounds;
+    const c = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2];
+    const p = lv.vertices;
+    const at3 = (i) => [p[i * 6], p[i * 6 + 1], p[i * 6 + 2]];
+    let best = null;
+    for (let t = si.length - glass; t + 2 < si.length; t += 3) {
+      const [a, q, r] = [at3(si[t]), at3(si[t + 1]), at3(si[t + 2])];
+      const m = [0, 1, 2].map((k) => (a[k] + q[k] + r[k]) / 3);
+      const u = [0, 1, 2].map((k) => q[k] - a[k]);
+      const w = [0, 1, 2].map((k) => r[k] - a[k]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const len = Math.hypot(...n);
+      // Panes big enough to see from a few metres, and not lying flat (a roof light from above says little).
+      if (len < 0.5 || Math.abs(n[1]) / len > 0.7) continue;
+      const d = Math.hypot(m[0] - c[0], m[2] - c[2]);
+      if (!best || d < best.d) best = { d, m, n: n.map((x) => x / len) };
+    }
+    if (!best) return { panes: glass / 3 };
+    const { m, n } = best;
+    const eye = { x: m[0] + n[0] * 7, y: m[1] + 2.5, z: m[2] + n[2] * 7 };
+    const target = { x: m[0], y: m[1], z: m[2] };
+    e.placeCamera(eye, target);
+    return { panes: glass / 3, eye, target };
+  }, AT);
+  if (!view.eye) return { panes: view.panes };
+  // The start screen sits over the middle of the view, where the pane is.
+  await page.addStyleTag({ content: '[data-testid="start-screen"]{display:none!important}' });
+  await page.waitForTimeout(1500);
+  const base = name.replace(/\.glb$/i, '');
+  const shots = [];
+  for (const tag of ['glass', 'glass-again']) {
+    await page.waitForTimeout(400);
+    const file = join(OUT, `${base}-${BACKEND}-${tag}.png`);
+    await page.screenshot({ path: file, timeout: 60_000 }).catch((e) => errors.push(`no glass picture: ${String(e.message).split('\n')[0]}`));
+    try {
+      shots.push(readFileSync(file).toString('base64'));
+    } catch {
+      /* no picture, said above */
+    }
+  }
+  const stillDiffPx =
+    shots.length === 2
+      ? await page.evaluate(async ([a, b]) => {
+          const px = async (s) => {
+            const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
+            const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+            c.drawImage(bmp, 0, 0);
+            return c.getImageData(0, 0, bmp.width, bmp.height).data;
+          };
+          const [x, y] = [await px(a), await px(b)];
+          let n = 0;
+          for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 24) n++;
+          return n;
+        }, shots)
+      : null;
+  const swing = await page.evaluate(
+    ({ eye, target }) =>
+      new Promise((done) => {
+        const e = globalThis.__3dheat_engine;
+        const dx = eye.x - target.x;
+        const dz = eye.z - target.z;
+        const r = Math.hypot(dx, dz);
+        const a0 = Math.atan2(dz, dx);
+        const s = [];
+        const t0 = performance.now();
+        let last = t0;
+        const tick = (now) => {
+          s.push(now - last);
+          last = now;
+          const a = a0 + Math.sin(((now - t0) / 1000) * 0.8) * 0.6;
+          e.placeCamera({ x: target.x + Math.cos(a) * r, y: eye.y, z: target.z + Math.sin(a) * r }, target);
+          if (now - t0 < 8000) requestAnimationFrame(tick);
+          else {
+            s.shift();
+            s.sort((x, y) => x - y);
+            done({ frames: s.length, median: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1] });
+          }
+        };
+        requestAnimationFrame(tick);
+      }),
+    view,
+  );
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const at = [view.eye.x, view.eye.y, view.eye.z, view.target.x, view.target.y, view.target.z].map(r1).join(',');
+  return { panes: view.panes, at, stillDiffPx, frames: swing.frames, median: r1(swing.median), p99: r1(swing.p99), max: r1(swing.max) };
+}
+
+async function finish() {
   await browser.close();
   server.kill();
   files.close();

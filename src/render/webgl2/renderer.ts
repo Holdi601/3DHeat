@@ -73,7 +73,7 @@ import {
   BLEND_FS,
   SCALE_FS,
 } from './shaders';
-import { type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, solidStructureCount, type Level } from '../level';
 import { groundEdges } from '../groundEdges';
 import { IndexUpload, type LevelIndexSets } from '../levelIndices';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
@@ -171,6 +171,8 @@ interface MeshSource {
   uvs: Float32Array | null | undefined;
   indices: Uint32Array;
   structureIndices: Uint32Array;
+  /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
+  structureGlass?: number;
   structureEdges: Uint32Array;
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
@@ -207,7 +209,9 @@ interface GlMesh {
   wireSource: Uint32Array | null;
   waterIbo: WebGLBuffer | null;
   groundCount: number;
+  /** The structure indices drawn solid (and into depth); the glass after them, `glassCount`, only see-through. */
   structCount: number;
+  glassCount: number;
   wireCount: number;
   waterCount: number;
   /** Ground edges, built the first time the ground is asked for as a wireframe. */
@@ -868,6 +872,7 @@ export class Webgl2Renderer implements Renderer {
         // Structure arrays are optional: a level may have no buildings, or come
         // from a library entry saved before the split existed.
         structureIndices: level.structureIndices ?? EMPTY_INDICES,
+        structureGlass: level.structureGlass,
         structureEdges: level.structureEdges ?? EMPTY_INDICES,
         waterIndices: level.waterIndices ?? EMPTY_INDICES,
         uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
@@ -1015,7 +1020,9 @@ export class Webgl2Renderer implements Renderer {
       wireSource: lazyWire ? src.structureEdges : null,
       waterIbo,
       groundCount: src.indices.length,
-      structCount: src.structureIndices.length,
+      // The glass at the structures' end is drawn on its own, see-through (`drawLevelGlass`).
+      structCount: solidStructureCount(src.structureIndices.length, src.structureGlass),
+      glassCount: src.structureIndices.length - solidStructureCount(src.structureIndices.length, src.structureGlass),
       wireCount: src.structureEdges.length,
       waterCount: src.waterIndices.length,
       groundWireIbo: null,
@@ -1104,6 +1111,8 @@ export class Webgl2Renderer implements Renderer {
   private levelIndices: IndexUpload<WebGLBuffer> | null = null;
   /** The edges of the level indices on their way (`setLevelIndices`), kept for the wire to send when shown. */
   private levelIndexEdges: Uint32Array | null = null;
+  /** The glass at the end of the structure indices on their way (`LevelIndexSets.glass`). */
+  private levelIndexGlass = 0;
 
   /**
    * A level's geometry on its way, a slice a frame (as the WebGPU renderer's
@@ -1237,6 +1246,7 @@ export class Webgl2Renderer implements Renderer {
     // No VAO current, or the buffer would become that VAO's element buffer.
     gl.bindVertexArray(null);
     this.levelIndexEdges = sets.edges;
+    this.levelIndexGlass = sets.glass;
     this.levelIndices = new IndexUpload([sets.ground, sets.structure], (count) => {
       const b = mustBuffer(gl);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
@@ -1274,7 +1284,7 @@ export class Webgl2Renderer implements Renderer {
       this.geometryPending.delete(b);
       gl.deleteBuffer(b);
     }
-    const was = (m.groundCount + m.structCount + (m.wireIbo ? m.wireCount : 0) + m.groundWireCount) * 4;
+    const was = (m.groundCount + m.structCount + m.glassCount + (m.wireIbo ? m.wireCount : 0) + m.groundWireCount) * 4;
     const now = g.byteLength + st.byteLength;
     m.bytes += now - was;
     this.levelOwnBytes += now - was;
@@ -1284,7 +1294,8 @@ export class Webgl2Renderer implements Renderer {
     m.wireIbo = null;
     m.wireSource = w.length ? w : null;
     m.groundCount = g.length;
-    m.structCount = st.length;
+    m.structCount = solidStructureCount(st.length, this.levelIndexGlass);
+    m.glassCount = st.length - m.structCount;
     m.wireCount = w.length;
     m.groundIndices = g;
     m.groundWireIbo = null;
@@ -2634,6 +2645,39 @@ export class Webgl2Renderer implements Renderer {
         b.u.f1('uTexture', 0);
         this.boxes.draw(boxFaces);
         gl.useProgram(prog);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // The glass at the structures' end: after everything else, see-through, writing no depth, so whatever stands
+    // behind a window (a figure, the heat) shows through it. Not sorted: every pane is drawn at one opacity, and
+    // layers of one colour blend alike in any order.
+    const glass = shells ? meshes.filter((m) => m.structIbo && m.glassCount > 0 && (m.tile ? look.faces : s.showFaces)) : [];
+    if (glass.length > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.useProgram(prog);
+      u.mat4('uViewProj', params.viewProj);
+      u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
+      // Over solid textured structures in its own texture; over shells, as one of them.
+      if (s.textured) u.f3('uTint', 1, 1, 1);
+      else u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
+      u.f1('uOpacity', s.textured ? LEVEL_GLASS_OPACITY * s.faceOpacity : s.faceOpacity);
+      u.f1('uBrightness', level.brightness);
+      u.f1('uFresnel', s.textured ? 0 : 1);
+      u.f1('uFlatNormals', 0);
+      u.f1('uVertexColour', s.textured ? 1 : 0);
+      this.setRelief(u, null);
+      this.setSlice(u, params.slice);
+      this.setCull(u, params);
+      for (const m of glass) {
+        this.bindAtlas(u, m, s.textured, 2);
+        gl.bindVertexArray(m.vao);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.structIbo);
+        gl.drawElements(gl.TRIANGLES, m.glassCount, gl.UNSIGNED_INT, m.structCount * 4);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.groundIbo);
       }
       gl.depthMask(true);
       gl.disable(gl.BLEND);

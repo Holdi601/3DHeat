@@ -9,15 +9,17 @@
  * - `LEVEL_NONE`: no level (and no map);
  * - `LEVEL_MESH`: a mesh id (0 the level, else a world tile), a 10-word head (vertex floats,
  *   ground indices, has colours, structure indices, edge indices, water indices, has UVs, has
- *   tile numbers, tile-table floats, 0), the bounds (6 floats), then positions+normals, colours,
+ *   tile numbers, tile-table floats, the structure indices' glass at their end:
+ *   `ModelLevel.structureGlass`), the bounds (6 floats), then positions+normals, colours,
  *   UVs, tile numbers (u32), the tile table and the four index sets;
  * - `LEVEL_IMAGE`: a mesh id, width, height, mip count, then each level's RGBA (the level's
  *   atlas, a tile's image), each half the one before;
  * - `LEVEL_SURFACE`: as `LEVEL_IMAGE`, the level's surface atlas (normal, roughness, metal; mesh 0 only);
  * - `LEVEL_MAP`: an image level's picture: width, height, RGBA;
  * - `LEVEL_DROP`: a world tile's id, gone (`0xffffffff`: every tile);
- * - `LEVEL_INDICES`: the level's ground, structure and edge index counts, then the sets - a new
- *   simplification put in place of the old, vertices and texture kept (`setLevelIndices`).
+ * - `LEVEL_INDICES`: the level's ground, structure and edge index counts, then the sets, then the
+ *   structure set's glass at its end - a new simplification put in place of the old, vertices and
+ *   texture kept (`setLevelIndices`).
  */
 import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
 import { bytesOf } from './messageParts';
@@ -43,6 +45,8 @@ export interface MeshSource {
   tileRects?: Float32Array | null;
   indices: Uint32Array;
   structureIndices?: Uint32Array | null;
+  /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
+  structureGlass?: number;
   structureEdges?: Uint32Array | null;
   waterIndices?: Uint32Array | null;
   bounds?: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } | null;
@@ -66,7 +70,7 @@ export function meshMessage(id: number, m: MeshSource): Uint8Array[] {
   const head = new ArrayBuffer(18 * 4);
   const u = new Uint32Array(head);
   const f = new Float32Array(head);
-  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, 0]);
+  u.set([LEVEL_MESH, id >>> 0, nv, sets[0].length, colours ? 1 : 0, sets[1].length, sets[2].length, sets[3].length, uvs ? 1 : 0, tiles ? 1 : 0, rects?.length ?? 0, Math.min(sets[1].length, m.structureGlass ?? 0)]);
   const b = m.bounds;
   if (b) f.set([b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ], 12);
   else f.set([-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], 12);
@@ -159,8 +163,8 @@ export async function imageLevels(
 export { ATLAS_MIP_LEVELS };
 
 /** `LEVEL_INDICES` from a simplification's sets. */
-export function indicesMessage(sets: { ground: Uint32Array; structure: Uint32Array; edges: Uint32Array }): Uint8Array {
-  const n = 4 + sets.ground.length + sets.structure.length + sets.edges.length;
+export function indicesMessage(sets: { ground: Uint32Array; structure: Uint32Array; glass?: number; edges: Uint32Array }): Uint8Array {
+  const n = 5 + sets.ground.length + sets.structure.length + sets.edges.length;
   const u = new Uint32Array(n);
   u.set([LEVEL_INDICES, sets.ground.length, sets.structure.length, sets.edges.length]);
   let at = 4;
@@ -168,5 +172,6 @@ export function indicesMessage(sets: { ground: Uint32Array; structure: Uint32Arr
     u.set(s, at);
     at += s.length;
   }
+  u[at] = Math.min(sets.structure.length, sets.glass ?? 0);
   return new Uint8Array(u.buffer);
 }

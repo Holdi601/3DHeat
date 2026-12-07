@@ -349,6 +349,7 @@ fn draws_heat_offscreen() {
         colours: None,
         indices: vec![0, 1, 2, 0, 2, 3],
         structure: vec![4, 5, 6, 4, 6, 7],
+        glass: vec![],
         edges: vec![4, 5, 5, 6, 6, 7, 7, 4],
         water: vec![0, 1, 2],
         // Textured (the atlas below, its cut-out texels), the wall's corners through a repeating tile.
@@ -1404,6 +1405,7 @@ fn draws_world_heat_offscreen() {
         tile_rects: None,
         indices: vec![0, 1, 2, 0, 2, 3],
         structure: vec![],
+        glass: vec![],
         edges: vec![],
         water: vec![],
         bounds: [0.0; 6],

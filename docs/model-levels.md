@@ -39,6 +39,7 @@ A level is split into three classes on import, because they want opposite treatm
 
 - **Ground** - drawn opaque and shaded with relief cues (slope, contours, an elevation ramp) so position can be read against it.
 - **Structures** - buildings and props stand between the camera and the heat inside them, so they are drawn as a **transparent shell** (faint faces with a bright rim, plus deduplicated edges) - or, when textured, solid in their textures.
+- **Glass** - a structure part whose material is marked glass (`extras.kind` `glass`, or `alphaMode` `BLEND` with a see-through `baseColorFactor`) stays see-through when the structures are drawn solid: a windscreen or a stand's window shows what is behind it. It is drawn after everything solid, blended at 40 % of the face opacity, without hiding what lies further back (one pass, not sorted: panes behind panes mix in any order). Other `BLEND` images (foliage, fences) are cut at half alpha like `MASK`; `BLEND` JPEGs, which have no alpha, stay solid. WebGPU, WebGL2 and the app's viewport draw it the same way.
 - **Water** - flat, without terrain cues: a contour line across a lake is nonsense.
 
 Each part (glTF node, OBJ object or group) is classified on its own, by the first rule that applies:

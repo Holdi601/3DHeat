@@ -216,6 +216,19 @@ describe('splitByClass', () => {
     expect(Array.from(split.navIndices)).toEqual([3, 4, 5]);
   });
 
+  it('keeps glass apart from every class, never drawn solid', () => {
+    const m = mesh([
+      part({ name: 'Terrain', start: 0, count: 3 }),
+      { ...part({ name: 'House', start: 3, count: 3 }), glass: true },
+      part({ name: 'House', start: 6, count: 3 }),
+    ]);
+    m.indices = new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const split = splitByClass(m, ['ground', 'structure', 'structure']);
+    expect(Array.from(split.structureIndices)).toEqual([6, 7, 8]);
+    expect(Array.from(split.glassIndices)).toEqual([3, 4, 5]);
+    expect(Array.from(split.groundIndices)).toEqual([0, 1, 2]);
+  });
+
   it('handles everything being one class', () => {
     const m = mesh([part({ name: 'Terrain', start: 0, count: 3 })]);
     m.indices = new Uint32Array([7, 8, 9]);

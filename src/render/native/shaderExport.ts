@@ -75,6 +75,7 @@ import { ARROW_WGSL, STREAM_WGSL } from '../webgpu/dirField';
 import { FIELD_ARROW_VERTS } from '../dirFieldShared';
 import { CHUNK_ROWS, FILTER_MASK_WIDTH, HEAT_DEPTH_LAYERS, MAX_PLAN_BLOCKS, SAMPLE_BLOCK } from '../types';
 import { PEEL_EPSILON_REVERSE } from '../depth';
+import { LEVEL_GLASS_OPACITY } from '../level';
 import { ATLAS_MIP_LEVELS } from '../../data/atlas';
 import { LEVEL_DROP, LEVEL_IMAGE, LEVEL_INDICES, LEVEL_MAP, LEVEL_MESH, LEVEL_NONE, LEVEL_SURFACE } from './levelMessages';
 import { LEVEL_BOXES, LEVEL_TERRAIN, LEVEL_TERRAIN_TILE, TERRAIN_LAYERS } from './nativeTerrain';
@@ -251,6 +252,7 @@ export function nativeConstants(): string {
   int('TERRAIN_INSTANCE_FLOATS', TERRAIN_INSTANCE_FLOATS);
   int('ATLAS_MIP_LEVELS', ATLAS_MIP_LEVELS);
   flt('PEEL_EPSILON_REVERSE', PEEL_EPSILON_REVERSE);
+  flt('LEVEL_GLASS_OPACITY', LEVEL_GLASS_OPACITY);
   int('TRACKS_UNIFORM_BYTES', TRACKS_UNIFORM_BYTES);
   int('TRACKS_TRAIL_ROOM', TRAIL_ROOM);
   int('TRACK_U32', TRACK_U32);

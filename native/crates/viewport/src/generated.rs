@@ -90,6 +90,7 @@ pub const BOX_FLOATS: u32 = 12;
 pub const TERRAIN_INSTANCE_FLOATS: u32 = 12;
 pub const ATLAS_MIP_LEVELS: u32 = 5;
 pub const PEEL_EPSILON_REVERSE: f32 = 0.00002;
+pub const LEVEL_GLASS_OPACITY: f32 = 0.4;
 pub const TRACKS_UNIFORM_BYTES: u32 = 192;
 pub const TRACKS_TRAIL_ROOM: u32 = 4000000;
 pub const TRACK_U32: u32 = 16;

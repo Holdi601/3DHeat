@@ -22,7 +22,7 @@ import type { WorldHeatDraw } from '../worldHeat';
 import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
-import { type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, solidStructureCount, type Level } from '../level';
 import { groundEdges } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
@@ -994,7 +994,7 @@ export class WebgpuRenderer implements Renderer {
   }
 
   /** A level's new index sets on their way (`setLevelIndices`): the buffers, null for an empty set, and the sets. */
-  private levelIndices: { buffers: (GPUBuffer | null)[]; sets: Uint32Array[] } | null = null;
+  private levelIndices: { buffers: (GPUBuffer | null)[]; sets: Uint32Array[]; glass: number } | null = null;
 
   /**
    * The loaded level's ground, structure and edge indices replaced over frames
@@ -1007,7 +1007,7 @@ export class WebgpuRenderer implements Renderer {
     const list = [sets.ground, sets.structure, sets.edges];
     const what = ['ground', 'structures', 'edges'];
     // The edges as the level's own: sent when the wire is shown (`ensureStructureWire`).
-    this.levelIndices = { buffers: list.map((d, i) => (d.length && i < 2 ? this.makeBuffer(d, GPUBufferUsage.INDEX, `level ${what[i]}`, true) : null)), sets: list };
+    this.levelIndices = { buffers: list.map((d, i) => (d.length && i < 2 ? this.makeBuffer(d, GPUBufferUsage.INDEX, `level ${what[i]}`, true) : null)), sets: list, glass: sets.glass };
   }
 
   private dropLevelIndices(): void {
@@ -1035,7 +1035,7 @@ export class WebgpuRenderer implements Renderer {
       this.uploading.delete(b);
       b.destroy();
     }
-    const was = (m.groundCount + m.structCount + (m.wireBuffer ? m.wireCount : 0) + m.groundWireCount) * 4;
+    const was = (m.groundCount + m.structCount + m.glassCount + (m.wireBuffer ? m.wireCount : 0) + m.groundWireCount) * 4;
     const now = g.byteLength + st.byteLength;
     m.bytes += now - was;
     this.levelOwnBytes += now - was;
@@ -1044,7 +1044,8 @@ export class WebgpuRenderer implements Renderer {
     m.wireBuffer = null;
     m.wireSource = w.length ? w : null;
     m.groundCount = g.length;
-    m.structCount = st.length;
+    m.structCount = solidStructureCount(st.length, job.glass);
+    m.glassCount = st.length - m.structCount;
     m.wireCount = w.length;
     m.groundIndices = g;
     m.groundWireBuffer = null;
@@ -2158,6 +2159,7 @@ export class WebgpuRenderer implements Renderer {
         // Structure arrays are optional: a level may have no buildings, or come
         // from a library entry saved before the split existed.
         structureIndices: level.structureIndices ?? EMPTY_INDICES,
+        structureGlass: level.structureGlass,
         structureEdges: level.structureEdges ?? EMPTY_INDICES,
         waterIndices: level.waterIndices ?? EMPTY_INDICES,
         uvTiles: level.uvs && level.tileRects ? level.uvTiles : null,
@@ -2295,7 +2297,9 @@ export class WebgpuRenderer implements Renderer {
       wireSource: lazyWire ? src.structureEdges : null,
       waterBuffer,
       groundCount: src.indices.length,
-      structCount: src.structureIndices.length,
+      // The glass at the structures' end is drawn on its own, see-through (`drawLevelGlass`).
+      structCount: solidStructureCount(src.structureIndices.length, src.structureGlass),
+      glassCount: src.structureIndices.length - solidStructureCount(src.structureIndices.length, src.structureGlass),
       wireCount: src.structureEdges.length,
       waterCount: src.waterIndices.length,
       groundWireBuffer: null,
@@ -3208,6 +3212,15 @@ export class WebgpuRenderer implements Renderer {
         s.textured && textured ? 2 : false,
       ),
     );
+    // Glass (`ModelLevel.structureGlass`): see-through over solid textured structures, as they are over shells.
+    const anyGlass = this.frameMeshes.some((m) => m.glassCount > 0);
+    const glass: [number, number] = !anyGlass
+      ? [0, 0]
+      : !s.textured
+        ? struct
+        : pair((textured) =>
+            this.pushSceneUniform(params, 1e9, 1e9 + 1, LEVEL_GLASS_OPACITY * s.faceOpacity, model.brightness, [1, 1, 1], 0, null, false, true, textured ? 2 : false),
+          );
     // The structures' depth seal, with its own slot rather than theirs: the
     // seal's colour is masked, so the texture mode decides only the cut-out, and
     // that applies whenever the texture has arrived - in the shell look too,
@@ -3251,7 +3264,7 @@ export class WebgpuRenderer implements Renderer {
     const terrain = params.terrain
       ? this.pushSceneUniform(params, 1e9, 1e9 + 1, model.opacity, model.brightness, [1, 1, 1], 0, model.relief, false, params.terrain.colours, false)
       : 0;
-    return { ground, struct, seal, wire, groundWire, water, terrain };
+    return { ground, struct, glass, seal, wire, groundWire, water, terrain };
   }
 
   /** The structures' depth-only slot: the seal's and the structure-depth target's. */
@@ -3318,6 +3331,7 @@ export class WebgpuRenderer implements Renderer {
     const solid = s.textured && s.faceOpacity >= 0.999;
     if (shells) {
       if (!solid) this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');
+      this.drawLevelGlass(pass, level, slots);
       for (const m of meshes) {
         if (m.wireCount === 0 || !(m.tile ? look.wire : s.showWire)) continue;
         if (!this.ensureStructureWire(m)) continue;
@@ -3383,6 +3397,25 @@ export class WebgpuRenderer implements Renderer {
     }
 
     if (solid) this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');
+  }
+
+  /**
+   * The level's glass (`ModelLevel.structureGlass`): the structures' last indices, after everything else and
+   * see-through, writing no depth, so whatever stands behind a window (a figure, the heat) shows through it. Not
+   * sorted: every pane is drawn at one opacity, and layers of one colour blend alike in any order.
+   */
+  private drawLevelGlass(pass: GPURenderPassEncoder, level: NonNullable<FrameParams['level']>, slots: MeshSlots): void {
+    if (level.kind !== 'model') return;
+    const s = level.structure;
+    for (const m of this.frameMeshes) {
+      if (!m.structBuffer || m.glassCount === 0 || !(m.tile ? level.tiles.faces : s.showFaces)) continue;
+      pass.setPipeline(this.structPipeline);
+      pass.setBindGroup(0, this.sceneBindGroup(this.structPipeline, 'struct', slots.glass[m.texture !== null ? 1 : 0]));
+      pass.setBindGroup(1, this.atlasBindGroup(this.structPipeline, m));
+      this.setMeshBuffers(pass, m);
+      pass.setIndexBuffer(m.structBuffer, 'uint32');
+      pass.drawIndexed(m.glassCount, 1, m.structCount);
+    }
   }
 
   /** The level's structure faces with `pipeline`, `key` its bind groups' cache key. */
@@ -5698,6 +5731,8 @@ interface MeshSource {
   uvs: Float32Array | null | undefined;
   indices: Uint32Array;
   structureIndices: Uint32Array;
+  /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
+  structureGlass?: number;
   structureEdges: Uint32Array;
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
@@ -5741,7 +5776,9 @@ interface GpuMesh {
   wireSource: Uint32Array | null;
   waterBuffer: GPUBuffer | null;
   groundCount: number;
+  /** The structure indices drawn solid (and into depth); the glass after them, `glassCount`, only see-through. */
   structCount: number;
+  glassCount: number;
   wireCount: number;
   waterCount: number;
   /** Ground edges, built the first time the ground is asked for as a wireframe. */
@@ -5769,6 +5806,8 @@ interface MeshSlots {
   ground: Map<string, number>;
   /** [without a texture, with one]. */
   struct: [number, number];
+  /** The glass at the structures' end (`drawLevelGlass`), [without a texture, with one]. */
+  glass: [number, number];
   seal: [number, number];
   wire: number;
   groundWire: number;

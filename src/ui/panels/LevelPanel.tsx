@@ -123,6 +123,7 @@ function modelPayload(level: ModelLevel) {
     env: level.env,
     indices: level.indices,
     structureIndices: level.structureIndices ?? new Uint32Array(0),
+    ...(level.structureGlass ? { structureGlass: level.structureGlass } : {}),
     structureEdges: level.structureEdges ?? new Uint32Array(0),
     waterIndices: level.waterIndices ?? new Uint32Array(0),
     triangles: level.triangles,
@@ -167,6 +168,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     showTexture: !!(m.uvs && m.atlas),
     indices: m.indices,
     structureIndices: m.structureIndices,
+    ...(m.structureGlass ? { structureGlass: m.structureGlass } : {}),
     structureEdges: m.structureEdges,
     waterIndices: m.waterIndices,
     navIndices: m.navIndices,
@@ -644,6 +646,7 @@ export function LevelPanel() {
           ...(rec.meta.env ? { env: rec.meta.env } : {}),
           indices: rec.indices,
           structureIndices,
+          ...(rec.meta.structureGlass ? { structureGlass: Math.min(structureIndices.length, rec.meta.structureGlass) } : {}),
           structureEdges,
           // Library entries predate the water split and store none, which is
           // correct rather than lossy — the water is still in the ground set

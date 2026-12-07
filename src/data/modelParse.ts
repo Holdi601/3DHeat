@@ -35,6 +35,8 @@ export interface MeshPart {
   /** Fraction of this part's triangle area facing up, 0..1. */
   upFacing: number;
   bounds: MeshBounds;
+  /** A see-through part (a glTF `BLEND` material: glass): drawn in the level's see-through pass, never decimated. */
+  glass?: boolean;
 }
 
 export interface RawMesh {
@@ -211,7 +213,7 @@ class MeshBuilder {
     return [this.uv, this.img];
   }
 
-  private readonly partSpans: Array<{ name: string; start: number; count: number }> = [];
+  private readonly partSpans: Array<{ name: string; start: number; count: number; glass?: boolean }> = [];
 
   addTriangleSoup(
     positions: Float32Array,
@@ -222,6 +224,7 @@ class MeshBuilder {
     colours: Float32Array | null = null,
     uvs: Float32Array | null = null,
     image = -1,
+    glass = false,
   ): void {
     const indexStart = this.idx.length;
     const base = this.pos.length / 3;
@@ -311,7 +314,7 @@ class MeshBuilder {
     const I = this.idx.raw();
     if (indices) for (let i = 0; i < n; i++) I[ib + i] = base + indices[i];
     else for (let i = 0; i < n; i++) I[ib + i] = base + i;
-    this.partSpans.push({ name, start: indexStart, count: this.idx.length - indexStart });
+    this.partSpans.push({ name, start: indexStart, count: this.idx.length - indexStart, ...(glass ? { glass } : {}) });
   }
 
   /**
@@ -495,7 +498,7 @@ class MeshBuilder {
  * triangles would call a house "mostly flat" as soon as it has a roof.
  */
 function describePart(
-  span: { name: string; start: number; count: number },
+  span: { name: string; start: number; count: number; glass?: boolean },
   vertices: Float32Array,
   indices: Uint32Array,
 ): MeshPart {
@@ -548,6 +551,7 @@ function describePart(
     count: span.count,
     upFacing: total > 0 ? up / total : 0,
     bounds: b,
+    ...(span.glass ? { glass: true } : {}),
   };
 }
 
@@ -879,6 +883,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
           col,
           tex.uvs,
           tex.image,
+          isGlass(gltf.materials?.[prim.material ?? -1]),
         );
       }
     }
@@ -909,6 +914,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
           colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : factorColours(prim, pos.length / 3),
           tex.uvs,
           tex.image,
+          isGlass(gltf.materials?.[prim.material ?? -1]),
         );
       }
     }
@@ -917,6 +923,19 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
   const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
   if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();
   return mesh;
+}
+
+/**
+ * Whether a material is see-through glass: `alphaMode` BLEND, as the level contract writes glass (and any part its
+ * file says is glass, `extras.kind`). Drawn in the level's see-through pass (`LEVEL_GLASS_OPACITY`), not opaque. A
+ * BLEND image with alpha that is not glass (a decal, a sign) is cut out at its alpha instead (`markCutouts`).
+ */
+export function isGlass(material: { alphaMode?: string; extras?: { kind?: unknown }; pbrMetallicRoughness?: { baseColorFactor?: number[] } } | undefined): boolean {
+  if (!material) return false;
+  if (material.extras?.kind === 'glass') return true;
+  if (material.alphaMode !== 'BLEND') return false;
+  const a = material.pbrMetallicRoughness?.baseColorFactor?.[3];
+  return typeof a === 'number' && a < 0.99;
 }
 
 /** What `markSurfaces` reads of a glTF material. */
@@ -929,7 +948,7 @@ export interface SurfaceMaterial {
   };
   normalTexture?: { index: number; texCoord?: number; scale?: number };
   occlusionTexture?: { index: number; texCoord?: number };
-  extras?: { normalTexCoord?: number };
+  extras?: { normalTexCoord?: number; kind?: unknown };
 }
 
 /**
@@ -983,18 +1002,22 @@ export function markSurfaces(materials: SurfaceMaterial[], textures: Array<{ sou
  */
 export function markCutouts(
   materials: Array<{
-    pbrMetallicRoughness?: { baseColorTexture?: { index: number } };
+    pbrMetallicRoughness?: { baseColorTexture?: { index: number }; baseColorFactor?: number[] };
     alphaMode?: string;
     alphaCutoff?: number;
+    extras?: { kind?: unknown };
   }>,
   textures: Array<{ source?: number }>,
   images: RawImage[],
 ): void {
   for (const material of materials) {
-    if (material.alphaMode !== 'MASK') continue;
+    // A see-through image that is not glass (a decal, a sign: BLEND at full opacity) is cut out at half its alpha.
+    if (material.alphaMode !== 'MASK' && !(material.alphaMode === 'BLEND' && !isGlass(material))) continue;
     const slot = material.pbrMetallicRoughness?.baseColorTexture;
     const source = slot ? textures[slot.index]?.source : undefined;
     if (source === undefined || !images[source]) continue;
+    // A JPEG has no alpha to cut at: left opaque, so the atlas stays a JPEG.
+    if (material.alphaMode === 'BLEND' && /jpe?g/i.test(images[source].mime)) continue;
     images[source].cutoff = material.alphaCutoff ?? 0.5;
   }
 }

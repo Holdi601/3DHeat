@@ -28,6 +28,8 @@ export interface LoadedModel {
   indices: Uint32Array;
   /** Structure triangles, and their deduplicated edges for the wireframe. */
   structureIndices: Uint32Array;
+  /** See `ModelLevel.structureGlass`. */
+  structureGlass?: number;
   structureEdges: Uint32Array;
   /** Water surfaces: flat, undecimated, shaded without terrain cues. */
   waterIndices: Uint32Array;
@@ -118,6 +120,7 @@ class ModelLoader {
             ...(msg.env ? { env: msg.env } : {}),
             indices: msg.groundIndices,
             structureIndices: msg.structureIndices,
+            ...(msg.structureGlass ? { structureGlass: msg.structureGlass } : {}),
             structureEdges: msg.structureEdges,
             waterIndices: msg.waterIndices,
             navIndices: msg.navIndices,

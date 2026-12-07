@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeNormals, fileBytes, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
+import { computeNormals, fileBytes, isGlass, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
 import { simplifyMesh } from './simplify';
 
 /** A unit cube as 12 triangles, used as the shared fixture across formats. */
@@ -518,6 +518,18 @@ describe('glTF textures', () => {
     expect(parseGlb(glbTexturedAndPlain(false, { alphaMode: 'MASK' })).images![0].cutoff).toBe(0.5);
     // BLEND is translucency, not a cut-out; it is still drawn opaque.
     expect(parseGlb(glbTexturedAndPlain(false, { alphaMode: 'BLEND' })).images![0].cutoff).toBeUndefined();
+  });
+
+  it('keeps glass (BLEND below full opacity, or said to be glass) as see-through parts of their own', () => {
+    // A JPEG drawn BLEND at full opacity has no alpha to show: opaque, as before.
+    const plain = parseGlb(glbTexturedAndPlain(false, { alphaMode: 'BLEND' }));
+    expect(plain.parts.some((p) => p.glass)).toBe(false);
+    const glass = parseGlb(glbTexturedAndPlain(false, { alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, baseColorFactor: [1, 1, 1, 0.4] } }));
+    expect(glass.parts.map((p) => !!p.glass)).toEqual([true, false]);
+    expect(glass.images![0].cutoff).toBeUndefined();
+    expect(isGlass({ alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1] }, extras: { kind: 'glass' } })).toBe(true);
+    expect(isGlass({ alphaMode: 'MASK', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 0.3] } })).toBe(false);
+    expect(isGlass({ alphaMode: 'BLEND' })).toBe(false);
   });
 
   it("colours a part with no COLOR_0 by its material's baseColorFactor", () => {

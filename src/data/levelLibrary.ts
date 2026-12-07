@@ -48,6 +48,8 @@ export interface StoredLevelMeta {
   game?: string;
   /** The level's climate as its file says it (`ModelLevel.env`). */
   env?: string;
+  /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
+  structureGlass?: number;
 }
 
 interface StoredLevel extends StoredLevelMeta {
@@ -215,6 +217,7 @@ export interface ModelLevelPayload {
   /** Ground triangles. */
   indices: Uint32Array;
   structureIndices: Uint32Array;
+  structureGlass?: number;
   structureEdges: Uint32Array;
   // Optional: a level from a source with no water has none, and requiring it
   // would mean every caller has to know about a field that is empty for most
@@ -269,6 +272,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(p.stream ? { stream: { ...p.stream }, ...(p.bounds ? { bounds: { ...p.bounds } } : {}) } : {}),
     ...(p.game ? { game: p.game } : {}),
     ...(p.env ? { env: p.env } : {}),
+    ...(p.structureGlass ? { structureGlass: p.structureGlass } : {}),
     vertices,
     ...(colours ? { colours } : {}),
     ...(uvs && p.atlas ? { uvs, atlas: p.atlas, ...(p.surface ? { surface: p.surface } : {}) } : {}),

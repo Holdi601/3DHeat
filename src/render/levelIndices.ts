@@ -17,6 +17,8 @@ export const INDEX_SLICE = 2_000_000;
 export interface LevelIndexSets {
   ground: Uint32Array;
   structure: Uint32Array;
+  /** The structure set's last indices that are glass (`ModelLevel.structureGlass`). */
+  glass: number;
   edges: Uint32Array;
 }
 
@@ -28,7 +30,8 @@ export interface LevelIndexUploader {
 const NONE = new Uint32Array(0);
 
 export function levelIndexSets(level: ModelLevel): LevelIndexSets {
-  return { ground: level.indices, structure: level.structureIndices ?? NONE, edges: level.structureEdges ?? NONE };
+  const structure = level.structureIndices ?? NONE;
+  return { ground: level.indices, structure, glass: Math.min(structure.length, level.structureGlass ?? 0), edges: level.structureEdges ?? NONE };
 }
 
 /** Whether `b` is `a` with other ground, structure or edge indices and everything else the GPU holds the same. */

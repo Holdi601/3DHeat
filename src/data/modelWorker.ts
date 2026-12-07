@@ -58,6 +58,8 @@ export type ModelResponse =
       env?: string;
       groundIndices: Uint32Array;
       structureIndices: Uint32Array;
+      /** The structures' last indices that are glass (`ModelLevel.structureGlass`). */
+      structureGlass: number;
       structureEdges: Uint32Array;
       waterIndices: Uint32Array;
       /** Navigation meshes, not drawn: see `NAV_PART`. */
@@ -180,13 +182,18 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     // Nor is the navigation mesh, which is never drawn and only met by clicks.
     const navIndices0 = split.navIndices;
 
+    // Glass goes after the structures, never decimated (a window is two triangles): the structures' last
+    // `structureGlass` indices, drawn see-through (`ModelLevel.structureGlass`).
+    const glass0 = split.glassIndices;
     // Every index set addresses one shared vertex buffer, so compaction has to
     // consider them together or one group's vertices would be discarded.
-    const atWater = ground.indices.length + structure.indices.length;
+    const atGlass = ground.indices.length + structure.indices.length;
+    const atWater = atGlass + glass0.length;
     const atNav = atWater + waterIndices0.length;
     const combined = new Uint32Array(atNav + navIndices0.length);
     combined.set(ground.indices, 0);
     combined.set(structure.indices, ground.indices.length);
+    combined.set(glass0, atGlass);
     combined.set(waterIndices0, atWater);
     combined.set(navIndices0, atNav);
     const packed = compactGeometry(raw.vertices, combined, raw.colours, atlas?.uvs, atlas?.uvTiles);
@@ -202,22 +209,24 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     // end to end in file order and compaction keeps the triangle order, so the
     // set's triangles are still runs of whole parts. A simplified set is one
     // new mesh with no such runs, and is named from the part boxes instead.
-    const runsOf = (set: ReturnType<typeof setOfPart>, kept: boolean): Uint32Array | null => {
+    const runsOf = (sets: ReturnType<typeof setOfPart>[], kept: boolean): Uint32Array | null => {
       if (!kept) return null;
       const out: number[] = [];
       let end = 0;
-      raw.parts.forEach((part, i) => {
-        if (setOfPart(part.name, classes[i]) !== set || part.count === 0) return;
-        end += part.count / 3;
-        out.push(i, end);
-      });
+      for (const set of sets)
+        raw.parts.forEach((part, i) => {
+          if (setOfPart(part.name, classes[i], part.glass) !== set || part.count === 0) return;
+          end += part.count / 3;
+          out.push(i, end);
+        });
       return new Uint32Array(out);
     };
     const partRuns = {
-      ground: runsOf('ground', ground.skipped),
-      structure: runsOf('structure', structure.skipped),
-      water: runsOf('water', true),
-      nav: runsOf('nav', true),
+      ground: runsOf(['ground'], ground.skipped),
+      // The glass after the structures, as they lie.
+      structure: runsOf(['structure', 'glass'], structure.skipped),
+      water: runsOf(['water'], true),
+      nav: runsOf(['nav'], true),
     };
     const partBounds = new Float32Array(raw.parts.length * 6);
     raw.parts.forEach((part, i) => {
@@ -244,6 +253,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         ...(raw.env ? { env: raw.env } : {}),
         groundIndices,
         structureIndices,
+        structureGlass: glass0.length,
         structureEdges,
         waterIndices,
         navIndices,

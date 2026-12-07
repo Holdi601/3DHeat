@@ -125,6 +125,7 @@ fn far_textured_cells_coarser_same_picture() {
         colours: None,
         indices,
         structure: Vec::new(),
+        glass: Vec::new(),
         edges: Vec::new(),
         water: Vec::new(),
         uvs: Some(uvs),

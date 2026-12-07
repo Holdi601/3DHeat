@@ -21,6 +21,7 @@ const POST_SLICE = 2_000_000;
 interface Source {
   indices: Uint32Array;
   structureIndices?: Uint32Array;
+  structureGlass?: number;
   structureEdges?: Uint32Array;
   triangles: number;
   structureTriangles?: number;
@@ -35,6 +36,7 @@ function sourceOf(level: ModelLevel): Source {
     s = {
       indices: level.indices,
       structureIndices: level.structureIndices,
+      structureGlass: level.structureGlass,
       structureEdges: level.structureEdges,
       triangles: level.triangles,
       structureTriangles: level.structureTriangles,
@@ -46,7 +48,7 @@ function sourceOf(level: ModelLevel): Source {
 }
 
 /** The level's fields a simplification sets. */
-export type SimplifiedSets = Pick<ModelLevel, 'indices' | 'structureIndices' | 'structureEdges' | 'triangles' | 'structureTriangles' | 'partRuns'>;
+export type SimplifiedSets = Pick<ModelLevel, 'indices' | 'structureIndices' | 'structureGlass' | 'structureEdges' | 'triangles' | 'structureTriangles' | 'partRuns'>;
 
 /** A simplification's sets, the triangles it was taken from, and the simplifier's relative deviation. */
 export interface Resimplified {
@@ -96,11 +98,15 @@ const results = new WeakMap<Float32Array, Map<LodPreset, Resimplified>>();
 async function simplifyLevel(level: ModelLevel, preset: LodPreset): Promise<Resimplified> {
   const src = sourceOf(level);
   const target = LOD_TARGETS[preset];
-  const structureTris = (src.structureIndices?.length ?? 0) / 3;
+  // The glass at the structures' end is never decimated: only what is before it is simplified, it is put back after.
+  const glass = src.structureGlass ?? 0;
+  const solid = src.structureIndices && glass ? src.structureIndices.subarray(0, src.structureIndices.length - glass) : src.structureIndices;
+  const structureTris = (solid?.length ?? 0) / 3;
   const total = src.indices.length / 3 + structureTris;
   const original: SimplifiedSets = {
     indices: src.indices,
     structureIndices: src.structureIndices,
+    ...(glass ? { structureGlass: glass } : {}),
     structureEdges: src.structureEdges,
     triangles: src.triangles,
     structureTriangles: src.structureTriangles,
@@ -134,7 +140,7 @@ async function simplifyLevel(level: ModelLevel, preset: LodPreset): Promise<Resi
       await send('uvTiles', level.uvTiles);
     }
     await send('ground', src.indices);
-    await send('structure', src.structureIndices);
+    await send('structure', solid);
     if (running !== me) throw new Error('cancelled');
     // Split as an import splits it: structures, the many small objects, take the larger share.
     const structureBudget = structureTris > 0 ? target * STRUCTURE_BUDGET_SHARE : 0;
@@ -142,17 +148,24 @@ async function simplifyLevel(level: ModelLevel, preset: LodPreset): Promise<Resi
     const a = await answered;
     if (a.kind === 'error') throw new Error(a.message);
     const simplified = (n: number, before: number) => n !== before;
+    let structure = a.structure;
+    if (structureTris > 0 && glass) {
+      structure = new Uint32Array(a.structure.length + glass);
+      structure.set(a.structure, 0);
+      structure.set(src.structureIndices!.subarray(src.structureIndices!.length - glass), a.structure.length);
+    }
     const sets: SimplifiedSets = {
       indices: a.ground,
-      structureIndices: structureTris > 0 ? a.structure : src.structureIndices,
+      structureIndices: structureTris > 0 ? structure : src.structureIndices,
+      ...(glass ? { structureGlass: glass } : {}),
       structureEdges: structureTris > 0 ? a.edges : src.structureEdges,
       triangles: a.ground.length / 3,
-      structureTriangles: structureTris > 0 ? a.structure.length / 3 : src.structureTriangles,
+      structureTriangles: structureTris > 0 ? structure.length / 3 : src.structureTriangles,
       // A rebuilt set's triangles are no longer runs of whole parts; a click on it is named from the part boxes.
       partRuns: src.partRuns && {
         ...src.partRuns,
         ground: simplified(a.ground.length, src.indices.length) ? null : src.partRuns.ground,
-        structure: simplified(a.structure.length, src.structureIndices?.length ?? 0) ? null : src.partRuns.structure,
+        structure: simplified(a.structure.length, solid?.length ?? 0) ? null : src.partRuns.structure,
       },
     };
     return { sets, source: total, error: a.error };

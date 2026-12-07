@@ -180,6 +180,8 @@ export interface SplitGeometry {
   waterIndices: Uint32Array;
   /** Navigation meshes: kept, but not drawn. See `NAV_PART`. */
   navIndices: Uint32Array;
+  /** See-through parts (`MeshPart.glass`), whatever their class: laid after the structures, drawn see-through. */
+  glassIndices: Uint32Array;
 }
 
 /**
@@ -194,9 +196,10 @@ export interface SplitGeometry {
  */
 export const NAV_PART = /^nav\s*[:|]/i;
 
-/** Which index set a part's triangles go to: its class, or the navigation set. */
-export function setOfPart(name: string, cls: PartClass | undefined): 'ground' | 'structure' | 'water' | 'nav' {
+/** Which index set a part's triangles go to: its class, the navigation set, or the see-through (glass) set. */
+export function setOfPart(name: string, cls: PartClass | undefined, glass = false): 'ground' | 'structure' | 'water' | 'nav' | 'glass' {
   if (NAV_PART.test(name)) return 'nav';
+  if (glass) return 'glass';
   // Anything not explicitly water or structure is ground, matching
   // `classifyOne`'s default: a solid grey level is a reasonable thing to look at.
   return cls === 'water' || cls === 'structure' ? cls : 'ground';
@@ -204,8 +207,8 @@ export function setOfPart(name: string, cls: PartClass | undefined): 'ground' | 
 
 /** Gather each class's triangles into its own index buffer. */
 export function splitByClass(mesh: RawMesh, classes: PartClass[]): SplitGeometry {
-  const counts = { ground: 0, structure: 0, water: 0, nav: 0 };
-  const setOf = (i: number) => setOfPart(mesh.parts[i].name, classes[i]);
+  const counts = { ground: 0, structure: 0, water: 0, nav: 0, glass: 0 };
+  const setOf = (i: number) => setOfPart(mesh.parts[i].name, classes[i], mesh.parts[i].glass);
   mesh.parts.forEach((part, i) => {
     counts[setOf(i)] += part.count;
   });
@@ -215,8 +218,9 @@ export function splitByClass(mesh: RawMesh, classes: PartClass[]): SplitGeometry
     structure: new Uint32Array(counts.structure),
     water: new Uint32Array(counts.water),
     nav: new Uint32Array(counts.nav),
+    glass: new Uint32Array(counts.glass),
   };
-  const at = { ground: 0, structure: 0, water: 0, nav: 0 };
+  const at = { ground: 0, structure: 0, water: 0, nav: 0, glass: 0 };
   mesh.parts.forEach((part, i) => {
     const set = setOf(i);
     out[set].set(mesh.indices.subarray(part.start, part.start + part.count), at[set]);
@@ -227,6 +231,7 @@ export function splitByClass(mesh: RawMesh, classes: PartClass[]): SplitGeometry
     structureIndices: out.structure,
     waterIndices: out.water,
     navIndices: out.nav,
+    glassIndices: out.glass,
   };
 }
 

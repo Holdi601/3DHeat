@@ -130,6 +130,12 @@ export interface ModelLevel {
    * or one restored from an older library entry, is still a valid level.
    */
   structureIndices?: Uint32Array;
+  /**
+   * How many of `structureIndices`' last indices are glass (a `BLEND` material's parts, `modelParse.ts` `isGlass`):
+   * never in the structures' opaque, depth or edge draws, drawn last and see-through (`LEVEL_GLASS_OPACITY`), so what
+   * stands behind a window shows through it. Absent: none (and on library entries saved before glass was kept apart).
+   */
+  structureGlass?: number;
   structureEdges?: Uint32Array;
   /**
    * Water surfaces: lakes, rivers, the sea.
@@ -397,6 +403,17 @@ export function structureDraw(level: ModelLevel): {
     // returns the same answer.
     flat: level.flatStructures ?? true,
   };
+}
+
+/**
+ * How opaque a level's glass is drawn (times the structures' face opacity): what the extracted levels' glass says
+ * (`baseColorFactor` alpha 0.35 to 0.4). One figure for every renderer (`native/crates/viewport`: `GLASS_OPACITY`).
+ */
+export const LEVEL_GLASS_OPACITY = 0.4;
+
+/** The structure indices drawn solid: all but the glass at their end (`ModelLevel.structureGlass`). */
+export function solidStructureCount(length: number, glass: number | undefined): number {
+  return Math.max(0, length - Math.min(length, glass ?? 0));
 }
 
 /**

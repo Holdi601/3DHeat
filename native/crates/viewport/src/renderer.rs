@@ -110,6 +110,8 @@ pub struct LevelMesh {
     pub tile_rects: Option<Vec<f32>>,
     pub indices: Vec<u32>,
     pub structure: Vec<u32>,
+    /// The structures' glass (`ModelLevel.structureGlass`), apart: drawn only see-through.
+    pub glass: Vec<u32>,
     pub edges: Vec<u32>,
     pub water: Vec<u32>,
     /// A world tile's bounds (min x, y, z, max x, y, z).
@@ -123,6 +125,8 @@ struct LevelSlots {
     on: bool,
     ground: [[u64; 2]; 2],
     faces: [u64; 2],
+    /// The glass (`drawLevelGlass`): see-through over solid textured structures, as the shells are.
+    glass: [u64; 2],
     seal: [u64; 2],
     wire: u64,
     ground_wire: Option<u64>,
@@ -362,7 +366,9 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
             anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
             let words: Vec<u32> = b[16..(4 + ng + ns + ne) * 4].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-            LevelReady::Indices(crate::occlusion::build_indices(device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..]))
+            // The structure set's glass at its end, in the word after the sets.
+            let glass = w(4 + ng + ns + ne).unwrap_or(0) as usize;
+            LevelReady::Indices(crate::occlusion::build_indices(device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..], glass))
         }
         _ => LevelReady::Raw(b),
     };
@@ -1096,10 +1102,11 @@ impl Renderer {
                 let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
                 anyhow::ensure!(b.len() >= (4 + ng + ns + ne) * 4, "level indices short");
                 let words: Vec<u32> = b[16..(4 + ng + ns + ne) * 4].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                let glass = w(4 + ng + ns + ne).unwrap_or(0) as usize;
                 // Ground edges built from the old sets are for another level now.
                 self.level_token += 1;
                 if let Some(m) = self.level.as_mut() {
-                    m.set_indices(&self.device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..]);
+                    m.set_indices(&self.device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..], glass);
                 }
             }
             LEVEL_TERRAIN | LEVEL_TERRAIN_TILE | LEVEL_BOXES => self.terrain.message(&self.device, &self.queue, b)?,
@@ -2077,6 +2084,13 @@ impl Renderer {
         if !lv.solid {
             self.draw_faces(pass, p, lv, &self.occ.faces);
         }
+        // The glass (`drawLevelGlass`): see-through, writing no depth, so what stands behind a window
+        // shows through it. Not sorted: every pane at one opacity blends alike in any order.
+        for m in self.meshes().filter(|m| p.flag(if m.tile { F_TILES_FACES } else { F_STRUCT_FACES })) {
+            if let Some(gl) = &m.glass {
+                self.draw_set(pass, &self.occ.faces, lv.glass[m.texture.is_some() as usize], m, gl);
+            }
+        }
         let g = self.group0(&self.occ.wire, lv.wire);
         for m in self.meshes().filter(|m| p.flag(if m.tile { F_TILES_WIRE } else { F_STRUCT_WIRE })) {
             if let Some(e) = &m.edges {
@@ -2184,6 +2198,8 @@ impl Renderer {
             }
             // Textured structures in their own colours, no rim: surfaces, not shells.
             g.faces[tex] = self.mesh_uniform(p, far, face, if st { [1.0; 3] } else { tint }, if st { 0.0 } else { 1.0 }, false, flat, st, if st && t { 2.0 } else { 0.0 });
+            // Glass: over solid textured structures in its own texture, see-through; over shells, one of them.
+            g.glass[tex] = if st && self.meshes().any(|m| m.glass.is_some()) { self.mesh_uniform(p, far, LEVEL_GLASS_OPACITY * face, [1.0; 3], 0.0, false, false, true, if t { 2.0 } else { 0.0 }) } else { g.faces[tex] };
             // The seal's colour is masked: the texture decides only the cut-out, whenever it has arrived.
             g.seal[tex] = self.mesh_uniform(p, far, face, tint, 1.0, false, flat, false, if t { 2.0 } else { 0.0 });
         }

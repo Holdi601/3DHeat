@@ -28,15 +28,16 @@ const W_MAP: &str = include_str!("../wgsl/map.wgsl");
 impl LevelMesh {
     /// `LEVEL_MESH`'s body after its kind and id: a 10-word head (vertex floats, ground indices,
     /// has colours, structure indices, edge indices, water indices, has UVs, has tile numbers,
-    /// tile-table floats, 0), the bounds (6 floats), then positions+normals, colours, UVs, tile
-    /// numbers, the tile table and the four index sets. None for a short body.
+    /// tile-table floats, the structure indices' glass at their end), the bounds (6 floats), then
+    /// positions+normals, colours, UVs, tile numbers, the tile table and the four index sets; the
+    /// glass is taken off the structures into a set of its own. None for a short body.
     pub fn parse(b: &[u8]) -> Option<Self> {
         const HEAD: usize = 16 * 4;
         if b.len() < HEAD {
             return None;
         }
         let w = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]) as usize;
-        let (nv, ng, has_colours, ns, ne, nw, has_uvs, has_tiles, nr) = (w(0), w(1), w(2) != 0, w(3), w(4), w(5), w(6) != 0, w(7) != 0, w(8));
+        let (nv, ng, has_colours, ns, ne, nw, has_uvs, has_tiles, nr, nglass) = (w(0), w(1), w(2) != 0, w(3), w(4), w(5), w(6) != 0, w(7) != 0, w(8), w(9));
         let n = nv / 6;
         let nc = if has_colours { n * 3 } else { 0 };
         let nu = if has_uvs { n * 2 } else { 0 };
@@ -59,19 +60,29 @@ impl LevelMesh {
         let uvs = has_uvs.then(|| floats(take(nu)));
         let uv_tiles = has_tiles.then(|| words(take(nt)));
         let tile_rects = has_tiles.then(|| floats(take(nr)));
+        let indices = words(take(ng));
+        let (structure, glass) = split_glass(words(take(ns)), nglass);
         Some(Self {
             vertices,
             colours,
             uvs,
             uv_tiles,
             tile_rects,
-            indices: words(take(ng)),
-            structure: words(take(ns)),
+            indices,
+            structure,
+            glass,
             edges: words(take(ne)),
             water: words(take(nw)),
             bounds: [bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]],
         })
     }
+}
+
+/// A structure set split into its solid triangles and the `glass` indices at its end (`ModelLevel.structureGlass`).
+pub fn split_glass(mut structure: Vec<u32>, glass: usize) -> (Vec<u32>, Vec<u32>) {
+    let at = structure.len() - (glass - glass % 3).min(structure.len());
+    let glass = structure.split_off(at);
+    (structure, glass)
 }
 
 /// `buildEdgeList`: every edge of a triangle list once, as line-list index pairs, in the order of
@@ -552,6 +563,8 @@ pub struct GpuMesh {
     surface_bytes: u64,
     pub ground: Option<Indices>,
     pub structure: Option<Indices>,
+    /// The level's glass (`LevelMesh::glass`): drawn only see-through, after everything else.
+    pub glass: Option<Indices>,
     pub edges: Option<Indices>,
     pub water: Option<Indices>,
     /// The ground's own edges (`ensureGroundWire`), built off the render thread once asked for.
@@ -632,6 +645,7 @@ impl GpuMesh {
         };
         let ground = celled("ground indices", &l.indices);
         let structure = celled("structure indices", &l.structure);
+        let glass = set("glass indices", &l.glass);
         let edges = set("structure edges", &l.edges);
         let water = celled("water indices", &l.water);
         let bytes = vertices.size()
@@ -639,7 +653,7 @@ impl GpuMesh {
             + uvs.size()
             + tiles.size()
             + tile_table.as_ref().map_or(0, |b| b.size())
-            + [&ground, &structure, &edges, &water].iter().filter_map(|s| s.as_ref()).map(|s| s.buf.size()).sum::<u64>();
+            + [&ground, &structure, &glass, &edges, &water].iter().filter_map(|s| s.as_ref()).map(|s| s.buf.size()).sum::<u64>();
         Some(Self {
             vertices,
             colours,
@@ -651,6 +665,7 @@ impl GpuMesh {
             surface_bytes: 0,
             ground,
             structure,
+            glass,
             edges,
             water,
             ground_wire: None,
@@ -667,7 +682,7 @@ impl GpuMesh {
     /// card takes the new buffers in there, not in the render thread's first frame with them
     /// (a 1.45 GB level's first frame was a 66-190 ms submit).
     pub fn touch(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {
-        let sets = [&self.ground, &self.structure, &self.edges, &self.water];
+        let sets = [&self.ground, &self.structure, &self.glass, &self.edges, &self.water];
         let bufs: Vec<&wgpu::Buffer> = [&self.vertices, &self.colours, &self.uvs].into_iter().chain(sets.iter().filter_map(|s| s.as_ref().map(|s| &s.buf))).collect();
         let scratch = device.create_buffer(&wgpu::BufferDescriptor { label: Some("level touch"), size: 4 * bufs.len() as u64, usage: wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         for (k, b) in bufs.iter().enumerate() {
@@ -709,14 +724,15 @@ impl GpuMesh {
     /// Index sets made by `build_indices` (off the render thread) in place of the old (`set_indices`).
     pub fn put_indices(&mut self, sets: BuiltIndices) {
         let size = |s: &Option<Indices>| s.as_ref().map_or(0, |s| s.buf.size());
-        let was = size(&self.ground) + size(&self.structure) + size(&self.edges) + size(&self.ground_wire);
+        let was = size(&self.ground) + size(&self.structure) + size(&self.glass) + size(&self.edges) + size(&self.ground_wire);
         self.ground = sets.ground;
         self.structure = sets.structure;
+        self.glass = sets.glass;
         self.edges = sets.edges;
         self.ground_wire = None;
         self.wire_asked = false;
         self.ground_cpu = sets.ground_cpu;
-        let now = size(&self.ground) + size(&self.structure) + size(&self.edges);
+        let now = size(&self.ground) + size(&self.structure) + size(&self.glass) + size(&self.edges);
         self.bytes = self.bytes.saturating_sub(was) + now;
     }
 }
@@ -732,21 +748,25 @@ pub struct BuiltImage {
 pub struct BuiltIndices {
     ground: Option<Indices>,
     structure: Option<Indices>,
+    glass: Option<Indices>,
     edges: Option<Indices>,
     ground_cpu: Option<std::sync::Arc<Vec<u32>>>,
 }
 
-/// `build_indices`: None past the device's buffer size (the old sets are kept).
-pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32]) -> Option<BuiltIndices> {
+/// `build_indices`: None past the device's buffer size (the old sets are kept). `glass`: the
+/// structure indices' glass at their end, given a set of its own.
+pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32], glass: usize) -> Option<BuiltIndices> {
     use wgpu::util::DeviceExt;
     if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
         crate::note("viewport: level indices past the device's buffer size, kept the old ones");
         return None;
     }
     let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }), count: idx.len() as u32, cells: Vec::new() });
+    let at = structure.len() - (glass - glass % 3).min(structure.len());
     Some(BuiltIndices {
         ground: set("level ground indices", ground),
-        structure: set("level structure indices", structure),
+        structure: set("level structure indices", &structure[..at]),
+        glass: set("level glass indices", &structure[at..]),
         edges: set("level structure edges", edges),
         ground_cpu: (!ground.is_empty()).then(|| std::sync::Arc::new(ground.to_vec())),
     })
@@ -795,8 +815,8 @@ impl GpuMesh {
     /// A new simplification's index sets in place of the old (`settleLevelIndices`): ground,
     /// structures, edges; the vertices, water and texture kept, the ground's own edges built again
     /// when next asked for.
-    pub fn set_indices(&mut self, device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32]) {
-        if let Some(sets) = build_indices(device, ground, structure, edges) {
+    pub fn set_indices(&mut self, device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32], glass: usize) {
+        if let Some(sets) = build_indices(device, ground, structure, edges, glass) {
             self.put_indices(sets);
         }
     }
@@ -1076,6 +1096,16 @@ mod tests {
         assert!(l.colours.is_none());
         assert!(LevelMesh::parse(&b[..b.len() - 4]).is_none());
         assert!(LevelMesh::parse(&[]).is_none());
+    }
+
+    #[test]
+    fn glass_comes_off_the_structures_end() {
+        let (s, g) = split_glass(vec![1, 2, 3, 4, 5, 6, 7, 8, 9], 3);
+        assert_eq!((s, g), (vec![1, 2, 3, 4, 5, 6], vec![7, 8, 9]));
+        // Whole triangles only, never more than there is.
+        assert_eq!(split_glass(vec![1, 2, 3], 4), (vec![], vec![1, 2, 3]));
+        assert_eq!(split_glass(vec![1, 2, 3], 2), (vec![1, 2, 3], vec![]));
+        assert_eq!(split_glass(vec![], 0), (vec![], vec![]));
     }
 
     #[test]
