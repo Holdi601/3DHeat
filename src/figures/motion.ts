@@ -465,7 +465,7 @@ export class MotionModel {
 
     const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
     const roll = rollCol ? (rollCol.data as Float32Array) : null;
-    this.rollSign = roll ? rollSignOf(this, roll) : 1;
+    this.rollSign = roll ? yield* rollSignOf(this, roll) : 1;
     yield;
 
     let glitches = 0;
@@ -675,12 +675,14 @@ export class MotionModel {
  * in samples that are clearly turning, at speed, with a clear bank, whether the
  * bank is into the turn. Too few such samples: +1.
  */
-function rollSignOf(m: MotionModel, roll: Float32Array): number {
+function* rollSignOf(m: MotionModel, roll: Float32Array): Generator<void, number, void> {
   const { knots, vel, end } = m;
   const fast = 40 * m.units;
   let agree = 0;
   let n = 0;
   for (let k = 1; k + 1 < knots.length; k++) {
+    // A step at a time: millions of knots in one went 10 ms over a frame's slice.
+    if ((k & (ROWS_A_STEP - 1)) === 0) yield;
     if (end[k - 1] || end[k]) continue;
     const r = knots[k];
     const rl = roll[r];

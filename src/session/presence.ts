@@ -302,7 +302,7 @@ export function cameraSig(engine: Engine): number[] {
   const p = engine.cameraPose();
   // The video's picture (Stage 8) places what is drawn over it by its own view: a new one counts too.
   const video = (engine as unknown as { videoView?: number }).videoView ?? 0;
-  return [p.position.x, p.position.y, p.position.z, p.forward.x, p.forward.y, p.forward.z, engine.canvas.clientWidth, engine.canvas.clientHeight, useStore.getState().camera.fov, engine.camera.orthoHeight, video];
+  return [p.position.x, p.position.y, p.position.z, p.forward.x, p.forward.y, p.forward.z, ...engine.viewSize(), useStore.getState().camera.fov, engine.camera.orthoHeight, video];
 }
 
 export function sameSig(a: number[] | null, b: number[]): boolean {
@@ -315,8 +315,9 @@ export function sameSig(a: number[] | null, b: number[]): boolean {
 export function capturePose(engine: Engine): Pose {
   const p = engine.cameraPose();
   const cam = useStore.getState().camera;
-  const w = engine.canvas.clientWidth || 1;
-  const h = engine.canvas.clientHeight || 1;
+  const [cw, ch] = engine.viewSize();
+  const w = cw || 1;
+  const h = ch || 1;
   return {
     position: p.position,
     forward: p.forward,

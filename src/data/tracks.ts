@@ -25,6 +25,22 @@ export class TrackCursor {
   private readonly nextRow: Int32Array;
   private readonly prevStamp: Int32Array;
   private readonly nextStamp: Int32Array;
+  /** Persons whose next sample a forward step crossed (`update`): stamped, looked for again. */
+  private readonly staleStamp: Int32Array;
+  /**
+   * Where the last look for next samples (`fillNext`) stopped, as a walk index: up to here `nextRow` is each
+   * person's first sample at or after the head, or -1 with none before it. A step forward looks again only for
+   * the persons whose next sample it crossed, not over a million rows for everyone each frame.
+   */
+  private scanTo = 0;
+  /**
+   * Where the last look back (`rebuild`) stopped, as a walk index: from here up to the head `prevRow` is each
+   * person's last sample before the head, or -1 with none. A step back looks again only for the persons whose
+   * last sample it went back over (`stepBack`).
+   */
+  private backTo = 0;
+  /** Each person's first row in the walk (-1: none), worked out at the first step back. */
+  private firstRows: Int32Array | null = null;
   private readonly colors: Float32Array;
   /**
    * Tacview's Visible and Disabled (ACMI 2.2), per row where the recording
@@ -74,13 +90,18 @@ export class TrackCursor {
    */
   private sessionList: Int32Array | null = null;
 
-  constructor(private readonly dataset: Dataset) {
+  /** `maxScan`: rows a look ahead or back goes through at most (tests set it small). */
+  constructor(
+    private readonly dataset: Dataset,
+    maxScan?: number,
+  ) {
     this.persons = Math.max(1, dataset.personLabels.length);
     this.prevRow = new Int32Array(this.persons).fill(-1);
     this.nextRow = new Int32Array(this.persons).fill(-1);
     this.prevStamp = new Int32Array(this.persons).fill(-1);
     this.nextStamp = new Int32Array(this.persons).fill(-1);
-    this.maxScan = Math.max(1 << 20, this.persons * 512);
+    this.staleStamp = new Int32Array(this.persons).fill(-1);
+    this.maxScan = maxScan ?? Math.max(1 << 20, this.persons * 512);
 
     const flag = (name: string) => {
       const a = dataset.attrs.find((x) => x.kind === 'number' && x.name === name);
@@ -119,6 +140,9 @@ export class TrackCursor {
     this.sessionList = session >= 0 ? this.rowsOfSession(session) : null;
     this.lastTime = Number.NEGATIVE_INFINITY;
     this.head = 0;
+    this.scanTo = 0;
+    this.backTo = 0;
+    this.firstRows = null;
     this.prevRow.fill(-1);
     this.nextRow.fill(-1);
   }
@@ -172,17 +196,40 @@ export class TrackCursor {
 
     const newHead = upperBound(time, t, 0, count);
     if (t < this.lastTime || newHead < this.head) {
-      this.rebuild(newHead);
+      if (!this.stepBack(newHead)) this.rebuild(newHead);
     } else {
       // Forward: every row crossed is, by ordering, a newer sample for its person.
       const list = this.sessionList;
       const end = this.walkIndex(newHead);
+      const last = list ? list.length : count;
+      // Near where the last look stopped (and short of the end): looked over afresh, far enough ahead again.
+      const refill = end > this.scanTo || (this.scanTo < last && this.scanTo - end < this.maxScan / 2);
+      const gen = ++this.stamp;
+      let stale = 0;
       for (let k = this.walkIndex(this.head); k < end; k++) {
         const i = list ? list[k] : k;
-        this.prevRow[personId[i]] = i;
+        const p = personId[i];
+        this.prevRow[p] = i;
+        // Its next sample was crossed: the one after it is looked for below.
+        if (!refill && this.staleStamp[p] !== gen && this.nextRow[p] >= 0 && this.nextRow[p] < newHead) {
+          this.staleStamp[p] = gen;
+          this.nextRow[p] = -1;
+          stale++;
+        }
       }
       this.head = newHead;
-      this.fillNext();
+      if (refill) this.fillNext();
+      else {
+        for (let k = end; k < this.scanTo && stale > 0; k++) {
+          const i = list ? list[k] : k;
+          const p = personId[i];
+          if (this.staleStamp[p] === gen) {
+            this.staleStamp[p] = -1;
+            this.nextRow[p] = i;
+            stale--;
+          }
+        }
+      }
     }
     this.lastTime = t;
   }
@@ -196,7 +243,8 @@ export class TrackCursor {
     let scanned = 0;
     // Walk backwards; the first time a person appears is their latest sample.
     const list = this.sessionList;
-    for (let k = this.walkIndex(newHead) - 1; k >= 0 && scanned < this.maxScan; k--, scanned++) {
+    let k = this.walkIndex(newHead) - 1;
+    for (; k >= 0 && scanned < this.maxScan; k--, scanned++) {
       const i = list ? list[k] : k;
       const p = personId[i];
       if (this.prevStamp[p] !== gen) {
@@ -204,7 +252,72 @@ export class TrackCursor {
         this.prevRow[p] = i;
       }
     }
+    this.backTo = k + 1;
     this.fillNext();
+  }
+
+  /**
+   * A short step back (scrubbing backwards) without looking back over a million rows for everyone: the rows
+   * stepped back over are each a next sample again, and only the persons whose last sample was among them look
+   * further back for the one before. False when the step is too far, or nears where the last look back stopped.
+   */
+  private stepBack(newHead: number): boolean {
+    const { personId } = this.dataset;
+    if (!personId) return false;
+    const list = this.sessionList;
+    const lo = this.walkIndex(newHead);
+    const hi = this.walkIndex(this.head);
+    if (hi - lo > this.maxScan / 4 || (this.backTo > 0 && lo - this.backTo < this.maxScan / 2)) return false;
+    const first = this.firstRowsOf(personId);
+    const gen = ++this.stamp;
+    let stale = 0;
+    // Down from the old head: the last write per person is its earliest row here, its next sample now.
+    for (let k = hi - 1; k >= lo; k--) {
+      const i = list ? list[k] : k;
+      const p = personId[i];
+      this.nextRow[p] = i;
+      if (this.staleStamp[p] !== gen && this.prevRow[p] >= newHead) {
+        this.staleStamp[p] = gen;
+        this.prevRow[p] = -1;
+        stale++;
+      }
+    }
+    // Persons first seen at or after the new head have no sample before it: nothing to look for.
+    for (let k = hi - 1; k >= lo; k--) {
+      const p = personId[list ? list[k] : k];
+      if (this.staleStamp[p] === gen && first[p] >= newHead) {
+        this.staleStamp[p] = -1;
+        stale--;
+      }
+    }
+    for (let k = lo - 1; k >= this.backTo && stale > 0; k--) {
+      const i = list ? list[k] : k;
+      const p = personId[i];
+      if (this.staleStamp[p] === gen) {
+        this.staleStamp[p] = -1;
+        this.prevRow[p] = i;
+        stale--;
+      }
+    }
+    if (this.scanTo < lo) this.scanTo = lo;
+    this.head = newHead;
+    return true;
+  }
+
+  /** Each person's first row in the walk, worked out once (one pass over the walk). */
+  private firstRowsOf(personId: ArrayLike<number>): Int32Array {
+    if (this.firstRows) return this.firstRows;
+    const first = new Int32Array(this.persons).fill(-1);
+    const list = this.sessionList;
+    const end = list ? list.length : this.dataset.count;
+    for (let k = end - 1; k >= 0; k--) {
+      const i = list ? list[k] : k;
+      first[personId[i]] = i;
+    }
+    // Never seen: as if after every row (no sample before any head).
+    for (let p = 0; p < first.length; p++) if (first[p] < 0) first[p] = 0x7fffffff;
+    this.firstRows = first;
+    return first;
   }
 
   private fillNext(): void {
@@ -216,7 +329,8 @@ export class TrackCursor {
     let found = 0;
     const list = this.sessionList;
     const end = list ? list.length : count;
-    for (let k = this.walkIndex(this.head); k < end && scanned < this.maxScan && found < this.persons; k++, scanned++) {
+    let k = this.walkIndex(this.head);
+    for (; k < end && scanned < this.maxScan && found < this.persons; k++, scanned++) {
       const i = list ? list[k] : k;
       const p = personId[i];
       if (this.nextStamp[p] !== gen) {
@@ -225,6 +339,8 @@ export class TrackCursor {
         found++;
       }
     }
+    // Everyone found: ahead of here nobody's next sample is wanted (the next forward step refills, being past it).
+    this.scanTo = k;
   }
 
   /**

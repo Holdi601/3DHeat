@@ -25,8 +25,8 @@ export function ManeuverLabels() {
     const host = root.current;
     if (!engine || !host) return;
     const tags = useManeuverLines.getState().tags;
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const k = useReplayStore.getState().labelScale;
     const placed: { x: number; y: number; w: number; h: number; i: number }[] = [];
     tags.forEach((l, i) => {

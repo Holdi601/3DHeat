@@ -191,6 +191,8 @@ interface KeptSlot {
  */
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
+/** Unused meshes let go a frame at most (`evictMeshes`). */
+const EVICT_PER_FRAME = 4;
 /** Pack models' atlas bytes sent in one frame at most (`render/figureSkins.ts`), beside the meshes'. */
 const SKIN_BYTES_PER_FRAME = 1024 * 1024;
 /** `viewport_mesh` headers of an atlas's slice and of a mesh's atlas (`native/crates/viewport/src/figures.rs`). */
@@ -1197,7 +1199,7 @@ export class NativeRenderer implements Renderer {
     const w = this.writer;
     if (this.labelsOn) nativeLabels.write(w);
     const t0 = performance.now();
-    const bytes = w.view().slice();
+    const bytes = this.channel ? this.channel.copyOut(w.view()) : w.view().slice();
     const seq = this.packetSent(bytes);
     void this.sendRaw(FRAME, bytes)
       .then((s) => {
@@ -1222,7 +1224,7 @@ export class NativeRenderer implements Renderer {
     if (!nativeLabels.write(w)) return;
     this.inFlight++;
     const t0 = performance.now();
-    const bytes = w.view().slice();
+    const bytes = this.channel ? this.channel.copyOut(w.view()) : w.view().slice();
     const seq = this.packetSent(bytes);
     void this.sendRaw(FRAME, bytes)
       .then((s) => {
@@ -1740,16 +1742,26 @@ export class NativeRenderer implements Renderer {
     }
   }
 
-  /** Meshes not drawn for 600 frames are let go, here and in the viewport (as `GpuFigures` does). */
+  /** Meshes found unused (`evictMeshes`), let go a few a frame. */
+  private readonly evicting: number[] = [];
+
+  /**
+   * Meshes not drawn for 600 frames are let go, here and in the viewport (as `GpuFigures` does): a few a frame, as
+   * each is a message to the viewport (hundreds at once held a frame for 70 ms).
+   */
   private evictMeshes(): void {
-    if (this.meshFrame % 600 !== 0) return;
-    for (const [id, m] of this.meshes) {
-      if (this.meshFrame - m.used < 600) continue;
+    if (this.meshFrame % 600 === 0) for (const [id, m] of this.meshes) if (this.meshFrame - m.used >= 600) this.evicting.push(id);
+    for (let sent = 0; sent < EVICT_PER_FRAME && this.evicting.length; ) {
+      const id = this.evicting.pop()!;
+      const m = this.meshes.get(id);
+      // Drawn again meanwhile, or gone already.
+      if (!m || this.meshFrame - m.used < 600) continue;
       this.meshes.delete(id);
       this.meshSkin.delete(id);
       markResident(id, false);
       const buf = new Uint32Array([id, 0, 0, 0]);
       void this.invoke('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
+      sent++;
     }
   }
 

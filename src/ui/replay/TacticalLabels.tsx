@@ -65,8 +65,8 @@ export function TacticalLabels() {
     const r = useReplayStore.getState();
     const k = unitsPerMetre(dataset);
     const index = unitsOf(dataset);
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const tracks = engine.liveTracks;
     const pos = new Map<number, (typeof tracks)[number]>();
     for (const tr of tracks) pos.set(tr.person, tr);

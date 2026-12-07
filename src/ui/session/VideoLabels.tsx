@@ -23,8 +23,8 @@ export function VideoLabels() {
     const s = svg.current;
     if (!engine || !host || !s) return;
     const labels = useVideoLabels.getState().labels;
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const used = new Map<string, number>();
     let nl = 0;
     // The picture's box on the canvas, for what is held on the screen.

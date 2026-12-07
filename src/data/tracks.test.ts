@@ -296,3 +296,51 @@ describe('TrackCursor and names worn by several things', () => {
     expect(data[TRAIL_STRIDE]).toBeCloseTo(910, 5);
   });
 });
+
+describe('TrackCursor stepping forward and back', () => {
+  /** `n` rows a second apart, persons drawn at random (some end early), one session. */
+  function random(n: number, persons: number, seed: number): Dataset {
+    let s = seed;
+    const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    const personId = new Uint32Array(n);
+    const ends = Array.from({ length: persons }, () => (rnd() < 0.3 ? Math.floor(rnd() * n) : n));
+    for (let i = 0; i < n; i++) {
+      let p = Math.floor(rnd() * persons);
+      for (let k = 0; k < persons && ends[p] < i; k++) p = (p + 1) % persons;
+      personId[i] = p;
+    }
+    const time = new Float32Array(n).map((_, i) => i);
+    return { ...twoSessions(), id: `random-${seed}`, count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n), time, personId, personLabels: Array.from({ length: persons }, (_, p) => `p${p}`), sessionId: null, sessionLabels: [], sessionRows: null, sessionStart: null, sessionEnd: null, timeRange: [0, n - 1] };
+  }
+
+  it("keeps each person's samples either side as a fresh look would find them, forward and back", () => {
+    for (const seed of [1, 2, 3]) {
+      const n = 4000;
+      const ds = random(n, 40, seed);
+      const scan = 600;
+      const walked = new TrackCursor(ds, scan);
+      let t = 0;
+      let s = seed;
+      const rnd = () => ((s = (s * 22695477 + 1) >>> 0) / 2 ** 32);
+      for (let step = 0; step < 1500 && t < n; step++) {
+        // Mostly forward, now and then back (a little, or a long way), as a scrub goes.
+        const r = rnd();
+        t = Math.max(0, r < 0.08 ? t + rnd() * 400 : r < 0.25 ? t - rnd() * 20 : r < 0.28 ? t - rnd() * 900 : t + rnd() * 12);
+        walked.update(t);
+        const fresh = new TrackCursor(ds, scan);
+        fresh.update(t);
+        const w = walked as unknown as { nextRow: Int32Array; prevRow: Int32Array; head: number };
+        const f = fresh as unknown as { nextRow: Int32Array; prevRow: Int32Array; head: number };
+        expect(w.head).toBe(f.head);
+        for (let p = 0; p < 40; p++) {
+          // A found next sample is the first one; one within half the look ahead is always found.
+          if (w.nextRow[p] >= 0) expect(w.nextRow[p]).toBe(f.nextRow[p]);
+          if (f.nextRow[p] >= 0 && f.nextRow[p] < f.head + scan / 2) expect(w.nextRow[p]).toBe(f.nextRow[p]);
+          // Likewise the sample before: a found one is the last; one within half the look back is always found.
+          if (w.prevRow[p] >= 0 && f.prevRow[p] >= 0) expect(w.prevRow[p]).toBe(f.prevRow[p]);
+          if (f.prevRow[p] >= 0 && f.prevRow[p] >= f.head - scan / 2) expect(w.prevRow[p]).toBe(f.prevRow[p]);
+        }
+      }
+    }
+  });
+});

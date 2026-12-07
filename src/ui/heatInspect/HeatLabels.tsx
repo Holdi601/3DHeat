@@ -65,12 +65,12 @@ export function HeatLabels() {
         labels.current = [];
         return;
       }
-      const key = `${engine.canvas.clientWidth}x${engine.canvas.clientHeight}|${count}`;
+      const key = `${engine.viewSize()[0]}x${engine.viewSize()[1]}|${count}`;
       if (engine.heatField.version === version && (now === pose || !resting) && key === chosen) return;
       version = engine.heatField.version;
       pose = now;
       chosen = key;
-      const cells = visibleCells(f, (x, y, z) => engine.project(x, y, z), engine.canvas.clientWidth, engine.canvas.clientHeight);
+      const cells = visibleCells(f, (x, y, z) => engine.project(x, y, z), engine.viewSize()[0], engine.viewSize()[1]);
       labels.current = pickHeatLabels(f, cells, count);
       signed.current = f.signed;
     }, POLL_MS);
@@ -84,8 +84,8 @@ export function HeatLabels() {
     const host = root.current;
     if (!engine || !host) return;
     const list = labels.current;
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const d = useStore.getState().dataset;
     const name = (g: number) => String(d?.teamLabels[g] ?? g);
     if (labelsWanted()) {

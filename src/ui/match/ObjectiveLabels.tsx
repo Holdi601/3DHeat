@@ -41,8 +41,8 @@ export function ObjectiveLabels() {
     const host = root.current;
     if (!engine || !host) return;
     const labels = engine.objectiveDraw.labels;
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const cam = engine.cameraPose().position;
     const placed: {
       x: number;

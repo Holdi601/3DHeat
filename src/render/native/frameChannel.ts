@@ -47,6 +47,8 @@ export interface SocketLike {
   onmessage: ((ev: { data: unknown }) => void) | null;
   onclose: ((ev: unknown) => void) | null;
   onerror: ((ev: unknown) => void) | null;
+  /** `bytes` copied into a buffer of the socket's own to send (`WorkerSocket`: one the worker gave back). */
+  copyOut?(bytes: Uint8Array): Uint8Array;
 }
 
 /** A message's body: raw bytes, or a held picture's number (`SHOW`). */
@@ -105,6 +107,15 @@ export class FrameChannel {
         resolve(null);
       };
     });
+  }
+
+  /**
+   * A packet's bytes copied to send (the writer's buffer is used again next frame): into a buffer the worker gave
+   * back where the socket keeps some. A new half-megabyte array every frame (60 MB a second at 144 Hz) made the page
+   * collect its garbage in pauses of 15-25 ms.
+   */
+  copyOut(bytes: Uint8Array): Uint8Array {
+    return !this.closed && this.ws.copyOut ? this.ws.copyOut(bytes) : bytes.slice();
   }
 
   /** Whether messages still go over the channel. */
@@ -234,6 +245,8 @@ export class WorkerSocket implements SocketLike {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onclose: ((ev: unknown) => void) | null = null;
   onerror: ((ev: unknown) => void) | null = null;
+  /** Buffers the worker gave back once their frames were answered, for the next packets (`copyOut`). */
+  private readonly pool: ArrayBuffer[] = [];
 
   constructor(
     url: string,
@@ -245,7 +258,12 @@ export class WorkerSocket implements SocketLike {
         this.readyState = 1;
         this.onopen?.({});
       } else if (typeof d === 'string') this.onmessage?.({ data: d });
-      else if (d && typeof d === 'object' && 'closed' in d) {
+      else if (d && typeof d === 'object' && 'answer' in d) {
+        // An answer with its frame's buffer back.
+        const { answer, back } = d as { answer: string; back?: ArrayBuffer };
+        if (back && this.pool.length < POOL_MAX) this.pool.push(back);
+        this.onmessage?.({ data: answer });
+      } else if (d && typeof d === 'object' && 'closed' in d) {
         this.readyState = 3;
         worker.terminate();
         this.onclose?.({ returned: (d as { closed: ArrayBuffer[] }).closed });
@@ -259,11 +277,34 @@ export class WorkerSocket implements SocketLike {
     worker.postMessage({ open: url });
   }
 
+  copyOut(bytes: Uint8Array): Uint8Array {
+    const n = bytes.byteLength;
+    let buf: ArrayBuffer | undefined;
+    for (let i = 0; i < this.pool.length; i++) {
+      if (this.pool[i].byteLength < n) continue;
+      buf = this.pool[i];
+      this.pool.splice(i, 1);
+      break;
+    }
+    // None big enough: a new one with room to spare, so a packet a little bigger next frame fits.
+    if (!buf) {
+      if (this.pool.length >= POOL_MAX) this.pool.shift();
+      buf = new ArrayBuffer(Math.max(64 * 1024, Math.ceil((n * 1.25) / 4096) * 4096));
+    }
+    const out = new Uint8Array(buf, 0, n);
+    out.set(bytes);
+    return out;
+  }
+
   send(data: string | ArrayBufferView): void {
     if (typeof data === 'string') return this.worker.postMessage(data);
-    const whole = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength && data.buffer instanceof ArrayBuffer;
-    const buf = whole ? (data.buffer as ArrayBuffer) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice().buffer;
-    this.worker.postMessage(buf, [buf]);
+    if (data.buffer instanceof ArrayBuffer && data.byteOffset === 0 && data.byteLength === data.buffer.byteLength) {
+      this.worker.postMessage(data.buffer, [data.buffer]);
+      return;
+    }
+    // A packet at the start of a bigger buffer (`copyOut`): handed over whole, with its length.
+    const buf = data.buffer instanceof ArrayBuffer && data.byteOffset === 0 ? data.buffer : new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice().buffer;
+    this.worker.postMessage({ buf, len: data.byteLength }, [buf]);
   }
 
   /** Closed from the page: the worker goes with its socket (nothing given back). */
@@ -272,3 +313,6 @@ export class WorkerSocket implements SocketLike {
     this.worker.terminate();
   }
 }
+
+/** Buffers `WorkerSocket` keeps for the next packets: a few frames in flight. */
+const POOL_MAX = 6;

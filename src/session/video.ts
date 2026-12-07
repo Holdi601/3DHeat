@@ -410,8 +410,8 @@ class VideoClient {
       const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
       const w = m[3] * x + m[7] * y + m[11] * z + m[15];
       if (w <= 1e-6) return null;
-      const W = engine.canvas.clientWidth;
-      const H = engine.canvas.clientHeight;
+      const W = engine.viewSize()[0];
+      const H = engine.viewSize()[1];
       // The picture's box on the canvas: all of it, or fitted in with its shape kept (a shared view).
       let bw = W;
       let bh = H;

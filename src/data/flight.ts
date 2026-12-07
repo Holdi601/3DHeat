@@ -17,7 +17,7 @@
  */
 
 import type { Dataset } from '../state/types';
-import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
+import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 import { rowsOf } from '../state/lineage';
 
 export const G0 = 9.80665;
@@ -363,7 +363,7 @@ export function flightSeriesReady(d: Dataset, person: number, session = -1): boo
 
 /**
  * What working out a track's series needs from the dataset, gathered on the
- * main thread (`gatherTrack`, well under a millisecond a track) so the work
+ * main thread (`gatherTrackSteps`, a slice at a time) so the work
  * itself (`deriveSeries`, tens of milliseconds for a long track) can go to a
  * worker.
  */
@@ -404,71 +404,98 @@ function columnsOf(d: Dataset): { id: string; cols: Float32Array[]; sum: boolean
   return out;
 }
 
+/** Rows a gathering step goes through before it yields (`gatherTrackSteps`): well under a millisecond. */
+const GATHER_STEP = 16384;
+
 /** A track's samples and the recording's values at them (`TrackInput`); null without any. */
 export function gatherTrack(d: Dataset, idx: { start: Uint32Array; rows: Uint32Array }, person: number, session: number): TrackInput | null {
-  if (!d.time || person < 0 || person + 1 >= idx.start.length) return null;
-  let rowsAll = idx.rows.subarray(idx.start[person], idx.start[person + 1]);
-  if (session >= 0 && d.sessionId) {
-    const sid = d.sessionId;
-    rowsAll = rowsAll.filter((r) => sid[r] === session);
+  const g = gatherTrackSteps(d, idx, person, session);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
   }
+}
+
+/**
+ * `gatherTrack` a step at a time: a long track (tens of thousands of samples, a dozen columns) gathered whole was
+ * one step of 5-7 ms in the frame that first labelled it, the labels' lookups waiting on it.
+ */
+export function* gatherTrackSteps(
+  d: Dataset,
+  idx: { start: Uint32Array; rows: Uint32Array },
+  person: number,
+  session: number,
+): Generator<void, TrackInput | null, void> {
+  const time = d.time;
+  if (!time || person < 0 || person + 1 >= idx.start.length) return null;
+  const all = idx.rows.subarray(idx.start[person], idx.start[person + 1]);
+  const sid = session >= 0 && d.sessionId ? d.sessionId : null;
   // One sample per instant: an event row at a sample's time repeats its position.
-  const keep: number[] = [];
-  for (let k = 0; k < rowsAll.length; k++) {
-    const r = rowsAll[k];
-    if (keep.length && d.time[keep[keep.length - 1]] === d.time[r]) continue;
-    keep.push(r);
+  const keep = new Uint32Array(all.length);
+  let n = 0;
+  for (let k = 0; k < all.length; k++) {
+    const r = all[k];
+    if (sid && sid[r] !== session) continue;
+    if (n && time[keep[n - 1]] === time[r]) continue;
+    keep[n++] = r;
+    if ((k & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
   }
-  const n = keep.length;
   if (n === 0) return null;
-  const rows = Uint32Array.from(keep);
+  // Its own buffer: handed to the worker.
+  const rows = keep.slice(0, n);
   const k = unitsPerMetre(d);
-  const time = new Float64Array(n);
+  const times = new Float64Array(n);
   const x = new Float64Array(n);
   const y = new Float64Array(n);
   const z = new Float64Array(n);
   const py = d.pyTrue ?? d.py;
   for (let i = 0; i < n; i++) {
     const r = rows[i];
-    time[i] = d.time[r];
+    times[i] = time[r];
     x[i] = d.px[r] / k;
     // As recorded, not as drawn on the level's ground (`Dataset.pyTrue`).
     y[i] = py[r] / k;
     z[i] = d.pz[r] / k;
+    if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
   }
-  const fromColumn = (col: ArrayLike<number>) => {
+  function* fromColumn(col: ArrayLike<number>): Generator<void, Float64Array, void> {
     const out = new Float64Array(n);
-    for (let i = 0; i < n; i++) out[i] = col[rows[i]];
+    for (let i = 0; i < n; i++) {
+      out[i] = col[rows[i]];
+      if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
+    }
     return out;
-  };
+  }
   const hasValues = (a: Float64Array) => a.some((v) => Number.isFinite(v));
   const values: Record<string, Float64Array> = {};
   for (const { id, cols, sum } of columnsOf(d)) {
     let v: Float64Array;
-    if (!sum) v = fromColumn(cols[0]);
+    if (!sum) v = yield* fromColumn(cols[0]);
     else {
       v = new Float64Array(n).fill(NaN);
       for (const data of cols) {
         for (let i = 0; i < n; i++) {
           const x0 = data[rows[i]];
           if (Number.isFinite(x0)) v[i] = (Number.isFinite(v[i]) ? v[i] : 0) + x0;
+          if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
         }
       }
     }
     if (hasValues(v)) values[id] = v;
+    yield;
   }
   const altCol = numericAttr(d, ['Altitude']);
   return {
     person,
     rows,
-    time,
+    time: times,
     x,
     y,
     z,
     values,
-    altitude: altCol ? fromColumn(altCol) : null,
-    yaw: d.yaw ? fromColumn(d.yaw) : null,
-    pitch: d.pitch ? fromColumn(d.pitch) : null,
+    altitude: altCol ? yield* fromColumn(altCol) : null,
+    yaw: d.yaw ? yield* fromColumn(d.yaw) : null,
+    pitch: d.pitch ? yield* fromColumn(d.pitch) : null,
   };
 }
 
@@ -542,8 +569,8 @@ function* gatherSteps(): SliceJob<void> {
     const { d, person, session, key } = job;
     if (seriesCache.get(d)?.has(key)) continue;
     const idx = yield* personRowsSteps(d);
-    yield FRESH;
-    const input = idx ? gatherTrack(d, idx, person, session) : null;
+    yield;
+    const input = idx ? yield* gatherTrackSteps(d, idx, person, session) : null;
     const w = input ? seriesWorker() : null;
     if (!input || !w) {
       settle(d, key, input ? deriveSeries(input) : null);

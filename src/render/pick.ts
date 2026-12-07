@@ -241,6 +241,8 @@ function* buildGrid(
 
   // A finer grid has at most about two columns a triangle: hundreds of them sit under one level.
   const cell = chooseCellSize(vertices, triangles, corners, tv, maxX - minX, maxZ - minZ, depth === 0 ? MAX_CELLS : Math.max(64, triangles * 2));
+  // Its sample sorted: booked as work too, or hundreds of small finer grids made one long slice (9 ms in a scrub's frame).
+  if (sliceDone(slice, Math.min(triangles, 4096) * 8)) yield report(0.15);
   const nx = Math.max(1, Math.ceil((maxX - minX) / cell) + 1);
   const nz = Math.max(1, Math.ceil((maxZ - minZ) / cell) + 1);
   const cells = nx * nz;

@@ -180,3 +180,63 @@ describe('FrameChannel', () => {
     expect(calls).toEqual([2]);
   });
 });
+
+describe('WorkerSocket buffers', () => {
+  it('copies packets into buffers the worker gives back, and still sends an unanswered one again whole', async () => {
+    /** The worker's side: it keeps what it was sent and answers with a pooled buffer back, as `frameChannelWorker.ts`. */
+    class PoolWorker implements WorkerLike {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      held: { buf: ArrayBuffer; len: number }[] = [];
+      sent: number[][] = [];
+      postMessage(m: unknown, transfer?: Transferable[]): void {
+        const got = structuredClone(m, { transfer: transfer ?? [] }) as unknown;
+        if (got && typeof got === 'object' && 'open' in got) queueMicrotask(() => this.onmessage?.({ data: 'open' }));
+        else if (got && typeof got === 'object' && 'buf' in got) {
+          const g = got as { buf: ArrayBuffer; len: number };
+          this.held.push(g);
+          this.sent.push([...new Uint8Array(g.buf, 0, g.len)]);
+        }
+      }
+      terminate(): void {}
+      answer(): void {
+        const u = this.held.shift()!;
+        // Marked past the packet: the page's next packet shows whether it got this very buffer.
+        new Uint8Array(u.buf)[100] = 42;
+        this.onmessage?.({ data: { answer: 'ok', back: u.buf } });
+      }
+      die(): void {
+        const back = this.held.splice(0).map((u) => u.buf.slice(0, u.len));
+        this.onmessage?.({ data: { closed: back } });
+      }
+    }
+    const fw = new PoolWorker();
+    const calls: number[][] = [];
+    const ch = (await FrameChannel.open(
+      'ws://x',
+      async (_cmd, body) => (calls.push(typeof body === 'number' ? [body] : [...body]), 'ipc'),
+      (u) => new WorkerSocket(u, fw),
+      1000,
+    ))!;
+    const writer = new Uint8Array([7, 8, 9]);
+    const a = ch.copyOut(writer);
+    const size = a.buffer.byteLength;
+    expect([...a]).toEqual([7, 8, 9]);
+    expect(size).toBeGreaterThan(3);
+    const ra = ch.send(FRAME, a);
+    fw.answer();
+    expect(await ra).toBe('ok');
+    expect(fw.sent).toEqual([[7, 8, 9]]);
+    // The next packet goes in the buffer given back (same size: one that came back, no new one).
+    const b = ch.copyOut(new Uint8Array([4, 5]));
+    expect(b.buffer.byteLength).toBe(size);
+    expect(new Uint8Array(b.buffer)[100]).toBe(42);
+    expect(a.byteLength).toBe(0); // the first went to the worker; this is the one it gave back
+    expect([...b]).toEqual([4, 5]);
+    const rb = ch.send(FRAME, b);
+    // Closed before its answer: it goes again as a command, as long as the packet.
+    fw.die();
+    expect(await rb).toBe('ipc');
+    expect(calls).toEqual([[4, 5]]);
+  });
+});

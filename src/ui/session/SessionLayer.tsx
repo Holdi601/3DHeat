@@ -365,8 +365,8 @@ function MarksOverlay({ engine }: { engine: Engine }) {
     // A big room's marks (hundreds): only those on screen are drawn, the nearest MAX_PINS of them, and only the
     // nearest MAX_LABELS carry their text; the rest are the glyph alone. Text is what costs a frame, and a
     // hundred members marking would otherwise cost the host its frame rate.
-    const w = engine.canvas.clientWidth;
-    const h = engine.canvas.clientHeight;
+    const w = engine.viewSize()[0];
+    const h = engine.viewSize()[1];
     const cam = engine.cameraPose().position;
     const placed: { pin: (typeof doc.pins)[number]; x: number; y: number; d: number }[] = [];
     for (const pin of doc.pins) {

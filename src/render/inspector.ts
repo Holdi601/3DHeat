@@ -115,6 +115,8 @@ export function runSliced<T>(
 const IDLE_MARGIN_MS = 2;
 const IDLE_FORCED_MS = 3;
 const IDLE_TIMEOUT_MS = 250;
+/** The level index's steps between idle checks: under a millisecond (200k, the default, ran 5-9 ms past the idle time). */
+const IDLE_SLICE_ROWS = 20_000;
 
 /** The level's indexes: what is drawn, and the navigation mesh, which is not. */
 interface LevelIndex {
@@ -132,12 +134,12 @@ function* buildLevelIndex(level: ModelLevel): Generator<{ fraction: number }, Le
   const nav = level.navIndices ?? new Uint32Array(0);
   const share = level.indices.length + (level.structureIndices?.length ?? 0) + (level.waterIndices?.length ?? 0);
   const k = share / Math.max(1, share + nav.length);
-  const main = buildSurfaceIndex(level.vertices, sets);
+  const main = buildSurfaceIndex(level.vertices, sets, IDLE_SLICE_ROWS);
   for (;;) {
     const r = main.next();
     if (r.done) {
       if (nav.length === 0) return { main: r.value, nav: null };
-      const navGen = buildSurfaceIndex(level.vertices, [{ name: 'nav', indices: nav }]);
+      const navGen = buildSurfaceIndex(level.vertices, [{ name: 'nav', indices: nav }], IDLE_SLICE_ROWS);
       for (;;) {
         const n = navGen.next();
         if (n.done) return { main: r.value, nav: n.value };

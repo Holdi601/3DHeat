@@ -20,6 +20,7 @@ import { captureMarks, objectiveSources, type CaptureMark } from '../../render/o
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { NoteBadge } from '../notes/NoteBadge';
+import { useStagedCount } from '../Staged';
 import { dataKey } from '../../notes/anchors';
 
 /** The chip of the battles' captures (`objectives.ts`), apart from the data's own event kinds. */
@@ -203,6 +204,8 @@ export function EventList() {
     'time',
   );
   const lines = useSorted(merged, sort, [events, index]);
+  // Hundreds of rows made in one frame held it for ~28 ms as the list first filled: a few dozen a frame.
+  const rowsShown = useStagedCount(Math.min(lines.length, MAX_ROWS), 40, 60);
 
   if (!dataset || !events || events.rows.length === 0 || !dataset.time || !index || !listReady) return null;
   // Names of the units a summary knows that have no track: what a bomb destroyed.
@@ -282,7 +285,7 @@ export function EventList() {
       </div>
       {merged.length > 1 && <SortControl sort={sort} />}
       <div className="replay-events event-list">
-        {lines.slice(0, MAX_ROWS).map((item) => {
+        {lines.slice(0, rowsShown).map((item) => {
           if ('zone' in item) {
             const c = item;
             return (

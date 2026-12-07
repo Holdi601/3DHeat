@@ -455,11 +455,13 @@ export function* unitsInPlaySteps(d: Dataset, session: number, match: { column: 
       if (!u || out.has(u.key)) continue;
       const a = idx.start[p];
       const b = idx.start[p + 1];
-      if ((done += b - a) > 1 << 16) {
+      if ((done += b - a) > 1 << 13) {
         done = 0;
         yield;
       }
       for (let k: number = a; k < b; k++) {
+        // A long track all in other matches: each row a read far from the last (65k of them were a 3-5 ms step).
+        if (((k - a) & 0x1fff) === 0x1fff) yield;
         const r = idx.rows[k];
         if (session >= 0 && d.sessionId && d.sessionId[r] !== session) continue;
         if (allowed && col && !allowed.has((col.data as Uint32Array)[r])) continue;

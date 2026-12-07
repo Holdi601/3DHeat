@@ -117,8 +117,8 @@ export function GeoOverlay() {
   useAnimationFrame(() => {
     if (!engine || !frame || !dataset) return;
     if (labelsWanted()) labelsFromScreen('geo', document.querySelector('.geo-overlay'), engine.canvas, true);
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
+    const W = engine.viewSize()[0];
+    const H = engine.viewSize()[1];
     const cam = engine.cameraPose();
     const [clat, clon] = frame.latLon(cam.position.x, cam.position.y, cam.position.z);
     const ground = groundProbe(engine, dataset)(cam.position.x, cam.position.y, cam.position.z) ?? dataset.bounds.minY;

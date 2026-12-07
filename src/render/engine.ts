@@ -5988,6 +5988,14 @@ export class Engine {
   private cssW = 0;
   private cssH = 0;
 
+  /**
+   * The view's size in CSS pixels as this frame read it: for what runs every frame or on a timer (the session's
+   * camera, overlays), where reading the canvas's size after other writes forced a layout of the whole page.
+   */
+  viewSize(): [number, number] {
+    return this.cssSize();
+  }
+
   private cssSize(): [number, number] {
     return this.cssW > 0 ? [this.cssW, this.cssH] : [this.canvas.clientWidth, this.canvas.clientHeight];
   }

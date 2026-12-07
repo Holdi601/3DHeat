@@ -73,7 +73,7 @@ export function HeatHere({ pick }: { pick: PickResult }) {
     void engine.heatField.ensure().then((f) => {
       if (!live || !f) return;
       const c = fieldCellAt(f, p.x, p.y, p.z);
-      const cells = visibleCells(f, (x, y, z) => engine.project(x, y, z), engine.canvas.clientWidth, engine.canvas.clientHeight);
+      const cells = visibleCells(f, (x, y, z) => engine.project(x, y, z), engine.viewSize()[0], engine.viewSize()[1]);
       const value = c >= 0 ? f.value[c] : 0;
       setPlace({ value, rows: c >= 0 ? f.count[c] : 0, rel: c >= 0 ? relativeHeat(value, visibleSpread(f, cells)) : null });
     });
