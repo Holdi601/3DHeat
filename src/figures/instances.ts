@@ -72,6 +72,8 @@ export interface FigureBatch {
   mesh: FigureMesh;
   data: Float32Array;
   count: number;
+  /** The atlas these instances draw with in place of the mesh's: one of its model's looks (`skinLayout.ts` `lookSkin`). */
+  skin?: SkinRef;
 }
 
 let nextId = 1;
@@ -327,6 +329,8 @@ export function articulate(m: Float32Array, p: number, x: number, y: number, z: 
 /** This frame's instances, by mesh; the arrays are kept frame to frame. */
 export class InstanceBatches {
   private readonly byMesh = new Map<FigureMesh, FigureBatch>();
+  /** Batches of a mesh drawn in another of its model's looks, by the look's atlas. */
+  private readonly byLook = new Map<FigureMesh, Map<SkinRef, FigureBatch>>();
   /** Batches with instances this frame, in the order their meshes first appeared. */
   readonly list: FigureBatch[] = [];
   /** Instances in all. */
@@ -338,12 +342,23 @@ export class InstanceBatches {
     this.total = 0;
   }
 
-  /** One instance; `yaw` turns its turrets (radians from the hull's forward, right positive), `pitch` raises its guns (`NO_PITCH`: as built). */
-  add(mesh: FigureMesh, fr: Frame3, scale: number, team: Rgb, alpha = 1, yaw = 0, pitch = NO_PITCH): void {
-    let b = this.byMesh.get(mesh);
-    if (!b) {
-      b = { mesh, data: new Float32Array(64 * INSTANCE_STRIDE), count: 0 };
-      this.byMesh.set(mesh, b);
+  /**
+   * One instance; `yaw` turns its turrets (radians from the hull's forward, right positive), `pitch` raises its guns
+   * (`NO_PITCH`: as built), `skin` draws it with one of its model's looks (`lookSkin`) instead of the mesh's own atlas.
+   */
+  add(mesh: FigureMesh, fr: Frame3, scale: number, team: Rgb, alpha = 1, yaw = 0, pitch = NO_PITCH, skin?: SkinRef): void {
+    let b: FigureBatch | undefined;
+    if (skin && skin !== mesh.skin) {
+      let looks = this.byLook.get(mesh);
+      if (!looks) this.byLook.set(mesh, (looks = new Map()));
+      b = looks.get(skin);
+      if (!b) looks.set(skin, (b = { mesh, data: new Float32Array(16 * INSTANCE_STRIDE), count: 0, skin }));
+    } else {
+      b = this.byMesh.get(mesh);
+      if (!b) {
+        b = { mesh, data: new Float32Array(64 * INSTANCE_STRIDE), count: 0 };
+        this.byMesh.set(mesh, b);
+      }
     }
     if (b.count === 0) this.list.push(b);
     if ((b.count + 1) * INSTANCE_STRIDE > b.data.length) {
@@ -376,6 +391,10 @@ export class InstanceBatches {
   /** Drops what no frame has used lately: a dataset's figures once another is loaded. */
   prune(): void {
     for (const [m, b] of this.byMesh) if (b.count === 0 && !this.list.includes(b)) this.byMesh.delete(m);
+    for (const [m, looks] of this.byLook) {
+      for (const [k, b] of looks) if (b.count === 0 && !this.list.includes(b)) looks.delete(k);
+      if (!looks.size) this.byLook.delete(m);
+    }
   }
 }
 

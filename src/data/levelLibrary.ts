@@ -46,6 +46,8 @@ export interface StoredLevelMeta {
   bounds?: Bounds;
   /** The game a level is known to be the map of (`dota2`: the 3DHeat Dota tool's map), so a button can find it again. */
   game?: string;
+  /** The level's climate as its file says it (`ModelLevel.env`). */
+  env?: string;
 }
 
 interface StoredLevel extends StoredLevelMeta {
@@ -63,6 +65,11 @@ interface StoredLevel extends StoredLevelMeta {
   /** Per-vertex UV into `atlas`, and the atlas itself, on textured levels. */
   uvs?: ArrayBuffer;
   atlas?: Blob;
+  /**
+   * The textures' normal, roughness and metal maps (`ModelLevel.surface`), kept raw: their metal rides in alpha,
+   * which an encoded image would not keep. Absent on entries saved before surfaces existed or without any.
+   */
+  surface?: Blob;
   /**
    * Per-vertex tile numbers and the tiles' rectangles, on a level with a
    * repeating texture. An entry saved before tiles existed has none, and its
@@ -199,6 +206,9 @@ export interface ModelLevelPayload {
   /** Per-vertex UV and the packed texture, when the source had any. */
   uvs?: Float32Array | null;
   atlas?: Blob | null;
+  /** The textures' normal, roughness and metal maps, when any (`ModelLevel.surface`). */
+  surface?: Blob | null;
+  env?: string;
   /** Per-vertex tile numbers and the tiles' rectangles, when a texture repeats. */
   uvTiles?: Uint16Array | null;
   tileRects?: Float32Array | null;
@@ -229,6 +239,7 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     (p.uvs?.byteLength ?? 0) +
     (p.uvTiles?.byteLength ?? 0) +
     (p.atlas?.size ?? 0) +
+    (p.atlas ? (p.surface?.size ?? 0) : 0) +
     p.indices.byteLength +
     p.structureIndices.byteLength +
     p.structureEdges.byteLength +
@@ -257,9 +268,10 @@ export async function saveModelLevel(name: string, p: ModelLevelPayload): Promis
     ...(p.labels?.length ? { labels: p.labels.map((l) => ({ ...l })) } : {}),
     ...(p.stream ? { stream: { ...p.stream }, ...(p.bounds ? { bounds: { ...p.bounds } } : {}) } : {}),
     ...(p.game ? { game: p.game } : {}),
+    ...(p.env ? { env: p.env } : {}),
     vertices,
     ...(colours ? { colours } : {}),
-    ...(uvs && p.atlas ? { uvs, atlas: p.atlas } : {}),
+    ...(uvs && p.atlas ? { uvs, atlas: p.atlas, ...(p.surface ? { surface: p.surface } : {}) } : {}),
     ...(tiles ? { uvTiles: tiles[0], tileRects: tiles[1] } : {}),
     indices,
     structureIndices,
@@ -282,6 +294,7 @@ export interface LoadedStoredLevel {
   uvTiles?: Uint16Array;
   tileRects?: Float32Array;
   atlas?: Blob;
+  surface?: Blob;
   indices?: Uint32Array;
   structureIndices?: Uint32Array;
   structureEdges?: Uint32Array;
@@ -302,6 +315,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     uvTiles,
     tileRects,
     atlas,
+    surface,
     indices,
     structureIndices,
     structureEdges,
@@ -317,6 +331,7 @@ export async function loadLevel(id: string): Promise<LoadedStoredLevel | null> {
     uvTiles: uvTiles ? new Uint16Array(uvTiles) : undefined,
     tileRects: tileRects ? new Float32Array(tileRects) : undefined,
     atlas,
+    surface,
     indices: indices ? new Uint32Array(indices) : undefined,
     // Absent on entries saved before the ground/structure split existed; those
     // load as ground-only rather than failing.

@@ -27,11 +27,19 @@ export interface GltfBufferView {
 }
 
 export interface GltfMaterial {
-  pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: { index: number; texCoord?: number } };
+  pbrMetallicRoughness?: {
+    baseColorFactor?: number[];
+    baseColorTexture?: { index: number; texCoord?: number };
+    metallicRoughnessTexture?: { index: number; texCoord?: number };
+    metallicFactor?: number;
+    roughnessFactor?: number;
+  };
+  normalTexture?: { index: number; texCoord?: number; scale?: number };
+  occlusionTexture?: { index: number; texCoord?: number; strength?: number };
   alphaMode?: string;
   alphaCutoff?: number;
   doubleSided?: boolean;
-  extras?: { kind?: unknown };
+  extras?: { kind?: unknown; normalTexCoord?: unknown };
 }
 
 export interface GltfSkinParts {
@@ -56,9 +64,39 @@ export interface ModelMaterial {
   alpha?: 'mask' | 'blend';
   cutoff?: number;
   kind?: SurfaceKind;
+  /** Its normal map (an index into `ModelFigure.images`) and how strongly it bends the light (`normalTexture.scale`). */
+  normal?: number;
+  normalScale?: number;
+  /** Its metal/roughness map (glTF channels: G roughness, B metal) and its occlusion map (R). */
+  mr?: number;
+  ao?: number;
+  /**
+   * Its roughness and metalness, 0..1 (glTF factors; the map's values are multiplied by them). Absent: rough 1 and
+   * metal 0, the plain look (a file of the first texture pass writes neither).
+   */
+  rough?: number;
+  metal?: number;
+  /** Drawn only in one of the model's camouflages (`ModelVariant`), never by default: no atlas cell of its own. */
+  spare?: true;
 }
 
-/** One base-colour image of a pack model: its size, whether it is a PNG (else a JPEG), and its index in the file. */
+/**
+ * One of a model's looks (glTF `KHR_materials_variants`): its camouflage or skin as the game picks it, by the unit's
+ * team or faction, the level's climate, its nation; one is the model's default. `map`: pairs of a default material
+ * and the material it is drawn with in this look.
+ */
+export interface ModelVariant {
+  name: string;
+  label?: string;
+  default?: boolean;
+  team?: string;
+  faction?: string;
+  nation?: string;
+  env?: string;
+  map: number[];
+}
+
+/** One image of a pack model (a base colour, normal or metal/roughness map): its size, whether it is a PNG (else a JPEG), and its index in the file. */
 export interface ModelImage {
   w: number;
   h: number;
@@ -219,42 +257,118 @@ export function imageBytes(g: GltfSkinParts & { bufferViews: GltfBufferView[] },
 
 /**
  * A model's materials and the images they draw with: each material's sRGB colour, its image (images that do not read
- * are left out and counted in `badImages`, the material keeping its colour), alpha mode and kind.
+ * are left out and counted in `badImages`, the material keeping its colour), alpha mode and kind, and where the file
+ * has them its normal, metal/roughness and occlusion maps and its roughness and metal factors (contract: maps read
+ * only on texture coordinates 0).
  */
 export function modelMaterials(g: GltfSkinParts, bin: Uint8Array): { materials: ModelMaterial[]; images: ModelImage[]; badImages: number } {
   const images: ModelImage[] = [];
   const imageOf = new Map<number, number>();
   let badImages = 0;
+  /** A texture's image as an index into `images`; undefined when it has none or it does not read. */
+  const imageFor = (tex: number | undefined, texCoord: unknown): number | undefined => {
+    const src = tex !== undefined ? g.textures?.[tex]?.source : undefined;
+    if (src === undefined || ((typeof texCoord === 'number' ? texCoord : 0) !== 0)) return undefined;
+    let k = imageOf.get(src);
+    if (k === undefined) {
+      const got = imageBytes(g as GltfSkinParts & { bufferViews: GltfBufferView[] }, bin, src);
+      const size = got ? imageSize(got.bytes) : null;
+      if (size) {
+        k = images.length;
+        images.push({ w: size.w, h: size.h, png: size.png, src });
+      } else {
+        k = -1;
+        badImages++;
+      }
+      imageOf.set(src, k);
+    }
+    return k >= 0 ? k : undefined;
+  };
+  const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+  const unit = (x: number) => Math.max(0, Math.min(1, x));
   const materials = (g.materials ?? []).map((m): ModelMaterial => {
     const pbr = m.pbrMetallicRoughness ?? {};
     const f = Array.isArray(pbr.baseColorFactor) && pbr.baseColorFactor.length >= 3 ? pbr.baseColorFactor : [1, 1, 1, 1];
-    const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
-    const out: ModelMaterial = { color: [toSrgb(num(f[0], 1)), toSrgb(num(f[1], 1)), toSrgb(num(f[2], 1)), Math.max(0, Math.min(1, num(f[3], 1)))] };
+    const out: ModelMaterial = { color: [toSrgb(num(f[0], 1)), toSrgb(num(f[1], 1)), toSrgb(num(f[2], 1)), unit(num(f[3], 1))] };
     const kind = typeof m.extras?.kind === 'string' ? m.extras.kind.toLowerCase() : '';
     if (KINDS.has(kind)) out.kind = kind as SurfaceKind;
     if (m.alphaMode === 'MASK') {
       out.alpha = 'mask';
       out.cutoff = Math.max(0.01, Math.min(1, num(m.alphaCutoff, 0.5)));
     } else if (m.alphaMode === 'BLEND') out.alpha = 'blend';
-    const tex = pbr.baseColorTexture?.index;
-    const src = tex !== undefined ? g.textures?.[tex]?.source : undefined;
-    if (src !== undefined && (pbr.baseColorTexture?.texCoord ?? 0) === 0) {
-      let k = imageOf.get(src);
-      if (k === undefined) {
-        const got = imageBytes(g as GltfSkinParts & { bufferViews: GltfBufferView[] }, bin, src);
-        const size = got ? imageSize(got.bytes) : null;
-        if (size) {
-          k = images.length;
-          images.push({ w: size.w, h: size.h, png: size.png, src });
-        } else {
-          k = -1;
-          badImages++;
-        }
-        imageOf.set(src, k);
-      }
-      if (k >= 0) out.image = k;
+    const image = imageFor(pbr.baseColorTexture?.index, pbr.baseColorTexture?.texCoord);
+    if (image !== undefined) out.image = image;
+    const nrm = imageFor(m.normalTexture?.index, m.extras?.normalTexCoord ?? m.normalTexture?.texCoord);
+    if (nrm !== undefined) {
+      out.normal = nrm;
+      const k = num(m.normalTexture?.scale, 1);
+      if (k !== 1) out.normalScale = Math.max(0, Math.min(4, k));
     }
+    const mr = imageFor(pbr.metallicRoughnessTexture?.index, pbr.metallicRoughnessTexture?.texCoord);
+    if (mr !== undefined) out.mr = mr;
+    const ao = imageFor(m.occlusionTexture?.index, m.occlusionTexture?.texCoord);
+    if (ao !== undefined && num(m.occlusionTexture?.strength, 1) > 0) out.ao = ao;
+    // glTF's defaults are rough 1 and metal 1; a file without a metal factor or map is not taken for bare metal.
+    if (typeof pbr.roughnessFactor === 'number' || mr !== undefined) out.rough = unit(num(pbr.roughnessFactor, 1));
+    if (typeof pbr.metallicFactor === 'number' || mr !== undefined) out.metal = unit(num(pbr.metallicFactor, 1));
     return out;
   });
   return { materials, images, badImages };
+}
+
+/** Whether a material has anything for the surface maps' shading: a normal, metal/roughness or occlusion map, or factors off the plain look. */
+export function hasSurface(m: ModelMaterial): boolean {
+  return m.normal !== undefined || m.mr !== undefined || m.ao !== undefined || (m.rough !== undefined && m.rough < 0.999) || (m.metal !== undefined && m.metal > 0.001);
+}
+
+interface GltfVariantsJson {
+  extensions?: { KHR_materials_variants?: { variants?: { name?: unknown; extras?: Record<string, unknown> }[] } };
+  meshes?: { primitives?: { material?: number; extensions?: { KHR_materials_variants?: { mappings?: { material?: unknown; variants?: unknown }[] } } }[] }[];
+}
+
+/** At most this many looks a model (the contract's default + 3). */
+export const MAX_VARIANTS = 4;
+
+/**
+ * A model's looks (`KHR_materials_variants`), at most `MAX_VARIANTS`, the default first; marks the materials only a
+ * look draws (`spare`). Empty for a file without the extension or with one look only.
+ */
+export function modelVariants(g: GltfVariantsJson, materials: ModelMaterial[]): ModelVariant[] {
+  const list = g.extensions?.KHR_materials_variants?.variants;
+  if (!Array.isArray(list) || list.length < 2) return [];
+  const str = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : undefined);
+  const maps = list.map(() => new Map<number, number>());
+  const drawn = new Set<number>();
+  const mapped = new Set<number>();
+  const ok = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < materials.length;
+  for (const mesh of g.meshes ?? [])
+    for (const q of mesh.primitives ?? []) {
+      if (!ok(q.material)) continue;
+      drawn.add(q.material);
+      for (const m of q.extensions?.KHR_materials_variants?.mappings ?? []) {
+        if (!ok(m.material) || !Array.isArray(m.variants)) continue;
+        for (const vi of m.variants) {
+          if (typeof vi !== 'number' || !maps[vi] || maps[vi].has(q.material)) continue;
+          maps[vi].set(q.material, m.material);
+          mapped.add(m.material);
+        }
+      }
+    }
+  for (const k of mapped) if (!drawn.has(k)) materials[k].spare = true;
+  const out: ModelVariant[] = list.map((v, i) => {
+    const x = v?.extras ?? {};
+    const map: number[] = [];
+    for (const [from, to] of maps[i]) if (from !== to) map.push(from, to);
+    const team = str(x.team);
+    const faction = str(x.faction);
+    const nation = str(x.nation);
+    const env = str(x.env);
+    const label = str(x.label);
+    return { name: str(v?.name) ?? `look ${i + 1}`, ...(x.default === true ? { default: true } : {}), ...(label ? { label } : {}), ...(team ? { team } : {}), ...(faction ? { faction } : {}), ...(nation ? { nation } : {}), ...(env ? { env } : {}), map };
+  });
+  // The default first (the file's marked one, else the first), then the others in the file's order, at most four.
+  const d = Math.max(0, out.findIndex((v) => v.default));
+  const sorted = [out[d], ...out.filter((_, i) => i !== d)].slice(0, MAX_VARIANTS);
+  sorted[0] = { ...sorted[0], default: true, map: [] };
+  return sorted;
 }

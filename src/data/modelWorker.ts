@@ -52,6 +52,10 @@ export type ModelResponse =
       tileRects: Float32Array | null;
       /** Every texture the file carried, packed into one encoded image. */
       atlas: Blob | null;
+      /** Their normal, roughness and metal maps, cell for cell at half the size (`composeSurface`); null without. */
+      surface: Blob | null;
+      /** The level's climate as the file says it (`RawMesh.env`). */
+      env?: string;
       groundIndices: Uint32Array;
       structureIndices: Uint32Array;
       structureEdges: Uint32Array;
@@ -236,6 +240,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         uvTiles: packed.uvTiles,
         tileRects: packed.uvTiles ? (atlas?.tileRects ?? null) : null,
         atlas: atlas?.atlas ?? null,
+        surface: atlas?.surface ?? null,
+        ...(raw.env ? { env: raw.env } : {}),
         groundIndices,
         structureIndices,
         structureEdges,

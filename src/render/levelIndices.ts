@@ -41,6 +41,7 @@ export function onlyIndicesChanged(a: Level | null, b: Level | null): b is Model
     a.uvTiles === b.uvTiles &&
     a.tileRects === b.tileRects &&
     a.atlas === b.atlas &&
+    a.surface === b.surface &&
     a.waterIndices === b.waterIndices &&
     (a.indices !== b.indices || a.structureIndices !== b.structureIndices || a.structureEdges !== b.structureEdges)
   );

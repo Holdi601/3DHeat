@@ -12,9 +12,19 @@
  *
  * A vertex's place in the atlas is one float (`packSkinUv`): 12 bits an axis,
  * half a texel at the atlas's largest size, negative so 0 stays "no texture".
+ *
+ * Where a model has normal or metal/roughness maps (or roughness and metal
+ * factors), a second atlas at half the size holds them cell for cell, at the
+ * same places (`surfaceAtlas`): normal x and y, roughness, metal. Without them
+ * there is none and the figure draws as before.
+ *
+ * A model's looks (camouflages, `ModelVariant`) share the layout: a material a
+ * look draws differently has a cell of its own, and each look's atlas draws
+ * that look's image into it (`SkinRef.looks`, `lookSkin`). The meshes stay the
+ * same; an instance is drawn with the atlas of its look.
  */
 
-import type { ModelImage, ModelMaterial } from './modelSkin';
+import type { ModelImage, ModelMaterial, ModelVariant } from './modelSkin';
 
 /** The longest side of a figure's atlas, px. */
 export const SKIN_MAX_SIDE = 2048;
@@ -26,8 +36,8 @@ export const SKIN_GUTTER = 8;
 export const SKIN_LEVELS = 5;
 
 export interface SkinCell {
-  /** The image's index in the model's file (glTF `images`), and whether it is a PNG. */
-  src: number;
+  /** The image's index in the model's file (glTF `images`), and whether it is a PNG. Absent: the material's colour alone (a look's colour cell). */
+  src?: number;
   png: boolean;
   x: number;
   y: number;
@@ -35,6 +45,25 @@ export interface SkinCell {
   h: number;
   /** The material's colour (sRGB) and alpha, multiplied into the image's texels. */
   tint: [number, number, number, number];
+  /** Its normal map, metal/roughness map and occlusion map (images in the model's file), the normal map's strength. */
+  nrm?: number;
+  nscale?: number;
+  mr?: number;
+  ao?: number;
+  /** Its roughness and metal (factors, times the maps'); absent: 1 and 0. */
+  rough?: number;
+  metal?: number;
+}
+
+/** One of a model's looks beyond its default (`ModelVariant`): when it is picked, and its cells (the default's places). */
+export interface SkinLook {
+  name: string;
+  team?: string;
+  faction?: string;
+  nation?: string;
+  env?: string;
+  cells: SkinCell[];
+  surface?: boolean;
 }
 
 /** A figure's skin as a mesh carries it: where its model is (to read the images from) and its atlas's layout. */
@@ -53,6 +82,12 @@ export interface SkinRef {
    */
   blob?: Blob;
   images?: { at: number; bytes: number; mime: string }[];
+  /** Whether it has a surface atlas (`surfaceAtlas`): half `w` x `h`, the same cells at half their size. */
+  surface?: boolean;
+  /** The model's other looks (the default is this ref); `lookSkin` makes a look's own ref. */
+  looks?: SkinLook[];
+  /** What picks the default look (its team, faction, nation, climate: `figures/looks.ts`). */
+  lookDefault?: Pick<SkinLook, 'team' | 'faction' | 'nation' | 'env'>;
 }
 
 export interface SkinLayout {
@@ -61,6 +96,10 @@ export interface SkinLayout {
   cells: SkinCell[];
   /** Per material, its cell (-1: drawn in its colour alone). */
   cellOf: number[];
+  surface: boolean;
+  /** The model's looks beyond its default, in its `variants` order from the second. */
+  looks: SkinLook[];
+  lookDefault?: Pick<SkinLook, 'team' | 'faction' | 'nation' | 'env'>;
 }
 
 const pow2 = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
@@ -94,21 +133,76 @@ function shelve(cells: SkinCell[], side: number): { w: number; h: number } | nul
   return h <= side ? { w, h } : null;
 }
 
-/** The atlas layout of a model's materials' images; null when no material draws an image. */
-export function skinLayout(images: ModelImage[] | undefined, materials: ModelMaterial[] | undefined): SkinLayout | null {
+/** A material's part of a cell: its image, colour and maps. */
+function cellLook(m: ModelMaterial, images: ModelImage[]): Omit<SkinCell, 'x' | 'y' | 'w' | 'h'> {
+  const im = m.image !== undefined ? images[m.image] : undefined;
+  const src = (k: number | undefined) => (k !== undefined ? images[k]?.src : undefined);
+  const out: Omit<SkinCell, 'x' | 'y' | 'w' | 'h'> = { png: im?.png ?? false, tint: [m.color[0], m.color[1], m.color[2], m.color[3]] };
+  if (im) out.src = im.src;
+  if (src(m.normal) !== undefined) {
+    out.nrm = src(m.normal);
+    if (m.normalScale !== undefined) out.nscale = m.normalScale;
+  }
+  if (src(m.mr) !== undefined) out.mr = src(m.mr);
+  if (src(m.ao) !== undefined) out.ao = src(m.ao);
+  if (m.rough !== undefined) out.rough = m.rough;
+  if (m.metal !== undefined) out.metal = m.metal;
+  return out;
+}
+
+/** Whether a cell has anything for the surface atlas. */
+export function cellHasSurface(c: SkinCell): boolean {
+  return c.nrm !== undefined || c.mr !== undefined || c.ao !== undefined || (c.rough !== undefined && c.rough < 0.999) || (c.metal !== undefined && c.metal > 0.001);
+}
+
+/**
+ * The atlas layout of a model's materials' images; null when no material draws an image. With `variants` (the
+ * model's looks, default first), a material a look draws otherwise gets a cell of its own, as big as the largest
+ * image it is drawn with, and each further look its cells (`looks`); materials only a look draws get none.
+ */
+export function skinLayout(images: ModelImage[] | undefined, materials: ModelMaterial[] | undefined, variants?: ModelVariant[]): SkinLayout | null {
   if (!images?.length || !materials?.length) return null;
+  const others = (variants ?? []).slice(1);
+  /** Per default material, what each further look draws it with (-1: itself). */
+  const swap = new Map<number, number[]>();
+  others.forEach((v, vi) => {
+    for (let k = 0; k + 1 < v.map.length; k += 2) {
+      const from = v.map[k];
+      const to = v.map[k + 1];
+      if (!materials[from] || !materials[to]) continue;
+      let row = swap.get(from);
+      if (!row) swap.set(from, (row = others.map(() => -1)));
+      row[vi] = to;
+    }
+  });
+  const sizeOf = (m: ModelMaterial) => (m.image !== undefined ? images[m.image] : undefined);
   const cells: SkinCell[] = [];
   const keyed = new Map<string, number>();
-  const cellOf = materials.map((m) => {
-    const im = m.image !== undefined ? images[m.image] : undefined;
+  const cellOf = materials.map((m, i) => {
+    if (m.spare) return -1;
+    const row = swap.get(i);
+    const im = sizeOf(m);
+    // A material a look changes: its own cell, sized for the largest image it is drawn with.
+    if (row && (im || row.some((t) => t >= 0 && sizeOf(materials[t])))) {
+      let w = im?.w ?? 0;
+      let h = im?.h ?? 0;
+      for (const t of row) {
+        const ti = t >= 0 ? sizeOf(materials[t]) : undefined;
+        if (ti && ti.w * ti.h > w * h) {
+          w = ti.w;
+          h = ti.h;
+        }
+      }
+      return cells.push({ ...cellLook(m, images), x: 0, y: 0, w, h }) - 1;
+    }
     if (!im) return -1;
-    const tint: SkinCell['tint'] = [m.color[0], m.color[1], m.color[2], m.color[3]];
-    const key = `${m.image}|${tint.map((c) => c.toFixed(3)).join(',')}`;
+    const look = cellLook(m, images);
+    const key = `${m.image}|${look.tint.map((c) => c.toFixed(3)).join(',')}|${look.nrm}|${look.nscale}|${look.mr}|${look.ao}|${look.rough}|${look.metal}`;
     let c = keyed.get(key);
     if (c === undefined) {
       c = cells.length;
       keyed.set(key, c);
-      cells.push({ src: im.src, png: im.png, x: 0, y: 0, w: im.w, h: im.h, tint });
+      cells.push({ ...look, x: 0, y: 0, w: im.w, h: im.h });
     }
     return c;
   });
@@ -125,9 +219,37 @@ export function skinLayout(images: ModelImage[] | undefined, materials: ModelMat
       c.h = Math.min(SKIN_CELL_MAX, round4(full[i][1] * s));
     });
     const used = shelve(cells, SKIN_MAX_SIDE);
-    if (used) return { w: pow2(used.w), h: pow2(used.h), cells, cellOf };
+    if (!used) continue;
+    const looks = others.map((v, vi): SkinLook => {
+      const own = cells.map((c) => ({ ...c }));
+      for (const [from, row] of swap) {
+        const c = cellOf[from];
+        if (c < 0 || row[vi] < 0) continue;
+        const at = own[c];
+        own[c] = { ...cellLook(materials[row[vi]], images), x: at.x, y: at.y, w: at.w, h: at.h };
+      }
+      return { name: v.name, ...(v.team ? { team: v.team } : {}), ...(v.faction ? { faction: v.faction } : {}), ...(v.nation ? { nation: v.nation } : {}), ...(v.env ? { env: v.env } : {}), cells: own, ...(own.some(cellHasSurface) ? { surface: true } : {}) };
+    });
+    const d = variants?.[0];
+    const lookDefault = d && (d.team || d.faction || d.nation || d.env) ? { ...(d.team ? { team: d.team } : {}), ...(d.faction ? { faction: d.faction } : {}), ...(d.nation ? { nation: d.nation } : {}), ...(d.env ? { env: d.env } : {}) } : undefined;
+    return { w: pow2(used.w), h: pow2(used.h), cells, cellOf, surface: cells.some(cellHasSurface), looks, ...(looks.length && lookDefault ? { lookDefault } : {}) };
   }
   return null;
+}
+
+const lookRefs = new WeakMap<SkinRef, SkinRef[]>();
+
+/**
+ * A model's look `i` (1 and up: `SkinRef.looks[i - 1]`) as a ref of its own: the same places, its own images. 0: the
+ * default pinned (the same atlas, never swapped for the look the level picks, `render/figureSkins.ts`).
+ */
+export function lookSkin(ref: SkinRef, i: number): SkinRef {
+  if (!ref.looks?.length) return ref;
+  const look = i > 0 ? ref.looks[i - 1] : undefined;
+  let made = lookRefs.get(ref);
+  if (!made) lookRefs.set(ref, (made = []));
+  if (!look) return (made[0] ??= { key: ref.key, at: ref.at, tag: ref.tag, w: ref.w, h: ref.h, cells: ref.cells, ...(ref.surface ? { surface: true } : {}) });
+  return (made[i] ??= { key: `${ref.key}#${i}`, at: ref.at, tag: ref.tag, w: ref.w, h: ref.h, cells: look.cells, ...(look.surface ? { surface: true } : {}) });
 }
 
 /** The steps a packed coordinate has an axis (12 bits). */
@@ -159,3 +281,9 @@ export function skinBytes(w: number, h: number): number {
   for (let l = 0; l < SKIN_LEVELS; l++) n += Math.max(1, w >> l) * Math.max(1, h >> l) * 4;
   return n;
 }
+
+/** The surface atlas's size (half the atlas's) and its cells' gutter, px. */
+export function surfaceSize(w: number, h: number): { w: number; h: number } {
+  return { w: Math.max(1, w >> 1), h: Math.max(1, h >> 1) };
+}
+export const SURFACE_GUTTER = SKIN_GUTTER / 2;

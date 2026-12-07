@@ -51,9 +51,10 @@ pub struct Packet {
     pub volumes: Option<Vec<f32>>,
     /// The difference split's column and the value weight's (core names, empty for none).
     pub values: Option<(String, String)>,
-    /// The figures this frame: per batch its mesh id and instance count, the instances end to end
-    /// (`INSTANCE_STRIDE` floats each, relative to `F_ORIGIN`).
-    pub figures: Vec<(u32, u32)>,
+    /// The figures this frame: per batch its mesh id, instance count and the atlas it draws with
+    /// in place of the mesh's (0: the mesh's own), the instances end to end (`INSTANCE_STRIDE`
+    /// floats each, relative to `F_ORIGIN`).
+    pub figures: Vec<(u32, u32, u32)>,
     pub instances: Vec<f32>,
     /// The box replay's cubes, eight floats each.
     pub cubes: Vec<f32>,
@@ -501,10 +502,12 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
             SECTION_FIGURES => {
                 let n = s.take()?;
                 for _ in 0..n {
-                    let mesh = s.take()?;
+                    // The top bit: an atlas id follows (`LOOK_SKIN` in framePacket.ts).
+                    let word = s.take()?;
+                    let (mesh, skin) = if word & 0x8000_0000 != 0 { (word & 0x7fff_ffff, s.take()?) } else { (word, 0) };
                     let count = s.take()?;
                     let words = s.slice(count as usize * INSTANCE_STRIDE as usize)?;
-                    p.figures.push((mesh, count));
+                    p.figures.push((mesh, count, skin));
                     p.instances.extend(words.iter().map(|w| f32::from_bits(*w)));
                 }
             }

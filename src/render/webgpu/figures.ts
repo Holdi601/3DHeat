@@ -10,16 +10,21 @@ import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { figureWgsl, seeThrough } from '../figureShaders';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
-import { FigureSkins } from '../figureSkins';
+import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
+import type { SkinRef } from '../../figures/skinLayout';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 4 * 1024 * 1024;
 
-/** A figure atlas on the GPU, with the bind group the skinned pipelines read it through. */
+/** A figure atlas on the GPU, with the bind group the skinned pipelines read it through; its surface atlas, where it has one. */
 interface SkinGpu {
   tex: GPUTexture;
   w: number;
   group: GPUBindGroup;
+  surface?: GPUTexture;
+  sw?: number;
+  /** The atlas and the surface atlas, for the surface pipelines. */
+  surfaceGroup?: GPUBindGroup;
 }
 
 /** Figure mesh bytes written in one frame at most; see `meshFor`. */
@@ -65,6 +70,9 @@ export class GpuFigures {
   /** The same two for a mesh drawn with its atlas (`figureWgsl(true)`), the atlas in group 1. */
   private readonly skinPipeline: GPURenderPipeline;
   private readonly seeSkinPipeline: GPURenderPipeline;
+  /** The same with surface maps (`figureWgsl(true, true)`), made in the background; till then the two above draw. */
+  private surfacePipeline: GPURenderPipeline | null = null;
+  private seeSurfacePipeline: GPURenderPipeline | null = null;
   /** Pack models' atlases (`figureSkins.ts`). */
   readonly skins: FigureSkins<SkinGpu>;
   private readonly seeDraws: SeeDraw[] = [];
@@ -97,11 +105,21 @@ export class GpuFigures {
       ],
     });
     const skinLayout = device.createPipelineLayout({ bindGroupLayouts: [scene, skinGroup] });
-    const pipeline = (alphaPass: number, depthWriteEnabled: boolean, skin = false): GPURenderPipeline => device.createRenderPipeline({
-      label: `figures${alphaPass === 2 ? ' see-through' : ''}${skin ? ' with atlas' : ''}`,
-      layout: skin ? skinLayout : layout,
+    const surfaceGroup = device.createBindGroupLayout({
+      label: 'figure atlas with surface',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      ],
+    });
+    const surfaceLayout = device.createPipelineLayout({ bindGroupLayouts: [scene, surfaceGroup] });
+    let surfaceModule: GPUShaderModule | null = null;
+    const describe = (alphaPass: number, depthWriteEnabled: boolean, skin = false, surface = false): GPURenderPipelineDescriptor => ({
+      label: `figures${alphaPass === 2 ? ' see-through' : ''}${skin ? ' with atlas' : ''}${surface ? ' and surface' : ''}`,
+      layout: surface ? surfaceLayout : skin ? skinLayout : layout,
       vertex: {
-        module: skin ? skinModule : module,
+        module: surface ? (surfaceModule ??= device.createShaderModule({ label: 'figures with surface maps', code: figureWgsl(true, true) })) : skin ? skinModule : module,
         entryPoint: 'vsFigure',
         buffers: [
           {
@@ -129,10 +147,18 @@ export class GpuFigures {
           },
         ],
       },
-      fragment: { module: skin ? skinModule : module, entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
+      fragment: { module: surface ? surfaceModule! : skin ? skinModule : module, entryPoint: 'fsFigure', constants: { alphaPass }, targets: [{ format: colorFormat, blend }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depthFormat, depthWriteEnabled, depthCompare: GPU_DEPTH_TEST },
     });
+    const pipeline = (alphaPass: number, depthWriteEnabled: boolean, skin = false): GPURenderPipeline => device.createRenderPipeline(describe(alphaPass, depthWriteEnabled, skin));
+    // Off the frame: a pipeline made the first time a figure with surface maps is drawn held the GPU process.
+    void Promise.all([device.createRenderPipelineAsync(describe(1, true, true, true)), device.createRenderPipelineAsync(describe(2, false, true, true))])
+      .then(([solid, see]) => {
+        this.surfacePipeline = solid;
+        this.seeSurfacePipeline = see;
+      })
+      .catch((e: unknown) => console.warn('figures: surface pipelines', e));
     this.pipeline = pipeline(1, true);
     this.seePipeline = pipeline(2, false);
     this.skinPipeline = pipeline(1, true, true);
@@ -141,16 +167,28 @@ export class GpuFigures {
     const sampler = device.createSampler({ label: 'figure atlas', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 });
     this.skins = new FigureSkins<SkinGpu>(
       {
-        create: (w, h, levels) => {
+        create: (w, h, levels, surf) => {
           const tex = device.createTexture({ label: 'figure atlas', size: [w, h], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-          const group = device.createBindGroup({ label: 'figure atlas', layout: skinGroup, entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: sampler }] });
-          return { tex, w, group };
+          const view = tex.createView();
+          const group = device.createBindGroup({ label: 'figure atlas', layout: skinGroup, entries: [{ binding: 0, resource: view }, { binding: 1, resource: sampler }] });
+          if (!surf) return { tex, w, group };
+          const surface = device.createTexture({ label: 'figure surface atlas', size: [surf.w, surf.h], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+          const surfaceGroupOf = device.createBindGroup({
+            label: 'figure atlas with surface',
+            layout: surfaceGroup,
+            entries: [{ binding: 0, resource: view }, { binding: 1, resource: sampler }, { binding: 2, resource: surface.createView() }],
+          });
+          return { tex, w, group, surface, sw: surf.w, surfaceGroup: surfaceGroupOf };
         },
-        write: (t, level, y, rows, data) => {
-          const lw = Math.max(1, t.w >> level);
-          device.queue.writeTexture({ texture: t.tex, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: lw * 4, rowsPerImage: rows }, { width: lw, height: rows });
+        write: (t, level, y, rows, data, layer) => {
+          const target = layer === 1 && t.surface ? t.surface : t.tex;
+          const lw = Math.max(1, (layer === 1 ? t.sw! : t.w) >> level);
+          device.queue.writeTexture({ texture: target, mipLevel: level, origin: { x: 0, y } }, data, { bytesPerRow: lw * 4, rowsPerImage: rows }, { width: lw, height: rows });
         },
-        destroy: (t) => t.tex.destroy(),
+        destroy: (t) => {
+          t.tex.destroy();
+          t.surface?.destroy();
+        },
       },
       SKIN_BYTES_PER_FRAME,
     );
@@ -255,20 +293,25 @@ export class GpuFigures {
     }
   }
 
-  /** A mesh's atlas once it is whole on the GPU (asked for otherwise); null: drawn in its vertex colours. */
-  private skinOf(mesh: FigureMesh): SkinGpu | null {
-    return mesh.skin ? this.skins.get(mesh.skin) : null;
+  /** A mesh's atlas (or a batch's look's, `skin`) once it is whole on the GPU (asked for otherwise); null: drawn in its vertex colours. */
+  private skinOf(mesh: FigureMesh, skin?: SkinRef): SkinGpu | null {
+    const ref = skin ?? mesh.skin;
+    return ref ? this.skins.get(ref) : null;
   }
 
-  /** Sets the pipeline a mesh is drawn with, with its atlas or without (`cur`: the one set last); returns the atlas. */
+  /**
+   * Sets the pipeline a mesh is drawn with, with its atlas (and its surface atlas, where it has one and surface maps
+   * are drawn) or without (`cur`: the one set last); returns the atlas.
+   */
   private bind(pass: GPURenderPassEncoder, skin: SkinGpu | null, see: boolean, cur: { p: GPURenderPipeline | null }, group: GPUBindGroup): SkinGpu | null {
-    const p = skin ? (see ? this.seeSkinPipeline : this.skinPipeline) : see ? this.seePipeline : this.pipeline;
+    const surface = skin?.surfaceGroup && this.surfacePipeline && surfaceMapsDrawn() ? skin.surfaceGroup : null;
+    const p = surface ? (see ? this.seeSurfacePipeline! : this.surfacePipeline!) : skin ? (see ? this.seeSkinPipeline : this.skinPipeline) : see ? this.seePipeline : this.pipeline;
     if (cur.p !== p) {
       pass.setPipeline(p);
       pass.setBindGroup(0, group);
       cur.p = p;
     }
-    if (skin) pass.setBindGroup(1, skin.group);
+    if (skin) pass.setBindGroup(1, surface ?? skin.group);
     return skin;
   }
 
@@ -330,7 +373,7 @@ export class GpuFigures {
         continue;
       }
       m.used = this.frame;
-      const skin = this.bind(pass, this.skinOf(b.mesh), false, cur, bindGroup);
+      const skin = this.bind(pass, this.skinOf(b.mesh, b.skin), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, this.instances, first * INSTANCE_STRIDE * 4);
       pass.draw(m.count, b.count);

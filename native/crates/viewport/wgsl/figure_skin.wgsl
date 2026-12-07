@@ -147,7 +147,8 @@ fn vsFigure(
   let up = upAxis.xyz;
   let r = cross(f, up);
   let p = articulate(position, upAxis.w, team.w, true, art0, art1, art2) * origin.w;
-  let world = origin.xyz + f * p.x + up * p.y + r * p.z;
+  let local = f * p.x + up * p.y + r * p.z;
+  let world = origin.xyz + local;
   let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   let tw = tint - 8.0 * floor(tint / 8.0);

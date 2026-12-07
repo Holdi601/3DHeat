@@ -20,6 +20,10 @@ export interface LoadedModel {
   tileRects?: Float32Array | null;
   /** The level's textures, packed into one encoded image. */
   atlas: Blob | null;
+  /** See `ModelLevel.surface`. */
+  surface?: Blob | null;
+  /** See `ModelLevel.env`. */
+  env?: string;
   /** Ground triangles. */
   indices: Uint32Array;
   /** Structure triangles, and their deduplicated edges for the wireframe. */
@@ -110,6 +114,8 @@ class ModelLoader {
             uvTiles: msg.uvTiles,
             tileRects: msg.tileRects,
             atlas: msg.atlas,
+            surface: msg.surface,
+            ...(msg.env ? { env: msg.env } : {}),
             indices: msg.groundIndices,
             structureIndices: msg.structureIndices,
             structureEdges: msg.structureEdges,

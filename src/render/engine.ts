@@ -33,6 +33,8 @@ import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './l
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
 import { InstanceBatches, type FigureBatch } from '../figures/instances';
+import { surfaceMapsFrame } from './figureSkins';
+import { levelEnv, setSceneEnv } from '../figures/looks';
 import { VertexBuffer } from '../race/geometry';
 import { useReplayStore } from '../state/replayStore';
 import { useMatchStore } from '../state/matchStore';
@@ -3544,6 +3546,8 @@ export class Engine {
     const awayGpuMs = renderer.gpuFrameMs ?? null;
     const frameCostMs = Math.max(dtRaw * 1000, awayGpuMs !== null ? awayGpuMs / AWAY_GPU_SHARE : 0);
     if (dtRaw > 0 && dtRaw < 1) this.frameMsAvg += (frameCostMs - this.frameMsAvg) * 0.1;
+    // Surface maps (normal, metal/roughness) stop being drawn while frames run late (`figureSkins.ts`).
+    surfaceMapsFrame(this.frameMsAvg, now);
     const s = snapshot();
 
     /**
@@ -3701,6 +3705,8 @@ export class Engine {
       }
       this.level = s.level;
       this.inspector.setLevel(s.level);
+      // Its climate picks the models' looks (a winter map: winter camouflage, `figures/looks.ts`).
+      setSceneEnv(s.level?.kind === 'model' ? levelEnv(s.level.name, s.level.env) : undefined);
       // The objectives were laid on the old level: it goes with them, not at their next draw.
       this.objectiveDraw.dropGround();
       this.geometrySig = '';

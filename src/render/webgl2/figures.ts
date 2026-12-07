@@ -14,16 +14,20 @@ const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough } from '../figureShaders';
 import { compileProgram, programStillCompiling, UniformCache } from './glutil';
-import { FigureSkins } from '../figureSkins';
+import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 2 * 1024 * 1024;
 /** The texture unit the figures' atlases are bound to: one nothing else uses (the renderer's go up to 19), so no other draw's binding is touched. */
 const SKIN_UNIT = 20;
+/** The unit of their surface atlases (normal and metal/roughness maps), beside it. */
+const SURFACE_UNIT = 21;
 
 interface SkinGl {
   tex: WebGLTexture;
   w: number;
+  surface?: WebGLTexture;
+  sw?: number;
 }
 
 interface MeshGl {
@@ -42,6 +46,9 @@ export class GlFigures {
   /** The program for a mesh drawn with its atlas (`figureGlslVs(true)`), made the first time one is. */
   private skinProg: WebGLProgram | null = null;
   private su: UniformCache | null = null;
+  /** The program with surface maps (`figureGlslVs(true, true)`), made the first time one is drawn, as `skinProg`. */
+  private surfaceProg: WebGLProgram | null = null;
+  private fu: UniformCache | null = null;
   /** Pack models' atlases (`figureSkins.ts`); only the renderer's own figures (the `uploader`) have them. */
   private readonly skins: FigureSkins<SkinGl> | null;
   private readonly meshes = new Map<number, MeshGl>();
@@ -68,27 +75,33 @@ export class GlFigures {
     this.skins = uploader
       ? new FigureSkins<SkinGl>(
           {
-            create: (w, h, levels) => {
-              const tex = gl.createTexture()!;
-              this.withSkinUnit(tex, () => {
-                gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
-              });
-              return { tex, w };
+            create: (w, h, levels, surf) => {
+              const make = (tw: number, th: number) => {
+                const tex = gl.createTexture()!;
+                this.withSkinUnit(tex, () => {
+                  gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, tw, th);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
+                });
+                return tex;
+              };
+              return { tex: make(w, h), w, ...(surf ? { surface: make(surf.w, surf.h), sw: surf.w } : {}) };
             },
-            write: (t, level, y, rows, data) =>
-              this.withSkinUnit(t.tex, () => {
+            write: (t, level, y, rows, data, layer) =>
+              this.withSkinUnit(layer === 1 && t.surface ? t.surface : t.tex, () => {
                 gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
                 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
                 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
                 gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
-                gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, Math.max(1, t.w >> level), rows, gl.RGBA, gl.UNSIGNED_BYTE, data);
+                gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, Math.max(1, (layer === 1 ? t.sw! : t.w) >> level), rows, gl.RGBA, gl.UNSIGNED_BYTE, data);
               }),
-            destroy: (t) => gl.deleteTexture(t.tex),
+            destroy: (t) => {
+              gl.deleteTexture(t.tex);
+              if (t.surface) gl.deleteTexture(t.surface);
+            },
           },
           SKIN_BYTES_PER_FRAME,
         )
@@ -112,6 +125,7 @@ export class GlFigures {
   static warm(gl: WebGL2RenderingContext): void {
     new GlFigures(gl);
     compileProgram(gl, figureGlslVs(true), figureGlslFs(true), 'figures with atlas');
+    compileProgram(gl, figureGlslVs(true, true), figureGlslFs(true, true), 'figures with surface maps');
   }
 
   /**
@@ -125,6 +139,16 @@ export class GlFigures {
       this.su = new UniformCache(this.gl, this.skinProg);
     }
     return { prog: this.skinProg, u: this.su! };
+  }
+
+  /** The surface-maps program, as `skinProgram`; null while it compiles (figures draw with the atlas alone till then). */
+  private surfaceProgram(): { prog: WebGLProgram; u: UniformCache } | null {
+    if (!this.surfaceProg) {
+      if (programStillCompiling(this.gl, figureGlslVs(true, true), figureGlslFs(true, true), 'figures with surface maps')) return null;
+      this.surfaceProg = compileProgram(this.gl, figureGlslVs(true, true), figureGlslFs(true, true), 'figures with surface maps');
+      this.fu = new UniformCache(this.gl, this.surfaceProg);
+    }
+    return { prog: this.surfaceProg, u: this.fu! };
   }
 
   /** Mesh bytes written this frame (`pump` starts the count); see `meshFor`. */
@@ -276,8 +300,11 @@ export class GlFigures {
     const asked = this.skinsOf(batches);
     const sp = asked ? this.skinProgram() : null;
     const skins = sp ? asked : null;
+    // Surface maps where an atlas has them and they are drawn (`surfaceMapsDrawn`).
+    const fp = skins && surfaceMapsDrawn() && skins.some((k) => k?.surface) ? this.surfaceProgram() : null;
     const progs: [WebGLProgram, UniformCache][] = [[this.prog, this.u]];
     if (sp) progs.push([sp.prog, sp.u]);
+    if (fp) progs.push([fp.prog, fp.u]);
     for (const [prog, u] of progs) {
       gl.useProgram(prog);
       gl.uniformMatrix4fv(u.loc('uViewProj'), false, viewProj);
@@ -286,7 +313,8 @@ export class GlFigures {
       u.f1('uFadeEnd', 1e9 + 1);
       u.f1('uAlphaPass', pass);
       u.f1('uSpinTime', (performance.now() / 1000) % 3600);
-      if (prog === this.skinProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
+      if (prog === this.skinProg || prog === this.surfaceProg) gl.uniform1i(u.loc('uSkin'), SKIN_UNIT);
+      if (prog === this.surfaceProg) gl.uniform1i(u.loc('uSurface'), SURFACE_UNIT);
     }
     let current: WebGLProgram = progs[progs.length - 1][0];
     gl.enable(gl.BLEND);
@@ -304,7 +332,8 @@ export class GlFigures {
       }
       m.used = this.frame;
       const skin = skins?.[i] ?? null;
-      const want = skin ? this.skinProg! : this.prog;
+      const surface = fp && skin?.surface ? skin.surface : null;
+      const want = surface ? fp!.prog : skin ? this.skinProg! : this.prog;
       if (current !== want) {
         gl.useProgram(want);
         current = want;
@@ -312,6 +341,10 @@ export class GlFigures {
       if (skin) {
         gl.activeTexture(gl.TEXTURE0 + SKIN_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, skin.tex);
+        if (surface) {
+          gl.activeTexture(gl.TEXTURE0 + SURFACE_UNIT);
+          gl.bindTexture(gl.TEXTURE_2D, surface);
+        }
         gl.activeTexture(gl.TEXTURE0);
       }
       gl.bindVertexArray(m.vao);
@@ -341,7 +374,8 @@ export class GlFigures {
     if (!this.skins) return null;
     let out: (SkinGl | null)[] | null = null;
     for (let i = 0; i < batches.length; i++) {
-      const sk = batches[i].count && batches[i].mesh.skin ? this.skins.get(batches[i].mesh.skin) : null;
+      const ref = batches[i].skin ?? batches[i].mesh.skin;
+      const sk = batches[i].count && ref ? this.skins.get(ref) : null;
       if (!sk) continue;
       out ??= new Array<SkinGl | null>(batches.length).fill(null);
       out[i] = sk;
@@ -353,6 +387,7 @@ export class GlFigures {
     const gl = this.gl;
     this.skins?.dispose();
     if (this.skinProg) gl.deleteProgram(this.skinProg);
+    if (this.surfaceProg) gl.deleteProgram(this.surfaceProg);
     for (const m of this.meshes.values()) {
       gl.deleteBuffer(m.buf);
       gl.deleteVertexArray(m.vao);

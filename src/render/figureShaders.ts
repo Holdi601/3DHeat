@@ -18,6 +18,13 @@ import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
+import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
+
+/**
+ * Surface maps (the `surface` shader variants) are drawn in full where one pixel spans at most the first number of
+ * the surface atlas's texels, fading out by the second: a far or small figure keeps the plain look and skips the read.
+ */
+export const SURFACE_FOOT: readonly [number, number] = [4, 8];
 
 /**
  * A part, or a triangle of the scene, at least this opaque is drawn solid: in
@@ -53,6 +60,32 @@ vec3 shadeFigure(vec3 base, vec3 n, float gloss) {
   vec3 light = ${f(AMBIENT)} + ground + (${v3('vec3', SKY_COLOR)} - ground) * h + ${v3('vec3', SUN_COLOR)} * sun;
   vec3 c = base * light + sheen * ${v3('vec3', SHEEN_COLOR)};
   return min(c, vec3(${f(KNEE)})) + ${f(1 - KNEE)} * (1.0 - exp(-max(c - ${f(KNEE)}, vec3(0.0)) / ${f(1 - KNEE)}));
+}`;
+}
+
+/**
+ * The figures' light with surface maps (GLSL ES 3.0): `surfaceLight` (`surfaceLight.ts`) under the figures' sun and
+ * hemisphere, glass's sheen on top, through the same knee as `shadeFigure`.
+ */
+function glslShadeSurface(): string {
+  return `${surfaceLightGlsl()}
+vec3 shadeSurface(vec3 base, vec3 n, vec3 v, vec4 surf, float gloss) {
+  float up = max(0.0, n.y);
+  vec3 ground = ${v3('vec3', GROUND_COLOR)};
+  vec3 c = surfaceLight(base, n, v, ${v3('vec3', SUN_DIR)}, surf.z, surf.w, 1.0, ${v3('vec3', SUN_COLOR)}, ${v3('vec3', SKY_COLOR)}, ground, ${f(AMBIENT)});
+  c += gloss * (${f(SHEEN_BASE)} + ${f(SHEEN_UP)} * up * up) * ${v3('vec3', SHEEN_COLOR)};
+  return min(c, vec3(${f(KNEE)})) + ${f(1 - KNEE)} * (1.0 - exp(-max(c - ${f(KNEE)}, vec3(0.0)) / ${f(1 - KNEE)}));
+}`;
+}
+
+function wgslShadeSurface(): string {
+  return `${surfaceLightWgsl()}
+fn shadeSurface(base : vec3<f32>, n : vec3<f32>, v : vec3<f32>, surf : vec4<f32>, gloss : f32) -> vec3<f32> {
+  let up = max(0.0, n.y);
+  let ground = ${v3('vec3<f32>', GROUND_COLOR)};
+  var c = surfaceLight(base, n, v, ${v3('vec3<f32>', SUN_DIR)}, surf.z, surf.w, 1.0, ${v3('vec3<f32>', SUN_COLOR)}, ${v3('vec3<f32>', SKY_COLOR)}, ground, ${f(AMBIENT)});
+  c = c + gloss * (${f(SHEEN_BASE)} + ${f(SHEEN_UP)} * up * up) * ${v3('vec3<f32>', SHEEN_COLOR)};
+  return min(c, vec3<f32>(${f(KNEE)})) + ${f(1 - KNEE)} * (1.0 - exp(-max(c - vec3<f32>(${f(KNEE)}), vec3<f32>(0.0)) / ${f(1 - KNEE)}));
 }`;
 }
 
@@ -173,7 +206,8 @@ fn lookColour(own : vec3<f32>, team : vec3<f32>, tw : f32) -> vec3<f32> {
  * draws a mesh with its atlas (`figures/skinLayout.ts`): the texel where a vertex has a place in it, cut-outs, and the
  * light per pixel (the colour is only known here).
  */
-export function figureGlslFs(skin = false): string {
+export function figureGlslFs(skin = false, surface = false): string {
+  const surf = skin && surface;
   return `#version 300 es
 precision highp float;
 in vec4 vColor;
@@ -190,6 +224,13 @@ flat in vec3 vSkin;
 flat in vec3 vTeam;
 uniform sampler2D uSkin;`
     : ''
+}${
+  surf
+    ? `
+// The figure's position from its origin, turned into the world (the tangent frame's derivatives); the surface atlas.
+in vec3 vLocal;
+uniform sampler2D uSurface;`
+    : ''
 }
 uniform vec3  uCameraPos;
 uniform float uFadeStart;
@@ -197,12 +238,20 @@ uniform float uFadeEnd;
 // 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW).
 uniform float uAlphaPass;
 layout(location = 0) out vec4 outColor;
-${glslEdgeShade()}${skin ? `${glslShade()}${glslLook()}` : ''}
+${glslEdgeShade()}${skin ? `${glslShade()}${glslLook()}` : ''}${surf ? glslShadeSurface() : ''}
 void main() {
 ${
   skin
     ? `  vec4 tex = texture(uSkin, vUv);
-  float k = edgeShade(vEdge);
+  float k = edgeShade(vEdge);${
+      surf
+        ? `
+  vec2 duv1 = dFdx(vUv);
+  vec2 duv2 = dFdy(vUv);
+  vec3 dp1 = dFdx(vLocal);
+  vec3 dp2 = dFdy(vLocal);`
+        : ''
+    }
   if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
   bool inAtlas = vSkin.x > 0.5;
   if (inAtlas && tex.a < vSkin.y) discard;
@@ -210,7 +259,21 @@ ${
   vec3 base = lookColour(own, vTeam, vSkin.z);
   if (vTeam.r < 0.0) base = -vTeam * (${f(WRECK_BASE)} + ${f(WRECK_GAIN)} * dot(own, vec3(0.299, 0.587, 0.114)));
   float nl = length(vNormal);
-  vec3 lit = shadeFigure(base, nl > 1e-6 ? vNormal / nl : vec3(0.0), vGloss);
+  vec3 lit = shadeFigure(base, nl > 1e-6 ? vNormal / nl : vec3(0.0), vGloss);${
+      surf
+        ? `
+  // Surface maps where the figure is near enough to show them (SURFACE_FOOT), faded in: no read past that.
+  vec2 ts = vec2(textureSize(uSurface, 0));
+  float foot = max(length(duv1 * ts), length(duv2 * ts));
+  float w = inAtlas && nl > 1e-6 ? 1.0 - smoothstep(${f(SURFACE_FOOT[0])}, ${f(SURFACE_FOOT[1])}, foot) : 0.0;
+  if (w > 0.0) {
+    vec4 sm = textureGrad(uSurface, vUv, duv1, duv2);
+    vec3 n0 = vNormal / nl;
+    vec3 nn = surfaceNormal(n0, dp1, dp2, duv1, duv2, sm.xy, 1.0);
+    lit = mix(lit, shadeSurface(base, nn, normalize(uCameraPos - vWorld), sm, vGloss), w);
+  }`
+        : ''
+    }
   float a = vColor.a * (inAtlas && vSolid < 0.5 ? tex.a : 1.0);`
     : `  if (uAlphaPass > 0.5 && (uAlphaPass < 1.5) != (vSolid > 0.5)) discard;
   float k = edgeShade(vEdge);
@@ -320,7 +383,8 @@ fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, point : bool, art0 : vec4
  * The figures' vertex shader in GLSL ES 3.0. `skin`: the atlas variant (`figureGlslFs`), which hands the light's
  * inputs and the vertex's place in the atlas to the fragment shader instead of a lit colour.
  */
-export function figureGlslVs(skin = false): string {
+export function figureGlslVs(skin = false, surface = false): string {
+  const surf = skin && surface;
   return `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
@@ -347,7 +411,7 @@ ${
 out float vGloss;
 out vec2 vUv;
 flat out vec3 vSkin;
-flat out vec3 vTeam;`
+flat out vec3 vTeam;${surf ? '\nout vec3 vLocal;' : ''}`
     : ''
 }
 ${skin ? '' : `${glslShade()}${glslLook()}`}
@@ -363,14 +427,15 @@ void main() {
     vColor = vec4(0.0);
     vWorld = vec3(0.0);
     vEdge = vec3(1.0);
-    vSolid = 1.0;${skin ? '\n    vNormal = vec3(0.0);\n    vGloss = 0.0;\n    vUv = vec2(0.0);\n    vSkin = vec3(0.0);\n    vTeam = vec3(0.0);' : ''}
+    vSolid = 1.0;${skin ? '\n    vNormal = vec3(0.0);\n    vGloss = 0.0;\n    vUv = vec2(0.0);\n    vSkin = vec3(0.0);\n    vTeam = vec3(0.0);' : ''}${surf ? '\n    vLocal = vec3(0.0);' : ''}
     return;
   }
   vec3 f = iForward.xyz;
   vec3 u = iUp.xyz;
   vec3 r = cross(f, u);
   vec3 p = articulate(aPos, iUp.w, iTeam.w, true) * iOrigin.w;
-  vec3 world = iOrigin.xyz + f * p.x + u * p.y + r * p.z;
+  vec3 local = f * p.x + u * p.y + r * p.z;
+  vec3 world = iOrigin.xyz + local;${surf ? '\n  vLocal = local;' : ''}
   vec3 an = articulate(aNormal.xyz, iUp.w, iTeam.w, false);
   vec3 n = f * an.x + u * an.y + r * an.z;
   float tw = mod(aTint, ${f(TINT_CUT)});
@@ -402,7 +467,8 @@ ${
  * The figures' shaders in WGSL (`vsFigure`, `fsFigure`). `skin`: the atlas variant (`figureGlslFs`), its atlas and
  * sampler in group 1.
  */
-export function figureWgsl(skin = false): string {
+export function figureWgsl(skin = false, surface = false): string {
+  const surf = skin && surface;
   return /* wgsl */ `
 struct SceneUniforms {
   viewProj : mat4x4<f32>,
@@ -410,7 +476,7 @@ struct SceneUniforms {
   cfg      : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
-${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}
+${skin ? '@group(1) @binding(0) var skinTex : texture_2d<f32>;\n@group(1) @binding(1) var skinSampler : sampler;\n' : ''}${surf ? '// The surface atlas: normal x, y, roughness, metal (`figures/skinLayout.ts`).\n@group(1) @binding(2) var surfaceTex : texture_2d<f32>;\n' : ''}
 struct FigureOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) colour : vec4<f32>,
@@ -426,6 +492,12 @@ struct FigureOut {
   @location(7) @interpolate(flat) skin : vec3<f32>,
   @location(8) @interpolate(flat) team : vec3<f32>,`
       : ''
+  }${
+    surf
+      ? `
+  // The figure's position from its origin, turned into the world (the tangent frame's derivatives).
+  @location(9) local : vec3<f32>,`
+      : ''
   }
 };
 // 0 every part, 1 the solid parts only, 2 the see-through ones only (SEE_THROUGH_BELOW): a constant of the pipeline.
@@ -435,7 +507,7 @@ ${wgslLook()}
 ${wgslEdgeOf()}
 ${wgslEdgeShade()}
 ${wgslArticulate()}
-
+${surf ? wgslShadeSurface() : ''}
 @vertex
 fn vsFigure(
   @location(0) position : vec3<f32>,
@@ -460,14 +532,15 @@ fn vsFigure(
     out.colour = vec4<f32>(0.0);
     out.world = vec3<f32>(0.0);
     out.edge = vec3<f32>(1.0);
-    out.solid = 1.0;${skin ? '\n    out.normal = vec3<f32>(0.0);\n    out.gloss = 0.0;\n    out.uv = vec2<f32>(0.0);\n    out.skin = vec3<f32>(0.0);\n    out.team = vec3<f32>(0.0);' : ''}
+    out.solid = 1.0;${skin ? '\n    out.normal = vec3<f32>(0.0);\n    out.gloss = 0.0;\n    out.uv = vec2<f32>(0.0);\n    out.skin = vec3<f32>(0.0);\n    out.team = vec3<f32>(0.0);' : ''}${surf ? '\n    out.local = vec3<f32>(0.0);' : ''}
     return out;
   }
   let f = forward.xyz;
   let up = upAxis.xyz;
   let r = cross(f, up);
   let p = articulate(position, upAxis.w, team.w, true, art0, art1, art2) * origin.w;
-  let world = origin.xyz + f * p.x + up * p.y + r * p.z;
+  let local = f * p.x + up * p.y + r * p.z;
+  let world = origin.xyz + local;${surf ? '\n  out.local = local;' : ''}
   let an = articulate(normal.xyz, upAxis.w, team.w, false, art0, art1, art2);
   let n = f * an.x + up * an.y + r * an.z;
   let tw = tint - ${f(TINT_CUT)} * floor(tint / ${f(TINT_CUT)});
@@ -500,7 +573,15 @@ ${
   skin
     ? `  // Sampled before anything is left out, in uniform control flow.
   let tex = textureSample(skinTex, skinSampler, in.uv);
-  let k = edgeShade(in.edge);
+  let k = edgeShade(in.edge);${
+      surf
+        ? `
+  let duv1 = dpdx(in.uv);
+  let duv2 = dpdy(in.uv);
+  let dp1 = dpdx(in.local);
+  let dp2 = dpdy(in.local);`
+        : ''
+    }
   if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
   let inAtlas = in.skin.x > 0.5;
   if (inAtlas && tex.a < in.skin.y) { discard; }
@@ -510,7 +591,21 @@ ${
   let nl = length(in.normal);
   var nn = vec3<f32>(0.0);
   if (nl > 1e-6) { nn = in.normal / nl; }
-  let lit = shadeFigure(base, nn, in.gloss);
+  ${surf ? 'var' : 'let'} lit = shadeFigure(base, nn, in.gloss);${
+      surf
+        ? `
+  // Surface maps where the figure is near enough to show them (SURFACE_FOOT), faded in: no read past that.
+  let ts = vec2<f32>(textureDimensions(surfaceTex));
+  let foot = max(length(duv1 * ts), length(duv2 * ts));
+  var w = 0.0;
+  if (inAtlas && nl > 1e-6) { w = 1.0 - smoothstep(${f(SURFACE_FOOT[0])}, ${f(SURFACE_FOOT[1])}, foot); }
+  if (w > 0.0) {
+    let sm = textureSampleGrad(surfaceTex, skinSampler, in.uv, duv1, duv2);
+    let sn = surfaceNormal(nn, dp1, dp2, duv1, duv2, sm.xy, 1.0);
+    lit = mix(lit, shadeSurface(base, sn, normalize(u.camera.xyz - in.world), sm, in.gloss), vec3<f32>(w));
+  }`
+        : ''
+    }
   let a = in.colour.a * select(1.0, tex.a, inAtlas && in.solid < 0.5);`
     : `  if (alphaPass > 0.5 && (alphaPass < 1.5) != (in.solid > 0.5)) { discard; }
   let k = edgeShade(in.edge);

@@ -119,6 +119,8 @@ function modelPayload(level: ModelLevel) {
     uvTiles: level.uvTiles,
     tileRects: level.tileRects,
     atlas: level.atlas,
+    surface: level.surface,
+    env: level.env,
     indices: level.indices,
     structureIndices: level.structureIndices ?? new Uint32Array(0),
     structureEdges: level.structureEdges ?? new Uint32Array(0),
@@ -158,6 +160,8 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     uvTiles: m.uvTiles ?? null,
     tileRects: m.tileRects ?? null,
     atlas: m.atlas,
+    ...(m.atlas && m.surface ? { surface: m.surface } : {}),
+    ...(m.env ? { env: m.env } : {}),
     // On where it exists: a texture is in the file because it was exported to
     // be seen. See `ModelLevel.showTexture`.
     showTexture: !!(m.uvs && m.atlas),
@@ -636,6 +640,8 @@ export function LevelPanel() {
           uvTiles: rec.uvTiles ?? null,
           tileRects: rec.tileRects ?? null,
           atlas: rec.atlas ?? null,
+          ...(rec.atlas && rec.surface ? { surface: rec.surface } : {}),
+          ...(rec.meta.env ? { env: rec.meta.env } : {}),
           indices: rec.indices,
           structureIndices,
           structureEdges,

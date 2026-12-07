@@ -9,6 +9,8 @@
  *   node tools/probe-figure-skins.mjs [--out=DIR] [--units=2000] [--backend=webgpu|webgl2] [--port=5291] [--seconds=8] [--pack=DIR] [--profile[=DISTANCE]]
  *   --pack: a model pack folder (model-pack.json + .glb, e.g. extracted samples) used instead of the synthetic one
  *   --tiny=off: game models without their tiny builds (src/figures/tiny.ts), as before them
+ *   --maps=off: the synthetic tanks without their normal and metal/roughness maps (src/render/surfaceLight.ts), as before them
+ *   --looks: the synthetic tanks with a second look (KHR_materials_variants, a winter camouflage for team blue)
  *   --pair-only: no timed views, only the pair below
  *   --tiny-pair: at the end, playback paused, a picture of the overview and the default distance with the tiny builds
  *     and one without, and how many pixels differ (the change between them must not show)
@@ -82,6 +84,43 @@ function camo(cols, seed) {
     return line ? [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, 255] : [...c, 255];
   });
 }
+/**
+ * The paint's normal map (glTF: +Y green up): plates 64 texels across with bevelled edges, a row of rivets along each
+ * seam, a faint hammered ripple.
+ */
+const panelNormals = png(256, 256, (x, y) => {
+  let nx = 0;
+  let ny = 0;
+  const px = x % 64;
+  const py = y % 64;
+  // Bevels 5 texels wide: the plate's edge falls away from its middle.
+  if (px < 5) nx = -0.55;
+  else if (px > 58) nx = 0.55;
+  if (py < 5) ny = 0.55;
+  else if (py > 58) ny = -0.55;
+  // Rivets every 16 texels, 3 texels across, 9 in from the seam.
+  for (const [cx, cy] of [[(Math.round((px - 8) / 16) * 16) + 8, 9], [9, (Math.round((py - 8) / 16) * 16) + 8]]) {
+    const dx = px - cx;
+    const dy = py - cy;
+    const r = Math.hypot(dx, dy);
+    if (r < 3) {
+      nx = (dx / 3) * 0.8;
+      ny = (-dy / 3) * 0.8;
+    }
+  }
+  nx += 0.06 * Math.sin(x * 0.9) * Math.sin(y * 0.7);
+  return [Math.round(128 + nx * 127), Math.round(128 + ny * 127), 255, 255];
+});
+/** The paint's metal/roughness map: satin paint, worn to bare, shiny metal along the plates' edges. */
+const paintMr = png(256, 256, (x, y) => {
+  const px = x % 64;
+  const py = y % 64;
+  const worn = px < 4 || px > 59 || py < 4 || py > 59;
+  return [255, worn ? 60 : 140 + Math.round(30 * Math.sin(x * 0.11 + y * 0.07)), worn ? 255 : 0, 255];
+});
+const MAPS = opt('maps', 'on') !== 'off';
+const LOOKS = argv.includes('--looks');
+
 /** A grille: bars, the gaps cut out. */
 const grille = png(64, 64, (x, y) => (x % 16 < 6 || y % 16 < 4 ? [40, 40, 40, 255] : [0, 0, 0, 0]));
 
@@ -135,7 +174,7 @@ function glb(json, views) {
 }
 
 /** A tank: hull (camouflage, a see-through window), running gear behind a cut-out grille, turret, an untextured gun. */
-function tank(camoPng) {
+function tank(camoPng, lookPng) {
   const views = [];
   const accessors = [];
   const meshes = [];
@@ -156,32 +195,42 @@ function tank(camoPng) {
       const m = meshes.push({ primitives: prims }) - 1;
       nodes[li].children.push(nodes.push({ name, mesh: m, ...(extras ? { extras } : {}) }) - 1);
     };
-    part('hull', [prim(box([-3.4, 0.5, -1.6], [3.4, 1.6, 1.6]), 0), prim(box([2.2, 1.6, -0.6], [2.9, 1.9, 0.6]), 1)]);
+    const look = (q) => (lookPng ? { ...q, extensions: { KHR_materials_variants: { mappings: [{ material: 4, variants: [1] }] } } } : q);
+    part('hull', [look(prim(box([-3.4, 0.5, -1.6], [3.4, 1.6, 1.6]), 0)), prim(box([2.2, 1.6, -0.6], [2.9, 1.9, 0.6]), 1)]);
     part('gear', [prim(box([-3.5, 0, -1.75], [3.5, 0.9, 1.75]), 2)]);
-    part('turret', [prim(box([-1.4, 1.6, -1.2], [1.4, 2.4, 1.2]), 0)], { joint: 'yaw', pivot: [0, 1.6, 0] });
+    part('turret', [look(prim(box([-1.4, 1.6, -1.2], [1.4, 2.4, 1.2]), 0))], { joint: 'yaw', pivot: [0, 1.6, 0] });
     part('gun', [prim(box([1.4, 1.9, -0.09], [5.6, 2.08, 0.09]), 3)], { joint: 'pitch', pivot: [1.3, 2.0, 0], parent: 'turret' });
   }
-  const camoView = view(camoPng);
-  const grilleView = view(grille);
-  return glb(
-    {
-      nodes,
-      meshes,
-      accessors,
-      materials: [
-        { pbrMetallicRoughness: { baseColorTexture: { index: 0 } }, extras: { kind: 'paint' } },
-        { pbrMetallicRoughness: { baseColorFactor: [0.2, 0.35, 0.5, 0.4] }, alphaMode: 'BLEND', extras: { kind: 'glass' } },
-        { pbrMetallicRoughness: { baseColorTexture: { index: 1 } }, alphaMode: 'MASK', alphaCutoff: 0.5, extras: { kind: 'track' } },
-        { pbrMetallicRoughness: { baseColorFactor: [0.05, 0.05, 0.05, 1] } },
-      ],
-      textures: [{ source: 0 }, { source: 1 }],
-      images: [
-        { bufferView: camoView, mimeType: 'image/png' },
-        { bufferView: grilleView, mimeType: 'image/png' },
-      ],
-    },
-    views,
-  );
+  const images = [
+    { bufferView: view(camoPng), mimeType: 'image/png' },
+    { bufferView: view(grille), mimeType: 'image/png' },
+  ];
+  const textures = [{ source: 0 }, { source: 1 }];
+  const tex = (b) => {
+    images.push({ bufferView: view(b), mimeType: 'image/png' });
+    return textures.push({ source: images.length - 1 }) - 1;
+  };
+  const maps = MAPS ? { normalTexture: { index: tex(panelNormals) } } : {};
+  const mr = MAPS ? { metallicRoughnessTexture: { index: tex(paintMr) }, roughnessFactor: 1, metallicFactor: 1 } : {};
+  const json = {
+    nodes,
+    meshes,
+    accessors,
+    materials: [
+      { pbrMetallicRoughness: { baseColorTexture: { index: 0 }, ...mr }, ...maps, extras: { kind: 'paint' } },
+      { pbrMetallicRoughness: { baseColorFactor: [0.2, 0.35, 0.5, 0.4] }, alphaMode: 'BLEND', extras: { kind: 'glass' } },
+      { pbrMetallicRoughness: { baseColorTexture: { index: 1 } }, alphaMode: 'MASK', alphaCutoff: 0.5, extras: { kind: 'track' } },
+      { pbrMetallicRoughness: { baseColorFactor: [0.05, 0.05, 0.05, 1], roughnessFactor: 0.3, metallicFactor: 1 } },
+    ],
+    textures,
+    images,
+  };
+  if (lookPng) {
+    json.materials.push({ pbrMetallicRoughness: { baseColorTexture: { index: tex(lookPng) }, ...mr }, ...maps, extras: { kind: 'paint' } });
+    json.extensionsUsed = ['KHR_materials_variants'];
+    json.extensions = { KHR_materials_variants: { variants: [{ name: 'summer', extras: { default: true } }, { name: 'winter', extras: { team: 'blue', env: 'winter' } }] } };
+  }
+  return glb(json, views);
 }
 
 const TYPES = {
@@ -192,7 +241,7 @@ const TYPES = {
 const units = {};
 if (!OWN_PACK) {
   for (const [id, img] of Object.entries(TYPES)) {
-    writeFileSync(join(PACK, `${id}.glb`), tank(img));
+    writeFileSync(join(PACK, `${id}.glb`), tank(img, LOOKS ? TYPES.skinprobe_winter : null));
     units[id] = { file: `${id}.glb`, name: id.replace('_', ' '), domain: 'ground', type: 'tank' };
   }
   writeFileSync(join(PACK, 'model-pack.json'), JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'skinprobe', units }));

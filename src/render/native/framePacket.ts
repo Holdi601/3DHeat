@@ -636,15 +636,25 @@ export function writeFrame(w: PacketWriter, p: FrameParams, palette: number, vie
  * The figures' instances into an open section, as they are: the figure replay writes them
  * relative to the frame's origin already (`FrameParams.viewProjRel`). `sent` says which
  * meshes the viewport has whole; the others are left out this frame, as the web leaves out a
- * mesh still on its way.
+ * mesh still on its way. A batch drawn with one of its model's looks (`FigureBatch.skin`) has
+ * the top bit of its mesh id set and the look's atlas id after it (`lookSkin` gives it: the
+ * viewport's id, or `NO_SKIN` while the atlas is on its way: drawn in its colours till then, as
+ * the web draws it).
  */
-export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], sent: (id: number) => boolean): void {
+export const LOOK_SKIN = 0x8000_0000;
+export const NO_SKIN = 0xffff_ffff;
+
+export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], sent: (id: number) => boolean, lookSkin?: (b: FigureBatch) => number): void {
   let n = 0;
   for (const b of batches) if (b.count > 0 && sent(b.mesh.id)) n++;
   w.word(n);
   for (const b of batches) {
     if (!(b.count > 0) || !sent(b.mesh.id)) continue;
-    w.word(b.mesh.id);
+    const look = b.skin && lookSkin ? lookSkin(b) : 0;
+    if (look) {
+      w.word((LOOK_SKIN | b.mesh.id) >>> 0);
+      w.word(look);
+    } else w.word(b.mesh.id);
     w.word(b.count);
     w.reserveFloats(b.count * INSTANCE_STRIDE).set(b.data.subarray(0, b.count * INSTANCE_STRIDE));
   }

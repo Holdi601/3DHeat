@@ -42,7 +42,7 @@
  * so it is placed, lit, jointed and drawn by the same code as every figure.
  */
 
-import { halfBits, modelMaterials, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial } from './modelSkin';
+import { halfBits, modelMaterials, modelVariants, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 
 type Vec3 = [number, number, number];
 
@@ -79,6 +79,8 @@ export interface ModelFigure {
   /** The model's materials and base-colour images, where its file has any (`modelSkin.ts`). */
   materials?: ModelMaterial[];
   images?: ModelImage[];
+  /** The model's looks (camouflages, `KHR_materials_variants`), the default first; absent with one look only. */
+  variants?: ModelVariant[];
   /**
    * Per build (as `lods`), how each part looks (`SKIN_WORDS`): for every part in order its runs of triangles by material
    * (u16 count, then per run u16 material (`NO_MATERIAL`: the team's colour), u16 triangles low, u16 high), then per
@@ -384,6 +386,7 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
   // A look (materials, vertex colours) only where a part has one: a model without is drawn as before.
   const looks = lods.some((l) => [...l.values()].some((x) => x.prims.some((q) => q.mat !== NO_MATERIAL || q.col)));
   const look = looks ? modelMaterials(g, bin) : null;
+  const variants = look ? modelVariants(g as Parameters<typeof modelVariants>[0], look.materials) : [];
   const present = [...new Set(lods.flatMap((l) => [...l.keys()]))].sort((a, b) => {
     const [ka, pa] = partRank(a);
     const [kb, pb] = partRank(b);
@@ -535,6 +538,7 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     ...(prop ? { prop } : {}),
     ...(bounds ? { bounds } : {}),
     ...(look && skins ? { materials: look.materials, images: look.images, skins: skins.slice(0, 3) } : {}),
+    ...(look && skins && variants.length ? { variants } : {}),
   };
 }
 

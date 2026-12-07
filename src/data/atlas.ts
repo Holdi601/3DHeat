@@ -24,7 +24,7 @@
  * than failing to load.
  */
 
-import type { RawImage } from './modelParse';
+import type { ImageSurface, RawImage } from './modelParse';
 
 export const ATLAS_MAX = 8192;
 
@@ -355,28 +355,7 @@ export async function composeAtlas(
     // A cut-out image goes onto nothing rather than onto the grey: drawn over
     // the grey, its empty texels would turn grey and solid.
     if (cutoff !== undefined) ctx.clearRect(...outer);
-    // The gutter first, as the image stretched over the whole cell, so its
-    // border is the image's own edge colour; then the image itself inside.
-    ctx.drawImage(bitmap, ...outer);
-    // A tile's gutter is its own opposite edge instead, along each axis it
-    // repeats: the texels a bilinear or mipmapped read takes from across the
-    // cell's border are then the ones the next repeat starts with, and the
-    // seam where the shader wraps the UV does not show.
-    const axes = tiling?.axes[i] ?? 0;
-    if (axes) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(...outer);
-      ctx.clip();
-      for (const dy of axes & 2 ? [-1, 0, 1] : [0]) {
-        for (const dx of axes & 1 ? [-1, 0, 1] : [0]) {
-          if (dx === 0 && dy === 0) continue;
-          ctx.drawImage(bitmap, cell.x + dx * cell.width, cell.y + dy * cell.height, cell.width, cell.height);
-        }
-      }
-      ctx.restore();
-    }
-    ctx.drawImage(bitmap, cell.x, cell.y, cell.width, cell.height);
+    drawCell(ctx, bitmap, cell, GUTTER, tiling?.axes[i] ?? 0);
     bitmap.close();
     // Only an atlas that keeps alpha needs it settled, and in it only the cells
     // that can hold any: a JPEG is opaque already.
@@ -397,10 +376,186 @@ export async function composeAtlas(
       const [x, y, w, h] = outer;
       for (let r = y; r < y + h; r++) settleAlpha(px.subarray((r * plan.width + x) * 4, (r * plan.width + x + w) * 4), cutoff);
     }
+    await bakeOcclusion(px, images, plan);
     const top = new Uint8Array(px.buffer, px.byteOffset, px.byteLength);
     return rawAtlasBlob(plan.width, plan.height, mipChain(top, plan.width, plan.height, ATLAS_MIP_LEVELS));
   }
   return canvas.convertToBlob({ type, quality: 0.92 });
+}
+
+/**
+ * Draw `bitmap` into `cell` with its gutter (`gutter` pixels round it): the gutter first, as the image stretched
+ * over the whole outer rectangle, so its border is the image's own edge colour; then the image itself inside.
+ *
+ * A tile's gutter is its own opposite edge instead, along each axis it repeats (`axes`, `AtlasTiling.axes`): the
+ * texels a bilinear or mipmapped read takes from across the cell's border are then the ones the next repeat
+ * starts with, and the seam where the shader wraps the UV does not show.
+ */
+function drawCell(ctx: OffscreenCanvasRenderingContext2D, bitmap: ImageBitmap, cell: AtlasCell, gutter: number, axes: number): void {
+  const outer = [cell.x - gutter, cell.y - gutter, cell.width + 2 * gutter, cell.height + 2 * gutter] as const;
+  ctx.drawImage(bitmap, ...outer);
+  if (axes) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(...outer);
+    ctx.clip();
+    for (const dy of axes & 2 ? [-1, 0, 1] : [0]) {
+      for (const dx of axes & 1 ? [-1, 0, 1] : [0]) {
+        if (dx === 0 && dy === 0) continue;
+        ctx.drawImage(bitmap, cell.x + dx * cell.width, cell.y + dy * cell.height, cell.width, cell.height);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.drawImage(bitmap, cell.x, cell.y, cell.width, cell.height);
+}
+
+/** A map's texels as they are stored: no colour management (a normal map is numbers, not colour), alpha unchanged. */
+function decodeData(image: RawImage): Promise<ImageBitmap> {
+  return createImageBitmap(new Blob([image.bytes], { type: image.mime || 'image/jpeg' }), {
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
+  });
+}
+
+/**
+ * Multiply each base image's occlusion map (`ImageSurface.ao`, its red) into its cell of the drawn atlas `px`,
+ * gutter and all: the level's shaders have no separate occlusion, and its light is the same everywhere a texel is.
+ */
+async function bakeOcclusion(px: Uint8ClampedArray, images: RawImage[], plan: AtlasPlan): Promise<void> {
+  const W = plan.width;
+  for (let i = 0; i < images.length; i++) {
+    const ao = images[i].surface?.ao;
+    const cell = plan.cells[i];
+    if (ao === undefined || !cell || !images[ao]?.bytes.length) continue;
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await decodeData(images[ao]);
+    } catch {
+      continue;
+    }
+    const w = cell.width + 2 * GUTTER;
+    const h = cell.height + 2 * GUTTER;
+    const c = new OffscreenCanvas(w, h).getContext('2d');
+    if (!c) {
+      bitmap.close();
+      continue;
+    }
+    drawCell(c, bitmap, { x: GUTTER, y: GUTTER, width: cell.width, height: cell.height }, GUTTER, 0);
+    bitmap.close();
+    const occ = c.getImageData(0, 0, w, h).data;
+    const x0 = cell.x - GUTTER;
+    const y0 = cell.y - GUTTER;
+    for (let y = Math.max(0, -y0); y < h && y0 + y < plan.height; y++) {
+      for (let x = Math.max(0, -x0); x < w && x0 + x < W; x++) {
+        const k = occ[(y * w + x) * 4] / 255;
+        const o = ((y0 + y) * W + x0 + x) * 4;
+        px[o] *= k;
+        px[o + 1] *= k;
+        px[o + 2] *= k;
+      }
+    }
+  }
+}
+
+/** The surface atlas's mip levels: its gutter is half the colour atlas's (`ATLAS_MIP_LEVELS`). */
+export const SURFACE_MIP_LEVELS = ATLAS_MIP_LEVELS - 1;
+
+/** The surface atlas's size: half the colour atlas's, rounded up. */
+export function surfaceAtlasSize(width: number, height: number): { width: number; height: number } {
+  return { width: Math.max(1, Math.ceil(width / 2)), height: Math.max(1, Math.ceil(height / 2)) };
+}
+
+/**
+ * One texel of the surface atlas from what was drawn there: a normal map's red and green (`nr`, `ng`, 128 flat)
+ * bent by the material's scale, its metal/roughness map's green (roughness) and blue (metal), 255 where it has
+ * none, times its constants. Written into `out` at `o` as red, green: the normal's x and y; blue: roughness;
+ * alpha: metal.
+ */
+export function surfaceTexel(out: Uint8Array, o: number, nr: number, ng: number, mrG: number, mrB: number, s: ImageSurface): void {
+  const k = s.normalScale;
+  out[o] = Math.max(0, Math.min(255, Math.round(128 + (nr - 128) * k)));
+  out[o + 1] = Math.max(0, Math.min(255, Math.round(128 + (ng - 128) * k)));
+  out[o + 2] = Math.round(mrG * s.rough);
+  out[o + 3] = Math.round(mrB * s.metal);
+}
+
+/**
+ * The level's surface atlas (raw, `RAW_ATLAS_TYPE`): the colour atlas's cells at half its size, each holding its
+ * image's normal (x, y), roughness and metal (`surfaceTexel`); an image without a surface reads flat, rough and
+ * not metal, as the level shaders draw without one. Null when no image the atlas holds has a surface - such a
+ * level draws exactly as before.
+ *
+ * Its cells sit where the colour atlas's do in fractions of the whole, so the same UV (and tile rectangle)
+ * addresses both.
+ */
+export async function composeSurface(images: RawImage[], plan: AtlasPlan, tiling?: AtlasTiling): Promise<Blob | null> {
+  if (plan.width === 0 || typeof OffscreenCanvas === 'undefined') return null;
+  const wanted = images.map((_, i) => i).filter((i) => plan.cells[i] && images[i].surface);
+  if (!wanted.length) return null;
+  const { width, height } = surfaceAtlasSize(plan.width, plan.height);
+  const sx = width / plan.width;
+  const sy = height / plan.height;
+  const nrm = new OffscreenCanvas(width, height).getContext('2d');
+  const mr = new OffscreenCanvas(width, height).getContext('2d');
+  if (!nrm || !mr) return null;
+  nrm.fillStyle = 'rgb(128, 128, 255)';
+  nrm.fillRect(0, 0, width, height);
+  // Rough and not metal where nothing is drawn: blue (metal) 0.
+  mr.fillStyle = 'rgb(255, 255, 0)';
+  mr.fillRect(0, 0, width, height);
+  for (const ctx of [nrm, mr]) ctx.imageSmoothingQuality = 'high';
+  const half = (i: number): AtlasCell => {
+    const c = plan.cells[i]!;
+    return { x: c.x * sx, y: c.y * sy, width: c.width * sx, height: c.height * sy };
+  };
+  const g = GUTTER * Math.min(sx, sy);
+  for (const i of wanted) {
+    const s = images[i].surface!;
+    const cell = half(i);
+    const axes = tiling?.axes[i] ?? 0;
+    for (const [ctx, map] of [[nrm, s.normal], [mr, s.mr]] as const) {
+      if (map === undefined || !images[map]?.bytes.length) {
+        // No map: the constants alone (`surfaceTexel` multiplies them into white).
+        if (ctx === mr) {
+          mr.fillStyle = 'rgb(255, 255, 255)';
+          mr.fillRect(cell.x - g, cell.y - g, cell.width + 2 * g, cell.height + 2 * g);
+        }
+        continue;
+      }
+      try {
+        const bitmap = await decodeData(images[map]);
+        drawCell(ctx, bitmap, cell, g, axes);
+        bitmap.close();
+      } catch {
+        // A map that will not decode leaves the cell flat; the base colour is still drawn.
+      }
+    }
+  }
+  const n = nrm.getImageData(0, 0, width, height).data;
+  const m = mr.getImageData(0, 0, width, height).data;
+  const out = new Uint8Array(width * height * 4);
+  for (let o = 0; o < out.length; o += 4) {
+    out[o] = n[o];
+    out[o + 1] = n[o + 1];
+    out[o + 2] = m[o + 1];
+    out[o + 3] = m[o + 2];
+  }
+  for (const i of wanted) {
+    const s = images[i].surface!;
+    const cell = half(i);
+    const x0 = Math.max(0, Math.floor(cell.x - g));
+    const y0 = Math.max(0, Math.floor(cell.y - g));
+    const x1 = Math.min(width, Math.ceil(cell.x + cell.width + g));
+    const y1 = Math.min(height, Math.ceil(cell.y + cell.height + g));
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const o = (y * width + x) * 4;
+        surfaceTexel(out, o, n[o], n[o + 1], m[o + 1], m[o + 2], s);
+      }
+    }
+  }
+  return rawAtlasBlob(width, height, mipChain(out, width, height, SURFACE_MIP_LEVELS));
 }
 
 /**
@@ -534,6 +689,8 @@ export interface BuiltAtlas {
   /** The tiles' rectangles, four floats each (see `AtlasTiling.rects`); null when nothing tiles. */
   tileRects: Float32Array | null;
   atlas: Blob;
+  /** The surface atlas (`composeSurface`), raw; null when no image has a surface. */
+  surface: Blob | null;
 }
 
 /** A PNG's or JPEG's size from its header, or null (another format, or a header not understood). */
@@ -572,9 +729,13 @@ export async function buildAtlas(
   images: RawImage[] | undefined,
 ): Promise<BuiltAtlas | null> {
   if (!uvs || !imageOf || !images?.length) return null;
+  // Only the images a vertex draws: a material's normal or metal/roughness maps are files' images too, and
+  // have no place in the colour atlas (`composeSurface` reads them).
+  const used = new Uint8Array(images.length);
+  for (let v = 0; v < imageOf.length; v++) if (imageOf[v] >= 0 && imageOf[v] < used.length) used[imageOf[v]] = 1;
   const sizes = await Promise.all(
-    images.map(async (image) => {
-      if (image.bytes.length === 0 || typeof createImageBitmap === 'undefined') return null;
+    images.map(async (image, i) => {
+      if (!used[i] || image.bytes.length === 0 || typeof createImageBitmap === 'undefined') return null;
       // From the file's header where it says: decoding every image only to measure it was a whole decode pass.
       const known = headerSize(image.bytes);
       if (known) return known;
@@ -588,11 +749,13 @@ export async function buildAtlas(
   const tiling = planTiling(uvs, imageOf, images, plan);
   const atlas = await composeAtlas(images, plan, tiling, true);
   if (!atlas) return null;
+  const surface = await composeSurface(images, plan, tiling).catch(() => null);
   const uvTiles = tileVertices(imageOf, tiling);
   return {
     uvs: remapUvs(uvs, imageOf, plan, tiling),
     uvTiles,
     tileRects: uvTiles ? tiling.rects : null,
     atlas,
+    surface,
   };
 }

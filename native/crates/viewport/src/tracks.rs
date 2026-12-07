@@ -404,7 +404,7 @@ impl Tracks {
             if see && !has_see {
                 continue;
             }
-            figures.bind_mesh(pass, id, see, group, &mut cur);
+            figures.bind_mesh(pass, id, see, group, &mut cur, 0);
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, s.instances.slice(s.run_first[i] as u64 * INSTANCE_STRIDE as u64 * 4..));
             pass.draw_indirect(&s.args, i as u64 * 16);

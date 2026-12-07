@@ -74,6 +74,8 @@ export interface RawMesh {
   parts: MeshPart[];
   /** Vertices left out as a broken file's (`dropInsane`): not finite, or absurdly far from the rest. 0 or absent when none. */
   droppedVertices?: number;
+  /** The level's climate as the file says it (`asset` or scene `extras.env`: `winter`, `desert`, ...); unset when it does not. */
+  env?: string;
   /** How far the furthest of those finite ones lay from the rest, in the file's units; 0 when none. */
   droppedDistance?: number;
 }
@@ -96,6 +98,24 @@ export interface RawImage {
    */
   repeatU?: boolean;
   repeatV?: boolean;
+  /**
+   * Set on a base-colour image whose material has a normal, metal/roughness or occlusion map, or its own
+   * roughness or metal (`markSurfaces`): what the level's surface atlas holds for the image's cell
+   * (`atlas.ts` `composeSurface`).
+   */
+  surface?: ImageSurface;
+}
+
+/** A base-colour image's material's other maps (indices into the file's images) and constants. */
+export interface ImageSurface {
+  normal?: number;
+  normalScale: number;
+  /** glTF channels: green roughness, blue metal. */
+  mr?: number;
+  /** Red the occlusion; multiplied into the base colour. */
+  ao?: number;
+  rough: number;
+  metal: number;
 }
 
 export type ModelFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'ply';
@@ -671,11 +691,12 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
         material?: number;
       }>;
     }>;
-    materials?: Array<{
+    materials?: Array<SurfaceMaterial & {
       pbrMetallicRoughness?: { baseColorTexture?: { index: number; texCoord?: number }; baseColorFactor?: number[] };
       alphaMode?: string;
       alphaCutoff?: number;
     }>;
+    asset?: { extras?: { env?: unknown } };
     textures?: Array<{ source?: number; sampler?: number }>;
     samplers?: Array<{ wrapS?: number; wrapT?: number }>;
     images?: Array<{ bufferView?: number; mimeType?: string; uri?: string }>;
@@ -688,7 +709,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
       rotation?: number[];
       scale?: number[];
     }>;
-    scenes?: Array<{ nodes?: number[] }>;
+    scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
     accessors?: GltfAccessor[];
     bufferViews?: Array<{ buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }>;
@@ -785,6 +806,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
   builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
+  markSurfaces(gltf.materials ?? [], gltf.textures ?? [], builder.images);
 
   /**
    * A primitive with no COLOR_0 takes its material's baseColorFactor as its
@@ -891,7 +913,63 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null): RawMesh {
       }
     }
   }
-  return builder.finish();
+  const mesh = builder.finish();
+  const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
+  if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();
+  return mesh;
+}
+
+/** What `markSurfaces` reads of a glTF material. */
+export interface SurfaceMaterial {
+  pbrMetallicRoughness?: {
+    baseColorTexture?: { index: number; texCoord?: number };
+    metallicRoughnessTexture?: { index: number; texCoord?: number };
+    metallicFactor?: number;
+    roughnessFactor?: number;
+  };
+  normalTexture?: { index: number; texCoord?: number; scale?: number };
+  occlusionTexture?: { index: number; texCoord?: number };
+  extras?: { normalTexCoord?: number };
+}
+
+/**
+ * Give each base-colour image its material's normal, metal/roughness and occlusion maps and its own roughness
+ * and metal (`ImageSurface`), where it has any.
+ *
+ * Per image, as the cutoff: the atlas works in images; the first material drawing it wins. A map read with
+ * another texture coordinate than the base colour is left out (its texels would not line up in the cell). As
+ * on the figures, a material without a metal/roughness map is not metal unless it says so: glTF's default
+ * factor 1 would make every exported surface a mirror.
+ */
+export function markSurfaces(materials: SurfaceMaterial[], textures: Array<{ source?: number }>, images: RawImage[]): void {
+  const seen = new Set<number>();
+  const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
+  for (const material of materials) {
+    const pbr = material.pbrMetallicRoughness;
+    const slot = pbr?.baseColorTexture;
+    const source = slot ? textures[slot.index]?.source : undefined;
+    if (source === undefined || !images[source] || seen.has(source)) continue;
+    const set = slot!.texCoord ?? 0;
+    const map = (t: { index: number; texCoord?: number } | undefined, texCoord = t?.texCoord ?? 0) => {
+      const i = t && texCoord === set ? textures[t.index]?.source : undefined;
+      return i !== undefined && i !== source && images[i]?.bytes.length ? i : undefined;
+    };
+    const normal = map(material.normalTexture, material.extras?.normalTexCoord ?? material.normalTexture?.texCoord ?? 0);
+    const mr = map(pbr?.metallicRoughnessTexture);
+    const ao = map(material.occlusionTexture);
+    const rough = pbr?.roughnessFactor;
+    const metal = pbr?.metallicFactor;
+    if (normal === undefined && mr === undefined && ao === undefined && rough === undefined && metal === undefined) continue;
+    seen.add(source);
+    images[source].surface = {
+      ...(normal !== undefined ? { normal } : {}),
+      normalScale: typeof material.normalTexture?.scale === 'number' && Number.isFinite(material.normalTexture.scale) ? material.normalTexture.scale : 1,
+      ...(mr !== undefined ? { mr } : {}),
+      ...(ao !== undefined ? { ao } : {}),
+      rough: fin(rough, 1),
+      metal: fin(metal, mr !== undefined ? 1 : 0),
+    };
+  }
 }
 
 /**

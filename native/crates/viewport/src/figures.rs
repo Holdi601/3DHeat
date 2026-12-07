@@ -19,9 +19,12 @@ use crate::renderer::{DEPTH_FORMAT, SCENE_FORMAT};
 const W_FIGURE: &str = include_str!("../wgsl/figure.wgsl");
 /// The figures drawn with a pack model's atlas (`figureWgsl(true)`), the atlas in group 1.
 const W_FIGURE_SKIN: &str = include_str!("../wgsl/figure_skin.wgsl");
+/// The same with surface maps (`figureWgsl(true, true)`): the surface atlas at binding 2 of group 1.
+const W_FIGURE_SKIN_SURFACE: &str = include_str!("../wgsl/figure_skin_surface.wgsl");
 /// `viewport_mesh` headers that are not a mesh's slice: a slice of an atlas (`[SKIN_SLICE, skin,
-/// w, h, levels, level, y, rows]`, then the rows; `w` 0 lets the atlas go), and which atlas a mesh
-/// draws with (`[MESH_SKIN, mesh, skin, 0]`, skin 0 none). See `nativeRenderer.ts`.
+/// w, h, levels | base << 8, level, y, rows]`, then the rows; `w` 0 lets the atlas go; `base` not
+/// 0: it is the surface atlas of atlas `base`), and which atlas a mesh draws with (`[MESH_SKIN,
+/// mesh, skin, 0]`, skin 0 none). See `nativeRenderer.ts`.
 const SKIN_SLICE: u32 = 0xFFFF_FFFE;
 const MESH_SKIN: u32 = 0xFFFF_FFFD;
 const W_CUBE: &str = include_str!("../wgsl/cube.wgsl");
@@ -45,7 +48,11 @@ struct FigureMesh {
 /// time by the page; drawn with once every byte has come.
 struct SkinTex {
     tex: wgpu::Texture,
+    view: wgpu::TextureView,
     group: wgpu::BindGroup,
+    /// A surface atlas: the atlas it belongs to. An atlas: its surface atlas and the bind group of both.
+    base: u32,
+    surface: Option<(u32, wgpu::BindGroup)>,
     w: u32,
     h: u32,
     levels: u32,
@@ -67,8 +74,9 @@ struct VertexRing {
 /// What one packet draws: the offsets its instances and cubes landed at.
 #[derive(Default)]
 pub struct FigureFrame {
-    /// Per drawn batch: mesh id, instance count, byte offset of its instances.
-    batches: Vec<(u32, u32, u64)>,
+    /// Per drawn batch: mesh id, instance count, byte offset of its instances, the atlas it draws
+    /// with in place of the mesh's (one of its model's looks; 0 the mesh's own).
+    batches: Vec<(u32, u32, u64, u32)>,
     cubes: Option<(u32, u64)>,
     /// Vertex count and byte offset of the scene's triangles, the trails and the overlay lines.
     tris: Option<(u32, u64)>,
@@ -94,7 +102,11 @@ pub struct Figures {
     /// The same two for a mesh drawn with its atlas, and the atlas's layout and sampler.
     solid_skin: wgpu::RenderPipeline,
     see_skin: wgpu::RenderPipeline,
+    /// And with its surface atlas too (normal and metal/roughness maps).
+    solid_surface: wgpu::RenderPipeline,
+    see_surface: wgpu::RenderPipeline,
     skin_layout: wgpu::BindGroupLayout,
+    surface_layout: wgpu::BindGroupLayout,
     skin_sampler: wgpu::Sampler,
     /// The atlases by the page's id, and which one each mesh draws with.
     skins: HashMap<u32, SkinTex>,
@@ -211,14 +223,35 @@ impl Figures {
             ],
         });
         let pl_skin = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with atlas"), bind_group_layouts: &[Some(&layout), Some(&skin_layout)], immediate_size: 0 });
+        let tex_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+            count: None,
+        };
+        let surface_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("figure atlas with surface"),
+            entries: &[tex_entry(0), wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }, tex_entry(2)],
+        });
+        let pl_surface = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with surface maps"), bind_group_layouts: &[Some(&layout), Some(&surface_layout)], immediate_size: 0 });
         let m_fig_skin = module("figures with atlas", W_FIGURE_SKIN);
-        let figure = |alpha_pass: f64, write: bool, skin: bool| {
+        let m_fig_surface = module("figures with surface maps", W_FIGURE_SKIN_SURFACE);
+        // `skin`: 0 plain, 1 with the atlas, 2 with the atlas and its surface atlas.
+        let figure = |alpha_pass: f64, write: bool, skin: u8| {
             let constants = [("alphaPass", alpha_pass)];
             let options = wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() };
-            let m_fig = if skin { &m_fig_skin } else { &m_fig };
+            let m_fig = match skin {
+                2 => &m_fig_surface,
+                1 => &m_fig_skin,
+                _ => &m_fig,
+            };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(if alpha_pass > 1.5 { "figures see-through" } else { "figures" }),
-                layout: Some(if skin { &pl_skin } else { &pl }),
+                layout: Some(match skin {
+                    2 => &pl_surface,
+                    1 => &pl_skin,
+                    _ => &pl,
+                }),
                 vertex: wgpu::VertexState {
                     module: m_fig,
                     entry_point: Some("vsFigure"),
@@ -241,10 +274,12 @@ impl Figures {
                 cache: None,
             })
         };
-        let solid = figure(1.0, true, false);
-        let see = figure(2.0, false, false);
-        let solid_skin = figure(1.0, true, true);
-        let see_skin = figure(2.0, false, true);
+        let solid = figure(1.0, true, 0);
+        let see = figure(2.0, false, 0);
+        let solid_skin = figure(1.0, true, 1);
+        let see_skin = figure(2.0, false, 1);
+        let solid_surface = figure(1.0, true, 2);
+        let see_surface = figure(2.0, false, 2);
         // As the page's (`webgpu/figures.ts`): mip levels blended, the cells' gutters keep neighbours apart.
         let skin_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("figure atlas"),
@@ -400,7 +435,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { layout, solid, see, solid_skin, see_skin, skin_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { layout, solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -473,10 +508,14 @@ impl Figures {
     fn skin_slice(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8]) -> anyhow::Result<()> {
         anyhow::ensure!(bytes.len() >= 32, "atlas header");
         let w = |k: usize| u32::from_le_bytes([bytes[k * 4], bytes[k * 4 + 1], bytes[k * 4 + 2], bytes[k * 4 + 3]]);
-        let (id, sw, sh, levels, level, y, rows) = (w(1), w(2), w(3), w(4), w(5), w(6), w(7));
+        let (id, sw, sh, levels, level, y, rows) = (w(1), w(2), w(3), w(4) & 0xff, w(5), w(6), w(7));
+        let base = w(4) >> 8;
         if sw == 0 || sh == 0 {
             if let Some(s) = self.skins.remove(&id) {
                 self.skin_bytes = self.skin_bytes.saturating_sub(s.total);
+                if let Some(b) = self.skins.get_mut(&s.base) {
+                    b.surface = None;
+                }
             }
             return Ok(());
         }
@@ -501,9 +540,24 @@ impl Figures {
                 layout: &self.skin_layout,
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.skin_sampler) }],
             });
+            // A surface atlas: bound with its atlas for the surface pipelines.
+            if base != 0 {
+                if let Some(b) = self.skins.get_mut(&base) {
+                    let both = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("figure atlas with surface"),
+                        layout: &self.surface_layout,
+                        entries: &[
+                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&b.view) },
+                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.skin_sampler) },
+                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view) },
+                        ],
+                    });
+                    b.surface = Some((id, both));
+                }
+            }
             let total = skin_bytes(sw, sh, levels);
             self.skin_bytes += total;
-            self.skins.insert(id, SkinTex { tex, group, w: sw, h: sh, levels, total, received: 0 });
+            self.skins.insert(id, SkinTex { tex, view, group, base, surface: None, w: sw, h: sh, levels, total, received: 0 });
         }
         let s = self.skins.get_mut(&id).expect("made above");
         anyhow::ensure!(s.w == sw && s.h == sh && s.levels == levels, "atlas {id} changed its size");
@@ -519,22 +573,41 @@ impl Figures {
         Ok(())
     }
 
-    /// The atlas a mesh draws with, once all of it has come.
-    fn skin_of(&self, mesh: u32) -> Option<&SkinTex> {
-        self.mesh_skin.get(&mesh).and_then(|s| self.skins.get(s)).filter(|s| s.received >= s.total)
+    /// The atlas a mesh draws with (`skin` in its place where not 0: one of its model's looks),
+    /// once all of it has come.
+    fn skin_of(&self, mesh: u32, skin: u32) -> Option<&SkinTex> {
+        let id = if skin != 0 { Some(&skin) } else { self.mesh_skin.get(&mesh) };
+        id.and_then(|s| self.skins.get(s)).filter(|s| s.received >= s.total)
+    }
+
+    /// An atlas's surface atlas and the bind group of both, once all of it has come.
+    fn surface_of<'a>(&self, s: &'a SkinTex) -> Option<&'a wgpu::BindGroup> {
+        let (id, group) = s.surface.as_ref()?;
+        self.skins.get(id).filter(|t| t.received >= t.total).map(|_| group)
     }
 
     /// Sets what a whole mesh draws with: the figures' pipeline (solid or see-through), with its
-    /// atlas when it has one here. `cur` is what was set last (0 nothing, 1 plain, 2 with an atlas).
-    pub fn bind_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: u32, see: bool, group: &wgpu::BindGroup, cur: &mut u8) {
-        match self.skin_of(mesh) {
+    /// atlas when it has one here (`skin`: a look's in place of the mesh's own; 0 none), and its
+    /// surface atlas with it when that has come too. `cur` is what was set last (0 nothing, 1
+    /// plain, 2 with an atlas, 3 with an atlas and its surface atlas).
+    pub fn bind_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: u32, see: bool, group: &wgpu::BindGroup, cur: &mut u8, skin: u32) {
+        match self.skin_of(mesh, skin) {
             Some(s) => {
-                if *cur != 2 {
-                    pass.set_pipeline(if see { &self.see_skin } else { &self.solid_skin });
+                let (want, bind) = match self.surface_of(s) {
+                    Some(both) => (3, both),
+                    None => (2, &s.group),
+                };
+                if *cur != want {
+                    pass.set_pipeline(match (want, see) {
+                        (3, true) => &self.see_surface,
+                        (3, false) => &self.solid_surface,
+                        (_, true) => &self.see_skin,
+                        _ => &self.solid_skin,
+                    });
                     pass.set_bind_group(0, group, &[]);
-                    *cur = 2;
+                    *cur = want;
                 }
-                pass.set_bind_group(1, &s.group, &[]);
+                pass.set_bind_group(1, bind, &[]);
             }
             None => {
                 if *cur != 1 {
@@ -598,16 +671,16 @@ impl Figures {
         let stride = INSTANCE_STRIDE as usize;
         let mut first = 0usize;
         let mut runs = Vec::new();
-        for &(mesh, count) in &p.figures {
+        for &(mesh, count, skin) in &p.figures {
             let n = count as usize * stride;
             // A mesh not whole here yet is left out, as the web leaves out one still on its way.
             if self.meshes.get(&mesh).is_some_and(|m| m.received >= m.total) {
-                runs.push((mesh, count, first));
+                runs.push((mesh, count, first, skin));
             }
             first += n;
         }
         let base = self.push(bytemuck::cast_slice(&p.instances));
-        f.batches = runs.into_iter().map(|(mesh, count, at)| (mesh, count, base + at as u64 * 4)).collect();
+        f.batches = runs.into_iter().map(|(mesh, count, at, skin)| (mesh, count, base + at as u64 * 4, skin)).collect();
         if !p.cubes.is_empty() {
             let at = self.push(bytemuck::cast_slice(&p.cubes));
             f.cubes = Some(((p.cubes.len() / 8) as u32, at));
@@ -667,12 +740,12 @@ impl Figures {
     /// The figures' solid parts (`see` false) or, after everything solid, their see-through ones.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, f: &FigureFrame, group: &wgpu::BindGroup, see: bool) {
         let mut cur = 0u8;
-        for &(mesh, count, at) in &f.batches {
+        for &(mesh, count, at, skin) in &f.batches {
             let Some(m) = self.meshes.get(&mesh) else { continue };
             if see && !m.see {
                 continue;
             }
-            self.bind_mesh(pass, mesh, see, group, &mut cur);
+            self.bind_mesh(pass, mesh, see, group, &mut cur, skin);
             pass.set_vertex_buffer(0, m.buf.slice(..));
             pass.set_vertex_buffer(1, self.ring.buf.slice(at..));
             pass.draw(0..m.count, 0..count);

@@ -18,7 +18,7 @@ import type { Frame3, Rgb, Vec3 } from '../race/geometry';
 import { atDetail, COARSE, FAR, finish, into, joint, newKit, PAINT, type Anchor, type FigBuffer, type Kit, type Template } from './kit';
 import { lodCounts, lodWords } from './figurepackBin';
 import { Mesh, type Corner } from './mesh';
-import { halfValue, type ModelImage, type ModelMaterial } from './modelSkin';
+import { halfValue, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 import { NO_MATERIAL } from './modelpack';
 import { packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
 import { TINT_CUT, TINT_WASH } from './tint';
@@ -80,6 +80,8 @@ export interface MeshFigureData {
   /** A pack model's materials and images (`modelSkin.ts`), and per build how each part looks (`ModelFigure.skins`). */
   materials?: ModelMaterial[];
   images?: ModelImage[];
+  /** Its looks (camouflages), the default first (`ModelFigure.variants`). */
+  variants?: ModelVariant[];
   skins?: (string | Uint16Array)[];
   /** Where the model's file is, to read its images from when its atlas is made (`figurepack.ts` sets it). */
   skinAt?: { at: string; tag: string };
@@ -168,7 +170,7 @@ const layouts = new WeakMap<MeshFigureData, SkinLayout | null>();
 function layoutOf(m: MeshFigureData): SkinLayout | null {
   let l = layouts.get(m);
   if (l === undefined) {
-    l = skinLayout(m.images, m.materials);
+    l = skinLayout(m.images, m.materials, m.variants);
     layouts.set(m, l);
   }
   return l;
@@ -418,7 +420,18 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template, skinned = fal
   into(k, -1);
   if (m.prop) ring(k.fixed, FACING_FORWARD, m.prop.at[1], m.prop.at[2], m.prop.at[0] - 0.02, m.prop.diameter / 2, PAINT.rotor, 0.18, 28);
   const t = finish(k, m.anchor);
-  if (placed && layout && m.skinAt) t.skin = { key: `${m.skinAt.at}?v=${m.skinAt.tag}`, at: m.skinAt.at, tag: m.skinAt.tag, w: layout.w, h: layout.h, cells: layout.cells };
+  if (placed && layout && m.skinAt)
+    t.skin = {
+      key: `${m.skinAt.at}?v=${m.skinAt.tag}`,
+      at: m.skinAt.at,
+      tag: m.skinAt.tag,
+      w: layout.w,
+      h: layout.h,
+      cells: layout.cells,
+      ...(layout.surface ? { surface: true } : {}),
+      ...(layout.looks.length ? { looks: layout.looks } : {}),
+      ...(layout.lookDefault ? { lookDefault: layout.lookDefault } : {}),
+    };
   return t;
 }
 

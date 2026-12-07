@@ -18,6 +18,8 @@
 
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
+import { lookSkin, type SkinRef } from './skinLayout';
+import { lookFor, lookMode, sceneLookContext } from './looks';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
@@ -53,6 +55,9 @@ const IAS_COLUMN = /^(ias|cas|indicated.?air.?speed|calibrated.?air.?speed)$/i;
 const SPEED_COLUMN = /^(speed|air.?speed|ground.?speed|velocity|spd)\b/i;
 const ALTITUDE_COLUMN = /^(altitude|alt|height.?asl)$/i;
 const STANCE_COLUMN = /^(stance|posture|pose)$/i;
+/** A unit's team or faction, and its nation: what picks a model's look (`looks.ts`). */
+const SIDE_COLUMN = /^(team|team.?name|side|faction|coalition|army|alliance)$/i;
+const NATION_COLUMN = /^(country|nation|nationality)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 /** Seconds of data time a change of stance takes to blend over, and the lean's time constant. */
 const POSE_BLEND = 0.2;
@@ -272,6 +277,10 @@ export class FigureReplay {
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
     this.poses.clear();
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
+    this.sideCols = cats.filter((a) => SIDE_COLUMN.test(a.name.trim()));
+    this.nationCol = cats.find((a) => NATION_COLUMN.test(a.name.trim())) ?? null;
+    this.teamOf = d.teamId && d.teamLabels.length ? { id: d.teamId, labels: d.teamLabels } : null;
+    this.lookCache.clear();
     this.types = cats.filter((a) => TYPE_COLUMN.test(a.name.trim()));
     this.roll = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim())) ?? null;
     const num = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim())) ?? null;
@@ -281,6 +290,41 @@ export class FigureReplay {
     const speed = num(SPEED_COLUMN);
     this.airspeed = tas ? { col: tas, unit: 1, indicated: false } : ias ? { col: ias, unit: 1, indicated: true } : speed ? { col: speed, unit: speedUnit(speed.name), indicated: false } : null;
     this.altitude = num(ALTITUDE_COLUMN);
+  }
+
+  /** Columns that say a unit's team or faction, and its nation (a model's look is picked by them: `looks.ts`). */
+  private sideCols: AttributeColumn[] = [];
+  private nationCol: AttributeColumn | null = null;
+  /** The recording's own team column (the mapping's `team`), when it has one. */
+  private teamOf: { id: Uint16Array; labels: string[] } | null = null;
+  /** Per model atlas, the look picked for each combination of side and nation values (category indices). */
+  private readonly lookCache = new Map<SkinRef, Map<string, SkinRef | undefined>>();
+  private lookStamp = '';
+
+  /**
+   * The atlas a unit of a model with looks is drawn with (`looks.ts`): by its team or faction, the level's climate,
+   * its nation; undefined for a model without looks (its mesh's own).
+   */
+  private lookOf(ref: SkinRef | undefined, row: number): SkinRef | undefined {
+    if (!ref?.looks?.length) return undefined;
+    const ctx = sceneLookContext();
+    const stamp = `${lookMode()}|${ctx.env ?? ''}`;
+    if (stamp !== this.lookStamp) {
+      this.lookStamp = stamp;
+      this.lookCache.clear();
+    }
+    const cat = (c: AttributeColumn) => (row >= 0 ? (c.data as Uint32Array)[row] : -1);
+    const team = this.teamOf && row >= 0 ? this.teamOf.id[row] : -1;
+    const key = `${team}|${this.sideCols.map(cat).join(',')}|${this.nationCol ? cat(this.nationCol) : -1}`;
+    let byKey = this.lookCache.get(ref);
+    if (!byKey) this.lookCache.set(ref, (byKey = new Map()));
+    if (byKey.has(key)) return byKey.get(key);
+    const name = (c: AttributeColumn) => (row >= 0 ? (c.categories?.[(c.data as Uint32Array)[row]] ?? '') : '');
+    const teams = this.sideCols.map(name);
+    if (team >= 0 && this.teamOf!.labels[team]) teams.push(this.teamOf!.labels[team]);
+    const got = lookFor(ref, { ...ctx, teams, ...(this.nationCol ? { nation: name(this.nationCol) } : {}) }, lookSkin);
+    byKey.set(key, got);
+    return got;
   }
 
   /** The Mach a row's data gives, NaN when it has none. */
@@ -739,11 +783,13 @@ export class FigureReplay {
         // Its turret turned and its gun raised as the data has them now.
         aim.at(row, o.time, aimNow);
         const pitch = Number.isFinite(aimNow.pitch) ? aimNow.pitch : NO_PITCH;
-        this.batches.add(meshOf(drawn), relativeFrame(fr, o.origin), scale, team, alpha, Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(pitch) : pitch);
+        const m = meshOf(drawn);
+        this.batches.add(m, relativeFrame(fr, o.origin), scale, team, alpha, Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(pitch) : pitch, this.lookOf(m.skin, row));
       } else {
         // A wreck's propellers and rotors stand still.
         const still = dead ? spinPitch(0) : NO_PITCH;
-        this.batches.add(meshOf(drawn), relativeFrame(fr, o.origin), scale, team, alpha, 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still);
+        const m = meshOf(drawn);
+        this.batches.add(m, relativeFrame(fr, o.origin), scale, team, alpha, 0, this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still, this.lookOf(m.skin, row));
       }
       this.placed.push({ box: i, row, kind: kind!, fr, scale, min: t.min, max: t.max });
     }

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { figureFromModelGlb, NO_MATERIAL, type ModelFigure } from './modelpack';
 import { halfBits, halfValue, imageSize, readFloats, toSrgb } from './modelSkin';
-import { packSkinUv, SKIN_GUTTER, skinBytes, skinLayout, unpackSkinUv } from './skinLayout';
+import { lookSkin, packSkinUv, SKIN_GUTTER, skinBytes, skinLayout, unpackSkinUv } from './skinLayout';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords } from './figurepackBin';
 import { buildMeshFigure, decodeSkin, type MeshFigureData } from './meshfig';
 import { meshOf, SKIN_AT } from './instances';
 import { PAINT_WASH, TINT_CUT, TINT_TEAM, TINT_WASH, tintOf, tintWord, washed } from './tint';
-import { halve, tintCell } from './skinWorker';
+import { fillGutter, halve, surfaceCell, tintCell } from './skinWorker';
 import { figureGlslFs, figureGlslVs, figureWgsl } from '../render/figureShaders';
 
 /** The first bytes of a PNG `w` x `h` (its signature and header: all `imageSize` reads). */
@@ -65,7 +65,7 @@ const bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.b
  * A synthetic textured unit: a hull of two primitives (a painted box with an image and texture coordinates; a glass
  * box with vertex colours, as normalized bytes interleaved with padding) and a turret with no material, at two builds.
  */
-function texturedGlb(opts: { cutout?: boolean } = {}): Uint8Array {
+function texturedGlb(opts: { cutout?: boolean; maps?: boolean; looks?: boolean } = {}): Uint8Array {
   const views: Uint8Array[] = [];
   const strides: Record<number, number> = {};
   const accessors: object[] = [];
@@ -93,7 +93,12 @@ function texturedGlb(opts: { cutout?: boolean } = {}): Uint8Array {
   for (let l = 0; l < 2; l++) {
     const hull = meshes.push({
       primitives: [
-        prim([-3, 0, -1.5], [3, 1.5, 1.5], (a) => ({ attributes: { ...a, TEXCOORD_0: acc({ bufferView: view(bytes(uv)), componentType: 5126, count: 8, type: 'VEC2' }) }, material: 0 })),
+        prim([-3, 0, -1.5], [3, 1.5, 1.5], (a) => ({
+          attributes: { ...a, TEXCOORD_0: acc({ bufferView: view(bytes(uv)), componentType: 5126, count: 8, type: 'VEC2' }) },
+          material: 0,
+          // A winter look: the paint drawn with material 2 (its own image).
+          ...(opts.looks ? { extensions: { KHR_materials_variants: { mappings: [{ material: 0, variants: [0] }, { material: 2, variants: [1] }] } } } : {}),
+        })),
         prim([0, 1.5, -0.5], [1, 2, 0.5], (a) => ({ attributes: { ...a, COLOR_0: acc({ bufferView: view(col, 8), componentType: 5121, normalized: true, count: 8, type: 'VEC4' }) }, material: 1 })),
       ],
     }) - 1;
@@ -103,11 +108,33 @@ function texturedGlb(opts: { cutout?: boolean } = {}): Uint8Array {
     nodes[li].children!.push(nodes.push({ name: 'hull', mesh: hull }) - 1, nodes.push({ name: 'turret', mesh: turret, extras: { joint: 'yaw', pivot: [0, 2, 0] } }) - 1);
   }
   const image = view(png(64, 32));
-  const materials = [
-    { pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 1], baseColorTexture: { index: 0 } }, extras: { kind: 'paint' }, ...(opts.cutout ? { alphaMode: 'MASK', alphaCutoff: 0.4 } : {}) },
+  const images: object[] = [{ bufferView: image, mimeType: 'image/png' }];
+  const textures: object[] = [{ source: 0 }];
+  const add = (b: Uint8Array, mime: string) => {
+    images.push({ bufferView: view(b), mimeType: mime });
+    return textures.push({ source: images.length - 1 }) - 1;
+  };
+  const maps = opts.maps ? { nrm: add(jpeg(32, 16), 'image/jpeg'), mr: add(jpeg(32, 16), 'image/jpeg') } : null;
+  const materials: object[] = [
+    {
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.5, 0.5, 0.5, 1],
+        baseColorTexture: { index: 0 },
+        ...(maps ? { metallicRoughnessTexture: { index: maps.mr }, roughnessFactor: 0.8, metallicFactor: 0.5 } : {}),
+      },
+      ...(maps ? { normalTexture: { index: maps.nrm, scale: 0.7 }, occlusionTexture: { index: maps.mr } } : {}),
+      extras: { kind: 'paint' },
+      ...(opts.cutout ? { alphaMode: 'MASK', alphaCutoff: 0.4 } : {}),
+    },
     { pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 0.4] }, alphaMode: 'BLEND', extras: { kind: 'Glass' } },
   ];
-  return glb({ nodes, meshes, accessors, materials, textures: [{ source: 0 }], images: [{ bufferView: image, mimeType: 'image/png' }] }, views, strides);
+  const json: Record<string, unknown> = { nodes, meshes, accessors, materials, textures, images };
+  if (opts.looks) {
+    materials.push({ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index: add(jpeg(128, 64), 'image/jpeg') } }, extras: { kind: 'paint' } });
+    json.extensionsUsed = ['KHR_materials_variants'];
+    json.extensions = { KHR_materials_variants: { variants: [{ name: 'summer', extras: { default: true, env: 'summer' } }, { name: 'winter', extras: { env: 'winter', team: 'RU', label: 'Winter' } }] } };
+  }
+  return glb(json, views, strides);
 }
 
 /** An untextured unit as the packs had them: one primitive a part, no materials. */
@@ -208,6 +235,76 @@ describe('model skins: reading', () => {
     expect(c.nv.reduce((s, x) => s + x, 0)).toBe(n);
     expect(Math.max(...c.nv)).toBeLessThanOrEqual(0xffff);
     expect(c.nt.reduce((s, x) => s + x, 0)).toBe(n / 3);
+  });
+});
+
+describe('model skins: surface maps and looks', () => {
+  it('reads normal, metal/roughness and occlusion maps and the factors; a plain file keeps none', () => {
+    const m = figureFromModelGlb(texturedGlb({ maps: true }));
+    expect(m.materials![0]).toMatchObject({ image: 0, normal: 1, normalScale: 0.7, mr: 2, ao: 2, rough: 0.8, metal: 0.5 });
+    expect(m.images!.map((i) => [i.w, i.h, i.png, i.src])).toEqual([[64, 32, true, 0], [32, 16, false, 1], [32, 16, false, 2]]);
+    // The glass has no factors: the plain look (rough 1, metal 0), never glTF's default metal.
+    expect(m.materials![1].metal).toBeUndefined();
+    const plain = figureFromModelGlb(texturedGlb());
+    expect(plain.materials![0].normal).toBeUndefined();
+    expect(plain.materials![0].rough).toBeUndefined();
+    const back = decodePackFigure(encodePackFigure(m)) as unknown as ModelFigure;
+    expect(back.materials).toEqual(m.materials);
+  });
+
+  it('puts the maps cell for cell in a surface atlas; without maps there is none', () => {
+    const m = asMesh(figureFromModelGlb(texturedGlb({ maps: true })), { at: '/u/test/a', tag: 't' });
+    const t = buildMeshFigure(m);
+    expect(t.skin!.surface).toBe(true);
+    expect(t.skin!.cells[0]).toMatchObject({ src: 0, nrm: 1, nscale: 0.7, mr: 2, ao: 2, rough: 0.8, metal: 0.5 });
+    const plain = buildMeshFigure(asMesh(figureFromModelGlb(texturedGlb()), { at: '/u/test/b', tag: 't' }));
+    expect(plain.skin!.surface).toBeUndefined();
+    expect(plain.skin!.cells[0].nrm).toBeUndefined();
+    // Half size, cells at half their places (even numbers all).
+    for (const c of t.skin!.cells) expect([c.x, c.y, c.w, c.h].every((x) => x % 2 === 0)).toBe(true);
+  });
+
+  it('writes the surface cell: the map\'s normal at its strength, roughness and metal times the factors', () => {
+    const px = new Uint8Array(2 * 1 * 4);
+    const nrm = new Uint8ClampedArray([228, 28, 255, 255, 128, 128, 255, 255]);
+    const mr = new Uint8ClampedArray([255, 200, 100, 255, 255, 0, 255, 255]);
+    surfaceCell(px, 2, 0, 0, 2, 1, { rough: 0.5, metal: 1, nscale: 0.5 }, nrm, mr);
+    expect([...px]).toEqual([178, 78, 100, 100, 128, 128, 0, 255]);
+    surfaceCell(px, 2, 0, 0, 2, 1, { rough: 0.25 }, null, null);
+    expect([...px]).toEqual([128, 128, 64, 0, 128, 128, 64, 0]);
+    // A gutter: the edge copied out.
+    const g = new Uint8Array(6 * 6 * 4);
+    g.set([9, 8, 7, 6], ((2 * 6) + 2) * 4);
+    fillGutter(g, 6, 6, 2, 2, 1, 1, 2);
+    expect([...g.subarray(0, 4)]).toEqual([9, 8, 7, 6]);
+    expect([...g.subarray((5 * 6 + 5) * 4, (5 * 6 + 5) * 4 + 4)]).toEqual([0, 0, 0, 0]);
+    expect([...g.subarray((4 * 6 + 4) * 4, (4 * 6 + 4) * 4 + 4)]).toEqual([9, 8, 7, 6]);
+  });
+
+  it('reads the looks, the default first, and lays a look\'s image into the same cell', () => {
+    const m = figureFromModelGlb(texturedGlb({ looks: true }));
+    expect(m.variants!.map((v) => [v.name, v.default ?? false, v.env, v.team, v.map])).toEqual([
+      ['summer', true, 'summer', undefined, []],
+      ['winter', false, 'winter', 'RU', [0, 2]],
+    ]);
+    // The winter material is drawn only in its look: no cell of its own by default.
+    expect(m.materials![2].spare).toBe(true);
+    const t = buildMeshFigure(asMesh(m, { at: '/u/test/c', tag: 't' }));
+    const ref = t.skin!;
+    expect(ref.cells).toHaveLength(1);
+    // The paint's cell is sized for the larger winter image (128 x 64 against 64 x 32).
+    expect([ref.cells[0].w, ref.cells[0].h]).toEqual([128, 64]);
+    expect(ref.looks).toHaveLength(1);
+    const winter = lookSkin(ref, 1);
+    expect(winter.key).not.toBe(ref.key);
+    expect(winter.cells[0]).toMatchObject({ src: 1, x: ref.cells[0].x, y: ref.cells[0].y, w: 128, h: 64 });
+    for (const c of winter.cells[0].tint) expect(c).toBeCloseTo(1, 6);
+    expect(lookSkin(ref, 1)).toBe(winter);
+    expect(lookSkin(ref, 0).key).toBe(ref.key);
+    expect(lookSkin(ref, 0).looks).toBeUndefined();
+    // The look survives the servers' binary form.
+    const back = decodePackFigure(encodePackFigure(m)) as unknown as ModelFigure;
+    expect(back.variants).toEqual(m.variants);
   });
 });
 

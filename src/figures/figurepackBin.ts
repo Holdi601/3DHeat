@@ -28,10 +28,11 @@ export interface PackFigure {
 
 /**
  * Changes when what the servers make of a model changes (2: triangle counts over 65,535 kept, `WIDE_COUNTS`; 3: every
- * primitive of a part read, with its materials, colours and texture coordinates, `skins`), so
+ * primitive of a part read, with its materials, colours and texture coordinates, `skins`; 4: normal and
+ * metal/roughness maps, factors and looks, `modelSkin.ts`), so
  * a browser's copy kept for good under the old tag is asked for again.
  */
-export const PACK_FIGURE_FORMAT = 3;
+export const PACK_FIGURE_FORMAT = 4;
 
 /** 'H3FP', little-endian. */
 const MAGIC = 0x50463348;

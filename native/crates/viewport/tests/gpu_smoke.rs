@@ -92,7 +92,7 @@ fn packet() -> Packet {
         // A cube, a figure, a glyph, a triangle, a trail, the objectives' marks and the lines over
         // the picture, so every scene pipeline draws too.
         cubes: vec![0.5, 0.5, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0],
-        figures: vec![(7, 1)],
+        figures: vec![(7, 1, 0)],
         instances: instance(),
         tris: tri(),
         trails: tri()[..14].to_vec(),
@@ -321,6 +321,14 @@ fn draws_heat_offscreen() {
         r.figures.mesh_slice(&r.device, &r.queue, &m).expect("atlas slice");
     }
     assert_eq!(r.figures.skin_bytes, (16 + 4 + 1) * 4);
+    // Its surface atlas (normal x and y, roughness, metal) at half the size, atlas 1's (`base` in the
+    // levels word): the mesh draws with the surface pipelines.
+    for (level, side) in [(0u32, 2u32), (1, 1)] {
+        let mut m = le(&[0xFFFF_FFFE, 2, 2, 2, 2 | (1 << 8), level, 0, side]);
+        m.extend(std::iter::repeat_n([150u8, 110, 90, 200], (side * side) as usize).flatten());
+        r.figures.mesh_slice(&r.device, &r.queue, &m).expect("surface atlas slice");
+    }
+    assert_eq!(r.figures.skin_bytes, (16 + 4 + 1) * 4 + (4 + 1) * 4);
     r.figures.mesh_slice(&r.device, &r.queue, &le(&[0xFFFF_FFFD, 7, 1, 0])).expect("mesh's atlas");
     for m in tracks_messages() {
         r.tracks.message(&r.device, &r.queue, &m).expect("tracks message");

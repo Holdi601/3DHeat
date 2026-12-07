@@ -61,6 +61,8 @@ export interface ImageLevel {
 export interface ModelLevel {
   kind: 'model';
   name: string;
+  /** The level's climate where its file says it (`asset.extras.env`: `winter`, `desert`, ...): picks the models' looks (`figures/looks.ts`). */
+  env?: string;
   /** Interleaved position+normal, ready for a VBO. Shared by every draw below. */
   vertices: Float32Array;
   /**
@@ -103,6 +105,12 @@ export interface ModelLevel {
   tileRects?: Float32Array | null;
   /** Every texture the level carries, packed into one encoded image. */
   atlas?: Blob | null;
+  /**
+   * The textures' normal, roughness and metal maps, cell for cell where `atlas` has the images at half its size
+   * (`data/atlas.ts` `composeSurface`; raw, or encoded in the library). Absent when no image has any: the level
+   * then draws exactly as it did before surfaces existed.
+   */
+  surface?: Blob | null;
   /**
    * Draw the ground with its texture.
    *
@@ -455,6 +463,7 @@ export function sameLevelUpload(a: Level | null, b: Level | null): boolean {
     a.uvTiles === b.uvTiles &&
     a.tileRects === b.tileRects &&
     a.atlas === b.atlas &&
+    a.surface === b.surface &&
     a.structureIndices === b.structureIndices &&
     a.structureEdges === b.structureEdges &&
     a.waterIndices === b.waterIndices

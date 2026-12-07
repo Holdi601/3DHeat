@@ -50,7 +50,7 @@ function makeSkin(pack: CarPack, car: PackCar): { ref: SkinRef; plan: CarSkinPla
   if (!layout) return null;
   // One atlas for every car of the file drawing the same images the same way: keyed by the file, the images' places in
   // it and their cells.
-  const used = layout.cells.map((c) => `${images[c.src].at}+${images[c.src].bytes}@${c.x},${c.y},${c.w},${c.h}`).join(';');
+  const used = layout.cells.map((c) => `${images[c.src ?? -1]?.at}+${images[c.src ?? -1]?.bytes}@${c.x},${c.y},${c.w},${c.h}`).join(';');
   const file = `${pack.game}|${pack.source}|${pack.blob.size}`;
   const ref: SkinRef = {
     key: `car:${file}:${layout.w}x${layout.h}:${used}`,

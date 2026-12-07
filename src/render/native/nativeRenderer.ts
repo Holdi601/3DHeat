@@ -55,7 +55,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
@@ -1026,7 +1026,7 @@ export class NativeRenderer implements Renderer {
       this.meshFrame++;
       for (const b of p.figureBatches) if (b.count > 0) this.meshFor(b.mesh);
       w.open(SECTION.figures);
-      writeFigures(w, p.figureBatches, (id) => this.meshes.has(id));
+      writeFigures(w, p.figureBatches, (id) => this.meshes.has(id), (b) => this.skins.get(b.skin)?.id ?? NO_SKIN);
       w.close();
       this.evictMeshes();
     }
@@ -1655,17 +1655,19 @@ export class NativeRenderer implements Renderer {
   private meshBudget = MESH_BYTES_PER_FRAME;
   /** Pack models' atlases in the viewport (ids of its own), and the atlas each mesh there was last told to draw with. */
   private nextSkin = 1;
-  private readonly skins = new FigureSkins<{ id: number; w: number; h: number; levels: number }>(
+  private readonly skins = new FigureSkins<{ id: number; w: number; h: number; levels: number; surface?: { id: number; w: number; h: number } }>(
     {
-      create: (w, h, levels) => ({ id: this.nextSkin++, w, h, levels }),
-      write: (t, level, y, rows, data) => {
+      create: (w, h, levels, surf) => ({ id: this.nextSkin++, w, h, levels, ...(surf ? { surface: { id: this.nextSkin++, w: surf.w, h: surf.h } } : {}) }),
+      write: (t, level, y, rows, data, layer) => {
+        // A surface atlas's slices name the atlas it belongs to in the levels word (`figures.rs` `skin_slice`).
+        const s = layer === 1 && t.surface ? t.surface : null;
         const buf = new ArrayBuffer(32 + data.byteLength);
-        new Uint32Array(buf, 0, 8).set([SKIN_SLICE, t.id, t.w, t.h, t.levels, level, y, rows]);
+        new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (s ? t.id << 8 : 0), level, y, rows]);
         new Uint8Array(buf, 32).set(data);
         void this.invoke('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
       },
       destroy: (t) => {
-        void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, t.id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
+        for (const id of t.surface ? [t.surface.id, t.id] : [t.id]) void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
       },
     },
     SKIN_BYTES_PER_FRAME,
