@@ -10,6 +10,8 @@ import {
   TILE_TABLE_WIDTH,
 } from '../types';
 import { VOLUME_GLSL } from '../../volumes/gpu';
+import { SURFACE_FOOT } from '../figureShaders';
+import { surfaceLightGlsl } from '../surfaceLight';
 import { SEE_THROUGH_BELOW } from '../figureShaders';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_GLSL, PEEL_EPSILON_REVERSE } from '../depth';
@@ -1201,6 +1203,36 @@ vec4 sampleAtlas(sampler2D atlas, vec2 uv, vec4 tile) {
 }
 `;
 
+/**
+ * A textured level's normal, roughness and metal maps (`data/atlas.ts` `composeSurface`), as the WebGPU mesh
+ * shader reads them (`webgpu/shaders.ts` SURFACE_WGSL): off (`uSurfaceOn` 0) on a level without, which then
+ * draws exactly as before.
+ */
+const SURFACE_GLSL = `
+uniform sampler2D uSurface;
+uniform float uSurfaceOn;
+${surfaceLightGlsl()}
+float surfaceWeight(vec2 duv1, vec2 duv2, vec4 tile) {
+  if (uSurfaceOn < 0.5) return 0.0;
+  vec2 size = (tile.z != 0.0 ? abs(tile.zw) : vec2(1.0)) * vec2(textureSize(uSurface, 0));
+  float foot = max(length(duv1 * size), length(duv2 * size));
+  return 1.0 - smoothstep(${SURFACE_FOOT[0].toFixed(1)}, ${SURFACE_FOOT[1].toFixed(1)}, foot);
+}
+vec4 sampleSurface(vec2 uv, vec4 tile, vec2 dx, vec2 dy) {
+  if (tile.z == 0.0) return textureGrad(uSurface, clamp(uv, 0.0, 1.0), dx, dy);
+  vec2 size = abs(tile.zw);
+  vec2 local = mix(clamp(uv, 0.0, 1.0), fract(uv), step(0.0, tile.zw));
+  return textureGrad(uSurface, tile.xy + local * size, dx * size, dy * size);
+}
+vec3 surfaceShade(vec3 base, float lit, vec3 n, vec3 v, vec4 surf, float sw, float bright) {
+  float rough = surf.z;
+  float metal = surf.w * sw;
+  float gloss = max(metal, 1.0 - smoothstep(0.9, 1.0, rough)) * sw;
+  vec3 spec = surfaceSpecular(base, n, v, normalize(vec3(0.4, 0.85, 0.3)), rough, metal, vec3(0.55 * bright), vec3(0.6 * bright), vec3(0.3 * bright), 1.0);
+  return base * lit * (1.0 - metal) + spec * gloss;
+}
+`;
+
 export const MESH_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
@@ -1289,10 +1321,15 @@ uniform float uSliceOutside;
 ${CULL_UNIFORMS}
 layout(location = 0) out vec4 outColor;
 ${ATLAS_SAMPLE}
+${SURFACE_GLSL}
 void main() {
   // Derivatives first, before anything can discard. A discarded fragment stops
   // contributing to its quad, and its neighbours' derivatives go with it.
-  vec3 faceRaw = cross(dFdx(vWorld), dFdy(vWorld));
+  vec3 dp1 = dFdx(vWorld);
+  vec3 dp2 = dFdy(vWorld);
+  vec3 faceRaw = cross(dp1, dp2);
+  vec2 duv1 = dFdx(vUv);
+  vec2 duv2 = dFdy(vUv);
   // The texture read too, for the same reason: its mip level comes from the
   // UV's derivatives. A vertex with no texture carries -1, which the clamp keeps
   // a legal read; its result is simply not used.
@@ -1344,6 +1381,16 @@ ${CULL_TEST}
   // depth test is down to rounding; lit by its own normal, the back one comes
   // out in dark triangles through the front.
   if (uTexture > 1.5 && dot(n, uCameraPos - vWorld) < 0.0) n = -n;
+  // The texture's normal, roughness and metal (SURFACE_GLSL), where the level has them and a pixel is near enough.
+  vec4 surf = vec4(0.5, 0.5, 1.0, 0.0);
+  float sw = 0.0;
+  if (uTexture > 0.0 && textured) {
+    sw = surfaceWeight(duv1, duv2, vTile);
+    if (sw > 0.0) {
+      surf = sampleSurface(vUv, vTile, duv1, duv2);
+      n = normalize(mix(n, surfaceNormal(n, dp1, dp2, duv1, duv2, surf.xy, 1.0), sw));
+    }
+  }
   float key  = max(0.0, dot(n, normalize(vec3(0.4, 0.85, 0.3))));
   float fill = max(0.0, dot(n, normalize(vec3(-0.5, 0.15, -0.7))));
   float lum = (0.26 + 0.55 * key + 0.14 * fill) * uBrightness;
@@ -1400,7 +1447,8 @@ ${CULL_TEST}
       lum = uBrightness * mix(1.0, shaded / 0.8, 0.45);
     }
   }
-  outColor = vec4(uTint * base * lum, alpha * sliceFade);
+  if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * sliceFade);
+  else outColor = vec4(uTint * base * lum, alpha * sliceFade);
 }
 `;
 

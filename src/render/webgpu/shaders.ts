@@ -2,7 +2,8 @@ import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { TEAM_CHROMA, TEAM_LIGHTNESS, teamPaletteLab } from '../colors';
 import { FILTER_MASK_CAPACITY } from '../types';
 import { volumeWgsl } from '../../volumes/gpu';
-import { SEE_THROUGH_BELOW } from '../figureShaders';
+import { SEE_THROUGH_BELOW, SURFACE_FOOT } from '../figureShaders';
+import { surfaceLightWgsl } from '../surfaceLight';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_WGSL } from '../depth';
 
@@ -1444,6 +1445,47 @@ fn fsMap(in : MapOut) -> @location(0) vec4<f32> {
 `;
 
 /**
+ * A textured level's normal, roughness and metal maps (`data/atlas.ts` `composeSurface`): the colour atlas's
+ * cells at half its size, read with the colour's own coordinates. The renderer binds a 1 x 1 placeholder when the
+ * level has none, and then nothing here is read or changed: such a level draws exactly as before.
+ *
+ * Read only where a pixel covers few of its texels (`SURFACE_FOOT`, faded): further off the maps' detail is below
+ * a pixel and the read would only cost. The level's own key light gives the highlight its direction and strength;
+ * a texture without maps (flat, roughness 1, not metal) gets none, as before.
+ */
+const SURFACE_WGSL = /* wgsl */ `
+@group(1) @binding(4) var surfaceTex : texture_2d<f32>;
+${surfaceLightWgsl()}
+
+fn surfaceWeight(duv1 : vec2<f32>, duv2 : vec2<f32>, tile : vec4<f32>) -> f32 {
+  let dims = vec2<f32>(textureDimensions(surfaceTex));
+  if (dims.x < 2.0) { return 0.0; }
+  let size = select(vec2<f32>(1.0), abs(tile.zw), tile.z != 0.0) * dims;
+  let foot = max(length(duv1 * size), length(duv2 * size));
+  return 1.0 - smoothstep(${SURFACE_FOOT[0].toFixed(1)}, ${SURFACE_FOOT[1].toFixed(1)}, foot);
+}
+
+fn sampleSurface(uv : vec2<f32>, tile : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
+  if (tile.z == 0.0) {
+    return textureSampleGrad(surfaceTex, atlasSampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), dx, dy);
+  }
+  let size = abs(tile.zw);
+  let local = select(clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(uv), tile.zw > vec2<f32>(0.0));
+  return textureSampleGrad(surfaceTex, atlasSampler, tile.xy + local * size, dx * size, dy * size);
+}
+
+// The lit colour with the maps: the level's light on the bent normal (shade), metals' colour into the highlight
+// instead of the diffuse, the highlight from the key light. A rough non-metal gets no highlight at all.
+fn surfaceShade(base : vec3<f32>, lit : f32, n : vec3<f32>, v : vec3<f32>, surf : vec4<f32>, sw : f32, bright : f32) -> vec3<f32> {
+  let rough = surf.z;
+  let metal = surf.w * sw;
+  let gloss = max(metal, 1.0 - smoothstep(0.9, 1.0, rough)) * sw;
+  let spec = surfaceSpecular(base, n, v, normalize(vec3<f32>(0.4, 0.85, 0.3)), rough, metal, vec3<f32>(0.55 * bright), vec3<f32>(0.6 * bright), vec3<f32>(0.3 * bright), 1.0);
+  return base * lit * (1.0 - metal) + spec * gloss;
+}
+`;
+
+/**
  * Level surfaces, in two looks selected by `tint.w`.
  *
  * Ground is flat grey: it is context, and colour in it would be read as data.
@@ -1483,6 +1525,7 @@ struct MeshUniforms {
 // know textures exist. A 1x1 placeholder is bound when the level has none.
 ${ATLAS_WGSL}
 ${attributes}
+${SURFACE_WGSL}
 
 struct MeshOut {
   @builtin(position) pos : vec4<f32>,
@@ -1543,7 +1586,11 @@ fn sliceFade(world : vec3<f32>) -> f32 {
 fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // Derivatives first, unconditionally: they are only defined in uniform
   // control flow, and everything below this point can discard.
-  let faceRaw = cross(dpdx(in.world), dpdy(in.world));
+  let dp1 = dpdx(in.world);
+  let dp2 = dpdy(in.world);
+  let faceRaw = cross(dp1, dp2);
+  let duv1 = dpdx(in.uv);
+  let duv2 = dpdy(in.uv);
   // The texture too: its mip level comes from the UV's derivatives, so it is
   // only valid in uniform control flow, and everything below can discard. A
   // vertex with no texture carries -1; the clamp keeps that a legal read and
@@ -1587,6 +1634,16 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // out in dark triangles through the front.
   if (u.cullCfg.w > 1.5 && dot(n, u.camera.xyz - in.world) < 0.0) {
     n = -n;
+  }
+  // The texture's normal, roughness and metal (levelSurface), where the level has them and a pixel is near enough.
+  var surf = vec4<f32>(0.5, 0.5, 1.0, 0.0);
+  var sw = 0.0;
+  if (u.cullCfg.w > 0.5 && textured) {
+    sw = surfaceWeight(duv1, duv2, in.tile);
+    if (sw > 0.0) {
+      surf = sampleSurface(in.uv, in.tile, duv1, duv2);
+      n = normalize(mix(n, surfaceNormal(n, dp1, dp2, duv1, duv2, surf.xy, 1.0), sw));
+    }
   }
   let key = max(0.0, dot(n, normalize(vec3<f32>(0.4, 0.85, 0.3))));
   let fill = max(0.0, dot(n, normalize(vec3<f32>(-0.5, 0.15, -0.7))));
@@ -1644,6 +1701,9 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
       let bright = max(u.cfg.w, 1e-3);
       shadeOut = bright * mix(1.0, (lum / bright) / 0.8, 0.45);
     }
+  }
+  if (sw > 0.0) {
+    return vec4<f32>(u.tint.rgb * surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w), alpha * fade);
   }
   return vec4<f32>(u.tint.rgb * base * shadeOut, alpha * fade);
 }

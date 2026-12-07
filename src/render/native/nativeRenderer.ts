@@ -65,7 +65,8 @@ import { NativeTracks } from './nativeTracks';
 import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
-import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
+import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, LEVEL_SURFACE, imageLevels, imageMessage, indicesMessage, meshMessage } from './levelMessages';
+import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
 import type { LevelIndexSets } from '../levelIndices';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
 import { sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
@@ -906,6 +907,16 @@ export class NativeRenderer implements Renderer {
         .catch(() => {
           // An atlas that will not decode costs the texture, not the level.
         });
+      if (level.surface && isRawAtlas(level.surface)) {
+        // Its surface atlas (normal, roughness, metal), raw: its levels as they are.
+        void imageLevels(level.surface, SURFACE_MIP_LEVELS, stale)
+          .then((img) => {
+            if (img && !stale()) this.sendLevel(imageMessage(LEVEL_SURFACE, 0, img.width, img.height, img.levels));
+          })
+          .catch(() => {
+            // A surface atlas that will not read leaves the level drawn without its maps.
+          });
+      }
     }
   }
 

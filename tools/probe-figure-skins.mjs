@@ -10,6 +10,7 @@
  *   --pack: a model pack folder (model-pack.json + .glb, e.g. extracted samples) used instead of the synthetic one
  *   --tiny=off: game models without their tiny builds (src/figures/tiny.ts), as before them
  *   --maps=off: the synthetic tanks without their normal and metal/roughness maps (src/render/surfaceLight.ts), as before them
+ *   --surface=off: the surface maps switched off at run time, for any pack (src/render/figureSkins.ts setSurfaceMaps)
  *   --looks: the synthetic tanks with a second look (KHR_materials_variants, a winter camouflage for team blue)
  *   --pair-only: no timed views, only the pair below
  *   --tiny-pair: at the end, playback paused, a picture of the overview and the default distance with the tiny builds
@@ -119,6 +120,7 @@ const paintMr = png(256, 256, (x, y) => {
   return [255, worn ? 60 : 140 + Math.round(30 * Math.sin(x * 0.11 + y * 0.07)), worn ? 255 : 0, 255];
 });
 const MAPS = opt('maps', 'on') !== 'off';
+const SURFACE = opt('surface', 'on') !== 'off';
 const LOOKS = argv.includes('--looks');
 
 /** A grille: bars, the gaps cut out. */
@@ -308,6 +310,8 @@ try {
     [ids[0], GAME],
     { timeout: 120_000, polling: 500 },
   );
+  // --surface=off: every model's normal and metal/roughness maps left out at run time (a pack's own files too).
+  if (!SURFACE) await page.evaluate(async () => (await import('/src/render/figureSkins.ts')).setSurfaceMaps(false));
   // No atlases until the timed run without them is done.
   await page.evaluate(async () => (await import('/src/render/figureSkins.ts')).setFigureSkinBudget(0));
   const loaded = await page.evaluate(async (game) => {

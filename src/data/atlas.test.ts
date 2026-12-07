@@ -4,6 +4,8 @@ import {
   GUTTER,
   TILE_SLACK,
   atlasType,
+  surfaceAtlasSize,
+  surfaceTexel,
   halveRgba,
   headerSize,
   isRawAtlas,
@@ -279,5 +281,21 @@ describe('headerSize', () => {
 
   it('gives up on anything else', () => {
     expect(headerSize(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))).toBeNull();
+  });
+});
+
+describe('surface atlas', () => {
+  it('is half the colour atlas, so one UV addresses both', () => {
+    expect(surfaceAtlasSize(4096, 2050)).toEqual({ width: 2048, height: 1025 });
+    expect(surfaceAtlasSize(1, 3)).toEqual({ width: 1, height: 2 });
+  });
+
+  it('holds the normal bent by its scale, roughness and metal by their constants', () => {
+    const out = new Uint8Array(4);
+    surfaceTexel(out, 0, 200, 64, 255, 255, { normalScale: 0.5, rough: 0.6, metal: 1 });
+    expect([...out]).toEqual([164, 96, 153, 255]);
+    // Flat, rough and not metal: what a level shader draws exactly as without maps.
+    surfaceTexel(out, 0, 128, 128, 255, 0, { normalScale: 1, rough: 1, metal: 0 });
+    expect([...out]).toEqual([128, 128, 255, 0]);
   });
 });

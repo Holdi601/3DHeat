@@ -56,6 +56,87 @@ fn meshUv(uv : vec2<f32>) -> vec2<f32> { return uv; }
 fn meshTile(tile : u32) -> vec4<f32> { return tileRect(tile); }
 
 
+@group(1) @binding(4) var surfaceTex : texture_2d<f32>;
+
+fn surfaceNormal(n : vec3<f32>, dp1 : vec3<f32>, dp2 : vec3<f32>, duv1 : vec2<f32>, duv2 : vec2<f32>, xy : vec2<f32>, scale : f32) -> vec3<f32> {
+  // dP/du and dP/dv from the two pixel steps (their scale does not matter), turned with the texture's own
+  // handedness (a mirrored half of a model), laid into the surface.
+  let det = duv1.x * duv2.y - duv2.x * duv1.y;
+  if (det == 0.0) { return n; }
+  let sg = sign(det);
+  var t = (dp1 * duv2.y - dp2 * duv1.y) * sg;
+  var b = (dp2 * duv1.x - dp1 * duv2.x) * sg;
+  t = t - n * dot(n, t);
+  b = b - n * dot(n, b);
+  let tl = length(t);
+  let bl = length(b);
+  if (tl < 1e-30 || bl < 1e-30) { return n; }
+  let c = xy * 2.0 - vec2<f32>(1.0);
+  let z = sqrt(max(0.0, 1.0 - dot(c, c)));
+  let k = c * scale;
+  // +Y of the map is up in the image, the texture's v runs down: the bitangent is along -v.
+  let p = t * (k.x / tl) - b * (k.y / bl) + n * z;
+  let l = length(p);
+  if (l < 1e-6) { return n; }
+  return p / l;
+}
+
+fn surfaceSpecular(base : vec3<f32>, n : vec3<f32>, v : vec3<f32>, l : vec3<f32>, rough : f32, metal : f32, sunCol : vec3<f32>, sky : vec3<f32>, ground : vec3<f32>, ao : f32) -> vec3<f32> {
+  let r = clamp(rough, 0.12, 1.0);
+  let f0 = mix(vec3<f32>(0.04), base, clamp(metal, 0.0, 1.0));
+  let h = normalize(l + v);
+  let nl = max(dot(n, l), 0.0);
+  let nh = max(dot(n, h), 0.0);
+  let lh = max(dot(l, h), 0.0);
+  let a = r * r;
+  let a2 = a * a;
+  let d = nh * nh * (a2 - 1.0) + 1.0;
+  let spec = min(a2 / (3.14159265 * d * d) * nl * 0.25 / max(lh * lh, 0.05), 6.0);
+  let nv = clamp(dot(n, v), 0.0, 1.0);
+  let sharp = (1.0 - r) * (1.0 - r);
+  let fres = f0 + (vec3<f32>(1.0) - f0) * (pow(1.0 - nv, 5.0) * sharp);
+  let rd = reflect(-v, n);
+  let env = mix(ground, sky, 0.5 + 0.5 * clamp(rd.y, -1.0, 1.0)) * (1.5 * (1.0 - 0.5 * r));
+  return f0 * sunCol * spec + fres * env * ao;
+}
+
+fn surfaceLight(base : vec3<f32>, n : vec3<f32>, v : vec3<f32>, l : vec3<f32>, rough : f32, metal : f32, ao : f32, sunCol : vec3<f32>, sky : vec3<f32>, ground : vec3<f32>, ambient : f32) -> vec3<f32> {
+  let nl = max(dot(n, l), 0.0);
+  let hemi = vec3<f32>(ambient) + ground + (sky - ground) * (0.5 + 0.5 * n.y);
+  let m = clamp(metal, 0.0, 1.0);
+  let diffuse = base * (1.0 - m) * (hemi * ao + sunCol * nl);
+  return diffuse + surfaceSpecular(base, n, v, l, rough, m, sunCol, sky, ground, ao);
+}
+
+
+fn surfaceWeight(duv1 : vec2<f32>, duv2 : vec2<f32>, tile : vec4<f32>) -> f32 {
+  let dims = vec2<f32>(textureDimensions(surfaceTex));
+  if (dims.x < 2.0) { return 0.0; }
+  let size = select(vec2<f32>(1.0), abs(tile.zw), tile.z != 0.0) * dims;
+  let foot = max(length(duv1 * size), length(duv2 * size));
+  return 1.0 - smoothstep(4.0, 8.0, foot);
+}
+
+fn sampleSurface(uv : vec2<f32>, tile : vec4<f32>, dx : vec2<f32>, dy : vec2<f32>) -> vec4<f32> {
+  if (tile.z == 0.0) {
+    return textureSampleGrad(surfaceTex, atlasSampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), dx, dy);
+  }
+  let size = abs(tile.zw);
+  let local = select(clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(uv), tile.zw > vec2<f32>(0.0));
+  return textureSampleGrad(surfaceTex, atlasSampler, tile.xy + local * size, dx * size, dy * size);
+}
+
+// The lit colour with the maps: the level's light on the bent normal (shade), metals' colour into the highlight
+// instead of the diffuse, the highlight from the key light. A rough non-metal gets no highlight at all.
+fn surfaceShade(base : vec3<f32>, lit : f32, n : vec3<f32>, v : vec3<f32>, surf : vec4<f32>, sw : f32, bright : f32) -> vec3<f32> {
+  let rough = surf.z;
+  let metal = surf.w * sw;
+  let gloss = max(metal, 1.0 - smoothstep(0.9, 1.0, rough)) * sw;
+  let spec = surfaceSpecular(base, n, v, normalize(vec3<f32>(0.4, 0.85, 0.3)), rough, metal, vec3<f32>(0.55 * bright), vec3<f32>(0.6 * bright), vec3<f32>(0.3 * bright), 1.0);
+  return base * lit * (1.0 - metal) + spec * gloss;
+}
+
+
 struct MeshOut {
   @builtin(position) pos : vec4<f32>,
   @location(0) normal : vec3<f32>,
@@ -115,7 +196,11 @@ fn sliceFade(world : vec3<f32>) -> f32 {
 fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // Derivatives first, unconditionally: they are only defined in uniform
   // control flow, and everything below this point can discard.
-  let faceRaw = cross(dpdx(in.world), dpdy(in.world));
+  let dp1 = dpdx(in.world);
+  let dp2 = dpdy(in.world);
+  let faceRaw = cross(dp1, dp2);
+  let duv1 = dpdx(in.uv);
+  let duv2 = dpdy(in.uv);
   // The texture too: its mip level comes from the UV's derivatives, so it is
   // only valid in uniform control flow, and everything below can discard. A
   // vertex with no texture carries -1; the clamp keeps that a legal read and
@@ -159,6 +244,16 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // out in dark triangles through the front.
   if (u.cullCfg.w > 1.5 && dot(n, u.camera.xyz - in.world) < 0.0) {
     n = -n;
+  }
+  // The texture's normal, roughness and metal (levelSurface), where the level has them and a pixel is near enough.
+  var surf = vec4<f32>(0.5, 0.5, 1.0, 0.0);
+  var sw = 0.0;
+  if (u.cullCfg.w > 0.5 && textured) {
+    sw = surfaceWeight(duv1, duv2, in.tile);
+    if (sw > 0.0) {
+      surf = sampleSurface(in.uv, in.tile, duv1, duv2);
+      n = normalize(mix(n, surfaceNormal(n, dp1, dp2, duv1, duv2, surf.xy, 1.0), sw));
+    }
   }
   let key = max(0.0, dot(n, normalize(vec3<f32>(0.4, 0.85, 0.3))));
   let fill = max(0.0, dot(n, normalize(vec3<f32>(-0.5, 0.15, -0.7))));
@@ -216,6 +311,9 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
       let bright = max(u.cfg.w, 1e-3);
       shadeOut = bright * mix(1.0, (lum / bright) / 0.8, 0.45);
     }
+  }
+  if (sw > 0.0) {
+    return vec4<f32>(u.tint.rgb * surfaceShade(base, shadeOut, n, normalize(u.camera.xyz - in.world), surf, sw, u.cfg.w), alpha * fade);
   }
   return vec4<f32>(u.tint.rgb * base * shadeOut, alpha * fade);
 }

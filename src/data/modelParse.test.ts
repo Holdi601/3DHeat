@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeNormals, fileBytes, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
+import { computeNormals, fileBytes, markSurfaces, markWrapping, parseGlb, parseObj, parsePly, parseStl, type RawImage } from './modelParse';
 import { simplifyMesh } from './simplify';
 
 /** A unit cube as 12 triangles, used as the shared fixture across formats. */
@@ -719,5 +719,30 @@ describe('picked files', () => {
     const bytes = new Uint8Array(1000).map((_, i) => (i * 7) & 255);
     const got = new Uint8Array(await fileBytes(new Blob([bytes]), 64));
     expect(got).toEqual(bytes);
+  });
+});
+
+describe('level surfaces', () => {
+  const img = () => ({ mime: 'image/png', bytes: new Uint8Array(4) as Uint8Array<ArrayBuffer> });
+  it('gives each base image the normal, metal/roughness and occlusion maps and constants of its material', () => {
+    const images: RawImage[] = [img(), img(), img(), img(), img()];
+    const textures = [0, 1, 2, 3, 4].map((source) => ({ source }));
+    markSurfaces(
+      [
+        { pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 2 } }, normalTexture: { index: 1, scale: 0.5 }, occlusionTexture: { index: 2 } },
+        // The same base image again: the first material wins.
+        { pbrMetallicRoughness: { baseColorTexture: { index: 0 }, roughnessFactor: 0.2 } },
+        // Constants alone; a map on another texture coordinate is left out.
+        { pbrMetallicRoughness: { baseColorTexture: { index: 3 }, roughnessFactor: 0.4 }, normalTexture: { index: 1, texCoord: 1 } },
+        // Nothing but a base colour: no surface.
+        { pbrMetallicRoughness: { baseColorTexture: { index: 4 } } },
+      ],
+      textures,
+      images,
+    );
+    expect(images[0].surface).toEqual({ normal: 1, normalScale: 0.5, mr: 2, ao: 2, rough: 1, metal: 1 });
+    expect(images[3].surface).toEqual({ normalScale: 1, rough: 0.4, metal: 0 });
+    expect(images[4].surface).toBeUndefined();
+    expect(images[1].surface).toBeUndefined();
   });
 });

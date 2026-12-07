@@ -13,6 +13,7 @@
  *   UVs, tile numbers (u32), the tile table and the four index sets;
  * - `LEVEL_IMAGE`: a mesh id, width, height, mip count, then each level's RGBA (the level's
  *   atlas, a tile's image), each half the one before;
+ * - `LEVEL_SURFACE`: as `LEVEL_IMAGE`, the level's surface atlas (normal, roughness, metal; mesh 0 only);
  * - `LEVEL_MAP`: an image level's picture: width, height, RGBA;
  * - `LEVEL_DROP`: a world tile's id, gone (`0xffffffff`: every tile);
  * - `LEVEL_INDICES`: the level's ground, structure and edge index counts, then the sets - a new
@@ -28,6 +29,8 @@ export const LEVEL_MAP = 3;
 export const LEVEL_DROP = 4;
 /** A new simplification of the loaded level (`setLevelIndices`): ground, structure and edge counts, then the three sets. */
 export const LEVEL_INDICES = 8;
+/** The level's surface atlas (`ModelLevel.surface`: normal, roughness, metal), laid out as `LEVEL_IMAGE`. */
+export const LEVEL_SURFACE = 9;
 
 /** The largest texture side the viewport is sent (wgpu's default limit); larger ones are scaled down, as `loadAtlas` does on a smaller device. */
 export const NATIVE_TEXTURE_LIMIT = 8192;
@@ -95,8 +98,8 @@ export function bitmapPixels(b: ImageBitmap): Uint8Array {
  * `LEVEL_IMAGE` or `LEVEL_MAP` from its levels' pixels (the first the full size), in parts: the
  * levels go as they lie. Copied into one message, an 8k atlas's 360 MB held the page for 370 ms.
  */
-export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP, id: number, width: number, height: number, levels: Uint8Array[]): Uint8Array[] {
-  const head = kind === LEVEL_IMAGE ? [kind, id >>> 0, width, height, levels.length] : [kind, width, height];
+export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeof LEVEL_SURFACE, id: number, width: number, height: number, levels: Uint8Array[]): Uint8Array[] {
+  const head = kind === LEVEL_MAP ? [kind, width, height] : [kind, id >>> 0, width, height, levels.length];
   return [new Uint8Array(new Uint32Array(head).buffer), ...levels];
 }
 

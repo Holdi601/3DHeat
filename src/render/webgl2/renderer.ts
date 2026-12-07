@@ -101,6 +101,8 @@ const BLOCK_SHIFT = Math.log2(SAMPLE_BLOCK);
 const LINE_UNIT = 16;
 /** The tile table's texture unit; see `bindAtlas`. */
 const TILE_UNIT = 17;
+/** The level's surface atlas (`bindAtlas`); 20 and 21 are the figures' (`webgl2/figures.ts`). */
+const LEVEL_SURFACE_UNIT = 22;
 /** The heat pass's bearing texture (`setDirections`). */
 const DIR_UNIT = 18;
 /** The heat pass's per-row weight, when heat is weighed by value (`RenderParams.weightColumn`). */
@@ -192,6 +194,8 @@ interface GlMesh {
   tileTex: WebGLTexture | null;
   /** The level's atlas once decoded, or a tile's own image; null without one. */
   texture: WebGLTexture | null;
+  /** The level's surface atlas (normal, roughness, metal: `ModelLevel.surface`) once written; absent without one. */
+  surface?: WebGLTexture | null;
   /** Shaded VAO, its element buffer the ground's; the other sets are swapped in and back. */
   vao: WebGLVertexArrayObject;
   /** Positions only, with the structure edges. */
@@ -876,6 +880,7 @@ export class Webgl2Renderer implements Renderer {
     this.levelMesh = mesh;
     this.levelOwnBytes = mesh.bytes;
     if (level.atlas && level.uvs) this.loadAtlas(level.atlas, mesh);
+    if (level.atlas && level.uvs && level.surface && isRawAtlas(level.surface)) this.loadAtlas(level.surface, mesh, true);
   }
 
   /**
@@ -1055,6 +1060,8 @@ export class Webgl2Renderer implements Renderer {
     }
     if (mesh.texture) gl.deleteTexture(mesh.texture);
     if (mesh.tileTex) gl.deleteTexture(mesh.tileTex);
+    if (mesh.surface) gl.deleteTexture(mesh.surface);
+    mesh.surface = null;
     mesh.texture = null;
     mesh.tileTex = null;
   }
@@ -1117,6 +1124,8 @@ export class Webgl2Renderer implements Renderer {
     level: number;
     row: number;
     token: number;
+    /** The surface atlas (`loadAtlas` with `surface`), not the colour one. */
+    surface?: boolean;
   }[] = [];
 
   /** Whether all of a mesh's geometry has arrived. */
@@ -1212,7 +1221,8 @@ export class Webgl2Renderer implements Renderer {
       t.level++;
       if (t.level < t.levels.length) continue;
       this.atlasUploads.shift();
-      t.mesh.texture = t.tex;
+      if (t.surface) t.mesh.surface = t.tex;
+      else t.mesh.texture = t.tex;
       const bytes = t.levels.reduce((a, l) => a + l.byteLength, 0);
       t.mesh.bytes += bytes;
       this.levelOwnBytes += bytes;
@@ -1355,7 +1365,7 @@ export class Webgl2Renderer implements Renderer {
    * written to the frame as they are, so decoding this one to linear would draw
    * it darker than the file it came from.
    */
-  private loadAtlas(atlas: Blob, mesh: GlMesh): void {
+  private loadAtlas(atlas: Blob, mesh: GlMesh, surface = false): void {
     const token = this.atlasToken;
     if (isRawAtlas(atlas)) {
       // Raw (`RAW_ATLAS_TYPE`): its levels made in the model worker, written a slice a frame (`flushGeometry`).
@@ -1379,7 +1389,7 @@ export class Webgl2Renderer implements Renderer {
             gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
           }
           gl.bindTexture(gl.TEXTURE_2D, null);
-          this.atlasUploads.push({ tex, mesh, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token });
+          this.atlasUploads.push({ tex, mesh, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token, ...(surface ? { surface } : {}) });
         })
         .catch(() => {
           // An atlas that will not read costs the texture, not the level.
@@ -1459,6 +1469,12 @@ export class Webgl2Renderer implements Renderer {
     gl.bindTexture(gl.TEXTURE_2D, use ? mesh.texture : this.blankTex());
     u.i1('uAtlas', unit);
     u.f1('uTexture', use ? mode : 0);
+    // The surface atlas on a unit of its own; read only with the colour one (`uSurfaceOn`).
+    const surf = use && mesh.surface ? mesh.surface : null;
+    gl.activeTexture(gl.TEXTURE0 + LEVEL_SURFACE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, surf ?? this.blankTex());
+    u.i1('uSurface', LEVEL_SURFACE_UNIT);
+    u.f1('uSurfaceOn', surf ? 1 : 0);
     // The tile table on a unit of its own, and the tile attribute's constant
     // for a mesh without one: generic attribute values are context state, not
     // the VAO's, so it is set where every pass that reads it passes through.

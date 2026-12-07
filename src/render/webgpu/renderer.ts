@@ -576,6 +576,9 @@ export class WebgpuRenderer implements Renderer {
   /** Bumped per level so a late atlas is not uploaded onto the next level. */
   private atlasToken = 0;
   private atlasPlaceholder: GPUTexture | null = null;
+  /** The level's stand-in surface atlas (1 x 1: the mesh shader then reads none), and the pipelines whose shader has one. */
+  private surfacePlaceholder: GPUTexture | null = null;
+  private readonly surfaceReaders = new WeakSet<GPURenderPipeline>();
   private atlasSamplerCache: GPUSampler | null = null;
 
   // Heat probe: WebGPU readback is asynchronous, so a probe returns the most
@@ -1382,7 +1385,7 @@ export class WebgpuRenderer implements Renderer {
     colourWrite = true,
   ): GPURenderPipeline {
     const module = this.device.createShaderModule({ label: 'mesh', code: MESH_WGSL });
-    return this.device.createRenderPipeline({
+    const pipeline = this.device.createRenderPipeline({
       label: `mesh ${topology} ${depthWrite ? 'depth' : 'nodepth'}${colourWrite ? '' : ' depthonly'}`,
       layout: 'auto',
       vertex: {
@@ -1431,6 +1434,8 @@ export class WebgpuRenderer implements Renderer {
         depthCompare: GPU_DEPTH_TEST,
       },
     });
+    this.surfaceReaders.add(pipeline);
+    return pipeline;
   }
 
   /**
@@ -2164,6 +2169,7 @@ export class WebgpuRenderer implements Renderer {
     );
     // Its buffers made over frames (`stepLevelBuild`), then the mesh is the level's.
     const atlas = level.atlas && level.uvs ? level.atlas : null;
+    const surface = atlas && level.surface ? level.surface : null;
     this.levelBuild = {
       steps,
       made: [],
@@ -2171,6 +2177,7 @@ export class WebgpuRenderer implements Renderer {
         this.levelMesh = mesh;
         this.levelOwnBytes = mesh.bytes;
         if (atlas) this.loadAtlas(atlas, mesh);
+        if (surface) this.loadSurface(surface, mesh);
       },
     };
     this.stepLevelBuild();
@@ -2279,6 +2286,7 @@ export class WebgpuRenderer implements Renderer {
       tileTable,
       texture: null,
       textureLevels: null,
+      surface: null,
       groundBuffer,
       structBuffer,
       // A big level's structure edges wait until the wire is shown (`ensureStructureWire`): off by default on
@@ -2331,6 +2339,8 @@ export class WebgpuRenderer implements Renderer {
     mesh.texture?.destroy();
     mesh.texture = null;
     mesh.textureLevels = null;
+    mesh.surface?.destroy();
+    mesh.surface = null;
     mesh.atlasGroups.clear();
     mesh.freed = true;
   }
@@ -2578,6 +2588,45 @@ export class WebgpuRenderer implements Renderer {
   }
 
   /**
+   * The level's surface atlas (`ModelLevel.surface`, raw: its levels made in the model worker), written a slice a
+   * frame as the colour atlas is; counted with the level's own memory.
+   */
+  private loadSurface(surface: Blob, mesh: GpuMesh): void {
+    const token = this.atlasToken;
+    const stale = () => token !== this.atlasToken || mesh.freed;
+    void readRawAtlas(surface, this.device.limits.maxTextureDimension2D)
+      .then((raw) => {
+        if (!raw || stale()) return;
+        const texture = this.device.createTexture({
+          label: 'level surface atlas',
+          size: [raw.width, raw.height],
+          format: 'rgba8unorm',
+          mipLevelCount: raw.levels.length,
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+        });
+        const bytes = raw.levels.reduce((a, l) => a + l.byteLength, 0);
+        this.textureUploads.push({
+          texture,
+          levels: raw.levels,
+          width: raw.width,
+          height: raw.height,
+          level: 0,
+          row: 0,
+          stale,
+          done: () => {
+            mesh.surface = texture;
+            mesh.atlasGroups.clear();
+            mesh.bytes += bytes;
+            this.levelOwnBytes += bytes;
+          },
+        });
+      })
+      .catch(() => {
+        // A surface atlas that will not read leaves the level drawn without its maps.
+      });
+  }
+
+  /**
    * A mesh's atlas bind group for one mesh pipeline: its texture (the level's
    * atlas, a tile's image) or a placeholder, and its tile table or a
    * placeholder.
@@ -2599,6 +2648,7 @@ export class WebgpuRenderer implements Renderer {
           { binding: 1, resource: this.atlasSamplerCache! },
           { binding: 2, resource: { buffer: tiles } },
           { binding: 3, resource: { buffer: this.backedBuffer(mesh) } },
+          ...(this.surfaceReaders.has(pipeline) ? [{ binding: 4, resource: (mesh.surface ?? this.surfacePlaceholder!).createView() }] : []),
         ],
       });
       mesh.atlasGroups.set(pipeline, group);
@@ -2607,7 +2657,7 @@ export class WebgpuRenderer implements Renderer {
   }
 
   /** The texture group of a pipeline that draws nothing textured and reads no tile table (the tiled terrain's ground and boxes). */
-  private plainAtlasGroup(pipeline: GPURenderPipeline): GPUBindGroup {
+  private plainAtlasGroup(pipeline: GPURenderPipeline, surface = true): GPUBindGroup {
     this.ensureAtlasPlaceholders();
     let group = this.plainAtlas.get(pipeline);
     if (!group) {
@@ -2617,6 +2667,8 @@ export class WebgpuRenderer implements Renderer {
         entries: [
           { binding: 0, resource: this.atlasPlaceholder!.createView() },
           { binding: 1, resource: this.atlasSamplerCache! },
+          // The mesh shader's (`fsMesh`) stand-in surface atlas; a peel pipeline reads none.
+          ...(surface ? [{ binding: 4, resource: this.surfacePlaceholder!.createView() }] : []),
         ],
       });
       this.plainAtlas.set(pipeline, group);
@@ -2638,6 +2690,15 @@ export class WebgpuRenderer implements Renderer {
         { bytesPerRow: 4 },
         [1, 1],
       );
+    }
+    if (!this.surfacePlaceholder) {
+      this.surfacePlaceholder = this.device.createTexture({
+        label: 'no surface atlas',
+        size: [1, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      this.device.queue.writeTexture({ texture: this.surfacePlaceholder }, new Uint8Array([128, 128, 255, 0]), { bytesPerRow: 4 }, [1, 1]);
     }
     if (!this.atlasSamplerCache) {
       // Anisotropic: the ground is seen at grazing angles, and without it a
@@ -3501,7 +3562,7 @@ export class WebgpuRenderer implements Renderer {
             { binding: 1, resource: source },
           ]),
         );
-        pass.setBindGroup(1, this.plainAtlasGroup(boxPeel));
+        pass.setBindGroup(1, this.plainAtlasGroup(boxPeel, false));
         this.boxes.draw(pass, this.frameBoxes);
       }
       pass.end();
@@ -5671,6 +5732,8 @@ interface GpuMesh {
    * a tile's image is drawn from its top level until the rest are filled in.
    */
   textureLevels: number | null;
+  /** The level's surface atlas (normal, roughness, metal: `ModelLevel.surface`) once written; null without one. */
+  surface: GPUTexture | null;
   groundBuffer: GPUBuffer | null;
   structBuffer: GPUBuffer | null;
   wireBuffer: GPUBuffer | null;

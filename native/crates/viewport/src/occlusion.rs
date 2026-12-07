@@ -547,6 +547,9 @@ pub struct GpuMesh {
     pub tile_table: Option<wgpu::Buffer>,
     /// Its texture once sent: the level's atlas, a tile's image.
     pub texture: Option<(wgpu::Texture, wgpu::TextureView)>,
+    /// The level's surface atlas once sent (`LEVEL_SURFACE`: normal, roughness, metal), drawn with the atlas.
+    pub surface: Option<(wgpu::Texture, wgpu::TextureView)>,
+    surface_bytes: u64,
     pub ground: Option<Indices>,
     pub structure: Option<Indices>,
     pub edges: Option<Indices>,
@@ -644,6 +647,8 @@ impl GpuMesh {
             tiles,
             tile_table,
             texture: None,
+            surface: None,
+            surface_bytes: 0,
             ground,
             structure,
             edges,
@@ -688,6 +693,16 @@ impl GpuMesh {
             old.destroy();
         }
         self.texture_bytes = img.bytes;
+        self.bytes += img.bytes;
+    }
+
+    /// The level's surface atlas (`LEVEL_SURFACE`), made by `build_image`, in place of any before.
+    pub fn put_surface(&mut self, img: BuiltImage) {
+        if let Some((old, _)) = self.surface.replace((img.texture, img.view)) {
+            self.bytes -= self.surface_bytes.min(self.bytes);
+            old.destroy();
+        }
+        self.surface_bytes = img.bytes;
         self.bytes += img.bytes;
     }
 
@@ -861,7 +876,7 @@ pub fn plain_mesh_wgsl() -> String {
         s = s.replacen(line, "", 1);
     }
     s.push_str(
-        "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas read keeps its bindings, the colour is masked.\n  return textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) * 0.0;\n}\n",
+        "\n@fragment\nfn fsDepth(in : MeshOut) -> @location(0) vec4<f32> {\n  // Depth only: the atlas reads keep their bindings (one group for every mesh pipeline), the colour is masked.\n  return (textureSampleLevel(atlas, atlasSampler, vec2<f32>(0.5), 0.0) + textureSampleLevel(surfaceTex, atlasSampler, vec2<f32>(0.5), 0.0)) * 0.0;\n}\n",
     );
     s
 }

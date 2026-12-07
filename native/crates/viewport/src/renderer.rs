@@ -418,6 +418,8 @@ pub struct Renderer {
     empty: wgpu::Buffer,
     atlas_view: wgpu::TextureView,
     atlas_tiles: wgpu::Buffer,
+    /// The level's surface atlas placeholder (1 x 1: the mesh shader then reads none).
+    surface_view: wgpu::TextureView,
     // Pipelines.
     splat: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     decay: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
@@ -686,6 +688,13 @@ impl Renderer {
             wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         );
         let atlas_tiles = buf("atlas tiles", 16, storage);
+        let (surface_tex, surface_view) = tex2d(&device, "surface atlas placeholder", 1, 1, wgpu::TextureFormat::Rgba8Unorm, tex_usage);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: &surface_tex, mip_level: 0, origin: Default::default(), aspect: Default::default() },
+            &[128, 128, 255, 0],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None },
+            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        );
         // Everything visible by default, as the page's first frame has it.
         let signs: Vec<f32> = (0..SIGN_TABLE_SIZE * 2).map(|i| if i < SIGN_TABLE_SIZE { 1.0 } else { 0.0 }).collect();
         queue.write_buffer(&sign_buf, 0, bytemuck::cast_slice(&signs));
@@ -877,6 +886,7 @@ impl Renderer {
             empty,
             atlas_view,
             atlas_tiles,
+            surface_view,
             splat,
             decay,
             merge,
@@ -1073,6 +1083,13 @@ impl Renderer {
                 let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
                 if let Some(m) = self.level.as_mut() {
                     m.set_image(&self.device, &self.queue, width, height, mips, &b[20..])?;
+                }
+            }
+            LEVEL_SURFACE => {
+                let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
+                if let Some(m) = self.level.as_mut() {
+                    let img = crate::occlusion::build_image(&self.device, &self.queue, false, width, height, mips, &b[20..])?;
+                    m.put_surface(img);
                 }
             }
             LEVEL_INDICES => {
@@ -2032,14 +2049,15 @@ impl Renderer {
     /// The texture group of a pipeline that draws nothing textured and reads no tile table (the
     /// tiled terrain's ground and boxes, `plainAtlasGroup`).
     fn plain_atlas_group(&self, pipe: &wgpu::RenderPipeline) -> wgpu::BindGroup {
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("plain atlas"),
-            layout: &pipe.get_bind_group_layout(1),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.atlas_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
-            ],
-        })
+        let mut entries = vec![
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.atlas_view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
+        ];
+        // The mesh shader's (`fsMesh`) stand-in surface atlas; the peel reads none.
+        if !std::ptr::eq(pipe, &self.terrain.peel) {
+            entries.push(wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&self.surface_view) });
+        }
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("plain atlas"), layout: &pipe.get_bind_group_layout(1), entries: &entries })
     }
 
     /// One index set of a mesh with a mesh pipeline, its uniform slot and the mesh's atlas.
@@ -2105,15 +2123,17 @@ impl Renderer {
     fn atlas_group(&self, pipe: &wgpu::RenderPipeline, m: Option<&crate::occlusion::GpuMesh>) -> wgpu::BindGroup {
         let view = m.and_then(|m| m.texture.as_ref()).map_or(&self.atlas_view, |t| &t.1);
         let tiles = m.and_then(|m| m.tile_table.as_ref()).unwrap_or(&self.atlas_tiles);
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("atlas"),
-            layout: &pipe.get_bind_group_layout(1),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: tiles.as_entire_binding() },
-            ],
-        })
+        let surface = m.and_then(|m| m.surface.as_ref()).map_or(&self.surface_view, |t| &t.1);
+        let mut entries = vec![
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.occ.atlas_sampler) },
+            wgpu::BindGroupEntry { binding: 2, resource: tiles.as_entire_binding() },
+        ];
+        // Every mesh pipeline's shader reads the surface atlas (the plain depth one too); the peel does not.
+        if !std::ptr::eq(pipe, &self.occ.peel) {
+            entries.push(wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(surface) });
+        }
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("atlas"), layout: &pipe.get_bind_group_layout(1), entries: &entries })
     }
 
     /// This frame's uniform slots for the level and the map (`pushMeshUniforms`, `pushMapUniform`).

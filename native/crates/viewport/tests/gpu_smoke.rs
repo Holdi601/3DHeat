@@ -368,6 +368,16 @@ fn draws_heat_offscreen() {
         }
     }
     r.level_message(&atlas).expect("atlas");
+    // Its surface atlas (`LEVEL_SURFACE`: normal, roughness, metal), 2 x 2 and one smaller level: the
+    // textured draws below read it.
+    let mut surface = Vec::new();
+    for w in [LEVEL_SURFACE, 0, 2, 2, 2] {
+        surface.extend_from_slice(&w.to_le_bytes());
+    }
+    for _ in 0..5 {
+        surface.extend_from_slice(&[160, 100, 80, 255]);
+    }
+    r.level_message(&surface).expect("surface atlas");
     r.figures.set_atlas(&r.device, &r.queue, &vec![255u8; (ATLAS_WIDTH * ATLAS_HEIGHT * 4) as usize]).expect("atlas");
     let out = r.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("out"),

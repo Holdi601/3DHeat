@@ -81,6 +81,7 @@ pub const LEVEL_IMAGE: u32 = 2;
 pub const LEVEL_MAP: u32 = 3;
 pub const LEVEL_DROP: u32 = 4;
 pub const LEVEL_INDICES: u32 = 8;
+pub const LEVEL_SURFACE: u32 = 9;
 pub const LEVEL_TERRAIN: u32 = 5;
 pub const LEVEL_TERRAIN_TILE: u32 = 6;
 pub const LEVEL_BOXES: u32 = 7;
