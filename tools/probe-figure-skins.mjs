@@ -12,6 +12,9 @@
  *   --maps=off: the synthetic tanks without their normal and metal/roughness maps (src/render/surfaceLight.ts), as before them
  *   --surface=off: the surface maps switched off at run time, for any pack (src/render/figureSkins.ts setSurfaceMaps)
  *   --looks: the synthetic tanks with a second look (KHR_materials_variants, a winter camouflage for team blue)
+ *   --teams=A,B: the two teams' names in the recording (default red,blue), e.g. --teams=RU,CN to see a pack's team looks;
+ *     each model is then on both teams (units 2k and 2k+1)
+ *   --level=NAME: the scene's level name, so looks are picked by its climates (the pack's levelEnv), e.g. --level=avg_snow
  *   --pair-only: no timed views, only the pair below
  *   --tiny-pair: at the end, playback paused, a picture of the overview and the default distance with the tiny builds
  *     and one without, and how many pixels differ (the change between them must not show)
@@ -122,6 +125,10 @@ const paintMr = png(256, 256, (x, y) => {
 const MAPS = opt('maps', 'on') !== 'off';
 const SURFACE = opt('surface', 'on') !== 'off';
 const LOOKS = argv.includes('--looks');
+const TEAMS = opt('teams', 'red,blue').split(',');
+// Named teams: each model on both (units 2k and 2k+1 share a model), so a team's look has a unit to show it on.
+const TWO_TEAMS = argv.some((a) => a.startsWith('--teams='));
+const LEVEL = opt('level', '');
 
 /** A grille: bars, the gaps cut out. */
 const grille = png(64, 64, (x, y) => (x % 16 < 6 || y % 16 < 4 ? [40, 40, 40, 255] : [0, 0, 0, 0]));
@@ -262,7 +269,7 @@ for (let t = 0; t <= 60; t += 0.5)
     const x0 = (u % side) * 25;
     const y0 = Math.floor(u / side) * 25;
     const sp = 2 + (u % 5);
-    rows.push(`${t},p${u},${u % 2 ? 'blue' : 'red'},${(x0 + Math.cos(heading) * sp * t).toFixed(2)},${(y0 + Math.sin(heading) * sp * t).toFixed(2)},${(0.01 * (u % 3)).toFixed(2)},${((heading * 180) / Math.PI).toFixed(1)},${ids[u % ids.length]}`);
+    rows.push(`${t},p${u},${TEAMS[u % 2 ? 1 : 0] ?? 'blue'},${(x0 + Math.cos(heading) * sp * t).toFixed(2)},${(y0 + Math.sin(heading) * sp * t).toFixed(2)},${(0.01 * (u % 3)).toFixed(2)},${((heading * 180) / Math.PI).toFixed(1)},${ids[(TWO_TEAMS ? u >> 1 : u) % ids.length]}`);
   }
 const csv = Buffer.from(rows.join('\n'));
 console.log(`pack: ${ids.length} models in ${PACK}; recording: ${UNITS} units, ${rows.length - 1} rows`);
@@ -311,6 +318,7 @@ try {
     { timeout: 120_000, polling: 500 },
   );
   // --surface=off: every model's normal and metal/roughness maps left out at run time (a pack's own files too).
+  if (LEVEL) await page.evaluate(async (n) => (await import('/src/figures/looks.ts')).setSceneLevel(n), LEVEL);
   if (!SURFACE) await page.evaluate(async () => (await import('/src/render/figureSkins.ts')).setSurfaceMaps(false));
   // No atlases until the timed run without them is done.
   await page.evaluate(async () => (await import('/src/render/figureSkins.ts')).setFigureSkinBudget(0));

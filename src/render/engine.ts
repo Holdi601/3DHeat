@@ -34,7 +34,7 @@ import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/
 import { markerSeconds } from '../overlay/lean/leanState';
 import { InstanceBatches, type FigureBatch } from '../figures/instances';
 import { surfaceMapsFrame } from './figureSkins';
-import { levelEnv, setSceneEnv } from '../figures/looks';
+import { setSceneLevel } from '../figures/looks';
 import { VertexBuffer } from '../race/geometry';
 import { useReplayStore } from '../state/replayStore';
 import { useMatchStore } from '../state/matchStore';
@@ -3705,8 +3705,9 @@ export class Engine {
       }
       this.level = s.level;
       this.inspector.setLevel(s.level);
-      // Its climate picks the models' looks (a winter map: winter camouflage, `figures/looks.ts`).
-      setSceneEnv(s.level?.kind === 'model' ? levelEnv(s.level.name, s.level.env) : undefined);
+      // Its climate picks the models' looks (a winter map: winter camouflage, `figures/looks.ts`): what its file
+      // says, its game's own list for it (a model pack's `levelEnv`), else its name.
+      setSceneLevel(s.level?.name, s.level?.kind === 'model' ? s.level.env : undefined);
       // The objectives were laid on the old level: it goes with them, not at their next draw.
       this.objectiveDraw.dropGround();
       this.geometrySig = '';

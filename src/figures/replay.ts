@@ -19,7 +19,7 @@
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { lookSkin, type SkinRef } from './skinLayout';
-import { lookFor, lookMode, sceneLookContext } from './looks';
+import { lookFor, lookMode, sceneLookContext, sceneLookStamp } from './looks';
 import { CUBE_STRIDE } from '../data/tracks';
 import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
@@ -308,7 +308,7 @@ export class FigureReplay {
   private lookOf(ref: SkinRef | undefined, row: number): SkinRef | undefined {
     if (!ref?.looks?.length) return undefined;
     const ctx = sceneLookContext();
-    const stamp = `${lookMode()}|${ctx.env ?? ''}`;
+    const stamp = `${lookMode()}|${sceneLookStamp()}`;
     if (stamp !== this.lookStamp) {
       this.lookStamp = stamp;
       this.lookCache.clear();

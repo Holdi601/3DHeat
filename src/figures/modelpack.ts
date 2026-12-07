@@ -112,6 +112,44 @@ export interface ModelPackUnit {
   aliases?: string[];
   /** Where its model is, when not at the server's route: `shared:<sha256>:<scale>` for a pack a session's host shared. */
   at?: string;
+  /** Its looks as the pack's index lists them (the model's `KHR_materials_variants`), the default marked. */
+  variants?: PackVariant[];
+}
+
+/** A look as a pack's index lists it: what picks it (`figures/looks.ts`), without loading the model. */
+export interface PackVariant {
+  name: string;
+  default?: boolean;
+  team?: string;
+  faction?: string;
+  nation?: string;
+  env?: string;
+}
+
+/** A pack index's `variants` list, cut to what picks a look; empty when it has none (or only the default). */
+export function packVariants(x: unknown): PackVariant[] {
+  if (!Array.isArray(x)) return [];
+  const out: PackVariant[] = [];
+  for (const v of x) {
+    if (!v || typeof v !== 'object' || typeof (v as { name?: unknown }).name !== 'string') continue;
+    const e = v as Record<string, unknown>;
+    const o: PackVariant = { name: e.name as string };
+    if (e.default === true) o.default = true;
+    for (const k of ['team', 'faction', 'nation', 'env'] as const) if (typeof e[k] === 'string' && e[k]) o[k] = e[k] as string;
+    out.push(o);
+  }
+  return out.length > 1 ? out : [];
+}
+
+/** A pack index's `levelEnv` (War Thunder: level -> the climates the game picks ground vehicles' camouflage by), cleaned. */
+export function packLevelEnv(x: unknown): Record<string, string[]> | undefined {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    const list = Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && c !== '') : [];
+    if (k && list.length) out[k] = list;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /**
@@ -157,8 +195,11 @@ export function sidesMeet(model: UnitSide, figure: UnitSide, figureCls = ''): bo
 
 export interface ModelPackIndex {
   version: 1;
-  /** In order of precedence where two packs could stand for the same vehicle. */
-  packs: { game: string; units: Record<string, ModelPackUnit> }[];
+  /**
+   * In order of precedence where two packs could stand for the same vehicle. `levelEnv`: the pack's level climates
+   * (`packLevelEnv`), which pick its models' looks on the game's levels.
+   */
+  packs: { game: string; units: Record<string, ModelPackUnit>; levelEnv?: Record<string, string[]> }[];
 }
 
 /** A name as names are matched across games: lower case, letters and digits only ("M1A2 SEP" -> "m1a2sep"). */

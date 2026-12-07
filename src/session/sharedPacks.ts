@@ -10,7 +10,7 @@
 
 import { installSessionPacks } from '../figures/catalog';
 import { setSharedFigureSource } from '../figures/figurepack';
-import type { ModelPackIndex, ModelPackUnit } from '../figures/modelpack';
+import { packLevelEnv, packVariants, type ModelPackIndex, type ModelPackUnit } from '../figures/modelpack';
 import { postSessionPacks } from '../figures/packModels';
 import { sharedFigureBytes } from '../figures/sharedFigure';
 import type { CatalogUnit, UnitCatalogIndex } from '../figures/unitcatalog';
@@ -48,7 +48,7 @@ export function catalogOf(text: string): { game: string; items: CatalogUnit[] } 
 export async function modelPackOf(game: string, files: File[]): Promise<ModelPackIndex['packs'][number] | null> {
   const index = files.find((f) => sharedPath(f) === 'model-pack.json');
   if (!index) return null;
-  const pack = JSON.parse(await index.text()) as { format?: string; version?: number; game?: string; scale?: number; units?: Record<string, Record<string, unknown>> };
+  const pack = JSON.parse(await index.text()) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; units?: Record<string, Record<string, unknown>> };
   if (pack?.format !== '3dheat-model-pack' || pack.version !== 1 || !pack.units || typeof pack.units !== 'object') return null;
   const byPath = new Map(files.map((f) => [sharedPath(f), f]));
   const scale = typeof pack.scale === 'number' && pack.scale > 0 ? pack.scale : 1;
@@ -65,10 +65,13 @@ export async function modelPackOf(game: string, files: File[]): Promise<ModelPac
     const aliases = strings(e.aliases);
     if (names.length) u.names = names;
     if (aliases.length) u.aliases = aliases;
+    const variants = packVariants(e.variants);
+    if (variants.length) u.variants = variants;
     units[id.toLowerCase()] = u;
   }
   const g = String(pack.game ?? game).toLowerCase().replace(/[^a-z0-9_-]/g, '') || game;
-  return Object.keys(units).length ? { game: g, units } : null;
+  const levelEnv = packLevelEnv(pack.levelEnv);
+  return Object.keys(units).length ? { game: g, units, ...(levelEnv ? { levelEnv } : {}) } : null;
 }
 
 /** Installs a shared catalogue or model pack; false when its files are not one. */

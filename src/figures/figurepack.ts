@@ -29,8 +29,9 @@
 
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
-import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type UnitSide } from './modelpack';
+import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type PackVariant, type UnitSide } from './modelpack';
 import { VehicleNames, vehicleSide } from './vehiclenames';
+import { setPackLevelClimates } from './looks';
 import type { Template } from './kit';
 
 export interface FigurePack {
@@ -239,6 +240,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newNamesByGame = new Map<string, Map<string, string>>();
   const newVehiclesByGame = new Map<string, VehicleNames<string>>();
   const newRealNames = new Map<string, string[]>();
+  const newLooks = new Map<string, PackVariant[]>();
   const names: string[] = [];
   const units: Record<string, string> = {};
   /** A pack unit as it may be lent: its own variant, where its model is, its side. */
@@ -274,6 +276,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       const ix = { tag: info.tag, at: info.at ?? `${MODEL_PACK_ROUTE}/u/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}` };
       newIndexed.set(name, ix);
       names.push(name);
+      if (Array.isArray(info.variants) && info.variants.length > 1) newLooks.set(name, info.variants);
       // The pack's vehicles by their real names, for recordings of another game drawn with this game's models
       // (`modelOfVehicleIn`, the unit models choice).
       const real = [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== '');
@@ -355,7 +358,11 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   for (const [g, v] of newVehiclesByGame) vehiclesByGame.set(g, v);
   realNames.clear();
   for (const [n, r] of newRealNames) realNames.set(n, r);
+  packLooks.clear();
+  for (const [n, v] of newLooks) packLooks.set(n, v);
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
+  // The packs' level climates: which look a level picks (`looks.ts`).
+  setPackLevelClimates(index.packs.map((p) => p?.levelEnv));
   installUnits(catalog, have, units, aliases);
   ownByGame.clear();
   idsByGame.clear();
@@ -392,6 +399,13 @@ const vehiclesByGame = new Map<string, VehicleNames<string>>();
 const realNames = new Map<string, string[]>();
 /** The games of the installed packs, in the index's order. */
 let packGameList: string[] = [];
+/** A pack unit's variant -> its looks as the pack's index lists them (`ModelPackUnit.variants`), where it has more than one. */
+const packLooks = new Map<string, PackVariant[]>();
+
+/** A pack model's looks as its pack's index lists them (known before the model loads); undefined with one look. */
+export function packModelLooks(variant: string): readonly PackVariant[] | undefined {
+  return packLooks.get(variant);
+}
 
 /** The games whose model packs are installed, in the packs' order of precedence. */
 export function packGames(): readonly string[] {
@@ -733,6 +747,8 @@ export function removeFigurePack<E extends Entry>(catalog: Record<string, E>, bu
   namesByGame.clear();
   vehiclesByGame.clear();
   realNames.clear();
+  packLooks.clear();
+  setPackLevelClimates([]);
   packGameList = [];
   indexed.clear();
   fetched.clear();

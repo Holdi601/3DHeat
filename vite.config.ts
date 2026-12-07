@@ -8,7 +8,7 @@ import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, ope
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
-import { platesFromModelGlb } from './src/figures/modelpack.ts';
+import { packLevelEnv, packVariants, platesFromModelGlb, type PackVariant } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
@@ -305,6 +305,8 @@ function modelPack(): Plugin {
     name?: string;
     names?: string[];
     aliases?: string[];
+    /** Its looks as the index lists them (`packVariants`). */
+    variants?: PackVariant[];
   }
   interface Pack {
     key: string;
@@ -312,6 +314,8 @@ function modelPack(): Plugin {
     dir: string;
     files: Record<string, string>;
     units: Record<string, PackUnit>;
+    /** The pack's level climates (`packLevelEnv`: War Thunder's, picking its models' looks). */
+    levelEnv?: Record<string, string[]>;
     /** The pack's `scale`: its models' metres to the game's (a Dota pack's inches-as-metres to the data's units). */
     scale: number;
   }
@@ -323,8 +327,8 @@ function modelPack(): Plugin {
     const had = packs.get(p);
     if (had?.key === key) return had;
     packs.delete(p);
-    type Entry = { file?: string; domain?: string; type?: string; kind?: string; name?: string; names?: unknown; aliases?: unknown; key?: string; gameBuild?: string; source?: string };
-    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; units?: Record<string, Entry> };
+    type Entry = { file?: string; domain?: string; type?: string; kind?: string; name?: string; names?: unknown; aliases?: unknown; variants?: unknown; key?: string; gameBuild?: string; source?: string };
+    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; units?: Record<string, Entry> };
     if (!pack || pack.format !== '3dheat-model-pack' || pack.version !== 1 || typeof pack.units !== 'object') return null;
     const game = String(pack.game ?? 'game').toLowerCase().replace(/[^a-z0-9_-]/g, '');
     const files: Record<string, string> = {};
@@ -337,6 +341,7 @@ function modelPack(): Plugin {
       const strings = (x: unknown) => (Array.isArray(x) ? x.filter((a): a is string => typeof a === 'string') : []);
       const aliases = strings(e.aliases);
       const names = strings(e.names);
+      const variants = packVariants(e.variants);
       units[unit] = {
         tag,
         ...(e.domain ? { domain: e.domain } : {}),
@@ -345,10 +350,12 @@ function modelPack(): Plugin {
         ...(e.name ? { name: e.name } : {}),
         ...(names.length ? { names } : {}),
         ...(aliases.length ? { aliases } : {}),
+        ...(variants.length ? { variants } : {}),
       };
     }
     const scale = typeof pack.scale === 'number' && pack.scale > 0 ? pack.scale : 1;
-    const out = { key, game, dir: p.replace(/[\\/][^\\/]+$/, ''), files, units, scale };
+    const levelEnv = packLevelEnv(pack.levelEnv);
+    const out: Pack = { key, game, dir: p.replace(/[\\/][^\\/]+$/, ''), files, units, scale, ...(levelEnv ? { levelEnv } : {}) };
     packs.set(p, out);
     return out;
   };
@@ -446,8 +453,18 @@ function modelPack(): Plugin {
       };
       if (!pack || unit === null) {
         const units = (k: Pack) =>
-          swap.size ? Object.fromEntries(Object.entries(k.units).map(([u, e]) => [u, { ...e, tag: swapped(k, u)?.tag ?? e.tag }])) : k.units;
-        const index = JSON.stringify({ version: 1, packs: all.map((k) => ({ game: k.game, units: units(k) })) });
+          swap.size
+            ? Object.fromEntries(
+                Object.entries(k.units).map(([u, e]) => {
+                  // Drawn with another game's model: that model's looks.
+                  const sw = swapped(k, u);
+                  const { variants: _own, ...rest } = e;
+                  const v = sw ? sw.pack.units[sw.unit]?.variants : e.variants;
+                  return [u, { ...rest, tag: sw?.tag ?? e.tag, ...(v ? { variants: v } : {}) }];
+                }),
+              )
+            : k.units;
+        const index = JSON.stringify({ version: 1, packs: all.map((k) => ({ game: k.game, units: units(k), ...(k.levelEnv ? { levelEnv: k.levelEnv } : {}) })) });
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-cache');
         if (fresh(`"${createHash('sha1').update(index).digest('hex').slice(0, 20)}"`)) return;

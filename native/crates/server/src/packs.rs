@@ -3,7 +3,8 @@
 //! `unitCatalogs`), so "Unit models: Game models" draws the extracted models in the app too.
 //!
 //! - `/__heat3d/model-pack` (`model_pack_router`): `GET /` the packs' index, `{ version: 1,
-//!   packs: [{ game, units: { <unit>: { tag, domain, type, kind, name, names, aliases } }] }`,
+//!   packs: [{ game, units: { <unit>: { tag, domain, type, kind, name, names, aliases, variants } },
+//!   levelEnv }] }` (`variants`: the unit's looks, `levelEnv`: War Thunder's level climates),
 //!   from `HEAT3D_MODEL_PACK` (paths separated by `;`) or every `<levels>/model-packs/<game>/
 //!   model-pack.json`; `GET /u/<game>/<unit>?v=<tag>` the unit's model as the pack has it
 //!   (`model/gltf-binary`, its scale in `x-heat3d-scale`): the page makes it into its figure
@@ -54,6 +55,46 @@ struct Pack {
     scale: f64,
     files: HashMap<String, String>,
     units: Map<String, Value>,
+    /// The pack's level climates (`levelEnv`: level -> climate ids), which pick its models' looks.
+    level_env: Option<Value>,
+}
+
+/// A unit's looks as the index lists them (`variants`), cut to what picks one; none with one look only.
+fn variants(e: &Value) -> Option<Value> {
+    let list: Vec<Value> = e
+        .get("variants")?
+        .as_array()?
+        .iter()
+        .filter_map(|v| {
+            let name = v.get("name")?.as_str()?;
+            let mut o = Map::new();
+            o.insert("name".into(), name.into());
+            if v.get("default").and_then(Value::as_bool) == Some(true) {
+                o.insert("default".into(), true.into());
+            }
+            for k in ["team", "faction", "nation", "env"] {
+                if let Some(x) = v.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()) {
+                    o.insert(k.into(), x.into());
+                }
+            }
+            Some(Value::Object(o))
+        })
+        .collect();
+    (list.len() > 1).then_some(Value::Array(list))
+}
+
+/// A pack's `levelEnv`, cut to levels with a list of climate ids.
+fn level_env(doc: &Value) -> Option<Value> {
+    let out: Map<String, Value> = doc
+        .get("levelEnv")?
+        .as_object()?
+        .iter()
+        .filter_map(|(k, v)| {
+            let list: Vec<Value> = v.as_array()?.iter().filter(|c| c.as_str().is_some_and(|c| !c.is_empty())).cloned().collect();
+            (!k.is_empty() && !list.is_empty()).then(|| (k.clone(), Value::Array(list)))
+        })
+        .collect();
+    (!out.is_empty()).then_some(Value::Object(out))
 }
 
 /// The format of what `/u/` hands out, part of each unit's tag: a page that cached another form asks again.
@@ -94,9 +135,12 @@ fn read_pack(path: &Path) -> Option<Pack> {
                 u.insert(k.into(), Value::Array(v));
             }
         }
+        if let Some(v) = variants(e) {
+            u.insert("variants".into(), v);
+        }
         units.insert(unit, Value::Object(u));
     }
-    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units })
+    Some(Pack { game, dir: path.parent()?.to_path_buf(), scale, files, units, level_env: level_env(&doc) })
 }
 
 impl Shared {
@@ -181,7 +225,13 @@ async fn index(State(s): State<Shared>, headers: HeaderMap) -> Response {
     if packs.is_empty() {
         return StatusCode::NO_CONTENT.into_response();
     }
-    let body = json!({ "version": 1, "packs": packs.iter().map(|p| json!({ "game": p.game, "units": p.units })).collect::<Vec<_>>() }).to_string();
+    let body = json!({ "version": 1, "packs": packs.iter().map(|p| {
+        let mut o = json!({ "game": p.game, "units": p.units });
+        if let Some(l) = &p.level_env {
+            o["levelEnv"] = l.clone();
+        }
+        o
+    }).collect::<Vec<_>>() }).to_string();
     json_answer(body, &headers)
 }
 
@@ -367,7 +417,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("units")).unwrap();
         let doc = json!({ "format": "3dheat-model-pack", "version": 1, "game": "WarThunder", "scale": 1,
-            "units": { "T_80UD": { "file": "t_80ud.glb", "name": "T-80UD", "domain": "ground", "names": ["T-80 UD", 3], "aliases": [] },
+            "levelEnv": { "avg_x": ["forest", 1, "default"], "avg_y": [] },
+            "units": { "T_80UD": { "file": "t_80ud.glb", "name": "T-80UD", "domain": "ground", "names": ["T-80 UD", 3], "aliases": [],
+                         "variants": [{ "name": "default", "default": true, "label": "x" }, { "name": "winter", "env": "winter", "source": "location" }, 4] },
+                       "T_72": { "file": "t_72.glb", "variants": [{ "name": "default", "default": true }] },
                        "bad": { "file": "../x.glb" } } });
         std::fs::write(base.join("model-pack.json"), doc.to_string()).unwrap();
         let p = read_pack(&base.join("model-pack.json")).unwrap();
@@ -379,6 +432,9 @@ mod tests {
         assert_eq!(u["names"], json!(["T-80 UD"]));
         assert!(u.get("aliases").is_none());
         assert_eq!(u["tag"].as_str().unwrap().len(), 16);
+        assert_eq!(u["variants"], json!([{ "name": "default", "default": true }, { "name": "winter", "env": "winter" }]));
+        assert!(p.units["t_72"].get("variants").is_none());
+        assert_eq!(p.level_env, Some(json!({ "avg_x": ["forest", "default"] })));
         let _ = std::fs::remove_dir_all(&base);
     }
 
