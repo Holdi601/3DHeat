@@ -795,14 +795,27 @@ export class Engine {
    * at once while frames run late or the figures come to more than `FIGURE_VERTEX_BUDGET` - two thousand game models
    * a few hundred thousand vertices each in view were 250 million a frame, 50 ms on a fast card - and let down slowly
    * while both have room. The far build's threshold rises with it (`farBelowPx`), so the nearest keep their detail.
+   *
+   * Raised for late frames alone, it comes down again as soon as frames are on time and the figures are under the
+   * budget; raised for the vertices, only once they are well under it (70 %), or it would swing about the budget.
+   * Until 2026-12-07 any raise waited for 70 %: two thousand pack units at 42 million vertices never came back from
+   * one late frame (a hitch, a load), and the units next to the camera stayed in their coarse builds without their
+   * atlases for good - in the app's viewport, whose page has a late frame now and then, always.
    */
   private fullGovern(drawn: number, detail: string): number {
-    if (detail !== 'auto') return (this.cpuFullPx = FULL_FROM_PX);
+    if (detail !== 'auto') {
+      this.fullRaisedForVertices = false;
+      return (this.cpuFullPx = FULL_FROM_PX);
+    }
     const ms = this.frameMsAvg;
+    if (drawn > FIGURE_VERTEX_BUDGET) this.fullRaisedForVertices = true;
     if (ms > 19 || drawn > FIGURE_VERTEX_BUDGET) this.cpuFullPx = Math.min(FINE_PX_MAX, this.cpuFullPx * 1.12 + 1);
-    else if (ms < 17.6 && drawn < FIGURE_VERTEX_BUDGET * 0.7) this.cpuFullPx = Math.max(FULL_FROM_PX, this.cpuFullPx * 0.995);
+    else if (ms < 17.6 && drawn < FIGURE_VERTEX_BUDGET * (this.fullRaisedForVertices ? 0.7 : 1)) this.cpuFullPx = Math.max(FULL_FROM_PX, this.cpuFullPx * 0.995);
+    if (this.cpuFullPx <= FULL_FROM_PX) this.fullRaisedForVertices = false;
     return this.cpuFullPx;
   }
+  /** The last raise of `cpuFullPx` came from the figures' vertices (not only late frames): it waits for 70 % to come down. */
+  private fullRaisedForVertices = false;
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
   /**

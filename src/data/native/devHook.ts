@@ -15,6 +15,8 @@
  *   replayStore()           the replay's store (ranges, labels), for the same
  *   units()                 the loaded data's units (key, vehicles, tracks, spans), for a probe to follow one
  *   models()                the unit models: catalogue variants installed, models asked for and in place
+ *   skins(budget?, game?)   pack models' atlases (ready, coming, MB); with `budget` that atlas budget in bytes, with
+ *                           `game` the pack every recording's units are drawn from ("Unit models")
  *   terrainLevel(name, index, bin)  a tiled terrain's level from its index text and .bin bytes (the probe's made-up one)
  *   heatTiles(query, place) heat from the core's tile pyramid instead of rows (Stage 6), null stops; then
  *   heatTileStats()         the pyramid, bytes and tiles received, time to the first tile
@@ -146,6 +148,16 @@ export function installNativeHook(): void {
       const { builtFiguresState, packModelsState } = await import('../../figures/packModels');
       const installed = await figurePackReady;
       return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState(), built: builtFiguresState() };
+    },
+
+    async skins(budget?: number, game?: string) {
+      const { figureSkinsState, setFigureSkinBudget } = await import('../../render/figureSkins');
+      if (typeof budget === 'number') setFigureSkinBudget(budget);
+      if (game) {
+        const { useModelChoice, OTHER_DATA } = await import('../../figures/modelChoice');
+        useModelChoice.getState().set(OTHER_DATA, game);
+      }
+      return figureSkinsState();
     },
 
     async replayStore() {

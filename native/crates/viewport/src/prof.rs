@@ -123,6 +123,21 @@ impl Profile {
         self.labels.push(label);
     }
 
+    /// Stamps at the start and the end of a render pass (`timestamp_writes`): a stamp written between
+    /// passes is not held back until the pass before it is done (D3D12 drew the figures' scene pass in
+    /// the next interval), the pass's own are. `label` gets the pass's time, `label`.wait the time
+    /// from the stamp before to the pass's start. None while not profiling.
+    pub fn pass_writes(&mut self, label: &'static str, wait: &'static str) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let (Some(g), Some(i)) = (&self.gpu, self.current) else { return None };
+        let n = self.labels.len() as u32;
+        if n + 2 > STAMPS {
+            return None;
+        }
+        self.labels.push(wait);
+        self.labels.push(label);
+        Some(wgpu::RenderPassTimestampWrites { query_set: &g.set, beginning_of_pass_write_index: Some(STAMPS * i as u32 + n), end_of_pass_write_index: Some(STAMPS * i as u32 + n + 1) })
+    }
+
     /// The frame's last stamp, resolved into the slot's read buffer.
     pub fn end(&mut self, encoder: &mut wgpu::CommandEncoder) {
         self.mark(encoder, "tail");

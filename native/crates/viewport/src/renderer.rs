@@ -1633,6 +1633,7 @@ impl Renderer {
                 let size = (self.width as f32, self.height as f32);
                 self.labels.draw(&self.device, &self.queue, &mut encoder, out, out_size, &f[F_VIEW_PROJ..F_VIEW_PROJ + 16], origin, size);
             }
+            self.prof.mark(&mut encoder, "labels");
         }
         self.prof.cpu("composite");
         if capture || !self.captures.asks.is_empty() {
@@ -1858,7 +1859,7 @@ impl Renderer {
                 depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: self.prof.pass_writes("scene.pass", "scene.before"),
             occlusion_query_set: None,
             multiview_mask: None,
         });
