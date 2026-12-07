@@ -55,8 +55,12 @@ const IAS_COLUMN = /^(ias|cas|indicated.?air.?speed|calibrated.?air.?speed)$/i;
 const SPEED_COLUMN = /^(speed|air.?speed|ground.?speed|velocity|spd)\b/i;
 const ALTITUDE_COLUMN = /^(altitude|alt|height.?asl)$/i;
 const STANCE_COLUMN = /^(stance|posture|pose)$/i;
-/** A unit's team or faction, and its nation: what picks a model's look (`looks.ts`). */
-const SIDE_COLUMN = /^(team|team.?name|side|faction|coalition|army|alliance)$/i;
+/**
+ * A unit's team or faction, and its nation: what picks a model's look (`looks.ts`). `teamRaw` is the team the data
+ * gave where the map-side correction (`data/teamSides.ts`) renumbered the teams 1 and 2: a team named `PAX` or `CN`
+ * is only there then.
+ */
+const SIDE_COLUMN = /^(team|team.?name|team.?raw|side|faction|coalition|army|alliance)$/i;
 const NATION_COLUMN = /^(country|nation|nationality)$/i;
 const LEAN_COLUMN = /^(lean|leaning|peek)$/i;
 /** Seconds of data time a change of stance takes to blend over, and the lean's time constant. */

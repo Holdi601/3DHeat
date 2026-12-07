@@ -553,6 +553,17 @@ try {
     }
     await tinyOn(true);
   }
+  // The look each model was drawn in, per team key (`figures/replay.ts` lookOf): 0 its default, n its nth other look.
+  const looks = await page.evaluate(() =>
+    [...(globalThis.__3dheat_engine.figureReplay?.lookCache ?? new Map())].map(([ref, byKey]) => ({
+      model: ref.key.split('/').pop(),
+      looks: ref.looks?.map((l) => [l.name, l.team, l.faction, l.env].join('/')),
+      own: ref.lookDefault,
+      teams: globalThis.__3dheat.useStore.getState().dataset?.teamLabels,
+      picked: [...byKey].map(([k, v]) => `${k} -> ${v ? (v.key.split('#')[1] ?? '0') : 'own'}`),
+    })),
+  );
+  console.log(`looks: ${JSON.stringify(looks)}`);
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify({ backend, units: UNITS, results, errors }, null, 1));
 } finally {
   await browser.close();
