@@ -214,7 +214,7 @@ export interface StatsJob {
   next: number;
   /** The outcome: the won column's and the round column's values, every instance's result and per person the last. */
   won: Float32Array | null;
-  round: Float32Array | Uint32Array | null;
+  round: Float32Array | Uint32Array | Uint16Array | null;
   rounds: number;
   instWon: Map<number, number> | null;
   lastInst: Float64Array | null;

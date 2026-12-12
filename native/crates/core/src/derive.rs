@@ -327,7 +327,7 @@ fn with_cols<R>(ds: &Dataset, src: &DeriveSource, f: impl FnOnce(&Cols) -> Resul
             (Some(x), Some(y), Some(z)) => Some([x, y, z]),
             _ => None,
         };
-        let cols = Cols { n: ds.rows, cats, nums, time: f32s(at(0)), person: u32s(at(1)), session: u32s(at(2)), order: src.order.as_deref(), pos };
+        let cols = Cols { n: ds.rows, cats, nums, time: f32s(at(0)), person: u32s(at(1)), session: u32s(at(2)), order: if src.order_in_dataset { ds.order() } else { src.order.as_deref() }, pos };
         f(&cols)
     })
 }
@@ -1330,6 +1330,8 @@ pub fn apply(ds: &Dataset, plan: &Plan) -> Result<Vec<Added>> {
         }
         Ok(out)
     })?;
+    // The category columns kept, and the added ones, narrowed to 16 bits once nothing here reads them.
+    let mut cats: Vec<(String, usize)> = src.cats.iter().filter(|(n, _)| !src.held.iter().any(|(h, _)| h == n)).map(|(n, l)| (n.clone(), l.len())).collect();
     drop(src);
     let mut added = Vec::with_capacity(made.len());
     let mut cols = Vec::with_capacity(made.len());
@@ -1337,9 +1339,13 @@ pub fn apply(ds: &Dataset, plan: &Plan) -> Result<Vec<Added>> {
         if a.categories.as_ref().is_some_and(|c| c.len() > MAX_GROUPS) {
             bail!("{} has more than {MAX_GROUPS} values", a.name);
         }
+        if let Some(c) = &a.categories {
+            cats.push((a.name.clone(), c.len()));
+        }
         cols.push((a.name, a.data));
         added.push(info);
     }
     ds.add_columns(cols);
+    ds.narrow_categories(&cats);
     Ok(added)
 }

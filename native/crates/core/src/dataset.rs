@@ -59,7 +59,7 @@ impl Elem {
         }
     }
 
-    fn size(self) -> usize {
+    pub fn size(self) -> usize {
         match self {
             Elem::F32 | Elem::U32 => 4,
             Elem::U16 => 2,
@@ -221,6 +221,19 @@ impl TeamMap {
     }
 }
 
+/// Category ids of a column with `labels` values, in 16 bits where they fit (every kept category
+/// column: `MAX_GROUPS` values at most), else as they are. The viewer takes them as a `Uint16Array`.
+pub fn narrow_ids(c: Col, labels: usize) -> Col {
+    match c {
+        Col::U32(v) if labels <= u16::MAX as usize + 1 => {
+            let out: Vec<u16> = v.par_iter().map(|&x| x as u16).collect();
+            drop(v);
+            Col::U16(out)
+        }
+        c => c,
+    }
+}
+
 /// A built dataset held by the core.
 pub struct Dataset {
     pub rows: usize,
@@ -374,9 +387,16 @@ impl Dataset {
         if thinned_by_person {
             names.push(CORE_ROW.to_owned());
         }
+        // Category ids in 16 bits (FB12-D1: half the bytes a row of every category column). Not while
+        // the added columns are still to be worked out: `derive.rs` reads them as 32 bits, then narrows.
+        let narrow_now = b.derive.is_none();
         for a in std::mem::take(&mut b.attrs) {
             names.push(a.name.clone());
-            cols.insert(a.name, Stored::Owned(a.data));
+            let data = match &a.categories {
+                Some(c) if narrow_now => narrow_ids(a.data, c.len()),
+                _ => a.data,
+            };
+            cols.insert(a.name, Stored::Owned(data));
         }
         let ds = Dataset {
             rows: n,
@@ -638,6 +658,7 @@ impl Dataset {
             Some(o) => col.gather(o),
             None => col,
         };
+        let col = if info.numeric { col } else { narrow_ids(col, info.categories.len()) };
         self.columns.write().unwrap().insert(name.to_owned(), Stored::Owned(col));
         self.on_demand.lock().unwrap().insert(name.to_owned(), info);
         Ok(())
@@ -651,6 +672,41 @@ impl Dataset {
     /// Takes what a build for derived columns kept (`derive::apply`): its memory goes once used.
     pub fn take_derive(&self) -> Option<DeriveSource> {
         self.derive.lock().unwrap().take()
+    }
+
+    /// Bytes this dataset holds of its own: its columns (those in shared memory too), the row map of
+    /// its columns read later and what the added columns are still to be worked out from.
+    pub fn held_bytes(&self) -> usize {
+        let cols: usize = self.columns.read().unwrap().values().map(|c| c.view().bytes().len()).sum();
+        let kept: usize = self.kept.as_ref().map_or(0, |(k, s)| k.iter().map(|v| v.len() * 4).sum::<usize>() + s.len() * 8);
+        let order = self.order.as_ref().map_or(0, |o| o.len() * 4);
+        let derive = self.derive.lock().unwrap().as_ref().map_or(0, |d| d.order.as_ref().map_or(0, |o| o.len() * 4) + d.held.iter().map(|(_, v)| v.len() * 4).sum::<usize>());
+        cols + kept + order + derive
+    }
+
+    /// Each column held: its name, element type and length.
+    pub fn columns_held(&self) -> Vec<(String, Elem, usize)> {
+        let mut v: Vec<(String, Elem, usize)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.view().elem(), c.view().len())).collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// The load order of each row (sorted -> load order), where the dataset keeps it (a load with
+    /// columns read later); None when it does not, or the rows were not sorted.
+    pub fn order(&self) -> Option<&[u32]> {
+        self.order.as_deref()
+    }
+
+    /// Category columns of 32-bit ids held here narrowed to 16 bits (`narrow_ids`), each with its
+    /// label count; a column given to the viewer already (shared) stays as it is.
+    pub fn narrow_categories(&self, cats: &[(String, usize)]) {
+        let mut map = self.columns.write().unwrap();
+        for (name, labels) in cats {
+            if let Some(Stored::Owned(Col::U32(_))) = map.get(name.as_str()) {
+                let Some(Stored::Owned(c)) = map.remove(name.as_str()) else { unreachable!() };
+                map.insert(name.clone(), Stored::Owned(narrow_ids(c, *labels)));
+            }
+        }
     }
 
     /// Columns made from the others (`derive::apply`), each one value a row.

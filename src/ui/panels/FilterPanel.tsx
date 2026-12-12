@@ -548,8 +548,8 @@ function useCategoryCounts(column: string, wanted: boolean): Uint32Array | null 
     const data = attr.data;
     const out = new Uint32Array(attr.categories?.length ?? 0);
     const rows = Math.min(data.length, dataset?.count ?? data.length);
-    // Category columns are u32 indices; one stored as f32 is read as numbers.
-    const ints = data instanceof Uint32Array;
+    // Category columns are integer indices (32 bits, 16 from the app's core); one stored as f32 is read as numbers.
+    const ints = !(data instanceof Float32Array);
     let at = 0;
     let timer = 0;
     const step = () => {

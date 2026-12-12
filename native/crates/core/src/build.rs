@@ -96,6 +96,8 @@ pub struct DeriveSource {
     pub held: Vec<(String, Vec<u32>)>,
     /// Where each row came from (sorted -> load order), when the rows were sorted.
     pub order: Option<Vec<u32>>,
+    /// The order is the dataset's own (`Dataset::order`), kept for its columns read later.
+    pub order_in_dataset: bool,
 }
 
 /// Why a file was not read, as the page says it (`data.ingestParquet.*`).
@@ -893,8 +895,15 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
             }
         }
     }
+    // The derive pass reads the load order from the dataset where it keeps one (columns read later),
+    // else takes it: never two copies of it (FB12-D1).
+    let mut order = order;
     if let Some(d) = derive.as_mut() {
-        d.order = order.clone();
+        if deferred {
+            d.order_in_dataset = true;
+        } else {
+            d.order = order.take();
+        }
     }
     let sort_ms = t_sort.elapsed().as_secs_f64() * 1e3;
 

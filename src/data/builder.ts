@@ -625,7 +625,8 @@ export class DatasetBuilder {
       }
       for (const c of attrs) {
         step();
-        permuter.apply(c.data, order);
+        // The page's own build holds 32-bit ids (only the app's core narrows them).
+        permuter.apply(c.data as Float32Array | Uint32Array, order);
       }
     }
 

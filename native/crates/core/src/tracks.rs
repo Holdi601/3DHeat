@@ -21,6 +21,8 @@
 
 use rayon::prelude::*;
 
+pub use crate::rowmodes::Ids;
+
 /// Keys a chunk span holds, and the u32 of one (origin x, y, z, step, first time, time step, two spare).
 pub const CHUNK_SHIFT: u32 = 6;
 pub const CHUNK_KEYS: usize = 1 << CHUNK_SHIFT;
@@ -53,7 +55,7 @@ pub struct TrackInput<'a> {
     /// Degrees (the `roll` column).
     pub roll: Option<&'a [f32]>,
     /// The events column's ids and, per id, whether its rows are the unit's own positions.
-    pub events: Option<(&'a [u32], &'a [bool])>,
+    pub events: Option<(Ids<'a>, &'a [bool])>,
     /// Per person: a name worn by several (no track).
     pub shared: Option<&'a [u8]>,
     pub persons: usize,
@@ -292,7 +294,7 @@ unsafe impl<T> Sync for Part<T> {}
 /// Rows per person in row order (time order: the rows are), own positions only: `start` (persons + 1) and the rows.
 fn group(inp: &TrackInput) -> (Vec<usize>, Vec<u32>) {
     let n = inp.time.len().min(inp.px.len()).min(inp.person.len());
-    let ok = |r: usize| -> bool { inp.events.is_none_or(|(ids, own)| own.get(ids[r] as usize).copied().unwrap_or(false)) && inp.px[r].is_finite() };
+    let ok = |r: usize| -> bool { inp.events.is_none_or(|(ids, own)| own.get(ids.at(r) as usize).copied().unwrap_or(false)) && inp.px[r].is_finite() };
     group_rows(inp.person, inp.persons, n, &ok)
 }
 
@@ -677,10 +679,10 @@ pub struct AimInput<'a> {
     /// The turret column lies as far from the view as random angles (`turretOffView`): left out.
     pub dropped: bool,
     /// The kind column and, per category, whether it flies (no turret from its view).
-    pub kind: Option<(&'a [u32], &'a [bool])>,
+    pub kind: Option<(Ids<'a>, &'a [bool])>,
     /// The alive column (below 0.5: dead), the events column and per category whether it is a death.
     pub alive: Option<&'a [f32]>,
-    pub death: Option<(&'a [u32], &'a [bool])>,
+    pub death: Option<(Ids<'a>, &'a [bool])>,
 }
 
 /// Landing gear (`figures/gearstate.ts`): the gear and height-above-ground columns, and per person 1 for an
@@ -780,7 +782,7 @@ impl AimInput<'_> {
             if !own {
                 for (i, &r) in rows.iter().enumerate() {
                     if let Some((ids, flies)) = self.kind {
-                        if flies.get(ids[r as usize] as usize).copied().unwrap_or(false) {
+                        if flies.get(ids.at(r as usize) as usize).copied().unwrap_or(false) {
                             continue;
                         }
                     }
@@ -803,7 +805,7 @@ impl AimInput<'_> {
             let mut died = f64::INFINITY;
             if let Some((ids, death)) = self.death {
                 for &r in rows {
-                    if death.get(ids[r as usize] as usize).copied().unwrap_or(false) && (time[r as usize] as f64) < died {
+                    if death.get(ids.at(r as usize) as usize).copied().unwrap_or(false) && (time[r as usize] as f64) < died {
                         died = time[r as usize] as f64;
                     }
                 }
@@ -1023,8 +1025,8 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
             _ => None,
         };
         let own: Vec<bool> = req.own.iter().map(|&b| b != 0).collect();
-        let events = match (req.events.as_ref(), v[9]) {
-            (Some(_), Some(View::U32(ids))) => Some((ids, &own[..])),
+        let events = match (req.events.as_ref(), Ids::of(v[9])) {
+            (Some(_), Some(ids)) => Some((ids, &own[..])),
             (Some(n), _) => return Err(anyhow!("no events column {n}")),
             _ => None,
         };
@@ -1041,9 +1043,9 @@ pub fn build_for(ds: &crate::dataset::Dataset, req: &TrackRequest) -> anyhow::Re
                 None => Ok(None),
             }
         };
-        let cat = |i: usize, named: &Option<String>, flags: &[u8]| -> anyhow::Result<Option<(&[u32], Vec<bool>)>> {
-            match (named, v[i]) {
-                (Some(_), Some(View::U32(ids))) => Ok(Some((ids, flags.iter().map(|&f| f != 0).collect()))),
+        let cat = |i: usize, named: &Option<String>, flags: &[u8]| -> anyhow::Result<Option<(Ids, Vec<bool>)>> {
+            match (named, Ids::of(v[i])) {
+                (Some(_), Some(ids)) => Ok(Some((ids, flags.iter().map(|&f| f != 0).collect()))),
                 (Some(n), _) => Err(anyhow!("no category column {n}")),
                 _ => Ok(None),
             }

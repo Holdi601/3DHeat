@@ -229,11 +229,14 @@ export function boundsRadius(b: Bounds): number {
  */
 export type AttributeKind = 'number' | 'category';
 
+/** Category indices: 32 bits from a page build, 16 from the app's core (`MAX_GROUPS` labels at most, FB12-D1). */
+export type CategoryIds = Uint32Array | Uint16Array;
+
 export interface AttributeColumn {
   name: string;
   kind: AttributeKind;
-  /** f32 values, or u32 category indices reinterpreted through `categories`. */
-  data: Float32Array | Uint32Array;
+  /** f32 values, or category indices (32 or 16 bits) reinterpreted through `categories`. */
+  data: Float32Array | CategoryIds;
   min: number;
   max: number;
   /** Present iff kind === 'category'. Index -> original label. */

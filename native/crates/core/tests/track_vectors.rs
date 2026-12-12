@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use heat3d_core::tracks::{build_keys, build_keys_with, AimInput, GearInput, TrackInput, TrackOptions, TrackRequest, GAP_BIT, PERSON_U32};
+use heat3d_core::tracks::{build_keys, build_keys_with, AimInput, GearInput, Ids, TrackInput, TrackOptions, TrackRequest, GAP_BIT, PERSON_U32};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/tracks")
@@ -48,7 +48,7 @@ fn core_keys_are_the_page_keys() {
         let kind = if c.name == "aim" { words(&rows[after + AIM_F32.len() * n * 4..after + (AIM_F32.len() + 1) * n * 4]) } else { Vec::new() };
         let named = |name: &Option<String>| name.as_ref().map(|n| &extra[AIM_F32.iter().position(|a| a == n).unwrap_or_else(|| panic!("no column {n}"))][..]);
         let own: Vec<bool> = c.req.own.iter().map(|&b| b != 0).collect();
-        let inp = TrackInput { px: &px, py: &py, pz: &pz, time: &time, person: &person, yaw: Some(&yaw), pitch: Some(&pitch), roll: Some(&roll), events: Some((&ev, &own)), shared: Some(shared), persons: c.req.persons as usize };
+        let inp = TrackInput { px: &px, py: &py, pz: &pz, time: &time, person: &person, yaw: Some(&yaw), pitch: Some(&pitch), roll: Some(&roll), events: Some((Ids::U32(&ev), &own)), shared: Some(shared), persons: c.req.persons as usize };
         let opts = TrackOptions { units: c.req.units, max_keys: c.req.max_keys as usize };
         let a = c.req.aim.clone().unwrap_or_default();
         let (airborne, death): (Vec<bool>, Vec<bool>) = (a.airborne.iter().map(|&v| v != 0).collect(), a.death.iter().map(|&v| v != 0).collect());
@@ -62,9 +62,9 @@ fn core_keys_are_the_page_keys() {
             hull_yaw: Some(&yaw),
             hull_pitch: Some(&pitch),
             dropped: a.dropped,
-            kind: a.kind.as_ref().map(|_| (&kind[..], &airborne[..])),
+            kind: a.kind.as_ref().map(|_| (Ids::U32(&kind), &airborne[..])),
             alive: named(&a.alive),
-            death: a.events.as_ref().map(|_| (&ev[..], &death[..])),
+            death: a.events.as_ref().map(|_| (Ids::U32(&ev), &death[..])),
         });
         let g = c.req.gear.clone().unwrap_or_default();
         let gear = c.req.gear.as_ref().map(|_| GearInput { gear: named(&g.gear), agl: named(&g.agl), flying: &g.flying });

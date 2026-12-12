@@ -303,7 +303,8 @@ fn the_protocol_hands_a_built_dataset_out() {
     let persons: std::collections::HashSet<u32> = u32s(4).into_iter().collect();
     assert_eq!(persons.len(), b.person_labels.len(), "every person keeps a row");
     let gear = &c.columns[2];
-    assert_eq!((gear.element.as_str(), gear.numeric), ("u32", false));
+    // Category ids held and handed out in 16 bits (FB12-D1: every kept category column has 4096 values at most).
+    assert_eq!((gear.element.as_str(), gear.numeric), ("u16", false));
     assert_eq!(gear.categories[0], "");
     assert!(payload.len() >= 3 * 76 * 4);
     // A chunk's filter column, and its packed parts.
@@ -473,7 +474,16 @@ fn compare_taken(case: &str, e: &Value, t: &Taken) {
         } else {
             assert_eq!(labels(&w["categories"]), g.categories, "{case}: {what} categories");
         }
-        check_col(case, &what, &w["data"], col(&g.name), 0);
+        // The core holds and hands out category ids in 16 bits (FB12-D1), the page's build 32: the same ids.
+        let got = col(&g.name).map(|(el, bytes)| {
+            if g.numeric {
+                (el, bytes)
+            } else {
+                assert_eq!(el, "u16", "{case}: {what} ids in 16 bits");
+                ("u32", bytes.chunks_exact(2).flat_map(|w| (u16::from_le_bytes([w[0], w[1]]) as u32).to_le_bytes()).collect())
+            }
+        });
+        check_col(case, &what, &w["data"], got, 0);
     }
     let warn = e["warnings"].as_array().unwrap();
     let shared = warn.iter().find(|w| w["key"] == "data.builder.sharedNames").map_or(0, |w| w["values"]["shared"]["int"].as_u64().unwrap());

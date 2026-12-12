@@ -106,8 +106,11 @@ fn the_core_adds_the_pages_columns() {
             let rows: Vec<&Value> = w["data"].as_array().unwrap().iter().collect();
             assert_eq!(c.count as usize, rows.len(), "{name} {col}: rows");
             let mut bad = 0;
-            for (i, (word, x)) in bytes.chunks_exact(4).zip(rows).enumerate() {
-                let word = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
+            // Category ids come narrowed to 16 bits (`dataset::narrow_ids`), numbers as float32.
+            let size = if c.element == "u16" { 2 } else { 4 };
+            assert!(a.numeric || c.element == "u16", "{name} {col}: category ids in {} (16 bits wanted)", c.element);
+            for (i, (word, x)) in bytes.chunks_exact(size).zip(rows).enumerate() {
+                let word = if size == 2 { u16::from_le_bytes([word[0], word[1]]) as u32 } else { u32::from_le_bytes([word[0], word[1], word[2], word[3]]) };
                 let ok = if a.numeric { f32::from_bits(word).to_bits() == (x.as_f64().unwrap() as f32).to_bits() } else { word as u64 == x.as_u64().unwrap() };
                 if !ok {
                     if bad < 5 {
@@ -118,8 +121,51 @@ fn the_core_adds_the_pages_columns() {
             }
             assert_eq!(bad, 0, "{name} {col}: rows that differ");
         }
+        // FB12-D1 narrower storage: every category column (the data's and the added ones) holds 16-bit ids, and
+        // nothing is held beyond the columns once the plan ran (what it was worked out from given back).
+        let ds = core.built_dataset(b.handle).expect("the dataset");
+        let held = ds.columns_held();
+        let cat_names: Vec<String> = got["cats"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_owned()).chain(r.attrs.iter().filter(|a| !a.numeric).map(|a| a.name.clone())).collect();
+        for (col, elem, _) in &held {
+            if cat_names.contains(col) {
+                assert_eq!(*elem, heat3d_core::dataset::Elem::U16, "{name} {col}: category ids in 16 bits");
+            }
+        }
+        let cols: usize = held.iter().map(|(_, e, n)| e.size() * n).sum();
+        assert_eq!(ds.held_bytes(), cols, "{name}: only the columns held once the added ones are made");
         // The plan ran once: what it was made of is given back.
         let (again, _) = ask(Body::DeriveColumns(v1::DeriveColumns { handle: b.handle, step: "apply".into(), json: plan.to_string() }));
         assert!(matches!(again, Some(Body::Error(_))), "{name}: a second apply is refused");
     }
+}
+
+/// FB12-D1: a load with columns read later keeps its load order once, in the dataset; the derive pass
+/// reads it there instead of holding a copy of its own (4 bytes a row fewer until the plan ran).
+#[test]
+fn the_load_order_is_held_once() {
+    let e = expected();
+    let core = Core::new();
+    let case = &e["cases"][0];
+    let name = case["file"].as_str().unwrap();
+    let file = v1::FileRef { source: Some(v1::file_ref::Source::Path(dir().join(name).to_string_lossy().into())), member: String::new() };
+    let mut mapping = mapping_of(&case["mapping"]);
+    let later = mapping.extra.pop().expect("a numeric column to read later");
+    mapping.on_demand.push(later);
+    let out = core.handle(&frame(
+        &v1::Envelope {
+            protocol: PROTOCOL,
+            id: 1,
+            body: Some(Body::BuildDataset(v1::BuildDataset { files: vec![file], names: vec![name.into()], mapping: Some(mapping), stride: 1, derive: true, hold: strs(&case["hold"]), ..Default::default() })),
+            ..Default::default()
+        },
+        &[],
+    ));
+    let (env, _) = unframe(&out).unwrap();
+    let Some(Body::DatasetBuilt(b)) = env.body else { panic!("{:?}", env.body) };
+    let ds = core.built_dataset(b.handle).expect("the dataset");
+    assert!(ds.order().is_some(), "the dataset keeps the load order for its columns read later");
+    ds.with_derive(|d| {
+        let d = d.expect("kept for the added columns");
+        assert!(d.order.is_none() && d.order_in_dataset, "no second copy of the load order");
+    });
 }

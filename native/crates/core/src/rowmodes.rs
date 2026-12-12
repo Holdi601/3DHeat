@@ -82,7 +82,7 @@ pub enum Ids<'a> {
 
 impl Ids<'_> {
     #[inline]
-    fn at(&self, i: usize) -> u32 {
+    pub fn at(&self, i: usize) -> u32 {
         match self {
             Ids::U32(v) => v[i],
             Ids::U16(v) => v[i] as u32,
@@ -90,7 +90,7 @@ impl Ids<'_> {
         }
     }
 
-    fn of<'a>(v: Option<View<'a>>) -> Option<Ids<'a>> {
+    pub fn of<'a>(v: Option<View<'a>>) -> Option<Ids<'a>> {
         match v {
             Some(View::U32(x)) => Some(Ids::U32(x)),
             Some(View::U16(x)) => Some(Ids::U16(x)),
