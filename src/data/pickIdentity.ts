@@ -27,6 +27,7 @@ const GAME_NAMES: Record<string, string> = {
   cs2: 'Counter-Strike 2',
   dcs: 'DCS World',
   dota: 'Dota 2',
+  deadlock: 'Deadlock',
   r6: 'Rainbow Six Siege',
   wows: 'World of Warships',
   wot: 'World of Tanks',

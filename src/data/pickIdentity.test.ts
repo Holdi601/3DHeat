@@ -69,6 +69,8 @@ describe('what plain tables say of themselves', () => {
   it('turns a kind into a game id by its longest known lead', () => {
     expect(gameOfKind('cs2-demo')).toBe('cs2');
     expect(gameOfKind('battlefield-4-capture')).toBe('battlefield-4');
+    expect(gameOfKind('deadlock-demo')).toBe('deadlock');
+    expect(gameOfKind('deadlock-demo-units')).toBe('deadlock');
     expect(gameOfKind('telemetry')).toBeNull();
     expect(gameOfKind(7)).toBeNull();
   });

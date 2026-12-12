@@ -11,6 +11,8 @@ Outlines, proportions and some models are measured on or derived from works unde
 
 The close-quarters soldiers, the Rainbow Six Siege operators and their gadgets (drones, cameras, charges, traps and the like) are the viewer's own simplified designs: the operators after their public descriptions and art, the rest from general real-world sizes. No model, texture or file of the game and no third-party work was used for them.
 
+Deadlock's heroes are the viewer's own simplified designs too, after the heroes' public descriptions (a coat, a hat, wings, a blade - what tells one from another at replay distance): no model, texture or file of the game was used for them.
+
 - Figure outlines derived from: "Typenblatt-TS Boot 206" by Ebs08, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Typenblatt-TS_Boot_206.jpg
 - Figure proportions checked on: "T-72B3 mod. 2011 in Mulino" by the Ministry of Defence of the Russian Federation (mil.ru), CC BY 4.0, https://commons.wikimedia.org/wiki/File:T-72B3_mod._2011_in_Mulino.jpg
 - Figure proportions checked on: "4th Guard Tank Division T-80U - April 2016 03" by the Ministry of Defence of the Russian Federation (mil.ru), CC BY 4.0, https://commons.wikimedia.org/wiki/File:4th_Guard_Tank_Division_T-80U_-_April_2016_03.jpg

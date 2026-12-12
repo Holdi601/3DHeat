@@ -17,6 +17,7 @@ const GAMES: Record<string, GameInfo> = {
   dcs: { name: 'DCS World', mark: 'DCS', hue: 205 },
   cs2: { name: 'Counter-Strike 2', mark: 'CS2', hue: 38 },
   dota2: { name: 'Dota 2', mark: 'D2', hue: 355 },
+  deadlock: { name: 'Deadlock', mark: 'DL', hue: 42 },
   r6: { name: 'Rainbow Six Siege', mark: 'R6', hue: 220 },
   wows: { name: 'World of Warships', mark: 'WoWs', hue: 190 },
   wot: { name: 'World of Tanks', mark: 'WoT', hue: 28 },
