@@ -2587,6 +2587,113 @@ N['arleigh-burke-flight-iii'] = {
   radars: [{ x: 24, up: 10.2, kind: 'faces', size: 4.6 }],
 };
 
+// ---------------------------------------------------------------- classes the War Thunder list added (2026-12)
+
+// Takao (1944): the Myoko's hull and five twin 20 cm turrets, told apart by the massive bridge block (cut down in the
+// 1938-39 rebuild but still the bulkiest of the treaty cruisers), the big raked and trunked fore funnel, the mainmast
+// moved aft (203.8 x 20.4 m; published data, the blocks judged from public photos, estimates).
+{
+  const t = withAft('myoko', TT['myoko'] ? { ...S['myoko'], tt: TT['myoko'] } : { ...S['myoko'] });
+  N['takao'] = ship({
+    ...t, B: 20.4,
+    blocks: [[37, 19, 19.5, 7.5, 1.5], [33, 22, 25.5, 5.2, 1], ...(t.blocks ?? []).filter(([x0]) => x0 < 0)],
+    funnels: [[8.4, 13.4, 8.2, 4.8], [-7.8, 10.8, 4.4]],
+    masts: [[19.5, 26.9, 't'], [-27, 22]],
+  });
+}
+
+// Le Hardi (1940): a raised forecastle with one twin 130 mm mount, the bridge and tripod foremast, two raked funnels
+// (the fore one bigger) with the triple torpedo mount between them, the twin mounts on each beam aft, two twin
+// mounts aft, the upper superfiring (117.2 x 11.1 m; published data, heights and places estimates).
+N['le-hardi'] = ship(withAft('le-hardi', {
+  cls: 'destroyer', L: 117.2, B: 11.1, fb: 5.6, fc: [20, 1.3], sheer: 1.2, rake: 0.16,
+  guns: '45:2/130 -33:2/130^2.2b -44:2/130b',
+  funnels: [[11, 7.8, 3.6, 3.0], [-4, 7.2, 3.0, 2.6]],
+  blocks: [[33, 24, 12.6, 3.4, 1], [-21, -28, 7.4, 2.4]],
+  masts: [[24, 16, 't']],
+  tt: [1, 3], ttAt: [7.0, 8],
+}));
+for (const s of [-1, 1]) N['le-hardi'].turrets!.push({ x: -14, side: s * 3.4, size: 1.7, barrels: 2, length: 7, calibre: 0.27, kind: 'mount', up: -1.3 });
+
+// Audace (D551, as built): a flush-decked guided-missile destroyer - two 127 mm guns forward (B superfiring), the fore
+// block with its "mack" (funnel and lattice mast with the search radar in one), four 76 mm guns amidships, the aft
+// block with its own mack and the big 3D radar, the Mk 13 arm on its roof, the hangar for two helicopters and the
+// flight deck aft (140.7 x 14.7 m; published data, the blocks judged from public photos, estimates).
+N['audace'] = ship({
+  cls: 'destroyer', L: 140.7, B: 14.7, fb: 6.6, sheer: 2.8, transom: 0.7,
+  guns: '52:1/127m 43:1/127m^2.4 4,5.2:1/76m^2.2 -6,5.2:1/76m^2.2',
+  blocks: [[37, 12, 13.5, 5.8, 1.5], [32, 24, 16.5, 4.0, 1.5], [-12, -46, 12.5, 6.2, 1]],
+  funnels: [[16, 7.5, 3.4, 3.0], [-20, 7.0, 3.2, 2.8]],
+  masts: [[18, 19, 'l'], [-17, 17, 'l']],
+  radars: [{ x: 18, up: 17, kind: 'array', size: 5 }, { x: -17, up: 15.5, kind: 'panel', size: 4.2 }],
+  arms: [[-29, 1, 6]],
+  helideck: true,
+});
+
+// Danae (1944): a light cruiser of the C class lengthened for a sixth gun - six single 6-inch guns on the centre line
+// (A and B forward, B superfiring, P between the bridge and the fore funnel, Q aft of the second, X superfiring over
+// Y aft), two funnels, the tripod foremast (144.0 x 14.2 m; published data, places and heights estimates).
+N['danae'] = ship(withAft('danae', {
+  cls: 'light-cruiser', L: 144.0, B: 14.2, fb: 7.0, fc: [8, 2.4], sheer: 1.5,
+  guns: '58:1/152 50:1/152^2.2 27:1/152 -12:1/152 -50:1/152^2.2b -60:1/152b',
+  funnels: [[18, 12.5, 4.2], [3, 12.5, 4.2]],
+  blocks: [[44, 33, 16.5, 4.5, 1], [-20, -34, 9.6, 3.8]],
+  masts: [[37, 26, 't'], [-28, 20]],
+}));
+
+// Erie (PG-50): a gunboat built like a small cruiser - four single 6-inch guns, two forward and two aft with B and X
+// superfiring, a flush deck with sheer forward, one funnel amidships, pole masts fore and aft (100.1 x 12.6 m;
+// published data, heights estimates).
+N['erie'] = ship({
+  cls: 'sloop', L: 100.1, B: 12.6, fb: 5.8, sheer: 2.6,
+  guns: '36:1/152 28:1/152^2.4 -28:1/152^2.4b -38:1/152b',
+  funnels: [[1, 9, 3.6]],
+  blocks: [[22, 8, 12.4, 4.0, 1], [19, 12, 15, 3.0, 0.8], [-6, -18, 9.2, 3.6]],
+  masts: [[14, 18], [-20, 14]],
+});
+
+// PCE-842: a patrol craft escort on the Admirable minesweeper's hull - the 3-inch gun on the forecastle, a 40 mm
+// superfiring behind it on the deckhouse front, the bridge, a short funnel, twin 40 mm aft (56.2 x 10.1 m; published
+// data, heights estimates).
+N['pce-842'] = ship({
+  cls: 'corvette', L: 56.2, B: 10.1, fb: 4.2, sheer: 1.6,
+  guns: '20:1/76 12:1/40^1.8 -20:2/40b -5,3.6:1/20s^1.2',
+  funnels: [[-4, 3.2, 2.0]],
+  blocks: [[14, -1, 8.6, 3.8, 1], [11, 4, 10.4, 2.8, 0.6]],
+  masts: [[6, 12]],
+});
+
+// L-990: a Rhine barge carrying an M4A2 Sherman with its tracks taken off - the tank's hull and turret (the 75 mm gun)
+// in the middle of a flat low barge, a small wheelhouse aft (the turret from the M4A2's own sizes; the barge about
+// 22 x 5.5 m, judged from photos of the boat, estimates).
+N['l-990'] = ship({
+  cls: 'gunboat', L: 22, B: 5.5, fb: 1.3,
+  hull: [[11, 1.5, 1.8], [10, 1.4, 2.75], [-10, 1.3, 2.75], [-11, 1.4, 2.4]],
+  guns: '1.0:1/75e^1.6 -3.5:1/13s^1.2',
+  blocks: [[3.0, -2.9, 2.9, 1.31, 0.9], [-6, -9, 3.4, 1.1, 0.3]],
+  masts: [[-7.5, 3]],
+});
+// The Sherman's own turret: about 1.1 m tall and 2.2 m across, not a warship's gunhouse.
+Object.assign(N['l-990'].turrets![0], { height: 1.1, size: 2.2 });
+
+// VC-1: a 1950s French coastal patrol boat - a wooden hull of about 80 t, the deckhouse with the bridge forward of
+// the middle, one 20 mm gun at the bow and one at the stern (about 31.6 x 5.2 m, estimates from its 80 t and public
+// photos).
+N['vc-1'] = ship({
+  cls: 'patrol-boat', L: 31.6, B: 5.2, fb: 2.0, sheer: 1, transom: 0.8,
+  guns: '11:1/20s^0.2 -11:1/20bs^0.2',
+  blocks: [[5, -4, 4.2, 1.9, 0.6], [3.5, 0, 5.3, 1.3, 0.4]],
+  masts: [[1, 8]],
+});
+
+// Type XXI: the streamlined "Elektroboot" - a smooth hull without a deck gun, the long faired tower with a twin 20 mm
+// turret at each end (76.7 x 8.0 m; published data, the tower's height judged from photos, estimates).
+N['type-xxi'] = wsub({ cls: 'submarine', L: 76.7, B: 8.0, fb: 1.7, round: true, tower: [9, -9, 5.4, 1.2], guns: '6.5:2/20s^2.4 -6.5:2/20bs^2.4' });
+
+// Tang: the first post-war US fleet boats, after the Type XXI - a short streamlined hull, no deck guns, a tall sail
+// (82 x 8.2 m as built; published data, the sail judged from photos, estimates).
+N['tang'] = wsub({ cls: 'submarine', L: 82, B: 8.2, fb: 2.0, round: true, tower: [12, -4, 8.2, 1.3] });
+
 // Every surface ship's raised guns stand on barbettes from the deck (the classes above and the hand-built ones alike).
 for (const spec of Object.values(N)) {
   if (spec.hull === 'submarine' || spec.hull === 'carrier' || !spec.turrets?.length) continue;
@@ -2944,6 +3051,19 @@ const ALIASES: Record<string, string> = {
   'uss_pt_109_lite': 'elco-80',
   'ussr_tb_g5': 'g-5-torpedo-boat',
   'ussr_tb_g5_lite': 'g-5-torpedo-boat',
+  'jp_cruiser_takao': 'takao',
+  'fr_destroyer_le_hardi_class_le_hardi': 'le-hardi',
+  'it_destroyer_audace': 'audace',
+  'uk_cruiser_danae_class': 'danae',
+  'us_erie_class': 'erie',
+  'us_pce_842_class': 'pce-842',
+  'fr_l990_monitor': 'l-990',
+  'fr_vc1': 'vc-1',
+  'germ_sub_type_21': 'type-xxi',
+  'us_sub_tang': 'tang',
+  // USS Halsey (DDG-97): an Arleigh Burke Flight IIA.
+  'us_destroyer_halsey': 'arleigh-burke',
+  'cn_destroyer_type052d': 'type-052c', // nearest: the 052C's hull and superstructure with the four array faces
 };
 
 export const SHIP_CLASSES: SpecSet = { naval: N, aliases: ALIASES };

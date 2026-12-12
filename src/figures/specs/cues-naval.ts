@@ -532,6 +532,57 @@ export const NAVAL_CUES: Record<string, CueEntry> = {
     { cue: 'long forecastle stepping down aft', check: forecastle },
     { cue: 'tripod foremast', check: mastKind('tripod') },
   ]),
+  takao: naval('takao', [
+    { cue: 'five twin 20 cm turrets: three forward in a pyramid, two aft', check: (s) => battery(s, 0.2, 3, 2, 2) },
+    { cue: 'massive bridge: a block over 13 m across, a tower on it', check: (s) => tall(15)(s) && (s.bodies ?? []).some((b) => Math.min(...b.plan.map((p) => p[0])) > 0 && Math.max(...b.top.map((p) => p[1])) > s.freeboard + 10 && Math.max(...b.plan.map((p) => p[1])) >= 6.5) },
+    { cue: 'fore funnel trunked, raked and far thicker', check: (s) => funnels(s) === 2 && s.funnels![0].diameter > s.funnels![1].diameter * 1.6 },
+    { cue: 'mainmast well aft of the funnels', check: (s) => (s.masts ?? []).some((m) => m.x < -20) },
+  ]),
+  'le-hardi': naval('le-hardi', [
+    { cue: 'two raked funnels, the fore one bigger', check: (s) => funnels(s) === 2 && s.funnels![0].diameter > s.funnels![1].diameter && (s.funnels![0].rake ?? 0) > 0 },
+    { cue: 'three twin 130 mm mounts: one forward, two aft, X superfiring', check: (s) => battery(s, 0.12, 1, 2, 2) && superfires(aft(s, 0.12)) },
+    { cue: 'triple tubes on the centre line, twin tubes on each beam', check: (s) => tubeMounts(s).some((t) => t.barrels === 3 && !t.side) && tubeMounts(s).filter((t) => t.barrels === 2 && !!t.side).length === 2 },
+    { cue: 'raised forecastle', check: forecastle },
+  ]),
+  audace: naval('audace', [
+    { cue: 'two 127 mm guns forward, B superfiring', check: (s) => fwd(s, 0.12).length === 2 && superfires(fwd(s, 0.12)) },
+    { cue: 'two macks, each with a lattice mast and a radar', check: (s) => funnels(s) === 2 && mastCount('lattice')(s) === 2 && (s.radars?.length ?? 0) >= 2 },
+    { cue: '76 mm guns on the beams amidships', check: (s) => turrets(s).filter((t) => t.calibre === 0.076 && !!t.side).length === 4 },
+    { cue: 'missile arm and hangar aft, flight deck at the stern', check: (s) => turrets(s).some((t) => t.calibre === 0.3 && t.x < 0) && !!s.helideck },
+  ]),
+  danae: naval('danae', [
+    { cue: 'six single 6-inch guns on the centre line', check: (s) => singles(s, 0.15) && mains(s, 0.15).length === 6 && !beamGuns(s) },
+    { cue: 'B and X superfiring', check: (s) => superfires(fwd(s, 0.15)) && superfires(aft(s, 0.15)) },
+    { cue: 'two funnels', check: (s) => funnels(s) === 2 },
+    { cue: 'tripod foremast', check: mastKind('tripod') },
+  ]),
+  erie: naval('erie', [
+    { cue: 'four single 6-inch guns, two forward and two aft', check: (s) => battery(s, 0.15, 2, 2, 1) },
+    { cue: 'B and X superfiring', check: (s) => superfires(fwd(s, 0.15)) && superfires(aft(s, 0.15)) },
+    { cue: 'one funnel amidships', check: (s) => funnels(s) === 1 && Math.abs(s.funnels![0].x) < 10 },
+    { cue: 'pole masts fore and aft', check: (s) => mastCount('pole')(s) === 2 },
+  ]),
+  'pce-842': naval('pce-842', [
+    { cue: '3-inch gun forward, a 40 mm superfiring behind it', check: (s) => turrets(s).some((t) => t.calibre === 0.076 && t.x > 0) && superfires(turrets(s).filter((t) => t.x > 0 && !t.side)) },
+    { cue: 'twin 40 mm aft', check: (s) => turrets(s).some((t) => t.calibre === 0.04 && t.barrels === 2 && t.x < 0) },
+    { cue: 'short funnel aft of the bridge', check: (s) => funnels(s) === 1 && s.funnels![0].x < 0 },
+  ]),
+  'l-990': naval('l-990', [
+    { cue: 'a tank turret with a 75 mm gun on a flat barge', check: (s) => turrets(s).some((t) => t.calibre === 0.075 && (t.height ?? 9) < 1.5) && s.freeboard < 2 },
+    { cue: 'small: about 22 m', check: (s) => s.length < 25 },
+  ]),
+  'vc-1': naval('vc-1', [
+    { cue: 'one 20 mm gun at the bow, one at the stern', check: (s) => turrets(s).filter((t) => t.calibre === 0.02).length === 2 && turrets(s).some((t) => t.x > 8) && turrets(s).some((t) => t.x < -8) },
+    { cue: 'deckhouse with the bridge forward of the middle', check: (s) => (s.bodies ?? []).some((b) => Math.max(...b.plan.map((p) => p[0])) > 2) },
+  ]),
+  'type-xxi': naval('type-xxi', [
+    { cue: 'no deck gun: twin 20 mm turrets at both ends of the tower', check: (s) => turrets(s).length === 2 && turrets(s).every((t) => t.calibre === 0.02 && t.barrels === 2) },
+    { cue: 'streamlined hull with a rounded bow', check: (s) => s.hull === 'submarine' && s.length < 80 },
+  ]),
+  tang: naval('tang', [
+    { cue: 'streamlined sail, no deck guns', check: (s) => turrets(s).length === 0 && (s.bodies ?? []).some((b) => Math.max(...b.top.map((p) => p[1])) > 7) },
+    { cue: 'short submarine hull, about 82 m', check: (s) => s.hull === 'submarine' && s.length < 85 },
+  ]),
   algerie: naval('algerie', [
     { cue: 'four twin 203 mm turrets, superfiring pairs fore and aft', check: (s) => battery(s, 0.2, 2, 2, 2) && superfires(fwd(s, 0.2)) && superfires(aft(s, 0.2)) },
     { cue: 'one funnel', check: (s) => funnels(s) === 1 },

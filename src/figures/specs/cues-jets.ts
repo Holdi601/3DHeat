@@ -103,6 +103,7 @@ export const JET_CUES: Record<string, CueEntry> = {
   'jet-aardvarks': jet(['f-111f', 'f-111a', 'f-111c'], [swing, engines(2), sideIntakes, singleFin]),
   'jet-hunters': jet(['hunter', 'hunter-fga9'], [engines(1), sideIntakes, swept(35)]),
   'jet-q-5': jet('q-5', [engines(2), sideIntakes, swept(45)]),
+  'jet-su-15tm': jet('su-15tm', [engines(2), sideIntakes, tailedDelta, singleFin, { cue: 'long slim body, over twice the span', check: (s) => s.length > 2 * s.span }]),
   'jet-frogfoots': jet(['su-25', 'su-25t'], [engines(2), highWing]),
   'jet-su-25': jet('su-25', [sideIntakes]),
   'jet-twin-boom-jets': jet(['vampire', 'venom', 'sea-venom', 'saab-21r'], [booms, engines(1)]),

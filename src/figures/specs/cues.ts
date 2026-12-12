@@ -614,6 +614,10 @@ const ELLIPTIC: C = { cue: 'elliptical wing', check: elliptic };
 const UNDER_RADS: C = { cue: 'radiators under both wings', check: underwingRads };
 const BELLY: C = { cue: 'radiator bath under the body', check: (s) => bodiesOf(s).some((b) => !b.side && highest(b) < 0) || bellyBath(1.5, -2.5)(s) };
 const FLOATS: C = { cue: 'floats under the wing or body', check: floatGear };
+/** A small float under each lower wingtip: a body far out, low under the wing. */
+const tipFloats = (s: Air) => bodiesOf(s).some((b) => Math.abs(b.side ?? 0) >= s.span * 0.3 && lowest(b) < bottomAt(s, 0) - 0.3);
+/** Two main floats either side of the centre line: long bodies off the centre, low under the body. */
+const twinFloats = (s: Air) => bodiesOf(s).some((b) => Math.abs(b.side ?? 0) >= 0.8 && Math.abs(b.side ?? 0) < s.span * 0.2 && front(b) - back(b) >= s.length * 0.4 && lowest(b) < bottomAt(s, 0) - 0.8);
 const fighter = (eng: C, hood: C, ...more: C[]): C[] => [eng, hood, LOW, ...more];
 
 const PROP_CUES: Record<string, CueEntry> = {
@@ -706,6 +710,14 @@ const PROP_CUES: Record<string, CueEntry> = {
   os2u: air('os2u', [radialN(2), FLOATS]),
   n1k1: air('n1k1', [radialN(3), FLOATS]),
   e8n2: air('e8n2', [BIPLANE, FLOATS, radialN(2), { cue: 'a float under each wingtip', check: (s) => bodiesOf(s).some((b) => Math.abs(b.side ?? 0) >= s.span * 0.3 && lowest(b) < 0) }]),
+  // Float biplanes (2026-12): one main float with a float under each wingtip, or two main floats side by side.
+  'soc-1': air(['soc-1', 'kor-1', 'ro-43', 'o3u-1', 'f1m2'], [BIPLANE, FLOATS, { cue: 'one main float, a float under each wingtip', check: (s) => tipFloats(s) && !twinFloats(s) }]),
+  'soc-1-kor-1': air(['soc-1', 'kor-1', 'ro-43', 'o3u-1'], [radialN(2)]),
+  'soc-1-hood': air(['soc-1', 'f1m2'], [{ cue: 'closed canopy over the cockpits', check: (s) => !!s.glass?.length }]),
+  'f1m2': air('f1m2', [radialN(3)]),
+  'twin-float-biplanes': air(['e7k2', 'fairey-iiif', 'osprey'], [BIPLANE, FLOATS, { cue: 'two main floats side by side, no wingtip floats', check: (s) => twinFloats(s) && !tipFloats(s) }]),
+  'e7k2': air('e7k2', [radialN(2), { cue: 'big two-bay float biplane, 14 m span', check: (s) => s.span >= 13.5 }]),
+  'fairey-iiif': air(['fairey-iiif', 'osprey'], [inlineN(2)]),
   'il-10': air('il-10', [inlineN(4), FRAMED, { cue: 'deep armoured nose', check: (s) => depthAt(s, noseX(s) - 1.6) >= 1.0 }]),
   'su-6': air(['su-6', 'su-6-2'], [radialN(4), FRAMED, LOW]),
   'su-6-am42': air('su-6-am42', [inlineN(4), FRAMED, LOW]),

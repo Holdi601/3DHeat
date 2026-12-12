@@ -1417,6 +1417,50 @@ function onFloats(s: Spec, x0: number, x1: number, r: number, up: number, side: 
 A['e8n2'] = onFloats(ww1({ cls: 'biplane-two-seat', length: 8.81, span: 10.98, height: 3.84, chord: 1.2, gap: 1.5, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.45, prop: 2.9, blades: 2, cowl: 0.6, retract: true }), 3.3, -2.8, 0.4, -1.9, 4.3, -1.0, 1.4, -0.4, -0.27);
 A['he-51'] = ww1({ length: 8.4, span: 11.0, height: 3.2, chord: 1.6, gap: 1.6, stagger: 0.4, engine: 'inline', rudder: 'round', bays: 2, depth: 1.05, prop: 2.9 });
 
+/**
+ * A float biplane from its published sizes: the biplane without wheels, then either one main float under the body
+ * with a small float under each lower wingtip (`twin` unset), or two main floats `twin` metres either side of the
+ * centre line on struts (no wingtip floats). The floats' length (about seven tenths of the aircraft's), their
+ * depth below the body (so the whole stands the published height, which counts the floats) and the struts follow
+ * the E8N2's proportions (estimates).
+ */
+function floatBiplane(o: WW1, twin?: number): Spec {
+  const s = ww1({ ...o, retract: true });
+  const L = o.length;
+  const h = L / 2;
+  const d = o.depth ?? 0.95;
+  const lz = -d / 2 + 0.06;
+  const uz = lz + o.gap;
+  const r = 0.045 * L;
+  // The float's axis: its bottom so far under the upper wing's top that the whole is the published height.
+  const up = uz + 0.15 - o.height + r;
+  const [x0, x1] = [0.375 * L, -0.32 * L];
+  const lx = o.wingX ?? h - L * 0.27;
+  const tipX = lx - (o.lowerChord ?? o.chord) / 2;
+  const belly = -d / 2 + 0.15;
+  if (twin === undefined) return onFloats(s, x0, x1, r, up, 0.39 * (o.lower ?? o.span), lz - 0.55, tipX, belly, lz + 0.2);
+  const F = x0 - x1;
+  const struts = [x0 - F * 0.3, x0 - F * 0.6].flatMap((x) => [post(x + 0.05, x - 0.05, lz, up + r * 0.6, 0.04, twin), post(x + 0.05, x - 0.05, belly, up + r * 0.6, 0.04, twin * 0.5)]);
+  return { ...s, bodies: [...(s.bodies ?? []), pod(x0, x1, r, twin, up, 0.25), ...struts] };
+}
+
+// Float biplanes War Thunder fields that drew on the Swordfish before (published length, span, height and wing area;
+// chords from the area, gaps, cowls, floats and struts estimates). One main float with wingtip floats: SOC-1 Seagull
+// (9.58 x 10.97 x 4.50 m, 31.8 m2, a closed canopy), KOR-1 / Be-2 (8.67 x 11.0 x 3.80 m, 29.3 m2), Ro.43 (9.71 x
+// 11.57 x 3.51 m, 33.36 m2, the lower wing shorter), O3U-1 Corsair (8.37 x 11.0 m, 31.3 m2; about 3.9 m high on its
+// float, estimate), F1M2 "Pete" (9.5 x 11.0 x 4.0 m, 29.5 m2, a closed canopy, single-bay). Two main floats: E7K2
+// "Alf" (10.41 x 14.0 x 4.85 m, 43.6 m2, three crew, two-bay), Fairey IIIF (10.46 x 13.94 m, 40.8 m2, the Lion's
+// pointed nose; about 4.3 m high on floats, estimate), Hawker Osprey (8.94 x 11.35 m, 32.47 m2, the Kestrel's pointed
+// nose; about 3.9 m high on floats, estimate).
+A['soc-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.58, span: 10.97, height: 4.5, chord: 1.45, gap: 1.6, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.15, half: 0.5, prop: 2.9, blades: 2, cowl: 0.66, hood: true });
+A['kor-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.67, span: 11.0, height: 3.8, chord: 1.33, gap: 1.45, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.48, prop: 3.0, blades: 2, cowl: 0.66 });
+A['ro-43'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.71, span: 11.57, height: 3.51, lower: 10.0, chord: 1.55, lowerChord: 1.3, gap: 1.4, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.48, prop: 2.9, blades: 2, cowl: 0.66 });
+A['o3u-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.37, span: 11.0, height: 3.9, chord: 1.45, gap: 1.55, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.48, prop: 2.9, blades: 2, cowl: 0.68 });
+A['f1m2'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.5, span: 11.0, height: 4.0, chord: 1.35, gap: 1.5, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.15, half: 0.5, prop: 3.0, blades: 3, cowl: 0.7, hood: true });
+A['e7k2'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.41, span: 14.0, height: 4.85, chord: 1.6, gap: 1.8, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 3, bays: 2, depth: 1.25, half: 0.52, prop: 3.0, blades: 2, cowl: 0.7 }, 1.35);
+A['fairey-iiif'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.46, span: 13.94, height: 4.3, chord: 1.6, gap: 1.75, stagger: 0.35, engine: 'inline', rudder: 'round', crew: 3, bays: 2, depth: 1.2, half: 0.5, prop: 3.2, blades: 2 }, 1.3);
+A['osprey'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.94, span: 11.35, height: 3.9, chord: 1.5, gap: 1.6, stagger: 0.6, engine: 'inline', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.45, prop: 3.2, blades: 2 }, 1.1);
+
 // ---------------------------------------------------------------- more War Thunder types with their own silhouettes
 
 // Ki-27 "Nate": a slim radial monoplane with fixed spatted gear and a long canopy (7.53 x 11.31 x 3.25 m); the A5M and other

@@ -241,6 +241,8 @@ const ALIASES: Record<string, string> = {
   'germ_mkpz_super_m48': 'm48-patton',
   'germ_wiesel_2_adwc': 'wiesel',
   'germ_flakpz_1a2_gepard': 'flakpanzer-gepard',
+  // Cheetah PRTL: the Dutch Gepard - the same hull and turret, its own radars.
+  'fr_prtl': 'flakpanzer-gepard',
   'germ_jaguar_2': 'raketenjagdpanzer',
   'germ_kpz_t72m1': 't-72a',
   'germ_thyssen_henschel_tam_2ip': 'tam',
@@ -395,6 +397,8 @@ const ALIASES: Record<string, string> = {
   'ussr_t_55_amd_1': 't-55a',
   'ussr_t_62m1': 't-62',
   'ussr_bmp_3': 'bmp-3',
+  // BMP-3F: the amphibious BMP-3 with a raised wave board and longer snorkel - the same outline.
+  'jp_bmp_3f': 'bmp-3',
   'ussr_btr_82at': 'btr-82a',
   'ussr_zsu_23_4m4': 'zsu-23-4m4',
   'ussr_t_72a': 't-72a',
@@ -514,6 +518,8 @@ const ALIASES: Record<string, string> = {
   'uk_chieftain_mk_10': 'chieftain-mk10',
   'uk_chieftain_900': 'chieftain-900',
   'uk_olifant_mk_2': 'olifant-mk2',
+  // Olifant Mk.1B Optimering: the Mk 1B's add-on turret armour and side skirts, nearest the Mk 2's outline.
+  'uk_olifant_optimering': 'olifant-mk2',
   'uk_fv102_striker': 'fv102-striker',
   'uk_rooikat_mttd': 'rooikat-105',
   'uk_fv107_scimitar_mk2': 'fv107-scimitar',
@@ -1106,6 +1112,8 @@ const ALIASES: Record<string, string> = {
   'fa_18c_late': 'f-a-18c',
   'av_8b_plus': 'av-8b-plus',
   'f_15e': 'f-15e',
+  // F-15IA: the F-15EX two-seater, the Strike Eagle's airframe.
+  'f_15ia': 'f-15e',
   'f_16c_block_50': 'f-16c',
   'f_15c_msip2': 'f-15c',
   'f_14a_early': 'f-14a',
@@ -1548,6 +1556,7 @@ const ALIASES: Record<string, string> = {
   'spitfire_ix_early': 'spitfire-mk-ix',
   'spitfire_xvi': 'spitfire-mk-ix',
   'firefly_mk1': 'firefly',
+  'fulmar_mk2': 'firefly', // nearest: Fairey's two-seat Merlin carrier fighter the Firefly replaced, of its size and layout
   'firefly_mk5': 'firefly-mk4',
   'mosquito_fb_mk6': 'mosquito-fb',
   'mosquito_fb_mk18': 'mosquito-fb',
@@ -1640,7 +1649,7 @@ const ALIASES: Record<string, string> = {
   'cf_188a_canada': 'f-a-18c',
   'ef_2000_fgr4': 'eurofighter-typhoon',
   'fa_18f_block_2_raaf': 'f-a-18f',
-  'f1m2': 'os2u', // nearest: a float-and-wingtip-float scout of its size (no biplane floatplane yet)
+  'f1m2': 'f1m2',
   'ki_10_1': 'ki-10',
   'ki_10_2': 'ki-10',
   'ki_10_1_commander': 'ki-10',
@@ -1828,6 +1837,8 @@ const ALIASES: Record<string, string> = {
   'f-104g_china': 'f-104g',
   'j_7e': 'j-7e',
   'q_5l': 'q-5',
+  'q_5d': 'q-5',
+  'su_15tm': 'su-15tm',
   'f-5a_china': 'f-5a',
   'f-5e_aidc': 'f-5e',
   'j_8b': 'j-8b',
@@ -1849,7 +1860,7 @@ const ALIASES: Record<string, string> = {
   'f_16a_block_72v_china': 'f-16c',
   'j_10c': 'j-10c',
   'j_16': 'su-30',
-  'ro_44': 'cr-42', // nearest: a single-seat biplane fighter of its size (the float fighter version of the Ro.43)
+  'ro_44': 'ro-43', // nearest: the Ro.43's float biplane, of which it is the single-seat fighter version
   'cr_32': 'cr-32',
   'cr_32_quater': 'cr-32',
   'ba_65_k14_l': 'ba-65',
@@ -1906,6 +1917,8 @@ const ALIASES: Record<string, string> = {
   're_2005_serie0': 're-2005',
   'mc-205_serie3': 'mc-205',
   'il-10_1946_hungary': 'il-10',
+  // Avia B-33: the Il-10 built under licence.
+  'b_33_indonesia': 'il-10',
   'yak-9p_hungary': 'yak-9',
   'g_56': 'g-55',
   'bf-109g-14as': 'bf-109-g6',
@@ -2710,6 +2723,7 @@ const ALIASES: Record<string, string> = {
   'us_90mm_m1': 'm1a1-90mm-aa',
   'us_ai_aew_radar_tps_59': 'fps-117',
   'us_ai_mlrs_m270': 'm270-mlrs',
+  'us_ai_mlrs_atacms_m270': 'm270-mlrs',
   'us_m_270_mlrs': 'm270-mlrs',
   'us_ai_sam_launcher_m192': 'hawk-m192-launcher',
   'us_ai_sam_launcher_m192_early': 'hawk-m192-launcher',
@@ -2845,6 +2859,8 @@ const ALIASES: Record<string, string> = {
   'uav_quadcopter': 'quadcopter',
   'dji_mavic_2': 'quadcopter',
   'uav_inf_fpv_strike_drone': 'quadcopter',
+  'uav_inf_recon_drone': 'quadcopter',
+  'uav_inf_strike_drone': 'quadcopter',
   'h_34_killstreak': 'h-34',
   'us_12mm_m2': 'emplacement-mg',
   'us_12mm_m2_coastfort': 'emplacement-mg',
@@ -2864,14 +2880,14 @@ const ALIASES: Record<string, string> = {
   'germ_leichter_ladungstrager_303a': 'ground-robot',
   'aichi_e13a': 'e13a',
   'sc_1': 'ar-196', // nearest: a low-wing float monoplane
-  'e7k2': 'swordfish', // nearest: a two-seat biplane of its size
+  'e7k2': 'e7k2',
   'e8n2': 'e8n2',
-  'ro_43': 'swordfish', // nearest: a two-seat biplane of its size
-  'kor_1': 'swordfish', // nearest: a two-seat biplane of its size
-  'soc_1': 'swordfish', // nearest: a two-seat biplane of its size
-  'o3u_1': 'swordfish', // nearest: a two-seat biplane of its size
-  'fairey_3f_mk3b': 'swordfish', // nearest: a two-seat biplane of its size
-  'osprey_mk4': 'swordfish', // nearest: a two-seat biplane of its size
+  'ro_43': 'ro-43',
+  'kor_1': 'kor-1',
+  'soc_1': 'soc-1',
+  'o3u_1': 'o3u-1',
+  'fairey_3f_mk3b': 'fairey-iiif',
+  'osprey_mk4': 'osprey',
   'walrus_mk1': 'swordfish', // nearest: a two-seat biplane of its size
   'f_2a_killstreak': 'f-2a',
   'tu_4_killstreak': 'b-29',
@@ -2892,6 +2908,8 @@ const ALIASES: Record<string, string> = {
   'ucav_orion': 'mq-1-predator', // nearest: a MALE drone of its layout
   'ucav_orion_killstreak': 'mq-1-predator', // nearest: a MALE drone of its layout
   'ussr_ai_tbm_9k79_tochka': 'iskander-tel', // nearest: a wheeled ballistic-missile launcher
+  'ussr_ai_tbm_9k720_k_iskander': 'iskander-tel',
+  'ussr_ai_tbm_9k720_m_iskander': 'iskander-tel',
 };
 
 export const WT_ALIASES: SpecSet = { aliases: ALIASES };

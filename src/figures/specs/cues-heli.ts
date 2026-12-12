@@ -116,6 +116,7 @@ export const HELI_CUES: Record<string, CueEntry> = {
   'heli-mangustas': heli(['a-129-cbt', 't-129-atak'], [tandem, stubs, tailWheel, chinGun]),
   'heli-a-129': heli('a-129-cbt', [blades(4)]),
   'heli-t-129': heli('t-129-atak', [blades(5)]),
+  'heli-aw-249': heli('aw-249', [tandem, stubs, blades(5), tailWheel, chinGun, noseTurret, { cue: 'big: about 15 m long, a 14.6 m rotor', check: (s) => s.length >= 14 && s.rotor >= 14 }]),
   'heli-z-9w': heli('z-9w', [fenestron, blades(4), stubs, wheels]),
   'heli-h-34s': heli(['h-34', 'wessex'], [blades(4), tailWheel, { cue: 'engine in the nose under a raised cockpit', check: (s) => s.length >= 14 }]),
   'heli-a-109eoa': heli('a-109eoa', [blades(4), wheels, stubs]),

@@ -3252,6 +3252,9 @@ const WT_WW2: Record<string, string> = {
   'it_39m_csaba': 'csaba',
   'sw_pbil_m40': 'pbil-m40',
   'it_toldi_ii_a': 'toldi-iia',
+  // Pansarbil m/39: the m/40's Landsverk 4x4 with its 20 mm turret, a few centimetres apart.
+  'sw_pv_m39': 'pbil-m40',
+  'it_v_4_straussler': 'toldi-iia', // nearest: an 11-tonne Hungarian light tank with the 40 mm in a two-man turret
   'it_40m_turan_1': 'turan-i',
   'it_41m_turan_2': 'turan-ii',
   'it_43m_turan_3': 'turan-iii',

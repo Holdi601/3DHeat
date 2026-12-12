@@ -387,6 +387,25 @@ A['q-5'] = make({
   bodies: [spine(2.8, -3.2, 0.8, 0.14, 0.22), trunk(4.0, -1.0, 0.45, -0.6, 0.35, 0.72, 0, 2.6)],
 });
 
+// ---------------------------------------------------------------- Su-15TM
+
+// Su-15TM Flagon-F: a long slim interceptor - the ogival radome, the bubble canopy well back, big box intakes on the
+// body sides from behind the cockpit to the wing, the mid-set delta wing with its outer panels swept less (the
+// cranked "dogtooth" wing of the TM), all-moving tailplanes, one tall swept fin, two engines side by side
+// (22.03 x 9.43 x 4.84 m, wing 36.6 m2; outlines judged from public photos and three-views, estimates).
+A['su-15tm'] = make({
+  cls: 'fighter', length: 22.03, span: 9.43, height: 4.84,
+  top: [[11.015, -0.05], [9.6, 0.3], [8.0, 0.5], [6.6, 0.58], [4.0, 0.72], [0, 0.78], [-5, 0.72], [-9, 0.6], [-11.0, 0.55]],
+  bottom: [[11.015, -0.1], [9.6, -0.38], [8.0, -0.56], [6.0, -0.65], [4.0, -0.85], [-4, -0.88], [-8.5, -0.7], [-11.0, -0.55]],
+  plan: [[11.015, 0.03], [9.6, 0.36], [8.0, 0.52], [5.6, 0.6], [4.4, 0.62], [4.0, 1.12], [-2, 1.15], [-6, 1.05], [-9, 0.98], [-11.0, 0.95]],
+  wing: [[0.2, 0], [0.2, 1.15], [-2.9, 2.95], [-4.65, 4.715], [-5.75, 4.715], [-5.9, 1.15], [-5.9, 0]],
+  fin: [[-4.6, 0], [-9.6, 0], [-10.6, 2.45], [-8.9, 2.5]], finBase: 0.6,
+  tail: [[-7.9, 0.95], [-9.9, 2.7], [-10.8, 2.7], [-10.7, 0.95]], planeUp: 0,
+  engines: 2, nozzle: 0.85,
+  glass: [bubble(5.6, 3.6, 1.28, 0.62, 0.78, 0.42)],
+  bodies: [trunk(4.0, -1.5, 0.62, -0.85, 0.4, 0.75, 0.15, 4), spine(3.6, -5.5, 0.72, 0.12, 0.25)],
+});
+
 // ---------------------------------------------------------------- trainers
 
 // Alpha Jet: a shoulder wing with anhedral, side intakes low on the body, two stepped seats under a long canopy that
@@ -1007,6 +1026,8 @@ const ALIASES: Record<string, string> = {
   'f-5e tiger ii': 'f-5e',
   'il-28 beagle': 'il-28',
   'yak-130 mitten': 'yak-130',
+  'su-15 flagon': 'su-15tm',
+  'su-15tm flagon-f': 'su-15tm',
 };
 
 export const JET_ATTACK: SpecSet = { air: A, aliases: ALIASES };

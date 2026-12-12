@@ -998,6 +998,44 @@ const MANGUSTA: HS = {
 H['a-129-mangusta'] = { ...MANGUSTA };
 H['a-129-cbt'] = { ...MANGUSTA, oneSide: [pod(6.3, 5.6, -0.35, 0.3, 0.28), pod(5.6, 5.0, -1.05, 0.26, 0.24)], guns: [[5.3, 0, -1.1, 1.3, 0.05]] };
 H['t-129-atak'] = { ...scaled(MANGUSTA, 13.0 / 12.28), cls: 'heli-attack', length: 13.0, blades: 5, oneSide: [pod(6.75, 6.15, 0.05, 0.35, 0.35), pod(6.0, 5.4, -1.02, 0.26, 0.24)], guns: [[5.7, 0, -1.06, 1.3, 0.05]] };
+
+/** An outline grown by `k` in every direction (a bigger helicopter of the same layout). */
+function grownOutline(o: Outline, k: number): Outline {
+  const m = (p: P2[]) => p.map(([x, v]) => [x * k, v * k] as P2);
+  return { ...o, top: m(o.top), bottom: m(o.bottom), plan: m(o.plan), side: o.side === undefined ? undefined : o.side * k };
+}
+
+/** A Mangusta-layout spec grown by `k` in length, width and height alike (unlike `scaled`, which only stretches it). */
+function grown(o: HS, k: number): HS {
+  const ks = (v?: number) => (v === undefined ? undefined : v * k);
+  return {
+    ...o,
+    length: o.length * k, rotor: o.rotor * k, height: o.height * k, bodyWidth: o.bodyWidth * k, bodyHeight: o.bodyHeight * k,
+    fuselage: o.fuselage && grownOutline(o.fuselage, k),
+    bodies: o.bodies?.map((b) => grownOutline(b, k)),
+    oneSide: o.oneSide?.map((b) => grownOutline(b, k)),
+    glass: o.glass?.map((g) => g.map((v) => v * k) as [number, number, number, number, number]),
+    finPlan: o.finPlan?.map(([x, v]) => [x * k, v * k] as P2),
+    tailPlan: o.tailPlan?.map(([x, v]) => [x * k, v * k] as P2),
+    tailUp: ks(o.tailUp), rotorX: ks(o.rotorX), mastTop: ks(o.mastTop),
+    tailRotorAt: o.tailRotorAt && [o.tailRotorAt[0] * k, o.tailRotorAt[1] * k], tailRotorDiameter: ks(o.tailRotorDiameter),
+    stubs: o.stubs && { ...o.stubs, span: o.stubs.span * k },
+    stubAt: o.stubAt && [o.stubAt[0] * k, o.stubAt[1] * k, o.stubAt[2]],
+    wheelAt: o.wheelAt?.map((w) => w.map((v) => v * k) as [number, number, number, number]),
+    guns: o.guns?.map((g) => g.map((v) => v * k) as [number, number, number, number, number]),
+  };
+}
+
+// AW249 Fenice: the Mangusta's successor, the same stepped tandem layout grown by about a fifth around the AW149's
+// 14.6 m five-blade rotor; a sight turret on the nose tip, the 20 mm turret under the chin, stub wings with three
+// pylons, a four-blade tail rotor (rotor 14.6 m, 17.63 m long with the rotors turning, about 4.3 m high; the
+// fuselage's 15 m judged from public photos, estimates).
+H['aw-249'] = {
+  ...grown(MANGUSTA, 15.0 / 12.28), rotor: 14.6, blades: 5, tailBlades: 4,
+  stubs: { span: 4.4, pylons: 3 },
+  oneSide: [pod(7.7, 7.0, -0.35, 0.42, 0.4), pod(6.8, 6.1, -1.3, 0.32, 0.3)],
+  guns: [[6.45, 0, -1.35, 1.6, 0.06]],
+};
 // RAH-66 Comanche: a faceted stealth body with sharp chines, wide and flat under the nose, 2 m deep at the raised
 // rear cockpit, the weapons inside, a thick tapering tail to the fantail with a T stabiliser and its end plates on
 // top, a chin gun (fuselage 13.2 m, rotor 11.9 m, 3.39 m; judged from public photos, estimates).
@@ -1128,6 +1166,8 @@ export const HELI_VARIANTS: SpecSet = {
     a_109_eoa2: 'a-109eoa',
     // The A129 International: five blades and the chin gun, the T129's outline.
     a_129_a: 't-129-atak',
+    aw_249_pre_serie: 'aw-249',
+    'aw249 fenice': 'aw-249',
     iar_316b: 'alouette-iii',
     hkp3c: 'uh-1b-huey',
     hkp2: 'alouette-ii',
