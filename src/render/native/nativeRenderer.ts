@@ -400,7 +400,16 @@ export class NativeRenderer implements Renderer {
     // stops drawing and presenting until it goes (`stageCover.ts`); read-backs are still answered.
     this.unCover = onStageCover((covered) => this.hide(covered));
     if (stageCovered()) this.hide(true);
+    this.rectWatch = watchRect(canvas, (r) => (this.canvasRect = r));
   }
+
+  /**
+   * The canvas's place on the page, kept by `watchRect`: read in the frame (`getBoundingClientRect` as each packet
+   * was written), it made the browser lay out the whole page whenever React had just changed it - 84 ms of one
+   * frame as a big level came into the app. Null until first known, then read once in the frame.
+   */
+  private canvasRect: { left: number; top: number; width: number } | null = null;
+  private readonly rectWatch: () => void;
 
   private readonly unCover: () => void;
   /** Whether the viewport was told to stop drawing (`viewport_hide`): a view covers the stage. */
@@ -1086,7 +1095,7 @@ export class NativeRenderer implements Renderer {
     if (first) this.keptTrails.reset();
     // What the viewport holds of the kept arrays before this packet: put back if it is not sent.
     const keptBefore = { top: { ...this.topSent }, overlays: { ...this.overlaySent }, rangeMesh: this.rangeMeshSent };
-    const r = this.canvas.getBoundingClientRect();
+    const r = (this.canvasRect ??= this.canvas.getBoundingClientRect());
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
     // The spinning parts' clock as `pushSceneUniform` has it: seconds, wrapped before float32 loses the fraction.
@@ -1985,6 +1994,7 @@ export class NativeRenderer implements Renderer {
 
   dispose(): void {
     this.unCover();
+    this.rectWatch();
     setMeshUploader(false);
     this.skins.dispose();
     document.documentElement.classList.remove('native-viewport');
@@ -2005,5 +2015,25 @@ function nativeSource(level: ModelLevel, sets: LevelIndexSets): SlabSource {
     structureIndices: sets.structure,
     structureEdges: sets.edges,
     waterIndices: level.waterIndices ?? new Uint32Array(0),
+  };
+}
+
+/**
+ * `el`'s place on the page, given to `put` whenever it may have changed: when the element, one of the elements it lies
+ * in or the window changes size (a panel opening beside the view shrinks the view's box). Read in the observer's
+ * callback, where the layout is fresh, never in the frame. Returns the stop.
+ */
+export function watchRect(el: Element, put: (r: { left: number; top: number; width: number }) => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const read = () => {
+    const r = el.getBoundingClientRect();
+    put({ left: r.left, top: r.top, width: r.width });
+  };
+  const ro = new ResizeObserver(read);
+  for (let e: Element | null = el; e; e = e.parentElement) ro.observe(e);
+  window.addEventListener('resize', read);
+  return () => {
+    ro.disconnect();
+    window.removeEventListener('resize', read);
   };
 }

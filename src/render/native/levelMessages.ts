@@ -23,7 +23,7 @@
  *   structure set's glass at its end - a new simplification put in place of the old, vertices and
  *   texture kept (`setLevelIndices`).
  */
-import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
+import { ATLAS_MIP_LEVELS, isRawAtlas, rawAtlasPieces } from '../../data/atlas';
 import { bytesOf } from './messageParts';
 
 export const LEVEL_NONE = 0;
@@ -109,7 +109,7 @@ export function bitmapPixels(b: ImageBitmap): Uint8Array {
  * `LEVEL_IMAGE` or `LEVEL_MAP` from its levels' pixels (the first the full size), in parts: the
  * levels go as they lie. Copied into one message, an 8k atlas's 360 MB held the page for 370 ms.
  */
-export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeof LEVEL_SURFACE, id: number, width: number, height: number, levels: Uint8Array[]): Uint8Array[] {
+export function imageMessage(kind: typeof LEVEL_IMAGE | typeof LEVEL_MAP | typeof LEVEL_SURFACE, id: number, width: number, height: number, levels: (Uint8Array | Blob)[]): (Uint8Array | Blob)[] {
   const head = kind === LEVEL_MAP ? [kind, width, height] : [kind, id >>> 0, width, height, levels.length];
   return [new Uint8Array(new Uint32Array(head).buffer), ...levels];
 }
@@ -125,12 +125,13 @@ export async function imageLevels(
   stale: () => boolean,
   chain = true,
   limit = NATIVE_TEXTURE_LIMIT,
-): Promise<{ width: number; height: number; levels: Uint8Array[] } | null> {
+): Promise<{ width: number; height: number; levels: (Uint8Array | Blob)[] } | null> {
   if (source instanceof Blob && isRawAtlas(source)) {
     // A raw atlas (`RAW_ATLAS_TYPE`) has its levels already: nothing decoded or scaled here.
-    const raw = await readRawAtlas(source, limit);
+    // Pieces of the Blob, read a window at a time as they are copied (`messageParts.ts`), never whole here.
+    const raw = await rawAtlasPieces(source, limit, Math.max(1, mipCap));
     if (!raw || stale()) return null;
-    return { width: raw.width, height: raw.height, levels: raw.levels.slice(0, Math.max(1, mipCap)) };
+    return raw;
   }
   // Every bitmap made here is closed at the end; a bitmap passed in belongs to its caller.
   const made: ImageBitmap[] = [];

@@ -12,6 +12,7 @@ import {
   mipChain,
   planAtlas,
   rawAtlasBlob,
+  rawAtlasPieces,
   readRawAtlas,
   planTiling,
   remapUvs,
@@ -262,6 +263,20 @@ describe('raw atlas', () => {
     expect([small?.width, small?.height, small?.levels.length]).toEqual([8, 4, 2]);
     expect(Array.from(small!.levels[0])).toEqual(Array.from(levels[1]));
     expect(await readRawAtlas(new Blob([new Uint8Array(32)], { type: 'image/png' }))).toBeNull();
+  });
+
+  it('gives the same levels as pieces of the Blob, unread (the app viewport copies them a window at a time)', async () => {
+    const levels = mipChain(new Uint8Array(16 * 8 * 4).map((_, i) => (i * 3) & 255), 16, 8, 3);
+    const blob = rawAtlasBlob(16, 8, levels);
+    for (const [limit, cap] of [[Infinity, Infinity], [8, Infinity], [Infinity, 2]] as const) {
+      const read = (await readRawAtlas(blob, limit))!;
+      const pieces = (await rawAtlasPieces(blob, limit, cap))!;
+      expect([pieces.width, pieces.height]).toEqual([read.width, read.height]);
+      const want = read.levels.slice(0, cap);
+      expect(pieces.levels.length).toBe(want.length);
+      for (let i = 0; i < want.length; i++) expect(Array.from(new Uint8Array(await pieces.levels[i].arrayBuffer()))).toEqual(Array.from(want[i]));
+    }
+    expect(await rawAtlasPieces(new Blob([new Uint8Array(32)], { type: 'image/png' }))).toBeNull();
   });
 });
 

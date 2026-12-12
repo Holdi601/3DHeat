@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COPY_SLICE_BYTES, COPY_TASK_MS, sendMessageParts, type PartSender } from './messageParts';
+import { BLOB_READ_BYTES, COPY_SLICE_BYTES, COPY_TASK_MS, sendMessageParts, type PartSender } from './messageParts';
 
 /** The viewport's side (`loader::Parts`): parts by id, the whole message once its bytes are in. */
 function fakeApp(opts: { shared: boolean; failUploadAt?: number[] }) {
@@ -143,5 +143,30 @@ describe('sendMessageParts', () => {
     await sendMessageParts(app.s, 'viewport_chunk', 8, message(950), () => left-- > 0, sizes);
     expect(app.calls.filter((c) => c === 'viewport_upload_done')).toHaveLength(3);
     expect(app.done).toHaveLength(0);
+  });
+
+  it('Blob pieces read a window at a time as they are copied, never whole', async () => {
+    // A big level's raw atlases (`imageLevels`): read whole they were 700 MB of buffers on the page at once.
+    const body = message(BLOB_READ_BYTES * 2 + 1000);
+    const blob = new Blob([body]);
+    const reads: number[] = [];
+    const slice = blob.slice.bind(blob);
+    blob.slice = (a?: number, b?: number) => {
+      const part = slice(a, b);
+      reads.push(part.size);
+      return part;
+    };
+    const head = message(30);
+    for (const shared of [true, false]) {
+      reads.length = 0;
+      const app = fakeApp({ shared });
+      await sendMessageParts(app.s, 'viewport_level', 9, [head, blob], () => true, { ipc: 1 << 20, sharedMin: 50, shared: 3 << 20, slice: 1 << 18 });
+      const want = new Uint8Array(head.length + body.length);
+      want.set(head);
+      want.set(body, head.length);
+      expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: want }]);
+      expect(Math.max(...reads)).toBeLessThanOrEqual(BLOB_READ_BYTES);
+      expect(reads.reduce((a, b) => a + b, 0)).toBeLessThan(body.length * 1.5);
+    }
   });
 });

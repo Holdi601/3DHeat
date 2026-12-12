@@ -37,8 +37,15 @@ export const COPY_SLICE_BYTES = 256 * 1024;
  */
 export const COPY_TASK_MS = 6;
 
-/** A message: its bytes, or its pieces in order. */
-export type MessageBytes = Uint8Array | readonly Uint8Array[];
+/**
+ * A message: its bytes, or its pieces in order. A piece may be a Blob (a raw atlas's levels, `levelMessages.ts`
+ * `imageLevels`): read `BLOB_READ_BYTES` at a time as it is copied, never whole - a big level's two atlases read
+ * whole were 700 MB of buffers at once on the page as the level came in, and a garbage collection of 10-27 ms.
+ */
+export type MessageBytes = Uint8Array | readonly (Uint8Array | Blob)[];
+
+/** Bytes of a Blob piece read at a time. */
+export const BLOB_READ_BYTES = 4 * 1024 * 1024;
 
 /** The bytes of a typed array, as they lie. */
 export function bytesOf(a: ArrayBufferView): Uint8Array {
@@ -49,25 +56,41 @@ export function bytesOf(a: ArrayBufferView): Uint8Array {
 class Pieces {
   readonly length: number;
   private readonly starts: number[] = [];
-  constructor(private readonly parts: readonly Uint8Array[]) {
+  /** The Blob bytes read last: its piece, where they start in it, the bytes. */
+  private read: { piece: Blob; at: number; bytes: Uint8Array } | null = null;
+  constructor(private readonly parts: readonly (Uint8Array | Blob)[]) {
     let n = 0;
     for (const p of parts) {
       this.starts.push(n);
-      n += p.byteLength;
+      n += p instanceof Blob ? p.size : p.byteLength;
     }
     this.length = n;
   }
-  copy(dst: Uint8Array, to: number, from: number, n: number): void {
+  /** `n` bytes from `from` of piece `p` (a Blob), read a window at a time. */
+  private async blobBytes(p: Blob, from: number, n: number): Promise<Uint8Array> {
+    const r = this.read;
+    if (!r || r.piece !== p || from < r.at || from + n > r.at + r.bytes.length) {
+      const end = Math.min(p.size, from + Math.max(n, BLOB_READ_BYTES));
+      this.read = null;
+      this.read = { piece: p, at: from, bytes: new Uint8Array(await p.slice(from, end).arrayBuffer()) };
+    }
+    const w = this.read!;
+    return w.bytes.subarray(from - w.at, from - w.at + n);
+  }
+  async copy(dst: Uint8Array, to: number, from: number, n: number): Promise<void> {
     for (let i = 0; i < this.parts.length && n > 0; i++) {
       const p = this.parts[i];
       const s = this.starts[i];
-      if (from >= s + p.byteLength) continue;
-      const k = Math.min(n, s + p.byteLength - from);
-      dst.set(p.subarray(from - s, from - s + k), to);
+      const size = p instanceof Blob ? p.size : p.byteLength;
+      if (from >= s + size) continue;
+      const k = Math.min(n, s + size - from);
+      dst.set(p instanceof Blob ? await this.blobBytes(p, from - s, k) : p.subarray(from - s, from - s + k), to);
       to += k;
       from += k;
       n -= k;
     }
+    // A Blob's window let go once the copy has passed it.
+    if (this.read && n === 0 && from >= this.length) this.read = null;
   }
 }
 
@@ -81,7 +104,7 @@ async function copySliced(src: Pieces, dst: Uint8Array, to: number, from: number
       await nextTask();
       until = performance.now() + COPY_TASK_MS;
     }
-    src.copy(dst, to + o, from + o, Math.min(slice, n - o));
+    await src.copy(dst, to + o, from + o, Math.min(slice, n - o));
   }
 }
 
@@ -119,7 +142,7 @@ export async function sendMessageParts(
     const n = Math.min(sizes.ipc, bytes.length - at);
     const part = new Uint8Array(16 + n);
     new Uint32Array(part.buffer, 0, 4).set([id, bytes.length, at, 0]);
-    bytes.copy(part, 16, at, n);
+    await bytes.copy(part, 16, at, n);
     await s.invoke(cmd, part);
     at += n;
     if (n === 0) break;

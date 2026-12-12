@@ -588,6 +588,38 @@ export function rawAtlasBlob(width: number, height: number, levels: Uint8Array[]
   return new Blob([head, ...(levels as Uint8Array<ArrayBuffer>[])], { type: RAW_ATLAS_TYPE });
 }
 
+/**
+ * A raw atlas's levels as pieces of its Blob, none of it read but its head: for a copy that reads them a window at a
+ * time (the app's viewport messages, `messageParts.ts`). As `readRawAtlas`, levels past `limit` skipped; `mipCap`
+ * levels at most.
+ */
+export async function rawAtlasPieces(blob: Blob, limit = Infinity, mipCap = Infinity): Promise<{ width: number; height: number; levels: Blob[] } | null> {
+  if (!isRawAtlas(blob) || blob.size < 16) return null;
+  const head = new Uint32Array(await blob.slice(0, 16).arrayBuffer());
+  if (head[0] !== RAW_ATLAS_MAGIC) return null;
+  let width = head[1];
+  let height = head[2];
+  const count = head[3];
+  let at = 16;
+  let first = 0;
+  while (first + 1 < count && Math.max(width, height) > limit) {
+    at += width * height * 4;
+    width = Math.max(1, width >> 1);
+    height = Math.max(1, height >> 1);
+    first++;
+  }
+  const levels: Blob[] = [];
+  let w = width;
+  let h = height;
+  for (let i = first; i < count && levels.length < mipCap && at + w * h * 4 <= blob.size; i++) {
+    levels.push(blob.slice(at, at + w * h * 4));
+    at += w * h * 4;
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+  }
+  return levels.length ? { width, height, levels } : null;
+}
+
 /** The levels of a raw atlas, from the one at most `limit` on its longer side; null if `blob` is not one. */
 export async function readRawAtlas(
   blob: Blob,
