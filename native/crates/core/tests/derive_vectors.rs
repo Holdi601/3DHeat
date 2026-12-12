@@ -1,5 +1,6 @@
 //! The columns a load adds, worked out by the core, against the page's own build (FB12-D1): the
-//! shared vector `native/vectors/derive` (a jet battle, a shooter's rounds, a strategy game). The
+//! shared vector `native/vectors/derive` (a jet battle, a shooter's rounds, a strategy game, two
+//! Tacview recordings: one whose events the load works out, one with its weapons' launchers). The
 //! page derived Event type, Player or AI, Vehicle class, Target class and the value columns and
 //! wrote them down with the plan it gives the core (`src/data/native/deriveVectors.test.ts`). Here
 //! the core builds each table for derived columns, lists its category columns and label
@@ -37,8 +38,11 @@ fn mapping_of(m: &Value) -> v1::DatasetMapping {
         person: s("personId"),
         team: s("teamId"),
         session: s("sessionId"),
-        up_z: false,
-        scale: 1.0,
+        up_z: m["axes"]["up"].as_str() == Some("z"),
+        flip_x: m["axes"]["flipX"].as_bool().unwrap_or(false),
+        flip_y: m["axes"]["flipY"].as_bool().unwrap_or(false),
+        flip_z: m["axes"]["flipZ"].as_bool().unwrap_or(false),
+        scale: m["axes"]["scale"].as_f64().unwrap_or(1.0),
         extra: strs(&m["extra"]).into_iter().map(|n| v1::ExtraColumn { numeric: m["extraNumeric"][&n].as_bool().unwrap(), name: n }).collect(),
         ..Default::default()
     }

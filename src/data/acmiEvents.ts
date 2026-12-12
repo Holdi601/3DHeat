@@ -39,7 +39,8 @@
  * Positions in metres (x and y level, z up), times in seconds. Used by the
  * ACMI converter (`tools/acmi-to-parquet.mjs`, which writes a row an event)
  * and by the load of a recording converted before it (`data/canonical.ts`,
- * which relabels the rows the events stand on).
+ * which relabels the rows the events stand on; the app's core does the same
+ * pass, `native/crates/core/src/derive_acmi.rs`, held to this one row for row).
  */
 
 export const HIT_REACH_M = 40;
@@ -78,6 +79,12 @@ const AIR = /(^|\+)Air(\+|$)/i;
 const HELI = /Rotorcraft|Helicopter/i;
 
 type Kind = 'target' | 'air' | 'heli' | 'pad' | 'weapon' | 'shell' | 'chute' | 'other';
+
+/** `acmiKindOf`'s answers, numbered so for the core's finder (`derivePlan.ts`, `derive_acmi.rs`). */
+export const ACMI_KINDS: readonly Kind[] = ['other', 'target', 'air', 'heli', 'pad', 'weapon', 'shell', 'chute'];
+
+/** Whether a unit's type is a fixed object's (a building, a static): its first sample is no spawn. */
+export const isStaticType = (type: string): boolean => STATIC.test(type);
 
 export function acmiKindOf(type: string): Kind {
   if (CHUTE.test(type)) return 'chute';
@@ -410,7 +417,7 @@ export class AcmiEventFinder<K, R, I> {
       if (a) this.tell('eject', a, { t: o.t, x: a.x, y: a.y, z: a.z }, o.ref, {});
       return;
     }
-    if (o.kind === 'pad' || STATIC.test(type)) return;
+    if (o.kind === 'pad' || isStaticType(type)) return;
     this.tell('spawn', o, o, o.ref, {});
   }
 

@@ -97,7 +97,7 @@ export function eventKindOf(raw: string): EventKind {
 const INFERRED = /^(kill|hit|miss|takeoff|landing|burst)$/;
 const TACVIEW_TYPE = /^(Air|Ground|Sea|Weapon|Misc|Projectile|Navaid)\+/;
 /** Which event a row keeps when several fall on it. */
-const RANK: Partial<Record<EventKind, number>> = { spawn: 1, launch: 1, eject: 2, takeoff: 2, landing: 2, touchdown: 2, stop: 2, rearm: 2, hit: 3, miss: 3, death: 4, crash: 4, kill: 5 };
+export const RANK: Partial<Record<EventKind, number>> = { spawn: 1, launch: 1, eject: 2, takeoff: 2, landing: 2, touchdown: 2, stop: 2, rearm: 2, hit: 3, miss: 3, death: 4, crash: 4, kill: 5 };
 
 /**
  * The events a Tacview recording leaves unsaid (`acmiEvents.ts`), on the rows
@@ -372,7 +372,7 @@ export function targetClassOf(hasName: boolean, hasType: boolean, v: string[]): 
   return nm || ty ? vehicleClassOf([nm], [ty]) : null;
 }
 
-/** Whether a Tacview recording's events are worked out here (`inferAcmiEvents`): the core does not, the page does. */
+/** Whether a Tacview recording's events are worked out at load (`inferAcmiEvents`; the app's core by `derivePlan.ts`). */
 export function infersAcmi(ev: { labels: readonly string[] }, type: { labels: readonly string[] } | null, hasTime: boolean, hasPerson: boolean): boolean {
   return !!type && hasTime && hasPerson && ev.labels.includes('Removed') && !ev.labels.some((l) => INFERRED.test(l)) && type.labels.some((l) => TACVIEW_TYPE.test(l));
 }

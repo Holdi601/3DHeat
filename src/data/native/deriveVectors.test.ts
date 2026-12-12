@@ -15,12 +15,22 @@ import { ingestFiles } from '../ingestFiles';
 import { deriveProbe, SOURCE_COLUMN, type DeriveProbe } from '../builder';
 import { deriveHold, derivePlan, deriveSets, derives, type DeriveMeta } from '../derivePlan';
 import { emptyColumnMapping, type ColumnMapping, type Dataset } from '../../state/types';
+import { afterBuild, isRefusal, nativeBuildRefusal } from './build';
+import { NativeError } from './core';
+import { ErrorCode } from './gen/heat3d/v1/heat3d_pb';
 
 const dir = join(__dirname, '..', '..', '..', 'native', 'vectors', 'derive');
 const expectedPath = join(dir, 'expected.json');
 const update = !!process.env.UPDATE_VECTORS;
 
 const axes = { up: 'y' as const, flipX: false, flipY: false, flipZ: false, scale: 1 };
+/** As the ACMI converter's hints map a recording (`tools/acmi-to-parquet.mjs`). */
+const tacview: Partial<ColumnMapping> = {
+  x: 'X', y: 'Y', z: 'Altitude', time: 'Time', personId: 'Object', teamId: 'Coalition', sessionId: 'Recording',
+  extra: ['Type', 'Name', 'Pilot', 'Group', 'Event'],
+  extraNumeric: { Type: false, Name: false, Pilot: false, Group: false, Event: false },
+  axes: { up: 'z', flipX: false, flipY: true, flipZ: false, scale: 1 },
+};
 const CASES: Array<{ file: string; mapping: Partial<ColumnMapping> }> = [
   {
     file: 'air.parquet',
@@ -49,6 +59,8 @@ const CASES: Array<{ file: string; mapping: Partial<ColumnMapping> }> = [
       axes,
     },
   },
+  { file: 'tacview-old.parquet', mapping: tacview },
+  { file: 'tacview-new.parquet', mapping: tacview },
 ];
 
 afterEach(() => {
@@ -84,7 +96,6 @@ async function vectorOf(c: (typeof CASES)[number]) {
   const meta = metaOf(probe);
   const sets = deriveSets(meta);
   const got = derivePlan(meta, sets.map((s) => combosOf(probe, s)));
-  if (!('plan' in got)) throw new Error(got.refuse);
   const source = new Set([...(c.mapping.extra ?? []), SOURCE_COLUMN]);
   const added = dataset.attrs.filter((a) => !source.has(a.name));
   return {
@@ -117,17 +128,32 @@ describe('derived columns: page vs core (native/vectors/derive)', () => {
     expect(shooter.cats.find((c) => c.name === 'other')!.labels.length).toBeGreaterThan(4096);
     expect(shooter.plan.value?.victim?.byName?.column).toBe('name');
     expect(shooter.attrs.find((a) => a.name === 'Event type')!.categories).toContain('launch');
+    // A Tacview recording whose events the load works out (`acmiEvents.ts`): every kind that stands on a row.
+    const old = cases.find((c) => c.file === 'tacview-old.parquet')!;
+    expect(old.plan.canonical?.event?.infer).toBeTruthy();
+    expect(old.attrs.find((a) => a.name === 'Event type')!.categories).toEqual(
+      expect.arrayContaining(['spawn', 'stop', 'takeoff', 'launch', 'hit', 'miss', 'kill', 'death', 'crash', 'eject', 'landing', 'touchdown', 'rearm', 'other']),
+    );
+    // Each weapon is its launcher's: a player's or the AI's, none left unknown.
+    for (const c of [old, cases.find((x) => x.file === 'tacview-new.parquet')!]) {
+      expect(c.plan.canonical?.launchers).toBe(true);
+      const actor = c.attrs.find((a) => a.name === 'Player or AI')!;
+      const cls = c.attrs.find((a) => a.name === 'Vehicle class')!;
+      const weapon = cls.categories.indexOf('weapon');
+      const of = new Set(actor.data.filter((_, r) => cls.data[r] === weapon).map((v) => actor.categories[v]));
+      expect([...of].sort()).toEqual(['ai', 'player']);
+    }
     const json = `${JSON.stringify({ note: 'Made by src/data/native/deriveVectors.test.ts (UPDATE_VECTORS=1) from make-derive-vectors.mjs tables.', cases })}\n`;
     if (update || !existsSync(expectedPath)) writeFileSync(expectedPath, json);
     expect(JSON.parse(readFileSync(expectedPath, 'utf8'))).toEqual(JSON.parse(json));
   });
 
-  it('a Tacview recording whose events the load works out stays with the page', () => {
+  it('a Tacview recording whose events the load works out is planned for the core, not refused', () => {
     const meta: DeriveMeta = {
       rows: 3,
       cats: [
         { name: 'Event', labels: ['', 'Removed'] },
-        { name: 'Type', labels: ['Air+FixedWing', 'Weapon+Missile'] },
+        { name: 'Type', labels: ['Air+FixedWing', 'Weapon+Missile', 'Ground+Static+Building'] },
         { name: 'Pilot', labels: ['Viper 1-1', ''] },
       ],
       nums: [],
@@ -137,7 +163,26 @@ describe('derived columns: page vs core (native/vectors/derive)', () => {
       personLabels: ['a', 'b'],
     };
     const sets = deriveSets(meta);
-    const got = derivePlan(meta, sets.map((s) => [s.map(() => 0)]));
-    expect(got).toEqual({ refuse: 'Tacview events worked out at load' });
+    const { plan } = derivePlan(meta, sets.map((s) => [s.map(() => 0), s.map(() => 1)]));
+    const infer = plan.canonical?.event?.infer;
+    expect(infer).toMatchObject({ type: 'Type', removed: 1, sample: [true, false], kinds: [2, 5, 1], fixed: [false, false, true] });
+    expect(infer!.told).toMatchObject({ launch: 2, hit: 3, kill: 7, death: 8, crash: 10, eject: 11, spawn: 12, takeoff: 14, landing: 15 });
+    expect(plan.canonical?.launchers).toBe(true);
+    // A recording with its events written is no second look.
+    const written = { ...meta, cats: [{ name: 'Event', labels: ['', 'Removed', 'hit'] }, ...meta.cats.slice(1)] };
+    expect(derivePlan(written, deriveSets(written).map((s) => [s.map(() => 0)])).plan.canonical?.event?.infer).toBeNull();
+  });
+
+  it('which loads the page builds is decided before the fit check, and nothing falls back after the core built', () => {
+    // A Tacview selection (inferred events, pilot-named weapons) builds in the core: `buildsInCore` says so up front.
+    const files = [new File([new Uint8Array(4)], 'recording.parquet')];
+    const refs = [{ token: 1, member: '' }] as unknown as Parameters<typeof nativeBuildRefusal>[1];
+    expect(nativeBuildRefusal(files, refs, { ...emptyColumnMapping(), ...tacview } as ColumnMapping)).toBeNull();
+    // A core refusal once the load is built is an error, never a page build against the tab's 12 GB.
+    const late = afterBuild(new NativeError(ErrorCode.UNSUPPORTED, 'derived columns: x'));
+    expect(isRefusal(late)).toBe(false);
+    expect((late as NativeError).code).toBe(ErrorCode.INTERNAL);
+    const other = new Error('boom');
+    expect(afterBuild(other)).toBe(other);
   });
 });

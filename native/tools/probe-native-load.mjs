@@ -8,7 +8,9 @@
  * `--list` loads real files instead (one path a line, the first N of them for each count in
  * `--matches`), mapped the way the app maps them on its own (`autoMap`), or for a purpose of the
  * load card (`--purpose kills|moves`). `--out` is where the app keeps its data for the run (its own,
- * never the user's); the window is hidden and never takes the focus.
+ * never the user's); the window is hidden and never takes the focus. `--min-free-gb` (6) guards the
+ * machine: a load is not started with less memory free, and is stopped (the app killed, the result
+ * `aborted`) when free memory falls under it.
  *
  * Starts the built app once per load, picks the row-ceiling tables (`tools/probe-row-ceiling.mjs`
  * writes them; more files are made by hard links when a load needs them) the way a person picks
@@ -48,6 +50,7 @@ const PORT = Number(arg('port', 9335));
 const PER_FILE = 10_000_000;
 const purpose = arg('purpose', null);
 const OUT = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-load')));
+const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!dir && !list) throw new Error('--dir or --list is required');
 
@@ -100,12 +103,18 @@ async function attempt(rows) {
   let browser;
   const peak = { app: 0, page: 0, appWs: 0, pageWs: 0, freeMin: Infinity };
   let sampling = true;
+  let aborted = false;
   const sampler = (async () => {
     while (sampling) {
       const m = memory(app.pid);
       if (m) {
         for (const k of ['app', 'page', 'appWs', 'pageWs']) peak[k] = Math.max(peak[k], m[k] ?? 0);
         peak.freeMin = Math.min(peak.freeMin, m.free ?? Infinity);
+        // The machine first: under the floor the load is stopped.
+        if ((m.free ?? Infinity) < MIN_FREE && !aborted) {
+          aborted = true;
+          app.kill();
+        }
       }
       await sleep(250);
     }
@@ -199,7 +208,8 @@ async function attempt(rows) {
         return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1] };
       });
     }
-    return { rows, path, files: picked.length, load, frames, memory: { before, after, peak }, errors: errors.slice(0, 5) };
+    if (aborted) load.error = `aborted: free memory under ${MIN_FREE / 2 ** 30} GB`;
+    return { rows, path, files: picked.length, load: aborted ? { ...load, ok: false } : load, frames, memory: { before, after, peak }, errors: errors.slice(0, 5) };
   } finally {
     sampling = false;
     await sampler;
@@ -213,6 +223,10 @@ const results = [];
 for (const rows of loads) {
   for (let k = 0; k < repeat; k++) {
     const free = Number(execFileSync('powershell', ['-NoProfile', '-Command', "(Get-Counter '\\Memory\\Available MBytes').CounterSamples.CookedValue"], { encoding: 'utf8' }).trim());
+    if (free * 2 ** 20 < MIN_FREE) {
+      console.log(`${rows}: not started, ${free} MB free (under ${MIN_FREE / 2 ** 30} GB)`);
+      continue;
+    }
     const r = await attempt(rows);
     r.freeMbBefore = free;
     results.push(r);

@@ -8,7 +8,8 @@
 //! combination of labels over a few columns, an answer. Here the per-row passes
 //! run over every row the core holds: the lookups, a weapon track's first row
 //! its launch, a thrown object's flights, one death a destruction
-//! (src/data/oneDeath.ts), and the prices, fuel, totals and net.
+//! (src/data/oneDeath.ts), and the prices, fuel, totals and net; a Tacview
+//! recording's unsaid events and its weapons' launchers in `derive_acmi.rs`.
 //!
 //! Two steps: `inputs` lists the load's category columns and the distinct
 //! combinations of the sets the page asks for; `apply` runs the plan and adds
@@ -80,6 +81,9 @@ pub struct EventPlan {
     pub flight: Option<Vec<bool>>,
     pub repeat: bool,
     pub alive: Option<String>,
+    /// A Tacview recording whose events are worked out at load (`derive_acmi::infer`).
+    #[serde(default)]
+    pub infer: Option<crate::derive_acmi::InferPlan>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -88,6 +92,9 @@ pub struct CanonPlan {
     pub weapon: Option<ComboTable>,
     pub event: Option<EventPlan>,
     pub actor: Option<ComboTable>,
+    /// A weapon's rows take its launcher's player-or-AI (`derive_acmi::give_to_launchers`).
+    #[serde(default)]
+    pub launchers: bool,
     pub vehicle: Option<ComboTable>,
     pub target: Option<ComboTable>,
 }
@@ -245,9 +252,9 @@ pub struct Plan {
 
 /// A category column: its rows and how many labels it has.
 #[derive(Clone, Copy)]
-struct Cat<'a> {
-    data: &'a [u32],
-    labels: usize,
+pub(crate) struct Cat<'a> {
+    pub(crate) data: &'a [u32],
+    pub(crate) labels: usize,
 }
 
 struct Cols<'a> {
@@ -258,6 +265,8 @@ struct Cols<'a> {
     person: Option<&'a [u32]>,
     session: Option<&'a [u32]>,
     order: Option<&'a [u32]>,
+    /// `@px`, `@py`, `@pz`.
+    pos: Option<[&'a [f32]; 3]>,
 }
 
 impl<'a> Cols<'a> {
@@ -279,6 +288,8 @@ fn with_cols<R>(ds: &Dataset, src: &DeriveSource, f: impl FnOnce(&Cols) -> Resul
     let mut names: Vec<&str> = vec!["@time", "@person", "@session"];
     names.extend(kept.iter().copied());
     names.extend(src.nums.iter().map(|s| s.as_str()));
+    let at_pos = names.len();
+    names.extend(["@px", "@py", "@pz"]);
     ds.with_views(&names, |views| {
         let at = |i: usize| views[i];
         fn u32s<'v>(v: Option<View<'v>>) -> Option<&'v [u32]> {
@@ -312,7 +323,11 @@ fn with_cols<R>(ds: &Dataset, src: &DeriveSource, f: impl FnOnce(&Cols) -> Resul
                 nums.insert(name.as_str(), d);
             }
         }
-        let cols = Cols { n: ds.rows, cats, nums, time: f32s(at(0)), person: u32s(at(1)), session: u32s(at(2)), order: src.order.as_deref() };
+        let pos = match (f32s(at(at_pos)), f32s(at(at_pos + 1)), f32s(at(at_pos + 2))) {
+            (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+            _ => None,
+        };
+        let cols = Cols { n: ds.rows, cats, nums, time: f32s(at(0)), person: u32s(at(1)), session: u32s(at(2)), order: src.order.as_deref(), pos };
         f(&cols)
     })
 }
@@ -440,7 +455,7 @@ fn category(name: &str, data: &[u8], labels: &[&str]) -> (Attr, Added) {
 }
 
 /// A track (canonical.ts): a person within a session, as the page's float.
-struct Tracks<'a> {
+pub(crate) struct Tracks<'a> {
     person: Option<&'a [u32]>,
     session: Option<&'a [u32]>,
     sessions: f64,
@@ -448,7 +463,7 @@ struct Tracks<'a> {
 
 impl Tracks<'_> {
     #[inline]
-    fn of(&self, r: usize) -> f64 {
+    pub(crate) fn of(&self, r: usize) -> f64 {
         self.person.map_or(0.0, |p| p[r] as f64) * self.sessions + self.session.map_or(0.0, |s| s[r] as f64)
     }
 }
@@ -508,6 +523,14 @@ fn canonical(c: &Cols, p: &CanonPlan, out: &mut Vec<(Attr, Added)>) -> Result<Ca
                 }
             }
         }
+        // A Tacview recording converted before its events were worked out: found here (`inferAcmiEvents`).
+        if let Some(ip) = &e.infer {
+            if let (Some(time), Some(_)) = (c.time, c.person) {
+                let ty = c.cat(&ip.r#type)?;
+                let pos = c.pos.ok_or_else(|| anyhow!("no positions for the Tacview events"))?;
+                crate::derive_acmi::infer(ip, ev, ty, time, pos, &tracks, &mut data);
+            }
+        }
         // One death a destruction (`repeatDeaths`).
         if e.repeat {
             if let (Some(time), Some(_)) = (c.time, c.person) {
@@ -522,7 +545,14 @@ fn canonical(c: &Cols, p: &CanonPlan, out: &mut Vec<(Attr, Added)>) -> Result<Ca
         canon.event = Some(data);
     }
     if let Some(t) = &p.actor {
-        let data = per_row(c, t)?;
+        let mut data = per_row(c, t)?;
+        // A Tacview weapon names no pilot: it is its launcher's (`giveToLaunchers`).
+        if p.launchers {
+            if let (Some(w), Some(time), Some(_)) = (&weapon, c.time, c.person) {
+                let pos = c.pos.ok_or_else(|| anyhow!("no positions for the weapons' launchers"))?;
+                crate::derive_acmi::give_to_launchers(time, pos, c.session, c.order, w, &tracks, &mut data, NONE);
+            }
+        }
         if data.par_iter().any(|&v| v != NONE) {
             out.push(category(CANON_ACTOR, &data, &ACTORS));
         }

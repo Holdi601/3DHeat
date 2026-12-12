@@ -116,9 +116,8 @@ async function deriveStep(core: CoreEndpoint, handle: bigint, step: 'inputs' | '
 
 /**
  * The columns the page's build adds, worked out by the core over every row it
- * holds (`derivePlan.ts`): the attributes it added, in the page's order. Throws
- * `NativeError` UNSUPPORTED where only the page can (a Tacview recording's
- * unsaid events); the caller then builds the load in the page.
+ * holds (`derivePlan.ts`): the attributes it added, in the page's order. Every
+ * load gets its plan; a failure here is an error, never a refusal (`afterBuild`).
  */
 async function deriveInCore(core: CoreEndpoint, built: DatasetBuilt): Promise<{ attrs: DatasetBuilt['attrs']; ms: number }> {
   const t0 = performance.now();
@@ -135,7 +134,6 @@ async function deriveInCore(core: CoreEndpoint, built: DatasetBuilt): Promise<{ 
   const sets = deriveSets(meta);
   const combos = sets.length ? (JSON.parse((await deriveStep(core, built.handle, 'inputs', { sets })).json) as { combos: number[][][] }).combos : [];
   const got = derivePlan(meta, combos);
-  if ('refuse' in got) throw new NativeError(ErrorCode.UNSUPPORTED, got.refuse);
   const r = await deriveStep(core, built.handle, 'apply', got.plan);
   return { attrs: r.attrs, ms: performance.now() - t0 };
 }
@@ -409,7 +407,7 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
       deriveMs = d.ms;
     } catch (e) {
       closeNative(core, Number(built.handle));
-      throw e;
+      throw afterBuild(e);
     }
   }
   report(msg('data.native.taking'), null, n);
@@ -598,6 +596,16 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     deriveMs,
   };
   return dataset;
+}
+
+/**
+ * An error once the core has built the load: never a refusal. The fit check judged a core-built
+ * load against the machine (`buildsInCore`); building it in the page now would hold it to the
+ * tab's 12 GB after the fact (FB12-D1). Which loads the page builds is decided before the fit check
+ * (`nativeBuildRefusal`), from the files and the mapping alone.
+ */
+export function afterBuild(err: unknown): unknown {
+  return isRefusal(err) ? new NativeError(ErrorCode.INTERNAL, `after the core built the load: ${(err as Error).message}`) : err;
 }
 
 /** Whether an error means the core turned the load down, so the page builds it instead. */

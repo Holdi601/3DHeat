@@ -24,6 +24,7 @@ pub mod container;
 pub mod csv;
 pub mod dataset;
 pub mod derive;
+pub mod derive_acmi;
 pub mod filter;
 pub mod jsnum;
 pub mod memory;

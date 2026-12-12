@@ -9,7 +9,9 @@
  * player-or-AI rule, the figure catalogue's vehicle class, the cost tables. The
  * core gets the answers as tables - per label, or per distinct combination of
  * labels across a few columns - and does only the per-row passes (launches,
- * flights, deaths once, prices, fuel, totals) in `native/crates/core/src/derive.rs`.
+ * flights, deaths once, prices, fuel, totals) in `native/crates/core/src/derive.rs`,
+ * and a Tacview recording's unsaid events and its weapons' launchers in
+ * `derive_acmi.rs` (`inferAcmiEvents`, `giveToLaunchers` of `canonical.ts`).
  *
  *   1. `deriveSets(meta)`: the column sets whose label combinations the plan needs
  *   2. the core answers with each set's distinct combinations (`DeriveInputs`)
@@ -29,6 +31,7 @@ import {
   infersAcmi,
   isCanonical,
   isFlightLabel,
+  RANK,
   targetClassOf,
   VEHICLE_CLASSES,
   vehicleClassOf,
@@ -39,6 +42,7 @@ import type { GameCosts, Price } from './costs';
 import { COST_ROLES } from './costs/columns';
 import { feedsCanonical } from './canonical';
 import { MAX_INTERNED, SERIES_CAMPAIGN, SERIES_START } from './builder';
+import { ACMI_KINDS, acmiKindOf, isStaticType } from './acmiEvents';
 import type { ColumnMapping } from '../state/types';
 import { MAX_GROUPS } from '../render/types';
 
@@ -139,11 +143,32 @@ export interface ValuePlan {
   canon: { event: { column: string; kinds: number[] } | null; vehicle: { column: string; kinds: number[] } | null; target: { column: string; kinds: number[] } | null } | null;
 }
 
+/**
+ * A Tacview recording converted before its events were worked out (`infersAcmi`): what the core's
+ * finder (`AcmiEventFinder`) needs of its labels. Per event label: which is the removal, which a
+ * sample; per type label: `ACMI_KINDS` index, whether a fixed object; per `EVENT_KINDS` entry the
+ * rank a row's event keeps (`RANK`); per label the finder tells, its taxonomy index.
+ */
+export interface InferPlan {
+  type: string;
+  removed: number;
+  sample: boolean[];
+  kinds: number[];
+  fixed: boolean[];
+  rank: number[];
+  told: Record<string, number>;
+}
+
+/** The labels the finder tells on a row of its own (`acmiEvents.ts`; a burst and a damage stand on none). */
+const TOLD = ['launch', 'hit', 'miss', 'kill', 'death', 'crash', 'takeoff', 'landing', 'touchdown', 'stop', 'rearm', 'eject', 'spawn'];
+
 export interface DerivePlan {
   canonical: {
     weapon: ComboTable | null;
-    event: { column: string; kinds: number[]; launches: boolean; flight: boolean[] | null; repeat: boolean; alive: string | null } | null;
+    event: { column: string; kinds: number[]; launches: boolean; flight: boolean[] | null; repeat: boolean; alive: string | null; infer: InferPlan | null } | null;
     actor: ComboTable | null;
+    /** A Tacview weapon's rows take its launcher's player-or-AI (`giveToLaunchers`). */
+    launchers: boolean;
     vehicle: ComboTable | null;
     target: ComboTable | null;
   } | null;
@@ -199,10 +224,11 @@ function table(cols: DeriveCat[], combos: number[][], of: (v: string[]) => numbe
 
 /**
  * The plan for a load, from its columns and the combinations the core found
- * (`combos[i]` for `deriveSets(meta)[i]`); `refuse` when only the page can
- * work it out (a Tacview recording's unsaid events and weapon launchers).
+ * (`combos[i]` for `deriveSets(meta)[i]`). Every load the core built gets one:
+ * nothing is left for the page to work out after the core built it (a Tacview
+ * recording's unsaid events and weapon launchers included).
  */
-export function derivePlan(meta: DeriveMeta, combos: number[][][]): { plan: DerivePlan } | { refuse: string } {
+export function derivePlan(meta: DeriveMeta, combos: number[][][]): { plan: DerivePlan } {
   const s = setsOf(meta);
   let canonical: DerivePlan['canonical'] = null;
   if (s) {
@@ -214,9 +240,6 @@ export function derivePlan(meta: DeriveMeta, combos: number[][][]): { plan: Deri
       return combos[i] ?? [];
     };
     const weapon = s.weapon ? table(s.weapon, at(0), (v) => (weaponOf(v) ? 0 : -1)) : null;
-    const anyWeapon = !!weapon && weapon.values.some((v) => v === 0);
-    if (src.ev && src.type && infersAcmi(src.ev, src.type, meta.time, meta.person)) return { refuse: 'Tacview events worked out at load' };
-    if (src.actorCols.length && !src.ai && src.pilot && anyWeapon) return { refuse: 'Tacview weapons given to their launchers' };
     let event: NonNullable<DerivePlan['canonical']>['event'] = null;
     if (src.ev) {
       const sourceLaunches = src.ev.labels.some((l) => eventKindOf(l) === 'launch');
@@ -229,12 +252,14 @@ export function derivePlan(meta: DeriveMeta, combos: number[][][]): { plan: Deri
         flight: !sourceLaunches && flight.some(Boolean) ? flight : null,
         repeat: meta.time && meta.person,
         alive,
+        infer: src.type && infersAcmi(src.ev, src.type, meta.time, meta.person) ? inferPlan(src.ev, src.type) : null,
       };
     }
     canonical = {
       weapon,
       event,
       actor: s.actor ? table(s.actor, at(1), (v) => ACTORS.indexOf(actorFrom(src.at, v) as (typeof ACTORS)[number])) : null,
+      launchers: !!s.actor && !src.ai && !!src.pilot,
       vehicle: s.vehicle ? table(s.vehicle, at(2), (v) => VEHICLE_CLASSES.indexOf(vehicleClassOf(v.slice(0, src.names.length), v.slice(src.names.length)))) : null,
       target: s.target
         ? table(s.target, at(3), (v) => {
@@ -246,6 +271,18 @@ export function derivePlan(meta: DeriveMeta, combos: number[][][]): { plan: Deri
     if (!canonical.weapon && !canonical.event && !canonical.actor && !canonical.vehicle && !canonical.target) canonical = null;
   }
   return { plan: { canonical, value: meta.rows > 0 ? valuePlan(meta) : null } };
+}
+
+function inferPlan(ev: DeriveCat, type: DeriveCat): InferPlan {
+  return {
+    type: type.name,
+    removed: ev.labels.indexOf('Removed'),
+    sample: ev.labels.map((l) => eventKindOf(l) === 'position'),
+    kinds: type.labels.map((l) => ACMI_KINDS.indexOf(acmiKindOf(l))),
+    fixed: type.labels.map(isStaticType),
+    rank: EVENT_KINDS.map((k) => RANK[k] ?? 0),
+    told: Object.fromEntries(TOLD.map((l) => [l, EVENT_KINDS.indexOf(eventKindOf(l))])),
+  };
 }
 
 /** A canonical column the source has itself, as the value columns read it (`canon` in `builder.ts`, `kindOfLabel`, `clsIdx`). */
