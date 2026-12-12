@@ -171,5 +171,15 @@
   "match.series.loadRound": "Tella' r-rawnd kollu: sessjonijiet {count}, {size}",
   "match.series.loading": "Qed tinġieb is-sessjoni {n} minn {of}…",
   "match.series.missing": "Sessjonijiet li mhumiex fuq din il-magna: {count}",
-  "match.series.loadFailed": "Ir-rawnd ma setax jitella': {error}"
+  "match.series.loadFailed": "Ir-rawnd ma setax jitella': {error}",
+  "match.rounds.title": "Round",
+  "match.rounds.of": "Round {round} of {count}",
+  "match.rounds.none": "No round picked",
+  "match.rounds.prev": "Previous",
+  "match.rounds.next": "Next round",
+  "match.rounds.prevTitle": "Play the round before this one ({key})",
+  "match.rounds.nextTitle": "Play the next round ({key})",
+  "match.rounds.cellTitle": "Play round {round}",
+  "match.rounds.keys": "Keys: {prev} for the round before, {next} for the next round",
+  "match.rounds.noMore": "No more rounds in this match"
 }

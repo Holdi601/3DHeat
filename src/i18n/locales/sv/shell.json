@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Hjul",
   "shell.cap.pinch": "Nyp",
   "shell.cap.doubleClick": "Dubbelklick",
-  "shell.cap.touch": "Tryck"
+  "shell.cap.touch": "Tryck",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

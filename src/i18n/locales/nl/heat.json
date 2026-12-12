@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (namen)",
   "heat.splitPanel.tileCounting": "De tegels worden opnieuw geteld per {column}…",
   "heat.splitPanel.tileOther": "Waarden die hier niet staan, horen bij geen van beide kanten.",
-  "heat.splitPanel.tileRangeHint": "Beide grenzen horen bij het bereik. Waarden buiten beide bereiken vallen weg."
+  "heat.splitPanel.tileRangeHint": "Beide grenzen horen bij het bereik. Waarden buiten beide bereiken vallen weg.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} směšovalo příčinu a následek (kvůli boji lidé zpomalí, nebo běží)",
   "analysis.ins.over": "nad {v}",
   "analysis.ins.sideNo": "strana {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} zahrnovalo většinu takových událostí: celý boj, ne místo v něm"
+  "analysis.ins.dropped.mostOfIt": "{n} zahrnovalo většinu takových událostí: celý boj, ne místo v něm",
+  "analysis.cinema.cut": "Vidět skrz zdi a střechy",
+  "analysis.cinema.cutTitle": "Během natáčení se mapa nad hrudí hráčů ořízne, takže zdi, střechy a horní patra je nikdy neschovají."
 }

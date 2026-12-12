@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} misturavam causa e efeito (as pessoas desaceleram, ou correm, para lutar)",
   "analysis.ins.over": "acima de {v}",
   "analysis.ins.sideNo": "lado {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} reuniam a maior parte desses eventos: a luta inteira, não um lugar dentro dela"
+  "analysis.ins.dropped.mostOfIt": "{n} reuniam a maior parte desses eventos: a luta inteira, não um lugar dentro dela",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

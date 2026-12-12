@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Kotačić",
   "shell.cap.pinch": "Štipanje",
   "shell.cap.doubleClick": "Dvoklik",
-  "shell.cap.touch": "Dodir"
+  "shell.cap.touch": "Dodir",
+  "shell.key.nextRound": "Pusti sljedeću rundu",
+  "shell.key.prevRound": "Pusti prethodnu rundu"
 }

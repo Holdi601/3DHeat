@@ -171,5 +171,15 @@
   "match.series.loadRound": "Učitaj cijeli krug: sesije {count}, {size}",
   "match.series.loading": "Preuzima se sesija {n} od {of}…",
   "match.series.missing": "Sesije koje nisu na ovom računaru: {count}",
-  "match.series.loadFailed": "Krug se nije mogao učitati: {error}"
+  "match.series.loadFailed": "Krug se nije mogao učitati: {error}",
+  "match.rounds.title": "Runda",
+  "match.rounds.of": "Runda {round} od {count}",
+  "match.rounds.none": "Nije odabrana runda",
+  "match.rounds.prev": "Prethodna",
+  "match.rounds.next": "Sljedeća runda",
+  "match.rounds.prevTitle": "Reproduciraj rundu prije ove ({key})",
+  "match.rounds.nextTitle": "Reproduciraj sljedeću rundu ({key})",
+  "match.rounds.cellTitle": "Reproduciraj rundu {round}",
+  "match.rounds.keys": "Tipke: {prev} za rundu prije, {next} za sljedeću rundu",
+  "match.rounds.noMore": "Nema više rundi u ovom meču"
 }

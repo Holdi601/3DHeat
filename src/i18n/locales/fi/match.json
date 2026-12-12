@@ -171,5 +171,15 @@
   "match.series.loadRound": "Lataa koko kierros: {count} istuntoa, {size}",
   "match.series.loading": "Haetaan istuntoa {n}/{of}…",
   "match.series.missing": "Istunnot, joita ei ole tällä koneella: {count}",
-  "match.series.loadFailed": "Kierrosta ei voitu ladata: {error}"
+  "match.series.loadFailed": "Kierrosta ei voitu ladata: {error}",
+  "match.rounds.title": "Erä",
+  "match.rounds.of": "Erä {round}/{count}",
+  "match.rounds.none": "Ei erää valittu",
+  "match.rounds.prev": "Edellinen",
+  "match.rounds.next": "Seuraava erä",
+  "match.rounds.prevTitle": "Toista tätä edeltävä erä ({key})",
+  "match.rounds.nextTitle": "Toista seuraava erä ({key})",
+  "match.rounds.cellTitle": "Toista erä {round}",
+  "match.rounds.keys": "Näppäimet: {prev} edelliseen erään, {next} seuraavaan erään",
+  "match.rounds.noMore": "Ei enempää eriä tässä ottelussa"
 }

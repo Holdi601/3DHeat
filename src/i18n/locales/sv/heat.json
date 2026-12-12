@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (namn)",
   "heat.splitPanel.tileCounting": "Rutorna räknas om efter {column}…",
   "heat.splitPanel.tileOther": "Värden som inte står här hör inte till någon sida.",
-  "heat.splitPanel.tileRangeHint": "Båda ändarna hör till intervallet. Värden utanför båda intervallen utelämnas."
+  "heat.splitPanel.tileRangeHint": "Båda ändarna hör till intervallet. Värden utanför båda intervallen utelämnas.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

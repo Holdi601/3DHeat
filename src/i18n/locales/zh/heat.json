@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column}（名称）",
   "heat.splitPanel.tileCounting": "正在按 {column} 重新统计瓦片…",
   "heat.splitPanel.tileOther": "这里没有列出的值不属于任何一边。",
-  "heat.splitPanel.tileRangeHint": "两端都包含在范围内。不在任何范围内的值会被排除。"
+  "heat.splitPanel.tileRangeHint": "两端都包含在范围内。不在任何范围内的值会被排除。",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

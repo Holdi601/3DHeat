@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (noms)",
   "heat.splitPanel.tileCounting": "Nouveau comptage des tuiles par {column}…",
   "heat.splitPanel.tileOther": "Les valeurs absentes de cette liste ne sont d’aucun côté.",
-  "heat.splitPanel.tileRangeHint": "Les deux bornes font partie de la plage. Les valeurs hors des deux plages sont ignorées."
+  "heat.splitPanel.tileRangeHint": "Les deux bornes font partie de la plage. Les valeurs hors des deux plages sont ignorées.",
+  "heat.filterPanel.col.side": "Côté",
+  "heat.filterPanel.col.team": "Équipe",
+  "heat.filterPanel.onlyTeam": "Seulement {team}",
+  "heat.filterPanel.onlyTeamTitle": "Afficher seulement {team} : décocher les autres"
 }

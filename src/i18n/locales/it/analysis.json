@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} confondevano causa ed effetto (si rallenta, o si corre, per combattere)",
   "analysis.ins.over": "oltre {v}",
   "analysis.ins.sideNo": "squadra {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} contenevano la maggior parte di tali eventi: l'intero scontro, non un luogo al suo interno"
+  "analysis.ins.dropped.mostOfIt": "{n} contenevano la maggior parte di tali eventi: l'intero scontro, non un luogo al suo interno",
+  "analysis.cinema.cut": "Vedi attraverso muri e tetti",
+  "analysis.cinema.cutTitle": "Mentre il commentatore riprende, la mappa sopra il petto dei giocatori viene tagliata, così muri, tetti e piani superiori non li nascondono mai."
 }

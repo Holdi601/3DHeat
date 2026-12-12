@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nomes)",
   "heat.splitPanel.tileCounting": "A contar de novo os mosaicos por {column}…",
   "heat.splitPanel.tileOther": "Os valores que não aparecem aqui não estão em nenhum lado.",
-  "heat.splitPanel.tileRangeHint": "As duas pontas fazem parte do intervalo. Valores fora dos dois intervalos ficam de fora."
+  "heat.splitPanel.tileRangeHint": "As duas pontas fazem parte do intervalo. Valores fora dos dois intervalos ficam de fora.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

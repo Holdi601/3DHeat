@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (názvy)",
   "heat.splitPanel.tileCounting": "Dlaždice se znovu počítají podle {column}…",
   "heat.splitPanel.tileOther": "Hodnoty, které tu nejsou, nepatří k žádné straně.",
-  "heat.splitPanel.tileRangeHint": "Oba konce patří do rozsahu. Hodnoty mimo oba rozsahy se vynechají."
+  "heat.splitPanel.tileRangeHint": "Oba konce patří do rozsahu. Hodnoty mimo oba rozsahy se vynechají.",
+  "heat.filterPanel.col.side": "Strana",
+  "heat.filterPanel.col.team": "Tým",
+  "heat.filterPanel.onlyTeam": "Pouze {team}",
+  "heat.filterPanel.onlyTeamTitle": "Zobrazit pouze {team}: odškrtněte ostatní"
 }

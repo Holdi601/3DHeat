@@ -171,5 +171,15 @@
   "match.series.loadRound": "Carrega tota la ronda: {count} sessions, {size}",
   "match.series.loading": "Obtenint la sessió {n} de {of}…",
   "match.series.missing": "Sessions que no són en aquest equip: {count}",
-  "match.series.loadFailed": "No s'ha pogut carregar la ronda: {error}"
+  "match.series.loadFailed": "No s'ha pogut carregar la ronda: {error}",
+  "match.rounds.title": "Ronda",
+  "match.rounds.of": "Ronda {round} de {count}",
+  "match.rounds.none": "Cap ronda seleccionada",
+  "match.rounds.prev": "Anterior",
+  "match.rounds.next": "Ronda següent",
+  "match.rounds.prevTitle": "Reprodueix la ronda anterior a aquesta ({key})",
+  "match.rounds.nextTitle": "Reprodueix la ronda següent ({key})",
+  "match.rounds.cellTitle": "Reprodueix la ronda {round}",
+  "match.rounds.keys": "Tecles: {prev} per a la ronda anterior, {next} per a la ronda següent",
+  "match.rounds.noMore": "No hi ha més rondes en aquesta partida"
 }

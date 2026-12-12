@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (имена)",
   "heat.splitPanel.tileCounting": "Плочките се преброяват отново по {column}…",
   "heat.splitPanel.tileOther": "Стойностите, които ги няма тук, не са на никоя страна.",
-  "heat.splitPanel.tileRangeHint": "Двата края са част от диапазона. Стойностите извън двата диапазона се пропускат."
+  "heat.splitPanel.tileRangeHint": "Двата края са част от диапазона. Стойностите извън двата диапазона се пропускат.",
+  "heat.filterPanel.col.side": "Страна",
+  "heat.filterPanel.col.team": "Отбор",
+  "heat.filterPanel.onlyTeam": "Само {team}",
+  "heat.filterPanel.onlyTeamTitle": "Покажи само {team}: махни отметките на другите"
 }

@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column}（名前）",
   "heat.splitPanel.tileCounting": "{column} でタイルを数え直しています…",
   "heat.splitPanel.tileOther": "ここにない値はどちらの側にも入りません。",
-  "heat.splitPanel.tileRangeHint": "両端も範囲に含まれます。どちらの範囲にも入らない値は除かれます。"
+  "heat.splitPanel.tileRangeHint": "両端も範囲に含まれます。どちらの範囲にも入らない値は除かれます。",
+  "heat.filterPanel.col.side": "サイド",
+  "heat.filterPanel.col.team": "チーム",
+  "heat.filterPanel.onlyTeam": "{team}のみ",
+  "heat.filterPanel.onlyTeamTitle": "{team}のみ表示: 他はチェックを外す"
 }

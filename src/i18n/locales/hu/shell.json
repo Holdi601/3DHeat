@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Görgő",
   "shell.cap.pinch": "Csippentés",
   "shell.cap.doubleClick": "Dupla kattintás",
-  "shell.cap.touch": "Érintés"
+  "shell.cap.touch": "Érintés",
+  "shell.key.nextRound": "Következő kör lejátszása",
+  "shell.key.prevRound": "Előző kör lejátszása"
 }

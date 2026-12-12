@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} je mešalo vzrok in posledico (za boj ljudje upočasnijo ali tečejo)",
   "analysis.ins.over": "nad {v}",
   "analysis.ins.sideNo": "stran {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} je zajelo večino takih dogodkov: ves boj, ne kraja v njem"
+  "analysis.ins.dropped.mostOfIt": "{n} je zajelo večino takih dogodkov: ves boj, ne kraja v njem",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

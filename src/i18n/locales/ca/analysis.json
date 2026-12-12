@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} barrejaven causa i efecte (la gent alenteix, o corre, per lluitar)",
   "analysis.ins.over": "per sobre de {v}",
   "analysis.ins.sideNo": "bàndol {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} aplegaven la majoria d'aquests esdeveniments: tot el combat, no un lloc dins seu"
+  "analysis.ins.dropped.mostOfIt": "{n} aplegaven la majoria d'aquests esdeveniments: tot el combat, no un lloc dins seu",
+  "analysis.cinema.cut": "Veure a través de parets i teulats",
+  "analysis.cinema.cutTitle": "Mentre la càmera filma, la part del mapa per sobre del pit dels jugadors es retalla, de manera que les parets, els teulats i els pisos superiors no els amaguen mai."
 }

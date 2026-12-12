@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column}（名稱）",
   "heat.splitPanel.tileCounting": "正在依 {column} 重新統計圖塊…",
   "heat.splitPanel.tileOther": "這裡沒有列出的值不屬於任何一邊。",
-  "heat.splitPanel.tileRangeHint": "兩端都包含在範圍內。不在任何範圍內的值會被排除。"
+  "heat.splitPanel.tileRangeHint": "兩端都包含在範圍內。不在任何範圍內的值會被排除。",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Hjól",
   "shell.cap.pinch": "Klípa",
   "shell.cap.doubleClick": "Tvísmella",
-  "shell.cap.touch": "Snerta"
+  "shell.cap.touch": "Snerta",
+  "shell.key.nextRound": "Spila næstu lotu",
+  "shell.key.prevRound": "Spila lotuna á undan"
 }

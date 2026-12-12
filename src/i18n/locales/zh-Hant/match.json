@@ -171,5 +171,15 @@
   "match.series.loadRound": "載入整個回合：{count} 個工作階段，{size}",
   "match.series.loading": "正在取得工作階段 {n}/{of}…",
   "match.series.missing": "本機上沒有的工作階段：{count}",
-  "match.series.loadFailed": "無法載入該回合：{error}"
+  "match.series.loadFailed": "無法載入該回合：{error}",
+  "match.rounds.title": "Round",
+  "match.rounds.of": "Round {round} of {count}",
+  "match.rounds.none": "No round picked",
+  "match.rounds.prev": "Previous",
+  "match.rounds.next": "Next round",
+  "match.rounds.prevTitle": "Play the round before this one ({key})",
+  "match.rounds.nextTitle": "Play the next round ({key})",
+  "match.rounds.cellTitle": "Play round {round}",
+  "match.rounds.keys": "Keys: {prev} for the round before, {next} for the next round",
+  "match.rounds.noMore": "No more rounds in this match"
 }

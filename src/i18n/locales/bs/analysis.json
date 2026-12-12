@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} je miješalo uzrok i posljedicu (zbog borbe ljudi uspore ili trče)",
   "analysis.ins.over": "iznad {v}",
   "analysis.ins.sideNo": "strana {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} je obuhvatilo većinu takvih događaja: cijelu borbu, a ne mjesto u njoj"
+  "analysis.ins.dropped.mostOfIt": "{n} je obuhvatilo većinu takvih događaja: cijelu borbu, a ne mjesto u njoj",
+  "analysis.cinema.cut": "Vidi kroz zidove i krovove",
+  "analysis.cinema.cutTitle": "Dok kamera snima, dio mape iznad prsa igrača se uklanja, pa zidovi, krovovi i gornji katovi nikad ne skrivaju igrače."
 }

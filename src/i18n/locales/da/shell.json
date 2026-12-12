@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Hjul",
   "shell.cap.pinch": "Knib",
   "shell.cap.doubleClick": "Dobbeltklik",
-  "shell.cap.touch": "Berør"
+  "shell.cap.touch": "Berør",
+  "shell.key.nextRound": "Afspil næste runde",
+  "shell.key.prevRound": "Afspil runden før"
 }

@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Kółko",
   "shell.cap.pinch": "Uszczypnij",
   "shell.cap.doubleClick": "Dwuklik",
-  "shell.cap.touch": "Dotyk"
+  "shell.cap.touch": "Dotyk",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

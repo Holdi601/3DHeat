@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} amestecau cauza și efectul (oamenii încetinesc sau aleargă ca să lupte)",
   "analysis.ins.over": "peste {v}",
   "analysis.ins.sideNo": "tabăra {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} cuprindeau majoritatea acestor evenimente: toată lupta, nu un loc din ea"
+  "analysis.ins.dropped.mostOfIt": "{n} cuprindeau majoritatea acestor evenimente: toată lupta, nu un loc din ea",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Rueda",
   "shell.cap.pinch": "Pellizcar",
   "shell.cap.doubleClick": "Doble clic",
-  "shell.cap.touch": "Tocar"
+  "shell.cap.touch": "Tocar",
+  "shell.key.nextRound": "Reproducir la siguiente ronda",
+  "shell.key.prevRound": "Reproducir la ronda anterior"
 }

@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (имиња)",
   "heat.splitPanel.tileCounting": "Плочките повторно се бројат по {column}…",
   "heat.splitPanel.tileOther": "Вредностите што ги нема тука не се на ниту една страна.",
-  "heat.splitPanel.tileRangeHint": "Двата краја припаѓаат на опсегот. Вредностите надвор од двата опсега се изоставени."
+  "heat.splitPanel.tileRangeHint": "Двата краја припаѓаат на опсегот. Вредностите надвор од двата опсега се изоставени.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

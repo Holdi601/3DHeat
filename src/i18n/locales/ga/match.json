@@ -171,5 +171,15 @@
   "match.series.loadRound": "Lódáil an babhta ar fad: seisiúin {count}, {size}",
   "match.series.loading": "Seisiún {n} de {of} á fháil…",
   "match.series.missing": "Seisiúin nach bhfuil ar an meaisín seo: {count}",
-  "match.series.loadFailed": "Níorbh fhéidir an babhta a lódáil: {error}"
+  "match.series.loadFailed": "Níorbh fhéidir an babhta a lódáil: {error}",
+  "match.rounds.title": "Babhta",
+  "match.rounds.of": "Babhta {round} as {count}",
+  "match.rounds.none": "Níl aon bhabhta roghnaithe",
+  "match.rounds.prev": "Roimhe seo",
+  "match.rounds.next": "An chéad bhabhta eile",
+  "match.rounds.prevTitle": "Seinn an babhta roimhe seo ({key})",
+  "match.rounds.nextTitle": "Seinn an chéad bhabhta eile ({key})",
+  "match.rounds.cellTitle": "Seinn babhta {round}",
+  "match.rounds.keys": "Eochracha: {prev} don bhabhta roimhe, {next} don chéad bhabhta eile",
+  "match.rounds.noMore": "Níl aon bhabhta eile sa chluiche seo"
 }

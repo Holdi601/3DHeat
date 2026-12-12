@@ -171,5 +171,15 @@
   "match.series.loadRound": "ラウンド全体を読み込む：{count} セッション、{size}",
   "match.series.loading": "セッション {n}/{of} を取得中…",
   "match.series.missing": "このマシンにないセッション：{count}",
-  "match.series.loadFailed": "ラウンドを読み込めませんでした：{error}"
+  "match.series.loadFailed": "ラウンドを読み込めませんでした：{error}",
+  "match.rounds.title": "ラウンド",
+  "match.rounds.of": "ラウンド {round}/{count}",
+  "match.rounds.none": "ラウンドが選択されていません",
+  "match.rounds.prev": "前",
+  "match.rounds.next": "次のラウンド",
+  "match.rounds.prevTitle": "この前のラウンドを再生 ({key})",
+  "match.rounds.nextTitle": "次のラウンドを再生 ({key})",
+  "match.rounds.cellTitle": "ラウンド {round} を再生",
+  "match.rounds.keys": "キー: {prev}で前のラウンド、{next}で次のラウンド",
+  "match.rounds.noMore": "このマッチにこれ以上のラウンドはありません"
 }

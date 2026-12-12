@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Tekerlek",
   "shell.cap.pinch": "Kıstır",
   "shell.cap.doubleClick": "Çift tık",
-  "shell.cap.touch": "Dokun"
+  "shell.cap.touch": "Dokun",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Roth",
   "shell.cap.pinch": "Fáisc",
   "shell.cap.doubleClick": "Dhá chlic",
-  "shell.cap.touch": "Teagmháil"
+  "shell.cap.touch": "Teagmháil",
+  "shell.key.nextRound": "Seinn an chéad bhabhta eile",
+  "shell.key.prevRound": "Seinn an babhta roimhe"
 }

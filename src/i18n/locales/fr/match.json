@@ -171,5 +171,15 @@
   "match.series.loadRound": "Charger toute la manche : {count} sessions, {size}",
   "match.series.loading": "Récupération de la session {n} sur {of}…",
   "match.series.missing": "Sessions absentes de cette machine : {count}",
-  "match.series.loadFailed": "La manche n'a pas pu être chargée : {error}"
+  "match.series.loadFailed": "La manche n'a pas pu être chargée : {error}",
+  "match.rounds.title": "Round",
+  "match.rounds.of": "Round {round} sur {count}",
+  "match.rounds.none": "Aucun round sélectionné",
+  "match.rounds.prev": "Précédent",
+  "match.rounds.next": "Round suivant",
+  "match.rounds.prevTitle": "Lire le round précédent ({key})",
+  "match.rounds.nextTitle": "Lire le round suivant ({key})",
+  "match.rounds.cellTitle": "Lire le round {round}",
+  "match.rounds.keys": "Touches : {prev} pour le round précédent, {next} pour le round suivant",
+  "match.rounds.noMore": "Plus de rounds dans ce match"
 }

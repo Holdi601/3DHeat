@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (ονόματα)",
   "heat.splitPanel.tileCounting": "Τα πλακίδια μετρώνται ξανά κατά {column}…",
   "heat.splitPanel.tileOther": "Οι τιμές που δεν υπάρχουν εδώ δεν ανήκουν σε καμία πλευρά.",
-  "heat.splitPanel.tileRangeHint": "Και τα δύο άκρα ανήκουν στο εύρος. Οι τιμές εκτός και των δύο ευρών παραλείπονται."
+  "heat.splitPanel.tileRangeHint": "Και τα δύο άκρα ανήκουν στο εύρος. Οι τιμές εκτός και των δύο ευρών παραλείπονται.",
+  "heat.filterPanel.col.side": "Πλευρά",
+  "heat.filterPanel.col.team": "Ομάδα",
+  "heat.filterPanel.onlyTeam": "Μόνο {team}",
+  "heat.filterPanel.onlyTeamTitle": "Εμφάνιση μόνο {team}: αποεπιλογή των άλλων"
 }

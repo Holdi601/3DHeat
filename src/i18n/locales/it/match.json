@@ -171,5 +171,15 @@
   "match.series.loadRound": "Carica l'intero round: {count} sessioni, {size}",
   "match.series.loading": "Recupero della sessione {n} di {of}…",
   "match.series.missing": "Sessioni non presenti su questa macchina: {count}",
-  "match.series.loadFailed": "Impossibile caricare il round: {error}"
+  "match.series.loadFailed": "Impossibile caricare il round: {error}",
+  "match.rounds.title": "Round",
+  "match.rounds.of": "Round {round} di {count}",
+  "match.rounds.none": "Nessun round selezionato",
+  "match.rounds.prev": "Precedente",
+  "match.rounds.next": "Round successivo",
+  "match.rounds.prevTitle": "Riproduci il round precedente ({key})",
+  "match.rounds.nextTitle": "Riproduci il round successivo ({key})",
+  "match.rounds.cellTitle": "Riproduci round {round}",
+  "match.rounds.keys": "Tasti: {prev} per il round precedente, {next} per il round successivo",
+  "match.rounds.noMore": "Nessun altro round in questa partita"
 }

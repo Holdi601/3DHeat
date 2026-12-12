@@ -171,5 +171,15 @@
   "match.series.loadRound": "Indlæs hele runden: {count} sessioner, {size}",
   "match.series.loading": "Henter session {n} af {of}…",
   "match.series.missing": "Sessioner der ikke er på denne maskine: {count}",
-  "match.series.loadFailed": "Runden kunne ikke indlæses: {error}"
+  "match.series.loadFailed": "Runden kunne ikke indlæses: {error}",
+  "match.rounds.title": "Runde",
+  "match.rounds.of": "Runde {round} af {count}",
+  "match.rounds.none": "Ingen runde valgt",
+  "match.rounds.prev": "Forrige",
+  "match.rounds.next": "Næste runde",
+  "match.rounds.prevTitle": "Afspil runden før denne ({key})",
+  "match.rounds.nextTitle": "Afspil næste runde ({key})",
+  "match.rounds.cellTitle": "Afspil runde {round}",
+  "match.rounds.keys": "Taster: {prev} for runden før, {next} for næste runde",
+  "match.rounds.noMore": "Der er ikke flere runder i denne kamp"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} mezclaban causa y efecto (la gente frena, o corre, para pelear)",
   "analysis.ins.over": "más de {v}",
   "analysis.ins.sideNo": "bando {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} reunían la mayoría de esos eventos: todo el combate, no un lugar dentro de él"
+  "analysis.ins.dropped.mostOfIt": "{n} reunían la mayoría de esos eventos: todo el combate, no un lugar dentro de él",
+  "analysis.cinema.cut": "Ver a través de paredes y techos",
+  "analysis.cinema.cutTitle": "Mientras la cámara graba, la parte del mapa por encima del pecho de los jugadores se recorta, de modo que las paredes, los techos y los pisos superiores nunca los ocultan."
 }

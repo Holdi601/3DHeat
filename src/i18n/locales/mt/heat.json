@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (ismijiet)",
   "heat.splitPanel.tileCounting": "Il-madum qed jerġa’ jingħadd skont {column}…",
   "heat.splitPanel.tileOther": "Il-valuri li mhumiex hawn mhumiex fl-ebda naħa.",
-  "heat.splitPanel.tileRangeHint": "Iż-żewġ truf huma parti mill-medda. Il-valuri barra ż-żewġ meded jitħallew barra."
+  "heat.splitPanel.tileRangeHint": "Iż-żewġ truf huma parti mill-medda. Il-valuri barra ż-żewġ meded jitħallew barra.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

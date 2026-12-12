@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nimed)",
   "heat.splitPanel.tileCounting": "Paane loetakse uuesti veeru {column} järgi…",
   "heat.splitPanel.tileOther": "Väärtused, mida siin pole, ei ole kummalgi poolel.",
-  "heat.splitPanel.tileRangeHint": "Mõlemad otsad kuuluvad vahemikku. Väärtused väljaspool mõlemat vahemikku jäetakse välja."
+  "heat.splitPanel.tileRangeHint": "Mõlemad otsad kuuluvad vahemikku. Väärtused väljaspool mõlemat vahemikku jäetakse välja.",
+  "heat.filterPanel.col.side": "Pool",
+  "heat.filterPanel.col.team": "Meeskond",
+  "heat.filterPanel.onlyTeam": "Ainult {team}",
+  "heat.filterPanel.onlyTeamTitle": "Kuva ainult {team}: tühjenda teiste linnukesed"
 }

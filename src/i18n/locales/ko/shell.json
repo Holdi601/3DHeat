@@ -260,5 +260,7 @@
   "shell.cap.wheel": "휠",
   "shell.cap.pinch": "핀치",
   "shell.cap.doubleClick": "더블클릭",
-  "shell.cap.touch": "터치"
+  "shell.cap.touch": "터치",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

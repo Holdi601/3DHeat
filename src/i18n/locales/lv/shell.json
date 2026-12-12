@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Ritenis",
   "shell.cap.pinch": "Savilkt",
   "shell.cap.doubleClick": "Dubultklikšķis",
-  "shell.cap.touch": "Pieskarties"
+  "shell.cap.touch": "Pieskarties",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

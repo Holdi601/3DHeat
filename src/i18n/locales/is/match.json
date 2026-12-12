@@ -171,5 +171,15 @@
   "match.series.loadRound": "Hlaða allri umferðinni: {count} lotur, {size}",
   "match.series.loading": "Sæki lotu {n} af {of}…",
   "match.series.missing": "Lotur sem eru ekki á þessari vél: {count}",
-  "match.series.loadFailed": "Ekki tókst að hlaða umferðinni: {error}"
+  "match.series.loadFailed": "Ekki tókst að hlaða umferðinni: {error}",
+  "match.rounds.title": "Lota",
+  "match.rounds.of": "Lota {round} af {count}",
+  "match.rounds.none": "Engin lota valin",
+  "match.rounds.prev": "Fyrri",
+  "match.rounds.next": "Næsta lota",
+  "match.rounds.prevTitle": "Spila lotuna fyrir þessa ({key})",
+  "match.rounds.nextTitle": "Spila næstu lotu ({key})",
+  "match.rounds.cellTitle": "Spila lotu {round}",
+  "match.rounds.keys": "Lyklar: {prev} fyrir lotuna á undan, {next} fyrir næstu lotu",
+  "match.rounds.noMore": "Engar fleiri lotur í þessum leik"
 }

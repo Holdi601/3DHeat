@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nomi)",
   "heat.splitPanel.tileCounting": "Riconteggio delle tessere per {column}…",
   "heat.splitPanel.tileOther": "I valori non elencati qui non sono da nessuna parte.",
-  "heat.splitPanel.tileRangeHint": "Entrambi gli estremi fanno parte dell’intervallo. I valori fuori da entrambi gli intervalli sono esclusi."
+  "heat.splitPanel.tileRangeHint": "Entrambi gli estremi fanno parte dell’intervallo. I valori fuori da entrambi gli intervalli sono esclusi.",
+  "heat.filterPanel.col.side": "Lato",
+  "heat.filterPanel.col.team": "Squadra",
+  "heat.filterPanel.onlyTeam": "Solo {team}",
+  "heat.filterPanel.onlyTeamTitle": "Mostra solo {team}: deseleziona gli altri"
 }

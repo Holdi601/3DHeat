@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Rulla",
   "shell.cap.pinch": "Nipistä",
   "shell.cap.doubleClick": "Kaksoisnapsautus",
-  "shell.cap.touch": "Kosketus"
+  "shell.cap.touch": "Kosketus",
+  "shell.key.nextRound": "Toista seuraava erä",
+  "shell.key.prevRound": "Toista edellinen erä"
 }

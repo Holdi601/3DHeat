@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} rugluðu saman orsök og afleiðingu (fólk hægir á sér, eða hleypur, til að berjast)",
   "analysis.ins.over": "yfir {v}",
   "analysis.ins.sideNo": "lið {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} náðu yfir flest slík atvik: allan bardagann, ekki stað í honum"
+  "analysis.ins.dropped.mostOfIt": "{n} náðu yfir flest slík atvik: allan bardagann, ekki stað í honum",
+  "analysis.cinema.cut": "Sjá í gegnum veggja og þök",
+  "analysis.cinema.cutTitle": "Á meðan leikstýrandinn tekur upp er kortið yfir brjóst leikmanna klippt burt, svo veggir, þök og efri hæðir feli þá aldrei."
 }

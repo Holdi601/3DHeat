@@ -171,5 +171,15 @@
   "match.series.loadRound": "Загрузіць увесь раўнд: сесій {count}, {size}",
   "match.series.loading": "Атрыманне сесіі {n} з {of}…",
   "match.series.missing": "Сесій няма на гэтым камп'ютары: {count}",
-  "match.series.loadFailed": "Не ўдалося загрузіць раўнд: {error}"
+  "match.series.loadFailed": "Не ўдалося загрузіць раўнд: {error}",
+  "match.rounds.title": "Раўнд",
+  "match.rounds.of": "Раўнд {round} з {count}",
+  "match.rounds.none": "Раўнд не выбраны",
+  "match.rounds.prev": "Папярэдні",
+  "match.rounds.next": "Наступны раўнд",
+  "match.rounds.prevTitle": "Прайграць папярэдні раўнд ({key})",
+  "match.rounds.nextTitle": "Прайграць наступны раўнд ({key})",
+  "match.rounds.cellTitle": "Прайграць раўнд {round}",
+  "match.rounds.keys": "Клавішы: {prev} для папярэдняга раўнда, {next} для наступнага раўнда",
+  "match.rounds.noMore": "У гэтым матчы больш няма раўндаў"
 }

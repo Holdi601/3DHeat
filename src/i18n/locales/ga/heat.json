@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (ainmneacha)",
   "heat.splitPanel.tileCounting": "Na tíleanna á gcomhaireamh arís de réir {column}…",
   "heat.splitPanel.tileOther": "Níl luachanna nach bhfuil anseo ar thaobh ar bith.",
-  "heat.splitPanel.tileRangeHint": "Is cuid den raon an dá cheann. Fágtar amach luachanna nach bhfuil i raon ar bith."
+  "heat.splitPanel.tileRangeHint": "Is cuid den raon an dá cheann. Fágtar amach luachanna nach bhfuil i raon ar bith.",
+  "heat.filterPanel.col.side": "Taobh",
+  "heat.filterPanel.col.team": "Foireann",
+  "heat.filterPanel.onlyTeam": "{team} amháin",
+  "heat.filterPanel.onlyTeamTitle": "Taispeáin {team} amháin: díthiceáil na cinn eile"
 }

@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nöfn)",
   "heat.splitPanel.tileCounting": "Reitirnir eru taldir aftur eftir {column}…",
   "heat.splitPanel.tileOther": "Gildi sem eru ekki hér eru á hvorugri hlið.",
-  "heat.splitPanel.tileRangeHint": "Báðir endar tilheyra bilinu. Gildi utan beggja bila eru sleppt."
+  "heat.splitPanel.tileRangeHint": "Báðir endar tilheyra bilinu. Gildi utan beggja bila eru sleppt.",
+  "heat.filterPanel.col.side": "Hlið",
+  "heat.filterPanel.col.team": "Lið",
+  "heat.filterPanel.onlyTeam": "Aðeins {team}",
+  "heat.filterPanel.onlyTeamTitle": "Sýna aðeins {team}: fjarlægðu hak við hitt"
 }

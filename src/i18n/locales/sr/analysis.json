@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} је мешало узрок и последицу (због борбе људи успоре или трче)",
   "analysis.ins.over": "изнад {v}",
   "analysis.ins.sideNo": "страна {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} је обухватило већину таквих догађаја: целу борбу, а не место у њој"
+  "analysis.ins.dropped.mostOfIt": "{n} је обухватило већину таквих догађаја: целу борбу, а не место у њој",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} miešalo príčinu a následok (kvôli boju ľudia spomalia alebo bežia)",
   "analysis.ins.over": "nad {v}",
   "analysis.ins.sideNo": "strana {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} zahŕňalo väčšinu takých udalostí: celý boj, nie miesto v ňom"
+  "analysis.ins.dropped.mostOfIt": "{n} zahŕňalo väčšinu takých udalostí: celý boj, nie miesto v ňom",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} hunn Ursaach a Wierkung vermëscht (ee gëtt méi lues oder leeft, fir ze kämpfen)",
   "analysis.ins.over": "iwwer {v}",
   "analysis.ins.sideNo": "Säit {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} hunn déi meescht esou Evenementer ëmfaasst: de ganze Kampf, keng Plaz dran"
+  "analysis.ins.dropped.mostOfIt": "{n} hunn déi meescht esou Evenementer ëmfaasst: de ganze Kampf, keng Plaz dran",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

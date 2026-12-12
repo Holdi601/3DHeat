@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (називи)",
   "heat.splitPanel.tileCounting": "Плочице се поново броје по {column}…",
   "heat.splitPanel.tileOther": "Вредности којих овде нема нису ни на једној страни.",
-  "heat.splitPanel.tileRangeHint": "Оба краја припадају опсегу. Вредности ван оба опсега се изостављају."
+  "heat.splitPanel.tileRangeHint": "Оба краја припадају опсегу. Вредности ван оба опсега се изостављају.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

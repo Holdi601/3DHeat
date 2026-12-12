@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} segasid põhjust ja tagajärge (võitluseks aeglustatakse või joostakse)",
   "analysis.ins.over": "üle {v}",
   "analysis.ins.sideNo": "pool {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} hõlmasid enamikku selliseid sündmusi: kogu võitlust, mitte kohta selles"
+  "analysis.ins.dropped.mostOfIt": "{n} hõlmasid enamikku selliseid sündmusi: kogu võitlust, mitte kohta selles",
+  "analysis.cinema.cut": "Vaata läbi seinte ja katuste",
+  "analysis.cinema.cutTitle": "Kui kaamera filmib, lõigatakse kaart mängijate rindade kohalt ära, et seinad, katused ja ülemised korrused ei varjaks neid kunagi."
 }

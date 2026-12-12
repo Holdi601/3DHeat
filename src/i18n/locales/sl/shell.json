@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Kolesce",
   "shell.cap.pinch": "Ščip",
   "shell.cap.doubleClick": "Dvoklik",
-  "shell.cap.touch": "Dotik"
+  "shell.cap.touch": "Dotik",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

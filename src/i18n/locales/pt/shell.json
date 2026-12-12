@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Roda",
   "shell.cap.pinch": "Beliscar",
   "shell.cap.doubleClick": "Duplo clique",
-  "shell.cap.touch": "Toque"
+  "shell.cap.touch": "Toque",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

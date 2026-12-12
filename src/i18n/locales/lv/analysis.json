@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} jauca cēloni un sekas (lai cīnītos, cilvēki palēnina gaitu vai skrien)",
   "analysis.ins.over": "virs {v}",
   "analysis.ins.sideNo": "puse {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} aptvēra lielāko daļu šādu notikumu: visu cīņu, nevis vietu tajā"
+  "analysis.ins.dropped.mostOfIt": "{n} aptvēra lielāko daļu šādu notikumu: visu cīņu, nevis vietu tajā",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

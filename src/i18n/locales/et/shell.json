@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Ratas",
   "shell.cap.pinch": "Näpista",
   "shell.cap.doubleClick": "Topeltklõps",
-  "shell.cap.touch": "Puuduta"
+  "shell.cap.touch": "Puuduta",
+  "shell.key.nextRound": "Esita järgmine raund",
+  "shell.key.prevRound": "Esita eelmine raund"
 }

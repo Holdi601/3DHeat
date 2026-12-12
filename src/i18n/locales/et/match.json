@@ -171,5 +171,15 @@
   "match.series.loadRound": "Laadi kogu voor: {count} seanssi, {size}",
   "match.series.loading": "Toon seanssi {n}/{of}…",
   "match.series.missing": "Seansid, mida selles masinas pole: {count}",
-  "match.series.loadFailed": "Vooru ei õnnestunud laadida: {error}"
+  "match.series.loadFailed": "Vooru ei õnnestunud laadida: {error}",
+  "match.rounds.title": "Raund",
+  "match.rounds.of": "Raund {round} / {count}",
+  "match.rounds.none": "Ühtegi raundi pole valitud",
+  "match.rounds.prev": "Eelmine",
+  "match.rounds.next": "Järgmine raund",
+  "match.rounds.prevTitle": "Esita eelmine raund ({key})",
+  "match.rounds.nextTitle": "Esita järgmine raund ({key})",
+  "match.rounds.cellTitle": "Esita raund {round}",
+  "match.rounds.keys": "Klahvid: {prev} eelmise raundi jaoks, {next} järgmise raundi jaoks",
+  "match.rounds.noMore": "Selles matšis pole rohkem raunde"
 }

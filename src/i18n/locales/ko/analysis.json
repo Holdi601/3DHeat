@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n}개는 원인과 결과가 뒤섞여 있었습니다(싸우려고 속도를 줄이거나 달리기 때문)",
   "analysis.ins.over": "{v} 초과",
   "analysis.ins.sideNo": "진영 {n}",
-  "analysis.ins.dropped.mostOfIt": "{n}개는 해당 이벤트 대부분을 포함했습니다. 전투 속 한 장소가 아니라 전투 전체입니다"
+  "analysis.ins.dropped.mostOfIt": "{n}개는 해당 이벤트 대부분을 포함했습니다. 전투 속 한 장소가 아니라 전투 전체입니다",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

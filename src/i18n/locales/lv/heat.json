@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nosaukumi)",
   "heat.splitPanel.tileCounting": "Flīzes tiek pārskaitītas pēc {column}…",
   "heat.splitPanel.tileOther": "Vērtības, kuru šeit nav, nav nevienā pusē.",
-  "heat.splitPanel.tileRangeHint": "Abi gali pieder diapazonam. Vērtības ārpus abiem diapazoniem tiek izlaistas."
+  "heat.splitPanel.tileRangeHint": "Abi gali pieder diapazonam. Vērtības ārpus abiem diapazoniem tiek izlaistas.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

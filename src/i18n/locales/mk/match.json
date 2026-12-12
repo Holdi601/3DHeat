@@ -171,5 +171,15 @@
   "match.series.loadRound": "Вчитај го целиот круг: сесии {count}, {size}",
   "match.series.loading": "Се презема сесија {n} од {of}…",
   "match.series.missing": "Сесии што ги нема на оваа машина: {count}",
-  "match.series.loadFailed": "Кругот не можеше да се вчита: {error}"
+  "match.series.loadFailed": "Кругот не можеше да се вчита: {error}",
+  "match.rounds.title": "Round",
+  "match.rounds.of": "Round {round} of {count}",
+  "match.rounds.none": "No round picked",
+  "match.rounds.prev": "Previous",
+  "match.rounds.next": "Next round",
+  "match.rounds.prevTitle": "Play the round before this one ({key})",
+  "match.rounds.nextTitle": "Play the next round ({key})",
+  "match.rounds.cellTitle": "Play round {round}",
+  "match.rounds.keys": "Keys: {prev} for the round before, {next} for the next round",
+  "match.rounds.noMore": "No more rounds in this match"
 }

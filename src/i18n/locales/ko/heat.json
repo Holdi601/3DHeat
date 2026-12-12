@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (이름)",
   "heat.splitPanel.tileCounting": "{column}(으)로 타일을 다시 세는 중…",
   "heat.splitPanel.tileOther": "여기에 없는 값은 어느 쪽에도 들어가지 않습니다.",
-  "heat.splitPanel.tileRangeHint": "양 끝도 범위에 포함됩니다. 두 범위 어디에도 없는 값은 빠집니다."
+  "heat.splitPanel.tileRangeHint": "양 끝도 범위에 포함됩니다. 두 범위 어디에도 없는 값은 빠집니다.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} tanesi neden ile sonucu karıştırıyordu (insanlar savaşmak için yavaşlar ya da koşar)",
   "analysis.ins.over": "{v} üstünde",
   "analysis.ins.sideNo": "{n}. taraf",
-  "analysis.ins.dropped.mostOfIt": "{n} tanesi bu tür olayların çoğunu kapsıyordu: içindeki bir yeri değil, tüm çatışmayı"
+  "analysis.ins.dropped.mostOfIt": "{n} tanesi bu tür olayların çoğunu kapsıyordu: içindeki bir yeri değil, tüm çatışmayı",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

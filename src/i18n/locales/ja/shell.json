@@ -260,5 +260,7 @@
   "shell.cap.wheel": "ホイール",
   "shell.cap.pinch": "ピンチ",
   "shell.cap.doubleClick": "ダブルクリック",
-  "shell.cap.touch": "タッチ"
+  "shell.cap.touch": "タッチ",
+  "shell.key.nextRound": "次のラウンドを再生",
+  "shell.key.prevRound": "前のラウンドを再生"
 }

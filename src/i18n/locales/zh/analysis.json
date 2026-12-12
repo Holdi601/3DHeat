@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} 项混淆了因果（人们为了交战而减速或奔跑）",
   "analysis.ins.over": "高于 {v}",
   "analysis.ins.sideNo": "第 {n} 方",
-  "analysis.ins.dropped.mostOfIt": "{n} 项包含了此类事件的大部分：是整场战斗，而非其中某处"
+  "analysis.ins.dropped.mostOfIt": "{n} 项包含了此类事件的大部分：是整场战斗，而非其中某处",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

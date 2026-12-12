@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nazivi)",
   "heat.splitPanel.tileCounting": "Pločice se ponovno broje po {column}…",
   "heat.splitPanel.tileOther": "Vrijednosti kojih ovdje nema nisu ni na jednoj strani.",
-  "heat.splitPanel.tileRangeHint": "Oba kraja pripadaju rasponu. Vrijednosti izvan oba raspona izostavljaju se."
+  "heat.splitPanel.tileRangeHint": "Oba kraja pripadaju rasponu. Vrijednosti izvan oba raspona izostavljaju se.",
+  "heat.filterPanel.col.side": "Strana",
+  "heat.filterPanel.col.team": "Tim",
+  "heat.filterPanel.onlyTeam": "Samo {team}",
+  "heat.filterPanel.onlyTeamTitle": "Prikaži samo {team}: odznači ostale"
 }

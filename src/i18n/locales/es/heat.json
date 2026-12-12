@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nombres)",
   "heat.splitPanel.tileCounting": "Volviendo a contar las teselas por {column}…",
   "heat.splitPanel.tileOther": "Los valores que no aparecen aquí no están en ningún lado.",
-  "heat.splitPanel.tileRangeHint": "Ambos extremos forman parte del rango. Los valores fuera de ambos rangos se omiten."
+  "heat.splitPanel.tileRangeHint": "Ambos extremos forman parte del rango. Los valores fuera de ambos rangos se omiten.",
+  "heat.filterPanel.col.side": "Lado",
+  "heat.filterPanel.col.team": "Equipo",
+  "heat.filterPanel.onlyTeam": "Solo {team}",
+  "heat.filterPanel.onlyTeamTitle": "Mostrar solo {team}: desmarca los demás"
 }

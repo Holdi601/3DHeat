@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Molette",
   "shell.cap.pinch": "Pincer",
   "shell.cap.doubleClick": "Double-clic",
-  "shell.cap.touch": "Toucher"
+  "shell.cap.touch": "Toucher",
+  "shell.key.nextRound": "Lire le round suivant",
+  "shell.key.prevRound": "Lire le round précédent"
 }

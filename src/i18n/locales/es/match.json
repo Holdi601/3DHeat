@@ -171,5 +171,15 @@
   "match.series.loadRound": "Cargar la ronda entera: {count} sesiones, {size}",
   "match.series.loading": "Obteniendo la sesión {n} de {of}…",
   "match.series.missing": "Sesiones que no están en este equipo: {count}",
-  "match.series.loadFailed": "No se pudo cargar la ronda: {error}"
+  "match.series.loadFailed": "No se pudo cargar la ronda: {error}",
+  "match.rounds.title": "Ronda",
+  "match.rounds.of": "Ronda {round} de {count}",
+  "match.rounds.none": "Ninguna ronda seleccionada",
+  "match.rounds.prev": "Anterior",
+  "match.rounds.next": "Siguiente ronda",
+  "match.rounds.prevTitle": "Reproducir la ronda anterior a esta ({key})",
+  "match.rounds.nextTitle": "Reproducir la siguiente ronda ({key})",
+  "match.rounds.cellTitle": "Reproducir ronda {round}",
+  "match.rounds.keys": "Teclas: {prev} para la ronda anterior, {next} para la siguiente ronda",
+  "match.rounds.noMore": "No hay más rondas en esta partida"
 }

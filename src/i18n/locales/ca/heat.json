@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (noms)",
   "heat.splitPanel.tileCounting": "Es tornen a comptar les tessel·les per {column}…",
   "heat.splitPanel.tileOther": "Els valors que no hi són no són a cap costat.",
-  "heat.splitPanel.tileRangeHint": "Els dos extrems formen part de l’interval. Els valors fora dels dos intervals queden fora."
+  "heat.splitPanel.tileRangeHint": "Els dos extrems formen part de l’interval. Els valors fora dels dos intervals queden fora.",
+  "heat.filterPanel.col.side": "Banda",
+  "heat.filterPanel.col.team": "Equip",
+  "heat.filterPanel.onlyTeam": "Només {team}",
+  "heat.filterPanel.onlyTeamTitle": "Mostra només {team}: desmarca els altres"
 }

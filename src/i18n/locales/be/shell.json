@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Кола",
   "shell.cap.pinch": "Шчыпок",
   "shell.cap.doubleClick": "Двайны клік",
-  "shell.cap.touch": "Дотык"
+  "shell.cap.touch": "Дотык",
+  "shell.key.nextRound": "Прайграць наступны раўнд",
+  "shell.key.prevRound": "Прайграць папярэдні раўнд"
 }

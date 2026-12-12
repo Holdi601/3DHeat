@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} blandade ihop orsak och verkan (man saktar ner, eller springer, för att slåss)",
   "analysis.ins.over": "över {v}",
   "analysis.ins.sideNo": "sida {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} rymde de flesta sådana händelser: hela striden, inte en plats i den"
+  "analysis.ins.dropped.mostOfIt": "{n} rymde de flesta sådana händelser: hela striden, inte en plats i den",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

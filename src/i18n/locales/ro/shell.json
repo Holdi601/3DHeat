@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Rotiță",
   "shell.cap.pinch": "Ciupire",
   "shell.cap.doubleClick": "Dublu clic",
-  "shell.cap.touch": "Atingere"
+  "shell.cap.touch": "Atingere",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

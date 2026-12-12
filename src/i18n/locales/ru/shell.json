@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Колесо",
   "shell.cap.pinch": "Щипок",
   "shell.cap.doubleClick": "Двойной щелчок",
-  "shell.cap.touch": "Касание"
+  "shell.cap.touch": "Касание",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

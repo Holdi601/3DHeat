@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Ratukas",
   "shell.cap.pinch": "Suspausti",
   "shell.cap.doubleClick": "Dukart spustelėti",
-  "shell.cap.touch": "Paliesti"
+  "shell.cap.touch": "Paliesti",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

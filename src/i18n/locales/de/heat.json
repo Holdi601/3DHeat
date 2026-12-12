@@ -875,5 +875,9 @@
   "heat.splitPanel.textColumn": "{column} (Namen)",
   "heat.splitPanel.tileCounting": "Kacheln werden neu nach {column} gezählt…",
   "heat.splitPanel.tileOther": "Werte, die hier nicht stehen, sind auf keiner Seite.",
-  "heat.splitPanel.tileRangeHint": "Beide Enden gehören zum Bereich. Werte in keinem Bereich bleiben weg."
+  "heat.splitPanel.tileRangeHint": "Beide Enden gehören zum Bereich. Werte in keinem Bereich bleiben weg.",
+  "heat.filterPanel.col.side": "Seite",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Nur {team}",
+  "heat.filterPanel.onlyTeamTitle": "Nur {team} anzeigen: andere abwählen"
 }

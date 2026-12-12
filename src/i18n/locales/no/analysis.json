@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} blandet årsak og virkning (folk senker farten, eller løper, for å kjempe)",
   "analysis.ins.over": "over {v}",
   "analysis.ins.sideNo": "side {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} rommet de fleste slike hendelser: hele kampen, ikke et sted i den"
+  "analysis.ins.dropped.mostOfIt": "{n} rommet de fleste slike hendelser: hele kampen, ikke et sted i den",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

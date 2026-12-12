@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (pavadinimai)",
   "heat.splitPanel.tileCounting": "Plytelės skaičiuojamos iš naujo pagal {column}…",
   "heat.splitPanel.tileOther": "Čia neišvardytos reikšmės nepriklauso nė vienai pusei.",
-  "heat.splitPanel.tileRangeHint": "Abu galai priklauso intervalui. Reikšmės, nepatenkančios į nė vieną intervalą, praleidžiamos."
+  "heat.splitPanel.tileRangeHint": "Abu galai priklauso intervalui. Reikšmės, nepatenkančios į nė vieną intervalą, praleidžiamos.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

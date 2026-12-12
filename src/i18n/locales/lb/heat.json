@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (Nimm)",
   "heat.splitPanel.tileCounting": "D’Kachele ginn nei no {column} gezielt…",
   "heat.splitPanel.tileOther": "Wäerter, déi hei net stinn, sinn op kenger Säit.",
-  "heat.splitPanel.tileRangeHint": "Béid Enne gehéieren zum Beräich. Wäerter a kengem Beräich falen ewech."
+  "heat.splitPanel.tileRangeHint": "Béid Enne gehéieren zum Beräich. Wäerter a kengem Beräich falen ewech.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} painiojo priežastį ir pasekmę (kovai žmonės sulėtėja arba bėga)",
   "analysis.ins.over": "virš {v}",
   "analysis.ins.sideNo": "pusė {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} apėmė daugumą tokių įvykių: visą kovą, o ne vietą joje"
+  "analysis.ins.dropped.mostOfIt": "{n} apėmė daugumą tokių įvykių: visą kovą, o ne vietą joje",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

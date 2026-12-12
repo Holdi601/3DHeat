@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nazwy)",
   "heat.splitPanel.tileCounting": "Ponowne liczenie kafelków według {column}…",
   "heat.splitPanel.tileOther": "Wartości, których tu nie ma, nie należą do żadnej strony.",
-  "heat.splitPanel.tileRangeHint": "Oba końce należą do zakresu. Wartości spoza obu zakresów są pomijane."
+  "heat.splitPanel.tileRangeHint": "Oba końce należą do zakresu. Wartości spoza obu zakresów są pomijane.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Rota",
   "shell.cap.pinch": "Ċappas",
   "shell.cap.doubleClick": "Klikk doppju",
-  "shell.cap.touch": "Messaħ"
+  "shell.cap.touch": "Messaħ",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

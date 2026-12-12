@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} ги мешаа причината и последицата (за да се борат, луѓето забавуваат или трчаат)",
   "analysis.ins.over": "над {v}",
   "analysis.ins.sideNo": "страна {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} ги опфаќаа повеќето такви настани: целата борба, а не место во неа"
+  "analysis.ins.dropped.mostOfIt": "{n} ги опфаќаа повеќето такви настани: целата борба, а не место во неа",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

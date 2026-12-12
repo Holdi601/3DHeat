@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} путали причину и следствие (для боя люди замедляются или бегут)",
   "analysis.ins.over": "выше {v}",
   "analysis.ins.sideNo": "сторона {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} охватывали большую часть таких событий: весь бой, а не место в нём"
+  "analysis.ins.dropped.mostOfIt": "{n} охватывали большую часть таких событий: весь бой, а не место в нём",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

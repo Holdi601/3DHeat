@@ -171,5 +171,15 @@
   "match.series.loadRound": "Az egész forduló betöltése: {count} munkamenet, {size}",
   "match.series.loading": "{n}. munkamenet lekérése ({of})…",
   "match.series.missing": "Ezen a gépen nem található munkamenetek: {count}",
-  "match.series.loadFailed": "A fordulót nem sikerült betölteni: {error}"
+  "match.series.loadFailed": "A fordulót nem sikerült betölteni: {error}",
+  "match.rounds.title": "Kör",
+  "match.rounds.of": "Kör {round}/{count}",
+  "match.rounds.none": "Nincs kör kiválasztva",
+  "match.rounds.prev": "Előző",
+  "match.rounds.next": "Következő kör",
+  "match.rounds.prevTitle": "Előző kör lejátszása ({key})",
+  "match.rounds.nextTitle": "Következő kör lejátszása ({key})",
+  "match.rounds.cellTitle": "{round}. kör lejátszása",
+  "match.rounds.keys": "Billentyűk: {prev} az előző körhöz, {next} a következő körhöz",
+  "match.rounds.noMore": "Nincs több kör ebben a meccsben"
 }

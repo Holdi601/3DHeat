@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Rad",
   "shell.cap.pinch": "Zwicken",
   "shell.cap.doubleClick": "Doppelklick",
-  "shell.cap.touch": "Tippen"
+  "shell.cap.touch": "Tippen",
+  "shell.key.nextRound": "Nächste Runde abspielen",
+  "shell.key.prevRound": "Vorherige Runde abspielen"
 }

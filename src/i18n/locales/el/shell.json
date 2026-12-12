@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Ροδέλα",
   "shell.cap.pinch": "Τσίμπημα",
   "shell.cap.doubleClick": "Διπλό κλικ",
-  "shell.cap.touch": "Άγγιγμα"
+  "shell.cap.touch": "Άγγιγμα",
+  "shell.key.nextRound": "Αναπαραγωγή του επόμενου γύρου",
+  "shell.key.prevRound": "Αναπαραγωγή του προηγούμενου γύρου"
 }

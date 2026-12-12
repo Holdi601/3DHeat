@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} összemosta az okot és az okozatot (a harchoz lassítanak vagy futnak)",
   "analysis.ins.over": "{v} felett",
   "analysis.ins.sideNo": "{n}. oldal",
-  "analysis.ins.dropped.mostOfIt": "{n} az ilyen események többségét tartalmazta: az egész harcot, nem egy helyet benne"
+  "analysis.ins.dropped.mostOfIt": "{n} az ilyen események többségét tartalmazta: az egész harcot, nem egy helyet benne",
+  "analysis.cinema.cut": "Látás a falakon és tetőkön keresztül",
+  "analysis.cinema.cutTitle": "Amíg a kommentátor forgat, a játékosok mellkasa feletti térképrész le van vágva, így a falak, tetők és felső emeletek sosem takarják el őket."
 }

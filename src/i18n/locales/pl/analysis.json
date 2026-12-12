@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} myliło przyczynę ze skutkiem (do walki się zwalnia albo biegnie)",
   "analysis.ins.over": "powyżej {v}",
   "analysis.ins.sideNo": "strona {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} obejmowało większość takich zdarzeń: całą walkę, a nie miejsce w niej"
+  "analysis.ins.dropped.mostOfIt": "{n} obejmowało większość takich zdarzeń: całą walkę, a nie miejsce w niej",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

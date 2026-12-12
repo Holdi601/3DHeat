@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} a mheasc cúis agus éifeacht (moillíonn daoine, nó ritheann siad, chun troid)",
   "analysis.ins.over": "os cionn {v}",
   "analysis.ins.sideNo": "taobh {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} ina raibh formhór na dteagmhas sin: an troid ar fad, ní áit inti"
+  "analysis.ins.dropped.mostOfIt": "{n} ina raibh formhór na dteagmhas sin: an troid ar fad, ní áit inti",
+  "analysis.cinema.cut": "Feiceáil trí bhallaí agus díonta",
+  "analysis.cinema.cutTitle": "Fad is atá an craoltóir ag scannánú, gearrtar an léarscáil os cionn chliabh na n-imreoirí amach, ionas nach gcuirfidh ballaí, díonta agus urláir uachtaracha i bhfolach iad."
 }

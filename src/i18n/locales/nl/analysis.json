@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} haalden oorzaak en gevolg door elkaar (mensen remmen af, of rennen, om te vechten)",
   "analysis.ins.over": "boven {v}",
   "analysis.ins.sideNo": "kant {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} bevatten de meeste van zulke gebeurtenissen: het hele gevecht, geen plek erin"
+  "analysis.ins.dropped.mostOfIt": "{n} bevatten de meeste van zulke gebeurtenissen: het hele gevecht, geen plek erin",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

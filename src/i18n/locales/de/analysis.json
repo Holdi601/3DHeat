@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} vermischten Ursache und Wirkung (man wird langsamer oder rennt, um zu kämpfen)",
   "analysis.ins.over": "über {v}",
   "analysis.ins.sideNo": "Seite {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} umfassten die meisten Ereignisse dieser Art: den ganzen Kampf, keinen Ort darin"
+  "analysis.ins.dropped.mostOfIt": "{n} umfassten die meisten Ereignisse dieser Art: den ganzen Kampf, keinen Ort darin",
+  "analysis.cinema.cut": "Durch Wände und Dächer sehen",
+  "analysis.cinema.cutTitle": "Während die Kamera filmt, wird die Karte über der Brust der Spieler abgeschnitten, sodass Wände, Dächer und obere Stockwerke sie nie verdecken."
 }

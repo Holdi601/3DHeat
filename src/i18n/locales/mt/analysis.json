@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} ħalltu l-kawża u l-effett (in-nies inaqqsu l-pass, jew jiġru, biex jiġġieldu)",
   "analysis.ins.over": "'il fuq minn {v}",
   "analysis.ins.sideNo": "naħa {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} kienu jinkludu l-biċċa l-kbira ta' dawn l-avvenimenti: il-ġlieda kollha, mhux post fiha"
+  "analysis.ins.dropped.mostOfIt": "{n} kienu jinkludu l-biċċa l-kbira ta' dawn l-avvenimenti: il-ġlieda kollha, mhux post fiha",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nimet)",
   "heat.splitPanel.tileCounting": "Ruudut lasketaan uudelleen sarakkeen {column} mukaan…",
   "heat.splitPanel.tileOther": "Arvot, joita ei ole tässä, eivät ole kummallakaan puolella.",
-  "heat.splitPanel.tileRangeHint": "Molemmat päät kuuluvat väliin. Arvot, jotka eivät ole kummallakaan välillä, jätetään pois."
+  "heat.splitPanel.tileRangeHint": "Molemmat päät kuuluvat väliin. Arvot, jotka eivät ole kummallakaan välillä, jätetään pois.",
+  "heat.filterPanel.col.side": "Puoli",
+  "heat.filterPanel.col.team": "Joukkue",
+  "heat.filterPanel.onlyTeam": "Vain {team}",
+  "heat.filterPanel.onlyTeamTitle": "Näytä vain {team}: poista valinta muista"
 }

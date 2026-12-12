@@ -171,5 +171,15 @@
   "match.series.loadRound": "Φόρτωση ολόκληρου του γύρου: συνεδρίες {count}, {size}",
   "match.series.loading": "Λήψη συνεδρίας {n} από {of}…",
   "match.series.missing": "Συνεδρίες που δεν υπάρχουν σε αυτό το μηχάνημα: {count}",
-  "match.series.loadFailed": "Ο γύρος δεν φορτώθηκε: {error}"
+  "match.series.loadFailed": "Ο γύρος δεν φορτώθηκε: {error}",
+  "match.rounds.title": "Γύρος",
+  "match.rounds.of": "Γύρος {round} από {count}",
+  "match.rounds.none": "Δεν έχει επιλεγεί γύρος",
+  "match.rounds.prev": "Προηγούμενο",
+  "match.rounds.next": "Επόμενος γύρος",
+  "match.rounds.prevTitle": "Αναπαραγωγή του γύρου πριν από αυτόν ({key})",
+  "match.rounds.nextTitle": "Αναπαραγωγή του επόμενου γύρου ({key})",
+  "match.rounds.cellTitle": "Αναπαραγωγή γύρου {round}",
+  "match.rounds.keys": "Πλήκτρα: {prev} για τον προηγούμενο γύρο, {next} για τον επόμενο γύρο",
+  "match.rounds.noMore": "Δεν υπάρχουν άλλοι γύροι σε αυτόν τον αγώνα"
 }

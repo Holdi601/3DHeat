@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} sekoitti syyn ja seurauksen (taisteluun hidastetaan tai juostaan)",
   "analysis.ins.over": "yli {v}",
   "analysis.ins.sideNo": "puoli {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} sisälsi suurimman osan tällaisista tapahtumista: koko taistelun, ei paikkaa sen sisällä"
+  "analysis.ins.dropped.mostOfIt": "{n} sisälsi suurimman osan tällaisista tapahtumista: koko taistelun, ei paikkaa sen sisällä",
+  "analysis.cinema.cut": "Näe seinien ja kattojen läpi",
+  "analysis.cinema.cutTitle": "Kun selostaja kuvaa, pelaajien rintaa ylempi kartta leikataan pois, joten seinät, katot ja ylemmät kerrokset eivät piilota heitä."
 }

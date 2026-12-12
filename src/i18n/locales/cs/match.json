@@ -171,5 +171,15 @@
   "match.series.loadRound": "Načíst celé kolo: relace {count}, {size}",
   "match.series.loading": "Stahuje se relace {n} z {of}…",
   "match.series.missing": "Relace, které na tomto počítači nejsou: {count}",
-  "match.series.loadFailed": "Kolo se nepodařilo načíst: {error}"
+  "match.series.loadFailed": "Kolo se nepodařilo načíst: {error}",
+  "match.rounds.title": "Kolo",
+  "match.rounds.of": "Kolo {round} z {count}",
+  "match.rounds.none": "Není vybráno žádné kolo",
+  "match.rounds.prev": "Předchozí",
+  "match.rounds.next": "Další kolo",
+  "match.rounds.prevTitle": "Přehrát kolo před tímto ({key})",
+  "match.rounds.nextTitle": "Přehrát další kolo ({key})",
+  "match.rounds.cellTitle": "Přehrát kolo {round}",
+  "match.rounds.keys": "Klávesy: {prev} pro předchozí kolo, {next} pro další kolo",
+  "match.rounds.noMore": "V tomto zápase nejsou žádná další kola"
 }

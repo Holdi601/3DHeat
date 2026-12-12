@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (názvy)",
   "heat.splitPanel.tileCounting": "Dlaždice sa znova počítajú podľa {column}…",
   "heat.splitPanel.tileOther": "Hodnoty, ktoré tu nie sú, nepatria k žiadnej strane.",
-  "heat.splitPanel.tileRangeHint": "Oba konce patria do rozsahu. Hodnoty mimo oboch rozsahov sa vynechajú."
+  "heat.splitPanel.tileRangeHint": "Oba konce patria do rozsahu. Hodnoty mimo oboch rozsahov sa vynechajú.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

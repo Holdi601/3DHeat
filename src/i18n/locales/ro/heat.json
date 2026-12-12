@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nume)",
   "heat.splitPanel.tileCounting": "Plăcile se numără din nou după {column}…",
   "heat.splitPanel.tileOther": "Valorile care nu apar aici nu sunt pe nicio parte.",
-  "heat.splitPanel.tileRangeHint": "Ambele capete fac parte din interval. Valorile din afara ambelor intervale sunt lăsate deoparte."
+  "heat.splitPanel.tileRangeHint": "Ambele capete fac parte din interval. Valorile din afara ambelor intervale sunt lăsate deoparte.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

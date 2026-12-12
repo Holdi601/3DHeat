@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (navne)",
   "heat.splitPanel.tileCounting": "Fliserne tælles igen efter {column}…",
   "heat.splitPanel.tileOther": "Værdier, der ikke står her, er ikke på nogen side.",
-  "heat.splitPanel.tileRangeHint": "Begge ender hører til intervallet. Værdier uden for begge intervaller udelades."
+  "heat.splitPanel.tileRangeHint": "Begge ender hører til intervallet. Værdier uden for begge intervaller udelades.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Hold",
+  "heat.filterPanel.onlyTeam": "Kun {team}",
+  "heat.filterPanel.onlyTeamTitle": "Vis kun {team}: fjern markeringen af de andre"
 }

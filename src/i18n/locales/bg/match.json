@@ -171,5 +171,15 @@
   "match.series.loadRound": "Зареди целия рунд: сесии {count}, {size}",
   "match.series.loading": "Изтегля се сесия {n} от {of}…",
   "match.series.missing": "Сесии, които ги няма на тази машина: {count}",
-  "match.series.loadFailed": "Рундът не можа да се зареди: {error}"
+  "match.series.loadFailed": "Рундът не можа да се зареди: {error}",
+  "match.rounds.title": "Рунд",
+  "match.rounds.of": "Рунд {round} от {count}",
+  "match.rounds.none": "Няма избран рунд",
+  "match.rounds.prev": "Предишен",
+  "match.rounds.next": "Следващ рунд",
+  "match.rounds.prevTitle": "Изиграй предишния рунд ({key})",
+  "match.rounds.nextTitle": "Изиграй следващия рунд ({key})",
+  "match.rounds.cellTitle": "Изиграй рунд {round}",
+  "match.rounds.keys": "Клавиши: {prev} за предишния рунд, {next} за следващия рунд",
+  "match.rounds.noMore": "Няма повече рундове в този мач"
 }

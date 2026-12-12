@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Точак",
   "shell.cap.pinch": "Штипање",
   "shell.cap.doubleClick": "Двоклик",
-  "shell.cap.touch": "Додир"
+  "shell.cap.touch": "Додир",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

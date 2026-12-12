@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} confondaient cause et effet (on ralentit, ou on court, pour combattre)",
   "analysis.ins.over": "plus de {v}",
   "analysis.ins.sideNo": "camp {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} regroupaient l'essentiel de ces événements : tout le combat, pas un lieu en son sein"
+  "analysis.ins.dropped.mostOfIt": "{n} regroupaient l'essentiel de ces événements : tout le combat, pas un lieu en son sein",
+  "analysis.cinema.cut": "Voir à travers les murs et les toits",
+  "analysis.cinema.cutTitle": "Pendant que le commentateur filme, la carte au-dessus de la poitrine des joueurs est coupée, pour que les murs, les toits et les étages supérieurs ne les cachent jamais."
 }

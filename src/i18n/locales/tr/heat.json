@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (adlar)",
   "heat.splitPanel.tileCounting": "Karolar {column} ile yeniden sayılıyor…",
   "heat.splitPanel.tileOther": "Burada olmayan değerler hiçbir tarafta değildir.",
-  "heat.splitPanel.tileRangeHint": "İki uç da aralığa dahildir. İki aralığın dışındaki değerler dışarıda kalır."
+  "heat.splitPanel.tileRangeHint": "İki uç da aralığa dahildir. İki aralığın dışındaki değerler dışarıda kalır.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

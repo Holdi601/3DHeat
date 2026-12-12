@@ -249,5 +249,7 @@
   "analysis.ins.dropped.confounded": "{n} 件は原因と結果が混ざっていました（戦うために減速したり走ったりするため）",
   "analysis.ins.over": "{v} 超",
   "analysis.ins.sideNo": "陣営 {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} 件はその種のイベントの大半を含んでいました。戦闘の中の場所ではなく、戦闘全体です"
+  "analysis.ins.dropped.mostOfIt": "{n} 件はその種のイベントの大半を含んでいました。戦闘の中の場所ではなく、戦闘全体です",
+  "analysis.cinema.cut": "壁や屋根越しに見る",
+  "analysis.cinema.cutTitle": "キャスターが撮影している間、プレイヤーの胸より上のマップは切り取られ、壁、屋根、上の階がプレイヤーを隠すことはありません。"
 }

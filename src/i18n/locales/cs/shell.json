@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Kolečko",
   "shell.cap.pinch": "Štípnutí",
   "shell.cap.doubleClick": "Dvojklik",
-  "shell.cap.touch": "Dotyk"
+  "shell.cap.touch": "Dotyk",
+  "shell.key.nextRound": "Přehrát další kolo",
+  "shell.key.prevRound": "Přehrát předchozí kolo"
 }

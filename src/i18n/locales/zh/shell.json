@@ -260,5 +260,7 @@
   "shell.cap.wheel": "滚轮",
   "shell.cap.pinch": "捏合",
   "shell.cap.doubleClick": "双击",
-  "shell.cap.touch": "触摸"
+  "shell.cap.touch": "触摸",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

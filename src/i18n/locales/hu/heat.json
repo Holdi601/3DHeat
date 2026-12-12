@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (nevek)",
   "heat.splitPanel.tileCounting": "A csempék újraszámolása {column} szerint…",
   "heat.splitPanel.tileOther": "Az itt nem szereplő értékek egyik oldalon sincsenek.",
-  "heat.splitPanel.tileRangeHint": "Mindkét vég a tartományhoz tartozik. A két tartományon kívüli értékek kimaradnak."
+  "heat.splitPanel.tileRangeHint": "Mindkét vég a tartományhoz tartozik. A két tartományon kívüli értékek kimaradnak.",
+  "heat.filterPanel.col.side": "Oldal",
+  "heat.filterPanel.col.team": "Csapat",
+  "heat.filterPanel.onlyTeam": "Csak {team}",
+  "heat.filterPanel.onlyTeamTitle": "Csak {team} megjelenítése: töröld a többi jelölést"
 }

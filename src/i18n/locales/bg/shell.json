@@ -260,5 +260,7 @@
   "shell.cap.wheel": "Колело",
   "shell.cap.pinch": "Щипване",
   "shell.cap.doubleClick": "Двойно щракване",
-  "shell.cap.touch": "Допир"
+  "shell.cap.touch": "Допир",
+  "shell.key.nextRound": "Изиграй следващия рунд",
+  "shell.key.prevRound": "Изиграй предишния рунд"
 }

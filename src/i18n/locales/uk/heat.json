@@ -866,5 +866,9 @@
   "heat.splitPanel.textColumn": "{column} (назви)",
   "heat.splitPanel.tileCounting": "Плитки перераховуються за {column}…",
   "heat.splitPanel.tileOther": "Значення, яких тут немає, не належать до жодної сторони.",
-  "heat.splitPanel.tileRangeHint": "Обидва кінці входять у діапазон. Значення поза обома діапазонами не враховуються."
+  "heat.splitPanel.tileRangeHint": "Обидва кінці входять у діапазон. Значення поза обома діапазонами не враховуються.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }
