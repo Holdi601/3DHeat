@@ -735,6 +735,13 @@ const PROP_CUES: Record<string, CueEntry> = {
   whirlwind: air('whirlwind', [INLINES2, { cue: 'tailplane high on the fin', check: (s) => (s.tail.planeUp ?? 0) >= 1.2 }]),
   'do-335': air('do-335', [{ cue: 'push-pull: propellers at nose and tail', check: (s) => (s.props ?? []).some((p) => p.x < -s.length / 2 + 0.5) }, { cue: 'cruciform tail', check: (s) => (s.finPlan ?? []).some((p) => p[1] < -1) }]),
   // Twin-engined bombers.
+  // Own figures for units that drew a near relative before (2026-12).
+  walrus: air('walrus', [BIPLANE, { cue: 'deep flying-boat hull', check: deepBody(0.15) }, { cue: 'a float under each lower wing', check: (s) => bodiesOf(s).some((b) => Math.abs(b.side ?? 0) >= s.span * 0.3 && lowest(b) < 0) }, { cue: 'pusher propeller behind a nacelle between the wings', check: (s) => !!s.props?.some((p) => Math.abs(p.side) < 0.1 && p.up > 1 && p.x < 0) }]),
+  'wm-21': air('wm-21', [BIPLANE, radialN(3), FIXED, { cue: 'two open cockpits, no hood', check: (s) => !s.glass?.length }]),
+  fulmar: air('fulmar', [{ cue: 'long two-seat greenhouse canopy', check: tandemHood }, LOW, inlineN(3)]),
+  'p-66': air('p-66', fighter(radialN(3), FRAMED)),
+  'do-17z': air('do-17z', [RADIALS2, GLASS_NOSE, TWIN_FINS]),
+  'do-17e': air('do-17e', [INLINES2, GLASS_NOSE, TWIN_FINS]),
   'do-217': air('do-217', [RADIALS2, GLASS_NOSE, TWIN_FINS, { cue: 'shoulder wing on a slim pencil body', check: (s) => (s.wing.mount ?? 0) > 0.3 }]),
   'pe-2': air('pe-2', [INLINES2, GLASS_NOSE, TWIN_FINS, LOW]),
   'sb-2': air('sb-2', [INLINES2, GLASS_NOSE, FIN]),
@@ -2529,6 +2536,14 @@ export const CUES: Record<string, CueEntry> = {
     { cue: 'six-wheeled armoured car', check: lorry(3) },
     { cue: 'large turret with a 105 mm and a muzzle brake', check: (s) => cal(0.105)(s) && muzzle(s) },
   ]),
+  fv4202: ground('fv4202', [
+    { cue: 'five road wheels a side, one fewer than the Centurion', check: (s) => wheels(s) === 5 },
+    { cue: 'rounded cast turret with the 20-pounder and its evacuator', check: (s) => castTurret(s) && cal(0.08, 0.09)(s) && evacuator(s) },
+  ]),
+  'olifant-optimering': ground('olifant-optimering', [
+    { cue: 'Centurion-family hull: six road wheels behind skirt plates', check: (s) => wheels(s) === 6 && skirted(s) },
+    { cue: 'arrow-head wedge armour on the turret front', check: wedgeTurret },
+  ]),
   'olifant-mk2': ground('olifant-mk2', [
     { cue: 'Centurion hull: six road wheels behind skirt plates', check: (s) => run(6)(s) && skirted(s) },
     { cue: 'cast Centurion turret with add-on armour', check: (s) => castTurret(s) && adds('box', 2, 'turret')(s) },
@@ -2756,6 +2771,10 @@ export const CUES: Record<string, CueEntry> = {
     { cue: '47 mm offset in the front plate', check: cal(0.047, 0.05) },
   ]),
   // Hungarian and Swedish.
+  'v-4-40': ground('v-4-40', [
+    { cue: 'four big road wheels, two return rollers', check: run(4, 2) },
+    { cue: 'small turret with the 40 mm and a muzzle brake', check: (s) => cal(0.04)(s) && muzzle(s) },
+  ]),
   'toldi-iia': ground('toldi-iia', [
     { cue: 'four road wheels, two return rollers', check: run(4, 2) },
     { cue: 'turret with the 40 mm and a muzzle brake', check: (s) => cal(0.04)(s) && muzzle(s) },

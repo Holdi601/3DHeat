@@ -800,6 +800,17 @@ G['g6-rhino'] = { cls: 'sp-artillery', chassis: 'wheeled', length: 9.2, width: 3
 G['dardo'] = { cls: 'ifv', ...WARRIOR, length: 6.7, width: 3.0, guns: [{ mount: 'turret', length: 2.3, calibre: 0.025, at: 0.5 }], addOns: [tb(-0.1, 1.25, 0.5, 1.3, 0.25, 0.25, M)] };
 // Olifant Mk 2 (2007): the Centurion with add-on armour boxing the turret's front and sides, a new engine deck, full skirts.
 G['olifant-mk2'] = { ...base('centurion'), addOns: [tb(1.35, 0.9, 0.5, 0.9, 0.7, 0.75, { ...M, yaw: -0.45 }), tb(-0.1, 1.68, 0.5, 2.2, 0.16, 0.75, M), ...skirtBoxes(-3.4, 3.6, 1.75, 0.6, 0.6, 5, 0.12), hb(-2.6, 0, 1.92, 2.2, 2.8, 0.25)] };
+// Olifant Mk 1B Optimering (the 1990s "Optimum" prototype): the Mk 1B's hull lengthened to 8.3 m over the engine
+// bay (published 8.30 x 3.43 m), on torsion bars under full skirts, carrying a new low welded turret whose front is a
+// ceramic arrowhead like the Leopard 2A5's, the 105 mm with its extractor. The turret's lines are estimates from the
+// few photographs published; the hull is the Centurion's stretched.
+G['olifant-optimering'] = {
+  ...base('centurion'), length: 8.3, width: 3.43,
+  trackProfile: run(8.1, 1.0, [4.05, 0.75], [-4.05, 0.7], -3.35, 3.2),
+  hullOutline: hull(8.3, 3.43, 1.8, 0.95, 1.9, 1.15, 0.25, 8),
+  turret: turret(0.05, [[-2.3, 1.05], [-2.0, 1.6], [0.9, 1.68], [1.6, 1.25], [2.4, 0.45]], [[-2.3, 0.62], [-2.0, 0.82], [0.9, 0.86], [2.4, 0.42]], 10, 1.75, { wedge: 1.0 }),
+  addOns: [...skirtBoxes(-3.6, 3.8, 1.77, 0.6, 0.62, 5, 0.12), hb(-2.9, 0, 1.92, 2.2, 2.8, 0.25)],
+};
 // Chieftain 900 (1982): the Chieftain hull with a squarer, slab-sided Chobham turret.
 G['chieftain-900'] = { cls: 'mbt', ...CHIEFTAIN, turret: turret(-0.3, [[-2.3, 1.1], [-1.9, 1.55], [1.2, 1.62], [1.9, 1.3], [2.15, 0.75]], [[-2.3, 0.65], [-1.6, 0.85], [1.4, 0.9], [2.15, 0.6]], 12, 2.1) };
 // Type 63 APC (1963) with the twin 25 mm turret: a box hull on four large road wheels (5.48 x 2.98 m).
@@ -2187,6 +2198,17 @@ G['conway'] = { ...base('centurion'), cls: 'tank-destroyer', turret: turret(-0.4
 // Measured on two photographs of the one at Bovington (sources.md): the box about 3.85 m long, 2.2 m wide and 1.6 m
 // tall, its roof rising slightly to the back; the gun's length is an estimate (its muzzle about 2.9 m past the nose).
 G['fv4005'] = { ...base('centurion'), cls: 'tank-destroyer', turret: turret(-0.17, [[-1.925, 1.05], [1.75, 1.1], [1.925, 1.0]], [[-1.925, 1.6], [-1.6, 1.62], [1.25, 1.37], [1.75, 1.15], [1.925, 0.75]], 14, 1.92), guns: [{ mount: 'turret', length: 5.0, calibre: 0.183, at: 0.33 }], cupola: false };
+// FV4202 (1956): the "40-ton Centurion" - a hull about half a metre shorter and a quarter metre lower than the
+// Centurion's with the driver reclined under a steeper glacis, five smaller road wheels (28 in) a side instead of six,
+// a mantletless cast turret of Centurion parts with a beard under the gun, the 20-pounder with its extractor and no
+// brake (published 2.75 m high; the hull's 7.3 m and the turret's lines estimates from photographs).
+G['fv4202'] = {
+  ...base('centurion'), length: 7.3, hullHeight: 1.55, roadWheels: 5, roadWheelRadius: 0.36,
+  trackProfile: run(7.1, 0.9, [3.55, 0.68], [-3.55, 0.64], -2.85, 2.75),
+  hullOutline: hull(7.3, 3.39, 1.55, 0.85, 2.0, 0.92, 0.22, 8),
+  turret: turret(0.0, [[-1.9, 0.95], [-1.5, 1.5], [0.6, 1.58], [1.45, 1.2], [1.75, 0.55]], [[-1.9, 0.58], [-1.3, 0.92], [0.6, 0.96], [1.55, 0.6], [1.75, 0.45]], 3, 1.72),
+  guns: [{ mount: 'turret', length: 5.0, calibre: 0.084, extractor: 0.55, at: 0.45 }],
+};
 // AMX-30 AuF1 (1977; the AMX-30's hull, 6.7 x 3.15 m, 3.25 m): the big box turret over the middle with its flat sides and
 // back, the 155 mm GCT with its brake and evacuator, the 7.62 mm on the roof.
 G['amx-30-auf1'] = { ...base('amx-30'), cls: 'sp-artillery', length: 6.7, width: 3.15, cupola: false, turret: turret(-0.4, [[-2.0, 1.45], [1.6, 1.55], [2.0, 1.2], [2.1, 0.65]], [[-2.0, 1.45], [1.6, 1.55], [2.1, 1.0]], 14, 2.05), guns: [{ mount: 'turret', length: 6.2, calibre: 0.155, muzzle: true, extractor: 0.55, at: 0.5, elevation: 0.05 }], addOns: [td(-0.6, 0.85, 1.65, 0.5, 0.2)] };

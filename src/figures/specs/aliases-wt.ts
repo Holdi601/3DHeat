@@ -490,7 +490,7 @@ const ALIASES: Record<string, string> = {
   'uk_m109a1': 'm109a1',
   'uk_ratel_90': 'ratel',
   'uk_ratel_20': 'ratel',
-  'uk_fv4202': 'centurion', // the shortened Centurion-based prototype, not the heavy Conqueror
+  'uk_fv4202': 'fv4202',
   'uk_g6_spg': 'g6-rhino',
   'uk_eland_90_mk_7': 'eland-90',
   'uk_centurion_mk_3': 'centurion',
@@ -518,8 +518,7 @@ const ALIASES: Record<string, string> = {
   'uk_chieftain_mk_10': 'chieftain-mk10',
   'uk_chieftain_900': 'chieftain-900',
   'uk_olifant_mk_2': 'olifant-mk2',
-  // Olifant Mk.1B Optimering: the Mk 1B's add-on turret armour and side skirts, nearest the Mk 2's outline.
-  'uk_olifant_optimering': 'olifant-mk2',
+  'uk_olifant_optimering': 'olifant-optimering',
   'uk_fv102_striker': 'fv102-striker',
   'uk_rooikat_mttd': 'rooikat-105',
   'uk_fv107_scimitar_mk2': 'fv107-scimitar',
@@ -1132,10 +1131,10 @@ const ALIASES: Record<string, string> = {
   'he51b1': 'he-51',
   'he51c1': 'he-51',
   'he51c1_late': 'he-51',
-  'do_17z_7': 'do-217',
+  'do_17z_7': 'do-17z', // the Z with a gun nose (Kauz)
   'hs-123a-1': 'hs-123',
-  'do_17e_1': 'do-217',
-  'do_17z_2': 'do-217',
+  'do_17e_1': 'do-17e',
+  'do_17z_2': 'do-17z',
   'bf-109c_1': 'bf-109-b',
   'he_112v_5': 'he-112a',
   'he_112a_0': 'he-112a',
@@ -1556,7 +1555,7 @@ const ALIASES: Record<string, string> = {
   'spitfire_ix_early': 'spitfire-mk-ix',
   'spitfire_xvi': 'spitfire-mk-ix',
   'firefly_mk1': 'firefly',
-  'fulmar_mk2': 'firefly', // nearest: Fairey's two-seat Merlin carrier fighter the Firefly replaced, of its size and layout
+  'fulmar_mk2': 'fulmar',
   'firefly_mk5': 'firefly-mk4',
   'mosquito_fb_mk6': 'mosquito-fb',
   'mosquito_fb_mk18': 'mosquito-fb',
@@ -1787,7 +1786,7 @@ const ALIASES: Record<string, string> = {
   'v_12d': 'v-11',
   'hawk_iii': 'bf2c', // the export BF2C Goshawk
   'h-75m_china': 'p-36',
-  'p-66': 'p-36', // same size and layout as the P-36
+  'p-66': 'p-66',
   'i-16_type10_china': 'i-16',
   'a_29_hudson': 'hudson',
   'db_3a_china': 'db-3',
@@ -1866,7 +1865,7 @@ const ALIASES: Record<string, string> = {
   'ba_65_k14_l': 'ba-65',
   'ju-87r-2_italy': 'ju-87-b',
   's_81_ar125': 's-81',
-  'wm_21': 'swordfish', // nearest: a two-seat biplane
+  'wm_21': 'wm-21',
   're_2000_int': 're-2000',
   're_2000_ga': 're-2000',
   'fiat_cr42_italy': 'cr-42',
@@ -2888,7 +2887,7 @@ const ALIASES: Record<string, string> = {
   'o3u_1': 'o3u-1',
   'fairey_3f_mk3b': 'fairey-iiif',
   'osprey_mk4': 'osprey',
-  'walrus_mk1': 'swordfish', // nearest: a two-seat biplane of its size
+  'walrus_mk1': 'walrus',
   'f_2a_killstreak': 'f-2a',
   'tu_4_killstreak': 'b-29',
   'us_ai_tbm_m752_lance': 'm113',

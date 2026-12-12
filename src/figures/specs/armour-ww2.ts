@@ -2990,6 +2990,20 @@ G['toldi-iia'] = ww2({
   gun: { length: 1.4, calibre: 0.04, muzzle: true, at: 0.45 },
   turretParts: (t) => [on(t, [[0.92, 0.62], [1.02, 0.6]], [[0.92, 0.5], [1.02, 0.48]], 0.04, 16), cupola(t, -0.35, -0.3, 0.24, 0.14)],
 });
+// Straussler V-4/40 (1938 prototype, rearmed 1940): Nicholas Straussler's tall box hull on leaf-sprung big road wheels,
+// with wheels it could run on by road, and the hexagonal two-man turret with the 40 mm 37M and its brake, a cupola on
+// its roof. Published sizes disagree (3.64 x 2.31 x 2.01 m is likely the smaller V-3's); about 5.0 x 2.7 m and 2.75 m
+// high fits its 11.5 to 12 tonnes and is used here (estimates).
+G['v-4-40'] = ww2({
+  cls: 'light-tank', L: 5.0, W: 2.7, deck: 1.75, fender: 0.95,
+  top: [[-2.5, 1.45], [-2.35, 1.75], [0.9, 1.78], [1.6, 1.45], [2.5, 1.0]],
+  plan: [[-2.5, 1.15], [2.5, 1.15]], hullRound: 12,
+  track: trk(2.4, 0.95, 0.55, 0.6, 1.6),
+  wheels: even(4, -1.55, 1.55), r: 0.4, rollers: [-0.8, 0.8],
+  turret: turret(0.1, [[-0.9, 0.5], [-0.6, 0.8], [0.55, 0.8], [0.9, 0.5]], [[-0.9, 0.62], [0.9, 0.62]], 10, 0.95),
+  gun: { length: 1.6, calibre: 0.04, muzzle: true, at: 0.45 },
+  turretParts: (t) => [cupola(t, -0.35, 0.0, 0.26, 0.2)],
+});
 // Type 95 So-Ki (1935): a tall box on tracks, the small machine-gun turret on its roof, the rail-wheel bogies under its
 // ends (4.9 x 2.56 m, 2.43 m on the road).
 G['type-95-so-ki'] = ww2({
@@ -3254,7 +3268,7 @@ const WT_WW2: Record<string, string> = {
   'it_toldi_ii_a': 'toldi-iia',
   // Pansarbil m/39: the m/40's Landsverk 4x4 with its 20 mm turret, a few centimetres apart.
   'sw_pv_m39': 'pbil-m40',
-  'it_v_4_straussler': 'toldi-iia', // nearest: an 11-tonne Hungarian light tank with the 40 mm in a two-man turret
+  'it_v_4_straussler': 'v-4-40',
   'it_40m_turan_1': 'turan-i',
   'it_41m_turan_2': 'turan-ii',
   'it_43m_turan_3': 'turan-iii',

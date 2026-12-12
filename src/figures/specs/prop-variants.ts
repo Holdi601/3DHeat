@@ -851,6 +851,25 @@ const DO217: MP = {
 A['do-217'] = mp(DO217);
 // Ju 288 C: the same layout grown, the glazed cockpit, two radials, twin fins (18.15 x 22.66 m), on the Do 217's outlines.
 A['ju-288'] = mp(mpAt(DO217, 18.15, 22.66, 4.97));
+// Do 17: the "flying pencil" the Do 217 grew from - the same layout on a slimmer body, a metre and a half shorter and a
+// metre less in span, with smaller twin fins. Do 17 Z (published 15.8 x 18.0 x 4.56 m): the enlarged cockpit and the
+// gondola under it as on the Do 217, Bramo 323 radials. Do 17 E (16.25 x 18.0 x 4.32 m): the early slim glazed nose
+// with no enlarged cockpit, BMW VI V-12s in long nacelles with their radiators underneath. Both on the Do 217's
+// digitised outlines, the body's girth behind the cockpit and the fins cut to the Do 17's photographs (estimates).
+function do17(length: number, height: number, inline: boolean): MP {
+  const o = mpAt(DO217, length, 18.0, height);
+  const slim = (rows: Row[]): Row[] => rows.map(([x, t, b, w]) => (x < 2.4 ? [x, t * 0.88, b * 0.85, w * 0.84] : [x, t, b, w]) as Row);
+  // The E's nose: the glazed forward body as deep as the rest, no hump over the cockpit, no gondola step under it.
+  const nose = (rows: Row[]): Row[] => rows.map(([x, t, b, w]) => (x >= 2.4 ? [x, Math.min(t, 0.86), Math.max(b, -0.66), Math.min(w, 0.8)] : [x, t, b, w]) as Row);
+  return {
+    ...o,
+    body: inline ? nose(slim(o.body)) : slim(o.body),
+    fin: o.fin.map(([x, z]) => [x, z * 0.86] as P2),
+    nacelles: o.nacelles?.map((n) => (inline ? { ...n, kind: 'inline' as const, x: n.x + 0.5, r: 0.55, below: 0.3, wide: 0.85, plan: undefined } : { ...n, r: 0.7, wide: 1 })),
+  };
+}
+A['do-17z'] = mp(do17(15.8, 4.56, false));
+A['do-17e'] = mp(do17(16.25, 4.32, true));
 
 // SM.79 Sparviero: three radials (one in the nose), the "hunchback" fairing behind the cockpit, the ventral
 // gondola, a low wing, a single fin (16.2 x 21.2 x 4.6 m).
@@ -1460,6 +1479,11 @@ A['f1m2'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.5, span: 11.0, hei
 A['e7k2'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.41, span: 14.0, height: 4.85, chord: 1.6, gap: 1.8, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 3, bays: 2, depth: 1.25, half: 0.52, prop: 3.0, blades: 2, cowl: 0.7 }, 1.35);
 A['fairey-iiif'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.46, span: 13.94, height: 4.3, chord: 1.6, gap: 1.75, stagger: 0.35, engine: 'inline', rudder: 'round', crew: 3, bays: 2, depth: 1.2, half: 0.5, prop: 3.2, blades: 2 }, 1.3);
 A['osprey'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.94, span: 11.35, height: 3.9, chord: 1.5, gap: 1.6, stagger: 0.6, engine: 'inline', rudder: 'round', crew: 2, bays: 1, depth: 1.1, half: 0.45, prop: 3.2, blades: 2 }, 1.1);
+// Weiss Manfred WM-21 Solyom (published 9.65 x 12.9 x 3.5 m, 32.75 m2): the Hungarian two-seat reconnaissance biplane
+// grown from the Fokker C.V, its upper wing longer and broader than the lower, one N strut a side, the WM K-14 two-row
+// radial (the Gnome-Rhone 14K's 1.29 m) in a cowl, two open cockpits, fixed gear with part-covered wheels. The lower
+// wing's span and both chords from the area (estimates), the gap and stagger estimates.
+A['wm-21'] = ww1({ cls: 'biplane-two-seat', length: 9.65, span: 12.9, height: 3.5, lower: 10.8, chord: 1.65, lowerChord: 1.15, gap: 1.65, stagger: 0.5, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.15, half: 0.5, spats: true, prop: 3.0, blades: 3, cowl: 0.7, cylinders: 7 });
 
 // ---------------------------------------------------------------- more War Thunder types with their own silhouettes
 
@@ -1632,6 +1656,33 @@ A['ilya-muromets'] = bipe({ length: 17.1, span: 29.8, height: 4.0, lower: 21.0, 
 // Hansa-Brandenburg W.12: a two-seat biplane on twin floats, its rudder hanging below the tail (9.65 x 11.2 x 3.3 m).
 const W12 = ww1({ cls: 'biplane-two-seat', length: 9.65, span: 11.2, height: 3.3, chord: 1.7, gap: 1.6, stagger: 0.2, engine: 'inline', rudder: 'round', crew: 2, retract: true, depth: 1.1, prop: 2.8 });
 A['hansa-brandenburg-w12'] = { ...W12, finPlan: [[-3.8, 0.15], [-4.825, 0.2], [-4.825, -0.9], [-4.4, -1.1], [-3.8, -0.4]], bodies: [...(W12.bodies ?? []), ...[{ top: [[3.6, -1.35], [2.8, -1.25], [-1.8, -1.3]], bottom: [[3.6, -1.5], [2.8, -1.85], [-1.8, -1.6]], plan: [[3.6, 0.1], [2.8, 0.35], [-1.8, 0.1]], side: 1.2, round: 3, stations: 8 } as Outline, post(2.2, 2.1, -0.5, -1.3, 0.04, 1.0), post(-0.2, -0.3, -0.5, -1.3, 0.04, 1.0)]] };
+
+// Supermarine Walrus I (published 11.46 x 13.97 x 4.65 m on its wheels, 57 m2): a single-step boat hull with the
+// cockpit glazed ahead of the wings, equal-span biplane wings rooted on the hull's shoulders, the Pegasus in a nacelle
+// on struts under the upper wing's centre turning a four-bladed pusher behind it, the tailplane high on the fin on
+// struts, a float under each lower wing and the wheels let down beside the hull. Chord from the area; the hull's
+// lines, gap, nacelle, propeller (about 3 m) and floats estimated from photographs.
+const WALRUS = bipe({
+  cls: 'flying-boat', length: 11.46, span: 13.97, height: 4.65,
+  body: [[5.73, 0.1, -0.35, 0.12], [5.3, 0.45, -0.85, 0.55], [4.4, 0.62, -1.15, 0.7], [3.0, 0.66, -1.22, 0.76], [1.2, 0.58, -1.26, 0.76], [0.4, 0.5, -1.26, 0.72], [0.3, 0.48, -0.95, 0.66], [-1.5, 0.36, -0.62, 0.5], [-3.5, 0.4, -0.28, 0.32], [-5.0, 0.42, 0.02, 0.18], [-5.73, 0.4, 0.22, 0.06]], round: 3,
+  lz: 0.3, le: 1.7, gap: 2.0, chord: 2.04, stagger: 0.1, bays: 1,
+  nacelles: [{ y: 0, x: 1.5, back: -0.8, r: 0.66, z: 1.62, kind: 'radial', propX: -0.95 }],
+  prop: [3.0, 4],
+  fin: [[-3.9, 0.42], [-4.7, 1.6], [-5.05, 3.0], [-5.45, 3.1], [-5.73, 2.7], [-5.73, 0.3]],
+  tail: [[0, -4.5, -5.6], [2.7, -4.65, -5.45]], tailUp: 1.95,
+  gear: [[1.2, 1.35, -1.55, 0.36]],
+  extra: [
+    // The cockpit's glazing ahead of the wings and the bow gunner's ring.
+    dome(3.3, 0.62, 0.42, 1.6), dome(5.0, 0.5, 0.25, 0.6),
+    // The struts from the lower wing's roots and the hull up to the nacelle.
+    ...[1.3, -0.3].map((x) => post(x + 0.05, x - 0.05, 1.2, 0.4, 0.04, 0.45)),
+    // The tailplane's struts from the hull, either side.
+    post(-4.85, -4.95, 1.95, 0.42, 0.03, 1.0, 0.4),
+    // A float under each lower wing, on its two struts.
+    pod(2.4, 0.4, 0.2, 4.6, -0.45, 0.3), post(1.9, 1.8, 0.3, -0.3, 0.03, 4.6), post(1.0, 0.9, 0.3, -0.3, 0.03, 4.6),
+  ],
+});
+A['walrus'] = WALRUS;
 
 // ---------------------------------------------------------------- odd ones out
 
@@ -2056,6 +2107,10 @@ A['ffvs-j22'] = one({ cls: 'ww2-fighter', length: 7.8, span: 10.0, height: 3.6, 
 A['p-35'] = one({ cls: 'ww2-fighter', length: 8.18, span: 10.97, height: 2.97, w: 0.62, h: 0.72, radial: true, wing: 'round', le: 1.5, root: 2.6, tip: 1.2, sweep: 3, dihedral: 6, fin: 1.4, finRoot: 1.4, roundFin: true, tailSpan: 4.0, tailRoot: 1.0, canopy: { x: -0.2, length: 2.4, kind: 'framed' }, razor: true, prop: 3.0, blades: 3 });
 // P-43 Lancer: the P-35's successor with the turbocharger's duct under the body (8.68 x 10.97 x 4.27 m).
 A['p-43'] = one({ cls: 'ww2-fighter', length: 8.68, span: 10.97, height: 4.27, w: 0.62, h: 0.78, radial: true, wing: 'round', le: 1.5, root: 2.6, tip: 1.2, sweep: 3, dihedral: 6, fin: 1.5, finRoot: 1.5, roundFin: true, tailSpan: 4.0, tailRoot: 1.0, canopy: { x: -0.1, length: 1.9, kind: 'framed' }, razor: true, prop: 3.2, blades: 3, scoop: [-0.6, 1.8, 0.3] });
+// Vultee P-66 Vanguard (published 8.66 x 10.92 m, 18.28 m2; about 2.9 m high): the Twin Wasp close-cowled behind a big
+// spinner, a short-chord wing tapering straight to narrow tips (a sixth less area than the P-36's), a framed canopy
+// on a raised spine, a tall straight-edged fin. Chords from the area, the rest estimates from photographs.
+A['p-66'] = one({ cls: 'ww2-fighter', length: 8.66, span: 10.92, height: 2.9, w: 0.62, h: 0.72, radial: true, cowl: 0.68, spinner: 0.36, cylinders: 7, wing: 'tapered', le: 1.4, root: 2.35, tip: 1.0, sweep: 5, dihedral: 6, fin: 1.45, finRoot: 1.4, tailSpan: 3.9, tailRoot: 1.0, canopy: { x: 0.0, length: 1.9, kind: 'framed' }, razor: true, prop: 3.1, blades: 3 });
 // P-26 Peashooter: a wire-braced low wing, the open cockpit, the radial, fixed spatted gear (7.18 x 8.52 x 3.04 m).
 A['p-26'] = one({ cls: 'ww2-fighter', length: 7.18, span: 8.52, height: 3.04, w: 0.55, h: 0.62, radial: true, wing: 'round', le: 1.1, root: 1.9, tip: 1.2, sweep: 2, dihedral: 6, fin: 1.1, finRoot: 1.1, roundFin: true, tailSpan: 3.0, tailRoot: 0.8, canopy: { x: -0.4, length: 0.8, kind: 'framed' }, hood: 0.35, razor: true, prop: 2.7, blades: 2, gear: true });
 // A5M "Claude": an open-cockpit radial monoplane with an elliptic wing and fixed spatted gear (7.57 x 11.0 x 3.2 m).
@@ -2313,6 +2368,11 @@ A['f4u-4'] = one({ ...F4U, length: 10.27, prop: 3.96, blades: 4, draw: DRAWN['f4
 // clipped square tips and four blades (11.56 x 12.55 x 4.37 m; the fairings' sizes are estimates).
 A['firefly-mk4'] = one({ cls: 'ww2-fighter', length: 11.56, span: 12.55, height: 4.37, w: 0.58, h: 0.75, wing: 'square', le: 1.6, root: 2.9, tip: 1.6, sweep: 2, dihedral: 5, fin: 1.75, finRoot: 1.9, roundFin: true, tailSpan: 4.8, tailRoot: 1.2, canopy: { x: 0.0, length: 3.0, kind: 'tandem' }, prop: 3.96, blades: 4,
   bodies: [{ top: [[2.8, -0.3], [2.2, -0.2], [0.6, -0.25]], bottom: [[2.8, -0.55], [2.2, -0.68], [0.6, -0.55]], plan: [[2.8, 0.22], [2.2, 0.36], [0.6, 0.32]], side: 0.9, round: 2.4, stations: 6 }] });
+// Fairey Fulmar II (published 12.24 x 14.13 x 4.27 m, 31.8 m2): the Battle's lines shrunk to a two-seat carrier
+// fighter - a Merlin with its radiator in a deep chin under the nose, a long greenhouse over both seats running into a
+// raised spine, a low wing with straight taper and rounded tips, a round-topped fin. Chords from the area, the rest
+// estimates from photographs.
+A['fulmar'] = one({ cls: 'ww2-fighter', length: 12.24, span: 14.13, height: 4.27, w: 0.6, h: 0.78, wing: 'round', le: 1.7, root: 3.0, tip: 1.4, sweep: 2, dihedral: 5, fin: 1.6, finRoot: 1.9, roundFin: true, tailSpan: 5.0, tailRoot: 1.3, canopy: { x: -0.3, length: 3.6, kind: 'tandem' }, razor: true, prop: 3.5, blades: 3, bodies: [belly(5.4, 3.9, -0.45, -1.15, 0.42)] });
 
 // Mistel 2: the guided Ju 88 G-1 bomb with its shaped-charge warhead in place of the cockpit, the bigger squared G-series fin
 // and BMW 801 radials, the Fw 190 A-8 riding above it on two struts at its wing roots and one under its tail; drawn as one

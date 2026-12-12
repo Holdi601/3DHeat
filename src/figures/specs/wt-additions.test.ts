@@ -37,10 +37,17 @@ const EXPECTED: [string, string, string][] = [
   ['jp_bmp_3f', 'bmp-3', 'ground'],
   ['fr_prtl', 'flakpanzer-gepard', 'ground'],
   ['sw_pv_m39', 'pbil-m40', 'ground'],
-  // Nearest counterparts of the same kind.
-  ['uk_olifant_optimering', 'olifant-mk2', 'ground'],
-  ['it_v_4_straussler', 'toldi-iia', 'ground'],
-  ['fulmar_mk2', 'firefly', 'air'],
+  // Own figures since the round after (they drew on a near relative before).
+  ['uk_olifant_optimering', 'olifant-optimering', 'ground'],
+  ['it_v_4_straussler', 'v-4-40', 'ground'],
+  ['fulmar_mk2', 'fulmar', 'air'],
+  ['walrus_mk1', 'walrus', 'air'],
+  ['wm_21', 'wm-21', 'air'],
+  ['do_17z_2', 'do-17z', 'air'],
+  ['do_17z_7', 'do-17z', 'air'],
+  ['do_17e_1', 'do-17e', 'air'],
+  ['p-66', 'p-66', 'air'],
+  ['uk_fv4202', 'fv4202', 'ground'],
   // AI and event units.
   ['us_destroyer_halsey', 'arleigh-burke', 'sea'],
   ['cn_destroyer_type052d', 'type-052c', 'sea'],
@@ -62,11 +69,25 @@ describe('War Thunder units added in the 2026-12 round', () => {
   });
 
   it('builds each new figure at its published size', () => {
-    const size: [string, number][] = [['su-15tm', 22.03], ['aw-249', 17.63], ['takao', 203.8], ['le-hardi', 117.2], ['audace', 140.7], ['danae', 144.0], ['erie', 100.1], ['pce-842', 56.2], ['type-xxi', 76.7], ['tang', 82], ['soc-1', 10.97], ['e7k2', 14.0], ['fairey-iiif', 13.94]];
+    const size: [string, number][] = [['su-15tm', 22.03], ['aw-249', 17.63], ['takao', 203.8], ['le-hardi', 117.2], ['audace', 140.7], ['danae', 144.0], ['erie', 100.1], ['pce-842', 56.2], ['type-xxi', 76.7], ['tang', 82], ['soc-1', 10.97], ['e7k2', 14.0], ['fairey-iiif', 13.94], ['walrus', 13.97], ['wm-21', 12.9], ['fulmar', 14.13], ['p-66', 10.92], ['do-17z', 18.0], ['do-17e', 18.0]];
     for (const [name, longest] of size) {
       const t = CATALOG[name].build();
       const L = Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]);
       expect(Math.abs(L - longest) / longest, name).toBeLessThan(0.05);
     }
+  });
+
+  it('draws the split near relatives apart: smaller than the figure they shared', () => {
+    const extent = (n: string) => {
+      const t = CATALOG[n].build();
+      return [t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]];
+    };
+    const area = (n: string) => extent(n).reduce((a, b) => a * b, 1);
+    expect(area('do-17z')).toBeLessThan(area('do-217') * 0.9);
+    expect(area('p-66')).toBeLessThan(area('p-36'));
+    // The FV4202 stands a quarter metre lower than the Centurion and is shorter.
+    const [fv, ce] = [extent('fv4202'), extent('centurion')];
+    expect(Math.min(...fv)).toBeLessThan(Math.min(...ce) - 0.15);
+    expect(Math.max(...fv)).toBeLessThan(Math.max(...ce));
   });
 });
