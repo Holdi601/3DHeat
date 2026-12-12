@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Затемняет по крутизне, так что откосы и обрывы читаются с любого угла камеры.",
   "heat.levelPanel.elevationRamp": "Шкала высот",
   "heat.levelPanel.elevationRampHint": "Низины темнее, возвышенности светлее.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Вода",
   "heat.levelPanel.waterTitle": "Озёра, реки и море, нарисованные плоско: ни одна подсказка рельефа не применима к поверхности, ровной по определению.",
   "heat.levelPanel.waterOpacity": "Непрозрачность воды",

@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Mörkar efter branthet, så att slänter och klippor syns från alla kameravinklar.",
   "heat.levelPanel.elevationRamp": "Höjdramp",
   "heat.levelPanel.elevationRampHint": "Låg mark mörkare, hög mark ljusare.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vatten",
   "heat.levelPanel.waterTitle": "Sjöar, floder och havet, ritade platta: ingen av terrängledtrådarna gäller en yta som per definition är plan.",
   "heat.levelPanel.waterOpacity": "Vattnets opacitet",

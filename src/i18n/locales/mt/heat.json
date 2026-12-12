@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Jiskura skont kemm hi wieqfa l-art, għalhekk ix-xtut u l-irdumijiet jinqraw minn kwalunkwe angolu tal-kamera.",
   "heat.levelPanel.elevationRamp": "Rampa tal-elevazzjoni",
   "heat.levelPanel.elevationRampHint": "Art baxxa aktar skura, art għolja aktar ċara.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Ilma",
   "heat.levelPanel.waterTitle": "Għadajjar, xmajjar u l-baħar, imfassla ċatti: ebda indikazzjoni tat-terren ma tapplika għal wiċċ li huwa livellat b'definizzjoni.",
   "heat.levelPanel.waterOpacity": "Opaċità tal-ilma",

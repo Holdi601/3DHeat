@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Przyciemnia według stromizny, więc skarpy i urwiska są czytelne z każdego kąta kamery.",
   "heat.levelPanel.elevationRamp": "Gradient wysokości",
   "heat.levelPanel.elevationRampHint": "Niski teren ciemniejszy, wysoki jaśniejszy.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Woda",
   "heat.levelPanel.waterTitle": "Jeziora, rzeki i morze, rysowane płasko: żadna ze wskazówek terenu nie dotyczy powierzchni, która z definicji jest pozioma.",
   "heat.levelPanel.waterOpacity": "Krycie wody",

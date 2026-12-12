@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Затъмнява според стръмността, така че насипите и скалите се четат от всеки ъгъл на камерата.",
   "heat.levelPanel.elevationRamp": "Скала по височина",
   "heat.levelPanel.elevationRampHint": "Ниските места по-тъмни, високите по-светли.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Вода",
   "heat.levelPanel.waterTitle": "Езера, реки и море, изобразени плоски: нито една от подсказките за терена не важи за повърхност, която по определение е хоризонтална.",
   "heat.levelPanel.waterOpacity": "Непрозрачност на водата",

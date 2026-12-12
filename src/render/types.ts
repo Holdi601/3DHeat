@@ -901,6 +901,12 @@ export interface LevelDraw {
     faces: boolean;
     wire: boolean;
   };
+  /**
+   * Model only: the level's plants (`ModelLevel.plants`, `render/plants.ts`): `show` when it has any and they are
+   * switched on, `colour` to draw them in their own colours (when the level shows any colour or texture), else grey
+   * like the rest of a grey level. Absent: none drawn.
+   */
+  plants?: { show: boolean; colour: boolean };
 }
 
 /**

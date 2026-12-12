@@ -2,6 +2,7 @@ import type { Bounds, GeoPlacement } from '../state/types';
 import type { WorldLabel } from '../world/backdrop';
 import type { DcsGroundData } from '../world/dcsGround';
 import type { TerrainStream } from '../world/terrainStream';
+import type { LevelPlants } from './plants';
 
 /**
  * Background geometry: the map under the heat.
@@ -223,6 +224,13 @@ export interface ModelLevel {
    * (`objectReach`), as the boxes were. The desktop app's viewport draws them all.
    */
   cullStructures?: boolean;
+  /**
+   * The level's plants (`render/plants.ts`): trees and bushes from the file's `plants:*` nodes, drawn instanced and
+   * by patches of the map, never part of the triangles above. Absent on a level without (and on library entries).
+   */
+  plants?: LevelPlants | null;
+  /** Draw the plants; unset is on. */
+  showPlants?: boolean;
 
   // Ground appearance.
   opacity: number;
@@ -413,6 +421,19 @@ export function structureDraw(level: ModelLevel): {
 }
 
 /**
+ * How a level's plants are drawn (`LevelDraw.plants`): shown when it has any and they are on; in their own colours
+ * when the level shows colour anywhere (its texture, its captured colour, structures in their own paint), else in
+ * the level's grey, so a grey map under the heat stays grey.
+ */
+export function plantsDraw(level: ModelLevel, structure: { textured: boolean }): { show: boolean; colour: boolean } {
+  const any = (level.plants?.count ?? 0) > 0;
+  return {
+    show: any && level.showPlants !== false,
+    colour: (level.showTexture !== false && !!level.uvs && !!level.atlas) || (level.showColours === true && !!level.colours) || structure.textured,
+  };
+}
+
+/**
  * Whether a level's structures stand in front of the heat: only where they are drawn. A mesh of the level follows
  * the "Shell faces" switch, a streamed world tile's mesh (and its boxes) the tiles' own. Hidden walls hid the heat
  * behind them all the same - the depth seal, the structure-depth target and the peeled layers took every wall - so a
@@ -501,7 +522,8 @@ export function sameLevelUpload(a: Level | null, b: Level | null): boolean {
     a.surface === b.surface &&
     a.structureIndices === b.structureIndices &&
     a.structureEdges === b.structureEdges &&
-    a.waterIndices === b.waterIndices
+    a.waterIndices === b.waterIndices &&
+    a.plants === b.plants
   );
 }
 

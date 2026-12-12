@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Затемнува според стрмнината, па косините и карпите се читаат од кој било агол на камерата.",
   "heat.levelPanel.elevationRamp": "Скала по височина",
   "heat.levelPanel.elevationRampHint": "Ниското тло потемно, високото посветло.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Вода",
   "heat.levelPanel.waterTitle": "Езера, реки и море, нацртани рамно: ниту еден знак за теренот не важи за површина што по дефиниција е рамна.",
   "heat.levelPanel.waterOpacity": "Непроѕирност на водата",

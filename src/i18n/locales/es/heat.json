@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Oscurece según la inclinación, para que taludes y acantilados se lean desde cualquier ángulo de cámara.",
   "heat.levelPanel.elevationRamp": "Rampa de elevación",
   "heat.levelPanel.elevationRampHint": "Terreno bajo más oscuro, terreno alto más claro.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Agua",
   "heat.levelPanel.waterTitle": "Lagos, ríos y el mar, dibujados planos: ninguna de las pistas del terreno sirve para una superficie que es horizontal por definición.",
   "heat.levelPanel.waterOpacity": "Opacidad del agua",

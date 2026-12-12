@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Stmavuje podľa strmosti, takže svahy a útesy sú čitateľné z akéhokoľvek uhla kamery.",
   "heat.levelPanel.elevationRamp": "Výšková škála",
   "heat.levelPanel.elevationRampHint": "Nízky terén tmavší, vysoký svetlejší.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Voda",
   "heat.levelPanel.waterTitle": "Jazerá, rieky a more, kreslené naplocho: na povrch, ktorý je z definície vodorovný, sa žiadne vodidlá terénu nevzťahujú.",
   "heat.levelPanel.waterOpacity": "Nepriehľadnosť vody",

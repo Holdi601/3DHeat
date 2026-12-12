@@ -93,6 +93,7 @@ import {
   reliefDraw,
   sameLevelUpload,
   structureDraw,
+  plantsDraw,
   waterDraw,
   type Level,
 } from './level';
@@ -6255,6 +6256,7 @@ function buildLevelDraw(level: Level | null): LevelDraw | null {
     level.bounds.maxX - level.bounds.minX,
     level.bounds.maxZ - level.bounds.minZ,
   );
+  const structure = structureDraw(level);
   return {
     kind: 'model',
     rect: [0, 0, 0, 0],
@@ -6273,7 +6275,8 @@ function buildLevelDraw(level: Level | null): LevelDraw | null {
     groundWireFade: [groundExtent * 0.06, groundExtent * 0.25],
     relief: reliefDraw(level),
     water: waterDraw(level),
-    structure: structureDraw(level),
+    structure,
+    plants: plantsDraw(level, structure),
     // The same switches with the same defaults, unresolved: a tile brings its
     // own colours, imagery, water and buildings whatever this level holds.
     tiles: {

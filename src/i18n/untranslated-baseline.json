@@ -1033,6 +1033,8 @@
     "heat.levelPanel.model": "bs cs hr sk",
     "heat.levelPanel.imageInfo": "be bg bs ca cs da el es et fi ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.levelPanel.triangles": "ca",
+    "heat.levelPanel.plants": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.levelPanel.plantsTitle": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.levelPanel.water": "nl",
     "heat.levelPanel.tris": "es pt",
     "heat.levelPanel.tint.cyan": "da lb no ro sv",

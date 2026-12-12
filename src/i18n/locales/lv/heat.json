@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Aptumšo pēc slīpuma, tāpēc krasti un klintis ir saskatāmi no jebkura kameras leņķa.",
   "heat.levelPanel.elevationRamp": "Augstuma skala",
   "heat.levelPanel.elevationRampHint": "Zemākas vietas tumšākas, augstākas — gaišākas.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Ūdens",
   "heat.levelPanel.waterTitle": "Ezeri, upes un jūra, zīmēti plakani: neviena no reljefa norādēm neattiecas uz virsmu, kas pēc definīcijas ir horizontāla.",
   "heat.levelPanel.waterOpacity": "Ūdens necaurredzamība",

@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Mørkner etter bratthet, så skrenter og stup synes fra enhver kameravinkel.",
   "heat.levelPanel.elevationRamp": "Høyderampe",
   "heat.levelPanel.elevationRampHint": "Lavt terreng mørkere, høyt terreng lysere.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vann",
   "heat.levelPanel.waterTitle": "Innsjøer, elver og havet, tegnet flatt: ingen av terrengsignalene gjelder en flate som per definisjon er vannrett.",
   "heat.levelPanel.waterOpacity": "Opasitet for vann",

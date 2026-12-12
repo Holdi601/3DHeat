@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "按陡峭程度变暗，使堤岸和悬崖从任何视角都能看清。",
   "heat.levelPanel.elevationRamp": "高程色带",
   "heat.levelPanel.elevationRampHint": "低处更暗，高处更亮。",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "水面",
   "heat.levelPanel.waterTitle": "湖泊、河流和海洋，平涂绘制：对于按定义就是水平的表面，地形线索都不适用。",
   "heat.levelPanel.waterOpacity": "水面不透明度",

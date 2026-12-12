@@ -184,6 +184,7 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     partReasons: m.partReasons,
     partRuns: m.partRuns,
     partBounds: m.partBounds,
+    ...(m.plants ? { plants: m.plants } : {}),
     bounds: m.bounds,
     // Relief cues scale to the ground's own height range, not the level's: the
     // level's includes every tower on it.
@@ -981,6 +982,14 @@ export function LevelPanel() {
                 format={(v) => (v <= 0 ? t('heat.levelPanel.off') : percent(v))}
                 hint={t('heat.levelPanel.elevationRampHint')}
               />
+              {(mdl.plants?.count ?? 0) > 0 && (
+                <Check
+                  label={t('heat.levelPanel.plants', { count: mdl.plants!.count.toLocaleString(), kinds: mdl.plants!.kinds.length })}
+                  checked={mdl.showPlants !== false}
+                  onChange={(showPlants) => patchLevel({ showPlants })}
+                  title={t('heat.levelPanel.plantsTitle')}
+                />
+              )}
               {(mdl.waterTriangles ?? 0) > 0 && (
                 <>
                   <Check

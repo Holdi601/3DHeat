@@ -311,6 +311,8 @@
   "heat.levelPanel.slopeHint": "Darkens by steepness, so banks and cliffs read from any camera angle.",
   "heat.levelPanel.elevationRamp": "Elevation ramp",
   "heat.levelPanel.elevationRampHint": "Low ground darker, high ground lighter.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Water",
   "heat.levelPanel.waterTitle": "Lakes, rivers and the sea, drawn flat: none of the terrain cues apply to a surface that is level by definition.",
   "heat.levelPanel.waterOpacity": "Water opacity",

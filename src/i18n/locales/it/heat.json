@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Scurisce in base alla pendenza, così argini e scogliere si leggono da qualsiasi angolazione.",
   "heat.levelPanel.elevationRamp": "Rampa di altitudine",
   "heat.levelPanel.elevationRampHint": "Terreno basso più scuro, terreno alto più chiaro.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Acqua",
   "heat.levelPanel.waterTitle": "Laghi, fiumi e mare, disegnati piatti: nessun indizio del terreno vale per una superficie piana per definizione.",
   "heat.levelPanel.waterOpacity": "Opacità dell’acqua",

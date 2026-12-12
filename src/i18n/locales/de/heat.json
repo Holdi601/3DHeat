@@ -305,6 +305,8 @@
   "heat.levelPanel.slopeHint": "Dunkelt nach Steilheit ab, sodass Böschungen und Klippen aus jedem Kamerawinkel lesbar sind.",
   "heat.levelPanel.elevationRamp": "Höhenverlauf",
   "heat.levelPanel.elevationRampHint": "Tiefes Gelände dunkler, hohes heller.",
+  "heat.levelPanel.plants": "Bäume ({count}, {kinds} Arten)",
+  "heat.levelPanel.plantsTitle": "Die Bäume und Büsche, die das Level setzt, als kleine Formen. Weit weg fallen sie weg: dort zeigt die Farbe des Bodens den Wald.",
   "heat.levelPanel.water": "Wasser",
   "heat.levelPanel.waterTitle": "Seen, Flüsse und das Meer, flach gezeichnet: Keiner der Geländehinweise gilt für eine Fläche, die per Definition eben ist.",
   "heat.levelPanel.waterOpacity": "Wasserdeckkraft",

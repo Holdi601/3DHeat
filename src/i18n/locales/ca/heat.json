@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Enfosqueix segons la inclinació, perquè talussos i penya-segats es distingeixin des de qualsevol angle de càmera.",
   "heat.levelPanel.elevationRamp": "Rampa d'altitud",
   "heat.levelPanel.elevationRampHint": "Terreny baix més fosc, terreny alt més clar.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Aigua",
   "heat.levelPanel.waterTitle": "Llacs, rius i el mar, dibuixats plans: cap dels indicis del terreny s'aplica a una superfície que és plana per definició.",
   "heat.levelPanel.waterOpacity": "Opacitat de l'aigua",

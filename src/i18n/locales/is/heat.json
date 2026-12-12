@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Dekkir eftir bratta, svo bakkar og klettar sjást frá hvaða sjónarhorni sem er.",
   "heat.levelPanel.elevationRamp": "Hæðarskali",
   "heat.levelPanel.elevationRampHint": "Lágt land dekkra, hátt land ljósara.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vatn",
   "heat.levelPanel.waterTitle": "Vötn, ár og sjór, teiknað flatt: engar landslagsvísbendingar eiga við yfirborð sem er lárétt samkvæmt skilgreiningu.",
   "heat.levelPanel.waterOpacity": "Ógegnsæi vatns",

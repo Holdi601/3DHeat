@@ -1,5 +1,6 @@
 import { GlZones } from './zones';
 import { GlSpawnMarks } from './spawnMarks';
+import { GlPlants } from './plants';
 import { GlVolumeContours } from './volumeContours';
 import { GlRanges } from './ranges';
 import { VOL_CFG, VOL_INFO, VOL_M, VOL_POLY, VOLUME_BLOCK_FLOATS, type VolumeDraw } from '../../volumes/gpu';
@@ -453,6 +454,8 @@ export class Webgl2Renderer implements Renderer {
   private zones: GlZones | null = null;
   /** The layout's spawn points one by one (`FrameParams.spawnMarks`), made on first use. */
   private spawnMarks: GlSpawnMarks | null = null;
+  /** The level's plants (`../plants.ts`), made when a level has any. */
+  private plants: GlPlants | null = null;
   /** The volumes' lines on the level (`FrameParams.volumeContours`), made on first use. */
   private volumeContours: GlVolumeContours | null = null;
   /** The engagement ranges (`FrameParams.ranges`), made on first use. */
@@ -541,7 +544,7 @@ export class Webgl2Renderer implements Renderer {
   }
 
   get levelBytes(): number {
-    return this.levelOwnBytes + this.tileBytes + (this.terrain?.bytes ?? 0) + (this.boxes?.bytes ?? 0);
+    return this.levelOwnBytes + this.tileBytes + (this.terrain?.bytes ?? 0) + (this.boxes?.bytes ?? 0) + (this.plants?.bytes ?? 0);
   }
 
   /** The GPU tracks' room here: their keys in integer textures, a square of the largest. */
@@ -891,6 +894,9 @@ export class Webgl2Renderer implements Renderer {
     this.levelMeshes = [];
     this.levelSlabs = null;
     this.levelOwnBytes = 0;
+    // The plants: their shapes at once, their trees a slice a frame (`GlPlants.pump`).
+    const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
+    if (plants || this.plants) (this.plants ??= new GlPlants(this.gl)).set(plants);
     if (!level) return;
 
     if (level.kind === 'image') {
@@ -1289,7 +1295,7 @@ export class Webgl2Renderer implements Renderer {
 
   /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
-    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false);
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);
   }
 
   /**
@@ -2228,6 +2234,7 @@ export class Webgl2Renderer implements Renderer {
     // Level geometry first, with depth writes on, so heat sprites behind a wall
     // are correctly hidden by it. Its see-through shells come after the figures
     // and everything else in the scene (`drawLevel`).
+    this.plants?.pump();
     if (params.level) this.drawLevel(params, params.level, false);
 
     if (params.showGrid || params.showAxes) {
@@ -2911,6 +2918,9 @@ export class Webgl2Renderer implements Renderer {
       gl.disable(gl.BLEND);
     }
 
+    // The plants: solid, depth-writing, lit as the ground is (`../plants.ts`).
+    if (!shells && level.plants?.show && this.plants) this.drawPlants(params, level, this.plants);
+
     // Textured and fully opaque is a surface like the ground: it writes depth,
     // so a guardrail's far side cannot draw over its near side, and is drawn
     // with it. Anything less is a shell, blended and depth-neutral as below,
@@ -3076,6 +3086,31 @@ export class Webgl2Renderer implements Renderer {
   }
 
   /** Relief cues for the ground pass; `null` turns them all off. */
+  /** The level's plants in view (`GlPlants`), with the level mesh's look: their own colour or the level's grey. */
+  private drawPlants(params: FrameParams, level: NonNullable<FrameParams['level']>, plants: GlPlants): void {
+    const plan = plants.plan(params);
+    if (!plan || !plan.draws) return;
+    const gl = this.gl;
+    const u = plants.u;
+    gl.useProgram(plants.prog);
+    u.mat4('uViewProj', params.viewProj);
+    u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
+    u.f3('uTint', 1, 1, 1);
+    u.f1('uOpacity', 1);
+    u.f1('uBrightness', level.brightness);
+    u.f1('uFresnel', 0);
+    u.f1('uFlatNormals', 0);
+    u.f1('uVertexColour', level.plants?.colour ? 1 : 0);
+    this.setRelief(u, null);
+    this.setSlice(u, params.slice);
+    this.setCull(u, params);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
+    u.i1('uAtlas', 0);
+    u.f1('uTexture', 0);
+    plants.draw(plan);
+  }
+
   private setRelief(u: UniformCache, level: FrameParams['level'] | null): void {
     const r = level && level.kind === 'model' ? level.relief : null;
     u.f1('uSlope', r ? r.slope : 0);
@@ -4769,6 +4804,8 @@ export class Webgl2Renderer implements Renderer {
     this.symbols?.dispose();
     this.zones?.dispose();
     this.spawnMarks?.dispose();
+    this.plants?.dispose();
+    this.plants = null;
     this.volumeContours?.dispose();
     this.ranges?.dispose();
     this.symbols = null;

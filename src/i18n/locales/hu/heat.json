@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Meredekség szerint sötétít, így a rézsűk és a sziklafalak bármilyen kameraszögből olvashatók.",
   "heat.levelPanel.elevationRamp": "Magassági színskála",
   "heat.levelPanel.elevationRampHint": "Az alacsony terület sötétebb, a magas világosabb.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Víz",
   "heat.levelPanel.waterTitle": "Tavak, folyók és a tenger, laposan rajzolva: a terep egyik jelzése sem vonatkozik egy definíció szerint vízszintes felületre.",
   "heat.levelPanel.waterOpacity": "Víz átlátszatlansága",

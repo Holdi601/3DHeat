@@ -10,6 +10,7 @@
 
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
 import { msg, MsgError } from './msg';
+import { buildPlants, PLANT_FLOATS, type LevelPlants, type PlantKind, type PlantShape } from '../render/plants';
 
 export interface MeshBounds {
   minX: number;
@@ -80,6 +81,8 @@ export interface RawMesh {
   env?: string;
   /** How far the furthest of those finite ones lay from the rest, in the file's units; 0 when none. */
   droppedDistance?: number;
+  /** The file's plants (`EXT_mesh_gpu_instancing` nodes, `render/plants.ts`): never part of the triangles above. */
+  plants?: LevelPlants | null;
 }
 
 /** An image as it sits in the file: still encoded, so it costs its compressed size. */
@@ -722,6 +725,9 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       translation?: number[];
       rotation?: number[];
       scale?: number[];
+      /** A plants node (`render/plants.ts`): its trees' places, turns and sizes. */
+      extensions?: { EXT_mesh_gpu_instancing?: { attributes?: Record<string, number> } };
+      extras?: { kind?: unknown; lods?: unknown };
     }>;
     scenes?: Array<{ nodes?: number[]; extras?: { env?: unknown } }>;
     scene?: number;
@@ -860,6 +866,80 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     return { image: source, uvs: raw };
   };
 
+  // The plants: per kind its shapes, and every tree as PLANT_FLOATS with its kind.
+  const plantKinds: PlantKind[] = [];
+  const plantTrees: Float32Array[] = [];
+  const plantKindOf: Uint16Array[] = [];
+  const plantMeshes = new Set<number>();
+  const shapeCache = new Map<number, PlantShape | null>();
+  const plantShape = (meshIndex: number): PlantShape | null => {
+    if (shapeCache.has(meshIndex)) return shapeCache.get(meshIndex)!;
+    let out: PlantShape | null = null;
+    const prim = gltf.meshes?.[meshIndex]?.primitives?.find((q) => q.mode === undefined || q.mode === 4);
+    const pos = prim ? readAccessor(prim.attributes.POSITION) : null;
+    if (prim && pos instanceof Float32Array && pos.length >= 9) {
+      const n = pos.length / 3;
+      const idxRaw = readAccessor(prim.indices);
+      const indices = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
+      const nrm = readAccessor(prim.attributes.NORMAL);
+      const vertices = new Float32Array(n * 6);
+      for (let i = 0; i < n; i++) {
+        vertices[i * 6] = pos[i * 3];
+        vertices[i * 6 + 1] = pos[i * 3 + 1];
+        vertices[i * 6 + 2] = pos[i * 3 + 2];
+        if (nrm instanceof Float32Array && nrm.length >= n * 3) {
+          vertices[i * 6 + 3] = nrm[i * 3];
+          vertices[i * 6 + 4] = nrm[i * 3 + 1];
+          vertices[i * 6 + 5] = nrm[i * 3 + 2];
+        }
+      }
+      if (!(nrm instanceof Float32Array && nrm.length >= n * 3)) computeNormals(vertices, indices);
+      const colRaw = readAccessor(prim.attributes.COLOR_0);
+      const colours = (colRaw instanceof Float32Array ? asRgb(colRaw, n) : null) ?? factorColours(prim, n) ?? new Float32Array(n * 3).fill(0.6);
+      out = { vertices, colours, indices };
+    }
+    shapeCache.set(meshIndex, out);
+    return out;
+  };
+  const plantNode = (node: NonNullable<typeof gltf.nodes>[number], world: Float32Array): void => {
+    plantMeshes.add(node.mesh!);
+    const near = plantShape(node.mesh!);
+    const at = node.extensions!.EXT_mesh_gpu_instancing!.attributes ?? {};
+    const t = readAccessor(at.TRANSLATION);
+    if (!near || !(t instanceof Float32Array) || t.length < 3) return;
+    const lods = Array.isArray(node.extras?.lods) ? (node.extras!.lods as unknown[]).filter((m): m is number => typeof m === 'number') : [];
+    lods.forEach((m) => plantMeshes.add(m));
+    const far = (lods.length ? plantShape(lods[0]) : null) ?? near;
+    let height = 0;
+    for (let i = 1; i < near.vertices.length; i += 6) height = Math.max(height, near.vertices[i]);
+    const kind = plantKinds.length;
+    if (kind >= 0xffff) return;
+    const name = typeof node.extras?.kind === 'string' && node.extras.kind ? node.extras.kind : (node.name ?? `plants ${kind}`);
+    plantKinds.push({ name, height: Math.max(height, 1e-3), near, far });
+    const count = t.length / 3;
+    const r = readAccessor(at.ROTATION);
+    const sc = readAccessor(at.SCALE);
+    // The node's own placement applied to the feet, and its size to the trees' (identity, as the contract has it).
+    const m = world;
+    const grow = Math.cbrt(Math.abs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]))) || 1;
+    const trees = new Float32Array(count * PLANT_FLOATS);
+    for (let i = 0; i < count; i++) {
+      const x = t[i * 3];
+      const y = t[i * 3 + 1];
+      const z = t[i * 3 + 2];
+      const o = i * PLANT_FLOATS;
+      trees[o] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      trees[o + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      trees[o + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      const s = sc instanceof Float32Array && sc.length >= count * 3 ? (sc[i * 3] + sc[i * 3 + 1] + sc[i * 3 + 2]) / 3 : 1;
+      trees[o + 3] = s * grow;
+      // A turn about +y: (0, sin a/2, 0, cos a/2).
+      trees[o + 4] = r instanceof Float32Array && r.length >= count * 4 ? 2 * Math.atan2(r[i * 4 + 1], r[i * 4 + 3]) : 0;
+    }
+    plantTrees.push(trees);
+    plantKindOf.push(new Uint16Array(count).fill(kind));
+  };
+
   const visit = (nodeIndex: number, parent: Float32Array | null, depth: number): void => {
     if (depth > 64) return;
     const node = gltf.nodes?.[nodeIndex];
@@ -867,8 +947,10 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     const local = nodeMatrix(node);
     const world = parent ? multiply(parent, local) : local;
 
-    // Only the placed objects: the ground, water and roads come from the tiled terrain.
-    if (node.mesh !== undefined && (opts.only !== 'structures' || isStructureNode(node.name))) {
+    // A plants node: its trees, kept apart and drawn instanced (`render/plants.ts`), never in the triangles.
+    if (node.mesh !== undefined && node.extensions?.EXT_mesh_gpu_instancing) {
+      plantNode(node, world);
+    } else if (node.mesh !== undefined && (opts.only !== 'structures' || isStructureNode(node.name))) {
       const mesh = gltf.meshes?.[node.mesh];
       for (const prim of mesh?.primitives ?? []) {
         // mode 4 is TRIANGLES; anything else is lines or points, not surface.
@@ -910,7 +992,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
 
   if (builder.vertexCount === 0 && !opts.only) {
     // No usable scene graph; fall back to every mesh at the origin.
-    for (const mesh of gltf.meshes ?? []) {
+    for (const [mi, mesh] of (gltf.meshes ?? []).entries()) {
+      if (plantMeshes.has(mi)) continue;
       for (const prim of mesh.primitives) {
         if (prim.mode !== undefined && prim.mode !== 4) continue;
         const pos = readAccessor(prim.attributes.POSITION);
@@ -934,6 +1017,18 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     }
   }
   const mesh = builder.finish();
+  if (plantKinds.length) {
+    const count = plantKindOf.reduce((a, k) => a + k.length, 0);
+    const trees = new Float32Array(count * PLANT_FLOATS);
+    const kindOf = new Uint16Array(count);
+    let at = 0;
+    plantTrees.forEach((tr, i) => {
+      trees.set(tr, at * PLANT_FLOATS);
+      kindOf.set(plantKindOf[i], at);
+      at += plantKindOf[i].length;
+    });
+    mesh.plants = buildPlants(plantKinds, trees, kindOf);
+  }
   const env = gltf.scenes?.[sceneIndex]?.extras?.env ?? gltf.asset?.extras?.env;
   if (typeof env === 'string' && env.trim()) mesh.env = env.trim().toLowerCase();
   return mesh;

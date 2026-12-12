@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import type { LevelPlants } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { buildAtlas, type BuiltAtlas } from './atlas';
 import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
@@ -92,6 +93,8 @@ export type ModelResponse =
       partRuns: { ground: Uint32Array | null; structure: Uint32Array | null; water: Uint32Array | null; nav: Uint32Array | null };
       /** Each part's box, six floats (min xyz, max xyz); see `ModelLevel.partBounds`. */
       partBounds: Float32Array;
+      /** The file's plants, drawn instanced (`ModelLevel.plants`); null without. */
+      plants: LevelPlants | null;
     }
   | { id: number; kind: 'error'; message: Msg | string };
 
@@ -273,8 +276,10 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
         partReasons: classification.why,
         partRuns,
         partBounds,
+        plants: raw.plants ?? null,
       },
       [
+        ...(raw.plants ? [raw.plants.instances.buffer] : []),
         packed.vertices.buffer,
         ...(packed.colours ? [packed.colours.buffer] : []),
         ...(packed.uvs ? [packed.uvs.buffer] : []),

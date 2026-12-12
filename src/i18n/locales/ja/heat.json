@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "急な所ほど暗くするので、土手や崖がどのカメラ角度からでも読み取れます。",
   "heat.levelPanel.elevationRamp": "標高ランプ",
   "heat.levelPanel.elevationRampHint": "低い所は暗く、高い所は明るく。",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "水",
   "heat.levelPanel.waterTitle": "湖、川、海を平らに描画します：定義上水平な面には、地形の手がかりはどれも当てはまりません。",
   "heat.levelPanel.waterOpacity": "水の不透明度",

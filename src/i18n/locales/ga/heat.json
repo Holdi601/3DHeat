@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Dorchaíonn sé de réir géire, ionas go bhfeictear bruacha agus aillte ó aon uillinn cheamara.",
   "heat.levelPanel.elevationRamp": "Grádán airde",
   "heat.levelPanel.elevationRampHint": "Talamh íseal níos dorcha, talamh ard níos gile.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Uisce",
   "heat.levelPanel.waterTitle": "Lochanna, aibhneacha agus an fharraige, tarraingthe cothrom: ní bhaineann aon cheann de leideanna an tír-raoin le dromchla atá cothrom de réir sainmhínithe.",
   "heat.levelPanel.waterOpacity": "Teimhneacht an uisce",

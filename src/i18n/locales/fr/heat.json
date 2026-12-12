@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Assombrit selon la pente, pour que talus et falaises se lisent sous tous les angles de caméra.",
   "heat.levelPanel.elevationRamp": "Rampe d’altitude",
   "heat.levelPanel.elevationRampHint": "Terrains bas plus sombres, terrains hauts plus clairs.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Eau",
   "heat.levelPanel.waterTitle": "Lacs, rivières et mer, dessinés à plat : aucun indice de terrain ne s’applique à une surface plane par définition.",
   "heat.levelPanel.waterOpacity": "Opacité de l’eau",

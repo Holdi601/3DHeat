@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Întunecă după înclinare, astfel încât malurile și stâncile se disting din orice unghi al camerei.",
   "heat.levelPanel.elevationRamp": "Rampa de altitudine",
   "heat.levelPanel.elevationRampHint": "Terenul jos mai întunecat, cel înalt mai luminos.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Apă",
   "heat.levelPanel.waterTitle": "Lacuri, râuri și mare, desenate plat: niciunul dintre indiciile terenului nu se aplică unei suprafețe care este plană prin definiție.",
   "heat.levelPanel.waterOpacity": "Opacitatea apei",

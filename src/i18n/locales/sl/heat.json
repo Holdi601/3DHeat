@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Zatemni glede na strmino, tako da so brežine in pečine razločne iz katerega koli kota kamere.",
   "heat.levelPanel.elevationRamp": "Višinska lestvica",
   "heat.levelPanel.elevationRampHint": "Nižja tla temnejša, višja svetlejša.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Voda",
   "heat.levelPanel.waterTitle": "Jezera, reke in morje, narisani ploščato: noben namig terena ne velja za površino, ki je po definiciji vodoravna.",
   "heat.levelPanel.waterOpacity": "Neprosojnost vode",

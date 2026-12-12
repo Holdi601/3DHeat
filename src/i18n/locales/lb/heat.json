@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Mécht no der Steiltheet méi däischter, sou datt Böschungen a Fielswänn aus all Kamerawénkel ze erkenne sinn.",
   "heat.levelPanel.elevationRamp": "Héichteverlaf",
   "heat.levelPanel.elevationRampHint": "Déif Gebidder méi däischter, héich méi hell.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Waasser",
   "heat.levelPanel.waterTitle": "Séien, Flëss an d’Mier, flaach gezeechent: keen Terrain-Hiweis passt op eng Uewerfläch, déi per Definitioun waagrecht ass.",
   "heat.levelPanel.waterOpacity": "Deckkraaft vum Waasser",

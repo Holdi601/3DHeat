@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Gør mørkere efter stejlhed, så skrænter og klipper kan aflæses fra enhver kameravinkel.",
   "heat.levelPanel.elevationRamp": "Højderampe",
   "heat.levelPanel.elevationRampHint": "Lavt terræn mørkere, højt terræn lysere.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vand",
   "heat.levelPanel.waterTitle": "Søer, floder og havet, tegnet fladt: ingen af terrænets fingerpeg gælder for en overflade, der per definition er vandret.",
   "heat.levelPanel.waterOpacity": "Vandets opacitet",

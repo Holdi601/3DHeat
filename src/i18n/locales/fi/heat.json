@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Tummentaa jyrkkyyden mukaan, joten penkat ja jyrkänteet erottuvat mistä tahansa kamerakulmasta.",
   "heat.levelPanel.elevationRamp": "Korkeusliukuma",
   "heat.levelPanel.elevationRampHint": "Matala maa tummempi, korkea maa vaaleampi.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vesi",
   "heat.levelPanel.waterTitle": "Järvet, joet ja meri piirrettynä tasaisina: mikään maastovihje ei päde pintaan, joka on määritelmällisesti vaakasuora.",
   "heat.levelPanel.waterOpacity": "Veden peittävyys",

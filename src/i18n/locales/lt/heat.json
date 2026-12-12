@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Tamsina pagal statumą, todėl šlaitai ir skardžiai matomi iš bet kurio kameros kampo.",
   "heat.levelPanel.elevationRamp": "Aukščio skalė",
   "heat.levelPanel.elevationRampHint": "Žemesnės vietos tamsesnės, aukštesnės – šviesesnės.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vanduo",
   "heat.levelPanel.waterTitle": "Ežerai, upės ir jūra, piešiami plokšti: reljefo ženklai netaikomi paviršiui, kuris pagal apibrėžimą lygus.",
   "heat.levelPanel.waterOpacity": "Vandens nepermatomumas",

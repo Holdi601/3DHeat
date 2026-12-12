@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Dikliğe göre karartır; böylece şevler ve uçurumlar her kamera açısından okunur.",
   "heat.levelPanel.elevationRamp": "Yükseklik rampası",
   "heat.levelPanel.elevationRampHint": "Alçak zemin daha koyu, yüksek zemin daha açık.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Su",
   "heat.levelPanel.waterTitle": "Göller, nehirler ve deniz düz çizilir: tanımı gereği düz olan bir yüzeye arazi ipuçlarının hiçbiri uygulanmaz.",
   "heat.levelPanel.waterOpacity": "Su opaklığı",

@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Errëson sipas pjerrësisë, që brigjet dhe shkëmbinjtë të dallohen nga çdo kënd i kamerës.",
   "heat.levelPanel.elevationRamp": "Shkalla e lartësisë",
   "heat.levelPanel.elevationRampHint": "Toka e ulët më e errët, toka e lartë më e çelët.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Uji",
   "heat.levelPanel.waterTitle": "Liqenet, lumenjtë dhe deti, të vizatuar të sheshtë: asnjë nga shenjat e terrenit nuk vlen për një sipërfaqe që është e rrafshët sipas përkufizimit.",
   "heat.levelPanel.waterOpacity": "Opaciteti i ujit",

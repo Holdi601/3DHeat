@@ -28,6 +28,8 @@ import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTi
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
 import { GpuBoxes, type BoxCell } from './boxes';
+import { GpuPlants } from './plants';
+import type { PlantPlan } from '../plants';
 import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN } from '../filterTables';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import {
@@ -288,7 +290,7 @@ export class WebgpuRenderer implements Renderer {
   }
 
   get levelBytes(): number {
-    return this.levelOwnBytes + this.tileBytes + (this.terrain?.bytes ?? 0) + (this.boxes?.bytes ?? 0);
+    return this.levelOwnBytes + this.tileBytes + (this.terrain?.bytes ?? 0) + (this.boxes?.bytes ?? 0) + (this.plants?.bytes ?? 0);
   }
 
   private dataset: Dataset | null = null;
@@ -574,6 +576,9 @@ export class WebgpuRenderer implements Renderer {
   private frameTerrain: FrameParams['terrain'] | null = null;
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GpuBoxes | null = null;
+  /** The level's plants (`plants.ts`), made when a level has any, and this frame's draws of them. */
+  private plants: GpuPlants | null = null;
+  private framePlants: PlantPlan | null = null;
   private frameBoxes: BoxCell[] = [];
   /** The terrain's (empty) texture group: it draws nothing textured. */
   private readonly boxPlanes = new Float32Array(20);
@@ -1135,7 +1140,7 @@ export class WebgpuRenderer implements Renderer {
 
   /** Whether geometry is still on its way; the engine redraws the scene when it lands. */
   get uploadsPending(): boolean {
-    return this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false);
+    return this.levelIndices !== null || this.levelJobs.length > 0 || this.uploading.size > 0 || this.textureUploads.length > 0 || this.tileQueue.length > 0 || (this.tracks?.uploading ?? false) || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false);
   }
 
   /** Whether all of a mesh's geometry has arrived. */
@@ -2210,6 +2215,9 @@ export class WebgpuRenderer implements Renderer {
     this.levelMeshes = [];
     this.levelSlabs = null;
     this.levelOwnBytes = 0;
+    // The plants: their shapes at once, their trees a slice a frame (`GpuPlants.pump`).
+    const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
+    if (plants || this.plants) (this.plants ??= new GpuPlants(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST)).set(plants);
     if (!level) return;
 
     if (level.kind === 'image') {
@@ -3132,6 +3140,8 @@ export class WebgpuRenderer implements Renderer {
     } else {
       this.boxes?.clear();
     }
+    this.plants?.pump();
+    this.framePlants = model?.plants?.show && this.plants ? this.plants.plan(params) : null;
     const slots = model ? this.pushMeshUniforms(params, model) : null;
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
     // The units' lines of sight, a few faces a frame, in passes of their own before the scene that reads them.
@@ -3486,7 +3496,9 @@ export class WebgpuRenderer implements Renderer {
     const terrain = params.terrain
       ? this.pushSceneUniform(params, 1e9, 1e9 + 1, model.opacity, model.brightness, [1, 1, 1], 0, model.relief, false, params.terrain.colours, false)
       : 0;
-    return { ground, struct, glass, seal, wire, groundWire, water, terrain };
+    // The plants: solid, their own colour or the level's grey, no relief cues (`plants.ts`).
+    const plants = model.plants?.show && this.plants ? this.pushSceneUniform(params, 1e9, 1e9 + 1, 1, model.brightness, [1, 1, 1], 0, null, false, model.plants.colour, false) : 0;
+    return { ground, struct, glass, seal, wire, groundWire, water, terrain, plants };
   }
 
   /** The structures' depth-only slot: the seal's and the structure-depth target's. */
@@ -3617,6 +3629,17 @@ export class WebgpuRenderer implements Renderer {
       this.setMeshBuffers(pass, m);
       pass.setIndexBuffer(m.waterBuffer, 'uint32');
       pass.drawIndexed(m.waterCount);
+    }
+
+    // The plants in view: solid and depth-writing, as the ground (`plants.ts`).
+    if (level.plants?.show && this.plants) {
+      const plan = this.framePlants;
+      if (plan) {
+        pass.setPipeline(this.plants.pipeline);
+        pass.setBindGroup(0, this.sceneBindGroup(this.plants.pipeline, 'plants', slots.plants));
+        pass.setBindGroup(1, this.plainAtlasGroup(this.plants.pipeline));
+        this.plants.draw(pass, plan);
+      }
     }
 
     if (solid) this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');
@@ -5798,6 +5821,8 @@ export class WebgpuRenderer implements Renderer {
     this.terrain = null;
     this.boxes?.destroy();
     this.boxes = null;
+    this.plants?.destroy();
+    this.plants = null;
     this.heatBin?.dispose();
     this.world?.destroy();
     this.world = null;
@@ -6077,6 +6102,8 @@ interface MeshSlots {
   water: number;
   /** The tiled terrain's ground slot; 0 without one. */
   terrain: number;
+  /** The plants' slot; 0 without them. */
+  plants: number;
 }
 
 function groundKey(colour: boolean, textured: boolean): string {

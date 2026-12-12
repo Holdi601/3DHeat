@@ -2,6 +2,7 @@ import type { PartClass } from './classify';
 import type { ModelRequest, ModelResponse } from './modelWorker';
 import type { ModelUrl } from './modelParse';
 import { msg as message, say } from './msg';
+import type { LevelPlants } from '../render/plants';
 
 export interface ModelProgress {
   label: string;
@@ -61,6 +62,8 @@ export interface LoadedModel {
   };
   /** Height range of the ground alone, for scaling the relief cues to it. */
   groundBand: { minY: number; maxY: number };
+  /** The file's plants, drawn instanced (`ModelLevel.plants`). */
+  plants?: LevelPlants | null;
 }
 
 /**
@@ -139,6 +142,7 @@ class ModelLoader {
             partBounds: msg.partBounds,
             bounds: msg.bounds,
         groundBand: msg.groundBand,
+            ...(msg.plants ? { plants: msg.plants } : {}),
           });
         }
       };

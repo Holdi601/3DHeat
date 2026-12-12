@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Verdonkert naar steilheid, zodat taluds en kliffen vanuit elke camerahoek leesbaar zijn.",
   "heat.levelPanel.elevationRamp": "Hoogteverloop",
   "heat.levelPanel.elevationRampHint": "Lage grond donkerder, hoge grond lichter.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Water",
   "heat.levelPanel.waterTitle": "Meren, rivieren en de zee, plat getekend: geen van de terreinaanwijzingen geldt voor een oppervlak dat per definitie vlak is.",
   "heat.levelPanel.waterOpacity": "Dekking water",

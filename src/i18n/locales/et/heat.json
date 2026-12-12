@@ -304,6 +304,8 @@
   "heat.levelPanel.slopeHint": "Tumendab järsuse järgi, nii et vallid ja kaljud on loetavad igast kaameranurgast.",
   "heat.levelPanel.elevationRamp": "Kõrgusskaala",
   "heat.levelPanel.elevationRampHint": "Madal maa tumedam, kõrge maa heledam.",
+  "heat.levelPanel.plants": "Trees ({count}, {kinds} kinds)",
+  "heat.levelPanel.plantsTitle": "The trees and bushes the level places, drawn as small shapes. Far off they are left out: there the ground's colour shows the forest.",
   "heat.levelPanel.water": "Vesi",
   "heat.levelPanel.waterTitle": "Järved, jõed ja meri, joonistatud lamedana: ükski maastikuvihje ei kehti pinnale, mis on definitsiooni järgi tasane.",
   "heat.levelPanel.waterOpacity": "Vee läbipaistmatus",

@@ -57,6 +57,16 @@ A model that is a single part classified as a structure is made ground instead (
 
 A part named `nav:…` (a level exporter's `nav:walkable`) is a navigation mesh: where a soldier can stand. It is listed as ground (*navigation mesh - not drawn, as it lies on the ground; clicks still find it*) but **not drawn**. It is draped over the ground it was generated from, coplanar with it to within centimetres, and drawn as ground the two surfaces fought for every pixel: on a level with a baked ground texture the whole playable area showed as hard-edged patches of grey and beige, one per nav triangle. It is kept, unsimplified, so that [click-to-pick](camera.md#click-to-pick) can say whether a spot is walkable. Library entries do not keep it.
 
+### Plants
+
+A level can carry its trees and bushes as **plants**: hundreds of thousands of them (a World of Warships island map has some 400,000). They are not part of the level's triangles. Each kind has a small shape, and each tree has its own position, turn and size. The viewer draws them with WebGPU or WebGL2 a patch of the map at a time:
+- patches out of view are skipped;
+- a patch whose tallest tree would be under 2 pixels is skipped too, and the ground's own colour shows the forest there;
+- a patch whose trees are under 28 pixels uses the kind's coarser shape;
+- the rest use the full shape.
+
+They are solid, lit like the ground, and cut by the slice and the distance cut. They are drawn in their own colours when the level shows any colour (its texture, its captured colour, or structures in their own paint), and grey on a grey level. The level panel's **Trees (count, kinds)** switch turns them off. The desktop app's viewport does not draw them yet, and library entries do not keep them.
+
 **Show part classification (N)** in the panel (shown for models with more than one part) lists every part with its class and the reason - *labelled by the exporter*, *name matches pattern*, *covers X% of the map, Y% up-facing*, *Y% up-facing, Z% of level height*, *ambiguous - defaulted to ground*. To change one, rename the part in the source model and import again; the split is baked into the index buffers.
 
 ## Simplification
@@ -146,3 +156,11 @@ What the viewer needs from a level, whatever made it:
 - float32 `POSITION`, triangle primitives;
 - node names `ground:*`, `structure:*` and `water:*` (anything else is classified by the rules above), and `nav:*` for a navigation mesh, which is kept but not drawn;
 - world-space coordinates, **Y up**, in the same unit as the telemetry, so the data sits on the level without any placement step.
+- plants (optional): one node per kind, named `plants:<map> <kind>`, with identity transform and standard [`EXT_mesh_gpu_instancing`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing) (listed in `extensionsUsed`, not required). Its fields:
+  - `TRANSLATION`: float VEC3, the foot of the trunk.
+  - `ROTATION`: VEC4, normalised short or float, a turn about +y only: (0, sin a/2, 0, cos a/2).
+  - `SCALE`: float VEC3, uniform.
+  - The node's mesh is the near shape: one triangle primitive with `POSITION` (y up, trunk foot at the origin, size at scale 1), `NORMAL` and `COLOR_0`.
+  - `extras: { kind, lods: [<mesh index of the far shape, about 12 triangles at most>], height }`.
+
+  Other glTF viewers draw the same trees through the standard extension.
