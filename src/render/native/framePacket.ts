@@ -13,7 +13,7 @@
  * filters, the volumes - rides along only on the frames it changed.
  */
 
-import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams } from '../types';
+import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type SymbolParams } from '../types';
 import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
 import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
@@ -133,6 +133,14 @@ export const SECTION = {
    * go, the new kept points and the points up to the playhead (five floats each: xyz, time, join).
    */
   trails: 27,
+  /**
+   * The figures as each session member watching as video sees them from its own camera
+   * (`FrameParams.memberFigures`, `member_view.rs`): their builds and sizes go by that member's
+   * view, not the host's. The member count, then per member its id (two words, low first), its
+   * figures as `figures` writes them, its glyphs (0, or 1, style, mode, ticks, the 64 sides'
+   * floats, the count and the instances) and its cubes (count, eight floats each).
+   */
+  memberFigures: 28,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -658,6 +666,42 @@ export function writeFigures(w: PacketWriter, batches: readonly FigureBatch[], s
     w.word(b.count);
     w.reserveFloats(b.count * INSTANCE_STRIDE).set(b.data.subarray(0, b.count * INSTANCE_STRIDE));
   }
+}
+
+/**
+ * `SECTION.memberFigures`, the section opened and closed here (see there): each video member's
+ * figures, glyphs (with `symbols`' style, mode, ticks and sides) and cubes. Nothing without members.
+ */
+export function writeMemberFigures(
+  w: PacketWriter,
+  members: readonly MemberFigures[],
+  symbols: SymbolParams | null | undefined,
+  sent: (id: number) => boolean,
+  lookSkin?: (b: FigureBatch) => number,
+): void {
+  if (!members.length) return;
+  w.open(SECTION.memberFigures);
+  w.word(members.length);
+  for (const m of members) {
+    const id = BigInt.asUintN(64, BigInt(/^\d+$/.test(m.id) ? m.id : '0'));
+    w.word(Number(id & 0xffff_ffffn));
+    w.word(Number(id >> 32n));
+    writeFigures(w, m.batches, sent, lookSkin);
+    const g = m.glyphs && m.glyphs.count > 0 && symbols ? m.glyphs : null;
+    w.word(g ? 1 : 0);
+    if (g && symbols) {
+      w.float(symbols.style);
+      w.float(symbols.mode);
+      w.float(symbols.ticks ? 1 : 0);
+      w.reserveFloats(64).set(symbols.sides.subarray(0, 64));
+      w.word(g.count);
+      w.reserveFloats(g.count * INSTANCE_STRIDE).set(g.data.subarray(0, g.count * INSTANCE_STRIDE));
+    }
+    const n = m.cubes ? m.cubeCount : 0;
+    w.word(n);
+    if (n > 0) w.reserveFloats(n * 8).set(m.cubes!.subarray(0, n * 8));
+  }
+  w.close();
 }
 
 /**

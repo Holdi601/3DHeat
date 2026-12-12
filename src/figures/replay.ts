@@ -192,7 +192,9 @@ export class FigureReplay {
   /** Per person, where they were drawn last and which way they went: the heading when the data has none. */
   private readonly lastSeen = new Map<number, { x: number; z: number; yaw: number }>();
   /** Per unit the build it was last drawn at: its `detailLevel`, and 4 when its finest (`detail.ts` holds both). */
-  private readonly detailHeld = new Map<number, number>();
+  private detailHeld = new Map<number, number>();
+  /** `detailHeld` of each other camera built for (`forCamera`: a video member's), kept apart from this view's. */
+  private readonly heldBy = new Map<string, Map<number, number>>();
   private readonly templates = new TemplateCache();
   /** Per person, how many times true size it was drawn last frame. */
   readonly drawnScale = new Map<number, number>();
@@ -617,6 +619,28 @@ export class FigureReplay {
 
   /** Kinds built before their pack model's data was here. */
   private readonly interim = new Set<string>();
+
+  /**
+   * `fn` (a `build` from another camera: a session member's watching as video) with that camera's
+   * own held builds (`detailHeld`), so its units change build by their size in its view, not this
+   * one's. Its outputs are this build's: copy them before the next.
+   */
+  forCamera<T>(key: string, fn: () => T): T {
+    let held = this.heldBy.get(key);
+    if (!held) this.heldBy.set(key, (held = new Map()));
+    const own = this.detailHeld;
+    this.detailHeld = held;
+    try {
+      return fn();
+    } finally {
+      this.detailHeld = own;
+    }
+  }
+
+  /** Lets go of the held builds of cameras no longer built for (`forCamera`). */
+  keepCameras(keys: ReadonlySet<string>): void {
+    for (const k of this.heldBy.keys()) if (!keys.has(k)) this.heldBy.delete(k);
+  }
 
   /**
    * Figures for the live cubes (x, y, z, r, g, b, yaw, pitch each, `rows` the

@@ -17,9 +17,10 @@ import { RaceCars } from '../race/carDraws';
 import { BoardScene, routeWeight, templateOf } from '../tactics/scene';
 import { hasDirectionTracks } from '../tactics/keyframes';
 import { VehicleStage } from '../vehicle/stage';
-import { FigureReplay } from '../figures/replay';
+import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
+import { buildMemberFigures, memberCamerasSig } from './memberFigures';
 import { packFiguresVersion } from '../figures/figurepack';
-import { FINE_FROM_PX, FINE_PX_MAX, FULL_FROM_PX, FULL_PX_MAX } from '../figures/detail';
+import { FINE_FROM_PX, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull } from '../figures/detail';
 import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -58,7 +59,7 @@ import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
 import { sideTable, SYMBOL_STYLE_ID } from './symbols/affiliation';
-import type { SymbolParams } from './types';
+import type { MemberFigures, SymbolParams } from './types';
 import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
 import { RangeLayer } from '../ranges/layer';
 import { aimSoon } from '../figures/aim';
@@ -247,7 +248,6 @@ if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as 
 /** From this many tracked things the GPU places the units (where it can). */
 const GPU_TRACKS_FROM = 3000;
 /** The most vertices the CPU-placed figures' meshes should come to in a frame before their builds get lighter (`fullGovern`). */
-const FIGURE_VERTEX_BUDGET = 45_000_000;
 
 /** Units a hover looks at in one frame for the one under the pointer (about a millisecond). */
 const PICK_SLICE = 1 << 17;
@@ -783,9 +783,7 @@ export class Engine {
    * view that only just affords them does not swing between both.
    */
   private fineGovern(): number {
-    const ms = this.frameMsAvg;
-    if (ms > 19) this.finePx = Math.min(FINE_PX_MAX, this.finePx * 1.08 + 1);
-    else if (ms < 17.6) this.finePx = Math.max(FINE_FROM_PX, this.finePx * 0.999);
+    this.finePx = governFine(this.finePx, this.frameMsAvg, this.figureVertices);
     return this.finePx;
   }
   /** From how long on screen a CPU-placed figure is drawn in its full build (`figures/detail.ts`); see `fullGovern`. */
@@ -802,18 +800,13 @@ export class Engine {
    * budget; raised for the vertices, only once they are well under it (70 %), or it would swing about the budget.
    * Until 2026-12-07 any raise waited for 70 %: two thousand pack units at 42 million vertices never came back from
    * one late frame (a hitch, a load), and the units next to the camera stayed in their coarse builds without their
-   * atlases for good - in the app's viewport, whose page has a late frame now and then, always.
+   * atlases for good - in the app's viewport, whose page has a late frame now and then, always. Since 2026-12-12 a
+   * late frame raises it only while the figures are a real share of the budget, and at most to 160 px (`governFull`).
    */
   private fullGovern(drawn: number, detail: string): number {
-    if (detail !== 'auto') {
-      this.fullRaisedForVertices = false;
-      return (this.cpuFullPx = FULL_FROM_PX);
-    }
-    const ms = this.frameMsAvg;
-    if (drawn > FIGURE_VERTEX_BUDGET) this.fullRaisedForVertices = true;
-    if (ms > 19 || drawn > FIGURE_VERTEX_BUDGET) this.cpuFullPx = Math.min(FINE_PX_MAX, this.cpuFullPx * 1.12 + 1);
-    else if (ms < 17.6 && drawn < FIGURE_VERTEX_BUDGET * (this.fullRaisedForVertices ? 0.7 : 1)) this.cpuFullPx = Math.max(FULL_FROM_PX, this.cpuFullPx * 0.995);
-    if (this.cpuFullPx <= FULL_FROM_PX) this.fullRaisedForVertices = false;
+    const g = governFull({ px: this.cpuFullPx, forVertices: this.fullRaisedForVertices }, this.frameMsAvg, drawn, detail);
+    this.cpuFullPx = g.px;
+    this.fullRaisedForVertices = g.forVertices;
     return this.cpuFullPx;
   }
   /** The last raise of `cpuFullPx` came from the figures' vertices (not only late frames): it waits for 70 % to come down. */
@@ -839,6 +832,10 @@ export class Engine {
   private readonly gpuPose = emptyPose();
   /** Box replay's figures as GPU instances this frame (`figures/instances.ts`). */
   private figureBatches: FigureBatch[] | null = null;
+  /** The figures as each session member watching as video sees them (`memberFigures.ts`); null: none. */
+  private memberFigures: MemberFigures[] | null = null;
+  /** The video members' cameras the figures were last built for (`memberCamerasSig`). */
+  private membersSig = '';
   /**
    * Box replay's live tracks as last built: who, which row, where, which way
    * (box yaw). What the replay's labels and the follow camera read.
@@ -4674,6 +4671,10 @@ export class Engine {
     // above calls the frame idle; without this the figures froze while playing
     // and moved only when the camera did.
     if (s.mode === 'team' && this.dataset && this.playhead !== this.teamDrawnAt) compositeOnly = false;
+    // Likewise when a session member watching as video moved its camera: its figures are built from it (`memberFigures.ts`).
+    const membersSig = memberCamerasSig(renderer.memberCameras?.());
+    if (s.mode === 'team' && this.dataset && membersSig !== this.membersSig) compositeOnly = false;
+    this.membersSig = membersSig;
 
     if (plan === EMPTY_PLAN) submitted = 0;
     this.live.accumMode = compositeOnly ? 'skip' : accumMode;
@@ -4695,6 +4696,7 @@ export class Engine {
     if (gpuStore && !compositeOnly) {
       this.figureTris = null;
       this.figureBatches = null;
+      this.memberFigures = null;
       this.pickCubes = null;
       this.gpuFrame(s, gpuStore);
     }
@@ -4783,6 +4785,7 @@ export class Engine {
       // Clicks still answer every person; only the drawing changes.
       this.figureTris = null;
       this.figureBatches = null;
+      this.memberFigures = null;
       const liveCubes = cubes;
       const liveCount = cubeCount;
       if (s.team.figures && this.dataset && !drawEverySample) {
@@ -4792,7 +4795,7 @@ export class Engine {
         // smaller on screen than `figurePixels`, as Tacview draws them.
         const units = unitsPerMetre(this.dataset);
         const fr = this.figureReplay;
-        fr.build(this.dataset, cubes, cubeCount, this.cursor.cubeRows, {
+        const figureOptions: FigureReplayOptions = {
           scale: units * Math.max(0.01, s.team.figureScale),
           unknown: fr.knowsTypes(this.dataset) ? 'box' : 'soldier',
           minPixels: s.team.figurePixels,
@@ -4811,7 +4814,11 @@ export class Engine {
           exact: motion ? this.motion.exact : undefined,
           origin: this.originArr,
           session: s.team.session,
-        });
+        };
+        // The session members watching as video, each from its own camera (`memberFigures.ts`); this view's build last.
+        const memberCams = renderer.memberCameras?.() ?? [];
+        this.memberFigures = memberCams.length ? buildMemberFigures(fr, memberCams, this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions) : null;
+        fr.build(this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions);
         // What the events leave behind for a while, in the thrower's colour.
         const d = this.dataset;
         this.effects.build(d, cursorAt, s.team.session, units, (row) => {
@@ -5425,6 +5432,7 @@ export class Engine {
       sceneTris,
       sceneTriVertCount,
       figureBatches: boardTab ? this.boardFigures() : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
+      memberFigures: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberFigures : null,
       gpuTracks: !raceBuilt && s.mode === 'team' ? this.gpuTracksParams : null,
       symbols: !raceBuilt && s.mode === 'team' && s.team.figures ? this.symbolParams(s) : null,
       overlayVerts,

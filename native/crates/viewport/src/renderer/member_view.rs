@@ -134,6 +134,8 @@ pub struct ViewState {
     seen_size: (u32, u32),
     /// The size its targets were made for (`prepare_member`).
     prepared: (u32, u32),
+    /// The tactical display's textures at this view's size (`Post::swap_targets`).
+    post: crate::post::PostTargets,
 }
 
 impl Default for ViewState {
@@ -159,6 +161,7 @@ impl Default for ViewState {
             seen_vp: [0.0; 16],
             seen_size: (0, 0),
             prepared: (0, 0),
+            post: Default::default(),
         }
     }
 }
@@ -227,6 +230,46 @@ fn invert(m: &[f64; 16]) -> Option<[f64; 16]> {
     Some(inv.map(|x| x / det))
 }
 
+/// The tactical display's uniform block (`packPostUniforms`) with the camera's numbers set for the
+/// member's: its place, its right and up axes over the projection's scale, its forward axis, the
+/// projection's kind and the picture's pixel size. The rest (spacings, fog, colours) is the scene's.
+pub(crate) fn member_post(block: &mut [f32], view: &[f64; 16], proj: &[f64; 16], pos: [f64; 3], cam: &MemberCamera) {
+    if block.len() < 18 {
+        return;
+    }
+    let sx = 1.0 / if proj[0] != 0.0 { proj[0] } else { 1.0 };
+    let sy = 1.0 / if proj[5] != 0.0 { proj[5] } else { 1.0 };
+    for i in 0..3 {
+        block[i] = pos[i] as f32;
+        // Column-major view: its rows are the camera's axes in the world.
+        block[4 + i] = (view[i * 4] * sx) as f32;
+        block[8 + i] = (view[i * 4 + 1] * sy) as f32;
+        block[12 + i] = -view[i * 4 + 2] as f32;
+    }
+    block[15] = if cam.ortho { 0.0 } else { 1.0 };
+    block[16] = 1.0 / cam.width.max(1) as f32;
+    block[17] = 1.0 / cam.height.max(1) as f32;
+}
+
+/// The GPU tracks' place uniform (`writeTracksUniform`) with the member's camera: its view, its
+/// place, and the pixels a unit takes in its picture (focal length or the parallel view's units a
+/// pixel), which decide each unit's build, its least size on screen and whether it is a dart.
+pub(crate) fn member_tracks(uniform: &mut [u32], vp: &[f64; 16], pos: [f64; 3], cam: &MemberCamera) {
+    if uniform.len() < 22 {
+        return;
+    }
+    for i in 0..16 {
+        uniform[i] = (vp[i] as f32).to_bits();
+    }
+    for i in 0..3 {
+        uniform[16 + i] = (pos[i] as f32).to_bits();
+    }
+    let h = cam.height.max(1) as f64;
+    let (focal, ortho) = if cam.ortho { (0.0, cam.ortho_height as f64 / h) } else { (h / (2.0 * ((cam.fov as f64).clamp(1.0, 179.0).to_radians() * 0.5).tan()), 0.0) };
+    uniform[20] = (focal as f32).to_bits();
+    uniform[21] = (ortho as f32).to_bits();
+}
+
 /// WebGL depth to reverse-Z (`REVERSE_Z_REMAP`): z' = (w - z) / 2.
 const REMAP: [f64; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.5, 0.0, 0.0, 0.0, 0.5, 1.0];
 
@@ -236,8 +279,11 @@ impl Renderer {
     /// lines, capture zones, spawn marks, volume contours, engagement ranges - with the camera's
     /// numbers in each part set for the member's. The tables and meshes the host's packets brought
     /// are the renderer's already: not taken again.
-    pub fn member_packet(&self, cam: &MemberCamera) -> Option<Packet> {
+    pub fn member_packet(&self, cam: &MemberCamera, member: u64) -> Option<Packet> {
         let mut p = self.last_frame.clone()?;
+        // The members' own figures (`memberFigures.ts`): this member's in place of the host's below.
+        let own = p.members.iter().find(|m| m.id == member).cloned();
+        p.members = Default::default();
         p.color_lut = None;
         p.curve_lut = None;
         p.signs = None;
@@ -261,8 +307,9 @@ impl Renderer {
             // The units' views are the host's to take; the member's view draws what they hold.
             r.captures.clear();
         }
-        // The tactical display's block is the host's camera's: a member's view goes without it.
-        p.post = None;
+        // The tactical display's screen pass: the host's, its camera's numbers set for the member's below
+        // (`member_post`); `draw_member` puts it in place of the host's while the member's view draws.
+        p.post = self.post_frame.clone().map(Some);
         // The host's world heat is shown, not taken again: its rows are in the grid already.
         if let Some(w) = p.world.as_mut() {
             w.plan.clear();
@@ -284,7 +331,14 @@ impl Renderer {
             f[F_VIEW_X] = 0.0;
             f[F_VIEW_Y] = 0.0;
             f[F_COMPOSITE_ONLY] = 0.0;
-            // The host's camera: the camera's numbers in the overlays and ranges stay as they are.
+            // The host's camera: the camera's numbers in the overlays and ranges stay as they are; the
+            // screen pass's pixel size is the picture's.
+            if let Some(Some(post)) = p.post.as_mut() {
+                if post.block.len() >= 18 {
+                    post.block[16] = 1.0 / cam.width.max(1) as f32;
+                    post.block[17] = 1.0 / cam.height.max(1) as f32;
+                }
+            }
             return Some(p);
         }
         let v: [f64; 16] = cam.view.map(|x| x as f64);
@@ -307,6 +361,25 @@ impl Renderer {
         f[F_VIEW_X] = 0.0;
         f[F_VIEW_Y] = 0.0;
         f[F_COMPOSITE_ONLY] = 0.0;
+        // The screen pass from the member's camera (`packPostUniforms`).
+        if let Some(Some(post)) = p.post.as_mut() {
+            member_post(&mut post.block, &v, &proj, pos, cam);
+        }
+        // The GPU tracks place, size and pick each unit's build from the member's camera, not the host's.
+        if let Some(t) = p.tracks.as_mut() {
+            member_tracks(&mut t.uniform, &vp, pos, cam);
+        }
+        // The figures the page built from this member's camera (`memberFigures.ts`), when it did.
+        if let Some(m) = own {
+            p.figures = m.figures;
+            p.instances = m.instances;
+            p.cubes = m.cubes;
+            match (m.glyphs, p.glyphs.as_mut()) {
+                (Some(g), _) => p.glyphs = Some(g),
+                (None, Some(g)) => g.instances.clear(),
+                (None, None) => {}
+            }
+        }
         // The figures' view relative to the host's origin (their instances are relative to it).
         let o = [f[F_ORIGIN] as f64, f[F_ORIGIN + 1] as f64, f[F_ORIGIN + 2] as f64];
         for i in 0..16 {
@@ -359,6 +432,10 @@ impl Renderer {
         if let Some(b) = self.bin.as_mut() {
             std::mem::swap(&mut b.grid, &mut s.grid);
             std::mem::swap(&mut b.bins, &mut s.bins);
+        }
+        // The tactical display's textures are the picture's size: each view keeps its own.
+        if let Some(post) = self.post.as_mut() {
+            post.swap_targets(&mut s.post);
         }
     }
 
@@ -464,7 +541,8 @@ impl Renderer {
         let heat = std::mem::take(&mut self.pending_heat);
         let probe = self.pending_probe.take();
         let stats = std::mem::take(&mut self.stats);
-        let post = self.post_frame.take();
+        // The member's screen pass (its packets carry it, `member_packet`), the host's put back after.
+        let post = std::mem::replace(&mut self.post_frame, p.post.clone().flatten());
         self.draw(&packets, out, size, false);
         self.post_frame = post;
         self.member_drawing = false;
@@ -479,6 +557,44 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FB12-S3: a member's tactical display is drawn from its own camera, not the host's.
+    #[test]
+    fn member_post_takes_the_members_camera() {
+        // Looking down -z from (3, 2, 40), as the page's view matrix has it.
+        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -3.0, -2.0, -40.0, 1.0], fov: 60.0, ortho: false, ortho_height: 0.0, width: 1280, height: 720, follow_host: false };
+        let v = cam.view.map(|x| x as f64);
+        let proj = projection(&cam, 1.0, 1000.0);
+        let mut block = vec![9.0f32; 44];
+        block[20] = 0.7; // the scene's numbers stay
+        member_post(&mut block, &v, &proj, [3.0, 2.0, 40.0], &cam);
+        assert_eq!(&block[0..3], &[3.0, 2.0, 40.0]);
+        assert_eq!(&block[12..15], &[0.0, 0.0, -1.0]);
+        let half_tan = (30f64.to_radians()).tan();
+        assert!((block[9] as f64 - half_tan).abs() < 1e-6, "up over the projection's scale: {}", block[9]);
+        assert!((block[4] as f64 - half_tan * 1280.0 / 720.0).abs() < 1e-5);
+        assert_eq!(block[15], 1.0);
+        assert_eq!(block[16], 1.0 / 1280.0);
+        assert_eq!(block[20], 0.7);
+    }
+
+    /// FB12-S1/S2: the GPU tracks pick each unit's build and its least size from the member's camera.
+    #[test]
+    fn member_tracks_take_the_members_camera() {
+        let cam = MemberCamera { view: [0.0; 16], fov: 90.0, ortho: false, ortho_height: 0.0, width: 800, height: 600, follow_host: false };
+        let mut u = vec![0u32; 48];
+        u[22] = 36f32.to_bits(); // the least pixels: the host's setting, kept
+        let vp: [f64; 16] = std::array::from_fn(|i| i as f64);
+        member_tracks(&mut u, &vp, [1.0, 2.0, 3.0], &cam);
+        assert_eq!(f32::from_bits(u[5]), 5.0);
+        assert_eq!(f32::from_bits(u[18]), 3.0);
+        assert!((f32::from_bits(u[20]) - 300.0).abs() < 1e-3, "focal {}", f32::from_bits(u[20]));
+        assert_eq!(f32::from_bits(u[21]), 0.0);
+        assert_eq!(f32::from_bits(u[22]), 36.0);
+        let ortho = MemberCamera { ortho: true, ortho_height: 120.0, ..cam };
+        member_tracks(&mut u, &vp, [0.0; 3], &ortho);
+        assert_eq!((f32::from_bits(u[20]), f32::from_bits(u[21])), (0.0, 0.2));
+    }
 
     #[test]
     fn invert_gives_identity() {

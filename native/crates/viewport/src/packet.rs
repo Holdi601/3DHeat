@@ -87,6 +87,20 @@ pub struct Packet {
     pub world: Option<WorldFrame>,
     /// The page's in-world labels (`SECTION_LABELS`, `labels.rs`).
     pub labels: Option<std::sync::Arc<crate::labels::LabelFrame>>,
+    /// The figures as each video member sees them from its own camera (`SECTION_MEMBER_FIGURES`,
+    /// `renderer/member_view.rs`): a member's view draws its own in place of `figures`.
+    pub members: std::sync::Arc<Vec<MemberFigures>>,
+}
+
+/// A video member's figures (`writeMemberFigures` in framePacket.ts): as `Packet`'s `figures`,
+/// `instances`, the glyphs and `cubes`, built from that member's camera.
+#[derive(Clone, Default)]
+pub struct MemberFigures {
+    pub id: u64,
+    pub figures: Vec<(u32, u32, u32)>,
+    pub instances: Vec<f32>,
+    pub glyphs: Option<Glyphs>,
+    pub cubes: Vec<f32>,
 }
 
 /// `SECTION_WORLD_HEAT` (`writeWorldHeat` in framePacket.ts): this frame's surface or volume heat,
@@ -700,6 +714,38 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
             SECTION_WORLD_HEAT => p.world = Some(read_world(&mut s)?),
             SECTION_LABELS => p.labels = Some(std::sync::Arc::new(crate::labels::read(body)?)),
             SECTION_TRAILS => p.kept_trails = Some(crate::trailkeep::read(body)?),
+            SECTION_MEMBER_FIGURES => {
+                let f = |w: &[u32]| w.iter().map(|x| f32::from_bits(*x)).collect::<Vec<f32>>();
+                let n = s.take()? as usize;
+                if n > 64 {
+                    bail!("member figures: {n} members");
+                }
+                let mut list = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let (lo, hi) = (s.take()?, s.take()?);
+                    let mut m = MemberFigures { id: key64(lo, hi), ..Default::default() };
+                    let batches = s.take()?;
+                    for _ in 0..batches {
+                        let word = s.take()?;
+                        let (mesh, skin) = if word & 0x8000_0000 != 0 { (word & 0x7fff_ffff, s.take()?) } else { (word, 0) };
+                        let count = s.take()?;
+                        let words = s.slice(count as usize * INSTANCE_STRIDE as usize)?;
+                        m.figures.push((mesh, count, skin));
+                        m.instances.extend(words.iter().map(|w| f32::from_bits(*w)));
+                    }
+                    if s.take()? == 1 {
+                        let head = f(s.slice(3)?);
+                        let sides = f(s.slice(64)?);
+                        let c = s.take()? as usize;
+                        let instances = f(s.slice(c * INSTANCE_STRIDE as usize)?);
+                        m.glyphs = Some(Glyphs { style: head[0], mode: head[1], ticks: head[2], sides, instances });
+                    }
+                    let c = s.take()? as usize;
+                    m.cubes = f(s.slice(c * 8)?);
+                    list.push(m);
+                }
+                p.members = std::sync::Arc::new(list);
+            }
             _ => bail!("unknown section {tag}"),
         }
     }
@@ -709,6 +755,41 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FB12-S1/S2: each video member's figures, built from its own camera, read apart from the host's.
+    #[test]
+    fn member_figures_section() {
+        let b = |v: f32| v.to_bits();
+        // One member (id 1 << 32 | 7): one batch of mesh 5 in atlas 9, one instance; one glyph; one cube.
+        let mut body = vec![1u32, 7, 1, 1, 0x8000_0000 | 5, 9, 1];
+        body.extend((0..16).map(|i| b(i as f32)));
+        body.extend([1, b(2.0), b(1.0), b(0.0)]);
+        body.extend((0..64).map(|_| b(0.5)));
+        body.push(1);
+        body.extend((0..16).map(|i| b(100.0 + i as f32)));
+        body.push(1);
+        body.extend((0..8).map(|i| b(-(i as f32))));
+        let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_MEMBER_FIGURES, body.len() as u32];
+        w.extend_from_slice(&body);
+        let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let p = decode(&bytes).unwrap();
+        assert!(p.figures.is_empty() && p.instances.is_empty(), "the host's own figures are not touched");
+        assert_eq!(p.members.len(), 1);
+        let m = &p.members[0];
+        assert_eq!(m.id, (1u64 << 32) | 7);
+        assert_eq!(m.figures, vec![(5, 1, 9)]);
+        assert_eq!(m.instances.len(), 16);
+        assert_eq!(m.instances[15], 15.0);
+        let g = m.glyphs.as_ref().unwrap();
+        assert_eq!((g.style, g.mode, g.ticks, g.sides.len()), (2.0, 1.0, 0.0, 64));
+        assert_eq!(g.instances[0], 100.0);
+        assert_eq!(m.cubes.len(), 8);
+        // Too many members is refused, not read.
+        let mut bad = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_MEMBER_FIGURES, 1, 65];
+        bad[5] = 1;
+        let bytes: Vec<u8> = bad.iter().flat_map(|x| x.to_le_bytes()).collect();
+        assert!(decode(&bytes).is_err());
+    }
 
     #[test]
     fn top_section_keeps_the_objectives_lines() {

@@ -777,7 +777,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 if got_any {
                     let mut sn = snap.lock();
                     if sn.lost.is_none() {
-                        sn.json = snapshot_json(&r, data.page_gen, true);
+                        sn.json = snapshot_json(&r, data.page_gen, true, &videos.members_json());
                     }
                 }
                 // Members' views (the video fallback) go on: they are not this window's picture.
@@ -953,7 +953,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             let extra = format!(" | gpuMs {:?} heatMs {:?} binned {} packets {} superseded {}", r.timer.ms(), r.timer.heat_ms(), r.stats.binned, r.stats.packets, r.stats.superseded);
             r.prof.collect(&extra);
         }
-        snap.lock().json = snapshot_json(&r, data.page_gen, hidden);
+        snap.lock().json = snapshot_json(&r, data.page_gen, hidden, &videos.members_json());
         if videos.active() {
             {
                 let mut s = snap.lock();
@@ -968,10 +968,10 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
 }
 
 /// The counters `viewport_frame` and `viewport_snapshot` answer (`NativeSnapshot` in the page).
-fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool) -> String {
+fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> String {
     let s = &r.stats;
     format!(
-        "{{\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{}}}",
-        r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden
+        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{}}}",
+        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden
     )
 }

@@ -570,6 +570,12 @@ export interface FrameParams {
    * from `cpu` (the CPU path's). Absent: none.
    */
   symbols?: SymbolParams | null;
+  /**
+   * The figures as each session member watching as video sees them from its own camera (the
+   * native viewport draws members' views, `member_view.rs`): each built by the same rules as
+   * `figureBatches`, with that member's view deciding builds and on-screen sizes. Absent: none.
+   */
+  memberFigures?: MemberFigures[] | null;
 
   /**
    * Ruler and probe geometry, drawn last and without depth testing so it stays
@@ -983,6 +989,12 @@ export interface Renderer {
   /** GPU bytes the GPU tracks hold now. */
   readonly gpuTracksBytes?: number;
   /**
+   * The cameras of the session members whose views this backend draws as video (the native
+   * viewport's `member_view.rs`), each member's own view only (not those following the host).
+   * Absent or empty: none; `FrameParams.memberFigures` is then not built.
+   */
+  memberCameras?(): readonly MemberCamera[];
+  /**
    * A frame's GPU time where it draws away from the page (the native viewport), smoothed, ms:
    * there a GPU that runs late misses presents while the page's own frames stay on time.
    * Absent or null: the page's frame times say it.
@@ -1105,6 +1117,29 @@ export interface CapturedFrame {
 export class GpuInitError extends Error {}
 
 /** How the far-off glyphs are drawn (`symbols/shaders.ts`). */
+/** A video member's camera as the native viewport has it (its snapshot's `members`). */
+export interface MemberCamera {
+  /** The member's view id (a decimal string: a u64 in the viewport). */
+  id: string;
+  /** World to camera, column-major. */
+  view: number[];
+  /** Vertical field of view, degrees. */
+  fov: number;
+  ortho: boolean;
+  orthoHeight: number;
+  width: number;
+  height: number;
+}
+
+/** A video member's figures (`FrameParams.memberFigures`). */
+export interface MemberFigures {
+  id: string;
+  batches: FigureBatch[];
+  glyphs: { data: Float32Array; count: number } | null;
+  cubes: Float32Array | null;
+  cubeCount: number;
+}
+
 export interface SymbolParams {
   /** `SYMBOL_STYLE_ID`. */
   style: number;

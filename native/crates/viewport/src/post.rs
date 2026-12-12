@@ -24,6 +24,17 @@ pub struct Place {
     pub scissor: (u32, u32, u32, u32),
 }
 
+/// The textures the screen pass draws through, at one picture's size: a member's view keeps its own
+/// (`member_view.rs`), so the host's and a member's of another size are not made again each frame.
+#[derive(Default)]
+pub struct PostTargets {
+    src: Option<(wgpu::Texture, wgpu::TextureView)>,
+    glow_a: Option<(wgpu::Texture, wgpu::TextureView)>,
+    glow_b: Option<(wgpu::Texture, wgpu::TextureView)>,
+    size: (u32, u32),
+    glow_size: (u32, u32),
+}
+
 pub struct Post {
     layout: wgpu::BindGroupLayout,
     down: wgpu::RenderPipeline,
@@ -108,6 +119,15 @@ impl Post {
             ..Default::default()
         });
         Self { layout, down, blur, fin, uniforms, sampler, src: None, glow_a: None, glow_b: None, size: (0, 0), glow_size: (0, 0), format }
+    }
+
+    /// This pass's textures for `t`'s (another view's), and the other way round.
+    pub fn swap_targets(&mut self, t: &mut PostTargets) {
+        std::mem::swap(&mut self.src, &mut t.src);
+        std::mem::swap(&mut self.glow_a, &mut t.glow_a);
+        std::mem::swap(&mut self.glow_b, &mut t.glow_b);
+        std::mem::swap(&mut self.size, &mut t.size);
+        std::mem::swap(&mut self.glow_size, &mut t.glow_size);
     }
 
     /// The texture the composite draws into this frame, at the picture's size (`begin`).

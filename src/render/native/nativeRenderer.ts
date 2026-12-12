@@ -43,6 +43,7 @@ import {
   type GpuLimits,
   type Renderer,
   type ActiveFilter,
+  type MemberCamera,
 } from '../types';
 import { TEAM_LIGHTNESS, teamPaletteIndex } from '../colors';
 import { filterColumnData, packFilterTable, packSignTables } from '../filterTables';
@@ -55,7 +56,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeMemberFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
@@ -158,6 +159,24 @@ interface Snapshot {
   adapter?: string;
   /** The viewport can no longer draw (its GPU device lost, its thread stopped): why (`viewport.rs` `mark_lost`). */
   lost?: string;
+  /** The video members' own cameras (`video.rs` `members_json`): id, view, fov, ortho, ortho height, size. */
+  members?: { id: string; view: number[]; fov: number; ortho: boolean; oh: number; w: number; h: number }[];
+}
+
+/** The video members' cameras in a snapshot, each checked (`Renderer.memberCameras`). */
+export function snapshotMembers(s: { members?: unknown }): MemberCamera[] {
+  if (!Array.isArray(s.members)) return [];
+  const out: MemberCamera[] = [];
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  for (const m of s.members.slice(0, 32)) {
+    if (!m || typeof m !== 'object') continue;
+    const o = m as Record<string, unknown>;
+    if (typeof o.id !== 'string' || !/^\d{1,20}$/.test(o.id)) continue;
+    if (!Array.isArray(o.view) || o.view.length !== 16 || !o.view.every(num)) continue;
+    if (!num(o.fov) || !num(o.oh) || !num(o.w) || !num(o.h) || o.w < 1 || o.h < 1) continue;
+    out.push({ id: o.id, view: o.view as number[], fov: o.fov, ortho: o.ortho === true, orthoHeight: o.oh, width: o.w, height: o.h });
+  }
+  return out;
 }
 
 const SIGN_SCRATCH = new Float32Array(FILTER_MASK_WIDTH * 2);
@@ -223,6 +242,17 @@ export class NativeRenderer implements Renderer {
     (args) => this.invoke('viewport_core_tracks', args),
     () => Math.floor(this.gpuTracksMaxBytes / 8),
   );
+
+  /** The video members' own cameras, as the viewport's last answer had them. */
+  memberCameras(): readonly MemberCamera[] {
+    if (this.snap !== this.membersOf) {
+      this.membersOf = this.snap;
+      this.members = snapshotMembers(this.snap);
+    }
+    return this.members;
+  }
+  private membersOf: Snapshot | null = null;
+  private members: MemberCamera[] = [];
 
   /** The keys' x, y, z, t in one binding (8 bytes a key), within half the GPU budget. */
   get gpuTracksMaxBytes(): number {
@@ -1051,12 +1081,18 @@ export class NativeRenderer implements Renderer {
     w.close();
     // The figures: meshes a slice a frame (as `GpuFigures` writes them), the frame's instances here.
     this.pumpMeshes();
-    if (p.figureBatches && p.figureBatches.length) {
+    // The video members' own figures (`memberFigures`): their meshes kept and sent as the host's are.
+    const members = p.memberFigures?.length ? p.memberFigures : null;
+    if ((p.figureBatches && p.figureBatches.length) || members) {
       this.meshFrame++;
-      for (const b of p.figureBatches) if (b.count > 0) this.meshFor(b.mesh);
-      w.open(SECTION.figures);
-      writeFigures(w, p.figureBatches, (id) => this.meshes.has(id), (b) => this.skins.get(b.skin)?.id ?? NO_SKIN);
-      w.close();
+      for (const b of p.figureBatches ?? []) if (b.count > 0) this.meshFor(b.mesh);
+      for (const m of members ?? []) for (const b of m.batches) if (b.count > 0) this.meshFor(b.mesh);
+      if (p.figureBatches?.length) {
+        w.open(SECTION.figures);
+        writeFigures(w, p.figureBatches, (id) => this.meshes.has(id), (b) => this.skins.get(b.skin)?.id ?? NO_SKIN);
+        w.close();
+      }
+      if (members) writeMemberFigures(w, members, p.symbols, (id) => this.meshes.has(id), (b) => this.skins.get(b.skin)?.id ?? NO_SKIN);
       this.evictMeshes();
     }
     if (p.gpuTracks) {

@@ -191,6 +191,26 @@ impl Videos {
         self.views.push(View { id, cam, seq, sent_ms, fps: fps.clamp(1, 120), due: Instant::now(), sink, state: ViewState::default(), target: None, slots: Vec::new() });
     }
 
+    /// The members' own cameras (not those following the host) for the page's snapshot
+    /// (`members`, `nativeRenderer.ts` `snapshotMembers`): the page builds each one's figures from
+    /// it (`memberFigures.ts`). The id as a string (a u64), the view, fov, ortho, its height, the size.
+    pub fn members_json(&self) -> String {
+        let mut out = String::from("[");
+        for v in self.views.iter().filter(|v| !v.cam.follow_host) {
+            let c = &v.cam;
+            if !c.view.iter().all(|x| x.is_finite()) || !c.fov.is_finite() || !c.ortho_height.is_finite() {
+                continue;
+            }
+            if out.len() > 1 {
+                out.push(',');
+            }
+            let view = c.view.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
+            out.push_str(&format!("{{\"id\":\"{}\",\"view\":[{view}],\"fov\":{},\"ortho\":{},\"oh\":{},\"w\":{},\"h\":{}}}", v.id, c.fov, c.ortho, c.ortho_height, c.width, c.height));
+        }
+        out.push(']');
+        out
+    }
+
     pub fn camera(&mut self, id: u64, cam: MemberCamera, seq: u32, sent_ms: f64) {
         if let Some(v) = self.views.iter_mut().find(|v| v.id == id) {
             v.cam = cam;
@@ -416,7 +436,7 @@ impl Videos {
         if w < 8 || h < 2 || w % 8 != 0 || h % 2 != 0 {
             return false;
         }
-        let Some(p) = r.member_packet(&cam) else { return false };
+        let Some(p) = r.member_packet(&cam, self.views[i].id) else { return false };
         let bytes = (w * h * 3 / 2) as u64;
         let device = r.device.clone();
         if self.pipe.is_none() {

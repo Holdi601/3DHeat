@@ -1246,7 +1246,7 @@ fn a_member_sees_what_the_host_sees() {
     let host = read_back(&r, &host_tex);
 
     let cam = heat3d_viewport::MemberCamera { view: [0.0; 16], fov: 50.0, ortho: false, ortho_height: 0.0, width: SIDE, height: SIDE, follow_host: true };
-    let mp = r.member_packet(&cam).expect("a member's packet");
+    let mp = r.member_packet(&cam, 0).expect("a member's packet");
     let mut state = heat3d_viewport::renderer::member_view::ViewState::default();
     let (member_tex, member_view) = target(&r);
     r.draw_member(&mut state, &mp, &member_view, (SIDE, SIDE));
@@ -1259,7 +1259,7 @@ fn a_member_sees_what_the_host_sees() {
 
     // A view of its own: the camera's numbers in the ranges and contours are the member's.
     let own = heat3d_viewport::MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, -0.5, -0.2, -3.0, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: SIDE, height: SIDE, follow_host: false };
-    let op = r.member_packet(&own).expect("an own view's packet");
+    let op = r.member_packet(&own, 0).expect("an own view's packet");
     let f = op.frame.as_ref().unwrap();
     let rg = op.ranges.as_ref().unwrap();
     assert_eq!(&rg.shell_uniform[..16], &f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16], "the shells' view");
