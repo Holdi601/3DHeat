@@ -1880,6 +1880,22 @@ G['growler-itv'] = { cls: 'light-strike', chassis: 'wheeled', length: 4.32, widt
 // Land Rover 101 Forward Control (4.13 x 1.84 m, 2.14 m): the cab over the front axle with its short, low flat nose, the
 // cargo body under a canvas tilt.
 G['land-rover-101'] = { cls: 'truck', chassis: 'wheeled', length: 4.13, width: 1.84, hullHeight: 2.14, axles: 2, axleAt: [0.61, -0.63], wheelRadius: 0.45, hull: 'truck', bed: 'none', cab: { length: 1.55, height: 2.14, outline: forwardCab(4.13, 1.84, 0.45, 1.55, 2.14, 0.3, 0.45, 8) }, addOns: cargo(-2.065, 0.45, 1.84, 0.95, 0.4, 2.14) };
+// Supacat ATMP (published 3.44 x 2.03 m, 1.85 m): the six-wheeled all-terrain platform - the low open tub with the
+// driver and a passenger up front behind the short nose, a roll bar behind their seats and the flat load bed with its
+// rails over the rear wheels. Wheel size, seat and rail heights are estimates.
+G['supacat-atmp'] = { cls: 'truck', chassis: 'wheeled', length: 3.44, width: 2.03, hullHeight: 0.95, axles: 3, axleAt: [0.62, 0, -0.62], wheelRadius: 0.37, hullOutline: { top: [[-1.72, 0.92], [1.25, 0.92], [1.72, 0.7]], bottom: [[-1.72, 0.45], [1.72, 0.5]], plan: [[-1.72, 0.84], [1.4, 0.84], [1.72, 0.66]], round: 8, stations: 8 }, addOns: [
+  bx(0.45, 0.95, 0, 0.92, 1.35, 1.2, DARK), ...[-1, 1].map((s) => rod([0.2, s * 0.78, 0.92], [0.2, s * 0.78, 1.85], 0.06, MT)), rod([0.2, -0.78, 1.85], [0.2, 0.78, 1.85], 0.06, MT),
+  ...[-1, 1].map((s) => rod([-1.7, s * 0.82, 1.25], [0.1, s * 0.82, 1.25], 0.04, MT)), bx(-1.7, -1.6, 0, 0.92, 1.25, 1.64, MT),
+] };
+// Husky TSV (International MXT-MVA; published 6.40 x 2.44 m, 2.31 m): the armoured four-door cab behind a long
+// bonnet and the crew pod behind it under one high roof, a machine-gun ring on the roof. Wheel and roof-line positions
+// are estimates.
+G['husky-tsv'] = { cls: 'mrap', ...car(6.4, 2.44, [[-3.2, 2.2], [-3.1, 2.31], [0.9, 2.31], [1.4, 1.75], [2.9, 1.6], [3.2, 1.3]], [0.6, -0.58], 0.58, 0.75, 10), addOns: RING(-0.6, 2.31) };
+// Steyr-Puch Pinzgauer 716 (4x4, published 4.07 x 1.80 m, 2.05 m, 2.2 m wheelbase) and 718 (6x6, 5.04 m, the second
+// rear axle 0.98 m behind the first): the forward-control cab over the front axle with its short flat nose, the
+// cargo body under a canvas tilt. Axle positions along the body are estimates.
+G['pinzgauer-716'] = { cls: 'truck', chassis: 'wheeled', length: 4.07, width: 1.8, hullHeight: 2.05, axles: 2, axleAt: [0.57, -0.51], wheelRadius: 0.46, hull: 'truck', bed: 'none', cab: { length: 1.5, height: 2.05, outline: forwardCab(4.07, 1.8, 0.46, 1.5, 2.05, 0.3, 0.45, 8) }, addOns: cargo(-2.035, 0.5, 1.8, 0.95, 0.4, 2.05) };
+G['pinzgauer-718'] = { cls: 'truck', chassis: 'wheeled', length: 5.04, width: 1.8, hullHeight: 2.05, axles: 3, axleAt: [0.636, -0.238, -0.628], wheelRadius: 0.46, hull: 'truck', bed: 'none', cab: { length: 1.5, height: 2.05, outline: forwardCab(5.04, 1.8, 0.46, 1.5, 2.05, 0.3, 0.45, 8) }, addOns: cargo(-2.52, 0.98, 1.8, 0.95, 0.4, 2.05) };
 
 
 // ---------------------------------------------------------------- modern rail

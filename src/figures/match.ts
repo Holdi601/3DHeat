@@ -188,6 +188,10 @@ export function figureForClass(cls: string): string | null {
 const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   // Points of reference that are no object (Tacview's bullseye, waypoints): no figure at all.
   [/bullseye|waypoint|navaid/i, [], 'marker'],
+  // A map marker a player put down (OCAP's "Marker" rows: Arma 3, Reforger) is drawn as a pin where it stands; the
+  // mission's own rows (events about no one, placed at the middle of everything) are no object.
+  [/^marker$/i, ['waypoint'], 'marker'],
+  [/^mission$/i, [], 'marker'],
   // An unguided rocket ("rocket", War Thunder's "rocket+arh_shell") is a rocket, not an air-to-air missile.
   [/(?<!spaa.?|anti.?air.?|air.?defen[cs]e.?|guided.?)rocket\b(?!.*missile)/i, ['rocket', 'aam'], 'missile'],
   // Not a missile-armed vehicle's class ("spaa_missile", "SAM_launcher" stays a missile only when bare).

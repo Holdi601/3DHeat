@@ -248,12 +248,24 @@ const ALIASES: Record<string, string> = {
   'm119a3': 'l118-light-gun',
   '2a18m': 'towed-gun',
   'zgu-1': 'zu-23-2', // nearest: a towed light AA gun
+  // Arma 3 (mod) vehicles the recordings drew as the plain truck.
+  'atmp': 'supacat-atmp',
+  'husky passenger': 'husky-tsv',
+  'husky support': 'husky-tsv',
+  'husky tsv': 'husky-tsv',
+  'pinzgauer 716': 'pinzgauer-716',
+  'pinzgauer 718': 'pinzgauer-718',
+  'landcruiser': 'pickup', // nearest: the Land Cruiser / Hilux class pickup
+  'land cruiser': 'pickup',
+  // An armed one (NSV, DShK, M2: a heavy machine gun on a pintle over the bed) is the HMG technical.
+  'land cruiser kaddb (nsv)': 'technical-hmg',
   // Arma 3's infantry roles (the role column): their own figures where the catalogue has one.
   'class:at': 'anti-tank',
   'class:medic': 'medic',
   'class:sniper': 'sniper',
   'class:marksman': 'sniper',
-  'class:aa': 'manpads',
+  'class:aa': 'aa-specialist',
+  'class:gl': 'grenadier',
   'class:mg': 'machine-gunner',
   'class:leader': 'squad-leader',
   'class:officer': 'officer',

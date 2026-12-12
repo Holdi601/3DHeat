@@ -199,6 +199,10 @@ export const CATALOG: Record<string, FigureEntry> = {
   officer: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'pistol', role: 'officer' }) },
   engineer: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'none', role: 'engineer' }) },
   'explosive-specialist': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'rifle', role: 'explosives' }) },
+  // Arma 3's AA specialist with a shoulder-fired anti-air missile aimed up (before, the kneeling MANPADS emplacement, a
+  // ground figure), and the grenadier's rifle with the launcher under it.
+  'aa-specialist': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'manpads' }) },
+  grenadier: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'gl' }) },
   crew: { domain: 'person', cls: 'crew', build: () => buildPerson({ carry: 'crew' }) },
   parachutist: { domain: 'person', cls: 'parachutist', build: buildParachutist },
   ...Object.fromEntries(Object.entries(G).map(([n, s]) => [n, { domain: 'ground' as const, cls: s.cls, build: () => buildGround(s) }])),

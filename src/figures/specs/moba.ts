@@ -67,6 +67,11 @@ const CLASSES: Record<string, string> = {
   cdota_npc_observer_ward: 'moba-ward',
   cdota_npc_observer_ward_truesight: 'moba-ward',
   cdota_unit_courier: 'moba-courier',
+  // The map's fixtures: a Watcher (a lantern on a post that gives vision when taken: nearest the ward), the Wisdom
+  // Shrine and the Lotus Pool (nearest the shrine). Thinkers, base blockers and announcers are no object.
+  cdota_npc_lantern: 'moba-ward',
+  cdota_basenpc_xp_fountain: 'moba-shrine',
+  cdota_basenpc_lotuspool: 'moba-shrine',
 };
 
 const ALIASES: Record<string, string> = {};

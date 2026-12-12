@@ -19,7 +19,7 @@ import { blob, block, tube } from './parts';
 import type { Rgb } from '../race/geometry';
 
 export type Stance = 'stand' | 'crouch' | 'prone' | 'supine';
-export type Kitbag = 'rifle' | 'sniper' | 'launcher' | 'crew' | 'medic' | 'none' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol' | 'shield';
+export type Kitbag = 'rifle' | 'sniper' | 'launcher' | 'crew' | 'medic' | 'none' | 'smg' | 'shotgun' | 'dmr' | 'lmg' | 'pistol' | 'shield' | 'gl' | 'manpads';
 
 export interface PersonSpec {
   stance?: Stance;
@@ -107,7 +107,10 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
     block(tb, fr, v(0.2, 0, 0.16), 0.7 * s, 0.42 * b * s, 0.24 * s, tc);
     blob(F, fr, v(0.68, 0, 0.24), v(0.12, 0.1, 0.11), PAINT.skin);
     if (helmet) blob(T, fr, v(0.69, 0, 0.3), v(0.14, 0.13, 0.08), grey(0.55));
-    if (carry === 'rifle' || carry === 'sniper') tube(F, fr, v(0.45, 0.12, 0.2), v(carry === 'sniper' ? 1.65 : 1.35, 0.12, 0.2), 0.03 * s, 0.025 * s, PAINT.dark, 6);
+    if (carry === 'rifle' || carry === 'sniper' || carry === 'gl') tube(F, fr, v(0.45, 0.12, 0.2), v(carry === 'sniper' ? 1.65 : 1.35, 0.12, 0.2), 0.03 * s, 0.025 * s, PAINT.dark, 6);
+    if (carry === 'gl') tube(F, fr, v(0.95, 0.12, 0.14), v(1.25, 0.12, 0.14), 0.045 * s, 0.045 * s, PAINT.dark, 8);
+    // A MANPADS lies beside the body, along it.
+    if (carry === 'manpads') tube(F, fr, v(-0.4, 0.3, 0.14), v(1.12, 0.3, 0.14), 0.045 * s, 0.045 * s, PAINT.metal, 8);
     if (spec.vest) {
       const [vb, vc] = o ? P('gear', 1, 1) : spec.band ? [F, spec.band] : [T, grey(0.45)];
       block(vb, fr, v(0.25, 0, 0.3), 0.5 * s, 0.44 * b * s, 0.06 * s, vc);
@@ -180,7 +183,20 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
     const [ab, ac] = P('top', 0.78, 0.85);
     for (const side of [-0.25 * b, 0.25 * b]) tube(ab, fr, v(0, side, shoulder), hands, 0.05 * b * s, 0.045 * b * s, ac, 5);
   }
-  if (carry === 'rifle') tube(F, fr, v(0.12, 0.08, shoulder - 0.12), v(0.92, 0.04, shoulder - 0.2), 0.035 * s, 0.025 * s, PAINT.dark, 6);
+  if (carry === 'rifle' || carry === 'gl') tube(F, fr, v(0.12, 0.08, shoulder - 0.12), v(0.92, 0.04, shoulder - 0.2), 0.035 * s, 0.025 * s, PAINT.dark, 6);
+  // A grenadier's launcher under the rifle's fore-end: a short, fat tube (about 0.3 m, 40 mm bore; estimate).
+  if (carry === 'gl') tube(F, fr, v(0.55, 0.06, shoulder - 0.27), v(0.85, 0.05, shoulder - 0.3), 0.05 * s, 0.05 * s, PAINT.dark, 8);
+  if (carry === 'manpads') {
+    // A shoulder-fired anti-air missile aimed up at the sky: the launch tube 1.52 m long (FIM-92 Stinger, published),
+    // about 9 cm across (estimate), the grip stock under it at the shoulder and the flat IFF antenna standing out to
+    // the left ahead of it (estimates).
+    const up = 0.42;
+    const [c, n] = [Math.cos(up), Math.sin(up)];
+    const at = (d: number, side: number, h: number) => v(-0.5 + d * c, side, shoulder + 0.08 + d * n + h);
+    tube(F, fr, at(0, 0.17, 0), at(1.52, 0.17, 0), 0.045 * s, 0.05 * s, PAINT.metal, 8);
+    block(F, fr, at(0.62, 0.17, -0.1), 0.2 * s, 0.05 * s, 0.14 * s, PAINT.dark);
+    block(F, fr, at(0.78, 0.06, 0.06), 0.03 * s, 0.16 * s, 0.14 * s, PAINT.dark);
+  }
   if (carry === 'sniper') {
     tube(F, fr, v(0.1, 0.08, shoulder - 0.12), v(1.25, 0.04, shoulder - 0.2), 0.035 * s, 0.022 * s, PAINT.dark, 6);
     tube(F, fr, v(0.35, 0.06, shoulder - 0.06), v(0.6, 0.06, shoulder - 0.07), 0.035 * s, 0.035 * s, PAINT.metal, 6);
