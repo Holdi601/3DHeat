@@ -4,7 +4,7 @@ import { classify, classOfKind, classOfType, Domain, isEffectDomain, packWord, S
 import { affiliationOf, autoSide, FRIEND, HOSTILE, NEUTRAL, sideTable, UNKNOWN } from './affiliation';
 import { ATLAS_COLUMNS, ATLAS_HEIGHT, ATLAS_ROWS, ATLAS_WIDTH, CELL, cellDrawings, cellOrigin, drawAtlas, EFFECTS, LAYOUT, natoFrameCell, type Ctx2D } from './atlas';
 import { DART_MESHES, dartIndex, dartMesh, dartMeshes, hasDart, SHAPE_FLOAT } from './darts';
-import { FAR_MODE_ID, farLook, symbolThreshold, WEAPON_PX } from './lod';
+import { DART_PX_MAX, FAR_MODE_ID, farLook, governDart, symbolThreshold, WEAPON_PX } from './lod';
 import { symbolGlslFs, symbolGlslVs, symbolWgsl } from './shaders';
 import { EVAL_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS } from '../gpuTracks/glsl';
 import { FINISH_WGSL, PLACE_WGSL } from '../gpuTracks/shader';
@@ -204,5 +204,28 @@ describe('shader sources', () => {
     for (const src of [symbolGlslVs(), symbolGlslFs(), symbolWgsl(), PLACE_WGSL, FINISH_WGSL, EVAL_GLSL_VS, STREAK_GLSL_VS, TRAIL_GLSL_VS]) {
       expect(src).not.toMatch(/\$\{|undefined|NaN/);
     }
+  });
+});
+
+describe('the dart governor (FB12-M2: boxes although figures were picked)', () => {
+  const run = (mode: 'figure' | 'arrow', ms: number, frames = 300) => {
+    let px = 3;
+    for (let i = 0; i < frames; i++) px = governDart(px, ms, mode);
+    return px;
+  };
+  it('"figure" keeps a 20 px tank a figure however late the frames run', () => {
+    const late = run('figure', 45);
+    expect(late).toBeLessThan(1);
+    const look = farLook(FAR_MODE_ID.figure, Domain.Ground, 20, true, 36, late);
+    expect(look.figure).toBe(1);
+    expect(look.dart).toBe(false);
+  });
+  it('"arrow" still trades models for darts on late frames, and gives them back', () => {
+    const late = run('arrow', 45);
+    expect(late).toBe(DART_PX_MAX);
+    expect(farLook(FAR_MODE_ID.arrow, Domain.Ground, 20, true, 36, late).dart).toBe(true);
+    let px = late;
+    for (let i = 0; i < 2000; i++) px = governDart(px, 16.7, 'arrow');
+    expect(px).toBe(2);
   });
 });

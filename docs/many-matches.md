@@ -27,7 +27,7 @@ Each file is one match (or holds several). Parquet files and [`.3dheat`](contain
 | **By team** / **By match** | Colour by side, or a colour per match. |
 | **Mark where units died** | A mark where each unit died, for 10 s, 30 s, 120 s, or all so far. |
 
-The panel shows how many matches, units, rows and positions were read, the memory used and the load time. *Room for* is how many more positions the graphics card could still take. *Figures from* is the size on screen below which a unit is drawn as a small dart instead of its figure.
+The panel shows how many matches, units, rows and positions were read, the memory used and the load time. *Room for* is how many more positions the graphics card could still take. *Figures from* is the size on screen below which a unit is drawn as a small dart instead of its figure. With **At a distance: Arrow** it grows while frames run late; with **Figure** units stay figures.
 
 The look of the figures uses the same controls as the [match replay](match-replay.md#figures): **Figure size**, **Smallest figure on screen** and **At a distance**.
 

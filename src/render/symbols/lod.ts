@@ -2,8 +2,7 @@
  * How a unit is drawn by its size on screen, the "At a distance" setting:
  *
  * - figure: its own model, grown to the smallest size on screen; a dart only
- *   where the frame-time governor asks for one (`dartPx`), in its domain's
- *   shape.
+ *   below a quarter pixel at true size, never more on slow frames (`governDart`).
  * - arrow: as before - the model while it is `dartPx` long at true size,
  *   then its domain's dart (an aircraft arrow, a hull, a vehicle, a dot).
  * - symbol: the model while it is longer than the threshold (the size at
@@ -71,6 +70,24 @@ export function farLook(mode: number, domain: number, trueLen: number, hasMesh: 
   }
   const figure = hasMesh && trueLen >= dartPx;
   return { figure: figure ? 1 : 0, glyph: 0, dart: !figure && hasDart(domain), trueSize: false };
+}
+
+/** The dart threshold's ceiling, px of true length, while frames run late ("At a distance: arrow"). */
+export const DART_PX_MAX = 400;
+/** "At a distance: figure": a dart only below a quarter pixel at true size (tens of kilometres off), whatever the frame time. */
+export const FIGURE_DART_PX = 0.25;
+
+/**
+ * The frame-time governor of the dart threshold (`dartPx`) on the GPU tracks path, `ms` the frame time.
+ * "At a distance: figure" does not turn units into darts when frames run late: whoever picked figures
+ * sees figures (a ground vehicle's dart is a low box), the far and coarse builds and the triangle budget
+ * carry the load; only what is under a quarter pixel at true size stays a dart, as it always was. "Arrow": darts take over quickly when frames run late and give way slowly while they are on time.
+ */
+export function governDart(px: number, ms: number, mode: FarMode): number {
+  if (mode === 'figure') return FIGURE_DART_PX;
+  if (ms > 19) return Math.min(DART_PX_MAX, px * 1.08 + 0.25);
+  if (ms < 17.6) return Math.max(2, px * 0.985);
+  return Math.max(2, px);
 }
 
 /** The symbol threshold, px: where the model would be grown to its smallest size, else the symbol's own size. */

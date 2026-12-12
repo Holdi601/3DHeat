@@ -56,7 +56,7 @@ import { dropLinesOn, unitsPerMetre } from '../ui/replay/replayData';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
-import { FAR_MODE_ID, symbolThreshold } from './symbols/lod';
+import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
 import { sideTable, SYMBOL_STYLE_ID } from './symbols/affiliation';
 import type { MemberFigures, SymbolParams } from './types';
@@ -2727,9 +2727,8 @@ export class Engine {
     const ms = this.frameMsAvg;
     // Frames come at the display's rate when there is room (about 16.7 ms at 60 Hz): figures grow back slowly
     // while that holds, darts take over quickly when a frame runs late.
-    if (ms > 19) this.dartPx = Math.min(400, this.dartPx * 1.08 + 0.25);
-    // "At a distance: figure" keeps every model it can; the governor still turns the smallest into darts on slow frames.
-    else if (ms < 17.6) this.dartPx = Math.max(s.team.farMode === 'figure' ? 0.25 : 2, this.dartPx * 0.985);
+    // "At a distance: figure" keeps every unit a figure whatever the frame time (`governDart`).
+    this.dartPx = governDart(this.dartPx, ms, s.team.farMode);
     // Likewise the full detail: from 40 px on screen (`figures/detail.ts`), drawn from further up while frames run late.
     // ("Model detail" other than automatic: the full build from 40 px whatever the frame time.)
     if (s.team.modelDetail !== 'auto') this.fullPx = FULL_FROM_PX;
