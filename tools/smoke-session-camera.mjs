@@ -22,7 +22,7 @@
  *   node tools/smoke-session-camera.mjs [--data DIR] [--matches N] [--delay MS] [--jitter MS] [--loss P] [--shots DIR]
  *
  * Without `--data`: the demo matches (`node tools/demo-data.mjs`: tools/.shots/demo/mass, made up). Needs the dev
- * server (APP, default http://127.0.0.1:5347/) and the server binary (HEAT3D_SERVE_BIN). Headless Chromium, software
+ * server (APP, default http://127.0.0.1:5347/) and the server (tools/serve-bin.mjs: HEAT3D_SERVE_BIN or built here). Headless Chromium, software
  * GL; no window opens. Exits 1 when a check fails. Hold the bench lock around it (`gpu-lock.py`) on a shared PC.
  */
 import { spawn } from 'node:child_process';
@@ -31,14 +31,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
+import { serveBin } from './serve-bin.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : def;
 };
 const APP = process.env.APP ?? 'http://127.0.0.1:5347/';
-const BIN = process.env.HEAT3D_SERVE_BIN;
-if (!BIN || !existsSync(BIN)) throw new Error('set HEAT3D_SERVE_BIN to the 3dheat server binary');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const SHOTS = arg('shots', '');
 const DELAY = Number(arg('delay', '100'));
 const JITTER = Number(arg('jitter', '50'));
