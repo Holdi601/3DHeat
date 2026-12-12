@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sliceBudget, sliceFrame } from '../../data/slices';
 import type { Dataset } from '../../state/types';
 import { unitsOf, unitsSoon } from './units';
+import { eventKindsSteps } from './replayData';
 
 /**
  * The Match tab opened as a big recording comes in: its panels and the frame took the units (50 ms), the matches
@@ -87,5 +88,21 @@ describe('the Match tab opened with the data', () => {
     const frame = overlay.slice(overlay.indexOf('useAnimationFrame(() => {'));
     expect(frame).not.toMatch(/\bunitsOf\(/);
     expect(frame).toMatch(/unitsSoon\(dataset\)/);
+  });
+
+  it('the warm-up after a load takes the events and their kinds in steps (FB12-D1: 73 ms whole after 165 CS2 matches)', () => {
+    const warm = readFileSync(join(__dirname, 'warmMatch.ts'), 'utf8');
+    expect(warm).not.toMatch(/\beventRows\(|\beventKinds\(/);
+    expect(warm).toMatch(/yield\* eventRowsSteps\(/);
+    expect(warm).toMatch(/yield\* eventKindsSteps\(/);
+    const labels = Array.from({ length: 300_000 }, (_, i) => (i % 3 ? 'kill' : 'fire'));
+    const ev = { rows: new Uint32Array(labels.length), labels, texts: labels.map(() => ''), persons: new Int32Array(labels.length) };
+    const g = eventKindsSteps(ev);
+    let yields = 0;
+    let r = g.next();
+    for (; !r.done; r = g.next()) yields++;
+    expect(yields).toBeGreaterThanOrEqual(4);
+    expect(r.value.names).toEqual(['fire', 'kill']);
+    expect(Array.from(r.value.counts)).toEqual([100_000, 200_000]);
   });
 });

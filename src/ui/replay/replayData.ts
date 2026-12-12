@@ -55,12 +55,22 @@ const kindsCache = new WeakMap<EventRows, EventKinds>();
  * rather than a set of strings (the events list of a battle went through hundreds of thousands).
  */
 export function eventKinds(ev: EventRows): EventKinds {
+  const g = eventKindsSteps(ev);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `eventKinds` in steps of `EVENT_STEP` events: 165 CS2 matches have millions of events, 45 ms whole (FB12-D1). */
+export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, void> {
   const hit = kindsCache.get(ev);
   if (hit) return hit;
   const at = new Map<string, number>();
   const ids = new Int32Array(ev.labels.length);
   const names: string[] = [];
   for (let i = 0; i < ids.length; i++) {
+    if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
     const l = ev.labels[i];
     let k = at.get(l);
     if (k === undefined) {

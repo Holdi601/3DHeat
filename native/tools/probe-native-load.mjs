@@ -38,6 +38,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { SourceMapConsumer } from 'source-map-js';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -59,6 +60,23 @@ const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
 /** `--profile <path>`: a CPU profile of the page over the frames, written to <path>-<load>.cpuprofile, its top self times printed. */
 const PROFILE = arg('profile', null);
 const FRAMES_MS = Number(arg('frames-ms', 8000));
+/** `--settle-ms`: how long the page is left after the load before the frames are timed (0: at once, as a user would move). */
+const SETTLE_MS = Number(arg('settle-ms', 0));
+
+/** Stack positions in the bundle (`assets/index-*.js:line:col`) as source positions, from the build's source maps in `dist`. */
+const maps = new Map();
+function fromMap(text) {
+  return String(text).replace(/(?:https?:\/\/[^\s()]*?)?\/assets\/([\w.-]+\.js):(\d+):(\d+)/g, (all, file, line, col) => {
+    let m = maps.get(file);
+    if (m === undefined) {
+      const at = resolve(import.meta.dirname, '..', '..', 'dist', 'assets', `${file}.map`);
+      m = existsSync(at) ? new SourceMapConsumer(JSON.parse(readFileSync(at, 'utf8'))) : null;
+      maps.set(file, m);
+    }
+    const o = m?.originalPositionFor({ line: Number(line), column: Number(col) - 1 });
+    return o?.source ? `${o.source.replace(/^(\.\.\/)+/, '')}:${o.line}` : all;
+  });
+}
 
 /** `--heap-profile <path>`: a sampling heap profile of the page over the load, written to <path>-<load>.heapprofile, the sites holding most printed. */
 const HEAP_PROFILE = arg('heap-profile', null);
@@ -252,9 +270,30 @@ async function attempt(rows) {
       const rt = await page.context().newCDPSession(page);
       await rt.send('HeapProfiler.collectGarbage').catch(() => {});
       heap = await rt.send('Runtime.getHeapUsage').catch(() => null);
+      // The dataset's own arrays in the page, by field (a buffer counted once): what of the array buffers is the rows.
+      if (heap)
+        heap.dataset = await page
+          .evaluate(async () => {
+            const d = (await globalThis.__heat3dNative.store()).getState().dataset;
+            const seen = new Set();
+            const out = {};
+            const add = (k, v) => {
+              if (!ArrayBuffer.isView(v) || seen.has(v.buffer)) return;
+              seen.add(v.buffer);
+              out[k] = (out[k] ?? 0) + v.buffer.byteLength;
+            };
+            for (const [k, v] of Object.entries(d ?? {})) add(k, v);
+            for (const a of d?.attrs ?? []) add(`attr ${a.name}`, a.data);
+            return { rows: d?.count ?? 0, bytes: out };
+          })
+          .catch(() => null);
       if (PROFILE) await rt.send('Profiler.enable').then(() => rt.send('Profiler.setSamplingInterval', { interval: 200 })).then(() => rt.send('Profiler.start'));
-      frames = await page.evaluate(async (ms) => {
+      frames = await page.evaluate(async ([ms, settle]) => {
         const eng = globalThis.__3dheat_engine;
+        if (settle > 0) await new Promise((r) => setTimeout(r, settle));
+        // The slice steps over 8 ms (`data/slices.ts`): those of the load and its settling, then those of the frames.
+        const sl = globalThis.__heat3dSlices;
+        const before = sl ? sl.long.splice(0) : [];
         await globalThis.__heat3dNative.play(true);
         // The engine's own work a frame (`frameWork`), apart from the display's pacing and the GPU.
         const w = eng.frameWork;
@@ -276,8 +315,16 @@ async function attempt(rows) {
         for (let i = n0 + 30; w && i < w.n && cpu.length < w.cpu.length; i++) cpu.push(w.cpu[i % w.cpu.length]);
         cpu.sort((a, b) => a - b);
         const c = (p) => (cpu.length ? cpu[Math.min(cpu.length - 1, Math.floor(cpu.length * p))] : null);
-        return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], cpu: { p50: c(0.5), p99: c(0.99), max: cpu.length ? cpu[cpu.length - 1] : null } };
-      }, FRAMES_MS);
+        return {
+          n: s.length,
+          p50: q(0.5),
+          p99: q(0.99),
+          max: s[s.length - 1],
+          cpu: { p50: c(0.5), p99: c(0.99), max: cpu.length ? cpu[cpu.length - 1] : null },
+          longSteps: { load: before, frames: sl ? sl.long.splice(0) : [] },
+        };
+      }, [FRAMES_MS, SETTLE_MS]);
+      for (const k of ['load', 'frames']) for (const st of frames.longSteps[k]) st.at = fromMap(st.at);
       if (PROFILE) {
         const { profile: prof } = await rt.send('Profiler.stop');
         writeFileSync(`${PROFILE}-${rows}.cpuprofile`, JSON.stringify(prof));
@@ -317,8 +364,17 @@ for (const rows of loads) {
         (r.heap ? ` | JS heap ${gb(r.heap.usedSize)} GB, array buffers ${gb(r.heap.backingStorageSize ?? 0)} GB` : '') +
         (r.load.ok && r.load.stats?.rows ? ` | core ${Math.round(((r.memory.after?.app ?? 0) - (r.memory.before?.app ?? 0)) / r.load.stats.rows)} B/row held after` : ''),
     );
+    if (r.heap?.dataset) {
+      const b = Object.entries(r.heap.dataset.bytes).sort((x, y) => y[1] - x[1]);
+      const sum = b.reduce((a, [, v]) => a + v, 0);
+      console.log(`  page dataset arrays ${gb(sum)} GB for ${r.heap.dataset.rows} page rows (${Math.round(sum / Math.max(1, r.heap.dataset.rows))} B/row): ${b.slice(0, 12).map(([k, v]) => `${k} ${(v / 2 ** 20).toFixed(0)} MB`).join(', ')}`);
+    }
     if (r.held) console.log(`  page heap still held after the load, by where it was made:\n  ${r.held.join('\n  ')}`);
     if (r.profile) console.log(`  page CPU over the frames:\n  ${r.profile.join('\n  ')}`);
+    for (const k of ['load', 'frames']) {
+      const ls = r.frames?.longSteps?.[k] ?? [];
+      if (ls.length) console.log(`  slice steps over 8 ms (${k}):\n  ${ls.map((x) => `${x.ms} ms ${x.at}`).join('\n  ')}`);
+    }
   }
 }
 console.log(JSON.stringify(results, null, 1));

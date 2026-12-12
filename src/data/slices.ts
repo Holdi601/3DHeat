@@ -58,8 +58,22 @@ export function sliceFrameEnd(now = performance.now()): void {
 function budget(): number {
   return Math.max(MIN_SLICE_MS, Math.min(sliceBudget.ms, FRAME_TARGET_MS - ownMs));
 }
-/** The longest single step seen, ms: what a slice cannot split. */
-export const sliceStats = { longest: 0, steps: 0 };
+/**
+ * The longest single step seen, ms: what a slice cannot split. `long` keeps the steps over `LONG_STEP_MS`
+ * (at most 20), each with where its job was asked for (`jobOrigin`), for probes to find a frame's hitch
+ * (`window.__heat3dSlices`; read by `native/tools/probe-native-load.mjs`).
+ */
+export const sliceStats = { longest: 0, steps: 0, long: [] as { ms: number; at: string }[] };
+const LONG_STEP_MS = 8;
+
+/** Where each job was asked for: a few lines of the stack, recorded when the job starts (rare, not per step). */
+const origins = new WeakMap<object, string>();
+function noteOrigin(g: object): void {
+  if (origins.has(g)) return;
+  const stack = new Error().stack ?? '';
+  origins.set(g, stack.split('\n').slice(2, 6).join(' < '));
+}
+if (typeof globalThis !== 'undefined') (globalThis as { __heat3dSlices?: typeof sliceStats }).__heat3dSlices = sliceStats;
 
 /**
  * What a job yields before a step it cannot split (a figure's model built
@@ -82,6 +96,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
       // Nothing to wait for without a frame loop: the jobs that wait only do so in the viewer.
     }
   }
+  noteOrigin(g);
   const now = performance.now();
   if (now - windowStart > (frameDriven ? FRAME_FALLBACK_MS : WINDOW_MS)) {
     windowStart = now;
@@ -95,6 +110,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
     const after = performance.now();
     sliceStats.steps++;
     if (after - t > sliceStats.longest) sliceStats.longest = after - t;
+    if (after - t > LONG_STEP_MS && sliceStats.long.length < 20) sliceStats.long.push({ ms: Math.round(after - t), at: origins.get(g) ?? '?' });
     t = after;
     if (r.done) {
       spent += t - now;
@@ -140,6 +156,7 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
   if (!g) {
     g = start();
     jobs.set(key, g);
+    noteOrigin(g);
   }
   // Its one step past the budget taken this frame already: asked again (the motion model, once per figure), it
   // waits for the next. Each asking took a step, and a frame that drew fifty figures spent a tenth of a second.
@@ -212,6 +229,7 @@ function schedule(): void {
  */
 export function inFrames<T>(g: SliceJob<T>): Promise<T> {
   if (!slicing()) return Promise.resolve(drainJob(g));
+  noteOrigin(g);
   return new Promise<T>((resolve) => {
     queued.push({ g, resolve: resolve as (v: unknown) => void });
     schedule();
@@ -252,6 +270,7 @@ export function soon<K extends object, T>(steps: (k: K) => SliceJob<T>, key: K):
   const g = steps(key);
   // Without the frame loop (tests, tools) whole, now.
   if (!slicing()) return { value: drainJob(g) };
+  noteOrigin(g);
   const first = g.next();
   if (first.done) return { value: first.value };
   const job = inFrames(g);

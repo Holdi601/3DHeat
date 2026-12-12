@@ -14,7 +14,7 @@ import { inFrames, soon } from "../../data/slices";
 import { matchIndexSteps } from "../../figures/match";
 import { figurePackReady } from "../../figures/catalog";
 import { autoBookmarksSteps } from "./bookmarks";
-import { eventKinds, eventRows } from "./replayData";
+import { eventKindsSteps, eventRowsSteps } from "./replayData";
 import { dataKey } from "../../notes/anchors";
 import { sessionIndexSteps } from "../../data/sessionIndex";
 import { matchesSteps } from "../../match/matches";
@@ -42,8 +42,9 @@ export function installMatchWarm(store: Host): () => void {
     void Promise.resolve(marks).then(() =>
       inFrames(
         (function* () {
-          const ev = eventRows(rows);
-          if (ev) eventKinds(ev);
+          // In steps: whole, the events and their kinds held a frame 73 ms after 165 CS2 matches (FB12-D1).
+          const ev = yield* eventRowsSteps(rows);
+          if (ev) yield* eventKindsSteps(ev);
           yield;
           dataKey(rows);
         })(),
