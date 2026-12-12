@@ -14,14 +14,15 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { impair } from './net-impair.mjs';
+import { serveBin } from './serve-bin.mjs';
 
 const APP = process.env.APP ?? 'http://127.0.0.1:5318/';
-const BIN = process.env.HEAT3D_SERVE_BIN ?? ['E:/cargo-targets/3dheat/release/3dheat.exe'].find(existsSync);
-if (!BIN) throw new Error('no 3dheat binary: set HEAT3D_SERVE_BIN');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const argv = process.argv.slice(2);
 const IMPAIR = (argv.includes('--impair') ? argv[argv.indexOf('--impair') + 1] : '100,40,0.03').split(',').map(Number);
 const PORT = Number(process.env.SESSION_PORT ?? 7900 + Math.floor(Math.random() * 90));
@@ -105,7 +106,7 @@ try {
   await S(host, (id) => window.__heat3dSession.client.admin('admit', id, { role: 'draw' }), id);
   await until(m, () => window.__heat3dSession.store.getState().state === 'joined');
   // The member takes the host's changes without being asked each time (the default asks).
-  await S(m, () => window.__heat3dSession.client.setSync({ on: true, askHost: false }));
+  await S(m, () => window.__heat3dSession.client.setSync({ on: true }));
   await wait(3000);
   // The match replay, as the host has it.
   await S(host, () => window.__3dheat.useStore.getState().setMode('team'));

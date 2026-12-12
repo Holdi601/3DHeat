@@ -27,13 +27,14 @@
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { serveBin } from './serve-bin.mjs';
 
 const APP = process.env.APP ?? 'http://127.0.0.1:5297/';
-const BIN = process.env.HEAT3D_SERVE_BIN ?? ['E:/cargo-targets/3dheat/release/3dheat.exe'].find(existsSync);
-if (!BIN) throw new Error('set HEAT3D_SERVE_BIN');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const ROOT = process.env.SHARE_ROOT ?? join(tmpdir(), 'heat3d-share-smoke-levels');
 const SHOTS = process.env.SHOTS ?? '';
 const PORT = Number(process.env.SESSION_PORT ?? 7950 + Math.floor(Math.random() * 40));

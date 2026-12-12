@@ -25,14 +25,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
+import { serveBin } from './serve-bin.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : def;
 };
 const APP = process.env.APP ?? 'http://127.0.0.1:5331/';
-const BIN = process.env.HEAT3D_SERVE_BIN;
-if (!BIN || !existsSync(BIN)) throw new Error('set HEAT3D_SERVE_BIN to the 3dheat server binary');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const SHOTS = arg('shots', '');
 const DELAY = Number(arg('delay', '100'));
 const JITTER = Number(arg('jitter', '50'));

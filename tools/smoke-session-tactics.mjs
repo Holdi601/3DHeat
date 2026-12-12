@@ -20,14 +20,15 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { impair } from './net-impair.mjs';
+import { serveBin } from './serve-bin.mjs';
 
 const APP = process.env.APP ?? 'http://127.0.0.1:5291/';
-const BIN = process.env.HEAT3D_SERVE_BIN ?? ['H:/3DHeat-app/current/3dheat.exe', 'E:/cargo-targets/3dheat/release/3dheat.exe'].find(existsSync);
-if (!BIN) throw new Error('no 3dheat binary: set HEAT3D_SERVE_BIN');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const arg = (name, dflt) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : dflt);
 const [DELAY, JITTER, LOSS] = arg('impair', '150,60,0.03').split(',').map(Number);
 const PORT = Number(process.env.SESSION_PORT ?? 7700 + Math.floor(Math.random() * 90));

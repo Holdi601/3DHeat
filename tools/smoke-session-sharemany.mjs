@@ -36,6 +36,7 @@ import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { impair } from './net-impair.mjs';
 import { writeSyntheticMatches } from './synthetic-matches.mjs';
+import { serveBin } from './serve-bin.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -44,8 +45,9 @@ const arg = (name, def) => {
 const APP = process.env.APP ?? 'http://127.0.0.1:5331/';
 /** `--app EXE`: the desktop app hosts (its own session server, its window the host; `<exe dir>/web` its pages). */
 const APP_EXE = arg('app', '');
-const BIN = process.env.HEAT3D_SERVE_BIN;
-if (APP_EXE ? !existsSync(APP_EXE) : !BIN || !existsSync(BIN)) throw new Error(APP_EXE ? `no app at ${APP_EXE}` : 'set HEAT3D_SERVE_BIN to the 3dheat server binary');
+if (APP_EXE && !existsSync(APP_EXE)) throw new Error(`no app at ${APP_EXE}`);
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = APP_EXE ? null : serveBin();
 /** While a game runs: the app's window hidden and never focused (HEAT3D_HIDDEN_WINDOW), its timings not counted. */
 const HIDDEN = process.argv.includes('--hidden');
 const SHOTS = arg('shots', '');

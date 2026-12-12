@@ -5,9 +5,10 @@
  * would see it:
  *
  *  - joining with "keep my view in sync" on takes the host's view;
- *  - the host's changes are asked about (apply too / ignore / ignore all);
- *    a member's go to everyone; "back to my previous view"; sync off keeps
- *    one's own; turned on again it takes the session's view;
+ *  - full sync (the default) asks nothing: the host's changes go in; a part
+ *    kept to oneself is asked about (apply too / ignore / ignore all); a
+ *    member's change goes to everyone; "back to my previous view"; sync off
+ *    keeps one's own; turned on again it takes the session's view;
  *  - every mode and workspace (heat, difference, team, figures, lines,
  *    race, match, tactics, vehicles) and their settings reach everyone;
  *  - playback: play, speed, seek and pause line up in time for everyone;
@@ -25,13 +26,14 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { serveBin } from './serve-bin.mjs';
 
 const APP = process.env.APP ?? 'http://127.0.0.1:5318/';
-const BIN = process.env.HEAT3D_SERVE_BIN ?? ['E:/cargo-targets/3dheat/release/3dheat.exe'].find(existsSync);
-if (!BIN) throw new Error('no 3dheat binary: set HEAT3D_SERVE_BIN');
+// The session server built from this checkout (or HEAT3D_SERVE_BIN): tools/serve-bin.mjs.
+const BIN = serveBin();
 const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const PORT = Number(process.env.SESSION_PORT ?? 7800 + Math.floor(Math.random() * 90));
@@ -197,55 +199,88 @@ const get = (v, path) =>
 const setStore = (v, fn, arg) => S(v, new Function('arg', `return (${fn})(window.__3dheat.useStore.getState(), arg)`), arg);
 const mods = (v, name, fn, arg) => S(v, async ([name, src, arg]) => new Function('m', 'arg', `return (${src})(m, arg)`)(await window.__3dheat.modules[name](), arg), [name, fn.toString(), arg]);
 
-// Joining took the host's view: the host had a radius of its own before the members came.
+/** Waits up to `ms` for `read` to give true on every viewer named. */
+async function reached(vs, read, ms = 10_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const ok = (await Promise.all(vs.map(read))).every(Boolean);
+    if (ok || Date.now() > end) return ok;
+    await wait(300);
+  }
+}
+
+// Full sync (the default since 2026-12-05) asks nothing: the host's change goes in for every member.
+for (const v of [m1, m2]) {
+  await S(v, () => {
+    window.__asked = 0;
+    clearInterval(window.__askedI);
+    window.__askedI = setInterval(() => {
+      if (document.querySelector('.session-sync-card') || window.__heat3dSession.store.getState().syncPending) window.__asked++;
+    }, 50);
+  });
+}
 await setStore(host, (s) => s.patchHeat({ radius: 7.5 }));
-await wait(1500);
-await S(host, () => 0);
-// Members: the host's change waits for their answer.
-let p1 = await until(m1, () => window.__heat3dSession.store.getState().syncPending);
-check("the host's change is asked about", !!p1 && (await get(m1, 'heat.radius')) !== 7.5, JSON.stringify(p1));
+check("full sync: the host's change goes in for every member", await reached([m1, m2], async (v) => (await get(v, 'heat.radius')) === 7.5), `${await get(m1, 'heat.radius')} ${await get(m2, 'heat.radius')}`);
+const asked = [];
+for (const v of [m1, m2]) asked.push(await S(v, () => (clearInterval(window.__askedI), window.__asked)));
+check('full sync asks nobody anything ("Apply too" never shows)', asked.every((x) => x === 0), JSON.stringify(asked));
+
+// A part kept to oneself (the panel's "What stays in sync"): someone's change to it is asked about.
+for (const v of [m1, m2]) await S(v, () => window.__heat3dSession.client.setSync({ own: ['heat'], ask: true }));
+await wait(500);
+await setStore(host, (s) => s.patchHeat({ radius: 8.5 }));
+let p1 = await until(m1, () => window.__heat3dSession.store.getState().syncPending, 10_000);
+check("a part kept to oneself: the host's change to it is asked about", !!p1 && (await get(m1, 'heat.radius')) !== 8.5, JSON.stringify(p1));
 await shot(m1, 'host-change-prompt');
 await m1.page.getByRole('button', { name: 'Apply too' }).click();
-await wait(400);
-check('"Apply too" takes it', (await get(m1, 'heat.radius')) === 7.5);
+check('"Apply too" takes it', await reached([m1], async (v) => (await get(v, 'heat.radius')) === 8.5, 5000));
+await until(m2, () => window.__heat3dSession.store.getState().syncPending, 10_000);
 await m2.page.getByRole('button', { name: 'Ignore', exact: true }).click();
-await wait(400);
+await wait(600);
 const r2 = await get(m2, 'heat.radius');
-check('"Ignore" keeps one\'s own', r2 !== 7.5, `radius ${r2}`);
+check('"Ignore" keeps one\'s own', r2 !== 8.5, `radius ${r2}`);
 
-// A member's change goes to everyone without a question.
+// A member's change to a part in sync goes to everyone without a question.
 await setStore(m1, (s) => s.setMode('heat-lines'));
-await wait(1500);
 check(
   "a member's change reaches the host and the other member",
-  (await get(host, 'mode')) === 'heat-lines' && (await get(m2, 'mode')) === 'heat-lines',
+  await reached([host, m2], async (v) => (await get(v, 'mode')) === 'heat-lines'),
   `${await get(host, 'mode')} ${await get(m2, 'mode')}`,
 );
-const applied = await ss(m2);
-check('it says who changed what, with a way back', !!applied.syncApplied && applied.syncBack, JSON.stringify(applied.syncApplied));
+const applied = await until(m2, () => {
+  const st = window.__heat3dSession.store.getState();
+  return st.syncApplied && st.syncBack ? { syncApplied: st.syncApplied } : null;
+}, 5000);
+check('it says who changed what, with a way back', !!applied, JSON.stringify(applied?.syncApplied));
 await shot(m2, 'member-change-note');
 await S(m2, () => window.__heat3dSession.client.syncBack());
 await wait(800);
 check('"Back to my previous view" puts one\'s own back, for oneself only', (await get(m2, 'mode')) !== 'heat-lines' && (await get(host, 'mode')) === 'heat-lines', `${await get(m2, 'mode')}`);
 
-// "Ignore all from now on": out of sync, own view kept both ways.
+// "Ignore all from now on": no more questions, the part stays one's own, sync stays on.
 await setStore(host, (s) => s.patchHeat({ radius: 9 }));
-await until(m2, () => window.__heat3dSession.store.getState().syncPending);
+await until(m2, () => window.__heat3dSession.store.getState().syncPending, 10_000);
 await m2.page.getByRole('button', { name: 'Ignore all from now on' }).click();
-await wait(300);
-check('"Ignore all from now on" turns sync off', !(await ss(m2)).sync.on);
+await wait(400);
+check('"Ignore all from now on" stops the questions, sync stays on', (await ss(m2)).sync.on && !(await ss(m2)).sync.ask, JSON.stringify((await ss(m2)).sync));
+await setStore(host, (s) => s.patchHeat({ radius: 9.5 }));
+await wait(2000);
+check("the host's changes to a kept part now stay away without a question", (await get(m2, 'heat.radius')) !== 9.5 && !(await ss(m2)).syncPending);
+
+// Sync off: out of sync both ways.
+await S(m2, () => window.__heat3dSession.client.setSync({ on: false }));
 await setStore(host, (s) => s.setMode('heat-teams'));
-await setStore(m2, (s) => s.patchHeat({ radius: 3.25 }));
-await wait(1500);
+await setStore(m2, (s) => s.setMode('heat-difference'));
+await wait(2000);
 check(
   "out of sync: the host's changes do not reach it, and its own reach nobody",
-  (await get(m2, 'mode')) !== 'heat-teams' && (await get(host, 'heat.radius')) !== 3.25 && (await get(m1, 'heat.radius')) !== 3.25,
+  (await get(m2, 'mode')) === 'heat-difference' && (await get(host, 'mode')) === 'heat-teams' && (await get(m1, 'mode')) === 'heat-teams',
+  `${await get(m2, 'mode')} ${await get(host, 'mode')} ${await get(m1, 'mode')}`,
 );
-// On again: the session's view.
-await S(m2, () => window.__heat3dSession.client.setSync({ on: true, askHost: false }));
-await S(m1, () => window.__heat3dSession.client.setSync({ askHost: false }));
-await wait(3500);
-check("turned on again, it takes the session's view", (await get(m2, 'mode')) === 'heat-teams', await get(m2, 'mode'));
+// On again, every part in sync: the session's view.
+await S(m2, () => window.__heat3dSession.client.setSync({ on: true, own: [], ask: true }));
+await S(m1, () => window.__heat3dSession.client.setSync({ own: [] }));
+check("turned on again, it takes the session's view", await reached([m2], async (v) => (await get(v, 'mode')) === 'heat-teams'), await get(m2, 'mode'));
 
 // ------------------------------------------------------------ every mode and workspace
 const same = async (label, read) => {
