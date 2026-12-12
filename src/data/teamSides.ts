@@ -166,7 +166,7 @@ function firstRowsOf(d: Dataset, parts: Int32Array | null, count: number): Int32
   const rows: number[] = [];
   if (flat) {
     for (let key = 0; key < flat.length; key++) if (flat[key] >= 0) rows.push(flat[key]);
-  } else rows.push(...map!.values());
+  } else for (const r of map!.values()) rows.push(r); // not spread: a large overlay has more pairs than a call takes arguments
   return Int32Array.from(rows);
 }
 

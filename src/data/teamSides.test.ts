@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import fixture from './fixtures/mapSides.json';
-import { applySideTable, axisOf, lineUpSides, lineUpSidesSliced, mapKeyOf, shownTeamIndex, sideCheckOf, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
+import { applySideTable, axisOf, personFirstRows, lineUpSides, lineUpSidesSliced, mapKeyOf, shownTeamIndex, sideCheckOf, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -258,5 +258,27 @@ describe('team sides and the converters’ map side columns', () => {
     const out = withTeamSides(d, true)!;
     expect(shown(out.dataset)).toEqual(rows.map((r) => String(r.side)));
     expect(out.check.rounds).toBe(4);
+  });
+});
+
+describe('personFirstRows on a large overlay', () => {
+  it('lists the spawn rows of more person and match pairs than a call takes arguments', () => {
+    // FB12-R4: 800 War Thunder matches (32,775 persons x 799 matches, past the flat table's 2^24 pairs) failed at
+    // "Indexing units" with "Maximum call stack size exceeded": the pairs were spread into one push.
+    const n = 400_000;
+    const sessions = 100;
+    const ds = {
+      count: n,
+      px: new Float32Array(n),
+      time: null,
+      timeSorted: true,
+      personId: Uint32Array.from({ length: n }, (_, i) => i),
+      personLabels: Array.from({ length: n }, (_, i) => `p${i}`),
+      sessionId: Uint32Array.from({ length: n }, (_, i) => i % sessions),
+      sessionLabels: Array.from({ length: sessions }, (_, i) => `m${i}`),
+    } as unknown as Dataset;
+    const rows = personFirstRows(ds);
+    expect(rows.length).toBe(n);
+    expect(new Set(rows).size).toBe(n);
   });
 });
