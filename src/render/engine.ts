@@ -172,6 +172,9 @@ const HIT_MARK_BUDGET_MS = 2;
 const BUDGET_TICK_MS = 200;
 /** How long a lost WebGL2 context is waited for before a fresh canvas takes its place (`recoverRenderer`). */
 const CONTEXT_RESTORE_MS = 3000;
+/** Frames in a row that threw before the renderer is made afresh (`Engine.frameFailed`): about two seconds. */
+export const FRAME_FAILS_RECOVER = 120;
+
 /** A WebGPU device lost again within this long of the last loss: the next renderer is WebGL2 (`recoverRenderer`). */
 const REPEAT_LOSS_MS = 60_000;
 /**
@@ -2050,7 +2053,12 @@ export class Engine {
       // What moves the camera (following someone) first, then the frame draws from there.
       frameEnd.run(true);
       const t0 = performance.now();
-      this.frame(now);
+      try {
+        this.frame(now);
+        this.frameFailures = 0;
+      } catch (err) {
+        this.frameFailed(err);
+      }
       // The native viewport's finished picture shown with this frame, whether or not it drew (`displayViewProj`).
       this.renderer?.endFrame?.();
       // Two clock reads a frame: the frame's own work, which the display's pacing cannot hide or inflate.
@@ -2065,6 +2073,37 @@ export class Engine {
     };
     this.raf = requestAnimationFrame(tick);
     frameEnd.live++;
+  }
+
+  /** Frames in a row that threw (`frameFailed`); and when a run of them last made a fresh renderer. */
+  private frameFailures = 0;
+  private frameFailRecoveredAt = -Infinity;
+
+  /**
+   * A frame that threw (FB12-R1): before, the exception left every later frame failing the same way while the page
+   * itself kept answering - the view frozen until the app was restarted. Reported once (thrown again outside the
+   * frame, where the problem reports catch it); a run of `FRAME_FAILS_RECOVER` failed frames makes a fresh renderer
+   * (as a lost device does), at most once a minute.
+   */
+  private frameFailed(err: unknown): void {
+    this.frameFailures++;
+    // Thrown while taking a new dataset up: "Uploading N rows" stayed for good (the next frame sees the dataset as
+    // taken) and Open files / Load stayed greyed out. The load says it failed instead.
+    const load = useStore.getState().load;
+    if (load.active && this.dataset && this.uploadAnnounced === this.dataset) {
+      useStore.getState().setLoad({ active: false, label: '', fraction: null, rowsSoFar: 0, error: err instanceof Error ? err.message : String(err) });
+    }
+    if (this.frameFailures === 1) {
+      queueMicrotask(() => {
+        throw err;
+      });
+    }
+    const now = performance.now();
+    if (this.frameFailures >= FRAME_FAILS_RECOVER && now - this.frameFailRecoveredAt > 60_000) {
+      this.frameFailRecoveredAt = now;
+      this.frameFailures = 0;
+      void this.recoverRenderer(`frames kept failing: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   stop(): void {

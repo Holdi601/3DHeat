@@ -50,6 +50,7 @@ import { unitsPerMetre as planUnitsPerMetre } from '../tactics/timing';
 import { appSlices, SLICE_WORDS } from './viewSlices';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
+import { LinkWatch, ResyncGuard, RetryTimer } from './linkHealth';
 
 type ViewKindName = 'change' | 'state' | 'ask' | 'want' | 'clock' | 'release';
 const VIEW_NUM: Record<ViewKindName, ViewKind> = {
@@ -216,6 +217,12 @@ class SessionClient {
   private pointer: { x: number; y: number } | null = null;
   private retries = 0;
   private leaving = false;
+  /** The one pending reconnect (`linkHealth.ts`): Leave and Join cancel it. */
+  private retry = new RetryTimer();
+  /** Silence on a joined connection: given up and reconnected (`linkHealth.ts`). */
+  private link = new LinkWatch();
+  /** Reconnects for fresh shared layers, at most two in a row (`linkHealth.ts`). */
+  private resyncDocs = new ResyncGuard();
   sync: SharedSync | null = null;
   /** The server's clock as this viewer reads it: smooth, never going back (the session's one playback clock reads it). */
   readonly clock = new ServerClock();
@@ -281,7 +288,18 @@ class SessionClient {
     if (st.seq !== seq || sync.pendingCount()) return;
     const mine = sync.confirmedHashes();
     const differ = Object.keys(docs).filter((k) => k in mine && typeof docs[k] === 'string' && docs[k] !== mine[k]);
-    if (!differ.length) return;
+    if (!differ.length) {
+      this.resyncDocs.same();
+      return;
+    }
+    // Still different after fresh snapshots: staying beats reconnecting every second for ever (FB12-R1).
+    if (!this.resyncDocs.differs()) {
+      if (this.resyncDocs.giveUpNotice()) {
+        this.view.logResync(`shared ${differ.join(',')} still differ after fresh copies: not reconnecting again`);
+        console.warn(`session: shared layers ${differ.join(',')} still differ from the host's after fresh copies`);
+      }
+      return;
+    }
     this.view.logResync(`differs shared ${differ.join(',')}`);
     this.freshDocs = true;
     this.ws.close();
@@ -337,6 +355,7 @@ class SessionClient {
     this.opts = opts;
     this.resume = opts.resume ?? '';
     this.retries = 0;
+    this.resyncDocs.same();
     const st = useSessionStore.getState();
     st.patch({
       state: 'connecting',
@@ -380,6 +399,7 @@ class SessionClient {
   /** Leaves the session; a member's own layers come back (the host's stay as the session left them). */
   leave(say = true): void {
     this.leaving = true;
+    this.retry.clear();
     if (say) keepPlace(null);
     for (const t of this.timers) window.clearInterval(t);
     this.timers = [];
@@ -410,13 +430,16 @@ class SessionClient {
     }
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    this.link.heard(performance.now());
     // An address that never answers (one this network does not reach) is given up on, not waited on
     // in silence: the try counts as failed, and after the last one the panel says so.
     const opening = window.setTimeout(() => this.ws === ws && ws.readyState === WebSocket.CONNECTING && ws.close(), OPEN_MS);
     ws.onopen = () => window.clearTimeout(opening);
     // The server speaks first: a challenge the hello signs with this browser's key.
     ws.onmessage = (e) => {
-      if (!(e.data instanceof ArrayBuffer)) return;
+      // Only the current connection speaks (an old one still closing never mixes in).
+      if (this.ws !== ws || !(e.data instanceof ArrayBuffer)) return;
+      this.link.heard(performance.now());
       let m: ServerMsg;
       try {
         m = fromBinary(ServerMsgSchema, new Uint8Array(e.data));
@@ -436,7 +459,7 @@ class SessionClient {
         this.retries++;
         const ms = Math.min(10_000, 500 * 2 ** Math.min(5, this.retries - 1));
         st.patch({ state: st.state === 'connecting' ? 'connecting' : 'reconnecting', retryMs: ms });
-        window.setTimeout(() => !this.leaving && this.open(), ms);
+        this.retry.set(() => !this.leaving && this.open(), ms);
       } else if (st.state === 'waiting') {
         st.patch({ state: 'closed', error: 'dropped' });
       } else {
@@ -517,6 +540,15 @@ class SessionClient {
   }
 
   private ping(): void {
+    const ws = this.ws;
+    // A joined connection nothing came back on for a while (pings are answered): closed, so it reconnects.
+    if (ws && ws.readyState === WebSocket.OPEN && useSessionStore.getState().state === 'joined' && this.link.dead(performance.now())) {
+      console.warn('session: no answer from the server for 20 s; reconnecting');
+      ws.close();
+      // A dead link may take long to say it closed: reconnected now (its own close event is then ignored).
+      ws.onclose?.(new CloseEvent('close'));
+      return;
+    }
     this.send({ case: 'ping', value: { t: performance.now() } });
   }
 

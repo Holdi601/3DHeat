@@ -12,6 +12,9 @@
 import { create } from 'zustand';
 
 /** Ranked as on the server (`native/proto/heat3d/session/v1/session.proto`). */
+/** Notices that are news, not a refusal: shown as information and never sent as a problem report. */
+export const INFO_NOTICES: ReadonlySet<string> = new Set(['stateReplaced', 'youChanged', 'viewerOwn', 'followFreed', 'released', 'muted']);
+
 export type SessionRole = 'viewer' | 'draw' | 'elevated' | 'admin' | 'host';
 export const ROLES: SessionRole[] = ['viewer', 'draw', 'elevated', 'admin', 'host'];
 export const rankOf = (r: SessionRole | null | undefined): number => (r ? ROLES.indexOf(r) + 1 : 0);
@@ -147,7 +150,7 @@ export interface SessionState {
   pending: number;
   /** The session panel open. */
   panel: boolean;
-  /** A notice to show (a message key under `session.notice.`). */
+  /** A notice to show (a message key under `session.notice.`; `INFO_NOTICES` are news, the rest refusals). */
   notice: string | null;
   patch: (p: Partial<SessionState>) => void;
   setPanel: (on: boolean) => void;

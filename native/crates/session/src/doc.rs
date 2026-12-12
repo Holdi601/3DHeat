@@ -137,7 +137,7 @@ pub fn check_op(op: &Op) -> Result<Checked, OpError> {
         }
         OpKind::Set => {
             let mut fields = obj(&op.json)?;
-            fields.remove("id");
+            fields.shift_remove("id");
             let unset = field_names(&op.unset)?;
             if unset.iter().any(|k| k == "id") {
                 return Err(OpError::Shape);
@@ -207,7 +207,7 @@ impl Doc {
                         }
                     }
                     for k in unset {
-                        self.meta.remove(k);
+                        self.meta.shift_remove(k);
                     }
                 }
                 Checked::Add {
@@ -253,7 +253,7 @@ impl Doc {
                             e.fields.insert(k.clone(), v.clone());
                         }
                         for k in unset {
-                            e.fields.remove(k);
+                            e.fields.shift_remove(k);
                         }
                     }
                 }
@@ -346,6 +346,39 @@ mod tests {
         let checked: Vec<_> = ops.iter().map(|o| check_op(o).unwrap()).collect();
         let mut room = 1000;
         d.apply(&checked, Some(who), &mut room).unwrap();
+    }
+
+    /// Members compare the shared layers by a hash of their JSON (`src/session/shared.ts`
+    /// `confirmedHashes`), so the server's key order must stay the browsers' (`delete` keeps the
+    /// others in place). With serde_json's `preserve_order` a plain `remove` swapped the last key
+    /// into the hole: every fresh member's snapshot differed from the host's and the member
+    /// reconnected for ever (FB12-R1, a reconnect loop).
+    #[test]
+    fn unset_keeps_the_other_fields_in_order() {
+        let mut d = Doc::default();
+        apply(
+            &mut d,
+            &[op(OpKind::Add, "marks", "m1", r#"{"a":1,"b":2,"c":3,"d":4}"#)],
+            "alice",
+        );
+        let mut unset = op(OpKind::Set, "marks", "m1", r#"{"b":5}"#);
+        unset.unset = vec!["a".into()];
+        apply(&mut d, &[unset], "alice");
+        let mut meta = op(OpKind::Meta, "", "", r#"{"p":1,"q":2,"r":3}"#);
+        apply(&mut d, &[meta.clone()], "alice");
+        meta.json = "{}".into();
+        meta.unset = vec!["p".into()];
+        apply(&mut d, &[meta], "alice");
+        // A set with the id in the middle: the id goes without moving the rest.
+        apply(
+            &mut d,
+            &[op(OpKind::Set, "marks", "m1", r#"{"e":6,"id":"m1","f":7}"#)],
+            "alice",
+        );
+        assert_eq!(
+            d.to_json(),
+            r#"{"meta":{"q":2,"r":3},"colls":{"marks":[{"b":5,"c":3,"d":4,"id":"m1","e":6,"f":7}]}}"#
+        );
     }
 
     #[test]

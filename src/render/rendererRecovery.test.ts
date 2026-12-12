@@ -258,3 +258,44 @@ describe('the runtime safety net', () => {
     expect(e.live.backend).toBe('webgl2');
   });
 });
+
+describe('frames that throw (FB12-R1)', () => {
+  type Failing = Seam & { frameFailed(err: unknown): void; frameFailures: number; frameFailRecoveredAt: number; uploadAnnounced: unknown };
+
+  it('reports the first failure, makes a fresh renderer after a run of them, and only once a minute', async () => {
+    const { FRAME_FAILS_RECOVER } = await import('./engine');
+    const e = engine() as Failing;
+    Object.assign(e, { frameFailures: 0, frameFailRecoveredAt: -Infinity, uploadAnnounced: null });
+    const recover = vi.spyOn(e, 'recoverRenderer').mockResolvedValue(undefined);
+    const thrown: unknown[] = [];
+    vi.stubGlobal('queueMicrotask', (f: () => void) => {
+      try {
+        f();
+      } catch (err) {
+        thrown.push(err);
+      }
+    });
+    const err = new Error('bad frame');
+    for (let i = 0; i < FRAME_FAILS_RECOVER - 1; i++) e.frameFailed(err);
+    expect(thrown).toEqual([err]);
+    expect(recover).not.toHaveBeenCalled();
+    e.frameFailed(err);
+    expect(recover).toHaveBeenCalledOnce();
+    expect(recover.mock.calls[0][0]).toContain('bad frame');
+    // Still failing on the fresh renderer: not another round of renderers within the minute.
+    for (let i = 0; i < FRAME_FAILS_RECOVER * 3; i++) e.frameFailed(err);
+    expect(recover).toHaveBeenCalledOnce();
+  });
+
+  it('clears "Uploading N rows" when taking a dataset up throws', () => {
+    const e = engine() as Failing;
+    Object.assign(e, { frameFailures: 0, frameFailRecoveredAt: -Infinity });
+    e.uploadAnnounced = e.dataset;
+    vi.stubGlobal('queueMicrotask', () => {});
+    useStore.getState().setLoad({ active: true, label: 'Uploading 10 rows', fraction: null, rowsSoFar: 10, error: null });
+    e.frameFailed(new RangeError('Array buffer allocation failed'));
+    const load = useStore.getState().load;
+    expect(load.active).toBe(false);
+    expect(load.error).toContain('allocation failed');
+  });
+});

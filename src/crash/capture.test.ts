@@ -33,3 +33,24 @@ describe('reportProblem', () => {
     expect(await cap.reportProblem('error', 'error', 'x', new Error('ResizeObserver loop completed with undelivered notifications.'))).toBeNull();
   });
 });
+
+describe('session notices', () => {
+  it('reports refusals, never news like "the host opened a session file"', async () => {
+    const on = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal('window', Object.assign(Object.create(globalThis), on, { location: { href: 'http://x/' } }));
+    vi.stubGlobal('document', on);
+    const cap = await import('./capture');
+    const { useSessionStore } = await import('../session/store');
+    const { listReports } = await import('./reports');
+    cap.installCrashCapture();
+    for (const n of ['stateReplaced', 'youChanged', 'released']) {
+      useSessionStore.getState().patch({ notice: n });
+      useSessionStore.getState().patch({ notice: null });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await listReports()).toEqual([]);
+    useSessionStore.getState().patch({ notice: 'forbidden' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await listReports()).map((k) => k.report.exception?.message)).toEqual(['forbidden']);
+  });
+});

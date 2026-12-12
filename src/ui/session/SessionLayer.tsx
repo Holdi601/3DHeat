@@ -17,7 +17,7 @@ import { browserKey, eraseAll, eraseMine, isMine, useMarks } from '../../session
 import { drawingLine, liveLines, useLiveLines } from '../../session/markLive';
 import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
 import { autosave } from '../../session/sessionFile';
-import { rankOf, useSessionStore, type LookRequest } from '../../session/store';
+import { INFO_NOTICES, rankOf, useSessionStore, type LookRequest } from '../../session/store';
 import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { SLICE_WORDS } from '../../session/viewSlices';
@@ -873,7 +873,6 @@ function RulerOverlay({ engine }: { engine: Engine }) {
 }
 
 /** Notices that are news, not a refusal. */
-const INFO_NOTICES = new Set(['stateReplaced', 'youChanged', 'viewerOwn', 'followFreed']);
 
 /** Says what the session said: refusals, notices. */
 function Notices() {

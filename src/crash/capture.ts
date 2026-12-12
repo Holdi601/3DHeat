@@ -18,7 +18,7 @@ import { addNameSource, noteAction, noteLog, noteNames, recentActions, recentLog
 import { attachFullLog, keepReport, sendPending, startAppSending } from './reports';
 import { useStore } from '../state/store';
 import { useMatchStore } from '../state/matchStore';
-import { useSessionStore } from '../session/store';
+import { INFO_NOTICES, useSessionStore } from '../session/store';
 import { useRaceStore } from '../state/raceStore';
 import { featureOf } from '../usage/features';
 import { loadedData } from '../session/dataRefs';
@@ -189,7 +189,7 @@ export function installCrashCapture(): void {
     if (s.state !== p.state) noteAction('session', s.state);
     if (s.state === 'reconnecting' && p.state === 'joined') void reportProblem('session', 'warning', 'the session connection dropped (reconnecting)', { name: 'SessionDropped', message: 'reconnecting' });
     if (s.state === 'closed' && s.error && s.error !== p.error && /^(protocol|refused|replaced)$/.test(s.error)) void reportProblem('session', 'error', 'the session closed with an error', { name: 'SessionClosed', message: s.error });
-    if (s.notice && s.notice !== p.notice && !/^(muted)$/.test(s.notice)) void reportProblem('session', 'warning', 'the session server refused a message', { name: 'SessionRefused', message: s.notice });
+    if (s.notice && s.notice !== p.notice && !INFO_NOTICES.has(s.notice)) void reportProblem('session', 'warning', 'the session server refused a message', { name: 'SessionRefused', message: s.notice });
   });
 
   // Names a report must never carry: the data's own labels and the files loaded.
