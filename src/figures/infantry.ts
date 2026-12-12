@@ -185,17 +185,18 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
   }
   if (carry === 'rifle' || carry === 'gl') tube(F, fr, v(0.12, 0.08, shoulder - 0.12), v(0.92, 0.04, shoulder - 0.2), 0.035 * s, 0.025 * s, PAINT.dark, 6);
   // A grenadier's launcher under the rifle's fore-end: a short, fat tube (about 0.3 m, 40 mm bore; estimate).
-  if (carry === 'gl') tube(F, fr, v(0.55, 0.06, shoulder - 0.27), v(0.85, 0.05, shoulder - 0.3), 0.05 * s, 0.05 * s, PAINT.dark, 8);
+  if (carry === 'gl') tube(F, fr, v(0.55, 0.07, shoulder - 0.225), v(0.85, 0.05, shoulder - 0.255), 0.05 * s, 0.05 * s, PAINT.dark, 8);
   if (carry === 'manpads') {
     // A shoulder-fired anti-air missile aimed up at the sky: the launch tube 1.52 m long (FIM-92 Stinger, published),
     // about 9 cm across (estimate), the grip stock under it at the shoulder and the flat IFF antenna standing out to
-    // the left ahead of it (estimates).
+    // the side ahead of it (estimates).
     const up = 0.42;
     const [c, n] = [Math.cos(up), Math.sin(up)];
     const at = (d: number, side: number, h: number) => v(-0.5 + d * c, side, shoulder + 0.08 + d * n + h);
-    tube(F, fr, at(0, 0.17, 0), at(1.52, 0.17, 0), 0.045 * s, 0.05 * s, PAINT.metal, 8);
-    block(F, fr, at(0.62, 0.17, -0.1), 0.2 * s, 0.05 * s, 0.14 * s, PAINT.dark);
-    block(F, fr, at(0.78, 0.06, 0.06), 0.03 * s, 0.16 * s, 0.14 * s, PAINT.dark);
+    // On the right shoulder beside the helmet (which is 0.15 m wide each side), the antenna on its outer side.
+    tube(F, fr, at(0, 0.24, 0), at(1.52, 0.24, 0), 0.045 * s, 0.05 * s, PAINT.metal, 8);
+    block(F, fr, at(0.62, 0.24, -0.1), 0.2 * s, 0.05 * s, 0.14 * s, PAINT.dark);
+    block(F, fr, at(0.78, 0.36, 0.04), 0.03 * s, 0.16 * s, 0.14 * s, PAINT.dark);
   }
   if (carry === 'sniper') {
     tube(F, fr, v(0.1, 0.08, shoulder - 0.12), v(1.25, 0.04, shoulder - 0.2), 0.035 * s, 0.022 * s, PAINT.dark, 6);
