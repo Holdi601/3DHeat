@@ -52,6 +52,8 @@ Each hit is kept as columns of small numbers and dictionary codes (about 60 byte
 
 In the native app the hits are not kept in the page: the app's core holds them, so a load is limited by this computer's memory (what is free when the load starts, less a reserve of 5 % of installed memory, 2 to 4 GB), not by the page's (a browser tab's workers share one 4 GB heap, which ended a load at about 50 million hits). The page keeps only the short lists the hits' codes point into (vehicles, players, shells, matches) and, once a vehicle is picked, that vehicle's hits, read from the core in pages; every plate, chart, comparison, mark and hit card is worked out over them by the same code as in a browser, so the answers are the same (`src/vehicle/mass/coreHits.test.ts`, with the core held to the same answers by `native/crates/core/tests/hit_vectors.rs`). The counts the panel lists (vehicles, shells, maps, sides) come from the core. The core also refuses hits when free memory would fall under its reserve: the load then stops as at the ceiling. An app whose core cannot hold hits (an older one) keeps them in the page, within the tab's 3.5 GB, and says so.
 
+The core keeps 72 bytes a hit and grows by fixed parts, never by doubling: 100 million synthetic hits took 6.8 GB, went in in 17 s, counted in under a second, and one vehicle's 125,000 hits were paged out in 0.4 s (`native/crates/core/tests/hit_scale.rs`, run by hand).
+
 A vehicle with very many hits (millions) is still read whole into the page when picked, about 110 bytes a hit with its plates: the analysis of one vehicle stays in the page.
 
 ## Where each value comes from
