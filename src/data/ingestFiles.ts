@@ -44,6 +44,20 @@ export const parseHere: ParseFileFn = async (file, mapping, columns, stride, onP
  */
 export class ParserCrash extends MsgError {}
 
+/**
+ * Rows a parser decoded to make `block`: every row of its file, whatever it
+ * kept. A stride keeps one row in `stride` and a pre-filter some of them, but
+ * the decoder read all of them, and its garbage is that of all of them. A
+ * parser thread is recycled by this count (`ParsePool`, `RECYCLE_ROWS`): counted
+ * by the rows kept, a thread loading 1 row in 37 read 37 times as many before it
+ * was ended, six of them held some 10 GB of a 13 GB folder at once, and a load
+ * of thousands of matches thinned to fit took the tab down (FB12-R4).
+ */
+export function rowsDecoded(block: Pick<SourceBlock, 'px' | 'rejected' | 'filtered'>, stride: number): number {
+  const kept = block.px.length * Math.max(1, Math.floor(stride)) + Math.max(0, block.rejected);
+  return Math.max(kept, block.filtered?.rows ?? 0);
+}
+
 export interface IngestFilesOptions {
   files: File[];
   mapping: ColumnMapping;

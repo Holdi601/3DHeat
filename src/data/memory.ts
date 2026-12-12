@@ -3,6 +3,7 @@ import type { ColumnMapping } from '../state/types';
 import { knownHostMemory, type HostMemory } from './hostMemory';
 import { effectiveGpuBudget } from '../render/budget';
 import { MAX_SORTABLE_ROWS } from './sort';
+import { COST_ROLES } from './costs/columns';
 
 /**
  * Memory budgeting for ingest.
@@ -43,23 +44,62 @@ const B_SOURCE = 4;
 const B_ROW_MAP = 2;
 
 /**
+ * The columns the load adds from the kept ones (`canonical.ts`, `cost.ts`),
+ * which no mapping names. Measured on 20 War Thunder matches: 64 kept columns
+ * became 77, so the dataset held 331 bytes a row against the 292 modelled - the
+ * direction that ends in a dead tab. The patterns are `canonical.ts`'s and
+ * `costs/columns.ts`'s (that module pulls in the figure catalogue, so they are
+ * repeated here; `memory.test.ts` checks they agree).
+ */
+export const DERIVED_FROM = {
+  event: /^(events?|event.?type|event.?name)$/i,
+  actor: /^(ai|is.?ai|bot|is.?bot|actor|is.?player|human|user.?id|steam.?id)$/i,
+  vehicle: /^(name|hero|vehicle|vehicle.?name|unit|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure|type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i,
+  target: /^(other.?vehicle|target.?vehicle|victim.?vehicle|other.?name|other.?type|target.?type|victim.?type|other.?kind|(other|target|victim).?vehicle.?(class|type))$/i,
+} as const;
+/**
+ * Value columns a priced load adds: cost of fuel, of what was fired, of damage
+ * and of what was lost, their total and the net in each of two currencies, and
+ * where the price came from (War Thunder: 9).
+ */
+const VALUE_COLUMNS = 9;
+
+/** How many columns the load adds to `m`'s kept ones (an upper bound: a column is counted when it could be added). */
+export function derivedColumns(m: ColumnMapping): number {
+  const kept = m.extra.map((c) => c.trim());
+  if (kept.some((c) => /^(event type|player or ai|vehicle class|target class)$/i.test(c))) return 0;
+  const any = (re: RegExp) => kept.some((c) => re.test(c));
+  let n = (any(DERIVED_FROM.event) ? 1 : 0) + (any(DERIVED_FROM.actor) ? 1 : 0) + (any(DERIVED_FROM.vehicle) ? 1 : 0) + (any(DERIVED_FROM.target) ? 1 : 0);
+  if (any(COST_ROLES.own) || any(COST_ROLES.weapon) || any(/^(cost|earn|net)_/i)) n += VALUE_COLUMNS;
+  return n;
+}
+
+/**
  * What the itemised sum misses, as a multiplier on the peak.
  *
  * The per-column arithmetic below is exact about the arrays it names and blind to
  * everything an allocator does around them: the Parquet decoder's working set,
- * the copy `finish()` makes to trim each column to its final length, and buffers
- * that have been released but not yet returned. Measured on a real load —
- * `ingestMemory.test.ts`, millions of rows over several files — the true peak
- * came to 1.9x the itemised figure, with the arrays themselves accounting for
- * well under half of the high-water mark.
+ * the copy `finish()` makes to trim a column to its final length, and buffers
+ * released but not yet returned.
  *
- * 2.0 rather than 1.9, because the measurement is a floor: it was taken in Node,
- * which has none of the renderer, GPU staging or structured-clone cost the browser
- * adds on top. This being an over-estimate costs a stride that was not strictly
- * needed. It being an under-estimate costs a tab, mid-load, having said "fits" —
- * which is what happened, and the reason this constant exists.
+ * It was 2.0, from a measurement (1.9x the itemised arrays) taken while every
+ * growable kept its oversized buffer until the whole load had finished
+ * (`growable.ts`): a load that dropped rows held every column twice at its end.
+ * With that fixed, real loads measured in Node (`ingestFiles`, typed-array bytes
+ * at every progress step and every 50 ms, 2026-12-12) peaked at:
+ *
+ *   War Thunder, 60 matches, 18.9M rows, row counts from the footers: 334 B/row
+ *   War Thunder, 20 matches, no row count (every column grown):      424 B/row
+ *   CS2, 30 matches, 6.7M rows:                                       158 B/row
+ *
+ * against an itemised steady + transient of 372 and 172 bytes a row: 0.9x to
+ * 1.14x. 2.0 refused loads that needed half the memory it claimed - the
+ * "only about 50 matches" of FB12-D2. In a tab (`tools/probe-folder-load.mjs
+ * --mem`, Edge) 36 War Thunder matches, 11.9M rows estimated at 6.71 GB with
+ * 1.4, peaked at 6.7 GB in the renderer and 7.3 GB over the browser's
+ * processes; 1.6 keeps that share (the JavaScript heaps, the renderer's own).
  */
-const PEAK_OVERHEAD = 2.0;
+const PEAK_OVERHEAD = 1.6;
 
 /** GPU bytes per row: RGBA16UI position/team, plus RG16UI time/lifetime. */
 const B_GPU_POSITION = 8;
@@ -119,7 +159,7 @@ export function bytesPerRow(
     (hasTeam ? B_TEAM : 0) +
     (m.sessionId ? B_SESSION : 0) +
     (fileCount > 1 ? B_SOURCE : 0) +
-    attrCount * B_ATTR +
+    (attrCount + derivedColumns(m)) * B_ATTR +
     // The row map the columns left in the files are read again with
     // (`columnSource.ts`): one byte a row when each file is in time order, four
     // when one is not; two is the estimate.

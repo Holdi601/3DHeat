@@ -15,10 +15,17 @@
  * `--synthetic N` writes N synthetic matches of the same shape (one `.3dheat`
  * container per match, a Parquet table of ~300k rows with a wide schema) to a
  * temporary folder and loads that: the regression check, with no real data.
+ *
+ * `--limit N` takes the first N files of the folder (a big folder, a little at a
+ * time). `--mem` samples the browser's private memory (Windows) and prints the
+ * peak, to set against the fit check's estimate (`memory.ts`). `--no-load`
+ * prints what the load card offers (the estimate, the verdict, how many whole
+ * matches fit) and stops before Load.
  */
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
 const args = process.argv.slice(2);
@@ -48,10 +55,12 @@ if (!folder) {
   console.log('usage: node tools/probe-folder-load.mjs <folder> | --synthetic N');
   process.exit(2);
 }
-const files = readdirSync(folder)
+const limit = Number(opt('--limit', 0));
+const allFiles = readdirSync(folder)
   .filter((n) => /\.(3dheat|parquet)$/i.test(n))
   .map((n) => join(folder, n))
   .sort();
+const files = limit > 0 ? allFiles.slice(0, limit) : allFiles;
 const mb = files.reduce((a, p) => a + statSync(p).size, 0) / 1024 ** 2;
 console.log(`${files.length} files, ${mb.toFixed(0)} MB`);
 
@@ -59,7 +68,7 @@ console.log(`${files.length} files, ${mb.toFixed(0)} MB`);
 const browser = await chromium.launch({
   channel: 'msedge',
   headless: true,
-  args: ['--headless=new', '--enable-unsafe-webgpu', ...(args.includes('--log') ? ['--enable-logging=stderr', '--v=0'] : [])],
+  args: ['--headless=new', '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', ...(args.includes('--log') ? ['--enable-logging=stderr', '--v=0'] : [])],
 });
 try {
 const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
@@ -69,6 +78,77 @@ page.on('crash', () => {
   console.log('  !! page crashed');
 });
 page.on('pageerror', (e) => console.log('  pageerror:', e.message));
+/**
+ * The browser's memory: private bytes of every process of this browser (the
+ * renderer holds the rows, the GPU process their uploads), from the OS by the
+ * process ids the DevTools protocol lists. `--mem` turns it on (Windows).
+ */
+const memOn = args.includes('--mem') && process.platform === 'win32';
+let browserCdp = null;
+let peakMem = { total: 0, renderer: 0 };
+async function sampleMem() {
+  if (!memOn) return null;
+  try {
+    browserCdp ??= await browser.newBrowserCDPSession();
+    const { processInfo } = await browserCdp.send('SystemInfo.getProcessInfo');
+    const ids = processInfo.map((p) => p.id).join(',');
+    const out = execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | % { "$($_.Id) $($_.PrivateMemorySize64)" }`], { encoding: 'utf8', windowsHide: true });
+    const by = new Map(out.trim().split(/\r?\n/).map((l) => l.split(' ').map(Number)));
+    let total = 0;
+    let renderer = 0;
+    for (const p of processInfo) {
+      const b = by.get(p.id) ?? 0;
+      total += b;
+      if (p.type === 'renderer') renderer = Math.max(renderer, b);
+    }
+    peakMem = { total: Math.max(peakMem.total, total), renderer: Math.max(peakMem.renderer, renderer) };
+    return { total, renderer };
+  } catch {
+    return null;
+  }
+}
+const gb = (b) => `${(b / 1024 ** 3).toFixed(1)} GB`;
+/**
+ * The JavaScript heaps of the page and every worker (`--mem`): all of a tab's
+ * isolates share one 4 GB pointer cage, a wall of its own beside the typed arrays'.
+ */
+let heapCdp = null;
+const workerSessions = new Set();
+let heapPeak = { total: 0, workers: 0 };
+async function sampleHeaps() {
+  if (!memOn) return;
+  try {
+    if (!heapCdp) {
+      heapCdp = await page.context().newCDPSession(page);
+      heapCdp.on('Target.attachedToTarget', (e) => e.targetInfo.type === 'worker' && workerSessions.add(e.sessionId));
+      heapCdp.on('Target.detachedFromTarget', (e) => workerSessions.delete(e.sessionId));
+      await heapCdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false });
+    }
+    const main = (await heapCdp.send('Runtime.getHeapUsage')).usedSize;
+    let workers = 0;
+    let id = 1;
+    const asks = [...workerSessions].map(
+      (sessionId) =>
+        new Promise((resolve) => {
+          const mine = 1_000_000 + id++;
+          const done = (e) => {
+            if (e.sessionId !== sessionId) return;
+            const m = JSON.parse(e.message);
+            if (m.id !== mine) return;
+            heapCdp.off('Target.receivedMessageFromTarget', done);
+            resolve(m.result?.usedSize ?? 0);
+          };
+          heapCdp.on('Target.receivedMessageFromTarget', done);
+          heapCdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: mine, method: 'Runtime.getHeapUsage' }) }).catch(() => resolve(0));
+          setTimeout(() => resolve(0), 2000);
+        }),
+    );
+    for (const w of await Promise.all(asks)) workers += w;
+    heapPeak = { total: Math.max(heapPeak.total, main + workers), workers: Math.max(heapPeak.workers, workers) };
+  } catch {
+    /* a page that stopped answering */
+  }
+}
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine), null, { timeout: 60_000 });
 
@@ -125,6 +205,20 @@ await page.getByRole('button', { name: /^Open files/ }).first().click();
 const loadBtn = page.locator("[data-testid=load-card-go], .sidebar button.primary:text-matches(\"^Load\")").first();
 await loadBtn.waitFor({ timeout: 240_000 });
 if (shots) await page.screenshot({ path: join(shots, 'picked.png') });
+// What the load card offers before Load: the estimate, the verdict, the whole-matches choice,
+// once the rows are counted (the card shows while they are).
+await page.waitForFunction(() => !globalThis.__3dheat.useStore.getState().load.active, null, { timeout: 600_000 }).catch(() => {});
+// And once the load plan has settled which columns wait in the files.
+await page.waitForFunction(() => !/Reading the columns/.test(document.querySelector('[data-testid=load-card]')?.textContent ?? ''), null, { timeout: 120_000 }).catch(() => {});
+console.log((await page.locator('[data-testid=load-card]').first().innerText().catch(() => '(no load card)')).replace(/\n+/g, ' | '));
+// `--threads N`: the parser threads (Performance > Resource budgets).
+if (opt('--threads', '')) await page.evaluate((n) => { const s = globalThis.__3dheat.useStore; s.setState({ budgets: { ...s.getState().budgets, cpu: n } }); }, Number(opt('--threads', '')));
+// `--thin`: all matches, 1 row in N, instead of the recommended whole matches.
+if (args.includes('--thin')) await page.locator('[data-testid=load-card-whole-off]').check().catch((e) => console.log('  no thinning choice:', e.message));
+if (args.includes('--no-load')) {
+  await browser.close();
+  process.exit(0);
+}
 await page.evaluate(() => (globalThis.__probeFrames.length = 0));
 let profiling = null;
 if (args.includes('--profile')) {
@@ -163,9 +257,12 @@ while (!crashed && Date.now() - started < CEILING_MS) {
     if (args.includes('--diag')) await diagnose();
     continue;
   }
+  const mem = await sampleMem();
+  await sampleHeaps();
   const line = `${s.active ? s.label : s.rows ? 'loaded' : 'idle'}${s.rows ? ` · ${s.rows.toLocaleString()} rows` : ''}`;
+  const memText = mem ? ` [${gb(mem.renderer)}]` : '';
   if (line !== last) {
-    console.log(`  ${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s  ${line}  (answered in ${answered} ms)`);
+    console.log(`  ${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s  ${line}  (answered in ${answered} ms)${memText}`);
     last = line;
   }
   if (shots && s.active && Date.now() - shotAt > 4000) {
@@ -193,7 +290,8 @@ const p99 = q(0.99);
 console.log(
   `\n${done ? 'loaded' : 'NOT loaded'} in ${loadSeconds.toFixed(1)} s · frames ${frames.length} · ` +
     `p50 ${q(0.5).toFixed(1)} ms · p99 ${p99.toFixed(1)} ms · max ${q(1 - 1e-9).toFixed(1)} ms · ` +
-    `slowest answer ${worstStall} ms`,
+    `slowest answer ${worstStall} ms` +
+    (memOn ? ` · peak memory ${gb(peakMem.total)} (renderer ${gb(peakMem.renderer)}) · JS heaps ${gb(heapPeak.total)} (workers ${gb(heapPeak.workers)})` : ''),
 );
 if (profiling && !crashed) {
   const { profile } = await profiling.send('Profiler.stop');

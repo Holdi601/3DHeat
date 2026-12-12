@@ -8,6 +8,13 @@
  * allocated once at exactly that size. That removes both the reallocation copies
  * and the up-to-60% slack, and lets `finish()` hand back the buffer itself
  * instead of a copy.
+ *
+ * When it does copy (rows dropped, a pre-filter's estimate, a CSV), the copy
+ * becomes the growable's own buffer and the oversized one is let go there and
+ * then. Before, the builder kept every column's oversized buffer until the
+ * whole load was finished, so a load that dropped a single row per file held
+ * every column twice at its end: a load estimated to fit took twice its memory
+ * and the tab died (`growable.test.ts`).
  */
 const GROWTH = 1.6;
 const MIN_CAPACITY = 1 << 16;
@@ -62,7 +69,9 @@ export class GrowableF32 {
    * be exactly the right length, and only copies when it isn't.
    */
   finish(): Float32Array {
-    return this.n === this.buf.length ? this.buf : this.buf.slice(0, this.n);
+    // The trimmed copy replaces the oversized buffer, which is then garbage at once (`finish` in the header).
+    if (this.n !== this.buf.length) this.buf = this.buf.slice(0, this.n);
+    return this.buf;
   }
 
   /** The live backing store, valid up to `length`. No copy. */
@@ -123,7 +132,9 @@ export class GrowableF64 {
   }
 
   finish(): Float64Array {
-    return this.n === this.buf.length ? this.buf : this.buf.slice(0, this.n);
+    // The trimmed copy replaces the oversized buffer, which is then garbage at once (`finish` in the header).
+    if (this.n !== this.buf.length) this.buf = this.buf.slice(0, this.n);
+    return this.buf;
   }
 
   private grow(min: number): void {
@@ -178,7 +189,9 @@ export class GrowableU32 {
   }
 
   finish(): Uint32Array {
-    return this.n === this.buf.length ? this.buf : this.buf.slice(0, this.n);
+    // The trimmed copy replaces the oversized buffer, which is then garbage at once (`finish` in the header).
+    if (this.n !== this.buf.length) this.buf = this.buf.slice(0, this.n);
+    return this.buf;
   }
 
   raw(): Uint32Array {
@@ -218,7 +231,9 @@ export class GrowableI16 {
   }
 
   finish(): Int16Array {
-    return this.n === this.buf.length ? this.buf : this.buf.slice(0, this.n);
+    // The trimmed copy replaces the oversized buffer, which is then garbage at once (`finish` in the header).
+    if (this.n !== this.buf.length) this.buf = this.buf.slice(0, this.n);
+    return this.buf;
   }
 
   private grow(min: number): void {

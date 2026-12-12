@@ -278,8 +278,9 @@ describe('memory budgeting', () => {
     // The peak is the itemised transient cost *and* an overhead multiplier for
     // what itemising cannot see — the decoder's working set, the copy that trims
     // each column to length, buffers freed but not yet returned. Measured at 1.9x
-    // the itemised figure on a real load, so the model carries 2x.
-    expect(full.peak).toBe((34 + 8 + 12 + 4 + 4) * 2);
+    // the itemised figure while growables held their oversized buffers to the end;
+    // 0.9-1.14x since (memory.ts, PEAK_OVERHEAD), so the model carries 1.6x (memory.ts, measured in a tab).
+    expect(full.peak).toBe(Math.ceil((34 + 8 + 12 + 4 + 4) * 1.6));
     expect(full.gpu).toBe(12);
   });
 
@@ -301,7 +302,7 @@ describe('memory budgeting', () => {
     // Nothing to sort by, so no transient columns — but the overhead multiplier
     // still applies, because the decoder and the trimming copy do not care
     // whether the rows are being ordered.
-    expect(m.peak).toBe(m.steady * 2);
+    expect(m.peak).toBe(Math.ceil(m.steady * 1.6));
   });
 
   it('lifetime costs nothing without both time and person', () => {

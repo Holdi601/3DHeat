@@ -139,3 +139,31 @@ describe('filterDataFiles', () => {
     expect(accepted).toHaveLength(1);
   });
 });
+
+describe('a dropped folder of thousands of matches', () => {
+  it('lists every file, past the 20,000 a count cap used to stop at (FB12-D2)', async () => {
+    const { filesFromDataTransfer } = await import('./filePick');
+    const FILES = 25_000;
+    const file = (name: string) => ({ isFile: true, isDirectory: false, name, file: (ok: (f: File) => void) => ok(new File([''], name)) });
+    // One folder, read back a hundred entries at a time as the browser does.
+    const dir = {
+      isFile: false,
+      isDirectory: true,
+      name: 'matches',
+      createReader: () => {
+        let at = 0;
+        return {
+          readEntries: (ok: (es: unknown[]) => void) => {
+            const batch = [];
+            for (let i = 0; i < 100 && at < FILES; i++, at++) batch.push(file(`m${at}.parquet`));
+            ok(batch);
+          },
+        };
+      },
+    };
+    const dt = { items: [{ kind: 'file', webkitGetAsEntry: () => dir, getAsFile: () => null }], files: [] } as unknown as DataTransfer;
+    const got = await filesFromDataTransfer(dt);
+    expect(got.length).toBe(FILES);
+    expect(got[FILES - 1].relativePath).toBe(`matches/m${FILES - 1}.parquet`);
+  }, 60_000);
+});

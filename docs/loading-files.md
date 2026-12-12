@@ -33,7 +33,7 @@ With nothing loaded, the view shows the start screen: **Open files…** (the mai
 
 The pickers accept the file types in the [list of loadable files](data-formats.md#files). In short: `.parquet`/`.pq` are read as Parquet, `.csv`/`.tsv`/`.txt` as delimited text, `.acmi` (Tacview), OCAP `.json`/`.json.gz` and the GPS formats (GPX, KML, KMZ, NMEA, IGC, FIT) go through their own readers, and `.3dheat` match containers load as the tables they hold ([One file a match](container.md)). A container that cannot be read is skipped as *not a csv/parquet file*. A level's model (`.glb`, `.gltf`, `.obj`, `.stl`, `.ply`) picked or dropped with the data is loaded as its level, in place of one found in the levels folder (the chip says *from your files*); a `<Level>.layouts.json` picked with it gives its game-mode layouts. Neither counts as a match or a skipped file.
 
-Dropped folders are walked to a depth of 12 levels and at most 20,000 files, as a guard against symlink loops and runaway trees.
+Dropped folders are walked to a depth of 12 levels, as a guard against symlink loops; every file is listed, however many (a folder of thousands of matches holds tens of thousands of files with their sidecars). What they cost in memory is decided before **Load** (see [Memory and budgets](memory-and-budgets.md)), which offers some whole matches instead of all.
 
 ## Which files are kept
 

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import type { SourceBlock } from './builder';
-import { ingestFiles, parseHere, ParserCrash, type ParseFileFn } from './ingestFiles';
+import { ingestFiles, parseHere, ParserCrash, rowsDecoded, type ParseFileFn } from './ingestFiles';
 import { errorMsg, msg, MsgError, type Msg } from './msg';
 import type { ParseRequest, ParseResponse } from './parseWorker';
 import {
@@ -252,7 +252,7 @@ class ParsePool {
             break;
           case 'block':
             done();
-            this.read.set(worker, (this.read.get(worker) ?? 0) + res.block.px.length);
+            this.read.set(worker, (this.read.get(worker) ?? 0) + rowsDecoded(res.block, stride));
             this.release(worker);
             resolve(res.block);
             break;

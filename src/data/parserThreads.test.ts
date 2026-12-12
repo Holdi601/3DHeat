@@ -23,3 +23,33 @@ describe('parser threads a page runs at once', () => {
     expect(clampBudgets({ ...b, cpu: 2 }).cpu).toBe(2);
   });
 });
+
+describe('a parser thread is recycled by the rows it decoded, not the rows it kept (FB12-R4)', () => {
+  it('counts every row of a thinned file', async () => {
+    const { rowsDecoded } = await import('./ingestFiles');
+    // 1 row in 37 of a 300,000-row match: 8,108 kept, 300,000 decoded.
+    const block = { px: new Float32Array(8_108), rejected: 4, filtered: undefined };
+    expect(rowsDecoded(block, 37)).toBe(8_108 * 37 + 4);
+    // A recycle at 200,000 rows ends the thread after this one file, not after 25 of them.
+    expect(rowsDecoded(block, 37)).toBeGreaterThanOrEqual(200_000);
+  });
+
+  it('counts the rows a pre-filter looked at, not the few it kept', async () => {
+    const { rowsDecoded } = await import('./ingestFiles');
+    const block = { px: new Float32Array(1_000), rejected: 0, filtered: { rows: 300_000, kept: 1_000, rowsSkipped: 0, groups: 0, groupsSkipped: 0 } };
+    expect(rowsDecoded(block, 1)).toBe(300_000);
+  });
+
+  it('is the rows kept for a whole load', async () => {
+    const { rowsDecoded } = await import('./ingestFiles');
+    expect(rowsDecoded({ px: new Float32Array(5_000), rejected: 0 }, 1)).toBe(5_000);
+  });
+});
+
+describe('the parser pool recycles by rows decoded', () => {
+  it('ParsePool counts rowsDecoded (the pool lives in the worker module, which a test cannot start)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./ingestWorker.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/this\.read\.set\(worker, \(this\.read\.get\(worker\) \?\? 0\) \+ rowsDecoded\(res\.block, stride\)\)/);
+  });
+});

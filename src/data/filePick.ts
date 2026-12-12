@@ -192,12 +192,16 @@ export async function filesFromDataTransfer(dt: DataTransfer): Promise<PickedFil
   return out;
 }
 
-/** Guard against a pathological or symlinked tree. */
+/**
+ * Guard against a pathological or symlinked tree. Depth only: a dropped folder
+ * of thousands of matches is the point (FB12-D2), and a count cap here used to
+ * leave every file past the 20,000th out without a word - a folder of 3,000
+ * CS2 matches holds 21,000 files with their sidecars. What the files cost in
+ * memory is decided by the fit check, which offers fewer matches.
+ */
 const MAX_DEPTH = 12;
-const MAX_FILES = 20_000;
 
 async function walkEntry(entry: FileSystemEntry, prefix: string, out: PickedFile[]): Promise<void> {
-  if (out.length >= MAX_FILES) return;
   const path = prefix ? `${prefix}/${entry.name}` : entry.name;
 
   if (entry.isFile) {
