@@ -245,11 +245,12 @@ function overrideBytes(): number | null {
 }
 
 /**
- * The figure models' whole budget: a fifth of the memory the machine says it has, between 512 MB and
- * 1.6 GB. The finest builds (tens of MB each) take a third of it, the rest the other builds.
+ * The figure models' whole budget: a quarter of the memory the machine says it has, between 512 MB and
+ * 2 GB (one WT match's models in view came to 1.4 GB). The finest builds (tens of MB each) take a third
+ * of it, the rest the other builds.
  */
 export function figureBudgetBytes(device = deviceBytes(), override = overrideBytes()): { models: number; fine: number } {
-  const all = override ?? Math.min(1.6e9, Math.max(512e6, device / 5));
+  const all = override ?? Math.min(2e9, Math.max(512e6, device / 4));
   const fine = Math.round(all / 3);
   return { models: all - fine, fine };
 }

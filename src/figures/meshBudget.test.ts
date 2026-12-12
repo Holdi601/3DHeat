@@ -146,7 +146,7 @@ describe('figure mesh budget (FB12-R stability)', () => {
 
   it('sizes the budget from the machine, finest builds a third', () => {
     const b8 = figureBudgetBytes(8e9, null);
-    expect(b8.models + b8.fine).toBe(1.6e9);
+    expect(b8.models + b8.fine).toBe(2e9);
     expect(b8.fine).toBeLessThan(b8.models);
     const b2 = figureBudgetBytes(2e9, null);
     expect(b2.models + b2.fine).toBe(512e6);
