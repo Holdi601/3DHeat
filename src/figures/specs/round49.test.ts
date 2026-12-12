@@ -103,3 +103,42 @@ describe('round 49: own figures', () => {
     for (const f of ['helipad', 'farp-pad', 'farp', 'oil-platform', 'gas-platform']) expect(CATALOG[f].domain).toBe('ground');
   });
 });
+
+describe('round 49: squad roles and Arma 3 statics', () => {
+  it.each([
+    // Arma 3's role column: before, every one the plain soldier.
+    ['Leader', 'squad-leader'],
+    ['MG', 'machine-gunner'],
+    ['Officer', 'officer'],
+    ['Engineer', 'engineer'],
+    ['ExplosiveSpecialist', 'explosive-specialist'],
+    ['Man', 'soldier'],
+  ])('role %s is drawn as %s', (role, figure) => {
+    expect(figureFor(['', ''], ['Infantry', role, 'infantry'])).toBe(figure);
+  });
+
+  it('builds the roles as people with their gear', () => {
+    const soldier = CATALOG.soldier.build();
+    for (const f of ['squad-leader', 'machine-gunner', 'officer', 'engineer', 'explosive-specialist']) {
+      const t = CATALOG[f].build();
+      expect(CATALOG[f].domain, f).toBe('person');
+      expect(extent(t).height, f).toBeGreaterThan(1.6);
+      // Each looks different from the plain soldier.
+      expect(t.triangles, f).not.toBe(soldier.triangles);
+    }
+    // The leader's antenna stands over the head; the engineer's detector reaches ahead of the feet.
+    expect(extent(CATALOG['squad-leader'].build()).height).toBeGreaterThan(extent(soldier).height + 0.5);
+    expect(CATALOG.engineer.build().max[0]).toBeGreaterThan(soldier.max[0] + 0.1);
+  });
+
+  it.each([
+    ['L118_Arid', 'Static weapon', 'l118-light-gun'],
+    ['M6', 'Mortar', 'mortar'],
+    ['DShKM', 'Static weapon', 'emplacement-mg'],
+    ['DShKM (Anti-Air)', 'Static weapon', 'emplacement-mg'],
+    ['GMC Truck', 'Truck', 'gmc-cckw'],
+    ['AN/MPQ-105 Radar', 'Static weapon', 'nasams-mpq-64-sentinel'],
+  ])('%s (%s) is drawn as %s', (name, type, figure) => {
+    expect(figureFor([name], [type])).toBe(figure);
+  });
+});

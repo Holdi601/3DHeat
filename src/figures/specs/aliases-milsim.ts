@@ -238,6 +238,12 @@ const ALIASES: Record<string, string> = {
   'spg-9': 'emplacement-atgm',
   'm252': 'mortar',
   'bm-37': 'mortar',
+  // Arma 3 statics and trucks the round-48 recordings still drew as a class figure.
+  'l118_arid': 'l118-light-gun',
+  'dshkm': 'emplacement-mg',
+  'gmc truck': 'gmc-cckw',
+  // The MIM-145 Defender's AN/MPQ-105 (a game radar): nearest the towed AN/MPQ-64 Sentinel.
+  'an/mpq-105 radar': 'nasams-mpq-64-sentinel',
   '2b14': 'mortar',
   'm119a3': 'l118-light-gun',
   '2a18m': 'towed-gun',
@@ -248,6 +254,11 @@ const ALIASES: Record<string, string> = {
   'class:sniper': 'sniper',
   'class:marksman': 'sniper',
   'class:aa': 'manpads',
+  'class:mg': 'machine-gunner',
+  'class:leader': 'squad-leader',
+  'class:officer': 'officer',
+  'class:engineer': 'engineer',
+  'class:explosivespecialist': 'explosive-specialist',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

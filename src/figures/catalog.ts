@@ -191,6 +191,14 @@ export const CATALOG: Record<string, FigureEntry> = {
   sniper: { domain: 'person', cls: 'sniper', build: () => buildPerson({ carry: 'sniper' }) },
   'anti-tank': { domain: 'person', cls: 'anti-tank', build: () => buildPerson({ carry: 'launcher' }) },
   medic: { domain: 'person', cls: 'medic', build: () => buildPerson({ carry: 'medic' }) },
+  // Squad roles (Arma 3's role column): the machine gunner with the LMG and its box, the leader with the radio,
+  // the officer in a peaked cap with a handgun, the engineer sweeping a mine detector and the explosives specialist's
+  // satchel charge.
+  'machine-gunner': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'lmg' }) },
+  'squad-leader': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'rifle', role: 'leader' }) },
+  officer: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'pistol', role: 'officer' }) },
+  engineer: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'none', role: 'engineer' }) },
+  'explosive-specialist': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'rifle', role: 'explosives' }) },
   crew: { domain: 'person', cls: 'crew', build: () => buildPerson({ carry: 'crew' }) },
   parachutist: { domain: 'person', cls: 'parachutist', build: buildParachutist },
   ...Object.fromEntries(Object.entries(G).map(([n, s]) => [n, { domain: 'ground' as const, cls: s.cls, build: () => buildGround(s) }])),

@@ -81,7 +81,7 @@ const BY_CLS: Record<string, SymbolClass> = {
   mlrs: 'rocket-artillery',
   truck: 'transport-ground', jeep: 'transport-ground', 'civilian-car': 'transport-ground', bus: 'transport-ground', tractor: 'transport-ground', rail: 'transport-ground', 'drone-ground': 'transport-ground', 'mobile-spawn': 'transport-ground',
   radar: 'radar', searchlight: 'radar',
-  building: 'installation', 'emplacement-mg': 'installation', ramp: 'installation',
+  building: 'installation', 'emplacement-mg': 'installation', ramp: 'installation', helipad: 'installation', platform: 'installation',
   // People.
   soldier: 'infantry', sniper: 'infantry', crew: 'infantry', medic: 'medic', 'anti-tank': 'at-infantry',
   // Sea.

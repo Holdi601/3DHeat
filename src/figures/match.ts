@@ -227,7 +227,9 @@ const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   [/\bhorses?\b|cavalry|mounted/i, ['horse'], 'ground'],
   // Tacview's landing places ("Ground+Static+Aerodrome": FARPs, helipads, rigs) before the static guns: a pad, not a gun.
   [/aerodrome|helipad|(?<![a-z])farp(?![a-z])/i, ['helipad'], 'ground'],
-  [/mortar|static|stationary.?weapon|field.?gun|emplacement|\bturret\b|\bmg\b|machine.?gun|launcher/i, ['emplacement-gun'], 'ground'],
+  // A mortar is the mortar figure (Arma 3 types its tubes "Mortar"), not the emplaced gun.
+  [/mortar/i, ['mortar'], 'ground'],
+  [/static|stationary.?weapon|field.?gun|emplacement|\bturret\b|\bmg\b|machine.?gun|launcher/i, ['emplacement-gun'], 'ground'],
   [/tank.?destroyer|assault.?gun|\btd\b/i, ['light-tank', 'mbt'], 'ground'],
   [/lighttank|light_tank/i, ['light-tank'], 'ground'],
   [/heavytank|mediumtank|\btank\b|\bmbt\b|tracked/i, ['mbt'], 'ground'],

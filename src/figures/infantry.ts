@@ -35,6 +35,12 @@ export interface PersonSpec {
   pack?: boolean;
   /** How broad the body is: 1 as built, about 0.9 a lightly armoured soldier, 1.12 a heavily armoured one. */
   bulk?: number;
+  /**
+   * A squad role's gear over what is carried (standing and crouching): a leader's radio with its whip antenna, an
+   * officer's peaked cap in place of the helmet, an engineer's mine detector swept ahead (the rifle slung on the back),
+   * an explosives specialist's satchel charge on the hip.
+   */
+  role?: 'leader' | 'officer' | 'engineer' | 'explosives';
   /** A shield's shape: a ballistic shield (0.6 by 1 m), a tall one covering the whole body, or a wider riot shield. */
   shield?: 'standard' | 'tall' | 'riot';
   /**
@@ -83,7 +89,7 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
   const s = (spec.height ?? 1.8) / 1.8;
   const v = (f: number, side: number, up: number): [number, number, number] => [f * s, side * s, up * s];
   const b = spec.bulk ?? 1;
-  const helmet = spec.helmet ?? true;
+  const helmet = (spec.helmet ?? true) && spec.role !== 'officer';
   const o = spec.outfit;
   // A part's buffer and colour: the team's shade, or the outfit's colour darkened by the same step.
   const P = (part: 'top' | 'bottom' | 'gear', shade: number, base: number): [typeof T, Rgb] =>
@@ -160,6 +166,7 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
   if (carry === 'crew') blob(T, fr, v(0, 0, chest + 0.2), v(0.13, 0.12, 0.08), grey(0.5));
   else if (carry === 'sniper') blob(T, fr, v(-0.01, 0, chest + 0.21), v(0.13, 0.12, 0.07), grey(0.42));
   else if (helmet) blob(T, fr, v(-0.01, 0, chest + 0.2), v(0.15, 0.14, 0.09), grey(0.5));
+  roleGear(k, spec.role, v, hip, chest, s);
   // Arms and what the hands hold: a handgun is held out at arm's length, a shield's handgun beside it.
   const shoulder = chest - 0.06;
   const out = carry === 'pistol';
@@ -222,6 +229,37 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
 }
 
 const WHITE_SHADE: Rgb = [0.95, 0.95, 0.95];
+
+/** A squad role's gear (`PersonSpec.role`) on a standing or crouching person; sizes are estimates. */
+function roleGear(k: Kit, role: PersonSpec['role'], v: (f: number, side: number, up: number) => [number, number, number], hip: number, chest: number, s: number): void {
+  const F = k.fixed;
+  const fr = k.fr;
+  switch (role) {
+    case 'leader':
+      // A manpack radio on the backpack, its whip antenna standing a metre over the shoulder.
+      block(F, fr, v(-0.3, -0.08, hip + 0.42), 0.08 * s, 0.16 * s, 0.26 * s, PAINT.dark);
+      tube(F, fr, v(-0.31, -0.12, hip + 0.55), v(-0.38, -0.14, chest + 1.05), 0.012 * s, 0.006 * s, PAINT.dark, 4);
+      break;
+    case 'officer':
+      // A peaked cap: the crown in the team's shade, a dark peak over the eyes.
+      blob(k.team, fr, v(-0.01, 0, chest + 0.23), v(0.13, 0.12, 0.05), grey(0.42));
+      block(F, fr, v(0.1, 0, chest + 0.2), 0.09 * s, 0.17 * s, 0.015 * s, PAINT.dark);
+      // A map case on the hip.
+      block(F, fr, v(0.02, 0.27, hip + 0.05), 0.2 * s, 0.04 * s, 0.24 * s, PAINT.dark);
+      break;
+    case 'engineer':
+      // The rifle slung across the back; the mine detector's pole from the hands down to its head swept ahead.
+      tube(F, fr, v(-0.25, -0.18, hip + 0.05), v(-0.22, 0.2, chest + 0.12), 0.03 * s, 0.025 * s, PAINT.dark, 6);
+      tube(F, fr, v(0.4, 0.04, chest - 0.26), v(1.05, 0.04, 0.12), 0.02 * s, 0.02 * s, PAINT.metal, 4);
+      blob(F, fr, v(1.12, 0.04, 0.08), v(0.16, 0.13, 0.025), PAINT.dark);
+      break;
+    case 'explosives':
+      // A satchel charge on the hip and a coil of wire on the backpack.
+      block(F, fr, v(0.04, 0.28, hip + 0.02), 0.26 * s, 0.1 * s, 0.18 * s, [0.4, 0.36, 0.22]);
+      blob(F, fr, v(-0.3, 0.1, hip + 0.18), v(0.06, 0.1, 0.1), [0.55, 0.2, 0.15]);
+      break;
+  }
+}
 
 /**
  * The upper body's lean: a joint about the forward axis through `pivot`
