@@ -39,13 +39,15 @@ import { RoomPrompts } from './RoomPrompts';
 import { VideoLabels } from './VideoLabels';
 import { startLabelSender } from '../../session/videoLabels';
 import { useVideoAuto } from './VideoSection';
-import { useVideoStore } from '../../session/video';
 import './session.css';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { cameraInputAt } from '../../render/camera';
+import { cameraHandAt } from '../../render/camera';
 import { formatLength } from '../../render/measure';
 import { liveRulers, rulerMetres, useLiveRulers } from '../../session/measureLive';
-import { brokeFree, type FollowSet } from '../../session/followFree';
+import { freesCamera, handTookCamera } from '../../session/followFree';
+import { typing } from '../viewKeys';
+import { leaderFollow, mirrorLeader, ownChange, useLiveFollows } from '../../session/followLive';
+import { useDetailDistance } from '../../figures/detailDistance';
 
 type V3 = { x: number; y: number; z: number };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -684,11 +686,12 @@ function PeekBar() {
 }
 
 /**
- * Follows the leader's camera while this viewer said yes to it: their place,
- * smoothly, and their look until this viewer turns the camera itself - from
- * then on it looks around freely from where they are, until it asks for
- * their look again. Moving the camera (keys, wheel, pan) takes it back: the
- * follow lets go (`followFree.ts`). Stop (or the X) ends it at once.
+ * Follows the leader's camera while this viewer said yes to it: their place and look, smoothly (`shownPose`: carried
+ * on between their frames). When the leader's camera follows a unit in the replay or a car in the race view, this
+ * viewer follows the same one on its own engine (`followLive.ts`): that follow camera is worked out here every frame.
+ *
+ * Never a lock (S5): ANY camera input of this viewer's - a fly key, a drag, the wheel, a touch, the pad - frees the
+ * camera at once (`followFree.ts`), as do "Free camera" and Esc; a unit picked to follow by hand does too.
  */
 function FollowDriver({ engine }: { engine: Engine }) {
   useLang();
@@ -696,88 +699,57 @@ function FollowDriver({ engine }: { engine: Engine }) {
   const peek = useSessionStore((s) => s.peek);
   useSessionStore((s) => s.members);
   const lastT = useRef(0);
-  const own = useRef(false);
-  const lastSet = useRef<V3 | null>(null);
-  const placed = useRef<FollowSet | null>(null);
-  const [freeLook, setFreeLook] = useState(false);
+  /** Whose camera the last frame followed, and since when (input before that is not taking it back). */
+  const led = useRef<{ id: number | null; since: number }>({ id: null, since: 0 });
+  // Not following: the next follow (of the same member too) starts afresh.
+  if (leader === null) led.current = { id: null, since: 0 };
+  // Esc frees the camera before anything else Esc does (the view's keys listen on the window, after this). Listening
+  // all the time, not from the follow's first render on: an Esc pressed right after following began counts too.
   useEffect(() => {
-    own.current = false;
-    lastSet.current = null;
-    placed.current = null;
-    setFreeLook(false);
-  }, [leader]);
-  // In video mode, looking around while following asks the host for this member's own view.
-  useEffect(() => {
-    useVideoStore.getState().patch({ lookingAround: leader !== null && freeLook });
-    return () => useVideoStore.getState().patch({ lookingAround: false });
-  }, [leader, freeLook]);
+    const onKey = (e: KeyboardEvent) => {
+      // Not while typing or with a window open over the view (its Esc closes it first).
+      if (e.defaultPrevented || !freesCamera(e) || typing(e) || (e.target instanceof Element && e.target.closest('[role=dialog]'))) return;
+      if (session.freeCamera()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   useAnimationFrame(() => {
     const id = useSessionStore.getState().followPeer;
-    const p = id !== null ? presence.get(id) : undefined;
     const now = performance.now();
     const dt = lastT.current ? Math.min(1000, now - lastT.current) : 16;
     lastT.current = now;
-    if (!p || id === null) return;
-    // The person moved the camera themselves since the last frame: they take it back, the follow lets go.
-    const here = { position: engine.cameraPose().position, orthoHeight: engine.camera.projection === 'orthographic' ? engine.camera.orthoHeight : 0 };
-    if (useSessionStore.getState().followSource !== 'peek' && brokeFree(placed.current, here, cameraInputAt(), now)) {
-      placed.current = null;
-      session.followMember(null);
-      useSessionStore.getState().patch({ notice: 'followFreed' });
+    if (id !== led.current.id) led.current = { id, since: now };
+    if (id === null) return;
+    // The person moved the camera themselves since the follow began, or picked a unit to follow by hand: theirs again.
+    if (handTookCamera(led.current.since, cameraHandAt()) || ownChange()) {
+      session.freeCamera();
       return;
     }
-    // The replay follows a unit here (the leader's, by view sync, or this viewer's own pick): the camera is that
-    // follow's, worked out here every frame from the unit and the playhead. Pulled towards the leader's camera as
-    // well (ten frames a second, behind the unit), the two fought and the view shook.
-    if (useReplayStore.getState().follow !== null && useStore.getState().mode === 'team') {
-      lastSet.current = null;
-      placed.current = null;
-      return;
-    }
-    // The camera turned since the last frame, and not by this: the viewer looks around.
-    const f = engine.cameraPose().forward;
-    const was = lastSet.current;
-    if (was && !own.current && Math.hypot(f.x - was.x, f.y - was.y, f.z - was.z) > 2e-3) {
-      own.current = true;
-      setFreeLook(true);
-    }
+    // What the leader's camera follows, followed here (the engine places the camera about it, every frame).
+    const tab = useRaceStore.getState().tab;
+    const unitOrCar = mirrorLeader(leaderFollow(id));
+    if (unitOrCar && ((useReplayStore.getState().follow !== null && useStore.getState().mode === 'team') || (tab === 'race' && useRaceStore.getState().follow !== null))) return;
+    const p = presence.get(id);
+    if (!p) return;
     // Smoothed by time, not by frames: a slow frame catches up as far as a fast one would have.
     const k = 1 - Math.exp(-dt / 70);
-    // Their camera as shown here: carried on between its frames, so a moving leader is followed without steps.
-    const pose = shownPose(id, now) ?? p.pose;
-    if (own.current) {
-      const c = engine.cameraPose().position;
-      const q = pose.position;
-      engine.setCameraPose({ x: c.x + (q.x - c.x) * k, y: c.y + (q.y - c.y) * k, z: c.z + (q.z - c.z) * k }, null);
-    } else applyPose(engine, pose, k);
-    lastSet.current = engine.cameraPose().forward;
-    placed.current = { position: engine.cameraPose().position, orthoHeight: engine.camera.projection === 'orthographic' ? engine.camera.orthoHeight : 0 };
+    applyPose(engine, shownPose(id, now) ?? p.pose, k);
     // Before the engine's frame: the frame, and everything drawn over it after, from where this put the camera.
   }, leader !== null, 'before');
   if (leader === null || peek !== null) return null;
-  const stop = () => session.followMember(null);
+  const free = () => session.freeCamera();
   return (
-    <div className="session-follow-bar" role="status">
+    <div className="session-follow-bar" role="status" data-testid="follow-bar">
       <span>{t('session.followBar.following', { name: nameOf(leader) })}</span>
-      {freeLook ? (
-        <button
-          type="button"
-          className="small"
-          onClick={() => {
-            own.current = false;
-            lastSet.current = null;
-            setFreeLook(false);
-          }}
-        >
-          {t('session.followBar.theirLook')}
-        </button>
-      ) : (
-        <span className="session-hint">{t('session.followBar.lookAround')}</span>
-      )}
-      <button type="button" className="small" onClick={stop}>
-        {t('session.stopFollow')}
+      <span className="session-hint">{t('session.followBar.howFree')}</span>
+      <button type="button" className="primary small" data-testid="free-camera" onClick={free}>
+        {t('session.followBar.free')}
       </button>
-      <button type="button" className="ghost icon-btn" aria-label={t('session.stopFollow')} title={t('session.stopFollow')} onClick={stop}>
+      <button type="button" className="ghost icon-btn" aria-label={t('session.followBar.free')} title={t('session.followBar.free')} onClick={free}>
         <Icon name="close" size={14} />
       </button>
     </div>
@@ -919,6 +891,9 @@ export function SessionLayer() {
         browserKey,
         race: useRaceStore,
         raceClock,
+        // Each viewer's own figure detail distance, and what the others' cameras follow (the camera smoke).
+        detailDistance: useDetailDistance,
+        followLive: useLiveFollows,
         // The match list as the Match tab reads it (the probes compare members' with the host's).
         matchesOf,
         // The race tab's demo laps (made up, in the app): the same laps on every viewer, for the smoke's race playback.

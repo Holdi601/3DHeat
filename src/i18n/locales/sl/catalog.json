@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Najfinejša raven povsod, kjer je enota na zaslonu dovolj velika, tudi če slika zatika.",
   "catalog.models.note": "{status} Spremeniš v {where}.",
   "catalog.models.other": "Modeli {game}",
-  "catalog.models.otherHint": "Vozila, ki jih ima tudi {game}, so videti kot modeli {game}. Ostala so videti kot običajno."
+  "catalog.models.otherHint": "Vozila, ki jih ima tudi {game}, so videti kot modeli {game}. Ostala so videti kot običajno.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

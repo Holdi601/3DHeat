@@ -14,6 +14,7 @@ import type { FigureBatch } from '../figures/instances';
 import type { FigureReplay, FigureReplayOptions } from '../figures/replay';
 import type { Dataset } from '../state/types';
 import type { MemberCamera, MemberFigures } from './types';
+import { clampDistance } from '../figures/detail';
 
 /** Where a member's camera is (world), from its view (world to camera, column-major): -Rᵀt. */
 export function memberEye(view: ArrayLike<number>): [number, number, number] {
@@ -37,7 +38,7 @@ export function memberPixelSize(cam: MemberCamera): (x: number, y: number, z: nu
 /** What tells one set of member cameras from another: a change means their figures are built again. */
 export function memberCamerasSig(cams: readonly MemberCamera[] | undefined): string {
   if (!cams || !cams.length) return '';
-  return cams.map((c) => `${c.id}:${c.view.join(',')}:${c.fov}:${c.ortho ? c.orthoHeight : 0}:${c.width}x${c.height}`).join('|');
+  return cams.map((c) => `${c.id}:${c.view.join(',')}:${c.fov}:${c.ortho ? c.orthoHeight : 0}:${c.width}x${c.height}:${c.detail ?? 0}`).join('|');
 }
 
 function copyBatch(b: FigureBatch): FigureBatch {
@@ -45,9 +46,24 @@ function copyBatch(b: FigureBatch): FigureBatch {
 }
 
 /**
+ * This view's figure options for a member's camera: its own `pixelSize`, and its own "Figure detail distance"
+ * (`cam.detail`, sent with its camera; none: this view's) - the thresholds this view's governors hold scaled by how
+ * much further (or nearer) that member wants the detailed models than this view (`hostDistance`).
+ */
+export function memberOptions(o: FigureReplayOptions, cam: MemberCamera, hostDistance: number): FigureReplayOptions {
+  const k = cam.detail && cam.detail > 0 && hostDistance > 0 ? hostDistance / clampDistance(cam.detail) : 1;
+  return {
+    ...o,
+    pixelSize: memberPixelSize(cam),
+    ...(o.fullPx !== undefined ? { fullPx: o.fullPx * k } : {}),
+    ...(o.finePx !== undefined && Number.isFinite(o.finePx) ? { finePx: o.finePx * k } : {}),
+  };
+}
+
+/**
  * The figures of `cubes` as each of `cams` sees them, by `fr` (whose own build for this view runs
  * after: what it leaves is this view's). `o`: the options of this view's build; each member's
- * takes its own `pixelSize`.
+ * takes its own `pixelSize` and detail distance (`memberOptions`).
  */
 export function buildMemberFigures(
   fr: FigureReplay,
@@ -57,6 +73,7 @@ export function buildMemberFigures(
   count: number,
   rows: Int32Array,
   o: FigureReplayOptions,
+  hostDistance = 0,
 ): MemberFigures[] {
   const out: MemberFigures[] = [];
   const keep = new Set<string>();
@@ -64,7 +81,7 @@ export function buildMemberFigures(
     keep.add(cam.id);
     out.push(
       fr.forCamera(cam.id, () => {
-        fr.build(d, cubes, count, rows, { ...o, pixelSize: memberPixelSize(cam) });
+        fr.build(d, cubes, count, rows, memberOptions(o, cam, hostDistance));
         return {
           id: cam.id,
           batches: fr.batches.list.filter((b) => b.count > 0).map(copyBatch),

@@ -447,5 +447,7 @@
   "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
   "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
   "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
-  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them.",
+  "session.followBar.free": "Free camera",
+  "session.followBar.howFree": "Move your camera or press Esc to take it back."
 }

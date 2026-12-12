@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, FINE_PX_MAX, FIGURE_VERTEX_BUDGET, fineHeld, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull, type Governed, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
+import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, FINE_PX_MAX, FIGURE_VERTEX_BUDGET, fineHeld, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull, type Governed, HOLD, lodFromPx, MODEL_DETAILS, clampDistance, DETAIL_DISTANCE_DEFAULT, DETAIL_DISTANCE_MAX, DETAIL_DISTANCE_MIN, distanceLowered, effectiveDistance, fineFloorPx, fineFromFor, fullFloorPx, governGpuFull, GPU_LATE_HOLD_MS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
@@ -292,5 +292,65 @@ describe('the detail governors', () => {
 
   it('holds 40 px whatever the frames when the model detail is set by hand', () => {
     expect(governFull({ px: 900, forVertices: true }, 50, FIGURE_VERTEX_BUDGET * 2, 'high')).toEqual({ px: FULL_FROM_PX, forVertices: false });
+  });
+});
+
+// User test 2026-12-12 (S1, M1): the detailed models came in far too late; how far is now each member's own setting.
+describe('the figure detail distance', () => {
+  it('draws the detailed builds from twice as far by default, and as far as the setting says', () => {
+    expect(DETAIL_DISTANCE_DEFAULT).toBe(2);
+    expect(fullFloorPx(DETAIL_DISTANCE_DEFAULT)).toBe(FULL_FROM_PX / 2);
+    expect(fineFloorPx(DETAIL_DISTANCE_DEFAULT)).toBe(FINE_FROM_PX / 2);
+    // A figure 25 px long: its coarse build at the old thresholds, its full build at the default distance.
+    expect(detailLevel(25, FULL_FROM_PX)).toBe(1);
+    expect(detailLevel(25, fullFloorPx(2))).toBe(0);
+    // At 4x it keeps the full build down to 10 px; at 0.5x only from 80 px.
+    expect(detailLevel(10, fullFloorPx(4))).toBe(0);
+    expect(detailLevel(60, fullFloorPx(0.5))).toBe(1);
+    // A heavy model's own finest threshold scales with the setting too.
+    expect(fineFromFor(fineFloorPx(2), 160)).toBe(80);
+    expect(fineFromFor(fineFloorPx(2), 0)).toBe(40);
+  });
+
+  it('keeps the setting within its range', () => {
+    expect(clampDistance(10)).toBe(DETAIL_DISTANCE_MAX);
+    expect(clampDistance(0)).toBe(DETAIL_DISTANCE_MIN);
+    expect(clampDistance('far')).toBe(DETAIL_DISTANCE_DEFAULT);
+    expect(clampDistance(Number.NaN)).toBe(DETAIL_DISTANCE_DEFAULT);
+  });
+
+  it('starts the governors from the setting, and says honestly when they hold it lower', () => {
+    const floor = fullFloorPx(3);
+    let g: Governed = { px: FULL_FROM_PX, forVertices: false };
+    // Frames on time, light figures: down to the setting's threshold (from the old 40 px too).
+    for (let i = 0; i < 3000; i++) g = governFull(g, 16, 1_000_000, 'auto', floor);
+    expect(g.px).toBeCloseTo(floor, 6);
+    expect(effectiveDistance(3, g.px)).toBeCloseTo(3, 6);
+    expect(distanceLowered(3, effectiveDistance(3, g.px))).toBe(false);
+    // Too many vertices: raised, and the distance in force shown lower.
+    for (let i = 0; i < 20; i++) g = governFull(g, 16, FIGURE_VERTEX_BUDGET * 1.5, 'auto', floor);
+    const now = effectiveDistance(3, g.px);
+    expect(now).toBeLessThan(1);
+    expect(distanceLowered(3, now)).toBe(true);
+    // A setting moved further while held: the threshold starts from the new one, never below it.
+    expect(governFull({ px: 5, forVertices: false }, 16, 0, 'auto', floor).px).toBe(floor);
+    expect(governFine(5, 16, 0, fineFloorPx(3))).toBe(fineFloorPx(3));
+    // Set by hand ("Model detail" high or highest): the setting's threshold, whatever the frames.
+    expect(governFull({ px: 900, forVertices: true }, 50, FIGURE_VERTEX_BUDGET * 2, 'high', floor).px).toBe(floor);
+  });
+
+  it("does not raise the GPU tracks' threshold for a hitch, only for frames that keep running late", () => {
+    const floor = fullFloorPx(2);
+    let px = floor;
+    // A hitch: late, but for less than the hold.
+    for (let i = 0; i < 10; i++) px = governGpuFull(px, 40, i * 16, 'auto', floor);
+    expect(px).toBe(floor);
+    // Late for over the hold: raised, at most to 160 px.
+    for (let i = 0; i < 2000; i++) px = governGpuFull(px, 40, GPU_LATE_HOLD_MS + i * 16, 'auto', floor);
+    expect(px).toBe(FULL_PX_MAX);
+    // On time again: back down to the setting.
+    for (let i = 0; i < 2000; i++) px = governGpuFull(px, 16, 0, 'auto', floor);
+    expect(px).toBe(floor);
+    expect(governGpuFull(120, 40, 10_000, 'highest', floor)).toBe(floor);
   });
 });

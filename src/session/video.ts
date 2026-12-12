@@ -19,6 +19,7 @@
  * on this page's clock), decode and network figures from `getStats`.
  */
 
+import { useDetailDistance } from '../figures/detailDistance';
 import { create } from 'zustand';
 import type { Engine } from '../render/engine';
 import { session } from './client';
@@ -122,10 +123,13 @@ function base(): string {
   return s ? new URL(s, location.href).origin : location.origin;
 }
 
-/** Whether this member follows the host's camera now (a "follow me" it took or chose, or the session's enforced follow). */
+/**
+ * Whether this member follows the host's camera now (a "follow me" it took, or chose). Only its own choice counts: an
+ * "enforced" follow (older viewers, old session files) once showed the host's picture with no way out (S5).
+ */
 export function followsHost(): boolean {
   const s = useSessionStore.getState();
-  const leader = s.followPeer ?? (s.follow.mode === 'enforce' ? s.follow.leader : null);
+  const leader = s.followPeer;
   return leader != null && s.members.some((m) => m.id === leader && m.role === 'host');
 }
 
@@ -176,7 +180,8 @@ export function deviceNeedsVideo(datasetBytes: number): { need: boolean; why: Au
   return { need: false, why: '' };
 }
 
-const CAMERA_BYTES = 100;
+/** A camera message: 100 bytes, then the member's own "Figure detail distance" (f32; hosts before 2026-12-12 read 100). */
+const CAMERA_BYTES = 104;
 /** After the camera came to rest: where it rests, sent again this long after it stopped (ms). */
 const REST_RESEND_MS = [100, 300];
 
@@ -343,7 +348,7 @@ class VideoClient {
         });
       });
       const cam = this.camera();
-      const res = await post('offer', { offer: pc.localDescription, codecs: names, camera: cam, follow: shared });
+      const res = await post('offer', { offer: pc.localDescription, codecs: names, camera: { ...cam, detail: useDetailDistance.getState().distance }, follow: shared });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         const why = (j.code as VideoWhy) || 'start';
@@ -492,7 +497,8 @@ class VideoClient {
     const dc = this.dc;
     if (!dc || dc.readyState !== 'open' || !this.engine) return;
     const c = this.camera();
-    const sig = `${c.view.join(',')}|${c.fov}|${c.ortho}|${c.orthoHeight}|${c.width}x${c.height}`;
+    const detail = useDetailDistance.getState().distance;
+    const sig = `${c.view.join(',')}|${c.fov}|${c.ortho}|${c.orthoHeight}|${c.width}x${c.height}|${detail}`;
     const now = performance.now();
     if (sig !== this.lastSig) this.restSent = 0;
     const gap = this.restSent < REST_RESEND_MS.length ? REST_RESEND_MS[this.restSent] - (this.restSent ? REST_RESEND_MS[this.restSent - 1] : 0) : Infinity;
@@ -513,6 +519,7 @@ class VideoClient {
     d.setFloat32(88, c.orthoHeight, true);
     d.setUint32(92, c.width, true);
     d.setUint32(96, c.height, true);
+    d.setFloat32(100, detail, true);
     dc.send(b);
   }
 

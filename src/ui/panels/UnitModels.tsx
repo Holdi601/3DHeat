@@ -10,8 +10,9 @@ import { onPackModelsChange, packModelsStamp, packModelsStatus } from '../../fig
 import { folderGameName } from '../../data/mapNames';
 import { useMemberRoom, useRoom } from '../../session/room';
 import { useSessionStore } from '../../session/store';
-import { Segmented } from '../controls';
-import { MODEL_DETAILS, type ModelDetail } from '../../figures/detail';
+import { Segmented, Slider } from '../controls';
+import { DETAIL_DISTANCE_MAX, DETAIL_DISTANCE_MIN, distanceLowered, MODEL_DETAILS, type ModelDetail } from '../../figures/detail';
+import { useDetailDistance } from '../../figures/detailDistance';
 
 /** The model packs' games once their index is here (null before). */
 function usePackGames(): readonly string[] | null {
@@ -205,6 +206,37 @@ export function ModelDetailSetting() {
         options={MODEL_DETAILS.map((d) => ({ value: d, label: t(`catalog.models.${label(d)}`), title: t(`catalog.models.${label(d)}Title`) }))}
         onChange={(v) => patchTeam({ modelDetail: v })}
       />
+    </div>
+  );
+}
+
+/**
+ * "Figure detail distance" (`figures/detailDistance.ts`): how far away the figures keep their detailed models. This
+ * viewer's own (in a session every member sets its own, never shared). When the figures hold the frames up, the
+ * distance in force is lowered for a while and this says so, with the number in force.
+ */
+export function DetailDistanceSetting() {
+  const distance = useDetailDistance((s) => s.distance);
+  const now = useDetailDistance((s) => s.now);
+  const set = useDetailDistance((s) => s.set);
+  const fmt = (v: number) => `${v.toFixed(v < 1 ? 2 : 1)}×`;
+  return (
+    <div data-testid="detail-distance">
+      <Slider
+        label={t('catalog.models.distance')}
+        value={distance}
+        min={DETAIL_DISTANCE_MIN}
+        max={DETAIL_DISTANCE_MAX}
+        step={0.25}
+        onChange={set}
+        format={fmt}
+        hint={t('catalog.models.distanceHint')}
+      />
+      {distanceLowered(distance, now) && (
+        <div className="hint" data-testid="detail-distance-lowered">
+          {t('catalog.models.distanceLowered', { now: fmt(now) })}
+        </div>
+      )}
     </div>
   );
 }

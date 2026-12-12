@@ -328,7 +328,7 @@
   "session.look.decline": "No thanks",
   "session.look.release": "Let everyone go",
   "session.look.askedAll": "Everyone was asked to follow you. Each person decides for themselves.",
-  "session.followBar.hint": "You can stop at any time, and look around freely while you follow.",
+  "session.followBar.hint": "You can stop at any time: move your camera, press Esc or click Free camera.",
   "session.followBar.lookAround": "Drag to look around",
   "session.followBar.theirLook": "Look where they look",
   "session.sync.title": "View sync",
@@ -385,7 +385,7 @@
   "session.item.sharedHint": "Everyone in the session has this and can edit it with you at the same time.",
   "session.item.sharedLater": "When you are in a session, everyone in it gets this.",
   "session.item.privateHint": "Only you have this. Others in the session do not see it.",
-  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
+  "session.sync.camera": "Move my camera with the host's (moving it myself stops this)",
   "session.video.title": "Video mode",
   "session.video.hint": "For slow devices: the host draws your view and sends it to you as a video. You still move your own camera. Works on the host's network or through the host's own internet address, not through a tunnel.",
   "session.video.start": "Watch as video",
@@ -525,10 +525,12 @@
   "session.net.fwd.check": "Check again",
   "session.net.manualOk": "Your router forwards port {port} to this PC (set by hand). It works.",
   "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
-  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.notice.followFreed": "You took your camera back, so you no longer follow.",
   "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only.",
   "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
   "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
   "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
-  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them.",
+  "session.followBar.free": "Free camera",
+  "session.followBar.howFree": "Move your camera or press Esc to take it back."
 }

@@ -17,7 +17,7 @@ import { toFilterSpec } from '../insights/apply';
 import { useStore } from '../state/store';
 import type { FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { raceClock, useRaceStore } from '../state/raceStore';
-import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../state/replayStore';
+import { useReplayStore } from '../state/replayStore';
 import { clearHighlight, placeOf, showHighlight, useInsightHighlight, type SharedPlace } from '../insights/highlight';
 import { stopCinema, useCinema } from '../ui/insights/cinemaStore';
 import type { Moment } from '../insights/cast/moments';
@@ -423,41 +423,9 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         if (LOOK_SHARED.some((k) => next[k] !== undefined && next[k] !== cur[k])) useReplayStore.getState().setLook(next);
       },
     },
-    {
-      // The unit followed in the replay (by its name, so the same data loaded twice follows the same one),
-      // the camera's way of following it and its distance, and the second unit of the padlock and target views.
-      key: 'replayfollow',
-      deps: () => {
-        const r = useReplayStore.getState();
-        return [r.follow, r.followUnit, r.followMode, r.followDistance, r.target];
-      },
-      capture: () => {
-        const r = useReplayStore.getState();
-        const labels = useStore.getState().dataset?.personLabels ?? [];
-        return {
-          person: r.follow === null ? null : (labels[r.follow] ?? null),
-          unit: r.followUnit,
-          mode: r.followMode,
-          distance: r.followDistance,
-          target: r.target,
-        };
-      },
-      apply: (v) => {
-        if (!v || typeof v !== 'object') return;
-        const o = v as Record<string, unknown>;
-        const r = useReplayStore.getState();
-        const labels = useStore.getState().dataset?.personLabels ?? [];
-        const at = typeof o.person === 'string' ? labels.indexOf(o.person) : -1;
-        const follow = at >= 0 ? at : null;
-        const unit = follow !== null && typeof o.unit === 'string' && o.unit.length <= 200 ? o.unit : null;
-        const mode = FOLLOW_MODES.includes(o.mode as FollowMode) ? (o.mode as FollowMode) : r.followMode;
-        if (follow !== r.follow || unit !== r.followUnit || mode !== r.followMode)
-          useReplayStore.setState({ follow, followUnit: unit, followMode: mode, ...(unit ? { selected: unit } : {}) });
-        if (typeof o.distance === 'number' && Number.isFinite(o.distance) && o.distance !== r.followDistance) r.setFollowDistance(o.distance);
-        const target = typeof o.target === 'string' && o.target.length <= 200 ? o.target : null;
-        if (target !== useReplayStore.getState().target) useReplayStore.getState().setTarget(target);
-      },
-    },
+    // Not here: the unit followed in the replay and the car chased in the race view. They are the camera's (until
+    // 2026-12-12 the host following a unit locked every member's camera onto it, S5): they travel with the camera
+    // (`followLive.ts`), and only a member following that camera takes them up.
     {
       // The finding picked in Insights: its place outlined and its events marked, for everyone
       // (its filters go with `filters`, the camera framed on it with the host's camera).
@@ -533,7 +501,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       key: 'race',
       deps: () => {
         const r = useRaceStore.getState();
-        return [r.view, r.hidden, r.referenceId, r.focusId, r.selected, r.follow, r.replay.mode, r.replay.anchorS, r.replay.loop];
+        return [r.view, r.hidden, r.referenceId, r.focusId, r.selected, r.replay.mode, r.replay.anchorS, r.replay.loop];
       },
       capture: () => {
         const r = useRaceStore.getState();
@@ -543,7 +511,6 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           referenceId: r.referenceId,
           focusId: r.focusId,
           selected: r.selected,
-          follow: r.follow,
           mode: r.replay.mode,
           anchorS: r.replay.anchorS,
           loop: r.replay.loop,
@@ -557,13 +524,12 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           referenceId: r.referenceId,
           focusId: r.focusId,
           selected: r.selected,
-          follow: r.follow,
           mode: r.replay.mode,
           anchorS: r.replay.anchorS,
           loop: r.replay.loop,
         };
         const x = shaped(cur, v, {
-          nullable: new Set(['referenceId', 'focusId', 'selected', 'follow', 'graphs']),
+          nullable: new Set(['referenceId', 'focusId', 'selected', 'graphs']),
           records: new Set(['hidden']),
         });
         const mode = (['start', 'anchor', 'locked'] as const).includes(x.mode) ? x.mode : r.replay.mode;
@@ -573,7 +539,6 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           referenceId: x.referenceId,
           focusId: x.focusId,
           selected: x.selected,
-          follow: x.follow,
           replay: { ...r.replay, mode, anchorS: x.anchorS, loop: x.loop },
         });
       },
@@ -854,7 +819,6 @@ export const SLICE_WORDS: Record<string, string> = {
   layers: 'layers',
   replay: 'replay',
   look: 'replay',
-  replayfollow: 'follow',
   insight: 'insight',
   caster: 'caster',
   race: 'race',

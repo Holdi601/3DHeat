@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Smalkākais līmenis visur, kur vienība ekrānā ir pietiekami liela, pat ja attēls raustās.",
   "catalog.models.note": "{status} Maini sadaļā {where}.",
   "catalog.models.other": "{game} modeļi",
-  "catalog.models.otherHint": "Transportlīdzekļi, kas ir arī {game}, izskatās kā {game} modeļi. Pārējie izskatās kā parasti."
+  "catalog.models.otherHint": "Transportlīdzekļi, kas ir arī {game}, izskatās kā {game} modeļi. Pārējie izskatās kā parasti.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

@@ -1139,6 +1139,8 @@ export interface MemberCamera {
   orthoHeight: number;
   width: number;
   height: number;
+  /** The member's own "Figure detail distance" (`figures/detailDistance.ts`); absent or 0: the host's. */
+  detail?: number;
 }
 
 /** A video member's figures (`FrameParams.memberFigures`). */
@@ -1177,6 +1179,11 @@ export interface GpuTracksParams {
   /** Data units at true size. */
   scale: number;
   fullPx: number;
+  /**
+   * This view's "Figure detail distance" (`figures/detailDistance.ts`): the native viewport scales `fullPx` by it
+   * against a video member's own for that member's picture (`member_view.rs`). 0: none said.
+   */
+  detailDistance?: number;
   dartPx: number;
   triangleBudget: number;
   /** Seconds of trail behind each unit; 0 none. */

@@ -60,7 +60,7 @@ fn camera(seq: u32) -> ViewParams {
     view[5] = 1.0;
     view[10] = 1.0;
     view[15] = 1.0;
-    ViewParams { view, fov: 50.0, ortho: false, ortho_height: 0.0, width: 640, height: 360, seq, sent_ms: 1000.0 + seq as f64, follow_host: false }
+    ViewParams { view, fov: 50.0, ortho: false, ortho_height: 0.0, width: 640, height: 360, seq, sent_ms: 1000.0 + seq as f64, follow_host: false, detail: 0.0 }
 }
 
 #[test]

@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Niveli më i imët kudo ku një njësi është mjaft e madhe në ekran, edhe nëse figura ngec.",
   "catalog.models.note": "{status} Ndryshoje te {where}.",
   "catalog.models.other": "Modelet e {game}",
-  "catalog.models.otherHint": "Mjetet që i ka edhe {game} duken si modelet e {game}. Të tjerat duken si zakonisht."
+  "catalog.models.otherHint": "Mjetet që i ka edhe {game} duken si modelet e {game}. Të tjerat duken si zakonisht.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

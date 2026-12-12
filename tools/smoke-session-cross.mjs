@@ -12,7 +12,7 @@
  * question, loading by itself), modes, settings and filters with sync on and off (Apply too /
  * Ignore / Ignore all, back to my view), playback and its time, marks (Erase mine / Erase all),
  * the 3D pointer, notes and analyses (shared and private, two typing at once), dashboards,
- * look here and follow (yes / no / release, free look, the eye), roles, video for a member,
+ * look here and follow (yes / no / release, any camera input frees, the eye), roles, video for a member,
  * Paint / Cloud on the app's native viewport with the members' heat the same, and a member
  * coming back after its connection dropped. Also: the game's unit list and unit models shared
  * with the map (members name the unit and make its figure from the shared model, are told when they lack the
@@ -1093,11 +1093,18 @@ async function followChecks({ host, a, b, all }) {
   await sleep(2500);
   check(`${a.label} said yes and follows ${host.label}'s camera`, near((await pose(a)).position, { x: 123, y: 45, z: -67 }), JSON.stringify((await pose(a)).position));
   check(`${b.label} said no and keeps its own`, !near((await pose(b)).position, { x: 123, y: 45, z: -67 }, 5));
-  await engineDo(a, (e) => e.setCameraPose(null, { x: 1, y: 0, z: 0 }));
+  // Any camera input of its own takes the camera back (S5): a drag on the view, by hand.
+  const box = await a.page.locator('canvas').first().boundingBox();
+  await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await a.page.mouse.down({ button: 'right' });
+  for (let i = 1; i <= 8; i++) await a.page.mouse.move(box.x + box.width / 2 + i * 12, box.y + box.height / 2);
+  await a.page.mouse.up({ button: 'right' });
   await engineDo(host, (e) => e.setCameraPose({ x: 130, y: 45, z: -60 }, { x: 0, y: -0.3, z: -1 }));
   await sleep(2500);
   const fa = await pose(a);
-  check(`following, ${a.label} looks around freely from the host's place`, Math.hypot(fa.position.x - 130, fa.position.z + 60) < 2 && fa.forward.x > 0.9, JSON.stringify(fa));
+  check(`following, a drag of ${a.label}'s own frees its camera (not pulled after the host)`, (await ss(a)).followPeer === null && Math.hypot(fa.position.x - 130, fa.position.z + 60) > 2, JSON.stringify(fa));
+  await S(a, (id) => window.__heat3dSession.client.followMember(id), host.me);
+  await sleep(1500);
   await a.page.locator('.session-follow-bar .icon-btn').click();
   await sleep(300);
   await engineDo(host, (e) => e.setCameraPose({ x: 300, y: 45, z: 300 }, null));
@@ -1473,11 +1480,16 @@ async function replayChecks({ host, a, b, all }) {
   check(`an event jump from ${a.label} (paused, to 30 s) reaches everyone`, t.every((x) => !x[1] && Math.abs(x[0] - 30) < 0.15), JSON.stringify(t));
   await same(all, 'the figures at that moment', tracksOf);
   check('figures are drawn', ((await tracksOf(host)) ?? '').length > 0);
-  // Following a unit: everyone follows it; the card's X stops it for everyone.
+  // Following a unit: it is the host's camera's (S5) - a member who follows the host's camera follows it too, on its
+  // own engine; the others' cameras stay their own.
   const first = await engineDo(host, (e) => e.liveTracks[0]?.person ?? null);
+  for (const v of all) if (v !== host) await syncOn(v, { on: true, camera: false });
   await S(host, (p) => window.__heat3dSession.replay.getState().toggleFollow(p, null), first);
+  await sleep(2500);
+  check("the host's unit follow moves no member's camera that does not follow the host", (await followOf(b)) === null, await followOf(b));
+  for (const v of all) if (v !== host) await syncOn(v, { on: true, camera: true });
   await same(all, `the unit followed by ${host.label}`, followOf);
-  check('everyone follows the same unit', (await followOf(b)) !== null, await followOf(b));
+  check('every member following the host follows the same unit', (await followOf(b)) !== null, await followOf(b));
   await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: true });
   await sleep(2500);
   const unitAt = await engineDo(host, (e, p) => e.liveTracks.find((x) => x.person === p) ?? null, first);
@@ -1510,9 +1522,9 @@ async function replayChecks({ host, a, b, all }) {
     }
   }
   for (const v of all) if (v !== host) await syncOn(v, { camera: false });
-  await S(b, () => window.__heat3dSession.replay.getState().stopFollow());
-  await same(all, `follow stopped by ${b.label} (the X)`, followOf);
-  check('nobody follows any more', (await followOf(host)) === null, await followOf(host));
+  await S(host, () => window.__heat3dSession.replay.getState().stopFollow());
+  await sleep(1500);
+  check('nobody follows any more', (await followOf(host)) === null && (await followOf(b)) === null, `${await followOf(host)} ${await followOf(b)}`);
   await setSlice(host, 'play', { ...(await slice(host, 'play')), playing: false });
 }
 
@@ -2049,11 +2061,14 @@ async function videoChecks({ host, b }) {
       const hostMoved = pixelDiff(a0, await videoPixels(b));
       check(`${host.label}'s camera moves the picture ${b.label} watches`, hostMoved > 2, `mean change ${hostMoved.toFixed(2)}/255`);
       await shot(b, 'video-following');
-      // Looking around while following ("Drag to look around"): its own view from the host's
-      // place, and "Look where they look" back to the host's.
-      await engineDo(b, (e) => e.setCameraPose(null, { x: -0.8, y: -0.2, z: 0.55 }));
-      const own = await until(b, () => window.__heat3dVideo.store.getState().shared === false && window.__heat3dVideo.store.getState().state === 'on', null, 20_000);
-      check(`looking around while following, ${b.label} gets its own view as video`, own, JSON.stringify(await S(b, () => window.__heat3dVideo.store.getState().state)));
+      // Its own camera input frees it (S5): a drag on the picture, by hand - its own view as video from there.
+      const vb = await b.page.locator('canvas').first().boundingBox();
+      await b.page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      await b.page.mouse.down({ button: 'right' });
+      for (let i = 1; i <= 8; i++) await b.page.mouse.move(vb.x + vb.width / 2 - i * 14, vb.y + vb.height / 2 + i * 3);
+      await b.page.mouse.up({ button: 'right' });
+      const own = await until(b, () => window.__heat3dSession.store.getState().followPeer === null && window.__heat3dVideo.store.getState().shared === false && window.__heat3dVideo.store.getState().state === 'on', null, 20_000);
+      check(`watching the host as video, a drag of ${b.label}'s frees its camera: its own view as video`, own, JSON.stringify(await S(b, () => ({ state: window.__heat3dVideo.store.getState().state, peer: window.__heat3dSession.store.getState().followPeer }))));
       if (own) {
         await sleep(2000);
         const l0 = await videoPixels(b);
@@ -2063,8 +2078,13 @@ async function videoChecks({ host, b }) {
         check(`its picture turns with ${b.label}'s camera`, looked > 2, `mean change ${looked.toFixed(2)}/255`);
         await shot(b, 'video-looking-around');
       }
-      await clickText(b, 'Look where they look').catch(() => undefined);
-      check(`"Look where they look" brings back the host's view`, await until(b, () => window.__heat3dVideo.store.getState().shared === true && window.__heat3dVideo.store.getState().state === 'on', null, 20_000));
+      // Its own figure detail distance goes with its camera: the app builds its figures with it (not the host's).
+      await S(b, () => window.__heat3dSession.detailDistance.getState().set(3.5));
+      const sent = await until(host, () => (window.__heat3dSession.client.engine.renderer?.memberCameras?.() ?? []).some((c) => c.detail === 3.5), null, 15_000);
+      check(`${b.label}'s own figure detail distance reaches the app with its camera`, sent, JSON.stringify(await engineDo(host, (e) => (e.renderer?.memberCameras?.() ?? []).map((c) => c.detail))));
+      await S(b, () => window.__heat3dSession.detailDistance.getState().set(2));
+      await S(b, (id) => window.__heat3dSession.client.followMember(id), host.me);
+      check('following the host again brings back the host\'s view', await until(b, () => window.__heat3dVideo.store.getState().shared === true && window.__heat3dVideo.store.getState().state === 'on', null, 20_000));
     }
     await S(b, () => window.__heat3dSession.client.followMember(null));
   }

@@ -122,6 +122,9 @@ struct Camera {
     ortho_height: f32,
     width: u32,
     height: u32,
+    /// The member's own "Figure detail distance" (0: the host's).
+    #[serde(default)]
+    detail: f32,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +147,7 @@ async fn offer(State(host): State<Arc<VideoHost>>, headers: HeaderMap, body: axu
     // FEC's payload types from the offer's own text (str0m's reading drops them for video).
     let fec = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["offer"]["sdp"].as_str().and_then(crate::fec::from_offer));
     let Ok(view) = <[f32; 16]>::try_from(b.camera.view.as_slice()) else { return refuse(StatusCode::BAD_REQUEST, "the camera's view") };
-    let c = ViewParams { view, fov: b.camera.fov, ortho: b.camera.ortho, ortho_height: b.camera.ortho_height, width: b.camera.width, height: b.camera.height, seq: 0, sent_ms: 0.0, follow_host: false };
+    let c = ViewParams { view, fov: b.camera.fov, ortho: b.camera.ortho, ortho_height: b.camera.ortho_height, width: b.camera.width, height: b.camera.height, seq: 0, sent_ms: 0.0, follow_host: false, detail: b.camera.detail };
     // The same checks as every camera message (finite, in range, within the role's size).
     let Some(view) = ViewParams::decode(&c.encode(), &w.limit) else { return refuse(StatusCode::BAD_REQUEST, "the camera") };
     let mut list: Vec<Codec> = b.codecs.iter().take(8).filter_map(|s| Codec::parse(s)).collect();

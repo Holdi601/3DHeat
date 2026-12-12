@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Kõige peenem tase kõikjal, kus üksus on ekraanil piisavalt suur, isegi kui pilt hakib.",
   "catalog.models.note": "{status} Muuda kohas {where}.",
   "catalog.models.other": "{game} mudelid",
-  "catalog.models.otherHint": "Sõidukid, mis on ka mängus {game}, näevad välja nagu mängu {game} mudelid. Ülejäänud näevad välja nagu tavaliselt."
+  "catalog.models.otherHint": "Sõidukid, mis on ka mängus {game}, näevad välja nagu mängu {game} mudelid. Ülejäänud näevad välja nagu tavaliselt.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

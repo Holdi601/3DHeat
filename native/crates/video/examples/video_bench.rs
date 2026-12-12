@@ -338,6 +338,7 @@ async fn offer(State(app): State<Arc<App>>, body: axum::body::Bytes) -> Response
         seq: 0,
         sent_ms: 0.0,
         follow_host: false,
+        detail: 0.0,
     };
     let lossy = app.im.delay > Duration::ZERO || app.im.jitter > Duration::ZERO || app.im.loss > 0.0 || app.im.drop_first || app.im.drop_fec || app.im.fec_gone.is_some();
     let udp_im = if app.block_udp { Impair { loss: 1.0, ..app.im } } else { app.im };

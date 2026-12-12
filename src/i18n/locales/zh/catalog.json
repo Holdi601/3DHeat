@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "单位在屏幕上够大时一律用最精细的一级，即使画面卡顿。",
   "catalog.models.note": "{status} 在 {where} 中更改。",
   "catalog.models.other": "{game} 模型",
-  "catalog.models.otherHint": "{game} 也有的载具使用 {game} 的模型。其余的保持原样。"
+  "catalog.models.otherHint": "{game} 也有的载具使用 {game} 的模型。其余的保持原样。",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

@@ -122,7 +122,8 @@ export function writeTracksUniform(
   fl[40] = f.t - fl[19];
   ui[41] = s.trackData.length;
   ui[42] = f.visible && f.visible.length > visWords(s) ? visWords(s) : 0;
-  ui[43] = 0;
+  // Not read by the place shader: this view's detail distance, for a video member's picture (`member_view.rs`).
+  fl[43] = f.detailDistance ?? 0;
   fl[44] = f.farMode ?? 0;
   fl[45] = f.symbolThreshold ?? 36;
   fl[46] = f.symbolPx ?? 28;

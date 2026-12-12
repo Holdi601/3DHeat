@@ -32,6 +32,9 @@ pub struct MemberCamera {
     /// The host's own camera (a stream shared by members who follow the host): `view` and the
     /// projection are the host's, the picture keeps the host's shape within `width` x `height`.
     pub follow_host: bool,
+    /// The member's own "Figure detail distance" (0: the host's): its figures keep their detailed
+    /// builds this much further away than the thresholds say (`figures/detail.ts`).
+    pub detail: f32,
 }
 
 /// The host's heat as the page built it since its last start-over (`accum`: 0 reset, 1 mean,
@@ -268,6 +271,17 @@ pub(crate) fn member_tracks(uniform: &mut [u32], vp: &[f64; 16], pos: [f64; 3], 
     let (focal, ortho) = if cam.ortho { (0.0, cam.ortho_height as f64 / h) } else { (h / (2.0 * ((cam.fov as f64).clamp(1.0, 179.0).to_radians() * 0.5).tan()), 0.0) };
     uniform[20] = (focal as f32).to_bits();
     uniform[21] = (ortho as f32).to_bits();
+    // The full builds' threshold (lod.z, the host's governed one) scaled by the member's own detail
+    // distance against the host's (slot 43, `gpuLayout.ts`): each member's detail is its own.
+    if uniform.len() > 43 {
+        let host = f32::from_bits(uniform[43]);
+        if cam.detail > 0.0 && host > 0.0 && host.is_finite() {
+            let full = f32::from_bits(uniform[26]) * host / cam.detail;
+            if full.is_finite() {
+                uniform[26] = full.to_bits();
+            }
+        }
+    }
 }
 
 /// WebGL depth to reverse-Z (`REVERSE_Z_REMAP`): z' = (w - z) / 2.
@@ -562,7 +576,7 @@ mod tests {
     #[test]
     fn member_post_takes_the_members_camera() {
         // Looking down -z from (3, 2, 40), as the page's view matrix has it.
-        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -3.0, -2.0, -40.0, 1.0], fov: 60.0, ortho: false, ortho_height: 0.0, width: 1280, height: 720, follow_host: false };
+        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -3.0, -2.0, -40.0, 1.0], fov: 60.0, ortho: false, ortho_height: 0.0, width: 1280, height: 720, follow_host: false, detail: 0.0 };
         let v = cam.view.map(|x| x as f64);
         let proj = projection(&cam, 1.0, 1000.0);
         let mut block = vec![9.0f32; 44];
@@ -581,7 +595,7 @@ mod tests {
     /// FB12-S1/S2: the GPU tracks pick each unit's build and its least size from the member's camera.
     #[test]
     fn member_tracks_take_the_members_camera() {
-        let cam = MemberCamera { view: [0.0; 16], fov: 90.0, ortho: false, ortho_height: 0.0, width: 800, height: 600, follow_host: false };
+        let cam = MemberCamera { view: [0.0; 16], fov: 90.0, ortho: false, ortho_height: 0.0, width: 800, height: 600, follow_host: false, detail: 0.0 };
         let mut u = vec![0u32; 48];
         u[22] = 36f32.to_bits(); // the least pixels: the host's setting, kept
         let vp: [f64; 16] = std::array::from_fn(|i| i as f64);
@@ -596,9 +610,32 @@ mod tests {
         assert_eq!((f32::from_bits(u[20]), f32::from_bits(u[21])), (0.0, 0.2));
     }
 
+    /// The full builds' threshold from the member's own detail distance, not the host's (user test 2026-12-12).
+    #[test]
+    fn member_tracks_take_the_members_detail_distance() {
+        let cam = MemberCamera { view: [0.0; 16], fov: 90.0, ortho: false, ortho_height: 0.0, width: 800, height: 600, follow_host: false, detail: 4.0 };
+        let vp: [f64; 16] = std::array::from_fn(|i| i as f64);
+        let host = |full: f32, dist: f32| {
+            let mut u = vec![0u32; 48];
+            u[26] = full.to_bits();
+            u[43] = dist.to_bits();
+            u
+        };
+        // The host at 2 with its governor at 30 px: the member at 4 gets 15 px (twice as far).
+        let mut u = host(30.0, 2.0);
+        member_tracks(&mut u, &vp, [0.0; 3], &cam);
+        assert_eq!(f32::from_bits(u[26]), 15.0);
+        // No distance from the member (an older page), or none from the host: the host's threshold.
+        for (c, h) in [(0.0, 2.0), (4.0, 0.0)] {
+            let mut u = host(30.0, h);
+            member_tracks(&mut u, &vp, [0.0; 3], &MemberCamera { detail: c, ..cam });
+            assert_eq!(f32::from_bits(u[26]), 30.0);
+        }
+    }
+
     #[test]
     fn invert_gives_identity() {
-        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, 3.0, -2.0, -40.0, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: 1600, height: 900, follow_host: false };
+        let cam = MemberCamera { view: [1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, 3.0, -2.0, -40.0, 1.0], fov: 50.0, ortho: false, ortho_height: 0.0, width: 1600, height: 900, follow_host: false, detail: 0.0 };
         let v = cam.view.map(|x| x as f64);
         let m = mul(&REMAP, &mul(&projection(&cam, 1.0, 1000.0), &v));
         let i = mul(&m, &invert(&m).unwrap());
@@ -612,7 +649,7 @@ mod tests {
     #[test]
     fn projection_matches_three() {
         // three.js PerspectiveCamera(50, 16/9, 1, 1000).projectionMatrix
-        let cam = MemberCamera { view: [0.0; 16], fov: 50.0, ortho: false, ortho_height: 0.0, width: 1600, height: 900, follow_host: false };
+        let cam = MemberCamera { view: [0.0; 16], fov: 50.0, ortho: false, ortho_height: 0.0, width: 1600, height: 900, follow_host: false, detail: 0.0 };
         let m = projection(&cam, 1.0, 1000.0);
         let f = 1.0 / (25f64.to_radians().tan());
         assert!((m[5] - f).abs() < 1e-9 && (m[0] - f / (16.0 / 9.0)).abs() < 1e-9);

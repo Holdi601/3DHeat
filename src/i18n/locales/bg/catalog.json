@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Най-финото ниво навсякъде, където единицата е достатъчно голяма на екрана, дори ако картината насеква.",
   "catalog.models.note": "{status} Промени го в {where}.",
   "catalog.models.other": "Модели от {game}",
-  "catalog.models.otherHint": "Превозните средства, които {game} също има, изглеждат като моделите на {game}. Останалите изглеждат както обикновено."
+  "catalog.models.otherHint": "Превозните средства, които {game} също има, изглеждат като моделите на {game}. Останалите изглеждат както обикновено.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

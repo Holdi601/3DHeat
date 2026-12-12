@@ -1083,10 +1083,11 @@ fn presence_frames_ten_a_second_and_gone() {
 }
 
 #[test]
-fn follow_and_enforce_reach_everyone() {
+fn follow_reaches_everyone_and_is_never_enforced() {
     let mut w = World::new(false);
     let (host, host_id) = w.host();
     let (a, _) = w.member(host, "a", Role::Viewer, 2);
+    // "Enforce" (an older viewer) goes out as a request: nobody's camera is locked (user test 2026-12-12, S5).
     let outs = w.send(
         host,
         client_msg::Body::Follow(FollowSet {
@@ -1094,13 +1095,15 @@ fn follow_and_enforce_reach_everyone() {
             leader: 0,
         }),
     );
-    assert!(bodies(&outs, a, &w.s).iter().any(|b| matches!(b, server_msg::Body::Follow(f) if f.mode == FollowMode::Enforce as i32 && f.leader == host_id)));
-    // A late joiner learns it too.
+    let got = bodies(&outs, a, &w.s);
+    assert!(got.iter().any(|b| matches!(b, server_msg::Body::Follow(f) if f.mode == FollowMode::Follow as i32 && f.leader == host_id)));
+    assert!(!got.iter().any(|b| matches!(b, server_msg::Body::Follow(f) if f.mode == FollowMode::Enforce as i32)));
+    // A late joiner learns it too, as a request.
     let c = w.conn(3);
     let outs = w.s.hello_checked(c, &hello("late"), w.now);
     assert!(bodies(&outs, c, &w.s)
         .iter()
-        .any(|b| matches!(b, server_msg::Body::Follow(f) if f.mode == FollowMode::Enforce as i32)));
+        .any(|b| matches!(b, server_msg::Body::Follow(f) if f.mode == FollowMode::Follow as i32)));
 }
 
 #[test]
@@ -1490,6 +1493,11 @@ fn a_viewer_changes_nobodys_view() {
     }
     // Its ruler is shown to everyone, as its pointer is (it changes nothing anyone has).
     let outs = w.send(v, view(ViewKind::ViewClock, vec![], r#"{"k":"meas","p":[0,0,0,1,0,1]}"#));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
+    assert_eq!(view_events(&outs, d, &w.s).len(), 1);
+    // So is what its camera follows (`followLive.ts`): only those following its camera take it up.
+    let outs = w.send(v, view(ViewKind::ViewClock, vec![], r#"{"k":"cam","p":"Anna","u":"u1","m":"chase","d":60}"#));
     assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
     assert_eq!(view_events(&outs, host, &w.s).len(), 1);
     assert_eq!(view_events(&outs, d, &w.s).len(), 1);

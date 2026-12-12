@@ -16,7 +16,7 @@ pub struct AppVideo {
 }
 
 fn camera(v: &ViewParams) -> MemberCamera {
-    MemberCamera { view: v.view, fov: v.fov, ortho: v.ortho, ortho_height: v.ortho_height, width: v.width, height: v.height, follow_host: v.follow_host }
+    MemberCamera { view: v.view, fov: v.fov, ortho: v.ortho, ortho_height: v.ortho_height, width: v.width, height: v.height, follow_host: v.follow_host, detail: v.detail }
 }
 
 impl AppVideo {

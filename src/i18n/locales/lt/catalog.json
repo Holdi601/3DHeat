@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Smulkiausias lygis visur, kur vienetas ekrane pakankamai didelis, net jei vaizdas stringa.",
   "catalog.models.note": "{status} Pakeisk skiltyje {where}.",
   "catalog.models.other": "{game} modeliai",
-  "catalog.models.otherHint": "Transporto priemonės, kurias turi ir {game}, atrodo kaip {game} modeliai. Kitos atrodo kaip įprastai."
+  "catalog.models.otherHint": "Transporto priemonės, kurias turi ir {game}, atrodo kaip {game} modeliai. Kitos atrodo kaip įprastai.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

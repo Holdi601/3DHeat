@@ -143,6 +143,7 @@ In a [multiplayer session](multiplayer.md), on the Heatmap, Match and Race analy
 | `P` | Ask everyone to look where you look |
 | `Shift+P` | Everyone follows your camera (as an admin), else ask to be followed |
 | `U` | Stop following someone |
+| `Esc` | While following someone's camera: take your camera back (before what `Esc` does in the view; any camera input does the same) |
 | `Shift+U` | Let everyone who follows you go |
 | `X` | Pin tool: put a mark everyone sees |
 | `Shift+X` | Pen tool: draw for everyone |

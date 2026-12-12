@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "Hienoin taso aina kun yksikkö on ruudulla tarpeeksi suuri, vaikka kuva nykisi.",
   "catalog.models.note": "{status} Muuta kohdassa {where}.",
   "catalog.models.other": "{game}-mallit",
-  "catalog.models.otherHint": "Ajoneuvot, jotka löytyvät myös pelistä {game}, näyttävät pelin {game} malleilta. Muut näyttävät tavalliselta."
+  "catalog.models.otherHint": "Ajoneuvot, jotka löytyvät myös pelistä {game}, näyttävät pelin {game} malleilta. Muut näyttävät tavalliselta.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

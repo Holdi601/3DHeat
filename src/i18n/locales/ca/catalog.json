@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "El nivell més fi allà on una unitat és prou gran a la pantalla, encara que la imatge s’encalli.",
   "catalog.models.note": "{status} Canvia-ho a {where}.",
   "catalog.models.other": "Models de {game}",
-  "catalog.models.otherHint": "Els vehicles que també té {game} s’assemblen als models de {game}. La resta es veu com sempre."
+  "catalog.models.otherHint": "Els vehicles que també té {game} s’assemblen als models de {game}. La resta es veu com sempre.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

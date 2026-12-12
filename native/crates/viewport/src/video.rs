@@ -205,7 +205,8 @@ impl Videos {
                 out.push(',');
             }
             let view = c.view.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
-            out.push_str(&format!("{{\"id\":\"{}\",\"view\":[{view}],\"fov\":{},\"ortho\":{},\"oh\":{},\"w\":{},\"h\":{}}}", v.id, c.fov, c.ortho, c.ortho_height, c.width, c.height));
+            let detail = if c.detail.is_finite() && c.detail > 0.0 { c.detail } else { 0.0 };
+            out.push_str(&format!("{{\"id\":\"{}\",\"view\":[{view}],\"fov\":{},\"ortho\":{},\"oh\":{},\"w\":{},\"h\":{},\"detail\":{detail}}}", v.id, c.fov, c.ortho, c.ortho_height, c.width, c.height));
         }
         out.push(']');
         out

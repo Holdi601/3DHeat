@@ -176,7 +176,7 @@ export function snapshotMembers(s: { members?: unknown }): MemberCamera[] {
     if (typeof o.id !== 'string' || !/^\d{1,20}$/.test(o.id)) continue;
     if (!Array.isArray(o.view) || o.view.length !== 16 || !o.view.every(num)) continue;
     if (!num(o.fov) || !num(o.oh) || !num(o.w) || !num(o.h) || o.w < 1 || o.h < 1) continue;
-    out.push({ id: o.id, view: o.view as number[], fov: o.fov, ortho: o.ortho === true, orthoHeight: o.oh, width: o.w, height: o.h });
+    out.push({ id: o.id, view: o.view as number[], fov: o.fov, ortho: o.ortho === true, orthoHeight: o.oh, width: o.w, height: o.h, ...(num(o.detail) && o.detail > 0 ? { detail: o.detail } : {}) });
   }
   return out;
 }

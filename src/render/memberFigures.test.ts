@@ -3,7 +3,7 @@ import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { CUBE_STRIDE } from '../data/tracks';
 import type { Dataset } from '../state/types';
 import type { MemberCamera } from './types';
-import { buildMemberFigures, memberCamerasSig, memberEye, memberPixelSize } from './memberFigures';
+import { buildMemberFigures, memberCamerasSig, memberEye, memberOptions, memberPixelSize } from './memberFigures';
 import { snapshotMembers } from './native/nativeRenderer';
 import { PacketWriter, SECTION, writeMemberFigures } from './native/framePacket';
 
@@ -98,5 +98,39 @@ describe("a video member's figures", () => {
     expect(Array.from(body.subarray(0, 4))).toEqual([1, 7, 1, m.batches.length]);
     expect(body[4]).toBe(m.batches[0].mesh.id);
     expect(body[5]).toBe(m.batches[0].count);
+  });
+});
+
+// User test 2026-12-12: the detail distance is each member's own, on video too (sent with its camera).
+describe("a video member's detail distance", () => {
+  it("builds each member's figures with its own distance against the host's", () => {
+    const o: FigureReplayOptions = { scale: 1, unknown: 'box', fullPx: 30, finePx: 60 };
+    // The host at 2, its governor holding 30 px; a member at 4 wants them twice as far: 15 px.
+    const far = memberOptions(o, { ...cam('7', [0, 0, 10]), detail: 4 }, 2);
+    expect([far.fullPx, far.finePx]).toEqual([15, 30]);
+    // A member at 1: half as far.
+    expect(memberOptions(o, { ...cam('7', [0, 0, 10]), detail: 1 }, 2).fullPx).toBe(60);
+    // An older page (no distance): the host's thresholds; the finest switched off stays off.
+    expect(memberOptions(o, cam('7', [0, 0, 10]), 2).fullPx).toBe(30);
+    expect(memberOptions({ ...o, finePx: Infinity }, { ...cam('7', [0, 0, 10]), detail: 4 }, 2).finePx).toBe(Infinity);
+  });
+
+  it('decides the build by the member distance: the same unit full for one member, coarse for another', () => {
+    const fr = new FigureReplay();
+    const d = dataset();
+    // Both members at the same place, far enough that the units are 15-25 px long.
+    const eye: [number, number, number] = [0, 0, 400];
+    const o: FigureReplayOptions = { scale: 1, unknown: 'box', minPixels: 0, pixelSize: memberPixelSize(cam('host', [0, 0, 20000])), fullPx: 40, finePx: 80 };
+    const [near, far] = buildMemberFigures(fr, [{ ...cam('1', eye), detail: 0.5 }, { ...cam('2', eye), detail: 4 }], d, cubes, 2, rows, o, 1);
+    expect(meshes(near.batches)).not.toEqual(meshes(far.batches));
+    // A new distance is a new camera set: built again.
+    expect(memberCamerasSig([{ ...cam('1', eye), detail: 1 }])).not.toBe(memberCamerasSig([{ ...cam('1', eye), detail: 2 }]));
+  });
+
+  it('reads it from the viewport, and ignores nonsense', () => {
+    const base = { id: '9', view: at(0, 0, 0), fov: 60, ortho: false, oh: 0, w: 640, h: 360 };
+    expect(snapshotMembers({ members: [{ ...base, detail: 3 }] })[0].detail).toBe(3);
+    expect(snapshotMembers({ members: [{ ...base, detail: 0 }] })[0].detail).toBeUndefined();
+    expect(snapshotMembers({ members: [{ ...base, detail: 'x' }] })[0].detail).toBeUndefined();
   });
 });

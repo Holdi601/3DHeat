@@ -90,6 +90,21 @@ export function cameraInputAt(): number {
   return Math.max(inputAt, flownAt);
 }
 
+/**
+ * When the person's hand last actually moved or turned the camera (`performance.now()` ms): a fly key, a drag that
+ * moved, the wheel, a touch that moved, a double click's glide, the pad. A click that only picks (button down and up
+ * without moving) does not count. A session's follow of someone else's camera lets go at once on it
+ * (`session/followFree.ts`): any camera input takes the camera back (user test 2026-12-12, S5).
+ */
+let handAt = -Infinity;
+export function cameraHandAt(): number {
+  return handAt;
+}
+/** Marks the camera as moved by the hand now (also for tests and the probes). */
+export function markCameraHand(at = performance.now()): void {
+  if (at > handAt) handAt = at;
+}
+
 /** The flying keys, from the shortcut table (ui/shell/shortcuts.ts, scope `camera`). */
 const KEYS = {
   forward: codesOf('forward'),
@@ -454,6 +469,7 @@ export class FlyCamera {
         lastY = e.clientY;
       }
       if (dx === 0 && dy === 0) return;
+      handAt = performance.now();
       if (drag === 'pan') {
         this.panOrthoPixels(dx, dy, canvas.clientHeight);
         return;
@@ -473,7 +489,7 @@ export class FlyCamera {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      inputAt = performance.now();
+      inputAt = handAt = performance.now();
       const perNotch = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;
       const parallel = this.projection === 'orthographic';
       // A sideways scroll (a trackpad's two fingers, a tilting wheel) pans a
@@ -535,7 +551,7 @@ export class FlyCamera {
     // parallel view slides there, a perspective one turns to it.
     const onDblClick = (e: MouseEvent) => {
       if (e.button !== 0 || this.dblFilter?.(e)) return;
-      inputAt = performance.now();
+      inputAt = handAt = performance.now();
       const r = canvas.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) return;
       if (this.centreOn(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, r.width / r.height)) this.onCentred?.();
@@ -568,7 +584,7 @@ export class FlyCamera {
       touchedAt = performance.now();
       const now = { x: e.clientX, y: e.clientY };
       touches.set(e.pointerId, now);
-      flownAt = performance.now();
+      flownAt = handAt = performance.now();
       const parallel = this.projection === 'orthographic';
       if (touches.size === 1) {
         const dx = now.x - was.x;
@@ -941,13 +957,15 @@ export class FlyCamera {
       (this.descendKey === 'z' && held(KEYS.downZ))
     )
       rise -= 1;
+    // Held movement keys move the camera every frame (Shift and Alt alone do not; a drag counts once it moves).
+    if (fwd || strafe || rise) handAt = performance.now();
 
     // The pad adds to the keyboard rather than replacing it, so both can be used
     // at once and neither has to be "the" input device.
     const pad = this.pad.read(dt, this.gamepad);
     this.padState = pad;
     if (pad.connected && !this.padPaused) {
-      if (pad.forward || pad.strafe || pad.rise || pad.yawDelta || pad.pitchDelta || pad.zoom) inputAt = performance.now();
+      if (pad.forward || pad.strafe || pad.rise || pad.yawDelta || pad.pitchDelta || pad.zoom) inputAt = handAt = performance.now();
       fwd += pad.forward;
       strafe += pad.strafe;
       rise += pad.rise;

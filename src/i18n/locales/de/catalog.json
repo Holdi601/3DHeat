@@ -46,5 +46,8 @@
   "catalog.models.other": "{game}-Modelle",
   "catalog.models.otherHint": "Fahrzeuge, die es auch in {game} gibt, sehen aus wie die Modelle von {game}. Der Rest sieht aus wie sonst.",
   "catalog.armaNoLevel": "Kein Level von {world} (Arma Reforger) im Level-Ordner: Die Aufnahme wird ohne Level angezeigt, auf ihren eigenen Höhen. Extrahiere die Welt mit dem Reforger-Tool, um sie auf ihrem Boden zu sehen.",
-  "catalog.armaNoLevel3": "Kein Level von {world} (Arma 3) im Level-Ordner: Die Aufnahme wird auf flachem Boden angezeigt, auf ihren eigenen Höhen. Extrahiere die Welt mit dem Arma 3-Tool, um sie auf ihrem Boden zu sehen."
+  "catalog.armaNoLevel3": "Kein Level von {world} (Arma 3) im Level-Ordner: Die Aufnahme wird auf flachem Boden angezeigt, auf ihren eigenen Höhen. Extrahiere die Welt mit dem Arma 3-Tool, um sie auf ihrem Boden zu sehen.",
+  "catalog.models.distance": "Detail-Entfernung der Figuren",
+  "catalog.models.distanceHint": "Wie weit entfernt Figuren ihr detailliertes Modell behalten. Höher sieht aus der Ferne besser aus, braucht aber einen schnelleren Computer. Nur auf deinem Bildschirm.",
+  "catalog.models.distanceLowered": "Vorübergehend auf {now} gesenkt, damit das Bild flüssig bleibt (viele Einheiten im Bild)."
 }

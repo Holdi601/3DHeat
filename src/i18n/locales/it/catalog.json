@@ -46,5 +46,8 @@
   "catalog.models.detailHighestTitle": "Il livello più fine ovunque un’unità sia abbastanza grande sullo schermo, anche se l’immagine scatta.",
   "catalog.models.note": "{status} Puoi cambiarlo in {where}.",
   "catalog.models.other": "Modelli di {game}",
-  "catalog.models.otherHint": "I veicoli che ha anche {game} hanno l'aspetto dei modelli di {game}. Gli altri restano come sempre."
+  "catalog.models.otherHint": "I veicoli che ha anche {game} hanno l'aspetto dei modelli di {game}. Gli altri restano come sempre.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

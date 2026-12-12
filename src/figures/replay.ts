@@ -26,7 +26,7 @@ import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
-import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld, FULL_FROM_PX } from './detail';
+import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
 import { GEAR_UP_HELI, GEAR_UP_PLANE, gearUpRows } from './gearstate';
@@ -832,7 +832,7 @@ export class FigureReplay {
       // The far and tiny builds only of a game model, whose builds all come made from the pack worker: a built figure's
       // far build is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
       const level = lv >= 2 && !kind!.includes('@model:') ? 1 : lv;
-      const fine = !this.cpuPlace && level === 0 && !!t.fine && fineHeld(onScreen, had !== undefined && (had & 4) !== 0, Math.max(o.finePx ?? FINE_FROM_PX, t.fineFromPx ?? 0));
+      const fine = !this.cpuPlace && level === 0 && !!t.fine && fineHeld(onScreen, had !== undefined && (had & 4) !== 0, fineFromFor(o.finePx ?? FINE_FROM_PX, t.fineFromPx ?? 0));
       this.detailHeld.set(who, lv | (fine ? 4 : 0));
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.
       const drawn = buildAt(t, level, fine ? Infinity : 0);

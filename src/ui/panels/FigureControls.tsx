@@ -5,7 +5,7 @@ import type { SymbolStyle } from '../../render/symbols/affiliation';
 import { Check, Segmented, Select, Slider } from '../controls';
 import { OUTCOME_COLOURS } from '../../vehicle/scene';
 import { OUTCOMES } from '../../vehicle/hits';
-import { ModelDetailSetting, UnitModels } from './UnitModels';
+import { DetailDistanceSetting, ModelDetailSetting, UnitModels } from './UnitModels';
 
 const swatch = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
 
@@ -48,6 +48,7 @@ export function FigureControls({ toggle = true }: { toggle?: boolean }) {
       {/* First, where people look for it: game models or simple figures (and what is used now). */}
       <UnitModels />
       <ModelDetailSetting />
+      <DetailDistanceSetting />
       {figures && (
         <>
           <Slider

@@ -44,5 +44,8 @@
   "catalog.models.detailHighestTitle": "An leibhéal is míne áit ar bith a bhfuil aonad mór go leor ar an scáileán, fiú má stopann an pictiúr.",
   "catalog.models.note": "{status} Athraigh é faoi {where}.",
   "catalog.models.other": "Samhlacha {game}",
-  "catalog.models.otherHint": "Tá cuma shamhlacha {game} ar fheithiclí atá ag {game} freisin. Tá an chuid eile mar is gnách."
+  "catalog.models.otherHint": "Tá cuma shamhlacha {game} ar fheithiclí atá ag {game} freisin. Tá an chuid eile mar is gnách.",
+  "catalog.models.distance": "Figure detail distance",
+  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
+  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
 }

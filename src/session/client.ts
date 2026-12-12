@@ -48,6 +48,7 @@ import type { Dataset } from '../state/types';
 import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
 import { markLiveTick, receiveMarkLive } from './markLive';
 import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
+import { clearFollowLive, followLiveGone, followLiveTick, myCamFollow, receiveFollowLive, releaseMirror, useLiveFollows } from './followLive';
 import { usePlanStore } from '../state/planStore';
 import { unitsPerMetre as planUnitsPerMetre } from '../tactics/timing';
 import { appSlices, SLICE_WORDS } from './viewSlices';
@@ -416,6 +417,7 @@ class SessionClient {
     presence.clear();
     clearLiveRulers();
     clearLiveFeed();
+    clearFollowLive();
     clearLacks();
     this.view.pending = null;
     this.view.peek = null;
@@ -603,6 +605,8 @@ class SessionClient {
       (json, to) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: to ?? [] } }),
       (json, to) => this.send({ case: 'view', value: { kind: VIEW_NUM.want, json, to: [to] } }),
     );
+    // What this viewer's camera follows (a unit, a car): those who follow its camera take it up (`followLive.ts`).
+    followLiveTick(performance.now(), myCamFollow(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();
@@ -710,6 +714,7 @@ class SessionClient {
           const here = new Set(b.value.members.filter((x) => x.connected).map((x) => x.id));
           for (const id of [...presence.keys()]) if (!here.has(id)) presence.delete(id);
           for (const id of useLiveRulers.getState().rulers.keys()) if (!here.has(id)) rulerGone(id);
+          for (const id of useLiveFollows.getState().follows.keys()) if (!here.has(id)) followLiveGone(id);
           keepLacksOf(here);
           presenceClock.v++;
           for (const id of [...this.view.watchers]) if (!here.has(id)) this.view.gone(id);
@@ -841,7 +846,7 @@ class SessionClient {
         // The host's live game, and a member asking for rows it lacks.
         if (kind === 'clock' && receiveLiveFeed(v.from, v.json, this.view.hostId())) break;
         if (kind === 'want' && receiveLiveAsk(v.from, v.json, st.role === 'host')) break;
-        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json))) break;
+        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json) || receiveFollowLive(v.from, v.json))) break;
         this.view.receive(v.from, kind, v.json, at);
         break;
       }
@@ -944,10 +949,31 @@ class SessionClient {
     if (st.peek !== null) this.endPeek();
     // Stopping the camera that full sync moves turns that part of sync off (the panel shows it).
     if (st.followSource === 'sync' && st.followPeer !== id) this.setSync({ camera: false });
+    // What the follow set (the leader's unit or car followed here) goes with it: the camera stays where it is, free.
+    if (st.followPeer !== id) releaseMirror();
     if (id === null) {
       // Stopping the session's "follow me" is an answer to it: it is not asked again.
       st.patch({ followPeer: null, followSource: null, ...(st.followSource === 'session' ? { followAnswered: st.follow.leader } : {}) });
     } else st.patch({ followPeer: id, followSource: source, followAsk: null, ...(source === 'session' ? { followAnswered: id } : {}) });
+  }
+
+  /**
+   * This viewer takes its camera back, whatever followed (a "follow me" taken, a member chosen, full sync's camera,
+   * looking through someone's eyes): the follow lets go, the camera stays where it is. Looking through someone's
+   * eyes keeps their view (filters, mode) until "Back to my view"; only the camera is this viewer's again.
+   * Any camera input, "Free camera" and Esc come here (`followFree.ts`). True when something was followed.
+   */
+  freeCamera(): boolean {
+    const st = useSessionStore.getState();
+    if (st.followPeer === null) return false;
+    if (st.peek !== null && st.followSource === 'peek') {
+      releaseMirror();
+      st.patch({ followPeer: null, followSource: null, notice: 'followFreed' });
+      return true;
+    }
+    this.followMember(null);
+    useSessionStore.getState().patch({ notice: 'followFreed' });
+    return true;
   }
 
   /** The session's "follow me" answered. */
@@ -1035,6 +1061,7 @@ class SessionClient {
     const st = useSessionStore.getState();
     if (st.peek === null) return;
     this.view.endPeek();
+    if (st.followSource === 'peek') releaseMirror();
     st.patch({ peek: null, peekData: '', ...(st.followSource === 'peek' ? { followPeer: null, followSource: null } : {}), syncBack: this.view.canGoBack() });
     const e = this.engine;
     const pose = this.peekPose;

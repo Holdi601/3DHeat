@@ -35,17 +35,22 @@ pub struct ViewParams {
     /// The host's own camera, not this one (a stream shared by the members who follow the host):
     /// never in a camera message, set by the host for such a stream.
     pub follow_host: bool,
+    /// The member's own "Figure detail distance" (how far away its figures keep their detailed
+    /// models, `figures/detail.ts`); 0: the host's (a page before 2026-12-12 sends none).
+    pub detail: f32,
 }
 
-/// Bytes of one camera message: magic, seq, sent (f64), view (16 f32), fov, ortho, ortho height, width, height.
-pub const CAMERA_BYTES: usize = 100;
+/// Bytes of one camera message: magic, seq, sent (f64), view (16 f32), fov, ortho, ortho height, width, height,
+/// then the member's detail distance (f32). A message without it (`CAMERA_BYTES_V1`, older pages) is read too.
+pub const CAMERA_BYTES: usize = 104;
+pub const CAMERA_BYTES_V1: usize = 100;
 const MAGIC: &[u8; 4] = b"H3VC";
 
 impl ViewParams {
     /// A camera message, checked: finite numbers within the world's range, a sane field of view,
     /// a size within the role's limit (scaled down keeping its shape; width a multiple of 8, height even).
     pub fn decode(b: &[u8], limit: &RoleLimit) -> Option<Self> {
-        if b.len() != CAMERA_BYTES || &b[..4] != MAGIC {
+        if (b.len() != CAMERA_BYTES && b.len() != CAMERA_BYTES_V1) || &b[..4] != MAGIC {
             return None;
         }
         let u = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
@@ -65,7 +70,10 @@ impl ViewParams {
             return None;
         }
         let (width, height) = fit(w, h, limit);
-        Some(Self { view, fov, ortho: ortho == 1.0, ortho_height, width, height, seq, sent_ms, follow_host: false })
+        // The detail distance within its range (`DETAIL_DISTANCE_MIN..MAX`); anything else: the host's.
+        let detail = if b.len() == CAMERA_BYTES { f(100) } else { 0.0 };
+        let detail = if detail.is_finite() && (0.5..=4.0).contains(&detail) { detail } else { 0.0 };
+        Some(Self { view, fov, ortho: ortho == 1.0, ortho_height, width, height, seq, sent_ms, follow_host: false, detail })
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -81,6 +89,7 @@ impl ViewParams {
         }
         b.extend_from_slice(&self.width.to_le_bytes());
         b.extend_from_slice(&self.height.to_le_bytes());
+        b.extend_from_slice(&self.detail.to_le_bytes());
         b
     }
 }
@@ -106,7 +115,7 @@ mod tests {
         view[5] = 1.0;
         view[10] = 1.0;
         view[15] = 1.0;
-        ViewParams { view, fov: 50.0, ortho: false, ortho_height: 0.0, width: 1000, height: 600, seq: 7, sent_ms: 1234.5, follow_host: false }
+        ViewParams { view, fov: 50.0, ortho: false, ortho_height: 0.0, width: 1000, height: 600, seq: 7, sent_ms: 1234.5, follow_host: false, detail: 2.5 }
     }
 
     #[test]
@@ -132,9 +141,24 @@ mod tests {
         huge.width = 1 << 30;
         assert!(ViewParams::decode(&huge.encode(), &LIMIT).is_none());
         assert!(ViewParams::decode(&cam().encode()[..99], &LIMIT).is_none());
+        assert!(ViewParams::decode(&cam().encode()[..103], &LIMIT).is_none());
         let mut magic = cam().encode();
         magic[0] = b'X';
         assert!(ViewParams::decode(&magic, &LIMIT).is_none());
+    }
+
+    #[test]
+    fn the_members_detail_distance_travels_with_its_camera() {
+        // An older page's camera (no distance): the host's own.
+        let old = &cam().encode()[..CAMERA_BYTES_V1];
+        assert_eq!(ViewParams::decode(old, &LIMIT).map(|c| c.detail), Some(0.0));
+        assert_eq!(ViewParams::decode(&cam().encode(), &LIMIT).map(|c| c.detail), Some(2.5));
+        // Out of its range, or not a number: the host's.
+        for bad in [f32::NAN, 0.1, 9.0] {
+            let mut c = cam();
+            c.detail = bad;
+            assert_eq!(ViewParams::decode(&c.encode(), &LIMIT).map(|c| c.detail), Some(0.0));
+        }
     }
 
     #[test]

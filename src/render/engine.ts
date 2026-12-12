@@ -21,7 +21,8 @@ import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, memberCamerasSig } from './memberFigures';
 import { packFiguresVersion } from '../figures/figurepack';
-import { FINE_FROM_PX, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull } from '../figures/detail';
+import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
+import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
 import { installPackModels } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -824,6 +825,16 @@ export class Engine {
   private fullPx = FULL_FROM_PX;
   /** From how long on screen a full-detail model's finest build is drawn (`figures/detail.ts`), raised while frames run late. */
   private finePx = FINE_FROM_PX;
+  /** Since when the GPU tracks' frames run late (the last frame on time). */
+  private gpuLateSince = 0;
+  private detailReportAt = 0;
+
+  /** The detail distance in force, for the settings (`figures/detailDistance.ts`), a few times a second. */
+  private noteDetailNow(fullPx: number, now: number): void {
+    if (now - this.detailReportAt < 250) return;
+    this.detailReportAt = now;
+    reportDistanceNow(effectiveDistance(useDetailDistance.getState().distance, fullPx));
+  }
 
   /**
    * The finest builds' threshold this frame: raised at once while frames run late (a full-detail model is hundreds of
@@ -831,7 +842,7 @@ export class Engine {
    * view that only just affords them does not swing between both.
    */
   private fineGovern(): number {
-    this.finePx = governFine(this.finePx, this.frameMsAvg, this.figureVertices);
+    this.finePx = governFine(this.finePx, this.frameMsAvg, this.figureVertices, fineFloorPx(useDetailDistance.getState().distance));
     return this.finePx;
   }
   /** From how long on screen a CPU-placed figure is drawn in its full build (`figures/detail.ts`); see `fullGovern`. */
@@ -852,7 +863,7 @@ export class Engine {
    * late frame raises it only while the figures are a real share of the budget, and at most to 160 px (`governFull`).
    */
   private fullGovern(drawn: number, detail: string): number {
-    const g = governFull({ px: this.cpuFullPx, forVertices: this.fullRaisedForVertices }, this.frameMsAvg, drawn, detail);
+    const g = governFull({ px: this.cpuFullPx, forVertices: this.fullRaisedForVertices }, this.frameMsAvg, drawn, detail, fullFloorPx(useDetailDistance.getState().distance));
     this.cpuFullPx = g.px;
     this.fullRaisedForVertices = g.forVertices;
     return this.cpuFullPx;
@@ -2827,9 +2838,11 @@ export class Engine {
     this.dartPx = governDart(this.dartPx, ms, s.team.farMode);
     // Likewise the full detail: from 40 px on screen (`figures/detail.ts`), drawn from further up while frames run late.
     // ("Model detail" other than automatic: the full build from 40 px whatever the frame time.)
-    if (s.team.modelDetail !== 'auto') this.fullPx = FULL_FROM_PX;
-    else if (ms > 19) this.fullPx = Math.min(FULL_PX_MAX, this.fullPx * 1.06 + 0.5);
-    else if (ms < 17.6) this.fullPx = Math.max(FULL_FROM_PX, this.fullPx * 0.99);
+    // From the member's own "Figure detail distance" (20 px at the default 2), raised only while frames keep running late.
+    const now = performance.now();
+    if (ms <= 19) this.gpuLateSince = now;
+    this.fullPx = governGpuFull(this.fullPx, ms, now - this.gpuLateSince, s.team.modelDetail, fullFloorPx(useDetailDistance.getState().distance));
+    this.noteDetailNow(this.fullPx, now);
     this.gpuTracksParams = {
       store,
       t,
@@ -2839,6 +2852,7 @@ export class Engine {
       stale: s.timeline.defaultLifetime,
       scale: store.units * Math.max(0.01, s.team.figureScale),
       fullPx: this.fullPx,
+      detailDistance: useDetailDistance.getState().distance,
       dartPx: this.dartPx,
       triangleBudget: 40_000_000,
       trailSeconds: s.team.trailSeconds,
@@ -4923,7 +4937,7 @@ export class Engine {
           unknown: fr.knowsTypes(this.dataset) ? 'box' : 'soldier',
           minPixels: s.team.figurePixels,
           // "Model detail": automatic (the governor), high (never a game model's finest level), highest (it wherever full).
-          finePx: s.team.modelDetail === 'high' ? Infinity : s.team.modelDetail === 'highest' ? FULL_FROM_PX : this.fineGovern(),
+          finePx: s.team.modelDetail === 'high' ? Infinity : s.team.modelDetail === 'highest' ? fullFloorPx(useDetailDistance.getState().distance) : this.fineGovern(),
           fullPx: this.fullGovern(this.figureVertices, s.team.modelDetail),
           pixelSize,
           poses: motion ? this.motion.poses : undefined,
@@ -4940,8 +4954,9 @@ export class Engine {
         };
         // The session members watching as video, each from its own camera (`memberFigures.ts`); this view's build last.
         const memberCams = renderer.memberCameras?.() ?? [];
-        this.memberFigures = memberCams.length ? buildMemberFigures(fr, memberCams, this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions) : null;
+        this.memberFigures = memberCams.length ? buildMemberFigures(fr, memberCams, this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions, useDetailDistance.getState().distance) : null;
         fr.build(this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions);
+        this.noteDetailNow(figureOptions.fullPx ?? FULL_FROM_PX, performance.now());
         // What the events leave behind for a while, in the thrower's colour.
         const d = this.dataset;
         this.effects.build(d, cursorAt, s.team.session, units, (row) => {

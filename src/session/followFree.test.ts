@@ -1,32 +1,75 @@
-import { describe, expect, it } from 'vitest';
-import { brokeFree, INPUT_WINDOW_MS } from './followFree';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { freesCamera, handTookCamera } from './followFree';
 import { useSessionStore } from './store';
+import { session } from './client';
+import { followsHost } from './video';
 
-const at = (x: number, y: number, z: number, orthoHeight = 0) => ({ position: { x, y, z }, orthoHeight });
+// The session client's notices and timers run on the window.
+vi.stubGlobal('window', globalThis);
 
-describe('following is a choice (user test 2026-12-12, S5)', () => {
+const joined = (p: Partial<ReturnType<typeof useSessionStore.getState>> = {}) =>
+  useSessionStore.getState().patch({
+    state: 'joined',
+    me: 2,
+    role: 'viewer',
+    members: [
+      { id: 1, name: 'Host', role: 'host', muted: false, mutedUntil: 0, connected: true, side: 0, maker: false, fogOwner: false },
+      { id: 2, name: 'Me', role: 'viewer', muted: false, mutedUntil: 0, connected: true, side: 0, maker: false, fogOwner: false },
+    ] as never,
+    ...p,
+  });
+
+afterEach(() => useSessionStore.getState().patch({ state: 'off', followPeer: null, followSource: null, peek: null, follow: { mode: 'off', leader: 0 }, sync: { on: true, own: [], ask: true, camera: false } }));
+
+describe('following is a choice, never a lock (user test 2026-12-12, S5)', () => {
   it('nobody follows the host by default', () => {
     expect(useSessionStore.getState().sync.camera).toBe(false);
     expect(useSessionStore.getState().followPeer).toBe(null);
   });
 
-  it('moving the camera oneself breaks free: keys, wheel, pan', () => {
-    const set = at(100, 50, -20);
-    expect(brokeFree(set, at(103, 50, -20), 1000, 1010)).toBe(true);
-    // A parallel view zoomed by the wheel (its height, not its place).
-    expect(brokeFree(at(0, 300, 0, 200), at(0, 300, 0, 160), 1000, 1050)).toBe(true);
+  it('any camera input since the follow began takes the camera back, input before it does not', () => {
+    // A key, a drag that moved, the wheel, a touch, the pad: all stamp `cameraHandAt`.
+    expect(handTookCamera(1000, 1000.5)).toBe(true);
+    expect(handTookCamera(1000, 5000)).toBe(true);
+    // Before the follow began (the camera flown, then "Follow" clicked), or never.
+    expect(handTookCamera(1000, 999)).toBe(false);
+    expect(handTookCamera(1000, 1000)).toBe(false);
+    expect(handTookCamera(1000, -Infinity)).toBe(false);
   });
 
-  it('turning to look around does not, nor rounding, nor a move nobody made by hand', () => {
-    const set = at(100, 50, -20);
-    expect(brokeFree(set, at(100, 50, -20), 1000, 1010)).toBe(false);
-    expect(brokeFree(set, at(100.001, 50, -20), 1000, 1010)).toBe(false);
-    // Far from the origin, a float's rounding is bigger than a centimetre.
-    expect(brokeFree(at(80000, 50, 0), at(80000.5, 50, 0), 1000, 1010)).toBe(false);
-    // Moved, but no input of the person's just now (a load framing the data, a caster's camera).
-    expect(brokeFree(set, at(140, 50, -20), 1000, 1000 + INPUT_WINDOW_MS + 1)).toBe(false);
-    expect(brokeFree(set, at(140, 50, -20), -Infinity, 1000)).toBe(false);
-    // Nothing placed yet (the first frame of a follow).
-    expect(brokeFree(null, at(140, 50, -20), 1000, 1010)).toBe(false);
+  it('Esc frees the camera; Esc with a modifier or another key does not', () => {
+    expect(freesCamera({ key: 'Escape' })).toBe(true);
+    expect(freesCamera({ key: 'Escape', ctrlKey: true })).toBe(false);
+    expect(freesCamera({ key: 'u' })).toBe(false);
+  });
+
+  it('"Free camera" lets go of every kind of follow, and full sync does not take the camera again', () => {
+    for (const source of ['session', 'peer', 'sync'] as const) {
+      joined({ followPeer: 1, followSource: source, follow: { mode: 'follow', leader: 1 }, sync: { on: true, own: [], ask: true, camera: source === 'sync' } });
+      expect(session.freeCamera()).toBe(true);
+      const st = useSessionStore.getState();
+      expect(st.followPeer).toBe(null);
+      expect(st.notice).toBe('followFreed');
+      // The camera sync that started it is off now: the next tick does not follow the host again.
+      expect(st.sync.camera).toBe(false);
+      // The host's "follow me" is answered: a reconnect's repeat of it does not ask (or lock) again.
+      if (source === 'session') expect(st.followAnswered).toBe(1);
+    }
+    // Nothing followed: nothing to free.
+    expect(session.freeCamera()).toBe(false);
+  });
+
+  it('looking through someone\'s eyes: camera input frees the camera, their view stays until "Back"', () => {
+    joined({ peek: 1, followPeer: 1, followSource: 'peek' });
+    expect(session.freeCamera()).toBe(true);
+    expect(useSessionStore.getState().followPeer).toBe(null);
+    expect(useSessionStore.getState().peek).toBe(1);
+  });
+
+  it('an "enforced" follow (older viewers, old session files) never shows the host\'s picture by itself', () => {
+    joined({ follow: { mode: 'enforce', leader: 1 }, followPeer: null });
+    expect(followsHost()).toBe(false);
+    joined({ followPeer: 1, followSource: 'session' });
+    expect(followsHost()).toBe(true);
   });
 });
