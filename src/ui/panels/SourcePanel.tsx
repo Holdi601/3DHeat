@@ -50,7 +50,7 @@ import { downloadSession } from '../../session/sessionFile';
 import { SessionOpenReport } from '../session/SessionPanel';
 import { useEngine } from '../EngineContext';
 import { setPendingLoad, type PendingWhole } from '../../state/pendingLoad';
-import { pickIdentity, type PickIdentity } from '../../data/pickIdentity';
+import { gameName, pickIdentity, tableIdentity, type PickIdentity } from '../../data/pickIdentity';
 import { loadPickedLevel, noteWantedLevel } from './autoLevel';
 import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
@@ -213,8 +213,15 @@ export function SourcePanel() {
       if (useTileHeat.getState().from === 'files') stopTileHeat();
       const who = pickIdentity(chosen, accepted);
       setIdentity(who);
+      // Plain tables name their game and map only inside (hints, a `map` column): read from their footers.
+      const more = who.gameId && who.map ? undefined : tableIdentity(accepted.map((f) => f.file));
+      void more?.then((found) => {
+        const gameId = who.gameId ?? found.gameId;
+        const map = who.map ?? found.map;
+        if (gameId !== who.gameId || map !== who.map) setIdentity((now) => (now === who ? { ...who, gameId, game: gameName(gameId), map } : now));
+      });
       // The level the files are on, to load by itself once they are (`autoLevel.ts`).
-      noteWantedLevel(who.gameId, who.map);
+      noteWantedLevel(who.gameId, who.map, more);
       // A level file picked with them is their level, in place of one found by itself (the first, if several).
       if (levels.length) void loadPickedLevel(levels[0].file);
       setPreview(null);

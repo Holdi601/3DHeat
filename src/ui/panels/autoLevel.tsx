@@ -55,13 +55,34 @@ interface AutoLevelState {
   picked?: boolean;
   /** Why the last level could not be loaded, said over the view; null when it was, or none was tried. */
   error: string | null;
+  /** The tables' own footers are still being read for the game or map the pick's files did not name; the pick waits. */
+  reading?: boolean;
 }
 
 export const useAutoLevel = create<AutoLevelState>(() => ({ wanted: null, status: 'idle', level: null, label: null, error: null }));
 
-/** A new pick: the game and map its files name (either may be null). */
-export function noteWantedLevel(game: string | null, map: string | null): void {
-  useAutoLevel.setState({ wanted: { game, map }, status: 'idle', level: null, label: null, picked: false, error: null });
+/** How long the level waits for the tables' footers (a slow network share), before it is picked with what is known. */
+const READ_WAIT_MS = 8000;
+
+/**
+ * A new pick: the game and map its files name (either may be null). `more`,
+ * when the files named not both: what the tables themselves say once read
+ * (`tableIdentity`: a plain CS2 table names its map only in its `map`
+ * column); it fills in what is missing, and the level is picked after it.
+ */
+export function noteWantedLevel(game: string | null, map: string | null, more?: Promise<{ gameId: string | null; map: string | null }>): void {
+  const wanted = { game, map };
+  useAutoLevel.setState({ wanted, status: 'idle', level: null, label: null, picked: false, error: null, reading: !!more });
+  if (!more) return;
+  const late = new Promise<null>((done) => setTimeout(() => done(null), READ_WAIT_MS));
+  void Promise.race([more, late])
+    .catch(() => null)
+    .then((found) => {
+      // A newer pick meanwhile has its own.
+      if (useAutoLevel.getState().wanted !== wanted) return;
+      const filled = found ? { game: game ?? found.gameId, map: map ?? found.map } : wanted;
+      useAutoLevel.setState({ wanted: filled.game === game && filled.map === map ? wanted : filled, reading: false });
+    });
 }
 
 /**
@@ -300,12 +321,13 @@ export function AutoLevelChip() {
   const wanted = useAutoLevel((s) => s.wanted);
   const error = useAutoLevel((s) => s.error);
   const picked = useAutoLevel((s) => s.picked);
+  const reading = useAutoLevel((s) => !!s.reading);
   const dropped = useStore((s) => (s.level?.kind === 'model' ? (s.level.droppedVertices ?? null) : null));
 
   useEffect(() => {
-    if (!dataset || levelName || status !== 'idle' || !wanted) return;
+    if (!dataset || levelName || status !== 'idle' || !wanted || reading) return;
     void pickLevel(dataset);
-  }, [dataset, levelName, status, wanted]);
+  }, [dataset, levelName, status, wanted, reading]);
 
   if (error && !levelName && status !== 'loading') {
     return (

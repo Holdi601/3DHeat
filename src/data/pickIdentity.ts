@@ -1,4 +1,6 @@
+import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { containerOf, isContainer } from './container';
+import { asyncBufferFromFile } from './parquet';
 import { detectFormat } from './sourcePreview';
 import type { PickedFile } from './filePick';
 
@@ -71,4 +73,59 @@ export function pickIdentity(chosen: readonly PickedFile[], tables: readonly Pic
     map: maps.size === 1 ? [...maps][0] : null,
     matches: containers || tables.length,
   };
+}
+
+/**
+ * A game id from a table's `heat3d` hints' `kind` (`cs2-demo` -> `cs2`,
+ * `battlefield-4-capture` -> `battlefield-4`): the longest leading part that is
+ * a game listed; null when none is.
+ */
+export function gameOfKind(kind: unknown): string | null {
+  if (typeof kind !== 'string') return null;
+  const parts = kind.toLowerCase().split('-');
+  for (let n = parts.length; n > 0; n--) {
+    const id = parts.slice(0, n).join('-');
+    if (GAME_NAMES[id]) return id;
+  }
+  return null;
+}
+
+/** A map name as a table's column gives it (`de_nuke`, `MP_Prison`): letters, digits and underscores, starting with a letter. */
+const MAP_NAME = /^[A-Za-z][A-Za-z0-9_]{2,60}$/;
+const MAP_COLUMNS = ['map', 'mapName', 'level'];
+
+/**
+ * What plain tables (Parquet with no container around them) say about
+ * themselves once their footers are read: the game from the `heat3d` hints'
+ * kind, the map from the first row's `map` column (a converted CS2 demo names
+ * no map anywhere else). Null where the tables do not say, or say more than
+ * one. At most `limit` tables are looked at; unreadable ones are skipped.
+ */
+export async function tableIdentity(files: readonly File[], limit = 50): Promise<{ gameId: string | null; map: string | null }> {
+  const games = new Set<string>();
+  const maps = new Set<string>();
+  for (const file of files.filter((f) => /\.parquet$/i.test(f.name)).slice(0, limit)) {
+    try {
+      const buf = asyncBufferFromFile(file);
+      const metadata = await parquetMetadataAsync(buf);
+      const hints = metadata.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value;
+      if (hints) {
+        try {
+          const g = gameOfKind((JSON.parse(hints) as { kind?: unknown }).kind);
+          if (g) games.add(g);
+        } catch {
+          // Hints that are not JSON say no game.
+        }
+      }
+      const names = metadata.schema.map((e) => e.name);
+      const column = MAP_COLUMNS.find((c) => names.includes(c));
+      if (!column || Number(metadata.num_rows) === 0) continue;
+      const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1 })) as Array<Record<string, unknown>>;
+      const value = rows[0]?.[column];
+      if (typeof value === 'string' && MAP_NAME.test(value)) maps.add(value);
+    } catch {
+      // Not a table this can read: it says nothing.
+    }
+  }
+  return { gameId: games.size === 1 ? [...games][0] : null, map: maps.size === 1 ? [...maps][0] : null };
 }

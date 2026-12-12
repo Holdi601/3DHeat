@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { gameName, pickIdentity } from './pickIdentity';
+import { parquetWriteBuffer } from 'hyparquet-writer';
+import { gameName, gameOfKind, pickIdentity, tableIdentity } from './pickIdentity';
+import { noteWantedLevel, useAutoLevel } from '../ui/panels/autoLevel';
 import { estimateLoadSeconds } from './memory';
 import { tacticsGameFor } from '../tactics/games';
 import { levelForMap, type CatalogItem } from './catalogIndex';
@@ -33,6 +35,54 @@ describe('what a pick is', () => {
   it('knows neither game nor map of plain tables', () => {
     const f = (name: string) => ({ file: new File(['x'], name), relativePath: name });
     expect(pickIdentity([f('a.parquet')], [f('a.parquet')])).toEqual({ gameId: null, game: null, map: null, matches: 1 });
+  });
+});
+
+/** A synthetic converted CS2 table: `heat3d` hints naming its kind, the map only in a `map` column. */
+function table(name: string, map: string | null, kind: string | null): File {
+  const columnData = [
+    { name: 'x', data: Float64Array.from([1, 2, 3]) },
+    { name: 'y', data: Float64Array.from([4, 5, 6]) },
+    ...(map ? [{ name: 'map', data: [map, map, map], type: 'STRING' as const }] : []),
+  ];
+  const kvMetadata = kind ? [{ key: 'heat3d', value: JSON.stringify({ version: 1, kind, columns: { x: 'x', y: 'y' } }) }] : undefined;
+  return new File([parquetWriteBuffer({ columnData, kvMetadata })], name);
+}
+
+describe('what plain tables say of themselves', () => {
+  it('reads a CS2 table\'s game from its hints and its map from the map column', async () => {
+    expect(await tableIdentity([table('a-vs-b-m1-test.parquet', 'de_test', 'cs2-demo')])).toEqual({ gameId: 'cs2', map: 'de_test' });
+  });
+
+  it('names no map when tables disagree or have none, and no game without hints', async () => {
+    expect(await tableIdentity([table('a.parquet', 'de_test', 'cs2-demo'), table('b.parquet', 'de_other', 'cs2-demo')])).toEqual({ gameId: 'cs2', map: null });
+    expect(await tableIdentity([table('a.parquet', null, null)])).toEqual({ gameId: null, map: null });
+    expect(await tableIdentity([new File(['not parquet'], 'broken.parquet')])).toEqual({ gameId: null, map: null });
+  });
+
+  it('turns a kind into a game id by its longest known lead', () => {
+    expect(gameOfKind('cs2-demo')).toBe('cs2');
+    expect(gameOfKind('battlefield-4-capture')).toBe('battlefield-4');
+    expect(gameOfKind('telemetry')).toBeNull();
+    expect(gameOfKind(7)).toBeNull();
+  });
+
+  it('the automatic level waits for the tables, then wants their map (was: map null for a plain CS2 table)', async () => {
+    const more = tableIdentity([table('m.parquet', 'de_test', 'cs2-demo')]);
+    noteWantedLevel(null, null, more);
+    expect(useAutoLevel.getState().reading).toBe(true);
+    await more;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useAutoLevel.getState()).toMatchObject({ reading: false, wanted: { game: 'cs2', map: 'de_test' }, status: 'idle' });
+  });
+
+  it('a newer pick is not overwritten by an older pick\'s late answer', async () => {
+    let answer: (v: { gameId: string | null; map: string | null }) => void = () => undefined;
+    noteWantedLevel(null, null, new Promise((r) => (answer = r)));
+    noteWantedLevel('warthunder', 'test_map_a');
+    answer({ gameId: 'cs2', map: 'de_test' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useAutoLevel.getState()).toMatchObject({ reading: false, wanted: { game: 'warthunder', map: 'test_map_a' } });
   });
 });
 
