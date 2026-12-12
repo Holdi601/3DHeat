@@ -14,8 +14,8 @@ export function valueColumnLabel(c: ValueColumn, money: 'usd' | 'eur' = 'usd'): 
   return t('value.column', { kind, unit: currencyUnit(c.currency, money) });
 }
 
-/** Rows summed in one step. */
-const SUM_SLICE = 1 << 18;
+/** Rows summed in one step: about 1.5 ms (2^18 took 6 ms a step in the app, FB12-D1). */
+export const SUM_SLICE = 1 << 16;
 
 /**
  * Each value column's sum over the dataset, and the share of priced rows that were estimated:

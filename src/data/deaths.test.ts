@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { deadAt, deadInSpan, deathsOf, deathsSoon, lastDeadSpan, packDeadSpan } from './deaths';
+import { deadAt, deadInSpan, deathsOf, deathsSoon, deathsSteps, ghostRows, ghostRowsSteps, lastDeadSpan, packDeadSpan } from './deaths';
 import { sliceBudget, sliceFrame } from './slices';
 
 interface Row {
@@ -117,6 +117,25 @@ describe('deaths', () => {
     } finally {
       sliceBudget.ms = Infinity;
     }
+  });
+
+  it('a step is rows, not a person: one person of a million rows yields inside it', () => {
+    // FB12-D1: a player's name across 165 CS2 matches is one person of many rows, and a step of a whole
+    // person held a frame 39 ms (deaths) and 19 ms (ghost rows).
+    const rows: Row[] = [];
+    const n = 1 << 20;
+    for (let t = 0; t < n; t++) rows.push({ p: 0, t, event: t % 1000 === 500 ? 'death' : t % 1000 === 900 ? 'respawn' : undefined });
+    const d = dataset(rows, 1);
+    const count = (g: Generator<void, unknown, void>) => {
+      let yields = 0;
+      for (let r = g.next(); !r.done; r = g.next()) yields++;
+      return yields;
+    };
+    // Past the person index's own steps, at least one step a 2^15 rows of the one person.
+    expect(count(deathsSteps(d))).toBeGreaterThanOrEqual(n >> 15);
+    const d2 = dataset(rows, 1);
+    expect(count(ghostRowsSteps(d2))).toBeGreaterThanOrEqual(2 * (n >> 15));
+    expect(ghostRows(d2)).toBe(ghostRows(d2));
   });
 
   it('the frame path asks deathsSoon, not deathsOf', () => {

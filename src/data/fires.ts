@@ -120,12 +120,13 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
     const a = idx.start[p];
     const b = idx.start[p + 1];
     if (a === b) continue;
-    if ((since += b - a) > 1 << 15) {
-      since = 0;
-      yield;
-    }
     const lastT = time[idx.rows[b - 1]];
     for (let k = a; k < b; k++) {
+      // Rows a step, not people: one person can be millions of rows (`deaths.ts`).
+      if (++since > 1 << 15) {
+        since = 0;
+        yield;
+      }
       const r = idx.rows[k];
       const e = ids[r];
       const fid = fireId ? (fireId.data as Uint32Array)[r] : -1;

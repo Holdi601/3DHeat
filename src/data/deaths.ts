@@ -121,11 +121,13 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   let done = 0;
   for (let p = 0; p < persons; p++) {
     let since = NaN;
-    if ((done += idx.start[p + 1] - idx.start[p]) > STEP_ROWS) {
-      done = 0;
-      yield;
-    }
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
+      // A step is rows, not people: one person of a hundred matches (a player's name across them) is
+      // millions of rows, and a step of them all took 39 ms of a frame (FB12-D1, 165 CS2 matches).
+      if (++done > STEP_ROWS) {
+        done = 0;
+        yield;
+      }
       const r = idx.rows[k];
       const t = time[r];
       const e = evIds ? evIds[r] : -1;
@@ -239,13 +241,14 @@ export function* ghostRowsSteps(d: Dataset): Generator<void, Uint8Array | null, 
     const s0 = spans.start[p];
     const s1 = spans.start[p + 1];
     if (s1 <= s0) continue;
-    if ((done += idx.start[p + 1] - idx.start[p]) > STEP_ROWS) {
-      done = 0;
-      yield;
-    }
     let k = s0;
     let counted = -1;
     for (let q = idx.start[p]; q < idx.start[p + 1]; q++) {
+      // Rows a step, as in `deathsSteps`.
+      if (++done > STEP_ROWS) {
+        done = 0;
+        yield;
+      }
       const r = idx.rows[q];
       const t = time[r];
       while (k < s1 && t >= spans.to[k]) k++;
