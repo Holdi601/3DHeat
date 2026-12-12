@@ -44,6 +44,9 @@ import { ServerClock } from './serverClock';
 import { ViewSync } from './viewSync';
 import { boardLiveTick, receiveBoardLive } from './boardLive';
 import { markLiveTick, receiveMarkLive } from './markLive';
+import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
+import { usePlanStore } from '../state/planStore';
+import { unitsPerMetre as planUnitsPerMetre } from '../tactics/timing';
 import { appSlices, SLICE_WORDS } from './viewSlices';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { isOverlay } from '../match/overlay';
@@ -60,6 +63,20 @@ const VIEW_NUM: Record<ViewKindName, ViewKind> = {
 const VIEW_NAME: Partial<Record<number, ViewKindName>> = Object.fromEntries(Object.entries(VIEW_NUM).map(([k, v]) => [v, k as ViewKindName]));
 
 export const PROTO = 1;
+
+/** A view message as the traffic counts it: its kind, and for a `clock` what rides in it (a digest, a ruler, a drag). */
+function viewLabel(kind: number, json: string): string {
+  const k = VIEW_NAME[kind] ?? '?';
+  if (k !== 'clock') return `view:${k}`;
+  const m = /^\{"(?:dg":\d|k":"(\w+)")/.exec(json);
+  return m ? `view:${m[1] ?? 'digest'}` : 'view:clock';
+}
+
+function count(to: Record<string, { n: number; bytes: number }>, what: string, bytes: number): void {
+  const c = (to[what] ??= { n: 0, bytes: 0 });
+  c.n++;
+  c.bytes += bytes;
+}
 
 const ROLE_NAME: Record<number, SessionRole> = { [Role.VIEWER]: 'viewer', [Role.DRAW]: 'draw', [Role.ELEVATED]: 'elevated', [Role.ADMIN]: 'admin', [Role.HOST]: 'host' };
 const ROLE_NUM: Record<SessionRole, Role> = { viewer: Role.VIEWER, draw: Role.DRAW, elevated: Role.ELEVATED, admin: Role.ADMIN, host: Role.HOST };
@@ -202,6 +219,12 @@ class SessionClient {
   sync: SharedSync | null = null;
   /** The server's clock as this viewer reads it: smooth, never going back (the session's one playback clock reads it). */
   readonly clock = new ServerClock();
+  /**
+   * What this viewer sent (`up`) and got (`down`), by message (a view message by its kind): how many and how many
+   * bytes, as the WebSocket carries them (`window.__heat3dSession.client.traffic`; `tools/smoke-session-roles.mjs`
+   * holds them to a budget).
+   */
+  readonly traffic: { up: Record<string, { n: number; bytes: number }>; down: Record<string, { n: number; bytes: number }> } = { up: {}, down: {} };
   /** Asks the host for the session's view once the roster says who the host is (joining, sync turned on, data loaded). */
   private wantState = false;
   /** Whose whole view is awaited (joining, sync turned on): taken when it comes. */
@@ -281,6 +304,15 @@ class SessionClient {
       this.view.want(host);
     };
     this.view.onDigest = (d) => this.checkDocs(d.x);
+    // A viewer watches: what it changes stays its own (the server passes none of it on either).
+    this.view.readOnly = () => useSessionStore.getState().role === 'viewer';
+    this.view.onLocalOnly = (keys) => {
+      const st = useSessionStore.getState();
+      const words = keys.map((k) => SLICE_WORDS[k]).filter((w): w is string => !!w && !st.sync.own.includes(w));
+      if (!words.length) return;
+      this.setSync({ own: [...st.sync.own, ...words] });
+      useSessionStore.getState().patch({ notice: 'viewerOwn' });
+    };
     this.view.onChange = (w) => {
       const st = useSessionStore.getState();
       const p = this.view.pending;
@@ -359,6 +391,7 @@ class SessionClient {
     this.queue = [];
     this.acks.clear();
     presence.clear();
+    clearLiveRulers();
     clearLacks();
     this.view.pending = null;
     this.view.peek = null;
@@ -390,6 +423,7 @@ class SessionClient {
       } catch {
         return;
       }
+      count(this.traffic.down, m.body.case === 'view' ? viewLabel(m.body.value.kind, m.body.value.json) : (m.body.case ?? '?'), e.data.byteLength);
       this.receive(m);
     };
     ws.onclose = () => {
@@ -442,7 +476,9 @@ class SessionClient {
     const rid = pending ? this.rid++ : 0;
     if (pending) this.acks.set(rid, pending);
     const msg = createMsg(ClientMsgSchema, { rid, body });
-    ws.send(toBinary(ClientMsgSchema, msg));
+    const bin = toBinary(ClientMsgSchema, msg);
+    count(this.traffic.up, body.case === 'view' ? viewLabel(body.value.kind ?? 0, body.value.json ?? '') : (body.case ?? '?'), bin.byteLength);
+    ws.send(bin);
     return rid;
   }
 
@@ -466,6 +502,18 @@ class SessionClient {
       this.send({ case: 'batch', value: { doc: b.doc, id: b.id, at: Date.now(), ops: b.ops.map(opMsg) } }, { kind: 'batch', batch: b });
     }
     useSessionStore.getState().patch({ pending: this.sync?.pendingCount() ?? 0 });
+  }
+
+  /** This viewer's ruler while one is out: the Measure panel's (with the point under the mouse), else the board's. */
+  private ruler(): Ruler | null {
+    const e = this.engine;
+    if (e?.measureEnabled && e.measure.points.length) {
+      const pts = e.measure.cursor ? [...e.measure.points, e.measure.cursor] : e.measure.points;
+      if (pts.length >= 2) return { points: pts, u: 1 };
+    }
+    const b = usePlanStore.getState();
+    if (b.tool === 'measure' && b.measure && b.measure.points.length >= 2) return { points: b.measure.points, u: planUnitsPerMetre(b.plan) };
+    return null;
   }
 
   private ping(): void {
@@ -506,6 +554,8 @@ class SessionClient {
     boardLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }), this.clock.now());
     // A line this viewer is drawing: the others watch it grow.
     markLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    // A ruler this viewer holds up: the others see its line and length.
+    measureLiveTick(performance.now(), this.ruler(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();
@@ -549,6 +599,7 @@ class SessionClient {
         // A member's place, for this tab after a reload (the host comes back by its token).
         keepPlace(role === 'host' ? null : { url: this.opts?.url ?? '', name: this.opts?.name ?? '', resume: w.resume });
         st.patch({ state: 'joined', me: w.you, role, error: null, seq: Number(w.seq) });
+        this.view.forgetDigest();
         // A few pings at once: the playback clock everyone shares reads the server's clock from their answers.
         this.ping();
         for (const ms of [300, 700, 1200, 2000, 3500]) window.setTimeout(() => this.ping(), ms);
@@ -611,6 +662,7 @@ class SessionClient {
           // Presence of members no longer here.
           const here = new Set(b.value.members.filter((x) => x.connected).map((x) => x.id));
           for (const id of [...presence.keys()]) if (!here.has(id)) presence.delete(id);
+          for (const id of useLiveRulers.getState().rulers.keys()) if (!here.has(id)) rulerGone(id);
           keepLacksOf(here);
           presenceClock.v++;
           for (const id of [...this.view.watchers]) if (!here.has(id)) this.view.gone(id);
@@ -739,7 +791,7 @@ class SessionClient {
           break;
         }
         // A figure dragged on the tactics board, as it moves (not a view change).
-        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json))) break;
+        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json))) break;
         this.view.receive(v.from, kind, v.json, at);
         break;
       }

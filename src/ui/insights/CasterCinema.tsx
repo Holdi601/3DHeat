@@ -26,6 +26,7 @@ import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { clock } from '../replay/hooks';
 import { unitsPerMetre } from '../replay/replayData';
 import { momentLine } from './Caster';
+import { useSessionStore } from '../../session/store';
 import { castTracks, holdCinema, resumeCinema, setCinemaFov, stopCinema, useCinema } from './cinemaStore';
 import './insights.css';
 import { nativeLabels } from '../../render/native/labels/layer';
@@ -254,7 +255,10 @@ export function CasterCinema() {
     }
 
     // The rings, the dimmed rest, the line from the shooter, the tags: where the units are drawn.
-    d.dim += ((filming && placed.some(Boolean) ? DIM : 0) - d.dim) * Math.min(1, dt * 4);
+    // Also for a member whose camera follows someone's (the host's, in a session): the caster's camera waits, but its
+    // units stand out on that screen as on the caster's (user test 2026-12-12, S8).
+    const shown = filming || useSessionStore.getState().followPeer !== null;
+    d.dim += ((shown && placed.some(Boolean) ? DIM : 0) - d.dim) * Math.min(1, dt * 4);
     const fov = useStore.getState().camera.fov;
     const eye = engine.cameraPose().position;
     const marks = placed.map((p, i) => {

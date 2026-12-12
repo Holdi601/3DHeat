@@ -498,3 +498,126 @@ describe('shaped', () => {
     expect(shaped({ s: '' }, { s: 'x'.repeat(5000) })).toEqual({ s: '' });
   });
 });
+
+describe('view sync and roles (user test 2026-12-12)', () => {
+  it("S4: a viewer's change reaches nobody, stays its own, and the host's digest does not take it back", () => {
+    const w = world(3);
+    w.step(300);
+    const [host, viewer, c] = w.peers;
+    viewer.sync.readOnly = () => true;
+    const local: string[][] = [];
+    viewer.sync.onLocalOnly = (keys) => local.push(keys);
+    w.outbox.length = 0;
+    viewer.state.mode = 'lines';
+    viewer.state.heat = { radius: 9, ramp: [0, 1] };
+    w.step(3000);
+    expect([host.state.mode, c.state.mode]).toEqual(['heat', 'heat']);
+    expect(host.state.heat.radius).toBe(1);
+    // Its own still, after three digests.
+    expect(viewer.state.mode).toBe('lines');
+    expect(viewer.state.heat.radius).toBe(9);
+    expect(local.flat().sort()).toEqual(['heat', 'mode']);
+    expect([...viewer.sync.own].sort()).toEqual(['heat', 'mode']);
+    expect(viewer.sync.resyncs.length).toBe(0);
+    // Nothing of it went out.
+    expect(viewer.sync.events.some((e) => e.includes('send'))).toBe(false);
+    // The rest of the session's view still reaches it.
+    host.state.tab = 'race';
+    w.step(800);
+    expect(viewer.state.tab).toBe('race');
+  });
+
+  it('S4: a viewer someone looks through still shows them its view', () => {
+    const w = world(3);
+    w.step(300);
+    const [host, viewer, c] = w.peers;
+    viewer.sync.readOnly = () => true;
+    c.sync.startPeek(viewer.id);
+    w.step(500);
+    viewer.state.mode = 'lines';
+    w.step(800);
+    expect(c.state.mode).toBe('lines');
+    expect(host.state.mode).toBe('heat');
+  });
+
+  it("S6: a member's own change the host reads otherwise stays on the member's screen (no resync takes it back)", () => {
+    const w = world(3);
+    w.step(300);
+    const [host, b] = w.peers;
+    // The host cannot take this value as it came (a filter on a column it has not read): it keeps its own.
+    const apply = host.sync['env'].slices().find((s) => s.key === 'heat')!;
+    const real = apply.apply;
+    apply.apply = () => undefined;
+    b.state.heat = { radius: 4, ramp: [0, 1] };
+    w.step(4000);
+    expect(b.state.heat.radius).toBe(4);
+    expect(b.sync.resyncs.length).toBe(0);
+    apply.apply = real;
+    // The host's own later change still goes in everywhere.
+    host.state.heat = { radius: 7, ramp: [0, 1] };
+    w.step(1000);
+    expect(b.state.heat.radius).toBe(7);
+  });
+});
+
+describe('the digest on a bad line (user test 2026-12-12, S9)', () => {
+  it('says only what changed between its whole ones, and still heals a member that lost a change', () => {
+    const w = world(3);
+    w.step(300);
+    const [host, b] = w.peers;
+    const sent: Record<string, unknown>[] = [];
+    const send = host.sync['env'].send;
+    host.sync['env'].send = (kind, json, to) => {
+      if (kind === 'clock' && json.startsWith('{"dg"')) sent.push(JSON.parse(json));
+      send(kind, json, to);
+    };
+    w.step(20_000);
+    const whole = sent.filter((s) => s.dg === 1);
+    const part = sent.filter((s) => s.dg === 2);
+    expect(whole.length).toBeGreaterThanOrEqual(2);
+    expect(part.length).toBeGreaterThan(whole.length * 5);
+    // A still session: the parts carry no slice at all (versions, hashes, the shared layers), the whole ones every slice.
+    expect(part.every((p) => !('ver' in p) && !('h' in p) && !('x' in p))).toBe(true);
+    expect(whole.every((p) => Object.keys(p.h as object).length === 4)).toBe(true);
+    // A change lost on its way to b: the next digest (a part) says so, and b takes the host's view.
+    w.lose.push({ kind: 'change', to: b.id });
+    host.state.mode = 'lines';
+    w.step(2500);
+    expect(b.state.mode).toBe('lines');
+    // A member that came back (a new connection) waits for the next whole one before it compares again.
+    b.sync.forgetDigest();
+    w.lose.push({ kind: 'change', to: b.id });
+    host.state.mode = 'team';
+    w.step(12_000);
+    expect(b.state.mode).toBe('team');
+  });
+});
+
+describe('changes as the fields that changed (user test 2026-12-12, S9)', () => {
+  it('a slider dragged sends its one number, and everyone ends with the whole value', () => {
+    const w = world(3);
+    w.step(300);
+    const [host, b, c] = w.peers;
+    // b keeps the heat to itself: asked about, and what it is asked to take is the whole value.
+    b.sync.own.add('heat');
+    const sent: string[] = [];
+    const send = host.sync['env'].send;
+    host.sync['env'].send = (kind, json, to) => {
+      if (kind === 'change') sent.push(json);
+      send(kind, json, to);
+    };
+    host.state.heat = { ...host.state.heat, ramp: [0, 0.25, 0.5, 0.75, 1, 1, 1, 1, 1, 1, 1, 1] };
+    w.step(500);
+    host.state.heat = { ...host.state.heat, radius: 2.5 };
+    w.step(500);
+    host.state.heat = { ...host.state.heat, radius: 3.5 };
+    w.step(500);
+    const last = JSON.parse(sent[sent.length - 1]);
+    expect(last.p?.heat).toEqual({ radius: 3.5 });
+    expect(last.s?.heat).toBeUndefined();
+    expect(c.state.heat).toEqual(host.state.heat);
+    expect(b.sync.pending?.slices.heat.value).toEqual(host.state.heat);
+    b.sync.answer(true);
+    expect(b.state.heat).toEqual(host.state.heat);
+  });
+});

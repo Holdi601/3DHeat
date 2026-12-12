@@ -478,6 +478,7 @@ function SyncSection() {
         {t('session.sync.keep')}
       </label>
       <p className="session-hint">{t(sync.on ? 'session.sync.onHint' : 'session.sync.offHint')}</p>
+      {role === 'viewer' && <p className="session-hint" data-testid="sync-viewer-hint">{t('session.sync.viewerHint')}</p>}
       {role !== 'host' && sync.on && (
         <label className="session-check">
           <input type="checkbox" checked={sync.camera} onChange={(e) => session.setSync({ camera: e.target.checked })} />

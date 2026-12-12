@@ -385,7 +385,7 @@
   "session.item.sharedHint": "Everyone in the session has this and can edit it with you at the same time.",
   "session.item.sharedLater": "When you are in a session, everyone in it gets this.",
   "session.item.privateHint": "Only you have this. Others in the session do not see it.",
-  "session.sync.camera": "Move my camera with the host's (I can still look around)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Video mode",
   "session.video.hint": "For slow devices: the host draws your view and sends it to you as a video. You still move your own camera. Works on the host's network or through the host's own internet address, not through a tunnel.",
   "session.video.start": "Watch as video",
@@ -523,5 +523,8 @@
   "session.net.fwd.upnp": "Or switch on UPnP in the router's settings, then close to the internet and open again.",
   "session.net.fwd.why": "What the router said",
   "session.net.fwd.check": "Check again",
-  "session.net.manualOk": "Your router forwards port {port} to this PC (set by hand). It works."
+  "session.net.manualOk": "Your router forwards port {port} to this PC (set by hand). It works.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

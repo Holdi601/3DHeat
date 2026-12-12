@@ -10,6 +10,16 @@ import { int, num, t } from '../../i18n';
 import { NumberBox } from '../NumberBox';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
+import { useSessionStore } from '../../session/store';
+import { session } from '../../session/client';
+
+/**
+ * A viewer in a session who keeps the filters in sync sees the session's filters, read-only: a viewer changes
+ * nobody's view. One click makes them its own (then they are its alone, and free).
+ */
+export function filtersLocked(s: { state: string; role: string | null; sync: { on: boolean; own: string[] } }): boolean {
+  return s.state === 'joined' && s.role === 'viewer' && s.sync.on && !s.sync.own.includes('filters');
+}
 
 /**
  * Live filters over the retained columns.
@@ -34,6 +44,7 @@ export function FilterPanel() {
   useColumnStore((c) => c.version);
   const entries = useColumnStore((c) => c.entries);
   const later = Object.values(entries).filter((e) => e.state !== 'resident');
+  const locked = useSessionStore(filtersLocked);
 
   if (!dataset) return null;
 
@@ -71,7 +82,17 @@ export function FilterPanel() {
         <span style={{ color: 'var(--text-faint)' }}>{activeCount > 0 ? int(activeCount) : ''}</span>
       }
     >
-      <div className="hint">{t('heat.filterPanel.hint')}</div>
+      {locked ? (
+        <div className="hint filter-locked" role="status">
+          {t('heat.filterPanel.viewerLocked')}{' '}
+          <button type="button" className="small" onClick={() => session.setSync({ own: [...useSessionStore.getState().sync.own, 'filters'] })}>
+            {t('heat.filterPanel.viewerOwn')}
+          </button>
+        </div>
+      ) : (
+        <div className="hint">{t('heat.filterPanel.hint')}</div>
+      )}
+      <fieldset disabled={locked} className="filter-rows" aria-disabled={locked}>
       <SiegePresets attrs={dataset.attrs} filters={filters} setFilters={setFilters} />
 
       {teamRow && <TeamFilterRow column={teamRow} labels={dataset.teamLabels} sizes={dataset.teamSizes} />}
@@ -92,6 +113,7 @@ export function FilterPanel() {
           {t('heat.filterPanel.clearAll')}
         </button>
       )}
+      </fieldset>
     </Section>
   );
 }

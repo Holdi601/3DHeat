@@ -120,7 +120,7 @@ export interface SessionState {
   /**
    * View sync: on, keeps this viewer's view in sync with everyone's (every part, no questions); `own`, the parts
    * (`SLICE_WORDS` words) this viewer keeps to itself; `ask`, someone's change to one of those is asked about;
-   * `camera`, the camera moves with the host's.
+   * `camera`, the camera moves with the host's (off until the member turns it on: following is a choice).
    */
   sync: { on: boolean; own: string[]; ask: boolean; camera: boolean };
   /** Changes to parts kept to itself waiting for an answer: who, and what they changed (slice keys). */
@@ -169,7 +169,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   followSource: null,
   followAsk: null,
   followAnswered: null,
-  sync: { on: true, own: [], ask: true, camera: true },
+  sync: { on: true, own: [], ask: true, camera: false },
   syncPending: null,
   syncApplied: null,
   syncBack: false,

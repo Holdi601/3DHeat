@@ -176,6 +176,13 @@ const OWN_THROUGH_HOLD = new Set(['tab']);
 const HISTORY = 20;
 /** The host says what its view is (a digest) this often, ms: each member checks its own against it. */
 const DIGEST_MS = 1000;
+/**
+ * Every this many digests the whole of it goes out (`dg: 1`); in between only what changed since the one before
+ * (`dg: 2`: the slices whose version or hash moved, the shared layers' state when it moved; the clocks always),
+ * laid by each member over the whole one it has. A still session's digest is then a few dozen bytes, not a
+ * kilobyte and a half a second to every member (user test 2026-12-12, S9: a bad line must not block).
+ */
+export const DIGEST_FULL_EVERY = 10;
 /** After asking for the whole view again: no new ask until it came, or this long, ms. */
 const RESYNC_WAIT_MS = 3000;
 /** A playing clock this far from the host's (ms of the server's clock) is put back on the host's line, eased. */
@@ -194,6 +201,13 @@ export class ViewSync {
   peek: number | null = null;
   /** Members looking through this viewer's eyes: they get its changes even when it is not in sync. */
   readonly watchers = new Set<number>();
+  /**
+   * A viewer (the role) watches: it changes nobody's view (the server refuses it too). What it changes is its own:
+   * the part goes to `own` (kept to itself, `onLocalOnly` says which), so the host's digest does not take it back.
+   */
+  readOnly: () => boolean = () => false;
+  /** Parts a viewer just changed for itself alone (slice keys), for the caller to keep them its own. */
+  onLocalOnly: (keys: string[]) => void = () => {};
   /** Changes to slices this viewer keeps to itself, waiting for its answer. */
   pending: PendingChange | null = null;
   /** Calls back when `pending`, the history or what was applied changed (for the UI). */
@@ -215,12 +229,18 @@ export class ViewSync {
   /** Digests sent (the host) and checked (a member). */
   digests = 0;
   private lastDigest = -Infinity;
+  /** The host: the last digest it sent, what the next one leaves out where it is the same. */
+  private sentDigest: { ver: Record<string, Ver>; h: Record<string, string>; x: string } | null = null;
+  /** A member: the host's digest as it stands (the last whole one with what changed since laid over it). */
+  private hostDigest: { ver: Record<string, unknown>; h: Record<string, unknown>; x: Record<string, unknown> } | null = null;
   private resyncAt = -Infinity;
   /** What a resync was for (slice, the host's version and hash): the same again after it is not asked for again. */
   private tried = new Map<string, string>();
   private stuck = new Set<string>();
 
   private last = new Map<string, { deps: readonly unknown[]; json: string }>();
+  /** Each slice's value as the session has it, as this viewer last sent or took it (JSON): what a change's fields are laid over. */
+  private base = new Map<string, string>();
   private ver = new Map<string, Ver>();
   private lamport = 0;
   private quietUntil = 0;
@@ -274,6 +294,8 @@ export class ViewSync {
     const now = this.env.now();
     this.tickNo++;
     const held = now < this.quietUntil;
+    const readOnly = this.readOnly();
+    const localOnly: string[] = [];
     for (const s of this.env.slices()) {
       // A workspace switch is a person's doing even when data loads with it (the tactics board's
       // own data, say): it goes out through the hold that keeps the load's resets in.
@@ -293,7 +315,14 @@ export class ViewSync {
         this.putJson.delete(s.key);
       }
       // Out of sync (or a part kept to itself), a change is this viewer's alone: no version, so it never outranks the session's later.
-      const mine = (!this.enabled || this.own.has(s.key)) && !this.watchers.size;
+      let mine = (!this.enabled || this.own.has(s.key)) && !this.watchers.size;
+      // A viewer's own change: its own from now on (it watches the session, it does not set it).
+      if (changed && !quiet && readOnly && this.enabled && !this.own.has(s.key)) {
+        this.own.add(s.key);
+        localOnly.push(s.key);
+        this.dirty.delete(s.key);
+        if (!this.watchers.size) mine = true;
+      }
       if (changed && (quiet || mine)) this.note(`kept ${s.key}${quiet ? ' (quiet)' : ' (out of sync)'}`);
       if (s.clock && changed && !quiet && mine) this.drive(s, null);
       // A clock moved by what came in or by the stores' own reactions (a mode's range, a load putting the
@@ -305,6 +334,7 @@ export class ViewSync {
       // This viewer's own play, pause, seek or speed: the line everyone plays from from now on, this viewer too.
       if (s.clock) this.driveLocal(s);
     }
+    if (localOnly.length) this.onLocalOnly(localOnly);
     // Out of sync, every clock plays by itself again.
     if (!this.enabled && this.peek === null) for (const s of this.env.slices()) if (s.clock && this.anchors.has(s.key)) this.drive(s, null);
     // Once the stores' own reactions to what came in have run (a tab switch picks its mode a
@@ -332,7 +362,7 @@ export class ViewSync {
       this.dirty.clear();
       this.lastSend = now;
       this.note(`send ${keys.map((k) => `${k}@${this.ver.get(k)?.join('.')}`).join(',')}${this.enabled ? '' : ' (watchers)'}`);
-      this.out('change', this.payload(keys));
+      this.out('change', this.payload(keys, {}, true));
     }
     this.beats(now);
     this.sendDigest(now, held);
@@ -363,8 +393,21 @@ export class ViewSync {
     if (held || this.dirty.size || now - this.lastDigest < DIGEST_MS) return;
     this.lastDigest = now;
     const d = this.digest();
+    const x = this.digestExtra();
+    const xs = JSON.stringify(x);
+    const prev = this.sentDigest;
+    const full = !prev || this.digests % DIGEST_FULL_EVERY === 0;
     this.digests++;
-    this.env.send('clock', JSON.stringify({ dg: 1, l: this.lamport, ver: d.ver, h: d.h, c: d.c, data: d.data, x: this.digestExtra() }));
+    this.sentDigest = { ver: d.ver, h: d.h, x: xs };
+    if (full) {
+      this.env.send('clock', JSON.stringify({ dg: 1, l: this.lamport, ver: d.ver, h: d.h, c: d.c, data: d.data, x }));
+      return;
+    }
+    const ver: Record<string, Ver> = {};
+    const h: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.ver)) if (!prev.ver[k] || prev.ver[k][0] !== v[0] || prev.ver[k][1] !== v[1]) ver[k] = v;
+    for (const [k, v] of Object.entries(d.h)) if (prev.h[k] !== v) h[k] = v;
+    this.env.send('clock', JSON.stringify({ dg: 2, l: this.lamport, ...(Object.keys(ver).length ? { ver } : {}), ...(Object.keys(h).length ? { h } : {}), c: d.c, data: d.data, ...(xs !== prev.x ? { x } : {}) }));
   }
 
   /** The host's digest in: this viewer's view checked against it, slice by slice and clock by clock. */
@@ -374,6 +417,15 @@ export class ViewSync {
     const h: Record<string, string> = {};
     const c: Record<string, ClockValue> = {};
     const rec = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+    // What changed since the last: laid over the whole one this member has (none yet: wait for the next whole one).
+    if (msg.dg === 2) {
+      const base = this.hostDigest;
+      if (!base) return;
+      Object.assign(base.ver, rec(msg.ver));
+      Object.assign(base.h, rec(msg.h));
+      if (msg.x !== undefined) base.x = rec(msg.x);
+      msg = { ...msg, ver: base.ver, h: base.h, x: base.x };
+    } else this.hostDigest = { ver: { ...rec(msg.ver) }, h: { ...rec(msg.h) }, x: rec(msg.x) };
     for (const [k, v] of Object.entries(rec(msg.ver))) {
       const r = readVer(v);
       if (r) ver[k] = r;
@@ -406,6 +458,16 @@ export class ViewSync {
       const behind = !!theirs && newer(theirs, have);
       if (!behind && mine.h[k] === d.h[k]) {
         this.tried.delete(k);
+        continue;
+      }
+      // This viewer's own change is the session's latest, and the host reads it otherwise (a column it has not
+      // read, a name its data lacks): what this viewer typed stays. Taking the host's back put every change of
+      // a member's own back again a second later - typing in a filter changed nothing.
+      if (!behind && theirs && have && theirs[0] === have[0] && theirs[1] === have[1] && have[1] === this.env.me()) {
+        if (!this.stuck.has(`${k}=${mark}`)) {
+          this.stuck.add(`${k}=${mark}`);
+          this.note(`host reads ${k} otherwise: mine stays`);
+        }
         continue;
       }
       if (this.stuck.has(`${k}=${mark}`)) continue;
@@ -489,6 +551,11 @@ export class ViewSync {
     this.note(`resync: ${why}`);
   }
 
+  /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for. */
+  forgetDigest(): void {
+    this.hostDigest = null;
+  }
+
   /** The whole view asked for again came: in, as it is, nothing kept to go back to. */
   resynced(): void {
     this.resyncAt = this.env.now();
@@ -563,23 +630,37 @@ export class ViewSync {
     return { t: v.t, w: v.w ?? at, rate: v.speed * (v.reverse ? -1 : 1) };
   }
 
-  /** The slices named (all of them when none are), as they travel. */
-  private payload(keys?: string[], extra: Record<string, unknown> = {}): string {
+  /**
+   * The slices named (all of them when none are), as they travel. A change (`delta`) of a slice that is an object
+   * goes as the fields that changed (`p`) where that is much smaller: laid by the others over the session's value
+   * they have (`base`). A heat slider dragged then sends its one number, not the whole heat settings each time.
+   */
+  private payload(keys?: string[], extra: Record<string, unknown> = {}, delta = false): string {
     const s: Record<string, unknown> = {};
+    const p: Record<string, Record<string, unknown>> = {};
     const ver: Record<string, Ver> = {};
     for (const sl of this.env.slices()) {
       if (keys && !keys.includes(sl.key)) continue;
       const v = sl.capture();
-      s[sl.key] = sl.clock ? { ...(v as object), t: sl.clock.time(), w: this.env.serverNow() } : v;
       const vv = this.ver.get(sl.key);
       if (vv) ver[sl.key] = vv;
+      if (sl.clock) {
+        s[sl.key] = { ...(v as object), t: sl.clock.time(), w: this.env.serverNow() };
+        continue;
+      }
+      const json = JSON.stringify(v ?? null);
+      const was = delta ? this.base.get(sl.key) : undefined;
+      this.base.set(sl.key, json);
+      const patch = was !== undefined ? patchOf(was, v) : null;
+      if (patch && JSON.stringify(patch).length * 2 < json.length) p[sl.key] = patch;
+      else s[sl.key] = v;
     }
-    return JSON.stringify({ l: this.lamport, s, ver, ...extra });
+    return JSON.stringify({ l: this.lamport, s, ...(Object.keys(p).length ? { p } : {}), ver, ...extra });
   }
 
-  /** A change goes to everyone when in sync, else to those looking through this viewer's eyes only. */
+  /** A change goes to everyone when in sync (not a viewer's), else to those looking through this viewer's eyes only. */
   private out(kind: 'change' | 'clock', json: string): void {
-    if (this.enabled) this.env.send(kind, json);
+    if (this.enabled && !this.readOnly()) this.env.send(kind, json);
     else if (this.watchers.size) this.env.send(kind, json, [...this.watchers]);
   }
 
@@ -608,7 +689,7 @@ export class ViewSync {
         this.change(from, msg, at);
         return null;
       case 'clock':
-        if (msg.dg === 1) this.takeDigest(from, msg, at);
+        if (msg.dg === 1 || msg.dg === 2) this.takeDigest(from, msg, at);
         else this.clockBeat(from, msg, at);
         return null;
       case 'state':
@@ -619,15 +700,30 @@ export class ViewSync {
     }
   }
 
-  /** The slices a message carries, with their versions. */
+  /** The slices a message carries, with their versions; fields that changed (`p`) laid over the session's value this viewer has. */
   private entries(msg: Record<string, unknown>, at: number): PendingChange['slices'] {
     const out: PendingChange['slices'] = {};
-    const s = msg.s && typeof msg.s === 'object' && !Array.isArray(msg.s) ? (msg.s as Record<string, unknown>) : {};
-    const ver = msg.ver && typeof msg.ver === 'object' ? (msg.ver as Record<string, unknown>) : {};
-    const known = new Set(this.env.slices().map((x) => x.key));
+    const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+    const s = obj(msg.s);
+    const p = obj(msg.p);
+    const ver = obj(msg.ver);
+    const slices = this.env.slices();
+    const known = new Set(slices.map((x) => x.key));
     for (const [k, value] of Object.entries(s)) {
       if (!known.has(k)) continue;
       out[k] = { value, ver: readVer(ver[k]) ?? [0, 0], at };
+    }
+    for (const [k, patch] of Object.entries(p)) {
+      if (!known.has(k) || k in out || !patch || typeof patch !== 'object' || Array.isArray(patch)) continue;
+      let was: unknown = null;
+      try {
+        was = JSON.parse(this.base.get(k) ?? 'null');
+      } catch {
+        /* none */
+      }
+      const base = was && typeof was === 'object' && !Array.isArray(was) ? was : slices.find((x) => x.key === k)?.capture();
+      if (!base || typeof base !== 'object' || Array.isArray(base)) continue;
+      out[k] = { value: { ...(base as object), ...(patch as object) }, ver: readVer(ver[k]) ?? [0, 0], at };
     }
     return out;
   }
@@ -644,6 +740,8 @@ export class ViewSync {
     }
     const fresh: PendingChange['slices'] = {};
     for (const [k, e] of Object.entries(all)) if (newer(e.ver, this.ver.get(k))) fresh[k] = e;
+    // The session's value now, kept or not here (the next change's fields are laid over it).
+    for (const [k, e] of Object.entries(fresh)) if (!this.env.slices().find((x) => x.key === k)?.clock) this.base.set(k, JSON.stringify(e.value ?? null));
     this.note(
       `from ${from}: ${Object.entries(all)
         .map(([k, e]) => `${k}@${e.ver.join('.')}${k in fresh ? '' : ` old(${this.ver.get(k)?.join('.')})`}`)
@@ -747,6 +845,7 @@ export class ViewSync {
         continue;
       }
       if (adopt || newer(e.ver, this.ver.get(k))) this.ver.set(k, e.ver);
+      if (!s.clock) this.base.set(k, JSON.stringify(e.value ?? null));
       this.dirty.delete(k);
       if (!s.clock) {
         if (this.again?.own) this.again = null;
@@ -919,6 +1018,30 @@ export class ViewSync {
       this.onChange({ pending: false });
     }
   }
+}
+
+/**
+ * The fields of `v` (an object) that differ from `was` (JSON of an object), or null when a field went away or
+ * either is not an object: then the whole value travels.
+ */
+export function patchOf(was: string, v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  let old: unknown;
+  try {
+    old = JSON.parse(was);
+  } catch {
+    return null;
+  }
+  if (!old || typeof old !== 'object' || Array.isArray(old)) return null;
+  const o = old as Record<string, unknown>;
+  const n = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!(k in n) || n[k] === undefined) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(n)) {
+    if (x === undefined) continue;
+    if (!(k in o) || JSON.stringify(x) !== JSON.stringify(o[k])) out[k] = x;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- checking what arrives

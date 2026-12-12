@@ -949,5 +949,7 @@
   "heat.filterPanel.col.side": "Side",
   "heat.filterPanel.col.team": "Team",
   "heat.filterPanel.onlyTeam": "Only {team}",
-  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

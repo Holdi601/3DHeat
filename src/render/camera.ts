@@ -79,6 +79,17 @@ export function cameraFlying(now = performance.now(), within = 3000): boolean {
   return now - flownAt < within;
 }
 
+/** When the person last moved the camera by any input (keys, drag, wheel, touch, double click), `performance.now()` ms. */
+let inputAt = -Infinity;
+
+/**
+ * When the person last moved the camera themselves: a session's follow lets go when they do
+ * (`session/followFree.ts`), whatever else moved it (a follow, a caster, a load framing the data) does not count.
+ */
+export function cameraInputAt(): number {
+  return Math.max(inputAt, flownAt);
+}
+
 /** The flying keys, from the shortcut table (ui/shell/shortcuts.ts, scope `camera`). */
 const KEYS = {
   forward: codesOf('forward'),
@@ -462,6 +473,7 @@ export class FlyCamera {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      inputAt = performance.now();
       const perNotch = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;
       const parallel = this.projection === 'orthographic';
       // A sideways scroll (a trackpad's two fingers, a tilting wheel) pans a
@@ -523,6 +535,7 @@ export class FlyCamera {
     // parallel view slides there, a perspective one turns to it.
     const onDblClick = (e: MouseEvent) => {
       if (e.button !== 0 || this.dblFilter?.(e)) return;
+      inputAt = performance.now();
       const r = canvas.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) return;
       if (this.centreOn(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, r.width / r.height)) this.onCentred?.();
@@ -934,6 +947,7 @@ export class FlyCamera {
     const pad = this.pad.read(dt, this.gamepad);
     this.padState = pad;
     if (pad.connected && !this.padPaused) {
+      if (pad.forward || pad.strafe || pad.rise || pad.yawDelta || pad.pitchDelta || pad.zoom) inputAt = performance.now();
       fwd += pad.forward;
       strafe += pad.strafe;
       rise += pad.rise;

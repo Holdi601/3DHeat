@@ -42,6 +42,10 @@ import { useVideoAuto } from './VideoSection';
 import { useVideoStore } from '../../session/video';
 import './session.css';
 import { nativeLabels } from '../../render/native/labels/layer';
+import { cameraInputAt } from '../../render/camera';
+import { formatLength } from '../../render/measure';
+import { liveRulers, rulerMetres, useLiveRulers } from '../../session/measureLive';
+import { brokeFree, type FollowSet } from '../../session/followFree';
 
 type V3 = { x: number; y: number; z: number };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -683,7 +687,8 @@ function PeekBar() {
  * Follows the leader's camera while this viewer said yes to it: their place,
  * smoothly, and their look until this viewer turns the camera itself - from
  * then on it looks around freely from where they are, until it asks for
- * their look again. Stop (or the X) ends it at once.
+ * their look again. Moving the camera (keys, wheel, pan) takes it back: the
+ * follow lets go (`followFree.ts`). Stop (or the X) ends it at once.
  */
 function FollowDriver({ engine }: { engine: Engine }) {
   useLang();
@@ -693,10 +698,12 @@ function FollowDriver({ engine }: { engine: Engine }) {
   const lastT = useRef(0);
   const own = useRef(false);
   const lastSet = useRef<V3 | null>(null);
+  const placed = useRef<FollowSet | null>(null);
   const [freeLook, setFreeLook] = useState(false);
   useEffect(() => {
     own.current = false;
     lastSet.current = null;
+    placed.current = null;
     setFreeLook(false);
   }, [leader]);
   // In video mode, looking around while following asks the host for this member's own view.
@@ -711,11 +718,20 @@ function FollowDriver({ engine }: { engine: Engine }) {
     const dt = lastT.current ? Math.min(1000, now - lastT.current) : 16;
     lastT.current = now;
     if (!p || id === null) return;
+    // The person moved the camera themselves since the last frame: they take it back, the follow lets go.
+    const here = { position: engine.cameraPose().position, orthoHeight: engine.camera.projection === 'orthographic' ? engine.camera.orthoHeight : 0 };
+    if (useSessionStore.getState().followSource !== 'peek' && brokeFree(placed.current, here, cameraInputAt(), now)) {
+      placed.current = null;
+      session.followMember(null);
+      useSessionStore.getState().patch({ notice: 'followFreed' });
+      return;
+    }
     // The replay follows a unit here (the leader's, by view sync, or this viewer's own pick): the camera is that
     // follow's, worked out here every frame from the unit and the playhead. Pulled towards the leader's camera as
     // well (ten frames a second, behind the unit), the two fought and the view shook.
     if (useReplayStore.getState().follow !== null && useStore.getState().mode === 'team') {
       lastSet.current = null;
+      placed.current = null;
       return;
     }
     // The camera turned since the last frame, and not by this: the viewer looks around.
@@ -735,6 +751,7 @@ function FollowDriver({ engine }: { engine: Engine }) {
       engine.setCameraPose({ x: c.x + (q.x - c.x) * k, y: c.y + (q.y - c.y) * k, z: c.z + (q.z - c.z) * k }, null);
     } else applyPose(engine, pose, k);
     lastSet.current = engine.cameraPose().forward;
+    placed.current = { position: engine.cameraPose().position, orthoHeight: engine.camera.projection === 'orthographic' ? engine.camera.orthoHeight : 0 };
     // Before the engine's frame: the frame, and everything drawn over it after, from where this put the camera.
   }, leader !== null, 'before');
   if (leader === null || peek !== null) return null;
@@ -768,12 +785,102 @@ function FollowDriver({ engine }: { engine: Engine }) {
 }
 
 
+/**
+ * The rulers the others hold up (`measureLive.ts`): each a line in its member's colour through its points, a dot at
+ * each, and its length (in this viewer's units) with whose it is at its end. Redrawn only when the camera or a ruler
+ * moved; nothing runs while nobody measures.
+ */
+function RulerOverlay({ engine }: { engine: Engine }) {
+  useLang();
+  const svg = useRef<SVGSVGElement>(null);
+  const count = useLiveRulers((s) => s.rulers.size);
+  const last = useRef<{ sig: number[] | null; n: number }>({ sig: null, n: -1 });
+  const els = useRef(new Map<number, { g: SVGGElement; path: SVGPathElement; text: SVGTextElement; dots: SVGPathElement }>());
+  useAnimationFrame(() => {
+    const root = svg.current;
+    if (!root) return;
+    const rulers = liveRulers();
+    const sig = cameraSig(engine);
+    const n = useLiveRulers.getState().n;
+    if (sameSig(last.current.sig, sig) && last.current.n === n) return;
+    last.current = { sig, n };
+    const pool = els.current;
+    const seen = new Set<number>();
+    for (const [from, r] of rulers) {
+      seen.add(from);
+      let e = pool.get(from);
+      if (!e || e.g.parentNode !== root) {
+        const g = document.createElementNS(SVG, 'g');
+        g.setAttribute('class', 'peer-ruler');
+        g.style.setProperty('--c', memberColor(from));
+        const path = document.createElementNS(SVG, 'path');
+        path.setAttribute('class', 'peer-ruler-line');
+        const dots = document.createElementNS(SVG, 'path');
+        dots.setAttribute('class', 'peer-ruler-dots');
+        const text = document.createElementNS(SVG, 'text');
+        text.setAttribute('class', 'peer-label');
+        g.append(path, dots, text);
+        root.appendChild(g);
+        e = { g, path, text, dots };
+        pool.set(from, e);
+      }
+      let d = '';
+      let dots = '';
+      let pen = false;
+      let end: { x: number; y: number } | null = null;
+      const world: number[] = [];
+      for (let i = 0; i < r.points.length; i++) {
+        const q = r.points[i];
+        const s = engine.project(q.x, q.y, q.z);
+        if (!s) {
+          pen = false;
+          continue;
+        }
+        d += `${pen ? 'L' : 'M'}${s.x.toFixed(1)} ${s.y.toFixed(1)}`;
+        dots += `M${(s.x - 3).toFixed(1)} ${s.y.toFixed(1)}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`;
+        if (i > 0) world.push(r.points[i - 1].x, r.points[i - 1].y, r.points[i - 1].z, q.x, q.y, q.z);
+        pen = true;
+        end = s;
+      }
+      e.path.setAttribute('d', d);
+      e.dots.setAttribute('d', dots);
+      nativeLabels.segments(e.path, world);
+      // As text, never markup: a member's name is someone else's words.
+      const label = `${nameOf(from)}: ${formatLength(rulerMetres(r))}`;
+      if (e.text.textContent !== label) e.text.textContent = label;
+      if (end) {
+        e.text.setAttribute('x', (end.x + 8).toFixed(1));
+        e.text.setAttribute('y', (end.y - 8).toFixed(1));
+        e.text.style.display = '';
+        const p = r.points[r.points.length - 1];
+        nativeLabels.anchor(e.text, p.x, p.y, p.z);
+      } else e.text.style.display = 'none';
+    }
+    for (const [id, e] of pool) {
+      if (!seen.has(id)) {
+        e.g.remove();
+        pool.delete(id);
+      }
+    }
+  }, count > 0);
+  useEffect(() => {
+    if (count > 0) return;
+    for (const e of els.current.values()) e.g.remove();
+    els.current.clear();
+    last.current = { sig: null, n: -1 };
+  }, [count]);
+  return count > 0 ? <svg ref={svg} className="session-marks session-rulers" aria-hidden="true" /> : null;
+}
+
+/** Notices that are news, not a refusal. */
+const INFO_NOTICES = new Set(['stateReplaced', 'youChanged', 'viewerOwn', 'followFreed']);
+
 /** Says what the session said: refusals, notices. */
 function Notices() {
   const notice = useSessionStore((s) => s.notice);
   useEffect(() => {
     if (!notice) return;
-    toast(t(`session.notice.${notice}`), notice === 'stateReplaced' || notice === 'youChanged' ? 'info' : 'bad', 3500);
+    toast(t(`session.notice.${notice}`), INFO_NOTICES.has(notice) ? 'info' : 'bad', 3500);
     useSessionStore.getState().patch({ notice: null });
   }, [notice]);
   return null;
@@ -879,6 +986,7 @@ export function SessionLayer() {
   return (
     <>
       <MarksOverlay engine={engine} />
+      <RulerOverlay engine={engine} />
       <PresenceOverlay engine={engine} />
       <FollowDriver engine={engine} />
       <PeekBar />
