@@ -201,11 +201,15 @@ function buildEmplacementAt(spec: EmplacementSpec): Template {
       tube(k.team, k.fr, [-0.6, 0, 0.85], [0.75, 0, 0.85], 0.12, 0.12, grey(0.82), 10);
       block(k.fixed, k.fr, [-0.1, 0.22, 0.85], 0.35, 0.2, 0.25, PAINT.dark);
       break;
-    case 'mortar':
-      block(k.fixed, k.fr, [-0.25, 0, 0.04], 0.5, 0.5, 0.08, PAINT.dark);
-      tube(k.team, k.fr, [-0.25, 0, 0.08], [0.25, 0, 0.95], 0.06, 0.055, grey(0.75), 8);
-      for (const s of [-0.25, 0.25]) tube(k.fixed, k.fr, [0.35, s, 0], [0.12, 0, 0.6], 0.02, 0.02, PAINT.dark, 4);
+    case 'mortar': {
+      // A light mortar's 1 m barrel; a heavier one at its own barrel length (`length`), the bore growing more slowly.
+      const m = spec.length ?? 1;
+      const r = Math.sqrt(m);
+      block(k.fixed, k.fr, [-0.25 * m, 0, 0.04 * m], 0.5 * m, 0.5 * m, 0.08 * m, PAINT.dark);
+      tube(k.team, k.fr, [-0.25 * m, 0, 0.08 * m], [0.25 * m, 0, 0.95 * m], 0.06 * r, 0.055 * r, grey(0.75), 8);
+      for (const s of [-0.25, 0.25]) tube(k.fixed, k.fr, [0.35 * m, s * m, 0], [0.12 * m, 0, 0.6 * m], 0.02 * r, 0.02 * r, PAINT.dark, 4);
       break;
+    }
     case 'searchlight':
       tube(k.fixed, k.fr, [0, 0, 0], [0, 0, 1.0], 0.12, 0.1, PAINT.dark, 6);
       tube(k.team, k.fr, [-0.4, 0, 1.4], [0.4, 0, 1.6], 0.75, 0.75, grey(0.8), 14);

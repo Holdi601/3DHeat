@@ -85,6 +85,9 @@ const bays = (n: number): Cue<Air> => ({ cue: n === 1 ? 'single-bay wings, one s
 const twoBlade: Cue<Air> = { cue: 'two-bladed propeller', check: blades(2) };
 const radial: Cue<Air> = { cue: 'radial engines', check: (s) => (s.cowls?.length ?? 0) > 0 };
 const twinProps: Cue<Air> = { cue: 'two engines with propellers on the wings', check: (s) => (s.props?.length ?? 0) === 2 && !!s.props?.every((p) => Math.abs(p.side) > s.bodyWidth / 2) };
+/** The tailplane on top of the fin, or low on the rear body (multi-engined figures say no T-tail kind of their own). */
+const highPlane: Cue<Air> = { cue: 'T-tail, the tailplane on top of the fin', check: (s) => s.tail.kind === 't' || (s.tail.planeUp ?? 0) >= s.tail.finHeight * 0.85 };
+const lowPlane: Cue<Air> = { cue: 'tailplane low on the rear body', check: (s) => s.tail.kind !== 't' && (s.tail.planeUp ?? 0) < s.tail.finHeight * 0.35 };
 const harrier: Cue<Air>[] = [highWing, anhedral, droopTail, sideIntakes];
 
 export const MORE_AIR_CUES: Record<string, CueEntry> = {
@@ -329,5 +332,22 @@ export const MORE_AIR_CUES: Record<string, CueEntry> = {
   'an-12': air('an-12', [highWing, { cue: 'four turboprops on the wing', check: (s) => props(s) === 4 }, glassNose, singleFin]),
   'b-2a': air('b-2a', [{ cue: 'flying wing, no tail at all', check: (s) => s.tail.kind === 'none' }, swept(30), { cue: 'very broad span for its length', check: (s) => s.span > s.length * 2 }]),
   'x-47b': air('x-47b', [{ cue: 'tailless, no fins', check: (s) => s.tail.kind === 'none' }, swept(30)]),
+  // Round two of the Tacview / Falcon BMS aircraft (2026-12).
+  'c-5m': air('c-5m', [highWing, anhedral, underPods(2, 'four engines in pods under the wings'), highPlane]),
+  'an-124': air('an-124', [highWing, anhedral, underPods(2, 'four engines in pods under the wings'), lowPlane]),
+  'y-20': air('y-20', [highWing, anhedral, underPods(2, 'four engines in pods under the wings'), highPlane]),
+  'a400m': air('a400m', [highWing, { cue: 'four turboprops on the wing', check: (s) => props(s) === 4 }, { cue: 'eight-bladed propellers', check: blades(8) }, highPlane]),
+  'c-160': air('c-160', [highWing, twinProps, { cue: 'four-bladed propellers', check: blades(4) }, lowPlane]),
+  'p-3c': air('p-3c', [lowWing, { cue: 'four turboprops on the wing', check: (s) => props(s) === 4 }, { cue: 'MAD sting reaching out behind the fin', check: (s) => !!s.fuselage && !!s.finPlan && back(s.fuselage) < Math.min(...s.finPlan.map((p) => p[0])) - 0.5 }]),
+  'ov-10a': air('ov-10a', [highWing, twinProps, { cue: 'twin booms to two fins joined by the tailplane', check: (s) => s.tail.kind === 'h' }, { cue: 'big glazed cockpit', check: (s) => (s.glass ?? []).some((g) => front(g) - back(g) >= 3) }]),
+  'kj-200': air('kj-200', [highWing, { cue: 'four turboprops on the wing', check: (s) => props(s) === 4 }, { cue: 'long beam radar on pylons over the body', check: (s) => bodiesOf(s).some((b) => !b.side && front(b) - back(b) >= 10 && Math.min(...b.bottom.map((p) => p[1])) > 2.5) }]),
+  'ea-6b': air('ea-6b', [E(2), midWing, { cue: 'four seats under two canopies in tandem', check: (s) => (s.glass?.length ?? 0) >= 2 }, { cue: 'receiver pod on top of the fin', check: (s) => bodiesOf(s).some((b) => !b.side && Math.min(...b.bottom.map((p) => p[1])) > 3) }]),
+  't-50-golden-eagle': air('t-50-golden-eagle', [E(1), sideIntakes, tandem, singleFin]),
+  'f-ck-1': air('f-ck-1', [E(2), sideIntakes, bubble, singleFin]),
+  'k-8': air('k-8', [E(1), lowWing, straight('almost straight tapered wing'), tandem]),
+  'u-2s': air('u-2s', [E(1), { cue: 'very long straight glider wing', check: (s) => s.span > s.length * 1.5 && sweepOf(s) < 20 }, { cue: 'pods half way out on the wings', check: (s) => pods(s) >= 1 }]),
+  'sr-71a': air('sr-71a', [tailless, twinFins, { cue: 'big engine nacelles half way out on the wing', check: (s) => pods(s, 8) >= 1 }, { cue: 'chines flaring from the nose into the wing', check: (s) => noseX(s) - rootLE(s)[0] < 6 }]),
+  'albatros-d2': air('albatros-d2', [biplane, bays(1), twoBlade, { cue: 'lower wing about as broad as the upper', check: (s) => { const u = upperWing(s); return !!u && s.wing.rootChord >= (front(u) - back(u)) * 0.8; } }]),
+  'nieuport-11': air('nieuport-11', [biplane, sesqui, bays(1), { cue: 'machine gun on the upper wing', check: (s) => { const u = upperWing(s); return !!u && bodiesOf(s).some((b) => b !== u && !b.side && Math.min(...b.bottom.map((p) => p[1])) >= Math.max(...u.top.map((p) => p[1])) - 0.05); } }]),
   'swing-wing-poses': air(['f-14a@spread', 'f-14a@swept', 'f-14b@spread', 'f-14b@swept', 'f-14d@spread', 'f-14d@swept', 'b-1b@spread', 'b-1b@swept', 'mig-23mf@spread', 'mig-23mf@swept', 'mig-23mld@spread', 'mig-23mld@swept', 'mig-27k@spread', 'mig-27k@swept', 'tornado-ids@spread', 'tornado-ids@swept', 'tornado-adv@spread', 'tornado-adv@swept', 'tu-160@spread', 'tu-160@swept', 'tu-22m3@spread', 'tu-22m3@swept', 'su-17m2@spread', 'su-17m2@swept', 'su-17m4@spread', 'su-17m4@swept', 'su-22um3k@spread', 'su-22um3k@swept', 'su-24m@spread', 'su-24m@swept', 'f-111a@spread', 'f-111a@swept', 'f-111f@spread', 'f-111f@swept', 'f-111c@spread', 'f-111c@swept'], [swing]),
 };

@@ -980,6 +980,102 @@ A['mq-9-reaper'] = make({
 A['wing-loong'] = make({ ...PREDATOR, length: 9.05, span: 14.0, height: 2.77, fin: [[-3.4, 0], [-4.4, 0], [-4.7, 1.5], [-4.1, 1.5]], bodies: [{ top: [[-3.8, -0.1], [-4.5, -0.1]], bottom: [[-3.8, -0.2], [-4.4, -0.9], [-4.6, -0.9]], plan: [[-3.8, 0.04], [-4.5, 0.04]], round: 6, stations: 6 }], top: PREDATOR.top.map(([x, v]) => [x * 1.1, v] as P2), bottom: PREDATOR.bottom.map(([x, v]) => [x * 1.1, v] as P2), plan: PREDATOR.plan.map(([x, v]) => [x * 1.1, v] as P2), wing: [[0.6, 0], [0.6, 0.4], [0.3, 7.0], [-0.2, 7.0], [-0.5, 0.4], [-0.5, 0]] });
 
 /** Names in data with no alias elsewhere (War Thunder ids from the public wiki's aviation tree, DCS and Battlefield names). */
+// ---------------------------------------------------------------- Tacview / Falcon BMS jets without a figure (2026-12)
+// Published length, span and height; outlines estimated from public photographs and three-views (none traced).
+
+// EA-6B Prowler: the A-6's airframe with the nose stretched 1.37 m for a second cockpit - four seats under two
+// side-by-side canopies one behind the other - the receiver pod on top of the fin, no TRAM turret (18.24 x 16.15 x
+// 4.95 m).
+A['ea-6b'] = make({
+  cls: 'ew', length: 18.24, span: 16.15, height: 4.95,
+  top: [[9.715, -0.1], [9.17, 0.4], [8.37, 0.75], [7.57, 0.9], [5.37, 1.0], [2.0, 0.85], [1.0, 0.8], [-3, 0.45], [-8.2, 0.25]],
+  bottom: [[9.715, -0.3], [8.97, -0.75], [7.77, -0.95], [5.37, -1.0], [0, -1.0], [-3, -0.62], [-8.2, -0.35]],
+  plan: [[9.715, 0.2], [8.97, 0.75], [7.77, 1.0], [5.37, 1.1], [1.0, 1.1], [-3, 0.8], [-8.2, 0.4]],
+  wing: [[1.6, 0], [1.6, 1.1], [-1.75, 8.07], [-3.15, 8.07], [-3.0, 1.1], [-3.0, 0]], wingUp: 0.1,
+  fin: [[-4.2, 0], [-7.6, 0], [-8.6, 2.9], [-7.2, 2.95]], finBase: 0.55,
+  tail: [[-5.8, 0.3], [-6.6, 3.1], [-7.7, 3.1], [-8.0, 0.3]], planeUp: 0.1,
+  // The A-6's nozzles beside the body under the wing's trailing edge, where the stretch left them.
+  engines: 2, nozzle: 0.75, nozzleUp: 0, nozzleX: -8.05,
+  glass: [sideBySide(7.67, 5.45, 1.55, 0.92, 0.97, 0.75), sideBySide(5.4, 3.2, 1.6, 0.97, 0.95, 0.75)],
+  bodies: [pod(4.6, -2.4, 0.45, 1.05, -0.45, 0.15), pod(9.97, 7.77, 0.06, 0, 1.0, 0.1), pod(-6.6, -8.7, 0.3, 0, 3.45, 0.3)],
+});
+
+// T-50 Golden Eagle (and the TA-50 / FA-50): the F-16's layout shrunk to a trainer - a pointed nose, two seats under
+// one long bubble, two intakes under the strakes beside the belly, one engine, a trapezoid wing with tip rails, a
+// single swept fin (13.14 x 9.45 x 4.94 m).
+A['t-50-golden-eagle'] = make({
+  cls: 'trainer', length: 13.14, span: 9.45, height: 4.94,
+  top: [[6.57, -0.12], [5.9, 0.1], [4.8, 0.35], [4.2, 0.5], [1.0, 0.82], [-1.5, 0.78], [-4.0, 0.7], [-6.4, 0.55]],
+  bottom: [[6.57, -0.22], [5.8, -0.38], [4.5, -0.45], [2.6, -0.5], [1.6, -0.75], [-1.5, -0.78], [-4.5, -0.6], [-6.4, -0.45]],
+  plan: [[6.57, 0.03], [5.8, 0.32], [4.5, 0.5], [3.2, 0.55], [2.4, 0.95], [-1.5, 0.95], [-4.5, 0.75], [-6.4, 0.5]],
+  wing: [[3.6, 0], [3.0, 0.6], [1.6, 1.0], [0.6, 1.1], [-1.7, 4.6], [-2.4, 4.6], [-2.9, 1.1], [-3.0, 0]], wingUp: 0,
+  fin: [[-1.8, 0], [-5.9, 0], [-6.6, 2.5], [-5.6, 2.5], [-3.6, 0.35]], finBase: 0.7,
+  tail: [[-4.6, 0.6], [-5.0, 0.9], [-5.9, 2.5], [-6.6, 2.5], [-6.6, 0.6]], planeUp: -0.1,
+  nozzle: 0.8,
+  glass: [tandem(4.4, 0.6, 1.12, 1.2, 0.45, 0.8, 0.4)],
+  bodies: [trunk(2.4, -1.6, -0.25, -0.85, 0.3, 0.75, 0, 2.4), pod(-0.5, -3.0, 0.08, 4.7, 0, 0.1)],
+});
+
+// F-CK-1 Ching-kuo: a twin-engined light fighter - the strakes running forward over two kidney intakes beside the
+// belly, a bubble canopy, a cropped delta-like wing with tip rails, one fin and two nozzles (14.21 x 9.46 x 4.42 m,
+// the span over the tip missiles).
+A['f-ck-1'] = make({
+  cls: 'multirole', length: 14.21, span: 9.46, height: 4.42,
+  top: [[7.105, -0.15], [6.3, 0.1], [5.2, 0.38], [4.5, 0.55], [2.0, 0.85], [-1.5, 0.82], [-4.5, 0.75], [-6.9, 0.6]],
+  bottom: [[7.105, -0.25], [6.2, -0.4], [4.8, -0.48], [3.0, -0.5], [2.0, -0.8], [-2.0, -0.82], [-5.0, -0.65], [-6.9, -0.45]],
+  plan: [[7.105, 0.03], [6.2, 0.32], [4.8, 0.52], [3.4, 0.58], [2.6, 1.05], [-2.0, 1.05], [-5.0, 0.95], [-6.9, 0.9]],
+  wing: [[4.2, 0], [3.4, 0.6], [1.8, 1.05], [0.8, 1.15], [-1.9, 4.6], [-2.6, 4.6], [-3.2, 1.15], [-3.4, 0]], wingUp: 0,
+  fin: [[-2.0, 0], [-6.2, 0], [-6.9, 2.4], [-5.9, 2.45], [-3.8, 0.35]], finBase: 0.75,
+  tail: [[-4.8, 0.8], [-5.2, 1.1], [-6.2, 2.7], [-7.0, 2.7], [-7.0, 0.8]], planeUp: -0.1,
+  engines: 2, nozzle: 0.7, nozzleUp: 0.0,
+  glass: [bubble(4.8, 1.6, 1.22, 0.5, 0.85, 0.42)],
+  bodies: [trunk(2.8, -1.8, -0.25, -0.85, 0.32, 0.85, 0, 2.4), pod(-0.6, -3.4, 0.08, 4.73, 0, 0.1)],
+});
+
+// K-8 Karakorum (JL-8): a low, almost straight tapered wing, half-round intakes beside the stepped tandem canopy, one
+// engine, a swept fin over a low tailplane (11.6 x 9.63 x 4.21 m).
+A['k-8'] = make({
+  cls: 'trainer', length: 11.6, span: 9.63, height: 4.21,
+  top: [[5.8, -0.15], [5.2, 0.2], [4.2, 0.48], [3.6, 0.6], [0.8, 0.72], [-2.0, 0.6], [-5.7, 0.35]],
+  bottom: [[5.8, -0.25], [5.0, -0.55], [3.4, -0.7], [0, -0.78], [-3.0, -0.55], [-5.7, -0.28]],
+  plan: [[5.8, 0.05], [5.0, 0.38], [3.4, 0.5], [1.8, 0.55], [1.2, 0.85], [-1.2, 0.85], [-3.6, 0.55], [-5.7, 0.3]],
+  wing: [[1.3, 0], [1.3, 0.7], [0.4, 4.815], [-0.8, 4.815], [-1.5, 0.7], [-1.5, 0]], wingUp: -0.5, dihedral: 3,
+  fin: [[-2.6, 0], [-5.3, 0], [-5.95, 1.95], [-5.0, 1.95]], finBase: 0.5,
+  tail: [[-4.4, 0.3], [-4.9, 2.0], [-5.6, 2.0], [-5.8, 0.3]], planeUp: 0.15,
+  nozzle: 0.55,
+  glass: [tandem(4.2, 1.0, 1.22, 1.45, 0.55, 0.7, 0.4)],
+  bodies: [trunk(1.6, -1.6, 0.55, -0.35, 0.28, 0.6, 0, 2.2)],
+});
+
+// U-2S Dragon Lady: a slim body under a very long, straight glider wing, half-round intakes behind the cockpit's
+// bubble, the "super pods" half way out on each wing, a tall fin over a low tailplane (19.13 x 31.39 x 4.88 m).
+A['u-2s'] = make({
+  cls: 'recon', length: 19.13, span: 31.39, height: 4.88,
+  top: [[9.565, -0.15], [8.8, 0.3], [7.5, 0.6], [5.8, 0.75], [3.0, 0.8], [-2.0, 0.75], [-6.0, 0.55], [-9.4, 0.35]],
+  bottom: [[9.565, -0.3], [8.5, -0.65], [6.0, -0.8], [0, -0.85], [-4.0, -0.65], [-9.4, -0.3]],
+  plan: [[9.565, 0.05], [8.5, 0.45], [6.5, 0.7], [4.5, 0.75], [3.6, 1.05], [0, 1.05], [-3.0, 0.8], [-9.4, 0.35]],
+  wing: [[2.0, 0], [2.0, 1.0], [-0.2, 15.695], [-1.5, 15.695], [-2.3, 1.0], [-2.3, 0]], wingUp: -0.1,
+  fin: [[-4.8, 0], [-8.6, 0], [-9.4, 2.9], [-8.0, 2.95]], finBase: 0.6,
+  tail: [[-6.6, 0.4], [-7.6, 3.5], [-8.8, 3.5], [-9.0, 0.4]], planeUp: 0.1,
+  nozzle: 0.6,
+  glass: [bubble(6.6, 4.6, 1.25, 0.6, 0.78, 0.4)],
+  bodies: [trunk(4.0, 1.0, 0.45, -0.35, 0.3, 0.85, 0, 2.2), pod(3.4, -3.2, 0.42, 7.2, -0.25)],
+});
+
+// SR-71A Blackbird: a long body with chines flaring from the nose into a delta wing, the two huge J58 nacelles half way
+// out with their spiked inlets and the two fins standing on them, no tailplane (32.74 x 16.94 x 5.64 m).
+A['sr-71a'] = make({
+  cls: 'recon', length: 32.74, span: 16.94, height: 5.64,
+  top: [[16.37, -0.05], [13.5, 0.35], [10.5, 0.62], [8.5, 0.82], [7.0, 0.85], [3.0, 0.8], [-4.0, 0.7], [-11.0, 0.5], [-16.0, 0.3]],
+  bottom: [[16.37, -0.08], [13.0, -0.35], [9.0, -0.65], [2.0, -0.7], [-8.0, -0.6], [-16.0, -0.3]],
+  plan: [[16.37, 0.03], [13.0, 0.75], [10.0, 1.1], [6.0, 1.3], [0, 1.3], [-8.0, 1.0], [-16.0, 0.4]],
+  wing: [[11.0, 0], [11.0, 1.1], [6.0, 1.7], [2.0, 3.0], [-0.5, 4.4], [-5.5, 8.47], [-7.1, 8.47], [-8.2, 4.4], [-9.0, 1.3], [-9.0, 0]], wingUp: 0, thick: 0.05,
+  fin: [[-9.5, 0], [-13.8, 0], [-14.6, 2.4], [-12.6, 2.45]], finBase: 0.75, twin: 8.8,
+  engines: 0,
+  glass: [tandem(9.4, 6.0, 1.12, 1.08, 0.6, 0.8, 0.42)],
+  bodies: [pod(5.0, -14.5, 0.82, 4.4, -0.05, 0.25), pod(6.8, 4.6, 0.35, 4.4, -0.05, 0.6)],
+});
+
 const ALIASES: Record<string, string> = {
   a_4b: 'a-4b',
   a_4e_early: 'a-4e',
@@ -1028,6 +1124,13 @@ const ALIASES: Record<string, string> = {
   'yak-130 mitten': 'yak-130',
   'su-15 flagon': 'su-15tm',
   'su-15tm flagon-f': 'su-15tm',
+  // Tacview / Falcon BMS names of the 2026-12 jets. A bare "U-2" stays unmatched: it is also Polikarpov's biplane.
+  'ea-6b': 'ea-6b', 'ea-6b prowler': 'ea-6b',
+  't-50 golden eagle': 't-50-golden-eagle', 'kai t-50': 't-50-golden-eagle', 't-50a': 't-50-golden-eagle', 't-50b': 't-50-golden-eagle', 'ta-50': 't-50-golden-eagle', 'fa-50': 't-50-golden-eagle', 'air:t-50': 't-50-golden-eagle',
+  'f-ck-1': 'f-ck-1', 'f-ck-1a': 'f-ck-1', 'f-ck-1c': 'f-ck-1', 'f-ck-1 ching-kuo': 'f-ck-1', 'ching-kuo': 'f-ck-1',
+  'k-8': 'k-8', 'k-8e': 'k-8', 'k-8p': 'k-8', 'k-8w': 'k-8', 'jl-8': 'k-8', 'k-8 karakorum': 'k-8',
+  'u-2s': 'u-2s', 'u-2r': 'u-2s', 'tr-1': 'u-2s', 'tr-1a': 'u-2s', 'u-2s dragon lady': 'u-2s', 'u-2 dragon lady': 'u-2s',
+  'sr-71': 'sr-71a', 'sr-71a': 'sr-71a', 'sr-71 blackbird': 'sr-71a', 'sr-71a blackbird': 'sr-71a',
 };
 
 export const JET_ATTACK: SpecSet = { air: A, aliases: ALIASES };

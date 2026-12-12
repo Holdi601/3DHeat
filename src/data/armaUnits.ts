@@ -50,6 +50,10 @@ const ARMA3_REAL: [RegExp, string, RegExp?][] = [
   [/\bgryphon\b/i, 'JAS 39 Gripen'],
   [/\bgreyhawk\b/i, 'MQ-1 Predator'],
   [/\bsentinel\b/i, 'X-47B'],
+  [/\bstomper\b/i, 'Crusher UGV'],
+  // Bare class words the vehicle is listed by: the civilian cab-over truck, the special-forces RHIB.
+  [/^truck$/i, 'Cab-over light truck', /^(car|truck)$/],
+  [/^rhib$/i, 'NSW RIB', /^(sea|boat|ship)$/],
 ];
 
 /** The real vehicle an Arma 3 vehicle name stands for, or ''. `cls` is OCAP's class (car, tank, heli...). */

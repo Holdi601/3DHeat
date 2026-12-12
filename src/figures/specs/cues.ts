@@ -2563,6 +2563,15 @@ export const CUES: Record<string, CueEntry> = {
     { cue: 'cargo bed with a tilt', check: adds('body', 1, 'hull') },
   ]),
   'iveco-daily': ground('iveco-daily', [{ cue: 'tall one-box van behind a short sloping nose', check: (s) => s.axles === 2 && s.hullHeight > 2.4 && s.length > 5.5 }]),
+  'light-cabover-truck': ground('light-cabover-truck', [
+    { cue: 'small flat-fronted cab over the front axle', check: (s) => lorry(2)(s) && !s.cab?.bonnet && (s.cab?.height ?? 0) < 2.5 },
+    { cue: 'low drop-side flatbed, no tilt', check: (s) => adds('box', 3, 'hull')(s) && !adds('body', 1, 'hull')(s) },
+  ]),
+  'crusher-ugv': ground('crusher-ugv', [
+    { cue: 'six huge tyres, no cab or crew hatches', check: (s) => lorry(3)(s) && (s.wheelRadius ?? 0) > 0.6 && !s.cab && !s.turret },
+    { cue: 'flat body slung low between the wheels', check: (s) => s.hullHeight < 1.6 },
+    { cue: 'sensor mast at the front', check: adds('tube', 1, 'hull') },
+  ]),
   mtvr: ground('mtvr', [{ cue: 'bonneted 6x6 on big single tyres, front axle far forward', check: (s) => s.axles === 3 && (s.wheelRadius ?? 0) > 0.6 }]),
   'lav-iii': ground('lav-iii', [
     { cue: 'eight wheels under a long faceted hull', check: (s) => s.axles === 4 && s.length > 6.8 },

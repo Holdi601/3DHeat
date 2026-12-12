@@ -71,7 +71,7 @@ CLASS = {
     'montana': 'montana', 'louisiana': 'iowa', 'new jersey': 'iowa', 'ohio': 'iowa', 'oregon': 'iowa',
     'rhode island': 'iowa', 'utah': 'iowa', 'vermont': 'montana', 'wisconsin': 'iowa', 'maine': 'iowa',
     'langley': 'langley', 'bogue': 'bogue', 'independence': 'independence-cvl', 'ranger': 'ranger-cv4',
-    'saipan': 'colossus', 'enterprise': 'yorktown', 'hornet': 'yorktown', 'midway': 'midway',
+    'saipan': 'saipan', 'enterprise': 'yorktown', 'hornet': 'yorktown', 'midway': 'midway',
     'franklin d. roosevelt': 'midway', 'pinatapolis': 'essex', 'united states': 'forrestal',
     'lexington': 'lexington-cv2', 'cachalot': 'gato', 'salmon': 'gato', 'archerfish': 'balao',
     # Japan
@@ -118,7 +118,7 @@ CLASS = {
     'prinz rupprecht': 'bismarck-battleship', 'prinz sigismund': 'bismarck-battleship', 'grosser kurfurst': 'bismarck-battleship',
     'mecklenburg': 'bismarck-battleship', 'preussen': 'bismarck-battleship', 'schlieffen': 'bismarck-battleship',
     'von zuckerhoff': 'bismarck-battleship', 'hannover': 'bismarck-battleship',
-    'rhein': 'colossus', 'weser': 'colossus', 'erich loewenhardt': 'colossus', 'graf zeppelin': 'graf-zeppelin',
+    'rhein': 'rhein', 'weser': 'weser', 'erich loewenhardt': 'colossus', 'graf zeppelin': 'graf-zeppelin',
     'august von parseval': 'graf-zeppelin', 'manfred von richthofen': 'essex', 'max immelmann': 'essex',
     'otto lilienthal': 'essex', 'susshofen': 'essex', 'werner voss': 'essex', 'oswald boelcke': 'essex',
     'u-69': 'type-viic', 'u-190': 'type-viic', 'u-2501': 'balao', 'u-4501': 'balao',
@@ -219,7 +219,7 @@ CLASS = {
     'mengchong': 'cleveland', 'sejong': 'baltimore', 'tianjin': 'baltimore', 'incheon': 'des-moines',
     'jinan': 'des-moines', 'taejong': 'des-moines', 'zhuge liang': 'des-moines',
     'teng she': 'kongo', 'bajie': 'yamato', 'wujing': 'richelieu', 'sun yat-sen': 'iowa', 'louchuan': 'iowa',
-    'xuan wu': 'iowa', 'taihang': 'iowa', 'jiuhua': 'iowa', 'yimeng': 'iowa', 'xuan ming': 'iowa','sanzang': 'essex', 'xin zhong guo 14': 'gato',
+    'xuan wu': 'iowa', 'taihang': 'iowa', 'jiuhua': 'iowa', 'yimeng': 'iowa', 'xuan ming': 'iowa','sanzang': 'saipan', 'xin zhong guo 14': 'gato',
     # Europe
     'tatra': 'momi', 'romulus': 'turbine', 'klas horn': 'v-class', 'kalmar': 'g-class', 'muavenet': 'g-class',
     'visby': 'g-class', 'stord': 's-class', 'vasteras': 'g-class', 'blyskawica': 'tribal', 'grom': 'tribal',

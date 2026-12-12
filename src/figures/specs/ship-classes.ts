@@ -1928,6 +1928,43 @@ const W: Record<string, ShipO> = {
       blockOf(-3.3, -3.6, 0.9, 2.9, 0.08, 0, 0, 1.05), blockOf(-3.3, -3.6, 2.7, 2.9, 1.15), blockOf(-5.3, -5.9, 0.4, 1.6, 0.3, 0, 0, 0.5),
     ],
   },
+  // A 7 m military RHIB (Squad's RHIB; the Zodiac Hurricane 733's published 7.21 x 2.74 m): the tubes round a short
+  // deep-vee hull, the centre console, a row of jockey seats behind it, twin outboards on the transom.
+  'rhib-7m': {
+    cls: 'rhib', L: 6.9, B: 2.74, fb: 0.75,
+    hull: [[3.45, 0.8, 0.2], [2.85, 0.78, 0.68], [1.2, 0.74, 0.92], [-3.45, 0.66, 0.9]],
+    blocks: [[0.5, -0.1, 1.65, 0.38]],
+    extra: [
+      { top: [[2.0, 0.98], [-3.55, 0.92]], bottom: [[2.0, 0.45], [-3.55, 0.48]], plan: [[2.0, 0.27], [-3.55, 0.25]], side: 1.1, round: 2, stations: 4 },
+      { top: [[3.62, 1.12], [2.0, 0.98]], bottom: [[3.62, 0.68], [2.0, 0.45]], plan: [[3.62, 0.15], [3.05, 0.75], [2.0, 1.37]], round: 2.5, stations: 6 },
+      blockOf(-0.25, -1.5, 0.74, 1.3, 0.22), blockOf(-3.3, -3.62, 0.25, 1.3, 0.18, 0, 0, 0.42),
+    ],
+  },
+  // The 11 m Naval Special Warfare RIB (Arma 3's RHIB, the nearest real class: published 11.0 x 3.2 m, twin diesels on
+  // waterjets): the long tubes, the console under its arch, rows of shock seats for the eight passengers, the flat
+  // transom with the jets.
+  'nsw-rib': {
+    cls: 'rhib', L: 10.6, B: 3.2, fb: 0.95,
+    hull: [[5.3, 1.05, 0.3], [4.3, 1.0, 0.95], [2, 0.95, 1.22], [-5.3, 0.85, 1.2]],
+    blocks: [[1.4, -0.4, 2.1, 0.6]],
+    extra: [
+      { top: [[3, 1.2], [-5.4, 1.15]], bottom: [[3, 0.55], [-5.4, 0.6]], plan: [[3, 0.3], [-5.4, 0.28]], side: 1.3, round: 2, stations: 4 },
+      { top: [[5.5, 1.4], [3, 1.2]], bottom: [[5.5, 0.8], [3, 0.55]], plan: [[5.5, 0.2], [4.7, 0.95], [3, 1.6]], round: 2.5, stations: 6 },
+      blockOf(-0.3, -0.5, 0.95, 3.0, 0.08, 0, 0, 1.0), blockOf(-0.3, -0.6, 2.85, 3.0, 1.1),
+      blockOf(-0.8, -3.6, 0.95, 1.6, 0.4), blockOf(-5.3, -5.5, 0.35, 0.8, 0.25, 0, 0, 0.6),
+    ],
+  },
+  // Zodiac F470 combat rubber raiding craft (Arma 3's Assault Boat and Rescue Boat): an all-inflatable boat - the fat
+  // tubes round a low floor, the tubes running past the transom, one outboard (published 4.70 x 1.90 m).
+  'zodiac-f470': {
+    cls: 'rhib', L: 4.2, B: 1.9, fb: 0.45,
+    hull: [[2.1, 0.42, 0.25], [1.5, 0.4, 0.5], [-2.1, 0.38, 0.5]],
+    extra: [
+      { top: [[1.4, 0.64], [-2.38, 0.62]], bottom: [[1.4, 0.16], [-2.38, 0.16]], plan: [[1.4, 0.24], [-2.2, 0.24], [-2.38, 0.18]], side: 0.71, round: 2, stations: 4 },
+      { top: [[2.36, 0.78], [1.4, 0.64]], bottom: [[2.36, 0.45], [1.4, 0.16]], plan: [[2.36, 0.12], [2.0, 0.55], [1.4, 0.95]], round: 2.5, stations: 6 },
+      blockOf(-2.1, -2.42, 0.05, 1.05, 0.16),
+    ],
+  },
   // A generic patrol boat with a cabin, mast and a cannon forward (estimate, 25 x 5.5 m).
   'patrol-boat': {
     cls: 'patrol-boat', L: 25, B: 5.5, fb: 2.2, sheer: 0.8, transom: 0.85,
@@ -2039,6 +2076,26 @@ const W: Record<string, ShipO> = {
 for (const [name, o] of Object.entries(W)) N[name] = ship(withAft(name, o));
 // Project 1124 with the BM-13 rocket launcher in place of the aft turret (as above).
 N['gunboat-1124-mrls'] = ship({ ...W['gunboat-1124'], guns: '6.5:1/76^0.4', launchers: [{ x: -6.5, length: 5, width: 2.2, kind: 'tubes', count: 2, elevation: 0.3, up: 0 }] });
+// The 7 m RHIB with a DShK heavy machine gun on a post on the foredeck (Squad's insurgent RHIB DShK).
+N['rhib-7m-dshk'] = ship({ ...W['rhib-7m'], guns: '2.2:1/13s^0.3' });
+// Mk 8 SEAL Delivery Vehicle (Arma 3's SDV, a free-flooding swimmer delivery vehicle; published 6.7 m long, 1.8 m beam,
+// the height an estimate): the blunt, flat-sided hull, the raised cockpit with its hatches forward of the middle, the
+// cross of stern fins and the shrouded propeller.
+N['sdv-mk8'] = {
+  cls: 'submarine', length: 6.7, beam: 1.8, freeboard: 0, hull: 'submarine',
+  hullOutline: {
+    top: [[3.2, -0.2], [2.95, 0.25], [2.4, 0.5], [-1.8, 0.55], [-2.9, 0.3], [-3.2, 0.05]],
+    bottom: [[3.2, -0.45], [2.9, -0.75], [2.2, -0.85], [-2.0, -0.85], [-2.9, -0.55], [-3.2, -0.3]],
+    plan: [[3.2, 0.2], [2.9, 0.6], [2.2, 0.9], [-2.0, 0.9], [-2.9, 0.55], [-3.2, 0.25]],
+    round: 3.5, stations: 16,
+  },
+  bodies: [
+    { top: [[1.8, 0.55], [1.5, 0.8], [0.4, 0.82], [0.1, 0.55]], bottom: [[1.8, 0.45], [0.1, 0.45]], plan: [[1.8, 0.3], [1.5, 0.5], [0.4, 0.5], [0.1, 0.3]], round: 3, stations: 6 },
+    { top: [[-2.3, -0.1], [-3.0, -0.1]], bottom: [[-2.3, -0.2], [-3.0, -0.2]], plan: [[-2.3, 0.6], [-2.75, 1.05], [-3.0, 1.05]], round: 6, stations: 4 },
+    { top: [[-2.3, 0.4], [-2.75, 0.85], [-3.0, 0.85]], bottom: [[-2.3, -0.7], [-2.75, -1.15], [-3.0, -1.15]], plan: [[-2.3, 0.06], [-3.0, 0.06]], round: 6, stations: 4 },
+    { top: [[-3.15, 0.05], [-3.5, 0.05]], bottom: [[-3.15, -0.45], [-3.5, -0.45]], plan: [[-3.15, 0.25], [-3.5, 0.25]], round: 2.2, stations: 4 },
+  ],
+};
 
 // LCAC: the skirt round the buoyancy box, the open cargo deck between the two side structures with the control cabin
 // forward to starboard, the two ducted propellers aft (26.4 x 14.3 m; 150 t full).
@@ -2807,11 +2864,12 @@ N['mikasa'] = ship({
 
 // Moskva (Project 66, the 220 mm "medium cruiser" designed 1951-53 and never laid down): three triple 220 mm turrets, two
 // forward (B superfiring) and one aft, four twin 130 mm mounts two a side amidships, two funnels, the tower bridge and
-// the aft superstructure. Armament as published; the project's size (about 252.5 x 30.4 m) from secondary sources,
-// the layout after the Stalingrad and Sverdlov classes of the same office (estimates).
+// the aft superstructure. Armament and size (252.5 x 25.7 m, draught 8.35 m, 30,750 t full load) after the design
+// tables in Vasiliev and Morin, "Srednij krejser admirala N.G. Kuznetsova. Proekt 66" (Gangut, 2013) as the Russian
+// encyclopedia quotes them; the layout after the Stalingrad and Sverdlov classes of the same office (estimates).
 N['project-66'] = ship({
-  cls: 'heavy-cruiser', L: 252.5, B: 30.4, fb: 9, sheer: 5,
-  guns: '80:3/220 65:3/220^3 -74:3/220b 24,11:2/130^4 -24,11:2/130^4b',
+  cls: 'heavy-cruiser', L: 252.5, B: 25.7, fb: 9, sheer: 5,
+  guns: '80:3/220 65:3/220^3 -74:3/220b 24,10.2:2/130^4 -24,10.2:2/130^4b',
   funnels: [[8, 13, 7], [-10, 13, 7]],
   blocks: [[50, 20, 28, 7, 2], [44, 26, 36, 3], [-20, -52, 17, 6]],
   masts: [[22, 30, 't'], [-34, 22]],
@@ -2878,6 +2936,57 @@ N['zuiho'] = carrier({
   more: { bodies: [blockOf(61, 51, 8.5, 10, 2.0, 0, 0, 11), blockOf(-45, -55, 8.5, 10, 2.0, 0, 0, 11)] },
 });
 N['zuiho'].oneSide!.push(blockOf(4, -3, 4.5, 9.5, 2.2, 0, 0, 10.4), blockOf(3, -2, 4.5, 6.2, 1.8, 0, 0, 12.6));
+
+// World of Warships carriers that drew Colossus (2026-12, third round): sizes and armament published (named at each);
+// deck outline, island, mast and gun places measured on the local game models for proportions only (never shipped).
+
+// Saipan (CVL-48, as built 1946): the light carrier on the Baltimore cruiser's hull - the flight deck ending well short
+// of the bow, a compact island forward of amidships on the starboard edge with its tall pole mast (no funnels out over
+// the side as on the Independence class), five quadruple and eleven twin 40 mm in galleries along both deck edges and
+// at bow and stern (208.3 m overall, 202 m on the waterline, 23.4 m beam, 35 m over the deck; flight deck 180 m usable).
+N['saipan'] = carrier({
+  cls: 'carrier', L: 202, B: 23.4, deck: 14, shift: -1,
+  plan: [[87, -8], [87, 8], [78, 15], [-98, 16], [-104.5, 14.6], [-104.5, -14.6], [-98, -16], [78, -15]],
+  island: [[34, 15, 19.5, 13, 3.5, 1], [29, 22, 25.5, 13, 1.9, 1], [30.5, 20, 33.5, 13, 2.4, 1]],
+  masts: [[25.5, 28, 13]],
+  turrets: [
+    ...level('93:4/40s -105:4/40bs', 9.5, 13),
+    ...level('63,-16.5:4/40so -36,-16.5:4/40bso -78,16:4/40bso', 11.5, 13),
+    ...level('72,-16:2/40so 51,-16.5:2/40so 9,-16.5:2/40so -18,-16.5:2/40bso -48,-16.3:2/40bso -81,-16.5:2/40bso', 11.5, 13),
+    ...level('2,16.5:2/40so -18,16.5:2/40bso -39,16.5:2/40bso -66,16:2/40bso -93,15.8:2/40bso', 11.5, 13),
+  ],
+});
+
+// Weser (1942-43): the heavy cruiser Seydlitz (Admiral Hipper class) cut down for conversion - a 200 x 30 m flight deck
+// over the whole hull, the long island on the starboard side carrying the cruiser's big funnel and the tall tubular mast
+// at its fore end, five twin 10.5 cm mounts on sponsons below the deck edge (a pair aft, three to port opposite the
+// island), twin 3.7 cm beside them (210 m overall, 21.8 m beam over the hull; English Wikipedia, German cruiser Seydlitz).
+N['weser'] = carrier({
+  cls: 'carrier', L: 200, B: 21.8, deck: 13.5, shift: -2.6,
+  plan: [[87, -8], [87, 8], [78, 12.5], [50, 15], [-60, 15.5], [-90, 13], [-112, 11.2], [-114.5, 8], [-114.5, -8], [-112, -11.2], [-90, -13], [-60, -15.5], [50, -15], [78, -12.5]],
+  island: [[40, -7, 28, 12.5, 4.2, 1], [36, 1, 35, 11.8, 2.8, 1], [33, 15, 44, 12, 3.4, 2]],
+  masts: [[29.7, 46, 11]],
+  turrets: [
+    ...level('-65,15:2/105 -12,-15.8:2/105o 30,-15.6:2/105o 52,-15:2/105o', 9.5, 12.5),
+    ...level('-75,14.6:2/37s -51,15.2:2/37s', 10, 12.5),
+  ],
+});
+
+// Rhein (1942 design): the small fleet carrier Germany meant to build in series - a diesel hull with no funnel, a flush
+// flight deck tapering to both ends over the whole length (the 170 m minimum the design asked for and more), a long
+// low island on the starboard side with a pole mast at each end, two twin 10.5 cm on sponsons either side aft and four
+// twin 3.7 cm (armament as World of Warships lists it; 180 m overall, about 23 m beam, measured on the game's model -
+// the design's own figures are not published).
+N['rhein'] = carrier({
+  cls: 'carrier', L: 172, B: 23, deck: 11,
+  plan: [[90.5, -4], [90.5, 4], [72, 7.6], [48, 10.1], [30, 12], [-50, 12.5], [-66, 11.2], [-84, 8.8], [-89.6, 5], [-89.6, -5], [-84, -8.8], [-66, -11.2], [-50, -12.5], [30, -12], [48, -10.1], [72, -7.6]],
+  island: [[19, -22, 18.5, 10, 3.9, 1], [15, -19, 22.5, 9.8, 3, 1]],
+  masts: [[14.8, 18, 9.6], [-15.5, 18, 9.6]],
+  turrets: [
+    ...level('-39,15:2/105', 9.4, 10),
+    ...level('6,-14.2:2/37so -15,-14.2:2/37so 15,-13:2/37so 3,14.6:2/37so', 9.5, 10),
+  ],
+});
 
 // Every surface ship's raised guns stand on barbettes from the deck (the classes above and the hand-built ones alike).
 for (const spec of Object.values(N)) {

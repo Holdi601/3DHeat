@@ -1407,9 +1407,24 @@ A['se-5a'] = ww1({ length: 6.38, span: 8.11, height: 2.89, chord: 1.52, gap: 1.6
 A['spad-7'] = ww1({ length: 6.08, span: 7.82, height: 2.2, chord: 1.4, gap: 1.35, stagger: 0.35, engine: 'radiator', rudder: 'spad', bays: 2, depth: 1.0 });
 A['spad-13'] = ww1({ length: 6.25, span: 8.25, height: 2.6, chord: 1.5, gap: 1.4, stagger: 0.35, engine: 'radiator', rudder: 'spad', bays: 2, depth: 1.05, half: 0.45 });
 A['nieuport-17'] = ww1({ length: 5.8, span: 8.16, height: 2.4, lower: 7.8, lowerChord: 0.75, chord: 1.2, gap: 1.3, stagger: 0.5, engine: 'rotary', rudder: 'comma' });
+// Nieuport 11 "Bebe": the smaller forerunner of the 17 (7.55 x 5.8 x 2.4 m, 13 m2) - shorter wings of narrower chord and
+// the Lewis gun on the upper wing firing over the propeller (the lower wing's size estimated from photographs).
+A['nieuport-11'] = (() => {
+  const s = ww1({ length: 5.8, span: 7.55, height: 2.4, lower: 7.2, lowerChord: 0.7, chord: 1.1, gap: 1.25, stagger: 0.5, engine: 'rotary', rudder: 'comma' });
+  // The gun on its mount over the upper wing's middle.
+  const top = Math.max(...s.bodies!.filter((b) => !b.side).flatMap((b) => b.top.map((p) => p[1])));
+  const le = Math.max(...s.bodies!.filter((b) => !b.side && Math.max(...b.plan.map((p) => p[1])) > 3).flatMap((b) => b.plan.map((p) => p[0])));
+  s.bodies!.push({ top: [[le + 0.35, top + 0.2], [le - 0.95, top + 0.2]], bottom: [[le + 0.35, top + 0.08], [le - 0.95, top + 0.08]], plan: [[le + 0.35, 0.03], [le + 0.1, 0.06], [le - 0.95, 0.06]], round: 3, stations: 4 });
+  s.bodies!.push(post(le - 0.3, le - 0.4, top + 0.1, top - 0.02, 0.03));
+  return s;
+})();
 A['nieuport-28'] = ww1({ length: 6.2, span: 8.15, height: 2.48, lower: 7.8, lowerChord: 1.0, chord: 1.2, gap: 1.3, stagger: 0.4, engine: 'rotary', rudder: 'comma', bays: 2, depth: 0.9, half: 0.36 });
 A['hanriot-hd1'] = ww1({ length: 5.85, span: 8.7, height: 2.94, lower: 7.8, chord: 1.25, gap: 1.45, stagger: 0.4, engine: 'rotary', rudder: 'round' });
 A['albatros-d3'] = ww1({ length: 7.33, span: 9.05, height: 2.98, lower: 8.73, lowerChord: 1.0, chord: 1.7, gap: 1.35, stagger: 0.55, engine: 'inline', rudder: 'round', depth: 1.05 });
+// Albatros D.II (the D.III's forerunner, 1916): no sesquiplane yet - the lower wing as broad as the upper, nearly as
+// long, parallel interplane struts instead of the D.III's V (8.5 x 7.4 x 2.95 m, 24.5 m2; the lower wing's size
+// estimated from photographs).
+A['albatros-d2'] = ww1({ length: 7.4, span: 8.5, height: 2.95, lower: 8.0, lowerChord: 1.45, chord: 1.6, gap: 1.35, stagger: 0.5, engine: 'inline', rudder: 'round', depth: 1.05 });
 A['albatros-d5'] = ww1({ length: 7.33, span: 9.05, height: 2.7, lower: 8.73, lowerChord: 1.0, chord: 1.7, gap: 1.3, stagger: 0.55, engine: 'inline', rudder: 'tri', depth: 1.1, half: 0.44 });
 A['pfalz-d3'] = ww1({ length: 6.95, span: 9.4, height: 2.67, lower: 8.6, lowerChord: 1.1, chord: 1.65, gap: 1.35, stagger: 0.5, engine: 'inline', rudder: 'round', depth: 1.05 });
 A['pfalz-d12'] = ww1({ length: 6.35, span: 9.0, height: 2.7, chord: 1.5, gap: 1.45, stagger: 0.4, engine: 'radiator', rudder: 'round', bays: 2, depth: 1.05 });
@@ -2497,7 +2512,7 @@ A['kc-10a'] = mp({
 
 // An-12 (and the Chinese Y-8): a high wing with four turboprops, the glazed navigator's nose, the upswept rear with its
 // ramp, a tall fin and the tail gunner's turret (33.1 x 38.0 x 10.53 m).
-A['an-12'] = mp({
+const AN12: MP = {
   cls: 'transport', length: 33.1, span: 38.0, height: 10.53,
   body: [[16.55, -0.5, -1.0, 0.3], [15.8, 0.6, -1.5, 1.1], [14.5, 1.3, -1.8, 1.6], [13.0, 1.75, -1.85, 1.75], [-4.0, 1.75, -1.85, 1.75], [-8.0, 1.7, -0.9, 1.6], [-12.0, 1.5, 0.4, 1.0], [-15.2, 1.35, 0.8, 0.55], [-16.55, 1.25, 0.85, 0.4]], round: 2.4,
   glazed: 14.6,
@@ -2510,7 +2525,8 @@ A['an-12'] = mp({
     { top: [[3.6, -1.0], [-3.6, -1.0]], bottom: [[3.6, -1.4], [2.6, -2.15], [-2.6, -2.15], [-3.6, -1.4]], plan: [[3.6, 0.1], [2.6, 0.5], [-2.6, 0.5], [-3.6, 0.1]], side: 1.75, round: 3, stations: 8 },
     { top: [[-16.4, 1.45], [-17.6, 1.3]], bottom: [[-16.4, 0.5], [-17.6, 0.75]], plan: [[-16.4, 0.5], [-17.6, 0.3]], round: 2, stations: 6 },
   ],
-});
+};
+A['an-12'] = mp(AN12);
 
 // B-2A Spirit: the flying wing - leading edges swept 33 degrees straight to the tips, the double-W trailing edge, the
 // cockpit hump and the four engines buried in the thick centre with their intakes on top (21.0 x 52.4 x 5.18 m).
@@ -2539,11 +2555,146 @@ Object.assign(ALIASES, {
   'an-12': 'an-12', 'an-12b': 'an-12', 'an-12bk': 'an-12', 'an-12bp': 'an-12', 'y-8': 'an-12', 'y-8c': 'an-12', 'y-8f': 'an-12',
   'b-2': 'b-2a', 'b-2a': 'b-2a', 'b-2 spirit': 'b-2a', 'b-2a spirit': 'b-2a',
   'x-47b': 'x-47b', 'ucav sentinel': 'x-47b',
-  // Nearest figures where the type has none of its own: the T-45 is the Hawk navalised, the EA-6B a stretched A-6, the
-  // An-124 a far bigger four-jet high-wing freighter (the C-17 nearest in look), Arma 3's Caesar BTT a four-seat
+  // Nearest figures where the type has none of its own: the T-45 is the Hawk navalised; Arma 3's Caesar BTT a four-seat
   // low-wing tourer (the Yak-52's size and layout), its Y-32 Xi'an a fictional tilt-engine VTOL (the V-22).
-  't-45': 'bae-hawk', 't-45a': 'bae-hawk', 't-45c': 'bae-hawk', 'ea-6b': 'a-6e', 'an-124': 'c-17a', 'an-124-100': 'c-17a',
+  't-45': 'bae-hawk', 't-45a': 'bae-hawk', 't-45c': 'bae-hawk',
   'caesar btt': 'yak-52', "y-32 xi'an": 'v-22-osprey', "y-32 xi'an (infantry transport)": 'v-22-osprey', "y-32 xi'an (vehicle transport)": 'v-22-osprey',
+});
+
+// ---------------------------------------------------------------- Tacview / Falcon BMS aircraft without a figure, round two (2026-12)
+// Published length, span and height; body sections, wing chords and engine places estimated from public photographs
+// and three-views (none traced).
+
+// C-5M Super Galaxy: the biggest US airlifter - a long, deep body with the upward-opening visor nose and the upper
+// deck running back over the hold, the high wing swept 25 degrees with anhedral, four big fan pods on pylons, the gear
+// in long fairings low on the sides and the T-tail (75.31 x 67.89 x 19.84 m; the C-5A/B 75.54 m).
+A['c-5m'] = mp({
+  cls: 'transport', length: 75.31, span: 67.89, height: 19.84,
+  body: [[37.65, -0.5, -1.8, 0.4], [36.8, 1.2, -2.9, 2.2], [35.3, 2.8, -3.5, 3.2], [33.0, 3.7, -3.7, 3.5], [-12.0, 3.8, -3.7, 3.5], [-20.0, 3.7, -1.5, 3.2], [-28.0, 3.5, 1.2, 2.2], [-34.0, 3.3, 2.4, 1.0], [-36.5, 3.2, 2.8, 0.4]], round: 2.6,
+  wing: [[0, 7.5, -5.0], [10, 2.4, -6.6], [33.95, -9.8, -14.4]], tipR: 0.3, wingUp: 3.3, dihedral: -5.5,
+  nacelles: [{ y: 10.0, x: 6.6, back: -1.0, r: 1.4, z: -0.1, kind: 'jet' }, { y: 17.6, x: 3.4, back: -4.2, r: 1.4, z: -0.8, kind: 'jet' }],
+  fin: [[-22.0, 3.8], [-25.5, 5.6], [-31.5, 15.2], [-37.2, 15.2], [-36.4, 3.2]],
+  tail: [[0, -31.0, -36.8], [10.5, -35.0, -37.65]], tailR: 0.2, tailUp: 15.3,
+  extra: [
+    post(4.6, 1.2, 2.3, 1.2, 0.22, 10.0),
+    post(1.2, -2.2, 1.6, 0.5, 0.22, 17.6),
+    { top: [[8, -1.8], [-10, -1.8]], bottom: [[8, -2.5], [6, -4.5], [-8, -4.5], [-10, -2.5]], plan: [[8, 0.1], [6, 1.0], [-8, 1.0], [-10, 0.1]], side: 3.3, round: 3, stations: 8 },
+  ],
+});
+
+// An-124 Ruslan: as big as the C-5 but with a low tailplane on the rear body under a tall swept fin, the high wing
+// swept 32 degrees with more anhedral, the visor nose under the flight deck and four D-18T pods (68.96 x 73.3 x 20.78 m).
+A['an-124'] = mp({
+  cls: 'transport', length: 68.96, span: 73.3, height: 20.78,
+  body: [[34.48, -0.8, -2.6, 0.4], [33.6, 1.5, -3.4, 2.4], [32.0, 3.0, -3.8, 3.4], [29.5, 3.9, -3.9, 3.65], [-14.0, 3.9, -3.9, 3.65], [-20.0, 3.8, -2.0, 3.4], [-27.0, 3.6, 0.8, 2.4], [-32.0, 3.4, 2.2, 1.0], [-34.48, 3.2, 2.6, 0.3]], round: 2.6,
+  wing: [[0, 8.0, -5.0], [10, 2.5, -7.0], [36.65, -14.8, -18.8]], tipR: 0.3, wingUp: 3.5, dihedral: -4,
+  nacelles: [{ y: 10.8, x: 5.7, back: -0.3, r: 1.25, z: 0.45, kind: 'jet' }, { y: 19.0, x: 0.4, back: -5.6, r: 1.25, z: -0.1, kind: 'jet' }],
+  fin: [[-22.5, 3.9], [-26.0, 5.0], [-31.5, 16.2], [-35.2, 16.2], [-34.0, 3.0]],
+  tail: [[0, -25.5, -33.0], [12.5, -31.0, -34.4]], tailR: 0.3, tailUp: 2.8,
+  extra: [
+    post(4.0, 1.0, 2.6, 1.5, 0.22, 10.8),
+    post(-1.2, -4.2, 2.1, 1.0, 0.22, 19.0),
+    { top: [[9, -1.9], [-11, -1.9]], bottom: [[9, -2.6], [7, -4.6], [-9, -4.6], [-11, -2.6]], plan: [[9, 0.1], [7, 1.0], [-9, 1.0], [-11, 0.1]], side: 3.4, round: 3, stations: 8 },
+  ],
+});
+
+// Y-20 Kunpeng: the C-17's layout at the Il-76's size - a fat tube with a long pointed nose, the high anhedral wing
+// swept about 25 degrees without winglets, four pods on pylons, gear fairings low on the sides and the T-tail
+// (47.0 x 45.0 x 15.0 m).
+A['y-20'] = mp({
+  cls: 'transport', length: 47.0, span: 45.0, height: 15.0,
+  body: [[23.5, -0.6, -1.4, 0.25], [22.7, 0.7, -2.3, 1.5], [21.4, 1.9, -2.8, 2.5], [19.8, 2.8, -3.0, 2.9], [17.5, 3.0, -3.0, 2.95], [-6.0, 3.0, -3.0, 2.95], [-12.0, 2.9, -1.6, 2.8], [-17.0, 2.7, 0.5, 2.1], [-20.5, 2.5, 1.6, 1.0], [-22.0, 2.4, 2.0, 0.3]], round: 2.6,
+  wing: [[0, 5.5, -4.6], [7, 2.0, -5.6], [22.5, -7.0, -10.0]], tipR: 0.3, wingUp: 2.7, dihedral: -3,
+  nacelles: [{ y: 6.6, x: 5.4, back: 0.2, r: 0.95, z: 0.45, kind: 'jet' }, { y: 12.0, x: 2.3, back: -2.9, r: 0.95, z: 0.15, kind: 'jet' }],
+  fin: [[-11.5, 3.0], [-14.0, 4.0], [-19.6, 11.0], [-22.6, 11.0], [-22.0, 2.4]],
+  tail: [[0, -18.0, -22.0], [8.6, -21.6, -23.5]], tailR: 0.2, tailUp: 11.0,
+  extra: [
+    post(3.6, 1.0, 2.3, 1.3, 0.18, 6.6),
+    post(0.6, -2.0, 2.0, 1.0, 0.18, 12.0),
+    { top: [[5, -0.8], [-8, -0.8]], bottom: [[5, -1.5], [3, -3.6], [-6, -3.6], [-8, -1.5]], plan: [[5, 0.1], [3, 0.8], [-6, 0.8], [-8, 0.1]], side: 2.7, round: 3, stations: 8 },
+  ],
+});
+
+// A400M Atlas: a high wing with a slight sweep, four TP400 turboprops turning big eight-bladed propellers in pairs
+// against each other, the upswept rear with its ramp, gear sponsons and the T-tail (45.1 x 42.4 x 14.7 m).
+A['a400m'] = mp({
+  cls: 'transport', length: 45.1, span: 42.4, height: 14.7,
+  body: [[22.55, -0.5, -1.2, 0.2], [21.8, 0.8, -2.0, 1.5], [20.6, 1.9, -2.6, 2.4], [19.0, 2.7, -2.8, 2.75], [-6.0, 2.8, -2.8, 2.8], [-10.0, 2.75, -1.7, 2.7], [-15.0, 2.6, 0.4, 2.1], [-19.0, 2.4, 1.6, 1.0], [-21.0, 2.3, 1.9, 0.4]], round: 2.8,
+  wing: [[0, 4.5, -2.5], [6, 3.6, -2.4], [21.2, -0.4, -2.6]], tipR: 0.5, wingUp: 2.5, dihedral: 0,
+  nacelles: [{ y: 5.7, x: 7.6, back: -2.0, r: 0.75, z: 2.2, below: 0.35, wide: 0.9 }, { y: 11.3, x: 6.4, back: -2.5, r: 0.72, z: 2.2, below: 0.35, wide: 0.9 }],
+  prop: [5.33, 8],
+  fin: [[-9.5, 2.8], [-12.5, 4.5], [-17.5, 11.6], [-21.0, 11.6], [-21.6, 2.3]],
+  tail: [[0, -17.0, -21.2], [9.8, -20.0, -22.55]], tailR: 0.3, tailUp: 11.6,
+  extra: [{ top: [[5, -0.8], [-6, -0.8]], bottom: [[5, -1.4], [3.5, -3.1], [-4.5, -3.1], [-6, -1.4]], plan: [[5, 0.1], [3.5, 0.7], [-4.5, 0.7], [-6, 0.1]], side: 2.6, round: 3, stations: 8 }],
+});
+
+// C-160 Transall: a high straight wing with two Tyne turboprops in long nacelles, four-bladed propellers, the upswept
+// rear with its ramp, the gear in sponsons and a tall fin with the tailplane low on the body (32.4 x 40.0 x 11.65 m).
+A['c-160'] = mp({
+  cls: 'transport', length: 32.4, span: 40.0, height: 11.65,
+  body: [[16.2, -0.4, -1.0, 0.2], [15.5, 0.6, -1.6, 1.1], [14.5, 1.5, -1.95, 1.7], [13.0, 2.0, -2.0, 1.9], [-3.0, 2.0, -2.0, 1.9], [-7.0, 1.95, -0.8, 1.8], [-11.0, 1.8, 0.6, 1.2], [-14.5, 1.65, 1.2, 0.4]], round: 2.8,
+  wing: [[0, 2.9, -1.4], [8, 2.8, -1.1], [20.0, 1.2, -0.2]], tipR: 0.5, wingUp: 2.0, dihedral: 0,
+  nacelles: [{ y: 5.6, x: 5.4, back: -3.2, r: 0.75, z: 2.0, below: 0.5, wide: 0.95 }],
+  prop: [5.49, 4],
+  fin: [[-5.5, 2.0], [-8.5, 3.2], [-11.5, 9.0], [-14.3, 9.0], [-15.6, 1.6]],
+  tail: [[0, -10.0, -13.5], [7.5, -12.0, -14.2]], tailR: 0.3, tailUp: 2.0,
+  extra: [{ top: [[4, -0.9], [-4, -0.9]], bottom: [[4, -1.3], [3, -2.5], [-3, -2.5], [-4, -1.3]], plan: [[4, 0.1], [3, 0.55], [-3, 0.55], [-4, 0.1]], side: 1.85, round: 3, stations: 8 }],
+});
+
+// P-3C Orion: the Electra's round body on a low wing with four T56 turboprops, the long MAD sting out behind the tail,
+// a tall fin with a dorsal fillet (35.61 x 30.37 x 10.27 m).
+A['p-3c'] = mp({
+  cls: 'patrol', length: 35.61, span: 30.37, height: 10.27,
+  body: [[17.8, -0.3, -0.8, 0.2], [17.0, 0.6, -1.3, 0.9], [15.8, 1.4, -1.7, 1.45], [14.0, 1.8, -1.85, 1.72], [-6.0, 1.85, -1.85, 1.75], [-11.0, 1.8, -1.0, 1.5], [-14.5, 1.6, 0.0, 0.9], [-16.0, 1.3, 0.4, 0.45], [-16.5, 0.95, 0.55, 0.3], [-17.8, 0.85, 0.65, 0.16]], round: 2.4,
+  wing: [[0, 2.8, -2.8], [5, 2.6, -2.2], [15.19, 0.6, -1.0]], tipR: 0.4, wingUp: -1.0, dihedral: 6,
+  nacelles: [{ y: 4.6, x: 5.6, back: -3.0, r: 0.6, z: -0.2, below: 0.4, wide: 0.85 }, { y: 9.4, x: 5.3, back: -2.6, r: 0.58, z: 0.3, below: 0.35, wide: 0.85 }],
+  prop: [4.11, 4],
+  fin: [[-9.5, 1.8], [-12.0, 2.6], [-14.6, 8.0], [-16.4, 8.0], [-16.2, 1.3]],
+  tail: [[0, -12.4, -15.4], [6.5, -14.2, -15.9]], tailR: 0.3, tailUp: 1.2,
+});
+
+// OV-10A Bronco: a short pod with a big glazed cockpit under a high straight wing, two turboprops whose nacelles run
+// back as twin booms to the fins, the tailplane joining the fins' tops (12.67 x 12.19 x 4.62 m).
+A['ov-10a'] = mp({
+  cls: 'attack', length: 12.67, span: 12.19, height: 4.62,
+  body: [[6.33, -0.15, -0.45, 0.12], [5.6, 0.3, -0.7, 0.45], [4.6, 0.55, -0.75, 0.55], [3.5, 0.9, -0.75, 0.58], [1.0, 1.0, -0.7, 0.6], [-0.8, 0.9, -0.55, 0.5], [-1.7, 0.6, -0.2, 0.25]], round: 2.6,
+  hood: { front: 4.4, back: 0.6, w: 0.5 },
+  wing: [[0, 1.9, -0.3], [6.095, 1.8, -0.2]], tipR: 0.3, wingUp: 1.0, dihedral: 0,
+  nacelles: [{ y: 2.2, x: 2.8, back: -1.8, r: 0.45, z: 0.85, below: 0.3, wide: 0.85 }],
+  prop: [2.59, 3],
+  fin: [[-4.6, 0.85], [-5.0, 2.9], [-6.0, 2.9], [-6.33, 0.6]], twin: 4.4,
+  tail: [[0, -4.95, -6.2], [2.3, -4.95, -6.2]], tailR: 0, tailUp: 2.9,
+  // The booms from the nacelles back to the fins.
+  extra: [{ top: [[-1.8, 1.05], [-5.6, 0.95]], bottom: [[-1.8, 0.6], [-5.6, 0.75]], plan: [[-1.8, 0.3], [-5.6, 0.18]], side: 2.2, round: 2.4, stations: 6 }],
+});
+
+// KJ-200 (Y-8W): the Shaanxi Y-8 with a solid nose and the long "balance beam" radar standing on pylons over the body,
+// small finlets on the tailplane (34.0 x 38.0 x 11.16 m; the beam's size estimated from photographs).
+const Y8 = mpAt(AN12, 34.0, 38.0, 11.16);
+A['kj-200'] = mp({
+  ...Y8, cls: 'awacs',
+  glazed: undefined,
+  body: [[17.0, -0.3, -0.9, 0.25], [16.2, 0.8, -1.55, 1.2], [14.9, 1.4, -1.8, 1.65], [13.4, 1.75, -1.85, 1.75], [-4.1, 1.75, -1.85, 1.75], [-8.2, 1.7, -0.9, 1.6], [-12.3, 1.5, 0.4, 1.0], [-15.6, 1.35, 0.8, 0.55], [-17.0, 1.25, 0.85, 0.3]],
+  extra: [
+    Y8.extra![0],
+    // The beam and its two pylons.
+    { top: [[4.0, 4.3], [3.6, 4.5], [-8.6, 4.5], [-9.0, 4.3]], bottom: [[4.0, 3.1], [-9.0, 3.1]], plan: [[4.0, 0.15], [3.4, 0.45], [-8.4, 0.45], [-9.0, 0.15]], round: 4, stations: 8 },
+    post(1.2, -0.2, 3.2, 1.6, 0.18),
+    post(-5.4, -6.8, 3.2, 1.6, 0.18),
+    // Finlets standing on the tailplane's tips.
+    post(-13.6, -15.4, 2.9, 0.6, 0.06, 5.9, 0.4),
+  ],
+});
+
+Object.assign(ALIASES, {
+  'c-5': 'c-5m', 'c-5a': 'c-5m', 'c-5b': 'c-5m', 'c-5c': 'c-5m', 'c-5m': 'c-5m', 'c-5 galaxy': 'c-5m', 'c-5a galaxy': 'c-5m', 'c-5b galaxy': 'c-5m', 'c-5m super galaxy': 'c-5m', 'air:c-5': 'c-5m', 'air:c_5': 'c-5m',
+  'an-124': 'an-124', 'an-124-100': 'an-124', 'an-124 ruslan': 'an-124',
+  'y-20': 'y-20', 'y-20a': 'y-20', 'y-20u': 'y-20', 'y-20 kunpeng': 'y-20',
+  'a400m': 'a400m', 'a-400m': 'a400m', 'a400m atlas': 'a400m', 'airbus a400m': 'a400m',
+  'c-160': 'c-160', 'c-160d': 'c-160', 'c-160f': 'c-160', 'c-160r': 'c-160', 'c-160 transall': 'c-160', 'transall': 'c-160', 'transall c-160': 'c-160',
+  'p-3': 'p-3c', 'p-3a': 'p-3c', 'p-3b': 'p-3c', 'p-3c': 'p-3c', 'p-3c orion': 'p-3c', 'p-3 orion': 'p-3c', 'ep-3e': 'p-3c', 'cp-140': 'p-3c',
+  'ov-10': 'ov-10a', 'ov-10a': 'ov-10a', 'ov-10d': 'ov-10a', 'ov-10 bronco': 'ov-10a', 'ov-10a bronco': 'ov-10a',
+  'kj-200': 'kj-200', 'y-8w': 'kj-200', 'kj-200 (y-8w)': 'kj-200',
 });
 
 // The wings' thickness at the root as a share of the chord, from the published root sections (D. Lednicer, The Incomplete

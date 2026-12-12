@@ -1429,6 +1429,24 @@ export const NAVAL_CUES: Record<string, CueEntry> = {
     { cue: 'low on the water', check: (s) => s.freeboard < 1 },
     { cue: 'console, seats and engines on an open deck', check: (s) => (s.bodies ?? []).length >= 3 },
   ]),
+  'rhib-7m': naval(['rhib-7m', 'rhib-7m-dshk'], [
+    { cue: 'small open boat, about 7 m', check: (s) => s.length < 7.5 && s.beam < 3 },
+    { cue: 'centre console with jockey seats behind', check: (s) => (s.bodies ?? []).length >= 4 },
+  ]),
+  'rhib-7m-dshk': naval('rhib-7m-dshk', [{ cue: 'heavy machine gun on a post on the foredeck', check: (s) => (s.turrets ?? []).some((t) => t.calibre < 0.02 && t.x > 1) }]),
+  'nsw-rib': naval('nsw-rib', [
+    { cue: 'long open boat, about 11 m, flat transom with jets', check: (s) => s.length > 10 && s.length < 12 },
+    { cue: 'arch over the console, rows of shock seats', check: (s) => (s.bodies ?? []).length >= 6 },
+  ]),
+  'zodiac-f470': naval('zodiac-f470', [
+    { cue: 'all-inflatable, fat tubes round a low floor', check: (s) => s.length < 5 && s.freeboard < 0.5 },
+    { cue: 'one outboard, the tubes running past the transom', check: (s) => (s.bodies ?? []).length >= 3 },
+  ]),
+  'sdv-mk8': naval('sdv-mk8', [
+    { cue: 'small submersible, about 7 m, no sail', check: (s) => s.hull === 'submarine' && s.length < 8 },
+    { cue: 'raised cockpit forward of the middle', check: (s) => (s.bodies ?? []).some((b) => b.plan[0][0] > 0) },
+    { cue: 'cross of stern fins, shrouded propeller', check: (s) => (s.bodies ?? []).filter((b) => b.plan[0][0] < -2).length >= 3 },
+  ]),
   ticonderoga: naval('ticonderoga', [
     { cue: 'single 5-inch guns fore and aft', check: (s) => battery(s, 0.1, 1, 1, 1) },
     { cue: 'two deckhouses with SPY-1 faces', check: (s) => (s.radars ?? []).filter((r) => r.kind === 'faces').length === 2 },
@@ -2425,5 +2443,21 @@ export const NAVAL_CUES: Record<string, CueEntry> = {
     { cue: 'flush flight deck, no island', check: (s) => islandSide(s) === 0 },
     { cue: 'funnel curving down on the starboard side', check: (s) => (s.oneSide ?? []).some((o) => (o.side ?? 0) > 0 && Math.max(...o.top.map((p) => p[1])) < s.freeboard) },
     { cue: 'twin 12.7 cm mounts on sponsons, two a side', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.barrels === 2).length === 4 },
+  ]),
+  saipan: naval('saipan', [
+    { cue: 'flight deck ending short of the cruiser bow', check: (s) => deckFwd(s) < 0.9 },
+    { cue: 'compact island forward on the starboard edge, no funnels over the side', check: (s) => islandSide(s) > 0 && islandX(s) > s.length * 0.08 && funnels(s) === 0 },
+    { cue: 'tall pole mast on the island', check: (s) => (s.masts ?? []).some((m) => m.height > 25) },
+    { cue: 'only 40 mm: five quadruple, eleven twin', check: (s) => turrets(s).every((t) => t.calibre === 0.04) && turrets(s).filter((t) => t.barrels === 4).length === 5 && turrets(s).filter((t) => t.barrels === 2).length === 11 },
+  ]),
+  weser: naval('weser', [
+    { cue: 'long island with the big cruiser funnel', check: (s) => islandSide(s) > 0 && (s.oneSide ?? []).some((o) => Math.max(...o.plan.map((p) => p[0])) - Math.min(...o.plan.map((p) => p[0])) > s.length * 0.2) },
+    { cue: 'tall tubular mast at the island', check: (s) => (s.masts ?? []).some((m) => m.height > 40) },
+    { cue: 'five twin 10.5 cm on sponsons below the deck edge', check: (s) => turrets(s).filter((t) => t.calibre === 0.105 && t.barrels === 2 && (t.up ?? 0) < 0).length === 5 },
+  ]),
+  rhein: naval('rhein', [
+    { cue: 'flush flight deck tapering to both ends', check: (s) => deckFwd(s) > 1 && (s.decks?.[0]?.plan ?? []).some((p) => p[0] > s.length * 0.5 && Math.abs(p[1]) < s.beam * 0.25) },
+    { cue: 'long low island with a mast at each end, no funnel', check: (s) => islandSide(s) > 0 && funnels(s) === 0 && (s.masts ?? []).filter((m) => (m.side ?? 0) > 0).length === 2 },
+    { cue: 'twin 10.5 cm on sponsons, one a side aft', check: (s) => turrets(s).filter((t) => t.calibre === 0.105 && t.x < 0 && t.side).length === 2 },
   ]),
 };

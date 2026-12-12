@@ -31,6 +31,8 @@ const ride = (cls: string, kind: RideKind, length: number, width: number): Figur
 F['emplacement-mg'] = emplacement('emplacement-mg', 'mg');
 F['emplacement-atgm'] = emplacement('emplacement-atgm', 'atgm');
 F['mortar'] = emplacement('mortar', 'mortar');
+// 2B11 (Sani): the Soviet 120 mm mortar, its 1.86 m barrel on the bipod over the round baseplate.
+F['2b11-mortar'] = emplacement('mortar', 'mortar', { length: 1.86, height: 1.6 });
 F['searchlight'] = emplacement('searchlight', 'searchlight');
 EMPLACEMENTS['searchlight'] = { kind: 'searchlight' };
 F['manpads'] = emplacement('manpads', 'manpad');

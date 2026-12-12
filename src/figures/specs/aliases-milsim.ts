@@ -44,7 +44,7 @@ const ALIASES: Record<string, string> = {
   'tigr-m rws': 'gaz-tigr',
   'kamaz-5350': 'kamaz-43101',
   'kamaz 5350': 'kamaz-43101',
-  'minsk 400': 'motorcycle',
+  'minsk 400': 'minsk-125',
   'safir': 'm151',
   'safir kornet': 'm151',
   'fv4034': 'challenger-2',
@@ -126,8 +126,8 @@ const ALIASES: Record<string, string> = {
   'a-143 buzzard (aa)': 'l-39',
   'ar-2 darter': 'quadcopter',
   'k40 ababil-3': 'recon-micro-uav',
-  'assault boat': 'rhib',
-  'rescue boat': 'rhib',
+  'assault boat': 'zodiac-f470',
+  'rescue boat': 'zodiac-f470',
   'motorboat': 'armed-speedboat',
   // Arma Reforger catalogue ids (the stem of every variant).
   'm923a1': 'm939',
@@ -160,6 +160,23 @@ const ALIASES: Record<string, string> = {
   'van (transport)': 'iveco-daily',
   'van (ambulance)': 'iveco-daily',
   'van (services)': 'iveco-daily',
+  // Squad's RHIBs are 7 m boats, the DShK one with the gun on its foredeck; Arma 3's Assault and Rescue Boats the F470
+  // rubber raiding craft, its RHIB the 11 m NSW RIB, its Truck a cab-over light truck (by their real names from
+  // armaUnits.ts), its UGV Stomper the Crusher, its SDV the Mk 8.
+  'rhib transport': 'rhib-7m',
+  'rhib logistics': 'rhib-7m',
+  'rhib dshk': 'rhib-7m-dshk',
+  'zodiac f470': 'zodiac-f470',
+  'crrc': 'zodiac-f470',
+  'nsw rib': 'nsw-rib',
+  'cab-over light truck': 'light-cabover-truck',
+  'ugv stomper': 'crusher-ugv',
+  'ugv stomper rcws': 'crusher-ugv',
+  'crusher ugv': 'crusher-ugv',
+  'sdv': 'sdv-mk8',
+  'mk 8 sdv': 'sdv-mk8',
+  'minsk m-125': 'minsk-125',
+  'minsk motorbike': 'minsk-125',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

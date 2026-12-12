@@ -11,7 +11,7 @@ import type { SpecSet } from './index';
 
 /** Lower-case name in data -> catalogue figure. */
 const ALIASES: Record<string, string> = {
-  '2b11 mortar': 'mortar',
+  '2b11 mortar': '2b11-mortar',
   'sau gvozdika': '2s1-gvozdika',
   'sau msta': '2s19-msta',
   'sau akatsia': '2s3-akatsiya',
@@ -191,7 +191,7 @@ const ALIASES: Record<string, string> = {
   'ikarus bus': 'bus',
   'kamaz truck': 'kamaz-43101',
   'laz bus': 'bus',
-  'liaz bus': 'bus',
+  'liaz bus': 'liaz-677',
   'hummer': 'm1025-humvee',
   'm 818': 'm939',
   'maz-6303': 'maz-6303',

@@ -2646,6 +2646,22 @@ const SIDECAR: RideShape = (() => {
     riders: [...b.riders, { x: -0.35, seat: 0.72, side: 0.58 }],
   };
 })();
+// Minsk M-125 class (the Belarusian 125 cc two-stroke, MMVZ-3.112/3.115; Squad's insurgent "Minsk 400"): a light,
+// narrow bike - the small tank, the long flat seat, the round headlight on the fork, the luggage rack over the rear
+// wheel and the exhaust low along the right (about 1.97 x 0.76 m, 1.06 m; published sizes of the class, the outline
+// from public photographs).
+const MINSK: RideShape = (() => {
+  const b = bike(1.97);
+  return {
+    ...b,
+    bodies: [
+      ...b.bodies,
+      { top: [[-0.6, 0.88], [-0.98, 0.88]], bottom: [[-0.6, 0.84], [-0.98, 0.84]], plan: [[-0.6, 0.13], [-0.98, 0.13]], round: 6, stations: 2 },
+      { top: [[0.74, 1.0], [0.68, 1.05], [0.6, 1.03]], bottom: [[0.74, 0.9], [0.68, 0.86], [0.6, 0.88]], plan: [[0.74, 0.05], [0.68, 0.09], [0.6, 0.07]], round: 2, stations: 4 },
+    ],
+    rods: [...b.rods!, { a: [0.35, 0.16, 0.32], b: [-0.9, 0.17, 0.5], r: 0.04, fixed: true }],
+  };
+})();
 const HORSE: RideShape = {
   bodies: [{ top: [[-0.95, 1.4], [-0.7, 1.5], [0.0, 1.42], [0.45, 1.55], [0.75, 1.75], [1.0, 1.8], [1.25, 1.6]], bottom: [[-0.95, 1.05], [-0.6, 0.9], [0.35, 0.88], [0.65, 1.2], [0.9, 1.45], [1.25, 1.45]], plan: [[-0.95, 0.18], [-0.6, 0.3], [0.3, 0.3], [0.65, 0.17], [0.95, 0.12], [1.25, 0.08]], round: 2.2, stations: 16 }],
   rods: [
@@ -2663,6 +2679,7 @@ const RIDERS: Record<string, FigureEntry> = {
   motorcycle: { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 2.2, width: 0.8, shape: bike(2.2) }) },
   'motorcycle-sidecar': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'sidecar', length: 2.4, width: 1.73, shape: SIDECAR }) },
   horse: { domain: 'ground', cls: 'cavalry', build: () => buildRide({ kind: 'horse', length: 2.4, width: 0.65, shape: HORSE }) },
+  'minsk-125': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 1.97, width: 0.76, shape: MINSK }) },
 };
 
 // ---------------------------------------------------------------- War Thunder vehicles that borrowed a relative, by their own outline

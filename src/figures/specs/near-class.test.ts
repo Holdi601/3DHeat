@@ -28,7 +28,7 @@ const EXPECTED: [string[], string, string][] = [
   [['An-12BK'], 'Air+FixedWing', 'an-12'],
   [['Y-8'], 'Air+FixedWing', 'an-12'],
   [['T-45C'], 'Air+FixedWing', 'bae-hawk'],
-  [['EA-6B'], 'Air+FixedWing', 'a-6e'],
+  [['EA-6B'], 'Air+FixedWing', 'ea-6b'],
   // Names that must not fall to the new figures.
   [['B-25J'], 'Air+FixedWing', 'b-25'],
   [['B-29'], 'Air+FixedWing', 'b-29'],

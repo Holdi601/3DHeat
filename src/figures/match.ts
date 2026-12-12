@@ -201,16 +201,25 @@ function fits(figure: string, domain: FigureDomain | null): boolean {
  * Names first (they are specific), then types; null when nothing is known. A
  * name whose figure is in another domain than the type says is not taken: a
  * "Typhoon" that the data calls a truck is not the Hawker fighter of that name.
+ * A name that is only a class word ("Truck", "RHIB": a generic figure of its
+ * own name) gives way to a later name with a figure of its own (Arma 3's
+ * "Truck" and its real counterpart).
  */
 export function figureFor(names: string[], types: string[]): string | null {
   const domain = types.map(domainOfType).find((d) => d !== null) ?? null;
+  let bare: string | null = null;
   for (const n of names) {
     const f = figureForName(n);
-    if (f && fits(f, domain)) return f;
+    if (f && fits(f, domain)) {
+      if (CATALOG[f]?.cls !== f || n.trim().toLowerCase().replace(/[\s_]+/g, '-') !== f) return f;
+      bare ??= f;
+      continue;
+    }
     // A name that is another domain's figure may have an alias in this one ("air:ariete", the fighter of the tank's name).
     const d = f && domain ? ALIASES[`${domain}:${n.toLowerCase()}`] : undefined;
     if (d && CATALOG[d] && fits(d, domain)) return d;
   }
+  if (bare) return bare;
   for (const t of types) {
     const f = figureForType(t);
     if (f) return f;
