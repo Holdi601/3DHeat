@@ -8,10 +8,11 @@ nav_order: 5
 
 # Stored settings
 
-What the viewer keeps in your browser (`localStorage`) between visits. Nothing of it is sent anywhere. Clearing the site data in the browser removes it all.
+What the viewer keeps in your browser (`localStorage`) between visits. Nothing of it is sent anywhere, except problem reports while they are switched on ([Problem reports](crash-reports.md)). Clearing the site data in the browser removes it all.
 
 | Key | Holds | Code |
 |---|---|---|
+| `3dheat.dashboards.layout` |  | `src/ui/dashboards/DashboardWindow.tsx` |
 | `3dheat.motion` |  | `src/ui/motion.ts` |
 | `3dheat.objectives` | objectives shown, layers, labels | `src/state/objectivesStore.ts` |
 | `3dheat.spawns` |  | `src/state/spawnDisplayStore.ts` |
@@ -24,12 +25,23 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.cameraPaths` |  | `src/render/pathLibrary.ts` |
 | `heat3d.carNames` | car names in the race tab | `src/race/carNames.ts` |
 | `heat3d.casterCinema` |  | `src/ui/insights/cinemaStore.ts` |
+| `heat3d.coreTeamMap` |  | `src/data/native/build.ts` |
+| `heat3d.crash.reports` | problem reports waiting to be sent, and the last ones sent (in a browser; the app keeps them in its data folder) | `src/crash/reports.ts` |
+| `heat3d.crash.sentFp` | which problems were reported in the last day, so one is not sent twice | `src/crash/reports.ts` |
+| `heat3d.crash.settings` | whether problem reports are sent, and whether the line saying so was shown | `src/crash/reports.ts` |
 | `heat3d.descendKey` | the key besides Q that flies the camera down | `src/state/store.ts` |
 | `heat3d.far` | figures at a distance, symbols, hit marks, aim lines | `src/state/store.ts` |
 | `heat3d.help` | help mode on or off | `src/state/helpStore.ts` |
 | `heat3d.inspect` | the pick card and camera readout | `src/state/inspectStore.ts` |
+| `heat3d.kbLayout` |  | `src/ui/shell/keyboardLayout.ts` |
 | `heat3d.language` | the language picked | `src/i18n/index.ts` |
+| `heat3d.library` |  | `src/library/store.ts` |
 | `heat3d.mirror` | the axis mirroring | `src/state/store.ts` |
+| `heat3d.modelChoice` |  | `src/figures/modelChoice.ts` |
+| `heat3d.nativeBuild` |  | `src/data/loader.ts` |
+| `heat3d.nativeLabels` |  | `src/render/native/labels/layer.ts` |
+| `heat3d.nativePageRows` |  | `src/data/loader.ts` |
+| `heat3d.nativeViewport` |  | `src/render/native/nativeRenderer.ts` |
 | `heat3d.notes` |  | `src/notes/store.ts` |
 | `heat3d.notes.book` |  | `src/notes/store.ts` |
 | `heat3d.palette.recent` | the last commands run from the command palette | `src/ui/shell/CommandPalette.tsx` |
@@ -38,15 +50,24 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.sections` | which side panel sections are open | `src/ui/shell/sections.ts` |
 | `heat3d.session.autosave` |  | `src/session/sessionFile.ts` |
 | `heat3d.session.key` |  | `src/session/marks.ts` |
-| `heat3d.session.name` |  | `src/ui/session/SessionLayer.tsx` |
+| `heat3d.session.name` |  | `src/session/appHosting.ts` |
+| `heat3d.session.netAddress` |  | `src/ui/session/SessionPanel.tsx` |
+| `heat3d.session.netLinkBases` |  | `src/ui/session/SessionPanel.tsx` |
+| `heat3d.session.netName` |  | `src/ui/session/SessionPanel.tsx` |
+| `heat3d.session.netPort` |  | `src/ui/session/SessionPanel.tsx` |
 | `heat3d.shell` | the theme, the side panel hidden or shown, the task group per workspace, the More folds, developer tools on or off | `src/ui/shell/shellStore.ts` |
 | `heat3d.speed` | the playback speed | `src/state/playbackSpeed.ts` |
 | `heat3d.tactics.author` |  | `src/tactics/autosave.ts` |
 | `heat3d.tactics.autosave` |  | `src/tactics/autosave.ts` |
+| `heat3d.tactics.view` |  | `src/tactics/autosave.ts` |
 | `heat3d.teamPalette` |  | `src/render/colors.ts` |
-| `heat3d.teamSides` |  | `src/data/teamSides.ts` |
 | `heat3d.units` | the units preset and single units | `src/state/unitsStore.ts` |
 | `heat3d.usage` | whether local usage statistics are kept: on, off, or unset (then the install decides); the statistics themselves are in IndexedDB, see [Usage statistics](usage-statistics.md) | `src/usage/recorder.ts` |
+| `heat3d.videoAuto` |  | `src/session/video.ts` |
+| `heat3d.viewportChannel` |  | `src/render/native/frameChannel.ts` |
 | `heat3d.volumeContours` |  | `src/render/volumeContours.ts` |
+| `heat3d.wheel` |  | `src/state/store.ts` |
+| `heat3d.workspace` | the open workspace: tab, mode, camera, settings, tactics and which files were loaded, restored after a reload | `src/session/workspaceKeep.ts` |
+| `heat3d.workspace.restoring` | set while a restore loads data, so a restore that crashes the page is not tried again | `src/session/workspaceKeep.ts` |
 
 Heat settings, filters and the view mode are not kept: they start fresh with each load.

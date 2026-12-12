@@ -111,7 +111,7 @@ The server binds to `127.0.0.1` only, so neither route is reachable from the net
 
 **Other tabs**: [Race analysis](race-analysis.md) ([the method](race-analytics.md), [other games](other-games.md)) · [Match analysis](match-analysis.md) · [Tactics board](tactics-board.md) ([speeds](tactics-speeds.md))
 
-**The viewer**: [Glossary](glossary.md) · [Settings, units and keys](settings.md) · [Languages](languages.md) · [Updates](updates.md) · [Rendering internals](rendering-internals.md) ([backends](backends.md), [accumulation](accumulation.md), [sampling and budgets](sampling-and-budgets.md), [half-float](half-float-accumulation.md), [GPU memory](gpu-memory.md), [software rendering](software-rendering.md), [performance and stats](performance-and-stats.md)) · [Data formats](data-formats.md) · [Reference](reference.md) · [Maintaining the docs](maintaining.md)
+**The viewer**: [Glossary](glossary.md) · [Settings, units and keys](settings.md) · [Problem reports](crash-reports.md) · [Languages](languages.md) · [Updates](updates.md) · [Rendering internals](rendering-internals.md) ([backends](backends.md), [accumulation](accumulation.md), [sampling and budgets](sampling-and-budgets.md), [half-float](half-float-accumulation.md), [GPU memory](gpu-memory.md), [software rendering](software-rendering.md), [performance and stats](performance-and-stats.md)) · [Data formats](data-formats.md) · [Reference](reference.md) · [Maintaining the docs](maintaining.md)
 
 ## Related repositories
 

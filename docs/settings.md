@@ -27,6 +27,7 @@ In the settings:
 | **...** button beside **Units** | Opens "Choose a unit for each quantity": one drop-down per quantity |
 | **Language** menu | The viewer's language: [40 languages](languages.md), or the browser's |
 | **Usage statistics** | Off by default. **Keep local usage statistics to improve your layout** records which features you use and how you reach them, on this computer only; **Your usage…** shows them, with Export and Delete. What is and is not recorded: [Usage statistics](usage-statistics.md) |
+| **Problem reports** | On by default. **Send crash and error reports automatically** sends a short technical report to the developers when something goes wrong, never your data or names; off, reports stay on this computer. **Show reports** lists them as they are sent. [Problem reports](crash-reports.md) |
 
 ![The header with the Units menu and the unit-per-quantity window open](assets/img/en/settings-units.webp)
 
@@ -69,7 +70,8 @@ These settings are kept in your browser between visits (nothing is sent anywhere
 - the playback speed and mirroring;
 - bookmarks per recording, volumes per dataset, objective layers;
 - the external AI settings (the key only if you tick *Remember*);
-- the usage statistics, only if you switched them on ([what they hold](usage-statistics.md)).
+- the usage statistics, only if you switched them on ([what they hold](usage-statistics.md));
+- the open workspace (tab, mode, camera, settings, tactics, which files were loaded), put back after a crash or reload ([how](crash-reports.md#your-workspace-after-a-crash-or-reload)).
 
 Heat settings, filters and the mode start fresh with every load. The full, generated list: [Stored settings](ref-settings-storage.md).
 
