@@ -15,6 +15,7 @@
   "vhits.load.poseTitle": "Lit le lacet de la tourelle et l'élévation du canon des victimes, pour que les impacts sur une tourelle tournée tombent bien sur ses plaques au repos. Coûte un peu plus de lecture.",
   "vhits.load.stats": "{done} sur {files} fichiers · {matches} parties · {hits, plural, one {# impact} other {# impacts}} · {bytes} · {seconds} s",
   "vhits.load.read": "Lu {rows} sur {total} lignes · {cached} depuis le cache · {native} par le cœur natif · {empty} sans impacts · {failed} échoués",
+  "vhits.load.limit": "Room for hits: {bytes} ({where, select, machine {this computer's memory: the app keeps the hits outside the page} other {this browser tab's share}})",
   "vhits.load.stopped": "Arrêté au plafond mémoire : {n, plural, one {# fichier} other {# fichiers}} non lus. Réduis la sélection (une carte, un mode, des dates) pour charger le reste.",
   "vhits.load.back": "Retour à la partie chargée",
   "vhits.vehicle.title": "Véhicule",

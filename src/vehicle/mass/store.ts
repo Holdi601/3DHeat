@@ -33,7 +33,7 @@ import {
 /** Where a derived value came from, per hit. */
 export const SRC_UNKNOWN = 0, SRC_RECORDED = 1, SRC_DERIVED = 2, SRC_BALLISTIC = 3;
 
-class Dict {
+export class Dict {
   readonly list: string[] = [''];
   private readonly m = new Map<string, number>([['', 0]]);
   code(s: string): number {
@@ -73,18 +73,26 @@ export interface PlateHits {
   normal: Float32Array;
 }
 
+/** What a hit worked out at the load holds beside its columns: impact speed and descent, and where each came from. */
+export interface HitDerived {
+  speed: Uint16Array;
+  speedSrc: Uint8Array;
+  descent: Int16Array;
+  descentSrc: Uint8Array;
+}
+
 export class HitStore {
   n = 0;
   private cap = 0;
   cols: HitColumns = { n: 0 } as HitColumns;
-  readonly vehicles = new Dict();
-  readonly players = new Dict();
-  readonly teams = new Dict();
-  readonly ammoTypes = new Dict();
-  readonly ammoNames = new Dict();
-  readonly matches: HitMatch[] = [];
+  readonly vehicles: Dict;
+  readonly players: Dict;
+  readonly teams: Dict;
+  readonly ammoTypes: Dict;
+  readonly ammoNames: Dict;
+  readonly matches: HitMatch[];
   /** Per vehicle code, from the catalogue (filled by the page). */
-  meta: (VehicleMeta | null)[] = [];
+  meta: (VehicleMeta | null)[];
   /** Impact speed (m/s), descent (0.01 degrees, + down) and where each came from. */
   speed = new Uint16Array(0);
   speedSrc = new Uint8Array(0);
@@ -93,13 +101,61 @@ export class HitStore {
   /** Hits whose speed and descent are worked out (they are, in order, from 0). */
   derived = 0;
   /** Muzzle speeds the install's catalogue lists, by shell name. */
-  catalogue = new Map<string, number>();
-  readonly flights = new FlightCache();
+  catalogue: Map<string, number>;
+  readonly flights: FlightCache;
   readonly plateHits = new Map<string, PlateHits>();
-  kinds: ShellKind[] = [];
+  kinds: ShellKind[];
 
-  constructor() {
+  /**
+   * `shared`: a store whose dictionaries, matches, catalogue entries and flights this one uses too (its codes
+   * mean the same here): the native app's staging batch and the vehicle shown, whose hits the core holds.
+   */
+  constructor(shared?: HitStore) {
+    this.vehicles = shared?.vehicles ?? new Dict();
+    this.players = shared?.players ?? new Dict();
+    this.teams = shared?.teams ?? new Dict();
+    this.ammoTypes = shared?.ammoTypes ?? new Dict();
+    this.ammoNames = shared?.ammoNames ?? new Dict();
+    this.matches = shared?.matches ?? [];
+    this.meta = shared?.meta ?? [];
+    this.catalogue = shared?.catalogue ?? new Map();
+    this.flights = shared?.flights ?? new FlightCache();
+    this.kinds = shared?.kinds ?? [];
     this.grow(1024);
+  }
+
+  /** Hits already on this store's codes (a page of the core's, a staging batch's), with what was worked out for them. */
+  appendRows(c: HitColumns, d: HitDerived | null): void {
+    this.grow(this.n + c.n);
+    const s = this.n;
+    for (const k of COLUMN_NAMES) (this.cols[k] as Uint8Array).set((c[k] as Uint8Array).subarray(0, c.n), s);
+    if (d) {
+      this.speed.set(d.speed.subarray(0, c.n), s);
+      this.speedSrc.set(d.speedSrc.subarray(0, c.n), s);
+      this.descent.set(d.descent.subarray(0, c.n), s);
+      this.descentSrc.set(d.descentSrc.subarray(0, c.n), s);
+    }
+    this.n += c.n;
+    this.cols.n = this.n;
+    if (d && this.derived === s) this.derived = this.n;
+  }
+
+  /** Room for `n` hits (a selection whose size is known), so pages do not grow the columns again and again. */
+  reserve(n: number): void {
+    this.grow(n);
+  }
+
+  /** Forgets the hits (a staging batch handed on), keeping the room and the shared lists. */
+  clearRows(): void {
+    this.n = 0;
+    this.cols.n = 0;
+    this.derived = 0;
+    this.plateHits.clear();
+  }
+
+  /** Hits `from`..`to` of what was worked out per hit. */
+  derivedOf(from: number, to: number): HitDerived {
+    return { speed: this.speed.subarray(from, to), speedSrc: this.speedSrc.subarray(from, to), descent: this.descent.subarray(from, to), descentSrc: this.descentSrc.subarray(from, to) };
   }
 
   /** Bytes the hits take (columns and what is worked out per hit). */

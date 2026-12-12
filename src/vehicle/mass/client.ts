@@ -12,7 +12,7 @@
 import { create } from 'zustand';
 import { catalogItem } from '../../figures/unitcatalog';
 import { cleanName, family, nameKey } from '../../figures/vehiclenames';
-import { coreEndpoint, inNativeApp } from '../../data/native/core';
+import { call, coreEndpoint, inNativeApp } from '../../data/native/core';
 import { nativeTokens } from '../../data/native/files';
 import { detectBudgets } from '../../data/memory';
 import { probeHostMemory } from '../../data/hostMemory';
@@ -162,8 +162,10 @@ export function vehicleName(id: string): string {
 }
 
 /**
- * Loads the hits of `files` (containers or War Thunder tables): within the RAM budget the viewer detects (half of
- * it: the worker's heap holds the hits), the turret's pose read from the victims' samples, the cache used.
+ * Loads the hits of `files` (containers or War Thunder tables), the turret's pose read from the victims' samples,
+ * the cache used. In a browser within half the RAM budget the viewer detects, at most 3.5 GB (the worker's heap
+ * holds the hits); in the native app the core holds them, within the machine's memory (`ramCore`: what is free
+ * less a reserve), the page keeping only the vehicle shown.
  */
 export async function loadHits(files: File[], opts: { add?: boolean; pose?: boolean; cache?: boolean; only?: string[] | null; budget?: number } = {}): Promise<void> {
   const st = useHitMass.getState();
@@ -176,7 +178,8 @@ export async function loadHits(files: File[], opts: { add?: boolean; pose?: bool
   loaded = opts.add ? [...loaded, ...files] : files;
   const budgets = detectBudgets(null, await probeHostMemory().catch(() => null));
   // A ceiling given by the caller (a probe that fills memory on purpose) stands in.
-  const budget = opts.budget ?? Math.min(budgets.ram * 0.5, 3.5 * 1024 ** 3);
+  const budget = opts.budget ?? Math.min(budgets.ram * 0.5, TAB_HIT_BYTES);
+  const coreBudget = opts.budget ?? budgets.ramCore ?? null;
   let names = namesOf('warthunder');
   for (let k = 0; names === undefined && k < 100; k++) {
     await new Promise((r) => setTimeout(r, 50));
@@ -189,7 +192,7 @@ export async function loadHits(files: File[], opts: { add?: boolean; pose?: bool
   const gen = loadGen;
   const w = ensure();
   const part = (i: number) => ({ files: files.slice(i, i + FILES_PER_MESSAGE), tokens: tokens ? tokens.slice(i, i + FILES_PER_MESSAGE) : null });
-  w.postMessage({ type: 'load', ...part(0), total: files.length, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, jobs, add: !!opts.add, only: opts.add ? st.only : (opts.only ?? null) } satisfies HitWorkerRequest);
+  w.postMessage({ type: 'load', ...part(0), total: files.length, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, coreBudget: core ? coreBudget : null, jobs, add: !!opts.add, only: opts.add ? st.only : (opts.only ?? null) } satisfies HitWorkerRequest);
   // The rest in parts, a task each: the readers start on the first part meanwhile.
   for (let i = FILES_PER_MESSAGE; i < files.length; i += FILES_PER_MESSAGE) {
     await nextTask();
@@ -198,6 +201,9 @@ export async function loadHits(files: File[], opts: { add?: boolean; pose?: bool
   }
   st.set({ busy: false });
 }
+
+/** The most a browser tab's hit load may take: the worker's heap shares Chromium's 4 GB cage with the page's other workers. */
+export const TAB_HIT_BYTES = 3.5 * 1024 ** 3;
 
 /**
  * Files handed to the worker in one message: copying files to a worker costs the page's main thread (17,600 in one
@@ -223,6 +229,9 @@ export function loadedHitFiles(): File[] {
  * files instead (`data/purpose.ts`). The panel goes back to its start.
  */
 export function releaseHits(): void {
+  // The core's store goes too (the native app): its memory is the next view's.
+  const held = useHitMass.getState().stats?.core ?? 0;
+  if (held && inNativeApp()) void coreEndpoint().then((at) => call(at, { case: 'hitStoreRelease', value: { handle: BigInt(held) } }, 'hitStoreInfo')).catch(() => null);
   worker?.terminate();
   worker = null;
   for (const p of pending.values()) p.reject(new Error('released'));

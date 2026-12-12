@@ -93,6 +93,8 @@ pub struct Core {
     tiles_shared: Mutex<std::collections::HashSet<String>>,
     /// Builds of the page's parsed blocks (`BeginBuild`), by the viewer's token.
     builds: Mutex<HashMap<String, Arc<Mutex<crate::blocks::Session>>>>,
+    /// The vehicle-hit store (`hits.rs`), by handle: one at a time, a new one drops the others.
+    hits: Mutex<HashMap<u64, crate::hits::HitStore>>,
 }
 
 /// A build of blocks nobody added to for this long is given up (a load whose page went away).
@@ -119,6 +121,7 @@ impl Core {
             bricks: std::sync::OnceLock::new(),
             tiles_shared: Mutex::new(std::collections::HashSet::new()),
             builds: Mutex::new(HashMap::new()),
+            hits: Mutex::new(HashMap::new()),
         }
     }
 
@@ -292,6 +295,33 @@ impl Core {
             },
             Body::HeatTileQuery(q) => self.heat_tile_query(q, access)?,
             Body::ReadHeatTiles(r) => self.read_heat_tiles(r, out, access)?,
+            // The hit store holds the owner's loads only: never a request from elsewhere.
+            Body::HitStoreAppend(_) | Body::HitStoreCount(_) | Body::HitStoreSelect(_) | Body::HitStoreRelease(_) if !access.paths => bail!(Denied("the hit store".into())),
+            Body::HitStoreAppend(a) => self.hit_store_append(a, data)?,
+            Body::HitStoreCount(c) => {
+                let hits = self.hits.lock().unwrap();
+                let s = hits.get(&c.handle).ok_or_else(|| anyhow!("no hit store {}", c.handle))?;
+                let mut counts = Vec::with_capacity(c.columns.len());
+                for name in &c.columns {
+                    counts.push(out.f64s(&s.count(name)?));
+                }
+                Body::HitStoreCounts(v1::HitStoreCounts { counts, rows: s.rows as u64 })
+            }
+            Body::HitStoreSelect(q) => {
+                let mut hits = self.hits.lock().unwrap();
+                let s = hits.get_mut(&q.handle).ok_or_else(|| anyhow!("no hit store {}", q.handle))?;
+                let idx = s.select(&q.column, &q.codes)?;
+                let from = (q.offset as usize).min(idx.len());
+                let to = if q.limit == 0 { idx.len() } else { (from + q.limit as usize).min(idx.len()) };
+                let page = &idx[from..to];
+                let index = out.u32s(page);
+                let columns = (0..s.columns.len()).map(|k| out.push(&s.gather(k, page))).collect();
+                Body::HitStoreRows(v1::HitStoreRows { total: idx.len() as u64, rows: page.len() as u64, index: Some(index), columns })
+            }
+            Body::HitStoreRelease(r) => {
+                self.hits.lock().unwrap().remove(&r.handle);
+                Body::HitStoreInfo(self.hit_info(r.handle, None, 0, false))
+            }
             _ => return Err(Unsupported("this request".into()).into()),
         })
     }
@@ -808,6 +838,50 @@ impl Core {
         }
     }
 
+    /// Appends hits to a store (`handle` 0: a new one, every other dropped), unless the machine's memory
+    /// would fall under the reserve: then the reply says `full` and nothing is kept.
+    fn hit_store_append(&self, a: v1::HitStoreAppend, input: &[u8]) -> Result<Body> {
+        let spec: Vec<(String, usize)> = a.columns.iter().map(|c| (c.name.clone(), c.width as usize)).collect();
+        let mut hits = self.hits.lock().unwrap();
+        let handle = if a.handle == 0 {
+            // A new load: the last one's hits go first, so their memory is free for it.
+            hits.clear();
+            let h = self.next.fetch_add(1, Ordering::Relaxed);
+            hits.insert(h, crate::hits::HitStore::new(&spec)?);
+            h
+        } else {
+            a.handle
+        };
+        let s = hits.get_mut(&handle).ok_or_else(|| anyhow!("no hit store {handle}"))?;
+        if a.handle != 0 && !spec.is_empty() && !s.same_schema(&spec) {
+            bail!("hit rows of another schema");
+        }
+        let rows = a.rows as usize;
+        let reserve = if a.reserve_bytes > 0 { a.reserve_bytes } else { crate::hits::default_reserve(crate::memory::total_bytes()) };
+        let need = s.bytes_for(rows);
+        let full = rows > 0 && crate::memory::available_bytes() < need.saturating_add(reserve);
+        if !full && rows > 0 {
+            s.append(rows, input)?;
+        }
+        let (n, bytes) = (s.rows as u64, s.bytes());
+        drop(hits);
+        Ok(Body::HitStoreInfo(self.hit_info(handle, Some((n, bytes)), reserve, full)))
+    }
+
+    fn hit_info(&self, handle: u64, held: Option<(u64, u64)>, reserve: u64, full: bool) -> v1::HitStoreInfo {
+        let total = crate::memory::total_bytes();
+        let (rows, bytes) = held.unwrap_or((0, 0));
+        v1::HitStoreInfo {
+            handle,
+            rows,
+            bytes,
+            total_bytes: total,
+            available_bytes: crate::memory::available_bytes(),
+            reserve_bytes: if reserve > 0 { reserve } else { crate::hits::default_reserve(total) },
+            full,
+        }
+    }
+
     fn read_dataset_columns(&self, r: v1::ReadDatasetColumns, out: &mut Payload) -> Result<Body> {
         let ds = self.dataset(r.handle)?;
         let mut cols = Vec::with_capacity(r.names.len());
@@ -1151,6 +1225,10 @@ fn kind_of(b: &Body) -> &'static str {
         Body::Query(_) => "query",
         Body::HeatTileQuery(_) => "heat_tile_query",
         Body::ReadHeatTiles(_) => "read_heat_tiles",
+        Body::HitStoreAppend(_) => "hit_store_append",
+        Body::HitStoreCount(_) => "hit_store_count",
+        Body::HitStoreSelect(_) => "hit_store_select",
+        Body::HitStoreRelease(_) => "hit_store_release",
         _ => "other",
     }
 }

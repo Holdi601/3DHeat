@@ -27,6 +27,7 @@ pub mod dataset;
 pub mod derive;
 pub mod derive_acmi;
 pub mod filter;
+pub mod hits;
 pub mod jsnum;
 pub mod memory;
 pub mod parquet;

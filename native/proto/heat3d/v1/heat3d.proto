@@ -84,6 +84,13 @@ message Envelope {
     CsvBlockScanned csv_block_scanned = 85;
     FinishBuild finish_build = 86;
     DropBuild drop_build = 87;
+    HitStoreAppend hit_store_append = 90;
+    HitStoreInfo hit_store_info = 91;
+    HitStoreCount hit_store_count = 92;
+    HitStoreCounts hit_store_counts = 93;
+    HitStoreSelect hit_store_select = 94;
+    HitStoreRows hit_store_rows = 95;
+    HitStoreRelease hit_store_release = 96;
   }
 
   // Field numbers 100-199 of the body are kept for Stage 2b: sessions, members
@@ -992,4 +999,81 @@ message FinishBuild {
 // Gives up a build of blocks (a failed or cancelled load).
 message DropBuild {
   string token = 1;
+}
+
+// ---------------------------------------------------------------- vehicle hits (docs/vehicle-hits.md)
+
+// The hits of a vehicle-hit load, held in the core (the app's): columns of
+// small numbers and dictionary codes the viewer made (`src/vehicle/mass/types.ts`),
+// limited by the machine's memory, not the page's. The viewer keeps the
+// dictionaries and asks for counts and for the hits of the vehicle it shows.
+// The window's own requests only.
+
+// One column of a hit store: its name and bytes an element (1, 2 or 4).
+message HitColumnSpec {
+  string name = 1;
+  uint32 width = 2;
+}
+
+// Appends `rows` hits: the request's payload holds each column of `columns`
+// in turn, `rows * width` bytes each, every column at an 8-byte boundary.
+// `handle` 0 starts a store (and drops every other hit store of this core);
+// `columns` is the store's schema then, and must match it after.
+message HitStoreAppend {
+  uint64 handle = 1;
+  repeated HitColumnSpec columns = 2;
+  uint64 rows = 3;
+  // Refuse the rows (`full`) when fewer than this many bytes of the machine's
+  // memory would stay free after them; 0: the core's own reserve.
+  uint64 reserve_bytes = 4;
+}
+
+message HitStoreInfo {
+  uint64 handle = 1;
+  uint64 rows = 2;
+  // Bytes the store's columns hold.
+  uint64 bytes = 3;
+  // The machine's memory: installed, free now.
+  uint64 total_bytes = 4;
+  uint64 available_bytes = 5;
+  // The reserve the store leaves free.
+  uint64 reserve_bytes = 6;
+  // The rows asked to append were refused: memory is full.
+  bool full = 7;
+}
+
+// How many hits hold each code of each column named (unsigned columns).
+message HitStoreCount {
+  uint64 handle = 1;
+  repeated string columns = 2;
+}
+
+// Per column asked, one f64 a code (0 .. the column's largest code).
+message HitStoreCounts {
+  repeated Buffer counts = 1;
+  uint64 rows = 2;
+}
+
+// The hits whose `column` code is one of `codes`, `offset` and at most `limit`
+// of them, in store order: every column, and each hit's index in the store.
+message HitStoreSelect {
+  uint64 handle = 1;
+  string column = 2;
+  repeated uint32 codes = 3;
+  uint64 offset = 4;
+  uint64 limit = 5;
+}
+
+message HitStoreRows {
+  // Hits that match in all, and those in this page.
+  uint64 total = 1;
+  uint64 rows = 2;
+  // u32 a hit.
+  Buffer index = 3;
+  // The store's columns in schema order, `rows * width` bytes each.
+  repeated Buffer columns = 4;
+}
+
+message HitStoreRelease {
+  uint64 handle = 1;
 }

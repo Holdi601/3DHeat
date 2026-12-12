@@ -1,19 +1,27 @@
 /**
- * The vehicle-hit analysis worker (docs/vehicle-hits.md): holds the hits of
- * a mass load (`store.ts`), reads the files through a pool of scan workers
- * (`scanWorker.ts`), works out each hit's flight once, and answers the
- * panel's questions - the vehicles and filter values, and for the vehicle
- * shown its plates' statistics and colours, a sample of its hits as marks,
- * the charts and the top lists, a comparison of two halves. Nothing of it
- * runs on the page's frame path; the page gets small results.
+ * The vehicle-hit analysis worker (docs/vehicle-hits.md): reads the files
+ * through a pool of scan workers (`scanWorker.ts`), works out each hit's flight
+ * once, keeps the hits, and answers the panel's questions (`queries.ts`) - the
+ * vehicles and filter values, and for the vehicle shown its plates' statistics
+ * and colours, a sample of its hits as marks, the charts and the top lists, a
+ * comparison of two halves. Nothing of it runs on the page's frame path; the
+ * page gets small results.
+ *
+ * Where the hits are kept: in a browser here (`store.ts`), within the tab's
+ * memory. In the native app the core keeps them (`coreHits.ts`), within the
+ * machine's: this worker keeps the lists their codes point into and the
+ * matches, hands each batch of hits on, and asks the core for the counts and
+ * for the hits of the vehicle shown, on which the same questions run.
  */
 
-import { HitStore, type PlateGeometry, type PlateHits } from './store';
-import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, topBy, twoProportion, victimsOf, type BinField, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
+import { HitStore, type PlateGeometry } from './store';
+import { victimsOf, type BinField, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { ScanReply, ScanRequest } from './scanWorker';
 import type { CoreEndpoint } from '../../data/native/core';
 import type { ChartData } from '../../charts/types';
-import { armourKnown, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, keepVictims, NONE16, RESULTS, type Effect, type VehicleMeta } from './types';
+import { APPEND_BYTES, CORE_BYTES_PER_HIT, CoreHits } from './coreHits';
+import { COUNTED, countsOf, facetsFrom, forgetRows, hit, hitRows, vehicleRows, view, type HitCounts, type PlateSet } from './queries';
+import { keepVictims, type Effect, type VehicleMeta } from './types';
 
 export interface LoadStats {
   files: number;
@@ -34,6 +42,11 @@ export interface LoadStats {
   running: boolean;
   /** The last file that could not be read, and why. */
   lastError?: string;
+  /** The memory the hits may take, and whose it is: this computer's (the native app's core holds them) or the page's. */
+  limit: number;
+  limitOf: 'machine' | 'tab';
+  /** The core's hit store, 0 none (a browser, an older core). */
+  core: number;
 }
 
 /** The comparison: two halves of the hits by one field, A and B values. */
@@ -143,7 +156,7 @@ export type HitWorkerRequest =
    * `files` is the first part of `total` files; the rest follow in `files` messages (one message of thousands of
    * files held the page's main thread for a second: client.ts `FILES_PER_MESSAGE`).
    */
-  | { type: 'load'; files: File[]; total?: number; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean; only?: string[] | null }
+  | { type: 'load'; files: File[]; total?: number; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean; only?: string[] | null; coreBudget?: number | null }
   | { type: 'files'; files: File[]; tokens: (string | null)[] | null }
   | { type: 'cancel' }
   | { type: 'meta'; meta: Record<string, VehicleMeta | null> }
@@ -178,26 +191,92 @@ export type HitWorkerReply =
   | { id: number; type: 'answer'; value: unknown }
   | { id: number; type: 'failed'; message: string };
 
+
+/** The load's lists (vehicles, players, shells), its matches and, in a browser, its hits. */
 let store = new HitStore();
-const stats: LoadStats = { files: 0, done: 0, matches: 0, hits: 0, bytes: 0, rows: 0, kept: 0, cached: 0, native: 0, failed: 0, empty: 0, ms: 0, stopped: 0, running: false };
+const stats: LoadStats = { files: 0, done: 0, matches: 0, hits: 0, bytes: 0, rows: 0, kept: 0, cached: 0, native: 0, failed: 0, empty: 0, ms: 0, stopped: 0, running: false, limit: 0, limitOf: 'tab', core: 0 };
 let pool: Worker[] = [];
 let generation = 0;
 /** The load's files as they arrive (`files` messages), and what to do once more are here. */
 let arriving: { files: File[]; tokens: (string | null)[]; more: () => void } | null = null;
 let metaSent = 0;
 /** Per plates key: the model's plate count and its hits' plates. */
-const plateSets = new Map<string, { count: number; ph: PlateHits; at: Int32Array; vehicle: string; grouping: Grouping }>();
+const plateSets = new Map<string, PlateSet>();
+
+/**
+ * The native app: the core that keeps the hits, the batch being filled for it (on the load's codes, flights worked
+ * out), batches on their way, and the hits of the vehicle shown (paged from the core when it is picked).
+ */
+let remote: CoreHits | null = null;
+let staging: HitStore | null = null;
+let spare: HitStore | null = null;
+let sending: Promise<void> = Promise.resolve();
+let inFlight = 0;
+/** The core said the machine's memory is full: no more files are read. */
+let coreFull = false;
+let shown: { key: string; store: Promise<HitStore> } | null = null;
+/** Bumped when the catalogue's entries arrive: a vehicle's family may take in more of the load's vehicles. */
+let metaVersion = 0;
 
 const post = (m: HitWorkerReply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
+/** Bytes the hits take: in the core and on their way there, or here. */
+function heldBytes(): number {
+  return remote ? remote.bytes + ((staging?.n ?? 0) + inFlight) * CORE_BYTES_PER_HIT : store.bytes();
+}
+
 function progress(): void {
-  stats.hits = store.n;
+  stats.hits = remote ? remote.rows + (staging?.n ?? 0) + inFlight : store.n;
   stats.matches = store.matches.length;
-  stats.bytes = store.bytes();
+  stats.bytes = heldBytes();
+  stats.core = remote?.handle ?? 0;
   const fresh = store.vehicles.list.slice(metaSent);
   metaSent = store.vehicles.list.length;
   post({ type: 'progress', stats: { ...stats }, vehicles: fresh });
 }
+
+/**
+ * Hands the batch to the core (in order, one at a time; the next batch fills meanwhile). A batch the core refuses
+ * (the machine's memory full) is not kept: its files count as not read.
+ */
+function flush(): Promise<void> {
+  const r = remote, batch = staging;
+  if (!r || !batch || !batch.n) return sending;
+  staging = spare ?? new HitStore(store);
+  spare = null;
+  const files = batchFiles;
+  batchFiles = 0;
+  inFlight += batch.n;
+  sending = sending.then(async () => {
+    try {
+      if (remote !== r) return;
+      const d = batch.derivedOf(0, batch.n);
+      for (let from = 0; from < batch.n; ) {
+        const to = Math.min(batch.n, from + Math.max(1, Math.floor(APPEND_BYTES / CORE_BYTES_PER_HIT)));
+        const info = await r.append(batch.cols, d, from, to);
+        if (info.full) {
+          coreFull = true;
+          stats.stopped += files;
+          break;
+        }
+        from = to;
+      }
+    } catch (e) {
+      post({ type: 'error', message: `the core did not take the hits: ${(e as Error).message}` });
+      coreFull = true;
+    } finally {
+      // A batch of a load since replaced is dropped with its lists.
+      if (remote === r) {
+        inFlight -= batch.n;
+        batch.clearRows();
+        spare = batch;
+        arriving?.more();
+      }
+    }
+  });
+  return sending;
+}
+let batchFiles = 0;
 
 /**
  * Muzzle speeds of every shell the install's range catalogues list (`/__heat3d/ranges/wt`, `/__heat3d/ranges/dcs`),
@@ -222,6 +301,27 @@ async function loadCatalogue(): Promise<void> {
   }
 }
 
+/** A core store for a new load, or none (a browser, an older core): then the hits stay here. */
+async function startRemote(core: CoreEndpoint | null): Promise<void> {
+  const old = remote;
+  remote = null;
+  staging = spare = null;
+  inFlight = 0;
+  batchFiles = 0;
+  coreFull = false;
+  shown = null;
+  if (old) await old.release();
+  if (!core) return;
+  try {
+    const r = new CoreHits(core);
+    await r.start();
+    remote = r;
+    staging = new HitStore(store);
+  } catch {
+    // An older core: the hits stay in this worker, within the tab's memory.
+  }
+}
+
 async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<void> {
   const gen = ++generation;
   // Taken from here on: the rest of the files may come while the catalogue loads.
@@ -236,8 +336,14 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
     plateSets.clear();
     metaSent = 0;
     Object.assign(stats, { files: 0, done: 0, rows: 0, kept: 0, cached: 0, native: 0, failed: 0, empty: 0, ms: 0, stopped: 0 });
-  }
+    await startRemote(q.core);
+    if (gen !== generation) return;
+  } else if (remote) coreFull = false;
   await loadCatalogue();
+  // The machine's figure as the page read it (free memory less a margin), else what the core says is free less its reserve.
+  const budget = remote ? (q.coreBudget ?? Math.max(0, remote.available - remote.reserve) + remote.bytes) : q.budget;
+  stats.limit = budget;
+  stats.limitOf = remote ? 'machine' : 'tab';
   const base = stats.files;
   const total = Math.max(q.total ?? q.files.length, q.files.length);
   stats.files += total;
@@ -248,6 +354,10 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
   let next = 0;
   let lastProgress = 0;
   const jobs = Math.max(1, Math.min(q.jobs, total));
+  /** Memory is full: the budget is reached, or the core says the machine's memory is (less its reserve). */
+  const full = () => heldBytes() > budget || coreFull || (remote !== null && remote.total > 0 && remote.available - ((staging?.n ?? 0) + inFlight) * CORE_BYTES_PER_HIT < remote.reserve);
+  /** Batches pile up faster than the core takes them: wait. */
+  const backlog = () => remote !== null && inFlight * CORE_BYTES_PER_HIT > 2 * APPEND_BYTES;
   await new Promise<void>((resolve) => {
     let busy = 0;
     // Readers with nothing to read while the rest of the files are on their way.
@@ -260,15 +370,15 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
     };
     const feed = (w: Worker) => {
       if (gen !== generation) return;
-      if (next >= total || store.bytes() > q.budget) {
-        if (store.bytes() > q.budget && next < total) {
-          stats.stopped = total - next;
+      if (next >= total || full()) {
+        if (full() && next < total) {
+          stats.stopped += total - next;
           next = total;
         }
         if (busy === 0) resolve();
         return;
       }
-      if (next >= files.length) {
+      if (next >= files.length || backlog()) {
         waiting.add(w);
         return;
       }
@@ -295,8 +405,13 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
         else {
           // Only the vehicles picked (memory was full): the other hits are not kept.
           const block = only ? keepVictims(r.block, only) : r.block;
-          if (block.cols.n) store.add(block);
-          store.deriveFlights();
+          const into = remote && staging ? staging : store;
+          if (block.cols.n) into.add(block);
+          into.deriveFlights();
+          if (into === staging) {
+            batchFiles++;
+            if (staging.n * CORE_BYTES_PER_HIT >= APPEND_BYTES) void flush();
+          }
           stats.rows += r.block.rows;
           stats.kept += r.block.kept;
           if (r.cached) stats.cached++;
@@ -339,76 +454,58 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
   if (arriving === own) arriving = null;
   for (const w of pool) w.terminate();
   pool = [];
+  await flush();
+  if (gen !== generation) return;
   stats.running = false;
   stats.ms = performance.now() - t0;
   plateSets.clear();
   store.plateHits.clear();
+  shown = null;
   progress();
 }
 
-function tallyOf(list: readonly string[], col: ArrayLike<number>, n: number, limit = 400): [string, number][] {
-  const c = new Float64Array(list.length);
-  for (let i = 0; i < n; i++) c[col[i]]++;
-  return list.map((s, k) => [s, c[k]] as [string, number]).filter(([s, v]) => s && v > 0).sort((a, b) => b[1] - a[1]).slice(0, limit);
+/**
+ * The store the panel's questions about a vehicle run on: the whole load's in a browser; in the native app the
+ * vehicle's hits (grouping) alone, paged from the core once, while it stays the one shown.
+ */
+function storeFor(vehicle: string, grouping: Grouping): Promise<HitStore> {
+  const r = remote;
+  if (!r) return Promise.resolve(store);
+  const key = `${vehicle}|${grouping}|${r.handle}|${r.rows}|${metaVersion}`;
+  if (shown?.key === key) return shown.store;
+  plateSets.clear();
+  const codes = [...victimsOf(store, vehicle, grouping)];
+  const p = (async () => {
+    await sending;
+    const s = new HitStore(store);
+    let first = true;
+    for await (const page of r.select('victim', codes)) {
+      if (first) s.reserve(page.total);
+      first = false;
+      s.appendRows(page.cols, page.derived);
+    }
+    return s;
+  })();
+  shown = { key, store: p };
+  p.catch(() => {
+    if (shown?.store === p) shown = null;
+  });
+  return p;
 }
 
-function facets(): Facets {
-  const s = store, c = s.cols, n = s.n;
-  const victims = tallyOf(s.vehicles.list, c.victim, n, 100000);
-  const byMatch = (get: (m: (typeof s.matches)[number]) => string) => {
-    const per = new Float64Array(s.matches.length);
-    for (let i = 0; i < n; i++) per[c.match[i]]++;
-    const m = new Map<string, number>();
-    s.matches.forEach((x, k) => m.set(get(x), (m.get(get(x)) ?? 0) + per[k]));
-    return [...m.entries()].filter(([k]) => k).sort((a, b) => b[1] - a[1]);
-  };
-  let d0 = Infinity, d1 = -Infinity;
-  for (const m of s.matches) if (Number.isFinite(m.started)) {
-    d0 = Math.min(d0, m.started);
-    d1 = Math.max(d1, m.started);
-  }
-  return {
-    vehicles: victims.map(([id, hits]) => ({ id, hits })),
-    ammoTypes: tallyOf(s.ammoTypes.list, c.ammoType, n),
-    ammoNames: tallyOf(s.ammoNames.list, c.ammoName, n),
-    maps: byMatch((m) => m.map),
-    modes: byMatch((m) => m.mode),
-    gameVersions: byMatch((m) => m.gameVersion),
-    converterVersions: byMatch((m) => m.converterVersion),
-    teams: tallyOf(s.teams.list, c.victimTeam, n),
-    attackers: tallyOf(s.vehicles.list, c.attacker, n),
-    dates: Number.isFinite(d0) ? [d0, d1] : null,
-  };
+async function facets(): Promise<Facets> {
+  if (!remote) return facetsFrom(store, countsOf(store));
+  await sending;
+  const c = await remote.counts(COUNTED);
+  const counts = Object.fromEntries(COUNTED.map((k, i) => [k, c[i]])) as unknown as HitCounts;
+  return facetsFrom(store, counts);
 }
 
-/** The rows of the vehicle (grouping) in the store. */
-function rowsOf(vehicle: string, grouping: Grouping): Uint32Array {
-  const v = victimsOf(store, vehicle, grouping);
-  const c = store.cols;
-  let k = 0;
-  for (let i = 0; i < store.n; i++) if (v.has(c.victim[i])) k++;
-  const out = new Uint32Array(k);
-  k = 0;
-  for (let i = 0; i < store.n; i++) if (v.has(c.victim[i])) out[k++] = i;
-  return out;
-}
-
-const viewRows = new Map<string, Uint32Array>();
-function vehicleRows(vehicle: string, grouping: Grouping): Uint32Array {
-  const key = `${vehicle}|${grouping}|${store.n}`;
-  let r = viewRows.get(key);
-  if (!r) {
-    if (viewRows.size > 16) viewRows.clear();
-    r = rowsOf(vehicle, grouping);
-    viewRows.set(key, r);
-  }
-  return r;
-}
-
-function plates(q: Extract<HitWorkerRequest, { type: 'plates' }>): { count: number; withPlate: number } {
-  const rows = vehicleRows(q.vehicle, q.grouping);
-  const ph = store.platesFor(`${q.key}|${q.grouping}|${q.vehicle}|${store.n}`, rows, q.plates, q.names, q.turret, q.gun);
-  const at = new Int32Array(store.n).fill(-1);
+async function plates(q: Extract<HitWorkerRequest, { type: 'plates' }>): Promise<{ count: number; withPlate: number }> {
+  const s = await storeFor(q.vehicle, q.grouping);
+  const rows = vehicleRows(s, q.vehicle, q.grouping);
+  const ph = s.platesFor(`${q.key}|${q.grouping}|${q.vehicle}|${s.n}`, rows, q.plates, q.names, q.turret, q.gun);
+  const at = new Int32Array(s.n).fill(-1);
   for (let j = 0; j < rows.length; j++) at[rows[j]] = j;
   plateSets.set(q.key, { count: q.plates.length, ph, at, vehicle: q.vehicle, grouping: q.grouping });
   let withPlate = 0;
@@ -416,245 +513,33 @@ function plates(q: Extract<HitWorkerRequest, { type: 'plates' }>): { count: numb
   return { count: q.plates.length, withPlate };
 }
 
-/** Splits a filter into the comparison's halves. */
-function halves(base: HitFilter, cmp: Compare): [(i: number) => boolean, (i: number) => boolean] {
-  const s = store, c = s.cols;
-  const side = (values: string[]): ((i: number) => boolean) => {
-    const want = new Set(values);
-    switch (cmp.field) {
-      case 'victimTeam': {
-        const t = Uint8Array.from(s.teams.list, (x) => (want.has(x) ? 1 : 0));
-        return (i) => t[c.victimTeam[i]] === 1;
-      }
-      case 'ammoType': {
-        const t = Uint8Array.from(s.ammoTypes.list, (x) => (want.has(x) ? 1 : 0));
-        return (i) => t[c.ammoType[i]] === 1;
-      }
-      case 'kind':
-        return (i) => want.has(s.kindOf(i));
-      case 'won':
-        return (i) => (c.flags[i] & FLAG_RESULT_KNOWN) !== 0 && want.has(c.flags[i] & FLAG_WON ? 'won' : 'lost');
-      default: {
-        const f = cmp.field;
-        const ok = Uint8Array.from(s.matches, (m) => (want.has(String(m[f as 'map'])) ? 1 : 0));
-        return (i) => ok[c.match[i]] === 1;
-      }
+async function answer(q: Extract<HitWorkerRequest, { id: number }>): Promise<void> {
+  switch (q.type) {
+    case 'facets':
+      post({ id: q.id, type: 'answer', value: await facets() });
+      return;
+    case 'plates':
+      post({ id: q.id, type: 'answer', value: await plates(q) });
+      return;
+    case 'view': {
+      const s = await storeFor(q.vehicle, q.grouping);
+      const r = view(s, q, q.platesKey ? plateSets.get(q.platesKey) : undefined);
+      post({ id: q.id, type: 'answer', value: r }, [r.marks.point.buffer, r.marks.normal.buffer, r.marks.index.buffer, r.marks.result.buffer, r.marks.calibre.buffer, r.marks.effects.buffer] as ArrayBuffer[]);
+      return;
     }
-  };
-  void base;
-  return [side(cmp.a), side(cmp.b)];
-}
-
-const EMPTY_MARKS = () => ({ n: 0, point: new Float32Array(0), normal: new Float32Array(0), index: new Uint32Array(0), result: new Uint8Array(0), calibre: new Float32Array(0), effects: new Uint32Array(0) });
-
-function view(q: ViewRequest): ViewResult {
-  const t0 = performance.now();
-  const rows = vehicleRows(q.vehicle, q.grouping);
-  const set = q.platesKey ? plateSets.get(q.platesKey) : undefined;
-  const ps = set && set.vehicle === q.vehicle && set.grouping === q.grouping ? set : undefined;
-  const keep = compileFilter(store, q.filter, ps ? { ph: ps.ph, at: ps.at } : null);
-  const c = store.cols;
-  let kept = 0, known = 0, through = 0, armour = 0;
-  const cov = { plate: 0, angle: 0, dir: 0, speed: 0, distance: 0, pose: 0 };
-  const keptRows: number[] = [];
-  for (let j = 0; j < rows.length; j++) {
-    const i = rows[j];
-    const ak = armourKnown(c, i);
-    if (ak) armour++;
-    if (!keep(i)) continue;
-    kept++;
-    keptRows.push(j);
-    if (ak) {
-      known++;
-      if (c.result[i] >= 2) through++;
+    case 'hit': {
+      // A mark's index is into the store its view ran on: the vehicle shown's in the app.
+      const s = remote ? await shown?.store.catch(() => null) : store;
+      post({ id: q.id, type: 'answer', value: s ? hit(s, q.index, q.platesKey ? plateSets.get(q.platesKey) : undefined) : null });
+      return;
     }
-    if (c.flags[i] & FLAG_DIR) cov.dir++;
-    if (c.flags[i] & FLAG_DIST) cov.distance++;
-    if (c.flags[i] & FLAG_POSE) cov.pose++;
-    if (store.speedSrc[i]) cov.speed++;
-    if (ps) {
-      if (ps.ph.plate[j] >= 0) cov.plate++;
-      if (Number.isFinite(ps.ph.angle[j])) cov.angle++;
+    case 'rows': {
+      const s = await storeFor(q.vehicle, q.grouping);
+      const r = hitRows(s, q, q.platesKey ? plateSets.get(q.platesKey) : undefined);
+      post({ id: q.id, type: 'answer', value: r }, [r.time, r.x, r.y, r.z, r.match, r.player, r.team, ...r.cats.map((x) => x.codes), ...r.nums.map((x) => x.data)].map((a) => a.buffer as ArrayBuffer));
+      return;
     }
   }
-  // No armour result on any of the vehicle's hits (DCS World, IL-2 record none): a penetration rate says nothing, the hits do.
-  const metric: PlateMetric = q.metricAuto && !q.compare ? (armour > 0 ? 'rate' : 'density') : q.metric;
-  let stats: PlateStat[] | null = null;
-  let colours: ViewResult['colours'] = null;
-  let compare: ViewResult['compare'] = null;
-  if (ps) {
-    stats = plateStats(store, ps.ph, ps.count, keep);
-    let diff: number[] | null = null;
-    if (q.compare) {
-      const [ha, hb] = halves(q.filter, q.compare);
-      const a = plateStats(store, ps.ph, ps.count, (i) => keep(i) && ha(i));
-      const b = plateStats(store, ps.ph, ps.count, (i) => keep(i) && hb(i));
-      diff = a.map((x, k) => (x.known >= q.minHits && b[k].known >= q.minHits ? x.rate - b[k].rate : NaN));
-      const z = a.map((x, k) => twoProportion(x.through, x.known, b[k].through, b[k].known).z);
-      compare = { a, b, diff, z, aHits: a.reduce((s, x) => s + x.hits, 0), bHits: b.reduce((s, x) => s + x.hits, 0) };
-    }
-    colours = plateColours(stats, q.compare ? 'diff' : metric, q.minHits, diff, q.centre);
-  }
-  // Marks: an even sample of the kept hits that lie on a plate.
-  let marks = EMPTY_MARKS();
-  if (ps && q.marks > 0) {
-    const on = keptRows.filter((j) => ps.ph.plate[j] >= 0 && Number.isFinite(ps.ph.point[j * 3]));
-    const step = Math.max(1, on.length / q.marks);
-    const n = Math.min(on.length, q.marks);
-    marks = { n, point: new Float32Array(n * 3), normal: new Float32Array(n * 3), index: new Uint32Array(n), result: new Uint8Array(n), calibre: new Float32Array(n), effects: new Uint32Array(n) };
-    for (let k = 0; k < n; k++) {
-      const j = on[Math.floor(k * step)];
-      const i = rows[j];
-      marks.point.set(ps.ph.point.subarray(j * 3, j * 3 + 3), k * 3);
-      marks.normal.set(ps.ph.normal.subarray(j * 3, j * 3 + 3), k * 3);
-      marks.index[k] = i;
-      marks.result[k] = c.result[i];
-      marks.calibre[k] = c.calibre[i] / 10;
-      marks.effects[k] = c.effects[i];
-    }
-  }
-  // Charts and tables over the kept hits (of the plate asked, when one is).
-  const onPlate = ps && q.plate >= 0 ? (i: number) => ps.at[i] >= 0 && ps.ph.plate[ps.at[i]] === q.plate : null;
-  const keepChart = onPlate ? (i: number) => keep(i) && onPlate(i) : keep;
-  const charts = q.charts.map((ch) => (ch.kind === 'rate' ? rateOver(store, rows, ch.field, keepChart, ps?.ph ?? null, ch.split) : histogram(store, rows, ch.field, keepChart, ps?.ph ?? null)));
-  const top: Record<string, TopRow[]> = {};
-  for (const by of q.top) top[by] = topBy(store, rows, by, keepChart, 20);
-  return { key: `${q.vehicle}|${q.grouping}`, hits: rows.length, kept, known, through, metric, stats, colours, compare, marks, charts, top, coverage: cov, ms: performance.now() - t0 };
-}
-
-/** The rows of a vehicle that pass the filter, as a table (at most `limit`, an even sample past it). */
-function hitRows(q: Extract<HitWorkerRequest, { type: 'rows' }>): HitRows {
-  const s = store, c = s.cols;
-  const rows = vehicleRows(q.vehicle, q.grouping);
-  const set = q.platesKey ? plateSets.get(q.platesKey) : undefined;
-  const ps = set && set.vehicle === q.vehicle && set.grouping === q.grouping ? set : undefined;
-  const keep = compileFilter(s, q.filter, ps ? { ph: ps.ph, at: ps.at } : null);
-  const js: number[] = [];
-  for (let j = 0; j < rows.length; j++) if (keep(rows[j])) js.push(j);
-  const step = Math.max(1, js.length / Math.max(1, q.limit));
-  const n = Math.min(js.length, q.limit);
-  const pick = (k: number) => js[Math.floor(k * step)];
-  /** Codes into a list of their own, made as they come. */
-  const coder = () => {
-    const m = new Map<string, number>();
-    const labels: string[] = [];
-    return { labels, code: (v: string) => {
-      let k = m.get(v);
-      if (k === undefined) m.set(v, (k = labels.push(v) - 1));
-      return k;
-    } };
-  };
-  const catNames = ['vehicle', 'attacker', 'attacker class', 'attacker nation', 'shell type', 'shell', 'shell kind', 'result', 'plate', 'map', 'mode', 'version', 'converter', 'shooter'];
-  const coders = catNames.map(() => coder());
-  const codes = catNames.map(() => new Uint32Array(n));
-  const numNames = ['angle', 'speed', 'descent', 'distance', 'effMm', 'calibre', 'damage', 'penetrated', 'won', ...EFFECTS];
-  const nums = numNames.map(() => new Float32Array(n));
-  const out: HitRows = { n, total: js.length, time: new Float32Array(n), x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), match: new Uint32Array(n), matchLabels: [], player: new Uint32Array(n), playerLabels: [], team: new Uint32Array(n), teamLabels: [], cats: [], nums: [] };
-  const mc = coder(), pc = coder(), tc = coder();
-  for (let k = 0; k < n; k++) {
-    const j = pick(k);
-    const i = rows[j];
-    const m = s.matches[c.match[i]];
-    out.time[k] = c.time[i];
-    const pj = ps ? ps.at[i] : -1;
-    if (ps && pj >= 0 && Number.isFinite(ps.ph.point[pj * 3])) {
-      out.x[k] = ps.ph.point[pj * 3];
-      out.y[k] = ps.ph.point[pj * 3 + 1];
-      out.z[k] = ps.ph.point[pj * 3 + 2];
-    } else if (c.flags[i] & FLAG_LOCAL) {
-      out.x[k] = c.lx[i] / 1000;
-      out.y[k] = c.ly[i] / 1000;
-      out.z[k] = c.lz[i] / 1000;
-    }
-    out.match[k] = mc.code(m.id);
-    out.player[k] = pc.code(s.players.list[c.attackerPlayer[i]]);
-    out.team[k] = tc.code(s.teams.list[c.victimTeam[i]]);
-    const meta = s.meta[c.attacker[i]];
-    const plate = ps && pj >= 0 ? ps.ph.plate[pj] : -1;
-    const vals = [
-      s.vehicles.list[c.victim[i]],
-      s.vehicles.list[c.attacker[i]],
-      meta?.cls ?? '',
-      meta?.nation ?? '',
-      s.ammoTypes.list[c.ammoType[i]],
-      s.ammoNames.list[c.ammoName[i]],
-      s.kindOf(i),
-      RESULTS[c.result[i]],
-      plate >= 0 && q.plateNames ? (q.plateNames[plate] ?? '') : '',
-      m.map,
-      m.mode,
-      m.gameVersion,
-      m.converterVersion,
-      s.players.list[c.attackerPlayer[i]],
-    ];
-    for (let a = 0; a < vals.length; a++) codes[a][k] = coders[a].code(vals[a]);
-    const flag = c.flags[i];
-    const v = [
-      ps && pj >= 0 ? ps.ph.angle[pj] : NaN,
-      s.speedSrc[i] ? s.speed[i] : NaN,
-      s.descent[i] !== NONE16 ? s.descent[i] / 100 : NaN,
-      flag & FLAG_DIST ? c.dist[i] / 4 : NaN,
-      ps && pj >= 0 ? ps.ph.effMm[pj] : NaN,
-      c.calibre[i] ? c.calibre[i] / 10 : NaN,
-      c.flags2[i] & FLAG2_DAMAGE ? c.damage[i] / 10 : NaN,
-      armourKnown(c, i) ? (c.result[i] >= 2 ? 1 : 0) : NaN,
-      flag & FLAG_RESULT_KNOWN ? (flag & FLAG_WON ? 1 : 0) : NaN,
-      ...EFFECTS.map((_, b) => (c.effects[i] & (1 << b) ? 1 : 0)),
-    ];
-    for (let a = 0; a < v.length; a++) nums[a][k] = v[a];
-  }
-  out.matchLabels = mc.labels;
-  out.playerLabels = pc.labels;
-  out.teamLabels = tc.labels;
-  out.cats = catNames.map((name, a) => ({ name, codes: codes[a], labels: coders[a].labels }));
-  out.nums = numNames.map((name, a) => ({ name, data: nums[a] }));
-  return out;
-}
-
-function hit(index: number, platesKey: string | null): HitDetail | null {
-  const s = store, c = s.cols;
-  if (index < 0 || index >= s.n) return null;
-  const m = s.matches[c.match[index]];
-  const ps = platesKey ? plateSets.get(platesKey) : undefined;
-  const j = ps ? ps.at[index] : -1;
-  const effects = EFFECTS.filter((_, b) => c.effects[index] & (1 << b));
-  const flag = c.flags[index];
-  return {
-    index,
-    match: { id: m.id, file: m.file, map: m.map, mode: m.mode, started: m.started, gameVersion: m.gameVersion },
-    time: c.time[index],
-    victim: s.vehicles.list[c.victim[index]],
-    attacker: s.vehicles.list[c.attacker[index]],
-    victimPlayer: s.players.list[c.victimPlayer[index]],
-    attackerPlayer: s.players.list[c.attackerPlayer[index]],
-    victimTeam: s.teams.list[c.victimTeam[index]],
-    attackerTeam: s.teams.list[c.attackerTeam[index]],
-    won: flag & FLAG_RESULT_KNOWN ? (flag & FLAG_WON) !== 0 : null,
-    result: RESULTS[c.result[index]],
-    resultSource: c.result[index] ? (c.flags2[index] & FLAG2_RESULT_DERIVED ? 'derived' : 'recorded') : 'unknown',
-    calibre: c.calibre[index] ? c.calibre[index] / 10 : null,
-    ammoType: s.ammoTypes.list[c.ammoType[index]],
-    ammoName: s.ammoNames.list[c.ammoName[index]],
-    kind: s.kindOf(index),
-    part: c.part[index],
-    speed: s.speedSrc[index] ? s.speed[index] : null,
-    speedSource: sourceName(s.speedSrc[index]),
-    descent: s.descent[index] !== NONE16 ? s.descent[index] / 100 : null,
-    descentSource: sourceName(s.descentSrc[index]),
-    distance: flag & FLAG_DIST ? c.dist[index] / 4 : null,
-    distanceSource: flag & FLAG_DIST ? 'derived' : 'unknown',
-    angle: ps && j >= 0 && Number.isFinite(ps.ph.angle[j]) ? ps.ph.angle[j] : null,
-    angleSource: ps && j >= 0 ? sourceName(ps.ph.angleSrc[j]) : 'unknown',
-    effMm: ps && j >= 0 && Number.isFinite(ps.ph.effMm[j]) ? ps.ph.effMm[j] : null,
-    plate: ps && j >= 0 ? ps.ph.plate[j] : -1,
-    effects,
-    damage: c.flags2[index] & FLAG2_DAMAGE ? c.damage[index] / 1000 : null,
-    pointSource: flag & FLAG_LOCAL ? (c.flags2[index] & FLAG2_LOCAL_EST ? 'estimate' : 'recorded') : 'unknown',
-    dirSource: flag & FLAG_DIR ? (c.flags2[index] & FLAG2_DIR_DERIVED ? 'derived' : 'recorded') : 'unknown',
-    local: flag & FLAG_LOCAL ? [c.lx[index] / 1000, c.ly[index] / 1000, c.lz[index] / 1000] : null,
-    dir: flag & FLAG_DIR ? [c.dx[index] / 127, c.dy[index] / 127, c.dz[index] / 127] : null,
-    pose: (flag & FLAG_POSE) !== 0,
-  };
 }
 
 self.onmessage = (e: MessageEvent<HitWorkerRequest>) => {
@@ -679,6 +564,8 @@ self.onmessage = (e: MessageEvent<HitWorkerRequest>) => {
         for (const w of pool) w.terminate();
         pool = [];
         stats.running = false;
+        // The hits read so far are kept, as in a browser.
+        void flush().then(progress);
         progress();
         return;
       case 'meta':
@@ -686,27 +573,11 @@ self.onmessage = (e: MessageEvent<HitWorkerRequest>) => {
           const code = store.vehicles.get(id);
           if (code !== undefined) store.meta[code] = m;
         }
-        viewRows.clear();
+        forgetRows(store);
+        metaVersion++;
         return;
-      case 'facets':
-        post({ id: q.id, type: 'answer', value: facets() });
-        return;
-      case 'plates':
-        post({ id: q.id, type: 'answer', value: plates(q) });
-        return;
-      case 'view': {
-        const r = view(q);
-        post({ id: q.id, type: 'answer', value: r }, [r.marks.point.buffer, r.marks.normal.buffer, r.marks.index.buffer, r.marks.result.buffer, r.marks.calibre.buffer, r.marks.effects.buffer] as ArrayBuffer[]);
-        return;
-      }
-      case 'hit':
-        post({ id: q.id, type: 'answer', value: hit(q.index, q.platesKey) });
-        return;
-      case 'rows': {
-        const r = hitRows(q);
-        post({ id: q.id, type: 'answer', value: r }, [r.time, r.x, r.y, r.z, r.match, r.player, r.team, ...r.cats.map((x) => x.codes), ...r.nums.map((x) => x.data)].map((a) => a.buffer as ArrayBuffer));
-        return;
-      }
+      default:
+        answer(q).catch((err) => post({ id: q.id, type: 'failed', message: (err as Error).message ?? String(err) }));
     }
   } catch (err) {
     if ('id' in q) post({ id: q.id, type: 'failed', message: (err as Error).message ?? String(err) });
@@ -714,7 +585,10 @@ self.onmessage = (e: MessageEvent<HitWorkerRequest>) => {
   }
 };
 
-/** For the tests: the store the worker holds. */
+/** For the tests: the store the worker holds (its lists; in a browser its hits), and the vehicle shown's. */
 export function _store(): HitStore {
   return store;
+}
+export function _shown(): Promise<HitStore> | null {
+  return shown?.store ?? null;
 }

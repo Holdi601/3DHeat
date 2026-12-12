@@ -15,6 +15,7 @@
   "vhits.load.poseTitle": "Reads the victims' turret yaw and gun elevation, so hits on a turned turret land on its plates at rest. Costs a little more reading.",
   "vhits.load.stats": "{done} of {files} files · {matches} matches · {hits, plural, one {# hit} other {# hits}} · {bytes} · {seconds} s",
   "vhits.load.read": "Read {rows} of {total} rows · {cached} from the cache · {native} by the native core · {empty} without hits · {failed} failed",
+  "vhits.load.limit": "Room for hits: {bytes} ({where, select, machine {this computer's memory: the app keeps the hits outside the page} other {this browser tab's share}})",
   "vhits.load.stopped": "Stopped at the memory ceiling: {n, plural, one {# file} other {# files}} left unread. Narrow the selection (a map, a mode, dates) to load the rest.",
   "vhits.load.back": "Back to the loaded match",
   "vhits.vehicle.title": "Vehicle",

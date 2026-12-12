@@ -20,6 +20,7 @@
  *   terrainLevel(name, index, bin)  a tiled terrain's level from its index text and .bin bytes (the probe's made-up one)
  *   heatTiles(query, place) heat from the core's tile pyramid instead of rows (Stage 6), null stops; then
  *   heatTileStats()         the pyramid, bytes and tiles received, time to the first tile
+ *   hits()                  the vehicle-hit analysis's module: load hits, read its state, change its view
  */
 
 import { call, coreEndpoint } from './core';
@@ -266,6 +267,11 @@ export function installNativeHook(): void {
         transferMs: t2 - t1,
         gbPerS: bytes / 1e9 / ((t2 - t1) / 1e3),
       };
+    },
+
+    /** The vehicle-hit analysis's own module (`loadHits`, `useHitMass`, `patchHits`, ...), for `native/tools/probe-native-hits.mjs`. */
+    hits() {
+      return import('../../vehicle/mass/client');
     },
   };
   (globalThis as unknown as { __heat3dNative: typeof hook }).__heat3dNative = hook;

@@ -210,6 +210,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <div className="hint">
             {t('vhits.load.read', { rows: st.kept, total: st.rows, cached: st.cached, native: st.native, empty: st.empty, failed: st.failed })}
           </div>
+          {st.limit > 0 && <div className="hint" data-vhits="limit">{t('vhits.load.limit', { bytes: formatBytes(st.limit), where: st.limitOf })}</div>}
           {st.stopped > 0 && !(f && !st.running) && <div className="hint vehicle-warn">{t('vhits.load.stopped', { n: st.stopped })}</div>}
         </div>
       )}

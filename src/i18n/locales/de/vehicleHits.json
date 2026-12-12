@@ -15,6 +15,7 @@
   "vhits.load.poseTitle": "Liest den Turmdrehwinkel und die Rohrerhöhung der getroffenen Fahrzeuge. So landen Treffer auf einem gedrehten Turm korrekt auf seinen Platten im Ruhezustand. Kostet etwas mehr Lesezeit.",
   "vhits.load.stats": "{done} von {files} Dateien · {matches} Matches · {hits, plural, one {# Treffer} other {# Treffer}} · {bytes} · {seconds} s",
   "vhits.load.read": "Gelesen: {rows} von {total} Zeilen · {cached} aus dem Cache · {native} vom nativen Kern · {empty} ohne Treffer · {failed} fehlgeschlagen",
+  "vhits.load.limit": "Platz für Treffer: {bytes} ({where, select, machine {der Speicher dieses Computers: die App hält die Treffer außerhalb der Seite} other {der Anteil dieses Browser-Tabs}})",
   "vhits.load.stopped": "Gestoppt am Speicherlimit: {n, plural, one {# Datei} other {# Dateien}} nicht gelesen. Schränke die Auswahl ein (eine Karte, einen Modus, Daten), um den Rest zu laden.",
   "vhits.load.back": "Zurück zum geladenen Match",
   "vhits.vehicle.title": "Fahrzeug",

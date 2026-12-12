@@ -243,12 +243,15 @@ export class FlightCache {
     return this.m.size;
   }
   solve(s: Shell, range: number, dh: number, elevationHint: number | null = null): Flight | null {
-    const rb = Math.max(2, range / 200), hb = Math.max(1, range / 1000);
+    // The steps as the key holds them, and the flight solved at the key's own point: the same key gives the same
+    // flight whichever hit asked first (a vehicle's hits worked out alone match the whole load's).
+    const rb = Math.round(Math.max(2, range / 200) * 10) / 10, hb = Math.round(Math.max(1, range / 1000) * 10) / 10;
     const ri = Math.round(range / rb), hi = Math.round(dh / hb);
-    const key = `${s.v0}|${s.k.toPrecision(4)}|${s.indirect ? 1 : 0}|${rb.toFixed(1)}|${ri}|${hi}|${elevationHint === null ? '' : Math.round(elevationHint)}`;
+    const eh = elevationHint === null ? null : Math.round(elevationHint);
+    const key = `${s.v0}|${s.k}|${s.indirect ? 1 : 0}|${s.powered ? 1 : 0}|${rb}|${ri}|${hb}|${hi}|${eh ?? ''}`;
     let r = this.m.get(key);
     if (r === undefined) {
-      r = solveFlight(s, ri * rb, hi * hb, elevationHint);
+      r = solveFlight(s, ri * rb, hi * hb, eh);
       if (this.m.size > 400_000) this.m.clear();
       this.m.set(key, r);
     }
