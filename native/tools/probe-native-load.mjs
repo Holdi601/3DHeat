@@ -4,6 +4,7 @@
  *   node native/tools/probe-native-load.mjs --dir <rowceiling folder> --rows 100,400 [--path core|page]
  *                                           [--exe <3dheat-app.exe>] [--page-rows N] [--repeat 2]
  *   node native/tools/probe-native-load.mjs --list <files.txt> --matches 50,200 [--purpose moves] [--path core|page]
+ *                                           [--profile <path>] [--heap-profile <path>] [--frames-ms 8000]
  *
  * `--list` loads real files instead (one path a line, the first N of them for each count in
  * `--matches`), mapped the way the app maps them on its own (`autoMap`), or for a purpose of the
@@ -27,12 +28,14 @@
  *   core       the app process's private bytes, peak and after
  *   machine    how far free memory fell during the load: shared memory (the columns both the
  *              core and the page see) is in neither process's private bytes, but is in this
- *   frames     p50 / p99 / max frame time over 8 s of camera motion with the timeline playing
+ *   frames     p50 / p99 / max frame time over 8 s (`--frames-ms`) of camera motion with the timeline playing;
+ *              `--profile` records the page's CPU over them and prints the functions that took most
+ *   heap       the page's JavaScript heap once loaded (after a collection) and its array buffers' bytes
  *
  * Windows only (WebView2's DevTools port).
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, linkSync, readFileSync } from 'node:fs';
+import { existsSync, linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -53,6 +56,42 @@ const PER_FILE = 10_000_000;
 const purpose = arg('purpose', null);
 const OUT = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-load')));
 const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
+/** `--profile <path>`: a CPU profile of the page over the frames, written to <path>-<load>.cpuprofile, its top self times printed. */
+const PROFILE = arg('profile', null);
+const FRAMES_MS = Number(arg('frames-ms', 8000));
+
+/** `--heap-profile <path>`: a sampling heap profile of the page over the load, written to <path>-<load>.heapprofile, the sites holding most printed. */
+const HEAP_PROFILE = arg('heap-profile', null);
+
+/** Where the bytes still held after a load were allocated (`HeapProfiler.getSamplingProfile`), largest first, in MB. */
+function topHeld(prof, n) {
+  const by = new Map();
+  const walk = (node, stack) => {
+    const f = node.callFrame;
+    const here = `${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`;
+    const path = [...stack, here].slice(-3).join(' < ');
+    if (node.selfSize) by.set(path, (by.get(path) ?? 0) + node.selfSize);
+    for (const c of node.children ?? []) walk(c, f.functionName || f.url ? [...stack, here] : stack);
+  };
+  walk(prof.head, []);
+  return [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, b]) => `${(b / 2 ** 20).toFixed(0)} MB ${k}`);
+}
+
+/** The functions that took the most time themselves in a CPU profile (`Profiler.stop`), in ms. */
+function topSelf(prof, n) {
+  const by = new Map();
+  const nodes = new Map(prof.nodes.map((x) => [x.id, x]));
+  const dt = prof.timeDeltas ?? [];
+  const total = new Map();
+  prof.samples?.forEach((id, i) => total.set(id, (total.get(id) ?? 0) + (dt[i] ?? 0) / 1000));
+  for (const [id, ms] of total) {
+    const f = nodes.get(id)?.callFrame;
+    if (!f) continue;
+    const key = `${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`;
+    by.set(key, (by.get(key) ?? 0) + ms);
+  }
+  return [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, ms]) => `${ms.toFixed(0)} ms ${k}`);
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!dir && !list) throw new Error('--dir or --list is required');
 
@@ -176,6 +215,9 @@ async function attempt(rows) {
       extraNumeric: Object.fromEntries(extra.map((c) => [c, true])),
       axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 },
     };
+    // `--heap-profile`: V8's sampling heap profiler over the load; what is still held after it, by where it was made.
+    const hp = HEAP_PROFILE ? await page.context().newCDPSession(page) : null;
+    if (hp) await hp.send('HeapProfiler.enable').then(() => hp.send('HeapProfiler.startSampling', { samplingInterval: 1 << 16 }));
     const load = await page.evaluate(async ([m, purpose]) => {
       const t0 = performance.now();
       const files = [...document.getElementById('__probe_files').files];
@@ -191,15 +233,32 @@ async function attempt(rows) {
         return { ok: false, error: String(e?.message ?? e), loadMs: performance.now() - t0 };
       }
     }, [list ? null : mapping, purpose]);
+    let held = null;
+    if (hp) {
+      await hp.send('HeapProfiler.collectGarbage').catch(() => {});
+      const { profile: hprof } = await hp.send('HeapProfiler.getSamplingProfile');
+      await hp.send('HeapProfiler.stopSampling').catch(() => {});
+      writeFileSync(`${HEAP_PROFILE}-${rows}.heapprofile`, JSON.stringify(hprof));
+      held = topHeld(hprof, 25);
+      await hp.detach().catch(() => {});
+    }
     const after = memory(app.pid);
     let frames = null;
+    let heap = null;
+    let profile = null;
     if (load.ok) {
-      frames = await page.evaluate(async () => {
+      // The page's JavaScript heap once loaded (FB12-D1: what the page holds of a core-built load):
+      // V8's own objects apart from the array buffers' memory.
+      const rt = await page.context().newCDPSession(page);
+      await rt.send('HeapProfiler.collectGarbage').catch(() => {});
+      heap = await rt.send('Runtime.getHeapUsage').catch(() => null);
+      if (PROFILE) await rt.send('Profiler.enable').then(() => rt.send('Profiler.setSamplingInterval', { interval: 200 })).then(() => rt.send('Profiler.start'));
+      frames = await page.evaluate(async (ms) => {
         const eng = globalThis.__3dheat_engine;
         await globalThis.__heat3dNative.play(true);
         const dts = [];
         let last = performance.now();
-        const until = last + 8000;
+        const until = last + ms;
         while (performance.now() < until) {
           eng.camera.setOrientationDegrees(eng.camera.yawDegrees + 0.3, eng.camera.pitchDegrees);
           await new Promise((r) => requestAnimationFrame(r));
@@ -211,10 +270,16 @@ async function attempt(rows) {
         const s = dts.slice(30).sort((a, b) => a - b);
         const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
         return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1] };
-      });
+      }, FRAMES_MS);
+      if (PROFILE) {
+        const { profile: prof } = await rt.send('Profiler.stop');
+        writeFileSync(`${PROFILE}-${rows}.cpuprofile`, JSON.stringify(prof));
+        profile = topSelf(prof, 20);
+      }
+      await rt.detach().catch(() => {});
     }
     if (aborted) load.error = `aborted: free memory under ${MIN_FREE / 2 ** 30} GB`;
-    return { rows, path, files: picked.length, load: aborted ? { ...load, ok: false } : load, frames, memory: { before, after, peak }, errors: errors.slice(0, 5) };
+    return { rows, path, files: picked.length, load: aborted ? { ...load, ok: false } : load, frames, heap, profile, held, memory: { before, after, peak }, errors: errors.slice(0, 5) };
   } finally {
     sampling = false;
     await sampler;
@@ -240,8 +305,12 @@ for (const rows of loads) {
       `${list ? `${rows} files` : `${rows / 1e6}M`} ${path}${purpose ? ` ${purpose}` : ''}: ${r.load.ok ? `${r.load.stats?.rows ?? '?'} core rows, ` : ''}`.trimEnd() +
         ` ${r.load.ok ? `${(r.load.loadMs / 1000).toFixed(1)} s, ${r.load.rows} page rows, resident ${r.load.resident} dropped ${r.load.dropped}` : `FAILED ${r.load.error}`}` +
         ` | page peak ${gb(r.memory.peak.page)} GB, core peak ${gb(r.memory.peak.app)} GB, machine ${gb((r.memory.before?.free ?? 0) - r.memory.peak.freeMin)} GB used at peak` +
-        (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms` : ''),
+        (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms` : '') +
+        (r.heap ? ` | JS heap ${gb(r.heap.usedSize)} GB, array buffers ${gb(r.heap.backingStorageSize ?? 0)} GB` : '') +
+        (r.load.ok && r.load.stats?.rows ? ` | core ${Math.round(((r.memory.after?.app ?? 0) - (r.memory.before?.app ?? 0)) / r.load.stats.rows)} B/row held after` : ''),
     );
+    if (r.held) console.log(`  page heap still held after the load, by where it was made:\n  ${r.held.join('\n  ')}`);
+    if (r.profile) console.log(`  page CPU over the frames:\n  ${r.profile.join('\n  ')}`);
   }
 }
 console.log(JSON.stringify(results, null, 1));

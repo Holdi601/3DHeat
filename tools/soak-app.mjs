@@ -30,6 +30,10 @@
  *   stuck     "loading" shown for 10 min without progress, or the engine's frames standing still
  *   crash     the app ended, its page was reloaded, or a crash/freeze report appeared in its data folder
  *   leak      memory (app + WebView2, or the browser) growing faster than `--leak-mb-h` over the run's last 80 %
+ *   heap      (app) the page's JavaScript heap over `--heap-mb-max` (1500 MB) at any cycle: the app's page holds
+ *             nothing that grows with the rows (FB12-D1)
+ *   release   a load of a quarter of the rows of the one before, or fewer, after which the memory (app + WebView2)
+ *             did not fall by `--release-frac` (0.5) of what the larger load held over the idle app
  * Exit 0 when none of them happened (leak judged only on runs of 1 h or more).
  *
  * The app runs with its window hidden (`HEAT3D_HIDDEN_WINDOW`), its own data folder, DevTools attached only
@@ -64,6 +68,11 @@ const BIG_ROWS = Number(arg('big-rows', '2000000'));
 const SESSION_EVERY = Number(arg('session-every', '0'));
 const IMPAIR = arg('impair', '120,40,0.03');
 const LEAK_MB_H = Number(arg('leak-mb-h', '400'));
+// FB12-D1 (the app holds nothing data-proportional in its page): the page's JavaScript heap stays under this
+// whatever was loaded (app 1500 MB; V8's heap ends at about 4 GB), and a load much smaller than the one before
+// gives memory back (`--release-frac`: at least this share of what the larger load held over the idle app).
+const HEAP_MB_MAX = Number(arg('heap-mb-max', TARGET === 'app' ? '1500' : '0'));
+const RELEASE_FRAC = Number(arg('release-frac', '0.5'));
 const RELAY_HOST = '3dheat-report-relay.joypro-report-relay.workers.dev';
 const DATA = join(OUT, 'data');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,6 +99,10 @@ const status = {
   restarts: 0,
   errors: [],
   memory: [],
+  /** Samples of the page's heap over `HEAP_MB_MAX`. */
+  heapHigh: [],
+  /** Loads much smaller than the one before after which memory did not fall (`RELEASE_FRAC`). */
+  notReleased: [],
   frames: { p99Worst: 0, maxGapWorst: 0 },
   skipped: {},
   last: null,
@@ -102,6 +115,39 @@ const writeStatus = () => {
 };
 const log = (s) => console.log(`${now().slice(11, 19)} ${s}`);
 const count = (o, k) => (o[k] = (o[k] ?? 0) + 1);
+
+// ---------------------------------------------------------------- the page's heap, memory given back
+let idleTotal = null;
+let lastLoad = null;
+let pendingRelease = null;
+/**
+ * After each cycle: the page's heap against `HEAP_MB_MAX`, and whether a load of a quarter of the rows of the
+ * one before (or fewer) gave back at least `RELEASE_FRAC` of what that one held over the idle app - judged on
+ * the sample after the load and the one cycle after (the page lets a dataset's columns go a few seconds late).
+ */
+function judgeMemory(action, mem) {
+  const rows = status.last?.rows ?? 0;
+  const heap = status.last?.heapMB ?? null;
+  // The idle app: the least memory seen so far (a cycle without data, or with the smallest load).
+  idleTotal = Math.min(idleTotal ?? Infinity, mem.total);
+  if (HEAP_MB_MAX > 0 && heap !== null && heap > HEAP_MB_MAX) status.heapHigh.push({ at: now(), action, rows, heapMB: heap });
+  if (pendingRelease) {
+    const p = pendingRelease;
+    if (mem.total <= p.want) pendingRelease = null;
+    else if (++p.samples >= 2) {
+      status.notReleased.push({ at: now(), fromRows: p.fromRows, rows: p.rows, fromMB: p.fromMB, nowMB: mem.total, wantMB: Math.round(p.want) });
+      pendingRelease = null;
+    }
+  }
+  if (action !== 'load' || !rows) return;
+  if (lastLoad && idleTotal !== null && rows * 4 <= lastLoad.rows && lastLoad.total > idleTotal) {
+    const want = lastLoad.total - RELEASE_FRAC * (lastLoad.total - idleTotal);
+    pendingRelease = { fromRows: lastLoad.rows, rows, fromMB: lastLoad.total, want, samples: 0 };
+    if (mem.total <= want) pendingRelease = null;
+    else pendingRelease.samples = 1;
+  }
+  lastLoad = { rows, total: mem.total };
+}
 
 // ---------------------------------------------------------------- synthetic data and levels
 /** Tracks of `persons` walking for `rows / persons` steps, two teams. */
@@ -814,6 +860,7 @@ async function main() {
       const mem = await memoryMB(app);
       status.memory.push({ h: Number(((Date.now() - Date.parse(status.started)) / 3.6e6).toFixed(3)), ...mem, rows: status.last?.rows ?? 0, heapMB: status.last?.heapMB ?? null, key: loadedKey });
       if (status.memory.length > 2000) status.memory.splice(1, 1);
+      judgeMemory(name, mem);
       log(`#${status.cycles} ${name}: ${said} | ${ok ? 'ok' : 'NOT OK'} | p99 ${Math.round(status.last?.p99 ?? 0)} ms max ${Math.round(status.last?.maxGap ?? 0)} ms | ${mem.total} MB`);
       writeStatus();
       if (!ok) await recover(name);
@@ -844,10 +891,10 @@ async function main() {
   }
   status.leakMBperHour = Math.round(slope);
   const leak = status.hoursRun >= 1 && slope > LEAK_MB_H;
-  const bad = status.hangs.length + status.crashes.length + status.stuck.length + status.freezes.length + status.restarts;
+  const bad = status.hangs.length + status.crashes.length + status.stuck.length + status.freezes.length + status.restarts + status.heapHigh.length + status.notReleased.length;
   status.verdict = bad || leak ? 'FAIL' : 'PASS';
   writeStatus();
-  log(`${status.verdict}: ${status.hoursRun} h, ${status.cycles} cycles, hangs ${status.hangs.length}, freezes ${status.freezes.length}, stuck ${status.stuck.length}, crashes ${status.crashes.length}, restarts ${status.restarts}, memory ${slope.toFixed(0)} MB/h`);
+  log(`${status.verdict}: ${status.hoursRun} h, ${status.cycles} cycles, hangs ${status.hangs.length}, freezes ${status.freezes.length}, stuck ${status.stuck.length}, crashes ${status.crashes.length}, restarts ${status.restarts}, heap over ${HEAP_MB_MAX} MB ${status.heapHigh.length}, not released ${status.notReleased.length}, memory ${slope.toFixed(0)} MB/h`);
   process.exitCode = status.verdict === 'PASS' ? 0 : 1;
 }
 
