@@ -153,7 +153,7 @@ export const DOTA_HEROES: DotaHero[] = [
   H('slardar', 'Slardar', 'serpent', L([BLUE, TEAL, GRY], 2.1, 1.2, 'plume', TEAL, GOLD, { hand: 'mace' })),
   H('tidehunter', 'Tidehunter', 'person', L([JADE, TEAL, GRY], 2.4, 1.9, 'tusks', JADE, BRN, { hand: 'anchor' })),
   H('witch_doctor', 'Witch Doctor', 'person', L([OLV, BRN, BONE], 1.6, 0.85, 'tiki', BONE, GLOW, { hand: 'staff', back: 'cage' })),
-  H('lich', 'Lich', 'spirit', L([ICE, SKY, BLUE], 2.0, 1.0, 'horns', BONE, ICE, { hand: 'glow' })),
+  H('lich', 'Lich', 'spirit', L([NAVY, DPURP, ICE], 2.0, 1.0, 'horns', BONE, ICE, { hand: 'glow' })),
   H('riki', 'Riki', 'person', L([DPURP, BLK, PURP], 1.4, 0.85, 'horns', BLK, VIOLET, { hand: 'twin-blades', back: 'tail' })),
   H('enigma', 'Enigma', 'person', L([BLK, DPURP, VIOLET], 2.0, 1.1, 'dome', DPURP, VIOLET, { back: 'ring', hand: 'glow' })),
   H('tinker', 'Tinker', 'mech', L([RED, GOLD, GRY], 1, 1, 'cap', GRY, ORNG), { mech: 'rockets', size: 1.6 }),
@@ -253,8 +253,8 @@ export const DOTA_HEROES: DotaHero[] = [
   H('largo', 'Largo', 'beast', L([JADE, LIME, GOLD], 1, 1, 'bald', JADE, GOLD), { beast: 'frog', size: 1.7 }),
 ];
 
-/** Horses' coats by rider; others white. */
-const HORSE: Record<string, Rgb> = { chaos_knight: CRIM, abaddon: NAVY, chen: BRN };
+/** Horses' coats by rider; others white. Chaos Knight's Armageddon is a dark steed with fire about it, not a red one. */
+const HORSE: Record<string, Rgb> = { chaos_knight: [0.22, 0.05, 0.06], abaddon: NAVY, chen: BRN };
 
 /** By code name. */
 export const DOTA_BY_CODE: Record<string, DotaHero> = Object.fromEntries(DOTA_HEROES.map((h) => [h.code, h]));

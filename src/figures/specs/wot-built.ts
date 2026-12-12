@@ -68,8 +68,9 @@ G['kv-13'] = {
 };
 
 // Bat.-Chatillon 25 t: a light 25-tonne medium on six double road wheels a side, the two-part oscillating turret near
-// the middle with the 90 mm D.911 and its autoloader in the bustle. 5.67 m long, 3.16 m wide, 2.37 m high; the gun's
-// reach past the hull estimated (about 2.2 m).
+// the middle with the 90 mm D.911 and its autoloader in the bustle. 5.67 m long, 3.16 m wide, 2.37 m high (Wikipedia's
+// box, with the combat mass to the kilogram; tank-afv's rounded 5.8 x 3.1 x 2.5 m gives no source and is not used);
+// the gun's reach past the hull estimated (about 2.2 m).
 G['bat-chatillon-25t'] = {
   cls: 'mbt', chassis: 'tracked', length: 5.67, width: 3.16, hullHeight: 1.3, roadWheels: 6, roadWheelRadius: 0.29,
   trackProfile: run(5.55, 0.8, [2.78, 0.58], [-2.78, 0.55], -2.2, 2.2),
@@ -116,6 +117,115 @@ G.grille = {
   cls: 'sp-artillery', chassis: 'tracked', length: 4.95, width: 2.15, hullHeight: 1.3, roadWheels: 4, hull: 'ww2',
   turret: { x: -1.1, length: 2.3, width: 2.1, height: 1.17, shape: 'open' },
   guns: [{ mount: 'turret', length: 1.5, calibre: 0.15, at: 0.55, elevation: 0.12 }],
+};
+
+// VK 30.01 (H): Henschel's 1941 medium prototype, a Pz.Kpfw. IV-like box hull on seven overlapping road wheels a side
+// with three return rollers, a boxy turret over the middle with the short 7.5 cm KwK 37 (L/24).
+// 5.775 x 3.155 m, 2.575 m high (Wikipedia's box).
+G['vk-3001h'] = {
+  cls: 'medium-tank', chassis: 'tracked', length: 5.775, width: 3.155, hullHeight: 1.75, roadWheels: 7, roadWheelRadius: 0.33, hull: 'ww2',
+  running: { wheels: [-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1], rollers: [-1.4, 0, 1.4], interleave: 'overlap' },
+  turret: { x: 0.15, length: 2.2, width: 1.95, height: 0.82, shape: 'box' },
+  guns: [{ mount: 'turret', length: 1.2, calibre: 0.075, at: 0.45 }],
+  cupola: true,
+};
+
+// VK 36.01 (H): the VK 30.01 (H) grown toward the Tiger, a longer hull with the Tiger's square front on seven
+// overlapping road wheels a side; the 8.8 cm in a Tiger-like turret as the game carries it. No size is published for
+// it: about 6.05 x 3.14 m and 2.7 m high, estimated between the VK 30.01 (H) and the Tiger.
+G['vk-3601h'] = {
+  cls: 'heavy-tank', chassis: 'tracked', length: 6.05, width: 3.14, hullHeight: 1.82, roadWheels: 7, roadWheelRadius: 0.38, hull: 'ww2',
+  running: { wheels: [-2.25, -1.5, -0.75, 0, 0.75, 1.5, 2.25], rollers: [-1.5, 0, 1.5], interleave: 'overlap' },
+  turret: { x: 0.05, length: 2.6, width: 2.2, height: 0.88, shape: 'box' },
+  guns: [{ mount: 'turret', length: 3.6, calibre: 0.088, muzzle: true, at: 0.45 }],
+  cupola: true,
+};
+
+// Covenanter (Cruiser Mk V, A13 Mk III): a very low cruiser on four big Christie road wheels a side, the flat
+// lozenge-shaped turret with sloped faces and the 2-pounder. 5.79 x 2.62 m, 2.24 m high (Wikipedia's box).
+G.covenanter = {
+  cls: 'light-tank', chassis: 'tracked', length: 5.79, width: 2.62, hullHeight: 1.6, roadWheels: 4, roadWheelRadius: 0.4, hull: 'ww2',
+  turret: { x: 0.25, length: 1.95, width: 1.75, height: 0.64, shape: 'sloped', slope: 0.3 },
+  guns: [{ mount: 'turret', length: 1.5, calibre: 0.04, at: 0.5 }],
+};
+
+// Vickers Medium Mk II: the tall 1920s tank, its tracks running high round a narrow hull on many small road wheels,
+// the round turret with the 3-pounder over the middle. 5.33 x 2.82 m, 2.69 m high (Wikipedia's box).
+const VICKERS_MEDIUM: GroundSpec = {
+  chassis: 'tracked', length: 5.33, width: 2.82, hullHeight: 2.0, roadWheels: 10, roadWheelRadius: 0.17, hull: 'ww2',
+  trackProfile: run(5.3, 1.55, [2.65, 0.95], [-2.65, 0.9], -1.85, 1.75),
+  turret: { x: -0.15, length: 1.55, width: 1.5, height: 0.69, shape: 'cylinder' },
+  guns: [{ mount: 'turret', length: 1.05, calibre: 0.047, at: 0.5 }],
+};
+G['vickers-medium-ii'] = { cls: 'medium-tank', ...VICKERS_MEDIUM };
+// Vickers Medium Mk III: the longer successor (three built) with two small machine-gun turrets ahead of the main one,
+// which carries a radio bulge at the back. 6.55 x 2.67 m, 2.79 m high (Wikipedia's box).
+G['vickers-medium-iii'] = {
+  ...VICKERS_MEDIUM, cls: 'medium-tank', length: 6.55, width: 2.67, hullHeight: 2.05, roadWheels: 12,
+  trackProfile: run(6.5, 1.55, [3.25, 0.95], [-3.25, 0.9], -2.4, 2.3),
+  turret: { x: -0.35, length: 1.9, width: 1.6, height: 0.74, shape: 'cylinder' },
+  turrets: [
+    { x: 1.65, side: 0.55, length: 0.75, width: 0.75, height: 0.45, shape: 'cylinder' },
+    { x: 1.65, side: -0.55, length: 0.75, width: 0.75, height: 0.45, shape: 'cylinder' },
+  ],
+  guns: [
+    { mount: 'turret', length: 1.05, calibre: 0.047, at: 0.5 },
+    { mount: 'turret', turret: 1, length: 0.5, calibre: 0.008, at: 0.5 },
+    { mount: 'turret', turret: 2, length: 0.5, calibre: 0.008, at: 0.5 },
+  ],
+};
+
+// FV601 Saladin: a 6x6 armoured car on three evenly spaced axles of big tyres, the low flat turret over the middle
+// with the short 76 mm. Hull 4.93 m (5.28 m with the gun), 2.54 m wide, 2.39 m high (Wikipedia's box).
+G.saladin = {
+  cls: 'scout-car', chassis: 'wheeled', length: 4.93, width: 2.54, hullHeight: 1.72, axles: 3, axleAt: [0.62, 0, -0.62], wheelRadius: 0.54,
+  turret: { x: -0.1, length: 1.9, width: 1.95, height: 0.67, shape: 'sloped' },
+  guns: [{ mount: 'turret', length: 2.0, calibre: 0.076, at: 0.45 }],
+  cupola: true,
+};
+
+// Sexton: the Canadian 25-pounder carrier on the Ram (later Grizzly) hull, three vertical-volute bogies of two road
+// wheels a side, a tall open box over the middle with the gun just left of the centre and its muzzle brake.
+// 6.12 x 2.72 m, 2.44 m high (Wikipedia's box); the gun's place after History of War.
+G.sexton = {
+  cls: 'sp-artillery', chassis: 'tracked', length: 6.12, width: 2.72, hullHeight: 1.65, roadWheels: 6, hull: 'ww2',
+  turret: { x: 0.1, side: -0.25, length: 3.2, width: 2.6, height: 0.79, shape: 'open' },
+  guns: [{ mount: 'turret', length: 1.7, calibre: 0.088, muzzle: true, at: 0.55, elevation: 0.08 }],
+};
+
+// M40 GMC: the 155 mm Long Tom on a widened M4A3 hull on horizontal-volute bogies (six double road wheels a side),
+// the engine moved forward, the gun on an open platform at the back with a big spade. 9.1 m with the gun, 3.15 m wide,
+// 2.7 m high (Wikipedia's box); hull length estimated 6.65 m.
+G['m40-gmc'] = {
+  cls: 'sp-artillery', chassis: 'tracked', length: 6.65, width: 3.15, hullHeight: 1.75, roadWheels: 6, hull: 'ww2', spade: true,
+  turret: { x: -1.9, length: 1.8, width: 2.9, height: 0.85, shape: 'open' },
+  guns: [{ mount: 'turret', length: 6.8, calibre: 0.155, at: 0.6, elevation: 0.08 }],
+};
+
+// SU-14 (SU-14-1, and the SU-14-2 the game calls the SU-14-Br2): a long T-35-derived hull on eight road wheels a side,
+// the armoured box over the back half with the 152 mm Br-2 reaching far over the front. 3.2 m wide (ru Wikipedia); no
+// length or height is published: hull about 9.7 m and 3.2 m high, estimated from the T-35's.
+G['su-14'] = {
+  cls: 'sp-artillery', chassis: 'tracked', length: 9.7, width: 3.2, hullHeight: 1.95, roadWheels: 8, hull: 'ww2',
+  turret: { x: -1.9, length: 4.4, width: 3.1, height: 1.25, shape: 'casemate', slope: 0.05 },
+  guns: [{ mount: 'turret', length: 6.2, calibre: 0.152, at: 0.6, elevation: 0.02 }],
+};
+
+// S-51: the 203 mm B-4 howitzer behind a tall shield over the front half of a turretless KV-1S hull (six road wheels a
+// side), open above, the crew working it from the back. 9.35 m long, 3.35 m wide, 3.40 m high (Wikipedia's box); the KV hull's 6.75 m.
+G['s-51'] = {
+  cls: 'sp-artillery', chassis: 'tracked', length: 6.75, width: 3.35, hullHeight: 1.55, roadWheels: 6, hull: 'ww2',
+  turret: { x: 0.3, length: 2.4, width: 2.6, height: 1.85, shape: 'open' },
+  guns: [{ mount: 'turret', length: 4.5, calibre: 0.203, at: 0.55, elevation: 0.05 }],
+};
+
+// Object 430: the T-64's forerunner, a low hull on six small road wheels a side with three return rollers and a
+// round, domed turret with the 100 mm. Hull 6.048 m (8.785 m with the gun), 3.12 m wide, 2.16 m high (ru Wikipedia).
+G['object-430'] = {
+  cls: 'mbt', chassis: 'tracked', length: 6.048, width: 3.12, hullHeight: 1.3, roadWheels: 6, roadWheelRadius: 0.3, hull: 'tank',
+  running: { wheels: [-2.15, -1.29, -0.43, 0.43, 1.29, 2.15], rollers: [-1.3, 0, 1.3] },
+  turret: { x: -0.1, length: 2.4, width: 2.3, height: 0.86, shape: 'round' },
+  guns: [{ mount: 'turret', length: 4.65, calibre: 0.1, at: 0.4 }],
 };
 
 export const WOT_BUILT: SpecSet = { ground: G };

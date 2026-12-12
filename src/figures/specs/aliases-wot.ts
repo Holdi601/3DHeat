@@ -438,6 +438,21 @@ export const WOT_OWN: Record<string, string> = {
   'germany:g23_grille': 'grille',
   'germany:g1023_grille_storymodestealth': 'grille',
   'japan:j16_st_b1': 'type-74',
+  // Round 48 (`wot-built.ts`).
+  'germany:g13_vk3001h': 'vk-3001h',
+  'germany:g15_vk3601h': 'vk-3601h',
+  'uk:gb05_vickers_medium_mk_ii': 'vickers-medium-ii',
+  'uk:gb06_vickers_medium_mk_iii': 'vickers-medium-iii',
+  'uk:gb125_saladin': 'saladin',
+  'uk:gb27_sexton': 'sexton',
+  'uk:gb78_sexton_i': 'sexton',
+  'usa:sexton_i': 'sexton',
+  'uk:gb60_covenanter': 'covenanter',
+  'usa:a37_m40m43': 'm40-gmc',
+  'ussr:r27_su-14': 'su-14',
+  'ussr:r91_su14_1': 'su-14',
+  'ussr:r15_s-51': 's-51',
+  'ussr:r96_object_430': 'object-430',
 };
 
 /** Lower-case WoT id -> the nearest real figure, for vehicles without one. */
@@ -607,7 +622,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'germany:g134_pzkpfw_vii': 'tiger-ii', // Pz.Kpfw. VII (germany heavy, tier 10): nearest real figure of its class and era
   'germany:g138_vk168_02': 'maus', // VK 168.01 (P) (germany heavy, tier 8): nearest real figure of its class and era
   'germany:g139_mka': 'pz-ii', // MKA (germany light, tier 2): nearest real figure of its class and era
-  'germany:g13_vk3001h': 'pz-iv-h', // VK 30.01 (H), a 1941 medium prototype
   'germany:g140_hwk_30': 'ru-251', // HWK 30 (germany light, tier 8): nearest real figure of its class and era
   'germany:g141_vk7501k': 'maus', // VK 75.01 (K) (germany heavy, tier 8): nearest real figure of its class and era
   'germany:g143_e75_ts': 'tiger-ii', // E 75 TS (germany heavy, tier 8): nearest real figure of its class and era
@@ -616,7 +630,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'germany:g154_kpz_07_rh': 'panther-ii', // Kampfpanzer 07 RH (germany medium, tier 8): nearest real figure of its class and era
   'germany:g158_vk2801_105_spxxi': 'ru-251', // VK 28.01 mit 10,5 cm L/28 (germany light, tier 6): nearest real figure of its class and era
   'germany:g159_kpz_3_project_07_hk': 'kanonenjagdpanzer', // KPz 3 Projekt 07 HK (germany tank destroyer, tier 9): nearest real figure of its class and era
-  'germany:g15_vk3601h': 'tiger-i', // VK 36.01 (H), the Tiger I's forerunner
   'germany:g161_pz_kpfw_m15_38_t': 'pz-38t', // Pz.Kpfw. M 15 (germany light, tier 3): nearest real figure of its class and era
   'germany:g162_project_kpz_07p_e': 'maus', // Kampfpanzer 07 P(E) (germany heavy, tier 10): nearest real figure of its class and era
   'germany:g164_kpz_pr_68_p': 'panther-ii', // Mittlerer Kpz. Pr. 68 (P) (germany medium, tier 8): nearest real figure of its class and era
@@ -800,10 +813,8 @@ export const WOT_NEAREST: Record<string, string> = {
   'sweden:s36_strv_107_12': 'strv-103', // Strv 107-12 (sweden tank destroyer, tier 11): nearest real figure of its class and era
   'sweden:s37_ambassador': 'amx-50', // Ambassador (sweden heavy, tier 9): nearest real figure of its class and era
   'sweden:s41_bv_111': 'strv-103', // BV-111 (sweden medium, tier 11): nearest real figure of its class and era
-  'uk:gb01_medium_mark_i': 'a13-cruiser', // Vickers Medium, nearest British tank of its era
+  'uk:gb01_medium_mark_i': 'vickers-medium-ii', // Vickers Medium Mk I, the Mk II's forerunner of the same shape
   'uk:gb03_cruiser_mk_i': 'a13-cruiser', // Cruiser Mk. I (uk light, tier 1): nearest real figure of its class and era
-  'uk:gb05_vickers_medium_mk_ii': 'a13-cruiser', // Vickers Medium Mk. II (uk medium, tier 2): nearest real figure of its class and era
-  'uk:gb06_vickers_medium_mk_iii': 'a13-cruiser', // Vickers Medium Mk. III (uk medium, tier 3): nearest real figure of its class and era
   'uk:gb100_manticore': 'fv101-scorpion', // Manticore (uk light, tier 10): nearest real figure of its class and era
   'uk:gb101_fv1066_senlac': 'fv101-scorpion', // FV1066 Senlac (uk light, tier 8): nearest real figure of its class and era
   'uk:gb102_lhmtv': 'fv101-scorpion', // LHMTV (uk light, tier 8): nearest real figure of its class and era
@@ -820,7 +831,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'uk:gb120_concept_no_5': 'centurion', // Concept No. 5 (uk medium, tier 10): nearest real figure of its class and era
   'uk:gb121_gsor_1010_fb': 'centurion', // GSOR 1010 FB (uk medium, tier 8): nearest real figure of its class and era
   'uk:gb123_gsor_1006_v7': 'fv721-fox', // GSOR 1006 Scheme 7 (uk medium, tier 9): nearest real figure of its class and era
-  'uk:gb125_saladin': 'fv721-fox', // FV601 Saladin, nearest British armoured car
   'uk:gb126_fsv_scheme_a': 'fv721-fox', // FSV Scheme A (uk medium, tier 7): nearest real figure of its class and era
   'uk:gb127_a7e3': 'a13-cruiser', // A7E3 (uk light, tier 3): nearest real figure of its class and era
   'uk:gb128_nemesis': 'centurion', // Nemesis (uk medium, tier 8): nearest real figure of its class and era
@@ -846,7 +856,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'uk:gb158_executor': 'chieftain-mk3', // Executor (uk medium, tier 11): nearest real figure of its class and era
   'uk:gb25_loyd_gun_carriage': 'universal-carrier', // Loyd Gun Carriage (uk SPG, tier 2): nearest real figure of its class and era
   'uk:gb26_birch_gun': 'm7-priest', // Birch Gun (uk SPG, tier 4): nearest real figure of its class and era
-  'uk:gb27_sexton': 'm7-priest', // Sexton, a 25-pdr carrier like the Priest
   'uk:gb29_crusader_5inch': 'crusader-iii', // Crusader 5.5-in. SP (uk SPG, tier 7): nearest real figure of its class and era
   'uk:gb30_fv3805': 'm44', // FV3805 (uk SPG, tier 9): nearest real figure of its class and era
   'uk:gb31_conqueror_gun': 'conqueror', // Conqueror Gun Carriage (uk SPG, tier 10): nearest real figure of its class and era
@@ -855,7 +864,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'uk:gb48_fv215b_183': 'fv4005', // FV215b (183) (uk tank destroyer, tier 10): nearest real figure of its class and era
   'uk:gb52_a45': 'centurion', // FV201 (A45) (uk heavy, tier 7): nearest real figure of its class and era
   'uk:gb57_alecto': 'harry-hopkins', // Alecto (uk tank destroyer, tier 4): nearest real figure of its class and era
-  'uk:gb60_covenanter': 'crusader-ii', // Covenanter (uk light, tier 5): nearest real figure of its class and era
   'uk:gb69_cruiser_mk_ii': 'a13-cruiser', // Cruiser Mk. II (uk light, tier 2): nearest real figure of its class and era
   'uk:gb71_at_15a': 'tortoise', // AT 15A (uk tank destroyer, tier 7): nearest real figure of its class and era
   'uk:gb72_at15': 'tortoise', // AT 15, the Tortoise's forerunner
@@ -864,7 +872,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'uk:gb75_at7': 'tortoise', // AT 7 (uk tank destroyer, tier 7): nearest real figure of its class and era
   'uk:gb76_mk_vic': 'tetrarch', // Light Mk. VIC (uk light, tier 2): nearest real figure of its class and era
   'uk:gb77_fv304': 'm44', // FV304 (uk SPG, tier 6): nearest real figure of its class and era
-  'uk:gb78_sexton_i': 'm7-priest', // Sexton I (uk SPG, tier 3): nearest real figure of its class and era
   'uk:gb79_fv206': 'm44', // FV207 (uk SPG, tier 8): nearest real figure of its class and era
   'uk:gb87_chieftain_t95_turret': 'chieftain-mk3', // Chieftain/T95 (uk medium, tier 8): nearest real figure of its class and era
   'uk:gb88_t95_chieftain_turret': 'chieftain-mk3', // T95/Chieftain (uk heavy, tier 10): nearest real figure of its class and era
@@ -944,7 +951,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'usa:a27_t82': 'm8-scott', // T82 HMC (usa SPG, tier 4): nearest real figure of its class and era
   'usa:a29_t40': 'm3-lee', // T40, a gun on an M3 Lee hull
   'usa:a33_mtls-1g14': 'm2a4', // MTLS-1G14 (usa light, tier 3): nearest real figure of its class and era
-  'usa:a37_m40m43': 'm12-gmc', // M40, the M12's successor
   'usa:a38_t92': 'm55', // T92 HMC (usa SPG, tier 10): nearest real figure of its class and era
   'usa:a64_t25_at': 'm36-jackson', // T25 AT (usa tank destroyer, tier 7): nearest real figure of its class and era
   'usa:a68_t28_prototype': 't95-super-heavy', // T28 Prototype (usa tank destroyer, tier 8): nearest real figure of its class and era
@@ -958,7 +964,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'usa:a86_t23e3': 't20', // T23, the T20's sibling
   'usa:a90_t69': 't20', // T69, a T42 hull prototype
   'usa:a93_t7_combat_car': 'm2a2-light-tank', // T7 Combat Car (usa light, tier 2): nearest real figure of its class and era
-  'usa:sexton_i': 'm7-priest', // Sexton_I (usa SPG, tier 3): nearest real figure of its class and era
   'usa:t110_fallout': 'm103', // T110E5 (D) (usa heavy, tier 10): nearest real figure of its class and era
   'usa:t57_58_fallout': 'm103', // T57 Heavy Tank (D) (usa heavy, tier 10): nearest real figure of its class and era
   'ussr:object_140_fallout': 't-62', // Object 140 (D) (ussr medium, tier 10): nearest real figure of its class and era
@@ -992,7 +997,7 @@ export const WOT_NEAREST: Record<string, string> = {
   'ussr:r144_k_91': 't-62', // K-91, a paper medium of the T-62's era
   'ussr:r145_object_705_a': 'is-7', // Object 705A (ussr heavy, tier 10): nearest real figure of its class and era
   'ussr:r146_stg': 't-54', // STG (ussr medium, tier 8): nearest real figure of its class and era
-  'ussr:r148_object_430_u': 't-64a', // Object 430U, the T-64's forerunner
+  'ussr:r148_object_430_u': 'object-430', // Object 430U, a sketch of the Object 430 with a 122 mm
   'ussr:r149_object_268_4': 'object-268', // Object 268 Version 4, a paper development of the Object 268
   'ussr:r151_object_257_2': 't-10m', // Object 257 (ussr heavy, tier 9): nearest real figure of its class and era
   'ussr:r153_object_705': 'is-4', // Object 705 (ussr heavy, tier 9): nearest real figure of its class and era
@@ -1000,7 +1005,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'ussr:r157_object_279r': 'is-7', // Object 279 early (ussr heavy, tier 10): nearest real figure of its class and era
   'ussr:r158_lt_432': 'pt-76', // LT-432 (ussr light, tier 8): nearest real figure of its class and era
   'ussr:r159_su_130pm': 'su-100p', // SU-130PM (ussr tank destroyer, tier 8): nearest real figure of its class and era
-  'ussr:r15_s-51': 'kv-1', // S-51, a 203 mm gun on a KV-1 hull
   'ussr:r161_t_116': 't-26', // T-116 (ussr light, tier 3): nearest real figure of its class and era
   'ussr:r165_object_703_ii': 'is-3', // Object 703 Version II (ussr heavy, tier 8): nearest real figure of its class and era
   'ussr:r169_st_ii': 'is-4', // ST-II (ussr heavy, tier 10): nearest real figure of its class and era
@@ -1045,7 +1049,6 @@ export const WOT_NEAREST: Record<string, string> = {
   'ussr:r23_t-43': 't-34-85', // T-43, a T-34 based prototype
   'ussr:r25_gaz-74b': 'su-76m', // SU-85B, on an SU-76 type hull
   'ussr:r26_su-8': 'su-122', // SU-8 (ussr SPG, tier 6): nearest real figure of its class and era
-  'ussr:r27_su-14': 'isu-152', // SU-14-2 (ussr SPG, tier 8): nearest real figure of its class and era
   'ussr:r34_bt-sv': 'bt-7', // BT-SV, a sloped BT prototype
   'ussr:r39_kv-3': 'kv-220', // KV-3, a KV-220 era prototype
   'ussr:r50_su76i': 'stug-iii-f', // SU-76I, built on captured Pz.Kpfw. III hulls
@@ -1065,13 +1068,11 @@ export const WOT_NEAREST: Record<string, string> = {
   'ussr:r78_su_85i': 'stug-iii-f', // SU-85I, built on captured Pz.Kpfw. III hulls
   'ussr:r86_ltp': 't-50', // LTP (ussr light, tier 3): nearest real figure of its class and era
   'ussr:r89_su122_44': 'su-100', // SU-122-44, a T-44 based casemate
-  'ussr:r91_su14_1': 'isu-152', // SU-14-1 (ussr SPG, tier 7): nearest real figure of its class and era
   'ussr:r93_object263': 'isu-152', // Object 263 (ussr tank destroyer, tier 9): nearest real figure of its class and era
   'ussr:r93_object263b': 'isu-152', // Object 263B (ussr tank destroyer, tier 10): nearest real figure of its class and era
   'ussr:r95_object_907': 't-62', // Object 907, a T-55/T-62 era prototype
   'ussr:r95_object_907a': 't-62', // Object 907A (ussr medium, tier 10): nearest real figure of its class and era
-  'ussr:r96_object_430': 'object-140', // Object 430, a prototype of the same era
-  'ussr:r96_object_430b': 'object-140', // Object 430B (ussr medium, tier 10): nearest real figure of its class and era
+  'ussr:r96_object_430b': 'object-430', // Object 430B, an Object 430 development
   'ussr:r98_t44_85m': 't-44', // T-44 lightweight
 };
 

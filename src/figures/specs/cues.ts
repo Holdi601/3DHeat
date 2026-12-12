@@ -3453,6 +3453,50 @@ export const CUES: Record<string, CueEntry> = {
     { cue: 'tall open box at the back with the 15 cm', check: (s) => openAbove(s) && turretAt(-9, -0.5)(s) && cal(0.15)(s) },
     { cue: 'four large road wheels of the 38(t)', check: run(4) },
   ]),
+  'vk-3001h': ground('vk-3001h', [
+    { cue: 'seven overlapping road wheels a side, three return rollers', check: (s) => run(7, 3)(s) && s.running?.interleave === 'overlap' },
+    { cue: 'boxy turret with the short 7.5 cm', check: (s) => cal(0.07, 0.08)(s) && gunLen(0, 1.5)(s) },
+  ]),
+  'vk-3601h': ground('vk-3601h', [
+    { cue: 'seven overlapping road wheels a side', check: (s) => run(7, 3)(s) && s.running?.interleave === 'overlap' },
+    { cue: 'long 8.8 cm with a muzzle brake', check: (s) => cal(0.085, 0.09)(s) && muzzle(s) },
+  ]),
+  covenanter: ground('covenanter', [
+    { cue: 'four big Christie road wheels a side', check: run(4) },
+    { cue: 'very low hull and flat sloped turret with the 2-pounder', check: (s) => low(1.6)(s) && s.turret?.shape === 'sloped' && cal(0.04, 0.045)(s) },
+  ]),
+  'vickers-medium-ii': ground('vickers-medium-ii', [
+    { cue: 'many small road wheels under tracks running high round the hull', check: (s) => wheels(s) >= 10 && (s.trackProfile?.[3]?.[1] ?? 0) > 1.4 },
+    { cue: 'round turret with the 3-pounder', check: (s) => s.turret?.shape === 'cylinder' && cal(0.045, 0.05)(s) },
+  ]),
+  'vickers-medium-iii': ground('vickers-medium-iii', [
+    { cue: 'two machine-gun turrets ahead of the main turret', check: (s) => (s.turrets?.length ?? 0) === 2 && s.turrets!.every((t) => t.x > (s.turret?.x ?? 0)) },
+    { cue: 'tracks running high round the hull', check: (s) => (s.trackProfile?.[3]?.[1] ?? 0) > 1.4 },
+  ]),
+  saladin: ground('saladin', [
+    { cue: 'six big wheels on three evenly spaced axles', check: lorry(3) },
+    { cue: 'flat turret over the middle with the short 76 mm', check: (s) => cal(0.075, 0.08)(s) && turretAt(-0.5, 0.3)(s) },
+  ]),
+  sexton: ground('sexton', [
+    { cue: 'tall open box with the 25-pounder just left of the centre', check: (s) => openAbove(s) && turretOff(-1)(s) },
+    { cue: 'three bogies, six road wheels a side', check: run(6) },
+  ]),
+  'm40-gmc': ground('m40-gmc', [
+    { cue: 'open gun platform at the back with the long 155 mm', check: (s) => openAbove(s) && turretAt(-9, -0.5)(s) && cal(0.15)(s) && gunLen(6)(s) },
+    { cue: 'big spade at the back', check: (s) => !!s.spade },
+  ]),
+  'su-14': ground('su-14', [
+    { cue: 'long hull, eight road wheels a side', check: (s) => run(8)(s) && s.length > 9 },
+    { cue: 'armoured box over the back half with the 152 mm', check: (s) => s.turret?.shape === 'casemate' && turretAt(-9, -0.5)(s) && cal(0.15)(s) },
+  ]),
+  's-51': ground('s-51', [
+    { cue: 'the 203 mm howitzer open above a turretless KV hull', check: (s) => openAbove(s) && cal(0.2)(s) },
+    { cue: 'six road wheels of the KV', check: run(6) },
+  ]),
+  'object-430': ground('object-430', [
+    { cue: 'round domed turret with the 100 mm', check: (s) => s.turret?.shape === 'round' && cal(0.1, 0.11)(s) },
+    { cue: 'six small road wheels and three return rollers', check: run(6, 3) },
+  ]),
 };
 
 export interface CueCount {
