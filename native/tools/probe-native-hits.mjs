@@ -54,12 +54,30 @@ $all = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR Proce
 $app = $all | Where-Object { $_.ProcessId -eq ${appPid} }
 $browser = $all | Where-Object { $_.ParentProcessId -eq ${appPid} } | Select-Object -ExpandProperty ProcessId
 $r = $all | Where-Object { $browser -contains $_.ParentProcessId -and $_.CommandLine -match 'type=renderer' } | Sort-Object PrivatePageCount -Descending | Select-Object -First 1
+$web = ($all | Where-Object { $browser -contains $_.ProcessId -or $browser -contains $_.ParentProcessId } | Measure-Object PrivatePageCount -Sum).Sum
 $free = [int64](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1024
-@{ app = [int64]$app.PrivatePageCount; page = [int64]$r.PrivatePageCount; free = $free } | ConvertTo-Json -Compress`;
+@{ app = [int64]$app.PrivatePageCount; page = [int64]$r.PrivatePageCount; web = [int64]$web; free = $free } | ConvertTo-Json -Compress`;
   try {
     return JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true }));
   } catch {
     return null;
+  }
+}
+
+/**
+ * Every app process of this run: the app can start itself again after it was ended (its crash handling), so the
+ * probe also ends those whose WebView2 uses this run's data folder (never another copy of the app).
+ */
+function killOurs() {
+  const dir = join(OUT, 'webview2').replace(/'/g, "''");
+  const ps = `
+$w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*${dir}*' }
+$apps = $w | ForEach-Object { $_.ParentProcessId } | Sort-Object -Unique
+foreach ($id in $apps) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p -and $p.Name -like '3dheat-app*') { Stop-Process -Id $id -Force } }`;
+  try {
+    execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true });
+  } catch {
+    // Nothing left to end.
   }
 }
 
@@ -87,7 +105,7 @@ const app = spawn(exe, [], {
 let log = '';
 app.stdout.on('data', (d) => (log += d));
 app.stderr.on('data', (d) => (log += d));
-const peak = { app: 0, page: 0, freeMin: Infinity };
+const peak = { app: 0, page: 0, web: 0, freeMin: Infinity };
 let base = null;
 let sampling = true;
 let aborted = false;
@@ -98,6 +116,7 @@ const sampler = (async () => {
       base ??= m;
       peak.app = Math.max(peak.app, m.app ?? 0);
       peak.page = Math.max(peak.page, m.page ?? 0);
+      peak.web = Math.max(peak.web, m.web ?? 0);
       peak.freeMin = Math.min(peak.freeMin, m.free ?? Infinity);
       if ((m.free ?? Infinity) < MIN_FREE && !aborted) {
         aborted = true;
@@ -245,7 +264,7 @@ try {
       lastDone = st.done;
       lastMove = Date.now();
     } else if (Date.now() - lastMove > 600_000) throw new Error(`stalled: ${JSON.stringify(st)}`);
-    console.log(`  ${st.done} of ${st.files} files, ${st.hits} hits, ${st.bytes ? `${(st.bytes / 2 ** 20).toFixed(0)} MB` : st.bytesText}, page ${gb(peak.page)} GB, core ${gb(peak.app)} GB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    console.log(`  ${st.done} of ${st.files} files, ${st.hits} hits, ${st.bytes ? `${(st.bytes / 2 ** 20).toFixed(0)} MB` : st.bytesText}, page ${gb(peak.page)} GB, WebView2 ${gb(peak.web)} GB, core ${gb(peak.app)} GB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     await sleep(5000);
   }
   result.loadMs = Date.now() - t0;
@@ -301,14 +320,15 @@ try {
   await browser?.close().catch(() => {});
   app.kill();
   await sleep(1500);
+  killOurs();
 }
-result.memory = { pagePeak: peak.page, corePeak: peak.app, machineUsed: (base?.free ?? 0) - peak.freeMin, freeMin: peak.freeMin };
+result.memory = { pagePeak: peak.page, webviewPeak: peak.web, corePeak: peak.app, machineUsed: (base?.free ?? 0) - peak.freeMin, freeMin: peak.freeMin };
 if (maxPageGb) check(peak.page <= Number(maxPageGb) * 2 ** 30, `page peak ${gb(peak.page)} GB > ${maxPageGb}`);
 result.fails = fails;
 const f = (x) => (x ? `p50 ${x.p50.toFixed(1)} p99 ${x.p99.toFixed(1)} max ${x.max.toFixed(1)} ms` : '-');
 console.log(
   `${files.length} files: ${result.stats?.hits ?? '?'} hits, ${result.stats?.matches ?? '?'} matches, ${((result.loadMs ?? 0) / 1000).toFixed(1)} s, stopped ${result.stats?.stopped ?? '?'}, ceiling ${result.stats?.limit ? `${gb(result.stats.limit)} GB (${result.stats.limitOf})` : '?'}` +
-    ` | page peak ${gb(peak.page)} GB, core peak ${gb(peak.app)} GB, machine ${gb(result.memory.machineUsed)} GB used` +
+    ` | page peak ${gb(peak.page)} GB (all WebView2 ${gb(peak.web)} GB), core peak ${gb(peak.app)} GB, machine ${gb(result.memory.machineUsed)} GB used` +
     ` | frames loading ${f(result.loadFrames)}, filtering ${f(result.filterFrames)}${result.filters ? ` (answers ${result.filters.answers.join(', ')} ms on ${result.filters.hits} hits)` : ''}`,
 );
 writeFileSync(join(OUT, 'probe-native-hits.json'), JSON.stringify(result, null, 1));

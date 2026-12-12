@@ -11,11 +11,83 @@
 
 use anyhow::{bail, Result};
 
-/// One column: its name, bytes an element, and its bytes.
+/// Hits a part of a column holds: a column grows by parts of their exact size, never by copying
+/// itself into one twice as large (a store of 20 GB would need 60 GB for a moment).
+pub const PART_ROWS: usize = 1 << 20;
+
+/// One column: its name, bytes an element, and its bytes in parts of `PART_ROWS` elements.
 pub struct HitColumn {
     pub name: String,
     pub width: usize,
-    pub data: Vec<u8>,
+    parts: Vec<Vec<u8>>,
+}
+
+impl HitColumn {
+    fn bytes(&self) -> u64 {
+        self.parts.iter().map(|p| p.len() as u64).sum()
+    }
+
+    /// Room for `rows` more elements, allocated now (so a full machine fails here, before anything is kept).
+    fn reserve(&mut self, rows: usize) -> Result<()> {
+        let cap = PART_ROWS * self.width;
+        let mut need = rows * self.width;
+        let last_room = self.parts.last().map(|p| p.capacity() - p.len()).unwrap_or(0);
+        need = need.saturating_sub(last_room);
+        let mut fresh = Vec::new();
+        while need > 0 {
+            let mut v: Vec<u8> = Vec::new();
+            v.try_reserve_exact(cap)?;
+            fresh.push(v);
+            need = need.saturating_sub(cap);
+        }
+        self.parts.extend(fresh);
+        Ok(())
+    }
+
+    /// Appends elements (room reserved first).
+    fn push(&mut self, mut data: &[u8]) {
+        let cap = PART_ROWS * self.width;
+        for p in self.parts.iter_mut() {
+            if data.is_empty() {
+                break;
+            }
+            let room = cap - p.len();
+            if room == 0 {
+                continue;
+            }
+            let k = room.min(data.len());
+            p.extend_from_slice(&data[..k]);
+            data = &data[k..];
+        }
+        debug_assert!(data.is_empty());
+    }
+
+    /// Element `i`'s bytes.
+    fn at(&self, i: usize) -> &[u8] {
+        let off = (i % PART_ROWS) * self.width;
+        &self.parts[i / PART_ROWS][off..off + self.width]
+    }
+
+    /// Every element as an unsigned code, in order.
+    fn for_each_code(&self, mut f: impl FnMut(usize, usize)) {
+        let mut i = 0usize;
+        for p in &self.parts {
+            match self.width {
+                1 => p.iter().for_each(|&v| {
+                    f(i, v as usize);
+                    i += 1;
+                }),
+                2 => p.chunks_exact(2).for_each(|b| {
+                    f(i, u16::from_le_bytes([b[0], b[1]]) as usize);
+                    i += 1;
+                }),
+                _ => p.chunks_exact(4).for_each(|b| {
+                    f(i, u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+                    i += 1;
+                }),
+            }
+        }
+    }
 }
 
 /// The hits of one load.
@@ -56,7 +128,7 @@ impl HitStore {
             if columns.iter().any(|c: &HitColumn| &c.name == name) {
                 bail!("hit column {name} twice");
             }
-            columns.push(HitColumn { name: name.clone(), width: *width, data: Vec::new() });
+            columns.push(HitColumn { name: name.clone(), width: *width, parts: Vec::new() });
         }
         Ok(Self { columns, rows: 0, last: None })
     }
@@ -68,7 +140,7 @@ impl HitStore {
 
     /// Bytes the columns hold.
     pub fn bytes(&self) -> u64 {
-        self.columns.iter().map(|c| c.data.len() as u64).sum()
+        self.columns.iter().map(|c| c.bytes()).sum()
     }
 
     /// Bytes `rows` more hits take.
@@ -87,9 +159,11 @@ impl HitStore {
         if self.rows + rows > u32::MAX as usize {
             bail!("a hit store holds at most {} hits", u32::MAX);
         }
+        for c in self.columns.iter_mut() {
+            c.reserve(rows)?;
+        }
         for (c, at) in self.columns.iter_mut().zip(offsets) {
-            c.data.try_reserve(rows * c.width)?;
-            c.data.extend_from_slice(&payload[at..at + rows * c.width]);
+            c.push(&payload[at..at + rows * c.width]);
         }
         self.rows += rows;
         self.last = None;
@@ -113,11 +187,7 @@ impl HitStore {
             }
             out[code] += 1.0;
         };
-        match c.width {
-            1 => c.data.iter().for_each(|&v| add(v as usize)),
-            2 => c.data.chunks_exact(2).for_each(|b| add(u16::from_le_bytes([b[0], b[1]]) as usize)),
-            _ => c.data.chunks_exact(4).for_each(|b| add(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)),
-        }
+        c.for_each_code(|_, code| add(code));
         Ok(out)
     }
 
@@ -139,23 +209,11 @@ impl HitStore {
         }
         let hit = |code: usize| code < top && table[code];
         let mut idx = Vec::new();
-        match c.width {
-            1 => c.data.iter().enumerate().for_each(|(i, &v)| {
-                if hit(v as usize) {
-                    idx.push(i as u32)
-                }
-            }),
-            2 => c.data.chunks_exact(2).enumerate().for_each(|(i, b)| {
-                if hit(u16::from_le_bytes([b[0], b[1]]) as usize) {
-                    idx.push(i as u32)
-                }
-            }),
-            _ => c.data.chunks_exact(4).enumerate().for_each(|(i, b)| {
-                if hit(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize) {
-                    idx.push(i as u32)
-                }
-            }),
-        }
+        c.for_each_code(|i, code| {
+            if hit(code) {
+                idx.push(i as u32)
+            }
+        });
         let idx = std::sync::Arc::new(idx);
         self.last = Some((name.to_string(), want, self.rows, idx.clone()));
         Ok(idx)
@@ -164,11 +222,9 @@ impl HitStore {
     /// Column `k`'s values at the hits `idx`, as bytes.
     pub fn gather(&self, k: usize, idx: &[u32]) -> Vec<u8> {
         let c = &self.columns[k];
-        let w = c.width;
-        let mut out = Vec::with_capacity(idx.len() * w);
+        let mut out = Vec::with_capacity(idx.len() * c.width);
         for &i in idx {
-            let at = i as usize * w;
-            out.extend_from_slice(&c.data[at..at + w]);
+            out.extend_from_slice(c.at(i as usize));
         }
         out
     }
@@ -209,6 +265,28 @@ mod tests {
         assert_eq!(*s.select("victim", &[9]).unwrap(), Vec::<u32>::new());
         let idx = s.select("victim", &[1]).unwrap();
         assert_eq!(s.gather(2, &idx), [750u16.to_le_bytes(), 0u16.to_le_bytes(), 20u16.to_le_bytes()].concat());
+    }
+
+    #[test]
+    fn grows_by_parts_past_a_part_without_losing_order() {
+        let mut s = HitStore::new(&[("victim".into(), 4)]).unwrap();
+        let n = PART_ROWS + 1000;
+        let v: Vec<u32> = (0..n as u32).map(|i| i % 7).collect();
+        let p: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        s.append(PART_ROWS - 10, &p[..(PART_ROWS - 10) * 4]).unwrap();
+        s.append(1010, &p[(PART_ROWS - 10) * 4..]).unwrap();
+        assert_eq!(s.rows, n);
+        assert_eq!(s.bytes(), n as u64 * 4);
+        // Two parts, each allocated at its own size.
+        assert_eq!(s.columns[0].parts.len(), 2);
+        assert!(s.columns[0].parts.iter().all(|x| x.capacity() == PART_ROWS * 4));
+        let idx = s.select("victim", &[3]).unwrap();
+        assert_eq!(idx.len(), v.iter().filter(|&&x| x == 3).count());
+        assert!(idx.iter().all(|&i| v[i as usize] == 3));
+        let last = *idx.last().unwrap();
+        assert!(last as usize >= PART_ROWS);
+        assert_eq!(s.gather(0, &[last]), 3u32.to_le_bytes());
+        assert_eq!(s.count("victim").unwrap().iter().sum::<f64>(), n as f64);
     }
 
     #[test]
