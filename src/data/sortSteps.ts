@@ -10,7 +10,11 @@
 export const SORT_BLOCK = 1 << 13;
 
 /** `rows` in place by `key[row]`, ascending, ties in their order. */
-export function* sortByKeySteps(rows: Uint32Array, key: ArrayLike<number>, step = 1 << 16): Generator<void, void, void> {
+export function* sortByKeySteps(
+  rows: Uint32Array,
+  key: ArrayLike<number>,
+  step = 1 << 16,
+): Generator<void, void, void> {
   const n = rows.length;
   if (n < 2) return;
   const cmp = (a: number, b: number) => key[a] - key[b];
@@ -33,7 +37,8 @@ export function* sortByKeySteps(rows: Uint32Array, key: ArrayLike<number>, step 
       let j = mid;
       for (let k = lo; k < hi; k++) {
         // The left one on a tie (or a key that compares to nothing): stable.
-        if (j >= hi || (i < mid && !(key[src[j]] < key[src[i]]))) dst[k] = src[i++];
+        if (j >= hi || (i < mid && !(key[src[j]] < key[src[i]])))
+          dst[k] = src[i++];
         else dst[k] = src[j++];
         if (++done >= step) {
           done = 0;
