@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "沒有載入任何資料列。",
   "data.builder.columnDropped": "欄位「{column}」有 {count, plural, other {{shown} 個不同的值}}，超過篩選或差異分割可選取的上限 {max}，因此未保留。若它用來識別實體，請將它對應為人物欄位；若它是每場對戰的鍵值，請改以時間範圍篩選。",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "正在依時間排序資料列",
   "data.builder.groupsDropped": "群組欄位有 {count, plural, other {{shown} 個不同的值}}，但最多只能依 {max} 個群組分組——每個群組都需要在群組清單中占一列，並在著色器讀取的表格中占一個材質像素。已在不分組的情況下載入。若它用來識別實體，請改將它對應為人物欄位；若想依它切分資料，請將它加為額外欄位並以它篩選。",
   "data.builder.phase.reorder": "正在重新排列欄位（{done}／{total}）",

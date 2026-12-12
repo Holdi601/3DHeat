@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Inga rader lästes in.",
   "data.builder.columnDropped": "Kolumnen ”{column}” har {count, plural, one {{shown} distinkt värde} other {{shown} distinkta värden}}, fler än de {max} som kan väljas i ett filter eller en differensuppdelning, så den behölls inte. Om den identifierar en entitet, mappa den som personkolumn; om den är en nyckel per match, filtrera på tidsintervall i stället.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Sorterar rader i tidsordning",
   "data.builder.groupsDropped": "Gruppkolumnen har {count, plural, one {{shown} distinkt värde} other {{shown} distinkta värden}}, och högst {max} kan användas för gruppering — varje grupp behöver en rad i grupplistan och en texel i tabellen som shadern läser. Inläst utan grupper. Om den identifierar en entitet, mappa den som personkolumn i stället; om du vill dela upp efter den, lägg till den som extra kolumn och filtrera på den.",
   "data.builder.phase.reorder": "Ordnar om kolumner ({done} av {total})",

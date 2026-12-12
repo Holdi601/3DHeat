@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Ни одной строки не загружено.",
   "data.builder.columnDropped": "В столбце «{column}» {count, plural, one {{shown} уникальное значение} few {{shown} уникальных значения} many {{shown} уникальных значений} other {{shown} уникального значения}} — больше, чем {max}, которые можно выбрать в фильтре или в разностном разделении, поэтому он не сохранён. Если он обозначает сущность, назначьте его столбцом человека; если это ключ отдельного матча, лучше фильтруйте по диапазону времени.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Упорядочивание строк по времени",
   "data.builder.groupsDropped": "В столбце группы {count, plural, one {{shown} уникальное значение} few {{shown} уникальных значения} many {{shown} уникальных значений} other {{shown} уникального значения}}, а группировать можно не более чем по {max} — каждой группе нужна строка в списке групп и тексель в таблице, которую читает шейдер. Загружено без групп. Если он обозначает сущность, назначьте его вместо этого столбцом человека; если хотите делить по нему данные, добавьте его как дополнительный столбец и фильтруйте по нему.",
   "data.builder.phase.reorder": "Перестановка столбцов ({done} из {total})",

@@ -892,6 +892,7 @@
     "notes.block.dashSnapped": "*",
     "notes.block.dashboard": "*",
     "notes.doc.insertDashboard": "*",
+    "data.builder.columnOverflowed": "*",
     "data.native.reading": "*",
     "data.native.packing": "*",
     "data.native.taking": "*",

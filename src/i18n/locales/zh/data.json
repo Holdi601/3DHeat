@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "未加载任何行。",
   "data.builder.columnDropped": "列“{column}”有 {count, plural, other {{shown} 个不同的值}}，超过了筛选或差值拆分最多可选的 {max} 个，因此未保留。如果它标识的是实体，请将其映射为人员列；如果它是每场对局的键，请改为按时间范围筛选。",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "正在按时间排序行",
   "data.builder.groupsDropped": "分组列有 {count, plural, other {{shown} 个不同的值}}，而最多只能按 {max} 个分组——每个分组都需要在分组列表中占一行，并在着色器读取的表中占一个纹素。已在不分组的情况下加载。如果它标识的是实体，请改为将其映射为人员列；如果想按它切分，请将其添加为额外列并据此筛选。",
   "data.builder.phase.reorder": "正在重排列（{done}/{total}）",

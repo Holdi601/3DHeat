@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nije učitan nijedan red.",
   "data.builder.columnDropped": "Kolona „{column}“ ima {count, plural, one {{shown} različitu vrijednost} few {{shown} različite vrijednosti} other {{shown} različitih vrijednosti}}, više od {max} koliko se može izabrati u filteru ili podjeli razlike, pa nije zadržana. Ako identificira entitet, mapirajte je kao kolonu osobe; ako je ključ po meču, umjesto toga filtrirajte po vremenskom rasponu.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Redanje redova po vremenu",
   "data.builder.groupsDropped": "Kolona grupe ima {count, plural, one {{shown} različitu vrijednost} few {{shown} različite vrijednosti} other {{shown} različitih vrijednosti}}, a grupirati se može po najviše {max} – svaka grupa treba red u listi grupa i teksel u tabeli koju čita shader. Učitano bez grupa. Ako identificira entitet, umjesto toga je mapirajte kao kolonu osobe; ako želite rezati po njoj, dodajte je kao dodatnu kolonu i filtrirajte po njoj.",
   "data.builder.phase.reorder": "Preuređivanje kolona ({done} od {total})",

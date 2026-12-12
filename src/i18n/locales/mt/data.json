@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Ma ġiet mgħobbija ebda ringiela.",
   "data.builder.columnDropped": "Il-kolonna “{column}” għandha {count, plural, one {{shown} valur distint} two {{shown} valuri distinti} few {{shown} valuri distinti} many {{shown} valur distint} other {{shown} valur distint}}, aktar mill-{max} li jistgħu jintgħażlu f'filtru jew f'qasma tad-differenza, għalhekk ma nżammitx. Jekk tidentifika entità, immappjaha bħala l-kolonna tal-persuna; jekk hija ċavetta għal kull partita, iffiltra skont il-medda tal-ħin minflok.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Qed jitqiegħdu r-ringieli f'ordni kronoloġika",
   "data.builder.groupsDropped": "Il-kolonna tal-grupp għandha {count, plural, one {{shown} valur distint} two {{shown} valuri distinti} few {{shown} valuri distinti} many {{shown} valur distint} other {{shown} valur distint}}, u jista' jsir raggruppament fuq massimu ta' {max} — kull grupp jeħtieġ ringiela fil-lista tal-gruppi u texel fit-tabella li jaqra x-shader. Ġiet mgħobbija mingħajr gruppi. Jekk tidentifika entità, immappjaha bħala l-kolonna tal-persuna minflok; jekk trid taqsam skontha, żidha bħala kolonna żejda u iffiltra fuqha.",
   "data.builder.phase.reorder": "Qed jerġgħu jiġu ordnati l-kolonni ({done} minn {total})",

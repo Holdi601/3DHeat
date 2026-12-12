@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Hiç satır yüklenmedi.",
   "data.builder.columnDropped": "“{column}” sütununda {count, plural, one {{shown} farklı değer} other {{shown} farklı değer}} var; bu, bir filtrede veya fark ayrımında seçilebilecek {max} sınırından fazla olduğu için sütun tutulmadı. Bir varlığı tanımlıyorsa kişi sütunu olarak eşleyin; maç başına bir anahtarsa bunun yerine zaman aralığına göre filtreleyin.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Satırlar zaman sırasına diziliyor",
   "data.builder.groupsDropped": "Grup sütununda {count, plural, one {{shown} farklı değer} other {{shown} farklı değer}} var, oysa en fazla {max} değere göre gruplanabilir — her grubun grup listesinde bir satıra ve gölgelendiricinin okuduğu tabloda bir texel'e ihtiyacı var. Gruplar olmadan yüklendi. Bir varlığı tanımlıyorsa bunun yerine kişi sütunu olarak eşleyin; ona göre dilimlemek istiyorsanız ek sütun olarak ekleyip ona göre filtreleyin.",
   "data.builder.phase.reorder": "Sütunlar yeniden sıralanıyor ({done} / {total})",

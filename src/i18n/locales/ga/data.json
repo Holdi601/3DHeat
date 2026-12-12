@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Níor lódáladh aon ró.",
   "data.builder.columnDropped": "Tá {count, plural, one {{shown} luach ar leith} two {{shown} luach ar leith} few {{shown} luach ar leith} many {{shown} luach ar leith} other {{shown} luach ar leith}} sa cholún “{column}”, níos mó ná an {max} is féidir a roghnú i scagaire nó i scoilt difríochta, mar sin níor coinníodh é. Má aithníonn sé aonán, mapáil é mar cholún an duine; más eochair in aghaidh an chluiche é, scag de réir raon ama ina ionad sin.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Rónna á gcur in ord ama",
   "data.builder.groupsDropped": "Tá {count, plural, one {{shown} luach ar leith} two {{shown} luach ar leith} few {{shown} luach ar leith} many {{shown} luach ar leith} other {{shown} luach ar leith}} i gcolún an ghrúpa, agus ní féidir grúpáil de réir níos mó ná {max} — teastaíonn ró i liosta na ngrúpaí agus teicseal sa tábla a léann an scáthóir ó gach grúpa. Lódáladh gan ghrúpaí é. Má aithníonn sé aonán, mapáil é mar cholún an duine ina ionad sin; más mian leat slisniú de réir an cholúin sin, cuir leis é mar cholún breise agus scag air.",
   "data.builder.phase.reorder": "Colúin á n-athordú ({done} as {total})",

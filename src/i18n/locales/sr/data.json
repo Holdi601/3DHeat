@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Није учитан ниједан ред.",
   "data.builder.columnDropped": "Колона „{column}“ има {count, plural, one {{shown} различиту вредност} few {{shown} различите вредности} other {{shown} различитих вредности}}, више од {max} колико се може изабрати у филтеру или подели разлике, па није задржана. Ако идентификује ентитет, мапирајте је као колону особе; ако је то кључ по мечу, филтрирајте по временском опсегу.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Ређање редова по времену",
   "data.builder.groupsDropped": "Колона групе има {count, plural, one {{shown} различиту вредност} few {{shown} различите вредности} other {{shown} различитих вредности}}, а груписати се може по највише {max} – свакој групи треба ред у листи група и тексел у табели коју шејдер чита. Учитано без група. Ако идентификује ентитет, мапирајте је као колону особе; ако желите да сечете по њој, додајте је као додатну колону и филтрирајте по њој.",
   "data.builder.phase.reorder": "Преуређивање колона ({done} од {total})",

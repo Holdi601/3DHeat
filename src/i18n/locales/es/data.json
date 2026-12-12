@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "No se cargó ninguna fila.",
   "data.builder.columnDropped": "La columna «{column}» tiene {count, plural, one {{shown} valor distinto} other {{shown} valores distintos}}, más de los {max} que se pueden elegir en un filtro o en una división por diferencia, así que no se ha conservado. Si identifica una entidad, asígnala como columna de persona; si es una clave por partida, filtra por intervalo de tiempo.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Ordenando las filas por tiempo",
   "data.builder.groupsDropped": "La columna de grupo tiene {count, plural, one {{shown} valor distinto} other {{shown} valores distintos}}, y como mucho se puede agrupar por {max}: cada grupo necesita una fila en la lista de grupos y un téxel en la tabla que lee el shader. Cargado sin grupos. Si identifica una entidad, asígnala como columna de persona; si quieres dividir por ella, añádela como columna adicional y filtra por ella.",
   "data.builder.phase.reorder": "Reordenando columnas ({done} de {total})",

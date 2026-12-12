@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nije učitan nijedan redak.",
   "data.builder.columnDropped": "Stupac „{column}” ima {count, plural, one {{shown} različitu vrijednost} few {{shown} različite vrijednosti} other {{shown} različitih vrijednosti}}, više od {max} koliko se može odabrati u filtru ili u podjeli razlike, pa nije zadržan. Ako identificira entitet, mapirajte ga kao stupac osobe; ako je to ključ po meču, umjesto toga filtrirajte po vremenskom rasponu.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Slaganje redaka po vremenu",
   "data.builder.groupsDropped": "Stupac skupine ima {count, plural, one {{shown} različitu vrijednost} few {{shown} različite vrijednosti} other {{shown} različitih vrijednosti}}, a grupirati se može po najviše {max} – svaka skupina treba redak u popisu skupina i teksel u tablici koju čita shader. Učitano bez skupina. Ako identificira entitet, umjesto toga mapirajte ga kao stupac osobe; ako po njemu želite dijeliti podatke, dodajte ga kao dodatni stupac i filtrirajte po njemu.",
   "data.builder.phase.reorder": "Preslagivanje stupaca ({done} od {total})",

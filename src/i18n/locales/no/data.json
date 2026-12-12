@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Ingen rader ble lastet inn.",
   "data.builder.columnDropped": "Kolonnen «{column}» har {count, plural, one {{shown} unik verdi} other {{shown} unike verdier}}, mer enn de {max} som kan velges i et filter eller en differansedeling, så den ble ikke beholdt. Hvis den identifiserer en enhet, tilordne den som personkolonne; hvis den er en nøkkel per kamp, filtrer heller på tidsområde.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Sorterer rader i tidsrekkefølge",
   "data.builder.groupsDropped": "Gruppekolonnen har {count, plural, one {{shown} unik verdi} other {{shown} unike verdier}}, og det kan grupperes etter høyst {max} — hver gruppe trenger en rad i grupplisten og en texel i tabellen shaderen leser. Lastet inn uten grupper. Hvis den identifiserer en enhet, tilordne den heller som personkolonne; vil du dele opp etter den, legg den til som en ekstra kolonne og filtrer på den.",
   "data.builder.phase.reorder": "Omordner kolonner ({done} av {total})",

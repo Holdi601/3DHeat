@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Et goufe keng Zeile gelueden.",
   "data.builder.columnDropped": "D’Kolonn „{column}“ huet {count, plural, one {{shown} ënnerschiddleche Wäert} other {{shown} ënnerschiddlech Wäerter}}, méi wéi déi {max}, déi an engem Filter oder enger Ënnerscheedsopdeelung ausgewielt kënne ginn, dofir gouf se net behalen. Wann se eng Entitéit identifizéiert, weist se als Persounekolonn zou; wann et e Schlëssel pro Match ass, filtert amplaz no Zäitberäich.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Zeilen no der Zäit sortéieren",
   "data.builder.groupsDropped": "D’Gruppekolonn huet {count, plural, one {{shown} ënnerschiddleche Wäert} other {{shown} ënnerschiddlech Wäerter}}, an et kann no héchstens {max} gruppéiert ginn — all Grupp brauch eng Zeil an der Gruppelëscht an en Texel an der Tabell, déi de Shader liest. Ouni Gruppe gelueden. Wann se eng Entitéit identifizéiert, weist se amplaz als Persounekolonn zou; wann Dir no hir opdeele wëllt, setzt se als zousätzlech Kolonn derbäi a filtert drop.",
   "data.builder.phase.reorder": "Kolonnen nei uerdnen ({done} vun {total})",

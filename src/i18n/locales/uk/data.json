@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Не завантажено жодного рядка.",
   "data.builder.columnDropped": "У стовпці «{column}» {count, plural, one {{shown} унікальне значення} few {{shown} унікальні значення} many {{shown} унікальних значень} other {{shown} унікального значення}} — більше, ніж {max}, які можна вибрати у фільтрі чи в різницевому поділі, тож його не збережено. Якщо він позначає сутність, призначте його стовпцем людини; якщо це ключ окремого матчу, краще фільтруйте за діапазоном часу.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Упорядкування рядків за часом",
   "data.builder.groupsDropped": "У стовпці групи {count, plural, one {{shown} унікальне значення} few {{shown} унікальні значення} many {{shown} унікальних значень} other {{shown} унікального значення}}, а групувати можна щонайбільше за {max} — кожній групі потрібен рядок у списку груп і тексель у таблиці, яку читає шейдер. Завантажено без груп. Якщо він позначає сутність, призначте його натомість стовпцем людини; якщо хочете ділити за ним дані, додайте його як додатковий стовпець і фільтруйте за ним.",
   "data.builder.phase.reorder": "Перестановка стовпців ({done} з {total})",

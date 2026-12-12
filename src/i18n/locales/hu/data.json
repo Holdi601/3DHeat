@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Egyetlen sor sem töltődött be.",
   "data.builder.columnDropped": "A(z) „{column}” oszlopnak {count, plural, one {{shown} különböző értéke van} other {{shown} különböző értéke van}}, ami meghaladja a szűrőben vagy különbségfelosztásban kiválasztható legfeljebb {max} értéket, ezért nem lett megtartva. Ha egy entitást azonosít, rendeld hozzá személyoszlopként; ha meccsenkénti kulcs, inkább időtartományra szűrj.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Sorok időrendbe állítása",
   "data.builder.groupsDropped": "A csoportoszlopnak {count, plural, one {{shown} különböző értéke van} other {{shown} különböző értéke van}}, de legfeljebb {max} csoport szerint lehet csoportosítani — minden csoportnak kell egy sor a csoportlistában és egy texel a táblázatban, amelyet a shader olvas. Csoportok nélkül betöltve. Ha egy entitást azonosít, rendeld hozzá inkább személyoszlopként; ha szeletelni szeretnél vele, add hozzá extra oszlopként, és szűrj rá.",
   "data.builder.phase.reorder": "Oszlopok átrendezése ({done}/{total})",

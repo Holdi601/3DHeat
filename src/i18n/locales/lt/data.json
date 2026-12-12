@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Neįkelta jokių eilučių.",
   "data.builder.columnDropped": "Stulpelyje „{column}“ yra {count, plural, one {{shown} skirtinga reikšmė} few {{shown} skirtingos reikšmės} many {{shown} skirtingos reikšmės} other {{shown} skirtingų reikšmių}} — daugiau nei {max}, kiek galima pasirinkti filtre ar skirtumo skaidyme, todėl jis neišsaugotas. Jei jis identifikuoja objektą, priskirkite jį kaip asmens stulpelį; jei tai kiekvienų rungtynių raktas, verčiau filtruokite pagal laiko intervalą.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Eilutės rikiuojamos pagal laiką",
   "data.builder.groupsDropped": "Grupės stulpelyje yra {count, plural, one {{shown} skirtinga reikšmė} few {{shown} skirtingos reikšmės} many {{shown} skirtingos reikšmės} other {{shown} skirtingų reikšmių}}, o grupuoti galima daugiausia pagal {max} — kiekvienai grupei reikia eilutės grupių sąraše ir tekselio lentelėje, kurią skaito šeideris. Įkelta be grupių. Jei jis identifikuoja objektą, verčiau priskirkite jį kaip asmens stulpelį; jei norite pagal jį skaidyti, pridėkite jį kaip papildomą stulpelį ir filtruokite.",
   "data.builder.phase.reorder": "Pertvarkomi stulpeliai ({done} iš {total})",

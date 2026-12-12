@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nuk u ngarkua asnjë rresht.",
   "data.builder.columnDropped": "Kolona „{column}“ ka {count, plural, one {{shown} vlerë të dallueshme} other {{shown} vlera të dallueshme}}, më shumë se {max} që mund të zgjidhen në një filtër ose në një ndarje diference, ndaj nuk u ruajt. Nëse identifikon një entitet, caktoje si kolonën e personit; nëse është çelës për çdo ndeshje, filtro sipas intervalit kohor.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Po renditen rreshtat sipas kohës",
   "data.builder.groupsDropped": "Kolona e grupit ka {count, plural, one {{shown} vlerë të dallueshme} other {{shown} vlera të dallueshme}}, dhe mund të grupohet sipas më së shumti {max} — çdo grup kërkon një rresht në listën e grupeve dhe një teksel në tabelën që lexon shaderi. U ngarkua pa grupe. Nëse identifikon një entitet, caktoje si kolonën e personit; nëse do të ndash sipas saj, shtoje si kolonë shtesë dhe filtro sipas saj.",
   "data.builder.phase.reorder": "Po rirenditen kolonat ({done} nga {total})",

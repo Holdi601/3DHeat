@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "불러온 행이 없습니다.",
   "data.builder.columnDropped": "\"{column}\" 열에는 {count, plural, other {고유값이 {shown}개}} 있어, 필터나 차이 분할에서 고를 수 있는 최대 {max}개를 넘으므로 유지하지 않았습니다. 개체를 식별하는 열이면 사람 열로 매핑하고, 매치별 키라면 대신 시간 범위로 필터링하세요.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "행을 시간순으로 정렬하는 중",
   "data.builder.groupsDropped": "그룹 열에는 {count, plural, other {고유값이 {shown}개}} 있지만, 그룹으로 묶을 수 있는 것은 최대 {max}개입니다 — 그룹마다 그룹 목록의 행 하나와 셰이더가 읽는 테이블의 텍셀 하나가 필요합니다. 그룹 없이 불러왔습니다. 개체를 식별하는 열이면 대신 사람 열로 매핑하고, 이 열로 나눠 보고 싶다면 추가 열로 넣어 필터링하세요.",
   "data.builder.phase.reorder": "열 재정렬 중({total}개 중 {done}개)",

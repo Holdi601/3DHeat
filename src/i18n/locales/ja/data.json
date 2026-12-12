@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "行が1つも読み込まれませんでした。",
   "data.builder.columnDropped": "列「{column}」には{count, plural, other {{shown}種類の値}}があり、フィルターや差分分割で選べる上限の{max}を超えているため、保持されませんでした。エンティティを識別する列なら人物列としてマッピングし、マッチごとのキーなら代わりに時間範囲で絞り込んでください。",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "行を時刻順に並べ替え中",
   "data.builder.groupsDropped": "グループ列には{count, plural, other {{shown}種類の値}}がありますが、グループ化できるのは最大{max}までです — 各グループには、グループリストの1行と、シェーダーが読むテーブルの1テクセルが必要です。グループなしで読み込みました。エンティティを識別する列なら代わりに人物列としてマッピングし、それで分けて見たい場合は追加列として加えてフィルターしてください。",
   "data.builder.phase.reorder": "列を並べ替え中（{done}/{total}）",

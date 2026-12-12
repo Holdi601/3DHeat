@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Er zijn geen rijen geladen.",
   "data.builder.columnDropped": "Kolom “{column}” heeft {count, plural, one {{shown} unieke waarde} other {{shown} unieke waarden}}, meer dan de {max} die in een filter of een verschilverdeling gekozen kunnen worden, en is daarom niet bewaard. Duidt ze een entiteit aan, wijs haar dan toe als persoonskolom; is het een sleutel per match, filter dan op tijdsbereik.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Rijen op tijdvolgorde zetten",
   "data.builder.groupsDropped": "De groepskolom heeft {count, plural, one {{shown} unieke waarde} other {{shown} unieke waarden}}, en er kan op hoogstens {max} gegroepeerd worden – elke groep heeft een rij in de groepenlijst nodig en een texel in de tabel die de shader leest. Geladen zonder groepen. Duidt ze een entiteit aan, wijs haar dan toe als persoonskolom; wil je erop opdelen, voeg haar dan toe als extra kolom en filter erop.",
   "data.builder.phase.reorder": "Kolommen herschikken ({done} van {total})",

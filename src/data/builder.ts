@@ -28,6 +28,19 @@ import { extentOf } from './extent';
 const MAX_SESSIONS = 100_000;
 
 /**
+ * Most different values one category column interns before the builder gives it up.
+ *
+ * A category column past `MAX_GROUPS` is not offered as a filter, so in the end only the columns the load adds
+ * read it (`canonical.ts`), and those read names, types and events — a few thousand values even across thousands
+ * of matches. A column of per-row ids (a War Thunder match holds about 135,000 different turret strings) instead
+ * grows its dictionary with every file: a JS `Map` holds at most 2^24 keys, so after about 120 matches every
+ * further file failed with "Map maximum size exceeded" and was lost, and the dictionary held gigabytes of the
+ * worker's heap on the way there. Past this many values the column is dropped at once — dictionary, labels and
+ * rows — and later files skip it; the rest of every file loads (FB12-R4).
+ */
+export const MAX_INTERNED = 1 << 20;
+
+/**
  * One parsed file, before it is merged with its siblings.
  *
  * Time is deliberately absolute float64 seconds rather than the float32 relative
@@ -135,6 +148,8 @@ export class DatasetBuilder {
   private readonly categoryAttrs = new Map<string, { out: GrowableU32; dict: Dictionary }>();
   /** Order columns were first seen, so the UI list is stable. */
   private readonly attrOrder: string[] = [];
+  /** Category columns given up for holding more than `maxInterned` values, with that ceiling. */
+  private readonly overflowed = new Map<string, number>();
 
   private rows = 0;
   private rejected = 0;
@@ -171,7 +186,10 @@ export class DatasetBuilder {
     this.keep = { files, mapping, deferred };
   }
 
-  constructor(expectedRows = 0) {
+  constructor(
+    expectedRows = 0,
+    private readonly maxInterned = MAX_INTERNED,
+  ) {
     this.expected = Math.max(0, Math.floor(expectedRows));
     this.px = new GrowableF32(this.expected || undefined);
     this.py = new GrowableF32(this.expected || undefined);
@@ -297,6 +315,7 @@ export class DatasetBuilder {
 
     const seen = new Set<string>();
     for (const attr of blockAttrs) {
+      if (this.overflowed.has(attr.name)) continue;
       seen.add(attr.name);
       if (!this.numberAttrs.has(attr.name) && !this.categoryAttrs.has(attr.name)) {
         this.attrOrder.push(attr.name);
@@ -317,7 +336,13 @@ export class DatasetBuilder {
           c.dict.intern('');
           this.categoryAttrs.set(attr.name, c);
         }
-        const remap = remapDictionary(attr.categories, c.dict);
+        const remap = remapWithin(attr.categories, c.dict, this.maxInterned);
+        if (!remap) {
+          // Too many values to be anything but an id (`MAX_INTERNED`): free it all now, not at the end of the load.
+          this.overflowed.set(attr.name, this.maxInterned);
+          this.categoryAttrs.delete(attr.name);
+          continue;
+        }
         for (let i = 0; i < n; i++) c.out.push(remap[attr.data[i]]);
       }
     }
@@ -443,6 +468,11 @@ export class DatasetBuilder {
       if (num) {
         const data = num.finish();
         attrsRaw.push({ name: attrName, kind: 'number', data, ...minMax(data) });
+        continue;
+      }
+      const over = this.overflowed.get(attrName);
+      if (over !== undefined) {
+        warnings.push(msg('data.builder.columnOverflowed', { column: attrName, shown: { int: over }, max: { int: MAX_GROUPS } }));
         continue;
       }
       const cat = this.categoryAttrs.get(attrName);
@@ -938,8 +968,16 @@ function summariseSessions(
 
 /** Map one file's local dictionary ids onto the shared dictionary's ids. */
 function remapDictionary(labels: string[], target: Dictionary): Uint32Array {
+  return remapWithin(labels, target, Infinity)!;
+}
+
+/** `remapDictionary`, or null once the shared dictionary holds more than `max` values (`MAX_INTERNED`). */
+function remapWithin(labels: string[], target: Dictionary, max: number): Uint32Array | null {
   const remap = new Uint32Array(Math.max(1, labels.length));
-  for (let i = 0; i < labels.length; i++) remap[i] = target.intern(labels[i]);
+  for (let i = 0; i < labels.length; i++) {
+    remap[i] = target.intern(labels[i]);
+    if (target.size > max) return null;
+  }
   return remap;
 }
 

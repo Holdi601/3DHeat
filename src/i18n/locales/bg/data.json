@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Не бяха заредени редове.",
   "data.builder.columnDropped": "Колоната „{column}“ има {count, plural, one {{shown} различна стойност} other {{shown} различни стойности}} – повече от {max}, които могат да се избират във филтър или при разделяне за разлика, затова не беше запазена. Ако тя идентифицира обект, задайте я като колона за лице; ако е ключ за отделен мач, филтрирайте по времеви интервал.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Подреждане на редовете по време",
   "data.builder.groupsDropped": "Колоната за група има {count, plural, one {{shown} различна стойност} other {{shown} различни стойности}}, а може да се групира по най-много {max} – всяка група се нуждае от ред в списъка с групи и от тексел в таблицата, която шейдърът чете. Заредено без групи. Ако колоната идентифицира обект, задайте я като колона за лице; ако искате да разделяте по нея, добавете я като допълнителна колона и филтрирайте по нея.",
   "data.builder.phase.reorder": "Пренареждане на колоните ({done} от {total})",

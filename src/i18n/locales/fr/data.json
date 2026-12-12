@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Aucune ligne n’a été chargée.",
   "data.builder.columnDropped": "La colonne « {column} » a {count, plural, one {{shown} valeur distincte} other {{shown} valeurs distinctes}}, plus que les {max} sélectionnables dans un filtre ou une répartition différentielle ; elle n’a donc pas été conservée. Si elle identifie une entité, mappez-la comme colonne de personne ; si c’est une clé par match, filtrez plutôt par plage de temps.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Mise en ordre chronologique des lignes",
   "data.builder.groupsDropped": "La colonne de groupe a {count, plural, one {{shown} valeur distincte} other {{shown} valeurs distinctes}}, et on ne peut grouper que par {max} au plus — chaque groupe a besoin d’une ligne dans la liste des groupes et d’un texel dans la table que lit le shader. Chargé sans groupes. Si elle identifie une entité, mappez-la plutôt comme colonne de personne ; pour découper selon elle, ajoutez-la comme colonne supplémentaire et filtrez dessus.",
   "data.builder.phase.reorder": "Réorganisation des colonnes ({done} sur {total})",

@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nu a fost încărcat niciun rând.",
   "data.builder.columnDropped": "Coloana „{column}” are {count, plural, one {{shown} valoare distinctă} few {{shown} valori distincte} other {{shown} de valori distincte}}, peste limita de {max} care pot fi alese într-un filtru sau la o împărțire pentru modul Diferență, așa că nu a fost păstrată. Dacă identifică o entitate, mapați-o drept coloana de persoană; dacă este o cheie per meci, filtrați în schimb după intervalul de timp.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Se ordonează rândurile cronologic",
   "data.builder.groupsDropped": "Coloana de grup are {count, plural, one {{shown} valoare distinctă} few {{shown} valori distincte} other {{shown} de valori distincte}}, iar gruparea se poate face după cel mult {max} – fiecare grup are nevoie de un rând în lista de grupuri și de un texel în tabelul citit de shader. S-a încărcat fără grupuri. Dacă identifică o entitate, mapați-o în schimb drept coloana de persoană; dacă vreți să segmentați datele după ea, adăugați-o ca o coloană suplimentară și filtrați după ea.",
   "data.builder.phase.reorder": "Se reordonează coloanele ({done} din {total})",

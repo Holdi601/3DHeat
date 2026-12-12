@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DatasetBuilder, Permuter, type SourceBlock } from './builder';
+import { DatasetBuilder, MAX_INTERNED, Permuter, type SourceBlock } from './builder';
 import { radixSortIndices } from './sort';
 import { MAX_GROUPS } from '../render/types';
 
@@ -570,6 +570,46 @@ describe('DatasetBuilder', () => {
 
   it('refuses to finish with no rows', () => {
     expect(() => new DatasetBuilder().finish('empty')).toThrow(/No rows/);
+  });
+
+  it('gives up a category column of per-row ids part-way through and still loads every later file', () => {
+    // FB12-R4: a War Thunder match holds ~135,000 different turret strings. Interned across files, the column's
+    // dictionary passed the 2^24 keys a JS Map holds after ~120 matches and every later file failed with "Map
+    // maximum size exceeded". Here with a ceiling of 1,000 instead of `MAX_INTERNED`: the third file crosses it.
+    const b = new DatasetBuilder(0, 1000);
+    const files = 6;
+    const per = 400;
+    for (let f = 0; f < files; f++) {
+      b.append(
+        block({
+          rows: per,
+          px: Float32Array.from({ length: per }, (_, i) => f * per + i),
+          time: Float64Array.from({ length: per }, (_, i) => f * per + i),
+          attrs: [
+            { name: 'turret', kind: 'category', data: Uint32Array.from({ length: per }, (_, i) => i), categories: Array.from({ length: per }, (_, i) => `f${f}t${i}`) },
+            { name: 'kind', kind: 'category', data: Uint32Array.from({ length: per }, (_, i) => i % 2), categories: ['hit', 'kill'] },
+            { name: 'speed', kind: 'number', data: Float32Array.from({ length: per }, (_, i) => f * per + i) },
+          ],
+        }),
+      );
+    }
+    const ds = b.finish('ids');
+    expect(ds.count).toBe(files * per);
+    expect(ds.attrs.map((a) => a.name)).not.toContain('turret');
+    const kind = ds.attrs.find((a) => a.name === 'kind')!;
+    const speed = ds.attrs.find((a) => a.name === 'speed')!;
+    // Rows stay aligned across the columns that were kept: no padding went missing when the column was given up.
+    for (let r = 0; r < ds.count; r++) {
+      expect(speed.data[r]).toBe(ds.px[r]);
+      expect(kind.categories![kind.data[r]]).toBe(ds.px[r] % 2 === 0 ? 'hit' : 'kill');
+    }
+    expect(ds.warnings.join(' ')).toContain('turret');
+    expect(ds.warnings.join(' ')).toContain((1000).toLocaleString());
+  });
+
+  it('gives up a column well before a JS Map would refuse it', () => {
+    expect(MAX_INTERNED).toBeGreaterThan(MAX_GROUPS);
+    expect(MAX_INTERNED).toBeLessThan(2 ** 24 / 4);
   });
 
   it('keeps every row when the team column turns out to be a per-row id', () => {

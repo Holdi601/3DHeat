@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Naložena ni bila nobena vrstica.",
   "data.builder.columnDropped": "Stolpec „{column}“ ima {count, plural, one {{shown} različno vrednost} two {{shown} različni vrednosti} few {{shown} različne vrednosti} other {{shown} različnih vrednosti}}, kar je več od {max}, ki jih je mogoče izbrati v filtru ali razdelitvi razlike, zato ni bil ohranjen. Če označuje entiteto, ga dodelite kot stolpec osebe; če je ključ posamezne tekme, raje filtrirajte po časovnem obsegu.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Razvrščanje vrstic po času",
   "data.builder.groupsDropped": "Stolpec skupine ima {count, plural, one {{shown} različno vrednost} two {{shown} različni vrednosti} few {{shown} različne vrednosti} other {{shown} različnih vrednosti}}, združevati pa je mogoče po največ {max} – vsaka skupina potrebuje vrstico na seznamu skupin in teksel v tabeli, ki jo bere senčilnik. Naloženo brez skupin. Če označuje entiteto, ga raje dodelite kot stolpec osebe; če želite podatke rezati po njem, ga dodajte kot dodatni stolpec in filtrirajte po njem.",
   "data.builder.phase.reorder": "Prerazporejanje stolpcev ({done} od {total})",

@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Δεν φορτώθηκαν εγγραφές.",
   "data.builder.columnDropped": "Η στήλη «{column}» έχει {count, plural, one {{shown} διακριτή τιμή} other {{shown} διακριτές τιμές}}, περισσότερες από τις {max} που μπορούν να επιλεγούν σε ένα φίλτρο ή σε έναν διαχωρισμό διαφοράς, οπότε δεν διατηρήθηκε. Αν προσδιορίζει μια οντότητα, αντιστοιχίστε την ως στήλη ατόμου· αν είναι κλειδί ανά αγώνα, φιλτράρετε με βάση το χρονικό διάστημα.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Ταξινόμηση εγγραφών κατά χρόνο",
   "data.builder.groupsDropped": "Η στήλη ομάδας έχει {count, plural, one {{shown} διακριτή τιμή} other {{shown} διακριτές τιμές}}, και η ομαδοποίηση επιτρέπει το πολύ {max} — κάθε ομάδα χρειάζεται μια γραμμή στη λίστα ομάδων και ένα texel στον πίνακα που διαβάζει ο shader. Φορτώθηκε χωρίς ομάδες. Αν προσδιορίζει μια οντότητα, αντιστοιχίστε την ως στήλη ατόμου· αν θέλετε να τεμαχίσετε τα δεδομένα με βάση αυτήν, προσθέστε την ως επιπλέον στήλη και φιλτράρετε σε αυτήν.",
   "data.builder.phase.reorder": "Αναδιάταξη στηλών ({done} από {total})",

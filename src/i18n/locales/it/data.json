@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Non è stata caricata nessuna riga.",
   "data.builder.columnDropped": "La colonna «{column}» ha {count, plural, one {{shown} valore distinto} other {{shown} valori distinti}}, più dei {max} selezionabili in un filtro o in una suddivisione per differenza, quindi non è stata mantenuta. Se identifica un’entità, mappala come colonna persona; se è una chiave per partita, filtra invece per intervallo di tempo.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Ordinamento delle righe per tempo",
   "data.builder.groupsDropped": "La colonna gruppo ha {count, plural, one {{shown} valore distinto} other {{shown} valori distinti}}, e si può raggruppare al massimo per {max} — ogni gruppo richiede una riga nell’elenco dei gruppi e un texel nella tabella letta dallo shader. Caricato senza gruppi. Se identifica un’entità, mappala invece come colonna persona; se vuoi suddividere in base a essa, aggiungila come colonna extra e filtra su di essa.",
   "data.builder.phase.reorder": "Riordino delle colonne ({done} di {total})",

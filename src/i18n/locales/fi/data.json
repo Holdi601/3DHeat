@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Yhtään riviä ei ladattu.",
   "data.builder.columnDropped": "Sarakkeessa ”{column}” on {count, plural, one {{shown} eri arvo} other {{shown} eri arvoa}}, enemmän kuin suodattimessa tai erotusjaossa valittavissa olevat {max}, joten sitä ei säilytetty. Jos se yksilöi entiteetin, määritä se henkilösarakkeeksi; jos se on otteluittainen avain, suodata sen sijaan aikavälin mukaan.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Järjestetään rivejä ajan mukaan",
   "data.builder.groupsDropped": "Ryhmäsarakkeessa on {count, plural, one {{shown} eri arvo} other {{shown} eri arvoa}}, ja ryhmitellä voi enintään {max} arvon mukaan — jokainen ryhmä tarvitsee rivin ryhmäluetteloon ja tekselin taulukkoon, jota varjostin lukee. Ladattu ilman ryhmiä. Jos sarake yksilöi entiteetin, määritä se sen sijaan henkilösarakkeeksi; jos haluat rajata sen mukaan, lisää se lisäsarakkeeksi ja suodata sillä.",
   "data.builder.phase.reorder": "Järjestetään sarakkeita uudelleen ({done}/{total})",

@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Ühtegi rida ei laaditud.",
   "data.builder.columnDropped": "Veerus „{column}“ on {count, plural, one {{shown} erinev väärtus} other {{shown} erinevat väärtust}}, rohkem kui {max}, mida saab filtris või erinevuse jaotuses valida, seega seda ei säilitatud. Kui see tuvastab olemi, määra see isikuveeruks; kui see on matšipõhine võti, filtreeri hoopis ajavahemiku järgi.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Ridade järjestamine aja järgi",
   "data.builder.groupsDropped": "Rühmaveerus on {count, plural, one {{shown} erinev väärtus} other {{shown} erinevat väärtust}}, kuid rühmi saab olla kõige rohkem {max} — iga rühm vajab rida rühmade loendis ja tekselit tabelis, mida varjutaja loeb. Laaditi ilma rühmadeta. Kui see tuvastab olemi, määra see hoopis isikuveeruks; kui soovid selle järgi tükeldada, lisa see lisaveeruna ja filtreeri selle järgi.",
   "data.builder.phase.reorder": "Veergude ümberjärjestamine ({done} / {total})",

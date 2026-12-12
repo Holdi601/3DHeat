@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nenačítali sa žiadne riadky.",
   "data.builder.columnDropped": "Stĺpec „{column}“ má {count, plural, one {{shown} rôznu hodnotu} few {{shown} rôzne hodnoty} many {{shown} rôznej hodnoty} other {{shown} rôznych hodnôt}}, viac ako {max}, ktoré sa dajú vybrať vo filtri alebo v rozdelení rozdielu, preto sa nezachoval. Ak identifikuje entitu, namapujte ho ako stĺpec osoby; ak je to kľúč jednotlivého zápasu, filtrujte radšej podľa časového rozsahu.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Zoraďovanie riadkov podľa času",
   "data.builder.groupsDropped": "Stĺpec skupiny má {count, plural, one {{shown} rôznu hodnotu} few {{shown} rôzne hodnoty} many {{shown} rôznej hodnoty} other {{shown} rôznych hodnôt}} a zoskupiť sa dá najviac podľa {max} – každá skupina potrebuje riadok v zozname skupín a texel v tabuľke, ktorú číta shader. Načítané bez skupín. Ak identifikuje entitu, namapujte ho radšej ako stĺpec osoby; ak podľa neho chcete dáta deliť, pridajte ho ako ďalší stĺpec a filtrujte podľa neho.",
   "data.builder.phase.reorder": "Preusporiadanie stĺpcov ({done} z {total})",

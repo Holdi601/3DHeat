@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Netika ielādēta neviena rinda.",
   "data.builder.columnDropped": "Kolonnai „{column}” ir {count, plural, zero {{shown} atšķirīgu vērtību} one {{shown} atšķirīga vērtība} other {{shown} atšķirīgas vērtības}} — vairāk nekā {max}, ko var izvēlēties filtrā vai starpības sadalījumā, tāpēc tā netika saglabāta. Ja tā identificē objektu, piesaisti to kā personas kolonnu; ja tā ir katra mača atslēga, filtrē pēc laika diapazona.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Kārto rindas laika secībā",
   "data.builder.groupsDropped": "Grupu kolonnai ir {count, plural, zero {{shown} atšķirīgu vērtību} one {{shown} atšķirīga vērtība} other {{shown} atšķirīgas vērtības}}, bet grupēt var ne vairāk kā pēc {max} — katrai grupai vajag rindu grupu sarakstā un tekseli tabulā, ko nolasa ēnotājs. Ielādēts bez grupām. Ja tā identificē objektu, piesaisti to kā personas kolonnu; ja gribi pēc tās sadalīt, pievieno to kā papildu kolonnu un filtrē pēc tās.",
   "data.builder.phase.reorder": "Pārkārto kolonnas ({done} no {total})",

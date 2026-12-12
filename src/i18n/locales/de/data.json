@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Es wurden keine Zeilen geladen.",
   "data.builder.columnDropped": "Spalte „{column}“ hat {count, plural, one {{shown} verschiedenen Wert} other {{shown} verschiedene Werte}}, mehr als die {max}, die sich in einem Filter oder einer Differenz-Aufteilung auswählen lassen, deshalb wurde sie nicht behalten. Wenn sie eine Entität kennzeichnet, ordne sie als Personenspalte zu; ist sie ein Schlüssel pro Match, filtere stattdessen nach Zeitbereich.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Zeilen werden zeitlich sortiert",
   "data.builder.groupsDropped": "Die Gruppenspalte hat {count, plural, one {{shown} verschiedenen Wert} other {{shown} verschiedene Werte}}, gruppiert werden kann aber nach höchstens {max} – jede Gruppe braucht eine Zeile in der Gruppenliste und ein Texel in der Tabelle, die der Shader liest. Ohne Gruppen geladen. Wenn sie eine Entität kennzeichnet, ordne sie stattdessen als Personenspalte zu; willst du danach aufteilen, füge sie als zusätzliche Spalte hinzu und filtere danach.",
   "data.builder.phase.reorder": "Spalten werden umsortiert ({done} von {total})",

@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Engar raðir voru hlaðnar.",
   "data.builder.columnDropped": "Dálkurinn „{column}“ hefur {count, plural, one {{shown} aðgreint gildi} other {{shown} aðgreind gildi}}, fleiri en þau {max} sem hægt er að velja í síu eða mismunaskiptingu, svo honum var ekki haldið. Ef hann auðkennir einingu, tengdu hann sem persónudálkinn; ef hann er lykill fyrir hvern leik, síaðu frekar eftir tímabili.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Kem röðunum í tímaröð",
   "data.builder.groupsDropped": "Hópdálkurinn hefur {count, plural, one {{shown} aðgreint gildi} other {{shown} aðgreind gildi}}, en í mesta lagi er hægt að flokka eftir {max} — hver hópur þarf röð í hópalistanum og texil í töflunni sem skyggirinn les. Hlaðið án hópa. Ef hann auðkennir einingu, tengdu hann frekar sem persónudálkinn; ef þú vilt sneiða eftir honum, bættu honum við sem aukadálki og síaðu eftir honum.",
   "data.builder.phase.reorder": "Endurraða dálkum ({done} af {total})",

@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "No s'ha carregat cap fila.",
   "data.builder.columnDropped": "La columna «{column}» té {count, plural, one {{shown} valor diferent} other {{shown} valors diferents}}, més dels {max} que es poden triar en un filtre o en una divisió de diferència, i per això no s'ha conservat. Si identifica una entitat, assigna-la com a columna de persona; si és una clau per partida, filtra per interval de temps.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "S'estan ordenant les files per temps",
   "data.builder.groupsDropped": "La columna de grup té {count, plural, one {{shown} valor diferent} other {{shown} valors diferents}}, i com a màxim se'n poden agrupar {max}: cada grup necessita una fila a la llista de grups i un texel a la taula que llegeix el shader. S'ha carregat sense grups. Si identifica una entitat, assigna-la com a columna de persona; si vols segmentar per aquesta columna, afegeix-la com a columna addicional i filtra-hi.",
   "data.builder.phase.reorder": "S'estan reordenant les columnes ({done} de {total})",

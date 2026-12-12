@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Nie wczytano żadnych wierszy.",
   "data.builder.columnDropped": "Kolumna „{column}” ma {count, plural, one {{shown} unikalną wartość} few {{shown} unikalne wartości} many {{shown} unikalnych wartości} other {{shown} unikalnej wartości}}, więcej niż {max}, które można wybrać w filtrze lub w podziale różnicowym, więc nie została zachowana. Jeśli identyfikuje obiekt, przypisz ją jako kolumnę osoby; jeśli to klucz poszczególnych meczów, filtruj zamiast tego według zakresu czasu.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Porządkowanie wierszy według czasu",
   "data.builder.groupsDropped": "Kolumna grupy ma {count, plural, one {{shown} unikalną wartość} few {{shown} unikalne wartości} many {{shown} unikalnych wartości} other {{shown} unikalnej wartości}}, a grupować można według najwyżej {max} – każda grupa potrzebuje wiersza na liście grup i teksela w tabeli odczytywanej przez shader. Wczytano bez grup. Jeśli identyfikuje obiekt, przypisz ją zamiast tego jako kolumnę osoby; jeśli chcesz według niej dzielić dane, dodaj ją jako dodatkową kolumnę i filtruj według niej.",
   "data.builder.phase.reorder": "Zmiana kolejności kolumn ({done} z {total})",

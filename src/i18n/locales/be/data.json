@@ -1,6 +1,7 @@
 {
   "data.builder.noRows": "Не загружана ніводнага радка.",
   "data.builder.columnDropped": "Слупок «{column}» мае {count, plural, one {{shown} адрознае значэнне} few {{shown} адрозныя значэнні} many {{shown} адрозных значэнняў} other {{shown} адрознага значэння}} — больш, чым {max}, якія можна выбраць у фільтры або ў падзеле для рэжыму розніцы, таму ён не захаваны. Калі ён вызначае сутнасць, прызначце яго слупком асобы; калі гэта ключ матча, фільтруйце па дыяпазоне часу.",
+  "data.builder.columnOverflowed": "Column \"{column}\" holds more than {shown} different values, far more than the {max} a filter can list, so it was set aside part-way through the load to keep memory free. Every other column and every row loaded.",
   "data.builder.phase.sort": "Упарадкаванне радкоў па часе",
   "data.builder.groupsDropped": "Слупок груп мае {count, plural, one {{shown} адрознае значэнне} few {{shown} адрозныя значэнні} many {{shown} адрозных значэнняў} other {{shown} адрознага значэння}}, а групаваць можна не больш чым па {max} — кожнай групе патрэбны радок у спісе груп і тэксель у табліцы, якую чытае шэйдар. Загружана без груп. Калі ён вызначае сутнасць, прызначце яго слупком асобы; калі хочаце рабіць зрэзы па ім, дадайце яго як дадатковы слупок і фільтруйце па ім.",
   "data.builder.phase.reorder": "Перастаноўка слупкоў ({done} з {total})",
