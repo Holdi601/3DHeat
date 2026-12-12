@@ -104,10 +104,19 @@ try {
   const id = await until(m, () => window.__heat3dSession.store.getState().me);
   await S(host, (id) => window.__heat3dSession.client.admin('admit', id, { role: 'draw' }), id);
   await until(m, () => window.__heat3dSession.store.getState().state === 'joined');
+  // The member takes the host's changes without being asked each time (the default asks).
+  await S(m, () => window.__heat3dSession.client.setSync({ on: true, askHost: false }));
   await wait(3000);
   // The match replay, as the host has it.
   await S(host, () => window.__3dheat.useStore.getState().setMode('team'));
-  await until(m, () => window.__3dheat.useStore.getState().mode === 'team');
+  const team = await until(m, () => window.__3dheat.useStore.getState().mode === 'team');
+  check('the match replay reaches the member', !!team);
+  if (!team && process.env.LOOK_DEBUG)
+    for (const v of [host, m])
+      console.log(v.label, JSON.stringify(await S(v, () => {
+        const st = window.__heat3dSession.store.getState();
+        return { state: st.state, role: st.role, me: st.me, sync: st.sync, pending: st.syncPending, mode: window.__3dheat.useStore.getState().mode, members: (st.members ?? []).map((x) => [x.id, x.role]), ev: window.__heat3dSession.client.view.events.slice(-25) };
+      })));
   // The member's own choices that must stay its own.
   await setLook(m, { quality: 'low', director: false });
   const t0 = Date.now();
