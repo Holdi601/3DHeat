@@ -26,7 +26,7 @@ import { call, coreEndpoint, NativeError, view, type CoreEndpoint } from './core
 import { teamMapOf } from '../teamSides';
 import { clauseOf } from './readers';
 import type { NativeFileRef } from './files';
-import { prepareShared, releaseShared, sharedAvailable, takeShared } from './shared';
+import { holdShared, prepareShared, releaseOwned, releaseShared, sharedAvailable, takeShared } from './shared';
 import { ChunkPart, ErrorCode, type DatasetBuilt, type DatasetColumn } from './gen/heat3d/v1/heat3d_pb';
 import { datasetMappingOf } from './mapping';
 import type { StreamedLoad } from './blocks';
@@ -77,7 +77,8 @@ export function describeBuilt(ds: Dataset, failedFiles: string[]) {
     lifetime: packed(ds.lifetime),
     maxLifetimeGap: ds.maxLifetimeGap,
     personShared: packed(ds.personShared),
-    attrs: ds.attrs.map((a) => ({ name: a.name, kind: a.kind, min: a.min, max: a.max, categories: a.categories ?? null, data: packed(a.data as Typed) })),
+    // Category ids as 32 bits whatever they are held in (the app's core holds them in 16): the ids are the build's, the width is storage.
+    attrs: ds.attrs.map((a) => ({ name: a.name, kind: a.kind, min: a.min, max: a.max, categories: a.categories ?? null, data: packed(a.data instanceof Uint16Array ? Uint32Array.from(a.data) : (a.data as Typed)) })),
     bounds: ds.bounds,
     recordingsAligned: ds.recordingsAligned ?? 0,
     series: ds.series ?? null,
@@ -163,10 +164,12 @@ type Ctor = Float32ArrayConstructor | Uint32ArrayConstructor | Uint16ArrayConstr
 const CTORS: Record<string, Ctor> = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, u8: Uint8Array };
 
 /** One column of a reply: from shared memory, or a view over the frame it came in. */
-async function columnOf(c: DatasetColumn, frame: { frame: ArrayBuffer; payloadAt: number }): Promise<Typed> {
+async function columnOf(c: DatasetColumn, frame: { frame: ArrayBuffer; payloadAt: number }, handle: bigint): Promise<Typed> {
   const C = CTORS[c.element] ?? Float32Array;
   if (c.sharedId) {
     const buf = await takeShared(Number(c.sharedId));
+    // Given back with the dataset (`closeNative`), not when the collector gets to it.
+    holdShared(Number(handle), buf);
     // A shared buffer is at least 8 bytes: the column is its first `count` elements.
     return new C(buf, 0, Number(c.count));
   }
@@ -179,14 +182,14 @@ export async function readColumns(core: CoreEndpoint, handle: bigint, names: str
   if (sharedAvailable()) {
     prepareShared();
     const r = await call(core, { case: 'readDatasetColumns', value: { handle, names, shared: true } }, 'datasetColumns');
-    const got = await Promise.all(r.body.columns.map((c) => columnOf(c, r)));
+    const got = await Promise.all(r.body.columns.map((c) => columnOf(c, r, handle)));
     r.body.columns.forEach((c, i) => out.set(c.name, { data: got[i], info: c }));
     return out;
   }
   // One column a request: each frame is then one column's buffer, viewed in place.
   for (const name of names) {
     const r = await call(core, { case: 'readDatasetColumns', value: { handle, names: [name] } }, 'datasetColumns');
-    for (const c of r.body.columns) out.set(c.name, { data: await columnOf(c, r), info: c });
+    for (const c of r.body.columns) out.set(c.name, { data: await columnOf(c, r, handle), info: c });
   }
   return out;
 }
@@ -294,9 +297,15 @@ export async function readOnDemand(core: CoreEndpoint, handle: number, name: str
     : { name, kind: 'category', data: got.data as Uint32Array, min: i.min, max: i.max, categories: i.categories };
 }
 
-/** Gives the core's copy back. */
-export function closeNative(core: CoreEndpoint, handle: number): void {
+/** How long after a dataset is given back its shared columns are released in the page. */
+export const RELEASE_AFTER_MS = 5000;
+
+/** Gives the core's copy back, and the page's shared columns of it. */
+export function closeNative(core: CoreEndpoint, handle: number, releaseAfterMs = RELEASE_AFTER_MS): void {
   void call(core, { case: 'closeDataset', value: { handle: BigInt(handle) } }, 'closed').catch(() => {});
+  // The page's columns of it, a moment later: a frame or a panel still finishing with the old dataset
+  // reads them meanwhile (a released buffer reads as empty).
+  setTimeout(() => releaseOwned(handle), releaseAfterMs);
 }
 
 function failureMsg(f: DatasetBuilt['files'][number], file: string): Msg | string {

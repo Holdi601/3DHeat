@@ -102,3 +102,31 @@ export function releaseShared(b: ArrayBuffer): void {
     /* already released */
   }
 }
+
+/**
+ * The shared buffers each of the core's datasets gave the page (its columns), by handle: given back
+ * all at once when the core's dataset is closed (`closeNative`). Left to the collector they stayed:
+ * the app's memory did not fall after a smaller load replaced a large one (FB12-R1 soak), as anything
+ * still pointing at the old dataset - a cache, the undo of a view - kept every column alive.
+ */
+const owned = new Map<number, ArrayBuffer[]>();
+
+/** `buf` belongs to the core's dataset `handle`. */
+export function holdShared(handle: number, buf: ArrayBuffer): void {
+  let list = owned.get(handle);
+  if (!list) owned.set(handle, (list = []));
+  list.push(buf);
+}
+
+/** Gives back every buffer of dataset `handle`; how many. */
+export function releaseOwned(handle: number, release: (b: ArrayBuffer) => void = releaseShared): number {
+  const list = owned.get(handle);
+  owned.delete(handle);
+  for (const b of list ?? []) release(b);
+  return list?.length ?? 0;
+}
+
+/** Buffers held for dataset `handle` (tests, the Memory panel). */
+export function ownedCount(handle: number): number {
+  return owned.get(handle)?.length ?? 0;
+}
