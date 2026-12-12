@@ -89,10 +89,13 @@ await step('T8: Engineer from Classes places an engineer; a whole squad by one c
   let p = await plan();
   const eng = p.figures.find((f) => f.label === 'Engineer 1');
   expect(eng && eng.kind === 'anti-tank', `figures ${p.figures.map((f) => f.label)}`);
+  const had = new Set(p.teams.map((t) => t.id));
   await page.getByRole('button', { name: /^Squad of 4/ }).click();
   await clickWorld({ x: 20, y: 0, z: 20 });
   p = await plan();
-  const squad = p.teams.filter((t) => t.parent).pop();
+  // The new squad sits under its side (Team 1), next to that side's other squads.
+  const squad = p.teams.find((t) => t.parent && !had.has(t.id));
+  expect(squad, 'no new squad');
   const members = p.figures.filter((f) => f.team === squad.id);
   expect(members.length === 4, `squad members ${members.length}`);
   await shot('squad');
