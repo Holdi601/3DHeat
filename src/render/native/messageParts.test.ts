@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { sendMessageParts, type PartSender } from './messageParts';
+import { describe, expect, it, vi } from 'vitest';
+import { COPY_SLICE_BYTES, COPY_TASK_MS, sendMessageParts, type PartSender } from './messageParts';
 
 /** The viewport's side (`loader::Parts`): parts by id, the whole message once its bytes are in. */
 function fakeApp(opts: { shared: boolean; failUploadAt?: number[] }) {
@@ -115,6 +115,26 @@ describe('sendMessageParts', () => {
       await sendMessageParts(app.s, 'viewport_level', 9, pieces, () => true, { ...sizes, slice: 7 });
       expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: m }]);
     }
+  });
+
+  it('a slow copy hands the thread back after every slice that ran past the task time', async () => {
+    // The app's level copy into fresh shared memory: a 1 MB slice took 20-46 ms now and then, one long frame each.
+    // Slices are small, and a slice that took the task's time ends the task.
+    expect(COPY_SLICE_BYTES).toBeLessThanOrEqual(256 * 1024);
+    const app = fakeApp({ shared: true });
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += COPY_TASK_MS + 1));
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      await sendMessageParts(app.s, 'viewport_level', 5, message(280), () => true, { ...sizes, slice: 10 });
+    } finally {
+      clock.mockRestore();
+    }
+    const yields = timers.mock.calls.filter(([, ms]) => ms === 0).length;
+    timers.mockRestore();
+    // 280 bytes in one shared part of slices of 10: a yield before each slice after the first.
+    expect(yields).toBe(27);
+    expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: message(280) }]);
   });
 
   it('stops between parts once go turns false', async () => {

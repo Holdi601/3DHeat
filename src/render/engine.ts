@@ -97,7 +97,7 @@ import {
 } from './level';
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { endsOf } from '../data/despawn';
-import { deadAt, deathsOf } from '../data/deaths';
+import { deadAt, deathsSoon } from '../data/deaths';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
@@ -1692,8 +1692,7 @@ export class Engine {
   /** The ray under a CSS-pixel canvas position, in world space (through the axis mirror). */
   private rayAt(cssX: number, cssY: number): { origin: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } } | null {
     const cam = this.camera.camera;
-    const w = this.canvas.clientWidth;
-    const hgt = this.canvas.clientHeight;
+    const [w, hgt] = this.cssSize();
     if (w <= 0 || hgt <= 0) return null;
     const ndcX = (cssX / w) * 2 - 1;
     const ndcY = 1 - (cssY / hgt) * 2;
@@ -1948,7 +1947,7 @@ export class Engine {
     if (!v) return null;
     // The camera, for the tasks' badges: a size on screen at any zoom.
     const m = this.viewArr;
-    const hgt = Math.max(1, this.canvas.clientHeight);
+    const hgt = Math.max(1, this.cssSize()[1]);
     const persp = this.camera.projection === 'perspective';
     const tanHalf = Math.tan((snapshot().camera.fov * Math.PI) / 360);
     const ortho = this.camera.orthoHeight / hgt;
@@ -2150,6 +2149,8 @@ export class Engine {
     this.detachVolumes?.();
     this.renderer?.dispose();
     this.renderer = null;
+    this.sizeObserver?.disconnect();
+    this.sizeObserver = null;
     nativeLabels.attach(null);
     if (this.drawCanvas !== this.canvas) this.drawCanvas.remove();
   }
@@ -2796,7 +2797,7 @@ export class Engine {
   private gpuFrame(s: ReturnType<typeof snapshot>, store: GpuTrackStore): void {
     this.lastGpuStore = store;
     const t = this.playhead;
-    const hgt = Math.max(1, this.canvas.clientHeight);
+    const hgt = Math.max(1, this.cssSize()[1]);
     const persp = this.camera.projection === 'perspective';
     const focal = persp ? hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360)) : 0;
     // Frame time steers how small a unit may be and still be a figure: slow frames, more darts.
@@ -3083,7 +3084,7 @@ export class Engine {
     let pz = 0;
     let pa = 0;
     const seen = new Set<number>();
-    const deaths = deathsOf(d);
+    const deaths = deathsSoon(d);
     // Less than this between the trail's points: the thing stayed put, and draws none.
     const still = motion.units;
     for (const tr of tracks) {
@@ -3091,7 +3092,7 @@ export class Engine {
       if (seen.has(p) || (d.personShared && d.personShared[p])) continue;
       seen.add(p);
       // A wreck leaves no trail.
-      if (deaths.any && deadAt(deaths, p, t)) continue;
+      if (deaths?.any && deadAt(deaths, p, t)) continue;
       const from = v;
       let x0 = Infinity;
       let x1 = -Infinity;
@@ -3154,7 +3155,7 @@ export class Engine {
     const raw = Math.max(0.04, (tracks.length * seconds * 2.5) / (1 << 17));
     const step = 0.04 * 2 ** Math.ceil(Math.log2(raw / 0.04) - 1e-9);
     kept.begin(motion, t, step, `${seconds}|${session}`);
-    const deaths = deathsOf(d);
+    const deaths = deathsSoon(d);
     const still = motion.units;
     const sessions = session >= 0 && d.sessionId ? d.sessionId : null;
     const knots = motion.knots;
@@ -3165,7 +3166,7 @@ export class Engine {
       if (seen.has(p) || (d.personShared && d.personShared[p])) continue;
       seen.add(p);
       // A wreck leaves no trail.
-      if (deaths.any && deadAt(deaths, p, t)) continue;
+      if (deaths?.any && deadAt(deaths, p, t)) continue;
       // Chaff, shells and debris leave no trail; a flare a short one of smoke (`symbolClass.ts`).
       const dom = this.domainOfRow(tr.row);
       if (dom === Domain.Chaff || dom === Domain.Shell || dom === Domain.Misc) continue;
@@ -3178,7 +3179,7 @@ export class Engine {
   /** Who the sample-to-sample trails are drawn for: the visible, wrecks not (`smoothTrails` the same). */
   private trailVisible(visible: (p: number) => boolean, t: number): (p: number) => boolean {
     const d = this.dataset;
-    const deaths = d ? deathsOf(d) : null;
+    const deaths = d ? deathsSoon(d) : null;
     if (!deaths || !deaths.any) return visible;
     return (p) => visible(p) && !deadAt(deaths, p, t);
   }
@@ -4010,7 +4011,7 @@ export class Engine {
     this.viewProj.multiplyMatrices(cam.projectionMatrix, this.viewMirrored);
     this.pickViewProj.set(this.viewProj.elements);
     // The vehicle heatmap's plates name the one under the pointer.
-    if (vehicleTab) this.vehicleStage.hover(this.cursorPx, this.canvas.clientWidth, this.canvas.clientHeight, this.pickViewProj);
+    if (vehicleTab) this.vehicleStage.hover(this.cursorPx, ...this.cssSize(), this.pickViewProj);
     if (renderer.reverseZ) this.viewProj.premultiply(this.depthRemap);
     this.viewProjArr.set(this.viewProj.elements);
     this.viewArr.set(this.viewMirrored.elements);
@@ -4279,8 +4280,9 @@ export class Engine {
     let overlayVertCount = 0;
     if (this.measureEnabled) {
       if (this.cursorPx) {
-        const ndcX = (this.cursorPx.x / this.canvas.clientWidth) * 2 - 1;
-        const ndcY = 1 - (this.cursorPx.y / this.canvas.clientHeight) * 2;
+        const [cw, ch] = this.cssSize();
+        const ndcX = (this.cursorPx.x / cw) * 2 - 1;
+        const ndcY = 1 - (this.cursorPx.y / ch) * 2;
         // The camera's ray is in display space; the ruler is in world space.
         const hit = screenToPlane(cam, ndcX, ndcY, planeY * my);
         this.measure.cursor = hit ? { x: hit.x * mx, y: hit.y * my, z: hit.z * mz } : null;
@@ -4795,7 +4797,7 @@ export class Engine {
       let motion: MotionModel | null = null;
       // Data units a pixel covers at a point, for figures and weapons kept a few pixels big at distance.
       const eye: [number, number, number] = [this.camPos[0], this.camPos[1], this.camPos[2]];
-      const hgt = Math.max(1, this.canvas.clientHeight);
+      const hgt = Math.max(1, this.cssSize()[1]);
       const focal = hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
       const ortho = this.camera.projection !== 'perspective' ? this.camera.orthoHeight / hgt : 0;
       const pixelSize = ortho ? () => ortho : (x: number, y: number, z: number) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal;
@@ -6096,13 +6098,34 @@ export class Engine {
   }
 
   private cssSize(): [number, number] {
-    return this.cssW > 0 ? [this.cssW, this.cssH] : [this.canvas.clientWidth, this.canvas.clientHeight];
+    return this.sizeKnown || this.cssW > 0 ? [this.cssW, this.cssH] : [this.canvas.clientWidth, this.canvas.clientHeight];
+  }
+
+  /**
+   * The canvas's CSS size, kept by a ResizeObserver: read in its callback, where the page's layout is fresh, never in
+   * the frame. Read in the frame (`resizeCanvas`), it forced a layout of the whole page each time React had just
+   * changed it - 13 ms of the app's level-arrival frame (frameLayoutReads.test.ts).
+   */
+  private sizeObserver: ResizeObserver | null = null;
+  private sizeKnown = false;
+
+  private readCssSize(): void {
+    this.cssW = this.canvas.clientWidth;
+    this.cssH = this.canvas.clientHeight;
+    this.sizeKnown = true;
   }
 
   private resizeCanvas(): { width: number; height: number } {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.cssW = this.canvas.clientWidth;
-    this.cssH = this.canvas.clientHeight;
+    if (!this.sizeObserver && typeof ResizeObserver !== 'undefined') {
+      this.sizeObserver = new ResizeObserver(() => this.readCssSize());
+      this.sizeObserver.observe(this.canvas);
+    }
+    // Until the observer's first answer (and without one), read here as before.
+    if (!this.sizeKnown) {
+      this.cssW = this.canvas.clientWidth;
+      this.cssH = this.canvas.clientHeight;
+    }
     // A video render's own size (render/record.ts): the drawing buffer at it, whatever the window.
     const fixed = this.renderSize;
     const w = fixed ? fixed.width : Math.max(1, Math.round(this.cssW * dpr));

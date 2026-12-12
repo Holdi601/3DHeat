@@ -25,13 +25,17 @@ export const IPC_PART_BYTES = 4 * 1024 * 1024;
 export const SHARED_UPLOAD_MIN = 1024 * 1024;
 /** One shared buffer of such a message at most (the app takes up to 1 GB). */
 export const SHARED_PART_BYTES = 256 * 1024 * 1024;
-/** Bytes copied before the clock is looked at again. */
-export const COPY_SLICE_BYTES = 1024 * 1024;
+/**
+ * Bytes copied before the clock is looked at again. 1 MB slices into a fresh shared buffer took 20-46 ms each now and
+ * then in the app (the memory's pages faulted in on first write; the app now writes each page once before the page
+ * has the buffer, `prefault` in viewport.rs): a slice this small keeps a slow one under a few milliseconds.
+ */
+export const COPY_SLICE_BYTES = 256 * 1024;
 /**
  * Milliseconds of copying between two hand-backs of the thread. A fixed 16 MB a task took 30-47 ms
  * in the app: the shared memory is fresh, and each of its pages costs a fault when first written.
  */
-const COPY_TASK_MS = 6;
+export const COPY_TASK_MS = 6;
 
 /** A message: its bytes, or its pieces in order. */
 export type MessageBytes = Uint8Array | readonly Uint8Array[];
