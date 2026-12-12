@@ -6,6 +6,7 @@
  */
 
 import type { PlanTeam } from './plan';
+import { OPERATORS, operatorFigureName, operatorSlug } from '../figures/operators';
 
 export interface GamePreset {
   id: string;
@@ -16,7 +17,49 @@ export interface GamePreset {
   arrowWidth: number;
   /** Peak of a throw's arc above its ends, metres. */
   throwApex: number;
+  /** The game's soldier classes: what a player places by (`tactics.class.<id>`), each as the figure that shows it. */
+  classes?: { id: string; kind: string }[];
+  /** Squads placed whole, by the classes of their members (the first leads). */
+  squads?: { id: string; members: string[] }[];
 }
+
+// The soldier classes of the games, each as a figure carrying what tells it apart.
+const CS_CLASSES = [
+  { id: 'rifler', kind: 'operator-rifle' },
+  { id: 'awper', kind: 'operator-dmr' },
+  { id: 'smg', kind: 'operator-smg' },
+  { id: 'shotgun', kind: 'operator-shotgun' },
+  { id: 'pistol', kind: 'operator-pistol' },
+];
+const BF_CLASSES = [
+  { id: 'assault', kind: 'soldier' },
+  { id: 'engineer', kind: 'anti-tank' },
+  { id: 'support', kind: 'medic' },
+  { id: 'recon', kind: 'sniper' },
+];
+const MIL_CLASSES = [
+  { id: 'leader', kind: 'soldier' },
+  { id: 'rifleman', kind: 'soldier' },
+  { id: 'medic', kind: 'medic' },
+  { id: 'autorifle', kind: 'operator-lmg' },
+  { id: 'antitank', kind: 'anti-tank' },
+  { id: 'marksman', kind: 'operator-dmr' },
+  { id: 'sniper', kind: 'sniper' },
+  { id: 'crew', kind: 'crew' },
+];
+const R6_CLASSES = [
+  { id: 'rifler', kind: 'operator-rifle' },
+  { id: 'smg', kind: 'operator-smg' },
+  { id: 'shotgun', kind: 'operator-shotgun' },
+  { id: 'lmg', kind: 'operator-lmg' },
+  { id: 'dmr', kind: 'operator-dmr' },
+  { id: 'shield', kind: 'operator-shield' },
+];
+/** Every Siege operator's own figure with their first weapon, by side. */
+const r6Operators = (side: 'attack' | 'defense') =>
+  Object.entries(OPERATORS)
+    .filter(([, o]) => o.look.side === side)
+    .map(([n, o]) => operatorFigureName(operatorSlug(n), o.carries[0], 'stand', side));
 
 const BLUE: [number, number, number] = [0.26, 0.55, 0.95];
 const RED: [number, number, number] = [0.93, 0.33, 0.27];
@@ -43,6 +86,26 @@ export const GAMES: GamePreset[] = [
     ],
     arrowWidth: 0.5,
     throwApex: 4,
+    classes: CS_CLASSES,
+    squads: [{ id: 'cs-five', members: ['rifler', 'rifler', 'rifler', 'awper', 'rifler'] }],
+  },
+  {
+    id: 'r6',
+    name: 'Rainbow Six Siege',
+    teams: [
+      { id: 'attack', name: 'Attack', color: [0.98, 0.55, 0.2] },
+      { id: 'defense', name: 'Defense', color: BLUE },
+    ],
+    palette: [
+      { group: 'attackers', items: r6Operators('attack') },
+      { group: 'defenders', items: r6Operators('defense') },
+      { group: 'gadgets', items: ['throw-drone', 'wall-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade', 'breach-charge', 'hard-breach-charge', 'claymore', 'smoke-grenade', 'stun-grenade', 'defuser'] },
+      { group: 'markers', items: ['waypoint'] },
+    ],
+    arrowWidth: 0.4,
+    throwApex: 3,
+    classes: R6_CLASSES,
+    squads: [{ id: 'r6-five', members: ['shield', 'rifler', 'rifler', 'smg', 'shotgun'] }],
   },
   {
     id: 'valorant',
@@ -75,6 +138,8 @@ export const GAMES: GamePreset[] = [
     ],
     arrowWidth: 3,
     throwApex: 6,
+    classes: BF_CLASSES,
+    squads: [{ id: 'bf-squad', members: ['assault', 'engineer', 'support', 'recon'] }],
   },
   {
     id: 'squad',
@@ -91,6 +156,11 @@ export const GAMES: GamePreset[] = [
     ],
     arrowWidth: 3,
     throwApex: 6,
+    classes: MIL_CLASSES,
+    squads: [
+      { id: 'mil-squad', members: ['leader', 'medic', 'autorifle', 'antitank', 'rifleman', 'rifleman', 'marksman', 'rifleman', 'rifleman'] },
+      { id: 'mil-fireteam', members: ['leader', 'autorifle', 'antitank', 'rifleman'] },
+    ],
   },
   {
     id: 'arma',
@@ -109,6 +179,11 @@ export const GAMES: GamePreset[] = [
     ],
     arrowWidth: 4,
     throwApex: 6,
+    classes: MIL_CLASSES,
+    squads: [
+      { id: 'mil-squad', members: ['leader', 'medic', 'autorifle', 'antitank', 'rifleman', 'rifleman', 'marksman', 'rifleman'] },
+      { id: 'mil-fireteam', members: ['leader', 'autorifle', 'antitank', 'rifleman'] },
+    ],
   },
   {
     id: 'air',
@@ -144,6 +219,8 @@ export const GAMES: GamePreset[] = [
     ],
     arrowWidth: 1,
     throwApex: 4,
+    classes: MIL_CLASSES,
+    squads: [{ id: 'mil-fireteam', members: ['leader', 'autorifle', 'antitank', 'rifleman'] }],
   },
 ];
 
@@ -156,6 +233,7 @@ export function tacticsGameFor(gameId: string | null): string | null {
   const g = gameId.toLowerCase();
   if (g === 'cs2' || g === 'csgo') return 'cs2';
   if (g === 'valorant') return 'valorant';
+  if (g === 'r6' || g.startsWith('rainbow') || g === 'siege') return 'r6';
   if (g.startsWith('battlefield')) return 'battlefield';
   if (g === 'squad') return 'squad';
   if (g.startsWith('arma')) return 'arma';

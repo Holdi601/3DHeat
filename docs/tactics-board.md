@@ -24,10 +24,13 @@ The **Tactics** tab is a drawing board for a team plan: you put little figures o
 
 | Control | What it does |
 |---|---|
-| **Game** | Picks the sides and the figures the palette offers: Counter-Strike 2 (T, CT; players and utility), Valorant (Attack, Defense; players and generic abilities), Battlefield, Squad, Arma (infantry, ground vehicles, aircraft, boats), DCS / War Thunder / IL-2 (jets, propeller aircraft, helicopters, air defence, ground, ships, weapons), and Other. A plan that already has figures keeps its sides when the game changes. |
+| **Game** | Picks the sides and the figures the palette offers: Counter-Strike 2 (T, CT; players and utility), Rainbow Six Siege (Attack, Defense; every operator, gadgets), Valorant (Attack, Defense; players and generic abilities), Battlefield, Squad, Arma (infantry, ground vehicles, aircraft, boats), DCS / War Thunder / IL-2 (jets, propeller aircraft, helicopters, air defence, ground, ships, weapons), and Other. A plan that already has figures keeps its sides when the game changes. |
 | **Plan name** | The name the plan is saved under. |
 | **Map**, **Load Valorant maps** | With Valorant chosen: **Load Valorant maps** gets the list of maps from [valorant-api.com](https://valorant-api.com); **Map** then puts the chosen map's minimap down as the level, framed from the top. The image is fetched when chosen and never shipped. Riot's notice is shown while it is on screen (see below). |
-| **Side** | The side the next figure, arrow or area belongs to; it takes the side's colour. |
+| **Side** | The side or squad the next figure, arrow or area belongs to; it takes its colour. Double-click one to rename it. |
+| **New team** | Adds another side (any number), in a colour of its own. |
+| **New squad of ...** | Adds a squad (Alpha, Bravo, ...) to the side picked, in a lighter or darker shade of the side's colour, and picks it. A squad is on its side for fog of war, the debrief and mission files. |
+| Colour, **Rename**, **Remove** | The picked side's or squad's colour (a side's squads keep shades of it), its name; **Remove** takes a squad away (its units go back to its side), or a side nothing on the board belongs to. |
 
 Without a level the board is the flat ground plane. Load a level under **Level** to plan on a real map: a CS2 map exported with the CS2 tool, a level from the library, or a map picture.
 
@@ -38,12 +41,12 @@ Every tool has a key: a digit, and a letter the camera does not fly with. Each b
 | Tool | Keys | Click | Notes |
 |---|---|---|---|
 | **Select** | `1`, `V` | A figure, a waypoint, a route, an area or a note selects it. | Shift+click adds or removes; Shift+drag draws a box round what to add; `Ctrl+A` takes everything in the step. The selection gets a transform gizmo (see below), so several figures move, turn and scale together. `Delete` or `Backspace` removes the selection after asking. `M` moves the selected figure to the next click. |
-| **Place** | `2`, `P` | Puts the chosen figure down. | A figure is chosen in the **Figures** palette (with **Search figures**). `,` and `.` turn the next figure 15° before it is placed. |
+| **Place** | `2`, `P` | Puts the chosen figure down. | A figure is chosen in the **Figures** palette (with **Search figures**). `,` and `.` turn the next figure 15° before it is placed. **Classes** places a soldier of a class of the game (CS2: rifler, AWPer, SMG...; Battlefield: assault, engineer, support, recon; Squad and Arma: squad leader, medic, machine gunner, anti-tank, marksman...), as the figure that shows it and named after it. **Squads** places a whole squad with one click: a new squad of the picked side, its members by class in a wedge. An aircraft or helicopter is placed at its **Flying height** above the ground. |
 | **Waypoints** | `3`, `L` | A figure, then each waypoint. | **Move**, **Attack** (wider head) or **Watch** (a thin line at eye height). A route begun on a figure is that figure's way in this step: played back, the figure walks it, and the next step starts where it ended. Begun off every figure, it is a free arrow. |
 | **Throw** | `4`, `H` | The thrower, then where it lands. | A dashed arc from the one to the other, and the chosen utility (smoke, flash, molotov, ...) appears where it lands and stays from this step on. |
 | **Area** | `5`, `O` | The middle, then the edge. | A disc in the side's colour. |
 | **Note** | `6`, `N` | Where the note goes; asks for its text. | Shown as a pin, and its text over it, in the note's colour and size (see [Notes](#notes)). |
-| **Draw** | `7`, `B` | Drag on the level; for a circle, the middle, then the edge. | **Pen**, **Highlighter** (wide and see-through) or **Circle**, in a **Colour** and a **Width** in metres (0: the game's usual), in its step or **In every step**. While Draw is in hand the left button draws instead of turning the camera; fly with the keys, or turn with the right button. |
+| **Draw** | `7`, `B` | Drag on the level; for a circle, the middle, then the edge. | **Pen**, **Highlighter** (three times as wide, see-through) or **Circle**, in a **Colour** and a **Width** in metres (1 to start with; 0 draws the thinnest line, 5 cm), in its step or **In every step**. While Draw is in hand the left button draws instead of turning the camera; fly with the keys, or turn with the right button. |
 | **Erase** | `8`, `X` | A figure, route, area, note or drawing. | Removes it from this step on; on its first step, removes it. |
 | **Measure** | `9`, `U` | Each point of the way to measure. | A white line through the points, with its length in metres and the time it takes running in the plan's game. Finished like a route; it stays until the next click or `Esc`. |
 
@@ -147,7 +150,21 @@ With a figure selected, **Keyframes at ...** in the **Selected** section sets wh
 | **Looks (yaw)**, **Looks (pitch)** | Which way the figure looks, from its forward: drawn as a yellow fan from eye height. |
 | **Sensor (yaw)**, **Sensor (pitch)** | Where its sensor (radar, camera, sight) points: drawn as a cyan fan. |
 
-Type a value in degrees to key it at the moment shown; **×** takes the key there out. **Aim turret at…**, **Look at…** and **Point sensor at…** key both angles at once from the next click on the level (`Esc` stops). The times the figure has keys at are listed as buttons that jump there. Between two keys a value turns the short way round; before the first key and after the last it holds. Played back, turrets turn and guns rise on the figures themselves, and the fans follow.
+Type a value in degrees to key it at the moment shown; **×** takes the key there out. **Aim turret at…**, **Look at…** and **Point sensor at…** aim at the next click on the level (`Esc` stops), from the moment shown, in one of two ways:
+
+- **Keep looking at the point**: the turret (or the eyes, or the sensor) stays on the point while the unit drives and turns. **Stop here** lets go at the moment shown: from then on it keeps the angle to the body it has there.
+- **Keep the angle to the body**: both angles are keyed, and the turret turns with the hull.
+
+A change of aim is never a jump: a turret turns at about 40° a second, the eyes faster. The aim changes are listed with their times (a click jumps there; **×** takes one out). The times the figure has keys at are listed as buttons that jump there. Between two keys a value turns the short way round; before the first key and after the last it holds. Played back, turrets turn and guns rise on the figures themselves, and the fans follow.
+
+## Playback: turns, shots and aircraft
+
+- Units turn round the corners of their routes, never in one jump: a soldier on the spot, a tank over about its length, an aircraft in a wide curve. Setting off, a unit turns from where it faced; moved to a new place in the next step without a route, it turns to go there and then to how it is set there.
+- An **Attack** arrow from a unit makes it fire at where the arrow ends all through its step: muzzle flashes, tracers and impacts (and smoke where a big gun hits). Rifles fire bursts, cannon longer bursts, a tank's main gun a round every few seconds. A standing soldier turns to face the target; a turret turns onto it unless it is told to look elsewhere.
+- Thrown utility flies its arc and appears where it lands when it lands.
+- Aircraft and helicopters fly their routes in the air: the waypoints go at the **Flying height** above the ground (set it in the palette while placing or drawing the route), each with a line down to the ground; **Height above the ground** in **Selected** changes a waypoint's. Played back, they climb and dive with the route and bank into turns.
+
+Everything that plays follows from the plan and the moment alone, so everyone in a shared session sees the same turns, shots and aims on the one shared clock.
 
 ## Tasks
 
@@ -173,13 +190,13 @@ The **Layers** section lists the board's layers, the top one first. Everything o
 |---|---|
 | The round button, or a click on the name | Makes the layer the active one: whatever is placed or drawn next goes on it. Activating a hidden layer shows it. |
 | Double click on the name, **Rename** | Renames the layer. |
-| **Shown** | Off, nothing on the layer is drawn, played or picked: a plan left out of the view. |
+| **Shown** | Off, nothing on the layer is drawn, played or picked: a plan left out of the view. A hidden unit's routes, throws, attacks and tasks are hidden with it, on whichever layer they were drawn. |
 | **Locked** | On, the layer is drawn and played but nothing on it can be selected, moved, erased or added to. A route can still start on one of its figures; the route goes on the active layer. |
 | **New layer** | Adds a layer on top and makes it active. |
 | **Copy as alternative** | Copies the active layer - its routes, throws, areas, notes, drawings and the figures on it - as a new layer and hides the original. Routes of figures on other layers stay those figures' routes, so the copy is a second plan for the same figures. |
 | **↑** / **↓** | Moves the active layer up or down the stack (the base layer stays at the bottom). |
 | **Remove layer** | Removes the active layer and everything on it, after asking; the routes of its figures on other layers go with them. Undo brings it back. |
-| **Move the selection to ...** | Puts the selected things on the active layer. |
+| **Move the selection to ...**, **Layer** (in **Selected**) | Puts the selected things on the active layer, or on the one picked. A unit takes along its routes, throws and attacks on the layer it was on, and the tasks only it has; its routes on other layers (alternatives) stay. |
 | **Draw only the active layer's routes** | Leaves the other layers' routes and arrows out of the view while they still play: see every figure move, and only the routes of the squad being worked on. |
 
 Where two shown layers both give a figure a route in the same step, the route on the upper layer is the one it walks; the panel says how many figures that is in the shown step. To compare alternatives, keep them on separate layers and show one at a time: playback, timing and arrivals follow what is shown.

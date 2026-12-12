@@ -309,7 +309,7 @@ export class TrackFigures {
 
   /** The figure kind for a dataset row (null: a dart). */
   kindAt(row: number): string | null {
-    return this.fr.kindOf(this.d, row) ?? (this.knows ? null : 'soldier');
+    return this.fr.kindOf(this.d, row) ?? (this.knows ? null : this.fr.soldierKind(this.d, row));
   }
 
   /**

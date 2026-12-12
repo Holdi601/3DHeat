@@ -40,6 +40,7 @@ import { moveClassOf } from './speeds';
 import type { PlanDebrief, MatchHow } from './debriefModel';
 import { figureFor } from '../figures/match';
 import type { PlanTask } from './tasks';
+import { sideOf } from './teams';
 
 // ---------------------------------------------------------------------------
 // The replay's units
@@ -267,7 +268,7 @@ export function suggestMatches(plan: Plan, units: ReplayUnit[], offset: number, 
         out.how[fid] = 'hand';
         if (key) taken.add(key);
       }
-  const teamOf = new Map(plan.teams.map((t) => [t.id, sideWord(t.name) === t.name.toLowerCase() ? sideWord(t.id) : sideWord(t.name)]));
+  const teamOf = new Map(plan.teams.map((t) => [t.id, teamSideWord(plan, t.id)]));
   const groupOf = new Map<string, { name: string; index: number }>();
   for (const g of plan.mission?.groups ?? []) g.units.forEach((u, i) => groupOf.set(u.figure, { name: g.name, index: i }));
   // Units of a group in the replay, in the order they appear (lead first in DCS).
@@ -558,7 +559,7 @@ export function compareDebrief(plan: Plan, units: ReplayUnit[], deb: PlanDebrief
   const realAt = (u: ReplayUnit, t: number) => unitAt(u, t + off);
   const arr = arrivals(plan);
   const timings = planTimings(plan);
-  const teamSide = new Map(plan.teams.map((t) => [t.id, sideWord(t.name) === t.name.toLowerCase() ? sideWord(t.id) : sideWord(t.name)]));
+  const teamSide = new Map(plan.teams.map((t) => [t.id, teamSideWord(plan, t.id)]));
   const expected = plan.areas.filter((a) => a.expected);
   const inExpectedOf = (team: string, p: { x: number; z: number }) => expected.some((a) => a.team === team && dist2(a.centre, p) <= a.radius);
 
@@ -937,4 +938,11 @@ function taskWindow(plan: Plan, task: PlanTask, planEnd: number, arr: ReturnType
 export function defaultOffset(d: Dataset, session: number): number {
   const s = replaySessions(d).find((x) => x.index === session);
   return s ? s.start : d.timeRange[0];
+}
+
+/** The side word ("blue", "red", ...) of a team, a squad's its team's: by its name, else its id. */
+function teamSideWord(plan: Plan, team: string): string {
+  const t = plan.teams.find((x) => x.id === sideOf(plan, team)) ?? plan.teams.find((x) => x.id === team);
+  if (!t) return '';
+  return sideWord(t.name) === t.name.toLowerCase() ? sideWord(t.id) : sideWord(t.name);
 }

@@ -16,6 +16,7 @@ import { RaceScene } from '../race/scene';
 import { RaceCars } from '../race/carDraws';
 import { BoardScene, routeWeight, templateOf } from '../tactics/scene';
 import { hasDirectionTracks } from '../tactics/keyframes';
+import { hasFire } from '../tactics/fire';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, memberCamerasSig } from './memberFigures';
@@ -1837,7 +1838,7 @@ export class Engine {
     // rest is rebuilt only when it changes - with the moment shown only while
     // something drawn follows a figure (a selection ring, where it looks).
     const debrief = useDebrief.getState().on ? useDebrief.getState().overlay : null;
-    const followsTime = board.selection.length > 0 || hasDirectionTracks(board.plan.figures) || !!debrief;
+    const followsTime = board.selection.length > 0 || hasDirectionTracks(board.plan.figures) || !!debrief || hasFire(board.plan);
     const view = {
       step: at.step,
       u: at.u,

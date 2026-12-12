@@ -42,7 +42,7 @@ import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../
 import { wreckColour } from './wreck';
 import { chaffMetres, decoyAlpha, farLook, glyphPx } from '../render/symbols/lod';
 import { dartMesh } from '../render/symbols/darts';
-import { hiddenRow, tacticalColumns, tacticalFigure, tacticalKey, type TacticalColumns } from './tactical';
+import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumns, tacticalFigure, tacticalKey, type LoadoutColumns, type TacticalColumns } from './tactical';
 import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
@@ -279,6 +279,8 @@ export class FigureReplay {
     this.sweeps.clear();
     const cats = d.attrs.filter((a) => a.kind === 'category' && a.categories);
     this.tactical = tacticalColumns(d);
+    this.loadout = this.tactical ? null : loadoutColumns(d);
+    this.lastGun.clear();
     this.stanceCol = d.attrs.find((a) => STANCE_COLUMN.test(a.name.trim())) ?? null;
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
     this.poses.clear();
@@ -371,6 +373,32 @@ export class FigureReplay {
     const state = sweepFor(mach, at, last?.state ?? null) ?? last?.state ?? null;
     this.sweeps.set(person, { row, mach, state });
     return named(kind, state);
+  }
+
+  /** A table that names each soldier's gun (`loadoutColumns`), and the gun class each person last held. */
+  private loadout: LoadoutColumns | null = null;
+  private readonly lastGun = new Map<number, string>();
+
+  /** The figure of a person the data says nothing more of: the soldier with the gun the row names (`loadoutKind`), else the plain soldier. */
+  soldierKind(d: Dataset, row: number): string {
+    if (d !== this.dataset) this.attach(d);
+    return (row >= 0 && this.loadout ? this.loadoutKind(d, row) : null) ?? 'soldier';
+  }
+
+  /** A soldier's figure by the gun the row has them hold, and their side's band; the last gun's while they hold a knife or a grenade. */
+  private loadoutKind(d: Dataset, row: number): string | null {
+    const c = this.loadout!;
+    const w = c.weapon.categories![(c.weapon.data as Uint32Array)[row]] ?? '';
+    const side = c.side ? (c.side.categories![(c.side.data as Uint32Array)[row]] ?? '') : '';
+    const p = d.personId ? d.personId[row] : -1;
+    const carry = carryOfWeapon(w);
+    if (carry) {
+      const k = loadoutFigure(carry, side);
+      if (p >= 0) this.lastGun.set(p, k);
+      return CATALOG[k] ? k : null;
+    }
+    const k = p >= 0 ? this.lastGun.get(p) : undefined;
+    return k ?? (CATALOG[loadoutFigure('rifle', side)] ? loadoutFigure('rifle', side) : null);
   }
 
   /** Whether the data has columns that say what things are; without them everything is a person. */
@@ -698,7 +726,8 @@ export class FigureReplay {
         }
         continue;
       }
-      if (!kind && o.unknown === 'soldier') kind = 'soldier';
+      // A person the data says nothing more of: the soldier with the gun they hold, where the table names it (Counter-Strike).
+      if (!kind && o.unknown === 'soldier') kind = this.soldierKind(d, row);
       if (kind) kind = this.posedKind(row, this.sweptKind(d, row, kind));
       const dead = !!deaths && deaths.any && row >= 0 && deadAt(deaths, d.personId![row], o.time!);
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.

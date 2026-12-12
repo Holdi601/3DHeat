@@ -108,8 +108,10 @@ export function taskGraphics(plan: Plan, step: number, selected: string | null):
     return mid;
   };
   const figures = new Map(plan.figures.map((f) => [f.id, f]));
+  // A task whose units are all on hidden layers is hidden with them.
+  const unitsHidden = (ids: string[]) => ids.length > 0 && ids.every((id) => figures.has(id) && !shown(plan, figures.get(id)!));
   for (const task of plan.tasks) {
-    if (!shown(plan, task) || !inStep(plan, task, step, s.windows)) continue;
+    if (!shown(plan, task) || unitsHidden(task.figures) || !inStep(plan, task, step, s.windows)) continue;
     const def = taskDef(task.kind);
     const sel = task.id === selected;
     const col: Rgb = sel ? [1, 1, 1] : color(task.team);

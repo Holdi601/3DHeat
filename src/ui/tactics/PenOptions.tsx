@@ -52,7 +52,7 @@ export function DrawOptions() {
           {t('tactics.colour')}
           <input type="color" value={toHex(pen.color)} onChange={(e) => store().setDrawStyle({ color: fromHex(e.target.value) })} />
         </label>
-        <Num label={t('tactics.draw.width')} value={pen.width} onCommit={(v) => store().setDrawStyle({ width: Math.max(0, v) })} digits={2} />
+        <Num label={t('tactics.draw.width')} value={pen.width} onCommit={(v) => store().setDrawStyle({ width: v })} digits={2} />
         <label className="board-seconds">
           <input type="checkbox" checked={pen.always} onChange={(e) => store().setDrawStyle({ always: e.target.checked })} />
           {t('tactics.draw.always')}
@@ -192,7 +192,7 @@ export function DrawingEditor({ drawing }: { drawing: PlanDrawing }) {
         {t('tactics.colour')}
         <input type="color" value={toHex(drawing.color)} onChange={(e) => store().setDrawing(drawing.id, { color: fromHex(e.target.value) })} />
       </label>
-      <Num label={t('tactics.draw.width')} value={drawing.width / upm} digits={2} onCommit={(v) => v > 0 && store().setDrawing(drawing.id, { width: v * upm })} />
+      <Num label={t('tactics.draw.width')} value={drawing.width / upm} digits={2} onCommit={(v) => store().setDrawing(drawing.id, { width: v * upm })} />
       <label className="board-seconds">
         <input type="checkbox" checked={!!drawing.always} onChange={(e) => store().setDrawing(drawing.id, { always: e.target.checked })} />
         {t('tactics.draw.always')}

@@ -3,7 +3,7 @@ import type { Dataset } from '../state/types';
 import { CATALOG } from './catalog';
 import { extent } from './kit';
 import { GADGET_KINDS } from './gadgets';
-import { gadgetFigure, hiddenRow, operatorLabel, placedFigure, ROLE_FIGURES, tacticalColumns, tacticalFigure } from './tactical';
+import { carryOfWeapon, gadgetFigure, hiddenRow, loadoutColumns, operatorLabel, placedFigure, ROLE_FIGURES, tacticalColumns, tacticalFigure } from './tactical';
 import { placedGadgets, drawPlacedGadgets } from './gadgetLayer';
 import { InstanceBatches } from './instances';
 import { FigureReplay } from './replay';
@@ -93,5 +93,49 @@ describe('close-quarters figures', () => {
   it('labels a soldier with the operator played then and their role symbol', () => {
     expect(operatorLabel(dataset, 0, 1.5)).toBe('Ash ➤');
     expect(operatorLabel(dataset, 3, 4)).toBe('Mute ↯');
+  });
+});
+
+describe('soldiers by the gun they hold (user test 2026-12-12, T8: classes in the replay)', () => {
+  /** Counter-Strike rows: a T with an AK, then a knife, then an AWP; a CT with an MP9; columns as the CS2 converter writes them. */
+  const cs = {
+    count: 4,
+    time: new Float64Array([1, 2, 3, 1]),
+    px: new Float32Array([1, 2, 3, 9]),
+    py: new Float32Array(4),
+    pz: new Float32Array([1, 1, 1, 9]),
+    yaw: new Float32Array(4),
+    personId: new Uint32Array([0, 0, 0, 1]),
+    personLabels: ['t1', 'ct1'],
+    personTeam: new Uint8Array([0, 1]),
+    sessionId: new Uint32Array(4),
+    attrs: [cat('weapon', ['AK-47', 'Knife', 'AWP', 'MP9', 'Smoke Grenade'], [0, 1, 2, 3]), cat('side', ['T', 'CT'], [0, 0, 0, 1])],
+  } as unknown as Dataset;
+
+  it('names guns by class, and nothing for what is no gun', () => {
+    expect(carryOfWeapon('AK-47')).toBe('rifle');
+    expect(carryOfWeapon('M4A1-S')).toBe('rifle');
+    expect(carryOfWeapon('AWP')).toBe('dmr');
+    expect(carryOfWeapon('SSG 08')).toBe('dmr');
+    expect(carryOfWeapon('MP9')).toBe('smg');
+    expect(carryOfWeapon('Nova')).toBe('shotgun');
+    expect(carryOfWeapon('Negev')).toBe('lmg');
+    expect(carryOfWeapon('Desert Eagle')).toBe('pistol');
+    expect(carryOfWeapon('Knife')).toBeNull();
+    expect(carryOfWeapon('Smoke Grenade')).toBeNull();
+    expect(carryOfWeapon('C4 Explosive')).toBeNull();
+  });
+
+  it('draws each player as the soldier with their gun and side band, the last gun while they hold a knife', () => {
+    expect(tacticalColumns(cs)).toBeNull();
+    expect(loadoutColumns(cs)?.weapon.name).toBe('weapon');
+    const fr = new FigureReplay();
+    expect(fr.soldierKind(cs, 0)).toBe('operator-rifle-attack');
+    expect(fr.soldierKind(cs, 1)).toBe('operator-rifle-attack');
+    expect(fr.soldierKind(cs, 2)).toBe('operator-dmr-attack');
+    expect(fr.soldierKind(cs, 3)).toBe('operator-smg-defense');
+    for (const r of [0, 2, 3]) expect(CATALOG[fr.soldierKind(cs, r)]).toBeTruthy();
+    // A table without gun names stays the plain soldier.
+    expect(new FigureReplay().soldierKind({ ...cs, attrs: [cat('weapon', ['a', 'b'], [0, 1, 0, 1])] } as unknown as Dataset, 0)).toBe('soldier');
   });
 });

@@ -146,15 +146,67 @@ describe('layers', () => {
     route(a, [10, 0]);
     const l = st().addLayer('Bravo');
     route(b, [5, 10]);
-    st().selectRefs([a], false);
+    st().selectRefs([b], false);
     st().moveSelectionToLayer(l);
-    expect(st().plan.figures.find((f) => f.id === a)!.layer).toBe(l);
+    expect(st().plan.figures.find((f) => f.id === b)!.layer).toBe(l);
     const scene = new BoardScene();
     const view = { step: 0, u: 0, selected: null, draft: null, cursor: null, placing: null, instanced: true };
     const all = scene.build(st().plan, view).tris.count;
     const only = scene.build(st().plan, { ...view, routesActiveOnly: true, activeLayer: l }).tris.count;
     expect(only).toBeGreaterThan(0);
     expect(only).toBeLessThan(all);
+  });
+});
+
+describe('layers hide and move units with what they do (user test 2026-12-12, T5/T6)', () => {
+  const view = { step: 0, u: 0, selected: null, draft: null, cursor: null, placing: null, instanced: true };
+
+  it("hides a hidden layer's units with their routes, and its drawings", () => {
+    const scene = new BoardScene();
+    const empty = scene.build(st().plan, view).tris.count;
+    const l = st().addLayer('Alpha');
+    const a = place('soldier', 0, 0);
+    route(a, [10, 0], [10, 10]);
+    st().setDrawStyle({ kind: 'stroke', width: 1 });
+    st().beginStroke(at(0, 20));
+    st().extendStroke(at(40, 20));
+    st().endStroke();
+    expect(st().plan.drawings[0].layer).toBe(l);
+    expect(scene.build(st().plan, view).tris.count).toBeGreaterThan(empty);
+    st().setLayerVisible(l, false);
+    expect(scene.build(st().plan, view).tris.count).toBe(empty);
+    expect(posesAt(st().plan, 0, 0.5).has(a)).toBe(false);
+  });
+
+  it('hides the routes of a unit on a hidden layer even where the route was drawn on another layer', () => {
+    const a = place('soldier', 0, 0);
+    const b = st().addLayer('Bravo');
+    route(a, [10, 0]);
+    expect(st().plan.arrows[0].layer).toBe(b);
+    const scene = new BoardScene();
+    const shown = scene.build(st().plan, view).tris.count;
+    st().setLayerVisible(BASE_LAYER, false);
+    expect(scene.build(st().plan, view).tris.count).toBeLessThan(shown);
+    expect(scene.build(st().plan, view).tris.count).toBe(0);
+  });
+
+  it('moves a unit to another layer with its routes, throws and tasks; an alternative route elsewhere stays', () => {
+    const a = place('soldier', 0, 0);
+    route(a, [10, 0]);
+    const alt = st().addLayer('Plan B');
+    route(a, [0, 10]);
+    const c = st().addLayer('Charlie');
+    st().setActiveLayer(BASE_LAYER);
+    st().selectRefs([a], false);
+    st().moveSelectionToLayer(c);
+    const p = st().plan;
+    expect(p.figures[0].layer).toBe(c);
+    const routes = p.arrows.filter((r) => r.figure === a);
+    expect(routes.map((r) => r.layer ?? BASE_LAYER).sort()).toEqual([alt, c].sort());
+    // Hiding its new layer hides the unit and everything it does.
+    st().setLayerVisible(c, false);
+    const scene = new BoardScene();
+    expect(scene.build(st().plan, view).tris.count).toBe(0);
   });
 });
 

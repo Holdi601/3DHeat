@@ -29,6 +29,7 @@ import type { PlanTask } from '../tasks';
 import type { PlanMissionGroup } from '../missionLink';
 import { unplaceMission } from './placement';
 import { fogActive, seenBy, type FogView } from '../fog';
+import { sideOf } from '../teams';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
 
 /** A figure's mission category by what it is; null for what is not a unit (markers, utility, weapons). */
@@ -217,7 +218,7 @@ export function planToMission(plan: Plan, view?: FogView): MissionState {
     }
     let d = fresh.get(r);
     if (!d) {
-      d = { link: null, name: '', side: f.team, category: c, figures: [] };
+      d = { link: null, name: '', side: sideOf(plan, f.team), category: c, figures: [] };
       fresh.set(r, d);
       drafts.push(d);
     }
@@ -272,7 +273,7 @@ export function planToMission(plan: Plan, view?: FogView): MissionState {
     .map((d, i) => ({ name: `Line ${i + 1}`, points: d.points.map((p) => ({ x: p.x / upm, y: p.y / upm, z: p.z / upm })) }));
   const notes: string[] = [];
   const fog = fogActive(plan) && !!view && !view.maker;
-  const zoneFor = (a: Plan['areas'][number]) => !fog || (a.team === view!.side && seenBy(a.vis, view!.side));
+  const zoneFor = (a: Plan['areas'][number]) => !fog || (sideOf(plan, a.team) === view!.side && seenBy(a.vis, view!.side));
   if (skipped) notes.push(`skipped:${skipped}`);
   if (flags.has('start')) notes.push('start');
   const out: MissionState = {
@@ -280,9 +281,9 @@ export function planToMission(plan: Plan, view?: FogView): MissionState {
     game: plan.game,
     title: plan.title || link?.source || 'mission',
     map: link?.map ?? plan.level,
-    sides: plan.teams,
+    sides: plan.teams.filter((t) => !t.parent),
     groups,
-    places: plan.areas.filter((a) => shown(plan, a) && !a.expected && zoneFor(a)).map((a) => ({ name: a.label || 'Zone', kind: 'zone' as const, at: { x: a.centre.x / upm, y: a.centre.y / upm, z: a.centre.z / upm }, radius: a.radius / upm, side: a.team })),
+    places: plan.areas.filter((a) => shown(plan, a) && !a.expected && zoneFor(a)).map((a) => ({ name: a.label || 'Zone', kind: 'zone' as const, at: { x: a.centre.x / upm, y: a.centre.y / upm, z: a.centre.z / upm }, radius: a.radius / upm, side: sideOf(plan, a.team) })),
     notes,
     ...(lines.length ? { lines } : {}),
     ...(link?.info ? { info: link.info } : {}),

@@ -14,8 +14,10 @@ import { place, poseFrame, TemplateCache, type Template } from '../figures/kit';
 import { InstanceBatches, meshOf, NO_PITCH, type FigureBatch } from '../figures/instances';
 import { directionOf } from './keyframes';
 import { parseThrow, reach, solveThrow } from './ballistics';
-import { unitsPerMetre } from './timing';
-import { BASE_LAYER, keyAt, layerOf, lookOf, onBoard, posesAt, shown, throwArc, type Plan, type PlanArrow, type PlanDrawing, type PlanNote, type Vec3 } from './plan';
+import { groundAt, stepDuration, stepStart, unitsPerMetre } from './timing';
+import { flies } from './motionPath';
+import { drawFire, fireEffects, throwEffects } from './fire';
+import { arrowShown, BASE_LAYER, keyAt, layerOf, lookOf, onBoard, posesAt, shown, throwArc, type Plan, type PlanArrow, type PlanDrawing, type PlanNote, type Vec3 } from './plan';
 import { arrowWidth, baseWidth, onGround, routeLine } from './routeLine';
 import { formationPoints, type FormationKind } from './formation';
 import { gamePreset } from './games';
@@ -180,7 +182,7 @@ export class BoardScene {
     for (const a of plan.arrows) {
       const weight = routeWeight(a, view.step, view.routes, sel);
       if (!weight) continue;
-      if (!shown(plan, a) || (only !== null && layerOf(a) !== only)) continue;
+      if (!arrowShown(plan, a) || (only !== null && layerOf(a) !== only)) continue;
       const here = weight === 1;
       const look = lookOf(plan, a);
       const w = arrowWidth(plan, a);
@@ -191,6 +193,8 @@ export class BoardScene {
         a.points.forEach((p, i) => (sel.has(a.id) || sel.has(`${a.id}#${i}`)) && ring(lines, p, bw * 0.9, white));
         // A route's end: a ring round its last waypoint, so where it stops reads at a glance.
         if (a.style !== 'throw' && a.points.length >= 2) endMark(lines, line[line.length - 1], bw, color(a.team));
+        // An aircraft's waypoints in the air: a line down to the ground under each, and a ring there, so the height reads.
+        if (a.style === 'move' && flier(plan, a)) dropLines(lines, plan, a.points, color(a.team), bw);
       }
     }
     // The debrief: each unit's real track (off its planned path in orange), a line
@@ -205,6 +209,11 @@ export class BoardScene {
       }
       lines.append(this.trackLines);
       debriefLines(lines, view.debrief, view.moment ?? 0, poses, color, width);
+    }
+    // Shots, impacts and thrown utility in the air at this moment (`fire.ts`).
+    if (view.u > 0) {
+      const now = view.moment ?? stepStart(plan, view.step) + view.u * stepDuration(plan, view.step);
+      drawFire(tris, lines, [...fireEffects(plan, view.step, now, poses), ...throwEffects(plan, view.step, now)]);
     }
     for (const a of view.pending ?? []) arrow(tris, lines, a.style, routeLine(plan, a), color(a.team), arrowWidth(plan, a), { head: 1, dash: true, alpha: 0.35, ground: onGround(plan, a) }, preset.throwApex);
     // Figures where they are at this moment: here on the CPU, or (`instanced`) by the GPU from `figures`.
@@ -475,6 +484,23 @@ function throwPath(plan: Plan, a: PlanArrow): Vec3[] | null {
   }
   flights.set(a, out);
   return out;
+}
+
+/** Whether an arrow is the route of something that flies. */
+function flier(plan: Plan, a: PlanArrow): boolean {
+  const f = a.figure ? plan.figures.find((x) => x.id === a.figure) : undefined;
+  return !!f && flies(f.kind);
+}
+
+/** From each point in the air a line down to the ground under it, and a ring where it meets it. */
+function dropLines(lines: VertexBuffer, plan: Plan, points: Vec3[], col: Rgb, width: number): void {
+  const upm = unitsPerMetre(plan);
+  for (const p of points) {
+    const g = groundAt(p.x, p.y, p.z, 40000 * upm);
+    if (g === null || p.y - g < 1.5 * upm) continue;
+    lines.line([p.x, p.y, p.z], [p.x, g + 0.1, p.z], col, 0.55);
+    ring(lines, { x: p.x, y: g, z: p.z }, width * 1.2, col);
+  }
 }
 
 /** A route's end: two rings and a cross through them, in its colour. */

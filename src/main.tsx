@@ -95,6 +95,8 @@ if (import.meta.env.DEV) {
       'ui/panels/autoLevel': () => import('./ui/panels/autoLevel'),
       'tactics/groundPath': () => import('./tactics/groundPath'),
       'tactics/plan': () => import('./tactics/plan'),
+      'tactics/fire': () => import('./tactics/fire'),
+      'tactics/scene': () => import('./tactics/scene'),
       'vehicle/mass/client': () => import('./vehicle/mass/client'),
       'person/client': () => import('./person/client'),
       'suspicion/client': () => import('./suspicion/client'),

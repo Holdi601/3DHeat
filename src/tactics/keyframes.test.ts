@@ -58,8 +58,11 @@ describe('keyframes', () => {
     // Step 1 starts at 4 s: aim just after.
     st().setScrub(4.5);
     expect(st().step).toBe(1);
+    // Aiming that keys the angle to the hull (the other way keeps it on the point: playback.test.ts).
+    st().setAimHold(false);
     st().startAim('turret');
     st().click({ x: 20, y: 0, z: 0 }, null);
+    st().setAimHold(true);
     const f = st().plan.figures[0];
     expect(f.tracks!.turret![0].t).toBeCloseTo(4.5);
     expect(f.tracks!.turret![0].v).toBeCloseTo(Math.PI / 2);

@@ -176,27 +176,28 @@ export function timeRoute(points: Vec3[], o: RouteOptions): RouteTiming {
  * (`legs`), along that way, turning and (`span` > 0, a vehicle) tilting with
  * it over about its own length; `leg` says the pose is on such a way.
  */
-export function poseOnRoute(points: Vec3[], timing: RouteTiming, t: number, legs?: (Vec3[] | null)[] | null, span = 0): { p: Vec3; yaw: number; done: boolean; pitch?: number; leg: boolean } {
+export function poseOnRoute(points: Vec3[], timing: RouteTiming, t: number, legs?: (Vec3[] | null)[] | null, span = 0): { p: Vec3; yaw: number; done: boolean; pitch?: number; leg: boolean; seg: number; f: number } {
   const last = points.length - 1;
   const head = (a: Vec3, b: Vec3) => Math.atan2(b.x - a.x, -(b.z - a.z));
-  if (last < 1) return { p: { ...points[0] }, yaw: 0, done: true, leg: false };
+  if (last < 1) return { p: { ...points[0] }, yaw: 0, done: true, leg: false, seg: 0, f: 0 };
+  // `seg` and `f`: the piece the figure is on and its share of it, for where it is along the whole route (`motionPath.ts`).
   const onLeg = (i: number, u: number, done: boolean) => {
     const r = poseAlong(legs![i]!, u, span > 0 ? span : 1);
-    return { p: r.p, yaw: r.yaw, done, leg: true, ...(span > 0 ? { pitch: r.pitch } : {}) };
+    return { p: r.p, yaw: r.yaw, done, leg: true, seg: i, f: u, ...(span > 0 ? { pitch: r.pitch } : {}) };
   };
   for (let i = 0; i < last; i++) {
     const a = points[i];
     const b = points[i + 1];
-    if (t < timing.depart[i]) return legs?.[i] ? onLeg(i, 0, false) : { p: { ...a }, yaw: head(a, b), done: false, leg: false };
+    if (t < timing.depart[i]) return legs?.[i] ? onLeg(i, 0, false) : { p: { ...a }, yaw: head(a, b), done: false, leg: false, seg: i, f: 0 };
     if (t < timing.arrive[i + 1]) {
       const d = timing.arrive[i + 1] - timing.depart[i];
       const u = d > 0 ? (t - timing.depart[i]) / d : 1;
       if (legs?.[i]) return onLeg(i, u, false);
-      return { p: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, yaw: head(a, b), done: false, leg: false };
+      return { p: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, yaw: head(a, b), done: false, leg: false, seg: i, f: u };
     }
   }
   if (legs?.[last - 1]) return onLeg(last - 1, 1, true);
-  return { p: { ...points[last] }, yaw: head(points[last - 1], points[last]), done: true, leg: false };
+  return { p: { ...points[last] }, yaw: head(points[last - 1], points[last]), done: true, leg: false, seg: last - 1, f: 1 };
 }
 
 /** Plan units in a metre: the plan's, else the game's usual. */

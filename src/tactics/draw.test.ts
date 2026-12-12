@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE_LAYER } from './plan';
-import { usePlanStore } from '../state/planStore';
+import { PEN_DEFAULT, PEN_MIN, usePlanStore } from '../state/planStore';
 import { boardKeyDown } from '../ui/tactics/boardKeys';
 import { BoardScene, noteShown } from './scene';
 import { applyTransform, pickRef } from './gizmo';
@@ -15,6 +15,31 @@ beforeEach(() => {
   usePlanStore.setState({ past: [], future: [], step: 0, tool: 'select', selected: null, selection: [], draft: null, stroke: null, activeLayer: BASE_LAYER, scrub: null });
   st().setDrawStyle({ kind: 'stroke', width: 0, always: false, color: [1, 0.85, 0.25] });
   st().setTool('select');
+});
+
+describe('the pen width (user test 2026-12-12, T4)', () => {
+  it('starts at 1 m, and 0 draws the thinnest line instead of breaking', () => {
+    expect(usePlanStore.getInitialState().drawStyle.width).toBe(PEN_DEFAULT);
+    expect(PEN_DEFAULT).toBe(1);
+    st().setDrawStyle({ width: 0 });
+    expect(st().drawStyle.width).toBe(PEN_MIN);
+    st().setDrawStyle({ width: Number.NaN });
+    expect(st().drawStyle.width).toBe(PEN_DEFAULT);
+    st().setDrawStyle({ width: 0 });
+    st().beginStroke(at(0, 0));
+    // 25 m in CS2's game units, a pointer event every unit: still a point no more often than every 10 cm.
+    for (let x = 1; x <= 1000; x += 1) st().extendStroke(at(x, 0));
+    st().endStroke();
+    const d = st().plan.drawings[0];
+    expect(d.width).toBeGreaterThan(0);
+    expect(d.points.length).toBeLessThanOrEqual(260);
+    const scene = new BoardScene();
+    expect(scene.build(st().plan, view).tris.count).toBeGreaterThan(0);
+    // A drawing given width 0 afterwards keeps the thinnest line too.
+    st().setDrawing(d.id, { width: 0 });
+    expect(st().plan.drawings[0].width).toBeGreaterThan(0);
+    expect(scene.build(st().plan, view).tris.count).toBeGreaterThan(0);
+  });
 });
 
 describe('the Draw tool', () => {

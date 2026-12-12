@@ -18,6 +18,10 @@ import { channelAt } from './keyframes';
 import { applyTaskMoves, readCodes, readTasks, type GoCode, type PlanTask } from './tasks';
 import { readPlanMission, type PlanMission } from './missionLink';
 import { bodySpan, fittingLegs, moverOf, poseAlong } from './groundPath';
+import { bankFor, blendAngle, climbAt, ease, flies, turnAmount, turnPath, turnRadius, turnYaw } from './motionPath';
+import { withAims } from './aimLock';
+import { throwFlight } from './fire';
+import { CATALOG } from '../figures/catalog';
 import { readFog, readVis, type PlanFog } from './fog';
 import { readDebrief, type PlanDebrief } from './debriefModel';
 
@@ -28,6 +32,8 @@ export interface PlanTeam {
   name: string;
   /** sRGB 0..1. */
   color: [number, number, number];
+  /** A squad: the team (side) it belongs to, drawn in a shade of that team's colour (`teams.ts`). */
+  parent?: string;
 }
 
 export interface PlanKey extends Vec3 {
@@ -36,6 +42,19 @@ export interface PlanKey extends Vec3 {
   /** Nose up, and right side down, radians; absent is level. */
   pitch?: number;
   roll?: number;
+}
+
+/**
+ * From a moment of playback on, where a figure's turret (and gun), eyes or
+ * sensor point: kept on a point in the level however the figure moves and
+ * turns, or (`at` null) back to their angle from the hull, as the keyframes
+ * say (`aim.ts`). They turn there at their own speed, never in one jump.
+ */
+export interface AimLock {
+  what: 'turret' | 'view' | 'sensor';
+  /** Seconds from the plan's start. */
+  t: number;
+  at: Vec3 | null;
 }
 
 /** Where a figure is at a moment of playback, and where its turret, gun, eyes and sensor point (`keyframes.ts`). */
@@ -76,6 +95,8 @@ export interface PlanFigure {
   layer?: string;
   /** Keyframes over playback time (`keyframes.ts`): turret, gun, view and sensor direction. */
   tracks?: FigureTracks;
+  /** Points its turret, eyes or sensor keep looking at from a moment on (`AimLock`), in time order. */
+  aims?: AimLock[];
   /** Place per step index; a step without one keeps the last before it. */
   keys: Record<number, PlanKey>;
   /** First step the figure is on the board in. */
@@ -296,6 +317,25 @@ export function shown(plan: Plan, e: { layer?: string }): boolean {
   return layers(plan).get(layerOf(e))?.layer.visible ?? true;
 }
 
+/** The plan's figures by id, built once per plan. */
+export function figuresById(plan: Plan): Map<string, PlanFigure> {
+  let m = figureIndex.get(plan);
+  if (!m) figureIndex.set(plan, (m = new Map(plan.figures.map((f) => [f.id, f]))));
+  return m;
+}
+const figureIndex = new WeakMap<Plan, Map<string, PlanFigure>>();
+
+/**
+ * Whether an arrow is shown: its own layer is, and the figure it belongs to
+ * (whose route, throw or attack it is) is on a shown layer too - hiding a
+ * layer hides its units with everything they do.
+ */
+export function arrowShown(plan: Plan, a: Pick<PlanArrow, 'layer' | 'figure'>): boolean {
+  if (!shown(plan, a)) return false;
+  const f = a.figure ? figuresById(plan).get(a.figure) : undefined;
+  return !f || shown(plan, f);
+}
+
 /** Whether a thing can be picked and changed: shown, and its layer not locked. */
 export function editable(plan: Plan, e: { layer?: string }): boolean {
   const l = layers(plan).get(layerOf(e))?.layer;
@@ -384,27 +424,34 @@ export function posesAt(plan: Plan, step: number, u: number): Map<string, BoardP
 }
 
 /** Where a figure is at a moment of playback by its routes and keys alone (no task moves it), or null off the board. */
-export function basePoseAt(plan: Plan, f: PlanFigure, time: number): BoardPose | null {
+export function basePoseAt(plan: Plan, f: PlanFigure, time: number, noAim = false): BoardPose | null {
   const at = playbackAt(plan, time);
-  return figurePose(plan, f, at.step, at.u, routesIn(plan, at.step), stepDuration(plan, at.step), time);
+  return figurePose(plan, f, at.step, at.u, routesIn(plan, at.step), stepDuration(plan, at.step), time, noAim);
 }
 
-function figurePose(plan: Plan, f: PlanFigure, step: number, u: number, routes: Map<string, PlanArrow>, length: number, time: number): BoardPose | null {
+function figurePose(plan: Plan, f: PlanFigure, step: number, u: number, routes: Map<string, PlanArrow>, length: number, time: number, noAim = false): BoardPose | null {
   if (!onBoard(f, step) || !shown(plan, f)) return null;
+  // Thrown utility is not there until it lands (while it plays; at a step's start it shows where it will).
+  if (u > 0 && notLandedYet(plan, f, step, u * length)) return null;
   const here = keyAt(f, step);
   if (!here) return null;
   let pose: BoardPose = here;
   const route = routes.get(f.id);
   const next = f.keys[step + 1];
+  const upm = unitsPerMetre(plan);
   if (route && route.points.length >= 2 && u > 0) {
     const timing = plan.realTime === false ? undefined : planTimings(plan).get(route.id);
     // A ground route drives its legs on the surface, tilting with it.
     const legs = fittingLegs(route);
-    const span = legs ? bodySpan(f.kind, unitsPerMetre(plan)) : 0;
+    const span = legs ? bodySpan(f.kind, upm) : 0;
     let onGround = false;
+    // How far along the whole route it is: what its heading is rounded by (`motionPath.ts`).
+    let path = turnPath(route.points, legs, route);
+    let s = 0;
     if (timing && timing.total > 0) {
       const r = poseOnRoute(route.points, timing, u * length, legs, span);
       onGround = r.leg;
+      s = path.starts[r.seg] + r.f * ((path.starts[r.seg + 1] ?? path.total) - path.starts[r.seg]);
       pose = { ...r.p, yaw: r.yaw, pitch: r.pitch ?? here.pitch, roll: r.pitch !== undefined ? undefined : here.roll };
       if (pose.roll === undefined) delete pose.roll;
       if (pose.pitch === undefined) delete pose.pitch;
@@ -412,23 +459,46 @@ function figurePose(plan: Plan, f: PlanFigure, step: number, u: number, routes: 
       const line = (legs as Vec3[][]).flatMap((l, i) => (i ? l.slice(1) : l));
       const r = poseAlong(line, u, span);
       onGround = true;
+      s = u * path.total;
       pose = { ...r.p, yaw: r.yaw, ...(span > 0 ? { pitch: r.pitch } : {}) };
     } else {
       const a = along(route.points, u);
+      path = turnPath(route.points, null, route.points);
+      s = u * path.total;
       pose = { ...a.p, yaw: a.yaw };
+    }
+    // The heading rounded round the corners, turning from the way it faced before it set off: never a jump.
+    const radius = Math.min(turnRadius(f.kind) * upm, path.total / 2 || 1);
+    const yaw = turnYaw(path, s, radius) ?? pose.yaw;
+    pose.yaw = s < 2 * radius ? blendAngle(here.yaw, yaw, ease(s / (2 * radius))) : yaw;
+    // Aircraft climb and dive with the line and bank into the turn.
+    if (flies(f.kind)) {
+      pose.pitch = climbAt(path, s, radius);
+      const roll = bankFor(f.kind, turnAmount(path, s, radius));
+      if (Math.abs(roll) > 1e-4) pose.roll = roll;
+      else delete pose.roll;
     }
     // A ground route not (yet) led over the ground: the figure kept on the surface under its line all the same.
     if (!onGround && !route.straight) {
       const m = moverOf(f.kind);
-      const upm = unitsPerMetre(plan);
       const y = m && m.kind !== 'ship' ? groundAt(pose.x, pose.y + 3 * upm, pose.z, 60 * upm) : null;
       if (y !== null) pose = { ...pose, y };
     }
   } else if (next && u > 0) {
+    // Moved to a new place in the next step without a route: it turns to go there, slides, and turns to how it is set there.
     const dx = next.x - here.x;
     const dz = next.z - here.z;
-    const yaw = Math.hypot(dx, dz) > 1e-3 ? Math.atan2(dx, -dz) : here.yaw;
-    pose = { x: here.x + dx * u, y: here.y + (next.y - here.y) * u, z: here.z + dz * u, yaw: u >= 1 ? next.yaw : yaw };
+    const moving = Math.hypot(dx, dz) > 1e-3;
+    const way = moving ? Math.atan2(dx, -dz) : next.yaw;
+    const yaw = moving ? (u < 0.5 ? blendAngle(here.yaw, way, ease(u / 0.2)) : blendAngle(way, next.yaw, ease((u - 0.8) / 0.2))) : blendAngle(here.yaw, next.yaw, ease(u));
+    pose = { x: here.x + dx * u, y: here.y + (next.y - here.y) * u, z: here.z + dz * u, yaw };
+  } else if (u > 0) {
+    // Standing and shooting: a person turns to face what it fires at.
+    const fire = attacksIn(plan, step).get(f.id);
+    if (fire && CATALOG[f.kind]?.domain === 'person') {
+      const to = fire.points[fire.points.length - 1];
+      if (Math.hypot(to.x - here.x, to.z - here.z) > 1e-3) pose = { ...here, yaw: blendAngle(here.yaw, Math.atan2(to.x - here.x, -(to.z - here.z)), ease((u * length) / 0.4)) };
+    }
   }
   if (f.tracks) {
     const tr = f.tracks;
@@ -446,7 +516,41 @@ function figurePose(plan: Plan, f: PlanFigure, step: number, u: number, routes: 
       ...(sy !== undefined || sp !== undefined ? { sensor: { yaw: sy ?? 0, pitch: sp ?? 0 } } : {}),
     };
   }
+  // Turret, eyes and sensor kept on a point, or on what the figure shoots at (`aimLock.ts`).
+  if (!noAim) pose = withAims(plan, f, pose, step, time);
   return pose;
+}
+
+/** Each figure's attack arrow in a step (what it shoots at then), on shown layers; built once per plan. */
+export function attacksIn(plan: Plan, step: number): Map<string, PlanArrow> {
+  let byStep = attackIndex.get(plan);
+  if (!byStep) attackIndex.set(plan, (byStep = new Map()));
+  let m = byStep.get(step);
+  if (!m) {
+    m = new Map();
+    for (const a of plan.arrows) if (a.step === step && a.figure && a.style === 'attack' && a.points.length >= 2 && arrowShown(plan, a)) m.set(a.figure, a);
+    byStep.set(step, m);
+  }
+  return m;
+}
+const attackIndex = new WeakMap<Plan, Map<number, Map<string, PlanArrow>>>();
+
+/** The throw each landed utility figure came from, by the figure; built once per plan. */
+export function throwsLanding(plan: Plan): Map<string, PlanArrow> {
+  let m = landIndex.get(plan);
+  if (!m) {
+    m = new Map();
+    for (const a of plan.arrows) if (a.style === 'throw' && a.lands && a.points.length >= 2) m.set(a.lands, a);
+    landIndex.set(plan, m);
+  }
+  return m;
+}
+const landIndex = new WeakMap<Plan, Map<string, PlanArrow>>();
+
+/** Whether a thrown thing is still in the air `t` seconds into the step it was thrown in. */
+function notLandedYet(plan: Plan, f: PlanFigure, step: number, t: number): boolean {
+  const a = throwsLanding(plan).get(f.id);
+  return !!a && a.step === step && f.from === step && t < throwFlight(plan, a).time;
 }
 
 const lastPoses = new WeakMap<Plan, { step: number; u: number; poses: Map<string, BoardPose> }>();
@@ -464,7 +568,7 @@ export function routesIn(plan: Plan, step: number): Map<string, PlanArrow> {
   if (!m) {
     m = new Map();
     for (const a of plan.arrows) {
-      if (a.step !== step || !a.figure || a.style !== 'move' || !shown(plan, a)) continue;
+      if (a.step !== step || !a.figure || a.style !== 'move' || !arrowShown(plan, a)) continue;
       const had = m.get(a.figure);
       if (!had || layerOrder(plan, layerOf(a)) > layerOrder(plan, layerOf(had))) m.set(a.figure, a);
     }
@@ -507,6 +611,21 @@ export function throwArc(a: Vec3, b: Vec3, apex: number, segments = 24): Vec3[] 
   return out;
 }
 
+/** Aim locks from a file or a peer: known kinds, finite times, in time order; undefined for none. */
+export function readAims(x: unknown): AimLock[] | undefined {
+  if (!Array.isArray(x)) return undefined;
+  const fin = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const out: AimLock[] = [];
+  for (const a of x as Record<string, unknown>[]) {
+    if (!a || typeof a !== 'object' || !fin(a.t) || !['turret', 'view', 'sensor'].includes(String(a.what))) continue;
+    const at = a.at as Partial<Vec3> | null | undefined;
+    const ok = at && fin(at.x) && fin(at.y) && fin(at.z);
+    out.push({ what: a.what as AimLock['what'], t: Math.max(0, a.t as number), at: ok ? { x: at!.x!, y: at!.y!, z: at!.z! } : null });
+  }
+  out.sort((a, b) => a.t - b.t);
+  return out.length ? out : undefined;
+}
+
 /** The newest plan file version this viewer writes; it reads it and every older one. */
 export const PLAN_VERSION = 3;
 
@@ -536,7 +655,10 @@ export function readPlan(text: string): Plan {
   const rgb = (c: unknown, d: [number, number, number] = [0.6, 0.6, 0.6]): [number, number, number] =>
     Array.isArray(c) && c.length === 3 ? (c.map((x) => Math.max(0, Math.min(1, num(x, 0.5)))) as [number, number, number]) : d;
   const str = (x: unknown) => (typeof x === 'string' && x ? x : undefined);
-  const teams = arr(p.teams).map((t: PlanTeam) => ({ id: String(t.id), name: String(t.name ?? t.id), color: rgb(t.color) }));
+  const teamList = arr(p.teams).map((t: PlanTeam) => ({ id: String(t.id), name: String(t.name ?? t.id), color: rgb(t.color), ...(str(t.parent) ? { parent: str(t.parent) } : {}) }));
+  // A squad's team must be a team of the plan that is no squad itself.
+  const tops = new Set(teamList.filter((t) => !t.parent).map((t) => t.id));
+  const teams: PlanTeam[] = teamList.map((t) => (t.parent && !tops.has(t.parent) ? { id: t.id, name: t.name, color: t.color } : t));
   if (!teams.length) throw new Error('a plan needs at least one team');
   const steps = arr(p.steps).map((s: { name?: unknown; seconds?: unknown }, i) => ({ name: String(s.name ?? i + 1), seconds: num(s.seconds, 4) }));
   const layerList = arr(p.layers).map((l: PlanLayer) => ({ id: String(l.id), name: String(l.name ?? l.id), visible: l.visible !== false, locked: l.locked === true }));
@@ -586,6 +708,7 @@ export function readPlan(text: string): Plan {
         ...(f.speeds && typeof f.speeds === 'object' ? { speeds: Object.fromEntries(Object.entries(f.speeds).filter(([, v]) => typeof v === 'number' && v > 0)) } : {}),
         ...layer(f),
         ...(tr ? { tracks: tr } : {}),
+        ...(readAims(f.aims) ? { aims: readAims(f.aims) } : {}),
       };
     }),
     arrows: arr(p.arrows).map((a: PlanArrow) => ({

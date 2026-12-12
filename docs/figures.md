@@ -38,7 +38,7 @@ The viewer looks at the data's own columns:
 1. **Names** - columns called *Name*, *Vehicle*, *Unit*, *Unit type*, *Model*, *Aircraft*, *Plane*, *Tank*, *Ship*, *Craft*, *Loadout*, *Kit* or *Figure* - are matched against the catalogue: exactly, through about 4,000 aliases (game unit ids of several games), by the longest known beginning (`F-16C_50` is the F-16C), or by the shortest figure name that starts with it.
 2. A name whose figure does not fit the unit's **type** is not used (a truck called *Typhoon* is not the fighter).
 3. **Types** - columns called *Type*, *Class*, *Kind*, *Category*, *Icon*, *Role* or *Domain* - give a class figure: Tacview tags (`Air+FixedWing`, `Ground+Heavy+Armor+Vehicle+Tank`, `Sea+Watercraft+Warship`, `Weapon+Missile`), map icons, or plain words (tank, helicopter, infantry).
-4. Data with neither is data of people: everyone is a soldier.
+4. Data with neither is data of people: everyone is a soldier. Where the table names the gun each player holds (a `weapon` column, as in Counter-Strike 2 matches) and their `side`, the soldier holds that class of gun - rifle, sniper rifle, SMG, shotgun, machine gun or pistol - with the side's band (T amber, CT pale cyan); holding a knife, a grenade or the bomb, they keep the last gun they held.
 
 So the easiest way to get the right figures is a `vehicle` column with the real names, or a `type` column with Tacview tags.
 

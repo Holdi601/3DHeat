@@ -20,6 +20,7 @@ import { confirmRemoveSelection } from './boardKeys';
 import { keyText } from '../shell/shortcuts';
 import { DrawingEditor, NoteEditor } from './PenOptions';
 import { SortControl, SortTh } from '../sort/SortControl';
+import { AimOptions, AirRouteHeights, SelectionLayer, SelectionTeam } from './TeamsPanel';
 import { useSort, useSorted } from '../sort/useSort';
 
 const DEG = 180 / Math.PI;
@@ -105,6 +106,8 @@ export function SelectionInspector() {
           <input type="text" value={figure.label} onChange={(e) => store().setLabel(figure.id, e.target.value)} />
         </label>
       )}
+      <SelectionTeam />
+      <SelectionLayer />
       {pivot && (
         <div className="tactics-num" title={t('tactics.inspector.metres')}>
           <NumField label="X (m)" value={pivot.x / upm} onCommit={(v) => moveTo('x', v)} />
@@ -129,6 +132,7 @@ export function SelectionInspector() {
       {figure && moveClassOf(figure.kind) && <FigureSpeeds plan={plan} figure={figure} />}
       {figure && moveClassOf(figure.kind) && <Keyframes plan={plan} figure={figure} />}
       {arrow && routeFigure && <RouteTable plan={plan} arrow={arrow} figure={routeFigure} />}
+      {arrow && routeFigure && <AirRouteHeights plan={plan} arrow={arrow} figure={routeFigure} />}
       {arrow && (kind === 'arrow' || kind === 'point' || !!figure) && <ArrowRouteOptions arrow={arrow} />}
       <div className="tactics-tools">
         {figure && (
@@ -283,6 +287,7 @@ function Keyframes({ plan, figure }: { plan: Plan; figure: PlanFigure }) {
           {t('tactics.keys.aimSensor')}
         </button>
       </div>
+      <AimOptions figure={figure} time={m.time} />
       {aiming && <div className="hint">{t('tactics.keys.aiming')}</div>}
       {times.length > 0 && (
         <div className="tactics-tools" aria-label={t('tactics.keys.times')}>

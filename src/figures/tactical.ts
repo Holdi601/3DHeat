@@ -387,3 +387,51 @@ export function operatorLabel(d: Dataset, person: number, time: number): string 
   }
   return s;
 }
+
+/**
+ * Weapons by name (letters and digits only, lower case) to the class a
+ * close-quarters soldier holds: Counter-Strike's guns and the usual words
+ * for a weapon's class. What is no gun (a knife, a grenade, the bomb) has
+ * none: the soldier keeps the last gun they held.
+ */
+const WEAPON_CLASS: [RegExp, Kitbag][] = [
+  [/^(awp|ssg08|scar20|g3sg1|sniper|sniperrifle|dmr|marksman)/, 'dmr'],
+  [/^(negev|m249|lmg|mg|machinegun)/, 'lmg'],
+  [/^(nova|xm1014|mag7|sawedoff|shotgun)/, 'shotgun'],
+  [/^(mp9|mac10|mp7|mp5sd|ump45|p90|ppbizon|bizon|smg|submachinegun)/, 'smg'],
+  [/^(glock18|glock|usps|p2000|p250|fiveseven|tec9|cz75auto|cz75|deserteagle|deagle|dualberettas|elite|r8revolver|revolver|pistol|handgun)/, 'pistol'],
+  [/^(ak47|m4a1s|m4a1|m4a4|galilar|galil|famas|aug|sg553|sg556|rifle|assaultrifle)/, 'rifle'],
+  [/^(shield|riotshield)/, 'shield'],
+];
+
+/** The class of gun a weapon name is, or null for what is no gun. */
+export function carryOfWeapon(name: string): Kitbag | null {
+  const n = norm(name);
+  if (!n) return null;
+  for (const [re, carry] of WEAPON_CLASS) if (re.test(n)) return carry;
+  return null;
+}
+
+/** A table whose people carry a weapon by name (Counter-Strike's matches): the weapon column and the side column. */
+export interface LoadoutColumns {
+  weapon: AttributeColumn;
+  side: AttributeColumn | null;
+}
+
+const loadoutCache = new WeakMap<Dataset, LoadoutColumns | null>();
+
+/** The weapon and side columns of a table of soldiers that names their guns, or null (a table with no such column, or whose names are no guns). */
+export function loadoutColumns(d: Dataset): LoadoutColumns | null {
+  if (loadoutCache.has(d)) return loadoutCache.get(d)!;
+  let out: LoadoutColumns | null = null;
+  const weapon = category(d, /^(weapon|active.?weapon|held|primary.?weapon|primary|loadout|kit|class)$/i);
+  // A column of gun names: at least three of its names are guns the table above knows.
+  if (weapon && (weapon.categories ?? []).filter((c) => carryOfWeapon(c)).length >= 3) out = { weapon, side: category(d, /^side$/i) };
+  loadoutCache.set(d, out);
+  return out;
+}
+
+/** The soldier figure for a gun class and a side's text (T and CT, attack and defense). */
+export function loadoutFigure(carry: Kitbag, side: string): string {
+  return operatorName(carry, 'stand', sideOf(side));
+}

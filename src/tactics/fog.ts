@@ -17,6 +17,7 @@
  */
 
 import type { Plan } from './plan';
+import { sideOf } from './teams';
 
 export interface PlanFog {
   on: boolean;
@@ -100,9 +101,10 @@ export function readFog(x: unknown): PlanFog | undefined {
   return { on: true, ...(f.reveal === true ? { reveal: true } : {}), ...(typeof f.owner === 'string' && f.owner ? { owner: f.owner } : {}), ...(f.locked === true ? { locked: true } : {}) };
 }
 
-/** Sides of the plan a player can pick: those with units on the board (all teams when none has). */
+/** Sides of the plan a player can pick: those with units on the board, a squad's on its team's side (all sides when none has). */
 export function playableSides(plan: Plan): Plan['teams'] {
-  const used = new Set(plan.figures.filter((f) => !/base|flag/.test(f.kind)).map((f) => f.team));
-  const list = plan.teams.filter((t) => used.has(t.id));
-  return list.length ? list : plan.teams;
+  const used = new Set(plan.figures.filter((f) => !/base|flag/.test(f.kind)).map((f) => sideOf(plan, f.team)));
+  const sides = plan.teams.filter((t) => !t.parent);
+  const list = sides.filter((t) => used.has(t.id));
+  return list.length ? list : sides;
 }

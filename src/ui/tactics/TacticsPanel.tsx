@@ -30,6 +30,7 @@ import { useSort } from '../sort/useSort';
 import { fetchValorantMaps, RIOT_NOTICE, valorantLevel, type ValorantMap } from '../../tactics/valorantMaps';
 import { GizmoControls, SelectionInspector, TelemetryPanel, TimingSettings } from './TacticsInspector';
 import { TasksPanel } from './TasksPanel';
+import { AirHeightField, ClassPalette, TeamsPicker } from './TeamsPanel';
 import './tactics.css';
 import { NumberBox } from '../NumberBox';
 import { Icon } from '../shell/Icon';
@@ -52,7 +53,6 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
   const debriefSet = !!plan.debrief;
   const tool = usePlanStore((s) => s.tool);
   const kind = usePlanStore((s) => s.kind);
-  const team = usePlanStore((s) => s.team);
   const arrowStyle = usePlanStore((s) => s.arrowStyle);
   const draft = usePlanStore((s) => s.draft);
   const moving = usePlanStore((s) => s.moving);
@@ -237,19 +237,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
           ))}
         {plan.game === 'valorant' && <div className="hint">{RIOT_NOTICE}</div>}
         {!level && <div className="hint">{t('tactics.noLevel')}</div>}
-        <div className="tactics-teams" role="radiogroup" aria-label={t('tactics.team')}>
-          {plan.teams.map((tm) => (
-            <button
-              key={tm.id}
-              role="radio"
-              aria-checked={team === tm.id}
-              className={team === tm.id ? 'on' : ''}
-              onClick={() => store().setTeam(tm.id)}
-            >
-              <i style={{ background: `rgb(${tm.color.map((c) => Math.round(c * 255)).join(',')})` }} /> {tm.name}
-            </button>
-          ))}
-        </div>
+        <TeamsPicker />
       </div>
 
       <MissionFlow onOpenMission={() => missionRef.current?.click()} onSaveMission={() => setSaving(true)} />
@@ -346,6 +334,8 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
             <input className="tactics-search" type="search" value={search} placeholder={t('tactics.search')} onChange={(e) => setSearch(e.target.value)} />
             <SortControl sort={sort} />
           </div>
+          {!search && <ClassPalette />}
+          <AirHeightField />
           {groups.map((g) => (
             <div key={g.group} className="tactics-group">
               <div className="tactics-group-name">{t(`tactics.group.${g.group.replace(/ /g, '-')}`)}</div>

@@ -6,10 +6,17 @@
  */
 
 import { has, t } from '../i18n';
+import { operatorOf } from '../figures/operators';
 
 export function figureLabel(name: string): string {
   const key = `tactics.figure.${name}`;
   if (has(key)) return t(key);
+  // A Siege operator's own figure (`op-<operator>-<weapon>[-stance]-<side>`): the operator's name.
+  const op = /^op-(.+?)-(rifle|smg|shotgun|dmr|lmg|pistol|shield)(-|$)/.exec(name);
+  if (op) {
+    const o = operatorOf(op[1]);
+    if (o) return o.name;
+  }
   const tokens = name.split('-');
   const code = (s: string) => /\d/.test(s) || s.length <= 3;
   let out = '';

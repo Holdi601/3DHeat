@@ -9,8 +9,10 @@
  */
 
 import { create } from 'zustand';
-import { BASE_LAYER, editable, shown, emptyPlan, keyAt, layerOf, newId, onBoard, playbackAt, posesAt, readPlan, type ArrowStyle, type NoteShow, type Plan, type PlanDrawing, type PlanFigure, type PlanNote, type TrackChannel, type Vec3 } from '../tactics/plan';
-import { aimAt, withKey } from '../tactics/keyframes';
+import { BASE_LAYER, editable, shown, emptyPlan, keyAt, layerOf, newId, onBoard, playbackAt, posesAt, readPlan, type AimLock, type ArrowStyle, type NoteShow, type Plan, type PlanDrawing, type PlanFigure, type PlanNote, type TrackChannel, type Vec3 } from '../tactics/plan';
+import { aimAt, KEY_EPS, withKey } from '../tactics/keyframes';
+import { withAim } from '../tactics/aimLock';
+import { nextSideColour, nextSquadName, sideOf, sidesOf, squadShade, squadsOf, teamUse } from '../tactics/teams';
 import { parseThrow, projectileById, projectilesFor, solveThrow, throwKey, type ThrowMove } from '../tactics/ballistics';
 import { templateOf } from '../tactics/scene';
 import { applyOps, diffPlans, isOpBatch, type OpBatch } from '../tactics/ops';
@@ -18,9 +20,11 @@ import { loadAuthor, loadLocal, loadView, saveAuthor, saveLocal, saveView } from
 import { gamePreset } from '../tactics/games';
 import { CATALOG } from '../figures/catalog';
 import { figureLabel } from '../tactics/names';
+import { cruiseHeight, flies } from '../tactics/motionPath';
+import { t } from '../i18n';
 import { applyTransform, type GizmoMode, type Transform } from '../tactics/gizmo';
 import type { Mode } from '../tactics/speeds';
-import { routeModes, stepStart, unitsPerMetre } from '../tactics/timing';
+import { groundAt, routeModes, stepStart, unitsPerMetre } from '../tactics/timing';
 import { taskDef, type GoCode, type PlanTask, type TaskKind } from '../tactics/tasks';
 import { routesIn, type ArrowLook, type ExpectedContact, type PlanArrow } from '../tactics/plan';
 import { defaultSpacing, formationPoints, type FormationKind } from '../tactics/formation';
@@ -148,7 +152,33 @@ export interface PlanState {
   /** When a route is to be at one of its points, seconds from its step's start; null: by its modes. */
   setArrival: (arrow: string, point: number, seconds: number | null) => void;
   startAim: (what: 'turret' | 'view' | 'sensor' | null) => void;
-  /** The Draw tool: what it draws, in which colour and width (metres; 0 the game's usual), shown in its step or in all. */
+  /** Aiming keeps the turret, eyes or sensor on the clicked point as the figure moves (true), or keys the angle from the hull there (false). */
+  aimHold: boolean;
+  setAimHold: (on: boolean) => void;
+  /** From the moment shown, the figure's turret, eyes or sensor stop following a point and keep their angle from the hull. */
+  releaseAim: (figure: string, what: AimLock['what']) => void;
+  /** Takes out the aim change of a figure at a time (`AimLock`). */
+  removeAim: (figure: string, what: AimLock['what'], t: number) => void;
+  /** Metres above the ground new waypoints and placed units of aircraft and helicopters go at; null: their kind's usual. */
+  airHeight: number | null;
+  setAirHeight: (m: number | null) => void;
+  /** A route point's height above the ground under it, metres (aircraft routes). */
+  setPointHeight: (arrow: string, point: number, metres: number) => void;
+  /** The class the next placed figure is (its label), and the squad the next click places whole (`games.ts`). */
+  placeClass: string | null;
+  squadPick: string | null;
+  setPlaceClass: (cls: string | null) => void;
+  setSquadPick: (squad: string | null) => void;
+  /** A new side (team) of its own colour; a squad of a team in a shade of its colour; both made the team placed with. */
+  addTeam: (name?: string) => string;
+  addSquad: (parent: string, name?: string) => string;
+  renameTeam: (id: string, name: string) => void;
+  setTeamColour: (id: string, color: [number, number, number]) => void;
+  /** Removes a team: a squad's units go to its team; a side only when nothing on the board is its. */
+  removeTeam: (id: string) => void;
+  /** The selected figures (and their routes) to another team or squad. */
+  setSelectionTeam: (team: string) => void;
+  /** The Draw tool: what it draws, in which colour and width (metres), shown in its step or in all. */
   drawStyle: { kind: PlanDrawing['kind']; color: [number, number, number]; width: number; always: boolean };
   /** A freehand stroke being drawn (the button is down). */
   stroke: Vec3[] | null;
@@ -322,11 +352,71 @@ function replaceWhole(state: PlanState, whole: Plan): Partial<PlanState> {
   return { ...v, past: [], future: [], ...(ops.length ? { log: [...state.log.slice(-LOG_KEEP + 1), batch], rev: state.rev + 1 } : {}) };
 }
 
-/** The Draw tool's line width, plan units: its own, else half the game's arrow (wider for a highlighter). */
+/** The Draw tool's line width, plan units: the pen's metres (a highlighter three times as wide). */
 export function drawWidth(s: Pick<PlanState, 'drawStyle' | 'plan'>): number {
   const st = s.drawStyle;
-  const metres = st.width > 0 ? st.width : gamePreset(s.plan.game).arrowWidth * (st.kind === 'highlight' ? 2 : 0.5);
+  // The pen's width in metres (a highlighter three times as wide); 0, or anything not a number, is the thinnest line.
+  const metres = penWidth(st.width) * (st.kind === 'highlight' ? 3 : 1);
   return metres * unitsPerMetre(s.plan);
+}
+
+/** The thinnest and widest a drawn line is, metres, and the pen's width to start with. */
+export const PEN_MIN = 0.05;
+export const PEN_MAX = 50;
+export const PEN_DEFAULT = 1;
+
+/** A pen width as typed (metres), in range: 0 or less is the thinnest line, not a line that vanishes. */
+export function penWidth(w: number): number {
+  return Number.isFinite(w) ? Math.max(PEN_MIN, Math.min(PEN_MAX, w)) : PEN_DEFAULT;
+}
+
+/** A point lifted to flying height for a kind that flies (`airHeight`, else its usual), over the ground at it; others as they are. */
+export function airLift(s: Pick<PlanState, 'airHeight' | 'plan'>, kind: string, at: Vec3): Vec3 {
+  if (!flies(kind)) return at;
+  const m = s.airHeight ?? cruiseHeight(kind);
+  return { ...at, y: at.y + m * unitsPerMetre(s.plan) };
+}
+
+/** A class's name for a figure's label (`tactics.class.<id>`). */
+export function className(cls: string): string {
+  return t(`tactics.class.${cls}`);
+}
+
+/**
+ * A squad from the game's list (`squadPick`) placed round a point: a new
+ * squad of the team placed with, in a shade of its colour, each member the
+ * figure of their class, in a wedge facing the way set for placing.
+ */
+function placeSquad(s: PlanState, at: Vec3, step: number): { plan: Plan; team: string; ids: string[] } | null {
+  const preset = gamePreset(s.plan.game);
+  const sq = preset.squads?.find((x) => x.id === s.squadPick);
+  if (!sq) return null;
+  const plan = clone(s.plan);
+  const top = plan.teams.find((x) => x.id === sideOf(plan, s.team));
+  if (!top) return null;
+  const team = newId('t');
+  const after = Math.max(plan.teams.indexOf(top), ...squadsOf(plan, top.id).map((x) => plan.teams.indexOf(x)));
+  plan.teams.splice(after + 1, 0, { id: team, name: nextSquadName(plan, top.id), color: squadShade(top.color, squadsOf(plan, top.id).length), parent: top.id });
+  const upm = unitsPerMetre(plan);
+  const gap = 2.5 * upm;
+  const ids: string[] = [];
+  sq.members.forEach((cls, i) => {
+    const kind = preset.classes?.find((c) => c.id === cls)?.kind ?? 'soldier';
+    if (!CATALOG[kind]) return;
+    // A wedge: the leader in front, the others behind to either side by turns.
+    const row = Math.ceil(i / 2);
+    const side = i === 0 ? 0 : i % 2 ? -1 : 1;
+    // Forward is where yaw looks (0: -z), right a quarter turn to its right.
+    const [fx, fz] = [Math.sin(s.yaw), -Math.cos(s.yaw)];
+    const [rx, rz] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+    const x = at.x + (-fx * row + rx * side * row) * gap;
+    const z = at.z + (-fz * row + rz * side * row) * gap;
+    const y = groundAt(x, at.y + 3 * upm, z, 20 * upm) ?? at.y;
+    const id = newId('f');
+    plan.figures.push({ id, kind, team, label: `${className(cls)} ${i + 1}`, keys: { [step]: { x, y, z, yaw: s.yaw } }, from: step, ...onLayer(s) });
+    ids.push(id);
+  });
+  return ids.length ? { plan, team, ids } : null;
 }
 
 /** What a new thing on the board carries for the layer it goes on. */
@@ -546,6 +636,116 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     set(edit(s, plan));
   },
   startAim: (aiming) => set({ aiming: aiming && get().selected ? aiming : null, draft: null }),
+  aimHold: true,
+  setAimHold: (aimHold) => set({ aimHold }),
+  releaseAim: (id, what) => {
+    const s = get();
+    const m = momentOf(s);
+    const pose = posesAt(s.plan, m.step, m.u).get(id);
+    const plan = clone(s.plan);
+    const f = plan.figures.find((x) => x.id === id);
+    if (!f || !pose) return;
+    // It keeps the angle it has now, from the hull: a key there, so it holds rather than swinging back.
+    const now = what === 'turret' ? { yaw: pose.turret ?? 0, pitch: pose.gun ?? 0 } : what === 'view' ? pose.view : pose.sensor;
+    const [ych, pch]: [TrackChannel, TrackChannel] = what === 'turret' ? ['turret', 'gun'] : what === 'view' ? ['viewYaw', 'viewPitch'] : ['sensorYaw', 'sensorPitch'];
+    if (now) f.tracks = withKey(withKey(f.tracks, ych, m.time, now.yaw), pch, m.time, now.pitch);
+    f.aims = withAim(f.aims, { what, t: m.time, at: null });
+    set(edit(s, plan));
+  },
+  removeAim: (id, what, t) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const f = plan.figures.find((x) => x.id === id);
+    if (!f?.aims) return;
+    f.aims = f.aims.filter((a) => !(a.what === what && Math.abs(a.t - t) <= KEY_EPS));
+    if (!f.aims.length) delete f.aims;
+    set(edit(s, plan));
+  },
+  airHeight: null,
+  setAirHeight: (m) => set({ airHeight: m === null || !Number.isFinite(m) ? null : Math.max(0, Math.min(20000, m)) }),
+  setPointHeight: (id, i, metres) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const a = plan.arrows.find((x) => x.id === id);
+    const p = a?.points[i];
+    if (!a || !p || !Number.isFinite(metres)) return;
+    const upm = unitsPerMetre(plan);
+    const floor = groundAt(p.x, p.y + 20000 * upm, p.z, 40000 * upm) ?? 0;
+    a.points[i] = { ...p, y: floor + Math.max(0, metres) * upm };
+    // The figure starts its route where it stands: the first point's height is its own there.
+    if (i === 0 && a.figure) {
+      const f = plan.figures.find((x) => x.id === a.figure);
+      if (f?.keys[a.step]) f.keys[a.step] = { ...f.keys[a.step], y: a.points[0].y };
+    }
+    set(edit(s, plan));
+  },
+  placeClass: null,
+  squadPick: null,
+  setPlaceClass: (placeClass) => set({ placeClass }),
+  setSquadPick: (squadPick) => set({ squadPick, tool: squadPick ? 'place' : get().tool, draft: null }),
+  addTeam: (name) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const id = newId('t');
+    plan.teams.push({ id, name: name || `Team ${sidesOf(plan).length + 1}`, color: nextSideColour(plan) });
+    set({ ...edit(s, plan), team: id });
+    return id;
+  },
+  addSquad: (parent, name) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const top = plan.teams.find((t) => t.id === sideOf(plan, parent));
+    if (!top) return '';
+    const id = newId('t');
+    // Squads go after their team's others, so the list reads team by team.
+    const after = Math.max(plan.teams.indexOf(top), ...squadsOf(plan, top.id).map((t) => plan.teams.indexOf(t)));
+    plan.teams.splice(after + 1, 0, { id, name: name || nextSquadName(plan, top.id), color: squadShade(top.color, squadsOf(plan, top.id).length), parent: top.id });
+    set({ ...edit(s, plan), team: id });
+    return id;
+  },
+  renameTeam: (id, name) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const t = plan.teams.find((x) => x.id === id);
+    if (!t || !name.trim() || t.name === name.trim()) return;
+    t.name = name.trim();
+    set(edit(s, plan));
+  },
+  setTeamColour: (id, color) => {
+    const s = get();
+    const plan = clone(s.plan);
+    const t = plan.teams.find((x) => x.id === id);
+    if (!t) return;
+    t.color = color;
+    // A side's squads keep to shades of it.
+    if (!t.parent) squadsOf(plan, id).forEach((q, i) => (q.color = squadShade(color, i)));
+    set(edit(s, plan));
+  },
+  removeTeam: (id) => {
+    const s = get();
+    const t = s.plan.teams.find((x) => x.id === id);
+    if (!t) return;
+    if (!t.parent && (sidesOf(s.plan).length <= 1 || teamUse(s.plan, id) > 0)) return;
+    const plan = clone(s.plan);
+    const to = t.parent ?? '';
+    const gone = new Set([id, ...squadsOf(plan, id).map((q) => q.id)]);
+    plan.teams = plan.teams.filter((x) => !gone.has(x.id));
+    // A squad's units, routes, areas and tasks go back to its team.
+    if (to) for (const coll of [plan.figures, plan.arrows, plan.areas, plan.tasks ?? []] as { team: string }[][]) for (const e of coll) if (e.team === id) e.team = to;
+    set({ ...edit(s, plan), team: gone.has(s.team) ? (to || plan.teams[0].id) : s.team });
+  },
+  setSelectionTeam: (team) => {
+    const s = get();
+    if (!s.plan.teams.some((t) => t.id === team)) return;
+    const ids = new Set(s.selection.map((r) => r.split('#')[0]));
+    const plan = clone(s.plan);
+    const figs = new Set(plan.figures.filter((f) => ids.has(f.id) && editable(plan, f)).map((f) => f.id));
+    if (!figs.size) return;
+    for (const f of plan.figures) if (figs.has(f.id)) f.team = team;
+    // Their routes, throws and attacks are drawn in their new colour.
+    for (const a of plan.arrows) if (a.figure && figs.has(a.figure)) a.team = team;
+    set(edit(s, plan));
+  },
   throwSpec: { projectile: projectilesFor(startPlan.game)[0].id, strength: projectilesFor(startPlan.game)[0].strengths[0].id, move: 'stand' },
   setThrowSpec: (p) => {
     const next = { ...get().throwSpec, ...p };
@@ -554,10 +754,10 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     if (proj && !proj.strengths.some((x) => x.id === next.strength)) next.strength = proj.strengths[0].id;
     set({ throwSpec: next });
   },
-  drawStyle: { kind: 'stroke', color: [1, 0.85, 0.25], width: 0, always: false },
+  drawStyle: { kind: 'stroke', color: [1, 0.85, 0.25], width: PEN_DEFAULT, always: false },
   stroke: null,
   noteStyle: { color: [1, 1, 1], size: 13, show: 'step', duration: 5 },
-  setDrawStyle: (p) => set({ drawStyle: { ...get().drawStyle, ...p }, tool: 'draw', draft: null }),
+  setDrawStyle: (p) => set({ drawStyle: { ...get().drawStyle, ...p, ...(p.width !== undefined ? { width: penWidth(p.width) } : {}) }, tool: 'draw', draft: null }),
   setNoteStyle: (p) => set({ noteStyle: { ...get().noteStyle, ...p } }),
   beginStroke: (at) => {
     const s = get();
@@ -568,8 +768,8 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const s = get();
     if (!s.stroke) return;
     const last = s.stroke[s.stroke.length - 1];
-    // A point every so often along the way, not one per pointer event.
-    if (Math.hypot(at.x - last.x, at.z - last.z) < drawWidth(s) * 0.5) return;
+    // A point every so often along the way, not one per pointer event (a thin pen no more often than every 10 cm).
+    if (Math.hypot(at.x - last.x, at.z - last.z) < Math.max(drawWidth(s) * 0.5, 0.1 * unitsPerMetre(s.plan))) return;
     set({ stroke: [...s.stroke, at] });
   },
   endStroke: () => {
@@ -603,6 +803,8 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const d = plan.drawings.find((x) => x.id === id);
     if (!d) return;
     Object.assign(d, patch);
+    // A width of 0 (or less) is the thinnest line.
+    if (patch.width !== undefined) d.width = penWidth(patch.width / unitsPerMetre(plan)) * unitsPerMetre(plan);
     if (!d.always) delete d.always;
     set(edit(s, plan));
   },
@@ -644,7 +846,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     if (get().draft) get().finish();
     set({ tool, draft: null, moving: false, measure: tool === 'measure' ? get().measure : null });
   },
-  setKind: (kind) => set({ kind, tool: 'place', draft: null }),
+  setKind: (kind) => set({ kind, tool: 'place', draft: null, placeClass: null, squadPick: null }),
   setTeam: (team) => set({ team }),
   setArrowStyle: (arrowStyle) => set({ arrowStyle, tool: 'waypoints', draft: null }),
   setStep: (step) => set({ step: Math.max(0, Math.min(get().plan.steps.length - 1, step)), draft: null, playing: false, scrub: null }),
@@ -747,7 +949,15 @@ export const usePlanStore = create<PlanState>((set, get) => ({
         const plan = clone(s.plan);
         const g = plan.figures.find((x) => x.id === f.id)!;
         const [ych, pch]: [TrackChannel, TrackChannel] = s.aiming === 'turret' ? ['turret', 'gun'] : s.aiming === 'view' ? ['viewYaw', 'viewPitch'] : ['sensorYaw', 'sensorPitch'];
-        g.tracks = withKey(withKey(g.tracks, ych, m.time, aim.yaw), pch, m.time, aim.pitch);
+        if (s.aimHold) {
+          // Kept on the point from now on, however the figure moves (`aimLock.ts`).
+          g.aims = withAim(g.aims, { what: s.aiming, t: m.time, at });
+        } else {
+          g.tracks = withKey(withKey(g.tracks, ych, m.time, aim.yaw), pch, m.time, aim.pitch);
+          // An angle from the hull from now on: any point it was kept on is let go here.
+          const held = (g.aims ?? []).filter((x) => x.what === s.aiming && x.t <= m.time + KEY_EPS).pop();
+          if (held?.at) g.aims = withAim(g.aims, { what: s.aiming, t: m.time, at: null });
+        }
         set({ ...edit(s, plan), aiming: null });
       } else set({ aiming: null });
       return;
@@ -774,11 +984,18 @@ export const usePlanStore = create<PlanState>((set, get) => ({
         return;
       }
       case 'place': {
+        // A whole squad: a new squad of the team placed with, its members by class round the click.
+        if (s.squadPick) {
+          const placed = placeSquad(s, at, step);
+          if (placed) set({ ...edit(s, placed.plan), team: placed.team, selected: placed.ids[0] ?? null, selection: placed.ids, squadPick: null });
+          return;
+        }
         if (!CATALOG[s.kind]) return;
         const plan = clone(s.plan);
         const id = newId('f');
         const n = plan.figures.filter((f) => f.kind === s.kind && f.team === s.team).length + 1;
-        plan.figures.push({ id, kind: s.kind, team: s.team, label: `${figureLabel(s.kind)} ${n}`, keys: { [step]: { ...at, yaw: s.yaw } }, from: step, ...onLayer(s) });
+        const name = s.placeClass ? className(s.placeClass) : figureLabel(s.kind);
+        plan.figures.push({ id, kind: s.kind, team: s.team, label: `${name} ${n}`, keys: { [step]: { ...airLift(s, s.kind, at), yaw: s.yaw } }, from: step, ...onLayer(s) });
         set({ ...edit(s, plan), selected: id, selection: [id] });
         return;
       }
@@ -808,7 +1025,9 @@ export const usePlanStore = create<PlanState>((set, get) => ({
         // zero-length last segment with no direction for the head).
         const last = s.draft.points[s.draft.points.length - 1];
         if (Math.hypot(at.x - last.x, at.y - last.y, at.z - last.z) < 1e-3) return;
-        const draft = { ...s.draft, points: [...s.draft.points, at] };
+        // An aircraft's or helicopter's waypoint is in the air, its height over the ground there.
+        const flier = s.tool === 'waypoints' && s.draft.figure ? s.plan.figures.find((x) => x.id === s.draft!.figure) : undefined;
+        const draft = { ...s.draft, points: [...s.draft.points, flier ? airLift(s, flier.kind, at) : at] };
         // A throw needs just its two ends.
         if (s.tool === 'throw') {
           set({ draft });
@@ -1346,16 +1565,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   moveSelectionToLayer: (id) => {
     const s = get();
     if (!s.plan.layers.some((l) => l.id === id) || !s.selection.length) return;
-    const plan = clone(s.plan);
-    const ids = new Set(s.selection.map((r) => r.split('#')[0]));
-    for (const coll of [plan.figures, plan.arrows, plan.areas, plan.notes, plan.drawings] as { id: string; layer?: string }[][]) {
-      for (const e of coll) {
-        if (!ids.has(e.id)) continue;
-        if (id === BASE_LAYER) delete e.layer;
-        else e.layer = id;
-      }
-    }
-    set(edit(s, plan));
+    set(edit(s, movedToLayer(s.plan, s.selection.map((r) => r.split('#')[0]), id)));
   },
   setRoutesActiveOnly: (routesActiveOnly) => set({ routesActiveOnly }),
   setAuthor: (author) => {
@@ -1507,6 +1717,32 @@ export function setPlayExtent(seconds: number): void {
 /** How far the board plays: the plan's end, or a debrief's round's when it is longer. */
 export function playEnd(plan: Plan): number {
   return Math.max(playbackAt(plan, Infinity).total, playExtent);
+}
+
+/**
+ * A plan with things moved onto a layer: figures, routes, areas, notes,
+ * drawings and tasks by id. A unit takes along what it does on the layer it
+ * was on - its routes, throws and attacks there, and the tasks only it has -
+ * so hiding its new layer hides it with all of that; its routes on other
+ * layers (alternatives) stay where they are.
+ */
+export function movedToLayer(p: Plan, ids: string[], id: string): Plan {
+  const plan = clone(p);
+  const want = new Set(ids);
+  const put = (e: { layer?: string }) => {
+    if (id === BASE_LAYER) delete e.layer;
+    else e.layer = id;
+  };
+  for (const f of plan.figures) {
+    if (!want.has(f.id)) continue;
+    const was = layerOf(f);
+    for (const a of plan.arrows) if ((a.figure === f.id || a.lands === f.id) && layerOf(a) === was) want.add(a.id);
+    for (const t of plan.tasks ?? []) if (t.figures.length && t.figures.every((x) => x === f.id || want.has(x)) && layerOf(t) === was) want.add(t.id);
+  }
+  // The utility a moved throw lands goes with it.
+  for (const a of plan.arrows) if (want.has(a.id) && a.lands) want.add(a.lands);
+  for (const coll of [plan.figures, plan.arrows, plan.areas, plan.notes, plan.drawings, plan.tasks ?? []] as { id: string; layer?: string }[][]) for (const e of coll) if (want.has(e.id)) put(e);
+  return plan;
 }
 
 /** Shows or hides, locks or unlocks a layer; what can no longer be changed leaves the selection. */
