@@ -173,8 +173,10 @@ The merge order is the order of the selection, whatever order the files finish i
 | War Thunder, *kills* | core | 4,000 | 0.85 M | 25 s | 1.5 / 1.1 GB | 17.4 / 32.1 ms |
 | CS2, every column | page (before) | 100 | 23.2 M | 31 s | 1.6 / 8.2 GB | 20.0 / 69.6 ms |
 | CS2, every column | core | 300 | 67.3 M | 22 s | 14.7 / 1.0 GB | 22.7 / 29.6 ms |
+| Tacview, events worked out at load | page (before) | 22 | 4.2 M | 9.5 s | 1.0 / 2.6 GB | 18.3 / 25.7 ms |
+| Tacview, events worked out at load | core | 22 | 4.2 M | 5.1 s | 1.1 / 0.7 GB | 35.5 / 35.9 ms |
 
-In the page a War Thunder row with every column kept holds about 470 bytes at the peak, so the tab's 12 GB end at some 190 of these matches (the 250 above went past the budget only because the probe skips the fit check). In the core the same row costs about 470 bytes too, but against the machine's free memory; a CS2 row about 220, a War Thunder row loaded for *moves* about 170. Working the columns out takes the core 3 s for 45 million rows. A thousand War Thunder matches with every column would need some 53 GB, more than was free: the fit check then offers whole matches or a purpose, and the purpose choice (fewer columns, fewer rows) is what lets thousands in.
+In the page a War Thunder row with every column kept holds about 470 bytes at the peak, so the tab's 12 GB end at some 190 of these matches (the 250 above went past the budget only because the probe skips the fit check). In the core the same row costs about 470 bytes too, but against the machine's free memory; a CS2 row about 220, a War Thunder row loaded for *moves* about 170. Working the columns out takes the core 3 s for 45 million rows. A Tacview recording's events take it 0.7 s for 4.2 million rows (the Tacview rows were measured with about 16 GB free and other work running; 58 recordings built in the core turned at the same 35 ms p99 before this change, so that is the core path's frame time, not the events). A thousand War Thunder matches with every column would need some 53 GB, more than was free: the fit check then offers whole matches or a purpose, and the purpose choice (fewer columns, fewer rows) is what lets thousands in.
 
 **GPU memory.** No web API reports it at all.
 
