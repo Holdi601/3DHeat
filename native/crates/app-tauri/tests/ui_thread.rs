@@ -17,6 +17,15 @@ const SLOW: &[&str] = &[
     "thread::sleep",
     "reqwest",
     "TcpStream",
+    // Writes too: a disk busy with other work (or a virus scan) holds a small write for seconds.
+    "fs::write",
+    "create_dir_all",
+    "remove_file",
+    "fs::copy",
+    "fs::rename",
+    // Helpers that do the above (the scan reads only the command's own body).
+    "keep_in(",
+    "kept_in(",
 ];
 
 /// Each synchronous command's name and body.

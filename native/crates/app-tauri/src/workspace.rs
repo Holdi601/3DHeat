@@ -55,9 +55,10 @@ pub fn kept_in(dir: &Path, label: &str) -> Vec<KeptFile> {
 }
 
 /// The page loaded these files (by their tokens, as picked): kept for the next page of this window. Tokens the core
-/// does not know (a file made in the page) are left out; none at all clears what was kept.
+/// does not know (a file made in the page) are left out; none at all clears what was kept. Async: written off the
+/// window's thread (a disk busy with other work held the small write, and with it the window, for seconds).
 #[tauri::command]
-pub fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_, crate::ViewerBase>, tokens: Vec<Option<String>>, names: Vec<String>) -> usize {
+pub async fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_, crate::ViewerBase>, tokens: Vec<Option<String>>, names: Vec<String>) -> Result<usize, String> {
     let files: Vec<KeptFile> = tokens
         .iter()
         .zip(names.iter())
@@ -69,10 +70,32 @@ pub fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_,
         .collect();
     let n = files.len();
     heat3d_viewport::note(&format!("workspace: kept {n} of {} file(s) for the next page", tokens.len()));
-    if let Err(e) = keep_in(&dir(), window.label(), files) {
+    let label = window.label().to_owned();
+    // A window's newest keep wins: one still queued behind a later one of the same window is dropped.
+    static LATEST: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let latest = |label: &str, bump: bool| {
+        let mut m = LATEST.lock().unwrap_or_else(|e| e.into_inner());
+        let n = m.get_or_insert_with(Default::default).entry(label.to_owned()).or_insert(0);
+        if bump {
+            *n += 1;
+        }
+        *n
+    };
+    let mine = latest(&label, true);
+    let kept = tauri::async_runtime::spawn_blocking(move || {
+        let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        if latest(&label, false) != mine {
+            return Ok(());
+        }
+        keep_in(&dir(), &label, files)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if let Err(e) = kept {
         crate::crash::native_error("error", "app: the workspace's files were not kept", &e.to_string());
     }
-    n
+    Ok(n)
 }
 
 /// Answers the page's ask for the kept files (see the top): called from `files.rs`'s message handler.

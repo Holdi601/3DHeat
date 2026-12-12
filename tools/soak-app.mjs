@@ -763,8 +763,8 @@ async function main() {
   dataFiles();
   newReports();
   log(`soak ${TARGET} for ${HOURS} h, seed ${seed}, status ${STATUS}`);
-  // Asked often: many agents wait for the same lock.
-  while (lock.on && !(await lockTurn())) await sleep(5_000);
+  // Asked every second: many agents wait for the same lock and it goes to whoever asks first after a free.
+  while (lock.on && !(await lockTurn())) await sleep(1_000);
   await start();
   // The hours count from the app's start (not the wait for the lock).
   const end = Date.now() + HOURS * 3.6e6;

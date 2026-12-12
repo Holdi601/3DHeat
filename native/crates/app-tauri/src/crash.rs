@@ -362,14 +362,18 @@ pub fn crash_update(id: String, seen: Option<bool>, issue: Option<u64>, attempt:
 }
 
 /// The folder in the file explorer ("Open the folder" in the report window).
+/// Async: the folder made off the window's thread (a busy disk holds even that for seconds).
 #[tauri::command]
-pub fn crash_folder() {
-    let d = dir();
-    let _ = std::fs::create_dir_all(&d);
-    #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-    #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(&d).spawn();
+pub async fn crash_folder() {
+    let _ = tauri::async_runtime::spawn_blocking(|| {
+        let d = dir();
+        let _ = std::fs::create_dir_all(&d);
+        #[cfg(windows)]
+        let _ = std::process::Command::new("explorer").arg(&d).spawn();
+        #[cfg(target_os = "linux")]
+        let _ = std::process::Command::new("xdg-open").arg(&d).spawn();
+    })
+    .await;
 }
 
 // ------------------------------------------------------------------ panics
