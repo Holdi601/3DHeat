@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, fineHeld, FULL_FROM_PX, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
+import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, FINE_PX_MAX, FIGURE_VERTEX_BUDGET, fineHeld, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull, type Governed, HOLD, lodFromPx, MODEL_DETAILS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
@@ -252,5 +252,45 @@ describe('figure detail by size on screen', () => {
     const small = tinyBuild(f)!;
     expect(small.triangles).toBeLessThanOrEqual(TINY_TRIANGLES * 1.5);
     expect(small.min).toEqual(f.min);
+  });
+});
+
+// FB12-M1: the detailed builds came only right in front of the camera: any late frame raised their thresholds to 1,200 px.
+describe('the detail governors', () => {
+  const run = (frames: number, ms: number, drawn: number, from: Governed = { px: FULL_FROM_PX, forVertices: false }) => {
+    let g = from;
+    for (let i = 0; i < frames; i++) g = governFull(g, ms, drawn, 'auto');
+    return g;
+  };
+
+  it('keeps the full builds from 40 px while frames run late for something other than the figures', () => {
+    expect(run(600, 33, 2_000_000).px).toBe(FULL_FROM_PX);
+    let fine = FINE_FROM_PX;
+    for (let i = 0; i < 600; i++) fine = governFine(fine, 33, 2_000_000);
+    expect(fine).toBe(FINE_FROM_PX);
+  });
+
+  it('raises them for late frames only up to 160 px, for too many vertices further', () => {
+    const late = run(600, 33, FIGURE_VERTEX_BUDGET * 0.5);
+    expect(late.px).toBe(FULL_PX_MAX);
+    expect(late.forVertices).toBe(false);
+    const over = run(600, 16, FIGURE_VERTEX_BUDGET * 1.5);
+    expect(over.px).toBe(FINE_PX_MAX);
+    expect(over.forVertices).toBe(true);
+  });
+
+  it('comes back down once frames are on time or the figures light', () => {
+    const late = run(600, 33, FIGURE_VERTEX_BUDGET * 0.5);
+    expect(run(2000, 16, FIGURE_VERTEX_BUDGET * 0.5, late).px).toBe(FULL_FROM_PX);
+    // Still late, but the figures are now light (the camera moved away): coming down as well.
+    expect(run(2000, 33, 1_000_000, late).px).toBe(FULL_FROM_PX);
+    // Raised for the vertices: down only below 70 % of the budget.
+    const over = run(600, 16, FIGURE_VERTEX_BUDGET * 1.5);
+    expect(run(2000, 16, FIGURE_VERTEX_BUDGET * 0.8, over).px).toBe(FINE_PX_MAX * 1);
+    expect(run(3000, 16, FIGURE_VERTEX_BUDGET * 0.5, over).px).toBe(FULL_FROM_PX);
+  });
+
+  it('holds 40 px whatever the frames when the model detail is set by hand', () => {
+    expect(governFull({ px: 900, forVertices: true }, 50, FIGURE_VERTEX_BUDGET * 2, 'high')).toEqual({ px: FULL_FROM_PX, forVertices: false });
   });
 });

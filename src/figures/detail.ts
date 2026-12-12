@@ -144,3 +144,52 @@ export function buildAt(t: Template, level: DetailLevel, px = Infinity): Templat
   }
   return t.far?.() ?? t.coarse?.() ?? t;
 }
+
+/** The CPU placing's figures may come to this many vertices a frame before their full builds are drawn from further up. */
+export const FIGURE_VERTEX_BUDGET = 45_000_000;
+/**
+ * A late frame raises the builds' thresholds only while the figures come to at least this share of `FIGURE_VERTEX_BUDGET`:
+ * where they are a few million vertices, frames run late for something else (the level, the heat, the page), and the
+ * coarser builds would save nothing. Until 2026-12-12 any late frame raised them - up to 1,200 px, the detailed models
+ * then only right in front of the camera (FB12-M1), in the app always (its page has a late frame now and then).
+ */
+export const LATE_FIGURE_SHARE = 1 / 8;
+
+/** A threshold's state: its value, and whether its last raise came from the vertices (it then waits for 70 % to come down). */
+export interface Governed {
+  px: number;
+  forVertices: boolean;
+}
+
+/**
+ * The full builds' threshold of the CPU placing for the next frame (`render/engine.ts`), from the frame time `ms`
+ * (smoothed) and the vertices the figures came to last frame: raised at once while the figures are over the budget
+ * (up to `FINE_PX_MAX`) or frames run late while they are a real share of it (up to `FULL_PX_MAX`: the full builds
+ * still from 160 px), let down slowly while both have room. "Model detail" other than automatic: always `FULL_FROM_PX`.
+ */
+export function governFull(g: Governed, ms: number, drawn: number, detail: ModelDetail | string): Governed {
+  if (detail !== 'auto') return { px: FULL_FROM_PX, forVertices: false };
+  let { px, forVertices } = g;
+  const heavy = drawn > FIGURE_VERTEX_BUDGET * LATE_FIGURE_SHARE;
+  if (drawn > FIGURE_VERTEX_BUDGET) {
+    forVertices = true;
+    px = Math.min(FINE_PX_MAX, px * 1.12 + 1);
+  } else if (ms > 19 && heavy) {
+    if (px < FULL_PX_MAX) px = Math.min(FULL_PX_MAX, px * 1.12 + 1);
+  } else if ((ms < 17.6 || !heavy) && drawn < FIGURE_VERTEX_BUDGET * (forVertices ? 0.7 : 1)) px = Math.max(FULL_FROM_PX, px * 0.995);
+  if (px <= FULL_FROM_PX) forVertices = false;
+  return { px, forVertices };
+}
+
+/**
+ * The finest builds' threshold for the next frame: raised at once while frames run late with the figures a real share
+ * of the budget (a full-detail model is hundreds of thousands of triangles), let down slowly (about a tenth in two
+ * seconds) while frames keep the display's rate or the figures are light, so a view that only just affords them does
+ * not swing between both.
+ */
+export function governFine(px: number, ms: number, drawn: number): number {
+  const heavy = drawn > FIGURE_VERTEX_BUDGET * LATE_FIGURE_SHARE;
+  if (ms > 19 && heavy) return Math.min(FINE_PX_MAX, px * 1.08 + 1);
+  if (ms < 17.6 || !heavy) return Math.max(FINE_FROM_PX, px * 0.999);
+  return px;
+}
