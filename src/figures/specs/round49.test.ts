@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { figureFor } from '../match';
+import { CATALOG } from '../catalog';
+import { extent } from '../kit';
 import { FigureReplay } from '../replay';
 import type { Dataset } from '../../state/types';
 
@@ -57,5 +59,47 @@ describe('round 49: converter gaps', () => {
     const fr = new FigureReplay();
     expect(fr.kindOf(d, 0)).toBe('moba-creep-ranged');
     expect(fr.kindOf(d, 1)).toBe('moba-creep-melee');
+  });
+});
+
+describe('round 49: own figures', () => {
+  it.each([
+    ['Antonov An-2', 'Plane', 'an-2'],
+    ['Antonov An-2 (Unarmed)', 'Plane', 'an-2'],
+    // Tacview's landing places: before, every one an emplaced gun.
+    ['Invisible FARP', 'Ground+Static+Aerodrome', 'helipad'],
+    ['FARP', 'Ground+Static+Aerodrome', 'farp'],
+    ['FARP_SINGLE_01', 'Ground+Static+Aerodrome', 'farp-pad'],
+    ['SINGLE_HELIPAD', 'Ground+Static+Aerodrome', 'helipad'],
+    ['Oil rig', 'Ground+Static+Aerodrome', 'oil-platform'],
+    ['Gas platform', 'Ground+Static+Aerodrome', 'gas-platform'],
+    ['', 'Ground+Static+Aerodrome', 'helipad'],
+  ])('%s (%s) is drawn as %s', (name, type, figure) => {
+    expect(figureFor([name], [type, 'artillery'])).toBe(figure);
+  });
+
+  it('a static that is no landing place keeps the emplaced gun', () => {
+    expect(figureFor([''], ['Ground+Static'])).toBe('emplacement-gun');
+  });
+
+  it('builds them at their sizes', () => {
+    // The An-2 at its published span and about its length (the spinner ahead of the 12.4 m); a biplane, four blades.
+    const an2 = extent(CATALOG['an-2'].build());
+    expect(CATALOG['an-2'].domain).toBe('air');
+    expect(an2.width).toBeCloseTo(18.18, 1);
+    expect(an2.length).toBeGreaterThan(12.3);
+    expect(an2.length).toBeLessThan(13.0);
+    expect(an2.height).toBeGreaterThan(4.0);
+    expect(an2.height).toBeLessThan(4.6);
+    // Pads lie flat; the FARP spreads four of them; the platforms stand on the water, the oil one taller by its derrick.
+    const pad = extent(CATALOG.helipad.build());
+    expect(pad.length).toBeCloseTo(20, 0);
+    expect(pad.height).toBeLessThan(0.5);
+    expect(extent(CATALOG.farp.build()).length).toBeCloseTo(56, 0);
+    const oil = CATALOG['oil-platform'].build();
+    const gas = CATALOG['gas-platform'].build();
+    expect(extent(oil).width).toBeGreaterThan(40);
+    expect(extent(oil).height).toBeGreaterThan(extent(gas).height + 20);
+    for (const f of ['helipad', 'farp-pad', 'farp', 'oil-platform', 'gas-platform']) expect(CATALOG[f].domain).toBe('ground');
   });
 });

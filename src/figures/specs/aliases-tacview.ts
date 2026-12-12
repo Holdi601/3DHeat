@@ -36,6 +36,16 @@ const ALIASES: Record<string, string> = {
   'heli:puma': 'sa-330-puma',
   'heli:super puma': 'sa-330-puma',
   'heli:tiger': 'tiger-hap',
+  // DCS's landing-place statics (Tacview types them Ground+Static+Aerodrome): the FARPs, helipads and offshore rigs.
+  'farp': 'farp',
+  'farp_single_01': 'farp-pad',
+  'single_helipad': 'helipad',
+  // Where a FARP is that the game draws nothing for: its pad's place, marked.
+  'invisible farp': 'helipad',
+  'oil rig': 'oil-platform',
+  'gas platform': 'gas-platform',
+  // The Antonov An-2 (Arma 3's "Antonov An-2", with "(Unarmed)" and other bracketed variants).
+  'antonov an-2': 'an-2',
 };
 
 export const TACVIEW_ALIASES: SpecSet = { aliases: ALIASES };

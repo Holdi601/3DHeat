@@ -40,6 +40,17 @@ F['bunker'] = emplacement('building', 'bunker', { length: 4, width: 4, height: 2
 F['sandbag-ring'] = emplacement('building', 'sandbags', { length: 3, height: 1.0 });
 F['watch-tower'] = emplacement('building', 'tower', { length: 3, width: 3, height: 8 });
 F['tent'] = emplacement('building', 'tent', { length: 5, width: 4, height: 2.6 });
+// Landing places (Tacview's "Aerodrome" statics): a concrete helipad, one pad of a forward arming and refuelling point
+// (metal matting, a fuel bladder, a windsock) and a FARP of four such pads with its bladders and tent. No published
+// size fits them all: pads of 20-22 m, sized for a medium helicopter, and a 56 m FARP are estimates.
+F['helipad'] = emplacement('helipad', 'helipad', { length: 20, height: 0.3 });
+F['farp-pad'] = emplacement('helipad', 'farp-pad', { length: 22, height: 6 });
+F['farp'] = emplacement('helipad', 'farp', { length: 56, height: 6 });
+// A fixed offshore oil or gas production platform on a four-legged jacket: the main deck 60 x 40 m, 25 m over the
+// water (estimates within the range of real North Sea and Gulf platforms, none of them one in particular); the oil
+// platform with its drilling derrick.
+F['oil-platform'] = emplacement('platform', 'oil-platform', { length: 60, width: 40, height: 25 });
+F['gas-platform'] = emplacement('platform', 'gas-platform', { length: 60, width: 40, height: 25 });
 // Motorcycle (2.2 x 0.8 m), with sidecar (2.4 x 1.73 m), quad (2.1 x 1.2 m), snowmobile (3.2 x 1.2 m), jet ski (3.3 x 1.2 m), Kettenkrad (3.0 x 1.0 m), a horse and rider (2.4 m).
 F['motorcycle'] = ride('motorcycle', 'motorcycle', 2.2, 0.8);
 F['motorcycle-sidecar'] = ride('motorcycle', 'sidecar', 2.4, 1.73);

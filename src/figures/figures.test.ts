@@ -11,8 +11,8 @@ import { buildGround } from './ground';
  * launcher's raised missile about 8 m; a 76N6 Clam Shell sits on its 40V6
  * tower about 25 m up, a Patriot mast group's masts reach about 20 m.
  */
-const LONGEST: Record<string, number> = { rail: 35, ramp: 50, radar: 35, building: 60 };
-const TALLEST: Record<string, number> = { sam: 11, radar: 30, building: 15 };
+const LONGEST: Record<string, number> = { rail: 35, ramp: 50, radar: 35, building: 60, helipad: 60, platform: 110 };
+const TALLEST: Record<string, number> = { sam: 11, radar: 30, building: 15, helipad: 8, platform: 85 };
 
 describe('figure catalogue', () => {
   const built = Object.entries(CATALOG).map(([name, e]) => ({ name, e, t: e.build() }));

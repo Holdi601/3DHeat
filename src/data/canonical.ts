@@ -151,6 +151,8 @@ const BY_SYMBOL: Partial<Record<SymbolClass, VehicleClass>> = {
 /** Figures whose symbol class says less than their own: a rider is no armoured car, a jet ski no tank, a quad bike no scout car. */
 const BY_FIGURE_CLASS: Record<string, VehicleClass> = {
   cavalry: 'infantry', jetski: 'ship', quad: 'truck', motorcycle: 'truck', snowmobile: 'truck',
+  // Landing places and offshore rigs are structures, not the emplaced gun they were drawn as before.
+  helipad: 'structure', platform: 'structure',
 };
 
 /** A vehicle's class by its names (most telling first) and type texts, as the figures match it. */
@@ -160,7 +162,7 @@ export function vehicleClassOf(names: string[], types: string[]): VehicleClass {
   return own ?? BY_SYMBOL[classify(kind, types.filter(Boolean).join('+')).cls] ?? 'other';
 }
 
-const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
+const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
 const TYPE_COLUMN = /^(type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i;
 const EVENT_COLUMN = /^(events?|event.?type|event.?name)$/i;
 

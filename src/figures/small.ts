@@ -166,7 +166,7 @@ function buildRideAt(spec: RideSpec): Template {
   return finish(k, 'ground');
 }
 
-export type EmplacementKind = 'mg' | 'atgm' | 'mortar' | 'searchlight' | 'bunker' | 'sandbags' | 'manpad' | 'tower' | 'tent';
+export type EmplacementKind = 'mg' | 'atgm' | 'mortar' | 'searchlight' | 'bunker' | 'sandbags' | 'manpad' | 'tower' | 'tent' | 'helipad' | 'farp-pad' | 'farp' | 'oil-platform' | 'gas-platform';
 
 export interface EmplacementSpec {
   kind: EmplacementKind;
@@ -243,8 +243,95 @@ function buildEmplacementAt(spec: EmplacementSpec): Template {
     case 'tent':
       fin(k.team, k.fr, [[-L / 2, 0], [L / 2, 0], [L / 2, H * 0.7], [0, H], [-L / 2, H * 0.7]], 0, W, grey(0.75));
       break;
+    case 'helipad':
+      // A concrete pad, its touchdown circle and the H.
+      landingPad(k, 0, 0, L, grey(0.72));
+      break;
+    case 'farp-pad':
+      // One pad of metal matting, a fuel bladder beside it and the windsock.
+      landingPad(k, 0, 0, L, grey(0.5));
+      fuelBladder(k, 0, L / 2 + 4, 0);
+      windsock(k, -L / 2 - 2, -L / 2 - 2);
+      break;
+    case 'farp': {
+      // Four matting pads on a square, the fuel bladders, a tent and the windsock between them.
+      const pad = L * 0.4;
+      const c = L / 2 - pad / 2;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) landingPad(k, a * c, b * c, pad, grey(0.5));
+      for (const s of [-3, 3]) fuelBladder(k, 0, s, Math.PI / 2);
+      fin(k.team, k.fr, [[-c - 2.5, 0], [-c + 2.5, 0], [-c + 2.5, 1.8], [-c, 2.6], [-c - 2.5, 1.8]], 0, 4, grey(0.75));
+      windsock(k, c - pad / 2 - 3, 0);
+      break;
+    }
+    case 'oil-platform':
+    case 'gas-platform':
+      offshorePlatform(k, L, W, H, spec.kind === 'oil-platform');
+      break;
   }
   return finish(k, 'ground');
+}
+
+/** A square landing pad `size` across at (f, s): its slab, the touchdown circle and the H. */
+function landingPad(k: Kit, f: number, s: number, size: number, col: Rgb): void {
+  const t = 0.25;
+  block(k.team, k.fr, [f, s, t / 2], size, size, t, col);
+  const r = size * 0.4;
+  ring(k.fixed, k.fr, f, s, t + 0.02, r, PAINT.light, 1, 32, r - size * 0.03);
+  const h = size * 0.3;
+  for (const d of [-h / 3, h / 3]) block(k.fixed, k.fr, [f, s + d, t + 0.02], h, size * 0.04, 0.04, PAINT.light);
+  block(k.fixed, k.fr, [f, s, t + 0.02], size * 0.04, (h * 2) / 3, 0.04, PAINT.light);
+}
+
+/** A fabric fuel bladder (est 7 x 4 m, 1 m high) at (f, s), turned `yaw` from the pad's axis. */
+function fuelBladder(k: Kit, f: number, s: number, yaw: number): void {
+  const [l, w] = yaw ? [4, 7] : [7, 4];
+  blob(k.fixed, k.fr, [f, s, 0.5], [l / 2, w / 2, 0.5], PAINT.dark, 1, 4, 12);
+}
+
+/** A windsock on its 6 m pole (est) at (f, s). */
+function windsock(k: Kit, f: number, s: number): void {
+  tube(k.fixed, k.fr, [f, s, 0], [f, s, 6], 0.06, 0.05, PAINT.metal, 6);
+  tube(k.fixed, k.fr, [f, s, 5.8], [f - 2.4, s, 5.6], 0.35, 0.18, [0.9, 0.45, 0.1], 8);
+}
+
+/**
+ * A fixed offshore platform on its jacket: four legs from the water up to the decks, the decks `length` x `width`
+ * with the process modules and the living quarters on them, a helideck over the quarters, the flare boom out over
+ * the sea and a crane; an oil platform's drilling derrick (`derrick`). `height`: the main deck over the water.
+ */
+function offshorePlatform(k: Kit, length: number, width: number, height: number, derrick: boolean): void {
+  const L = length;
+  const W = width;
+  const H = height;
+  const lx = L * 0.36;
+  const ly = W * 0.36;
+  // The jacket: battered legs and their X braces.
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tube(k.fixed, k.fr, [a * (lx + 3), b * (ly + 2), 0.3], [a * lx, b * ly, H - 3], 1.3, 1.1, PAINT.metal, 8);
+  for (const z of [H * 0.15, H * 0.55]) {
+    const z1 = z + H * 0.35;
+    for (const b of [-1, 1]) {
+      tube(k.fixed, k.fr, [-lx - 2, b * (ly + 1.5), z], [lx + 1, b * (ly + 1), z1], 0.45, 0.45, PAINT.metal, 6);
+      tube(k.fixed, k.fr, [lx + 2, b * (ly + 1.5), z], [-lx - 1, b * (ly + 1), z1], 0.45, 0.45, PAINT.metal, 6);
+    }
+  }
+  // The cellar deck and the main deck over it.
+  block(k.fixed, k.fr, [0, 0, H - 2], L * 0.92, W * 0.92, 2, PAINT.metal);
+  block(k.team, k.fr, [0, 0, H + 1], L, W, 2, grey(0.78));
+  // Process modules, the living quarters at one end, the helideck over them.
+  block(k.team, k.fr, [L * 0.05, -W * 0.18, H + 6], L * 0.45, W * 0.5, 8, grey(0.7));
+  block(k.team, k.fr, [-L * 0.36, 0, H + 7], L * 0.24, W * 0.8, 10, grey(0.86));
+  block(k.fixed, k.fr, [-L * 0.42, 0, H + 13], 22, 22, 0.6, PAINT.deck);
+  ring(k.fixed, k.fr, -L * 0.42, 0, H + 13.32, 8, PAINT.light, 1, 24, 7.4);
+  // The flare boom out over the sea, its tip; the crane on its pedestal.
+  tube(k.fixed, k.fr, [L * 0.5, W * 0.3, H + 2], [L * 0.5 + 30, W * 0.3, H + 22], 0.7, 0.5, PAINT.metal, 6);
+  blob(k.fixed, k.fr, [L * 0.5 + 30.5, W * 0.3, H + 22.5], [1.2, 1.2, 1.5], [0.95, 0.55, 0.15], 1, 4, 8);
+  tube(k.fixed, k.fr, [L * 0.2, W * 0.42, H + 2], [L * 0.2, W * 0.42, H + 12], 1.2, 1.0, grey(0.6), 8);
+  tube(k.fixed, k.fr, [L * 0.2, W * 0.42, H + 12], [L * 0.2 + 24, W * 0.42 + 6, H + 22], 0.5, 0.3, [0.9, 0.75, 0.15], 6);
+  if (derrick) {
+    // The drilling derrick on its substructure, a tapering tower (its lattice left out).
+    block(k.fixed, k.fr, [L * 0.25, -W * 0.1, H + 5], 12, 12, 8, grey(0.55));
+    tube(k.fixed, k.fr, [L * 0.25, -W * 0.1, H + 9], [L * 0.25, -W * 0.1, H + 9 + 45], 5, 1.2, grey(0.6), 4);
+  }
 }
 
 /** A ring of sandbags round the middle, `radius` out and `h` high. */

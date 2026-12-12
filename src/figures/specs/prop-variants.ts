@@ -1311,6 +1311,14 @@ interface WW1 {
   cylinders?: number;
   /** An enclosed, framed sliding hood over the cockpit (Gladiator, F3F) instead of the open cockpit's windscreen. */
   hood?: boolean;
+  /** The cockpit's place forward of the middle (default from the length and crew), and where the full-depth body ends (a cabin). */
+  cockpit?: number;
+  cabinEnd?: number;
+  /** The fin's height over the tailplane (default from the height, at most a First World War fighter's 1.35 m). */
+  finHeight?: number;
+  /** Main wheels' radius and their distance from the centre line (default 0.32-0.38 m and 0.8 m). */
+  wheel?: number;
+  track?: number;
 }
 
 /** A WWI tractor biplane, triplane, parasol or monoplane from its outlines. */
@@ -1320,7 +1328,7 @@ function ww1(o: WW1): Spec {
   const d = o.depth ?? 0.95;
   const wd = o.half ?? 0.4;
   const t = -h;
-  const c = h - L * (o.crew && o.crew > 1 ? 0.33 : 0.4);
+  const c = o.cockpit ?? h - L * (o.crew && o.crew > 1 ? 0.33 : 0.4);
   const R = o.cowl;
   const nose: Row[] =
     R ? [[h - cowlLip(R), R * 0.98, -R * 0.98, R * 0.98], [h - 0.55, R * 0.95, -R * 0.95, R * 0.95], [h - 1.15, d / 2, -d / 2, wd]]
@@ -1329,7 +1337,7 @@ function ww1(o: WW1): Spec {
     : [[h, 0.4, -0.4, 0.34], [h - 0.1, 0.44, -0.44, 0.36], [h - 0.9, d / 2, -d / 2, wd]];
   const hump: Row[] = o.hump ? [[c + 1.1, d / 2 + 0.1, -d / 2, wd], [c + 0.45, d / 2 + 0.16, -d / 2, wd]] : [];
   const deepB = o.deep ? 0.35 : 0;
-  const body: Row[] = [...nose, ...hump, [c + 0.3, d / 2 + deepB, -d / 2 - deepB, wd], [c - (o.crew && o.crew > 1 ? 1.4 : 0.5), d / 2 + deepB * 0.8, -d / 2 - deepB * 0.8, wd * 0.95], [t + 1.6, d * 0.3, -d * 0.2, wd * 0.42], [t + 0.35, d * 0.16, -0.02, 0.06]];
+  const body: Row[] = [...nose, ...hump, [c + 0.3, d / 2 + deepB, -d / 2 - deepB, wd], [o.cabinEnd ?? c - (o.crew && o.crew > 1 ? 1.4 : 0.5), d / 2 + deepB * 0.8, -d / 2 - deepB * 0.8, wd * 0.95], [t + 1.6, d * 0.3, -d * 0.2, wd * 0.42], [t + 0.35, d * 0.16, -0.02, 0.06]];
   const lc = o.lowerChord ?? o.chord;
   const lx = o.wingX ?? h - L * 0.27;
   const ux = lx + (o.stagger ?? 0.3);
@@ -1361,14 +1369,15 @@ function ww1(o: WW1): Spec {
   // Fixed wheels on V legs, and the axle.
   const wx = lx + 0.25;
   const ground = -d / 2 - Math.max(0.85, o.height * 0.32);
-  const wr = o.crew && o.crew > 1 ? 0.38 : 0.32;
-  if (!o.retract) extra.push(...wheel(wx, 0.8, -d / 2, ground, wr, o.spats), { top: [[wx + 0.05, ground + wr + 0.03], [wx - 0.05, ground + wr + 0.03]], bottom: [[wx + 0.05, ground + wr - 0.03], [wx - 0.05, ground + wr - 0.03]], plan: [[wx + 0.05, 0.85], [wx - 0.05, 0.85]], round: 2, stations: 2 });
+  const wr = o.wheel ?? (o.crew && o.crew > 1 ? 0.38 : 0.32);
+  const tr = o.track ?? 0.8;
+  if (!o.retract) extra.push(...wheel(wx, tr, -d / 2, ground, wr, o.spats), { top: [[wx + 0.05, ground + wr + 0.03], [wx - 0.05, ground + wr + 0.03]], bottom: [[wx + 0.05, ground + wr - 0.03], [wx - 0.05, ground + wr - 0.03]], plan: [[wx + 0.05, tr + 0.05], [wx - 0.05, tr + 0.05]], round: 2, stations: 2 });
   // With no lower wing for the legs to meet (a monoplane's wing high on the body), a cross tube under the body carries
   // them.
   if (!o.retract && layout === 'mono') extra.push({ top: [[wx + 0.05, -d / 2 + 0.03], [wx - 0.05, -d / 2 + 0.03]], bottom: [[wx + 0.05, -d / 2 - 0.03], [wx - 0.05, -d / 2 - 0.03]], plan: [[wx + 0.05, 0.85], [wx - 0.05, 0.85]], round: 2, stations: 2 });
   // The tail: fin and rudder by kind, the tailplane on the top longeron.
   const z0 = d * 0.16;
-  const fh = Math.min(1.35, o.height * 0.36);
+  const fh = o.finHeight ?? Math.min(1.35, o.height * 0.36);
   const fin: P2[] =
     o.rudder === 'comma' ? [[t + 0.45, z0 - 0.35], [t, z0 - 0.15], [t, z0 + fh * 0.55], [t + 0.15, z0 + fh * 0.92], [t + 0.45, z0 + fh], [t + 0.7, z0 + fh * 0.85], [t + 0.55, z0 + 0.15]]
     : o.rudder === 'tri' ? [[t + 1.2, z0], [t, z0 - 0.2], [t - 0.05, z0 + fh * 0.75], [t + 0.2, z0 + fh], [t + 0.55, z0 + fh * 0.95]]
@@ -1459,6 +1468,12 @@ A['i-15bis'] = ww1({ cls: 'ww2-fighter', length: 6.27, span: 10.2, height: 2.99,
 A['ki-10'] = ww1({ cls: 'ww2-fighter', length: 7.55, span: 10.02, height: 3.0, lower: 8.6, chord: 1.6, gap: 1.45, stagger: 0.4, engine: 'inline', rudder: 'round', half: 0.45, depth: 1.05, prop: 2.9 });
 A['bf2c'] = ww1({ cls: 'ww2-fighter', length: 6.88, span: 9.6, height: 3.02, lower: 7.9, chord: 1.5, gap: 1.45, stagger: 0.4, engine: 'rotary', rudder: 'round', retract: true, half: 0.5, depth: 1.1, prop: 2.8, cowl: 0.72, hood: true });
 A['u-2-po-2'] = ww1({ cls: 'trainer', length: 8.17, span: 11.4, height: 3.1, lower: 10.6, chord: 1.65, gap: 1.7, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, depth: 1.0, prop: 2.4 });
+// Antonov An-2: published length 12.4 m, upper span 18.18 m, lower 14.24 m, height 4.1 m (tail down), wing area
+// 71.5 m2; the ASh-62IR radial (1.375 m across) turning a four-bladed AV-2 propeller of 3.6 m. The chords (2.45 m
+// upper, 2.0 m lower: together the published area), the gap, the stagger, the fuselage's 1.9 m depth and 1.6 m width
+// (its cabin), the fin and the 3.4 m wheel track are estimates from the real aircraft's general shape; the figure flies level, its fin
+// over the published height by what the tail sits low on the ground.
+A['an-2'] = ww1({ cls: 'transport', length: 12.4, span: 18.18, height: 4.1, lower: 14.24, chord: 2.45, lowerChord: 2.0, gap: 2.35, stagger: 0.45, engine: 'rotary', rudder: 'round', bays: 1, depth: 1.9, half: 0.8, cockpit: 3.3, cabinEnd: -2.2, finHeight: 1.9, wheel: 0.4, track: 1.7, prop: 3.6, blades: 4, cowl: 0.72, cylinders: 9, hood: true, dihedral: 2.5 });
 A['christen-eagle'] = ww1({ cls: 'trainer', length: 5.64, span: 6.07, height: 1.98, chord: 1.15, gap: 1.15, stagger: 0.35, engine: 'rotary', rudder: 'round', depth: 0.9, prop: 1.9 });
 A['gladiator'] = ww1({ length: 8.36, span: 9.83, height: 3.53, chord: 1.55, gap: 1.6, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 3.2, blades: 3, cowl: 0.69, hood: true });
 // CR.42: the wings' places (the upper leading edge 1.6 m behind the spinner), the gap and the stagger measured on M. L.

@@ -197,6 +197,8 @@ export const MORE_AIR_CUES: Record<string, CueEntry> = {
   'wing-loong': air('wing-loong', [{ cue: 'pusher propeller at the tail', check: (s) => s.engines?.kind === 'pusher' }, vTail, { cue: 'long thin glider wing', check: (s) => s.span > s.length * 1.5 }]),
   'c-130j-30': air('c-130j-30', [{ cue: 'four turboprops', check: (s) => props(s) === 4 }, { cue: 'six-bladed scimitar propellers', check: blades(6) }, highWing, { cue: 'stretched body', check: (s) => s.length > 33 }]),
   'c-17a': air('c-17a', [underPods(2, 'four engines in pods under the wings'), highWing, anhedral, { cue: 'T-tail, the tailplane on top of the fin', check: (s) => (s.tail.planeUp ?? 0) >= 5 }]),
+  // The An-2: the big single-engined biplane, the radial turning a four-bladed propeller.
+  'an-2': air('an-2', [biplane, bays(1), radial, { cue: 'four-bladed propeller', check: blades(4) }, { cue: 'wider than any other single-engined biplane (18 m)', check: (s) => s.span > 17 }]),
   'an-26': air('an-26', [twinProps, highWing, anhedral, { cue: 'four-bladed propellers', check: blades(4) }]),
   'an-30': air('an-30', [twinProps, highWing, anhedral, { cue: 'four-bladed propellers', check: blades(4) }]),
   'e-3a': air('e-3a', [{ cue: 'rotodome on struts over the body', check: (s) => !!s.rotodome }, underPods(2, 'four engines in pods under the wings'), lowWing, swept(30)]),
