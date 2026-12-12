@@ -1972,6 +1972,14 @@ const W: Record<string, ShipO> = {
     blocks: [[4, -4, 4.8, 2.0, 1]],
     masts: [[0, 7]],
   },
+  // An inshore fishing boat (a small trawler): the high bow, the open working deck forward, the wheelhouse aft of the
+  // middle, a foremast with its derrick and a short gantry mast at the stern. 15 x 5 m is an estimate inside FAO's
+  // 12-17.9 m length class for decked fishing vessels; deck and wheelhouse heights are estimates too.
+  'fishing-boat': {
+    cls: 'trawler', L: 15, B: 5, fb: 1.5, sheer: 1.0, transom: 0.8,
+    blocks: [[-1.6, -4.8, 4.0, 1.5, 0.3]],
+    masts: [[3, 6], [-6.4, 3.5]],
+  },
   // A sampan: the upswept bow and stern, the arched mat roof amidships (8 x 1.8 m).
   'sampan': {
     cls: 'sampan', L: 8, B: 1.8, fb: 0.5, hullRound: 4,

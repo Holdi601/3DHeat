@@ -244,6 +244,72 @@ const ALIASES: Record<string, string> = {
   'gmc truck': 'gmc-cckw',
   // The MIM-145 Defender's AN/MPQ-105 (a game radar): nearest the towed AN/MPQ-64 Sentinel.
   'an/mpq-105 radar': 'nasams-mpq-64-sentinel',
+  // 'Aegis Radar' (a mod's static radar; no published shape): an Aegis radar is a fixed phased array, nearest the
+  // Patriot's AN/MPQ-53 with its array face.
+  'aegis radar': 'patriot-mpq-53',
+  // Inshore fishing boats (the smuggler's too) as the small trawler, not the armed patrol boat.
+  'fishing vessel': 'fishing-boat',
+  'fishing boat (smuggler)': 'fishing-boat',
+  // Iron Front's Citroen C4 (typed Truck): the 1928 car, closed and open.
+  '[civ] citroen c4 - ifl / close': 'citroen-c4-1928',
+  '[civ] citroen c4 - ifl / open': 'citroen-c4-1928-open',
+  'citroen c4 - ifl / close': 'citroen-c4-1928',
+  'citroen c4 - ifl / open': 'citroen-c4-1928-open',
+  // The AL-6 Pelican utility drone: a hexacopter. The Wildcat HMA2 is the AW159.
+  'al-6 pelican': 'hexacopter',
+  'wildcat hma2': 'aw159-wildcat',
+  // Iron Front's Kubelwagens ("Hood" alone would be HMS Hood, "Medical" the medic) and motorcycles: the BMW R71 as the
+  // sidecar combination the Wehrmacht mostly ran it as, the Jawa 353 solo (nearest figures).
+  '[ger] kubelwagen  - grey hood': 'kubelwagen',
+  '[ger] kubelwagen - grey hood': 'kubelwagen',
+  '[ger] medical kubelwagen - beige hood': 'kubelwagen',
+  '[ger] radio kubelwagen  - grey hood': 'kubelwagen',
+  'r71 dark': 'motorcycle-sidecar',
+  'r71 camo': 'motorcycle-sidecar',
+  'jawa 353': 'motorcycle',
+  'sedan': 'car-sedan',
+  'suv 4x4 armoured': 'car-sedan',
+  // Trucks by their nearest figures: the ZiL-157 as the later ZiL-131 (both Soviet 6x6), the M54 5-ton as its
+  // successor the M939, the M185 shop van on the M35 chassis; Arma's Typhoon (KamAZ-63968 Typhoon-K) as the Ural
+  // Typhoon-U of the same family.
+  'z-157 transport covered': 'zil-131-covered',
+  'z-157 (ammo truck)': 'zil-131-covered',
+  'зил-157 "onboard"': 'zil-131-covered',
+  'm54 ammo truck': 'm939',
+  'm54 transport (covered)': 'm939',
+  'm185 repair truck': 'm35a2',
+  'kamaz transport': 'kamaz-43101',
+  'rebel kamaz (covered)': 'kamaz-43101',
+  'kamaz-63968': 'ural-typhoon-u',
+  'typhoon fuel': 'ural-typhoon-u',
+  'typhoon repair': 'ural-typhoon-u',
+  'typhoon ammo': 'ural-typhoon-u',
+  'typhoon medical': 'ural-typhoon-u',
+  'typhoon transport': 'ural-typhoon-u',
+  'typhoon device': 'ural-typhoon-u',
+  // HMMWVs: unarmed, with a gun ring (M2, Mk19), the TOW carrier.
+  'm1025a2': 'm1025-humvee',
+  'm1025a2 (m2)': 'm1043-hmmwv-mg',
+  'm1025a2 (m2/snorkel)': 'm1043-hmmwv-mg',
+  'm1043a2 (mk19/snorkel)': 'm1043-hmmwv-mg',
+  'm1167 m220a2 tow 2': 'm1045-hmmwv-tow',
+  'zsu-23-4v': 'zsu-23-4-shilka',
+  'pbr mkii': 'pbr',
+  'f-4c phantom ii': 'f-4b',
+  'ил-76тд': 'il-76md',
+  // The LCU-1600 utility landing craft as the nearest built one, the LCT.
+  'lcu-1600': 'lct',
+  // Static weapons on tripods: machine guns and grenade machine guns as the MG emplacement, TOW and Kornet as the ATGM
+  // one; the S-750 Rhea (a game SAM launcher of the S-300's kind) as the S-300's launcher.
+  'm2 hmg .50': 'emplacement-mg',
+  'mk30 hmg .50': 'emplacement-mg',
+  'mk32 gmg 25 mm': 'emplacement-mg',
+  'l111a1': 'emplacement-mg',
+  'l134a1': 'emplacement-mg',
+  'l7a2 gpmg': 'emplacement-mg',
+  'm41a4 tow': 'emplacement-atgm',
+  "9k133-1 'kornet-m'": 'emplacement-atgm',
+  's-750 rhea': '5p85s-s-300-tel',
   '2b14': 'mortar',
   'm119a3': 'l118-light-gun',
   '2a18m': 'towed-gun',
@@ -251,6 +317,7 @@ const ALIASES: Record<string, string> = {
   // Arma 3 (mod) vehicles the recordings drew as the plain truck.
   'atmp': 'supacat-atmp',
   'husky passenger': 'husky-tsv',
+  'husky logistics': 'husky-tsv',
   'husky support': 'husky-tsv',
   'husky tsv': 'husky-tsv',
   'pinzgauer 716': 'pinzgauer-716',

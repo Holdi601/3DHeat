@@ -34,7 +34,11 @@ export type MobaKind =
   | 'ancient'
   | 'ward'
   | 'courier'
-  | 'vault';
+  | 'vault'
+  | 'effigy'
+  | 'shop'
+  | 'hall-of-fame'
+  | 'poogie';
 
 const grey = (k: number): Rgb => [k, k, k];
 const STONE: Rgb = [0.55, 0.56, 0.6];
@@ -47,6 +51,10 @@ const GLOW: Rgb = [0.55, 0.9, 1.0];
 const EYE: Rgb = [1.0, 0.85, 0.2];
 const METAL: Rgb = [0.42, 0.44, 0.47];
 const DARK: Rgb = [0.16, 0.16, 0.18];
+const MARBLE: Rgb = [0.8, 0.78, 0.72];
+const GOLD: Rgb = [0.85, 0.66, 0.2];
+const CLOTH: Rgb = [0.75, 0.7, 0.55];
+const PINK: Rgb = [0.93, 0.66, 0.62];
 
 /** The people: a hero figure's person in plain kit. */
 const PEOPLE: Partial<Record<MobaKind, HeroLook>> = {
@@ -162,6 +170,55 @@ export function buildMoba(kind: MobaKind): Template {
       block(F, fr, [0.72, 0, 1.4], 0.06, 0.8, 0.5, EYE);
       tube(F, fr, [0, 0.72, 1.4], [0.3, 0.95, 2.0], 0.05, 0.05, METAL, 5);
       blob(F, fr, [0.3, 0.95, 2.05], [0.1, 0.1, 0.1], DARK);
+      break;
+    }
+    case 'effigy': {
+      // A hero's statue on a stepped stone plinth (Dota's effigy buildings: the filler buildings of each base, a player's
+      // effigy standing on them): a standing figure, one arm raised with a blade. Estimate: about 5 m to the blade's tip.
+      block(F, fr, [0, 0, 0.3], 3.2, 3.2, 0.6, DSTONE);
+      block(T, fr, [0, 0, 0.9], 2.6, 2.6, 0.6, STONE);
+      for (const s of [-1, 1]) tube(F, fr, [0, s * 0.22, 1.2], [0, s * 0.18, 2.5], 0.17, 0.15, MARBLE, 8);
+      blob(F, fr, [0, 0, 3.0], [0.3, 0.45, 0.6], MARBLE);
+      blob(F, fr, [0, 0, 3.85], [0.22, 0.22, 0.26], MARBLE);
+      // The arms from the shoulders: one down at the side, one raised with the blade.
+      for (const sd of [-1, 1]) blob(F, fr, [0, sd * 0.32, 3.35], [0.15, 0.15, 0.15], MARBLE);
+      tube(F, fr, [0, -0.36, 3.35], [0.06, -0.5, 2.55], 0.11, 0.09, MARBLE, 6);
+      tube(F, fr, [0, 0.36, 3.35], [0.15, 0.62, 4.15], 0.11, 0.09, MARBLE, 6);
+      tube(F, fr, [0.15, 0.63, 4.05], [0.3, 0.8, 5.2], 0.06, 0.03, MARBLE, 6);
+      break;
+    }
+    case 'shop': {
+      // A shopkeeper's market stall: the counter in front, crates behind it, four posts and a cloth awning over all.
+      // Estimate: 3.2 x 3.0 m, 2.6 m high.
+      block(F, fr, [0.9, 0, 0.5], 0.7, 2.6, 1.0, WOOD);
+      for (const s of [-0.7, 0, 0.7]) blob(F, fr, [0.9, s, 1.15], [0.15, 0.15, 0.15], [0.6, 0.3, 0.2]);
+      for (const s of [-0.7, 0.7]) block(F, fr, [-0.8, s, 0.35], 0.7, 0.7, 0.7, DHIDE);
+      for (const f of [-1.4, 1.4]) for (const s of [-1.35, 1.35]) tube(F, fr, [f, s, 0], [f, s, 2.5], 0.06, 0.06, WOOD, 6);
+      block(T, fr, [0, 0, 2.55], 3.2, 3.0, 0.1, CLOTH);
+      break;
+    }
+    case 'hall-of-fame': {
+      // A monument to past champions: a round stepped plinth, a square column and a great round trophy shield on top,
+      // its face to the front. Estimate: about 4.5 m high.
+      tube(F, fr, [0, 0, 0], [0, 0, 0.6], 1.7, 1.6, DSTONE, 16);
+      block(T, fr, [0, 0, 1.8], 1.0, 1.0, 2.4, STONE);
+      tube(F, fr, [-0.08, 0, 3.75], [0.08, 0, 3.75], 0.75, 0.75, GOLD, 20);
+      blob(F, fr, [0.1, 0, 3.75], [0.05, 0.3, 0.3], GLOW);
+      break;
+    }
+    case 'poogie': {
+      // A small pet pig in a little vest that waits at its owner's base: the round body on four short legs, the head
+      // forward with its snout and ears, a curl of tail. Estimate: 0.7 m long, 0.6 m to the ears.
+      blob(F, fr, [0, 0, 0.33], [0.3, 0.2, 0.18], PINK);
+      blob(T, fr, [-0.02, 0, 0.36], [0.16, 0.21, 0.17], CLOTH);
+      for (const f of [-0.17, 0.17]) for (const s of [-1, 1]) tube(F, fr, [f, s * 0.11, 0.22], [f, s * 0.11, 0], 0.045, 0.04, PINK, 6);
+      blob(F, fr, [0.32, 0, 0.42], [0.13, 0.13, 0.12], PINK);
+      tube(F, fr, [0.42, 0, 0.4], [0.48, 0, 0.39], 0.06, 0.06, [0.85, 0.5, 0.5], 8);
+      for (const s of [-1, 1]) {
+        block(F, fr, [0.3, s * 0.09, 0.56], 0.04, 0.08, 0.08, PINK);
+        blob(F, fr, [0.42, s * 0.05, 0.47], [0.015, 0.015, 0.015], DARK);
+      }
+      tube(F, fr, [-0.29, 0, 0.38], [-0.36, 0, 0.45], 0.02, 0.012, PINK, 4);
       break;
     }
     default:

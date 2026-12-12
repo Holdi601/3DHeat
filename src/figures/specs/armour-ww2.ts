@@ -2334,6 +2334,11 @@ G['kubelwagen'] = car('jeep', 3.74, 1.6, 0.36, [0.6, -0.62], [[-1.87, 0.75], [-1
 G['schwimmwagen'] = car('jeep', 3.83, 1.48, 0.34, [0.58, -0.58], [[-1.915, 0.9], [-1.0, 1.0], [0.4, 1.0], [1.915, 0.7]], [[-1.915, 0.6], [-1.4, 0.4], [1.4, 0.4], [1.915, 0.6]], [[-1.915, 0.4], [-1.2, 0.74], [1.2, 0.74], [1.915, 0.25]], 3, [screen(0.4, 0.68, 0.95, 1.55)]);
 // Horch 901: a big open car, the long bonnet, the high body with its spare wheels on the sides (4.44 x 1.68 m, 1.9 m).
 G['horch-901'] = car('jeep', 4.44, 1.68, 0.42, [0.62, -0.6], [[-2.22, 1.2], [0.2, 1.2], [0.35, 1.3], [2.22, 1.05]], [[-2.22, 0.65], [2.22, 0.65]], [[-2.22, 0.8], [0.3, 0.84], [0.5, 0.55], [2.22, 0.5]], 12, [screen(0.3, 0.8, 1.2, 1.9)]);
+// Citroen C4 (1928-32): a small upright car, the long bonnet, the tall square cabin and a short tail; the closed saloon
+// and the open tourer, its body to the waist, two seat backs and the windscreen up (published 4.18 x 1.58 m, 1.74 m; the axles' places
+// and the tourer's 1.6 m over the screen are estimates).
+G['citroen-c4-1928'] = car('civilian-car', 4.18, 1.58, 0.36, [0.6, -0.62], [[-2.09, 0.95], [-1.95, 1.05], [-1.6, 1.12], [-1.45, 1.74], [0.45, 1.74], [0.55, 1.15], [2.09, 1.0]], [[-2.09, 0.48], [2.09, 0.48]], [[-2.09, 0.72], [0.55, 0.79], [0.75, 0.45], [2.09, 0.4]], 6);
+G['citroen-c4-1928-open'] = car('civilian-car', 4.18, 1.58, 0.36, [0.6, -0.62], [[-2.09, 0.95], [-1.95, 1.08], [0.45, 1.1], [0.55, 1.15], [2.09, 1.0]], [[-2.09, 0.48], [2.09, 0.48]], [[-2.09, 0.72], [0.55, 0.79], [0.75, 0.45], [2.09, 0.4]], 6, [screen(0.45, 0.72, 1.1, 1.6), ...[-0.2, -1.2].map((x) => part(1.1, [[x - 0.12, 0.68], [x, 0.68]], [[x - 0.12, 1.42], [x, 1.42]], 1.1, 16))]);
 /** A truck: bonnet, cab and a bed - flat with sides, or covered by a canvas tilt over hoops. */
 function truck(cls: string, L: number, W: number, r: number, axleAt: number[], bonnetTo: number, bonnetH: number, cabTo: number, cabH: number, bedH: number, tilt: number, bonnetW = W * 0.3): GroundSpec & { cls: string } {
   const h = L / 2;

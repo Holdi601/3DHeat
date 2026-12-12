@@ -34,6 +34,10 @@ add('shrine', 'ground', 'building');
 add('ancient', 'ground', 'building');
 add('ward', 'ground', 'building');
 add('vault', 'ground', 'building');
+add('effigy', 'ground', 'building');
+add('shop', 'ground', 'building');
+add('hall-of-fame', 'ground', 'building');
+add('poogie', 'person', 'creature');
 
 /** Engine classes (lower case) to figures: looked up on type columns only, exactly. */
 const CLASSES: Record<string, string> = {
@@ -72,10 +76,18 @@ const CLASSES: Record<string, string> = {
   cdota_npc_lantern: 'moba-ward',
   cdota_basenpc_xp_fountain: 'moba-shrine',
   cdota_basenpc_lotuspool: 'moba-shrine',
+  // The base's effigy buildings (the fillers, named good_filler_1.. on the map, and a player's effigy statue), the
+  // shops, the hall of fame and a player's pet pig from the Monster Hunter event (Poogie).
+  cdota_basenpc_effigy_statue: 'moba-effigy',
+  cdota_basenpc_shop: 'moba-shop',
+  cdota_basenpc_halloffame: 'moba-hall-of-fame',
+  cdota_unit_poogie: 'moba-poogie',
 };
 
 const ALIASES: Record<string, string> = {};
 for (const [cls, figure] of Object.entries(CLASSES)) ALIASES[`class:${cls}`] = figure;
+// The map's own entities by name (not `npc_dota_`: `mobaFigure` does not read them).
+Object.assign(ALIASES, { ent_dota_shop: 'moba-shop', ent_dota_halloffame: 'moba-hall-of-fame' });
 
 export const MOBA: SpecSet = { figures: F, aliases: ALIASES };
 
@@ -95,6 +107,8 @@ const DOTA_NAMES: [RegExp, string][] = [
   [/^npc_dota_miniboss/, 'moba-shrine'],
   [/^npc_dota_courier/, 'moba-courier'],
   [/^npc_dota_watch_tower/, 'watch-tower'],
+  [/^npc_dota_effigy_statue/, 'moba-effigy'],
+  [/^npc_dota_poogie/, 'moba-poogie'],
   [/ward/, 'moba-ward'],
   // Jungle creatures and summoned beasts.
   [/^npc_dota_(neutral_|lone_druid_bear|furion_treant|.*_wolf|.*_spiderling|.*_familiar|.*_golem|.*_eidolon|.*_boar|.*_hawk|.*_brewmaster_)/, 'moba-creature'],

@@ -185,6 +185,9 @@ export function figureForClass(cls: string): string | null {
  * figures first, so a bare "Helicopter" is a plain helicopter rather than an
  * Apache - and the domain the type belongs to.
  */
+/** A type that says the thing fights aircraft from the ground ("Ground+AntiAircraft", "SPAA"). */
+const ANTI_AIR = /antiaircraft|anti.?air|airdefen[cs]e|\bspaa(?![a-z])|\baaa?\b/i;
+
 const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   // Points of reference that are no object (Tacview's bullseye, waypoints): no figure at all.
   [/bullseye|waypoint|navaid/i, [], 'marker'],
@@ -200,7 +203,7 @@ const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   [/bomb(?!er)/i, ['bomb'], 'missile'],
   [/torpedo/i, ['aam'], 'missile'],
   // Before the aircraft rule: "AntiAircraft" and "AircraftCarrier" have "Aircraft" in them.
-  [/antiaircraft|anti.?air|airdefen[cs]e|\bspaa(?![a-z])|\baaa?\b/i, ['spaa', 'sam'], 'ground'],
+  [ANTI_AIR, ['spaa', 'sam'], 'ground'],
   [/aircraftcarrier|\bcarrier\b/i, ['carrier'], 'sea'],
   [/submarine/i, ['submarine'], 'sea'],
   // A tank destroyer ("tank_destroyer", "TankDestroyer") is no warship: the tank rule below takes it.
@@ -266,12 +269,17 @@ export function figureForType(type: string): string | null {
   return null;
 }
 
-/** Whether a figure of `figure`'s domain can be a thing the type puts in `domain`: aircraft are never trucks. */
-function fits(figure: string, domain: FigureDomain | null): boolean {
+/**
+ * Whether a figure of `figure`'s domain can be a thing the type puts in `domain`: aircraft are never trucks. A soldier
+ * the name gives fits a ground air-defence type (`antiAir`): DCS types its MANPADS gunners and their spotters
+ * "Ground+AntiAircraft", the same as a SAM launcher, yet "Soldier stinger" is a man with the tube on his shoulder.
+ */
+function fits(figure: string, domain: FigureDomain | null, antiAir = false): boolean {
   if (!domain) return true;
   const d = CATALOG[figure]?.domain;
   if (!d || d === 'marker') return true;
   if (d === domain) return true;
+  if (antiAir && d === 'person' && domain === 'ground' && CATALOG[figure].cls === 'soldier') return true;
   // Air and helicopter types overlap in data ("Aircraft" for a helicopter, a tiltrotor or drone called a
   // helicopter); ground and person do not. A fixed-wing figure is no helicopter: "Venom" typed as one is not the jet.
   return (d === 'air' && domain === 'heli' && /tilt|vtol|rotor|drone|uav/.test(CATALOG[figure].cls)) || (d === 'heli' && domain === 'air');
@@ -293,10 +301,11 @@ export function figureFor(names: string[], types: string[]): string | null {
     if (n && CATALOG[n] && CATALOG[n].cls !== n && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(n)) return n;
   }
   const domain = types.map(domainOfType).find((d) => d !== null) ?? null;
+  const antiAir = domain === 'ground' && types.some((t) => ANTI_AIR.test(t));
   let bare: string | null = null;
   for (const n of names) {
     const f = figureForName(n);
-    if (f && fits(f, domain)) {
+    if (f && fits(f, domain, antiAir)) {
       if (CATALOG[f]?.cls !== f || n.trim().toLowerCase().replace(/[\s_]+/g, '-') !== f) return f;
       bare ??= f;
       continue;
