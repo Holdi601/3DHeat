@@ -3262,6 +3262,8 @@ await step('synthetic gamepad flies and looks', async () => {
         vibrationActuator: null,
       },
     ];
+    // As the browser announces a pad on its first press: the pads are read only once one is announced.
+    window.dispatchEvent(new Event('gamepadconnected'));
   });
   const setPad = (axes, buttons = {}) =>
     page.evaluate(

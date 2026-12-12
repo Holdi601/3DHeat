@@ -67,6 +67,7 @@ import { num, t } from '../../i18n';
 import { lengthText, unitPrefs, useUnits } from '../../state/unitsStore';
 import { useDevTools } from '../shell/shellStore';
 import { focusView } from '../viewKeys';
+import { knownPads, onPadsChange } from '../../render/gamepad';
 
 export function CameraPanel() {
   useUnits();
@@ -400,29 +401,19 @@ function GamepadControls() {
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    // From the page's gamepad events (render/gamepad.ts), not a poll of `getGamepads`: that call can wait on
+    // the browser for 100 ms in the app, a dropped frame every half second while this panel was open. A
+    // device plugged in while the page was in the background is announced when the page is back.
     const scan = () => {
-      const found: Array<{ id: string; standard: boolean }> = [];
-      for (const pad of navigator.getGamepads()) {
-        // Layout as well as name: a device the viewer is ignoring has to be
-        // visible here, or "my stick does nothing" has no answer on screen.
-        if (pad?.connected) found.push({ id: pad.id, standard: pad.mapping === 'standard' });
-      }
-      // Compare as a string so an unchanged list does not re-render every tick.
+      // Layout as well as name: a device the viewer is ignoring has to be
+      // visible here, or "my stick does nothing" has no answer on screen.
+      const found = knownPads().map((pad) => ({ id: pad.id, standard: pad.mapping === 'standard' }));
+      // Compare as a string so an unchanged list does not re-render.
       const key = (l: typeof found) => l.map((p) => `${p.standard ? 's' : '-'}${p.id}`).join('|');
       setPads((prev) => (key(prev) === key(found) ? prev : found));
     };
     scan();
-    // Polling rather than the connect/disconnect events alone: those only fire
-    // while the page is focused, so a pad woken during a background tab would
-    // otherwise never appear here.
-    const timer = window.setInterval(scan, 500);
-    window.addEventListener('gamepadconnected', scan);
-    window.addEventListener('gamepaddisconnected', scan);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('gamepadconnected', scan);
-      window.removeEventListener('gamepaddisconnected', scan);
-    };
+    return onPadsChange(scan);
   }, []);
 
   const patch = (p: Partial<typeof gamepad>) => patchCamera({ gamepad: { ...gamepad, ...p } });

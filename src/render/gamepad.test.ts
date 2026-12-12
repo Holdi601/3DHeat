@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_GAMEPAD, GamepadReader, applyStick, type GamepadSettings } from './gamepad';
+import { DEFAULT_GAMEPAD, GamepadReader, applyStick, resetPadWatch, type GamepadSettings } from './gamepad';
 
 /** Minimal standard-layout pad. Only the fields the reader touches. */
 function fakePad(over: {
@@ -31,6 +31,8 @@ function fakePad(over: {
 let restore: (() => void) | null = null;
 
 function installPads(pads: Array<Gamepad | null>): void {
+  // What the reader asked before is not this answer (`readPads` keeps one answer a frame).
+  resetPadWatch();
   const nav = globalThis.navigator as unknown as Record<string, unknown> | undefined;
   if (!nav) {
     (globalThis as Record<string, unknown>).navigator = { getGamepads: () => pads };

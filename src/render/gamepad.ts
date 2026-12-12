@@ -2,9 +2,9 @@
  * Gamepad flight control.
  *
  * XInput pads (and anything else the browser maps to the "standard" layout)
- * arrive through the Gamepad API, which is poll-only — there are no events, so
- * this is read once per frame from the render loop rather than wired to
- * listeners.
+ * arrive through the Gamepad API: their state is polled (read in the render
+ * loop, `readPads`), only their plugging in and out comes as events, and those
+ * decide whether polling happens at all (`usablePadKnown`, see below).
  *
  * Sticks are treated as an analogue throttle, not a direction: a radial deadzone
  * plus a response curve, because a raw axis makes slow, precise framing
@@ -69,7 +69,7 @@ export const DEFAULT_GAMEPAD: GamepadSettings = {
  *
  * So: standard layout only, unless the device was named deliberately.
  */
-export function isUsablePad(pad: Gamepad, deviceId: string | null): boolean {
+export function isUsablePad(pad: { id: string; mapping: string }, deviceId: string | null): boolean {
   if (deviceId !== null) return pad.id === deviceId;
   return pad.mapping === 'standard';
 }
@@ -124,28 +124,155 @@ const BTN_RB = 5;
 const BTN_LT = 6;
 const BTN_RT = 7;
 
-/** Whether a pad may be plugged in: set by the page's gamepad events and by a look when the page gets focus. */
-let padsThere = false;
+/**
+ * The devices plugged in, by index, as the page's `gamepadconnected` /
+ * `gamepaddisconnected` events name them (each carries the device's id and
+ * layout): known without asking `navigator.getGamepads`.
+ *
+ * Why: in the desktop app `getGamepads` sometimes waits on the browser for
+ * 70-110 ms (seen while a big level loads), and asked every frame that is a
+ * dropped frame each time. Flight gear (a HOTAS, pedals, a wheel) counts as a
+ * gamepad too, so on a simulator PC something is nearly always plugged in. Now
+ * it is asked only while a device that can drive the camera (a standard pad,
+ * or the one named in the settings) is plugged in; a HOTAS alone never makes
+ * the frame ask. While that pad is idle (nothing touched for 3 s) it is asked
+ * at most every 150 ms, every frame again from the first touch; the camera,
+ * the quick wheel and the settings share one answer a frame (`readPads`).
+ */
+export interface PadDevice {
+  index: number;
+  id: string;
+  mapping: string;
+}
+
+const known = new Map<number, PadDevice>();
+const listeners = new Set<() => void>();
 let watching = false;
+/** No window (tests, workers): nothing to listen to; `getGamepads` is asked as before. */
+let noEvents = false;
+
+/** Learns the devices from the API itself: only on an event that names none (a page's own stand-in). */
+function lookOnce(): void {
+  known.clear();
+  try {
+    for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) known.set(p.index, { index: p.index, id: p.id, mapping: p.mapping });
+  } catch {
+    // No pads to look at.
+  }
+}
+
+let unwatch: (() => void) | null = null;
+
+function watchPads(): void {
+  if (watching) return;
+  watching = true;
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    noEvents = true;
+    return;
+  }
+  const changed = () => {
+    for (const f of listeners) f();
+  };
+  const on = (e: Event) => {
+    const g = (e as GamepadEvent).gamepad;
+    if (g) known.set(g.index, { index: g.index, id: g.id, mapping: g.mapping });
+    else lookOnce();
+    // Just plugged in or first pressed: read it every frame from now.
+    lastTouched = nowMs();
+    changed();
+  };
+  const off = (e: Event) => {
+    const g = (e as GamepadEvent).gamepad;
+    if (g) known.delete(g.index);
+    else lookOnce();
+    changed();
+  };
+  const w = window;
+  w.addEventListener('gamepadconnected', on);
+  w.addEventListener('gamepaddisconnected', off);
+  unwatch = () => {
+    w.removeEventListener('gamepadconnected', on);
+    w.removeEventListener('gamepaddisconnected', off);
+  };
+}
+
+// Listening from the start: a device announced before the first frame is not missed.
+watchPads();
+
+/** The devices plugged in, as the events said (every device: pads, sticks, throttles). */
+export function knownPads(): PadDevice[] {
+  watchPads();
+  return [...known.values()].sort((a, b) => a.index - b.index);
+}
+
+/** Called when a device is plugged in or out; returns the unsubscribe. */
+export function onPadsChange(f: () => void): () => void {
+  watchPads();
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
+
+/** Whether a device that may drive the camera is plugged in (by the events; true without them, as before). */
+export function usablePadKnown(deviceId: string | null): boolean {
+  watchPads();
+  if (noEvents) return true;
+  for (const d of known.values()) if (isUsablePad(d, deviceId)) return true;
+  return false;
+}
+
+/** Idle: no pad touched for this long, the pads are asked less often. */
+export const PAD_IDLE_AFTER_MS = 3000;
+/** How often an idle pad is asked (a press waits at most this long before it is seen). */
+export const PAD_IDLE_EVERY_MS = 150;
+/** One answer a frame for every reader (camera, quick wheel): asked again only after this long. */
+const PAD_SAME_FRAME_MS = 4;
+
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+let lastTouched = -Infinity;
+let cached: ReadonlyArray<Gamepad | null> = [];
+let cachedAt = -Infinity;
 
 /**
- * Whether `navigator.getGamepads` is worth asking this frame. Asked every frame, it sometimes waited on the browser
- * (in the desktop app, two frames of 100-110 ms while a 1.4 GB level loaded), so it is asked only while a pad has
- * been seen. The events only come while the page has focus, so the pads are looked at again on focus.
+ * The pads as `navigator.getGamepads` says, asked at most once a frame and,
+ * while no pad has been touched for `PAD_IDLE_AFTER_MS`, at most every
+ * `PAD_IDLE_EVERY_MS`. Only call it while `usablePadKnown` (see the top).
  */
-function padsMayBeThere(): boolean {
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return true;
-  if (!watching) {
-    watching = true;
-    const look = () => {
-      padsThere = [...navigator.getGamepads()].some((p) => p?.connected);
-    };
-    window.addEventListener('gamepadconnected', () => (padsThere = true));
-    window.addEventListener('gamepaddisconnected', look);
-    window.addEventListener('focus', look);
-    look();
+export function readPads(t = nowMs()): ReadonlyArray<Gamepad | null> {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return [];
+  const every = t - lastTouched > PAD_IDLE_AFTER_MS ? PAD_IDLE_EVERY_MS : PAD_SAME_FRAME_MS;
+  if (t - cachedAt >= every || t < cachedAt) {
+    cached = [...navigator.getGamepads()];
+    cachedAt = t;
+    // A standard pad's resting sticks are near 0; a named stick's rest anywhere (it marks itself, `padInUse`).
+    if (cached.some((p) => !!p?.connected && p.mapping === 'standard' && isTouched(p))) lastTouched = t;
   }
-  return padsThere;
+  return cached;
+}
+
+/** A pad being read on purpose (a named, non-standard device): asked every frame while it is. */
+export function padInUse(t = nowMs()): void {
+  lastTouched = t;
+}
+
+/** Anything off rest, however slightly: a gentle push must not be read only every 150 ms. */
+function isTouched(pad: Gamepad): boolean {
+  for (const a of pad.axes) if (Math.abs(a) > 0.08) return true;
+  for (const b of pad.buttons) if (b.pressed || b.value > 0.05) return true;
+  return false;
+}
+
+/** Tests: forget what the events said and what was read. */
+export function resetPadWatch(): void {
+  unwatch?.();
+  unwatch = null;
+  known.clear();
+  listeners.clear();
+  watching = false;
+  noEvents = false;
+  lastTouched = -Infinity;
+  cached = [];
+  cachedAt = -Infinity;
+  watchPads();
 }
 
 export class GamepadReader {
@@ -158,7 +285,7 @@ export class GamepadReader {
    * independent.
    */
   read(dt: number, settings: GamepadSettings): GamepadInput {
-    if (!settings.enabled || typeof navigator === 'undefined' || !navigator.getGamepads || !padsMayBeThere()) {
+    if (!settings.enabled || typeof navigator === 'undefined' || !navigator.getGamepads || !usablePadKnown(settings.deviceId)) {
       this.lastFrameButton = false;
       this.activeIndex = null;
       return IDLE;
@@ -170,6 +297,7 @@ export class GamepadReader {
       this.activeIndex = null;
       return IDLE;
     }
+    if (pad.mapping !== 'standard') padInUse();
 
     const axis = (i: number) => pad.axes[i] ?? 0;
     const move = settings.swapSticks ? [axis(2), axis(3)] : [axis(0), axis(1)];
@@ -214,7 +342,7 @@ export class GamepadReader {
    * enumeration order.
    */
   private pick(deviceId: string | null): Gamepad | null {
-    const pads = navigator.getGamepads();
+    const pads = readPads();
     if (this.activeIndex !== null) {
       const held = pads[this.activeIndex];
       // Re-checked every frame, not just when the pad was chosen: the settings

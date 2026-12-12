@@ -20,7 +20,7 @@ import { useEffect } from 'react';
 import { t } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
 import type { Engine } from '../../render/engine';
-import { isUsablePad } from '../../render/gamepad';
+import { isUsablePad, onPadsChange, readPads, usablePadKnown } from '../../render/gamepad';
 import { viewElement, viewKey } from '../viewKeys';
 import { DEAD_PX, DEAD_STICK, HOLD_MS, chooseAndClose, itemOfKey, noteUse, sliceAt, slicePos, stillHolding, useWheel, type WheelBy } from './radial';
 import { digitOf, hit, PLACES, type Place } from './shortcuts';
@@ -188,14 +188,16 @@ export function installRadial(engine: Engine | null): () => void {
     if (st.open && !st.sticky) st.close();
   };
 
-  // The pad: read only while one is plugged in.
+  // The pad: read only while one that can drive the camera is plugged in (render/gamepad.ts: the events say so,
+  // and the pads are read once a frame for the camera and the wheel together).
   let raf = 0;
   let xWas = false;
+  const device = () => engine?.camera.gamepad.deviceId ?? null;
   const poll = () => {
     raf = 0;
-    const pads = navigator.getGamepads?.() ?? [];
-    const device = engine?.camera.gamepad.deviceId ?? null;
-    const pad = [...pads].find((p): p is Gamepad => !!p?.connected && isUsablePad(p, device));
+    if (!usablePadKnown(device())) return;
+    const pads = readPads();
+    const pad = [...pads].find((p): p is Gamepad => !!p?.connected && isUsablePad(p, device()));
     if (!pad) return;
     raf = requestAnimationFrame(poll);
     if (engine && !engine.camera.gamepad.enabled) return;
@@ -217,7 +219,7 @@ export function installRadial(engine: Engine | null): () => void {
     xWas = x;
   };
   const startPoll = () => {
-    if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(poll);
+    if (!raf && typeof requestAnimationFrame === 'function' && usablePadKnown(device())) raf = requestAnimationFrame(poll);
   };
   // The camera's sticks fly again once the wheel is closed, however it closed.
   const unsub = useWheel.subscribe((s, prev) => {
@@ -233,8 +235,8 @@ export function installRadial(engine: Engine | null): () => void {
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
-  window.addEventListener('gamepadconnected', startPoll);
-  if ([...(navigator.getGamepads?.() ?? [])].some((p) => p?.connected)) startPoll();
+  const unwatchPads = onPadsChange(startPoll);
+  startPoll();
   return () => {
     cancelPress();
     window.removeEventListener('pointerdown', onPointerDown, true);
@@ -246,7 +248,7 @@ export function installRadial(engine: Engine | null): () => void {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('blur', onBlur);
-    window.removeEventListener('gamepadconnected', startPoll);
+    unwatchPads();
     if (raf) cancelAnimationFrame(raf);
     unsub();
     useWheel.getState().close();

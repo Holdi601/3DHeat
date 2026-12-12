@@ -58,3 +58,7 @@ So a device is followed only when the browser reports `mapping: "standard"`, its
 **HOTAS:** only axes 0-3 (two sticks) and the standard buttons are read. A throttle or pedals on other axes do nothing, and a stick or throttle whose axes do not rest at centre may need a larger **Deadzone**.
 
 Browsers hide a controller until it has sent its first input, so a plugged-in pad that has not been touched does not exist yet as far as the page is concerned.
+
+## Smooth frames with a controller plugged in
+
+Asking the browser for the controllers can take up to a tenth of a second in the desktop app (seen while a big level loads). So 3DHeat learns which devices are plugged in from the browser's own "connected" / "disconnected" messages and only reads the controllers while one that can move the camera is there: a standard pad, or the device chosen under **Use device**. A flight stick or throttle on its own is never read. A pad nobody has touched for 3 seconds is read about seven times a second instead of every frame; the first touch makes it every frame again (a button press waits at most 0.15 s). The camera and the quick wheel share one reading a frame.
