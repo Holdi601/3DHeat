@@ -159,9 +159,14 @@ try {
   // Mountains in the terrain look, then the same with satellite pictures.
   await page.evaluate(() => globalThis.__globeCamera.set({ lat: 45.92, lon: 6.87, range: 9000, tilt: 1.2, heading: 2.6 }));
   check(await settle(60_000), 'mountain tiles load');
+  const alps = await page.evaluate(() => globalThis.__globeCamera.state());
+  console.log('alps', JSON.stringify(alps));
+  check(alps.tiles > 0 && alps.triangles > 1000, `mountain tiles are drawn (${alps.tiles} tiles, ${alps.triangles} triangles)`);
   await page.screenshot({ path: join(out, '6-alps-terrain.png') });
   await page.getByLabel(/Satellite pictures/).check();
-  check(await settle(60_000), 'satellite tiles load');
+  const pictures = await settle(60_000);
+  if (!pictures) console.log('state', JSON.stringify(await page.evaluate(() => globalThis.__globeCamera.state())));
+  check(pictures, 'satellite tiles load');
   await page.screenshot({ path: join(out, '7-alps-imagery.png') });
   await page.getByLabel(/Satellite pictures/).uncheck();
   const readout = await page.locator('.globe-credits').innerText();

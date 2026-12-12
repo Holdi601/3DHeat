@@ -92,8 +92,9 @@ The globe uses the same open sources, the same tile cache and the same limits as
 - Depth is logarithmic, so a wall a few metres away and the mountains on the horizon never fight over the same depth.
 - The globe draws only when something changed (the camera moved, a tile arrived, a setting changed). Tiles are built in a background worker; at most about 6 MB of finished tiles are taken up to the GPU per frame, so a burst of arrivals is spread over frames. Nothing is read back from the GPU.
 - Built tiles are kept up to 500 MB, the least recently drawn given back first.
+- The national orthophoto servers (IGN, USGS) are asked at most six pictures at a time; a picture that has not come within 8 seconds fails, and for the next minute the tile takes the Sentinel-2 mosaic instead, so a slow server never leaves the ground waiting.
 
-Measured with `node tools/probe-globe.mjs` (headless Chromium, real GPU; a flight from space to a city, a full turn tilted at street level, a pan across the city, tiles streaming from the network as it goes): see the numbers in the [open feature list](#whats-next) entry and in the probe's output. The probe fails when the globe's own work per frame passes 12 ms at the 99th percentile or 40 ms at its worst, or when the time between frames passes 40 ms at the 99th percentile.
+Measured with `node tools/probe-globe.mjs` (headless Chromium, real GPU; a flight from space to a city, a full turn tilted at street level, a pan across the city, tiles streaming from the network as it goes, 60,000 heat points shown; 1,139 frames, 2026-12-12, Direct3D 11): the globe's own work per frame 0.9-1.0 ms typical, 3.6-3.7 ms at the 99th percentile, 7.8-10.7 ms at its worst; time between frames 16.7 ms typical and 16.8 ms at the 99th percentile and at its worst (no frame missed at 60 Hz). The probe fails when the globe's own work per frame passes 12 ms at the 99th percentile or 40 ms at its worst, or when the time between frames passes 40 ms at the 99th percentile.
 
 ## Limits
 

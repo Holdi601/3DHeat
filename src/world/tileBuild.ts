@@ -60,6 +60,38 @@ export const IGN_URL =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg';
 const ORTHO_FROM = 13;
 const ORTHO_DEEPER = 2;
+/**
+ * Orthophoto servers are asked politely and given up on quickly: at most this
+ * many of their pictures in flight per worker, each failing after ORTHO_WAIT_MS,
+ * and after a failure the satellite mosaic is used instead for ORTHO_REST_MS.
+ * (A burst of 16 pictures per tile times 8 tiles once left IGN answering
+ * nothing for over 40 s, and the tiles waited on it.)
+ */
+const ORTHO_PARALLEL = 6;
+const ORTHO_WAIT_MS = 8_000;
+const ORTHO_REST_MS = 60_000;
+const orthoRest = new Map<string, number>();
+let orthoRunning = 0;
+const orthoQueue: Array<() => void> = [];
+
+/** One orthophoto picture, in turn with the others; null when the server is resting or failed. */
+export async function orthoPart(io: TileIo, id: string, url: string, now = Date.now): Promise<{ bytes: ArrayBuffer | null; cached: boolean } | null> {
+  const cached = await io.fetch(url, 'cache-only');
+  if (cached.bytes) return { bytes: cached.bytes, cached: true };
+  if ((orthoRest.get(id) ?? 0) > now()) return null;
+  if (orthoRunning >= ORTHO_PARALLEL) await new Promise<void>((go) => orthoQueue.push(go));
+  orthoRunning++;
+  try {
+    if ((orthoRest.get(id) ?? 0) > now()) return null;
+    return await io.fetch(url, 'cache-first', ORTHO_WAIT_MS);
+  } catch {
+    orthoRest.set(id, now() + ORTHO_REST_MS);
+    return null;
+  } finally {
+    orthoRunning--;
+    orthoQueue.shift()?.();
+  }
+}
 
 /** Rough outlines (latitude, longitude) of where each orthophoto exists; a tile must lie wholly inside. */
 const ORTHO: Array<{ id: 'usgs' | 'ign'; url: string; maxZoom: number; outline: Array<[number, number]> }> = [
@@ -151,7 +183,8 @@ export interface GlobeTileOptions {
 }
 
 export interface TileIo {
-  fetch(url: string, mode?: FetchMode): Promise<{ bytes: ArrayBuffer | null; cached: boolean; missing?: boolean }>;
+  /** A download (kept in the tile cache); `timeoutMs` fails it sooner than the usual 30 s. */
+  fetch(url: string, mode?: FetchMode, timeoutMs?: number): Promise<{ bytes: ArrayBuffer | null; cached: boolean; missing?: boolean }>;
   decodeImage(bytes: ArrayBuffer, type: string): Promise<{ width: number; height: number; rgba: Uint8ClampedArray }>;
   /** The picture as a bitmap to hand to the renderer; null where bitmaps cannot be made (tests). */
   bitmap(bytes: ArrayBuffer, type: string): Promise<ImageBitmap | null>;
@@ -341,8 +374,9 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
     try {
       const parts = await Promise.all(
         Array.from({ length: n * n }, async (_, i) => {
-          const f = await get(fill(ortho.url, zf, x * n + (i % n), y * n + Math.floor(i / n)));
-          return f.bytes && f.bytes.byteLength > 0 ? f.bytes : null;
+          const f = await orthoPart(io, ortho.id, fill(ortho.url, zf, x * n + (i % n), y * n + Math.floor(i / n)));
+          if (f && !f.cached) downloaded += f.bytes?.byteLength ?? 0;
+          return f?.bytes && f.bytes.byteLength > 0 ? f.bytes : null;
         }),
       );
       if (parts.every((p) => p)) {

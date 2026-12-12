@@ -115,6 +115,7 @@ export function GlobeView() {
     let frame = 0;
     let raf = 0;
     let lastFrame: CameraFrame | null = null;
+    let lastStats: Record<string, number> = {};
     let fly: { from: GlobeCamera; to: GlobeCamera; start: number; ms: number } | null = null;
     let readoutAt = 0;
     let lastDraw = 0;
@@ -218,7 +219,8 @@ export function GlobeView() {
       for (const e of tiles.evictable(KEEP_BYTES, frame)) gl.free(e);
       const hs = useGlobeStore.getState().heat;
       const heat: HeatSettings | null = hs && hs.visible && hs.scale > 0 ? { radius: hs.radius, scale: hs.scale, gain: hs.gain, opacity: hs.opacity } : null;
-      gl.draw(f, draw, heat, uploads);
+      const st = gl.draw(f, draw, heat, uploads);
+      lastStats = { ...st, selected: sel.tiles.length };
       if (ctx) drawLabels(ctx, f, draw, eyeGeo[2], dpr);
       const spent = performance.now() - t0;
       frameLog.work.push(spent);
@@ -353,7 +355,7 @@ export function GlobeView() {
         dirty = true;
       },
       idle: () => tiles.pending === 0 && tiles.arrived.length === 0,
-      state: () => ({ inFlight: tiles.inFlightKeys(), arrived: tiles.arrived.length, built: tiles.entries.size, errors: tiles.errors, restarts: tiles.restarts }),
+      state: () => ({ inFlight: tiles.inFlightKeys(), arrived: tiles.arrived.length, built: tiles.entries.size, errors: tiles.errors, restarts: tiles.restarts, ...lastStats, cam: { ...cam } }),
     };
     return () => {
       lastCamera = { ...cam };

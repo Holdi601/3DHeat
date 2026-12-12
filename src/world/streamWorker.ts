@@ -49,7 +49,7 @@ function pump(): void {
     const job = queue.shift()!;
     running++;
     void buildTile(job.req, {
-      fetch: (url, mode) => cachedFetch(url, mode),
+      fetch: (url, mode, timeoutMs) => cachedFetch(url, mode, timeoutMs),
       decodeImage,
       bitmap: (bytes, type) => createImageBitmap(new Blob([bytes], { type })),
       mosaic: async (parts, n, type) => {

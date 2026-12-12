@@ -17,7 +17,7 @@
  */
 
 import { tileBox } from '../world/tiles';
-import { behindHorizon, geodeticToEcef, type Ellipsoid, type Vec3d } from './geodesy';
+import { geodeticToEcef, type Ellipsoid, type Vec3d } from './geodesy';
 
 export interface TileKey {
   z: number;
@@ -56,8 +56,8 @@ export interface TileBounds {
   max: Vec3d;
   centre: Vec3d;
   radius: number;
-  /** Points over the tile at its top height, for the horizon test. */
-  tops: Vec3d[];
+  /** The tile's top height, metres (for the horizon test). */
+  hMax: number;
 }
 
 /** A tile's box in ECEF, from a grid of points over it at its lowest and highest heights. */
@@ -66,7 +66,6 @@ export function tileBounds(el: Ellipsoid, z: number, x: number, y: number, hMin:
   const n = z < 3 ? 9 : z < 6 ? 5 : 3;
   const min: Vec3d = [Infinity, Infinity, Infinity];
   const max: Vec3d = [-Infinity, -Infinity, -Infinity];
-  const tops: Vec3d[] = [];
   const p: Vec3d = [0, 0, 0];
   for (let j = 0; j < n; j++) {
     const lat = box.north + ((box.south - box.north) * j) / (n - 1);
@@ -79,7 +78,6 @@ export function tileBounds(el: Ellipsoid, z: number, x: number, y: number, hMin:
           if (p[k] > max[k]) max[k] = p[k];
         }
       }
-      tops.push(geodeticToEcef(el, lat, lon, hMax));
     }
   }
   // A tile reaching a pole or spanning a hemisphere bulges past its sample points: widen by the sag between them.
@@ -91,7 +89,7 @@ export function tileBounds(el: Ellipsoid, z: number, x: number, y: number, hMin:
   }
   const centre: Vec3d = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
-  return { min, max, centre, radius, tops };
+  return { min, max, centre, radius, hMax };
 }
 
 /** Bounds worked out before, per body, tile and height band: the walk visits the same tiles frame after frame. */
@@ -147,10 +145,35 @@ function inFrustum(planes: Plane[], b: TileBounds): boolean {
   return true;
 }
 
-/** Whether the whole tile is behind the horizon. */
-function hidden(el: Ellipsoid, eye: Vec3d, b: TileBounds): boolean {
-  for (const p of b.tops) if (!behindHorizon(el, eye, p)) return false;
-  return true;
+/**
+ * Whether the whole tile is surely behind the horizon. In scaled space (x, y
+ * over a, z over b) the ellipsoid is the unit sphere; a point of scaled radius
+ * rp is seen from a scaled eye of radius re only within sqrt(re^2-1) +
+ * sqrt(rp^2-1) of it (both tangent lengths). Every point of the tile lies in
+ * its box and below its top height (scaled radius at most 1 + hMax/b), so the
+ * tile is hidden when even the box's nearest point is further than that.
+ * Conservative: never hides a tile any part of which can be seen. (Testing
+ * sample points over the tile instead hid the very tile the eye stood in:
+ * near the ground every sample of a big tile can lie past the horizon.)
+ */
+export function hidden(el: Ellipsoid, eye: Vec3d, b: TileBounds): boolean {
+  const ex = eye[0] / el.a;
+  const ey = eye[1] / el.a;
+  const ez = eye[2] / el.b;
+  const re2 = ex * ex + ey * ey + ez * ez;
+  if (re2 <= 1) return false;
+  const rp = 1 + Math.max(0, b.hMax) / el.b;
+  const reach = Math.sqrt(re2 - 1) + Math.sqrt(rp * rp - 1);
+  const s = [el.a, el.a, el.b];
+  const e = [ex, ey, ez];
+  let d2 = 0;
+  for (let k = 0; k < 3; k++) {
+    const lo = b.min[k] / s[k];
+    const hi = b.max[k] / s[k];
+    const d = e[k] < lo ? lo - e[k] : e[k] > hi ? e[k] - hi : 0;
+    d2 += d * d;
+  }
+  return d2 > reach * reach;
 }
 
 /**

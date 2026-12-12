@@ -3,10 +3,10 @@ import { cameraFrame, flight, panBy, pixelRay, project, relativeModelView, viewO
 import { fromMgrs, parseCoordinate, toUtmText } from './coords';
 import { behindHorizon, ecefToGeodetic, enuBasis, geodeticToEcef, rayEllipsoid, splitDouble, surfaceDistance, WGS84, type Vec3d } from './geodesy';
 import { autoRadius, kernel, maxDensity, packPoints, parseHeatText, PointSink, splatValue } from './heat';
-import { selectTiles, tileAt, tileBounds, tileError, type Selected } from './lod';
+import { hidden, selectTiles, tileAt, tileBounds, tileError, type Selected } from './lod';
 import { drawSet, GlobeTiles, type TileSource } from './tiles';
 import { toMgrs } from '../world/mgrs';
-import { buildTile, type TileIo } from '../world/tileBuild';
+import { buildTile, orthoPart, type TileIo } from '../world/tileBuild';
 import { OPENFREEMAP_TILEJSON } from '../world/backdrop';
 import { GEOM_LINE, GEOM_POINT, GEOM_POLYGON } from '../world/mvt';
 import { bytes, commands, double, feature, layer, str } from '../world/mvtWriter';
@@ -225,11 +225,34 @@ describe('level of detail', () => {
     const f = view(cam);
     for (const t of lod(cam).tiles) {
       const b = tileBounds(WGS84, t.z, t.x, t.y, -500, 9000);
-      expect(b.tops.some((p) => !behindHorizon(WGS84, f.eye, p))).toBe(true);
+      expect(hidden(WGS84, f.eye, b)).toBe(false);
     }
     // The antipode is never asked for.
     const anti = tileAt(-48, -178, 6);
     expect(lod(cam).tiles.some((t) => t.z >= 6 && t.x >> (t.z - 6) === anti.x && t.y >> (t.z - 6) === anti.y)).toBe(false);
+  });
+
+  it('never hides the ground the camera looks at (regression: low over the Alps nothing was drawn)', () => {
+    // Sampled points over a big tile all lay past the horizon of a low eye, so the tile under it was culled.
+    const alps = { lat: 45.92, lon: 6.87, height: 90, range: 9000, heading: 2.6, tilt: 1.2 };
+    expect(lod(alps).tiles.length).toBeGreaterThan(50);
+    // Any camera: the place it looks at lies in a drawn tile.
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let i = 0; i < 150; i++) {
+      const cam = {
+        lat: -80 + rnd() * 160,
+        lon: -180 + rnd() * 360,
+        height: rnd() * 4000,
+        range: 30 * 10 ** (rnd() * 5),
+        heading: rnd() * 2 * Math.PI,
+        tilt: rnd() * 1.3,
+      };
+      const tiles = lod(cam).tiles;
+      const at = tileAt(cam.lat, cam.lon, 15);
+      const covered = tiles.some((t) => at.x >> (15 - t.z) === t.x && at.y >> (15 - t.z) === t.y);
+      expect(covered, JSON.stringify(cam)).toBe(true);
+    }
   });
 
   it('gives deeper tiles smaller errors', () => {
@@ -609,5 +632,63 @@ describe('a globe tile', () => {
       const h = ecefToGeodetic(WGS84, v[i * 6] + c[0], v[i * 6 + 1] + c[1], v[i * 6 + 2] + c[2])[2];
       expect(Math.abs(h)).toBeLessThan(15_000);
     }
+  });
+});
+
+describe('orthophoto pictures', () => {
+  // Regression: 8 tiles x 16 IGN pictures at once left the server answering nothing for 40 s and the tiles stuck loading.
+  const server = (answer: (url: string) => Promise<ArrayBuffer>) => {
+    const log = { asked: 0, most: 0, open: 0, modes: [] as string[] };
+    const io: TileIo = {
+      async fetch(url, mode) {
+        log.modes.push(mode ?? 'cache-first');
+        if (mode === 'cache-only') return { bytes: null, cached: false, missing: true };
+        log.asked++;
+        log.open++;
+        log.most = Math.max(log.most, log.open);
+        try {
+          return { bytes: await answer(url), cached: false };
+        } finally {
+          log.open--;
+        }
+      },
+      decodeImage: async () => ({ width: 1, height: 1, rgba: new Uint8ClampedArray(4) }),
+      bitmap: async () => null,
+      mosaic: async () => null,
+    };
+    return { io, log };
+  };
+
+  it('asks a few at a time, never a burst', async () => {
+    const { io, log } = server(() => new Promise((ok) => setTimeout(() => ok(new ArrayBuffer(10)), 5)));
+    const parts = await Promise.all(Array.from({ length: 64 }, (_, i) => orthoPart(io, 'polite-test', `https://ortho.example/${i}`)));
+    expect(parts.every((p) => p?.bytes?.byteLength === 10)).toBe(true);
+    expect(log.asked).toBe(64);
+    expect(log.most).toBeLessThanOrEqual(6);
+  });
+
+  it('after a failure rests the server and gives the tile the satellite mosaic instead', async () => {
+    let t = 1000;
+    const now = () => t;
+    const { io, log } = server(() => Promise.reject(new Error('timed out')));
+    expect(await orthoPart(io, 'resting-test', 'https://ortho.example/a', now)).toBeNull();
+    const asked = log.asked;
+    // While resting: not asked at all.
+    expect(await orthoPart(io, 'resting-test', 'https://ortho.example/b', now)).toBeNull();
+    expect(log.asked).toBe(asked);
+    // A minute later it is asked again.
+    t += 61_000;
+    await orthoPart(io, 'resting-test', 'https://ortho.example/c', now);
+    expect(log.asked).toBe(asked + 1);
+  });
+
+  it('uses a kept picture even while the server rests', async () => {
+    const io: TileIo = {
+      fetch: async (_url, mode) => (mode === 'cache-only' ? { bytes: new ArrayBuffer(3), cached: true } : Promise.reject(new Error('no network'))),
+      decodeImage: async () => ({ width: 1, height: 1, rgba: new Uint8ClampedArray(4) }),
+      bitmap: async () => null,
+      mosaic: async () => null,
+    };
+    expect((await orthoPart(io, 'kept-test', 'https://ortho.example/k'))?.bytes?.byteLength).toBe(3);
   });
 });
