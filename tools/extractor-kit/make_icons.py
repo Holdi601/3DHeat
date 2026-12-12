@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 # id -> (badge text, text at 16 px, badge colour, text colour)
 BADGES: dict[str, tuple[str, str, str, str]] = {
     "heat3d-warthunder": ("WT", "WT", "#d8431f", "#ffffff"),
+    "heat3d-wt-models": ("WTM", "WM", "#9c2f15", "#ffffff"),
     "heat3d-dcs": ("DCS", "DC", "#2f6fd6", "#ffffff"),
     "heat3d-battlefield": ("BF", "BF", "#f08a00", "#14110a"),
     "heat3d-cs2": ("CS2", "CS", "#e8b511", "#16130a"),

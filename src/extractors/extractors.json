@@ -13,6 +13,16 @@
       "sums": "SHA256SUMS"
     },
     {
+      "id": "heat3d-wt-models",
+      "name": "War Thunder models",
+      "games": ["War Thunder"],
+      "what": "Vehicles, aircraft and ships from your own install as a model pack: the game's shapes, colours, camouflage and skins, armour by part",
+      "repo": "Holdi601/3DHeat-Ext-WTModels",
+      "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz", "macos-arm64": "{id}-{version}-macos-arm64.tar.gz"},
+      "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}", "macos-arm64": "{id}/{id}"},
+      "sums": "SHA256SUMS"
+    },
+    {
       "id": "heat3d-dcs",
       "name": "DCS World",
       "games": ["DCS World"],

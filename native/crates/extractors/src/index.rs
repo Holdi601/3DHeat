@@ -137,14 +137,14 @@ mod tests {
     #[test]
     fn the_shipped_index_reads() {
         let i = Index::shipped();
-        assert_eq!(i.entries.len(), 25);
+        assert_eq!(i.entries.len(), 26);
         for e in &i.entries {
             assert!(e.repo.starts_with("Holdi601/"), "{}", e.id);
             assert!(e.supports("windows-x64"), "{}", e.id);
             assert_eq!(e.asset("windows-x64", "1.2.3").unwrap(), format!("{}-1.2.3-windows-x64.zip", e.id));
             assert_eq!(e.exe_path("windows-x64").unwrap(), format!("{0}/{0}.exe", e.id));
             assert_eq!(e.sums, "SHA256SUMS");
-            assert!(!e.id.ends_with("-fetch") && !e.id.contains("models"), "{}", e.id);
+            assert!(!e.id.ends_with("-fetch"), "{}", e.id);
         }
         let wt = i.get("heat3d-warthunder").unwrap();
         assert_eq!(wt.asset("linux-x64", "0.4.0").unwrap(), "heat3d-warthunder-0.4.0-linux-x64.tar.gz");
@@ -154,8 +154,8 @@ mod tests {
         for id in ["heat3d-battlefield", "heat3d-r6", "heat3d-r6-maps"] {
             assert!(!i.get(id).unwrap().supports("linux-x64") && !i.get(id).unwrap().supports("macos-arm64"), "{id}");
         }
-        assert_eq!(i.entries.iter().filter(|e| e.supports("linux-x64")).count(), 22);
-        assert_eq!(i.entries.iter().filter(|e| e.supports("macos-arm64")).count(), 10);
+        assert_eq!(i.entries.iter().filter(|e| e.supports("linux-x64")).count(), 23);
+        assert_eq!(i.entries.iter().filter(|e| e.supports("macos-arm64")).count(), 11);
         assert!(i.get("heat3d-gamecapture").unwrap().supports("macos-arm64") && !i.get("heat3d-dcs").unwrap().supports("macos-arm64"));
     }
 

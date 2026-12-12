@@ -25,12 +25,13 @@ const item = (over: Partial<Item>): Item => ({
 
 describe('the extractors manager, as the panel sees it', () => {
   it('ships the public extractors only, from their repositories', () => {
-    expect(INDEX).toHaveLength(25);
+    expect(INDEX).toHaveLength(26);
     const ids = new Set(INDEX.map((e) => e.id));
-    expect(ids.size).toBe(25);
+    expect(ids.size).toBe(26);
     for (const e of INDEX) {
       expect(e.id).toMatch(/^heat3d-[a-z0-9-]+$/);
-      expect(e.id).not.toMatch(/fetch|models/);
+      // Never a tool that stays on this machine; model packs are public tools since heat3d-wt-models 0.5.0.
+      expect(e.id).not.toMatch(/fetch/);
       expect(e.repo).toMatch(/^Holdi601\/[\w.-]+$/);
       expect(Object.keys(e.assets)).toEqual(Object.keys(e.exe));
       expect(e.assets['windows-x64']).toBe('{id}-{version}-windows-x64.zip');
@@ -38,10 +39,10 @@ describe('the extractors manager, as the panel sees it', () => {
       expect(e.sums).toBe('SHA256SUMS');
     }
     const on = (p: string) => INDEX.filter((e) => p in e.assets).map((e) => e.id);
-    expect(on('linux-x64')).toHaveLength(22);
+    expect(on('linux-x64')).toHaveLength(23);
     expect(on('linux-x64')).not.toContain('heat3d-battlefield');
     expect(on('macos-arm64').sort()).toEqual(
-      ['heat3d-dota', 'heat3d-dota-maps', 'heat3d-dota-replay', 'heat3d-gamecapture', 'heat3d-gamefiles', 'heat3d-riot', 'heat3d-warthunder', 'heat3d-watcher', 'heat3d-wot', 'heat3d-wows'].sort(),
+      ['heat3d-dota', 'heat3d-dota-maps', 'heat3d-dota-replay', 'heat3d-gamecapture', 'heat3d-gamefiles', 'heat3d-riot', 'heat3d-warthunder', 'heat3d-watcher', 'heat3d-wot', 'heat3d-wows', 'heat3d-wt-models'].sort(),
     );
     expect(releasesUrl('Holdi601/X')).toBe('https://github.com/Holdi601/X/releases/latest');
   });
