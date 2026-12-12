@@ -97,7 +97,7 @@ import {
   type Level,
 } from './level';
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
-import { endsOf } from '../data/despawn';
+import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
@@ -4849,7 +4849,8 @@ export class Engine {
           tl.defaultLifetime,
           visible,
           // Figures leave when their data does (`data/despawn.ts`).
-          s.team.figures && this.dataset ? endsOf(this.dataset) : null,
+          // Null for the few frames their rows are indexed in (`endsSoon`): the figures held as with no ends.
+          s.team.figures && this.dataset ? endsSoon(this.dataset) : null,
         );
         cubes = live.data;
         cubeCount = live.count;

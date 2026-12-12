@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { endsOf, holdFor, MAX_HOLD, MIN_HOLD } from './despawn';
+import { endsOf, endsSoon, holdFor, MAX_HOLD, MIN_HOLD } from './despawn';
 import { CUBE_STRIDE, TrackCursor } from './tracks';
 
 interface Row {
@@ -94,5 +96,15 @@ describe('things leave when their data does', () => {
     const shown = shownAt(dataset([...track(0, 0, 10, 0.1), ...track(1, 0, 20, 0.1)], 2));
     expect(shown(10.2)).toEqual([0, 1]);
     expect(shown(10.5)).toEqual([1]);
+  });
+
+  it('the frame asks for the ends between frames, never the rows index whole', () => {
+    // Without a frame loop (tests) `endsSoon` is `endsOf`, the same object.
+    const d = dataset([...track(0, 0, 10, 0.1), ...track(1, 0, 10, 1)], 2);
+    expect(endsSoon(d)).toBe(endsOf(d));
+    // The engine's frame: the soon form only (the whole index held the Match tab's first frame 35 ms).
+    const engine = readFileSync(join(__dirname, '../render/engine.ts'), 'utf8');
+    expect(engine).not.toMatch(/\bendsOf\(/);
+    expect(engine).toMatch(/endsSoon\(this\.dataset\)/);
   });
 });

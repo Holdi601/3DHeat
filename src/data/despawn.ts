@@ -16,7 +16,8 @@
  */
 
 import type { Dataset } from '../state/types';
-import { personRows } from './flight';
+import { personRows, personRowsSteps } from './flight';
+import { soon } from './slices';
 import { positionRows } from '../figures/motion';
 
 /** Seconds a thing is held past its last sample: bounds and how many of its intervals. */
@@ -56,6 +57,17 @@ export function holdFor(interval: number): number {
 export function holdLimit(e: Ends, p: number, lifetime: number): number {
   const h = e.hold[p];
   return h === Infinity ? Infinity : Math.min(lifetime, h);
+}
+
+/**
+ * For the frame: `endsOf` once each person's rows are indexed, null while they are (a slice a frame, `data/slices.ts`
+ * `soon`, the one job every asker shares). Asked for whole in the frame the Match tab opened with 17 matches, the
+ * index held it 35 ms.
+ */
+export function endsSoon(d: Dataset): Ends | null {
+  const hit = cache.get(d);
+  if (hit) return hit;
+  return soon(personRowsSteps, d) instanceof Promise ? null : endsOf(d);
 }
 
 /** Per person, when it ends and how long it is held (`Ends`). Worked out once a dataset. */
