@@ -6,7 +6,9 @@ import { FOLLOW_MODES, LABEL_CATEGORIES, labelFieldsFor, useReplayStore, type Fo
 import { dropLinesOn } from './replayData';
 import { datasetFields, inFieldOrder } from './fields';
 import { FieldPicker } from './FieldPicker';
-import { personAt, unitsOf, vehicleOf } from './units';
+import { personAt, vehicleOf, unitsSteps } from './units';
+import { useSoon } from '../useSoon';
+import { rowsOf } from '../../state/lineage';
 import { UnitList } from './UnitList';
 import { lookTargets } from './pair';
 import { EventList } from './EventList';
@@ -104,7 +106,7 @@ function CameraPanel() {
   const hud = useReplayStore((s) => s.hud);
   const now = usePlayhead(1000);
   const r = useReplayStore.getState;
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   if (!dataset || !index) return null;
   const nameOf = (person: number) => index.units[index.personUnit[person]]?.name ?? String(person);
   // The chart is of the followed unit, else the selected one.

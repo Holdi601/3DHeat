@@ -5,9 +5,9 @@ import { useMatchStore } from '../../state/matchStore';
 import { loadObjectiveFiles, useObjectivesStore } from '../../state/objectivesStore';
 import { OBJECTIVE_LAYERS, modeFromName } from '../../match/objectives';
 import { SOURCE_COLUMN } from '../../data/builder';
-import { matchesOf, pickedMatches, pickMatches } from '../../match/matches';
+import { matchesSteps, pickedMatches, pickMatches, type MatchSet } from '../../match/matches';
+import { useSoon } from '../useSoon';
 import type { GameMatch } from '../../match/wtMatch';
-import type { Dataset } from '../../state/types';
 import { Check, Section } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -20,8 +20,8 @@ import { SpawnControls } from './SpawnControls';
 const swatch = (rgb: readonly number[]) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
 
 /** Each loaded match's mode (`Conq1`, `Dom`) and its name, from its summary or else its file name. */
-export function matchModes(d: Dataset, games: GameMatch[]): { index: number; mode: string; name: string }[] {
-  return matchesOf(d).entries.map((e) => {
+export function matchModes(set: MatchSet, games: GameMatch[]): { index: number; mode: string; name: string }[] {
+  return set.entries.map((e) => {
     const g = games.find((x) => e.id === x.match || e.id.startsWith(x.match));
     const mode = g?.mode || modeFromName(e.id);
     return { index: e.index, mode, name: g?.modeName || mode };
@@ -47,7 +47,9 @@ export function ObjectivesPanel() {
   const timelines = useObjectivesStore((s) => s.timelines);
   const error = useObjectivesStore((s) => s.error);
   const store = useObjectivesStore.getState();
-  const modes = useMemo(() => (dataset ? matchModes(dataset, games) : []), [dataset, games]);
+  // The matches' spans go through every row: between frames (`useSoon`), not in this render (48 ms on 4M rows).
+  const set = useSoon(matchesSteps, dataset);
+  const modes = useMemo(() => (set ? matchModes(set, games) : []), [set, games]);
   const lite = useObjectivesStore((s) => s.lite);
   // A many-match load's objectives come on their own (`objectivesLazy.ts`), without the match documents.
   const layoutShown = useLevelLayoutShown();
@@ -73,8 +75,7 @@ export function ObjectivesPanel() {
     'name',
   );
   const sortedModes = useSorted(byMode, modeSort);
-  if (!dataset || (!any && !modes.some((m) => m.mode))) return null;
-  const set = matchesOf(dataset);
+  if (!dataset || !set || (!any && !modes.some((m) => m.mode))) return null;
   const picked = pickedMatches(set, filters, session);
   const pickedSet = picked === null ? null : new Set(picked);
   const modeOn = (indices: number[]) => !!pickedSet && indices.length === pickedSet.size && indices.every((i) => pickedSet.has(i));

@@ -13,7 +13,9 @@ import {
   type FlightSeries,
 } from '../../data/flight';
 import { fieldName, formatValue } from './fields';
-import { personAt, sortUnits, unitsOf, type Unit } from './units';
+import { personAt, sortUnits, unitsSteps, type Unit, type UnitIndex } from './units';
+import { useSoon } from '../useSoon';
+import { rowsOf } from '../../state/lineage';
 import { usePlayhead, clock } from './hooks';
 import {
   CHART_COLORS,
@@ -40,7 +42,7 @@ interface Line {
 }
 
 /** The units on the chart: the followed, the target and the selected one, then those added. */
-export function chartUnits(index: ReturnType<typeof unitsOf>, keys: (string | null)[]): Unit[] {
+export function chartUnits(index: UnitIndex, keys: (string | null)[]): Unit[] {
   const out: Unit[] = [];
   for (const k of keys) {
     const u = k ? index.byKey.get(k) : undefined;
@@ -74,7 +76,8 @@ export function ChartDock() {
   const dots = useRef<SVGGElement>(null);
   const readout = useRef<HTMLDivElement>(null);
   useLang();
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  // The unit index between frames (`useSoon`, one job for every asker), not in this render (32 ms on 17 matches).
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const on = !!dataset && !!index && chart.open && mode === 'team';
 
   const picked = useMemo(

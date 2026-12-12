@@ -8,7 +8,9 @@ import { t, useLang } from '../../i18n';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder } from './fields';
 import { FieldPicker } from './FieldPicker';
-import { personAt, unitsOf, vehicleOf, type Unit } from './units';
+import { personAt, vehicleOf, type Unit, unitsSteps } from './units';
+import { useSoon } from '../useSoon';
+import { rowsOf } from '../../state/lineage';
 import { groundProbe, teamName } from './replayView';
 import { unitsPerMetre } from './replayData';
 import { selectAndFollow } from './ReplayOverlay';
@@ -102,7 +104,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const rawBody = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
   useLang();
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const unit = index?.byKey.get(unitKey) ?? null;
   const fields = useMemo(() => (dataset ? datasetFields(dataset) : []), [dataset]);
   const following = !!unit && followUnit === unit.key;
@@ -270,7 +272,7 @@ function PairStrip({ a, b }: { a: string; b: string }) {
   const body = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLSpanElement>(null);
   useLang();
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const fields = useMemo(() => (dataset ? datasetFields(dataset) : []), [dataset]);
   const ua = index?.byKey.get(a) ?? null;
   const ub = index?.byKey.get(b) ?? null;

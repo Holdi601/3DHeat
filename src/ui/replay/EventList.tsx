@@ -13,7 +13,8 @@ import { defaultEventKinds, eventBursts, eventKinds, eventRowsSteps, eventText, 
 import { useSoon, useSoonWith } from '../useSoon';
 import type { SliceJob } from '../../data/slices';
 import { clock, useRowsDataset, withHeights } from './hooks';
-import { partyName, sortUnits, unitsOf } from './units';
+import { partyName, sortUnits, unitsSteps, type UnitIndex } from './units';
+import { rowsOf } from '../../state/lineage';
 import { flyTo } from './replayView';
 import { useObjectivesStore } from '../../state/objectivesStore';
 import { captureMarks, objectiveSources, type CaptureMark } from '../../render/objectives';
@@ -57,7 +58,7 @@ const LIST_STEP = 1 << 14;
 function* listedSteps(
   dataset: Dataset,
   events: EventRows,
-  index: ReturnType<typeof unitsOf>,
+  index: UnitIndex,
   filters: FilterSpec[],
   session: number,
   effective: readonly string[],
@@ -131,7 +132,8 @@ export function EventList() {
   const events = useSoon(eventRowsSteps, dataset) ?? null;
   // The battles' captures: zone, side, moment, of the matches played.
   const captures = useMemo(() => (dataset ? captureMarks(dataset, objectiveSources(dataset, games, timelines, filters, session)) : []), [dataset, games, timelines, filters, session]);
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  // The unit index between frames (`useSoon`, one job for every asker), not in this render (32 ms on 17 matches).
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const dkey = useMemo(() => (dataset ? dataKey(dataset) : ''), [dataset]);
 
   // Every kind and how often it happens, for the chips.

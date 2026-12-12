@@ -10,8 +10,9 @@ import { SortControl } from '../sort/SortControl';
 import { sortList } from '../sort/order';
 import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
-import { personAt, sortUnits, unitsInPlaySteps, unitsOf, vehicleOf, type Unit, type UnitKind } from './units';
-import { useSoonWith } from '../useSoon';
+import { personAt, sortUnits, unitsInPlaySteps, vehicleOf, type Unit, type UnitKind, unitsSteps } from './units';
+import { useSoonWith, useSoon } from '../useSoon';
+import { rowsOf } from '../../state/lineage';
 import { useStagedCount } from '../Staged';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
@@ -53,7 +54,7 @@ export function UnitList() {
   const [query, setQuery] = useState('');
   // Decoys, shells and debris: hundreds in an air combat recording, out of the lists unless asked for.
   const [decoys, setDecoys] = useState(false);
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const allowed = useMemo(() => {
     const f = filters.find((x) => x.kind === 'persons');
     return f && f.kind === 'persons' ? new Set(f.allowed) : null;

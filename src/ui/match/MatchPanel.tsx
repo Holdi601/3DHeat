@@ -20,7 +20,8 @@ import {
   type Rate,
   type Side,
 } from '../../match/matchDoc';
-import { matchesOf, pickedMatches } from '../../match/matches';
+import { matchesSteps, pickedMatches } from '../../match/matches';
+import { useSoon } from '../useSoon';
 import { ALL, ALL_FILES, useMatchStore, wantMatch } from '../../state/matchStore';
 import { SummaryCard } from './SummaryCard';
 import { loadObjectiveFiles } from '../../state/objectivesStore';
@@ -126,20 +127,21 @@ function MatchesSection() {
   const session = useStore((s) => s.team.session);
   const store = useMatchStore.getState();
   // Of a many-match load, the matches shown, a few at most: what their files say, read now (`wantMatch`).
+  // The matches' spans go through every row: between frames (`useSoon`), not in this render (48 ms on 4M rows).
+  const set = useSoon(matchesSteps, dataset);
   const shownIds = useMemo(() => {
-    if (!dataset) return '';
-    const set = matchesOf(dataset);
+    if (!set) return '';
     if (set.via === 'whole') return ALL_FILES;
     const picked = pickedMatches(set, filters, session);
     const ids = set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id);
     return ids.length <= MAX_READ ? ids.join('\n') : '';
-  }, [dataset, filters, session]);
+  }, [set, filters, session]);
   useEffect(() => {
     for (const id of shownIds.split('\n')) if (id) wantMatch(id);
   }, [shownIds]);
   // The summaries of the matches shown, where they have no scoreboard of their own (a load of one match: its own,
   // whatever the data calls the match).
-  const single = !!dataset && matchesOf(dataset).entries.length <= 1;
+  const single = !!set && set.entries.length <= 1;
   const shownSummaries = single || !shownIds ? summaries : summaries.filter((s) => shownIds.split('\n').some((id) => id === s.id || id.startsWith(s.id) || s.id.startsWith(id)));
   const input = useRef<HTMLInputElement>(null);
   const recent = useRecent('match.list');

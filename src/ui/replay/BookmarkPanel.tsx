@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import type { Dataset } from '../../state/types';
@@ -16,7 +16,8 @@ import {
   type Bookmark,
 } from './bookmarks';
 import { clock, useRowsDataset, withHeights } from './hooks';
-import { personAt, unitsOf } from './units';
+import { personAt, unitsOf, unitsSteps } from './units';
+import { rowsOf } from '../../state/lineage';
 import { flyTo } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { eventWords } from './EventList';
@@ -112,7 +113,8 @@ export function BookmarkPanel() {
   }, [dataset]);
   // Worked out between frames (`useSoon`): none listed for the few frames until then.
   const marks = useSoon(autoBookmarksSteps, dataset) ?? NO_MARKS;
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  // The unit index between frames (`useSoon`, one job for every asker), not in this render (32 ms on 17 matches).
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const nameOf = (b: Bookmark) =>
     b.label ||
     (b.follow ? (index?.byKey.get(b.follow.unit)?.name ?? '') : t('replay.bookmarks.freeCamera'));
