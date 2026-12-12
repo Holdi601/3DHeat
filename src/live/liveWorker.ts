@@ -13,6 +13,7 @@
 import type { ColumnMapping, Dataset } from '../state/types';
 import { buildDataset } from './build';
 import { parseRows, type LiveRow } from './protocol';
+import { AheadRows } from './ahead';
 import { pack, squeeze, unpack, unsqueeze, type Packet, type RowsText } from './pack';
 import { LiveTable } from './table';
 
@@ -56,6 +57,16 @@ let bad = 0;
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const post = (r: LiveWorkerResponse, transfer?: Transferable[]) => (transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r));
 
+/** Rows that came ahead of a gap, by session (`ahead.ts`). */
+const ahead = new Map<string, AheadRows>();
+
+function drainAhead(sid: string, t: LiveTable): void {
+  const a = ahead.get(sid);
+  if (!a) return;
+  a.drain(t);
+  if (!a.rows) ahead.delete(sid);
+}
+
 function take(sid: string, from: number, rows: LiveRow[]): void {
   let t = tables.get(sid);
   if (!t) {
@@ -63,12 +74,17 @@ function take(sid: string, from: number, rows: LiveRow[]): void {
     tables.set(sid, t);
   }
   if (from > t.received) {
-    post({ kind: 'gap', sid, expected: t.received, got: from });
+    let a = ahead.get(sid);
+    if (!a) ahead.set(sid, (a = new AheadRows()));
+    a.keep(from, rows);
+    // The hole: from the rows had up to the first kept ahead.
+    post({ kind: 'gap', sid, expected: t.received, got: a.first });
     return;
   }
   if (from + rows.length <= t.received) return;
   const feedBefore = t.feedRows;
   t.add(from, rows);
+  drainAhead(sid, t);
   counts(sid, t, t.feedRows - feedBefore);
 }
 
@@ -142,6 +158,7 @@ ctx.onmessage = async (ev: MessageEvent<LiveWorkerRequest>) => {
     }
     case 'drop':
       tables.delete(req.sid);
+      ahead.delete(req.sid);
       return;
     case 'snapshot': {
       const t = tables.get(req.sid);
@@ -164,6 +181,7 @@ ctx.onmessage = async (ev: MessageEvent<LiveWorkerRequest>) => {
       const ok = !!t && t.received > (had?.received ?? -1);
       if (ok) {
         tables.set(req.sid, t);
+        drainAhead(req.sid, t);
         counts(req.sid, t, Math.min(t.feed.length, 20));
       }
       post({ kind: 'restored', id: req.id, ok, received: tables.get(req.sid)?.received ?? 0 });

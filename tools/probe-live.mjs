@@ -10,6 +10,10 @@
  * frame with nothing), and how far the playhead runs behind the newest row. On the graphics card, headless
  * (--sw: software rendering, frame times then mean nothing and only the other checks count). Hold the GPU lock
  * (work/gpu-lock.py) around it. Exit 1 when a check fails.
+ *
+ * `--ui`: a production build (`vite build`, then `vite preview`), as a person uses it: "Watch a game live" pressed
+ * on the start screen (the Watcher's default address, so a running Watcher or tools/live_replay.py --watch feeds
+ * it), frame times from the page's soak counters (`?soak`), the lag from the Live card.
  */
 import { chromium } from 'playwright';
 import { startFeed } from './live-feed.mjs';
@@ -23,10 +27,13 @@ const url = opt('url', 'http://127.0.0.1:5273/');
 const backend = opt('backend', 'webgpu');
 const seconds = Number(opt('seconds', 30));
 const sw = argv.includes('--sw');
-const feed = opt('feed', null) ? { url: opt('feed'), stop() {}, external: true } : await startFeed({ units: Number(opt('units', 200)), hz: Number(opt('hz', 5)), backlogSeconds: Number(opt('backlog', 60)) });
+const ui = argv.includes('--ui');
+const feed = ui ? { url: 'http://127.0.0.1:41980', stop() {}, external: true } : opt('feed', null) ? { url: opt('feed'), stop() {}, external: true } : await startFeed({ units: Number(opt('units', 200)), hz: Number(opt('hz', 5)), backlogSeconds: Number(opt('backlog', 60)) });
 console.log(`feed ${feed.url}${feed.external ? '' : ' (synthetic)'}`);
 
+// On the graphics card through the installed Edge (Playwright's own Chromium lacks the D3D12 shader compiler WebGPU needs).
 const browser = await chromium.launch({
+  ...(sw ? {} : { channel: opt('channel', 'msedge') }),
   args: sw
     ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']
     : ['--headless=new', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2'],
@@ -42,8 +49,42 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.log('  console:', m.text().slice(0, 200));
   });
+  if (ui) {
+    await page.goto(`${url}${url.includes('?') ? '&' : '?'}backend=${backend}&soak`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!globalThis.__heat3dSoak, null, { timeout: 60_000 });
+    const t0 = Date.now();
+    await page.getByTestId('start-live').or(page.getByTestId('source-live')).first().click({ timeout: 60_000 });
+    await page.getByTestId('live-badge').waitFor({ timeout: 120_000 });
+    const firstMs = Date.now() - t0;
+    // The level, the figures and the first datasets arrive first (once): then the steady live view is measured.
+    await page.waitForTimeout(Number(opt('settle', 20)) * 1000);
+    await page.evaluate(() => globalThis.__heat3dSoak.health());
+    const lags = [];
+    for (let i = 0; i < seconds; i++) {
+      await page.waitForTimeout(1000);
+      const txt = await page.getByTestId('live-card').innerText();
+      const m = /([\d.,]+) s/.exec(txt);
+      if (m) lags.push(Number(m[1].replace(',', '.')));
+    }
+    const h = await page.evaluate(() => globalThis.__heat3dSoak.health());
+    const card = (await page.getByTestId('live-card').innerText()).replace(/\s+/g, ' ');
+    console.log(`card: ${card.slice(0, 200)}`);
+    console.log(`frames ${h.frames} in ${seconds} s, p50 ${h.p50.toFixed(1)} ms, p99 ${h.p99.toFixed(1)} ms, max ${h.maxGap.toFixed(1)} ms, long tasks ${h.longTasks} (longest ${h.longestTask.toFixed(0)} ms), rows ${h.rows}, backend ${h.backend}`);
+    check('the first live picture comes quickly', firstMs < 30_000, `${(firstMs / 1000).toFixed(1)} s from the button to LIVE`);
+    check('still live', await page.getByTestId('live-badge').isVisible());
+    check('lag stays small', lags.length > 0 && Math.max(...lags) < 5, `behind ${lags.join(', ')} s`);
+    check('no page errors', h.errors.length === 0, h.errors.slice(0, 3).join(' | '));
+    if (!sw) {
+      check('frame p99 under 25 ms', h.p99 < 25, `${h.p99.toFixed(1)} ms`);
+      check('no frame over 50 ms', h.maxGap < 50, `${h.maxGap.toFixed(1)} ms`);
+    }
+    if (argv.includes('--shot')) await page.screenshot({ path: opt('shot', 'live.png') });
+    await browser.close();
+    console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
+    process.exit(failed ? 1 : 0);
+  }
   await page.goto(`${url}${url.includes('?') ? '&' : '?'}backend=${backend}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat?.modules), null, { timeout: 60_000 });
+  await page.waitForFunction(() => Boolean(globalThis.__heat3dSession?.client?.engine && globalThis.__3dheat?.modules), null, { timeout: 60_000 });
   const t0 = Date.now();
   await page.evaluate(async (feedUrl) => {
     const live = await globalThis.__3dheat.modules['live/live']();
@@ -60,7 +101,7 @@ try {
   const r = await page.evaluate(
     (ms) =>
       new Promise((done) => {
-        const e = globalThis.__3dheat_engine;
+        const e = globalThis.__heat3dSession.client.engine;
         const store = globalThis.__3dheat.useStore;
         const live = globalThis.__live.useLive;
         const frames = [];

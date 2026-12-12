@@ -26,8 +26,8 @@ export const PACKET_MAX = 40_000;
 /** Rows are packed at most this often, ms. */
 const PACK_MS = 250;
 /** Live messages a second at most, and at once (the server takes ten view messages a second, all kinds). */
-const RATE = 4;
-const BURST = 8;
+const RATE = 6;
+const BURST = 12;
 /** Bytes a second of live messages at most, and at once (the server takes 256 KiB a second, all messages). */
 const BYTES_RATE = 150_000;
 const BYTES_BURST = 400_000;
@@ -88,7 +88,7 @@ interface Relay {
   packedAt: number;
   infoAt: number;
   /** Members who asked for rows from before the log: answered once a snapshot is made. */
-  waitingSnap: Map<number, number>;
+  waitingSnap: Map<number, { n: number; u: number }>;
 }
 
 let relay: Relay | null = null;
@@ -123,7 +123,7 @@ async function publishSnapshot(r: Relay, first: boolean): Promise<void> {
     r.log = r.log.filter((p) => p.to > received);
     r.logBytes = r.log.reduce((n, p) => n + p.z.length, 0);
     r.logFrom = first ? received : Math.min(received, ...r.log.map((p) => p.from));
-    for (const [m, n] of r.waitingSnap) answer(r, m, n);
+    for (const [m, w] of r.waitingSnap) answer(r, m, w.n, w.u);
     r.waitingSnap.clear();
     out.push({ json: info(r), to: [] });
   } catch {
@@ -133,15 +133,16 @@ async function publishSnapshot(r: Relay, first: boolean): Promise<void> {
   }
 }
 
-/** A member has rows up to `n`: what it lacks, sent to it alone. */
-function answer(r: Relay, member: number, n: number): void {
+/** A member has rows up to `n`: what it lacks, sent to it alone (what was still queued for it goes: sent anew). */
+function answer(r: Relay, member: number, n: number, upTo = Infinity): void {
   if (!r.snap) return;
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].to.length === 1 && out[i].to[0] === member) out.splice(i, 1);
   if (n < r.logFrom) {
     if (n < r.snap.n) out.push({ json: info(r), to: [member] });
     n = Math.max(n, r.snap.n);
   }
   for (const p of r.log) {
-    if (p.to <= n) continue;
+    if (p.to <= n || p.from >= upTo) continue;
     out.push({ json: liveMsg(r.sid, p), to: [member] });
     liveFeedStats.resent++;
   }
@@ -152,7 +153,7 @@ export function receiveLiveAsk(from: number, json: string, isHost: boolean): boo
   if (!json.startsWith('{"k":"livw"')) return false;
   const r = relay;
   if (!isHost || !r) return true;
-  let m: { s?: unknown; n?: unknown };
+  let m: { s?: unknown; n?: unknown; u?: unknown };
   try {
     m = JSON.parse(json) as typeof m;
   } catch {
@@ -161,13 +162,14 @@ export function receiveLiveAsk(from: number, json: string, isHost: boolean): boo
   if (m.s !== r.sid || typeof m.n !== 'number' || !Number.isFinite(m.n) || m.n < 0) return true;
   liveFeedStats.asks++;
   const n = m.n;
+  const upTo = typeof m.u === 'number' && m.u > n ? m.u : Infinity;
   // From before the log (or the snapshot is old): a new snapshot, then the packets since.
   if (!r.snap || n < r.logFrom) {
-    r.waitingSnap.set(from, n);
+    r.waitingSnap.set(from, { n, u: Infinity });
     if (!r.snapping && performance.now() - r.snapAt >= SNAP_MS) void publishSnapshot(r, false);
     return true;
   }
-  answer(r, from, n);
+  answer(r, from, n, upTo);
   return true;
 }
 
@@ -214,6 +216,8 @@ function hostTick(now: number, members: number): void {
         r.packing = false;
       });
   }
+  // Members waiting for a snapshot that could not be made yet (one was made a moment ago): made now.
+  if (r.waitingSnap.size && !r.snapping && now - r.snapAt >= SNAP_MS) void publishSnapshot(r, false);
   if (now - r.infoAt >= INFO_MS && r.snap) {
     r.infoAt = now;
     out.push({ json: info(r), to: [] });
@@ -257,7 +261,8 @@ interface Following {
 }
 
 let following: Following | null = null;
-let wanted: { n: number } | null = null;
+/** Rows asked for: from `n` (the rows had) up to `u` (the first kept ahead; Infinity: all since). */
+let wanted: { n: number; u: number } | null = null;
 
 function received(sid: string): number {
   return useLive.getState().sessions[sid]?.received ?? 0;
@@ -273,7 +278,7 @@ async function fetchSnapshot(f: Following, snap: Snap): Promise<void> {
     if (following !== f) return;
     await restoreInto(f.sid, await blob.arrayBuffer());
     // The rows since the snapshot: asked for now, rather than at the next gap.
-    if (following === f) wanted = { n: received(f.sid) };
+    if (following === f) wanted = { n: received(f.sid), u: Infinity };
   } catch {
     f.snap = null;
   } finally {
@@ -283,7 +288,7 @@ async function fetchSnapshot(f: Following, snap: Snap): Promise<void> {
 
 /** A view message from the host that is its live feed: taken, and true; anything else: false. */
 export function receiveLiveFeed(from: number, json: string, hostId: number | null): boolean {
-  if (!json.startsWith('{"k":"live')) return false;
+  if (!json.startsWith('{"k":"live"') && !json.startsWith('{"k":"livi"')) return false;
   if (from !== hostId) return true;
   let m: { k?: unknown; s?: unknown; z?: unknown; i?: unknown; n?: unknown; snap?: unknown; e?: unknown; f?: unknown };
   try {
@@ -304,8 +309,8 @@ export function receiveLiveFeed(from: number, json: string, hostId: number | nul
     if (!hostSession(info)) return true;
     following = { sid: info.id, hostRows: 0, snap: null, fetching: false, askedAt: -Infinity, askedN: -1, ended: false };
     const f = following;
-    gaps.set(info.id, () => {
-      if (following === f) wanted = { n: received(f.sid) };
+    gaps.set(info.id, (have, aheadFrom) => {
+      if (following === f) wanted = { n: have, u: aheadFrom };
     });
   } else hostSession(info);
   const f = following;
@@ -330,11 +335,11 @@ function memberTick(now: number, hostId: number | null, want: Want): void {
   }
   // The host is further than this member and nothing fills it (the last packet was lost): asked for.
   const have = received(f.sid);
-  if (!wanted && !f.fetching && f.hostRows > have && now - f.askedAt > ASK_MS * 2) wanted = { n: have };
+  if (!wanted && !f.fetching && f.hostRows > have && now - f.askedAt > ASK_MS * 2) wanted = { n: have, u: Infinity };
   if (wanted && !f.fetching && (now - f.askedAt > ASK_MS || wanted.n !== f.askedN)) {
     f.askedAt = now;
     f.askedN = wanted.n;
-    want(JSON.stringify({ k: 'livw', s: f.sid, n: wanted.n }), hostId);
+    want(JSON.stringify({ k: 'livw', s: f.sid, n: wanted.n, ...(Number.isFinite(wanted.u) ? { u: wanted.u } : {}) }), hostId);
     wanted = null;
   }
 }

@@ -89,3 +89,33 @@ describe('live packets', () => {
     expect(packed * 3).toBeLessThan(raw);
   });
 });
+
+describe('rows ahead of a gap', async () => {
+  const { AheadRows } = await import('./ahead');
+  it('are kept until the gap is filled, then join on in order', () => {
+    const t = new LiveTable();
+    const a = new AheadRows();
+    t.add(0, rows.slice(0, 100));
+    // 100..200 lost; 200..300 and 300..400 came (out of order).
+    a.keep(300, rows.slice(300, 400));
+    a.keep(200, rows.slice(200, 300));
+    expect(a.first).toBe(200);
+    expect(a.drain(t)).toBe(0);
+    // The resend of the hole, overlapping what is kept.
+    t.add(100, rows.slice(100, 250));
+    a.drain(t);
+    expect(t.received).toBe(400);
+    expect(a.rows).toBe(0);
+    const whole = new LiveTable();
+    whole.add(0, rows.slice(0, 400));
+    expect(new Uint8Array(t.parquet(HINTS))).toEqual(new Uint8Array(whole.parquet(HINTS)));
+  });
+
+  it('keep at most their limit, dropping the furthest ahead', () => {
+    const a = new AheadRows(150);
+    a.keep(100, rows.slice(100, 200));
+    a.keep(300, rows.slice(300, 400));
+    expect(a.rows).toBe(100);
+    expect(a.first).toBe(100);
+  });
+});

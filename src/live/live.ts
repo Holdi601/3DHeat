@@ -200,13 +200,13 @@ function onWorker(r: LiveWorkerResponse): void {
   if (r.kind === 'counts') return void onCounts(r.counts);
   if (r.kind === 'gap') {
     // Rows were lost on the way (a member's link): the whole session again from its start.
-    gaps.get(r.sid)?.();
+    gaps.get(r.sid)?.(r.expected, r.got);
     return;
   }
 }
 
 /** What to do when a session's rows have a gap: a connection asks its source again. */
-export const gaps = new Map<string, () => void>();
+export const gaps = new Map<string, (have: number, aheadFrom: number) => void>();
 
 function onCounts(c: LiveCounts): void {
   const st = useLive.getState();

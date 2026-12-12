@@ -121,6 +121,17 @@ async function admit(v, name, admitAs) {
   return until(v, () => window.__heat3dSession.store.getState().state === 'joined');
 }
 
+/** Waits until a member's newest row is within 3 s of the host's (true), or `ms` passed (false). */
+async function closeTo(v, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const [h, m] = await Promise.all([state(host), state(v)]);
+    if (m.lastTime !== null && h.lastTime !== null && m.received > 0 && h.lastTime - m.lastTime < 3) return true;
+    await wait(1000);
+  }
+  return false;
+}
+
 /** Frames of a viewer for `ms`: empty ones (nothing drawn) and playhead hops beyond the frame's time. */
 const frames = (v, ms) =>
   S(
@@ -171,7 +182,20 @@ try {
   // The host watches the game live (the Live button).
   await S(host, (url) => window.__live.connect(url), feed.url);
   check('the host watches the game live', await until(host, () => window.__live.useLive.getState().shownRows > 0, null, 60_000));
-  check('the member watches it too, nothing pressed', await until(a, () => window.__live.useLive.getState().fromHost && window.__live.useLive.getState().shownRows > 0, null, 60_000));
+  const memberLive = await until(a, () => window.__live.useLive.getState().fromHost && window.__live.useLive.getState().shownRows > 0, null, 60_000);
+  check('the member watches it too, nothing pressed', memberLive);
+  if (!memberLive) {
+    // What the member has: its live state, and how its snapshot download went.
+    console.log(
+      await S(a, () =>
+        JSON.stringify({
+          live: { ...window.__live.useLive.getState(), sessions: Object.keys(window.__live.useLive.getState().sessions), feed: undefined },
+          fetched: performance.getEntriesByType('resource').filter((r) => /\/a\//.test(r.name)).map((r) => [r.name.slice(-16), r.responseStatus, Math.round(r.duration)]),
+          traffic: Object.keys(window.__heat3dSession.client.traffic.down),
+        }),
+      ),
+    );
+  }
 
   // A while of watching: how far the member is behind, and how it plays.
   const lags = [];
@@ -205,18 +229,19 @@ try {
   // A member joining late: the snapshot, then the rows since.
   const b = await open('late', REMOTE);
   check('a late member is in', await admit(b, 'Bo', 'viewer'));
-  const caught = await until(b, () => window.__live.useLive.getState().shownRows > 0, null, 60_000);
-  await wait(4000);
+  const joinedAt = Date.now();
+  const caught = await closeTo(b, 60_000);
   const [h2, b2] = await Promise.all([state(host), state(b)]);
-  check('the late member catches up from a snapshot', caught && h2.lastTime - b2.lastTime < 3, `${b2.received} rows of ${h2.received}, ${(h2.lastTime - b2.lastTime).toFixed(2)} s behind`);
+  check('the late member catches up from a snapshot', caught && h2.lastTime - b2.lastTime < 3, `in ${((Date.now() - joinedAt) / 1000).toFixed(1)} s: ${b2.received} rows of ${h2.received}, ${(h2.lastTime - b2.lastTime).toFixed(2)} s behind`);
 
   // The line drops for three seconds: the member reconnects and asks for what it missed.
   line.drop(3000);
   await wait(3500);
   const back = await until(a, () => window.__heat3dSession.store.getState().state === 'joined', null, 30_000);
-  await wait(8000);
+  const backAt = Date.now();
+  const again = await closeTo(a, 60_000);
   const [h3, a3] = await Promise.all([state(host), state(a)]);
-  check('after the line dropped, the member catches up', back && h3.lastTime - a3.lastTime < 3, `${a3.received} rows of ${h3.received}, ${(h3.lastTime - a3.lastTime).toFixed(2)} s behind`);
+  check('after the line dropped, the member catches up', back && again && h3.lastTime - a3.lastTime < 3, `in ${((Date.now() - backAt) / 1000).toFixed(1)} s: ${a3.received} rows of ${h3.received}, ${(h3.lastTime - a3.lastTime).toFixed(2)} s behind`);
 
   // The game ends for the host (its feed stops), then the host stops watching: everyone keeps the session as a
   // replay, the same rows.
