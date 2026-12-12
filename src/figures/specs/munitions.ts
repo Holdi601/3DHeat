@@ -262,9 +262,93 @@ profiled('agm-86', seeker(0.07, 0.1, 0.31));
 M['agm-114-hellfire'] = { cls: 'agm', length: 1.63, diameter: 0.178, nose: 'blunt', profile: seeker(0.07, 0.03, 0.089), fins: [{ at: 0.25, span: 0.33, chord: 0.12, tip: 0.04 }, { at: 0.85, span: 0.33, chord: 0.2, tip: 0.1 }] };
 
 
+// ---------------------------------------------------------------- the rest of DCS's weapons (2026-12)
+// Published lengths and diameters; fins and wings from general shape and photographs (estimates, general proportions).
+
+// Air-to-air. R-33 (AA-9): the MiG-31's long-range missile, cropped-delta wings at the tail (4.15 m, 380 mm). R.550
+// Magic II: two sets of canards in line behind the seeker, broad tail fins (2.75 m, 157 mm). PL-8 (Python 3): the big
+// swept canards and the wide swept tail (2.95 m, 160 mm). MIM-72 Chaparral: the AIM-9D's body on a ground launcher
+// (2.91 m).
+M['r-33'] = { cls: 'aam', length: 4.15, diameter: 0.38, nose: 'ogive', profile: seeker(0.12, 0.006, 0.19), fins: [{ at: 0.8, span: 1.16, chord: 0.95, tip: 0.3 }] };
+M['magic-2'] = { cls: 'aam', length: 2.75, diameter: 0.157, nose: 'blunt', profile: seeker(0.04, 0.04, 0.0785), fins: [{ at: 0.07, span: 0.4, chord: 0.1, tip: 0.04 }, { at: 0.13, span: 0.6, chord: 0.18, tip: 0.05 }, { at: 0.86, span: 0.66, chord: 0.35, tip: 0.2 }] };
+M['python-3'] = { cls: 'aam', length: 2.95, diameter: 0.16, nose: 'blunt', profile: seeker(0.04, 0.04, 0.08), fins: [{ at: 0.1, span: 0.64, chord: 0.28, tip: 0.04 }, { at: 0.84, span: 0.86, chord: 0.45, tip: 0.15 }] };
+M['mim-72'] = { ...M['aim-9d'], cls: 'sam', length: 2.91 };
+
+// Air-to-ground. AGM-45 Shrike: the Sparrow-like body, cropped-delta mid wings and small tail fins (3.05 m, 203 mm).
+// AGM-62 Walleye: the TV glide bomb, glass nose and big delta wings at the tail (3.44 m, 318 mm, 1.16 m span).
+// M117: the 750 lb general-purpose bomb, fat with a short tail cone (2.16 m, 410 mm).
+M['agm-45'] = { cls: 'agm', length: 3.05, diameter: 0.203, nose: 'ogive', profile: seeker(0.13, 0.006, 0.1015), fins: [{ at: 0.45, span: 0.91, chord: 0.6, tip: 0.15 }, { at: 0.9, span: 0.6, chord: 0.3, tip: 0.15 }] };
+M['agm-62'] = { cls: 'guided-bomb', length: 3.44, diameter: 0.318, nose: 'blunt', profile: seeker(0.05, 0.1, 0.159), fins: [{ at: 0.78, span: 1.16, chord: 1.0, tip: 0.05 }] };
+M['m117-bomb'] = { cls: 'bomb', length: 2.16, diameter: 0.41, nose: 'round', profile: [[0, 0.05], [0.05, 0.13], [0.14, 0.19], [0.24, 0.205], [0.6, 0.205], [0.74, 0.16], [0.86, 0.12], [1, 0.11]], fins: [{ at: 0.83, span: 0.56, chord: 0.38, tip: 0.3, x: true }] };
+
+// Anti-tank. 9M14 Malyutka (AT-3): small, four broad wings at the tail (0.86 m, 125 mm, 0.39 m span). 9M114 Shturm
+// (AT-6) and 9M120 Ataka (AT-9): the long slim body, folding tail fins and small front canards (1.83 m and 2.05 m,
+// 130 mm). 9M119 Refleks / Svir (AT-11): the gun-launched round with pop-out fins (0.69 m, 125 mm).
+M['9m14-malyutka'] = { cls: 'atgm', length: 0.86, diameter: 0.125, nose: 'blunt', profile: seeker(0.12, 0.03, 0.0625), fins: [{ at: 0.82, span: 0.39, chord: 0.2, tip: 0.13, x: true }] };
+M['9m114-shturm'] = { cls: 'atgm', length: 1.83, diameter: 0.13, nose: 'cone', profile: seeker(0.12, 0.006, 0.065), fins: [{ at: 0.14, span: 0.2, chord: 0.06, tip: 0.03 }, { at: 0.9, span: 0.36, chord: 0.12, tip: 0.08 }] };
+M['9m120-ataka'] = { ...M['9m114-shturm'], length: 2.05 };
+M['9m119-refleks'] = { cls: 'atgm', length: 0.69, diameter: 0.125, nose: 'cone', profile: seeker(0.2, 0.006, 0.0625), fins: [{ at: 0.85, span: 0.28, chord: 0.1, tip: 0.06, x: true }] };
+
+// SAMs. 9M33 (SA-8 Osa): canards behind the radome, tail fins (3.16 m, 209 mm). 57E6 (Pantsir): the thin dart on the
+// fat booster (3.2 m; 90 and 170 mm). Roland: a short body, four cropped fins at the tail (2.4 m, 160 mm). 9M31 (SA-9)
+// and 9M333 (SA-13): small canards and tail fins (1.8 m and 2.23 m, 120 mm). 5V27 (SA-3 Neva): the sustainer with
+// canards and mid wings on the big finned booster (6.09 m; 375 and 550 mm). SM-2 MR: long low strakes and tail fins
+// (4.72 m, 343 mm); SM-2 ER: on its booster (7.98 m). RIM-116: a Sidewinder-sized body, small tail fins (2.79 m,
+// 127 mm).
+M['9m33-osa'] = { cls: 'sam', length: 3.16, diameter: 0.209, nose: 'ogive', profile: seeker(0.12, 0.006, 0.1045), fins: [{ at: 0.12, span: 0.5, chord: 0.22, tip: 0.05 }, { at: 0.88, span: 0.65, chord: 0.4, tip: 0.2 }] };
+M['57e6-pantsir'] = { cls: 'sam', length: 3.2, diameter: 0.17, nose: 'cone', profile: [[0, 0.004], [0.08, 0.035], [0.14, 0.045], [0.45, 0.045], [0.5, 0.085], [1, 0.085]], fins: [{ at: 0.4, span: 0.22, chord: 0.12, tip: 0.05 }, { at: 0.95, span: 0.46, chord: 0.22, tip: 0.15 }] };
+M['roland-missile'] = { cls: 'sam', length: 2.4, diameter: 0.16, nose: 'ogive', profile: seeker(0.12, 0.006, 0.08), fins: [{ at: 0.82, span: 0.5, chord: 0.42, tip: 0.25 }] };
+M['9m31-strela'] = { cls: 'sam', length: 1.8, diameter: 0.12, nose: 'blunt', profile: seeker(0.05, 0.03, 0.06), fins: [{ at: 0.1, span: 0.3, chord: 0.1, tip: 0.03 }, { at: 0.9, span: 0.36, chord: 0.15, tip: 0.08 }] };
+M['9m333-strela'] = { ...M['9m31-strela'], length: 2.23 };
+M['5v27-neva'] = { cls: 'sam', length: 6.09, diameter: 0.55, nose: 'ogive', profile: [[0, 0.005], [0.05, 0.12], [0.1, 0.1875], [0.55, 0.1875], [0.58, 0.275], [1, 0.275]], fins: [{ at: 0.08, span: 0.6, chord: 0.25, tip: 0.06 }, { at: 0.47, span: 1.2, chord: 0.7, tip: 0.2, x: true }, { at: 0.95, span: 2.2, chord: 0.7, tip: 0.4 }] };
+M['sm-2mr'] = { cls: 'sam', length: 4.72, diameter: 0.343, nose: 'ogive', profile: seeker(0.12, 0.006, 0.1715), fins: [{ at: 0.5, span: 0.6, chord: 2.0, tip: 1.6 }, { at: 0.94, span: 1.08, chord: 0.4, tip: 0.2 }] };
+M['sm-2er'] = { cls: 'sam', length: 7.98, diameter: 0.457, nose: 'ogive', profile: [[0, 0.005], [0.04, 0.1], [0.08, 0.1715], [0.6, 0.1715], [0.63, 0.2285], [1, 0.2285]], fins: [{ at: 0.32, span: 0.6, chord: 2.0, tip: 1.6 }, { at: 0.58, span: 1.08, chord: 0.4, tip: 0.2 }, { at: 0.96, span: 1.6, chord: 0.5, tip: 0.3 }] };
+M['rim-116'] = { cls: 'sam', length: 2.79, diameter: 0.127, nose: 'blunt', profile: seeker(0.04, 0.035, 0.0635), fins: [{ at: 0.08, span: 0.28, chord: 0.1, tip: 0.03 }, { at: 0.92, span: 0.43, chord: 0.18, tip: 0.1 }] };
+
 // The V-1 flying bomb: a stubby wing, the pulse jet riding on top at the tail (8.32 x 5.37 m).
 const A: Named<FixedWingSpec> = {
   'v-1': { cls: 'cruise-missile', length: 8.32, span: 5.37, height: 1.42, bodyWidth: 0.84, bodyHeight: 0.84, nose: 0.25, wing: { x: -0.3, span: 5.37, rootChord: 1.4, tipChord: 1.4, sweep: 0, mount: 0 }, tail: { kind: 'single', finHeight: 0.8, finChord: 1.0, tailSpan: 1.8, tailChord: 0.6 }, engines: { kind: 'tail-top', count: 1, diameter: 0.58 } },
+};
+
+/**
+ * DCS's own weapon names as Tacview writes them (lower case): "P_73" is the R-73, "C_8" the S-8, "SA9M330" the Tor's
+ * missile. Each to its figure, or the nearest of the same kind and size where none has its own (noted).
+ */
+const DCS_NAMES: Record<string, string> = {
+  // Air-to-air.
+  'p_73': 'r-73', 'r-73 (aa-11)': 'r-73', 'p_27p': 'r-27r', 'p_27pe': 'r-27er', 'p_27t': 'r-27t', 'p_27te': 'r-27et', 'p_77': 'r-77', 'r-77 (aa-12)': 'r-77',
+  'p_60': 'r-60', 'p_33e': 'r-33', 'p_40r': 'r-40', 'p_40t': 'r-40t',
+  // The MiG-23's R-24: the R-27's size, nearest (no figure of its own).
+  'p_24r': 'r-27r', 'p_24t': 'r-27t',
+  'aim-7e': 'aim-7m', 'aim-7p': 'aim-7m', 'hb-aim-7e': 'aim-7m', 'hb-aim-7e-2': 'aim-7m', 'aim_7': 'aim-7m', 'seasparrow': 'aim-7m',
+  // The Sidewinder's Soviet copies and the Swedish licence builds.
+  'gar-8': 'aim-9b', 'r-3s': 'aim-9b', 'r-3r': 'aim-9b', 'r-13m': 'aim-9d', 'r-13m1': 'aim-9d', 'rb 24': 'aim-9b', 'rb 24j': 'aim-9p', 'rb 74': 'aim-9m',
+  'mmagicii': 'magic-2', 'r_550': 'magic-2', 'r_550_m1': 'magic-2', 'r530f em': 'super-530', 'r_530f_em': 'super-530',
+  // PL-5E II: a Sidewinder-sized missile with double-delta canards, nearest the AIM-9L/M. LD-10: the SD-10's body.
+  'pl-5eii': 'aim-9m', 'pl-8b': 'python-3', 'pl-8a': 'python-3', 'ld-10': 'pl-12',
+  // Air-to-ground.
+  'x_29t': 'kh-29t', 'x_29te': 'kh-29t', 'x_29l': 'kh-29l', 'x_25ml': 'kh-25', 'x_25mr': 'kh-25', 'x_25mp': 'kh-25mp', 'x_58': 'kh-58', 'x_31a': 'kh-31', 'x_31p': 'kh-31', 'x_59m': 'kh-59',
+  'agm_65a': 'agm-65d', 'agm_65b': 'agm-65d', 'agm_65f': 'agm-65d', 'agm_65g': 'agm-65d', 'agm_65h': 'agm-65d', 'agm_65k': 'agm-65d', 'agm_65l': 'agm-65e', 'rb75t': 'agm-65d', 'rb75b': 'agm-65d', 'rb75': 'agm-65d',
+  'agm_45a': 'agm-45', 'agm_45b': 'agm-45', 'agm-45a': 'agm-45', 'agm-45b': 'agm-45', 'agm_62': 'agm-62', 'agm_62_i': 'agm-62',
+  // AGM-122 Sidearm: an AIM-9C rebuilt.
+  'agm_122': 'aim-9d', 'agm-122': 'aim-9d',
+  'at_6': '9m114-shturm', 'ataka_9m120': '9m120-ataka', 'ataka_9m120f': '9m120-ataka', 'ataka_9m220': '9m120-ataka', 'malutka': '9m14-malyutka', 'reflex': '9m119-refleks', 'svir': '9m119-refleks',
+  // Konkurs and HOT: tube-launched with folding tail wings, nearest the TOW.
+  'konkurs': 'tow', 'hot3_mbda': 'tow', 'hot3': 'tow',
+  // C-802 / C-701 and the Silkworm: HY-2 is the P-15 built in China.
+  'hy-2': 'p-15-termit',
+  // Bombs.
+  'm_117': 'm117-bomb', 'm-117': 'm117-bomb', 'gbu_54_v_1b': 'gbu-38', 'cbu_105': 'cbu-87', 'cbu_103': 'cbu-87', 'rockeye': 'cbu-87', 'blg66': 'cbu-87', 'blg-66 ac': 'cbu-87', 'blg66_belouga': 'cbu-87',
+  'betab_500': 'fab-500', 'betab_500shp': 'fab-500', 'rbk_500ao': 'fab-500', 'rbk_250': 'fab-250', 'samp400ld': 'mk-83', 'samp250hd': 'mk-82', 'br_500': 'mk-82', 'ls_6_500': 'kab-500',
+  'bk90_mj2': 'agm-154', 'bk90 mj1': 'agm-154', 'bk90_mj1_mj2': 'agm-154', 'gb-6-sfw': 'agm-154',
+  // Rockets: the 68 mm SNEB and the APKWS nearest the 70 mm Hydra, the 5-inch HVAR the Zuni.
+  'c_5': 's-5', 's_5kp': 's-5', 'c_8': 's-8', 'c_8ofp2': 's-8', 'c_8cm': 's-8', 's_8om_flare': 's-8', 'c_13': 's-13', 'c_24': 's-24', 's-24a': 's-24', 'c_25': 's-25',
+  'sneb_type251_f1b': 'hydra-70', 'sneb_type252_f1b': 'hydra-70', 'sneb_type253_f1b': 'hydra-70', 'sneb_type253_h1': 'hydra-70', 'sneb_type254_f1b_green': 'hydra-70', 'sneb_type256_f1b': 'hydra-70', 'sneb_type257_f1b': 'hydra-70', 'sneb_type259e_f1b': 'hydra-70',
+  'agr_20a': 'hydra-70', 'agr_20_m282': 'hydra-70', 'arakm70bhe': 'hydra-70', 'brm-1_90mm': 'hydra-70', 'hvar': 'zuni',
+  // SAMs.
+  'sa5b55': '5v55', 'sa48h6e2': '5v55', 'sa9m330': '9m330', 'sa9m331': '9m330', 'sa9m338k': '9m330', 'sa9m311': '9m311', 'sa9m38m1': '9m38', 'sa9m38': '9m38', 'sa9m317': '9m38', 'sa3m9m': '3m9',
+  'sa9m33': '9m33-osa', 'sa57e6': '57e6-pantsir', 'roland_r': 'roland-missile', 'sa9m31': '9m31-strela', 'sa9m333': '9m333-strela', 'sa5b27': '5v27-neva',
+  'hawk_raketa': 'mim-23', 'mim_72g': 'mim-72', 'oh58d_fim_92': 'stinger', 'sm_2': 'sm-2mr', 'sm_2er': 'sm-2er', 'sm_6': 'sm-2er', 'rim_116a': 'rim-116',
 };
 
 /** DCS and Tacview weapon names (lower case) to the figures here and in the starter set. */
@@ -280,4 +364,4 @@ const ALIASES: Record<string, string> = {
   '5v55': '5v55', '48n6': '5v55', '9m38': '9m38', '9m38m1': '9m38', '3m9': '3m9', '3m9m3': '3m9', 'v-750': 'v-750', 'sa2v755': 'v-750', 'mim_104': 'mim-104', 'mim-104': 'mim-104', 'mim_23': 'mim-23', 'mim-23': 'mim-23', 'fim_92': 'stinger', 'fim-92': 'stinger', 'stinger': 'stinger', 'igla': 'igla', 'igla_s': 'igla', '9m39': 'igla', 'mistral': 'mistral-sam', 'pac-3': 'mim-104f', 'mim-104f': 'mim-104f', '9m311': '9m311', '9m330': '9m330', '9m331': '9m330',
 };
 
-export const MUNITIONS: SpecSet = { missile: M, air: A, aliases: ALIASES };
+export const MUNITIONS: SpecSet = { missile: M, air: A, aliases: { ...ALIASES, ...DCS_NAMES } };
