@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, FINE_PX_MAX, FIGURE_VERTEX_BUDGET, fineHeld, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull, type Governed, HOLD, lodFromPx, MODEL_DETAILS, clampDistance, DETAIL_DISTANCE_DEFAULT, DETAIL_DISTANCE_MAX, DETAIL_DISTANCE_MIN, distanceLowered, effectiveDistance, fineFloorPx, fineFromFor, fullFloorPx, governGpuFull, GPU_LATE_HOLD_MS } from './detail';
+import { buildAt, detailLevel, type DetailLevel, FAR_OVER_TINY, tinyBelowPx, tinyFromPx, detailLevelHeld, FAR_RATIO, farBelowPx, FINE_FROM_PX, FINE_PX_MAX, FIGURE_VERTEX_BUDGET, fineHeld, FULL_FROM_PX, FULL_PX_MAX, governFine, governFull, type Governed, HOLD, lodFromPx, MODEL_DETAILS, clampDistance, DETAIL_DISTANCE_DEFAULT, DETAIL_DISTANCE_MAX, DETAIL_DISTANCE_MAX_APP, DETAIL_DISTANCE_MIN, distanceMax, distanceLowered, effectiveDistance, fineFloorPx, fineFromFor, fullFloorPx, governGpuFull, GPU_LATE_HOLD_MS } from './detail';
 import { decodePackFigure, encodePackFigure, lodCounts, lodWords, WIDE_COUNTS } from './figurepackBin';
 import type { Template } from './kit';
 import { buildMeshFigure, decodeLod, finestDeferred, lodTriangles, type MeshFigureData } from './meshfig';
@@ -313,10 +313,23 @@ describe('the figure detail distance', () => {
   });
 
   it('keeps the setting within its range', () => {
-    expect(clampDistance(10)).toBe(DETAIL_DISTANCE_MAX);
+    expect(clampDistance(10, distanceMax(false))).toBe(DETAIL_DISTANCE_MAX);
+    expect(clampDistance(100)).toBe(DETAIL_DISTANCE_MAX_APP);
     expect(clampDistance(0)).toBe(DETAIL_DISTANCE_MIN);
     expect(clampDistance('far')).toBe(DETAIL_DISTANCE_DEFAULT);
     expect(clampDistance(Number.NaN)).toBe(DETAIL_DISTANCE_DEFAULT);
+  });
+
+  it('caps a browser, never the app: the app (host or member) goes as far as its hardware lets the governors go', () => {
+    // 2026-12-12 rule: limits per kind of viewer - a browser is capped so it does not crash, the app only by its hardware.
+    expect(distanceMax(false)).toBe(4);
+    expect(distanceMax(true)).toBeGreaterThan(distanceMax(false));
+    expect(clampDistance(12, distanceMax(true))).toBe(12);
+    expect(clampDistance(12, distanceMax(false))).toBe(4);
+    // At the app's top every unit more than a few pixels wide is drawn in full; the frame governors decide the rest.
+    expect(fullFloorPx(DETAIL_DISTANCE_MAX_APP)).toBeLessThanOrEqual(2.5);
+    // A browser member's distance sent to an app host is taken as it is (the host is never capped for it).
+    expect(clampDistance(4)).toBe(4);
   });
 
   it('starts the governors from the setting, and says honestly when they hold it lower', () => {

@@ -11,8 +11,9 @@ import { folderGameName } from '../../data/mapNames';
 import { useMemberRoom, useRoom } from '../../session/room';
 import { useSessionStore } from '../../session/store';
 import { Segmented, Slider } from '../controls';
-import { DETAIL_DISTANCE_MAX, DETAIL_DISTANCE_MIN, distanceLowered, MODEL_DETAILS, type ModelDetail } from '../../figures/detail';
+import { DETAIL_DISTANCE_MIN, distanceLowered, distanceMax, MODEL_DETAILS, type ModelDetail } from '../../figures/detail';
 import { useDetailDistance } from '../../figures/detailDistance';
+import { inApp } from '../../appHost';
 
 /** The model packs' games once their index is here (null before). */
 function usePackGames(): readonly string[] | null {
@@ -226,7 +227,7 @@ export function DetailDistanceSetting() {
         label={t('catalog.models.distance')}
         value={distance}
         min={DETAIL_DISTANCE_MIN}
-        max={DETAIL_DISTANCE_MAX}
+        max={distanceMax(inApp())}
         step={0.25}
         onChange={set}
         format={fmt}

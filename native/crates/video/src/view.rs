@@ -70,9 +70,9 @@ impl ViewParams {
             return None;
         }
         let (width, height) = fit(w, h, limit);
-        // The detail distance within its range (`DETAIL_DISTANCE_MIN..MAX`); anything else: the host's.
+        // The detail distance within its range (`DETAIL_DISTANCE_MIN..DETAIL_DISTANCE_MAX_APP`); anything else: the host's.
         let detail = if b.len() == CAMERA_BYTES { f(100) } else { 0.0 };
-        let detail = if detail.is_finite() && (0.5..=4.0).contains(&detail) { detail } else { 0.0 };
+        let detail = if detail.is_finite() && (0.5..=16.0).contains(&detail) { detail } else { 0.0 };
         Some(Self { view, fov, ortho: ortho == 1.0, ortho_height, width, height, seq, sent_ms, follow_host: false, detail })
     }
 
@@ -154,7 +154,11 @@ mod tests {
         assert_eq!(ViewParams::decode(old, &LIMIT).map(|c| c.detail), Some(0.0));
         assert_eq!(ViewParams::decode(&cam().encode(), &LIMIT).map(|c| c.detail), Some(2.5));
         // Out of its range, or not a number: the host's.
-        for bad in [f32::NAN, 0.1, 9.0] {
+        // An app member's distance goes as far as the app's (16).
+        let mut far = cam();
+        far.detail = 12.0;
+        assert_eq!(ViewParams::decode(&far.encode(), &LIMIT).map(|c| c.detail), Some(12.0));
+        for bad in [f32::NAN, 0.1, 17.0] {
             let mut c = cam();
             c.detail = bad;
             assert_eq!(ViewParams::decode(&c.encode(), &LIMIT).map(|c| c.detail), Some(0.0));

@@ -9,14 +9,15 @@
  */
 
 import { create } from 'zustand';
-import { clampDistance, DETAIL_DISTANCE_DEFAULT } from './detail';
+import { inApp } from '../appHost';
+import { clampDistance, DETAIL_DISTANCE_DEFAULT, distanceMax } from './detail';
 
 const KEY = 'heat3d.figureDetailDistance';
 
 function saved(): number {
   try {
     const v = localStorage.getItem(KEY);
-    return v === null ? DETAIL_DISTANCE_DEFAULT : clampDistance(Number(v));
+    return v === null ? DETAIL_DISTANCE_DEFAULT : clampDistance(Number(v), distanceMax(inApp()));
   } catch {
     return DETAIL_DISTANCE_DEFAULT;
   }
@@ -34,7 +35,8 @@ export const useDetailDistance = create<DetailDistance>((set) => ({
   distance: saved(),
   now: saved(),
   set: (d) => {
-    const distance = clampDistance(d);
+    // A browser up to its cap, the app as far as it is set (its hardware then decides, through the governors).
+    const distance = clampDistance(d, distanceMax(inApp()));
     try {
       localStorage.setItem(KEY, String(distance));
     } catch {

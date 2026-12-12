@@ -170,11 +170,26 @@ export interface Governed {
  */
 export const DETAIL_DISTANCE_DEFAULT = 2;
 export const DETAIL_DISTANCE_MIN = 0.5;
+/** The most a browser offers: a browser tab is capped so it does not run out of memory or crash. */
 export const DETAIL_DISTANCE_MAX = 4;
+/**
+ * The most the app offers (2026-12-12 rule: the app, host or member, is limited by its hardware only - the frame
+ * governors lower the distance in force while frames run late, nothing else caps it). At 16 the full build is drawn
+ * from 2.5 px on screen: every unit that is more than a dot.
+ */
+export const DETAIL_DISTANCE_MAX_APP = 16;
 
-/** A detail distance kept within its range (anything unreadable: the default). */
-export function clampDistance(d: unknown): number {
-  return typeof d === 'number' && Number.isFinite(d) ? Math.max(DETAIL_DISTANCE_MIN, Math.min(DETAIL_DISTANCE_MAX, d)) : DETAIL_DISTANCE_DEFAULT;
+/** The highest detail distance this kind of viewer offers: the app's or a browser's. */
+export function distanceMax(app: boolean): number {
+  return app ? DETAIL_DISTANCE_MAX_APP : DETAIL_DISTANCE_MAX;
+}
+
+/**
+ * A detail distance kept within its range (anything unreadable: the default); `max`: the viewer's own top
+ * (`distanceMax`), the app's by default - a distance someone else's viewer sent is taken as far as an app goes.
+ */
+export function clampDistance(d: unknown, max = DETAIL_DISTANCE_MAX_APP): number {
+  return typeof d === 'number' && Number.isFinite(d) ? Math.max(DETAIL_DISTANCE_MIN, Math.min(max, d)) : DETAIL_DISTANCE_DEFAULT;
 }
 
 /** The full builds' threshold (px) at a detail distance, before any governor raises it. */
