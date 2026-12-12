@@ -317,6 +317,10 @@ M['m31-gmlrs'] = { ...M['m26-mlrs'], fins: [{ at: 0.09, span: 0.42, chord: 0.14,
 M['mgm-140-atacms'] = { cls: 'rocket', length: 3.98, diameter: 0.61, nose: 'ogive', profile: seeker(0.16, 0.01, 0.305), fins: [{ at: 0.93, span: 1.4, chord: 0.45, tip: 0.3 }] };
 M['grad-9m22u'] = { cls: 'rocket', length: 2.87, diameter: 0.122, nose: 'cone', profile: seeker(0.12, 0.004, 0.061), fins: [{ at: 0.96, span: 0.34, chord: 0.12, tip: 0.1 }] };
 M['uragan-9m27f'] = { cls: 'rocket', length: 4.83, diameter: 0.22, nose: 'ogive', profile: seeker(0.1, 0.006, 0.11), fins: [{ at: 0.95, span: 0.56, chord: 0.22, tip: 0.18 }] };
+// MO.1.01.04M (the TOS-1A's thermobaric rocket; DCS 'MO_10104M' from the CHAP TOS-1A): 220 mm, 3.72 m, 217 kg, the blunt
+// warhead nose and four folding tail fins (published in DCS's weapon table and the open TOS-1A literature; fin span an
+// estimate).
+M['mo-1-01-04m'] = { cls: 'rocket', length: 3.72, diameter: 0.22, nose: 'ogive', profile: seeker(0.16, 0.012, 0.11), fins: [{ at: 0.95, span: 0.6, chord: 0.24, tip: 0.2 }] };
 // Aircraft rockets. R4M: the 55 mm rocket with eight folding fins (0.81 m). RP-3: the 6-inch 60 lb head on the slim
 // 3-inch motor tube, four big square fins (1.4 m). ARAK m/70: the Swedish 135 mm rocket with folding fins (length 1.9 m an
 // estimate).
@@ -442,6 +446,7 @@ const DCS_NAMES: Record<string, string> = {
 const DCS_NAMES_2: Record<string, string> = {
   // Artillery rockets: M26 and M31 from the MLRS, the M48 round is the ATACMS.
   'm26': 'm26-mlrs', 'm31': 'm31-gmlrs', 'm48': 'mgm-140-atacms', 'grad_9m22u': 'grad-9m22u', 'uragan_9m27f': 'uragan-9m27f',
+  'mo_10104m': 'mo-1-01-04m',
   // Aircraft rockets. The 50 mm ARF-8/M3 nearest the 57 mm S-5; the 68 mm SNEB nearest the 70 mm Hydra.
   'r4m': 'r4m', 'british_he_60lbfno1_3inchno1': 'rp-3', 'british_ap_25lbno1_3inchno1': 'rp-3', 'rp-3': 'rp-3',
   'arakm70b': 'arak-m70', 'arakm70bap': 'arak-m70', 'arakm70bappx': 'arak-m70', 'arakm70bhe': 'arak-m70',
@@ -474,7 +479,9 @@ const DCS_NAMES_2: Record<string, string> = {
   // Dropped stores. The AN/AWW-13 data-link pod nearest the LANTIRN; the 30 mm and helicopter gun pods one figure.
   'an/aaq-28 litening': 'litening-pod', 'hb_f14_ext_lantirn_pylon': 'lantirn-pod', 'anaww-13': 'lantirn-pod', 'gpu-5': 'gpu-5', 'suu-23': 'suu-23',
   'upk-23-250': 'gun-pod-23', 'sppu-22': 'gun-pod-23', 'defa-553': 'gun-pod', 'akanm55': 'gun-pod', 'pk-3': 'gun-pod', 'guv_yakb': 'gun-pod', 'guv_vog': 'gun-pod',
-  'sprd-99': 'jato-booster', 'sprd_99twin': 'jato-booster', 'zell booster': 'jato-booster', 'ab-212_m134_l': 'm134-minigun', 'ab-212_m134_r': 'm134-minigun', 'sorbtsiya': 'sorbtsiya-pod', 'lau-131': 'rocket-pod-7', 'lau-68': 'rocket-pod-7',
+  // The Su-25T's MPS-410 jamming pods (150 kg) nearest the Sorbtsiya; the Su-25TM's Kopyo radar pod (115 kg; DCS's
+  // pods table, no published size) nearest the Litening.
+  'sprd-99': 'jato-booster', 'sprd_99twin': 'jato-booster', 'zell booster': 'jato-booster', 'ab-212_m134_l': 'm134-minigun', 'ab-212_m134_r': 'm134-minigun', 'sorbtsiya': 'sorbtsiya-pod', 'mps-410': 'sorbtsiya-pod', 'kopyo': 'litening-pod', 'lau-131': 'rocket-pod-7', 'lau-68': 'rocket-pod-7',
 };
 
 /** DCS and Tacview weapon names (lower case) to the figures here and in the starter set. */

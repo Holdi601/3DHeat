@@ -8,6 +8,7 @@
  */
 
 import { ALIASES, CATALOG, type FigureDomain } from './catalog';
+import { mobaFigure } from './specs/moba';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
@@ -77,6 +78,9 @@ export function figureForName(label: string): string | null {
   if (alias && CATALOG[alias]) return alias;
   const wot = wotAlias(label);
   if (wot) return wot;
+  // A Dota 2 unit name ("npc_dota_creep_goodguys_melee"); a hero's ('') has no figure.
+  const moba = mobaFigure(label);
+  if (moba !== null) return moba && CATALOG[moba] ? moba : null;
   const n = norm(label);
   if (n.length < 2) return null;
   const hit = index!.get(n);
@@ -257,6 +261,11 @@ export function figureFor(names: string[], types: string[]): string | null {
     // A name that is another domain's figure may have an alias in this one ("air:ariete", the fighter of the tank's name).
     const d = f && domain ? ALIASES[`${domain}:${n.toLowerCase()}`] : undefined;
     if (d && CATALOG[d] && fits(d, domain)) return d;
+  }
+  // An engine class the type column names exactly ("CNPC_Trooper", "CDOTA_BaseNPC_Tower"): before a bare class word.
+  for (const t of types) {
+    const c = t ? ALIASES[`class:${t.trim().toLowerCase()}`] : undefined;
+    if (c && CATALOG[c]) return c;
   }
   if (bare) return bare;
   for (const t of types) {

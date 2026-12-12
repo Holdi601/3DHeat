@@ -1835,16 +1835,18 @@ G['faw-mv3'] = { cls: 'truck', ...M939, length: 7.95, bed: 'none', cab: { length
 // Iveco Daily panel van (Arma 3's "Van"): the tall one-box body behind the short sloping nose, the rear doors and the
 // load box (about 5.95 x 2.0 m, 2.6 m; published sizes of the long-wheelbase van, the outline from public photos).
 G['iveco-daily'] = { cls: 'civilian-car', ...car(5.95, 2.0, [[-2.975, 2.5], [-2.85, 2.6], [1.75, 2.6], [2.3, 1.55], [2.975, 1.2]], [0.66, -0.42], 0.36, 0.45, 8) };
-// A 3.5-tonne cab-over light truck with a drop-side flatbed (Arma 3's civilian "Truck"; its real model is not named, the
-// class's sizes used: about 6.0 x 2.0 m, 2.35 m over the cab): the flat-fronted cab over the front axle, single front
-// and twin rear wheels, the low drop sides.
-G['light-cabover-truck'] = { cls: 'truck', chassis: 'wheeled', length: 6.0, width: 2.0, hullHeight: 1.0, axles: 2, axleAt: [0.6, -0.45], wheelRadius: 0.38, hull: 'truck', bed: 'none', cab: { length: 1.7, height: 2.35, outline: forwardCab(6.0, 2.0, 0.38, 1.7, 2.35, 0.3, 0.55, 8) }, addOns: cargo(-3.0, 1.2, 1.95, 1.0, 0.4) };
-// Crusher (Carnegie Mellon NREC's 6x6 unmanned ground vehicle, the model for Arma 3's UGV Stomper): the flat, wide body
-// slung low between six huge tyres, skid-steered, the sensor mast at the front (published 5.11 x 2.59 m, 1.52 m, tyres
-// 1.26 m across; the body's outline from public photographs).
-G['crusher-ugv'] = { cls: 'drone-ground', chassis: 'wheeled', length: 5.11, width: 2.59, hullHeight: 1.4, axles: 3, axleAt: [0.74, 0, -0.74], wheelRadius: 0.63,
-  hullOutline: { top: [[-2.4, 1.15], [-2.2, 1.4], [1.7, 1.4], [2.4, 1.0]], bottom: [[-2.4, 0.6], [-2.0, 0.45], [2.0, 0.45], [2.4, 0.65]], plan: [[-2.4, 0.8], [1.9, 0.85], [2.4, 0.65]], round: 10, stations: 10 },
-  addOns: [rod([1.55, 0, 1.4], [1.55, 0, 1.85], 0.14, DARK), hb(1.6, 0, 1.95, 0.32, 0.6, 0.22, DARK)] };
+// Arma 3's civilian "Truck" (Van_01; BI's own description: a 4x4 civilian truck of retro design, boxed, cistern or
+// pick-up): a cab-over light truck with a drop-side flatbed. No real model is named, so its proportions are measured on
+// the local game model's level-of-detail boxes (never shipped): about 5.7 x 2.0 m (2.3 m over the mirrors), about 2.45 m
+// over the cab. The flat-fronted cab over the front axle, single front and twin rear wheels, the low drop sides.
+G['light-cabover-truck'] = { cls: 'truck', chassis: 'wheeled', length: 5.7, width: 2.0, hullHeight: 1.0, axles: 2, axleAt: [0.6, -0.45], wheelRadius: 0.38, hull: 'truck', bed: 'none', cab: { length: 1.7, height: 2.45, outline: forwardCab(5.7, 2.0, 0.38, 1.7, 2.45, 0.3, 0.55, 8) }, addOns: cargo(-2.85, 1.1, 1.95, 1.0, 0.4) };
+// Crusher (Carnegie Mellon NREC's 6x6 unmanned ground vehicle; Arma 3's UGV Stomper is based on it, per BI's feedback
+// tracker T74075): the flat, wide body slung between six huge tyres, skid-steered, the sensor mast at the front.
+// Published: 5.0 x 2.6 m, ground clearance 0.76 m (army-guide.com), 1.26 m wheels and 6 t (Wikipedia, CMU); the 1.5 m
+// body height and the outline from public photographs.
+G['crusher-ugv'] = { cls: 'drone-ground', chassis: 'wheeled', length: 5.0, width: 2.6, hullHeight: 1.45, axles: 3, axleAt: [0.74, 0, -0.74], wheelRadius: 0.63,
+  hullOutline: { top: [[-2.35, 1.2], [-2.15, 1.45], [1.65, 1.45], [2.35, 1.05]], bottom: [[-2.35, 0.85], [-2.0, 0.76], [2.0, 0.76], [2.35, 0.9]], plan: [[-2.35, 0.8], [1.85, 0.85], [2.35, 0.65]], round: 10, stations: 10 },
+  addOns: [rod([1.5, 0, 1.45], [1.5, 0, 1.9], 0.14, DARK), hb(1.55, 0, 2.0, 0.32, 0.6, 0.22, DARK)] };
 // Zetor 7211 (Arma Reforger's farm tractor): the narrow bonnet over the engine, small front wheels, the big rear tyres
 // either side of the glazed cab, the exhaust standing up beside the bonnet (about 3.95 x 2.0 m over the rear tyres, 2.65 m
 // to the cab roof; published sizes, the outline from public photos, estimates).

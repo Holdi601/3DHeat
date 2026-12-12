@@ -35,7 +35,7 @@ describe('mil-sim leftovers (2026-12, round 45)', () => {
     // Longest extent: length or span, whichever is the greater.
     const size: [string, number][] = [
       ['minsk-125', 1.97], ['rhib-7m', 7.21], ['rhib-7m-dshk', 7.21], ['nsw-rib', 11.0], ['zodiac-f470', 4.7],
-      ['light-cabover-truck', 6.0], ['crusher-ugv', 5.11], ['sdv-mk8', 6.7],
+      ['light-cabover-truck', 5.7], ['crusher-ugv', 5.0], ['sdv-mk8', 6.7],
     ];
     const off: string[] = [];
     for (const [name, longest] of size) {
