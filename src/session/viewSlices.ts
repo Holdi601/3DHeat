@@ -39,6 +39,7 @@ import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 import { playbackRange } from '../data/sessions';
 import { playbackDriver } from '../state/playbackDriver';
+import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
@@ -101,6 +102,10 @@ const REPLAY_KEYS = [
   'pauseOnEvent',
 ] as const;
 const REPLAY_NULL = new Set(['dropLines', 'eventKinds', 'eventUnit', 'selected', 'groups', 'only']);
+
+/** The tactical display's settings shared (`look` slice): all but `quality` and `director`. */
+const LOOK_SHARED = ['on', 'colour', 'bloom', 'contours', 'grid', 'edges', 'scan', 'rings', 'ladders', 'panels', 'feedAll'] as const satisfies readonly (keyof TacticalLook)[];
+const lookShared = (l: TacticalLook) => pick(l, LOOK_SHARED);
 
 const VEHICLE_KEYS = [
   'vehicle',
@@ -404,6 +409,19 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
             nullable: REPLAY_NULL,
           }),
         ),
+    },
+    {
+      // The tactical display ("Show as tactical display"): on or off and how it looks, the same for everyone.
+      // Not its quality (what this device's GPU affords) nor its director (it moves the camera, which stays each one's own).
+      key: 'look',
+      deps: () => [useReplayStore.getState().look],
+      capture: () => lookShared(useReplayStore.getState().look),
+      apply: (v) => {
+        const cur = useReplayStore.getState().look;
+        const next = shaped(lookShared(cur), v) as Partial<TacticalLook>;
+        if (next.colour !== undefined && !LOOK_COLOURS.includes(next.colour)) delete next.colour;
+        if (LOOK_SHARED.some((k) => next[k] !== undefined && next[k] !== cur[k])) useReplayStore.getState().setLook(next);
+      },
     },
     {
       // The unit followed in the replay (by its name, so the same data loaded twice follows the same one),
@@ -835,6 +853,7 @@ export const SLICE_WORDS: Record<string, string> = {
   cut: 'cut',
   layers: 'layers',
   replay: 'replay',
+  look: 'replay',
   replayfollow: 'follow',
   insight: 'insight',
   caster: 'caster',
