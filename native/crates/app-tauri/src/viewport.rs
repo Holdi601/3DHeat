@@ -316,10 +316,20 @@ fn bytemuck_bytes(w: &[u32]) -> Vec<u8> {
 
 /// The core's heat-tile store, where the viewport reads the tiles a frame draws by the pyramid's key,
 /// and its heat-brick store, where it lays the cloud from an octree's bricks.
+///
+/// Async, its stores opened off the window's thread: the first open reads every entry of the 8 GB caches
+/// (and clears unfinished builds), and waits for a core thread opening them meanwhile - seconds of a window
+/// that did not answer (FB12-R1).
 #[tauri::command]
-pub fn viewport_heat_tiles(window: WebviewWindow, base: tauri::State<'_, crate::ViewerBase>) -> Result<(), String> {
-    let store = base.core.tile_store().map_err(|e| format!("{e:#}"))?;
-    let bricks = base.core.brick_store().map_err(|e| format!("{e:#}"))?;
+pub async fn viewport_heat_tiles(window: WebviewWindow, base: tauri::State<'_, crate::ViewerBase>) -> Result<(), String> {
+    let core = base.core.clone();
+    let (store, bricks) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let store = core.tile_store().map_err(|e| format!("{e:#}"))?;
+        let bricks = core.brick_store().map_err(|e| format!("{e:#}"))?;
+        Ok((store, bricks))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     with(&window, |v| {
         v.send(Msg::TileStore(store));
         v.send(Msg::BrickStore(bricks))
