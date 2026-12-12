@@ -41,12 +41,19 @@ export type GadgetKind =
   | 'laser-gate'
   | 'supply-box'
   | 'defuser'
+  | 'decoy-projector'
+  | 'hologram-decoy'
+  | 'light-wall-projector'
+  | 'lance-spike'
+  | 'robot-shell'
+  | 'view-blocker'
   | 'device';
 
 export const GADGET_KINDS: GadgetKind[] = [
   'throw-drone', 'wall-camera', 'bulletproof-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade',
   'breach-charge', 'hard-breach-charge', 'sticky-charge', 'floor-trap', 'claymore', 'one-way-window', 'armor-panel', 'grenade',
-  'smoke-grenade', 'stun-grenade', 'gas-canister', 'jammer', 'proximity-sensor', 'laser-gate', 'supply-box', 'defuser', 'device',
+  'smoke-grenade', 'stun-grenade', 'gas-canister', 'jammer', 'proximity-sensor', 'laser-gate', 'supply-box', 'defuser',
+  'decoy-projector', 'hologram-decoy', 'light-wall-projector', 'lance-spike', 'robot-shell', 'view-blocker', 'device',
 ];
 
 const grey = (k: number): Rgb => [k, k, k];
@@ -260,6 +267,49 @@ export function buildGadget(kind: GadgetKind): Template {
       tube(F, fr, [-0.14, 0.09, 0.2], [-0.14, 0.09, 0.45], 0.006, 0.004, PAINT.dark, 4);
       light(k, -0.14, 0.09, 0.46, 0.015, RED);
       ring(F, fr, 0, 0, 0.01, 1.2, RED, 0.18, 24, 1.1);
+      break;
+    }
+    case 'decoy-projector':
+    case 'hologram-decoy': {
+      // A hologram of a person standing, half see-through, its body in the team's colour; a projector's prism under it on the floor
+      // (a decoy projector), or none (an operator's own walking copy).
+      if (kind === 'decoy-projector') {
+        tube(T, fr, [0, 0, 0], [0, 0, 0.04], 0.1, 0.09, grey(0.7), 6);
+        tube(F, fr, [0, 0, 0.04], [0, 0, 0.12], 0.05, 0.005, [0.6, 0.85, 1.0], 4);
+      }
+      const H = [0.55, 0.85, 1.0] as Rgb;
+      for (const o of [-0.1, 0.1]) block(F, fr, [0, o, 0.45], 0.16, 0.14, 0.9, H, 0.6);
+      block(T, fr, [0, 0, 1.2], 0.26, 0.44, 0.6, grey(0.95), 0.6);
+      blob(F, fr, [0.02, 0, 1.64], [0.11, 0.1, 0.12], H, 0.6);
+      break;
+    }
+    case 'light-wall-projector': {
+      // A small roller on the floor and the wall of light it throws up: about 2.6 m long, 2.2 m high, half see-through.
+      tube(T, fr, [0, -0.08, 0.06], [0, 0.08, 0.06], 0.06, 0.06, grey(0.7), 10);
+      block(F, fr, [0, 0, 1.1], 0.04, 2.6, 2.2, [0.55, 0.9, 1.0], 0.55);
+      block(F, fr, [0, 0, 2.18], 0.05, 2.6, 0.04, [0.55, 0.9, 1.0], 0.7);
+      break;
+    }
+    case 'lance-spike': {
+      // A lance shot into a wall: a long spike out of it with a round sensor eye at its end.
+      tube(F, fr, [-0.02, 0, 0], [0.45, 0, 0], 0.015, 0.012, STEEL, 6);
+      blob(T, fr, [0.48, 0, 0], [0.05, 0.05, 0.05], grey(0.8));
+      light(k, 0.53, 0, 0, 0.02, RED);
+      break;
+    }
+    case 'robot-shell': {
+      // A standing robot body an operator drives from afar: legs, a blocky chest, a round head with one eye.
+      for (const o of [-0.11, 0.11]) block(F, fr, [0, o, 0.45], 0.16, 0.14, 0.9, STEEL);
+      block(T, fr, [0, 0, 1.2], 0.28, 0.46, 0.6, grey(0.8));
+      for (const o of [-0.27, 0.27]) block(F, fr, [0.05, o, 1.15], 0.12, 0.1, 0.55, STEEL);
+      blob(F, fr, [0.02, 0, 1.64], [0.12, 0.11, 0.12], grey(0.55));
+      light(k, 0.13, 0, 1.66, 0.03, [0.3, 0.8, 1]);
+      break;
+    }
+    case 'view-blocker': {
+      // A small canister on the floor in a dark cloud about a metre across that hides what is behind it.
+      tube(T, fr, [0, 0, 0], [0, 0, 0.12], 0.04, 0.04, grey(0.75), 8);
+      blob(F, fr, [0, 0, 0.55], [0.55, 0.55, 0.5], [0.2, 0.2, 0.24], 0.6);
       break;
     }
     case 'device': {

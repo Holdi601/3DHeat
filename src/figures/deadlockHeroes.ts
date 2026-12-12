@@ -21,11 +21,18 @@ import type { Rgb } from '../race/geometry';
 export type HeroBody = 'person' | 'slime' | 'rider' | 'wheel';
 export type HeroHead =
   | 'fedora' | 'top-hat' | 'cowboy' | 'wide-hat' | 'witch' | 'bowler' | 'cap' | 'bellhop' | 'nurse' | 'helmet' | 'hood'
-  | 'turban' | 'crown' | 'bald' | 'hair' | 'bun' | 'pony' | 'mohawk' | 'flame' | 'horns' | 'ears' | 'horn' | 'flat';
-export type HeroBack = 'wings' | 'bat-wings' | 'cape' | 'coat' | 'turret' | 'tank' | 'quiver' | 'books' | 'tail' | 'cage' | 'crate';
+  | 'turban' | 'crown' | 'bald' | 'hair' | 'bun' | 'pony' | 'mohawk' | 'flame' | 'horns' | 'ears' | 'horn' | 'flat'
+  // Dota 2's heroes (`dotaHeroes.ts`) besides.
+  | 'antlers' | 'tiki' | 'dome' | 'tricorn' | 'rock' | 'beak' | 'snakes' | 'headdress' | 'veil' | 'tusks' | 'big-horns'
+  | 'plume' | 'two-heads';
+export type HeroBack =
+  | 'wings' | 'bat-wings' | 'cape' | 'coat' | 'turret' | 'tank' | 'quiver' | 'books' | 'tail' | 'cage' | 'crate'
+  | 'banner' | 'quills' | 'goblin' | 'ring' | 'barrel' | 'blades';
 export type HeroHand =
   | 'whip' | 'katana' | 'rapier' | 'bow' | 'cards' | 'cleaver' | 'claws' | 'staff' | 'lasso' | 'big-gun' | 'syringe'
-  | 'suitcase' | 'shield' | 'glow' | 'scythe' | 'chain';
+  | 'suitcase' | 'shield' | 'glow' | 'scythe' | 'chain'
+  | 'hook' | 'axe' | 'twin-axes' | 'spear' | 'hammer' | 'greatsword' | 'twin-blades' | 'mace' | 'anchor' | 'brush'
+  | 'orbs' | 'revolvers' | 'glaive' | 'crossbow' | 'spade' | 'lantern' | 'fists' | 'club';
 
 export interface HeroLook {
   /** Jacket and sleeves, trousers, gear - after the hero's default public look. */
@@ -79,6 +86,7 @@ const BLONDE: Rgb = [0.8, 0.65, 0.38];
 const DARKHAIR: Rgb = [0.08, 0.07, 0.07];
 const RAT: Rgb = [0.42, 0.38, 0.34];
 const FUR: Rgb = [0.55, 0.55, 0.58];
+const BONE: Rgb = [0.88, 0.84, 0.72];
 
 /**
  * Every playable hero by the name the converter writes (`hero` column),
@@ -175,7 +183,7 @@ export function buildHero(look: HeroLook, groundRing = true): Template {
 }
 
 /** What makes a person a hero: bands in the team's colour, shoulders, head, back and hands. */
-function dress(k: Kit, a: PersonAnchors, look: HeroLook): void {
+export function dress(k: Kit, a: PersonAnchors, look: HeroLook): void {
   const F = k.fixed;
   const fr = k.fr;
   const s = a.s;
@@ -305,6 +313,83 @@ function head(k: Kit, h: (f: number, side: number, up: number) => V3, s: number,
       block(F, fr, h(-0.01, 0, 0.16), 0.23 * s, 0.23 * s, 0.03 * s, c);
       for (const o of [-1, 1]) tube(F, fr, h(0, o * 0.11, -0.08), h(0, o * 0.17, -0.08), 0.02 * s, 0.02 * s, PAINT.metal, 6);
       break;
+    case 'antlers':
+      // Branching antlers rising wide from the brow.
+      blob(F, fr, h(-0.02, 0, 0.04), [0.118 * s, 0.11 * s, 0.105 * s], DARKHAIR);
+      for (const o of [-1, 1]) {
+        tube(F, fr, h(-0.02, o * 0.07, 0.1), h(-0.06, o * 0.32, 0.44), 0.028 * s, 0.015 * s, c, 5);
+        tube(F, fr, h(-0.04, o * 0.17, 0.24), h(0.08, o * 0.3, 0.4), 0.018 * s, 0.008 * s, c, 4);
+        tube(F, fr, h(-0.05, o * 0.25, 0.34), h(-0.2, o * 0.4, 0.5), 0.016 * s, 0.006 * s, c, 4);
+      }
+      break;
+    case 'tiki':
+      // A tall carved mask over the face, an eye slit in the hero's colour.
+      blob(F, fr, h(-0.02, 0, 0.02), [0.113 * s, 0.104 * s, 0.112 * s], PAINT.skin);
+      block(F, fr, h(0.12, 0, 0.08), 0.06 * s, 0.32 * s, 0.5 * s, c);
+      block(F, fr, h(0.155, 0, 0.12), 0.01 * s, 0.22 * s, 0.05 * s, look.accent);
+      break;
+    case 'dome':
+      // A big bare cranium.
+      blob(F, fr, h(-0.05, 0, 0.1), [0.19 * s, 0.17 * s, 0.23 * s], c);
+      break;
+    case 'tricorn':
+      blob(F, fr, h(-0.01, 0, 0.11), [0.12 * s, 0.11 * s, 0.07 * s], c);
+      for (let i = 0; i < 3; i++) {
+        const t = (i / 3) * Math.PI * 2;
+        tube(F, fr, h(-0.01, 0, 0.08), h(-0.01 + Math.cos(t) * 0.25, Math.sin(t) * 0.25, 0.12), 0.1 * s, 0.03 * s, c, 6);
+      }
+      break;
+    case 'rock':
+      block(F, fr, h(-0.01, 0, 0.05), 0.3 * s, 0.32 * s, 0.3 * s, c);
+      break;
+    case 'beak':
+      blob(F, fr, h(-0.02, 0, 0.04), [0.13 * s, 0.12 * s, 0.12 * s], c);
+      tube(F, fr, h(0.1, 0, 0.02), h(0.34, 0, -0.05), 0.06 * s, 0.005 * s, look.accent, 6);
+      break;
+    case 'snakes':
+      // A head of snakes standing out all round.
+      blob(F, fr, h(-0.02, 0, 0.04), [0.118 * s, 0.11 * s, 0.105 * s], c);
+      for (let i = 0; i < 7; i++) {
+        const t = (i / 7) * Math.PI * 2 + 0.4;
+        tube(F, fr, h(-0.02 + Math.cos(t) * 0.08, Math.sin(t) * 0.08, 0.08), h(-0.04 + Math.cos(t) * 0.28, Math.sin(t) * 0.28, 0.22), 0.03 * s, 0.01 * s, c, 4);
+      }
+      break;
+    case 'headdress':
+      // A fan of feathers behind the head.
+      blob(F, fr, h(-0.02, 0, 0.04), [0.118 * s, 0.11 * s, 0.105 * s], DARKHAIR);
+      for (let i = 0; i < 7; i++) {
+        const t = ((i - 3) / 3) * 1.1;
+        tube(F, fr, h(-0.06, 0, 0.08), h(-0.12, Math.sin(t) * 0.42, 0.08 + Math.cos(t) * 0.42), 0.035 * s, 0.015 * s, i % 2 ? c : look.accent, 4);
+      }
+      break;
+    case 'veil':
+      // A tall pointed hood with a drape behind.
+      blob(F, fr, h(-0.02, 0, 0.03), [0.15 * s, 0.14 * s, 0.15 * s], c);
+      tube(F, fr, h(-0.03, 0, 0.1), h(-0.1, 0, 0.44), 0.12 * s, 0.01 * s, c, 10);
+      block(F, fr, h(-0.12, 0, -0.18), 0.1 * s, 0.36 * s, 0.3 * s, c);
+      break;
+    case 'tusks':
+      blob(F, fr, h(-0.02, 0, 0.03), [0.13 * s, 0.12 * s, 0.12 * s], c);
+      for (const o of [-1, 1]) tube(F, fr, h(0.09, o * 0.05, -0.04), h(0.17, o * 0.08, -0.28), 0.026 * s, 0.008 * s, BONE, 5);
+      break;
+    case 'big-horns':
+      // Great horns out to the sides and up, as wide as the shoulders.
+      blob(F, fr, h(-0.02, 0, 0.03), [0.13 * s, 0.12 * s, 0.12 * s], c);
+      for (const o of [-1, 1]) {
+        tube(F, fr, h(0, o * 0.1, 0.08), h(0.02, o * 0.4, 0.16), 0.055 * s, 0.035 * s, BONE, 6);
+        tube(F, fr, h(0.02, o * 0.4, 0.16), h(0.12, o * 0.48, 0.44), 0.035 * s, 0.008 * s, BONE, 6);
+      }
+      break;
+    case 'plume':
+      // A helmet with a crest from brow to nape.
+      blob(F, fr, h(-0.01, 0, 0.05), [0.14 * s, 0.13 * s, 0.12 * s], c);
+      block(F, fr, h(-0.04, 0, 0.2), 0.38 * s, 0.04 * s, 0.15 * s, look.accent);
+      break;
+    case 'two-heads':
+      // Two heads side by side on the one pair of shoulders.
+      for (const o of [-1, 1]) blob(F, fr, h(0, o * 0.17, 0.02), [0.13 * s, 0.12 * s, 0.13 * s], c);
+      blob(F, fr, h(-0.01, -0.17, 0.14), [0.06 * s, 0.06 * s, 0.05 * s], look.accent);
+      break;
   }
 }
 
@@ -386,6 +471,39 @@ function back(k: Kit, a: PersonAnchors, look: HeroLook): void {
       block(F, fr, p(-0.12, 0, sh / s - 0.25), 0.24 * s, 0.4 * s, 0.45 * s, BRN);
       block(F, fr, p(-0.245, 0, sh / s - 0.25), 0.01 * s, 0.3 * s, 0.05 * s, look.accent);
       break;
+    case 'banner':
+      // A pole above the head with a flag in the hero's colour.
+      tube(F, fr, p(-0.08, 0.12, sh / s - 0.5), p(-0.1, 0.12, sh / s + 0.95), 0.022 * s, 0.02 * s, DBRN, 5);
+      block(F, fr, p(-0.1, 0.34, sh / s + 0.62), 0.03 * s, 0.42 * s, 0.6 * s, look.accent);
+      break;
+    case 'quills':
+      // A back bristling with quills, pointing up and back.
+      for (let i = 0; i < 9; i++) {
+        const o = ((i % 3) - 1) * 0.16;
+        const u = sh / s - 0.5 + Math.floor(i / 3) * 0.25;
+        tube(F, fr, p(-0.05, o, u), p(-0.42, o * 1.8, u + 0.4), 0.04 * s, 0.004 * s, look.tint, 4);
+      }
+      break;
+    case 'goblin': {
+      // A small rider on the shoulders, waving a flask.
+      const u = sh / s;
+      block(F, fr, p(0.1, 0, u + 0.22), 0.2 * s, 0.28 * s, 0.32 * s, look.accent);
+      blob(F, fr, p(0.12, 0, u + 0.48), [0.1 * s, 0.1 * s, 0.1 * s], [0.45, 0.62, 0.3]);
+      for (const o of [-1, 1]) tube(F, fr, p(0.12, o * 0.04, u + 0.48), p(0.1, o * 0.2, u + 0.56), 0.03 * s, 0.005 * s, [0.45, 0.62, 0.3], 4);
+      blob(F, fr, p(0.2, 0.25, u + 0.45), [0.06 * s, 0.06 * s, 0.08 * s], GLOW);
+      break;
+    }
+    case 'ring':
+      // A dark disc round the body at the waist.
+      ring(F, fr, 0, 0, a.hip + 0.1 * s, 0.7 * s, look.accent, 1, 24, 0.2 * b * s);
+      break;
+    case 'barrel':
+      tube(F, fr, p(-0.15, -0.24, sh / s - 0.3), p(-0.15, 0.24, sh / s - 0.3), 0.2 * s, 0.2 * s, BRN, 10);
+      tube(F, fr, p(-0.15, -0.25, sh / s - 0.3), p(-0.15, -0.21, sh / s - 0.3), 0.21 * s, 0.21 * s, look.accent, 10);
+      break;
+    case 'blades':
+      for (const o of [-1, 1]) tube(F, fr, p(-0.06, o * 0.25, sh / s - 0.55), p(-0.08, -o * 0.25, sh / s + 0.4), 0.025 * s, 0.01 * s, PAINT.metal, 4);
+      break;
   }
 }
 
@@ -411,6 +529,8 @@ function hand(k: Kit, a: PersonAnchors, look: HeroLook): void {
       tube(F, fr, [hx, hy, hz], [hx + 1.0 * s, hy, hz + 0.1 * s], 0.01 * s, 0.004 * s, PAINT.metal, 4);
       break;
     case 'bow':
+      // The grip in the hands, the bow at the off side.
+      tube(F, fr, [hx, hy, hz], [hx + 0.12 * s, -0.2 * s, hz], 0.02 * s, 0.02 * s, BRN, 4);
       tube(F, fr, [hx, -0.2 * s, hz + 0.6 * s], [hx + 0.12 * s, -0.2 * s, hz], 0.02 * s, 0.02 * s, BRN, 4);
       tube(F, fr, [hx + 0.12 * s, -0.2 * s, hz], [hx, -0.2 * s, hz - 0.6 * s], 0.02 * s, 0.02 * s, BRN, 4);
       tube(F, fr, [hx - 0.02 * s, -0.2 * s, hz + 0.6 * s], [hx - 0.02 * s, -0.2 * s, hz - 0.6 * s], 0.005 * s, 0.005 * s, LGRY, 4);
@@ -464,6 +584,87 @@ function hand(k: Kit, a: PersonAnchors, look: HeroLook): void {
     case 'glow':
       // Power in the hands: a ball of light before each.
       for (const o of [-1, 1]) blob(F, fr, [hx + 0.08 * s, o * 0.15 * s, hz + 0.05 * s], [0.08 * s, 0.08 * s, 0.08 * s], ac, 0.85);
+      break;
+    case 'hook':
+      // A chain thrown forward ending in a great hook.
+      tube(F, fr, [hx, hy, hz], [hx + 0.85 * s, 0.3 * s, hz - 0.3 * s], 0.025 * s, 0.025 * s, PAINT.metal, 4);
+      tube(F, fr, [hx + 0.85 * s, 0.3 * s, hz - 0.3 * s], [hx + 1.0 * s, 0.3 * s, hz], 0.04 * s, 0.03 * s, PAINT.metal, 5);
+      tube(F, fr, [hx + 1.0 * s, 0.3 * s, hz], [hx + 0.85 * s, 0.3 * s, hz + 0.15 * s], 0.03 * s, 0.005 * s, PAINT.metal, 5);
+      break;
+    case 'axe':
+    case 'club':
+      // A long haft over the shoulder: an axe's broad blade, or a club's heavy head.
+      tube(F, fr, [hx, hy + 0.1 * s, hz], [hx - 0.1 * s, hy + 0.2 * s, sh + 0.55 * s], 0.03 * s, 0.03 * s, DBRN, 5);
+      if (look.hand === 'axe') block(F, fr, [hx - 0.02 * s, hy + 0.2 * s, sh + 0.45 * s], 0.42 * s, 0.03 * s, 0.32 * s, PAINT.metal);
+      else blob(F, fr, [hx - 0.1 * s, hy + 0.2 * s, sh + 0.5 * s], [0.14 * s, 0.14 * s, 0.24 * s], ac);
+      break;
+    case 'twin-axes':
+      for (const o of [-1, 1]) {
+        tube(F, fr, [hx, hy + o * 0.06 * s, hz], [hx + 0.2 * s, o * 0.3 * b * s, hz + 0.4 * s], 0.025 * s, 0.025 * s, DBRN, 4);
+        block(F, fr, [hx + 0.26 * s, o * 0.3 * b * s, hz + 0.36 * s], 0.2 * s, 0.03 * s, 0.18 * s, PAINT.metal);
+      }
+      break;
+    case 'spear':
+      tube(F, fr, [hx - 0.5 * s, hy + 0.15 * s, hz - 0.2 * s], [hx + 1.3 * s, hy + 0.15 * s, hz + 0.45 * s], 0.025 * s, 0.025 * s, DBRN, 4);
+      tube(F, fr, [hx + 1.3 * s, hy + 0.15 * s, hz + 0.45 * s], [hx + 1.6 * s, hy + 0.15 * s, hz + 0.56 * s], 0.05 * s, 0.004 * s, ac, 5);
+      break;
+    case 'hammer':
+      // A big two-handed hammer raised over the shoulder.
+      tube(F, fr, [hx, hy, hz], [hx - 0.15 * s, hy + 0.15 * s, sh + 0.6 * s], 0.035 * s, 0.035 * s, DBRN, 5);
+      block(F, fr, [hx - 0.15 * s, hy + 0.15 * s, sh + 0.65 * s], 0.5 * s, 0.26 * s, 0.26 * s, ac);
+      break;
+    case 'greatsword':
+      // A blade as long as the hero is tall, held up before the body.
+      tube(F, fr, [hx, hy, hz], [hx + 0.1 * s, hy, hz + 0.25 * s], 0.03 * s, 0.03 * s, BLK, 4);
+      block(F, fr, [hx + 0.2 * s, hy, hz + 0.95 * s], 0.08 * s, 0.2 * s, 1.4 * s, PAINT.metal);
+      block(F, fr, [hx + 0.1 * s, hy, hz + 0.25 * s], 0.06 * s, 0.4 * s, 0.05 * s, ac);
+      break;
+    case 'twin-blades':
+      for (const o of [-1, 1]) tube(F, fr, [hx, hy + o * 0.06 * s, hz], [hx + 0.75 * s, o * 0.38 * b * s, hz - 0.1 * s], 0.025 * s, 0.006 * s, ac, 4);
+      break;
+    case 'mace':
+      tube(F, fr, [hx, hy + 0.15 * s, hz], [hx + 0.55 * s, hy + 0.2 * s, hz + 0.35 * s], 0.03 * s, 0.03 * s, DBRN, 4);
+      blob(F, fr, [hx + 0.6 * s, hy + 0.2 * s, hz + 0.4 * s], [0.14 * s, 0.14 * s, 0.14 * s], ac);
+      break;
+    case 'anchor':
+      // A ship's anchor over the shoulder: the shank, the stock across it, the flukes.
+      tube(F, fr, [hx, hy + 0.2 * s, hz], [hx - 0.4 * s, hy + 0.25 * s, sh + 0.9 * s], 0.06 * s, 0.06 * s, PAINT.metal, 6);
+      tube(F, fr, [hx + 0.1 * s, hy - 0.05 * s, hz - 0.1 * s], [hx + 0.1 * s, hy + 0.5 * s, hz - 0.1 * s], 0.05 * s, 0.05 * s, PAINT.metal, 6);
+      block(F, fr, [hx + 0.15 * s, hy + 0.2 * s, hz - 0.2 * s], 0.2 * s, 0.7 * s, 0.1 * s, ac);
+      break;
+    case 'brush':
+      tube(F, fr, [hx - 0.3 * s, hy, hz - 0.3 * s], [hx + 0.9 * s, hy, hz + 0.35 * s], 0.025 * s, 0.025 * s, DBRN, 4);
+      blob(F, fr, [hx + 1.0 * s, hy, hz + 0.4 * s], [0.12 * s, 0.06 * s, 0.06 * s], ac);
+      break;
+    case 'orbs':
+      // Three glowing orbs circling the head.
+      for (let i = 0; i < 3; i++) {
+        const t = (i / 3) * Math.PI * 2;
+        blob(F, fr, [a.head[0] + Math.cos(t) * 0.18 * s, Math.sin(t) * 0.18 * s, a.head[2] + 0.1 * s], [0.08 * s, 0.08 * s, 0.08 * s], i === 0 ? ac : i === 1 ? ICE : FIRE, 0.9);
+      }
+      break;
+    case 'revolvers':
+      for (const o of [-1, 1]) block(F, fr, [hx + 0.15 * s, hy + o * 0.09 * s, hz + 0.05 * s], 0.3 * s, 0.04 * s, 0.1 * s, PAINT.dark);
+      break;
+    case 'glaive':
+      // A round throwing blade held out at the side.
+      ring(F, fr, hx + 0.1 * s, 0.45 * s, sh, 0.28 * s, ac, 1, 16, 0.18 * s);
+      break;
+    case 'crossbow':
+      block(F, fr, [hx + 0.2 * s, hy, hz + 0.05 * s], 0.5 * s, 0.05 * s, 0.06 * s, DBRN);
+      tube(F, fr, [hx + 0.4 * s, hy - 0.3 * s, hz + 0.05 * s], [hx + 0.4 * s, hy + 0.3 * s, hz + 0.05 * s], 0.02 * s, 0.02 * s, ac, 4);
+      break;
+    case 'spade':
+      tube(F, fr, [hx - 0.3 * s, hy, hz - 0.3 * s], [hx + 0.6 * s, hy, hz + 0.25 * s], 0.025 * s, 0.025 * s, DBRN, 4);
+      block(F, fr, [hx + 0.72 * s, hy, hz + 0.32 * s], 0.25 * s, 0.2 * s, 0.03 * s, PAINT.metal);
+      break;
+    case 'lantern':
+      tube(F, fr, [hx, hy + 0.1 * s, 0.05 * s], [hx + 0.05 * s, hy + 0.1 * s, a.head[2] + 0.4 * s], 0.025 * s, 0.025 * s, DBRN, 6);
+      tube(F, fr, [hx + 0.05 * s, hy + 0.1 * s, a.head[2] + 0.4 * s], [hx + 0.25 * s, hy + 0.1 * s, a.head[2] + 0.45 * s], 0.02 * s, 0.02 * s, DBRN, 4);
+      block(F, fr, [hx + 0.25 * s, hy + 0.1 * s, a.head[2] + 0.3 * s], 0.12 * s, 0.12 * s, 0.16 * s, ac, 0.9);
+      break;
+    case 'fists':
+      for (const o of [-1, 1]) blob(F, fr, [hx + 0.05 * s, hy + o * 0.09 * s, hz], [0.1 * s, 0.1 * s, 0.1 * s], ac);
       break;
   }
 }

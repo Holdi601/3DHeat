@@ -74,7 +74,7 @@ for (const [cls, figure] of Object.entries(CLASSES)) ALIASES[`class:${cls}`] = f
 
 export const MOBA: SpecSet = { figures: F, aliases: ALIASES };
 
-/** Dota 2's unit names, most specific first. Heroes (`npc_dota_hero_*`) have no figure of their own yet. */
+/** Dota 2's unit names, most specific first. Heroes (`npc_dota_hero_*`) are aliases of their own figures (`dota.ts`); one not known here has none. */
 const DOTA_NAMES: [RegExp, string][] = [
   [/^npc_dota_hero_/, ''],
   [/^npc_dota_creep_(goodguys|badguys)_(ranged|range)/, 'moba-creep-ranged'],

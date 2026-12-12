@@ -34,7 +34,7 @@ import { aimSoon, type AimNow } from './aim';
 import { cameraTracks } from '../render/lookAids';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { frameOfQuat, MotionModel } from './motion';
-import { figureFor } from './match';
+import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deathsSoon } from '../data/deaths';
@@ -170,6 +170,8 @@ export class FigureReplay {
   private dataset: Dataset | null = null;
   private names: AttributeColumn[] = [];
   private types: AttributeColumn[] = [];
+  /** Per name column: whether it holds hero names (Dota 2's "Crystal Maiden": `heroColumnName`). */
+  private heroCols: boolean[] = [];
   private roll: AttributeColumn | null = null;
   /** A close-quarters table's columns (`tactical.ts`): its rows are soldiers, drones and placed gadgets. */
   private tactical: TacticalColumns | null = null;
@@ -299,6 +301,7 @@ export class FigureReplay {
     this.leanCol = d.attrs.find((a) => LEAN_COLUMN.test(a.name.trim())) ?? null;
     this.poses.clear();
     this.names = cats.filter((a) => NAME_COLUMN.test(a.name.trim()));
+    this.heroCols = this.names.map((a) => HERO_COLUMN.test(a.name.trim()));
     this.sideCols = cats.filter((a) => SIDE_COLUMN.test(a.name.trim()));
     this.nationCol = cats.find((a) => NATION_COLUMN.test(a.name.trim())) ?? null;
     this.teamOf = d.teamId && d.teamLabels.length ? { id: d.teamId, labels: d.teamLabels } : null;
@@ -455,7 +458,10 @@ export class FigureReplay {
         if (known !== undefined) return known;
       }
     }
-    const names = this.names.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
+    const names = this.names.map((a, i) => {
+      const v = a.categories![(a.data as Uint32Array)[row]] ?? '';
+      return this.heroCols[i] ? heroColumnName(v) : v;
+    });
     const types = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
     const key = `${names.join('\u0001')}\u0002${types.join('\u0001')}`;
     let k = this.kinds.get(key);

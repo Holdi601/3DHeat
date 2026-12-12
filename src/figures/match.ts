@@ -69,6 +69,20 @@ function* indexSteps(): Generator<void, void, void> {
   building = null;
 }
 
+/**
+ * A `hero` column's value as its hero's figure name when the `hero:` aliases
+ * know it (Dota 2's "Crystal Maiden" -> `dota-crystal-maiden`), else the value
+ * itself. Only for a column of that name: "Viper" or "Phoenix" elsewhere is
+ * an aircraft or a missile.
+ */
+export function heroColumnName(value: string): string {
+  const f = value ? ALIASES[`hero:${value.trim().toLowerCase()}`] : undefined;
+  return f && CATALOG[f] ? f : value;
+}
+
+/** Whether a column holds hero names (`heroColumnName`). */
+export const HERO_COLUMN = /^hero$/i;
+
 /** The catalogue figure a name stands for: exact, by alias, or by the longest known prefix of it. */
 export function figureForName(label: string): string | null {
   if (!index) build();
@@ -78,7 +92,7 @@ export function figureForName(label: string): string | null {
   if (alias && CATALOG[alias]) return alias;
   const wot = wotAlias(label);
   if (wot) return wot;
-  // A Dota 2 unit name ("npc_dota_creep_goodguys_melee"); a hero's ('') has no figure.
+  // A Dota 2 unit name ("npc_dota_creep_goodguys_melee"); a hero the aliases above do not know ('') has none.
   const moba = mobaFigure(label);
   if (moba !== null) return moba && CATALOG[moba] ? moba : null;
   const n = norm(label);

@@ -43,8 +43,9 @@ const EXPECTED: [string[], string[], string | null][] = [
   [['npc_dota_neutral_centaur_khan'], ['CDOTA_BaseNPC_Creep_Neutral'], 'moba-creature'],
   [['npc_dota_lone_druid_bear1'], [], 'moba-creature'],
   [['npc_dota_watch_tower'], [], 'watch-tower'],
-  // A hero has no figure of its own yet: nothing, never a creep's.
-  [['npc_dota_hero_axe'], [], null],
+  // A hero is their own figure (round 47, `dotaHeroes.ts`), never a creep's; one not known is nothing.
+  [['npc_dota_hero_axe'], [], 'dota-axe'],
+  [['npc_dota_hero_not_a_hero'], [], null],
   // Plain words other games use stay theirs: no class, no arena figure.
   [['Trooper'], [], null],
   [['Guardian'], ['Ground+Vehicle'], 'truck'],

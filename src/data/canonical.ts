@@ -26,7 +26,7 @@
  */
 
 import { CATALOG } from '../figures/catalog';
-import { figureFor } from '../figures/match';
+import { figureFor, heroColumnName, HERO_COLUMN } from '../figures/match';
 import { classify, type SymbolClass } from '../figures/symbolClass';
 import type { AttributeColumn } from '../state/types';
 import { AcmiEventFinder, acmiKindOf } from './acmiEvents';
@@ -456,7 +456,9 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
   // Vehicle class, and the other side's.
   if (names.length || types.length) {
     const cols = [...names, ...types];
-    const data = perRow(n, cols, VEHICLE_CLASSES, (v) => vehicleClassOf(v.slice(0, names.length), v.slice(names.length)));
+    // A `hero` column's names are its heroes' figures (Dota 2's "Viper" is no F-16).
+    const hero = names.map((c) => HERO_COLUMN.test(c.name.trim()));
+    const data = perRow(n, cols, VEHICLE_CLASSES, (v) => vehicleClassOf(v.slice(0, names.length).map((x, i) => (hero[i] ? heroColumnName(x) : x)), v.slice(names.length)));
     if (data) out.push(column(CANON.vehicleClass, data, VEHICLE_CLASSES));
   }
   const { otherName, otherType } = src;

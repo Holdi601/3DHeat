@@ -3404,6 +3404,55 @@ export const CUES: Record<string, CueEntry> = {
     { cue: 'bonneted 2.5-ton 6x6, smaller than the M939', check: (s) => lorry(3)(s) && !!s.cab?.bonnet && shortHull(7.5)(s) },
     { cue: 'cargo bed with a tilt', check: adds('body', 1, 'hull') },
   ]),
+  // Built World of Tanks vehicles (`wot-built.ts`).
+  t32: ground('t32', [
+    { cue: 'seven road wheels a side, the M26 hull lengthened', check: run(7) },
+    { cue: 'long 90 mm with a muzzle brake', check: (s) => cal(0.09, 0.1)(s) && gunLen(5)(s) },
+  ]),
+  'object-268': ground('object-268', [
+    { cue: 'big casemate at the back, the 152 mm reaching over the hull', check: (s) => turretAt(-9, -0.5)(s) && cal(0.15)(s) },
+    { cue: 'T-10 running gear, seven road wheels', check: run(7) },
+  ]),
+  'object-704': ground('object-704', [
+    { cue: 'low casemate over the front, steeply sloped sides', check: (s) => turretAt(0.5)(s) && (s.turret?.slope ?? 0) >= 0.2 },
+    { cue: 'six road wheels of the IS', check: run(6) },
+  ]),
+  'wz-111': ground('wz-111', [
+    { cue: 'low wide cast turret with the 122 mm', check: (s) => turretShape(s) && cal(0.12, 0.13)(s) },
+    { cue: 'six road wheels a side', check: run(6) },
+  ]),
+  't-10': ground('t-10', [
+    { cue: 'T-10 hull, seven road wheels', check: run(7) },
+    { cue: 'no fume extractor on the 122 mm', check: (s) => !mainGun(s)?.extractor },
+  ]),
+  'kv-13': ground('kv-13', [
+    { cue: 'shortened KV running gear, five road wheels', check: run(5) },
+    { cue: 'small cast turret with the 76 mm', check: cal(0.07, 0.08) },
+  ]),
+  'bat-chatillon-25t': ground('bat-chatillon-25t', [
+    { cue: 'oscillating turret near the middle', check: (s) => turretShape(s) && turretAt(-0.5, 0.3)(s) },
+    { cue: 'six road wheels a side, light hull', check: run(6) },
+  ]),
+  'pz-i': ground('pz-i', [
+    { cue: 'small turret off to the right', check: turretOff(1) },
+    { cue: 'twin machine guns', check: guns(2) },
+  ]),
+  tks: ground('tks', [
+    { cue: 'no turret, a low box over the front', check: (s) => s.turret?.shape === 'casemate' && turretAt(0.2)(s) },
+    { cue: 'tankette, under 3 m', check: (s) => s.length < 3 },
+  ]),
+  'type-97-te-ke': ground('type-97-te-ke', [
+    { cue: 'small round turret over the middle', check: (s) => s.turret?.shape === 'round' },
+    { cue: 'four road wheels a side', check: run(4) },
+  ]),
+  'marder-ii': ground('marder-ii', [
+    { cue: 'open compartment over the middle with the Pak 40', check: (s) => openAbove(s) && cal(0.075, 0.08)(s) },
+    { cue: 'Pz.Kpfw. II running gear, five road wheels', check: run(5) },
+  ]),
+  grille: ground('grille', [
+    { cue: 'tall open box at the back with the 15 cm', check: (s) => openAbove(s) && turretAt(-9, -0.5)(s) && cal(0.15)(s) },
+    { cue: 'four large road wheels of the 38(t)', check: run(4) },
+  ]),
 };
 
 export interface CueCount {

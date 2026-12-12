@@ -42,6 +42,8 @@ import { SHIP_CLASSES } from './ship-classes';
 import { TACTICAL } from './tactical';
 import { DEADLOCK } from './deadlock';
 import { MOBA } from './moba';
+import { DOTA } from './dota';
+import { WOT_BUILT } from './wot-built';
 import { swingStates } from './swing';
 import { groundReach } from './ground-reach';
 
@@ -60,7 +62,7 @@ export interface SpecSet {
 }
 
 /** Every spec set, in order; a later set's entry replaces an earlier one of the same name. */
-export const SPEC_SETS: SpecSet[] = [GENERIC, AIR_DEFENCE, GROUND_MODERN, GROUND_WW2, TANKS, PROPS, HELIS, AIRCRAFT, SHIPS, JET_VARIANTS, JET_VARIANTS_WORLD, JET_ATTACK, HELI_VARIANTS, ARMOUR_MODERN, ARMOUR_WW2, PROP_VARIANTS, AIR_EXTRA, SHIP_CLASSES, MUNITIONS, GHPC_ALIASES, DCS_ALIASES, BF_ALIASES, WT_ALIASES, IL2_ALIASES, WOWS_ALIASES, WOT_ALIASES, MILSIM_ALIASES, TACVIEW_ALIASES, TACTICAL, DEADLOCK, MOBA];
+export const SPEC_SETS: SpecSet[] = [GENERIC, AIR_DEFENCE, GROUND_MODERN, GROUND_WW2, TANKS, WOT_BUILT, PROPS, HELIS, AIRCRAFT, SHIPS, JET_VARIANTS, JET_VARIANTS_WORLD, JET_ATTACK, HELI_VARIANTS, ARMOUR_MODERN, ARMOUR_WW2, PROP_VARIANTS, AIR_EXTRA, SHIP_CLASSES, MUNITIONS, GHPC_ALIASES, DCS_ALIASES, BF_ALIASES, WT_ALIASES, IL2_ALIASES, WOWS_ALIASES, WOT_ALIASES, MILSIM_ALIASES, TACVIEW_ALIASES, TACTICAL, DEADLOCK, MOBA, DOTA];
 // Swing wings at their sweeps, from the figures as the sets above leave them.
 SPEC_SETS.push(swingStates(SPEC_SETS));
 // Gun armed ground figures ended at their published length with the gun forward.

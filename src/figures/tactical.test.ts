@@ -48,6 +48,9 @@ describe('close-quarters figures', () => {
     expect(x.height).toBeGreaterThan(1.6);
     expect(x.height).toBeLessThan(2.0);
     // A claymore's face is about 22 cm wide, a drone about 30 cm.
+    // A hologram and a robot body stand a person tall; the wall of light is wider than a door.
+    for (const k of ['hologram-decoy', 'robot-shell']) expect(extent(CATALOG[k].build()).height, k).toBeGreaterThan(1.6);
+    expect(extent(CATALOG['light-wall-projector'].build()).width).toBeGreaterThan(2);
     const clay = extent(CATALOG.claymore.build());
     expect(clay.width).toBeGreaterThan(0.18);
     expect(clay.width).toBeLessThan(0.3);
@@ -61,6 +64,13 @@ describe('close-quarters figures', () => {
     // Accented names as Ubisoft writes them (they fell to the generic device).
     expect(gadgetFigure('K\u00f3na Station')).toBe('supply-box');
     expect(gadgetFigure('Volc\u00e1n Canister')).toBe('gas-canister');
+    // The placed abilities that drew the generic device until round 47: each its own figure now.
+    expect(gadgetFigure('Prisma')).toBe('decoy-projector');
+    expect(gadgetFigure('Gemini Replicator')).toBe('hologram-decoy');
+    expect(gadgetFigure('R.O.U. Projector System')).toBe('light-wall-projector');
+    expect(gadgetFigure('Horus Lance Launcher')).toBe('lance-spike');
+    expect(gadgetFigure('V10 Pantheon Shells')).toBe('robot-shell');
+    expect(gadgetFigure('Observation Blocker')).toBe('view-blocker');
     expect(gadgetFigure('Something New', 'trap')).toBe('floor-trap');
     expect(gadgetFigure('', '')).toBeNull();
     for (const f of Object.values(ROLE_FIGURES)) expect(CATALOG[f], f).toBeDefined();
