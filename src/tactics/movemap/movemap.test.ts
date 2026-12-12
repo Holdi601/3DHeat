@@ -190,6 +190,42 @@ describe("what players did", () => {
       basis: "seen",
     });
   });
+
+  it("from a picked spot, heads with the map's time, never a place-to-place time", async () => {
+    // Regression: leaving one call-out place and entering the next takes a tenth of a second when they touch; it
+    // was the headline for any two spots in them.
+    const m = await load();
+    const alpha = m.obs!.places.indexOf("Alpha");
+    const bravo = m.obs!.places.indexOf("Bravo");
+    let start = -1;
+    for (let k = 0; k < m.y.length && start < 0; k++)
+      if (placeOf(m, k) === alpha) start = k;
+    expect(start).toBeGreaterThanOrEqual(0);
+    const many = {
+      ...m,
+      obs: {
+        ...m.obs!,
+        transits: m.obs!.transits.map((x) =>
+          x.a === alpha && x.b === bravo ? { ...x, n: m.head.minFastest } : x,
+        ),
+      },
+    };
+    const from = {
+      kind: "spot" as const,
+      point: { x: spotX(m, start), y: m.y[start], z: spotZ(m, start) },
+    };
+    const a = answer(
+      many,
+      fieldFor(many, from, cs2Profile(250)),
+      from,
+      { x: 260, y: 0, z: 30 },
+      "all",
+    );
+    expect(a.seenBy).toBe("places");
+    expect(a.seen?.fastest).toBeCloseTo(0.06, 9);
+    expect(a.headline?.basis).toBe("estimate");
+    expect(a.headline?.seconds).toBeCloseTo(a.allowed!, 12);
+  });
 });
 
 describe("class speeds and the picture", () => {

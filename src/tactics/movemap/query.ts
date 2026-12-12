@@ -137,8 +137,11 @@ export function answer(
   }
   const t = s >= 0 ? field.t[s] : Infinity;
   const allowed = Number.isFinite(t) ? t : null;
+  // Only times from the round's start are spot to spot; a place-to-place time runs from leaving one place to
+  // entering the other (next to each other: a tenth of a second), so beside a picked start it is shown, never the
+  // headline.
   const headline =
-    seen?.fastest != null
+    seenBy === "start" && seen?.fastest != null
       ? { seconds: seen.fastest, basis: "seen" as const }
       : allowed !== null
         ? { seconds: allowed, basis: "estimate" as const }

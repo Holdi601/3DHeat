@@ -36,9 +36,10 @@ A spot is a square of about 1.2 m for infantry; vehicles get coarser squares (5-
 ## How a game plugs in
 
 1. **The graph.** The same file (`<level>.movemap.bin`, version 1): columns over the level, floors in each, links to the neighbours by kind. The CS2 baker (`heat3d_cs2/movemap.py: bake`) takes triangles in the level's frame and a `Rules` (step, jump, crouch, stand, drops, walkable slope, cell) and is game-agnostic: another infantry game calls it with its own rules and mesh. Heightmap games sample the heightmap into the same columns (one floor each, plus bridges and buildings from the placed objects).
-2. **Moves seen in replays** become links where the mesh alone has none (`observed_links`): a jump across a gap, a ladder, a vault, a slide; boosts by a team-mate (too high or too quick for one player) never do.
-3. **What players did** (`observe`): per square, side or team, and class: first arrival from the start, fastest, median, n; per pair of call-out places or named areas: transits. Classes are the game's: weapon class (CS2), operator speed (R6), hero (Dota), vehicle class or vehicle (War Thunder), aircraft type (DCS).
-4. **The viewer** needs nothing per game beyond its class names: the board's Fastest way reads any movement map.
+2. **Ladders** where the game marks them in its collision (CS2: the physics group with surface `ladder`) link the floor at the foot to the floor at the top (`ladder_links`, kind 8).
+3. **Moves seen in replays** become links where the mesh alone has none (`observed_links`): a jump across a gap, a vault, a slide; boosts by a team-mate (too high or too quick for one player) never do.
+4. **What players did** (`observe`): per square, side or team, and class: first arrival from the start, fastest, median, n; per pair of call-out places or named areas: transits. Classes are the game's: weapon class (CS2), operator speed (R6), hero (Dota), vehicle class or vehicle (War Thunder), aircraft type (DCS).
+5. **The viewer** needs nothing per game beyond its class names: the board's Fastest way reads any movement map.
 
 ## Vehicles: inertia
 

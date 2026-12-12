@@ -15,6 +15,7 @@ import {
   DROP,
   HURT,
   JUMP,
+  LADDER,
   NONE16,
   type MoveMap,
 } from "./format";
@@ -30,6 +31,9 @@ export interface MoveProfile {
   dropCost: number;
   hurtCost: number;
   gravity: number;
+  /** On a ladder: units a second (never faster than the run speed), and getting on and off it. */
+  ladderSpeed: number;
+  ladderCost: number;
 }
 
 /** CS2's movement at a run speed: crouch at 0.34 of it, sv_accelerate 5.5, gravity 800. */
@@ -43,6 +47,8 @@ export function cs2Profile(speed = 250): MoveProfile {
     dropCost: 0.1,
     hurtCost: 0.3,
     gravity: 800,
+    ladderSpeed: 200,
+    ladderCost: 0.3,
   };
 }
 
@@ -58,6 +64,8 @@ export function edgeSeconds(
   if (kind === JUMP) return t + p.jumpCost;
   if (kind === CJUMP) return t + p.cjumpCost;
   if (kind === CLIMB) return t + 2 * p.cjumpCost;
+  if (kind === LADDER)
+    return t + Math.abs(dy) / Math.min(p.ladderSpeed, p.speed) + p.ladderCost;
   if (kind === DROP || kind === HURT) {
     const fall = Math.sqrt((2 * Math.max(0, -dy)) / p.gravity);
     return Math.max(t, fall) + (kind === HURT ? p.hurtCost : p.dropCost);

@@ -190,7 +190,9 @@ export function FastestWayPanel() {
                   <span className="hint">
                     {a.headline.basis === "seen"
                       ? t("tactics.move.basisSeen")
-                      : t("tactics.move.basisEstimate")}
+                      : a.seenBy === "places"
+                        ? t("tactics.move.basisMap")
+                        : t("tactics.move.basisEstimate")}
                   </span>
                 </div>
               ) : (

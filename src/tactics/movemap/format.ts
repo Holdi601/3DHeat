@@ -31,6 +31,8 @@ export const CJUMP = 4;
 export const DROP = 5;
 export const HURT = 6;
 export const CLIMB = 7;
+/** From the floor at a ladder's foot to the floor at its top, or back. */
+export const LADDER = 8;
 /** A spot with room only for a crouching player. */
 export const F_CROUCH = 1;
 /** The eight neighbours (x, z), counter-clockwise from +x: the order of a spot's link bytes. */

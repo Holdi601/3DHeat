@@ -19,9 +19,9 @@ It needs the level's **movement map** (`<level>.movemap.bin`), which your map to
 
 The answer:
 
-- **The big number** is the fastest time seen in the replays when enough player-rounds went there (at least 20); otherwise it is the map's estimate, and it says so.
+- **The big number** from a spawn is the fastest time seen in the replays when enough player-rounds went there (at least 20); otherwise it is the map's estimate, and it says so. From a picked spot it is always the map's time: the replays only time whole call-out places (shown below it), not one spot to another.
 - **Replays:** the fastest, the median ("half took longer than"), how many times, and whether the replays are **pro matches** or **public games**. With too few it says how many there were and how many are needed. From a spawn, the times count from the round's start (when the freeze time ends) to the first time a player of that side stood in that spot (squares of 48 units, about 1.2 m). From a spot, they count between the call-out places the two spots lie in, from leaving one to entering the other.
-- **The map allows:** the least time along the ways a player can take: walking, crouching under low ceilings, jumping and crouch-jumping onto ledges, dropping down, and the moves players were seen to make that the map's shape alone does not show (a jump across a gap, a climb over two boxes).
+- **The map allows:** the least time along the ways a player can take: walking, crouching under low ceilings, jumping and crouch-jumping onto ledges, dropping down, ladders (from the map's ladder collision), and the moves players were seen to make that the map's shape alone does not show (a jump across a gap, a climb over two boxes).
 - **Colour bands:** green is soon, red is late; each band is a few seconds more than the last (the step is shown), so the edge between two bands is everywhere reached at the same time.
 
 ## Making movement maps (CS2)

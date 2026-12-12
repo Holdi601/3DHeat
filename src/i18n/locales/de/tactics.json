@@ -506,6 +506,7 @@
   "tactics.move.seconds": "{s} s",
   "tactics.move.basisSeen": "am schnellsten in Replays",
   "tactics.move.basisEstimate": "Schätzung aus der Karte (zu wenige Replays hier)",
+  "tactics.move.basisMap": "aus der Karte (Replays messen nur ganze Callout-Orte, siehe unten)",
   "tactics.move.unreachable": "Von hier aus gibt es keinen Weg dorthin.",
   "tactics.move.seen": "Replays: am schnellsten {fastest}, die Hälfte brauchte länger als {median} ({n}-mal, {source}).",
   "tactics.move.seenThin": "Replays: nur {n}-mal ({source}) - erst ab {need} ist die schnellste Zeit verlässlich.",

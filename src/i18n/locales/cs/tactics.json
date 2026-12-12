@@ -503,6 +503,7 @@
   "tactics.move.seconds": "{s} s",
   "tactics.move.basisSeen": "fastest seen in replays",
   "tactics.move.basisEstimate": "estimate from the map (too few replays here)",
+  "tactics.move.basisMap": "from the map (replays time only whole call-out places, see below)",
   "tactics.move.unreachable": "No way there from this start.",
   "tactics.move.seen": "Replays: fastest {fastest}, half took longer than {median} ({n} times, {source}).",
   "tactics.move.seenThin": "Replays: only {n} times ({source}) - at least {need} are needed to trust the fastest.",
