@@ -10,6 +10,7 @@
 //   --status <file>   writes progress as JSON there (for a status page)
 //   --batch <n>       messages per request (default 25)
 //   --parallel <n>    requests at once (default 1; more only if the server has the slots)
+//   --examples        print the examples a language's requests start with, and stop
 //
 // The server: env local_llm_url (http://host:port), local_llm_model, and the
 // bearer token in local_llm_auth_token (never printed). Which messages count as
@@ -24,7 +25,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tagsOf, translatableWords, untranslatedKeys } from '../src/i18n/untranslated.ts';
+import { looksEnglish, tagsOf, translatableWords, untranslatedKeys } from '../src/i18n/untranslated.ts';
 import { argumentNames, messageParts } from '../src/i18n/message.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,6 +51,9 @@ const ENGLISH_NAMES = {
   ru: 'Russian', sk: 'Slovak', sl: 'Slovenian', sq: 'Albanian', sr: 'Serbian (Latin script)', sv: 'Swedish', tr: 'Turkish', uk: 'Ukrainian',
   zh: 'Simplified Chinese', 'zh-Hant': 'Traditional Chinese',
 };
+
+/** The program's own words, which the examples show in the language's form. */
+const TERMS = ['heat', 'heatmap', 'row', 'rows', 'match', 'round', 'replay', 'level', 'spot', 'team', 'side', 'filter', 'figure', 'unit', 'volume', 'session', 'view', 'layer', 'waypoint', 'board', 'data', 'load', 'chart', 'note', 'camera', 'speed', 'player', 'kill', 'death', 'hit'];
 
 const readJson = (p, fallback) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : fallback);
 
@@ -164,7 +168,7 @@ async function ask(lang, batch, examples) {
   const name = ENGLISH_NAMES[lang] ?? lang;
   const system = [
     `You translate the user interface of 3DHeat, a program that shows heat maps and replays of video games, from English into ${name}.`,
-    'Write plain, short, everyday words a 12-year-old understands. Use the same words and the same way of addressing the user as the examples below, which are already in the program.',
+    'Write plain, short, everyday words a 12-year-old understands. The examples below are already in the program: use their words for its terms (how they say heat, row, match, level, replay) and their way of addressing the user.',
     'Keep exactly as they are: every placeholder in braces ({name}, {n}); the ICU syntax of choices ({n, plural, one {...} other {...}}, {kind, select, a {...} other {...}}) - translate only the text inside the branches, keep the argument names and the keywords plural/select; for plurals use the plural categories of the language (one, few, many, other as it needs).',
     'Keep HTML tags such as <b>, <kbd>, <br> and what is inside <kbd> (Ctrl, Shift, W, F1); keep names of games, products and file formats (War Thunder, DCS, Counter-Strike 2, Tacview, WebGPU, CSV), units (m, km, s, px) and the "#" in plurals.',
     'Answer with one JSON object: the same keys, each with its translation. No comments, no code fences.',
@@ -175,6 +179,9 @@ async function ask(lang, batch, examples) {
     temperature: 0.1,
     // A thinking model would spend ten times the tokens thinking; translations need none.
     chat_template_kwargs: { enable_thinking: false },
+    // An answer a few times the English's length at most: a model that starts repeating itself stops there
+    // instead of holding the server's only slot for half an hour.
+    max_tokens: 400 + batch.reduce((n, k) => n + english[k].length, 0),
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: JSON.stringify(Object.fromEntries(batch.map((k) => [k, english[k]])), null, 1) },
@@ -198,16 +205,28 @@ async function translateLanguage(lang) {
   const st = (status.languages[lang] = { left: todo.length, done: 0, same: 0, rejected: 0 });
   saveStatus();
   if (DRY || !todo.length) return;
-  // 24 messages already translated, the same for every request of the language: the program's words and
-  // tone, and a prompt start the server can keep in its cache.
+  // Messages already translated, the same for every request of the language (a prompt start the server can
+  // keep in its cache): for each of the program's own terms, the shortest two that use it, so the model says
+  // "heat", "row" or "match" as the rest of the program does, then a few for the tone.
+  const mine = catalogOf(lang);
+  const done = Object.keys(english).filter((k) => mine[k] && mine[k] !== english[k] && !looksEnglish(mine[k]) && english[k].length > 8 && english[k].length < 90);
   const examples = [];
-  for (const f of ['shell.json', 'common.json', 'heat.json', 'replay.json', 'ui.json']) {
-    for (const [k, v] of Object.entries(readJson(join(LOCALES, lang, f), {}))) {
-      if (examples.length >= 24) break;
-      if (english[k] && v !== english[k] && english[k].length > 12 && english[k].length < 100 && !/[{<]/.test(english[k])) examples.push([english[k], v]);
-    }
+  const seen = new Set();
+  const take = (k) => {
+    if (seen.has(english[k])) return;
+    seen.add(english[k]);
+    examples.push([english[k], mine[k]]);
+  };
+  for (const term of TERMS) {
+    const re = new RegExp(`\\b${term}\\b`, 'i');
+    done.filter((k) => re.test(english[k])).sort((x, y) => english[x].length - english[y].length).slice(0, 2).forEach(take);
   }
+  for (const k of done.filter((x) => x.startsWith('shell.') || x.startsWith('common.')).slice(0, 8)) take(k);
   const examplesFor = () => examples;
+  if (args.includes('--examples')) {
+    console.log(examples.map(([en, tr]) => `${en} => ${tr}`).join('\n'));
+    return;
+  }
   const files = new Map();
   const fileObj = (f) => {
     if (!files.has(f)) files.set(f, readJson(join(LOCALES, lang, f), {}));
@@ -222,7 +241,9 @@ async function translateLanguage(lang) {
       writeCatalog(join(LOCALES, lang, f), ordered);
     }
     const all = readJson(SAME, {});
-    all[lang] = [...keepSame].filter((k) => k in english).sort();
+    const kept = [...keepSame].filter((k) => k in english).sort();
+    if (kept.length) all[lang] = kept;
+    else delete all[lang];
     writeCatalog(SAME, all);
   };
   const askHard = async (batch) => {
