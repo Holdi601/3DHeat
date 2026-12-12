@@ -25,6 +25,7 @@ import { CATALOG } from './catalog';
 import { placeFrame, poseFrame, TemplateCache, type Template } from './kit';
 import { loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packGameOf } from './figurepack';
 import { builtFigure } from './packModels';
+import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineHeld, FULL_FROM_PX } from './detail';
 import { chooseModel, modelChoiceStamp } from './modelChoice';
 import { gearUpPitch, hasJoints, InstanceBatches, meshOf, NO_PITCH, spinPitch } from './instances';
@@ -196,6 +197,19 @@ export class FigureReplay {
   /** `detailHeld` of each other camera built for (`forCamera`: a video member's), kept apart from this view's. */
   private readonly heldBy = new Map<string, Map<number, number>>();
   private readonly templates = new TemplateCache();
+
+  constructor() {
+    // A build let go from the page's figure budget (`meshBudget.ts`) is let go here too, and built again when drawn.
+    registerTemplateHolder(this);
+  }
+
+  /** Forgets the kinds built as `t` (let go from the figure budget): built again from its source when drawn next. */
+  dropTemplate(t: Template): void {
+    for (const kind of this.templates.dropValue(t)) {
+      this.madeKinds.delete(kind);
+      this.interim.delete(kind);
+    }
+  }
   /** Per person, how many times true size it was drawn last frame. */
   readonly drawnScale = new Map<number, number>();
   /** Every figure the last build drew: which box and row it stands for, its figure, where and how big. */

@@ -11,7 +11,11 @@
  * Fails (exit 1) when boxes are left once the figures had time to arrive, the full builds'
  * threshold stays raised past `FULL_PX_MAX` with the figures light, or p99 > 50 ms.
  *
- *   node tools/probe-match-figures.mjs --data=<file.3dheat|parquet> [--url=http://127.0.0.1:5273/] [--webgl] [--headful]
+ * `--figure-cache-mb=N`: the figure memory (`figures/meshBudget.ts`) held to N MB, so models are let go
+ * while it plays: the same checks then hold under eviction, and the cache must stay within about
+ * its budget (what is drawn is never let go, so a budget below the view's own models is exceeded).
+ *
+ *   node tools/probe-match-figures.mjs --data=<file.3dheat|parquet> [--url=http://127.0.0.1:5273/] [--webgl] [--headful] [--figure-cache-mb=N]
  */
 
 import { chromium } from 'playwright';
@@ -37,6 +41,8 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.log('  pageerror:', e.message));
 await page.routeWebSocket(/./, () => {});
+const cacheMb = Number(opt('figure-cache-mb')) || 0;
+if (cacheMb) await page.addInitScript((mb) => localStorage.setItem('heat3d.figureCacheMB', String(mb)), cacheMb);
 await page.route(`**/__matchprobe/${name}`, (r) => r.fulfill({ body, contentType: 'application/octet-stream' }));
 await page.goto(base + (webgl ? '?backend=webgl2' : ''), { waitUntil: 'domcontentloaded', timeout: 180_000 });
 await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat), null, { timeout: 180_000 });
@@ -102,6 +108,7 @@ const out = await page.evaluate(async (file) => {
     cpuFullPx: e.cpuFullPx,
     finePx: e.finePx,
     figureVertices: e.figureVertices,
+    cache: (await h.modules['figures/meshBudget']()).figureCacheState(),
     gaps,
   };
 }, name);
@@ -116,9 +123,12 @@ for (const [t, n] of out.survey.unknown) console.log(`    no figure: ${t} x${n}`
 for (const [k, n] of out.survey.pending) console.log(`    still being made: ${k} x${n}`);
 console.log(`  builds: ${JSON.stringify(out.levels)}; full from ${out.cpuFullPx?.toFixed?.(0)} px, finest from ${out.finePx?.toFixed?.(0)} px; ${(out.figureVertices / 1e6).toFixed(2)} M vertices`);
 console.log(`  frames: median ${stats.median.toFixed(1)} ms, p99 ${stats.p99.toFixed(1)} ms, max ${stats.max.toFixed(1)} ms`);
+if (out.cache) console.log(`  figure memory: models ${out.cache.models.mb}/${out.cache.models.budgetMb} MB (${out.cache.models.n}, ${out.cache.models.evicted} let go), finest ${out.cache.fine.mb}/${out.cache.fine.budgetMb} MB (${out.cache.fine.evicted} let go)`);
 const fails = [];
 if (out.path === 'cpu' && out.survey.boxes > 0) fails.push(`${out.survey.boxes} units drawn as boxes`);
 if (out.path === 'cpu' && out.cpuFullPx > 160 && out.figureVertices < 45e6 / 8) fails.push(`full builds only from ${out.cpuFullPx.toFixed(0)} px with ${(out.figureVertices / 1e6).toFixed(1)} M vertices`);
 if (stats.p99 > 50) fails.push(`p99 ${stats.p99.toFixed(1)} ms`);
+// Within the budget once let go (a little over is what is drawn now and cannot go: a third more is allowed).
+if (cacheMb && out.cache.models.mb > out.cache.models.budgetMb * 1.34 && out.cache.models.evicted === 0) fails.push(`figure memory ${out.cache.models.mb} MB over its ${out.cache.models.budgetMb} MB budget, nothing let go`);
 console.log(fails.length ? `FAIL: ${fails.join('; ')}` : 'PASS');
 process.exit(fails.length ? 1 : 0);

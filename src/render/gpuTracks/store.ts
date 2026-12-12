@@ -56,6 +56,7 @@ import { dartIndex, dartMeshes } from '../symbols/darts';
 import { classify, Domain, isEffectDomain, isWeaponDomain, packWord } from '../../figures/symbolClass';
 import { markGaps } from '../../data/gaps';
 import { makeResident } from '../../figures/residency';
+import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { matchIndexSteps } from '../../figures/match';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
@@ -225,7 +226,10 @@ const kindJobs = new Map<string, { done: boolean; value: KindModels | null; fail
 function kindModels(kind: string): { done: boolean; value: KindModels | null; failed: boolean } | null {
   if (sliceBudget.ms === Infinity || syncBuild > 0) return null;
   const hit = kindJobs.get(kind);
-  if (hit) return hit;
+  if (hit) {
+    modelLru.touch(`kind:${kind}`);
+    return hit;
+  }
   if (modelWorker === undefined) {
     try {
       modelWorker = typeof Worker === 'undefined' ? null : new Worker(new URL('../../figures/modelWorker.ts', import.meta.url), { type: 'module' });
@@ -240,7 +244,16 @@ function kindModels(kind: string): { done: boolean; value: KindModels | null; fa
         const adopt = (x: { data: Float32Array; count: number; skin?: FigureMesh['skin'] } | null): FigureMesh | null => (x ? { id: workerMeshId++, data: x.data, count: x.count, ...(x.skin ? { skin: x.skin } : {}) } : null);
         job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0 } : null;
         // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
-        if (job.value) makeResident([job.value.full, job.value.coarse, job.value.far].filter((x): x is FigureMesh => !!x));
+        if (job.value) {
+          const meshes = [job.value.full, job.value.coarse, job.value.far].filter((x, i, all): x is FigureMesh => !!x && all.indexOf(x) === i);
+          makeResident(meshes);
+          // Kept by last use within the figure budget, never while a tracks store draws with it (`TrackFigures` holds
+          // its meshes); let go, the worker builds it again when a store asks for it next.
+          const kind = e.data.kind;
+          modelLru.add(`kind:${kind}`, meshes.reduce((s, m) => s + m.data.byteLength, 0), meshes, () => {
+            if (kindJobs.get(kind) === job) kindJobs.delete(kind);
+          });
+        }
         job.failed = !!e.data.error;
         job.standIn = !!e.data.standIn;
         // Said where the unit models' line counts what could not be loaded (`figures/packModels.ts`).
@@ -285,6 +298,12 @@ export class TrackFigures {
 
   constructor(private readonly d: Dataset) {
     this.knows = this.fr.knowsTypes(d);
+    // The meshes this store's tracks draw with stay in the figure budget for as long as it lives.
+    registerMeshHolder(this);
+  }
+
+  holdsMesh(m: FigureMesh): boolean {
+    return this.meshIndex.has(m);
   }
 
   private meshFor(m: FigureMesh): number {

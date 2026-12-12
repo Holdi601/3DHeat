@@ -61,6 +61,7 @@ import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, 
 import { KeptTrails } from './keptTrails';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
+import { noteDrawn } from '../../figures/meshBudget';
 import { symbolAtlas } from '../symbols/atlas';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
 import { NativeTracks } from './nativeTracks';
@@ -1766,6 +1767,7 @@ export class NativeRenderer implements Renderer {
    * draws it (its atlas, if it has one, asked for and kept; not for a mesh only sent ahead).
    */
   private meshFor(mesh: FigureMesh, drawn = true): boolean {
+    if (drawn) noteDrawn(mesh);
     if (drawn && mesh.skin) this.skinFor(mesh);
     const m = this.meshes.get(mesh.id);
     if (m) {

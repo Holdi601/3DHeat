@@ -40,6 +40,7 @@ if (import.meta.env.DEV) {
      */
     modules: {
       'insights/run': () => import('./insights/run'),
+      'figures/meshBudget': () => import('./figures/meshBudget'),
       'insights/store': () => import('./insights/store'),
       'insights/highlight': () => import('./insights/highlight'),
       'volumes/store': () => import('./volumes/store'),

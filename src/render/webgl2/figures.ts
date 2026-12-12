@@ -6,6 +6,7 @@
  */
 
 import type { FigureBatch, FigureMesh } from '../../figures/instances';
+import { noteDrawn } from '../../figures/meshBudget';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
 
@@ -331,6 +332,7 @@ export class GlFigures {
         continue;
       }
       m.used = this.frame;
+      noteDrawn(b.mesh);
       const skin = skins?.[i] ?? null;
       const surface = fp && skin?.surface ? skin.surface : null;
       const want = surface ? fp!.prog : skin ? this.skinProg! : this.prog;

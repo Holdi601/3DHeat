@@ -10,6 +10,7 @@ import type { FigureBatch, FigureMesh } from '../../figures/instances';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { figureWgsl, seeThrough } from '../figureShaders';
 import { markResident, nextToUpload, playbackStarting, setMeshUploader, uploadsWaiting } from '../../figures/residency';
+import { noteDrawn } from '../../figures/meshBudget';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import type { SkinRef } from '../../figures/skinLayout';
 
@@ -285,6 +286,7 @@ export class GpuFigures {
       const m = this.meshFor(meshes[i]);
       if (!m) continue;
       m.used = this.frame;
+      noteDrawn(meshes[i]);
       const skin = this.bind(pass, this.skinOf(meshes[i]), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, instances, first[i] * INSTANCE_STRIDE * 4);
@@ -373,6 +375,7 @@ export class GpuFigures {
         continue;
       }
       m.used = this.frame;
+      noteDrawn(b.mesh);
       const skin = this.bind(pass, this.skinOf(b.mesh, b.skin), false, cur, bindGroup);
       pass.setVertexBuffer(0, m.buf);
       pass.setVertexBuffer(1, this.instances, first * INSTANCE_STRIDE * 4);

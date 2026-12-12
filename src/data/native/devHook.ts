@@ -155,7 +155,8 @@ export function installNativeHook(): void {
       const { CATALOG, figurePackReady } = await import('../../figures/catalog');
       const { builtFiguresState, packModelsState } = await import('../../figures/packModels');
       const installed = await figurePackReady;
-      return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState(), built: builtFiguresState() };
+      const { figureCacheState } = await import('../../figures/meshBudget');
+      return { installed, variants: Object.keys(CATALOG).filter((n) => n.includes('@model:')), ...packModelsState(), built: builtFiguresState(), cache: figureCacheState() };
     },
 
     async skins(budget?: number, game?: string) {

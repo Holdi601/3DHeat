@@ -14,6 +14,7 @@
  */
 
 import type { FigureMesh } from "./instances";
+import { noteFrameTime } from "./meshBudget";
 
 let uploader = false;
 const queue: FigureMesh[] = [];
@@ -91,6 +92,8 @@ let held: (() => void)[] = [];
 
 /** The engine's frame: whether the recording plays, at `now` (ms, the frame's clock). */
 export function notePlayback(playing: boolean, now: number): void {
+  // The clock renderers stamp drawn meshes with (`meshBudget.ts`).
+  noteFrameTime(now);
   if (playing && !wasPlaying) holdUntil = now + PLAYBACK_HOLD_MS;
   else if (!playing) holdUntil = 0;
   wasPlaying = playing;

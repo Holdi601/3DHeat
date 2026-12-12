@@ -16,6 +16,7 @@ import { adoptMesh, type FigureMesh } from "./instances";
 import type { Template } from "./kit";
 import type { PackAnswer } from "./packWorker";
 import { afterPlaybackStart, makeResident } from "./residency";
+import { fineLru, modelLru, templateEvicted } from "./meshBudget";
 
 let worker: Worker | null = null;
 const adopted = new Map<string, Template>();
@@ -63,29 +64,24 @@ export function packModelsStatus(): { loading: number; retrying: number; failed:
 
 /**
  * Full-detail models' finest builds (`Template.fine`), asked of the worker when a figure is big on screen and kept
- * while drawn: one is tens of megabytes, so those not drawn for a while go once they hold more than `FINE_BYTES`
- * together (their GPU copy goes on its own, `render/webgpu/figures.ts`), and come back when asked for again.
+ * while drawn: one is tens of megabytes, so those not drawn for a few seconds go once they hold more than their share
+ * of the figure budget together (`meshBudget.ts` fineLru; their GPU copy goes on its own, `render/webgpu/figures.ts`),
+ * and come back when asked for again.
  */
-const FINE_BYTES = 768e6;
-/** How long a finest build not drawn is kept at least, ms. */
-const FINE_IDLE_MS = 3000;
-const fines = new Map<string, { t: Template; bytes: number; used: number }>();
+const fines = new Map<string, Template>();
 /** Finest builds asked of the worker and not whole on the GPU yet. */
 const fineAsked = new Set<string>();
 /** Figures whose finest build could not be had: not asked for again this visit. */
 const fineFailed = new Set<string>();
-let fineBytes = 0;
-
 const templateBytes = (t: Template, mesh: FigureMesh): number =>
   mesh.data.byteLength + [t.team, t.fixed, t.teamN, t.fixedN, t.teamJ, t.fixedJ, t.fixedX].reduce((s, a) => s + (a?.byteLength ?? 0), 0);
 
 /** A figure's finest build when it is here (and on the GPU); else null, and it is asked for. */
 function fineOf(name: string): Template | null {
   const f = fines.get(name);
-  const now = performance.now();
   if (f) {
-    f.used = now;
-    return f.t;
+    fineLru.touch(name);
+    return f;
   }
   if (worker && !fineAsked.has(name) && !fineFailed.has(name)) {
     // The worker builds it once no figure is waiting (`packWorker.ts`).
@@ -96,19 +92,10 @@ function fineOf(name: string): Template | null {
 }
 
 function keepFine(name: string, t: Template, mesh: FigureMesh): void {
-  const now = performance.now();
-  const bytes = templateBytes(t, mesh);
-  const had = fines.get(name);
-  if (had) fineBytes -= had.bytes;
-  fines.set(name, { t, bytes, used: now });
-  fineBytes += bytes;
-  // Over the budget: those drawn longest ago go first, never one drawn in the last few seconds.
-  if (fineBytes <= FINE_BYTES) return;
-  for (const [n, x] of [...fines].sort((a, b) => a[1].used - b[1].used)) {
-    if (fineBytes <= FINE_BYTES || now - x.used < FINE_IDLE_MS) break;
-    fines.delete(n);
-    fineBytes -= x.bytes;
-  }
+  fines.set(name, t);
+  // Over the budget those drawn longest ago go first, a few at a time when the page is idle, never one drawn in the
+  // last few seconds.
+  fineLru.add(name, templateBytes(t, mesh), [mesh], () => fines.delete(name));
 }
 
 function adoptFine(a: PackAnswer): void {
@@ -171,7 +158,16 @@ function adoptBuilt(a: PackAnswer): void {
   // (`residency.ts`), then drawn from the next frame on.
   const b = { t: full, meshes, resident: false };
   built.set(a.name, b);
-  makeResident(meshes, () => (b.resident = true));
+  makeResident(meshes, () => {
+    b.resident = true;
+    // Kept by last use within the figure budget; let go, it is built again when a unit draws it next.
+    modelLru.add(`built:${a.name}`, lods.reduce((s, t, i) => s + templateBytes(t, meshes[i]), 0), meshes, () => {
+      if (built.get(a.name) !== b) return;
+      built.delete(a.name);
+      ahead.delete(a.name);
+      templateEvicted(b.t);
+    });
+  });
 }
 
 /**
@@ -182,7 +178,11 @@ function adoptBuilt(a: PackAnswer): void {
  */
 export function builtFigure(kind: string, draw = true): Template | null | undefined {
   const b = built.get(kind);
-  if (b) return b.resident ? b.t : null;
+  if (b) {
+    if (!b.resident) return null;
+    modelLru.touch(`built:${kind}`);
+    return b.t;
+  }
   if (!builder || buildHere.has(kind)) return undefined;
   if (!draw) {
     // Built ahead and kept in the worker; asked for whole once a unit draws it.
@@ -258,12 +258,36 @@ function adopt(a: PackAnswer): void {
   if (a.fine) full.fine = () => fineOf(a.name);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
+    // Kept by last use within the figure budget; let go, it is asked of the worker again when drawn next.
+    modelLru.add(`pack:${a.name}`, lods.reduce((s, t, i) => s + templateBytes(t, meshes[i]), 0), meshes, () => evictPack(a.name, full));
     failed.delete(a.name);
     pending.delete(a.name);
     packFigureArrived();
     done?.();
     changed();
   });
+}
+
+/** A pack model let go (`modelLru`): asked for again when drawn next; its finest build goes with it. */
+function evictPack(name: string, t: Template): void {
+  if (adopted.get(name) !== t) return;
+  adopted.delete(name);
+  asked.delete(name);
+  const fine = fines.get(name);
+  if (fine) {
+    fines.delete(name);
+    fineLru.remove(name);
+  }
+  fineFailed.delete(name);
+  templateEvicted(t);
+  changed();
+}
+
+/** A pack model as the page has it, used now (the figure budget keeps it longest). */
+function adoptedTemplate(name: string): Template | undefined {
+  const t = adopted.get(name);
+  if (t) modelLru.touch(`pack:${name}`);
+  return t;
 }
 
 function load(names: string[]): Promise<void> {
@@ -303,7 +327,7 @@ export function packModelsState(): {
   /** Full-detail builds here, asked for and not on the GPU yet, and their megabytes. */
   fine: { here: number; asked: number; mb: number };
 } {
-  return { asked: asked.size, here: adopted.size, tiny: [...adopted.values()].filter((t) => t.tiny).length, waiting: answers.size, fine: { here: fines.size, asked: fineAsked.size, mb: Math.round(fineBytes / 1e6) } };
+  return { asked: asked.size, here: adopted.size, tiny: [...adopted.values()].filter((t) => t.tiny).length, waiting: answers.size, fine: { here: fines.size, asked: fineAsked.size, mb: Math.round(fineLru.bytes / 1e6) } };
 }
 
 /**
@@ -344,6 +368,6 @@ export function installPackModels(): boolean {
     pending.clear();
     changed();
   };
-  setPackTemplateSource({ get: (name) => adopted.get(name), load });
+  setPackTemplateSource({ get: adoptedTemplate, load });
   return true;
 }

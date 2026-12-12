@@ -369,6 +369,14 @@ export class TemplateCache {
     this.built.delete(key);
   }
 
+  /** Forgets every key built as `t` (a build let go elsewhere, `figures/meshBudget.ts`); the keys forgotten. */
+  dropValue(t: Template): string[] {
+    const keys: string[] = [];
+    for (const [k, v] of this.built) if (v === t) keys.push(k);
+    for (const k of keys) this.built.delete(k);
+    return keys;
+  }
+
   get size(): number {
     return this.built.size;
   }
