@@ -174,7 +174,7 @@
   "mass.places.col.obsExp": "Gesehen / erwartet",
   "mass.places.col.held": "Bestand in",
   "mass.places.col.heldTitle": "Matches, in denen es Bestand hatte, von den Matches, die es sahen",
-  "mass.places.col.folds": "Folds",
+  "mass.places.col.folds": "Falten",
   "mass.places.col.foldsTitle": "Von fünf Folds der Matches zeigen so viele es gleich",
   "mass.places.col.obv": "Sichtbar",
   "mass.places.col.obvTitle": "Wie stark der Ort schon in der einfachen Heatmap zu sehen ist: 0 % gar nicht, 100 % deutlich. Verborgen heißt unter 35 %.",

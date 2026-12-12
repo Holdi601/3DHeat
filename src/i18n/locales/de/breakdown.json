@@ -79,5 +79,6 @@
   "breakdown.situation.opening": "Eröffnungsduell",
   "breakdown.situation.man-up": "Überzahl",
   "breakdown.situation.even": "Gleichstand",
-  "breakdown.situation.man-down": "Unterzahl"
+  "breakdown.situation.man-down": "Unterzahl",
+  "breakdown.radiusUnit": "m (Welt-Einheiten)"
 }

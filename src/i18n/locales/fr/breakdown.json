@@ -79,5 +79,6 @@
   "breakdown.situation.opening": "duel d'ouverture",
   "breakdown.situation.man-up": "supériorité",
   "breakdown.situation.even": "égalité",
-  "breakdown.situation.man-down": "infériorité"
+  "breakdown.situation.man-down": "infériorité",
+  "breakdown.radiusUnit": "m (unités du monde)"
 }

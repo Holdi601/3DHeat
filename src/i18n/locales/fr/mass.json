@@ -148,7 +148,7 @@
   "mass.say.phase.peakUp": "Les événements {event} se concentrent entre {from} et {to} % de la durée de la partie ({ratio}× une répartition uniforme)",
   "mass.say.phase.peakDown": "Les événements {event} sont rares entre {from} et {to} % de la durée de la partie",
   "mass.tab.places": "Lieux",
-  "mass.tab.niches": "Niches",
+  "mass.tab.niches": "Créneaux",
   "mass.showMore": "Afficher plus ({n} restants)",
   "mass.places.find": "Trouver des lieux",
   "mass.places.hint": "Des lieux qui ressortent dans les chiffres mais pas dans la carte de chaleur : une grande zone animée dans son ensemble, un rapport kills/morts inhabituel sur peu d'événements, des couloirs, des tranches d'altitude, des lieux animés seulement à un moment du match. Balayage sur des cercles, des couloirs et des zones étendues, comparé au taux propre à chaque match, avec la surdispersion observée ; taux de fausses découvertes sur toutes les régions testées. Cliquez sur une ligne pour la cerner dans la vue, sur Charger pour y voler avec ses matchs.",

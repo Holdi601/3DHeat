@@ -34,7 +34,7 @@
   "catalog.models.hostLacks": "Der Host nutzt Spielmodelle, die du nicht hast. Bitte den Host, sie zu teilen.",
   "catalog.models.hostOffers": "Der Host nutzt Spielmodelle, die du nicht hast. Sag Ja zum Download, dann siehst du dasselbe.",
   "catalog.models.hostLoading": "Spielmodelle des Hosts werden geholt: {done} von {all}",
-  "catalog.models.hostPicks": "In dieser Sitzung wählt der Host die Einheitenmodelle.",
+  "catalog.models.hostPicks": "In dieser Session wählt der Host die Einheitenmodelle.",
   "catalog.models.detail": "Modelldetails",
   "catalog.models.detailAuto": "Automatisch",
   "catalog.models.detailAutoTitle": "Volle Details, wo man sie sieht, etwas weniger, solange das Bild ruckeln würde.",
@@ -44,5 +44,7 @@
   "catalog.models.detailHighestTitle": "Die feinste Stufe überall, wo eine Einheit groß genug im Bild ist, auch wenn das Bild ruckelt.",
   "catalog.models.note": "{status} Ändern unter {where}.",
   "catalog.models.other": "{game}-Modelle",
-  "catalog.models.otherHint": "Fahrzeuge, die es auch in {game} gibt, sehen aus wie die Modelle von {game}. Der Rest sieht aus wie sonst."
+  "catalog.models.otherHint": "Fahrzeuge, die es auch in {game} gibt, sehen aus wie die Modelle von {game}. Der Rest sieht aus wie sonst.",
+  "catalog.armaNoLevel": "Kein Level von {world} (Arma Reforger) im Level-Ordner: Die Aufnahme wird ohne Level angezeigt, auf ihren eigenen Höhen. Extrahiere die Welt mit dem Reforger-Tool, um sie auf ihrem Boden zu sehen.",
+  "catalog.armaNoLevel3": "Kein Level von {world} (Arma 3) im Level-Ordner: Die Aufnahme wird auf flachem Boden angezeigt, auf ihren eigenen Höhen. Extrahiere die Welt mit dem Arma 3-Tool, um sie auf ihrem Boden zu sehen."
 }

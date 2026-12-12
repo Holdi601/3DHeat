@@ -44,5 +44,7 @@
   "catalog.models.detailHighestTitle": "Le niveau le plus fin partout où une unité est assez grande à l’écran, même si l’image saccade.",
   "catalog.models.note": "{status} À changer sous {where}.",
   "catalog.models.other": "Modèles de {game}",
-  "catalog.models.otherHint": "Les véhicules que {game} possède aussi ont l'apparence des modèles de {game}. Les autres gardent leur apparence habituelle."
+  "catalog.models.otherHint": "Les véhicules que {game} possède aussi ont l'apparence des modèles de {game}. Les autres gardent leur apparence habituelle.",
+  "catalog.armaNoLevel": "Aucun niveau de {world} (Arma Reforger) dans le dossier des niveaux : l'enregistrement s'affiche sans sol, à ses propres hauteurs. Extrais le monde avec l'outil Reforger pour le voir sur son terrain.",
+  "catalog.armaNoLevel3": "Aucun niveau de {world} (Arma 3) dans le dossier des niveaux : l'enregistrement s'affiche sur un sol plat, à ses propres hauteurs. Extrais le monde avec l'outil Arma 3 pour le voir sur son terrain."
 }

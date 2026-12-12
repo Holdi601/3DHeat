@@ -56,13 +56,13 @@
   "heat.world.stream.button": "Diffuser le théâtre",
   "heat.world.stream.buttonTitle": "Relief, occupation du sol, routes, aérodromes et bâtiments chargés autour de la caméra pendant le vol : grossiers au loin, plus fins de près, sur tout le théâtre et au-delà. Seul ce qui n’est pas encore en cache est téléchargé.",
   "heat.world.stream.status": "Diffusion : {drawn} tuiles affichées, {loading} en chargement, {kept} gardées ({size}) ; {downloaded} téléchargés.",
-  "heat.world.stream.name": "{game} {theatre}, streamed",
+  "heat.world.stream.name": "{game} {theatre}, en direct",
   "heat.world.imagery": "Imagerie satellite (EOX Sentinel-2 cloudless 2016)",
   "heat.world.imageryTitle": "Draper une image satellite sans nuages, environ 10 m par pixel, sur le sol à la place de l’occupation du sol peinte. CC BY 4.0 ; téléchargée au besoin et gardée en cache.",
-  "heat.world.credit.mapterhorn": "Elevation: © Mapterhorn; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
-  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
-  "heat.world.credit.usgs": "Imagery: USDA, USGS The National Map: Orthoimagery (public domain)",
-  "heat.world.credit.ign": "Orthophotos: © IGN – BD ORTHO, Licence Ouverte 2.0",
+  "heat.world.credit.mapterhorn": "Élévation : © Mapterhorn ; produit avec Copernicus WorldDEM-30 © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018 fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA",
+  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at par EOX IT Services GmbH (Contient des données Copernicus Sentinel modifiées 2016 & 2017), CC BY 4.0",
+  "heat.world.credit.usgs": "Images : USDA, USGS The National Map : Orthoimages (domaine public)",
+  "heat.world.credit.ign": "Orthophotos : © IGN – BD ORTHO, Licence Ouverte 2.0",
   "heat.world.dcs.label": "Terrain DCS issu du jeu",
   "heat.world.dcs.open": "Ouvrir un niveau DCS…",
   "heat.world.dcs.openTitle": "Le .glb et le .json que le convertisseur DCS (heat3d-dcs-maps level) a écrits à partir de votre propre installation : le terrain du jeu, pour que les avions enregistrés reposent sur le sol qu’ils ont survolé. Choisissez les deux fichiers. Plusieurs zones d'un même théâtre peuvent être choisies ensemble, chaque .glb avec son .json.",
@@ -75,5 +75,7 @@
   "heat.world.dcs.otherTheatre": "Le niveau est {level}, mais l’enregistrement se trouve sur {data}.",
   "heat.world.dcs.loaded": "{theatre} issu du jeu : {triangles}, {towns} villes, {airfields} aérodromes.",
   "heat.world.dcs.status": "Sur le sol du jeu : {real} tuiles montrent le monde réel, {game} le sol propre au jeu ; le monde réel a été déplacé jusqu’à {shift} m sur les pistes du jeu.",
-  "heat.world.dcs.name": "{theatre} issu du jeu ({level})"
+  "heat.world.dcs.name": "{theatre} issu du jeu ({level})",
+  "heat.world.hintAround": "L’enregistrement se trouve autour de {lat}°, {lon}° (le point de référence du fichier est {refLat}°, {refLon}°). Les tuiles sont téléchargées à la demande et gardées dans ce navigateur, donc la même zone se recharge hors ligne.",
+  "heat.world.hintAroundIn": "L’enregistrement se trouve autour de {lat}°, {lon}°, dans {theatre} (le point de référence du fichier est {refLat}°, {refLon}°). Les tuiles sont téléchargées à la demande et gardées dans ce navigateur, donc la même zone se recharge hors ligne."
 }

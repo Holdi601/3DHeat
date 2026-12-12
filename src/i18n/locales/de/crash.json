@@ -23,7 +23,7 @@
   "crash.kind.error": "Fehler",
   "crash.kind.freeze": "Eingefroren",
   "crash.kind.gpu": "Grafik",
-  "crash.kind.session": "Sitzung",
+  "crash.kind.session": "Session",
   "crash.kind.memory": "Zu wenig Speicher",
   "crash.kind.load": "Laden"
 }

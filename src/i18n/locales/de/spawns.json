@@ -6,7 +6,7 @@
   "spawns.mode.groups": "Gruppen",
   "spawns.mode.groupsTitle": "Ein Ring je Team, Flagge und Stufe",
   "spawns.mode.points": "Jeder Punkt",
-  "spawns.mode.pointsTitle": "Jeder Spawnpunkt: eine Marke in der Teamfarbe, ein Strich für die Blickrichtung, ein Zeichen für ein Fahrzeug",
+  "spawns.mode.pointsTitle": "Jeder Spawnpunkt: eine Markierung in der Teamfarbe, ein Strich für die Blickrichtung, ein Zeichen für ein Fahrzeug",
   "spawns.lines": "Linien zur Flagge",
   "spawns.linesTitle": "Eine Linie von jedem Spawnpunkt zum Eroberungspunkt oder HQ, zu dem er gehört",
   "spawns.flag": "Flagge",
