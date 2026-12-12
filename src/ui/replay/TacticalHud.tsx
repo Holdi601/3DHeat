@@ -171,6 +171,7 @@ export function TacticalHud() {
   const values = useRef<Record<string, HTMLSpanElement | null>>({});
   const gBar = useRef<HTMLDivElement>(null);
   const spark = useRef<HTMLCanvasElement>(null);
+  const sparkColour = useRef<string | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const clockEl = useRef<HTMLSpanElement>(null);
 
@@ -258,8 +259,8 @@ export function TacticalHud() {
     // Who is in view, four times a second: only needed while the feed is of the units in view.
     if (look.panels && !look.feedAll && (shotRef.current?.person ?? rs.follow) === null && wall - timing.current.view > 250) {
       timing.current.view = wall;
-      const w = engine.canvas.clientWidth;
-      const h = engine.canvas.clientHeight;
+      // The engine's observed size: the canvas read here laid the page out in the frame.
+      const [w, h] = engine.viewSize();
       const seen = new Set<number>();
       for (const tr of engine.liveTracks) {
         const p = engine.toScreen(tr.x, tr.y, tr.z);
@@ -317,7 +318,8 @@ export function TacticalHud() {
           if (ok.length > 1) {
             const lo = Math.min(...ok);
             const hi = Math.max(...ok, lo + 1);
-            const col = getComputedStyle(cv).color;
+            // Its colour from the style sheet, read once: in the frame it made the browser work out the page's styles.
+            const col = (sparkColour.current ??= getComputedStyle(cv).color);
             g.strokeStyle = col;
             g.lineWidth = 1.5;
             g.beginPath();

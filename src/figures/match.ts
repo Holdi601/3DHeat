@@ -13,10 +13,18 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 let index: Map<string, string> | null = null;
 let byClass: Map<string, string> | null = null;
+/** The one build under way (`matchIndexSteps`): every caller steps it on, none starts over. */
+let building: Generator<void, void, void> | null = null;
 
+/** The index now: what a build under way has left done here (a caller that cannot wait), else the whole. */
 function build(): void {
   const g = matchIndexSteps();
   while (!g.next().done);
+}
+
+/** Whether the index is built (`installMatchWarm` builds it between frames at startup). */
+export function matchIndexBuilt(): boolean {
+  return index !== null;
 }
 
 /** Names a step of `matchIndexSteps` indexes: well under a millisecond. */
@@ -24,11 +32,19 @@ const NAMES_STEP = 1000;
 
 /**
  * The index of the catalogue's names and aliases, built in steps for work
- * spread over frames (`figures/hitmarks.ts`): the whole takes several
- * milliseconds. Taken into use only once it is whole.
+ * spread over frames (`figures/hitmarks.ts`, `ui/replay/warmMatch.ts`): the
+ * whole takes several milliseconds (about 21 with a game's model pack). Taken
+ * into use only once it is whole. Callers share one build: a caller that
+ * cannot wait (`build`) does only what is left of it, not all of it again.
  */
 export function* matchIndexSteps(): Generator<void, void, void> {
   if (index) return;
+  building ??= indexSteps();
+  const g = building;
+  while (!g.next().done) yield;
+}
+
+function* indexSteps(): Generator<void, void, void> {
   const ix = new Map<string, string>();
   const cl = new Map<string, string>();
   let n = 0;
@@ -41,14 +57,15 @@ export function* matchIndexSteps(): Generator<void, void, void> {
   // A catalogue name keeps its own key: an alias spelt like another figure's name never takes it over.
   const own = new Set(ix.keys());
   // Domain aliases ("air:ariete") are looked up only by `figureFor`, never by spelling.
-  for (const [alias, name] of Object.entries(ALIASES)) {
+  // `for in`, not `Object.entries`: tens of thousands of pairs made at once were a step of their own.
+  for (const alias in ALIASES) {
     if (++n % NAMES_STEP === 0) yield;
+    const name = ALIASES[alias];
     if (CATALOG[name] && !alias.includes(':') && !own.has(norm(alias))) ix.set(norm(alias), name);
   }
-  // Built meanwhile by a caller that could not wait: that one stands.
-  if (index) return;
   index = ix;
   byClass = cl;
+  building = null;
 }
 
 /** The catalogue figure a name stands for: exact, by alias, or by the longest known prefix of it. */

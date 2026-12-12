@@ -241,11 +241,26 @@ export function TacticalMap() {
     };
   }, [on, gest]);
 
+  // The canvas's size from a ResizeObserver: read in the frame, it laid the page out there.
+  const size = useRef<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const c = canvas.current;
+    if (!on || !c) return;
+    const ro = new ResizeObserver((es) => {
+      const r = es[es.length - 1]?.contentRect;
+      if (r) size.current = { w: r.width, h: r.height };
+    });
+    ro.observe(c);
+    return () => {
+      ro.disconnect();
+      size.current = null;
+    };
+  }, [on]);
+
   useAnimationFrame(() => {
     const c = canvas.current;
-    if (!engine || !dataset || !index || !c) return;
-    const w = c.clientWidth;
-    const h = c.clientHeight;
+    if (!engine || !dataset || !index || !c || !size.current) return;
+    const { w, h } = size.current;
     if (!w || !h) return;
     const dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {

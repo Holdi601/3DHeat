@@ -113,7 +113,24 @@ export function ReplayOverlay() {
   const texts = useRef(new Map<number, LabelText>());
   const frameNo = useRef(0);
   const suppressPick = useRef(0);
+  /** The overlay's size from a ResizeObserver: read in the frame, it laid out the whole page there (200 ms as the Match tab opened at 4K). */
+  const size = useRef<{ w: number; h: number } | null>(null);
   const on = mode === 'team' && !!dataset;
+
+  useEffect(() => {
+    const host = root.current;
+    if (!host) return;
+    // Its first call comes with the first layout, its entry's size read without laying anything out.
+    const ro = new ResizeObserver((es) => {
+      const r = es[es.length - 1]?.contentRect;
+      if (r) size.current = { w: r.width, h: r.height };
+    });
+    ro.observe(host);
+    return () => {
+      ro.disconnect();
+      size.current = null;
+    };
+  }, [on]);
 
   useEffect(() => {
     // A new dataset: no labels of the old one.
@@ -285,8 +302,9 @@ export function ReplayOverlay() {
     // Each label made afresh every `period` frames, a different share of them each frame.
     const period = Math.max(1, Math.ceil(order.length / TEXTS_PER_FRAME));
     const cache = texts.current;
-    const W = host.clientWidth;
-    const H = host.clientHeight;
+    // Not known before the observer's first answer: no labels placed until then (a frame).
+    if (!size.current) return;
+    const { w: W, h: H } = size.current;
     // The labels' size, as the viewer set it; the layout below is in the same scale.
     const scale = r.labelScale;
     // The CSS side (--label-scale) is set on the document by App, for every kind of label.

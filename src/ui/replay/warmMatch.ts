@@ -2,8 +2,8 @@
  * The Match tab's lists worked out after a load, a slice a frame between the
  * viewer's frames (`data/slices.ts` `inFrames`), so the tab opens on them
  * ready: the matches, the rows of each session, the recording's events, its
- * deaths and the marks made of them, and the index of the figure catalogue's
- * names (the unit models line).
+ * deaths and the marks made of them; and the index of the figure catalogue's
+ * names (the unit models line, the tactical shapes) from startup on.
  * Opened before they are, its panels wait for the same jobs (`ui/useSoon.ts`).
  */
 
@@ -12,6 +12,7 @@ import { rowsOf } from "../../state/lineage";
 import { isOverlay } from "../../match/overlay";
 import { inFrames, soon } from "../../data/slices";
 import { matchIndexSteps } from "../../figures/match";
+import { figurePackReady } from "../../figures/catalog";
 import { autoBookmarksSteps } from "./bookmarks";
 import { eventKinds, eventRows } from "./replayData";
 import { dataKey } from "../../notes/anchors";
@@ -51,6 +52,9 @@ export function installMatchWarm(store: Host): () => void {
     // Built once; a step that finds it built ends at once.
     void inFrames(matchIndexSteps());
   };
+  // The figure catalogue's index, once the packs' names are in it: between frames at startup, not when the data
+  // comes (the tactical shapes asked for it then and built it whole, a 21 ms step in the first frames).
+  void figurePackReady.catch(() => 0).then(() => inFrames(matchIndexSteps()));
   check();
   return store.subscribe(check);
 }

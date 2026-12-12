@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
@@ -53,13 +53,28 @@ export function CockpitHud() {
     // Through a recorded camera there is no cockpit to have a HUD.
     !cameraTracks(dataset).persons[follow];
 
+  // The canvas's size from a ResizeObserver: read in the frame, it laid the page out there.
+  const size = useRef<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const c = canvas.current;
+    if (!on || !c) return;
+    const ro = new ResizeObserver((es) => {
+      const r = es[es.length - 1]?.contentRect;
+      if (r) size.current = { w: r.width, h: r.height };
+    });
+    ro.observe(c);
+    return () => {
+      ro.disconnect();
+      size.current = null;
+    };
+  }, [on]);
+
   useAnimationFrame(() => {
     const c = canvas.current;
-    if (!engine || !dataset || !c || follow === null) return;
+    if (!engine || !dataset || !c || follow === null || !size.current) return;
     // For members watching the host's view as video: the HUD as a picture (`videoLabels.ts`).
     if (labelsWanted()) labelsFromScreen('cockpit-hud', c, engine.canvas, true);
-    const w = c.clientWidth;
-    const h = c.clientHeight;
+    const { w, h } = size.current;
     const dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
       c.width = Math.round(w * dpr);
