@@ -258,8 +258,9 @@ export function figureFor(names: string[], types: string[]): string | null {
       bare ??= f;
       continue;
     }
-    // A name that is another domain's figure may have an alias in this one ("air:ariete", the fighter of the tank's name).
-    const d = f && domain ? ALIASES[`${domain}:${n.toLowerCase()}`] : undefined;
+    // A name that is another domain's figure, or a word too plain to alias for every domain, may have an alias in
+    // this one ("air:ariete", the fighter of the tank's name; "missile:heat", the BL755's bomblet).
+    const d = domain ? ALIASES[`${domain}:${n.toLowerCase()}`] : undefined;
     if (d && CATALOG[d] && fits(d, domain)) return d;
   }
   // An engine class the type column names exactly ("CNPC_Trooper", "CDOTA_BaseNPC_Tower"): before a bare class word.

@@ -480,8 +480,9 @@ const DCS_NAMES_2: Record<string, string> = {
   'an/aaq-28 litening': 'litening-pod', 'hb_f14_ext_lantirn_pylon': 'lantirn-pod', 'anaww-13': 'lantirn-pod', 'gpu-5': 'gpu-5', 'suu-23': 'suu-23',
   'upk-23-250': 'gun-pod-23', 'sppu-22': 'gun-pod-23', 'defa-553': 'gun-pod', 'akanm55': 'gun-pod', 'pk-3': 'gun-pod', 'guv_yakb': 'gun-pod', 'guv_vog': 'gun-pod',
   // The Su-25T's MPS-410 jamming pods (150 kg) nearest the Sorbtsiya; the Su-25TM's Kopyo radar pod (115 kg; DCS's
-  // pods table, no published size) nearest the Litening.
-  'sprd-99': 'jato-booster', 'sprd_99twin': 'jato-booster', 'zell booster': 'jato-booster', 'ab-212_m134_l': 'm134-minigun', 'ab-212_m134_r': 'm134-minigun', 'sorbtsiya': 'sorbtsiya-pod', 'mps-410': 'sorbtsiya-pod', 'kopyo': 'litening-pod', 'lau-131': 'rocket-pod-7', 'lau-68': 'rocket-pod-7',
+  // pods table, no published size) nearest the Litening. "HEAT" is
+  // the BL755's bomblet (DCS's weapon table), only as a weapon: the bare word is no alias.
+  'sprd-99': 'jato-booster', 'sprd_99twin': 'jato-booster', 'zell booster': 'jato-booster', 'ab-212_m134_l': 'm134-minigun', 'ab-212_m134_r': 'm134-minigun', 'sorbtsiya': 'sorbtsiya-pod', 'mps-410': 'sorbtsiya-pod', 'kopyo': 'litening-pod', 'missile:heat': 'bomblet', 'lau-131': 'rocket-pod-7', 'lau-68': 'rocket-pod-7',
 };
 
 /** DCS and Tacview weapon names (lower case) to the figures here and in the starter set. */

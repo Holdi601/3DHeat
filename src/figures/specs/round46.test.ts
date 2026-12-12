@@ -4,7 +4,7 @@ import { figureFor } from '../match';
 import { extent } from '../kit';
 
 /**
- * Round 46: the last unidentified Tacview weapons (the TOS-1A's rocket, the Su-25T/TM pods), and the hero arena
+ * Round 46: the last unidentified Tacview weapons (the TOS-1A's rocket, the Su-25T/TM pods, the BL755's bomblet), and the hero arena
  * games' other units - Deadlock's by engine class on the type column, Dota 2's by unit name.
  */
 const EXPECTED: [string[], string[], string | null][] = [
@@ -12,6 +12,8 @@ const EXPECTED: [string[], string[], string | null][] = [
   [['MO_10104M'], ['Weapon+Rocket'], 'mo-1-01-04m'],
   [['Kopyo'], ['Weapon+Bomb'], 'litening-pod'],
   [['MPS-410'], ['Weapon+Bomb'], 'sorbtsiya-pod'],
+  [['HEAT'], ['Weapon+Bomb'], 'bomblet'],
+  [['HEAT'], [], null],
   // Deadlock's units table: unit, name, class.
   [['Trooper #2048', 'Trooper'], ['CNPC_Trooper'], 'moba-trooper'],
   [['Neutral #2399', 'Neutral'], ['CNPC_TrooperNeutral'], 'moba-creature'],
