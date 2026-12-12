@@ -4,6 +4,7 @@ import { asyncBufferFromFile, displayValue, toNumber } from './parquet';
 import { stringBytes } from './resident';
 import type { ColumnMapping } from '../state/types';
 import { onDemandEligible } from './columnSource';
+import { COMPRESSORS } from './parquetCodecs';
 
 /**
  * What each column of a source holds, enough to choose filters and to say what
@@ -177,6 +178,7 @@ export async function profileParquet(file: File, sampleRows = SAMPLE_ROWS): Prom
       metadata,
       columns: leaves.map((l) => l.name),
       rowEnd: end,
+      compressors: COMPRESSORS,
       onChunk: (chunk) => {
         const tally = tallies.get(chunk.columnName);
         if (!tally) return;

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { asyncBufferFromFile } from './parquet';
 import type { StoredLevelMeta } from './levelLibrary';
+import { COMPRESSORS } from './parquetCodecs';
 
 /**
  * Battlefield levels from the Battlefield maps tool
@@ -94,7 +95,7 @@ export async function noteFrostbiteMaps(files: File[]): Promise<void> {
       const names = metadata.schema.map((e) => e.name);
       const column = ['map', 'level', 'mapName'].find((c) => names.includes(c));
       if (!column || Number(metadata.num_rows) === 0) continue;
-      const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1 })) as Array<Record<string, unknown>>;
+      const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1, compressors: COMPRESSORS })) as Array<Record<string, unknown>>;
       const value = tableLevelName(rows[0]?.[column]);
       if (value && !found.includes(value)) found.push(value);
     } catch {

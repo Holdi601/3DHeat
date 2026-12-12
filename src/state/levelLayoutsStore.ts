@@ -17,6 +17,7 @@ import { create } from 'zustand';
 import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { asyncBufferFromFile } from '../data/parquet';
 import { isLayoutsFile, layoutsKey, norm, parseLevelLayouts, pickLayout, type LevelLayout, type LevelLayouts } from '../match/levelLayouts';
+import { COMPRESSORS } from '../data/parquetCodecs';
 
 /** Where the local server answers a level's layouts file. */
 export const LAYOUTS_ROUTE = '/__heat3d/layouts';
@@ -134,6 +135,7 @@ export async function noteLayoutModes(files: File[]): Promise<void> {
         columns: [col],
         rowStart: 0,
         rowEnd: 1,
+        compressors: COMPRESSORS,
       })) as Record<string, unknown>[];
       const v = rows[0]?.[col];
       if (typeof v === 'string' && v && !found.includes(v)) found.push(v);

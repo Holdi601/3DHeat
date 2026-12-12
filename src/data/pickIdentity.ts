@@ -3,6 +3,7 @@ import { containerOf, isContainer } from './container';
 import { asyncBufferFromFile } from './parquet';
 import { detectFormat } from './sourcePreview';
 import type { PickedFile } from './filePick';
+import { COMPRESSORS } from './parquetCodecs';
 
 /**
  * What a pick is, as far as its files say before anything is read: the game
@@ -147,7 +148,7 @@ export async function tableIdentity(files: readonly File[], limit = 50): Promise
       const names = metadata.schema.map((e) => e.name);
       const column = MAP_COLUMNS.find((c) => names.includes(c));
       if (!column || Number(metadata.num_rows) === 0) continue;
-      const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1 })) as Array<Record<string, unknown>>;
+      const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1, compressors: COMPRESSORS })) as Array<Record<string, unknown>>;
       const value = rows[0]?.[column];
       const name = typeof value === 'string' ? mapName(value) : null;
       if (name) maps.add(name);

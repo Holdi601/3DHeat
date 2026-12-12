@@ -3,6 +3,7 @@
 import { parquetRead } from 'hyparquet';
 import type { FileMetaData } from 'hyparquet';
 import type { Columns } from './scan';
+import { COMPRESSORS } from '../../data/parquetCodecs';
 
 export function asyncBuffer(file: File) {
   return { byteLength: file.size, slice: (s: number, e?: number) => file.slice(s, e ?? file.size).arrayBuffer() };
@@ -20,6 +21,7 @@ export async function readColumns(file: File, metadata: FileMetaData, names: str
     columns: want,
     rowStart,
     rowEnd,
+    compressors: COMPRESSORS,
     onChunk: (c) => {
       let l = parts.get(c.columnName);
       if (!l) parts.set(c.columnName, (l = []));

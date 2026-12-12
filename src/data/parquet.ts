@@ -1,5 +1,6 @@
 import { parquetMetadataAsync, parquetRead, parquetReadObjects } from 'hyparquet';
 import type { AsyncBuffer, FileMetaData } from 'hyparquet';
+import { COMPRESSORS } from './parquetCodecs';
 
 /**
  * Parquet ingest.
@@ -45,6 +46,7 @@ export async function previewParquet(file: File): Promise<ParquetPreview> {
     metadata,
     rowStart: 0,
     rowEnd: Math.min(50, numRows),
+    compressors: COMPRESSORS,
   })) as Array<Record<string, unknown>>;
 
   const columns = sample.length > 0 ? Object.keys(sample[0]) : leafColumnNames(metadata);
@@ -191,6 +193,7 @@ export async function readParquetColumns(
     file,
     metadata,
     columns: requests.map((r) => r.name),
+    compressors: COMPRESSORS,
     // No onComplete: assembling rows is exactly the work being avoided here.
     onChunk: (chunk) => {
       const reqs = byName.get(chunk.columnName);

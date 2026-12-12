@@ -13,6 +13,7 @@ import { LeanAssembler, planJobs, stripTrackStrings, type LeanBuilt, type LeanFi
 import type { DecodeRequest, DecodeResponse } from './decodeWorker';
 import { leanSpec, sharedGeo, specFor } from './spec';
 import type { LeanSpec } from './scan';
+import { COMPRESSORS } from '../../data/parquetCodecs';
 
 export type LoadRequest = { files: File[]; maxKeys: number; threads: number; name: string };
 /** The page took a piece in (`kind: 'piece'`): the next may come. */
@@ -72,7 +73,7 @@ function leafColumns(md: FileMetaData): string[] {
 async function specOfFirst(file: File, md: FileMetaData) {
   const columns = leafColumns(md);
   const n = Math.min(50, Number(md.num_rows));
-  const sample = (await parquetReadObjects({ file: asyncBuffer(file), metadata: md, rowStart: 0, rowEnd: n })) as Record<string, unknown>[];
+  const sample = (await parquetReadObjects({ file: asyncBuffer(file), metadata: md, rowStart: 0, rowEnd: n, compressors: COMPRESSORS })) as Record<string, unknown>[];
   const rows = sample.map((r) => columns.map((c) => display(r[c])));
   const numeric = columns.map((c) => {
     const el = md.schema.find((e) => e.name === c);
