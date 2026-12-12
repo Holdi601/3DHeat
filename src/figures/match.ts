@@ -58,6 +58,8 @@ export function figureForName(label: string): string | null {
   if (CATALOG[label]) return label;
   const alias = ALIASES[label.toLowerCase()];
   if (alias && CATALOG[alias]) return alias;
+  const wot = wotAlias(label);
+  if (wot) return wot;
   const n = norm(label);
   if (n.length < 2) return null;
   const hit = index!.get(n);
@@ -74,6 +76,26 @@ export function figureForName(label: string): string | null {
     if (best) return best[1];
   }
   return bySuffix(label);
+}
+
+/** A World of Tanks vehicle id: nation, a colon, the vehicle's code and name ("ussr:R04_T-34", "uk:GB01_Medium_Mark_I"). */
+const WOT_ID = /^(?:ussr|germany|usa|china|france|uk|japan|czech|sweden|poland|italy):[a-z]+\d+_/i;
+
+/**
+ * A WoT id's variant ("germany:G04_PzVI_Tiger_I_IGR", "..._bot", "..._7x7")
+ * as the vehicle it copies: its trailing words dropped in turn until an alias
+ * (`specs/aliases-wot.ts`) knows the rest. Never below the code and one word.
+ */
+function wotAlias(label: string): string | null {
+  const head = WOT_ID.exec(label);
+  if (!head) return null;
+  const prefix = head[0].toLowerCase();
+  const words = label.slice(head[0].length).toLowerCase().split('_');
+  for (let k = words.length - 1; k >= 1; k--) {
+    const f = ALIASES[prefix + words.slice(0, k).join('_')];
+    if (f && CATALOG[f]) return f;
+  }
+  return null;
 }
 
 /** Words a prefixed name may end in that name no figure of their own ("Truck_Desert", "Gun_Night"). */
