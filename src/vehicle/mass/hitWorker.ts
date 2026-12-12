@@ -248,18 +248,24 @@ function flush(): Promise<void> {
   batchFiles = 0;
   inFlight += batch.n;
   sending = sending.then(async () => {
+    /** Hits of the batch not yet in the core's count. */
+    let left = batch.n;
     try {
       if (remote !== r) return;
       const d = batch.derivedOf(0, batch.n);
       for (let from = 0; from < batch.n; ) {
-        const to = Math.min(batch.n, from + Math.max(1, Math.floor(APPEND_BYTES / CORE_BYTES_PER_HIT)));
+        const to = Math.min(batch.n, from + Math.max(1, Math.floor(appendBytes / CORE_BYTES_PER_HIT)));
         const info = await r.append(batch.cols, d, from, to);
         if (info.full) {
           coreFull = true;
           stats.stopped += files;
           break;
         }
+        // Counted by the core from here on, not twice.
+        if (remote === r) inFlight -= to - from;
+        left -= to - from;
         from = to;
+        if (remote === r) progress();
       }
     } catch (e) {
       post({ type: 'error', message: `the core did not take the hits: ${(e as Error).message}` });
@@ -267,7 +273,7 @@ function flush(): Promise<void> {
     } finally {
       // A batch of a load since replaced is dropped with its lists.
       if (remote === r) {
-        inFlight -= batch.n;
+        inFlight -= left;
         batch.clearRows();
         spare = batch;
         arriving?.more();
@@ -277,6 +283,8 @@ function flush(): Promise<void> {
   return sending;
 }
 let batchFiles = 0;
+/** Bytes a batch, and an append, holds at most (the tests make it small). */
+let appendBytes = APPEND_BYTES;
 
 /**
  * Muzzle speeds of every shell the install's range catalogues list (`/__heat3d/ranges/wt`, `/__heat3d/ranges/dcs`),
@@ -357,7 +365,7 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
   /** Memory is full: the budget is reached, or the core says the machine's memory is (less its reserve). */
   const full = () => heldBytes() > budget || coreFull || (remote !== null && remote.total > 0 && remote.available - ((staging?.n ?? 0) + inFlight) * CORE_BYTES_PER_HIT < remote.reserve);
   /** Batches pile up faster than the core takes them: wait. */
-  const backlog = () => remote !== null && inFlight * CORE_BYTES_PER_HIT > 2 * APPEND_BYTES;
+  const backlog = () => remote !== null && inFlight * CORE_BYTES_PER_HIT > 2 * appendBytes;
   await new Promise<void>((resolve) => {
     let busy = 0;
     // Readers with nothing to read while the rest of the files are on their way.
@@ -410,7 +418,7 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
           into.deriveFlights();
           if (into === staging) {
             batchFiles++;
-            if (staging.n * CORE_BYTES_PER_HIT >= APPEND_BYTES) void flush();
+            if (staging.n * CORE_BYTES_PER_HIT >= appendBytes) void flush();
           }
           stats.rows += r.block.rows;
           stats.kept += r.block.kept;
@@ -591,4 +599,7 @@ export function _store(): HitStore {
 }
 export function _shown(): Promise<HitStore> | null {
   return shown?.store ?? null;
+}
+export function _appendBytes(n: number): void {
+  appendBytes = n;
 }

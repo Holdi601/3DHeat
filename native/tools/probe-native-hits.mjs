@@ -141,6 +141,15 @@ try {
   const hook = await page.evaluate(() => typeof globalThis.__heat3dNative?.hits === 'function');
   result.hook = hook;
 
+  // A first-start dialog (what's new, problem reports) closed as a person would.
+  for (let k = 0; k < 5 && (await page.locator('.dialog-scrim').count()); k++) {
+    await page.screenshot({ path: join(OUT, `dialog-${k}.png`) });
+    await page.keyboard.press('Escape');
+    await sleep(400);
+    const close = page.locator('.dialog-scrim button', { hasText: /^(Not now|OK|Close|Later)$/ }).first();
+    if ((await page.locator('.dialog-scrim').count()) && (await close.count())) await close.click().catch(() => {});
+    await sleep(400);
+  }
   // The Vehicles tab, the hit analysis, a hidden file input the probe fills (as the panel's own picker would).
   await page.locator('[data-usage="ws:vehicle"]').first().click();
   if (!(await page.locator('[data-vhits=enter]').count())) await page.getByText('Hits over many matches').first().click({ timeout: 60_000 });

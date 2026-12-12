@@ -157,7 +157,7 @@ const PLATES = [
 ];
 const NAMES = ['front', 'side', 'turret_front'];
 
-async function runWorker(blocks: HitBlock[], o: { core?: ReturnType<typeof fakeCore> | null; coreBudget?: number | null; budget?: number } = {}): Promise<Run> {
+async function runWorker(blocks: HitBlock[], o: { core?: ReturnType<typeof fakeCore> | null; coreBudget?: number | null; budget?: number; appendBytes?: number } = {}): Promise<Run> {
   const replies: Reply[] = [];
   const waiters = new Map<number, (r: Reply) => void>();
   class FakeScan {
@@ -184,6 +184,7 @@ async function runWorker(blocks: HitBlock[], o: { core?: ReturnType<typeof fakeC
   vi.stubGlobal('fetch', async (url: unknown, init?: { body?: Uint8Array }) => (core && String(url).startsWith('http://core/') ? core.fetch(url, init) : { ok: false, status: 404 }));
   vi.resetModules();
   const mod = await import('./hitWorker');
+  if (o.appendBytes) mod._appendBytes(o.appendBytes);
   const send = (data: unknown) => self.onmessage!({ data });
   const files = blocks.map((_, i) => new File(['x'], `m${i}.3dheat`));
   send({ type: 'load', files, total: files.length, tokens: null, core: core ? { url: 'http://core/v1', key: '' } : null, partNames: null, pose: false, cache: false, budget: o.budget ?? 1e12, coreBudget: core ? (o.coreBudget === undefined ? 1e12 : o.coreBudget) : null, jobs: 1, add: false });
@@ -261,6 +262,18 @@ describe('the analysis worker with its hits in the core', () => {
     const shown = await remote.mod._shown()!;
     expect(shown.n).toBe((page.facets as Facets).vehicles.find((v) => v.id === 'tank_c')!.hits);
     expect(shown.n).toBeLessThan(total / 2);
+  });
+
+  it('counts each hit once while batches go to the core in parts', async () => {
+    // Batches of about 50 hits, each sent in appends of at most 50: a block of 60 makes a batch of two appends.
+    const core = fakeCore();
+    const run = await runWorker(blocks, { core, appendBytes: 50 * CORE_BYTES_PER_HIT });
+    const total = [...core.stores.values()][0].rows;
+    const seen = run.replies.filter((r) => r.type === 'progress').map((r) => r.stats!.hits);
+    expect(core.calls.filter((c) => c === 'hitStoreAppend').length).toBeGreaterThan(blocks.length);
+    expect(Math.max(...seen)).toBe(total);
+    expect(run.stats().hits).toBe(total);
+    for (let k = 1; k < seen.length; k++) expect(seen[k]).toBeGreaterThanOrEqual(seen[k - 1]);
   });
 
   it('stops at the machine figure, and says so', async () => {
