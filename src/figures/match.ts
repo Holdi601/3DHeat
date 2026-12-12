@@ -10,7 +10,9 @@
 import { ALIASES, CATALOG, type FigureDomain } from './catalog';
 import { mobaFigure } from './specs/moba';
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** Cyrillic letters that look like Latin ones, as a name typed in the wrong keyboard layout has them ("Мig-21"). */
+const LOOKALIKE: Record<string, string> = { а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i' };
+const norm = (s: string) => s.toLowerCase().replace(/[авекмнорстухі]/g, (c) => LOOKALIKE[c]).replace(/[^a-z0-9]+/g, '');
 
 let index: Map<string, string> | null = null;
 let byClass: Map<string, string> | null = null;
@@ -110,7 +112,11 @@ export function figureForName(label: string): string | null {
     for (const [key, name] of index!) if (key.startsWith(n) && (!best || key.length < best[0].length)) best = [key, name];
     if (best) return best[1];
   }
-  return bySuffix(label);
+  const rest = bySuffix(label);
+  if (rest) return rest;
+  // "Mil Mi-8 (Rockets)", "Land Rover HardTop FFR (Green)": a variant or colour in brackets names no other figure.
+  const bare = label.replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').trim();
+  return bare && bare !== label ? figureForName(bare) : null;
 }
 
 /** A World of Tanks vehicle id: nation, a colon, the vehicle's code and name ("ussr:R04_T-34", "uk:GB01_Medium_Mark_I"). */
@@ -180,6 +186,10 @@ export function figureForClass(cls: string): string | null {
  * Apache - and the domain the type belongs to.
  */
 const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
+  // Points of reference that are no object (Tacview's bullseye, waypoints): no figure at all.
+  [/bullseye|waypoint|navaid/i, [], 'marker'],
+  // An unguided rocket ("rocket", War Thunder's "rocket+arh_shell") is a rocket, not an air-to-air missile.
+  [/(?<!spaa.?|anti.?air.?|air.?defen[cs]e.?|guided.?)rocket\b(?!.*missile)/i, ['rocket', 'aam'], 'missile'],
   // Not a missile-armed vehicle's class ("spaa_missile", "SAM_launcher" stays a missile only when bare).
   [/(?<!spaa.?|anti.?air.?|air.?defen[cs]e.?)missile|rocket\b|\baam\b|\bsam\b/i, ['aam', 'agm'], 'missile'],
   // Not "bomber": that is an aircraft (rule below).
@@ -220,7 +230,9 @@ const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   [/armou?r|\bifv\b|\bapc\b/i, ['ifv', 'apc-wheeled'], 'ground'],
   [/artillery|howitzer|\bmlrs\b/i, ['sp-artillery', 'mlrs'], 'ground'],
   [/truck|wheeled|vehicle|\bcar\b|jeep/i, ['truck', 'jeep'], 'ground'],
-  [/human|infantry|soldier|pilot|parachut|person|player|\bman\b|on.?foot|dismount/i, ['soldier'], 'person'],
+  // An ejected pilot under the canopy (Tacview's "Parachutist"), before every other person.
+  [/parachut/i, ['parachutist', 'soldier'], 'person'],
+  [/human|infantry|soldier|pilot|person|player|\bman\b|on.?foot|dismount/i, ['soldier'], 'person'],
 ];
 
 /** The domain a type string says a thing is in, or null when no rule knows it. */
@@ -235,6 +247,7 @@ export function figureForType(type: string): string | null {
   if (!type) return null;
   for (const [re, classes] of TYPE_RULES) {
     if (!re.test(type)) continue;
+    if (!classes.length) return null;
     for (const c of classes) {
       const f = figureForClass(c);
       if (f) return f;
@@ -263,6 +276,12 @@ function fits(figure: string, domain: FigureDomain | null): boolean {
  * "Truck" and its real counterpart).
  */
 export function figureFor(names: string[], types: string[]): string | null {
+  // A name that is a figure's own catalogue name (a converter's `figure` column: "deadlock-mirage") is what the data
+  // says the row is, wherever it stands: before another name that only sounds like a vehicle ("Mirage", "Abrams")
+  // and whatever class a type column worked out from that one.
+  for (const n of names) {
+    if (n && CATALOG[n] && CATALOG[n].cls !== n && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(n)) return n;
+  }
   const domain = types.map(domainOfType).find((d) => d !== null) ?? null;
   let bare: string | null = null;
   for (const n of names) {
@@ -283,6 +302,8 @@ export function figureFor(names: string[], types: string[]): string | null {
     if (c && CATALOG[c]) return c;
   }
   if (bare) return bare;
+  // A type that says the row is no object (a bullseye) ends the search: a class word beside it draws nothing either.
+  if (domain === 'marker' && types.some((t) => domainOfType(t) === 'marker' && !figureForType(t))) return null;
   for (const t of types) {
     const f = figureForType(t);
     if (f) return f;

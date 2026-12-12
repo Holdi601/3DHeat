@@ -272,3 +272,21 @@ function supineInto(k: Kit, spec: PersonSpec, P: (part: 'top' | 'bottom' | 'gear
 }
 
 const scale = (c: Rgb, k: number): Rgb => [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+
+/**
+ * A pilot who has ejected, hanging under a round canopy (Tacview's
+ * "Parachutist"): the person without a weapon, four rigging lines up to a
+ * dome about 6.5 m across, its top some 7.5 m over the boots. The canopy
+ * takes the team's colour, so whose pilot it is reads from far away.
+ */
+export function buildParachutist(): Template {
+  const k = newKit();
+  personInto(k, { carry: 'crew', helmet: true });
+  const fr = k.fr;
+  const top = 7.5;
+  const R = 3.25;
+  blob(k.team, fr, [0, 0, top - 0.75], [R, R, 0.8], grey(0.92));
+  for (const [f, s] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+    tube(k.fixed, fr, [0.05 * f, 0.18 * s, 1.5], [R * 0.68 * f, R * 0.68 * s, top - 1.35], 0.012, 0.012, PAINT.light, 4);
+  return finish(k, 'ground');
+}

@@ -10,7 +10,7 @@
  */
 
 import { withCoarse, type Template } from './kit';
-import { buildPerson } from './infantry';
+import { buildParachutist, buildPerson } from './infantry';
 import { buildGround, type GroundSpec } from './ground';
 import { buildFixedWing, buildHeli, buildMissile, type FixedWingSpec, type HeliSpec, type MissileFigureSpec } from './air';
 import { buildNaval, type NavalSpec } from './naval';
@@ -192,6 +192,7 @@ export const CATALOG: Record<string, FigureEntry> = {
   'anti-tank': { domain: 'person', cls: 'anti-tank', build: () => buildPerson({ carry: 'launcher' }) },
   medic: { domain: 'person', cls: 'medic', build: () => buildPerson({ carry: 'medic' }) },
   crew: { domain: 'person', cls: 'crew', build: () => buildPerson({ carry: 'crew' }) },
+  parachutist: { domain: 'person', cls: 'parachutist', build: buildParachutist },
   ...Object.fromEntries(Object.entries(G).map(([n, s]) => [n, { domain: 'ground' as const, cls: s.cls, build: () => buildGround(s) }])),
   ...Object.fromEntries(Object.entries(A).map(([n, s]) => [n, { domain: 'air' as const, cls: s.cls, build: () => buildFixedWing(s) }])),
   ...Object.fromEntries(Object.entries(H).map(([n, s]) => [n, { domain: 'heli' as const, cls: s.cls, build: () => buildHeli(s) }])),

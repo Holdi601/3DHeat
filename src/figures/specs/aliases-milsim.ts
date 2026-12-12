@@ -177,6 +177,77 @@ const ALIASES: Record<string, string> = {
   'mk 8 sdv': 'sdv-mk8',
   'minsk m-125': 'minsk-125',
   'minsk motorbike': 'minsk-125',
+  // Arma 3 mod names that drew a class figure (round 48, the local recordings through the matcher): the real
+  // vehicle where the name is one ("Chinook HC2", "UAZ-3151" the UAZ-469's export name, "M1240" the M-ATV, "GAZ-233014"
+  // a Tigr, "M1085" an FMTV, "Apache AH1" the British AH-64D), else the nearest of its kind (marked).
+  'chinook': 'ch-47-chinook',
+  'hercules': 'c-130h-hercules',
+  'c-17 globemaster': 'c-17a',
+  'mil mi-8': 'mi-8mtv2',
+  'mi-24g': 'mi-24v-hind', // nearest: a mod's Hind of the Mi-24V's layout
+  'apache ah1': 'ah-64d-apache',
+  'oh-6a': 'oh-6-cayuse',
+  'ch-146': 'uh-1n-twin-huey',
+  'ar-2i darter': 'quadcopter',
+  'uaz-3151': 'uaz-469',
+  'land rover': 'land-rover-109', // nearest: the 110 and Wolf drawn as the 109
+  'pzkpfw vi ausf.b': 'tiger-ii',
+  'kingtiger': 'tiger-ii',
+  'king tiger': 'tiger-ii',
+  '2s6m tunguska': '2k22-tunguska',
+  '2s6 tunguska': '2k22-tunguska',
+  'gaz-2330': 'gaz-tigr',
+  'gaz-233114': 'gaz-tigr',
+  'bp_m60t': 'm60a3', // Squad's M60T (Sabra) as the M60A3, nearest
+  'm1240': 'm-atv',
+  'm1085': 'm1083-fmtv',
+  'm1230': 'maxxpro',
+  'ridgeback': 'maxxpro', // nearest: the Cougar 4x4 the Ridgeback is, as the MaxxPro MRAP
+  'praga v3s': 'zil-131-covered', // nearest: a 6x6 army truck of its era
+  'ikarus': 'bus',
+  'bus (ikarus)': 'bus',
+  'lada 1500': 'vaz-2101',
+  'datsun 620': 'pickup',
+  'hilux': 'pickup',
+  'hilux (open)': 'pickup',
+  'hilux (spg9)': 'technical-hmg',
+  'hilux (ags-30)': 'technical-hmg',
+  'hilux (9k38 aa)': 'technical-hmg',
+  'hilux (artillery)': 'technical-rocket',
+  'hilux (mortar)': 'mortar',
+  'praga v3s (zu-23)': 'ural-375-zu-23',
+  'hilux (covered)': 'pickup',
+  'hilux (closed)': 'pickup',
+  'hilux (dshkm)': 'technical-hmg',
+  'hilux (dhskm)': 'technical-hmg',
+  'hilux (m2)': 'technical-hmg',
+  'hilux (pkm)': 'technical-hmg',
+  'hilux (rocket)': 'technical-rocket',
+  'hilux (zu-23)': 'technical-zu-23',
+  'm60t': 'm60a3', // nearest: the Sabra-upgraded M60 as the M60A3
+  // Static weapons: machine guns on their mounts, mortars, recoilless guns and the M119 (the L118/L119's US build).
+  'kord (6u16)': 'emplacement-mg',
+  'kord (6t7)': 'emplacement-mg',
+  'nsv (6t7)': 'emplacement-mg',
+  'pkm mg nest': 'emplacement-mg',
+  'pkm mg desert nest': 'emplacement-mg',
+  'pkm (high)': 'emplacement-mg',
+  'pkm (low)': 'emplacement-mg',
+  'mg 42': 'emplacement-mg',
+  'm1919a4': 'emplacement-mg',
+  'spg-9': 'emplacement-atgm',
+  'm252': 'mortar',
+  'bm-37': 'mortar',
+  '2b14': 'mortar',
+  'm119a3': 'l118-light-gun',
+  '2a18m': 'towed-gun',
+  'zgu-1': 'zu-23-2', // nearest: a towed light AA gun
+  // Arma 3's infantry roles (the role column): their own figures where the catalogue has one.
+  'class:at': 'anti-tank',
+  'class:medic': 'medic',
+  'class:sniper': 'sniper',
+  'class:marksman': 'sniper',
+  'class:aa': 'manpads',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

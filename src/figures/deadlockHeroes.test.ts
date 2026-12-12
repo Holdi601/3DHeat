@@ -4,6 +4,8 @@ import { extent } from './kit';
 import { buildHero, HEROES, heroFigureName, heroSlug } from './deadlockHeroes';
 import { HERO_CODES } from './specs/deadlock';
 import { pixelDistance, rasterise, REPLAY_VIEWS } from './raster';
+import { figureFor } from './match';
+import { vehicleClassOf } from '../data/canonical';
 
 /** Replay distance: a standing figure 48 pixels tall, as the operators are judged. */
 const METRES_PER_PIXEL = 1.8 / 48;
@@ -57,5 +59,19 @@ describe('Deadlock hero figures', () => {
       }
     }
     expect(alike).toEqual([]);
+  });
+
+  it("a row whose figure column names the hero is that hero, not a vehicle of the hero's name", () => {
+    // Round 48: the converter's name column ("Mirage", "Abrams") came first and drew a cruiser and a tank; the class
+    // worked out from it ("ship", "tank") then kept the hero's own figure out.
+    for (const [name, fig] of [['Mirage', 'deadlock-mirage'], ['Abrams', 'deadlock-abrams']]) {
+      expect(CATALOG[fig]).toBeDefined();
+      expect(figureFor([name, fig], [])).toBe(fig);
+      expect(figureFor([name, fig], ['ship'])).toBe(fig);
+      expect(figureFor([name, fig], ['tank'])).toBe(fig);
+      expect(vehicleClassOf([name, fig], [])).toBe('infantry');
+    }
+    // A bare class word is no figure of its own: it still gives way.
+    expect(figureFor(['truck', 'T-72B'], [])).toBe('t-72b');
   });
 });
