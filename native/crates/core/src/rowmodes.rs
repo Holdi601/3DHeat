@@ -81,6 +81,18 @@ pub enum Ids<'a> {
 }
 
 impl Ids<'_> {
+    pub fn len(&self) -> usize {
+        match self {
+            Ids::U32(v) => v.len(),
+            Ids::U16(v) => v.len(),
+            Ids::U8(v) => v.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     #[inline]
     pub fn at(&self, i: usize) -> u32 {
         match self {

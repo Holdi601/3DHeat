@@ -805,11 +805,11 @@ pub(crate) fn infer(
 ) {
     let n = data.len();
     let removed = plan.removed;
-    let is_removed = |r: usize| removed >= 0 && ev.data[r] == removed as u32;
-    let wanted = |r: usize| plan.kinds.get(ty.data[r] as usize).is_some_and(|&k| k != 0);
+    let is_removed = |r: usize| removed >= 0 && ev.data.at(r) == removed as u32;
+    let wanted = |r: usize| plan.kinds.get(ty.data.at(r) as usize).is_some_and(|&k| k != 0);
     let sample = |r: usize| {
         plan.sample
-            .get(ev.data[r] as usize)
+            .get(ev.data.at(r) as usize)
             .copied()
             .unwrap_or(false)
     };
@@ -835,7 +835,7 @@ pub(crate) fn infer(
         if is_removed(ri) {
             f.removed(key, r, t);
         } else {
-            let k = ty.data[ri] as usize;
+            let k = ty.data.at(ri) as usize;
             f.sample(
                 key,
                 r,

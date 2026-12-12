@@ -87,6 +87,17 @@ fn the_core_adds_the_pages_columns() {
             assert_eq!(set(&got["combos"][i]), set(&t["combos"]), "{name}: combinations of {:?}", t["columns"]);
         }
 
+        // The data's category columns are 16-bit before the plan runs (the derive reads ids of any width), so the
+        // load's peak never holds them in 32 bits next to the added columns.
+        {
+            let ds = core.built_dataset(b.handle).expect("the dataset");
+            let in_cats: Vec<String> = got["cats"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_owned()).collect();
+            for (col, elem, _) in ds.columns_held() {
+                if in_cats.contains(&col) {
+                    assert_eq!(elem, heat3d_core::dataset::Elem::U16, "{name} {col}: 16 bits before apply");
+                }
+            }
+        }
         let (r, _) = ask(Body::DeriveColumns(v1::DeriveColumns { handle: b.handle, step: "apply".into(), json: plan.to_string() }));
         let Some(Body::ColumnsDerived(r)) = r else { panic!("{name}: {r:?}") };
         let want = case["attrs"].as_array().unwrap();

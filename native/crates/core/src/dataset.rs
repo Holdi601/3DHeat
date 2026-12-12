@@ -387,14 +387,13 @@ impl Dataset {
         if thinned_by_person {
             names.push(CORE_ROW.to_owned());
         }
-        // Category ids in 16 bits (FB12-D1: half the bytes a row of every category column). Not while
-        // the added columns are still to be worked out: `derive.rs` reads them as 32 bits, then narrows.
-        let narrow_now = b.derive.is_none();
+        // Category ids in 16 bits (FB12-D1: half the bytes a row of every category column), before the
+        // added columns are worked out too: `derive.rs` reads ids of any width.
         for a in std::mem::take(&mut b.attrs) {
             names.push(a.name.clone());
             let data = match &a.categories {
-                Some(c) if narrow_now => narrow_ids(a.data, c.len()),
-                _ => a.data,
+                Some(c) => narrow_ids(a.data, c.len()),
+                None => a.data,
             };
             cols.insert(a.name, Stored::Owned(data));
         }

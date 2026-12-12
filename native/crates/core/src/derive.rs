@@ -27,6 +27,7 @@ use serde::Deserialize;
 
 use crate::build::{Attr, Col, DeriveSource, MAX_GROUPS};
 use crate::dataset::{Dataset, View};
+use crate::rowmodes::Ids;
 
 pub const EVENT_KINDS: [&str; 23] = [
     "position", "fire", "launch", "hit", "miss", "explosion", "damage", "kill", "death", "destroyed", "crash", "eject", "spawn", "despawn", "takeoff", "landing", "touchdown", "stop", "rearm",
@@ -253,7 +254,8 @@ pub struct Plan {
 /// A category column: its rows and how many labels it has.
 #[derive(Clone, Copy)]
 pub(crate) struct Cat<'a> {
-    pub(crate) data: &'a [u32],
+    /// 32-bit ids, or 16 (the core narrows every kept category column, FB12-D1).
+    pub(crate) data: Ids<'a>,
     pub(crate) labels: usize,
 }
 
@@ -310,8 +312,8 @@ fn with_cols<R>(ds: &Dataset, src: &DeriveSource, f: impl FnOnce(&Cols) -> Resul
                 continue;
             }
             let data = match held.get(name.as_str()) {
-                Some(d) => Some(*d),
-                None => kept.iter().position(|k| k == name).and_then(|i| u32s(at(3 + i))),
+                Some(d) => Some(Ids::U32(d)),
+                None => kept.iter().position(|k| k == name).and_then(|i| Ids::of(at(3 + i))),
             };
             if let Some(data) = data {
                 cats.insert(name.as_str(), Cat { data, labels: labels.len() });
@@ -357,7 +359,7 @@ fn radix(cols: &[Cat]) -> Result<(Vec<u64>, Vec<u64>)> {
 fn key_of(cols: &[Cat], mult: &[u64], r: usize) -> u64 {
     let mut k = 0u64;
     for (c, &m) in cols.iter().zip(mult) {
-        k += (c.data[r].min(c.labels as u32)) as u64 * m;
+        k += (c.data.at(r).min(c.labels as u32)) as u64 * m;
     }
     k
 }
@@ -489,7 +491,7 @@ fn canonical(c: &Cols, p: &CanonPlan, out: &mut Vec<(Attr, Added)>) -> Result<Ca
     if let Some(e) = &p.event {
         let ev = c.cat(&e.column)?;
         let kinds: Vec<u8> = (0..=ev.labels).map(|i| e.kinds.get(i).map_or(POS as u8, |&k| k as u8)).collect();
-        let mut data: Vec<u8> = ev.data.par_iter().map(|&i| kinds[(i as usize).min(ev.labels)]).collect();
+        let mut data: Vec<u8> = (0..ev.data.len()).into_par_iter().map(|r| kinds[(ev.data.at(r) as usize).min(ev.labels)]).collect();
         // A weapon track's first row is its launch, where the source logs none.
         if e.launches {
             if let (Some(w), Some(_), Some(_)) = (&weapon, c.time, c.person) {
@@ -503,7 +505,7 @@ fn canonical(c: &Cols, p: &CanonPlan, out: &mut Vec<(Attr, Added)>) -> Result<Ca
         }
         // A thrown object's flights: each one's first sample.
         if let Some(fl) = &e.flight {
-            let is = |r: usize| fl.get(ev.data[r] as usize).copied().unwrap_or(false);
+            let is = |r: usize| fl.get(ev.data.at(r) as usize).copied().unwrap_or(false);
             match c.time {
                 None => {
                     if let Some(r) = (0..n).find(|&r| is(r)) {
@@ -806,7 +808,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
         let target = lp(c, &v.target)?;
         let first = |ls: &[(Cat, &[i32])], r: usize| -> Option<usize> {
             for (col, prices) in ls {
-                if let Some(&i) = prices.get(col.data[r] as usize) {
+                if let Some(&i) = prices.get(col.data.at(r) as usize) {
                     if i >= 0 {
                         return Some(i as usize);
                     }
@@ -825,7 +827,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
             .collect::<Result<_>>()?;
         let munition_of = |r: usize| -> Option<f64> {
             for (col, vals) in &munition {
-                if let Some(Some(p)) = vals.get(col.data[r] as usize) {
+                if let Some(Some(p)) = vals.get(col.data.at(r) as usize) {
                     return *p;
                 }
             }
@@ -846,7 +848,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
             Some(e) => Some((c.cat(&e.column)?, e)),
             None => None,
         };
-        let raw_kind = |r: usize| -> i32 { raw.as_ref().map_or(UNDEF, |(col, e)| e.kinds.get(col.data[r] as usize).copied().unwrap_or(UNDEF)) };
+        let raw_kind = |r: usize| -> i32 { raw.as_ref().map_or(UNDEF, |(col, e)| e.kinds.get(col.data.at(r) as usize).copied().unwrap_or(UNDEF)) };
         let own_canon = |pick: fn(&OwnCanon) -> &Option<OwnCanonCol>| -> Result<Option<(Cat, &[i32])>> {
             match v.canon.as_ref().and_then(|o| pick(o).as_ref()) {
                 Some(col) => Ok(Some((c.cat(&col.column)?, &col.kinds[..]))),
@@ -859,7 +861,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
         let has_own = v.canon.is_some();
         let ek_of = |r: usize| -> i32 {
             if let Some((col, kinds)) = &ev_own {
-                return kinds.get(col.data[r] as usize).copied().unwrap_or(UNDEF);
+                return kinds.get(col.data.at(r) as usize).copied().unwrap_or(UNDEF);
             }
             if !has_own {
                 if let Some(e) = &canon.event {
@@ -874,7 +876,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
         };
         let class_of = |own: &Option<(Cat, &[i32])>, derived: &Option<Vec<u8>>, r: usize| -> i32 {
             if let Some((col, kinds)) = own {
-                return kinds.get(col.data[r] as usize).copied().unwrap_or(UNDEF);
+                return kinds.get(col.data.at(r) as usize).copied().unwrap_or(UNDEF);
             }
             if has_own {
                 return -1;
@@ -884,7 +886,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
                 _ => -1,
             }
         };
-        let raw_launches = raw.as_ref().is_some_and(|(col, e)| col.data.par_iter().any(|&i| e.kinds.get(i as usize) == Some(&LAUNCH)));
+        let raw_launches = raw.as_ref().is_some_and(|(col, e)| (0..col.data.len()).into_par_iter().any(|r| e.kinds.get(col.data.at(r) as usize) == Some(&LAUNCH)));
 
         // Tracks: a person within a session.
         let s = c.session.map_or(1, max_plus1);
@@ -900,7 +902,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
                         // Each name's person at its first row in the load's order.
                         let mut first: Vec<(u32, u32)> = vec![(u32::MAX, 0); names.labels];
                         for i in 0..n {
-                            let li = names.data[i] as usize;
+                            let li = names.data.at(i) as usize;
                             if li < names.labels {
                                 let load = c.order.map_or(i as u32, |o| o[i]);
                                 if load < first[li].0 || first[li].0 == u32::MAX {
@@ -1019,7 +1021,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
                     }
                 }
                 if let Some((col, to_person)) = &victim {
-                    if let Some(&vp) = to_person.get(col.data[r] as usize) {
+                    if let Some(&vp) = to_person.get(col.data.at(r) as usize) {
                         if vp >= 0 {
                             let st = tracks.peek(tracks.key(vp as u32, c.session.map_or(0, |x| x[r])));
                             if !st.equip.is_nan() {
@@ -1122,7 +1124,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
             }
             // `gatherAndRound`: income the raw event names.
             if let Some((col, e)) = &raw {
-                let code = e.earn.get(col.data[r] as usize).copied().unwrap_or(0);
+                let code = e.earn.get(col.data.at(r) as usize).copied().unwrap_or(0);
                 let some = |x: Option<f64>| x.filter(|x| *x != 0.0 && !x.is_nan());
                 match code {
                     1 => {
@@ -1149,7 +1151,7 @@ fn values(c: &Cols, v: &ValuePlan, canon: &Canon, out: &mut Vec<(Attr, Added)>) 
                         if let Some(a) = amount {
                             let x = a[r] as f64;
                             if !x.is_nan() && x > 0.0 {
-                                let known = resource.as_ref().map_or(gather_default, |(col, ids)| ids.get(col.data[r] as usize).copied().unwrap_or(gather_default));
+                                let known = resource.as_ref().map_or(gather_default, |(col, ids)| ids.get(col.data.at(r) as usize).copied().unwrap_or(gather_default));
                                 pc.add(true, "gather", r, &[(known, x)], 1.0);
                             }
                         }

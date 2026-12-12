@@ -40,8 +40,8 @@ Shown above the **Load** button once the rows have been counted.
 | Group | 2 | When mapped |
 | Session | 4 | When mapped |
 | `Source file` | 4 | When more than one file is loaded |
-| Each filter column | 4 | Per ticked *Keep for filtering* column |
-| Each column the load adds | 4 | *Event type*, *Player or AI*, *Vehicle class*, *Target class* when a kept column can give them, and 9 value columns (costs, totals, net, where the price came from) when a kept column names a vehicle or a weapon |
+| Each filter column | 4 | Per ticked *Keep for filtering* column. In the app's core a text (category) column is 2 (below) |
+| Each column the load adds | 4 | *Event type*, *Player or AI*, *Vehicle class*, *Target class* when a kept column can give them, and 9 value columns (costs, totals, net, where the price came from) when a kept column names a vehicle or a weapon. The four category ones are 2 in the app's core |
 
 The **peak** adds what the load needs only transiently - 8 bytes of 64-bit time while merging, 12 bytes of sort keys and indices, 4 bytes of permutation scratch (all three when time is mapped), and 4 bytes while the group column is still 32-bit - and multiplies the sum by **1.6**, for the Parquet decoder's working set, the copies that trim a column to length and memory released but not yet returned. Measured on real loads (2026-12-12): 60 War Thunder matches (18.9 million rows) peaked at 334 bytes a row against an itemised 372, 20 of them read without row counts at 424, 30 CS2 matches at 158 against 172; in Edge, 36 War Thunder matches (11.9 million rows) took 6.7 GB in the page's process and 7.3 GB over all of the browser's, against 6.71 GB estimated with 1.4. The factor was 2.0 until then, from a time when each column's oversized first buffer was kept to the end of the load; it refused loads that needed half the memory it claimed.
 
