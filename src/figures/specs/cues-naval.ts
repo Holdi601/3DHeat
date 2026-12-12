@@ -2355,4 +2355,39 @@ export const NAVAL_CUES: Record<string, CueEntry> = {
     { cue: 'deck-edge lift on the port side', check: (s) => Math.min(...(s.decks?.[0]?.plan ?? []).map((p) => p[1])) < -s.beam * 0.65 },
     { cue: 'single 5-inch guns in galleries at the deck corners', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.barrels === 1).length === 8 },
   ]),
+  // Ships World of Warships drew on a near class until the 2026-12 round.
+  montana: naval('montana', [
+    { cue: 'four triple 16-inch turrets, two forward and two aft', check: (s) => fwd(s, 0.4).length === 2 && aft(s, 0.4).length === 2 && mains(s, 0.4).every((t) => t.barrels === 3) },
+    { cue: 'B and X superfiring', check: (s) => superfires(fwd(s, 0.4)) && superfires(aft(s, 0.4)) },
+    { cue: 'twin 5-inch mounts along both sides in two tiers', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.barrels === 2).length === 10 },
+  ]),
+  midway: naval('midway', [
+    { cue: 'straight flight deck, no angled deck', check: (s) => Math.min(...(s.decks?.[0]?.plan ?? []).filter((p) => p[0] > 20).map((p) => p[1])) > -s.beam * 0.6 },
+    { cue: 'island to starboard with a big funnel and a tall mast', check: (s) => islandSide(s) > 0 && (s.masts ?? []).some((m) => m.height > 35) },
+    { cue: 'deck-edge lift on the port side amidships', check: (s) => Math.min(...(s.decks?.[0]?.plan ?? []).map((p) => p[1])) < -s.beam * 0.75 },
+    { cue: 'single 5-inch guns in galleries along both sides', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.barrels === 1).length === 12 },
+  ]),
+  langley: naval('langley', [
+    { cue: 'flight deck on posts over an open collier hull', check: (s) => (s.bodies ?? []).length >= 8 && Math.max(...(s.hullOutline?.top ?? []).filter((p) => Math.abs(p[0]) < 40).map((p) => p[1])) < s.freeboard - 4 },
+    { cue: 'no island', check: (s) => islandSide(s) === 0 },
+    { cue: 'two hinged funnels on the port side', check: (s) => (s.funnels ?? []).filter((f) => (f.side ?? 0) < 0).length === 2 },
+  ]),
+  hosho: naval('hosho', [
+    { cue: 'small flush flight deck, no island', check: (s) => islandSide(s) === 0 && s.length < 160 },
+    { cue: 'three small funnels hinged down on the starboard side', check: (s) => (s.oneSide ?? []).filter((o) => (o.side ?? 0) > 0 && Math.max(...o.top.map((p) => p[1])) < s.freeboard).length === 3 },
+  ]),
+  hermes: naval('hermes', [
+    { cue: 'big island to starboard with the funnel in it', check: (s) => islandSide(s) > 0 && (s.funnels ?? []).some((f) => (f.side ?? 0) > 0) },
+    { cue: 'heavy tripod mast over the island', check: (s) => (s.masts ?? []).some((m) => m.height > 30) },
+    { cue: 'slim hull, the flight deck narrowing to the bow', check: (s) => s.beam < 22 && deckFwd(s) > 0.95 },
+  ]),
+  kaga: naval('kaga', [
+    { cue: 'small island forward on the starboard edge', check: (s) => islandSide(s) > 0 && islandX(s) > s.length * 0.12 },
+    { cue: 'long funnel trunk down the starboard side', check: (s) => (s.oneSide ?? []).some((o) => (o.side ?? 0) > 0 && Math.max(...o.top.map((p) => p[1])) < s.freeboard && o.plan[0][0] - o.plan[o.plan.length - 1][0] > 30) },
+    { cue: 'single 20 cm guns in casemates low aft, five a side', check: (s) => turrets(s).filter((t) => t.calibre === 0.2 && t.x < 0 && (t.up ?? 0) < -5).length === 10 },
+  ]),
+  'graf-zeppelin': naval('graf-zeppelin', [
+    { cue: 'big island to starboard with a massive funnel and a tall mast', check: (s) => islandSide(s) > 0 && (s.masts ?? []).some((m) => m.height > 35) },
+    { cue: 'twin 15 cm guns in casemates low on both sides', check: (s) => turrets(s).filter((t) => t.calibre === 0.15 && t.barrels === 2).length === 8 },
+  ]),
 };

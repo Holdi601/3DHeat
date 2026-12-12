@@ -2703,6 +2703,102 @@ for (const spec of Object.values(N)) {
 }
 
 /** War Thunder coastal and escort ships that had no figure, mapped to their class (from the public wiki's vehicle lists); boats of one look share a figure. */
+// ---------------------------------------------------------------- ships World of Warships drew on a near class (2026-12)
+// Lengths and beams published; the decks' heights, the turrets', islands' and funnels' places measured for proportion
+// on the game's own models locally (never shipped), the shapes judged from public photographs and plans.
+
+// Montana (BB-67, as designed): Iowa's layout lengthened for a fourth triple 16-inch turret - two forward (B
+// superfiring), two aft (X superfiring), the ten twin 5-inch/54 mounts along the superstructure in two tiers, two
+// funnels, the tower bridge and the aft fire-control tower (280.6 x 36.9 m).
+N['montana'] = ship({
+  cls: 'battleship', L: 280.6, B: 36.9, fb: 8.5, sheer: 3.5,
+  guns: '75:3/406 54:3/406^2.8 -45:3/406^2.8b -67:3/406b 33,15.3:2/127 19,10.4:2/127^2.2 5,15.3:2/127 -8.5,10.4:2/127^2.2b -22,15.3:2/127b',
+  funnels: [[8, 14, 8], [-12, 15, 9]],
+  blocks: [[42, 9, 20, 9.4, 1.5], [30, 12, 27, 6, 1], [22, 12, 40, 3.5], [-24, -36, 17, 6]],
+  masts: [[12, 34, 't'], [-19, 24]],
+  dirs: [[-30, 22]],
+});
+
+// Midway (CVB-41, as built in 1945): a straight armoured flight deck over the long hull, the deck-edge lift to port
+// amidships, the island on the starboard edge with its big funnel and the tall mast, the 5-inch/54 singles in
+// galleries along both sides fore and aft (295 m overall, 274 m on the waterline, 34.4 m beam).
+N['midway'] = carrier({
+  cls: 'carrier', L: 276, B: 34.4, deck: 15.8, shift: -2.1,
+  plan: [[139.5, -12], [139.5, 12], [125, 15.5], [100, 18.6], [-100, 19.2], [-140, 17.2], [-144.4, 14], [-144.4, -14], [-140, -17], [-100, -17.7], [-20, -19.8], [-20, -28.6], [0, -28.6], [0, -18.2], [100, -15.8], [125, -15.5]],
+  island: [[28, -24, 30, 19.2, 3.6, 1], [20, -16, 34.5, 19.2, 3.2, 1], [16, 6, 44, 19.5, 2.8, 1.5]],
+  masts: [[8, 42, 19.2]],
+  turrets: level('100,18.6:1/127 88,18.6:1/127 76,18.6:1/127 -80,18.6:1/127b -92,18.6:1/127b -104,18.6:1/127b', 13.8, 14.8),
+  more: { bodies: [blockOf(105, 71, 12.6, 13.8, 2.0, 0, 0, 18.2), blockOf(-75, -109, 12.6, 13.8, 2.0, 0, 0, 18.2)] },
+});
+
+// Langley (CV-1): the first US carrier, the collier Jupiter with a flight deck built over her on a framework of posts -
+// open sides between the old hull's deck and the flight deck, no island, the two hinged funnels on the port side aft
+// of the middle (165.3 m overall, 19.8 m beam; flight deck about 16.5 m over the water).
+N['langley'] = carrier({
+  cls: 'carrier', L: 159, B: 19.8, deck: 16.5,
+  plan: [[73.7, -8.5], [73.7, 8.5], [70, 10], [-84, 10], [-86.7, 9], [-86.7, -9], [-84, -10], [70, -10]],
+  island: [],
+  more: {
+    bodies: [-75, -55, -35, -15, 5, 25, 45, 65].map((x) => blockOf(x + 0.5, x - 0.5, 9, 15.6, 0.4, 0, 0, 9.4)),
+    funnels: [{ x: -38, height: 6, diameter: 2.8, side: -11 }, { x: -30, height: 6, diameter: 2.8, side: -11 }],
+  },
+});
+N['langley'].hullOutline = hullOf([[79, 13.9, 0.3], [72, 13.9, 6], [62, 9.2, 8.8], [40, 9, 9.9], [-60, 9, 9.9], [-76, 9.2, 8.4], [-81, 9.4, 6.2]]);
+N['langley'].oneSide!.push(blockOf(-34, -40, 9, 15.6, 1.6, 0, 0, -9.6), blockOf(-26, -32, 9, 15.6, 1.6, 0, 0, -9.6));
+
+// Hosho (as in 1944): the first purpose-built carrier - a small flush flight deck, no island, the three small funnels on
+// the starboard side hinged down level beside the hull, the deck narrowing to the bow (168.25 m overall, 18 m beam;
+// flight deck 168 x 22.7 m about 10 m over the water).
+N['hosho'] = carrier({
+  cls: 'carrier', L: 149, B: 18, deck: 10.1, shift: 1.85,
+  plan: [[82.5, -4.5], [82.5, 4.5], [60, 7.8], [40, 11.35], [-70, 11.35], [-80.5, 9.5], [-80.5, -9.5], [-70, -11.35], [40, -11.35], [60, -7.8]],
+  island: [],
+});
+N['hosho'].oneSide!.push(...[6.5, 0, -6.5].map((x) => blockOf(x + 1.3, x - 1.3, 5.5, 8.2, 1.1, 0, 0, 9.4)));
+
+// Hermes (95, as in 1939): the first carrier designed as one - a slim cruiser-like hull, the long flight deck, the big
+// island on the starboard side with the funnel in it and the heavy tripod mast with its fire-control top (182.3 m
+// overall, 21.4 m beam; the flight deck about 10 m over the water as the model is drawn).
+N['hermes'] = carrier({
+  cls: 'carrier', L: 177.5, B: 21.4, deck: 10, shift: 5.45,
+  plan: [[97.4, -6], [97.4, 6], [85, 9], [70, 13.2], [-60, 12.6], [-75, 11.6], [-81.1, 9.3], [-81.1, -9.3], [-75, -11.6], [-60, -12.6], [70, -13.2], [85, -9]],
+  island: [[44, -12, 27, 9.3, 3.6, 1], [36, 0, 32, 9.5, 3, 1], [32, 24, 37, 9.5, 2.4]],
+  masts: [[29, 36, 9.5]],
+  more: { funnels: [{ x: 4, height: 23, diameter: 8, width: 5, side: 9.5, rake: 0 }] },
+});
+
+// Kaga (after the 1934-35 rebuild): the converted battleship hull under one long, high flight deck, the small island
+// forward on the starboard edge, the long funnel trunk down the starboard side ending aft in a downturned outlet, ten
+// single 20 cm guns in casemates low aft, five a side, and eight twin 12.7 cm mounts on sponsons (247.65 m overall,
+// 32.5 m beam; flight deck 248.6 x 30.5 m about 20.5 m over the water).
+N['kaga'] = carrier({
+  cls: 'carrier', L: 241, B: 32.5, deck: 20.5, shift: 0.25,
+  plan: [[127.2, -8], [127.2, 8], [118, 10], [100, 12.5], [80, 14], [60, 15.25], [-110, 15.25], [-116.1, 13], [-116.1, -13], [-110, -15.25], [60, -15.25], [80, -14], [100, -12.5], [118, -10]],
+  island: [[48, 36, 30, 17.6, 2.8, 1], [46, 38, 34.4, 17.6, 2.2]],
+  masts: [[42, 12, 17.6]],
+  turrets: [
+    ...level('62,17.2:2/127 50,17.2:2/127 -30,17.2:2/127b -42,17.2:2/127b', 18.5, 19.5),
+    ...[-56, -66, -76, -86, -96].flatMap((x) => [-1, 1].map((sd) => ({ x, side: sd * (x < -80 ? 15.4 : 16.2), size: 2.4, barrels: 1, length: 9, calibre: 0.2, kind: 'shield' as const, back: true, up: -12 }))),
+  ],
+  more: { bodies: [blockOf(67, 45, 16.5, 18.5, 2.0, 0, 0, 17.2), blockOf(-25, -47, 16.5, 18.5, 2.0, 0, 0, 17.2)] },
+});
+N['kaga'].oneSide!.push(blockOf(-5, -45, 12, 16.5, 2.4, 0, 0, 17.6), blockOf(-45, -52, 9, 15, 2.0, 0, 0, 18.4));
+
+// Graf Zeppelin: the German carrier never finished - a long cruiser-like hull with a flared bow, the flight deck over
+// it, the big island on the starboard edge with the massive funnel and the tall mast, twin 15 cm guns in casemates
+// low on both sides fore and aft and twin 10.5 cm mounts beside the island (262.5 m overall, 31.5 m beam; flight deck
+// about 13.5 m over the water).
+N['graf-zeppelin'] = carrier({
+  cls: 'carrier', L: 250, B: 31.5, deck: 13.5, shift: -0.1,
+  plan: [[115.2, -9], [115.2, 9], [100, 13.5], [80, 15], [-80, 15], [-100, 14], [-113.7, 12], [-113.7, -12], [-100, -14], [-80, -15], [80, -15], [100, -13.5]],
+  island: [[62, 0, 33.5, 17, 3.8, 1], [40, 4, 37, 17.2, 3.2, 1], [18, 2, 40, 17.4, 3.6]],
+  masts: [[28, 43, 17.2]],
+  turrets: [
+    ...level('80,15.4:2/150 68,15.4:2/150 -70,15.4:2/150b -82,15.4:2/150b', 7.5, 12.5),
+    ...level('72,20:2/105o 62,20:2/105o -8,20:2/105o -18,20:2/105o', 13.5, 12.5),
+  ],
+});
+
 const ALIASES: Record<string, string> = {
   'germ_kanonenboot_k4_lorelei': 'lorelei-k4',
   'germ_kanonenboot_k2': 'kanonenboot-k',

@@ -16,9 +16,10 @@ named after one ship of a class), else a figure of the same kind, era and size
 (by nation, kind and tier). Fictional and paper ships get the nearest real
 class of their size.
 
-    python -I tools/figures/wows_ships.py --vortex vehicles.json --figures naval-figs.tsv --out src/figures/specs/aliases-wows.ts [--report report.txt]
+    python -I tools/figures/wows_ships.py --vortex vehicles.json --figures naval-figs.tsv --out src/figures/specs/aliases-wows.ts [--report report.txt] [--omit-names REGEX]
 
 --vortex: the encyclopedia's JSON as downloaded (or a URL to fetch).
+--omit-names: ships whose index name matches keep only their number in the table.
 --figures: the catalogue's sea figures, one "name<TAB>class" per line (any
 dump of the catalogue; only used to check every figure named exists).
 """
@@ -53,7 +54,7 @@ CLASS = {
     'kidd': 'fletcher', 'osborne': 'gearing', 'benham': 'bagley', 'black': 'fletcher', 'christopher': 'fletcher',
     'frank friday': 'fletcher', 'gq johnny': 'fletcher', 'halford': 'fletcher', 'johnston': 'fletcher',
     'burrows': 'gearing', 'hull': 'forrest-sherman', 'laffey': 'sumner', 'joshua humphreys': 'mitscher',
-    'erie': 'pillau', 'albany': 'pillau', 'chester': 'pillau', 'charleston': 'pillau', 'st. louis': 'pillau',
+    'erie': 'erie', 'albany': 'pillau', 'chester': 'pillau', 'charleston': 'pillau', 'st. louis': 'pillau',
     'phoenix': 'omaha', 'marblehead': 'omaha', 'rattlehead': 'omaha', 'dallas': 'brooklyn', 'boise': 'brooklyn',
     'helena': 'brooklyn', 'honolulu': 'brooklyn', 'flint': 'atlanta', 'indianapolis': 'portland',
     'anchorage': 'baltimore', 'bridgeport': 'baltimore', 'congress': 'baltimore', 'protector': 'baltimore',
@@ -67,11 +68,11 @@ CLASS = {
     'constellation': 'alaska', 'kansas': 'north-carolina', 'kheper': 'south-dakota', 'nebraska': 'north-carolina',
     'tennessee': 'tennessee', 'volunteer state': 'tennessee', 'kearsarge': 'iowa', 'bird cry': 'iowa',
     'delaware': 'iowa', 'georgia': 'iowa', 'illinois': 'iowa', 'missouri': 'iowa', 'minnesota': 'iowa',
-    'montana': 'iowa', 'louisiana': 'iowa', 'new jersey': 'iowa', 'ohio': 'iowa', 'oregon': 'iowa',
-    'rhode island': 'iowa', 'utah': 'iowa', 'vermont': 'iowa', 'wisconsin': 'iowa', 'maine': 'iowa',
-    'langley': 'colossus', 'bogue': 'colossus', 'independence': 'colossus', 'ranger': 'yorktown',
-    'saipan': 'colossus', 'enterprise': 'yorktown', 'hornet': 'yorktown', 'midway': 'forrestal',
-    'franklin d. roosevelt': 'forrestal', 'pinatapolis': 'essex', 'united states': 'forrestal',
+    'montana': 'montana', 'louisiana': 'iowa', 'new jersey': 'iowa', 'ohio': 'iowa', 'oregon': 'iowa',
+    'rhode island': 'iowa', 'utah': 'iowa', 'vermont': 'montana', 'wisconsin': 'iowa', 'maine': 'iowa',
+    'langley': 'langley', 'bogue': 'colossus', 'independence': 'colossus', 'ranger': 'yorktown',
+    'saipan': 'colossus', 'enterprise': 'yorktown', 'hornet': 'yorktown', 'midway': 'midway',
+    'franklin d. roosevelt': 'midway', 'pinatapolis': 'essex', 'united states': 'forrestal',
     'lexington': 'lexington-cv2', 'cachalot': 'gato', 'salmon': 'gato', 'archerfish': 'balao',
     # Japan
     'tachibana': 'momi', 'umikaze': 'momi', 'wakatake': 'momi', 'isokaze': 'momi', 'fujin': 'kamikaze',
@@ -92,8 +93,8 @@ CLASS = {
     'hizen': 'amagi', 'hotaka': 'yamato', 'iwami': 'yamato', 'izumo': 'yamato', 'musashi': 'yamato',
     'tsurugi': 'yamato', 'aki': 'yamato', 'bungo': 'yamato', 'shikishima': 'yamato', 'togasa': 'yamato',
     'yamato kai': 'yamato', 'satsuma': 'yamato',
-    'hosho': 'colossus', 'zuiho': 'colossus', 'ryujo': 'colossus', 'hiryu': 'shokaku', 'kaga': 'lexington-cv2',
-    'akagi': 'lexington-cv2', 'taiho': 'shokaku', 'shinano': 'shokaku', 'hakuryu': 'shokaku', 'sekiryu': 'shokaku',
+    'hosho': 'hosho', 'zuiho': 'colossus', 'ryujo': 'ryujo', 'hiryu': 'hiryu', 'kaga': 'kaga',
+    'akagi': 'akagi', 'taiho': 'shokaku', 'shinano': 'shokaku', 'hakuryu': 'shokaku', 'sekiryu': 'shokaku',
     'i-56': 'balao', "arona's whale": 'balao',
     # Germany
     'v-25': 'raubtier', 'g-101': 'raubtier', 'v-170': 'raubtier', 't-22': 'type-1939', 't-61': 'type-1939',
@@ -117,8 +118,8 @@ CLASS = {
     'prinz rupprecht': 'bismarck-battleship', 'prinz sigismund': 'bismarck-battleship', 'grosser kurfurst': 'bismarck-battleship',
     'mecklenburg': 'bismarck-battleship', 'preussen': 'bismarck-battleship', 'schlieffen': 'bismarck-battleship',
     'von zuckerhoff': 'bismarck-battleship', 'hannover': 'bismarck-battleship',
-    'rhein': 'colossus', 'weser': 'colossus', 'erich loewenhardt': 'colossus', 'graf zeppelin': 'shokaku',
-    'august von parseval': 'shokaku', 'manfred von richthofen': 'essex', 'max immelmann': 'essex',
+    'rhein': 'colossus', 'weser': 'colossus', 'erich loewenhardt': 'colossus', 'graf zeppelin': 'graf-zeppelin',
+    'august von parseval': 'graf-zeppelin', 'manfred von richthofen': 'essex', 'max immelmann': 'essex',
     'otto lilienthal': 'essex', 'susshofen': 'essex', 'werner voss': 'essex', 'oswald boelcke': 'essex',
     'u-69': 'type-viic', 'u-190': 'type-viic', 'u-2501': 'balao', 'u-4501': 'balao',
     # USSR
@@ -153,9 +154,9 @@ CLASS = {
     'cossack': 'tribal', 'eskimo': 'tribal', 'haida': 'tribal', 'huron': 'tribal', 'lightning': 'j-class', 'dd:jupiter': 'j-class',
     'cayuga': 'tribal', 'barfleur': 'battle', 'jutland': 'battle', 'somme': 'battle', 'druid': 'daring',
     'vampire ii': 'daring',
-    'black swan': 'egret-sloop', 'weymouth': 'pillau', 'caledon': 'arethusa', 'danae': 'arethusa',
+    'black swan': 'egret-sloop', 'weymouth': 'pillau', 'caledon': 'arethusa', 'danae': 'danae',
     'caradoc': 'arethusa', 'dunedin': 'arethusa', 'delhi': 'arethusa', 'sutlej': 'egret-sloop', 'port jackson': 'pillau',
-    'exeter': 'york', 'devonshire': 'kent', 'london': 'london-1941', 'cr:orion': 'leander', 'bb:orion': 'orion', 'hobart': 'leander',
+    'exeter': 'york', 'devonshire': 'kent', 'london': 'london-1941', 'cr:orion': 'leander', 'houston': 'northampton', 'bb:orion': 'orion', 'hobart': 'leander',
     'perth': 'leander', 'mysore': 'fiji', 'gambia': 'fiji', 'uganda': 'fiji', 'river gambra': 'fiji',
     'surrey': 'london-1941', 'boinn': 'belfast', 'cheshire': 'kent', 'albemarle': 'kent', 'edinburgh': 'belfast',
     'hampshire': 'kent', 'nottingham': 'belfast', 'sinann': 'belfast', 'cr:tiger': 'tiger-1959', 'bb:tiger': 'queen-mary', 'erne': 'belfast',
@@ -170,12 +171,12 @@ CLASS = {
     'scarlet thunder': 'lion-1938', 'conqueror': 'lion-1938', 'cumberland': 'lion-1938', 'incomparable': 'hood',
     'st. vincent': 'lion-1938', 'thunderer': 'lion-1938', 'devastation': 'lion-1938', 'yukon': 'king-george-v',
     'irresistible': 'lion-1938', 'collingwood': 'nelson',
-    'hermes': 'colossus', 'ark royal': 'yorktown', 'furious': 'yorktown', 'implacable': 'essex', 'indomitable': 'essex',
+    'hermes': 'hermes', 'ark royal': 'ark-royal-1937', 'furious': 'yorktown', 'implacable': 'essex', 'indomitable': 'essex',
     'theseus': 'colossus', 'audacious': 'essex', 'malta': 'forrestal', 'ocean': 'colossus', 'eagle': 'essex',
     'undine': 'type-viic', 'alliance': 'gato', 'sturdy': 'type-viic', 'seal': 'gato', 'thrasher': 'type-viic',
     # France
     'enseigne gabolde': 'bourrasque', 'fusilier': 'bourrasque', "l'adroit": 'bourrasque', 'siroco': 'bourrasque',
-    'jaguar': 'jaguar-1923', 'aigle': 'guepard', 'duchaffault': 'guepard', 'le hardi': 'bourrasque',
+    'jaguar': 'jaguar-1923', 'aigle': 'guepard', 'duchaffault': 'guepard', 'le hardi': 'le-hardi',
     'vauquelin': 'guepard', 'hoche': 'le-fantasque', "l'aventurier": 'le-fantasque', 'le terrible': 'le-fantasque',
     'orage': 'mogador', 'cassard': 'mogador', 'chateaurenault': 'mogador', 'kleber': 'mogador', 'marceau': 'mogador',
     'la galissonniere': 'la-galissoniere', 'bougainville': 'egret-sloop', 'jurien de la graviere': 'pillau', 'friant': 'pillau', 'de grasse': 'la-galissoniere',
@@ -267,7 +268,7 @@ TIERS = {
     'ss': ['type-viic'] * 6 + ['gato'] * 5,
 }
 
-VARIANT = re.compile(r"^(?:al|arp|hsf|ba|star)\s+|\s+\(<[^)]*\)$|\s+(?:b|golden|clr|te|vl|st|lima|beta|alpha|r|2|3)$|\s+'\d\d$")
+VARIANT = re.compile(r"^(?:al|arp|hsf|ba|star|ny|nl|gold|forged)\s+|\s+\(<[^)]*\)$|\s+(?:b|golden|clr|te|vl|st|lima|beta|alpha|r|2|3)$|\s+'\d\d$")
 
 
 def plain(s: str) -> str:
@@ -296,7 +297,9 @@ def main() -> None:
     ap.add_argument('--figures', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--report')
+    ap.add_argument('--omit-names', help='regex: ships whose index name matches keep only their number in the table')
     a = ap.parse_args()
+    omit = re.compile(a.omit_names, re.I) if a.omit_names else None
     if a.vortex.startswith('https://'):
         with urllib.request.urlopen(urllib.request.Request(a.vortex, headers={'User-Agent': 'Mozilla/5.0'}), timeout=120) as r:
             data = json.load(r)['data']
@@ -325,7 +328,7 @@ def main() -> None:
                     break
         if not fig:
             how, fig = 'tier', TIERS[kind][min(max(v['level'], 1), 11) - 1]
-        rows.append((sid, v['name'], fig))
+        rows.append((sid, '' if omit and omit.search(v['name']) else v['name'], fig))
         report.append(f"{v['nation']}\t{kind}\t{v['level']}\t{en}\t{v['name']}\t{how}\t{fig}")
     lines = [
         '/**',
@@ -345,7 +348,7 @@ def main() -> None:
     lines += [
         '];',
         '',
-        'export const WOWS_ALIASES: SpecSet = { aliases: Object.fromEntries(SHIPS.flatMap(([id, name, fig]) => [[id, fig], [name, fig]])) };',
+        'export const WOWS_ALIASES: SpecSet = { aliases: Object.fromEntries(SHIPS.flatMap(([id, name, fig]) => (name ? [[id, fig], [name, fig]] : [[id, fig]]))) };',
         '',
     ]
     Path(a.out).write_text('\n'.join(lines), encoding='utf-8', newline='\n')

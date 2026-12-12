@@ -582,6 +582,9 @@ G['boxer'] = { cls: 'apc-wheeled', ...BOXER, addOns: [hb(0.6, 0.4, 2.6, 0.6, 0.5
 G['boxer-rct30'] = { cls: 'ifv', ...BOXER, turret: turret(0.0, [[-1.0, 0.8], [-0.8, 1.0], [0.9, 1.0], [1.2, 0.7]], [[-1.0, 0.5], [0.9, 0.55], [1.2, 0.4]], 10, 1.2), guns: [{ mount: 'turret', length: 3.0, calibre: 0.03, at: 0.5 }] };
 // LAV-25 (1983): a long sloped front, the axles paired front and back, the two-man turret with the 25 mm (6.39 x 2.5 m, 2.69 m).
 G['lav-25'] = { cls: 'ifv', chassis: 'wheeled', length: 6.39, width: 2.5, hullHeight: 1.95, axles: 4, axleAt: [0.66, 0.36, -0.3, -0.6], wheelRadius: 0.5, hullOutline: { top: [[-3.2, 1.85], [-3.0, 1.95], [0.9, 1.95], [3.2, 1.1]], bottom: [[-3.2, 0.6], [2.8, 0.6], [3.2, 0.9]], plan: [[-3.2, 1.22], [2.6, 1.25], [3.2, 0.85]], round: 6, stations: 12 }, turret: turret(0.0, [[-0.9, 0.8], [-0.7, 0.95], [0.6, 0.95], [0.9, 0.7]], [[-0.9, 0.55], [0.6, 0.6], [0.9, 0.4]], 6, 0.9), guns: [{ mount: 'turret', length: 2.2, calibre: 0.025, at: 0.5 }] };
+// LAV III (Canada's Kodiak, LAV 6.0 its upgrade; Squad's CAF): the Stryker's 8x8 hull with the LAV-25's two-man turret
+// and its 25 mm (published 6.98 x 2.7 m).
+G['lav-iii'] = { ...G['lav-25'], ...STRYKER, cls: 'ifv', turret: G['lav-25'].turret, guns: G['lav-25'].guns };
 
 // ---------------------------------------------------------------- tracked carriers
 
@@ -1794,6 +1797,34 @@ G['caterpillar-d7-armoured'] = { cls: 'truck', ...D7, addOns: [...D7.addOns!, ku
 G['pickup'] = { cls: 'civilian-car', ...PICKUP, bed: 'none', addOns: PICKUP_BED };
 // A saloon car (est 4.6 x 1.8 m, 1.45 m): bonnet, glasshouse and boot.
 G['car-sedan'] = { cls: 'civilian-car', ...car(4.6, 1.8, [[-2.3, 0.95], [-2.1, 1.02], [-1.2, 1.05], [-0.7, 1.45], [0.55, 1.45], [1.2, 1.0], [2.1, 0.92], [2.3, 0.7]], [0.6, -0.6], 0.32, 0.32, 6) };
+// Arma Reforger's civilian cars and vans (2026-12, published sizes; outlines from public photos, estimates): the VAZ-2101
+// (Lada 1200: a boxy three-box saloon, 4.07 x 1.61 m, 1.44 m, wheelbase 2.42 m), the Skoda 105 (rear-engined, its long
+// flat front and rear decks, 4.16 x 1.6 m, 1.4 m, wheelbase 2.4 m), the Trabant 601 (small, short boot, 3.56 x 1.5 m,
+// 1.44 m, wheelbase 2.02 m), the Skoda 1203 van (a one-box body over a short sloping nose, 4.4 x 1.8 m, 1.9 m) and the
+// UAZ-452 "bukhanka" (the rounded loaf-shaped 4x4 van, 4.36 x 1.94 m, 2.07 m, wheelbase 2.3 m).
+G['vaz-2101'] = { cls: 'civilian-car', ...car(4.07, 1.61, [[-2.035, 0.86], [-1.95, 0.96], [-1.25, 0.98], [-0.85, 1.44], [0.35, 1.44], [0.9, 1.0], [1.95, 0.92], [2.035, 0.72]], [0.6, -0.6], 0.3, 0.3, 4) };
+G['skoda-105'] = { cls: 'civilian-car', ...car(4.16, 1.6, [[-2.08, 0.85], [-1.95, 0.95], [-1.05, 0.98], [-0.65, 1.4], [0.45, 1.4], [0.95, 0.97], [1.95, 0.88], [2.08, 0.7]], [0.58, -0.58], 0.3, 0.3, 4) };
+G['trabant-601'] = { cls: 'civilian-car', ...car(3.56, 1.5, [[-1.78, 0.86], [-1.68, 0.96], [-1.28, 0.98], [-0.78, 1.44], [0.3, 1.44], [0.75, 0.96], [1.68, 0.86], [1.78, 0.66]], [0.57, -0.57], 0.28, 0.3, 8) };
+G['skoda-1203'] = { cls: 'civilian-car', ...car(4.4, 1.8, [[-2.2, 1.8], [-2.1, 1.9], [1.25, 1.9], [1.8, 1.25], [2.2, 1.05]], [0.62, -0.47], 0.33, 0.35, 6) };
+G['uaz-452'] = { cls: 'civilian-car', ...car(4.36, 1.94, [[-2.18, 1.8], [-1.95, 2.07], [1.25, 2.07], [1.85, 1.55], [2.18, 1.1]], [0.55, -0.5], 0.4, 0.5, 12) };
+// Mercedes-Benz G-Class (Arma 3's "MB 4WD", Squad's LUVW): the slab-sided box body, the upright windscreen over a flat
+// bonnet, the spare wheel on the back door (about 4.66 x 1.86 m, 1.97 m, wheelbase 2.85 m).
+G['g-wagon'] = { cls: 'jeep', ...car(4.66, 1.86, [[-2.33, 1.85], [-2.25, 1.97], [0.35, 1.97], [0.6, 1.45], [2.2, 1.32], [2.33, 1.05]], [0.61, -0.61], 0.4, 0.45, 3), addOns: [hb(-2.38, 0, 1.25, 0.18, 0.72, 0.72, DARK)] };
+// Fennek (Arma 3's Strider): the low German-Dutch 4x4 scout car - a flat-roofed, faceted body with the long sloped front,
+// the weapon station and the telescopic sensor mast on the roof (published 5.58 x 2.49 m, 1.79 m to the roof).
+G['fennek'] = { cls: 'scout-car', ...car(5.58, 2.49, [[-2.79, 1.55], [-2.6, 1.79], [0.55, 1.79], [1.65, 1.25], [2.79, 1.0]], [0.59, -0.59], 0.5, 0.55, 4), addOns: [hb(0.1, 0, 1.95, 0.7, 0.55, 0.32, DARK), hb(0.55, 0, 2.0, 0.7, 0.07, 0.07, DARK), hb(-1.1, 0, 2.05, 0.22, 0.22, 0.5, DARK), hb(-1.1, 0, 2.4, 0.35, 0.5, 0.25, DARK)] };
+// Thales Bushmaster PMV: the long armoured troop body with the V-hull under it, the short bonnet and the big
+// raked windscreen, the gun ring over the cab (published 7.18 x 2.48 m, 2.65 m).
+G['bushmaster'] = { cls: 'mrap', ...car(7.18, 2.48, [[-3.59, 2.5], [-3.45, 2.65], [0.9, 2.65], [1.6, 1.95], [3.3, 1.75], [3.59, 1.45]], [0.56, -0.56], 0.55, 0.6, 6), addOns: RING(0.3, 2.65) };
+// Polaris DAGOR (Arma 3's Prowler, the Qilin its look-alike): a light open buggy - a low frame body, the roll cage over
+// four seats, the load deck at the back (about 4.55 x 2.08 m, 1.88 m over the cage).
+G['polaris-dagor'] = { cls: 'jeep', ...car(4.55, 2.08, [[-2.275, 0.95], [-2.0, 1.05], [0.8, 1.05], [1.4, 0.92], [2.275, 0.8]], [0.63, -0.63], 0.42, 0.45, 4), addOns: [
+  ...[-1, 1].flatMap((s) => [rod([0.75, s * 0.88, 1.05], [0.35, s * 0.8, 1.88], 0.06, DARK), rod([-1.3, s * 0.88, 1.05], [-1.2, s * 0.8, 1.88], 0.06, DARK), rod([0.35, s * 0.8, 1.88], [-1.2, s * 0.8, 1.88], 0.06, DARK)]),
+  rod([0.35, -0.8, 1.88], [0.35, 0.8, 1.88], 0.06, DARK), rod([-1.2, -0.8, 1.88], [-1.2, 0.8, 1.88], 0.06, DARK),
+] };
+// Oshkosh MTVR (MK23): the Marines' 7-ton 6x6 - the M939's layout, a short sloped bonnet, the big single tyres on
+// independent suspension, the front axle far forward (published 7.95 x 2.49 m, about 3.0 m over the cab).
+G['mtvr'] = { cls: 'truck', ...M939, length: 7.95, width: 2.49, axleAt: [0.74, -0.33, -0.66], wheelRadius: 0.64 };
 // A trolleybus (11.8 x 2.55 m, 3.4 m): the bus body, the equipment fairing on its roof and the two trolley poles trailing up
 // to the wires.
 G['trolleybus'] = { cls: 'bus', ...car(11.8, 2.55, [[-5.9, 2.95], [-5.75, 3.1], [5.5, 3.1], [5.9, 2.4]], [0.52, -0.5], 0.5, 0.45, 14), radars: undefined, addOns: [

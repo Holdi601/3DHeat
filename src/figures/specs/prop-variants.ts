@@ -870,6 +870,34 @@ function do17(length: number, height: number, inline: boolean): MP {
 }
 A['do-17z'] = mp(do17(15.8, 4.56, false));
 A['do-17e'] = mp(do17(16.25, 4.32, true));
+// Do 217 J and N night fighters (published 17.67 x 19.0 x 5.0 m with the radar's aerials): the Do 217 E's body, wing
+// and twin fins with a solid, pointed gun nose in place of the bulbous glazed one, the cockpit glazing kept behind it.
+// J: BMW 801 radials as the E; the J-2 and the N carry the four-pole Lichtenstein aerials on the nose (the J-1, an
+// intruder, none). N: DB 603 V-12s in long underslung nacelles. The nose's lines judged from public photographs
+// (estimates) on the E's digitised outlines.
+function do217nf(inline: boolean, radar: boolean): MP {
+  const o = mpAt(DO217, 17.67, 19.0, 5.03);
+  const tip = Math.max(...o.body.map((r) => r[0]));
+  const nose = (rows: Row[]): Row[] => rows.map(([x, t, b, w]) => {
+    if (x < 5.95) return [x, t, b, w] as Row;
+    const k = Math.min(1, (x - 5.95) / (tip - 5.95));
+    const r = Math.sqrt(Math.max(0, 1 - k * k));
+    return [x, 0.05 + 0.75 * r, -(0.05 + 0.7 * r), 0.03 + 0.76 * r] as Row;
+  });
+  const rod = (z: number): Outline => ({ top: [[tip + 0.75, z + 0.03], [tip - 0.3, z + 0.03]], bottom: [[tip + 0.75, z - 0.03], [tip - 0.3, z - 0.03]], plan: [[tip + 0.75, 0.03], [tip - 0.3, 0.03]], side: 0.3, round: 2, stations: 2 });
+  const dipole = (z: number): Outline => ({ top: [[tip + 0.78, z + 0.32], [tip + 0.72, z + 0.32]], bottom: [[tip + 0.78, z - 0.32], [tip + 0.72, z - 0.32]], plan: [[tip + 0.78, 0.03], [tip + 0.72, 0.03]], side: 0.3, round: 2, stations: 2 });
+  return {
+    ...o,
+    glazed: undefined,
+    hood: { front: 5.95, back: 4.0 },
+    body: nose(o.body),
+    nacelles: inline ? o.nacelles?.map((n) => ({ ...n, kind: 'inline' as const, x: n.x + 0.3, r: 0.6, below: 0.3, wide: 0.9, plan: undefined })) : o.nacelles,
+    extra: radar ? [rod(0.3), rod(-0.3), dipole(0.3), dipole(-0.3)] : undefined,
+  };
+}
+A['do-217j-1'] = mp(do217nf(false, false));
+A['do-217j'] = mp(do217nf(false, true));
+A['do-217n'] = mp(do217nf(true, true));
 
 // SM.79 Sparviero: three radials (one in the nose), the "hunchback" fairing behind the cockpit, the ventral
 // gondola, a low wing, a single fin (16.2 x 21.2 x 4.6 m).

@@ -743,6 +743,10 @@ const PROP_CUES: Record<string, CueEntry> = {
   'do-17z': air('do-17z', [RADIALS2, GLASS_NOSE, TWIN_FINS]),
   'do-17e': air('do-17e', [INLINES2, GLASS_NOSE, TWIN_FINS]),
   'do-217': air('do-217', [RADIALS2, GLASS_NOSE, TWIN_FINS, { cue: 'shoulder wing on a slim pencil body', check: (s) => (s.wing.mount ?? 0) > 0.3 }]),
+  // Do 217 night fighters: the E's layout with a solid gun nose; the J-2's and N's Lichtenstein aerials.
+  'do-217j-1': air('do-217j-1', [RADIALS2, { cue: 'solid pointed gun nose, no glazing', check: (s) => !glazedNose(s) }, TWIN_FINS]),
+  'do-217j': air('do-217j', [RADIALS2, { cue: 'solid nose with the four-pole radar aerials', check: (s) => !glazedNose(s) && (s.bodies ?? []).filter((b) => Math.max(...b.plan.map((p) => p[0])) > noseX(s)).length >= 4 }, TWIN_FINS]),
+  'do-217n': air('do-217n', [INLINES2, { cue: 'solid nose with the four-pole radar aerials', check: (s) => !glazedNose(s) && (s.bodies ?? []).filter((b) => Math.max(...b.plan.map((p) => p[0])) > noseX(s)).length >= 4 }, TWIN_FINS]),
   'pe-2': air('pe-2', [INLINES2, GLASS_NOSE, TWIN_FINS, LOW]),
   'sb-2': air('sb-2', [INLINES2, GLASS_NOSE, FIN]),
   'b-25': air(['b-25', 'b-25h'], [RADIALS2, TWIN_FINS, { cue: 'mid wing', check: (s) => (s.wing.mount ?? 0) > 0.3 }, { cue: 'wing nearly flat beyond the nacelles (the slight gull)', check: (s) => dihedral(s) < 2 }]),
@@ -2539,6 +2543,21 @@ export const CUES: Record<string, CueEntry> = {
   fv4202: ground('fv4202', [
     { cue: 'five road wheels a side, one fewer than the Centurion', check: (s) => wheels(s) === 5 },
     { cue: 'rounded cast turret with the 20-pounder and its evacuator', check: (s) => castTurret(s) && cal(0.08, 0.09)(s) && evacuator(s) },
+  ]),
+  // Mil-sim vehicles with figures of their own (2026-12): Squad's, Arma 3's and Arma Reforger's.
+  'vaz-2101': ground('vaz-2101', [{ cue: 'small boxy three-box saloon', check: (s) => s.axles === 2 && s.length < 4.2 && s.hullHeight < 1.5 }]),
+  'skoda-105': ground('skoda-105', [{ cue: 'small three-box saloon with long flat decks', check: (s) => s.axles === 2 && s.length < 4.3 && s.hullHeight < 1.45 }]),
+  'trabant-601': ground('trabant-601', [{ cue: 'tiny two-door saloon, short boot', check: (s) => s.axles === 2 && s.length < 3.7 }]),
+  'skoda-1203': ground('skoda-1203', [{ cue: 'one-box van over a short sloping nose', check: (s) => s.axles === 2 && s.hullHeight > 1.8 && s.length < 4.6 }]),
+  'uaz-452': ground('uaz-452', [{ cue: 'rounded loaf-shaped 4x4 van', check: (s) => s.axles === 2 && s.hullHeight > 2.0 && s.length < 4.5 }]),
+  'g-wagon': ground('g-wagon', [{ cue: 'slab-sided box body, upright windscreen', check: (s) => s.axles === 2 && s.length < 4.8 && s.hullHeight > 1.9 }]),
+  fennek: ground('fennek', [{ cue: 'low flat-roofed 4x4 with a long sloped front', check: (s) => s.axles === 2 && s.hullHeight < 1.85 && s.width > 2.4 }]),
+  bushmaster: ground('bushmaster', [{ cue: 'long armoured troop body behind a short bonnet', check: (s) => s.axles === 2 && s.length > 7 }]),
+  'polaris-dagor': ground('polaris-dagor', [{ cue: 'open buggy under a roll cage', check: (s) => s.axles === 2 && s.hullHeight < 1.1 && (s.addOns ?? []).length >= 6 }]),
+  mtvr: ground('mtvr', [{ cue: 'bonneted 6x6 on big single tyres, front axle far forward', check: (s) => s.axles === 3 && (s.wheelRadius ?? 0) > 0.6 }]),
+  'lav-iii': ground('lav-iii', [
+    { cue: 'eight wheels under a long faceted hull', check: (s) => s.axles === 4 && s.length > 6.8 },
+    { cue: 'two-man turret with the 25 mm', check: cal(0.025, 0.026) },
   ]),
   // Other games' units with figures of their own (2026-12): Battlefield's LVT, M151, ZBD-09 and NJ2046, DCS's ZTQ-15 and Typhoon-U.
   'ztq-15': ground('ztq-15', [
