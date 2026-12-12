@@ -2991,6 +2991,8 @@ export class WebgpuRenderer implements Renderer {
       params.heat.teamColors || params.heat.rate ? 4 : 1,
     );
     if (!this.sceneView || !this.depthView || !this.heatView) return { gpuMs: null };
+    // The plants' trees, a slice a frame while they arrive, drawn or not (`GpuPlants.pump`).
+    this.plants?.pump();
 
     if (params.colorLutDirty) {
       this.device.queue.writeTexture(
@@ -3140,7 +3142,6 @@ export class WebgpuRenderer implements Renderer {
     } else {
       this.boxes?.clear();
     }
-    this.plants?.pump();
     this.framePlants = model?.plants?.show && this.plants ? this.plants.plan(params) : null;
     const slots = model ? this.pushMeshUniforms(params, model) : null;
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
@@ -3634,10 +3635,11 @@ export class WebgpuRenderer implements Renderer {
     // The plants in view: solid and depth-writing, as the ground (`plants.ts`).
     if (level.plants?.show && this.plants) {
       const plan = this.framePlants;
-      if (plan) {
-        pass.setPipeline(this.plants.pipeline);
-        pass.setBindGroup(0, this.sceneBindGroup(this.plants.pipeline, 'plants', slots.plants));
-        pass.setBindGroup(1, this.plainAtlasGroup(this.plants.pipeline));
+      const pipe = this.plants.pipeline;
+      if (plan && pipe) {
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, this.sceneBindGroup(pipe, 'plants', slots.plants));
+        pass.setBindGroup(1, this.plainAtlasGroup(pipe));
         this.plants.draw(pass, plan);
       }
     }

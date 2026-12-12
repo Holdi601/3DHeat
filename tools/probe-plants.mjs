@@ -111,7 +111,7 @@ try {
       const lv = globalThis.__3dheat.useStore.getState().level;
       return {
         ms: Math.round(performance.now() - t0),
-        loadFrameMax: Math.round(Math.max(0, ...gaps)),
+        loadFrameMax: Math.round(gaps.reduce((a, g) => Math.max(a, g), 0)),
         trees: lv?.plants?.count ?? 0,
         kinds: lv?.plants?.kinds?.length ?? 0,
         bounds: lv?.bounds,

@@ -2097,6 +2097,8 @@ export class Webgl2Renderer implements Renderer {
     const gl = this.gl;
     this.flushTiles();
     this.stepLevelJobs();
+    // The plants' trees, a slice a frame while they arrive, drawn or not (`GlPlants.pump`).
+    this.plants?.pump();
     this.flushGeometry();
     this.flushLevelIndices();
     this.flushDataUpload();
@@ -2234,7 +2236,6 @@ export class Webgl2Renderer implements Renderer {
     // Level geometry first, with depth writes on, so heat sprites behind a wall
     // are correctly hidden by it. Its see-through shells come after the figures
     // and everything else in the scene (`drawLevel`).
-    this.plants?.pump();
     if (params.level) this.drawLevel(params, params.level, false);
 
     if (params.showGrid || params.showAxes) {

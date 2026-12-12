@@ -11,7 +11,8 @@ import { MESH_NATIVE_WGSL } from './shaders';
  * depth-writing as the ground; the caller binds its scene uniforms and a plain atlas group.
  */
 export class GpuPlants {
-  readonly pipeline: GPURenderPipeline;
+  /** Null until compiled: made in the background (`createRenderPipelineAsync`), so a level's arrival holds no frame. */
+  pipeline: GPURenderPipeline | null = null;
   private shapeBuf: GPUBuffer | null = null;
   private colourBuf: GPUBuffer | null = null;
   private indexBuf: GPUBuffer | null = null;
@@ -30,7 +31,7 @@ export class GpuPlants {
     compare: GPUCompareFunction,
   ) {
     const module = device.createShaderModule({ label: 'plants', code: MESH_NATIVE_WGSL + PLANT_WGSL_VS });
-    this.pipeline = device.createRenderPipeline({
+    void device.createRenderPipelineAsync({
       label: 'plants',
       layout: 'auto',
       vertex: {
@@ -58,7 +59,12 @@ export class GpuPlants {
       fragment: { module, entryPoint: 'fsMesh', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: compare },
-    });
+    }).then(
+      (p) => {
+        this.pipeline = p;
+      },
+      (e: unknown) => console.warn('plants: no pipeline', e),
+    );
   }
 
   private free(): void {
@@ -90,7 +96,7 @@ export class GpuPlants {
 
   /** Whether trees are still to be written (another frame is wanted). */
   get pending(): boolean {
-    return !!this.plants && this.written < this.plants.instances.byteLength;
+    return !!this.plants && (this.written < this.plants.instances.byteLength || !this.pipeline);
   }
 
   /** Writes the next slice of the trees, `PLANT_UPLOAD_BYTES` at most. */
@@ -105,7 +111,7 @@ export class GpuPlants {
   /** This frame's runs, or null with nothing (yet) to draw. */
   plan(params: FrameParams): PlantPlan | null {
     const p = this.plants;
-    if (!p || this.pending) return null;
+    if (!p || this.pending || !this.pipeline) return null;
     frustumPlanes(params.viewProj, this.planes);
     this.planner.plan(p, this.planes, { camera: params.cameraPos, ...plantPixels(params.proj, params.height, params.perspective) });
     return this.planner.draws ? this.planner : null;
