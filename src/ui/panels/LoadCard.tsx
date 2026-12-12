@@ -17,6 +17,7 @@ import { usePendingLoad, type PendingWhole } from '../../state/pendingLoad';
 import { useMatchSubset } from '../../state/matchSubset';
 import { useStore } from '../../state/store';
 import { reveal } from '../shell/commands';
+import { MapChoice, PurposeList } from './PurposeChoice';
 
 /** The data panel's choice of matches, opened and in view. */
 function showMatches(): void {
@@ -75,6 +76,7 @@ export function LoadCard() {
   const fraction = useStore((s) => s.load.fraction);
   const rowsSoFar = useStore((s) => s.load.rowsSoFar);
   const error = useStore((s) => s.load.error);
+  const mapChosen = useMatchSubset((s) => !!s.choice.filter.map);
   if (!pending) return null;
 
   const what = [
@@ -107,6 +109,10 @@ export function LoadCard() {
         </>
       ) : (
         <>
+          {/* First the question: what the files are loaded for decides what is read (`data/purpose.ts`). */}
+          {pending.purposes && <PurposeList offers={pending.purposes} />}
+          {!pending.hits && (
+          <>
           <ul className="load-card-checks">
             <li className={pending.columns === 'ok' ? 'ok' : pending.columns === 'bad' ? 'bad' : 'warn'}>
               {pending.columns === null
@@ -130,10 +136,13 @@ export function LoadCard() {
             )}
           </ul>
           {pending.whole && <WholeChoice whole={pending.whole} />}
+          {pending.maps && (pending.verdict === 'too-big' || pending.whole?.recommended || mapChosen) && <MapChoice maps={pending.maps} />}
+          </>
+          )}
           {error && <div className="err">{error}</div>}
           <div className="load-card-actions">
             <button type="button" className="primary" data-testid="load-card-go" disabled={!pending.canLoad} onClick={() => go?.()}>
-              {pending.whole?.on ? t('wholeMatches.loadButton', { count: pending.whole.count }) : t('app.loadCard.load')}
+              {pending.hits ? t('purpose.loadHits') : pending.whole?.on ? t('wholeMatches.loadButton', { count: pending.whole.count }) : t('app.loadCard.load')}
             </button>
             <button type="button" className="link" onClick={() => showMapping(pending.columns)}>
               {t('app.loadCard.advanced')}

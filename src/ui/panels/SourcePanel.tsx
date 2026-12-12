@@ -56,10 +56,14 @@ import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
 import { WINDOW_MAX_ROWS } from '../../render/heatTiles/rowWindow';
 import { effectiveGpuBudget } from '../../render/budget';
-import { chosenMatches, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
+import { chosenMatches, countBy, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
 import { dataKey, useMatchSubset } from '../../state/matchSubset';
 import { SubsetLoadedLine, WholeMatchesField } from './WholeMatches';
 import { reveal } from '../shell/commands';
+import { eventColumnOf, isHitPurpose, purposeMapping, purposeOffers, type PurposeId } from '../../data/purpose';
+import { usePurpose } from '../../state/purpose';
+import { openHitPurpose } from './purposeActions';
+import { PurposeSwitch } from './PurposeChoice';
 
 const NO_COLUMNS: string[] = [];
 
@@ -151,6 +155,37 @@ export function SourcePanel() {
   const patch = (p: Partial<ColumnMapping>) =>
     setMapping((m) => (m ? { ...m, ...p } : m));
 
+  /** The mapping as Everything loads it (guessed, and what was kept last time): what a purpose starts from. */
+  const baseRef = useRef<ColumnMapping | null>(null);
+  /** The purpose the mapping was last made for. */
+  const appliedFor = useRef<PurposeId | null>(null);
+  /** The event column's values in the first file's sample, by file: what a purpose's pre-filter keeps. */
+  const eventsRef = useRef<{ file: File | null; values: string[] }>({ file: null, values: [] });
+  const sampledEvents = async (first: File, p: SourcePreview): Promise<string[]> => {
+    if (eventsRef.current.file === first) return eventsRef.current.values;
+    const col = eventColumnOf(p.columns);
+    let values: string[] = [];
+    if (col && p.format === 'parquet') values = ((await loader.profile(first).catch(() => [])).find((c) => c.name === col)?.values ?? []).map((v) => v.value);
+    else if (col) {
+      const ci = p.columns.indexOf(col);
+      values = [...new Set(p.rows.map((r) => r[ci] ?? ''))];
+    }
+    eventsRef.current = { file: first, values };
+    return values;
+  };
+  /** The mapping for purpose `id`: Everything's for a hit purpose (its own analysis loads the files), or when the files cannot give it. */
+  const mappingFor = async (id: PurposeId, base: ColumnMapping, p: SourcePreview, first: File): Promise<ColumnMapping> => {
+    if (id === 'everything' || isHitPurpose(id)) return base;
+    const m = purposeMapping(id, base, p.columns, await sampledEvents(first, p), p.format === 'parquet');
+    if (!m) {
+      usePurpose.getState().set({ chosen: 'everything' });
+      return base;
+    }
+    return m;
+  };
+  const chosenPurpose = usePurpose((s) => s.chosen);
+  const shownPurpose = usePurpose((s) => s.shown);
+
   const accept = useCallback(
     async (chosen: PickedFile[], delimiter?: string) => {
       // A `.3dheat` container stands for its match's table (docs/container.md).
@@ -215,7 +250,7 @@ export function SourcePanel() {
         });
         // What was kept and pre-filtered for this kind of source last time (`LoadPlan`).
         const recalled = recallChoice(sourceKey(p.columns), p.columns);
-        setMapping({
+        const base: ColumnMapping = {
           ...guessed,
           ...(recalled
             ? {
@@ -226,7 +261,12 @@ export function SourcePanel() {
               }
             : {}),
           delimiter: p.delimiter,
-        });
+        };
+        baseRef.current = base;
+        // Made for the purpose chosen on the load card (`data/purpose.ts`): only what that view needs.
+        const purpose = usePurpose.getState().chosen;
+        appliedFor.current = purpose;
+        setMapping(await mappingFor(purpose, base, p, accepted[0].file));
         setLoad({ active: true, label: t('heat.sourcePanel.countingRows'), fraction: null, rowsSoFar: 0, error: null });
         setSize(await loader.measure(accepted.map((f) => f.file)));
         setLoad({ active: false, label: '', fraction: null, error: null });
@@ -276,11 +316,20 @@ export function SourcePanel() {
   };
 
   const doLoad = async () => {
+    const purpose = usePurpose.getState().chosen;
+    // A hit purpose: the files go to their analysis in the Vehicles tab, not into rows.
+    if (isHitPurpose(purpose) && offers.some((o) => o.id === purpose && o.offered) && chosenRef.current.length) {
+      const files = chosenRef.current.map((p) => p.file);
+      dismissRef.current();
+      await openHitPurpose(purpose, files);
+      return;
+    }
     if (!mapping || !preview || picked.length === 0) return;
     const onProgress = (p: LoaderProgress) =>
       setLoad({ active: true, label: p.label, fraction: p.fraction, rowsSoFar: p.rows });
     setLoad({ active: true, label: t('heat.sourcePanel.loading'), fraction: 0, rowsSoFar: 0, error: null });
-    rememberChoice(sourceKey(preview.columns), {
+    // A purpose's own choice is not the one to bring back for this kind of source next time.
+    if (purpose === 'everything') rememberChoice(sourceKey(preview.columns), {
       extra: mapping.extra,
       ...(mapping.onDemand ? { onDemand: mapping.onDemand } : {}),
       extraNumeric: mapping.extraNumeric,
@@ -342,6 +391,7 @@ export function SourcePanel() {
       if (ds.recordingsAligned) useStore.getState().patchTeam({ session: -1 });
       setLoad({ active: false, label: '', fraction: null, rowsSoFar: ds.count, error: null });
       setLoadedPick(true);
+      usePurpose.getState().set({ shown: purpose });
     } catch (err) {
       setLoad({
         active: false,
@@ -474,6 +524,8 @@ export function SourcePanel() {
     setSize(null);
     setPlan(null);
     setIdentity(null);
+    baseRef.current = null;
+    appliedFor.current = null;
   };
   /**
    * Heat from tiles (Stage 6): this computer's core counts every row into a
@@ -516,6 +568,27 @@ export function SourcePanel() {
       : null;
   const wholeKey = wholeCard ? JSON.stringify(wholeCard) : '';
   const pickName = picked.length ? describeSelection(picked) : '';
+  // What the pick can be loaded for (`data/purpose.ts`), and its maps for "only one map?".
+  const offers = useMemo(
+    () => purposeOffers({ gameId: identity?.gameId ?? null, columns: preview?.columns ?? null, names: (chosenRef.current.length ? chosenRef.current : picked).map((p) => p.file.name) }),
+    [identity, preview, picked],
+  );
+  const offersKey = offers.map((o) => (o.offered ? o.id : '')).join();
+  const maps = useMemo(() => countBy(units, 'map').filter(([m]) => m), [units]);
+  const hitChosen = isHitPurpose(chosenPurpose) && offers.some((o) => o.id === chosenPurpose && o.offered);
+  // A choice these files cannot give (made for other files, or kills where no column says what happened): Everything.
+  useEffect(() => {
+    if (picked.length && !offers.some((o) => o.id === usePurpose.getState().chosen && o.offered)) usePurpose.getState().set({ chosen: 'everything' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offersKey, picked.length]);
+  // The purpose changed on the card: the mapping made again for it, from Everything's.
+  useEffect(() => {
+    const base = baseRef.current;
+    if (!preview || !base || !picked.length || appliedFor.current === chosenPurpose) return;
+    appliedFor.current = chosenPurpose;
+    void mappingFor(chosenPurpose, base, preview, picked[0].file).then(setMapping);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenPurpose, preview, picked]);
   // The headline counts what Load loads: the chosen matches and their files where whole matches are on.
   const pickBytes = picked.length ? totalBytes(loadPicked) : 0;
   useEffect(() => {
@@ -541,20 +614,25 @@ export function SourcePanel() {
         stride: loadStride,
         whole: wholeCard,
         seconds: size ? loadSeconds : null,
-        canLoad,
+        // A hit purpose reads the files in its own analysis: nothing here has to be settled first.
+        canLoad: hitChosen ? !loadActive : canLoad,
+        purposes: offers,
+        hits: hitChosen,
+        maps,
       },
       () => goRef.current(),
       () => dismissRef.current(),
     );
-  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, chosen?.length, units.length, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, loadStride, wholeKey, canLoad]);
+  }, [picked.length, loadedPick, tiledPick, pickName, pickBytes, chosen?.length, units.length, identity, size, loadRows, loadSeconds, preview, columnsState, plan?.ready, fit?.verdict, loadStride, wholeKey, canLoad, offersKey, hitChosen, maps, loadActive]);
   // The card goes with the panel's pick.
   useEffect(() => () => setPendingLoad(null), []);
   useEffect(() => {
-    if (!autoLoad.current || !canLoad || !size) return;
+    // Not before the pre-filter's rows are counted: the fit check would take every row for the filter's few.
+    if (!autoLoad.current || !canLoad || !size || !plan?.counted) return;
     autoLoad.current = false;
     void doLoad();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canLoad, size]);
+  }, [canLoad, size, plan?.counted]);
 
   // Pre-fill the stride that makes an oversized selection fit, but never
   // override a value that was set deliberately.
@@ -606,6 +684,7 @@ export function SourcePanel() {
         {/* What is loaded first, then the ways to open data: real data is the first step. */}
         <DatasetSummary />
         <SubsetLoadedLine />
+        {loadedPick && <PurposeSwitch current={shownPurpose} offers={offers} files={chosenRef.current} />}
         <div className="row wrap">
           {/* Not the primary button: over an empty view the start screen's Open files is, and after a pick Load is. */}
           <button onClick={() => void pick(false, true)}>

@@ -1727,6 +1727,8 @@ button.link:disabled {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
   color: var(--text);
   z-index: 5;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
 }
 
 .load-card h2 {
@@ -1823,6 +1825,32 @@ button.link:disabled {
 
 .load-card-whole > .link {
   align-self: flex-start;
+}
+
+/* What the files are loaded for (ui/panels/PurposeChoice.tsx): the card's question, one map, the switch. */
+.load-card-purpose > label {
+  padding: 4px 8px;
+}
+
+.load-card-map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.load-card-map select {
+  flex: 1;
+  min-width: 160px;
+}
+
+.purpose-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+  font-size: 12px;
 }
 
 .whole-tag {
@@ -2362,4 +2390,15 @@ html.native-viewport .stage {
 .filter-locked {
   border-left: 3px solid var(--accent, #4a9eff);
   padding-left: 6px;
+}
+
+/* The hit analyses' next steps, below their load section (ui/vehicle/HitMassPanel.tsx, PersonHitPanel.tsx). */
+.vehicle-panel .vhits-keep,
+.vehicle-panel > .purpose-switch,
+.vehicle-panel .purpose-switch:not(.section .purpose-switch) {
+  padding: 4px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
 }

@@ -255,6 +255,25 @@ export function sliceColumns(c: HitColumns, n: number): HitColumns {
   return out;
 }
 
+/**
+ * The block's hits on the vehicles in `only` (vehicle ids), for a load that keeps some vehicles
+ * (memory full: the user picked which). The same block when every hit is on one of them.
+ */
+export function keepVictims(b: HitBlock, only: ReadonlySet<string>): HitBlock {
+  const c = b.cols;
+  const take: number[] = [];
+  for (let i = 0; i < c.n; i++) if (only.has(b.vehicles[c.victim[i]] ?? '')) take.push(i);
+  if (take.length === c.n) return b;
+  const out = { n: take.length } as HitColumns;
+  for (const k of COLUMN_NAMES) {
+    const from = c[k] as Uint8Array;
+    const to = new (COLUMN_TYPES[k] as unknown as Uint8ArrayConstructor)(take.length);
+    for (let j = 0; j < take.length; j++) to[j] = from[take[j]];
+    (out as unknown as Record<string, unknown>)[k] = to;
+  }
+  return { ...b, cols: out };
+}
+
 export function transferList(c: HitColumns): ArrayBuffer[] {
   return COLUMN_NAMES.map((k) => (c[k] as Uint8Array).buffer as ArrayBuffer);
 }

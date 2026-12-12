@@ -20,6 +20,11 @@ import type { PersonView } from '../../person/worker';
 import { PERSON_FILES } from '../../person/scan';
 import { REGIONS, SOURCE_FIELDS, SOURCES, ZONES } from '../../person/types';
 import { installPersonDashboards } from '../../person/dashSource';
+import { purposeOffers } from '../../data/purpose';
+import { PurposeSwitch } from '../panels/PurposeChoice';
+
+/** The other views of the same files (before their columns are read: the row views). */
+const SWITCH_OFFERS = purposeOffers({ gameId: null, columns: null, names: [] });
 
 installPersonDashboards();
 
@@ -195,6 +200,8 @@ export function PersonHitPanel() {
           {t('vhits.load.back')}
         </button>
       </Section>
+      {/* Outside the section, which closes once the load is done: the other views stay in sight. */}
+      <PurposeSwitch current={st && !st.running ? 'personHits' : null} offers={SWITCH_OFFERS} files={[]} />
     </>
   );
 

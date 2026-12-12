@@ -5,7 +5,8 @@
  */
 
 import { parquetMetadataAsync } from 'hyparquet';
-import { asyncBufferFromFile, type ColumnRequest } from '../data/parquet';
+import type { ColumnRequest } from '../data/parquet';
+import { wholeBuffer } from '../data/readWhole';
 import { readSelectedColumns, selectRows, type RowFilterClause } from '../data/rowFilter';
 import { Dict } from './types';
 
@@ -25,12 +26,12 @@ export interface TableColumns {
 export type TableMeta = Awaited<ReturnType<typeof parquetMetadataAsync>>;
 
 export async function tableMeta(table: File): Promise<{ meta: TableMeta; available: Set<string> }> {
-  const meta = await parquetMetadataAsync(asyncBufferFromFile(table));
+  const meta = await parquetMetadataAsync(wholeBuffer(table));
   return { meta, available: new Set(meta.schema.slice(1).map((e) => e.name)) };
 }
 
 export async function readTable(table: File, meta: TableMeta, available: Set<string>, clauses: RowFilterClause[], numbers: string[], texts: string[], timeColumn = 'time'): Promise<TableColumns> {
-  const buf = asyncBufferFromFile(table);
+  const buf = wholeBuffer(table);
   const nums = numbers.filter((c) => available.has(c));
   const txts = texts.filter((c) => available.has(c));
   const sel = await selectRows(buf, meta, clauses, [timeColumn, ...nums, ...txts]);

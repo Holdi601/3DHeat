@@ -99,6 +99,7 @@ if (import.meta.env.DEV) {
       'tactics/scene': () => import('./tactics/scene'),
       'vehicle/mass/client': () => import('./vehicle/mass/client'),
       'person/client': () => import('./person/client'),
+      'state/purpose': () => import('./state/purpose'),
       'suspicion/client': () => import('./suspicion/client'),
     } as Record<string, () => Promise<unknown>>,
     generateSynthetic,

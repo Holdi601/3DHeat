@@ -24,15 +24,16 @@ import { expandContainerFiles } from '../../data/container';
 import { formatBytes } from '../../data/memory';
 import { platesHere } from '../../vehicle/plates';
 import { il2PartLabel } from '../../vehicle/il2parts';
-import { cancelHits, fileOfHit, legendStops, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, useHitMass, vehicleName } from '../../vehicle/mass/client';
+import { cancelHits, fileOfHit, hitFilesOf, legendStops, loadedHitFiles, loadHits, metaOf, NO_DATA_CSS, patchFilter, patchHits, RESULT_COLOURS, showHit, useHitMass, vehicleName } from '../../vehicle/mass/client';
 import type { BinField, Grouping, HitFilter, PlateMetric, Range } from '../../vehicle/mass/analyze';
 import type { Compare } from '../../vehicle/mass/hitWorker';
 import { EFFECTS, EFFECTS_IN_DATA, RESULTS, type Effect, type HitResult } from '../../vehicle/mass/types';
-import { groupIl2Reports, IL2_REPORT } from '../../vehicle/mass/il2Report';
 import { rgbCss } from '../../race/geometry';
 import { useMass } from '../../mass/client';
 import { startLeanLoad } from '../overlay/LeanOverlayPanel';
 import type { Engine } from '../../render/engine';
+import { purposeOffers } from '../../data/purpose';
+import { PurposeSwitch } from '../panels/PurposeChoice';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${num(v * 100, 0)} %` : '-');
 const val = (v: number | null | undefined, d = 0) => (v !== null && v !== undefined && Number.isFinite(v) ? num(v, d) : '-');
@@ -117,6 +118,8 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
   const filePick = useRef<HTMLInputElement>(null);
   const folderPick = useRef<HTMLInputElement>(null);
   const [pose, setPose] = useState(true);
+  /** The vehicles ticked to keep when memory was full; null: the most hit five. */
+  const [keep, setKeep] = useState<string[] | null>(null);
   const hover = usePlateHover((h) => h.plate);
   const selected = useVehicleStore((v) => v.selected);
   const massFacets = useMass((m) => m.facets);
@@ -136,8 +139,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
   const pickFiles = async (list: FileList | null, add = false) => {
     if (!list || !list.length) return;
     // Containers and tables (War Thunder, DCS World), IL-2 mission reports (a mission's pieces read as one).
-    const files = groupIl2Reports([...list].filter((x) => (/\.(3dheat|parquet)$/i.test(x.name) && !/\.(flight|messages|events|chat|objectives|effects)\.parquet$/i.test(x.name)) || IL2_REPORT.test(x.name)));
-    await loadHits(files, { add, pose });
+    await loadHits(hitFilesOf([...list]), { add, pose });
   };
   const fromMass = async () => {
     const { askMass } = await import('../../mass/client');
@@ -155,6 +157,38 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
   const resultItems = useMemo(() => RESULTS.map((x) => [x, 0] as [string, number]), []);
   const metricLabel = (m: PlateMetric) => t(`vhits.metric.${m}`);
   const legend = r?.colours;
+
+  // Memory full: keep only the vehicles wanted, every match read again (from the cache) with only their hits.
+  const topVehicles = useMemo(() => (f ? f.vehicles.slice(0, 40) : []), [f]);
+  const keepList = keep ?? topVehicles.slice(0, 5).map((v) => v.id);
+  const readOnly = (only: string[] | null) => {
+    setKeep(null);
+    void loadHits(loadedHitFiles(), { pose, only });
+  };
+  const keepVehicles = !st || st.running || !f ? null : s.only ? (
+    <div className="hint" data-vhits="only">
+      {t('purpose.onlyNow', { count: s.only.length })}{' '}
+      <button className="link" onClick={() => readOnly(null)}>{t('purpose.allAgain')}</button>
+    </div>
+  ) : st.stopped > 0 ? (
+    <div className="vhits-keep" data-vhits="keep">
+      <div className="hint vehicle-warn">{t('purpose.full', { n: st.stopped })}</div>
+      <div className="hint">{t('purpose.fullHint')}</div>
+      <div className="team-list">
+        {topVehicles.map((v) => (
+          <label className="team-row" key={v.id}>
+            <input type="checkbox" checked={keepList.includes(v.id)} onChange={(e) => setKeep(e.target.checked ? [...keepList, v.id] : keepList.filter((x) => x !== v.id))} />
+            <span className="name">{vehicleName(v.id)}</span>
+            <span className="val">{int(v.hits)}</span>
+          </label>
+        ))}
+      </div>
+      <button className="primary" disabled={!keepList.length} onClick={() => readOnly(keepList)} data-vhits="keep-go">
+        {t('purpose.readAgain')}
+      </button>
+    </div>
+  ) : null;
+  const switchOffers = useMemo(() => purposeOffers({ gameId: null, columns: null, names: [] }), []);
 
   const loadSection = (
     <>
@@ -176,7 +210,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
           <div className="hint">
             {t('vhits.load.read', { rows: st.kept, total: st.rows, cached: st.cached, native: st.native, empty: st.empty, failed: st.failed })}
           </div>
-          {st.stopped > 0 && <div className="hint vehicle-warn">{t('vhits.load.stopped', { n: st.stopped })}</div>}
+          {st.stopped > 0 && !(f && !st.running) && <div className="hint vehicle-warn">{t('vhits.load.stopped', { n: st.stopped })}</div>}
         </div>
       )}
       {s.error && <div className="hint vehicle-warn">{s.error}</div>}
@@ -184,6 +218,9 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
         {t('vhits.load.back')}
       </button>
     </Section>
+    {/* Outside the section, which closes once the load is done: the next step stays in sight. */}
+    {keepVehicles}
+    <PurposeSwitch current={st && !st.running ? 'vehicleHits' : null} offers={switchOffers} files={[]} />
     </>
   );
 

@@ -7,6 +7,7 @@
 
 import { create } from 'zustand';
 import { detectBudgets } from '../data/memory';
+import { PERSON_FILES } from './scan';
 import type { Facets, PersonFilter, PersonHitDetail, RegionMetric } from './analyze';
 import type { PersonLoadStats, PersonRows, PersonView, PersonWorkerReply, PersonWorkerRequest } from './worker';
 
@@ -89,11 +90,33 @@ export function askPerson<T>(q: PersonAsk): Promise<T> {
 
 /** Loads files (a folder's), adding to what is loaded or in place of it. */
 export function loadPersonHits(files: File[], add = false): void {
+  loadedFiles = add ? [...loadedFiles, ...files] : files;
   const w = ensure();
   const budget = Math.min(3.5 * 2 ** 30, detectBudgets().ram / 2);
   const jobs = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
   usePersonHits.getState().set({ active: true, error: null, detail: null, ...(add ? {} : { result: null, facets: null }) });
   w.postMessage({ type: 'load', files, add, jobs, budget, cache: true } satisfies PersonWorkerRequest);
+}
+
+let loadedFiles: File[] = [];
+
+/** The files of the last load (what a switch to another view hands on). */
+export function loadedPersonFiles(): File[] {
+  return loadedFiles;
+}
+
+/** Of the files picked, those the person-hit analysis reads: no side files of a table, no match documents. */
+export function personFilesOf(list: readonly File[]): File[] {
+  return list.filter((x) => PERSON_FILES.test(x.name) && !/\.(events|props|strings|packets|entities|grids|flight|messages|effects)\.parquet$/i.test(x.name) && !/\.(match|summary|snapshot|layouts)\.json$/i.test(x.name));
+}
+
+/** Gives the hits' memory back (the worker ends): another view is loaded from the same files instead. */
+export function releasePersonHits(): void {
+  worker?.terminate();
+  worker = null;
+  for (const w of waiting.values()) w.reject(new Error('released'));
+  waiting.clear();
+  usePersonHits.getState().set({ active: false, stats: null, facets: null, result: null, detail: null, busy: false });
 }
 
 export function cancelPersonHits(): void {

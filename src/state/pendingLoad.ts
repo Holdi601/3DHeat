@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { PurposeOffer } from '../data/purpose';
 
 /**
  * A pick waiting to be loaded, as the load card in the middle of the view shows
@@ -40,6 +41,12 @@ export interface PendingLoad {
   /** The load's projected time (`estimateLoadSeconds`); null until the rows are counted. */
   seconds: number | null;
   canLoad: boolean;
+  /** What the pick can be loaded for (`data/purpose.ts`): the card asks which. */
+  purposes?: PurposeOffer[];
+  /** The purpose chosen reads only the hits, in the Vehicles tab's analysis: the row checks do not apply. */
+  hits?: boolean;
+  /** The pick's maps with their match counts, for "only one map?" when it is still too much. */
+  maps?: [string, number][];
 }
 
 export interface PendingWhole {

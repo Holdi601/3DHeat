@@ -12,12 +12,16 @@
  * set, never committed), VHITS_LIST=<file> on the files it lists (a path a
  * line); VHITS_LIMIT=<n> takes the first n files; VHITS_VEHICLE=<id> shows
  * that vehicle (a DCS World aircraft's, say) instead of the most hit.
+ * VHITS_REPEAT=<n> loads the list n times over (a few real files standing for thousands of matches: after
+ * the first round every file comes from the cache, so it measures memory and frames at that many matches).
+ * The browser's memory (all its processes, private bytes) is sampled every 5 s and its peak reported.
  * ANALYSIS_GPU=1 uses the real GPU, so the frame numbers mean something.
  *
  *   node tools/smoke-vehicle-hits.mjs [url]
  */
 import { chromium } from 'playwright';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parquetWriteBuffer } from 'hyparquet-writer';
@@ -111,13 +115,31 @@ function listFiles(dir) {
 // VHITS_LIST=<text file>: the files to load, a path a line (a chosen subset of a real set).
 const LIST = process.env.VHITS_LIST ?? null;
 const dir = LIST ? null : (REAL ?? (await synthSet(80)));
-const files = LIST ? readFileSync(LIST, 'utf8').split(/\r?\n/).filter(Boolean).slice(0, LIMIT) : listFiles(dir);
+const once = LIST ? readFileSync(LIST, 'utf8').split(/\r?\n/).filter(Boolean).slice(0, LIMIT) : listFiles(dir);
+const files = Array.from({ length: Math.max(1, Number(process.env.VHITS_REPEAT ?? 1) || 1) }, () => once).flat();
 const browser = await chromium.launch({
   args: GPU
-    ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-frame-rate-limit', '--js-flags=--max-old-space-size=16384']
+    ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-frame-rate-limit', '--js-flags=--max-old-space-size=16384', '--renderer-process-limit=2', '--num-raster-threads=2']
     : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+
+/** The browser's memory: private bytes of every one of its processes (CDP names them), sampled every 5 s. */
+const cdp = await browser.newBrowserCDPSession();
+let ramPeak = 0;
+async function sampleRam() {
+  try {
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+    const ids = processInfo.map((p) => p.id).filter((id) => id > 0);
+    const bytes = process.platform === 'win32'
+      ? Number(execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${ids.join(',')} -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum`], { encoding: 'utf8', windowsHide: true }).trim())
+      : execFileSync('ps', ['-o', 'rss=', '-p', ids.join(',')], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).reduce((a, k) => a + Number(k) * 1024, 0);
+    if (Number.isFinite(bytes)) ramPeak = Math.max(ramPeak, bytes);
+  } catch {
+    // A sample missed: the next one counts.
+  }
+}
+const ramTimer = setInterval(() => void sampleRam(), 5000);
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
@@ -141,6 +163,14 @@ async function startFrames() {
   await page.evaluate(() => {
     globalThis.__frames = [];
     globalThis.__measuring = true;
+    // Frames over 100 ms, with the scripts that ran in them (long animation frames), to name a hitch.
+    globalThis.__long ??= [];
+    if (!globalThis.__loaf) {
+      globalThis.__loaf = new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) if (e.duration > 100) globalThis.__long.push({ at: Math.round(e.startTime), ms: Math.round(e.duration), scripts: (e.scripts ?? []).map((x) => `${x.invoker} ${x.sourceFunctionName}@${(x.sourceURL ?? '').split('/').pop()}:${x.sourceCharPosition} ${Math.round(x.duration)}ms`) });
+      });
+      try { globalThis.__loaf.observe({ type: 'long-animation-frame', buffered: false }); } catch { /* not in this browser */ }
+    }
     let last = performance.now();
     const e = globalThis.__3dheat_engine;
     const tick = (now) => {
@@ -189,7 +219,8 @@ await step(`load the hits of ${files.length} files, frames measured meanwhile`, 
       const s = globalThis.__vh.getState();
       return { stats: s.stats, facets: !!s.facets, error: s.error };
     });
-    if (st.stats && !st.stats.running && st.stats.done === st.stats.files && st.facets) break;
+    // Done: every file read, or the rest left at the memory ceiling.
+    if (st.stats && !st.stats.running && (st.stats.done === st.stats.files || st.stats.stopped > 0) && st.facets) break;
     if (st.error) throw new Error(st.error);
     const done = st.stats?.done ?? 0;
     if (done !== lastDone) {
@@ -202,10 +233,11 @@ await step(`load the hits of ${files.length} files, frames measured meanwhile`, 
   const wall = Date.now() - t0;
   const f = await stopFrames();
   const st = await page.evaluate(() => globalThis.__vh.getState().stats);
-  summary.load = { ...st, wall, frames: f };
+  await sampleRam();
+  summary.load = { ...st, wall, frames: f, ramPeak };
   expect(st.hits > 0, 'no hits');
   expect(st.failed <= Math.floor(st.files * 0.01), `${st.failed} files failed`);
-  return `${st.matches} matches, ${st.hits} hits, ${(st.bytes / 1048576).toFixed(1)} MB, ${(wall / 1000).toFixed(1)} s, ${st.cached} cached, ${st.native} native; ${fmt(f)}`;
+  return `${st.matches} matches, ${st.hits} hits, ${(st.bytes / 1048576).toFixed(1)} MB, ${(wall / 1000).toFixed(1)} s, ${st.cached} cached, ${st.native} native, ${st.stopped} left at the ceiling; browser RAM peak ${(ramPeak / 2 ** 30).toFixed(2)} GB; ${fmt(f)}`;
 });
 
 await step('a vehicle is shown with its counts and plate colours', async () => {
@@ -278,8 +310,13 @@ await step('no console errors', async () => {
   expect(errors.length === 0, errors.slice(0, 5).join(' | '));
 });
 
+summary.ramPeak = ramPeak;
+summary.longFrames = await page.evaluate(() => globalThis.__long ?? []).catch(() => []);
+for (const l of summary.longFrames.slice(0, 10)) console.log(`     long frame ${l.ms} ms at ${l.at}: ${l.scripts.join(' | ')}`);
+console.log(`     browser RAM peak over the run ${(ramPeak / 2 ** 30).toFixed(2)} GB`);
 writeFileSync(path.join(OUT, 'vehicle-hits.json'), JSON.stringify(summary, null, 2));
 } finally {
+  clearInterval(ramTimer);
   await browser.close();
 }
 process.exit(failed ? 1 : 0);

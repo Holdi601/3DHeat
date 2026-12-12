@@ -44,6 +44,11 @@ export interface LoadPlanResult {
    * that moment read every second row for no reason.
    */
   ready: boolean;
+  /**
+   * The pre-filter's rows are counted (or there is nothing to count): until then `rows` is every row, and
+   * the fit check would propose whole matches the filter makes unnecessary. A load that starts by itself waits for it.
+   */
+  counted: boolean;
 }
 
 /** Column names that usually hold what a quick filter is for. */
@@ -134,9 +139,10 @@ export const LoadPlan = memo(function LoadPlan({
   const exact = !active.length || (count?.exact ?? false);
   const labels = labelBytes(profile, mapping, expected);
   const ready = !!profile && (preview.format !== 'parquet' || mapping.onDemand !== undefined || proposedFor.current === key);
+  const counted = !active.length || !countable || (!!count && !counting);
   useEffect(() => {
-    onPlan({ rows: expected, exact, labels, ready });
-  }, [expected, exact, labels, ready, onPlan]);
+    onPlan({ rows: expected, exact, labels, ready, counted });
+  }, [expected, exact, labels, ready, counted, onPlan]);
 
   const setClauses = (next: RowFilterClause[]) => setMapping({ ...mapping, rowFilter: next });
   const byName = (name: string) => profile?.find((p) => p.name === name) ?? null;

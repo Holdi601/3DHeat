@@ -22,6 +22,22 @@ folder of .3dheat -> hit rows only -> worker (columns, a few dozen bytes a hit)
                                    -> one vehicle -> plates, marks, charts, tables
 ```
 
+## Hits from all your replays
+
+To build vehicle hit maps from every War Thunder match you have - thousands of them - load only their hits:
+
+1. Press **Open folder…** (in the middle of the empty view, or at the top of **Source**) and pick the folder that holds your converted matches (`.3dheat`; its subfolders are read too).
+2. The card asks **What do you want to see?** Pick **Hits on vehicles** and press **Load the hits**. (The same: **Vehicles** tab → **Hits over many matches** → **Folder…**.)
+3. The Vehicles tab opens and counts the files as it reads them. Only the hits are kept, about 60 bytes each: a match of 17 MB leaves about 100 KB.
+4. Pick a vehicle under **Vehicle hit**. Everything else on this page works the same on all of them.
+5. The next time, files read before come from the browser's cache: only new matches are read.
+
+If memory fills up before the last file, the panel says how many matches were not read and asks **Keep only the vehicles you want?** Tick them and press **Read again with only these**.
+
+Each file is read in one go: on a network drive (a NAS) opening a file is the slow part, and a match read in its parts opened it some 70 times. A NAS that is busy (a backup, another copy) is still the limit for the first load; copying the folder to this computer once makes it many times faster.
+
+Measured on one PC (8 cores, real GPU) with `tools/smoke-vehicle-hits.mjs`: 17,600 War Thunder matches gave 15.5 million hits in 1.3 GB of the browser's memory, loaded in about 4 minutes from a local disk (most of them from the cache), the browser using 4.2 to 4.9 GB at its peak. Frames stayed at 18 ms (p99) while loading and filtering. Read fresh from a local disk, one worker reads about two matches a second. `src/vehicle/mass/scanReal.test.ts` runs the same reading over a list of your own files, without a browser.
+
 ## What is loaded
 
 Only the rows that are hits or that follow a hit are read: the `shot` rows, deaths, fires lit (`fire_on`) and modules lost (`module_destroyed`), with only the columns the analysis uses. With **Turret pose at each hit** on, the victims' own samples are read for their turret yaw and gun elevation as well (two more columns), so a hit on a turned turret lands on its plate at rest. Everything else in the files is never decoded into rows.
@@ -29,7 +45,7 @@ Only the rows that are hits or that follow a hit are read: the `shot` rows, deat
 Each hit is kept as columns of small numbers and dictionary codes (about 60 bytes a hit): the vehicle hit and the shooter's vehicle, players, sides, the part struck, the point and the shell's way in the vehicle's frame, the turret pose, distance, height difference, calibre, shell type and name, the result, what followed, and the match (map, mode, start, game version, converter version, who won).
 
 - The hits of each file are kept in the browser's cache by the file's name, size and time: a second load of the same files reads no table.
-- The load stops at the memory ceiling (half the RAM budget the viewer detects, at most 3.5 GB) and says how many files it left unread.
+- The load stops at the memory ceiling (half the RAM budget the viewer detects, at most 3.5 GB), says how many files it left unread, and offers to read them all again keeping only the vehicles you tick ([above](#hits-from-all-your-replays)).
 - In the native app the core reads the files (the same Parquet reader the normal load uses); in a browser the viewer reads them in a pool of workers.
 
 ## Where each value comes from

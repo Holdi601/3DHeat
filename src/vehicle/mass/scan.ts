@@ -13,10 +13,11 @@
  */
 
 import { parquetMetadataAsync } from 'hyparquet';
-import { asyncBufferFromFile, type ColumnRequest } from '../../data/parquet';
+import type { ColumnRequest } from '../../data/parquet';
 import { readSelectedColumns, selectRows, type RowFilterClause } from '../../data/rowFilter';
 import type { ParquetColumnReader } from '../../data/ingestParquet';
 import { isContainer, openContainer } from '../../data/container';
+import { wholeBuffer } from '../../data/readWhole';
 import { partNumber } from '../plates';
 import { ACMI_HIT_EVENTS, ACMI_NUMBER_COLUMNS, ACMI_TEXT_COLUMNS, extractAcmiHits, isAcmiTable } from './scanAcmi';
 import { IL2_REPORT, il2Match, il2ReportHits } from './il2Report';
@@ -360,7 +361,7 @@ async function readColumns(
   reader: ParquetColumnReader | null,
   timeColumn = 'time',
 ): Promise<ScanColumns> {
-  const buf = asyncBufferFromFile(table);
+  const buf = wholeBuffer(table);
   let count: number;
   let sel: Awaited<ReturnType<typeof selectRows>> | null = null;
   const nums = numbers.filter((c) => available.has(c));
@@ -441,7 +442,7 @@ export async function scanFile(file: File, index: number, partNames: readonly st
   }
   const { match, table, effects } = await matchOf(file, index);
   if (!table) return null;
-  const metadata = await parquetMetadataAsync(asyncBufferFromFile(table));
+  const metadata = await parquetMetadataAsync(wholeBuffer(table));
   const available = new Set(metadata.schema.slice(1).map((e) => e.name));
   if (isAcmiTable(available)) {
     const reader = opts.readerFor?.(table) ?? null;
@@ -451,7 +452,7 @@ export async function scanFile(file: File, index: number, partNames: readonly st
     let rows = Number(metadata.num_rows);
     const fx = await effects();
     if (fx) {
-      const m2 = await parquetMetadataAsync(asyncBufferFromFile(fx));
+      const m2 = await parquetMetadataAsync(wholeBuffer(fx));
       const a2 = new Set(m2.schema.slice(1).map((e) => e.name));
       if (a2.has('Event')) {
         parts.push(await readColumns(fx, m2, a2, clause, ACMI_NUMBER_COLUMNS, ACMI_TEXT_COLUMNS, null, 'Time'));

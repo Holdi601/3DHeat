@@ -23,6 +23,7 @@ import type { Rgb, Vec3 } from '../../race/geometry';
 import type { VehicleHit } from '../hits';
 import type { Grouping, HitFilter, PlateMetric } from './analyze';
 import type { Compare, Facets, HitDetail, HitWorkerReply, HitWorkerRequest, LoadStats, ViewRequest, ViewResult } from './hitWorker';
+import { groupIl2Reports, IL2_REPORT } from './il2Report';
 import { EFFECT_BIT, R_CRIT, R_KILL, R_NONPEN, R_PEN, type Effect, type VehicleMeta } from './types';
 
 export type ChartAsk = ViewRequest['charts'][number];
@@ -66,6 +67,8 @@ export interface HitMassState {
   colours: Float32Array | null;
   detail: HitDetail | null;
   busy: boolean;
+  /** The load keeps only the hits on these vehicles (memory was full and they were picked); null: every vehicle. */
+  only: string[] | null;
   set: (p: Partial<HitMassState>) => void;
 }
 
@@ -94,6 +97,7 @@ export const useHitMass = create<HitMassState>((set) => ({
   colours: null,
   detail: null,
   busy: false,
+  only: null,
   set: (p) => set(p),
 }));
 
@@ -161,17 +165,18 @@ export function vehicleName(id: string): string {
  * Loads the hits of `files` (containers or War Thunder tables): within the RAM budget the viewer detects (half of
  * it: the worker's heap holds the hits), the turret's pose read from the victims' samples, the cache used.
  */
-export async function loadHits(files: File[], opts: { add?: boolean; pose?: boolean; cache?: boolean } = {}): Promise<void> {
+export async function loadHits(files: File[], opts: { add?: boolean; pose?: boolean; cache?: boolean; only?: string[] | null; budget?: number } = {}): Promise<void> {
   const st = useHitMass.getState();
   if (!files.length) {
     st.set({ active: true, error: 'No matches among the files picked: War Thunder or DCS World (.3dheat or tables), IL-2 mission reports (missionReport(...)[n].txt).' });
     return;
   }
-  st.set({ active: true, error: null, busy: true, ...(opts.add ? {} : { result: null, drawn: null, colours: null, detail: null, facets: null, platesKey: null }) });
+  st.set({ active: true, error: null, busy: true, only: opts.add ? st.only : (opts.only ?? null), ...(opts.add ? {} : { result: null, drawn: null, colours: null, detail: null, facets: null, platesKey: null }) });
   loadGen++;
   loaded = opts.add ? [...loaded, ...files] : files;
   const budgets = detectBudgets(null, await probeHostMemory().catch(() => null));
-  const budget = Math.min(budgets.ram * 0.5, 3.5 * 1024 ** 3);
+  // A ceiling given by the caller (a probe that fills memory on purpose) stands in.
+  const budget = opts.budget ?? Math.min(budgets.ram * 0.5, 3.5 * 1024 ** 3);
   let names = namesOf('warthunder');
   for (let k = 0; names === undefined && k < 100; k++) {
     await new Promise((r) => setTimeout(r, 50));
@@ -181,12 +186,35 @@ export async function loadHits(files: File[], opts: { add?: boolean; pose?: bool
   const core = native ? await coreEndpoint().catch(() => null) : null;
   const tokens = core ? await nativeTokens(files).catch(() => null) : null;
   const jobs = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 2));
-  ensure().postMessage({ type: 'load', files, tokens, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, jobs, add: !!opts.add } satisfies HitWorkerRequest);
+  ensure().postMessage({ type: 'load', files, tokens, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, jobs, add: !!opts.add, only: opts.add ? st.only : (opts.only ?? null) } satisfies HitWorkerRequest);
   st.set({ busy: false });
 }
 
 export function cancelHits(): void {
   ensure().postMessage({ type: 'cancel' } satisfies HitWorkerRequest);
+}
+
+/** The files of the last load (what a switch to another view hands on). */
+export function loadedHitFiles(): File[] {
+  return loaded;
+}
+
+/**
+ * Gives the hits' memory back (the worker and its readers end): another view is loaded from the same
+ * files instead (`data/purpose.ts`). The panel goes back to its start.
+ */
+export function releaseHits(): void {
+  worker?.terminate();
+  worker = null;
+  for (const p of pending.values()) p.reject(new Error('released'));
+  pending.clear();
+  loadGen++;
+  useHitMass.getState().set({ active: false, stats: null, facets: null, result: null, drawn: null, colours: null, detail: null, platesKey: null, only: null, busy: false });
+}
+
+/** Of the files picked, those the hit analysis reads: containers and tables (not their side files), IL-2 reports grouped by mission. */
+export function hitFilesOf(list: readonly File[]): File[] {
+  return groupIl2Reports(list.filter((x) => (/\.(3dheat|parquet)$/i.test(x.name) && !/\.(flight|messages|events|chat|objectives|effects)\.parquet$/i.test(x.name)) || IL2_REPORT.test(x.name)));
 }
 
 async function refreshFacets(): Promise<void> {

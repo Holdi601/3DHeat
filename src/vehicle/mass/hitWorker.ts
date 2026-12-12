@@ -13,7 +13,7 @@ import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceNam
 import type { ScanReply, ScanRequest } from './scanWorker';
 import type { CoreEndpoint } from '../../data/native/core';
 import type { ChartData } from '../../charts/types';
-import { armourKnown, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, NONE16, RESULTS, type Effect, type VehicleMeta } from './types';
+import { armourKnown, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, keepVictims, NONE16, RESULTS, type Effect, type VehicleMeta } from './types';
 
 export interface LoadStats {
   files: number;
@@ -139,7 +139,7 @@ export interface HitDetail {
 }
 
 export type HitWorkerRequest =
-  | { type: 'load'; files: File[]; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean }
+  | { type: 'load'; files: File[]; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean; only?: string[] | null }
   | { type: 'cancel' }
   | { type: 'meta'; meta: Record<string, VehicleMeta | null> }
   | { id: number; type: 'facets' }
@@ -230,6 +230,7 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
   stats.files += q.files.length;
   stats.running = true;
   const t0 = performance.now() - stats.ms;
+  const only = q.only?.length ? new Set(q.only) : null;
   progress();
   let next = 0;
   let lastProgress = 0;
@@ -267,7 +268,9 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
         }
         else if (!r.block) stats.empty++;
         else {
-          store.add(r.block);
+          // Only the vehicles picked (memory was full): the other hits are not kept.
+          const block = only ? keepVictims(r.block, only) : r.block;
+          if (block.cols.n) store.add(block);
           store.deriveFlights();
           stats.rows += r.block.rows;
           stats.kept += r.block.kept;

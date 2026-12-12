@@ -19,6 +19,24 @@ This page shows how to give 3DHeat your files and what it does with them. Drop a
 
 Files are loaded in the **Source** panel at the top of the Heatmap tab's sidebar. Everything selected at once becomes **one** dataset.
 
+## What do you want to see?
+
+After you pick files, the card in the middle of the view asks **What do you want to see?** Only what you pick is read, so far more matches fit in memory:
+
+| Choice | What is loaded | Shown for |
+|---|---|---|
+| **Kills and deaths** | Only the kill and death rows, with who, with what and on which side | files with an event column |
+| **Where everyone goes** | Only the position rows (where the file marks them), with the vehicle or class and the side | every file |
+| **Hits on vehicles** | Only the hits, in the [vehicle-hit analysis](vehicle-hits.md) of the **Vehicles** tab | War Thunder, DCS World, IL-2 |
+| **Hits on people** | Only the hits on players, in the [person-hit analysis](person-hits.md) | Counter-Strike 2, VALORANT, Arma 3, Siege, Squad |
+| **Everything** | Every row and the columns the [load plan](pre-filter-and-column-costs.md) keeps (the default) | every file |
+
+Pick one, then press **Load** (**Load the hits** for the hit views). The choice sets the [pre-filter and the columns](pre-filter-and-column-costs.md) for you: columns the view does not need stay in the files and are read later if a panel asks for them, so nothing is lost. A choice the files cannot give is not listed.
+
+**Still too much.** When even that does not fit, the card offers [whole matches](memory-and-budgets.md) and **Still too much. Only one map?**: pick a map and only its matches load. In the hit analysis, a load that fills memory stops and asks **Keep only the vehicles you want?**: tick them and press **Read again with only these**; the hits on other vehicles are not kept, so every match fits.
+
+**Switching.** Once loaded, the Source panel says what you see (*You see: Kills and deaths.*) with a button for each other view; the hit analyses have the same buttons at the bottom of their load section. A switch lets go of what is loaded first, then reads the same files again for the new view, so memory only ever holds one view. The code is in [`src/data/purpose.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/purpose.ts); `node tools/smoke-purpose.mjs` checks every step in a browser.
+
 ## Choosing files
 
 With nothing loaded, the view shows the start screen: **Open files…** (the main button), **Open folder…** and **Open session…**, the kinds of file that open, the last session kept in this browser when there is one, and how many levels are ready to put under the data. Files dropped anywhere on the Heatmap view go to the Source panel the same way. The side panel comes up on the **Load** group, so the mapping and **Load** are in sight.
