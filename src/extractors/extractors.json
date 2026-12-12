@@ -126,7 +126,7 @@
       "id": "heat3d-wows",
       "name": "World of Warships",
       "games": ["World of Warships"],
-      "what": "Replays (.wowsreplay) into tables: every position over time, every kill where it happened",
+      "what": "Replays (.wowsreplay) into tables: every position over time, every kill where it happened; every map as a level from your own install",
       "repo": "Holdi601/3DHeat-Ext-WoWs",
       "assets": {"windows-x64": "{id}-{version}-windows-x64.zip", "linux-x64": "{id}-{version}-linux-x64.tar.gz", "macos-arm64": "{id}-{version}-macos-arm64.tar.gz"},
       "exe": {"windows-x64": "{id}/{id}.exe", "linux-x64": "{id}/{id}", "macos-arm64": "{id}/{id}"},

@@ -46,6 +46,11 @@ describe('catalogue folder index', () => {
     // Two games' levels of one name: none picked by itself, unless the game says.
     expect(levelFor(items, 'MP_Naval')).toBeNull();
     expect(levelFor(items, 'MP_Naval', 'battlefield-1')?.path).toBe('battlefield-1/MP_Naval.glb');
+    // A map named with its folder: found by its last part.
+    const wows = [...items, item('wows/44_Path_warrior/44_Path_warrior.glb')];
+    expect(levelFor(wows, 'spaces/44_Path_warrior')?.path).toBe('wows/44_Path_warrior/44_Path_warrior.glb');
+    expect(levelForMap(wows, 'spaces/44_Path_warrior', 'wows')?.path).toBe('wows/44_Path_warrior/44_Path_warrior.glb');
+    expect(levelFor(wows, 'spaces/45_Zigzag')).toBeNull();
     expect(byGame(items).map((g) => g.game)).toEqual(['battlefield-1', 'battlefield-4', 'cs2']);
   });
 

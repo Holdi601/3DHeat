@@ -248,10 +248,15 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
  * none or several match (two games share an `MP_Naval`).
  */
 export function levelFor(items: readonly CatalogItem[], map: string, game?: string): CatalogItem | null {
-  const want = norm(map);
-  if (!want) return null;
-  const hits = items.filter((it) => it.kind === 'level' && norm(it.name) === want && (!game || it.game === game));
-  return hits.length === 1 ? hits[0] : null;
+  const pick = (name: string) => {
+    const want = norm(name);
+    if (!want) return null;
+    const hits = items.filter((it) => it.kind === 'level' && norm(it.name) === want && (!game || it.game === game));
+    return hits.length === 1 ? hits[0] : null;
+  };
+  // A map named with its folder (World of Warships: `spaces/44_Path_warrior`) is also found by its last part.
+  const last = map.split(/[\\/]/).pop() ?? '';
+  return pick(map) ?? (last && last !== map ? pick(last) : null);
 }
 
 /**

@@ -90,8 +90,17 @@ export function gameOfKind(kind: unknown): string | null {
   return null;
 }
 
-/** A map name as a table's column gives it (`de_nuke`, `MP_Prison`): letters, digits and underscores, starting with a letter. */
-const MAP_NAME = /^[A-Za-z][A-Za-z0-9_]{2,60}$/;
+/**
+ * A map name as a table's column gives it (`de_nuke`, `MP_Prison`, `44_Path_warrior`): letters, digits and
+ * underscores with at least one letter. A name with its folder (World of Warships: `spaces/44_Path_warrior`)
+ * is taken by its last part, the name its level has.
+ */
+const MAP_NAME = /^(?=[0-9_]*[A-Za-z])[A-Za-z0-9_]{3,61}$/;
+const MAP_PATH = /^(?:[A-Za-z0-9_.-]{1,40}[\\/]){1,3}/;
+const mapName = (value: string): string | null => {
+  const name = value.replace(MAP_PATH, '');
+  return MAP_NAME.test(name) ? name : null;
+};
 const MAP_COLUMNS = ['map', 'mapName', 'level'];
 
 /**
@@ -122,7 +131,8 @@ export async function tableIdentity(files: readonly File[], limit = 50): Promise
       if (!column || Number(metadata.num_rows) === 0) continue;
       const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1 })) as Array<Record<string, unknown>>;
       const value = rows[0]?.[column];
-      if (typeof value === 'string' && MAP_NAME.test(value)) maps.add(value);
+      const name = typeof value === 'string' ? mapName(value) : null;
+      if (name) maps.add(name);
     } catch {
       // Not a table this can read: it says nothing.
     }

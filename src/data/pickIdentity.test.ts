@@ -54,6 +54,12 @@ describe('what plain tables say of themselves', () => {
     expect(await tableIdentity([table('a-vs-b-m1-test.parquet', 'de_test', 'cs2-demo')])).toEqual({ gameId: 'cs2', map: 'de_test' });
   });
 
+  it('names a map given with its folder by its last part (World of Warships: spaces/44_Path_warrior)', async () => {
+    expect(await tableIdentity([table('m.parquet', 'spaces/44_Path_warrior', 'wows-replay')])).toMatchObject({ map: '44_Path_warrior' });
+    expect(await tableIdentity([table('m.parquet', '12345', 'wows-replay')])).toMatchObject({ map: null });
+    expect(await tableIdentity([table('m.parquet', 'a/b/c/d/e_map', 'wows-replay')])).toMatchObject({ map: null });
+  });
+
   it('names no map when tables disagree or have none, and no game without hints', async () => {
     expect(await tableIdentity([table('a.parquet', 'de_test', 'cs2-demo'), table('b.parquet', 'de_other', 'cs2-demo')])).toEqual({ gameId: 'cs2', map: null });
     expect(await tableIdentity([table('a.parquet', null, null)])).toEqual({ gameId: null, map: null });

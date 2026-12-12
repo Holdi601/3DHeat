@@ -68,7 +68,9 @@ try {
       await page.waitForTimeout(250);
       a = await auto();
     }
-    expect(a.wanted?.map?.toLowerCase() === expected.toLowerCase(), `wanted ${JSON.stringify(a.wanted)}`);
+    // A map named with its folder (World of Warships: `spaces/44_Path_warrior`) is matched by its last part too.
+    const map = a.wanted?.map?.toLowerCase() ?? '';
+    expect(map === expected.toLowerCase() || map.split(/[\\/]/).pop() === expected.toLowerCase(), `wanted ${JSON.stringify(a.wanted)}`);
     return JSON.stringify(a.wanted);
   });
 
