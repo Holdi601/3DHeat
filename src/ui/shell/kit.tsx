@@ -25,10 +25,19 @@ const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
 let nextId = 1;
 const tagTimers = new Map<string, number>();
 
+/** Told of every failure said to the user (the crash reports, `crash/capture.ts`). */
+let badWatcher: ((text: string) => void) | null = null;
+export function watchBadToasts(fn: ((text: string) => void) | null): void {
+  badWatcher = fn;
+}
+
 /** Says `text` for a moment at the bottom of the view; with a `tag`, in place of the last one with it. */
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200, tag?: string): void {
   // A failure said to the user: the usage statistics blame what was used just before (never the words).
-  if (kind === 'bad') noteError('error', 'err:toast');
+  if (kind === 'bad') {
+    noteError('error', 'err:toast');
+    badWatcher?.(text);
+  }
   if (tag) {
     const at = useToasts.getState().list.find((x) => x.tag === tag);
     const id = at?.id ?? nextId++;

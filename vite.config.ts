@@ -1267,7 +1267,19 @@ function usageStats(): Plugin {
   return { name: 'heat3d-usage-stats', configureServer: handler, configurePreviewServer: handler };
 }
 
+/** The version crash reports name (`src/crash/capture.ts`): the package's and the build's commit. */
+function buildVersion(): string {
+  const pkg = (JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')) as { version?: string }).version ?? '0.0.0';
+  try {
+    const commit = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
+    return /^[0-9a-f]{7,40}$/.test(commit) ? `${pkg}+${commit}` : pkg;
+  } catch {
+    return pkg;
+  }
+}
+
 export default defineConfig({
+  define: { __HEAT3D_VERSION__: JSON.stringify(buildVersion()) },
   plugins: [react(), commandIndex(), usageStats(), hostMemory(), selfUpdate(), figurePack(), modelPack(), unitCatalogs(), catalogFacts(), localRanges(), levelLayouts(), catalogFolder(), campaignFiles()],
   resolve: {
     alias: {

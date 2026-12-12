@@ -24,6 +24,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod crash;
 mod files;
 mod frame_channel;
 mod hosting;
@@ -38,6 +39,7 @@ mod update;
 mod video;
 mod viewport;
 mod window_layer;
+mod workspace;
 
 use std::sync::Arc;
 
@@ -180,6 +182,7 @@ async fn open_viewer(app: tauri::AppHandle, base: tauri::State<'_, ViewerBase>, 
         .build()
         .map_err(|e| e.to_string())?;
     files::attach(&window, base.core.clone());
+    crash::attach(&window);
     #[cfg(windows)]
     shared::sink::attach(&window, &base.core);
     window_layer::attach(&window);
@@ -219,6 +222,9 @@ fn main() {
     let host_args: Option<Vec<String>> = args.iter().position(|a| a == "--host").map(|i| args[i + 1..].to_vec());
     let library_window = args.iter().any(|a| a == "--library");
 
+    // Crash reports (crash.rs): panics written down, and a run that ended without closing found.
+    crash::install_panic_hook();
+    crash::start_run();
     window_layer::prepare();
     let core = Arc::new(Core::new());
     let scheme_core = core.clone();
@@ -273,7 +279,12 @@ fn main() {
             viewport::viewport_core_tracks,
             viewport::viewport_core_rows,
             viewport::viewport_heat_tiles,
-            viewport::viewport_times
+            viewport::viewport_times,
+            crash::crash_list,
+            crash::crash_save,
+            crash::crash_update,
+            crash::crash_folder,
+            workspace::workspace_files_keep
         ]))
         .register_asynchronous_uri_scheme_protocol("heat3d", move |_ctx, request, responder| {
             let core = scheme_core.clone();
@@ -334,6 +345,8 @@ fn main() {
                 .focused(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
                 .build()?;
             files::attach(&window, core.clone());
+            // A page whose renderer ended or that stopped answering is reported and loaded again (crash.rs).
+            crash::attach(&window);
             // Session members whose device cannot draw the data get their view as video, drawn by
             // this window's native viewport (Stage 8; offers are refused while it is off).
             heat3d_video::host().set_source(Some(Arc::new(video::AppVideo { app: app.handle().clone() })));
@@ -363,6 +376,7 @@ fn main() {
                     tauri::async_runtime::block_on(h.stop_and_wait(std::time::Duration::from_secs(4)));
                 }
                 update::on_exit(app);
+                crash::end_run();
             }
         });
 }

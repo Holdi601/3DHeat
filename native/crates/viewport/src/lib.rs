@@ -43,8 +43,25 @@ pub fn wall_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3)
 }
 
+/// The last lines `note` said, for crash reports (the app's `crash.rs`): a window app has no console.
+static RECENT: parking_lot::Mutex<std::collections::VecDeque<String>> = parking_lot::Mutex::new(std::collections::VecDeque::new());
+const RECENT_LINES: usize = 200;
+
+/// The last lines said (`note`), oldest first.
+pub fn recent_notes() -> Vec<String> {
+    RECENT.lock().iter().cloned().collect()
+}
+
 pub fn note(line: &str) {
     eprintln!("{line}");
+    {
+        let mut r = RECENT.lock();
+        if r.len() >= RECENT_LINES {
+            r.pop_front();
+        }
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        r.push_back(format!("{t} {}", line.chars().take(400).collect::<String>()));
+    }
     if let Some(path) = std::env::var_os("HEAT3D_VIEWPORT_LOG") {
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {

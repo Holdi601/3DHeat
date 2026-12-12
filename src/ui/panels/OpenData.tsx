@@ -10,6 +10,7 @@
  * the generator itself is a developer tool (`DevToolsPanel`).
  */
 
+import { noteNames } from '../../crash/trail';
 import { useEffect, useMemo, useState } from 'react';
 import { filesFromDataTransfer, openPicker, type PickedFile } from '../../data/filePick';
 import { listLevels } from '../../data/levelLibrary';
@@ -43,6 +44,8 @@ export function showLoadGroup(): void {
 /** Hands files to the Source panel, as if picked there. */
 export function takeFiles(files: PickedFile[]): void {
   if (!files.length) return;
+  // Their names never go into a crash report (`crash/trail.ts`).
+  noteNames(files.flatMap((f) => [f.file.name, f.relativePath]));
   showLoadGroup();
   handPicked(files);
 }

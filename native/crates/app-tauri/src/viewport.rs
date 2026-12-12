@@ -42,22 +42,14 @@ fn raw<'a>(request: &'a Request<'_>) -> &'a [u8] {
 /// Starts the viewport in this window; the adapter and backend it got, or why it could not.
 #[tauri::command]
 pub async fn viewport_start(window: WebviewWindow, page: Option<String>) -> Result<String, String> {
-    {
-        let all = window.state::<Viewports>();
-        let mut map = all.0.lock().unwrap();
-        let mut pages = all.1.lock().unwrap();
-        let label = window.label();
-        if let Some(v) = map.get(label) {
-            if reusable(v.is_lost(), pages.get(label).map(String::as_str), page.as_deref()) {
-                return Ok(v.info.clone());
-            }
-            let old = map.remove(label);
-            pages.remove(label);
-            drop((map, pages));
+    match take_stale(&window, page.as_deref()) {
+        Ok(info) => return Ok(info),
+        Err(Some(old)) => {
             heat3d_viewport::note("viewport: started again for a new page load or after a loss");
             // Its end waits on the thread (bounded): off this task's thread.
             let _ = tauri::async_runtime::spawn_blocking(move || drop(old)).await;
         }
+        Err(None) => {}
     }
     #[cfg(not(target_os = "linux"))]
     let (make, size) = {
@@ -86,6 +78,20 @@ pub async fn viewport_start(window: WebviewWindow, page: Option<String>) -> Resu
         window.state::<Viewports>().1.lock().unwrap().insert(window.label().to_owned(), p);
     }
     Ok(info)
+}
+
+/// The running viewport's info when it may serve this start (`reusable`); else the one to let go, if any.
+fn take_stale(window: &WebviewWindow, page: Option<&str>) -> Result<String, Option<Viewport>> {
+    let all = window.state::<Viewports>();
+    let mut map = all.0.lock().unwrap();
+    let mut pages = all.1.lock().unwrap();
+    let label = window.label();
+    let Some(v) = map.get(label) else { return Err(None) };
+    if reusable(v.is_lost(), pages.get(label).map(String::as_str), page) {
+        return Ok(v.info.clone());
+    }
+    pages.remove(label);
+    Err(map.remove(label))
 }
 
 /// Stops it: the page draws again (and turns opaque).

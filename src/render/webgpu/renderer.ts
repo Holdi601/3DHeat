@@ -723,6 +723,8 @@ export class WebgpuRenderer implements Renderer {
       const e = ev as GPUUncapturedErrorEvent;
       // eslint-disable-next-line no-console
       console.error(`WebGPU: ${e.error.message}`);
+      // A shader, pipeline or validation failure: a crash report of kind gpu (`crash/capture.ts`).
+      window.dispatchEvent(new CustomEvent('heat3d:gpu-error', { detail: { type: e.error.constructor?.name ?? 'GPUError', message: e.error.message } }));
     });
 
     // Nothing else says so: a lost device goes on answering every call and draws nothing,

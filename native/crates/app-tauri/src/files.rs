@@ -21,9 +21,10 @@ use tauri::WebviewWindow;
 
 #[cfg(windows)]
 pub fn attach(window: &WebviewWindow, core: Arc<Core>) {
+    let label = window.label().to_owned();
     let _ = window.with_webview(move |wv| {
         // SAFETY: WebView2 COM calls on the thread that owns the controller.
-        unsafe { install(wv.controller(), core) }.unwrap_or_else(|e| eprintln!("file handover not available: {e}"));
+        unsafe { install(wv.controller(), core, label) }.unwrap_or_else(|e| eprintln!("file handover not available: {e}"));
     });
 }
 
@@ -34,6 +35,7 @@ pub fn attach(_window: &WebviewWindow, _core: Arc<Core>) {}
 unsafe fn install(
     controller: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
     core: Arc<Core>,
+    label: String,
 ) -> windows_core::Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2File, ICoreWebView2WebMessageReceivedEventArgs2,
@@ -52,6 +54,14 @@ unsafe fn install(
             }
             let text = take_pwstr(text);
             let Ok(msg) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
+            // The workspace's kept files, as handles (`workspace.rs`, FB12-R2).
+            if msg.get("cmd").and_then(|v| v.as_str()) == Some("heat3d_restore_files") {
+                let id = msg.pointer("/payload/id").cloned().unwrap_or(serde_json::Value::Null);
+                if let Err(e) = crate::workspace::answer(&sender, &label, id) {
+                    eprintln!("the workspace's files were not handed back: {e}");
+                }
+                return Ok(());
+            }
             if msg.get("cmd").and_then(|v| v.as_str()) != Some("heat3d_files") {
                 return Ok(());
             }

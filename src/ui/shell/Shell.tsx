@@ -21,6 +21,7 @@ import { SessionButton } from '../session/SessionButton';
 import { LibraryButton } from '../../library/LibraryView';
 import { UsageSettingsRow } from '../usage/UsageUI';
 import { AppUpdateSettingsRow } from '../AppUpdate';
+import { CrashSettingsRow } from '../crash/CrashUI';
 import { NativeViewportSettingsRow } from '../NativeViewportSetting';
 import { MapsFrom } from '../levels/LevelsFolder';
 import { Icon, type IconName } from './Icon';
@@ -324,6 +325,7 @@ export function SettingsMenu() {
             </label>
           </div>
           <UsageSettingsRow onOpen={() => setOpen(false)} />
+          <CrashSettingsRow onOpen={() => setOpen(false)} />
           <AppUpdateSettingsRow onOpen={() => setOpen(false)} />
           <NativeViewportSettingsRow />
         </div>

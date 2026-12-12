@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { notePick } from './usage/hooks';
 import { installUsage, setUsageEngine } from './usage/track';
 import { UsageHost } from './ui/usage/UsageUI';
+import { CrashHost } from './ui/crash/CrashUI';
+import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
+import { installCrashCapture, reportProblem, setCrashEngine } from './crash/capture';
 import { filesFromDataTransfer } from './data/filePick';
 import { probeHostMemory } from './data/hostMemory';
 import { detectBudgets } from './data/memory';
@@ -219,6 +222,15 @@ export function App() {
   // Local usage statistics: off unless switched on (Settings, or this install's tools/local-data.json).
   // Its key listener goes first, so it knows a key opened what the shell's keys then open.
   useEffect(() => installUsage(), []);
+  // The workspace kept and put back (FB12-R2): a reload or a restart loses nothing.
+  useEffect(() => {
+    if (!engine) return;
+    const stop = startWorkspaceKeep(engine);
+    void restoreWorkspace(engine);
+    return stop;
+  }, [engine]);
+  // Crash, error and freeze reports (FB12-R3): every handler, once.
+  useEffect(() => installCrashCapture(), []);
   // The shell's keys (palette, key sheet, side panel, workspaces), ahead of every other handler.
   useEffect(() => installShellKeys(), []);
   // The label size on the document, so every kind of label over the view takes
@@ -342,8 +354,12 @@ export function App() {
       forced === 'webgl2' || forced === 'webgpu' || forced === 'native' ? forced : 'auto';
 
     // The runtime safety net (`Engine.recoverRenderer`): said in plain words, long enough to read.
-    e.onRendererRecovered = (ok, from) =>
+    e.onRendererRecovered = (ok, from, to, reason) => {
       toast(t(ok ? (from === 'native' ? 'render.backend.recoveredNative' : 'render.backend.recovered') : 'render.backend.recoverFailed'), ok ? 'info' : 'bad', 12_000);
+      // A GPU device lost, the viewport stalled or gone (FB12-R1/R3): reported with why.
+      void reportProblem('gpu', ok ? 'warning' : 'error', `the ${from} renderer stopped; ${to ? `${to} took over` : 'nothing could take over'}`, { name: 'RendererLost', message: reason });
+    };
+    setCrashEngine(() => ({ gpu: e.live.gpuName ?? undefined, renderer: e.live.backend }));
     void e.init(preference).then(() => {
       if (cancelled) return;
       if (e.initError) {
@@ -685,6 +701,7 @@ export function App() {
         <ConfirmHost />
         <LevelsFolderHost />
         <UsageHost />
+        <CrashHost />
         <div className="timeline-bar">{vehicleTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline />}</div>
       </div>
     </EngineContext.Provider>

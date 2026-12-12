@@ -1,0 +1,281 @@
+/**
+ * The workspace kept, so work is never lost (FB12-R2): a page that was reloaded (its renderer crashed, it froze and
+ * the app loaded it again, a right-click Refresh) or an app started again comes back as it was - the data, the level,
+ * the view and its settings, the mode, the workspace tab, the board and the notes.
+ *
+ * Kept: the session file's state (`captureSession`: the shared layers, the saved views, the view on screen, the data
+ * and level by reference) and the workspace tab, in this browser's storage, a moment after each change and when the
+ * page goes. The data itself is never kept twice: in the app its files' paths are kept by the app
+ * (`native/crates/app-tauri/src/workspace.rs`) and handed back as file handles, read from the disk where they are; in a
+ * browser the data is found again the way an opened session file's is (`sessionOpen.ts`: the kept folder, or picked).
+ *
+ * Put back when the page starts, once the engine runs and the app's own session (the host's) has settled. A page
+ * that died while it was loading its data back (`RESTORE_MARK` still set) gets its view and board but not its data
+ * by itself, so a load that crashes the page is not repeated in a loop: the data panel offers it instead.
+ */
+
+import type { Engine } from '../render/engine';
+import { useRaceStore } from '../state/raceStore';
+import { useStore } from '../state/store';
+import { captureSession, readSessionJson, type SessionFile } from './sessionFile';
+import { handPicked } from './dataRefs';
+import { useSessionStore } from './store';
+import type { PickedFile } from '../data/filePick';
+import { nativeTokens } from '../data/native/files';
+
+const KEY = 'heat3d.workspace';
+/** Set while kept data is being loaded back; cleared once the page lived `MARK_CLEAR_MS` after, or closed normally. */
+const RESTORE_MARK = 'heat3d.workspace.restoring';
+const MARK_CLEAR_MS = 90_000;
+const KEEP_EVERY_MS = 10_000;
+const MAX_CHARS = 4_000_000;
+const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
+type Tab = (typeof TABS)[number];
+
+export interface KeptWorkspace {
+  v: 1;
+  savedAt: number;
+  tab: Tab;
+  file: SessionFile;
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The workspace as it is now. */
+export function captureWorkspace(engine: Engine | null): KeptWorkspace {
+  return { v: 1, savedAt: Date.now(), tab: useRaceStore.getState().tab as Tab, file: captureSession(engine) };
+}
+
+/** Whether a kept workspace holds anything worth putting back (data, a level, a view, the board). */
+export function worthRestoring(w: KeptWorkspace): boolean {
+  const f = w.file;
+  return f.data.length > 0 || !!f.level || !!f.current || Object.keys(f.docs ?? {}).length > 0 || w.tab !== 'heat';
+}
+
+/** The kept workspace, or null (none, or not readable). */
+export function readWorkspace(s: Storage | null = storage()): KeptWorkspace | null {
+  try {
+    const v = JSON.parse(s?.getItem(KEY) ?? 'null') as Partial<KeptWorkspace> | null;
+    if (!v || v.v !== 1 || !v.file) return null;
+    const file = readSessionJson(v.file);
+    if (!file) return null;
+    return { v: 1, savedAt: Number(v.savedAt) || 0, tab: (TABS as readonly string[]).includes(String(v.tab)) ? (v.tab as Tab) : 'heat', file };
+  } catch {
+    return null;
+  }
+}
+
+/** Writes it when it changed; false when it could not be kept (too big, storage full or refused). */
+export function writeWorkspace(w: KeptWorkspace, s: Storage | null = storage(), last = { text: '' }): boolean {
+  if (!s) return false;
+  // `savedAt` aside, what changed decides.
+  const text = JSON.stringify({ ...w, savedAt: 0 });
+  if (text === last.text) return true;
+  if (text.length > MAX_CHARS) return false;
+  try {
+    s.setItem(KEY, JSON.stringify(w));
+    last.text = text;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether kept data may be loaded back by itself: not when the last page died while loading it back. */
+export function mayLoadData(s: Storage | null = storage()): boolean {
+  try {
+    return !s?.getItem(RESTORE_MARK);
+  } catch {
+    return true;
+  }
+}
+
+function setMark(on: boolean): void {
+  try {
+    if (on) storage()?.setItem(RESTORE_MARK, String(Date.now()));
+    else storage()?.removeItem(RESTORE_MARK);
+  } catch {
+    // No storage: no loop guard either (a browser without storage keeps nothing to restore).
+  }
+}
+
+// ------------------------------------------------------------------ the app's files
+
+interface Tauri {
+  invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
+}
+const tauri = () => (globalThis as unknown as { __TAURI_INTERNALS__?: Tauri }).__TAURI_INTERNALS__ ?? null;
+
+/** The data panel loaded this pick: the app keeps its files' paths for the next page (the app only). */
+export async function keepAppFiles(picked: PickedFile[]): Promise<void> {
+  const t = tauri();
+  if (!t || isLibraryPage()) return;
+  const tokens = await nativeTokens(picked.map((p) => p.file));
+  await t.invoke('workspace_files_keep', { tokens, names: picked.map((p) => p.relativePath || p.file.name) }).catch(() => {});
+}
+
+interface RestoreBridge {
+  postMessage(message: unknown): void;
+  addEventListener(type: 'message', fn: (e: MessageEvent & { additionalObjects?: unknown[] }) => void): void;
+  removeEventListener(type: 'message', fn: (e: MessageEvent & { additionalObjects?: unknown[] }) => void): void;
+}
+
+/** The files the app kept for this window, as `File`s read from the disk (the app on Windows; elsewhere none). */
+export async function restoreAppFiles(timeoutMs = 8000): Promise<PickedFile[]> {
+  const wv = (globalThis as unknown as { chrome?: { webview?: RestoreBridge } }).chrome?.webview;
+  if (!wv || !tauri()) return [];
+  const id = Math.floor(Math.random() * 1e9);
+  const answer = await new Promise<{ names: string[]; handles: unknown[] } | null>((resolve) => {
+    const on = (e: MessageEvent & { additionalObjects?: unknown[] }) => {
+      const d = e.data as { heat3d?: string; id?: number; names?: string[] } | null;
+      if (d?.heat3d !== 'restore' || d.id !== id) return;
+      wv.removeEventListener('message', on);
+      clearTimeout(timer);
+      resolve({ names: d.names ?? [], handles: [...(e.additionalObjects ?? [])] });
+    };
+    const timer = setTimeout(() => {
+      wv.removeEventListener('message', on);
+      resolve(null);
+    }, timeoutMs);
+    wv.addEventListener('message', on);
+    // Shaped as a Tauri message with no key of Tauri's (as `data/native/files.ts`'s).
+    wv.postMessage(JSON.stringify({ cmd: 'heat3d_restore_files', callback: 0, error: 0, payload: { id }, __TAURI_INVOKE_KEY__: 'heat3d' }));
+  });
+  if (!answer) return [];
+  const out: PickedFile[] = [];
+  for (let i = 0; i < answer.handles.length; i++) {
+    const h = answer.handles[i] as { getFile?: () => Promise<File> } | null;
+    try {
+      const file = h?.getFile ? await h.getFile() : null;
+      if (file) out.push({ file, relativePath: answer.names[i] || file.name });
+    } catch {
+      // Gone or refused since: the rest still comes back.
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ keeping and putting back
+
+function isLibraryPage(): boolean {
+  if (typeof location === 'undefined') return false;
+  const q = new URLSearchParams(location.search);
+  return q.has('library') || q.has('libraryOpen');
+}
+
+/** A member's view is the host's: nothing of it is kept, nor put back. */
+function isMember(): boolean {
+  const s = useSessionStore.getState();
+  return (s.state === 'joined' || s.state === 'reconnecting' || s.state === 'waiting') && s.role !== 'host';
+}
+
+let restoring = true;
+
+/** Keeps the workspace from now on (a moment after each change, and as the page goes); returns its stop. */
+export function startWorkspaceKeep(engine: Engine): () => void {
+  if (isLibraryPage()) return () => {};
+  const last = { text: '' };
+  const keep = () => {
+    // Not while the kept one is being put back (it would be overwritten by the empty page), nor for a member.
+    if (restoring || isMember()) return;
+    writeWorkspace(captureWorkspace(engine), storage(), last);
+  };
+  const timer = window.setInterval(keep, KEEP_EVERY_MS);
+  const onHide = () => {
+    keep();
+    // Closed normally: a load in progress did not crash the page.
+    if (document.visibilityState === 'hidden') setMark(false);
+  };
+  const onPageHide = () => {
+    keep();
+    setMark(false);
+  };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', onPageHide);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', onPageHide);
+  };
+}
+
+/** Waits until the session has settled (the app's main window joins its own session as host a moment after start). */
+async function sessionSettled(maxMs = 10_000): Promise<void> {
+  const t0 = Date.now();
+  let lastState = useSessionStore.getState().state;
+  let stableSince = Date.now();
+  while (Date.now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, 250));
+    const st = useSessionStore.getState().state;
+    if (st !== lastState) {
+      lastState = st;
+      stableSince = Date.now();
+    }
+    if ((st === 'joined' || st === 'off' || st === 'closed') && Date.now() - stableSince >= 1500) return;
+  }
+}
+
+/**
+ * Puts the kept workspace back, once (App, after the engine started). Data comes back by itself where it can (the
+ * app's kept files), unless the last page died doing so.
+ */
+export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' | 'data'> {
+  try {
+    if (isLibraryPage()) return 'none';
+    const kept = readWorkspace();
+    if (!kept || !worthRestoring(kept)) {
+      resumeKeeping(null);
+      return 'none';
+    }
+    await sessionSettled();
+    // A member's view is the host's; something loaded meanwhile (a file opened from the address, a session's data) wins.
+    if (isMember() || useStore.getState().dataset) {
+      resumeKeeping(null);
+      return 'none';
+    }
+    resumeKeeping(kept);
+    if (kept.tab !== useRaceStore.getState().tab) useRaceStore.getState().setTab(kept.tab);
+    const auto = mayLoadData();
+    const files = auto && kept.file.data.length ? await restoreAppFiles() : [];
+    if (files.length) setMark(true);
+    const { restoreSession } = await import('./sessionOpen');
+    // The view, the board and the level now; the view waits for its data (`sessionOpen.ts`).
+    await restoreSession(engine, kept.file, []);
+    // The files as they were picked (their paths under a picked folder), loaded by themselves.
+    if (files.length && !useStore.getState().dataset) handPicked(files, true);
+    if (files.length) window.setTimeout(() => setMark(false), MARK_CLEAR_MS);
+    return files.length ? 'data' : 'view';
+  } catch (e) {
+    console.warn('3DHeat: the kept workspace could not be put back', e);
+    restoring = false;
+    return 'none';
+  }
+}
+
+/**
+ * Kept again from here on (what was put back, and what the user does next): once data is loaded, or at once where
+ * the kept workspace named none. Until then the kept one stays as it was, so a page that dies before its data is
+ * back loses nothing either.
+ */
+function resumeKeeping(kept: KeptWorkspace | null): void {
+  if (!kept || !kept.file.data.length || useStore.getState().dataset) {
+    restoring = false;
+    return;
+  }
+  const off = useStore.subscribe((s) => {
+    if (!s.dataset) return;
+    off();
+    restoring = false;
+  });
+}
+
+/** For tests: keeping on or off as at a fresh page. */
+export function setRestoring(on: boolean): void {
+  restoring = on;
+}
