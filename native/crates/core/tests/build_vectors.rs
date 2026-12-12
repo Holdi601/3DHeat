@@ -614,3 +614,100 @@ fn a_block_in_parts_is_the_block_whole() {
     let (r, _) = ask(&core, Body::FinishBuild(v1::FinishBuild { token: "whole".into(), ..Default::default() }), &[]);
     assert!(matches!(r, Body::Error(_)));
 }
+
+/// Memory a test "window" shares: plain heap, every buffer posted kept by id.
+struct HeapMemory {
+    ptr: *mut u8,
+    len: usize,
+}
+// SAFETY: the test's heap memory, freed once on drop; the core writes it only through `ptr`.
+unsafe impl Send for HeapMemory {}
+unsafe impl Sync for HeapMemory {}
+impl heat3d_core::dataset::SharedMemory for HeapMemory {
+    fn ptr(&self) -> *mut u8 {
+        self.ptr
+    }
+    fn len(&self) -> usize {
+        self.len
+    }
+}
+impl Drop for HeapMemory {
+    fn drop(&mut self) {
+        // SAFETY: made by `Box::into_raw` of a boxed slice of `len` bytes.
+        unsafe { drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.ptr, self.len))) };
+    }
+}
+#[derive(Default)]
+struct HeapWindow {
+    posted: std::sync::Mutex<std::collections::HashMap<u64, std::sync::Arc<dyn heat3d_core::dataset::SharedMemory>>>,
+}
+impl heat3d_core::dataset::SharedSink for HeapWindow {
+    fn create(&self, bytes: usize) -> anyhow::Result<std::sync::Arc<dyn heat3d_core::dataset::SharedMemory>> {
+        let ptr = Box::into_raw(vec![0u8; bytes].into_boxed_slice()) as *mut u8;
+        Ok(std::sync::Arc::new(HeapMemory { ptr, len: bytes }))
+    }
+    fn post(&self, mem: &std::sync::Arc<dyn heat3d_core::dataset::SharedMemory>, id: u64) -> anyhow::Result<()> {
+        self.posted.lock().unwrap().insert(id, mem.clone());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_block_through_shared_memory_is_the_block_sent() {
+    use heat3d_core::service::Core;
+    use heat3d_proto::v1::{self, envelope::Body};
+    let window = std::sync::Arc::new(HeapWindow::default());
+    let rows = 1000usize;
+    let xs: Vec<f32> = (0..rows).map(|i| i as f32 * 0.5).collect();
+    let mut payload: Vec<u8> = xs.iter().flat_map(|x| x.to_le_bytes()).collect();
+    payload.extend((0..rows).flat_map(|i| ((i % 4) as u32).to_le_bytes()));
+    let n = rows as u64 * 4;
+    let buf = |offset: u64, length: u64| Some(v1::Buffer { offset, length });
+    let block = |token: &str, shared: Option<u64>| {
+        Body::AppendBlock(v1::AppendBlock {
+            token: token.into(),
+            rows: rows as u64,
+            x: buf(0, n),
+            y: buf(0, n),
+            z: buf(0, n),
+            attrs: vec![v1::BlockAttr { name: "gear".into(), numeric: false, values: buf(n, n), categories: vec!["a".into(), "b".into(), "c".into(), "d".into()] }],
+            shared,
+            ..Default::default()
+        })
+    };
+    let mut got = vec![];
+    for shared in [false, true] {
+        let core = Core::new();
+        if shared {
+            core.set_shared_sink(window.clone());
+        }
+        ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0 }), &[]);
+        if shared {
+            let (r, _) = ask(&core, Body::ShareUpload(v1::ShareUpload { token: "t".into(), bytes: payload.len() as u64 }), &[]);
+            let Body::UploadShared(u) = r else { panic!("{r:?}") };
+            let mem = window.posted.lock().unwrap().remove(&u.shared_id).expect("posted to the window");
+            // SAFETY: the posted memory, at least `payload.len()` bytes.
+            unsafe { std::ptr::copy_nonoverlapping(payload.as_ptr(), mem.ptr(), payload.len()) };
+            let (r, _) = ask(&core, block("t", Some(u.shared_id)), &[]);
+            assert!(matches!(r, Body::BlockAppended(_)), "{r:?}");
+            // Read once: the same memory is not there for a second block.
+            let (r, _) = ask(&core, block("t", Some(u.shared_id)), &[]);
+            assert!(matches!(r, Body::Error(_)), "{r:?}");
+        } else {
+            let (r, _) = ask(&core, block("t", None), &payload);
+            assert!(matches!(r, Body::BlockAppended(_)), "{r:?}");
+            // Without a window to share with, the core says so: the page sends the payload instead.
+            let (r, _) = ask(&core, Body::ShareUpload(v1::ShareUpload { token: "t".into(), bytes: 8 }), &[]);
+            let Body::Error(e) = r else { panic!("{r:?}") };
+            assert_eq!(e.code, v1::ErrorCode::Unsupported as i32);
+        }
+        let (b, _) = ask(&core, Body::FinishBuild(v1::FinishBuild { token: "t".into(), ..Default::default() }), &[]);
+        let Body::DatasetBuilt(b) = b else { panic!("{b:?}") };
+        let (c, data) = ask(&core, Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@px".into(), "gear".into()], ..Default::default() }), &[]);
+        let Body::DatasetColumns(c) = c else { panic!() };
+        let bytes: Vec<Vec<u8>> = c.columns.iter().map(|c| data[c.values.as_ref().unwrap().offset as usize..][..c.values.as_ref().unwrap().length as usize].to_vec()).collect();
+        got.push((b.rows, bytes));
+    }
+    assert_eq!(got[0].0, rows as u64);
+    assert_eq!(got[0], got[1]);
+}

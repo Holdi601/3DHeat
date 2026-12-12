@@ -19,16 +19,27 @@ import type { SourceBlock } from '../builder';
 import type { CsvScanPlan } from '../ingest';
 import type { ColumnMapping, GeoReference } from '../../state/types';
 import type { Msg } from '../msg';
-import { call, type BodyInit, type CoreEndpoint } from './core';
+import { call, NativeError, type BodyInit, type CoreEndpoint } from './core';
 import type { NativeFileRef } from './files';
 import { clauseOf } from './readers';
 import { datasetMappingOf } from './mapping';
+import { prepareShared, releaseShared, takeShared } from './shared';
 
 /** The most bytes one request's payload carries: the app's server takes 64 MiB a request. */
 export const PART_BYTES = 32 << 20;
 
 /** The most bytes of blocks waiting to be sent before the next file's parse waits for them. */
 export const QUEUE_BYTES = 256 << 20;
+
+/**
+ * A part's payload in memory shared with the core (`sendPartShared`): no request
+ * limit applies, but the main thread copies each part, so a part stays a few
+ * milliseconds of copying, well inside a frame.
+ */
+export const SHARED_PART_BYTES = 32 << 20;
+
+/** Sends one `AppendBlock` part and its payload: the rows the build holds after it. */
+export type PartSender = (body: BodyInit, payload: Uint8Array) => Promise<number>;
 
 type Typed = Float32Array | Float64Array | Uint32Array;
 interface Buf {
@@ -138,10 +149,17 @@ export class CoreBlockSink {
   private sent = 0;
   private readonly waiters: Array<() => void> = [];
 
+  /**
+   * `send` takes each part's request instead of this worker's own `fetch`: the
+   * page's main thread, which writes the payload into memory shared with the
+   * core (`relayParts`, `sendPartShared`); `partBytes` is then larger.
+   */
   constructor(
     readonly core: CoreEndpoint,
     readonly token: string,
     private readonly limit = QUEUE_BYTES,
+    private readonly send?: PartSender,
+    private readonly partBytes = PART_BYTES,
   ) {}
 
   /** Starts the build in the core. */
@@ -162,9 +180,8 @@ export class CoreBlockSink {
           this.sent = Number(r.body.rows);
           return;
         }
-        for (const q of blockRequests(this.token, block, sourceName)) {
-          const r = await call(this.core, q.body, 'blockAppended', q.payload);
-          this.sent = Number(r.body.rows);
+        for (const q of blockRequests(this.token, block, sourceName, this.partBytes)) {
+          this.sent = this.send ? await this.send(q.body, q.payload) : Number((await call(this.core, q.body, 'blockAppended', q.payload)).body.rows);
         }
       } catch (e) {
         this.failed ??= e;
@@ -193,6 +210,81 @@ export class CoreBlockSink {
   drop(): Promise<void> {
     return dropBuild(this.core, this.token);
   }
+}
+
+/**
+ * A part sent by the page's main thread for a worker (`relayParts`): its payload
+ * written into memory the core shares for it (`ShareUpload`), then appended from
+ * there. WebView2 uploads a request body at some 25 MB/s, whatever its size or
+ * thread; this runs at memory speed. Where the core shares no memory (no window,
+ * Linux), the payload goes in the request as before, for this load and the next.
+ */
+let shareOff = false;
+export async function sendPartShared(
+  core: CoreEndpoint,
+  body: BodyInit,
+  payload: Uint8Array,
+  io = { call, take: takeShared, release: releaseShared, prepare: prepareShared },
+): Promise<number> {
+  if (body.case !== 'appendBlock') throw new Error(`not a block part: ${body.case}`);
+  if (!shareOff && payload.byteLength > 0) {
+    try {
+      // Listening before the core posts the memory, which it does before it answers.
+      io.prepare();
+      const u = await io.call(core, { case: 'shareUpload', value: { token: body.value.token, bytes: BigInt(payload.byteLength) } }, 'uploadShared');
+      const buf = await io.take(Number(u.body.sharedId));
+      try {
+        new Uint8Array(buf, 0, payload.byteLength).set(payload);
+      } finally {
+        io.release(buf);
+      }
+      const r = await io.call(core, { case: 'appendBlock', value: { ...body.value, shared: u.body.sharedId } }, 'blockAppended');
+      return Number(r.body.rows);
+    } catch (err) {
+      if (!(err instanceof NativeError && err.unsupported)) throw err;
+      shareOff = true;
+    }
+  }
+  const r = await io.call(core, body, 'blockAppended', payload);
+  return Number(r.body.rows);
+}
+
+/** A part the worker asks the main thread to send (`relayParts`), and its answer. */
+export interface PartRequest {
+  id: number;
+  kind: 'part';
+  seq: number;
+  body: BodyInit;
+  payload: Uint8Array;
+}
+export interface PartDone {
+  id: number;
+  kind: 'part-done';
+  seq: number;
+  rows?: number;
+  error?: string;
+}
+
+const relayed = new Map<number, { resolve: (rows: number) => void; reject: (e: Error) => void }>();
+let relaySeq = 0;
+
+/** Worker side: each part goes to the main thread (its payload moved, not copied), which sends it. */
+export function relayParts(id: number, post: (m: PartRequest, transfer: Transferable[]) => void): PartSender {
+  return (body, payload) =>
+    new Promise<number>((resolve, reject) => {
+      const seq = ++relaySeq;
+      relayed.set(seq, { resolve, reject });
+      post({ id, kind: 'part', seq, body, payload }, [payload.buffer]);
+    });
+}
+
+/** Worker side: the main thread's answer to a relayed part. */
+export function partDone(m: PartDone): void {
+  const r = relayed.get(m.seq);
+  if (!r) return;
+  relayed.delete(m.seq);
+  if (m.error !== undefined) r.reject(new Error(m.error));
+  else r.resolve(m.rows ?? 0);
 }
 
 export function dropBuild(core: CoreEndpoint, token: string): Promise<void> {

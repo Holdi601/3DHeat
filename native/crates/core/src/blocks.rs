@@ -91,6 +91,8 @@ pub struct Session {
     b_real: Vec<f64>,
     /// Blocks the core read itself (`ScanCsvBlock`), by the file's place in the load, until committed.
     pub pending: HashMap<u32, PendingBlock>,
+    /// Memory the window writes payloads into (`ShareUpload`), by id, until its block is appended.
+    pub uploads: HashMap<u64, std::sync::Arc<dyn crate::dataset::SharedMemory>>,
     /// A block arriving in parts (`AppendBlock.more`), until its last.
     pub staging: Option<PageBlock>,
     pub started: Instant,
@@ -225,6 +227,7 @@ impl Session {
             b_campaign: Vec::new(),
             b_real: Vec::new(),
             pending: HashMap::new(),
+            uploads: HashMap::new(),
             staging: None,
             started: now,
             touched: now,

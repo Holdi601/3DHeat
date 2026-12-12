@@ -11,7 +11,7 @@ import { coreEndpoint, inNativeApp, type CoreEndpoint } from './native/core';
 import type { NativeFileRef } from './native/files';
 import { nativeRefs } from './native/files';
 import type { NativeLoad } from './native/readers';
-import type { StreamedLoad } from './native/blocks';
+import type { PartRequest, StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
 import { corePageRows } from './memory';
 
@@ -92,6 +92,14 @@ export class Loader implements DataSource {
   }
 
   private handle(res: WorkerResponse): void {
+    if (res.kind === 'part') {
+      // A part of a block the worker asks this thread to send (`relayParts`): not the job's answer.
+      void this.sendPart(res).then(
+        (rows) => this.worker?.postMessage({ id: res.id, kind: 'part-done', seq: res.seq, rows }),
+        (err: unknown) => this.worker?.postMessage({ id: res.id, kind: 'part-done', seq: res.seq, error: err instanceof Error ? err.message : String(err) }),
+      );
+      return;
+    }
     const entry = this.pending.get(res.id);
     if (!entry) return;
     if (res.kind !== 'progress') {
@@ -133,6 +141,11 @@ export class Loader implements DataSource {
         entry.reject(new Error(say(res.message)));
         break;
     }
+  }
+
+  /** Sends a part of a block for the worker: only the app's loads (`NativeDataSource`) have any. */
+  protected sendPart(_part: PartRequest): Promise<number> {
+    return Promise.reject(new Error('no core to send a block to'));
   }
 
   /**
@@ -342,13 +355,13 @@ export class NativeDataSource extends Loader {
     onProgress?: (p: LoaderProgress) => void,
     budget?: ParseBudget,
   ): Promise<Dataset> {
-    const { finishBlockBuild } = await import('./native/build');
+    const [{ finishBlockBuild }, { sharedAvailable }] = await Promise.all([import('./native/build'), import('./native/shared')]);
     const chosen = useStore.getState().budgets;
     const { threads, ram } = budget ?? { threads: chosen.cpu, ram: chosen.ram };
     const token = `s${Date.now()}-${Math.random().toString(36).slice(2)}`;
     try {
       const load = await this.send<StreamedLoad>(
-        { kind: 'stream', files, mapping, columns, name, stride, expectedRows, threads, ramBudget: ram, native: { core, refs, build: { token } } },
+        { kind: 'stream', files, mapping, columns, name, stride, expectedRows, threads, ramBudget: ram, native: { core, refs, build: { token, shared: sharedAvailable() } } },
         onProgress,
       );
       const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, ram));
@@ -372,6 +385,12 @@ export class NativeDataSource extends Loader {
     const files = await tablesOf(picked);
     const { buildPath } = await import('./native/build');
     return buildPath(files, await nativeRefs(files), mapping, { blocks: blockBuildOff() }).path !== 'page';
+  }
+
+  /** A part of a block, written into memory shared with the core (`sendPartShared`). */
+  protected override async sendPart(part: PartRequest): Promise<number> {
+    const [{ sendPartShared }, core] = await Promise.all([import('./native/blocks'), coreEndpoint()]);
+    return sendPartShared(core, part.body, part.payload);
   }
 
   /** Gives the core's copy back once the view shows another dataset. */

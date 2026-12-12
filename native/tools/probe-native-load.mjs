@@ -17,7 +17,9 @@
  * files, and loads them with the probe's mapping: positions, time, a player and a team, the
  * measures left to be read when asked. `--path core` (the default) is the app's own path - the
  * core builds the dataset and the engine takes its chunks; `--path page` switches that off
- * (`heat3d.nativeBuild`), so the page builds as in Stage 2a. Reports, per load:
+ * (`heat3d.nativeBuild`), so the page builds as in Stage 2a; `--path blocks-off` builds only the
+ * formats the core does not read itself (CSV, Tacview, OCAP, ...) in the page, as before FB12-D1
+ * (`heat3d.blockBuild`). Reports, per load:
  *
  *   loadMs     from the load's start until every row is on the GPU (or dropped by the budget)
  *   buildMs    the core's build, as the page waited for it; columnsMs taking the columns over
@@ -141,6 +143,9 @@ async function attempt(rows) {
     await page.evaluate(
       ([p, pr]) => {
         localStorage.setItem('heat3d.nativeBuild', p === 'page' ? 'off' : 'on');
+        // `blocks-off`: Parquet in the core, every other format built in the page, as before FB12-D1.
+        if (p === 'blocks-off') localStorage.setItem('heat3d.blockBuild', 'off');
+        else localStorage.removeItem('heat3d.blockBuild');
         if (pr > 0) localStorage.setItem('heat3d.nativePageRows', String(pr));
         else localStorage.removeItem('heat3d.nativePageRows');
         const input = document.createElement('input');

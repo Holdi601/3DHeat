@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import type { SourceBlock } from './builder';
 import { ingestFiles, parseHere, ParserCrash, rowsDecoded, streamFiles, type ParseFileFn } from './ingestFiles';
-import { CoreBlockSink, type StreamedLoad } from './native/blocks';
+import { CoreBlockSink, partDone, QUEUE_BYTES, relayParts, SHARED_PART_BYTES, type PartDone, type PartRequest, type StreamedLoad } from './native/blocks';
 import { errorMsg, msg, MsgError, type Msg } from './msg';
 import type { ParseRequest, ParseResponse } from './parseWorker';
 import {
@@ -69,8 +69,10 @@ export type WorkerRequest =
       expectedRows?: number;
       threads?: number;
       ramBudget?: number;
-      native: NativeLoad & { build: { token: string } };
+      native: NativeLoad & { build: { token: string; shared?: boolean } };
     }
+  /** The main thread sent a part of a `stream` load's block (`relayParts`). */
+  | PartDone
   | { id: number; kind: 'synth'; opts: SynthOptions };
 
 export type WorkerResponse =
@@ -81,6 +83,8 @@ export type WorkerResponse =
   | { id: number; kind: 'progress'; label: Msg; fraction: number | null; rows: number }
   | { id: number; kind: 'dataset'; dataset: Dataset }
   | { id: number; kind: 'streamed'; load: StreamedLoad }
+  /** A part of a block for the main thread to send, through memory shared with the core (`sendPartShared`). */
+  | PartRequest
   | { id: number; kind: 'error'; message: Msg | string };
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -90,6 +94,10 @@ ctx.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
   const post = (r: WorkerResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
 
+  if (req.kind === 'part-done') {
+    partDone(req);
+    return;
+  }
   try {
     switch (req.kind) {
       case 'preview': {
@@ -203,7 +211,7 @@ async function ingestAll(
 }
 
 /** A `stream` request: the files parsed, as `ingestAll` parses them, into the core's build. */
-async function streamAll(req: Extract<WorkerRequest, { kind: 'stream' }>, post: (r: WorkerResponse) => void): Promise<StreamedLoad> {
+async function streamAll(req: Extract<WorkerRequest, { kind: 'stream' }>, post: (r: WorkerResponse, transfer?: Transferable[]) => void): Promise<StreamedLoad> {
   const threads = Math.max(1, Math.min(MAX_PARSER_THREADS, Math.floor(req.threads ?? 1)));
   const pool = threads > 1 && req.files.length > 1 && typeof Worker === 'function' ? new ParsePool() : null;
   try {
@@ -217,7 +225,10 @@ async function streamAll(req: Extract<WorkerRequest, { kind: 'stream' }>, post: 
       threads,
       ramBudget: req.ramBudget,
       parseFile: pool ? pool.withCore(req.native, req.files).parse : nativeParseFile(req.native, req.files, parseHere),
-      sink: new CoreBlockSink(req.native.core, req.native.build.token),
+      // In the app's window the main thread sends each part, through shared memory (`relayParts`).
+      sink: req.native.build.shared
+        ? new CoreBlockSink(req.native.core, req.native.build.token, QUEUE_BYTES, relayParts(req.id, (m, t) => post(m, t)), SHARED_PART_BYTES)
+        : new CoreBlockSink(req.native.core, req.native.build.token),
       onProgress: (p) => post({ id: req.id, kind: 'progress', label: p.msg, fraction: p.fraction, rows: p.rows }),
     });
   } finally {

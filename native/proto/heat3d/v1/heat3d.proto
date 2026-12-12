@@ -84,6 +84,8 @@ message Envelope {
     CsvBlockScanned csv_block_scanned = 85;
     FinishBuild finish_build = 86;
     DropBuild drop_build = 87;
+    ShareUpload share_upload = 88;
+    UploadShared upload_shared = 89;
     HitStoreAppend hit_store_append = 90;
     HitStoreInfo hit_store_info = 91;
     HitStoreCount hit_store_count = 92;
@@ -915,6 +917,9 @@ message AppendBlock {
   // The block goes on in the next `AppendBlock` (a request's payload is kept
   // small): these are the next `rows` of it, the labels sent with its first part.
   bool more = 17;
+  // The payload is in memory the core shared with the window for this
+  // (`ShareUpload`), not in the request: the window's uploads are slow.
+  optional uint64 shared = 18;
 }
 
 message BlockIds {
@@ -997,6 +1002,18 @@ message FinishBuild {
 }
 
 // Gives up a build of blocks (a failed or cancelled load).
+// Memory of `bytes` the window writes a block's payload into (an
+// `AppendBlock` with `shared`): the core makes it and posts it to the window,
+// which takes it as the reply's `shared_id`. Only in the app (WebView2).
+message ShareUpload {
+  string token = 1;
+  uint64 bytes = 2;
+}
+
+message UploadShared {
+  uint64 shared_id = 1;
+}
+
 message DropBuild {
   string token = 1;
 }

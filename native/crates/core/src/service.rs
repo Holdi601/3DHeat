@@ -238,6 +238,7 @@ impl Core {
                 builds.insert(r.token, Arc::new(Mutex::new(crate::blocks::Session::new(r.expected_rows as usize))));
                 Body::BuildBegun(v1::BuildBegun {})
             }
+            Body::ShareUpload(r) => self.share_upload(r, access)?,
             Body::AppendBlock(r) => self.append_block(r, data)?,
             Body::ScanCsvBlock(r) => self.scan_csv_block(r, data, access)?,
             Body::FinishBuild(r) => self.finish_build(r)?,
@@ -680,10 +681,39 @@ impl Core {
         self.builds.lock().unwrap().get(token).cloned().ok_or_else(|| anyhow!("no build {token}"))
     }
 
+    /// `ShareUpload`: memory the window writes a block's payload into, kept with the build until
+    /// its `AppendBlock` names it. The window's own uploads run at some 25 MB/s; this at memory speed.
+    fn share_upload(&self, r: v1::ShareUpload, access: Access) -> Result<Body> {
+        let session = self.block_session(&r.token)?;
+        let sink = match (access.paths, self.shared_sink()) {
+            (true, Some(sink)) => sink,
+            _ => return Err(Unsupported("no memory shared with a window here".into()).into()),
+        };
+        let mem = sink.create((r.bytes as usize).max(8))?;
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut s = session.lock().unwrap();
+            s.uploads.insert(id, mem.clone());
+            s.touched = Instant::now();
+        }
+        sink.post(&mem, id)?;
+        Ok(Body::UploadShared(v1::UploadShared { shared_id: id }))
+    }
+
     /// `AppendBlock`: the next parsed file's rows, or the one the core read itself (`pending`).
     fn append_block(&self, r: v1::AppendBlock, data: &[u8]) -> Result<Body> {
         let session = self.block_session(&r.token)?;
         let mut s = session.lock().unwrap();
+        // The payload in memory shared for it (`ShareUpload`), given back once read.
+        let mem = match r.shared {
+            Some(id) => Some(s.uploads.remove(&id).ok_or_else(|| anyhow!("no shared memory {id} for this build"))?),
+            None => None,
+        };
+        // SAFETY: memory this build made and still holds (`mem`), `len` bytes from `ptr`.
+        let data: &[u8] = match &mem {
+            Some(m) => unsafe { std::slice::from_raw_parts(m.ptr() as *const u8, m.len()) },
+            None => data,
+        };
         let block = match r.pending {
             Some(i) => {
                 let p = s.pending.remove(&i).ok_or_else(|| anyhow!("no block read for file {i}"))?;
