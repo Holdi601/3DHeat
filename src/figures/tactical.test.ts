@@ -58,6 +58,9 @@ describe('close-quarters figures', () => {
     expect(gadgetFigure('Black Mirror')).toBe('one-way-window');
     expect(gadgetFigure('"Rtila" Electroclaw')).toBe('jammer');
     expect(gadgetFigure('Exothermic Charge')).toBe('hard-breach-charge');
+    // Accented names as Ubisoft writes them (they fell to the generic device).
+    expect(gadgetFigure('K\u00f3na Station')).toBe('supply-box');
+    expect(gadgetFigure('Volc\u00e1n Canister')).toBe('gas-canister');
     expect(gadgetFigure('Something New', 'trap')).toBe('floor-trap');
     expect(gadgetFigure('', '')).toBeNull();
     for (const f of Object.values(ROLE_FIGURES)) expect(CATALOG[f], f).toBeDefined();

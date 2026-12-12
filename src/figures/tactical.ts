@@ -64,7 +64,8 @@ export function operatorName(carry: Kitbag, stance: Stance = 'stand', side: 'att
   return `operator-${carry}${stance === 'stand' ? '' : `-${stance}`}${side ? `-${side}` : ''}`;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+// Accents dropped first: "Kóna Station" and "Volcán Canister" are the table's konastation and volcancanister.
+const norm = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ø/gi, 'o').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /**
  * Gadgets and abilities by name (letters and digits only, lower case): the
