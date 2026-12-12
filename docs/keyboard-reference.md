@@ -44,7 +44,7 @@ From [`keys.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/keys.
 | `Ctrl+B` | Hide or show the side panel |
 | `Ctrl+,` | Settings |
 | `Ctrl+O` | Open or close the [Library](library.md) |
-| `Ctrl+Shift+1` … `Ctrl+Shift+5` | Heatmap, Race analysis, Match, Tactics, Vehicles |
+| `Ctrl+Shift+1` … `Ctrl+Shift+6` | Heatmap, Race analysis, Match, Tactics, Vehicles, Globe |
 | `Esc` | Close the palette, the keyboard overview or the settings (before anything else `Esc` does) |
 
 ## Camera

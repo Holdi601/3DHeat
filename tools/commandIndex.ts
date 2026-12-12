@@ -72,7 +72,7 @@ interface Source {
   tables: Map<string, Node>;
 }
 
-const TAB_OF: Record<string, string> = { vehicleTab: 'vehicle', planTab: 'plan', raceTab: 'race', matchTab: 'match' };
+const TAB_OF: Record<string, string> = { vehicleTab: 'vehicle', planTab: 'plan', raceTab: 'race', matchTab: 'match', globeTab: 'globe' };
 /** The longest label kept: longer text is a sentence, not a name to search for. */
 const MAX_LABEL = 60;
 const SKIP = new Set(['start', 'end', 'range', 'loc', 'typeAnnotation', 'typeArguments', 'typeParameters', 'returnType', 'decorators']);

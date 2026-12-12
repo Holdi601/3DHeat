@@ -27,8 +27,12 @@ const REACH: Record<WorldLabel['kind'], { near: number; perHeight: number; max: 
   airfield: { near: 30_000, perHeight: 8, max: 200_000 },
   town: { near: 20_000, perHeight: 5, max: 90_000 },
   village: { near: 6_000, perHeight: 2, max: 20_000 },
+  // The globe's own names; a flat backdrop never carries them.
+  country: { near: 0, perHeight: 0, max: 0 },
+  state: { near: 0, perHeight: 0, max: 0 },
+  continent: { near: 0, perHeight: 0, max: 0 },
 };
-const PRIORITY: Record<WorldLabel['kind'], number> = { city: 0, airfield: 1, town: 2, village: 3 };
+const PRIORITY: Record<WorldLabel['kind'], number> = { city: 0, airfield: 1, town: 2, village: 3, country: 4, state: 5, continent: 6 };
 /** Most names on screen at once. */
 const MAX_LABELS = 70;
 /** How often the streamed tiles are chosen again, milliseconds. */

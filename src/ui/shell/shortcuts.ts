@@ -99,7 +99,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('palette', 'shell', [['Ctrl', 'K']]),
   k('help', 'shell', [['Shift', 'F1']]),
   k('sidebar', 'shell', [['Ctrl', 'B']]),
-  k('workspace', 'shell', [['Ctrl', 'Shift', '1…5']]),
+  k('workspace', 'shell', [['Ctrl', 'Shift', '1…6']]),
   k('settings', 'shell', [['Ctrl', ',']]),
   k('library', 'shell', [['Ctrl', 'O']]),
   k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack'] }),

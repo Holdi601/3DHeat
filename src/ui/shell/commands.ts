@@ -84,6 +84,7 @@ const WORKSPACE_LABEL: Record<Workspace, string> = {
   match: 'app.tab.match',
   plan: 'app.tab.plan',
   vehicle: 'vehicle.tab.label',
+  globe: 'globe.tab.label',
 };
 
 const MODES: Array<{ mode: ViewMode; label: string; key?: string }> = [

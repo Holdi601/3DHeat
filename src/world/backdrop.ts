@@ -199,7 +199,8 @@ export function groundColour(h: number): Rgb {
 /** A name on the map: a town, an airfield. World coordinates, like the mesh. */
 export interface WorldLabel {
   text: string;
-  kind: 'city' | 'town' | 'village' | 'airfield';
+  /** Countries, states and continents only on the globe (src/globe/features.ts). */
+  kind: 'city' | 'town' | 'village' | 'airfield' | 'country' | 'state' | 'continent';
   x: number;
   y: number;
   z: number;

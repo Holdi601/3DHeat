@@ -13,8 +13,8 @@ import { useShell } from './shellStore';
 import { isTextEntry } from '../viewKeys';
 import { bindActions, digitOf, hit, hitIndex } from './shortcuts';
 
-/** The workspaces in the bar's order: Ctrl+Shift+1 to 5. */
-export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
+/** The workspaces in the bar's order: Ctrl+Shift+1 to 6. */
+export const WORKSPACES = ['heat', 'race', 'match', 'plan', 'vehicle', 'globe'] as const;
 export type Workspace = (typeof WORKSPACES)[number];
 
 const toggleSheet = () => useShell.getState().setSheet(!useShell.getState().sheet);

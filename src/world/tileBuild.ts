@@ -22,7 +22,10 @@ import { decodeTile, inflateIfGzip } from './mvt';
 import { OURAIRPORTS_RUNWAYS, parseRunways, runwaysIn, type Runway } from './runways';
 import { decodeTerrarium, TERRARIUM_URL } from './terrarium';
 import { pinHeights, type PinIndex } from './groundPins';
-import { dataOfEastNorth, frameSense, latToMy, lonToMx, mercatorToPlane, metresPerPixel, myToLat, tileBox } from './tiles';
+import { dataOfEastNorth, frameSense, latToMy, lonToMx, mercatorToPlane, metresPerPixel, myToLat, mxToLon, tileBox } from './tiles';
+import type { MvtLayer } from './mvt';
+import { enuBasis, geodeticToEcef, WGS84, type Vec3d } from '../globe/geodesy';
+import { globeFeatures } from '../globe/features';
 
 /**
  * One tile of the streamed world backdrop: the square of the earth that Web
@@ -131,6 +134,20 @@ export interface TileRequest {
   axes: AxisMapping | null;
   imagery: boolean;
   runways: boolean;
+  /**
+   * Built for the globe (src/globe): positions in earth-centred metres
+   * relative to the tile's centre instead of on the data's plane, labels
+   * earth-centred, the open sea, borders and country names drawn too.
+   * `geo` and `axes` are then not used.
+   */
+  globe?: GlobeTileOptions;
+}
+
+export interface GlobeTileOptions {
+  /** The ground at sea level everywhere (the map and buildings views); no elevation is downloaded. */
+  flat: boolean;
+  /** Extruded buildings from the map's footprints. */
+  buildings: boolean;
 }
 
 export interface TileIo {
@@ -162,7 +179,15 @@ export interface BuiltTile {
   notes: Msg[];
   /** How the tile met the game's ground, where a DCS ground was given and reaches it. */
   dcs?: TileVerdict & { shift: number };
+  /** Globe tiles: the earth-centred point the positions are relative to. */
+  centre?: Vec3d;
+  /** Globe tiles: the terrain grid's heights (GRID x GRID, north row first) and their range, metres. */
+  heights?: Float32Array;
+  heightRange?: [number, number];
 }
+
+/** Terrain grid vertices along a tile's side. */
+export const TILE_GRID = GRID;
 
 const key = (z: number, x: number, y: number) => `${z}/${x}/${y}`;
 
@@ -193,7 +218,7 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
   const heights = new Float32Array(GRID * GRID);
   const dx = 256 / (GRID - 1);
   let terrain: { data: Float32Array; size: number; z: number; x: number; y: number } | null = null;
-  for (let zt = Math.max(0, Math.min(z - TERRAIN_COARSER, TERRAIN_MAX)); zt >= 0 && !terrain; zt--) {
+  for (let zt = Math.max(0, Math.min(z - TERRAIN_COARSER, TERRAIN_MAX)); zt >= 0 && !terrain && !req.globe?.flat; zt--) {
     // Past zoom 12 only the first zoom tried is worth it: deeper data is a country's survey or nothing.
     if (zt > TERRAIN_GLOBAL && zt < Math.min(z - TERRAIN_COARSER, TERRAIN_MAX)) continue;
     const k = z - zt;
@@ -258,7 +283,9 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
   // The recording's vehicles' ground over all of it, at this tile's detail: they drove on it (`groundPins.ts`).
   if (io.pins) pinHeights(heights, GRID, px0, py0, dx, S, mpp, box, io.pins, null);
   const grid = new TerrainGrid(px0, py0, GRID, GRID, dx, dx, heights);
-  const plane = mercatorToPlane(geo);
+  const globe = req.globe;
+  // The globe keeps Web Mercator itself until the end (north up): each vertex then goes to earth-centred metres.
+  const plane = globe ? (mx: number, my: number): [number, number] => [mx, -my] : mercatorToPlane(geo);
   const [smx, smy] = game?.shift ?? [0, 0];
   const toPlane = smx || smy ? (mx: number, my: number) => plane(mx + smx, my + smy) : plane;
   const layer: Layer = {
@@ -281,6 +308,7 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
 
   // ---- map features
   let features: ReturnType<typeof collect> | null = null;
+  let mapLayers: Map<string, MvtLayer> | null = null;
   if (realWorld) try {
     vectorTemplate ??= io
       .fetch(OPENFREEMAP_TILEJSON, 'network-first')
@@ -292,7 +320,8 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
       const k = z - zv;
       const f = await get(fill(tpl, zv, x >> k, y >> k));
       if (f.bytes) {
-        features = collect(layer, [{ z: zv, x: x >> k, y: y >> k, layers: decodeTile(await inflateIfGzip(new Uint8Array(f.bytes))) }], { buildingsDropped: 0 });
+        mapLayers = decodeTile(await inflateIfGzip(new Uint8Array(f.bytes)));
+        features = collect(layer, [{ z: zv, x: x >> k, y: y >> k, layers: mapLayers }], { buildingsDropped: 0 });
         sources.push('openfreemap');
       }
     } else vectorTemplate = null;
@@ -355,6 +384,8 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) mb.vertexAt(px0 + i * dx, py0 + j * dx, heights[j * GRID + i], groundColour(heights[j * GRID + i]));
   // Where the real world is left out, the game's ground in its own class colours.
   if (game && !realWorld) for (let k = 0; k < GRID * GRID; k++) if (game.covered[k]) mb.setColour(k, [game.colours[k * 3], game.colours[k * 3 + 1], game.colours[k * 3 + 2]]);
+  // On the globe the open sea is its own surface at sea level (crisp coasts from space), the ground under it lower.
+  const seaFloor = globe ? -Math.max(2, dx * mpp * 0.02) : SEA_FLOOR;
   if (features) {
     features.cover.sort((a, b) => a.rank - b.rank);
     for (const c of features.cover) {
@@ -362,8 +393,8 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
         const k = j * GRID + i;
         mb.setColour(k, c.colour);
         if (c.sea && heights[k] < 2) {
-          heights[k] = SEA_FLOOR;
-          mb.setHeight(k, SEA_FLOOR);
+          heights[k] = seaFloor;
+          mb.setHeight(k, seaFloor);
         }
       });
     }
@@ -415,19 +446,29 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
   const lift = Math.max(0.5, layer.cellMetres * 0.04);
   const step = dx;
   const labels: WorldLabel[] = [];
-  const toWorld = (e: number, nn: number, h: number) => dataToWorld(dataOfEastNorth(geo, e, nn, h), req.axes);
+  const toWorld = globe
+    ? (e: number, nn: number, h: number) => {
+        const p = geodeticToEcef(WGS84, myToLat(-nn), mxToLon(e), h);
+        return { x: p[0], y: p[1], z: p[2] };
+      }
+    : (e: number, nn: number, h: number) => dataToWorld(dataOfEastNorth(geo, e, nn, h), req.axes);
   if (features) {
     const f = features;
     mb.begin('water', 'water');
+    // Flat water on the globe is split like draped ground, so a large lake or the sea follows the curve.
+    const flatEdge = globe ? dx * 2 : Infinity;
     for (const w of f.water) {
-      if (w.flat === 0) continue; // the open sea is the terrain
+      if (w.flat === 0) {
+        if (globe) drapePolygon(mb, 'water', w.outer, w.holes, flatEdge, () => 0, COLOUR.water);
+        continue; // the open sea is the terrain
+      }
       let level = w.flat;
       if (level === -Infinity) {
         level = Infinity;
         for (let i = 0; i < w.outer.length; i += 2) level = Math.min(level, at(w.outer[i], w.outer[i + 1]));
       }
       const lv = level;
-      if (lv !== null) drapePolygon(mb, 'water', w.outer, w.holes, Infinity, () => lv + Math.min(lift * 0.6, 2), COLOUR.water);
+      if (lv !== null) drapePolygon(mb, 'water', w.outer, w.holes, flatEdge, () => lv + Math.min(lift * 0.6, 2), COLOUR.water);
       else drapePolygon(mb, 'water', w.outer, w.holes, step, (px, py) => at(px, py) + lift * 0.6, COLOUR.water);
     }
     mb.begin('ground', 'transportation');
@@ -438,6 +479,17 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
     for (const p of f.airPolys) drapePolygon(mb, 'ground', p.outer, p.holes, step, (px, py) => at(px, py) + lift * 1.3, p.colour);
     for (const r of f.airLines) ribbon(mb, 'ground', r.line, r.half, step, at, lift * 1.6, r.colour);
     for (const p of f.places) {
+      const [e, nn] = layer.project(p.x, p.y);
+      const w = toWorld(e, nn, at(p.x, p.y) + 30);
+      labels.push({ text: p.text, kind: p.kind, x: w.x, y: w.y, z: w.z });
+    }
+  }
+  // ---- the globe's own: country and state borders, country and state names
+  if (globe && mapLayers) {
+    const g = globeFeatures(layer, mapLayers, { z: Math.min(z, VECTOR_MAX), x: x >> (z - Math.min(z, VECTOR_MAX)), y: y >> (z - Math.min(z, VECTOR_MAX)) });
+    mb.begin('ground', 'boundary');
+    for (const b of g.borders) ribbon(mb, 'ground', b.line, b.half, step, at, lift * 1.4, b.colour);
+    for (const p of g.names) {
       const [e, nn] = layer.project(p.x, p.y);
       const w = toWorld(e, nn, at(p.x, p.y) + 30);
       labels.push({ text: p.text, kind: p.kind, x: w.x, y: w.y, z: w.z });
@@ -473,7 +525,7 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
     return game!.covered[j * GRID + i] === 1;
   };
   if (gameTown && z >= GAME_BUILDINGS_ZOOM) drawGameBuildings(mb, gameTown, box, S, px0, py0, smx, smy, at);
-  if (features?.buildings.length) {
+  if (features?.buildings.length && (!globe || globe.buildings)) {
     mb.begin('structure', 'building');
     features.buildings.sort((a, b) => b.area - a.area);
     for (const bd of features.buildings) {
@@ -487,6 +539,29 @@ export async function buildTile(req: TileRequest, io: TileIo): Promise<BuiltTile
   }
 
   const uvs = mb.takeUvs();
+  if (globe) {
+    // Earth-centred metres, relative to the tile's middle: small numbers, exact as floats (src/globe/camera.ts).
+    const cLat = myToLat((y + 0.5) / n);
+    const cLon = mxToLon((x + 0.5) / n);
+    const centre = geodeticToEcef(WGS84, cLat, cLon, 0);
+    const p: Vec3d = [0, 0, 0];
+    const mesh = mb.finish(null, {
+      toData: (e, nn, h) => {
+        geodeticToEcef(WGS84, myToLat(-nn), mxToLon(e), h, p);
+        return { x: p[0] - centre[0], y: p[1] - centre[1], z: p[2] - centre[2] };
+      },
+      sense: 1,
+    });
+    const up = enuBasis(cLat, cLon).up;
+    for (let i = skirtFirst; i < skirtEnd; i++) mesh.vertices.set(up, i * 6 + 3);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const h of heights) {
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+    }
+    return { key: key(z, x, y), mesh, uvs, image, labels, sources, downloaded, notes: [], centre, heights, heightRange: [lo, hi] };
+  }
   const mesh = mb.finish(req.axes, { toData: (e, nn, h) => dataOfEastNorth(geo, e, nn, h), sense: frameSense(geo) });
   // Skirts lit as the ground they hang from (world up; heights are always world Y).
   for (let i = skirtFirst; i < skirtEnd; i++) mesh.vertices.set([0, 1, 0], i * 6 + 3);

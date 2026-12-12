@@ -1,0 +1,67 @@
+/* The globe tab (src/ui/globe): its own canvas over the viewer's, the names over that. */
+
+.globe-view {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-hud-furniture);
+  background: #05080f;
+}
+
+.stage .globe-view canvas.globe-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+
+.stage .globe-view canvas.globe-canvas:active {
+  cursor: grabbing;
+}
+
+.stage .globe-view canvas.globe-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.globe-readout {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 8px;
+  top: 8px;
+  padding: 4px 8px;
+  background: var(--glass);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.globe-readout .dim {
+  color: var(--text-dim);
+}
+
+.globe-goto {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.globe-goto input {
+  flex: 1;
+  min-width: 0;
+}
+
+.globe-goto input[aria-invalid='true'] {
+  outline: 1px solid var(--bad, #d55);
+}
+
+.hint.bad {
+  color: var(--bad, #e77);
+}
+
+/* The viewer's own canvas stays under the globe, untouched; the globe tab has no timeline. */
+.app.globe .timeline-bar {
+  display: none;
+}

@@ -96,7 +96,7 @@ describe('the command palette', () => {
 
   it('indexes sections and settings of every workspace', () => {
     const entries = index.entries;
-    for (const tab of ['heat', 'race', 'match', 'plan', 'vehicle']) expect(entries.some((e) => e.tab === tab)).toBe(true);
+    for (const tab of ['heat', 'race', 'match', 'plan', 'vehicle', 'globe']) expect(entries.some((e) => e.tab === tab)).toBe(true);
     expect(entries.some((e) => e.path.includes('heat.heatPanel.shape') && e.label)).toBe(true);
     // Read from the source: the task-grouped panels of every workspace are in it.
     expect(entries.some((e) => e.tab === 'plan' && e.path[0] === 'tactics.tools' && e.label === 'tactics.topView')).toBe(true);

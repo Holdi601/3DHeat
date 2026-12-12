@@ -29,15 +29,16 @@ import { WORKSPACES, type Workspace } from './keys';
 import { taskOf, useShell, WORKSPACE_TASKS, type Task, type Theme } from './shellStore';
 import './shell.css';
 
-const WORKSPACE_ICON: Record<Workspace, IconName> = { heat: 'heat', race: 'race', match: 'match', plan: 'plan', vehicle: 'vehicle' };
+const WORKSPACE_ICON: Record<Workspace, IconName> = { heat: 'heat', race: 'race', match: 'match', plan: 'plan', vehicle: 'vehicle', globe: 'globe' };
 const WORKSPACE_LABEL: Record<Workspace, string> = {
   heat: 'app.tab.heat',
   race: 'app.tab.race',
   match: 'app.tab.match',
   plan: 'app.tab.plan',
   vehicle: 'vehicle.tab.label',
+  globe: 'globe.tab.label',
 };
-const WORKSPACE_TITLE: Partial<Record<Workspace, string>> = { match: 'app.tab.matchTitle', plan: 'app.tab.planTitle', vehicle: 'vehicle.tab.title' };
+const WORKSPACE_TITLE: Partial<Record<Workspace, string>> = { match: 'app.tab.matchTitle', plan: 'app.tab.planTitle', vehicle: 'vehicle.tab.title', globe: 'globe.tab.title' };
 const TASK_ICON: Record<Task, IconName> = {
   all: 'all',
   load: 'load',
@@ -165,7 +166,7 @@ function HeaderOverflow() {
   );
 }
 
-/** The workspaces, one line, an icon each; Ctrl+Shift+1 to 5. */
+/** The workspaces, one line, an icon each; Ctrl+Shift+1 to 6. */
 export function WorkspaceBar() {
   useLang();
   const tab = useRaceStore((s) => s.tab);

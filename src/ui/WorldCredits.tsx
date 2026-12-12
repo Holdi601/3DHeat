@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { useBackdropUnderData } from './worldPlacement';
 
 /** Each source's credit and where it points. */
-const CREDIT: Record<LevelCredit, { key: string; href: string }> = {
+export const CREDIT: Record<LevelCredit, { key: string; href: string }> = {
   openfreemap: { key: 'heat.world.credit.openfreemap', href: 'https://www.openstreetmap.org/copyright' },
   terrarium: { key: 'heat.world.credit.terrarium', href: 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md' },
   ourairports: { key: 'heat.world.credit.ourairports', href: 'https://ourairports.com/data/' },

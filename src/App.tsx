@@ -19,6 +19,10 @@ import { enterReplay } from './match/enterReplay';
 import { useRaceStore } from './state/raceStore';
 import { loadLapFiles } from './ui/race/actions';
 import { RaceBar } from './ui/race/RaceBar';
+import { GlobePanel } from './ui/globe/GlobePanel';
+import { GlobeView } from './ui/globe/GlobeView';
+import { loadHeatFile } from './globe/heatActions';
+import './ui/globe/globe.css';
 import { HelpPanel } from './ui/help/HelpPanel';
 import { DashboardWindow } from './ui/dashboards/DashboardWindow';
 import { RaceWheelLabels } from './ui/race/RaceHelp';
@@ -196,6 +200,7 @@ export function App() {
   const matchTab = tab === 'match';
   const planTab = tab === 'plan';
   const vehicleTab = tab === 'vehicle';
+  const globeTab = tab === 'globe';
   // The tactics board opens on the game of the data loaded, while the board is still empty.
   useEffect(() => {
     if (!planTab) return;
@@ -389,14 +394,16 @@ export function App() {
 
   return (
     <EngineContext.Provider value={engine}>
-      <div className={`app${sidebarHidden ? ' no-sidebar' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
+      <div className={`app${sidebarHidden ? ' no-sidebar' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
         <aside className="sidebar" data-task={sidebarTask}>
           <Brand />
           <UpdateBanner />
           <AppUpdateBanner />
           <WorkspaceBar />
 
-          {vehicleTab ? (
+          {globeTab ? (
+            <GlobePanel />
+          ) : vehicleTab ? (
             <>
               {/* Empty (and so gone, app.css) unless the warning shows. */}
               <div className="sw-slot">
@@ -600,6 +607,13 @@ export function App() {
           }}
           onDrop={(e) => {
             if (planTab) return;
+            if (globeTab) {
+              // A file of coordinates dropped on the globe is its heat.
+              e.preventDefault();
+              const f = e.dataTransfer.files[0];
+              if (f) void loadHeatFile(f);
+              return;
+            }
             if (!raceTab && !matchTab && !vehicleTab) {
               // The heatmap: to the Source panel, as if picked there (ui/panels/OpenData.tsx).
               e.preventDefault();
@@ -630,6 +644,7 @@ export function App() {
             );
           }}
         >
+          {globeTab && <GlobeView />}
           <canvas
             ref={canvasRef}
             tabIndex={0}
@@ -644,7 +659,7 @@ export function App() {
             </div>
           ) : (
             <>
-              {vehicleTab ? <VehicleOverlay /> : planTab ? (
+              {globeTab ? null : vehicleTab ? <VehicleOverlay /> : planTab ? (
                 <>
                   <ObjectiveLabels />
                   <BoardLabels />
@@ -680,14 +695,14 @@ export function App() {
               )}
               <DashboardWindow />
               <HelpPanel />
-              <WorldOverlay />
-              <WorldCredits />
+              {!globeTab && <WorldOverlay />}
+              {!globeTab && <WorldCredits />}
               <SessionLayer />
               <QuickBar />
-              <ProjectionBadge />
+              {!globeTab && <ProjectionBadge />}
               <ToastHost />
               <ContentWatchHost />
-              <ViewHint />
+              {!globeTab && <ViewHint />}
             </>
           )}
         </div>
@@ -702,7 +717,7 @@ export function App() {
         <LevelsFolderHost />
         <UsageHost />
         <CrashHost />
-        <div className="timeline-bar">{vehicleTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline />}</div>
+        <div className="timeline-bar">{vehicleTab || globeTab ? null : planTab ? <BoardBar /> : raceTab ? <RaceBar /> : <Timeline />}</div>
       </div>
     </EngineContext.Provider>
   );
