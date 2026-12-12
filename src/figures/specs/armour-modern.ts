@@ -1825,6 +1825,21 @@ G['polaris-dagor'] = { cls: 'jeep', ...car(4.55, 2.08, [[-2.275, 0.95], [-2.0, 1
 // Oshkosh MTVR (MK23): the Marines' 7-ton 6x6 - the M939's layout, a short sloped bonnet, the big single tyres on
 // independent suspension, the front axle far forward (published 7.95 x 2.49 m, about 3.0 m over the cab).
 G['mtvr'] = { cls: 'truck', ...M939, length: 7.95, width: 2.49, axleAt: [0.74, -0.33, -0.66], wheelRadius: 0.64 };
+// FAW MV3 (the PLA's CTM-131, Squad's PLA truck): the 5-ton 6x6 with the long double crew cab behind a short bonnet and the
+// covered cargo bed (about 7.95 x 2.5 m, 3.1 m over the tilt; published class data, the outline from public photos,
+// estimates).
+G['faw-mv3'] = { cls: 'truck', ...M939, length: 7.95, bed: 'none', cab: { length: 2.7, height: 3.0, bonnet: 1.5, outline: bonnetCab(7.95, 2.5, 0.55, 2.7, 3.0, 1.5, 1.8, 0.05, 1.0, 0.15) }, addOns: cargo(-3.975, -0.45, 2.45, 1.45, 0.55, 3.1) };
+// Iveco Daily panel van (Arma 3's "Van"): the tall one-box body behind the short sloping nose, the rear doors and the
+// load box (about 5.95 x 2.0 m, 2.6 m; published sizes of the long-wheelbase van, the outline from public photos).
+G['iveco-daily'] = { cls: 'civilian-car', ...car(5.95, 2.0, [[-2.975, 2.5], [-2.85, 2.6], [1.75, 2.6], [2.3, 1.55], [2.975, 1.2]], [0.66, -0.42], 0.36, 0.45, 8) };
+// Zetor 7211 (Arma Reforger's farm tractor): the narrow bonnet over the engine, small front wheels, the big rear tyres
+// either side of the glazed cab, the exhaust standing up beside the bonnet (about 3.95 x 2.0 m over the rear tyres, 2.65 m
+// to the cab roof; published sizes, the outline from public photos, estimates).
+G['zetor-7211'] = { cls: 'tractor', ...car(3.95, 1.0, [[-1.975, 1.05], [-1.6, 1.2], [-0.2, 1.3], [1.8, 1.3], [1.975, 1.1]], [0.63, -0.48], 0.42, 0.45, 6), addOns: [
+  rod([-0.95, 0.52, 0.78], [-0.95, 0.98, 0.78], 1.56, { paint: 'tyre', segments: 14, mirror: true }),
+  hb(-0.95, 0, 1.95, 1.3, 1.25, 1.3, { paint: 'glass' }), hb(-0.95, 0, 2.62, 1.45, 1.35, 0.08),
+  rod([0.9, 0.38, 1.25], [0.9, 0.38, 2.45], 0.09, DARK),
+] };
 // A trolleybus (11.8 x 2.55 m, 3.4 m): the bus body, the equipment fairing on its roof and the two trolley poles trailing up
 // to the wires.
 G['trolleybus'] = { cls: 'bus', ...car(11.8, 2.55, [[-5.9, 2.95], [-5.75, 3.1], [5.5, 3.1], [5.9, 2.4]], [0.52, -0.5], 0.5, 0.45, 14), radars: undefined, addOns: [

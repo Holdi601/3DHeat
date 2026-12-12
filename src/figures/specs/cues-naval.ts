@@ -2390,4 +2390,40 @@ export const NAVAL_CUES: Record<string, CueEntry> = {
     { cue: 'big island to starboard with a massive funnel and a tall mast', check: (s) => islandSide(s) > 0 && (s.masts ?? []).some((m) => m.height > 35) },
     { cue: 'twin 15 cm guns in casemates low on both sides', check: (s) => turrets(s).filter((t) => t.calibre === 0.15 && t.barrels === 2).length === 8 },
   ]),
+  // More ships World of Warships drew on a near class (2026-12, second round).
+  mikasa: naval('mikasa', [
+    { cue: 'twin 12-inch guns in hooded barbettes, one forward and one aft', check: (s) => battery(s, 0.3, 1, 1, 2) },
+    { cue: '6-inch guns in casemates along both sides', check: (s) => wings(s, 0.152, 1) >= 12 },
+    { cue: 'two funnels between two pole masts', check: (s) => funnels(s) === 2 && (s.masts?.length ?? 0) === 2 },
+  ]),
+  'project-66': naval('project-66', [
+    { cue: 'three triple 220 mm turrets, two forward and one aft', check: (s) => battery(s, 0.2, 2, 1, 3) },
+    { cue: 'B turret superfiring', check: (s) => superfires(fwd(s, 0.2)) },
+    { cue: 'twin 130 mm mounts on both sides amidships', check: (s) => wings(s, 0.13, 2) === 4 },
+    { cue: 'two funnels', check: (s) => funnels(s) === 2 },
+  ]),
+  'ranger-cv4': naval('ranger-cv4', [
+    { cue: 'flush flight deck almost to the bow', check: (s) => deckFwd(s) > 0.9 },
+    { cue: 'small island on the starboard edge', check: (s) => islandSide(s) > 0 },
+    { cue: 'three hinged funnels on each side aft', check: (s) => (s.funnels ?? []).filter((f) => (f.side ?? 0) > 0 && f.x < 0).length === 3 && (s.funnels ?? []).filter((f) => (f.side ?? 0) < 0 && f.x < 0).length === 3 },
+  ]),
+  'independence-cvl': naval('independence-cvl', [
+    { cue: 'flight deck ending well short of the cruiser bow', check: (s) => deckFwd(s) < 0.9 },
+    { cue: 'tiny island forward on the starboard edge', check: (s) => islandSide(s) > 0 && islandX(s) > s.length * 0.15 },
+    { cue: 'four funnels out over the starboard side', check: (s) => (s.funnels ?? []).filter((f) => (f.side ?? 0) > 0).length === 4 },
+  ]),
+  bogue: naval('bogue', [
+    { cue: 'small island forward on the starboard edge', check: (s) => islandSide(s) > 0 && islandX(s) > s.length * 0.2 },
+    { cue: 'two 5-inch guns on sponsons at the stern', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.x < -60).length === 2 },
+  ]),
+  furious: naval('furious', [
+    { cue: 'flight deck stepping down to a lower flying-off deck over the bow', check: (s) => deckFwd(s) < 0.65 },
+    { cue: 'small island on the starboard edge, no funnel', check: (s) => islandSide(s) > 0 && funnels(s) === 0 },
+    { cue: 'six twin 4-inch mounts', check: (s) => turrets(s).filter((t) => t.calibre === 0.102 && t.barrels === 2).length === 6 },
+  ]),
+  zuiho: naval('zuiho', [
+    { cue: 'flush flight deck, no island', check: (s) => islandSide(s) === 0 },
+    { cue: 'funnel curving down on the starboard side', check: (s) => (s.oneSide ?? []).some((o) => (o.side ?? 0) > 0 && Math.max(...o.top.map((p) => p[1])) < s.freeboard) },
+    { cue: 'twin 12.7 cm mounts on sponsons, two a side', check: (s) => turrets(s).filter((t) => t.calibre === 0.127 && t.barrels === 2).length === 4 },
+  ]),
 };

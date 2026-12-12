@@ -142,6 +142,24 @@ const ALIASES: Record<string, string> = {
   'trabant 601': 'trabant-601',
   'skoda 1203': 'skoda-1203',
   'uaz-452': 'uaz-452',
+  'z7211': 'zetor-7211',
+  'zetor 7211': 'zetor-7211',
+  // Squad's ADF 8x8 load carrier: the Rheinmetall MAN HX 8x8 the ADF fields; Arma 3's water scooter the jet ski.
+  'lynx 8x8 transport': 'man-hx',
+  'water scooter': 'jet-ski',
+  // Squad's PLA truck is the FAW MV3 (CTM-131); its TLF truck the BMC 235-16P, a 4x4 cab-over load carrier (the FMTV
+  // nearest in look). Arma 3's van is an Iveco Daily.
+  'ctm131': 'faw-mv3',
+  'ctm-131': 'faw-mv3',
+  'ctm131 transport': 'faw-mv3',
+  'ctm131 logistics': 'faw-mv3',
+  'faw mv3': 'faw-mv3',
+  'bmc 235': 'm1083-fmtv',
+  'bmc 235 transport': 'm1083-fmtv',
+  'van (cargo)': 'iveco-daily',
+  'van (transport)': 'iveco-daily',
+  'van (ambulance)': 'iveco-daily',
+  'van (services)': 'iveco-daily',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

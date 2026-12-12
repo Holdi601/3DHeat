@@ -2554,6 +2554,15 @@ export const CUES: Record<string, CueEntry> = {
   fennek: ground('fennek', [{ cue: 'low flat-roofed 4x4 with a long sloped front', check: (s) => s.axles === 2 && s.hullHeight < 1.85 && s.width > 2.4 }]),
   bushmaster: ground('bushmaster', [{ cue: 'long armoured troop body behind a short bonnet', check: (s) => s.axles === 2 && s.length > 7 }]),
   'polaris-dagor': ground('polaris-dagor', [{ cue: 'open buggy under a roll cage', check: (s) => s.axles === 2 && s.hullHeight < 1.1 && (s.addOns ?? []).length >= 6 }]),
+  'zetor-7211': ground('zetor-7211', [
+    { cue: 'big rear tyres either side of the cab, small front wheels', check: (s) => (s.addOns ?? []).some((a) => a.kind === 'tube' && a.paint === 'tyre' && a.size[0] > 1.4) && (s.wheelRadius ?? 1) < 0.5 },
+    { cue: 'narrow bonnet ahead of the cab', check: (s) => s.width <= 1.1 },
+  ]),
+  'faw-mv3': ground('faw-mv3', [
+    { cue: 'bonneted 6x6 with a long double crew cab', check: (s) => lorry(3)(s) && !!s.cab?.bonnet && (s.cab?.length ?? 0) >= 2.5 },
+    { cue: 'cargo bed with a tilt', check: adds('body', 1, 'hull') },
+  ]),
+  'iveco-daily': ground('iveco-daily', [{ cue: 'tall one-box van behind a short sloping nose', check: (s) => s.axles === 2 && s.hullHeight > 2.4 && s.length > 5.5 }]),
   mtvr: ground('mtvr', [{ cue: 'bonneted 6x6 on big single tyres, front axle far forward', check: (s) => s.axles === 3 && (s.wheelRadius ?? 0) > 0.6 }]),
   'lav-iii': ground('lav-iii', [
     { cue: 'eight wheels under a long faceted hull', check: (s) => s.axles === 4 && s.length > 6.8 },

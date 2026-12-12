@@ -2694,15 +2694,6 @@ N['type-xxi'] = wsub({ cls: 'submarine', L: 76.7, B: 8.0, fb: 1.7, round: true, 
 // (82 x 8.2 m as built; published data, the sail judged from photos, estimates).
 N['tang'] = wsub({ cls: 'submarine', L: 82, B: 8.2, fb: 2.0, round: true, tower: [12, -4, 8.2, 1.3] });
 
-// Every surface ship's raised guns stand on barbettes from the deck (the classes above and the hand-built ones alike).
-for (const spec of Object.values(N)) {
-  if (spec.hull === 'submarine' || spec.hull === 'carrier' || !spec.turrets?.length) continue;
-  const top = (spec.hullOutline ?? defaultHull(spec)).top;
-  const more = barbettes(spec.turrets, (x) => lerpPoly(top, x), spec.freeboard);
-  if (more.length) spec.oneSide = [...(spec.oneSide ?? []), ...more];
-}
-
-/** War Thunder coastal and escort ships that had no figure, mapped to their class (from the public wiki's vehicle lists); boats of one look share a figure. */
 // ---------------------------------------------------------------- ships World of Warships drew on a near class (2026-12)
 // Lengths and beams published; the decks' heights, the turrets', islands' and funnels' places measured for proportion
 // on the game's own models locally (never shipped), the shapes judged from public photographs and plans.
@@ -2799,6 +2790,104 @@ N['graf-zeppelin'] = carrier({
   ],
 });
 
+// ---------------------------------------------------------------- more ships World of Warships drew on a near class (2026-12, second round)
+// Lengths, beams and armament published (the sources named at each); deck heights, the islands', funnels' and guns' places
+// judged from public photographs and plans (estimates, general proportions only; nothing measured on a game model).
+
+// Mikasa (1902, as at Tsushima): the pre-dreadnought - two twin 12-inch guns in hooded barbettes fore and aft, the 6-inch
+// guns in casemates along the sides (ten on the main deck, four at the battery's corners above), the central battery
+// between them, two funnels between two pole masts with fighting tops (131.7 m overall, 23.2 m beam).
+N['mikasa'] = ship({
+  cls: 'battleship', L: 126.5, B: 23.2, fb: 6.8, sheer: 1.6,
+  guns: '43:2/305 -43:2/305b 21,11.2:1/152^-2.2 13,11.2:1/152^-2.2 5,11.2:1/152^-2.2 -9,11.2:1/152^-2.2b -17,11.2:1/152^-2.2b 27,10:1/152^1.4 -23,10:1/152^1.4b',
+  funnels: [[11, 13, 4.4, 0.75], [-7, 13, 4.4, 0.75]],
+  blocks: [[27, -23, 9.8, 6.5], [35, 28, 15.5, 4, 1]],
+  masts: [[31, 30], [-29, 26]],
+});
+
+// Moskva (Project 66, the 220 mm "medium cruiser" designed 1951-53 and never laid down): three triple 220 mm turrets, two
+// forward (B superfiring) and one aft, four twin 130 mm mounts two a side amidships, two funnels, the tower bridge and
+// the aft superstructure. Armament as published; the project's size (about 252.5 x 30.4 m) from secondary sources,
+// the layout after the Stalingrad and Sverdlov classes of the same office (estimates).
+N['project-66'] = ship({
+  cls: 'heavy-cruiser', L: 252.5, B: 30.4, fb: 9, sheer: 5,
+  guns: '80:3/220 65:3/220^3 -74:3/220b 24,11:2/130^4 -24,11:2/130^4b',
+  funnels: [[8, 13, 7], [-10, 13, 7]],
+  blocks: [[50, 20, 28, 7, 2], [44, 26, 36, 3], [-20, -52, 17, 6]],
+  masts: [[22, 30, 't'], [-34, 22]],
+  dirs: [[-46, 22, 1.8]],
+});
+
+// Ranger (CV-4, as in 1942): the first US carrier designed as one - a flush flight deck over a light hull with the
+// hangar open at the sides, the small island forward on the starboard edge, three hinged funnels on each side aft
+// (raised here), the 5-inch/25 singles at the deck's corners and two each at bow and stern (234.4 m overall, 222.5 m
+// on the waterline, 24.4 m beam; flight deck 216 m long).
+N['ranger-cv4'] = carrier({
+  cls: 'carrier', L: 222.5, B: 24.4, deck: 16.5,
+  plan: [[108, -9], [108, 9], [102, 13.2], [-104, 13.2], [-108, 11], [-108, -11], [-104, -13.2], [102, -13.2]],
+  island: [[26, 8, 24, 13.4, 2.4, 1], [22, 12, 28.5, 13.4, 1.8]],
+  masts: [[16, 30, 13.4]],
+  turrets: [...level('96,13.6:1/127 -98,13.6:1/127b', 15.2, 15.5), ...level('104,4:1/127 -106,4:1/127b', 11, 15.5)],
+  more: { funnels: [-46, -54, -62].flatMap((x) => [-1, 1].map((sd) => ({ x, height: 5.5, diameter: 2.2, side: sd * 13.6 }))) },
+});
+
+// Independence (CVL-22, as in 1944): the light carrier on a Cleveland cruiser hull - a short flight deck ending well
+// aft of the cruiser bow, the tiny island on a sponson forward to starboard, four funnels trunked out over the
+// starboard side aft of it in two pairs (189.7 m overall, 180 m on the waterline, 21.8 m beam; flight deck 168 m).
+N['independence-cvl'] = carrier({
+  cls: 'carrier', L: 180, B: 21.8, deck: 14,
+  plan: [[76, -7], [76, 7], [68, 11.1], [-88, 11.1], [-93, 9], [-93, -9], [-88, -11.1], [68, -11.1]],
+  island: [[46, 38, 20, 12.6, 1.8, 1]],
+  masts: [[42, 22, 12.6]],
+  turrets: level('82:4/40s -84:4/40bs', 12.2, 13),
+  more: { funnels: [20, 14, -2, -8].map((x) => ({ x, height: 4.5, diameter: 2.4, side: 13, rake: 0.3 })) },
+});
+
+// Bogue (CVE-9): the escort carrier on a C3 merchant hull - a wooden flight deck over the hangar, the small island
+// forward on the starboard edge with its lattice mast, the two 5-inch guns on sponsons either side of the stern
+// (151.1 m overall, 142 m on the waterline, 21.2 m beam; flight deck 134 x 25 m).
+N['bogue'] = carrier({
+  cls: 'carrier', L: 142, B: 21.2, deck: 13.5,
+  plan: [[63, -9], [63, 9], [58, 12.5], [-69, 12.5], [-71, 11], [-71, -11], [-69, -12.5], [58, -12.5]],
+  island: [[42, 33, 19.5, 13.2, 1.9, 1]],
+  masts: [[37, 24, 13.2]],
+  turrets: level('-68,10.4:1/127b', 10, 12.5),
+});
+
+// Furious (47, after the 1939 refit): the converted large light cruiser - the long flight deck over three quarters of
+// her length ending forward in a step down to the lower flying-off deck over the bow, the small island added on the
+// starboard edge, no funnel (the smoke led aft inside the hull), six twin 4-inch mounts: one on the lower deck forward,
+// one aft, two on each side (239.8 m overall, 27.1 m beam; flight deck 175.6 x 28 m).
+N['furious'] = carrier({
+  cls: 'carrier', L: 228, B: 27.1, deck: 17, shift: 3,
+  plan: [[66, -10], [66, 10], [58, 14], [-102, 14], [-110, 11.5], [-110, -11.5], [-102, -14], [58, -14]],
+  island: [[34, 24, 24.5, 13.8, 2.0, 1]],
+  masts: [[30, 30, 13.8]],
+  turrets: [...level('88:2/102', 12.6, 16), ...level('44,13.8:2/102 -62,13.8:2/102b', 13.2, 16), ...level('-108:2/102b', 9.5, 16)],
+});
+N['furious'].hullOutline = hullOf([[117, 12.3, 0.3], [104, 12.3, 6.5], [84, 12.4, 11], [67, 12.5, 13.4], [65, 16, 13.55], [-90, 16, 13.55], [-104, 15.8, 11.5], [-111, 15.5, 7]]);
+
+// Zuiho (as in 1942): the converted submarine tender - a flush flight deck with no island, the bridge under its forward
+// lip, the funnel curving down and out on the starboard side amidships, four twin 12.7 cm mounts on sponsons, two a side
+// (205.5 m overall, 18.2 m beam; flight deck 180 x 23 m).
+N['zuiho'] = carrier({
+  cls: 'carrier', L: 196, B: 18.2, deck: 12.5, shift: 2,
+  plan: [[78, -8], [78, 8], [70, 11.5], [-96, 11.5], [-102, 10], [-102, -10], [-96, -11.5], [70, -11.5]],
+  island: [],
+  turrets: level('56,11:2/127 -50,11:2/127b', 10, 11.5),
+  more: { bodies: [blockOf(61, 51, 8.5, 10, 2.0, 0, 0, 11), blockOf(-45, -55, 8.5, 10, 2.0, 0, 0, 11)] },
+});
+N['zuiho'].oneSide!.push(blockOf(4, -3, 4.5, 9.5, 2.2, 0, 0, 10.4), blockOf(3, -2, 4.5, 6.2, 1.8, 0, 0, 12.6));
+
+// Every surface ship's raised guns stand on barbettes from the deck (the classes above and the hand-built ones alike).
+for (const spec of Object.values(N)) {
+  if (spec.hull === 'submarine' || spec.hull === 'carrier' || !spec.turrets?.length) continue;
+  const top = (spec.hullOutline ?? defaultHull(spec)).top;
+  const more = barbettes(spec.turrets, (x) => lerpPoly(top, x), spec.freeboard);
+  if (more.length) spec.oneSide = [...(spec.oneSide ?? []), ...more];
+}
+
+/** War Thunder coastal and escort ships that had no figure, mapped to their class (from the public wiki's vehicle lists); boats of one look share a figure. */
 const ALIASES: Record<string, string> = {
   'germ_kanonenboot_k4_lorelei': 'lorelei-k4',
   'germ_kanonenboot_k2': 'kanonenboot-k',

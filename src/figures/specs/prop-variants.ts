@@ -2463,6 +2463,89 @@ A['yak-30'] = jet({ cls: 'jet-fighter', length: 8.6, span: 8.5, height: 3.3, w: 
 // IAR-93 (J-22 Orao): a shoulder wing swept 35 degrees, intakes beside the cockpit, two Vipers, a single swept fin (13.2 x 9.4 m as listed; height 4.52 m).
 A['iar-93'] = jet({ cls: 'attack', length: 13.2, span: 9.4, height: 4.52, w: 0.75, h: 0.75, intake: 'side', engines: 2, wingPlan: [[0.6, 0], [0.6, 0.9], [-2.0, 4.7], [-2.8, 4.7], [-3.0, 0.9], [-3.0, 0]], mount: 0.8, dihedral: -4, fin: [[-2.8, 0], [-5.9, 0], [-6.6, 2.4], [-5.4, 2.4]], tail: [[-4.6, 0], [-5.6, 2.1], [-6.4, 2.1], [-6.5, 0]], planeUp: 0.3, canopy: { x: 3.2, length: 1.8, kind: 'bubble' } });
 
+// ---------------------------------------------------------------- aircraft Tacview / Falcon BMS and Arma 3 name that had no figure (2026-12)
+// Published length, span and height; the outlines from public photographs and three-views (estimates).
+
+// RC-135V/W Rivet Joint: the C-135 airframe with the long cheek fairings along both sides of the forward body, the
+// "hog nose" radome and CFM56 pods (41.53 x 39.88 x 12.7 m).
+A['rc-135'] = b707('recon', 41.53, 39.88, 12.7, 1.05, 4.9, [
+  { top: [[15.2, 0.7], [4.0, 0.7]], bottom: [[15.2, -0.9], [4.0, -0.9]], plan: [[15.2, 0.15], [14.0, 0.38], [5.0, 0.38], [4.0, 0.15]], side: 1.78, round: 3, stations: 8 },
+  { top: [[21.4, -0.3], [20.0, -0.1]], bottom: [[21.4, -1.0], [20.0, -1.3]], plan: [[21.4, 0.35], [20.0, 0.75]], round: 2.2, stations: 4 },
+]);
+// E-8C Joint STARS: the 707-320 with slim TF33 pods and the 12 m canoe radome under the forward body (46.61 x 44.42 x 12.95 m).
+A['e-8c'] = b707('awacs', 46.61, 44.42, 12.95, 0.75, 6.0, [
+  { top: [[14.5, -1.6], [2.5, -1.6]], bottom: [[14.5, -2.0], [13.0, -2.75], [4.0, -2.75], [2.5, -2.0]], plan: [[14.5, 0.3], [13.0, 0.85], [4.0, 0.85], [2.5, 0.3]], round: 3, stations: 8 },
+]);
+
+// KC-10A Extender: the DC-10-30 tanker - a wide body, a low wing swept 35 degrees with two big CF6 pods under it, the third
+// engine high in the tail under the fin, the boom operator's fairing and boom under the tail (55.35 x 50.41 x 17.7 m).
+A['kc-10a'] = mp({
+  cls: 'tanker', length: 55.35, span: 50.41, height: 17.7,
+  body: [[27.67, -0.6, -1.4, 0.3], [26.7, 0.7, -2.4, 1.8], [25.2, 2.0, -2.9, 2.7], [23.2, 2.95, -3.0, 3.0], [-14.5, 3.0, -3.0, 3.0], [-20.5, 2.9, -1.6, 2.5], [-25.2, 2.6, 0.2, 1.3], [-27.67, 2.4, 1.0, 0.4]], round: 2.2,
+  wing: [[0, 6.0, -5.5], [9.0, -0.4, -6.2], [25.2, -11.6, -13.9]], tipR: 0.3, wingUp: -2.2, dihedral: 5,
+  nacelles: [{ y: 9.6, x: 3.6, back: -3.4, r: 1.35, z: -3.5, kind: 'jet' }],
+  fin: [[-22.0, 6.0], [-24.6, 12.7], [-27.4, 12.7], [-27.8, 5.6]],
+  tail: [[0, -20.5, -25.6], [10.6, -25.9, -28.4]], tailR: 0.2, tailUp: 0.9,
+  extra: [
+    post(2.6, -1.4, -1.8, -2.3, 0.2, 9.6),
+    // The tail engine in its nacelle on top of the rear body, the fin rising from it.
+    { top: [[-19.8, 5.95], [-27.8, 5.7]], bottom: [[-19.8, 3.3], [-27.8, 3.6]], plan: [[-19.8, 1.25], [-21.0, 1.35], [-27.8, 1.1]], round: 2.2, stations: 8 },
+    // The boom, stowed under the tail.
+    { top: [[-22.5, -0.3], [-29.5, -1.2]], bottom: [[-22.5, -0.7], [-29.5, -1.5]], plan: [[-22.5, 0.25], [-29.5, 0.15]], round: 2, stations: 4 },
+  ],
+});
+
+// An-12 (and the Chinese Y-8): a high wing with four turboprops, the glazed navigator's nose, the upswept rear with its
+// ramp, a tall fin and the tail gunner's turret (33.1 x 38.0 x 10.53 m).
+A['an-12'] = mp({
+  cls: 'transport', length: 33.1, span: 38.0, height: 10.53,
+  body: [[16.55, -0.5, -1.0, 0.3], [15.8, 0.6, -1.5, 1.1], [14.5, 1.3, -1.8, 1.6], [13.0, 1.75, -1.85, 1.75], [-4.0, 1.75, -1.85, 1.75], [-8.0, 1.7, -0.9, 1.6], [-12.0, 1.5, 0.4, 1.0], [-15.2, 1.35, 0.8, 0.55], [-16.55, 1.25, 0.85, 0.4]], round: 2.4,
+  glazed: 14.6,
+  wing: [[0, 2.8, -1.9], [6.0, 2.6, -1.5], [19.0, 1.1, -0.2]], tipR: 0.4, wingUp: 1.75, dihedral: -1.5,
+  nacelles: [{ y: 4.4, x: 4.6, back: -2.2, r: 0.62, z: 1.75, below: 0.3, wide: 0.9 }, { y: 8.7, x: 4.3, back: -1.9, r: 0.6, z: 1.7, below: 0.3, wide: 0.9 }],
+  prop: [4.5, 4],
+  fin: [[-6.0, 1.8], [-9.0, 3.0], [-12.6, 7.4], [-14.7, 7.4], [-15.4, 1.4]],
+  tail: [[0, -11.6, -14.6], [6.1, -13.4, -15.1]], tailR: 0.3, tailUp: 1.5,
+  extra: [
+    { top: [[3.6, -1.0], [-3.6, -1.0]], bottom: [[3.6, -1.4], [2.6, -2.15], [-2.6, -2.15], [-3.6, -1.4]], plan: [[3.6, 0.1], [2.6, 0.5], [-2.6, 0.5], [-3.6, 0.1]], side: 1.75, round: 3, stations: 8 },
+    { top: [[-16.4, 1.45], [-17.6, 1.3]], bottom: [[-16.4, 0.5], [-17.6, 0.75]], plan: [[-16.4, 0.5], [-17.6, 0.3]], round: 2, stations: 6 },
+  ],
+});
+
+// B-2A Spirit: the flying wing - leading edges swept 33 degrees straight to the tips, the double-W trailing edge, the
+// cockpit hump and the four engines buried in the thick centre with their intakes on top (21.0 x 52.4 x 5.18 m).
+A['b-2a'] = mp({
+  cls: 'flying-wing', length: 21.0, span: 52.4, height: 5.18,
+  body: [[10.5, 0.05, -0.2, 0.4], [8.5, 0.9, -0.55, 1.4], [6.0, 1.55, -0.8, 2.4], [2.0, 1.6, -0.9, 3.4], [-3.0, 1.1, -0.75, 3.6], [-7.5, 0.5, -0.4, 2.6], [-10.5, 0.1, -0.1, 0.6]], round: 3,
+  wing: [[0, 10.5, -10.5], [6.3, 6.4, -5.9], [12.6, 2.3, -9.5], [26.2, -6.5, -7.8]], tipR: 0.1, wingUp: 0, dihedral: 0, thick: 0.1,
+  nacelles: [{ y: 4.6, x: 3.2, back: -6.0, r: 0.7, z: 0.45, kind: 'jet' }],
+  fin: [], tail: [], tailUp: 0,
+});
+
+// X-47B (Arma 3's UCAV Sentinel): the tailless cranked-kite drone - the steeply swept nose blending into a thinner
+// outer wing, the W-shaped trailing edge, the intake on top behind the nose (11.63 x 18.92 x 3.1 m).
+A['x-47b'] = mp({
+  cls: 'drone-fixed', length: 11.63, span: 18.92, height: 3.1,
+  body: [[5.82, 0.05, -0.1, 0.2], [3.5, 0.65, -0.45, 1.2], [0.0, 0.8, -0.55, 2.0], [-3.5, 0.5, -0.4, 1.8], [-5.82, 0.15, -0.1, 0.6]], round: 3,
+  wing: [[0, 5.8, -5.8], [3.0, 1.5, -4.0], [9.46, -2.5, -3.6]], tipR: 0.1, wingUp: 0, dihedral: 0, thick: 0.1,
+  fin: [], tail: [], tailUp: 0,
+  extra: [{ top: [[2.6, 0.75], [1.4, 0.95], [-1.0, 0.9]], bottom: [[2.6, 0.55], [-1.0, 0.55]], plan: [[2.6, 0.5], [1.4, 0.6], [-1.0, 0.5]], round: 3, stations: 6 }],
+});
+
+Object.assign(ALIASES, {
+  'rc-135': 'rc-135', 'rc-135u': 'rc-135', 'rc-135v': 'rc-135', 'rc-135w': 'rc-135', 'rc-135v/w': 'rc-135',
+  'e-8': 'e-8c', 'e-8a': 'e-8c', 'e-8c': 'e-8c', 'e-8c jstars': 'e-8c', 'jstars': 'e-8c',
+  'kc-10': 'kc-10a', 'kc-10a': 'kc-10a', 'kc-10a extender': 'kc-10a', 'dc-10': 'kc-10a',
+  'an-12': 'an-12', 'an-12b': 'an-12', 'an-12bk': 'an-12', 'an-12bp': 'an-12', 'y-8': 'an-12', 'y-8c': 'an-12', 'y-8f': 'an-12',
+  'b-2': 'b-2a', 'b-2a': 'b-2a', 'b-2 spirit': 'b-2a', 'b-2a spirit': 'b-2a',
+  'x-47b': 'x-47b', 'ucav sentinel': 'x-47b',
+  // Nearest figures where the type has none of its own: the T-45 is the Hawk navalised, the EA-6B a stretched A-6, the
+  // An-124 a far bigger four-jet high-wing freighter (the C-17 nearest in look), Arma 3's Caesar BTT a four-seat
+  // low-wing tourer (the Yak-52's size and layout), its Y-32 Xi'an a fictional tilt-engine VTOL (the V-22).
+  't-45': 'bae-hawk', 't-45a': 'bae-hawk', 't-45c': 'bae-hawk', 'ea-6b': 'a-6e', 'an-124': 'c-17a', 'an-124-100': 'c-17a',
+  'caesar btt': 'yak-52', "y-32 xi'an": 'v-22-osprey', "y-32 xi'an (infantry transport)": 'v-22-osprey', "y-32 xi'an (vehicle transport)": 'v-22-osprey',
+});
+
 // The wings' thickness at the root as a share of the chord, from the published root sections (D. Lednicer, The Incomplete
 // Guide to Airfoil Usage): Spitfire NACA 2213, Bf 109 NACA 2R1 14.2, Fw 190 and Ta 152 NACA 23015.3, Mustang NAA/NACA 45-100
 // (15.1 %), Corsair, Wildcat and Avenger NACA 23015, Hellcat NACA 23015.6, Zero NACA 2315, Yak-1 and Yak-3 Clark YH 14 %, Il-2
