@@ -16,6 +16,7 @@
  * divided by the data's units per metre.
  */
 
+import { sortByKeySteps } from './sortSteps';
 import type { Dataset } from '../state/types';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 import { rowsOf } from '../state/lineage';
@@ -314,8 +315,8 @@ export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Arr
     const time = d.time;
     for (let p = 0; p < persons; p++) {
       yield;
-      const part = rows.subarray(start[p], start[p + 1]);
-      part.sort((a, b) => time[a] - time[b]);
+      // A slice at a time: one person can be millions of rows.
+      yield* sortByKeySteps(rows.subarray(start[p], start[p + 1]), time);
     }
   }
   // Another caller may have built it meanwhile: one index per dataset.

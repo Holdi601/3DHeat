@@ -4,6 +4,7 @@
  * Event type, with a label - in time order. Worked out once per dataset.
  */
 
+import { sortByKeySteps } from '../../data/sortSteps';
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
@@ -161,37 +162,39 @@ export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, v
   const ids = col.data as Uint32Array;
   // A plain sample is not an event, whatever the column calls it: CS2 tables mark every position row "position".
   const isEvent = col.categories.map((c) => !!c && !NOT_EVENTS.test(c.trim()));
-  const rows: number[] = [];
   const time = d.time;
-  let ordered = true;
+  // Counted first, then written: no list of millions of numbers in the page's heap, no copy of it in one step.
+  let count = 0;
   for (let i = 0; i < d.count; i++) {
     if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
+    if (isEvent[ids[i]]) count++;
+  }
+  const sorted = new Uint32Array(count);
+  let ordered = true;
+  for (let i = 0, k = 0; i < d.count; i++) {
+    if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
     if (!isEvent[ids[i]]) continue;
-    if (time && rows.length && time[i] < time[rows[rows.length - 1]]) ordered = false;
-    rows.push(i);
+    if (time && k && time[i] < time[sorted[k - 1]]) ordered = false;
+    sorted[k++] = i;
   }
-  // In time order; the rows of a load mostly are already.
-  if (time && !ordered) {
-    yield;
-    rows.sort((a, b) => time[a] - time[b]);
-  }
-  yield;
+  // In time order; the rows of a load mostly are already. A slice at a time: 67 ms whole after 165 CS2 matches.
+  if (time && !ordered) yield* sortByKeySteps(sorted, time);
   // "Message: Maverick has violated ATC directives" is a Message, its words apart: one kind, not one per text.
   const kinds = col.categories.map((c) => splitEvent(c));
-  const n = rows.length;
+  const n = sorted.length;
   const labels: string[] = new Array(n);
   const texts: string[] = new Array(n);
   const persons = new Int32Array(n);
   const pid = d.personId;
   for (let k = 0; k < n; k++) {
     if ((k & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
-    const r = rows[k];
+    const r = sorted[k];
     const kind = kinds[ids[r]];
     labels[k] = kind.kind;
     texts[k] = kind.text;
     persons[k] = pid ? pid[r] : -1;
   }
-  const out: EventRows = { rows: Uint32Array.from(rows), labels, texts, persons };
+  const out: EventRows = { rows: sorted, labels, texts, persons };
   eventCache.set(rowsOf(d), out);
   return out;
 }
