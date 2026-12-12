@@ -7,7 +7,9 @@
  * and level by reference) and the workspace tab, in this browser's storage, a moment after each change and when the
  * page goes. The data itself is never kept twice: in the app its files' paths are kept by the app
  * (`native/crates/app-tauri/src/workspace.rs`) and handed back as file handles, read from the disk where they are; in a
- * browser the data is found again the way an opened session file's is (`sessionOpen.ts`: the kept folder, or picked).
+ * browser with File System Access the picked files' handles are kept (`data/fileHandles.ts`) and read again - by
+ * themselves where the browser still allows it, else with one click ("Open my files again"); elsewhere the data is
+ * found again the way an opened session file's is (`sessionOpen.ts`: the kept folder, or picked).
  *
  * Put back when the page starts, once the engine runs and the app's own session (the host's) has settled. A page
  * that died while it was loading its data back (`RESTORE_MARK` still set) gets its view and board but not its data
@@ -22,6 +24,7 @@ import { handPicked } from './dataRefs';
 import { useSessionStore } from './store';
 import type { PickedFile } from '../data/filePick';
 import { nativeTokens, rememberToken } from '../data/native/files';
+import { handlesSupported, keepHandlesOf, keptHandles, reopenKept, rootsPermission, useReopen } from '../data/fileHandles';
 
 const KEY = 'heat3d.workspace';
 /** Set while kept data is being loaded back; cleared once the page lived `MARK_CLEAR_MS` after, or closed normally. */
@@ -119,6 +122,64 @@ export async function keepAppFiles(picked: PickedFile[]): Promise<void> {
   if (!t || isLibraryPage()) return;
   const tokens = await nativeTokens(picked.map((p) => p.file));
   await t.invoke('workspace_files_keep', { tokens, names: picked.map((p) => p.relativePath || p.file.name) }).catch(() => {});
+}
+
+/** The data panel loaded this pick: a browser keeps the handles it came from (`data/fileHandles.ts`). */
+export async function keepBrowserFiles(picked: PickedFile[]): Promise<void> {
+  if (tauri() || isLibraryPage()) return;
+  await keepHandlesOf(picked).catch(() => {});
+}
+
+/**
+ * The browser's kept files after a reload: read at once where the browser still allows it (and `auto`: the last page
+ * did not die loading them); else the data panel offers them with one click (`reopenNow`), or says this browser cannot.
+ */
+export async function restoreBrowserFiles(auto: boolean): Promise<PickedFile[]> {
+  if (!handlesSupported()) {
+    useReopen.setState({ offer: 'unsupported', count: 0, refused: 0 });
+    return [];
+  }
+  const kept = await keptHandles();
+  if (!kept?.roots.length || !kept.paths.length) return [];
+  if (auto && (await rootsPermission(kept.roots)) === 'granted') {
+    const { files } = await reopenKept(kept, false);
+    if (files.length) return files;
+  }
+  useReopen.setState({ offer: 'ask', count: kept.paths.length, refused: 0 });
+  return [];
+}
+
+/** "Open my files again" (a click: the browser may ask once): the kept files read and loaded. */
+export async function reopenNow(): Promise<void> {
+  const st = useReopen.getState();
+  if (st.offer !== 'ask') return;
+  useReopen.setState({ offer: 'busy' });
+  try {
+    const kept = await keptHandles();
+    const { files, refused } = kept ? await reopenKept(kept, true) : { files: [], refused: 0 };
+    if (!files.length) {
+      useReopen.setState({ offer: 'ask', refused: Math.max(1, refused) });
+      return;
+    }
+    useReopen.setState({ offer: 'none', refused });
+    loadKept(files);
+  } catch {
+    useReopen.setState({ offer: 'ask', refused: 1 });
+  }
+}
+
+/** Kept files loaded back by themselves, with the loop guard set until the page lived through the load. */
+function loadKept(files: PickedFile[]): void {
+  setMark(true);
+  handPicked(files, true);
+  // The page lived through the load once its data shows (a moment after, the first frames drawn too); a page
+  // that never gets there clears it only after MARK_CLEAR_MS, or not at all when it dies first.
+  const clear = () => setMark(false);
+  const stop = onceTrue(() => !!useStore.getState().dataset, (fn) => useStore.subscribe(fn), () => window.setTimeout(clear, MARK_AFTER_DATA_MS));
+  window.setTimeout(() => {
+    stop();
+    clear();
+  }, MARK_CLEAR_MS);
 }
 
 interface RestoreBridge {
@@ -265,22 +326,19 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
     resumeKeeping(kept);
     if (kept.tab !== useRaceStore.getState().tab) useRaceStore.getState().setTab(kept.tab);
     const auto = mayLoadData();
-    const files = auto && kept.file.data.length ? await restoreAppFiles() : [];
+    const want = kept.file.data.length > 0;
+    const files = !want ? [] : tauri() ? (auto ? await restoreAppFiles() : []) : await restoreBrowserFiles(auto);
     if (files.length) setMark(true);
     const { restoreSession } = await import('./sessionOpen');
     // The view, the board and the level now; the view waits for its data (`sessionOpen.ts`).
     await restoreSession(engine, kept.file, []);
     // The files as they were picked (their paths under a picked folder), loaded by themselves.
-    if (files.length && !useStore.getState().dataset) handPicked(files, true);
-    if (files.length) {
-      // The page lived through the load once its data shows (a moment after, the first frames drawn too); a page
-      // that never gets there clears it only after MARK_CLEAR_MS, or not at all when it dies first.
-      const clear = () => setMark(false);
-      const stop = onceTrue(() => !!useStore.getState().dataset, (fn) => useStore.subscribe(fn), () => window.setTimeout(clear, MARK_AFTER_DATA_MS));
-      window.setTimeout(() => {
-        stop();
-        clear();
-      }, MARK_CLEAR_MS);
+    if (files.length && !useStore.getState().dataset) loadKept(files);
+    else if (files.length) setMark(false);
+    // Offered in the data panel: shown, and gone once data is loaded some other way.
+    if (useReopen.getState().offer !== 'none') {
+      void import('../ui/panels/OpenData').then((m) => m.showLoadGroup()).catch(() => {});
+      onceTrue(() => !!useStore.getState().dataset, (fn) => useStore.subscribe(fn), () => useReopen.setState({ offer: 'none' }));
     }
     return files.length ? 'data' : 'view';
   } catch (e) {

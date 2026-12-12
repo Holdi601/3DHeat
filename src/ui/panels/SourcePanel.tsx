@@ -5,10 +5,10 @@ import {
   describeSelection,
   filesFromDataTransfer,
   filterDataFiles,
-  openPicker,
   totalBytes,
   type PickedFile,
 } from '../../data/filePick';
+import { pickData } from '../../data/fileHandles';
 import { expandContainers, memberOf } from '../../data/container';
 import { loadMatchesBeside } from '../../state/matchStore';
 import { loadLayoutFiles, noteLayoutModes } from '../../state/levelLayoutsStore';
@@ -303,7 +303,7 @@ export function SourcePanel() {
 
   const pick = async (directory: boolean, multiple: boolean) => {
     autoLoad.current = false;
-    const files = await openPicker(directory, multiple);
+    const files = await pickData(directory, multiple);
     if (files.length > 0) await accept(files);
   };
 

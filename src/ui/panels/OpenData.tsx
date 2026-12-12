@@ -12,7 +12,8 @@
 
 import { noteNames } from '../../crash/trail';
 import { useEffect, useMemo, useState } from 'react';
-import { filesFromDataTransfer, openPicker, type PickedFile } from '../../data/filePick';
+import { filesFromDataTransfer, type PickedFile } from '../../data/filePick';
+import { pickData } from '../../data/fileHandles';
 import { listLevels } from '../../data/levelLibrary';
 import { generatePerfData } from '../../data/perfData';
 import { t, useLang } from '../../i18n';
@@ -52,7 +53,7 @@ export function takeFiles(files: PickedFile[]): void {
 
 /** A file or folder picker, its pick handed to the Source panel. */
 export async function openData(directory: boolean): Promise<void> {
-  takeFiles(await openPicker(directory, true));
+  takeFiles(await pickData(directory, true));
 }
 
 /** Files dropped on the view, handed to the Source panel. */

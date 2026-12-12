@@ -523,5 +523,9 @@
   "session.share.confidentialHint": "Als vertraulich markierte Elemente (ein vertraulicher Ordner, eine Marker-Datei, ein Wort im Pfad) können nur nach einer Warnung geteilt werden. Für solche Sessions sind Einladungslinks und der Warteraum der sichere Weg rein.",
   "session.share.confidentialWarn": "{name} ist als vertraulich markiert. Teile es nur mit Leuten, die es sehen dürfen. Alle in dieser Session können es holen – für solche Daten nutze lieber eine Session, die nur über Einladungslinks betreten wird, mit aktivem Warteraum. Teilen?",
   "session.share.shareConfidential": "Vertrauliches Element teilen",
-  "session.share.confidentialMember": "Als vertraulich markierte Elemente sind nur für Leute bestimmt, die sie sehen dürfen: Gib sie nicht weiter."
+  "session.share.confidentialMember": "Als vertraulich markierte Elemente sind nur für Leute bestimmt, die sie sehen dürfen: Gib sie nicht weiter.",
+  "session.report.reopen": "{n, plural, one {Meine Datei wieder öffnen} other {Meine # Dateien wieder öffnen}}",
+  "session.report.reopenTitle": "Liest die Dateien, die vor dem Neuladen der Seite geladen waren. Der Browser fragt eventuell einmal, ob 3DHeat sie lesen darf.",
+  "session.report.reopenRefused": "Einige Dateien ließen sich nicht wieder öffnen (nicht erlaubt, verschoben oder gelöscht). Wähle sie mit den Knöpfen unten.",
+  "session.report.reopenUnsupported": "Dieser Browser kann deine Dateien nach dem Neuladen nicht von selbst wieder öffnen: wähle sie mit den Knöpfen unten erneut. Chrome und Edge können sie behalten."
 }

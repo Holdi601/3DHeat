@@ -443,5 +443,9 @@
   "session.net.manualOk": "Рутерът ти пренасочва порт {port} към този компютър (настроено ръчно). Работи.",
   "session.notice.viewerOwn": "Ти гледаш: тази промяна е само на твоя екран. Другите виждат своето.",
   "session.notice.followFreed": "Премести камерата си, затова спря да следваш.",
-  "session.sync.viewerHint": "Ти гледаш (зрител): виждаш какво променят другите, но твоите промени остават само на твоя екран."
+  "session.sync.viewerHint": "Ти гледаш (зрител): виждаш какво променят другите, но твоите промени остават само на твоя екран.",
+  "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
+  "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
+  "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
 }

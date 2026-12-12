@@ -25,5 +25,8 @@
   "crash.kind.gpu": "Grafik",
   "crash.kind.session": "Session",
   "crash.kind.memory": "Zu wenig Speicher",
-  "crash.kind.load": "Laden"
+  "crash.kind.load": "Laden",
+  "crash.freeze.stuck": "3DHeat hat {s} Sekunden lang nicht reagiert. Ein Bericht wurde gespeichert. Wenn es noch langsam ist, lade die Seite neu: dein Arbeitsbereich kommt zurück.",
+  "crash.freeze.ended": "Beim letzten Mal hat 3DHeat nicht mehr reagiert ({s} Sekunden oder länger) und die Seite wurde geschlossen. Ein Bericht wurde gespeichert.",
+  "crash.freeze.reload": "Neu laden (Arbeitsbereich bleibt)"
 }

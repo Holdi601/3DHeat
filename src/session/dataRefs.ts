@@ -60,7 +60,8 @@ export function noteDataFiles(files: File[], picked?: PickedFile[]): void {
   const mine = { files, refs: [] as DataRef[], picked: picked?.length ? picked : files.map((file) => ({ file, relativePath: file.name })) };
   loaded = mine;
   // The app keeps the files' paths for the next page (a reload or a restart puts them back, FB12-R2).
-  void import('./workspaceKeep').then((w) => w.keepAppFiles(mine.picked)).catch(() => {});
+  // A browser keeps the handles they came from (File System Access), for the same.
+  void import('./workspaceKeep').then((w) => Promise.all([w.keepAppFiles(mine.picked), w.keepBrowserFiles(mine.picked)])).catch(() => {});
   void Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, fingerprint: await fingerprint(f).catch(() => '') }))).then((refs) => {
     if (loaded !== mine) return;
     mine.refs = refs;

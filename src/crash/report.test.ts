@@ -92,3 +92,10 @@ describe('crash reports: the same problem', () => {
     expect(fingerprintSource(base({ exception: { type: 'T', message: 'exit code -1', frames: [] } }))).toBe(fingerprintSource(base({ exception: { type: 'T', message: 'exit code -42', frames: [] } })));
   });
 });
+
+describe('crash reports: problems described as { name, message }', () => {
+  it('keep their name as the type (a freeze, a failed load), not "object"', () => {
+    expect(describeError({ name: 'PageStalled', message: 'no answer for 19 s' })).toEqual({ type: 'PageStalled', message: 'no answer for 19 s' });
+    expect(describeError({ message: 'x' }).type).toBe('object');
+  });
+});

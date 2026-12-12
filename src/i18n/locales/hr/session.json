@@ -443,5 +443,9 @@
   "session.net.manualOk": "Tvoj usmjerivač prosljeđuje port {port} na ovo računalo (ručno postavljeno). Radi.",
   "session.notice.viewerOwn": "Gledaš: ova promjena je samo na tvom ekranu. Drugi zadržavaju svoj prikaz.",
   "session.notice.followFreed": "Pomaknuo/la si kameru, pa si prestao/la pratiti.",
-  "session.sync.viewerHint": "Gledaš (promatrač): vidiš što drugi mijenjaju, ali tvoje promjene ostaju samo na tvom ekranu."
+  "session.sync.viewerHint": "Gledaš (promatrač): vidiš što drugi mijenjaju, ali tvoje promjene ostaju samo na tvom ekranu.",
+  "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
+  "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
+  "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
 }

@@ -524,5 +524,9 @@
   "session.share.confidentialHint": "Les éléments marqués confidentiels (un dossier confidentiel, un fichier marqueur, un mot dans le chemin) ne peuvent être partagés qu'après un avertissement. Pour une telle session, les liens d'invitation et la salle d'attente sont la façon sûre d'entrer.",
   "session.share.confidentialWarn": "{name} est marqué confidentiel. Ne le partage qu'avec des gens autorisés à le voir. Tout le monde dans cette session peut le récupérer - pour ces données, préfère une session rejointe uniquement par liens d'invitation, avec la salle d'attente activée. Le partager ?",
   "session.share.shareConfidential": "Partager un élément confidentiel",
-  "session.share.confidentialMember": "Les éléments marqués confidentiels sont réservés aux gens autorisés à les voir : ne les transmettez pas."
+  "session.share.confidentialMember": "Les éléments marqués confidentiels sont réservés aux gens autorisés à les voir : ne les transmettez pas.",
+  "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
+  "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
+  "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
 }

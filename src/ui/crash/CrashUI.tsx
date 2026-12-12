@@ -10,6 +10,7 @@ import { Dialog } from '../shell/kit';
 import { scrubReport } from '../../crash/report';
 import { namesToRedact } from '../../crash/trail';
 import { hasReportFolder, listReports, openReportFolder, sendPending, updateReport, useCrashReports, type KeptReport } from '../../crash/reports';
+import { useFreezeNotice } from '../../crash/freezeWatch';
 import './crash.css';
 
 const NOTICE_DAYS = 7;
@@ -56,6 +57,7 @@ export function CrashHost() {
   const told = useCrashReports((s) => s.told);
   const send = useCrashReports((s) => s.send);
   const [notice, setNotice] = useState<KeptReport[]>([]);
+  const freeze = useFreezeNotice((s) => s.shown);
   useEffect(() => {
     let live = true;
     void listReports().then((all) => live && setNotice(all.filter((r) => worthNotice(r))));
@@ -69,9 +71,33 @@ export function CrashHost() {
     setNotice([]);
     useCrashReports.getState().setTold();
   };
+  const dismissFreeze = () => {
+    useFreezeNotice.setState({ shown: null });
+    // Its report (and any other the notice would name) is seen: not told again at the next start.
+    void listReports().then((all) => {
+      for (const r of all) if (worthNotice(r)) void updateReport(r.id, { seen: true });
+    });
+    setNotice([]);
+    useCrashReports.getState().setTold();
+  };
   return (
     <>
-      {notice.length > 0 && (
+      {freeze && (
+        <div className="crash-notice" role="status" data-testid="freeze-notice">
+          <span>
+            {t(freeze.ended ? 'crash.freeze.ended' : 'crash.freeze.stuck', { s: freeze.seconds })} {t(send ? 'crash.notice.sent' : 'crash.notice.notSent')}
+          </span>
+          {!freeze.ended && (
+            <button type="button" onClick={() => window.location.reload()} data-testid="freeze-reload">
+              {t('crash.freeze.reload')}
+            </button>
+          )}
+          <button type="button" onClick={dismissFreeze}>
+            {t('crash.notice.ok')}
+          </button>
+        </div>
+      )}
+      {!freeze && notice.length > 0 && (
         <div className="crash-notice" role="status" data-testid="crash-notice">
           <span>
             {t(noticeKey(notice[0]))} {t(send ? 'crash.notice.sent' : 'crash.notice.notSent')}
@@ -84,7 +110,7 @@ export function CrashHost() {
           </button>
         </div>
       )}
-      {notice.length === 0 && !told && (
+      {!freeze && notice.length === 0 && !told && (
         <div className="crash-notice crash-first" role="status" data-testid="crash-first">
           <span>{t('crash.first')}</span>
           <button type="button" onClick={() => useCrashReports.getState().setTold()}>

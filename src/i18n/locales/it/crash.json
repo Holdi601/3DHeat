@@ -25,5 +25,8 @@
   "crash.kind.gpu": "Grafica",
   "crash.kind.session": "Sessione",
   "crash.kind.memory": "Memoria esaurita",
-  "crash.kind.load": "Caricamento"
+  "crash.kind.load": "Caricamento",
+  "crash.freeze.stuck": "3DHeat did not respond for {s} seconds. A report was saved. If it is still slow, reload the page: your workspace comes back.",
+  "crash.freeze.ended": "Last time 3DHeat stopped responding ({s} seconds or more) and the page was closed. A report was saved.",
+  "crash.freeze.reload": "Reload (keeps your workspace)"
 }

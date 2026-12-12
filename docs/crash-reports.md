@@ -32,7 +32,7 @@ Before anything leaves your computer, and again on the way, these are taken out:
 
 - errors in the viewer's code, and errors it shows you (a file it cannot read, a failed load or conversion);
 - the graphics device lost, or a shader or pipeline that fails;
-- the view freezing: the app checks its window every 3 s; a window stuck for 15 s is reported, and one stuck for 45 s is loaded again;
+- the view freezing: the app checks its window every 3 s; a window stuck for 15 s is reported, and one stuck for 45 s is loaded again. In a browser a small background worker listens for the page's heartbeat (every second, only while the page is visible): a page that does not answer for 15 s is reported once it answers again, with a **Reload** button (your workspace comes back); a page that was closed or reloaded while stuck is reported by the next one, which says so;
 - the app's page crashing or running out of memory (the app loads it again, with your workspace), the app closing unexpectedly, and its native code failing (a panic);
 - errors in the app's native code that are not panics: a part of the data, a level or a figure that did not build or upload, a GPU error, memory the graphics card refused, the session server or the app's own core not starting. The app writes these itself, already scrubbed, the same problem once a run and at most 25 a run, and sends them within a few minutes;
 - a helper thread of the native view (filter columns, per-row data, the level, the ground's edges) failing: only that piece of work ends, what waited on it is told it failed (nothing stays "loading" for good), and the panic is reported once;
@@ -51,6 +51,6 @@ The same problem is sent once a day at most, and a page load (or an app run, for
 3DHeat keeps your workspace while you work: the tab, the mode, the camera, the settings, the tactics board and which files were loaded. After a crash, a reload or the app loading its page again, it is put back by itself. The data is read again from your files, never kept as a second copy:
 
 - **in the app**, the files you opened are opened again;
-- **in a browser**, files from your data folder are read again; files you picked by hand need picking again (a browser may not open them on its own).
+- **in a browser**, files from your data folder are read again. In Chrome and Edge, files and folders you picked or dropped are kept by reference (the browser's file handles, in its storage): after a reload they are read again by themselves where the browser still allows it, else the data panel shows **Open my files again**: one click, and the browser asks once whether 3DHeat may read them. Other browsers (Firefox, Safari) cannot keep them: the data panel says the files need picking again.
 
 A restore that crashes the page is not tried a second time. In a session the host's workspace comes back; members follow the host.

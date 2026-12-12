@@ -8,6 +8,7 @@
 
 import { notePick } from '../usage/hooks';
 import { t } from '../i18n';
+import { grabDropHandles, handlesSupported, noteDropRoots } from './fileHandles';
 
 const DATA_EXT = /\.(parquet|pq|csv|tsv|txt|acmi|json|json\.gz|jsonl|gpx|kml|kmz|nmea|nma|igc|fit)$/i;
 
@@ -166,6 +167,8 @@ export function openPicker(directory: boolean, multiple = true): Promise<PickedF
 export async function filesFromDataTransfer(dt: DataTransfer): Promise<PickedFile[]> {
   const entries: FileSystemEntry[] = [];
   const plainFiles: File[] = [];
+  // The drop's handles, kept for the next page (`fileHandles.ts`): asked for now, while the drop's list is valid.
+  const handles = handlesSupported() ? grabDropHandles(dt) : [];
 
   for (const item of Array.from(dt.items)) {
     if (item.kind !== 'file') continue;
@@ -189,6 +192,7 @@ export async function filesFromDataTransfer(dt: DataTransfer): Promise<PickedFil
   }
   // The usage statistics keep how and the files' types, never their names.
   if (out.length) notePick('drop', out.map((f) => f.file.name));
+  await noteDropRoots(out, handles).catch(() => {});
   return out;
 }
 

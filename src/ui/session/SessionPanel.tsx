@@ -16,6 +16,8 @@ import { loadedData, handData } from '../../session/dataRefs';
 import { useLevelRequest } from '../../session/levelRequest';
 import { useMarks, eraseAll, eraseMine, type MarkTool } from '../../session/marks';
 import { downloadSession, readAutosave, readSessionBlob, SESSION_EXT } from '../../session/sessionFile';
+import { useReopen } from '../../data/fileHandles';
+import { reopenNow } from '../../session/workspaceKeep';
 import { applyPending, closeOpenReport, findMissingData, restoreSession, useSessionOpen } from '../../session/sessionOpen';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
@@ -1382,6 +1384,7 @@ export function SessionOpenReport() {
   const viewMissing = useSessionOpen((s) => s.viewMissing);
   const finding = useSessionOpen((s) => s.finding);
   const kept = useSessionOpen((s) => s.keptFolder);
+  const reopen = useReopen();
   const lv = useLevelRequest((s) => s.status);
   const loading = useStore((s) => s.load.active);
   if (!r) return null;
@@ -1408,8 +1411,21 @@ export function SessionOpenReport() {
               </li>
             ))}
           </ul>
+          {(reopen.offer === 'ask' || reopen.offer === 'busy') && (
+            <div className="session-actions">
+              <button type="button" className="primary small" disabled={busy || loading || reopen.offer === 'busy'} onClick={() => void reopenNow()} title={t('session.report.reopenTitle')} data-testid="reopen-files">
+                {t('session.report.reopen', { n: reopen.count })}
+              </button>
+            </div>
+          )}
+          {reopen.offer === 'ask' && reopen.refused > 0 && <div className="session-hint">{t('session.report.reopenRefused')}</div>}
+          {reopen.offer === 'unsupported' && (
+            <div className="session-hint" data-testid="reopen-unsupported">
+              {t('session.report.reopenUnsupported')}
+            </div>
+          )}
           <div className="session-actions">
-            <button type="button" className="primary small" disabled={busy || loading} onClick={() => void findMissingData('folder')} title={t('session.report.findFolderTitle')}>
+            <button type="button" className={reopen.offer === 'ask' ? 'small' : 'primary small'} disabled={busy || loading} onClick={() => void findMissingData('folder')} title={t('session.report.findFolderTitle')}>
               {t('session.report.findFolder')}
             </button>
             <button type="button" className="small" disabled={busy || loading} onClick={() => void findMissingData('files')}>

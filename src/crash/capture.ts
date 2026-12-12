@@ -16,6 +16,7 @@
 import { describeError, fingerprintSource, type CrashReport, type ReportKind, type Severity } from './report';
 import { addNameSource, noteAction, noteLog, noteNames, recentActions, recentLog } from './trail';
 import { attachFullLog, keepReport, sendPending, startAppSending } from './reports';
+import { startFreezeWatch } from './freezeWatch';
 import { useStore } from '../state/store';
 import { useMatchStore } from '../state/matchStore';
 import { INFO_NOTICES, useSessionStore } from '../session/store';
@@ -218,6 +219,8 @@ export function installCrashCapture(): void {
   window.setTimeout(() => void sendPending(), 15_000);
   // The app's own reports (native errors, panics) as they come, not only at the next start.
   startAppSending();
+  // A browser page that stops answering (the app watches its page itself, `crash.rs`).
+  startFreezeWatch(reportProblem);
 }
 
 function safeJson(v: unknown): string {

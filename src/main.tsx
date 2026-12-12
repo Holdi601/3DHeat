@@ -41,6 +41,9 @@ if (import.meta.env.DEV) {
     modules: {
       'insights/run': () => import('./insights/run'),
       'figures/meshBudget': () => import('./figures/meshBudget'),
+      'data/fileHandles': () => import('./data/fileHandles'),
+      'session/dataRefs': () => import('./session/dataRefs'),
+      'ui/panels/OpenData': () => import('./ui/panels/OpenData'),
       'insights/store': () => import('./insights/store'),
       'insights/highlight': () => import('./insights/highlight'),
       'volumes/store': () => import('./volumes/store'),

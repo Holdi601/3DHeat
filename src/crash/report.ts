@@ -235,7 +235,11 @@ export function describeError(e: unknown): CrashReport['exception'] {
   if (e instanceof Error) {
     return { type: (e.name || 'Error').slice(0, 200), message: String(e.message ?? '').slice(0, 2000), frames: framesOf(e.stack).map((f) => f.slice(0, 400)) };
   }
-  if (e && typeof e === 'object' && 'message' in e) return { type: 'object', message: String((e as { message: unknown }).message).slice(0, 2000) };
+  if (e && typeof e === 'object' && 'message' in e) {
+    // A problem described as `{ name, message }` (a freeze, a failed load): its name is its type.
+    const name = (e as { name?: unknown }).name;
+    return { type: typeof name === 'string' && name ? name.slice(0, 200) : 'object', message: String((e as { message: unknown }).message).slice(0, 2000) };
+  }
   return { type: typeof e, message: String(e).slice(0, 2000) };
 }
 

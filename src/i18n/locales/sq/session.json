@@ -443,5 +443,9 @@
   "session.net.manualOk": "Ruteri yt e përcjell portën {port} te ky kompjuter (vendosur me dorë). Funksionon.",
   "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
   "session.notice.followFreed": "You moved your camera, so you stopped following.",
-  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only.",
+  "session.report.reopen": "{n, plural, one {Open my file again} other {Open my # files again}}",
+  "session.report.reopenTitle": "Reads the files you had loaded before the page was reloaded. The browser may ask once whether 3DHeat may read them.",
+  "session.report.reopenRefused": "Some files could not be opened again (not allowed, moved or deleted). Pick them with the buttons below.",
+  "session.report.reopenUnsupported": "This browser cannot open your files again by itself after a reload: pick them again with the buttons below. Chrome and Edge can keep them."
 }
