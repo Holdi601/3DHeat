@@ -499,3 +499,33 @@ export function finish<T>(g: Generator<void, T, void>): T {
     if (r.done) return r.value;
   }
 }
+
+/** Indices a frame's touch of a new slab draws at most (`touchSlab`): about a million triangles (WebGPU, WebGL2). */
+export const TOUCH_INDICES = 3 * 1024 * 1024;
+
+/**
+ * This frame's touch draws of a slab (`touchSlab`): [set, first index, count], `budget` indices at most, from where
+ * `t` says the touch has come (moved on; past the last set when done). Counts are whole triangles.
+ */
+export function touchDraws(counts: readonly number[], t: { set: number; at: number }, budget: number): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  budget -= budget % 3;
+  while (budget > 0 && t.set < counts.length) {
+    const n = counts[t.set] - (counts[t.set] % 3);
+    if (n <= t.at) {
+      t.set++;
+      t.at = 0;
+      continue;
+    }
+    const k = Math.min(budget, n - t.at);
+    out.push([t.set, t.at, k]);
+    t.at += k;
+    budget -= k;
+  }
+  // A set just finished: moved past it now, so a touch whose last draw this was is done.
+  while (t.set < counts.length && counts[t.set] - (counts[t.set] % 3) <= t.at) {
+    t.set++;
+    t.at = 0;
+  }
+  return out;
+}

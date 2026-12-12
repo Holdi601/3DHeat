@@ -76,7 +76,7 @@ import {
 import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import type { LevelIndexSets } from '../levelIndices';
-import { CULL_SLAB_BYTES, SLAB_BYTES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, type SetSplit, type SlabPlan } from '../levelSlabs';
+import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GlTerrain } from './terrain';
@@ -269,6 +269,8 @@ interface GlMesh {
   late?: boolean;
   /** A slab drawn once before the rest of its level was up (`touchSlab`). */
   touched?: boolean;
+  /** How far its touch has come (`touchSlab`): index sets done, and indices of the next. */
+  touchAt?: { set: number; at: number };
 }
 
 /** The scene pass's background; the tactical display swaps exactly this for its own. */
@@ -2501,16 +2503,15 @@ export class Webgl2Renderer implements Renderer {
    * scene rather than a third of it.
    */
   /**
-   * A big level's slab whose buffers have just come up: drawn once into one pixel, nothing written, the frame before
-   * it is drawn for real (`meshesInView`), one slab a frame. The whole level's first draw at once held the card
-   * 100-330 ms on a 1.4 GB theatre.
+   * A big level's slab whose buffers have just come up: drawn once into one pixel, nothing written, before it is drawn
+   * for real (`meshesInView`), one slab at a time and `TOUCH_INDICES` a frame. The whole level's first draw at once
+   * held the card 100-330 ms on a 1.4 GB theatre.
    */
   private touchSlab(params: FrameParams): void {
     const level = this.levelMeshes;
     if (params.level?.kind !== 'model' || level.length < 2) return;
     const m = level.find((s) => !s.touched && !s.late && this.meshReady(s));
     if (!m) return;
-    m.touched = true;
     const gl = this.gl;
     const { prog, u } = this.meshProg;
     gl.enable(gl.SCISSOR_TEST);
@@ -2524,15 +2525,19 @@ export class Webgl2Renderer implements Renderer {
     this.setRelief(u, null);
     this.bindAtlas(u, m, true, 2);
     gl.bindVertexArray(m.vao);
-    for (const [b, n] of [
+    // `TOUCH_INDICES` a frame at most, a big slab over a few frames: a slab's 30M indices at once held the card
+    // 108 ms (WebGL2's timer, a Battlefield map).
+    const sets = [
       [m.groundIbo, m.groundCount],
       [m.structIbo, m.structCount],
       [m.waterIbo, m.waterCount],
-    ] as const) {
-      if (!b || n === 0) continue;
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
-      gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0);
+    ] as const;
+    const t = (m.touchAt ??= { set: 0, at: 0 });
+    for (const [set, at, k] of touchDraws(sets.map(([b, n]) => (b ? n : 0)), t, TOUCH_INDICES)) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sets[set][0]);
+      gl.drawElements(gl.TRIANGLES, k, gl.UNSIGNED_INT, at * 4);
     }
+    if (t.set >= sets.length) m.touched = true;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.groundIbo);
     gl.colorMask(true, true, true, true);
     gl.depthMask(true);

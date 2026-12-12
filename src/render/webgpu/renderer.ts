@@ -77,7 +77,7 @@ import {
 } from './shaders';
 import { t } from '../../i18n';
 import type { LevelIndexSets } from '../levelIndices';
-import { CULL_SLAB_BYTES, SLAB_BYTES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, type SetSplit, type SlabPlan } from '../levelSlabs';
+import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
 import type { NativeChunk } from '../../state/types';
 import { leastUsedChunk } from '../evict';
 import { GpuHeatTiles } from './heatTilesPass';
@@ -3288,7 +3288,8 @@ export class WebgpuRenderer implements Renderer {
 
   /**
    * A big level's slab whose buffers have just come up: drawn once into one pixel, with the ground's pipeline so
-   * every one of its buffers is read, the frame before it is drawn for real (`meshesInView`), one slab a frame. The
+   * every one of its buffers is read, before it is drawn for real (`meshesInView`), one slab at a time and
+   * `TOUCH_INDICES` a frame. The
    * whole level's first draw at once held the card 100-330 ms on a 1.4 GB theatre.
    */
   private touchSlab(pass: GPURenderPassEncoder, slots: MeshSlots): void {
@@ -3296,22 +3297,24 @@ export class WebgpuRenderer implements Renderer {
     if (level.length < 2) return;
     for (const m of level) {
       if (m.touched || m.late || !this.meshReady(m)) continue;
-      m.touched = true;
       pass.setScissorRect(0, 0, 1, 1);
       const pipeline = this.meshPipeline;
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.sceneBindGroup(pipeline, 'ground', slots.seal[m.texture !== null ? 1 : 0]));
       pass.setBindGroup(1, this.atlasBindGroup(pipeline, m));
       this.setMeshBuffers(pass, m);
-      for (const [b, n] of [
+      // `TOUCH_INDICES` a frame at most, a big slab over a few frames (`touchDraws`).
+      const sets = [
         [m.groundBuffer, m.groundCount],
         [m.structBuffer, m.structCount],
         [m.waterBuffer, m.waterCount],
-      ] as const) {
-        if (!b || n === 0) continue;
-        pass.setIndexBuffer(b, 'uint32');
-        pass.drawIndexed(n);
+      ] as const;
+      const t = (m.touchAt ??= { set: 0, at: 0 });
+      for (const [set, at, k] of touchDraws(sets.map(([b, n]) => (b ? n : 0)), t, TOUCH_INDICES)) {
+        pass.setIndexBuffer(sets[set][0]!, 'uint32');
+        pass.drawIndexed(k, 1, at);
       }
+      if (t.set >= sets.length) m.touched = true;
       return;
     }
   }
@@ -6056,6 +6059,8 @@ interface GpuMesh {
   late?: boolean;
   /** A slab drawn once before the rest of its level was up (`touchSlab`). */
   touched?: boolean;
+  /** How far its touch has come (`touchSlab`): index sets done, and indices of the next. */
+  touchAt?: { set: number; at: number };
 }
 
 /** The uniform slots of one frame's level and tile passes; see `pushMeshUniforms`. */
