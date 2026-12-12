@@ -276,36 +276,119 @@ async function startBrowser() {
   return app;
 }
 
-/** The app's page through DevTools (attached only while a cycle reads it). */
+/**
+ * The app's page over a raw DevTools socket (only the page: Playwright's `connectOverCDP` attaches to every
+ * worker too, and one busy worker held the whole attach for minutes while the page itself answered in 10 ms).
+ * The same `evaluate` / `waitForFunction` the actions use on a Playwright page, and `cdp(method, params)`.
+ */
+class RawPage {
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    this.waiting = new Map();
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      const w = this.waiting.get(m.id);
+      if (!w) return;
+      this.waiting.delete(m.id);
+      if (m.error) w.reject(new Error(m.error.message));
+      else w.resolve(m.result);
+    };
+    ws.onclose = () => {
+      for (const w of this.waiting.values()) w.reject(new Error('the DevTools link closed'));
+      this.waiting.clear();
+      this.closed = true;
+    };
+  }
+
+  static open(url, timeout = 10_000) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(url);
+      const t = setTimeout(() => (ws.close(), reject(new Error('DevTools did not open'))), timeout);
+      ws.onopen = () => (clearTimeout(t), resolve(new RawPage(ws)));
+      ws.onerror = () => (clearTimeout(t), reject(new Error('DevTools refused')));
+    });
+  }
+
+  cdp(method, params = {}, timeout = 60_000) {
+    if (this.closed) return Promise.reject(new Error('the DevTools link closed'));
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => (this.waiting.delete(id), reject(new Error(`${method}: no answer in ${timeout / 1000} s`))), timeout);
+      this.waiting.set(id, { resolve: (v) => (clearTimeout(t), resolve(v)), reject: (e) => (clearTimeout(t), reject(e)) });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** `fn` (a function or a source text) run in the page with `arg`; its value. */
+  async evaluate(fn, arg, timeout = 600_000) {
+    const expression = typeof fn === 'string' ? fn : `(${fn})(${arg === undefined ? '' : JSON.stringify(arg)})`;
+    const r = await this.cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeout);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result?.value;
+  }
+
+  async waitForFunction(fn, arg, { timeout = 30_000 } = {}) {
+    for (const until = Date.now() + timeout; ; await sleep(250)) {
+      const left = until - Date.now();
+      if (left <= 0) throw new Error('waitForFunction timed out');
+      if (await this.evaluate(fn, arg ?? undefined, Math.max(1000, left)).catch(() => false)) return true;
+    }
+  }
+
+  close() {
+    try {
+      this.ws.close();
+    } catch {
+      /* gone */
+    }
+  }
+}
+
+/** The app's page (attached only while a cycle reads it). */
 async function attach(timeout = 30_000) {
   if (TARGET !== 'app') return app.page;
   for (const until = Date.now() + timeout; Date.now() < until; await sleep(500)) {
     if (app.exited !== null) throw new Error(`the app ended (${app.exited})`);
+    if (app.page && !app.page.closed) return app.page;
     try {
-      app.browser ??= await chromium.connectOverCDP(`http://127.0.0.1:${app.cdp}`, { timeout: 10_000 });
-      const p = app.browser
-        .contexts()
-        .flatMap((c) => c.pages())
-        .find((x) => /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url()));
-      if (!p) continue;
-      await p.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 5_000 });
-      // A build from before `src/soak/hook.ts` (to compare against): the same readings put in from here.
-      await p.evaluate(OLD_BUILD_HOOK);
+      const list = await (await fetch(`http://127.0.0.1:${app.cdp}/json`, { signal: AbortSignal.timeout(5_000) })).json();
+      const t = list.find((x) => x.type === 'page' && /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url));
+      if (!t) continue;
+      const p = await RawPage.open(t.webSocketDebuggerUrl);
+      try {
+        await p.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 5_000 });
+        // A build from before `src/soak/hook.ts` (to compare against): the same readings put in from here.
+        await p.evaluate(OLD_BUILD_HOOK, undefined, 10_000);
+      } catch (e) {
+        p.close();
+        throw e;
+      }
       app.page = p;
       return p;
     } catch {
-      await app.browser?.close().catch(() => {});
-      app.browser = null;
+      /* not up, or not answering: again */
     }
   }
   throw new Error('no viewer page');
 }
 
+/** The DevTools link let go (attached, WebView2 grows by itself). */
 async function detach() {
   if (TARGET !== 'app') return;
-  await app.browser?.close().catch(() => {});
-  app.browser = null;
+  app.page?.close();
   app.page = null;
+}
+
+/** Files for the page's `#soak-files` input, by path (no copy of their bytes). */
+async function setFiles(p, files) {
+  if (p instanceof RawPage) {
+    const { root } = await p.cdp('DOM.getDocument', { depth: 1 });
+    const { nodeId } = await p.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#soak-files' });
+    await p.cdp('DOM.setFileInputFiles', { nodeId, files });
+    return;
+  }
+  await p.setInputFiles('#soak-files', files);
 }
 
 async function stopAll() {
@@ -326,7 +409,7 @@ const start = () => (TARGET === 'app' ? startApp() : startBrowser());
 async function ask(fn, argv, ms = 15_000) {
   const p = app.page;
   if (!p) return { hung: true, why: 'no page' };
-  const r = await Promise.race([p.evaluate(fn, argv).then((v) => ({ v }), (e) => ({ err: String(e).slice(0, 300) })), sleep(ms).then(() => ({ hung: true, why: `no answer in ${ms / 1000} s` }))]);
+  const r = await Promise.race([(p instanceof RawPage ? p.evaluate(fn, argv, ms + 1000) : p.evaluate(fn, argv)).then((v) => ({ v }), (e) => ({ err: String(e).slice(0, 300) })), sleep(ms).then(() => ({ hung: true, why: `no answer in ${ms / 1000} s` }))]);
   return r;
 }
 
@@ -378,15 +461,7 @@ async function actLoad() {
     i.style.display = 'none';
     document.body.appendChild(i);
   });
-  // By path through DevTools: Playwright copies files over a DevTools link it does not own, and refuses past 50 MB.
-  const cdp = await p.context().newCDPSession(p);
-  try {
-    const { root } = await cdp.send('DOM.getDocument', { depth: 1 });
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#soak-files' });
-    await cdp.send('DOM.setFileInputFiles', { nodeId, files: file });
-  } finally {
-    await cdp.detach().catch(() => {});
-  }
+  await setFiles(p, file);
   await p.evaluate(() => {
     const dt = new DataTransfer();
     for (const f of document.getElementById('soak-files').files) dt.items.add(f);
