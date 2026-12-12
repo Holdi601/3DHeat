@@ -12,6 +12,13 @@
  * --profile samples the page's main thread through the load and names the functions inside its long tasks (stretches
  * of 50 ms or more without a pause), with the .cpuprofile beside the pictures.
  *
+ * The frames of the few seconds after the level is all on the GPU (`settle`) are watched too (`settleFrameMax`, and
+ * `settleLong`: each long one's start and length, ms after the level was all up), with the renderer's milestones in
+ * the same clock (`events`: its atlas and surface atlas in place, each slab of a big level touched) and, where the
+ * context times whole frames (WebGL2's timer queries), the frames whose GPU time passed 30 ms (`gpuLong`).
+ *
+ * --max-frame=MS: a guard - exits 1 when a level's longest frame while it loads or settles is past MS (a frame drop).
+ *
  * --glass: after the orbit, a close look at the level's glass (`ModelLevel.structureGlass`: the pane nearest the
  * level's middle, from a few metres) with a picture, the frame gaps of a slow swing about it, and how many pixels of
  * two pictures of it held still differ (flicker); `--at=x,y,z,tx,ty,tz` puts that camera there instead (the same
@@ -38,6 +45,8 @@ const PACED = argv.includes('--paced');
 const FILES = argv.filter((a) => !a.startsWith('--'));
 const AT = opt('at', '') ? opt('at', '').split(',').map(Number) : null;
 const GLASS = argv.includes('--glass') || !!AT;
+const SETTLE_MS = Number(opt('settle', 4000));
+const MAX_FRAME = Number(opt('max-frame', 0));
 mkdirSync(OUT, { recursive: true });
 
 // The levels from a file server of their own, streamed from disk. Not `page.route`: its body goes to the page
@@ -229,9 +238,32 @@ try {
       await cdp.send('Profiler.start');
     }
     try {
-      load = await page.evaluate(async ([n, port]) => {
+      load = await page.evaluate(async ([n, port, settleMs]) => {
         const bytes = await (await fetch(`http://127.0.0.1:${port}/${encodeURIComponent(n)}`)).blob();
         const t0 = performance.now();
+        // The renderer's milestones (atlas, surface atlas, a slab touched) and its whole frames' GPU time where it has it.
+        const events = [];
+        const rd = globalThis.__3dheat_engine.renderer;
+        const wrap = (k, what) => {
+          const f = rd?.[k];
+          if (typeof f !== 'function') return;
+          rd[k] = function (...a) {
+            const before = what === 'touch' ? (this.levelMeshes ?? []).filter((m) => m.touched).length : 0;
+            const out = f.apply(this, a);
+            if (what === 'touch') {
+              const after = (this.levelMeshes ?? []).filter((m) => m.touched).length;
+              if (after > before) events.push([Math.round(performance.now() - t0), `slab ${after} touched`]);
+            } else events.push([Math.round(performance.now() - t0), what === 'atlas' ? (a[2] ? 'surface atlas' : 'atlas') : what]);
+            return out;
+          };
+        };
+        wrap('putAtlas', 'atlas');
+        wrap('touchSlab', 'touch');
+        wrap('setLevel', 'level');
+        const ft = rd?.frameTimer;
+        if (ft?.available) ft.enabled = true;
+        const gpuLong = [];
+        let gpuSeen = ft?.frames?.n ?? 0;
         globalThis.__heat3dProbeMark = function __heat3dProbeMark() {
           for (const end = performance.now() + 3; performance.now() < end; );
         };
@@ -243,10 +275,19 @@ try {
         let last = t0;
         let watching = true;
         const long = [];
+        const settle = [];
+        let readyAt = Infinity;
         const tick = (now) => {
-          gaps.push(now - last);
-          if (now - last > 50) long.push([last, now]);
+          if (now >= readyAt) settle.push([now - readyAt, now - last]);
+          else {
+            gaps.push(now - last);
+            if (now - last > 50) long.push([last, now]);
+          }
           last = now;
+          for (const fr = ft?.frames; fr && gpuSeen < fr.n; gpuSeen++) {
+            const ms = fr.ms[gpuSeen % fr.ms.length];
+            if (ms > 30) gpuLong.push([Math.round(now - t0), Math.round(ms)]);
+          }
           if (watching) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -260,7 +301,10 @@ try {
           if (performance.now() - tw > 300 && !renderer?.uploadsPending) break;
         }
         const readyMs = Math.round(performance.now() - t0);
+        readyAt = performance.now();
+        await new Promise((res) => setTimeout(res, settleMs));
         watching = false;
+        if (ft) ft.enabled = false;
         const lv = globalThis.__3dheat.useStore.getState().level;
         return {
           ok,
@@ -268,6 +312,11 @@ try {
           readyMs,
           loadFrameMax: Math.round(Math.max(0, ...gaps)),
           loadFramesOver50: gaps.filter((g) => g > 50).length,
+          settleFrameMax: Math.round(Math.max(0, ...settle.map(([, g]) => g))),
+          settleLong: settle.filter(([, g]) => g > 34).map(([at, g]) => [Math.round(at - g), Math.round(g)]),
+          loadLong: long.map(([a, b]) => [Math.round(a - t0) - readyMs, Math.round(b - a)]),
+          events: events.map(([at, what]) => [at - readyMs, what]),
+          gpuLong: gpuLong.map(([at, ms]) => [at - readyMs, ms]),
           long,
           mb: +(bytes.size / 1e6).toFixed(1),
           tris: lv?.triangles,
@@ -275,8 +324,7 @@ try {
           bounds: lv?.bounds,
           backend: globalThis.__3dheat_engine.live.backend,
         };
-      }, [name, FILE_PORT]);
-      await page.waitForTimeout(4000);
+      }, [name, FILE_PORT, SETTLE_MS]);
     } catch (e) {
       await failed(e);
       continue;
@@ -367,6 +415,11 @@ try {
 } finally {
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify(results, null, 1));
   await finish();
+}
+if (MAX_FRAME > 0) {
+  const over = results.filter((r) => r.failed || Math.max(r.loadFrameMax ?? 0, r.settleFrameMax ?? 0) > MAX_FRAME);
+  for (const r of over) console.log(`FAIL ${r.name}: ${r.failed ?? `longest frame ${Math.max(r.loadFrameMax, r.settleFrameMax)} ms > ${MAX_FRAME}`}`);
+  process.exitCode = over.length ? 1 : 0;
 }
 
 /** The close look at the glass (see --glass at the top). */

@@ -438,7 +438,7 @@ async function bakeOcclusion(px: Uint8ClampedArray, images: RawImage[], plan: At
     }
     const w = cell.width + 2 * GUTTER;
     const h = cell.height + 2 * GUTTER;
-    const c = new OffscreenCanvas(w, h).getContext('2d');
+    const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     if (!c) {
       bitmap.close();
       continue;
@@ -498,8 +498,10 @@ export async function composeSurface(images: RawImage[], plan: AtlasPlan, tiling
   const { width, height } = surfaceAtlasSize(plan.width, plan.height);
   const sx = width / plan.width;
   const sy = height / plan.height;
-  const nrm = new OffscreenCanvas(width, height).getContext('2d');
-  const mr = new OffscreenCanvas(width, height).getContext('2d');
+  // CPU canvases (`willReadFrequently`): read back below, and a GPU one's read held the browser's GPU process 50-85 ms
+  // each, a dropped frame on the page however busy the worker was (canvasReadback.test.ts).
+  const nrm = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  const mr = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
   if (!nrm || !mr) return null;
   nrm.fillStyle = 'rgb(128, 128, 255)';
   nrm.fillRect(0, 0, width, height);
@@ -677,7 +679,8 @@ export async function encodeAtlas(blob: Blob): Promise<Blob> {
     }
   }
   const canvas = new OffscreenCanvas(raw.width, raw.height);
-  const ctx = canvas.getContext('2d');
+  // A CPU canvas: its picture is read back to encode it (a GPU one's read holds the GPU process).
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return blob;
   ctx.putImageData(new ImageData(new Uint8ClampedArray(top.buffer as ArrayBuffer, top.byteOffset, top.byteLength), raw.width, raw.height), 0, 0);
   return canvas.convertToBlob({ type: opaque ? 'image/jpeg' : 'image/webp', quality: 0.92 });
