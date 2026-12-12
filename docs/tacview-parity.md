@@ -154,7 +154,7 @@ Where to find the features: the **Match** tab, **Figure replay** (or **Figure ov
 | ACMI text and zip | [Tacview ACMI](tacview-acmi.md) | done |
 | GPX, KML, CSV, NMEA, IGC, FIT, DIS... | **GPX** (tracks, routes, waypoints; Garmin heart rate, cadence, power, temperature), **KML/KMZ** (gx:Track, LineString, Point), **NMEA 0183** (RMC and GGA of any talker, checksums checked, across midnight), **IGC** (B records, date, pilot and glider), **FIT** (record messages, compressed timestamps) - each placed by latitude and longitude on the plane at the tracks' middle, so the world backdrop lines up; heading, pitch and speed from the file or from fix to fix. CSV and Parquet as before | new (DIS n/a: a live network protocol) |
 | Native recorders (DCS, BMS, IL-2, MSFS...) | 3DHeat's own converters (War Thunder, CS2, Squad, Arma and others) | done (own) |
-| Real-time telemetry over TCP, ADS-B | Not built | n/a (replays after the match) |
+| Real-time telemetry over TCP, ADS-B | [Watching a game live](live.md): Tacview real-time telemetry (DCS) through the 3DHeat Watcher, also War Thunder and the other Watcher games; heat, trails and figures as it happens, into multiplayer sessions too. ADS-B not built | new (real-time); ADS-B n/a |
 | Synchronised audio/video | **Audio and video**: a local file plays, pauses, seeks and changes speed with the timeline from a set start (**Starts now**, ±0.1 s); a video in a resizable panel over the view, or picture-in-picture. The file stays in the browser | new |
 | Video export | [Camera path and video](camera-path-and-video.md) | done |
 

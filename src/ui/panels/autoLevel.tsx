@@ -19,6 +19,7 @@
  * which level was picked, with a way to change it.
  */
 
+import { sameData } from '../../state/lineage';
 import { create } from 'zustand';
 import { useEffect } from 'react';
 import { fetchCatalogIndex, levelForMap, type CatalogItem } from '../../data/catalogIndex';
@@ -274,7 +275,7 @@ async function streamTheatreUnder(d: Dataset): Promise<boolean> {
   useAutoLevel.setState({ label: th.name });
   const placement: GeoPlacement = { geo: d.geo, axes: d.axes ?? null };
   const game = th.game === 'dcs' ? await dcsGroundUnder(d, th).catch(() => null) : null;
-  if (levelTaken() || useStore.getState().dataset !== d) return false;
+  if (levelTaken() || !sameData(useStore.getState().dataset, d)) return false;
   const lv = streamedLevel(th, placement, worldLevelFrom, { imagery: false, runways: true }, game ?? undefined);
   useStore.getState().setLevel(lv);
   useAutoLevel.setState({ status: 'loaded', level: lv.name, label: th.name });
@@ -289,7 +290,7 @@ async function pickLevel(d: Dataset): Promise<void> {
   useAutoLevel.setState({ status: 'loading' });
   if (wanted?.map) {
     const hit = levelForMap(await catalogItems(), wanted.map, game);
-    if (levelTaken() || useStore.getState().dataset !== d) return void useAutoLevel.setState({ status: 'none' });
+    if (levelTaken() || !sameData(useStore.getState().dataset, d)) return void useAutoLevel.setState({ status: 'none' });
     if (hit) return loadCatalogLevel(hit);
   }
   // A recording on the earth: its theatre, streamed.
@@ -297,7 +298,7 @@ async function pickLevel(d: Dataset): Promise<void> {
     if (await streamTheatreUnder(d)) return;
     if (levelTaken()) return void useAutoLevel.setState({ status: 'none' });
   }
-  if (game && TRACK_GROUND_GAMES.test(game) && !levelTaken() && useStore.getState().dataset === d) {
+  if (game && TRACK_GROUND_GAMES.test(game) && !levelTaken() && sameData(useStore.getState().dataset, d)) {
     const g = trackGround(d);
     if (g) {
       const label = t('app.autoLevel.fromTracks', { map: wanted?.map || d.name });

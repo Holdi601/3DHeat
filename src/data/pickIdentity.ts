@@ -54,6 +54,13 @@ const GAME_NAMES: Record<string, string> = {
   beamng: 'BeamNG.drive',
 };
 
+/** Game ids by their names in lower case ("war thunder" -> warthunder), the first id of a name. */
+export const GAME_IDS: Record<string, string> = Object.fromEntries(
+  Object.entries(GAME_NAMES)
+    .reverse()
+    .map(([id, name]) => [name.toLowerCase(), id]),
+);
+
 /** A game id as a name; the id itself when it is not one listed. */
 export function gameName(id: string | null | undefined): string | null {
   if (!id) return null;

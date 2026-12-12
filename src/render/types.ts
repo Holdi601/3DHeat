@@ -940,7 +940,11 @@ export interface Renderer {
    * match and lets the near plane come in to centimetres when it is.
    */
   readonly reverseZ: boolean;
-  setDataset(dataset: Dataset | null): void;
+  /**
+   * `hold`: the same data with more rows (a live view's next dataset): a renderer that can keeps drawing the dataset
+   * before until the new one is all on the GPU.
+   */
+  setDataset(dataset: Dataset | null, opts?: { hold?: boolean }): void;
   /**
    * The routes for line heat, one link per row of the current dataset (see
    * `data/lines.ts`), or null to free them. Called after `setDataset`.

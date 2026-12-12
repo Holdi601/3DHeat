@@ -10,6 +10,7 @@
  * the generator itself is a developer tool (`DevToolsPanel`).
  */
 
+import { connect } from '../../live/live';
 import { noteNames } from '../../crash/trail';
 import { useEffect, useMemo, useState } from 'react';
 import { filesFromDataTransfer, type PickedFile } from '../../data/filePick';
@@ -136,6 +137,9 @@ export function StartScreen() {
         </button>
         <button type="button" onClick={() => openSessionFile()} title={t('heat.sourcePanel.openSessionTitle')}>
           {t('app.empty.start.openSession')}
+        </button>
+        <button type="button" data-testid="start-live" onClick={() => connect()} title={t('live.openTitle')}>
+          {t('live.open')}
         </button>
       </div>
       <div className="start-formats">{t('app.empty.start.formats')}</div>

@@ -774,7 +774,75 @@ export class Webgl2Renderer implements Renderer {
 
   // ----------------------------------------------------------------- dataset
 
-  setDataset(dataset: Dataset | null): void {
+  /**
+   * A newer dataset of the same data going up while the one before is still drawn (`setDataset(d, { hold: true })`,
+   * a live view's next dataset a few times a second): its chunks land here, and once all have, it takes the old
+   * one's place in one frame, so the heat and the trails never blink or thin out while it uploads.
+   */
+  private staged: {
+    dataset: Dataset;
+    pending: PendingChunk[];
+    landed: GpuChunk[];
+    residentRows: number;
+    bytes: number;
+    /** Routes set meanwhile (for the new dataset's rows), applied when it takes over; undefined: none set. */
+    lines: LineData | null | undefined;
+  } | null = null;
+
+  /** Whether a newer dataset is uploading behind the one drawn. */
+  get stagedPending(): boolean {
+    return !!this.staged;
+  }
+
+  private dropStaged(): void {
+    const s = this.staged;
+    if (!s) return;
+    this.staged = null;
+    const gl = this.gl;
+    for (const j of s.pending) {
+      for (const t of j.posTex) gl.deleteTexture(t);
+      for (const t of j.timeTex ?? []) gl.deleteTexture(t);
+    }
+    for (const c of s.landed) {
+      for (const t of c.posTex) gl.deleteTexture(t);
+      for (const t of c.timeTex ?? []) gl.deleteTexture(t);
+      if (c.lineTex) gl.deleteTexture(c.lineTex);
+    }
+  }
+
+  /** The new dataset's chunks, planned beside the drawn ones; null when both do not fit the budget at once. */
+  private planStaged(dataset: Dataset): NonNullable<typeof this.staged> | null {
+    const bytesPerRow = 8 + (dataset.time && dataset.lifetime ? 4 : 0);
+    const cost = (r: number) => Math.ceil(r / ROW_TEX_WIDTH) * ROW_TEX_WIDTH * bytesPerRow;
+    const pending: PendingChunk[] = [];
+    let bytes = 0;
+    for (let start = 0; start < dataset.count; start += CHUNK_ROWS) {
+      const rows = Math.min(CHUNK_ROWS, dataset.count - start);
+      pending.push(pendingChunk(start, rows, bytesPerRow > 8));
+      bytes += cost(rows);
+    }
+    if (this.gpuBytesUsed + bytes > this.gpuBudgetBytes) return null;
+    return { dataset, pending, landed: [], residentRows: dataset.count, bytes, lines: undefined };
+  }
+
+  setDataset(dataset: Dataset | null, opts?: { hold?: boolean }): void {
+    this.dropStaged();
+    // The same data with more rows while the drawn one is all there: it goes up behind it.
+    if (opts?.hold && dataset && dataset.count > 0 && this.dataset && this.chunks.length > 0 && this.pendingChunks.length === 0) {
+      const staged = this.planStaged(dataset);
+      if (staged) {
+        this.staged = staged;
+        return;
+      }
+    }
+    this.teardownData();
+    this.dataset = dataset;
+    if (!dataset || dataset.count === 0) return;
+    this.planDataset(dataset);
+  }
+
+  /** Every texture of the dataset drawn, gone. */
+  private teardownData(): void {
     const gl = this.gl;
     for (const c of this.chunks) {
       for (const t of c.posTex) gl.deleteTexture(t);
@@ -806,9 +874,10 @@ export class Webgl2Renderer implements Renderer {
     this.gpuBytesUsed = 0;
     this.residentRows = 0;
     this.droppedRows = 0;
-    this.dataset = dataset;
-    if (!dataset || dataset.count === 0) return;
+  }
 
+  /** The chunks of a dataset just set, queued for upload, and its sign tables. */
+  private planDataset(dataset: Dataset): void {
     // Hard stop on GPU memory. WebGL will happily accept allocations it cannot
     // service and then either fail the context or fall back to system memory at
     // catastrophic cost, so the budget is enforced here rather than discovered.
@@ -846,6 +915,11 @@ export class Webgl2Renderer implements Renderer {
       this.residentRows += rows;
     }
 
+    this.makeSignTable(dataset);
+  }
+
+  private makeSignTable(dataset: Dataset): void {
+    const gl = this.gl;
     // Two rows: row 0 the group table, row 1 the categories of a difference split
     // by column. Both at once, because a split by column still has to leave hidden
     // groups hidden. Wide enough for the group ids and the categories of any
@@ -1812,6 +1886,53 @@ export class Webgl2Renderer implements Renderer {
    * grew with the row count.
    */
   private flushDataUpload(): void {
+    if (this.staged) {
+      this.flushStaged();
+      return;
+    }
+    this.uploadChunks();
+  }
+
+  /**
+   * The staged dataset's chunks go up as any dataset's do (the same packing, the same few milliseconds a frame),
+   * landing beside the drawn ones; when the last has landed it takes over.
+   */
+  private flushStaged(): void {
+    const s = this.staged!;
+    const drawn = { chunks: this.chunks, pending: this.pendingChunks, dataset: this.dataset, lines: this.lines, bytes: this.gpuBytesUsed, idle: this.uploadIdle, gen: this.dataGeneration };
+    this.chunks = s.landed;
+    this.pendingChunks = s.pending;
+    this.dataset = s.dataset;
+    this.lines = null;
+    this.uploadIdle = false;
+    try {
+      this.uploadChunks();
+    } finally {
+      s.landed = this.chunks;
+      s.pending = this.pendingChunks;
+      this.chunks = drawn.chunks;
+      this.pendingChunks = drawn.pending;
+      this.dataset = drawn.dataset;
+      this.lines = drawn.lines;
+      this.gpuBytesUsed = drawn.bytes;
+      this.uploadIdle = drawn.idle;
+      this.dataGeneration = drawn.gen;
+    }
+    if (s.pending.length > 0) return;
+    // All there: the new chunks in, the old ones gone, in this one frame.
+    this.staged = null;
+    this.teardownData();
+    this.uploadIdle = false;
+    this.dataset = s.dataset;
+    this.chunks = s.landed;
+    this.residentRows = s.residentRows;
+    this.gpuBytesUsed = s.bytes;
+    this.makeSignTable(s.dataset);
+    this.dataGeneration++;
+    if (s.lines !== undefined) this.setLines(s.lines);
+  }
+
+  private uploadChunks(): void {
     const ds = this.dataset;
     if (!ds || this.pendingChunks.length === 0) return;
     if (this.uploadIdle) {
@@ -1975,6 +2096,11 @@ export class Webgl2Renderer implements Renderer {
   }
 
   setLines(lines: LineData | null): void {
+    // The routes of a dataset still going up behind the drawn one: theirs once it takes over; the drawn routes stay.
+    if (this.staged) {
+      this.staged.lines = lines;
+      return;
+    }
     const gl = this.gl;
     for (const c of this.chunks) {
       if (c.lineTex) {

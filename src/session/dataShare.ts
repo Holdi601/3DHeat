@@ -162,6 +162,11 @@ async function upload(body: Blob, name: string): Promise<{ hash: string; size: n
   }
 }
 
+/** The host publishes one blob by its hash (a live session's snapshot, `liveFeed.ts`). */
+export function publishBlob(body: Blob, name: string): Promise<{ hash: string; size: number }> {
+  return upload(body, name);
+}
+
 /**
  * The host publishes the loaded data: every file of the pick (two at a time),
  * then their list; the session's data names the list. False when nothing is loaded.

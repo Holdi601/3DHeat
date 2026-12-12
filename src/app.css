@@ -2402,3 +2402,75 @@ html.native-viewport .stage {
   gap: 6px;
   font-size: 12px;
 }
+
+/* The Live card (src/ui/live/LiveCard.tsx): top right over the view. */
+.live-card {
+  position: absolute;
+  right: 12px;
+  top: 52px;
+  width: 300px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  z-index: 5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.live-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.live-card-game {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-close {
+  margin-left: auto;
+  font-size: 16px;
+  line-height: 1;
+}
+.live-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #d93a2b;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.live-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.live-session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-session > span:first-child {
+  flex: 1;
+}
+.live-dim {
+  color: var(--text-dim);
+}
+.live-feed {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-dim);
+}
+.live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.live-error {
+  margin-top: 6px;
+  color: var(--danger, #d93a2b);
+}

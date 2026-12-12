@@ -43,6 +43,9 @@ import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type
 import { ServerClock } from './serverClock';
 import { ViewSync } from './viewSync';
 import { boardLiveTick, receiveBoardLive } from './boardLive';
+import { liveSwap } from '../live/liveData';
+import type { Dataset } from '../state/types';
+import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
 import { markLiveTick, receiveMarkLive } from './markLive';
 import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
 import { usePlanStore } from '../state/planStore';
@@ -412,6 +415,7 @@ class SessionClient {
     this.acks.clear();
     presence.clear();
     clearLiveRulers();
+    clearLiveFeed();
     clearLacks();
     this.view.pending = null;
     this.view.peek = null;
@@ -563,6 +567,8 @@ class SessionClient {
     // The data loaded, not the figure overlay standing in for it (a mode, not a load).
     const shown = useStore.getState().dataset;
     const data = isOverlay(shown) ? this.lastData : loadedDataset();
+    // A live view's newer dataset (`live/live.ts`) is more of the same data, not data loaded.
+    if (data !== this.lastData && liveSwap(this.lastData as Dataset | null, data as Dataset | null)) this.lastData = data;
     if (data !== this.lastData) {
       this.lastData = data;
       this.dataAt = performance.now();
@@ -588,6 +594,15 @@ class SessionClient {
     markLiveTick(performance.now(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // A ruler this viewer holds up: the others see its line and length.
     measureLiveTick(performance.now(), this.ruler(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    // The game the host watches live: its rows to the members (live/live.ts, liveFeed.ts).
+    liveFeedTick(
+      performance.now(),
+      st.role,
+      st.members.filter((m) => m.connected && m.id !== st.me).length,
+      this.view.hostId(),
+      (json, to) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: to ?? [] } }),
+      (json, to) => this.send({ case: 'view', value: { kind: VIEW_NUM.want, json, to: [to] } }),
+    );
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();
@@ -823,6 +838,9 @@ class SessionClient {
           break;
         }
         // A figure dragged on the tactics board, as it moves (not a view change).
+        // The host's live game, and a member asking for rows it lacks.
+        if (kind === 'clock' && receiveLiveFeed(v.from, v.json, this.view.hostId())) break;
+        if (kind === 'want' && receiveLiveAsk(v.from, v.json, st.role === 'host')) break;
         if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json))) break;
         this.view.receive(v.from, kind, v.json, at);
         break;

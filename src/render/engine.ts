@@ -148,6 +148,7 @@ import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
+import { liveSwap } from '../live/liveData';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
 interface CameraStash {
@@ -903,6 +904,11 @@ export class Engine {
    * frame times (a slow frame does not leave this viewer behind, and nothing has to catch up afterwards).
    */
   sessionClock: (() => number | null) | null = null;
+  /**
+   * Live data (src/live): the newest rows are still coming, so playing past the data's end holds there and
+   * goes on when they arrive, instead of stopping or starting over.
+   */
+  liveHold = false;
   /** A paused playhead eased to here (someone else dragging the timeline, a step at a time), or null. */
   glideTarget: number | null = null;
   /** The session's clock for the race replay and the tactics board's playback, as `sessionClock` is for the data's. */
@@ -3657,7 +3663,10 @@ export class Engine {
      */
     // The same rows with other heights (the ground fit, `data/groundFitRun.ts`): no load to announce, and the time,
     // the exposure and the view stay as they are; the rows go up again with their new heights.
-    const newHeights = heightsOnly(this.dataset, s.dataset);
+    // A live view's newer dataset (`live/live.ts`), the same session with more rows, a few times a second: not
+    // announced as a load either, and the time, the exposure and the view stay as they are.
+    const liveMore = s.dataset !== this.dataset && liveSwap(this.dataset, s.dataset);
+    const newHeights = heightsOnly(this.dataset, s.dataset) || liveMore;
     if (s.dataset !== this.dataset && s.dataset && this.uploadAnnounced !== s.dataset && !newHeights) {
       this.uploadAnnounced = s.dataset;
       useStore.getState().setLoad({
@@ -3717,7 +3726,8 @@ export class Engine {
       // is the user's deliberate choice and applies; only the ceiling the slider
       // stops at caps it, so a value set from the console cannot exceed that.
       renderer.gpuBudgetBytes = effectiveGpuBudget(s.budget.gpuBudgetBytes, s.budget.gpuBudgetMax, s.budget.gpuBudgetLive);
-      renderer.setDataset(s.dataset);
+      // A live view's newer dataset goes up behind the one drawn, which stays until it is all there.
+      renderer.setDataset(s.dataset, liveMore ? { hold: true } : undefined);
       if (s.dataset && !newHeights) {
         // Cleared only once the upload is actually done, so the panel does not
         // claim success while the thread is still packing buffers.
@@ -3874,7 +3884,7 @@ export class Engine {
       // Starting from the end restarts, the way every media player does. Without
       // this, pressing Play after a run to the end looks like a dead button.
       const span = range[1] - range[0];
-      if (span > 0 && !back && this.playhead >= range[1] - span * 1e-4) this.playhead = range[0];
+      if (span > 0 && !back && !this.liveHold && this.playhead >= range[1] - span * 1e-4) this.playhead = range[0];
       if (span > 0 && back && this.playhead <= range[0] + span * 1e-4) this.playhead = range[1];
     }
     // Played while easing to someone's drag: from where the drag ended.
@@ -3892,7 +3902,9 @@ export class Engine {
     if (playing && clocked !== null) {
       this.playhead = clocked;
       this.catchUp = 0;
-      if (this.playhead > range[1] || this.playhead < range[0]) {
+      if (this.liveHold && this.playhead > range[1]) {
+        this.playhead = range[1];
+      } else if (this.playhead > range[1] || this.playhead < range[0]) {
         this.playhead = back ? range[0] : range[1];
         useStore.getState().setPlaying(false);
       }
@@ -3904,7 +3916,9 @@ export class Engine {
         this.playhead += take;
         this.catchUp -= take;
       }
-      if (this.playhead > range[1] || this.playhead < range[0]) {
+      if (this.liveHold && !back && this.playhead > range[1]) {
+        this.playhead = range[1];
+      } else if (this.playhead > range[1] || this.playhead < range[0]) {
         if (s.timeline.loop) {
           this.playhead = back ? range[1] : range[0];
         } else {

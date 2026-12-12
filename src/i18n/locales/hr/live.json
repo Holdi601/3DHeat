@@ -1,0 +1,22 @@
+{
+  "live.title": "Live",
+  "live.open": "Watch a game live",
+  "live.openTitle": "Show a game you are playing right now, as it happens. Needs the 3DHeat Watcher running on this computer.",
+  "live.connecting": "Looking for the 3DHeat Watcher on this computer…",
+  "live.down": "The 3DHeat Watcher is not running. Start it, then start your game.",
+  "live.retry": "Try again",
+  "live.old": "This 3DHeat Watcher is too old for live view. Please update it.",
+  "live.waiting": "Connected. Start a game: it shows up here as soon as it sends data.",
+  "live.rows": "{rows} points",
+  "live.watch": "Watch",
+  "live.badge": "LIVE",
+  "live.behind": "{seconds} s behind",
+  "live.arrivalTitle": "New data reaches 3DHeat {ms} ms after the game sends it",
+  "live.fromHost": "Live from the host",
+  "live.backToLive": "Back to live",
+  "live.save": "Save recording",
+  "live.saved": "Saved",
+  "live.stop": "Stop",
+  "live.stopTitle": "Stop watching live. What you saw stays here as a replay.",
+  "live.close": "Close"
+}

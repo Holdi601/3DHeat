@@ -1,3 +1,4 @@
+import { connect } from '../../live/live';
 import { noteLoadedFiles } from '../../suspicion/client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { autoMap } from '../../data/automap';
@@ -699,6 +700,9 @@ export function SourcePanel() {
           </button>
           <button onClick={() => void downloadSession(engine, false)} title={t('heat.sourcePanel.saveSessionTitle')}>
             {t('heat.sourcePanel.saveSession')}
+          </button>
+          <button data-testid="source-live" onClick={() => connect()} title={t('live.openTitle')}>
+            {t('live.open')}
           </button>
         </div>
         <RecentSession />

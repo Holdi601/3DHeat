@@ -61,6 +61,8 @@ races/
 *.parquet
 # Except the made-up test vectors both builds are held to (native/vectors/make-build-vectors.mjs).
 !native/vectors/build/*.parquet
+# The live view's test table: made-up rows, written by the Watcher's own code (src/live/fixtures/make_fixture.py).
+!src/live/fixtures/heat.parquet
 *.csv
 *.tsv
 *.npz

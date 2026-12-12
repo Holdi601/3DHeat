@@ -67,6 +67,8 @@ import { LoadCard } from './ui/panels/LoadCard';
 import { TileHeatStatus } from './ui/panels/TileHeatStatus';
 import { useTileHeat } from './render/heatTiles/tileHeat';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
+import { LiveCard } from './ui/live/LiveCard';
+import { setLiveEngine } from './live/live';
 import { tacticsGameFor } from './tactics/games';
 import { usePendingLoad } from './state/pendingLoad';
 import { EntityPanel } from './ui/panels/EntityPanel';
@@ -375,6 +377,7 @@ export function App() {
       e.start();
       setEngine(e);
       setUsageEngine(e);
+      setLiveEngine(e);
       if (import.meta.env.DEV || '__TAURI_INTERNALS__' in globalThis) {
         // Handle for the smoke test and console poking: dev, and the native app's probes.
         (window as unknown as Record<string, unknown>).__3dheat_engine = e;
@@ -386,6 +389,7 @@ export function App() {
       cancelled = true;
       e.dispose();
       setEngine(null);
+      setLiveEngine(null);
     };
   }, []);
 
@@ -690,6 +694,7 @@ export function App() {
               {!dataset && !pendingPick && !tileHeat && !watching && <StartScreen />}
               <LoadCard />
               <AutoLevelChip />
+              <LiveCard />
               <TileHeatStatus />
                 </>
               )}
