@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Siltuma forma",
   "heat.heatPanel.radius": "Spraita rādiuss",
   "heat.heatPanel.radiusHint": "Katra spraita rādiuss pasaules koordinātās. Spraiti vienmēr ir pavērsti pret kameru, tāpēc ar attālumu tie sarūk.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensitāte centrā",
   "heat.heatPanel.edgeIntensity": "Intensitāte malā",
   "heat.heatPanel.edgeIntensityHint": "Siltums spraita ārējā malā. Negatīvas vērtības ap karstajiem punktiem izgriež vēsus oreolus.",

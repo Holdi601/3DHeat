@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "熱度形狀",
   "heat.heatPanel.radius": "Sprite 半徑",
   "heat.heatPanel.radiusHint": "每個 sprite 在世界空間中的半徑。Sprite 永遠面向攝影機，因此會隨距離縮小。",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "中心強度",
   "heat.heatPanel.edgeIntensity": "邊緣強度",
   "heat.heatPanel.edgeIntensityHint": "Sprite 外緣的熱度。負值會在熱點周圍刻出冷色光暈。",

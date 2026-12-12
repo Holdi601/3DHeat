@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Tvar tepla",
   "heat.heatPanel.radius": "Poloměr spritu",
   "heat.heatPanel.radiusHint": "Poloměr každého spritu v prostoru světa. Sprity jsou vždy natočené ke kameře, takže se se vzdáleností zmenšují.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intenzita ve středu",
   "heat.heatPanel.edgeIntensity": "Intenzita na okraji",
   "heat.heatPanel.edgeIntensityHint": "Teplo na vnějším okraji spritu. Záporné hodnoty vyřezávají kolem horkých míst chladné kruhy.",

@@ -18,11 +18,11 @@ import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
 import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
-import type { WorldHeatDraw } from '../worldHeat';
+import { withWorldLook, worldLookOf, type WorldHeatDraw } from '../worldHeat';
 import { GpuWorldHeat, WORLD_BIN_BINDINGS, type WorldBinKind } from './worldHeat';
 import { floatToHalf, halfToFloat } from '../half';
 import { forcedHeatPrecision } from '../webgl2/glutil';
-import { LEVEL_GLASS_OPACITY, solidStructureCount, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
@@ -3048,7 +3048,8 @@ export class WebgpuRenderer implements Renderer {
         if (params.direction && params.direction.field > 0) this.drawHeat(encoder, params, true);
       } else this.clearHeat(encoder);
     }
-    this.composite(encoder, params);
+    // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
+    this.composite(encoder, this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params);
     this.prof?.finish(encoder);
     this.device.queue.submit([encoder.finish()]);
     this.prof?.collect();
@@ -3276,7 +3277,7 @@ export class WebgpuRenderer implements Renderer {
     // occluded by a building - see `sealStructureDepth` in the WebGL2 renderer.
     // It used to close `drawLevel`, before the figures: every figure behind a
     // see-through structure failed the depth test against it and was gone.
-    if (model && slots) this.sealStructures(pass, slots);
+    if (model && slots) this.sealStructures(pass, slots, model);
     // Last: it leaves the pass's scissor at one pixel.
     if (model && slots) this.touchSlab(pass, slots);
 
@@ -3313,9 +3314,22 @@ export class WebgpuRenderer implements Renderer {
     }
   }
 
+  /**
+   * The structures that stand in front of the heat this frame: those drawn (`structuresOcclude`). The seal, the
+   * structure-depth target and the peeled layers all take these and no others.
+   */
+  private occluders(level: LevelDraw | null): { meshes: GpuMesh[]; boxes: boolean } {
+    if (level?.kind !== 'model') return { meshes: [], boxes: false };
+    return {
+      meshes: this.frameMeshes.filter((m) => m.structBuffer && m.structCount > 0 && structuresOcclude(level, !!m.tile)),
+      boxes: !!this.boxes && this.frameBoxes.length > 0 && structuresOcclude(level, true),
+    };
+  }
+
   /** The structures' depth, colour untouched (`structDepthPipeline`). */
-  private sealStructures(pass: GPURenderPassEncoder, slots: MeshSlots): void {
-    for (const m of this.frameMeshes) {
+  private sealStructures(pass: GPURenderPassEncoder, slots: MeshSlots, model: LevelDraw): void {
+    const occ = this.occluders(model);
+    for (const m of occ.meshes) {
       if (!m.structBuffer || m.structCount === 0) continue;
       pass.setPipeline(this.structDepthPipeline);
       pass.setBindGroup(
@@ -3327,7 +3341,7 @@ export class WebgpuRenderer implements Renderer {
       pass.setIndexBuffer(m.structBuffer, 'uint32');
       pass.drawIndexed(m.structCount);
     }
-    if (this.boxes && this.frameBoxes.length) {
+    if (this.boxes && occ.boxes) {
       pass.setPipeline(this.boxes.depth);
       pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, 'structdepth:boxes', slots.seal[0]));
       pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
@@ -3662,8 +3676,9 @@ export class WebgpuRenderer implements Renderer {
   private activeLayers(params: FrameParams): number {
     if (params.heat.occlusion <= 0) return 0;
     if (params.level?.kind !== 'model') return 0;
-    // A wall on a world tile is as much a surface to count as one on the level.
-    if (!this.frameMeshes.some((m) => m.structBuffer && m.structCount > 0) && !this.frameBoxes.length) return 0;
+    // A wall on a world tile is as much a surface to count as one on the level; a hidden one is none.
+    const occ = this.occluders(params.level);
+    if (!occ.meshes.length && !occ.boxes) return 0;
     return this.peelViews.length;
   }
 
@@ -3712,8 +3727,9 @@ export class WebgpuRenderer implements Renderer {
       },
     });
     const model = params.level?.kind === 'model' ? params.level : null;
-    const meshes = model ? this.frameMeshes.filter((m) => m.structBuffer && m.structCount > 0) : [];
-    if (model && (meshes.length > 0 || this.frameBoxes.length > 0)) {
+    const occ = this.occluders(model);
+    const meshes = occ.meshes;
+    if (model && (meshes.length > 0 || occ.boxes)) {
       // The structures' own uniform slots, so the slice applies here as it does
       // to the seal: a wall cut open must stop counting as a wall. And the
       // texture, as in the seal: a leaf card's cut-out texels are no wall,
@@ -3730,7 +3746,7 @@ export class WebgpuRenderer implements Renderer {
         pass.setIndexBuffer(m.structBuffer!, 'uint32');
         pass.drawIndexed(m.structCount);
       }
-      if (this.boxes && this.frameBoxes.length) {
+      if (this.boxes && occ.boxes) {
         pass.setPipeline(this.boxes.depth);
         pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, 'structonly:boxes', offsets[0]));
         pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
@@ -3748,7 +3764,8 @@ export class WebgpuRenderer implements Renderer {
     if (layers === 0) return;
 
     let prev = this.mustDepthView();
-    const meshes = this.frameMeshes.filter((m) => m.structBuffer && m.structCount > 0);
+    const occ = this.occluders(params.level);
+    const meshes = occ.meshes;
     for (let i = 0; i < layers; i++) {
       // [without a texture, with one]: the cut-out test is per mesh.
       const offsets = [this.pushPeelUniform(params, false), this.pushPeelUniform(params, true)];
@@ -3789,7 +3806,7 @@ export class WebgpuRenderer implements Renderer {
         pass.setIndexBuffer(m.structBuffer!, 'uint32');
         pass.drawIndexed(m.structCount);
       }
-      if (this.boxes && this.frameBoxes.length) {
+      if (this.boxes && occ.boxes) {
         const boxPeel = this.boxes.peel;
         pass.setPipeline(boxPeel);
         pass.setBindGroup(
@@ -4044,9 +4061,11 @@ export class WebgpuRenderer implements Renderer {
       if (wh.plan.length > 0) this.binWorld(encoder, params, wh, world, kind, first);
     }
     // Sums laid elsewhere (the cloud from heat bricks): written a slice a frame, then folded.
-    if (wh.upload) world.uploadStep(wh);
-    if (wh.publish) world.publish(wh);
+    if (wh.upload) world.uploadStep(wh, worldLookOf(params));
+    if (wh.publish) world.publish(wh, worldLookOf(params));
     if (world.folding) world.step(encoder, first());
+    // Drawn as the field shown was folded, not as the one being built is (`withWorldLook`).
+    params = withWorldLook(params, world.frontLook);
     const depth = this.mustDepthView();
     const sprites = !!wh.sprites;
     // Nothing to show yet: the sprites drawn above stand in.

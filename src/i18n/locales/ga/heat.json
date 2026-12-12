@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Cruth an teasa",
   "heat.heatPanel.radius": "Ga na sprideanna",
   "heat.heatPanel.radiusHint": "Ga gach sprid i spás an domhain. Bíonn na sprideanna dírithe ar an gceamara i gcónaí, mar sin laghdaíonn sé seo le fad.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Déine sa lár",
   "heat.heatPanel.edgeIntensity": "Déine ar an imeall",
   "heat.heatPanel.edgeIntensityHint": "Teas ag imeall seachtrach na sprideanna. Gearrann luachanna diúltacha fáinní fionnuara timpeall ar spotaí te.",

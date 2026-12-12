@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Kształt ciepła",
   "heat.heatPanel.radius": "Promień sprite'a",
   "heat.heatPanel.radiusHint": "Promień każdego sprite'a w przestrzeni świata. Sprite'y są zawsze zwrócone do kamery, więc maleją wraz z odległością.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensywność w środku",
   "heat.heatPanel.edgeIntensity": "Intensywność na krawędzi",
   "heat.heatPanel.edgeIntensityHint": "Ciepło na zewnętrznej krawędzi sprite'a. Wartości ujemne wycinają chłodne aureole wokół gorących punktów.",

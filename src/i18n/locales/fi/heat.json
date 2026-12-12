@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Lämmön muoto",
   "heat.heatPanel.radius": "Spriten säde",
   "heat.heatPanel.radiusHint": "Kunkin spriten säde maailmakoordinaateissa. Spritet ovat aina kameraa kohti, joten tämä pienenee etäisyyden kasvaessa.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Keskustan voimakkuus",
   "heat.heatPanel.edgeIntensity": "Reunan voimakkuus",
   "heat.heatPanel.edgeIntensityHint": "Lämpö spriten ulkoreunalla. Negatiiviset arvot kaivertavat viileitä sädekehiä kuumien kohtien ympärille.",

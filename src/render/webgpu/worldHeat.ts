@@ -18,7 +18,7 @@
 
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import type { FrameParams } from '../types';
-import { gridCells, type WorldGrid, type WorldHeatDraw } from '../worldHeat';
+import { gridCells, type WorldGrid, type WorldHeatDraw, type WorldLook } from '../worldHeat';
 import { GpuBars } from './worldBars';
 import { GPU_DEPTH_FORMAT, GPU_DEPTH_TEST } from '../depth';
 import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_RATE, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
@@ -668,13 +668,17 @@ export class GpuWorldHeat {
    * The field shown, with the grid it was folded on: kept while a grid of new settings (a radius dragged, a new
    * level) is built, so the picture never goes blank between the two.
    */
-  private front: { tex: GPUTexture; view: GPUTextureView; grid: WorldGrid; edges: GPUBuffer } | null = null;
+  private front: { tex: GPUTexture; view: GPUTextureView; grid: WorldGrid; edges: GPUBuffer; look: WorldLook } | null = null;
+  /** The look the field shown was folded for (`withWorldLook`), null before there is one. */
+  get frontLook(): WorldLook | null {
+    return this.front?.look ?? null;
+  }
   /** The layers' edges (relative to the bottom) of the grid being built. */
   private buildEdges: GPUBuffer | null = null;
   private back: GPUTexture | null = null;
   private backView: GPUTextureView | null = null;
   /** The fold under way: its phase and the next layer, spread over frames by `FOLD_TAPS_PER_FRAME`. */
-  private fold: { phase: 'across' | 'up'; next: number; d: WorldHeatDraw } | null = null;
+  private fold: { phase: 'across' | 'up'; next: number; d: WorldHeatDraw; look: WorldLook } | null = null;
   /** Folds finished: a new field is shown each time it goes up. */
   swaps = 0;
   private taps: GPUBuffer | null = null;
@@ -886,11 +890,11 @@ export class GpuWorldHeat {
   }
 
   /** Start folding the sums into a new field: done over the next frames by `step`. */
-  publish(d: WorldHeatDraw): void {
+  publish(d: WorldHeatDraw, look: WorldLook): void {
     // One under way finishes first, then this one starts: restarting it at every publish, a played window that
     // publishes faster than a fold takes would never show a field.
     if (this.fold) {
-      this.again = d;
+      this.again = { d, look };
       return;
     }
     const taps = new Float32Array(d.fold.xz.length + d.fold.y.length);
@@ -902,11 +906,11 @@ export class GpuWorldHeat {
       this.generation++;
     }
     this.device.queue.writeBuffer(this.taps, 0, taps as unknown as BufferSource);
-    this.fold = { phase: 'across', next: 0, d };
+    this.fold = { phase: 'across', next: 0, d, look };
   }
 
   /** Published while a fold was under way: folded next. */
-  private again: WorldHeatDraw | null = null;
+  private again: { d: WorldHeatDraw; look: WorldLook } | null = null;
 
   /** Sums laid elsewhere being written (`WorldHeatDraw.upload`), and the version last written whole. */
   private uploading: { sums: Uint32Array; version: number; at: number } | null = null;
@@ -917,7 +921,7 @@ export class GpuWorldHeat {
    * few hundred megabytes in one write held a frame - then folded and shown as the rows' are. A new version starts
    * only between folds, so a fold never reads sums half written.
    */
-  uploadStep(d: WorldHeatDraw): void {
+  uploadStep(d: WorldHeatDraw, look: WorldLook): void {
     const u = d.upload;
     if (!u || !this.sums) return;
     if (!this.uploading && u.version !== this.uploadedVersion && !this.fold && u.sums.byteLength === this.sums.size) {
@@ -931,7 +935,7 @@ export class GpuWorldHeat {
     if (job.at >= job.sums.byteLength) {
       this.uploading = null;
       this.uploadedVersion = job.version;
-      this.publish(d);
+      this.publish(d, look);
     }
   }
 
@@ -1007,7 +1011,7 @@ export class GpuWorldHeat {
         } else {
           // Done: the folded field is shown from now on.
           const old = this.front;
-          this.front = { tex: this.back!, view: this.backView!, grid: g, edges: this.buildEdges! };
+          this.front = { tex: this.back!, view: this.backView!, grid: g, edges: this.buildEdges!, look: job.look };
           // The old field becomes the next one folded into, where it is of this grid; else it goes.
           if (old && old.grid === g && old.edges === this.buildEdges) {
             this.back = old.tex;
@@ -1024,7 +1028,7 @@ export class GpuWorldHeat {
           this.fold = null;
           const again = this.again;
           this.again = null;
-          if (again) this.publish(again);
+          if (again) this.publish(again.d, again.look);
         }
       }
     }

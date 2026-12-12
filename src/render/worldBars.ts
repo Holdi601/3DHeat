@@ -82,6 +82,21 @@ export interface BarLayout {
   hex: boolean;
 }
 
+/**
+ * A bar's width, world units: the bars' own grain (`HeatSettings.barSize`), or, unset (0, settings saved before it),
+ * the heat's radius as it used to be. Its own slider: the radius sets the spots, the paint and the cloud, and with it
+ * also setting the bars every change of the spots' size grew or shrank the towers (user test 2026-12-12, H1).
+ */
+export function barWidth(h: { barSize?: number; radius: number }): number {
+  const w = h.barSize ?? 0;
+  return Number.isFinite(w) && w > 0 ? w : h.radius;
+}
+
+/** The radius a world heat's field is built with: the bars' width for the bars, the heat's radius for the rest. */
+export function worldRadiusFor(kind: 'surface' | 'volume' | 'bars', h: { barSize?: number; radius: number }): number {
+  return kind === 'bars' ? barWidth(h) : h.radius;
+}
+
 /** Bars across and down for `k` field cells a bar. */
 function counts(g: Pick<WorldGrid, 'nx' | 'nz'>, k: number, hex: boolean): [number, number] {
   if (!hex) return [Math.ceil(g.nx / k), Math.ceil(g.nz / k)];

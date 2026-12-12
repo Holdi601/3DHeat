@@ -404,7 +404,13 @@ export function App() {
                   <LayoutReference />
                 </>
               }
-              present={<CameraPanel />}
+              present={
+                <>
+                  {/* The map slice in every tab (user test 2026-12-12, H7). */}
+                  <SlicePanel />
+                  <CameraPanel />
+                </>
+              }
             />
           ) : raceTab ? (
             <>
@@ -418,6 +424,7 @@ export function App() {
               </TaskGroup>
               <TaskGroup task="present">
                 <RacePanel part="present" />
+                <SlicePanel />
                 <CameraPanel />
               </TaskGroup>
             </>
@@ -469,6 +476,7 @@ export function App() {
                   {matchView === 'replay' && <TeamPanel />}
                   <MatchPanel />
                   <FilterPanel />
+                  <SlicePanel />
                 </Staged>
               </TaskGroup>
               <TaskGroup task="compare">

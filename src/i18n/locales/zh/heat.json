@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "热度形状",
   "heat.heatPanel.radius": "精灵半径",
   "heat.heatPanel.radiusHint": "每个精灵在世界空间中的半径。精灵始终朝向相机，所以距离越远显得越小。",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "中心强度",
   "heat.heatPanel.edgeIntensity": "边缘强度",
   "heat.heatPanel.edgeIntensityHint": "精灵外缘处的热度。负值会在热点周围刻出冷色光环。",

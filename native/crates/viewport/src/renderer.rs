@@ -2011,13 +2011,14 @@ impl Renderer {
         // Last in the pass, and depth only: what changes is the depth the heat pass samples, so a
         // wall occludes the heat behind it (`sealStructures`).
         if lv.on {
-            for m in self.meshes() {
+            // Only the structures drawn (`structuresOcclude`): a hidden wall hides no heat.
+            for m in self.meshes().filter(|m| occludes(p, m.tile)) {
                 if let Some(s) = &m.structure {
                     let pipe = if self.plain(p, m.texture.is_some()) { &self.occ.seal_plain } else { &self.occ.seal };
                     self.draw_set(&mut pass, pipe, lv.seal[m.texture.is_some() as usize], m, s);
                 }
             }
-            if let (true, Some(t)) = (lv.boxes, &p.terrain) {
+            if let (true, true, Some(t)) = (lv.boxes, occludes(p, true), &p.terrain) {
                 self.draw_boxes_with(&mut pass, &self.terrain.depth, lv.seal[0], t);
             }
         }
@@ -2274,8 +2275,8 @@ impl Renderer {
         if !p.flag(F_HIDE_BEHIND_GROUND) {
             return;
         }
-        let boxes = p.flag(F_LEVEL_ON) && self.terrain.any_boxes(p.terrain.as_ref());
-        let on = p.flag(F_LEVEL_ON) && (self.meshes().any(|m| m.structure.is_some()) || boxes);
+        let boxes = p.flag(F_LEVEL_ON) && occludes(p, true) && self.terrain.any_boxes(p.terrain.as_ref());
+        let on = p.flag(F_LEVEL_ON) && (self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile)) || boxes);
         let offs = on.then(|| {
             let f = p.frame.as_ref().unwrap();
             let tint = [f[F_STRUCT_TINT], f[F_STRUCT_TINT + 1], f[F_STRUCT_TINT + 2]];
@@ -2303,7 +2304,7 @@ impl Renderer {
             multiview_mask: None,
         });
         if let Some(offs) = offs {
-            for m in self.meshes() {
+            for m in self.meshes().filter(|m| occludes(p, m.tile)) {
                 if let Some(s) = &m.structure {
                     let pipe = if self.plain(p, m.texture.is_some()) { &self.occ.seal_plain } else { &self.occ.seal };
                     self.draw_set(&mut pass, pipe, offs[m.texture.is_some() as usize], m, s);
@@ -2359,7 +2360,7 @@ impl Renderer {
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.occ.peel);
-            for l in self.meshes() {
+            for l in self.meshes().filter(|m| occludes(p, m.tile)) {
                 let Some(s) = &l.structure else { continue };
                 pass.set_bind_group(0, &g0[l.texture.is_some() as usize], &[]);
                 pass.set_bind_group(1, &self.atlas_group(&self.occ.peel, Some(l)), &[]);
@@ -2368,7 +2369,7 @@ impl Renderer {
                 pass.set_vertex_buffer(2, l.tiles.slice(..));
                 crate::occlusion::draw_runs(&mut pass, s, self.view.as_ref());
             }
-            if let (true, Some(t)) = (self.terrain.any_boxes(p.terrain.as_ref()), &p.terrain) {
+            if let (true, true, Some(t)) = (occludes(p, true), self.terrain.any_boxes(p.terrain.as_ref()), &p.terrain) {
                 // Its own group: a group made from one pipeline's automatic layout is not valid with another's.
                 let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("boxes peel"),
@@ -2391,7 +2392,8 @@ impl Renderer {
         if !p.flag(F_LEVEL_ON) {
             return 0;
         }
-        self.occ.active_layers(p.f(F_OCCLUSION), self.meshes().any(|m| m.structure.is_some()) || self.terrain.any_boxes(p.terrain.as_ref()))
+        let walls = self.meshes().any(|m| m.structure.is_some() && occludes(p, m.tile));
+        self.occ.active_layers(p.f(F_OCCLUSION), walls || (occludes(p, true) && self.terrain.any_boxes(p.terrain.as_ref())))
     }
 
     /// The ground grid and the axes (`buildGridVertices`), made again when they change.
@@ -3290,8 +3292,11 @@ impl Renderer {
     fn composite_uniform(&self, p: &Packet) -> [f32; COMPOSITE_UNIFORM_BYTES as usize / 4] {
         // `composite`.
         let mut u = [0f32; COMPOSITE_UNIFORM_BYTES as usize / 4];
-        let signed = p.f(F_MODE) as u32 == 1 || p.flag(F_SIGNED);
-        u[0] = 1.0 / p.f(F_HEAT_GAIN).max(1e-9);
+        // Over a paint, a cloud or bars, coloured as their field was folded (world_heat.rs `Look`).
+        let world = self.world_heat.shown() && p.world.as_ref().is_some_and(|w| !w.release) && p.f(F_MODE) as u32 != 4;
+        let look = if world { self.world_heat.look(p) } else { world_heat::Look::of(p) };
+        let signed = look.signed;
+        u[0] = 1.0 / look.gain.max(1e-9);
         u[1] = p.f(F_SATURATION);
         u[2] = if signed { 1.0 } else { 0.0 };
         u[3] = p.f(F_RESPONSE);
@@ -3305,10 +3310,10 @@ impl Renderer {
         u[10] = 1.0 / self.width.max(1) as f32;
         u[11] = 1.0 / self.height.max(1) as f32;
         u[12] = if p.flag(F_PERSPECTIVE) { 1.0 } else { 0.0 };
-        u[13] = if p.flag(F_TEAM_COLORS) { 1.0 } else { 0.0 };
+        u[13] = if look.teams { 1.0 } else { 0.0 };
         u[14] = p.f(F_TEAM_BOOST);
         // The rate map's (render/rateMap.ts): composite-only, so moving them never restarts the accumulation.
-        u[15] = if p.flag(F_RATE_ON) { 1.0 } else { 0.0 };
+        u[15] = if p.flag(F_RATE_ON) && (look.rate || !world) { 1.0 } else { 0.0 };
         u[16] = p.f(F_RATE_OVERALL);
         u[17] = p.f(F_RATE_PRIOR);
         u[18] = p.f(F_RATE_MIN);
@@ -3894,4 +3899,11 @@ mod tests {
             assert!((back - v).abs() <= v.abs() * 1e-3 + 1e-7, "{v} -> {back}");
         }
     }
+}
+
+/// Whether a level's structures stand in front of the heat (`structuresOcclude` in render/level.ts): only where they
+/// are drawn - a level mesh by the "Shell faces" switch, a world tile's mesh and boxes by the tiles' own. Hidden walls
+/// hid the heat behind them all the same (user test 2026-12-12, H3).
+fn occludes(p: &Packet, tile: bool) -> bool {
+    p.flag(if tile { F_TILES_FACES } else { F_STRUCT_FACES })
 }

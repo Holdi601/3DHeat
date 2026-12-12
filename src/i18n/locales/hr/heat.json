@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Oblik topline",
   "heat.heatPanel.radius": "Radijus spritea",
   "heat.heatPanel.radiusHint": "Radijus svakog spritea u prostoru svijeta. Spriteovi su uvijek okrenuti prema kameri, pa se s udaljenošću smanjuju.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intenzitet u središtu",
   "heat.heatPanel.edgeIntensity": "Intenzitet na rubu",
   "heat.heatPanel.edgeIntensityHint": "Toplina na vanjskom rubu spritea. Negativne vrijednosti urezuju hladne aureole oko vrućih točaka.",

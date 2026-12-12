@@ -19,7 +19,7 @@
 import { CURVE_U0, CURVE_U1 } from '../../state/curve';
 import { invert4 } from '../volumeContours';
 import type { FrameParams } from '../types';
-import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
+import type { WorldGrid, WorldHeatDraw, WorldLook } from '../worldHeat';
 import { MARCH_STEPS, STAMP_MAX_CELLS } from '../webgpu/worldHeat';
 import { compileProgram, UniformCache, warmPrograms, type FloatTargetSupport } from './glutil';
 import { COMPOSITE_FS, FULLSCREEN_VS, HEAT_VS, LINE_HEAT_VS } from './shaders';
@@ -618,7 +618,11 @@ export class GlWorldHeat {
   private grid: WorldGrid | null = null;
   private acc: Atlas | null = null;
   /** The field shown, with the grid it was built on. */
-  private front: (Atlas & { grid: WorldGrid }) | null = null;
+  private front: (Atlas & { grid: WorldGrid; look: WorldLook }) | null = null;
+  /** The look the field shown was folded for (`withWorldLook`), null before there is one. */
+  get frontLook(): WorldLook | null {
+    return this.front?.look ?? null;
+  }
 
   // The cloud's targets, at the heat target's size.
   private cloud: WebGLTexture | null = null;
@@ -827,7 +831,7 @@ export class GlWorldHeat {
   }
 
   /** The sums into the field shown: from now on it is what the paint and the cloud read. */
-  publish(d: WorldHeatDraw): void {
+  publish(d: WorldHeatDraw, look: WorldLook): void {
     const a = this.acc;
     const p = this.progs.get('copy');
     if (!a || !p || d.grid !== this.grid) return;
@@ -837,10 +841,11 @@ export class GlWorldHeat {
       const made = this.makeAtlas(a.w, a.h, gl.RGBA16F, true);
       if (!made) return;
       this.freeAtlas(f);
-      f = this.front = { ...made, grid: d.grid };
+      f = this.front = { ...made, grid: d.grid, look };
     }
     f.tx = a.tx;
     f.grid = d.grid;
+    f.look = look;
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
     gl.viewport(0, 0, f.w, f.h);
     gl.disable(gl.BLEND);

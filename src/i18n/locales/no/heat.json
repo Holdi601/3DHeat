@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Varmeform",
   "heat.heatPanel.radius": "Sprite-radius",
   "heat.heatPanel.radiusHint": "Radius for hver sprite i verdensrommet. Sprites vender alltid mot kameraet, så dette krymper med avstanden.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensitet i senter",
   "heat.heatPanel.edgeIntensity": "Intensitet i kant",
   "heat.heatPanel.edgeIntensityHint": "Varmen ved spritens ytterkant. Negative verdier skjærer ut kjølige glorier rundt varme punkter.",

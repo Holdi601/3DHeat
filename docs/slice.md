@@ -10,7 +10,7 @@ nav_order: 4
 
 ## Try it
 
-1. Load a level and some data, and open **Slice**.
+1. Load a level and some data, and open **Slice**. It is there in every tab: Heat (under Explore), Match (under Explore), Race and Tactics (under Present).
 2. Tick **Slice the world**. Axis is **Height**.
 3. Drag **Position** up and down: the slab moves through the level.
 4. Make **Thickness** thin for a floor plan, or wide for "everything below here".

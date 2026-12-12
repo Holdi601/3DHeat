@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Oblika toplote",
   "heat.heatPanel.radius": "Polmer sprajta",
   "heat.heatPanel.radiusHint": "Polmer vsakega sprajta v prostoru sveta. Sprajti so vedno obrnjeni proti kameri, zato se z razdaljo manjšajo.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Jakost v središču",
   "heat.heatPanel.edgeIntensity": "Jakost na robu",
   "heat.heatPanel.edgeIntensityHint": "Toplota na zunanjem robu sprajta. Negativne vrednosti okoli vročih točk izrežejo hladne obroče.",

@@ -30,7 +30,7 @@ describe('see-through structures over the figures', () => {
     after(scene, 'this.drawLevel(pass, params.level, mapOffset, slots, false)', 'this.figures.draw(');
     after(scene, 'this.tracks.draw(', 'this.drawLevel(pass, model, mapOffset, slots, true)');
     after(scene, 'this.drawLevel(pass, model, mapOffset, slots, true)', 'this.symbols.draw(');
-    after(scene, 'pass.draw(params.overlayVertCount)', 'this.sealStructures(pass, slots)');
+    after(scene, 'pass.draw(params.overlayVertCount)', 'this.sealStructures(pass, slots, model)');
     const level = gpu.slice(gpu.indexOf('  private drawLevel('), gpu.indexOf('\n  }\n', gpu.indexOf('  private drawLevel(')));
     expect(level).not.toContain('structDepthPipeline');
   });

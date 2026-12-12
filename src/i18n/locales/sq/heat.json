@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Forma e nxehtësisë",
   "heat.heatPanel.radius": "Rrezja e sprite-it",
   "heat.heatPanel.radiusHint": "Rrezja e çdo sprite-i në hapësirën e botës. Sprite-t janë gjithmonë të kthyer nga kamera, ndaj kjo zvogëlohet me largësinë.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensiteti në qendër",
   "heat.heatPanel.edgeIntensity": "Intensiteti në buzë",
   "heat.heatPanel.edgeIntensityHint": "Nxehtësia në buzën e jashtme të sprite-it. Vlerat negative gdhendin aureola të ftohta rreth pikave të nxehta.",

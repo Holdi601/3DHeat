@@ -62,7 +62,7 @@ The **Structures** header shows the structure triangle count; the hint below say
 | **Structure texture** | on when the structures carry textures | Draw structures solid, in their own textures. Switching on sets face opacity to 100% and turns the edges off; switching off returns to the tinted see-through shell at 25%. A textured structure is lit from the side the camera sees, because a sign is two faces back to back and which one wins the depth test is down to rounding. |
 | **Wireframe edges** | on; off above 300,000 structure triangles or when textured | Deduplicated edges of the structures, one line per edge. |
 | **Edge opacity** | 50% | |
-| **Shell faces** | on | A faint surface with a bright Fresnel rim, so a building reads as a volume rather than a cage or a fog bank. |
+| **Shell faces** | on | A faint surface with a bright Fresnel rim, so a building reads as a volume rather than a cage or a fog bank. Off, the structures hide no heat any more (the edges alone are a cage you look through): only what is drawn occludes. |
 | **Face opacity** | 25% (35% above 300,000 structure triangles, 100% textured) | 0-60% on the track, up to 100% with the handle. Keep it low: solid structures hide the data inside them. |
 | **Sharp edges** | on (off when textured) | Shades each triangle by its own normal, computed in the fragment shader from screen-space derivatives. Exported levels are welded and carry averaged normals, which round every box corner into "melted foil"; splitting every vertex to fix it would multiply the vertex buffer. Turn it off for a level whose curved surfaces matter more than its corners. |
 | **Structure tint** | Cyan | A colour picker and the presets **Cyan**, **Amber**, **Violet**, **White**. |

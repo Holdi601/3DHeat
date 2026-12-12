@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Forma del calor",
   "heat.heatPanel.radius": "Radio del sprite",
   "heat.heatPanel.radiusHint": "Radio de cada sprite en el espacio del mundo. Los sprites siempre miran a la cámara, así que se reducen con la distancia.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensidad en el centro",
   "heat.heatPanel.edgeIntensity": "Intensidad en el borde",
   "heat.heatPanel.edgeIntensityHint": "Calor en el borde exterior del sprite. Los valores negativos tallan halos fríos alrededor de los puntos calientes.",

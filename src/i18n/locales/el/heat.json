@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Σχήμα θερμότητας",
   "heat.heatPanel.radius": "Ακτίνα sprite",
   "heat.heatPanel.radiusHint": "Ακτίνα κάθε sprite στον χώρο του κόσμου. Τα sprites είναι πάντα στραμμένα προς την κάμερα, οπότε μικραίνουν με την απόσταση.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Ένταση κέντρου",
   "heat.heatPanel.edgeIntensity": "Ένταση άκρης",
   "heat.heatPanel.edgeIntensityHint": "Θερμότητα στο εξωτερικό χείλος του sprite. Αρνητικές τιμές χαράζουν ψυχρά φωτοστέφανα γύρω από τα θερμά σημεία.",

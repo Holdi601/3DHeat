@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Heatmap-Form",
   "heat.heatPanel.radius": "Sprite-Radius",
   "heat.heatPanel.radiusHint": "Radius jedes Sprites in Weltkoordinaten. Sprites zeigen immer zur Kamera, daher schrumpft er mit der Entfernung.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensität in der Mitte",
   "heat.heatPanel.edgeIntensity": "Intensität am Rand",
   "heat.heatPanel.edgeIntensityHint": "Intensität am äußeren Rand des Sprites. Negative Werte schneiden kühle Höfe um Hotspots.",

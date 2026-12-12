@@ -214,12 +214,32 @@ struct Front {
     geo: Geo,
     field: (wgpu::Texture, wgpu::TextureView),
     edges_rel: wgpu::Buffer,
+    look: Look,
+}
+
+/// What a shown field's colours hang on besides the colour scale (render/worldHeat.ts `WorldLook`): the
+/// difference's sign, the team colours, the rate map's sums and the gain its rows were binned at. A field is drawn
+/// with the look it was folded for until the next one is shown: with the packet's, a switch to Difference showed
+/// the old field in the new mode's colours for as long as the new one took to build (user test 2026-12-12, H4).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Look {
+    pub signed: bool,
+    pub teams: bool,
+    pub rate: bool,
+    pub gain: f32,
+}
+
+impl Look {
+    pub fn of(p: &Packet) -> Look {
+        Look { signed: p.f(F_MODE) as u32 == 1 || p.flag(F_SIGNED), teams: p.flag(F_TEAM_COLORS), rate: p.flag(F_RATE_ON), gain: p.f(F_HEAT_GAIN) }
+    }
 }
 
 /// A fold under way: its phase, the next layer, the weights it folds with.
 struct Fold {
     /// The packet whose publish it folds (`shown_seq` once shown).
     seq: u32,
+    look: Look,
     across: bool,
     next: u32,
     t: u32,
@@ -238,7 +258,7 @@ pub struct WorldHeat {
     weights: Option<WorldFold>,
     fold: Option<Fold>,
     /// Published while a fold was under way: folded next, with the weights and packet of then.
-    again: Option<(WorldFold, u32)>,
+    again: Option<(WorldFold, u32, Look)>,
     /// The packet whose publish the field shown was folded for: the page meters the exposure once
     /// the field of its first publish is shown (`worldHeatSwaps`).
     pub shown_seq: u32,
@@ -352,6 +372,11 @@ impl WorldHeat {
         self.front.is_some()
     }
 
+    /// The look the field shown was folded for (`Look`), else this packet's.
+    pub(super) fn look(&self, p: &Packet) -> Look {
+        self.front.as_ref().map_or_else(|| Look::of(p), |f| f.look)
+    }
+
     /// Bytes held: the grid being built (sums, the pass between the folds, the field being folded) and the field shown.
     pub fn bytes(&self) -> u64 {
         let b = self.build.as_ref().map_or(0, |b| b.geo.cells() * (b.geo.channels as u64 * 12 + 8));
@@ -437,22 +462,22 @@ impl WorldHeat {
     }
 
     /// Start folding the sums into a new field, done over the next frames by `step`.
-    fn publish(&mut self, device: &wgpu::Device, seq: u32) {
+    fn publish(&mut self, device: &wgpu::Device, seq: u32, look: Look) {
         let Some(weights) = self.weights.clone() else { return };
         // One under way finishes first, then this one starts (a played window that publishes
         // faster than a fold takes would otherwise never show a field).
         if self.fold.is_some() {
-            self.again = Some((weights, seq));
+            self.again = Some((weights, seq, look));
             return;
         }
-        self.start(device, weights, seq);
+        self.start(device, weights, seq, look);
     }
 
-    fn start(&mut self, device: &wgpu::Device, w: WorldFold, seq: u32) {
+    fn start(&mut self, device: &wgpu::Device, w: WorldFold, seq: u32, look: Look) {
         let mut taps = w.taps;
         taps.resize(taps.len().max(4), 0.0);
         let taps = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat taps"), contents: bytemuck::cast_slice(&taps), usage: wgpu::BufferUsages::STORAGE });
-        self.fold = Some(Fold { seq, across: true, next: 0, t: w.t, ty: w.ty, taps });
+        self.fold = Some(Fold { seq, look, across: true, next: 0, t: w.t, ty: w.ty, taps });
     }
 
     /// This frame's share of the fold (`step`): as many layers as `WORLD_FOLD_TAPS_PER_FRAME`
@@ -527,12 +552,12 @@ impl WorldHeat {
             let reuse = self.front.take().filter(|o| o.geo == g).map(|o| o.field);
             let next = reuse.unwrap_or_else(|| field_texture(device, &g));
             let folded = std::mem::replace(&mut b.back, next);
-            self.front = Some(Front { geo: g, field: folded, edges_rel: b.edges_rel.clone() });
+            self.front = Some(Front { geo: g, field: folded, edges_rel: b.edges_rel.clone(), look: job.look });
             self.swaps += 1;
             self.shown_seq = job.seq;
             self.fold = None;
-            if let Some((again, seq)) = self.again.take() {
-                self.start(device, again, seq);
+            if let Some((again, seq, look)) = self.again.take() {
+                self.start(device, again, seq, look);
             }
         }
     }
@@ -717,7 +742,7 @@ impl Renderer {
         }
         if publish {
             self.world_heat.publishes += 1;
-            self.world_heat.publish(&self.device, p.seq);
+            self.world_heat.publish(&self.device, p.seq, Look::of(p));
         }
         true
     }
@@ -934,12 +959,14 @@ impl Renderer {
         v[25] = self.heat_h as f32;
         v[26] = self.width as f32 / self.heat_w.max(1) as f32;
         v[27] = g.cell.min(height / g.ny as f32);
-        v[28] = 1.0 / p.f(F_HEAT_GAIN).max(1e-9);
+        // As the field shown was folded (`Look`).
+        let look = self.world_heat.look(p);
+        v[28] = 1.0 / look.gain.max(1e-9);
         v[29] = p.f(F_SATURATION);
-        v[30] = if p.f(F_MODE) as u32 == 1 || p.flag(F_SIGNED) { 1.0 } else { 0.0 };
+        v[30] = if look.signed { 1.0 } else { 0.0 };
         v[31] = p.f(F_RESPONSE);
         v[32] = p.f(F_FLOOR);
-        v[33] = if p.flag(F_TEAM_COLORS) { 1.0 } else { 0.0 };
+        v[33] = if look.teams { 1.0 } else { 0.0 };
         v[34] = p.f(F_TEAM_BOOST);
         v[35] = w.opacity;
         let (lo, hi) = w.band.map_or((1.0, 0.0), |(lo, hi)| (rel(lo, 1), rel(hi, 1)));
@@ -1015,6 +1042,8 @@ impl Renderer {
         let Some(f) = p.frame.as_ref() else { return };
         let Some((_, scene_depth)) = self.depth.as_ref() else { return };
         let g = front.geo;
+        // As the field shown was folded (`Look`).
+        let folded = front.look;
         let (k, bnx, bnz, width) = bar_layout(g.nx, g.nz, g.cell, w.radius, BARS_MAX, look.hex);
         let count = bnx as u64 * bnz as u64;
         let size = (self.width.max(1), self.height.max(1));
@@ -1096,12 +1125,12 @@ impl Renderer {
         v[17] = (g.y0 as f64 - o[1]) as f32;
         v[18] = (g.min_z as f64 - o[2]) as f32;
         v[19] = width;
-        v[20] = 1.0 / p.f(F_HEAT_GAIN).max(1e-9);
+        v[20] = 1.0 / folded.gain.max(1e-9);
         v[21] = p.f(F_SATURATION);
-        v[22] = if p.f(F_MODE) as u32 == 1 || p.flag(F_SIGNED) { 1.0 } else { 0.0 };
+        v[22] = if folded.signed { 1.0 } else { 0.0 };
         v[23] = p.f(F_RESPONSE);
         v[24] = p.f(F_FLOOR);
-        v[25] = if p.flag(F_TEAM_COLORS) { 1.0 } else { 0.0 };
+        v[25] = if folded.teams { 1.0 } else { 0.0 };
         v[26] = p.f(F_TEAM_BOOST);
         v[27] = fade;
         v[28] = if look.hex { 1.0 } else { 0.0 };

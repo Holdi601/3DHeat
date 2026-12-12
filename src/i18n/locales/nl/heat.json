@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Heatmapvorm",
   "heat.heatPanel.radius": "Spritestraal",
   "heat.heatPanel.radiusHint": "Straal van elke sprite in wereldcoördinaten. Sprites kijken altijd naar de camera, dus deze krimpt met de afstand.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensiteit in het midden",
   "heat.heatPanel.edgeIntensity": "Intensiteit aan de rand",
   "heat.heatPanel.edgeIntensityHint": "Intensiteit aan de buitenrand van de sprite. Negatieve waarden snijden koele halo's rond hotspots.",

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  boxCurve,
   CURVE_PRESETS,
+  dragCurve,
   evalCurve,
   normaliseCurve,
+  type CurveDrag,
   type CurvePoint,
 } from '../state/curve';
 import { t } from '../i18n';
@@ -23,18 +26,17 @@ import { t } from '../i18n';
 const W = 100;
 const H = 100;
 
-type Drag =
-  | { kind: 'point'; index: number }
-  | { kind: 'in' | 'out'; index: number }
-  | null;
+type Drag = CurveDrag | null;
 
 export function CurveEditor({
-  points,
+  points: stored,
   onChange,
 }: {
   points: CurvePoint[];
   onChange: (p: CurvePoint[]) => void;
 }) {
+  // Drawn inside the box: a saved curve whose handle lay outside it still shows every handle where it can be grabbed.
+  const points = useMemo(() => boxCurve(stored), [stored]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag>(null);
   const [selected, setSelected] = useState(0);
@@ -58,32 +60,8 @@ export function CurveEditor({
     if (!drag) return;
     const onMove = (e: MouseEvent) => {
       const { x, y } = toCurve(e);
-      const next = live.current.map((p) => ({ ...p }));
-      const p = next[drag.index];
-      if (!p) return;
-      if (drag.kind === 'point') {
-        const isFirst = drag.index === 0;
-        const isLast = drag.index === next.length - 1;
-        // The endpoints own x = 0 and x = 1; only their height is editable.
-        if (!isFirst && !isLast) {
-          // Keep interior points between their neighbours so the curve stays a
-          // function of x — reordering mid-drag would make the handles jump.
-          const lo = next[drag.index - 1].x + 0.001;
-          const hi = next[drag.index + 1].x - 0.001;
-          p.x = clamp(x, lo, hi);
-        }
-        p.y = clamp01(y);
-      } else {
-        const dx = x - p.x;
-        const dy = y - p.y;
-        if (drag.kind === 'out') {
-          p.outX = Math.max(0, dx);
-          p.outY = dy;
-        } else {
-          p.inX = Math.min(0, dx);
-          p.inY = dy;
-        }
-      }
+      // Held inside the box (state/curve.ts `dragCurve`): a handle pulled past its edge stays grabbable.
+      const next = dragCurve(live.current, drag, x, y);
       live.current = next;
       onChange(next);
     };
@@ -305,8 +283,4 @@ function previewGradient(points: CurvePoint[]): string {
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
-}
-
-function clamp01(v: number): number {
-  return clamp(v, 0, 1);
 }

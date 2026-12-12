@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Heat-Form",
   "heat.heatPanel.radius": "Sprite-Radius",
   "heat.heatPanel.radiusHint": "Radius vun all Sprite am Weltraum. Sprites sinn ëmmer op d’Kamera ausgeriicht, dofir gëtt e mat der Distanz méi kleng.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensitéit an der Mëtt",
   "heat.heatPanel.edgeIntensity": "Intensitéit um Rand",
   "heat.heatPanel.edgeIntensityHint": "Heat um baussechte Rand vum Sprite. Negativ Wäerter schneide kal Halo-Réng ëm Hotspots.",

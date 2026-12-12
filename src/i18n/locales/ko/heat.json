@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "히트 모양",
   "heat.heatPanel.radius": "스프라이트 반경",
   "heat.heatPanel.radiusHint": "각 스프라이트의 월드 공간 반경. 스프라이트는 항상 카메라를 향하므로 멀어질수록 작아집니다.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "중심 강도",
   "heat.heatPanel.edgeIntensity": "가장자리 강도",
   "heat.heatPanel.edgeIntensityHint": "스프라이트 바깥 가장자리의 히트. 음수 값은 뜨거운 지점 주위에 차가운 후광을 새깁니다.",

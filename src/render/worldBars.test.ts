@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS } from './worldBars';
+import { barArea, barHeightInverse, barHeightOf, barLayout, barLogRange, barOneRow, barTallest, barVerts, barWidth, BARS_MAX, collapseBars, COLUMN_VERTS, hexCentre, hexOf, HEX_VERTS, worldRadiusFor } from './worldBars';
 import { worldHeatKind, WorldHeatFrames, type WorldFrameInput } from './worldHeat';
 
 const grid = (nx: number, ny: number, nz: number, edges?: number[]) => ({
@@ -171,5 +171,35 @@ describe('bars as a world heat kind', () => {
     expect(b.draw.gridKey).toBe(a.draw.gridKey);
     expect(b.draw.reset).toBe(false);
     expect(b.draw.bars?.style).toBe('hexagons');
+  });
+});
+
+// User test 2026-12-12 (H1): the heat's radius changed the bars' height; the grain and the height are sliders of
+// their own.
+describe("the bars' width is their own", () => {
+  it('a bar is its own width across, whatever the heat radius', () => {
+    const g = { nx: 600, nz: 600, cell: 1 };
+    for (const radius of [0.5, 2, 9, 40]) {
+      const h = { radius, barSize: 6 };
+      expect(barWidth(h)).toBe(6);
+      expect(worldRadiusFor('bars', h)).toBe(6);
+      expect(barLayout(g, worldRadiusFor('bars', h), BARS_MAX).width).toBeCloseTo(6, 6);
+    }
+  });
+  it('the paint and the cloud keep the heat radius', () => {
+    expect(worldRadiusFor('surface', { radius: 3, barSize: 6 })).toBe(3);
+    expect(worldRadiusFor('volume', { radius: 3, barSize: 6 })).toBe(3);
+  });
+  it('settings saved before the slider: the radius, as it was', () => {
+    expect(barWidth({ radius: 4 })).toBe(4);
+    expect(barWidth({ radius: 4, barSize: 0 })).toBe(4);
+  });
+  it("one bar's heat does not move with the heat radius", () => {
+    // The tallest bar's height is set from the action's span and the height slider, the bar of one row from the
+    // bars' own width: neither reads the heat radius.
+    const lay = barLayout({ nx: 600, nz: 600, cell: 1 }, worldRadiusFor('bars', { radius: 1, barSize: 6 }), BARS_MAX, true);
+    const lay2 = barLayout({ nx: 600, nz: 600, cell: 1 }, worldRadiusFor('bars', { radius: 30, barSize: 6 }), BARS_MAX, true);
+    expect(barOneRow(10, lay)).toBe(barOneRow(10, lay2));
+    expect(barTallest({ nx: 600, nz: 600, cell: 1 }, 1, 500)).toBe(barTallest({ nx: 600, nz: 600, cell: 1 }, 1, 500));
   });
 });

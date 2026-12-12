@@ -16,7 +16,7 @@ Think of each dot as a soft blob of light. A small blob shows single spots; a bi
 
 ## Sprite radius
 
-The sprite's radius in **world units** (labelled metres). Default 6, and on every load the horizontal extent of the data / 120 - large enough that neighbouring samples along a path merge into a band rather than reading as a hairline. Logarithmic slider 0.05-2000, drag handle up to 50,000.
+The sprite's radius in **true metres**: data in other units (a CS2 map is in inches) is converted, so 1 m is a metre whatever the data's units. Default 6, and on every load the horizontal extent of the data / 120 - large enough that neighbouring samples along a path merge into a band rather than reading as a hairline. Logarithmic slider 0.05-2000, drag handle up to 50,000.
 
 ![The same hot spot with a sprite radius of 2 m, 6 m and 20 m](assets/img/en/sprite-shape-radius.webp)
 
@@ -58,7 +58,7 @@ Shown when *Curve* is selected. A literal cross-section of a sprite: distance fr
 |---|---|
 | Double-click on the graph | Adds a point at that distance (kept between 0.02 and 0.98), on the curve and with the curve's slope there, so adding it changes nothing until you drag it. |
 | Drag a point | Moves it. Heights are kept between 0 and 1. |
-| Drag a small circle | Bends the segment next to it (moves that handle). |
+| Drag a small circle | Bends the segment next to it (moves that handle). Points and handles stay inside the graph: dragged past its edge, they stop there. |
 | Alt-click or right-click a point | Removes it. The two endpoints cannot be removed. |
 | A preset button | Replaces the curve with the preset. |
 

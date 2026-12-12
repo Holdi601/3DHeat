@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Форма тепла",
   "heat.heatPanel.radius": "Радиус спрайта",
   "heat.heatPanel.radiusHint": "Радиус каждого спрайта в мировых координатах. Спрайты всегда повёрнуты к камере, поэтому уменьшаются с расстоянием.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Интенсивность в центре",
   "heat.heatPanel.edgeIntensity": "Интенсивность на краю",
   "heat.heatPanel.edgeIntensityHint": "Тепло на внешнем краю спрайта. Отрицательные значения вырезают холодные ореолы вокруг горячих точек.",

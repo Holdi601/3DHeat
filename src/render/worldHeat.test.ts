@@ -3,6 +3,9 @@ import {
   bytesPerCell,
   clipBounds,
   chooseWorldGrid,
+  coarseSpot,
+  MIN_SURFACE_LAYERS,
+  SURFACE_LAYERS,
   foldAcross,
   foldUp,
   gridCells,
@@ -174,5 +177,74 @@ describe('which heat is drawn in the world', () => {
     expect(worldHeatKind('volume', true, 'heat-difference', false, true, true)).toBeNull();
     expect(worldHeatKind('surface', true, 'heat-simple', false, false, false)).toBeNull();
     expect(worldHeatKind('surface', false, 'heat-simple', false, false, true)).toBeNull();
+  });
+});
+
+// User test 2026-12-12 (H1): a radius of a metre was painted in cells several metres wide on a big map.
+describe('the paint keeps its spots near the radius when the memory is short', () => {
+  // A ground map two kilometres across, rows on it and up to 200 m over it, a 1 m radius, a typical grid budget.
+  const heights = new Float32Array(20000);
+  for (let i = 0; i < heights.length; i++) heights[i] = (i % 97) * 2 + (i % 5 === 0 ? 150 : 0);
+  const maxCells = maxCellsFor(256 * 1024 * 1024, 1, 2 ** 31);
+  const g = chooseWorldGrid({ bounds: bounds(1000, 350, 1000), radius: 1, kind: 'surface', projectDown: false, maxCells, max3D: 8192, heights, cellsPerRadius: 3 });
+
+  it('gives up layers for finer cells, down to the least kept', () => {
+    expect(g.ny).toBeGreaterThanOrEqual(MIN_SURFACE_LAYERS - 1);
+    expect(g.ny).toBeLessThan(SURFACE_LAYERS);
+    expect(gridCells(g)).toBeLessThanOrEqual(maxCells);
+    // 48 layers made the cell sqrt(2000^2 * 48 / maxCells): at least half again finer now.
+    const old = Math.sqrt((2003 * 2003 * SURFACE_LAYERS) / maxCells);
+    expect(g.cell).toBeLessThan(old * 0.6);
+  });
+
+  it('keeps every layer where the memory has room', () => {
+    const roomy = chooseWorldGrid({ bounds: bounds(100, 350, 100), radius: 2, kind: 'surface', projectDown: false, maxCells: 1e8, max3D: 8192, heights, cellsPerRadius: 3 });
+    expect(roomy.cell).toBeCloseTo(2 / 3, 5);
+    expect(roomy.ny).toBeGreaterThan(MIN_SURFACE_LAYERS);
+  });
+
+  it('says how wide a spot is drawn where the grid cannot hold the radius', () => {
+    expect(coarseSpot(0.3, 1)).toBeNull();
+    expect(coarseSpot(1.2, 1)).toBeNull();
+    expect(coarseSpot(4, 1)).toBe(8);
+  });
+});
+
+// User test 2026-12-12 (H4): clicking Difference over the cloud started a build while the last was being folded, its
+// reset zeroing the sums the fold still read: a field of a few new rows was shown, then the whole one.
+describe('no new build while the last is folded', () => {
+  const input = (p: Partial<PlannerInput>): PlannerInput => ({ sig: 'a', windowKey: 'w', rowLo: 0, rowHi: 100_000, growing: false, rowsPerFrame: 200_000, now: 0, ...p });
+
+  it('holds new settings until the fold is done, then starts over', () => {
+    const pl = new WorldHeatPlanner();
+    expect(pl.step(input({})).publish).toBe(true);
+    // Folding: the new mode waits, nothing is reset or binned.
+    for (let f = 0; f < 3; f++) {
+      const s = pl.step(input({ sig: 'diff', hold: true, now: 16 * f }));
+      expect(s.reset).toBe(false);
+      expect(s.hi - s.lo).toBe(0);
+      expect(s.publish).toBe(false);
+      expect(s.busy).toBe(true);
+    }
+    const go = pl.step(input({ sig: 'diff', now: 64 }));
+    expect(go.reset).toBe(true);
+    expect(go.publish).toBe(true);
+  });
+
+  it('holds a moved window too, but lets a growing one add its rows', () => {
+    const pl = new WorldHeatPlanner();
+    pl.step(input({}));
+    expect(pl.step(input({ windowKey: 'w2', rowLo: 50_000, rowHi: 150_000, hold: true })).reset).toBe(false);
+    const g = new WorldHeatPlanner();
+    g.step(input({ growing: true }));
+    const s = g.step(input({ growing: true, windowKey: 'w2', rowHi: 120_000, hold: true, now: 100 }));
+    expect(s.reset).toBe(false);
+    expect(s.hi - s.lo).toBe(20_000);
+  });
+
+  it('changes nothing when not folding', () => {
+    const pl = new WorldHeatPlanner();
+    pl.step(input({}));
+    expect(pl.step(input({ sig: 'b', hold: false })).reset).toBe(true);
   });
 });

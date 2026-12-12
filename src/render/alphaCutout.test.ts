@@ -123,7 +123,7 @@ describe('alpha cut-out in the depth-only passes', () => {
     expect(method(file, 'pushSceneUniform')).toContain('u[47] = texture ? (texture === 2 ? 2 : 1) : 0;');
     // The seal, last in the scene pass (after the figures, which it would otherwise hide).
     const level = method(file, 'sealStructures');
-    expect(method(file, 'drawScene')).toContain('if (model && slots) this.sealStructures(pass, slots);');
+    expect(method(file, 'drawScene')).toContain('if (model && slots) this.sealStructures(pass, slots, model);');
     expect(level).toContain(
       "this.sceneBindGroup(this.structDepthPipeline, 'structdepth', slots.seal[m.texture !== null ? 1 : 0])",
     );

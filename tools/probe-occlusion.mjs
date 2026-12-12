@@ -76,6 +76,11 @@ const built = await page.evaluate(async () => {
     teamId: null,
     personLabels: [],
     teamLabels: [],
+    sessionId: null,
+    sessionLabels: [],
+    sessionRows: null,
+    sessionStart: null,
+    sessionEnd: null,
     personTeam: null,
     personSlot: null,
     teamSizes: null,
@@ -239,9 +244,10 @@ const strong = await halves('occlusion 0.8');
 await set({ occlusion: 1 });
 const full = await halves('occlusion 1');
 
-// And with the shell hidden. The geometry is still there, so it still occludes:
-// "show structure faces" is a display toggle, and hiding a wall you are standing
-// behind should not make the room behind it light up.
+// And with the shell hidden: a wall you cannot see hides nothing (user test
+// 2026-12-12, H3 - "hiding walls and textures still occludes the data points").
+// It used to keep occluding, as a display toggle only, and the heat behind a
+// switched-off wall stayed dark with nothing on screen to say why.
 await page.evaluate(() =>
   globalThis.__3dheat.useStore.getState().patchLevel({ showStructureFaces: false }),
 );
@@ -586,7 +592,7 @@ const flatCubes = await faceDrift('face normals');
 
 const checks = [
   ['heat behind a structure is suppressed', pct(off.left, full.left) > 80],
-  ['and stays suppressed with the shell hidden', pct(off.left, hidden.left) > 80],
+  ['and comes back whole with the shell hidden', Math.abs(pct(off.left, hidden.left)) < 10],
   ['heat in the open is untouched', Math.abs(pct(off.right, full.right)) < 12],
   [
     // Non-increasing, with real movement by the default position. The thresholds

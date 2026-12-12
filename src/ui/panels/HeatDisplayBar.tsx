@@ -1,12 +1,16 @@
+import { useEffect, useState } from 'react';
 import { useStore } from '../../state/store';
 import { heatModeFor } from '../../data/lines';
-import type { HeatDisplay } from '../../render/worldHeat';
+import { coarseSpot, type HeatDisplay } from '../../render/worldHeat';
 import { Check, Segmented, Slider } from '../controls';
 import { useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useTileHeat } from '../../render/heatTiles/tileHeat';
 import { useBrickCloud } from '../../render/heatBricks/cloud';
+import { useDisplayTips } from '../../state/helpStore';
+import { barWidth } from '../../render/worldBars';
+import { unitsPerMetre } from '../replay/replayData';
 
 /**
  * How the heat is shown, next to which heat: spots over the view, paint on the level, a cloud in the air, or bars
@@ -20,9 +24,13 @@ export function HeatDisplayBar() {
   const heat = useStore((s) => s.heat);
   const patchHeat = useStore((s) => s.patchHeat);
   const bounds = useStore((s) => s.dataset?.bounds ?? null);
+  // World units a metre (a CS2 map's are inches): the sliders read true metres.
+  const upm = useStore((s) => (s.dataset ? unitsPerMetre(s.dataset) : 1));
   // No rows, heat from tiles: the cloud is the core's octree of every row (render/heatBricks/cloud.ts).
   const tilesAlone = useTileHeat((s) => s.on && s.from === 'files') && !bounds;
   const bricks = useBrickCloud();
+  const tips = useDisplayTips();
+  const coarse = useCoarseSpot(engine);
   if (mode === 'team') return null;
   const supported = engine ? engine.worldHeatSupported() : true;
   const off = !supported ? t('heat.display.unsupported') : undefined;
@@ -39,13 +47,31 @@ export function HeatDisplayBar() {
   const band = heat.volumeBand;
   return (
     <div className="heat-display" style={{ marginTop: 8 }}>
-      <div className="hint" style={{ marginBottom: 4 }}>
-        {t('heat.display.label')}
+      <div className="hint" style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        <span>{t('heat.display.label')}</span>
+        {/* The explanations below, hidden or shown again (user test 2026-12-12, H6); warnings stay. */}
+        <button
+          type="button"
+          className="link"
+          data-testid="display-tips"
+          aria-pressed={tips.shown}
+          title={t(tips.shown ? 'heat.display.tipsHideTitle' : 'heat.display.tipsShowTitle')}
+          onClick={tips.toggle}
+        >
+          {t(tips.shown ? 'heat.display.tipsHide' : 'heat.display.tipsShow')}
+        </button>
       </div>
       <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
-      <div className="hint" style={{ marginTop: 4 }}>
-        {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : display === 'bars' ? 'heat.display.barsHint' : 'heat.display.spritesHint')}
-      </div>
+      {tips.shown && (
+        <div className="hint" data-testid="display-tip" style={{ marginTop: 4 }}>
+          {t(display === 'surface' ? 'heat.display.surfaceHint' : display === 'volume' ? 'heat.display.volumeHint' : display === 'bars' ? 'heat.display.barsHint' : 'heat.display.spritesHint')}
+        </div>
+      )}
+      {display !== 'sprites' && coarse !== null && (
+        <div className="hint" data-testid="display-coarse" style={{ marginTop: 4, color: 'var(--warm)' }}>
+          {t(display === 'bars' ? 'heat.display.coarseBars' : 'heat.display.coarse', { size: lengthText(coarse / upm) })}
+        </div>
+      )}
       {display === 'volume' && tilesAlone && (
         <div className="hint" style={{ marginTop: 4 }}>
           {!bricks.possible
@@ -76,6 +102,18 @@ export function HeatDisplayBar() {
               { value: 'columns', label: t('heat.display.barColumns'), title: t('heat.display.barColumnsTitle') },
             ]}
             onChange={(v) => patchHeat({ barStyle: v })}
+          />
+          {/* The grain and the height, each a slider of its own (user test 2026-12-12, H1); true metres. */}
+          <Slider
+            label={t('heat.display.barSize')}
+            value={barWidth(heat) / upm}
+            min={0.1}
+            max={500}
+            ceiling={50_000}
+            logarithmic
+            format={lengthText}
+            onChange={(m) => patchHeat({ barSize: m * upm })}
+            hint={tips.shown ? t('heat.display.barSizeHint') : undefined}
           />
           <Slider
             label={t('heat.display.barHeight')}
@@ -115,8 +153,8 @@ export function HeatDisplayBar() {
             format={(v) => `${num(Math.round(v * 100))}%`}
             onChange={(v) => patchHeat({ barGlow: v })}
           />
-          {heatMode === 'heat-difference' && <div className="hint">{t('heat.display.barsDiffHint')}</div>}
-          {heatMode === 'heat-teams' && <div className="hint">{t('heat.display.barsTeamHint')}</div>}
+          {tips.shown && heatMode === 'heat-difference' && <div className="hint">{t('heat.display.barsDiffHint')}</div>}
+          {tips.shown && heatMode === 'heat-teams' && <div className="hint">{t('heat.display.barsTeamHint')}</div>}
         </div>
       )}
       {display === 'volume' && rate && (
@@ -161,9 +199,34 @@ export function HeatDisplayBar() {
               <Slider label={t('heat.display.bandHigh')} value={Math.min(Math.max(band.hi, lo), hi)} min={lo} max={hi} step={(hi - lo) / 200} format={lengthText} onChange={(v) => patchHeat({ volumeBand: { ...band, hi: v } })} />
             </>
           )}
-          <div className="hint">{t('heat.display.sliceHint')}</div>
+          {tips.shown && <div className="hint">{t('heat.display.sliceHint')}</div>}
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Where the paint's or the cloud's grid is coarser than the radius (graphics memory), how wide a spot is drawn at
+ * least, world units; for the bars, their width as drawn where it is wider than asked. Null where the size asked for
+ * is what is drawn. Read from the engine twice a second: the grid is made in the frame, not in React.
+ */
+function useCoarseSpot(engine: ReturnType<typeof useEngine>): number | null {
+  const [v, setV] = useState<number | null>(null);
+  useEffect(() => {
+    if (!engine) return;
+    const read = () => {
+      const w = engine.live.worldHeat;
+      let next: number | null = null;
+      if (w?.kind === 'bars' && w.barWidth !== undefined && w.radius !== undefined) next = w.barWidth > w.radius * 1.25 ? w.barWidth : null;
+      else if (w && w.cell !== undefined && w.radius !== undefined) next = coarseSpot(w.cell, w.radius);
+      // Rounded, so a tiny change does not render the bar again.
+      const r = next === null ? null : Number(next.toPrecision(2));
+      setV((prev) => (prev === r ? prev : r));
+    };
+    read();
+    const h = setInterval(read, 500);
+    return () => clearInterval(h);
+  }, [engine]);
+  return v;
 }

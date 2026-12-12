@@ -12,6 +12,14 @@
  *   node tools/probe-world-heat.mjs --perf [--rows 20]
  *       Frame times (p50/p99/max) while the camera orbits and zooms, per display and heat kind.
  *
+ *   node tools/probe-world-heat.mjs --rest
+ *       The heat at rest against the heat in motion over the same view, bars, cloud and paint: one picture.
+ *       Exits 1 past the gate.
+ *
+ *   node tools/probe-world-heat.mjs --switch
+ *       Every frame of a heat mode switch over the cloud, the paint and the bars against the pictures before and
+ *       after: none may be far from both (no glitch). Exits 1 past the gate.
+ *
  * Needs a dev server (npx vite --port 5619) and a real GPU.
  */
 import { mkdirSync } from 'node:fs';
@@ -636,7 +644,159 @@ async function storeys() {
   await browser.close();
 }
 
+/**
+ * Switching the heat mode over the cloud, the paint and the bars (user test 2026-12-12, H4: "the cloud glitches when
+ * clicking Difference"): every frame of the switch, a few seconds of them, against the picture before and the one it
+ * settles on. A frame far from both is a glitch - a field of two builds mixed, an old field in the new mode's colours.
+ * Exits 1 when one is found.
+ *
+ *   node tools/probe-world-heat.mjs --rest
+ *       The heat at rest against the heat in motion over the same view, bars, cloud and paint: one picture.
+ *       Exits 1 past the gate.
+ *
+ *   node tools/probe-world-heat.mjs --switch [--displays volume,surface,bars] [--port 5619]
+ */
+async function switching() {
+  const { browser, page, errors } = await open();
+  await load(page, Number(arg('rows', 2)) * 1e6, { air: has('air') });
+  const fails = [];
+  for (const display of arg('displays', 'volume,surface,bars').split(',')) {
+    await show(page, 'spots', display);
+    await reframe(page);
+    for (const mode of ['heat-difference', 'heat-teams', 'heat-simple']) {
+      const r = await page.evaluate(async ({ mode }) => {
+        const H = globalThis.__3dheat;
+        const eng = globalThis.__3dheat_engine;
+        const st = H.useStore.getState();
+        const raf = () => new Promise((r) => requestAnimationFrame(r));
+        // Every 7th pixel's colour, a frame at a time.
+        const grab = async () => {
+          const f = await eng.renderer.captureFrame();
+          if (!f) return null;
+          const out = new Uint8Array(Math.floor(f.rgba.length / 28) * 3);
+          for (let i = 0, o = 0; o + 3 <= out.length; i += 28, o += 3) {
+            out[o] = f.rgba[i];
+            out[o + 1] = f.rgba[i + 1];
+            out[o + 2] = f.rgba[i + 2];
+          }
+          return out;
+        };
+        const dist = (a, b) => {
+          let s = 0;
+          for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+          return s / a.length;
+        };
+        // The exposure stays put through the switch: a re-metered scale is a change the user asked for, not a glitch.
+        st.patchHeat({ exposureLocked: true, followExposure: false });
+        for (let i = 0; i < 30; i++) await raf();
+        const before = await grab();
+        st.setMode(mode);
+        const frames = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 2500) {
+          eng.invalidate(1);
+          const f = await grab();
+          if (f) frames.push(f);
+        }
+        // Settled.
+        const until = performance.now() + 30_000;
+        while (performance.now() < until && !(eng.live.worldHeat && eng.live.worldHeat.ready && eng.live.worldHeat.rows === 0)) await raf();
+        for (let i = 0; i < 30; i++) await raf();
+        const after = await grab();
+        const span = dist(before, after);
+        const worst = frames.reduce((w, f) => Math.max(w, Math.min(dist(f, before), dist(f, after))), 0);
+        st.patchHeat({ exposureLocked: false });
+        return { frames: frames.length, span, worst };
+      }, { mode });
+      // Between the two pictures (a fade passes half-way) is fine; further from both than half their difference is not.
+      const limit = r.span * 0.55 + 2;
+      const ok = r.worst <= limit;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${display} -> ${mode}: ${r.frames} frames, before/after ${r.span.toFixed(2)}, worst frame off both ${r.worst.toFixed(2)} (limit ${limit.toFixed(2)})`);
+      if (!ok) fails.push(`${display} ${mode}`);
+    }
+  }
+  if (errors.length) console.log(['console:', ...[...new Set(errors)].slice(0, 20)].join(String.fromCharCode(10)));
+  await browser.close();
+  process.exit(fails.length ? 1 : 0);
+}
+
+/**
+ * The heat at rest as it is in motion (user test 2026-12-12, H5: "bars drawn flat, as if from above; right only for a
+ * moment while the camera moves"). Per display: a frame at rest, frames with the camera nudged a hair and back each
+ * frame (moving, the same view), and a frame long at rest after (the exposure follower and the accumulation done).
+ * The three must be the same picture; exits 1 when one is not.
+ *
+ *   node tools/probe-world-heat.mjs --rest [--displays bars,volume,surface] [--files a.parquet,b.parquet]
+ */
+async function resting() {
+  const { browser, page, errors } = await open();
+  const files = arg('files', '') ? arg('files', '').split(',') : await listed();
+  const info = files.length ? await loadFiles(page, files) : await load(page, Number(arg('rows', 2)) * 1e6, { air: true });
+  console.log('loaded', JSON.stringify(info));
+  const fails = [];
+  for (const display of arg('displays', 'bars,volume,surface').split(',')) {
+    await show(page, 'spots', display);
+    await reframe(page);
+    const r = await page.evaluate(async () => {
+      const eng = globalThis.__3dheat_engine;
+      const raf = () => new Promise((r) => requestAnimationFrame(r));
+      const grab = async () => {
+        const f = await eng.renderer.captureFrame();
+        if (!f) return null;
+        const out = new Uint8Array(Math.floor(f.rgba.length / 28) * 3);
+        for (let i = 0, o = 0; o + 3 <= out.length; i += 28, o += 3) {
+          out[o] = f.rgba[i];
+          out[o + 1] = f.rgba[i + 1];
+          out[o + 2] = f.rgba[i + 2];
+        }
+        return out;
+      };
+      const dist = (a, b) => {
+        let s = 0;
+        for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+        return s / a.length;
+      };
+      const rest = async (ms) => {
+        const until = performance.now() + ms;
+        while (performance.now() < until) await raf();
+      };
+      // Long enough for the follower to meter and glide, and the accumulation to settle.
+      await rest(4000);
+      const before = await grab();
+      const cam = eng.camera;
+      const yaw = cam.yawDegrees;
+      const pitch = cam.pitchDegrees;
+      const moving = [];
+      for (let i = 0; i < 24; i++) {
+        // A hair round and back: the camera moved this frame, the view the same.
+        cam.setOrientationDegrees(yaw + (i % 2 ? 0 : 1e-4), pitch);
+        eng.invalidate(1);
+        await raf();
+        if (i % 2) {
+          const f = await grab();
+          if (f) moving.push(f);
+        }
+      }
+      await rest(4000);
+      const after = await grab();
+      return {
+        moving: moving.length ? Math.max(...moving.map((f) => dist(f, before))) : -1,
+        after: dist(after, before),
+      };
+    });
+    const limit = Number(arg('limit', 3));
+    const ok = r.moving >= 0 && r.moving <= limit && r.after <= limit;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${display}: moving vs rest ${r.moving.toFixed(2)}, rest again vs rest ${r.after.toFixed(2)} (limit ${limit})`);
+    if (!ok) fails.push(display);
+  }
+  if (errors.length) console.log(['console:', ...[...new Set(errors)].slice(0, 20)].join(String.fromCharCode(10)));
+  await browser.close();
+  process.exit(fails.length ? 1 : 0);
+}
+
 async function main() {
+  if (has('rest')) return resting();
+  if (has('switch')) return switching();
   if (has('storeys')) return storeys();
   if (has('transition')) return transition();
   if (has('parity')) return parity();

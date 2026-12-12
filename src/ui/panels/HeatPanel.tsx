@@ -15,6 +15,7 @@ import { lengthText, useUnits } from '../../state/unitsStore';
 import { useInspectStore } from '../../state/inspectStore';
 import { More } from '../shell/Shell';
 import { useDevTools } from '../shell/shellStore';
+import { unitsPerMetre } from '../replay/replayData';
 
 /** A distance in metres, as the sliders show it. */
 const metres = (v: number) => lengthText(v);
@@ -34,6 +35,9 @@ export function HeatPanel() {
   const difference = mode === 'heat-difference';
   const teams = mode === 'heat-teams';
   const groupCount = Math.max(1, dataset?.teamLabels.length ?? 1);
+  // World units a metre (a CS2 map's are inches): the radius reads and is set in true metres (user test
+  // 2026-12-12, H1 - "1 m" was one of the data's units, an inch on a CS2 map).
+  const upm = dataset ? unitsPerMetre(dataset) : 1;
 
   /**
    * A swatch per group, capped.
@@ -91,7 +95,7 @@ export function HeatPanel() {
       <Section title={t('heat.heatPanel.shape')} defaultOpen>
         <Slider
           label={t('heat.heatPanel.radius')}
-          value={heat.radius}
+          value={heat.radius / upm}
           min={0.05}
           max={2000}
           // A radius wider than any map is a flat wash, but the useful value
@@ -99,10 +103,11 @@ export function HeatPanel() {
           // it. See `Jog`.
           ceiling={50_000}
           logarithmic
-          onChange={(radius) => patchHeat({ radius })}
+          onChange={(m) => patchHeat({ radius: m * upm })}
           format={metres}
           hint={t('heat.heatPanel.radiusHint')}
         />
+        {heat.display === 'bars' && <div className="hint">{t('heat.heatPanel.radiusBarsHint')}</div>}
         <Slider
           label={t('heat.heatPanel.centreIntensity')}
           value={heat.centerIntensity}

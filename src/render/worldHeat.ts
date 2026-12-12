@@ -19,7 +19,7 @@
 
 import { CURVE_LUT_SIZE } from '../state/curve';
 import type { Bounds } from '../state/types';
-import type { ChunkDrawPlan } from './types';
+import type { ChunkDrawPlan, FrameParams } from './types';
 import type { BarsLook } from './worldBars';
 
 /** How the heat is shown: sprites on screen, painted onto the level, a cloud in the air, or bars standing on the level. */
@@ -55,6 +55,20 @@ export function bytesPerCell(channels: number): number {
 
 /** Layers a painted grid holds at most: the surfaces need few, and each costs the whole plane. */
 export const SURFACE_LAYERS = 48;
+/**
+ * Layers a painted grid keeps at least when the memory is short. Below 48 every layer given up is a plane of cells
+ * the rest get finer by: a radius of a metre over a map kilometres across was painted in cells several metres wide,
+ * each spot drawn many times its size (user test 2026-12-12, H1). Twelve still keep a building's floors apart.
+ */
+export const MIN_SURFACE_LAYERS = 12;
+
+/**
+ * The smallest spot a grid can show, world units across, where it is wider than the radius asks for (two cells: a
+ * row's heat lies in its cell and is filtered into the next); null where the grid holds the radius.
+ */
+export function coarseSpot(cell: number, radius: number): number | null {
+  return cell > Math.max(0, radius) * 1.25 ? 2 * cell : null;
+}
 /** Cells across a kernel radius, at most: finer is no truer and costs its square in the fold. */
 export const CELLS_PER_RADIUS = 3;
 /**
@@ -127,7 +141,10 @@ export function chooseWorldGrid(o: GridOptions): WorldGrid {
     return { minX: x0, minZ: z0, cell: c, nx, ny, nz, yEdges, uniformY: true, projectDown: false };
   }
 
-  const yEdges = o.projectDown ? Float32Array.of(y0, y1) : surfaceLayers(o.heights ?? null, y0, y1, fine);
+  // Fewer layers where the memory would otherwise make the cells wider than the radius wants (`MIN_SURFACE_LAYERS`).
+  const memLayers = Math.floor((maxCells * fine * fine) / Math.max(1e-9, w * d));
+  const maxLayers = Math.max(MIN_SURFACE_LAYERS, Math.min(SURFACE_LAYERS, memLayers));
+  const yEdges = o.projectDown ? Float32Array.of(y0, y1) : surfaceLayers(o.heights ?? null, y0, y1, fine, maxLayers);
   const ny = yEdges.length - 1;
   let c = Math.max(fine, Math.sqrt((w * d * ny) / maxCells), w / max3D, d / max3D);
   let nx = Math.ceil(w / c);
@@ -151,10 +168,11 @@ function isUniform(e: Float32Array): boolean {
  * Layer edges by the rows' heights: each layer holds about as many rows, never thinner than `minThick`. Heights
  * with no rows between them merge into one thick layer, which is what keeps the air off the ground.
  */
-export function surfaceLayers(heights: Float32Array | null, y0: number, y1: number, minThick: number): Float32Array {
+export function surfaceLayers(heights: Float32Array | null, y0: number, y1: number, minThick: number, maxLayers = SURFACE_LAYERS): Float32Array {
   const span = Math.max(minThick, y1 - y0);
-  if (!heights || heights.length === 0 || span <= minThick * SURFACE_LAYERS) {
-    const n = Math.max(1, Math.min(SURFACE_LAYERS, Math.ceil(span / minThick - 1e-6)));
+  const most = Math.max(1, Math.min(SURFACE_LAYERS, Math.floor(maxLayers)));
+  if (!heights || heights.length === 0 || span <= minThick * most) {
+    const n = Math.max(1, Math.min(most, Math.ceil(span / minThick - 1e-6)));
     const t = span / n;
     // The rows' middle height at a layer's middle, not on an edge between two: flat data (one floor, a 2D log)
     // read on an edge took the mean of its own layer and the next, a tenth of its heat short.
@@ -172,8 +190,8 @@ export function surfaceLayers(heights: Float32Array | null, y0: number, y1: numb
   const edges: number[] = [y0];
   // The lowest rows' own layer starts just under them, not at the padded bottom.
   if (s[0] - minThick * 0.5 > y0 + minThick) edges.push(s[0] - minThick * 0.5);
-  for (let k = 1; k < SURFACE_LAYERS; k++) {
-    const q = s[Math.min(s.length - 1, Math.floor((k / SURFACE_LAYERS) * s.length))];
+  for (let k = 1; k < most; k++) {
+    const q = s[Math.min(s.length - 1, Math.floor((k / most) * s.length))];
     const prev = edges[edges.length - 1];
     // Within a radius of a row's height on both sides: a layer that a row's spot would cross whole stays apart.
     const at = Math.max(prev + minThick, q + minThick * 0.5);
@@ -297,6 +315,44 @@ export function heightToV(edges: Float32Array, y: number): number {
 }
 
 /** What a frame of surface or volume heat asks the renderer for (`FrameParams.worldHeat`). */
+/**
+ * What a shown field's colours hang on besides the colour scale: the difference's sign, the team colours, the rate
+ * map's sums and the gain its rows were binned at. Each is part of a build's signature, so a field is folded for one
+ * look, and it is drawn with that look until the next field takes its place. Drawn with the frame's instead, a switch
+ * to Difference (or the teams, or a new radius's gain) showed the old field in the new mode's colours for as long as
+ * the new one took to build (user test 2026-12-12, H4: "the cloud goes haywire when clicking Difference").
+ */
+export interface WorldLook {
+  signed: boolean;
+  teams: boolean;
+  rate: boolean;
+  gain: number;
+}
+
+export function worldLookOf(params: Pick<FrameParams, 'mode' | 'heat' | 'heatGain'>): WorldLook {
+  return { signed: params.mode === 'heat-difference' || params.heat.signed, teams: params.heat.teamColors, rate: !!params.heat.rate, gain: params.heatGain };
+}
+
+/**
+ * The frame's parameters as the field shown (`look`, null: none yet) was folded for: what its paint, cloud or bars
+ * and the composite over them read. The same object when nothing differs.
+ */
+export function withWorldLook<P extends Pick<FrameParams, 'mode' | 'heat' | 'heatGain'>>(params: P, look: WorldLook | null): P {
+  if (!look) return params;
+  const now = worldLookOf(params);
+  // The rate map's settings live in the frame (they are the composite's alone): a field of its sums drawn without
+  // them has nothing to draw them with, so that one difference is left as it is.
+  const rate = look.rate === now.rate || look.rate ? params.heat.rate : null;
+  if (now.signed === look.signed && now.teams === look.teams && now.gain === look.gain && rate === params.heat.rate) return params;
+  return {
+    ...params,
+    // The difference's mode is what makes it signed; a field folded unsigned is drawn as the plain heat.
+    mode: !look.signed && params.mode === 'heat-difference' ? 'heat-simple' : params.mode,
+    heatGain: look.gain,
+    heat: { ...params.heat, signed: look.signed, teamColors: look.teams, rate },
+  };
+}
+
 export interface WorldHeatDraw {
   kind: WorldHeatKind;
   grid: WorldGrid;
@@ -367,6 +423,12 @@ export interface PlannerInput {
   growing: boolean;
   rowsPerFrame: number;
   now: number;
+  /**
+   * The renderer is folding the last build into the field to show: no new build may start (its reset would zero the
+   * sums the fold is still reading, and a field of the old rows and the first of the new would be shown - the cloud
+   * jumping when Difference was clicked, user test 2026-12-12, H4). It starts once the fold is done.
+   */
+  hold?: boolean;
 }
 
 export interface PlannerStep {
@@ -410,6 +472,7 @@ export class WorldHeatPlanner {
   }
 
   step(i: PlannerInput): PlannerStep {
+    if (i.hold && this.wouldReset(i)) return { reset: false, lo: this.cursor, hi: this.cursor, publish: false, busy: true, ready: this.ready };
     let reset = false;
     if (i.sig !== this.sig) {
       this.sig = i.sig;
@@ -452,6 +515,16 @@ export class WorldHeatPlanner {
     }
     const busy = this.cursor < this.hi || this.unpublished || (this.stale && !!this.pending);
     return { reset, lo, hi, publish, busy, ready: this.ready };
+  }
+
+  /** Whether `step` would start a build over (zero the sums) for this input. */
+  private wouldReset(i: PlannerInput): boolean {
+    if (i.sig !== this.sig) return true;
+    if (i.windowKey !== this.windowKey || i.rowLo !== this.lo || i.rowHi !== this.hi) {
+      const append = i.growing && i.rowLo === this.lo && i.rowHi >= this.hi && !this.stale;
+      if (!append && this.cursor >= this.hi) return true;
+    }
+    return this.stale && this.cursor >= this.hi && !this.unpublished && !!this.pending;
   }
 
   private begin(windowKey: string, lo: number, hi: number): void {
@@ -508,6 +581,8 @@ export interface WorldFrameInput {
   bars?: BarsLook | null;
   /** Rows a frame for this grid, where the renderer wants other than the defaults (WebGL2 stamps every kind). */
   rowsPerFrame?: (grid: WorldGrid, stamp: boolean) => number;
+  /** The renderer is still folding the last build (`PlannerInput.hold`). */
+  folding?: boolean;
 }
 
 export interface WorldFrame {
@@ -577,6 +652,7 @@ export class WorldHeatFrames {
       growing: i.growing,
       rowsPerFrame: i.rowsPerFrame ? i.rowsPerFrame(g, stamp) : stamp ? STAMP_ROWS_PER_FRAME : BIN_ROWS_PER_FRAME,
       now: i.now,
+      hold: i.folding,
     });
     const firstReady = st.ready && !this.wasReady;
     this.wasReady = st.ready;

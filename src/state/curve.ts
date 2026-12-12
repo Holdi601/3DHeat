@@ -123,6 +123,64 @@ export function normaliseCurve(points: CurvePoint[]): CurvePoint[] {
   return clean;
 }
 
+/** What the editor drags: a point, or one of its two handles. */
+export type CurveDrag = { kind: 'point' | 'in' | 'out'; index: number };
+
+/**
+ * A handle held inside the editor's box: its end at x and y within 0..1, and on its own side of the point (an in
+ * handle left of it, an out handle right of it). A handle dragged past the box's edge stopped there no more than
+ * the pointer did, and went off the panel and off the screen, where it could no longer be grabbed (user test
+ * 2026-12-12, H2).
+ */
+function boxedHandle(px: number, py: number, dx: number, dy: number, side: -1 | 1): [number, number] {
+  const ex = clamp01(px + (Number.isFinite(dx) ? dx : 0));
+  const ey = clamp01(py + (Number.isFinite(dy) ? dy : 0));
+  const hx = side < 0 ? Math.min(0, ex - px) : Math.max(0, ex - px);
+  return [hx, ey - py];
+}
+
+/** Every point and handle of a curve inside the editor's box, so all of them can be seen and grabbed. */
+export function boxCurve(points: CurvePoint[]): CurvePoint[] {
+  return points.map((p) => {
+    const x = clamp01(p.x);
+    const y = clamp01(p.y);
+    const [inX, inY] = boxedHandle(x, y, p.inX, p.inY, -1);
+    const [outX, outY] = boxedHandle(x, y, p.outX, p.outY, 1);
+    return { x, y, inX, inY, outX, outY };
+  });
+}
+
+/**
+ * The curve with a point or a handle dragged to (`x`, `y`), the pointer in the box's units (0..1, y up; outside
+ * the box when the pointer left it). Interior points stay between their neighbours, the endpoints at x = 0 and 1,
+ * and every point and handle inside the box.
+ */
+export function dragCurve(points: CurvePoint[], drag: CurveDrag, x: number, y: number): CurvePoint[] {
+  const next = points.map((p) => ({ ...p }));
+  const p = next[drag.index];
+  if (!p) return next;
+  if (drag.kind === 'point') {
+    const isFirst = drag.index === 0;
+    const isLast = drag.index === next.length - 1;
+    // The endpoints own x = 0 and x = 1; only their height is editable.
+    if (!isFirst && !isLast) {
+      // Between the neighbours, so the curve stays a function of x and the handles do not jump.
+      const lo = next[drag.index - 1].x + 0.001;
+      const hi = next[drag.index + 1].x - 0.001;
+      p.x = clampRange(x, lo, hi);
+    }
+    p.y = clamp01(y);
+    // The point carries its handles; where that takes one past the box's edge, it stops there.
+    [p.inX, p.inY] = boxedHandle(p.x, p.y, p.inX, p.inY, -1);
+    [p.outX, p.outY] = boxedHandle(p.x, p.y, p.outX, p.outY, 1);
+  } else if (drag.kind === 'out') {
+    [p.outX, p.outY] = boxedHandle(p.x, p.y, x - p.x, y - p.y, 1);
+  } else {
+    [p.inX, p.inY] = boxedHandle(p.x, p.y, x - p.x, y - p.y, -1);
+  }
+  return next;
+}
+
 /**
  * Evaluate the curve at `x`.
  *

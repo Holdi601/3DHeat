@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Forma del calore",
   "heat.heatPanel.radius": "Raggio degli sprite",
   "heat.heatPanel.radiusHint": "Raggio di ogni sprite nello spazio del mondo. Gli sprite sono sempre rivolti verso la telecamera, quindi si riduce con la distanza.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Intensità al centro",
   "heat.heatPanel.edgeIntensity": "Intensità al bordo",
   "heat.heatPanel.edgeIntensityHint": "Calore al bordo esterno dello sprite. Valori negativi scavano aloni freddi intorno ai punti caldi.",

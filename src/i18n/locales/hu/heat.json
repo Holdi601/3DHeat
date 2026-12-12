@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Hőalak",
   "heat.heatPanel.radius": "Sprite sugara",
   "heat.heatPanel.radiusHint": "Az egyes sprite-ok sugara világkoordinátákban. A sprite-ok mindig a kamera felé néznek, így ez a távolsággal csökken.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Középponti intenzitás",
   "heat.heatPanel.edgeIntensity": "Peremintenzitás",
   "heat.heatPanel.edgeIntensityHint": "Hő a sprite külső peremén. A negatív értékek hideg glóriát vájnak a forró pontok köré.",

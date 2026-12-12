@@ -413,6 +413,17 @@ export function structureDraw(level: ModelLevel): {
 }
 
 /**
+ * Whether a level's structures stand in front of the heat: only where they are drawn. A mesh of the level follows
+ * the "Shell faces" switch, a streamed world tile's mesh (and its boxes) the tiles' own. Hidden walls hid the heat
+ * behind them all the same - the depth seal, the structure-depth target and the peeled layers took every wall - so a
+ * room with its walls switched off stayed dark (user test 2026-12-12, H3). The edges alone (wireframe) are a cage
+ * you look through: they occlude nothing.
+ */
+export function structuresOcclude(level: { structure: { showFaces: boolean }; tiles: { faces: boolean } }, tile: boolean): boolean {
+  return tile ? level.tiles.faces : level.structure.showFaces;
+}
+
+/**
  * How opaque a level's glass is drawn (times the structures' face opacity): what the extracted levels' glass says
  * (`baseColorFactor` alpha 0.35 to 0.4). One figure for every renderer (`native/crates/viewport`: `GLASS_OPACITY`).
  */

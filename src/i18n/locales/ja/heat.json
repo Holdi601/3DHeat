@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "ヒートの形状",
   "heat.heatPanel.radius": "スプライト半径",
   "heat.heatPanel.radiusHint": "各スプライトのワールド空間での半径。スプライトは常にカメラを向くので、距離とともに小さく見えます。",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "中心の強度",
   "heat.heatPanel.edgeIntensity": "縁の強度",
   "heat.heatPanel.edgeIntensityHint": "スプライトの外縁でのヒート。負の値にすると、ホットスポットの周りに冷たいハローができます。",

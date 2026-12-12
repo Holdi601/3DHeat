@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   CURVE_PRESETS,
   bakeCurveLut,
+  boxCurve,
+  dragCurve,
   curvePoint,
   curveSignature,
   evalCurve,
@@ -200,5 +202,47 @@ describe('curveSignature', () => {
     const b = LINEAR.map((p) => ({ ...p }));
     b[0].outY -= 0.3;
     expect(curveSignature(a)).not.toBe(curveSignature(b));
+  });
+});
+
+// User test 2026-12-12 (H2): a handle dragged past the editor's edge went off the panel and off the screen.
+describe('dragCurve keeps every point and handle in the box', () => {
+  // The first point's in handle and the last's out handle are never drawn or used.
+  const inBox = (pts: CurvePoint[]) =>
+    pts.every((p, i) => {
+      const ok = (v: number) => v >= -1e-9 && v <= 1 + 1e-9;
+      const pin = i === 0 || (ok(p.x + p.inX) && ok(p.y + p.inY) && p.inX <= 0);
+      const pout = i === pts.length - 1 || (ok(p.x + p.outX) && ok(p.y + p.outY) && p.outX >= 0);
+      return ok(p.x) && ok(p.y) && pin && pout;
+    });
+  const base = () => CURVE_PRESETS.Shelf.map((p) => ({ ...p }));
+
+  it('stops a handle dragged far outside at the edge', () => {
+    for (const [x, y] of [[5, 5], [-3, -7], [0.5, 40], [9, -2]] as const) {
+      for (const kind of ['in', 'out'] as const) {
+        const next = dragCurve(base(), { kind, index: 1 }, x, y);
+        expect(inBox(next)).toBe(true);
+      }
+    }
+  });
+
+  it('follows the pointer inside the box', () => {
+    const next = dragCurve(base(), { kind: 'out', index: 1 }, 0.6, 0.3);
+    expect(next[1].x + next[1].outX).toBeCloseTo(0.6, 6);
+    expect(next[1].y + next[1].outY).toBeCloseTo(0.3, 6);
+  });
+
+  it('a point dragged to the top carries its handles only as far as the edge', () => {
+    const next = dragCurve(base(), { kind: 'point', index: 1 }, 0.4, 3);
+    expect(next[1].y).toBe(1);
+    expect(inBox(next)).toBe(true);
+  });
+
+  it('boxes a saved curve whose handles lay outside', () => {
+    const wild: CurvePoint[] = [
+      { x: 0, y: 1, inX: -1, inY: 0, outX: 3, outY: 4 },
+      { x: 1, y: 0, inX: -5, inY: -6, outX: 1, outY: 0 },
+    ];
+    expect(inBox(boxCurve(wild))).toBe(true);
   });
 });

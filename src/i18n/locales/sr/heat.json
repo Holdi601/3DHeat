@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Облик топлоте",
   "heat.heatPanel.radius": "Полупречник спрајта",
   "heat.heatPanel.radiusHint": "Полупречник сваког спрајта у простору света. Спрајтови су увек окренути ка камери, па се смањују са удаљеношћу.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Интензитет у центру",
   "heat.heatPanel.edgeIntensity": "Интензитет на ивици",
   "heat.heatPanel.edgeIntensityHint": "Топлота на спољном ободу спрајта. Негативне вредности урезују хладне ореоле око врућих тачака.",

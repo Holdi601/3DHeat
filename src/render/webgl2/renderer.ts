@@ -73,7 +73,7 @@ import {
   BLEND_FS,
   SCALE_FS,
 } from './shaders';
-import { LEVEL_GLASS_OPACITY, solidStructureCount, type Level } from '../level';
+import { LEVEL_GLASS_OPACITY, solidStructureCount, structuresOcclude, type Level } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import type { LevelIndexSets } from '../levelIndices';
 import { CULL_SLAB_BYTES, SLAB_BYTES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, type SetSplit, type SlabPlan } from '../levelSlabs';
@@ -85,7 +85,7 @@ import { num, t } from '../../i18n';
 import { GlFrameTimer, type FrameRing } from './frameTimer';
 import { GlHeatTiles } from './heatTilesPass';
 import { GlWorldHeat } from './worldHeat';
-import type { WorldGrid, WorldHeatDraw } from '../worldHeat';
+import { withWorldLook, worldLookOf, type WorldGrid, type WorldHeatDraw } from '../worldHeat';
 
 
 /** Texture width for the row store. Power of two so the shader can shift/mask. */
@@ -516,6 +516,8 @@ export class Webgl2Renderer implements Renderer {
   private atlasToken = 0;
   /** Peeled depth layers, nearest first. See HEAT_DEPTH_LAYERS. */
   private peelDepth: WebGLTexture[] = [];
+  /** Layers peeled this frame (`peelDepthLayers`): none when no drawn structure stands in front of the heat. */
+  private peeledLayers = 0;
   private peelFbo: WebGLFramebuffer[] = [];
   /**
    * The nearest *structure* surface, kept apart from the scene's depth.
@@ -2140,8 +2142,6 @@ export class Webgl2Renderer implements Renderer {
       this.updateTeamSign(params.teamSign, params.splitMode === 1 ? params.splitSign : null);
     }
 
-    // Heat weighed by a net value is signed too (render/valueWeight.ts).
-    const signed = params.mode === 'heat-difference' || params.heat.signed;
     // An idle frame recomposites the buffers it already has. They are our own
     // framebuffers and retain reliably; the canvas does not, so the composite has
     // to run every frame regardless.
@@ -2167,7 +2167,10 @@ export class Webgl2Renderer implements Renderer {
     }
     const post = params.post ?? null;
     const postFbo = post ? (this.post ??= new GlPost(gl)).begin(this.width, this.height, post.quality) : null;
-    this.composite(params, signed, postFbo);
+    // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
+    const shown = this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params;
+    // Heat weighed by a net value is signed too (render/valueWeight.ts).
+    this.composite(shown, shown.mode === 'heat-difference' || shown.heat.signed, postFbo);
     if (post && this.post && this.sceneDepth) {
       this.post.run(params, post, this.sceneDepth, SCENE_CLEAR, this.emptyVao);
       this.readCapture();
@@ -2374,12 +2377,14 @@ export class Webgl2Renderer implements Renderer {
    */
   private peelDepthLayers(params: FrameParams): void {
     const gl = this.gl;
+    // None peeled until they are: the heat pass reads only the layers peeled this frame, never last frame's.
+    this.peeledLayers = 0;
     if (params.heat.occlusion <= 0) return;
     if (params.level?.kind !== 'model') return;
-    const meshes = this.frameMeshes.filter((m) => m.structIbo && m.structCount > 0);
-    const boxes = this.frameBoxes;
+    const { meshes, boxes } = this.occluders(params);
     if (meshes.length === 0 && boxes.length === 0) return;
     if (this.peelFbo.length === 0) return;
+    this.peeledLayers = this.peelFbo.length;
 
     const { prog, u } = this.peelProg;
     gl.useProgram(prog);
@@ -2453,9 +2458,8 @@ export class Webgl2Renderer implements Renderer {
     gl.viewport(0, 0, this.width, this.height);
     gl.clearDepth(this.reverseZ ? 0 : 1);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const meshes =
-      params.level?.kind === 'model' ? this.frameMeshes.filter((m) => m.structIbo && m.structCount > 0) : [];
-    if (meshes.length > 0 || this.frameBoxes.length > 0) {
+    const { meshes, boxes } = this.occluders(params);
+    if (meshes.length > 0 || boxes.length > 0) {
       const { prog, u } = this.meshProg;
       gl.useProgram(prog);
       gl.colorMask(false, false, false, false);
@@ -2473,7 +2477,7 @@ export class Webgl2Renderer implements Renderer {
         this.bindAtlas(u, m, true, 2);
         this.drawStructures(m);
       }
-      this.drawBoxesDepth(params);
+      this.drawBoxesDepth(params, boxes);
       gl.colorMask(true, true, true, true);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFbo);
@@ -2535,10 +2539,23 @@ export class Webgl2Renderer implements Renderer {
     gl.disable(gl.SCISSOR_TEST);
   }
 
+  /**
+   * The structures that stand in front of the heat this frame: those drawn (`structuresOcclude`). The seal, the
+   * structure-depth target and the peeled layers all take these and no others.
+   */
+  private occluders(params: FrameParams): { meshes: GlMesh[]; boxes: GlBoxCell[] } {
+    const level = params.level;
+    if (level?.kind !== 'model') return { meshes: [], boxes: [] };
+    return {
+      meshes: this.frameMeshes.filter((m) => m.structIbo && m.structCount > 0 && structuresOcclude(level, !!m.tile)),
+      boxes: this.boxes && structuresOcclude(level, true) ? this.frameBoxes : [],
+    };
+  }
+
   private sealStructureDepth(params: FrameParams): void {
     if (params.level?.kind !== 'model') return;
-    const meshes = this.frameMeshes.filter((m) => m.structIbo && m.structCount > 0);
-    if (meshes.length === 0 && this.frameBoxes.length === 0) return;
+    const { meshes, boxes } = this.occluders(params);
+    if (meshes.length === 0 && boxes.length === 0) return;
     const gl = this.gl;
     const { prog, u } = this.meshProg;
     gl.colorMask(false, false, false, false);
@@ -2565,13 +2582,13 @@ export class Webgl2Renderer implements Renderer {
       this.bindAtlas(u, m, true, 2);
       this.drawStructures(m);
     }
-    this.drawBoxesDepth(params);
+    this.drawBoxesDepth(params, boxes);
     gl.colorMask(true, true, true, true);
   }
 
   /** The tiled terrain's objects into the depth only (colour masked by the caller), with the structures' slice and cull. */
-  private drawBoxesDepth(params: FrameParams): void {
-    if (!this.boxes || !this.frameBoxes.length) return;
+  private drawBoxesDepth(params: FrameParams, boxes: GlBoxCell[]): void {
+    if (!this.boxes || !boxes.length) return;
     const gl = this.gl;
     const { prog, u } = this.boxes.mesh;
     gl.useProgram(prog);
@@ -2584,7 +2601,7 @@ export class Webgl2Renderer implements Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.blankTex());
     u.i1('uAtlas', 0);
     u.f1('uTexture', 0);
-    this.boxes.draw(this.frameBoxes);
+    this.boxes.draw(boxes);
   }
 
   /**
@@ -3383,7 +3400,7 @@ export class Webgl2Renderer implements Renderer {
     // The peeled layers, so the shader can count walls rather than detect one.
     // Only bound when occlusion is on: the peel passes are skipped otherwise, so
     // the textures would hold the previous frame's geometry.
-    const layers = occlusion > 0 ? this.peelDepth.length : 0;
+    const layers = occlusion > 0 ? this.peeledLayers : 0;
     u.i1('uLayerCount', layers);
     for (let i = 0; i < this.peelDepth.length; i++) {
       const unit = depthUnit + 1 + i;
@@ -3581,7 +3598,9 @@ export class Webgl2Renderer implements Renderer {
     }
     world.begin(wh);
     if (wh.plan.length > 0) this.drawHeat({ ...params, plan: wh.plan }, false, { d: wh, heat: world, lines });
-    if (wh.publish) world.publish(wh);
+    if (wh.publish) world.publish(wh, worldLookOf(params));
+    // Drawn as the field shown was folded, not as the one being built is (`withWorldLook`).
+    params = withWorldLook(params, world.frontLook);
     const sprites = !!wh.sprites;
     // Nothing to show yet: the sprites drawn before stand in.
     if (!world.published || !this.sceneDepth || !this.heatFbo) {

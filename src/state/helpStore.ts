@@ -49,3 +49,36 @@ if (typeof window !== 'undefined') {
     { passive: true, capture: true },
   );
 }
+
+const TIPS_KEY = 'heat3d.displayTips';
+
+function storedTips(): boolean {
+  try {
+    return localStorage.getItem(TIPS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+interface TipsState {
+  /** The explanations under "Show the heat as" (ui/panels/HeatDisplayBar.tsx) are shown. */
+  shown: boolean;
+  toggle: () => void;
+}
+
+/**
+ * Whether the explanations under the heat's outputs (spots, paint, cloud, bars) are shown: on until hidden, then
+ * hidden in this browser until shown again (user test 2026-12-12, H6). Warnings stay whatever this says.
+ */
+export const useDisplayTips = create<TipsState>((set, get) => ({
+  shown: storedTips(),
+  toggle: () => {
+    const shown = !get().shown;
+    set({ shown });
+    try {
+      localStorage.setItem(TIPS_KEY, shown ? '1' : '0');
+    } catch {
+      // Blocked storage: the choice lasts as long as the page.
+    }
+  },
+}));

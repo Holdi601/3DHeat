@@ -102,8 +102,31 @@ const SITE_OWNER = 255;
 const SITE_LIFT = 0.05;
 const SITE_TRI_LIFT = 0.08;
 
-/** The ground's height under a point; null where there is none (no level, nothing below). */
-export type GroundAt = (x: number, z: number) => number | null;
+/**
+ * The ground's height under a point; null where there is none (no level, nothing below). From above the level, or
+ * from `from` down: the first surface under that height.
+ */
+export type GroundAt = (x: number, z: number, from?: number) => number | null;
+
+/**
+ * The ground an objective with a room of its own is laid on: a bomb site's or a buy zone's outline is its floor and
+ * `height` its room's height, so its shapes go on the first surface below the room's top - the floor, or a crate
+ * standing on it - and never on the roof over it, where a ground from above the level put them (user test
+ * 2026-12-12, H8). Nothing under the top there (a flat map image above the room, a hole): the ground from above.
+ * The ground from above for every other objective.
+ */
+export function objectiveGround(o: Objective, axes: Dataset['axes'] | null, ground: GroundAt | null): GroundAt | null {
+  if (!ground || !(o.height > 0) || !(o.shape === 'outline' || o.shape === 'box') || o.layer === 'areas' || o.layer === 'bounds') return ground;
+  const corners = o.shape === 'outline' && o.points.length ? o.points : [o.position];
+  let floor = Infinity;
+  for (const q of corners) floor = Math.min(floor, toWorld(q, axes)[1]);
+  // The room's height in the world's units (the data's up axis, whichever it is, is the world's y).
+  const up: Vec3 = axes?.up === 'z' ? [0, 0, o.height] : [0, o.height, 0];
+  const rise = Math.abs(toWorld(up, axes)[1]);
+  if (!Number.isFinite(floor) || !(rise > 0)) return ground;
+  const top = floor + rise;
+  return (x, z) => ground(x, z, top) ?? ground(x, z);
+}
 
 /**
  * The battles to draw: those the replay plays or the heat shows (the picked
@@ -357,10 +380,12 @@ function* place(sources: ObjectiveSource[], dataAxes: Dataset['axes'] | null, gr
       if (seen.has(key)) continue;
       seen.add(key);
       const c = toWorld(o.position, axes);
-      const g0 = ground ? ground(c[0], c[2]) : null;
+      // A bomb site's room: its floor, not the roof over it (`objectiveGround`).
+      const og = objectiveGround(o, axes, ground);
+      const g0 = og ? og(c[0], c[2]) : null;
       // An air spawn (or anything else far above the ground) is drawn where it is.
       const air = g0 !== null && c[1] - g0 > AIRBORNE * scale && o.layer === 'spawns';
-      const gr = air ? null : ground;
+      const gr = air ? null : og;
       const baseY = air || g0 === null ? c[1] : g0;
       const lift = (o.type === 'bomb_site' ? SITE_LIFT : LIFT) * scale;
       const r = o.radius * scale;

@@ -84,7 +84,7 @@ import { shownLayout, wantLayouts } from '../state/levelLayoutsStore';
 import type { Projection } from './camera';
 import { autoExposure, BARS_EXPOSURE, type ExposureResult } from './exposure';
 import { spriteMass } from './heatScale';
-import { barLayout, barOneRow, BARS_MAX, BARS_MAX_GL } from './worldBars';
+import { barLayout, barOneRow, BARS_MAX, BARS_MAX_GL, worldRadiusFor } from './worldBars';
 import { FlyCamera, MIN_FLY_SPEED } from './camera';
 import { createRenderer, type BackendPreference } from './createRenderer';
 import {
@@ -181,7 +181,20 @@ const OBJECTIVE_LINES = 0.8;
 
 export interface LiveReadout {
   /** Surface or volume heat (render/worldHeat.ts): the grid's cells, whether a field is shown, rows added this frame. */
-  worldHeat?: { kind: WorldHeatKind; cells: number; ready: boolean; rows: number; bricks?: number; brickKey?: string; settled?: boolean } | null;
+  worldHeat?: {
+    kind: WorldHeatKind;
+    cells: number;
+    ready: boolean;
+    rows: number;
+    bricks?: number;
+    brickKey?: string;
+    settled?: boolean;
+    /** The grid's cell, world units, and the radius it was built for: a spot is drawn no smaller than the cells allow (`coarseSpot`). */
+    cell?: number;
+    radius?: number;
+    /** The bars' width as drawn, world units: wider than asked where the bars would be more than the most drawn. */
+    barWidth?: number;
+  } | null;
   playhead: number;
   /** When this frame worked the playhead out (performance.now()): what it shows is the time then, not when it is read. */
   playheadAt: number;
@@ -2248,12 +2261,12 @@ export class Engine {
   private rowMassValue = 0;
 
   /** One row's sprite mass, heat x m² (heatScale.ts `spriteMass` x r²), computed again only when the kernel changes. */
-  private rowMass(h: HeatSettings): number {
-    const key = `${h.radius}|${h.centerIntensity}|${h.edgeIntensity}|${h.falloff}|${h.smoothRamp}|${h.useCurve ? JSON.stringify(h.curve) : ''}`;
+  private rowMass(h: HeatSettings, radius = h.radius): number {
+    const key = `${radius}|${h.centerIntensity}|${h.edgeIntensity}|${h.falloff}|${h.smoothRamp}|${h.useCurve ? JSON.stringify(h.curve) : ''}`;
     if (key !== this.rowMassKey) {
       this.rowMassKey = key;
-      const kernel = { radius: h.radius, minPx: h.minPixelRadius, maxPx: h.maxPixelRadius, zoomInvariant: h.zoomInvariant, center: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? h.curve : null };
-      this.rowMassValue = spriteMass(kernel) * h.radius * h.radius;
+      const kernel = { radius, minPx: h.minPixelRadius, maxPx: h.maxPixelRadius, zoomInvariant: h.zoomInvariant, center: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? h.curve : null };
+      this.rowMassValue = spriteMass(kernel) * radius * radius;
     }
     return this.rowMassValue;
   }
@@ -3200,8 +3213,9 @@ export class Engine {
     const top = level?.kind === 'model' ? level.bounds.maxY + 50 : 1e5;
     const ray = { origin: { x: 0, y: top, z: 0 }, dir: { x: 0, y: -1, z: 0 } };
     const ground = level
-      ? (x: number, z: number) => {
+      ? (x: number, z: number, from?: number) => {
           ray.origin.x = x;
+          ray.origin.y = from ?? top;
           ray.origin.z = z;
           return this.inspector.surfaceHit(ray)?.y ?? null;
         }
@@ -4395,7 +4409,7 @@ export class Engine {
       h.floor,
       // The bars' look is laid on at their draw, never in the field: a change must draw a frame, or switching to a
       // log height or dragging the bar height changed nothing on screen until the camera moved (2026-12-06).
-      h.display === 'bars' ? `${h.barStyle},${h.barHeight},${h.barHeightScale},${h.barGlowFrom},${h.barGlow}` : '',
+      h.display === 'bars' ? `${h.barStyle},${h.barSize},${h.barHeight},${h.barHeightScale},${h.barGlowFrom},${h.barGlow}` : '',
       lutSig,
       // Culling the level redraws the scene and leaves the heat field alone —
       // which is what this signature is for. In `geometrySig` it would throw away
@@ -5179,6 +5193,9 @@ export class Engine {
     if (worldKind && this.dataset) {
       const lineHeat = worldLines;
       const sl = s.slice;
+      // Bars stand on a field of their own grain (`barWidth`): the heat's radius sets the spots, the paint and the
+      // cloud, never a bar's width or height (user test 2026-12-12, H1).
+      const wr = worldRadiusFor(worldKind, h);
       // A renderer that stamps every row (WebGL2) takes fewer a frame.
       const worldRowsHint = (renderer as { worldHeatRowsPerFrame?: (g: WorldGrid, radius: number, lines: boolean) => number }).worldHeatRowsPerFrame;
       const wf = this.worldFrames.frame(
@@ -5187,7 +5204,7 @@ export class Engine {
           projectDown: worldKind === 'surface' && h.projectDown,
           dataset: this.dataset,
           clip: s.level?.kind === 'model' ? s.level.bounds : null,
-          radius: h.radius,
+          radius: wr,
           kernel: { centre: h.centerIntensity, edge: h.edgeIntensity, falloff: h.falloff, smooth: h.smoothRamp, curve: h.useCurve ? this.curveLut : null },
           kernelKey: [h.centerIntensity, h.edgeIntensity, h.falloff, h.smoothRamp ? 1 : 0, h.useCurve ? curveSig : ''].join(':'),
           channels: teamColors || rateMap ? 4 : 1,
@@ -5220,7 +5237,9 @@ export class Engine {
           weight: this.frameGain,
           budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
           limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
-          rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, h.radius, lineHeat) : undefined,
+          rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, wr, lineHeat) : undefined,
+          // No new build while the last is folded: it would zero the sums the fold still reads (`PlannerInput.hold`).
+          folding: !!(renderer as { worldHeatFolding?: boolean }).worldHeatFolding,
           volume: {
             opacity: Math.max(0, Math.min(1, h.volumeOpacity)),
             band: h.volumeBand.on ? [Math.min(h.volumeBand.lo, h.volumeBand.hi), Math.max(h.volumeBand.lo, h.volumeBand.hi)] : null,
@@ -5234,9 +5253,11 @@ export class Engine {
       worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade, rate: !!rateMap };
       // Bars: the heat of a bar of one row, the log height's foot (worldBars.ts barHeightOf), and the tallest's
       // height from the action's size rather than the grid's (`BarsLook.span`).
+      let barsWidth: number | undefined;
       if (worldHeat.bars) {
-        const lay = barLayout(wf.draw.grid, h.radius, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
-        this.barsOneRow = barOneRow(this.rowMass(h), lay);
+        const lay = barLayout(wf.draw.grid, wr, this.live.backend === 'webgl2' ? BARS_MAX_GL : BARS_MAX, h.barStyle === 'hexagons');
+        this.barsOneRow = barOneRow(this.rowMass(h, wr), lay);
+        barsWidth = lay.width;
         const box = actionBounds(this.dataset);
         const span = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
         worldHeat.bars = { ...worldHeat.bars, oneRow: this.barsOneRow, span: Number.isFinite(span) && span > 0 ? span : 0 };
@@ -5261,7 +5282,15 @@ export class Engine {
         this.worldMeterAt = 0;
         this.meterSoon();
       }
-      this.live.worldHeat = { kind: worldKind, cells: wf.draw.grid.nx * wf.draw.grid.ny * wf.draw.grid.nz, ready: wf.draw.ready && !r.worldHeatFolding && (r.worldHeatSwaps ?? 1) > 0, rows: wf.draw.plan.reduce((a, p) => a + p.blockCount * SAMPLE_BLOCK, 0) };
+      this.live.worldHeat = {
+        kind: worldKind,
+        cells: wf.draw.grid.nx * wf.draw.grid.ny * wf.draw.grid.nz,
+        ready: wf.draw.ready && !r.worldHeatFolding && (r.worldHeatSwaps ?? 1) > 0,
+        rows: wf.draw.plan.reduce((a, p) => a + p.blockCount * SAMPLE_BLOCK, 0),
+        cell: wf.draw.grid.cell,
+        radius: wr,
+        barWidth: barsWidth,
+      };
     } else if (worldKind && bricksAsked && this.heatBrickSource) {
       const sl = s.slice;
       const r = renderer as { worldHeatFolding?: boolean; worldHeatSwaps?: number; worldHeatUploaded?: number; worldHeatUploading?: boolean };

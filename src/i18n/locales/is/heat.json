@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Lögun hitans",
   "heat.heatPanel.radius": "Radíus depils",
   "heat.heatPanel.radiusHint": "Radíus hvers depils í heimshnitum. Deplar snúa alltaf að myndavélinni, svo þetta minnkar með fjarlægð.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Styrkur í miðju",
   "heat.heatPanel.edgeIntensity": "Styrkur á jaðri",
   "heat.heatPanel.edgeIntensityHint": "Hiti á ytri jaðri depilsins. Neikvæð gildi skera kalda geislabauga í kringum heita bletti.",

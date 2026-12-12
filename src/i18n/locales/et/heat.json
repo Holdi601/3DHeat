@@ -176,6 +176,7 @@
   "heat.heatPanel.shape": "Soojuse kuju",
   "heat.heatPanel.radius": "Spraidi raadius",
   "heat.heatPanel.radiusHint": "Iga spraidi raadius maailmaruumis. Spraidid on alati kaamera poole, seega kahaneb see kaugusega.",
+  "heat.heatPanel.radiusBarsHint": "Bars have their own width: the Bar width slider under \"Show the heat as\".",
   "heat.heatPanel.centreIntensity": "Keskme intensiivsus",
   "heat.heatPanel.edgeIntensity": "Serva intensiivsus",
   "heat.heatPanel.edgeIntensityHint": "Soojus spraidi välisservas. Negatiivsed väärtused uuristavad kuumade kohtade ümber jahedad halod.",
