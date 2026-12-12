@@ -389,6 +389,23 @@ describe('model skins: atlas and builds', () => {
     expect(figureWgsl()).not.toContain('skinTex');
   });
 
+  // FB12-M3: with detailed textured models the teams must read clearly, the textures still readable.
+  it("washes paint strongly enough to tell the teams apart, keeping the texture's light and dark", () => {
+    const red = [0.9, 0.15, 0.1];
+    const blue = [0.1, 0.35, 0.95];
+    for (const g of [0.15, 0.4, 0.7]) {
+      const r = washed([g, g, g], red);
+      const b = washed([g, g, g], blue);
+      // The same grey paint on the two sides: clearly apart (0.22 gave 0.08 on dark camouflage, 0.21 on mid grey).
+      expect(Math.hypot(r[0] - b[0], r[1] - b[1], r[2] - b[2]), `grey ${g}`).toBeGreaterThan(g < 0.3 ? 0.12 : 0.3);
+    }
+    // A texture's light and dark parts keep at least 60 % of their difference.
+    const light = washed([0.6, 0.6, 0.6], red);
+    const dark = washed([0.2, 0.2, 0.2], red);
+    expect((light[1] - dark[1]) / 0.4).toBeGreaterThanOrEqual(0.6);
+    expect(PAINT_WASH).toBeLessThanOrEqual(0.4);
+  });
+
   it('halves atlas levels and multiplies the material colour into a cell', () => {
     const px = new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255]);
     const h = halve(px, 2, 2);

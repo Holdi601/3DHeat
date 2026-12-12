@@ -19,11 +19,16 @@ export const TINT_WASH = 2;
 /** The word holds a cut-out's threshold (255ths) as multiples of this. */
 export const TINT_CUT = 8;
 
-/** How much of a washed paint is the team's colour (0: the game's, 1: the team's alone). */
-export const PAINT_WASH = 0.22;
+/**
+ * How much of a washed paint is the team's colour (0: the game's, 1: the team's alone). 0.22 until 2026-12-12: with
+ * the models' textures on, the sides were hard to tell apart (FB12-M3); at 0.35 a texture keeps about two thirds of
+ * its contrast.
+ */
+export const PAINT_WASH = 0.35;
 /** The team's colour on washed paint is scaled by the paint's lightness times this, kept within `WASH_RANGE`. */
 export const WASH_GAIN = 2.4;
-export const WASH_RANGE: readonly [number, number] = [0.35, 1];
+/** The least of it (0.35 until 2026-12-12): dark camouflage shows its team too. */
+export const WASH_RANGE: readonly [number, number] = [0.45, 1];
 
 /** A tint word's parts. */
 export function tintOf(w: number): { team: boolean; wash: boolean; cut: number } {
