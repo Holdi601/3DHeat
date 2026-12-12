@@ -2266,6 +2266,7 @@ dependencies = [
  "heat3d-session",
  "heat3d-video",
  "heat3d-viewport",
+ "regex",
  "rfd",
  "serde",
  "serde_json",

@@ -130,3 +130,36 @@ describe('the page notices', () => {
     expect(worthNotice(kept({ kind: 'crash' }, { savedAt: now - 8 * 86_400_000 }), now)).toBe(false);
   });
 });
+
+// FB12-R stability: what the app writes itself (native errors) is sent while the app runs, not only at the next start.
+describe('startAppSending', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  });
+
+  it('sends the unsent reports of the app every few minutes in the app, and does nothing in a browser', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.stubGlobal('localStorage', memoryStorage());
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ issue: 5 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { startAppSending, APP_SEND_EVERY_MS } = await import('./reports');
+    expect(startAppSending()).toBeTypeOf('function');
+    await vi.advanceTimersByTimeAsync(APP_SEND_EVERY_MS * 2);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const kept = [{ id: 'r1-error', savedAt: 1, seen: false, issue: null as number | null, attempts: 0, report: report({ platform: 'app', kind: 'error', exception: { type: 'NativeError', message: 'chunk 3: no room' } }) }];
+    const invoke = vi.fn(async (cmd: string, args?: { id?: string; issue?: number }) => {
+      if (cmd === 'crash_list') return kept;
+      if (cmd === 'crash_update' && args?.issue !== undefined && args.issue !== null) kept[0].issue = args.issue;
+      return true;
+    });
+    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = { invoke };
+    const stop = startAppSending();
+    await vi.advanceTimersByTimeAsync(APP_SEND_EVERY_MS + 10);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(kept[0].issue).toBe(5);
+    stop();
+  });
+});

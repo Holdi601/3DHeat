@@ -198,7 +198,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>) {
 pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if settings(app).auto && app.state::<State>().ready.lock().unwrap().is_some() {
         if let Err(e) = install(app) {
-            eprintln!("3DHeat: the update was not installed: {e}");
+            crate::crash::native_error("error", "app: the downloaded update was not installed", &e.to_string());
         }
     }
 }

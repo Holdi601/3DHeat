@@ -166,7 +166,7 @@ fn worker(jobs: mpsc::Receiver<Job>, done: mpsc::Sender<Done>) {
                     out.push(Done { key: j.key.clone(), slot: (*id, u32::MAX), texels: None, estimate: false });
                 }
             }
-            Err(e) => crate::note(&format!("viewport: heat tiles: {e:#}")),
+            Err(e) => crate::report_error("viewport: heat tiles did not build", &format!("{e:#}")),
         }
         for d in out {
             if done.send(d).is_err() {

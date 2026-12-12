@@ -224,6 +224,7 @@ fn main() {
 
     // Crash reports (crash.rs): panics written down, and a run that ended without closing found.
     crash::install_panic_hook();
+    crash::install_error_hook();
     crash::start_run();
     window_layer::prepare();
     let core = Arc::new(Core::new());
@@ -301,14 +302,14 @@ fn main() {
             let key = random_key();
             // The Library's catalogue, on this machine only (docs/library.md): scanning,
             // thumbnails and conversions run in its own threads, off the window's.
-            let library = heat3d_library::Library::start(&heat3d_library::data_dir()).map_err(|e| eprintln!("the Library did not start ({e:#})")).ok();
+            let library = heat3d_library::Library::start(&heat3d_library::data_dir()).map_err(|e| crash::native_error("error", "app: the Library did not start", &format!("{e:#}"))).ok();
             // The levels folder the window's maps and unit models come from (`levels.rs`): the user's pick.
             let levels = heat3d_server::levels::Levels::for_window(library.clone());
             app.manage(levels.clone());
             // The same port as last time where it is free: the page's origin, and the settings it saved, stay.
             let keep_port = heat3d_library::data_dir().join(if library_window { "window-port-library.txt" } else { "window-port.txt" });
             let addr = tauri::async_runtime::block_on(heat3d_server::spawn_local_levels(core.clone(), web.clone(), key.clone(), library, levels, Some(keep_port)))
-                .map_err(|e| eprintln!("the window's core server did not start ({e:#}); using the heat3d scheme"))
+                .map_err(|e| crash::native_error("error", "app: the window's core server did not start (the heat3d scheme is used)", &format!("{e:#}")))
                 .ok();
             app.manage(addr.map(|a| Endpoint { url: format!("http://{a}/v1"), key }));
             let served = match (addr, &web) {

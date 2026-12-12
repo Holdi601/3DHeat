@@ -222,7 +222,7 @@ impl HeatModes {
             let error = pollster::block_on(invalid.pop()).or(pollster::block_on(oom.pop()));
             if let Some(e) = error {
                 self.arriving.remove(&key);
-                crate::note(&format!("viewport: no room for chunk {}'s per-row data ({} bytes): {e}", r.chunk, r.total));
+                crate::report_memory("viewport: no room for a chunk's per-row data", &format!("chunk {} ({} bytes): {e}", r.chunk, r.total));
                 return;
             }
             self.arriving.insert(key, buf);
@@ -321,7 +321,7 @@ pub fn core_rows(device: &wgpu::Device, ds: &Dataset, rows: &CoreRows, kind: u32
             mapped_at_creation: true,
         });
         if let Some(e) = pollster::block_on(invalid.pop()).or(pollster::block_on(oom.pop())) {
-            crate::note(&format!("viewport: no room for chunk {i}'s per-row data ({size} bytes): {e}"));
+            crate::report_memory("viewport: no room for a chunk's per-row data", &format!("chunk {i} ({size} bytes): {e}"));
             continue;
         }
         let filled = {
@@ -341,7 +341,7 @@ pub fn core_rows(device: &wgpu::Device, ds: &Dataset, rows: &CoreRows, kind: u32
                     return;
                 }
             }
-            Err(e) => crate::note(&format!("viewport: chunk {i}'s per-row data: {e:#}")),
+            Err(e) => crate::report_error("viewport: a chunk's per-row data did not pack", &format!("chunk {i}: {e:#}")),
         }
     }
 }

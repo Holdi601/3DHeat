@@ -339,7 +339,7 @@ impl Hosting {
                 });
                 return;
             }
-            eprintln!("3DHeat: {why}; starting the session server again");
+            crate::crash::native_error("session", "app: the session server stopped and is started again", &why);
             restarted = true;
             self.bump(|i| {
                 i.phase = Some(Phase::Starting);
@@ -383,7 +383,7 @@ impl Hosting {
         let bridge = match heat3d_session::bridge::start(&format!("{scheme}://127.0.0.1:{first}"), &self.origin, None).await {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("3DHeat: the session server on port {first} could not be joined ({e}); hosting one beside it");
+                crate::crash::native_error("session", "app: the session server already running could not be joined (another is hosted beside it)", &e.to_string());
                 return None;
             }
         };

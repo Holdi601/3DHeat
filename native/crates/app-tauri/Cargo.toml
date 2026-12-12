@@ -38,6 +38,8 @@ ash = { version = "0.38", default-features = false, features = ["loaded", "std"]
 tauri-plugin-updater = "2"
 # The viewport's own channel for the page's frames, off the UI thread (src/frame_channel.rs).
 tungstenite = "0.30"
+# Scrubbing what the app writes into its own problem reports (src/crash.rs), as the page does.
+regex = "1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

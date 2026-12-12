@@ -299,7 +299,7 @@ impl WorldHeat {
             let p = build(&d, heat_formats, out_format);
             match pollster::block_on(invalid.pop()) {
                 Some(e) => {
-                    crate::note(&format!("viewport: world heat pipelines failed: {e}"));
+                    crate::report_gpu("viewport: the world heat pipelines failed", &format!("{e}"));
                     let _ = slot.set(None);
                 }
                 None => {
@@ -454,7 +454,7 @@ impl WorldHeat {
         let edges_rel = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat layers"), contents: bytemuck::cast_slice(&rel), usage: storage });
         let edges_abs = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat layers (world)"), contents: bytemuck::cast_slice(&abs), usage: storage });
         if let Some(e) = pollster::block_on(oom.pop()) {
-            crate::note(&format!("viewport: no room for the world heat grid ({nx} x {ny} x {nz}): {e}"));
+            crate::report_memory("viewport: no room for the world heat grid", &format!("{nx} x {ny} x {nz}: {e}"));
             return false;
         }
         self.build = Some(Build { geo, sums, across, back, edges_rel, edges_abs });
@@ -787,7 +787,7 @@ impl Renderer {
                     wh.brick_job = None;
                 }
                 Ok(Err(e)) => {
-                    eprintln!("world heat: bricks: {e:#}");
+                    crate::report_error("viewport: world heat bricks did not build", &format!("{e:#}"));
                     // Not asked again for this set: the next one tries.
                     wh.brick_done = (*v, *gid);
                     wh.brick_job = None;

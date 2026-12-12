@@ -17,7 +17,7 @@ pub fn shared_echo(window: WebviewWindow, bytes: u64, id: u32) -> Result<(), Str
             .with_webview(move |wv| {
                 // SAFETY: WebView2 COM calls on the thread that owns the controller.
                 if let Err(e) = unsafe { post(wv.controller(), bytes, id) } {
-                    eprintln!("shared buffer: {e}");
+                    crate::crash::native_error("error", "app: a shared buffer did not reach the page", &e.to_string());
                 }
             })
             .map_err(|e| e.to_string())

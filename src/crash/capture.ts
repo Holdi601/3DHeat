@@ -15,7 +15,7 @@
 
 import { describeError, fingerprintSource, type CrashReport, type ReportKind, type Severity } from './report';
 import { addNameSource, noteAction, noteLog, noteNames, recentActions, recentLog } from './trail';
-import { attachFullLog, keepReport, sendPending } from './reports';
+import { attachFullLog, keepReport, sendPending, startAppSending } from './reports';
 import { useStore } from '../state/store';
 import { useMatchStore } from '../state/matchStore';
 import { useSessionStore } from '../session/store';
@@ -216,6 +216,8 @@ export function installCrashCapture(): void {
 
   // What earlier runs kept and did not send yet (a crash, a page that ended): a moment after the start.
   window.setTimeout(() => void sendPending(), 15_000);
+  // The app's own reports (native errors, panics) as they come, not only at the next start.
+  startAppSending();
 }
 
 function safeJson(v: unknown): string {

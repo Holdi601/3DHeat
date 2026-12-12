@@ -668,7 +668,7 @@ impl Renderer {
             required_limits: limits,
             ..Default::default()
         }))?;
-        device.on_uncaptured_error(Arc::new(|e| crate::note(&format!("viewport: GPU error: {e:?}"))));
+        device.on_uncaptured_error(Arc::new(|e| crate::report_gpu("viewport: a GPU error (validation, a shader or pipeline)", &format!("{e:?}"))));
         {
             // What the heat list is sized from (`list_max_rows`): said once, as the card has it.
             let l = device.limits();
@@ -1206,7 +1206,7 @@ impl Renderer {
                 LEVEL_IMAGE if m.len() >= 20 => {
                     if let Some(g) = self.world.get_mut(&id) {
                         if let Err(e) = g.set_image(&self.device, &self.queue, w(2), w(3), w(4), &m[20..]) {
-                            crate::note(&format!("viewport: tile image: {e:#}"));
+                            crate::report_error("viewport: a level tile image did not read", &format!("{e:#}"));
                         }
                     }
                 }

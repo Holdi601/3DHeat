@@ -34,9 +34,12 @@ Before anything leaves your computer, and again on the way, these are taken out:
 - the graphics device lost, or a shader or pipeline that fails;
 - the view freezing: the app checks its window every 3 s; a window stuck for 15 s is reported, and one stuck for 45 s is loaded again;
 - the app's page crashing or running out of memory (the app loads it again, with your workspace), the app closing unexpectedly, and its native code failing (a panic);
+- errors in the app's native code that are not panics: a part of the data, a level or a figure that did not build or upload, a GPU error, memory the graphics card refused, the session server or the app's own core not starting. The app writes these itself, already scrubbed, the same problem once a run and at most 25 a run, and sends them within a few minutes;
+- a helper thread of the native view (filter columns, per-row data, the level, the ground's edges) failing: only that piece of work ends, what waited on it is told it failed (nothing stays "loading" for good), and the panic is reported once;
+- the app's core not answering a request in time (the team colours of a load: after 15 s the data's own teams are drawn and it is reported);
 - a session dropping or reconnecting, a member refused, and the session's own warnings.
 
-The same problem is sent once a day at most, and a page load sends at most 25. Without a connection reports wait and are tried again later.
+The same problem is sent once a day at most, and a page load (or an app run, for what the app writes itself) makes at most 25. Without a connection reports wait and are tried again later.
 
 ## Where they are kept
 

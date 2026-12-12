@@ -63,7 +63,7 @@ pub fn closed(label: &str) {
 }
 
 fn start(app: AppHandle) -> Option<u16> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| heat3d_viewport::note(&format!("viewport channel: no listener ({e})"))).ok()?;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| crate::crash::native_error("error", "app: the viewport channel has no listener", &e.to_string())).ok()?;
     let port = listener.local_addr().ok()?.port();
     std::thread::Builder::new()
         .name("viewport channel".into())
@@ -113,7 +113,7 @@ fn serve(app: AppHandle, stream: TcpStream) {
             Message::Text(t) => {
                 match t.as_str().strip_prefix("viewport_show ").and_then(|seq| seq.trim().parse().ok()) {
                     Some(seq) => show(&app, &label, seq),
-                    None => heat3d_viewport::note(&format!("viewport channel: no command {:?}", t.as_str())),
+                    None => crate::crash::native_error("error", "app: the viewport channel got an unknown command", &format!("{:?}", t.as_str().chars().take(40).collect::<String>())),
                 }
                 None
             }

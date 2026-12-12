@@ -70,7 +70,7 @@ pub fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_,
     let n = files.len();
     heat3d_viewport::note(&format!("workspace: kept {n} of {} file(s) for the next page", tokens.len()));
     if let Err(e) = keep_in(&dir(), window.label(), files) {
-        eprintln!("the workspace's files were not kept: {e}");
+        crate::crash::native_error("error", "app: the workspace's files were not kept", &e.to_string());
     }
     n
 }

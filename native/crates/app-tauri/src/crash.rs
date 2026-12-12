@@ -12,7 +12,14 @@
 //! - the page not answering (`FREEZE_REPORT_S`), from a watchdog that asks it every few seconds,
 //!   and loaded again once it stays stuck (`FREEZE_RELOAD_S`);
 //! - an end without closing (killed, a crash Windows ended), from a marker file each run holds
-//!   open and removes when it closes: found on the next start, it is reported then.
+//!   open and removes when it closes: found on the next start, it is reported then;
+//! - native errors that are not panics (`heat3d_viewport::report_error`: a chunk or level that did
+//!   not build, a GPU validation error, a buffer the card refused, the core server not starting),
+//!   through the hook `install_error_hook` sets.
+//!
+//! What the app writes is scrubbed here already (`scrub`: paths, web addresses, IPs, e-mails,
+//! tokens), and the page scrubs again before sending. The same problem is written once a run, and
+//! at most `PER_RUN` problems a run (`RunLimit`), so a failure repeated every frame is one report.
 //!
 //! The page writes its own (JavaScript errors, GPU device losses, a stalled viewport) with
 //! `crash_save`, lists them with `crash_list` (the "closed unexpectedly" note) and marks them.
@@ -86,16 +93,18 @@ fn os() -> String {
     format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// A report of the relay's schema (`src/crash/report.ts`), written by the app itself.
+/// A report of the relay's schema (`src/crash/report.ts`), written by the app itself, scrubbed.
 pub fn report(kind: &str, context: &str, ex_type: &str, message: &str, frames: Vec<String>) -> Value {
     let notes = heat3d_viewport::recent_notes();
-    let log: String = notes.iter().rev().take(80).rev().cloned().collect::<Vec<_>>().join("\n");
+    let log: String = notes.iter().rev().take(80).rev().map(|l| scrub(l)).collect::<Vec<_>>().join("\n");
     // How bad, as the relay labels it: the app or its page ended, something failed, or only said.
     let severity = match kind {
         "crash" => "fatal",
         "gpu" => "warning",
         _ => "error",
     };
+    let (context, message) = (scrub(context), scrub(message));
+    let frames: Vec<String> = frames.iter().map(|f| scrub(f)).collect();
     json!({
         "schema": 1,
         "kind": kind,
@@ -104,10 +113,10 @@ pub fn report(kind: &str, context: &str, ex_type: &str, message: &str, frames: V
         "platform": "app",
         "os": os(),
         "created": iso(now_ms() / 1000),
-        "context": cut(context, 300),
+        "context": cut(&context, 300),
         "exception": {
             "type": cut(ex_type, 200),
-            "message": cut(message, 2000),
+            "message": cut(&message, 2000),
             "frames": frames.into_iter().take(40).map(|f| cut(&f, 400)).collect::<Vec<_>>(),
         },
         "log": tail(&log, 12_000),
@@ -121,6 +130,128 @@ fn cut(s: &str, n: usize) -> String {
 fn tail(s: &str, n: usize) -> String {
     let count = s.chars().count();
     s.chars().skip(count.saturating_sub(n)).collect()
+}
+
+// ------------------------------------------------------------------ scrubbing
+
+/// By rule, as the page's `scrub` (`src/crash/report.ts`) and the relay's; order matters (whole
+/// web addresses before paths). Rust's regex has no look-behind: a leading character is kept as `$1`.
+fn scrubbers() -> &'static [(regex::Regex, &'static str)] {
+    static RULES: std::sync::OnceLock<Vec<(regex::Regex, &'static str)>> = std::sync::OnceLock::new();
+    RULES.get_or_init(|| {
+        [
+            // A web address keeps its path (a script and line), never its host, port, query or fragment.
+            (r#"(?i)\b(?:https?|wss?|ftp)://[^\s/"'<>)]+([^\s?#"'<>)]*)(?:[?#][^\s"'<>)]*)?"#, "<origin>$1"),
+            (r#"(?i)\bfile:///?[^\s"'<>)]+"#, "<path>"),
+            // Windows paths (also JSON-escaped), UNC paths, home folders and mounts elsewhere.
+            // A colon ends one (none is in a Windows name past the drive); a last name with spaces needs its extension.
+            (r#"(^|[^A-Za-z0-9])[A-Za-z]:(?:\\\\|\\|/)(?:[^\s"'<>|*?;:\\/]+(?: +[^\s"'<>|*?;:\\/]+)*(?:\\\\|\\|/))*[^\s"'<>|*?;:\\/]*(?:(?: +[^\s"'<>|*?;:\\/]+)*\.[A-Za-z0-9]{1,8})?"#, "$1<path>"),
+            (r#"\\\\[A-Za-z0-9._$-]+\\[^\s"'<>|]*"#, "<path>"),
+            (r#"(^|[^\w.<])/(?:home|Users|mnt|media|run/media|var/home|tmp)/[^\s"'<>)]*"#, "$1<path>"),
+            (r#"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"#, "<email>"),
+            (r#"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})\b"#, "<redacted>"),
+            (r#"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}"#, "$1 <redacted>"),
+            (r#"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|key)(\s*[:=]\s*)("?)[^\s"';,&]+"#, "$1$2$3<redacted>"),
+            // Long hex or base64 runs: keys, tokens, fingerprints of files.
+            (r#"(?i)\b[0-9a-f]{32,}\b"#, "<hex>"),
+            (r#"\b[A-Za-z0-9+/]{40,}={0,2}"#, "<redacted>"),
+            // Addresses: IPv4 (with a port), IPv6.
+            (r#"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b"#, "<ip>"),
+            (r#"(?i)\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b|\[[0-9a-f:]{3,}\](?::\d{1,5})?"#, "<ip>"),
+        ]
+        .into_iter()
+        .map(|(re, to)| (regex::Regex::new(re).expect("a scrub rule"), to))
+        .collect()
+    })
+}
+
+/// A text with paths, web addresses, IPs, e-mails and tokens taken out (technical words stay).
+pub fn scrub(text: &str) -> String {
+    let mut out = text.to_owned();
+    for (re, to) in scrubbers() {
+        out = re.replace_all(&out, *to).into_owned();
+    }
+    out
+}
+
+// ------------------------------------------------------------------ once a run
+
+/// Problems the app reports itself in a run: the same once, at most `PER_RUN` (as the page's `PER_LOAD`).
+pub const PER_RUN: usize = 25;
+
+#[derive(Default)]
+pub struct RunLimit {
+    seen: std::collections::HashSet<String>,
+}
+
+impl RunLimit {
+    /// Whether a problem (`source`: what tells it from another) is reported: not when it was this
+    /// run already, nor past `PER_RUN`.
+    pub fn admit(&mut self, source: &str) -> bool {
+        if self.seen.len() >= PER_RUN || self.seen.contains(source) {
+            return false;
+        }
+        self.seen.insert(source.to_owned());
+        true
+    }
+}
+
+static LIMIT: Mutex<Option<RunLimit>> = Mutex::new(None);
+
+/// What tells one problem from another: its kind, what was being done, and the error's words
+/// without its numbers (a chunk index, a size), so a failure repeated with other numbers is one.
+pub fn source_of(kind: &str, context: &str, message: &str) -> String {
+    let words: String = message.chars().filter(|c| !c.is_ascii_digit()).take(160).collect();
+    format!("{kind}|{context}|{words}")
+}
+
+fn admit(source: &str) -> bool {
+    // `try_lock`: a panic while a report is being admitted must not wait on itself.
+    match LIMIT.try_lock() {
+        Ok(mut l) => l.get_or_insert_with(RunLimit::default).admit(source),
+        Err(_) => false,
+    }
+}
+
+/// A native error worth a report (`heat3d_viewport::report_error`): written, once a run.
+pub fn save_error(kind: &str, context: &str, message: &str) -> Option<String> {
+    let (kind, ex_type) = error_kind(kind);
+    if !admit(&source_of(kind, context, message)) {
+        return None;
+    }
+    save(report(kind, context, ex_type, message, vec![]))
+}
+
+/// The report's kind and error type for a native error's kind.
+fn error_kind(kind: &str) -> (&'static str, &'static str) {
+    match kind {
+        "gpu" => ("gpu", "GpuError"),
+        "memory" => ("memory", "OutOfMemory"),
+        "session" => ("session", "SessionError"),
+        _ => ("error", "NativeError"),
+    }
+}
+
+/// `save_error` with its own limit and folder (tests).
+pub fn save_error_in(dir: &Path, limit: &mut RunLimit, kind: &str, context: &str, message: &str) -> Option<String> {
+    let (kind, ex_type) = error_kind(kind);
+    if !limit.admit(&source_of(kind, context, message)) {
+        return None;
+    }
+    save_in(dir, report(kind, context, ex_type, message, vec![]))
+}
+
+/// An error of the app's own (not the viewport's), said in the log and written as a report, once a run.
+pub fn native_error(kind: &str, context: &str, message: &str) {
+    heat3d_viewport::note(&format!("{context}: {message}"));
+    save_error(kind, context, message);
+}
+
+/// Native errors written as reports from now on (and those said before: `heat3d_viewport` kept them).
+pub fn install_error_hook() {
+    heat3d_viewport::set_error_hook(std::sync::Arc::new(|kind, context, message| {
+        save_error(kind, context, message);
+    }));
 }
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -251,11 +382,14 @@ pub fn install_panic_hook() {
         let message = info.payload().downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic".into());
         let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
-        let bt = std::backtrace::Backtrace::force_capture().to_string();
-        let frames = frames_of(&bt);
-        let mut frames_all = vec![at];
-        frames_all.extend(frames);
-        save(report("crash", &format!("a panic in the thread {thread}"), "panic", &message, frames_all));
+        // A panic caught and repeated (a helper thread's piece of work, `guard_panic`) is one report.
+        if admit(&source_of("crash", &at, &message)) {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames = frames_of(&bt);
+            let mut frames_all = vec![at];
+            frames_all.extend(frames);
+            save(report("crash", &format!("a panic in the thread {thread}"), "panic", &message, frames_all));
+        }
         mark_reported();
     }));
 }
@@ -458,7 +592,7 @@ pub fn attach(window: &tauri::WebviewWindow) {
     let app = window.app_handle().clone();
     let _ = window.with_webview(move |wv| {
         // SAFETY: WebView2 COM calls on the thread that owns the controller.
-        unsafe { install(wv.controller(), app) }.unwrap_or_else(|e| eprintln!("crash watch not available: {e}"));
+        unsafe { install(wv.controller(), app) }.unwrap_or_else(|e| native_error("error", "app: the page's crash watch is not available", &e.to_string()));
     });
     watchdog(window.clone());
 }
@@ -649,6 +783,58 @@ mod tests {
         assert!(stale_markers(&d).is_empty());
         assert!(marker_path(&d, std::process::id()).exists());
         drop(_mine);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // FB12-R stability: native errors that are not panics are reports, scrubbed, once a run.
+    #[test]
+    fn scrub_takes_out_paths_addresses_and_tokens() {
+        let cases = [
+            (r"failed to open C:\Users\someone\Documents\maps\level.glb: denied", "failed to open <path>: denied"),
+            (r#"{"path":"D:\\data\\match 1.parquet"}"#, r#"{"path":"<path>"}"#),
+            ("read /home/someone/maps/a.glb failed", "read <path> failed"),
+            (r"\\nas\share\x.parquet gone", "<path> gone"),
+            ("GET https://relay.example.com:8443/v1/report?id=7&k=1 refused", "GET <origin>/v1/report refused"),
+            ("peer 203.0.113.9:443 and [fe80::1:2:3]:9 and 2001:db8:0:0:1:2:3:4", "peer <ip> and <ip> and <ip>"),
+            ("mail someone@example.org now", "mail <email> now"),
+            ("token=abcdef123456 next", "token=<redacted> next"),
+            ("Bearer abcdefghijklmnopqrstuvwxyz", "Bearer <redacted>"),
+            ("fingerprint 0123456789abcdef0123456789abcdef01 seen", "fingerprint <hex> seen"),
+            ("blob QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlq== end", "blob <redacted> end"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(scrub(input), want, "{input}");
+        }
+        // Technical words stay: a frame, a source line, a size.
+        let tech = "heat3d_viewport::viewport::run at crates/viewport/src/viewport.rs:900: buffer of 268435456 bytes";
+        assert_eq!(scrub(tech), tech);
+    }
+
+    #[test]
+    fn the_same_error_is_one_report_and_a_run_makes_at_most_per_run() {
+        let d = std::env::temp_dir().join(format!("heat3d-crash-errors-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut limit = RunLimit::default();
+        // The same failure each frame, with other numbers: one report.
+        for i in 0..50 {
+            let id = save_error_in(&d, &mut limit, "error", "viewport: a chunk did not upload", &format!("chunk {i}: buffer of {} bytes", i * 1000));
+            assert_eq!(id.is_some(), i == 0);
+        }
+        // Another kind of the same words is another problem; past PER_RUN nothing more.
+        assert!(save_error_in(&d, &mut limit, "gpu", "viewport: a chunk did not upload", "chunk 1").is_some());
+        for i in 0..(PER_RUN * 2) {
+            save_error_in(&d, &mut limit, "error", &format!("context {}", (b'a' + (i % 26) as u8) as char), &format!("e{}", "x".repeat(i)));
+        }
+        let all = list_in(&d);
+        assert_eq!(all.len(), PER_RUN);
+        // Written scrubbed, of the relay's schema.
+        let first = all.iter().find(|r| r["report"]["context"] == json!("viewport: a chunk did not upload") && r["report"]["kind"] == json!("error")).unwrap();
+        assert_eq!(first["report"]["exception"]["type"], json!("NativeError"));
+        assert_eq!(first["report"]["severity"], json!("error"));
+        let id = save_error_in(&d, &mut RunLimit::default(), "memory", "viewport: no room", r"C:\Users\someone\x.bin at 10.0.0.2").unwrap();
+        let text = std::fs::read_to_string(d.join(format!("{id}.json"))).unwrap();
+        assert!(!text.contains("someone") && !text.contains("10.0.0.2"), "{text}");
+        assert!(text.contains("OutOfMemory"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

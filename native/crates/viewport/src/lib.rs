@@ -9,6 +9,7 @@
 
 pub mod capture;
 pub mod clock;
+pub mod failures;
 pub mod pace;
 pub mod figures;
 pub mod generated;
@@ -34,6 +35,7 @@ pub mod viewport;
 pub use renderer::{Captured, LevelMesh, Renderer};
 pub use renderer::member_view::MemberCamera;
 pub use video::{VideoFrame, VideoSink};
+pub use failures::{guard_panic, report_error, report_gpu, report_memory, set_error_hook, Finally};
 
 /// A line about something that went wrong, on stderr and, with `HEAT3D_VIEWPORT_LOG` set to a file,
 /// appended there too: the released app has no console, so its stderr goes nowhere.

@@ -24,7 +24,7 @@ pub fn attach(window: &WebviewWindow, core: Arc<Core>) {
     let label = window.label().to_owned();
     let _ = window.with_webview(move |wv| {
         // SAFETY: WebView2 COM calls on the thread that owns the controller.
-        unsafe { install(wv.controller(), core, label) }.unwrap_or_else(|e| eprintln!("file handover not available: {e}"));
+        unsafe { install(wv.controller(), core, label) }.unwrap_or_else(|e| crate::crash::native_error("error", "app: the file handover is not available", &e.to_string()));
     });
 }
 
@@ -58,7 +58,7 @@ unsafe fn install(
             if msg.get("cmd").and_then(|v| v.as_str()) == Some("heat3d_restore_files") {
                 let id = msg.pointer("/payload/id").cloned().unwrap_or(serde_json::Value::Null);
                 if let Err(e) = crate::workspace::answer(&sender, &core, &label, id) {
-                    eprintln!("the workspace's files were not handed back: {e}");
+                    crate::crash::native_error("error", "app: the workspace's files were not handed back", &e.to_string());
                 }
                 return Ok(());
             }

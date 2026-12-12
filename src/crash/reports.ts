@@ -268,3 +268,14 @@ export function sendPending(): Promise<void> {
   });
   return sending;
 }
+
+/**
+ * In the app, what the app writes itself (a native error, a panic caught in a helper thread) is sent within
+ * `APP_SEND_EVERY_MS`, not only at the next start or the page's next report. Returns the stop.
+ */
+export const APP_SEND_EVERY_MS = 5 * 60 * 1000;
+export function startAppSending(every = APP_SEND_EVERY_MS): () => void {
+  if (!tauri()) return () => {};
+  const timer = setInterval(() => void sendPending(), every);
+  return () => clearInterval(timer);
+}

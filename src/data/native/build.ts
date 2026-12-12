@@ -198,20 +198,27 @@ function teamMapOff(): boolean {
   }
 }
 const coreTeamMaps = new WeakMap<Dataset, Promise<number>>();
+/**
+ * How long the core may take to take a team map: past it the data's own teams are packed (said on the console and
+ * as a problem report), and the next call asks again. Without it a core that never answered held the dataset's
+ * chunks (and the view waiting on them) for good.
+ */
+export const TEAM_MAP_TIMEOUT_MS = 15_000;
 
 /**
  * The core's id for the team map of a core-built dataset whose sides the page lined up (`data/teamSides.ts`
  * `teamMapOf`): sent once (`SetTeamMap`), so the chunks the core packs carry the teams the page shows. 0 where
- * there is none (the data's own teams), and where the core could not take it (said on the console).
+ * there is none (the data's own teams), where the core could not take it, and where it did not answer within
+ * `TEAM_MAP_TIMEOUT_MS` (said on the console).
  */
-export function coreTeamMap(ds: Dataset): Promise<number> {
+export function coreTeamMap(ds: Dataset, timeoutMs = TEAM_MAP_TIMEOUT_MS): Promise<number> {
   const info = ds.native;
   const spec = info ? teamMapOf(ds) : undefined;
   if (!info || !spec || teamMapOff()) return Promise.resolve(0);
   let got = coreTeamMaps.get(ds);
   if (!got) {
     const id = ++teamMapIds;
-    got = coreEndpoint()
+    const asked = coreEndpoint()
       .then((core) =>
         call(
           core,
@@ -227,6 +234,19 @@ export function coreTeamMap(ds: Dataset): Promise<number> {
         console.warn(`[3dheat native] the core packs the data's own teams: ${e instanceof Error ? e.message : String(e)}`);
         return 0;
       });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<number>((resolve) => {
+      timer = setTimeout(() => {
+        // Asked again next time: a core that was only busy takes it then.
+        if (coreTeamMaps.get(ds) === got) coreTeamMaps.delete(ds);
+        console.warn(`[3dheat native] the core did not take the team map within ${Math.round(timeoutMs / 1000)} s: the data's own teams are packed`);
+        void import('../../crash/capture')
+          .then((m) => m.reportProblem('error', 'warning', 'the core did not answer the team map in time', { name: 'CoreTimeout', message: `setTeamMap took longer than ${timeoutMs} ms` }))
+          .catch(() => {});
+        resolve(0);
+      }, timeoutMs);
+    });
+    got = Promise.race([asked.finally(() => clearTimeout(timer)), late]);
     coreTeamMaps.set(ds, got);
   }
   return got;

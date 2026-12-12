@@ -188,8 +188,47 @@ impl SurfaceTrouble {
 const STOP_WAIT: Duration = Duration::from_secs(3);
 
 /// What a panic said, for `mark_lost`.
-fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
-    p.downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".to_owned())
+use crate::failures::panic_text;
+
+/// The level thread: a level's parts put together, parsed and made into buffers, in order. A part
+/// whose build panics ends only that level; the thread goes on with the next.
+fn spawn_level_thread(r: &Renderer, tx: &Sender<Msg>) -> Sender<Vec<u8>> {
+    let (ltx, lrx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (device, queue) = r.level_maker();
+    let back = tx.clone();
+    let spawned = std::thread::Builder::new().name("viewport level".into()).spawn(move || {
+        let mut parts = loader::Parts::default();
+        for part in lrx {
+            let built = crate::guard_panic("viewport: level build", || match parts.take(&part) {
+                Ok(None) => None,
+                Ok(Some(b)) => match crate::renderer::build_level(&device, &queue, b) {
+                    Ok(ready) => Some(ready),
+                    Err(e) => {
+                        crate::report_error("viewport: a level did not build", &format!("{e:#}"));
+                        None
+                    }
+                },
+                Err(e) => {
+                    crate::report_error("viewport: a level's parts did not fit together", &format!("{e:#}"));
+                    None
+                }
+            });
+            match built {
+                Some(Some(ready)) => {
+                    if back.send(Msg::LevelReady(Box::new(ready))).is_err() {
+                        break;
+                    }
+                }
+                Some(None) => {}
+                // Panicked half way: the parts gathered so far are of a level that will not come.
+                None => parts = loader::Parts::default(),
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        crate::report_error("viewport: the level thread did not start", &format!("{e}"));
+    }
+    ltx
 }
 
 pub struct Viewport {
@@ -484,7 +523,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         }
                         packets.push(p)
                     }
-                    Err(e) => crate::note(&format!("viewport: {e:#}")),
+                    Err(e) => crate::report_error("viewport: a frame packet did not decode", &format!("{e:#}")),
                 },
                 Msg::Resize(w, h) => {
                     if w > 0 && h > 0 && (w, h) != (config.width, config.height) {
@@ -535,15 +574,17 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                                         dropped += rows;
                                         continue;
                                     }
-                                    match loader::upload_chunk(&device, &ds, i) {
-                                        Ok(c) => {
+                                    // A chunk whose upload panics is left out like one that failed; the rest still come.
+                                    match crate::guard_panic("viewport: chunk upload", || loader::upload_chunk(&device, &ds, i)) {
+                                        Some(Ok(c)) => {
                                             used += bytes;
                                             let _ = tx.send(Msg::Chunk(gen, c));
                                         }
-                                        Err(e) => {
-                                            crate::note(&format!("viewport: chunk {i}: {e:#}"));
+                                        Some(Err(e)) => {
+                                            crate::report_error("viewport: a chunk did not upload", &format!("chunk {i}: {e:#}"));
                                             dropped += rows;
                                         }
+                                        None => dropped += rows,
                                     }
                                 }
                                 let _ = tx.send(Msg::Dropped(gen, dropped));
@@ -570,7 +611,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                             r.add_chunk(c);
                         }
                     }
-                    Err(e) => crate::note(&format!("viewport: {e:#}")),
+                    Err(e) => crate::report_error("viewport: a page chunk did not read", &format!("{e:#}")),
                 },
                 Msg::Rows(bytes) => match {
                     // Counted whatever they hold: the page waits until every one it sent is taken.
@@ -583,7 +624,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         dirty = true;
                     }
                     Ok(_) => {}
-                    Err(e) => eprintln!("viewport: {e:#}"),
+                    Err(e) => crate::report_error("viewport: per-row data did not read", &format!("{e:#}")),
                 },
                 Msg::CoreRows { kind, gen, ds, rows, line_box } => {
                     // Rows of an older dataset (or another one) say nothing about this one's: counted at once.
@@ -597,8 +638,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                     let (device, tx, seqs) = (r.device.clone(), tx.clone(), r.modes.seq.clone());
                     let spawned = std::thread::Builder::new().name("viewport core rows".into()).spawn(move || {
+                        // Done however it ends (a panic too): the page waits until every message it sent is taken.
+                        let done_tx = tx.clone();
+                        let _done = crate::Finally::new(move || {
+                            let _ = done_tx.send(Msg::RowsDone);
+                        });
                         crate::heatmodes::core_rows(&device, &ds, &rows, kind, seq, &seqs, |chunk, buf| tx.send(Msg::RowBuffer { kind, seq, chunk, buf }).is_ok());
-                        let _ = tx.send(Msg::RowsDone);
                     });
                     if spawned.is_err() {
                         r.modes.taken += 1;
@@ -625,7 +670,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         r.column_failed(chunk, &name);
                         dirty = true;
                     }
-                    Err(e) => crate::note(&format!("viewport: {e:#}")),
+                    Err(e) => crate::report_error("viewport: a page column did not read", &format!("{e:#}")),
                 },
                 Msg::Chunk(gen, c) => {
                     if gen == data.generation.load(Ordering::SeqCst) {
@@ -656,38 +701,24 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::Level(part) => {
-                    // Put together, parsed and made into buffers on the level thread, in order.
-                    let maker = level_thread.get_or_insert_with(|| {
-                        let (ltx, lrx) = std::sync::mpsc::channel::<Vec<u8>>();
-                        let (device, queue) = r.level_maker();
-                        let back = tx.clone();
-                        let spawned = std::thread::Builder::new().name("viewport level".into()).spawn(move || {
-                            let mut parts = loader::Parts::default();
-                            for part in lrx {
-                                match parts.take(&part) {
-                                    Ok(None) => {}
-                                    Ok(Some(b)) => match crate::renderer::build_level(&device, &queue, b) {
-                                        Ok(ready) => {
-                                            if back.send(Msg::LevelReady(Box::new(ready))).is_err() {
-                                                break;
-                                            }
-                                        }
-                                        Err(e) => crate::note(&format!("viewport: level: {e:#}")),
-                                    },
-                                    Err(e) => crate::note(&format!("viewport: level: {e:#}")),
-                                }
+                    // Put together, parsed and made into buffers on the level thread, in order. A level whose
+                    // build panics ends only that level (`guard_panic`); a thread gone all the same is made anew.
+                    let mut part = Some(part);
+                    for _ in 0..2 {
+                        let maker = level_thread.get_or_insert_with(|| spawn_level_thread(&r, &tx));
+                        match maker.send(part.take().unwrap_or_default()) {
+                            Ok(()) => break,
+                            Err(std::sync::mpsc::SendError(back)) => {
+                                crate::report_error("viewport: the level thread had stopped", "made again");
+                                level_thread = None;
+                                part = Some(back);
                             }
-                        });
-                        if let Err(e) = spawned {
-                            crate::note(&format!("viewport: level thread: {e}"));
                         }
-                        ltx
-                    });
-                    let _ = maker.send(part);
+                    }
                 }
                 Msg::LevelReady(ready) => {
                     if let Err(e) = r.level_ready(*ready) {
-                        crate::note(&format!("viewport: level: {e:#}"));
+                        crate::report_error("viewport: a level did not go on the card", &format!("{e:#}"));
                     }
                     dirty = true;
                 }
@@ -706,19 +737,19 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 }
                 Msg::Glyphs(bytes) => {
                     if let Err(e) = r.figures.set_atlas(&r.device, &r.queue, &bytes) {
-                        crate::note(&format!("viewport: {e:#}"));
+                        crate::report_error("viewport: the label glyphs did not read", &format!("{e:#}"));
                     }
                 }
                 Msg::Tracks(bytes) => {
                     if let Err(e) = r.tracks.message(&r.device, &r.queue, &bytes) {
-                        crate::note(&format!("viewport: {e:#}"));
+                        crate::report_error("viewport: a tracks message did not read", &format!("{e:#}"));
                     }
                     dirty = true;
                 }
                 Msg::CoreTracks(id, keys) => r.tracks.core_keys(id, keys),
                 Msg::Mesh(bytes) => {
                     if let Err(e) = r.figures.mesh_slice(&r.device, &r.queue, &bytes) {
-                        crate::note(&format!("viewport: {e:#}"));
+                        crate::report_error("viewport: a figure mesh did not read", &format!("{e:#}"));
                     }
                 }
                 Msg::TileStore(store) => r.tiles.set_store(store),
@@ -789,26 +820,34 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 data.fetching.store(true, Ordering::SeqCst);
                 let (device, tx, g, fetching) = (r.device.clone(), tx.clone(), data.generation.clone(), data.fetching.clone());
                 let gen = g.load(Ordering::SeqCst);
-                std::thread::spawn(move || {
+                let spawned = std::thread::Builder::new().name("viewport columns".into()).spawn(move || {
+                    // Cleared however the thread ends: a flag left set stopped every later fetch (filters pending for good).
+                    let f2 = fetching.clone();
+                    let _clear = crate::Finally::new(move || f2.store(false, Ordering::SeqCst));
                     for (chunk, name) in wanted {
                         if g.load(Ordering::SeqCst) != gen {
                             break;
                         }
-                        let buf = loader::upload_column(&device, &ds, chunk, &name).unwrap_or_else(|e| {
-                            crate::note(&format!("viewport: column {name}: {e:#}"));
+                        // A column whose upload panics counts as failed (its filter left out), not asked for again each frame.
+                        let buf = crate::guard_panic("viewport: column upload", || loader::upload_column(&device, &ds, chunk, &name)).unwrap_or_else(|| Ok(None)).unwrap_or_else(|e| {
+                            crate::report_error("viewport: a filter column did not upload", &format!("{e:#}"));
                             None
                         });
                         let _ = tx.send(Msg::Column(gen, chunk, name, buf));
                     }
-                    fetching.store(false, Ordering::SeqCst);
                 });
+                if spawned.is_err() {
+                    data.fetching.store(false, Ordering::SeqCst);
+                }
             }
         }
         // The ground's edges a frame asked for (`ensureGroundWire`), built off this thread.
         for (id, token, idx) in r.take_wire_wanted() {
             let tx = tx.clone();
-            std::thread::spawn(move || {
-                let _ = tx.send(Msg::GroundWire(id, token, crate::occlusion::edge_list(&idx)));
+            let _ = std::thread::Builder::new().name("viewport ground wire".into()).spawn(move || {
+                if let Some(edges) = crate::guard_panic("viewport: ground wire", || crate::occlusion::edge_list(&idx)) {
+                    let _ = tx.send(Msg::GroundWire(id, token, edges));
+                }
             });
         }
         r.poll();
