@@ -338,6 +338,13 @@ if (!crashed && args.includes('--long')) {
   for (const l of long) console.log('  long task', l);
 }
 if (shots && !crashed) await page.screenshot({ path: join(shots, 'loaded.png') }).catch(() => {});
+if (done && !crashed && args.includes('--said')) {
+  const said = await page.evaluate(() => {
+    const d = globalThis.__3dheat.useStore.getState().dataset;
+    return JSON.stringify({ count: d?.count, said: d?.said }).slice(0, 1500);
+  });
+  console.log('  dataset says', said);
+}
 const ok = done && !crashed && worstStall <= STALL_MS && p99 <= P99_MS;
 console.log(ok ? 'PASS' : 'FAIL');
 process.exitCode = ok ? 0 : 1;

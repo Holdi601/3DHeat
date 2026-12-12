@@ -54,8 +54,10 @@ export class ParserCrash extends MsgError {}
  * of thousands of matches thinned to fit took the tab down (FB12-R4).
  */
 export function rowsDecoded(block: Pick<SourceBlock, 'px' | 'rejected' | 'filtered'>, stride: number): number {
-  const kept = block.px.length * Math.max(1, Math.floor(stride)) + Math.max(0, block.rejected);
-  return Math.max(kept, block.filtered?.rows ?? 0);
+  // The Parquet reader counts the rows a stride skipped among the rejected ones; a reader that does not still
+  // decoded about `stride` rows for each one it kept.
+  const kept = block.px.length;
+  return Math.max(kept + Math.max(0, block.rejected), kept * Math.max(1, Math.floor(stride)), block.filtered?.rows ?? 0);
 }
 
 export interface IngestFilesOptions {
