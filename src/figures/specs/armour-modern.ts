@@ -2809,4 +2809,108 @@ more('t-80u', [...k5Lids(0.85, 1.85, 0.62, 0.61, 1.5, 4), ...glacisJoints(7.0, 1
 // front, and the module along each side - so they read as the add-on armour they are (sizes within the measured body).
 more('leopard-2a4m-can', [tb(2.27, 1.17, 0.45, 0.62, 1.0, 0.76, { ...M, yaw: 0.12, pitch: -0.12 }), tb(0.95, 1.66, 0.42, 2.1, 0.12, 0.64, M)]);
 
+// ---------------------------------------------------------------- round 52: Arma 3 rows on the wrong figure
+
+// T-15 Armata heavy IFV: the Armata chassis turned round - the engine in front under a long sloped glacis, the troop
+// compartment behind it with the ramp in the flat back, seven road wheels under the skirt, the low unmanned Bumerang-BM
+// module on the roof's middle (the 30 mm 2A42 and a pair of Kornet launchers either side). Published 9.5 m long (Army
+// Recognition; Wikipedia gives 9.65 m) and 3.5 m high with the module's sights; the 3.5 m width (the T-14's on the same
+// platform), the deck heights and the outline are estimates from public photographs.
+G['t-15'] = { cls: 'ifv', chassis: 'tracked', length: 9.5, width: 3.5, hullHeight: 2.4, roadWheels: 7, roadWheelRadius: 0.36, skirts: true,
+  trackProfile: run(9.1, 0.95, [4.45, 0.72], [-4.6, 0.62], -4.0, 3.8),
+  hullOutline: { top: [[-4.75, 2.25], [-4.6, 2.4], [1.2, 2.4], [3.9, 1.65], [4.75, 1.2]], bottom: [[-4.75, 0.95], [4.2, 0.85], [4.75, 1.2]], plan: [[-4.75, 1.75], [3.9, 1.75], [4.75, 1.55]], round: 10, stations: 14 },
+  turret: { x: -0.3, length: 2.5, width: 2.1, height: 0.75, shape: 'sloped' },
+  guns: [{ mount: 'turret', length: 2.9, calibre: 0.03, at: 0.55 }],
+  missiles: [{ mount: 'turret-side', rows: 2, cols: 1, length: 1.25, diameter: 0.16, boxes: true, up: 0.35 }],
+  addOns: [tb(-0.5, 0.55, 0.92, 0.45, 0.4, 0.38, DARK), tb(0.6, -0.6, 0.85, 0.4, 0.35, 0.3, DARK), hb(-4.6, 0, 1.6, 0.2, 2.2, 1.3)] };
+// A small tracked UGV of the bomb-disposal and scouting class (Arma 3's ED-1D drones are one): the flat tracked body, the
+// folded arm along its top and the camera head on a short mast. The class's size from QinetiQ's TALON (published 0.86 x
+// 0.57 m, 0.28 m with the arm stowed); the arm, mast and head are estimates.
+const UGV_TRACK: P2[] = [[-0.43, 0.1], [-0.4, 0.03], [-0.33, 0], [0.33, 0], [0.4, 0.03], [0.43, 0.1], [0.4, 0.17], [0.33, 0.2], [-0.33, 0.2], [-0.4, 0.17]];
+G['small-ugv'] = { cls: 'drone-ground', chassis: 'static', bare: true, length: 0.86, width: 0.57, hullHeight: 0.24, addOns: [
+  ...[-1, 1].map((s) => sl([0, s * 0.215, 0], UGV_TRACK, 0.14, 'side', TY)), hb(0, 0, 0.16, 0.72, 0.3, 0.16),
+  rod([-0.2, 0, 0.26], [0.3, 0, 0.29], 0.05, MT), rod([0.3, 0, 0.29], [0.4, 0, 0.24], 0.04, MT), rod([0.02, 0.1, 0.24], [0.02, 0.1, 0.5], 0.03, MT), hb(0.05, 0.1, 0.54, 0.12, 0.14, 0.08, DARK), hb(0.115, 0.1, 0.54, 0.01, 0.08, 0.05, GL),
+] };
+
+// A counterbalance forklift (2.5 t class; Arma 3's 'Forklift'): the body with the rounded counterweight high at the back,
+// the seat under the overhead guard on four posts, the two-stage mast in front with the carriage and its two forks
+// reaching forward on the ground. Sizes of the class from makers' published 2.5 t data (about 2.5 m to the fork face,
+// 1.07 m forks, 1.15 m wide, 2.1 m over the guard, 2.0 m mast lowered); this figure's own values are estimates within it.
+G['forklift'] = { cls: 'tractor', chassis: 'wheeled', bare: true, length: 3.57, width: 1.15, hullHeight: 1.0, axles: 2, axleAt: [0.15, -0.76], wheelRadius: 0.32, addOns: [
+  ob({ top: [[-1.785, 0.6], [-1.75, 1.12], [-1.45, 1.18], [-1.1, 1.18], [-0.95, 0.95], [0.5, 0.95], [0.62, 0.85]], bottom: [[-1.785, 0.3], [-1.6, 0.18], [0.62, 0.18]], plan: [[-1.785, 0.5], [-1.55, 0.575], [0.62, 0.55]], round: 6, stations: 12 }),
+  hb(-0.35, 0, 1.12, 0.45, 0.5, 0.34, DK), hb(-0.6, 0, 1.45, 0.1, 0.5, 0.5, DK), rod([0.3, 0, 0.95], [0.1, 0, 1.3], 0.05, DARK),
+  ...[-1, 1].flatMap((s) => [rod([0.45, s * 0.5, 0.95], [0.3, s * 0.5, 2.1], 0.06, MT), rod([-0.85, s * 0.5, 1.0], [-0.85, s * 0.5, 2.1], 0.06, MT)]),
+  sl([-0.27, 0, 2.1], rect(0.62, 0.55), 0.05, 'plan', MT),
+  ...[-1, 1].map((s) => bx(0.62, 0.74, s * 0.36, 0.08, 2.0, 0.12, MT)), bx(0.6, 0.76, 0, 1.9, 2.0, 0.84, MT), bx(0.6, 0.76, 0, 0.9, 1.0, 0.84, MT),
+  bx(0.74, 0.8, 0, 0.12, 0.95, 0.95, DARK),
+  ...[-1, 1].flatMap((s) => [bx(0.8, 1.785, s * 0.3, 0.06, 0.11, 0.12, MT), bx(0.78, 0.84, s * 0.3, 0.06, 0.7, 0.12, MT)]),
+] };
+// M274 Mechanical Mule: a bare load platform on four small wheels, the driver's seat on its front and the steering column
+// rising from the front edge. Published 118 x 50 in, 57 in wheelbase, the steering wheel 1.195 m up (Wikipedia,
+// allisons.org); the deck's height and the seat are estimates from public photographs.
+G['m274-mule'] = { cls: 'jeep', chassis: 'wheeled', bare: true, length: 3.0, width: 1.27, hullHeight: 0.7, axles: 2, axleAt: [0.48, -0.48], wheelRadius: 0.3, addOns: [
+  hb(0, 0, 0.64, 2.95, 1.2, 0.08), bx(-1.4, 1.4, 0, 0.42, 0.6, 0.55, DARK),
+  hb(0.95, -0.3, 0.76, 0.45, 0.45, 0.1, DK), hb(0.75, -0.3, 0.96, 0.06, 0.45, 0.35, DK),
+  rod([1.47, -0.3, 0.66], [1.33, -0.3, 1.17], 0.05, DARK), sl([1.32, -0.3, 1.18], ellipse(0.19, 0.19, 12), 0.03, 'plan', DARK),
+  hb(1.42, 0.1, 0.5, 0.12, 0.7, 0.04, DARK),
+] };
+
+// 15 cm Nebelwerfer 41: six 1.3 m launch tubes (158 mm) in a ring, held by a plate at each end, on the split-trail
+// carriage of the 3.7 cm Pak 35/36, its trails opened for firing. Published: six tubes, 1.3 m long, 158 mm, 540 kg in
+// action (panzerworld.com, Wikipedia); the carriage's 1.65 m width from the Pak 36's; the 2.8 m length, the 0.85 m height
+// of the tubes' axis, their 17 degree elevation and the trails are estimates from public photographs.
+const NW_P: V3 = [0.35, 0, 0.85];
+const NW_E = 0.3;
+G['nebelwerfer-41'] = { cls: 'mlrs', chassis: 'towed', bare: true, length: 2.8, width: 1.65, hullHeight: 0.9, axles: 1, axleAt: [0.27], wheelRadius: 0.38, addOns: [
+  rod([0.38, -0.78, 0.38], [0.38, 0.78, 0.38], 0.08, MT), rod([0.35, 0, 0.4], [0.35, 0, 0.72], 0.12, DARK),
+  ...[-1, 1].flatMap((s) => [rod([0.3, s * 0.18, 0.42], [-1.45, s * 0.82, 0.1], 0.1, DARK), sl([-1.48, s * 0.84, 0.15], rect(0.2, 0.14), 0.04, 'front', { ...DARK, yaw: s * 0.3 })]),
+  ...Array.from({ length: 6 }, (_, i): AddOn => {
+    const a = (i * Math.PI) / 3;
+    const p: V3 = [NW_P[0], 0.19 * Math.sin(a), NW_P[2]];
+    return rod(along(p, NW_E, -0.45, 0.19 * Math.cos(a)), along(p, NW_E, 0.85, 0.19 * Math.cos(a)), 0.17);
+  }),
+  beam(along(NW_P, NW_E, -0.47), NW_E, 0.06, 0.6, 0.6, DARK), beam(along(NW_P, NW_E, 0.6), NW_E, 0.06, 0.6, 0.6, DARK),
+] };
+// Mk 49 RAM launcher on a land mount (Arma 3's 'Mk49 Spartan' takes its launcher from the RAM system's): the 21-cell guide
+// box on its trunnions between the two side housings, on a turning base over a square plinth. Published: 21 cells, the
+// RIM-116's 2.79 m and 127 mm (seaforces.org), 5,777 kg; the 2.44 m width is from one unconfirmed source, the 3.1 m box,
+// the 2.8 m height and the plinth are estimates from public photographs.
+const RAM_P: V3 = [-0.2, 0, 2.0];
+G['mk49-ram-launcher'] = { cls: 'sam', chassis: 'static', bare: true, length: 3.2, width: 2.44, hullHeight: 1.2, addOns: [
+  hb(0, 0, 0.15, 3.0, 3.0, 0.3, DARK), hd(0, 0, 0.75, 1.7, 0.9),
+  ...[-1, 1].map((s) => hb(-0.1, s * 0.97, 1.75, 1.3, 0.5, 1.3)),
+  beam(along(RAM_P, 0.25, -1.55), 0.25, 3.1, 1.0, 0.95), beam(along(RAM_P, 0.25, 1.55), 0.25, 0.04, 0.9, 0.85, DARK),
+] };
+// Ikarus 260: the Hungarian city bus, a long box with the flat, near-upright front and back and the slightly rounded roof
+// edges, the front door ahead of the front axle (published 11.0 x 2.5 m, 3.1 m, 5.4 m wheelbase; the overhangs from
+// public photographs, estimates).
+G['ikarus-260'] = { cls: 'bus', ...car(11.0, 2.5, [[-5.5, 2.7], [-5.42, 2.95], [-5.2, 3.05], [5.2, 3.05], [5.42, 2.95], [5.5, 2.55]], [0.564, -0.418], 0.5, 0.45, 14) };
+
+// D-30 (2A18) 122 mm howitzer, in action: the three trails spread 120 degrees apart round the firing jack (one forward under
+// the barrel, two back to the sides), the wheels lifted at the sides, the small two-part shield, the L/38 barrel with the
+// recuperator over it and the muzzle brake. Published: barrel 4.66 m, 5.4 x 1.9 m, 1.6 m in transport (Wikipedia); the
+// trails' 2.6 m and the 1.05 m bore height are estimates from public photographs.
+const D30_B: V3 = [-0.85, 0, 1.05];
+G['d-30'] = { cls: 'towed-gun', chassis: 'towed', bare: true, length: 5.4, width: 1.9, hullHeight: 1.0, axles: 1, axleAt: [0], wheelRadius: 0.45, addOns: [
+  hd(0, 0, 0.2, 0.6, 0.4, DARK), rod([0, -0.85, 0.5], [0, 0.85, 0.5], 0.12, MT), rod([0, 0, 0.4], [0, 0, 0.9], 0.3, DARK),
+  ...[0, (2 * Math.PI) / 3, (-2 * Math.PI) / 3].flatMap((a) => [rod([0.25 * Math.cos(a), 0.25 * Math.sin(a), 0.35], [2.6 * Math.cos(a), 2.6 * Math.sin(a), 0.1], 0.15, { metal: true }), hd(2.65 * Math.cos(a), 2.65 * Math.sin(a), 0.05, 0.35, 0.1, DARK)]),
+  sl([0.55, 0, 0.95], [[-0.8, -0.35], [-0.12, -0.35], [-0.12, 0.1], [0.12, 0.1], [0.12, -0.35], [0.8, -0.35], [0.7, 0.35], [-0.7, 0.35]], 0.05, 'front'),
+  beam(along(D30_B, 0.06, 0, -0.1), 0.06, 1.9, 0.34, 0.26), rod(along(D30_B, 0.06, 0, 0.2), along(D30_B, 0.06, 2.3, 0.2), 0.16, MT),
+  rod(D30_B, along(D30_B, 0.06, 4.66), 0.17, MT, 0.13), beam(along(D30_B, 0.06, 4.5), 0.06, 0.45, 0.3, 0.2, DARK), hb(-0.95, 0, 1.05, 0.35, 0.36, 0.34, DARK),
+] };
+// SPG-9 73 mm recoilless gun on its tripod: the long thin tube, the flared venturi at the back, the sight on the left.
+// Published 2.11 m long, 0.8 m high (Wikipedia); the tripod's spread and the tube's 0.65 m height are estimates.
+G['spg-9'] = { cls: 'emplacement-atgm', chassis: 'static', bare: true, length: 2.11, width: 1.1, hullHeight: 0.6, addOns: [
+  ...[[0.55, 0], [-0.3, 0.5], [-0.3, -0.5]].map(([x, s]) => rod([0, 0, 0.6], [x, s, 0], 0.04, DARK)), hb(0, 0, 0.62, 0.25, 0.15, 0.08, DARK),
+  rod([-0.95, 0, 0.67], [1.05, 0, 0.67], 0.11, {}, 0.1), rod([-1.05, 0, 0.67], [-0.8, 0, 0.67], 0.2, MT, 0.12), hb(-0.1, -0.13, 0.74, 0.25, 0.08, 0.12, DARK),
+] };
+// A spider hole: a one-man pit with a camouflaged lid propped open, the spoil round its edge (no published size; a hole
+// of about 0.8 m with a 1.4 m earth ring and a 0.8 m lid, estimates).
+G['spider-hole'] = { cls: 'building', chassis: 'static', bare: true, length: 1.4, width: 1.4, hullHeight: 0.2, addOns: [
+  hd(0, 0, 0.06, 1.4, 0.12, { shade: 0.7 } as Opt), hd(0, 0, 0.13, 0.8, 0.02, DARK), beam([-0.4, 0, 0.12], 1.0, 0.8, 0.8, 0.06, { shade: 0.6 } as Opt),
+] };
+// M49 fuel tanker: the M35-family 2.5-ton 6x6 with a 1,200 gallon tank body (Wikipedia; sizes as the M35A2's, the tank's
+// estimates from public photographs).
+G['m49-tanker'] = { ...G['m35a2'], addOns: [bx(-3.3, 0.35, 0, 1.1, 1.3, 2.2, DARK), ...tankBody(-3.3, 0.25, 2.2, 1.3, 2.45, 2), spare(0.3, 1.6, 0.5)] };
+
 export const ARMOUR_MODERN: SpecSet = { ground: G, aliases: ALIASES };

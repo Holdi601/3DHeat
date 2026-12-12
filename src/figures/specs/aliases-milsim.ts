@@ -204,8 +204,8 @@ const ALIASES: Record<string, string> = {
   'm1230': 'maxxpro',
   'ridgeback': 'maxxpro', // nearest: the Cougar 4x4 the Ridgeback is, as the MaxxPro MRAP
   'praga v3s': 'zil-131-covered', // nearest: a 6x6 army truck of its era
-  'ikarus': 'bus',
-  'bus (ikarus)': 'bus',
+  'ikarus': 'ikarus-260',
+  'bus (ikarus)': 'ikarus-260',
   'lada 1500': 'vaz-2101',
   'datsun 620': 'pickup',
   'hilux': 'pickup',
@@ -235,9 +235,15 @@ const ALIASES: Record<string, string> = {
   'pkm (low)': 'emplacement-mg',
   'mg 42': 'emplacement-mg',
   'm1919a4': 'emplacement-mg',
-  'spg-9': 'emplacement-atgm',
-  'm252': 'mortar',
-  'bm-37': 'mortar',
+  'spg-9': 'spg-9',
+  'spg-9m': 'spg-9',
+  'm252': 'm252-mortar',
+  'bm-37': 'bm-37-mortar',
+  "2b14-1 'podnos'": '2b14-podnos',
+  '2b14 podnos': '2b14-podnos',
+  'type 53 82mm mortar': 'bm-37-mortar',
+  'm2 60mm mortar': 'm2-60mm-mortar',
+  'm29 81mm mortar': 'm29-mortar',
   // Arma 3 statics and trucks the round-48 recordings still drew as a class figure.
   'l118_arid': 'l118-light-gun',
   'dshkm': 'emplacement-mg',
@@ -247,6 +253,23 @@ const ALIASES: Record<string, string> = {
   // 'Aegis Radar' (a mod's static radar; no published shape): an Aegis radar is a fixed phased array, nearest the
   // Patriot's AN/MPQ-53 with its array face.
   'aegis radar': 'patriot-mpq-53',
+  // Round 52. Arma 3's Mk49 Spartan takes its launcher from the RAM system's Mk 49; the R-750 radars (game designs, no
+  // published shape) as the nearest towed array radar, the AN/MPQ-105's; the ED-1D drones as the small tracked UGV.
+  'mk49 spartan': 'mk49-ram-launcher',
+  'nebelwerfer 41': 'nebelwerfer-41',
+  'forklift': 'forklift',
+  'm274 mule': 'm274-mule',
+  'm274 mule cargo': 'm274-mule',
+  'r-750 cronus radar': 'nasams-mpq-64-sentinel',
+  'r-750cb artillery radar': 'nasams-mpq-64-sentinel',
+  'akinaka ed-1d': 'small-ugv',
+  'ed-1d pelter': 'small-ugv',
+  'ed-1d': 'small-ugv',
+  't-15': 't-15',
+  'm49 fuel truck': 'm49-tanker',
+  'ptf nasty boat': 'ptf-nasty',
+  'spiderhole (cover/ vc)': 'spider-hole',
+  'spiderhole': 'spider-hole',
   // Inshore fishing boats (the smuggler's too) as the small trawler, not the armed patrol boat.
   'fishing vessel': 'fishing-boat',
   'fishing boat (smuggler)': 'fishing-boat',
@@ -312,7 +335,8 @@ const ALIASES: Record<string, string> = {
   's-750 rhea': '5p85s-s-300-tel',
   '2b14': 'mortar',
   'm119a3': 'l118-light-gun',
-  '2a18m': 'towed-gun',
+  '2a18m': 'd-30',
+  '2a18m (d-30a)': 'd-30',
   'zgu-1': 'zu-23-2', // nearest: a towed light AA gun
   // Arma 3 (mod) vehicles the recordings drew as the plain truck.
   'atmp': 'supacat-atmp',
@@ -341,3 +365,9 @@ const ALIASES: Record<string, string> = {
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };
+
+/**
+ * Names that are no object to draw, whatever type the data gives them: Arma 3 mods' helpers and props recorded as
+ * vehicles (a stretcher typed Tank, the rope connector's helper typed Car).
+ */
+export const NO_OBJECT_NAMES: ReadonlySet<string> = new Set(['stretcher', 'connector rope helper']);

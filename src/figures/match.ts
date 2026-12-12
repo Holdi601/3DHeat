@@ -9,6 +9,7 @@
 
 import { ALIASES, CATALOG, type FigureDomain } from './catalog';
 import { mobaFigure } from './specs/moba';
+import { NO_OBJECT_NAMES } from './specs/aliases-milsim';
 
 /** Cyrillic letters that look like Latin ones, as a name typed in the wrong keyboard layout has them ("Мig-21"). */
 const LOOKALIKE: Record<string, string> = { а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i' };
@@ -294,6 +295,8 @@ function fits(figure: string, domain: FigureDomain | null, antiAir = false): boo
  * "Truck" and its real counterpart).
  */
 export function figureFor(names: string[], types: string[]): string | null {
+  // A name that is no object (an Arma 3 mod's stretcher typed Tank, a rope helper typed Car): no figure, not the type's.
+  if (names.some((n) => n && NO_OBJECT_NAMES.has(n.trim().toLowerCase()))) return null;
   // A name that is a figure's own catalogue name (a converter's `figure` column: "deadlock-mirage") is what the data
   // says the row is, wherever it stands: before another name that only sounds like a vehicle ("Mirage", "Abrams")
   // and whatever class a type column worked out from that one.

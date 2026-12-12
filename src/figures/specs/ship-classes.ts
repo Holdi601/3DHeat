@@ -1972,6 +1972,14 @@ const W: Record<string, ShipO> = {
     blocks: [[4, -4, 4.8, 2.0, 1]],
     masts: [[0, 7]],
   },
+  // PTF 'Nasty' (Norway's Tjeld class, bought by the US Navy): a fast patrol boat with a 40 mm aft, two 20 mm by the
+  // bridge and the .50 of the 81 mm mortar/.50 combination forward (published 24.5 x 7.5 m, Wikipedia; the low wheelhouse estimated).
+  'ptf-nasty': {
+    cls: 'torpedo-boat', L: 24.5, B: 7.5, fb: 1.6, sheer: 0.6,
+    guns: '8:1/13 1.5,2.2:1/20 -9:1/40b',
+    blocks: [[5, -1, 3.0, 1.6, 0.6]],
+    masts: [[1, 3.5]],
+  },
   // An inshore fishing boat (a small trawler): the high bow, the open working deck forward, the wheelhouse aft of the
   // middle, a foremast with its derrick and a short gantry mast at the stern. 15 x 5 m is an estimate inside FAO's
   // 12-17.9 m length class for decked fishing vessels; deck and wheelhouse heights are estimates too.

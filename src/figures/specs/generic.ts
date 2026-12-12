@@ -33,6 +33,14 @@ F['emplacement-atgm'] = emplacement('emplacement-atgm', 'atgm');
 F['mortar'] = emplacement('mortar', 'mortar');
 // 2B11 (Sani): the Soviet 120 mm mortar, its 1.86 m barrel on the bipod over the round baseplate.
 F['2b11-mortar'] = emplacement('mortar', 'mortar', { length: 1.86, height: 1.6 });
+// Infantry mortars at their published barrel lengths (Wikipedia): the US 81 mm M252 (1.27 m) and M29 (1.295 m), the
+// 60 mm M2 (0.726 m), the Soviet 82 mm BM-37 (1.22 m; China's Type 53 is its copy) and 2B14 Podnos (1.22 m); the bipod
+// and baseplate scale with the barrel (estimates).
+F['m252-mortar'] = emplacement('mortar', 'mortar', { length: 1.27, height: 1.2 });
+F['m29-mortar'] = emplacement('mortar', 'mortar', { length: 1.295, height: 1.2 });
+F['m2-60mm-mortar'] = emplacement('mortar', 'mortar', { length: 0.726, height: 0.7 });
+F['bm-37-mortar'] = emplacement('mortar', 'mortar', { length: 1.22, height: 1.15 });
+F['2b14-podnos'] = emplacement('mortar', 'mortar', { length: 1.22, height: 1.15 });
 F['searchlight'] = emplacement('searchlight', 'searchlight');
 EMPLACEMENTS['searchlight'] = { kind: 'searchlight' };
 F['manpads'] = emplacement('manpads', 'manpad');
