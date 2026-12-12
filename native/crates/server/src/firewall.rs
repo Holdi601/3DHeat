@@ -156,4 +156,36 @@ mod tests {
         assert!(a.contains(r#"program="C:\Program Files\3DHeat\3dheat.exe""#), "{a}");
         assert!(!a.contains("localport"), "any UDP port: the streams' ports change");
     }
+
+    /// The installers add the very rule the button adds (same name, same netsh
+    /// words, the installed program) and remove only that program's rule.
+    #[test]
+    fn the_installers_add_the_buttons_video_rule() {
+        let nsis = include_str!("../../app-tauri/installer/hooks.nsh");
+        let add = super::video_udp_args(r"$INSTDIR\3dheat-app.exe");
+        let del = r#"advfirewall firewall delete rule name="3DHeat video UDP" program="$INSTDIR\3dheat-app.exe""#;
+        assert!(nsis.contains(&format!("ExecShellWait \"runas\" \"$SYSDIR\\netsh.exe\" '{add}' SW_HIDE")), "NSIS add");
+        assert!(nsis.contains(&format!("ExecShellWait \"runas\" \"$SYSDIR\\netsh.exe\" '{del}' SW_HIDE")), "NSIS remove");
+        assert!(nsis.contains(&format!("show rule name=\"{}\"", super::VIDEO_UDP_RULE)), "NSIS checks the rule first");
+        // Added after install, removed at uninstall, and an update neither prompts nor removes it.
+        let post = &nsis[nsis.find("!macro NSIS_HOOK_POSTINSTALL").unwrap()..];
+        let post = &post[..post.find("!macroend").unwrap()];
+        assert!(post.contains("add rule") && post.contains("${IfNot} ${Silent}") && post.contains("$UpdateMode <> 1"), "{post}");
+        let un = &nsis[nsis.find("!macro NSIS_HOOK_POSTUNINSTALL").unwrap()..];
+        let un = &un[..un.find("!macroend").unwrap()];
+        assert!(un.contains("delete rule") && un.contains("$UpdateMode <> 1"), "{un}");
+
+        let wix = include_str!("../../app-tauri/installer/requirements.wxs").replace("&quot;", "\"");
+        let add = super::video_udp_args("[INSTALLDIR]3dheat-app.exe");
+        assert!(wix.contains(&format!("Value=\"\"[System64Folder]netsh.exe\" {add}\"")), "WiX add");
+        let del = r#"advfirewall firewall delete rule name="3DHeat video UDP" program="[INSTALLDIR]3dheat-app.exe""#;
+        assert_eq!(wix.matches(&format!("Value=\"\"[System64Folder]netsh.exe\" {del}\"")).count(), 2, "WiX clean + remove");
+        assert!(wix.contains(r#"<Custom Action="HeatVideoUdpRemove" Before="RemoveFiles"><![CDATA[REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE]]>"#));
+        assert!(wix.contains(r#"<Custom Action="HeatVideoUdpAdd" After="HeatVideoUdpClean"><![CDATA[NOT (REMOVE~="ALL")]]>"#));
+
+        // The installed program is the app (the server runs inside it).
+        let conf = include_str!("../../app-tauri/tauri.conf.json");
+        assert!(conf.contains(r#""mainBinaryName": "3dheat-app""#));
+        assert!(conf.contains(r#""installerHooks": "installer/hooks.nsh""#) && conf.contains("installer/requirements.wxs"));
+    }
 }
