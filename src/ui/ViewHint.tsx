@@ -28,7 +28,7 @@ export function ViewHint() {
       window.removeEventListener('focusout', check);
     };
   }, []);
-  const text = !focused ? t('shell.hint.click') : parallel ? t('shell.hint.parallel') : zoom ? t('shell.hint.zoom') : t('shell.hint');
+  const text = !focused ? t('shell.hint.click') : parallel ? t('shell.hint.map') : zoom ? t('shell.hint.fly') : t('shell.hint');
   return (
     <div className={`help${focused ? ' has-keys' : ''}`} data-testid="view-hint">
       <Rich text={text} />

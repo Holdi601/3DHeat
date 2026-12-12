@@ -312,8 +312,6 @@ export class FlyCamera {
   private readonly lastViewProj = new Matrix4();
   private readonly viewProjScratch = new Matrix4();
 
-  /** Keys another tool takes while no drag is held (the tactics board's gizmo keys); true leaves them to it. */
-  keyFilter: ((e: KeyboardEvent) => boolean) | null = null;
   /** Presses another tool takes (the board's box select); true leaves the camera still. */
   pressFilter: ((e: MouseEvent) => boolean) | null = null;
   /** The pad's sticks pick on the quick wheel (ui/shell/RadialWheel.tsx): they fly nothing meanwhile. */
@@ -336,7 +334,10 @@ export class FlyCamera {
       // The keys fly only the view that has them: never while typing, and only
       // with the canvas focused (ui/viewKeys.ts) - or held by a drag over it.
       if (typing(e) || (!this.dragging && !viewHasKeys())) return;
-      if (!this.dragging && this.keyFilter?.(e)) return;
+      // Ctrl (or Cmd) with a letter is a command (Ctrl+A selects all, Ctrl+D
+      // duplicates), never also a flight: it flew a step along as well. Only
+      // where the View panel made left Ctrl the down key does Ctrl fly along.
+      if ((e.ctrlKey || e.metaKey) && e.key !== 'Control' && e.key !== 'Meta' && this.descendKey !== 'ctrl') return;
       this.keys.add(e.code);
       if (FLY_KEYS.has(e.code)) flownAt = performance.now();
       // Don't let space scroll the page while flying.
@@ -1135,8 +1136,9 @@ export class FlyCamera {
    * pixels of a `width` x `height` canvas) by `notches` of the wheel, negative
    * in: the camera moves along the ray through the point, so what is under the
    * pointer stays under it, and comes `ZOOM_PER_NOTCH` closer a notch. The fly
-   * speed goes with the distance, so the keys still cross the view at the same
-   * pace once there.
+   * speed stays as it is: the wheel zooms, Shift+wheel sets the speed, and one
+   * never does the other's job (it once scaled the speed with the distance, so
+   * every zoom moved the speed slider too: two actions on one wheel).
    */
   zoomAt(x: number, y: number, width: number, height: number, notches: number): void {
     if (!(width > 0 && height > 0) || !Number.isFinite(notches) || notches === 0) return;
@@ -1149,7 +1151,6 @@ export class FlyCamera {
     const d = Math.max(MIN_ZOOM_DISTANCE, asked != null && Number.isFinite(asked) && asked > 0 ? asked : this.focusDistance);
     const next = Math.max(MIN_ZOOM_DISTANCE, Math.min(5_000_000, d * ZOOM_PER_NOTCH ** notches));
     this.position.addScaledVector(dir, d - next);
-    this.speed = Math.max(MIN_FLY_SPEED, Math.min(200_000, this.speed * (next / d)));
     this.focusDistance = next;
     this.moved = true;
   }

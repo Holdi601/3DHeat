@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { useShell } from './shellStore';
 import { KeyboardOverview } from './ShortcutSheet';
-import { combosOf, comboHits, hit, hitIndex, PLACES, placesOf, SHORTCUTS, shortcutAt, type Shortcut } from './shortcuts';
+import { combosOf, hit, hitIndex, PLACES, placesOf, POINTER_CAPS, SHORTCUTS, shortcutAt, type Shortcut } from './shortcuts';
 import { layoutFromLanguage, layoutFromMap, printed } from './keyboardLayout';
 
 const press = (code: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}, key = '') => ({
@@ -17,31 +17,86 @@ const press = (code: string, mods: { ctrl?: boolean; shift?: boolean; alt?: bool
   altKey: !!mods.alt,
 });
 
-/** Every key press a shortcut answers to. */
-function pressesOf(s: Shortcut) {
-  return combosOf(s).flatMap((c) => {
-    if (c.pointer || c.modifierOnly) return [];
-    if (c.char) return [press('Slash', { shift: true }, c.char)];
-    const out = c.codes.map((code) => press(code, c));
-    if (s.shiftBig && !c.shift) out.push(...c.codes.map((code) => press(code, { ...c, shift: true })));
+/** Every two shortcuts of a table on one press in one place, unless one says it goes ahead of the other. */
+function collisions(table: Shortcut[]): string[] {
+  // Every press a shortcut answers to, as "modifiers|key": the keys, and the mouse's too (the wheel, a drag).
+  // The camera's held keys fly whatever else is held but Ctrl (Shift is faster, Alt slower: camera.ts), so a
+  // Shift+W or Alt+A anywhere would fly as well. Each place is checked in the 3D view (perspective) and in
+  // the map views (top, isometric), where the camera's keys and mouse are the `parallel` scope's.
+  const presses = (s: Shortcut): string[] => {
+    const out: string[] = [];
+    combosOf(s).forEach((c, i) => {
+      if (c.modifierOnly) return;
+      const caps = c.pointer ? [s.keys[i][s.keys[i].length - 1]] : c.char ? [`char ${c.char}`] : c.codes;
+      const own = (c.ctrl ? 'Ctrl+' : '') + (c.alt ? 'Alt+' : '') + (c.shift ? 'Shift+' : '');
+      const flies = s.hold && (s.scope === 'camera' || s.scope === 'parallel') && !c.pointer;
+      const mods = flies ? ['', 'Alt+', 'Shift+', 'Alt+Shift+'] : s.shiftBig && !c.shift ? [own, own + 'Shift+'] : [own];
+      for (const cap of caps) for (const m of mods) out.push(`${m}|${cap}`);
+    });
     return out;
-  });
+  };
+  const clashes = new Set<string>();
+  for (const place of PLACES)
+    for (const view of ['perspective', 'parallel'] as const) {
+      const here = table.filter((s) => placesOf(s).includes(place) && s.scope !== (view === 'perspective' ? 'parallel' : 'camera'));
+      for (let i = 0; i < here.length; i++)
+        for (let j = i + 1; j < here.length; j++) {
+          const a = here[i];
+          const b = here[j];
+          // A shortcut that goes ahead of the other on purpose says so (`over`): an open window's Esc first.
+          if (a.over?.includes(b.id) || b.over?.includes(a.id)) continue;
+          const theirs = new Set(presses(b));
+          const both = [...new Set(presses(a).filter((p) => theirs.has(p)))];
+          if (both.length) clashes.add(`${place} (${view}): ${a.id} / ${b.id} on ${both.join(', ')}`);
+        }
+    }
+  return [...clashes];
 }
 
 describe('the shortcut table', () => {
-  it('has no key doing two things in one place', () => {
-    const clashes: string[] = [];
-    for (const place of PLACES) {
-      const here = SHORTCUTS.filter((s) => placesOf(s).includes(place) && s.scope !== 'parallel');
-      for (const a of here)
-        for (const ev of pressesOf(a))
-          for (const b of here) {
-            // A key used only under a condition (something selected, a session) goes ahead of the other on it, by design.
-            if (a === b || a.when || b.when) continue;
-            if (combosOf(b).some((c) => comboHits(c, ev, b.shiftBig))) clashes.push(`${place}: ${ev.code} ${a.id} / ${b.id}`);
-          }
-    }
-    expect(clashes).toEqual([]);
+  it('has no key or mouse action doing two things in one place (FB12-I1)', () => {
+    expect(collisions(SHORTCUTS)).toEqual([]);
+  });
+
+  it('names only real shortcuts it goes ahead of', () => {
+    const ids = new Set(SHORTCUTS.map((s) => s.id));
+    expect(SHORTCUTS.flatMap((s) => (s.over ?? []).filter((o) => !ids.has(o)).map((o) => `${s.id} > ${o}`))).toEqual([]);
+    expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+  });
+
+  it('finds a collision when there is one', () => {
+    // The checker itself, on the two collisions the user met: the gizmo's W took flying on the board,
+    // and the wheel did two jobs at once.
+    const gizmoW: Shortcut = { id: 'testGizmoW', scope: 'tactics', keys: [['W']], label: '', when: 'shell.when.selection' };
+    expect(collisions([...SHORTCUTS, gizmoW]).filter((c) => c.includes('testGizmoW'))).toEqual(['plan (perspective): forward / testGizmoW on |KeyW', 'plan (parallel): isoPan / testGizmoW on |KeyW']);
+    const wheelSpeed: Shortcut = { id: 'testWheelSpeed', scope: 'camera', keys: [['Wheel']], label: '' };
+    expect(collisions([...SHORTCUTS, wheelSpeed]).some((c) => c.includes('wheel / testWheelSpeed on |Wheel'))).toBe(true);
+    // Shift+W would fly forward, faster, as well.
+    const shiftW: Shortcut = { id: 'testShiftW', scope: 'view', keys: [['Shift', 'W']], label: '' };
+    expect(collisions([...SHORTCUTS, shiftW]).some((c) => c.includes('forward / testShiftW on Shift+|KeyW'))).toBe(true);
+    // Ctrl+W does not: Ctrl with a key never flies.
+    const ctrlW: Shortcut = { id: 'testCtrlW', scope: 'view', keys: [['Ctrl', 'W']], label: '' };
+    expect(collisions([...SHORTCUTS, ctrlW]).filter((c) => c.includes('testCtrlW'))).toEqual([]);
+  });
+
+  it('is all in the keyboard reference (docs/keyboard-reference.md)', () => {
+    const doc = readFileSync(join(__dirname, '../../../docs/keyboard-reference.md'), 'utf8');
+    const named: Record<string, string> = { PgDn: 'Page Down', PgUp: 'Page Up' };
+    const missing: string[] = [];
+    for (const s of SHORTCUTS)
+      for (const combo of s.keys) {
+        if (combo.some((c) => POINTER_CAPS.has(c)) || (combo.length === 1 && /^(Ctrl|Shift|Alt)$/.test(combo[0]))) continue;
+        const mods = combo.slice(0, -1).join('+');
+        const last = named[combo[combo.length - 1]] ?? combo[combo.length - 1];
+        // A run (`Shift+1…9`) is written as its first and last key.
+        const run = /^(\d)…(\d)$/.exec(last);
+        const caps = run ? [run[1], run[2]] : [last];
+        for (const cap of caps) {
+          const text = '`' + (mods ? `${mods}+${cap}` : cap) + '`';
+          if (!doc.includes(text)) missing.push(`${s.id}: ${text}`);
+        }
+      }
+    expect(missing).toEqual([]);
   });
 
   it('binds no key the browser or the system keeps for itself', () => {

@@ -29,6 +29,13 @@ export function toolKeys(id: string): string {
   return k ? `${k.digit} / ${k.letter}` : '';
 }
 
+const GIZMO_MODES = ['move', 'rotate', 'scale'] as const;
+
+/** The gizmo mode after `mode`: move, turn, size, and round again. */
+export function nextGizmo(mode: (typeof GIZMO_MODES)[number]): (typeof GIZMO_MODES)[number] {
+  return GIZMO_MODES[(GIZMO_MODES.indexOf(mode) + 1) % GIZMO_MODES.length];
+}
+
 /** Handles a key on the board; true when it was the board's (the caller stops there). Every key from ui/shell/shortcuts.ts. */
 export function boardKeyDown(ev: KeyboardEvent): boolean {
   const board = usePlanStore.getState();
@@ -84,17 +91,16 @@ export function boardKeyDown(ev: KeyboardEvent): boolean {
     void confirmRemoveSelection();
     return true;
   }
-  // The gizmo's keys: W/E/R as in Unity and Unreal, or G/R/S as in Blender, while something is selected.
-  if (board.selection.length) {
-    const g = hitIndex(board.keyScheme === 'blender' ? 'gizmoBlender' : 'gizmo', ev);
-    if (g >= 0) {
-      board.setGizmo((['move', 'rotate', 'scale'] as const)[g]);
-      return true;
-    }
+  // The gizmo's key while something is selected: R steps it through move, turn and size. Its old W / E / R
+  // and G / R / S took the keys that move the view (FB12-I1).
+  if (board.selection.length && hit('gizmo', ev)) {
+    board.setGizmo(nextGizmo(board.gizmo));
+    return true;
   }
   // A turn of 15 degrees a press; was R, which the gizmo's Scale took whenever something was selected.
   if (hit('rotateLeft', ev) || hit('rotateRight', ev)) {
-    board.rotateSelected(hit('rotateRight', ev) ? -Math.PI / 12 : Math.PI / 12);
+    // The board's yaw turns the other way from a figure's heading (`figureHeading`): a smaller yaw is a turn to the left seen from above.
+    board.rotateSelected(hit('rotateRight', ev) ? Math.PI / 12 : -Math.PI / 12);
     return true;
   }
   if (hit('move', ev) && board.selected) {
@@ -144,8 +150,9 @@ export function boardActions(): Record<string, ShortcutAction> {
     boardPlay: () => board().play(!board().playing),
     taskPicker: () => board().setTaskPicker(!board().taskPicker),
     taskLegend: () => board().setTaskLegend(!board().taskLegend),
-    rotateLeft: () => board().rotateSelected(Math.PI / 12),
-    rotateRight: () => board().rotateSelected(-Math.PI / 12),
+    rotateLeft: () => board().rotateSelected(-Math.PI / 12),
+    rotateRight: () => board().rotateSelected(Math.PI / 12),
+    gizmo: () => board().setGizmo(nextGizmo(board().gizmo)),
     remove: () => void confirmRemoveSelection(),
     tools: (arg) => {
       const tool = BOARD_TOOLS[Math.max(0, Math.min(BOARD_TOOLS.length - 1, arg ?? 0))];

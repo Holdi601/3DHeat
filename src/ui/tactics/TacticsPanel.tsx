@@ -35,6 +35,8 @@ import { NumberBox } from '../NumberBox';
 import { Icon } from '../shell/Icon';
 import { confirmDialog } from '../shell/kit';
 import { TaskBar, TaskGroup } from '../shell/Shell';
+import { focusView } from '../viewKeys';
+import { keyText } from '../shell/shortcuts';
 
 /** The mission formats the board writes back (`MissionSaveDialog`). */
 const WRITABLE = new Set(['dcs-miz', 'wt-blk', 'arma-sqm', 'il2-mission', 'reforger-layer', 'bms-dtc']);
@@ -304,23 +306,23 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
           )}
           <div className="tactics-editbar">
             <div className="btn-group">
-              <button className="icon-btn" disabled={!canUndo} onClick={() => store().undo()} title={`${t('tactics.undo')} (Ctrl+Z)`} aria-label={t('tactics.undo')}>
+              <button className="icon-btn" disabled={!canUndo} onClick={() => store().undo()} title={`${t('tactics.undo')} (${keyText('undo')})`} aria-label={t('tactics.undo')}>
                 <Icon name="undo" size={15} />
               </button>
-              <button className="icon-btn" disabled={!canRedo} onClick={() => store().redo()} title={`${t('tactics.redo')} (Ctrl+Y)`} aria-label={t('tactics.redo')}>
+              <button className="icon-btn" disabled={!canRedo} onClick={() => store().redo()} title={`${t('tactics.redo')} (${keyText('redo')})`} aria-label={t('tactics.redo')}>
                 <Icon name="redo" size={15} />
               </button>
-              <button className="icon-btn" onClick={() => store().rotateSelected(-Math.PI / 12)} title={`${t('tactics.rotateLeft')} (Shift+R)`} aria-label={t('tactics.rotateLeft')}>
+              <button className="icon-btn" onClick={() => store().rotateSelected(-Math.PI / 12)} title={`${t('tactics.rotateLeft')} (${keyText('rotateLeft')})`} aria-label={t('tactics.rotateLeft')}>
                 <Icon name="rotl" size={15} />
               </button>
-              <button className="icon-btn" onClick={() => store().rotateSelected(Math.PI / 12)} title={`${t('tactics.rotateRight')} (R)`} aria-label={t('tactics.rotateRight')}>
+              <button className="icon-btn" onClick={() => store().rotateSelected(Math.PI / 12)} title={`${t('tactics.rotateRight')} (${keyText('rotateRight')})`} aria-label={t('tactics.rotateRight')}>
                 <Icon name="rotr" size={15} />
               </button>
             </div>
             <div className="btn-group">
-              <button onClick={() => engine?.applyPreset('Top')}>{t('tactics.topView')}</button>
-              <button onClick={() => engine?.applyPreset('Perspective')}>{t('tactics.view3d')}</button>
-              <button onClick={() => engine?.frameDataset(true)} title="F">
+              <button onClick={() => (engine?.applyPreset('Top'), focusView())}>{t('tactics.topView')}</button>
+              <button onClick={() => (engine?.applyPreset('Perspective'), focusView())}>{t('tactics.view3d')}</button>
+              <button onClick={() => engine?.frameDataset(true)} title={keyText('frame')}>
                 {t('tactics.frame')}
               </button>
             </div>

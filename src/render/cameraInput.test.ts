@@ -153,6 +153,61 @@ describe('the down key', () => {
   });
 });
 
+describe('a command key with Ctrl', () => {
+  it('never flies along: Ctrl+A selects all, Ctrl+D duplicates, they move nothing (FB12-I1)', () => {
+    const cam = new FlyCamera();
+    const canvas = { addEventListener() {}, removeEventListener() {} } as unknown as HTMLCanvasElement;
+    const listeners = new Map<string, (e: unknown) => void>();
+    const g = globalThis as unknown as { window?: unknown; document?: unknown; HTMLInputElement?: unknown; HTMLTextAreaElement?: unknown };
+    g.HTMLInputElement ??= class {};
+    g.HTMLTextAreaElement ??= class {};
+    const hadWin = 'window' in g;
+    const hadDoc = 'document' in g;
+    if (!hadWin) g.window = { addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn), removeEventListener() {} };
+    if (!hadDoc) g.document = { addEventListener() {}, removeEventListener() {}, activeElement: canvas };
+    setViewElement(canvas);
+    try {
+      cam.attach(canvas);
+      const key = (type: string, code: string, ctrlKey = false) =>
+        listeners.get(type)!({ code, key: code.replace(/^Key/, '').toLowerCase(), ctrlKey, metaKey: false, target: null, preventDefault() {} });
+      cam.position.set(0, 100, 0);
+      key('keydown', 'KeyA', true);
+      key('keydown', 'KeyD', true);
+      cam.update(1, ASPECT, 60, 0.05, 40_000);
+      expect(cam.position.x).toBe(0);
+      expect(cam.position.z).toBe(0);
+      key('keyup', 'KeyA');
+      key('keyup', 'KeyD');
+      // Without Ctrl the same key flies.
+      key('keydown', 'KeyA');
+      cam.update(1, ASPECT, 60, 0.05, 40_000);
+      expect(cam.position.distanceTo(new Vector3(0, 100, 0))).toBeGreaterThan(1);
+      key('keyup', 'KeyA');
+      // And in the top view W, A, S and D move the map: up, left, down, right on the screen (FB12-I2).
+      cam.setPreset('Top');
+      cam.position.set(0, 100, 0);
+      cam.orthoHeight = 1000;
+      settle(cam);
+      const ground = new Vector3(0, 0, 0);
+      for (const [code, dx, dy] of [['KeyW', 0, -1], ['KeyS', 0, 1], ['KeyA', 1, 0], ['KeyD', -1, 0]] as const) {
+        const before = ndc(cam, ground);
+        key('keydown', code);
+        cam.update(0.5, ASPECT, 60, 0.05, 40_000);
+        key('keyup', code);
+        settle(cam);
+        const after = ndc(cam, ground);
+        // The ground slides the other way from the key, as a map does.
+        expect(Math.sign(Math.round((after.x - before.x) * 100))).toBe(dx);
+        expect(Math.sign(Math.round((after.y - before.y) * 100))).toBe(dy);
+      }
+    } finally {
+      setViewElement(null);
+      if (!hadWin) delete g.window;
+      if (!hadDoc) delete g.document;
+    }
+  });
+});
+
 describe('the help under the pointer', () => {
   it('finds the label whose box holds the point, the most specific kind first', () => {
     const els = [
@@ -196,8 +251,8 @@ describe('the wheel zooms toward the pointer', () => {
     expect(after.x).toBeCloseTo(before.x, 4);
     expect(after.y).toBeCloseTo(before.y, 4);
     expect(cam.position.distanceTo(ground)).toBeCloseTo(t / ZOOM_PER_NOTCH ** 3, 3);
-    // The fly speed with the distance.
-    expect(cam.speed).toBeCloseTo(300 / ZOOM_PER_NOTCH ** 3, 6);
+    // The wheel zooms only: the fly speed is Shift+wheel's (FB12-I1).
+    expect(cam.speed).toBe(300);
   });
 
   it('comes back out the same way, and never through what it zooms at', () => {

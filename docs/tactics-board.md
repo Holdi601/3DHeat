@@ -106,13 +106,13 @@ Select several units (Shift+click or Shift+drag), take **Waypoints**, and pick a
 
 Everything on the board can be moved like in a 3D editor: figures, utility, markers, single waypoints and whole arrows, areas and notes. What is selected gets a gizmo at its middle:
 
-| Mode | Keys | Handles |
-|---|---|---|
-| **Move** | W (or G) | An arrow per axis (X red, Y green and up, Z blue) moves along it; a square moves across its plane; the centre moves over the level under the pointer. |
-| **Rotate** | E (or R) | A ring per axis turns about it. A single figure's rings are its own yaw, pitch and roll; a group turns about the world's axes round its middle. |
-| **Scale** | R (or S) | Spreads or gathers the selection from its middle along an axis or every way; an area's radius grows with it. |
+| Mode | Handles |
+|---|---|
+| **Move** | An arrow per axis (X red, Y green and up, Z blue) moves along it; a square moves across its plane; the centre moves over the level under the pointer. |
+| **Rotate** | A ring per axis turns about it. A single figure's rings are its own yaw, pitch and roll; a group turns about the world's axes round its middle. |
+| **Scale** | Spreads or gathers the selection from its middle along an axis or every way; an area's radius grows with it. |
 
-**Keys** switches between W / E / R (Unity, Unreal) and G / R / S (Blender); the keys pick the mode only while something is selected, and fly the camera otherwise. So `R` means **Scale** with the W / E / R keys and **Rotate** with the G / R / S keys while something is selected, and turns the next figure to place when nothing is. All board keys are listed in the [keyboard reference](keyboard-reference.md#tactics-board). Hold **Ctrl** while dragging to snap a move to the **Grid** (metres) or a turn to the **Angle step**. **Snap to ground** (on by default) puts moved people, vehicles, markers, waypoints and areas on the level's surface; aircraft and helicopters keep their height, and a drag along the Y arrow never snaps. Dragging a handle never moves the camera. **Esc** cancels a drag, and every change is one step of Undo.
+Pick the mode with its button in **Selected**, or press `R` while something is selected: each press is the next mode (move, turn, size, move). The board has no other gizmo keys, so `W` `A` `S` `D` always move the view, with something selected too, and in the top view they move the map. `,` and `.` turn the selection (or the next figure to place) 15° left and right. All board keys are listed in the [keyboard reference](keyboard-reference.md#tactics-board). Hold **Ctrl** while dragging to snap a move to the **Grid** (metres) or a turn to the **Angle step**. **Snap to ground** (on by default) puts moved people, vehicles, markers, waypoints and areas on the level's surface; aircraft and helicopters keep their height, and a drag along the Y arrow never snaps. Dragging a handle never moves the camera. **Esc** cancels a drag, and every change is one step of Undo.
 
 Waypoints show as dots on the shown step's arrows: click one to select it, drag it to move it, Delete to take it out. The **Selected** section shows the selection's place in metres, a figure's yaw, pitch and roll in degrees and an area's radius, each to type.
 

@@ -59,6 +59,13 @@ export interface Shortcut {
   when?: string;
   /** Narrower than the scope's places. */
   places?: Place[];
+  /**
+   * The shortcuts this one goes ahead of on the same key or mouse action, on
+   * purpose: an open window's `Esc` before the view's, a volume being drawn
+   * before the pick card. Any other two on one press in one place are a
+   * collision, and shortcuts.test.ts fails on it (FB12-I1).
+   */
+  over?: string[];
 }
 
 const ALL_3D: Place[] = ['heat', 'match', 'race', 'plan', 'vehicle'];
@@ -79,7 +86,7 @@ export const SCOPE_PLACES: Record<ShortcutScope, Place[]> = {
   dashboard: ['dashboard'],
 };
 
-type Opt = Partial<Pick<Shortcut, 'hold' | 'shiftBig' | 'smooth' | 'when' | 'places' | 'label'>>;
+type Opt = Partial<Pick<Shortcut, 'hold' | 'shiftBig' | 'smooth' | 'when' | 'places' | 'label' | 'over'>>;
 
 const k = (id: string, scope: ShortcutScope, keys: string[][], o: Opt = {}): Shortcut => ({ id, scope, keys, label: `shell.key.${id}`, ...o });
 const hold: Opt = { hold: true };
@@ -95,7 +102,7 @@ export const SHORTCUTS: Shortcut[] = [
   k('workspace', 'shell', [['Ctrl', 'Shift', '1…5']]),
   k('settings', 'shell', [['Ctrl', ',']]),
   k('library', 'shell', [['Ctrl', 'O']]),
-  k('close', 'shell', [['Esc']], { when: 'shell.when.overlay' }),
+  k('close', 'shell', [['Esc']], { when: 'shell.when.overlay', over: ['clear', 'volCancel', 'cancel', 'libClear', 'dashBack'] }),
 
   // Flying (perspective).
   k('forward', 'camera', [['W'], ['↑']], hold),
@@ -167,6 +174,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('followView', 'replay', [['V'], ['Shift', 'V']], { when: 'shell.when.figures' }),
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
   k('nextEvent', 'replay', [['PgDn']], { when: 'shell.when.figures' }),
+  // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
+  k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
   k('prevEvent', 'replay', [['PgUp']], { when: 'shell.when.figures' }),
   // A match of rounds (CS2, Siege): the round before and after, as the round picker steps (ui/match/RoundPicker.tsx).
   k('nextRound', 'replay', [['Shift', 'PgDn']], { when: 'shell.when.figures' }),
@@ -182,7 +191,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   // The volumes being drawn or picked.
   k('volFinish', 'volumes', [['Enter']], { when: 'shell.when.volume' }),
-  k('volCancel', 'volumes', [['Esc']], { when: 'shell.when.volume' }),
+  k('volCancel', 'volumes', [['Esc']], { when: 'shell.when.volume', over: ['clear'] }),
   k('volPoint', 'volumes', [['Backspace']], { when: 'shell.when.volume' }),
   k('volUndo', 'volumes', [['Ctrl', 'Z']], { when: 'shell.when.volume' }),
   k('volRedo', 'volumes', [['Ctrl', 'Y'], ['Ctrl', 'Shift', 'Z']], { when: 'shell.when.volume' }),
@@ -201,10 +210,11 @@ export const SHORTCUTS: Shortcut[] = [
   k('selectAll', 'tactics', [['Ctrl', 'A']]),
   k('finish', 'tactics', [['Enter']], { when: 'shell.when.drawing' }),
   k('cancel', 'tactics', [['Esc']]),
-  k('undoPoint', 'tactics', [['Backspace']], { when: 'shell.when.drawing' }),
+  k('undoPoint', 'tactics', [['Backspace']], { when: 'shell.when.drawing', over: ['remove'] }),
   k('remove', 'tactics', [['Delete'], ['Backspace']], { when: 'shell.when.selection' }),
-  k('gizmo', 'tactics', [['W'], ['E'], ['R']], { when: 'shell.when.gizmoEditor' }),
-  k('gizmoBlender', 'tactics', [['G'], ['R'], ['S']], { when: 'shell.when.gizmoBlender' }),
+  // One key steps the gizmo through move, turn and size: W / E / R (and Blender's G / R / S) took W, E, S
+  // and G from flying, panning the top view and Go to whenever something was selected (FB12-I1, FB12-I2).
+  k('gizmo', 'tactics', [['R']], { when: 'shell.when.selection', label: 'shell.key.gizmoCycle' }),
   k('rotateLeft', 'tactics', [[',']]),
   k('rotateRight', 'tactics', [['.']]),
   k('move', 'tactics', [['M']], { when: 'shell.when.selection' }),
@@ -252,6 +262,13 @@ export function placesOf(s: Shortcut): Place[] {
 /** A combo as text: "Ctrl+K". */
 export function comboText(combo: string[]): string {
   return combo.join('+');
+}
+
+/** A shortcut's keys for a tooltip, from the table: "Ctrl+Y / Ctrl+Shift+Z". */
+export function keyText(id: string): string {
+  const s = BY_ID.get(id);
+  if (!s) throw new Error(`no shortcut "${id}"`);
+  return s.keys.map(comboText).join(' / ');
 }
 
 // ---------------------------------------------------------------- caps and codes

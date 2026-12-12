@@ -4,7 +4,7 @@ import { unitsPerMetre } from './timing';
 import { usePlanStore } from '../state/planStore';
 import { boardKeyDown } from '../ui/tactics/boardKeys';
 import { answerConfirm } from '../ui/shell/kit';
-import { BoardScene } from './scene';
+import { BoardScene, figureHeading } from './scene';
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
 const st = () => usePlanStore.getState();
@@ -29,6 +29,31 @@ describe('the board tools', () => {
     usePlanStore.setState({ past: [], future: [], step: 0, tool: 'select', selected: null, selection: [], draft: null, measure: null, formation: 'keep', spacing: 0 });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves W, A, S, D, E and Q to the camera with something selected; R steps the gizmo (FB12-I1, FB12-I2)', () => {
+    place('soldier', 0, 0);
+    expect(st().selection.length).toBe(1);
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyG']) expect(key(code).handled, code).toBe(false);
+    expect(st().gizmo).toBe('move');
+    key('KeyR');
+    expect(st().gizmo).toBe('rotate');
+    key('KeyR');
+    expect(st().gizmo).toBe('scale');
+    key('KeyR');
+    expect(st().gizmo).toBe('move');
+  });
+
+  it('turns left with the comma key as the turn-left button does: counter-clockwise seen from above', () => {
+    const id = place('soldier', 0, 0);
+    const heading = () => figureHeading(keyAt(st().plan.figures.find((f) => f.id === id)!, st().step)!.yaw);
+    const before = heading();
+    key('Comma');
+    // A heading counts from +z toward +x: seen from above (+y) that is counter-clockwise, a turn to the left.
+    expect(heading()).toBeCloseTo(before + Math.PI / 12, 6);
+    key('Period');
+    key('Period');
+    expect(heading()).toBeCloseTo(before - Math.PI / 12, 6);
+  });
 
   it('ends a route by Enter, and Enter is not also a click on the focused tool button', () => {
     const id = place('soldier', 0, 0);

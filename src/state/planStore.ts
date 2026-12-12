@@ -98,9 +98,8 @@ export interface PlanState {
   selected: string | null;
   /** Everything selected; `selected` is its last. */
   selection: string[];
-  /** What the gizmo does, and how the keys pick it (W/E/R, or Blender's G/R/S). */
+  /** What the gizmo does: move, turn or size (`R` steps through them). */
   gizmo: GizmoMode;
-  keyScheme: 'editor' | 'blender';
   /** Moved things that stand on the ground land on the surface. */
   snapGround: boolean;
   /** Grid for Ctrl-snapped moves, plan units (0: a metre); angle step for Ctrl-snapped turns, degrees. */
@@ -183,7 +182,6 @@ export interface PlanState {
   /** Select these references; `additive` toggles them in the selection instead. */
   selectRefs: (refs: string[], additive: boolean) => void;
   setGizmo: (m: GizmoMode) => void;
-  setKeyScheme: (k: 'editor' | 'blender') => void;
   setSnapGround: (on: boolean) => void;
   setGrid: (grid: number, angleStep: number) => void;
   beginDrag: () => void;
@@ -614,7 +612,6 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   selected: null,
   selection: [],
   gizmo: 'move',
-  keyScheme: 'editor',
   snapGround: true,
   grid: 0,
   angleStep: 15,
@@ -1121,7 +1118,6 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     set({ selection, selected: selection[selection.length - 1] ?? null, moving: false });
   },
   setGizmo: (gizmo) => set({ gizmo, tool: 'select', draft: null }),
-  setKeyScheme: (keyScheme) => set({ keyScheme }),
   setSnapGround: (snapGround) => set({ snapGround }),
   setGrid: (grid, angleStep) => set({ grid: Math.max(0, grid), angleStep: Math.max(0.1, angleStep) }),
   beginDrag: () => set({ dragBase: get().plan }),

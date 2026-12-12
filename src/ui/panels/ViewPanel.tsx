@@ -66,6 +66,7 @@ import { JumpTo } from './JumpTo';
 import { num, t } from '../../i18n';
 import { lengthText, unitPrefs, useUnits } from '../../state/unitsStore';
 import { useDevTools } from '../shell/shellStore';
+import { focusView } from '../viewKeys';
 
 export function CameraPanel() {
   useUnits();
@@ -121,7 +122,7 @@ export function CameraPanel() {
             <button
               key={name}
               title={VIEW_PRESETS[name].title}
-              onClick={() => engine?.applyPreset(name)}
+              onClick={() => (engine?.applyPreset(name), focusView())}
             >
               {presetLabel(name)}
             </button>
@@ -141,7 +142,7 @@ export function CameraPanel() {
             <button
               key={name}
               title={VIEW_PRESETS[name].title}
-              onClick={() => engine?.applyPreset(name)}
+              onClick={() => (engine?.applyPreset(name), focusView())}
             >
               {presetLabel(name)}
             </button>
@@ -154,13 +155,13 @@ export function CameraPanel() {
           className={camera.projection === 'perspective' ? '' : 'primary'}
           disabled={camera.projection === 'perspective'}
           title={t('heat.viewPanel.camera.backTitle')}
-          onClick={() => engine?.setProjection('perspective')}
+          onClick={() => (engine?.setProjection('perspective'), focusView())}
         >
           {t('heat.viewPanel.camera.back')}
         </button>
         <button
           title={VIEW_PRESETS.Perspective.title}
-          onClick={() => engine?.applyPreset('Perspective')}
+          onClick={() => (engine?.applyPreset('Perspective'), focusView())}
         >
           {t('heat.viewPanel.camera.threeQuarter')}
         </button>

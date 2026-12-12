@@ -6,7 +6,7 @@ nav_order: 2
 
 # Keyboard and mouse reference
 
-Every key and mouse action in one place. Press `F1` (or `?`) in the viewer for the **keyboard overview**: a keyboard drawn in your own layout (QWERTY, QWERTZ, AZERTY), with the keys that do something on the current tab coloured by what they belong to. Point at a key, click it or press it to see what it does; the **Shift**, **Ctrl** and **Alt** buttons (or holding those keys) show the keys used with them. Below the keyboard is a list you can search ("spot", "play", "follow"); **Also keys for other tabs** shows all of them, and ▶ does the action right away. The quick bar's keyboard button opens it too.
+Every key and mouse action in one place. No two of them share a key or a mouse action in one place: a test checks the shortcut table for it in the 3D view and in the map views (top and isometric), with the camera's held keys counted under `Shift` and `Alt` too. Press `F1` (or `?`) in the viewer for the **keyboard overview**: a keyboard drawn in your own layout (QWERTY, QWERTZ, AZERTY), with the keys that do something on the current tab coloured by what they belong to. Point at a key, click it or press it to see what it does; the **Shift**, **Ctrl** and **Alt** buttons (or holding those keys) show the keys used with them. Below the keyboard is a list you can search ("spot", "play", "follow"); **Also keys for other tabs** shows all of them, and ▶ does the action right away. The quick bar's keyboard button opens it too.
 
 Click the view first so it has the keyboard. That click only gives it the focus, it opens no pick card. Letter, digit and punctuation keys act only while the view (or a button over it) has the focus, so a sentence typed with the focus in the wrong place sets nothing off. No key acts while a text box, a drop-down, an editor, the command palette or a dialog has the focus. One table in the code holds every key and every key handler asks it: [`shortcuts.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/ui/shell/shortcuts.ts). Keys are matched by where they are on the keyboard: on a German keyboard the down key `Z` is the one printed `Y`, as the overview shows.
 
@@ -62,10 +62,10 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | `Shift` (either) | Hold: 6× speed |
 | left `Alt` | Hold: 15% speed |
 | Left or right drag on the view | Look (pointer locked while the button is held) |
-| Wheel (perspective) | Zoom toward the pointer, a fifth closer per notch (at most 4 notches per wheel event); the fly speed goes with the distance |
-| `Shift` + wheel (perspective) | Fly speed ×1.5 per notch. The View panel's **Mouse wheel** setting swaps the wheel and `Shift`+wheel |
+| Wheel (perspective) | Zoom toward the pointer, a fifth closer per notch (at most 4 notches per wheel event). It only zooms: the fly speed stays as it is |
+| `Shift` + wheel (perspective) | Fly speed ×1.5 per notch, and nothing else. The View panel's **Mouse wheel** setting swaps the wheel and `Shift`+wheel |
 | Wheel (parallel) | Zoom about the pointer, a quarter per notch. A **Parallel view** badge over the view says the projection is on, and its **Back to 3D** button turns it off |
-| `W` `A` `S` `D` (parallel) | Pan the picture: up, left, down, right, at the same pace on screen at any zoom |
+| `W` `A` `S` `D` (parallel) | Move the map: up, left, down, right, at the same pace on screen at any zoom. A camera-view button (the side panel's **Top**, the board's **Top view**) hands the keys to the view, so they work right away; the line under the view says so |
 | `Space` `E` / `Q` (parallel) | Move up and down; nothing behind the camera is cut away |
 | Left or middle drag (parallel) | Move the map: the ground under the pointer stays under it. No pointer lock, and the tilt never changes, so an isometric view stays isometric |
 | Right drag (parallel) | Turn the view about what is under the middle of the picture, keeping the tilt |
@@ -74,6 +74,7 @@ From [`camera.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/camer
 | Double-click | Perspective: turn to look at that spot. Parallel: slide it to the middle |
 | Touch | One finger: look (perspective) or move the map (parallel). Two fingers: pinch to zoom; in a parallel view also move to pan and twist to turn |
 | Right-click | Opens no context menu over the view |
+| `Ctrl` + a letter | A command (`Ctrl+A`, `Ctrl+D`, `Ctrl+Z`), never also a flight: `Ctrl+A` does not fly left. Only with left `Ctrl` picked as the down key does `Ctrl` fly along |
 
 ## Camera views
 
@@ -183,7 +184,7 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 
 | Input | Effect |
 |---|---|
-| Wheel, `W` / `S` | Closer / further (higher / lower in the satellite view). Not in the cockpit and padlock views. |
+| Wheel, `W` / `S` | Closer / further (higher / lower in the satellite view), instead of zooming at the pointer. Not in the cockpit and padlock views. |
 | `A` / `D`, `Q` / `E` | Orbit around the unit (chase and orbit views) |
 | Drag | Look around the unit; in the cockpit, look around inside |
 | `V` / `Shift+V` | Next / previous camera view |
@@ -192,7 +193,7 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 
 ## Tactics board
 
-In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above; the number keys pick the board's tools instead of heat modes, and `R`, `O`, `I` are the board's own.
+In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C`, `G` and `T` work as above, and so do `W` `A` `S` `D` (in the top view they move the map), also with something selected; the number keys pick the board's tools instead of heat modes, and `R`, `O`, `I` are the board's own.
 
 | Key | Effect |
 |---|---|
@@ -213,9 +214,8 @@ In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C
 | `Esc` | Cancel a drag; else finish what is being drawn (or drop it when it has only its start point); else stop a move; else deselect |
 | `Backspace` while drawing | Take the last point back |
 | `Delete` or `Backspace` | Remove the selection, after a confirmation |
-| `W` / `E` / `R` | Move / Rotate / Scale gizmo for the selection (key scheme **W / E / R**) |
-| `G` / `R` / `S` | Move / Rotate / Scale gizmo for the selection (key scheme **G / R / S**) |
-| `,` / `.` | Turn the figure to place (or the selection) 15° left / right. Was `R`, which the gizmo's Scale takes while something is selected |
+| `R` | With something selected: the gizmo's next mode, move → turn → size → move. The inspector's buttons pick one directly |
+| `,` / `.` | Turn the figure to place (or the selection) 15° left / right, the same way as the editing bar's turn buttons |
 | `M` | With a figure selected: move it to the next click |
 | `K` | Play or pause the plan |
 | `I` | Task picker for the selected units ([Unit tasks](tactics-tasks.md)); `Enter` takes the first match |
@@ -226,7 +226,7 @@ In the Tactics tab ([Tactics board](tactics-board.md)). `F`, `Shift+F`, `Shift+C
 | Shift+drag | Draw a box round what to select (adds to the selection) |
 | `Ctrl` while dragging a handle | Snap to the grid or the angle step |
 
-The gizmo keys work only while something is selected; with nothing selected, `W A S D` fly the camera as usual. The tool letters are ones the camera does not fly with. Each tool button shows its digit, and its tooltip both keys.
+No board key takes a key the camera flies with: the gizmo once had `W` / `E` / `R` (or `G` / `R` / `S`), which stopped `W`, `E` and `S` moving the view whenever something was selected. The tool letters are ones the camera does not fly with. Each tool button shows its digit, and its tooltip both keys.
 
 ## Library
 

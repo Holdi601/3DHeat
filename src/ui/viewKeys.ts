@@ -76,6 +76,17 @@ export function viewHasKeys(): boolean {
   return !!stage && stage.contains(a) && !isTextEntry(a) && !inModal(a);
 }
 
+/**
+ * Hands the keyboard to the view after a button outside it changed the camera
+ * (a camera view in the side panel, the board's Top view): W A S D then move
+ * the picture right away instead of waiting for a click on it, which was not
+ * obvious (FB12-I2). Never while the user is typing somewhere.
+ */
+export function focusView(): void {
+  if (!view || typeof document === 'undefined' || typing()) return;
+  view.focus({ preventScroll: true });
+}
+
 /** Whether a key types a character: a letter, digit, punctuation or Space, with no Ctrl, Alt or Meta. */
 export function typesCharacter(ev: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
   return !ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key.length === 1 || ev.key === 'Spacebar');

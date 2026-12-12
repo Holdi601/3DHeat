@@ -17,6 +17,7 @@ import { num, t } from '../../i18n';
 import { expandContainerFiles } from '../../data/container';
 import { NumberBox } from '../NumberBox';
 import { confirmRemoveSelection } from './boardKeys';
+import { keyText } from '../shell/shortcuts';
 import { DrawingEditor, NoteEditor } from './PenOptions';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -40,28 +41,24 @@ function NumField({ label, value, onCommit, digits = 2 }: { label: string; value
   );
 }
 
-/** The gizmo's mode, snapping and keys. */
+/** The gizmo's mode and snapping; `R` steps through the modes (shell/shortcuts.ts). */
 export function GizmoControls() {
   const gizmo = usePlanStore((s) => s.gizmo);
-  const scheme = usePlanStore((s) => s.keyScheme);
   const snapGround = usePlanStore((s) => s.snapGround);
   const grid = usePlanStore((s) => s.grid);
   const angleStep = usePlanStore((s) => s.angleStep);
   const upm = usePlanStore((s) => unitsPerMetre(s.plan));
   const store = usePlanStore.getState;
-  const keys = scheme === 'editor' ? ['W', 'E', 'R'] : ['G', 'R', 'S'];
+  const key = keyText('gizmo');
   return (
     <>
       <div className="tactics-tools" role="toolbar" aria-label={t('tactics.gizmo.title')}>
-        {(['move', 'rotate', 'scale'] as const).map((m, i) => (
-          <button key={m} className={gizmo === m ? 'on' : ''} onClick={() => store().setGizmo(m)} title={keys[i]}>
-            {t(`tactics.gizmo.${m}`)} <kbd>{keys[i]}</kbd>
+        {(['move', 'rotate', 'scale'] as const).map((m) => (
+          <button key={m} className={gizmo === m ? 'on' : ''} onClick={() => store().setGizmo(m)} title={`${t('shell.key.gizmoCycle')} (${key})`}>
+            {t(`tactics.gizmo.${m}`)}
           </button>
         ))}
-        <select value={scheme} onChange={(e) => store().setKeyScheme(e.target.value as 'editor' | 'blender')} aria-label={t('tactics.gizmo.keys')}>
-          <option value="editor">{t('tactics.gizmo.keysEditor')}</option>
-          <option value="blender">{t('tactics.gizmo.keysBlender')}</option>
-        </select>
+        <kbd title={t('shell.key.gizmoCycle')}>{key}</kbd>
       </div>
       <label className="field" style={{ flexDirection: 'row', alignItems: 'center' }}>
         <input type="checkbox" checked={snapGround} onChange={(e) => store().setSnapGround(e.target.checked)} />

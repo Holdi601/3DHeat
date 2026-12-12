@@ -140,7 +140,6 @@ import type { PostDraw } from './types';
 import { unitCategory } from '../ui/replay/objectType';
 import { unitsOf } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
-import { codesOf } from '../ui/shell/shortcuts';
 import { actionBounds } from './actionFrame';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
@@ -1057,14 +1056,8 @@ export class Engine {
       const tab = useRaceStore.getState().tab;
       return tab === 'vehicle' || (tab === 'plan' && usePlanStore.getState().tool !== 'select');
     };
-    // The tactics board: its gizmo keys while something is selected, shift-drag for a box.
-    const boardKeys = { editor: codesOf('gizmo'), blender: codesOf('gizmoBlender') };
-    this.camera.keyFilter = (e) => {
-      if (useRaceStore.getState().tab !== 'plan' || e.ctrlKey || e.metaKey || e.altKey) return false;
-      const b = usePlanStore.getState();
-      return b.selection.length > 0 && boardKeys[b.keyScheme].includes(e.code);
-    };
-    // ... and the left button for the Draw tool, whose drags draw rather than look.
+    // The tactics board takes the left button for the Draw tool, whose drags draw rather than look,
+    // and for shift-drag's box. Its keys take none of the camera's (shortcuts.test.ts).
     this.camera.pressFilter = (e) => {
       if (e.button !== 0 || useRaceStore.getState().tab !== 'plan') return false;
       const tool = usePlanStore.getState().tool;
