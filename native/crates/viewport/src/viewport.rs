@@ -717,6 +717,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::LevelReady(ready) => {
+                    if std::env::var("HEAT3D_VIEWPORT_PROFILE").is_ok_and(|v| v == "1") {
+                        crate::note("viewport: level part ready");
+                    }
                     if let Err(e) = r.level_ready(*ready) {
                         crate::report_error("viewport: a level did not go on the card", &format!("{e:#}"));
                     }

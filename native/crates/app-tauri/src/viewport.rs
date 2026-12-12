@@ -400,6 +400,7 @@ pub async fn viewport_upload(window: WebviewWindow, bytes: u64) -> Result<u64, S
         tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
             let sink = crate::shared::sink::WebviewSink { window };
             let mem = sink.create(bytes as usize).map_err(|e| format!("{e:#}"))?;
+            prefault(mem.ptr(), mem.len());
             let id = uploads::next();
             uploads::OPEN.lock().unwrap().insert(id, (label, mem.clone()));
             if let Err(e) = sink.post(&mem, id) {
@@ -415,6 +416,17 @@ pub async fn viewport_upload(window: WebviewWindow, bytes: u64) -> Result<u64, S
     {
         let _ = window;
         Err("shared buffers are a WebView2 feature".into())
+    }
+}
+
+/// Each page of a fresh shared buffer written once, here on a blocking thread, before the page has
+/// it: the page's copy into it (`messageParts.ts`) then finds its memory there instead of faulting
+/// every page in on its main thread, where single 1 MB slices of a level took 20-46 ms (long frames).
+#[cfg(windows)]
+fn prefault(ptr: *mut u8, len: usize) {
+    for o in (0..len).step_by(4096) {
+        // SAFETY: inside the buffer just made, which nothing else has yet.
+        unsafe { std::ptr::write_volatile(ptr.add(o), 0) };
     }
 }
 

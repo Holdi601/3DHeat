@@ -1174,6 +1174,107 @@ fn draws_kept_arrays_by_key() {
     assert!(mean_diff(&by_key, &recoloured) > 0.05, "recoloured: {}", mean_diff(&by_key, &recoloured));
 }
 
+/// A big level's slabs come into the picture one a frame, each touched (drawn into one pixel) the
+/// frame before (`touch_slab`, the web's `touchSlab`): none on the frame it arrives, all of them a
+/// frame after the last touch, and then the same picture as the level in one piece.
+#[test]
+fn shows_a_big_level_a_slab_a_frame() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    // An 8 x 16 grid of vertices on the ground under the whole picture, a quad of two triangles each cell.
+    let level = || {
+        let mut vertices = Vec::new();
+        for k in 0..128 {
+            let (x, z) = ((k % 8) as f32 / 7.0, (k / 8) as f32 / 15.0);
+            vertices.extend_from_slice(&[x, 0.4, z, 0.0, 1.0, 0.0]);
+        }
+        let mut indices = Vec::new();
+        for cz in 0..15u32 {
+            for cx in 0..7u32 {
+                let a = cz * 8 + cx;
+                indices.extend_from_slice(&[a, a + 1, a + 9, a, a + 9, a + 8]);
+            }
+        }
+        LevelMesh { vertices, colours: None, indices, structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }
+    };
+    let make = |slabbed: bool| {
+        let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+        let out = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        if slabbed {
+            // Slabs of 800 bytes: 128 vertices of 24 bytes in four of four rows, the rows between them in the spill.
+            let meshes = heat3d_viewport::renderer::build_level_meshes(&r.device, &r.queue, level(), 800);
+            assert!(meshes.len() >= 4, "cut into slabs: {}", meshes.len());
+            r.level_ready(heat3d_viewport::renderer::LevelReady::Mesh(meshes, false)).expect("level");
+        } else {
+            r.set_level(Some(&level()));
+        }
+        (r, out)
+    };
+    let scene = || {
+        // The level alone: no rows, figures, glyphs or ranges (none of them loaded here).
+        let mut p = packet();
+        p.plan.clear();
+        p.figures.clear();
+        p.instances.clear();
+        p.glyphs = None;
+        p.ranges = None;
+        p.overlays = None;
+        p.top = None;
+        p.cubes.clear();
+        p.tris.clear();
+        p.trails.clear();
+        p.overlay.clear();
+        // No heat colour over the picture, no grid: the level is what it shows.
+        p.color_lut = Some(vec![0; (LUT_WIDTH * LUT_HEIGHT * 4) as usize]);
+        let f = p.frame.as_mut().unwrap();
+        f[F_SHOW_GRID] = 0.0;
+        p
+    };
+    let (mut whole, out_w) = make(false);
+    let view_w = out_w.create_view(&Default::default());
+    whole.draw(&[scene()], &view_w, (SIDE, SIDE), false);
+    let want = read_back(&whole, &out_w);
+    let (mut r, out) = make(true);
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let view = out.create_view(&Default::default());
+    let (shown, n) = r.level_shown();
+    assert_eq!(shown, 0, "nothing shown before its first touch");
+    r.draw(&[scene()], &view, (SIDE, SIDE), false);
+    let first = read_back(&r, &out);
+    assert_eq!(r.level_shown(), (0, n), "the first slab touched, not shown");
+    assert!(mean_diff(&first, &want) > 1.0, "the level not drawn on its first frame: {}", mean_diff(&first, &want));
+    for k in 1..=n {
+        r.draw(&[scene()], &view, (SIDE, SIDE), false);
+        assert_eq!(r.level_shown(), (k, n), "one more slab a frame");
+    }
+    r.draw(&[scene()], &view, (SIDE, SIDE), false);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+    let got = read_back(&r, &out);
+    assert!(mean_diff(&got, &want) < 0.5, "all slabs shown as the whole level: {}", mean_diff(&got, &want));
+}
+
 /// `tex` (RGBA8 or BGRA8, `SIDE` square, COPY_SRC) read back, tightly packed.
 fn read_back(r: &Renderer, tex: &wgpu::Texture) -> Vec<u8> {
     let stride = (SIDE * 4).div_ceil(256) * 256;

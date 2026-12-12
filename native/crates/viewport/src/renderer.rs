@@ -364,21 +364,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
             let keep = w(11)? >> 31 != 0;
             drop(b);
-            // A big level in slabs of at most `SLAB_BYTES` a buffer, each made, copied to the card and
-            // waited for on its own: the render thread's frames go to the card between them, not
-            // behind one copy of the whole level.
-            let parts = l.into_slabs().unwrap_or_else(|l| vec![l]);
-            let mut made = Vec::with_capacity(parts.len());
-            for (k, part) in parts.into_iter().enumerate() {
-                let Some(m) = crate::occlusion::GpuMesh::new(device, &part, if k == 0 { "level" } else { "level slab" }, false) else { continue };
-                drop(part);
-                let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
-                let _scratch = m.touch(device, &mut encoder);
-                let i = queue.submit(Some(encoder.finish()));
-                let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: Some(std::time::Duration::from_secs(30)) });
-                made.push(m);
-            }
-            return Ok(LevelReady::Mesh(made, keep));
+            return Ok(LevelReady::Mesh(build_level_meshes(device, queue, l, crate::occlusion::SLAB_BYTES), keep));
         }
         (LEVEL_IMAGE, true) => {
             let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
@@ -403,10 +389,52 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             LevelReady::Mesh(m, _) => m.first().map(|m| m.touch(device, &mut encoder)),
             _ => None,
         };
-        let i = queue.submit(Some(encoder.finish()));
-        let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: Some(std::time::Duration::from_secs(30)) });
+        queue.submit(Some(encoder.finish()));
+        wait_for_queue(device, queue);
     }
     Ok(made)
+}
+
+/// Waits on the level thread for the queue's work so far (a level's copies), polling without
+/// blocking. A blocking `poll(Wait)` held wgpu's resource lock for the whole copy, and the render
+/// thread's frames waited behind it: draws of 16-67 ms while a big level's slabs came in.
+fn wait_for_queue(device: &wgpu::Device, queue: &wgpu::Queue) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    queue.on_submitted_work_done(move || {
+        let _ = tx.send(());
+    });
+    let until = Instant::now() + std::time::Duration::from_secs(30);
+    while Instant::now() < until {
+        let _ = device.poll(wgpu::PollType::Poll);
+        if rx.recv_timeout(std::time::Duration::from_millis(2)).is_ok() {
+            return;
+        }
+    }
+}
+
+/// A level's meshes with their buffers (`build_level`): a big one in slabs of at most `slab_bytes` a
+/// buffer, each made, copied to the card and waited for on its own: the render thread's frames go to
+/// the card between them, not behind one copy of the whole level.
+pub fn build_level_meshes(device: &wgpu::Device, queue: &wgpu::Queue, l: LevelMesh, slab_bytes: usize) -> Vec<crate::occlusion::GpuMesh> {
+    let parts = l.into_slabs_of(slab_bytes).unwrap_or_else(|l| vec![l]);
+    let mut made = Vec::with_capacity(parts.len());
+    let log = std::env::var("HEAT3D_VIEWPORT_PROFILE").is_ok_and(|v| v == "1");
+    for (k, part) in parts.into_iter().enumerate() {
+        let t0 = Instant::now();
+        let Some(m) = crate::occlusion::GpuMesh::new(device, &part, if k == 0 { "level" } else { "level slab" }, false) else { continue };
+        drop(part);
+        let t1 = Instant::now();
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
+        let _scratch = m.touch(device, &mut encoder);
+        queue.submit(Some(encoder.finish()));
+        wait_for_queue(device, queue);
+        if log {
+            let ms = |a: Instant, b: Instant| (b - a).as_secs_f32() * 1e3;
+            crate::note(&format!("viewport: level slab {k}: {} MB made in {:.1} ms, on the card {:.1} ms later", m.bytes >> 20, ms(t0, t1), ms(t1, Instant::now())));
+        }
+        made.push(m);
+    }
+    made
 }
 
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
@@ -501,6 +529,12 @@ pub struct Renderer {
     pub gpu_bytes: u64,
     /// The level's meshes: one, or a big level's slabs and their spill (`LevelMesh::into_slabs`).
     level: Vec<crate::occlusion::GpuMesh>,
+    /// How many of a slabbed level's meshes are drawn (`meshes`): each is drawn once into one pixel
+    /// (`touch_slab`) the frame before it is shown, one a frame, as the web does (`touchSlab`). The
+    /// whole of a big level's first draw at once held the card for a long present.
+    level_shown: usize,
+    /// The slabs touched so far: `level_shown` catches up at the next frame (`draw`).
+    level_touched: std::cell::Cell<usize>,
     /// The streamed world tiles (`setWorldTiles`) by the page's mesh id, drawn with a model level.
     world: std::collections::BTreeMap<u32, crate::occlusion::GpuMesh>,
     /// Tile messages (meshes, images) not made yet: a few milliseconds of them a frame, so a
@@ -957,6 +991,8 @@ impl Renderer {
             dropped_rows: 0,
             gpu_bytes: 0,
             level: Vec::new(),
+            level_shown: 0,
+            level_touched: std::cell::Cell::new(0),
             world: Default::default(),
             world_queue: Default::default(),
             map: None,
@@ -1064,6 +1100,20 @@ impl Renderer {
         self.map = None;
         self.wire_wanted.clear();
         self.level = level.and_then(|l| crate::occlusion::GpuMesh::new(&self.device, l, "level", false)).into_iter().collect();
+        self.show_level(true);
+    }
+
+    /// A new level's meshes in place: one shown at once (`all`, or a level in one piece), a
+    /// big level's slabs one a frame after a touch each (`touch_slab`).
+    fn show_level(&mut self, all: bool) {
+        let n = if all || self.level.len() < 2 { self.level.len() } else { 0 };
+        self.level_shown = n;
+        self.level_touched.set(n);
+    }
+
+    /// How many of the level's meshes are drawn (`level_shown`), for tests.
+    pub fn level_shown(&self) -> (usize, usize) {
+        (self.level_shown, self.level.len())
     }
 
     /// The device and queue the level thread makes a level's buffers and textures with (`build_level`).
@@ -1086,6 +1136,9 @@ impl Renderer {
                     }
                 }
                 self.level = m;
+                // The same level again with other index sets (`keep`) is shown at once: its old
+                // slabs are gone, and the level must not empty out for a few frames.
+                self.show_level(keep);
             }
             LevelReady::Image(img) => {
                 // On every one of the level's meshes (a big level's slabs share it), counted once.
@@ -1228,7 +1281,7 @@ impl Renderer {
     /// While a packet is drawn, the tiles outside its view are left out (`meshesInView`); the level never is.
     fn meshes(&self) -> impl Iterator<Item = &crate::occlusion::GpuMesh> {
         let planes = self.view.map(|v| v.planes);
-        self.level.iter().chain(self.world.values().filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
+        self.level.iter().take(self.level_shown).chain(self.world.values().filter(move |m| planes.is_none_or(|pl| !crate::occlusion::box_outside_frustum(&pl, &m.bounds))))
     }
 
     /// The ground edges asked for since the last call: (mesh id, level token, ground indices).
@@ -1511,6 +1564,8 @@ impl Renderer {
 
     pub fn draw(&mut self, packets: &[Packet], out: &wgpu::TextureView, out_size: (u32, u32), capture: bool) {
         let t0 = Instant::now();
+        // The slab touched last frame is shown from this one on (`touch_slab`).
+        self.level_shown = self.level_touched.get().min(self.level.len());
         self.ring.data.clear();
         self.flush_world();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
@@ -2073,6 +2128,32 @@ impl Renderer {
         if lv.solid {
             self.draw_faces(pass, p, lv, &self.mesh);
         }
+        self.touch_slab(pass, p, lv);
+    }
+
+    /// The next slab of a big level not shown yet, drawn once into one pixel, depth only (the
+    /// seal's pipeline), the frame before it is shown (`touchSlab` on the web): the card's work
+    /// for a big level's first draw grows a slab a frame instead of the whole level at once. One a
+    /// frame (`draw` moves `level_shown` on).
+    fn touch_slab(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, lv: &LevelSlots) {
+        let k = self.level_shown;
+        if k >= self.level.len() || self.level_touched.get() != k {
+            return;
+        }
+        self.level_touched.set(k + 1);
+        let m = &self.level[k];
+        let tex = m.texture.is_some();
+        let pipe = if self.plain(p, tex) { &self.occ.seal_plain } else { &self.occ.seal };
+        let groups = (self.group0(pipe, lv.seal[tex as usize]), self.atlas_group(pipe, Some(m)));
+        pass.set_scissor_rect(0, 0, 1, 1);
+        m.buffers().set(pass);
+        for set in [&m.ground, &m.structure, &m.water].into_iter().flatten() {
+            // Every cell of it, in view or not: the touch is for the buffers, not the picture.
+            crate::occlusion::draw_set(pass, pipe, &groups, set, None);
+        }
+        if let Some((t, _)) = &self.scene {
+            pass.set_scissor_rect(0, 0, t.width(), t.height());
+        }
     }
 
     /// The structures' faces with `pipe` (`drawStructureFaces`).
@@ -2212,7 +2293,8 @@ impl Renderer {
             g.map = Some(self.ring.push(bytemuck::cast_slice(&u), 256));
         }
         let terrain = p.terrain.as_ref().filter(|_| p.flag(F_LEVEL_ON) && self.terrain.active());
-        if !p.flag(F_LEVEL_ON) || (self.meshes().next().is_none() && terrain.is_none()) {
+        // On with a slabbed level none of whose slabs is shown yet: its first is touched (`touch_slab`).
+        if !p.flag(F_LEVEL_ON) || (self.level.is_empty() && self.meshes().next().is_none() && terrain.is_none()) {
             return g;
         }
         g.on = true;
@@ -2230,8 +2312,8 @@ impl Renderer {
         let flat = p.flag(F_STRUCT_FLAT);
         let st = p.flag(F_STRUCT_TEXTURED);
         let (opacity, face, wire) = (p.f(F_LEVEL_OPACITY), p.f(F_STRUCT_FACE_OPACITY), p.f(F_STRUCT_WIRE_OPACITY));
-        let any_tex = self.meshes().any(|m| m.texture.is_some());
-        let any_bare = self.meshes().any(|m| m.texture.is_none());
+        let any_tex = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_some());
+        let any_bare = self.level.iter().chain(self.meshes()).any(|m| m.texture.is_none());
         let any_tile = !self.world.is_empty();
         for tex in 0..2 {
             if (tex == 1 && !any_tex) || (tex == 0 && !any_bare && !p.flag(F_LEVEL_TEXTURE) && !p.flag(F_TILES_TEXTURE)) {
@@ -3857,6 +3939,22 @@ pub fn half_to_f32(h: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The level thread waits for its copies without `poll(Wait)`: that holds wgpu's resource
+    /// lock (read) for the whole copy, `present` asks for it (write), and every frame stalls
+    /// behind the level (draws of 16-67 ms while a big level's slabs came in).
+    #[test]
+    fn level_thread_never_blocks_the_device() {
+        let src = &include_str!("renderer.rs").replace("\r\n", "\n");
+        let start = src.find("pub fn build_level(").unwrap();
+        let end = src[start..].find("\ntype Reply<T>").unwrap() + start;
+        let w0 = src[start..end].find("\nfn wait_for_queue(").unwrap() + start;
+        let w1 = src[w0..end].find("\n}\n").unwrap() + w0;
+        let (wait, rest) = (&src[w0..w1], format!("{}{}", &src[start..w0], &src[w1..end]));
+        assert!(!rest.contains("PollType::Wait"), "build_level/build_level_meshes must use wait_for_queue");
+        assert_eq!(rest.matches("wait_for_queue(device, queue)").count(), 2);
+        assert!(wait.contains("PollType::Poll") && !wait.contains("PollType::Wait"));
+    }
 
     #[test]
     fn heat_list_holds_every_row() {
