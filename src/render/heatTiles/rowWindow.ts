@@ -49,6 +49,8 @@ export interface RowWindowPick {
 /** What loads the rows and hands them to the store: the app's loader and store, or a test's. */
 export interface RowWindowHost {
   ingest(files: File[], mapping: ColumnMapping, columns: string[], expectedRows: number): Promise<Dataset>;
+  /** Rows read but not shown (a load came first): what they hold outside the page goes back. */
+  discard?(d: Dataset): void;
   dataset(): Dataset | null;
   setDataset(d: Dataset | null): void;
 }
@@ -207,10 +209,14 @@ export class RowWindow {
     } catch {
       ds = null;
     }
-    if (this.disposed || gen !== this.gen) return;
+    if (this.disposed || gen !== this.gen) {
+      if (ds) this.host.discard?.(ds);
+      return;
+    }
     const info = this.src.info;
     // Failed, or a load came first: tiles stay.
     if (!ds || !info || this.host.dataset()) {
+      if (ds) this.host.discard?.(ds);
       this.state = 'tiles';
       return;
     }

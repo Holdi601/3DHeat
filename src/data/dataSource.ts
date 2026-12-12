@@ -48,6 +48,11 @@ export interface DataSource {
    * Absent or false in a browser.
    */
   buildsInCore?(files: File[], mapping: ColumnMapping): Promise<boolean>;
+  /**
+   * A dataset `ingest` built that is never shown (a throwaway read: the line-up's sample, a row
+   * window a load overtook): what it holds outside the page (the core's copy) is given back now.
+   */
+  discard?(ds: Dataset): void;
   /** Cancels whatever is running. */
   dispose(): void;
 }

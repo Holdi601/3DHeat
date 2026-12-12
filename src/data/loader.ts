@@ -265,8 +265,8 @@ export class Loader implements DataSource {
  */
 export class NativeDataSource extends Loader {
   override readonly kind: DataSource['kind'] = 'native';
-  /** The dataset the core holds for the view, given back when another replaces it. */
-  private held: { handle: number; core: CoreEndpoint } | null = null;
+  /** The datasets the core holds for this page, given back once the view no longer shows them (`NativeHolds`). */
+  private holds = new NativeHolds();
   private watching = false;
 
   protected override withCore(files: File[]): Promise<NativeLoad | undefined> {
@@ -327,14 +327,54 @@ export class NativeDataSource extends Loader {
     if (!this.watching) {
       this.watching = true;
       useStore.subscribe((s, prev) => {
-        if (s.dataset === prev.dataset || !this.held) return;
-        if (s.dataset?.native?.handle === this.held.handle) return;
-        const { core, handle } = this.held;
-        void import('./native/build').then((m) => m.closeNative(core, handle));
-        this.held = null;
+        if (s.dataset === prev.dataset) return;
+        for (const h of this.holds.shown(prev.dataset?.native?.handle ?? null, s.dataset?.native?.handle ?? null)) this.close(h);
       });
     }
-    if (ds.native) this.held = { handle: ds.native.handle, core };
+    if (ds.native) this.holds.ingested(ds.native.handle, core);
+  }
+
+  discard(ds: Dataset): void {
+    if (ds.native && ds !== useStore.getState().dataset) this.close(this.holds.discard(ds.native.handle));
+  }
+
+  private close(h: { handle: number; core: CoreEndpoint } | null): void {
+    if (h) void import('./native/build').then((m) => m.closeNative(h.core, h.handle));
+  }
+}
+
+/**
+ * Which of the core's datasets to give back (R2: each load used to keep the one before it in the
+ * app's memory for good, as `hold` overwrote it before the view had switched). A dataset is given
+ * back when the view stops showing it, or when it is discarded unshown; one built but not shown yet
+ * (a load between its build and its frame) is kept.
+ */
+export class NativeHolds<C = CoreEndpoint> {
+  private held = new Map<number, C>();
+
+  ingested(handle: number, core: C): void {
+    this.held.set(handle, core);
+  }
+
+  /** The view went from `prev` to `next`: the ones to give back. */
+  shown(prev: number | null, next: number | null): Array<{ handle: number; core: C }> {
+    if (prev === null || prev === next) return [];
+    const core = this.held.get(prev);
+    if (core === undefined) return [];
+    this.held.delete(prev);
+    return [{ handle: prev, core }];
+  }
+
+  /** A dataset never shown: give it back. */
+  discard(handle: number): { handle: number; core: C } | null {
+    const core = this.held.get(handle);
+    if (core === undefined) return null;
+    this.held.delete(handle);
+    return { handle, core };
+  }
+
+  get size(): number {
+    return this.held.size;
   }
 }
 

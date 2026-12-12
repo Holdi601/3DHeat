@@ -174,6 +174,29 @@ const BUDGET_TICK_MS = 200;
 const CONTEXT_RESTORE_MS = 3000;
 /** A WebGPU device lost again within this long of the last loss: the next renderer is WebGL2 (`recoverRenderer`). */
 const REPEAT_LOSS_MS = 60_000;
+/**
+ * How long a renderer may take to come up while taking over (FB12-R1): a WebGPU adapter or device
+ * request that never answers (a GPU process that keeps crashing) left the view without a renderer
+ * for good; past this, WebGL2 is tried instead.
+ */
+export const RECOVER_CREATE_MS = 10_000;
+
+/** `p`, or a rejection after `ms` (`recoverRenderer`'s steps). */
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(timer);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      },
+    );
+  });
+}
 /** The replay's objectives over the picture, where the ground hides them: this much of their alpha. */
 const OBJECTIVE_XRAY = 0.4;
 /** The replay's objective lines (areas, targets), over the picture only: this much of their alpha. */
@@ -1390,17 +1413,17 @@ export class Engine {
       if (from !== 'native') this.webLostAt = now;
       const preference = this.backendPreference === 'webgl2' || again ? 'webgl2' : 'auto';
       let target = this.drawCanvas;
-      if (restored && !(await restored)) target = this.freshDrawCanvas() ?? target;
+      if (restored && !(await withTimeout(restored, CONTEXT_RESTORE_MS + 2000, 'the context').catch(() => false))) target = this.freshDrawCanvas() ?? target;
       let created: Awaited<ReturnType<typeof createRenderer>>;
       try {
-        created = await createRenderer(target, preference, { web: true });
+        created = await withTimeout(createRenderer(target, preference, { web: true }), RECOVER_CREATE_MS, 'the renderer');
       } catch (err) {
         // The canvas holds a context of another kind (or one still lost): WebGL2 on a fresh canvas.
         if (target !== this.drawCanvas) target.remove();
         const fresh = target === this.drawCanvas ? this.freshDrawCanvas() : null;
         if (!fresh) throw err;
         try {
-          created = await createRenderer(fresh, 'webgl2', { web: true });
+          created = await withTimeout(createRenderer(fresh, 'webgl2', { web: true }), RECOVER_CREATE_MS, 'WebGL2');
         } catch (again) {
           fresh.remove();
           throw again;

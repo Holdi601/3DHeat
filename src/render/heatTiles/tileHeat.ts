@@ -527,6 +527,7 @@ export async function startPickTileHeat(
     const splitColumn = spec && !spec.group ? { name: spec.column, numeric: spec.ranges.length > 0 } : null;
     current.rowWindow = new RowWindow(src, { files, mapping, columns: preview.columns, x: axes.x, y: axes.y, maxRows, sides, splitColumn }, {
       ingest: (f, m, columns, expected) => loader.ingest(f, m, columns, files[0]?.name ?? '', 1, expected),
+      discard: (d) => loader.discard?.(d),
       dataset: () => useStore.getState().dataset,
       setDataset: (d) => useStore.getState().setDataset(d, { keepView: true }),
     });
@@ -577,7 +578,12 @@ async function pickSides(files: File[], mapping: ColumnMapping, preview: SourceP
   try {
     const { loader } = await import('../../data/loader');
     const ds = await loader.ingest(files, m, preview.columns, 'sides', stride, Math.ceil(total / stride));
-    return sideTableOf(ds);
+    try {
+      return sideTableOf(ds);
+    } finally {
+      // A sample read for the line-up only: the core's copy goes back now, not with the app.
+      loader.discard?.(ds);
+    }
   } catch {
     return null;
   }

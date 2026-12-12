@@ -137,6 +137,56 @@ pub fn mark_lost(snap: &Mutex<Snapshot>, why: &str) {
 /// Why, when a message found the thread gone (`Viewport::send`).
 const THREAD_STOPPED: &str = "the viewport thread stopped";
 
+/// What to do about a surface that did not give a picture (`SurfaceTrouble::failed`).
+#[derive(Debug, PartialEq, Eq)]
+pub enum SurfaceStep {
+    /// Set the surface up again.
+    Configure,
+    /// Not yet: the last set-up was a moment ago.
+    Wait,
+    /// Failing for too long: the viewport is lost (`mark_lost`), the web engine takes over.
+    GiveUp,
+}
+
+/// A run of surface failures (Validation, Lost, Outdated): set up again at once, then every
+/// `RETRY` while it lasts, and given up after `GIVE_UP`, so a broken surface never freezes the
+/// picture for good (FB12-R1).
+#[derive(Default)]
+pub struct SurfaceTrouble {
+    since: Option<std::time::Instant>,
+    last_configure: Option<std::time::Instant>,
+}
+
+impl SurfaceTrouble {
+    pub const RETRY: Duration = Duration::from_millis(250);
+    pub const GIVE_UP: Duration = Duration::from_secs(8);
+
+    pub fn ok(&mut self) {
+        self.since = None;
+        self.last_configure = None;
+    }
+
+    pub fn failing(&self) -> bool {
+        self.since.is_some()
+    }
+
+    pub fn failed(&mut self, now: std::time::Instant) -> SurfaceStep {
+        let since = *self.since.get_or_insert(now);
+        if now.duration_since(since) >= Self::GIVE_UP {
+            return SurfaceStep::GiveUp;
+        }
+        if self.last_configure.is_some_and(|t| now.duration_since(t) < Self::RETRY) {
+            return SurfaceStep::Wait;
+        }
+        self.last_configure = Some(now);
+        SurfaceStep::Configure
+    }
+}
+
+/// How long `Drop` waits for the thread to end: a thread stuck in the GPU driver is left behind
+/// rather than holding the caller (the app's UI thread on `viewport_stop`) for good.
+const STOP_WAIT: Duration = Duration::from_secs(3);
+
 /// What a panic said, for `mark_lost`.
 fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
     p.downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".to_owned())
@@ -270,11 +320,27 @@ impl Viewport {
     }
 }
 
+impl Viewport {
+    /// Whether it can no longer draw (`mark_lost`): a new one is made in its place on the next start.
+    pub fn is_lost(&self) -> bool {
+        self.snapshot.lock().lost.is_some()
+    }
+}
+
 impl Drop for Viewport {
     fn drop(&mut self) {
         let _ = self.tx.send(Msg::Stop);
         if let Some(t) = self.thread.take() {
-            let _ = t.join();
+            let until = std::time::Instant::now() + STOP_WAIT;
+            while !t.is_finished() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if t.is_finished() {
+                let _ = t.join();
+            } else {
+                // FB12-R1: joined for good, a thread stuck in the driver froze the whole window with it.
+                crate::note("viewport: the thread did not end in time; left behind");
+            }
         }
     }
 }
@@ -321,7 +387,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // A lost device draws nothing more and reads nothing back (each call would only log an error):
     // the thread ends, and the snapshot says why.
     let lost = |r: &Renderer| r.lost.lock().clone().map(|why| mark_lost(&snap, &why)).is_some();
-    let mut surface_invalid = false;
+    let mut surface_trouble = SurfaceTrouble::default();
     // In step with the page (`Msg::Sync`, mailbox only): drawn pictures held until it names them,
     // and the packets that come meanwhile kept for the next picture.
     let mut sync: Option<crate::sync::PresentSync> = None;
@@ -849,12 +915,21 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
         let (frame, view) = match acquired.unwrap_or(wgpu::CurrentSurfaceTexture::Occluded) {
             // Suboptimal still shows, as before (the surface is set up again on the next resize).
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
-                surface_invalid = false;
+                surface_trouble.ok();
                 let v = f.texture.create_view(&Default::default());
                 (Some(f), v)
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                surface.configure(&r.device, &config);
+                // Set up again; a run of them that never ends (a surface wgpu cannot set up again)
+                // hands the view to the web engine instead of spinning here for good (FB12-R1).
+                match surface_trouble.failed(std::time::Instant::now()) {
+                    SurfaceStep::GiveUp => {
+                        mark_lost(&snap, "the window's surface stopped working (lost or outdated without end)");
+                        return;
+                    }
+                    SurfaceStep::Wait => std::thread::sleep(Duration::from_millis(5)),
+                    SurfaceStep::Configure => surface.configure(&r.device, &config),
+                }
                 dirty = true;
                 // The packets' heat passes still count: drawn on the next frame.
                 continue;
@@ -864,10 +939,21 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 // all the same, so the heat passes and the read-backs the page waits on go on.
                 if matches!(other, wgpu::CurrentSurfaceTexture::Validation) {
                     // Said once a run of them (a lost device gives one every frame).
-                    if !surface_invalid {
+                    if !surface_trouble.failing() {
                         crate::note("viewport: surface: validation error");
                     }
-                    surface_invalid = true;
+                    // A surface left unconfigured (a set-up that failed: wgpu clears the old one first,
+                    // and DX12 reports a removed device there as a plain error) answers Validation for
+                    // ever. Set up again now and then; still failing after a while, the view goes to
+                    // the web engine (FB12-R1: the picture froze until the app was restarted).
+                    match surface_trouble.failed(std::time::Instant::now()) {
+                        SurfaceStep::GiveUp => {
+                            mark_lost(&snap, "the window's surface stopped working (it cannot be set up again)");
+                            return;
+                        }
+                        SurfaceStep::Configure => surface.configure(&r.device, &config),
+                        SurfaceStep::Wait => {}
+                    }
                     std::thread::sleep(Duration::from_millis(2));
                     continue;
                 }
@@ -974,4 +1060,27 @@ fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> St
         "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{}}}",
         members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden
     )
+}
+
+#[cfg(test)]
+mod surface_trouble_tests {
+    use super::*;
+
+    // FB12-R1: a surface that kept failing (Validation for ever) froze the picture until the app restarted.
+    #[test]
+    fn a_failing_surface_is_set_up_again_then_given_up() {
+        let t0 = std::time::Instant::now();
+        let mut st = SurfaceTrouble::default();
+        assert!(!st.failing());
+        assert_eq!(st.failed(t0), SurfaceStep::Configure);
+        assert!(st.failing());
+        assert_eq!(st.failed(t0 + Duration::from_millis(10)), SurfaceStep::Wait);
+        assert_eq!(st.failed(t0 + SurfaceTrouble::RETRY), SurfaceStep::Configure);
+        assert_eq!(st.failed(t0 + SurfaceTrouble::GIVE_UP), SurfaceStep::GiveUp);
+        st.ok();
+        assert!(!st.failing());
+        let t1 = t0 + Duration::from_secs(60);
+        assert_eq!(st.failed(t1), SurfaceStep::Configure);
+        assert_eq!(st.failed(t1 + SurfaceTrouble::GIVE_UP - Duration::from_millis(1)), SurfaceStep::Configure);
+    }
 }

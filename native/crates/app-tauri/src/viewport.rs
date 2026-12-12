@@ -15,9 +15,16 @@ use heat3d_viewport::{Msg, Viewport};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, WebviewWindow};
 
-/// The running viewports, by window label.
+/// The running viewports, by window label; and the page load each was started for.
 #[derive(Default)]
-pub struct Viewports(pub(crate) Mutex<HashMap<String, Viewport>>);
+pub struct Viewports(pub(crate) Mutex<HashMap<String, Viewport>>, pub(crate) Mutex<HashMap<String, String>>);
+
+/// Whether a running viewport may serve a start: not when it is lost, nor when another page load
+/// (a reload, a page restored after its renderer died) asks - the old load's state (hidden, a
+/// surface gone bad) would stay with it, frozen until the app was restarted (FB12-R1).
+pub(crate) fn reusable(lost: bool, started_for: Option<&str>, page: Option<&str>) -> bool {
+    !lost && (page.is_none() || started_for == page)
+}
 
 fn with<R>(window: &WebviewWindow, f: impl FnOnce(&Viewport) -> R) -> Option<R> {
     let all = window.state::<Viewports>();
@@ -34,9 +41,23 @@ fn raw<'a>(request: &'a Request<'_>) -> &'a [u8] {
 
 /// Starts the viewport in this window; the adapter and backend it got, or why it could not.
 #[tauri::command]
-pub async fn viewport_start(window: WebviewWindow) -> Result<String, String> {
-    if let Some(info) = with(&window, |v| v.info.clone()) {
-        return Ok(info);
+pub async fn viewport_start(window: WebviewWindow, page: Option<String>) -> Result<String, String> {
+    {
+        let all = window.state::<Viewports>();
+        let mut map = all.0.lock().unwrap();
+        let mut pages = all.1.lock().unwrap();
+        let label = window.label();
+        if let Some(v) = map.get(label) {
+            if reusable(v.is_lost(), pages.get(label).map(String::as_str), page.as_deref()) {
+                return Ok(v.info.clone());
+            }
+            let old = map.remove(label);
+            pages.remove(label);
+            drop((map, pages));
+            heat3d_viewport::note("viewport: started again for a new page load or after a loss");
+            // Its end waits on the thread (bounded): off this task's thread.
+            let _ = tauri::async_runtime::spawn_blocking(move || drop(old)).await;
+        }
     }
     #[cfg(not(target_os = "linux"))]
     let (make, size) = {
@@ -61,6 +82,9 @@ pub async fn viewport_start(window: WebviewWindow) -> Result<String, String> {
     // The page shows the viewport through itself from here on.
     window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0))).map_err(|e| e.to_string())?;
     window.state::<Viewports>().0.lock().unwrap().insert(window.label().to_owned(), vp);
+    if let Some(p) = page {
+        window.state::<Viewports>().1.lock().unwrap().insert(window.label().to_owned(), p);
+    }
     Ok(info)
 }
 
@@ -68,6 +92,8 @@ pub async fn viewport_start(window: WebviewWindow) -> Result<String, String> {
 #[tauri::command]
 pub fn viewport_stop(window: WebviewWindow) {
     let vp = window.state::<Viewports>().0.lock().unwrap().remove(window.label());
+    window.state::<Viewports>().1.lock().unwrap().remove(window.label());
+    // Bounded (`Viewport`'s drop): a thread stuck in the driver never holds this thread for good.
     drop(vp);
     // The subsurface goes once its wgpu surface has.
     #[cfg(target_os = "linux")]
@@ -437,6 +463,7 @@ pub fn closed(window: &tauri::Window) {
     #[cfg(windows)]
     uploads::drop_window(window.label());
     let vp = window.state::<Viewports>().0.lock().unwrap().remove(window.label());
+    window.state::<Viewports>().1.lock().unwrap().remove(window.label());
     if let Some(vp) = vp {
         drop(vp);
         heat3d_viewport::note(&format!("viewport: window {} closed, its viewport let go", window.label()));
@@ -550,4 +577,19 @@ pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
         Some(head) => format!("{head},\"ui\":{}}}", crate::ui_watch::take_json()),
         None => got,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reusable;
+
+    // FB12-R1: a reload reused the old load's viewport (hidden, or its surface gone bad): frozen for good.
+    #[test]
+    fn a_new_page_load_or_a_lost_viewport_starts_a_new_one() {
+        assert!(reusable(false, Some("a"), Some("a")));
+        assert!(reusable(false, None, None));
+        assert!(!reusable(false, Some("a"), Some("b")));
+        assert!(!reusable(false, None, Some("b")));
+        assert!(!reusable(true, Some("a"), Some("a")));
+    }
 }

@@ -25,7 +25,29 @@ function webview(): SharedWebview | null {
 
 const arrived = new Map<number, ArrayBuffer>();
 const waiting = new Map<number, (b: ArrayBuffer) => void>();
+/** Ids given up on (their wait timed out): a buffer arriving for one later is given straight back, never kept. */
+const abandoned = new Set<number>();
 let listening = false;
+
+/**
+ * Where a buffer that just arrived goes: to its waiter, kept for the ask still to come, or - asked
+ * for and given up on - released at once (R2: such late buffers, a whole column or frame each,
+ * stayed in the page for good). Exported for the regression test.
+ */
+export function routeShared(id: number, buf: ArrayBuffer, release: (b: ArrayBuffer) => void): 'taken' | 'kept' | 'released' {
+  const w = waiting.get(id);
+  if (w) {
+    waiting.delete(id);
+    w(buf);
+    return 'taken';
+  }
+  if (abandoned.delete(id)) {
+    release(buf);
+    return 'released';
+  }
+  arrived.set(id, buf);
+  return 'kept';
+}
 
 /** Whether this page can take shared buffers (the app's window on Windows, main thread). */
 export function sharedAvailable(): boolean {
@@ -40,12 +62,7 @@ function listen(): void {
   wv.addEventListener('sharedbufferreceived', (e) => {
     const d = e.additionalData;
     if (d?.heat3d !== 'shared' || typeof d.id !== 'number') return;
-    const buf = e.getBuffer();
-    const w = waiting.get(d.id);
-    if (w) {
-      waiting.delete(d.id);
-      w(buf);
-    } else arrived.set(d.id, buf);
+    routeShared(d.id, e.getBuffer(), releaseShared);
   });
 }
 
@@ -65,6 +82,9 @@ export function takeShared(id: number, timeoutMs = 120_000): Promise<ArrayBuffer
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       waiting.delete(id);
+      abandoned.add(id);
+      // The set stays small: ids are never reused, and a buffer that never comes at all is rare.
+      if (abandoned.size > 4096) abandoned.delete(abandoned.values().next().value as number);
       reject(new Error(`shared buffer ${id} never arrived`));
     }, timeoutMs);
     waiting.set(id, (b) => {

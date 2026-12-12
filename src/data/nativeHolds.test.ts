@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { NativeHolds } from './loader';
+
+// FB12-R2: each core-built load kept the dataset before it in the app's memory for good.
+describe('NativeHolds', () => {
+  it('gives back the dataset the view leaves, even when the next was built before the switch', () => {
+    const h = new NativeHolds<string>();
+    h.ingested(1, 'core');
+    expect(h.shown(null, 1)).toEqual([]);
+    // B is built (held) before the view switches to it: A must still go back.
+    h.ingested(2, 'core');
+    expect(h.shown(1, 2)).toEqual([{ handle: 1, core: 'core' }]);
+    h.ingested(3, 'core');
+    expect(h.shown(2, 3)).toEqual([{ handle: 2, core: 'core' }]);
+    expect(h.shown(3, null)).toEqual([{ handle: 3, core: 'core' }]);
+    expect(h.size).toBe(0);
+  });
+
+  it('keeps a dataset built but not shown yet, and gives back a discarded one', () => {
+    const h = new NativeHolds<string>();
+    h.ingested(1, 'c');
+    h.shown(null, 1);
+    h.ingested(7, 'c'); // a throwaway sample
+    h.ingested(8, 'c'); // a load on its way to the view
+    expect(h.discard(7)).toEqual({ handle: 7, core: 'c' });
+    expect(h.discard(7)).toBeNull();
+    expect(h.shown(1, 8)).toEqual([{ handle: 1, core: 'c' }]);
+    expect(h.size).toBe(1);
+    expect(h.shown(8, 8)).toEqual([]);
+  });
+});

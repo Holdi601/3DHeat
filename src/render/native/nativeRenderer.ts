@@ -27,6 +27,7 @@
  * surface and volume heat (the world grid built, folded, painted and ray-marched there: `writeWorld`).
  */
 
+import { StallWatch } from './stallWatch';
 import type { Dataset } from '../../state/types';
 import type { Level, ModelLevel } from '../level';
 import { packLineStarts, type LineData, type LineSettings } from '../../data/lines';
@@ -221,6 +222,8 @@ const SKIN_SLICE = 0xfffffffe;
 const MESH_SKIN = 0xfffffffd;
 /** `viewport_frame` calls failing in a row before the viewport counts as lost (`NativeRenderer.lost`). */
 const FRAME_FAILURES_LOST = 30;
+/** This page load, to the viewport (`viewport_start`). */
+const PAGE_LOAD = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function clampU16(v: number): number {
   return v < 0 ? 0 : v > 65535 ? 65535 : (v + 0.5) | 0;
@@ -412,7 +415,9 @@ export class NativeRenderer implements Renderer {
   static async create(canvas: HTMLCanvasElement): Promise<NativeRenderer> {
     const t = tauri();
     if (!t) throw new Error('not in the native app');
-    const info = (await t.invoke('viewport_start')) as string;
+    // This page load's id: a viewport left by an earlier load (a reload, a page restored after its
+    // renderer died) is made anew, never reused with that load's state (FB12-R1).
+    const info = (await t.invoke('viewport_start', { page: PAGE_LOAD })) as string;
     document.documentElement.classList.add('native-viewport');
     // Figure meshes go over a slice a frame (`figures/residency.ts`); a viewport still running from
     // this window's last page lets the old ones go first, as their ids start over with the page.
@@ -1027,6 +1032,8 @@ export class NativeRenderer implements Renderer {
     return this.snap.lost ?? this.failed;
   }
 
+  /** Frames sent while nothing is drawn (`stallWatch.ts`): a viewport that stopped without a word. */
+  private readonly stall = new StallWatch();
   /** `viewport_frame` calls in a row that failed or found no viewport, and the last one's error. */
   private failures = 0;
   private failed: string | null = null;
@@ -1047,6 +1054,14 @@ export class NativeRenderer implements Renderer {
   }
 
   render(params: FrameParams): FrameResult {
+    // Stalled for good: lost, and the web engine takes over (FB12-R1).
+    if (!this.failed) {
+      const why = this.stall.stalled(performance.now(), this.hidden);
+      if (why) {
+        this.failed = why;
+        console.warn(`native viewport: ${why}; the web engine takes over`);
+      }
+    }
     // Lost: nothing more goes to it (the engine swaps the renderer before the next frame).
     if (this.lost) return { gpuMs: null };
     // A frame that drew the scene was dropped (too many in flight): the next one draws it, or the
@@ -1223,6 +1238,7 @@ export class NativeRenderer implements Renderer {
       p.keptTrails?.sent();
       this.inFlight++;
       this.sentSeq = this.seq;
+      this.stall.sent(performance.now(), this.hidden);
       if (this.syncWords) {
         this.sentViews.set(this.seq, { viewProj: Float32Array.from(p.viewProj), pose: p.cameraPose ? Float32Array.from(p.cameraPose) : null });
         if (show) this.syncShown(show);
@@ -1270,7 +1286,10 @@ export class NativeRenderer implements Renderer {
       .then((s) => {
         this.packetAnswered(seq);
         this.frameAnswered(s, null);
-        if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
+        if (typeof s === 'string' && s) {
+          this.snap = JSON.parse(s) as Snapshot;
+          this.stall.answered(this.snap.lastSeq, this.sentSeq);
+        }
         this.gpuMs = performance.now() - t0;
       })
       .catch((e: unknown) => this.frameAnswered(null, e))
@@ -1295,7 +1314,10 @@ export class NativeRenderer implements Renderer {
       .then((s) => {
         this.packetAnswered(seq);
         this.frameAnswered(s, null);
-        if (typeof s === 'string' && s) this.snap = JSON.parse(s) as Snapshot;
+        if (typeof s === 'string' && s) {
+          this.snap = JSON.parse(s) as Snapshot;
+          this.stall.answered(this.snap.lastSeq, this.sentSeq);
+        }
         this.gpuMs = performance.now() - t0;
       })
       .catch((e: unknown) => this.frameAnswered(null, e))
