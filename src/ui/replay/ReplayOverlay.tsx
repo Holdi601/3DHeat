@@ -6,9 +6,10 @@ import { useInspectStore } from '../../state/inspectStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
-import { defaultEventKinds, eventRows, eventWords, markedInView, unitsPerMetre } from './replayData';
+import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre } from './replayData';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
-import { personAt, unitsOf, type Unit } from './units';
+import { personAt, unitsOf, unitsSoon, type Unit } from './units';
+import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
 import { labelCategory, labelRank, ruleFields } from './labelRules';
 import { unitCategory } from './objectType';
@@ -217,7 +218,9 @@ export function ReplayOverlay() {
     const s = useStore.getState();
     const now = engine.live.playhead;
     const k = unitsPerMetre(dataset);
-    const ui = unitsOf(dataset);
+    // Worked out a slice a frame: the overlay waits for it (whole in this frame it held one for 50 ms).
+    const ui = unitsSoon(dataset);
+    if (!ui) return;
     const session = s.team.session;
     const groundAt = groundProbe(engine, dataset);
     const team = (i: number) => teamName(dataset, i);
@@ -465,7 +468,8 @@ export function ReplayOverlay() {
     }
 
     // ---- events of the last ten seconds, where they happened, fading
-    const ev = eventRows(dataset);
+    const evSoon = soon(eventRowsSteps, dataset);
+    const ev = evSoon instanceof Promise ? null : evSoon.value;
     const shown = new Set<number>();
     const kinds = new Set((r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : [])).filter(markedInView));
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {

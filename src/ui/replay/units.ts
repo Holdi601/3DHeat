@@ -25,6 +25,7 @@ import { isOverlay } from '../../match/overlay';
 import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';
 import { rowsOf } from '../../state/lineage';
+import { soon } from '../../data/slices';
 
 export type UnitKind = 'player' | 'ai' | 'weapon';
 
@@ -147,6 +148,17 @@ export function unitsOf(d: Dataset): UnitIndex {
   }
 }
 
+/**
+ * For the frame: the unit index once worked out, null while it is (a slice a frame, `data/slices.ts` `soon`, one
+ * job for every asker). The Match tab opened as 17 matches came in worked it out whole in one frame: 50 ms.
+ */
+export function unitsSoon(d: Dataset): UnitIndex | null {
+  const hit = cache.get(rowsOf(d));
+  if (hit) return hit;
+  const r = soon(unitsSteps, rowsOf(d));
+  return r instanceof Promise ? null : r.value;
+}
+
 /** The unit index if it has been worked out already, else null; never works it out. */
 export function unitsReady(d: Dataset): UnitIndex | null {
   return cache.get(rowsOf(d)) ?? null;
@@ -194,7 +206,7 @@ function afterFrame(): Promise<void> {
   });
 }
 
-function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
+export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = d.personLabels.length;

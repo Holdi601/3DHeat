@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { deadAt, deadInSpan, deathsOf, lastDeadSpan, packDeadSpan } from './deaths';
+import { deadAt, deadInSpan, deathsOf, deathsSoon, lastDeadSpan, packDeadSpan } from './deaths';
+import { sliceBudget, sliceFrame } from './slices';
 
 interface Row {
   p: number;
@@ -89,5 +92,34 @@ describe('deaths', () => {
     expect(deadInSpan(packDeadSpan(70, Infinity, 10, 50), 0.99)).toBe(false);
     expect(deadInSpan(packDeadSpan(70, Infinity, 10, 50), 1)).toBe(true);
     expect(packDeadSpan(Infinity, Infinity, 0, 1)).toBe(0);
+  });
+
+  it('for the frame: worked out a slice a frame, never whole in one (deathsSoon)', () => {
+    // The figures' first frame after a battle loaded made its deaths whole: 80-95 ms.
+    const rows: Row[] = [];
+    for (let p = 0; p < 300; p++) for (let t = 0; t < 400; t++) rows.push({ p, t, alive: t < 200 + p / 2 ? 1 : 0 });
+    const d = dataset(rows, 300);
+    const whole = deathsOf(dataset(rows, 300));
+    sliceBudget.ms = 2;
+    try {
+      sliceFrame();
+      const t0 = performance.now();
+      expect(deathsSoon(d)).toBeNull();
+      expect(performance.now() - t0).toBeLessThan(40);
+      let got = null;
+      for (let frame = 0; frame < 2000 && !got; frame++) {
+        sliceFrame();
+        got = deathsSoon(d);
+      }
+      expect(got).not.toBeNull();
+      expect(Array.from(got!.from)).toEqual(Array.from(whole.from));
+      expect(deathsSoon(d)).toBe(got);
+    } finally {
+      sliceBudget.ms = Infinity;
+    }
+  });
+
+  it('the frame path asks deathsSoon, not deathsOf', () => {
+    for (const f of ['../figures/replay.ts', '../render/engine.ts']) expect(readFileSync(join(__dirname, f), 'utf8')).not.toMatch(/\bdeathsOf\(/);
   });
 });

@@ -5,7 +5,9 @@ import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t, useLang } from '../../i18n';
 import { flightSeries, sampleIndex } from '../../data/flight';
-import { unitsOf, type Unit } from './units';
+import { unitsSteps, type Unit } from './units';
+import { useSoon } from '../useSoon';
+import { rowsOf } from '../../state/lineage';
 import { unitShape, type ObjectShape } from './objectType';
 import { unitsPerMetre } from './replayData';
 import { autoBookmarks } from './bookmarks';
@@ -113,7 +115,8 @@ export function TacticalMap() {
   centredRef.current = centred;
   useLang();
   const on = !!engine && !!dataset && map !== 'off' && mode === 'team';
-  const index = useMemo(() => (dataset ? unitsOf(dataset) : null), [dataset]);
+  // A slice a frame, not whole in the render (50 ms as the Match tab opened on 17 matches).
+  const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   // Volumes are drawn and edited here as on the 3D view (volumes/gestures.ts).
   const gest = useMemo(
     () =>

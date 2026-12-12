@@ -1,9 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { useRowsDataset } from './hooks';
-import { subtitlesAt, subtitlesOf } from './subtitleRows';
+import { subtitlesAt, subtitlesSoon } from './subtitleRows';
 import './replay.css';
 
 /** The recording's messages, comments and chat at the bottom of the view as they are said, as Tacview shows comments. */
@@ -12,13 +12,14 @@ export function Subtitles() {
   // Its rows only: the ground fit's new heights change nothing here.
   const dataset = useRowsDataset();
   const show = useReplayStore((s) => s.subtitles);
-  const list = useMemo(() => (dataset ? subtitlesOf(dataset) : []), [dataset]);
   const box = useRef<HTMLDivElement>(null);
-  const on = !!engine && show && list.length > 0;
+  const on = !!engine && show && !!dataset;
 
   useAnimationFrame(() => {
-    if (!engine || !box.current) return;
-    const lines = subtitlesAt(list, engine.live.playhead, useStore.getState().team.session);
+    if (!engine || !box.current || !dataset) return;
+    // Worked out a slice a frame, not in the render: none shown until done.
+    const list = subtitlesSoon(dataset);
+    const lines = list ? subtitlesAt(list, engine.live.playhead, useStore.getState().team.session) : [];
     const html = lines.map((s) => `<div>${s.who ? `<b>${esc(s.who)}:</b> ` : ''}${esc(s.text)}</div>`).join('');
     if (box.current.innerHTML !== html) box.current.innerHTML = html;
     box.current.style.display = lines.length ? '' : 'none';

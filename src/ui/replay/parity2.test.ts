@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sliceBudget, sliceFrame } from '../../data/slices';
 import type { Dataset } from '../../state/types';
-import { subtitlesAt, subtitlesOf } from './subtitleRows';
+import { subtitlesAt, subtitlesOf, subtitlesSoon } from './subtitleRows';
 import { crossingsOf, limitSide } from './altitudeLimits';
 import { cumulativeDistance, interpolateAt, timeAtValue } from './charts';
 import { mediaTimeAt } from './Media';
@@ -65,6 +68,46 @@ describe('subtitles', () => {
     expect(subtitlesAt(s, 9, -1)).toEqual([]);
     expect(subtitlesAt(s, 12, -1).map((x) => x.text)).toEqual(['Good kill']);
     expect(subtitlesAt(s, 0.5, -1)).toEqual([]);
+  });
+  it('for the frame: worked out a slice a frame, not whole in the Match tab\'s render (subtitlesSoon)', () => {
+    // 17 matches: subtitlesOf in the panel's render was a 22 ms task as the Match tab opened.
+    const big = (): Dataset => {
+      const base = talk();
+      const n = 1 << 20;
+      const events = Array.from({ length: n }, (_, r) => (r % 5000 === 1 ? `Message: m${r}` : ''));
+      const chat = Array.from({ length: n }, (_, r) => (r % 7000 === 2 ? `c${r}` : ''));
+      return {
+        ...base,
+        count: n,
+        px: new Float32Array(n),
+        py: new Float32Array(n),
+        pz: new Float32Array(n),
+        time: Float32Array.from({ length: n }, (_, r) => r / 100),
+        personId: new Uint32Array(n),
+        attrs: [cat('Event', events), cat('chat', chat)] as Dataset['attrs'],
+      };
+    };
+    const whole = subtitlesOf(big());
+    const d = big();
+    sliceBudget.ms = 2;
+    try {
+      sliceFrame();
+      expect(subtitlesSoon(d)).toBeNull();
+      let got = null;
+      let frames = 0;
+      for (; frames < 2000 && !got; frames++) {
+        sliceFrame();
+        got = subtitlesSoon(d);
+      }
+      expect(frames).toBeGreaterThan(1);
+      expect(got!.map((x) => x.text)).toEqual(whole.map((x) => x.text));
+      expect(subtitlesSoon(d)).toBe(got);
+    } finally {
+      sliceBudget.ms = Infinity;
+    }
+  });
+  it('the panel asks subtitlesSoon in its frame, not subtitlesOf in its render', () => {
+    expect(readFileSync(join(__dirname, 'Subtitles.tsx'), 'utf8')).not.toMatch(/\bsubtitlesOf\(/);
   });
 });
 

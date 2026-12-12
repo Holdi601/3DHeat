@@ -20,7 +20,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { MotionModel, emptySample, rotate } from '../figures/motion';
 import { useReplayStore, type DisplayAids, type Scope } from '../state/replayStore';
-import { unitsOf } from '../ui/replay/units';
+import { unitsSoon } from '../ui/replay/units';
 import { unitCategory } from '../ui/replay/objectType';
 import { unitsPerMetre } from '../ui/replay/replayData';
 import { unitShape } from '../ui/replay/objectType';
@@ -57,8 +57,8 @@ export function cockpitClip(d: Dataset | null, person: number): number {
   if (!d) return 0;
   // A recorded camera has no figure of its own to clip away.
   if (cameraTracks(d).persons[person]) return 0.05 * unitsPerMetre(d);
-  const index = unitsOf(d);
-  const u = index.units[index.personUnit[person]];
+  const index = unitsSoon(d);
+  const u = index?.units[index.personUnit[person]];
   return (u ? CLIP[unitCategory(d, u)] : CLIP.ground) * unitsPerMetre(d);
 }
 
@@ -518,8 +518,8 @@ export class TacticalLayer {
       }
     }
     if (!cone || tr.row < 0) return;
-    const index = unitsOf(d);
-    const u = index.units[index.personUnit[tr.person]];
+    const index = unitsSoon(d);
+    const u = index?.units[index.personUnit[tr.person]];
     if (!u || unitShape(d, u) !== 'person') return;
     // From the eyes, about a person's height above where it stands.
     const a = axesOfTrack({ ...tr, q: null });
@@ -585,7 +585,7 @@ export class TacticalLayer {
     row: number,
     p: Vec3,
     k: number,
-    index: ReturnType<typeof unitsOf>,
+    index: NonNullable<ReturnType<typeof unitsSoon>>,
     axesNow: () => { fwd: Vec3; up: Vec3; right: Vec3 },
   ): void {
     const slots = slotsAt(d, row);
@@ -642,7 +642,9 @@ export class TacticalLayer {
     const aim = wanted(aids.aim) || team.aimLines ? aimSoon(d) : null;
     const cams = cameraTracks(d);
     const lookAids = lookOn || !!aim || (aids.camera && cams.any);
-    if (!tracks.length || (!motionAids && !cols.any && !lookAids)) return null;
+    // The units worked out a slice a frame (`unitsSoon`): none drawn until then.
+    const index = unitsSoon(d);
+    if (!index || !tracks.length || (!motionAids && !cols.any && !lookAids)) return null;
     this.n = 0;
     if (base && baseCount) {
       this.reserve(baseCount);
@@ -651,7 +653,6 @@ export class TacticalLayer {
     }
     const start = this.n;
     const k = unitsPerMetre(d);
-    const index = unitsOf(d);
     const pos = new Map<number, Vec3>();
     for (const tr of tracks) pos.set(tr.person, [tr.x, tr.y, tr.z]);
     const selected = new Set<number>();

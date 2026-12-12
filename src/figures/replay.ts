@@ -37,7 +37,7 @@ import { frameOfQuat, MotionModel } from './motion';
 import { figureFor } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
-import { deadAt, deathsOf } from '../data/deaths';
+import { deadAt, deathsSoon } from '../data/deaths';
 import { personRows } from '../data/flight';
 import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { wreckColour } from './wreck';
@@ -704,7 +704,8 @@ export class FigureReplay {
     // A recorded camera is drawn as a camera with the display aids, not as a figure.
     const cams = cameraTracks(d);
     // Wrecks: drawn charred from the death the data says until the unit is gone (`data/deaths.ts`).
-    const deaths = o.time !== undefined && d.personId ? deathsOf(d) : null;
+    // Worked out over frames the first time (none drawn as wrecks meanwhile).
+    const deaths = o.time !== undefined && d.personId ? deathsSoon(d) : null;
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
       const row = rows[i];

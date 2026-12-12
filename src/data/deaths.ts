@@ -19,6 +19,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { positionRows } from '../figures/motion';
 import { rowsOf } from '../state/lineage';
+import { sliced, type SliceJob } from './slices';
 
 export const DEATH_EVENT = /^(death|dead|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
 export const REVIVE_EVENT = /^(spawn(ed)?|respawn(ed)?|revived?|resurrect(ed)?)$/i;
@@ -67,6 +68,16 @@ function reader(a: AttributeColumn): (r: number) => number {
 /** Per person, when it is dead (`Deaths`). Worked out once a dataset. */
 export function deathsOf(d: Dataset): Deaths {
   return drain(deathsSteps(d));
+}
+
+const jobs = new WeakMap<Dataset, SliceJob<Deaths>>();
+
+/**
+ * `deathsOf` for the frame: the deaths once worked out, null while they are worked out a slice a frame. Made whole in
+ * the frame the figures were first drawn in, a battle's took 80-95 ms (a dropped frame right after a load).
+ */
+export function deathsSoon(d: Dataset): Deaths | null {
+  return sliced(cache, jobs, rowsOf(d), () => deathsSteps(d)) ?? null;
 }
 
 /** Rows a step of the sliced work goes through, about (`deathsSteps`, `ghostRowsSteps`). */

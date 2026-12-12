@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { int, t } from '../../i18n';
-import { matchesOf, pickedMatches, pickMatches, type MatchEntry } from '../../match/matches';
+import { matchesSteps, pickedMatches, pickMatches, type MatchEntry } from '../../match/matches';
+import { useSoon } from '../useSoon';
 import { killWeapon, type GameMatch } from '../../match/wtMatch';
 import { useMatchStore } from '../../state/matchStore';
 import { useStore } from '../../state/store';
@@ -47,7 +48,8 @@ export function MatchPicker() {
   const games = useMatchStore((s) => s.games);
   const docs = useMatchStore((s) => s.docs);
   const mode = useStore((s) => s.mode);
-  const set = useMemo(() => (dataset ? matchesOf(dataset) : null), [dataset]);
+  // The warm-up's job (`warmMatch.ts`), shared: whole in the render it was 65 ms as the tab opened with the data.
+  const set = useSoon(matchesSteps, dataset) ?? null;
   const replay = mode === 'team';
   const picked0 = set ? pickedMatches(set, filters, session) : null;
   // The replay is of one match: with several loaded and none picked, the biggest.
@@ -169,7 +171,8 @@ export function GameOverview() {
   const filters = useStore((s) => s.filters);
   const session = useStore((s) => s.team.session);
   const games = useMatchStore((s) => s.games);
-  const set = useMemo(() => (dataset ? matchesOf(dataset) : null), [dataset]);
+  // The warm-up's job (`warmMatch.ts`), shared: whole in the render it was 65 ms as the tab opened with the data.
+  const set = useSoon(matchesSteps, dataset) ?? null;
   if (!games.length) return null;
   // The summaries of the matches being played; every one when the data says nothing of matches.
   const picked = set ? pickedMatches(set, filters, session) : null;
