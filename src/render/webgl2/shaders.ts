@@ -15,6 +15,7 @@ import { surfaceLightGlsl } from '../surfaceLight';
 import { SEE_THROUGH_BELOW } from '../figureShaders';
 import { WEDGE_DISC_PX, WEDGE_FULL_PX, WEDGE_TIGHT_MAX } from '../direction';
 import { DEPTH_GLSL, PEEL_EPSILON_REVERSE } from '../depth';
+import { STRUCTURE_LIGHT_EXPONENT } from '../levelLight';
 
 
 /**
@@ -1441,10 +1442,16 @@ ${CULL_TEST}
     if (uTexture < 1.5) {
       // lum carries the brightness and the relief cues; take the cues out,
       // soften them, and put the brightness back. Contours survive at reduced
-      // strength. A model's texture has no lighting baked into it, so
-      // structures (2) keep the mesh lighting whole.
+      // strength.
       float shaded = lum / max(uBrightness, 1e-3);
       lum = uBrightness * mix(1.0, shaded / 0.8, 0.45);
+    } else {
+      // A model's texture has no lighting baked into it, so structures (2)
+      // keep the mesh lighting whole - in linear light: the texel is sRGB, and
+      // darkening it by the light as it is made a dark rock or a wall in shade
+      // black (levelLight.ts).
+      float bright = max(uBrightness, 1e-3);
+      lum = bright * pow(max(lum / bright, 0.0), ${STRUCTURE_LIGHT_EXPONENT});
     }
   }
   if (sw > 0.0) outColor = vec4(uTint * surfaceShade(base, lum, n, normalize(uCameraPos - vWorld), surf, sw, uBrightness), alpha * sliceFade);

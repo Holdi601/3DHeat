@@ -306,10 +306,13 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
     // the ground goes muddy. Brightness is taken out, softened with the cues,
     // and put back.
     base = texel;
+    let bright = max(u.cfg.w, 1e-3);
     if (u.cullCfg.w < 1.5) {
-      // A model's texture has no lighting baked in, so structures (2) keep it.
-      let bright = max(u.cfg.w, 1e-3);
       shadeOut = bright * mix(1.0, (lum / bright) / 0.8, 0.45);
+    } else {
+      // A model's texture has no lighting baked in, so structures (2) keep it whole - in linear light: the texel
+      // is sRGB, and darkening it by the light as it is made a dark rock or a wall in shade black (levelLight.ts).
+      shadeOut = bright * pow(max(lum / bright, 0.0), 0.454545);
     }
   }
   if (sw > 0.0) {

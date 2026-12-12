@@ -81,6 +81,8 @@ A `.glb` whose parts carry base-colour textures is drawn in them - a racing-cour
 
 Ground texture is shown by default when present; structures that carry textures start **solid, in their own textures** (kerbs, guardrails, tyre walls and signs are the edges of a road, not buildings to look inside), with the wireframe off and flat shading off. See [Level appearance](level-appearance.md).
 
+Textured structures keep the full mesh light (their textures have none baked in; the ground's, which has, gets it softened), applied in linear light: the light is raised to 1/2.2 before it multiplies the sRGB texel ([`levelLight.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/levelLight.ts)). Multiplied as it was, a dark game rock or a wall in shade came out nearly black beside the ground.
+
 ## Large levels
 
 - Above **300,000** structure triangles the structure edges start switched off and the face opacity at 35%: with an edge in every pixel the district reads as flat white.
