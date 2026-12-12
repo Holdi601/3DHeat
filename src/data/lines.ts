@@ -356,13 +356,16 @@ function stepScan(ds: Dataset) {
  */
 const rowTrackCache = new WeakMap<Dataset, { ids: Int32Array; count: number }>();
 
-function rowTracks(ds: Dataset, person: NonNullable<Dataset['personId']>): { ids: Int32Array; count: number } {
+function* rowTracks(ds: Dataset, person: NonNullable<Dataset['personId']>): Generator<void, { ids: Int32Array; count: number }> {
   const have = rowTrackCache.get(ds);
   if (have) return have;
   const session = ds.sessionId;
   const table = new TrackTable(ds.personLabels.length);
   const ids = new Int32Array(ds.count);
-  for (let i = 0; i < ds.count; i++) ids[i] = table.track(person[i], session ? session[i] : 0);
+  for (let i = 0; i < ds.count; i++) {
+    ids[i] = table.track(person[i], session ? session[i] : 0);
+    if ((i & STEP_MASK) === STEP_MASK) yield;
+  }
   const made = { ids, count: table.count };
   rowTrackCache.set(ds, made);
   return made;
@@ -389,7 +392,24 @@ export function routeColumn(ds: Dataset, settings: LineSettings): AttributeColum
   return settings.column ? (ds.attrs.find((a) => a.name === settings.column && a.kind === 'category') ?? null) : null;
 }
 
+/** Rows between two pauses of `buildLinesSteps` (2^18: a few milliseconds). */
+const STEP_MASK = (1 << 18) - 1;
+
+/** Line heat's routes in one go (tests, small data). The engine builds them in steps (`buildLinesSteps`). */
 export function buildLines(ds: Dataset, settings: LineSettings): LineData {
+  const steps = buildLinesSteps(ds, settings);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * `buildLines` a few hundred thousand rows at a time: each `next()` walks one step, the last returns the routes.
+ * On tens of millions of rows the whole build held the page for seconds when line heat was switched on (FB12-R1:
+ * long tasks that look like a freeze); the engine now spreads it over frames (`render/engine.ts`).
+ */
+export function* buildLinesSteps(ds: Dataset, settings: LineSettings): Generator<void, LineData> {
   const n = ds.count;
   const from = new Uint32Array(n);
   const flags = new Uint8Array(n);
@@ -411,6 +431,7 @@ export function buildLines(ds: Dataset, settings: LineSettings): LineData {
     if (y > maxY) maxY = y;
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
+    if ((i & STEP_MASK) === STEP_MASK) yield;
   }
   const box = n
     ? { min: [minX, minY, minZ] as [number, number, number], size: [maxX - minX, maxY - minY, maxZ - minZ] as [number, number, number] }
@@ -433,7 +454,7 @@ export function buildLines(ds: Dataset, settings: LineSettings): LineData {
   // route's last row, or -1 when no route is open; and whether the next segment is
   // the route's first.
   const people = ds.personLabels.length;
-  const { ids, count } = rowTracks(ds, person);
+  const { ids, count } = yield* rowTracks(ds, person);
   const last = new Int32Array(count).fill(-1);
   const mark = new Uint8Array(count);
   // What the walk asks of a track's last row, kept with the track: x, y, z, time.
@@ -469,6 +490,7 @@ export function buildLines(ds: Dataset, settings: LineSettings): LineData {
   };
 
   for (let i = 0; i < n; i++) {
+    if ((i & STEP_MASK) === STEP_MASK) yield;
     const p: number = person[i];
     if (p >= people || (shared && shared[p])) continue;
     const e = events ? events[i] : 0;

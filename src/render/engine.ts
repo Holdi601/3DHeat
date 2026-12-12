@@ -2,7 +2,7 @@ import { noteFrame } from '../ui/motion';
 import { valueWeight } from './valueWeight';
 import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
-import { buildLines, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
+import { buildLinesSteps, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playbackRange } from '../data/sessions';
 import type { KeptTrails } from './native/keptTrails';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
@@ -173,6 +173,9 @@ const HIT_MARK_BUDGET_MS = 2;
 const BUDGET_TICK_MS = 200;
 /** How long a lost WebGL2 context is waited for before a fresh canvas takes its place (`recoverRenderer`). */
 const CONTEXT_RESTORE_MS = 3000;
+/** How long a frame may spend building line heat's routes (`buildLinesSteps`). */
+const LINES_STEP_MS = 12;
+
 /** Frames in a row that threw before the renderer is made afresh (`Engine.frameFailed`): about two seconds. */
 export const FRAME_FAILS_RECOVER = 120;
 
@@ -517,6 +520,8 @@ export class Engine {
   /** What line heat's routes were built from, or '' when there are none. */
   private linesKey = '';
   private lines: LineData | null = null;
+  /** Line heat's routes being built a step at a time (`buildLinesSteps`), for `linesKey`. */
+  private linesJob: { key: string; steps: Generator<void, LineData> } | null = null;
   /**
    * What kind of heat the saturation was last metered on: points, or lines
    * built from particular routes. Null before the first heat mode is shown.
@@ -3747,6 +3752,7 @@ export class Engine {
       this.geometrySig = '';
       // The renderer dropped the routes with the old dataset's buffers.
       this.linesKey = '';
+      this.linesJob = null;
       this.meteredKind = null;
       this.lines = null;
       this.live.lines = null;
@@ -3819,15 +3825,31 @@ export class Engine {
     // row here and eight on the GPU, which nothing else needs.
     const wantLines = s.mode === 'heat-lines' && this.dataset !== null;
     const linesKey = wantLines ? `${this.dataset!.id}|${lineSettingsKey(s.lines)}` : '';
+    // Built a step at a time, up to LINES_STEP_MS a frame: on tens of millions of rows the build in one go held
+    // the page for seconds (FB12-R1). Small data is done within the first frame, as before.
     if (linesKey !== this.linesKey) {
       this.linesKey = linesKey;
-      this.lines = wantLines ? buildLines(this.dataset!, s.lines) : null;
-      renderer.setLines(this.lines, s.lines);
-      this.live.gpuBytes = renderer.gpuBytesUsed;
-      this.live.lines = this.lines
-        ? { routes: this.lines.routes, ended: this.lines.ended, segments: this.lines.segments, jumps: this.lines.jumps }
-        : null;
-      this.geometrySig = '';
+      this.linesJob = wantLines ? { key: linesKey, steps: buildLinesSteps(this.dataset!, s.lines) } : null;
+      if (this.lines || !wantLines) {
+        this.lines = null;
+        renderer.setLines(null, s.lines);
+        this.live.lines = null;
+        this.live.gpuBytes = renderer.gpuBytesUsed;
+        this.geometrySig = '';
+      }
+    }
+    if (this.linesJob && this.linesJob.key === this.linesKey) {
+      const until = performance.now() + LINES_STEP_MS;
+      let r = this.linesJob.steps.next();
+      while (!r.done && performance.now() < until) r = this.linesJob.steps.next();
+      if (r.done) {
+        this.linesJob = null;
+        this.lines = r.value;
+        renderer.setLines(this.lines, s.lines);
+        this.live.gpuBytes = renderer.gpuBytesUsed;
+        this.live.lines = { routes: this.lines.routes, ended: this.lines.ended, segments: this.lines.segments, jumps: this.lines.jumps };
+        this.geometrySig = '';
+      } else this.invalidate(2);
     }
     // Each row's bearing, for wedges and the direction field: worked out a
     // slice at a time when something wants it, then handed to the renderer.

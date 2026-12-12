@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildLines,
+  buildLinesSteps,
   heatModeFor,
   LINE_END_CAP,
   LINE_SEGMENT,
@@ -306,5 +307,29 @@ describe('line heat routes', () => {
     expect(s.starts).toEqual(['Player Spawned']);
     expect(s.ends).toEqual(['death', 'Extracted']);
     expect(s.points).toEqual(['position', 'Player Spawned', 'death', 'Extracted']);
+  });
+});
+
+describe('built in steps (FB12-R1: no seconds-long task when line heat is switched on)', () => {
+  it('pauses every few hundred thousand rows and ends with the same routes', () => {
+    const spec: Array<[string, number, string]> = [];
+    for (let i = 0; i < 1_200_000; i++) spec.push([`p${i % 40}`, (i * 7) % 1000, i % 97 === 0 ? 'spawn' : 'move']);
+    const ds = rows(spec);
+    const s = { ...settings({ starts: ['spawn'] }), maxJump: 500 };
+    const whole = buildLines(ds, s);
+    const steps = buildLinesSteps(ds, s);
+    let pauses = 0;
+    let r = steps.next();
+    while (!r.done) {
+      pauses++;
+      r = steps.next();
+    }
+    // Two walks over 1.2M rows (box, routes; the tracks were kept by the build before), a pause per 2^18 rows each.
+    expect(pauses).toBeGreaterThanOrEqual(8);
+    expect(r.value.segments).toBe(whole.segments);
+    expect(r.value.routes).toBe(whole.routes);
+    expect(r.value.jumps).toBe(whole.jumps);
+    expect(Buffer.from(r.value.from.buffer).equals(Buffer.from(whole.from.buffer))).toBe(true);
+    expect(Buffer.from(r.value.flags.buffer).equals(Buffer.from(whole.flags.buffer))).toBe(true);
   });
 });

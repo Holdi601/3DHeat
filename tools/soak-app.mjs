@@ -450,6 +450,7 @@ const MODES = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'te
 async function actLoad() {
   const files = dataFiles();
   const file = pick(files);
+  loadedKey = files.indexOf(file);
   const what = `${file.length} file(s) (${file[0].split(/[\\/]/).pop().replace(/^(soak-[a-z]+).*$/, '$1')}${file.length > 1 ? ', ...' : ''})`;
   const p = app.page;
   await p.evaluate(() => {
@@ -626,6 +627,8 @@ function newReports() {
   return got;
 }
 
+/** Which load of the list is in (memory is compared between samples of the same load). */
+let loadedKey = -1;
 let loadingSince = 0;
 let lastEngineFrames = -1;
 let engineStillCycles = 0;
@@ -780,7 +783,7 @@ async function main() {
       }
       const ok = name === 'session' ? true : await check(name).catch((e) => (status.hangs.push({ at: now(), action: name, why: String(e).slice(0, 200) }), false));
       const mem = await memoryMB(app);
-      status.memory.push({ h: Number(((Date.now() - Date.parse(status.started)) / 3.6e6).toFixed(3)), ...mem, rows: status.last?.rows ?? 0 });
+      status.memory.push({ h: Number(((Date.now() - Date.parse(status.started)) / 3.6e6).toFixed(3)), ...mem, rows: status.last?.rows ?? 0, heapMB: status.last?.heapMB ?? null, key: loadedKey });
       if (status.memory.length > 2000) status.memory.splice(1, 1);
       log(`#${status.cycles} ${name}: ${said} | ${ok ? 'ok' : 'NOT OK'} | p99 ${Math.round(status.last?.p99 ?? 0)} ms max ${Math.round(status.last?.maxGap ?? 0)} ms | ${mem.total} MB`);
       writeStatus();
@@ -793,13 +796,22 @@ async function main() {
     await stopAll().catch(() => {});
     if (lock.held) await lockRun('free');
   }
-  // Leak: memory over the last 80 % of the run, least squares, MB per hour.
-  const m = status.memory.filter((x) => x.h >= status.hoursRun * 0.2);
+  // Leak: growth of memory against samples of the same load (a big load is not a leak), over the last 80 % of
+  // the run, least squares, MB per hour.
+  const m = status.memory.filter((x) => x.h >= status.hoursRun * 0.2 && x.key >= 0);
+  const byKey = new Map();
+  for (const x of m) byKey.set(x.key, [...(byKey.get(x.key) ?? []), x]);
+  const pts = [];
+  for (const xs of byKey.values()) {
+    if (xs.length < 2) continue;
+    const mean = xs.reduce((a, x) => a + x.total, 0) / xs.length;
+    for (const x of xs) pts.push({ h: x.h, d: x.total - mean });
+  }
   let slope = 0;
-  if (m.length >= 5) {
-    const mx = m.reduce((a, x) => a + x.h, 0) / m.length;
-    const my = m.reduce((a, x) => a + x.total, 0) / m.length;
-    slope = m.reduce((a, x) => a + (x.h - mx) * (x.total - my), 0) / Math.max(1e-9, m.reduce((a, x) => a + (x.h - mx) ** 2, 0));
+  if (pts.length >= 5) {
+    const mx = pts.reduce((a, x) => a + x.h, 0) / pts.length;
+    const my = pts.reduce((a, x) => a + x.d, 0) / pts.length;
+    slope = pts.reduce((a, x) => a + (x.h - mx) * (x.d - my), 0) / Math.max(1e-9, pts.reduce((a, x) => a + (x.h - mx) ** 2, 0));
   }
   status.leakMBperHour = Math.round(slope);
   const leak = status.hoursRun >= 1 && slope > LEAK_MB_H;
