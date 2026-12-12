@@ -18,7 +18,9 @@
 // keeps the English message's values, choices and tags (the i18n tests check
 // the same); one the model gives back unchanged ("Radar" in German) goes into
 // src/i18n/same-as-english.json, so it is not asked again. Resumable: a second
-// run asks only what is still left.
+// run asks only what is still left. Where src/i18n/glossary.<lang>.json exists,
+// its terms, form of address and checks go into the prompt, and a translation
+// with a banned variant is not written (glossary.test.ts checks the same).
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -56,6 +58,20 @@ const ENGLISH_NAMES = {
 const TERMS = ['heat', 'heatmap', 'row', 'rows', 'match', 'round', 'replay', 'level', 'spot', 'team', 'side', 'filter', 'figure', 'unit', 'volume', 'session', 'view', 'layer', 'waypoint', 'board', 'data', 'load', 'chart', 'note', 'camera', 'speed', 'player', 'kill', 'death', 'hit'];
 
 const readJson = (p, fallback) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : fallback);
+
+/** A language's glossary (terms, address, checks), or null. */
+const glossaryOf = (lang) => readJson(join(ROOT, `src/i18n/glossary.${lang}.json`), null);
+
+/** The checks of a glossary a translation fails, by their reasons. */
+function glossaryFails(glossary, source, text) {
+  const out = [];
+  for (const c of glossary?.checks ?? []) {
+    if (c.en && !new RegExp(c.en, 'u').test(source)) continue;
+    if (c.notEn && new RegExp(c.notEn, 'u').test(source)) continue;
+    if (new RegExp(c.banned, 'u').test(text)) out.push(c.why);
+  }
+  return out;
+}
 
 /** Writes a catalog file the way the repo has them: two spaces, a final newline, the line ends it had. */
 function writeCatalog(path, obj) {
@@ -113,7 +129,7 @@ const status = { started: new Date().toISOString(), state: 'running', languages:
 const saveStatus = () => STATUS && writeFileSync(STATUS, JSON.stringify(status, null, 2));
 
 /** Whether a translation keeps what the English message needs; the reason when not. */
-function checkTranslation(source, text) {
+function checkTranslation(source, text, glossary) {
   if (typeof text !== 'string' || !text.trim()) return 'empty';
   try {
     messageParts(text);
@@ -124,6 +140,8 @@ function checkTranslation(source, text) {
   const got = [...argumentNames(text)].sort().join(',');
   if (want !== got) return `values ${got} instead of ${want}`;
   if (tagsOf(source).join() !== tagsOf(text).join()) return 'tags changed';
+  const fails = glossaryFails(glossary, source, text);
+  if (fails.length) return `glossary: ${fails.join('; ')}`;
   return null;
 }
 
@@ -166,12 +184,16 @@ async function ask(lang, batch, examples) {
   const model = process.env.local_llm_model;
   if (!url || !model) throw new Error('set local_llm_url and local_llm_model (and local_llm_auth_token)');
   const name = ENGLISH_NAMES[lang] ?? lang;
+  const glossary = glossaryOf(lang);
   const system = [
     `You translate the user interface of 3DHeat, a program that shows heat maps and replays of video games, from English into ${name}.`,
     'Write plain, short, everyday words a 12-year-old understands. The examples below are already in the program: use their words for its terms (how they say heat, row, match, level, replay) and their way of addressing the user.',
     'Keep exactly as they are: every placeholder in braces ({name}, {n}); the ICU syntax of choices ({n, plural, one {...} other {...}}, {kind, select, a {...} other {...}}) - translate only the text inside the branches, keep the argument names and the keywords plural/select; for plurals use the plural categories of the language (one, few, many, other as it needs).',
     'Keep HTML tags such as <b>, <kbd>, <br> and what is inside <kbd> (Ctrl, Shift, W, F1); keep names of games, products and file formats (War Thunder, DCS, Counter-Strike 2, Tacview, WebGPU, CSV), units (m, km, s, px) and the "#" in plurals.',
     'Answer with one JSON object: the same keys, each with its translation. No comments, no code fences.',
+    glossary?.address ?? '',
+    glossary ? `Glossary - always use these words for the program's terms (English => ${name}):\n${Object.entries(glossary.terms).map(([en, tr]) => `- ${en} => ${tr}`).join('\n')}` : '',
+    glossary?.checks?.length ? `Never break these rules:\n${glossary.checks.map((c) => `- ${c.why}`).join('\n')}` : '',
     examples.length ? `Examples (English => ${name}):\n${examples.map(([en, tr]) => `${en} => ${tr}`).join('\n')}` : '',
   ].join('\n');
   const body = {
@@ -201,6 +223,7 @@ async function translateLanguage(lang) {
   const same = readJson(SAME, {});
   const keepSame = new Set(same[lang] ?? []);
   const cat = catalogOf(lang);
+  const glossary = glossaryOf(lang);
   const todo = untranslatedKeys(english, cat, keepSame);
   const st = (status.languages[lang] = { left: todo.length, done: 0, same: 0, rejected: 0 });
   saveStatus();
@@ -225,6 +248,7 @@ async function translateLanguage(lang) {
   const examplesFor = () => examples;
   if (args.includes('--examples')) {
     console.log(examples.map(([en, tr]) => `${en} => ${tr}`).join('\n'));
+    if (glossary) console.log(`\nglossary: ${Object.keys(glossary.terms).length} terms, ${glossary.checks?.length ?? 0} checks`);
     return;
   }
   const files = new Map();
@@ -267,7 +291,7 @@ async function translateLanguage(lang) {
     const batch = batches.flat();
     for (const k of batch) {
       const tr = answer[k];
-      const bad = checkTranslation(english[k], tr);
+      const bad = checkTranslation(english[k], tr, glossary);
       if (bad) {
         st.rejected++;
         continue;

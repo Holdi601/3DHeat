@@ -1,6 +1,6 @@
 {
-  "mview.hint": "Klicke auf einen Zug, um ihn anzusehen: Die Wiedergabe springt an seinen Anfang, und die Kamera zeigt, wer ihn gemacht hat.",
-  "mview.summary": "{n, plural, one {# Zug in diesem Spiel gefunden.} other {# Züge in diesem Spiel gefunden.}}",
+  "mview.hint": "Klicke auf einen Zug, um ihn anzusehen: Das Replay springt an seinen Anfang, und die Kamera zeigt, wer ihn gemacht hat.",
+  "mview.summary": "{n, plural, one {# Zug in diesem Match gefunden.} other {# Züge in diesem Match gefunden.}}",
   "mview.what": "Was das ist",
   "mview.happened": "Was passiert ist",
   "mview.result": "Ergebnis",

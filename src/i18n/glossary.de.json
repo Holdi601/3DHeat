@@ -1,0 +1,93 @@
+{
+  "about": "German words for the program's own terms (FB12-I3). glossary.test.ts fails on the banned variants in checks; tools/i18n-translate.mjs puts terms, address and checks into the model's prompt.",
+  "address": "Address the user with du (informal: du, dein, klicke, wähle), never Sie/Ihr/Ihnen.",
+  "terms": {
+    "heat map, heatmap (the coloured map, the layer, the display)": "Heatmap (die Heatmap): die Heatmap zeigen als, Fahrzeug-Heatmap",
+    "heat (the amount, the value at a place)": "Heat (die Heat): Heat hier, Mindest-Heat, Spitzen-Heat, Team-Heat, Linien-Heat, Heat-Stelle, Heat-Filter",
+    "intensity (only where English says intensity)": "Intensität",
+    "Heat / Difference / Team heat / Lines (the modes)": "Heat / Differenz / Team-Heat / Linien",
+    "heat spot": "Heat-Stelle",
+    "hot spot": "Hotspot",
+    "spots / paint / cloud / bars (ways to show the heat)": "Flecken / Farbe / Wolke / Säulen",
+    "row": "Zeile",
+    "sample (one recorded position of a person)": "Messpunkt",
+    "sample (statistics: a part of the rows)": "Stichprobe",
+    "measure (a dashboard or statistics value)": "Messwert",
+    "data point": "Datenpunkt",
+    "match": "Match (das Match, die Matches)",
+    "round": "Runde",
+    "game (War Thunder, CS2 ...)": "Spiel",
+    "replay": "Replay (das Replay)",
+    "level": "Level (das Level)",
+    "map": "Karte",
+    "playhead": "Abspielkopf",
+    "timeline": "Zeitleiste",
+    "ramp (colour ramp)": "Verlauf (Farbverlauf)",
+    "layer": "Ebene",
+    "view": "Ansicht",
+    "volume (a drawn 3D region)": "Volumen",
+    "slice": "Schnitt",
+    "figure (a unit's 3D model)": "Figur",
+    "unit": "Einheit",
+    "side": "Seite",
+    "team": "Team",
+    "board, tactics board": "Tafel, Taktiktafel",
+    "mark (on the board, on a chart)": "Markierung",
+    "lock": "sperren",
+    "note": "Notiz",
+    "chart": "Diagramm",
+    "waypoint": "Wegpunkt",
+    "session": "Session",
+    "host": "Host",
+    "kill": "Kill (for aircraft and vehicles also Abschuss)",
+    "death": "Tod",
+    "player": "Spieler",
+    "sprite": "Sprite",
+    "tile": "Kachel",
+    "filter": "Filter"
+  },
+  "checks": [
+    {
+      "why": "heat is Heat (the value) or Heatmap (the map), never Hitze, Wärme or Intensität",
+      "en": "\\b[Hh]eat\\b",
+      "notEn": "[Ii]ntensit|[Tt]emperature|[Tt]yres?|[Ee]ngine|[Oo]verheat",
+      "banned": "Hitze|Wärme|[Ii]ntensität"
+    },
+    {
+      "why": "address the user with du, never Sie",
+      "banned": "(?<![\\p{L}])(Ihnen|Sie (können|möchten|müssen|sollten))(?![\\p{L}])|(^|[.:!?] )[A-ZÄÖÜ][a-zäöüß]+en Sie(?![\\p{L}])|^Ihre? "
+    },
+    {
+      "why": "a match is a Match, not a Partie",
+      "en": "\\b[Mm]atch(es)?\\b",
+      "banned": "Partie"
+    },
+    {
+      "why": "a match is a Match, not a Spiel (Spiel is the game)",
+      "en": "\\b[Mm]atch(es)?\\b",
+      "notEn": "\\b[Gg]ames?\\b",
+      "banned": "(?<![\\p{L}-])Spiel(s|e|en)?(?![\\p{L}])"
+    },
+    {
+      "why": "the tactics board is the Taktiktafel",
+      "en": "\\bboard\\b",
+      "banned": "brett"
+    },
+    {
+      "why": "the playhead is the Abspielkopf",
+      "en": "\\bplayhead\\b",
+      "banned": "Abspielposition|Abspielpunkt|Zeitpunkt der Wiedergabe"
+    },
+    {
+      "why": "a recorded sample is a Messpunkt (Messwert is a measure)",
+      "en": "\\bsamples?\\b",
+      "notEn": "\\b[Mm]easures?\\b",
+      "banned": "Messwert|Abtastung|Proben"
+    },
+    {
+      "why": "a measure is a Messwert, not a Maß",
+      "en": "\\b[Mm]easures?\\b",
+      "banned": "(?<![\\p{L}])Maß(e|en|es)?(?![\\p{L}])"
+    }
+  ]
+}

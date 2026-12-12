@@ -1,0 +1,48 @@
+{
+  "about": "French words for the program's own terms (FB12-I3). glossary.test.ts fails on the banned variants in checks; tools/i18n-translate.mjs puts terms, address and checks into the model's prompt.",
+  "address": "Address the user with vous (vous, votre, vos; imperatives Cliquez, Choisissez, Faites glisser), never tu/te/ton/ta/tes or tu imperatives (Clique, Choisis, Glisse). Short labels and tooltips may use the infinitive (Ouvrir, Afficher).",
+  "terms": {
+    "heat (the amount, the value at a place)": "chaleur",
+    "heat map, heatmap": "carte de chaleur",
+    "heat spot": "tache de chaleur",
+    "hot spot": "point chaud",
+    "row": "ligne",
+    "match": "match (les matchs)",
+    "round": "manche",
+    "replay": "replay",
+    "level": "niveau",
+    "map": "carte",
+    "playhead": "tête de lecture",
+    "timeline": "frise chronologique",
+    "volume (a drawn 3D region)": "volume",
+    "figure (a unit's 3D model)": "figurine",
+    "unit": "unité",
+    "side": "camp",
+    "board, tactics board": "tableau, tableau tactique",
+    "note": "note",
+    "chart": "graphique",
+    "session": "session",
+    "host": "hôte",
+    "drag": "faire glisser (Faites glisser)"
+  },
+  "checks": [
+    {
+      "why": "address the user with vous: no tu, te, toi, ton, ta, tes",
+      "banned": "(?<![\\p{L}])(tu|te|toi|ton|ta|tes)(?![\\p{L}])|(?<![\\p{L}])[tT]['’]"
+    },
+    {
+      "why": "address the user with vous: no tu imperative with a pronoun (clique-le, convertis-les; write cliquez-le, convertissez-les)",
+      "banned": "(?<![\\p{L}-])(?![Ff]aites|[Dd]ites)[\\p{L}]+(?<!ez)-(le|la|les|lui|leur|en|y|moi|toi)(?![\\p{L}-])"
+    },
+    {
+      "why": "address the user with vous: no tu imperative starting a sentence (Clique, Choisis, Glisse; write Cliquez, Choisissez, Faites glisser)",
+      "banned": "(^|[.:!?;(«—–] *)(Choisis|Clique|Appuie|Essaie|Réessaie|Dépose|Glisse|Tape|Vérifie|Fais|Mets|Remets|Prends|Reprends|Lis|Relis|Écris|Reviens|Viens|Attends|Saisis|Coche|Décoche|Regarde|Rejoins|Réduis|Ralentis|Extrais|Convertis|Définis|Apparais|Évite|Amène|Utilise|Rouvre|Redémarre|Installe|Corrige|Survole|Maintiens|Tiens|Sers|Rends|Dis|Laisse)(?![\\p{L}])"
+    },
+    {
+      "why": "heat is chaleur and a heat map a carte de chaleur, never thermique or intensité",
+      "en": "\\b[Hh]eat\\b",
+      "notEn": "[Ii]ntensit|[Tt]emperature|[Tt]yres?|[Ee]ngine|[Oo]verheat",
+      "banned": "thermique|[Hh]eatmap"
+    }
+  ]
+}

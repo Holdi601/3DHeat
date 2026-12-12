@@ -11,7 +11,7 @@
   "wholeMatches.way.wholeHint": "Von jedem geladenen Match bleibt alles erhalten: Replays, Kämpfe, wer wo war. Die anderen Matches bleiben draußen.",
   "wholeMatches.way.stride": "Alle {total} Matches laden, 1 Zeile von {stride}",
   "wholeMatches.way.all": "Alle {total} Matches laden",
-  "wholeMatches.way.strideHint": "Jedes Match ist dabei, aber ausgedünnt: Die meisten seiner Zeilen werden übersprungen. Die Intensität sieht fast gleich aus, einzelne Momente gehen verloren.",
+  "wholeMatches.way.strideHint": "Jedes Match ist dabei, aber ausgedünnt: Die meisten seiner Zeilen werden übersprungen. Die Heatmap sieht fast gleich aus, einzelne Momente gehen verloren.",
   "wholeMatches.way.allHint": "Jede Zeile jedes Matches.",
   "wholeMatches.which": "Welche zuerst",
   "wholeMatches.order.newest": "Neueste zuerst",

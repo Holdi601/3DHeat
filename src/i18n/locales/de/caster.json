@@ -1,5 +1,5 @@
 {
-  "caster.cap.firstBlood": "Erster Abschuss des Spiels",
+  "caster.cap.firstBlood": "Erster Abschuss des Matches",
   "caster.cap.firstBloodRound": "Erster Abschuss in Runde {round}",
   "caster.cap.multiKill": "Abschuss {i} von {n}",
   "caster.cap.tradeFirst": "Schießt zuerst",
@@ -8,8 +8,8 @@
   "caster.cap.swing": "Holt es sofort zurück",
   "caster.cap.objective": "Nimmt das Ziel ein",
   "caster.cap.comeback": "Bringt das Team in Führung",
-  "caster.cap.standout": "{kills} Abschüsse in diesem Spiel",
-  "caster.cap.struggle": "{deaths}-mal zerstört in diesem Spiel",
+  "caster.cap.standout": "{kills} Abschüsse in diesem Match",
+  "caster.cap.struggle": "{deaths}-mal zerstört in diesem Match",
   "caster.cap.longRange": "Trifft aus {distance} Entfernung",
   "caster.cap.turning": "Siegchance: {fromPct} → {toPct}",
   "caster.soon": "in {s} s",

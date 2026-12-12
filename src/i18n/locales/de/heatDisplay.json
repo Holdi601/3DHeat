@@ -1,5 +1,5 @@
 {
-  "heat.display.label": "Hitze zeigen als",
+  "heat.display.label": "Heatmap zeigen als",
   "heat.display.tipsHide": "Hide tips",
   "heat.display.tipsShow": "Show tips",
   "heat.display.tipsHideTitle": "Hide the explanations under these buttons",
@@ -22,7 +22,7 @@
   "heat.display.barHeight": "Säulenhöhe",
   "heat.display.barScale": "Wie Höhen wachsen",
   "heat.display.barScaleLinear": "Linear",
-  "heat.display.barScaleLinearTitle": "Doppelte Hitze, doppelt so hoch",
+  "heat.display.barScaleLinearTitle": "Doppelte Heat, doppelt so hoch",
   "heat.display.barScaleLog": "Logarithmisch",
   "heat.display.barScaleLogTitle": "Riesige Spitzen gestaucht, damit die kleinen sichtbar bleiben",
   "heat.display.barsLegendTitle": "Säulen: Höhe und Farbe",
@@ -33,12 +33,12 @@
   "heat.display.barsDiffHint": "Säulen in der einen Farbe zeigen, wo die erste Seite öfter war, Säulen in der anderen Farbe, wo die zweite Seite öfter war.",
   "heat.display.barsTeamHint": "Eine Säule mischt die Farben der Teams, die dort waren.",
   "heat.display.barsRateNote": "Die Siegquoten-Karte kann nicht als Säulen gezeigt werden. Sie wird als Flecken gezeigt.",
-  "heat.display.barsNeedRows": "Säulen brauchen die geladenen Zeilen. Bis dahin wird die Hitze als Flecken gezeigt.",
+  "heat.display.barsNeedRows": "Säulen brauchen die geladenen Zeilen. Bis dahin wird die Heatmap als Flecken gezeigt.",
   "heat.display.coarse": "Spots this small do not fit in the graphics memory here: each spot is drawn at least {size} wide.",
   "heat.display.coarseBars": "That many bars do not fit here: each bar is drawn {size} wide.",
   "heat.display.spritesHint": "Jeder aufgezeichnete Punkt leuchtet. Wo viele zusammen leuchten, wird es heißer.",
-  "heat.display.surfaceHint": "Die Hitze wird wie mit einer Sprühdose auf Boden und Wände gemalt. Dinge hoch in der Luft färben den Boden nicht.",
-  "heat.display.volumeHint": "Die Hitze wird zu einer 3D-Wolke, um die du herumfliegen kannst. Dicke, helle Stellen sind dort, wo am häufigsten etwas war.",
+  "heat.display.surfaceHint": "Die Heatmap wird wie mit einer Sprühdose auf Boden und Wände gemalt. Dinge hoch in der Luft färben den Boden nicht.",
+  "heat.display.volumeHint": "Die Heatmap wird zu einer 3D-Wolke, um die du herumfliegen kannst. Dicke, helle Stellen sind dort, wo am häufigsten etwas war.",
   "heat.display.rateNote": "Die Siegquoten-Karte gibt es nur als Flecken.",
   "heat.display.surfaceOpacity": "Farbstärke",
   "heat.display.projectDown": "Dinge in der Luft auf den Boden darunter malen",
@@ -52,6 +52,6 @@
   "heat.display.unsupported": "Dieser Grafikmodus kann das nicht. Ein Browser mit WebGPU kann es.",
   "heat.display.memory": "Raster für Farbe und Wolke: {bytes}",
   "heat.display.bricksBuilding": "Die Wolke wird aus allen Zeilen gebaut: {pct}",
-  "heat.display.bricksNoHeight": "Diese Datei hat keine Höhenspalte, darum gibt es keine Wolke. Die Hitze bleibt flach.",
-  "heat.display.bricksNeedGpu": "Eine Wolke aus allen Zeilen braucht WebGPU. Hier bleibt die Hitze flach."
+  "heat.display.bricksNoHeight": "Diese Datei hat keine Höhenspalte, darum gibt es keine Wolke. Die Heatmap bleibt flach.",
+  "heat.display.bricksNeedGpu": "Eine Wolke aus allen Zeilen braucht WebGPU. Hier bleibt die Heatmap flach."
 }

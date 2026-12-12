@@ -1,6 +1,6 @@
 {
   "lean.title": "Viele Matches auf einmal",
-  "lean.hint": "Legt Hunderte oder Tausende Matches übereinander, jedes ab seinem eigenen Start. Ihre Parquet-Dateien (eine je Match oder Dateien mit vielen) werden direkt in die GPU gelesen, nie als ganze Tabelle, so läuft die Überlagerung mit voller Bildrate.",
+  "lean.hint": "Legt Hunderte oder Tausende Matches übereinander, jedes ab seinem eigenen Start. Die Parquet-Dateien (eine je Match oder Dateien mit vielen) werden direkt in die GPU gelesen, nie als ganze Tabelle, so läuft die Überlagerung mit voller Bildrate.",
   "lean.pickFiles": "Dateien…",
   "lean.pickFolder": "Ordner…",
   "lean.addFolder": "Ordner hinzufügen…",

@@ -38,7 +38,7 @@
   "heat.display.coarseBars": "That many bars do not fit here: each bar is drawn {size} wide.",
   "heat.display.spritesHint": "Chaque point enregistré brille. Là où beaucoup brillent ensemble, c’est plus chaud.",
   "heat.display.surfaceHint": "La chaleur est peinte sur le sol et les murs, comme à la bombe. Ce qui est haut dans les airs ne peint pas le sol.",
-  "heat.display.volumeHint": "La chaleur devient un nuage 3D autour duquel tu peux voler. Les parties épaisses et claires sont là où il y avait le plus souvent quelque chose.",
+  "heat.display.volumeHint": "La chaleur devient un nuage 3D autour duquel vous pouvez voler. Les parties épaisses et claires sont là où il y avait le plus souvent quelque chose.",
   "heat.display.rateNote": "La carte des taux de victoire ne s’affiche qu’en taches.",
   "heat.display.surfaceOpacity": "Force de la peinture",
   "heat.display.projectDown": "Peindre ce qui est en l’air sur le sol en dessous",

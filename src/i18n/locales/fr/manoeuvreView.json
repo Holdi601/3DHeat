@@ -1,5 +1,5 @@
 {
-  "mview.hint": "Clique sur une manœuvre pour la voir : le replay saute à son début et la caméra montre qui l'a faite.",
+  "mview.hint": "Cliquez sur une manœuvre pour la voir : le replay saute à son début et la caméra montre qui l'a faite.",
   "mview.summary": "{n, plural, one {# manœuvre trouvée dans ce match.} other {# manœuvres trouvées dans ce match.}}",
   "mview.what": "Ce que c'est",
   "mview.happened": "Ce qui s'est passé",
@@ -63,8 +63,8 @@
   "mview.mean.interiorLines": "Rester au milieu, pour aller d'un combat à l'autre plus vite que l'ennemi qui doit faire le tour.",
   "mview.mean.tempo": "Réagir plus vite que l'ennemi : bouger de nouveau avant qu'il ait répondu au dernier mouvement.",
   "mview.mean.crank": "Voler en angle (environ 40-70°) par rapport à celui qui a tiré un missile, pour que le missile doive voler plus loin et perde de la vitesse.",
-  "mview.mean.notch": "Voler de côté (environ 90°) par rapport au tireur, ce qui peut faire perdre ta trace à son radar.",
-  "mview.mean.drag": "Faire demi-tour et voler droit à l'opposé du tireur, pour que le missile doive te poursuivre.",
+  "mview.mean.notch": "Voler de côté (environ 90°) par rapport au tireur, ce qui peut faire perdre votre trace à son radar.",
+  "mview.mean.drag": "Faire demi-tour et voler droit à l'opposé du tireur, pour que le missile doive vous poursuivre.",
   "mview.mean.pump": "Se détourner du tireur, puis revenir vers lui.",
   "mview.mean.airPincer": "Deux avions arrivent sur un ennemi par deux côtés.",
   "mview.mean.wall": "Des avions qui volent côte à côte en ligne.",
@@ -76,5 +76,5 @@
   "mview.mean.strikePackage": "Des avions qui volent ensemble pour attaquer des cibles au sol.",
   "mview.mean.sead": "Attaquer d'abord la défense antiaérienne ennemie, avant l'attaque principale.",
   "mview.mean.lineOfBattle": "Des navires en une seule ligne pour pouvoir tous tirer sur le côté.",
-  "mview.mean.crossingT": "Passer devant la ligne ennemie : tous tes navires peuvent tirer, mais seuls leurs navires de tête peuvent répondre."
+  "mview.mean.crossingT": "Passer devant la ligne ennemie : tous vos navires peuvent tirer, mais seuls leurs navires de tête peuvent répondre."
 }

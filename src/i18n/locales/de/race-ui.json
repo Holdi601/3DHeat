@@ -7,7 +7,7 @@
   "race.ui.lapFile.notJson": "{file} ist kein gültiges JSON",
   "race.ui.lapFile.unknownJson": "{file} ist JSON, aber weder eine heat3d-lap- noch eine FH-Companion-Runde",
   "race.ui.lapFile.noPositionChannels": "{file} hat keine Zeit- oder Positionskanäle",
-  "race.ui.lapFile.noSamples": "{file}: Die Runde enthält keine Messwerte",
+  "race.ui.lapFile.noSamples": "{file}: Die Runde enthält keine Messpunkte",
   "race.ui.lapFile.notTelemetry": "{file} ist keine Telemetriedatei von FH Companion",
   "race.ui.lapFile.noPositionColumns": "{file} hat keine Zeit- oder Positionsspalten",
   "race.ui.lapFile.noRows": "{file} enthält keine Zeilen",

@@ -1,7 +1,7 @@
 {
   "value.section": "Wert",
-  "value.hint": "Die Hitze nach dem gewichten, was jede Zeile gekostet oder eingebracht hat, statt Zeilen zu zählen: wo am meisten verschossen, ausgegeben, verloren oder verdient wurde.",
-  "value.weighBy": "Hitze gewichten nach",
+  "value.hint": "Die Heat nach dem gewichten, was jede Zeile gekostet oder eingebracht hat, statt Zeilen zu zählen: wo am meisten verschossen, ausgegeben, verloren oder verdient wurde.",
+  "value.weighBy": "Heat gewichten nach",
   "value.kind.fired": "Verschossen",
   "value.kind.spent": "Ausgegeben",
   "value.kind.lost": "Verloren",

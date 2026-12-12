@@ -1,6 +1,6 @@
 {
-  "purpose.title": "Que veux-tu voir ?",
-  "purpose.hint": "Seulement ce que tu choisis est chargé, donc beaucoup plus de parties tiennent en mémoire.",
+  "purpose.title": "Que voulez-vous voir ?",
+  "purpose.hint": "Seulement ce que vous choisissez est chargé, donc beaucoup plus de matchs tiennent en mémoire.",
   "purpose.kills.label": "Éliminations et morts",
   "purpose.kills.hint": "Seulement les endroits où quelqu'un a tué ou est mort. Très petit : des milliers de parties tiennent.",
   "purpose.moves.label": "Où tout le monde va",
@@ -18,8 +18,8 @@
   "purpose.showing": "Tu vois : {what}.",
   "purpose.switchTo": "Afficher à la place :",
   "purpose.switchTitle": "Recharge les mêmes fichiers, seulement ce dont cette vue a besoin. Ce qui est chargé maintenant est libéré d'abord.",
-  "purpose.full": "La mémoire est pleine : {n, plural, one {# partie n'a pas été lue} other {# parties n'ont pas été lues}}. Garder seulement les véhicules que tu veux ?",
-  "purpose.fullHint": "Coche les véhicules, puis relis. Les impacts sur les autres véhicules ne sont pas gardés, donc chaque partie tient.",
+  "purpose.full": "La mémoire est pleine : {n, plural, one {# partie n'a pas été lue} other {# parties n'ont pas été lues}}. Garder seulement les véhicules que vous voulez ?",
+  "purpose.fullHint": "Cochez les véhicules, puis relisez. Les impacts sur les autres véhicules ne sont pas gardés, donc chaque partie tient.",
   "purpose.readAgain": "Relire avec seulement ces véhicules",
   "purpose.onlyNow": "Seuls les impacts sur {count, plural, one {# véhicule} other {# véhicules}} sont gardés.",
   "purpose.allAgain": "Garder tous les véhicules à nouveau"

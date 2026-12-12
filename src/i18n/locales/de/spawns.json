@@ -15,5 +15,5 @@
   "spawns.stage": "Stufe",
   "spawns.any": "Alle",
   "spawns.count": "{shown} von {total} Spawnpunkten",
-  "spawns.legend": "Quadrate sind Fahrzeuge. Blass: Die Flagge gehört am Abspielpunkt nicht der Seite des Spawns"
+  "spawns.legend": "Quadrate sind Fahrzeuge. Blass: Die Flagge gehört am Abspielkopf nicht der Seite des Spawns"
 }

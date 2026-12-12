@@ -10,7 +10,7 @@
   "catalog.loading": "Chargement de la carte…",
   "catalog.onScreen": "Cette carte est affichée",
   "catalog.layouts": "Avec les points de capture et les apparitions des modes de jeu.",
-  "catalog.none": "Pas encore de cartes. Crée-les depuis tes jeux avec les outils de cartes (Extracteurs), elles apparaîtront ici.",
+  "catalog.none": "Pas encore de cartes. Créez-les depuis vos jeux avec les outils de cartes (Extracteurs), elles apparaîtront ici.",
   "catalog.thumbAlt": "Image de {map}",
   "catalog.mapAir": "{map} (air)",
   "catalog.mapRegion": "{theatre}, région {region}",
@@ -31,8 +31,8 @@
   "catalog.models.notFound": "Aucun modèle du jeu trouvé sur ce PC : les unités sont des figurines simples.",
   "catalog.models.noneFor": "Aucun modèle {game} pour ces unités : ce sont des figurines simples.",
   "catalog.models.noneForData": "Aucun modèle du jeu pour ces unités : ce sont des figurines simples.",
-  "catalog.models.hostLacks": "L’hôte utilise des modèles du jeu que tu n’as pas. Demande-lui de les partager.",
-  "catalog.models.hostOffers": "L’hôte utilise des modèles du jeu que tu n’as pas. Accepte le téléchargement pour voir la même chose.",
+  "catalog.models.hostLacks": "L’hôte utilise des modèles du jeu que vous n’avez pas. Demandez-lui de les partager.",
+  "catalog.models.hostOffers": "L’hôte utilise des modèles du jeu que vous n’avez pas. Acceptez le téléchargement pour voir la même chose.",
   "catalog.models.hostLoading": "Récupération des modèles de l’hôte : {done} sur {all}",
   "catalog.models.hostPicks": "Dans cette session, l’hôte choisit les modèles des unités.",
   "catalog.models.detail": "Détail des modèles",
@@ -45,6 +45,6 @@
   "catalog.models.note": "{status} À changer sous {where}.",
   "catalog.models.other": "Modèles de {game}",
   "catalog.models.otherHint": "Les véhicules que {game} possède aussi ont l'apparence des modèles de {game}. Les autres gardent leur apparence habituelle.",
-  "catalog.armaNoLevel": "Aucun niveau de {world} (Arma Reforger) dans le dossier des niveaux : l'enregistrement s'affiche sans sol, à ses propres hauteurs. Extrais le monde avec l'outil Reforger pour le voir sur son terrain.",
-  "catalog.armaNoLevel3": "Aucun niveau de {world} (Arma 3) dans le dossier des niveaux : l'enregistrement s'affiche sur un sol plat, à ses propres hauteurs. Extrais le monde avec l'outil Arma 3 pour le voir sur son terrain."
+  "catalog.armaNoLevel": "Aucun niveau de {world} (Arma Reforger) dans le dossier des niveaux : l'enregistrement s'affiche sans sol, à ses propres hauteurs. Extrayez le monde avec l'outil Reforger pour le voir sur son terrain.",
+  "catalog.armaNoLevel3": "Aucun niveau de {world} (Arma 3) dans le dossier des niveaux : l'enregistrement s'affiche sur un sol plat, à ses propres hauteurs. Extrayez le monde avec l'outil Arma 3 pour le voir sur son terrain."
 }

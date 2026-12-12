@@ -77,7 +77,7 @@
   "race.channel.slipRatio.label": "Taux de glissement",
   "race.channel.slipAngle.label": "Angle de dérive",
   "race.channel.combinedSlip.label": "Glissement combiné",
-  "race.channel.slipIndex.label": "Glisse",
+  "race.channel.slipIndex.label": "Glissement",
   "race.channel.camber.label": "Carrossage",
   "race.channel.brakeTemp.label": "Température des freins",
   "race.channel.padLife.label": "Vie des plaquettes de frein",

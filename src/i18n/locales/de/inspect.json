@@ -13,7 +13,7 @@
   "heat.inspect.convention.gameTitle": "Die der Aufnahmetools und des Spiels: 0° blickt entlang +X und wächst in Richtung -Z. Viewer-Gierwinkel = Spiel-Gierwinkel - 90°.",
   "heat.inspect.convention.gameShort": "Spiel-Gierwinkel",
   "heat.inspect.dataFrame": "Datenkoordinaten",
-  "heat.inspect.dataFrameTitle": "Die Koordinaten liegen im eigenen System der geladenen Daten: Ihre Achsenzuordnung (Hochachse, Spiegelungen, Maßstab) ist rückgängig gemacht, sodass sie der Quelltabelle entsprechen.",
+  "heat.inspect.dataFrameTitle": "Die Koordinaten liegen im eigenen System der geladenen Daten: Deren Achsenzuordnung (Hochachse, Spiegelungen, Maßstab) ist rückgängig gemacht, sodass sie der Quelltabelle entsprechen.",
   "heat.inspect.yaw": "Gierwinkel",
   "heat.inspect.pitch": "Nickwinkel",
   "heat.inspect.degrees": "{value}°",

@@ -4,7 +4,7 @@
   "content.notice.maps": "Neue Karten für {game}: {count}. Jetzt extrahieren?",
   "content.notice.content": "Neue Listen oder Modelle für {game}: {count}. Jetzt extrahieren?",
   "content.notice.items": "{kind, select, vehicle {Neue Fahrzeuge} weapon {Neue Waffen} car {Neue Autos} gadget {Neue Gadgets} ship {Neue Schiffe} operator {Neue Operatoren} aircraft {Neue Flugzeuge} champion {Neue Champions} agent {Neue Agenten} hero {Neue Helden} other {Neue Sachen}} für {game}: {count}",
-  "content.notice.replace": "{count, plural, one {# Karte} other {# Karten}} für {game} aktualisieren? Ihre Spieldateien haben sich geändert.",
+  "content.notice.replace": "{count, plural, one {# Karte} other {# Karten}} für {game} aktualisieren? Die Spieldateien haben sich geändert.",
   "content.notice.replaces": "Das ersetzt Dateien, die du schon hast.",
   "content.notice.added": "{count, plural, one {# Neuheit wurde} other {# Neuheiten wurden}} für {game} von selbst hinzugefügt.",
   "content.button.extract": "Jetzt extrahieren",

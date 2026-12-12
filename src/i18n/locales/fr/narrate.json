@@ -20,7 +20,7 @@
   "insights.ai.settingsTitle": "Choisissez un fournisseur, un point d'accès, un modèle et votre clé",
   "insights.ai.enable": "Utiliser une IA externe",
   "insights.ai.write": "Rédiger avec l'IA",
-  "insights.ai.writeTitle": "Envoie les constats et quelques totaux (pas de lignes) au point d'accès défini dans les réglages de l'IA et laisse son modèle rédiger le bilan",
+  "insights.ai.writeTitle": "Envoyer les constats et quelques totaux (pas de lignes) au point d'accès défini dans les réglages de l'IA et laisser son modèle rédiger le bilan",
   "insights.ai.question": "Posez une question sur les constats (facultatif)",
   "insights.ai.cancel": "Annuler",
   "insights.ai.cancelled": "Annulé.",

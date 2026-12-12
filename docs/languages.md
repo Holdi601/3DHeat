@@ -144,6 +144,15 @@ picks languages, `--dry` only counts, `--baseline` only rewrites the list,
 `--status <file>` writes progress for a status page. It can stop and go on:
 each run asks only what is still left.
 
+`src/i18n/glossary.<lang>.json` (German and French so far) holds one word per
+term of the program (German: "Heatmap" for the map, "Heat" for the value,
+"Match", "Messpunkt"; French: "chaleur", "carte de chaleur"), the form of
+address (German du, French vous) and checks: banned variants such as
+"Hitze" or "Intensität" for heat, "Sie", or a French "tu"/"Clique".
+`src/i18n/glossary.test.ts` fails on every message with a banned variant;
+`tools/i18n-translate.mjs` puts the terms, the address and the rules into
+the model's prompt and does not write a translation that breaks a check.
+
 ### Correcting a translation
 
 A native speaker's corrections are welcome - each is one line of JSON.
