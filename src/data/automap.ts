@@ -400,6 +400,9 @@ const TEAM_FALLBACK_NAMES = [
   /^playtest_?id$/i,
 ];
 
+/** Columns naming what a row's player holds or uses, never a team stand-in. */
+const HELD_NAMES = /^(weapon|weapon.?name|active.?weapon|held|primary.?weapon|secondary.?weapon|loadout|kit|item|ammo.?(name|type)|grenade|gadget|ability)$/i;
+
 const YAW_NAMES = [/^yaw$/i, /rot.*yaw/i, /heading/i, /^azimuth/i, /view.*yaw/i, /^rot(ation)?_?z$/i];
 const PITCH_NAMES = [/^pitch$/i, /rot.*pitch/i, /elevation.*angle/i, /view.*pitch/i];
 
@@ -573,9 +576,12 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     // No team column is the common case in raw event telemetry. A low-cardinality
     // string column is the useful stand-in: it is what difference mode splits on,
     // and it is almost always the distinction someone actually wants to see.
+    // What someone holds is not a side: a per-player view table (CS2) has a weapon
+    // column of a few knives at the start and no team, and taking it as the team
+    // hid the guns from the figures (they draw the soldier with the gun the row names).
     const candidate = columns
       .map((c, i) => ({ c, i }))
-      .filter(({ c, i }) => !used.has(c) && !noise.has(c) && !numeric[i])
+      .filter(({ c, i }) => !used.has(c) && !noise.has(c) && !numeric[i] && !HELD_NAMES.test(c.trim()))
       .map(({ c, i }) => ({ c, card: cardinality(rows, i) }))
       .filter(({ card }) => card >= 2 && card <= 12)
       .sort((a, b) => a.card - b.card)[0];

@@ -100,6 +100,15 @@ describe('autoMap — group column', () => {
     const m = autoMap(input([...XYZ, 'party', 'outcome'], rows, [...xyzNumeric, false, false]));
     expect(m.teamId).toBe('outcome');
   });
+
+  it('never takes what a player holds as the team, and keeps it for the figures', () => {
+    // A per-player view table: no team column, a weapon column of a few guns.
+    const guns = ['Karambit', 'Glock-18', 'AK-47', 'M4A1-S'];
+    const rows = Array.from({ length: 200 }, (_, i) => ['1', '2', '3', `7656${i % 10}`, guns[i % 4]]);
+    const m = autoMap(input([...XYZ, 'steamid', 'weapon'], rows, [...xyzNumeric, false, false]));
+    expect(m.teamId).toBeNull();
+    expect(m.extra).toContain('weapon');
+  });
 });
 
 /**

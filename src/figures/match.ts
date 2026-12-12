@@ -221,7 +221,9 @@ const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   [/tank.?(wagon|car(?![a-z]))|tanker.?wagon/i, ['rail-tank-car'], 'ground'],
   [/flat.?(car(?![a-z])|wagon)/i, ['rail-flat-car'], 'ground'],
   [/open.?wagon|gondola|(?<![a-z])hopper/i, ['rail-open-wagon'], 'ground'],
-  [/(?<![a-z])(rail|wagon)|(?<![a-z])train(?!er|ing)|boxcar|freight/i, ['rail-boxcar', 'ww2-goods-wagon'], 'ground'],
+  // War Thunder replays type the rail wagons a ground map parks on its sidings `unit_loader` (template
+  // "unit_loader+rail_wagon") and give them no vehicle name.
+  [/(?<![a-z])(rail|wagon)|(?<![a-z])train(?!er|ing)|boxcar|freight|^unit.?loader$/i, ['rail-boxcar', 'ww2-goods-wagon'], 'ground'],
   [/\bhorses?\b|cavalry|mounted/i, ['horse'], 'ground'],
   [/mortar|static|stationary.?weapon|field.?gun|emplacement|\bturret\b|\bmg\b|machine.?gun|launcher/i, ['emplacement-gun'], 'ground'],
   [/tank.?destroyer|assault.?gun|\btd\b/i, ['light-tank', 'mbt'], 'ground'],
