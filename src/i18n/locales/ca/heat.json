@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Banda",
   "heat.filterPanel.col.team": "Equip",
   "heat.filterPanel.onlyTeam": "Només {team}",
-  "heat.filterPanel.onlyTeamTitle": "Mostra només {team}: desmarca els altres"
+  "heat.filterPanel.onlyTeamTitle": "Mostra només {team}: desmarca els altres",
+  "heat.filterPanel.viewerLocked": "Estàs mirant: els filtres de la sessió es mostren aquí i no pots canviar-los per als altres.",
+  "heat.filterPanel.viewerOwn": "Fes servir els meus propis filtres"
 }

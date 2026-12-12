@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Side",
   "heat.filterPanel.col.team": "Hold",
   "heat.filterPanel.onlyTeam": "Kun {team}",
-  "heat.filterPanel.onlyTeamTitle": "Vis kun {team}: fjern markeringen af de andre"
+  "heat.filterPanel.onlyTeamTitle": "Vis kun {team}: fjern markeringen af de andre",
+  "heat.filterPanel.viewerLocked": "Du ser: sessionens filtre vises her, og du kan ikke ændre dem for de andre.",
+  "heat.filterPanel.viewerOwn": "Brug mine egne filtre"
 }

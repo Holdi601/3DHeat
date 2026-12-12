@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tothom a la sessió ho té i ho pot editar amb tu alhora.",
   "session.item.sharedLater": "Quan siguis en una sessió, tothom qui hi sigui ho rebrà.",
   "session.item.privateHint": "Només ho tens tu. Els altres de la sessió no ho veuen.",
-  "session.sync.camera": "Moure la meva càmera amb la de l'amfitrió (encara puc mirar al voltant)",
+  "session.sync.camera": "Mou la meva càmera amb l'amfitrió (encara puc mirar al voltant; si la moc jo mateix, això s'atura)",
   "session.video.title": "Mode vídeo",
   "session.video.hint": "Per a dispositius lents: l'amfitrió dibuixa la teva vista i te l'envia com a vídeo. Tu continues movent la teva càmera. Funciona a la xarxa de l'amfitrió o a través de la seva pròpia adreça d'internet, no a través d'un túnel.",
   "session.video.start": "Mira-ho com a vídeo",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "O activa l'UPnP a la configuració del router i després tanca a internet i torna a obrir.",
   "session.net.fwd.why": "Què ha respost el router",
   "session.net.fwd.check": "Torna a comprovar",
-  "session.net.manualOk": "El teu router reenvia el port {port} a aquest PC (configurat a mà). Funciona."
+  "session.net.manualOk": "El teu router reenvia el port {port} a aquest PC (configurat a mà). Funciona.",
+  "session.notice.viewerOwn": "Estàs mirant: aquest canvi només es veu a la teva pantalla. Els altres segueixen amb la seva vista.",
+  "session.notice.followFreed": "Has mogut la càmera, així que has deixat de seguir.",
+  "session.sync.viewerHint": "Estàs mirant (espectador): veus els canvis dels altres, però els teus canvis només es queden a la teva pantalla."
 }

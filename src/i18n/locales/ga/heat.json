@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Taobh",
   "heat.filterPanel.col.team": "Foireann",
   "heat.filterPanel.onlyTeam": "{team} amháin",
-  "heat.filterPanel.onlyTeamTitle": "Taispeáin {team} amháin: díthiceáil na cinn eile"
+  "heat.filterPanel.onlyTeamTitle": "Taispeáin {team} amháin: díthiceáil na cinn eile",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

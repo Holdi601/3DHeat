@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Kõigil seansis on see olemas ja nad saavad seda sinuga samal ajal muuta.",
   "session.item.sharedLater": "Kui oled seansis, saavad kõik seal selle.",
   "session.item.privateHint": "See on ainult sinul. Teised seansis seda ei näe.",
-  "session.sync.camera": "Liiguta minu kaamerat koos võõrustaja omaga (saan ikka ringi vaadata)",
+  "session.sync.camera": "Liiguta minu kaamerat koos peremehega (ma saan ikka ringi vaadata; kui ise liigutan, siis see lülitub välja)",
   "session.video.title": "Videorežiim",
   "session.video.hint": "Aeglastele seadmetele: host joonistab sinu vaate ja saadab selle sulle videona. Oma kaamerat liigutad ikka ise. Töötab hosti võrgus või hosti enda internetiaadressi kaudu, mitte tunneli kaudu.",
   "session.video.start": "Vaata videona",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Või lülita ruuteri seadetes UPnP sisse, siis sulge internetile ja ava uuesti.",
   "session.net.fwd.why": "Mida ruuter vastas",
   "session.net.fwd.check": "Kontrolli uuesti",
-  "session.net.manualOk": "Sinu ruuter suunab pordi {port} sellesse arvutisse (käsitsi seadistatud). See töötab."
+  "session.net.manualOk": "Sinu ruuter suunab pordi {port} sellesse arvutisse (käsitsi seadistatud). See töötab.",
+  "session.notice.viewerOwn": "Sina vaatad: see muudatus on ainult sinu ekraanil. Teised näevad ikka oma vaadet.",
+  "session.notice.followFreed": "Sa liigutasid kaamerat, seega lõpetasid jälgimise.",
+  "session.sync.viewerHint": "Sina vaatad (vaataja): sa näed, mida teised muudavad, aga sinu tehtud muudatused jäävad ainult sinu ekraanile."
 }

@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Lado",
   "heat.filterPanel.col.team": "Equipo",
   "heat.filterPanel.onlyTeam": "Solo {team}",
-  "heat.filterPanel.onlyTeamTitle": "Mostrar solo {team}: desmarca los demás"
+  "heat.filterPanel.onlyTeamTitle": "Mostrar solo {team}: desmarca los demás",
+  "heat.filterPanel.viewerLocked": "Estás viendo: aquí se muestran los filtros de la sesión y no puedes cambiarlos para los demás.",
+  "heat.filterPanel.viewerOwn": "Usar mis propios filtros"
 }

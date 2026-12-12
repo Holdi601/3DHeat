@@ -302,7 +302,7 @@
   "session.item.sharedHint": "A munkamenetben mindenkinél megvan, és veled egy időben szerkeszthetik.",
   "session.item.sharedLater": "Ha munkamenetben vagy, mindenki megkapja, aki benne van.",
   "session.item.privateHint": "Csak neked van meg. A munkamenetben mások nem látják.",
-  "session.sync.camera": "A kamerám mozogjon a házigazdáéval (így is körülnézhetek)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Videó mód",
   "session.video.hint": "Lassú eszközökhöz: a házigazda megrajzolja a nézetedet, és videóként elküldi neked. A kamerádat továbbra is te mozgatod. A házigazda hálózatán vagy a házigazda saját internetcímén keresztül működik, alagúton át nem.",
   "session.video.start": "Nézd videóként",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Vagy kapcsold be az UPnP-t a router beállításaiban, aztán zárd be az internet felé és nyisd meg újra.",
   "session.net.fwd.why": "Mit válaszolt a router",
   "session.net.fwd.check": "Ellenőrzés újra",
-  "session.net.manualOk": "A routered a(z) {port}. portot erre a gépre irányítja (kézzel beállítva). Működik."
+  "session.net.manualOk": "A routered a(z) {port}. portot erre a gépre irányítja (kézzel beállítva). Működik.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

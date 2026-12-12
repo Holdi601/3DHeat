@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tutti nella sessione lo hanno e possono modificarlo con te nello stesso momento.",
   "session.item.sharedLater": "Quando sei in una sessione, tutti quelli presenti lo ricevono.",
   "session.item.privateHint": "Ce l'hai solo tu. Gli altri nella sessione non lo vedono.",
-  "session.sync.camera": "Muovi la mia telecamera con quella dell'host (posso comunque guardarmi intorno)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Modalità video",
   "session.video.hint": "Per i dispositivi lenti: l'host disegna la tua vista e te la manda come video. La tua telecamera la muovi sempre tu. Funziona sulla rete dell'host o tramite l'indirizzo internet proprio dell'host, non tramite un tunnel.",
   "session.video.start": "Guarda come video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Oppure attiva UPnP nelle impostazioni del router, poi chiudi a internet e riapri.",
   "session.net.fwd.why": "Cosa ha risposto il router",
   "session.net.fwd.check": "Controlla di nuovo",
-  "session.net.manualOk": "Il tuo router inoltra la porta {port} a questo PC (impostato a mano). Funziona."
+  "session.net.manualOk": "Il tuo router inoltra la porta {port} a questo PC (impostato a mano). Funziona.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

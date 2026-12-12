@@ -302,7 +302,7 @@
   "session.item.sharedHint": "セッションの全員がこれを持っていて、あなたと同時に編集できます。",
   "session.item.sharedLater": "セッションに入ると、参加している全員にこれが届きます。",
   "session.item.privateHint": "これはあなただけのものです。セッションのほかの人には見えません。",
-  "session.sync.camera": "ホストのカメラに合わせて自分のカメラを動かす（見回すこともできます）",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "ビデオモード",
   "session.video.hint": "遅い端末向け：ホストがあなたの画面を描いて、ビデオとして送ります。カメラは今までどおり自分で動かせます。ホストと同じネットワーク、またはホスト自身のインターネットアドレス経由で使えます（トンネル経由は不可）。",
   "session.video.start": "ビデオで見る",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "または、ルーターの設定で UPnP をオンにしてから、インターネットに閉じてもう一度開いてください。",
   "session.net.fwd.why": "ルーターの応答",
   "session.net.fwd.check": "もう一度確認",
-  "session.net.manualOk": "ルーターがポート {port} をこの PC に転送しています（手動設定）。動作しています。"
+  "session.net.manualOk": "ルーターがポート {port} をこの PC に転送しています（手動設定）。動作しています。",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

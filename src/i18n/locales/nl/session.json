@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Iedereen in de sessie heeft dit en kan het tegelijk met je bewerken.",
   "session.item.sharedLater": "Als je in een sessie bent, krijgt iedereen daarin dit.",
   "session.item.privateHint": "Alleen jij hebt dit. Anderen in de sessie zien het niet.",
-  "session.sync.camera": "Mijn camera met die van de host mee laten bewegen (ik kan nog steeds rondkijken)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Videomodus",
   "session.video.hint": "Voor trage apparaten: de host tekent jouw beeld en stuurt het als video naar je. Je camera beweeg je nog steeds zelf. Werkt op het netwerk van de host of via het eigen internetadres van de host, niet via een tunnel.",
   "session.video.start": "Bekijk als video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Of zet UPnP aan in de routerinstellingen, sluit daarna voor internet en open opnieuw.",
   "session.net.fwd.why": "Wat de router zei",
   "session.net.fwd.check": "Opnieuw controleren",
-  "session.net.manualOk": "Je router stuurt poort {port} door naar deze pc (met de hand ingesteld). Het werkt."
+  "session.net.manualOk": "Je router stuurt poort {port} door naar deze pc (met de hand ingesteld). Het werkt.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

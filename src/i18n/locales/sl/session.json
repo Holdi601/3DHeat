@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Vsi v seji to imajo in to lahko urejajo s tabo hkrati.",
   "session.item.sharedLater": "Ko si v seji, to dobijo vsi v njej.",
   "session.item.privateHint": "To imaš samo ti. Drugi v seji tega ne vidijo.",
-  "session.sync.camera": "Premikaj mojo kamero skupaj z gostiteljevo (še vedno se lahko razgledujem)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Video način",
   "session.video.hint": "Za počasne naprave: gostitelj nariše tvoj pogled in ti ga pošlje kot video. Kamero še vedno premikaš sam. Deluje v omrežju gostitelja ali prek gostiteljevega lastnega internetnega naslova, ne prek tunela.",
   "session.video.start": "Glej kot video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Ali vklopi UPnP v nastavitvah usmerjevalnika, nato zapri za internet in znova odpri.",
   "session.net.fwd.why": "Kaj je odgovoril usmerjevalnik",
   "session.net.fwd.check": "Preveri znova",
-  "session.net.manualOk": "Tvoj usmerjevalnik posreduje vrata {port} na ta računalnik (ročno nastavljeno). Deluje."
+  "session.net.manualOk": "Tvoj usmerjevalnik posreduje vrata {port} na ta računalnik (ročno nastavljeno). Deluje.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

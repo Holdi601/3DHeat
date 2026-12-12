@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Πλευρά",
   "heat.filterPanel.col.team": "Ομάδα",
   "heat.filterPanel.onlyTeam": "Μόνο {team}",
-  "heat.filterPanel.onlyTeamTitle": "Εμφάνιση μόνο {team}: αποεπιλογή των άλλων"
+  "heat.filterPanel.onlyTeamTitle": "Εμφάνιση μόνο {team}: αποεπιλογή των άλλων",
+  "heat.filterPanel.viewerLocked": "Παρακολουθείς: εδώ φαίνονται τα φίλτρα της συνεδρίας και δεν μπορείς να τα αλλάξεις για τους άλλους.",
+  "heat.filterPanel.viewerOwn": "Χρήση των δικών μου φίλτρων"
 }

@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tas ir visiem sesijā, un viņi var to rediģēt kopā ar tevi vienlaikus.",
   "session.item.sharedLater": "Kad esi sesijā, to saņem visi, kas tajā ir.",
   "session.item.privateHint": "Tas ir tikai tev. Citi sesijā to neredz.",
-  "session.sync.camera": "Kustināt manu kameru kopā ar rīkotāja kameru (es joprojām varu skatīties apkārt)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Video režīms",
   "session.video.hint": "Lēnām ierīcēm: saimnieks zīmē tavu skatu un sūta to tev kā video. Kameru tu joprojām kustini pats. Darbojas saimnieka tīklā vai caur paša saimnieka interneta adresi, ne caur tuneli.",
   "session.video.start": "Skatīties kā video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Vai ieslēdz UPnP maršrutētāja iestatījumos, tad aizver internetam un atver vēlreiz.",
   "session.net.fwd.why": "Ko maršrutētājs atbildēja",
   "session.net.fwd.check": "Pārbaudīt vēlreiz",
-  "session.net.manualOk": "Tavs maršrutētājs pārsūta portu {port} uz šo datoru (iestatīts manuāli). Tas darbojas."
+  "session.net.manualOk": "Tavs maršrutētājs pārsūta portu {port} uz šo datoru (iestatīts manuāli). Tas darbojas.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

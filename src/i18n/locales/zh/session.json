@@ -302,7 +302,7 @@
   "session.item.sharedHint": "会话中的每个人都有这项内容，并且可以与你同时编辑。",
   "session.item.sharedLater": "当你在会话中时，会话里的每个人都会收到这项内容。",
   "session.item.privateHint": "只有你有这项内容。会话中的其他人看不到。",
-  "session.sync.camera": "让我的镜头跟随主持人的镜头（我仍可环顾四周）",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "视频模式",
   "session.video.hint": "给慢的设备用：主机替你画出画面，再用视频发给你。镜头还是由你自己移动。在主机的网络里能用，也能通过主机自己的互联网地址用（不能经过隧道）。",
   "session.video.start": "用视频看",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "或者在路由器设置中打开 UPnP，然后对互联网关闭再重新开放。",
   "session.net.fwd.why": "路由器的回答",
   "session.net.fwd.check": "再次检查",
-  "session.net.manualOk": "你的路由器把端口 {port} 转发到这台电脑（手动设置）。它能用。"
+  "session.net.manualOk": "你的路由器把端口 {port} 转发到这台电脑（手动设置）。它能用。",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Hlið",
   "heat.filterPanel.col.team": "Lið",
   "heat.filterPanel.onlyTeam": "Aðeins {team}",
-  "heat.filterPanel.onlyTeamTitle": "Sýna aðeins {team}: fjarlægðu hak við hitt"
+  "heat.filterPanel.onlyTeamTitle": "Sýna aðeins {team}: fjarlægðu hak við hitt",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Każdy w sesji to ma i może to edytować razem z tobą w tym samym czasie.",
   "session.item.sharedLater": "Gdy jesteś w sesji, każdy w niej to dostaje.",
   "session.item.privateHint": "Tylko ty to masz. Inni w sesji tego nie widzą.",
-  "session.sync.camera": "Poruszaj moją kamerą razem z kamerą gospodarza (nadal mogę się rozglądać)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Tryb wideo",
   "session.video.hint": "Dla wolnych urządzeń: host rysuje twój widok i wysyła ci go jako wideo. Kamerą dalej ruszasz sam. Działa w sieci hosta albo przez własny adres internetowy hosta, nie przez tunel.",
   "session.video.start": "Oglądaj jako wideo",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Albo włącz UPnP w ustawieniach routera, potem zamknij na internet i otwórz ponownie.",
   "session.net.fwd.why": "Co odpowiedział router",
   "session.net.fwd.check": "Sprawdź ponownie",
-  "session.net.manualOk": "Twój router przekierowuje port {port} na ten komputer (ustawione ręcznie). Działa."
+  "session.net.manualOk": "Twój router przekierowuje port {port} na ten komputer (ustawione ręcznie). Działa.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

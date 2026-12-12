@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tout le monde dans la session l'a et peut le modifier avec vous en même temps.",
   "session.item.sharedLater": "Quand vous êtes dans une session, tout le monde dans la session le reçoit.",
   "session.item.privateHint": "Vous seul l'avez. Les autres dans la session ne le voient pas.",
-  "session.sync.camera": "Déplacer ma caméra avec celle de l'hôte (je peux toujours regarder autour)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Mode vidéo",
   "session.video.hint": "Pour les appareils lents : l'hôte dessine votre vue et vous l'envoie en vidéo. Vous bougez toujours votre caméra vous-même. Marche sur le réseau de l'hôte ou via la propre adresse internet de l'hôte, pas via un tunnel.",
   "session.video.start": "Regarder en vidéo",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Ou activez UPnP dans les réglages du routeur, puis fermez à internet et rouvrez.",
   "session.net.fwd.why": "Ce que le routeur a répondu",
   "session.net.fwd.check": "Vérifier à nouveau",
-  "session.net.manualOk": "Votre routeur redirige le port {port} vers ce PC (réglé à la main). Ça fonctionne."
+  "session.net.manualOk": "Votre routeur redirige le port {port} vers ce PC (réglé à la main). Ça fonctionne.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

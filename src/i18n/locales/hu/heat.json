@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Oldal",
   "heat.filterPanel.col.team": "Csapat",
   "heat.filterPanel.onlyTeam": "Csak {team}",
-  "heat.filterPanel.onlyTeamTitle": "Csak {team} megjelenítése: töröld a többi jelölést"
+  "heat.filterPanel.onlyTeamTitle": "Csak {team} megjelenítése: töröld a többi jelölést",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

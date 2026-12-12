@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Бок",
   "heat.filterPanel.col.team": "Каманда",
   "heat.filterPanel.onlyTeam": "Толькі {team}",
-  "heat.filterPanel.onlyTeamTitle": "Паказаць толькі {team}: здыміце сцяжкі з іншых"
+  "heat.filterPanel.onlyTeamTitle": "Паказаць толькі {team}: здыміце сцяжкі з іншых",
+  "heat.filterPanel.viewerLocked": "Вы назіраеце: тут паказаны фільтры сесіі, і вы не можаце змяніць іх для іншых.",
+  "heat.filterPanel.viewerOwn": "Выкарыстоўваць мае ўласныя фільтры"
 }

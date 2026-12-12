@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Toți din sesiune au asta și o pot edita cu tine în același timp.",
   "session.item.sharedLater": "Când ești într-o sesiune, toți cei din ea primesc asta.",
   "session.item.privateHint": "Doar tu ai asta. Ceilalți din sesiune nu o văd.",
-  "session.sync.camera": "Mișcă-mi camera odată cu a gazdei (pot să mă uit în jur în continuare)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Mod video",
   "session.video.hint": "Pentru dispozitive lente: gazda desenează imaginea ta și ți-o trimite ca video. Tu îți miști în continuare camera. Merge în rețeaua gazdei sau prin adresa de internet proprie a gazdei, nu printr-un tunel.",
   "session.video.start": "Privește ca video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Sau pornește UPnP în setările routerului, apoi închide spre internet și deschide din nou.",
   "session.net.fwd.why": "Ce a răspuns routerul",
   "session.net.fwd.check": "Verifică din nou",
-  "session.net.manualOk": "Routerul tău redirecționează portul {port} către acest PC (setat manual). Funcționează."
+  "session.net.manualOk": "Routerul tău redirecționează portul {port} către acest PC (setat manual). Funcționează.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

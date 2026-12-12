@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Strana",
   "heat.filterPanel.col.team": "Ekipa",
   "heat.filterPanel.onlyTeam": "Samo {team}",
-  "heat.filterPanel.onlyTeamTitle": "Prikaži samo {team}: odznači ostale"
+  "heat.filterPanel.onlyTeamTitle": "Prikaži samo {team}: odznači ostale",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Jiddereen an der Sessioun huet dat a kann et gläichzäiteg mat dir änneren.",
   "session.item.sharedLater": "Wann s du an enger Sessioun bass, kritt jiddereen dran dat.",
   "session.item.privateHint": "Just du hues dat. Anerer an der Sessioun gesinn et net.",
-  "session.sync.camera": "Meng Kamera mat där vum Host matbeweegen (ech ka mech ëmmer nach ëmkucken)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Videomodus",
   "session.video.hint": "Fir lues Apparater: den Host zeechent deng Usiicht a schéckt der se als Video. Deng Kamera beweegs de weiderhin selwer. Geet am Netzwierk vum Host oder iwwer déi eegen Internetadress vum Host, net iwwer en Tunnel.",
   "session.video.start": "Als Video kucken",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Oder schalt UPnP an de Router-Astellungen an, dann fir den Internet zoumaachen an nees opmaachen.",
   "session.net.fwd.why": "Wat de Router geäntwert huet",
   "session.net.fwd.check": "Nach eng Kéier kucken",
-  "session.net.manualOk": "Däi Router leet de Port {port} op dëse PC weider (vun Hand ageriicht). Et funktionéiert."
+  "session.net.manualOk": "Däi Router leet de Port {port} op dëse PC weider (vun Hand ageriicht). Et funktionéiert.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

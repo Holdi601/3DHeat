@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Všetci v relácii to majú a môžu to upravovať s tebou v rovnakom čase.",
   "session.item.sharedLater": "Keď si v relácii, dostanú to všetci v nej.",
   "session.item.privateHint": "Máš to len ty. Ostatní v relácii to nevidia.",
-  "session.sync.camera": "Pohybovať mojou kamerou s kamerou hostiteľa (stále sa môžem rozhliadať)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Režim videa",
   "session.video.hint": "Pre pomalé zariadenia: hostiteľ kreslí tvoj pohľad a posiela ti ho ako video. Kamerou stále hýbeš sám. Funguje v sieti hostiteľa alebo cez vlastnú internetovú adresu hostiteľa, nie cez tunel.",
   "session.video.start": "Pozerať ako video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Alebo zapni UPnP v nastaveniach routera, potom zatvor do internetu a otvor znova.",
   "session.net.fwd.why": "Čo router odpovedal",
   "session.net.fwd.check": "Skontrolovať znova",
-  "session.net.manualOk": "Tvoj router presmerúva port {port} na tento počítač (nastavené ručne). Funguje to."
+  "session.net.manualOk": "Tvoj router presmerúva port {port} na tento počítač (nastavené ručne). Funguje to.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

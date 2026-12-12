@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Oturumdaki herkeste bu var ve seninle aynı anda düzenleyebilir.",
   "session.item.sharedLater": "Bir oturumdayken, oturumdaki herkes bunu alır.",
   "session.item.privateHint": "Bu yalnızca sende var. Oturumdaki diğerleri bunu görmez.",
-  "session.sync.camera": "Kameramı oturum sahibinin kamerasıyla birlikte hareket ettir (yine de etrafa bakabilirim)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Video modu",
   "session.video.hint": "Yavaş cihazlar için: ev sahibi senin görünümünü çizer ve sana video olarak gönderir. Kameranı yine kendin hareket ettirirsin. Ev sahibinin ağında veya ev sahibinin kendi internet adresi üzerinden çalışır, tünel üzerinden çalışmaz.",
   "session.video.start": "Video olarak izle",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Ya da yönlendirici ayarlarında UPnP'yi aç, sonra internete kapatıp yeniden aç.",
   "session.net.fwd.why": "Yönlendiricinin yanıtı",
   "session.net.fwd.check": "Yeniden kontrol et",
-  "session.net.manualOk": "Yönlendiricin {port} bağlantı noktasını bu bilgisayara yönlendiriyor (elle ayarlandı). Çalışıyor."
+  "session.net.manualOk": "Yönlendiricin {port} bağlantı noktasını bu bilgisayara yönlendiriyor (elle ayarlandı). Çalışıyor.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

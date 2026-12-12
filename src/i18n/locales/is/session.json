@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Allir í lotunni hafa þetta og geta breytt því með þér á sama tíma.",
   "session.item.sharedLater": "Þegar þú ert í lotu fá allir í henni þetta.",
   "session.item.privateHint": "Aðeins þú hefur þetta. Aðrir í lotunni sjá það ekki.",
-  "session.sync.camera": "Færa myndavélina mína með myndavél gestgjafans (ég get samt litið í kringum mig)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Myndbandshamur",
   "session.video.hint": "Fyrir hæg tæki: gestgjafinn teiknar sýnina þína og sendir þér hana sem myndband. Þú hreyfir samt þína eigin myndavél. Virkar á neti gestgjafans eða í gegnum eigið vistfang gestgjafans á netinu, ekki í gegnum göng.",
   "session.video.start": "Horfa sem myndband",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Eða kveiktu á UPnP í stillingum beinisins, lokaðu svo fyrir internetinu og opnaðu aftur.",
   "session.net.fwd.why": "Hvað beinirinn sagði",
   "session.net.fwd.check": "Athuga aftur",
-  "session.net.manualOk": "Beinirinn þinn áframsendir gátt {port} á þessa tölvu (handvirkt). Það virkar."
+  "session.net.manualOk": "Beinirinn þinn áframsendir gátt {port} á þessa tölvu (handvirkt). Það virkar.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

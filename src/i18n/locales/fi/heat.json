@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Puoli",
   "heat.filterPanel.col.team": "Joukkue",
   "heat.filterPanel.onlyTeam": "Vain {team}",
-  "heat.filterPanel.onlyTeamTitle": "Näytä vain {team}: poista valinta muista"
+  "heat.filterPanel.onlyTeamTitle": "Näytä vain {team}: poista valinta muista",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

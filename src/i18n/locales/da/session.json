@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Alle i sessionen har dette og kan redigere det sammen med dig på samme tid.",
   "session.item.sharedLater": "Når du er i en session, får alle i den dette.",
   "session.item.privateHint": "Kun du har dette. Andre i sessionen ser det ikke.",
-  "session.sync.camera": "Flyt mit kamera med værtens (jeg kan stadig kigge rundt)",
+  "session.sync.camera": "Flyt mit kamera sammen med værten (jeg kan stadig kigge rundt; hvis jeg flytter det selv, stopper dette)",
   "session.video.title": "Videotilstand",
   "session.video.hint": "Til langsomme enheder: værten tegner din visning og sender den til dig som video. Du flytter stadig selv dit kamera. Virker på værtens netværk eller via værtens egen internetadresse, ikke gennem en tunnel.",
   "session.video.start": "Se som video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Eller slå UPnP til i routerens indstillinger, og luk så for internettet og åbn igen.",
   "session.net.fwd.why": "Hvad routeren svarede",
   "session.net.fwd.check": "Tjek igen",
-  "session.net.manualOk": "Din router videresender port {port} til denne pc (sat op i hånden). Det virker."
+  "session.net.manualOk": "Din router videresender port {port} til denne pc (sat op i hånden). Det virker.",
+  "session.notice.viewerOwn": "Du ser: denne ændring er kun på din skærm. De andre beholder deres visning.",
+  "session.notice.followFreed": "Du flyttede dit kamera, så du stoppede med at følge.",
+  "session.sync.viewerHint": "Du ser (tilskuer): du ser, hvad de andre ændrer, men det, du ændrer, er kun på din skærm."
 }

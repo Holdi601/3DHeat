@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Це є в усіх у сесії, і всі можуть редагувати це разом з вами одночасно.",
   "session.item.sharedLater": "Коли ви в сесії, це отримують усі її учасники.",
   "session.item.privateHint": "Це є лише у вас. Інші в сесії цього не бачать.",
-  "session.sync.camera": "Рухати мою камеру разом із камерою хоста (я все одно можу роззиратися)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Режим відео",
   "session.video.hint": "Для повільних пристроїв: хост малює твій вигляд і надсилає його тобі як відео. Камерою ти й далі керуєш сам. Працює в мережі хоста або через власну інтернет-адресу хоста, не через тунель.",
   "session.video.start": "Дивитися як відео",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Або увімкніть UPnP у налаштуваннях роутера, потім закрийте для інтернету й відкрийте знову.",
   "session.net.fwd.why": "Що відповів роутер",
   "session.net.fwd.check": "Перевірити знову",
-  "session.net.manualOk": "Ваш роутер переспрямовує порт {port} на цей ПК (налаштовано вручну). Працює."
+  "session.net.manualOk": "Ваш роутер переспрямовує порт {port} на цей ПК (налаштовано вручну). Працює.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

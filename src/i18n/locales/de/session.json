@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Alle in der Session haben das und können es gleichzeitig mit dir bearbeiten.",
   "session.item.sharedLater": "Wenn du in einer Session bist, bekommen das alle darin.",
   "session.item.privateHint": "Nur du hast das. Andere in der Session sehen es nicht.",
-  "session.sync.camera": "Meine Kamera mit der des Hosts mitbewegen (ich kann mich trotzdem umschauen)",
+  "session.sync.camera": "Meine Kamera mit dem Host bewegen (Ich kann mich weiterhin umsehen; wenn ich sie selbst bewege, stoppt dies)",
   "session.video.title": "Videomodus",
   "session.video.hint": "Für langsame Geräte: Der Host zeichnet deine Ansicht und schickt sie dir als Video. Deine Kamera bewegst du weiter selbst. Klappt im Netzwerk des Hosts oder über die eigene Internetadresse des Hosts, nicht über einen Tunnel.",
   "session.video.start": "Als Video ansehen",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Oder schalte UPnP in den Router-Einstellungen ein, dann fürs Internet schließen und wieder öffnen.",
   "session.net.fwd.why": "Was der Router gesagt hat",
   "session.net.fwd.check": "Nochmal prüfen",
-  "session.net.manualOk": "Dein Router leitet Port {port} an diesen PC weiter (von Hand eingerichtet). Es funktioniert."
+  "session.net.manualOk": "Dein Router leitet Port {port} an diesen PC weiter (von Hand eingerichtet). Es funktioniert.",
+  "session.notice.viewerOwn": "Du schaust nur zu: Diese Änderung siehst nur du. Die anderen sehen weiterhin ihre Ansicht.",
+  "session.notice.followFreed": "Du hast deine Kamera bewegt, deshalb folgst du nicht mehr.",
+  "session.sync.viewerHint": "Du schaust nur zu (Zuschauer): Du siehst, was die anderen ändern, aber deine Änderungen bleiben nur auf deinem Bildschirm."
 }

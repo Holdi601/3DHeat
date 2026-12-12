@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Të gjithë në seancë e kanë këtë dhe mund ta redaktojnë me ty në të njëjtën kohë.",
   "session.item.sharedLater": "Kur je në një seancë, të gjithë në të e marrin këtë.",
   "session.item.privateHint": "Vetëm ti e ke këtë. Të tjerët në seancë nuk e shohin.",
-  "session.sync.camera": "Lëviz kamerën time bashkë me atë të organizatorit (mund të shikoj përsëri përreth)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Modaliteti video",
   "session.video.hint": "Për pajisje të ngadalta: hosti vizaton pamjen tënde dhe ta dërgon si video. Kamerën tënde e lëviz ende vetë. Punon në rrjetin e hostit ose përmes adresës vetjake të internetit të hostit, jo përmes një tuneli.",
   "session.video.start": "Shiko si video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Ose ndize UPnP në cilësimet e ruterit, pastaj mbylle për internetin dhe hape sërish.",
   "session.net.fwd.why": "Çfarë u përgjigj ruteri",
   "session.net.fwd.check": "Kontrollo sërish",
-  "session.net.manualOk": "Ruteri yt e përcjell portën {port} te ky kompjuter (vendosur me dorë). Funksionon."
+  "session.net.manualOk": "Ruteri yt e përcjell portën {port} te ky kompjuter (vendosur me dorë). Funksionon.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

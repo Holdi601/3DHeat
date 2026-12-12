@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tá sé seo ag gach duine sa seisiún agus is féidir leo é a chur in eagar leat ag an am céanna.",
   "session.item.sharedLater": "Nuair atá tú i seisiún, faigheann gach duine ann é seo.",
   "session.item.privateHint": "Níl sé seo ag aon duine ach agatsa. Ní fheiceann daoine eile sa seisiún é.",
-  "session.sync.camera": "Bog mo cheamara le ceamara an óstaigh (is féidir liom féachaint thart fós)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Mód físe",
   "session.video.hint": "Do ghléasanna malla: tarraingíonn an t-óstach d'amharc agus seolann sé chugat é mar fhíseán. Bogann tú do cheamara féin fós. Oibríonn sé ar líonra an óstaigh nó trí sheoladh idirlín an óstaigh féin, ní trí thollán.",
   "session.video.start": "Féach air mar fhíseán",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Nó cas air UPnP i socruithe an ródaire, ansin dún don idirlíon agus oscail arís.",
   "session.net.fwd.why": "Cad a dúirt an ródaire",
   "session.net.fwd.check": "Seiceáil arís",
-  "session.net.manualOk": "Seolann do ródaire port {port} ar aghaidh chuig an ríomhaire seo (socraithe de láimh). Oibríonn sé."
+  "session.net.manualOk": "Seolann do ródaire port {port} ar aghaidh chuig an ríomhaire seo (socraithe de láimh). Oibríonn sé.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

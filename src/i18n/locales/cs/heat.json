@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Strana",
   "heat.filterPanel.col.team": "Tým",
   "heat.filterPanel.onlyTeam": "Pouze {team}",
-  "heat.filterPanel.onlyTeamTitle": "Zobrazit pouze {team}: odškrtněte ostatní"
+  "heat.filterPanel.onlyTeamTitle": "Zobrazit pouze {team}: odškrtněte ostatní",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

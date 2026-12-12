@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "サイド",
   "heat.filterPanel.col.team": "チーム",
   "heat.filterPanel.onlyTeam": "{team}のみ",
-  "heat.filterPanel.onlyTeamTitle": "{team}のみ表示: 他はチェックを外す"
+  "heat.filterPanel.onlyTeamTitle": "{team}のみ表示: 他はチェックを外す",
+  "heat.filterPanel.viewerLocked": "You are watching: the session's filters are shown here and you cannot change them for the others.",
+  "heat.filterPanel.viewerOwn": "Use my own filters"
 }

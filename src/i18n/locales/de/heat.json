@@ -879,5 +879,7 @@
   "heat.filterPanel.col.side": "Seite",
   "heat.filterPanel.col.team": "Team",
   "heat.filterPanel.onlyTeam": "Nur {team}",
-  "heat.filterPanel.onlyTeamTitle": "Nur {team} anzeigen: andere abwählen"
+  "heat.filterPanel.onlyTeamTitle": "Nur {team} anzeigen: andere abwählen",
+  "heat.filterPanel.viewerLocked": "Du schaust nur zu: Die Filter der Sitzung werden hier angezeigt und du kannst sie für die anderen nicht ändern.",
+  "heat.filterPanel.viewerOwn": "Meine eigenen Filter verwenden"
 }

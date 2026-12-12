@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Svi u sesiji to imaju i mogu to uređivati s tobom u isto vrijeme.",
   "session.item.sharedLater": "Kad si u sesiji, to dobijaju svi u njoj.",
   "session.item.privateHint": "To imaš samo ti. Drugi u sesiji to ne vide.",
-  "session.sync.camera": "Pomjeraj moju kameru zajedno s domaćinovom (i dalje se mogu osvrtati)",
+  "session.sync.camera": "Pomjeri moju kameru s domaćinom (mogu i dalje gledati okolo; ako sam pomjerim kameru, ovo se gasi)",
   "session.video.title": "Video način",
   "session.video.hint": "Za spore uređaje: domaćin crta tvoj prikaz i šalje ti ga kao video. Kameru i dalje pomjeraš sam. Radi na mreži domaćina ili preko domaćinove vlastite internet adrese, ne preko tunela.",
   "session.video.start": "Gledaj kao video",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Ili uključi UPnP u postavkama rutera, zatim zatvori prema internetu i ponovo otvori.",
   "session.net.fwd.why": "Šta je ruter odgovorio",
   "session.net.fwd.check": "Provjeri ponovo",
-  "session.net.manualOk": "Tvoj ruter prosljeđuje port {port} na ovaj računar (ručno postavljeno). Radi."
+  "session.net.manualOk": "Tvoj ruter prosljeđuje port {port} na ovaj računar (ručno postavljeno). Radi.",
+  "session.notice.viewerOwn": "Gledaš: ova promjena je samo na tvom ekranu. Drugi vide isto kao i prije.",
+  "session.notice.followFreed": "Pomjerio/la si kameru, pa više ne pratiš druge.",
+  "session.sync.viewerHint": "Ti gledaš (posmatrač): vidiš ono što drugi mijenjaju, ali tvoje promjene ostaju samo na tvom ekranu."
 }

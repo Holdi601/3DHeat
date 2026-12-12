@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Kulħadd fis-sessjoni għandu dan u jista' jeditjah miegħek fl-istess ħin.",
   "session.item.sharedLater": "Meta tkun f'sessjoni, kulħadd fiha jieħu dan.",
   "session.item.privateHint": "Int biss għandek dan. L-oħrajn fis-sessjoni ma jarawhx.",
-  "session.sync.camera": "Ċaqlaq il-kamera tiegħi ma' dik tal-ospitanti (xorta nista' nħares madwari)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Modalità vidjo",
   "session.video.hint": "Għal apparati bil-mod: l-ospitant ipinġi l-veduta tiegħek u jibgħathielek bħala vidjo. Il-kamera tiegħek xorta tmexxiha int. Taħdem fuq in-netwerk tal-ospitant jew permezz tal-indirizz tal-internet tal-ospitant innifsu, mhux permezz ta' mina.",
   "session.video.start": "Ara bħala vidjo",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Jew ixgħel l-UPnP fis-settings tar-router, imbagħad agħlaq għall-internet u erġa' iftaħ.",
   "session.net.fwd.why": "X'wieġeb ir-router",
   "session.net.fwd.check": "Iċċekkja mill-ġdid",
-  "session.net.manualOk": "Ir-router tiegħek qed jgħaddi l-port {port} lil dan il-PC (issettjat bl-idejn). Jaħdem."
+  "session.net.manualOk": "Ir-router tiegħek qed jgħaddi l-port {port} lil dan il-PC (issettjat bl-idejn). Jaħdem.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

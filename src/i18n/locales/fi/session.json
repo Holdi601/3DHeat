@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Kaikilla istunnossa on tämä, ja he voivat muokata sitä kanssasi samaan aikaan.",
   "session.item.sharedLater": "Kun olet istunnossa, kaikki siinä saavat tämän.",
   "session.item.privateHint": "Vain sinulla on tämä. Muut istunnossa eivät näe sitä.",
-  "session.sync.camera": "Liikuta kameraani isännän kameran mukana (voin silti katsella ympärilleni)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Videotila",
   "session.video.hint": "Hitaille laitteille: isäntä piirtää näkymäsi ja lähettää sen sinulle videona. Liikutat silti omaa kameraasi itse. Toimii isännän verkossa tai isännän oman internetosoitteen kautta, ei tunnelin kautta.",
   "session.video.start": "Katso videona",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Tai kytke UPnP päälle reitittimen asetuksista, sulje sitten internetiltä ja avaa uudelleen.",
   "session.net.fwd.why": "Mitä reititin vastasi",
   "session.net.fwd.check": "Tarkista uudelleen",
-  "session.net.manualOk": "Reitittimesi ohjaa portin {port} tähän PC:hen (käsin asetettu). Se toimii."
+  "session.net.manualOk": "Reitittimesi ohjaa portin {port} tähän PC:hen (käsin asetettu). Se toimii.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }

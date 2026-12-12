@@ -870,5 +870,7 @@
   "heat.filterPanel.col.side": "Pool",
   "heat.filterPanel.col.team": "Meeskond",
   "heat.filterPanel.onlyTeam": "Ainult {team}",
-  "heat.filterPanel.onlyTeamTitle": "Kuva ainult {team}: tühjenda teiste linnukesed"
+  "heat.filterPanel.onlyTeamTitle": "Kuva ainult {team}: tühjenda teiste linnukesed",
+  "heat.filterPanel.viewerLocked": "Sina vaatad: siin on näha sessiooni filtrid ja sa ei saa neid teiste jaoks muuta.",
+  "heat.filterPanel.viewerOwn": "Kasuta minu enda filtreid"
 }

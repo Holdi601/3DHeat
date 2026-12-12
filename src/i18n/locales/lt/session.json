@@ -302,7 +302,7 @@
   "session.item.sharedHint": "Tai turi visi sesijoje ir gali tai redaguoti kartu su tavimi tuo pačiu metu.",
   "session.item.sharedLater": "Kai esi sesijoje, tai gauna visi joje esantys.",
   "session.item.privateHint": "Tai turi tik tu. Kiti sesijoje to nemato.",
-  "session.sync.camera": "Judinti mano kamerą kartu su šeimininko kamera (vis tiek galiu dairytis)",
+  "session.sync.camera": "Move my camera with the host's (I can still look around; moving it myself stops this)",
   "session.video.title": "Vaizdo režimas",
   "session.video.hint": "Lėtiems įrenginiams: šeimininkas piešia tavo vaizdą ir siunčia jį tau kaip vaizdo įrašą. Kamerą vis tiek judini pats. Veikia šeimininko tinkle arba per paties šeimininko interneto adresą, ne per tunelį.",
   "session.video.start": "Žiūrėti kaip vaizdo įrašą",
@@ -440,5 +440,8 @@
   "session.net.fwd.upnp": "Arba įjunk UPnP maršrutizatoriaus nustatymuose, tada uždaryk internetui ir atidaryk iš naujo.",
   "session.net.fwd.why": "Ką atsakė maršrutizatorius",
   "session.net.fwd.check": "Tikrinti dar kartą",
-  "session.net.manualOk": "Tavo maršrutizatorius peradresuoja prievadą {port} į šį kompiuterį (nustatyta rankiniu būdu). Veikia."
+  "session.net.manualOk": "Tavo maršrutizatorius peradresuoja prievadą {port} į šį kompiuterį (nustatyta rankiniu būdu). Veikia.",
+  "session.notice.viewerOwn": "You are watching: this change is only on your screen. The others keep their view.",
+  "session.notice.followFreed": "You moved your camera, so you stopped following.",
+  "session.sync.viewerHint": "You are watching (viewer): you see what the others change, but what you change stays on your screen only."
 }
