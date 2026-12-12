@@ -58,7 +58,7 @@ fn own_page(headers: &HeaderMap, port: u16) -> bool {
 /// Files the page may ask for: what the catalogue lists, a tiled terrain's tiles, a level's pictures.
 pub fn servable(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
-    [".glb", ".gltf", ".json", ".h3dcars", ".parquet", ".3dheat", ".csv", ".png", ".jpg", ".jpeg", ".webp", ".terrain.bin"].iter().any(|e| lower.ends_with(e))
+    [".glb", ".gltf", ".json", ".h3dcars", ".parquet", ".3dheat", ".csv", ".png", ".jpg", ".jpeg", ".webp", ".terrain.bin", ".movemap.bin"].iter().any(|e| lower.ends_with(e))
 }
 
 /// A path as the page names it (`game/Level.glb`): forward slashes, no `..`, no hidden parts.
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn only_extracts_are_served() {
-        assert!(servable("a/B.glb") && servable("a/B.terrain.bin") && servable("a/B_tankmap.png") && servable("a/B.layouts.json"));
+        assert!(servable("a/B.glb") && servable("a/B.terrain.bin") && servable("a/B_tankmap.png") && servable("a/B.layouts.json") && servable("a/B.movemap.bin"));
         assert!(!servable("a/notes.txt") && !servable("a/x.exe") && !servable("a/log"));
     }
 

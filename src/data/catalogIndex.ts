@@ -26,7 +26,7 @@
  * page, which can index a folder picked by hand without one.
  */
 
-export type CatalogKind = 'level' | 'layouts' | 'terrain' | 'course' | 'ranges' | 'cars' | 'figure-pack' | 'model-pack' | 'catalog' | 'other';
+export type CatalogKind = 'level' | 'layouts' | 'movemap' | 'terrain' | 'course' | 'ranges' | 'cars' | 'figure-pack' | 'model-pack' | 'catalog' | 'other';
 
 export interface CatalogItem {
   /** The path under the root, with forward slashes: the item's id. */
@@ -47,6 +47,8 @@ export interface CatalogItem {
   gameBuild: string | null;
   /** A level's layouts file, by path. */
   layouts?: string;
+  /** A level's movement map (`<Level>.movemap.bin`, tactics/movemap), by path. */
+  movemap?: string;
   /**
    * A level's tiled terrain index (`<Level>.terrain.json`, src/world/terrainFormat.ts), by path:
    * loaded instead of the level's glb, which is then only for other tools.
@@ -68,7 +70,7 @@ export interface CatalogIndex {
 /** Folders that are not a game's. */
 const NOT_GAMES = new Set(['figure-packs', 'model-packs']);
 
-const KNOWN = /\.(glb|gltf|json|h3dcars|parquet|3dheat|csv|png|jpg|webp)$/i;
+const KNOWN = /\.(glb|gltf|json|h3dcars|parquet|3dheat|csv|png|jpg|webp|movemap\.bin)$/i;
 
 /** What a file under the root is, from its path alone; null for files that are not extracts (logs, notes, locks). */
 export function classify(path: string): Pick<CatalogItem, 'game' | 'kind' | 'name'> | null {
@@ -77,7 +79,7 @@ export function classify(path: string): Pick<CatalogItem, 'game' | 'kind' | 'nam
   const file = parts[parts.length - 1];
   if (file.startsWith('.') || !KNOWN.test(file)) return null;
   const top = parts.length > 1 ? parts[0] : '';
-  const stem = file.replace(/\.(layouts|terrain)\.json$/i, '').replace(/\.[^.]+$/, '');
+  const stem = file.replace(/\.(layouts|terrain)\.json$|\.movemap\.bin$/i, '').replace(/\.[^.]+$/, '');
   if (top === 'figure-packs') {
     if (/^figures.*\.json$/i.test(file)) return { game: '', kind: 'figure-pack', name: parts.length > 2 ? parts[1] : stem };
     return null;
@@ -87,6 +89,7 @@ export function classify(path: string): Pick<CatalogItem, 'game' | 'kind' | 'nam
   const game = NOT_GAMES.has(top) ? '' : top;
   if (parts.length === 2 && file === 'catalog.json') return { game, kind: 'catalog', name: game };
   if (/\.layouts\.json$/i.test(file)) return { game, kind: 'layouts', name: stem };
+  if (/\.movemap\.bin$/i.test(file)) return { game, kind: 'movemap', name: file.replace(/\.movemap\.bin$/i, '') };
   if (/\.terrain\.json$/i.test(file)) return { game, kind: 'terrain', name: stem };
   if (/^ranges\.json$/i.test(file)) return { game, kind: 'ranges', name: game || stem };
   if (/\.h3dcars$/i.test(file)) return { game, kind: 'cars', name: stem };
@@ -147,20 +150,24 @@ export const TERRAIN_BIN = /\.terrain\.bin$/i;
  */
 export function linkLayouts(items: CatalogItem[]): CatalogItem[] {
   const layouts = new Map<string, string>();
+  const moves = new Map<string, string>();
   const terrains = new Map<string, CatalogItem>();
   const key = (it: CatalogItem) => `${it.game}/${it.name.toLowerCase()}`;
   for (const it of items) if (it.kind === 'layouts') layouts.set(key(it), it.path);
+  for (const it of items) if (it.kind === 'movemap') moves.set(key(it), it.path);
   for (const it of items) if (it.kind === 'terrain') terrains.set(key(it), it);
   const levels = new Set(items.filter((it) => it.kind === 'level').map(key));
   return items.map((it) => {
     if (it.kind === 'terrain' && !levels.has(key(it))) {
       const l = layouts.get(key(it));
-      return { ...it, kind: 'level', terrain: it.path, ...(l ? { layouts: l } : {}) };
+      const mv = moves.get(key(it));
+      return { ...it, kind: 'level', terrain: it.path, ...(l ? { layouts: l } : {}), ...(mv ? { movemap: mv } : {}) };
     }
     if (it.kind !== 'level') return it;
     const l = layouts.get(key(it));
+    const mv = moves.get(key(it));
     const tr = terrains.get(key(it));
-    return l || tr ? { ...it, ...(l ? { layouts: l } : {}), ...(tr ? { terrain: tr.path } : {}) } : it;
+    return l || tr || mv ? { ...it, ...(l ? { layouts: l } : {}), ...(mv ? { movemap: mv } : {}), ...(tr ? { terrain: tr.path } : {}) } : it;
   });
 }
 
@@ -228,7 +235,7 @@ export async function fetchCatalogIndex(): Promise<CatalogIndex | null> {
 
 /** The items grouped by game, games in name order, levels first within each. */
 export function byGame(items: readonly CatalogItem[]): { game: string; items: CatalogItem[] }[] {
-  const order: CatalogKind[] = ['level', 'course', 'model-pack', 'catalog', 'figure-pack', 'ranges', 'cars', 'layouts', 'terrain', 'other'];
+  const order: CatalogKind[] = ['level', 'course', 'model-pack', 'catalog', 'figure-pack', 'ranges', 'cars', 'layouts', 'movemap', 'terrain', 'other'];
   const groups = new Map<string, CatalogItem[]>();
   for (const it of items) {
     const g = groups.get(it.game);

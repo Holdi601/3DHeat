@@ -125,6 +125,8 @@ A figure's route is timed: each segment takes its length over the level - sample
 
 The speeds come from per-game tables with their sources (see [Movement speeds](tactics-speeds.md)): CS2 by the weapon held, from the game's weapon definitions; Valorant by weapon; Battlefield, Squad, Arma and the air games by vehicle type and class. **Moves as** picks a figure's profile (a weapon, a vehicle type); **Own (m/s)** overrides any mode for that figure. Modes are named as the board shows them: *Crawl*, *Crouch*, *Walk (silent)*, *Run*, *Sprint*; *Cautious*, *Normal*, *Rush*; *Slow*, *Cruise*, *Combat*, *Maximum*.
 
+**Fastest way** (in *Plan*) answers how long it takes to get to a spot you click, from a side's spawn or another spot: the fastest and median times players took in the replays (with how many, pro or public), and the least the map allows, with the whole map coloured by time and the way drawn. It reads the level's movement map, made by the map tool on your computer: see [Fastest way](movement-maps.md).
+
 Each waypoint shows the time from the last one and the time since the plan's start ("+3.9 s · 0:12"). The selected figure's route lists every segment with its mode, length and time, the wait and the arrival. **Arrivals** under **Timing** puts every routed figure on one time line, first arrival on top. With **Play in real time** (on by default) a step lasts until its slowest route arrives and each figure moves at its own speed; **Seconds** is then the step's least length. **Level units per metre** says what the level is in: 39.37 for CS2 maps (game units), 1 for metre maps.
 
 ### Top speed and wanted arrival times

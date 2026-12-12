@@ -54,6 +54,14 @@ describe('catalogue folder index', () => {
     expect(byGame(items).map((g) => g.game)).toEqual(['battlefield-1', 'battlefield-4', 'cs2']);
   });
 
+  it('joins a level to its movement map beside it', () => {
+    expect(classify('cs2/de_dust2.movemap.bin')).toEqual({ game: 'cs2', kind: 'movemap', name: 'de_dust2' });
+    expect(classify('cs2/de_dust2.bin')).toBeNull();
+    const items = linkLayouts(['cs2/de_dust2.glb', 'cs2/de_dust2.movemap.bin', 'cs2/de_mirage.glb'].map(item));
+    expect(items.find((i) => i.name === 'de_dust2' && i.kind === 'level')?.movemap).toBe('cs2/de_dust2.movemap.bin');
+    expect(items.find((i) => i.name === 'de_mirage')?.movemap).toBeUndefined();
+  });
+
   it('fingerprints by content, extractor and build', () => {
     expect(fingerprint({ sha256: null, extractor: 'x', gameBuild: null })).toBeNull();
     expect(fingerprint({ sha256: 'ab', extractor: 'heat3d-cs2 1.0.4', gameBuild: '14100' })).toBe('sha256:ab|heat3d-cs2 1.0.4|14100');

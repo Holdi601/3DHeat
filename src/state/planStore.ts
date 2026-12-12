@@ -33,6 +33,7 @@ import { fittingLegs, legsComplete } from '../tactics/groundPath';
 import { routable } from '../tactics/routeLine';
 import { ALL_ROUTES, type RouteFilter } from '../tactics/scene';
 import { redactPlan, redactValue, type FogView } from '../tactics/fog';
+import { useMoveMap } from '../tactics/movemap/store';
 import type { PlanDebrief } from '../tactics/debriefModel';
 
 export type BoardTool = 'select' | 'place' | 'waypoints' | 'throw' | 'area' | 'note' | 'draw' | 'erase' | 'measure';
@@ -920,6 +921,12 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   },
 
   click: (at, ref, additive) => {
+    // "Fastest way" asks where to go (or where from): its clicks are its own while it asks.
+    const move = useMoveMap.getState();
+    if (move.picking) {
+      move.click({ x: at.x, y: at.y, z: at.z });
+      return;
+    }
     const s = get();
     // Placing and drawing start from figures only.
     const hit = s.tool === 'select' || s.tool === 'erase' ? ref : ref && s.plan.figures.some((f) => f.id === ref) ? ref : null;
@@ -1237,7 +1244,10 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     delete a.legs;
     commitRouted(s, plan, [a], false);
   },
-  cancel: () => set({ draft: null, moving: false, measure: null, taskDraft: null, ...(get().routing ? { routing: null } : {}) }),
+  cancel: () => {
+    if (useMoveMap.getState().picking) useMoveMap.getState().setPicking(false);
+    set({ draft: null, moving: false, measure: null, taskDraft: null, ...(get().routing ? { routing: null } : {}) });
+  },
   removeSelection: () => {
     const s = get();
     if (!s.selection.length) return;

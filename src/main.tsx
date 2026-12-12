@@ -65,6 +65,7 @@ if (import.meta.env.DEV) {
       'data/columnStore': () => import('./data/columnStore'),
       'render/filterTables': () => import('./render/filterTables'),
       'state/levelLayoutsStore': () => import('./state/levelLayoutsStore'),
+      'tactics/movemap/store': () => import('./tactics/movemap/store'),
       'state/spawnDisplayStore': () => import('./state/spawnDisplayStore'),
       'volumes/signs/store': () => import('./volumes/signs/store'),
       'volumes/signs/client': () => import('./volumes/signs/client'),

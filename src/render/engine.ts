@@ -71,6 +71,7 @@ import { editable, playbackAt } from '../tactics/plan';
 import { pickRef, refPoints } from '../tactics/gizmo';
 import { setTerrain } from '../tactics/timing';
 import { useTelemetry } from '../tactics/telemetryClient';
+import { moveMapKey, useMoveMap } from '../tactics/movemap/store';
 import { gamePreset } from '../tactics/games';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
@@ -1866,6 +1867,10 @@ export class Engine {
       this.boardKey = '';
     }
     const heat = useTelemetry.getState().heat;
+    // "Fastest way": the loaded level's movement map, and its picture once a question is asked.
+    const lid = levelIdOfLevel(lvl);
+    useMoveMap.getState().setLevel(lid ? moveMapKey(lid.game, lid.level) : null);
+    const move = useMoveMap.getState().overlay;
     const wantsCursor = board.tool !== 'select' || board.moving || !!board.taskDraft;
     this.boardCursor = wantsCursor && this.cursorPx ? this.worldAt(this.cursorPx.x, this.cursorPx.y) : null;
     // The moment shown: playback's, the time slider's, or the step's start.
@@ -1883,6 +1888,7 @@ export class Engine {
       selected: board.selected,
       selection: board.selection,
       heat,
+      move,
       draft: board.draft,
       measure: board.measure,
       formation: board.formation,
@@ -1910,6 +1916,7 @@ export class Engine {
       followsTime ? at.u.toFixed(4) : '',
       board.selection.join(','),
       boardIds.of(heat),
+      boardIds.of(move),
       boardIds.of(board.draft),
       boardIds.of(board.measure),
       boardIds.of(board.stroke),

@@ -25,6 +25,7 @@ import { fetchCatalogIndex, levelForMap, type CatalogItem } from '../../data/cat
 import { modelLoader } from '../../data/modelLoader';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
 import { int, t, useLang } from '../../i18n';
+import { loadMoveMapOf } from '../../tactics/movemap/store';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { useStore } from '../../state/store';
 import type { Dataset, GeoPlacement } from '../../state/types';
@@ -160,6 +161,8 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
       const l = await catalogFile(item.layouts);
       if (l) await loadLayoutFiles([new File([l], l.name.endsWith('.layouts.json') ? l.name : `${item.name}.layouts.json`)]);
     }
+    // Its movement map ("Fastest way" on the board), beside it; read in the background.
+    if (item.movemap) void loadMoveMapOf(item.movemap, item.name, catalogFile);
     // A big map's tiled terrain, streamed, before its glb (src/world/terrainStream.ts).
     const tiled = item.terrain ? await terrainLevelOf(item) : null;
     if (tiled) {

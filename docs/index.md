@@ -109,7 +109,7 @@ The server binds to `127.0.0.1` only, so neither route is reachable from the net
 
 **Replay**: [Match replay](match-replay.md) · [Many matches at once](many-matches.md) · [Figures](figures.md) ([in the figure overlay](figure-replay.md), [credits](figure-credits.md)) · [Tacview parity](tacview-parity.md) · [Hit analysis](hit-analysis.md)
 
-**Other tabs**: [Race analysis](race-analysis.md) ([the method](race-analytics.md), [other games](other-games.md)) · [Match analysis](match-analysis.md) · [Tactics board](tactics-board.md) ([speeds](tactics-speeds.md))
+**Other tabs**: [Race analysis](race-analysis.md) ([the method](race-analytics.md), [other games](other-games.md)) · [Match analysis](match-analysis.md) · [Tactics board](tactics-board.md) ([speeds](tactics-speeds.md), [fastest way](movement-maps.md))
 
 **The viewer**: [Glossary](glossary.md) · [Settings, units and keys](settings.md) · [Problem reports](crash-reports.md) · [Languages](languages.md) · [Updates](updates.md) · [Rendering internals](rendering-internals.md) ([backends](backends.md), [accumulation](accumulation.md), [sampling and budgets](sampling-and-budgets.md), [half-float](half-float-accumulation.md), [GPU memory](gpu-memory.md), [software rendering](software-rendering.md), [performance and stats](performance-and-stats.md)) · [Data formats](data-formats.md) · [Reference](reference.md) · [Maintaining the docs](maintaining.md)
 

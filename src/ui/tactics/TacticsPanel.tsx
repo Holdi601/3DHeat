@@ -29,6 +29,7 @@ import { sortList } from '../sort/order';
 import { useSort } from '../sort/useSort';
 import { fetchValorantMaps, RIOT_NOTICE, valorantLevel, type ValorantMap } from '../../tactics/valorantMaps';
 import { GizmoControls, SelectionInspector, TelemetryPanel, TimingSettings } from './TacticsInspector';
+import { FastestWayPanel } from './FastestWayPanel';
 import { TasksPanel } from './TasksPanel';
 import { AirHeightField, ClassPalette, TeamsPicker } from './TeamsPanel';
 import './tactics.css';
@@ -368,6 +369,8 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
           </>
         )}
         <TasksPanel />
+
+        <FastestWayPanel />
 
         <Section title={t('tactics.timing.title')}>
           <TimingSettings />

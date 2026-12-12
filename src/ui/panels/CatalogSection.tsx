@@ -15,6 +15,7 @@ import { loadTerrainObjects, openTerrainLevel } from './terrainLevel';
 import { armaLevelFor, armaWorldOf, armaWorldsOfLabels, type ArmaWorld } from '../../data/armaWorlds';
 import { previewedWorlds } from '../../data/ingestOcap';
 import type { Dataset } from '../../state/types';
+import { loadMoveMapOf } from '../../tactics/movemap/store';
 import { loadLayoutFiles } from '../../state/levelLayoutsStore';
 import { LEVELS_CHANGED, MapsFrom, NoMaps } from '../levels/LevelsFolder';
 import { inApp } from '../../appHost';
@@ -76,6 +77,8 @@ async function loadCatalogItemFiles(item: CatalogItem, loadModel: LoadModel): Pr
     const l = await fileOf(item.layouts);
     if (l) await loadLayoutFiles([new File([l], l.name.endsWith('.layouts.json') ? l.name : `${item.name}.layouts.json`)]);
   }
+  // Its movement map ("Fastest way" on the board), beside it; read in the background.
+  if (item.movemap) void loadMoveMapOf(item.movemap, item.name, fileOf);
   if (item.terrain) {
     const lv = await terrainLevelOf(item);
     if (lv) {

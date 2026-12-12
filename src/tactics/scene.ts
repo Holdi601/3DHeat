@@ -22,6 +22,7 @@ import { arrowWidth, baseWidth, onGround, routeLine } from './routeLine';
 import { formationPoints, type FormationKind } from './formation';
 import { gamePreset } from './games';
 import type { ArrivalGrid } from './telemetry';
+import type { MoveOverlay } from './movemap/overlay';
 import { taskGraphics, taskInstances, type BoardCam } from './taskScene';
 import { LOST, OFF_ROUTE, trackAt, type DebriefOverlay } from './debriefOverlay';
 
@@ -34,6 +35,8 @@ export interface BoardView {
   selection?: string[];
   /** The earliest-arrival overlay from telemetry, when shown. */
   heat?: ArrivalGrid | null;
+  /** "Fastest way" (`movemap/overlay.ts`): the times over the map in bands, and the way to the chosen spot; built once per answer. */
+  move?: MoveOverlay | null;
   /** Points of an arrow or area being drawn, and where the cursor is. */
   draft: { kind: 'arrow' | 'throw' | 'area' | 'circle'; style?: PlanArrow['style']; points: Vec3[]; team: string; figure?: string; group?: string[] } | null;
   /** The Draw tool's pen while it is in hand, and the freehand stroke being drawn with it. */
@@ -144,6 +147,10 @@ export class BoardScene {
     const white: Rgb = [1, 1, 1];
 
     if (view.heat) heatGrid(tris, view.heat);
+    if (view.move) {
+      tris.append(view.move.tris);
+      lines.append(view.move.lines);
+    }
     // Areas, under everything else.
     for (const a of plan.areas) {
       // Expected contact: in every step, faint and with a broken edge - a maybe, not a known place.
