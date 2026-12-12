@@ -40,7 +40,7 @@ The Watcher's game pages list every game, the port to switch on, and what each o
 
 ## In a multiplayer session
 
-When the host of a [multiplayer session](multiplayer.md) watches a game live, everyone in the session watches it too, with nothing to press. The members get the host's data a few times a second in small compressed messages. A busy match costs a member about 10-30 KB a second. Members play on the host's playhead, which runs a little further behind the game (about 1.5 seconds more) so the data reaches everyone first.
+When the host of a [multiplayer session](multiplayer.md) watches a game live, everyone in the session watches it too, with nothing to press. The members get the host's data a few times a second in small compressed messages. A DCS server match costs a member a few KB a second; even 200 units sending their position five times a second stay under about 90 KB a second. Members play on the host's playhead, which runs a little further behind the game (about 1.5 seconds more) so the data reaches everyone first.
 
 - Someone who joins late gets the match so far in one download, then the new data as it comes.
 - If a connection drops, the member asks the host for what it missed when it is back.
