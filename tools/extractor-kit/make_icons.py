@@ -31,6 +31,7 @@ BADGES: dict[str, tuple[str, str, str, str]] = {
     "heat3d-dota": ("DOTA", "D2", "#b3261e", "#ffffff"),
     "heat3d-dota-maps": ("DOTA", "DM", "#b3261e", "#ffffff"),
     "heat3d-dota-replay": ("D2R", "D2", "#7a1a14", "#ffffff"),
+    "heat3d-deadlock": ("DL", "DL", "#9a6a2f", "#ffffff"),
     "heat3d-forza": ("FH", "FH", "#e0218a", "#ffffff"),
     "heat3d-wows": ("WOWS", "WS", "#0f7c8c", "#ffffff"),
     "heat3d-wot": ("WOT", "WO", "#8a5a2b", "#ffffff"),

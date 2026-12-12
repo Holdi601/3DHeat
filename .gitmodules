@@ -76,3 +76,6 @@
 [submodule "exporters/ext/wt-models"]
 	path = exporters/ext/wt-models
 	url = https://github.com/Holdi601/3DHeat-Ext-WTModels.git
+[submodule "exporters/ext/deadlock"]
+	path = exporters/ext/deadlock
+	url = https://github.com/Holdi601/3DHeat-Ext-Deadlock.git

@@ -68,13 +68,13 @@ so the viewer leaves it out when a whole folder is loaded.
 |---|---|---|
 | `messages` | packets, entity method calls and property updates of a network stream, whole | War Thunder, World of Tanks, World of Warships |
 | `flight` | per-aircraft flight-model entries, whole | War Thunder |
-| `packets` | whole frames and network messages, or container chunks, outside the entity stream | CS2, Dota 2, Squad |
+| `packets` | whole frames and network messages, or container chunks, outside the entity stream | CS2, Dota 2, Deadlock, Squad |
 | `events` | game events with all their keys, as the parser gives them | CS2 |
-| `entities` | entity and property updates, remote calls, channels opened and closed, with the exports a decoder needs | Squad, Dota 2 |
+| `entities` | entity and property updates, remote calls, channels opened and closed, with the exports a decoder needs | Squad, Dota 2, Deadlock |
 | `props` | every entity property the parser reads, each time it changed | CS2 |
-| `units` | per-unit state outside the position table | Dota 2 |
+| `units` | per-unit state outside the position table | Dota 2, Deadlock |
 | `combatlog` | a combat log, every entry with every field | Dota 2 |
-| `strings` | every entry of every string table | CS2, Dota 2 |
+| `strings` | every entry of every string table | CS2, Dota 2, Deadlock |
 | `objectives` | capture zones and objectives, each change with its time | War Thunder |
 | `view` | every tick of every living player: position, view, mouse input, recoil, and which enemies were in clear line of sight (what the suspicious-play detector reads) | CS2 |
 | `raw` | a live feed: every packet, line, API document or memory read received, whole | the watcher's sessions (`heat.raw.parquet`), the game capture tool's lap recorders (`<stamp>_<game>.raw.parquet`), the watcher's osu!, LoL and Valorant replay files |
@@ -190,6 +190,7 @@ It links back here.
 | War Thunder replays | `messages`, `flight` | [3DHeat-Ext-WarThunder README](https://github.com/Holdi601/3DHeat-Ext-WarThunder#the-sidecars) (its self-check counts are under `counts`; the `completeness` block is to follow) |
 | World of Tanks replays | `messages` | [3DHeat-Ext-WoT README](https://github.com/Holdi601/3DHeat-Ext-WoT#completeness) |
 | World of Warships replays | `messages` | [3DHeat-Ext-WoWs README](https://github.com/Holdi601/3DHeat-Ext-WoWs#completeness) |
+| Deadlock demos | `packets`, `entities`, `strings`, `units` | [3DHeat-Ext-Deadlock: Completeness](https://github.com/Holdi601/3DHeat-Ext-Deadlock#completeness) |
 | Squad server demos | `entities`, `packets` | [3DHeat-Ext-Squad README](https://github.com/Holdi601/3DHeat-Ext-Squad#completeness) |
 | CS2 demos | `events`, `props`, `strings`, `packets` | [3DHeat-CS2 README](https://github.com/Holdi601/3DHeat-CS2#completeness) |
 | Dota 2 replays (watcher) | `packets`, `entities`, `strings`, `units`, `combatlog` | [Dota 2 replays](https://github.com/Holdi601/3DHeat-Watcher/blob/main/docs/game-dota-replays.md) |
