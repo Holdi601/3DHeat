@@ -142,7 +142,11 @@ local model (an OpenAI-compatible server: env `local_llm_url`,
 keeps the values, choices and tags, and rewrites the baseline. `--lang de,fr`
 picks languages, `--dry` only counts, `--baseline` only rewrites the list,
 `--status <file>` writes progress for a status page. It can stop and go on:
-each run asks only what is still left.
+each run asks only what is still left. When the server cannot be reached
+(timed out, refused, busy) it waits and asks again, longer each time (up to
+10 minutes between tries), with the status "waiting for Qwen" and the last
+error; it stops only after `--max-wait` hours away (default 24). A batch
+whose answer is no use stays English for a later run.
 
 `src/i18n/glossary.<lang>.json` (German and French so far) holds one word per
 term of the program (German: "Heatmap" for the map, "Heat" for the value,

@@ -11,6 +11,7 @@
 //   --batch <n>       messages per request (default 25)
 //   --parallel <n>    requests at once (default 1; more only if the server has the slots)
 //   --examples        print the examples a language's requests start with, and stop
+//   --max-wait <h>    hours to wait for a server that is away before stopping (default 24)
 //
 // The server: env local_llm_url (http://host:port), local_llm_model, and the
 // bearer token in local_llm_auth_token (never printed). Which messages count as
@@ -29,6 +30,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { looksEnglish, tagsOf, translatableWords, untranslatedKeys } from '../src/i18n/untranslated.ts';
 import { argumentNames, messageParts } from '../src/i18n/message.ts';
+import { withRetry } from './i18n-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCALES = join(ROOT, 'src/i18n/locales');
@@ -45,6 +47,7 @@ const BASELINE_ONLY = args.includes('--baseline');
 const BATCH = Number(opt('--batch') ?? 25);
 const STATUS = opt('--status');
 const PARALLEL = Math.max(1, Number(opt('--parallel') ?? 1));
+const MAX_WAIT_MS = Number(opt('--max-wait') ?? 24) * 3600_000;
 
 const ENGLISH_NAMES = {
   be: 'Belarusian', bg: 'Bulgarian', bs: 'Bosnian', ca: 'Catalan', cs: 'Czech', da: 'Danish', de: 'German', el: 'Greek', es: 'Spanish', et: 'Estonian',
@@ -162,7 +165,7 @@ function postJson(url, body, token) {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
-          if (res.statusCode !== 200) return reject(new Error(`server said ${res.statusCode}`));
+          if (res.statusCode !== 200) return reject(Object.assign(new Error(`server said ${res.statusCode}`), { statusCode: res.statusCode }));
           try {
             resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
           } catch (e) {
@@ -270,18 +273,43 @@ async function translateLanguage(lang) {
     else delete all[lang];
     writeCatalog(SAME, all);
   };
+  // The server may be away a while (a PC asleep, a network gone, its one slot busy): wait and ask again,
+  // longer each time, for up to --max-wait hours (status "waiting for Qwen"). An answer that is no use is
+  // asked three times, then its batch stays English for a later run; five such batches in a row stop the run.
+  let skippedInARow = 0;
   const askHard = async (batch) => {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await ask(lang, batch, examplesFor(batch));
-      } catch (e) {
+    const r = await withRetry(() => ask(lang, batch, examplesFor(batch)), {
+      maxWaitMs: MAX_WAIT_MS,
+      onWait: (e, ms, since) => {
+        status.state = 'waiting for Qwen';
         status.error = `${lang}: ${e.message}`;
+        status.lastError = { at: new Date().toISOString(), message: status.error };
+        status.waitingSince = new Date(since).toISOString();
+        status.retryAt = new Date(Date.now() + ms).toISOString();
         saveStatus();
-        // The server may be away a while (a laptop asleep, a network gone): wait longer each time, up to about an hour in all.
-        if (attempt === 8) throw e;
-        await new Promise((r) => setTimeout(r, Math.min(15 * 60_000, 15_000 * 2 ** attempt)));
-      }
+        console.log(`waiting for Qwen ${Math.round(ms / 1000)} s (${status.error})`);
+      },
+      onRecover: () => {
+        status.state = 'running';
+        status.error = null;
+        delete status.waitingSince;
+        delete status.retryAt;
+        saveStatus();
+        console.log('Qwen answers again');
+      },
+      onAnswerError: (e, n) => {
+        status.lastError = { at: new Date().toISOString(), message: `${lang}: ${e.message}` };
+        saveStatus();
+        console.log(`unusable answer (${n}): ${e.message}`);
+      },
+    });
+    if (r.ok) {
+      skippedInARow = 0;
+      return r.value;
     }
+    if (++skippedInARow >= 5) throw new Error(`five batches in a row without a usable answer: ${r.error.message}`);
+    console.log(`left ${batch.length} messages for a later run: ${r.error.message}`);
+    return {};
   };
   for (let i = 0; i < todo.length; i += BATCH * PARALLEL) {
     const batches = [];
@@ -323,6 +351,7 @@ try {
 } catch (e) {
   status.state = 'failed';
   status.error = e.message;
+  delete status.retryAt;
   console.error(`stopped: ${e.message}`);
   process.exitCode = 1;
 } finally {
