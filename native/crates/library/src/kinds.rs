@@ -171,6 +171,16 @@ pub fn game_id(raw: &str) -> Option<&'static str> {
         "battlefield-6" | "bf6" => "bf6",
         "battlefield-4" | "bf4" => "bf4",
         "battlefield-1" | "bf1" => "bf1",
+        "battlefield-v" | "bfv" => "bfv",
+        "battlefield-2042" | "bf2042" => "bf2042",
+        "battlefield-hardline" | "bfh" => "bfh",
+        "battlefield-3" | "bf3" => "bf3",
+        "battlefield-bad-company-2" | "battlefield:-bad-company-2" | "bc2" | "bfbc2" => "bc2",
+        "battlefield-heroes" | "bfheroes" => "bfheroes",
+        "battlefield-2142" | "bf2142" => "bf2142",
+        "battlefield-2" | "bf2" => "bf2",
+        "battlefield-vietnam" | "bfvietnam" => "bfvietnam",
+        "battlefield-1942" | "bf1942" => "bf1942",
         "forza" | "forza-horizon" | "forza-motorsport" => "forza",
         "acrally" | "assetto-corsa-rally" => "acrally",
         "beamng" | "beamng-drive" => "beamng",
@@ -216,5 +226,25 @@ mod tests {
         assert_eq!(game_from_path(&PathBuf::from("E:/d/replays-raw/cs2/pro/x.dem")), Some("cs2"));
         assert_eq!(game_from_path(&PathBuf::from("E:/d/stuff/x.dem")), None);
         assert_eq!(game_id("Battlefield 6"), Some("bf6"));
+    }
+
+    #[test]
+    fn every_battlefield_levels_folder() {
+        for (folder, id) in [
+            ("battlefield-v", "bfv"),
+            ("battlefield-2042", "bf2042"),
+            ("battlefield-hardline", "bfh"),
+            ("battlefield-3", "bf3"),
+            ("battlefield-bad-company-2", "bc2"),
+            ("battlefield-heroes", "bfheroes"),
+            ("battlefield-2142", "bf2142"),
+            ("battlefield-2", "bf2"),
+            ("battlefield-vietnam", "bfvietnam"),
+            ("battlefield-1942", "bf1942"),
+        ] {
+            assert_eq!(game_from_path(&PathBuf::from(format!("E:/d/levels/{folder}/Level_A.glb"))), Some(id), "{folder}");
+        }
+        assert_eq!(game_id("Battlefield: Bad Company 2"), Some("bc2"));
+        assert_eq!(game_id("Battlefield V"), Some("bfv"));
     }
 }

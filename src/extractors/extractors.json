@@ -35,7 +35,7 @@
     {
       "id": "heat3d-battlefield",
       "name": "Battlefield",
-      "games": ["Battlefield 6", "Battlefield 4", "Battlefield 1"],
+      "games": ["Battlefield 6", "Battlefield 2042", "Battlefield V", "Battlefield 1", "Battlefield Hardline", "Battlefield 4", "Battlefield 3", "Battlefield: Bad Company 2", "Battlefield Heroes", "Battlefield 2142", "Battlefield 2", "Battlefield Vietnam", "Battlefield 1942"],
       "what": "Levels from your own install into 3D levels: terrain, placed meshes and colour maps",
       "repo": "Holdi601/3DHeat-Ext-Battlefield",
       "assets": {"windows-x64": "{id}-{version}-windows-x64.zip"},

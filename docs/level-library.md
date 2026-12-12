@@ -31,11 +31,15 @@ With nothing stored the list says *Empty. Load a map or model, then "Save to lib
 
 Some levels go to the library by themselves when loaded, so data on their map
 finds them later: the Dota 2 map from the Dota tool, Siege maps from the R6
-Maps tool, and Battlefield 4 and Battlefield 1 levels from the Battlefield
-tool (their part names end in ` @battlefield-4/<Level>`). For a table whose
+Maps tool, and Battlefield levels from the Battlefield tool (their part names
+end in ` @<game folder>/<Level>`: `battlefield-4`, `battlefield-1`,
+`battlefield-v`, `battlefield-2042`, `battlefield-hardline`, `battlefield-3`,
+`battlefield-bad-company-2`, `battlefield-heroes`, `battlefield-2142`,
+`battlefield-2`, `battlefield-vietnam`, `battlefield-1942`). For a table whose
 `map` column names such a level (`MP_Prison`), the panel shows a button for it
-and loads it by itself when no level is loaded yet; a name both games use
-(`MP_Naval`) shows both and loads neither by itself.
+and loads it by itself when no level is loaded yet; case, `_`, `-` and spaces
+do not matter (`strike at karkand` finds `Strike_at_Karkand`). A name two games
+use (`MP_Naval`) shows both and loads neither by itself.
 
 A Gunner, HEAT, PC! mission (from the Watcher's recorder mod) names its map,
 but no extractor writes that game's maps yet. Until a level of that name is in

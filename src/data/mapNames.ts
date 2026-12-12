@@ -3,7 +3,7 @@
  * the file (`avg_netherlands` -> "Netherlands", `MP_Prison` -> "Operation
  * Locker", `de_dust2` -> "Dust II"): the game's prefixes and suffixes left out,
  * the words spaced and capitalised. Names the file cannot tell (Battlefield 4's
- * code names) come from a short list; anything unknown is still readable.
+ * and 3's code names) come from a short list; anything unknown is still readable.
  */
 
 import { t } from '../i18n';
@@ -53,6 +53,42 @@ const BF4: Record<string, string> = {
   xp7_valley: 'Dragon Valley 2015',
 };
 
+/** Battlefield 3's code names, as the maps are called in the game. */
+const BF3: Record<string, string> = {
+  mp_001: 'Grand Bazaar',
+  mp_003: 'Teheran Highway',
+  mp_007: 'Caspian Border',
+  mp_011: 'Seine Crossing',
+  mp_012: 'Operation Firestorm',
+  mp_013: 'Damavand Peak',
+  mp_017: 'Noshahr Canals',
+  mp_018: 'Kharg Island',
+  mp_subway: 'Operation Metro',
+  xp1_001: 'Strike at Karkand',
+  xp1_002: 'Gulf of Oman',
+  xp1_003: 'Sharqi Peninsula',
+  xp1_004: 'Wake Island',
+  xp2_factory: 'Scrapmetal',
+  xp2_office: 'Operation 925',
+  xp2_palace: 'Donya Fortress',
+  xp2_skybar: 'Ziba Tower',
+  xp3_desert: 'Bandar Desert',
+  xp3_alborz: 'Alborz Mountains',
+  xp3_shield: 'Armored Shield',
+  xp3_valley: 'Death Valley',
+  xp4_quake: 'Epicenter',
+  xp4_fd: 'Markaz Monolith',
+  xp4_parl: 'Azadi Palace',
+  xp4_rubble: 'Talah Market',
+  xp5_001: 'Operation Riverside',
+  xp5_002: 'Nebandan Flats',
+  xp5_003: 'Kiasar Railroad',
+  xp5_004: 'Sabalan Pipeline',
+};
+
+/** The Battlefield games whose levels are called by code names, by their levels folder. */
+const CODE_NAMES: Record<string, Record<string, string>> = { 'battlefield-4': BF4, 'battlefield-3': BF3 };
+
 /** Words written in capitals or another way than capitalised. */
 const WORDS: Record<string, string> = { ii: 'II', iii: 'III', usa: 'USA', uk: 'UK', ussr: 'USSR', ww2: 'WW2', vr: 'VR', cw: 'Cold War', wwii: 'WWII' };
 
@@ -81,7 +117,7 @@ export function mapTitle(game: string, name: string, path = ''): string {
   const n = name.replace(/-\d+m-preview$/i, '');
   const lower = n.toLowerCase();
   let title: string;
-  if (game === 'battlefield-4' && BF4[lower]) title = BF4[lower];
+  if (CODE_NAMES[game]?.[lower]) title = CODE_NAMES[game][lower];
   else if (/^battlefield/.test(game)) title = titleWords(n.replace(/^(mp|xp\d+)_/i, '').replace(/_textured_ground_nav$/i, ''));
   else if (game === 'warthunder') {
     const air = /^air_/i.test(n);

@@ -36,6 +36,7 @@ import { canResimplify, cancelResimplify, resimplifyLevel } from '../../render/l
 import { DOTA_GAME, dotaLevel, isDotaLevel } from '../../tactics/dotaMap';
 import { bestR6Level, parseR6GameKey, r6GameKey, r6LevelOf, useR6Maps } from '../../data/r6Level';
 import { frostbiteGameKey, frostbiteLevelOf, frostbiteLevelsFor, parseFrostbiteGameKey, useFrostbiteMaps } from '../../data/frostbiteLevel';
+import { folderGameName } from '../../data/mapNames';
 import { Check, Section, Slider } from '../controls';
 import { int, num, t } from '../../i18n';
 import { SortControl } from '../sort/SortControl';
@@ -294,11 +295,6 @@ let lastR6Auto = '';
 /** The same for the Battlefield level picked for a set of tables. */
 let lastBfAuto = '';
 
-/** `battlefield-4` as a title: `Battlefield 4`. */
-function gameTitle(game: string): string {
-  return game.replace(/^battlefield-/, 'Battlefield ');
-}
-
 export function LevelPanel() {
   useUnits();
   const level = useStore((s) => s.level);
@@ -543,7 +539,7 @@ export function LevelPanel() {
             : t('heat.levelPanel.importedAt', { lod: lodLabel(lod) }),
           ...(dota ? [t('heat.levelPanel.dota3dNotice')] : []),
           ...(r6Kept && r6 ? [t('heat.levelPanel.r6Kept', { map: r6.map })] : []),
-          ...(bfKept && bf ? [t('heat.levelPanel.bfKept', { map: bf.map, game: gameTitle(bf.game) })] : []),
+          ...(bfKept && bf ? [t('heat.levelPanel.bfKept', { map: bf.map, game: folderGameName(bf.game) })] : []),
         ].join(' '),
       );
     } catch (err) {
@@ -832,9 +828,9 @@ export function LevelPanel() {
               key={o.meta.id}
               disabled={!!busy}
               onClick={() => void loadBf(o)}
-              title={t('heat.levelPanel.bfTitle', { map: id.map, game: gameTitle(id.game) })}
+              title={t('heat.levelPanel.bfTitle', { map: id.map, game: folderGameName(id.game) })}
             >
-              {t('heat.levelPanel.bf', { map: id.map, game: gameTitle(id.game) })}
+              {t('heat.levelPanel.bf', { map: id.map, game: folderGameName(id.game) })}
             </button>
           );
         })}

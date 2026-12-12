@@ -26,6 +26,16 @@ const GAMES: Record<string, GameInfo> = {
   bf6: { name: 'Battlefield 6', mark: 'BF6', hue: 25 },
   bf4: { name: 'Battlefield 4', mark: 'BF4', hue: 200 },
   bf1: { name: 'Battlefield 1', mark: 'BF1', hue: 30 },
+  bfv: { name: 'Battlefield V', mark: 'BFV', hue: 15 },
+  bf2042: { name: 'Battlefield 2042', mark: '2042', hue: 185 },
+  bfh: { name: 'Battlefield Hardline', mark: 'BFH', hue: 50 },
+  bf3: { name: 'Battlefield 3', mark: 'BF3', hue: 210 },
+  bc2: { name: 'Battlefield: Bad Company 2', mark: 'BC2', hue: 40 },
+  bfheroes: { name: 'Battlefield Heroes', mark: 'BFHe', hue: 100 },
+  bf2142: { name: 'Battlefield 2142', mark: '2142', hue: 230 },
+  bf2: { name: 'Battlefield 2', mark: 'BF2', hue: 75 },
+  bfvietnam: { name: 'Battlefield Vietnam', mark: 'BFVN', hue: 110 },
+  bf1942: { name: 'Battlefield 1942', mark: '1942', hue: 35 },
   forza: { name: 'Forza', mark: 'FZ', hue: 330 },
   acrally: { name: 'Assetto Corsa Rally', mark: 'ACR', hue: 0 },
   ac: { name: 'Assetto Corsa', mark: 'AC', hue: 8 },
@@ -44,13 +54,15 @@ const GAMES: Record<string, GameInfo> = {
 /** The Library's game id for a name an extractor or a file uses (`War Thunder`, `battlefield-6`). */
 export function canonGame(raw: string | null | undefined): string {
   if (!raw) return '';
-  const s = raw.trim().toLowerCase().replace(/[_ .]+/g, '-');
+  const s = raw.trim().toLowerCase().replace(/:/g, '').replace(/[_ .]+/g, '-');
   const alias: Record<string, string> = {
     'war-thunder': 'warthunder', wt: 'warthunder', 'dcs-world': 'dcs', 'counter-strike-2': 'cs2', csgo: 'cs2', dota: 'dota2', 'dota-2': 'dota2',
     'rainbow-six-siege': 'r6', siege: 'r6', 'world-of-warships': 'wows', 'world-of-tanks': 'wot', 'il-2': 'il2', 'il-2-sturmovik': 'il2',
     'battlefield-6': 'bf6', 'battlefield-4': 'bf4', 'battlefield-1': 'bf1', 'forza-horizon': 'forza', 'forza-motorsport': 'forza',
     'assetto-corsa-rally': 'acrally', 'assetto-corsa': 'ac', 'assetto-corsa-competizione': 'acc', 'assetto-corsa-evo': 'acevo', 'beamng-drive': 'beamng', 'arma-reforger': 'reforger', 'league-of-legends': 'lol',
     'arma-3': 'arma3', 'hell-let-loose-vietnam': 'hllv',
+    'battlefield-v': 'bfv', 'battlefield-2042': 'bf2042', 'battlefield-hardline': 'bfh', 'battlefield-3': 'bf3', 'battlefield-bad-company-2': 'bc2',
+    'battlefield-heroes': 'bfheroes', 'battlefield-2142': 'bf2142', 'battlefield-2': 'bf2', 'battlefield-vietnam': 'bfvietnam', 'battlefield-1942': 'bf1942',
   };
   if (alias[s]) return alias[s];
   return GAMES[s] ? s : '';

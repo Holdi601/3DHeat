@@ -4,7 +4,7 @@ import { asyncBufferFromFile } from './parquet';
 import type { StoredLevelMeta } from './levelLibrary';
 
 /**
- * Battlefield 4 and Battlefield 1 levels from the Battlefield maps tool
+ * Battlefield levels from the Battlefield maps tool
  * (`heat3d-battlefield-maps level`, github.com/Holdi601/3DHeat-Ext-Battlefield),
  * matched to tables whose `map` column names a level (`MP_Prison`).
  *
@@ -15,12 +15,13 @@ import type { StoredLevelMeta } from './levelLibrary';
  */
 
 export interface FrostbiteLevelId {
-  /** `battlefield-4`, `battlefield-1`. */
+  /** The game's levels folder: `battlefield-4`, `battlefield-1`, `battlefield-bad-company-2`. */
   game: string;
   map: string;
 }
 
-const PART = /\s@(battlefield-[0-9a-z]+)\/([A-Za-z0-9_\-]+)\s*$/;
+/** A part's level: ` @<game folder>/<Level>`, the folder `battlefield-` and more (`battlefield-bad-company-2`). */
+const PART = /\s@(battlefield(?:-[0-9a-z]+)+)\/([A-Za-z0-9_\-]+)\s*$/;
 const KEY = 'frostbite:';
 
 /** The Battlefield level a loaded model is, from its part names; null for any other model. */
@@ -45,6 +46,7 @@ export function parseFrostbiteGameKey(game: string | undefined): FrostbiteLevelI
   return { game: rest.slice(0, colon), map: rest.slice(colon + 1) };
 }
 
+/** A level name as it is compared: case, `_`, `-` and spaces left out (`Strike_at_Karkand` is `strike at karkand`). */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /**
@@ -69,8 +71,18 @@ export const useFrostbiteMaps = create<FrostbiteMapsState>((set) => ({
   set: (wanted) => set({ wanted }),
 }));
 
-/** A level name as a table's `map` column gives it: letters, digits and underscores, starting with a letter. */
-const LEVEL_NAME = /^[A-Za-z][A-Za-z0-9_]{2,40}$/;
+/**
+ * A level name as a table's `map` column gives it: letters, digits, underscores, dashes and spaces
+ * (`MP_Prison`, `Strike_at_Karkand`, `strike at karkand`), at least one letter.
+ */
+const LEVEL_NAME = /^(?=[0-9_ -]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9_ -]{2,60}$/;
+
+/** The level a table's `map` value names, trimmed; null for a value that names none. */
+export function tableLevelName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return LEVEL_NAME.test(name) ? name : null;
+}
 
 /** Notes which maps picked Parquet tables are on, from the first row's `map` (or `level`) column. */
 export async function noteFrostbiteMaps(files: File[]): Promise<void> {
@@ -83,8 +95,8 @@ export async function noteFrostbiteMaps(files: File[]): Promise<void> {
       const column = ['map', 'level', 'mapName'].find((c) => names.includes(c));
       if (!column || Number(metadata.num_rows) === 0) continue;
       const rows = (await parquetReadObjects({ file: buf, metadata, columns: [column], rowStart: 0, rowEnd: 1 })) as Array<Record<string, unknown>>;
-      const value = rows[0]?.[column];
-      if (typeof value === 'string' && LEVEL_NAME.test(value) && !found.includes(value)) found.push(value);
+      const value = tableLevelName(rows[0]?.[column]);
+      if (value && !found.includes(value)) found.push(value);
     } catch {
       // Not a table this can read: nothing to offer for it.
     }
