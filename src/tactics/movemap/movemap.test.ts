@@ -21,7 +21,7 @@ import {
   spotX,
   spotZ,
 } from "./route";
-import { answer, classSpeed, fieldFor, sourceSpots } from "./query";
+import { answer, classSpeed, fieldFor, profileFor, sourceSpots } from "./query";
 import { bandColor, bandWidth, buildMoveOverlay } from "./overlay";
 
 /** The CS2 tool's made-up level and what it computes on it (heat3d_cs2 tools/movemap_parity.py). */
@@ -234,6 +234,21 @@ describe("class speeds and the picture", () => {
     expect(classSpeed("cs2", "rifle", true)).toBe(250);
     expect(classSpeed("cs2", "rifle", false)).toBe(215);
     expect(classSpeed("cs2", "dmr", false)).toBe(200);
+    // A CS2 map in its own units is not converted, whatever its metres per unit.
+    expect(classSpeed("cs2", "all", true, 0.0254)).toBe(250);
+  });
+
+  it("runs a game without a table of its own at the generic speed in the map's units", async () => {
+    // Regression (smoke-fastest-way 2026-12-12): the made-up map (game "test", inches) was crossed at
+    // 3.5 inches a second - the generic table's metres a second taken as map units, 39 times too slow.
+    const m = await load();
+    expect(m.head.game).toBe("test");
+    expect(m.head.metresPerUnit).toBeCloseTo(0.0254, 9);
+    const mps = classSpeed("test", "all", true);
+    expect(classSpeed("test", "all", true, 0.0254)).toBeCloseTo(mps / 0.0254, 9);
+    expect(profileFor(m, "all", true).speed).toBeCloseTo(mps / 0.0254, 9);
+    // A map in metres keeps metres a second.
+    expect(classSpeed("test", "all", true, 1)).toBeCloseTo(mps, 9);
   });
 
   it("bands the times in whole steps and draws the way", async () => {

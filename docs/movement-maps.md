@@ -14,7 +14,7 @@ It needs the level's **movement map** (`<level>.movemap.bin`), which your map to
 
 1. Load the level (from your levels folder, or with your data). Its movement map, when it lies beside the level, is read by itself. Otherwise open **Fastest way** and use **Pick a movement map file…**.
 2. **From:** a side's spawn (**T spawn**, **CT spawn**), or **A spot…** and click on the map where to start.
-3. **Weapon:** which class of gun the players carried in the replays (**Any weapon**, **Rifle**, **Sniper rifle**, **SMG**, **Pistol only**, **Shotgun**, **Machine gun**). **Knife out** times the map at the fastest anyone runs; off, at the speed with that weapon in hand ([speeds](tactics-speeds.md)).
+3. **Weapon:** which class of gun the players carried in the replays (**Any weapon**, **Rifle**, **Sniper rifle**, **SMG**, **Pistol only**, **Shotgun**, **Machine gun**). **Knife out** times the map at the fastest anyone runs; off, at the speed with that weapon in hand ([speeds](tactics-speeds.md)). A map of a game without a speed table of its own is timed at the generic speeds, turned into the map's units (its `metresPerUnit`).
 4. **Click on the map**, then click where you want to go, as often as you like. **Esc** or **Done clicking** gives the clicks back to the board's tool.
 
 The answer:

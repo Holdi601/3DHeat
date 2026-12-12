@@ -7,7 +7,7 @@
  * frame drew, and fails (exit 1) when a flight's p99 is over `--max-p99` or its longest frame over `--max-frame`,
  * or when the plants level draws no trees at all.
  *
- *   node tools/probe-plants.mjs [--backend=webgpu|webgl2] [--trees=1000000] [--port=5317] [--seconds=8]
+ *   node tools/probe-plants.mjs [--backend=webgpu|webgl2] [--trees=1000000] [--port=5317 | --url=URL] [--seconds=8]
  *                               [--max-p99=20] [--max-frame=50] [--out=DIR] [real.glb ...]
  *
  * Frames are unpaced (no vsync), so a gap is what a frame costs, not the display's 16.7 ms.
@@ -54,12 +54,17 @@ const files = createServer((q, r) => {
 await new Promise((res) => files.listen(0, '127.0.0.1', res));
 const FILE_PORT = files.address().port;
 
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
-  env: { ...process.env, BROWSER: 'none' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-  windowsHide: true,
-});
-await new Promise((res, rej) => {
+// `--url=`: a dev server that runs already (Vite 8 allows one dev process per checkout: a second one refuses to start).
+const URL_GIVEN = opt('url', '');
+const BASE = URL_GIVEN ? URL_GIVEN.replace(/\/?$/, '/') : `http://127.0.0.1:${PORT}/`;
+const server = URL_GIVEN
+  ? null
+  : spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+      env: { ...process.env, BROWSER: 'none' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+if (server) await new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error('dev server did not start')), 120_000);
   server.stdout.on('data', (d) => {
     if (/Local:|ready in/i.test(String(d))) {
@@ -85,7 +90,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.routeWebSocket(/./, () => {});
-    await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+    await page.goto(`${BASE}?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
     await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
     const load = await page.evaluate(async ([n, port]) => {
       const bytes = await (await fetch(`http://127.0.0.1:${port}/${encodeURIComponent(n)}`)).blob();
@@ -182,6 +187,6 @@ try {
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify(results, null, 1));
   await browser.close();
   files.close();
-  server.kill();
+  server?.kill();
 }
 process.exitCode = failed ? 1 : 0;

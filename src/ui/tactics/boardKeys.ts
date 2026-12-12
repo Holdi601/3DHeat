@@ -9,6 +9,7 @@
  */
 
 import { BOARD_TOOLS, usePlanStore } from '../../state/planStore';
+import { useMoveMap } from '../../tactics/movemap/store';
 import { t } from '../../i18n';
 import { TASKS, taskDef } from '../../tactics/tasks';
 import { confirmDialog } from '../shell/kit';
@@ -63,7 +64,10 @@ export function boardKeyDown(ev: KeyboardEvent): boolean {
     return true;
   }
   if (hit('cancel', ev)) {
-    if (board.aiming) board.startAim(null);
+    const move = useMoveMap.getState();
+    // "Fastest way" asking for a spot (its "Click on the map" or "A spot…") stops asking first.
+    if (move.picking) move.setPicking(false);
+    else if (board.aiming) board.startAim(null);
     else if (board.taskPicker) board.setTaskPicker(false);
     else if (board.taskDraft) {
       // Esc keeps what a task has of its points, if that is enough for it; else it stays as it was.

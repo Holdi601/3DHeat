@@ -49,16 +49,28 @@ export const CLASS_PROFILE: Record<string, string> = {
   lmg: "m249",
 };
 
-/** Run speed (the map's units a second) for a class of gun, or with the knife out (the fastest anyone runs). */
-export function classSpeed(game: string, cls: string, knife: boolean): number {
+/**
+ * Run speed (the map's units a second) for a class of gun, or with the knife out (the fastest anyone runs).
+ * `metresPerUnit` is the map's own (its header): a game without a table of its own runs at the generic
+ * table's metres a second, turned into the map's units (a map in inches would otherwise be crossed 39 times
+ * too slowly).
+ */
+export function classSpeed(
+  game: string,
+  cls: string,
+  knife: boolean,
+  metresPerUnit?: number,
+): number {
   const table = speedTable(game);
   const id = knife || cls === "all" ? "knife" : CLASS_PROFILE[cls];
   const p =
     table.profiles?.find((x) => x.id === id) ??
     table.profiles?.find((x) => x.id === "knife");
   const run = p?.modes.run ?? table.classes.infantry?.modes.run ?? 250;
-  // The table's own unit (CS2: units a second, as the map).
-  return table.unit === "u/s" ? run : toMetresPerSecond(table, run);
+  // The game's own table in its own units (CS2: units a second, as the map).
+  if (table.unit === "u/s" && table.game === game) return run;
+  const mps = toMetresPerSecond(table, run);
+  return metresPerUnit && metresPerUnit > 0 ? mps / metresPerUnit : mps;
 }
 
 export function profileFor(
@@ -66,7 +78,9 @@ export function profileFor(
   cls: string,
   knife: boolean,
 ): MoveProfile {
-  return cs2Profile(classSpeed(m.head.game, cls, knife));
+  return cs2Profile(
+    classSpeed(m.head.game, cls, knife, m.head.metresPerUnit),
+  );
 }
 
 /** The spots a question starts from: a side's spawn points, or the spot under a point. */

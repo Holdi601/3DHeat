@@ -5,6 +5,7 @@ import { usePlanStore } from '../state/planStore';
 import { boardKeyDown } from '../ui/tactics/boardKeys';
 import { answerConfirm } from '../ui/shell/kit';
 import { BoardScene, figureHeading } from './scene';
+import { useMoveMap } from './movemap/store';
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
 const st = () => usePlanStore.getState();
@@ -80,6 +81,19 @@ describe('the board tools', () => {
     st().click(at(5, 5), null);
     key('Escape');
     expect(st().plan.arrows).toHaveLength(1);
+  });
+
+  it('stops "Fastest way" asking for a spot with Esc, and keeps the selection then (smoke-fastest-way 2026-12-12)', () => {
+    const id = place('soldier', 0, 0);
+    st().select(id);
+    useMoveMap.getState().setPicking(true);
+    expect(key('Escape').handled).toBe(true);
+    expect(useMoveMap.getState().picking).toBe(false);
+    expect(st().selected).toBe(id);
+    useMoveMap.getState().pickFrom();
+    key('Escape');
+    expect(useMoveMap.getState().picking).toBe(false);
+    expect(useMoveMap.getState().pickingFrom).toBe(false);
   });
 
   it('takes the last point back with Backspace, and keeps a half-drawn route when the tool changes', () => {

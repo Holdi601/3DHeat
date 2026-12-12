@@ -68,7 +68,7 @@ const shot = (name) =>
 const panel = () =>
   page
     .locator("section, .section")
-    .filter({ has: page.getByText("Fastest way", { exact: true }) })
+    .filter({ has: page.getByRole("button", { name: "Fastest way", exact: true }) })
     .last();
 const boardClick = (p) =>
   page.evaluate(async ([x, y, z]) => {
@@ -89,17 +89,32 @@ const moveState = () =>
       quads: s.overlay ? s.overlay.tris.count / 6 : 0,
     };
   });
-const waitAnswer = () =>
-  page.waitForFunction(
-    async () => {
+// Polled from here: waitForFunction does not wait for an async predicate (its promise counts as true at once).
+const waitAnswer = async () => {
+  for (const until = Date.now() + 30_000; Date.now() < until; ) {
+    const ok = await page.evaluate(async () => {
       const { useMoveMap } =
         await globalThis.__3dheat.modules["tactics/movemap/store"]();
       const s = useMoveMap.getState();
       return s.status === "idle" && !!s.field && !!s.answer;
-    },
-    null,
-    { timeout: 30_000 },
-  );
+    });
+    if (ok) return;
+    await page.waitForTimeout(100);
+  }
+  throw new Error("no answer in 30 s");
+};
+/** The run speed the board uses on this map (the map's units a second) and the time the routing library gives from the spawn. */
+const ownTime = (to) =>
+  page.evaluate(async ([x, y, z]) => {
+    const { useMoveMap, currentMap } =
+      await globalThis.__3dheat.modules["tactics/movemap/store"]();
+    const q = await import("/src/tactics/movemap/query.ts");
+    const s = useMoveMap.getState();
+    const m = currentMap(s);
+    const profile = q.profileFor(m, s.cls, s.knife);
+    const f = q.fieldFor(m, s.from, profile);
+    return { speed: profile.speed, allowed: q.answer(m, f, s.from, { x, y, z }, s.cls).allowed };
+  }, to);
 
 try {
   await page.goto(url, { timeout: 240_000 });
@@ -111,7 +126,8 @@ try {
 
   await step("the Tactics tab and the Fastest way section", async () => {
     await page.getByRole("tab", { name: /^Tactics/ }).click();
-    const title = page.getByText("Fastest way", { exact: true }).first();
+    // The section's header: a button named by its title (its arrow is hidden from the name, not from its text).
+    const title = page.getByRole("button", { name: "Fastest way", exact: true }).first();
     await title.waitFor({ timeout: 30_000 });
     // Closed while there is no map: open it.
     if (
@@ -150,7 +166,7 @@ try {
   });
 
   await step("T spawn, Click on the map, a spot", async () => {
-    await page.getByRole("button", { name: "T spawn" }).click();
+    await page.getByRole("button", { name: "T spawn", exact: true }).click();
     await page.getByRole("button", { name: "Click on the map" }).click();
     const s = await moveState();
     expect(s.picking, 'not picking after "Click on the map"');
@@ -158,7 +174,14 @@ try {
     await waitAnswer();
     const a = await moveState();
     expect(a.answer.allowed !== null, "no time to the spot");
-    if (WANT) {
+    // The board's answer is the routing library's (whose times are the tool's: movemap.test.ts parity);
+    // at the tool's own speed, it is the tool's time itself.
+    const own = await ownTime(TO);
+    expect(
+      Math.abs(a.answer.allowed - own.allowed) < 1e-6,
+      `map time ${a.answer.allowed} != the library's ${own.allowed}`,
+    );
+    if (WANT && Math.abs(own.speed - WANT.profile.speed) < 1e-9) {
       const want = WANT.targets["past the door"].seconds;
       expect(
         Math.abs(a.answer.allowed - want) < 1e-6,
