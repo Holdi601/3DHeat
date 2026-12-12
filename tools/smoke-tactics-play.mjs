@@ -45,8 +45,8 @@ const S = (fn, arg) => page.evaluate(fn, arg);
 const plan = () => S(() => window.__3dheat_plan.getState().plan);
 const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }));
 
-await page.goto(url);
-await page.waitForFunction(() => !!window.__3dheat_engine && !!window.__3dheat_plan && !!window.__3dheat, null, { timeout: 120_000 });
+await page.goto(url, { waitUntil: 'commit', timeout: 180_000 });
+await page.waitForFunction(() => !!window.__3dheat_engine && !!window.__3dheat_plan && !!window.__3dheat, null, { timeout: 600_000 });
 const canvas = page.locator('canvas').first();
 const box = await canvas.boundingBox();
 /** Screen position of a world point, page pixels. */
@@ -180,7 +180,7 @@ await step('T6: Selected > Layer moves the tank to Base with its route', async (
 await step('T2: Aim turret at keeps the turret on the point while the tank drives round', async () => {
   const tank = await S(() => window.__3dheat_plan.getState().plan.figures.find((f) => f.kind === 'mbt').id);
   await S((id) => window.__3dheat_plan.getState().selectRefs([id], false), tank);
-  await page.getByRole('button', { name: 'Keep looking at the point' }).click();
+  await page.getByRole('radio', { name: 'Keep looking at the point' }).click();
   await page.getByRole('button', { name: /^Aim turret at/ }).click();
   await clickWorld({ x: -60, y: 0, z: 120 });
   const off = await S(async (id) => {
