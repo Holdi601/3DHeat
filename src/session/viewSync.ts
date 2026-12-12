@@ -379,7 +379,8 @@ export class ViewSync {
       const cap = s.capture() ?? null;
       if (s.clock) {
         const p = (cap ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
-        const value: ClockValue = { playing: !!p.playing, speed: p.speed ?? 1, reverse: !!p.reverse, t: s.clock.time(), w: this.env.serverNow() };
+        // Microsecond times and whole milliseconds: what a clock needs, without 17 digits each on the line.
+        const value: ClockValue = { playing: !!p.playing, speed: p.speed ?? 1, reverse: !!p.reverse, t: Math.round(s.clock.time() * 1e6) / 1e6, w: Math.round(this.env.serverNow()) };
         c[s.key] = value;
         h[s.key] = hashText(JSON.stringify([value.playing, value.speed, value.reverse]));
       } else h[s.key] = hashText(JSON.stringify(cap));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CANON, isCanonical } from '../../data/canonical';
 import { END_REASON, endReasonKey, outcomeKind } from '../../data/outcome';
@@ -12,6 +12,7 @@ import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useSessionStore } from '../../session/store';
 import { session } from '../../session/client';
+import { openSection, sectionId } from '../shell/sections';
 
 /**
  * A viewer in a session who keeps the filters in sync sees the session's filters, read-only: a viewer changes
@@ -45,6 +46,14 @@ export function FilterPanel() {
   const entries = useColumnStore((c) => c.entries);
   const later = Object.values(entries).filter((e) => e.state !== 'resident');
   const locked = useSessionStore(filtersLocked);
+  // Filters coming into force (the session's or one's own) open the section, so they are seen
+  // (user test 2026-12-12: a member saw no filters while the host's were on).
+  const inForce = !!dataset && activeFilterFlags(dataset, filters).some(Boolean);
+  const hadForce = useRef(inForce);
+  useEffect(() => {
+    if (inForce && !hadForce.current) openSection(sectionId(t('heat.filterPanel.title')));
+    hadForce.current = inForce;
+  }, [inForce]);
 
   if (!dataset) return null;
 
@@ -78,6 +87,8 @@ export function FilterPanel() {
   return (
     <Section
       title={t('heat.filterPanel.title')}
+      // Filters in force are shown, not hidden in a closed section (user test 2026-12-12: a member saw none).
+      defaultOpen={inForce || locked}
       right={
         <span style={{ color: 'var(--text-faint)' }}>{activeCount > 0 ? int(activeCount) : ''}</span>
       }

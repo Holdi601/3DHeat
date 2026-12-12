@@ -161,13 +161,17 @@ for (const [v, name, role] of [
 host.me = (await ss(host)).me;
 // The members took the host's view on joining; what follows are changes.
 await wait(3000);
-// Full sync moves the members' cameras with the host's.
+// The camera follows the host's only for those who choose it (user test 2026-12-12: a member's camera stuck to the host's).
 await S(host, () => window.__3dheat_engine.setCameraPose({ x: 77, y: 40, z: -33 }, { x: 0, y: -0.5, z: -1 }));
 await wait(3000);
 {
+  const free = await Promise.all([m1, m2].map((v) => S(v, () => window.__3dheat_engine.cameraPose().position)));
+  check("members' cameras are their own by default", free.every((c) => Math.hypot(c.x - 77, c.y - 40, c.z + 33) > 2), JSON.stringify(free));
+  for (const v of [m1, m2]) await S(v, () => window.__heat3dSession.client.setSync({ camera: true }));
+  await wait(3000);
   const cs = await Promise.all([m1, m2].map((v) => S(v, () => window.__3dheat_engine.cameraPose().position)));
   check(
-    "full sync is on by default and moves the members' cameras with the host's",
+    "\"move my camera with the host's\" moves the members' cameras with the host's",
     cs.every((c) => Math.hypot(c.x - 77, c.y - 40, c.z + 33) < 2),
     JSON.stringify(cs),
   );

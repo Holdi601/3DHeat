@@ -579,6 +579,10 @@ describe('the digest on a bad line (user test 2026-12-12, S9)', () => {
     // A still session: the parts carry no slice at all (versions, hashes, the shared layers), the whole ones every slice.
     expect(part.every((p) => !('ver' in p) && !('h' in p) && !('x' in p))).toBe(true);
     expect(whole.every((p) => Object.keys(p.h as object).length === 4)).toBe(true);
+    // Clocks as microseconds and whole milliseconds, not 17 digits each.
+    const clocks = sent.flatMap((p) => Object.values(p.c as Record<string, { t: number; w: number }>));
+    expect(clocks.length).toBeGreaterThan(0);
+    expect(clocks.every((c) => Number.isInteger(c.w) && Math.abs(c.t * 1e6 - Math.round(c.t * 1e6)) < 1e-3)).toBe(true);
     // A change lost on its way to b: the next digest (a part) says so, and b takes the host's view.
     w.lose.push({ kind: 'change', to: b.id });
     host.state.mode = 'lines';
