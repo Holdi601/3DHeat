@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearMeshHolders, figureBudgetBytes, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
+import { clearMeshHolders, figureBudgetBytes, FIGURE_APP_MAX, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
 import type { FigureMesh } from './instances';
 import { TemplateCache, type Template } from './kit';
 
@@ -151,5 +151,16 @@ describe('figure mesh budget (FB12-R stability)', () => {
     const b2 = figureBudgetBytes(2e9, null);
     expect(b2.models + b2.fine).toBe(512e6);
     expect(figureBudgetBytes(8e9, 300e6).models + figureBudgetBytes(8e9, 300e6).fine).toBe(300e6);
+  });
+
+  // FB12-D1: the app is bound by its hardware: a 64 GB machine's app gets more than a browser's 2 GB,
+  // within a quarter of what one page holds; a browser stays at 2 GB whatever the machine.
+  it('lets the app use the machine, a browser at most 2 GB', () => {
+    const app = figureBudgetBytes(64e9, null, true);
+    expect(app.models + app.fine).toBe(FIGURE_APP_MAX);
+    const small = figureBudgetBytes(8e9, null, true);
+    expect(small.models + small.fine).toBe(2e9);
+    const browser = figureBudgetBytes(64e9, null, false);
+    expect(browser.models + browser.fine).toBe(2e9);
   });
 });

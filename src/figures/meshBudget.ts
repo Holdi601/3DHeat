@@ -11,6 +11,7 @@
  * own (each renderer frees meshes not drawn for 600 frames, `render/webgpu/figures.ts`).
  */
 
+import { knownHostMemory } from '../data/hostMemory';
 import type { FigureMesh } from './instances';
 import type { Template } from './kit';
 
@@ -228,8 +229,13 @@ export class MeshLru {
   }
 }
 
-/** Bytes of memory this machine says it has (`navigator.deviceMemory`, GB, capped at 8 by browsers); 8 GB when unsaid. */
+/**
+ * Bytes of memory this machine has: read from the machine where the app (or the dev server) says it
+ * (`hostMemory.ts`), else what the browser says (`navigator.deviceMemory`, GB, capped at 8); 8 GB when unsaid.
+ */
 function deviceBytes(): number {
+  const host = knownHostMemory();
+  if (host && host.totalBytes > 0) return host.totalBytes;
   const gb = typeof navigator !== 'undefined' ? Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) : NaN;
   return (Number.isFinite(gb) && gb > 0 ? gb : 8) * 1e9;
 }
@@ -245,22 +251,42 @@ function overrideBytes(): number | null {
 }
 
 /**
- * The figure models' whole budget: a quarter of the memory the machine says it has, between 512 MB and
- * 2 GB (one WT match's models in view came to 1.4 GB). The finest builds (tens of MB each) take a third
- * of it, the rest the other builds.
+ * The most the figure caches take in the app (FB12-D1: the app is bound by its hardware only): a quarter of
+ * the 12 GiB of arrays one page holds (`MAX_TAB_ARRAY_BYTES`; the app's window is a page too, and these
+ * meshes live in it). A browser stays at 2 GB.
  */
-export function figureBudgetBytes(device = deviceBytes(), override = overrideBytes()): { models: number; fine: number } {
-  const all = override ?? Math.min(2e9, Math.max(512e6, device / 4));
+export const FIGURE_APP_MAX = 3 * 1024 ** 3;
+const FIGURE_BROWSER_MAX = 2e9;
+
+const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis;
+
+/**
+ * The figure models' whole budget: a quarter of the machine's memory, at least 512 MB, at most 2 GB in a
+ * browser (one WT match's models in view came to 1.4 GB) and `FIGURE_APP_MAX` in the app. The finest
+ * builds (tens of MB each) take a third of it, the rest the other builds.
+ */
+export function figureBudgetBytes(device = deviceBytes(), override = overrideBytes(), app = inApp()): { models: number; fine: number } {
+  const all = override ?? Math.min(app ? FIGURE_APP_MAX : FIGURE_BROWSER_MAX, Math.max(512e6, device / 4));
   const fine = Math.round(all / 3);
   return { models: all - fine, fine };
 }
 
-const budgets = figureBudgetBytes();
+// Worked out again once the machine's memory is known (it arrives after start-up).
+let budgets = figureBudgetBytes();
+let budgetsFor: unknown = knownHostMemory();
+const current = () => {
+  const host = knownHostMemory();
+  if (host !== budgetsFor) {
+    budgetsFor = host;
+    budgets = figureBudgetBytes();
+  }
+  return budgets;
+};
 
 /** Pack models, builder-worker figures and the GPU tracks' kinds. */
-export const modelLru = new MeshLru('models', () => budgets.models);
+export const modelLru = new MeshLru('models', () => current().models);
 /** The finest builds (`Template.fine`): kept while drawn, a few seconds at least. */
-export const fineLru = new MeshLru('fine', () => budgets.fine, { idleMs: 3000 });
+export const fineLru = new MeshLru('fine', () => current().fine, { idleMs: 3000 });
 
 /** The caches' state, for probes. */
 export function figureCacheState(): { models: { n: number; mb: number; budgetMb: number; evicted: number }; fine: { n: number; mb: number; budgetMb: number; evicted: number } } {
