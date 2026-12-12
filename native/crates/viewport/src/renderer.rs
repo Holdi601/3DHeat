@@ -345,6 +345,9 @@ pub enum LevelReady {
     Mesh(Vec<crate::occlusion::GpuMesh>, bool),
     /// Its atlas as a texture.
     Image(crate::occlusion::BuiltImage),
+    /// Its surface atlas (normal, roughness, metal) as a texture: made here too, a 4k one made on the
+    /// render thread held a present 58 ms.
+    Surface(crate::occlusion::BuiltImage),
     /// A new simplification's index sets (None: past the device's buffer size, the old kept).
     Indices(Option<crate::occlusion::BuiltIndices>),
     /// Anything else, applied on the render thread as it came (`level_message`): none, world
@@ -368,7 +371,11 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
         }
         (LEVEL_IMAGE, true) => {
             let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
-            LevelReady::Image(crate::occlusion::build_image(device, queue, false, width, height, mips, &b[20..])?)
+            LevelReady::Image(crate::occlusion::build_image_with(device, queue, Some(&mut crate::stage::Stager::new(device, queue)), false, width, height, mips, &b[20..])?)
+        }
+        (LEVEL_SURFACE, true) => {
+            let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
+            LevelReady::Surface(crate::occlusion::build_image_with(device, queue, Some(&mut crate::stage::Stager::new(device, queue)), false, width, height, mips, &b[20..])?)
         }
         (LEVEL_INDICES, _) => {
             let (ng, ns, ne) = (w(1)? as usize, w(2)? as usize, w(3)? as usize);
@@ -376,7 +383,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             let words: Vec<u32> = b[16..(4 + ng + ns + ne) * 4].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
             // The structure set's glass at its end, in the word after the sets.
             let glass = w(4 + ng + ns + ne).unwrap_or(0) as usize;
-            LevelReady::Indices(crate::occlusion::build_indices(device, &words[..ng], &words[ng..ng + ns], &words[ng + ns..], glass))
+            LevelReady::Indices(crate::occlusion::build_indices_with(device, Some(&mut crate::stage::Stager::new(device, queue)), &words[..ng], &words[ng..ng + ns], &words[ng + ns..], glass))
         }
         _ => LevelReady::Raw(b),
     };
@@ -390,26 +397,9 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             _ => None,
         };
         queue.submit(Some(encoder.finish()));
-        wait_for_queue(device, queue);
+        crate::stage::wait_for_queue(device, queue);
     }
     Ok(made)
-}
-
-/// Waits on the level thread for the queue's work so far (a level's copies), polling without
-/// blocking. A blocking `poll(Wait)` held wgpu's resource lock for the whole copy, and the render
-/// thread's frames waited behind it: draws of 16-67 ms while a big level's slabs came in.
-fn wait_for_queue(device: &wgpu::Device, queue: &wgpu::Queue) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    queue.on_submitted_work_done(move || {
-        let _ = tx.send(());
-    });
-    let until = Instant::now() + std::time::Duration::from_secs(30);
-    while Instant::now() < until {
-        let _ = device.poll(wgpu::PollType::Poll);
-        if rx.recv_timeout(std::time::Duration::from_millis(2)).is_ok() {
-            return;
-        }
-    }
 }
 
 /// A level's meshes with their buffers (`build_level`): a big one in slabs of at most `slab_bytes` a
@@ -419,15 +409,16 @@ pub fn build_level_meshes(device: &wgpu::Device, queue: &wgpu::Queue, l: LevelMe
     let parts = l.into_slabs_of(slab_bytes).unwrap_or_else(|l| vec![l]);
     let mut made = Vec::with_capacity(parts.len());
     let log = std::env::var("HEAT3D_VIEWPORT_PROFILE").is_ok_and(|v| v == "1");
+    let mut stager = crate::stage::Stager::new(device, queue);
     for (k, part) in parts.into_iter().enumerate() {
         let t0 = Instant::now();
-        let Some(m) = crate::occlusion::GpuMesh::new(device, &part, if k == 0 { "level" } else { "level slab" }, false) else { continue };
+        let Some(m) = crate::occlusion::GpuMesh::new_staged(device, &mut stager, &part, if k == 0 { "level" } else { "level slab" }) else { continue };
         drop(part);
         let t1 = Instant::now();
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("level touch") });
         let _scratch = m.touch(device, &mut encoder);
         queue.submit(Some(encoder.finish()));
-        wait_for_queue(device, queue);
+        crate::stage::wait_for_queue(device, queue);
         if log {
             let ms = |a: Instant, b: Instant| (b - a).as_secs_f32() * 1e3;
             crate::note(&format!("viewport: level slab {k}: {} MB made in {:.1} ms, on the card {:.1} ms later", m.bytes >> 20, ms(t0, t1), ms(t1, Instant::now())));
@@ -1144,6 +1135,11 @@ impl Renderer {
                 // On every one of the level's meshes (a big level's slabs share it), counted once.
                 for (k, m) in self.level.iter_mut().enumerate() {
                     m.put_image_shared(&img, k == 0);
+                }
+            }
+            LevelReady::Surface(img) => {
+                for (k, m) in self.level.iter_mut().enumerate() {
+                    m.put_surface_shared(&img, k == 0);
                 }
             }
             LevelReady::Indices(sets) => {
@@ -3942,18 +3938,33 @@ mod tests {
 
     /// The level thread waits for its copies without `poll(Wait)`: that holds wgpu's resource
     /// lock (read) for the whole copy, `present` asks for it (write), and every frame stalls
-    /// behind the level (draws of 16-67 ms while a big level's slabs came in).
+    /// behind the level (draws of 16-67 ms while a big level's slabs came in). And it fills its
+    /// buffers and textures through its own staging (`stage.rs`): `create_buffer_init` and
+    /// `write_texture` leave the copies for whichever thread submits next, the render thread's
+    /// frames (draws of 53-57 ms, presents up to 116 ms while a big level came in).
     #[test]
     fn level_thread_never_blocks_the_device() {
-        let src = &include_str!("renderer.rs").replace("\r\n", "\n");
+        let norm = |s: &str| s.replace("\r\n", "\n");
+        let src = norm(include_str!("renderer.rs"));
         let start = src.find("pub fn build_level(").unwrap();
         let end = src[start..].find("\ntype Reply<T>").unwrap() + start;
-        let w0 = src[start..end].find("\nfn wait_for_queue(").unwrap() + start;
-        let w1 = src[w0..end].find("\n}\n").unwrap() + w0;
-        let (wait, rest) = (&src[w0..w1], format!("{}{}", &src[start..w0], &src[w1..end]));
-        assert!(!rest.contains("PollType::Wait"), "build_level/build_level_meshes must use wait_for_queue");
-        assert_eq!(rest.matches("wait_for_queue(device, queue)").count(), 2);
+        let level = &src[start..end];
+        assert!(!level.contains("PollType::Wait"), "build_level/build_level_meshes must use wait_for_queue");
+        assert_eq!(level.matches("crate::stage::wait_for_queue(device, queue)").count(), 2);
+        assert!(level.contains("GpuMesh::new_staged(") && !level.contains("GpuMesh::new("), "level meshes made through the stager");
+        assert!(level.contains("build_image_with(device, queue, Some(") && level.contains("build_indices_with(device, Some("), "images and index sets through the stager");
+        // The level's atlas and its surface atlas both made here, not on the render thread (`level_message`).
+        assert!(level.contains("(LEVEL_IMAGE, true) =>") && level.contains("(LEVEL_SURFACE, true) =>"), "atlas and surface atlas on the level thread");
+        let stage = norm(include_str!("stage.rs"));
+        let w0 = stage.find("pub fn wait_for_queue(").unwrap();
+        let wait = &stage[w0..w0 + stage[w0..].find("\n}\n").unwrap()];
         assert!(wait.contains("PollType::Poll") && !wait.contains("PollType::Wait"));
+        // No queue writes and no buffers made with their contents on the stager's path.
+        assert!(!stage.contains("write_buffer(") && !stage.contains("write_texture(") && !stage.contains("create_buffer_init("));
+        let occ = norm(include_str!("occlusion.rs"));
+        let made = &occ[occ.find("    fn made(").unwrap()..];
+        let made = &made[..made.find("\n    }\n").unwrap()];
+        assert_eq!(made.matches("create_buffer_init(").count() - made.matches("contents: &[0u8; 16]").count() - made.matches("contents: bytemuck::cast_slice(&flags)").count(), 1, "the mesh's buffers only through `vb` (stager or not)");
     }
 
     #[test]

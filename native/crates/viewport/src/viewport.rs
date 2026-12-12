@@ -197,6 +197,10 @@ fn spawn_level_thread(r: &Renderer, tx: &Sender<Msg>) -> Sender<Vec<u8>> {
     let (device, queue) = r.level_maker();
     let back = tx.clone();
     let spawned = std::thread::Builder::new().name("viewport level".into()).spawn(move || {
+        // Below the render thread, as its helpers (`occlusion::level_pool`).
+        if std::env::var("HEAT3D_LEVEL_POOL").as_deref() != Ok("normal") {
+            crate::occlusion::lower_this_thread();
+        }
         let mut parts = loader::Parts::default();
         for part in lrx {
             let built = crate::guard_panic("viewport: level build", || match parts.take(&part) {

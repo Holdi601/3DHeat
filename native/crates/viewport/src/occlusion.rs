@@ -541,8 +541,38 @@ fn level_pool() -> &'static rayon::ThreadPool {
     static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
     POOL.get_or_init(|| {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get());
-        rayon::ThreadPoolBuilder::new().num_threads((n / 2).max(1)).thread_name(|i| format!("level {i}")).build().expect("level threads")
+        // Below the render thread and the page's: half the cores busy at normal priority made the frames
+        // wait for a core while a big level's cells were made (`HEAT3D_LEVEL_POOL=normal`: as before).
+        let low = std::env::var("HEAT3D_LEVEL_POOL").as_deref() != Ok("normal");
+        rayon::ThreadPoolBuilder::new()
+            .num_threads((n / 2).max(1))
+            .thread_name(|i| format!("level {i}"))
+            .start_handler(move |_| {
+                if low {
+                    lower_this_thread();
+                }
+            })
+            .build()
+            .expect("level threads")
     })
+}
+
+/// The calling thread's priority one step below normal (Windows; elsewhere as it is).
+pub fn lower_this_thread() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+        }
+        /// THREAD_PRIORITY_BELOW_NORMAL.
+        const BELOW_NORMAL: i32 = -1;
+        // SAFETY: the pseudo handle of the calling thread, always valid for it.
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), BELOW_NORMAL);
+        }
+    }
 }
 
 /// Coarser copies of each cell of a big set (`simplify`) after its full indices in `sorted`: each
@@ -705,6 +735,16 @@ pub struct GpuMesh {
 impl GpuMesh {
     /// `uploadMesh`: None for an empty mesh or one past the device's buffer size.
     pub fn new(device: &wgpu::Device, l: &LevelMesh, label: &str, tile: bool) -> Option<Self> {
+        Self::made(device, l, label, tile, None)
+    }
+
+    /// `new` on the level thread: its buffers filled through `stager`, in the level thread's own
+    /// submits (`stage.rs`), none left in the queue for the render thread's next frame to carry.
+    pub fn new_staged(device: &wgpu::Device, stager: &mut crate::stage::Stager, l: &LevelMesh, label: &str) -> Option<Self> {
+        Self::made(device, l, label, false, Some(stager))
+    }
+
+    fn made(device: &wgpu::Device, l: &LevelMesh, label: &str, tile: bool, stager: Option<&mut crate::stage::Stager>) -> Option<Self> {
         use wgpu::util::DeviceExt;
         let n = l.vertices.len() / 6;
         if n == 0 || l.indices.is_empty() && l.structure.is_empty() && l.water.is_empty() {
@@ -716,7 +756,23 @@ impl GpuMesh {
             return None;
         }
         // COPY_SRC: the level thread touches each one once (`GpuMesh::touch`).
-        let vb = |what: &str, data: &[u8], usage: wgpu::BufferUsages| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC });
+        let stager = std::cell::RefCell::new(stager);
+        let prof = std::env::var("HEAT3D_VIEWPORT_PROFILE").is_ok_and(|v| v == "1");
+        let step = |what: &str, t0: f64| {
+            if prof {
+                let now = crate::wall_ms();
+                crate::note(&format!("viewport: {label} {what}: {:.1} ms, {:.0}-{:.0}", now - t0, t0 % 1e6, now % 1e6));
+            }
+        };
+        let vb = |what: &str, data: &[u8], usage: wgpu::BufferUsages| {
+            let t0 = crate::wall_ms();
+            let b = match stager.borrow_mut().as_deref_mut() {
+                Some(s) => s.buffer(&format!("{label} {what}"), data, usage | wgpu::BufferUsages::COPY_SRC),
+                None => device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC }),
+            };
+            step(&format!("{what} {} MB", data.len() >> 20), t0);
+            b
+        };
         // Colours, UVs and tile numbers only when the mesh has them: one it has not binds a stand-in
         // of a few bytes and the shader reads white, -1 ("no texture here") and 0 (`backed`, as the
         // page's). White and -1 buffers were 740 MB on a 37M-vertex theatre, the zero tiles 150 MB more.
@@ -754,8 +810,10 @@ impl GpuMesh {
             .map(|uvs| Texturing { uvs, tiles: tile_numbers });
         let celled = |what: &str, idx: &[u32]| {
             (!idx.is_empty()).then(|| {
+                let t0 = crate::wall_ms();
                 let (mut sorted, mut cells) = cells_of(&l.vertices[..n * 6], idx);
                 add_lods(&l.vertices[..n * 6], tex, &mut sorted, &mut cells);
+                step(&format!("{what} cells"), t0);
                 Indices { buf: vb(what, bytemuck::cast_slice(&sorted), wgpu::BufferUsages::INDEX), count: sorted.len() as u32, cells }
             })
         };
@@ -896,12 +954,27 @@ pub struct BuiltIndices {
 /// `build_indices`: None past the device's buffer size (the old sets are kept). `glass`: the
 /// structure indices' glass at their end, given a set of its own.
 pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], edges: &[u32], glass: usize) -> Option<BuiltIndices> {
+    build_indices_with(device, None, ground, structure, edges, glass)
+}
+
+/// `build_indices`, on the level thread through `stager` (`stage.rs`) when given.
+pub fn build_indices_with(device: &wgpu::Device, stager: Option<&mut crate::stage::Stager>, ground: &[u32], structure: &[u32], edges: &[u32], glass: usize) -> Option<BuiltIndices> {
     use wgpu::util::DeviceExt;
     if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
         crate::note("viewport: level indices past the device's buffer size, kept the old ones");
         return None;
     }
-    let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }), count: idx.len() as u32, cells: Vec::new() });
+    let stager = std::cell::RefCell::new(stager);
+    let set = |what: &str, idx: &[u32]| {
+        (!idx.is_empty()).then(|| Indices {
+            buf: match stager.borrow_mut().as_deref_mut() {
+                Some(s) => s.buffer(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX),
+                None => device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }),
+            },
+            count: idx.len() as u32,
+            cells: Vec::new(),
+        })
+    };
     let at = structure.len() - (glass - glass % 3).min(structure.len());
     Some(BuiltIndices {
         ground: set("level ground indices", ground),
@@ -915,6 +988,12 @@ pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], e
 /// A texture from `mips` levels of RGBA, each half the one before. Refused past the device's
 /// texture size or when the bytes are short.
 pub fn build_image(device: &wgpu::Device, queue: &wgpu::Queue, tile: bool, width: u32, height: u32, mips: u32, pixels: &[u8]) -> anyhow::Result<BuiltImage> {
+    build_image_with(device, queue, None, tile, width, height, mips, pixels)
+}
+
+/// `build_image`, on the level thread through `stager` (`stage.rs`) when given.
+#[allow(clippy::too_many_arguments)]
+pub fn build_image_with(device: &wgpu::Device, queue: &wgpu::Queue, mut stager: Option<&mut crate::stage::Stager>, tile: bool, width: u32, height: u32, mips: u32, pixels: &[u8]) -> anyhow::Result<BuiltImage> {
     {
         let limit = device.limits().max_texture_dimension_2d;
         anyhow::ensure!(width >= 1 && height >= 1 && width <= limit && height <= limit, "image {width} x {height} past the device's {limit}");
@@ -935,6 +1014,13 @@ pub fn build_image(device: &wgpu::Device, queue: &wgpu::Queue, tile: bool, width
         for mip in 0..mips {
             let n = (w * h * 4) as usize;
             anyhow::ensure!(pixels.len() >= at + n, "image level {mip} short");
+            if let Some(s) = stager.as_deref_mut() {
+                s.texture_level(&tex, mip, w, h, &pixels[at..at + n]);
+                at += n;
+                w = (w / 2).max(1);
+                h = (h / 2).max(1);
+                continue;
+            }
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: mip, origin: Default::default(), aspect: Default::default() },
                 &pixels[at..at + n],
