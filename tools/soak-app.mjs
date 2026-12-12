@@ -378,7 +378,15 @@ async function actLoad() {
     i.style.display = 'none';
     document.body.appendChild(i);
   });
-  await p.setInputFiles('#soak-files', file);
+  // By path through DevTools: Playwright copies files over a DevTools link it does not own, and refuses past 50 MB.
+  const cdp = await p.context().newCDPSession(p);
+  try {
+    const { root } = await cdp.send('DOM.getDocument', { depth: 1 });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#soak-files' });
+    await cdp.send('DOM.setFileInputFiles', { nodeId, files: file });
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
   await p.evaluate(() => {
     const dt = new DataTransfer();
     for (const f of document.getElementById('soak-files').files) dt.items.add(f);
@@ -648,7 +656,8 @@ async function main() {
   dataFiles();
   newReports();
   log(`soak ${TARGET} for ${HOURS} h, seed ${seed}, status ${STATUS}`);
-  while (lock.on && !(await lockTurn())) await sleep(60_000);
+  // Asked often: many agents wait for the same lock.
+  while (lock.on && !(await lockTurn())) await sleep(5_000);
   await start();
   // The hours count from the app's start (not the wait for the lock).
   const end = Date.now() + HOURS * 3.6e6;
@@ -671,7 +680,7 @@ async function main() {
       if (!(await lockTurn())) {
         // Idle: the app open, untouched; its crash reports and its end still count.
         const t = Date.now();
-        await sleep(60_000);
+        await sleep(5_000);
         lock.idleMs += Date.now() - t;
         status.idleHours = Number((lock.idleMs / 3.6e6).toFixed(3));
         if (TARGET === 'app' && app.exited !== null) {
