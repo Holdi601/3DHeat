@@ -33,6 +33,11 @@ function bridge(): WebviewBridge | null {
 
 const tokens = new WeakMap<File, string | null>();
 
+/** A file the host handed over with its token already (the workspace's kept files, `session/workspaceKeep.ts`). */
+export function rememberToken(file: File, token: string | null): void {
+  if (token) tokens.set(file, token);
+}
+
 /** A file whose path the host already knows (the Library's files come with their token): the core reads it in place. */
 export function setNativeToken(file: File, token: string): void {
   tokens.set(file, token);

@@ -68,6 +68,7 @@ pub fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_,
         .take(20_000)
         .collect();
     let n = files.len();
+    heat3d_viewport::note(&format!("workspace: kept {n} of {} file(s) for the next page", tokens.len()));
     if let Err(e) = keep_in(&dir(), window.label(), files) {
         eprintln!("the workspace's files were not kept: {e}");
     }
@@ -76,7 +77,7 @@ pub fn workspace_files_keep(window: tauri::WebviewWindow, base: tauri::State<'_,
 
 /// Answers the page's ask for the kept files (see the top): called from `files.rs`'s message handler.
 #[cfg(windows)]
-pub unsafe fn answer(webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, label: &str, id: serde_json::Value) -> windows_core::Result<()> {
+pub unsafe fn answer(webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, core: &heat3d_core::service::Core, label: &str, id: serde_json::Value) -> windows_core::Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2Environment14, ICoreWebView2_2, ICoreWebView2_23, COREWEBVIEW2_FILE_SYSTEM_HANDLE_PERMISSION_READ_ONLY,
     };
@@ -84,17 +85,19 @@ pub unsafe fn answer(webview: &webview2_com::Microsoft::Web::WebView2::Win32::IC
 
     let kept = kept_in(&dir(), label);
     let env = webview.cast::<ICoreWebView2_2>()?.Environment()?.cast::<ICoreWebView2Environment14>()?;
-    let mut names = Vec::new();
+    let (mut names, mut tokens) = (Vec::new(), Vec::new());
     let mut handles: Vec<Option<windows_core::IUnknown>> = Vec::new();
     for f in &kept {
         if let Ok(h) = env.CreateWebFileSystemFileHandle(&HSTRING::from(f.path.as_os_str()), COREWEBVIEW2_FILE_SYSTEM_HANDLE_PERMISSION_READ_ONLY) {
             handles.push(Some(h.cast()?));
             names.push(f.name.clone());
+            // The core's token too: the core reads the file in place again, and the page keeps it once more.
+            tokens.push(core.register_file(f.path.clone()));
         }
     }
     let mut collection = None;
     env.CreateObjectCollection(handles.len() as u32, if handles.is_empty() { std::ptr::null_mut() } else { handles.as_mut_ptr() }, &mut collection)?;
-    let reply = serde_json::json!({ "heat3d": "restore", "id": id, "names": names });
+    let reply = serde_json::json!({ "heat3d": "restore", "id": id, "names": names, "tokens": tokens });
     match collection {
         Some(c) => webview.cast::<ICoreWebView2_23>()?.PostWebMessageAsJsonWithAdditionalObjects(&HSTRING::from(reply.to_string()), &c),
         None => webview.PostWebMessageAsJson(&HSTRING::from(reply.to_string())),

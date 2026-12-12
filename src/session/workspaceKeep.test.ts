@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mayLoadData, readWorkspace, worthRestoring, writeWorkspace, type KeptWorkspace } from './workspaceKeep';
+import { mayLoadData, onceTrue, readWorkspace, worthRestoring, writeWorkspace, type KeptWorkspace } from './workspaceKeep';
 import { SESSION_SCHEMA, type SessionFile } from './sessionFile';
 
 // FB12-R2: a reload or a restart lost everything loaded; the workspace is kept and put back.
@@ -74,5 +74,30 @@ describe('the kept workspace', () => {
     expect(writeWorkspace(ws({ file: file({ name: 'x'.repeat(4_100_000) }) }), s)).toBe(false);
     const full = { ...memory(), setItem: () => { throw new Error('QuotaExceededError'); } } as Storage;
     expect(writeWorkspace(ws({ tab: 'plan' }), full)).toBe(false);
+  });
+  // FB12-R2 (found by tools/smoke-app-stability.mjs): the "restoring" mark stayed 90 s after the data was back, so an
+  // app closed within that time came back without its data. It goes once the data shows.
+  it('notices the data once it shows, and stops listening', () => {
+    let has = false;
+    const fns = new Set<() => void>();
+    const subscribe = (fn: () => void) => (fns.add(fn), () => fns.delete(fn));
+    let done = 0;
+    onceTrue(() => has, subscribe, () => done++);
+    fns.forEach((f) => f());
+    expect(done).toBe(0);
+    has = true;
+    [...fns].forEach((f) => f());
+    [...fns].forEach((f) => f());
+    expect(done).toBe(1);
+    expect(fns.size).toBe(0);
+    // Already there: at once, nothing to listen to; stopped before: never.
+    onceTrue(() => true, subscribe, () => done++);
+    expect(done).toBe(2);
+    has = false;
+    const stop = onceTrue(() => has, subscribe, () => done++);
+    stop();
+    has = true;
+    [...fns].forEach((f) => f());
+    expect(done).toBe(2);
   });
 });

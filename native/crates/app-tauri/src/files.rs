@@ -57,7 +57,7 @@ unsafe fn install(
             // The workspace's kept files, as handles (`workspace.rs`, FB12-R2).
             if msg.get("cmd").and_then(|v| v.as_str()) == Some("heat3d_restore_files") {
                 let id = msg.pointer("/payload/id").cloned().unwrap_or(serde_json::Value::Null);
-                if let Err(e) = crate::workspace::answer(&sender, &label, id) {
+                if let Err(e) = crate::workspace::answer(&sender, &core, &label, id) {
                     eprintln!("the workspace's files were not handed back: {e}");
                 }
                 return Ok(());

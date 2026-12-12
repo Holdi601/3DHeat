@@ -446,6 +446,12 @@ pub fn hang_step(stuck_s: u64, reported: bool, reloaded: bool) -> Hang {
     }
 }
 
+/// The oldest ask still unanswered: `waiting` (an earlier one) unless answered since, else `asked` unless answered
+/// since. Asks are answered in order, so an answer at `done` answers every ask made before it.
+pub fn oldest_unanswered(waiting: Option<u64>, asked: Option<u64>, done: u64) -> Option<u64> {
+    waiting.filter(|&t| done < t).or(asked.filter(|&t| done < t))
+}
+
 #[cfg(windows)]
 pub fn attach(window: &tauri::WebviewWindow) {
     use tauri::Manager;
@@ -517,15 +523,60 @@ unsafe fn install(controller: webview2_com::Microsoft::Web::WebView2::Win32::ICo
 #[cfg(windows)]
 fn watchdog(window: tauri::WebviewWindow) {
     use std::sync::Arc;
-    let answered = Arc::new(AtomicU64::new(now_ms()));
-    let asked_ran = Arc::new(AtomicU64::new(now_ms()));
+    // When the window's thread last ran an ask, when it last asked the page, and when the page last answered.
+    let ran = Arc::new(AtomicU64::new(0));
+    let page_asked = Arc::new(AtomicU64::new(0));
+    let answered = Arc::new(AtomicU64::new(0));
     let _ = std::thread::Builder::new().name("3dheat-page-watch".into()).spawn(move || {
         let (mut reported, mut reloaded, mut ui_reported) = (false, false, false);
+        // The oldest ask the window's thread has not run yet, and the oldest the page has not answered.
+        let (mut ui_waiting, mut page_waiting): (Option<u64>, Option<u64>) = (None, None);
         loop {
             std::thread::sleep(Duration::from_secs(3));
-            let (a, r) = (answered.clone(), asked_ran.clone());
+            let now = now_ms();
+            ui_waiting = oldest_unanswered(ui_waiting, None, ran.load(Ordering::Relaxed));
+            page_waiting = oldest_unanswered(page_waiting, Some(page_asked.load(Ordering::Relaxed)).filter(|&t| t > 0), answered.load(Ordering::Relaxed));
+            let ui_stuck = ui_waiting.map_or(0, |t| now.saturating_sub(t) / 1000);
+            let stuck = page_waiting.map_or(0, |t| now.saturating_sub(t) / 1000);
+            if ui_stuck >= FREEZE_REPORT_S && !ui_reported {
+                ui_reported = true;
+                save(report("freeze", &format!("the app's window thread did not run for {ui_stuck} s"), "window-thread-stuck", "the window's thread is stuck", vec![]));
+            } else if ui_stuck == 0 {
+                ui_reported = false;
+            }
+            // While the window's thread is stuck the page cannot be asked: its silence says nothing.
+            if ui_stuck < 3 {
+                match hang_step(stuck, reported, reloaded) {
+                    Hang::Report => {
+                        reported = true;
+                        heat3d_viewport::note(&format!("webview: the page did not answer for {stuck} s"));
+                        save(report("freeze", &format!("the page did not answer for {stuck} s"), "page-unresponsive", "the page's main thread is stuck", vec![]));
+                    }
+                    Hang::Reload => {
+                        reloaded = true;
+                        heat3d_viewport::note(&format!("webview: the page stayed stuck for {stuck} s; loaded again"));
+                        let _ = window.with_webview(|wv| unsafe {
+                            if let Ok(w) = wv.controller().CoreWebView2() {
+                                let _ = w.Reload();
+                            }
+                        });
+                        // Counted from the reload: the new page gets its time to come up.
+                        page_waiting = None;
+                        page_asked.store(0, Ordering::Relaxed);
+                    }
+                    Hang::Fine => {
+                        if stuck < 3 {
+                            reported = false;
+                            reloaded = false;
+                        }
+                    }
+                }
+            }
+            // Ask again: the window's thread runs the ask, which asks the page.
+            let (r, pa, a) = (ran.clone(), page_asked.clone(), answered.clone());
             let asked = window.with_webview(move |wv| {
-                r.store(now_ms(), Ordering::Relaxed);
+                let t = now_ms();
+                r.store(t, Ordering::Relaxed);
                 // SAFETY: on the thread that owns the controller (`with_webview`).
                 unsafe {
                     if let Ok(w) = wv.controller().CoreWebView2() {
@@ -534,6 +585,7 @@ fn watchdog(window: tauri::WebviewWindow) {
                             a2.store(now_ms(), Ordering::Relaxed);
                             Ok(())
                         }));
+                        pa.store(t, Ordering::Relaxed);
                         let _ = w.ExecuteScript(windows_core::w!("1"), &done);
                     }
                 }
@@ -542,43 +594,7 @@ fn watchdog(window: tauri::WebviewWindow) {
                 // The window is gone.
                 return;
             }
-            let now = now_ms();
-            let ui_stuck = now.saturating_sub(asked_ran.load(Ordering::Relaxed)) / 1000;
-            if ui_stuck >= FREEZE_REPORT_S && !ui_reported {
-                ui_reported = true;
-                save(report("freeze", &format!("the app's window thread did not run for {ui_stuck} s"), "window-thread-stuck", "the window's thread is stuck", vec![]));
-            } else if ui_stuck < 3 {
-                ui_reported = false;
-            }
-            let stuck = now.saturating_sub(answered.load(Ordering::Relaxed)) / 1000;
-            if ui_stuck >= 3 {
-                // The page could not be asked: its silence says nothing.
-                continue;
-            }
-            match hang_step(stuck, reported, reloaded) {
-                Hang::Report => {
-                    reported = true;
-                    heat3d_viewport::note(&format!("webview: the page did not answer for {stuck} s"));
-                    save(report("freeze", &format!("the page did not answer for {stuck} s"), "page-unresponsive", "the page's main thread is stuck", vec![]));
-                }
-                Hang::Reload => {
-                    reloaded = true;
-                    heat3d_viewport::note(&format!("webview: the page stayed stuck for {stuck} s; loaded again"));
-                    let _ = window.with_webview(|wv| unsafe {
-                        if let Ok(w) = wv.controller().CoreWebView2() {
-                            let _ = w.Reload();
-                        }
-                    });
-                    // Counted from the reload: the new page gets its time to come up.
-                    answered.store(now_ms(), Ordering::Relaxed);
-                }
-                Hang::Fine => {
-                    if stuck < 3 {
-                        reported = false;
-                        reloaded = false;
-                    }
-                }
-            }
+            ui_waiting = oldest_unanswered(ui_waiting, Some(now_ms()), ran.load(Ordering::Relaxed));
         }
     });
 }
@@ -661,5 +677,25 @@ mod tests {
         assert_eq!(hang_step(FREEZE_REPORT_S + 3, true, false), Hang::Fine);
         assert_eq!(hang_step(FREEZE_RELOAD_S, true, false), Hang::Reload);
         assert_eq!(hang_step(FREEZE_RELOAD_S + 30, true, true), Hang::Fine);
+    }
+
+    // FB12-R1: the watchdog times a hang from the oldest unanswered ask, not from the last answer: it asks every 3 s,
+    // so "since the last ask ran" was always about 3 s and a stuck page was never judged.
+    #[test]
+    fn hangs_are_timed_from_the_oldest_unanswered_ask() {
+        // Asked at 1000, answered at 1005: nothing waits.
+        assert_eq!(oldest_unanswered(None, Some(1000), 1005), None);
+        // Asked at 1000, no answer: it waits; asked again at 4000, still the one from 1000.
+        let w = oldest_unanswered(None, Some(1000), 900);
+        assert_eq!(w, Some(1000));
+        assert_eq!(oldest_unanswered(w, Some(4000), 900), Some(1000));
+        // An answer at 4100 answers both.
+        assert_eq!(oldest_unanswered(Some(1000), Some(4000), 4100), None);
+        // A page held 20 s with asks every 3 s: stuck 20 s, reported.
+        let mut w = None;
+        for t in (0..=20_000u64).step_by(3000) {
+            w = oldest_unanswered(w, Some(10_000 + t), 9_000);
+        }
+        assert_eq!(hang_step((30_000 - w.unwrap()) / 1000, false, false), Hang::Report);
     }
 }

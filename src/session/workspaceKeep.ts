@@ -21,12 +21,13 @@ import { captureSession, readSessionJson, type SessionFile } from './sessionFile
 import { handPicked } from './dataRefs';
 import { useSessionStore } from './store';
 import type { PickedFile } from '../data/filePick';
-import { nativeTokens } from '../data/native/files';
+import { nativeTokens, rememberToken } from '../data/native/files';
 
 const KEY = 'heat3d.workspace';
 /** Set while kept data is being loaded back; cleared once the page lived `MARK_CLEAR_MS` after, or closed normally. */
 const RESTORE_MARK = 'heat3d.workspace.restoring';
 const MARK_CLEAR_MS = 90_000;
+const MARK_AFTER_DATA_MS = 5_000;
 const KEEP_EVERY_MS = 10_000;
 const MAX_CHARS = 4_000_000;
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
@@ -131,13 +132,13 @@ export async function restoreAppFiles(timeoutMs = 8000): Promise<PickedFile[]> {
   const wv = (globalThis as unknown as { chrome?: { webview?: RestoreBridge } }).chrome?.webview;
   if (!wv || !tauri()) return [];
   const id = Math.floor(Math.random() * 1e9);
-  const answer = await new Promise<{ names: string[]; handles: unknown[] } | null>((resolve) => {
+  const answer = await new Promise<{ names: string[]; tokens: Array<string | null>; handles: unknown[] } | null>((resolve) => {
     const on = (e: MessageEvent & { additionalObjects?: unknown[] }) => {
-      const d = e.data as { heat3d?: string; id?: number; names?: string[] } | null;
+      const d = e.data as { heat3d?: string; id?: number; names?: string[]; tokens?: Array<string | null> } | null;
       if (d?.heat3d !== 'restore' || d.id !== id) return;
       wv.removeEventListener('message', on);
       clearTimeout(timer);
-      resolve({ names: d.names ?? [], handles: [...(e.additionalObjects ?? [])] });
+      resolve({ names: d.names ?? [], tokens: d.tokens ?? [], handles: [...(e.additionalObjects ?? [])] });
     };
     const timer = setTimeout(() => {
       wv.removeEventListener('message', on);
@@ -153,7 +154,10 @@ export async function restoreAppFiles(timeoutMs = 8000): Promise<PickedFile[]> {
     const h = answer.handles[i] as { getFile?: () => Promise<File> } | null;
     try {
       const file = h?.getFile ? await h.getFile() : null;
-      if (file) out.push({ file, relativePath: answer.names[i] || file.name });
+      if (!file) continue;
+      // The core reads it in place again, and the next keep names it by this token.
+      rememberToken(file, answer.tokens[i] ?? null);
+      out.push({ file, relativePath: answer.names[i] || file.name });
     } catch {
       // Gone or refused since: the rest still comes back.
     }
@@ -205,6 +209,25 @@ export function startWorkspaceKeep(engine: Engine): () => void {
   };
 }
 
+/** Calls `done` once `has()` holds (now, or at a change `subscribe` reports), then listens no more; returns the stop. */
+export function onceTrue(has: () => boolean, subscribe: (fn: () => void) => () => void, done: () => void): () => void {
+  if (has()) {
+    done();
+    return () => {};
+  }
+  let off: (() => void) | null = null;
+  off = subscribe(() => {
+    if (!off || !has()) return;
+    off();
+    off = null;
+    done();
+  });
+  return () => {
+    off?.();
+    off = null;
+  };
+}
+
 /** Waits until the session has settled (the app's main window joins its own session as host a moment after start). */
 async function sessionSettled(maxMs = 10_000): Promise<void> {
   const t0 = Date.now();
@@ -249,7 +272,16 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
     await restoreSession(engine, kept.file, []);
     // The files as they were picked (their paths under a picked folder), loaded by themselves.
     if (files.length && !useStore.getState().dataset) handPicked(files, true);
-    if (files.length) window.setTimeout(() => setMark(false), MARK_CLEAR_MS);
+    if (files.length) {
+      // The page lived through the load once its data shows (a moment after, the first frames drawn too); a page
+      // that never gets there clears it only after MARK_CLEAR_MS, or not at all when it dies first.
+      const clear = () => setMark(false);
+      const stop = onceTrue(() => !!useStore.getState().dataset, (fn) => useStore.subscribe(fn), () => window.setTimeout(clear, MARK_AFTER_DATA_MS));
+      window.setTimeout(() => {
+        stop();
+        clear();
+      }, MARK_CLEAR_MS);
+    }
     return files.length ? 'data' : 'view';
   } catch (e) {
     console.warn('3DHeat: the kept workspace could not be put back', e);
