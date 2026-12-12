@@ -1413,7 +1413,7 @@ fn view_events(outs: &[Out], conn: ConnId, s: &Session) -> Vec<proto::ViewEvent>
 fn view_sync_is_relayed_to_whom_it_names_and_checked() {
     let mut w = World::new(true);
     let (host, host_id) = w.host();
-    let (a, a_id) = w.member(host, "a", Role::Viewer, 2);
+    let (a, a_id) = w.member(host, "a", Role::Draw, 2);
     let (b, _) = w.member(host, "b", Role::Draw, 3);
     // To everyone but the sender, stamped with the server's clock and the sender.
     let outs = w.send(a, view(ViewKind::ViewChange, vec![], r#"{"v":1,"s":{"mode":"heat-lines"}}"#));
@@ -1471,6 +1471,56 @@ fn view_sync_is_relayed_to_whom_it_names_and_checked() {
     assert_eq!(ack_code(&outs, a, &w.s), Some(proto::Err::Muted));
     let outs = w.send(a, view(ViewKind::ViewWant, vec![host_id], "{}"));
     assert_eq!(ack_code(&outs, a, &w.s), Some(proto::Err::Ok));
+}
+
+#[test]
+fn a_viewer_changes_nobodys_view() {
+    let mut w = World::new(true);
+    let (host, host_id) = w.host();
+    let (v, v_id) = w.member(host, "v", Role::Viewer, 2);
+    let (d, d_id) = w.member(host, "d", Role::Draw, 3);
+    // A viewer's mode, settings, data pick or playback reach nobody: refused, nothing passed on.
+    for k in [ViewKind::ViewChange, ViewKind::ViewClock] {
+        for to in [vec![], vec![host_id], vec![host_id, d_id]] {
+            let outs = w.send(v, view(k, to, r#"{"s":{"mode":"heat-lines","matches":{}}}"#));
+            assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Forbidden));
+            assert!(view_events(&outs, host, &w.s).is_empty());
+            assert!(view_events(&outs, d, &w.s).is_empty());
+        }
+    }
+    // Its ruler is shown to everyone, as its pointer is (it changes nothing anyone has).
+    let outs = w.send(v, view(ViewKind::ViewClock, vec![], r#"{"k":"meas","p":[0,0,0,1,0,1]}"#));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
+    assert_eq!(view_events(&outs, d, &w.s).len(), 1);
+    // Asking, answering and "send me your view" stay a viewer's.
+    let outs = w.send(v, view(ViewKind::ViewWant, vec![host_id], "{}"));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
+    let outs = w.send(v, view(ViewKind::ViewAsk, vec![], "{}"));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
+    let outs = w.send(v, view(ViewKind::ViewState, vec![d_id], "{}"));
+    assert_eq!(view_events(&outs, d, &w.s).len(), 1);
+    // Someone looking through the viewer's eyes gets its changes, nobody else; stopping ends that.
+    w.send(d, view(ViewKind::ViewWant, vec![v_id], r#"{"watch":true}"#));
+    let outs = w.send(v, view(ViewKind::ViewChange, vec![], "{}"));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, d, &w.s).len(), 1);
+    assert!(view_events(&outs, host, &w.s).is_empty());
+    w.send(d, view(ViewKind::ViewWant, vec![v_id], r#"{"stop":true}"#));
+    let outs = w.send(v, view(ViewKind::ViewChange, vec![d_id], "{}"));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Forbidden));
+    assert!(view_events(&outs, d, &w.s).is_empty());
+    // A watcher that left watches no more.
+    w.send(d, view(ViewKind::ViewWant, vec![v_id], r#"{"watch":true}"#));
+    w.s.disconnect(d, w.now);
+    let outs = w.send(v, view(ViewKind::ViewChange, vec![], "{}"));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Forbidden));
+    // Given a role that may, its changes reach everyone again.
+    w.send(host, admin(AdminKind::SetRole, v_id, Role::Draw));
+    let outs = w.send(v, view(ViewKind::ViewChange, vec![], "{}"));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
 }
 
 #[test]

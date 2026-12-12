@@ -10,7 +10,7 @@
 //! sender's copy is the confirmation, and every member applies the batches
 //! in the same order, so all end with the same state.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::net::IpAddr;
 
 use crate::auth::{self, Cost, Lockout};
@@ -162,6 +162,8 @@ struct Member {
     /// The side they play (empty: none picked) and whether they see the whole mission (`fog.rs`).
     side: String,
     maker: bool,
+    /// Members looking through this one's eyes (a view `want` with `watch`): a viewer's view changes reach only them.
+    watchers: BTreeSet<MemberId>,
 }
 
 #[derive(Clone, Debug)]
@@ -716,6 +718,7 @@ impl Session {
                 dirty: false,
                 side: String::new(),
                 maker: false,
+                watchers: BTreeSet::new(),
             },
         );
         id
@@ -821,6 +824,10 @@ impl Session {
                         m.left_at = now_ms;
                         m.presence = None;
                         self.gone.push(id);
+                        // Gone: it looks through nobody's eyes any more.
+                        for o in self.members.values_mut() {
+                            o.watchers.remove(&id);
+                        }
                     }
                 }
                 vec![self.roster_msg()]
@@ -893,7 +900,9 @@ impl Session {
     }
 
     /// View sync: passed on to the members named (or everyone), never kept.
-    /// Any role may share its view; a muted member only asks for others'.
+    /// A viewer watches: its changes and playback (`change`, `clock`) reach only the members looking through its
+    /// eyes, never the session's view (its ruler excepted); asking, answering and "send me your view" are any role's. A muted member
+    /// only asks for others'.
     fn view(&mut self, conn: ConnId, rid: u32, me: MemberId, v: ViewSync, now_ms: i64) -> Vec<Out> {
         let Ok(kind) = ViewKind::try_from(v.kind) else {
             return vec![ack(conn, rid, proto::Err::BadMessage, 0)];
@@ -921,7 +930,19 @@ impl Session {
                 }
             }
         }
-        let to: Vec<MemberId> = if v.to.is_empty() {
+        // Who looks through whose eyes, from the asks for a view to keep coming (`watch`) and to stop it.
+        if kind == ViewKind::ViewWant && v.to.len() == 1 {
+            let watch = serde_json::from_str::<serde_json::Value>(&v.json).ok();
+            let flag = |k: &str| watch.as_ref().and_then(|w| w.get(k)).and_then(|x| x.as_bool()) == Some(true);
+            if let Some(t) = self.members.get_mut(&v.to[0]) {
+                if flag("watch") {
+                    t.watchers.insert(me);
+                } else if flag("stop") {
+                    t.watchers.remove(&me);
+                }
+            }
+        }
+        let mut to: Vec<MemberId> = if v.to.is_empty() {
             self.members
                 .values()
                 .filter(|m| m.conn.is_some() && m.id != me)
@@ -933,6 +954,20 @@ impl Session {
                 .filter(|t| *t != me && self.members.get(t).is_some_and(|m| m.conn.is_some()))
                 .collect()
         };
+        // A viewer changes nobody's view: its own changes and playback go only to those watching it. A ruler it
+        // holds up (`k: "meas"`, `measureLive.ts`) is shown, as its pointer is: it changes nothing anyone has.
+        let ruler = kind == ViewKind::ViewClock
+            && serde_json::from_str::<serde_json::Value>(&v.json)
+                .ok()
+                .and_then(|j| j.get("k").and_then(|k| k.as_str().map(|k| k == "meas")))
+                == Some(true);
+        if self.role(me) == Role::Viewer && !ruler && matches!(kind, ViewKind::ViewChange | ViewKind::ViewClock) {
+            let watchers = self.members.get(&me).map(|m| m.watchers.clone()).unwrap_or_default();
+            to.retain(|t| watchers.contains(t));
+            if to.is_empty() {
+                return if rid != 0 { vec![ack(conn, rid, proto::Err::Forbidden, 0)] } else { vec![] };
+            }
+        }
         let from_name = self
             .members
             .get(&me)
@@ -1331,6 +1366,7 @@ impl Session {
                         dirty: false,
                         side: String::new(),
                         maker: false,
+                        watchers: BTreeSet::new(),
                     },
                 );
                 let mut out = self.attach(wconn, id, 0, false, now_ms);
