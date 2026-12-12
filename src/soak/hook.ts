@@ -9,13 +9,16 @@ import type { ViewMode } from '../state/types';
 
 interface Health {
   frames: number;
+  /** The first 20,000 gaps (for the quantiles); the longest and the long ones over all of them. */
   gaps: number[];
+  maxGap: number;
+  longGaps: number;
   longTasks: number;
   longestTask: number;
   errors: string[];
 }
 
-const fresh = (): Health => ({ frames: 0, gaps: [], longTasks: 0, longestTask: 0, errors: [] });
+const fresh = (): Health => ({ frames: 0, gaps: [], maxGap: 0, longGaps: 0, longTasks: 0, longestTask: 0, errors: [] });
 
 export function installSoakHook(): void {
   const g = globalThis as unknown as { __heat3dSoak?: unknown; __3dheat_engine?: SoakEngine };
@@ -24,7 +27,10 @@ export function installSoakHook(): void {
   let last = performance.now();
   const beat = (now: number) => {
     h.frames++;
-    if (h.gaps.length < 20_000) h.gaps.push(now - last);
+    const gap = now - last;
+    if (h.gaps.length < 20_000) h.gaps.push(gap);
+    if (gap > h.maxGap) h.maxGap = gap;
+    if (gap >= 1000) h.longGaps++;
     last = now;
     requestAnimationFrame(beat);
   };
@@ -58,7 +64,8 @@ export function installSoakHook(): void {
         frames: x.frames,
         p50: q(0.5),
         p99: q(0.99),
-        maxGap: gaps.length ? gaps[gaps.length - 1] : 0,
+        maxGap: x.maxGap,
+        longGaps: x.longGaps,
         longTasks: x.longTasks,
         longestTask: x.longestTask,
         errors: x.errors,

@@ -40,7 +40,8 @@
  * Windows for the app target.
  */
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -232,8 +233,30 @@ async function memoryMB(app) {
 // ---------------------------------------------------------------- the app / the browser
 let app = null;
 
+/** A TCP port free on 127.0.0.1 now. */
+const freePort = () =>
+  new Promise((ok, fail) => {
+    const srv = createServer();
+    srv.once('error', fail);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => ok(port));
+    });
+  });
+
+/** The port of the app's own page server (`window-port.txt` in its data folder): the page must be on it. */
+function ownPagePort() {
+  try {
+    return readFileSync(join(DATA, 'window-port.txt'), 'utf8').trim();
+  } catch {
+    return null;
+  }
+}
+
 async function startApp() {
-  const cdp = 9560 + Math.floor(rand() * 40);
+  // A port nobody listens on: two soaks with one seed once picked the same, and the second app's DevTools fell
+  // back to [::1] while this probe drove the first app's page on 127.0.0.1 for an hour.
+  const cdp = await freePort();
   const levels = LEVELS || synthLevels();
   const proc = spawn(EXE, [], {
     env: {
@@ -250,8 +273,13 @@ async function startApp() {
     windowsHide: true,
   });
   const a = { proc, cdp, log: '', exited: null, browser: null, page: null };
-  proc.stdout.on('data', (d) => (a.log = (a.log + d).slice(-20000)));
-  proc.stderr.on('data', (d) => (a.log = (a.log + d).slice(-20000)));
+  // The app's own lines, kept in the run's folder too (what it said before a problem).
+  const keep = (d) => {
+    a.log = (a.log + d).slice(-20000);
+    appendFileSync(join(OUT, 'app.log'), d);
+  };
+  proc.stdout.on('data', keep);
+  proc.stderr.on('data', keep);
   proc.on('exit', (code) => (a.exited = code ?? 'killed'));
   app = a;
   await attach(120_000);
@@ -353,7 +381,8 @@ async function attach(timeout = 30_000) {
     if (app.page && !app.page.closed) return app.page;
     try {
       const list = await (await fetch(`http://127.0.0.1:${app.cdp}/json`, { signal: AbortSignal.timeout(5_000) })).json();
-      const t = list.find((x) => x.type === 'page' && /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url));
+      const own = ownPagePort();
+      const t = list.find((x) => x.type === 'page' && /^http:\/\/(127\.0\.0\.1:\d+|tauri\.localhost)\/(\?.*)?$/.test(x.url) && (!own || x.url.includes(`:${own}/`) || x.url.includes('tauri.localhost')));
       if (!t) continue;
       const p = await RawPage.open(t.webSocketDebuggerUrl);
       try {
@@ -422,9 +451,9 @@ const OLD_BUILD_HOOK = `(async () => {
   if (globalThis.__heat3dSoak) return;
   const store = await globalThis.__heat3dNative?.store?.();
   if (!store) return;
-  let h; const fresh = () => ({ frames: 0, gaps: [], longTasks: 0, longestTask: 0, errors: [] }); h = fresh();
+  let h; const fresh = () => ({ frames: 0, gaps: [], maxGap: 0, longGaps: 0, longTasks: 0, longestTask: 0, errors: [] }); h = fresh();
   let last = performance.now();
-  const beat = (t) => { h.frames++; if (h.gaps.length < 20000) h.gaps.push(t - last); last = t; requestAnimationFrame(beat); };
+  const beat = (t) => { h.frames++; const g = t - last; if (h.gaps.length < 20000) h.gaps.push(g); if (g > h.maxGap) h.maxGap = g; if (g >= 1000) h.longGaps++; last = t; requestAnimationFrame(beat); };
   requestAnimationFrame(beat);
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { h.longTasks++; h.longestTask = Math.max(h.longestTask, e.duration); } }).observe({ type: 'longtask' }); } catch {}
   addEventListener('error', (e) => h.errors.length < 20 && h.errors.push('error: ' + e.message));
@@ -432,7 +461,7 @@ const OLD_BUILD_HOOK = `(async () => {
   const eng = () => globalThis.__3dheat_engine;
   globalThis.__heat3dSoak = {
     health() { const x = h; h = fresh(); const g = x.gaps.sort((a, b) => a - b); const q = (p) => g.length ? g[Math.min(g.length - 1, Math.floor(g.length * p))] : 0; const s = store.getState(); const e = eng();
-      return { frames: x.frames, p50: q(0.5), p99: q(0.99), maxGap: g.length ? g[g.length - 1] : 0, longTasks: x.longTasks, longestTask: x.longestTask, errors: x.errors, engineFrames: e && e.frameWork ? e.frameWork.n : 0, backend: e && e.live ? e.live.backend : null, rows: s.dataset ? s.dataset.count : 0, level: s.level ? (s.level.name || s.level.kind) : null, mode: s.mode, load: { active: s.load.active, error: s.load.error, label: s.load.label }, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }; },
+      return { frames: x.frames, p50: q(0.5), p99: q(0.99), maxGap: x.maxGap, longGaps: x.longGaps, longTasks: x.longTasks, longestTask: x.longestTask, errors: x.errors, engineFrames: e && e.frameWork ? e.frameWork.n : 0, backend: e && e.live ? e.live.backend : null, rows: s.dataset ? s.dataset.count : 0, level: s.level ? (s.level.name || s.level.kind) : null, mode: s.mode, load: { active: s.load.active, error: s.load.error, label: s.load.label }, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }; },
     state() { const s = store.getState(); return { rows: s.dataset ? s.dataset.count : 0, loading: s.load.active, error: s.load.error, level: s.level ? (s.level.name || s.level.kind) : null }; },
     async levels() { return []; },
     async openLevel() { return false; },
