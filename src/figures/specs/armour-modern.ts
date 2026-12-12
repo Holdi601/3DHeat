@@ -678,6 +678,27 @@ G['type-87-rcv'] = { ...G['wz-551'], length: 5.99, width: 2.48, hullHeight: 1.95
 // (a broadside parade photograph scaled by the turret's length and checked by its height, and a front-quarter photograph
 // for the bow, sources.md).
 G['zbd-04a'] = { cls: 'ifv', ...BMP3, length: 7.2, width: 3.2, hullHeight: 2.15, skirts: true, trackProfile: run(6.9, 0.92, [2.75, 0.62], [-3.75, 0.62], -2.72, 1.8), running: { wheels: [-2.72, -1.89, -0.95, -0.07, 0.79, 1.8], rollers: [-2.31, -0.42, 1.29] }, hullOutline: { top: [[-3.6, 2.05], [-3.5, 2.15], [2.7, 2.15], [3.6, 0.85]], bottom: [[-3.6, 0.9], [3.2, 0.8], [3.6, 0.82]], plan: [[-3.6, 1.55], [2.8, 1.6], [3.6, 1.3]], round: 8, stations: 12 }, turret: { ...BMP3_TURRET, x: -0.35 }, addOns: [hb(-0.4, 1.6, 1.65, 6.0, 0.1, 0.6, M), barrel(1.1, 0.35, 0.32, 2.9), ...glacis(7.2, 2.15, 0.9, 0.85, 0.15, 2.9)] };
+// ZBL-08 (ZBD-09): the Chinese 8x8 IFV - a long welded hull with the engine at the front right, its sloped nose, the
+// two-man turret a little ahead of the middle with the 30 mm and an HJ-73 rail each side, the raised troop compartment
+// at the back (published 8.0 x 3.0 m, 2.1 m to the hull roof; turret and wheel places estimates).
+G['zbl-08'] = {
+  cls: 'ifv', chassis: 'wheeled', length: 8.0, width: 3.0, hullHeight: 2.1, axles: 4, axleAt: [0.66, 0.3, -0.18, -0.55], wheelRadius: 0.6,
+  hullOutline: { top: [[-4.0, 2.0], [-3.9, 2.1], [1.2, 2.1], [3.3, 1.5], [4.0, 1.1]], bottom: [[-4.0, 0.95], [-3.4, 0.55], [3.0, 0.55], [4.0, 1.0]], plan: [[-4.0, 1.4], [3.0, 1.5], [4.0, 1.15]], round: 8, stations: 14 },
+  turret: wheeledTurret(0.4, 2.0, 0.95, 0.7),
+  guns: [{ mount: 'turret', length: 2.6, calibre: 0.03, at: 0.5 }],
+  addOns: [tb(-0.2, 1.05, 0.45, 1.2, 0.14, 0.14, { ...M, ...DARK })],
+};
+// ZTQ-15 (Type 15): the Chinese light tank - six road wheels a side under skirts, an angular welded turret with add-on
+// armour boxes, the 105 mm with its extractor and sleeve (reported 9.2 m with the gun forward, 3.3 m wide, 2.5 m high;
+// the hull's 6.9 m and the turret's lines estimates from photographs).
+G['ztq-15'] = {
+  cls: 'light-tank', chassis: 'tracked', length: 6.9, width: 3.3, hullHeight: 1.55, roadWheels: 6, roadWheelRadius: 0.34, skirts: true,
+  trackProfile: run(6.7, 0.9, [3.35, 0.68], [-3.35, 0.64], -2.75, 2.65),
+  hullOutline: hull(6.9, 3.3, 1.55, 0.85, 1.7, 1.0, 0.2, 10),
+  turret: turret(-0.35, [[-1.9, 1.05], [-1.6, 1.45], [0.8, 1.55], [1.6, 1.3], [1.9, 0.7]], [[-1.9, 0.78], [-1.5, 0.92], [1.2, 0.95], [1.9, 0.7]], 12, 1.85),
+  guns: [{ mount: 'turret', length: 5.2, calibre: 0.105, extractor: 0.55, sleeve: 0.8, at: 0.45 }],
+  cupola: true,
+};
 G['zbd-05'] = { cls: 'ifv', chassis: 'tracked', length: 9.5, width: 3.6, hullHeight: 1.95, roadWheels: 6, roadWheelRadius: 0.32, skirts: true, trackProfile: run(7.4, 0.9, [3.0, 0.62], [-4.3, 0.6], -3.8, 2.6), hullOutline: { top: [[-4.75, 1.85], [-4.5, 1.95], [1.6, 1.95], [4.75, 1.05]], bottom: [[-4.75, 0.95], [3.0, 0.9], [4.75, 1.05]], plan: [[-4.75, 1.75], [3.6, 1.8], [4.75, 1.5]], round: 10, stations: 12 }, turret: turret(-0.6, [[-1.0, 0.95], [-0.7, 1.15], [0.6, 1.15], [1.0, 0.8]], [[-1.0, 0.5], [0.6, 0.6], [1.0, 0.42]], 6, 1.0), guns: [{ mount: 'turret', length: 2.9, calibre: 0.03, at: 0.5 }] };
 // Light tanks on tracks from the War Thunder trees: Cadillac Gage CCVL (1985: an angular hull, the M68 in a low turret, 6.2 x 2.69 m)
 // and the Ru 251 (1960s: a Leopard-like light tank with a 90 mm, 6.3 x 3.0 m).
@@ -888,6 +909,12 @@ G['m1045-hmmwv-tow'] = { cls: 'atgm', ...HMMWV_HARD, addOns: [hb(-0.4, 0, 2.05, 
 // with a short nose; JLTV (6.2 x 2.5 m, 2.6 m) a long sloped bonnet; GAZ Tigr (5.7 x 2.4 m, 2.4 m) a rounded bonnet.
 const RING = (x: number, u: number): AddOn[] => [hb(x, 0, u + 0.2, 0.9, 1.0, 0.4), hb(x + 0.45, 0, u + 0.3, 0.9, 0.07, 0.07, DARK)];
 G['m-atv'] = { cls: 'mrap', ...car(6.24, 2.49, [[-3.12, 2.35], [-3.0, 2.45], [-0.1, 2.45], [0.6, 1.75], [2.6, 1.6], [3.12, 1.3]], [0.62, -0.6], 0.55, 0.8), addOns: RING(-0.8, 2.45) };
+// Dongfeng EQ2050 "Mengshi" (BF4's NJ2046 class): the Chinese Humvee-like 4x4, a little longer and taller than the
+// HMMWV (about 4.9 x 2.18 m, 1.95 m; estimates from published figures that differ by version).
+G['eq2050'] = { cls: 'jeep', ...car(4.9, 2.18, [[-2.45, 1.8], [-2.37, 1.95], [0.35, 1.95], [0.8, 1.35], [2.25, 1.25], [2.45, 1.02]], [0.74, -0.66], 0.46, 0.65, 12) };
+// Ural-63095 Typhoon-U: the 6x6 MRAP with its armoured cab and troop module in one long capsule over the axles, the
+// sloped windscreen over a short nose (published 8.99 x 2.55 m, about 3.3 m high).
+G['ural-typhoon-u'] = { cls: 'mrap', ...car(8.99, 2.55, [[-4.5, 3.0], [-4.4, 3.2], [2.9, 3.2], [3.7, 2.35], [4.5, 2.1]], [0.66, -0.28, -0.64], 0.62, 0.85, 10) };
 G['maxxpro'] = { cls: 'mrap', ...car(6.5, 2.7, [[-3.25, 2.9], [-3.1, 3.0], [1.6, 3.0], [2.2, 2.0], [3.25, 1.8]], [0.55, -0.6], 0.55, 0.85, 12), addOns: RING(-0.6, 3.0) };
 G['jltv'] = { cls: 'mrap', ...car(6.2, 2.5, [[-3.1, 2.3], [-2.95, 2.45], [-0.2, 2.45], [0.5, 1.8], [2.7, 1.65], [3.1, 1.35]], [0.62, -0.6], 0.55, 0.75), addOns: RING(-0.9, 2.45) };
 G['gaz-tigr'] = { cls: 'mrap', ...car(5.7, 2.4, [[-2.85, 2.2], [-2.7, 2.3], [0.2, 2.3], [0.8, 1.6], [2.6, 1.45], [2.85, 1.2]], [0.62, -0.58], 0.5, 0.65, 6) };

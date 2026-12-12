@@ -123,26 +123,30 @@ export function figureForClass(cls: string): string | null {
  * Apache - and the domain the type belongs to.
  */
 const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
-  [/missile|rocket\b|\baam\b|\bsam\b/i, ['aam', 'agm'], 'missile'],
+  // Not a missile-armed vehicle's class ("spaa_missile", "SAM_launcher" stays a missile only when bare).
+  [/(?<!spaa.?|anti.?air.?|air.?defen[cs]e.?)missile|rocket\b|\baam\b|\bsam\b/i, ['aam', 'agm'], 'missile'],
   // Not "bomber": that is an aircraft (rule below).
   [/bomb(?!er)/i, ['bomb'], 'missile'],
   [/torpedo/i, ['aam'], 'missile'],
   // Before the aircraft rule: "AntiAircraft" and "AircraftCarrier" have "Aircraft" in them.
-  [/antiaircraft|anti.?air|airdefen[cs]e|\bspaa\b|\baaa?\b/i, ['spaa', 'sam'], 'ground'],
+  [/antiaircraft|anti.?air|airdefen[cs]e|\bspaa(?![a-z])|\baaa?\b/i, ['spaa', 'sam'], 'ground'],
   [/aircraftcarrier|\bcarrier\b/i, ['carrier'], 'sea'],
   [/submarine/i, ['submarine'], 'sea'],
-  [/warship|destroyer|cruiser|frigate|battleship|\bship\b/i, ['destroyer', 'battleship'], 'sea'],
+  // A tank destroyer ("tank_destroyer", "TankDestroyer") is no warship: the tank rule below takes it.
+  [/warship|(?<!tank.?)destroyer|cruiser|frigate|battleship|\bship\b/i, ['destroyer', 'battleship'], 'sea'],
   [/watercraft|boat/i, ['patrol-boat', 'rhib'], 'sea'],
   // Drones before the helicopters: a quadcopter is no helicopter.
   [/\bdrones?\b|\buav\b|\bucav\b|quadcopter|multicopter|\brpas?\b/i, ['drone-fixed', 'quadcopter'], 'air'],
-  [/attack.?heli|gunship|\bah-/i, ['attack-helicopter', 'heli-attack'], 'heli'],
+  // A fixed-wing gunship ("gunship_aircraft", the AC-130) is an aircraft.
+  [/attack.?heli|gunship(?!.?(aircraft|plane))|\bah-/i, ['attack-helicopter', 'heli-attack'], 'heli'],
   [/scout.?heli|light.?heli/i, ['scout-helicopter', 'heli-scout'], 'heli'],
   [/rotorcraft|helicopter|\bheli/i, ['transport-helicopter', 'heli-transport'], 'heli'],
   [/airship|zeppelin|dirigible|\bblimp\b/i, ['zeppelin', 'blimp'], 'air'],
   [/attack.?(plane|jet|aircraft)|ground.?attack|close.?air.?support/i, ['attack'], 'air'],
   [/(transport|cargo).?(plane|aircraft)|airlifter/i, ['transport'], 'air'],
   [/bomber/i, ['bomber', 'ww2-bomber'], 'air'],
-  [/fixedwing|aircraft|fighter|assault|airplane|\bplane\b|\bjet\b/i, ['multirole-jet', 'multirole', 'fighter'], 'air'],
+  // "assault" for an aircraft's role, not an assault gun.
+  [/fixedwing|aircraft|fighter|assault(?!.?gun)|airplane|\bplane\b|\bjet\b/i, ['multirole-jet', 'multirole', 'fighter'], 'air'],
   // Rail vehicles, before the tank and truck rules (a "tank wagon", a "flat car"); template names join words with "_".
   [/(?<![a-z])tram(?![a-z])|streetcar|trolley.?car/i, ['tram'], 'ground'],
   [/locomotive|(?<![a-z])loco(?![a-z])|shunter/i, ['diesel-locomotive', 'steam-locomotive'], 'ground'],
@@ -153,7 +157,7 @@ const TYPE_RULES: [RegExp, string[], FigureDomain][] = [
   [/(?<![a-z])(rail|wagon)|(?<![a-z])train(?!er|ing)|boxcar|freight/i, ['rail-boxcar', 'ww2-goods-wagon'], 'ground'],
   [/\bhorses?\b|cavalry|mounted/i, ['horse'], 'ground'],
   [/mortar|static|stationary.?weapon|field.?gun|emplacement|\bturret\b|\bmg\b|machine.?gun|launcher/i, ['emplacement-gun'], 'ground'],
-  [/tankdestroyer|tank_destroyer|\btd\b/i, ['light-tank', 'mbt'], 'ground'],
+  [/tank.?destroyer|assault.?gun|\btd\b/i, ['light-tank', 'mbt'], 'ground'],
   [/lighttank|light_tank/i, ['light-tank'], 'ground'],
   [/heavytank|mediumtank|\btank\b|\bmbt\b|tracked/i, ['mbt'], 'ground'],
   [/armou?r|\bifv\b|\bapc\b/i, ['ifv', 'apc-wheeled'], 'ground'],

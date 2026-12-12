@@ -44,6 +44,22 @@ describe('matching data to figures', () => {
     expect(figureFor(['ariete'], ['tank'])).toBe('ariete');
   });
 
+  it('reads vehicle classes holding another domain\'s word as the vehicle (BF class names)', () => {
+    // "destroyer", "assault", "missile" and "gunship" in a ground or fixed-wing class name once sent the named
+    // figure to another domain: an M10 drew a destroyer, a StuG III a jet, the M6 Linebacker a missile.
+    expect(figureFor(['M10 Wolverine'], ['tank_destroyer'])).toBe('m10-gmc');
+    expect(figureFor(['M10 Wolverine'], ['TankDestroyer'])).toBe('m10-gmc');
+    expect(CATALOG[figureFor(['Sturmgeschütz III'], ['assault_gun'])!].domain).toBe('ground');
+    expect(figureFor(['M6 Linebacker'], ['spaa_missile'])).toBe('m6-linebacker');
+    expect(CATALOG[figureFor(['AC-130 gunship'], ['gunship_aircraft'])!].domain).toBe('air');
+    expect(CATALOG[figureFor([], ['tank_destroyer'])!].domain).toBe('ground');
+    // The words alone still mean what they did.
+    expect(CATALOG[figureFor([], ['destroyer'])!].domain).toBe('sea');
+    expect(CATALOG[figureFor([], ['Weapon+Missile'])!].domain).toBe('missile');
+    expect(CATALOG[figureFor([], ['gunship'])!].domain).toBe('heli');
+    expect(CATALOG[figureFor([], ['assault'])!].domain).toBe('air');
+  });
+
   it('prefers the name over the type', () => {
     expect(figureFor(['Su-27'], ['Air+FixedWing'])).toBe('su-27');
     expect(figureFor(['Unknown thing'], ['Air+Rotorcraft'])).not.toBeNull();

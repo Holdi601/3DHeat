@@ -1267,6 +1267,9 @@ G['m4a3e2-76'] = sherman({ L: 5.9, W: 2.97, glacisX: 1.1, deck: 1.95, turret: JU
   // to Feb. 1945, scaled by its 26.0 ft length and 10.0 ft height; public domain).
   G['lvt-a1'] = ww2({ ...lvt, cls: 'light-tank', deck: 2.37, top: [[-3.98, 1.6], [-3.9, 2.0], [-0.8, 2.03], [-0.74, 2.37], [1.53, 2.37], [2.79, 2.04], [3.98, 1.65]], turret: turret(0.0, [[-0.65, 0.55], [-0.5, 0.75], [0.45, 0.78], [0.65, 0.55]], [[-0.65, 0.63], [0.65, 0.63]], 4, 0.7), gun: { length: 1.4, calibre: 0.037, at: 0.45 } });
   const m = mantlet(2.0, 1.5, 1.75, 2.45, 0.2, 0.15);
+  // LVT-4 Water Buffalo as built: the open cargo well with the stern ramp, the driver's cab raised at the front with
+  // the machine-gun mounts over it (2.49 m high).
+  G['lvt-4'] = ww2({ ...lvt, top: [[-3.98, 1.6], [-3.9, 2.0], [1.7, 2.0], [1.8, 2.49], [2.75, 2.49], [3.2, 2.1], [3.98, 1.25]] });
   G['lvt-4-zis-2'] = ww2({ ...lvt, turret: m, guns: [fire(m, 2.8, 0.057)], parts: [part(2.0, [[1.65, 0.75], [1.72, 0.75]], [[1.65, 2.75], [1.72, 2.75]], 2.0, 16)] });
 }
 
@@ -2319,6 +2322,9 @@ function car(cls: string, L: number, W: number, r: number, axleAt: number[], top
 const screen = (x: number, w: number, lo: number, hi: number): TurretSpec => part(lo, [[x, w], [x + 0.06, w]], [[x, hi], [x + 0.06, hi]], lo, 16);
 // Willys MB: the low tub with its flat bonnet, the folding windscreen up, the spare wheel on the back (3.36 x 1.58 m, 1.77 m).
 G['willys-mb'] = car('jeep', 3.36, 1.58, 0.36, [0.6, -0.6], [[-1.68, 0.9], [0.2, 0.9], [0.35, 1.0], [1.68, 0.95]], [[-1.68, 0.5], [1.68, 0.5]], [[-1.68, 0.7], [0.3, 0.7], [0.45, 0.55], [1.68, 0.5]], 12, [screen(0.3, 0.68, 0.95, 1.77), part(0.9, [[-1.82, 0.05], [-1.68, 0.05]], [[-1.82, 1.15], [-1.68, 1.15]], 0.45, 4)]);
+// M151 MUTT (1960): the Willys' successor - a flat-sided unit body the full width to the square bonnet, no separate
+// mudguards, the windscreen up, the spare wheel on the back (published 3.37 x 1.63 m, 1.8 m over the screen).
+G['m151'] = car('jeep', 3.37, 1.63, 0.37, [0.58, -0.6], [[-1.685, 0.95], [0.25, 0.95], [0.4, 1.05], [1.685, 0.98]], [[-1.685, 0.5], [1.685, 0.5]], [[-1.685, 0.78], [1.685, 0.76]], 12, [screen(0.3, 0.76, 1.0, 1.8), part(0.9, [[-1.82, 0.05], [-1.685, 0.05]], [[-1.82, 1.15], [-1.685, 1.15]], 0.45, 4)]);
 // GAZ-67: the same size, its separate rounded mudguards and a narrower, rounded bonnet (3.35 x 1.69 m, 1.7 m).
 G['gaz-67'] = car('jeep', 3.35, 1.69, 0.38, [0.6, -0.55], [[-1.675, 0.95], [0.1, 0.95], [0.3, 1.1], [1.675, 0.95]], [[-1.675, 0.55], [1.675, 0.55]], [[-1.675, 0.68], [0.2, 0.68], [0.4, 0.42], [1.675, 0.38]], 4, [screen(0.2, 0.66, 0.95, 1.7), ...[-1, 1].map((s) => part(0.9, [[0.6, 0.12], [1.5, 0.12]], [[0.6, 0.9], [1.0, 1.0], [1.5, 0.8]], [[0.6, 0.6], [1.0, 0.75], [1.5, 0.55]], 3, s * 0.72))]);
 // Kübelwagen: the slab-sided body with its flat ribbed panels, the bonnet sloping down to the front, the engine at the

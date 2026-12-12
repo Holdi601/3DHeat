@@ -158,6 +158,8 @@ export const OVERALL: Record<string, number> = {
   'centurion': 9.85,
   // FV4202: half a metre less hull than the Centurion's 20-pounder tanks (estimate from their 9.83 m).
   'fv4202': 9.3,
+  // ZTQ-15: the reported 9.2 m with the gun forward.
+  'ztq-15': 9.2,
   // Olifant Mk 1B Optimering: the 8.3 m hull and the L7 forward (about 10.2 m, estimate).
   'olifant-optimering': 10.2,
   'conqueror': 11.58,

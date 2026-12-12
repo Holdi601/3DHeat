@@ -2540,6 +2540,19 @@ export const CUES: Record<string, CueEntry> = {
     { cue: 'five road wheels a side, one fewer than the Centurion', check: (s) => wheels(s) === 5 },
     { cue: 'rounded cast turret with the 20-pounder and its evacuator', check: (s) => castTurret(s) && cal(0.08, 0.09)(s) && evacuator(s) },
   ]),
+  // Other games' units with figures of their own (2026-12): Battlefield's LVT, M151, ZBD-09 and NJ2046, DCS's ZTQ-15 and Typhoon-U.
+  'ztq-15': ground('ztq-15', [
+    { cue: 'six road wheels a side under skirts', check: (s) => wheels(s) === 6 && skirted(s) },
+    { cue: 'angular welded turret with the 105 mm and its evacuator', check: (s) => !castTurret(s) && cal(0.105, 0.11)(s) && evacuator(s) },
+  ]),
+  'zbl-08': ground('zbl-08', [
+    { cue: 'eight big wheels on four axles', check: (s) => s.axles === 4 },
+    { cue: 'turret with the 30 mm cannon', check: cal(0.03, 0.031) },
+  ]),
+  'ural-typhoon-u': ground('ural-typhoon-u', [{ cue: 'one long armoured capsule over three axles', check: (s) => s.axles === 3 && s.length > 8.5 }]),
+  eq2050: ground('eq2050', [{ cue: 'wide boxy 4x4, a little bigger than the Humvee', check: (s) => s.axles === 2 && s.width > 2.1 && s.length > 4.6 }]),
+  m151: ground('m151', [{ cue: 'small open 4x4 with the windscreen up', check: (s) => s.axles === 2 && s.length < 3.5 }]),
+  'lvt-4': ground('lvt-4', [{ cue: 'tracks run round a long boat hull, the cab raised at the front', check: (s) => s.chassis === 'tracked' && s.length > 7.5 }]),
   'olifant-optimering': ground('olifant-optimering', [
     { cue: 'Centurion-family hull: six road wheels behind skirt plates', check: (s) => wheels(s) === 6 && skirted(s) },
     { cue: 'arrow-head wedge armour on the turret front', check: wedgeTurret },
