@@ -12,7 +12,7 @@ import { lib, type FacetValue, type Filter } from './api';
 import { date, gameName, kindName, size } from './games';
 import { refreshSide, targets, useLibrary } from './store';
 
-type ListKey = 'game' | 'map' | 'mode' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv';
+type ListKey = 'game' | 'map' | 'mode' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
 
 function label(dim: ListKey, v: string): string {
   if (v === '') return t('library.facet.none');
@@ -263,6 +263,8 @@ export function LibrarySide() {
         <Facet dim="conv" title={t('library.facet.conv')} open />
         <Facet dim="mode" title={t('library.facet.mode')} />
         <Facet dim="outcome" title={t('library.facet.outcome')} />
+        <Facet dim="event" title={t('library.facet.event')} />
+        <Facet dim="team" title={t('library.facet.team')} />
         <Facet dim="year" title={t('library.facet.year')} />
         <Facet dim="tag" title={t('library.facet.tag')} />
         <Facet dim="player" title={t('library.facet.player')} />

@@ -189,6 +189,7 @@ export function LibraryInspector() {
         <Flag flag={d.flag} />
       </div>
       <dl className="lib-dl">
+        <Row k={t('library.facet.event')} v={d.event} />
         <Row k={t('library.col.map')} v={d.map} />
         <Row k={t('library.insp.mode')} v={d.mode} />
         <Row k={t('library.col.date')} v={date(d.started)} />

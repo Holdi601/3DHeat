@@ -112,6 +112,8 @@
   "library.facet.outcome": "Winner",
   "library.facet.year": "Year",
   "library.facet.tag": "Tags",
+  "library.facet.event": "Event",
+  "library.facet.team": "Teams",
   "library.facet.player": "Players",
   "library.facet.converter": "Converter version",
   "library.facet.format": "File type",

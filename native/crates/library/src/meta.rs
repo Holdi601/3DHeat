@@ -54,6 +54,10 @@ pub struct Meta {
     pub source_name: Option<String>,
     /// Not something the library keeps (a delimited text file that is no telemetry table).
     pub skip: bool,
+    /// The event (tournament, league) the match was played in, as its source names it.
+    pub event: Option<String>,
+    /// Tags the file's source gave it (added to the item's tags; the user's own stay).
+    pub tags: Vec<String>,
 }
 
 /// Reads the fast metadata of a classified file: headers, manifests, summaries.
@@ -69,6 +73,9 @@ pub fn read_fast(path: &Path, class: &Class) -> Result<Meta> {
         (Kind::Level, _) | (Kind::Models, _) => read_level(path)?,
         _ => Meta::default(),
     };
+    if matches!(class.kind, Kind::Match | Kind::Replay | Kind::Recording) {
+        apply_sidecar(path, &mut m);
+    }
     if m.game.is_none() {
         m.game = class.game.map(str::to_owned).or_else(|| game_from_path(path).map(str::to_owned));
     }
@@ -244,6 +251,10 @@ pub fn read_container(path: &Path) -> Result<Meta> {
         match_id: str_of(man, "match"),
         ..Default::default()
     };
+    // A container may carry what its source said itself (the same keys as a `.meta.json` beside it).
+    if man.get("event").is_some() || man.get("tags").is_some() {
+        apply_source_meta(&mut m, man);
+    }
     if let Some(conv) = man.get("converter") {
         m.converter = str_of(conv, "name");
         m.converter_version = str_of(conv, "version");
@@ -276,6 +287,62 @@ fn merge_extra(into: &mut Value, add: Value) {
     }
     if let (Some(o), Value::Object(a)) = (into.as_object_mut(), add) {
         o.extend(a);
+    }
+}
+
+/// `<stem>.meta.json` beside an item: what the file's source said of the match (a fetcher of pro
+/// matches writes one): event, title, teams, players, date, tags, links. It fills what the file
+/// itself does not say; the event, title and tags are only ever in it (docs/library.md).
+pub fn apply_sidecar(path: &Path, m: &mut Meta) {
+    let side = path.with_file_name(format!("{}.meta.json", display_stem(path)));
+    let Ok(md) = std::fs::metadata(&side) else { return };
+    if md.len() > 1 << 20 {
+        return;
+    }
+    if let Ok(v) = std::fs::read(&side).map_err(anyhow::Error::from).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(Into::into)) {
+        apply_source_meta(m, &v);
+    }
+}
+
+/// The source's keys (sidecar or manifest): `event`, `title`, `teams`, `players`, `started`, `map`, `tags`, and a few for show.
+pub fn apply_source_meta(m: &mut Meta, v: &Value) {
+    if !v.is_object() {
+        return;
+    }
+    if let Some(e) = str_of(v, "event") {
+        m.event = Some(e.chars().take(160).collect());
+    }
+    if m.title.is_none() {
+        m.title = str_of(v, "title");
+    }
+    if m.map.is_none() {
+        m.map = str_of(v, "map");
+    }
+    if m.started.is_none() {
+        m.started = str_of(v, "started").and_then(|s| parse_iso(&s)).or_else(|| v.get("started").and_then(Value::as_i64));
+    }
+    let names = |k: &str| -> Vec<String> {
+        v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_owned()).or_else(|| str_of(x, "name"))).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
+    };
+    if m.teams.is_empty() {
+        m.teams = names("teams").into_iter().take(16).collect();
+    }
+    if m.player_names.is_empty() {
+        let ps: BTreeSet<String> = names("players").into_iter().collect();
+        if !ps.is_empty() {
+            m.players = m.players.or(Some(ps.len() as i64));
+            m.player_names = ps.into_iter().take(400).collect();
+        }
+    }
+    for t in names("tags").into_iter().take(32) {
+        if t.chars().count() <= 80 && !m.tags.contains(&t) {
+            m.tags.push(t);
+        }
+    }
+    for k in ["stage", "seriesScore", "bestOf", "mapNumber", "hltvMatch", "dotaMatch", "leagueTier", "source", "sourceUrl", "winner"] {
+        if let Some(x) = v.get(k).filter(|x| x.is_string() || x.is_number()) {
+            merge_extra(&mut m.extra, json!({ k: x }));
+        }
     }
 }
 
@@ -1032,6 +1099,34 @@ pub fn full_hash(path: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_sidecar_fills_event_teams_title_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let item = dir.path().join("1001-alpha-vs-bravo-m1-nuke.3dheat");
+        std::fs::write(&item, b"x").unwrap();
+        std::fs::write(
+            dir.path().join("1001-alpha-vs-bravo-m1-nuke.meta.json"),
+            r#"{"title": "Alpha vs Bravo, map 1 (Nuke) - Made Up Cup 2026", "event": "Made Up Cup 2026", "teams": ["Alpha", "Bravo"],
+               "players": ["one", "two"], "started": "2026-05-17T10:00:00Z", "tags": ["pro", ""], "mapNumber": 1, "source": "hf:x/y", "junk": {"a": 1}}"#,
+        )
+        .unwrap();
+        let mut m = Meta { teams: vec!["From the demo".into()], ..Default::default() };
+        apply_sidecar(&item, &mut m);
+        assert_eq!(m.event.as_deref(), Some("Made Up Cup 2026"));
+        assert_eq!(m.title.as_deref(), Some("Alpha vs Bravo, map 1 (Nuke) - Made Up Cup 2026"));
+        assert_eq!(m.teams, vec!["From the demo".to_owned()], "the file's own teams win");
+        assert_eq!(m.player_names, vec!["one".to_owned(), "two".to_owned()]);
+        assert_eq!(m.players, Some(2));
+        assert_eq!(m.tags, vec!["pro".to_owned()]);
+        assert_eq!(m.started, parse_iso("2026-05-17T10:00:00Z"));
+        assert_eq!(m.extra["mapNumber"], 1);
+        assert!(m.extra.get("junk").is_none());
+        // No sidecar: nothing changes.
+        let mut n = Meta::default();
+        apply_sidecar(&dir.path().join("other.3dheat"), &mut n);
+        assert_eq!(n, Meta::default());
+    }
 
     #[test]
     fn dates_in_names() {

@@ -131,6 +131,12 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.busy_timeout(std::time::Duration::from_secs(10))?;
     c.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;")?;
     c.execute_batch(SCHEMA)?;
+    // Columns added after the first release: added to an older catalogue in place.
+    let has_event: bool = c.query_row("SELECT count(*) FROM pragma_table_info('items') WHERE name = 'event'", [], |r| r.get::<_, i64>(0))? > 0;
+    if !has_event {
+        c.execute_batch("ALTER TABLE items ADD COLUMN event TEXT;")?;
+    }
+    c.execute_batch("CREATE INDEX IF NOT EXISTS items_event ON items(event);")?;
     c.execute("INSERT INTO kv(key, value) VALUES ('schema', ?1) ON CONFLICT(key) DO NOTHING", params![SCHEMA_VERSION.to_string()])?;
     // Levels read before their map was the game's own name (a DCS region is its
     // theatre's, `meta::read_level`) are read again by the next scan: they are few.
@@ -177,19 +183,21 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
     let mut ids = Vec::with_capacity(batch.len());
     {
         let mut up = tx.prepare_cached(
-            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29)
+            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name, event)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29, ?30)
              ON CONFLICT(path) DO UPDATE SET root = excluded.root, kind = excluded.kind, format = excluded.format, name = excluded.name, title = excluded.title, game = excluded.game, map = excluded.map, mode = excluded.mode,
                started = excluded.started, duration = excluded.duration, players = excluded.players, teams = excluded.teams, outcome = excluded.outcome, game_version = excluded.game_version,
                converter = excluded.converter, converter_version = excluded.converter_version, match_id = excluded.match_id, extra = excluded.extra, size = excluded.size, mtime = excluded.mtime,
                qhash = excluded.qhash, sha256 = COALESCE(excluded.sha256, CASE WHEN items.size = excluded.size AND items.mtime = excluded.mtime THEN items.sha256 END),
-               has_thumb = excluded.has_thumb, deep = excluded.deep, missing = 0, scanned = excluded.scanned, error = excluded.error, stem = excluded.stem, source_name = excluded.source_name
+               has_thumb = excluded.has_thumb, deep = excluded.deep, missing = 0, scanned = excluded.scanned, error = excluded.error, stem = excluded.stem, source_name = excluded.source_name, event = excluded.event
              RETURNING id",
         )?;
         let mut del_players = tx.prepare_cached("DELETE FROM players WHERE item = ?1")?;
         let mut add_player = tx.prepare_cached("INSERT OR IGNORE INTO players(item, name) VALUES (?1, ?2)")?;
         let mut thumb = tx.prepare_cached("INSERT INTO thumbs(item, png) VALUES (?1, ?2) ON CONFLICT(item) DO UPDATE SET png = excluded.png")?;
         let mut del_thumb = tx.prepare_cached("DELETE FROM thumbs WHERE item = ?1")?;
+        let mut add_tag = tx.prepare_cached("INSERT INTO tags(name) VALUES (?1) ON CONFLICT(name) DO NOTHING")?;
+        let mut tag_item = tx.prepare_cached("INSERT OR IGNORE INTO item_tags(item, tag) SELECT ?1, id FROM tags WHERE name = ?2")?;
         for s in batch {
             let m = &s.meta;
             let teams = (!m.teams.is_empty()).then(|| serde_json::to_string(&m.teams).unwrap());
@@ -197,13 +205,18 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
             let id: i64 = up.query_row(
                 params![
                     s.path, s.root, s.kind, s.format, s.name, m.title, m.game, m.map, m.mode, m.started, m.duration, m.players, teams, m.outcome, m.game_version, m.converter, m.converter_version, m.match_id, extra, s.size,
-                    s.mtime, s.qhash, s.sha256, s.thumb.is_some() as i64, m.deep as i64, now, s.error, crate::meta::display_stem(std::path::Path::new(&s.path)), m.source_name
+                    s.mtime, s.qhash, s.sha256, s.thumb.is_some() as i64, m.deep as i64, now, s.error, crate::meta::display_stem(std::path::Path::new(&s.path)), m.source_name, m.event
                 ],
                 |r| r.get(0),
             )?;
             del_players.execute(params![id])?;
             for n in &m.player_names {
                 add_player.execute(params![id, n])?;
+            }
+            // The source's tags join the user's (never taken off by a rescan).
+            for t in &m.tags {
+                add_tag.execute(params![t])?;
+                tag_item.execute(params![id, t])?;
             }
             match &s.thumb {
                 Some(png) => thumb.execute(params![id, png])?,
@@ -223,7 +236,8 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
 fn reindex_tx(c: &Connection, id: i64) -> Result<()> {
     let text: Option<String> = c
         .query_row(
-            "SELECT coalesce(i.title,'') || ' ' || i.name || ' ' || coalesce(i.map,'') || ' ' || coalesce(i.game,'') || ' ' || coalesce(i.mode,'') || ' ' || coalesce(i.outcome,'') || ' ' || coalesce(i.note,'') || ' ' ||
+            "SELECT coalesce(i.title,'') || ' ' || i.name || ' ' || coalesce(i.map,'') || ' ' || coalesce(i.game,'') || ' ' || coalesce(i.mode,'') || ' ' || coalesce(i.outcome,'') || ' ' || coalesce(i.note,'') || ' ' || coalesce(i.event,'') || ' ' ||
+                    coalesce((SELECT group_concat(j.value, ' ') FROM json_each(CASE WHEN json_valid(i.teams) THEN i.teams ELSE '[]' END) j), '') || ' ' ||
                     coalesce((SELECT group_concat(name, ' ') FROM players WHERE item = i.id), '') || ' ' ||
                     coalesce((SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag WHERE it.item = i.id), '')
              FROM items i WHERE i.id = ?1",
@@ -264,6 +278,10 @@ pub struct Filter {
     pub player: Vec<String>,
     pub converter: Vec<String>,
     pub year: Vec<String>,
+    /// The event (tournament, league) a source named.
+    pub event: Vec<String>,
+    /// A team that played in it.
+    pub team: Vec<String>,
     /// `none`, `current`, `outdated`, `failed`, `na` (nothing to convert).
     pub conv: Vec<String>,
     pub rating: Option<i64>,
@@ -289,6 +307,8 @@ pub enum Dim {
     Player,
     Converter,
     Year,
+    Event,
+    Team,
     Conv,
     Rating,
     Flag,
@@ -311,6 +331,8 @@ impl Filter {
                 "player" => Some(&mut f.player),
                 "converter" => Some(&mut f.converter),
                 "year" => Some(&mut f.year),
+                "event" => Some(&mut f.event),
+                "team" => Some(&mut f.team),
                 "conv" => Some(&mut f.conv),
                 _ => None,
             };
@@ -376,6 +398,16 @@ impl Filter {
         }
         if skip != Dim::Year {
             any_of(&mut w, &mut p, "strftime('%Y', i.started / 1000, 'unixepoch')", &self.year);
+        }
+        if skip != Dim::Event {
+            any_of(&mut w, &mut p, "i.event", &self.event);
+        }
+        if skip != Dim::Team && !self.team.is_empty() {
+            w.push(format!(
+                "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.teams) THEN i.teams ELSE '[]' END) j WHERE j.value IN ({}))",
+                vec!["?"; self.team.len()].join(",")
+            ));
+            p.extend(self.team.iter().map(|v| Sql::Text(v.clone())));
         }
         if skip != Dim::Conv && !self.conv.is_empty() {
             let vals: Vec<String> = self.conv.iter().map(|v| if v == "na" { String::new() } else { v.clone() }).collect();
@@ -566,6 +598,7 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
         ("format", Dim::Format, "i.format"),
         ("converter", Dim::Converter, "CASE WHEN i.converter IS NULL THEN NULL ELSE i.converter || ' ' || coalesce(i.converter_version, '') END"),
         ("year", Dim::Year, "strftime('%Y', i.started / 1000, 'unixepoch')"),
+        ("event", Dim::Event, "i.event"),
         ("conv", Dim::Conv, "coalesce(i.conv, 'na')"),
         ("rating", Dim::Rating, "i.rating"),
         ("flag", Dim::Flag, "i.flag"),
@@ -592,6 +625,12 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
     let mut st = c.prepare_cached(&format!("SELECT pl.name, count(*) n FROM items i JOIN players pl ON pl.item = i.id WHERE {w} GROUP BY pl.name ORDER BY n DESC LIMIT 60"))?;
     let players: Vec<Value> = st.query_map(params_from_iter(p.iter()), |r| Ok(json!({ "v": r.get::<_, String>(0)?, "n": r.get::<_, i64>(1)? })))?.collect::<rusqlite::Result<_>>()?;
     out.insert("player".into(), Value::Array(players));
+    let (w, p) = f.sql(c, Dim::Team)?;
+    let mut st = c.prepare_cached(&format!(
+        "SELECT j.value, count(*) n FROM items i, json_each(CASE WHEN json_valid(i.teams) THEN i.teams ELSE '[]' END) j WHERE {w} AND j.type = 'text' GROUP BY j.value ORDER BY n DESC LIMIT 100"
+    ))?;
+    let teams: Vec<Value> = st.query_map(params_from_iter(p.iter()), |r| Ok(json!({ "v": r.get::<_, String>(0)?, "n": r.get::<_, i64>(1)? })))?.collect::<rusqlite::Result<_>>()?;
+    out.insert("team".into(), Value::Array(teams));
     let (w, p) = f.sql(c, Dim::None)?;
     let (n, bytes, secs, lo, hi): (i64, Option<i64>, Option<f64>, Option<i64>, Option<i64>) =
         c.query_row(&format!("SELECT count(*), sum(size), sum(duration), min(started), max(started) FROM items i WHERE {w}"), params_from_iter(p.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
@@ -603,7 +642,7 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
 pub fn detail(c: &Connection, id: i64) -> Result<Option<Value>> {
     let base = c
         .query_row(
-            "SELECT path, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, rating, flag, label, note, missing, added, scanned, error, source, conv, has_thumb, root
+            "SELECT path, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, rating, flag, label, note, missing, added, scanned, error, source, conv, has_thumb, root, event
              FROM items WHERE id = ?1",
             params![id],
             |r| {
@@ -620,6 +659,7 @@ pub fn detail(c: &Connection, id: i64) -> Result<Option<Value>> {
                     "rating": r.get::<_, i64>(22)?, "flag": r.get::<_, i64>(23)?, "label": r.get::<_, Option<String>>(24)?, "note": r.get::<_, Option<String>>(25)?,
                     "missing": r.get::<_, i64>(26)? != 0, "added": r.get::<_, i64>(27)?, "scanned": r.get::<_, i64>(28)?, "error": r.get::<_, Option<String>>(29)?,
                     "source": r.get::<_, Option<i64>>(30)?, "conv": r.get::<_, Option<String>>(31)?, "thumb": r.get::<_, i64>(32)? != 0, "root": r.get::<_, Option<i64>>(33)?,
+                    "event": r.get::<_, Option<String>>(34)?,
                 }))
             },
         )
@@ -855,6 +895,57 @@ mod tests {
             thumb: None,
             error: None,
         }
+    }
+
+    #[test]
+    fn events_teams_and_source_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
+        let mut a = scanned("p/one", "cs2", "de_nuke", 1000);
+        a.meta.event = Some("Made Up Masters 2026".into());
+        a.meta.teams = vec!["Alpha".into(), "Bravo".into()];
+        a.meta.tags = vec!["pro".into()];
+        let mut b = scanned("p/two", "cs2", "de_nuke", 2000);
+        b.meta.event = Some("Other Cup".into());
+        b.meta.teams = vec!["Bravo".into(), "Charlie".into()];
+        let ids = upsert(&mut c, &[a, b, scanned("p/three", "cs2", "de_nuke", 3000)]).unwrap();
+        let count = |f: Filter| list(&c, &f, "started", true, 0, 10).unwrap().0;
+        assert_eq!(count(Filter { event: vec!["Made Up Masters 2026".into()], ..Default::default() }), 1);
+        assert_eq!(count(Filter { team: vec!["Bravo".into()], ..Default::default() }), 2);
+        assert_eq!(count(Filter { team: vec!["Charlie".into(), "Alpha".into()], ..Default::default() }), 2);
+        assert_eq!(count(Filter { tag: vec!["pro".into()], ..Default::default() }), 1);
+        // Search finds the event and a team.
+        assert_eq!(count(Filter { q: "masters".into(), ..Default::default() }), 1);
+        assert_eq!(count(Filter { q: "charlie".into(), ..Default::default() }), 1);
+        // Facets: the team facet counts matches per team, ignoring its own filter.
+        let fc = facets(&c, &Filter { team: vec!["Alpha".into()], ..Default::default() }).unwrap();
+        let teams: Vec<(String, i64)> = fc["team"].as_array().unwrap().iter().map(|v| (v["v"].as_str().unwrap().to_owned(), v["n"].as_i64().unwrap())).collect();
+        assert_eq!(teams[0], ("Bravo".to_owned(), 2));
+        assert_eq!(teams.len(), 3);
+        assert_eq!(fc["event"].as_array().unwrap().len(), 1, "the event facet follows the team filter");
+        // The URL form and the record.
+        let f = Filter::from_query(&[("event".into(), "Other Cup".into()), ("team".into(), "Charlie".into())]);
+        assert_eq!(count(f), 1);
+        assert_eq!(detail(&c, ids[0]).unwrap().unwrap()["event"], "Made Up Masters 2026");
+        assert_eq!(detail(&c, ids[0]).unwrap().unwrap()["tags"], json!(["pro"]));
+    }
+
+    #[test]
+    fn older_catalogue_gets_the_event_column() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("old.sqlite");
+        {
+            let c = Connection::open(&p).unwrap();
+            // The first release's items table, without `event`.
+            let old = SCHEMA.replace("CREATE INDEX IF NOT EXISTS items_event ON items(event);", "");
+            c.execute_batch(&old).unwrap();
+            assert_eq!(c.query_row("SELECT count(*) FROM pragma_table_info('items') WHERE name = 'event'", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        }
+        let mut c = open(&p).unwrap();
+        let mut a = scanned("p/one", "cs2", "de_nuke", 1000);
+        a.meta.event = Some("E".into());
+        upsert(&mut c, &[a]).unwrap();
+        assert_eq!(list(&c, &Filter { event: vec!["E".into()], ..Default::default() }, "started", true, 0, 10).unwrap().0, 1);
     }
 
     #[test]

@@ -108,6 +108,8 @@
   "library.facet.outcome": "Vainqueur",
   "library.facet.year": "Année",
   "library.facet.tag": "Étiquettes",
+  "library.facet.event": "Event",
+  "library.facet.team": "Teams",
   "library.facet.player": "Joueurs",
   "library.facet.converter": "Version du convertisseur",
   "library.facet.format": "Type de fichier",

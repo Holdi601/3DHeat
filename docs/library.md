@@ -55,6 +55,20 @@ The Library reads what each file says about its match without converting it:
 | Watcher sessions | `meta.json` (game, track, start, length) |
 | Levels | the game from its folder, the extractor and game build from the levels index (`.3dheat-index.json`), its picture |
 
+**What the source says (`<match>.meta.json`).** A file can have a small JSON file with the same name beside it: `vitality-vs-mouz-m1-mirage.3dheat` and `vitality-vs-mouz-m1-mirage.meta.json`. Tools that download pro matches write one, saying what the file itself does not know: the event, a readable title, the date, the teams and players, and tags. The Library adds its tags to the item's tags and fills the rest where the file is silent (the file's own teams and players come first). The keys:
+
+| Key | Meaning |
+|---|---|
+| `event` | the tournament or league, shown in the details and as the **Event** filter |
+| `title` | the name shown in the grid instead of the file name |
+| `teams`, `players` | lists of names; the teams become the **Teams** filter |
+| `started` | the date (ISO 8601) |
+| `map` | the map, when the file does not say it |
+| `tags` | tags added to the item; the ones you set stay as they are |
+| `mapNumber`, `bestOf`, `seriesScore`, `stage`, `hltvMatch`, `dotaMatch`, `leagueTier`, `source`, `sourceUrl`, `winner` | kept in the item's record (search and the Library API) |
+
+A `.3dheat` manifest may carry the same keys itself. The Library reads the `.meta.json` file when it reads the match, so write it before the match file, or rescan the folder after changing it.
+
 Replay formats that only their own converter reads (War Thunder, Rainbow Six Siege, World of Warships, World of Tanks, Squad) are listed with their name, size and the date in their file name. When the installed converter offers it (`info --json`, below), the Library asks it for more.
 
 Every file gets a quick fingerprint at once: SHA-256 over its size and its first and last 64 KiB. The full SHA-256 is worked out in the background, a few files at a time, while no scan runs. Files on network paths are not read whole unless you allow it in Settings.
@@ -66,7 +80,7 @@ A match's thumbnail is a small heat map of where the action was, drawn from its 
 ## Finding things
 
 - **Search** finds names, maps, games, modes, players, tags and notes, with word prefixes (`dus` finds `de_dust2`).
-- **Filters** on the left: game, map, kind, converted, mode, winner, year, tags, players, converter version, file type, a date range, rating and picks, and only items with copies. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **Filters** on the left: game, map, kind, converted, mode, winner, event, teams, year, tags, players, converter version, file type, a date range, rating and picks, and only items with copies. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
 - **Sort** by date played, date added, name, map, game, length, players, file size or rating.
 - **Grid or list**. The slider sets the size of the pictures.
 

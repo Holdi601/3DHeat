@@ -50,6 +50,10 @@ export interface Filter {
   player?: string[];
   converter?: string[];
   year?: string[];
+  /** The event (tournament, league) a source named. */
+  event?: string[];
+  /** A team (side) that played. */
+  team?: string[];
   conv?: string[];
   rating?: number;
   flag?: number;
@@ -254,6 +258,8 @@ export interface Settings {
 export interface ItemDetail extends Item {
   path: string;
   teams: string[] | null;
+  /** The event (tournament, league) the file's source named, from its `.meta.json`. */
+  event: string | null;
   gameVersion: string | null;
   matchId: string | null;
   extra: Record<string, unknown> | null;

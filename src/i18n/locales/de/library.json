@@ -103,6 +103,8 @@
   "library.facet.mode": "Modus",
   "library.facet.outcome": "Sieger",
   "library.facet.year": "Jahr",
+  "library.facet.event": "Turnier",
+  "library.facet.team": "Teams",
   "library.facet.player": "Spieler",
   "library.facet.converter": "Konverter-Version",
   "library.facet.format": "Dateityp",
