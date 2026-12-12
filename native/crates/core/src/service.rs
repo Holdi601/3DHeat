@@ -237,6 +237,7 @@ impl Core {
                 ds.set_team_map(m.id, tm)?;
                 Body::TeamMapSet(v1::TeamMapSet { id: m.id })
             }
+            Body::DeriveColumns(d) => self.derive_columns(d)?,
             Body::BuildProgress(p) => {
                 let (phase, fraction) = self.progress.lock().unwrap().get(&p.token).cloned().unwrap_or_default();
                 Body::BuildProgressReply(v1::BuildProgressReply { phase, fraction })
@@ -548,6 +549,8 @@ impl Core {
             stride: r.stride.max(1) as usize,
             names: r.names.clone(),
             max_sessions: 0,
+            derive: r.derive,
+            hold: r.hold.clone(),
         };
         let token = r.progress_token.clone();
         let progress = self.progress.clone();
@@ -653,6 +656,36 @@ impl Core {
         self.built.lock().unwrap().insert(handle, Arc::new(ds));
         self.progress.lock().unwrap().remove(&r.progress_token);
         Ok(Body::DatasetBuilt(reply))
+    }
+
+    /// `DeriveColumns`: the columns the viewer's load adds, by its plan (`derive.rs`).
+    fn derive_columns(&self, d: v1::DeriveColumns) -> Result<Body> {
+        let t0 = Instant::now();
+        let ds = self.dataset(d.handle)?;
+        let unsupported = |e: anyhow::Error| -> anyhow::Error { Unsupported(format!("derived columns: {e:#}")).into() };
+        let json = |s: &str| -> Result<serde_json::Value> { serde_json::from_str(s).map_err(|e| unsupported(e.into())) };
+        let reply = match d.step.as_str() {
+            "inputs" => {
+                let v = json(&d.json)?;
+                let sets: Vec<Vec<String>> = serde_json::from_value(v["sets"].clone()).map_err(|e| unsupported(e.into()))?;
+                let got = crate::derive::inputs(&ds, &sets).map_err(unsupported)?;
+                let cats: Vec<serde_json::Value> = got.cats.iter().map(|(n, l)| serde_json::json!({"name": n, "labels": l})).collect();
+                v1::ColumnsDerived { json: serde_json::json!({"cats": cats, "combos": got.combos}).to_string(), ..Default::default() }
+            }
+            "apply" => {
+                let plan: crate::derive::Plan = serde_json::from_str(&d.json).map_err(|e| unsupported(e.into()))?;
+                let added = crate::derive::apply(&ds, &plan).map_err(unsupported)?;
+                v1::ColumnsDerived {
+                    attrs: added.into_iter().map(|a| v1::BuiltAttr { name: a.name, numeric: a.numeric, min: a.min, max: a.max, categories: a.categories }).collect(),
+                    ..Default::default()
+                }
+            }
+            s => bail!("no derive step {s}"),
+        };
+        Ok(Body::ColumnsDerived(v1::ColumnsDerived {
+            timing: Some(v1::Timing { total_ms: t0.elapsed().as_secs_f64() * 1e3, threads: rayon::current_num_threads() as u32, ..Default::default() }),
+            ..reply
+        }))
     }
 
     fn dataset(&self, handle: u64) -> Result<Arc<crate::dataset::Dataset>> {
@@ -1014,6 +1047,7 @@ fn kind_of(b: &Body) -> &'static str {
         Body::ReadDatasetColumns(_) => "read_dataset_columns",
         Body::BuildProgress(_) => "build_progress",
         Body::SetTeamMap(_) => "set_team_map",
+        Body::DeriveColumns(_) => "derive_columns",
         Body::Query(_) => "query",
         Body::HeatTileQuery(_) => "heat_tile_query",
         Body::ReadHeatTiles(_) => "read_heat_tiles",

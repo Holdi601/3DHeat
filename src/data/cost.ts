@@ -116,15 +116,6 @@ const VICTIM_COL = COST_ROLES.victim;
 const RESOURCE_COL = COST_ROLES.resource;
 const MUNITION_WORD = /(missile|bomb(?!er)|rocket|torpedo|shell|grenade|bullet|projectile)/i;
 
-const num = (re: RegExp) => (nums: ValueInput['nums']) => nums.find((c) => re.test(c.name.trim()))?.data ?? null;
-const DAMAGE = num(COST_ROLES.damage);
-const FUEL = num(COST_ROLES.fuel);
-const THROTTLE = num(COST_ROLES.throttle);
-const BURNER = num(COST_ROLES.burner);
-const EQUIP = num(COST_ROLES.equip);
-const CASH = num(COST_ROLES.cash);
-const AMOUNT = num(COST_ROLES.amount);
-
 export interface ValueInput {
   n: number;
   /** Every category column of the load. */
@@ -159,22 +150,41 @@ const DEATH_DEDUP = 2;
  */
 const NO_ECONOMY = ['operatorRole', 'gadgetRole', 'abilityRole'];
 
-/** Value columns for the load: the tables' prices per row, totals and net per currency. */
-export function valueColumns(inp: ValueInput): AttributeColumn[] {
-  const { n, cats, nums } = inp;
-  if (n === 0) return [];
-  const existing = new Set([...cats.map((c) => c.name), ...nums.map((c) => c.name)]);
-  if (inp.game === 'r6siege' || NO_ECONOMY.every((c) => existing.has(c))) return [];
-  const fileCols = nums.flatMap((c) => {
-    const p = parseValueColumn(c.name);
-    return p ? [{ ...p, data: c.data }] : [];
-  });
-  const out: AttributeColumn[] = [];
+/** What `valueColumns` decides from a load's column names and labels alone (and the core's `data/derivePlan.ts`). */
+export interface ValueSetup<C extends { name: string; labels: readonly string[] }> {
+  existing: Set<string>;
+  /** The converter's own value columns, in the order of the numeric columns. */
+  fileCols: ValueColumn[];
+  game: GameCosts;
+  resources: readonly string[];
+  /** Whether the table prices the rows (`priceRows`). */
+  tableWanted: boolean;
+  skipEarn: Set<string>;
+  multi: boolean;
+  weights: Record<string, number>;
+  ownCols: C[];
+  weaponCols: C[];
+  targetCols: C[];
+  typeCols: C[];
+  rawEvent: C | null;
+  victimCol: C | null;
+  resourceCol: C | null;
+}
 
+/** Null when the load gets no value columns at all. */
+export function valueSetup<C extends { name: string; labels: readonly string[] }>(
+  cats: readonly C[],
+  numNames: readonly string[],
+  opts: { exchange?: ValueInput['exchange']; game?: string } = {},
+): ValueSetup<C> | null {
+  const existing = new Set([...cats.map((c) => c.name), ...numNames]);
+  if (opts.game === 'r6siege' || NO_ECONOMY.every((c) => existing.has(c))) return null;
+  const fileCols = numNames.flatMap((c) => parseValueColumn(c) ?? []);
   const ownCols = cats.filter((c) => OWN_COL.test(c.name.trim())).sort((a, b) => rank(OWN_COL, a.name) - rank(OWN_COL, b.name));
+  const weaponCols = cats.filter((c) => WEAPON_COL.test(c.name.trim())).sort((a, b) => rank(WEAPON_COL, a.name) - rank(WEAPON_COL, b.name));
   const names = new Set<string>();
   for (const c of [...ownCols, ...cats.filter((c) => WEAPON_COL.test(c.name.trim()))]) for (const l of c.labels) if (l) names.add(l);
-  const game = (inp.game && COST_TABLES.find((t) => t.id === inp.game)) || detectGame(names, [...existing]);
+  const game = (opts.game && COST_TABLES.find((t) => t.id === opts.game)) || detectGame(names, [...existing]);
   const resources = game.resources ?? [game.currency];
   // A file's plain income or any cost of its own in the game's currency replaces
   // the table. Income by kind alone (`earn_round_cs2`, a converter's exact round
@@ -182,17 +192,82 @@ export function valueColumns(inp: ValueInput): AttributeColumn[] {
   const ours = (c: ValueColumn) => resources.includes(c.currency) || c.currency === game.currency;
   const tableWanted = !fileCols.some((c) => ours(c) && (c.flow !== 'earn' || !c.kind));
   const skipEarn = new Set(fileCols.filter((c) => ours(c) && c.flow === 'earn' && c.kind).flatMap((c) => (c.kind === 'round' ? ['round', 'plant', 'defuse'] : [c.kind!])));
+  return {
+    existing,
+    fileCols,
+    game,
+    resources,
+    tableWanted,
+    skipEarn,
+    multi: resources.length > 1,
+    weights: { ...(game.exchange ?? {}), ...(opts.exchange?.[game.id] ?? {}) },
+    ownCols,
+    weaponCols,
+    targetCols: cats.filter((c) => TARGET_COL.test(c.name.trim())),
+    typeCols: cats.filter((c) => TYPE_COL.test(c.name.trim())),
+    rawEvent: cats.find((c) => EVENT_COL.test(c.name.trim())) ?? null,
+    victimCol: cats.find((c) => VICTIM_COL.test(c.name.trim())) ?? null,
+    resourceCol: cats.find((c) => RESOURCE_COL.test(c.name.trim())) ?? null,
+  };
+}
+
+/** The numeric columns `priceRows` reads, by role: the first of each. */
+export function valueNums(numNames: readonly string[]) {
+  const by = (re: RegExp) => numNames.find((c) => re.test(c.trim())) ?? null;
+  return {
+    damage: by(COST_ROLES.damage),
+    fuel: by(COST_ROLES.fuel),
+    throttle: by(COST_ROLES.throttle),
+    burner: by(COST_ROLES.burner),
+    equip: by(COST_ROLES.equip),
+    cash: by(COST_ROLES.cash),
+    amount: by(COST_ROLES.amount),
+  };
+}
+
+/** A victim column's names to persons: by a player-name column beside it, or the person labels (`priceRows`). */
+export function victimNameColumn<C extends { name: string }>(cats: readonly C[], victimCol: C): C | null {
+  return cats.find((c) => c !== victimCol && /^(player|player.?name|name)$/i.test(c.name.trim())) ?? null;
+}
+
+/** Income a raw event's name stands for: 0 none, 1 plant, 2 defuse, 3 round won, 4 round lost, 5 gathering (`gatherAndRound`). */
+export function earnCodeOf(game: GameCosts, hasAmount: boolean, label: string): number {
+  const e = label.trim().toLowerCase();
+  const earn = game.earn ?? {};
+  if (!e) return 0;
+  if (earn.plant && /^(plant|bomb_?planted|spike_?planted)$/.test(e)) return 1;
+  if (earn.defuse && /^(defuse|defused|bomb_?defused|spike_?defused)$/.test(e)) return 2;
+  if (earn.roundWin && /^round_?(won|win)$/.test(e)) return 3;
+  if (earn.roundLoss && /^round_?(lost|loss)$/.test(e)) return 4;
+  if (earn.gather && hasAmount && /gather|harvest|mine|mining|income|collect|deliver/.test(e)) return 5;
+  return 0;
+}
+
+/** The weapon word a label names, as `munitionOf` reads it: undefined for none, else the price (null: none). */
+export function munitionPrice(game: GameCosts, label: string): number | null | undefined {
+  const m = MUNITION_WORD.exec(label);
+  if (!m || !game.munitionAvg) return undefined;
+  return game.munitionAvg[m[1].toLowerCase()] ?? game.munitionAvg.weapon ?? null;
+}
+
+/** Value columns for the load: the tables' prices per row, totals and net per currency. */
+export function valueColumns(inp: ValueInput): AttributeColumn[] {
+  const { n, cats, nums } = inp;
+  if (n === 0) return [];
+  const setup = valueSetup(cats, nums.map((c) => c.name), inp);
+  if (!setup) return [];
+  const { existing, game, resources, tableWanted, multi, weights } = setup;
+  const fileCols = setup.fileCols.map((c) => ({ ...c, data: nums.find((x) => x.name === c.name)!.data }));
+  const out: AttributeColumn[] = [];
 
   const derived: { kind: string; flow: 'cost' | 'earn'; res: string; data: Float32Array }[] = [];
   let source: Uint32Array | null = null;
   if (tableWanted) {
-    const r = priceRows(inp, game, ownCols, skipEarn);
+    const r = priceRows(inp, setup);
     derived.push(...r.cols);
     source = r.source;
   }
   // Each resource its own column; a multi-resource game's combined value beside them.
-  const multi = resources.length > 1;
-  const weights = { ...(game.exchange ?? {}), ...(inp.exchange?.[game.id] ?? {}) };
   const byKey = new Map<string, Float32Array>();
   for (const d of derived) {
     const cur = multi ? d.res : game.currency;
@@ -286,14 +361,14 @@ const SRC_CLASS = 2;
 const SRC_EST = 3;
 
 /** The table's prices per row, one array per kind and resource. */
-function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], skipEarn: ReadonlySet<string> = new Set()) {
+function priceRows(inp: ValueInput, setup: ValueSetup<CategoryInput>) {
   const { n, cats, nums } = inp;
+  const { game, skipEarn, typeCols, rawEvent, victimCol, resourceCol } = setup;
   const found: Priced[] = [];
   const lp = (cols: CategoryInput[]) => cols.map((c) => new LabelPrices(c, game, found));
-  const own = lp(ownCols);
-  const weaponCols = cats.filter((c) => WEAPON_COL.test(c.name.trim())).sort((a, b) => rank(WEAPON_COL, a.name) - rank(WEAPON_COL, b.name));
-  const weapon = lp(weaponCols);
-  const target = lp(cats.filter((c) => TARGET_COL.test(c.name.trim())));
+  const own = lp(setup.ownCols);
+  const weapon = lp(setup.weaponCols);
+  const target = lp(setup.targetCols);
   const first = (ls: LabelPrices[], r: number) => {
     for (const l of ls) {
       const p = l.at(r);
@@ -301,18 +376,18 @@ function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], s
     }
     return null;
   };
-  const typeCols = cats.filter((c) => TYPE_COL.test(c.name.trim()));
-  const rawEvent = cats.find((c) => EVENT_COL.test(c.name.trim())) ?? null;
-  const victimCol = cats.find((c) => VICTIM_COL.test(c.name.trim())) ?? null;
-  const resourceCol = cats.find((c) => RESOURCE_COL.test(c.name.trim())) ?? null;
-  const damage = DAMAGE(nums);
-  const fuel = FUEL(nums);
-  const throttle = THROTTLE(nums);
-  const burner = BURNER(nums);
-  const equip = EQUIP(nums);
-  const cash = CASH(nums);
-  const amount = AMOUNT(nums);
+  const role = valueNums(nums.map((c) => c.name));
+  const numOf = (name: string | null) => (name === null ? null : nums.find((c) => c.name === name)!.data);
+  const damage = numOf(role.damage);
+  const fuel = numOf(role.fuel);
+  const throttle = numOf(role.throttle);
+  const burner = numOf(role.burner);
+  const equip = numOf(role.equip);
+  const cash = numOf(role.cash);
+  const amount = numOf(role.amount);
 
+  // What income each raw event name stands for (`gatherAndRound`).
+  const earnCode = rawEvent ? rawEvent.labels.map((l) => earnCodeOf(game, !!amount, l)) : null;
   // Event kind per row: the canonical column, else the raw one through the taxonomy.
   const kindOfLabel = (labels: readonly string[], raw: boolean) =>
     Int8Array.from(labels, (l) => (!l.trim() ? -1 : raw ? EVENT_KINDS.indexOf(eventKindOf(l)) : EVENT_KINDS.indexOf(l as (typeof EVENT_KINDS)[number])));
@@ -320,7 +395,6 @@ function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], s
   const evKind = evCol ? kindOfLabel(evCol.labels, evCol === rawEvent) : null;
   // What the source itself logged, where the canonical column may have inferred more.
   const rawKind = rawEvent ? kindOfLabel(rawEvent.labels, true) : null;
-  const rawName = rawEvent ? rawEvent.labels.map((l) => l.trim().toLowerCase()) : null;
   const E = (k: (typeof EVENT_KINDS)[number]) => EVENT_KINDS.indexOf(k);
   const [POS, FIRE, LAUNCH, HIT, DAMAGEK, KILL, DEATH, DESTROYED, SPAWN] = (['position', 'fire', 'launch', 'hit', 'damage', 'kill', 'death', 'destroyed', 'spawn'] as const).map(E);
   // Launches the source logged win over inferred ones (a weapon track's first sample): never both.
@@ -332,9 +406,9 @@ function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], s
   const tcls = clsIdx(inp.targetClass);
   const WEAPON = VEHICLE_CLASSES.indexOf('weapon');
   const munitionOf = (r: number): number | null => {
-    for (const c of [...weaponCols, ...typeCols]) {
-      const m = MUNITION_WORD.exec(c.labels[c.data[r]] ?? '');
-      if (m && game.munitionAvg) return game.munitionAvg[m[1].toLowerCase()] ?? game.munitionAvg.weapon ?? null;
+    for (const c of [...setup.weaponCols, ...typeCols]) {
+      const p = munitionPrice(game, c.labels[c.data[r]] ?? '');
+      if (p !== undefined) return p;
     }
     return null;
   };
@@ -381,7 +455,7 @@ function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], s
   // (the person may be keyed by an id while the victim is named).
   const personIndex = new Map<string, number>();
   if (victimCol && inp.person) {
-    const nameCol = cats.find((c) => c !== victimCol && /^(player|player.?name|name)$/i.test(c.name.trim()));
+    const nameCol = victimNameColumn(cats, victimCol);
     if (nameCol) {
       const seen = new Uint8Array(nameCol.labels.length);
       for (let r = 0; r < n; r++) {
@@ -580,14 +654,14 @@ function priceRows(inp: ValueInput, game: GameCosts, ownCols: CategoryInput[], s
 
   /** Income the raw event names: the bomb, rounds, gathering. */
   function gatherAndRound(r: number) {
-    if (!rawName || !rawEvent) return;
-    const e = rawName[rawEvent.data[r]];
+    if (!earnCode || !rawEvent) return;
+    const e = earnCode[rawEvent.data[r]];
     if (!e) return;
-    if (earn.plant && /^(plant|bomb_?planted|spike_?planted)$/.test(e)) add('earn', 'plant', r, earn.plant);
-    else if (earn.defuse && /^(defuse|defused|bomb_?defused|spike_?defused)$/.test(e)) add('earn', 'defuse', r, earn.defuse);
-    else if (earn.roundWin && /^round_?(won|win)$/.test(e)) add('earn', 'round', r, earn.roundWin);
-    else if (earn.roundLoss && /^round_?(lost|loss)$/.test(e)) add('earn', 'round', r, earn.roundLoss[0]);
-    else if (earn.gather && amount && /gather|harvest|mine|mining|income|collect|deliver/.test(e)) {
+    if (e === 1) add('earn', 'plant', r, earn.plant!);
+    else if (e === 2) add('earn', 'defuse', r, earn.defuse!);
+    else if (e === 3) add('earn', 'round', r, earn.roundWin!);
+    else if (e === 4) add('earn', 'round', r, earn.roundLoss![0]);
+    else if (e === 5 && amount) {
       const v = amount[r];
       if (v === v && v > 0) {
         const res = resourceCol ? normName(resourceCol.labels[resourceCol.data[r]] ?? '') : '';

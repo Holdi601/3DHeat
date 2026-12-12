@@ -97,6 +97,18 @@ export interface SourceBlock {
 /** Attribute name for the synthesised per-row file origin. */
 export const SOURCE_COLUMN = 'Source file';
 
+/** What the columns a load adds are worked out from, before the sort (`native/deriveVectors.test.ts` listens). */
+export interface DeriveProbe {
+  n: number;
+  cats: CategoryInput[];
+  nums: string[];
+  time: Float32Array | null;
+  person: Uint32Array | null;
+  session: Uint32Array | null;
+  personLabels: readonly string[];
+}
+export const deriveProbe: { on: ((inp: DeriveProbe) => void) | null } = { on: null };
+
 /** The columns that make files the sessions of one campaign round (the DCS converter's): which round, and each session's real start. */
 export const SERIES_CAMPAIGN = 'campaign';
 export const SERIES_START = 'sessionStart';
@@ -529,6 +541,7 @@ export class DatasetBuilder {
     const sessionRaw = this.session ? this.session.finish() : null;
     let teamRaw = this.team ? this.team.finish() : null;
     const attrs: AttributeColumn[] = attrsRaw;
+    deriveProbe.on?.({ n, cats: allCats, nums: attrsRaw.filter((c) => c.kind === 'number').map((c) => c.name), time, person: personRaw, session: sessionRaw, personLabels: this.personDict.labels });
     // The same questions asked of every source: event type, player or AI, vehicle class (`canonical.ts`).
     attrsRaw.push(
       ...canonicalColumns({

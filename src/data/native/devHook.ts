@@ -3,7 +3,7 @@
  * benchmarks drive (`native/tools/smoke-shell.mjs`).
  *
  *   hello()                 the core's version, threads, memory and requests served
- *   loadFiles(files)        a load of picked files, mapped automatically, shown
+ *   loadFiles(files)        a load of picked files, mapped automatically (or for a purpose of the load card), shown
  *   echo(bytes)             one reply of `bytes` from the core: the transfer rate
  *   chunks(paths, roles)    the engine's chunk layout built by the core, then read over
  *   buildStats()            timings of the last dataset the core built (`nativeBuild`)
@@ -73,7 +73,7 @@ export function installNativeHook(): void {
     },
 
     /** `mapping` overrides what the automatic mapping chose (`ColumnMapping` fields). */
-    async loadFiles(files: File[], stride = 1, mapping?: Record<string, unknown>, show = true) {
+    async loadFiles(files: File[], stride = 1, mapping?: Record<string, unknown>, show = true, purpose?: 'kills' | 'moves') {
       const { loader } = await import('../loader');
       const { autoMap } = await import('../automap');
       const { useStore } = await import('../../state/store');
@@ -89,6 +89,14 @@ export function installNativeHook(): void {
         fileCount: files.length,
       });
       if (mapping) Object.assign(guessed, mapping);
+      if (purpose) {
+        // As the load card's "What do you want to see?" makes it (`SourcePanel`'s `mappingFor`).
+        const { eventColumnOf, purposeMapping } = await import('../purpose');
+        const col = eventColumnOf(preview.columns);
+        const sampled = col && preview.format === 'parquet' ? ((await loader.profile(files[0]).catch(() => [])).find((c) => c.name === col)?.values ?? []).map((v) => v.value) : [];
+        const m = purposeMapping(purpose, guessed, preview.columns, sampled, preview.format === 'parquet');
+        if (m) Object.assign(guessed, m);
+      }
       const size = await loader.measure(files);
       const t1 = performance.now();
       const dataset = await loader.ingest(files, guessed, preview.columns, `native (${files.length})`, stride, size.rows);

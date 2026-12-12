@@ -3,6 +3,12 @@
  *
  *   node native/tools/probe-native-load.mjs --dir <rowceiling folder> --rows 100,400 [--path core|page]
  *                                           [--exe <3dheat-app.exe>] [--page-rows N] [--repeat 2]
+ *   node native/tools/probe-native-load.mjs --list <files.txt> --matches 50,200 [--purpose moves] [--path core|page]
+ *
+ * `--list` loads real files instead (one path a line, the first N of them for each count in
+ * `--matches`), mapped the way the app maps them on its own (`autoMap`), or for a purpose of the
+ * load card (`--purpose kills|moves`). `--out` is where the app keeps its data for the run (its own,
+ * never the user's); the window is hidden and never takes the focus.
  *
  * Starts the built app once per load, picks the row-ceiling tables (`tools/probe-row-ceiling.mjs`
  * writes them; more files are made by hard links when a load needs them) the way a person picks
@@ -22,7 +28,7 @@
  * Windows only (WebView2's DevTools port).
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, linkSync } from 'node:fs';
+import { existsSync, linkSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -33,14 +39,17 @@ const arg = (name, def) => {
 const target = process.env.CARGO_TARGET_DIR ?? resolve(import.meta.dirname, '..', 'target');
 const exe = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const dir = arg('dir', null);
-const loads = String(arg('rows', '100')).split(',').map((r) => Number(r) * 1e6);
+const list = arg('list', null);
+const loads = list ? String(arg('matches', '10')).split(',').map(Number) : String(arg('rows', '100')).split(',').map((r) => Number(r) * 1e6);
 const path = arg('path', 'core');
 const pageRows = Number(arg('page-rows', 0));
 const repeat = Number(arg('repeat', 1));
 const PORT = Number(arg('port', 9335));
 const PER_FILE = 10_000_000;
+const purpose = arg('purpose', null);
+const OUT = resolve(arg('out', join(process.env.TEMP ?? '.', 'heat3d-native-load')));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-if (!dir) throw new Error('--dir is required');
+if (!dir && !list) throw new Error('--dir or --list is required');
 
 /** The table and as many hard links of it as `rows` needs. */
 function files(rows) {
@@ -72,9 +81,17 @@ $free = [int64](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1024
 }
 
 async function attempt(rows) {
-  const picked = files(rows);
+  const picked = list ? readFileSync(list, 'utf8').split(/\r?\n/).filter(Boolean).slice(0, rows) : files(rows);
+  if (list && picked.length < rows) throw new Error(`${list} lists ${picked.length} files, not ${rows}`);
   const app = spawn(exe, [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      HEAT3D_HIDDEN_WINDOW: '1',
+      HEAT3D_DATA_DIR: join(OUT, 'data'),
+      WEBVIEW2_USER_DATA_FOLDER: join(OUT, 'webview2'),
+      APPDATA: join(OUT, 'appdata'),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -145,11 +162,11 @@ async function attempt(rows) {
       extraNumeric: Object.fromEntries(extra.map((c) => [c, true])),
       axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 },
     };
-    const load = await page.evaluate(async (m) => {
+    const load = await page.evaluate(async ([m, purpose]) => {
       const t0 = performance.now();
       const files = [...document.getElementById('__probe_files').files];
       try {
-        const r = await globalThis.__heat3dNative.loadFiles(files, 1, m, true);
+        const r = await globalThis.__heat3dNative.loadFiles(files, 1, m ?? undefined, true, purpose ?? undefined);
         const eng = globalThis.__3dheat_engine;
         const until = performance.now() + 900_000;
         // Every row on the GPU: none still arriving, and the counts of this dataset, not the last.
@@ -159,7 +176,7 @@ async function attempt(rows) {
       } catch (e) {
         return { ok: false, error: String(e?.message ?? e), loadMs: performance.now() - t0 };
       }
-    }, mapping);
+    }, [list ? null : mapping, purpose]);
     const after = memory(app.pid);
     let frames = null;
     if (load.ok) {
@@ -201,7 +218,8 @@ for (const rows of loads) {
     results.push(r);
     const gb = (b) => (b / 2 ** 30).toFixed(1);
     console.log(
-      `${rows / 1e6}M ${path}: ${r.load.ok ? `${(r.load.loadMs / 1000).toFixed(1)} s, ${r.load.rows} page rows, resident ${r.load.resident} dropped ${r.load.dropped}` : `FAILED ${r.load.error}`}` +
+      `${list ? `${rows} files` : `${rows / 1e6}M`} ${path}${purpose ? ` ${purpose}` : ''}: ${r.load.ok ? `${r.load.stats?.rows ?? '?'} core rows, ` : ''}`.trimEnd() +
+        ` ${r.load.ok ? `${(r.load.loadMs / 1000).toFixed(1)} s, ${r.load.rows} page rows, resident ${r.load.resident} dropped ${r.load.dropped}` : `FAILED ${r.load.error}`}` +
         ` | page peak ${gb(r.memory.peak.page)} GB, core peak ${gb(r.memory.peak.app)} GB, machine ${gb((r.memory.before?.free ?? 0) - r.memory.peak.freeMin)} GB used at peak` +
         (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms` : ''),
     );

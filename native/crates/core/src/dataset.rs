@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::{anyhow, bail, Result};
 use rayon::prelude::*;
 
-use crate::build::{self, Built, ChunkInfo, Col, MAX_GROUPS};
+use crate::build::{self, Built, ChunkInfo, Col, DeriveSource, MAX_GROUPS};
 use crate::parquet::{Kind, Out, ParquetFile, Spec};
 use crate::table::Dict;
 
@@ -239,6 +239,8 @@ pub struct Dataset {
     /// The viewer's team maps (`set_team_map`) and the one `pack` uses.
     team_maps: Mutex<HashMap<u32, Arc<TeamMap>>>,
     team_map: std::sync::atomic::AtomicU32,
+    /// What the added columns are worked out from (`derive.rs`), until they are.
+    derive: Mutex<Option<DeriveSource>>,
 }
 
 /// The viewer's name for the data's own team once it lines up the sides (`data/teamSides.ts` `TEAM_RAW`).
@@ -390,6 +392,7 @@ impl Dataset {
             read_lock: Mutex::new(()),
             team_maps: Mutex::new(HashMap::new()),
             team_map: std::sync::atomic::AtomicU32::new(0),
+            derive: Mutex::new(b.derive.take()),
         };
         (ds, names, page_gap)
     }
@@ -638,6 +641,24 @@ impl Dataset {
         self.columns.write().unwrap().insert(name.to_owned(), Stored::Owned(col));
         self.on_demand.lock().unwrap().insert(name.to_owned(), info);
         Ok(())
+    }
+
+    /// What a build for derived columns kept (`derive::inputs`), while it is held.
+    pub fn with_derive<R>(&self, f: impl FnOnce(Option<&DeriveSource>) -> R) -> R {
+        f(self.derive.lock().unwrap().as_ref())
+    }
+
+    /// Takes what a build for derived columns kept (`derive::apply`): its memory goes once used.
+    pub fn take_derive(&self) -> Option<DeriveSource> {
+        self.derive.lock().unwrap().take()
+    }
+
+    /// Columns made from the others (`derive::apply`), each one value a row.
+    pub fn add_columns(&self, cols: Vec<(String, Col)>) {
+        let mut map = self.columns.write().unwrap();
+        for (name, c) in cols {
+            map.insert(name, Stored::Owned(c));
+        }
     }
 
     /// Gives back a column read on demand (the viewer evicted it).

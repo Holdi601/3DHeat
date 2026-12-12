@@ -63,6 +63,7 @@ fn spec_of(c: &Value) -> BuildSpec {
         stride: c["stride"].as_u64().unwrap_or(1) as usize,
         names: c["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().into()).collect(),
         max_sessions: 0,
+        ..Default::default()
     }
 }
 

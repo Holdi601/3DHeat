@@ -275,7 +275,7 @@ function column(name: string, data: Uint32Array, labels: readonly string[]): Att
 }
 
 /** Whether a row's player-or-AI is known from its own columns: `player`, `ai`, or null. */
-function actorFrom(cols: { ai?: number; flag?: number; uid?: number; pilot?: number; group?: number; name?: number; type?: number }, v: string[]): 'player' | 'ai' | null {
+export function actorFrom(cols: ActorAt, v: string[]): 'player' | 'ai' | null {
   if (cols.ai !== undefined) {
     if (TRUE.test(v[cols.ai])) return 'ai';
     if (FALSE.test(v[cols.ai])) return 'player';
@@ -303,19 +303,95 @@ function actorFrom(cols: { ai?: number; flag?: number; uid?: number; pilot?: num
   return null;
 }
 
+/** Which of a load's category columns each added column is worked out from (`canonicalColumns`, and the core's `data/derivePlan.ts`). */
+export interface CanonicalSources<C extends { name: string }> {
+  /** Type texts (weapons by them, and the vehicle class). */
+  types: C[];
+  /** Names, most telling first (the vehicle class). */
+  names: C[];
+  ev: C | null;
+  /** The column named `type`: Tacview's object types. */
+  type: C | null;
+  ai: C | null;
+  pilot: C | null;
+  /** The columns player-or-AI is read from, and where each sits among them (`actorFrom`). */
+  actorCols: C[];
+  at: ActorAt;
+  otherName: C | null;
+  otherType: C | null;
+}
+
+export type ActorAt = { ai?: number; flag?: number; uid?: number; pilot?: number; group?: number; name?: number; type?: number };
+
+export function canonicalSources<C extends { name: string }>(cats: readonly C[]): CanonicalSources<C> {
+  const find = (re: RegExp) => cats.find((c) => re.test(c.name.trim())) ?? null;
+  const ai = find(AI_COLUMN);
+  const flag = find(PLAYER_FLAG);
+  const uid = find(USER_ID);
+  const pilot = cats.find((c) => /^pilot$/i.test(c.name.trim())) ?? null;
+  const group = cats.find((c) => /^group$/i.test(c.name.trim())) ?? null;
+  const nameCol = cats.find((c) => /^name$/i.test(c.name.trim())) ?? null;
+  const type = cats.find((c) => /^type$/i.test(c.name.trim())) ?? null;
+  const actorCols: C[] = [];
+  const at: ActorAt = {};
+  const add = (key: keyof ActorAt, c: C | null) => {
+    if (!c) return;
+    at[key] = actorCols.length;
+    actorCols.push(c);
+  };
+  add('ai', ai);
+  add('flag', flag);
+  if (!ai && !flag) add('uid', uid);
+  if (!ai && !flag && !uid && pilot) {
+    add('pilot', pilot);
+    add('group', group);
+    add('name', nameCol);
+    add('type', type);
+  }
+  return {
+    types: cats.filter((c) => TYPE_COLUMN.test(c.name.trim())),
+    names: cats.filter((c) => NAME_COLUMN.test(c.name.trim())),
+    ev: find(EVENT_COLUMN),
+    type,
+    ai,
+    pilot,
+    actorCols,
+    at,
+    otherName: find(OTHER_NAME),
+    otherType: find(OTHER_TYPE),
+  };
+}
+
+/** Whether a weapon's type text says it is one (the weapon flag of `canonicalColumns`). */
+export const weaponOf = (v: string[]): '1' | null => (v.some((x) => WEAPON_TYPE.test(x)) ? '1' : null);
+
+/** The other side's vehicle class from its name and type column values (`canonicalColumns`). */
+export function targetClassOf(hasName: boolean, hasType: boolean, v: string[]): VehicleClass | null {
+  const nm = hasName ? v[0] : '';
+  const ty = hasType ? v[v.length - 1] : '';
+  return nm || ty ? vehicleClassOf([nm], [ty]) : null;
+}
+
+/** Whether a Tacview recording's events are worked out here (`inferAcmiEvents`): the core does not, the page does. */
+export function infersAcmi(ev: { labels: readonly string[] }, type: { labels: readonly string[] } | null, hasTime: boolean, hasPerson: boolean): boolean {
+  return !!type && hasTime && hasPerson && ev.labels.includes('Removed') && !ev.labels.some((l) => INFERRED.test(l)) && type.labels.some((l) => TACVIEW_TYPE.test(l));
+}
+
+/** Event labels that are a thrown or fired object's flight samples. */
+export const isFlightLabel = (l: string) => FLIGHT.test(l.trim());
+
 /** The columns `CANON` names that the data can answer (none it already has). */
 export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
   const { n, cats } = inp;
   const out: AttributeColumn[] = [];
   if (n === 0 || cats.some((c) => isCanonical(c.name))) return out;
-  const find = (re: RegExp) => cats.find((c) => re.test(c.name.trim())) ?? null;
-  const types = cats.filter((c) => TYPE_COLUMN.test(c.name.trim()));
-  const names = cats.filter((c) => NAME_COLUMN.test(c.name.trim()));
+  const src = canonicalSources(cats);
+  const { types, names } = src;
 
   // Weapons by their type text (Tacview, War Thunder's kind).
   let weapon: Uint8Array | null = null;
   if (types.length) {
-    const w = perRow(n, types, ['1'] as const, (v) => (v.some((x) => WEAPON_TYPE.test(x)) ? '1' : null));
+    const w = perRow(n, types, ['1'] as const, weaponOf);
     if (w) {
       weapon = new Uint8Array(n);
       for (let r = 0; r < n; r++) weapon[r] = w[r] === 0 ? 1 : 0;
@@ -337,7 +413,7 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
   }
 
   // Event type.
-  const ev = find(EVENT_COLUMN);
+  const ev = src.ev;
   if (ev) {
     const data = ev ? perRow(n, [ev], EVENT_KINDS, (v) => eventKindOf(v[0])) : new Uint32Array(n);
     if (data) {
@@ -346,12 +422,10 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
       const sourceLaunches = ev.labels.some((l) => eventKindOf(l) === 'launch');
       if (!sourceLaunches) for (const r of launchRow.values()) if (data[r] === 0) data[r] = launch;
       // Flight samples under the thrower's name: each flight's first is its launch, where the source logs none.
-      const flight = ev.labels.map((l) => FLIGHT.test(l.trim()));
+      const flight = ev.labels.map(isFlightLabel);
       if (!sourceLaunches && flight.some(Boolean)) flightLaunches(inp, ev.data, flight, data, launch, track);
       // A Tacview recording converted before its events were worked out: found here, on the rows they stand on.
-      const type = cats.find((c) => /^type$/i.test(c.name.trim())) ?? null;
-      if (type && inp.time && inp.person && ev.labels.includes('Removed') && !ev.labels.some((l) => INFERRED.test(l)) && type.labels.some((l) => TACVIEW_TYPE.test(l)))
-        inferAcmiEvents(inp, ev, type, data, track);
+      if (src.type && infersAcmi(ev, src.type, !!inp.time, !!inp.person)) inferAcmiEvents(inp, ev, src.type, data, track);
       // One death a destruction: a death row of a unit already dead (War Thunder's further `dead` rows of a
       // burning or falling wreck) is no further death; it stays in the source's own column (`oneDeath.ts`).
       if (inp.time && inp.person) {
@@ -369,28 +443,7 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
   }
 
   // Player or AI.
-  const ai = find(AI_COLUMN);
-  const flag = find(PLAYER_FLAG);
-  const uid = find(USER_ID);
-  const pilot = cats.find((c) => /^pilot$/i.test(c.name.trim())) ?? null;
-  const group = cats.find((c) => /^group$/i.test(c.name.trim())) ?? null;
-  const nameCol = cats.find((c) => /^name$/i.test(c.name.trim())) ?? null;
-  const actorCols: CategoryInput[] = [];
-  const at: { ai?: number; flag?: number; uid?: number; pilot?: number; group?: number; name?: number; type?: number } = {};
-  const add = (key: keyof typeof at, c: CategoryInput | null) => {
-    if (!c) return;
-    at[key] = actorCols.length;
-    actorCols.push(c);
-  };
-  add('ai', ai);
-  add('flag', flag);
-  if (!ai && !flag) add('uid', uid);
-  if (!ai && !flag && !uid && pilot) {
-    add('pilot', pilot);
-    add('group', group);
-    add('name', nameCol);
-    add('type', cats.find((c) => /^type$/i.test(c.name.trim())) ?? null);
-  }
+  const { ai, pilot, actorCols, at } = src;
   if (actorCols.length) {
     const data = perRow(n, actorCols, ACTORS, (v) => actorFrom(at, v));
     if (data) {
@@ -406,15 +459,10 @@ export function canonicalColumns(inp: CanonicalInput): AttributeColumn[] {
     const data = perRow(n, cols, VEHICLE_CLASSES, (v) => vehicleClassOf(v.slice(0, names.length), v.slice(names.length)));
     if (data) out.push(column(CANON.vehicleClass, data, VEHICLE_CLASSES));
   }
-  const otherName = find(OTHER_NAME);
-  const otherType = find(OTHER_TYPE);
+  const { otherName, otherType } = src;
   if (otherName || otherType) {
     const cols = [otherName, otherType].filter((c): c is CategoryInput => !!c);
-    const data = perRow(n, cols, VEHICLE_CLASSES, (v) => {
-      const nm = otherName ? v[0] : '';
-      const ty = otherType ? v[cols.length - 1] : '';
-      return nm || ty ? vehicleClassOf([nm], [ty]) : null;
-    });
+    const data = perRow(n, cols, VEHICLE_CLASSES, (v) => targetClassOf(!!otherName, !!otherType, v));
     if (data) out.push(column(CANON.targetClass, data, VEHICLE_CLASSES));
   }
   return out;

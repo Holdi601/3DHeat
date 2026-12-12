@@ -8,6 +8,8 @@
 //!   the engine's GPU chunk layout;
 //! - `build` and `dataset`: the viewer's whole dataset built here, held for the
 //!   viewer to take by column and the engine by packed chunk;
+//! - `derive`: the columns the page's load adds (event type, player or AI, vehicle
+//!   class, values), worked out here by the page's plan;
 //! - `tiles`: heat as a tile pyramid built out of core, cached on disk by filter hash;
 //! - `bricks`: the same in 3D, an octree of 64^3 bricks for the cloud;
 //! - `tracks`: the GPU tracks' keys over every row (the page's `gpuTracks/store.ts`, ported);
@@ -21,6 +23,7 @@ pub mod chunks;
 pub mod container;
 pub mod csv;
 pub mod dataset;
+pub mod derive;
 pub mod filter;
 pub mod jsnum;
 pub mod memory;

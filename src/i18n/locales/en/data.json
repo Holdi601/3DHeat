@@ -46,6 +46,7 @@
   "data.native.reading": "Reading {count, plural, one {# file} other {# files}} with every core",
   "data.native.packing": "Packing the chunks for the GPU",
   "data.native.taking": "Taking the columns over",
+  "data.native.deriving": "Working out event types, vehicle classes and values",
   "data.native.thinned": "The view keeps {ord, select, one {every {step}st row} two {every {step}nd row} few {every {step}rd row} other {every {step}th row}} ({rows} of {total}) for tracks, replay and analysis; the heat draws all of them.",
   "data.loader.crashed": "Ingest worker crashed.",
   "data.loader.cancelled": "Cancelled.",

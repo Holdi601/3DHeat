@@ -14,13 +14,11 @@
 import { create } from '@bufbuild/protobuf';
 import type { ColumnMapping, Dataset, GeoReference, NativeChunk, NativeDatasetInfo } from '../../state/types';
 import { emptyBounds } from '../../state/types';
-import { feedsCanonical, isCanonical } from '../canonical';
-import { parseValueColumn } from '../cost';
-import { COST_ROLES } from '../costs/columns';
 import { onDemandOf } from '../columnSource';
+import { deriveHold, derivePlan, derives, deriveSets, type DeriveCat, type DeriveMeta } from '../derivePlan';
 import { detectFormat } from '../sourcePreview';
 import { geoOfHints, parseHints } from '../automap';
-import { mergeGeo, SERIES_CAMPAIGN, SERIES_START } from '../builder';
+import { mergeGeo } from '../builder';
 import { activeClauses } from '../rowFilter';
 import { NATIVE_PAGE_ROWS } from '../memory';
 import { msg, MsgError, say, sayDataset, type Msg } from '../msg';
@@ -96,34 +94,50 @@ export function describeBuilt(ds: Dataset, failedFiles: string[]) {
  */
 export { NATIVE_PAGE_ROWS };
 
-/** Columns whose names the web build derives columns from (`canonical.ts`, `cost.ts`): such a load is built in the page. */
-const DERIVES = [
-  /^(ai|is.?ai|bot|is.?bot|actor|is.?player|human|user.?id|steam.?id|pilot|group|name|pawn|entity)$/i,
-  /^(other.?vehicle|target.?vehicle|victim.?vehicle|other.?name|other.?type|target.?type|victim.?type|other.?kind)$/i,
-  /^(cost|earn|net)_/i,
-  ...Object.values(COST_ROLES),
-];
-
-function derivesColumns(name: string): boolean {
-  const n = name.trim();
-  if (n === SERIES_CAMPAIGN || n === SERIES_START) return false;
-  return isCanonical(n) || feedsCanonical(n) || !!parseValueColumn(n) || DERIVES.some((re) => re.test(n));
-}
-
 /**
  * Why the core does not build this load, or null when it does. The core builds
- * a selection of Parquet tables named to it; what the page's build adds on top
- * (the canonical columns, the value columns) is decided from column names, so a
- * load whose columns could feed them is built in the page, as it always was.
+ * a selection of Parquet tables named to it; the columns the page's build adds
+ * on top (Event type, Player or AI, Vehicle class, Target class, the value
+ * columns) the core works out too, by the page's plan (`derivePlan.ts`, FB12-D1).
  */
 export function nativeBuildRefusal(files: File[], refs: Array<NativeFileRef | null>, mapping: ColumnMapping): string | null {
   if (files.length === 0) return 'no files';
   if (refs.some((r) => !r)) return 'a file the core cannot open';
   if (files.some((f) => detectFormat(f.name) !== 'parquet')) return 'not all Parquet';
   if (mapping.time && mapping.timeUnit === 'iso8601') return 'ISO-8601 times';
-  const cols = [...mapping.extra, ...onDemandOf(mapping)];
-  const fed = cols.find(derivesColumns);
-  return fed ? `column "${fed}" feeds derived columns` : null;
+  return null;
+}
+
+/** One step of `DeriveColumns`, its JSON answer and the columns it added. */
+async function deriveStep(core: CoreEndpoint, handle: bigint, step: 'inputs' | 'apply', json: unknown) {
+  const r = await call(core, { case: 'deriveColumns', value: { handle, step, json: JSON.stringify(json) } }, 'columnsDerived');
+  return r.body;
+}
+
+/**
+ * The columns the page's build adds, worked out by the core over every row it
+ * holds (`derivePlan.ts`): the attributes it added, in the page's order. Throws
+ * `NativeError` UNSUPPORTED where only the page can (a Tacview recording's
+ * unsaid events); the caller then builds the load in the page.
+ */
+async function deriveInCore(core: CoreEndpoint, built: DatasetBuilt): Promise<{ attrs: DatasetBuilt['attrs']; ms: number }> {
+  const t0 = performance.now();
+  const first = JSON.parse((await deriveStep(core, built.handle, 'inputs', { sets: [] })).json) as { cats: DeriveCat[] };
+  const meta: DeriveMeta = {
+    rows: Number(built.rows),
+    cats: first.cats,
+    nums: built.attrs.filter((a) => a.numeric).map((a) => a.name),
+    time: built.columns.includes('@time'),
+    person: built.columns.includes('@person'),
+    session: built.columns.includes('@session'),
+    personLabels: built.personLabels,
+  };
+  const sets = deriveSets(meta);
+  const combos = sets.length ? (JSON.parse((await deriveStep(core, built.handle, 'inputs', { sets })).json) as { combos: number[][][] }).combos : [];
+  const got = derivePlan(meta, combos);
+  if ('refuse' in got) throw new NativeError(ErrorCode.UNSUPPORTED, got.refuse);
+  const r = await deriveStep(core, built.handle, 'apply', got.plan);
+  return { attrs: r.attrs, ms: performance.now() - t0 };
 }
 
 type Ctor = Float32ArrayConstructor | Uint32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
@@ -282,6 +296,8 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
   const later = onDemandOf(mapping);
   const extraNumeric = (c: string) => mapping.extraNumeric[c] ?? true;
   const token = `b${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  // The columns the page's build adds are worked out by the core too (FB12-D1).
+  const derive = derives(mapping);
   const reading = msg('data.native.reading', { count: files.length });
   report(reading, null);
   const phases: Record<string, Msg> = {
@@ -341,6 +357,8 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
           stride: Math.max(1, Math.floor(o.stride)),
           pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS),
           progressToken: token,
+          derive,
+          hold: derive ? deriveHold(mapping) : [],
         },
       },
       'datasetBuilt',
@@ -361,6 +379,19 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     throw new MsgError(detail.length ? msg('data.ingestFiles.noRowsBecause', { files: { each: detail, between: '\n' } }) : msg('data.ingestFiles.noRows'));
   }
 
+  let deriveMs = 0;
+  if (derive) {
+    report(msg('data.native.deriving'), null, n);
+    try {
+      const d = await deriveInCore(core, built);
+      built.attrs.push(...d.attrs);
+      built.columns.push(...d.attrs.map((a) => a.name));
+      deriveMs = d.ms;
+    } catch (e) {
+      closeNative(core, Number(built.handle));
+      throw e;
+    }
+  }
   report(msg('data.native.taking'), null, n);
   const cols = await readColumns(core, built.handle, built.columns);
   const t2 = performance.now();
@@ -544,6 +575,7 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     coreReadMs: built.timing?.readMs ?? 0,
     coreSortMs: built.timing?.sortMs ?? 0,
     corePeakBytes: Number(built.peakMemoryBytes),
+    deriveMs,
   };
   return dataset;
 }

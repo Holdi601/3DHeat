@@ -158,6 +158,7 @@ fn build_dataset(files: Vec<ParquetFile>, spec: &heat3d_core::bulk::BulkSpec, op
         stride: spec.stride.max(1),
         names,
         max_sessions: 0,
+        ..Default::default()
     };
     let count = files.len();
     let b = build(&files, &bs, &|_, _| {})?;

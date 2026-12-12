@@ -162,7 +162,19 @@ The merge order is the order of the selection, whatever order the files finish i
 
 **Either way**, the RAM default and ceiling are capped at **12 GiB**, the most typed-array memory one Chrome tab can hold whatever the machine has (a page reached about 15.75 GB and failed; 12 leaves room for everything else), and never go below 256 MiB.
 
-**Why the app shows 12 GB too.** The app's window is the same engine (WebView2 is Chromium), and every worker of a page shares that page's 16 GiB of typed-array memory. A load the app's core builds (see [The native app](native-app.md#datasets-built-by-the-core)) keeps its rows in the core's own memory and is judged against the machine instead (`ramCore`). War Thunder, CS2 and other loads whose columns the page turns into *Event type*, *Player or AI*, *Vehicle class* and the value columns are still built in the page, so they are held to the tab's 12 GB: with every War Thunder column kept a row holds about 340 bytes and the fit check plans 600 at the peak, some 21 million rows or about 70 matches. Fewer kept columns (the purpose choice, a pre-filter, columns read later) are what let thousands of matches in.
+**Why the app shows 12 GB too, and where it does not.** The app's window is the same engine (WebView2 is Chromium), and every worker of a page shares that page's 16 GiB of typed-array memory. A load the app's core builds (see [The native app](native-app.md#datasets-built-by-the-core)) keeps its rows in the core's own memory and is judged against the machine instead (`ramCore`); the page keeps a copy of at most a share of the rows. That now includes War Thunder, CS2 and the other loads that gain *Event type*, *Player or AI*, *Vehicle class*, *Target class* and the value columns: the core works them out itself, to the page's plan, over every row it holds. Only a Tacview recording whose events the load has to work out, and a selection with a file that is not Parquet, are still built in the page and held to the tab's 12 GB. Measured in the app (hidden window, 64 GB machine, about 36 GB free, real converted matches, frames while the view turns):
+
+| Load | Built in | Matches | Rows | Load time | Peak (core / page) | Frames p99 / max |
+| --- | --- | --- | --- | --- | --- | --- |
+| War Thunder, every column | page (before) | 250 | 28.6 M | 109 s | 1.4 / 13.5 GB | 18.7 / 20.2 ms |
+| War Thunder, every column | core | 250 | 28.6 M | 34 s | 13.6 / 0.7 GB | 17.3 / 17.5 ms |
+| War Thunder, every column | core | 400 | 45.3 M | 57 s | 20.9 / 0.8 GB | 17.7 / 18.2 ms |
+| War Thunder, *moves* | core | 1,000 | 107 M | 27 s | 17.9 / 1.3 GB | 18.9 / 21.5 ms |
+| War Thunder, *kills* | core | 4,000 | 0.85 M | 25 s | 1.5 / 1.1 GB | 17.4 / 32.1 ms |
+| CS2, every column | page (before) | 100 | 23.2 M | 31 s | 1.6 / 8.2 GB | 20.0 / 69.6 ms |
+| CS2, every column | core | 300 | 67.3 M | 22 s | 14.7 / 1.0 GB | 22.7 / 29.6 ms |
+
+In the page a War Thunder row with every column kept holds about 470 bytes at the peak, so the tab's 12 GB end at some 190 of these matches (the 250 above went past the budget only because the probe skips the fit check). In the core the same row costs about 470 bytes too, but against the machine's free memory; a CS2 row about 220, a War Thunder row loaded for *moves* about 170. Working the columns out takes the core 3 s for 45 million rows. A thousand War Thunder matches with every column would need some 53 GB, more than was free: the fit check then offers whole matches or a purpose, and the purpose choice (fewer columns, fewer rows) is what lets thousands in.
 
 **GPU memory.** No web API reports it at all.
 

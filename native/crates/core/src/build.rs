@@ -79,6 +79,23 @@ pub struct BuildSpec {
     pub names: Vec<String>,
     /// `maxSessions`, 0 for `MAX_SESSIONS`.
     pub max_sessions: usize,
+    /// Keep what the columns the load adds are worked out from (`derive.rs`): the category columns'
+    /// labels, the load order and the columns named in `hold` even past `MAX_GROUPS` values.
+    pub derive: bool,
+    pub hold: Vec<String>,
+}
+
+/// What `derive.rs` works the added columns out from, kept by a build with `BuildSpec::derive`.
+#[derive(Default)]
+pub struct DeriveSource {
+    /// Every category column in the load's order, with its labels (those held past `MAX_GROUPS` too).
+    pub cats: Vec<(String, Vec<String>)>,
+    /// The numeric columns, in order.
+    pub nums: Vec<String>,
+    /// Category columns past `MAX_GROUPS` values kept for it, in sorted order.
+    pub held: Vec<(String, Vec<u32>)>,
+    /// Where each row came from (sorted -> load order), when the rows were sorted.
+    pub order: Option<Vec<u32>>,
 }
 
 /// Why a file was not read, as the page says it (`data.ingestParquet.*`).
@@ -252,6 +269,8 @@ pub struct Built {
     /// it gave, in load order; with each file's first load row.
     pub kept: Option<(Vec<Vec<u32>>, Vec<usize>)>,
     pub timing: Timing,
+    /// With `BuildSpec::derive`.
+    pub derive: Option<DeriveSource>,
 }
 
 /// One file's rows on their way into the dataset.
@@ -673,19 +692,43 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
     let mut dropped_columns = Vec::new();
     let mut nums_by: Vec<Option<Vec<f32>>> = nums;
     let mut cats_by: Vec<Option<Vec<u32>>> = cats;
+    let mut derive = spec.derive.then(DeriveSource::default);
+    // A category column for `derive`: its labels, and its rows where it is past the ceiling and held.
+    let keep_cat = |derive: &mut Option<DeriveSource>, name: &str, data: Vec<u32>, labels: Vec<String>| -> Option<(Vec<u32>, Vec<String>)> {
+        let Some(d) = derive.as_mut() else { return Some((data, labels)) };
+        if labels.len() > MAX_GROUPS {
+            if spec.hold.iter().any(|h| h == name) {
+                d.cats.push((name.to_owned(), labels));
+                d.held.push((name.to_owned(), data));
+                return None;
+            }
+        } else {
+            d.cats.push((name.to_owned(), labels.clone()));
+        }
+        Some((data, labels))
+    };
     for &k in &order_names {
         if k == usize::MAX {
             let (col, d) = source.take().unwrap();
-            push_category(&mut attrs, &mut dropped_columns, SOURCE_COLUMN, col, d.labels);
+            match keep_cat(&mut derive, SOURCE_COLUMN, col, d.labels) {
+                Some((col, labels)) => push_category(&mut attrs, &mut dropped_columns, SOURCE_COLUMN, col, labels),
+                None => dropped_columns.push((SOURCE_COLUMN.to_owned(), derive.as_ref().unwrap().cats.last().unwrap().1.len())),
+            }
             continue;
         }
         let name = &m.extra[k].0;
         if let Some(v) = nums_by[k].take() {
             let (mn, mx) = min_max(&v);
+            if let Some(d) = derive.as_mut() {
+                d.nums.push(name.clone());
+            }
             attrs.push(Attr { name: name.clone(), data: Col::F32(v), categories: None, min: mn, max: mx });
         } else if let Some(v) = cats_by[k].take() {
             let d = cat_dicts[k].take().unwrap();
-            push_category(&mut attrs, &mut dropped_columns, name, v, d.labels);
+            match keep_cat(&mut derive, name, v, d.labels) {
+                Some((v, labels)) => push_category(&mut attrs, &mut dropped_columns, name, v, labels),
+                None => dropped_columns.push((name.clone(), derive.as_ref().unwrap().cats.last().unwrap().1.len())),
+            }
         }
     }
     drop(nums_by);
@@ -726,6 +769,14 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
         for a in &mut attrs {
             a.data = a.data.gather(o);
         }
+        if let Some(d) = derive.as_mut() {
+            for (_, v) in &mut d.held {
+                u(v);
+            }
+        }
+    }
+    if let Some(d) = derive.as_mut() {
+        d.order = order.clone();
     }
     let sort_ms = t_sort.elapsed().as_secs_f64() * 1e3;
 
@@ -826,6 +877,7 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
         order: if deferred { order.or_else(|| Some((0..n as u32).collect())) } else { None },
         kept,
         timing: Timing { read_ms, merge_ms, sort_ms, lifetime_ms, total_ms: t0.elapsed().as_secs_f64() * 1e3 },
+        derive,
     })
 }
 

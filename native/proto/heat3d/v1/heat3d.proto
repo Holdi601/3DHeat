@@ -63,6 +63,8 @@ message Envelope {
     BuildProgressReply build_progress_reply = 49;
     SetTeamMap set_team_map = 56;
     TeamMapSet team_map_set = 57;
+    DeriveColumns derive_columns = 58;
+    ColumnsDerived columns_derived = 59;
 
     Query query = 50;
     QueryReply query_reply = 51;
@@ -508,6 +510,11 @@ message BuildDataset {
   uint32 chunk_rows = 7;
   // A token the viewer polls `BuildProgress` with.
   string progress_token = 8;
+  // Keep what the columns the viewer's load adds are worked out from
+  // (`DeriveColumns`): every category column's labels, the load order, and the
+  // columns named in `hold` even past the 4,096 values a category column keeps.
+  bool derive = 9;
+  repeated string hold = 10;
 }
 
 message BuiltFile {
@@ -625,6 +632,27 @@ message DatasetColumns {
 
 message BuildProgress {
   string token = 1;
+}
+
+// The columns the viewer's load adds (Event type, Player or AI, Vehicle class,
+// Target class and the value columns), worked out by the core for a dataset
+// built with `derive` (src/data/derivePlan.ts, core derive.rs). Step "inputs":
+// `json` names the column sets ({"sets": [[name, ...], ...]}); the reply's `json`
+// lists every category column with its labels and each set's distinct label
+// combinations ({"cats": [{"name", "labels"}], "combos": [[[i, ...], ...]]}).
+// Step "apply": `json` is the viewer's plan; the reply names the added columns
+// (`attrs`, read with `ReadDatasetColumns`). Answered UNSUPPORTED when the plan
+// cannot be applied: the viewer then builds the load itself.
+message DeriveColumns {
+  uint64 handle = 1;
+  string step = 2;
+  string json = 3;
+}
+
+message ColumnsDerived {
+  string json = 1;
+  repeated BuiltAttr attrs = 2;
+  Timing timing = 3;
 }
 
 message BuildProgressReply {
