@@ -139,7 +139,12 @@ export interface HitDetail {
 }
 
 export type HitWorkerRequest =
-  | { type: 'load'; files: File[]; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean; only?: string[] | null }
+  /**
+   * `files` is the first part of `total` files; the rest follow in `files` messages (one message of thousands of
+   * files held the page's main thread for a second: client.ts `FILES_PER_MESSAGE`).
+   */
+  | { type: 'load'; files: File[]; total?: number; tokens: (string | null)[] | null; core: CoreEndpoint | null; partNames: string[] | null; pose: boolean; cache: boolean; budget: number; jobs: number; add: boolean; only?: string[] | null }
+  | { type: 'files'; files: File[]; tokens: (string | null)[] | null }
   | { type: 'cancel' }
   | { type: 'meta'; meta: Record<string, VehicleMeta | null> }
   | { id: number; type: 'facets' }
@@ -177,6 +182,8 @@ let store = new HitStore();
 const stats: LoadStats = { files: 0, done: 0, matches: 0, hits: 0, bytes: 0, rows: 0, kept: 0, cached: 0, native: 0, failed: 0, empty: 0, ms: 0, stopped: 0, running: false };
 let pool: Worker[] = [];
 let generation = 0;
+/** The load's files as they arrive (`files` messages), and what to do once more are here. */
+let arriving: { files: File[]; tokens: (string | null)[]; more: () => void } | null = null;
 let metaSent = 0;
 /** Per plates key: the model's plate count and its hits' plates. */
 const plateSets = new Map<string, { count: number; ph: PlateHits; at: Int32Array; vehicle: string; grouping: Grouping }>();
@@ -217,6 +224,11 @@ async function loadCatalogue(): Promise<void> {
 
 async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<void> {
   const gen = ++generation;
+  // Taken from here on: the rest of the files may come while the catalogue loads.
+  const files = [...q.files];
+  const tokens: (string | null)[] = q.files.map((_, i) => q.tokens?.[i] ?? null);
+  const own = { files, tokens, more: () => {} };
+  arriving = own;
   for (const w of pool) w.terminate();
   pool = [];
   if (!q.add) {
@@ -227,30 +239,43 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
   }
   await loadCatalogue();
   const base = stats.files;
-  stats.files += q.files.length;
+  const total = Math.max(q.total ?? q.files.length, q.files.length);
+  stats.files += total;
   stats.running = true;
   const t0 = performance.now() - stats.ms;
   const only = q.only?.length ? new Set(q.only) : null;
   progress();
   let next = 0;
   let lastProgress = 0;
-  const jobs = Math.max(1, Math.min(q.jobs, q.files.length));
+  const jobs = Math.max(1, Math.min(q.jobs, total));
   await new Promise<void>((resolve) => {
     let busy = 0;
+    // Readers with nothing to read while the rest of the files are on their way.
+    const waiting = new Set<Worker>();
+    own.more = () => {
+      for (const w of [...waiting]) {
+        waiting.delete(w);
+        feed(w);
+      }
+    };
     const feed = (w: Worker) => {
       if (gen !== generation) return;
-      if (next >= q.files.length || store.bytes() > q.budget) {
-        if (store.bytes() > q.budget && next < q.files.length) {
-          stats.stopped = q.files.length - next;
-          next = q.files.length;
+      if (next >= total || store.bytes() > q.budget) {
+        if (store.bytes() > q.budget && next < total) {
+          stats.stopped = total - next;
+          next = total;
         }
         if (busy === 0) resolve();
         return;
       }
+      if (next >= files.length) {
+        waiting.add(w);
+        return;
+      }
       const i = next++;
       busy++;
-      const token = q.tokens?.[i] ?? null;
-      w.postMessage({ type: 'scan', index: base + i, file: q.files[i], partNames: null, pose: q.pose, cache: q.cache, native: q.core && token ? { core: q.core, token } : null } satisfies ScanRequest);
+      const token = tokens[i] ?? null;
+      w.postMessage({ type: 'scan', index: base + i, file: files[i], partNames: null, pose: q.pose, cache: q.cache, native: q.core && token ? { core: q.core, token } : null } satisfies ScanRequest);
     };
     for (let k = 0; k < jobs; k++) {
       const w = new Worker(new URL('./scanWorker.ts', import.meta.url), { type: 'module' });
@@ -264,7 +289,7 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
         stats.done++;
         if (r.error) {
           stats.failed++;
-          stats.lastError = `${q.files[r.index - base]?.name ?? r.index}: ${r.error}`;
+          stats.lastError = `${files[r.index - base]?.name ?? r.index}: ${r.error}`;
         }
         else if (!r.block) stats.empty++;
         else {
@@ -296,20 +321,22 @@ async function load(q: Extract<HitWorkerRequest, { type: 'load' }>): Promise<voi
         stats.failed++;
         post({ type: 'error', message: `a reader stopped: ${(ev as ErrorEvent).message ?? 'error'}` });
         w.terminate();
+        waiting.delete(w);
         const alive = pool.filter((x) => x !== w);
         pool.length = 0;
         pool.push(...alive);
         if (!alive.length) {
-          stats.failed += q.files.length - next;
-          stats.done += q.files.length - next;
-          next = q.files.length;
+          stats.failed += total - next;
+          stats.done += total - next;
+          next = total;
           if (busy <= 0) resolve();
-        } else if (busy <= 0 && next >= q.files.length) resolve();
+        } else if (busy <= 0 && next >= total) resolve();
       };
       feed(w);
     }
   });
   if (gen !== generation) return;
+  if (arriving === own) arriving = null;
   for (const w of pool) w.terminate();
   pool = [];
   stats.running = false;
@@ -637,8 +664,18 @@ self.onmessage = (e: MessageEvent<HitWorkerRequest>) => {
       case 'load':
         load(q).catch((err) => post({ type: 'error', message: (err as Error).message }));
         return;
+      case 'files':
+        // The rest of the load's files (a cancelled load's are dropped).
+        if (!arriving) return;
+        for (let i = 0; i < q.files.length; i++) {
+          arriving.files.push(q.files[i]);
+          arriving.tokens.push(q.tokens?.[i] ?? null);
+        }
+        arriving.more();
+        return;
       case 'cancel':
         generation++;
+        arriving = null;
         for (const w of pool) w.terminate();
         pool = [];
         stats.running = false;

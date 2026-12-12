@@ -36,7 +36,7 @@ If memory fills up before the last file, the panel says how many matches were no
 
 Each file is read in one go: on a network drive (a NAS) opening a file is the slow part, and a match read in its parts opened it some 70 times. A NAS that is busy (a backup, another copy) is still the limit for the first load; copying the folder to this computer once makes it many times faster.
 
-Measured on one PC (8 cores, real GPU) with `tools/smoke-vehicle-hits.mjs`: 17,600 War Thunder matches gave 15.5 million hits in 1.3 GB of the browser's memory, loaded in about 4 minutes from a local disk (most of them from the cache), the browser using 4.2 to 4.9 GB at its peak. Frames stayed at 18 ms (p99) while loading and filtering. Read fresh from a local disk, one worker reads about two matches a second. `src/vehicle/mass/scanReal.test.ts` runs the same reading over a list of your own files, without a browser.
+Measured on one PC (real GPU) with `tools/smoke-vehicle-hits.mjs`: 17,600 War Thunder matches gave 15.5 million hits in 1.2 to 1.5 GB of the browser's memory, loaded in about 4 minutes from a local disk (most of them from the cache), the browser using 4.2 to 4.9 GB at its peak. Frames stayed at 18 ms (p99) while loading and filtering; only the pick itself holds the page for about a second while the browser lists the 17,600 files. Read fresh from a local disk, one worker reads about two matches a second. `src/vehicle/mass/scanReal.test.ts` runs the same reading over a list of your own files, without a browser.
 
 ## What is loaded
 

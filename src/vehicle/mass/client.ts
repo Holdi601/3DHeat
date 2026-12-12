@@ -186,8 +186,27 @@ export async function loadHits(files: File[], opts: { add?: boolean; pose?: bool
   const core = native ? await coreEndpoint().catch(() => null) : null;
   const tokens = core ? await nativeTokens(files).catch(() => null) : null;
   const jobs = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 2));
-  ensure().postMessage({ type: 'load', files, tokens, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, jobs, add: !!opts.add, only: opts.add ? st.only : (opts.only ?? null) } satisfies HitWorkerRequest);
+  const gen = loadGen;
+  const w = ensure();
+  const part = (i: number) => ({ files: files.slice(i, i + FILES_PER_MESSAGE), tokens: tokens ? tokens.slice(i, i + FILES_PER_MESSAGE) : null });
+  w.postMessage({ type: 'load', ...part(0), total: files.length, core, partNames: names ?? null, pose: opts.pose ?? true, cache: opts.cache ?? true, budget, jobs, add: !!opts.add, only: opts.add ? st.only : (opts.only ?? null) } satisfies HitWorkerRequest);
+  // The rest in parts, a task each: the readers start on the first part meanwhile.
+  for (let i = FILES_PER_MESSAGE; i < files.length; i += FILES_PER_MESSAGE) {
+    await nextTask();
+    if (gen !== loadGen || worker !== w) return;
+    w.postMessage({ type: 'files', ...part(i) } satisfies HitWorkerRequest);
+  }
   st.set({ busy: false });
+}
+
+/**
+ * Files handed to the worker in one message: copying files to a worker costs the page's main thread (17,600 in one
+ * message: a 2.8 s frame at the load's start; in parts, none; tools/smoke-vehicle-hits.mjs).
+ */
+export const FILES_PER_MESSAGE = 500;
+
+function nextTask(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0));
 }
 
 export function cancelHits(): void {
