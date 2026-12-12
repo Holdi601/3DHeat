@@ -4,7 +4,7 @@
   "globe.view.label": "Globe. Drag to move, scroll to zoom, right-drag to turn and tilt.",
   "globe.view.noWebgl": "The globe needs WebGL2, which this browser does not offer.",
   "globe.readout.height": "Camera height {h}",
-  "globe.readout.loading": "Loading {n} map pieces…",
+  "globe.readout.loading": "{n, plural, one {Loading # map piece…} other {Loading # map pieces…}}",
   "globe.goto.title": "Go to a place",
   "globe.goto.placeholder": "48.8566, 2.3522 or 31U DQ 52 11",
   "globe.goto.go": "Go",

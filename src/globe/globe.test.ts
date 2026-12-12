@@ -459,6 +459,7 @@ describe('the tiles drawn while others load', () => {
       request: (id, req) => asked.push({ id, z: req.z }),
       drop: (ids) => dropped.push(...ids),
       onDone: null,
+      restart: () => undefined,
       dispose: () => undefined,
     };
     const set = new GlobeTiles(src);
@@ -470,6 +471,49 @@ describe('the tiles drawn while others load', () => {
     expect(asked[0].z).toBe(10);
     set.update([{ z: 3, x: 4, y: 2, distance: 0, error: 1 }], 2);
     expect(dropped.length).toBe(8);
+  });
+});
+
+describe('the tile budget', () => {
+  it('never gives back a tile that is wanted: it would be asked for again for ever (seen in the probe after a long flight)', () => {
+    let done: ((r: Parameters<NonNullable<TileSource['onDone']>>[0]) => void) | null = null;
+    const ids: Array<{ id: number; z: number; x: number; y: number }> = [];
+    const src: TileSource = {
+      request: (id, req) => ids.push({ id, z: req.z, x: req.x, y: req.y }),
+      drop: () => undefined,
+      onDone: null,
+      restart: () => undefined,
+      dispose: () => undefined,
+    };
+    const set = new GlobeTiles(src);
+    done = src.onDone;
+    const empty = () => ({
+      key: '',
+      mesh: { vertices: new Float32Array(600), colours: new Float32Array(300), indices: new Uint32Array(30), structureIndices: new Uint32Array(0), structureEdges: new Uint32Array(0), waterIndices: new Uint32Array(0), partNames: [], partRuns: { ground: new Uint32Array(0), structure: new Uint32Array(0), water: new Uint32Array(0) }, bounds: { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 }, groundBand: { minY: 0, maxY: 0 } },
+      uvs: null,
+      image: null,
+      labels: [],
+      sources: [],
+      downloaded: 0,
+      notes: [],
+    });
+    // A leaf at zoom 12 is wanted: it and its ancestor two levels up are asked for.
+    const leaf: Selected = { z: 12, x: 2075, y: 1409, distance: 100, error: 5 };
+    set.update([leaf], 1);
+    expect(ids.map((r) => r.z).sort()).toEqual([10, 12]);
+    // The ancestor arrives first and is taken up; the budget is far exceeded.
+    const anc = ids.find((r) => r.z === 10)!;
+    done!({ id: anc.id, kind: 'done', tile: empty() });
+    for (const e of set.arrived.splice(0)) set.adopt(e);
+    expect(set.evictable(0, 1)).toEqual([]);
+    set.update([leaf], 2);
+    expect(set.evictable(0, 2)).toEqual([]);
+    // The leaf arrives: the ancestor is no longer wanted and may go.
+    const lf = ids.find((r) => r.z === 12)!;
+    done!({ id: lf.id, kind: 'done', tile: empty() });
+    for (const e of set.arrived.splice(0)) set.adopt(e);
+    set.update([leaf], 3);
+    expect(set.evictable(0, 3).map((e) => e.key)).toEqual(['10/518/352']);
   });
 });
 

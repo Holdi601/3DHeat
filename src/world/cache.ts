@@ -39,6 +39,9 @@ async function open(): Promise<Cache | null> {
  * does not have (404, 204: open sea, the edge of the data). Other failures
  * throw.
  */
+/** A download that has not answered after this long fails, ms. */
+const FETCH_TIMEOUT_MS = 30_000;
+
 export async function cachedFetch(url: string, mode: FetchMode | boolean = 'cache-first'): Promise<Fetched> {
   if (mode === true) mode = 'network-first';
   else if (mode === false) mode = 'cache-first';
@@ -50,7 +53,8 @@ export async function cachedFetch(url: string, mode: FetchMode | boolean = 'cach
   if (mode === 'cache-only') return { bytes: null, cached: false, missing: true };
   let res: Response;
   try {
-    res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    // A server that never answers must not hold a tile slot for good: it fails after a while and is asked again later.
+    res = await fetch(url, { mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   } catch (err) {
     // Offline: the copy kept last time, when the caller asked for the network first.
     const hit = cache ? await cache.match(url) : undefined;

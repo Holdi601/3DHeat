@@ -112,7 +112,7 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('heat points from'), null, { timeout: 30_000 });
   await page.waitForTimeout(4000);
   const counts = await page.locator('aside').innerText();
-  check(/heat points from 60,000 rows/.test(counts.replace(/\u202f|\u00a0/g, ',')), 'the heat file is read: honest counts shown');
+  check(/heat points from 60[,.\u202f\u00a0]?000 rows/.test(counts), 'the heat file is read: honest counts shown');
   await settle();
   await page.screenshot({ path: join(out, '4-heat.png') });
 
@@ -152,7 +152,18 @@ try {
   check(r.workP99 < LIMITS.workP99, `frame work p99 ${r.workP99.toFixed(2)} ms < ${LIMITS.workP99}`);
   check(r.workMax < LIMITS.workMax, `frame work max ${r.workMax.toFixed(2)} ms < ${LIMITS.workMax}`);
   check(r.gapP99 < LIMITS.gapP99, `time between frames p99 ${r.gapP99.toFixed(2)} ms < ${LIMITS.gapP99}`);
+  const sharp = await settle(60_000);
+  if (!sharp) console.log('state', JSON.stringify(await page.evaluate(() => globalThis.__globeCamera.state())));
+  check(sharp, 'the view sharpens after the motion');
   await page.screenshot({ path: join(out, '5-after-motion.png') });
+  // Mountains in the terrain look, then the same with satellite pictures.
+  await page.evaluate(() => globalThis.__globeCamera.set({ lat: 45.92, lon: 6.87, range: 9000, tilt: 1.2, heading: 2.6 }));
+  check(await settle(60_000), 'mountain tiles load');
+  await page.screenshot({ path: join(out, '6-alps-terrain.png') });
+  await page.getByLabel(/Satellite pictures/).check();
+  check(await settle(60_000), 'satellite tiles load');
+  await page.screenshot({ path: join(out, '7-alps-imagery.png') });
+  await page.getByLabel(/Satellite pictures/).uncheck();
   const readout = await page.locator('.globe-credits').innerText();
   check(/OpenStreetMap/.test(readout), 'the OpenStreetMap credit is on screen');
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);

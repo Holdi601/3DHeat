@@ -70,7 +70,11 @@ export function packPoints(el: Ellipsoid, p: HeatPoints): Float32Array {
 
 const M_PER_DEG = 111_320;
 
-/** A radius that suits the points' spread: about a two-hundredth of their extent, 2 m to 200 km. */
+/**
+ * A radius that suits the points: about a two-hundredth of their extent, and
+ * wide enough that a spot holds a few points where they are spread evenly
+ * (so a dense cloud reads as a smooth field, not as grain); 2 m to 200 km.
+ */
 export function autoRadius(p: HeatPoints): number {
   if (!p.count) return 1000;
   let s = Infinity;
@@ -85,7 +89,10 @@ export function autoRadius(p: HeatPoints): number {
   }
   const midLat = ((s + n) / 2) * (Math.PI / 180);
   const diag = Math.hypot((n - s) * M_PER_DEG, (e - w) * M_PER_DEG * Math.cos(midLat));
-  return Math.max(2, Math.min(200_000, diag / 200));
+  const w2 = (e - w) * M_PER_DEG * Math.cos(midLat);
+  const h2 = (n - s) * M_PER_DEG;
+  const spacing = Math.sqrt(Math.max(1, w2 * h2) / p.count);
+  return Math.max(2, Math.min(200_000, Math.max(diag / 200, spacing * 4)));
 }
 
 /**

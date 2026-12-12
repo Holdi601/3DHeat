@@ -25,6 +25,12 @@ import { tileAt, tileKey, type Selected, type TileKey } from './lod';
 const IN_FLIGHT = 8;
 /** A tile that failed is asked for again after this long, ms. */
 const RETRY_MS = 20_000;
+/**
+ * A tile not answered after this long means the worker is stuck (a download
+ * or a cache operation that never returns): the worker is started afresh and
+ * everything in hand asked for again.
+ */
+const STUCK_MS = 45_000;
 /** The deepest zoom whose height grid is looked up. */
 const HEIGHT_ZOOM_MAX = 16;
 
@@ -36,19 +42,29 @@ export interface TileSource {
   drop(ids: number[]): void;
   /** Set by the tile set: a finished tile or an error. */
   onDone: ((r: StreamWorkerResponse) => void) | null;
+  /** Drops everything in hand and starts again (a stuck worker). */
+  restart(): void;
   dispose(): void;
 }
 
 /** The backdrop's worker as a tile source. */
 export function workerSource(): TileSource {
-  const worker = new Worker(new URL('../world/streamWorker.ts', import.meta.url), { type: 'module' });
+  const start = () => {
+    const w = new Worker(new URL('../world/streamWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (ev: MessageEvent<StreamWorkerResponse>) => src.onDone?.(ev.data);
+    return w;
+  };
   const src: TileSource = {
     request: (id, req) => worker.postMessage({ kind: 'build', id, req } satisfies StreamWorkerRequest),
     drop: (ids) => worker.postMessage({ kind: 'drop', ids } satisfies StreamWorkerRequest),
     onDone: null,
+    restart: () => {
+      worker.terminate();
+      worker = start();
+    },
     dispose: () => worker.terminate(),
   };
-  worker.onmessage = (ev: MessageEvent<StreamWorkerResponse>) => src.onDone?.(ev.data);
+  let worker = start();
   return src;
 }
 
@@ -108,7 +124,9 @@ export function drawSet(wanted: TileKey[], built: (key: string) => boolean): Til
 
 export class GlobeTiles {
   readonly entries = new Map<string, Entry>();
-  private readonly inFlight = new Map<string, { id: number; z: number }>();
+  private readonly inFlight = new Map<string, { id: number; z: number; at: number }>();
+  /** Times the worker was found stuck and started again. */
+  restarts = 0;
   private readonly failedAt = new Map<string, number>();
   /** Finished tiles waiting for the renderer to take them up. */
   readonly arrived: Entry[] = [];
@@ -143,6 +161,11 @@ export class GlobeTiles {
 
   /** Built under older options: drawn as a stand-in, asked for again. */
   private stale = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private stuckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The last frame's wanted tiles (stand-in ancestors asked for included), and its number. */
+  private wanted = new Set<string>();
+  private frame = 0;
 
   isBuilt = (key: string) => this.entries.has(key);
 
@@ -151,7 +174,19 @@ export class GlobeTiles {
    * says what to draw now.
    */
   update(wanted: Selected[], frame: number): Entry[] {
+    const now = performance.now();
+    for (const f of this.inFlight.values()) {
+      if (now - f.at > STUCK_MS) {
+        this.restarts++;
+        this.source.restart();
+        this.inFlight.clear();
+        this.byId.clear();
+        break;
+      }
+    }
     const want = new Set<string>();
+    this.wanted = want;
+    this.frame = frame;
     const ask: Array<{ t: TileKey; order: number }> = [];
     const needs = (t: TileKey) => {
       const k = tileKey(t);
@@ -159,7 +194,14 @@ export class GlobeTiles {
       want.add(k);
       if ((this.entries.has(k) && !this.stale.has(k)) || this.inFlight.has(k)) return;
       const failed = this.failedAt.get(k);
-      if (failed !== undefined && performance.now() - failed < RETRY_MS) return;
+      if (failed !== undefined && now - failed < RETRY_MS) {
+        // Asked again once the wait is over, even if nothing else moves the view.
+        this.retryTimer ??= setTimeout(() => {
+          this.retryTimer = null;
+          this.onArrive?.();
+        }, RETRY_MS);
+        return;
+      }
       ask.push({ t, order: t.z * 1e9 + ('distance' in t ? (t as Selected).distance : 0) / 1e3 });
     };
     for (const t of wanted) {
@@ -182,7 +224,7 @@ export class GlobeTiles {
       if (this.inFlight.size >= IN_FLIGHT) break;
       const id = this.nextId++;
       const k = tileKey(t);
-      this.inFlight.set(k, { id, z: t.z });
+      this.inFlight.set(k, { id, z: t.z, at: now });
       this.byId.set(id, k);
       this.source.request(id, {
         z: t.z,
@@ -194,6 +236,13 @@ export class GlobeTiles {
         runways: true,
         globe: { flat: this.options.flat, buildings: this.options.buildings },
       });
+    }
+    // Looked at again in a while even if nothing arrives, so a stuck worker is noticed on a still view too.
+    if (this.inFlight.size && !this.stuckTimer) {
+      this.stuckTimer = setTimeout(() => {
+        this.stuckTimer = null;
+        this.onArrive?.();
+      }, STUCK_MS + 1000);
     }
     const draw = drawSet(wanted, this.isBuilt).map((t) => this.entries.get(tileKey(t))!);
     const credits = new Set<BuiltTile['sources'][number]>();
@@ -217,6 +266,8 @@ export class GlobeTiles {
     if (r.kind === 'error') {
       this.errors++;
       this.failedAt.set(k, performance.now());
+      // The slot is free: the next frame asks for the next tile.
+      this.onArrive?.();
       return;
     }
     this.failedAt.delete(k);
@@ -234,17 +285,23 @@ export class GlobeTiles {
   /** Takes an uploaded tile in, replacing the one it was built over; returns the one replaced. */
   adopt(e: Entry): Entry | null {
     const old = this.entries.get(e.key) ?? null;
+    // Fresh: never the first to be given back (it was asked for because it is wanted).
+    e.lastUsed = Math.max(e.lastUsed, this.frame);
     this.entries.set(e.key, e);
     this.stale.delete(e.key);
     return old;
   }
 
-  /** Tiles to give back: least recently drawn first, until the rest fit in `keepBytes`; never one drawn this frame. */
+  /**
+   * Tiles to give back: least recently drawn first, until the rest fit in
+   * `keepBytes`; never one drawn or wanted this frame (giving back a wanted
+   * tile would only ask for it again, for ever).
+   */
   evictable(keepBytes: number, frame: number): Entry[] {
     let total = 0;
     for (const e of this.entries.values()) total += e.bytes;
     if (total <= keepBytes) return [];
-    const list = [...this.entries.values()].filter((e) => e.lastUsed !== frame).sort((a, b) => a.lastUsed - b.lastUsed);
+    const list = [...this.entries.values()].filter((e) => e.lastUsed !== frame && !this.wanted.has(e.key)).sort((a, b) => a.lastUsed - b.lastUsed);
     const out: Entry[] = [];
     for (const e of list) {
       if (total <= keepBytes) break;
@@ -254,6 +311,11 @@ export class GlobeTiles {
       this.stale.delete(e.key);
     }
     return out;
+  }
+
+  /** What is asked for and since when, for the probe. */
+  inFlightKeys(): string[] {
+    return [...this.inFlight.keys()];
   }
 
   get pending(): number {
@@ -293,6 +355,8 @@ export class GlobeTiles {
   heightRange = (z: number, x: number, y: number): [number, number] | null => this.entries.get(`${z}/${x}/${y}`)?.tile.heightRange ?? null;
 
   dispose(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.stuckTimer) clearTimeout(this.stuckTimer);
     this.source.dispose();
     for (const e of this.arrived) e.tile.image?.close();
     this.arrived.length = 0;

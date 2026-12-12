@@ -22,6 +22,9 @@ export interface GlobeFeatures {
 const COUNTRY_BORDER: Rgb = [0.93, 0.9, 0.78];
 const STATE_BORDER: Rgb = [0.72, 0.7, 0.64];
 
+/** The map also names regions such as "Eurasia" as continents: only the usual seven are written. */
+const CONTINENTS = new Set(['Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Australia']);
+
 const NAME_KIND: Record<string, WorldLabel['kind']> = {
   continent: 'continent',
   country: 'country',
@@ -62,6 +65,8 @@ export function globeFeatures(layer: Layer, layers: Map<string, MvtLayer>, tile:
       if (f.type !== GEOM_LINE) continue;
       const level = Number(f.props.admin_level ?? 99);
       if (level > 4 || Number(f.props.maritime ?? 0) === 1) continue;
+      // States and provinces only from a country's view down: from space they are noise.
+      if (level > 2 && tile.z < 5) continue;
       const country = level <= 2;
       const half = (country ? 0.8 : 0.45) * px;
       for (const part of f.parts) for (const line of clipLine(toPx(b, part), x0, y0, x1, y1)) out.borders.push({ line, half, colour: country ? COUNTRY_BORDER : STATE_BORDER });
@@ -73,6 +78,7 @@ export function globeFeatures(layer: Layer, layers: Map<string, MvtLayer>, tile:
       const kind = NAME_KIND[String(f.props.class ?? '')];
       const text = nameOf(f.props);
       if (!kind || !text || !f.parts.length) continue;
+      if (kind === 'continent' && !CONTINENTS.has(String(f.props['name:en'] ?? f.props.name ?? ''))) continue;
       const [x, y] = toPx(pl, f.parts[0].slice(0, 2));
       if (x >= x0 && x < x1 && y >= y0 && y < y1) out.names.push({ text, kind, x, y });
     }

@@ -698,7 +698,7 @@ export function App() {
               {!globeTab && <WorldOverlay />}
               {!globeTab && <WorldCredits />}
               <SessionLayer />
-              <QuickBar />
+              {!globeTab && <QuickBar />}
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
               <ContentWatchHost />
