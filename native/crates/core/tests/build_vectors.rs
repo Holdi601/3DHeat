@@ -11,7 +11,19 @@ use heat3d_core::source::map;
 use serde_json::Value;
 
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/build")
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/build");
+    // The text files (CSV, Tacview) are kept in texts.json: written out next to the others when missing.
+    static TEXTS: std::sync::Once = std::sync::Once::new();
+    TEXTS.call_once(|| {
+        let texts: serde_json::Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(d.join("texts.json")).unwrap()).unwrap();
+        for (name, text) in texts {
+            let at = d.join(&name);
+            if !at.exists() {
+                std::fs::write(at, text.as_str().unwrap()).unwrap();
+            }
+        }
+    });
+    d
 }
 
 fn s(v: &Value) -> Option<String> {
@@ -227,6 +239,10 @@ fn the_core_builds_what_the_web_builds() {
     let cases: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
     let expected: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("expected.json")).unwrap()).unwrap();
     for c in cases.as_array().unwrap() {
+        if c["blocks"].as_bool() == Some(true) {
+            // Built of the page's blocks: `the_core_builds_the_pages_blocks_as_the_page_does`.
+            continue;
+        }
         let name = c["name"].as_str().unwrap();
         let spec = spec_of(c);
         let files: Vec<ParquetFile> = spec.names.iter().map(|f| ParquetFile::open(map(&dir().join(f)).unwrap()).unwrap()).collect();
@@ -332,4 +348,269 @@ fn the_protocol_hands_a_built_dataset_out() {
     let buf = c.columns[0].values.as_ref().unwrap();
     let vals: Vec<f32> = payload[buf.offset as usize..(buf.offset + buf.length) as usize].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     assert!(vals.iter().zip(raw.iter().skip(1).step_by(2)).all(|(v, w)| *v as u32 == w >> 16), "teamRaw is the data's own team");
+}
+
+// ---------------------------------------------------------------- datasets of the page's blocks
+
+/// The dataset the core built and finished, as the page takes it: every column, by name.
+struct Taken {
+    built: heat3d_proto::v1::DatasetBuilt,
+    attrs: Vec<heat3d_proto::v1::BuiltAttr>,
+    cols: std::collections::HashMap<String, (String, Vec<u8>)>,
+}
+
+fn ask(core: &heat3d_core::service::Core, body: heat3d_proto::v1::envelope::Body, payload: &[u8]) -> (heat3d_proto::v1::envelope::Body, Vec<u8>) {
+    use heat3d_proto::{frame, unframe, v1, PROTOCOL};
+    let out = core.handle(&frame(&v1::Envelope { protocol: PROTOCOL, id: 1, body: Some(body), ..Default::default() }, payload));
+    let (env, data) = unframe(&out).unwrap();
+    (env.body.unwrap(), data.to_vec())
+}
+
+/// A recorded request, sent as it is: its answer, which must not be an error.
+fn replay(core: &heat3d_core::service::Core, case: &str, frame: &[u8]) -> heat3d_proto::v1::envelope::Body {
+    use heat3d_proto::{unframe, v1::envelope::Body};
+    let out = core.handle(frame);
+    let body = unframe(&out).unwrap().0.body.unwrap();
+    if let Body::Error(e) = &body {
+        panic!("{case}: {}", e.message);
+    }
+    body
+}
+
+/// `FinishBuild`, the page's plan for the added columns, and every column read.
+fn finish_blocks(core: &heat3d_core::service::Core, case: &str, v: &Value) -> Taken {
+    use heat3d_proto::v1::{self, envelope::Body};
+    let strs = |x: &Value| -> Vec<String> { x.as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_owned()).collect() };
+    let (b, _) = ask(core, Body::FinishBuild(v1::FinishBuild { token: "vectors".into(), page_rows: 0, derive: v["derive"].as_bool().unwrap(), hold: strs(&v["hold"]), ..Default::default() }), &[]);
+    let Body::DatasetBuilt(built) = b else { panic!("{case}: {b:?}") };
+    let mut attrs = built.attrs.clone();
+    if !v["plan"].is_null() {
+        let (r, _) = ask(core, Body::DeriveColumns(v1::DeriveColumns { handle: built.handle, step: "inputs".into(), json: serde_json::json!({ "sets": v["sets"] }).to_string() }), &[]);
+        let Body::ColumnsDerived(r) = r else { panic!("{case}: {r:?}") };
+        let got: Value = serde_json::from_str(&r.json).unwrap();
+        assert_eq!(got["cats"], v["cats"], "{case}: the category columns the added ones are worked out from");
+        let (r, _) = ask(core, Body::DeriveColumns(v1::DeriveColumns { handle: built.handle, step: "apply".into(), json: v["plan"].to_string() }), &[]);
+        let Body::ColumnsDerived(r) = r else { panic!("{case}: {r:?}") };
+        attrs.extend(r.attrs);
+    }
+    let mut names = built.columns.clone();
+    names.extend(attrs.iter().skip(built.attrs.len()).map(|a| a.name.clone()));
+    let (r, payload) = ask(core, Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: built.handle, names, ..Default::default() }), &[]);
+    let Body::DatasetColumns(r) = r else { panic!("{case}: {r:?}") };
+    let cols = r
+        .columns
+        .iter()
+        .map(|c| {
+            let buf = c.values.as_ref().unwrap();
+            (c.name.clone(), (c.element.clone(), payload[buf.offset as usize..(buf.offset + buf.length) as usize].to_vec()))
+        })
+        .collect();
+    Taken { built, attrs, cols }
+}
+
+/// What the page built (`expected.json`) against what the core built of the page's blocks.
+fn compare_taken(case: &str, e: &Value, t: &Taken) {
+    let b = &t.built;
+    assert_eq!(e["count"].as_u64().unwrap(), b.rows, "{case}: rows");
+    assert_eq!(b.page_step, 1, "{case}: the whole dataset taken");
+    let col = |name: &str| t.cols.get(name).map(|(el, bytes)| (el.as_str(), bytes.clone()));
+    let look_ulps = if case.contains("vector") { 1 } else { 0 };
+    for (what, name, ulps) in [
+        ("px", "@px", 0),
+        ("py", "@py", 0),
+        ("pz", "@pz", 0),
+        ("time", "@time", 0),
+        ("yaw", "@yaw", look_ulps),
+        ("pitch", "@pitch", look_ulps),
+        ("personId", "@person", 0),
+        ("teamId", "@team", 0),
+        ("sessionId", "@session", 0),
+        ("sessionRows", "@sessionRows", 0),
+        ("sessionStart", "@sessionStart", 0),
+        ("sessionEnd", "@sessionEnd", 0),
+        ("personTeam", "@personTeam", 0),
+        ("personSlot", "@personSlot", 0),
+        ("teamSizes", "@teamSizes", 0),
+        ("lifetime", "@lifetime", 0),
+        ("personShared", "@personShared", 0),
+    ] {
+        check_col(case, what, &e[what], col(name), ulps);
+    }
+    let labels = |v: &Value| -> Vec<String> { v.as_array().unwrap().iter().map(|s| s.as_str().unwrap().into()).collect() };
+    assert_eq!(labels(&e["personLabels"]), b.person_labels, "{case}: person labels");
+    assert_eq!(labels(&e["teamLabels"]), b.team_labels, "{case}: team labels");
+    assert_eq!(labels(&e["sessionLabels"]), b.session_labels, "{case}: session labels");
+    close(case, "maxLifetimeGap", &e["maxLifetimeGap"], b.max_lifetime_gap);
+    close(case, "timeOrigin", &e["timeOrigin"], b.time_origin);
+    match b.epoch_ms {
+        Some(v) => close(case, "epochMs", &e["epochMs"], v),
+        None => assert!(e["epochMs"].is_null(), "{case}: epochMs"),
+    }
+    if b.has_time {
+        close(case, "timeRange[0]", &e["timeRange"][0], b.time_range[0]);
+        close(case, "timeRange[1]", &e["timeRange"][1], b.time_range[1]);
+    }
+    for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
+        close(case, &format!("min{name}"), &e["bounds"][format!("min{name}")], b.bounds[k]);
+        close(case, &format!("max{name}"), &e["bounds"][format!("max{name}")], b.bounds[3 + k]);
+    }
+    assert_eq!(e["recordingsAligned"].as_u64().unwrap(), b.aligned, "{case}: aligned");
+    let series: Value = if b.series_json.is_empty() { Value::Null } else { serde_json::from_str(&b.series_json).unwrap() };
+    assert_eq!(e["series"].is_null(), series.is_null(), "{case}: series");
+    if !series.is_null() {
+        assert_eq!(e["series"]["campaign"], series["campaign"], "{case}: campaign");
+        assert_eq!(e["series"]["sessions"].as_array().unwrap().len(), series["sessions"].as_array().unwrap().len(), "{case}: series sessions");
+    }
+    let want = e["attrs"].as_array().unwrap();
+    assert_eq!(want.iter().map(|a| a["name"].as_str().unwrap()).collect::<Vec<_>>(), t.attrs.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), "{case}: attrs");
+    for (w, g) in want.iter().zip(&t.attrs) {
+        let what = format!("attr {}", g.name);
+        // A float32 range (serde_json may read the page's shortest form one bit off in f64).
+        assert_eq!(w["min"].as_f64().unwrap() as f32, g.min as f32, "{case}: {what} min");
+        assert_eq!(w["max"].as_f64().unwrap() as f32, g.max as f32, "{case}: {what} max");
+        if g.numeric {
+            assert!(w["categories"].is_null(), "{case}: {what} kind");
+        } else {
+            assert_eq!(labels(&w["categories"]), g.categories, "{case}: {what} categories");
+        }
+        check_col(case, &what, &w["data"], col(&g.name), 0);
+    }
+    let warn = e["warnings"].as_array().unwrap();
+    let shared = warn.iter().find(|w| w["key"] == "data.builder.sharedNames").map_or(0, |w| w["values"]["shared"]["int"].as_u64().unwrap());
+    assert_eq!(shared, b.shared_count, "{case}: names worn twice");
+    let notes = e["notes"].as_array().unwrap();
+    let files = notes.iter().find(|w| w["key"] == "data.builder.files").map_or(1, |w| w["values"]["count"].as_u64().unwrap());
+    assert_eq!(files, (b.sources as u64).max(1), "{case}: files");
+    let rejected = notes.iter().find(|w| w["key"] == "data.builder.rejected").map_or(0, |w| w["values"]["count"].as_u64().unwrap());
+    assert_eq!(rejected, b.rejected, "{case}: rejected");
+}
+
+fn unb64(v: &Value) -> Vec<u8> {
+    b64(v.as_str().unwrap())
+}
+
+/// The loads the page parses (CSV, ISO-8601 times, Tacview, OCAP, a mix), built by the core of the
+/// blocks the page sends (`blocks.json`), must be the page's own build (`expected.json`). Each case
+/// twice where it holds CSV files: every block from the page, and each CSV file scanned by the core.
+#[test]
+fn the_core_builds_the_pages_blocks_as_the_page_does() {
+    use heat3d_core::service::Core;
+    use heat3d_proto::v1::{self, envelope::Body};
+    use heat3d_proto::unframe;
+    let cases: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("expected.json")).unwrap()).unwrap();
+    let blocks: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("blocks.json")).expect("blocks.json: UPDATE_VECTORS=1 npx vitest run src/data/native/buildVectors.test.ts")).unwrap();
+    let mut seen = 0;
+    for c in cases.as_array().unwrap().iter().filter(|c| c["blocks"].as_bool() == Some(true)) {
+        seen += 1;
+        let name = c["name"].as_str().unwrap();
+        let v = &blocks[name];
+        let e = &expected[name];
+        let frames: Vec<Vec<u8>> = v["frames"].as_array().unwrap().iter().map(unb64).collect();
+
+        // Every block as the page parsed it.
+        let core = Core::new();
+        for f in &frames {
+            replay(&core, name, f);
+        }
+        compare_taken(name, e, &finish_blocks(&core, name, v));
+
+        // Each CSV file scanned into its block by the core, the rest as the page sent them.
+        let scans = v["scans"].as_object().unwrap();
+        if scans.is_empty() {
+            continue;
+        }
+        let core = Core::new();
+        replay(&core, name, &frames[0]);
+        // The block frames of each file, in order: a block ends with its part that has no `more`.
+        let mut per_block: Vec<Vec<&Vec<u8>>> = vec![vec![]];
+        for f in &frames[1..] {
+            per_block.last_mut().unwrap().push(f);
+            let Some(Body::AppendBlock(a)) = unframe(f).unwrap().0.body else { panic!("{name}: not a block") };
+            if !a.more {
+                per_block.push(vec![]);
+            }
+        }
+        per_block.pop();
+        let names: Vec<String> = v["names"].as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_owned()).collect();
+        let block_files: Vec<usize> = v["blockFiles"].as_array().unwrap().iter().map(|i| i.as_u64().unwrap() as usize).collect();
+        assert_eq!(per_block.len(), block_files.len(), "{name}: a block a file read");
+        for (k, &file) in block_files.iter().enumerate() {
+            let Some(scan) = scans.get(&file.to_string()) else {
+                for f in &per_block[k] {
+                    replay(&core, name, f);
+                }
+                continue;
+            };
+            let Some(Body::ScanCsvBlock(mut req)) = unframe(&unb64(scan)).unwrap().0.body else { panic!("{name}: not a scan") };
+            req.scan.as_mut().unwrap().file = Some(v1::FileRef { source: Some(v1::file_ref::Source::Path(dir().join(&names[file]).to_string_lossy().into())), member: String::new() });
+            let (r, _) = ask(&core, Body::ScanCsvBlock(req), &[]);
+            let Body::CsvBlockScanned(r) = r else { panic!("{name}: {r:?}") };
+            if !r.time_labels.is_empty() {
+                // The page reads each label as `Date.parse` does (written down beside the frames).
+                let secs: Vec<f64> = r.time_labels.iter().map(|l| v["isoSeconds"][l].as_f64().unwrap_or(f64::NAN)).collect();
+                let bytes: Vec<u8> = secs.iter().flat_map(|s| s.to_le_bytes()).collect();
+                let (r, _) = ask(
+                    &core,
+                    Body::ScanCsvBlock(v1::ScanCsvBlock { token: "vectors".into(), index: file as u32, iso_seconds: Some(v1::Buffer { offset: 0, length: bytes.len() as u64 }), ..Default::default() }),
+                    &bytes,
+                );
+                assert!(matches!(r, Body::CsvBlockScanned(_)), "{name}: {r:?}");
+            }
+            let source_name = (names.len() > 1).then(|| names[file].clone());
+            let (r, _) = ask(&core, Body::AppendBlock(v1::AppendBlock { token: "vectors".into(), pending: Some(file as u32), source_name, ..Default::default() }), &[]);
+            assert!(matches!(r, Body::BlockAppended(_)), "{name}: {r:?}");
+        }
+        compare_taken(&format!("{name} (CSV scanned by the core)"), e, &finish_blocks(&core, name, v));
+    }
+    assert!(seen >= 6, "the block cases");
+}
+
+/// A block in parts (`AppendBlock.more`), as one larger than a request carries goes: the same as whole.
+#[test]
+fn a_block_in_parts_is_the_block_whole() {
+    use heat3d_core::service::Core;
+    use heat3d_proto::v1::{self, envelope::Body};
+    let core = Core::new();
+    let f32s = |v: &[f32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+    let send = |core: &Core, token: &str, rows: std::ops::Range<usize>, more: bool, labels: bool| {
+        let xs: Vec<f32> = rows.clone().map(|i| i as f32).collect();
+        let ids: Vec<u8> = rows.clone().flat_map(|i| ((i % 3) as u32).to_le_bytes()).collect();
+        let n = xs.len() as u64 * 4;
+        let mut payload = f32s(&xs);
+        payload.extend(&ids);
+        let buf = |offset: u64, length: u64| Some(v1::Buffer { offset, length });
+        let body = Body::AppendBlock(v1::AppendBlock {
+            token: token.into(),
+            rows: xs.len() as u64,
+            x: buf(0, n),
+            y: buf(0, n),
+            z: buf(0, n),
+            time: None,
+            person: Some(v1::BlockIds { ids: buf(n, n), labels: if labels { vec!["a".into(), "b".into(), "c".into()] } else { vec![] } }),
+            more,
+            ..Default::default()
+        });
+        let (r, _) = ask(core, body, &payload);
+        assert!(matches!(r, Body::BlockAppended(_)), "{r:?}");
+    };
+    let mut got = vec![];
+    for (token, parts) in [("whole", vec![0..10]), ("parts", vec![0..4, 4..9, 9..10])] {
+        ask(&core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0 }), &[]);
+        let last = parts.len() - 1;
+        for (k, p) in parts.into_iter().enumerate() {
+            send(&core, token, p, k < last, k == 0);
+        }
+        let (b, _) = ask(&core, Body::FinishBuild(v1::FinishBuild { token: token.into(), ..Default::default() }), &[]);
+        let Body::DatasetBuilt(b) = b else { panic!("{b:?}") };
+        let (c, payload) = ask(&core, Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@px".into(), "@person".into()], ..Default::default() }), &[]);
+        let Body::DatasetColumns(c) = c else { panic!() };
+        let bytes: Vec<Vec<u8>> = c.columns.iter().map(|c| payload[c.values.as_ref().unwrap().offset as usize..][..c.values.as_ref().unwrap().length as usize].to_vec()).collect();
+        got.push((b.rows, b.sources, b.person_labels, bytes));
+    }
+    assert_eq!(got[0].0, 10);
+    assert_eq!(got[0], got[1]);
+    // A build nobody finished is given up; one finished is gone.
+    let (r, _) = ask(&core, Body::FinishBuild(v1::FinishBuild { token: "whole".into(), ..Default::default() }), &[]);
+    assert!(matches!(r, Body::Error(_)));
 }

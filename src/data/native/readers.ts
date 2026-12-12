@@ -20,6 +20,7 @@ import type { RowFilterClause } from '../rowFilter';
 import { detectFormat } from '../sourcePreview';
 import { call, NativeError, view, type CoreEndpoint } from './core';
 import type { NativeFileRef } from './files';
+import { coreCsvBlock } from './blocks';
 import {
   ColumnKind,
   FileRefSchema,
@@ -33,6 +34,12 @@ import {
 export interface NativeLoad {
   core: CoreEndpoint;
   refs: Array<NativeFileRef | null>;
+  /**
+   * A load the core builds of the page's blocks (`blocks.ts`): its build, and the
+   * file's place in the load when `refs` names one file only (a parser thread's).
+   * A CSV file is then scanned into the build by the core (`coreCsvBlock`).
+   */
+  build?: { token: string; index?: number };
 }
 
 function fileRef(r: NativeFileRef): FileRef {
@@ -155,7 +162,8 @@ export const nativeStats = { native: 0, here: 0, reasons: [] as string[] };
  */
 export function nativeParseFile(load: NativeLoad, files: File[], here: ParseFileFn): ParseFileFn {
   return async (file, mapping, columns, stride, onProgress) => {
-    const ref = load.refs[files.indexOf(file)] ?? null;
+    const at = files.indexOf(file);
+    const ref = load.refs[at] ?? null;
     if (!ref) {
       nativeStats.here++;
       return here(file, mapping, columns, stride, onProgress);
@@ -166,7 +174,9 @@ export function nativeParseFile(load: NativeLoad, files: File[], here: ParseFile
         format === 'parquet'
           ? await ingestParquet(file, mapping, onProgress, stride, parquetReader(load.core, ref))
           : format === 'csv'
-            ? await ingestCsv(file, mapping, columns, onProgress, stride, csvScanner(load.core, ref))
+            ? load.build
+              ? await ingestCsv(file, mapping, columns, onProgress, stride, undefined, coreCsvBlock(load.core, ref, load.build.token, load.build.index ?? at))
+              : await ingestCsv(file, mapping, columns, onProgress, stride, csvScanner(load.core, ref))
             : format === 'acmi'
               ? await ingestAcmi(file, mapping, onProgress, stride, acmiParser(load.core, ref))
               : null;

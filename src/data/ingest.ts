@@ -4,6 +4,7 @@ import { Dictionary, GrowableF32, GrowableF64, GrowableU32 } from './growable';
 import { msg, MsgError, say, type Msg } from './msg';
 import type { ColumnMapping, TimeUnit } from '../state/types';
 import { activeClauses, compileClause, emptySourceBlock, type RowFilterClause, type ValueTest } from './rowFilter';
+import type { CoreCsvFn, CsvRoles } from './native/blocks';
 
 export interface IngestProgress {
   /** What is being done, in English: `msg` is what the main thread says. */
@@ -115,6 +116,12 @@ export async function ingestCsv(
   stride = 1,
   /** Where the file is scanned, when not here (`CsvScanPlan`). */
   scan?: CsvScanFn,
+  /**
+   * In the app, a load the core builds: the core scans the file into the block
+   * this makes and holds it (`native/blocks.ts`); the block here carries only its
+   * counts (`SourceBlock.coreBlock`).
+   */
+  toCore?: CoreCsvFn,
 ): Promise<SourceBlock> {
   assertAxes(mapping);
   const delimiterByte = (mapping.delimiter || ',').charCodeAt(0);
@@ -253,6 +260,66 @@ export async function ingestCsv(
   const rowTexts = new Int32Array(Math.max(1, textSlots.length));
 
   let scannedFiltered: NonNullable<SourceBlock['filtered']> | null = null;
+  if (toCore) {
+    const plan: CsvScanPlan = {
+      delimiter: delimiterByte,
+      numberColumns,
+      wideSlot: wide ? (wide as { slot: number }).slot : -1,
+      textColumns,
+      axisSlots: [slots.x, slots.y, slots.z],
+      numberTests: numberTests.map((t) => ({ slot: t.slot, clause: t.clause })),
+      textTests: textTests.map((t) => ({ slot: t.slot, clause: t.clause })),
+      stride: step,
+    };
+    const roles: CsvRoles = {
+      x: slots.x,
+      y: slots.y,
+      z: slots.z,
+      yaw: slots.yaw,
+      pitch: slots.pitch,
+      dirX: slots.dirX,
+      dirY: slots.dirY,
+      dirZ: slots.dirZ,
+      time: slots.time,
+      isoTime: timeIsText,
+      person: slots.person,
+      team: slots.team,
+      session: slots.session,
+      extra: extraNames.map((name, i) => ({ name, numeric: extraKinds[i] === 'number', slot: slots.extra[i] })),
+    };
+    onProgress(progress(msg('data.ingest.parsing', { file: file.name }), null, 0));
+    const r = await toCore(plan, roles, mapping);
+    const filtered = r.filtered ?? undefined;
+    if (r.rows === 0 && filtered && filtered.kept === 0) return emptySourceBlock(filtered);
+    if (r.rows === 0) {
+      throw new MsgError(
+        r.rejected > 0 ? msg('data.ingest.allRejected', { count: r.rejected, file: file.name }) : msg('data.ingest.noDataRows', { file: file.name }),
+      );
+    }
+    // ISO-8601 times are read here, as `timeFromIsoLabels` reads them: each label once.
+    if (r.timeLabels) await r.readTimes(isoSeconds(r.timeLabels));
+    const none = new Float32Array(0);
+    return {
+      rows: r.rows,
+      px: none,
+      py: none,
+      pz: none,
+      time: null,
+      timeIsAbsolute: isAbsoluteUnit(mapping.timeUnit),
+      yaw: null,
+      pitch: null,
+      personIds: null,
+      personLabels: [],
+      teamIds: null,
+      teamLabels: [],
+      sessionIds: null,
+      sessionLabels: [],
+      attrs: [],
+      rejected: r.rejected,
+      ...(filtered ? { filtered } : {}),
+      coreBlock: r.index,
+    };
+  }
   if (scan) {
     const r = await scan(
       {
@@ -501,6 +568,14 @@ function timeFromIsoStrings(
  */
 export function timeFromIsoLabels(labels: string[], ids: Uint32Array, rows: number): Float64Array {
   // One Date.parse per distinct string rather than per row.
+  const parsed = isoSeconds(labels);
+  const out = new Float64Array(rows);
+  for (let i = 0; i < rows; i++) out[i] = parsed[ids[i]];
+  return out;
+}
+
+/** Seconds of each ISO-8601 label (`Date.parse`), NaN where none; throws when not one reads. */
+export function isoSeconds(labels: string[]): Float64Array {
   const parsed = new Float64Array(Math.max(1, labels.length));
   let anyValid = false;
   for (let i = 0; i < labels.length; i++) {
@@ -509,9 +584,7 @@ export function timeFromIsoLabels(labels: string[], ids: Uint32Array, rows: numb
     if (!Number.isNaN(t)) anyValid = true;
   }
   if (!anyValid) throw new MsgError(msg('data.ingest.noIsoTimes'));
-  const out = new Float64Array(rows);
-  for (let i = 0; i < rows; i++) out[i] = parsed[ids[i]];
-  return out;
+  return parsed.subarray(0, labels.length);
 }
 
 export interface LookSources {

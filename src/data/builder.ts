@@ -92,6 +92,12 @@ export interface SourceBlock {
   onDemandHere?: string[];
   /** The block's file, as an index into the load's files. */
   fileIndex?: number;
+  /**
+   * In the app, a block the core read and holds itself (`native/blocks.ts`, a CSV
+   * file it scanned): only its counts are here, its rows are the core's, under
+   * this index of the load's files.
+   */
+  coreBlock?: number;
 }
 
 /** Attribute name for the synthesised per-row file origin. */

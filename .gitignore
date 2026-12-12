@@ -140,3 +140,5 @@ Thumbs.db
 local-pack/
 figure-pack*.json
 *.figpack.json
+# Text vectors live in native/vectors/build/texts.json; the tests write them out.
+native/vectors/build/*.acmi

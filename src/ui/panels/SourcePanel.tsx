@@ -21,7 +21,6 @@ import { isElapsedAxis } from '../../data/automap';
 import {
   checkFit,
   coreFootprint,
-  corePageRows,
   estimateFootprint,
   estimateLoadSeconds,
   formatBytes,
@@ -56,6 +55,7 @@ import { inNativeApp } from '../../data/native/core';
 import { startPickTileHeat, stopTileHeat, tilesPossible, useTileHeat } from '../../render/heatTiles/tileHeat';
 import { WINDOW_MAX_ROWS } from '../../render/heatTiles/rowWindow';
 import { effectiveGpuBudget } from '../../render/budget';
+import { coreFitOf, wholeFitsOf } from '../../data/loadFit';
 import { chosenMatches, countBy, matchUnits, NO_FILTER, orderMatches, passesFilter, wholeMatchesThatFit, type MatchUnit } from '../../data/wholeMatches';
 import { dataKey, useMatchSubset } from '../../state/matchSubset';
 import { SubsetLoadedLine, WholeMatchesField } from './WholeMatches';
@@ -442,7 +442,8 @@ export function SourcePanel() {
     };
   }, [pickedFiles, mapping]);
   // The page's copy of a core-built load (`ramCore`, `checkCoreFit` via `checkFit`), for `tables` of the pick's files.
-  const coreFit = (rows: number, tables = picked.length) => (coreBuilt && mapping ? { pageRows: corePageRows(mapping, rows, tables, budgets.ram) } : null);
+  const coreFitAt = coreFitOf(coreBuilt, mapping, budgets);
+  const coreFit = (rows: number, tables = picked.length) => coreFitAt(rows, tables);
 
   const validation = mapping ? validateMapping(mapping, preview) : null;
   const totalRows = size?.rows ?? 0;
@@ -469,12 +470,7 @@ export function SourcePanel() {
   // A pre-filter keeps about the same share of each match.
   const keepShare = totalRows > 0 ? keptRows / totalRows : 1;
   /** Whether matches of `rows` rows in `tables` tables fit: the same check, and budget, as everything else here. */
-  const wholeFits = (rows: number, tables: number): boolean => {
-    if (!mapping || rows <= 0) return rows <= 0;
-    const r = Math.floor(rows * keepShare);
-    const fp = estimateFootprint(mapping, r, tables, plan ? (plan.labels * r) / Math.max(1, keptRows) : 0);
-    return checkFit(fp, budgets, coreFit(r, tables)).verdict !== 'too-big';
-  };
+  const wholeFits = wholeFitsOf(mapping, budgets, coreFitAt, keepShare, plan ? plan.labels / Math.max(1, keptRows) : 0);
   const wholeOffered = units.length > 1 && !!mapping;
   const maxFit = wholeOffered ? wholeMatchesThatFit(ordered, wholeFits) : 0;
   const wholeOn = wholeOffered && (fitMode === 'whole' || (fitMode === 'auto' && strideNeeded && maxFit > 0));

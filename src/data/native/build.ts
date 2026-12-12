@@ -11,7 +11,6 @@
  * vectors compare (`native/vectors/build`).
  */
 
-import { create } from '@bufbuild/protobuf';
 import type { ColumnMapping, Dataset, GeoReference, NativeChunk, NativeDatasetInfo } from '../../state/types';
 import { emptyBounds } from '../../state/types';
 import { onDemandOf } from '../columnSource';
@@ -28,7 +27,9 @@ import { teamMapOf } from '../teamSides';
 import { clauseOf } from './readers';
 import type { NativeFileRef } from './files';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from './shared';
-import { ChunkPart, DatasetMappingSchema, ErrorCode, type DatasetBuilt, type DatasetColumn } from './gen/heat3d/v1/heat3d_pb';
+import { ChunkPart, ErrorCode, type DatasetBuilt, type DatasetColumn } from './gen/heat3d/v1/heat3d_pb';
+import { datasetMappingOf } from './mapping';
+import type { StreamedLoad } from './blocks';
 
 type Typed = Float32Array | Float64Array | Uint32Array | Uint16Array | Uint8Array;
 
@@ -106,6 +107,26 @@ export function nativeBuildRefusal(files: File[], refs: Array<NativeFileRef | nu
   if (files.some((f) => detectFormat(f.name) !== 'parquet')) return 'not all Parquet';
   if (mapping.time && mapping.timeUnit === 'iso8601') return 'ISO-8601 times';
   return null;
+}
+
+/**
+ * Where a load in the app is built: `core` (the core reads the Parquet tables
+ * itself), `blocks` (the worker parses, the core merges and finishes, FB12-D1)
+ * or `page` (switched off for comparing). Both core paths are judged against the
+ * machine, never the tab (`buildsInCore`).
+ */
+export type BuildPath = 'core' | 'blocks' | 'page';
+
+export function buildPath(
+  files: File[],
+  refs: Array<NativeFileRef | null>,
+  mapping: ColumnMapping,
+  off: { native?: boolean; blocks?: boolean } = {},
+): { path: BuildPath; why: string | null } {
+  if (off.native) return { path: 'page', why: 'switched off' };
+  const why = nativeBuildRefusal(files, refs, mapping);
+  if (!why) return { path: 'core', why };
+  return { path: off.blocks || files.length === 0 ? 'page' : 'blocks', why };
 }
 
 /** One step of `DeriveColumns`, its JSON answer and the columns it added. */
@@ -312,34 +333,14 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
   const { core, files, mapping } = o;
   const report = (m: Msg, fraction: number | null, rows = 0) => o.onProgress?.({ label: say(m), fraction, rows });
   const later = onDemandOf(mapping);
-  const extraNumeric = (c: string) => mapping.extraNumeric[c] ?? true;
   const token = `b${Date.now()}-${Math.random().toString(36).slice(2)}`;
   // The columns the page's build adds are worked out by the core too (FB12-D1).
   const derive = derives(mapping);
   const reading = msg('data.native.reading', { count: files.length });
   report(reading, null);
-  const phases: Record<string, Msg> = {
-    count: reading,
-    read: reading,
-    time: msg('data.builder.phase.sort'),
-    sort: msg('data.builder.phase.sort'),
-    extent: msg('data.builder.phase.extent'),
-    roster: msg('data.builder.phase.roster'),
-    sessions: msg('data.builder.phase.sessions'),
-    lifetimes: msg('data.builder.phase.lifetimes'),
-    chunks: msg('data.native.packing'),
-  };
-  const poll = setInterval(() => {
-    void call(core, { case: 'buildProgress', value: { token } }, 'buildProgressReply')
-      .then((r) => {
-        const m = phases[r.body.phase];
-        if (m) report(m, r.body.phase === 'read' ? r.body.fraction : null);
-      })
-      .catch(() => {});
-  }, 250);
+  const poll = pollProgress(core, token, reading, report);
   let built: DatasetBuilt;
   try {
-    const axes = mapping.axes;
     const r = await call(
       core,
       {
@@ -347,30 +348,7 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
         value: {
           files: o.refs.map((ref) => ({ source: { case: 'token' as const, value: ref.token }, member: ref.member })),
           names: files.map((f) => f.name),
-          mapping: create(DatasetMappingSchema, {
-            x: mapping.x ?? '',
-            y: mapping.y ?? '',
-            z: mapping.z ?? '',
-            time: mapping.time ?? '',
-            timeUnit: mapping.timeUnit,
-            lookMode: mapping.lookMode,
-            yaw: mapping.yaw ?? '',
-            pitch: mapping.pitch ?? '',
-            dirX: mapping.dirX ?? '',
-            dirY: mapping.dirY ?? '',
-            dirZ: mapping.dirZ ?? '',
-            degrees: mapping.angleUnit === 'degrees',
-            person: mapping.personId ?? '',
-            team: mapping.teamId ?? '',
-            session: mapping.sessionId ?? '',
-            extra: mapping.extra.map((name) => ({ name, numeric: extraNumeric(name) })),
-            onDemand: later.map((name) => ({ name, numeric: extraNumeric(name) })),
-            upZ: axes.up === 'z',
-            flipX: axes.flipX,
-            flipY: axes.flipY,
-            flipZ: axes.flipZ,
-            scale: axes.scale || 1,
-          }),
+          mapping: datasetMappingOf(mapping, later),
           filter: activeClauses(mapping.rowFilter).map(clauseOf),
           stride: Math.max(1, Math.floor(o.stride)),
           pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS),
@@ -386,8 +364,117 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     clearInterval(poll);
   }
   const t1 = performance.now();
-  const n = Number(built.rows);
   const failures = built.files.flatMap((f, i) => (f.failureKey || f.failureText ? [{ file: files[i].name, why: failureMsg(f, files[i].name) }] : []));
+  // The files' place on the earth and their time label, merged as the page's build merges them.
+  let geo: GeoReference | null | undefined = undefined;
+  let timeLabel: string | null | undefined = undefined;
+  for (const f of built.files) {
+    if (Number(f.rows) === 0) continue;
+    const hints = parseHints(f.hintsJson || undefined);
+    geo = mergeGeo(geo, geoOfHints(hints, mapping));
+    const tl = hints?.columns?.timeLabel;
+    const own = typeof tl === 'string' && tl.trim() && mapping.time && mapping.time === hints?.columns?.time && !f.timeAbsolute ? tl.trim().slice(0, 60) : null;
+    timeLabel = timeLabel === undefined ? own : timeLabel === own ? timeLabel : null;
+  }
+  const filtered = { files: 0, rows: 0, kept: 0, groups: 0, groupsSkipped: 0 };
+  for (const f of built.files) {
+    if (!f.filtered || f.failureKey || f.failureText) continue;
+    filtered.files++;
+    filtered.rows += Number(f.filtered.rows);
+    filtered.kept += Number(f.filtered.kept);
+    filtered.groups += Number(f.filtered.groups);
+    filtered.groupsSkipped += Number(f.filtered.groupsSkipped);
+  }
+  return datasetOfBuilt(o, built, { t0, t1, failures, geo, timeLabel, filtered, derive });
+}
+
+/** The phases a core build reports (`BuildProgress`), said as the page's build says them, polled until stopped. */
+function pollProgress(core: CoreEndpoint, token: string, reading: Msg, report: (m: Msg, fraction: number | null) => void): ReturnType<typeof setInterval> {
+  const phases: Record<string, Msg> = {
+    count: reading,
+    read: reading,
+    time: msg('data.builder.phase.sort'),
+    sort: msg('data.builder.phase.sort'),
+    extent: msg('data.builder.phase.extent'),
+    roster: msg('data.builder.phase.roster'),
+    sessions: msg('data.builder.phase.sessions'),
+    lifetimes: msg('data.builder.phase.lifetimes'),
+    chunks: msg('data.native.packing'),
+  };
+  return setInterval(() => {
+    void call(core, { case: 'buildProgress', value: { token } }, 'buildProgressReply')
+      .then((r) => {
+        const m = phases[r.body.phase];
+        if (m) report(m, r.body.phase === 'read' ? r.body.fraction : null);
+      })
+      .catch(() => {});
+  }, 250);
+}
+
+export interface FinishBlockOptions {
+  core: CoreEndpoint;
+  files: File[];
+  /** What the page's worker made of the files (`streamFiles`). */
+  load: StreamedLoad;
+  mapping: ColumnMapping;
+  name: string;
+  stride: number;
+  expectedRows: number;
+  onProgress?: (p: LoaderProgress) => void;
+  pageRows?: number;
+}
+
+/**
+ * A load the core built of the page's blocks (`blocks.ts`): finished there
+ * (`FinishBuild`, what `DatasetBuilder.finish` does) and taken over as a
+ * Parquet load the core built is (`nativeBuild`).
+ */
+export async function finishBlockBuild(o: FinishBlockOptions): Promise<Dataset> {
+  const t0 = performance.now();
+  const { core, mapping, load } = o;
+  const report = (m: Msg, fraction: number | null, rows = 0) => o.onProgress?.({ label: say(m), fraction, rows });
+  const progressToken = `f${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const derive = derives(mapping);
+  const sorting = msg('data.builder.phase.sort');
+  report(sorting, null, load.rows);
+  const poll = pollProgress(core, progressToken, sorting, report);
+  let built: DatasetBuilt;
+  try {
+    const r = await call(
+      core,
+      {
+        case: 'finishBuild',
+        value: { token: load.token, pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS), progressToken, derive, hold: derive ? deriveHold(mapping) : [] },
+      },
+      'datasetBuilt',
+    );
+    built = r.body;
+  } finally {
+    clearInterval(poll);
+  }
+  const t1 = performance.now();
+  // A file that failed alone fails the load, as in the page's build (`ingestFiles`).
+  const failures = load.failures.map((f) => ({ file: f.file, why: f.why }));
+  return datasetOfBuilt({ ...o, refs: [] }, built, { t0, t1, failures, geo: load.geo, timeLabel: load.timeLabel, filtered: load.filtered, derive });
+}
+
+interface BuiltContext {
+  t0: number;
+  t1: number;
+  failures: Array<{ file: string; why: Msg | string }>;
+  geo: GeoReference | null | undefined;
+  timeLabel: string | null | undefined;
+  filtered: { files: number; rows: number; kept: number; groups: number; groupsSkipped: number };
+  derive: boolean;
+}
+
+/** The dataset of a core build's answer: the columns taken over, and what the load says of itself (`ingestFiles`). */
+async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: NativeFileRef[] }, built: DatasetBuilt, ctx: BuiltContext): Promise<Dataset> {
+  const { core, files, mapping } = o;
+  const { t0, t1, failures, geo, timeLabel, filtered, derive } = ctx;
+  const report = (m: Msg, fraction: number | null, rows = 0) => o.onProgress?.({ label: say(m), fraction, rows });
+  const extraNumeric = (c: string) => mapping.extraNumeric[c] ?? true;
+  const n = Number(built.rows);
   if (n === 0) {
     if (files.length === 1 && failures.length) {
       const why = failures[0].why;
@@ -434,17 +521,6 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
   const aligned = Number(built.aligned);
   const series = built.seriesJson ? (JSON.parse(built.seriesJson) as Dataset['series']) : undefined;
 
-  // The files' place on the earth and their time label, merged as the page's build merges them.
-  let geo: GeoReference | null | undefined = undefined;
-  let timeLabel: string | null | undefined = undefined;
-  for (const f of built.files) {
-    if (Number(f.rows) === 0) continue;
-    const hints = parseHints(f.hintsJson || undefined);
-    geo = mergeGeo(geo, geoOfHints(hints, mapping));
-    const tl = hints?.columns?.timeLabel;
-    const own = typeof tl === 'string' && tl.trim() && mapping.time && mapping.time === hints?.columns?.time && !f.timeAbsolute ? tl.trim().slice(0, 60) : null;
-    timeLabel = timeLabel === undefined ? own : timeLabel === own ? timeLabel : null;
-  }
 
   const b = built.bounds;
   const bounds = emptyBounds();
@@ -509,9 +585,12 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
 
   // What the page's build says of a load (`DatasetBuilder.finish`), in its order.
   const warnings: Msg[] = [];
+  // A column too many-valued to filter by is said only of one the person ticked (`ingestFiles`).
+  const byHand = new Set(mapping.byHand ?? []);
   for (const d of built.droppedColumns) {
     const count = Number(d.count);
-    warnings.push(msg('data.builder.columnDropped', { column: d.name, count, shown: { int: count }, max: { int: 4096 } }));
+    if (d.overflowed) warnings.push(msg('data.builder.columnOverflowed', { column: d.name, shown: { int: count }, max: { int: 4096 } }));
+    else if (byHand.has(d.name)) warnings.push(msg('data.builder.columnDropped', { column: d.name, count, shown: { int: count }, max: { int: 4096 } }));
   }
   if (built.teamsDropped > 0n) {
     const count = Number(built.teamsDropped);
@@ -556,15 +635,6 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     const missing = expected - n;
     const values = { loaded: { int: n }, expected, missing, percent: { num: (missing / expected) * 100, digits: 0 }, count: failures.length };
     warnings.push(msg(failures.length > 0 ? 'data.ingestFiles.shortUnread' : 'data.ingestFiles.shortDropped', values));
-  }
-  const filtered = { files: 0, rows: 0, kept: 0, groups: 0, groupsSkipped: 0 };
-  for (const f of built.files) {
-    if (!f.filtered || f.failureKey || f.failureText) continue;
-    filtered.files++;
-    filtered.rows += Number(f.filtered.rows);
-    filtered.kept += Number(f.filtered.kept);
-    filtered.groups += Number(f.filtered.groups);
-    filtered.groupsSkipped += Number(f.filtered.groupsSkipped);
   }
   if (filtered.files > 0) {
     notes.push(msg('data.ingestFiles.prefiltered', { kept: { int: filtered.kept }, rows: { int: filtered.rows }, groups: { int: filtered.groups }, skipped: { int: filtered.groupsSkipped } }));

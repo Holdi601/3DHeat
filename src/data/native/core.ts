@@ -85,15 +85,19 @@ export interface Reply<C extends NonNullable<Body['case']>> {
 
 let nextId = 1n;
 
-/** Sends one request and waits for its answer, which must be of kind `expect`. */
-export async function call<C extends NonNullable<Body['case']>>(at: CoreEndpoint, body: BodyInit, expect: C): Promise<Reply<C>> {
+/**
+ * Sends one request and waits for its answer, which must be of kind `expect`.
+ * `payload` is the request's bulk data (`AppendBlock`): its `Buffer`s count from its start.
+ */
+export async function call<C extends NonNullable<Body['case']>>(at: CoreEndpoint, body: BodyInit, expect: C, payload?: Uint8Array): Promise<Reply<C>> {
   const t0 = performance.now();
   const env = create(EnvelopeSchema, { protocol: ProtocolVersion.CURRENT, id: nextId++, body });
   const bytes = toBinary(EnvelopeSchema, env);
   const start = Math.ceil((4 + bytes.length) / 8) * 8;
-  const req = new Uint8Array(start);
+  const req = new Uint8Array(start + (payload?.byteLength ?? 0));
   new DataView(req.buffer).setUint32(0, bytes.length, true);
   req.set(bytes, 4);
+  if (payload) req.set(payload, start);
   let res: Response;
   try {
     const headers: Record<string, string> = { 'content-type': 'text/plain' };

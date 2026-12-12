@@ -75,6 +75,15 @@ message Envelope {
     HeatPyramid heat_pyramid = 71;
     ReadHeatTiles read_heat_tiles = 72;
     HeatTiles heat_tiles = 73;
+
+    BeginBuild begin_build = 80;
+    BuildBegun build_begun = 81;
+    AppendBlock append_block = 82;
+    BlockAppended block_appended = 83;
+    ScanCsvBlock scan_csv_block = 84;
+    CsvBlockScanned csv_block_scanned = 85;
+    FinishBuild finish_build = 86;
+    DropBuild drop_build = 87;
   }
 
   // Field numbers 100-199 of the body are kept for Stage 2b: sessions, members
@@ -542,6 +551,9 @@ message BuiltAttr {
 message DroppedColumn {
   string name = 1;
   uint64 count = 2;
+  // Given up while the files were merged, past the most values one column interns
+  // (`MAX_INTERNED`, a build of parsed files' blocks only); `count` is that ceiling.
+  bool overflowed = 3;
 }
 
 // One chunk of the engine's layout, as `WebgpuRenderer.landChunk` keeps it.
@@ -850,4 +862,134 @@ message HeatTile {
   uint64 id = 1;
   Buffer data = 2;
   bool estimate = 3;
+}
+
+// ---------------------------------------------------------------- datasets of parsed files
+
+// A dataset built by the core of files the viewer parses itself (CSV, Tacview,
+// OCAP, geo formats, ISO-8601 times, files made in the page): the viewer's worker
+// parses each file into its block as it always did (`SourceBlock`), and instead
+// of merging the blocks itself streams them here, in load order (`AppendBlock`).
+// `FinishBuild` then does everything `BuildDataset` does after reading and
+// answers `DatasetBuilt`; the viewer holds only the blocks in flight. A CSV file
+// the core can open it scans and turns into its block itself (`ScanCsvBlock`),
+// so not even one file's rows pass through the viewer.
+message BeginBuild {
+  string token = 1;
+  // Rows the load is expected to keep, to size the columns once; 0 when unknown.
+  uint64 expected_rows = 2;
+}
+
+message BuildBegun {}
+
+// One parsed file's rows, the next in load order. Bulk data is in the request's
+// payload: positions and look f32, time f64 (seconds), ids u32.
+message AppendBlock {
+  string token = 1;
+  uint64 rows = 2;
+  uint64 rejected = 3;
+  // The block's time is wall-clock.
+  bool time_absolute = 4;
+  Buffer x = 5;
+  Buffer y = 6;
+  Buffer z = 7;
+  Buffer time = 8;
+  Buffer yaw = 9;
+  Buffer pitch = 10;
+  BlockIds person = 11;
+  BlockIds team = 12;
+  BlockIds session = 13;
+  repeated BlockAttr attrs = 14;
+  // The `Source file` column's value for these rows (a load of several files).
+  optional string source_name = 15;
+  // Commit the block the core read itself for this load's file `pending`
+  // (`ScanCsvBlock`) in this place; nothing else is set.
+  optional uint32 pending = 16;
+  // The block goes on in the next `AppendBlock` (a request's payload is kept
+  // small): these are the next `rows` of it, the labels sent with its first part.
+  bool more = 17;
+}
+
+message BlockIds {
+  Buffer ids = 1;
+  repeated string labels = 2;
+}
+
+message BlockAttr {
+  string name = 1;
+  bool numeric = 2;
+  Buffer values = 3;
+  repeated string categories = 4;
+}
+
+message BlockAppended {
+  // Rows of the load so far.
+  uint64 rows = 1;
+}
+
+// A CSV file scanned by the core into the block `ingestCsv` makes of it, held
+// until `AppendBlock.pending` commits it in its place. With ISO-8601 times the
+// reply carries the time column's labels, and the viewer's own reading of them
+// (`Date.parse`, seconds, NaN where none) comes back in `iso_seconds`: a second
+// request with `iso_seconds` set and `scan` unset.
+message ScanCsvBlock {
+  string token = 1;
+  // The file's place in the load.
+  uint32 index = 2;
+  ScanCsv scan = 3;
+  CsvBlockPlan plan = 4;
+  // The seconds of the time labels from `iso_offset` on (sent in parts).
+  Buffer iso_seconds = 5;
+  uint64 iso_offset = 6;
+}
+
+// Which slot of a scan (`ScanCsv`) feeds which role, as `ingestCsv` laid them out; -1 for none.
+message CsvBlockPlan {
+  int32 x = 1;
+  int32 y = 2;
+  int32 z = 3;
+  int32 yaw = 4;
+  int32 pitch = 5;
+  int32 dir_x = 6;
+  int32 dir_y = 7;
+  int32 dir_z = 8;
+  // The wide number slot, or with `iso_time` the text slot.
+  int32 time = 9;
+  bool iso_time = 10;
+  int32 person = 11;
+  int32 team = 12;
+  int32 session = 13;
+  repeated CsvBlockExtra extra = 14;
+  // As `DatasetMapping`: the time unit, the look and the axes.
+  DatasetMapping mapping = 15;
+}
+
+message CsvBlockExtra {
+  string name = 1;
+  bool numeric = 2;
+  int32 slot = 3;
+}
+
+message CsvBlockScanned {
+  uint64 rows = 1;
+  uint64 rejected = 2;
+  FilterStats filtered = 3;
+  // With ISO-8601 times: the time column's labels, for the viewer to read.
+  repeated string time_labels = 4;
+}
+
+// Builds the dataset of the blocks appended (`BeginBuild`): answered with
+// `DatasetBuilt`, as `BuildDataset` is (no `files`: the viewer knows its own).
+message FinishBuild {
+  string token = 1;
+  uint64 page_rows = 2;
+  uint32 chunk_rows = 3;
+  string progress_token = 4;
+  bool derive = 5;
+  repeated string hold = 6;
+}
+
+// Gives up a build of blocks (a failed or cancelled load).
+message DropBuild {
+  string token = 1;
 }

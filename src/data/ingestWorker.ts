@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import type { SourceBlock } from './builder';
-import { ingestFiles, parseHere, ParserCrash, rowsDecoded, type ParseFileFn } from './ingestFiles';
+import { ingestFiles, parseHere, ParserCrash, rowsDecoded, streamFiles, type ParseFileFn } from './ingestFiles';
+import { CoreBlockSink, type StreamedLoad } from './native/blocks';
 import { errorMsg, msg, MsgError, type Msg } from './msg';
 import type { ParseRequest, ParseResponse } from './parseWorker';
 import {
@@ -53,6 +54,23 @@ export type WorkerRequest =
       /** In the native app: its core, which reads the files it has a name for (`data/native`). */
       native?: NativeLoad;
     }
+  /**
+   * In the app, a load the core builds of this worker's blocks (`native/blocks.ts`):
+   * the files parsed as for `ingest`, each block sent to the core's build `native.build`.
+   */
+  | {
+      id: number;
+      kind: 'stream';
+      files: File[];
+      mapping: ColumnMapping;
+      columns: string[];
+      name: string;
+      stride?: number;
+      expectedRows?: number;
+      threads?: number;
+      ramBudget?: number;
+      native: NativeLoad & { build: { token: string } };
+    }
   | { id: number; kind: 'synth'; opts: SynthOptions };
 
 export type WorkerResponse =
@@ -62,6 +80,7 @@ export type WorkerResponse =
   | { id: number; kind: 'count'; count: MatchCount }
   | { id: number; kind: 'progress'; label: Msg; fraction: number | null; rows: number }
   | { id: number; kind: 'dataset'; dataset: Dataset }
+  | { id: number; kind: 'streamed'; load: StreamedLoad }
   | { id: number; kind: 'error'; message: Msg | string };
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -96,6 +115,10 @@ ctx.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       case 'ingest': {
         // ingestAll posts the dataset itself, with the transfer list.
         await ingestAll(req, post);
+        break;
+      }
+      case 'stream': {
+        post({ id: req.id, kind: 'streamed', load: await streamAll(req, post) });
         break;
       }
       case 'synth': {
@@ -177,6 +200,29 @@ async function ingestAll(
     });
   }
   post({ id: req.id, kind: 'dataset', dataset }, collectBuffers(dataset));
+}
+
+/** A `stream` request: the files parsed, as `ingestAll` parses them, into the core's build. */
+async function streamAll(req: Extract<WorkerRequest, { kind: 'stream' }>, post: (r: WorkerResponse) => void): Promise<StreamedLoad> {
+  const threads = Math.max(1, Math.min(MAX_PARSER_THREADS, Math.floor(req.threads ?? 1)));
+  const pool = threads > 1 && req.files.length > 1 && typeof Worker === 'function' ? new ParsePool() : null;
+  try {
+    return await streamFiles({
+      files: req.files,
+      mapping: req.mapping,
+      columns: req.columns,
+      name: req.name,
+      stride: req.stride,
+      expectedRows: req.expectedRows,
+      threads,
+      ramBudget: req.ramBudget,
+      parseFile: pool ? pool.withCore(req.native, req.files).parse : nativeParseFile(req.native, req.files, parseHere),
+      sink: new CoreBlockSink(req.native.core, req.native.build.token),
+      onProgress: (p) => post({ id: req.id, kind: 'progress', label: p.msg, fraction: p.fraction, rows: p.rows }),
+    });
+  } finally {
+    pool?.close();
+  }
 }
 
 /**
@@ -281,7 +327,9 @@ class ParsePool {
         }
       };
       const ref = this.core ? (this.core.load.refs[this.core.files.indexOf(file)] ?? null) : null;
-      const native = ref && this.core ? { core: this.core.load.core, refs: [ref] } : undefined;
+      const build = this.core?.load.build;
+      const native =
+        ref && this.core ? { core: this.core.load.core, refs: [ref], ...(build ? { build: { token: build.token, index: this.core.files.indexOf(file) } } : {}) } : undefined;
       const request: ParseRequest = { id, file, mapping, columns, stride, ...(native ? { native } : {}) };
       worker.postMessage(request);
     });

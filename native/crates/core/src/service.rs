@@ -91,7 +91,12 @@ pub struct Core {
     bricks: std::sync::OnceLock<Result<Arc<crate::bricks::BrickStore>, String>>,
     /// Pyramids session members may read by key: shared by the owner, or queried by a member by token.
     tiles_shared: Mutex<std::collections::HashSet<String>>,
+    /// Builds of the page's parsed blocks (`BeginBuild`), by the viewer's token.
+    builds: Mutex<HashMap<String, Arc<Mutex<crate::blocks::Session>>>>,
 }
+
+/// A build of blocks nobody added to for this long is given up (a load whose page went away).
+const BUILD_IDLE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 impl Default for Core {
     fn default() -> Self {
@@ -113,6 +118,7 @@ impl Core {
             tiles: std::sync::OnceLock::new(),
             bricks: std::sync::OnceLock::new(),
             tiles_shared: Mutex::new(std::collections::HashSet::new()),
+            builds: Mutex::new(HashMap::new()),
         }
     }
 
@@ -162,13 +168,13 @@ impl Core {
 
     /// Answers one request frame from a caller with `access`.
     pub fn handle_as(&self, request: &[u8], access: Access) -> Vec<u8> {
-        let (env, _) = match unframe(request) {
+        let (env, data) = match unframe(request) {
             Ok(x) => x,
             Err(e) => return reply(0, error(ErrorCode::Invalid, format!("bad frame: {e}")), Payload::default()),
         };
         let id = env.id;
         let mut payload = Payload::default();
-        let body = match self.dispatch(env.body, &mut payload, access) {
+        let body = match self.dispatch(env.body, data, &mut payload, access) {
             Ok(b) => b,
             Err(e) => {
                 payload = Payload::default();
@@ -185,7 +191,7 @@ impl Core {
         reply(id, body, payload)
     }
 
-    fn dispatch(&self, body: Option<Body>, out: &mut Payload, access: Access) -> Result<Body> {
+    fn dispatch(&self, body: Option<Body>, data: &[u8], out: &mut Payload, access: Access) -> Result<Body> {
         let body = body.ok_or_else(|| anyhow!("empty request"))?;
         *self.served.lock().unwrap().entry(kind_of(&body).into()).or_default() += 1;
         Ok(match body {
@@ -223,6 +229,19 @@ impl Core {
                 self.read_built_chunk(r, out)?
             }
             Body::BuildDataset(r) => self.build_dataset(r, access)?,
+            Body::BeginBuild(r) => {
+                let mut builds = self.builds.lock().unwrap();
+                builds.retain(|_, s| s.try_lock().map_or(true, |s| s.touched.elapsed() < BUILD_IDLE));
+                builds.insert(r.token, Arc::new(Mutex::new(crate::blocks::Session::new(r.expected_rows as usize))));
+                Body::BuildBegun(v1::BuildBegun {})
+            }
+            Body::AppendBlock(r) => self.append_block(r, data)?,
+            Body::ScanCsvBlock(r) => self.scan_csv_block(r, data, access)?,
+            Body::FinishBuild(r) => self.finish_build(r)?,
+            Body::DropBuild(r) => {
+                self.builds.lock().unwrap().remove(&r.token);
+                Body::Closed(v1::Closed {})
+            }
             Body::ReadDatasetColumns(mut r) => {
                 r.shared &= access.paths;
                 self.read_dataset_columns(r, out)?
@@ -404,21 +423,7 @@ impl Core {
     fn scan_csv(&self, r: v1::ScanCsv, out: &mut Payload, access: Access) -> Result<Body> {
         let t0 = Instant::now();
         let s = self.open(&r.file, access)?;
-        let slot = |v: i32| (v >= 0).then_some(v as usize);
-        let tests = |v: &[v1::CsvTest]| -> Vec<(usize, Clause)> {
-            v.iter().filter_map(|t| Some((t.slot as usize, clause_of(t.clause.as_ref()?)?))).collect()
-        };
-        let plan = crate::csv::CsvPlan {
-            delimiter: u8::try_from(r.delimiter).map_err(|_| Unsupported("a separator past one byte".into()))?,
-            number_columns: r.number_columns.iter().map(|&c| c.max(0) as usize).collect(),
-            wide_slot: slot(r.wide_slot),
-            text_columns: r.text_columns.iter().map(|&c| c.max(0) as usize).collect(),
-            axis_slots: [0, 1, 2].map(|k| r.axis_slots.get(k).and_then(|&v| slot(v))),
-            number_tests: tests(&r.number_tests),
-            text_tests: tests(&r.text_tests),
-            stride: r.stride.max(1) as usize,
-            has_header: true,
-        };
+        let plan = csv_plan(&r)?;
         let res = crate::csv::scan_csv(&s.bytes, &plan)?;
         let numbers = res
             .numbers
@@ -521,30 +526,8 @@ impl Core {
             }
             files.push(ParquetFile::open(s.bytes)?);
         }
-        let m = r.mapping.clone().unwrap_or_default();
-        let name = |s: &str| (!s.is_empty()).then(|| s.to_owned());
-        let look = match m.look_mode.as_str() {
-            "yawPitch" => crate::build::Look::YawPitch { yaw: name(&m.yaw), pitch: name(&m.pitch), degrees: m.degrees },
-            "vector" => crate::build::Look::Vector { x: name(&m.dir_x), y: name(&m.dir_y), z: name(&m.dir_z) },
-            _ => crate::build::Look::None,
-        };
         let spec = crate::build::BuildSpec {
-            mapping: crate::build::Mapping {
-                x: name(&m.x),
-                y: name(&m.y),
-                z: name(&m.z),
-                time: name(&m.time),
-                time_unit: if m.time_unit.is_empty() { "seconds".into() } else { m.time_unit.clone() },
-                look,
-                person: name(&m.person),
-                team: name(&m.team),
-                session: name(&m.session),
-                extra: m.extra.iter().map(|e| (e.name.clone(), e.numeric)).collect(),
-                on_demand: m.on_demand.iter().map(|e| (e.name.clone(), e.numeric)).collect(),
-                up_z: m.up_z,
-                flip: [m.flip_x, m.flip_y, m.flip_z],
-                scale: m.scale,
-            },
+            mapping: mapping_of(&r.mapping.clone().unwrap_or_default()),
             filter: clauses_of(&r.filter),
             stride: r.stride.max(1) as usize,
             names: r.names.clone(),
@@ -560,33 +543,33 @@ impl Core {
             }
         };
         let built = crate::build::build(&files, &spec, &report);
-        let file_of = |f: &crate::build::FileResult| {
-            let fail = f.failure.clone().unwrap_or(crate::build::Failure { key: String::new(), params: vec![], text: String::new() });
-            v1::BuiltFile {
-                rows: f.rows as u64,
-                rejected: f.rejected as u64,
-                filtered: f.filtered.map(stats_of),
-                failure_key: fail.key,
-                failure_params: fail.params.into_iter().collect(),
-                failure_text: fail.text,
-                hints_json: f.hints.clone().unwrap_or_default(),
-                time_absolute: f.time_absolute,
-            }
-        };
         let b = match built {
             Ok(b) => b,
             Err(e) => {
                 self.progress.lock().unwrap().remove(&r.progress_token);
                 return match e.downcast::<crate::build::NoRows>() {
-                    Ok(none) => Ok(Body::DatasetBuilt(v1::DatasetBuilt { files: none.0.iter().map(file_of).collect(), ..Default::default() })),
+                    Ok(none) => Ok(Body::DatasetBuilt(v1::DatasetBuilt { files: none.0.iter().map(built_file).collect(), ..Default::default() })),
                     Err(e) => Err(e),
                 };
+            }
+        };
+        Ok(self.hold_built(b, files, spec, r.chunk_rows, r.page_rows, &r.progress_token, t0))
+    }
+
+    /// A built dataset held under a new handle: the reply that says what it is.
+    #[allow(clippy::too_many_arguments)]
+    fn hold_built(&self, b: crate::build::Built, files: Vec<ParquetFile>, spec: crate::build::BuildSpec, chunk_rows: u32, page_rows: u64, progress_token: &str, t0: Instant) -> Body {
+        let token = progress_token.to_owned();
+        let progress = self.progress.clone();
+        let report = move |phase: &str, f: f64| {
+            if !token.is_empty() {
+                progress.lock().unwrap().insert(token.clone(), (phase.to_owned(), f));
             }
         };
         report("chunks", 0.0);
         let mut reply = v1::DatasetBuilt {
             rows: b.rows as u64,
-            files: b.files.iter().map(file_of).collect(),
+            files: b.files.iter().map(built_file).collect(),
             sources: b.sources as u32,
             rejected: b.rejected as u64,
             has_time: b.time.is_some(),
@@ -605,7 +588,12 @@ impl Core {
                 .iter()
                 .map(|a| v1::BuiltAttr { name: a.name.clone(), numeric: a.categories.is_none(), min: a.min, max: a.max, categories: a.categories.clone().unwrap_or_default() })
                 .collect(),
-            dropped_columns: b.dropped_columns.iter().map(|(n, c)| v1::DroppedColumn { name: n.clone(), count: *c as u64 }).collect(),
+            dropped_columns: b
+                .dropped_columns
+                .iter()
+                .map(|(n, c)| v1::DroppedColumn { name: n.clone(), count: *c as u64, overflowed: false })
+                .chain(b.overflowed_columns.iter().map(|(n, c)| v1::DroppedColumn { name: n.clone(), count: *c as u64, overflowed: true }))
+                .collect(),
             bounds: [b.bounds.min.to_vec(), b.bounds.max.to_vec()].concat(),
             aligned: b.aligned as u64,
             series_json: b.series.as_ref().map_or(String::new(), |s| {
@@ -622,7 +610,7 @@ impl Core {
         };
         let timing = b.timing.clone();
         let t_pack = Instant::now();
-        let (ds, names, page_gap) = crate::dataset::Dataset::new(b, files, spec, r.chunk_rows as usize, r.page_rows as usize);
+        let (ds, names, page_gap) = crate::dataset::Dataset::new(b, files, spec, chunk_rows as usize, page_rows as usize);
         reply.chunks = ds
             .chunks
             .iter()
@@ -654,8 +642,120 @@ impl Core {
         let handle = self.next.fetch_add(1, Ordering::Relaxed);
         reply.handle = handle;
         self.built.lock().unwrap().insert(handle, Arc::new(ds));
-        self.progress.lock().unwrap().remove(&r.progress_token);
-        Ok(Body::DatasetBuilt(reply))
+        self.progress.lock().unwrap().remove(progress_token);
+        Body::DatasetBuilt(reply)
+    }
+
+    fn block_session(&self, token: &str) -> Result<Arc<Mutex<crate::blocks::Session>>> {
+        self.builds.lock().unwrap().get(token).cloned().ok_or_else(|| anyhow!("no build {token}"))
+    }
+
+    /// `AppendBlock`: the next parsed file's rows, or the one the core read itself (`pending`).
+    fn append_block(&self, r: v1::AppendBlock, data: &[u8]) -> Result<Body> {
+        let session = self.block_session(&r.token)?;
+        let mut s = session.lock().unwrap();
+        let block = match r.pending {
+            Some(i) => {
+                let p = s.pending.remove(&i).ok_or_else(|| anyhow!("no block read for file {i}"))?;
+                if p.iso.is_some() {
+                    bail!("file {i}: its times were not read");
+                }
+                let mut b = p.block;
+                b.source_name = r.source_name;
+                b
+            }
+            None => {
+                let part = block_of(&r, data)?;
+                let block = match s.staging.take() {
+                    Some(mut b) => {
+                        b.extend(part)?;
+                        b
+                    }
+                    None => part,
+                };
+                if r.more {
+                    s.staging = Some(block);
+                    s.touched = Instant::now();
+                    return Ok(Body::BlockAppended(v1::BlockAppended { rows: s.rows() as u64 }));
+                }
+                block
+            }
+        };
+        s.append(block)?;
+        Ok(Body::BlockAppended(v1::BlockAppended { rows: s.rows() as u64 }))
+    }
+
+    /// `ScanCsvBlock`: a CSV file scanned into its block, held until committed; or the page's reading of its ISO-8601 times.
+    fn scan_csv_block(&self, r: v1::ScanCsvBlock, data: &[u8], access: Access) -> Result<Body> {
+        let session = self.block_session(&r.token)?;
+        if r.scan.is_none() {
+            // The page read the time labels: each row's seconds.
+            let secs = f64s_of(data, r.iso_seconds.as_ref())?;
+            let mut s = session.lock().unwrap();
+            let p = s.pending.get_mut(&r.index).ok_or_else(|| anyhow!("no block read for file {}", r.index))?;
+            p.read_times(r.iso_offset as usize, &secs).map_err(|e| anyhow!("file {}: {e:#}", r.index))?;
+            return Ok(Body::CsvBlockScanned(v1::CsvBlockScanned { rows: p.block.rows as u64, rejected: p.block.rejected as u64, ..Default::default() }));
+        }
+        let scan = r.scan.as_ref().unwrap();
+        let plan = r.plan.clone().unwrap_or_default();
+        let s = self.open(&scan.file, access)?;
+        let cols = crate::csv::scan_csv(&s.bytes, &csv_plan(scan)?)?;
+        drop(s);
+        let slot = |v: i32| (v >= 0).then_some(v as usize);
+        let roles = crate::blocks::CsvRoles {
+            axes: [slot(plan.x), slot(plan.y), slot(plan.z)],
+            yaw: slot(plan.yaw),
+            pitch: slot(plan.pitch),
+            dir: [slot(plan.dir_x), slot(plan.dir_y), slot(plan.dir_z)],
+            time: slot(plan.time),
+            iso: plan.iso_time,
+            person: slot(plan.person),
+            team: slot(plan.team),
+            session: slot(plan.session),
+            extra: plan.extra.iter().filter(|e| e.slot >= 0).map(|e| (e.name.clone(), e.numeric, e.slot as usize)).collect(),
+        };
+        let dm = plan.mapping.clone().unwrap_or_default();
+        let (spec, degrees) = (mapping_of(&dm), dm.degrees);
+        let (block, iso) = crate::blocks::csv_block(cols, &roles, &spec, degrees);
+        let reply = v1::CsvBlockScanned {
+            rows: block.rows as u64,
+            rejected: block.rejected as u64,
+            filtered: block.filtered.map(stats_of),
+            time_labels: iso.as_ref().map(|(_, l)| l.clone()).unwrap_or_default(),
+        };
+        let pending = crate::blocks::PendingBlock { iso: iso.map(|(ids, l)| crate::blocks::IsoTimes { ids, labels: l.len(), seconds: Vec::new() }), block };
+        let mut s = session.lock().unwrap();
+        s.pending.insert(r.index, pending);
+        s.touched = Instant::now();
+        Ok(Body::CsvBlockScanned(reply))
+    }
+
+    /// `FinishBuild`: the blocks appended, built as `BuildDataset` builds.
+    fn finish_build(&self, r: v1::FinishBuild) -> Result<Body> {
+        let t0 = Instant::now();
+        let session = self.builds.lock().unwrap().remove(&r.token).ok_or_else(|| anyhow!("no build {}", r.token))?;
+        let session = Arc::try_unwrap(session).map_err(|_| anyhow!("build {} is still being added to", r.token))?.into_inner().unwrap();
+        let spec = crate::build::BuildSpec { derive: r.derive, hold: r.hold.clone(), stride: 1, ..Default::default() };
+        let token = r.progress_token.clone();
+        let progress = self.progress.clone();
+        let report = move |phase: &str, f: f64| {
+            if !token.is_empty() {
+                progress.lock().unwrap().insert(token.clone(), (phase.to_owned(), f));
+            }
+        };
+        let g = session.gathered();
+        if g.n == 0 {
+            return Ok(Body::DatasetBuilt(v1::DatasetBuilt { sources: g.sources as u32, rejected: g.rejected as u64, ..Default::default() }));
+        }
+        let b = crate::build::finish(g, &spec, t0, &report);
+        let b = match b {
+            Ok(b) => b,
+            Err(e) => {
+                self.progress.lock().unwrap().remove(&r.progress_token);
+                return Err(e);
+            }
+        };
+        Ok(self.hold_built(b, Vec::new(), spec, r.chunk_rows, r.page_rows, &r.progress_token, t0))
     }
 
     /// `DeriveColumns`: the columns the viewer's load adds, by its plan (`derive.rs`).
@@ -1076,6 +1176,130 @@ fn strip_acmi_ext(name: &str) -> String {
         }
     }
     name.to_owned()
+}
+
+/// A `DatasetMapping` as the build reads it.
+fn mapping_of(m: &v1::DatasetMapping) -> crate::build::Mapping {
+    let name = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+    let look = match m.look_mode.as_str() {
+        "yawPitch" => crate::build::Look::YawPitch { yaw: name(&m.yaw), pitch: name(&m.pitch), degrees: m.degrees },
+        "vector" => crate::build::Look::Vector { x: name(&m.dir_x), y: name(&m.dir_y), z: name(&m.dir_z) },
+        _ => crate::build::Look::None,
+    };
+    crate::build::Mapping {
+        x: name(&m.x),
+        y: name(&m.y),
+        z: name(&m.z),
+        time: name(&m.time),
+        time_unit: if m.time_unit.is_empty() { "seconds".into() } else { m.time_unit.clone() },
+        look,
+        person: name(&m.person),
+        team: name(&m.team),
+        session: name(&m.session),
+        extra: m.extra.iter().map(|e| (e.name.clone(), e.numeric)).collect(),
+        on_demand: m.on_demand.iter().map(|e| (e.name.clone(), e.numeric)).collect(),
+        up_z: m.up_z,
+        flip: [m.flip_x, m.flip_y, m.flip_z],
+        scale: m.scale,
+    }
+}
+
+/// A `ScanCsv` request as the scanner's plan.
+fn csv_plan(r: &v1::ScanCsv) -> Result<crate::csv::CsvPlan> {
+    let slot = |v: i32| (v >= 0).then_some(v as usize);
+    let tests = |v: &[v1::CsvTest]| -> Vec<(usize, Clause)> { v.iter().filter_map(|t| Some((t.slot as usize, clause_of(t.clause.as_ref()?)?))).collect() };
+    Ok(crate::csv::CsvPlan {
+        delimiter: u8::try_from(r.delimiter).map_err(|_| Unsupported("a separator past one byte".into()))?,
+        number_columns: r.number_columns.iter().map(|&c| c.max(0) as usize).collect(),
+        wide_slot: slot(r.wide_slot),
+        text_columns: r.text_columns.iter().map(|&c| c.max(0) as usize).collect(),
+        axis_slots: [0, 1, 2].map(|k| r.axis_slots.get(k).and_then(|&v| slot(v))),
+        number_tests: tests(&r.number_tests),
+        text_tests: tests(&r.text_tests),
+        stride: r.stride.max(1) as usize,
+        has_header: true,
+    })
+}
+
+fn built_file(f: &crate::build::FileResult) -> v1::BuiltFile {
+    let fail = f.failure.clone().unwrap_or(crate::build::Failure { key: String::new(), params: vec![], text: String::new() });
+    v1::BuiltFile {
+        rows: f.rows as u64,
+        rejected: f.rejected as u64,
+        filtered: f.filtered.map(stats_of),
+        failure_key: fail.key,
+        failure_params: fail.params.into_iter().collect(),
+        failure_text: fail.text,
+        hints_json: f.hints.clone().unwrap_or_default(),
+        time_absolute: f.time_absolute,
+    }
+}
+
+/// The bytes of a request's payload buffer.
+fn bytes_of<'a>(data: &'a [u8], b: Option<&v1::Buffer>, size: usize) -> Result<Option<&'a [u8]>> {
+    let Some(b) = b else { return Ok(None) };
+    let (at, len) = (b.offset as usize, b.length as usize);
+    if at.checked_add(len).is_none_or(|end| end > data.len()) || len % size != 0 {
+        bail!("a buffer past the request's payload");
+    }
+    Ok(Some(&data[at..at + len]))
+}
+
+fn f32s_of(data: &[u8], b: Option<&v1::Buffer>) -> Result<Option<Vec<f32>>> {
+    Ok(bytes_of(data, b, 4)?.map(|v| v.chunks_exact(4).map(|w| f32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()))
+}
+
+fn u32s_of(data: &[u8], b: Option<&v1::Buffer>) -> Result<Option<Vec<u32>>> {
+    Ok(bytes_of(data, b, 4)?.map(|v| v.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()))
+}
+
+fn f64s_of(data: &[u8], b: Option<&v1::Buffer>) -> Result<Vec<f64>> {
+    Ok(bytes_of(data, b, 8)?.map(|v| v.chunks_exact(8).map(|w| f64::from_le_bytes(w.try_into().unwrap())).collect()).unwrap_or_default())
+}
+
+/// An `AppendBlock` and its payload as a block (`SourceBlock`).
+fn block_of(r: &v1::AppendBlock, data: &[u8]) -> Result<crate::blocks::PageBlock> {
+    use crate::blocks::BlockCol;
+    let rows = r.rows as usize;
+    let need = |v: Option<Vec<f32>>, what: &str| -> Result<Vec<f32>> {
+        let v = v.unwrap_or_default();
+        if v.len() < rows {
+            bail!("{what}: {} values for {rows} rows", v.len());
+        }
+        Ok(v)
+    };
+    let ids = |b: &Option<v1::BlockIds>| -> Result<Option<(Vec<u32>, Vec<String>)>> {
+        let Some(b) = b else { return Ok(None) };
+        Ok(Some((u32s_of(data, b.ids.as_ref())?.unwrap_or_default(), b.labels.clone())))
+    };
+    let mut attrs = Vec::with_capacity(r.attrs.len());
+    for a in &r.attrs {
+        attrs.push((
+            a.name.clone(),
+            if a.numeric {
+                BlockCol::Num(need(f32s_of(data, a.values.as_ref())?, &a.name)?)
+            } else {
+                BlockCol::Cat(u32s_of(data, a.values.as_ref())?.unwrap_or_default(), a.categories.clone())
+            },
+        ));
+    }
+    Ok(crate::blocks::PageBlock {
+        rows,
+        rejected: r.rejected as usize,
+        filtered: None,
+        time_absolute: r.time_absolute,
+        x: need(f32s_of(data, r.x.as_ref())?, "x")?,
+        y: need(f32s_of(data, r.y.as_ref())?, "y")?,
+        z: need(f32s_of(data, r.z.as_ref())?, "z")?,
+        time: r.time.as_ref().map(|t| f64s_of(data, Some(t))).transpose()?,
+        yaw: f32s_of(data, r.yaw.as_ref())?,
+        pitch: f32s_of(data, r.pitch.as_ref())?,
+        person: ids(&r.person)?,
+        team: ids(&r.team)?,
+        session: ids(&r.session)?,
+        attrs,
+        source_name: r.source_name.clone(),
+    })
 }
 
 fn dict_column(name: &str, d: Dict, out: &mut Payload) -> v1::ColumnData {

@@ -17,6 +17,7 @@
 
 pub mod acmi;
 pub mod bricks;
+pub mod blocks;
 pub mod build;
 pub mod bulk;
 pub mod chunks;

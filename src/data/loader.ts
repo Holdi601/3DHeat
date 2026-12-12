@@ -11,6 +11,7 @@ import { coreEndpoint, inNativeApp, type CoreEndpoint } from './native/core';
 import type { NativeFileRef } from './native/files';
 import { nativeRefs } from './native/files';
 import type { NativeLoad } from './native/readers';
+import type { StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
 import { corePageRows } from './memory';
 
@@ -122,6 +123,10 @@ export class Loader implements DataSource {
         this.pending.delete(res.id);
         sayDataset(res.dataset);
         (entry.resolve as (v: Dataset) => void)(res.dataset);
+        break;
+      case 'streamed':
+        this.pending.delete(res.id);
+        (entry.resolve as (v: StreamedLoad) => void)(res.load);
         break;
       case 'error':
         this.pending.delete(res.id);
@@ -276,8 +281,10 @@ export class NativeDataSource extends Loader {
   /**
    * A Parquet selection the core can build is built there whole (`nativeBuild`):
    * the page takes the finished columns and the engine the finished chunks.
-   * Anything else - a load the core turns down, a file it cannot open - goes
-   * the way it always went: the worker builds it, the core reading the files.
+   * Anything else - CSV, Tacview, OCAP, the geo formats, ISO-8601 times, a file
+   * the core cannot open, a mix - the worker parses as it always did, and the
+   * core builds the dataset of its blocks (`blockBuild`, FB12-D1). Either way the
+   * rows are the core's, judged against the machine (`buildsInCore`).
    */
   override ingest(
     picked: File[],
@@ -294,12 +301,16 @@ export class NativeDataSource extends Loader {
     return (async () => {
       const files = await tablesOf(picked);
       // Loaded with the app only: the browser's bundle never carries it.
-      const { isRefusal, nativeBuild, nativeBuildRefusal } = await import('./native/build');
+      const { buildPath, isRefusal, nativeBuild } = await import('./native/build');
       const [refs, core] = await Promise.all([nativeRefs(files), coreEndpoint()]);
-      const why = nativeBuildRefusal(files, refs, mapping);
-      if (why) {
+      const { path, why } = buildPath(files, refs, mapping, { blocks: blockBuildOff() });
+      if (path === 'page') {
         console.info(`[3dheat native] built in the page: ${why}`);
         return here(files);
+      }
+      if (path === 'blocks') {
+        console.info(`[3dheat native] built in the core of the page's blocks: ${why}`);
+        return this.blockBuild(files, refs, core, mapping, columns, name, stride, expectedRows, onProgress, budget);
       }
       try {
         const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, useStore.getState().budgets.ram));
@@ -314,12 +325,53 @@ export class NativeDataSource extends Loader {
     })();
   }
 
-  /** What `ingest` decides first: the core builds a Parquet selection it can open, mapped as it builds them. */
+  /**
+   * The files parsed by the worker, each block sent to a build in the core
+   * (`streamFiles`), which merges and finishes them (`finishBlockBuild`). The page
+   * holds the blocks in flight, then its copy of the finished columns.
+   */
+  private async blockBuild(
+    files: File[],
+    refs: Array<NativeFileRef | null>,
+    core: CoreEndpoint,
+    mapping: ColumnMapping,
+    columns: string[],
+    name: string,
+    stride: number,
+    expectedRows: number,
+    onProgress?: (p: LoaderProgress) => void,
+    budget?: ParseBudget,
+  ): Promise<Dataset> {
+    const { finishBlockBuild } = await import('./native/build');
+    const chosen = useStore.getState().budgets;
+    const { threads, ram } = budget ?? { threads: chosen.cpu, ram: chosen.ram };
+    const token = `s${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      const load = await this.send<StreamedLoad>(
+        { kind: 'stream', files, mapping, columns, name, stride, expectedRows, threads, ramBudget: ram, native: { core, refs, build: { token } } },
+        onProgress,
+      );
+      const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, ram));
+      const ds = await finishBlockBuild({ core, files, load, mapping, name, stride, expectedRows, onProgress, pageRows });
+      this.hold(ds, core);
+      return ds;
+    } catch (err) {
+      // A load that failed or was cancelled: the rows the core merged so far go.
+      void import('./native/blocks').then((m) => m.dropBuild(core, token));
+      throw err;
+    }
+  }
+
+  /**
+   * What `ingest` decides first, before the fit check: whether the core builds
+   * the load - a Parquet selection it reads itself, or (FB12-D1) any other the
+   * page parses for it. Then the rows are judged against the machine, not the tab.
+   */
   async buildsInCore(picked: File[], mapping: ColumnMapping): Promise<boolean> {
     if (!sharedOrServer() || nativeBuildOff()) return false;
     const files = await tablesOf(picked);
-    const { nativeBuildRefusal } = await import('./native/build');
-    return nativeBuildRefusal(files, await nativeRefs(files), mapping) === null;
+    const { buildPath } = await import('./native/build');
+    return buildPath(files, await nativeRefs(files), mapping, { blocks: blockBuildOff() }).path !== 'page';
   }
 
   /** Gives the core's copy back once the view shows another dataset. */
@@ -382,6 +434,18 @@ export class NativeHolds<C = CoreEndpoint> {
 function nativeBuildOff(): boolean {
   try {
     return globalThis.localStorage?.getItem('heat3d.nativeBuild') === 'off';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads the core does not read itself built in the page, as before FB12-D1
+ * (`localStorage['heat3d.blockBuild'] = 'off'`, for comparing).
+ */
+function blockBuildOff(): boolean {
+  try {
+    return globalThis.localStorage?.getItem('heat3d.blockBuild') === 'off';
   } catch {
     return false;
   }

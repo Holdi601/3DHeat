@@ -259,6 +259,8 @@ pub struct Built {
     pub attrs: Vec<Attr>,
     /// Category columns past `MAX_GROUPS`, with their counts, in order.
     pub dropped_columns: Vec<(String, usize)>,
+    /// Category columns given up while merging, past `MAX_INTERNED` values (a build of blocks only), in order.
+    pub overflowed_columns: Vec<(String, usize)>,
     pub bounds: Bounds,
     pub aligned: usize,
     pub series: Option<Series>,
@@ -271,6 +273,54 @@ pub struct Built {
     pub timing: Timing,
     /// With `BuildSpec::derive`.
     pub derive: Option<DeriveSource>,
+}
+
+/// The rows of a load once merged, before the build's finish (the time base, the sort,
+/// the extent, the roster, the sessions, the lifetimes): what `read` makes of Parquet
+/// files and `blocks::Session` of the blocks the page parsed; `finish` takes both.
+pub(crate) struct Gathered {
+    pub n: usize,
+    pub outcomes: Vec<FileResult>,
+    /// Files that gave a block (read, even if every row was filtered out).
+    pub sources: usize,
+    pub rejected: usize,
+    pub time_absolute: bool,
+    pub x: Vec<f32>,
+    pub y: Vec<f32>,
+    pub z: Vec<f32>,
+    /// Seconds, absolute (the time base is set in `finish`).
+    pub time: Option<Vec<f64>>,
+    pub yaw: Option<Vec<f32>>,
+    pub pitch: Option<Vec<f32>>,
+    /// Ids into the load's dictionaries.
+    pub person: Option<Vec<u32>>,
+    pub team: Option<Vec<u32>>,
+    pub session: Option<Vec<u32>>,
+    pub person_dict: Dict,
+    pub team_dict: Dict,
+    pub session_dict: Dict,
+    /// The attribute columns in the order first seen.
+    pub attrs: Vec<(String, Gath)>,
+    /// Per block that gave rows: its first row, its one session (-1: none or several),
+    /// its campaign round and its session's real start (`alignRecordings`).
+    pub b_start: Vec<usize>,
+    pub b_session: Vec<i64>,
+    pub b_campaign: Vec<String>,
+    pub b_real: Vec<f64>,
+    pub kept: Option<(Vec<Vec<u32>>, Vec<usize>)>,
+    /// Columns are left to be read later (`Mapping::on_demand`).
+    pub deferred: bool,
+    pub read_ms: f64,
+    pub merge_ms: f64,
+}
+
+/// An attribute column of a `Gathered` load.
+pub(crate) enum Gath {
+    Num(Vec<f32>),
+    /// Ids into the labels (0 is the empty label).
+    Cat(Vec<u32>, Vec<String>),
+    /// Given up while merging, past this many values (`MAX_INTERNED`).
+    Overflowed(usize),
 }
 
 /// One file's rows on their way into the dataset.
@@ -384,6 +434,12 @@ pub fn check(files: &[ParquetFile], spec: &BuildSpec) -> Result<()> {
 /// Reads and builds. `progress` hears each phase's name as it starts.
 pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f64) + Sync)) -> Result<Built> {
     let t0 = Instant::now();
+    let g = read(files, spec, progress)?;
+    finish(g, spec, t0, progress)
+}
+
+/// The read phase of `build`: each file's rows read, merged in file order with shared dictionaries.
+fn read(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f64) + Sync)) -> Result<Gathered> {
     check(files, spec)?;
     let m = &spec.mapping;
     let step = spec.stride.max(1);
@@ -664,6 +720,79 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
     if let Some(t) = &mut time {
         t.truncate(n);
     }
+    // The attributes in their order: each a column of numbers, or of ids and their labels.
+    let mut attrs = Vec::with_capacity(order_names.len());
+    for &k in &order_names {
+        if k == usize::MAX {
+            let (col, d) = source.take().unwrap();
+            attrs.push((SOURCE_COLUMN.to_owned(), Gath::Cat(col, d.labels)));
+        } else if let Some(v) = nums[k].take() {
+            attrs.push((m.extra[k].0.clone(), Gath::Num(v)));
+        } else if let Some(v) = cats[k].take() {
+            attrs.push((m.extra[k].0.clone(), Gath::Cat(v, cat_dicts[k].take().unwrap().labels)));
+        }
+    }
+    Ok(Gathered {
+        n,
+        outcomes,
+        sources,
+        rejected,
+        time_absolute,
+        x,
+        y,
+        z,
+        time,
+        yaw,
+        pitch,
+        person,
+        team,
+        session,
+        person_dict,
+        team_dict,
+        session_dict,
+        attrs,
+        b_start,
+        b_session,
+        b_campaign,
+        b_real,
+        kept,
+        deferred,
+        read_ms,
+        merge_ms: t_merge.elapsed().as_secs_f64() * 1e3,
+    })
+}
+
+/// The finish phase of a build: what `DatasetBuilder.finish` does with the merged rows.
+pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn Fn(&str, f64) + Sync)) -> Result<Built> {
+    let Gathered {
+        n,
+        outcomes,
+        sources,
+        rejected,
+        time_absolute,
+        mut x,
+        mut y,
+        mut z,
+        mut time,
+        mut yaw,
+        mut pitch,
+        mut person,
+        mut team,
+        mut session,
+        person_dict,
+        team_dict,
+        session_dict,
+        attrs: gathered,
+        b_start,
+        b_session,
+        b_campaign,
+        b_real,
+        kept,
+        deferred,
+        read_ms,
+        merge_ms: merged_ms,
+    } = g;
+    let t_merge = Instant::now();
 
     // ------------------------------------------------------------ finish
     progress("time", 0.0);
@@ -690,8 +819,7 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
     // Attributes in their order; a category past the ceiling dropped, with a warning.
     let mut attrs = Vec::new();
     let mut dropped_columns = Vec::new();
-    let mut nums_by: Vec<Option<Vec<f32>>> = nums;
-    let mut cats_by: Vec<Option<Vec<u32>>> = cats;
+    let mut overflowed_columns = Vec::new();
     let mut derive = spec.derive.then(DeriveSource::default);
     // A category column for `derive`: its labels, and its rows where it is past the ceiling and held.
     let keep_cat = |derive: &mut Option<DeriveSource>, name: &str, data: Vec<u32>, labels: Vec<String>| -> Option<(Vec<u32>, Vec<String>)> {
@@ -707,33 +835,23 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
         }
         Some((data, labels))
     };
-    for &k in &order_names {
-        if k == usize::MAX {
-            let (col, d) = source.take().unwrap();
-            match keep_cat(&mut derive, SOURCE_COLUMN, col, d.labels) {
-                Some((col, labels)) => push_category(&mut attrs, &mut dropped_columns, SOURCE_COLUMN, col, labels),
-                None => dropped_columns.push((SOURCE_COLUMN.to_owned(), derive.as_ref().unwrap().cats.last().unwrap().1.len())),
+    for (name, col) in gathered {
+        match col {
+            Gath::Num(v) => {
+                let (mn, mx) = min_max(&v);
+                if let Some(d) = derive.as_mut() {
+                    d.nums.push(name.clone());
+                }
+                attrs.push(Attr { name, data: Col::F32(v), categories: None, min: mn, max: mx });
             }
-            continue;
-        }
-        let name = &m.extra[k].0;
-        if let Some(v) = nums_by[k].take() {
-            let (mn, mx) = min_max(&v);
-            if let Some(d) = derive.as_mut() {
-                d.nums.push(name.clone());
-            }
-            attrs.push(Attr { name: name.clone(), data: Col::F32(v), categories: None, min: mn, max: mx });
-        } else if let Some(v) = cats_by[k].take() {
-            let d = cat_dicts[k].take().unwrap();
-            match keep_cat(&mut derive, name, v, d.labels) {
-                Some((v, labels)) => push_category(&mut attrs, &mut dropped_columns, name, v, labels),
-                None => dropped_columns.push((name.clone(), derive.as_ref().unwrap().cats.last().unwrap().1.len())),
-            }
+            Gath::Cat(v, labels) => match keep_cat(&mut derive, &name, v, labels) {
+                Some((v, labels)) => push_category(&mut attrs, &mut dropped_columns, &name, v, labels),
+                None => dropped_columns.push((name, derive.as_ref().unwrap().cats.last().unwrap().1.len())),
+            },
+            Gath::Overflowed(count) => overflowed_columns.push((name, count)),
         }
     }
-    drop(nums_by);
-    drop(cats_by);
-    let merge_ms = t_merge.elapsed().as_secs_f64() * 1e3;
+    let merge_ms = merged_ms + t_merge.elapsed().as_secs_f64() * 1e3;
 
     // Sorted by time, every column permuted alike.
     progress("sort", 0.0);
@@ -871,6 +989,7 @@ pub fn build(files: &[ParquetFile], spec: &BuildSpec, progress: &(dyn Fn(&str, f
         shared_count,
         attrs,
         dropped_columns,
+        overflowed_columns,
         bounds,
         aligned,
         series,
@@ -1182,7 +1301,7 @@ fn or_zero(v: f32) -> f64 {
 }
 
 /// Seconds of `YYYY-MM-DD[ T]HH:MM` at the end of a label, as `Date.parse` reads it in UTC.
-fn stamp_seconds(label: &str) -> Option<f64> {
+pub(crate) fn stamp_seconds(label: &str) -> Option<f64> {
     let b = label.as_bytes();
     if b.len() < 16 {
         return None;

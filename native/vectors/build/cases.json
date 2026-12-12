@@ -176,5 +176,130 @@
    ]
   },
   "stride": 1
+ },
+ {
+  "name": "CSV, bad rows, stride and a row filter",
+  "files": [
+   "f.csv"
+  ],
+  "mapping": {
+   "x": "x",
+   "y": "y",
+   "z": "z",
+   "time": "time",
+   "timeUnit": "unix_milliseconds",
+   "personId": "player",
+   "teamId": "team",
+   "extra": [
+    "speed",
+    "gear"
+   ],
+   "extraNumeric": {
+    "speed": true,
+    "gear": false
+   },
+   "axes": {
+    "up": "z",
+    "flipX": false,
+    "flipY": true,
+    "flipZ": false,
+    "scale": 0.5
+   },
+   "rowFilter": [
+    {
+     "column": "speed",
+     "kind": "range",
+     "min": 2,
+     "max": 28
+    }
+   ]
+  },
+  "stride": 2,
+  "blocks": true
+ },
+ {
+  "name": "CSV with ISO-8601 times and yaw",
+  "files": [
+   "g.csv"
+  ],
+  "mapping": {
+   "x": "x",
+   "y": "y",
+   "z": "z",
+   "time": "when",
+   "timeUnit": "iso8601",
+   "personId": "player",
+   "teamId": "team",
+   "sessionId": "session",
+   "lookMode": "yawPitch",
+   "yaw": "heading",
+   "angleUnit": "degrees"
+  },
+  "stride": 1,
+  "blocks": true
+ },
+ {
+  "name": "ISO-8601 text times in Parquet, recordings far apart",
+  "files": [
+   "k1.parquet",
+   "k2.parquet"
+  ],
+  "mapping": {
+   "x": "x",
+   "y": "y",
+   "z": "z",
+   "time": "time",
+   "timeUnit": "iso8601",
+   "personId": "player",
+   "teamId": "team",
+   "sessionId": "session"
+  },
+  "stride": 1,
+  "blocks": true
+ },
+ {
+  "name": "a Tacview recording, by its own reading instructions",
+  "files": [
+   "h.acmi"
+  ],
+  "mapping": "hints",
+  "stride": 1,
+  "blocks": true
+ },
+ {
+  "name": "an OCAP recording, by its own reading instructions",
+  "files": [
+   "i.json"
+  ],
+  "mapping": "hints",
+  "stride": 1,
+  "blocks": true
+ },
+ {
+  "name": "Parquet and CSV in one load",
+  "files": [
+   "b4.parquet",
+   "f.csv",
+   "b2.parquet"
+  ],
+  "mapping": {
+   "x": "x",
+   "y": "y",
+   "z": "z",
+   "time": "time",
+   "timeUnit": "unix_milliseconds",
+   "personId": "player",
+   "teamId": "team",
+   "extra": [
+    "speed",
+    "gear"
+   ],
+   "extraNumeric": {
+    "speed": true,
+    "gear": false
+   }
+  },
+  "stride": 1,
+  "blocks": true
  }
 ]

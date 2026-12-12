@@ -1,5 +1,6 @@
 import { parquetMetadataAsync } from 'hyparquet';
-import { DatasetBuilder, type SourceBlock } from './builder';
+import { DatasetBuilder, mergeGeo, type SourceBlock } from './builder';
+import type { CoreBlockSink, StreamedLoad } from './native/blocks';
 import { ingestCsv, type IngestProgress } from './ingest';
 import { ingestParquet } from './ingestParquet';
 import { ingestAcmi } from './ingestAcmi';
@@ -11,7 +12,7 @@ import { asyncBufferFromFile } from './parquet';
 import { detectFormat } from './sourcePreview';
 import { onDemandOf } from './columnSource';
 import { deriveOutcome } from './outcome';
-import type { ColumnMapping, Dataset } from '../state/types';
+import type { ColumnMapping, Dataset, GeoReference } from '../state/types';
 
 /** Parse one file into a block, wherever that happens: this thread or a worker. */
 export type ParseFileFn = (
@@ -140,7 +141,7 @@ const SHORTFALL_TOLERANCE = 0.95;
 const COLUMN_DROPPED = 'data.builder.columnDropped';
 
 export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFilesResult> {
-  const { files, columns, name, onProgress } = opts;
+  const { files } = opts;
   // Columns left to be read later need files they can be read from alone
   // (`columnSource.ts`): Parquet. With any other file in the load they are
   // loaded now, as every kept column was before.
@@ -149,11 +150,37 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
   const mapping: ColumnMapping = readable
     ? { ...opts.mapping, onDemand: later }
     : { ...opts.mapping, extra: [...opts.mapping.extra, ...later], onDemand: [] };
-  const parseFile = opts.parseFile ?? parseHere;
   const stride = Math.max(1, Math.floor(opts.stride ?? 1));
   const expected = opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0;
   const builder = new DatasetBuilder(expected);
   if (readable) builder.keepColumnSource(files, mapping, later);
+  const { failures, filtered } = await readInto(opts, mapping, builder, true);
+  return finishIngest(opts, mapping, builder, failures, filtered);
+}
+
+/** Where a load's blocks are merged, in load order: the page's `DatasetBuilder`, or in the app the core (`streamFiles`). */
+interface Merger {
+  append(block: SourceBlock): void;
+  readonly rowCount: number;
+}
+
+/**
+ * Parses every file of a load and hands each block to `merger`, in load order:
+ * what `ingestFiles` does before the build's finish. `rowsInPage`: the merged
+ * rows are the page's (the builder's), and the files in flight share the RAM
+ * budget with them. `gate` is waited for before each parse.
+ */
+async function readInto(
+  opts: IngestFilesOptions,
+  mapping: ColumnMapping,
+  builder: Merger,
+  rowsInPage: boolean,
+  gate?: () => Promise<void>,
+): Promise<{ failures: IngestFilesResult['failures']; filtered: { files: number; rows: number; kept: number; groups: number; groupsSkipped: number } }> {
+  const { files, columns, onProgress } = opts;
+  const parseFile = opts.parseFile ?? parseHere;
+  const stride = Math.max(1, Math.floor(opts.stride ?? 1));
+  const expected = opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0;
   const failures: IngestFilesResult['failures'] = [];
   const total = files.length;
   const threads = total > 1 ? Math.max(1, Math.floor(opts.threads ?? 1)) : 1;
@@ -195,6 +222,7 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
     };
     running++;
     try {
+      if (gate) await gate();
       return await parseFile(file, mapping, columns, stride, report);
     } finally {
       running--;
@@ -253,7 +281,7 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
     const headroom =
       opts.ramBudget === undefined
         ? Number.POSITIVE_INFINITY
-        : parseHeadroom(mapping, opts.ramBudget, builderRows, total, sizes.exact && expected > 0);
+        : parseHeadroom(mapping, opts.ramBudget, rowsInPage ? builderRows : 0, total, sizes.exact && expected > 0);
     await parseInOrder({
       count: total,
       threads,
@@ -263,7 +291,20 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
       take,
     });
   }
+  return { failures, filtered };
+}
 
+/** `ingestFiles` after the files are read: the build's finish, and what the load says of itself. */
+function finishIngest(
+  opts: IngestFilesOptions,
+  mapping: ColumnMapping,
+  builder: DatasetBuilder,
+  failures: IngestFilesResult['failures'],
+  filtered: { files: number; rows: number; kept: number; groups: number; groupsSkipped: number },
+): IngestFilesResult {
+  const { name, onProgress } = opts;
+  const stride = Math.max(1, Math.floor(opts.stride ?? 1));
+  const expected = opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0;
   if (builder.rowCount === 0) {
     const detail = failures.map((f) => msg('data.ingestFiles.fileFailed', { file: f.file, reason: f.why }));
     throw new MsgError(
@@ -341,6 +382,48 @@ export async function ingestFiles(opts: IngestFilesOptions): Promise<IngestFiles
   deriveOutcome(dataset);
   sayDataset(dataset);
   return { dataset, failures };
+}
+
+/**
+ * `ingestFiles` in the app, for a load the core builds of the page's blocks
+ * (`native/blocks.ts`): the files parsed here as always, each block handed to
+ * `sink` in load order instead of merged here. Columns left to be read later are
+ * loaded now (the core has no files to read them from). What the load says of
+ * itself is said once the core has built it (`native/build.ts` `finishBlockBuild`).
+ */
+export async function streamFiles(opts: IngestFilesOptions & { sink: CoreBlockSink }): Promise<StreamedLoad> {
+  const { sink } = opts;
+  const later = onDemandOf(opts.mapping);
+  const mapping: ColumnMapping = { ...opts.mapping, extra: [...opts.mapping.extra, ...later], onDemand: [] };
+  const stride = Math.max(1, Math.floor(opts.stride ?? 1));
+  let rows = 0;
+  let sources = 0;
+  let geo: GeoReference | null | undefined = undefined;
+  let timeLabel: string | null | undefined = undefined;
+  const merger: Merger = {
+    // What `DatasetBuilder.append` keeps of a block itself: the rest is the core's.
+    append(block) {
+      sources++;
+      if (block.rows > 0) {
+        geo = mergeGeo(geo, block.geo ?? null);
+        timeLabel = timeLabel === undefined ? (block.timeLabel ?? null) : timeLabel === (block.timeLabel ?? null) ? timeLabel : null;
+      }
+      rows += block.rows;
+      sink.append(block, block.sourceName);
+    },
+    get rowCount() {
+      return rows;
+    },
+  };
+  try {
+    await sink.begin(opts.expectedRows ? Math.ceil(opts.expectedRows / stride) : 0);
+    const { failures, filtered } = await readInto(opts, mapping, merger, false, () => sink.room());
+    await sink.flush();
+    return { token: sink.token, rows, sources, failures, filtered, geo, timeLabel };
+  } catch (err) {
+    await sink.drop();
+    throw err;
+  }
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
