@@ -124,9 +124,25 @@ the values filled in. Corrections by native speakers are welcome (below).
 - that every message **parses**, in every language;
 - that every translation **keeps the English message's values and choices**
   (no value added or lost; every `select` keeps its words);
-- that every language has **every** English message, and that the set of
-  translated languages is exactly the list above;
+- that the set of translated languages is exactly the list above;
 - that a message is said in the language picked and falls back to English.
+
+`src/i18n/untranslated.test.ts` checks that no message is **left in English**
+in another language: missing, or the same text as the English while that
+text has words to translate. Names, units, key caps and abbreviations stay as
+they are (`KEPT_WORDS` and `KEPT_PHRASES` in `src/i18n/untranslated.ts`); a
+message a language keeps the same on purpose ("Radar" in German) is listed in
+`src/i18n/same-as-english.json`. What was still English when the test came
+(2026-12-12) is in `src/i18n/untranslated-baseline.json`, which only shrinks:
+a new message needs its translations, and a translated one comes off the list.
+
+`node tools/i18n-translate.mjs` translates what is still English with the
+local model (an OpenAI-compatible server: env `local_llm_url`,
+`local_llm_model`, `local_llm_auth_token`), keeps a translation only when it
+keeps the values, choices and tags, and rewrites the baseline. `--lang de,fr`
+picks languages, `--dry` only counts, `--baseline` only rewrites the list,
+`--status <file>` writes progress for a status page. It can stop and go on:
+each run asks only what is still left.
 
 ### Correcting a translation
 
