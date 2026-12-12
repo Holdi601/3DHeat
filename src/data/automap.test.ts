@@ -195,8 +195,9 @@ describe('autoMap — a file that says how to read it', () => {
     expect(m.lookMode).toBe('vector');
     expect([m.dirX, m.dirY, m.dirZ]).toEqual(['dirX', 'dirY', 'dirZ']);
     expect(m.axes).toMatchObject({ up: 'z', flipY: true, scale: 1 });
-    expect(m.extra).toEqual(['event', 'match', 'round', 'weapon']);
-    expect(m.extraNumeric).toEqual({ event: false, match: false, round: true, weapon: false });
+    // The team names beside the sides, always: the filters pick a team by them (FB12-M6).
+    expect(m.extra).toEqual(['event', 'match', 'round', 'weapon', 'team']);
+    expect(m.extraNumeric).toEqual({ event: false, match: false, round: true, weapon: false, team: false });
   });
 
   it('is what a file without hints gets anyway, guessed', () => {

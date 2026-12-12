@@ -250,5 +250,7 @@
   "analysis.ins.dropped.confounded": "{n} mixed cause and effect (people slow down, or run, to fight)",
   "analysis.ins.over": "over {v}",
   "analysis.ins.sideNo": "side {n}",
-  "analysis.ins.dropped.mostOfIt": "{n} held most of all such events: the whole fight, not a place in it"
+  "analysis.ins.dropped.mostOfIt": "{n} held most of all such events: the whole fight, not a place in it",
+  "analysis.cinema.cut": "See through walls and roofs",
+  "analysis.cinema.cutTitle": "While the caster films, the map above the players' chests is cut away, so walls, roofs and upper floors never hide them"
 }

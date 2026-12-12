@@ -120,6 +120,7 @@ export function goToMoment(m: Moment, src: CastSource, d: Dataset, engine: Engin
 function CinemaControls() {
   const on = useCinema((s) => s.on);
   const subtitles = useCinema((s) => s.subtitles);
+  const cut = useCinema((s) => s.cut);
   const held = useCinema((s) => s.held);
   const moment = useCinema((s) => s.moment);
   return (
@@ -130,6 +131,11 @@ function CinemaControls() {
       {on && (
         <label title={t('analysis.cinema.subtitlesTitle')}>
           <input type="checkbox" checked={subtitles} onChange={(e) => useCinema.getState().set({ subtitles: e.target.checked })} /> {t('analysis.cinema.subtitles')}
+        </label>
+      )}
+      {on && (
+        <label title={t('analysis.cinema.cutTitle')} data-testid="caster-cut">
+          <input type="checkbox" checked={cut} onChange={(e) => useCinema.getState().set({ cut: e.target.checked })} /> {t('analysis.cinema.cut')}
         </label>
       )}
       {on && held && moment && (

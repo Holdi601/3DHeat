@@ -171,6 +171,18 @@ export function mapSideColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => c === 'mapSide' || c === 'mapSideFrom');
 }
 
+/**
+ * The columns that say a row's side or spawn by their name (CS2's `side` and `team`, Siege's `side`, a
+ * game's `faction` or `spawnTeam`): loaded always, so the filters can pick a side whichever of them is the
+ * team column (FB12-M6). A converter's own list (`applyHints`) gets these; a guess gets every team-like
+ * column of few values (`autoMap`).
+ */
+export function sideColumns(columns: readonly string[]): string[] {
+  return columns.filter((c) => SIDE_NAMES.some((p) => p.test(c.trim())));
+}
+
+const SIDE_NAMES = [/^(team_?)?side$/i, /^team(_?name)?$/i, /^faction$/i, /^spawn_?(side|team)$/i, /^coalition$/i];
+
 /** Lay a file's hints over a guessed mapping. Names that are not columns of the file are ignored. */
 export function applyHints(
   mapping: ColumnMapping,
@@ -198,6 +210,7 @@ export function applyHints(
     // And the breakdown's factor and result columns (factorColumns).
     for (const c of factorColumns(columns, constant)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of mapSideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
+    for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);
     out.extraNumeric = {};
     for (const c of out.extra) out.extraNumeric[c] = !!numeric[columns.indexOf(c)];
   } else {
@@ -220,6 +233,9 @@ export function applyHints(
  * default is a small useful set rather than everything available.
  */
 export const MAX_AUTO_FILTER_COLUMNS = 6;
+
+/** A team-like column with more values than this in the sample is a list of squads or clans, not sides. */
+const MAX_SIDE_VALUES = 32;
 
 /**
  * Rank for a column that is constant in the sampled file but may vary across the
@@ -660,6 +676,16 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     if (used.has(c) || mapping.extra.includes(c)) continue;
     mapping.extra.push(c);
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+  }
+
+  // Every other column that says a team, side or spawn, of few values: what the filters pick a side by.
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i];
+    if (used.has(c) || noise.has(c) || mapping.extra.includes(c) || numeric[i]) continue;
+    if (!TEAM_NAMES.some((p) => p.test(c)) && !sideColumns([c]).length) continue;
+    if (cardinality(rows, i) > MAX_SIDE_VALUES) continue;
+    mapping.extra.push(c);
+    mapping.extraNumeric[c] = false;
   }
 
   mapping.axes = { ...DEFAULT_AXIS_MAPPING, up: guessUpAxis(rows, columns, mapping) };

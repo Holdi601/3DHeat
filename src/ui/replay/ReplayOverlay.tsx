@@ -21,6 +21,7 @@ import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
 import { nativeLabels } from '../../render/native/labels/layer';
 import { warmReplay } from './prefetch';
+import { namedByCaster } from '../insights/cinemaStore';
 
 /** Pixels a click may be off a unit and still be on it. */
 const HIT_PX = 16;
@@ -300,6 +301,8 @@ export function ReplayOverlay() {
     const wanted = labelsWanted();
     for (const { tr, unit, rank, rule, base } of order) {
       if (!unit || newest.get(unit) !== tr.person) continue;
+      // The caster's tag names it by its ring: one name, not two (FB12-M4).
+      if (namedByCaster(tr.person)) continue;
       if (!showLabels && rank > 1) continue;
       // A kind of object whose rule hides its labels is labelled only when it is one in question.
       if (rank > 2 && !rule.show) continue;

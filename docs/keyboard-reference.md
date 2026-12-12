@@ -170,6 +170,7 @@ In the Figure overlay mode, which the Match tab uses ([Match replay](match-repla
 | `V` / `Shift+V` | Next / previous camera view of the followed unit |
 | `H` | Head-up display in the cockpit and padlock views |
 | `Page Down` / `Page Up` | Next / previous event of the kinds the event list shows |
+| `Shift+Page Down` / `Shift+Page Up` | Next / previous round of a match with rounds (Counter-Strike 2, Rainbow Six Siege) |
 | `Esc` | Stop looking at the target first, then stop following |
 | `Ctrl`+click or `Alt`+click a unit (in the view or in the unit list) | Look at it from the followed unit (the two-unit view); click it again to drop it |
 | `Shift`+click two units | Measure between them: bearing, range, height difference |

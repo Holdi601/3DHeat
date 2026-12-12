@@ -16,6 +16,8 @@ interface CinemaState {
   on: boolean;
   /** Subtitles over the view while it does. */
   subtitles: boolean;
+  /** The level cut away above the filmed units, so walls and floors never hide them (FB12-M7, `render/subjectCut.ts`). */
+  cut: boolean;
   moment: Moment | null;
   src: CastSource | null;
   /** The viewer moved the camera or followed a unit: the caster's camera waits until resumed. */
@@ -29,14 +31,14 @@ interface CinemaState {
 
 const KEY = 'heat3d.casterCinema';
 
-function saved(): { on: boolean; subtitles: boolean } {
+function saved(): { on: boolean; subtitles: boolean; cut: boolean } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (v && typeof v === 'object') return { on: v.on !== false, subtitles: v.subtitles !== false };
+    if (v && typeof v === 'object') return { on: v.on !== false, subtitles: v.subtitles !== false, cut: v.cut !== false };
   } catch {
     // Defaults.
   }
-  return { on: true, subtitles: true };
+  return { on: true, subtitles: true, cut: true };
 }
 
 export const useCinema = create<CinemaState>((set, get) => ({
@@ -48,9 +50,9 @@ export const useCinema = create<CinemaState>((set, get) => ({
   pendingPlay: false,
   set: (p) => {
     set(p);
-    if ('on' in p || 'subtitles' in p) {
+    if ('on' in p || 'subtitles' in p || 'cut' in p) {
       try {
-        localStorage.setItem(KEY, JSON.stringify({ on: get().on, subtitles: get().subtitles }));
+        localStorage.setItem(KEY, JSON.stringify({ on: get().on, subtitles: get().subtitles, cut: get().cut }));
       } catch {
         // This session only.
       }
@@ -64,6 +66,15 @@ export const useCinema = create<CinemaState>((set, get) => ({
  * figures where they are drawn.
  */
 export const castTracks = new Set<number>();
+
+/**
+ * Whether the caster's own tag names this track while it films: the replay's
+ * label of it then stays away, or the player's name stood twice beside the
+ * unit, once over it and once by its ring (FB12-M4).
+ */
+export function namedByCaster(person: number): boolean {
+  return castTracks.has(person) && useCinema.getState().moment !== null;
+}
 
 /** The viewer's own field of view while the caster's camera changes it; null when it does not. */
 let fovBefore: number | null = null;

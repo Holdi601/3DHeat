@@ -168,6 +168,9 @@ export const SHORTCUTS: Shortcut[] = [
   k('hud', 'replay', [['H']], { when: 'shell.when.figures' }),
   k('nextEvent', 'replay', [['PgDn']], { when: 'shell.when.figures' }),
   k('prevEvent', 'replay', [['PgUp']], { when: 'shell.when.figures' }),
+  // A match of rounds (CS2, Siege): the round before and after, as the round picker steps (ui/match/RoundPicker.tsx).
+  k('nextRound', 'replay', [['Shift', 'PgDn']], { when: 'shell.when.figures' }),
+  k('prevRound', 'replay', [['Shift', 'PgUp']], { when: 'shell.when.figures' }),
 
   // Together: a multiplayer session.
   k('lookHere', 'session', [['P']], { when: 'shell.when.session' }),

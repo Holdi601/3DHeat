@@ -29,6 +29,7 @@ import { momentLine } from './Caster';
 import { castTracks, holdCinema, resumeCinema, setCinemaFov, stopCinema, useCinema } from './cinemaStore';
 import './insights.css';
 import { nativeLabels } from '../../render/native/labels/layer';
+import { cutHeight, easeCut } from '../../render/subjectCut';
 
 /** Seconds the camera stays on a kill after it, before it moves on to the next. */
 const BEAT_HOLD = 1.5;
@@ -123,6 +124,8 @@ export function CasterCinema() {
     /** What the camera moved with last frame: the shot's anchor and the tracks it was of. */
     anchor: null as { x: number; y: number; z: number; key: string } | null,
     kind: null as Shot['kind'] | null,
+    /** Where the level is cut now, world height; null for no cut. */
+    cut: null as number | null,
   });
   const active = !!engine && !!moment && !!src && !!dataset && mode === 'team';
 
@@ -174,6 +177,13 @@ export function CasterCinema() {
     const tNow = performance.now();
     const dt = Math.min(0.1, Math.max(0, (tNow - d.t) / 1000));
     d.t = tNow;
+
+    // The level cut away above the units filmed, so no wall, roof or upper floor hides them (FB12-M7).
+    const feet: number[] = [];
+    for (const p of placed) if (p) feet.push(p.y);
+    const wantCut = st.cut && useStore.getState().level?.kind === 'model';
+    d.cut = easeCut(d.cut, wantCut ? (cutHeight(feet, k) ?? d.cut) : null, dt, k);
+    engine.subjectCut = d.cut;
 
     // Someone else moved the camera since the last frame: let go.
     if (!st.held && (useReplayStore.getState().follow !== null || (d.last && poseMoved(cur, d.last, k)))) {
@@ -330,6 +340,21 @@ export function CasterCinema() {
   }, active);
 
   useEffect(() => () => castTracks.clear(), []);
+  // Not filming: the level whole again.
+  useEffect(() => {
+    if (active || !engine) return;
+    drive.current.cut = null;
+    if (engine.subjectCut !== null) {
+      engine.subjectCut = null;
+      engine.invalidate(2);
+    }
+  }, [active, engine]);
+  useEffect(
+    () => () => {
+      if (engine) engine.subjectCut = null;
+    },
+    [engine],
+  );
   // A new moment: the line and the tags start over.
   useEffect(() => {
     drive.current.phase = { beat: -1, count: 0, down: false };

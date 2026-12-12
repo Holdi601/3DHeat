@@ -18,6 +18,7 @@ import { MediaPlayer } from './Media';
 import './replay.css';
 import { viewKey } from '../viewKeys';
 import { bindActions, hitIndex } from '../shell/shortcuts';
+import { stepPlayedRound } from '../match/RoundPicker';
 
 /** The event times of the kinds the event list shows, in the session played, ascending. */
 function shownEventTimes(): number[] {
@@ -64,7 +65,7 @@ function eventRowNear(t: number, forward: boolean): number {
  * The replay's things over the view besides the labels: the 2D map, the
  * chart window, the cockpit's head-up display and the statistics table; and
  * its keys - B a bookmark, M the map, V the next view (Shift: back), H the
- * head-up display, Page Up / Page Down the previous and next event, comma and
+ * head-up display, Page Up / Page Down the previous and next event (Shift: round), comma and
  * full stop a second back and on (Shift: ten).
  */
 export function ReplayExtras() {
@@ -117,6 +118,12 @@ export function ReplayExtras() {
       },
       nextEvent: () => jumpEvent(true),
       prevEvent: () => jumpEvent(false),
+      nextRound: () => {
+        if (!stepPlayedRound(1)) say(t('match.rounds.noMore'));
+      },
+      prevRound: () => {
+        if (!stepPlayedRound(-1)) say(t('match.rounds.noMore'));
+      },
     };
     const jumpEvent = (forward: boolean) => {
       const d = useStore.getState().dataset;

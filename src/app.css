@@ -1995,6 +1995,22 @@ button.link:disabled {
   color: var(--text);
 }
 
+/* The figure replay's round stepper (ui/match/RoundPicker.tsx): "◀ Round 5 of 24 ▶" beside the clock. */
+.tl-controls .round-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-controls .round-stepper-now {
+  min-width: 92px;
+  text-align: center;
+  color: var(--text);
+  font-weight: 600;
+}
+
 .tl-controls .spacer {
   flex: 1;
 }

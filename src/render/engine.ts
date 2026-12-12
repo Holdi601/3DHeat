@@ -6,6 +6,7 @@ import { buildLines, heatModeFor, lineSettingsKey, type LineData } from '../data
 import { playbackRange } from '../data/sessions';
 import type { KeptTrails } from './native/keptTrails';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
+import { sliceDrawFor } from './subjectCut';
 import { boxesSteps } from './gpuTracks/near';
 import { warmSymbolAtlas } from './symbols/atlas';
 import { CUBE_STRIDE, TrackCursor } from '../data/tracks';
@@ -844,6 +845,12 @@ export class Engine {
    * (box yaw). What the replay's labels and the follow camera read.
    */
   liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null }[] = [];
+  /**
+   * The caster's cut (FB12-M7, `subjectCut.ts`): the level above this height,
+   * world units, is not drawn, so the units it films stay in sight; null for
+   * none. Set each frame by the caster's camera (ui/insights/CasterCinema.tsx).
+   */
+  subjectCut: number | null = null;
   /** Seconds of data still to make up while playing (a session member behind or ahead of the others), a little a frame. */
   catchUp = 0;
   /**
@@ -5462,15 +5469,8 @@ export class Engine {
       // (`orthoBack`), and the cut moves both (`orthoCutPlanes`).
       near: this.camera.camera.near,
       far: this.camera.camera.far,
-      slice: s.slice.enabled
-        ? {
-            axis: s.slice.axis === 'x' ? 0 : s.slice.axis === 'y' ? 1 : 2,
-            min: s.slice.center - s.slice.thickness * 0.5,
-            max: s.slice.center + s.slice.thickness * 0.5,
-            outside: Math.max(0, Math.min(1, s.slice.outsideOpacity)),
-            clipHeat: s.slice.clipHeat,
-          }
-        : null,
+      // The viewer's slice, else the caster's cut over the units it films (`subjectCut.ts`).
+      slice: sliceDrawFor(s.slice, raceTab ? null : this.subjectCut),
       volumes: volumeDraw,
       // Where the volumes cut the level: in every mode, the race tab aside.
       volumeContours: raceTab ? null : volumeContourDraw(useVolumeStore.getState().volumes),

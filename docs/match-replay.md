@@ -20,6 +20,15 @@ Shots, hits, fires and wrecks are drawn on the units and objectives on the level
 3. Under **Matches in the replay** pick one match, all at once, or several.
 4. Press **Play** on the timeline (or `K`). Drag the timeline to jump.
 
+### Rounds
+
+A match with rounds (Counter-Strike 2, Rainbow Six Siege) is played one round at a time. The **Round** picker at the top of the Match tab shows which round plays (*Round 5 of 24*):
+
+- **Previous** and **Next round** step through the match's rounds; the playhead goes to the start of the round.
+- The strip below has one box per round; click one to play it. Where the match summary is loaded, each box is underlined in the colour of the side that won it.
+- The timeline shows the same **◀ Round 5 of 24 ▶** beside the clock.
+- Keys: `Shift+Page Down` next round, `Shift+Page Up` the round before.
+
 Figures replace boxes for every unit whose name or type is known (see [Figures](figures.md)). Data with no name or type column is drawn as soldiers.
 
 ![The Match tab: the matches picker, the Figures section, the camera views, Play and the event list](assets/img/en/match-replay-tab.webp)

@@ -945,5 +945,9 @@
   "heat.splitPanel.textColumn": "{column} (names)",
   "heat.splitPanel.tileCounting": "Counting the tiles again by {column}…",
   "heat.splitPanel.tileOther": "Values not listed here are on neither side.",
-  "heat.splitPanel.tileRangeHint": "Both ends belong to the range. Values in neither range are left out."
+  "heat.splitPanel.tileRangeHint": "Both ends belong to the range. Values in neither range are left out.",
+  "heat.filterPanel.col.side": "Side",
+  "heat.filterPanel.col.team": "Team",
+  "heat.filterPanel.onlyTeam": "Only {team}",
+  "heat.filterPanel.onlyTeamTitle": "Show only {team}: untick the others"
 }

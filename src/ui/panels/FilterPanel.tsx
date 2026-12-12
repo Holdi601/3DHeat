@@ -4,7 +4,7 @@ import { CANON, isCanonical } from '../../data/canonical';
 import { END_REASON, endReasonKey, outcomeKind } from '../../data/outcome';
 import { activeFilterFlags } from '../../render/filterTables';
 import { retryColumn, useColumnStore, type ColumnEntry } from '../../data/columnStore';
-import type { AttributeColumn, FilterSpec } from '../../state/types';
+import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { Section, Segmented } from '../controls';
 import { int, num, t } from '../../i18n';
 import { NumberBox } from '../NumberBox';
@@ -41,7 +41,7 @@ export function FilterPanel() {
   // filter that restricts anything, however many. One that lets everything
   // through - all values ticked, a range over the whole column - is not counted.
   const activeCount = activeFilterFlags(dataset, filters).filter(Boolean).length;
-  const columnCount = filters.filter((f) => f.kind === 'range' || f.kind === 'categories').length;
+  const columnCount = filters.filter((f) => f.kind === 'range' || f.kind === 'categories' || f.kind === 'teams').length;
 
   const filterFor = (name: string): FilterSpec | undefined =>
     filters.find((f) => (f.kind === 'range' || f.kind === 'categories') && f.column === name);
@@ -53,7 +53,8 @@ export function FilterPanel() {
     setFilters(next ? [...rest, next] : rest);
   };
 
-  if (dataset.attrs.length === 0 && later.length === 0) {
+  const teamRow = teamFilterColumn(dataset);
+  if (dataset.attrs.length === 0 && later.length === 0 && !teamRow) {
     return (
       <Section title={t('heat.filterPanel.title')}>
         <div className="hint">
@@ -73,6 +74,8 @@ export function FilterPanel() {
       <div className="hint">{t('heat.filterPanel.hint')}</div>
       <SiegePresets attrs={dataset.attrs} filters={filters} setFilters={setFilters} />
 
+      {teamRow && <TeamFilterRow column={teamRow} labels={dataset.teamLabels} sizes={dataset.teamSizes} />}
+
       {[...dataset.attrs].sort((a, b) => listOrder(a) - listOrder(b)).map((attr) => (
         <FilterRow
           key={attr.name}
@@ -85,11 +88,83 @@ export function FilterPanel() {
       {later.length > 0 && <LaterColumns later={later} />}
 
       {columnCount > 0 && (
-        <button onClick={() => setFilters(filters.filter((f) => f.kind === 'teams' || f.kind === 'persons'))}>
+        <button onClick={() => setFilters(filters.filter((f) => f.kind === 'persons'))}>
           {t('heat.filterPanel.clearAll')}
         </button>
       )}
     </Section>
+  );
+}
+
+/**
+ * The column the data's teams are by, when the filters should offer it: the
+ * team column (CS2's CT and T, Siege's attack and defence, a battle's teams)
+ * is not one of the filter columns but the data's groups, so it had no row
+ * here and a side could not be picked (FB12-M6). Null with fewer than two
+ * groups, or where the same column is also a filter column of its own.
+ */
+export function teamFilterColumn(d: Pick<Dataset, 'teamLabels' | 'teamId' | 'roleColumns' | 'attrs'>): string | null {
+  if (!d.teamId || d.teamLabels.length < 2) return null;
+  const name = d.roleColumns?.team ?? '';
+  if (name && d.attrs.some((a) => a.name === name && a.kind === 'category')) return null;
+  return name || 'team';
+}
+
+/** What the team row is called: "Side" for a column of sides or spawns, else "Team". */
+export function teamRowTitle(column: string): string {
+  return /side|spawn|faction|coalition|alliance/i.test(column) ? t('heat.filterPanel.col.side') : t('heat.filterPanel.col.team');
+}
+
+/** The data's teams or sides to tick, as the `teams` filter (`render/filterTables.ts`): heat and figures alike. */
+function TeamFilterRow({ column, labels, sizes }: { column: string; labels: string[]; sizes: Uint32Array | null }) {
+  const filters = useStore((s) => s.filters);
+  const setFilters = useStore((s) => s.setFilters);
+  const spec = filters.find((f) => f.kind === 'teams');
+  const allowed = new Set(spec && spec.kind === 'teams' ? spec.allowed : labels.map((_, i) => i));
+  const set = (next: Set<number>) => {
+    const rest = filters.filter((f) => f.kind !== 'teams');
+    setFilters(next.size === labels.length ? rest : [...rest, { kind: 'teams', allowed: [...next].sort((a, b) => a - b) }]);
+  };
+  return (
+    <div className="field" data-testid="filter-teams">
+      <div className="label">
+        <span title={column}>{teamRowTitle(column)}</span>
+        <span className="val">
+          {allowed.size}/{labels.length}
+        </span>
+      </div>
+      <div className="team-list" style={{ maxHeight: 150 }}>
+        {labels.map((label, i) => (
+          <div className="team-row" key={i}>
+            <input
+              type="checkbox"
+              data-team={label}
+              checked={allowed.has(i)}
+              onChange={(e) => {
+                const next = new Set(allowed);
+                if (e.target.checked) next.add(i);
+                else next.delete(i);
+                set(next);
+              }}
+            />
+            <span className="name" title={label || t('heat.filterPanel.empty')}>
+              {label || <em style={{ opacity: 0.5 }}>{t('heat.filterPanel.empty')}</em>}
+            </span>
+            {sizes && <span className="sign">{t('heat.teamsList.size', { count: int(sizes[i] ?? 0) })}</span>}
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <button onClick={() => set(new Set(labels.map((_, i) => i)))}>{t('heat.filterPanel.all')}</button>
+        {labels.length <= 4 && labels.map((label, i) =>
+          label ? (
+            <button key={i} title={t('heat.filterPanel.onlyTeamTitle', { team: label })} onClick={() => set(new Set([i]))}>
+              {t('heat.filterPanel.onlyTeam', { team: label })}
+            </button>
+          ) : null,
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -11,6 +11,7 @@ import { NumberBox } from './NumberBox';
 import { realDate, seriesAt } from '../data/series';
 import type { Dataset } from '../state/types';
 import { setTileTimeWindow, useTileHeat } from '../render/heatTiles/tileHeat';
+import { RoundStepper } from './match/RoundPicker';
 
 const windowModes = (): Array<{ value: WindowMode; label: string; title: string }> => [
   {
@@ -313,6 +314,7 @@ function RowTimeline() {
         <span className="clock" ref={clock}>
           —
         </span>
+        <RoundStepper />
 
         {!isAll && (
           <>

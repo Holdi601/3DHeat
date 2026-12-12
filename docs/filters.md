@@ -37,6 +37,12 @@ A category list with more than 12 values gets a search box (*Search n values*) a
 
 Which columns can be filtered is decided at load time, because they have to be read then. With no retained column the panel says so and points at *Keep for filtering*.
 
+## Side or team
+
+Where the data has teams, a **Side** row (or **Team**, by the column's name) comes right after the Siege buttons: one box per team as the data names it, such as CT and T in Counter-Strike 2, attack and defence in Rainbow Six Siege, or a battle's two teams. Untick one to hide it, or press **Only CT** (one button per team, up to four) to keep just that one. It filters the heat and the figures of the replay alike, in the Heatmap and the Match tab. **All** or **Clear all filters** brings every team back.
+
+The other columns that name a side or team (a `side`, `team`, `faction`, `spawnTeam` or `coalition` column beside the one the teams are by, such as CS2's team names beside CT and T) are always kept at load, so they are listed as category rows too.
+
 ## Rainbow Six Siege quick filters
 
 With a Rainbow Six Siege match loaded, the panel starts with buttons that set the filters in one click: **Bullet holes and marks** (the marks left on the level), **Marks with a shooter** and **Marks with a weapon class** (those a shooter, or a weapon from the shooter's kill in the same moment, was worked out for; split or filter them further by `byOperator` or `byItemClass`), **Plant and defuse attempts**, **Interrupted attempts** (started, not finished, where the player stopped) and **Reinforcements** (where a wall or hatch was reinforced, at the defender the converter infers). Each replaces the filter on the event column and keeps the rest; **Clear all filters** undoes it. The columns are described in the converter's documentation.
@@ -70,8 +76,8 @@ Allowing every value removes the filter.
 - **A category column has at most 4,096 values**; a wider one is not kept at load.
 - **Filters combine with AND** across columns; within one column the ticked values combine with OR, and unticking a value excludes it. They also combine with team visibility, the difference split, the time window, the distance cull and the [slice](slice.md).
 - **Changing a filter restarts the accumulation and re-meters the exposure** a few frames later, because filtering can change the density a lot ([Colour and exposure](colour-and-exposure.md#auto-exposure)).
-- **Clear all filters** removes every column filter. Team visibility and player selections set elsewhere are kept.
-- Column filters change the heat modes. They do not change the figures of the [figure replay](box-replay.md), which follow team visibility and the Entities selection. The Entities selection changes both.
+- **Clear all filters** removes every column filter and the side filter. Team visibility and player selections set elsewhere are kept.
+- Column filters change the heat modes. They do not change the figures of the [figure replay](box-replay.md), which follow the side filter, team visibility and the Entities selection. The side filter and the Entities selection change both.
 - In [line heat](line-heat.md) a filter is tested on the row each segment *ends* at.
 - On every new dataset, all filters are cleared.
 

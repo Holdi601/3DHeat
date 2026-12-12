@@ -291,5 +291,7 @@
   "shell.cap.wheel": "Wheel",
   "shell.cap.pinch": "Pinch",
   "shell.cap.doubleClick": "Double-click",
-  "shell.cap.touch": "Touch"
+  "shell.cap.touch": "Touch",
+  "shell.key.nextRound": "Play the next round",
+  "shell.key.prevRound": "Play the round before"
 }

@@ -43,6 +43,8 @@ import { LeanOverlayPanel } from './ui/overlay/LeanOverlayPanel';
 import { GameOverview, MatchPicker } from './ui/match/MatchPicker';
 import { SeriesPanel } from './ui/match/SeriesPanel';
 import { matchesAreSessions } from './match/matches';
+import { sessionsAreRounds } from './match/rounds';
+import { RoundPicker } from './ui/match/RoundPicker';
 import { useReplayStore } from './state/replayStore';
 import { usePlanStore } from './state/planStore';
 import './ui/match/match.css';
@@ -443,8 +445,8 @@ export function App() {
                     <HeatDisplayBar />
                   </div>
                 )}
-                {/* Rounds (CS2): the matches themselves are picked below. */}
-                {dataset && !matchesAreSessions(dataset) && <SessionPicker />}
+                {/* Rounds (CS2): the matches themselves are picked below; the replay steps through a match's rounds. */}
+                {dataset && matchView === 'replay' && sessionsAreRounds(dataset) ? <RoundPicker /> : dataset && !matchesAreSessions(dataset) && <SessionPicker />}
               </div>
               <TaskBar tab="match" />
               {/* Grouped by task (ui/shell/Shell.tsx); the level first: it is loaded before the data. */}
