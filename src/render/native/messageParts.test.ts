@@ -164,7 +164,9 @@ describe('sendMessageParts', () => {
       const want = new Uint8Array(head.length + body.length);
       want.set(head);
       want.set(body, head.length);
-      expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: want }]);
+      // Compared as bytes at once: toEqual over 8 MB took most of this test's time.
+      expect(app.done.map((d) => d.cmd)).toEqual(['viewport_level']);
+      expect(Buffer.compare(Buffer.from(app.done[0].bytes), Buffer.from(want))).toBe(0);
       expect(Math.max(...reads)).toBeLessThanOrEqual(BLOB_READ_BYTES);
       expect(reads.reduce((a, b) => a + b, 0)).toBeLessThan(body.length * 1.5);
     }
