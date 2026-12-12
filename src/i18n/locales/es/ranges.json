@@ -58,6 +58,6 @@
   "ranges.estimateNote": "Alcance mínimo – óptimo – máximo. * una estimación, no una cifra del juego ni de una publicación. Pasa el cursor sobre un arma para ver su fuente.",
   "ranges.game": "Cifras para {game} donde se conocen; si no, generales.",
   "ranges.gameNone": "Juego no reconocido: cifras generales.",
-  "ranges.recording.noColumn": "No {columns} column in this recording.",
-  "ranges.recording.olderConverter": "No {columns} column: this file was converted before heat3d-wt-replay wrote it (its build of 2026-11-17). Convert the replay again to get it."
+  "ranges.recording.noColumn": "No hay columna {columns} en esta grabación.",
+  "ranges.recording.olderConverter": "Falta la columna {columns}: este archivo se convirtió antes de que heat3d-wt-replay lo escribiera (su versión del 17-11-2026). Convierte la repetición otra vez para arreglarlo."
 }

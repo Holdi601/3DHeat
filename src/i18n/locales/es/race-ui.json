@@ -287,9 +287,9 @@
   "race.ui.shapes.body.estate": "familiar",
   "race.ui.shapes.body.sports": "deportivo",
   "race.ui.shapes.body.supercar": "superdeportivo",
-  "race.ui.shapes.body.muscle": "muscle car",
+  "race.ui.shapes.body.muscle": "coche musculoso",
   "race.ui.shapes.body.suv": "todoterreno",
-  "race.ui.shapes.body.pickup": "pickup",
+  "race.ui.shapes.body.pickup": "camioneta",
   "race.ui.shapes.body.van": "furgoneta",
   "race.ui.shapes.body.micro": "microcoche"
 }

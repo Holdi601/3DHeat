@@ -3,6 +3,8 @@
   "catalog.pick": "Elegir carpeta…",
   "catalog.pickTitle": "Indexar una carpeta de niveles, diseños y paquetes extraídos (sin el servidor local)",
   "catalog.hashing": "{count} archivos aún obteniendo su huella",
+  "catalog.armaNoLevel": "No hay nivel de {world} (Arma Reforger) en la carpeta de niveles: la grabación se muestra sin él, a sus propias alturas. Extrae el mundo con la herramienta Reforger para verlo sobre su suelo.",
+  "catalog.armaNoLevel3": "No hay nivel de {world} (Arma 3) en la carpeta de niveles: la grabación se muestra sobre un suelo plano, a sus propias alturas. Extrae el mundo con la herramienta Arma 3 para verlo sobre su suelo.",
   "catalog.game": "Juego",
   "catalog.gameOption": "{game} ({count, plural, one {# mapa} other {# mapas}})",
   "catalog.map": "Mapa",

@@ -9,6 +9,7 @@
   "breakdown.region.volume": "Volumen",
   "breakdown.region.all": "Todo",
   "breakdown.radius": "Radio",
+  "breakdown.radiusUnit": "m (unidades del mundo)",
   "breakdown.refresh": "Contar de nuevo",
   "breakdown.failed": "El desglose falló: {error}",
   "breakdown.counting": "Contando… {pct}%",

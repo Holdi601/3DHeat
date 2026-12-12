@@ -1,5 +1,5 @@
 {
-  "heat.teamsList.sides": "Number teams by map side",
-  "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sides": "Numerar equipos por lado del mapa",
+  "heat.teamsList.sidesTitle": "Da a los equipos de cada partida el mismo número según el lado del mapa donde empiezan, así que el equipo 1 es siempre el mismo bando en todas las partidas de un mapa: el lado 1 es el punto de aparición más al sur (o al oeste, si los puntos están al este y oeste) siguiendo la línea de los puntos de aparición. Los archivos que ya dicen el lado de cada fila (columna mapSide) se numeran por eso. El equipo que los datos daban a cada fila se queda en la columna teamRaw.",
+  "heat.teamsList.sidesDone": "Alineadas {sessions} partidas por lado del mapa, {swapped} con sus equipos cambiados."
 }

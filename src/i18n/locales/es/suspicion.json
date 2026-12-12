@@ -8,6 +8,8 @@
   "suspicion.noView": "{count, plural, one {# partida todavía no tiene} other {# partidas todavía no tienen}} datos de vista. {count, plural, one {Conviértela} other {Conviértelas}} otra vez con 3DHeat-CS2 1.5.0 o más reciente, o ejecuta su paso \"view\" en las demos.",
   "suspicion.found": "{count, plural, one {# partida lista} other {# partidas listas}} para comprobar.",
   "suspicion.run": "Comprobar",
+  "suspicion.runCount": "{count, plural, one {Comprobar # partida} other {Comprobar # partidas}}",
+  "suspicion.few": "Solo hay {players} jugadores con los que comparar, así que estos números son aproximados. Comprueba juntas más partidas de jugadores fuertes y limpios (50 jugadores o más) para tener números fiables.",
   "suspicion.running": "Comprobando {done} de {total} partidas…",
   "suspicion.failed": "{count, plural, one {No se pudo leer # partida} other {No se pudieron leer # partidas}}: {names}",
   "suspicion.ranking": "Jugadores, los más sospechosos primero",
@@ -63,6 +65,7 @@
   "suspicion.signal.lock": "Mira pegada a enemigos en movimiento",
   "suspicion.signal.next": "Cambio instantáneo al siguiente enemigo",
   "suspicion.signal.attention": "Mirar a enemigos ocultos",
+  "suspicion.signal.follow": "Seguir a enemigos ocultos a través de paredes",
   "suspicion.signal.prefire": "Disparar a enemigos ocultos antes de que aparezcan",
   "suspicion.signal.wallhit": "Impactos a través de paredes en enemigos desconocidos",
   "suspicion.signal.turn": "Giros rápidos hacia enemigos silenciosos y ocultos",
@@ -81,6 +84,7 @@
   "suspicion.why.lock": "La mira se quedó en {target} mientras se movía ({value} anchos de cabeza de diferencia). Solo {odds} de los seguimientos de otros jugadores fueron así de firmes.",
   "suspicion.why.next": "Justo después de una baja, la mira estaba en la cabeza del siguiente enemigo tras {ms} ms. Otros jugadores tardaron {median} ms. Solo {odds} fueron así de rápidos.",
   "suspicion.why.attention": "{player} siguió mirando a {target} a través de una pared durante {secs} s, aunque nada le decía que {target} estaba allí. Los jugadores que están aquí miran en esa dirección solo el {share} % del tiempo.",
+  "suspicion.why.follow": "{target} se movió {secs} s detrás de una pared, sin ser visto ni oído, y la vista de {player} giró con él (siguió el {value} % de su movimiento). Mantener un ángulo es normal; girar con alguien que nadie ve, no.",
   "suspicion.why.prefire": "{player} disparó al lugar donde se escondía {target} antes de que {target} apareciera, aunque nada le decía que {target} estaba allí. Los jugadores que están aquí miran en esa dirección solo el {share} % del tiempo.",
   "suspicion.why.wallhit": "{player} alcanzó a {target} a través de una pared, aunque nada le decía que {target} estaba allí.",
   "suspicion.why.turn": "{player} se giró rápido y acabó apuntando a {target}, que estaba detrás de una pared y no había hecho ningún ruido que pudiera oír.",
@@ -94,9 +98,5 @@
   "suspicion.why.angles": "La vista apuntaba de una forma que el juego no permite (más allá de recto hacia arriba o abajo, o girando más rápido de lo que gira nadie).",
   "suspicion.why.other": "{player}: {value}",
   "suspicion.odds": "1 de cada {n}",
-  "suspicion.someone": "un enemigo",
-  "suspicion.runCount": "{count, plural, one {Comprobar # partida} other {Comprobar # partidas}}",
-  "suspicion.few": "Solo hay {players} jugadores con los que comparar, así que estos números son aproximados. Comprueba juntas más partidas de jugadores fuertes y limpios (50 jugadores o más) para tener números fiables.",
-  "suspicion.signal.follow": "Seguir a enemigos ocultos a través de paredes",
-  "suspicion.why.follow": "{target} se movió {secs} s detrás de una pared, sin ser visto ni oído, y la vista de {player} giró con él (siguió el {value} % de su movimiento). Mantener un ángulo es normal; girar con alguien que nadie ve, no."
+  "suspicion.someone": "un enemigo"
 }

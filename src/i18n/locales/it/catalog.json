@@ -3,6 +3,8 @@
   "catalog.pick": "Scegli cartella…",
   "catalog.pickTitle": "Indicizza una cartella di livelli, disposizioni e pacchetti estratti (senza il server locale)",
   "catalog.hashing": "{count} file ancora in attesa d'impronta",
+  "catalog.armaNoLevel": "Nessun livello di {world} (Arma Reforger) nella cartella dei livelli: la registrazione si vede senza, alle sue altezze. Estrai il mondo con lo strumento Reforger per vederlo sul terreno.",
+  "catalog.armaNoLevel3": "Nessun livello di {world} (Arma 3) nella cartella dei livelli: la registrazione si vede su un terreno piatto, alle sue altezze. Estrai il mondo con lo strumento Arma 3 per vederlo sul terreno.",
   "catalog.game": "Gioco",
   "catalog.gameOption": "{game} ({count, plural, one {# mappa} other {# mappe}})",
   "catalog.map": "Mappa",

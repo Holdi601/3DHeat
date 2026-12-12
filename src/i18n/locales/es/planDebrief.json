@@ -38,7 +38,7 @@
   "planDebrief.rule.reforger-faction": "Cada facción ve sus propias unidades.",
   "planDebrief.rule.reforger-spawns": "Los puntos de aparición se muestran a su propia facción.",
   "planDebrief.rule.reforger-areas": "Las áreas de Scenario Framework son solo para el creador del escenario. Las bases, las zonas de captura y las tareas son para todos.",
-  "planDebrief.briefing.title": "Briefing",
+  "planDebrief.briefing.title": "Instrucciones",
   "planDebrief.briefing.lang": "Idioma",
   "planDebrief.briefing.default": "Idioma de la misión",
   "planDebrief.briefing.task": "Tu tarea",
