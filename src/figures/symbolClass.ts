@@ -88,6 +88,8 @@ const BY_CLS: Record<string, SymbolClass> = {
   carrier: 'carrier',
   destroyer: 'combatant', battleship: 'combatant', cruiser: 'combatant', frigate: 'combatant', 'light-cruiser': 'combatant', battlecruiser: 'combatant', 'heavy-cruiser': 'combatant', 'armoured-cruiser': 'combatant', corvette: 'combatant', 'patrol-ship': 'combatant', sloop: 'combatant',
   rhib: 'small-boat', 'patrol-boat': 'small-boat', 'fast-attack': 'small-boat', 'attack-boat': 'small-boat', 'torpedo-boat': 'small-boat', 'fast-attack-craft': 'small-boat', gunboat: 'small-boat', hydrofoil: 'small-boat', sampan: 'small-boat',
+  // A civilian outboard boat is a small boat; a fishing boat (a trawler) a merchant ship, not a warship.
+  motorboat: 'small-boat', trawler: 'merchant',
   submarine: 'submarine',
   'landing-craft': 'amphibious', hovercraft: 'amphibious', amphibious: 'amphibious',
   merchant: 'merchant',

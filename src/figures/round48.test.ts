@@ -33,8 +33,8 @@ describe('round 48: names and types from the recordings', () => {
     ['PTB_1500_MIG29A', 'Misc+Container', 'drop-tank-large'],
     ['Steerable Parachute', 'Parachute', 'parachutist'],
     ['Bus (Ikarus)', 'Truck', 'ikarus-260'], // round 52: its own figure
-    ['KORD (6U16)', 'Static weapon', 'emplacement-mg'],
-    ['MG 42 (Low)', 'Static weapon', 'emplacement-mg'],
+    ['KORD (6U16)', 'Static weapon', 'kord-6u16'],
+    ['MG 42 (Low)', 'Static weapon', 'mg42-lafette-low'],
     ['M252', 'Mortar', 'm252-mortar'], // round 52: at its own barrel length
     ["2B14-1 'Podnos'", 'Mortar', '2b14-podnos'],
     ['M119A3', 'Mortar', 'l118-light-gun'],

@@ -317,6 +317,11 @@ export function figureFor(names: string[], types: string[]): string | null {
     // this one ("air:ariete", the fighter of the tank's name; "missile:heat", the BL755's bomblet).
     const d = domain ? ALIASES[`${domain}:${n.toLowerCase()}`] : undefined;
     if (d && CATALOG[d] && fits(d, domain)) return d;
+    // A name only one type makes safe (Arma 3's bare 'M6' typed Mortar: "mortar:m6", the 60 mm mortar of that name).
+    for (const t of types) {
+      const k = t ? ALIASES[`${t.trim().toLowerCase()}:${n.trim().toLowerCase()}`] : undefined;
+      if (k && CATALOG[k] && fits(k, domain)) return k;
+    }
   }
   // An engine class the type column names exactly ("CNPC_Trooper", "CDOTA_BaseNPC_Tower"): before a bare class word.
   for (const t of types) {

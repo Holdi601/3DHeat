@@ -133,9 +133,9 @@ describe('round 49: squad roles and Arma 3 statics', () => {
 
   it.each([
     ['L118_Arid', 'Static weapon', 'l118-light-gun'],
-    ['M6', 'Mortar', 'mortar'],
-    ['DShKM', 'Static weapon', 'emplacement-mg'],
-    ['DShKM (Anti-Air)', 'Static weapon', 'emplacement-mg'],
+    ['M6', 'Mortar', 'm6-895-mortar'],
+    ['DShKM', 'Static weapon', 'dshkm-tripod'],
+    ['DShKM (Anti-Air)', 'Static weapon', 'dshkm-aa'],
     ['GMC Truck', 'Truck', 'gmc-cckw'],
     ['AN/MPQ-105 Radar', 'Static weapon', 'nasams-mpq-64-sentinel'],
   ])('%s (%s) is drawn as %s', (name, type, figure) => {

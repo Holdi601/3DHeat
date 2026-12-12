@@ -41,6 +41,11 @@ F['m29-mortar'] = emplacement('mortar', 'mortar', { length: 1.295, height: 1.2 }
 F['m2-60mm-mortar'] = emplacement('mortar', 'mortar', { length: 0.726, height: 0.7 });
 F['bm-37-mortar'] = emplacement('mortar', 'mortar', { length: 1.22, height: 1.15 });
 F['2b14-podnos'] = emplacement('mortar', 'mortar', { length: 1.22, height: 1.15 });
+// Round 53. Hirtenberger's M6 60 mm (the British M6-895): its barrel 0.977 m overall (Wikipedia; ArmsNet gives 0.984 m).
+// Arma 3's Mk6 is a game design firing 82 mm: drawn as the nearest real 82 mm infantry mortar, at the BM-37/2B14's
+// published 1.22 m barrel (an estimate of what the game's mortar is, not a published size of it).
+F['m6-895-mortar'] = emplacement('mortar', 'mortar', { length: 0.977, height: 0.93 });
+F['mk6-mortar'] = emplacement('mortar', 'mortar', { length: 1.22, height: 1.15 });
 F['searchlight'] = emplacement('searchlight', 'searchlight');
 EMPLACEMENTS['searchlight'] = { kind: 'searchlight' };
 F['manpads'] = emplacement('manpads', 'manpad');

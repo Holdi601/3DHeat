@@ -113,10 +113,10 @@ describe('round 51: Arma 3', () => {
     ['LCU-1600', 'Boat', 'lct'],
     ['F-4C Phantom II (CBU)', 'Plane', 'f-4b'],
     ['ИЛ-76ТД', 'Plane', 'il-76md'],
-    ['M2 HMG .50 (Raised)', 'Static weapon', 'emplacement-mg'],
-    ['L7A2 GPMG (Sustained Fire - Mid)', 'Static weapon', 'emplacement-mg'],
+    ['M2 HMG .50 (Raised)', 'Static weapon', 'm2-hmg-raised'],
+    ['L7A2 GPMG (Sustained Fire - Mid)', 'Static weapon', 'l7a2-sf-mid'],
     ['M41A4 TOW', 'Static weapon', 'emplacement-atgm'],
-    ["9K133-1 'Kornet-M'", 'Static weapon', 'emplacement-atgm'],
+    ["9K133-1 'Kornet-M'", 'Static weapon', 'kornet-tripod'],
     ['S-750 Rhea', 'Static weapon', '5p85s-s-300-tel'],
   ])('%s (%s) gets its nearest figure %s', (name, type, figure) => {
     expect(figureFor(['', name], [type, '', 'other'])).toBe(figure);

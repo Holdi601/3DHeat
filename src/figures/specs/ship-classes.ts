@@ -1988,6 +1988,18 @@ const W: Record<string, ShipO> = {
     blocks: [[-1.6, -4.8, 4.0, 1.5, 0.3]],
     masts: [[3, 6], [-6.4, 3.5]],
   },
+  // Round 53: an outboard runabout, the nearest real small craft for Arma 3's 'Small Boat' (open and closed; a game
+  // design with no published size): the open boat with its centre console, at a 17 ft class boat's published 5.28 x
+  // 2.21 m (Boston Whaler 170 Montauk spec sheet); the closed one the same hull with a small cuddy cabin forward of the
+  // helm. Freeboard, console and cabin sizes are estimates.
+  'outboard-skiff': {
+    cls: 'motorboat', L: 5.28, B: 2.21, fb: 0.6, sheer: 0.2, transom: 0.7,
+    blocks: [[0.1, -0.5, 1.45, 0.35, 0.4]],
+  },
+  'outboard-skiff-cabin': {
+    cls: 'motorboat', L: 5.28, B: 2.21, fb: 0.6, sheer: 0.2, transom: 0.7,
+    blocks: [[1.6, -0.6, 1.45, 0.85, 0.8]],
+  },
   // A sampan: the upswept bow and stern, the arched mat roof amidships (8 x 1.8 m).
   'sampan': {
     cls: 'sampan', L: 8, B: 1.8, fb: 0.5, hullRound: 4,

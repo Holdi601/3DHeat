@@ -2913,4 +2913,122 @@ G['spider-hole'] = { cls: 'building', chassis: 'static', bare: true, length: 1.4
 // estimates from public photographs).
 G['m49-tanker'] = { ...G['m35a2'], addOns: [bx(-3.3, 0.35, 0, 1.1, 1.3, 2.2, DARK), ...tankBody(-3.3, 0.25, 2.2, 1.3, 2.45, 2), spare(0.3, 1.6, 0.5)] };
 
+// ---------------------------------------------------------------- round 53: Arma 3 crewed guns on the generic emplacement
+
+/**
+ * A machine gun (or grenade launcher) on its ground tripod: the receiver and the barrel at the gun's published overall
+ * and barrel lengths, the ammunition box on the left (the receiver in the team's colour), the tripod head under the gun's balance and the legs out to the
+ * ground - one leg forward and two back (the US M2/M3 and the Soviet tripods) or two forward and one long leg back (the
+ * German Lafette, the 6U16 and the British SF tripod). A nest puts a ring of sandbags round the front, the gun raised to fire over it. The bore height,
+ * the legs' reach and the receiver's cross-section are estimates for each mount (public photographs), never traced.
+ */
+interface MgMount {
+  /** Overall length and barrel length, metres (published); the barrel's (or its jacket's) diameter. */
+  gun: number;
+  barrel: number;
+  bore: number;
+  /** The receiver's width and height. */
+  rx: [number, number];
+  /** The bore's height over the ground and the legs' reach from the tripod head. */
+  h: number;
+  reach: number;
+  /** Two legs forward and one back (the Lafette, the SF tripod), rather than one forward and two back. */
+  lafette?: boolean;
+  /** Muzzle up, radians (an anti-aircraft tripod). */
+  elev?: number;
+  /** A ring of sandbags this far out round the front. */
+  nest?: number;
+  /** The ammunition box's edge, metres (0: a belt only). */
+  box?: number;
+}
+function mgOnTripod(m: MgMount): GroundSpec & { cls: string } {
+  const e = m.elev ?? 0.02;
+  const P: V3 = [0, 0, m.h];
+  const back = -0.75 * (m.gun - m.barrel);
+  const rxLen = m.gun - m.barrel; // the mount under the receiver's front quarter
+  const head = m.h - m.rx[1] / 2 - 0.04;
+  const r = m.reach;
+  const feet: V3[] = m.lafette ? [[0.7 * r, 0.5 * r, 0], [0.7 * r, -0.5 * r, 0], [-1.1 * r, 0, 0]] : [[0.95 * r, 0, 0], [-0.7 * r, 0.6 * r, 0], [-0.7 * r, -0.6 * r, 0]];
+  const box = m.box ?? 0.18;
+  const bp = along(P, e, back + rxLen * 0.5);
+  const bags: AddOn[] = [];
+  if (m.nest) {
+    for (const [u, off, n] of [[0.13, 0, 9], [0.38, 0.5, 8]]) {
+      for (let i = 0; i < n; i++) {
+        const a = -1.75 + (3.5 * (i + off)) / 9;
+        bags.push(hb(m.nest * Math.cos(a), m.nest * Math.sin(a), u, 0.3, (3.5 * m.nest) / 9.4, 0.25, { yaw: a + Math.PI / 2, paint: 'light' }));
+      }
+    }
+  }
+  return { cls: 'emplacement-mg', chassis: 'static', bare: true, length: Math.max(m.gun, 1.7 * r), width: 1.2 * r, hullHeight: m.h, addOns: [
+    hb(0, 0, head, 0.16, 0.12, 0.1, DARK), rod([0, 0, head], [0, 0, m.h - m.rx[1] / 2], 0.05, DARK),
+    ...feet.map((f) => rod([0, 0, head - 0.03], f, 0.04, DARK)),
+    beam(along(P, e, back), e, rxLen, m.rx[0], m.rx[1]),
+    rod(along(P, e, back + rxLen), along(P, e, back + m.gun), m.bore, MT),
+    rod(along(P, e, back), along(P, e, back - 0.08, -0.04), 0.06, DARK),
+    ...(box ? [hb(bp[0], -(m.rx[0] / 2 + box * 0.3), bp[2] - m.rx[1] * 0.3, box, box * 0.6, box * 0.8, { ...DARK, pitch: e })] : []),
+    ...bags,
+  ] };
+}
+
+// Published lengths (Wikipedia): KORD 1.625 m with its 1.07 m barrel; NSV 1.56 m, 1.07 m; DShKM 1.625 m, 1.07 m; PKM
+// 1.192 m, 0.605 m; MG 42 1.22 m, 0.53 m; MG 34 1.219 m, 0.627 m; M1919A4 0.964 m, 0.61 m; M2HB 1.654 m, 1.143 m; the
+// FN MAG (the British L7A2) 1.263 m, 0.63 m; the HK GMG (British L134A1) 1.09 m, 0.415 m. The mounts' bore heights and
+// reach are estimates from public photographs: the 6U16 and the minitripod low (0.42 m, 0.4 m), the NSV's 6T7 0.5 m, the
+// PKM's Stepanov tripod low 0.35 m and raised 0.9 m (0.68 m in the nest, over 0.5 m of sandbags), the Lafette 34 low 0.38 m and in its usual setting 0.62 m, the M2
+// tripod 0.33 m, the M3 0.31 m low and raised on its pintle 0.75 m, the DShKM's tripod for ground fire 0.55 m and in its
+// anti-aircraft setting 1.3 m with the barrel up 45 degrees, the SF tripod's three settings 0.35/0.55/0.8 m.
+G['kord-6u16'] = mgOnTripod({ gun: 1.625, barrel: 1.07, bore: 0.05, rx: [0.13, 0.16], h: 0.42, reach: 0.75, lafette: true, box: 0.2 });
+G['kord-6t7'] = mgOnTripod({ gun: 1.625, barrel: 1.07, bore: 0.05, rx: [0.13, 0.16], h: 0.5, reach: 0.9, box: 0.2 });
+G['nsv-6t7'] = mgOnTripod({ gun: 1.56, barrel: 1.07, bore: 0.05, rx: [0.14, 0.17], h: 0.5, reach: 0.9, box: 0.2 });
+G['dshkm-tripod'] = mgOnTripod({ gun: 1.625, barrel: 1.07, bore: 0.07, rx: [0.15, 0.17], h: 0.55, reach: 0.95, box: 0.2 });
+G['dshkm-minitripod'] = mgOnTripod({ gun: 1.625, barrel: 1.07, bore: 0.07, rx: [0.15, 0.17], h: 0.4, reach: 0.7, box: 0.2 });
+G['dshkm-aa'] = mgOnTripod({ gun: 1.625, barrel: 1.07, bore: 0.07, rx: [0.15, 0.17], h: 1.3, reach: 1.2, elev: Math.PI / 4, box: 0.2 });
+G['pkm-tripod'] = mgOnTripod({ gun: 1.192, barrel: 0.605, bore: 0.03, rx: [0.08, 0.13], h: 0.35, reach: 0.55, box: 0.15 });
+G['pkm-tripod-high'] = mgOnTripod({ gun: 1.192, barrel: 0.605, bore: 0.03, rx: [0.08, 0.13], h: 0.9, reach: 0.75, box: 0.15 });
+G['pkm-nest'] = mgOnTripod({ gun: 1.192, barrel: 0.605, bore: 0.03, rx: [0.08, 0.13], h: 0.68, reach: 0.6, box: 0.15, nest: 1.0 });
+G['mg42-lafette'] = mgOnTripod({ gun: 1.22, barrel: 0.53, bore: 0.05, rx: [0.08, 0.12], h: 0.62, reach: 0.75, lafette: true, box: 0 });
+G['mg42-lafette-low'] = mgOnTripod({ gun: 1.22, barrel: 0.53, bore: 0.05, rx: [0.08, 0.12], h: 0.38, reach: 0.7, lafette: true, box: 0 });
+G['mg34-lafette'] = mgOnTripod({ gun: 1.219, barrel: 0.627, bore: 0.045, rx: [0.08, 0.12], h: 0.62, reach: 0.75, lafette: true, box: 0 });
+G['mg34-lafette-low'] = mgOnTripod({ gun: 1.219, barrel: 0.627, bore: 0.045, rx: [0.08, 0.12], h: 0.38, reach: 0.7, lafette: true, box: 0 });
+G['m1919a4-tripod'] = mgOnTripod({ gun: 0.964, barrel: 0.61, bore: 0.045, rx: [0.08, 0.15], h: 0.33, reach: 0.6, box: 0.16 });
+G['m2-hmg-tripod'] = mgOnTripod({ gun: 1.654, barrel: 1.143, bore: 0.045, rx: [0.15, 0.2], h: 0.31, reach: 0.85, box: 0.22 });
+G['m2-hmg-raised'] = mgOnTripod({ gun: 1.654, barrel: 1.143, bore: 0.045, rx: [0.15, 0.2], h: 0.75, reach: 0.9, box: 0.22 });
+G['l7a2-sf-low'] = mgOnTripod({ gun: 1.263, barrel: 0.63, bore: 0.035, rx: [0.08, 0.13], h: 0.35, reach: 0.7, lafette: true, box: 0.15 });
+G['l7a2-sf-mid'] = mgOnTripod({ gun: 1.263, barrel: 0.63, bore: 0.035, rx: [0.08, 0.13], h: 0.55, reach: 0.75, lafette: true, box: 0.15 });
+G['l7a2-sf-high'] = mgOnTripod({ gun: 1.263, barrel: 0.63, bore: 0.035, rx: [0.08, 0.13], h: 0.8, reach: 0.8, lafette: true, box: 0.15 });
+G['hk-gmg-tripod'] = mgOnTripod({ gun: 1.09, barrel: 0.415, bore: 0.07, rx: [0.25, 0.2], h: 0.45, reach: 0.8, box: 0.26 });
+G['hk-gmg-tripod-high'] = mgOnTripod({ gun: 1.09, barrel: 0.415, bore: 0.07, rx: [0.25, 0.2], h: 0.75, reach: 0.85, box: 0.26 });
+// The Vickers .303 on its Mk IV tripod: the water-jacketed gun 1.1 m long with its 0.721 m barrel (Wikipedia), the
+// jacket's 0.11 m and the 0.5 m bore height estimates.
+G['vickers-mg-tripod'] = mgOnTripod({ gun: 1.1, barrel: 0.721, bore: 0.11, rx: [0.1, 0.16], h: 0.5, reach: 0.8, box: 0.2 });
+
+// 9K133 Kornet on its 9P163 tripod launcher: the 1.21 m, 152 mm launch tube (published, Wikipedia; the Kornet-M's is the
+// same tube) on the cradle over the tripod, the 1PN79 thermal sight's box on the left; the 0.62 m tube height, the legs
+// and the sight's size are estimates from public photographs.
+const KORNET_P: V3 = [0, 0, 0.62];
+G['kornet-tripod'] = { cls: 'emplacement-atgm', chassis: 'static', bare: true, length: 1.4, width: 1.0, hullHeight: 0.62, addOns: [
+  ...([[0.6, 0, 0], [-0.4, 0.45, 0], [-0.4, -0.45, 0]] as V3[]).map((f) => rod([0, 0, 0.46], f, 0.04, DARK)), hb(0, 0, 0.5, 0.18, 0.14, 0.1, DARK),
+  rod([0, 0, 0.5], [0, 0, 0.55], 0.06, DARK), rod(along(KORNET_P, 0.03, -0.6), along(KORNET_P, 0.03, 0.61), 0.152),
+  hb(-0.15, -0.17, 0.62, 0.38, 0.13, 0.22, DARK), hb(-0.38, -0.17, 0.66, 0.02, 0.08, 0.08, GL),
+] };
+
+// 9K115-2 Metis-M on its 9P151 tripod launcher: the 0.98 m, 130 mm missile container (published, Wikipedia) on the
+// cradle, the thermal sight's box beside it; heights, legs and the sight are estimates from public photographs.
+const METIS_P: V3 = [0, 0, 0.5];
+G['metis-m-tripod'] = { cls: 'emplacement-atgm', chassis: 'static', bare: true, length: 1.1, width: 0.8, hullHeight: 0.5, addOns: [
+  ...([[0.5, 0, 0], [-0.35, 0.38, 0], [-0.35, -0.38, 0]] as V3[]).map((f) => rod([0, 0, 0.36], f, 0.035, DARK)), hb(0, 0, 0.39, 0.15, 0.12, 0.08, DARK),
+  rod(along(METIS_P, 0.03, -0.5), along(METIS_P, 0.03, 0.48), 0.13), hb(-0.12, -0.14, 0.48, 0.3, 0.11, 0.18, DARK),
+] };
+
+// A mortar on a Hilux-class pickup's bed (Arma 3's 'Hilux (Mortar)'): the pickup at the class's 5.3 x 1.85 m (as the other
+// technicals), an 82 mm infantry mortar standing on its baseplate on the bed floor - the 2B14's published 1.22 m barrel
+// (Wikipedia); which mortar the data's pickup carries is unknown, and its place on the bed is an estimate.
+const BED_M: V3 = [-1.85, 0, 0.88];
+G['technical-mortar'] = { cls: 'technical', ...PICKUP, bed: 'none', addOns: [
+  ...PICKUP_BED, hb(BED_M[0] - 0.3, 0, BED_M[2] + 0.03, 0.5, 0.5, 0.06, DARK),
+  rod([BED_M[0] - 0.3, 0, BED_M[2] + 0.06], [BED_M[0] + 0.3, 0, BED_M[2] + 1.12], 0.1, MT, 0.09),
+  ...[-0.3, 0.3].map((s) => rod([BED_M[0] + 0.42, s, BED_M[2]], [BED_M[0] + 0.15, 0, BED_M[2] + 0.72], 0.03, DARK)),
+] };
+
 export const ARMOUR_MODERN: SpecSet = { ground: G, aliases: ALIASES };

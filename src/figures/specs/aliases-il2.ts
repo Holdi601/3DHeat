@@ -78,7 +78,7 @@ const ALIASES: Record<string, string> = {
   'dfw c.v': 'dfw-c5',
   'dodge wc54 ambulance': 'dodge-wc',
   'drachen': 'observation-balloon',
-  'dshk-aa': 'emplacement-mg',
+  'dshk-aa': 'dshkm-aa', // the DShK on its anti-aircraft tripod (round 53)
   'f.e.2b': 'fe-2b',
   'fighter direction tender': 'lst-mk2',
   'flak 36': 'flak-36-88mm',
