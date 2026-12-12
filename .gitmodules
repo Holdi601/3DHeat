@@ -73,3 +73,6 @@
 [submodule "exporters/ext/acevo-maps"]
 	path = exporters/ext/acevo-maps
 	url = https://github.com/Holdi601/3DHeat-Ext-ACEvo.git
+[submodule "exporters/ext/wt-models"]
+	path = exporters/ext/wt-models
+	url = https://github.com/Holdi601/3DHeat-Ext-WTModels.git

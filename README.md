@@ -84,6 +84,7 @@ Optional converters, under `exporters/ext/`, each its own project:
 | Repository | What it does | Useful for | Documentation |
 |---|---|---|---|
 | [3DHeat-Ext-WarThunder](https://github.com/Holdi601/3DHeat-Ext-WarThunder) | War Thunder replays (`.wrpl`) to tables: air and ground tracks, shots, hits, kills, turrets, objectives | War Thunder replays, hit marks and insights | [site](https://holdi601.github.io/3DHeat-Ext-WarThunder/) |
+| [3DHeat-Ext-WTModels](https://github.com/Holdi601/3DHeat-Ext-WTModels) | War Thunder vehicles, aircraft and ships from your own install as a model pack: the game's levels of detail, colours, camouflage and skins, turning turrets and guns, armour by part | War Thunder units in their own shape, hits on the part they hit | - |
 | [3DHeat-Ext-WoT](https://github.com/Holdi601/3DHeat-Ext-WoT) | World of Tanks replays to tables: every vehicle's position, deaths and kills | World of Tanks heat and replays | [site](https://holdi601.github.io/3DHeat-Ext-WoT/) |
 | [3DHeat-Ext-WoWs](https://github.com/Holdi601/3DHeat-Ext-WoWs) | World of Warships replays to tables: every ship's position and sinkings | World of Warships heat and replays | [site](https://holdi601.github.io/3DHeat-Ext-WoWs/) |
 | [3DHeat-Ext-Squad](https://github.com/Holdi601/3DHeat-Ext-Squad) | Squad server demos to tables: every player's position, team and squad | Squad heat and replays | [site](https://holdi601.github.io/3DHeat-Ext-Squad/) |
