@@ -256,6 +256,9 @@ async function attempt(rows) {
       frames = await page.evaluate(async (ms) => {
         const eng = globalThis.__3dheat_engine;
         await globalThis.__heat3dNative.play(true);
+        // The engine's own work a frame (`frameWork`), apart from the display's pacing and the GPU.
+        const w = eng.frameWork;
+        const n0 = w?.n ?? 0;
         const dts = [];
         let last = performance.now();
         const until = last + ms;
@@ -269,7 +272,11 @@ async function attempt(rows) {
         await globalThis.__heat3dNative.play(false);
         const s = dts.slice(30).sort((a, b) => a - b);
         const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
-        return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1] };
+        const cpu = [];
+        for (let i = n0 + 30; w && i < w.n && cpu.length < w.cpu.length; i++) cpu.push(w.cpu[i % w.cpu.length]);
+        cpu.sort((a, b) => a - b);
+        const c = (p) => (cpu.length ? cpu[Math.min(cpu.length - 1, Math.floor(cpu.length * p))] : null);
+        return { n: s.length, p50: q(0.5), p99: q(0.99), max: s[s.length - 1], cpu: { p50: c(0.5), p99: c(0.99), max: cpu.length ? cpu[cpu.length - 1] : null } };
       }, FRAMES_MS);
       if (PROFILE) {
         const { profile: prof } = await rt.send('Profiler.stop');
@@ -306,6 +313,7 @@ for (const rows of loads) {
         ` ${r.load.ok ? `${(r.load.loadMs / 1000).toFixed(1)} s, ${r.load.rows} page rows, resident ${r.load.resident} dropped ${r.load.dropped}` : `FAILED ${r.load.error}`}` +
         ` | page peak ${gb(r.memory.peak.page)} GB, core peak ${gb(r.memory.peak.app)} GB, machine ${gb((r.memory.before?.free ?? 0) - r.memory.peak.freeMin)} GB used at peak` +
         (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms` : '') +
+        (r.frames?.cpu?.p99 != null ? ` (engine work p50 ${r.frames.cpu.p50.toFixed(1)} p99 ${r.frames.cpu.p99.toFixed(1)} max ${r.frames.cpu.max.toFixed(1)} ms)` : '') +
         (r.heap ? ` | JS heap ${gb(r.heap.usedSize)} GB, array buffers ${gb(r.heap.backingStorageSize ?? 0)} GB` : '') +
         (r.load.ok && r.load.stats?.rows ? ` | core ${Math.round(((r.memory.after?.app ?? 0) - (r.memory.before?.app ?? 0)) / r.load.stats.rows)} B/row held after` : ''),
     );
