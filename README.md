@@ -4,7 +4,7 @@
 
 3DHeat shows where things happened in a game - where players went, fought and fell - as **glowing colours you can fly through**, or as **little 3D figures that replay the match**, and it finds what stands out by itself. It handles millions of rows and thousands of matches, in the browser, on the graphics card (WebGPU, or WebGL2).
 
-**How far it goes:** in the desktop app, **400 million points** as heat bars or a cloud and **50 to 100 million** as a live heatmap, at **60 fps** with the camera moving, on one PC with an RTX 5080 and 64 GB of RAM (measured, synthetic data: [method and every number](https://holdi601.github.io/3DHeat/capacity-benchmark.html), [where it stops and why](https://holdi601.github.io/3DHeat/app-limits.html)). In a browser with WebGPU: 100 million points of heat at 60 fps.
+**How far it goes:** in the desktop app, **400 million points** as heat bars or a cloud and **50 to 100 million** as a live heatmap, at **60 fps** on screen (the frames the app presented) with the camera moving, on one quiet PC with an RTX 5080 and 64 GB of RAM (measured, synthetic data: [method and every number](https://holdi601.github.io/3DHeat/capacity-benchmark.html), [where it stops and why](https://holdi601.github.io/3DHeat/app-limits.html)). In a browser with WebGPU: 100 million points of heat at 60 fps.
 
 ![Heat of ten tank matches over a demo valley](docs/assets/img/en/heat-hero.webp)
 

@@ -18,6 +18,8 @@ How many recorded points can 3DHeat turn into a live heatmap and still move smoo
 
 Every limit behind these numbers, where it lives in the code and the idea to raise it: [App limits](app-limits.md).
 
+**Checked on the frames shown.** In the app the picture on screen is the native viewport's: a mark counts only when its presents (the pictures it put on screen) and its GPU time hold it, never the page's frames alone. Every 60 fps figure in the table above holds that way, with the whole map in view (orbit and pan; presents p99 / viewport GPU p99, ms): bars 400M 18.4 / 1.7 (open map 17.9 / 1.0), cloud 400M 18.4 / 2.4, heat in 3D 100M 17.9 / 14.6 (open map 50M 17.9 / 17.1), the 2D map 100M 18.0 / 11.8 (open map 18.8 / 14.3), Difference 50M 18.0 / 14.9, Team heat 5M 18.1 / 15.5 (open map 1M 17.8 / 14.7), Lines 5M 17.8 / 11.2 (open map 1M 17.6 / 1.1). The whole-run presents in the raw results are higher (31 to 33 ms for heat at 50M) because they include the close zoom, which is judged on its own. In the browser the page's frames are the frames shown. Runs later the same day on a busier PC, with someone at it, missed these marks with 3 to 5 % of frames one refresh late even where the card's work was 1 to 2 ms ([What limits each number](#what-limits-each-number)); the cause is open, and the probe now judges every mark on the presents and the GPU time.
+
 Ranges cover the two test maps (a small, busy CS2-sized map and a large open map); the tables below have each number with its frame times. Flying in close to a dense spot costs more than the overview, see [Close in](#close-in). Every number is a load of synthetic data anyone can make again with one command ([Run it yourself](#run-it-yourself)).
 
 ## The PC it was measured on

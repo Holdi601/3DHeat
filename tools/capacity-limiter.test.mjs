@@ -195,6 +195,25 @@ describe("capacity limiter", () => {
     expect(view.phases.map((p) => p.phase)).toEqual(["orbit", "pan"]);
     expect(view.present.p99).toBe(18.9);
     expect(heldAt(view, 60)).toBe(true);
+    // The page's frames in time are not enough: the presents (what is on screen) and the GPU time count.
+    expect(
+      heldAt(
+        { p99: 17.3, present: { p99: 27.0 }, viewportGpu: { p99: 15.8 } },
+        60,
+      ),
+    ).toBe(false);
+    expect(
+      heldAt(
+        { p99: 17.3, present: { p99: 18.0 }, viewportGpu: { p99: 24.0 } },
+        60,
+      ),
+    ).toBe(false);
+    expect(
+      heldAt(
+        { p99: 17.3, present: { p99: 18.0 }, viewportGpu: { p99: 14.9 } },
+        60,
+      ),
+    ).toBe(true);
     const zoom = partOf(r, "zoom");
     expect(heldAt(zoom, 60)).toBe(false);
     expect(limiterOf(load(100e6, [r]), zoom, 60).kind).toBe("gpu:fold");

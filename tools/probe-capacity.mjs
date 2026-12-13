@@ -28,8 +28,11 @@
  *   gpu      NVIDIA utilisation (p50) and memory (max) over the motion, from nvidia-smi
  *   memory   the app's and its page's private bytes and the machine's free memory
  *
- * Verdicts: `60 fps` when the frame p99 is within 2.5 ms of 1000/60 ms (under 1 % of frames missed a refresh
- * of a 60 Hz display), `30 fps` within 2.5 ms of 1000/30 ms; `work60`/`work30` the same on the work time
+ * Verdicts: `60 fps` when what reaches the screen - in the app the native viewport's presents, never the page's
+ * frames alone (the worse of the two counts) - has its p99 within 2.5 ms of 1000/60 ms (under 1 % of frames
+ * missed a refresh of a 60 Hz display) and the viewport's GPU p99 fits as well, judged with the whole map in
+ * view (orbit, pan; close zoom apart as `zoom60`/`zoom30`); `30 fps` the same within 2.5 ms of 1000/30 ms;
+ * `work60`/`work30` the same on the work time
  * (viewport GPU p99 and engine CPU p99, whichever is larger), free of the display's pacing.
  *
  * The app's window is shown without ever taking the focus (a hidden window's frames are paced by WebView2,

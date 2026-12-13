@@ -61,8 +61,11 @@ export function partOf(r, which) {
 
 /** Whether frames and presents (p99) held `fps` on a refresh of `per` ms: within 2.5 ms of a refresh or two. */
 export function heldAt(r, fps) {
+  // What reaches the screen: in the app the native viewport's presents (the page's frames are not what is shown,
+  // and may run ahead of them), the worse of the two; and the viewport's GPU time must fit the frame as well.
   const seen = Math.max(r?.p99 ?? Infinity, r?.present?.p99 ?? 0);
-  return seen <= 1000 / fps + 2.5;
+  const gpu = r?.viewportGpu?.p99 ?? 0;
+  return seen <= 1000 / fps + 2.5 && gpu <= 1000 / fps + 2.5;
 }
 
 /**
