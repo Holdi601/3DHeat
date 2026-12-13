@@ -19,6 +19,11 @@ import type { Rgb } from '../race/geometry';
 
 export type GadgetKind =
   | 'throw-drone'
+  | 'siege-drone'
+  | 'shock-drone'
+  | 'kludge-drone'
+  | 'ratero-drone'
+  | 'yokai-drone'
   | 'wall-camera'
   | 'bulletproof-camera'
   | 'barbed-wire'
@@ -50,7 +55,7 @@ export type GadgetKind =
   | 'device';
 
 export const GADGET_KINDS: GadgetKind[] = [
-  'throw-drone', 'wall-camera', 'bulletproof-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade',
+  'throw-drone', 'siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone', 'wall-camera', 'bulletproof-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade',
   'breach-charge', 'hard-breach-charge', 'sticky-charge', 'floor-trap', 'claymore', 'one-way-window', 'armor-panel', 'grenade',
   'smoke-grenade', 'stun-grenade', 'gas-canister', 'jammer', 'proximity-sensor', 'laser-gate', 'supply-box', 'defuser',
   'decoy-projector', 'hologram-decoy', 'light-wall-projector', 'lance-spike', 'robot-shell', 'view-blocker', 'device',
@@ -64,6 +69,9 @@ const STEEL: Rgb = [0.42, 0.44, 0.46];
 const WIRE: Rgb = [0.55, 0.56, 0.58];
 const CHARGE: Rgb = [0.48, 0.46, 0.3];
 const LENS: Rgb = [0.08, 0.1, 0.14];
+
+/** The drones of their own (`siege-drone`...): one class with the plain throwable drone. */
+export const DRONE_KINDS: ReadonlySet<GadgetKind> = new Set<GadgetKind>(['siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone']);
 
 /** A small light: a lens or an LED, `r` across. */
 function light(k: Kit, f: number, s: number, u: number, r: number, col: Rgb): void {
@@ -84,6 +92,60 @@ export function buildGadget(kind: GadgetKind): Template {
       tube(T, fr, [0, -w / 2 + 0.04, r], [0, w / 2 - 0.04, r], 0.045, 0.045, grey(0.85), 10);
       light(k, 0.045, 0, r + 0.01, 0.018, LENS);
       tube(F, fr, [-0.03, 0, r - 0.01], [-0.16, 0, 0.012], 0.008, 0.006, PAINT.dark, 4);
+      break;
+    }
+    case 'siege-drone':
+    case 'shock-drone':
+    case 'kludge-drone': {
+      // Rainbow Six Siege's throwable drone, said to follow the ReconRobotics Throwbot 2 (published 20.1 cm across the
+      // wheels, 11.4 cm high, 0.6 kg): two wheels of 11.4 cm on one axle, the body between, a camera ahead, the tail
+      // behind; the wheels' 3.5 cm width, the tail and the camera are estimates. Twitch's shock drone carries a taser's
+      // short barrel on its back, Brava's Kludge drone a hacking module with an antenna (estimates from the game's
+      // public descriptions).
+      const r = 0.057;
+      const w = 0.201;
+      for (const o of [-1, 1]) wheel(F, fr, o * (w / 2 - 0.0175), r, r, 0.035, PAINT.tyre, PAINT.metal, o);
+      tube(T, fr, [0, -w / 2 + 0.035, r], [0, w / 2 - 0.035, r], 0.036, 0.036, grey(0.85), 10);
+      light(k, 0.036, 0, r + 0.008, 0.015, LENS);
+      tube(F, fr, [-0.025, 0, r - 0.01], [-0.14, 0, 0.01], 0.007, 0.005, PAINT.dark, 4);
+      if (kind === 'shock-drone') {
+        block(F, fr, [-0.005, 0, r + 0.04], 0.05, 0.03, 0.02, PAINT.dark);
+        tube(F, fr, [0.02, 0, r + 0.045], [0.06, 0, r + 0.045], 0.007, 0.007, PAINT.metal, 6);
+        light(k, 0.062, 0, r + 0.045, 0.005, LASER);
+      }
+      if (kind === 'kludge-drone') {
+        block(T, fr, [-0.01, 0, r + 0.045], 0.06, 0.06, 0.025, grey(0.7));
+        tube(F, fr, [-0.03, 0.02, r + 0.055], [-0.06, 0.03, r + 0.16], 0.003, 0.002, PAINT.dark, 4);
+        light(k, 0.02, 0, r + 0.06, 0.006, RED);
+      }
+      break;
+    }
+    case 'ratero-drone': {
+      // Flores' RCE-Ratero charge: a small four-wheeled remote-controlled car carrying an explosive charge, about
+      // 22 x 14 cm (estimates from the game's public description; no size is published).
+      const r = 0.03;
+      for (const x of [-0.07, 0.07]) for (const o of [-1, 1]) blob(F, fr, [x, o * 0.065, r], [r, 0.011, r], PAINT.tyre);
+      block(T, fr, [0, 0, r + 0.01], 0.2, 0.1, 0.03, grey(0.8));
+      block(F, fr, [-0.01, 0, r + 0.045], 0.12, 0.08, 0.04, CHARGE);
+      light(k, 0.05, 0, r + 0.07, 0.006, RED);
+      light(k, 0.1, 0, r + 0.015, 0.01, LENS);
+      break;
+    }
+    case 'yokai-drone': {
+      // Echo's Yokai: a small hovering drone that clings to a ceiling and fires ultrasonic bursts from its acoustic
+      // device - four shrouded rotors round a round body with the camera and the speaker's disc underneath. About
+      // 25 cm across (Ubisoft describes it; no size is published, so its sizes are estimates).
+      const u = 0.05;
+      blob(T, fr, [0, 0, u], [0.045, 0.045, 0.03], grey(0.82));
+      tube(F, fr, [0, 0, u - 0.018], [0, 0, u - 0.042], 0.03, 0.026, PAINT.dark, 10);
+      light(k, 0.04, 0, u - 0.015, 0.012, LENS);
+      for (const a of [0.25, 0.75, 1.25, 1.75].map((q) => q * Math.PI)) {
+        const f = Math.cos(a) * 0.085;
+        const sd = Math.sin(a) * 0.085;
+        tube(F, fr, [Math.cos(a) * 0.035, Math.sin(a) * 0.035, u], [f, sd, u], 0.008, 0.008, PAINT.dark, 4);
+        ring(T, fr, f, sd, u + 0.008, 0.042, grey(0.7), 1, 14, 0.036);
+        ring(F, fr, f, sd, u + 0.004, 0.033, PAINT.metal, 0.6, 12);
+      }
       break;
     }
     case 'wall-camera': {

@@ -98,7 +98,7 @@ describe('round 51: Arma 3', () => {
     ['[GER] Kubelwagen  - Grey Hood', 'Car', 'kubelwagen'],
     ['[GER] Medical Kubelwagen - Beige Hood', 'Car', 'kubelwagen'],
     ['R71 Dark', 'Car', 'motorcycle-sidecar'],
-    ['Jawa 353', 'Car', 'motorcycle'],
+    ['Jawa 353', 'Car', 'jawa-353'], // its own since round 54
     ['Sedan', 'Car', 'car-sedan'],
     ['SUV 4x4 Armoured (UK)', 'Car', 'car-sedan'],
     ['Z-157 Transport Covered', 'Truck', 'zil-131-covered'],
@@ -115,7 +115,7 @@ describe('round 51: Arma 3', () => {
     ['ИЛ-76ТД', 'Plane', 'il-76md'],
     ['M2 HMG .50 (Raised)', 'Static weapon', 'm2-hmg-raised'],
     ['L7A2 GPMG (Sustained Fire - Mid)', 'Static weapon', 'l7a2-sf-mid'],
-    ['M41A4 TOW', 'Static weapon', 'emplacement-atgm'],
+    ['M41A4 TOW', 'Static weapon', 'm220-tow-tripod'], // its own since round 54
     ["9K133-1 'Kornet-M'", 'Static weapon', 'kornet-tripod'],
     ['S-750 Rhea', 'Static weapon', '5p85s-s-300-tel'],
   ])('%s (%s) gets its nearest figure %s', (name, type, figure) => {

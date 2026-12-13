@@ -41,10 +41,10 @@ describe('round 48: names and types from the recordings', () => {
     // Cyrillic letters typed for Latin ones.
     ['\u041cig-21 (CAS)', 'Plane', 'mig-21mf'],
     // Tacview's dropped stores.
-    ['fuel_tank_370gal', 'Misc+Container', 'drop-tank'],
-    ['PTB-800-MIG21', 'Misc+Container', 'drop-tank'],
+    ['fuel_tank_370gal', 'Misc+Container', 'f16-370-gal-tank'], // its own since round 54
+    ['PTB-800-MIG21', 'Misc+Container', 'ptb-800'], // its own since round 54
     ['PTB-490C-MIG21', 'Misc+Container', 'drop-tank-small'],
-    ['HB_F-4E_EXT_WingTank_R', 'Misc+Container', 'drop-tank'],
+    ['HB_F-4E_EXT_WingTank_R', 'Misc+Container', 'f4-370-gal-tank'], // its own since round 54
     ['AIM-9S (WHITE)', 'Misc+Container', 'aim-9m'],
   ])('%s (%s) is drawn as %s', (name, type, figure) => {
     expect(figureFor([name], [type])).toBe(figure);

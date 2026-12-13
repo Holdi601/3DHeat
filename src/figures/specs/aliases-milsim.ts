@@ -299,7 +299,6 @@ const ALIASES: Record<string, string> = {
   '[ger] radio kubelwagen  - grey hood': 'kubelwagen',
   'r71 dark': 'motorcycle-sidecar',
   'r71 camo': 'motorcycle-sidecar',
-  'jawa 353': 'motorcycle',
   'sedan': 'car-sedan',
   'suv 4x4 armoured': 'car-sedan',
   // Trucks by their nearest figures: the ZiL-157 as the later ZiL-131 (both Soviet 6x6), the M54 5-ton as its
@@ -350,7 +349,6 @@ const ALIASES: Record<string, string> = {
   'l7a2 gpmg (sustained fire - low)': 'l7a2-sf-low',
   'l7a2 gpmg (sustained fire - mid)': 'l7a2-sf-mid',
   'l7a2 gpmg (sustained fire - high)': 'l7a2-sf-high',
-  'm41a4 tow': 'emplacement-atgm',
   "9k133-1 'kornet-m'": 'kornet-tripod',
   '9k133 kornet': 'kornet-tripod',
   // Arma 3's Mk6 (a game design, 82 mm) as the nearest real 82 mm infantry mortar; an 'M6' only when typed a mortar
@@ -411,7 +409,64 @@ const ALIASES: Record<string, string> = {
   'class:leader': 'squad-leader',
   'class:officer': 'officer',
   'class:engineer': 'engineer',
+  // Squad's crewman kit (the converter's `role`, 0.6.0): the vehicle crew figure.
+  'class:crewman': 'crew',
   'class:explosivespecialist': 'explosive-specialist',
+  // Round 54. Arma 3: the ejection seats a pilot leaves behind (recorded as a vehicle typed Car); the TOW and AGS-30
+  // on their tripods; the WW2 M3A1 scout car; the Jawa 353; the Wrangler; the karts; the unarmed RHIB is the 11 m NSW
+  // RIB its armed versions already are (the identification an estimate); rows in Cyrillic of vehicles the catalogue
+  // has; Arma 3's Tempest is drawn as the Typhoon (as its other versions), its Zamak as the KamAZ; the PRP-3 (on the
+  // BMP-1's chassis) as the BMP-1, the FV4201 as the Chieftain Mk 3, the Octavia as the class sedan (all nearest); the
+  // LGI (51 mm) as the nearest light mortar.
+  'k36d-5 ejection seat': 'k-36d-seat',
+  'k-36d-5 ejection seat': 'k-36d-seat',
+  'aces ii ejection seat': 'aces-ii-seat',
+  'm41a4 tow': 'm220-tow-tripod',
+  'ags-30 (6p17)': 'ags-30-tripod',
+  'scout m3': 'm3-scout-car',
+  'jawa 353': 'jawa-353',
+  'jeep wrangler': 'jeep-wrangler-jk',
+  'jeep wrangler lmg': 'jeep-wrangler-lmg',
+  'kart': 'go-kart',
+  'rhib (unarmed)': 'nsw-rib',
+  '2с6м тунгуска-м': '2k22-tunguska',
+  'газ тигр-м (арбалет-дм)': 'gaz-tigr',
+  'камаз-63968 тайфун-к (мто)': 'ural-typhoon-u',
+  'tempest fuel': 'ural-typhoon-u',
+  'tempest medical': 'ural-typhoon-u',
+  'zamak medical': 'kamaz-43101',
+  'zamak fuel': 'kamaz-43101',
+  'prp-3': 'bmp-1',
+  "fv4201 'chieftain'": 'chieftain-mk3',
+  'octavia': 'car-sedan',
+  'skoda octavia': 'car-sedan',
+  'lance grenade individuel (lgi)': 'm6-895-mortar',
+  // Squad's blueprint names (the converter's `vehicle` column, 0.6.0): the matcher's prefix lookup extends each to its
+  // faction and colour variants. Emplacements on their own tripods; the PP87 (82 mm) as the 2B14, the Mk 19 on its
+  // tripod as the HK GMG (the same 1.09 m length), the HJ-8 as the TOW launcher, the ACV-15 (an AIFV grown from the
+  // M113) as the M113 and the Cobra II as the Cobra (nearest).
+  'bp_m252mortar': 'm252-mortar',
+  'bp_2b14podnosmortar': '2b14-podnos',
+  'bp_m1937mortar': 'bm-37-mortar',
+  'bp_pp87mortar': '2b14-podnos',
+  'bp_spg9_tripod': 'spg-9',
+  'bp_zu-23_emplacement': 'zu-23-2',
+  'bp_kord_tripod': 'kord-6t7',
+  'bp_dshk': 'dshkm-tripod',
+  'bp_m2_tripod': 'm2-hmg-tripod',
+  'bp_mk19_tripod': 'hk-gmg-tripod',
+  'bp_kornet_tripod': 'kornet-tripod',
+  'bp_bgm71tow_tripod': 'm220-tow-tripod',
+  'bp_hj-8atgm': 'm220-tow-tripod',
+  'bp_ammocrate': 'ammo-crate',
+  'bp_quadbike': 'quad-bike',
+  'bp_m1064': 'm113',
+  'bp_acv-15': 'm113',
+  'bp_cobra2': 'otokar-cobra',
+  // The unarmed technicals (transport, logistics) are the plain pickup, the mortar one the mortar pickup.
+  'bp_technical4seater_transport': 'pickup',
+  'bp_technical4seater_logi': 'pickup',
+  'bp_technical2seater_mortar': 'technical-mortar',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

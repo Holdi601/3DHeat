@@ -399,6 +399,23 @@ const tank = (length: number, diameter: number) => pod(length, diameter, { nose:
 M['drop-tank-small'] = { ...tank(3.4, 0.55), cls: 'drop-tank' };
 M['drop-tank'] = { ...tank(4.6, 0.74), cls: 'drop-tank' };
 M['drop-tank-large'] = { ...tank(5.9, 0.9), cls: 'drop-tank' };
+// Drop tanks of their own (round 54). Published: the F-16's 370 US gal wing tank, 5.56 m long and 0.673 m across
+// (18.25 ft, 26.5 in; USAF, Luke AFB). No size is published for the others: each is an estimate by its capacity from
+// that tank (the US tanks of 300-370 gal keep its diameter about, the length scales with the volume), the shape from
+// public photographs - the F-16's 300 gal centreline tank about 5.2 x 0.62 m, the F/A-18's FPU-8/A (330 gal, a
+// cylinder with blunter ends) 4.9 x 0.66 m, the F-4's 370 gal wing tank 6.1 x 0.66 m (scaled from a McDonnell stores
+// drawing) and its 600 gal centreline tank 5.9 x 0.85 m, the 800 l tanks (PTB-800) 4.4 x 0.55 m, the 1,100-1,150 l
+// ones (PTB-1150) 4.9 x 0.62 m, the Mirage 2000's RPL 522 (1,300 l) 5.1 x 0.64 m, the MiG-19's PTB-760 4.3 x 0.54 m.
+const ownTank = (length: number, diameter: number, nose = 0.18, tail = 0.3): MissileFigureSpec & { cls: string } => ({ ...pod(length, diameter, { nose: 'ogive', profile: [[0, 0.02], [nose * 0.5, diameter * 0.36], [nose, diameter * 0.5], [1 - tail, diameter * 0.5], [1, diameter * 0.08]] }), cls: 'drop-tank' });
+M['f16-370-gal-tank'] = ownTank(5.56, 0.673, 0.24, 0.3);
+M['f16-300-gal-tank'] = ownTank(5.2, 0.62, 0.2, 0.28);
+M['fpu-8a-tank'] = ownTank(4.9, 0.66, 0.14, 0.18);
+M['f4-370-gal-tank'] = ownTank(6.1, 0.66, 0.26, 0.32);
+M['f4-600-gal-tank'] = ownTank(5.9, 0.85, 0.2, 0.28);
+M['ptb-800'] = ownTank(4.4, 0.55);
+M['ptb-1150'] = ownTank(4.9, 0.62);
+M['rpl-522'] = ownTank(5.1, 0.64, 0.22, 0.3);
+M['ptb-760'] = ownTank(4.3, 0.54);
 
 // The V-1 flying bomb: a stubby wing, the pulse jet riding on top at the tail (8.32 x 5.37 m).
 const A: Named<FixedWingSpec> = {
@@ -491,11 +508,11 @@ const DCS_NAMES_2: Record<string, string> = {
   // the BL755's bomblet (DCS's weapon table), only as a weapon: the bare word is no alias.
   // Drop tanks (round 48: the most frequent "none" in the local Tacview recordings) by their names' size; the
   // Soviet rocket pods UB-13 and B-20 nearest the seven-tube pod.
-  'fuel_tank_370gal': 'drop-tank', 'fuel_tank_300gal': 'drop-tank', 'fuel tank 300 gal': 'drop-tank', 'fuel tank 370 gal': 'drop-tank', 'fpu-8a': 'drop-tank', 'fpu_8a': 'drop-tank',
+  'fuel_tank_370gal': 'f16-370-gal-tank', 'fuel_tank_300gal': 'f16-300-gal-tank', 'fuel tank 300 gal': 'f16-300-gal-tank', 'fuel tank 370 gal': 'f16-370-gal-tank', 'fpu-8a': 'fpu-8a-tank', 'fpu_8a': 'fpu-8a-tank',
   'fuel tank 1000 gal': 'drop-tank-large', 'fuel tank 610 gal': 'drop-tank-large', 'fuel tank 600 gal': 'drop-tank-large', '275 gal fuel tank': 'drop-tank-small', 'fuel tank 335 gal': 'drop-tank',
-  '800l tank': 'drop-tank', '1100l tank': 'drop-tank', 'fuel tank 1500 l': 'drop-tank-large', 'rp35 pylon fuel tank': 'drop-tank', 'm2kc_rpl_522': 'drop-tank', 'm2kc_rpl_541': 'drop-tank',
-  'ptb-800': 'drop-tank', 'ptb-1150': 'drop-tank', 'ptb-1500': 'drop-tank-large', 'ptb_1500': 'drop-tank-large', 'ptb-150': 'drop-tank-small', 'ptb-490': 'drop-tank-small', 'ptb760': 'drop-tank', 'ptb-760': 'drop-tank', 'ptb_400': 'drop-tank-small',
-  'hb_f-4e_ext_center_fuel_tank': 'drop-tank', 'hb_f-4e_ext_wingtank': 'drop-tank', 'lns_viggen_xtank': 'drop-tank',
+  '800l tank': 'ptb-800', '1100l tank': 'ptb-1150', 'fuel tank 1500 l': 'drop-tank-large', 'rp35 pylon fuel tank': 'drop-tank', 'm2kc_rpl_522': 'rpl-522', 'm2kc_rpl_541': 'drop-tank',
+  'ptb-800': 'ptb-800', 'ptb-1150': 'ptb-1150', 'ptb-1500': 'drop-tank-large', 'ptb_1500': 'drop-tank-large', 'ptb-150': 'drop-tank-small', 'ptb-490': 'drop-tank-small', 'ptb760': 'ptb-760', 'ptb-760': 'ptb-760', 'ptb_400': 'drop-tank-small',
+  'hb_f-4e_ext_center_fuel_tank': 'f4-600-gal-tank', 'hb_f-4e_ext_wingtank': 'f4-370-gal-tank', 'lns_viggen_xtank': 'drop-tank',
   'ub-13': 'rocket-pod-7', 'b-20': 'rocket-pod-7', 'aim-9s': 'aim-9m',
   'sprd-99': 'jato-booster', 'sprd_99twin': 'jato-booster', 'zell booster': 'jato-booster', 'ab-212_m134_l': 'm134-minigun', 'ab-212_m134_r': 'm134-minigun', 'sorbtsiya': 'sorbtsiya-pod', 'mps-410': 'sorbtsiya-pod', 'kopyo': 'litening-pod', 'missile:heat': 'bomblet', 'lau-131': 'rocket-pod-7', 'lau-68': 'rocket-pod-7',
 };

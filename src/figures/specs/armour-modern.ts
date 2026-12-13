@@ -3032,3 +3032,99 @@ G['technical-mortar'] = { cls: 'technical', ...PICKUP, bed: 'none', addOns: [
 ] };
 
 export const ARMOUR_MODERN: SpecSet = { ground: G, aliases: ALIASES };
+
+// ---------------------------------------------------------------- round 54: ejection seats, the TOW and AGS-30 tripods, a scout car, a Wrangler, a kart
+
+/**
+ * An ejection seat as it lies after it left the aircraft (Arma 3 records the seat as a vehicle of its own, typed Car):
+ * the seat pan over the survival-kit box, the backrest, the parachute's headbox on top, the catapult rails and rocket
+ * behind, the yellow firing handles at the front of the pan. Its frame is dark metal, the cushions the team's colour.
+ */
+interface SeatSpec {
+  /** Overall height, the pan's (bucket's) width, the backrest's width, the depth front to back, metres. */
+  h: number;
+  w: number;
+  back: number;
+  d: number;
+  /** The firing handle between the knees (ACES II) rather than one at each side of the pan (K-36). */
+  centreHandle?: boolean;
+  /** The K-36's two telescopic stabilising booms, stowed up the back. */
+  booms?: boolean;
+}
+function ejectionSeat(s: SeatSpec): GroundSpec & { cls: string } {
+  const x0 = -s.d / 2;
+  const pan = 0.45;
+  const headH = 0.2;
+  const backTop = s.h - headH;
+  const handles: AddOn[] = s.centreHandle
+    ? [hb(s.d / 2 - 0.08, 0, pan + 0.02, 0.06, 0.12, 0.05, { paint: 'light' })]
+    : [hb(s.d / 2 - 0.12, s.w / 2 + 0.02, pan + 0.06, 0.12, 0.04, 0.14, { paint: 'light', mirror: true })];
+  const booms: AddOn[] = s.booms ? [-1, 1].map((o) => rod([x0 + 0.04, o * s.back * 0.3, 0.55], [x0 + 0.04, o * s.back * 0.3, s.h - 0.05], 0.045, MT)) : [];
+  return { cls: 'ejection-seat', chassis: 'static', bare: true, length: s.d, width: s.w + 0.04, hullHeight: s.h, addOns: [
+    // The survival kit under the pan, the pan's cushion, the pan's side walls.
+    bx(x0 + 0.2, s.d / 2 - 0.02, 0, 0.04, pan - 0.06, s.w - 0.04, DARK), bx(x0 + 0.2, s.d / 2 - 0.04, 0, pan - 0.06, pan + 0.04, s.w - 0.1),
+    hb(x0 + 0.2 + (s.d / 2 - 0.02 - x0 - 0.2) / 2, s.w / 2 - 0.02, pan + 0.04, s.d / 2 - x0 - 0.24, 0.04, 0.2, { ...DARK, mirror: true }),
+    // The backrest and its cushion, the headbox on top.
+    bx(x0 + 0.08, x0 + 0.2, 0, 0.1, backTop, s.back, DARK), bx(x0 + 0.2, x0 + 0.27, 0, pan + 0.06, backTop - 0.06, s.back - 0.08),
+    bx(x0 + 0.06, x0 + 0.34, 0, backTop, s.h, s.back * 0.85, DARK), bx(x0 + 0.2, x0 + 0.31, 0, backTop - 0.2, backTop, s.back * 0.5),
+    // The catapult's guide rails and the rocket behind the back.
+    ...[-1, 1].map((o) => rod([x0 + 0.06, o * s.back * 0.42, 0.06], [x0 + 0.06, o * s.back * 0.42, backTop], 0.05, MT)),
+    rod([x0 + 0.06, 0, 0.12], [x0 + 0.06, 0, backTop - 0.15], 0.11, DARK), ...booms, ...handles,
+  ] };
+}
+// K-36D-5 (Zvezda; the Su-35S and Su-57 seat): no dimensions are published. Zvezda's published occupant range for the
+// family is a sitting height of 810-980 mm and the installed seat weighs under 103 kg; the 1.45 m height, 0.62 m width
+// and 0.75 m depth are estimates from that range and public photographs.
+G['k-36d-seat'] = ejectionSeat({ h: 1.45, w: 0.62, back: 0.5, d: 0.75, booms: true });
+// ACES II (Collins Aerospace; the F-15, F-16, A-10, B-1, B-2 seat): the backrest 16 in (0.41 m) and the bucket at most
+// 20 in (0.51 m) wide, about 58 kg (published, ejectionsite.com); its 1.25 m height and 0.7 m depth are estimates.
+G['aces-ii-seat'] = ejectionSeat({ h: 1.25, w: 0.51, back: 0.41, d: 0.7, centreHandle: true });
+
+// M220 TOW launcher with the M41 ITAS sight (Arma 3's 'M41A4 TOW'; Squad's TOW tripod): the launch tube over the M220
+// tripod, the ITAS's target acquisition sight on the left, the fire-control box under it. The launcher's published
+// weight is about 93 kg and the BGM-71's 152 mm missile 1.17 m long; the 2.0 m, 0.22 m tube, its 1.0 m axis height,
+// the sight's and the legs' sizes are estimates from public photographs.
+const TOW_P: V3 = [0, 0, 1.0];
+G['m220-tow-tripod'] = { cls: 'emplacement-atgm', chassis: 'static', bare: true, length: 2.05, width: 1.4, hullHeight: 1.15, addOns: [
+  ...([[0.75, 0, 0], [-0.45, 0.6, 0], [-0.45, -0.6, 0]] as V3[]).map((f) => rod([0, 0, 0.72], f, 0.05, DARK)), hb(0, 0, 0.76, 0.22, 0.18, 0.12, DARK),
+  rod([0, 0, 0.8], [0, 0, 0.88], 0.08, DARK), rod(along(TOW_P, 0.02, -0.95), along(TOW_P, 0.02, 1.05), 0.22, {}, 0.2),
+  hb(-0.15, -0.24, 1.02, 0.6, 0.26, 0.34, DARK), hb(0.17, -0.24, 1.08, 0.04, 0.18, 0.16, GL), hb(-0.25, 0.05, 0.6, 0.4, 0.3, 0.24, DARK),
+] };
+// AGS-30 on its SAG-30 tripod: the 1.165 m, 16 kg launcher (published, Wikipedia) and its drum of 30 grenades on the
+// right; the 0.3 m barrel, the 0.35 m bore height and the tripod's reach are estimates from public photographs.
+G['ags-30-tripod'] = mgOnTripod({ gun: 1.165, barrel: 0.3, bore: 0.07, rx: [0.2, 0.18], h: 0.35, reach: 0.7, box: 0.26 });
+
+// White M3A1 Scout Car (Arma 3's 'Scout M3'; the name and its Truck type say this WW2 4x4): the open armoured body
+// over a long bonnet, the folding armoured windscreen, the roller bumper on the nose and the machine gun on the skate
+// rail round the fighting compartment - 5.61 x 2.03 m, 1.96 m (published, Wikipedia). The body's profile is an
+// estimate from public photographs.
+// The body 5.31 m, the roller in front making up the published length.
+G['m3-scout-car'] = { cls: 'scout-car', ...car(5.31, 2.03, [[-2.65, 1.55], [-2.55, 1.6], [0.2, 1.6], [0.45, 1.75], [0.6, 1.45], [2.1, 1.3], [2.65, 0.9]], [0.62, -0.5], 0.45, 0.55, 6), addOns: [
+  rod([2.8, -0.75, 0.6], [2.8, 0.75, 0.6], 0.3, DARK), ...[-1, 1].map((o) => rod([2.55, o * 0.6, 0.62], [2.8, o * 0.6, 0.6], 0.08, DARK)), bx(0.45, 0.55, 0, 1.45, 1.75, 1.85, GL),
+  ...[-1, 1].map((o) => rod([-2.45, o * 0.95, 1.65], [0.3, o * 0.95, 1.65], 0.04, MT)), rod([-2.45, -0.95, 1.65], [-2.45, 0.95, 1.65], 0.04, MT),
+  hb(-0.2, 0.7, 1.75, 0.2, 0.12, 0.18, DARK), rod([-0.1, 0.7, 1.82], [0.95, 0.7, 1.84], 0.05, MT),
+] };
+// Jeep Wrangler JK (2007-2018; Arma 3's 'Jeep Wrangler', the generation an estimate): two doors, 4.173 x 1.872 m,
+// 1.801 m on a 2.423 m wheelbase (published, Wikipedia); the upright grille and windscreen, the flat roof, the spare
+// wheel on the tailgate. The 'LMG' variant carries a light machine gun on a post over the back.
+// The body 3.95 m, the spare wheel behind making up the published length.
+const WRANGLER = car(3.95, 1.872, [[-1.975, 1.15], [-1.9, 1.78], [0.1, 1.8], [0.35, 1.2], [1.85, 1.15], [1.975, 0.85]], [0.69, -0.53], 0.39, 0.5, 6);
+const WRANGLER_SPARE = rod([-1.975, 0, 0.95], [-2.2, 0, 0.95], 0.76, { paint: 'tyre' });
+G['jeep-wrangler-jk'] = { cls: 'civilian-car', ...WRANGLER, addOns: [WRANGLER_SPARE] };
+G['jeep-wrangler-lmg'] = { cls: 'technical', ...WRANGLER, addOns: [WRANGLER_SPARE, rod([-1.2, 0, 1.8], [-1.2, 0, 2.1], 0.06, DARK), rod([-1.35, 0, 2.15], [-0.25, 0, 2.15], 0.05, MT)] };
+
+// A racing kart (Arma 3's Karts): the CIK-FIA limits are 1.82 m long, 1.40 m wide and 0.65 m high (published class
+// rules); the low tube frame, the seat, the steering wheel, the side pods and the nose fairing, four small tyres - the
+// wheels' 0.28 m and 0.13 m and the parts' sizes are estimates.
+G['go-kart'] = { cls: 'civilian-car', chassis: 'static', bare: true, length: 1.82, width: 1.4, hullHeight: 0.65, addOns: [
+  ...([[0.6, 0.13, 0.2], [-0.62, 0.14, 0.28]] as [number, number, number][]).flatMap(([x, r, w]) => [-1, 1].map((o) => rod([x, o * (0.7 - w), r], [x, o * 0.7, r], 2 * r, { paint: 'tyre', segments: 12 }))),
+  bx(-0.75, 0.7, 0, 0.05, 0.09, 0.9, DARK), bx(-0.45, -0.05, 0, 0.08, 0.5, 0.42), hb(0.84, 0, 0.18, 0.14, 0.9, 0.2), bx(0.3, 0.91, 0, 0.09, 0.22, 0.5),
+  hb(-0.15, 0.48, 0.17, 0.7, 0.18, 0.14, { mirror: true }), rod([0.4, 0, 0.18], [0.15, 0, 0.5], 0.03, DARK), rod([0.13, -0.15, 0.52], [0.13, 0.15, 0.52], 0.03, DARK),
+  rod([-0.62, -0.2, 0.25], [-0.62, 0.2, 0.25], 0.12, DARK), rod([-0.88, -0.55, 0.15], [-0.88, 0.55, 0.15], 0.04, DARK),
+] };
+
+// A stack of two wooden ammunition crates (Squad's ammo crates; the game's design): about 1.0 x 0.6 m, 0.6 m high
+// (estimates).
+G['ammo-crate'] = { cls: 'building', chassis: 'static', bare: true, length: 1.0, width: 0.6, hullHeight: 0.6, addOns: [
+  hb(0, 0, 0.15, 1.0, 0.6, 0.3, { shade: 0.6 }), hb(0, 0, 0.45, 0.95, 0.55, 0.3, { shade: 0.65 }), ...[-0.42, 0.42].map((x) => hb(x, 0, 0.3, 0.06, 0.62, 0.06, DARK)),
+] };

@@ -98,7 +98,8 @@ const BY_CLS: Record<string, SymbolClass> = {
 
 /** Classes the ground and missile domains share, by domain. */
 const MISSILE_CLS: Record<string, SymbolClass> = { sam: 'missile-sam', manpads: 'missile-sam', atgm: 'missile-agm' };
-const GROUND_CLS: Record<string, SymbolClass> = { sam: 'air-defence', manpads: 'air-defence', atgm: 'anti-tank' };
+// An ejection seat on the ground is no fighting unit: the plain 'misc' symbol (still drawn, it is no effect's domain).
+const GROUND_CLS: Record<string, SymbolClass> = { sam: 'air-defence', manpads: 'air-defence', atgm: 'anti-tank', 'ejection-seat': 'misc' };
 
 const DOMAIN_FALLBACK: Record<string, [Domain, SymbolClass]> = {
   person: [Domain.Person, 'infantry'],

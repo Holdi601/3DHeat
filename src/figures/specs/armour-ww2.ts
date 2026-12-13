@@ -2667,6 +2667,20 @@ const MINSK: RideShape = (() => {
     rods: [...b.rods!, { a: [0.35, 0.16, 0.32], b: [-0.9, 0.17, 0.5], r: 0.04, fixed: true }],
   };
 })();
+// Jawa 353 (JAWA-CZ 250 typ 353, 1954-1962; Arma 3's 'Jawa 353'): 1.98 x 0.67 m, 1.025 m (published,
+// armedconflicts.com); the deep valanced rear mudguard and the big headlamp nacelle over the fork are its look, their
+// sizes estimates from public photographs.
+const JAWA: RideShape = (() => {
+  const b = bike(1.98);
+  return {
+    ...b,
+    bodies: [
+      ...b.bodies,
+      { top: [[-0.35, 0.78], [-0.7, 0.75], [-1.0, 0.55]], bottom: [[-0.35, 0.45], [-0.7, 0.32], [-1.0, 0.3]], plan: [[-0.35, 0.1], [-0.7, 0.1], [-1.0, 0.08]], round: 3, stations: 6 },
+      { top: [[0.78, 1.0], [0.68, 1.02], [0.58, 0.98]], bottom: [[0.78, 0.86], [0.68, 0.82], [0.58, 0.86]], plan: [[0.78, 0.07], [0.68, 0.1], [0.58, 0.08]], round: 2, stations: 4 },
+    ],
+  };
+})();
 const HORSE: RideShape = {
   bodies: [{ top: [[-0.95, 1.4], [-0.7, 1.5], [0.0, 1.42], [0.45, 1.55], [0.75, 1.75], [1.0, 1.8], [1.25, 1.6]], bottom: [[-0.95, 1.05], [-0.6, 0.9], [0.35, 0.88], [0.65, 1.2], [0.9, 1.45], [1.25, 1.45]], plan: [[-0.95, 0.18], [-0.6, 0.3], [0.3, 0.3], [0.65, 0.17], [0.95, 0.12], [1.25, 0.08]], round: 2.2, stations: 16 }],
   rods: [
@@ -2685,6 +2699,7 @@ const RIDERS: Record<string, FigureEntry> = {
   'motorcycle-sidecar': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'sidecar', length: 2.4, width: 1.73, shape: SIDECAR }) },
   horse: { domain: 'ground', cls: 'cavalry', build: () => buildRide({ kind: 'horse', length: 2.4, width: 0.65, shape: HORSE }) },
   'minsk-125': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 1.97, width: 0.76, shape: MINSK }) },
+  'jawa-353': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 1.98, width: 0.67, shape: JAWA }) },
 };
 
 // ---------------------------------------------------------------- War Thunder vehicles that borrowed a relative, by their own outline

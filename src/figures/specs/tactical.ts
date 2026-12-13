@@ -9,7 +9,7 @@
 import type { FigureEntry } from '../catalog';
 import type { SpecSet } from './index';
 import { buildPerson, type Stance } from '../infantry';
-import { buildGadget, GADGET_KINDS } from '../gadgets';
+import { buildGadget, DRONE_KINDS, GADGET_KINDS } from '../gadgets';
 import { OPERATOR_CARRIES, operatorName, SIDE_BAND } from '../tactical';
 import { buildOperator, OPERATORS, operatorFigureName, operatorSlug } from '../operators';
 
@@ -34,7 +34,8 @@ for (const [name, { look, carries }] of Object.entries(OPERATORS)) {
   }
 }
 
-for (const kind of GADGET_KINDS) F[kind] = { domain: 'marker', cls: kind, build: () => buildGadget(kind) };
+// The drones of their own share the throwable drone's class.
+for (const kind of GADGET_KINDS) F[kind] = { domain: 'marker', cls: DRONE_KINDS.has(kind) ? 'throw-drone' : kind, build: () => buildGadget(kind) };
 
 /** Names in data for the gadget figures, beside their own. */
 const ALIASES: Record<string, string> = {

@@ -81,7 +81,7 @@ describe('close-quarters figures', () => {
     expect(c).not.toBeNull();
     expect(tacticalFigure(c, 0)).toBe('op-ash-rifle-attack');
     expect(tacticalFigure(c, 4)).toBe('op-mute-smg-defense');
-    expect(tacticalFigure(c, 1)).toBe('throw-drone');
+    expect(tacticalFigure(c, 1)).toBe('siege-drone');
     expect(hiddenRow(c, 3)).toBe(true);
     expect(hiddenRow(c, 5)).toBe(true);
     for (const r of [0, 1, 4]) expect(CATALOG[tacticalFigure(c, r)!]).toBeDefined();

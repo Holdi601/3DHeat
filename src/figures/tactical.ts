@@ -95,9 +95,9 @@ const BY_NAME: Record<string, GadgetKind> = {
   // Attack abilities that leave something behind.
   selmaaquabreacher: 'hard-breach-charge',
   breachinground: 'sticky-charge',
-  kludgedrone: 'throw-drone',
+  kludgedrone: 'kludge-drone',
   tacticalcrossbow: 'sticky-charge',
-  rceraterocharge: 'throw-drone',
+  rceraterocharge: 'ratero-drone',
   clustercharge: 'hard-breach-charge',
   traxstingers: 'floor-trap',
   kawanhivelauncher: 'sticky-charge',
@@ -110,7 +110,7 @@ const BY_NAME: Record<string, GadgetKind> = {
   rouprojectorsystem: 'light-wall-projector',
   egsdisruptor: 'grenade',
   exothermiccharge: 'hard-breach-charge',
-  shockdrone: 'throw-drone',
+  shockdrone: 'shock-drone',
   candela: 'stun-grenade',
   arguslauncher: 'wall-camera',
   ks79lifeline: 'grenade',
@@ -123,7 +123,7 @@ const BY_NAME: Record<string, GadgetKind> = {
   shockwire: 'jammer',
   armorpanel: 'armor-panel',
   tripconnector: 'laser-gate',
-  yokai: 'throw-drone',
+  yokai: 'yokai-drone',
   grzmotmine: 'floor-trap',
   fnattdreadmine: 'floor-trap',
   welcomemat: 'floor-trap',
@@ -313,11 +313,24 @@ export function hiddenRow(c: TacticalColumns, row: number): boolean {
   return !!c.pawn && HIDDEN_PAWN.test(textAt(c.pawn, row));
 }
 
+/**
+ * A drone row's figure by whose drone it is: Echo's are his Yokai (he has no other), Twitch's her shock drones (they
+ * replace her standard ones), any other Siege operator's the standard drone; a drone of no known operator the plain
+ * throwable drone. Flores' and Brava's own drones are told apart only where the data names them (`BY_NAME`).
+ */
+export function droneFigure(operator: string): string {
+  const op = operatorOf(operator);
+  if (!op) return 'throw-drone';
+  if (op.name === 'Echo') return 'yokai-drone';
+  if (op.name === 'Twitch') return 'shock-drone';
+  return 'siege-drone';
+}
+
 /** The figure a tactical table's row is drawn as (a soldier, a drone), null for a row drawn by none. */
 export function tacticalFigure(c: TacticalColumns, row: number): string | null {
   const pawn = textAt(c.pawn, row).trim().toLowerCase();
   if (pawn && HIDDEN_PAWN.test(pawn)) return null;
-  if (pawn === 'drone') return 'throw-drone';
+  if (pawn === 'drone') return droneFigure(textAt(c.operator, row));
   const cls = textAt(c.primaryClass, row).trim().toLowerCase();
   const carry = CARRY_OF_CLASS[cls] ?? 'rifle';
   const stance = stanceOf(textAt(c.stance, row));

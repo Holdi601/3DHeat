@@ -280,6 +280,8 @@ function fits(figure: string, domain: FigureDomain | null, antiAir = false): boo
   const d = CATALOG[figure]?.domain;
   if (!d || d === 'marker') return true;
   if (d === domain) return true;
+  // An ejection seat is typed as whatever the game makes it (Arma 3: a Car; elsewhere an aircraft's part): its name says what it is.
+  if (CATALOG[figure].cls === 'ejection-seat') return true;
   if (antiAir && d === 'person' && domain === 'ground' && CATALOG[figure].cls === 'soldier') return true;
   // Air and helicopter types overlap in data ("Aircraft" for a helicopter, a tiltrotor or drone called a
   // helicopter); ground and person do not. A fixed-wing figure is no helicopter: "Venom" typed as one is not the jet.

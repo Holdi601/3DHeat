@@ -12,7 +12,8 @@ import { buildGround } from './ground';
  * tower about 25 m up, a Patriot mast group's masts reach about 20 m.
  */
 /** A light 60 mm mortar stands on less than 0.8 m (the M2's 0.73 m barrel over its small baseplate). */
-const SHORTEST: Record<string, number> = { mortar: 0.5 };
+// An ejection seat is about 0.7 m deep (round 54).
+const SHORTEST: Record<string, number> = { mortar: 0.5, 'ejection-seat': 0.5 };
 const LONGEST: Record<string, number> = { rail: 35, ramp: 50, radar: 35, building: 60, helipad: 60, platform: 110 };
 const TALLEST: Record<string, number> = { sam: 11, radar: 30, building: 15, helipad: 8, platform: 85 };
 

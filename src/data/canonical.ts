@@ -150,7 +150,7 @@ const BY_SYMBOL: Partial<Record<SymbolClass, VehicleClass>> = {
 
 /** Figures whose symbol class says less than their own: a rider is no armoured car, a jet ski no tank, a quad bike no scout car. */
 const BY_FIGURE_CLASS: Record<string, VehicleClass> = {
-  cavalry: 'infantry', jetski: 'ship', quad: 'truck', motorcycle: 'truck', snowmobile: 'truck',
+  cavalry: 'infantry', jetski: 'ship', quad: 'truck', motorcycle: 'truck', snowmobile: 'truck', 'ejection-seat': 'other',
 };
 
 /** A vehicle's class by its names (most telling first) and type texts, as the figures match it. */
