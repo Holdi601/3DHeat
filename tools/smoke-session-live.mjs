@@ -38,6 +38,8 @@ const arg = (name, def) => {
 const APP = process.env.APP ?? 'http://127.0.0.1:5273/';
 const BIN = serveBin();
 const SECONDS = Number(arg('seconds', '30'));
+// Every sample and every play-clock event of both, printed (what the clock did, to read against each other).
+const TRACE = process.argv.includes('--trace');
 const DELAY = Number(arg('delay', '100'));
 const JITTER = Number(arg('jitter', '50'));
 const LOSS = Number(arg('loss', '0.03'));
@@ -115,7 +117,7 @@ const state = (v) =>
     const l = window.__live.useLive.getState();
     const s = l.watching ? l.sessions[l.watching] : null;
     const ds = window.__3dheat.useStore.getState().dataset;
-    return { watching: l.watching, fromHost: l.fromHost, received: s?.received ?? 0, lastTime: s?.lastTime ?? null, shownRows: l.shownRows, newest: ds?.timeRange[1] ?? null, playhead: window.__heat3dSession.client.engine.live.playhead, at: Date.now(), delay: l.delay, origin: ds?.timeOrigin ?? null, epochMs: ds?.epochMs ?? null, first: ds?.timeRange[0] ?? null, periodMs: l.periodMs, buildMs: l.buildMs };
+    return { watching: l.watching, fromHost: l.fromHost, received: s?.received ?? 0, lastTime: s?.lastTime ?? null, shownRows: l.shownRows, newest: ds?.timeRange[1] ?? null, playhead: window.__heat3dSession.client.engine.live.playhead, at: Date.now(), delay: l.delay, origin: ds?.timeOrigin ?? null, epochMs: ds?.epochMs ?? null, first: ds?.timeRange[0] ?? null, periodMs: l.periodMs, buildMs: l.buildMs, pnow: Math.round(performance.now()), line: !!window.__heat3dSession.client.engine.sessionClock, ver: window.__heat3dSession.client.view.ver?.get?.('play')?.join('.') ?? null, following: l.following };
   });
 
 async function admit(v, name, admitAs) {
@@ -243,7 +245,7 @@ try {
     // In the data's own time: each one's dataset counts from its own first row (`session/sharedTime.ts`).
     const abs = (x) => x.playhead + (x.epochMs !== null ? x.epochMs / 1000 : (x.origin ?? 0));
     plays.push(Math.abs(abs(h) + (m.at - h.at) / 1000 - abs(m)));
-    series.push({ at: m.at, h: +abs(h).toFixed(2), m: +abs(m).toFixed(2), hEnd: h.newest, mEnd: m.newest });
+    series.push({ at: m.at, h: +abs(h).toFixed(2), m: +abs(m).toFixed(2), hEnd: h.newest, mEnd: m.newest, ...(TRACE ? { hp: h.pnow, mp: m.pnow, hDelay: +h.delay.toFixed(2), mDelay: +m.delay.toFixed(2), hLine: h.line, mLine: m.line, hVer: h.ver, mVer: m.ver, hFol: h.following, mFol: m.following } : {}) });
     // The member's playhead held at the end of the data it has (its rows not in yet).
     if (m.newest !== null && m.newest - m.playhead < 0.02) atEnd++;
     await wait(500);
@@ -255,10 +257,11 @@ try {
   const ms = await state(a);
   console.log(`  time origin: host ${hs.origin} (epoch ${hs.epochMs}), member ${ms.origin} (epoch ${ms.epochMs})`);
   // Where they were apart, and what each one's view sync said about the play clock (printed when it failed).
-  if (q(plays, 0.9) >= 0.35 || fr.hop >= 0.3) {
+  if (TRACE || q(plays, 0.9) >= 0.35 || fr.hop >= 0.3) {
     const worst = plays.indexOf(Math.max(...plays));
-    console.log(`  samples around the widest gap: ${JSON.stringify(series.slice(Math.max(0, worst - 3), worst + 3))}`);
-    const ev = (v) => S(v, () => ({ now: Math.round(performance.now()), ev: window.__heat3dSession.client.view.events.filter((x) => /play|resync|line|retime|clock/.test(x)).slice(-40) }));
+    if (TRACE) for (const x of series) console.log(`  ${JSON.stringify(x)}`);
+    else console.log(`  samples around the widest gap: ${JSON.stringify(series.slice(Math.max(0, worst - 3), worst + 3))}`);
+    const ev = (v) => S(v, (all) => ({ now: Math.round(performance.now()), ev: window.__heat3dSession.client.view.events.filter((x) => all || /play|resync|line|retime|clock/.test(x)).slice(all ? -200 : -40) }), TRACE);
     console.log(`  host view events: ${JSON.stringify(await ev(host))}`);
     console.log(`  member view events: ${JSON.stringify(await ev(a))}`);
   }

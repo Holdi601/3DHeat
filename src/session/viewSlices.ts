@@ -33,12 +33,12 @@ import type { ObjectiveLayer } from '../match/objectives';
 import { useInspectStore } from '../state/inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
-import { shaped, type ClockAnchor, type ClockValue, type ViewSlice } from './viewSync';
+import { shaped, type ClockValue, type ViewSlice } from './viewSync';
 import { useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 import { playbackRange } from '../data/sessions';
-import { datasetOrigin, sharedClock } from './sharedTime';
+import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedTime';
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 
@@ -231,6 +231,8 @@ function applyFilters(v: unknown): void {
 
 /** The app's view slices. `engine` gives the live playhead. */
 export function appSlices(engine: () => Engine | null): ViewSlice[] {
+  /** The play clock's line the engine plays from (`lineClock`), and the engine's clock made from it. */
+  let driven: { clock: () => number | null; line: LineClock } | null = null;
   return [
     {
       key: 'tab',
@@ -701,6 +703,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           playbackDriver.session = !!a;
           if (!a) {
             e.sessionClock = null;
+            driven = null;
             return;
           }
           // The line holds while the play state it was made for does (a seek, pause or new speed here ends it
@@ -708,12 +711,21 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           const tl = useStore.getState().timeline;
           const made = { n: tl.seekNonce, speed: tl.speed, reverse: !!tl.reverse };
           // The line in the data's own time, read in this viewer's dataset time on each frame (its time 0 may move).
-          const prev = tl.playing && e.sessionClock ? sharedClock(e.sessionClock, playOrigin) : null;
+          // Playing by itself (no line yet, a member whose first rows came before the session's line): eased over
+          // from its own playhead, unless a seek of its own waits to be drawn (that is where it is, not eased to).
+          const own = e.seekShown === tl.seekNonce ? () => e.live.playhead + playOrigin() : null;
+          const prev = tl.playing ? (e.sessionClock ? sharedClock(e.sessionClock, playOrigin) : own) : null;
           const line = lineClock(a, serverNow, prev, () => {
             const t = useStore.getState().timeline;
             return t.playing && t.seekNonce === made.n && t.speed === made.speed && !!t.reverse === made.reverse;
           });
           e.sessionClock = sharedClock(line, () => -playOrigin());
+          driven = { clock: e.sessionClock, line };
+        },
+        // The line itself while the engine plays from it (not the moment of easing onto it): the data's own time.
+        lineTime: () => {
+          const e = engine();
+          return e && driven && e.sessionClock === driven.clock ? driven.line.line() : null;
         },
         glide: (t) => {
           const e = engine();
@@ -841,30 +853,4 @@ export const SLICE_WORDS: Record<string, string> = {
 /** The loaded data's time 0 in its source's own time: the play clock's offset (`sharedTime.ts`). */
 function playOrigin(): number {
   return datasetOrigin(useStore.getState().dataset);
-}
-
-/**
- * A playback clock from a session's line (`a`: time `t` at the server's time `w`, at `rate`): the time it says
- * now, while `still()` (the play state it was made for holds), else null. Taken over from the clock played
- * before (`prev`, the same play state on a line read anew) over half a second, not in a hop.
- */
-function lineClock(a: ClockAnchor, serverNow: () => number, prev: (() => number | null) | null, still: () => boolean): () => number | null {
-  const lineAt = (now: number) => a.t + ((now - a.w) / 1000) * a.rate;
-  let from: { at: number; dt: number } | null = null;
-  if (prev) {
-    const was = prev();
-    const now = serverNow();
-    if (was !== null && Math.abs(was - lineAt(now)) < 2 * Math.max(1, Math.abs(a.rate))) from = { at: now, dt: was - lineAt(now) };
-  }
-  return () => {
-    if (!still()) return null;
-    const now = serverNow();
-    let v = lineAt(now);
-    if (from) {
-      const u = (now - from.at) / 500;
-      if (u >= 1) from = null;
-      else v += from.dt * (1 - u);
-    }
-    return v;
-  };
 }

@@ -73,6 +73,8 @@ export interface ViewSlice {
     drive?(anchor: ClockAnchor | null, serverNow: () => number): void;
     /** Paused: eases the time to `t` (someone dragging the timeline) instead of jumping there. */
     glide?(t: number): void;
+    /** Playing from a line (`drive`): the line's own time now, not the moment of easing onto it; else null. */
+    lineTime?(): number | null;
   };
 }
 
@@ -86,6 +88,11 @@ export interface ViewEnv {
   send(kind: 'change' | 'state' | 'ask' | 'want' | 'clock' | 'release', json: string, to?: number[]): void;
   /** What data is loaded, said with the digest: a view is only compared on the same data (none: not compared by it). */
   dataKey?(): string;
+  /**
+   * The data the play clocks are compared on, when that is less than the whole of `dataKey`: a live game's rows
+   * (`live/live.ts`) differ in number on each viewer at any moment, its time does not. None: `dataKey`.
+   */
+  clockKey?(): string;
 }
 
 /** What the host's digest said, for the slices, its clocks and the rest the viewer checks (`ViewSync.onDigest`). */
@@ -96,6 +103,8 @@ export interface Digest {
   /** Each clock: its play state and its time `t` at the server's time `w`. */
   c: Record<string, ClockValue>;
   data: string;
+  /** The data the clocks are compared on (`ViewEnv.clockKey`); absent: `data`. */
+  ck?: string;
   /** Anything else the host put in (`digestExtra`): the shared layers' sequence and hashes. */
   x: Record<string, unknown>;
 }
@@ -191,6 +200,11 @@ const CLOCK_TOL_MS = 16;
 const CLOCK_RETRY_MS = 10_000;
 /** Past this (ms of the server's clock) easing would be seen racing: the whole view is taken again. */
 const CLOCK_EASE_MAX_MS = 1500;
+/**
+ * A playing clock put on someone's line off by up to this (seconds, times the speed) eases onto it (`lineClock`)
+ * rather than being sought there: a hop of the figures everyone sees.
+ */
+const PUT_EASE_S = 2;
 
 export class ViewSync {
   /** Keeps this viewer's view in sync with everyone's (sends its changes, takes theirs). */
@@ -384,12 +398,14 @@ export class ViewSync {
       if (s.clock) {
         const p = (cap ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
         // Microsecond times and whole milliseconds: what a clock needs, without 17 digits each on the line.
-        const value: ClockValue = { playing: !!p.playing, speed: p.speed ?? 1, reverse: !!p.reverse, t: Math.round(s.clock.time() * 1e6) / 1e6, w: Math.round(this.env.serverNow()) };
+        const value: ClockValue = { playing: !!p.playing, speed: p.speed ?? 1, reverse: !!p.reverse, t: Math.round(this.said(s) * 1e6) / 1e6, w: Math.round(this.env.serverNow()) };
         c[s.key] = value;
         h[s.key] = hashText(JSON.stringify([value.playing, value.speed, value.reverse]));
       } else h[s.key] = hashText(JSON.stringify(cap));
     }
-    return { ver, h, c, data: this.env.dataKey?.() ?? '', x: {} };
+    const data = this.env.dataKey?.() ?? '';
+    const ck = this.env.clockKey?.() ?? data;
+    return { ver, h, c, data, ...(ck !== data ? { ck } : {}), x: {} };
   }
 
   /** The host: its digest, every `DIGEST_MS`, when nothing of its own waits to go out (then it would say a view not sent yet). */
@@ -405,14 +421,14 @@ export class ViewSync {
     this.digests++;
     this.sentDigest = { ver: d.ver, h: d.h, x: xs };
     if (full) {
-      this.env.send('clock', JSON.stringify({ dg: 1, l: this.lamport, ver: d.ver, h: d.h, c: d.c, data: d.data, x }));
+      this.env.send('clock', JSON.stringify({ dg: 1, l: this.lamport, ver: d.ver, h: d.h, c: d.c, data: d.data, ...(d.ck !== undefined ? { ck: d.ck } : {}), x }));
       return;
     }
     const ver: Record<string, Ver> = {};
     const h: Record<string, string> = {};
     for (const [k, v] of Object.entries(d.ver)) if (!prev.ver[k] || prev.ver[k][0] !== v[0] || prev.ver[k][1] !== v[1]) ver[k] = v;
     for (const [k, v] of Object.entries(d.h)) if (prev.h[k] !== v) h[k] = v;
-    this.env.send('clock', JSON.stringify({ dg: 2, l: this.lamport, ...(Object.keys(ver).length ? { ver } : {}), ...(Object.keys(h).length ? { h } : {}), c: d.c, data: d.data, ...(xs !== prev.x ? { x } : {}) }));
+    this.env.send('clock', JSON.stringify({ dg: 2, l: this.lamport, ...(Object.keys(ver).length ? { ver } : {}), ...(Object.keys(h).length ? { h } : {}), c: d.c, data: d.data, ...(d.ck !== undefined ? { ck: d.ck } : {}), ...(xs !== prev.x ? { x } : {}) }));
   }
 
   /** The host's digest in: this viewer's view checked against it, slice by slice and clock by clock. */
@@ -440,19 +456,23 @@ export class ViewSync {
       const r = readClock(v);
       if (r) c[k] = r;
     }
-    const d: Digest = { ver, h, c, data: typeof msg.data === 'string' ? msg.data : '', x: rec(msg.x) };
+    const d: Digest = { ver, h, c, data: typeof msg.data === 'string' ? msg.data : '', ...(typeof msg.ck === 'string' ? { ck: msg.ck } : {}), x: rec(msg.x) };
     this.onDigest(d, from);
     if (!this.enabled || this.peek !== null) return;
     const now = this.env.now();
     // Data still coming, settling or asked for again already: compared next time.
     if (now < this.quietUntil || now - this.resyncAt < RESYNC_WAIT_MS) return;
-    if (this.env.dataKey && d.data !== this.env.dataKey()) return;
-    this.digests++;
+    // Other data: nothing compares. The same live game with other rows in hand (each viewer builds its own, a
+    // moment apart): its clocks still do - left out, a live member's clock was checked only when the row counts
+    // happened to match, and played seconds from the host's meanwhile (live smoke 2026-12-13).
+    const sameData = !this.env.dataKey || d.data === this.env.dataKey();
     const mine = this.digest();
+    if (!sameData && !(d.ck !== undefined && d.ck === mine.ck)) return;
+    this.digests++;
     const why: string[] = [];
     for (const s of this.env.slices()) {
       const k = s.key;
-      if (this.own.has(k) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
+      if (!sameData || this.own.has(k) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
       // [0, 0]: a whole view taken from someone who never changed it either - no version.
       const real = (v: Ver | undefined) => (v && v[0] > 0 ? v : undefined);
       const theirs = real(d.ver[k]);
@@ -519,7 +539,8 @@ export class ViewSync {
         continue;
       }
       const want = this.timeNow(hc, at);
-      const gapMs = (Math.abs(s.clock.time() - want) / Math.max(1e-3, Math.abs(hc.playing ? hc.speed : 1))) * 1000;
+      // The line played (where it eases to), not the moment of easing: a member easing onto the host's line is on it.
+      const gapMs = (Math.abs(this.said(s) - want) / Math.max(1e-3, Math.abs(hc.playing ? hc.speed : 1))) * 1000;
       if (!hc.playing) {
         if (Math.abs(s.clock.time() - want) > 1e-3) off(`time ${k}`);
         else this.tried.delete(`${k}@`);
@@ -562,6 +583,37 @@ export class ViewSync {
     this.resyncs.push({ at: Math.round(this.env.now()), why });
     if (this.resyncs.length > 200) this.resyncs.shift();
     this.note(`resync: ${why}`);
+  }
+
+  /**
+   * The time clock `s` says to others: the line it plays from, where it plays from one, not the moment of easing
+   * onto it (`lineClock`). Said mid-ease, a line moved (`retime`) went out as the one before it, and the members
+   * took each move one beat late (live smoke 2026-12-13: every "line play" a member took was the host's last move).
+   */
+  private said(s: ViewSlice): number {
+    return s.clock!.lineTime?.() ?? s.clock!.time();
+  }
+
+  /**
+   * This viewer's playing clock `key` as the session's line, said to everyone (as its own play would be), when it is
+   * not already: a live game's host keeps the live edge by moving the line (`retime`), which only the line's owner
+   * can. Its play began while the game's first rows loaded - held back as a load's, not a person's - so the host
+   * never owned the line, and its catch-ups reached the members late or not at all (live smoke 2026-12-13). True
+   * when the line is this viewer's; false out of sync, watching, while a load settles, or paused.
+   */
+  lead(key: string): boolean {
+    const s = this.env.slices().find((x) => x.key === key && x.clock?.drive);
+    if (!s || !this.enabled || this.peek !== null || this.readOnly() || this.own.has(key) || this.watchers.size) return false;
+    if (!((s.capture() ?? {}) as { playing?: boolean }).playing) return false;
+    const v = this.ver.get(key);
+    if (v && v[1] === this.env.me() && this.anchors.has(key)) return true;
+    if (this.env.now() < this.quietUntil || this.tickNo <= (this.keyQuiet.get(key) ?? -1)) return false;
+    this.ver.set(key, [++this.lamport, this.env.me()]);
+    this.dirty.add(key);
+    this.driveLocal(s);
+    this.rebase([key]);
+    this.note(`lead ${key}`);
+    return true;
   }
 
   /**
@@ -626,7 +678,7 @@ export class ViewSync {
         JSON.stringify({
           k: s.key,
           ver: v,
-          v: { ...(s.capture() as object), t: s.clock.time(), w: this.env.serverNow() },
+          v: { ...(s.capture() as object), t: this.said(s), w: this.env.serverNow() },
         }),
       );
     }
@@ -676,7 +728,7 @@ export class ViewSync {
       const vv = this.ver.get(sl.key);
       if (vv) ver[sl.key] = vv;
       if (sl.clock) {
-        s[sl.key] = { ...(v as object), t: sl.clock.time(), w: this.env.serverNow() };
+        s[sl.key] = { ...(v as object), t: this.said(sl), w: this.env.serverNow() };
         continue;
       }
       const json = JSON.stringify(v ?? null);
@@ -862,14 +914,27 @@ export class ViewSync {
         if (s.clock) {
           const v = readClock(e.value);
           if (!v) continue;
-          const wasPlaying = !!((s.capture() ?? {}) as { playing?: boolean }).playing;
+          const was = (s.capture() ?? {}) as { playing?: boolean; speed?: number; reverse?: boolean };
+          const wasPlaying = !!was.playing;
+          const before = s.clock.time();
           s.apply(v);
           const now = this.env.now();
           const drag = !v.playing && !wasPlaying && now - (this.lastRemoteSeek.get(k) ?? -Infinity) < DRAG_MS;
           this.lastRemoteSeek.set(k, now);
+          const want = this.timeNow(v, e.at);
+          // Playing on at the same speed, a little off: eased onto the line (`lineClock`), not sought there - a seek
+          // made the figures hop by the gap (live smoke 2026-12-13: a 6 s hop as the host's line came in).
+          const ease =
+            !!s.clock.drive &&
+            (this.peek !== null || this.enabled) &&
+            wasPlaying &&
+            v.playing &&
+            (was.speed ?? 1) === v.speed &&
+            !!was.reverse === v.reverse &&
+            Math.abs(before - want) <= PUT_EASE_S * Math.max(1, Math.abs(v.speed));
           // Paused, someone dragging the timeline: eased from step to step. Else the time, and playing, the line.
           if (drag && s.clock.glide) s.clock.glide(v.t);
-          else s.clock.seek(this.timeNow(v, e.at));
+          else if (!ease) s.clock.seek(want);
           if (this.peek !== null || this.enabled) this.drive(s, this.lineOf(v, e.at));
         } else s.apply(e.value);
       } catch {

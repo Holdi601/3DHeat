@@ -13,6 +13,11 @@ export function markLiveData(d: Dataset): void {
   live.add(d);
 }
 
+/** A live view's dataset. */
+export function isLiveData(d: Dataset | null | undefined): boolean {
+  return !!d && live.has(d);
+}
+
 /** `next` is the live view's newer dataset of the data `prev` showed. */
 export function liveSwap(prev: Dataset | null, next: Dataset | null): boolean {
   return !!prev && !!next && live.has(next) && live.has(prev) && sameData(prev, next);

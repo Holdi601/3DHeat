@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { shaped, ViewSync, type ClockAnchor, type ViewSlice } from './viewSync';
-import { datasetOrigin, sharedClock } from './sharedTime';
+import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedTime';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 interface Peer {
   id: number;
   state: { tab: string; mode: string; heat: { radius: number; ramp: number[] } };
-  clock: { playing: boolean; speed: number; t: number; n: number; anchor: ClockAnchor | null; made: number; glide: number | null };
+  clock: { playing: boolean; speed: number; t: number; n: number; anchor: ClockAnchor | null; made: number; glide: number | null; lc: LineClock | null };
   sync: ViewSync;
   /** Each step's playhead while playing (to check it moves evenly). */
   seen: number[];
@@ -22,8 +22,18 @@ interface Peer {
 /**
  * Members wired through a stand-in server with a shared clock: it passes messages on at once, or (`net`) each
  * after a delay with jitter, in the order each member sent them (TCP), stamped with when the server passed them.
+ * `loss`: the chance a message's packet is lost and sent again after `rto` ms, everything behind it waiting
+ * (TCP: head-of-line blocking, as `tools/net-impair.mjs` does).
+ * `opts.ease`: a playing clock eases onto a line as the app's play slice does (`lineClock`), and says its line
+ * (`lineTime`); else it is on a new line at once. `opts.keys`: each member's data and clock keys (`ViewEnv`).
  */
-function world(n: number, hostId = 1, net?: { delay: number; jitter: number; seed?: number }, origins: number[] = []) {
+function world(
+  n: number,
+  hostId = 1,
+  net?: { delay: number; jitter: number; seed?: number; loss?: number; rto?: number },
+  origins: number[] = [],
+  opts: { ease?: boolean; keys?: (id: number) => { data: () => string; clock: () => string } } = {},
+) {
   let now = 0;
   const peers: Peer[] = [];
   const outbox: { from: number; kind: string; json: string; to: number[]; due?: number; at?: number }[] = [];
@@ -33,7 +43,8 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
   const way = (a: number, b: number) => {
     if (!net) return 0;
     const key = `${a}>${b}`;
-    const due = Math.max(lastDue.get(key) ?? 0, now + net.delay + (rand() * 2 - 1) * net.jitter);
+    const lost = net.loss && rand() < net.loss ? (net.rto ?? 220) : 0;
+    const due = Math.max(lastDue.get(key) ?? 0, now + net.delay + (rand() * 2 - 1) * net.jitter + lost);
     lastDue.set(key, due);
     return due;
   };
@@ -41,7 +52,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
     const p = {
       id: i,
       state: { tab: 'heat', mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
-      clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, made: 0, glide: null },
+      clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, made: 0, glide: null, lc: null },
       seen: [],
       origin: origins[i - 1] ?? 0,
     } as unknown as Peer;
@@ -83,16 +94,21 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           time: () => {
             const a = p.clock.anchor;
             if (p.clock.glide !== null) return p.origin + p.clock.glide;
+            if (opts.ease) return p.clock.lc?.() ?? p.origin + p.clock.t;
             return p.clock.playing && a && p.clock.made === p.clock.n ? a.t + ((now - a.w) / 1000) * a.rate : p.origin + p.clock.t;
           },
+          ...(opts.ease ? { lineTime: () => p.clock.lc?.line() ?? null } : {}),
           seek: (t) => {
             p.clock.t = t - p.origin;
             p.clock.glide = null;
           },
           // As the engine's: the line holds for the seek it was made at (a seek here ends it).
           drive: (a) => {
+            // Easing: from the time it plays now (its line's, or its own), as the app's slice does.
+            const was = p.clock.playing ? (p.clock.lc?.() ?? p.origin + p.clock.t) : null;
             p.clock.anchor = a;
             p.clock.made = p.clock.n;
+            if (opts.ease) p.clock.lc = a ? lineClock(a, () => now, was === null ? null : () => was, () => p.clock.playing && p.clock.made === p.clock.n) : null;
           },
           glide: (t) => (p.clock.glide = t - p.origin),
         },
@@ -104,6 +120,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
       now: () => now,
       serverNow: () => now,
       send: (kind, json, to) => outbox.push({ from: i, kind, json, to: to ?? [], at: now }),
+      ...(opts.keys ? { dataKey: opts.keys(i).data, clockKey: opts.keys(i).clock } : {}),
     });
     p.sync.hostId = () => hostId;
     // Out of step: the host's whole view asked for (the client does this).
@@ -152,7 +169,10 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           p.clock.glide = null;
         }
         // The line is in the data's time; the playhead in this viewer's (its origin read each step: it may move).
-        if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = sharedClock(() => p.clock.anchor!.t + ((now - p.clock.anchor!.w) / 1000) * p.clock.anchor!.rate, () => -p.origin)()!;
+        const eased = opts.ease && p.clock.playing ? (p.clock.lc?.() ?? null) : null;
+        if (eased !== null) p.clock.t = eased - p.origin;
+        else if (opts.ease && p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
+        else if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = sharedClock(() => p.clock.anchor!.t + ((now - p.clock.anchor!.w) / 1000) * p.clock.anchor!.rate, () => -p.origin)()!;
         else if (p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
         else if (p.clock.glide !== null) p.clock.t += (p.clock.glide - p.clock.t) * 0.5;
         if (p.clock.playing) p.seen.push(p.clock.t);
@@ -719,9 +739,105 @@ describe('the live edge kept by moving the line (live, 2026-12-13)', () => {
 
   it('the live host moves the session\'s line, not only its own playhead', () => {
     const src = readFileSync(join(__dirname, '..', 'live', 'live.ts'), 'utf8');
-    expect(src).toMatch(/else if \(playbackDriver\.session\) \{[\s\S]{0,400}playbackDriver\.retime\?\.\(err\)/);
+    // The line taken once the load settled, moved by at most RETIME_MAX_S at a time; a playhead of its own catches up.
+    expect(src).toMatch(/else if \(playbackDriver\.lead\?\.\(\)\) \{[\s\S]{0,600}Math\.min\(RETIME_MAX_S, err\)[\s\S]{0,200}playbackDriver\.retime\?\.\(dt\)/);
+    expect(src).toMatch(/else if \(!playbackDriver\.session && Math\.abs\(err\) > 0\.05\) e\.catchUp = err/);
+    // The first build sets no distance behind the edge (its time is the start's, not a build's).
+    expect(src).toMatch(/if \(first\) \{\s*useLive\.setState\(\{ shownRows: r\.dataset\.count \}\);\s*sh\.nextAt = performance\.now\(\) \+ MIN_PERIOD_MS;\s*return;\s*\}\s*const buildMs/);
     const client = readFileSync(join(__dirname, 'client.ts'), 'utf8');
     expect(client).toMatch(/playbackDriver\.retime = \(dt\) => this\.view\.retime\('play', dt\)/);
+    expect(client).toMatch(/playbackDriver\.lead = \(\) => \{[\s\S]{0,200}st\.role === 'host' && this\.view\.lead\('play'\)/);
+  });
+});
+
+/**
+ * A live game watched in a session on a bad line (live smoke 2026-12-13, "plays with the host" p90 0.8-1.6 s, hops of
+ * 2-6 s). The host's play began while the game's first rows loaded - held back as a load's - so the line was never
+ * the host's: its catch-ups to the live edge reached nobody, and the members' clocks were checked only when their
+ * row counts happened to match the host's. A line the host did move went out mid-ease (its old place), so the members
+ * took each move a beat late; a line taken by a playing member was sought, a hop.
+ */
+describe('live: one clock on a bad line (live smoke 2026-12-13)', () => {
+  const BAD = { delay: 100, jitter: 50, loss: 0.03, rto: 220, seed: 11 };
+  /** The host's live edge minus its distance: the time it wants to play. Moves at the wall clock, jittered as rows come in bursts, and once 1.2 s further back (a slow build). */
+  const edge = (ms: number, k: number) => 30 + ms / 1000 - (ms > 9000 ? 1.2 : 0) + 0.15 * Math.sin(k * 1.7);
+  /** The host's live follow (`live/live.ts`): four times a second, the line taken and moved toward the edge. */
+  const follow = (host: Peer, at: number, k: number, st: { last: number }) => {
+    const err = edge(at, k) - host.sync['env'].slices().find((x) => x.key === 'play')!.clock!.time();
+    if (!host.sync.lead('play')) return;
+    if (Math.abs(err) > 0.1 && at - st.last >= 1000 && host.sync.retime('play', Math.max(-0.5, Math.min(0.5, err)))) st.last = at;
+  };
+  /** Each step's playhead move beyond the step's own time, seconds: the largest is the worst hop. */
+  const worstHop = (seen: number[], dt: number) => {
+    let hop = 0;
+    for (let i = 1; i < seen.length; i++) hop = Math.max(hop, Math.abs(seen[i] - seen[i - 1] - dt));
+    return hop;
+  };
+
+  it('the host takes the line once its load settled and moves it; members play with it, never hopping', () => {
+    for (const seed of [11, 12, 13]) {
+      const w = world(3, 1, { ...BAD, seed }, [], { ease: true });
+      w.step(1500, 20);
+      const [host, a, b] = w.peers;
+      // The game's first rows: each one's play starts as a load's (held back), the member's from its own first rows.
+      for (const p of w.peers) p.sync.hold(1000);
+      host.clock.t = 30;
+      host.clock.playing = true;
+      a.clock.t = 28.3;
+      a.clock.playing = true;
+      b.clock.t = 31.8;
+      b.clock.playing = true;
+      const t0 = w.at();
+      const st = { last: -Infinity };
+      const gaps: number[] = [];
+      for (let k = 0; k < 4 * 25; k++) {
+        follow(host, w.at() - t0, k, st);
+        w.step(250, 20);
+        if (w.at() - t0 > 6000) for (const m of [a, b]) gaps.push(Math.abs(host.clock.t - m.clock.t));
+      }
+      // The line is the host's, and it kept the edge.
+      expect(host.sync.events.some((e) => e.endsWith('lead play')), host.sync.events.slice(-8).join(' | ')).toBe(true);
+      expect(Math.abs(edge(w.at() - t0, 100) - host.clock.t)).toBeLessThan(0.45);
+      // One clock: the members within a tenth of a second of the host, nearly always.
+      gaps.sort((x, y) => x - y);
+      expect(gaps[Math.floor(gaps.length * 0.9)], `seed ${seed}`).toBeLessThan(0.1);
+      expect(gaps[gaps.length - 1], `seed ${seed}`).toBeLessThan(0.3);
+      // Eased onto the line, and along each move of it: no step of any playhead jumps.
+      for (const p of w.peers) expect(worstHop(p.seen, 0.02), `seed ${seed} peer ${p.id}`).toBeLessThan(0.02);
+    }
+  });
+
+  it('a move of the line goes out as the line, not the moment of easing onto it', () => {
+    const w = world(2, 1, BAD, [], { ease: true });
+    w.step(1500, 20);
+    const [host, m] = w.peers;
+    host.clock.t = 30;
+    host.clock.playing = true;
+    w.step(3000, 20);
+    expect(host.sync.lead('play')).toBe(true);
+    w.step(1000, 20);
+    expect(host.sync.retime('play', 0.5)).toBe(true);
+    // The next beat (at once) carries the moved line: the member is on it within a line's way plus its ease.
+    w.step(1500, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.01);
+    expect(m.sync.events.filter((e) => / line play /.test(e)).length).toBeGreaterThan(0);
+  });
+
+  it('a live member\'s clock is checked against the host\'s while their row counts differ', () => {
+    // The same game, each with other rows built so far: the data differs, the clock's data does not.
+    const rows = [5000, 4800];
+    const w = world(2, 1, BAD, [], { ease: true, keys: (id) => ({ data: () => `${rows[id - 1]}:1`, clock: () => 'live:g1' }) });
+    w.step(1500, 20);
+    const [host, m] = w.peers;
+    host.clock.t = 30;
+    host.clock.playing = true;
+    w.step(3000, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.01);
+    // Its line lost hold of a little (nobody's doing): the host's digest eases it back.
+    m.clock.lc = lineClock({ ...m.clock.anchor!, t: m.clock.anchor!.t - 0.6 }, () => w.at(), null, () => m.clock.playing);
+    w.step(3000, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.01);
+    expect(m.sync.eased).toBeGreaterThan(0);
   });
 });
 

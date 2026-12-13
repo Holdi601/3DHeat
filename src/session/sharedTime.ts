@@ -23,3 +23,42 @@ export function sharedClock(local: () => number | null, origin: () => number): (
     return v === null ? null : v + origin();
   };
 }
+
+/** A line's clock (`lineClock`): the time it plays now, eased; `line()` the line's own time now. Null: let go. */
+export type LineClock = (() => number | null) & { line: () => number | null };
+
+/**
+ * A playback clock from a session's line (`a`: time `t` at the server's time `w`, at `rate`): the time it says
+ * now, while `still()` (the play state it was made for holds), else null. Taken over from the clock played
+ * before (`prev`, the same play state on a line read anew) without a hop: over half a second, longer for a
+ * wider gap, so it plays at no less than half and no more than one and a half times its speed meanwhile.
+ */
+export function lineClock(
+  a: { t: number; w: number; rate: number },
+  serverNow: () => number,
+  prev: (() => number | null) | null,
+  still: () => boolean,
+): LineClock {
+  const lineAt = (now: number) => a.t + ((now - a.w) / 1000) * a.rate;
+  let from: { at: number; dt: number; ms: number } | null = null;
+  if (prev) {
+    const was = prev();
+    const now = serverNow();
+    if (was !== null && Math.abs(was - lineAt(now)) < 2 * Math.max(1, Math.abs(a.rate))) {
+      const dt = was - lineAt(now);
+      from = { at: now, dt, ms: Math.max(500, (2000 * Math.abs(dt)) / Math.max(1e-3, Math.abs(a.rate))) };
+    }
+  }
+  const clock = () => {
+    if (!still()) return null;
+    const now = serverNow();
+    let v = lineAt(now);
+    if (from) {
+      const u = (now - from.at) / from.ms;
+      if (u >= 1) from = null;
+      else v += from.dt * (1 - u);
+    }
+    return v;
+  };
+  return Object.assign(clock, { line: () => (still() ? lineAt(serverNow()) : null) });
+}

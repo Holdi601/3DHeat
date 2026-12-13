@@ -44,7 +44,8 @@ import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type
 import { ServerClock } from './serverClock';
 import { ViewSync } from './viewSync';
 import { boardLiveTick, receiveBoardLive } from './boardLive';
-import { liveSwap } from '../live/liveData';
+import { isLiveData, liveSwap } from '../live/liveData';
+import { useLive } from '../live/live';
 import type { Dataset } from '../state/types';
 import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
 import { markLiveTick, receiveMarkLive } from './markLive';
@@ -259,6 +260,12 @@ class SessionClient {
       const d = loadedDataset();
       return d ? `${d.count}:${d.sessionLabels.length}` : '';
     },
+    // A live game's play clock compares on the game, whatever rows each viewer has built so far (`live/live.ts`).
+    clockKey: () => {
+      const d = loadedDataset();
+      const l = useLive.getState();
+      return d && isLiveData(d) && l.watching ? `live:${l.watching}` : d ? `${d.count}:${d.sessionLabels.length}` : '';
+    },
   });
   /** A whole view asked for because this viewer found itself out of step (taken without keeping the view before). */
   private resyncing = false;
@@ -329,6 +336,11 @@ class SessionClient {
     this.view.onDigest = (d) => this.checkDocs(d.x);
     // The host keeping the live edge moves the session's line, not only its own playhead (`live/live.ts`).
     playbackDriver.retime = (dt) => this.view.retime('play', dt);
+    // ...which it can once the line is its own: its play began while the game's first rows loaded (`ViewSync.lead`).
+    playbackDriver.lead = () => {
+      const st = useSessionStore.getState();
+      return st.state === 'joined' && st.role === 'host' && this.view.lead('play');
+    };
     // A viewer watches: what it changes stays its own (the server passes none of it on either).
     this.view.readOnly = () => useSessionStore.getState().role === 'viewer';
     this.view.onLocalOnly = (keys) => {

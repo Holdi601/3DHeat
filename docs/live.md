@@ -42,6 +42,8 @@ The Watcher's game pages list every game, the port to switch on, and what each o
 
 When the host of a [multiplayer session](multiplayer.md) watches a game live, everyone in the session watches it too, with nothing to press. The members get the host's data a few times a second in small compressed messages. A DCS server match costs a member a few KB a second; even 200 units sending their position five times a second stay under about 90 KB a second. Members play on the host's playhead, which runs a little further behind the game (about 1.5 seconds more) so the data reaches everyone first.
 
+- Everyone plays the same moment, on one clock: the host's playhead is the session's playback line. To stay the same distance behind the game the host moves that line a little at a time (at most half a second a second), and every member follows each move within a few frames, eased - the figures speed up or slow down a little, they never jump.
+
 - Someone who joins late gets the match so far in one download, then the new data as it comes.
 - If a connection drops, the member asks the host for what it missed when it is back.
 - When the host stops, everyone keeps the same match as a replay.
@@ -65,4 +67,5 @@ These checks run without a game:
 - `src/live/live.test.ts`: the live table is the recording, value for value, however the rows arrived.
 - `src/live/liveRelay.test.ts`: a member's copy and packets.
 - `node tools/probe-live.mjs`: frame times, smoothness and lag on the graphics card.
-- `node tools/smoke-session-live.mjs`: a host and two members on a bad line (delay, jitter, loss, a dropped line), checked to the byte.
+- `node tools/smoke-session-live.mjs`: a host and two members on a bad line (delay, jitter, loss, a dropped line), checked to the byte; the members' playheads must stay within 0.35 s of the host's and never hop. `--trace` prints every sample and both sides' play-clock events.
+- `src/session/viewSync.test.ts` ("live: one clock on a bad line"): the host takes the line once its load settled and moves it; members follow on a line with delay, jitter and loss, without a hop.

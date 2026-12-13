@@ -419,7 +419,16 @@ async function build(): Promise<void> {
       if (r.error) useLive.setState({ error: r.error });
       return;
     }
+    const first = !sh.root;
     await show(sh, r.dataset, r.received, inHand);
+    // The first build is no measure (the worker starting, the columns read): its time made the playhead run 9 s
+    // behind for one build, then jump 6 s ahead, everyone in a session with it (live smoke 2026-12-13). Built
+    // again soon; the distance from the next.
+    if (first) {
+      useLive.setState({ shownRows: r.dataset.count });
+      sh.nextAt = performance.now() + MIN_PERIOD_MS;
+      return;
+    }
     const buildMs = performance.now() - started;
     const periodMs = periodFor(buildMs);
     const jitter = useLive.getState().fromHost ? 600 : 100 + liveTuning.relayMs;
@@ -480,6 +489,11 @@ function seekOwn(t: number): void {
 
 /** Off the set distance behind the live edge by more than this, a session's line is moved (`follow`), seconds. */
 export const RETIME_S = 0.1;
+/**
+ * A session's line moved by at most this at a time, seconds: a distance that grew at once (one slow build) is
+ * made up over seconds, played a little slower or faster (`lineClock`), not wound back in a blink.
+ */
+export const RETIME_MAX_S = 0.5;
 /** A session's line moved at most this often, ms. */
 const RETIME_MS = 1000;
 let lastRetime = -Infinity;
@@ -503,12 +517,14 @@ function follow(): void {
     const target = liveEdge(sh.newest, sh.newestAt, performance.now()) - live.delay;
     const err = target - e.live.playhead;
     if (Math.abs(err) > JUMP_S) seekOwn(target);
-    else if (playbackDriver.session) {
-      // Playing from the session's line (this host's): a catch-up of the playhead alone the line undoes, so the line
-      // is moved, eased, everyone with it. At most once a second: the last move eases for half of that.
+    else if (playbackDriver.lead?.()) {
+      // The session's line is this host's (taken once its load settled: `ViewSync.lead`). A catch-up of the playhead
+      // alone the line undoes, so the line is moved, eased, everyone with it. At most once a second, by at most
+      // `RETIME_MAX_S`: the last move eases for up to that second.
       const now = performance.now();
-      if (Math.abs(err) > RETIME_S && now - lastRetime >= RETIME_MS && playbackDriver.retime?.(err)) lastRetime = now;
-    } else if (Math.abs(err) > 0.05) e.catchUp = err;
+      const dt = Math.max(-RETIME_MAX_S, Math.min(RETIME_MAX_S, err));
+      if (Math.abs(err) > RETIME_S && now - lastRetime >= RETIME_MS && playbackDriver.retime?.(dt)) lastRetime = now;
+    } else if (!playbackDriver.session && Math.abs(err) > 0.05) e.catchUp = err;
   }
 }
 
