@@ -24,6 +24,7 @@
   "catalog.models.game": "Žaidimo modeliai (visa detalė)",
   "catalog.models.simple": "Paprastos figūros",
   "catalog.models.inUse": "Žaidimo modeliai {used} iš {all} vienetų.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Dar įkeliama: {count}.",
   "catalog.models.failed": "Nepavyko įkelti: {count} (rodomi kaip paprastos figūros).",
   "catalog.models.notUsed": "{game} modeliai yra šiame kompiuteryje, bet nenaudojami.",

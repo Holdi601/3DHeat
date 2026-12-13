@@ -24,6 +24,7 @@
   "catalog.models.game": "ゲームのモデル（フル詳細）",
   "catalog.models.simple": "シンプルなフィギュア",
   "catalog.models.inUse": "{all} ユニット中 {used} がゲームのモデルです。",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "読み込み中: {count}。",
   "catalog.models.failed": "読み込めませんでした: {count}（シンプルな図形で表示）。",
   "catalog.models.notUsed": "{game} のモデルはこの PC にありますが、使われていません。",

@@ -24,6 +24,7 @@
   "catalog.models.game": "Мадэлі з гульні (поўная дэталізацыя)",
   "catalog.models.simple": "Простыя фігуры",
   "catalog.models.inUse": "Мадэлі з гульні для {used} з {all} юнітаў.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Яшчэ загружаецца: {count}.",
   "catalog.models.failed": "Не загружана: {count} (паказаны простымі фігурамі).",
   "catalog.models.notUsed": "Мадэлі {game} ёсць на гэтым ПК, але не выкарыстоўваюцца.",

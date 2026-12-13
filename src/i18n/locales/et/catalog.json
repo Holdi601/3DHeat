@@ -24,6 +24,7 @@
   "catalog.models.game": "Mängu mudelid (täielik detail)",
   "catalog.models.simple": "Lihtsad figuurid",
   "catalog.models.inUse": "Mängu mudelid {used} üksusel {all}-st.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Veel laadimas: {count}.",
   "catalog.models.failed": "Ei saanud laadida: {count} (näidatud lihtsate kujudena).",
   "catalog.models.notUsed": "{game} mudelid on selles arvutis, kuid pole kasutusel.",

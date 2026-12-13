@@ -464,12 +464,37 @@ export function ownModelIn(game: string, id: string): string | undefined {
  * Undefined where `game`'s pack has no unit of that name.
  */
 export function ownGameModel(game: string, id: string): string | undefined {
+  for (const k of packIdVariants(game, id)) {
+    const own = ownByGame.get(k)?.get(game);
+    if (own) return own;
+    if (!idsByGame.get(game)?.has(k)) continue;
+    const a = aliasTable?.[k];
+    if (a && a.includes(`@model:${game}:`)) return a;
+  }
+  return undefined;
+}
+
+/**
+ * The ids a recording's name may have in `game`'s pack, the name itself first (lower case). Dota 2's replays name
+ * the map's buildings by their entity names (`dota_goodguys_tower3_bot`, `good_rax_melee_mid`,
+ * `npc_dota_watch_tower_top`, `npc_dota_ward_base`), the pack by the unit's (`goodguys_tower3_bot`,
+ * `goodguys_melee_rax_mid`, `watch_tower`, `observer_wards`).
+ */
+export function packIdVariants(game: string, id: string): string[] {
   const k = id.trim().toLowerCase();
-  const own = ownByGame.get(k)?.get(game);
-  if (own) return own;
-  if (!idsByGame.get(game)?.has(k)) return undefined;
-  const a = aliasTable?.[k];
-  return a && a.includes(`@model:${game}:`) ? a : undefined;
+  if (game !== 'dota') return [k];
+  const out = [k];
+  const bare = k.replace(/^(npc_dota_|ent_dota_|dota_)/, '');
+  out.push(bare);
+  let m = /^(good|bad)_rax_(melee|range)_(top|mid|bot)$/.exec(bare);
+  if (m) out.push(`${m[1]}guys_${m[2]}_rax_${m[3]}`);
+  m = /^(good|bad)guys_tower4_(top|mid|bot)$/.exec(bare);
+  if (m) out.push(`${m[1]}guys_tower4`);
+  if (/^watch_tower_(top|bot|bottom)$/.test(bare)) out.push('watch_tower');
+  // The wards as placed (the item's model): an observer ward, a sentry ward (true sight).
+  if (bare === 'ward_base') out.push('observer_wards');
+  if (bare === 'ward_base_truesight') out.push('sentry_wards');
+  return [...new Set(out)];
 }
 
 /**

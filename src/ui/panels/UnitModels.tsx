@@ -46,7 +46,7 @@ export interface UnitModelsInput {
   status: Record<string, string>;
   progress: { done: number; all: number; name: string } | null;
   /** Data loaded, and how many of its units are drawn as game models. */
-  use: { units: number; models: number } | null;
+  use: { units: number; models: number; borrowed?: number } | null;
   /** Game models asked for and still on their way, and those that could not be loaded (`packModelsStatus`). */
   models?: { loading: number; failed: number };
 }
@@ -73,12 +73,14 @@ export function unitModelsStatus(x: UnitModelsInput): { text: string; tone: 'ok'
   if (!x.use || !x.use.units) return null;
   if (!x.use.models) return { text: x.game ? t('catalog.models.noneFor', { game: name }) : t('catalog.models.noneForData'), tone: 'note' };
   const text = t('catalog.models.inUse', { used: int(x.use.models), all: int(x.use.units) });
+  // Models of another game's pack standing in for vehicles the game's own pack lacks: said, never counted as its own.
+  const borrowed = !x.value && x.game && x.use.borrowed ? t('catalog.models.borrowed', { count: int(x.use.borrowed) }) : '';
   // Said plainly while models are on their way, or when some could not be had: never a stand-in passed off as done.
   const more = [
     x.models?.loading ? t('catalog.models.loading', { count: int(x.models.loading) }) : '',
     x.models?.failed ? t('catalog.models.failed', { count: int(x.models.failed) }) : '',
   ].filter(Boolean);
-  return { text: [text, ...more].join(' '), tone: more.length ? 'note' : 'ok' };
+  return { text: [text, borrowed, ...more].filter(Boolean).join(' '), tone: more.length ? 'note' : 'ok' };
 }
 
 let packsHere = false;
@@ -100,7 +102,7 @@ export function currentUnitModelsStatus(fallback = ''): { text: string; tone: 'o
     needs: useRoom.getState().doc.needs,
     status: member.status,
     progress: member.progress,
-    use: dataset && packsHere ? modelUse(dataset) : null,
+    use: dataset && packsHere ? modelUse(dataset, game) : null,
     models: packModelsStatus(),
   });
 }

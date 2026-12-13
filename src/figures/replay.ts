@@ -49,8 +49,8 @@ import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
 
-const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
-const TYPE_COLUMN = /^(type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i;
+export const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
+export const TYPE_COLUMN = /^(type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i;
 const MACH_COLUMN = /^mach(.?number)?$/i;
 const TAS_COLUMN = /^(tas|true.?air.?speed)$/i;
 const IAS_COLUMN = /^(ias|cas|indicated.?air.?speed|calibrated.?air.?speed)$/i;
@@ -459,10 +459,8 @@ export class FigureReplay {
         if (known !== undefined) return known;
       }
     }
-    const names = this.names.map((a, i) => {
-      const v = a.categories![(a.data as Uint32Array)[row]] ?? '';
-      return this.heroCols[i] ? heroColumnName(v) : v;
-    });
+    const raw = this.names.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
+    const names = raw.map((v, i) => (this.heroCols[i] ? heroColumnName(v) : v));
     const types = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
     const key = `${names.join('\u0001')}\u0002${types.join('\u0001')}`;
     let k = this.kinds.get(key);
@@ -470,7 +468,10 @@ export class FigureReplay {
       // The recording's own game's model of any of its names, before what another name finds (an Arma 3 vehicle's
       // real counterpart's figure); a unit id two games' packs both have: that game's, whichever pack came first.
       const g = this.packGame;
-      const own = g ? (names.map((n) => ownGameModel(g, n)).find((x) => x && CATALOG[x]) ?? names.map((n) => ownGameModelNamed(g, n)).find((x) => x && CATALOG[x])) : undefined;
+      // A hero column's value as the data gives it ("Mirana"), not the built-in figure it names: the pack's aliases
+      // know the hero by it.
+      const asked = this.heroCols.some(Boolean) ? [...raw, ...names] : names;
+      const own = g ? (asked.map((n) => ownGameModel(g, n)).find((x) => x && CATALOG[x]) ?? asked.map((n) => ownGameModelNamed(g, n)).find((x) => x && CATALOG[x])) : undefined;
       k = own ?? figureFor(names, types);
       // The unit models chosen for this game (the level panel): its own, the built-in figures, or another game's.
       k = chooseModel(k, g, names, (n) => CATALOG[n]);

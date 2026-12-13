@@ -1,0 +1,72 @@
+/**
+ * What the servers hand out of a pack's `model-pack.json` and a game's `catalog.json` (vite.config.ts), kept here
+ * so the pack coverage report (`packCoverage.test.ts`) resolves units exactly as the page does. No Node imports:
+ * the tag, which needs a hash, is the caller's.
+ */
+
+import { packVariants, type ModelPackUnit } from './modelpack';
+import type { CatalogUnit } from './unitcatalog';
+
+/** A unit's entry in a pack's `model-pack.json`, as far as the index reads it. */
+export interface PackFileEntry {
+  file?: string;
+  domain?: string;
+  type?: string;
+  kind?: string;
+  name?: string;
+  names?: unknown;
+  aliases?: unknown;
+  variants?: unknown;
+  key?: string;
+  gameBuild?: string;
+  source?: string;
+}
+
+/** The pack's game as the index names it: lower case, letters, digits, `_` and `-`. */
+export function packGameName(game: unknown): string {
+  return String(game ?? 'game').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+}
+
+/** Whether a unit's entry names a file the server may hand out (none outside the pack's folder). */
+export function packEntryServable(e: PackFileEntry | null | undefined): e is PackFileEntry & { file: string } {
+  return !!e && typeof e.file === 'string' && !/[\\/]|\.\./.test(e.file);
+}
+
+/** A unit's index entry, without its tag. */
+export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
+  const strings = (x: unknown) => (Array.isArray(x) ? x.filter((a): a is string => typeof a === 'string') : []);
+  const aliases = strings(e.aliases);
+  const names = strings(e.names);
+  const variants = packVariants(e.variants);
+  return {
+    ...(e.domain ? { domain: e.domain } : {}),
+    ...(e.type ? { type: e.type } : {}),
+    ...(typeof e.kind === 'string' && e.kind ? { kind: e.kind } : {}),
+    ...(e.name ? { name: e.name } : {}),
+    ...(names.length ? { names } : {}),
+    ...(aliases.length ? { aliases } : {}),
+    ...(variants.length ? { variants } : {}),
+  };
+}
+
+/** Catalogue kinds that are no units (Arma 3's ammunition and gear): left out of the unit catalogue. */
+export const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'uniform', 'man']);
+
+const KEEP = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain', 'unit', 'folder'] as const;
+
+/** A `catalog.json` item as the unit catalogue index lists it; null for one that is no unit. */
+export function catalogIndexItem(it: Record<string, unknown> | null | undefined): CatalogUnit | null {
+  if (!it || typeof it.id !== 'string' || typeof it.name !== 'string' || FACT_KINDS.has(String(it.kind ?? ''))) return null;
+  const out: Record<string, unknown> = Object.fromEntries(KEEP.filter((k) => typeof it[k] === 'string' && it[k] !== '').map((k) => [k, it[k]]));
+  // Further names of the vehicle (a short form, another designation), for matching across games.
+  const names = [...(Array.isArray(it.names) ? it.names : []), it.short].filter((n): n is string => typeof n === 'string' && n !== '' && n !== it.name);
+  if (names.length) out.names = [...new Set(names)];
+  // Its type, rank and battle rating by difficulty (War Thunder), for the unit card.
+  if (typeof it.type === 'string' && it.type) out.type = it.type;
+  if (typeof it.rank === 'number' && Number.isFinite(it.rank)) out.rank = it.rank;
+  if (it.br && typeof it.br === 'object') {
+    const br = Object.fromEntries(Object.entries(it.br as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)));
+    if (Object.keys(br).length) out.br = br;
+  }
+  return out as unknown as CatalogUnit;
+}

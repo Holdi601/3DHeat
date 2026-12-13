@@ -24,6 +24,7 @@
   "catalog.models.game": "Játékmodellek (teljes részletesség)",
   "catalog.models.simple": "Egyszerű figurák",
   "catalog.models.inUse": "Játékmodell {all} egységből {used} egységnél.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Még töltődik: {count}.",
   "catalog.models.failed": "Nem sikerült betölteni: {count} (egyszerű figurákként látszanak).",
   "catalog.models.notUsed": "A(z) {game} modellek ezen a gépen vannak, de nincsenek használatban.",

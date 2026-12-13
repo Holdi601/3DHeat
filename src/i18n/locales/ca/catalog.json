@@ -24,6 +24,7 @@
   "catalog.models.game": "Models del joc (tot el detall)",
   "catalog.models.simple": "Figures simples",
   "catalog.models.inUse": "Models del joc per a {used} de {all} unitats.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Encara carregant: {count}.",
   "catalog.models.failed": "No s'han pogut carregar: {count} (es mostren com a figures simples).",
   "catalog.models.notUsed": "Els models de {game} són en aquest PC però no es fan servir.",

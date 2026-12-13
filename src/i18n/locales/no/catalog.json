@@ -24,6 +24,7 @@
   "catalog.models.game": "Spillmodeller (full detalj)",
   "catalog.models.simple": "Enkle figurer",
   "catalog.models.inUse": "Spillmodeller for {used} av {all} enheter.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Lastes fortsatt: {count}.",
   "catalog.models.failed": "Kunne ikke lastes: {count} (vist som enkle figurer).",
   "catalog.models.notUsed": "{game}-modeller finnes på denne PC-en, men brukes ikke.",

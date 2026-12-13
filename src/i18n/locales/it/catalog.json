@@ -26,6 +26,7 @@
   "catalog.models.game": "Modelli del gioco (massimo dettaglio)",
   "catalog.models.simple": "Figure semplici",
   "catalog.models.inUse": "Modelli del gioco per {used} unità su {all}.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Ancora in caricamento: {count}.",
   "catalog.models.failed": "Non caricati: {count} (mostrati come figure semplici).",
   "catalog.models.notUsed": "I modelli di {game} sono su questo PC ma non vengono usati.",

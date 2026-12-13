@@ -24,6 +24,7 @@
   "catalog.models.game": "Модели от играта (пълни детайли)",
   "catalog.models.simple": "Прости фигури",
   "catalog.models.inUse": "Модели от играта за {used} от {all} единици.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Още се зарежда: {count}.",
   "catalog.models.failed": "Не са заредени: {count} (показани като прости фигури).",
   "catalog.models.notUsed": "Моделите на {game} са на този компютър, но не се използват.",

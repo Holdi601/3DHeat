@@ -8,8 +8,9 @@ import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, ope
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
-import { packLevelEnv, packVariants, platesFromModelGlb, type PackVariant } from './src/figures/modelpack.ts';
+import { packLevelEnv, platesFromModelGlb, type PackVariant } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
+import { catalogIndexItem, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
 import { checkBatch, LIMITS } from './src/usage/schema.ts';
@@ -327,31 +328,17 @@ function modelPack(): Plugin {
     const had = packs.get(p);
     if (had?.key === key) return had;
     packs.delete(p);
-    type Entry = { file?: string; domain?: string; type?: string; kind?: string; name?: string; names?: unknown; aliases?: unknown; variants?: unknown; key?: string; gameBuild?: string; source?: string };
-    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; units?: Record<string, Entry> };
+    const pack = JSON.parse(readFileSync(p, 'utf8')) as { format?: string; version?: number; game?: string; scale?: number; levelEnv?: unknown; units?: Record<string, PackFileEntry> };
     if (!pack || pack.format !== '3dheat-model-pack' || pack.version !== 1 || typeof pack.units !== 'object') return null;
-    const game = String(pack.game ?? 'game').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const game = packGameName(pack.game);
     const files: Record<string, string> = {};
     const units: Record<string, PackUnit> = {};
     for (const [id, e] of Object.entries(pack.units)) {
-      if (!e || typeof e.file !== 'string' || /[\\/]|\.\./.test(e.file)) continue;
+      if (!packEntryServable(e)) continue;
       const unit = id.toLowerCase();
       files[unit] = e.file;
       const tag = createHash('sha1').update(`${e.file}|${e.key ?? ''}|${e.gameBuild ?? ''}|${e.source ?? ''}|${pack.scale ?? 1}|${PACK_FIGURE_FORMAT}`).digest('hex').slice(0, 16);
-      const strings = (x: unknown) => (Array.isArray(x) ? x.filter((a): a is string => typeof a === 'string') : []);
-      const aliases = strings(e.aliases);
-      const names = strings(e.names);
-      const variants = packVariants(e.variants);
-      units[unit] = {
-        tag,
-        ...(e.domain ? { domain: e.domain } : {}),
-        ...(e.type ? { type: e.type } : {}),
-        ...(typeof e.kind === 'string' && e.kind ? { kind: e.kind } : {}),
-        ...(e.name ? { name: e.name } : {}),
-        ...(names.length ? { names } : {}),
-        ...(aliases.length ? { aliases } : {}),
-        ...(variants.length ? { variants } : {}),
-      };
+      units[unit] = { tag, ...packIndexUnit(e) };
     }
     const scale = typeof pack.scale === 'number' && pack.scale > 0 ? pack.scale : 1;
     const levelEnv = packLevelEnv(pack.levelEnv);
@@ -523,12 +510,8 @@ const UNIT_CATALOG_ROUTE = '/__heat3d/unit-catalogs';
  * vehicle's name and its further names, domain; type, rank and battle rating where given), as `{ version: 1, games: [{ game, items }] }`. Read
  * again when a file changes; 204 without any.
  */
-/** Catalogue kinds that are no units (Arma 3's ammunition, magazines, gear, soldiers): served apart, at CATALOG_FACTS_ROUTE. */
-const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'uniform', 'man']);
-
 function unitCatalogs(): Plugin {
   const cache = new Map<string, { key: string; game: string; items: unknown[] }>();
-  const keep = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain', 'unit', 'folder'] as const;
   const read = (): { game: string; items: unknown[] }[] => {
     const root = levelsRoot();
     if (!root || !existsSync(root)) return [];
@@ -544,22 +527,7 @@ function unitCatalogs(): Plugin {
         if (hit?.key !== key) {
           const doc = JSON.parse(readFileSync(file, 'utf8')) as { format?: string; version?: number; game?: string; items?: Record<string, unknown>[] };
           if (doc?.format !== '3dheat-catalog' || doc.version !== 1 || !Array.isArray(doc.items)) continue;
-          const items = doc.items
-            .filter((it) => it && typeof it.id === 'string' && typeof it.name === 'string' && !FACT_KINDS.has(String(it.kind ?? '')))
-            .map((it) => {
-              const out: Record<string, unknown> = Object.fromEntries(keep.filter((k) => typeof it[k] === 'string' && it[k] !== '').map((k) => [k, it[k]]));
-              // Further names of the vehicle (a short form, another designation), for matching across games.
-              const names = [...(Array.isArray(it.names) ? it.names : []), it.short].filter((n): n is string => typeof n === 'string' && n !== '' && n !== it.name);
-              if (names.length) out.names = [...new Set(names)];
-              // Its type, rank and battle rating by difficulty (War Thunder), for the unit card.
-              if (typeof it.type === 'string' && it.type) out.type = it.type;
-              if (typeof it.rank === 'number' && Number.isFinite(it.rank)) out.rank = it.rank;
-              if (it.br && typeof it.br === 'object') {
-                const br = Object.fromEntries(Object.entries(it.br as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)));
-                if (Object.keys(br).length) out.br = br;
-              }
-              return out;
-            });
+          const items = doc.items.map((it) => catalogIndexItem(it)).filter((it): it is NonNullable<typeof it> => it !== null);
           hit = { key, game: String(doc.game ?? d.name), items };
           cache.set(file, hit);
         }

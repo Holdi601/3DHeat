@@ -24,6 +24,7 @@
   "catalog.models.game": "遊戲模型（完整細節）",
   "catalog.models.simple": "簡單人偶",
   "catalog.models.inUse": "{all} 個單位中有 {used} 個使用遊戲模型。",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "仍在載入：{count}。",
   "catalog.models.failed": "無法載入：{count}（以簡單圖形顯示）。",
   "catalog.models.notUsed": "這台電腦上有 {game} 模型，但沒有使用。",

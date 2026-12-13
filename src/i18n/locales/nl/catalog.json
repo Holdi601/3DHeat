@@ -24,6 +24,7 @@
   "catalog.models.game": "Spelmodellen (volledig detail)",
   "catalog.models.simple": "Eenvoudige figuren",
   "catalog.models.inUse": "Spelmodellen voor {used} van {all} eenheden.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Nog aan het laden: {count}.",
   "catalog.models.failed": "Niet geladen: {count} (getoond als eenvoudige figuren).",
   "catalog.models.notUsed": "{game}-modellen staan op deze pc maar worden niet gebruikt.",

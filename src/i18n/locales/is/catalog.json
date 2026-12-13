@@ -24,6 +24,7 @@
   "catalog.models.game": "Leikjalíkön (full smáatriði)",
   "catalog.models.simple": "Einfaldar fígúrur",
   "catalog.models.inUse": "Leikjalíkön fyrir {used} af {all} einingum.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Enn að hlaðast: {count}.",
   "catalog.models.failed": "Tókst ekki að hlaða: {count} (sýnt sem einfaldar myndir).",
   "catalog.models.notUsed": "{game}-líkön eru á þessari tölvu en ekki í notkun.",

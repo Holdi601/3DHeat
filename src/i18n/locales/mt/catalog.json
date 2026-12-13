@@ -24,6 +24,7 @@
   "catalog.models.game": "Mudelli tal-logħba (dettall sħiħ)",
   "catalog.models.simple": "Figuri sempliċi",
   "catalog.models.inUse": "Mudelli tal-logħba għal {used} minn {all} unità.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Għadu qed jitgħabba: {count}.",
   "catalog.models.failed": "Ma setgħux jitgħabbew: {count} (murija bħala figuri sempliċi).",
   "catalog.models.notUsed": "Il-mudelli ta’ {game} jinsabu fuq dan il-PC iżda mhumiex qed jintużaw.",

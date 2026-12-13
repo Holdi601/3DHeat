@@ -24,6 +24,7 @@
   "catalog.models.game": "Modeli iz igre (puni detalji)",
   "catalog.models.simple": "Jednostavne figure",
   "catalog.models.inUse": "Modeli iz igre za {used} od {all} jedinica.",
+  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
   "catalog.models.loading": "Još se učitava: {count}.",
   "catalog.models.failed": "Nije učitano: {count} (prikazano kao jednostavne figure).",
   "catalog.models.notUsed": "Modeli {game} su na ovom računaru, ali se ne koriste.",
