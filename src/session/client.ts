@@ -14,6 +14,7 @@
 
 import { create as createMsg, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import type { Engine } from '../render/engine';
+import { playbackDriver } from '../state/playbackDriver';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import type { DocOp } from '../tactics/ops';
@@ -326,6 +327,8 @@ class SessionClient {
       this.view.want(host);
     };
     this.view.onDigest = (d) => this.checkDocs(d.x);
+    // The host keeping the live edge moves the session's line, not only its own playhead (`live/live.ts`).
+    playbackDriver.retime = (dt) => this.view.retime('play', dt);
     // A viewer watches: what it changes stays its own (the server passes none of it on either).
     this.view.readOnly = () => useSessionStore.getState().role === 'viewer';
     this.view.onLocalOnly = (keys) => {

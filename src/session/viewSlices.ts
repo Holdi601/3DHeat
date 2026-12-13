@@ -38,6 +38,7 @@ import { useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 import { playbackRange } from '../data/sessions';
+import { datasetOrigin, sharedClock } from './sharedTime';
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 
@@ -680,13 +681,15 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           const tl = st.timeline;
           // A seek the engine has not drawn yet (a slow frame): the time sought, not the frame before's, and
           // inside the range played, as the frame will show it.
+          // In the data's own time (`sharedTime.ts`): viewers whose datasets begin at different rows share it.
+          const origin = datasetOrigin(st.dataset);
           if (!e || e.seekShown !== tl.seekNonce) {
             const [lo, hi] = playbackRange(st.dataset, st.mode, st.team.session);
-            return hi > lo ? Math.min(hi, Math.max(lo, tl.playhead)) : tl.playhead;
+            return origin + (hi > lo ? Math.min(hi, Math.max(lo, tl.playhead)) : tl.playhead);
           }
-          return e.glideTarget ?? e.sessionClock?.() ?? e.live.playhead;
+          return origin + (e.glideTarget ?? e.sessionClock?.() ?? e.live.playhead);
         },
-        seek: (t) => useStore.getState().seek(t),
+        seek: (t) => useStore.getState().seek(t - playOrigin()),
         nudge: (dt) => {
           const e = engine();
           if (e) e.catchUp = dt;
@@ -704,17 +707,20 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           // at once: this viewer's own until the sync says the new line).
           const tl = useStore.getState().timeline;
           const made = { n: tl.seekNonce, speed: tl.speed, reverse: !!tl.reverse };
-          e.sessionClock = lineClock(a, serverNow, tl.playing ? e.sessionClock : null, () => {
+          // The line in the data's own time, read in this viewer's dataset time on each frame (its time 0 may move).
+          const prev = tl.playing && e.sessionClock ? sharedClock(e.sessionClock, playOrigin) : null;
+          const line = lineClock(a, serverNow, prev, () => {
             const t = useStore.getState().timeline;
             return t.playing && t.seekNonce === made.n && t.speed === made.speed && !!t.reverse === made.reverse;
           });
+          e.sessionClock = sharedClock(line, () => -playOrigin());
         },
         glide: (t) => {
           const e = engine();
           if (e) {
-            e.glideTarget = t;
+            e.glideTarget = t - playOrigin();
             e.invalidate(1);
-          } else useStore.getState().seek(t);
+          } else useStore.getState().seek(t - playOrigin());
         },
       },
     },
@@ -831,6 +837,11 @@ export const SLICE_WORDS: Record<string, string> = {
   raceplay: 'play',
   boardplay: 'play',
 };
+
+/** The loaded data's time 0 in its source's own time: the play clock's offset (`sharedTime.ts`). */
+function playOrigin(): number {
+  return datasetOrigin(useStore.getState().dataset);
+}
 
 /**
  * A playback clock from a session's line (`a`: time `t` at the server's time `w`, at `rate`): the time it says

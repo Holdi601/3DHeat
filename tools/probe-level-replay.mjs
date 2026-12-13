@@ -11,7 +11,10 @@
  *  - no page errors.
  *
  *   node tools/probe-level-replay.mjs [--url=http://127.0.0.1:5273/] [--backend=webgpu|webgl2] [--seconds=10]
- *        [--max-p99=33] [--max-frame=100] [--out=DIR] <match-folder-or-files> --level=<level.glb> [...]
+ *        [--max-p99=33] [--max-frame=100] [--min-level-m=0] [--out=DIR] <match-folder-or-files> --level=<level.glb> [...]
+ *
+ * `--min-level-m`: the level must be at least that many metres across at the figures' scale (World of Warships
+ * maps are tens of km: 10000 catches ships drawn at a person's scale).
  *
  * Each match is `--match=<folder of one match's files>` followed by its `--level=<level.glb>` (the level's
  * `.json` beside it is picked too). Real matches and levels stay local: nothing is written into the repo.
@@ -28,6 +31,8 @@ const BACKEND = opt('backend', 'webgpu');
 const SECONDS = Number(opt('seconds', 10));
 const MAX_P99 = Number(opt('max-p99', 33));
 const MAX_FRAME = Number(opt('max-frame', 100));
+/** The level at least this many metres across at the figures' scale (0: not checked): a wrong scale draws the figures huge. */
+const MIN_LEVEL_M = Number(opt('min-level-m', 0));
 const OUT = resolve(opt('out', 'tools/.shots/level-replay'));
 mkdirSync(OUT, { recursive: true });
 
@@ -90,7 +95,9 @@ try {
     // The level's uploads and the figures settle.
     await page.waitForFunction(() => !globalThis.__3dheat_engine.renderer?.uploadsPending, null, { timeout: 120_000 }).catch(() => {});
     const loadS = (Date.now() - t0) / 1000;
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate(async () => {
+      // The viewer's own figure scale (`data/worldUnits.ts`), not a copy of it.
+      const { unitsPerMetreOf } = await import('/src/data/worldUnits.ts');
       const s = globalThis.__3dheat.useStore.getState();
       const d = s.dataset;
       const lv = s.level;
@@ -123,12 +130,16 @@ try {
         bounds: b,
         backend: globalThis.__3dheat_engine.live.backend,
         mode: s.mode,
-        // The figures' scale: data units a metre (from the table's entity size, `replayData.unitsPerMetre`).
-        unitsPerMetre: d.entitySize ? d.entitySize / 0.8 : 1,
+        // The figures' scale: data units a metre (the table's hints, `data/worldUnits.ts`).
+        unitsPerMetre: unitsPerMetreOf(d),
       };
     });
     if (!info.rows) fails.push('the match did not load');
     if (!info.level) fails.push('the level did not load with it');
+    if (MIN_LEVEL_M && info.bounds && info.unitsPerMetre) {
+      const across = Math.max(info.bounds.maxX - info.bounds.minX, info.bounds.maxZ - info.bounds.minZ) / info.unitsPerMetre;
+      if (across < MIN_LEVEL_M) fails.push(`the level is ${across.toFixed(0)} m across at the figures' scale, < ${MIN_LEVEL_M} m: figures drawn too big`);
+    }
     if (info.level && info.rows) {
       if (info.inPlan < 0.95) fails.push(`only ${(info.inPlan * 100).toFixed(1)} % of positions on the level's ground plan`);
       if (info.inHeight < 0.95) fails.push(`only ${(info.inHeight * 100).toFixed(1)} % of heights within the level's`);
@@ -192,7 +203,7 @@ try {
     if (errs.length) fails.push(`page errors: ${errs.join(' | ')}`);
     results.push({ name, loadS, ...info, motion, fails });
     console.log(
-      `${name} (${info.backend ?? '?'}): ${info.rows?.toLocaleString?.() ?? 0} rows, ${info.units ?? 0} units, ${(info.triangles ?? 0).toLocaleString()} tris, ${(info.trees ?? 0).toLocaleString()} trees, loaded in ${loadS.toFixed(1)} s; on plan ${((info.inPlan ?? 0) * 100).toFixed(1)} %, heights ${((info.inHeight ?? 0) * 100).toFixed(1)} %; figures at ${info.unitsPerMetre?.toFixed?.(2)} units a metre`,
+      `${name} (${info.backend ?? '?'}): ${info.rows?.toLocaleString?.() ?? 0} rows, ${info.units ?? 0} units, ${(info.triangles ?? 0).toLocaleString()} tris, ${(info.trees ?? 0).toLocaleString()} trees, loaded in ${loadS.toFixed(1)} s; on plan ${((info.inPlan ?? 0) * 100).toFixed(1)} %, heights ${((info.inHeight ?? 0) * 100).toFixed(1)} %; figures at ${info.unitsPerMetre?.toFixed?.(4)} units a metre`,
     );
     if (motion) console.log(`  playing: p50 ${motion.p50} ms, p99 ${motion.p99} ms, max ${motion.max} ms over ${motion.frames} frames; ${motion.drawnTrees.toLocaleString()} trees drawn`);
     console.log(fails.length ? `  FAIL: ${fails.join('; ')}` : '  PASS');

@@ -155,8 +155,10 @@ put('synthgame/crossmap/crossmap.glb', glbBox(1600));
 put('synthgame/crossmap2/crossmap2.glb', glbBox(900));
 // The game's unit list and its unit models: what the host's room also needs (members lack both).
 put('synthgame/catalog.json', JSON.stringify({ format: '3dheat-catalog', version: 1, game: 'synthgame', items: [{ id: 'tank_a', name: 'Tank A', kind: 'tank', class: 'mbt', domain: 'ground' }] }));
-put('model-packs/synthgame/model-pack.json', JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'synthgame', units: { tank_a: { file: 'units/tank_a.glb', name: 'Tank A', aliases: ['t-72b3'], domain: 'ground', kind: 'mbt' } } }));
-put('model-packs/synthgame/units/tank_a.glb', glbBox(3, true));
+// A pack's unit files lie beside its model-pack.json (the servers take no sub-folders: the app's own server then
+// listed the game with no units, and the host drew none of the models it shared).
+put('model-packs/synthgame/model-pack.json', JSON.stringify({ format: '3dheat-model-pack', version: 1, game: 'synthgame', units: { tank_a: { file: 'tank_a.glb', name: 'Tank A', aliases: ['t-72b3'], domain: 'ground', kind: 'mbt' } } }));
+put('model-packs/synthgame/tank_a.glb', glbBox(3, true));
 
 // ---------------------------------------------------------------- the app
 
@@ -197,6 +199,9 @@ async function startApp(label, args = [], cdp = 9440 + Math.floor(Math.random() 
   }
   watch(app);
   await app.page.waitForFunction(() => !!window.__heat3dSession?.client?.engine && !!window.__heat3dNative, null, { timeout: 120_000 });
+  // A fresh data folder: the app's first question ("Where are your maps?") - the probe's levels are in use already.
+  const notNow = app.page.locator('.dialog-scrim').getByRole('button', { name: 'Not now' });
+  if (await notNow.waitFor({ timeout: 8000 }).then(() => true, () => false)) await notNow.click();
   app.origin = new URL(app.page.url()).origin;
   return app;
 }
@@ -1102,7 +1107,8 @@ async function followChecks({ host, a, b, all }) {
   await engineDo(host, (e) => e.setCameraPose({ x: 130, y: 45, z: -60 }, { x: 0, y: -0.3, z: -1 }));
   await sleep(2500);
   const fa = await pose(a);
-  check(`following, a drag of ${a.label}'s own frees its camera (not pulled after the host)`, (await ss(a)).followPeer === null && Math.hypot(fa.position.x - 130, fa.position.z + 60) > 2, JSON.stringify(fa));
+  const sa = await ss(a);
+  check(`following, a drag of ${a.label}'s own frees its camera (not pulled after the host)`, sa.followPeer === null && Math.hypot(fa.position.x - 130, fa.position.z + 60) > 2, JSON.stringify({ ...fa, peer: sa.followPeer, camera: sa.sync?.camera }));
   await S(a, (id) => window.__heat3dSession.client.followMember(id), host.me);
   await sleep(1500);
   await a.page.locator('.session-follow-bar .icon-btn').click();

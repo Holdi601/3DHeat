@@ -478,6 +478,12 @@ function seekOwn(t: number): void {
   if (shown) shown.ownSeek = useStore.getState().timeline.seekNonce;
 }
 
+/** Off the set distance behind the live edge by more than this, a session's line is moved (`follow`), seconds. */
+export const RETIME_S = 0.1;
+/** A session's line moved at most this often, ms. */
+const RETIME_MS = 1000;
+let lastRetime = -Infinity;
+
 /** Four times a second: the playhead kept the set distance behind the live edge, by catching up, not hopping. */
 function follow(): void {
   const sh = shown;
@@ -497,7 +503,12 @@ function follow(): void {
     const target = liveEdge(sh.newest, sh.newestAt, performance.now()) - live.delay;
     const err = target - e.live.playhead;
     if (Math.abs(err) > JUMP_S) seekOwn(target);
-    else if (Math.abs(err) > 0.05) e.catchUp = err;
+    else if (playbackDriver.session) {
+      // Playing from the session's line (this host's): a catch-up of the playhead alone the line undoes, so the line
+      // is moved, eased, everyone with it. At most once a second: the last move eases for half of that.
+      const now = performance.now();
+      if (Math.abs(err) > RETIME_S && now - lastRetime >= RETIME_MS && playbackDriver.retime?.(err)) lastRetime = now;
+    } else if (Math.abs(err) > 0.05) e.catchUp = err;
   }
 }
 

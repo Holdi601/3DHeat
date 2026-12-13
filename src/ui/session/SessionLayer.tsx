@@ -15,7 +15,7 @@ import { startAppHosting } from '../../session/appHosting';
 import { registerBuiltInDocs } from '../../session/docs';
 import { browserKey, eraseAll, eraseMine, isMine, useMarks } from '../../session/marks';
 import { drawingLine, liveLines, useLiveLines } from '../../session/markLive';
-import { applyPose, cameraSig, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
+import { applyPose, cameraSig, followK, glideTo, pointUnder, presence, presenceClock, presenceMoving, sameSig, shownCursor, shownPose } from '../../session/presence';
 import { autosave } from '../../session/sessionFile';
 import { INFO_NOTICES, rankOf, useSessionStore, type LookRequest } from '../../session/store';
 import { raceClock, useRaceStore } from '../../state/raceStore';
@@ -720,9 +720,11 @@ function FollowDriver({ engine }: { engine: Engine }) {
   useAnimationFrame(() => {
     const id = useSessionStore.getState().followPeer;
     const now = performance.now();
-    const dt = lastT.current ? Math.min(1000, now - lastT.current) : 16;
+    const last = lastT.current;
     lastT.current = now;
-    if (id !== led.current.id) led.current = { id, since: now };
+    // A follow begun now (of the same member too): its first step one frame long (`followK`).
+    const fresh = id !== led.current.id;
+    if (fresh) led.current = { id, since: now };
     if (id === null) return;
     // The person moved the camera themselves since the follow began, or picked a unit to follow by hand: theirs again.
     if (handTookCamera(led.current.since, cameraHandAt()) || ownChange()) {
@@ -736,8 +738,7 @@ function FollowDriver({ engine }: { engine: Engine }) {
     const p = presence.get(id);
     if (!p) return;
     // Smoothed by time, not by frames: a slow frame catches up as far as a fast one would have.
-    const k = 1 - Math.exp(-dt / 70);
-    applyPose(engine, shownPose(id, now) ?? p.pose, k);
+    applyPose(engine, shownPose(id, now) ?? p.pose, followK(last, now, fresh));
     // Before the engine's frame: the frame, and everything drawn over it after, from where this put the camera.
   }, leader !== null, 'before');
   if (leader === null || peek !== null) return null;

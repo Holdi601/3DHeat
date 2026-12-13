@@ -20,6 +20,7 @@
  *    how many of its units are detailed.
  *
  *   node tools/smoke-session-camera.mjs [--data DIR] [--matches N] [--delay MS] [--jitter MS] [--loss P] [--shots DIR]
+ *        [--only request,inputs,replay,modes,drops,late,detail] [--inputs Esc --repeat 5]
  *
  * Without `--data`: the demo matches (`node tools/demo-data.mjs`: tools/.shots/demo/mass, made up). Needs the dev
  * server (APP, default http://127.0.0.1:5347/) and the server (tools/serve-bin.mjs: HEAT3D_SERVE_BIN or built here). Headless Chromium, software
@@ -44,6 +45,12 @@ const SHOTS = arg('shots', '');
 const DELAY = Number(arg('delay', '100'));
 const JITTER = Number(arg('jitter', '50'));
 const LOSS = Number(arg('loss', '0.03'));
+/** Only these parts (`--only inputs,detail`: request, inputs, replay, modes, drops, late, detail); all by default. */
+const ONLY = arg('only', '').split(',').filter(Boolean);
+const want = (part) => !ONLY.length || ONLY.includes(part);
+/** Only these camera inputs (`--inputs Esc`), each `--repeat` times: a check that failed once, run again on its own. */
+const ONLY_INPUTS = arg('inputs', '').split(',').filter(Boolean);
+const REPEAT = Math.max(1, Number(arg('repeat', '1')));
 const PORT = 8090 + Math.floor(Math.random() * 40);
 const SERVER = `http://127.0.0.1:${PORT}`;
 const PASSWORD = 'a camera smoke password';
@@ -144,6 +151,12 @@ async function middle(v) {
 
 /** Follows the host's camera (as "Follow" in the member row does) and waits until its camera is there. */
 async function followHost(v, host, at) {
+  // The host's camera where it is now, as this member has it (over the bad line the last move may still be on its way):
+  // a follow begun before would take the camera to where the host was.
+  await until(v, ({ at, id }) => {
+    const q = window.__heat3dSession.presence.get(id)?.pose?.position;
+    return !!q && Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z) < 3;
+  }, { at, id: host.me }, 10_000);
   await S(v, (id) => window.__heat3dSession.client.followMember(id), host.me);
   return until(v, (at) => {
     const p = window.__heat3dSession.client.engine.cameraPose().position;
@@ -235,7 +248,7 @@ const detail = (v) =>
       all++;
       if ((lv & 3) === 0) full++;
     }
-    return { full, all, gpuFullPx: e.gpuTracksParams?.fullPx ?? null, distance: window.__heat3dSession.detailDistance.getState().distance };
+    return { full, all, gpuFullPx: e.gpuTracksParams?.fullPx ?? null, distance: window.__heat3dSession.detailDistance.getState().distance, modelDetail: window.__heat3dSession.viewer.getState().team.modelDetail };
   });
 
 try {
@@ -254,7 +267,7 @@ try {
   await wait(4000);
 
   // ------------------------------------------------ nobody follows unless they choose; "follow me" is a request
-  {
+  if (want('request')) {
     const before = await Promise.all([a, b].map(pos));
     await setPose(host, { x: 333, y: 120, z: -211 }, { x: 0, y: -0.5, z: -1 });
     await wait(2500);
@@ -270,8 +283,11 @@ try {
   }
 
   // ------------------------------------------------ every kind of camera input frees the camera
-  {
+  if (want('inputs')) {
     const hostAt = { x: 333, y: 120, z: -211 };
+    // The host there (run alone, `--only inputs`, nothing before put it there).
+    await setPose(host, hostAt, { x: 0, y: -0.5, z: -1 });
+    await wait(1500);
     // A click that only picks does not take the camera.
     if (await followHost(a, host, hostAt)) {
       const m = await middle(a);
@@ -279,23 +295,77 @@ try {
       await wait(1200);
       check('a click that only picks keeps following', (await following(a)) === host.me);
     } else check('member A follows the host when it chooses to', false);
-    for (const [what, act] of Object.entries(INPUTS)) {
+    const inputs = Object.entries(INPUTS).filter(([what]) => !ONLY_INPUTS.length || ONLY_INPUTS.includes(what));
+    for (const [what, act] of inputs.flatMap((x) => Array(REPEAT).fill(x))) {
       const on = await followHost(a, host, hostAt);
       if (!on) {
         check(`following again before ${what}`, false, JSON.stringify(await pos(a)));
         continue;
       }
       if (what === '"Free camera"') await shot(a, 'follow-bar');
+      // What took or let go of the camera while this input was checked (printed when the check fails).
+      await S(a, () => {
+        window.__followLog = [];
+        window.__followUnsub?.();
+        const t0 = performance.now();
+        // Who moves the camera once nothing is followed (the first few calls, with where from).
+        const e = window.__heat3dSession.client.engine;
+        if (!e.__poseWrapped) {
+          const set = e.setCameraPose.bind(e);
+          e.setCameraPose = (p, f) => {
+            const log = window.__followLog;
+            if (log && log.length < 12 && window.__heat3dSession.store.getState().followPeer === null && p)
+              log.push(`${(performance.now() - window.__followT0).toFixed(0)} setCameraPose ${[p.x, p.y, p.z].map((x) => x.toFixed(1)).join(',')} ${new Error().stack.split('\n').slice(2, 6).map((l) => l.trim()).join(' < ')}`);
+            return set(p, f);
+          };
+          // Any writer of the camera's position (not only setCameraPose): the first moves once nothing is followed.
+          const cp = e.camera.position;
+          for (const m of ['set', 'copy']) {
+            const orig = cp[m].bind(cp);
+            cp[m] = (...args) => {
+              const was = [cp.x, cp.y, cp.z];
+              const r = orig(...args);
+              const log = window.__followLog;
+              const moved = Math.hypot(cp.x - was[0], cp.y - was[1], cp.z - was[2]);
+              if (log && log.length < 12 && moved > 0.05 && window.__heat3dSession.store.getState().followPeer === null)
+                log.push(`${(performance.now() - window.__followT0).toFixed(0)} position.${m} ${[cp.x, cp.y, cp.z].map((x) => x.toFixed(1)).join(',')} ${new Error().stack.split('\n').slice(2, 7).map((l) => l.trim()).join(' < ')}`);
+              return r;
+            };
+          }
+          e.__poseWrapped = true;
+        }
+        window.__followT0 = t0;
+        // Frame by frame for a few seconds: each move of the camera (any writer), with what was followed then.
+        let last = null;
+        const frame = () => {
+          const p = e.cameraPose().position;
+          if (!last || Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) > 0.05) {
+            if (window.__followLog.length < 40) window.__followLog.push(`${(performance.now() - t0).toFixed(0)} frame at ${[p.x, p.y, p.z].map((x) => x.toFixed(1)).join(',')} peer ${window.__heat3dSession.store.getState().followPeer}`);
+          }
+          last = p;
+          if (performance.now() - t0 < 4000) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+        // The keys as the page got them (whether something took Esc first).
+        window.__followKeys ??= window.addEventListener('keydown', (k) => window.__followLog?.push(`${(performance.now() - window.__followT0).toFixed(0)} key ${k.key} prevented ${k.defaultPrevented} peer ${window.__heat3dSession.store.getState().followPeer}`), true) ?? true;
+        window.__followUnsub = window.__heat3dSession.store.subscribe((s, p) => {
+          if (s.followPeer !== p.followPeer || s.followSource !== p.followSource || s.sync?.camera !== p.sync?.camera || s.peek !== p.peek)
+            window.__followLog.push(`${(performance.now() - t0).toFixed(0)} peer ${p.followPeer}->${s.followPeer} src ${s.followSource} syncCam ${s.sync?.camera} peek ${s.peek} ${new Error().stack.split('\n').slice(3, 6).map((l) => l.trim()).join(' < ')}`);
+        });
+      });
       const t0 = Date.now();
       await act(a);
       const freed = await until(a, () => window.__heat3dSession.store.getState().followPeer === null, null, 3000);
       const ms = Date.now() - t0;
       // The host moves on: a freed camera is not pulled after it.
+      await S(a, () => window.__followLog.push(`${(performance.now() - window.__followT0).toFixed(0)} host moves`));
       await setPose(host, { x: hostAt.x + 40, y: hostAt.y, z: hostAt.z + 40 }, { x: 0, y: -0.5, z: -1 });
       await wait(2000);
       const p = await pos(a);
       await setPose(host, hostAt, { x: 0, y: -0.5, z: -1 });
-      check(`${what} frees the camera at once, and it stays free`, freed && far(p, { x: hostAt.x + 40, y: hostAt.y, z: hostAt.z + 40 }) > 3 && (await following(a)) === null, JSON.stringify({ freed, ms, p, peer: await following(a), src: (await ss(a)).followSource }));
+      const stayed = freed && far(p, { x: hostAt.x + 40, y: hostAt.y, z: hostAt.z + 40 }) > 3 && (await following(a)) === null;
+      const log = stayed ? [] : await S(a, () => window.__followLog);
+      check(`${what} frees the camera at once, and it stays free`, stayed, JSON.stringify({ freed, ms, p, peer: await following(a), src: (await ss(a)).followSource, log }));
     }
     // Full sync's camera: freed by a hand on the view, and not taken again by the next tick.
     await S(a, () => window.__heat3dSession.client.setSync({ camera: true }));
@@ -307,7 +377,7 @@ try {
   }
 
   // ------------------------------------------------ the replay: the host's unit follow moves nobody's camera
-  {
+  if (want('replay')) {
     await S(host, () => window.__heat3dSession.viewer.getState().setMode('team'));
     const team = await Promise.all([a, b].map((v) => until(v, () => window.__heat3dSession.viewer.getState().mode === 'team', null, 10_000)));
     check('the host switches to the replay: members switch with it (view sync)', team.every(Boolean));
@@ -342,7 +412,7 @@ try {
   }
 
   // ------------------------------------------------ the host switching modes neither moves nor locks a camera
-  {
+  if (want('modes')) {
     await setPose(host, { x: 50, y: 200, z: 50 }, { x: 0, y: -1, z: 0.01 });
     await followHost(a, host, { x: 50, y: 200, z: 50 });
     await setPose(b, { x: -80, y: 150, z: 20 }, { x: 0.2, y: -0.7, z: -0.5 });
@@ -359,7 +429,7 @@ try {
   }
 
   // ------------------------------------------------ connection drops: no follow taken again, none lost
-  {
+  if (want('drops')) {
     await S(host, () => window.__heat3dSession.client.setFollow('follow', 0));
     await until(a, () => window.__heat3dSession.store.getState().followAsk !== null, null, 8000);
     await a.page.getByRole('button', { name: 'Follow', exact: true }).first().click().catch(() => undefined);
@@ -380,7 +450,7 @@ try {
   }
 
   // ------------------------------------------------ a member joining late is asked, not moved
-  {
+  if (want('late')) {
     await S(host, (p) => window.__heat3dSession.replay.getState().toggleFollow(p, null), await S(host, () => window.__heat3dSession.client.engine.liveTracks[0]?.person ?? null));
     await S(host, () => window.__heat3dSession.viewer.getState().setMode('team'));
     const c = await open('member C (late)', REMOTE);
@@ -396,14 +466,15 @@ try {
   }
 
   // ------------------------------------------------ figure detail: each member's own camera, each member's own distance
-  {
+  if (want('detail')) {
     for (const v of [host, a, b]) await S(v, () => window.__heat3dSession.viewer.getState().setMode('team'));
     // "Model detail: High": the thresholds are the setting's whatever the frame time (software GL's frames are slow,
     // and the governors would hold the detail back: tested by the unit tests, not here).
     // Figures at true size (no smallest size on screen): grown to it, every unit is at least that long and so in its
     // full build wherever the camera is - the build would then not tell whose camera it came from.
     await S(host, () => window.__heat3dSession.viewer.getState().patchTeam({ modelDetail: 'high', figurePixels: 0 }));
-    for (const v of [a, b]) await S(v, () => window.__heat3dSession.viewer.getState().team.figurePixels === 0 || window.__heat3dSession.viewer.getState().patchTeam({ figurePixels: 0 }));
+    // On each member too: one that changed its own view earlier keeps it (the host's no longer reaches it).
+    for (const v of [a, b]) await S(v, () => { const t = window.__heat3dSession.viewer.getState().team; if (t.figurePixels !== 0 || t.modelDetail !== 'high') window.__heat3dSession.viewer.getState().patchTeam({ modelDetail: 'high', figurePixels: 0 }); });
     await wait(2500);
     check('the figure detail distance is 2x by default', (await detail(b)).distance === 2);
     // Member B sets its own; nobody else gets it.
@@ -424,14 +495,23 @@ try {
       const gpu = db.gpuFullPx !== null;
       check("member B's figures take their detail from B's own camera, not the host's", gpu ? db.gpuFullPx <= 40 / 4 + 1e-6 : db.full > 0 && db.full > dh.full, JSON.stringify({ host: dh, b: db }));
       // B's own distance decides how many of its units are detailed (from where B looks).
-      await setPose(b, { x: unit.x + 160, y: unit.y + 80, z: unit.z + 160 }, { x: -1, y: -0.45, z: -1 });
-      await S(b, () => window.__heat3dSession.detailDistance.getState().set(0.5));
-      await wait(2500);
-      const lo = await detail(b);
-      await S(b, () => window.__heat3dSession.detailDistance.getState().set(4));
-      await wait(2500);
-      const hi = await detail(b);
-      check("a member's own detail distance decides its units' detail (4x: more detailed than 0.5x from the same place)", gpu ? hi.gpuFullPx < lo.gpuFullPx : hi.full > lo.full, JSON.stringify({ lo, hi }));
+      // About 50 units off and further: somewhere the figures at true size near the unit straddle the full build's
+      // threshold (0.5x: 80 px, 4x: 10 px), so the two distances give different counts. Where depends on how the
+      // units stand around the one picked: from each place, 4x never fewer than 0.5x, and from one at least more.
+      const tries = [];
+      for (const d of [34, 70, 140, 280]) {
+        await setPose(b, { x: unit.x + d, y: unit.y + d * 0.47, z: unit.z + d }, { x: -1, y: -0.45, z: -1 });
+        await S(b, () => window.__heat3dSession.detailDistance.getState().set(0.5));
+        await wait(2000);
+        const lo = await detail(b);
+        await S(b, () => window.__heat3dSession.detailDistance.getState().set(4));
+        await wait(2000);
+        const hi = await detail(b);
+        tries.push({ d, lo: gpu ? lo.gpuFullPx : lo.full, hi: gpu ? hi.gpuFullPx : hi.full, all: hi.all, modelDetail: hi.modelDetail });
+        if (gpu ? hi.gpuFullPx < lo.gpuFullPx : hi.full > lo.full) break;
+      }
+      const ok = tries.every((x) => (gpu ? x.hi <= x.lo : x.hi >= x.lo)) && tries.some((x) => (gpu ? x.hi < x.lo : x.hi > x.lo));
+      check("a member's own detail distance decides its units' detail (4x: more detailed than 0.5x from the same place)", ok, JSON.stringify(tries));
       await shot(b, 'detail-own-camera');
     } else check('units to look at', false);
   }

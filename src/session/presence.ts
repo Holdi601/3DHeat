@@ -339,6 +339,20 @@ export function poseMoved(a: Pose | null, b: Pose): boolean {
   return d > 0.01 * scale || f > 1e-3 || a.fov !== b.fov || a.aspect !== b.aspect || a.ortho !== b.ortho || (b.ortho && zoom);
 }
 
+/** How quickly a follow takes this viewer's camera to the leader's, ms (the time constant of `followK`). */
+export const FOLLOW_TAU_MS = 70;
+
+/**
+ * The part of the way to the leader's camera a follow's frame goes (`applyPose`'s `k`): smoothed by time, so a slow
+ * frame catches up as far as a fast one would have, up to a second. A follow's first frame is one frame long, not
+ * the time since the last follow ended: that took the camera to the leader in one step (to where the leader was, when
+ * its newest place was still on its way over a slow line).
+ */
+export function followK(lastAt: number, now: number, fresh: boolean): number {
+  const dt = lastAt > 0 && !fresh ? Math.min(1000, Math.max(0, now - lastAt)) : 16;
+  return 1 - Math.exp(-dt / FOLLOW_TAU_MS);
+}
+
 /** Puts this viewer's camera where a pose is; `k` below 1 moves only that part of the way (following smoothly). */
 export function applyPose(engine: Engine, pose: Pose, k = 1): void {
   // The projection and a parallel view's zoom go with the pose: following a

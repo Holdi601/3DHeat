@@ -5,6 +5,8 @@
  * jitter, loss) watch it with the host, one of them joining late, and the line drops once.
  *
  *  - a member sees the host's live game by itself, nothing to press;
+ *  - it is on the session's line (the host's playhead) and caught up soon after its first rows (a snapshot may be
+ *    seconds old: it jumps to the line once); the checks below watch from then on;
  *  - its data stays close behind the host's (rows and seconds) and its playhead plays with the host's;
  *  - figures move smoothly: no frame without data, no playhead hop;
  *  - the late joiner catches up from a snapshot;
@@ -113,7 +115,7 @@ const state = (v) =>
     const l = window.__live.useLive.getState();
     const s = l.watching ? l.sessions[l.watching] : null;
     const ds = window.__3dheat.useStore.getState().dataset;
-    return { watching: l.watching, fromHost: l.fromHost, received: s?.received ?? 0, lastTime: s?.lastTime ?? null, shownRows: l.shownRows, newest: ds?.timeRange[1] ?? null, playhead: window.__heat3dSession.client.engine.live.playhead, at: Date.now(), delay: l.delay };
+    return { watching: l.watching, fromHost: l.fromHost, received: s?.received ?? 0, lastTime: s?.lastTime ?? null, shownRows: l.shownRows, newest: ds?.timeRange[1] ?? null, playhead: window.__heat3dSession.client.engine.live.playhead, at: Date.now(), delay: l.delay, origin: ds?.timeOrigin ?? null, epochMs: ds?.epochMs ?? null, first: ds?.timeRange[0] ?? null, periodMs: l.periodMs, buildMs: l.buildMs };
   });
 
 async function admit(v, name, admitAs) {
@@ -147,19 +149,35 @@ const frames = (v, ms) =>
         let last = null;
         let empty = 0;
         let hop = 0;
+        let hopAt = null;
         let n = 0;
         const t0 = performance.now();
+        // The playhead in the data's own time: a live table whose time 0 moved (earlier rows came) is no hop.
+        const shown = () => {
+          const d = window.__3dheat.useStore.getState().dataset;
+          return e.live.playhead + (d ? (d.epochMs != null ? d.epochMs / 1000 : (d.timeOrigin ?? 0)) : 0);
+        };
+        // The end of the data this viewer has, in the same time.
+        const end = () => {
+          const d = window.__3dheat.useStore.getState().dataset;
+          return d ? d.timeRange[1] + (d.epochMs != null ? d.epochMs / 1000 : (d.timeOrigin ?? 0)) : 0;
+        };
         const step = () => {
           const at = e.live.playheadAt;
           if (last && at !== last.at) {
             n++;
             if (e.live.residentRows === 0) empty++;
             const dt = (at - last.at) / 1000;
-            if (window.__3dheat.useStore.getState().timeline.playing) hop = Math.max(hop, Math.abs(e.live.playhead - last.p - dt));
+            const h = Math.abs(shown() - last.p - dt);
+            if (window.__3dheat.useStore.getState().timeline.playing && h > hop) {
+              hop = h;
+              // Where the playhead was against the end of its data before the hop (0: held at the end).
+              hopAt = { before: +(last.end - last.p).toFixed(3), after: +(end() - shown()).toFixed(3), at: Math.round(performance.now()), from: +last.p.toFixed(3), to: +shown().toFixed(3) };
+            }
           }
-          last = { at, p: e.live.playhead };
+          last = { at, p: shown(), end: end() };
           if (performance.now() - t0 < ms) requestAnimationFrame(step);
-          else done({ n, empty, hop });
+          else done({ n, empty, hop, hopAt });
         };
         requestAnimationFrame(step);
       }),
@@ -202,22 +220,49 @@ try {
     );
   }
 
+  // Joining: the member's first rows may be a snapshot seconds old, played by itself until the session's line comes
+  // (then it jumps to it once). Measured here; the steady watching after.
+  const joinT0 = Date.now();
+  const joined = await until(a, () => !!window.__heat3dSession.client.engine.sessionClock, null, 30_000);
+  const near = joined && (await closeTo(a, 30_000));
+  const joinS = (Date.now() - joinT0) / 1000;
+  check('the member plays on the session\'s line, caught up, soon after its first rows', joined && near && joinS < 15, `in ${joinS.toFixed(1)} s (line ${joined}, within 3 s of the host's rows ${near})`);
+
   // A while of watching: how far the member is behind, and how it plays.
   const lags = [];
   const seconds = [];
   const plays = [];
+  let atEnd = 0;
+  const series = [];
   const end = Date.now() + SECONDS * 1000;
   const sampleFrames = frames(a, Math.min(12_000, SECONDS * 1000));
   while (Date.now() < end) {
     const [h, m] = await Promise.all([state(host), state(a)]);
     lags.push(Math.max(0, h.received - m.received));
     if (h.lastTime !== null && m.lastTime !== null) seconds.push(Math.max(0, h.lastTime - m.lastTime));
-    plays.push(Math.abs(h.playhead + (m.at - h.at) / 1000 - m.playhead));
+    // In the data's own time: each one's dataset counts from its own first row (`session/sharedTime.ts`).
+    const abs = (x) => x.playhead + (x.epochMs !== null ? x.epochMs / 1000 : (x.origin ?? 0));
+    plays.push(Math.abs(abs(h) + (m.at - h.at) / 1000 - abs(m)));
+    series.push({ at: m.at, h: +abs(h).toFixed(2), m: +abs(m).toFixed(2), hEnd: h.newest, mEnd: m.newest });
+    // The member's playhead held at the end of the data it has (its rows not in yet).
+    if (m.newest !== null && m.newest - m.playhead < 0.02) atEnd++;
     await wait(500);
   }
   const fr = await sampleFrames;
   const q = (arr, p) => [...arr].sort((x, y) => x - y)[Math.min(arr.length - 1, Math.floor(p * arr.length))] ?? 0;
   const hs = await state(host);
+  // Where each one's dataset time counts from: the playheads compare only on the same origin.
+  const ms = await state(a);
+  console.log(`  time origin: host ${hs.origin} (epoch ${hs.epochMs}), member ${ms.origin} (epoch ${ms.epochMs})`);
+  // Where they were apart, and what each one's view sync said about the play clock (printed when it failed).
+  if (q(plays, 0.9) >= 0.35 || fr.hop >= 0.3) {
+    const worst = plays.indexOf(Math.max(...plays));
+    console.log(`  samples around the widest gap: ${JSON.stringify(series.slice(Math.max(0, worst - 3), worst + 3))}`);
+    const ev = (v) => S(v, () => ({ now: Math.round(performance.now()), ev: window.__heat3dSession.client.view.events.filter((x) => /play|resync|line|retime|clock/.test(x)).slice(-40) }));
+    console.log(`  host view events: ${JSON.stringify(await ev(host))}`);
+    console.log(`  member view events: ${JSON.stringify(await ev(a))}`);
+  }
+  console.log(`  member held at its data's end in ${atEnd} of ${plays.length} samples; rebuilt every ${ms.periodMs?.toFixed?.(0)} ms (build ${ms.buildMs?.toFixed?.(0)} ms), host every ${hs.periodMs?.toFixed?.(0)} ms; largest hop ${JSON.stringify(fr.hopAt)}`);
   check('the member stays close behind the host', q(seconds, 0.9) < 2, `behind p50 ${q(seconds, 0.5).toFixed(2)} s, p90 ${q(seconds, 0.9).toFixed(2)} s, max ${Math.max(...seconds).toFixed(2)} s (rows p90 ${q(lags, 0.9)})`);
   check('the member plays with the host (one clock)', q(plays, 0.9) < 0.35, `playhead apart p50 ${(q(plays, 0.5) * 1000).toFixed(0)} ms, p90 ${(q(plays, 0.9) * 1000).toFixed(0)} ms`);
   check('the member never draws a frame without data', fr.empty === 0 && fr.n > 0, `${fr.empty} of ${fr.n} frames empty`);

@@ -187,6 +187,8 @@ export const DIGEST_FULL_EVERY = 10;
 const RESYNC_WAIT_MS = 3000;
 /** A playing clock this far from the host's (ms of the server's clock) is put back on the host's line, eased. */
 const CLOCK_TOL_MS = 16;
+/** A playing clock still off after its view was taken again is asked for again after this long, ms. */
+const CLOCK_RETRY_MS = 10_000;
 /** Past this (ms of the server's clock) easing would be seen racing: the whole view is taken again. */
 const CLOCK_EASE_MAX_MS = 1500;
 
@@ -237,6 +239,8 @@ export class ViewSync {
   /** What a resync was for (slice, the host's version and hash): the same again after it is not asked for again. */
   private tried = new Map<string, string>();
   private stuck = new Set<string>();
+  /** When a playing clock's time was last asked for again, by key (`CLOCK_RETRY_MS`). */
+  private triedAt = new Map<string, number>();
 
   private last = new Map<string, { deps: readonly unknown[]; json: string }>();
   /** Each slice's value as the session has it, as this viewer last sent or took it (JSON): what a change's fields are laid over. */
@@ -492,14 +496,22 @@ export class ViewSync {
       if (!v) continue;
       // The same play state of the same version off again after a resync: it stays as it is (said once).
       const mark = `${d.ver[k]?.join('.') ?? '-'}:${hc.playing}:${hc.speed}:${hc.reverse}${hc.playing ? '' : `:${hc.t}`}`;
-      const off = (r: string) => {
+      // `retry`: a playing clock's time, which moves on (a live host's playhead catches up by itself, a member's data
+      // came late): off again later is asked again, only not every digest. It was left off for good, and a live
+      // member then played seconds from the host for the rest of the session (live smoke 2026-12-13).
+      const off = (r: string, retry = false) => {
         if (this.stuck.has(`${k}=${mark}`)) return;
         if (this.tried.get(`${k}@`) === mark) {
-          this.stuck.add(`${k}=${mark}`);
-          this.note(`stays different ${k}`);
-          return;
+          if (retry) {
+            if (now - (this.triedAt.get(k) ?? -Infinity) < CLOCK_RETRY_MS) return;
+          } else {
+            this.stuck.add(`${k}=${mark}`);
+            this.note(`stays different ${k}`);
+            return;
+          }
         }
         this.tried.set(`${k}@`, mark);
+        this.triedAt.set(k, now);
         why.push(r);
       };
       if (v.playing !== hc.playing || v.speed !== hc.speed || v.reverse !== hc.reverse) {
@@ -522,7 +534,7 @@ export class ViewSync {
         else if (s.clock.nudge && Math.abs(drift) <= CATCH_UP_MAX * kk) {
           this.eased++;
           s.clock.nudge(drift);
-        } else off(`time ${k} ${gapMs.toFixed(0)} ms`);
+        } else off(`time ${k} ${gapMs.toFixed(0)} ms`, true);
         continue;
       }
       if (gapMs <= CLOCK_TOL_MS) {
@@ -536,7 +548,7 @@ export class ViewSync {
         this.rebase([k]);
         continue;
       }
-      off(`time ${k} ${gapMs.toFixed(0)} ms`);
+      off(`time ${k} ${gapMs.toFixed(0)} ms`, true);
     }
     if (!why.length) return;
     this.resyncAt = now;
@@ -550,6 +562,24 @@ export class ViewSync {
     this.resyncs.push({ at: Math.round(this.env.now()), why });
     if (this.resyncs.length > 200) this.resyncs.shift();
     this.note(`resync: ${why}`);
+  }
+
+  /**
+   * This viewer's own line of clock `key` moved on by `dt` seconds (eased where the slice can, `lineClock`), and said
+   * to everyone now rather than at the next beat. Not a seek: the play state stays, members ease onto the new line
+   * (`clockBeat`). False when it plays from no line, or from someone else's (only the line's owner moves it).
+   */
+  retime(key: string, dt: number): boolean {
+    const s = this.env.slices().find((x) => x.key === key && x.clock?.drive);
+    const a = this.anchors.get(key);
+    const v = this.ver.get(key);
+    if (!s || !a || !v || v[1] !== this.env.me() || !this.enabled || this.peek !== null || !Number.isFinite(dt)) return false;
+    this.drive(s, { t: a.t + dt, w: a.w, rate: a.rate });
+    // Its time moved with the line: not a seek of this viewer's.
+    this.rebase([key]);
+    this.lastBeat.delete(key);
+    this.note(`retime ${key} ${dt.toFixed(3)}`);
+    return true;
   }
 
   /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for. */

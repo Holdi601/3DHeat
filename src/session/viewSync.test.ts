@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { shaped, ViewSync, type ClockAnchor, type ViewSlice } from './viewSync';
+import { datasetOrigin, sharedClock } from './sharedTime';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** A viewer: a settings object, a clock, and its sync. */
 interface Peer {
@@ -9,13 +12,18 @@ interface Peer {
   sync: ViewSync;
   /** Each step's playhead while playing (to check it moves evenly). */
   seen: number[];
+  /**
+   * Where this viewer's dataset time 0 is in the data's own time (`sharedTime.ts`): its clock says the data's time,
+   * its playhead (`clock.t`) its own.
+   */
+  origin: number;
 }
 
 /**
  * Members wired through a stand-in server with a shared clock: it passes messages on at once, or (`net`) each
  * after a delay with jitter, in the order each member sent them (TCP), stamped with when the server passed them.
  */
-function world(n: number, hostId = 1, net?: { delay: number; jitter: number; seed?: number }) {
+function world(n: number, hostId = 1, net?: { delay: number; jitter: number; seed?: number }, origins: number[] = []) {
   let now = 0;
   const peers: Peer[] = [];
   const outbox: { from: number; kind: string; json: string; to: number[]; due?: number; at?: number }[] = [];
@@ -35,6 +43,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
       state: { tab: 'heat', mode: 'heat', heat: { radius: 1, ramp: [0, 1] } },
       clock: { playing: false, speed: 1, t: 0, n: 0, anchor: null, made: 0, glide: null },
       seen: [],
+      origin: origins[i - 1] ?? 0,
     } as unknown as Peer;
     const slices: ViewSlice[] = [
       {
@@ -73,11 +82,11 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           // As the slice's: a line played from says the time now, else the step's playhead.
           time: () => {
             const a = p.clock.anchor;
-            if (p.clock.glide !== null) return p.clock.glide;
-            return p.clock.playing && a && p.clock.made === p.clock.n ? a.t + ((now - a.w) / 1000) * a.rate : p.clock.t;
+            if (p.clock.glide !== null) return p.origin + p.clock.glide;
+            return p.clock.playing && a && p.clock.made === p.clock.n ? a.t + ((now - a.w) / 1000) * a.rate : p.origin + p.clock.t;
           },
           seek: (t) => {
-            p.clock.t = t;
+            p.clock.t = t - p.origin;
             p.clock.glide = null;
           },
           // As the engine's: the line holds for the seek it was made at (a seek here ends it).
@@ -85,7 +94,7 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
             p.clock.anchor = a;
             p.clock.made = p.clock.n;
           },
-          glide: (t) => (p.clock.glide = t),
+          glide: (t) => (p.clock.glide = t - p.origin),
         },
       },
     ];
@@ -142,7 +151,8 @@ function world(n: number, hostId = 1, net?: { delay: number; jitter: number; see
           p.clock.t = p.clock.glide;
           p.clock.glide = null;
         }
-        if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = p.clock.anchor.t + ((now - p.clock.anchor.w) / 1000) * p.clock.anchor.rate;
+        // The line is in the data's time; the playhead in this viewer's (its origin read each step: it may move).
+        if (p.clock.playing && p.clock.anchor && p.clock.made === p.clock.n) p.clock.t = sharedClock(() => p.clock.anchor!.t + ((now - p.clock.anchor!.w) / 1000) * p.clock.anchor!.rate, () => -p.origin)()!;
         else if (p.clock.playing) p.clock.t += (every / 1000) * p.clock.speed;
         else if (p.clock.glide !== null) p.clock.t += (p.clock.glide - p.clock.t) * 0.5;
         if (p.clock.playing) p.seen.push(p.clock.t);
@@ -623,5 +633,132 @@ describe('changes as the fields that changed (user test 2026-12-12, S9)', () => 
     expect(b.sync.pending?.slices.heat.value).toEqual(host.state.heat);
     b.sync.answer(true);
     expect(b.state.heat).toEqual(host.state.heat);
+  });
+});
+
+describe('one clock for viewers whose datasets begin at different rows (live, 2026-12-13)', () => {
+  it('plays the same moment of the data on a bad line, also when a member\'s time 0 moves while it plays', () => {
+    // The host's live table began at the game's 100 s, the member's (joined late, rows from a snapshot still to come)
+    // at 107 s: on dataset time they were 7 s apart on "one" clock.
+    const w = world(2, 1, { delay: 120, jitter: 40 }, [100, 107]);
+    w.step(1500, 20);
+    const [host, m] = w.peers;
+    host.clock.t = 20;
+    host.clock.playing = true;
+    w.step(4000, 20);
+    expect(m.clock.playing).toBe(true);
+    // The same moment of the game: the member's own playhead 7 s less.
+    expect(Math.abs(host.origin + host.clock.t - (m.origin + m.clock.t))).toBeLessThan(0.05);
+    expect(Math.abs(host.clock.t - m.clock.t - 7)).toBeLessThan(0.05);
+    // The snapshot's earlier rows arrive: the member's time 0 moves to the host's. Still the same moment, no resync.
+    const before = m.sync.resyncs.length;
+    m.origin = 100;
+    w.step(200, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
+    // A change lost on the way, and a seek by the host: the member follows in the data's time.
+    w.lose.push({ kind: 'change', to: 2 });
+    host.clock.t = 60;
+    host.clock.n++;
+    w.step(4000, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
+    expect(m.sync.resyncs.length).toBeLessThanOrEqual(before + 1);
+  });
+
+  it('the data\'s own time: epoch for wall-clock data, the time origin else', () => {
+    expect(datasetOrigin({ epochMs: 1_700_000_000_000, timeOrigin: 5 })).toBe(1_700_000_000);
+    expect(datasetOrigin({ epochMs: null, timeOrigin: 107 })).toBe(107);
+    expect(datasetOrigin(null)).toBe(0);
+  });
+
+  it('the play slice says and takes the data\'s time (not the dataset\'s)', () => {
+    const src = readFileSync(join(__dirname, 'viewSlices.ts'), 'utf8');
+    expect(src).toMatch(/return origin \+ \(e\.glideTarget \?\? e\.sessionClock\?\.\(\) \?\? e\.live\.playhead\);/);
+    expect(src).toMatch(/seek: \(t\) => useStore\.getState\(\)\.seek\(t - playOrigin\(\)\)/);
+    expect(src).toMatch(/e\.sessionClock = sharedClock\(line, \(\) => -playOrigin\(\)\);/);
+  });
+});
+
+describe('the live edge kept by moving the line (live, 2026-12-13)', () => {
+  // The host keeps its playhead a set distance behind the newest row (`live/live.ts`). Playing from its own line,
+  // a catch-up of the playhead alone was undone by the line every frame: the gap grew until a 5 s jump, which the
+  // members took late (live smoke: playhead apart p90 1.7 s, a 5.5 s hop). Now the line itself moves, eased.
+  it('the host moves its line; the members follow on a bad line, without a resync, also when its beat is lost', () => {
+    const w = world(3, 1, { delay: 120, jitter: 40 });
+    w.step(1500, 20);
+    const [host, a, b] = w.peers;
+    host.clock.t = 30;
+    host.clock.playing = true;
+    w.step(3000, 20);
+    expect(Math.abs(host.clock.t - a.clock.t)).toBeLessThan(0.05);
+    const resyncs = [a, b].map((p) => p.sync.resyncs.length);
+    const ver = host.sync.digest().ver.play ?? null;
+    // Member B's next beat from the host never comes (a lost packet): the digest puts it right.
+    w.lose.push({ kind: 'clock', to: 3 });
+    expect(host.sync.retime('play', 0.4)).toBe(true);
+    w.step(100, 20);
+    // The host is on the new line at once (the slice eases it there); it is not a seek: no new version.
+    expect(Math.abs(host.clock.t - (a.clock.t + 0.4))).toBeLessThan(0.1);
+    w.step(2500, 20);
+    for (const p of [a, b]) expect(Math.abs(host.clock.t - p.clock.t)).toBeLessThan(0.05);
+    expect([a, b].map((p) => p.sync.resyncs.length)).toEqual(resyncs);
+    expect(host.sync.digest().ver.play ?? null).toEqual(ver);
+  });
+
+  it('only the line\'s owner moves it', () => {
+    const w = world(2, 1);
+    w.step(500);
+    const [host, m] = w.peers;
+    host.clock.playing = true;
+    w.step(500);
+    expect(m.sync.retime('play', 0.3)).toBe(false);
+    expect(host.sync.retime('play', Number.NaN)).toBe(false);
+    host.clock.playing = false;
+    w.step(300);
+    expect(host.sync.retime('play', 0.3)).toBe(false);
+  });
+
+  it('the live host moves the session\'s line, not only its own playhead', () => {
+    const src = readFileSync(join(__dirname, '..', 'live', 'live.ts'), 'utf8');
+    expect(src).toMatch(/else if \(playbackDriver\.session\) \{[\s\S]{0,400}playbackDriver\.retime\?\.\(err\)/);
+    const client = readFileSync(join(__dirname, 'client.ts'), 'utf8');
+    expect(client).toMatch(/playbackDriver\.retime = \(dt\) => this\.view\.retime\('play', dt\)/);
+  });
+});
+
+describe('a playing clock off again after a resync (live smoke 2026-12-13)', () => {
+  // A live member's clock off by seconds a second time at the same version was left off for good ("stays different
+  // play"): it played 2-3 s from the host for the rest of the session. A playing clock is asked for again, not every
+  // digest.
+  it('is put back on the host\'s line again later, on a bad line, never left off for good', () => {
+    const w = world(2, 1, { delay: 120, jitter: 40 });
+    w.step(1500, 20);
+    const [host, m] = w.peers;
+    host.clock.t = 30;
+    host.clock.playing = true;
+    w.step(3000, 20);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
+    // The member's clock falls 2.9 s behind in two steps, neither one a seek of its own (each under the jump a
+    // seek takes): as a live member's did when its line let go and the playhead held at the end of its rows.
+    const off = () => {
+      for (let i = 0; i < 2; i++) {
+        const a = m.clock.anchor!;
+        m.clock.anchor = { ...a, t: a.t - 1.45 };
+        w.step(20, 20);
+      }
+    };
+    const n0 = m.sync.resyncs.length;
+    off();
+    w.step(3000, 20);
+    expect(m.sync.resyncs.length).toBe(n0 + 1);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
+    // Off again at once: not asked for at every digest...
+    off();
+    w.step(3000, 20);
+    expect(m.sync.resyncs.length).toBe(n0 + 1);
+    // ...but again after a while, and back on the line.
+    w.step(10_000, 20);
+    expect(m.sync.resyncs.length).toBe(n0 + 2);
+    expect(Math.abs(host.clock.t - m.clock.t)).toBeLessThan(0.05);
+    expect(m.sync.events.some((e) => e.endsWith('stays different play'))).toBe(false);
   });
 });
