@@ -3,6 +3,7 @@ import { formatCount } from '../data/synth';
 import { useAnimationFrame, useEngine } from './EngineContext';
 import { num, t } from '../i18n';
 import { useDevTools } from './shell/shellStore';
+import { MAX_PLAN_SPRITES } from '../render/types';
 
 /**
  * Live perf readout, updated by writing to DOM nodes directly.
@@ -14,8 +15,9 @@ import { useDevTools } from './shell/shellStore';
  * The readout is a developer tool (`useDevTools`): frame times, sprite budgets
  * and cube counts are how the renderer is tuned, not what anyone analysing a
  * match needs in the corner of the view. Without the developer tools only the
- * one line that is about the data stays, and only while it is true: rows that
- * did not fit on the graphics card.
+ * lines that are about the data stay, and only while they are true: rows that
+ * did not fit on the graphics card, and (in a browser) rows a moving frame
+ * leaves out.
  */
 export function StatsOverlay() {
   const engine = useEngine();
@@ -31,6 +33,8 @@ export function StatsOverlay() {
   const budget = useRef<HTMLElement>(null);
   const dropped = useRef<HTMLDivElement>(null);
   const droppedVal = useRef<HTMLElement>(null);
+  const capped = useRef<HTMLDivElement>(null);
+  const cappedVal = useRef<HTMLElement>(null);
   const heatRes = useRef<HTMLElement>(null);
   const backend = useRef<HTMLElement>(null);
 
@@ -60,9 +64,15 @@ export function StatsOverlay() {
       dropped.current.style.display = l.droppedRows > 0 ? '' : 'none';
       setText(droppedVal, formatCount(l.droppedRows));
     }
-    // Without the developer tools the box is that one line, so it goes with it.
+    // The browser's one-frame limit, said while it applies: a moving frame draws an even share of the rows in
+    // view and the picture fills in once the camera stops (the desktop app has no such limit).
+    if (capped.current) {
+      capped.current.style.display = l.planCap > 0 ? '' : 'none';
+      if (l.planCap > 0) setText(cappedVal, t('heat.statsOverlay.ofRows', { drawn: formatCount(l.planCap), rows: formatCount(l.candidates) }));
+    }
+    // Without the developer tools the box is those lines, so it goes with them.
     if (box.current) {
-      const show = dev || l.droppedRows > 0 ? '' : 'none';
+      const show = dev || l.droppedRows > 0 || l.planCap > 0 ? '' : 'none';
       if (box.current.style.display !== show) box.current.style.display = show;
     }
   }, !!engine);
@@ -112,6 +122,10 @@ export function StatsOverlay() {
       </div>
         </>
       )}
+      <div className="line warn" ref={capped} style={{ display: 'none' }} title={t('heat.statsOverlay.movingCapHint', { max: formatCount(MAX_PLAN_SPRITES) })}>
+        <span>{t('heat.statsOverlay.movingCap')}</span>
+        <b ref={cappedVal}>—</b>
+      </div>
       <div className="line warn" ref={dropped} style={{ display: 'none' }}>
         <span>{t('heat.statsOverlay.notResident')}</span>
         <b ref={droppedVal}>0</b>

@@ -37,7 +37,7 @@ import type { WorldTile } from '../../world/tileSet';
 import {
   CHUNK_ROWS,
   FILTER_MASK_WIDTH,
-  MAX_PLAN_BLOCKS,
+  NATIVE_PLAN_BLOCKS,
   type CapturedFrame,
   type FrameParams,
   type FrameResult,
@@ -469,6 +469,13 @@ export class NativeRenderer implements Renderer {
   get droppedRows(): number {
     return Math.max(this.planned > 0 ? (this.dataset?.native?.rows ?? this.dataset?.count ?? 0) - this.planned : 0, this.snap.droppedRows ?? 0);
   }
+
+  /**
+   * No fixed table: the viewport grows its block table to each plan (`renderer.rs`), so a moving frame draws
+   * every row at any load and only the card's memory and time limit it (capacity benchmark 2026-12-13: the
+   * shared 65,536-block table drew half the rows a moving frame at 400 million). A bound a plan never meets.
+   */
+  readonly maxPlanBlocks = NATIVE_PLAN_BLOCKS;
 
   /** Rows still on their way to the GPU. */
   get dataPending(): boolean {
@@ -1102,7 +1109,7 @@ export class NativeRenderer implements Renderer {
     writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), (performance.now() / 1000) % 3600, this.frameNow);
     w.close();
     w.open(SECTION.plan);
-    writePlan(w, p.plan, MAX_PLAN_BLOCKS);
+    writePlan(w, p.plan, NATIVE_PLAN_BLOCKS);
     w.close();
     // The figures: meshes a slice a frame (as `GpuFigures` writes them), the frame's instances here.
     this.pumpMeshes();
@@ -1402,7 +1409,7 @@ export class NativeRenderer implements Renderer {
       this.tileStoreSent = true;
       void this.invoke('viewport_heat_tiles').catch((e: unknown) => console.warn('native viewport: heat bricks', e));
     }
-    writeWorldHeat(w, d, { gridId: this.worldGridId, edges, fold, noLevel: !p.level, plan, reset, publish }, MAX_PLAN_BLOCKS);
+    writeWorldHeat(w, d, { gridId: this.worldGridId, edges, fold, noLevel: !p.level, plan, reset, publish }, NATIVE_PLAN_BLOCKS);
     if (d.bricks) this.worldBricksSent = d.bricks.version;
     return { draw: d, edges, release: false, plan, reset, publish };
   }

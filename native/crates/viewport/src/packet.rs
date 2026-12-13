@@ -395,7 +395,8 @@ fn read_plan(s: &mut Words) -> Result<Vec<PlanEntry>> {
             for _ in 0..count {
                 let first = s.take()?;
                 let k = s.take()?;
-                ensure!(k as usize <= MAX_PLAN_BLOCKS as usize, "plan run of {k} blocks");
+                // A run lies within one chunk; more is a broken packet (the plan itself has no cap).
+                ensure!(k <= CHUNK_ROWS / SAMPLE_BLOCK, "plan run of {k} blocks");
                 starts.extend((0..k).map(|i| first + i * SAMPLE_BLOCK));
             }
         } else {
@@ -755,6 +756,26 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Capacity benchmark 2026-12-13: a frame's plan was cut at 65,536 blocks (268M rows), so a moving frame drew
+    /// half the rows at 400 million. A plan of any size is read whole; a run longer than a chunk is a broken packet.
+    #[test]
+    fn plan_reads_more_blocks_than_the_web_table() {
+        let per = CHUNK_ROWS / SAMPLE_BLOCK;
+        let entries = 100u32;
+        let mut w = vec![entries];
+        for c in 0..entries {
+            // chunk, min row, max row, blocks, runs (mode 1), one run: first block start, count.
+            w.extend([c, 0, CHUNK_ROWS, per, 1, 1, 0, per]);
+        }
+        let plan = read_plan(&mut Words { w: &w, at: 0 }).unwrap();
+        let blocks: usize = plan.iter().map(|e| e.starts.len()).sum();
+        assert_eq!(blocks, (entries * per) as usize);
+        assert!(blocks > MAX_PLAN_BLOCKS as usize);
+        assert_eq!(plan[99].starts[per as usize - 1], (per - 1) * SAMPLE_BLOCK);
+        let bad = [1u32, 0, 0, CHUNK_ROWS, per + 1, 1, 1, 0, per + 1];
+        assert!(read_plan(&mut Words { w: &bad, at: 0 }).is_err());
+    }
 
     /// FB12-S1/S2: each video member's figures, built from its own camera, read apart from the host's.
     #[test]

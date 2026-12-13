@@ -458,6 +458,8 @@ pub struct Renderer {
     curve_tex: wgpu::Texture,
     curve_view: wgpu::TextureView,
     block_buf: wgpu::Buffer,
+    /// The last frame's packed block starts, kept so a frame packs into it without allocating.
+    block_scratch: Vec<u32>,
     sign_buf: wgpu::Buffer,
     signs: Vec<f32>,
     volume_buf: wgpu::Buffer,
@@ -937,6 +939,7 @@ impl Renderer {
             curve_tex,
             curve_view,
             block_buf,
+            block_scratch: Vec::new(),
             sign_buf,
             signs,
             volume_buf,
@@ -2594,22 +2597,26 @@ impl Renderer {
         self.build_pass_bits(encoder, &p.plan);
         self.prof.mark(encoder, "passbits");
 
-        // The plan's block starts, packed with a base per entry.
-        let mut packed: Vec<u32> = Vec::new();
-        let mut bases = Vec::new();
+        // The plan's block starts, packed with a base per entry. The table grows to the plan: every row of any
+        // load in every frame, only the card's limits bound it (the web's table is fixed, `MAX_PLAN_BLOCKS`).
+        let mut packed: Vec<u32> = std::mem::take(&mut self.block_scratch);
+        packed.clear();
+        let mut bases = Vec::with_capacity(p.plan.len());
         for e in &p.plan {
             bases.push(packed.len() as u32);
-            packed.extend_from_slice(&e.starts[..e.starts.len().min(MAX_PLAN_BLOCKS as usize)]);
+            packed.extend_from_slice(&e.starts);
         }
-        packed.truncate(MAX_PLAN_BLOCKS as usize);
+        self.ensure_block_capacity(packed.len());
         if !packed.is_empty() {
             self.queue.write_buffer(&self.block_buf, 0, bytemuck::cast_slice(&packed));
         }
+        let table = packed.len();
+        self.block_scratch = packed;
 
         // Line heat where there are routes to draw; points otherwise, not nothing.
         let lines = p.flag(F_LINE_HEAT) && !self.modes.lines.is_empty() && !field;
         let bin_frame = if field { None } else { self.bin_frame(p, lines, weight) };
-        let sprites: Vec<u32> = p.plan.iter().map(|e| e.starts.len().min(MAX_PLAN_BLOCKS as usize) as u32 * SAMPLE_BLOCK).collect();
+        let sprites: Vec<u32> = p.plan.iter().map(|e| e.starts.len() as u32 * SAMPLE_BLOCK).collect();
         if self.prof.on() && !field {
             let rows: u64 = sprites.iter().map(|&n| n as u64).sum();
             // The rows the plan draws, exactly: its blocks within each entry's row range and the chunk.
@@ -2621,7 +2628,7 @@ impl Renderer {
                         Some(Some(c)) => e.max_row.min(c.rows as u32),
                         _ => 0,
                     } as u64;
-                    e.starts.iter().take(MAX_PLAN_BLOCKS as usize).map(|&s| (s as u64 + SAMPLE_BLOCK as u64).min(top).saturating_sub((s as u64).max(e.min_row as u64))).sum::<u64>()
+                    e.starts.iter().map(|&s| (s as u64 + SAMPLE_BLOCK as u64).min(top).saturating_sub((s as u64).max(e.min_row as u64))).sum::<u64>()
                 })
                 .sum();
             self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} planned {planned} binned {}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
@@ -2647,7 +2654,7 @@ impl Renderer {
                 Some(Some(c)) => !e.starts.is_empty() && self.filterable(c),
                 _ => false,
             };
-            if !ok || bases[i] as usize + e.starts.len().min(MAX_PLAN_BLOCKS as usize) > MAX_PLAN_BLOCKS as usize {
+            if !ok || bases[i] as usize + e.starts.len() > table {
                 offsets.push(None);
                 continue;
             }
@@ -2914,6 +2921,25 @@ impl Renderer {
     }
 
     /// `buildPassBits`: each drawn chunk's filters folded into one bit a row, where they changed.
+    /// The block table holds `blocks` starts: grown (to the next power of two, so a load that grows does not
+    /// make it again every frame) where it is smaller. Bind groups are made per frame, so none holds the old one.
+    fn ensure_block_capacity(&mut self, blocks: usize) {
+        let need = (blocks.max(1) as u64 * 4).next_power_of_two();
+        if self.block_buf.size() >= need {
+            return;
+        }
+        let limits = self.device.limits();
+        let cap = (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size);
+        let size = need.min(cap.max(self.block_buf.size()));
+        crate::note(&format!("viewport: block table grows to {} blocks ({} KB)", size / 4, size >> 10));
+        self.block_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("block starts"),
+            size,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+    }
+
     fn build_pass_bits(&mut self, encoder: &mut wgpu::CommandEncoder, plan: &[crate::packet::PlanEntry]) {
         let Some(applied) = self.applied.clone() else { return };
         if applied.filters.is_empty() {
@@ -3010,7 +3036,7 @@ impl Renderer {
             }
         }
         if std::env::var("HEAT3D_VIEWPORT_BIN").as_deref() != Ok("on") {
-            let rows: u64 = p.plan.iter().map(|e| e.starts.len().min(MAX_PLAN_BLOCKS as usize) as u64 * SAMPLE_BLOCK as u64).sum();
+            let rows: u64 = p.plan.iter().map(|e| e.starts.len() as u64 * SAMPLE_BLOCK as u64).sum();
             if (rows as f64) < self.heat_w as f64 * self.heat_h as f64 * BIN_MIN_ROWS_PER_TEXEL {
                 return None;
             }

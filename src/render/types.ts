@@ -30,6 +30,11 @@ export const SAMPLE_BLOCK = 4096;
  */
 export const MAX_PLAN_BLOCKS = 65536;
 export const MAX_PLAN_SPRITES = MAX_PLAN_BLOCKS * SAMPLE_BLOCK;
+/**
+ * The native viewport's plan bound (`NativeRenderer.maxPlanBlocks`): none in practice - 2^31 blocks are 8.8
+ * trillion rows - the viewport's block table grows to the plan. Kept finite so a plan's block indices stay u32.
+ */
+export const NATIVE_PLAN_BLOCKS = 2 ** 31;
 
 export const CHUNK_ROWS = 1 << 23; // 8.4M rows -> ~67MB of position texture
 
@@ -1010,6 +1015,12 @@ export interface Renderer {
    * Absent or null: the page's frame times say it.
    */
   readonly gpuFrameMs?: number | null;
+  /**
+   * The most blocks of `SAMPLE_BLOCK` rows one frame's plan may carry (`PlanOptions.maxBlocks`). Absent: the
+   * web backends' fixed block table, `MAX_PLAN_BLOCKS` (268M rows a frame; past it a moving frame draws an even
+   * share, said in the readout). The native viewport grows its table to the plan, so it has no such cap.
+   */
+  readonly maxPlanBlocks?: number;
   /**
    * Where the picture is drawn away from the page (the native viewport) and shown in step with it:
    * the view-projection of the picture on screen with this frame, which the page's own layers

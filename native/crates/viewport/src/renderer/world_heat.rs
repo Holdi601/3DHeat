@@ -842,14 +842,14 @@ impl Renderer {
     fn world_bin(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, plan: &[crate::packet::PlanEntry], w: &WorldFrame, kind: BinKind, params: u64) -> Vec<crate::packet::PlanEntry> {
         self.build_pass_bits(encoder, plan);
         let mut wait = Vec::new();
-        let max = MAX_PLAN_BLOCKS as usize;
+        // Every block of the plan: the buffer is made to its size (the web's table is fixed, `MAX_PLAN_BLOCKS`).
         let mut packed: Vec<u32> = Vec::new();
         let mut bases = Vec::new();
         for e in plan {
             bases.push(packed.len());
-            let room = max - packed.len();
-            packed.extend_from_slice(&e.starts[..e.starts.len().min(room)]);
+            packed.extend_from_slice(&e.starts);
         }
+        let max = packed.len();
         if packed.is_empty() {
             return wait;
         }

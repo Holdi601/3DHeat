@@ -120,7 +120,7 @@ import { overallShare } from './rateMap';
 import { ExposureFollower } from './exposureFollow';
 import { publishSplitStatus } from '../state/splitStatus';
 import {
-  MAX_PLAN_SPRITES,
+  MAX_PLAN_BLOCKS,
   SAMPLE_BLOCK,
   type ActiveFilter,
   type BackendKind,
@@ -235,6 +235,12 @@ export interface LiveReadout {
   frameMs: number;
   splats: number;
   candidates: number;
+  /**
+   * The most rows one frame's plan carries where that is fewer than the rows in view (`Renderer.maxPlanBlocks`:
+   * the browser's fixed table, 268M rows): a moving frame then draws an even share of them, and the readout says
+   * so. 0 where every row fits one frame (always in the desktop app).
+   */
+  planCap: number;
   accumFrames: number;
   /**
    * Frames actually submitted to the GPU since startup.
@@ -685,6 +691,7 @@ export class Engine {
     fps: 0,
     frameMs: 0,
     splats: 0,
+    planCap: 0,
     candidates: 0,
     accumFrames: 0,
     frames: 0,
@@ -4702,6 +4709,7 @@ export class Engine {
     // never per frame. A window played over time draws every row in it too (`everyRowBudget`).
     if (this.dataset && s.mode !== 'team') splatBudget = everyRowBudget(splatBudget, planHi - planLo, s.budget.exact || !showAll);
 
+    this.live.planCap = 0;
     // The direction field's arrows are drawn over paint and cloud too, from the rows the sprites would draw.
     if (this.dataset && s.mode !== 'team' && (worldSprites || (direction?.field ?? 0) > 0)) {
       // A run of accumulation keeps the sprite count it started with and takes
@@ -4711,17 +4719,20 @@ export class Engine {
       if (fresh || this.runSplats === 0) this.runSplats = splatBudget;
       // The budget counts disc-sized sprites; a narrow wedge costs a share of one.
       const share = this.directions.costShare();
+      const maxBlocks = renderer.maxPlanBlocks ?? MAX_PLAN_BLOCKS;
       const r = planFrame({
         rowLo: planLo,
         rowHi: planHi,
-        splatsPerFrame: Math.min(MAX_PLAN_SPRITES, Math.round((fresh ? splatBudget : this.runSplats) / share)),
+        splatsPerFrame: Math.min(maxBlocks * SAMPLE_BLOCK, Math.round((fresh ? splatBudget : this.runSplats) / share)),
         frameIndex: this.frameIndex,
+        maxBlocks,
         // A frame that starts over, or a sliding window's, draws the run's first
         // share; the tail a growing window adds is drawn the old way, whole.
         runFrame: canExtend ? undefined : fresh ? 0 : this.accumFrames,
       });
       plan = r.plan;
       candidateRows = r.candidateRows;
+      this.live.planCap = r.candidateRows > maxBlocks * SAMPLE_BLOCK ? maxBlocks * SAMPLE_BLOCK : 0;
       submitted = r.submittedSprites;
       sampleWeight = r.sampleWeight;
       runFrames = r.frames ?? 0;
@@ -5378,7 +5389,7 @@ export class Engine {
           // Bars (render/worldBars.ts): each stands where its heat is; the shape and the height are the user's.
           bars: { style: h.barStyle, height: h.barHeight, sharpness: h.barSharpness, ground: null, log: h.barHeightScale === 'log', glowFrom: h.barGlowFrom, glow: h.barGlow },
         },
-        (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0 }).plan,
+        (lo, hi) => planFrame({ rowLo: lo, rowHi: hi, splatsPerFrame: hi - lo, frameIndex: 0, maxBlocks: renderer.maxPlanBlocks }).plan,
       );
       worldHeat = { ...wf.draw, sprites: worldSprites, fade: worldFade, rate: !!rateMap };
       // Bars: the heat of a bar of one row, the log height's foot (worldBars.ts barHeightOf), and the tallest's
