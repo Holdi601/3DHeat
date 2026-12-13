@@ -478,10 +478,13 @@ export function ownGameModel(game: string, id: string): string | undefined {
  * The ids a recording's name may have in `game`'s pack, the name itself first (lower case). Dota 2's replays name
  * the map's buildings by their entity names (`dota_goodguys_tower3_bot`, `good_rax_melee_mid`,
  * `npc_dota_watch_tower_top`, `npc_dota_ward_base`), the pack by the unit's (`goodguys_tower3_bot`,
- * `goodguys_melee_rax_mid`, `watch_tower`, `observer_wards`).
+ * `goodguys_melee_rax_mid`, `watch_tower`, `observer_wards`). DCS's ejected pilot, `Pilot`, is the pack's
+ * `pilot_parashut` (only in a DCS recording: elsewhere a pilot is a soldier on foot).
  */
 export function packIdVariants(game: string, id: string): string[] {
   const k = id.trim().toLowerCase();
+  // DCS recordings name an ejected pilot `Pilot`; the pack files him by his model (`pilot_parashut`).
+  if (game === 'dcs') return k === 'pilot' ? [k, 'pilot_parashut'] : [k];
   if (game !== 'dota') return [k];
   const out = [k];
   const bare = k.replace(/^(npc_dota_|ent_dota_|dota_)/, '');

@@ -62,6 +62,22 @@ describe("a recording's own pack model by the names it gives", () => {
     expect(got).toEqual(['axe', 'goodguys_tower3_bot', 'goodguys_melee_rax_mid', 'badguys_tower4', 'observer_wards', 'watch_tower']);
   });
 
+  it("draws a DCS recording's ejected pilot (`Pilot`, the F-16's `PILOT_F16`) as the pack's pilot under his canopy", () => {
+    installModelPackIndex(CATALOG, {
+      version: 1,
+      packs: [
+        { game: 'dcs', units: { pilot_parashut: { tag: 'p', domain: 'person', kind: 'parachutist', name: 'Ejected pilot', aliases: ['PILOT_F16'] }, 'F-16C_50': { tag: 'q', domain: 'air', kind: 'fighter' } } },
+      ],
+    }, FIGURES, ALIASES);
+    const d = table({ name: ['Pilot', 'PILOT_F16', 'F-16C_50'], type: ['Ground+Light+Human+Air+Parachutist', 'Ground+Light+Human+Air+Parachutist', 'Air+FixedWing'] });
+    const fr = new FigureReplay();
+    expect(fr.kindOf(d, 0)).toMatch(/@model:dcs:pilot_parashut$/);
+    expect(fr.kindOf(d, 1)).toMatch(/@model:dcs:pilot_parashut$/);
+    // Only a DCS recording's pilot: elsewhere `Pilot` is a soldier on foot.
+    expect(packIdVariants('dcs', 'Pilot')).toEqual(['pilot', 'pilot_parashut']);
+    expect(packIdVariants('arma3', 'Pilot')).toEqual(['pilot']);
+  });
+
   it('tries the name as given first, and other games\' names only as given', () => {
     expect(packIdVariants('dota', 'Dota_GoodGuys_Tower1_Top')).toEqual(['dota_goodguys_tower1_top', 'goodguys_tower1_top']);
     expect(packIdVariants('dota', 'good_rax_range_bot')).toEqual(['good_rax_range_bot', 'goodguys_range_rax_bot']);
