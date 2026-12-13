@@ -101,6 +101,22 @@ describe('filterDataFiles', () => {
     expect(isDataFile('Level.layouts.json')).toBe(false);
   });
 
+  it("takes a picked level's own .json as the level's, not as a recording (probe-level-replay 2026-12-13)", () => {
+    // The extractors write `<level>.glb` + `<level>.json`: picked with a match, the .json was offered as an
+    // OCAP mission and the load card's Load stayed disabled.
+    const { accepted, skipped, levels } = filterDataFiles([
+      pick('m/123.parquet'),
+      pick('m/123.match.json'),
+      pick('w/Some_Map.glb'),
+      pick('w/Some_Map.json'),
+    ]);
+    expect(accepted.map((f) => f.relativePath)).toEqual(['m/123.parquet']);
+    expect(levels.map((f) => f.relativePath)).toEqual(['w/Some_Map.glb']);
+    expect(skipped.map((f) => f.name)).toEqual(['m/123.match.json']);
+    // Without its level beside it, a .json is still offered as a recording.
+    expect(filterDataFiles([pick('w/Some_Map.json')]).accepted).toHaveLength(1);
+  });
+
   it('still drops empty files and non-data files', () => {
     const { accepted, skipped } = filterDataFiles([
       pick('a/movement.parquet'),

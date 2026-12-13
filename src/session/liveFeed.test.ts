@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeLive, useLive } from '../live/live';
-import { clearLiveFeed, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
+import { clearLiveFeed, receiveLiveAsk, receiveLiveFeed, RESEND_PACKETS, resendPlan } from './liveFeed';
 
 const info = { id: 'S/1', game: 'Probe Game', adapter: 'probe', source: '', multiplayer: true, started: 1, hints: {}, meta: {}, geo: null, mapImage: false };
 const livi = (extra: Record<string, unknown> = {}) => JSON.stringify({ k: 'livi', s: 'S/1', i: info, n: 10, ...extra });
@@ -40,5 +40,27 @@ describe('live feed, a member', () => {
     receiveLiveFeed(9, livi(), 9);
     receiveLiveFeed(9, livi({ e: 1 }), 9);
     expect(useLive.getState().sessions['S/1']?.ended).toBe(true);
+  });
+});
+
+describe('live feed, the host sending rows again', () => {
+  // Packets of 100 rows each, 1 KB, since row 1000 (the snapshot's).
+  const log = Array.from({ length: 300 }, (_, i) => ({ from: 1000 + i * 100, to: 1100 + i * 100, z: 'x'.repeat(1000) }));
+
+  it('sends a few missing packets as packets', () => {
+    expect(resendPlan(log, 1000, 1000, 30_000)).toEqual({ kind: 'packets', from: 30_000 });
+    // A gap with rows kept ahead: only the packets in it count.
+    expect(resendPlan(log, 1000, 1000, 2000, 2500)).toEqual({ kind: 'packets', from: 2000 });
+  });
+
+  it('never sends hundreds of packets: a late joiner or a member back from a dropped line gets a snapshot (smoke-session-live 2026-12-13)', () => {
+    // Was: the whole log as packets, a queue cut at 200 and asked for again for ever (0 rows in 60 s).
+    expect(resendPlan(log, 1000, 1000, 0)).toEqual({ kind: 'newSnapshot' });
+    expect(resendPlan(log, 1000, 1000, 1000)).toEqual({ kind: 'newSnapshot' });
+    expect(resendPlan(log, 1000, 1000, 31_000 - (RESEND_PACKETS + 1) * 100)).toEqual({ kind: 'newSnapshot' });
+    // A recent snapshot with few packets after it is the way.
+    expect(resendPlan(log, 1000, 30_000, 0)).toEqual({ kind: 'snapshot', from: 30_000 });
+    // No snapshot yet: one is made.
+    expect(resendPlan(log, 1000, null, 30_000)).toEqual({ kind: 'newSnapshot' });
   });
 });

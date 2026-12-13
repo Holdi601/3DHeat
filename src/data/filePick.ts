@@ -48,6 +48,11 @@ export function isLevelFile(name: string): boolean {
   return LEVEL_MODEL.test(name);
 }
 
+/** A file's name without its folder and last extension, lower case. */
+function stemOf(name: string): string {
+  return name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toLowerCase();
+}
+
 /**
  * Parquet a converter writes beside a match's table: what it decoded only in
  * part or not at all, kept whole (`<match>.<what>.parquet`, see
@@ -89,6 +94,9 @@ export function filterDataFiles(files: PickedFile[]): {
   // of files that will actually appear, and so a folder of a thousand tables does
   // not spend minutes being read before saying so.
   const positional = files.some((f) => MOVEMENT.test(f.file.name));
+  // A level picked with the data brings its extractor's `<level>.json` (its name, game and frame): the level's,
+  // not a recording (it was offered as an OCAP mission and the load stopped).
+  const levelStems = new Set(files.filter((f) => isLevelFile(f.file.name) && f.file.size > 0).map((f) => stemOf(f.file.name)));
   // Sidecars are wanted only when they are all that was chosen: then the user
   // opened them on purpose, else they are the raw data beside the tables.
   const data = files.filter((f) => isDataFile(f.file.name));
@@ -96,7 +104,7 @@ export function filterDataFiles(files: PickedFile[]): {
   for (const f of files) {
     if (isLevelFile(f.file.name) && f.file.size > 0) {
       levels.push(f);
-    } else if (LAYOUTS_JSON.test(f.file.name)) {
+    } else if (LAYOUTS_JSON.test(f.file.name) || (/\.json$/i.test(f.file.name) && levelStems.has(stemOf(f.file.name)))) {
       // Read for the level beside the tables; neither a table nor a file left out.
     } else if (!isDataFile(f.file.name)) {
       skipped.push({ name: f.relativePath || f.file.name, reason: t('data.filePick.notData') });

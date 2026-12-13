@@ -39,6 +39,13 @@ const LOG_MAX = 3_000_000;
 const SNAP_MS = 10_000;
 /** A member asks again for the same rows after this long, ms. */
 const ASK_MS = 3000;
+/**
+ * A member's rows are sent again as packets only up to this many (or bytes): the host's view messages are a few a
+ * second for everyone, so a late joiner or a member back from a dropped line would wait minutes (and a queue that
+ * long is cut, and asked for again, for ever). More than that comes from a snapshot (fetched over HTTP).
+ */
+export const RESEND_PACKETS = 12;
+export const RESEND_BYTES = 200_000;
 /** The host's playhead runs this much further behind while members watch, ms. */
 export const RELAY_MS = 1500;
 
@@ -133,13 +140,52 @@ async function publishSnapshot(r: Relay, first: boolean): Promise<void> {
   }
 }
 
+/** The packets of `log` a member with rows up to `n` lacks, before `upTo`: how many, and their bytes. */
+function resendCost(log: readonly Packet[], n: number, upTo: number): { packets: number; bytes: number } {
+  let packets = 0;
+  let bytes = 0;
+  for (const p of log) {
+    if (p.to <= n || p.from >= upTo) continue;
+    packets++;
+    bytes += p.z.length;
+  }
+  return { packets, bytes };
+}
+
+const cheap = (c: { packets: number; bytes: number }) => c.packets <= RESEND_PACKETS && c.bytes <= RESEND_BYTES;
+
+/**
+ * How a member with rows up to `n` (and rows kept from `upTo` on) gets what it lacks (pure: tested):
+ * `packets` from `from` (the log's packets after it), `snapshot` (the one there is, then the packets after it), or
+ * `newSnapshot` (none, or the one there is too old for the packets after it to be few).
+ */
+export function resendPlan(
+  log: readonly Packet[],
+  logFrom: number,
+  snapN: number | null,
+  n: number,
+  upTo = Infinity,
+): { kind: 'packets' | 'snapshot'; from: number } | { kind: 'newSnapshot' } {
+  if (snapN === null) return { kind: 'newSnapshot' };
+  if (n >= logFrom && cheap(resendCost(log, n, upTo))) return { kind: 'packets', from: n };
+  // From the snapshot, the rows kept ahead are not kept any more: everything after it.
+  if (snapN > n && snapN >= logFrom && cheap(resendCost(log, snapN, Infinity))) return { kind: 'snapshot', from: snapN };
+  return { kind: 'newSnapshot' };
+}
+
 /** A member has rows up to `n`: what it lacks, sent to it alone (what was still queued for it goes: sent anew). */
 function answer(r: Relay, member: number, n: number, upTo = Infinity): void {
   if (!r.snap) return;
   for (let i = out.length - 1; i >= 0; i--) if (out[i].to.length === 1 && out[i].to[0] === member) out.splice(i, 1);
-  if (n < r.logFrom) {
+  const plan = resendPlan(r.log, r.logFrom, r.snap.n, n, upTo);
+  if (plan.kind === 'newSnapshot') {
+    // Only after a snapshot was just made: the rest comes as packets, cut by the queue's budget if it must.
     if (n < r.snap.n) out.push({ json: info(r), to: [member] });
     n = Math.max(n, r.snap.n);
+  } else if (plan.kind === 'snapshot') {
+    out.push({ json: info(r), to: [member] });
+    n = plan.from;
+    upTo = Infinity;
   }
   for (const p of r.log) {
     if (p.to <= n || p.from >= upTo) continue;
@@ -163,8 +209,9 @@ export function receiveLiveAsk(from: number, json: string, isHost: boolean): boo
   liveFeedStats.asks++;
   const n = m.n;
   const upTo = typeof m.u === 'number' && m.u > n ? m.u : Infinity;
-  // From before the log (or the snapshot is old): a new snapshot, then the packets since.
-  if (!r.snap || n < r.logFrom) {
+  // From before the log, or more than a few packets back and the snapshot too old to help: a new snapshot, then
+  // the packets since.
+  if (resendPlan(r.log, r.logFrom, r.snap?.n ?? null, n, upTo).kind === 'newSnapshot') {
     r.waitingSnap.set(from, { n, u: Infinity });
     if (!r.snapping && performance.now() - r.snapAt >= SNAP_MS) void publishSnapshot(r, false);
     return true;

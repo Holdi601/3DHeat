@@ -87,6 +87,11 @@ async function open(label, serverUrl) {
   await page.goto(`${APP}?backend=webgl2&session=${encodeURIComponent(serverUrl)}#join`, { waitUntil: 'commit', timeout: 180_000 });
   await page.waitForFunction(() => !!window.__heat3dSession?.client?.engine && !!window.__3dheat?.modules, null, { timeout: 600_000 });
   await page.evaluate(async () => {
+    // Refusals the server answers without a request id (view messages over its budget) end as a notice: counted.
+    window.__refused = {};
+    window.__heat3dSession.store.subscribe((st, was) => {
+      if (st.notice && st.notice !== was.notice) window.__refused[st.notice] = (window.__refused[st.notice] ?? 0) + 1;
+    });
     window.__live = await window.__3dheat.modules['live/live']();
     window.__liveFeed = await window.__3dheat.modules['session/liveFeed']();
   });
@@ -224,6 +229,9 @@ try {
   const liveBytes = (traffic['view:live']?.bytes ?? 0) + (traffic['view:livi']?.bytes ?? 0);
   const perSecond = liveBytes / SECONDS;
   const stats = await S(host, () => ({ ...window.__liveFeed.liveFeedStats }));
+  // What the host sent a second, by kind, and what the server refused (a refused live packet is a gap to ask for).
+  const hostUp = await S(host, (sec) => Object.fromEntries(Object.entries(window.__heat3dSession.client.traffic.up).map(([k, v]) => [k, +(v.n / sec).toFixed(1)])), SECONDS);
+  console.log(`  host sends a second: ${JSON.stringify(hostUp)}; refused: host ${JSON.stringify(await S(host, () => window.__refused))}, member ${JSON.stringify(await S(a, () => window.__refused))}`);
   check(`the live feed costs a member at most ${BUDGET_DOWN} B/s`, perSecond <= BUDGET_DOWN, `${Math.round(perSecond)} B/s; host sent ${stats.packets} packets, ${stats.resent} again, ${stats.snapshots} snapshots, ${stats.asks} asks`);
 
   // A member joining late: the snapshot, then the rows since.
