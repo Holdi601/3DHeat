@@ -60,6 +60,31 @@ const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
 /** `--profile <path>`: a CPU profile of the page over the frames, written to <path>-<load>.cpuprofile, its top self times printed. */
 const PROFILE = arg('profile', null);
 const FRAMES_MS = Number(arg('frames-ms', 8000));
+/**
+ * `--show`: the window shown on the screen without taking the focus (SW_SHOWNOACTIVATE, SWP_NOACTIVATE), for
+ * frame times a user sees: a hidden window's frames are paced by WebView2 at about 30 ms now and then
+ * whatever is drawn (p99 33 ms at 240k rows as at 36.7M). Never while a game runs (checked by path).
+ */
+const SHOW = process.argv.includes('--show');
+const GAME_PATHS = /steamapps|\\Games\\|Wargaming|Riot Games|Epic Games\\|ReadyOrNot|War Thunder/i;
+const LAUNCHERS = /^(wgc|wgc_renderer_host|cef_subprocess|wargamingerrormonitor|errormonitor|EpicOnlineServicesUserHelper|EOSOverlayRenderer-Win64-Shipping|steam|steamwebhelper|RiotClientServices)$/i;
+function gameRunning() {
+  const out = execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process | ? { $_.Path } | % { $_.Name + "|" + $_.Path }'], { encoding: 'utf8', windowsHide: true });
+  return out.split(/\r?\n/).map((l) => l.split('|')).find(([n, p]) => p && GAME_PATHS.test(p) && !LAUNCHERS.test(n)) ?? null;
+}
+function showWithoutFocus(pid) {
+  const script = `
+Add-Type -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); public delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] public static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);'
+$n = 0
+[S.W]::EnumWindows({ param($h, $l) $p = 0; [void][S.W]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq ${pid} -and [S.W]::GetWindow($h, 4) -eq [IntPtr]::Zero) { [void][S.W]::SetWindowPos($h, [IntPtr]::Zero, 40, 40, 0, 0, 0x0015); [void][S.W]::ShowWindow($h, 4); $script:n++ }; $true }, [IntPtr]::Zero) | Out-Null
+$n`;
+  return execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', windowsHide: true }).trim();
+}
+if (SHOW) {
+  const game = gameRunning();
+  if (game) throw new Error(`--show: a game runs (${game[0]}); measure hidden or later`);
+}
+
 /** `--settle-ms`: how long the page is left after the load before the frames are timed (0: at once, as a user would move). */
 const SETTLE_MS = Number(arg('settle-ms', 0));
 
@@ -197,6 +222,7 @@ async function attempt(rows) {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('crash', () => errors.push('page crashed'));
     await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 60_000 });
+    if (SHOW) showWithoutFocus(app.pid);
     await page.evaluate(
       ([p, pr]) => {
         localStorage.setItem('heat3d.nativeBuild', p === 'page' ? 'off' : 'on');
@@ -350,6 +376,10 @@ for (const rows of loads) {
     const free = Number(execFileSync('powershell', ['-NoProfile', '-Command', "(Get-Counter '\\Memory\\Available MBytes').CounterSamples.CookedValue"], { encoding: 'utf8' }).trim());
     if (free * 2 ** 20 < MIN_FREE) {
       console.log(`${rows}: not started, ${free} MB free (under ${MIN_FREE / 2 ** 30} GB)`);
+      continue;
+    }
+    if (SHOW && gameRunning()) {
+      console.log(`${rows}: not started, a game runs (--show)`);
       continue;
     }
     const r = await attempt(rows);

@@ -180,3 +180,32 @@ fn the_load_order_is_held_once() {
         assert!(d.order.is_none() && d.order_in_dataset, "no second copy of the load order");
     });
 }
+
+/// What the core's datasets hold, as `Hello` says it (the soak's measure of a dataset given back, FB12-D1):
+/// the dataset's bytes once built, none once closed.
+#[test]
+fn hello_says_what_the_datasets_hold() {
+    let e = expected();
+    let core = Core::new();
+    let ask = |body: Body| -> Option<Body> {
+        let out = core.handle(&frame(&v1::Envelope { protocol: PROTOCOL, id: 1, body: Some(body), ..Default::default() }, &[]));
+        unframe(&out).unwrap().0.body
+    };
+    let held = |ask: &dyn Fn(Body) -> Option<Body>| match ask(Body::Hello(v1::Hello { client: "test".into() })) {
+        Some(Body::HelloReply(h)) => h.held_bytes,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(held(&ask), 0);
+    let case = &e["cases"][0];
+    let name = case["file"].as_str().unwrap();
+    let file = v1::FileRef { source: Some(v1::file_ref::Source::Path(dir().join(name).to_string_lossy().into())), member: String::new() };
+    let Some(Body::DatasetBuilt(b)) = ask(Body::BuildDataset(v1::BuildDataset { files: vec![file], names: vec![name.into()], mapping: Some(mapping_of(&case["mapping"])), stride: 1, ..Default::default() })) else {
+        panic!("not built")
+    };
+    let ds = core.built_dataset(b.handle).expect("the dataset");
+    assert_eq!(held(&ask), ds.held_bytes() as u64);
+    assert!(ds.held_bytes() > 0);
+    drop(ds);
+    ask(Body::CloseDataset(v1::CloseDataset { handle: b.handle }));
+    assert_eq!(held(&ask), 0, "a closed dataset holds nothing");
+}

@@ -205,6 +205,7 @@ impl Core {
                 memory_bytes: crate::memory::total_bytes(),
                 formats: vec!["parquet".into(), "csv".into(), "acmi".into(), "3dheat".into()],
                 served: self.served.lock().unwrap().clone(),
+                held_bytes: self.built.lock().unwrap().values().map(|d| d.held_bytes() as u64).sum(),
             }),
             Body::Echo(e) => {
                 let n = e.payload_bytes.min(1 << 32) as usize;

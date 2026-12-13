@@ -120,6 +120,9 @@ message HelloReply {
   repeated string formats = 5;
   // Requests answered since the core started, by kind ("read_columns": 12).
   map<string, uint64> served = 6;
+  // Bytes the datasets the core built hold now (their columns, shared with the window or not), for probes
+  // and the soak to see a dataset given back.
+  uint64 held_bytes = 7;
 }
 
 enum ErrorCode {

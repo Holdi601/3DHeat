@@ -32,7 +32,8 @@
  *   leak      memory (app + WebView2, or the browser) growing faster than `--leak-mb-h` over the run's last 80 %
  *   heap      (app) the page's JavaScript heap (V8's objects, `Runtime.getHeapUsage`; not the array buffers, which
  *             `performance.memory` counts too) over `--heap-mb-max` (1500 MB) at any cycle (FB12-D1)
- *   release   a load of a quarter of the rows of the one before, or fewer, after which the memory (app + WebView2)
+ *   release   a load of a quarter of the rows of the one before, or fewer, after which the memory the data holds
+ *             (app: the core's datasets, `HelloReply.held_bytes`, and the page's arrays; else app + WebView2)
  *             did not fall by `--release-frac` (0.5) of what the larger load held over the idle app
  * Exit 0 when none of them happened (leak judged only on runs of 1 h or more).
  *
@@ -125,9 +126,12 @@ let pendingRelease = null;
  * one before (or fewer) gave back at least `RELEASE_FRAC` of what that one held over the idle app - judged on
  * the sample after the load and the one cycle after (the page lets a dataset's columns go a few seconds late).
  */
-function judgeMemory(action, mem) {
+function judgeMemory(action, memory) {
   const rows = status.last?.rows ?? 0;
   const heap = status.last?.heapMB ?? null;
+  // What the data holds: the core's datasets and the page's arrays where the app says (its datasets are in
+  // memory shared with the window, outside both processes' private bytes); else the processes' memory.
+  const mem = { total: memory.held ?? memory.total };
   // The idle app: the least memory seen so far (a cycle without data, or with the smallest load).
   idleTotal = Math.min(idleTotal ?? Infinity, mem.total);
   if (HEAP_MB_MAX > 0 && heap !== null && heap > HEAP_MB_MAX) status.heapHigh.push({ at: now(), action, rows, heapMB: heap });
@@ -737,6 +741,10 @@ async function check(action) {
       status.last.heapMB = Math.round(u.usedSize / 2 ** 20);
       status.last.arraysMB = Math.round((u.backingStorageSize ?? 0) / 2 ** 20);
     }
+    // What the core's datasets hold (`HelloReply.held_bytes`): shared with the window, so not in either
+    // process's private bytes, where a 10M-row dataset hardly showed.
+    const hello = await ask(() => globalThis.__heat3dNative?.hello?.().then((x) => x.heldBytes ?? null));
+    if (hello.v != null) status.last.coreMB = Math.round(hello.v / 2 ** 20);
   }
   status.frames.p99Worst = Math.max(status.frames.p99Worst, Math.round(h.p99));
   status.frames.maxGapWorst = Math.max(status.frames.maxGapWorst, Math.round(h.maxGap));
@@ -868,6 +876,7 @@ async function main() {
       }
       const ok = name === 'session' ? true : await check(name).catch((e) => (status.hangs.push({ at: now(), action: name, why: String(e).slice(0, 200) }), false));
       const mem = await memoryMB(app);
+      if (status.last?.coreMB != null) mem.held = status.last.coreMB + (status.last.arraysMB ?? 0);
       status.memory.push({ h: Number(((Date.now() - Date.parse(status.started)) / 3.6e6).toFixed(3)), ...mem, rows: status.last?.rows ?? 0, heapMB: status.last?.heapMB ?? null, arraysMB: status.last?.arraysMB ?? null, key: loadedKey });
       if (status.memory.length > 2000) status.memory.splice(1, 1);
       judgeMemory(name, mem);

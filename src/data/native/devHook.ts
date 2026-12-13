@@ -65,6 +65,8 @@ export function installNativeHook(): void {
         version: r.body.coreVersion,
         threads: r.body.threads,
         memoryBytes: Number(r.body.memoryBytes),
+        // What the core's datasets hold now (shared with this window or not).
+        heldBytes: Number(r.body.heldBytes ?? 0),
         served: Object.fromEntries(Object.entries(r.body.served).map(([k, v]) => [k, Number(v)])),
       };
     },
