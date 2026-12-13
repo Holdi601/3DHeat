@@ -284,7 +284,8 @@ async function attempt(rows) {
             };
             for (const [k, v] of Object.entries(d ?? {})) add(k, v);
             for (const a of d?.attrs ?? []) add(`attr ${a.name}`, a.data);
-            return { rows: d?.count ?? 0, bytes: out };
+            // What the page itself reads as its heap (the soak's `heapMB`), to compare with V8's own figure.
+            return { rows: d?.count ?? 0, bytes: out, perfUsed: performance.memory?.usedJSHeapSize ?? null };
           })
           .catch(() => null);
       if (PROFILE) await rt.send('Profiler.enable').then(() => rt.send('Profiler.setSamplingInterval', { interval: 200 })).then(() => rt.send('Profiler.start'));
@@ -367,6 +368,7 @@ for (const rows of loads) {
     if (r.heap?.dataset) {
       const b = Object.entries(r.heap.dataset.bytes).sort((x, y) => y[1] - x[1]);
       const sum = b.reduce((a, [, v]) => a + v, 0);
+      console.log(`  performance.memory.usedJSHeapSize ${gb(r.heap.dataset.perfUsed ?? 0)} GB`);
       console.log(`  page dataset arrays ${gb(sum)} GB for ${r.heap.dataset.rows} page rows (${Math.round(sum / Math.max(1, r.heap.dataset.rows))} B/row): ${b.slice(0, 12).map(([k, v]) => `${k} ${(v / 2 ** 20).toFixed(0)} MB`).join(', ')}`);
     }
     if (r.held) console.log(`  page heap still held after the load, by where it was made:\n  ${r.held.join('\n  ')}`);
