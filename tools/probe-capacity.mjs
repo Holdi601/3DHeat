@@ -13,7 +13,9 @@
  * while (a CS2-sized map). `open`: 160 units on a 64 x 64 km map, 60 % on the ground (12 m/s over hills) and
  * 40 % in the air (230 m/s, 800-7,000 m), 10 samples a second (a large open map). A load of under 10 million
  * rows is a file of its own; larger loads are 10-million-row files, the first repeated by hard links (the same
- * rows again: one file of disk however large the load).
+ * rows again: one file of disk however large the load). `--per-file <rows>` makes the files that size instead: each
+ * file is a match of its own to the figure overlay (100 or 160 units each), so `--per-file 100000 --rows 1` overlays
+ * 1,000 figures from a million rows (the page work per figure measured without the memory of 100 million rows).
  *
  * Per load, the app (or a browser tab) is started once, the files are picked as a person picks them, and every
  * mode in `--modes` is measured in turn under scripted camera motion: a third of `--seconds` orbiting the
@@ -77,7 +79,8 @@ const MAP = arg('write', arg('map', 'cs2'));
 const ROWS = String(arg('rows', '1'))
   .split(',')
   .map((r) => Math.round(Number(r) * 1e6));
-const PER_FILE = 10_000_000;
+/** Rows a file of a load (`--per-file`): smaller files are more matches, so more figures in the overlay for the rows. */
+const PER_FILE = Number(arg('per-file', 10_000_000));
 
 // ---- synthetic data
 
