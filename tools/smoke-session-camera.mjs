@@ -151,8 +151,16 @@ async function followHost(v, host, at) {
   }, at, 10_000);
 }
 
-/** Seeks the shared playback (the timeline's seek: the play slice's clock sends it to everyone). */
-const seek = (v, t) => S(v, (t) => window.__heat3dSession.client.slices().find((x) => x.key === 'play').clock.seek(t), t);
+/**
+ * Seeks the shared playback (the timeline's seek: the play slice's clock sends it to everyone). The timeline plays
+ * at its playhead first: loaded, it shows the whole time ("all"), and then no unit is live to follow or look at.
+ */
+const seek = (v, t) =>
+  S(v, (t) => {
+    const s = window.__heat3dSession.viewer.getState();
+    if (s.timeline.mode !== 'play') s.patchTimeline({ mode: 'play' });
+    window.__heat3dSession.client.slices().find((x) => x.key === 'play').clock.seek(t);
+  }, t);
 
 /**
  * A unit there now in this viewer's replay, followed by it: `{ person, x, y, z, eye, forward }` (where it is, and where
@@ -392,7 +400,10 @@ try {
     for (const v of [host, a, b]) await S(v, () => window.__heat3dSession.viewer.getState().setMode('team'));
     // "Model detail: High": the thresholds are the setting's whatever the frame time (software GL's frames are slow,
     // and the governors would hold the detail back: tested by the unit tests, not here).
-    await S(host, () => window.__heat3dSession.viewer.getState().patchTeam({ modelDetail: 'high' }));
+    // Figures at true size (no smallest size on screen): grown to it, every unit is at least that long and so in its
+    // full build wherever the camera is - the build would then not tell whose camera it came from.
+    await S(host, () => window.__heat3dSession.viewer.getState().patchTeam({ modelDetail: 'high', figurePixels: 0 }));
+    for (const v of [a, b]) await S(v, () => window.__heat3dSession.viewer.getState().team.figurePixels === 0 || window.__heat3dSession.viewer.getState().patchTeam({ figurePixels: 0 }));
     await wait(2500);
     check('the figure detail distance is 2x by default', (await detail(b)).distance === 2);
     // Member B sets its own; nobody else gets it.

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { FlyCamera, MIN_ZOOM_DISTANCE, MouseDeltaFilter, ORTHO_ZOOM_PER_NOTCH, ZOOM_PER_NOTCH } from './camera';
+import { cameraHandAt, FlyCamera, MIN_ZOOM_DISTANCE, MouseDeltaFilter, ORTHO_ZOOM_PER_NOTCH, ZOOM_PER_NOTCH } from './camera';
 import { setViewElement } from '../ui/viewKeys';
 import { targetAt } from '../ui/help/helpTarget';
 
@@ -276,5 +276,50 @@ describe('the wheel zooms toward the pointer', () => {
     cam.depthAt = () => null;
     cam.zoomAt(800, 450, 1600, 900, -1);
     expect(cam.focusDistance).toBeCloseTo(500 / ZOOM_PER_NOTCH, 6);
+  });
+});
+
+describe('a drag while the pointer lock is granted but its event has not come', () => {
+  it('turns the camera by the movement and counts as the hand (a follow lets go: S5)', () => {
+    // 2026-12-13: a member of an app-hosted session dragged with the lock held (client coordinates frozen) and no
+    // `pointerlockchange` yet: the drag read 0 px, nothing turned, and following the host never let go.
+    const cam = new FlyCamera();
+    const on = new Map<string, (e: unknown) => void>();
+    const win = new Map<string, (e: unknown) => void>();
+    const doc: { pointerLockElement: unknown; addEventListener(): void; removeEventListener(): void } = { pointerLockElement: null, addEventListener() {}, removeEventListener() {} };
+    const canvas = {
+      addEventListener: (type: string, fn: (e: unknown) => void) => on.set(type, fn),
+      removeEventListener() {},
+      // Granted at once; the change event is never sent.
+      requestPointerLock() {
+        doc.pointerLockElement = canvas;
+      },
+      clientHeight: 720,
+      style: {},
+    } as unknown as HTMLCanvasElement;
+    const g = globalThis as unknown as { window?: unknown; document?: unknown };
+    const hadWin = 'window' in g;
+    const hadDoc = 'document' in g;
+    const oldWin = g.window;
+    const oldDoc = g.document;
+    g.window = { addEventListener: (type: string, fn: (e: unknown) => void) => win.set(type, fn), removeEventListener() {} };
+    g.document = doc;
+    try {
+      const detach = cam.attach(canvas);
+      const yaw = cam.yaw;
+      const handBefore = cameraHandAt();
+      on.get('mousedown')!({ button: 2, clientX: 400, clientY: 300, preventDefault() {} });
+      expect(doc.pointerLockElement).toBe(canvas);
+      for (let i = 1; i <= 8; i++) win.get('mousemove')!({ clientX: 400, clientY: 300, movementX: 12, movementY: 0, timeStamp: 100 + i * 8 });
+      expect(cam.yaw).not.toBe(yaw);
+      expect(cameraHandAt()).toBeGreaterThan(handBefore);
+      win.get('mouseup')!({ button: 2 });
+      detach();
+    } finally {
+      if (hadWin) g.window = oldWin;
+      else delete g.window;
+      if (hadDoc) g.document = oldDoc;
+      else delete g.document;
+    }
   });
 });

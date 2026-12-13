@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { CUBE_STRIDE } from '../data/tracks';
 import type { Dataset } from '../state/types';
 import type { MemberCamera } from './types';
-import { buildMemberFigures, memberCamerasSig, memberEye, memberOptions, memberPixelSize } from './memberFigures';
+import { buildMemberFigures, figureBuildSig, memberCamerasSig, memberEye, memberOptions, memberPixelSize } from './memberFigures';
 import { snapshotMembers } from './native/nativeRenderer';
 import { PacketWriter, SECTION, writeMemberFigures } from './native/framePacket';
 
@@ -132,5 +134,21 @@ describe("a video member's detail distance", () => {
     expect(snapshotMembers({ members: [{ ...base, detail: 3 }] })[0].detail).toBe(3);
     expect(snapshotMembers({ members: [{ ...base, detail: 0 }] })[0].detail).toBeUndefined();
     expect(snapshotMembers({ members: [{ ...base, detail: 'x' }] })[0].detail).toBeUndefined();
+  });
+});
+
+describe('a new figure detail distance while paused', () => {
+  const team = { figures: true, figureScale: 1, figurePixels: 36, modelDetail: 'high', symbolPx: 28, farMode: 'figure' };
+  it('changes what the figures were built with', () => {
+    expect(figureBuildSig(team, 2)).toBe(figureBuildSig({ ...team }, 2));
+    expect(figureBuildSig(team, 4)).not.toBe(figureBuildSig(team, 0.5));
+    expect(figureBuildSig({ ...team, figurePixels: 0 }, 2)).not.toBe(figureBuildSig(team, 2));
+    expect(figureBuildSig({ ...team, modelDetail: 'auto' }, 2)).not.toBe(figureBuildSig(team, 2));
+  });
+  it('builds the figures again in the engine (not only the last picture laid on again)', () => {
+    // Paused with the camera still the frame was composite-only: 0.5x and 4x drew the same builds (smoke-session-camera).
+    const engine = readFileSync(join(__dirname, 'engine.ts'), 'utf8');
+    expect(engine).toMatch(/figureBuildSig\(s\.team, useDetailDistance\.getState\(\)\.distance\)/);
+    expect(engine).toMatch(/figureSig !== this\.figureSig\) compositeOnly = false/);
   });
 });

@@ -19,7 +19,7 @@ import { hasDirectionTracks } from '../tactics/keyframes';
 import { hasFire } from '../tactics/fire';
 import { VehicleStage } from '../vehicle/stage';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
-import { buildMemberFigures, memberCamerasSig } from './memberFigures';
+import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
@@ -895,6 +895,8 @@ export class Engine {
   private memberFigures: MemberFigures[] | null = null;
   /** The video members' cameras the figures were last built for (`memberCamerasSig`). */
   private membersSig = '';
+  /** The detail distance and figure settings the figures were last built with (`figureBuildSig`). */
+  private figureSig = '';
   /**
    * Box replay's live tracks as last built: who, which row, where, which way
    * (box yaw). What the replay's labels and the follow camera read.
@@ -4811,6 +4813,10 @@ export class Engine {
     const membersSig = memberCamerasSig(renderer.memberCameras?.());
     if (s.mode === 'team' && this.dataset && membersSig !== this.membersSig) compositeOnly = false;
     this.membersSig = membersSig;
+    // A new detail distance or figure setting: built again, paused with the camera still too.
+    const figureSig = figureBuildSig(s.team, useDetailDistance.getState().distance);
+    if (s.mode === 'team' && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
+    this.figureSig = figureSig;
 
     if (plan === EMPTY_PLAN) submitted = 0;
     this.live.accumMode = compositeOnly ? 'skip' : accumMode;

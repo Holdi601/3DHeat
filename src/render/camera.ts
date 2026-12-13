@@ -457,17 +457,23 @@ export class FlyCamera {
       // movement deltas are the only signal. Dragging without the lock — which is
       // what happens when the browser refuses it — has to track client
       // coordinates instead, because `movementX` is not dependable there.
+      //
+      // Locked is what the document says now, not only what `pointerlockchange` said: the lock is granted (and the
+      // pointer's client coordinates frozen) before that event comes, and a drag in between moved nothing at all -
+      // not the camera, and not a session's follow, which lets go on the hand's input (S5; 2026-12-13, a member
+      // of an app-hosted session whose event never came while it dragged).
+      const locked = this.pointerLocked || (typeof document !== 'undefined' && document.pointerLockElement === canvas);
       let dx: number;
       let dy: number;
-      if (this.pointerLocked) {
+      if (locked) {
         dx = e.movementX;
         dy = e.movementY;
       } else {
         dx = e.clientX - lastX;
         dy = e.clientY - lastY;
-        lastX = e.clientX;
-        lastY = e.clientY;
       }
+      lastX = e.clientX;
+      lastY = e.clientY;
       if (dx === 0 && dy === 0) return;
       handAt = performance.now();
       if (drag === 'pan') {

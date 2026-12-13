@@ -35,6 +35,18 @@ export function memberPixelSize(cam: MemberCamera): (x: number, y: number, z: nu
   return (x, y, z) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal;
 }
 
+/**
+ * What this view's figures are built with besides the camera and the playhead: the "Figure detail distance" and the
+ * figure settings. A change builds them again. Paused with the camera still, the engine only lays the last picture on
+ * again (`compositeOnly`), and a new detail distance changed no figure until the camera moved (2026-12-13).
+ */
+export function figureBuildSig(
+  team: { figures: boolean; figureScale: number; figurePixels: number; modelDetail: string; symbolPx?: number; farMode?: string },
+  distance: number,
+): string {
+  return `${team.figures ? 1 : 0}:${team.figureScale}:${team.figurePixels}:${team.modelDetail}:${team.symbolPx ?? ''}:${team.farMode ?? ''}:${distance}`;
+}
+
 /** What tells one set of member cameras from another: a change means their figures are built again. */
 export function memberCamerasSig(cams: readonly MemberCamera[] | undefined): string {
   if (!cams || !cams.length) return '';
