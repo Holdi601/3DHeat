@@ -600,12 +600,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const rollCol = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
   const roll = rollCol ? (rollCol.data as Float32Array) : null;
 
-  let chunkCount = 0;
-  for (let p = 0; p < persons; p++) {
-    let n = 0;
-    for (let k = start[p]; k < start[p + 1]; k++) n += keep[k];
-    chunkCount += Math.ceil(n / CHUNK_KEYS);
-  }
+  const chunkCount = yield* chunkCountSteps(start, keep, persons);
   const trackData = new Uint32Array(persons * TRACK_U32);
   const f32 = new Float32Array(trackData.buffer);
   const chunkData = new Uint32Array(chunkCount * CHUNK_U32);
@@ -806,6 +801,28 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
  * client late by a frame); as keys they would stop the unit and jump it on.
  * The first sample of the run is where the unit was then, and stays.
  */
+/**
+ * The chunks the kept samples come to, a person's kept samples a chunk per `CHUNK_KEYS`, as steps: every row
+ * read in one go held the page 250 ms at 200 million rows (capacity benchmark 2026-12-13).
+ */
+export function* chunkCountSteps(start: Int32Array, keep: Uint8Array, persons: number): SliceJob<number> {
+  let chunks = 0;
+  let since = 0;
+  for (let p = 0; p < persons; p++) {
+    const a = start[p];
+    const b = start[p + 1];
+    since += b - a;
+    if (since > 0xffff) {
+      since = 0;
+      yield;
+    }
+    let n = 0;
+    for (let k = a; k < b; k++) n += keep[k];
+    chunks += Math.ceil(n / CHUNK_KEYS);
+  }
+  return chunks;
+}
+
 export function* heldSamples(rows: Int32Array, start: Int32Array, persons: number, px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, time: ArrayLike<number>, units: number): SliceJob<Uint8Array> {
   const held = new Uint8Array(rows.length);
   // A slice's end every few tens of thousands of samples: 650,000 of them took 10 ms in one go.

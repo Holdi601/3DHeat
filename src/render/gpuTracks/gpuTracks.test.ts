@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { emptySample, MotionModel } from '../../figures/motion';
-import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, decodeKey, FLAG_GAPS, GAP_BIT, gpuTrackStore, TRACK_U32 } from './store';
+import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, chunkCountSteps, decodeKey, FLAG_GAPS, GAP_BIT, gpuTrackStore, TRACK_U32 } from './store';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { PLACE_WGSL, FINISH_WGSL } from './shader';
 import { EVAL_GLSL_VS, TRAIL_GLSL_VS, TRAIL_SEGMENTS_GL } from './glsl';
@@ -279,5 +279,20 @@ describe('GPU tracks', () => {
     expect(PLACE_WGSL).toContain('f32(i32(v & 0x7fffffffu) >> 24u) / 127.0');
     expect(EVAL_GLSL_VS).toContain('gapA = gapFade(t - A0.w, before);');
     expect(TRAIL_GLSL_VS).toContain('n > int(-iUp.w - 1.5)');
+  });
+});
+
+describe('the GPU tracks built in steps', () => {
+  it('count their chunks a step at a time, not every row in one go (250 ms at 200 million rows)', () => {
+    // 4,000 persons of 500 samples, every other kept: 2 million rows.
+    const persons = 4000;
+    const start = Int32Array.from({ length: persons + 1 }, (_, p) => p * 500);
+    const keep = Uint8Array.from({ length: persons * 500 }, (_, k) => k & 1);
+    const g = chunkCountSteps(start, keep, persons);
+    let yields = 0;
+    let r = g.next();
+    for (; !r.done; r = g.next()) yields++;
+    expect(r.value).toBe(persons * Math.ceil(250 / CHUNK_KEYS));
+    expect(yields).toBeGreaterThanOrEqual(Math.floor((persons * 500) / 0x10000) - 1);
   });
 });
