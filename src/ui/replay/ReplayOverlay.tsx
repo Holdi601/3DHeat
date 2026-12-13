@@ -123,6 +123,8 @@ export function ReplayOverlay() {
   const placed = useRef<Placed[]>([]);
   const texts = useRef(new Map<number, LabelText>());
   const frameNo = useRef(0);
+  /** The dataset whose label glyphs were drawn ahead (`NativeLabels.warm`). */
+  const warmed = useRef<unknown>(null);
   const suppressPick = useRef(0);
   /** The overlay's size from a ResizeObserver: read in the frame, it laid out the whole page there (200 ms as the Match tab opened at 4K). */
   const size = useRef<{ w: number; h: number } | null>(null);
@@ -332,6 +334,13 @@ export function ReplayOverlay() {
     // The words for members watching as video, anchored in the world (`videoLabels.ts`).
     const said: WorldLabel[] = [];
     const wanted = labelsWanted();
+    // In the app the native viewport draws the labels from their words (`NativeLabels.text`).
+    const drawnNatively = nativeLabels.on;
+    // Their glyphs drawn in idle time before the first frame that shows them (`NativeLabels.warm`).
+    if (drawnNatively && (showLabels || order.some((o) => o.rank <= 1)) && warmed.current !== dataset) {
+      warmed.current = dataset;
+      nativeLabels.warm('replay-label', labelChars(ui.units));
+    }
     for (const { tr, unit, rank, rule, base } of order) {
       if (!unit || newest.get(unit) !== tr.person) continue;
       // The caster's tag names it by its ring: one name, not two (FB12-M4).
@@ -404,6 +413,14 @@ export function ReplayOverlay() {
       }
       if (!at) continue;
       seen.add(tr.person);
+      const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
+      if (drawnNatively) {
+        // Drawn by the native viewport from the words alone: no element of the page laid out or read back each frame.
+        const cls = labelClass(r, unit, tr.person, !!limits && unit.kind !== 'weapon' && limitSide(tr.y / k, limits) !== 0);
+        nativeLabels.text(labelKey(tr.person), tr.x, tr.y, tr.z, at[0] - p.x, at[1] - p.y, text, cls, `border-left-color:${color}`);
+        if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: cls, dx: at[0] - p.x, dy: at[1] - p.y, st: { borderLeftColor: color } });
+        continue;
+      }
       let el = nodes.current.get(tr.person);
       if (!el) {
         el = document.createElement('div');
@@ -416,7 +433,6 @@ export function ReplayOverlay() {
       el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
       nativeLabels.anchor(el, tr.x, tr.y, tr.z);
       setWords(el, text);
-      const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
       if (el.style.borderLeftColor !== color) el.style.borderLeftColor = color;
       el.classList.toggle('followed', r.follow === tr.person);
       el.classList.toggle('selected', r.selected === unit.key);
@@ -624,6 +640,45 @@ function esc(s: string): string {
 }
 
 /** A label's words, in its one text node: changing the node's data is cheaper than replacing the node. */
+/** The key of a unit's label among the native viewport's text labels. */
+const labelKeys = new Map<number, string>();
+function labelKey(person: number): string {
+  let k = labelKeys.get(person);
+  if (k === undefined) {
+    if (labelKeys.size > 100_000) labelKeys.clear();
+    labelKeys.set(person, (k = `replay-label:${person}`));
+  }
+  return k;
+}
+
+/** A unit label's classes, as the page's own label toggles them. */
+export function labelClass(
+  r: { follow: number | null; selected: string | null; pairFrom: number | null; pair: number[] | readonly number[] | null },
+  unit: { key: string; kind: string },
+  person: number,
+  alarm: boolean,
+): string {
+  let c = 'replay-label';
+  if (r.follow === person) c += ' followed';
+  if (r.selected === unit.key) c += ' selected';
+  if (r.pairFrom === person || (r.pair !== null && r.pair.includes(person))) c += ' picked';
+  if (unit.kind !== 'player') c += ' ai';
+  if (alarm) c += ' alarm';
+  return c;
+}
+
+/** Every character a unit label may show: the units' names, the numbers and their units, the separators. */
+export function labelChars(units: readonly { name: string }[]): string {
+  let s = '0123456789 .,:;-+−·/%°\'"()[]#';
+  for (let c = 0x41; c <= 0x5a; c++) s += String.fromCharCode(c, c + 32);
+  const seen = new Set(s);
+  for (const u of units) for (const ch of u.name) if (!seen.has(ch)) {
+    seen.add(ch);
+    s += ch;
+  }
+  return s;
+}
+
 function setWords(el: HTMLElement, text: string): void {
   const n = el.firstChild;
   if (n && n.nodeType === Node.TEXT_NODE && !n.nextSibling) {

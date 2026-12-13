@@ -89,6 +89,11 @@ export class LabelAtlas {
     return out;
   }
 
+  /** The share of the atlas taken. */
+  get fill(): number {
+    return this.used / (this.side * this.side);
+  }
+
   /** Whether patches wait to be sent. */
   get pending(): boolean {
     return this.patches.length > 0 || this.resetOwed;

@@ -9,7 +9,15 @@
  *   patch x, y, w, h and w * h texels (RGBA8, red in the low byte, not premultiplied);
  *   the anchors' base (the camera's place, three f64 as six words, low word first), the anchor
  *   count and the anchors (three f32 each, relative to the base);
- *   the group count and the groups (`GROUP_WORDS` each); the item count and the items (`ITEM_WORDS` each).
+ *   the group count and the groups (`GROUP_WORDS` each); the item count and the items (`ITEM_WORDS` each);
+ *   with `LABEL_USES` set, the kept visuals: the count of new ones and each (its id, its run count and
+ *   the runs: `LABEL_RUN_ITEMS`, a count and that many items, or `LABEL_RUN_SPRITES`, a count and that
+ *   many sprites of `LABEL_SPRITE_WORDS`), the count of those let go and their ids, then the uses
+ *   (`LABEL_USE_WORDS` each: the visual's id, its anchor, its offset x and y (f32), its opacity (f32)).
+ *
+ * A visual is a label's look, made once (its boxes and glyphs, placed from its top left): the viewport
+ * keeps it until it is let go or the atlas starts over, and each frame says only where each one goes
+ * (a use, placed as a snapped group is). Words that stay the same are sent once, not every frame.
  *
  * A group is where a label sits: its anchor (`NO_ANCHOR`: the canvas's top left), an offset in
  * device pixels from where that anchor lands on screen, and whether that place is rounded to a
@@ -28,6 +36,16 @@ export const LABEL_SNAP = 1;
 export const LABEL_ATLAS_RESET = 1;
 /** The section's flag: no items in it, they are the last ones sent (only the anchors and groups moved). */
 export const LABEL_KEEP_ITEMS = 2;
+/** The section's flag: the kept visuals and their uses follow the items (an atlas start over forgets every visual). */
+export const LABEL_USES = 4;
+/** Words a use takes: visual id, anchor, offset x, offset y (f32, device pixels), opacity (f32). */
+export const LABEL_USE_WORDS = 5;
+/** A visual's run of whole items (`LABEL_ITEM_WORDS` each, their groups unused: the use's). */
+export const LABEL_RUN_ITEMS = 0;
+/** A visual's run of sprites (`LABEL_SPRITE_WORDS` each): unturned, unclipped, opacity 1. */
+export const LABEL_RUN_SPRITES = 1;
+/** Words a sprite of a visual takes: offset x, y (f32), atlas x | y << 16, w | h << 16 (texels, also its size), tint. */
+export const LABEL_SPRITE_WORDS = 5;
 
 /** Item kinds. */
 export const LABEL_BOX = 0;

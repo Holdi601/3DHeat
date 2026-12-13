@@ -25,9 +25,14 @@ import {
   LABEL_KEEP_ITEMS,
   LABEL_LINE,
   LABEL_NONE,
+  LABEL_RUN_ITEMS,
+  LABEL_RUN_SPRITES,
   LABEL_SNAP,
   LABEL_SPRITE,
+  LABEL_SPRITE_WORDS,
   LABEL_TRI,
+  LABEL_USES,
+  LABEL_USE_WORDS,
 } from './format';
 import { HudRecorder } from './hud';
 
@@ -35,6 +40,15 @@ import { HudRecorder } from './hud';
 export const HIDDEN_ATTR = 'data-nd';
 /** The setting: 'off' keeps the labels on the page (as before, with the presents in step). */
 export const NATIVE_LABELS_KEY = 'heat3d.nativeLabels';
+/**
+ * Milliseconds a frame may spend on labels new to it (their look read from the page, their glyphs
+ * drawn into the atlas). The rest wait for the next frames, so thousands of labels shown at once
+ * come in over a few frames instead of one frame of a third of a second (capacity benchmark
+ * 2026-12-13: 340 ms for 3,200 labels, 95 ms of glyphs for 1,000).
+ */
+export const NEW_LABEL_MS = 4;
+/** Frames a visual the viewport keeps may go unused before it is let go there. */
+export const VISUAL_KEEP_FRAMES = 600;
 
 /** What the layers need of the engine. */
 export interface LabelEngine {
@@ -165,7 +179,7 @@ function contentText(c: string): string | null {
 
 // ---------------------------------------------------------------- an element read back
 
-interface BoxPart {
+export interface BoxPart {
   k: 'box';
   x: number;
   y: number;
@@ -176,7 +190,7 @@ interface BoxPart {
   bw: [number, number, number, number];
   bc: [number, number, number, number];
 }
-interface TextPart {
+export interface TextPart {
   k: 'text';
   /** Canvas font without its size, and the size (CSS pixels). */
   cs: CSSStyleDeclaration;
@@ -186,6 +200,8 @@ interface TextPart {
   lines: { x: number; base: number; text: string }[];
   color: number;
   shadows: { dx: number; dy: number; blur: number; color: number }[];
+  /** Its letters placed by each one's own width (no pair kerning): a label the page does not lay out (`text`). */
+  fast?: boolean;
 }
 /** A piece the viewport cannot draw from boxes and glyphs (gradients, shadows, SVG shapes, canvases): its picture. */
 interface PicturePart {
@@ -207,6 +223,10 @@ interface Visual {
   z: number;
   /** The items as made for `dpr` and the atlas's generation, relative to the group (g0 0). */
   items: Uint32Array | null;
+  /** Its id where the viewport keeps it (`LABEL_USES`); 0 before its items are made. */
+  vid: number;
+  /** Its items as the viewport keeps them (`packVisual`), made when first sent. */
+  packed?: Uint32Array;
   dpr: number;
   gen: number;
   /** A picture of it was still on its way when the items were made (`picturesReady` then). */
@@ -244,6 +264,37 @@ function advances(atlas: LabelAtlas, font: string, text: string): Float64Array {
   for (let i = 1; i <= text.length; i++) a[i] = g.measureText(text.slice(0, i)).width;
   if (measureCache.size > 4000) measureCache.clear();
   measureCache.set(key, a);
+  return a;
+}
+
+const charWidths = new Map<string, Map<string, number>>();
+
+/**
+ * Where each character of `text` starts in `font` (and the end), each character's width measured once:
+ * for the labels laid out here rather than by the page (`NativeLabels.text`), whose words change every few
+ * frames - a measure of every prefix of every new number cost more than the rest of the label.
+ */
+export function advancesFast(atlas: LabelAtlas, font: string, text: string): Float64Array {
+  let widths = charWidths.get(font);
+  if (!widths) {
+    if (charWidths.size > 64) charWidths.clear();
+    charWidths.set(font, (widths = new Map()));
+  }
+  const a = new Float64Array(text.length + 1);
+  let g: ReturnType<LabelAtlas['measure']> | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    let w = widths.get(ch);
+    if (w === undefined) {
+      if (!g) {
+        g = atlas.measure();
+        g.font = font;
+      }
+      w = g.measureText(ch).width;
+      widths.set(ch, w);
+    }
+    a[i + 1] = a[i] + w;
+  }
   return a;
 }
 
@@ -367,7 +418,7 @@ function pictureOf(e: Element, r: DOMRect): { key: string; margin: number } | nu
 }
 
 /** The element's look, read back from the page's own layout and styles (CSS pixels from its top left). */
-function readVisual(el: Element, rect: DOMRect, atlas: LabelAtlas): Omit<Visual, 'sig' | 'items' | 'dpr' | 'gen' | 'waiting'> {
+function readVisual(el: Element, rect: DOMRect, atlas: LabelAtlas): Omit<Visual, 'sig' | 'items' | 'vid' | 'dpr' | 'gen' | 'waiting'> {
   const parts: Part[] = [];
   const text = (node: Text, cs: CSSStyleDeclaration, before: { text: string; cs: CSSStyleDeclaration } | null, after: { text: string; cs: CSSStyleDeclaration } | null) => {
     const raw = node.data;
@@ -559,7 +610,7 @@ function glyphRun(run: WordRun, atlas: LabelAtlas, p: TextPart, dpr: number, sha
     r.u32[at + LABEL_ITEM.color] = color;
   };
   for (const l of p.lines) {
-    const adv = advances(atlas, font, l.text);
+    const adv = p.fast ? advancesFast(atlas, font, l.text) : advances(atlas, font, l.text);
     const base = Math.round(l.base * dpr);
     const x0 = l.x * dpr;
     for (let i = 0; i < l.text.length; i++) {
@@ -604,6 +655,8 @@ interface Anchored {
   px: number;
   py: number;
   visual: Visual | null;
+  /** The visual it was last drawn with: drawn on while a changed one waits for a later frame. */
+  shown?: Visual;
 }
 
 interface Segments {
@@ -612,9 +665,118 @@ interface Segments {
   look: { color: number; width: number; on: number; off: number } | null;
 }
 
+/** A label given by `NativeLabels.text` this frame: no element of the page behind it. */
+interface TextLabel {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  words: string;
+  look: string;
+  style: string;
+  /** The `write` it was given for (older ones are no longer shown). */
+  stamp: number;
+  /** The visual it was last drawn with: drawn on while its new words wait for a later frame. */
+  shown?: Visual;
+}
+
+/**
+ * A look of the page's labels (a class and an inline style), read once from an element of the page
+ * that has it with a word in it: what any words in that look are drawn as.
+ */
+export interface Look {
+  el: HTMLElement;
+  epoch: number;
+  /** Its read-back look, null where it has no text in it (nothing drawn). */
+  base: Omit<Visual, 'sig' | 'items' | 'vid' | 'dpr' | 'gen' | 'waiting'> | null;
+  /** The box round the words (grows with them), and the words' part. */
+  root: BoxPart | null;
+  text: TextPart | null;
+  /** The template's words' width and a line's height (CSS pixels). */
+  textW: number;
+  lh: number;
+}
+
+/** The words the looks are read with. */
+const LOOK_SAMPLE = 'Hg';
+
+/**
+ * The look of `words` in `look`: its parts as the page would lay them out, the box grown by the
+ * words' width and lines (each line where the template's first is, a line's height further down).
+ */
+export function textVisualOf(look: Look, words: string, atlas: LabelAtlas): Omit<Visual, 'sig' | 'items' | 'vid' | 'dpr' | 'gen' | 'waiting'> | null {
+  const base = look.base;
+  const tp = look.text;
+  if (!base || !tp || !tp.lines.length) return null;
+  const lines = words.split('\n');
+  const font = fontOf(tp.cs, tp.size);
+  let longest = 0;
+  for (const l of lines) {
+    const a = advancesFast(atlas, font, l);
+    longest = Math.max(longest, a[a.length - 1]);
+  }
+  const dw = longest - look.textW;
+  const dh = (lines.length - 1) * look.lh;
+  const first = tp.lines[0];
+  const parts: Part[] = base.parts.map((p) => {
+    if (p === look.root) return { ...p, w: p.w + dw, h: p.h + dh };
+    if (p === tp) return { ...tp, fast: true, lines: lines.map((text, i) => ({ x: first.x, base: first.base + i * look.lh, text })) };
+    return p;
+  });
+  return { w: base.w + dw, h: base.h + dh, parts, classOpacity: base.classOpacity, z: base.z };
+}
+
+/**
+ * A visual's items as the viewport keeps them (`LABEL_USES`): runs of whole items and of sprites,
+ * a sprite in `LABEL_SPRITE_WORDS` rather than a whole item's 28 words.
+ */
+export function packVisual(items: Uint32Array): Uint32Array {
+  const f = new Float32Array(items.buffer, items.byteOffset, items.length);
+  const out: number[] = [];
+  let run = -1;
+  let countAt = -1;
+  for (let at = 0; at < items.length; at += LABEL_ITEM_WORDS) {
+    const u = (k: number) => items[at + k];
+    const fl = (k: number) => f[at + k];
+    const plain =
+      u(LABEL_ITEM.kind) === LABEL_SPRITE &&
+      fl(LABEL_ITEM.r) === 0 &&
+      fl(LABEL_ITEM.opacity) === 1 &&
+      fl(LABEL_ITEM.clip) === NO_CLIP[0] &&
+      fl(LABEL_ITEM.clip + 1) === NO_CLIP[1] &&
+      fl(LABEL_ITEM.clip + 2) === NO_CLIP[2] &&
+      fl(LABEL_ITEM.clip + 3) === NO_CLIP[3] &&
+      fl(LABEL_ITEM.o1) === fl(LABEL_ITEM.uv + 2) &&
+      fl(LABEL_ITEM.o1 + 1) === fl(LABEL_ITEM.uv + 3) &&
+      [0, 1, 2, 3].every((k) => Number.isInteger(fl(LABEL_ITEM.uv + k)) && fl(LABEL_ITEM.uv + k) >= 0 && fl(LABEL_ITEM.uv + k) < 65536);
+    const kind = plain ? LABEL_RUN_SPRITES : LABEL_RUN_ITEMS;
+    if (kind !== run) {
+      out.push(kind, 0);
+      countAt = out.length - 1;
+      run = kind;
+    }
+    out[countAt]++;
+    if (plain) {
+      const s = new Float32Array([fl(LABEL_ITEM.o0), fl(LABEL_ITEM.o0 + 1)]);
+      const w = new Uint32Array(s.buffer);
+      out.push(w[0], w[1], (fl(LABEL_ITEM.uv) | (fl(LABEL_ITEM.uv + 1) << 16)) >>> 0, (fl(LABEL_ITEM.uv + 2) | (fl(LABEL_ITEM.uv + 3) << 16)) >>> 0, u(LABEL_ITEM.color));
+    } else for (let k = 0; k < LABEL_ITEM_WORDS; k++) out.push(u(k));
+  }
+  // The run count first.
+  let runs = 0;
+  for (let i = 0; i < out.length; ) {
+    runs++;
+    const n = out[i + 1];
+    i += 2 + n * (out[i] === LABEL_RUN_SPRITES ? LABEL_SPRITE_WORDS : LABEL_ITEM_WORDS);
+  }
+  return Uint32Array.from([runs, ...out]);
+}
+
 export class NativeLabels {
   private engine: LabelEngine | null = null;
-  private readonly atlas = new LabelAtlas();
+  /** `atlas`: the glyphs' atlas (a test's own stands in for the canvas). */
+  constructor(private readonly atlas = new LabelAtlas()) {}
   private readonly anchored = new Map<Element, Anchored>();
   private readonly segs = new Map<Element, Segments>();
   private readonly huds = new Map<Element, HudRecorder>();
@@ -628,6 +790,33 @@ export class NativeLabels {
   private lastAnchors = new Float64Array(0);
   /** Labels the viewport has (none sent yet, or the last section's). */
   private sentAny = false;
+  /** The labels given by `text`, by their caller's key. */
+  private readonly texts = new Map<unknown, TextLabel>();
+  /** Counts the sections written: a text label not given again since the last one is no longer shown. */
+  private stamp = 0;
+  /** The looks read so far, by class and style; read again when the page's styles change (`epoch`). */
+  private readonly looks = new Map<string, Look>();
+  private epoch = 0;
+  private lookHost: HTMLElement | null = null;
+  private styleWatch: MutationObserver | null = null;
+  /** The visuals of words in a look, by look, words and pixel ratio; with the section they were last used in. */
+  private readonly textVisuals = new Map<string, { v: Visual; used: number }>();
+  /** This section's uses of kept visuals (`LABEL_USE_WORDS` each), and the last ones sent. */
+  private readonly uses = new WordRun();
+  private lastUses = new Uint32Array(0);
+  /** The visuals the viewport keeps, by id: the section each was last used in. */
+  private readonly kept = new Map<number, number>();
+  /** The atlas generation `kept` belongs to: a start over forgets them all, there too. */
+  private keptGen = -1;
+  private nextVid = 1;
+  /** Visuals new to the viewport this section, and those it may let go. */
+  private defs: Visual[] = [];
+  private drops: number[] = [];
+  /** Labels that waited for a later frame this section (over `NEW_LABEL_MS`); counted for the probes. */
+  waited = 0;
+  /** Glyphs to draw into the atlas ahead of their labels, in idle time (`warm`). */
+  private warmQueue: { look: string; style: string; chars: string[] }[] = [];
+  private warmTimer = 0;
   /** Whether the labels are drawn by the viewport (in the app, with the native viewport, unless turned off). */
   get on(): boolean {
     return this.engine !== null;
@@ -643,9 +832,149 @@ export class NativeLabels {
       this.segs.clear();
       this.huds.clear();
       this.polys.clear();
+      this.texts.clear();
+      this.textVisuals.clear();
+      this.warmQueue = [];
     }
     this.atlas.clear();
     this.sentAny = false;
+  }
+
+  /**
+   * A label the caller places itself, with no element of the page behind it: `words` (lines split
+   * by newlines) in the look of the class `look` with the inline `style`, its top left `dx, dy`
+   * CSS pixels from where the world point `x, y, z` lands. Give it again every frame it is shown;
+   * one not given since the last section is gone. Nothing of the page's layout is read for it each
+   * frame: its look is read once a class (`lookOf`), its words measured from the atlas's widths.
+   * Returns false where it is not drawn by the viewport (then lay it out on the page as before).
+   */
+  text(key: unknown, x: number, y: number, z: number, dx: number, dy: number, words: string, look: string, style = ''): boolean {
+    if (!this.engine) return false;
+    let t = this.texts.get(key);
+    if (!t) {
+      t = { x, y, z, dx, dy, words, look, style, stamp: this.stamp };
+      this.texts.set(key, t);
+    }
+    t.x = x;
+    t.y = y;
+    t.z = z;
+    t.dx = dx;
+    t.dy = dy;
+    t.words = words;
+    t.look = look;
+    t.style = style;
+    t.stamp = this.stamp;
+    return true;
+  }
+
+  /**
+   * Draws the glyphs of `chars` in the look `look` (and `style`) into the atlas in idle time, before
+   * any label needs them: the first frame that shows a thousand labels then only places them.
+   */
+  warm(look: string, chars: string, style = ''): void {
+    if (!this.engine || typeof window === 'undefined') return;
+    const set = [...new Set([...chars].filter((c) => c.trim()))];
+    if (!set.length) return;
+    this.warmQueue.push({ look, style, chars: set });
+    this.scheduleWarm();
+  }
+
+  private scheduleWarm(): void {
+    if (this.warmTimer || !this.warmQueue.length) return;
+    const run = (deadline?: IdleDeadline) => {
+      this.warmTimer = 0;
+      const until = performance.now() + Math.min(NEW_LABEL_MS, deadline ? deadline.timeRemaining() : NEW_LABEL_MS);
+      this.warmSome(until);
+      this.scheduleWarm();
+    };
+    const ric = (globalThis as { requestIdleCallback?: (cb: (d: IdleDeadline) => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    this.warmTimer = ric ? ric(run, { timeout: 200 }) : (setTimeout(run, 16) as unknown as number);
+  }
+
+  /** Glyphs from the warm queue until `until` (performance.now()). */
+  private warmSome(until: number): void {
+    const e = this.engine;
+    if (!e) {
+      this.warmQueue = [];
+      return;
+    }
+    // Never so many that the atlas would start over (what is already drawn is worth more).
+    if (this.atlas.fill > 0.5) {
+      this.warmQueue = [];
+      return;
+    }
+    const canvas = e.canvas.getBoundingClientRect();
+    const dpr = e.canvas.width / Math.max(1, canvas.width);
+    while (this.warmQueue.length && performance.now() < until) {
+      const job = this.warmQueue[0];
+      const look = this.lookOf(job.look, job.style);
+      const tp = look?.text;
+      if (!tp) {
+        this.warmQueue.shift();
+        continue;
+      }
+      const font = fontOf(tp.cs, tp.size * dpr);
+      const ch = job.chars.pop();
+      if (ch === undefined) {
+        this.warmQueue.shift();
+        continue;
+      }
+      for (let phase = 0; phase < 4; phase++) {
+        for (const sh of tp.shadows) if (sh.color >>> 24) this.atlas.glyph(font, ch, phase, Math.round(sh.blur * dpr * 2) / 2);
+        this.atlas.glyph(font, ch, phase, 0);
+      }
+    }
+  }
+
+  /** The look of class `cls` with inline `style`, read from a hidden element of the page once (again when the styles change). */
+  private lookOf(cls: string, style: string): Look | null {
+    if (typeof document === 'undefined') return null;
+    const key = `${cls}\u0000${style}`;
+    let look = this.looks.get(key);
+    if (look && look.epoch === this.epoch) return look;
+    if (!this.lookHost || !this.lookHost.isConnected) {
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:visible;visibility:hidden;pointer-events:none;';
+      document.body.appendChild(host);
+      this.lookHost = host;
+      for (const l of this.looks.values()) l.el.remove();
+      this.looks.clear();
+      look = undefined;
+    }
+    if (!this.styleWatch && typeof MutationObserver !== 'undefined') {
+      // A theme, a label size, a stylesheet: every look is read again (only when something did change).
+      const sig = () => `${document.documentElement.getAttribute('class')}\u0000${document.documentElement.getAttribute('style')}\u0000${document.documentElement.dataset.theme}\u0000${document.head?.childElementCount}`;
+      let was = sig();
+      this.styleWatch = new MutationObserver(() => {
+        const now = sig();
+        if (now !== was) {
+          was = now;
+          this.epoch++;
+        }
+      });
+      this.styleWatch.observe(document.documentElement, { attributes: true });
+      if (document.head) this.styleWatch.observe(document.head, { childList: true });
+    }
+    let el = look?.el;
+    if (!el) {
+      el = document.createElement('div');
+      this.lookHost.appendChild(el);
+    }
+    el.className = cls;
+    el.setAttribute('style', `${style};transform:none;left:0;top:0`);
+    el.textContent = LOOK_SAMPLE;
+    const rect = el.getBoundingClientRect();
+    const base = readVisual(el, rect, this.atlas);
+    const text = (base.parts.find((p) => p.k === 'text') as TextPart | undefined) ?? null;
+    const root = (base.parts.find((p) => p.k === 'box' && Math.abs(p.x) < 0.5 && Math.abs(p.y) < 0.5 && Math.abs(p.w - rect.width) < 0.5) as BoxPart | undefined) ?? null;
+    const sample = text ? advancesFast(this.atlas, fontOf(text.cs, text.size), LOOK_SAMPLE) : null;
+    const lh = text ? parseFloat(text.cs.lineHeight) || text.size * 1.3 : 0;
+    look = { el, epoch: this.epoch, base: text ? base : null, root, text, textW: sample ? sample[sample.length - 1] : 0, lh };
+    this.looks.set(key, look);
+    // Words already made in the old look are made again.
+    for (const k of this.textVisuals.keys()) if (k.startsWith(`${key}\u0001`)) this.textVisuals.delete(k);
+    return look;
   }
 
   private hide(el: Element): void {
@@ -736,17 +1065,29 @@ export class NativeLabels {
       // A label that cannot be read never holds up the view: the frame goes without new labels.
       const errors = ((globalThis as { __nlErrors?: string[] }).__nlErrors ??= []);
       if (errors.length < 20) errors.push(String(err instanceof Error ? (err.stack ?? err.message) : err).slice(0, 400));
+      // What this section took as kept by the viewport never got there: everything again, from a fresh atlas.
+      this.atlas.clear();
+      this.stamp++;
       return false;
     }
+    this.stamp++;
     const groups = this.groups.view();
     const items = this.items.view();
+    const uses = this.uses.view();
     const sameItems = this.sentAny && equal(items, this.lastItems);
-    const same = sameItems && equal(groups, this.lastGroups) && equalF(this.anchors, this.lastAnchors) && !this.atlas.pending;
+    const same =
+      sameItems &&
+      !this.defs.length &&
+      !this.drops.length &&
+      equal(uses, this.lastUses) &&
+      equal(groups, this.lastGroups) &&
+      equalF(this.anchors, this.lastAnchors) &&
+      !this.atlas.pending;
     if (same) return false;
     const { reset, patches } = this.atlas.take();
     const base = e.cameraPose().position;
     w.open(SECTION.labels);
-    w.word((reset ? LABEL_ATLAS_RESET : 0) | (sameItems && !reset ? LABEL_KEEP_ITEMS : 0));
+    w.word((reset ? LABEL_ATLAS_RESET : 0) | (sameItems && !reset ? LABEL_KEEP_ITEMS : 0) | LABEL_USES);
     w.word(this.atlas.side);
     w.word(patches.length);
     for (const p of patches) {
@@ -770,17 +1111,38 @@ export class NativeLabels {
       w.word(items.length / LABEL_ITEM_WORDS);
       w.words(items);
     }
+    // The visuals new to the viewport (once each), those it may let go, and where each one goes.
+    w.word(this.defs.length);
+    for (const v of this.defs) {
+      w.word(v.vid);
+      w.words((v.packed ??= packVisual(v.items!)));
+    }
+    w.word(this.drops.length);
+    w.words(this.drops);
+    w.word(uses.length / LABEL_USE_WORDS);
+    w.words(uses);
     w.close();
     this.lastItems = items.slice();
     this.lastGroups = groups.slice();
+    this.lastUses = uses.slice();
     this.lastAnchors = Float64Array.from(this.anchors);
+    this.defs = [];
+    this.drops = [];
     this.sentAny = true;
     return true;
   }
 
-  /** Counts for the probes: groups and items of the last section built. */
-  get counts(): { groups: number; items: number; elements: number } {
-    return { groups: this.groups.n / LABEL_GROUP_WORDS, items: this.items.n / LABEL_ITEM_WORDS, elements: this.anchored.size };
+  /** Counts for the probes: groups and items of the last section built, the labels placed as kept visuals, those kept, and those that waited. */
+  get counts(): { groups: number; items: number; elements: number; uses: number; kept: number; texts: number; waited: number } {
+    return {
+      groups: this.groups.n / LABEL_GROUP_WORDS,
+      items: this.items.n / LABEL_ITEM_WORDS,
+      elements: this.anchored.size,
+      uses: this.uses.n / LABEL_USE_WORDS,
+      kept: this.kept.size,
+      texts: this.texts.size,
+      waited: this.waited,
+    };
   }
 
   private group(anchor: number, ox: number, oy: number, snap: boolean): number {
@@ -797,13 +1159,54 @@ export class NativeLabels {
     return this.anchors.length / 3 - 1;
   }
 
+  /** A use of `v` (its items made) at `anchor`, `ox, oy` device pixels from it: defined for the viewport the first time. */
+  private use(v: Visual, anchor: number, ox: number, oy: number, opacity: number): void {
+    if (!v.vid) v.vid = this.nextVid++;
+    if (!this.kept.has(v.vid)) this.defs.push(v);
+    this.kept.set(v.vid, this.stamp);
+    const at = this.uses.room(LABEL_USE_WORDS);
+    this.uses.u32[at] = v.vid;
+    this.uses.u32[at + 1] = anchor;
+    this.uses.f32[at + 2] = ox;
+    this.uses.f32[at + 3] = oy;
+    this.uses.f32[at + 4] = opacity;
+  }
+
+  /** Whether `v`'s items may be drawn as made (for this pixel ratio, from this atlas, no picture since arrived). */
+  private ready(v: Visual, dpr: number): boolean {
+    return !!v.items && v.dpr === dpr && v.gen === this.atlas.generation && !(v.waiting >= 0 && v.waiting !== picturesReady);
+  }
+
+  /** Makes `v`'s items (a new id: the viewport keeps each look as made). */
+  private make(v: Visual, dpr: number): void {
+    v.waiting = -1;
+    v.items = makeItems(v, dpr, this.atlas);
+    v.packed = undefined;
+    v.vid = 0;
+    v.dpr = dpr;
+    v.gen = this.atlas.generation;
+  }
+
   private build(e: LabelEngine): void {
+    const t0 = performance.now();
     this.atlas.beginFrame();
     this.anchors.length = 0;
     this.groups.reset();
     this.items.reset();
+    this.uses.reset();
+    this.defs = [];
+    this.waited = 0;
+    // A start over of the atlas forgets every kept visual (there as well: the section says so).
+    if (this.keptGen !== this.atlas.generation) {
+      this.kept.clear();
+      this.drops = [];
+      this.keptGen = this.atlas.generation;
+    }
     const canvas = e.canvas.getBoundingClientRect();
     const dpr = e.canvas.width / Math.max(1, canvas.width);
+    // Labels new to this frame (their look read, their glyphs drawn) while there is time; the rest wait.
+    const until = t0 + NEW_LABEL_MS;
+    const time = () => performance.now() < until;
     const opacities = new Map<Element, number>();
     const chain = (el: Element): number => {
       let o = 1;
@@ -819,8 +1222,8 @@ export class NativeLabels {
       }
       return o;
     };
-    // ---- elements, the lower layers first
-    const list: { el: Element; a: Anchored; rect: DOMRect }[] = [];
+    // ---- elements and text labels, the lower layers first
+    const list: { v: Visual; x: number; y: number; z: number; ox: number; oy: number; opacity: number; own: { shown?: Visual } }[] = [];
     for (const [el, a] of this.anchored) {
       if (!el.isConnected) {
         this.anchored.delete(el);
@@ -830,35 +1233,68 @@ export class NativeLabels {
       if (!Number.isFinite(a.px)) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 && rect.height <= 0) continue;
-      list.push({ el, a, rect });
-    }
-    for (const it of list) {
-      const sig = signature(it.el);
-      const v = it.a.visual;
-      if (!v || v.sig !== sig || Math.abs(v.w - it.rect.width) > 0.25 || Math.abs(v.h - it.rect.height) > 0.25) {
-        it.a.visual = { ...readVisual(it.el, it.rect, this.atlas), sig, items: null, dpr: 0, gen: 0, waiting: -1 };
+      const sig = signature(el);
+      let v = a.visual;
+      if (!v || v.sig !== sig || Math.abs(v.w - rect.width) > 0.25 || Math.abs(v.h - rect.height) > 0.25) {
+        // Changed: read again while there is time, else drawn as it was (or not yet) until a later frame.
+        if (time()) a.visual = v = { ...readVisual(el, rect, this.atlas), sig, items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 };
+        else this.waited++;
       }
-    }
-    list.sort((p, q) => (p.a.visual?.z ?? 0) - (q.a.visual?.z ?? 0));
-    for (const { el, a, rect } of list) {
-      const v = a.visual!;
+      if (!v) continue;
       const inline = (el as HTMLElement).style?.opacity;
       const own = inline !== undefined && inline !== '' ? parseFloat(inline) : v.classOpacity;
       const opacity = own * chain(el);
       if (!(opacity > 0.002)) continue;
-      if (!v.items || v.dpr !== dpr || v.gen !== this.atlas.generation || (v.waiting >= 0 && v.waiting !== picturesReady)) {
-        v.waiting = -1;
-        v.items = makeItems(v, dpr, this.atlas);
-        v.dpr = dpr;
-        v.gen = this.atlas.generation;
+      list.push({ v, x: a.x, y: a.y, z: a.z, ox: (rect.left - canvas.left - a.px) * dpr, oy: (rect.top - canvas.top - a.py) * dpr, opacity, own: a });
+    }
+    for (const [key, t] of this.texts) {
+      if (t.stamp !== this.stamp) {
+        this.texts.delete(key);
+        continue;
       }
-      if (!v.items.length) continue;
-      const g = this.group(this.anchorOf(a.x, a.y, a.z), (rect.left - canvas.left - a.px) * dpr, (rect.top - canvas.top - a.py) * dpr, true);
-      const at = this.items.room(v.items.length);
-      this.items.u32.set(v.items, at);
-      for (let k = at; k < at + v.items.length; k += LABEL_ITEM_WORDS) {
-        this.items.u32[k + LABEL_ITEM.g0] = g;
-        this.items.f32[k + LABEL_ITEM.opacity] *= opacity;
+      const lk = `${t.look}\u0000${t.style}`;
+      const vk = `${lk}\u0001${t.words}\u0001${dpr}`;
+      let tv = this.textVisuals.get(vk);
+      if (!tv && time()) {
+        const look = this.lookOf(t.look, t.style);
+        const made = look ? textVisualOf(look, t.words, this.atlas) : null;
+        if (made) {
+          tv = { v: { ...made, sig: '', items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 }, used: this.stamp };
+          this.textVisuals.set(vk, tv);
+        }
+      }
+      if (tv) tv.used = this.stamp;
+      // Words not made yet (no time left this frame): the label as it was until they are.
+      const v = tv?.v ?? t.shown;
+      if (!tv) this.waited++;
+      if (!v) continue;
+      list.push({ v, x: t.x, y: t.y, z: t.z, ox: t.dx * dpr, oy: t.dy * dpr, opacity: v.classOpacity, own: t });
+    }
+    list.sort((p, q) => p.v.z - q.v.z);
+    for (const it of list) {
+      let v = it.v;
+      if (!this.ready(v, dpr)) {
+        if (time()) this.make(v, dpr);
+        else {
+          // No time left this frame: drawn as it last was, where that still holds, else from a later frame.
+          this.waited++;
+          const was = it.own.shown;
+          if (!was || !this.ready(was, dpr)) continue;
+          v = was;
+        }
+      }
+      it.own.shown = v;
+      if (!v.items!.length) continue;
+      this.use(v, this.anchorOf(it.x, it.y, it.z), it.ox, it.oy, it.opacity);
+    }
+    // Words not shown a while are let go here, their visuals there.
+    if (this.stamp % 60 === 0) {
+      for (const [k, tv] of this.textVisuals) if (this.stamp - tv.used > VISUAL_KEEP_FRAMES) this.textVisuals.delete(k);
+      for (const [id, last] of this.kept) {
+        if (this.stamp - last > VISUAL_KEEP_FRAMES) {
+          this.kept.delete(id);
+          this.drops.push(id);
+        }
       }
     }
     // ---- lines between world points

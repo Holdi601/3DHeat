@@ -7,7 +7,11 @@
 //! projected with the camera of the very picture drawn, over the finished picture: the words never
 //! show another camera than the world under them, whatever the display's refresh or the page's.
 //! The last set is kept until a packet brings a new one.
+//!
+//! A label's look (its boxes and glyphs) may come once as a kept visual (`LABEL_USES`): later packets
+//! say only where each one goes, so the words of a thousand labels are not sent every frame.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use anyhow::{ensure, Result};
@@ -40,6 +44,12 @@ pub struct LabelFrame {
     pub groups: Vec<u32>,
     /// None: the items as the last packet that had them (`LABEL_KEEP_ITEMS`).
     pub items: Option<Arc<Vec<u32>>>,
+    /// The visuals new to the viewport, by id, as whole items (`LABEL_ITEM_WORDS` each, placed from the use's place).
+    pub defs: Vec<(u32, Vec<u32>)>,
+    /// The visuals let go.
+    pub drops: Vec<u32>,
+    /// Where each kept visual goes (`LABEL_USE_WORDS` each).
+    pub uses: Vec<u32>,
 }
 
 struct Cursor<'a> {
@@ -85,14 +95,73 @@ pub fn read(body: &[u32]) -> Result<LabelFrame> {
     if head[0] & LABEL_KEEP_ITEMS == 0 {
         l.items = Some(Arc::new(take(n * LABEL_ITEM_WORDS as usize)?.to_vec()));
     }
+    if head[0] & LABEL_USES != 0 {
+        let defs = take(1)?[0];
+        for _ in 0..defs {
+            let id = take(1)?[0];
+            let runs = take(1)?[0];
+            let mut items = Vec::new();
+            for _ in 0..runs {
+                let r = take(2)?;
+                let (kind, count) = (r[0], r[1] as usize);
+                if kind == LABEL_RUN_SPRITES {
+                    for s in take(count * LABEL_SPRITE_WORDS as usize)?.chunks_exact(LABEL_SPRITE_WORDS as usize) {
+                        items.extend_from_slice(&sprite_item(s));
+                    }
+                } else {
+                    ensure!(kind == LABEL_RUN_ITEMS, "labels: run kind {kind}");
+                    items.extend_from_slice(take(count * LABEL_ITEM_WORDS as usize)?);
+                }
+            }
+            l.defs.push((id, items));
+        }
+        let n = take(1)?[0] as usize;
+        l.drops = take(n)?.to_vec();
+        let n = take(1)?[0] as usize;
+        l.uses = take(n * LABEL_USE_WORDS as usize)?.to_vec();
+    }
     Ok(l)
 }
 
-/// Where each group lands on screen for one camera: the canvas's device pixels, none behind it.
-pub fn place_groups(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Option<[f32; 2]>> {
+/// A packet's kept visuals: all forgotten where the atlas starts over, those let go, the new ones.
+pub fn keep_visuals(visuals: &mut HashMap<u32, Vec<u32>>, l: &LabelFrame) {
+    if l.atlas_reset {
+        visuals.clear();
+    }
+    for id in &l.drops {
+        visuals.remove(id);
+    }
+    for (id, items) in &l.defs {
+        visuals.insert(*id, items.clone());
+    }
+}
+
+/// A visual's sprite (`LABEL_SPRITE_WORDS`) as a whole item: unturned, unclipped, opacity 1.
+fn sprite_item(s: &[u32]) -> [u32; LABEL_ITEM_WORDS as usize] {
+    let mut it = [0u32; LABEL_ITEM_WORDS as usize];
+    let (x, y, w, h) = ((s[2] & 0xffff) as f32, (s[2] >> 16) as f32, (s[3] & 0xffff) as f32, (s[3] >> 16) as f32);
+    it[0] = LABEL_SPRITE;
+    it[2] = LABEL_NONE;
+    it[3] = LABEL_NONE;
+    it[4] = s[0];
+    it[5] = s[1];
+    it[6] = w.to_bits();
+    it[7] = h.to_bits();
+    for (k, v) in [x, y, w, h].into_iter().enumerate() {
+        it[10 + k] = v.to_bits();
+    }
+    for (k, v) in [-1e7f32, -1e7, 1e7, 1e7].into_iter().enumerate() {
+        it[18 + k] = v.to_bits();
+    }
+    it[22] = s[4];
+    it[27] = 1f32.to_bits();
+    it
+}
+
+/// Where each anchor lands on screen for one camera: the canvas's device pixels, none behind it.
+fn place_anchors(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Option<[f64; 2]>> {
     let m: Vec<f64> = view_proj.iter().map(|v| *v as f64).collect();
-    let anchors: Vec<Option<[f64; 2]>> = l
-        .anchors
+    l.anchors
         .chunks_exact(3)
         .map(|a| {
             let (x, y, z) = (l.base[0] + a[0] as f64, l.base[1] + a[1] as f64, l.base[2] + a[2] as f64);
@@ -104,7 +173,12 @@ pub fn place_groups(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<
             }
             Some([(cx / w * 0.5 + 0.5) * size.0 as f64, (1.0 - (cy / w * 0.5 + 0.5)) * size.1 as f64])
         })
-        .collect();
+        .collect()
+}
+
+/// Where each group lands on screen for one camera: the canvas's device pixels, none behind it.
+pub fn place_groups(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Option<[f32; 2]>> {
+    let anchors = place_anchors(l, view_proj, size);
     l.groups
         .chunks_exact(LABEL_GROUP_WORDS as usize)
         .map(|g| {
@@ -122,6 +196,29 @@ pub fn place_groups(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<
 /// in the surface; items whose group is behind the camera are left out.
 pub fn place_items(items: &[u32], groups: &[Option<[f32; 2]>], origin: (f32, f32)) -> Vec<u32> {
     let mut out = Vec::with_capacity(items.len());
+    place_items_into(items, groups, origin, &mut out);
+    out
+}
+
+/// The kept visuals where the uses put them (`LABEL_GPU_WORDS` each), onto `out`: each use's place
+/// its anchor's on screen plus its offset, rounded to a whole pixel; its opacity on each item's.
+pub fn place_uses(uses: &[u32], visuals: &HashMap<u32, Vec<u32>>, anchors: &[Option<[f64; 2]>], origin: (f32, f32), out: &mut Vec<u32>) {
+    for u in uses.chunks_exact(LABEL_USE_WORDS as usize) {
+        let Some(items) = visuals.get(&u[0]) else { continue };
+        let Some(at) = anchors.get(u[1] as usize).copied().flatten() else { continue };
+        let p = [(at[0] + f(u[2]) as f64).round() as f32, (at[1] + f(u[3]) as f64).round() as f32];
+        let opacity = f(u[4]);
+        let from = out.len();
+        place_items_into(items, &[Some(p)], origin, out);
+        if opacity != 1.0 {
+            for it in out[from..].chunks_exact_mut(LABEL_GPU_WORDS as usize) {
+                it[25] = (f(it[25]) * opacity).to_bits();
+            }
+        }
+    }
+}
+
+fn place_items_into(items: &[u32], groups: &[Option<[f32; 2]>], origin: (f32, f32), out: &mut Vec<u32>) {
     let iw = LABEL_ITEM_WORDS as usize;
     'items: for it in items.chunks_exact(iw) {
         let kind = it[0];
@@ -162,7 +259,6 @@ pub fn place_items(items: &[u32], groups: &[Option<[f32; 2]>], origin: (f32, f32
         w[20..26].copy_from_slice(&it[22..28]);
         out.extend_from_slice(&w);
     }
-    out
 }
 
 pub struct Labels {
@@ -176,6 +272,8 @@ pub struct Labels {
     /// The last labels the page sent, drawn over every picture until new ones come, and their items.
     current: Option<Arc<LabelFrame>>,
     items_now: Arc<Vec<u32>>,
+    /// The kept visuals by id (`LABEL_USES`), as whole items.
+    visuals: HashMap<u32, Vec<u32>>,
 }
 
 impl Labels {
@@ -220,7 +318,7 @@ impl Labels {
         });
         let view = device.create_buffer(&wgpu::BufferDescriptor { label: Some("labels view"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let atlas = Self::make_atlas(device, DEFAULT_ATLAS);
-        Self { layout, pipe, sampler, atlas, side: DEFAULT_ATLAS, items: None, view, current: None, items_now: Arc::new(Vec::new()) }
+        Self { layout, pipe, sampler, atlas, side: DEFAULT_ATLAS, items: None, view, current: None, items_now: Arc::new(Vec::new()), visuals: HashMap::new() }
     }
 
     fn make_atlas(device: &wgpu::Device, side: u32) -> (wgpu::Texture, wgpu::TextureView) {
@@ -247,18 +345,20 @@ impl Labels {
         if let Some(items) = &l.items {
             self.items_now = items.clone();
         }
+        keep_visuals(&mut self.visuals, l);
         self.current = Some(l.clone());
     }
 
     /// Whether there is anything to draw.
     pub fn any(&self) -> bool {
-        self.current.is_some() && !self.items_now.is_empty()
+        self.current.as_ref().is_some_and(|l| !self.items_now.is_empty() || !l.uses.is_empty())
     }
 
     /// Lets the labels go (a new page, the viewport hidden).
     pub fn clear(&mut self) {
         self.current = None;
         self.items_now = Arc::new(Vec::new());
+        // The kept visuals stay, as the atlas does: the page refers to them until it starts the atlas over.
     }
 
     /// Over the finished picture in `out`: every item placed by `view_proj` (the camera that
@@ -266,11 +366,15 @@ impl Labels {
     #[allow(clippy::too_many_arguments)]
     pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, out_size: (u32, u32), view_proj: &[f32], origin: (f32, f32), size: (f32, f32)) {
         let Some(l) = self.current.clone() else { return };
-        if self.items_now.is_empty() {
+        if self.items_now.is_empty() && l.uses.is_empty() {
             return;
         }
         let groups = place_groups(&l, view_proj, size);
-        let gpu = place_items(&self.items_now, &groups, origin);
+        let mut gpu = place_items(&self.items_now, &groups, origin);
+        if !l.uses.is_empty() {
+            let anchors = place_anchors(&l, view_proj, size);
+            place_uses(&l.uses, &self.visuals, &anchors, origin, &mut gpu);
+        }
         let n = gpu.len() / LABEL_GPU_WORDS as usize;
         if n == 0 {
             return;
@@ -382,6 +486,94 @@ mod tests {
         let g = place_groups(&l, &m, (100.0, 100.0));
         assert_eq!(g[0], None);
         assert!(place_items(l.items.as_deref().unwrap(), &g, (0.0, 0.0)).is_empty());
+    }
+
+    /// A section with no groups or items: one kept visual (a box, then a sprite) and two uses of it.
+    fn visual_section(flags: u32) -> Vec<u32> {
+        let mut w = vec![flags | LABEL_USES, 256, 0];
+        for v in [0.0f64, 0.0, 0.0] {
+            let b = v.to_bits();
+            w.push(b as u32);
+            w.push((b >> 32) as u32);
+        }
+        // Two anchors; no groups, no items.
+        w.push(2);
+        w.extend(words(&[0.0, 0.0, 0.0, 0.5, 0.0, 0.0]));
+        w.push(0);
+        w.push(0);
+        // One visual, id 7: a run of one box, a run of one sprite.
+        w.push(1);
+        w.push(7);
+        w.push(2);
+        w.extend([LABEL_RUN_ITEMS, 1]);
+        let mut it = vec![0u32; LABEL_ITEM_WORDS as usize];
+        it[0] = LABEL_BOX;
+        it[2] = LABEL_NONE;
+        it[3] = LABEL_NONE;
+        it[6] = 40f32.to_bits();
+        it[7] = 12f32.to_bits();
+        it[18] = (-1e7f32).to_bits();
+        it[19] = (-1e7f32).to_bits();
+        it[20] = 1e7f32.to_bits();
+        it[21] = 1e7f32.to_bits();
+        it[27] = 1f32.to_bits();
+        w.extend(it);
+        w.extend([LABEL_RUN_SPRITES, 1]);
+        w.extend([3.0f32.to_bits(), (-9.0f32).to_bits(), 10 | (20 << 16), 6 | (8 << 16), 0xff00ffff]);
+        // Nothing let go; two uses: anchor 0 at (2.4, 1.6), anchor 1 at half opacity.
+        w.push(0);
+        w.push(2);
+        w.extend([7, 0, 2.4f32.to_bits(), 1.6f32.to_bits(), 1f32.to_bits()]);
+        w.extend([7, 1, 0f32.to_bits(), 0f32.to_bits(), 0.5f32.to_bits()]);
+        w
+    }
+
+    #[test]
+    fn kept_visuals_are_placed_by_each_use() {
+        let id: Vec<f32> = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        let l = read(&visual_section(0)).unwrap();
+        assert_eq!(l.defs.len(), 1);
+        assert_eq!(l.defs[0].1.len(), 2 * LABEL_ITEM_WORDS as usize);
+        let mut visuals = HashMap::new();
+        keep_visuals(&mut visuals, &l);
+        let anchors = place_anchors(&l, &id, (200.0, 100.0));
+        let mut out = Vec::new();
+        place_uses(&l.uses, &visuals, &anchors, (0.0, 0.0), &mut out);
+        let g = LABEL_GPU_WORDS as usize;
+        assert_eq!(out.len(), 4 * g);
+        // Anchor 0 lands at (100, 50); the use's offset rounded with it: (102, 52).
+        assert_eq!((f32::from_bits(out[0]), f32::from_bits(out[1])), (102.0, 52.0));
+        // The sprite: its offset from the use, its texels and size from the packed words, its tint.
+        let s = &out[g..2 * g];
+        assert_eq!((f32::from_bits(s[0]), f32::from_bits(s[1])), (105.0, 43.0));
+        assert_eq!((f32::from_bits(s[2]), f32::from_bits(s[3])), (6.0, 8.0));
+        assert_eq!(s[6], LABEL_SPRITE);
+        assert_eq!((f32::from_bits(s[8]), f32::from_bits(s[9]), f32::from_bits(s[10]), f32::from_bits(s[11])), (10.0, 20.0, 6.0, 8.0));
+        assert_eq!(s[20], 0xff00ffff);
+        assert_eq!(f32::from_bits(s[25]), 1.0);
+        // The second use: anchor 1 at x (0.75) * 200 = 150, at half opacity.
+        assert_eq!(f32::from_bits(out[2 * g]), 150.0);
+        assert_eq!(f32::from_bits(out[2 * g + 25]), 0.5);
+        assert_eq!(f32::from_bits(out[3 * g + 25]), 0.5);
+    }
+
+    #[test]
+    fn kept_visuals_go_with_the_atlas_and_when_let_go() {
+        let mut visuals = HashMap::new();
+        keep_visuals(&mut visuals, &read(&visual_section(0)).unwrap());
+        assert!(visuals.contains_key(&7));
+        // A use of a visual the viewport does not have is left out, not an error.
+        let l = read(&visual_section(0)).unwrap();
+        let mut out = Vec::new();
+        place_uses(&l.uses, &HashMap::new(), &[Some([0.0, 0.0]), Some([0.0, 0.0])], (0.0, 0.0), &mut out);
+        assert!(out.is_empty());
+        // Let go by id.
+        keep_visuals(&mut visuals, &LabelFrame { drops: vec![7], ..Default::default() });
+        assert!(visuals.is_empty());
+        // A start over of the atlas forgets them before the section's own are kept.
+        visuals.insert(3, vec![]);
+        keep_visuals(&mut visuals, &read(&visual_section(LABEL_ATLAS_RESET)).unwrap());
+        assert!(!visuals.contains_key(&3) && visuals.contains_key(&7));
     }
 
     #[test]

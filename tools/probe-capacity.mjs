@@ -5,6 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
+ *        [--labels] [--hidden]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -42,7 +43,11 @@
  *
  * `--cpu-profile`: the page's JavaScript is sampled while each mode is timed (DevTools profiler), written as
  * `<target>-<map>-<rows>M-<mode>.cpuprofile` next to the results, and its heaviest functions (self time) are
- * printed: where the page's own time goes. `--strict`: exit 5 when any mode failed or drew nothing (the figure
+ * printed: where the page's own time goes. `--labels`: the figure overlay with its units' labels on, turned on as the
+ * timed motion starts (their first frames are timed: glyphs, looks, layout), with the label layer's counts (labels
+ * placed, kept visuals, labels that waited for a later frame). `--hidden`: the app's window is never shown (frames
+ * paced by WebView2, not the display: the page's work and the viewport's GPU time are measured, the presents are
+ * not the screen's). `--strict`: exit 5 when any mode failed or drew nothing (the figure
  * overlay emptying the loaded data, capacity benchmark 2026-12-13, is checked by `--modes figures,heat3d`).
  */
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -311,6 +316,9 @@ const URL = arg('url', 'http://127.0.0.1:5273/');
 const LOCK = arg('lock', null);
 const LOCK_TASK = arg('lock-task', null);
 const CPU_PROFILE = process.argv.includes('--cpu-profile');
+const LABELS = process.argv.includes('--labels');
+/** The app's window never shown. */
+const HIDDEN = process.argv.includes('--hidden');
 const STRICT = process.argv.includes('--strict');
 const PASSES = !process.argv.includes('--no-passes');
 // `--bisect 60|30`: after the ladder, loads between each mode's last pass and first miss until they are within 15 %.
@@ -423,7 +431,7 @@ const q = (a, p) => {
 };
 
 /** In the page: sets `mode` up, waits until it is drawn, then moves the camera for `secs` and times the frames. */
-async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
+async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels]) {
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
   const st = useStore.getState();
@@ -606,6 +614,10 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
   const third = (secs * 1000) / 3;
   // The frame packets' bytes by section over the timed motion (the app's viewport): what a frame costs the channel.
   const stats0 = eng.renderer.packetStats?.() ?? null;
+  // The units' labels on as the timing starts: their first frames (looks, glyphs, layout) are timed too.
+  const layer = globalThis.__3dheat_labels ?? null;
+  if (labels && mode === 'figures' && replay) replay.setState({ overlayLabels: true, labels: true });
+  let labelPeak = null;
   for (let phase = 0; phase < 3; phase++) {
     await glide(phase);
     await times();
@@ -626,6 +638,10 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
       const r = eng.renderer.frameRoundTripMs;
       if (typeof r === 'number') rt.push(r);
       if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
+      if (labels && layer?.on) {
+        const c = layer.counts;
+        if (!labelPeak || c.uses > labelPeak.uses) labelPeak = { ...c, atMs: Math.round(now - start), phase };
+      }
       levels.push(eng.live.heatScale ?? 1);
       // The desktop app's heat from its sums (cells) or from every row, this frame.
       const hs = eng.live.heatSums;
@@ -671,8 +687,11 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
   for (let i = n0; w && i < w.n && cpu.length < w.cpu.length; i++) cpu.push(w.cpu[i % w.cpu.length]);
   const per = 1000 / refresh;
   st.patchTimeline({ playing: false });
+  const labelsOut = labels && layer?.on ? { last: layer.counts, peak: labelPeak } : null;
+  if (labels && replay) replay.setState({ overlayLabels: false });
   return {
     mode,
+    labels: labelsOut,
     readyMs,
     phases,
     n: dts.length,
@@ -726,6 +745,10 @@ const packetNote = (r) =>
     : '';
 /** The figure overlay's build: how long, and the page's longest task meanwhile. */
 const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (one match), '}build ${f1(r.build.ms / 1000)} s, longest task ${f1(r.build.longestTaskMs)} ms (${r.build.longTasks} over 50 ms), progress ${r.build.progressSeen ? 'shown' : 'NOT shown'}` : '');
+
+/** The units' labels (`--labels`): how many the viewport placed at most, kept visuals, labels that waited for a later frame. */
+const labelsNote = (r) =>
+  r.labels ? ` | labels ${r.labels.peak?.uses ?? 0} (${r.labels.last.kept} kept, ${r.labels.peak?.waited ?? 0} waited, ${r.labels.last.texts} given)` : '';
 
 const MAPPING = {
   x: 'x',
@@ -807,7 +830,7 @@ async function openApp() {
   await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, {
     timeout: 90_000,
   });
-  const shown = showWithoutFocus(app.pid);
+  const shown = HIDDEN ? 'hidden' : showWithoutFocus(app.pid);
   return {
     page,
     pid: app.pid,
@@ -1027,6 +1050,7 @@ async function runLoad(rows, modes) {
     files: files.length,
     size: [W, H],
     shown: s.shown,
+    refreshHz: REFRESH,
     asked: modes,
     modes: [],
   };
@@ -1098,7 +1122,7 @@ async function runLoad(rows, modes) {
         try {
           got = await withGpuSamples(() =>
             Promise.race([
-              s.page.evaluate(measure, [mode, SECONDS, REFRESH, BUILD_WAIT_S * 1000]),
+              s.page.evaluate(measure, [mode, SECONDS, REFRESH, BUILD_WAIT_S * 1000, LABELS]),
               sleep((SECONDS + 420) * 1000).then(() => Promise.reject(new Error(`no answer from the page`))),
             ]),
           );
@@ -1205,7 +1229,7 @@ async function runLoad(rows, modes) {
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);
