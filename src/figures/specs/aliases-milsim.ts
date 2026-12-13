@@ -290,6 +290,20 @@ const ALIASES: Record<string, string> = {
   'citroen c4 - ifl / open': 'citroen-c4-1928-open',
   // The AL-6 Pelican utility drone: a hexacopter. The Wildcat HMA2 is the AW159.
   'al-6 pelican': 'hexacopter',
+  // Round 58. CSAT's names for the same drones: the Tayran AR-2 is the AR-2 Darter, the Jinaah AL-6 the AL-6 Pelican;
+  // the 'AR-2e Trayan' read as the Darter family by its AR-2 name (an inference). The Crocus AP/AT FPV strike drones
+  // (a Workshop mod) are small quadcopters (nearest figure).
+  'tayran ar-2': 'quadcopter',
+  'ar-2e trayan': 'quadcopter',
+  'jinaah al-6': 'hexacopter',
+  'crocus ap': 'quadcopter',
+  'crocus at': 'quadcopter',
+  'black hornet': 'black-hornet',
+  'aero commander 500': 'aero-commander-500',
+  'pchela-1t': 'pchela-1t',
+  'maz 543 scud launcher': 'scud-b-tel',
+  // The old tractor: a farm tractor, the nearest figure the Zetor.
+  'tractor (old)': 'zetor-7211',
   'wildcat hma2': 'aw159-wildcat',
   // Iron Front's Kubelwagens ("Hood" alone would be HMS Hood, "Medical" the medic) and motorcycles: the BMW R71 as the
   // sidecar combination the Wehrmacht mostly ran it as, the Jawa 353 solo (nearest figures).

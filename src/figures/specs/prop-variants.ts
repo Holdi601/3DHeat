@@ -1766,6 +1766,49 @@ const WALRUS = bipe({
 });
 A['walrus'] = WALRUS;
 
+// Aero Commander 500 (Arma 3's 'Aero Commander 500'): a light twin with the wing high on top of a short cabin body, two
+// flat-six engines in long nacelles slung under the wing, three-bladed propellers, a swept single fin; the gear
+// retracts. Published 11.22 x 14.95 x 4.42 m, 23.69 m2 (the 500S; Wikipedia, Aero Commander 500 family). The body's
+// girth and lines, the nacelles, the fin and the tailplane estimated from public photographs (own build, est.).
+A['aero-commander-500'] = mp({
+  cls: 'transport', length: 11.22, span: 14.95, height: 4.42,
+  body: [[5.61, 0.0, -0.3, 0.15], [5.2, 0.35, -0.55, 0.45], [4.4, 0.62, -0.7, 0.62], [3.4, 0.8, -0.75, 0.68], [0.3, 0.8, -0.75, 0.68], [-1.5, 0.7, -0.55, 0.6], [-3.5, 0.52, -0.15, 0.35], [-5.3, 0.42, 0.15, 0.12], [-5.61, 0.4, 0.2, 0.05]], round: 3,
+  hood: { front: 4.3, back: 3.2, sill: 0.45 },
+  wing: [[0, 1.6, -0.4], [7.475, 1.2, 0.1]], tipR: 0.35, wingUp: 0.88, dihedral: 4, thick: 0.15,
+  nacelles: [{ y: 2.35, x: 2.95, back: -0.9, r: 0.4, z: 0.66, kind: 'inline', below: 0.15 }],
+  prop: [2.1, 3],
+  fin: [[-3.3, 0.5], [-4.5, 1.45], [-5.0, 2.5], [-5.61, 2.5], [-5.61, 0.38]],
+  tail: [[0, -4.3, -5.5], [2.75, -4.65, -5.4]], tailR: 0.25, tailUp: 0.42,
+});
+
+// Yakovlev Pchela-1T (Arma 3's 'Pchela-1T'): a small reconnaissance drone, the camera in its round nose, a straight
+// high wing, the engine at the back driving a pusher propeller inside a ring duct that carries the control vanes,
+// four short landing legs. Published 2.78 m long, 3.25 m span, 138 kg (Wikipedia; armsnet, redstar.gr), 1.12 m high
+// (redstar.gr). The body's girth, the wing's chord, the duct (0.76 m across) and the legs estimated from public
+// photographs (own build, est.).
+A['pchela-1t'] = (() => {
+  const R = 0.38;
+  const [x0, x1] = [-0.98, -1.39];
+  const ring = (top: number, bottom: number, half: number, side?: number): Outline => ({ top: [[x0, top], [x1, top]], bottom: [[x0, bottom], [x1, bottom]], plan: [[x0, half], [x1, half]], side, round: 8, stations: 2 });
+  return mp({
+    cls: 'drone-fixed', length: 2.78, span: 3.25, height: 1.12,
+    body: [[1.39, 0.02, -0.12, 0.08], [1.22, 0.15, -0.19, 0.17], [0.85, 0.21, -0.21, 0.2], [-0.5, 0.2, -0.18, 0.18], [-0.9, 0.12, -0.1, 0.1], [-1.0, 0.08, -0.07, 0.07]], round: 3,
+    wing: [[0, 0.38, -0.08], [1.625, 0.36, -0.06]], tipR: 0.08, wingUp: 0.2, dihedral: 2, thick: 0.12,
+    noseProp: -1.12, prop: [0.68, 2],
+    fin: [], tail: [], tailUp: 0,
+    extra: [
+      // The ring duct: plates above, below and at each side, blocks at the four corners between them.
+      ring(R, R - 0.05, R * 0.5), ring(-R + 0.05, -R, R * 0.5), ring(R * 0.5, -R * 0.5, 0.025, R - 0.025),
+      ring(R * 0.71 + 0.07, R * 0.71 - 0.07, 0.07, R * 0.71),
+      ring(-R * 0.71 + 0.07, -R * 0.71 - 0.07, 0.07, R * 0.71),
+      // Its control vanes across the duct, upright and level.
+      ring(R - 0.03, -R + 0.03, 0.012), ring(0.012, -0.012, R - 0.03),
+      // Four landing legs, raked out, tagged as gear.
+      ...[0.55, -0.55].map((x) => ({ ...post(x + 0.03, x - 0.03, -0.17, -0.74, 0.02, 0.17, x > 0 ? -0.08 : 0.08), gear: true })),
+    ],
+  });
+})();
+
 // ---------------------------------------------------------------- odd ones out
 
 // Horten Ho 229: a flying wing, the cockpit and two jets buried in its thick centre, no fin (7.47 x 16.76 x 2.81 m).

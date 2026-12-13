@@ -10,7 +10,7 @@ import type { FigureEntry } from '../catalog';
 import type { Named, SpecSet } from './index';
 import type { GroundSpec } from '../ground';
 import type { FixedWingSpec, HeliSpec } from '../air';
-import { buildAirship, buildDrone, buildEmplacement, buildRide, buildWalker, type AirshipSpec, type EmplacementKind, type EmplacementSpec, type RideKind } from '../small';
+import { buildAirship, buildDrone, buildNanoHeli, buildEmplacement, buildRide, buildWalker, type AirshipSpec, type EmplacementKind, type EmplacementSpec, type RideKind } from '../small';
 
 const F: Record<string, FigureEntry> = {};
 
@@ -75,6 +75,8 @@ F['horse'] = ride('cavalry', 'horse', 2.4, 0.65);
 // Quadcopter (0.5 m) and a hexacopter (1.0 m).
 F['quadcopter'] = { domain: 'heli', cls: 'drone-rotary', build: () => buildDrone({ rotors: 4, span: 0.5 }) };
 F['hexacopter'] = { domain: 'heli', cls: 'drone-rotary', build: () => buildDrone({ rotors: 6, span: 1.0 }) };
+// Black Hornet nano helicopter (FLIR PD-100): published about 16 x 2.5 cm, 18 g (Wikipedia); the 12 cm rotor an estimate.
+F['black-hornet'] = { domain: 'heli', cls: 'drone-rotary', build: () => buildNanoHeli({ length: 0.168, rotor: 0.12 }) };
 // Zeppelin L 30 class (198 x 23.9 m), a C-class blimp (59 x 12 m), a barrage balloon (est 19 x 7.6 m), a WWI observation balloon (est 27 x 8.5 m).
 F['zeppelin'] = airship('zeppelin', 'airship', { length: 198, diameter: 23.9, gondolas: 3 });
 F['blimp'] = airship('blimp', 'airship', { length: 59, diameter: 12, gondolas: 1 });

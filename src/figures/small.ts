@@ -371,6 +371,28 @@ function buildDroneAt(spec: DroneSpec): Template {
   return finish(k, 'centre');
 }
 
+/**
+ * A nano helicopter (the Black Hornet): a slim camera pod under a two-bladed rotor, a thin tail boom to a small fin
+ * and tail rotor; `length` nose to tail, `rotor` the main rotor's diameter (metres).
+ */
+export function buildNanoHeli(spec: { length: number; rotor: number }): Template {
+  return withCoarse(() => {
+    const k = newKit();
+    const L = spec.length;
+    const h = L / 2;
+    const mx = h - L * 0.25;
+    blob(k.team, k.fr, [h - L * 0.2, 0, 0], [L * 0.2, L * 0.075, L * 0.09], grey(0.55));
+    blob(k.fixed, k.fr, [h - L * 0.03, 0, -L * 0.02], [L * 0.025, L * 0.03, L * 0.03], PAINT.dark, 1, 4, 8);
+    tube(k.team, k.fr, [h - L * 0.38, 0, 0], [-h + L * 0.06, 0, L * 0.02], L * 0.016, L * 0.01, grey(0.55), 5);
+    blob(k.team, k.fr, [-h + L * 0.045, 0, L * 0.06], [L * 0.045, L * 0.006, L * 0.07], grey(0.55));
+    tube(k.fixed, k.fr, [mx, 0, L * 0.08], [mx, 0, L * 0.2], L * 0.012, L * 0.012, PAINT.metal, 5);
+    ring(k.fixed, k.fr, mx, 0, L * 0.2, spec.rotor / 2, PAINT.rotor, 0.4, 16);
+    // The tail rotor's disc, upright beside the fin.
+    blob(k.fixed, k.fr, [-h + L * 0.08, L * 0.03, L * 0.08], [L * 0.08, L * 0.004, L * 0.08], PAINT.rotor, 0.4);
+    return finish(k, 'centre');
+  })();
+}
+
 export interface AirshipSpec {
   length: number;
   diameter: number;

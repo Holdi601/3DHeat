@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { CATALOG } from "../catalog";
+import { extent } from "../kit";
+import { figureForName } from "../match";
 import type { Outline } from "../parts";
 import { AIR_EXTRA } from "./air-extra";
 import { PROP_VARIANTS } from "./prop-variants";
@@ -54,5 +57,46 @@ describe("round 58: landing gear is tagged", () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe("round 58: Arma 3 drones and planes of their own", () => {
+  it.each([
+    ["aero-commander-500", 11.22, 14.95, 4.42],
+    ["pchela-1t", 2.78, 3.25, 1.12],
+  ])("%s at its published size (%s x %s m, at most %s m high)", (name, length, span, height) => {
+    const x = extent(CATALOG[name].build());
+    expect(x.length).toBeCloseTo(length, 2);
+    expect(x.width).toBeCloseTo(span, 2);
+    expect(x.height).toBeLessThanOrEqual(height + 0.01);
+    expect(x.height).toBeGreaterThan(height * 0.7);
+  });
+  it("the Black Hornet is a 16 cm nano helicopter under a 12 cm rotor", () => {
+    const x = extent(CATALOG["black-hornet"].build());
+    expect(CATALOG["black-hornet"].domain).toBe("heli");
+    expect(x.width).toBeCloseTo(0.12, 3);
+    expect(x.length).toBeGreaterThanOrEqual(0.168);
+    expect(x.length).toBeLessThan(0.2);
+    expect(x.height).toBeLessThan(0.06);
+  });
+  it("the Pchela-1T's landing legs are gear; its ring duct is not", () => {
+    expect(gear("pchela-1t")).toHaveLength(2);
+    // The duct's side plate and its two corner blocks, mirrored.
+    expect(plain("pchela-1t").filter((o) => (o.side ?? 0) > 0.2)).toHaveLength(3);
+  });
+  it.each([
+    ["Tayran AR-2", "quadcopter"],
+    ["AR-2e Trayan", "quadcopter"],
+    ["Jinaah AL-6", "hexacopter"],
+    ["Crocus AP", "quadcopter"],
+    ["Crocus AT", "quadcopter"],
+    ["Black Hornet", "black-hornet"],
+    ["Aero Commander 500", "aero-commander-500"],
+    ["Pchela-1T", "pchela-1t"],
+    ["MAZ 543 Scud Launcher", "scud-b-tel"],
+    ["Tractor (Old)", "zetor-7211"],
+    ["R-73U (RED)", "r-73"],
+  ])("%s is drawn as %s", (name, figure) => {
+    expect(figureForName(name)).toBe(figure);
   });
 });
