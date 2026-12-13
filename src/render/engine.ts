@@ -4,7 +4,8 @@ import { Matrix4, Vector3 } from 'three';
 import { estimateSaturation, horizontalExtent } from '../data/calibrate';
 import { buildLinesSteps, heatModeFor, lineSettingsKey, type LineData } from '../data/lines';
 import { playbackRange } from '../data/sessions';
-import type { KeptTrails } from './native/keptTrails';
+import { arrayCurve, type KeptTrails } from './native/keptTrails';
+import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
 import { sliceDrawFor } from './subjectCut';
 import { boxesSteps } from './gpuTracks/near';
@@ -771,6 +772,8 @@ export class Engine {
   /** Box replay's motion between samples: smooth curves and shortest-arc attitudes (figures/motion.ts). */
   private readonly motion = new MotionRefiner();
   private readonly motionSample = emptySample();
+  /** The trails' curve of samples where there is no motion model (`sampleTrailCurve.ts`). */
+  private readonly sampleCurves = new SampleCurves();
   private readonly followSample = emptySample();
   /** The GPU tracks the last frame placed its units from, for the follow camera. */
   private lastGpuStore: GpuTrackStore | null = null;
@@ -3192,16 +3195,21 @@ export class Engine {
    * fading, the points a step apart rounded up to a power of two of the least step (a step that
    * changed with every unit coming or going would send every trail again).
    */
-  private keepTrails(kept: KeptTrails, d: Dataset, motion: MotionModel, t: number, seconds: number, session: number): void {
+  private keepTrails(kept: KeptTrails, d: Dataset, motion: MotionModel | null, t: number, seconds: number, session: number): void {
     const tracks = this.liveTracks;
     const raw = Math.max(0.04, (tracks.length * seconds * 2.5) / (1 << 17));
     const step = 0.04 * 2 ** Math.ceil(Math.log2(raw / 0.04) - 1e-9);
-    kept.begin(motion, t, step, `${seconds}|${session}`);
+    // Without a motion model (a load past its rows): the samples themselves, straight from one to the next,
+    // a knot `step` apart at least (`sampleTrailCurve.ts`); a piece is not cut into steps (it is straight).
+    const samples = motion ? null : this.sampleCurves.at(d, t, seconds, session, step);
+    const curve = motion ? arrayCurve(motion) : samples!;
+    kept.begin(curve, t, motion ? step : Number.POSITIVE_INFINITY, `${seconds}|${session}`);
     const deaths = deathsSoon(d);
-    const still = motion.units;
+    const still = motion ? motion.units : samples!.units;
     const sessions = session >= 0 && d.sessionId ? d.sessionId : null;
-    const knots = motion.knots;
-    const otherSession = sessions ? (k: number) => k >= 0 && sessions[knots[k]] !== session : null;
+    const knots = motion?.knots;
+    const rowOf = knots ? (k: number) => knots[k] : (k: number) => samples!.rowOf(k);
+    const otherSession = sessions ? (k: number) => k >= 0 && sessions[rowOf(k)] !== session : null;
     const seen = new Set<number>();
     for (const tr of tracks) {
       const p = tr.person;
@@ -5040,8 +5048,8 @@ export class Engine {
       if (s.team.trailSeconds > 0 && !drawEverySample) {
         // Along the same curves the boxes move on, where there is one; else sample to sample.
         // Kept where the native viewport draws them: each frame sends only what changed (`keptTrails.ts`).
-        const kept = motion && this.dataset ? renderer.keptTrails : undefined;
-        if (kept && motion && this.dataset) {
+        const kept = this.dataset ? renderer.keptTrails : undefined;
+        if (kept && this.dataset) {
           this.keepTrails(kept, this.dataset, motion, cursorAt, s.team.trailSeconds, s.team.session);
           keptTrails = kept;
         } else {

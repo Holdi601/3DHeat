@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { MotionSample } from '../../figures/motion';
 import { PacketWriter, SECTION } from './framePacket';
-import { KeptTrails, TRAIL_POINT_FLOATS, type TrailCurve } from './keptTrails';
+import type { Dataset } from '../../state/types';
+import { SampleCurve, SampleCurves } from '../sampleTrailCurve';
+import { arrayCurve, KeptTrails, TRAIL_POINT_FLOATS, type ArrayCurve, type TrailCurve } from './keptTrails';
 
 /**
  * Units moving along x at their own speed, a knot a second (person 1 with a break at 7 s), the
@@ -19,7 +21,7 @@ function curve(persons: number, knots: number): TrailCurve {
     }
   }
   start[persons] = times.length;
-  const c: TrailCurve = {
+  const c: ArrayCurve = {
     start,
     times: Float64Array.from(times),
     end: Uint8Array.from(end),
@@ -36,7 +38,7 @@ function curve(persons: number, knots: number): TrailCurve {
       out.z = 0;
     },
   };
-  return c;
+  return arrayCurve(c);
 }
 
 /** The viewport's side (`trailkeep.rs`): the section applied, the frame's lines out. */
@@ -157,5 +159,119 @@ describe('trails kept in the viewport', () => {
     kept.reset();
     const again = new Viewport();
     expect(again.apply(frame(kept, c, 5.3, 2)).length).toBe(new Viewport().apply(frame(new KeptTrails(), c, 5.3, 2)).length);
+  });
+});
+
+describe('a trail of a unit standing still', () => {
+  // The check reads from the newest point back and stops once the unit moved (capacity benchmark 2026-12-13):
+  // a move at the trail's oldest end still counts, a unit that never moved draws none.
+  it('is left out; a unit that moved early in its trail is drawn', () => {
+    const start = Int32Array.from([0, 20, 40]);
+    const times = Float64Array.from([...Array(20).keys(), ...Array(20).keys()].map((k) => k * 0.25));
+    const c: ArrayCurve = {
+      start,
+      times,
+      end: new Uint8Array(40),
+      knotAt(p, t) {
+        let k = -1;
+        for (let i = start[p]; i < start[p + 1]; i++) if (times[i] <= t) k = i;
+        return k;
+      },
+      evaluate(k: number, t: number, out: MotionSample) {
+        // Person 0 moves for its first half second, then stands; person 1 never moves.
+        out.x = k < 20 ? Math.min(t, 0.5) * 10 : 3;
+        out.y = 0;
+        out.z = 0;
+      },
+    };
+    const kept = new KeptTrails();
+    kept.begin(arrayCurve(c), 3, 0.25, '4');
+    expect(kept.unit(0, 4, 1, 1, 1, 1, 0.01, null)).toBe(true);
+    expect(kept.unit(1, 4, 1, 1, 1, 1, 0.01, null)).toBe(false);
+    expect(kept.drawn).toBe(1);
+  });
+});
+
+/** `persons` walking along x, a sample every `dt` s from 0 to `secs`, in time order; each row `copies` times (a load repeated). */
+function walkers(persons: number, secs: number, dt: number, copies = 1): Dataset {
+  const rows: [number, number][] = [];
+  for (let t = 0; t <= secs + 1e-9; t += dt) for (let p = 0; p < persons; p++) for (let c = 0; c < copies; c++) rows.push([t, p]);
+  const n = rows.length;
+  const lifetime = new Float32Array(n).fill(dt);
+  // The last samples: nothing follows.
+  for (let i = n - persons * copies; i < n; i++) lifetime[i] = -1;
+  return {
+    count: n,
+    time: Float32Array.from(rows.map((r) => r[0])),
+    personId: Uint32Array.from(rows.map((r) => r[1])),
+    px: Float32Array.from(rows.map(([t, p]) => t * (p + 1))),
+    py: Float32Array.from(rows.map(([, p]) => p)),
+    pz: Float32Array.from(rows.map(([t]) => Math.sin(t))),
+    personLabels: Array.from({ length: persons }, (_, p) => `p${p}`),
+    personShared: null,
+    sessionId: null,
+    lifetime,
+    axes: undefined,
+  } as unknown as Dataset;
+}
+
+/** A frame of trails from the samples, as the engine writes it without a motion model (`engine.keepTrails`). */
+function sampleFrame(kept: KeptTrails, curves: SampleCurves, d: Dataset, t: number, persons: number, secs = 3): Uint8Array {
+  const c = curves.at(d, t, secs, -1, 0.04);
+  kept.begin(c, t, Number.POSITIVE_INFINITY, `${secs}`);
+  for (let p = 0; p < persons; p++) kept.unit(p, secs, 1, 0.5, 0.25, 0.8, 0.01, null);
+  writer.begin(1);
+  writer.open(SECTION.trails);
+  kept.write(writer);
+  writer.close();
+  return writer.view().slice();
+}
+
+// Capacity benchmark 2026-12-13: a load past the motion model's rows (the figure overlay of 20 million rows) had its
+// trails made sample to sample and sent whole every frame, about 800 kB. They are kept by the viewport now too.
+describe('trails from the samples, kept in the viewport', () => {
+  it('draws what a trail made whole draws, a frame sending only the samples passed', () => {
+    const d = walkers(4, 40, 1 / 16);
+    const kept = new KeptTrails();
+    const curves = new SampleCurves();
+    const view = new Viewport();
+    let most = 0;
+    for (let i = 0, t = 2; t < 30; i++, t += 1 / 60) {
+      const bytes = sampleFrame(kept, curves, d, t, 4);
+      kept.sent();
+      const lines = view.apply(bytes);
+      if (i > 0) most = Math.max(most, bytes.length);
+      if (i % 97 === 0) {
+        const fresh = new Viewport().apply(sampleFrame(new KeptTrails(), new SampleCurves(), d, t, 4));
+        expect(lines.length, `t ${t}`).toBe(fresh.length);
+        for (let k = 0; k < lines.length; k++) expect(lines[k], `t ${t} at ${k}`).toBeCloseTo(fresh[k], 4);
+      }
+    }
+    const whole = sampleFrame(new KeptTrails(), new SampleCurves(), d, 20, 4).length;
+    expect(most).toBeLessThan(whole / 4);
+  });
+
+  it('lays its points on the samples and the playhead between two of them', () => {
+    const d = walkers(2, 10, 0.5);
+    const lines = new Viewport().apply(sampleFrame(new KeptTrails(), new SampleCurves(), d, 5.25, 2));
+    const xs = new Set<number>();
+    for (let k = 0; k < lines.length; k += 7) xs.add(Math.round(lines[k] * 1000) / 1000);
+    // Person 1 (x = 2t): its samples 2.5 s .. 5 s back to the trail's start, and the playhead at x = 10.5.
+    for (const x of [5, 6, 7, 8, 9, 10, 10.5]) expect(xs.has(x), `x ${x}`).toBe(true);
+  });
+
+  it('keeps one point for the same rows loaded many times over', () => {
+    const once = new Viewport().apply(sampleFrame(new KeptTrails(), new SampleCurves(), walkers(3, 20, 1 / 16), 10, 3));
+    const many = new Viewport().apply(sampleFrame(new KeptTrails(), new SampleCurves(), walkers(3, 20, 1 / 16, 8), 10, 3));
+    expect(many.length).toBe(once.length);
+  });
+
+  it('reads a bounded number of rows a frame, the rest in the frames after', () => {
+    const d = walkers(400, 60, 1 / 16, 4);
+    const c = new SampleCurve(d, -1, 30, 0.04, 50);
+    expect(c.advance(50)).toBe(false);
+    let frames = 1;
+    while (!c.advance(50)) frames++;
+    expect(frames).toBeGreaterThan(1);
   });
 });

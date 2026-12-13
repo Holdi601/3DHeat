@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
+import { aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
 import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
 
@@ -198,5 +198,22 @@ describe('flight data', () => {
     } finally {
       sliceBudget.ms = Infinity;
     }
+  });
+});
+
+describe('a track gathered in steps', () => {
+  it('steps over the rows it skips too (rows of other matches held the page 134 ms at 100 million rows)', () => {
+    const n = 300_000;
+    const samples = Array.from({ length: n }, (_, i) => ({ t: i * 0.1, x: i, y: 0, z: 0 }));
+    const d = track(samples);
+    // Every row of match 0 but the last, which is match 1's.
+    d.sessionId = Uint32Array.from({ length: n }, (_, i) => (i === n - 1 ? 1 : 0));
+    const idx = personRows(d)!;
+    const g = gatherTrackSteps(d, idx, 0, 1);
+    let yields = 0;
+    let r = g.next();
+    for (; !r.done; r = g.next()) yields++;
+    expect(r.value?.time.length).toBe(1);
+    expect(yields).toBeGreaterThanOrEqual(Math.floor(n / 16384) - 1);
   });
 });

@@ -496,6 +496,13 @@ export class NativeRenderer implements Renderer {
     return this.snap.gpuBytes ?? 0;
   }
 
+  /** Frame packets written so far and their bytes by section (probes: `tools/probe-capacity.mjs` takes two and subtracts). */
+  packetStats(): { packets: number; bytes: Record<string, number> } {
+    const bytes: Record<string, number> = {};
+    for (const [name, tag] of Object.entries(SECTION)) if (this.writer.sectionBytes[tag] > 0) bytes[name] = this.writer.sectionBytes[tag];
+    return { packets: this.writer.packets, bytes };
+  }
+
   get levelBytes(): number {
     return this.snap.levelBytes ?? 0;
   }

@@ -329,8 +329,15 @@ export class PacketWriter {
   private at = 0;
   private sections = 0;
   private sectionAt = -1;
+  /**
+   * Bytes written per section tag since the writer was made, and the packets begun (probes: what a frame
+   * costs the channel, by part; `NativeRenderer.packetStats`). Counted on `close`, no allocation.
+   */
+  readonly sectionBytes = new Float64Array(64);
+  packets = 0;
 
   begin(seq: number): void {
+    this.packets++;
     this.at = 0;
     this.sections = 0;
     this.ensure(4);
@@ -361,6 +368,7 @@ export class PacketWriter {
 
   close(): void {
     this.u32[this.sectionAt + 1] = this.at - this.sectionAt - 2;
+    this.sectionBytes[this.u32[this.sectionAt] & 63] += (this.at - this.sectionAt) * 4;
     this.sections++;
     this.u32[3] = this.sections;
   }

@@ -27,13 +27,48 @@ const BASE_SPAN = 4096;
 /** Frames a unit not drawn is remembered on the page. */
 const FORGET_FRAMES = 120;
 
-/** What of the motion model a trail is made from (`MotionModel`). */
+/**
+ * What a trail is made from: per person its knots in time order, the curve through them. Knots are
+ * numbers, person `p`'s from `first(p)` to before `stop(p)`; a curve may drop old knots and add new ones
+ * as the playhead moves (`render/sampleTrailCurve.ts`), the motion model holds all of them (`arrayCurve`).
+ */
 export interface TrailCurve {
+  first(p: number): number;
+  stop(p: number): number;
+  timeOf(k: number): number;
+  /** The track does not go on from knot `k`. */
+  endsAt(k: number): boolean;
+  /** Person `p`'s last knot at or before `t`; -1 for none. */
+  knotAt(p: number, t: number): number;
+  evaluate(k: number, t: number, out: MotionSample): void;
+}
+
+/** A curve held in arrays, knots by person from `start` (`MotionModel`). */
+export interface ArrayCurve {
   start: Int32Array;
   times: Float64Array;
   end: Uint8Array;
   knotAt(p: number, t: number): number;
   evaluate(k: number, t: number, out: MotionSample): void;
+}
+
+const asCurve = new WeakMap<ArrayCurve, TrailCurve>();
+
+/** `c` as a `TrailCurve`: the same one for the same arrays (a new curve starts every trail again). */
+export function arrayCurve(c: ArrayCurve): TrailCurve {
+  let t = asCurve.get(c);
+  if (!t) {
+    t = {
+      first: (p) => c.start[p],
+      stop: (p) => c.start[p + 1],
+      timeOf: (k) => c.times[k],
+      endsAt: (k) => c.end[k] === 1,
+      knotAt: (p, at) => c.knotAt(p, at),
+      evaluate: (k, at, out) => c.evaluate(k, at, out),
+    };
+    asCurve.set(c, t);
+  }
+  return t;
 }
 
 interface Unit {
@@ -128,8 +163,8 @@ export class KeptTrails {
       u = { pts: new Float32Array(64 * TRAIL_POINT_FLOATS), at: 0, count: 0, first: 0, k: -1, join: false, lastT: -Infinity, epoch: 0, vEpoch: -1, vFrom: 0, vTo: 0, seen: 0 };
       this.units.set(p, u);
       this.restart(u, p, from);
-    } else if (t < u.lastT || (u.k >= 0 && u.k < c.start[p + 1] && c.times[u.k] < from)) {
-      // Played backwards, or past all it holds: the unit starts again.
+    } else if (t < u.lastT || (u.k >= 0 && (u.k < c.first(p) || (u.k < c.stop(p) && c.timeOf(u.k) < from)))) {
+      // Played backwards, or past all it holds (or the curve let its knots go): the unit starts again.
       this.restart(u, p, from);
     }
     u.lastT = t;
@@ -163,10 +198,13 @@ export class KeptTrails {
       if (z < z0) z0 = z;
       if (z > z1) z1 = z;
     };
-    for (let i = u.at; i < u.at + u.count; i++) box(u.pts, i * F);
+    // Only whether it moved `still` or more is asked: read from the newest point back, it stops there (a box of
+    // every point of a thousand units each frame was a millisecond of the frame, capacity benchmark 2026-12-13).
+    const moved = () => x1 - x0 >= still || y1 - y0 >= still || z1 - z0 >= still;
     for (let i = headAt; i < this.headCount; i++) box(this.heads, i * F);
+    for (let i = u.at + u.count - 1; i >= u.at && !moved(); i--) box(u.pts, i * F);
     const n = u.count + heads;
-    if (n < 2 || (x1 - x0 < still && y1 - y0 < still && z1 - z0 < still) || this.total + n > MAX_TRAIL_POINTS) {
+    if (n < 2 || !moved() || this.total + n > MAX_TRAIL_POINTS) {
       this.headCount = headAt;
       return false;
     }
@@ -187,9 +225,9 @@ export class KeptTrails {
     u.count = 0;
     u.first = 0;
     u.join = false;
-    const a = c.start[p];
+    const a = c.first(p);
     const k = c.knotAt(p, from);
-    u.k = k >= 0 ? k : a < c.start[p + 1] ? a : -1;
+    u.k = k >= 0 ? k : a < c.stop(p) ? a : -1;
   }
 
   private push(u: Unit, x: number, y: number, z: number, t: number, join: boolean): void {
@@ -215,13 +253,13 @@ export class KeptTrails {
   /** The knot intervals finished by `t`, as `MotionModel.trail` cuts them, into the kept points. */
   private advance(u: Unit, p: number, t: number, otherSession: ((k: number) => boolean) | null): void {
     const c = this.curve!;
-    const b = c.start[p + 1];
+    const b = c.stop(p);
     const s = this.s;
     while (u.k >= 0 && u.k < b) {
       const k = u.k;
-      const tk = c.times[k];
+      const tk = c.timeOf(k);
       if (tk > t) return;
-      if (c.end[k]) {
+      if (c.endsAt(k)) {
         // The track does not go on from here: its last point, if a piece did not just end on it.
         if (!u.join) {
           c.evaluate(k, tk, s);
@@ -232,7 +270,7 @@ export class KeptTrails {
         continue;
       }
       if (k + 1 >= b) return;
-      const t1 = c.times[k + 1];
+      const t1 = c.timeOf(k + 1);
       if (t1 > t) return;
       const n = Math.min(32, Math.max(1, Math.ceil((t1 - tk) / this.step)));
       for (let i = 0; i <= n; i++) {
@@ -252,8 +290,8 @@ export class KeptTrails {
   private head(u: Unit, p: number, t: number, otherSession: ((k: number) => boolean) | null): void {
     const c = this.curve!;
     const k = u.k;
-    if (k < 0 || k + 1 >= c.start[p + 1] || c.end[k]) return;
-    const tk = c.times[k];
+    if (k < 0 || k + 1 >= c.stop(p) || c.endsAt(k)) return;
+    const tk = c.timeOf(k);
     if (tk > t) return;
     const n = Math.min(32, Math.max(1, Math.ceil((t - tk) / this.step)));
     const F = TRAIL_POINT_FLOATS;

@@ -436,11 +436,13 @@ export function* gatherTrackSteps(
   const keep = new Uint32Array(all.length);
   let n = 0;
   for (let k = 0; k < all.length; k++) {
+    // Counted over every row read, the rows skipped too: a person's rows of other matches skipped without a
+    // step held the page 134 ms at 100 million rows (capacity benchmark 2026-12-13).
+    if ((k & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
     const r = all[k];
     if (sid && sid[r] !== session) continue;
     if (n && time[keep[n - 1]] === time[r]) continue;
     keep[n++] = r;
-    if ((k & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
   }
   if (n === 0) return null;
   // Its own buffer: handed to the worker.
