@@ -1,28 +1,103 @@
 import { playbackDriver } from '../../state/playbackDriver';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useRaceStore } from '../../state/raceStore';
 import type { Dataset, FilterSpec } from '../../state/types';
-import { buildOverlay, groupsWith, isOverlay, overlayGroups, type OverlayColour, type OverlayGroup } from '../../match/overlay';
+import { groupsWithSteps, isOverlay, overlayGroupsKnown, overlayGroups, type OverlayColour, type OverlayGroup, type OverlayGroups } from '../../match/overlay';
+import { buildOverlayAsync, overlayGroupsAsync, runStepsAsync } from '../../match/overlayBuild';
 import { useMatchStore } from '../../state/matchStore';
 import type { MatchDoc } from '../../match/matchDoc';
 import type { GameMatch } from '../../match/wtMatch';
-import { int, t } from '../../i18n';
+import { int, t, useLang } from '../../i18n';
 import { Check, Section, Segmented } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
-import { sortUnits, unitsOf } from './units';
+import { prepareUnits, sortUnits, unitsOf } from './units';
 import { leanOverlayOf } from '../../overlay/lean/load';
 
 /** The loaded dataset while the overlay stands in for it, and the filters it had. */
 let original: { d: Dataset; filters: FilterSpec[] } | null = null;
-let built: { key: string; d: Dataset | null } | null = null;
+/** The last overlay built: of which loaded dataset, by which options (`key`). */
+let built: { key: string; base: Dataset; d: Dataset | null } | null = null;
+/** The build under way (`buildOverlayAsync`), stopped when it is no longer wanted. */
+let building: { key: string; base: Dataset; stop: AbortController } | null = null;
 
 /** The dataset loaded, not the overlay standing in for it. */
 export function loadedDataset(): Dataset | null {
   const d = useStore.getState().dataset;
   return isOverlay(d) && original ? original.d : d;
+}
+
+/** Stops the build under way, if any. */
+function stopBuilding(): void {
+  if (!building) return;
+  building.stop.abort();
+  building = null;
+  useReplayStore.setState({ overlayBuild: null });
+}
+
+/**
+ * Puts the overlay in for the loaded dataset, or the loaded one back, as the view and the options
+ * say now; starts a build of the overlay where none is ready (the loaded one stays meanwhile).
+ */
+export function applyOverlay(): void {
+  const s = useStore.getState();
+  const dataset = s.dataset;
+  const on = useRaceStore.getState().tab === 'heat' && s.mode === 'team';
+  const overlay = useReplayStore.getState().overlay;
+  // Something else was loaded meanwhile: it is the data now.
+  if (!isOverlay(dataset) && original && dataset !== original.d) {
+    original = null;
+    built = null;
+  }
+  const base = isOverlay(dataset) ? original?.d ?? null : dataset;
+  if (!on || !base) {
+    stopBuilding();
+    if (isOverlay(dataset) && original) {
+      const back = original;
+      original = null;
+      useStore.setState({ dataset: back.d, filters: back.filters });
+    }
+    return;
+  }
+  const key = JSON.stringify(overlay);
+  if (!built || built.key !== key || built.base !== base) {
+    if (building && building.key === key && building.base === base) return;
+    stopBuilding();
+    // One player's: their tracks.
+    const only = overlay.only ? (unitsOf(base).byKey.get(overlay.only)?.persons ?? []) : null;
+    const stop = new AbortController();
+    const job = { key, base, stop };
+    building = job;
+    // Built in steps and sorted in a worker: the page and the view go on meanwhile (capacity benchmark 2026-12-13).
+    buildOverlayAsync(base, { ...overlay, only }, { signal: stop.signal, onProgress: (p) => building === job && useReplayStore.setState({ overlayBuild: p }) })
+      .then(async (d) => {
+        if (building !== job) return;
+        // Its unit index worked out in steps as well, before it is shown: the panels that show the units
+        // (the timeline's marks) would otherwise work it out whole in their first render (206 ms at 20 million rows).
+        if (d) await prepareUnits(d);
+        if (building !== job) return;
+        building = null;
+        built = { key, base, d };
+        useReplayStore.setState({ overlayBuild: null });
+        applyOverlay();
+      })
+      .catch((e: unknown) => {
+        if (building !== job) return;
+        building = null;
+        built = { key, base, d: null };
+        useReplayStore.setState({ overlayBuild: null });
+        console.warn('figure overlay', e);
+      });
+    return;
+  }
+  const next = built.d ?? base;
+  if (next === dataset) return;
+  if (!isOverlay(dataset)) original = { d: base, filters: s.filters };
+  useStore.setState({ dataset: next, filters: next === base && original ? original.filters : [], team: { ...s.team, session: next === base ? s.team.session : -1 } });
+  // From the start; in a session playing from its shared clock the clock says where (no hop to the start and back).
+  if (next !== base && !(playbackDriver.session && s.timeline.playing)) s.seek(next.timeRange[0]);
 }
 
 /**
@@ -36,37 +111,39 @@ export function useFigureOverlay(): void {
   const mode = useStore((s) => s.mode);
   const dataset = useStore((s) => s.dataset);
   const overlay = useReplayStore((s) => s.overlay);
-  useEffect(() => {
-    const on = tab === 'heat' && mode === 'team';
-    const s = useStore.getState();
-    // Something else was loaded meanwhile: it is the data now.
-    if (!isOverlay(dataset) && original && dataset !== original.d) {
-      original = null;
-      built = null;
-    }
-    const base = isOverlay(dataset) ? original?.d ?? null : dataset;
-    if (!on || !base) {
-      if (isOverlay(dataset) && original) {
-        const back = original;
-        original = null;
-        useStore.setState({ dataset: back.d, filters: back.filters });
-      }
-      return;
-    }
-    const key = JSON.stringify(overlay);
-    // One player's: their tracks.
-    const only = overlay.only ? (unitsOf(base).byKey.get(overlay.only)?.persons ?? []) : null;
-    if (!built || built.key !== key || (original && original.d !== base)) built = { key, d: buildOverlay(base, { ...overlay, only }) };
-    const next = built.d ?? base;
-    if (next === dataset) return;
-    if (!isOverlay(dataset)) original = { d: base, filters: s.filters };
-    useStore.setState({ dataset: next, filters: next === base && original ? original.filters : [], team: { ...s.team, session: next === base ? s.team.session : -1 } });
-    // From the start; in a session playing from its shared clock the clock says where (no hop to the start and back).
-    if (next !== base && !(playbackDriver.session && s.timeline.playing)) s.seek(next.timeRange[0]);
-  }, [tab, mode, dataset, overlay]);
+  useEffect(() => applyOverlay(), [tab, mode, dataset, overlay]);
+}
+
+/** The figure overlay's build, over the view while it runs: what it does and how far it is. */
+export function OverlayBuildStatus() {
+  useLang();
+  const p = useReplayStore((s) => s.overlayBuild);
+  if (!p) return null;
+  const percent = p.total > 0 ? Math.min(100, Math.round((100 * p.done) / p.total)) : 0;
+  return (
+    <div className="auto-level overlay-build-status" data-testid="overlay-build" role="status">
+      {t(p.stage === 'rows' ? 'replay.overlay.buildRows' : 'replay.overlay.buildSort', { percent: int(percent) })}{' '}
+      <progress max={100} value={percent} style={{ width: 120, verticalAlign: 'middle' }} />
+    </div>
+  );
 }
 
 const NO_GROUPS: OverlayGroup[] = [];
+
+/** `overlayGroups(base)`, worked out in steps where it is not known yet: undefined meanwhile. */
+function useOverlayGroups(base: Dataset | null): OverlayGroups | null | undefined {
+  const [, bump] = useState(0);
+  const known = !base || overlayGroupsKnown(base);
+  useEffect(() => {
+    if (!base || overlayGroupsKnown(base)) return;
+    let live = true;
+    void overlayGroupsAsync(base).then(() => live && bump((x) => x + 1));
+    return () => {
+      live = false;
+    };
+  }, [base]);
+  return !base ? null : known ? overlayGroups(base) : undefined;
+}
 
 /** A round's or match's name, from the summaries loaded; else its id. */
 function groupName(id: string, games: GameMatch[], docs: MatchDoc[]): string {
@@ -91,14 +168,21 @@ export function OverlayPanel() {
   const games = useMatchStore((s) => s.games);
   const docs = useMatchStore((s) => s.docs);
   const base = useMemo(() => (dataset ? loadedDataset() : null), [dataset]);
-  const groups = useMemo(() => (base ? overlayGroups(base) : null), [base]);
+  const groups = useOverlayGroups(base);
   const players = useMemo(() => (base ? sortUnits(unitsOf(base).units.filter((u) => u.kind === 'player')) : []), [base]);
-  // The groups the one player is in, when one is picked.
-  const mine = useMemo(() => {
-    if (!base || !groups || !overlay.only) return null;
+  // The groups the one player is in, when one is picked (a pass over the rows, in steps).
+  const [mine, setMine] = useState<{ base: Dataset; only: string; groups: Set<number> } | null>(null);
+  useEffect(() => {
+    if (!base || !groups || !overlay.only) return;
     const u = unitsOf(base).byKey.get(overlay.only);
-    return u ? groupsWith(base, groups, u.persons) : new Set<number>();
+    const only = overlay.only;
+    let live = true;
+    void runStepsAsync(groupsWithSteps(base, groups, u?.persons ?? [])).then((g) => live && setMine({ base, only, groups: g }));
+    return () => {
+      live = false;
+    };
   }, [base, groups, overlay.only]);
+  const mineNow = mine && mine.base === base && mine.only === overlay.only ? mine.groups : null;
   const sort = useSort<OverlayGroup>(
     'replay.overlay',
     [
@@ -113,6 +197,13 @@ export function OverlayPanel() {
   const r = useReplayStore.getState;
   // An overlay loaded straight into GPU tracks has its own panel (LeanOverlayPanel).
   if (!base || leanOverlayOf(base)) return null;
+  if (groups === undefined) {
+    return (
+      <Section title={t('replay.overlay.title')} defaultOpen>
+        <div className="hint">{t('replay.overlay.counting')}</div>
+      </Section>
+    );
+  }
   if (!groups) {
     return (
       <Section title={t('replay.overlay.title')} defaultOpen>
@@ -162,7 +253,7 @@ export function OverlayPanel() {
       {groups.groups.length > 1 && <SortControl sort={sort} />}
       <div className="match-list overlay-list">
         {listed.map((g) => (
-          <label key={g.index} className={`check${mine && !mine.has(g.index) ? ' dim' : ''}`} title={mine && !mine.has(g.index) ? t('replay.overlay.notIn') : undefined}>
+          <label key={g.index} className={`check${mineNow && !mineNow.has(g.index) ? ' dim' : ''}`} title={mineNow && !mineNow.has(g.index) ? t('replay.overlay.notIn') : undefined}>
             <input
               type="checkbox"
               checked={isOn(g.index)}

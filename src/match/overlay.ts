@@ -39,8 +39,36 @@ const groupCache = new WeakMap<Dataset, OverlayGroups | null>();
 /** Rows before play starts (CS2's freeze time, a warm-up), when the table has a phase column. */
 const NOT_STARTED = /^(freeze|freezetime|freeze_time|warmup|warm_up|pregame|pre_game|prematch|countdown)$/i;
 
+/**
+ * Rows a step of the overlay's passes takes before it yields (`Steps`): the page's build gives the
+ * page back between steps (`buildOverlayAsync`), the one-go build runs them all.
+ */
+export const OVERLAY_STEP_ROWS = 1 << 16;
+
+/** A pass over the rows that yields the rows done after each step and returns its answer. */
+export type Steps<T> = Generator<number, T, void>;
+
+/** Runs `steps` to the end. */
+export function runSteps<T>(steps: Steps<T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
 /** The groups the data can be overlaid by, and where each starts; null when it has only one. */
 export function overlayGroups(d: Dataset): OverlayGroups | null {
+  if (groupCache.has(d)) return groupCache.get(d)!;
+  return runSteps(overlayGroupSteps(d));
+}
+
+/** Whether `overlayGroups(d)` is known already (no pass over the rows). */
+export function overlayGroupsKnown(d: Dataset): boolean {
+  return groupCache.has(d);
+}
+
+/** `overlayGroups` as steps of `OVERLAY_STEP_ROWS` rows (yields the rows done); caches its answer. */
+export function* overlayGroupSteps(d: Dataset): Steps<OverlayGroups | null> {
   if (groupCache.has(d)) return groupCache.get(d)!;
   let out: OverlayGroups | null = null;
   const column = d.sessionId && d.sessionLabels.length > 1 ? null : matchColumn(d);
@@ -48,17 +76,24 @@ export function overlayGroups(d: Dataset): OverlayGroups | null {
   const labels = d.sessionId && d.sessionLabels.length > 1 ? d.sessionLabels : column ? d.attrs.find((a) => a.name === column)!.categories! : null;
   if (ids && labels && d.time) {
     const phase = d.attrs.find((a) => /^phase$/i.test(a.name) && a.kind === 'category');
+    const phaseIds = phase ? (phase.data as Uint32Array) : null;
     const waiting = phase?.categories?.map((c) => NOT_STARTED.test(c.trim())) ?? null;
     const n = labels.length;
     const first = new Float64Array(n).fill(Infinity);
     const live = new Float64Array(n).fill(Infinity);
     const rows = new Uint32Array(n);
-    for (let i = 0; i < d.count; i++) {
-      const g = ids[i];
-      rows[g]++;
-      const t = d.time[i];
-      if (t < first[g]) first[g] = t;
-      if (t < live[g] && !(waiting && waiting[(phase!.data as Uint32Array)[i]])) live[g] = t;
+    const time = d.time;
+    for (let from = 0; from < d.count; ) {
+      const to = Math.min(d.count, from + OVERLAY_STEP_ROWS);
+      for (let i = from; i < to; i++) {
+        const g = ids[i];
+        rows[g]++;
+        const t = time[i];
+        if (t < first[g]) first[g] = t;
+        if (t < live[g] && !(waiting && waiting[phaseIds![i]])) live[g] = t;
+      }
+      from = to;
+      yield to;
     }
     const groups = labels
       .map((id, index) => ({ index, id, start: Number.isFinite(live[index]) ? live[index] : first[index], rows: rows[index] }))
@@ -79,10 +114,22 @@ export interface OverlayOptions {
 
 /** The groups the persons `who` take part in. */
 export function groupsWith(d: Dataset, g: OverlayGroups, who: number[]): Set<number> {
+  return runSteps(groupsWithSteps(d, g, who));
+}
+
+/** `groupsWith` as steps of `OVERLAY_STEP_ROWS` rows (yields the rows done). */
+export function* groupsWithSteps(d: Dataset, g: OverlayGroups, who: number[]): Steps<Set<number>> {
   const ids = g.via === 'session' ? d.sessionId! : (d.attrs.find((a) => a.name === g.column)!.data as Uint32Array);
   const persons = new Set(who);
   const out = new Set<number>();
-  if (d.personId) for (let i = 0; i < d.count; i++) if (persons.has(d.personId[i])) out.add(ids[i]);
+  const person = d.personId;
+  if (!person) return out;
+  for (let from = 0; from < d.count; ) {
+    const to = Math.min(d.count, from + OVERLAY_STEP_ROWS);
+    for (let i = from; i < to; i++) if (persons.has(person[i])) out.add(ids[i]);
+    from = to;
+    yield to;
+  }
   return out;
 }
 
@@ -107,15 +154,59 @@ export const OVERLAY_SLICE_ROWS = 1 << 22;
  * Built a slice of rows at a time, with typed arrays and lookup tables only: a load of hundreds of
  * millions of rows overlays as one of a thousand does (a list of every picked row overflowed the
  * page's array limit at 200 million rows, and the view went with it - capacity benchmark 2026-12-13).
+ * All in one go: the page's view waits for it. `buildOverlayAsync` (overlayBuild.ts) gives the page
+ * back between steps and sorts in a worker.
  */
 export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERLAY_SLICE_ROWS): Dataset | null {
   const g = overlayGroups(d);
   if (!g || !d.time) return null;
+  const mine = opts.only ? groupsWith(d, g, opts.only) : null;
+  let b: DatasetBuilder | null = null;
+  const plan = runSteps(
+    overlayRowSteps(d, opts, g, mine, sliceRows, (block, n) => {
+      b ??= new DatasetBuilder(n);
+      b.append(block);
+    }),
+  );
+  if (!plan || !b) return null;
+  return finishOverlay((b as DatasetBuilder).finish(overlayName(d)), d);
+}
+
+/** The overlay's name: the loaded data's. */
+export function overlayName(d: Dataset): string {
+  return d.said ? say(d.said.name) : (d.name ?? '');
+}
+
+/** The finished overlay of `d`: its axes, sizes and place from the loaded data, marked as an overlay, made from `d`. */
+export function finishOverlay(out: Dataset, d: Dataset): Dataset {
+  out.axes = d.axes;
+  out.entitySize = d.entitySize;
+  out.metresPerUnit = d.metresPerUnit;
+  out.geo = d.geo;
+  out.roleColumns = { ...d.roleColumns, session: undefined };
+  overlays.add(out);
+  // Made from the loaded data: switching to it keeps the camera (render/engine.ts).
+  deriveFrom(out, d);
+  return out;
+}
+
+/**
+ * The overlay's rows of `d`, a block at a time into `sink` (with the overlay's row count), as steps
+ * (yields the loaded rows done). A block takes up to `sliceRows` picked rows; its arrays are scratch
+ * reused by the next block (the builder copies them; a sink that keeps them copies them). Answers the
+ * row count, or null when nothing is picked. `mine`: the groups `opts.only` takes part in.
+ */
+export function* overlayRowSteps(
+  d: Dataset,
+  opts: OverlayOptions,
+  g: OverlayGroups,
+  mine: Set<number> | null,
+  sliceRows: number,
+  sink: (block: SourceBlock, rows: number) => void,
+): Steps<{ rows: number } | null> {
+  if (!d.time) return null;
   let picked = new Set(opts.groups ?? g.groups.map((x) => x.index));
-  if (opts.only) {
-    const mine = groupsWith(d, g, opts.only);
-    picked = new Set([...picked].filter((x) => mine.has(x)));
-  }
+  if (mine) picked = new Set([...picked].filter((x) => mine.has(x)));
   const attr = g.via === 'session' ? null : d.attrs.find((a) => a.name === g.column)!;
   const ids = g.via === 'session' ? d.sessionId! : (attr!.data as Uint32Array);
   const labelCount = g.via === 'session' ? d.sessionLabels.length : (attr!.categories?.length ?? 0);
@@ -124,16 +215,14 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
   const take = new Uint8Array(span);
   const startOf = new Float64Array(span);
   const labelOf: string[] = new Array<string>(span).fill('');
+  // The overlay's rows: the picked groups' (counted with the groups, no pass over the rows).
+  let n = 0;
   for (const x of g.groups) {
     if (!picked.has(x.index)) continue;
     take[x.index] = 1;
     startOf[x.index] = x.start;
     labelOf[x.index] = x.id;
-  }
-  let n = 0;
-  for (let i = 0; i < d.count; i++) {
-    const v = ids[i];
-    if (v < span && take[v]) n++;
+    n += x.rows;
   }
   if (n === 0) return null;
   const all = n === d.count;
@@ -164,8 +253,9 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
   const groupCats: string[] = [];
   const groupIndex = new Int32Array(span).fill(-1);
   const others = d.attrs.filter((a) => a.name !== groupName);
-  const b = new DatasetBuilder(n);
   const slice = Math.max(1, Math.min(sliceRows, n));
+  // Loaded rows a block looks through at most for its picked ones: a step stays short where few are picked.
+  const scan = Math.max(slice, OVERLAY_STEP_ROWS) * 4;
   const rows = all ? null : new Uint32Array(slice);
   const time = new Float64Array(slice);
   const pairIds = new Uint32Array(slice);
@@ -177,7 +267,8 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
     let m = 0;
     let to = from;
     if (rows) {
-      for (; to < d.count && m < slice; to++) {
+      const end = Math.min(d.count, from + scan);
+      for (; to < end && m < slice; to++) {
         const v = ids[to];
         if (v < span && take[v]) rows[m++] = to;
       }
@@ -230,36 +321,30 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERL
           : { name: a.name, kind: 'category', data: u32(a.data as Uint32Array), categories: a.categories ?? [] },
       );
       attrs.push({ name: groupName, kind: 'category', data: groupIds.subarray(0, m), categories: groupCats });
-      const block: SourceBlock = {
-        rows: m,
-        px: f32(d.px),
-        py: f32(d.py),
-        pz: f32(d.pz),
-        time: time.subarray(0, m),
-        timeIsAbsolute: false,
-        yaw: d.yaw ? f32(d.yaw) : null,
-        pitch: d.pitch ? f32(d.pitch) : null,
-        personIds: pairIds.subarray(0, m),
-        personLabels: pairLabels,
-        teamIds: teamIds.subarray(0, m),
-        teamLabels,
-        sessionIds: null,
-        sessionLabels: [],
-        attrs,
-        rejected: 0,
-      };
-      b.append(block);
+      sink(
+        {
+          rows: m,
+          px: f32(d.px),
+          py: f32(d.py),
+          pz: f32(d.pz),
+          time: time.subarray(0, m),
+          timeIsAbsolute: false,
+          yaw: d.yaw ? f32(d.yaw) : null,
+          pitch: d.pitch ? f32(d.pitch) : null,
+          personIds: pairIds.subarray(0, m),
+          personLabels: pairLabels,
+          teamIds: teamIds.subarray(0, m),
+          teamLabels,
+          sessionIds: null,
+          sessionLabels: [],
+          attrs,
+          rejected: 0,
+        },
+        n,
+      );
     }
     from = to;
+    yield to;
   }
-  const out = b.finish(d.said ? say(d.said.name) : (d.name ?? ''));
-  out.axes = d.axes;
-  out.entitySize = d.entitySize;
-  out.metresPerUnit = d.metresPerUnit;
-  out.geo = d.geo;
-  out.roleColumns = { ...d.roleColumns, session: undefined };
-  overlays.add(out);
-  // Made from the loaded data: switching to it keeps the camera (render/engine.ts).
-  deriveFrom(out, d);
-  return out;
+  return { rows: n };
 }

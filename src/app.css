@@ -2309,6 +2309,11 @@ html.native-viewport .stage {
   top: 86px;
 }
 
+/* The figure overlay's build (ui/replay/FigureOverlay.tsx): under the level chip when both show. */
+.auto-level + .overlay-build-status {
+  top: 86px;
+}
+
 /* The levels folder's map picker (ui/panels/CatalogSection.tsx). */
 .catalog-thumb {
   display: block;

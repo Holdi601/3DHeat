@@ -45,7 +45,7 @@ import { ReplayExtras } from './ui/replay/ReplayExtras';
 import { ReplayPanel } from './ui/replay/ReplayPanel';
 import { Staged } from './ui/Staged';
 import { UnitCard } from './ui/replay/UnitCard';
-import { OverlayPanel, useFigureOverlay } from './ui/replay/FigureOverlay';
+import { OverlayBuildStatus, OverlayPanel, useFigureOverlay } from './ui/replay/FigureOverlay';
 import { LeanOverlayPanel } from './ui/overlay/LeanOverlayPanel';
 import { GameOverview, MatchPicker } from './ui/match/MatchPicker';
 import { SeriesPanel } from './ui/match/SeriesPanel';
@@ -696,6 +696,7 @@ export function App() {
               <AutoLevelChip />
               <LiveCard />
               <TileHeatStatus />
+              <OverlayBuildStatus />
                 </>
               )}
               <DashboardWindow />

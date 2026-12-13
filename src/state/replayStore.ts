@@ -392,6 +392,8 @@ interface ReplayState extends Saved {
   eventUnit: string | null;
   /** The figure overlay: which groups (null all), coloured how, only one player's. */
   overlay: { groups: number[] | null; colour: 'team' | 'group'; only: string | null };
+  /** The figure overlay's build while it runs (`match/overlayBuild.ts`): its stage and how far; null when none runs. */
+  overlayBuild: { stage: 'rows' | 'sort'; done: number; total: number } | null;
   setOverlay: (p: Partial<ReplayState['overlay']>) => void;
   setDropLines: (on: boolean | null) => void;
   patchSaved: (p: Partial<Saved>) => void;
@@ -480,6 +482,7 @@ export const useReplayStore = create<ReplayState>((set, get) => {
     eventKinds: null,
     eventUnit: null,
     overlay: { groups: null, colour: 'team', only: null },
+    overlayBuild: null,
     target: null,
     targetPerson: null,
     setTarget: (target) => set({ target, targetPerson: null }),
