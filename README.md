@@ -66,7 +66,7 @@ Every tool says when a newer release is out and offers to update itself.
 | [Race analysis](https://holdi601.github.io/3DHeat/race-analysis.html) | laps of racing games compared corner by corner |
 | [Tactics board](https://holdi601.github.io/3DHeat/tactics-board.html) | plans on a level in steps that play |
 | [Settings](https://holdi601.github.io/3DHeat/settings.html) | 40 languages, metric / imperial / aviation / nautical units, help mode, keys that keep a session safe |
-| [Performance](https://holdi601.github.io/3DHeat/rendering-internals.html) | GPU-first drawing, memory budgets, automated visual checks for zoom, flicker and jitter |
+| [Performance](https://holdi601.github.io/3DHeat/rendering-internals.html) | GPU-first drawing, memory budgets, automated visual checks for zoom, flicker and jitter; [measured capacity](https://holdi601.github.io/3DHeat/capacity-benchmark.html): 50 to 100 million points of heat, 400 million as bars, at 60 fps on an RTX 5080 |
 
 ## Related repositories
 

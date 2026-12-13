@@ -1,0 +1,932 @@
+/**
+ * Capacity benchmark: how many rows each heat mode draws in real time on this machine (docs/capacity-benchmark.md).
+ *
+ *   node tools/probe-capacity.mjs --dir <folder for the data> --out <results folder> --map cs2|open
+ *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
+ *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
+ *        [--size 2560x1440] [--refresh 60] [--min-free-gb 6]
+ *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
+ *
+ * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
+ * between 28 places on a 5,000 x 5,000-unit map on three floors, 16 samples a second, some standing still a
+ * while (a CS2-sized map). `open`: 160 units on a 64 x 64 km map, 60 % on the ground (12 m/s over hills) and
+ * 40 % in the air (230 m/s, 800-7,000 m), 10 samples a second (a large open map). A load of under 10 million
+ * rows is a file of its own; larger loads are 10-million-row files, the first repeated by hard links (the same
+ * rows again: one file of disk however large the load).
+ *
+ * Per load, the app (or a browser tab) is started once, the files are picked as a person picks them, and every
+ * mode in `--modes` is measured in turn under scripted camera motion: a third of `--seconds` orbiting the
+ * map, a third panning over it closer in, a third zooming in to 8 % of the framing distance and out again
+ * (2D: the parallel view from above, turning, panning and zooming). Settings are the app's defaults (every
+ * row each frame, adaptive heat resolution); the timeline shows everything (figures: playing).
+ *
+ *   frames   p50 / p99 / max of the page's frame time (each is a new heat frame), and the share of frames
+ *            later than 1.5 and 2.5 refreshes of a `--refresh` Hz display
+ *   work     the engine's own CPU work a frame (p99) and, in the app, the native viewport's GPU time
+ *            (p50 / p99) and its presents (p50 / p99 / max)
+ *   drawn    the least share of the rows in view a moving frame drew (1: every row, every frame)
+ *   gpu      NVIDIA utilisation (p50) and memory (max) over the motion, from nvidia-smi
+ *   memory   the app's and its page's private bytes and the machine's free memory
+ *
+ * Verdicts: `60 fps` when the frame p99 is within 2.5 ms of 1000/60 ms (under 1 % of frames missed a refresh
+ * of a 60 Hz display), `30 fps` within 2.5 ms of 1000/30 ms; `work60`/`work30` the same on the work time
+ * (viewport GPU p99 and engine CPU p99, whichever is larger), free of the display's pacing.
+ *
+ * The app's window is shown without ever taking the focus (a hidden window's frames are paced by WebView2,
+ * not the display); the browser runs headless (WebGPU on the real GPU). Before each load and each mode, a
+ * game started by path stops the run (exit 3); a GPU lock (`--lock <file> --lock-task <name>`) that changed
+ * hands stops it too (exit 4). Results: one JSON a load and a line a mode in `capacity.csv`, in `--out`.
+ */
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import {
+  appendFileSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const arg = (name, def) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : def;
+};
+const DIR = arg('dir', null);
+if (!DIR) throw new Error('--dir is required');
+mkdirSync(DIR, { recursive: true });
+const MAP = arg('write', arg('map', 'cs2'));
+const ROWS = String(arg('rows', '1'))
+  .split(',')
+  .map((r) => Math.round(Number(r) * 1e6));
+const PER_FILE = 10_000_000;
+
+// ---- synthetic data
+
+/** mulberry32: the same rows on every machine. */
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A generator of `map`'s rows: `next(n)` fills the next n rows (persons interleaved, time ascending). */
+function walker(map) {
+  const rnd = prng(map === 'cs2' ? 2026_12_13 : 64_000);
+  if (map === 'cs2') {
+    const P = 100;
+    const DT = 1 / 16;
+    const places = Array.from({ length: 28 }, () => ({
+      x: (rnd() * 2 - 1) * 2300,
+      y: (rnd() * 2 - 1) * 2300,
+      z: Math.floor(rnd() * 3) * 160,
+    }));
+    const near = places.map((p) =>
+      places
+        .map((q, j) => [j, Math.hypot(p.x - q.x, p.y - q.y)])
+        .sort((a, b) => a[1] - b[1])
+        .slice(1, 5)
+        .map(([j]) => j),
+    );
+    const ps = Array.from({ length: P }, (_, i) => {
+      const at = Math.floor(rnd() * places.length);
+      return { x: places[at].x, y: places[at].y, z: places[at].z, from: places[at].z, to: near[at][0], hold: 0, d0: 1 };
+    });
+    const names = Array.from({ length: P }, (_, i) => `m${Math.floor(i / 10)}_p${i % 10}`);
+    const teams = Array.from({ length: P }, (_, i) => (i % 10 < 5 ? 'T' : 'CT'));
+    let r = 0;
+    return {
+      names,
+      teams,
+      next(x, y, z, t, pl, tm) {
+        for (let i = 0; i < x.length; i++, r++) {
+          const k = r % P;
+          const p = ps[k];
+          const g = places[p.to];
+          if (p.hold > 0) {
+            p.hold--;
+            p.x += (rnd() - 0.5) * 3;
+            p.y += (rnd() - 0.5) * 3;
+          } else {
+            const dx = g.x - p.x;
+            const dy = g.y - p.y;
+            const d = Math.hypot(dx, dy);
+            if (d < 40) {
+              p.from = g.z;
+              const nb = near[p.to];
+              p.to = rnd() < 0.85 ? nb[Math.floor(rnd() * nb.length)] : Math.floor(rnd() * places.length);
+              p.d0 = Math.max(1, Math.hypot(places[p.to].x - p.x, places[p.to].y - p.y));
+              if (rnd() < 0.2) p.hold = Math.floor(rnd() * 160);
+            } else {
+              const step = 15.6 + (rnd() - 0.5) * 4;
+              p.x += (dx / d) * step + (dy / d) * (rnd() - 0.5) * 6;
+              p.y += (dy / d) * step - (dx / d) * (rnd() - 0.5) * 6;
+              const f = Math.min(1, Math.max(0, 1 - d / p.d0));
+              p.z = p.from + (g.z - p.from) * f;
+            }
+          }
+          x[i] = p.x;
+          y[i] = p.y;
+          z[i] = p.z + 64;
+          t[i] = Math.floor(r / P) * DT;
+          pl[i] = names[k];
+          tm[i] = teams[k];
+        }
+      },
+    };
+  }
+  const P = 160;
+  const DT = 0.1;
+  const H = 31_000;
+  const towns = Array.from({ length: 60 }, () => ({ x: (rnd() * 2 - 1) * 30_000, y: (rnd() * 2 - 1) * 30_000 }));
+  const near = towns.map((p) =>
+    towns
+      .map((q, j) => [j, Math.hypot(p.x - q.x, p.y - q.y)])
+      .sort((a, b) => a[1] - b[1])
+      .slice(1, 6)
+      .map(([j]) => j),
+  );
+  const ground = (x, y) => 150 + 120 * Math.sin(x / 4000) * Math.cos(y / 5000) + 60 * Math.sin(x / 900 + y / 1300);
+  const ps = Array.from({ length: P }, (_, i) => {
+    const air = i % 5 >= 3;
+    const at = Math.floor(rnd() * towns.length);
+    return {
+      air,
+      x: towns[at].x,
+      y: towns[at].y,
+      z: air ? 800 + rnd() * 6000 : 0,
+      to: near[at][0],
+      hdg: rnd() * Math.PI * 2,
+      turn: 0,
+      climb: 0,
+    };
+  });
+  const names = Array.from({ length: P }, (_, i) => `${ps[i].air ? 'air' : 'gnd'}${i}`);
+  const teams = Array.from({ length: P }, (_, i) => (i % 2 ? 'blue' : 'red'));
+  let r = 0;
+  return {
+    names,
+    teams,
+    next(x, y, z, t, pl, tm) {
+      for (let i = 0; i < x.length; i++, r++) {
+        const k = r % P;
+        const p = ps[k];
+        if (p.air) {
+          p.turn = Math.max(-0.03, Math.min(0.03, p.turn + (rnd() - 0.5) * 0.004));
+          p.hdg += p.turn;
+          p.climb = Math.max(-15, Math.min(15, p.climb + (rnd() - 0.5) * 2));
+          p.x += Math.cos(p.hdg) * 23;
+          p.y += Math.sin(p.hdg) * 23;
+          p.z = Math.max(800, Math.min(7000, p.z + p.climb * DT * 10));
+          if (Math.abs(p.x) > H || Math.abs(p.y) > H) p.hdg = Math.atan2(-p.y, -p.x) + (rnd() - 0.5);
+        } else {
+          const g = towns[p.to];
+          const dx = g.x - p.x;
+          const dy = g.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 30) {
+            const nb = near[p.to];
+            p.to = nb[Math.floor(rnd() * nb.length)];
+          } else {
+            p.x += (dx / d) * 1.2 + (rnd() - 0.5) * 0.4;
+            p.y += (dy / d) * 1.2 + (rnd() - 0.5) * 0.4;
+          }
+          p.z = ground(p.x, p.y) + 2;
+        }
+        x[i] = p.x;
+        y[i] = p.y;
+        z[i] = p.z;
+        t[i] = Math.floor(r / P) * DT;
+        pl[i] = names[k];
+        tm[i] = teams[k];
+      }
+    },
+  };
+}
+
+async function writeFile(map, rows, path) {
+  if (existsSync(path) && statSync(path).size > 0) return;
+  const { ParquetWriter, fileWriter } = await import('hyparquet-writer');
+  const cols = [
+    { name: 'x', type: 'FLOAT' },
+    { name: 'y', type: 'FLOAT' },
+    { name: 'z', type: 'FLOAT' },
+    { name: 'time', type: 'DOUBLE' },
+    { name: 'player', type: 'BYTE_ARRAY', converted_type: 'UTF8' },
+    { name: 'team', type: 'BYTE_ARRAY', converted_type: 'UTF8' },
+  ];
+  const schema = [
+    { name: 'root', num_children: cols.length },
+    ...cols.map((c) => ({ ...c, repetition_type: 'REQUIRED' })),
+  ];
+  const part = `${path}.part`;
+  const w = new ParquetWriter({ writer: fileWriter(part), schema, kvMetadata: [], statistics: true });
+  const gen = walker(map);
+  const G = 1_000_000;
+  for (let row = 0; row < rows; row += G) {
+    const n = Math.min(G, rows - row);
+    const x = new Float32Array(n);
+    const y = new Float32Array(n);
+    const z = new Float32Array(n);
+    const t = new Float64Array(n);
+    const pl = new Array(n);
+    const tm = new Array(n);
+    gen.next(x, y, z, t, pl, tm);
+    w.write({
+      columnData: [
+        { name: 'x', data: x },
+        { name: 'y', data: y },
+        { name: 'z', data: z },
+        { name: 'time', data: t },
+        { name: 'player', data: pl },
+        { name: 'team', data: tm },
+      ],
+      rowGroupSize: G,
+    });
+  }
+  w.finish();
+  renameSync(part, path);
+}
+
+/** The files of a load of `rows`: one file under 10M, else 10M-row files (hard links of the first). */
+async function filesFor(map, rows) {
+  if (rows < PER_FILE) {
+    const p = join(DIR, `cap-${map}-${rows}.parquet`);
+    await writeFile(map, rows, p);
+    return [p];
+  }
+  const base = join(DIR, `cap-${map}-${PER_FILE}.parquet`);
+  await writeFile(map, PER_FILE, base);
+  const out = [];
+  for (let i = 0; i < Math.ceil(rows / PER_FILE); i++) {
+    const p = i === 0 ? base : join(DIR, `cap-${map}-${PER_FILE}-${i}.parquet`);
+    if (!existsSync(p)) linkSync(base, p);
+    out.push(p);
+  }
+  return out;
+}
+
+if (process.argv.includes('--write')) {
+  for (const rows of ROWS) {
+    const t0 = Date.now();
+    const f = await filesFor(MAP, rows);
+    console.log(`${MAP} ${rows / 1e6}M: ${f.length} file(s), ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }
+  process.exit(0);
+}
+
+// ---- the run
+
+const TARGET = arg('target', 'app');
+const OUT = resolve(arg('out', join(DIR, 'results')));
+mkdirSync(OUT, { recursive: true });
+const MODES = String(arg('modes', 'heat3d,heat2d,teams,difference,lines,bars,cloud,figures')).split(',');
+const SECONDS = Number(arg('seconds', 30));
+const [W, H] = String(arg('size', '2560x1440')).split('x').map(Number);
+const REFRESH = Number(arg('refresh', 60));
+const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
+const PORT = Number(arg('port', 9341));
+const target = process.env.CARGO_TARGET_DIR ?? resolve(import.meta.dirname, '..', 'native', 'target');
+const EXE = arg('exe', join(target, 'release', '3dheat-app.exe'));
+const URL = arg('url', 'http://127.0.0.1:5273/');
+const LOCK = arg('lock', null);
+const LOCK_TASK = arg('lock-task', null);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ps = (cmd) =>
+  execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', windowsHide: true });
+
+/** A game, found by its process path (a name list misses games). */
+const GAME =
+  /steamapps\\common|C:\\Games\\|Wargaming|World_of_|Riot Games|Epic Games|EA Games|Ubisoft|Battle\.net|GOG Galaxy\\Games/i;
+const NOT_GAME = /steamwebhelper|Launcher|launcher|Steam\.exe|EpicGamesLauncher|RiotClient|wgc|ErrorMonitor/;
+function gameRunning() {
+  const out = ps('Get-Process | ? { $_.Path } | % { $_.Name + "|" + $_.Path }');
+  return (
+    out
+      .split(/\r?\n/)
+      .map((l) => l.split('|'))
+      .find(([, p]) => p && GAME.test(p) && !NOT_GAME.test(p)) ?? null
+  );
+}
+function guard(where) {
+  const g = gameRunning();
+  if (g) {
+    console.log(`STOP (${where}): a game runs: ${g[1]}`);
+    process.exit(3);
+  }
+  if (LOCK && LOCK_TASK) {
+    let cur = null;
+    try {
+      cur = JSON.parse(readFileSync(LOCK, 'utf8')).task;
+    } catch {}
+    if (cur !== LOCK_TASK) {
+      console.log(`STOP (${where}): the GPU lock is ${cur ? `held by ${cur}` : 'gone'}`);
+      process.exit(4);
+    }
+  }
+}
+
+function showWithoutFocus(pid) {
+  return ps(`
+Add-Type -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); public delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] public static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);'
+$n = 0
+[S.W]::EnumWindows({ param($h, $l) $p = 0; [void][S.W]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq ${pid} -and [S.W]::GetWindow($h, 4) -eq [IntPtr]::Zero) { [void][S.W]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, ${W}, ${H}, 0x0014); [void][S.W]::ShowWindow($h, 4); $script:n++ }; $true }, [IntPtr]::Zero) | Out-Null
+$n`).trim();
+}
+
+const MEMORY_PS = (appPid) => `
+$all = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR ProcessId=${appPid}" | Select-Object ProcessId,ParentProcessId,PrivatePageCount,CommandLine
+$app = $all | Where-Object { $_.ProcessId -eq ${appPid} }
+$browser = $all | Where-Object { $_.ParentProcessId -eq ${appPid} } | Select-Object -ExpandProperty ProcessId
+$r = $all | Where-Object { $browser -contains $_.ParentProcessId -and $_.CommandLine -match 'type=renderer' } | Sort-Object PrivatePageCount -Descending | Select-Object -First 1
+$free = [int64](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1024
+@{ app = [int64]$app.PrivatePageCount; page = [int64]$r.PrivatePageCount; free = $free } | ConvertTo-Json -Compress`;
+/** The app's and its page's private bytes and the machine's free memory, without holding the event loop. */
+function memory(appPid) {
+  if (!appPid) return Promise.resolve(null);
+  return new Promise((ok) =>
+    execFile(
+      'powershell',
+      ['-NoProfile', '-Command', MEMORY_PS(appPid)],
+      { encoding: 'utf8', windowsHide: true },
+      (e, out) => {
+        try {
+          ok(e ? null : JSON.parse(out));
+        } catch {
+          ok(null);
+        }
+      },
+    ),
+  );
+}
+
+/** nvidia-smi sampling every 250 ms while `fn` runs: utilisation % and memory used MB. */
+async function withGpuSamples(fn) {
+  let text = '';
+  let smi = null;
+  try {
+    smi = spawn(
+      'nvidia-smi',
+      ['--query-gpu=utilization.gpu,memory.used', '--format=csv,noheader,nounits', '-lms', '250'],
+      { windowsHide: true },
+    );
+    smi.stdout.on('data', (d) => (text += d));
+    smi.on('error', () => {});
+  } catch {}
+  try {
+    const r = await fn();
+    return {
+      r,
+      gpu: text
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => l.split(',').map(Number)),
+    };
+  } finally {
+    smi?.kill();
+  }
+}
+
+const q = (a, p) => {
+  const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y);
+  return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : null;
+};
+
+/** In the page: sets `mode` up, waits until it is drawn, then moves the camera for `secs` and times the frames. */
+async function measure([mode, secs, refresh]) {
+  const eng = globalThis.__3dheat_engine;
+  const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
+  const st = useStore.getState();
+  const raf = () => new Promise((r) => requestAnimationFrame(r));
+  const d = st.dataset;
+  const b = d.bounds;
+  const c = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2];
+  const span = [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ];
+  const radius = Math.hypot(...span) / 2;
+  const d0 = radius / Math.tan((65 * Math.PI) / 360);
+  const twoD = mode === 'heat2d';
+  st.patchBudget({ adaptive: true, exact: true });
+  st.patchHeat({
+    display: mode === 'bars' ? 'bars' : mode === 'cloud' ? 'volume' : mode === 'paint' ? 'surface' : 'sprites',
+    groundProjected: twoD,
+  });
+  st.setMode(
+    mode === 'teams'
+      ? 'heat-teams'
+      : mode === 'difference'
+        ? 'heat-difference'
+        : mode === 'lines'
+          ? 'heat-lines'
+          : mode === 'figures'
+            ? 'team'
+            : 'heat-simple',
+  );
+  st.patchTimeline(mode === 'figures' ? { mode: 'play', playing: true } : { mode: 'all', playing: false });
+  st.patchCamera({ projection: twoD ? 'orthographic' : 'perspective' });
+  const cam = eng.camera;
+  // A pose: looking at (tx, ty, tz) from `dist` along yaw/pitch (degrees); the parallel view keeps its height.
+  let at = null;
+  const apply = (p) => {
+    cam.setOrientationDegrees(p.yaw, p.pitch);
+    const f = cam.forward(cam.position.clone());
+    cam.position.set(p.tx - f.x * p.dist, p.ty - f.y * p.dist, p.tz - f.z * p.dist);
+    if (twoD) cam.orthoHeight = radius * 2.1 * p.zoom;
+    cam.moved = true;
+    at = p;
+  };
+  // Where the camera is at `u` (0..1) of a phase. 2D: the parallel view from above, turning, panning, zooming.
+  const params = (u, phase) => {
+    const s2 = Math.sin(2 * Math.PI * u * 2);
+    const s3 = Math.sin(2 * Math.PI * u * 3);
+    const inOut = 0.08 + 0.92 * (0.5 + 0.5 * Math.cos(2 * Math.PI * u * 2));
+    if (twoD) {
+      if (phase === 0) return { tx: c[0], ty: c[1], tz: c[2], dist: d0, yaw: u * 360, pitch: -89.5, zoom: 1 };
+      if (phase === 1)
+        return {
+          tx: c[0] + 0.35 * span[0] * s2,
+          ty: c[1],
+          tz: c[2] + 0.35 * span[2] * s3,
+          dist: d0,
+          yaw: 0,
+          pitch: -89.5,
+          zoom: 0.45,
+        };
+      return { tx: c[0], ty: c[1], tz: c[2], dist: d0, yaw: u * 90, pitch: -89.5, zoom: inOut };
+    }
+    if (phase === 0) return { tx: c[0], ty: c[1], tz: c[2], dist: d0, yaw: u * 360, pitch: -35, zoom: 1 };
+    if (phase === 1)
+      return {
+        tx: c[0] + 0.35 * span[0] * s2,
+        ty: c[1],
+        tz: c[2] + 0.35 * span[2] * s3,
+        dist: 0.45 * d0,
+        yaw: 30 + u * 60,
+        pitch: -50,
+        zoom: 1,
+      };
+    return { tx: c[0], ty: c[1], tz: c[2], dist: d0 * inOut, yaw: u * 90, pitch: -40, zoom: 1 };
+  };
+  const pose = (u, phase) => apply(params(u, phase));
+  // A second and a half from where the camera is to a phase's start, untimed: the path never jumps.
+  const glide = async (phase) => {
+    const a = { ...at, yaw: ((((at.yaw + 180) % 360) + 360) % 360) - 180 };
+    const b = params(0, phase);
+    const t1 = performance.now();
+    for (let k = 0; k < 1; k = (performance.now() - t1) / 1500) {
+      const e = k * k * (3 - 2 * k);
+      apply(Object.fromEntries(Object.keys(b).map((n) => [n, a[n] + (b[n] - a[n]) * e])));
+      await raf();
+    }
+    apply(b);
+  };
+  // Ready: the mode drawn (paint, cloud and bars built from every row) while the camera already moves.
+  const t0 = performance.now();
+  let readyMs = null;
+  for (let k = 0; performance.now() - t0 < 300_000; k++) {
+    pose(((performance.now() - t0) / 20_000) % 1, 0);
+    await raf();
+    const world = mode === 'bars' || mode === 'cloud' || mode === 'paint';
+    const ok = world
+      ? !!eng.live.worldHeat &&
+        eng.live.worldHeat.kind === (mode === 'cloud' ? 'volume' : mode === 'paint' ? 'surface' : 'bars') &&
+        !eng.worldBusy &&
+        !eng.renderer.dataPending
+      : !eng.renderer.dataPending;
+    if (ok && k > 10) {
+      readyMs = performance.now() - t0;
+      break;
+    }
+  }
+  // Motion before the timing (figures: 8 s, their models arrive): the heat's resolution settles as a person's would.
+  for (const until = performance.now() + (mode === 'figures' ? 8000 : 2000); performance.now() < until;) {
+    pose(((performance.now() - t0) / 20_000) % 1, 0);
+    await raf();
+  }
+  // The viewport's present times (cleared by each call); a reply that never comes does not hold the run.
+  const times = () =>
+    eng.renderer.times
+      ? Promise.race([eng.renderer.times(), new Promise((r) => setTimeout(() => r(null), 5000))])
+      : Promise.resolve(null);
+  const w = eng.frameWork;
+  const n0 = w?.n ?? 0;
+  const dts = [];
+  const gpu = [];
+  const rt = [];
+  const drawn = [];
+  const levels = [];
+  const presents = [];
+  const phases = [];
+  const qq = (a, p) => {
+    const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y);
+    return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : null;
+  };
+  const third = (secs * 1000) / 3;
+  for (let phase = 0; phase < 3; phase++) {
+    await glide(phase);
+    await times();
+    const from = dts.length;
+    const gFrom = gpu.length;
+    let last = performance.now();
+    const start = last;
+    while (performance.now() - start < third) {
+      pose((performance.now() - start) / third, phase);
+      await raf();
+      const now = performance.now();
+      dts.push(now - last);
+      last = now;
+      const g = eng.renderer.gpuFrameMs;
+      if (typeof g === 'number') gpu.push(g);
+      const r = eng.renderer.frameRoundTripMs;
+      if (typeof r === 'number') rt.push(r);
+      if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
+      levels.push(eng.live.heatScale ?? 1);
+    }
+    const pr = (await times())?.intervals ?? [];
+    presents.push(...pr);
+    const d = dts.slice(from);
+    phases.push({
+      phase: ['orbit', 'pan', 'zoom'][phase],
+      p50: qq(d, 0.5),
+      p99: qq(d, 0.99),
+      max: Math.max(...d),
+      gpuP99: qq(gpu.slice(gFrom), 0.99),
+      presentP99: qq(pr, 0.99),
+      presentMax: pr.length ? Math.max(...pr) : null,
+    });
+  }
+  const native = { intervals: presents };
+  const cpu = [];
+  for (let i = n0; w && i < w.n && cpu.length < w.cpu.length; i++) cpu.push(w.cpu[i % w.cpu.length]);
+  const per = 1000 / refresh;
+  st.patchTimeline({ playing: false });
+  return {
+    mode,
+    readyMs,
+    phases,
+    n: dts.length,
+    p50: qq(dts, 0.5),
+    p99: qq(dts, 0.99),
+    max: Math.max(...dts),
+    late15: dts.filter((x) => x > per * 1.5).length / dts.length,
+    late25: dts.filter((x) => x > per * 2.5).length / dts.length,
+    cpu: { p50: qq(cpu, 0.5), p99: qq(cpu, 0.99), max: cpu.length ? Math.max(...cpu) : null },
+    viewportGpu: { p50: qq(gpu, 0.5), p99: qq(gpu, 0.99), max: gpu.length ? Math.max(...gpu) : null },
+    roundTrip: { p50: qq(rt, 0.5), p99: qq(rt, 0.99) },
+    present: native.intervals.length
+      ? {
+          n: native.intervals.length,
+          p50: qq(native.intervals, 0.5),
+          p99: qq(native.intervals, 0.99),
+          max: Math.max(...native.intervals),
+          late15: native.intervals.filter((x) => x > per * 1.5).length / native.intervals.length,
+        }
+      : null,
+    drawnMin: drawn.length ? Math.min(...drawn) : null,
+    drawnP50: qq(drawn, 0.5),
+    heatScale: { min: Math.min(...levels), p50: qq(levels, 0.5) },
+    live: {
+      backend: eng.live.backend,
+      residentRows: eng.live.residentRows,
+      droppedRows: eng.live.droppedRows,
+      gpuBytes: eng.live.gpuBytes,
+      worldHeat: eng.live.worldHeat?.kind ?? null,
+      worldBytes: eng.live.worldBytes ?? null,
+      heatList: eng.live.heatList ?? null,
+      candidates: eng.live.candidates,
+      splats: eng.live.splats,
+    },
+    canvas: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, visible: document.visibilityState },
+    pageColumn: { rows: d.count, px: st.dataset?.px?.length ?? 0, handle: d.native?.handle ?? null },
+  };
+}
+
+const MAPPING = {
+  x: 'x',
+  y: 'y',
+  z: 'z',
+  time: 'time',
+  personId: 'player',
+  teamId: 'team',
+  extra: [],
+  onDemand: [],
+  extraNumeric: {},
+  axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 },
+};
+
+async function openApp() {
+  // A fresh profile each load: nothing of the last run (its workspace, an unclean exit's report) comes back.
+  const out = join(DIR, 'app-data');
+  rmSync(out, { recursive: true, force: true });
+  const app = spawn(EXE, [], {
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      HEAT3D_HIDDEN_WINDOW: '1',
+      HEAT3D_DATA_DIR: join(out, 'data'),
+      WEBVIEW2_USER_DATA_FOLDER: join(out, 'webview2'),
+      APPDATA: join(out, 'appdata'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  app.stdout.on('data', (d) => (log += d));
+  app.stderr.on('data', (d) => (log += d));
+  const { chromium } = await import('playwright');
+  let browser;
+  for (const until = Date.now() + 120_000; !browser && Date.now() < until;) {
+    try {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+    } catch {
+      await sleep(200);
+    }
+  }
+  if (!browser) throw new Error(`no DevTools port: ${log.slice(-2000)}`);
+  let page;
+  for (let i = 0; i < 300 && !page; i++) {
+    page = browser
+      .contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => /tauri\.localhost|127\.0\.0\.1/.test(p.url()));
+    if (!page) await sleep(100);
+  }
+  await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, {
+    timeout: 90_000,
+  });
+  const shown = showWithoutFocus(app.pid);
+  return {
+    page,
+    pid: app.pid,
+    close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(3000)),
+    shown,
+  };
+}
+
+async function openBrowser() {
+  const { chromium } = await import('playwright');
+  const backend = TARGET;
+  const browser = await chromium.launch({
+    channel: 'chromium',
+    args: [
+      '--enable-unsafe-webgpu',
+      '--ignore-gpu-blocklist',
+      '--enable-gpu',
+      ...(backend === 'webgl2' ? ['--use-angle=d3d11'] : []),
+      '--renderer-process-limit=2',
+      '--num-raster-threads=2',
+    ],
+  });
+  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  await page.goto(`${URL}?backend=${backend}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, {
+    timeout: 120_000,
+  });
+  return { page, pid: null, close: async () => browser.close().catch(() => {}), shown: 'headless' };
+}
+
+async function load(page, files) {
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.multiple = true;
+    i.id = '__cap_files';
+    i.style.display = 'none';
+    document.body.appendChild(i);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send('DOM.getDocument');
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#__cap_files' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId, files });
+  await cdp.detach().catch(() => {});
+  return page.evaluate(async (m) => {
+    const t0 = performance.now();
+    const files = [...document.getElementById('__cap_files').files];
+    try {
+      let rows;
+      if (globalThis.__heat3dNative) {
+        rows = (await globalThis.__heat3dNative.loadFiles(files, 1, m, true)).rows;
+      } else {
+        // The browser: as the Source panel loads, under the RAM budget the page chose.
+        const { loader } = await import('/src/data/loader.ts');
+        const { emptyColumnMapping } = await import('/src/state/types.ts');
+        const st = globalThis.__3dheat.useStore.getState();
+        const size = await loader.measure(files);
+        const ds = await loader.ingest(
+          files,
+          { ...emptyColumnMapping(), ...m },
+          [],
+          'capacity',
+          1,
+          size.rows,
+          undefined,
+          { ram: st.budgets.ram },
+        );
+        st.setDataset(ds);
+        rows = ds.count;
+      }
+      const eng = globalThis.__3dheat_engine;
+      const until = performance.now() + 1_200_000;
+      await new Promise((r) => setTimeout(r, 200));
+      while (
+        performance.now() < until &&
+        (eng.live.residentRows + eng.live.droppedRows < rows || eng.renderer.dataPending)
+      )
+        await new Promise((r) => setTimeout(r, 50));
+      const ds = (
+        globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore
+      ).getState().dataset;
+      // The page's copy of the rows: a column given back while still shown reads as empty (and draws nothing).
+      const page = {
+        rows: ds.count,
+        px: ds.px.length,
+        handle: ds.native?.handle ?? null,
+        pageStep: ds.native?.pageStep ?? null,
+        shared: ds.native?.shared ?? null,
+      };
+      return {
+        ok: true,
+        rows,
+        loadMs: performance.now() - t0,
+        resident: eng.live.residentRows,
+        dropped: eng.live.droppedRows,
+        gpuBytes: eng.live.gpuBytes,
+        backend: eng.live.backend,
+        gpuName: eng.live.gpuName,
+        page,
+      };
+    } catch (e) {
+      return { ok: false, error: String(e?.message ?? e), loadMs: performance.now() - t0 };
+    }
+  }, MAPPING);
+}
+
+const CSV = join(OUT, 'capacity.csv');
+const HEAD =
+  'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas';
+if (!existsSync(CSV)) writeFileSync(CSV, `${HEAD}\n`);
+const f1 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : v.toFixed(1));
+const gb = (b) => (b ? (b / 2 ** 30).toFixed(2) : '');
+
+for (const rows of ROWS) {
+  guard('before the load');
+  const free = Number(ps("(Get-Counter '\\Memory\\Available MBytes').CounterSamples.CookedValue").trim()) * 2 ** 20;
+  if (free < MIN_FREE) {
+    console.log(`${rows / 1e6}M: not started, ${(free / 2 ** 30).toFixed(1)} GB free`);
+    continue;
+  }
+  const files = await filesFor(MAP, rows);
+  const t0 = Date.now();
+  const s = TARGET === 'app' ? await openApp() : await openBrowser();
+  const result = {
+    when: new Date().toISOString(),
+    target: TARGET,
+    map: MAP,
+    rows,
+    files: files.length,
+    size: [W, H],
+    shown: s.shown,
+    asked: MODES,
+    modes: [],
+  };
+  let aborted = null;
+  let peakApp = 0;
+  let peakPage = 0;
+  let minFree = Infinity;
+  let busy = false;
+  const watch = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    const m = await memory(s.pid);
+    busy = false;
+    if (!m) return;
+    peakApp = Math.max(peakApp, m.app);
+    peakPage = Math.max(peakPage, m.page);
+    minFree = Math.min(minFree, m.free);
+    if (m.free < MIN_FREE && !aborted) {
+      aborted = `free memory under ${MIN_FREE / 2 ** 30} GB`;
+      s.close();
+    }
+  }, 1000);
+  try {
+    const errors = [];
+    s.page.on('console', (m) => m.type() === 'error' && errors.length < 10 && errors.push(m.text().slice(0, 300)));
+    s.page.on('crash', () => (aborted = 'page crashed'));
+    result.load = await load(s.page, files);
+    console.log(
+      `${TARGET} ${MAP} ${rows / 1e6}M: ${result.load.ok ? `loaded ${result.load.rows} rows in ${(result.load.loadMs / 1000).toFixed(1)} s, GPU ${result.load.resident} dropped ${result.load.dropped} (${result.load.backend}, ${result.load.gpuName})` : `FAILED ${result.load.error}`}`,
+    );
+    if (result.load.ok) {
+      for (const mode of MODES) {
+        guard(`before ${mode}`);
+        if (aborted) break;
+        let got;
+        try {
+          got = await withGpuSamples(() =>
+            Promise.race([
+              s.page.evaluate(measure, [mode, SECONDS, REFRESH]),
+              sleep((SECONDS + 420) * 1000).then(() => Promise.reject(new Error(`no answer from the page`))),
+            ]),
+          );
+        } catch (e) {
+          const why = String(e?.message ?? e).slice(0, 500);
+          result.modes.push({ mode, error: why });
+          console.log(`  ${mode.padEnd(10)} FAILED ${why}`);
+          if (aborted || /crash|closed|Target/.test(why)) break;
+          continue;
+        }
+        const { r, gpu } = got;
+        // The page's columns given back while shown: nothing is drawn, so the frames say nothing of the rows.
+        if (r.pageColumn.rows > 0 && r.pageColumn.px === 0) {
+          result.modes.push({
+            mode,
+            error: "the page's columns were released while shown: nothing drawn",
+            live: r.live,
+          });
+          console.log(`  ${mode.padEnd(10)} DREW NOTHING: the page's columns were released while shown`);
+          continue;
+        }
+        r.gpuUtilP50 = q(
+          gpu.map((g) => g[0]),
+          0.5,
+        );
+        r.gpuMemMaxMb = gpu.length ? Math.max(...gpu.map((g) => g[1])) : null;
+        const m = await memory(s.pid);
+        r.memory = m;
+        const per = 1000 / REFRESH;
+        const work = Math.max(r.cpu?.p99 ?? 0, r.viewportGpu?.p99 ?? 0);
+        // What reaches the screen: the page's frames and, in the app, the viewport's presents, the worse of the two.
+        const seen = Math.max(r.p99, r.present?.p99 ?? 0);
+        r.fps60 = seen <= 1000 / 60 + 2.5;
+        r.fps30 = seen <= 1000 / 30 + 2.5;
+        r.work60 = work <= 1000 / 60;
+        r.work30 = work <= 1000 / 30;
+        result.modes.push(r);
+        appendFileSync(
+          CSV,
+          [
+            result.when,
+            TARGET,
+            MAP,
+            rows,
+            result.load.rows,
+            r.live.residentRows,
+            r.live.droppedRows,
+            mode,
+            f1(r.readyMs / 1000),
+            r.n,
+            f1(r.p50),
+            f1(r.p99),
+            f1(r.max),
+            f1(100 * r.late15),
+            f1(100 * r.late25),
+            f1(r.cpu?.p99),
+            f1(r.viewportGpu?.p50),
+            f1(r.viewportGpu?.p99),
+            f1(r.present?.p50),
+            f1(r.present?.p99),
+            f1(r.present?.max),
+            r.drawnMin === null ? '' : r.drawnMin.toFixed(3),
+            r.heatScale.min?.toFixed(3) ?? '',
+            f1(r.gpuUtilP50),
+            r.gpuMemMaxMb ?? '',
+            gb(m?.app),
+            gb(m?.page),
+            gb(m?.free),
+            r.fps60 ? 1 : 0,
+            r.fps30 ? 1 : 0,
+            r.work60 ? 1 : 0,
+            r.work30 ? 1 : 0,
+            `${r.canvas.w}x${r.canvas.h}@${r.canvas.dpr}`,
+          ].join(',') + '\n',
+        );
+        console.log(
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+        );
+      }
+    }
+    result.errors = errors;
+  } catch (e) {
+    result.error = String(e?.message ?? e).slice(0, 2000);
+    console.log(`  ERROR ${result.error}`);
+  } finally {
+    clearInterval(watch);
+    result.aborted = aborted;
+    result.memory = { peakApp, peakPage, minFree, freeBefore: free };
+    result.wallS = (Date.now() - t0) / 1000;
+    writeFileSync(
+      join(OUT, `${TARGET}-${MAP}-${rows / 1e6}M-${result.when.replace(/[:.]/g, '-')}.json`),
+      JSON.stringify(result, null, 1),
+    );
+    await s.close();
+  }
+  if (aborted) console.log(`  aborted: ${aborted}`);
+}
+// Playwright's connection or a sampler may hold the event loop: the run is over.
+process.exit(0);
