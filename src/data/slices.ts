@@ -66,12 +66,20 @@ function budget(): number {
 export const sliceStats = { longest: 0, steps: 0, long: [] as { ms: number; at: string }[] };
 const LONG_STEP_MS = 8;
 
-/** Where each job was asked for: a few lines of the stack, recorded when the job starts (rare, not per step). */
-const origins = new WeakMap<object, string>();
+/**
+ * Where each job was asked for, recorded when the job starts: the stack is captured then but written out as text
+ * only for a step that ran long (`originOf`). Written out for every job, it cost a figure overlay's frames the
+ * time of a stack trace per new job.
+ */
+const origins = new WeakMap<object, Error>();
 function noteOrigin(g: object): void {
   if (origins.has(g)) return;
-  const stack = new Error().stack ?? '';
-  origins.set(g, stack.split('\n').slice(2, 6).join(' < '));
+  origins.set(g, new Error());
+}
+/** A few lines of where `g` was asked for. */
+export function originOf(g: object): string {
+  const e = origins.get(g);
+  return e ? (e.stack ?? '').split('\n').slice(2, 6).join(' < ') : '?';
 }
 if (typeof globalThis !== 'undefined') (globalThis as { __heat3dSlices?: typeof sliceStats }).__heat3dSlices = sliceStats;
 
@@ -110,7 +118,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
     const after = performance.now();
     sliceStats.steps++;
     if (after - t > sliceStats.longest) sliceStats.longest = after - t;
-    if (after - t > LONG_STEP_MS && sliceStats.long.length < 20) sliceStats.long.push({ ms: Math.round(after - t), at: origins.get(g) ?? '?' });
+    if (after - t > LONG_STEP_MS && sliceStats.long.length < 20) sliceStats.long.push({ ms: Math.round(after - t), at: originOf(g) });
     t = after;
     if (r.done) {
       spent += t - now;

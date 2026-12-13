@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inFrames, inFramesPending, runSlice, sliceBudget, sliced, sliceFrame, sliceFrameEnd, sliceLeft, soon, type SliceJob } from './slices';
+import { inFrames, inFramesPending, originOf, runSlice, sliceBudget, sliced, sliceFrame, sliceFrameEnd, sliceLeft, soon, type SliceJob } from './slices';
 
 /** A job of `n` steps, each `ms` long (busy-waited), counting the steps run. */
 function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
@@ -19,6 +19,18 @@ function job(n: number, ms: number, done: { steps: number }): SliceJob<number> {
 describe('sliced work', () => {
   afterEach(() => {
     sliceBudget.ms = Infinity;
+  });
+
+  it('says where a job was asked for, its stack written out only when asked', () => {
+    sliceBudget.ms = 5;
+    sliceFrame();
+    const g = job(3, 0, { steps: 0 });
+    function askedHere() {
+      runSlice(g);
+    }
+    askedHere();
+    expect(originOf(g)).toContain('askedHere');
+    expect(originOf({})).toBe('?');
   });
 
   it("keeps to the frame's budget however often a job is asked for in a long frame", () => {
