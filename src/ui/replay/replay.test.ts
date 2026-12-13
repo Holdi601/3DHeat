@@ -227,4 +227,41 @@ describe('figure overlay', () => {
     const only = buildOverlay(d, { groups: null, colour: 'team', only: [4] })!;
     expect(only.count).toBe(7);
   });
+
+  // Capacity benchmark 2026-12-13: the overlay kept a list of every picked row, which overflowed the page's
+  // array limit at 200 million rows. It is built a slice at a time now; any slice size gives the same overlay.
+  it('builds the same overlay a slice of rows at a time as in one go', () => {
+    const n = 4000;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    const sess = Uint32Array.from({ length: n }, () => Math.floor(rnd() * 3));
+    const d = {
+      ...wtLike(),
+      count: n,
+      px: Float32Array.from({ length: n }, () => rnd() * 100),
+      py: Float32Array.from({ length: n }, () => rnd() * 10),
+      pz: Float32Array.from({ length: n }, () => rnd() * 100),
+      time: Float32Array.from({ length: n }, (_, i) => i * 0.1),
+      personId: Uint32Array.from({ length: n }, () => Math.floor(rnd() * 5)),
+      teamId: Uint32Array.from({ length: n }, () => Math.floor(rnd() * 2)),
+      sessionId: sess,
+      sessionLabels: ['r1', 'r2', 'r3'],
+      timeRange: [0, (n - 1) * 0.1] as [number, number],
+      attrs: [{ name: 'hp', kind: 'number', data: Float32Array.from({ length: n }, () => rnd()), min: 0, max: 1 }],
+    } as unknown as Dataset;
+    for (const opts of [
+      { groups: null, colour: 'team' as const, only: null },
+      { groups: [0, 2], colour: 'group' as const, only: null },
+    ]) {
+      const whole = buildOverlay(d, opts)!;
+      const sliced = buildOverlay(d, opts, 37)!;
+      expect(sliced.count).toBe(whole.count);
+      expect(whole.count).toBe(opts.groups ? Array.from(sess).filter((s) => s !== 1).length : n);
+      expect(Array.from(sliced.px)).toEqual(Array.from(whole.px));
+      expect(Array.from(sliced.pz)).toEqual(Array.from(whole.pz));
+      expect(Array.from(sliced.time!)).toEqual(Array.from(whole.time!));
+      const lab = (o: Dataset, i: number) => [o.personLabels[o.personId![i]], o.teamLabels[o.teamId![i]], o.attrs.find((a) => a.name === 'hp')!.data[i]];
+      for (let i = 0; i < whole.count; i += 97) expect(lab(sliced, i)).toEqual(lab(whole, i));
+    }
+  });
 });

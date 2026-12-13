@@ -14,6 +14,7 @@ import type { NativeLoad } from './native/readers';
 import type { PartRequest, StreamedLoad } from './native/blocks';
 import { expandContainerFiles, isContainer } from './container';
 import { corePageRows } from './memory';
+import { rootOf } from '../state/lineage';
 
 /** How a load may parse: files at once, and the RAM budget they share. */
 export interface ParseBudget {
@@ -399,19 +400,31 @@ export class NativeDataSource extends Loader {
       this.watching = true;
       useStore.subscribe((s, prev) => {
         if (s.dataset === prev.dataset) return;
-        for (const h of this.holds.shown(prev.dataset?.native?.handle ?? null, s.dataset?.native?.handle ?? null)) this.close(h);
+        for (const h of this.holds.shown(heldHandle(prev.dataset), heldHandle(s.dataset))) this.close(h);
       });
     }
     if (ds.native) this.holds.ingested(ds.native.handle, core);
   }
 
   discard(ds: Dataset): void {
-    if (ds.native && ds !== useStore.getState().dataset) this.close(this.holds.discard(ds.native.handle));
+    if (ds.native && ds.native.handle !== heldHandle(useStore.getState().dataset)) this.close(this.holds.discard(ds.native.handle));
   }
 
   private close(h: { handle: number; core: CoreEndpoint } | null): void {
     if (h) void import('./native/build').then((m) => m.closeNative(h.core, h.handle));
   }
+}
+
+/**
+ * The core's dataset `d` shows: its own, or - for a dataset made from a loaded one (the figure
+ * overlay standing in for it, `state/lineage.ts`) - the loaded one's. The overlay is a copy the page
+ * built, but the loaded data is still the data and comes back when its mode ends: giving its
+ * columns back when the overlay took the view emptied them, and nothing drew afterwards
+ * (capacity benchmark 2026-12-13, 20 million rows and more).
+ */
+export function heldHandle(d: Dataset | null | undefined): number | null {
+  if (!d) return null;
+  return d.native?.handle ?? rootOf(d).native?.handle ?? null;
 }
 
 /**

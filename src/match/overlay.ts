@@ -98,8 +98,17 @@ export function isOverlay(d: Dataset | null): boolean {
   return !!d && overlays.has(d);
 }
 
-/** The overlay of `d` by `opts`; null when the data has nothing to overlay or nothing is picked. */
-export function buildOverlay(d: Dataset, opts: OverlayOptions): Dataset | null {
+/** Rows of the loaded data an overlay block takes at most: its scratch columns stay this size at any load. */
+export const OVERLAY_SLICE_ROWS = 1 << 22;
+
+/**
+ * The overlay of `d` by `opts`; null when the data has nothing to overlay or nothing is picked.
+ *
+ * Built a slice of rows at a time, with typed arrays and lookup tables only: a load of hundreds of
+ * millions of rows overlays as one of a thousand does (a list of every picked row overflowed the
+ * page's array limit at 200 million rows, and the view went with it - capacity benchmark 2026-12-13).
+ */
+export function buildOverlay(d: Dataset, opts: OverlayOptions, sliceRows = OVERLAY_SLICE_ROWS): Dataset | null {
   const g = overlayGroups(d);
   if (!g || !d.time) return null;
   let picked = new Set(opts.groups ?? g.groups.map((x) => x.index));
@@ -107,92 +116,142 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions): Dataset | null {
     const mine = groupsWith(d, g, opts.only);
     picked = new Set([...picked].filter((x) => mine.has(x)));
   }
-  if (!picked.size) return null;
-  const ids = g.via === 'session' ? d.sessionId! : (d.attrs.find((a) => a.name === g.column)!.data as Uint32Array);
-  const labelOf = new Map(g.groups.map((x) => [x.index, x.id]));
-  const startOf = new Map(g.groups.map((x) => [x.index, x.start]));
-  const rows: number[] = [];
-  for (let i = 0; i < d.count; i++) if (picked.has(ids[i])) rows.push(i);
-  const n = rows.length;
-  const take32 = (a: Float32Array) => {
-    const out = new Float32Array(n);
-    for (let k = 0; k < n; k++) out[k] = a[rows[k]];
-    return out;
-  };
-  // A thing per person per group.
-  const pairIds = new Uint32Array(n);
+  const attr = g.via === 'session' ? null : d.attrs.find((a) => a.name === g.column)!;
+  const ids = g.via === 'session' ? d.sessionId! : (attr!.data as Uint32Array);
+  const labelCount = g.via === 'session' ? d.sessionLabels.length : (attr!.categories?.length ?? 0);
+  // Per group (by its id in the data): picked, its label, where its time 0 is. Only groups that have rows.
+  const span = Math.max(labelCount, ...g.groups.map((x) => x.index + 1));
+  const take = new Uint8Array(span);
+  const startOf = new Float64Array(span);
+  const labelOf: string[] = new Array<string>(span).fill('');
+  for (const x of g.groups) {
+    if (!picked.has(x.index)) continue;
+    take[x.index] = 1;
+    startOf[x.index] = x.start;
+    labelOf[x.index] = x.id;
+  }
+  let n = 0;
+  for (let i = 0; i < d.count; i++) {
+    const v = ids[i];
+    if (v < span && take[v]) n++;
+  }
+  if (n === 0) return null;
+  const all = n === d.count;
+  // A thing per person per group: a table where it fits, else a map.
+  const persons = d.personId ? Math.max(1, d.personLabels.length) : 1;
+  const pairTable = persons * span <= 1 << 25 ? new Int32Array(persons * span).fill(-1) : null;
+  const pairMap = pairTable ? null : new Map<number, number>();
   const pairLabels: string[] = [];
-  const pairOf = new Map<number, number>();
-  const groupCount = Math.max(...g.groups.map((x) => x.index)) + 1;
-  const teamIds = new Uint32Array(n);
+  // The colour: by group, or by team (one table either way).
+  const byGroup = opts.colour === 'group';
+  const teamTable = new Int32Array(byGroup ? span : Math.max(1, d.teamLabels.length)).fill(-1);
   const teamLabels: string[] = [];
   const teamOf = new Map<string, number>();
-  const time = new Float64Array(n);
-  for (let k = 0; k < n; k++) {
-    const r = rows[k];
-    const grp = ids[r];
-    const p = d.personId ? d.personId[r] : 0;
-    const key = p * groupCount + grp;
-    let id = pairOf.get(key);
-    if (id === undefined) {
-      id = pairLabels.length;
-      pairOf.set(key, id);
-      pairLabels.push(`${d.personLabels[p] ?? p} · ${labelOf.get(grp)}`);
-    }
-    pairIds[k] = id;
-    const team = opts.colour === 'group' ? labelOf.get(grp)! : d.teamId ? (d.teamLabels[d.teamId[r]] ?? '') : '';
-    let ti = teamOf.get(team);
-    if (ti === undefined) {
+  const teamIndex = (key: number, name: string): number => {
+    let ti = teamTable[key];
+    if (ti >= 0) return ti;
+    ti = teamOf.get(name) ?? -1;
+    if (ti < 0) {
       ti = teamLabels.length;
-      teamOf.set(team, ti);
-      teamLabels.push(team);
+      teamOf.set(name, ti);
+      teamLabels.push(name);
     }
-    teamIds[k] = ti;
-    time[k] = d.time[r] - startOf.get(grp)!;
-  }
-  // The group each row came from, kept as a column: filterable, and what the colour by group reads.
-  const groupAttr: BlockAttr = { name: g.via === 'session' ? 'session' : g.column!, kind: 'category', data: new Uint32Array(n), categories: [] };
-  const gIndex = new Map<number, number>();
-  for (let k = 0; k < n; k++) {
-    const grp = ids[rows[k]];
-    let gi = gIndex.get(grp);
-    if (gi === undefined) {
-      gi = groupAttr.categories.length;
-      gIndex.set(grp, gi);
-      groupAttr.categories.push(labelOf.get(grp)!);
-    }
-    groupAttr.data[k] = gi;
-  }
-  const attrs: BlockAttr[] = d.attrs
-    .filter((a) => a.name !== groupAttr.name)
-    .map((a) => {
-      if (a.kind === 'number') return { name: a.name, kind: 'number', data: take32(a.data as Float32Array) };
-      const src = a.data as Uint32Array;
-      const data = new Uint32Array(n);
-      for (let k = 0; k < n; k++) data[k] = src[rows[k]];
-      return { name: a.name, kind: 'category', data, categories: a.categories ?? [] };
-    });
-  attrs.push(groupAttr);
-  const block: SourceBlock = {
-    rows: n,
-    px: take32(d.px),
-    py: take32(d.py),
-    pz: take32(d.pz),
-    time,
-    timeIsAbsolute: false,
-    yaw: d.yaw ? take32(d.yaw) : null,
-    pitch: d.pitch ? take32(d.pitch) : null,
-    personIds: pairIds,
-    personLabels: pairLabels,
-    teamIds,
-    teamLabels,
-    sessionIds: null,
-    sessionLabels: [],
-    attrs,
-    rejected: 0,
+    teamTable[key] = ti;
+    return ti;
   };
+  // The group each row came from, kept as a column: filterable, and what the colour by group reads.
+  const groupName = g.via === 'session' ? 'session' : g.column!;
+  const groupCats: string[] = [];
+  const groupIndex = new Int32Array(span).fill(-1);
+  const others = d.attrs.filter((a) => a.name !== groupName);
   const b = new DatasetBuilder(n);
-  b.append(block);
+  const slice = Math.max(1, Math.min(sliceRows, n));
+  const rows = all ? null : new Uint32Array(slice);
+  const time = new Float64Array(slice);
+  const pairIds = new Uint32Array(slice);
+  const teamIds = new Uint32Array(slice);
+  const groupIds = new Uint32Array(slice);
+  let from = 0;
+  while (from < d.count) {
+    // The next slice: up to `slice` picked rows from `from` on.
+    let m = 0;
+    let to = from;
+    if (rows) {
+      for (; to < d.count && m < slice; to++) {
+        const v = ids[to];
+        if (v < span && take[v]) rows[m++] = to;
+      }
+    } else {
+      to = Math.min(d.count, from + slice);
+      m = to - from;
+    }
+    const rowAt = (k: number) => (rows ? rows[k] : from + k);
+    for (let k = 0; k < m; k++) {
+      const r = rowAt(k);
+      const grp = ids[r];
+      const p = d.personId ? d.personId[r] : 0;
+      const key = p * span + grp;
+      let id = pairTable ? pairTable[key] : (pairMap!.get(key) ?? -1);
+      if (id < 0) {
+        id = pairLabels.length;
+        if (pairTable) pairTable[key] = id;
+        else pairMap!.set(key, id);
+        pairLabels.push(`${d.personLabels[p] ?? p} · ${labelOf[grp]}`);
+      }
+      pairIds[k] = id;
+      if (byGroup) teamIds[k] = teamIndex(grp, labelOf[grp]);
+      else if (d.teamId) teamIds[k] = teamIndex(d.teamId[r], d.teamLabels[d.teamId[r]] ?? '');
+      else teamIds[k] = teamIndex(0, '');
+      time[k] = d.time[r] - startOf[grp];
+      let gi = groupIndex[grp];
+      if (gi < 0) {
+        gi = groupIndex[grp] = groupCats.length;
+        groupCats.push(labelOf[grp]);
+      }
+      groupIds[k] = gi;
+    }
+    if (m > 0) {
+      // Every row taken: the loaded columns' own rows (the builder copies them); else this slice's.
+      const f32 = (a: Float32Array) => {
+        if (!rows) return a.subarray(from, to);
+        const out = new Float32Array(m);
+        for (let k = 0; k < m; k++) out[k] = a[rows[k]];
+        return out;
+      };
+      const u32 = (a: Uint32Array) => {
+        if (!rows) return a.subarray(from, to);
+        const out = new Uint32Array(m);
+        for (let k = 0; k < m; k++) out[k] = a[rows[k]];
+        return out;
+      };
+      const attrs: BlockAttr[] = others.map((a) =>
+        a.kind === 'number'
+          ? { name: a.name, kind: 'number', data: f32(a.data as Float32Array) }
+          : { name: a.name, kind: 'category', data: u32(a.data as Uint32Array), categories: a.categories ?? [] },
+      );
+      attrs.push({ name: groupName, kind: 'category', data: groupIds.subarray(0, m), categories: groupCats });
+      const block: SourceBlock = {
+        rows: m,
+        px: f32(d.px),
+        py: f32(d.py),
+        pz: f32(d.pz),
+        time: time.subarray(0, m),
+        timeIsAbsolute: false,
+        yaw: d.yaw ? f32(d.yaw) : null,
+        pitch: d.pitch ? f32(d.pitch) : null,
+        personIds: pairIds.subarray(0, m),
+        personLabels: pairLabels,
+        teamIds: teamIds.subarray(0, m),
+        teamLabels,
+        sessionIds: null,
+        sessionLabels: [],
+        attrs,
+        rejected: 0,
+      };
+      b.append(block);
+    }
+    from = to;
+  }
   const out = b.finish(d.said ? say(d.said.name) : (d.name ?? ''));
   out.axes = d.axes;
   out.entitySize = d.entitySize;

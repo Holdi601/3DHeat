@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NativeHolds } from './loader';
+import { NativeHolds, heldHandle } from './loader';
+import { deriveFrom } from '../state/lineage';
+import type { Dataset } from '../state/types';
 
 // FB12-R2: each core-built load kept the dataset before it in the app's memory for good.
 describe('NativeHolds', () => {
@@ -27,5 +29,24 @@ describe('NativeHolds', () => {
     expect(h.shown(1, 8)).toEqual([{ handle: 1, core: 'c' }]);
     expect(h.size).toBe(1);
     expect(h.shown(8, 8)).toEqual([]);
+  });
+
+  // Capacity benchmark 2026-12-13: the figure overlay standing in for a core-built load (20M rows and more)
+  // gave the load's shared columns back while it was still the data: they read as empty, and nothing drew after.
+  it('keeps the loaded dataset while a dataset made from it stands in for it', () => {
+    const loaded = { count: 1, native: { handle: 5 } } as unknown as Dataset;
+    const overlay = { count: 1 } as unknown as Dataset;
+    deriveFrom(overlay, loaded);
+    expect(heldHandle(overlay)).toBe(5);
+    expect(heldHandle(null)).toBeNull();
+    const h = new NativeHolds<string>();
+    h.ingested(5, 'c');
+    h.shown(null, heldHandle(loaded));
+    expect(h.shown(heldHandle(loaded), heldHandle(overlay))).toEqual([]);
+    expect(h.shown(heldHandle(overlay), heldHandle(loaded))).toEqual([]);
+    expect(h.size).toBe(1);
+    // A new load: the old one goes back, from the overlay as from itself.
+    h.ingested(6, 'c');
+    expect(h.shown(heldHandle(overlay), 6)).toEqual([{ handle: 5, core: 'c' }]);
   });
 });
