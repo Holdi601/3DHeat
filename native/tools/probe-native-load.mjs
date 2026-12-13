@@ -326,6 +326,7 @@ async function attempt(rows) {
         const w = eng.frameWork;
         const n0 = w?.n ?? 0;
         const dts = [];
+        const vp = { gpu: [], rt: [] };
         let last = performance.now();
         const until = last + ms;
         while (performance.now() < until) {
@@ -334,21 +335,48 @@ async function attempt(rows) {
           const now = performance.now();
           dts.push(now - last);
           last = now;
+          // The native viewport's side of the frame: its GPU time (smoothed) and the packet's round trip.
+          const rr = eng.renderer;
+          if (rr) {
+            vp.gpu.push(rr.gpuFrameMs ?? NaN);
+            vp.rt.push(rr.frameRoundTripMs ?? NaN);
+          }
         }
         await globalThis.__heat3dNative.play(false);
+        // The view's plain settings (what layers a load turned on), to tell two loads' frames apart.
+        const state = (await globalThis.__heat3dNative.store()).getState();
+        const flags = Object.fromEntries(Object.entries(state).filter(([, v]) => ['boolean', 'string', 'number'].includes(typeof v)));
         const s = dts.slice(30).sort((a, b) => a - b);
         const q = (p) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
         const cpu = [];
         for (let i = n0 + 30; w && i < w.n && cpu.length < w.cpu.length; i++) cpu.push(w.cpu[i % w.cpu.length]);
         cpu.sort((a, b) => a - b);
         const c = (p) => (cpu.length ? cpu[Math.min(cpu.length - 1, Math.floor(cpu.length * p))] : null);
+        // Frames that took more than one refresh: the display paces the window (60, 120, 144 Hz, or 30 Hz
+        // while Windows throttles a hidden one), so the share of late frames compares runs, not the ms.
+        const late = s.filter((x) => x > q(0.5) * 1.5).length / Math.max(1, s.length);
         return {
           n: s.length,
+          late,
           p50: q(0.5),
           p99: q(0.99),
           max: s[s.length - 1],
           cpu: { p50: c(0.5), p99: c(0.99), max: cpu.length ? cpu[cpu.length - 1] : null },
           longSteps: { load: before, frames: sl ? sl.long.splice(0) : [] },
+          flags,
+          viewport: (() => {
+            const qq = (a, p) => {
+              const v = a.filter((x) => x === x).sort((x, y) => x - y);
+              return v.length ? Math.round(v[Math.min(v.length - 1, Math.floor(v.length * p))] * 10) / 10 : null;
+            };
+            const st = globalThis.__3dheat_engine?.renderer;
+            return {
+              backend: eng.live?.backend ?? null,
+              gpu: { p50: qq(vp.gpu, 0.5), p99: qq(vp.gpu, 0.99) },
+              roundTrip: { p50: qq(vp.rt, 0.5), p99: qq(vp.rt, 0.99) },
+              snapshot: st?.snap ?? null,
+            };
+          })(),
         };
       }, [FRAMES_MS, SETTLE_MS]);
       for (const k of ['load', 'frames']) for (const st of frames.longSteps[k]) st.at = fromMap(st.at);
@@ -390,7 +418,7 @@ for (const rows of loads) {
       `${list ? `${rows} files` : `${rows / 1e6}M`} ${path}${purpose ? ` ${purpose}` : ''}: ${r.load.ok ? `${r.load.stats?.rows ?? '?'} core rows, ` : ''}`.trimEnd() +
         ` ${r.load.ok ? `${(r.load.loadMs / 1000).toFixed(1)} s, ${r.load.rows} page rows, resident ${r.load.resident} dropped ${r.load.dropped}` : `FAILED ${r.load.error}`}` +
         ` | page peak ${gb(r.memory.peak.page)} GB, core peak ${gb(r.memory.peak.app)} GB, machine ${gb((r.memory.before?.free ?? 0) - r.memory.peak.freeMin)} GB used at peak` +
-        (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms` : '') +
+        (r.frames ? ` | frames p50 ${r.frames.p50.toFixed(1)} p99 ${r.frames.p99.toFixed(1)} max ${r.frames.max.toFixed(1)} ms, ${(100 * (r.frames.late ?? 0)).toFixed(1)} % late` : '') +
         (r.frames?.cpu?.p99 != null ? ` (engine work p50 ${r.frames.cpu.p50.toFixed(1)} p99 ${r.frames.cpu.p99.toFixed(1)} max ${r.frames.cpu.max.toFixed(1)} ms)` : '') +
         (r.heap ? ` | JS heap ${gb(r.heap.usedSize)} GB, array buffers ${gb(r.heap.backingStorageSize ?? 0)} GB` : '') +
         (r.load.ok && r.load.stats?.rows ? ` | core ${Math.round(((r.memory.after?.app ?? 0) - (r.memory.before?.app ?? 0)) / r.load.stats.rows)} B/row held after` : ''),
@@ -403,6 +431,10 @@ for (const rows of loads) {
     }
     if (r.held) console.log(`  page heap still held after the load, by where it was made:\n  ${r.held.join('\n  ')}`);
     if (r.profile) console.log(`  page CPU over the frames:\n  ${r.profile.join('\n  ')}`);
+    if (r.frames?.viewport) {
+      const v = r.frames.viewport;
+      console.log(`  viewport (${v.backend}): GPU p50 ${v.gpu.p50} p99 ${v.gpu.p99} ms, packet round trip p50 ${v.roundTrip.p50} p99 ${v.roundTrip.p99} ms`);
+    }
     for (const k of ['load', 'frames']) {
       const ls = r.frames?.longSteps?.[k] ?? [];
       if (ls.length) console.log(`  slice steps over 8 ms (${k}):\n  ${ls.map((x) => `${x.ms} ms ${x.at}`).join('\n  ')}`);
