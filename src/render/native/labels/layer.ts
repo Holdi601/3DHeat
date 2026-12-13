@@ -540,8 +540,12 @@ function readVisual(el: Element, rect: DOMRect, atlas: LabelAtlas): Omit<Visual,
 }
 
 /** A visual's items for `dpr`: group 0, offsets in device pixels from the group's (whole-pixel) place. */
+/** The words `makeItems` writes into, kept between calls (a visual's items are copied out of it). */
+const scratchRun = new WordRun();
+
 function makeItems(v: Visual, dpr: number, atlas: LabelAtlas): Uint32Array {
-  const run = new WordRun();
+  const run = scratchRun;
+  run.reset();
   const shadows: (() => void)[] = [];
   for (const p of v.parts) {
     if (p.k === 'pic') {
@@ -666,6 +670,14 @@ interface Segments {
 }
 
 /** A label given by `NativeLabels.text` this frame: no element of the page behind it. */
+/** A text label's words made in a look (`textVisuals`), by its key; `dead` once let go. */
+interface TextVisual {
+  v: Visual;
+  used: number;
+  key: string;
+  dead?: boolean;
+}
+
 interface TextLabel {
   x: number;
   y: number;
@@ -680,7 +692,7 @@ interface TextLabel {
   /** The visual it was last drawn with: drawn on while its new words wait for a later frame. */
   shown?: Visual;
   /** Its words' visual and what it was found for: the same words, look and scale find it again without a key made and looked up. */
-  found?: { tv: { v: Visual; used: number }; words: string; look: string; style: string; dpr: number; gen: number };
+  found?: { tv: TextVisual; words: string; look: string; style: string; dpr: number; gen: number };
 }
 
 /**
@@ -735,44 +747,61 @@ export function textVisualOf(look: Look, words: string, atlas: LabelAtlas): Omit
  */
 export function packVisual(items: Uint32Array): Uint32Array {
   const f = new Float32Array(items.buffer, items.byteOffset, items.length);
-  const out: number[] = [];
+  const n = items.length / LABEL_ITEM_WORDS;
+  // At most: a run head per item and every item whole.
+  const out = new Uint32Array(1 + n * (2 + LABEL_ITEM_WORDS));
+  const of = new Float32Array(out.buffer);
+  let o = 1;
+  let runs = 0;
   let run = -1;
   let countAt = -1;
   for (let at = 0; at < items.length; at += LABEL_ITEM_WORDS) {
-    const u = (k: number) => items[at + k];
-    const fl = (k: number) => f[at + k];
+    const ux = f[at + LABEL_ITEM.uv];
+    const uy = f[at + LABEL_ITEM.uv + 1];
+    const uw = f[at + LABEL_ITEM.uv + 2];
+    const uh = f[at + LABEL_ITEM.uv + 3];
     const plain =
-      u(LABEL_ITEM.kind) === LABEL_SPRITE &&
-      fl(LABEL_ITEM.r) === 0 &&
-      fl(LABEL_ITEM.opacity) === 1 &&
-      fl(LABEL_ITEM.clip) === NO_CLIP[0] &&
-      fl(LABEL_ITEM.clip + 1) === NO_CLIP[1] &&
-      fl(LABEL_ITEM.clip + 2) === NO_CLIP[2] &&
-      fl(LABEL_ITEM.clip + 3) === NO_CLIP[3] &&
-      fl(LABEL_ITEM.o1) === fl(LABEL_ITEM.uv + 2) &&
-      fl(LABEL_ITEM.o1 + 1) === fl(LABEL_ITEM.uv + 3) &&
-      [0, 1, 2, 3].every((k) => Number.isInteger(fl(LABEL_ITEM.uv + k)) && fl(LABEL_ITEM.uv + k) >= 0 && fl(LABEL_ITEM.uv + k) < 65536);
+      items[at + LABEL_ITEM.kind] === LABEL_SPRITE &&
+      f[at + LABEL_ITEM.r] === 0 &&
+      f[at + LABEL_ITEM.opacity] === 1 &&
+      f[at + LABEL_ITEM.clip] === NO_CLIP[0] &&
+      f[at + LABEL_ITEM.clip + 1] === NO_CLIP[1] &&
+      f[at + LABEL_ITEM.clip + 2] === NO_CLIP[2] &&
+      f[at + LABEL_ITEM.clip + 3] === NO_CLIP[3] &&
+      f[at + LABEL_ITEM.o1] === uw &&
+      f[at + LABEL_ITEM.o1 + 1] === uh &&
+      texel(ux) &&
+      texel(uy) &&
+      texel(uw) &&
+      texel(uh);
     const kind = plain ? LABEL_RUN_SPRITES : LABEL_RUN_ITEMS;
     if (kind !== run) {
-      out.push(kind, 0);
-      countAt = out.length - 1;
+      out[o++] = kind;
+      countAt = o++;
+      out[countAt] = 0;
       run = kind;
+      runs++;
     }
     out[countAt]++;
     if (plain) {
-      const s = new Float32Array([fl(LABEL_ITEM.o0), fl(LABEL_ITEM.o0 + 1)]);
-      const w = new Uint32Array(s.buffer);
-      out.push(w[0], w[1], (fl(LABEL_ITEM.uv) | (fl(LABEL_ITEM.uv + 1) << 16)) >>> 0, (fl(LABEL_ITEM.uv + 2) | (fl(LABEL_ITEM.uv + 3) << 16)) >>> 0, u(LABEL_ITEM.color));
-    } else for (let k = 0; k < LABEL_ITEM_WORDS; k++) out.push(u(k));
+      of[o] = f[at + LABEL_ITEM.o0];
+      of[o + 1] = f[at + LABEL_ITEM.o0 + 1];
+      out[o + 2] = (ux | (uy << 16)) >>> 0;
+      out[o + 3] = (uw | (uh << 16)) >>> 0;
+      out[o + 4] = items[at + LABEL_ITEM.color];
+      o += LABEL_SPRITE_WORDS;
+    } else {
+      out.set(items.subarray(at, at + LABEL_ITEM_WORDS), o);
+      o += LABEL_ITEM_WORDS;
+    }
   }
-  // The run count first.
-  let runs = 0;
-  for (let i = 0; i < out.length; ) {
-    runs++;
-    const n = out[i + 1];
-    i += 2 + n * (out[i] === LABEL_RUN_SPRITES ? LABEL_SPRITE_WORDS : LABEL_ITEM_WORDS);
-  }
-  return Uint32Array.from([runs, ...out]);
+  out[0] = runs;
+  return out.slice(0, o);
+}
+
+/** A whole texel coordinate that fits 16 bits. */
+function texel(v: number): boolean {
+  return v >= 0 && v < 65536 && Math.floor(v) === v;
 }
 
 export class NativeLabels {
@@ -802,7 +831,9 @@ export class NativeLabels {
   private lookHost: HTMLElement | null = null;
   private styleWatch: MutationObserver | null = null;
   /** The visuals of words in a look, by look, words and pixel ratio; with the section they were last used in. */
-  private readonly textVisuals = new Map<string, { v: Visual; used: number }>();
+  private readonly textVisuals = new Map<string, TextVisual>();
+  /** Words a label has moved on from: let go once no label shows them (`letGoSuperseded`). */
+  private superseded: TextVisual[] = [];
   /** Counts the times visuals were let go from `textVisuals`: a label's `found` holds only while it is unchanged. */
   private textGen = 0;
   /** This section's uses of kept visuals (`LABEL_USE_WORDS` each), and the last ones sent. */
@@ -838,6 +869,7 @@ export class NativeLabels {
       this.polys.clear();
       this.texts.clear();
       this.textVisuals.clear();
+      this.superseded = [];
       this.textGen++;
       this.warmQueue = [];
     }
@@ -1185,6 +1217,28 @@ export class NativeLabels {
     this.uses.f32[at + 4] = opacity;
   }
 
+  /**
+   * Lets go of the words labels moved on from (a value that changed) that no label showed this frame, here and in
+   * the viewport: kept for the ten seconds of `VISUAL_KEEP_FRAMES`, a thousand labels whose numbers change held a
+   * hundred thousand looks. Words still drawn (a label whose new words wait for a later frame) are kept until not.
+   */
+  private letGoSuperseded(): void {
+    if (!this.superseded.length) return;
+    const still: TextVisual[] = [];
+    for (const tv of this.superseded) {
+      if (tv.dead || tv.used === this.stamp) continue;
+      const vid = tv.v.vid;
+      if (vid && this.kept.get(vid) === this.stamp) {
+        still.push(tv);
+        continue;
+      }
+      if (this.textVisuals.get(tv.key) === tv) this.textVisuals.delete(tv.key);
+      tv.dead = true;
+      if (vid && this.kept.delete(vid)) this.drops.push(vid);
+    }
+    this.superseded = still;
+  }
+
   /** Whether `v`'s items may be drawn as made (for this pixel ratio, from this atlas, no picture since arrived). */
   private ready(v: Visual, dpr: number): boolean {
     return !!v.items && v.dpr === dpr && v.gen === this.atlas.generation && !(v.waiting >= 0 && v.waiting !== picturesReady);
@@ -1267,7 +1321,7 @@ export class NativeLabels {
       }
       const f = t.found;
       // Found again as it was last frame (the words change every few frames at most): no key made, none looked up.
-      let tv = f && f.gen === this.textGen && f.words === t.words && f.look === t.look && f.style === t.style && f.dpr === dpr ? f.tv : undefined;
+      let tv = f && f.gen === this.textGen && !f.tv.dead && f.words === t.words && f.look === t.look && f.style === t.style && f.dpr === dpr ? f.tv : undefined;
       if (!tv) {
         const vk = `${t.look}\u0000${t.style}\u0001${t.words}\u0001${dpr}`;
         tv = this.textVisuals.get(vk);
@@ -1275,11 +1329,15 @@ export class NativeLabels {
           const look = this.lookOf(t.look, t.style);
           const made = look ? textVisualOf(look, t.words, this.atlas) : null;
           if (made) {
-            tv = { v: { ...made, sig: '', items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 }, used: this.stamp };
+            tv = { v: { ...made, sig: '', items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 }, used: this.stamp, key: vk };
             this.textVisuals.set(vk, tv);
           }
         }
-        if (tv) t.found = { tv, words: t.words, look: t.look, style: t.style, dpr, gen: this.textGen };
+        if (tv) {
+          // Its old words (a number that changed): let go once nothing shows them, not ten seconds later.
+          if (f && f.tv !== tv) this.superseded.push(f.tv);
+          t.found = { tv, words: t.words, look: t.look, style: t.style, dpr, gen: this.textGen };
+        }
       }
       if (tv) tv.used = this.stamp;
       // Words not made yet (no time left this frame): the label as it was until they are.
@@ -1305,12 +1363,13 @@ export class NativeLabels {
       if (!v.items!.length) continue;
       this.use(v, this.anchorOf(it.x, it.y, it.z), it.ox, it.oy, it.opacity);
     }
+    this.letGoSuperseded();
     // Words not shown a while are let go here, their visuals there.
     if (this.stamp % 60 === 0) {
       for (const [k, tv] of this.textVisuals) {
         if (this.stamp - tv.used <= VISUAL_KEEP_FRAMES) continue;
         this.textVisuals.delete(k);
-        this.textGen++;
+        tv.dead = true;
       }
       for (const [id, last] of this.kept) {
         if (this.stamp - last > VISUAL_KEEP_FRAMES) {

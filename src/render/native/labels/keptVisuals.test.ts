@@ -130,6 +130,20 @@ describe('labels kept by the viewport', () => {
     expect(l.counts.waited).toBe(0);
   });
 
+  it('a label whose number keeps changing holds one look in the viewport, the old ones let go at once', () => {
+    clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
+    const l = labels(new TestAtlas());
+    let drops = 0;
+    for (let f = 0; f < 300; f++) {
+      const out = frame(l, 50, (i) => `Unit ${i}\nALT ${1000 + f} m`);
+      if (out.words) drops += tail(out.words).drops;
+      // Never more than the labels shown and the ones still drawn while their new words wait.
+      expect(l.counts.kept).toBeLessThanOrEqual(100);
+    }
+    expect(drops).toBeGreaterThan(50 * 200);
+  });
+
   it("a change of the page's styles makes every label again, none of them blinking out", () => {
     clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
