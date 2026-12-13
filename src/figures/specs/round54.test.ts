@@ -84,7 +84,7 @@ describe("round 54", () => {
     ["M2KC_RPL_522", "rpl-522"],
     ["PTB760_MIG19", "ptb-760"],
     // Tanks without a figure of their own keep the capacity-sized ones.
-    ["fuel tank 1000 gal", "drop-tank-large"],
+    ["fuel tank 1000 gal", "tank-1000-gal"], // its own (by capacity) since round 55
     ["PTB-490C-MIG21", "drop-tank-small"],
   ])("DCS store %s is drawn as %s", (name, figure) => {
     expect(figureFor([name], ["Misc+Container"])).toBe(figure);

@@ -2681,6 +2681,30 @@ const JAWA: RideShape = (() => {
     ],
   };
 })();
+// BSA M20 (1937-1945, the British Army's 500 cc side-valve motorcycle; Arma 3's 'BSA M20'): 2.18 x 0.74 m on a 1.372 m
+// wheelbase, the saddle 0.724 m up (published, cyclechaos.com, ww2db.com); the girder fork, the flat-sided tank, the
+// sprung saddle, the carrier rack with the pannier frames over the rear wheel and the exhaust low along the right. Its
+// 1.0 m height at the bars, the 0.65 m wheels and the parts' sizes are estimates from public photographs.
+const BSA_M20: RideShape = (() => {
+  const wx = 0.686;
+  const r = 0.325;
+  const guard = (x: number, back: number, fore: number): { top: P2[]; bottom: P2[]; plan: P2[]; round: number } => ({ top: [[x - back, 0.5], [x, r + 0.4], [x + fore, 0.55]], bottom: [[x - back, 0.44], [x, r + 0.35], [x + fore, 0.5]], plan: [[x - back, 0.07], [x + fore, 0.07]], round: 3 });
+  return {
+    bodies: [
+      { top: [[-0.35, 0.8], [-0.05, 0.9], [0.35, 0.93], [0.5, 0.86]], bottom: [[-0.35, 0.68], [-0.15, 0.3], [0.35, 0.3], [0.5, 0.62]], plan: [[-0.35, 0.09], [-0.1, 0.16], [0.3, 0.15], [0.5, 0.09]], round: 3, stations: 12 },
+      { top: [[-0.55, 0.84], [-0.2, 0.86]], bottom: [[-0.55, 0.77], [-0.2, 0.78]], plan: [[-0.55, 0.13], [-0.2, 0.11]], round: 4, stations: 4 },
+      { top: [[-1.09, 0.78], [-0.6, 0.78]], bottom: [[-1.09, 0.74], [-0.6, 0.74]], plan: [[-1.09, 0.14], [-0.6, 0.14]], round: 8, stations: 2 },
+      guard(wx, 0.25, 0.35), guard(-wx, 0.4, 0.25),
+    ],
+    wheels: [{ x: wx, side: 0, r, w: 0.09 }, { x: -wx, side: 0, r, w: 0.1 }],
+    rods: [
+      { a: [wx, 0, r], b: [0.55, 0, 0.95], r: 0.035, fixed: true }, { a: [0.5, -0.37, 0.98], b: [0.5, 0.37, 0.98], r: 0.022, fixed: true },
+      { a: [-wx, 0, r], b: [-0.3, 0, 0.62], r: 0.03 }, { a: [0.4, 0.15, 0.3], b: [-1.0, 0.17, 0.35], r: 0.035, fixed: true },
+      ...[-1, 1].map((o) => ({ a: [-0.95, o * 0.16, 0.76] as Vec3, b: [-0.95, o * 0.2, 0.45] as Vec3, r: 0.015, fixed: true })),
+    ],
+    riders: [{ x: -0.2, seat: 0.75 }],
+  };
+})();
 const HORSE: RideShape = {
   bodies: [{ top: [[-0.95, 1.4], [-0.7, 1.5], [0.0, 1.42], [0.45, 1.55], [0.75, 1.75], [1.0, 1.8], [1.25, 1.6]], bottom: [[-0.95, 1.05], [-0.6, 0.9], [0.35, 0.88], [0.65, 1.2], [0.9, 1.45], [1.25, 1.45]], plan: [[-0.95, 0.18], [-0.6, 0.3], [0.3, 0.3], [0.65, 0.17], [0.95, 0.12], [1.25, 0.08]], round: 2.2, stations: 16 }],
   rods: [
@@ -2700,6 +2724,7 @@ const RIDERS: Record<string, FigureEntry> = {
   horse: { domain: 'ground', cls: 'cavalry', build: () => buildRide({ kind: 'horse', length: 2.4, width: 0.65, shape: HORSE }) },
   'minsk-125': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 1.97, width: 0.76, shape: MINSK }) },
   'jawa-353': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 1.98, width: 0.67, shape: JAWA }) },
+  'bsa-m20': { domain: 'ground', cls: 'motorcycle', build: () => buildRide({ kind: 'motorcycle', length: 2.18, width: 0.74, shape: BSA_M20 }) },
 };
 
 // ---------------------------------------------------------------- War Thunder vehicles that borrowed a relative, by their own outline

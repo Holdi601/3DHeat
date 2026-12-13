@@ -3128,3 +3128,104 @@ G['go-kart'] = { cls: 'civilian-car', chassis: 'static', bare: true, length: 1.8
 G['ammo-crate'] = { cls: 'building', chassis: 'static', bare: true, length: 1.0, width: 0.6, hullHeight: 0.6, addOns: [
   hb(0, 0, 0.15, 1.0, 0.6, 0.3, { shade: 0.6 }), hb(0, 0, 0.45, 0.95, 0.55, 0.3, { shade: 0.65 }), ...[-0.42, 0.42].map((x) => hb(x, 0, 0.3, 0.06, 0.62, 0.06, DARK)),
 ] };
+
+// ---------------------------------------------------------------- round 55: Squad's M1117, PARS III, CPV, trucks and repair station; Arma 3 statics
+
+// M1117 Guardian ASV (Textron; Squad's WPMC M1117): the faceted V-hulled 4x4 body with its sides leaning in, the long
+// sloped nose, the low one-man turret behind the middle with the Mk 19 and the M2 side by side, the smoke dischargers on
+// its rear corners - 6.07 x 2.59 m, 2.59 m over the turret, 3.08 m wheelbase (published, afvdatabase.com). The hull's
+// 2.0 m roof, the turret's 1.56 m and the 1.2 m wheels are estimates from public photographs.
+G['m1117-guardian'] = { cls: 'apc-wheeled', ...car(6.07, 2.59, [[-3.035, 1.65], [-2.9, 2.0], [0.55, 2.0], [1.35, 1.6], [3.035, 1.0]], [0.48, -0.535], 0.6, 0.6, 4),
+  turret: turret(-0.45, [[-0.75, 0.72], [-0.55, 0.78], [0.55, 0.78], [0.75, 0.6]], [[-0.75, 0.45], [0.5, 0.58], [0.75, 0.45]], 8, 0.75), guns: [{ mount: 'turret', length: 1.6, calibre: 0.02, at: 0.6 }],
+  addOns: [{ on: 'turret', kind: 'tube', at: [0.7, -0.25, 0.3], to: [1.15, -0.25, 0.3], size: [0.1, 0.1, 0], metal: true }, tb(-0.55, 0.7, 0.32, 0.3, 0.14, 0.16, { ...M, ...DARK, yaw: 0.4 })] };
+
+// FNSS PARS III 8x8 (Squad's TLF PARS III; which of the 6x6 and 8x8 the game has is not published, its 2 + 8 seats
+// fit the 8x8): the flat-sided box hull with the steep glacis, four axles, the one-man SABER turret with its 25 mm,
+// the RWS versions with an M2, MG3 or Mk 19 instead - 8.0 x 3.0 m, 2.4 m hull (published, armyrecognition.com). The
+// axle spacing, the 1.2 m wheels and the turrets' sizes are estimates from public photographs.
+const PARS3: GroundSpec = { chassis: 'wheeled', length: 8.0, width: 3.0, hullHeight: 2.4, axles: 4, axleAt: [0.65, 0.29, -0.19, -0.55], wheelRadius: 0.6, hullOutline: { top: [[-4.0, 2.25], [-3.85, 2.4], [2.4, 2.4], [4.0, 1.3]], bottom: [[-4.0, 0.65], [3.4, 0.6], [4.0, 1.0]], plan: [[-4.0, 1.42], [3.4, 1.48], [4.0, 1.2]], round: 6, stations: 12 } };
+G['pars-iii-8x8'] = { cls: 'ifv', ...PARS3, turret: turret(-0.4, [[-1.0, 0.8], [-0.8, 0.95], [0.8, 0.95], [1.1, 0.65]], [[-1.0, 0.5], [0.8, 0.6], [1.1, 0.4]], 8, 1.1), guns: [{ mount: 'turret', length: 2.6, calibre: 0.025, at: 0.5 }],
+  addOns: [tb(0.6, 0.85, 0.35, 0.3, 0.12, 0.18, { ...M, ...DARK, yaw: 0.5 })] };
+const PARS_RWS = (gun: number, bore: number): AddOn[] => [hb(0.2, 0.4, 2.62, 0.7, 0.55, 0.45, DARK), rod([0.55, 0.4, 2.72], [0.55 + gun, 0.4, 2.72], bore, MT)];
+G['pars-iii-8x8-rws'] = { cls: 'apc-wheeled', ...PARS3, addOns: PARS_RWS(1.15, 0.05) };
+G['pars-iii-8x8-gmg'] = { cls: 'apc-wheeled', ...PARS3, addOns: PARS_RWS(0.42, 0.09) };
+
+// Squad's Convoy Protection Vehicle (WPMC): a civilian-looking armoured SUV, unarmed or with an M134 in a roof hatch. No
+// real vehicle is named; it is drawn as the full-size US SUV such escorts are built on, a Chevrolet Suburban (2015-20:
+// 5.70 x 2.04 m, 1.89 m, 3.30 m wheelbase, published, auto-data.net); the identification and the gun's mount are
+// estimates.
+const CPV = car(5.7, 2.04, [[-2.85, 1.72], [-2.78, 1.89], [0.6, 1.89], [1.25, 1.35], [2.6, 1.2], [2.85, 0.95]], [0.66, -0.5], 0.4, 0.45, 8);
+G['cpv-suv'] = { cls: 'jeep', ...CPV };
+G['cpv-m134'] = { cls: 'jeep', ...CPV, addOns: [hb(-0.5, 0, 1.98, 0.75, 0.75, 0.18, DARK), hb(-0.2, 0, 2.25, 0.05, 0.6, 0.35, DARK), rod([-0.35, 0, 2.2], [0.45, 0, 2.2], 0.09, MT), hb(-0.45, 0.12, 2.15, 0.2, 0.12, 0.14, DARK)] };
+
+// BMC 185-09B (Squad's TLF truck): the Turkish 2.5 t 4x4 with its cab behind a bonnet and the bed under a tilt. No size
+// is published: about 6.5 x 2.4 m, 2.9 m over the tilt, a 3.7 m wheelbase and 1.1 m tyres, estimates from its class (the
+// Unimog U4000/5000, the FMTV LMTV).
+G['bmc-185'] = { cls: 'truck', chassis: 'wheeled', length: 6.5, width: 2.4, hullHeight: 2.6, axles: 2, axleAt: [0.6, -0.54], wheelRadius: 0.55, hull: 'truck', bed: 'none', cab: { length: 1.7, height: 2.6, bonnet: 1.4, outline: bonnetCab(6.5, 2.4, 0.55, 1.7, 2.6, 1.4, 1.75, 0.05, 1.0, 0.1) }, addOns: cargo(-3.25, 0.05, 2.35, 1.35, 0.5, 2.9) };
+
+// Squad's deployable repair station (a game design with no real counterpart): a mechanic's work area on a pallet - the
+// workbench, a tool chest, a generator and a small A-frame hoist - about 3.0 x 2.0 m and 1.5 m high (estimates).
+G['repair-station'] = { cls: 'building', chassis: 'static', bare: true, length: 3.0, width: 2.0, hullHeight: 1.5, addOns: [
+  bx(-1.5, 1.5, 0, 0, 0.12, 2.0, { shade: 0.6 }), bx(0.0, 1.3, 0.55, 0.12, 0.95, 0.75), bx(-0.05, 1.35, 0.55, 0.95, 1.0, 0.85, DARK),
+  bx(-1.35, -0.6, 0.55, 0.12, 1.0, 0.65, LT), bx(-1.3, -0.2, -0.55, 0.12, 0.75, 0.8, DARK), hd(-0.75, -0.55, 0.8, 0.25, 0.12, MT),
+  ...([[0.9, -0.85, 0.12], [0.1, -0.85, 0.12], [0.5, 0.0, 0.12]] as V3[]).map((f) => rod(f, [0.5, -0.45, 1.5], 0.05, DARK)),
+  rod([0.5, -0.45, 1.5], [0.5, -0.45, 1.05], 0.02, MT),
+] };
+
+// 9K38 'Dzhigit' (Arma 3's '9K38 (Djigit)'): the seated twin launcher for two Igla missiles - the operator's seat on the
+// pedestal over a tripod, the cross beam with a launch tube at each end and the sight between. Published (roe.ru,
+// armyrecognition.com): the tripod's feet on a 2.18 m circle, 1.546 m high and 1.304 m across the tilting part in
+// action, 128 kg without missiles; the tubes' 1.7 m and the seat's place are estimates.
+const DZH_E = 0.3;
+G['dzhigit'] = { cls: 'sam', chassis: 'static', bare: true, length: 2.18, width: 2.18, hullHeight: 1.55, addOns: [
+  ...([0, 2.09, 4.19] as number[]).map((a) => rod([0, 0, 0.55], [1.09 * Math.cos(a), 1.09 * Math.sin(a), 0], 0.05, DARK)), rod([0, 0, 0.5], [0, 0, 1.05], 0.1, DARK),
+  hb(-0.45, 0, 0.75, 0.4, 0.42, 0.08), hb(-0.66, 0, 1.0, 0.06, 0.4, 0.45), rod([-0.2, 0, 0.75], [0, 0, 0.75], 0.05, DARK),
+  rod([0.05, -0.65, 1.15], [0.05, 0.65, 1.15], 0.06, DARK), ...[-0.6, 0.6].map((s) => rod(along([0.05, s, 1.2], DZH_E, -0.85), along([0.05, s, 1.2], DZH_E, 0.85), 0.09)),
+  hb(0.15, 0, 1.25, 0.25, 0.16, 0.18, DARK),
+] };
+
+// Starstreak LML (Thales' Lightweight Multiple Launcher; Arma 3's 'Starstreak LML'): three ready missiles in their
+// tubes over a tripod, the aiming unit clipped on the side. The missile is 1.397 m long and 0.13 m across (published,
+// Wikipedia); the launcher's size is not published - the 1.45 m, 0.15 m tubes, their 1.3 m height and the tripod's
+// 1.5 m footprint are estimates.
+const LML: V3 = [0, 0, 1.3];
+G['starstreak-lml'] = { cls: 'sam', chassis: 'static', bare: true, length: 1.6, width: 1.5, hullHeight: 1.6, addOns: [
+  ...([[0.75, 0, 0], [-0.4, 0.65, 0], [-0.4, -0.65, 0]] as V3[]).map((f) => rod([0, 0, 1.0], f, 0.045, DARK)), rod([0, 0, 0.95], [0, 0, 1.15], 0.1, DARK),
+  ...([[-0.09, 0], [0.09, 0], [0, 0.155]] as [number, number][]).map(([s, u]) => rod(along([0, s, LML[2] + u], 0.08, -0.72), along([0, s, LML[2] + u], 0.08, 0.73), 0.15)),
+  hb(-0.05, 0.26, 1.35, 0.35, 0.12, 0.25, DARK), hb(0.1, 0.26, 1.42, 0.02, 0.08, 0.08, GL),
+] };
+
+// FGM-148 Javelin on a tall tripod (Arma 3's 'Javelin (High Tripod)'; no military tripod for it is published): the
+// 1.198 m, 0.142 m launch tube and the M98A1 command launch unit at its back, 0.348 x 0.499 x 0.339 m (published,
+// Lockheed Martin, US Army FM 3-22.37); the tube's 1.35 m height and the legs are estimates.
+const JAV: V3 = [0, 0, 1.35];
+G['javelin-tripod'] = { cls: 'emplacement-atgm', chassis: 'static', bare: true, length: 1.3, width: 1.0, hullHeight: 1.6, addOns: [
+  ...([[0.5, 0, 0], [-0.35, 0.45, 0], [-0.35, -0.45, 0]] as V3[]).map((f) => rod([0, 0, 1.12], f, 0.035, DARK)), rod([0, 0, 1.1], [0, 0, 1.22], 0.06, DARK),
+  rod(along(JAV, 0.02, -0.6), along(JAV, 0.02, 0.6), 0.142), hb(-0.3, -0.18, 1.38, 0.348, 0.499, 0.339, DARK), hb(-0.1, -0.18, 1.4, 0.04, 0.2, 0.12, GL),
+] };
+
+// Arma 3's Remote Designator (a game design: a laser designator a soldier sets up and controls from a UAV terminal): a
+// sensor head on a low tripod, about 0.7 m high (estimates).
+G['remote-designator'] = { cls: 'radar', chassis: 'static', bare: true, length: 0.8, width: 0.7, hullHeight: 0.72, addOns: [
+  ...([[0.35, 0, 0], [-0.25, 0.3, 0], [-0.25, -0.3, 0]] as V3[]).map((f) => rod([0, 0, 0.45], f, 0.03, DARK)), rod([0, 0, 0.42], [0, 0, 0.5], 0.06, DARK),
+  hb(0, 0, 0.6, 0.35, 0.3, 0.22), rod([0.17, 0.07, 0.62], [0.22, 0.07, 0.62], 0.1, GL), rod([0.17, -0.08, 0.62], [0.22, -0.08, 0.62], 0.06, GL),
+] };
+
+// Arma 3's 'Fuel Truck' (the civilian Van_01 fuel version, the cab-over light truck its 'Truck' is drawn as): the same
+// cab and chassis with a tank on the back instead of the drop-side bed (sizes as that truck's, estimates).
+G['light-cabover-tanker'] = { ...G['light-cabover-truck'], addOns: [bx(-2.85, 1.1, 0, 0.86, 1.0, 1.9, DARK), ...tankBody(-2.75, 1.0, 1.85, 1.0, 2.15, 2)] };
+
+// Mk 45 5-inch naval gun mount (Arma 3's 'Mk45 Hammer' and 'Mk45 mod. 1 Hammer 2' are named after it; the
+// identification is an inference from the names): the low faceted gunhouse with the long barrel. Published: the Mod 4's
+// 62-calibre barrel 7.874 m, the mount about 22-25 t (navweaps.com), about 9 m overall (Royal Australian Navy); the
+// gunhouse's 3.8 x 3.0 m and 2.4 m and the trunnion's place are estimates.
+G['mk45-gun'] = { cls: 'emplacement-gun', chassis: 'static', bare: true, length: 3.8, width: 3.0, hullHeight: 2.4, addOns: [
+  bx(-1.5, 1.4, 0, 0, 0.38, 2.6, DARK), ob({ top: [[-1.9, 1.9], [-1.7, 2.4], [0.6, 2.4], [1.9, 1.3]], bottom: [[-1.9, 0.35], [1.9, 0.35]], plan: [[-1.9, 1.35], [0.8, 1.5], [1.9, 0.9]], round: 3, stations: 8 }),
+  rod([1.6, 0, 1.05], [-0.4 + 7.874, 0, 1.12], 0.22, MT, 0.15), hb(1.75, 0, 1.05, 0.4, 0.5, 0.5, DARK),
+] };
+// Mk 41 VLS eight-cell module (Arma 3's 'MN230 VLS' is named like it): only the top shows over the deck - the hatch plate
+// with its eight cell hatches in two rows and the exhaust uptake between. Published: 2.62 x 3.43 m (Wikipedia, FAS); the
+// 0.4 m it stands proud of the deck as a placed object is an estimate.
+G['mk41-vls'] = { cls: 'mlrs', chassis: 'static', bare: true, length: 2.62, width: 3.43, hullHeight: 0.45, addOns: [
+  bx(-1.31, 1.31, 0, 0, 0.35, 3.43, DARK), ...[-1, 1].flatMap((r) => [-1.2, -0.45, 0.45, 1.2].map((s) => hb(r * 0.7, s, 0.38, 0.95, 0.65, 0.06))), hb(0, 0, 0.38, 0.3, 3.2, 0.08, MT),
+] };

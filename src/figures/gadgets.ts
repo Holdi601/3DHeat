@@ -24,6 +24,10 @@ export type GadgetKind =
   | 'kludge-drone'
   | 'ratero-drone'
   | 'yokai-drone'
+  | 'bugi-breacher'
+  | 'scan-drone'
+  | 'selma-breacher'
+  | 'hive-canister'
   | 'wall-camera'
   | 'bulletproof-camera'
   | 'barbed-wire'
@@ -55,7 +59,7 @@ export type GadgetKind =
   | 'device';
 
 export const GADGET_KINDS: GadgetKind[] = [
-  'throw-drone', 'siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone', 'wall-camera', 'bulletproof-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade',
+  'throw-drone', 'siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone', 'bugi-breacher', 'scan-drone', 'selma-breacher', 'hive-canister', 'wall-camera', 'bulletproof-camera', 'barbed-wire', 'deployable-shield', 'wall-reinforcement', 'barricade',
   'breach-charge', 'hard-breach-charge', 'sticky-charge', 'floor-trap', 'claymore', 'one-way-window', 'armor-panel', 'grenade',
   'smoke-grenade', 'stun-grenade', 'gas-canister', 'jammer', 'proximity-sensor', 'laser-gate', 'supply-box', 'defuser',
   'decoy-projector', 'hologram-decoy', 'light-wall-projector', 'lance-spike', 'robot-shell', 'view-blocker', 'device',
@@ -71,7 +75,7 @@ const CHARGE: Rgb = [0.48, 0.46, 0.3];
 const LENS: Rgb = [0.08, 0.1, 0.14];
 
 /** The drones of their own (`siege-drone`...): one class with the plain throwable drone. */
-export const DRONE_KINDS: ReadonlySet<GadgetKind> = new Set<GadgetKind>(['siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone']);
+export const DRONE_KINDS: ReadonlySet<GadgetKind> = new Set<GadgetKind>(['siege-drone', 'shock-drone', 'kludge-drone', 'ratero-drone', 'yokai-drone', 'bugi-breacher', 'scan-drone']);
 
 /** A small light: a lens or an LED, `r` across. */
 function light(k: Kit, f: number, s: number, u: number, r: number, col: Rgb): void {
@@ -146,6 +150,55 @@ export function buildGadget(kind: GadgetKind): Template {
         ring(T, fr, f, sd, u + 0.008, 0.042, grey(0.7), 1, 14, 0.036);
         ring(F, fr, f, sd, u + 0.004, 0.033, PAINT.metal, 0.6, 12);
       }
+      break;
+    }
+    case 'bugi-breacher': {
+      // Ram's BU-GI auto-breacher: an armoured drone that rolls forward on its own and blasts the floor under it about
+      // once a second - a low armoured body on small wheels, spinning blades at its front, the charges underneath and
+      // the red canister on its back (its weak point). Ubisoft calls it about the size of Rook's bag of armour plates;
+      // no size is published, so its 0.55 x 0.34 m and 0.28 m height are estimates.
+      const r = 0.055;
+      for (const x of [-0.17, 0.17]) for (const o of [-1, 1]) blob(F, fr, [x, o * 0.15, r], [r, 0.02, r], PAINT.tyre);
+      block(T, fr, [0, 0, r + 0.07], 0.5, 0.26, 0.12, grey(0.78));
+      block(F, fr, [0.03, 0, r + 0.15], 0.34, 0.22, 0.04, STEEL);
+      block(F, fr, [0, 0, r - 0.015], 0.36, 0.2, 0.03, CHARGE);
+      for (const o of [-0.07, 0.07]) tube(F, fr, [0.27, o - 0.01, r + 0.06], [0.27, o + 0.01, r + 0.06], 0.07, 0.07, PAINT.metal, 12);
+      tube(F, fr, [-0.2, 0, r + 0.14], [-0.2, 0, r + 0.22], 0.045, 0.045, RED, 10);
+      light(k, 0.25, 0, r + 0.11, 0.012, LENS);
+      break;
+    }
+    case 'scan-drone': {
+      // Lion's EE-ONE-D: a scanning drone that flies above the level - drawn as a four-rotor quadcopter about 0.5 m across
+      // with the scanner's eye underneath (no size is published; estimates).
+      const u = 0.08;
+      block(T, fr, [0, 0, u], 0.16, 0.16, 0.06, grey(0.8));
+      blob(F, fr, [0, 0, u - 0.05], [0.04, 0.04, 0.03], LENS);
+      for (const a of [0.25, 0.75, 1.25, 1.75].map((q) => q * Math.PI)) {
+        const f = Math.cos(a) * 0.17;
+        const sd = Math.sin(a) * 0.17;
+        tube(F, fr, [Math.cos(a) * 0.06, Math.sin(a) * 0.06, u], [f, sd, u], 0.012, 0.012, PAINT.dark, 4);
+        ring(T, fr, f, sd, u + 0.02, 0.08, grey(0.7), 1, 14, 0.072);
+        ring(F, fr, f, sd, u + 0.015, 0.07, PAINT.metal, 0.6, 12);
+      }
+      light(k, 0.08, 0, u + 0.03, 0.01, RED);
+      break;
+    }
+    case 'selma-breacher': {
+      // Ace's S.E.L.M.A. aqua breacher: a thrown canister that sticks to a wall and fires its charges down it one after
+      // another - a thermos-sized cylinder on the wall (about 0.1 m across and 0.35 m long; estimates, none published)
+      // over a rectangle of the three charges' path, about 1.0 x 1.6 m.
+      tube(T, fr, [0.06, 0, 0.62], [0.06, 0, 0.97], 0.05, 0.05, grey(0.75), 12);
+      tube(F, fr, [0.06, 0, 0.97], [0.06, 0, 1.0], 0.03, 0.025, PAINT.metal, 8);
+      block(F, fr, [0.008, 0, 0.8], 0.01, 1.0, 1.6, [0.35, 0.65, 0.95], 0.35);
+      light(k, 0.11, 0, 0.9, 0.01, RED);
+      break;
+    }
+    case 'hive-canister': {
+      // Grim's Kawan hive: the canister its launcher drops, about a soda can's size (estimate), and the swarm of small
+      // robotic bees round it as a thin cloud about 0.9 m across.
+      tube(T, fr, [0, 0, 0], [0, 0, 0.15], 0.035, 0.035, grey(0.75), 10);
+      tube(F, fr, [0, 0, 0.15], [0, 0, 0.17], 0.02, 0.015, PAINT.metal, 6);
+      blob(F, fr, [0, 0, 0.35], [0.45, 0.45, 0.35], [0.95, 0.75, 0.15], 0.3);
       break;
     }
     case 'wall-camera': {

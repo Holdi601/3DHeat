@@ -81,7 +81,7 @@ const ALIASES: Record<string, string> = {
   'csk-131 qjc88 rws': 'eq2050',
   'm60t sabra': 'm60a3',
   'acv-15': 'm113',
-  'pars iii 25mm': 'btr-90',
+  'pars iii 25mm': 'pars-iii-8x8',
   'kirpi': 'maxxpro',
   'cobra ii': 'otokar-cobra',
   // Arma 3 (the real vehicle or the nearest one of its kind; see src/data/armaUnits.ts).
@@ -467,6 +467,56 @@ const ALIASES: Record<string, string> = {
   'bp_technical4seater_transport': 'pickup',
   'bp_technical4seater_logi': 'pickup',
   'bp_technical2seater_mortar': 'technical-mortar',
+  // Round 55. Squad: the M1117 Guardian; the PARS III (the plain blueprint the SABER 25 mm IFV, the M2 and MG3 ones an
+  // RWS with the machine gun, the Mk 19 one with the grenade launcher); the Convoy Protection Vehicle; the TLF truck
+  // (the BMC 185-09B) and the WPMC truck (an M939, Squad 8.1's notes); the deployable repair station.
+  'bp_m1117': 'm1117-guardian',
+  'm1117': 'm1117-guardian',
+  'm1117 guardian': 'm1117-guardian',
+  'm1117 asv': 'm1117-guardian',
+  'bp_pars3': 'pars-iii-8x8',
+  'bp_pars3_m2': 'pars-iii-8x8-rws',
+  'bp_pars3_mg3': 'pars-iii-8x8-rws',
+  'bp_pars3_mk19': 'pars-iii-8x8-gmg',
+  'pars iii': 'pars-iii-8x8',
+  'bp_cpv_m134': 'cpv-m134',
+  'bp_cpv': 'cpv-suv',
+  'bp_tlf_util_truck': 'bmc-185',
+  'bmc 185': 'bmc-185',
+  'bmc 185-09b': 'bmc-185',
+  'bp_wpmc_util': 'm939',
+  'bp_vehicle_repair': 'repair-station',
+  // Arma 3: the Dzhigit twin Igla launcher, the Starstreak LML, the Javelin on its tall tripod, the Remote Designator,
+  // the civilian Fuel Truck (the Van_01 fuel version) and the BSA M20.
+  '9k38 (djigit)': 'dzhigit',
+  '9k38 djigit': 'dzhigit',
+  'starstreak lml': 'starstreak-lml',
+  'javelin (high tripod)': 'javelin-tripod',
+  'remote designator': 'remote-designator',
+  'fuel truck': 'light-cabover-tanker',
+  'bsa m20': 'bsa-m20',
+  // Arma 3 rows by the vehicles the catalogue has (nearest where marked): the Tempest's and Zamak's other versions as
+  // their trucks; the FV-720 Odyniec (the Mora's Contact version) as the Mora's KF41; the Yava-250N (the Jawa 250's
+  // Russian name) as the Jawa 353; the FMTV's M1078 and M1084 as the M1083 (nearest); the BRM-1K (on the BMP-1's
+  // chassis) as the BMP-1 (nearest); the 2S1's versions as the 2S1; the Tiger I; the VW Golf as the class sedan
+  // (nearest); the Mk 45 naval guns and the VLS by their real namesakes.
+  'tempest ammo': 'ural-typhoon-u',
+  'tempest repair': 'ural-typhoon-u',
+  'zamak repair': 'kamaz-43101',
+  'zamak ammo': 'kamaz-43101',
+  'fv-720 odyniec': 'kf41-lynx',
+  'yava-250n motorbike': 'jawa-353',
+  'm1078a1p2-b': 'm1083-fmtv',
+  'm1084a1p2-b': 'm1083-fmtv',
+  'brm-1k': 'bmp-1',
+  '2s1 (direct fire)': '2s1-gvozdika',
+  '2s1 mod. 0 gvozdika 2': '2s1-gvozdika',
+  'pzkpfw vi ausf.e': 'tiger-i-e',
+  'vw golf': 'car-sedan',
+  'mk45 hammer': 'mk45-gun',
+  'mk45 mod. 1 hammer 2': 'mk45-gun',
+  'mn230 vls (cruise missile)': 'mk41-vls',
+  'mn230 vls': 'mk41-vls',
 };
 
 export const MILSIM_ALIASES: SpecSet = { aliases: ALIASES };

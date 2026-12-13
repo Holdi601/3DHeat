@@ -30,7 +30,7 @@ describe('round 48: names and types from the recordings', () => {
     ['Hilux (Open)', 'Car', 'pickup'],
     ['Hilux', 'Car', 'pickup'],
     ['Hilux (SPG9)', 'Car', 'technical-hmg'],
-    ['PTB_1500_MIG29A', 'Misc+Container', 'drop-tank-large'],
+    ['PTB_1500_MIG29A', 'Misc+Container', 'ptb-1500'], // its own since round 55
     ['Steerable Parachute', 'Parachute', 'parachutist'],
     ['Bus (Ikarus)', 'Truck', 'ikarus-260'], // round 52: its own figure
     ['KORD (6U16)', 'Static weapon', 'kord-6u16'],
