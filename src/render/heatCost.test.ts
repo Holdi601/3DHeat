@@ -74,4 +74,25 @@ describe('HeatLevel', () => {
     for (let i = 0; i < 100; i++) l.update(20, 14, 7);
     expect(l.value).toBeLessThan(1);
   });
+
+  // Capacity benchmark 2026-12-13: at 1 and 2 million rows the heat was cheap at the lower level, so the
+  // texel target crept back up into the level above, which cost seven times as much (fold: texels and the
+  // sprites' size in them) and was trimmed again - one frame in ten of a pan at 20-27 ms of GPU time.
+  it('does not climb back into a level that was over the budget for sprites of this size', () => {
+    const l = new HeatLevel(16, 1 / 16, 24);
+    // Level 1 costs 22 ms, level 1/2 costs 3 ms: the budget (13 ms) fits only the lower one.
+    const cost = (level: number) => (level >= 1 ? 22 : level >= 0.5 ? 3 : 1);
+    let dear = 0;
+    let level = l.update(17, null, 13);
+    for (let i = 0; i < 1500; i++) {
+      level = l.update(17, cost(level), 13);
+      if (i > 120 && level === 1) dear++;
+    }
+    // Trimmed once, early; never back up within the half minute a level's cost is remembered.
+    expect(level).toBe(0.5);
+    expect(dear).toBe(0);
+    // Sprites of another size (the camera far out): the remembered cost says nothing of them.
+    for (let i = 0; i < 400; i++) level = l.update(6, level >= 1 ? 5 : 1, 13);
+    expect(level).toBe(1);
+  });
 });

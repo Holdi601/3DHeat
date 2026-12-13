@@ -94,6 +94,12 @@ export interface PlanOptions {
    * a neighbour never left grain in a still view that never went away.
    */
   runFrame?: number;
+  /**
+   * The most blocks the renderer takes in one frame's plan (`Renderer.maxPlanBlocks`): the browser's fixed
+   * table (`MAX_PLAN_BLOCKS`) by default; the desktop app's viewport grows its table, so there only the
+   * hardware limits it.
+   */
+  maxBlocks?: number;
 }
 
 /**
@@ -116,6 +122,16 @@ export class HeatLevel {
   private level = 1;
   private texels: number;
   private hold = 0;
+  /**
+   * What each level cost the last time it was drawn (its heat's ms, the sprites' size then, the update it was
+   * read on). The climb back after a trim asks it: a level whose cost was over the budget for sprites of about
+   * this size is not climbed into again (`LEVEL_COST_FOR`). Without it a cheap level crept back up every second
+   * or so, and the dearer one (fill grows with the texels and the sprites' size in them, several times a step)
+   * was trimmed again: at 1 and 2 million rows a camera pan spent one frame in ten at three times the cost
+   * (capacity benchmark 2026-12-13).
+   */
+  private costs = new Map<number, { ms: number; px: number; at: number }>();
+  private updates = 0;
 
   constructor(
     private readonly start = HEAT_LEVEL_TEXELS,
@@ -140,6 +156,24 @@ export class HeatLevel {
     this.level = 1;
     this.texels = this.start;
     this.hold = 0;
+    this.costs.clear();
+  }
+
+  /** The level `texels` would give for sprites of `spritePx` (no margin: where a climb would land). */
+  private levelFor(texels: number, spritePx: number): number {
+    if (!(spritePx > 0)) return this.level;
+    return Math.pow(2, Math.max(Math.log2(this.minLevel), Math.min(0, Math.round(Math.log2(texels / spritePx)))));
+  }
+
+  /** Whether `level` was over `budgetMs` lately, for sprites of about `spritePx`. */
+  private tooDear(level: number, spritePx: number, budgetMs: number): boolean {
+    const c = this.costs.get(level);
+    if (!c) return false;
+    if (this.updates - c.at > LEVEL_COST_FOR || Math.abs(Math.log2(spritePx / c.px)) > 0.5) {
+      this.costs.delete(level);
+      return false;
+    }
+    return c.ms > budgetMs;
   }
 
   /**
@@ -149,14 +183,19 @@ export class HeatLevel {
    * only on a frame that starts the accumulation over anyway.
    */
   update(spritePx: number, costMs: number | null, budgetMs: number): number {
+    this.updates++;
     if (costMs !== null && costMs > 0 && budgetMs > 0) {
+      if (spritePx > 0) this.costs.set(this.level, { ms: costMs, px: spritePx, at: this.updates });
       if (this.hold > 0) this.hold--;
       else if (costMs > budgetMs * 1.15 && this.texels > HEAT_LEVEL_MIN) {
         // Fill goes with the square of the radius, so the root of the overshoot.
         this.texels = Math.max(HEAT_LEVEL_MIN, this.texels * Math.max(0.5, Math.min(0.9, Math.sqrt(budgetMs / costMs))));
         this.hold = HEAT_LEVEL_HOLD;
       } else if (costMs < budgetMs * 0.35 && this.texels < this.start) {
-        this.texels = Math.min(this.start, this.texels * 1.1);
+        // Not into a level that was over the budget for sprites of this size: that step is the frame drop.
+        const next = Math.min(this.start, this.texels * 1.1);
+        const lands = this.levelFor(next, spritePx);
+        if (!(lands > this.level && this.tooDear(lands, spritePx, budgetMs))) this.texels = next;
         this.hold = HEAT_LEVEL_HOLD;
       }
     }
@@ -180,6 +219,8 @@ export const HEAT_LEVEL_MAX_TEXELS = 24;
 const HEAT_LEVEL_MIN = 8;
 /** Drawn frames between trims, enough for a smoothed cost to show the last one. */
 const HEAT_LEVEL_HOLD = 12;
+/** Updates (drawn frames) a level's cost is remembered for: half a minute at 60 fps, then it may be tried again. */
+const LEVEL_COST_FOR = 1800;
 
 /**
  * The sprites a frame may draw. Every row the frame is responsible for when `everyRow` (the default, and any window
@@ -200,7 +241,7 @@ export function planFrame(opts: PlanOptions): SampleResult {
   // plan while the readout still counted them, and the picture would lean to early rows.
   // A block is split where it crosses a chunk, one more entry each, so room is left for those.
   const roomForSplits = Math.ceil(candidateRows / CHUNK_ROWS) + 1;
-  const wantBlocks = Math.min(MAX_PLAN_BLOCKS - roomForSplits, Math.max(1, Math.ceil(Math.max(1, splatsPerFrame) / SAMPLE_BLOCK)));
+  const wantBlocks = Math.min((opts.maxBlocks ?? MAX_PLAN_BLOCKS) - roomForSplits, Math.max(1, Math.ceil(Math.max(1, splatsPerFrame) / SAMPLE_BLOCK)));
 
   const selected: number[] = [];
   let frames = 1;
