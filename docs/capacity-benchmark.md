@@ -176,6 +176,18 @@ Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz;
 
 **What this says.** In the overview, heat costs the card per row: the bin pass counts every row into the heat's grid, about 0.09 ns a row (11 billion rows a second). Raising the heat numbers further means not touching every row each frame: a grid of rows pre-summed per cell and time, read instead of the rows when the camera is far ([App limits](app-limits.md#frame-time-rows-at-60-and-30-fps-desktop-app)). Bars and the cloud already work that way (1 to 2 ms at any load); memory is their limit.
 
+**Re-measured with the pre-summed heat** (evening of 2026-12-13, commits `14498929` and `1ac3e009`; same PC and map, `--bisect 60`; about 17 to 20 GB of RAM free, other programs running). The overview's heat is now drawn from cells summed once after the load ([Heat binning](heat-binning.md#pre-summed-heat-in-the-desktop-app)), so the card's work no longer grows with the rows. GPU p99 of the whole frame, orbit:
+
+| Mode | 100M | 120M | 150M | Held 60 fps | Before (100M) |
+|---|---|---|---|---|---|
+| Heat, 3D spots | 6.1 ms (bin 1.1 / 1.3, fold 2.9 / 3.9) | 6.0 ms | 6.2 ms | 100M; 120M and 150M missed by **present** (pacing) with the work in time | 14.8 ms (bin 10.4 / 11.3), missed 60 fps |
+| Heat, 2D map | 4.3 ms (bin 1.0 / 1.2, fold 2.2 / 2.3) | 4.1 ms | 4.1 ms | 100M; 120M missed by **present** | missed by **present** |
+| Team heat | 7.4 ms (bin 1.5 / 2.1, fold 3.5 / 4.7) | - | 7.4 ms | 150M, the largest measured | bin 12.3 / 13.3 ms, GPU p99 18.0 |
+| Difference | 6.1 ms (bin 1.2 / 1.4, fold 2.8 / 3.8) | 6.1 ms | 5.9 ms | 100M; 120M missed by **present** | GPU 82 to 99 % busy |
+| Lines | splat 132 / 184 ms | - | splat 102 / 127 ms | none | splat 77 / 100 ms (not pre-summed: open) |
+
+The sums took 607 MB of card memory at each of these loads: 8.0 million cells in 9 levels (4.2 million at the finest), 16 time leaves, 76 bytes a cell. The loads above 10 million rows repeat the same file, so the cells do not grow with them here; with distinct rows they grow until the map's cells are filled, and the budget (1 GB, at most half the card's room) holds them. Close zoom is drawn from the rows as before: fold p99 about 30 ms in a few frames at a resolution too fine, which the sums do not change. Loads of 200M and more were stopped by the probe's free-RAM floor (6 GB) on this run, so the next limits are the pacing and the RAM, not the heat's GPU work.
+
 **Memory a row**, measured at 300M rows (core columns from the app, card memory from the graphics driver's allocations by buffer):
 
 | Where | Bytes a row | What |

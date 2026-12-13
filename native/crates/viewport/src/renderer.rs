@@ -2777,7 +2777,10 @@ impl Renderer {
         if self.prof.on() && !field {
             let rows: u64 = sprites.iter().map(|&n| n as u64).sum();
             // The rows the plan draws, exactly: its blocks within each entry's row range and the chunk.
-            let planned: u64 = plan
+            // Drawn from the sums, the page's plan: the cells and the cut leaves' rows stand for exactly
+            // its rows (`summed` says how many cells drew them).
+            let planned: u64 = p
+                .plan
                 .iter()
                 .map(|e| {
                     let top = match self.chunk_ref(e.chunk as usize) {
