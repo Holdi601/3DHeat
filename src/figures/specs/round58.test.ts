@@ -60,6 +60,55 @@ describe("round 58: landing gear is tagged", () => {
   });
 });
 
+describe("round 58: biplane wings as deep as the reference's, edge-on", () => {
+  // Before, every biplane's upper wing was a 0.12 m slab and its lower wing 5 % of its chord deep: a third to a half of
+  // the WT reference's wings seen edge-on (0.12-0.30 m upper, 0.10-0.27 m lower).
+  type Bi = AirSpec & { span: number; wing: { rootChord: number; thicknessRatio?: number } };
+  const bi = PROP_VARIANTS.air as Record<string, Bi>;
+  it.each([
+    ["gladiator", 0.17, 0.17],
+    ["cr-42", 0.15, 0.125],
+    ["swordfish", 0.27, 0.21],
+    ["wm-21", 0.22, 0.11],
+    ["kor-1", 0.19, 0.19],
+    ["e7k2", 0.24, 0.24],
+    ["fairey-iiif", 0.3, 0.27],
+  ])("%s: upper wing %s m deep, lower %s m half way out", (name, upper, lower) => {
+    const s = bi[name];
+    // The upper wing: the wide body on the centre line.
+    const w = (s.bodies ?? []).filter((o) => !o.side && Math.max(...o.plan.map((p) => p[1])) > s.span * 0.4);
+    expect(w).toHaveLength(1);
+    const depth = Math.max(...w[0].top.map((p, i) => p[1] - w[0].bottom[i][1]));
+    expect(depth).toBeCloseTo(upper, 2);
+    // An airfoil: thin at its leading and trailing edges.
+    expect(w[0].top[0][1] - w[0].bottom[0][1]).toBeLessThan(upper * 0.5);
+    // The lower wing: the builder's, its depth at the root thinned to 0.85 of it half way out.
+    expect(s.wing.rootChord * s.wing.thicknessRatio! * 0.85).toBeCloseTo(lower, 3);
+  });
+  it.each([
+    ["cr-32", 1.42],
+    ["fokker-d7", 1.55],
+    ["gladiator", 1.73],
+    ["j6b", 1.62],
+    ["ki-10", 1.61],
+    ["spad-13", 1.29],
+    ["fairey-iiif", 1.89],
+  ])("%s: the wings' mid-planes %s m apart (the reference's gap between the deeper wings)", (name, gap) => {
+    const s = bi[name] as Bi & { bodyHeight: number; wing: { mount: number } };
+    const w = (s.bodies ?? []).filter((o) => !o.side && Math.max(...o.plan.map((p) => p[1])) > s.span * 0.4)[0];
+    const upper = (w.top[8][1] + w.bottom[8][1]) / 2;
+    // The lower wing's mid-plane: its mount as a share of 0.4 of the body's depth (mp's wingUp).
+    const lower = s.wing.mount * s.bodyHeight * 0.4;
+    expect(upper - lower).toBeCloseTo(gap, 2);
+  });
+  it("a biplane without fitted wings keeps the slab and the thin lower wing", () => {
+    const s = bi["sopwith-pup"];
+    expect(s.wing.thicknessRatio).toBeUndefined();
+    const w = (s.bodies ?? []).filter((o) => !o.side && Math.max(...o.plan.map((p) => p[1])) > s.span * 0.4);
+    expect(w[0].top[3][1] - w[0].bottom[3][1]).toBeCloseTo(0.12, 5);
+  });
+});
+
 describe("round 58: Arma 3 drones and planes of their own", () => {
   it.each([
     ["aero-commander-500", 11.22, 14.95, 4.42],

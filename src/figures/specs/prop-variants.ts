@@ -1241,8 +1241,11 @@ A['f-80c'] = jet({ cls: 'jet-fighter', length: 10.49, span: 11.81, height: 3.43,
 
 // ---------------------------------------------------------------- First World War
 
-/** A wing as a thin body (a biplane's upper or a triplane's middle wing): its half planform, at height z. */
-function wingBody(rows: Edge[], z: number, tipR = 0, thick = 0.12): Outline {
+/**
+ * A wing as a thin body (a biplane's upper or a triplane's middle wing): its half planform, at height z; a flat slab
+ * `thick` deep, or with `foil` a symmetric airfoil (NACA four-digit thickness form) `thick` deep at its thickest.
+ */
+function wingBody(rows: Edge[], z: number, tipR = 0, thick = 0.12, foil = false): Outline {
   const poly = planOf(rows, tipR);
   const xs0 = poly.map((p) => p[0]);
   const x0 = Math.min(...xs0);
@@ -1259,8 +1262,10 @@ function wingBody(rows: Edge[], z: number, tipR = 0, thick = 0.12): Outline {
       const [bx, by] = poly[(j + 1) % poly.length];
       if ((ax - x) * (bx - x) <= 0 && ax !== bx) y = Math.max(y, ay + ((by - ay) * (x - ax)) / (bx - ax));
     }
-    top.push([xi, z + thick / 2]);
-    bottom.push([xi, z - thick / 2]);
+    const u = (x1 - xi) / (x1 - x0);
+    const half = foil ? Math.max(0.01, 5 * thick * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1015 * u ** 4)) : thick / 2;
+    top.push([xi, z + half]);
+    bottom.push([xi, z - half]);
     plan.push([xi, Math.max(0.02, y)]);
   }
   return { top, bottom, plan, round: 12, stations: 2 };
@@ -1327,6 +1332,13 @@ interface WW1 {
   tailChord?: number;
   /** Main wheels' radius and their distance from the centre line (default 0.32-0.38 m and 0.8 m). */
   wheel?: number;
+  /**
+   * The upper and lower wings' depth at their thickest, edge-on (metres), as airfoils; default a 0.12 m slab over a
+   * thin lower wing (5 % of its chord). The lower wing's depth is met half way out (the builder thins it to three
+   * quarters at the tip). Round 58 fitted both to the WT reference's wings seen edge-on, and the gap of the CR.32,
+   * D.VII, Gladiator, J6B, Ki-10, SPAD XIII and Fairey IIIF to its gap between them (estimates; see specs/sources.md).
+   */
+  wingT?: [number, number];
   track?: number;
 }
 
@@ -1362,7 +1374,7 @@ function ww1(o: WW1): Spec {
   // The upper (or middle) wings as bodies, and the struts between them, raked with the stagger.
   const strut = (x: number, y: number, z0: number, z1: number, rake: number) => post(x + 0.04, x - 0.04, z1, z0, 0.03, y, rake);
   if (layout === 'bi' || layout === 'tri') {
-    extra.push(wingBody(upperRows, uz, o.chord * 0.3));
+    extra.push(o.wingT ? wingBody(upperRows, uz, o.chord * 0.3, o.wingT[0], true) : wingBody(upperRows, uz, o.chord * 0.3));
     if (layout === 'tri') {
       const ms = (o.middle ?? (us + ls) / 2) ;
       const mx = (lx + ux) / 2;
@@ -1400,7 +1412,7 @@ function ww1(o: WW1): Spec {
   const s = mp({
     cls: o.cls ?? 'biplane', length: L, span: o.span, height: o.height,
     body, round: [[h, o.engine === 'rotary' ? 2.2 : 3], [h - 0.7, 4], [t, 4]],
-    wing: main.rows, tipR: (main.rows === lowerRows ? lc : o.chord) * 0.3, wingUp: main.z, dihedral: o.dihedral ?? (layout === 'bi' || layout === 'tri' ? 2.5 : 1), thick: layout === 'mono' || layout === 'parasol' ? 0.1 : 0,
+    wing: main.rows, tipR: (main.rows === lowerRows ? lc : o.chord) * 0.3, wingUp: main.z, dihedral: o.dihedral ?? (layout === 'bi' || layout === 'tri' ? 2.5 : 1), thick: layout === 'mono' || layout === 'parasol' ? 0.1 : o.wingT ? o.wingT[1] / lc / 0.85 : 0,
     nose: true,
     prop: [o.prop ?? Math.min(2.9, o.span * 0.3), o.blades ?? 2],
     fin,
@@ -1426,7 +1438,7 @@ A['sopwith-triplane'] = ww1({ length: 5.74, span: 8.08, height: 3.2, chord: 0.99
 A['sopwith-strutter'] = ww1({ cls: 'biplane-two-seat', length: 7.7, span: 10.21, height: 3.12, chord: 1.6, gap: 1.6, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 2 });
 A['se-5a'] = ww1({ length: 6.38, span: 8.11, height: 2.89, chord: 1.52, gap: 1.6, stagger: 0.45, engine: 'radiator', rudder: 'round', bays: 2, depth: 1.05 });
 A['spad-7'] = ww1({ length: 6.08, span: 7.82, height: 2.2, chord: 1.4, gap: 1.35, stagger: 0.35, engine: 'radiator', rudder: 'spad', bays: 2, depth: 1.0 });
-A['spad-13'] = ww1({ length: 6.25, span: 8.25, height: 2.6, chord: 1.5, gap: 1.4, stagger: 0.35, engine: 'radiator', rudder: 'spad', bays: 2, depth: 1.05, half: 0.45 });
+A['spad-13'] = ww1({ wingT: [0.12, 0.105], length: 6.25, span: 8.25, height: 2.6, chord: 1.5, gap: 1.29, stagger: 0.35, engine: 'radiator', rudder: 'spad', bays: 2, depth: 1.05, half: 0.45 });
 A['nieuport-17'] = ww1({ length: 5.8, span: 8.16, height: 2.4, lower: 7.8, lowerChord: 0.75, chord: 1.2, gap: 1.3, stagger: 0.5, engine: 'rotary', rudder: 'comma' });
 // Nieuport 11 "Bebe": the smaller forerunner of the 17 (7.55 x 5.8 x 2.4 m, 13 m2) - shorter wings of narrower chord and
 // the Lewis gun on the upper wing firing over the propeller (the lower wing's size estimated from photographs).
@@ -1450,7 +1462,7 @@ A['albatros-d5'] = ww1({ length: 7.33, span: 9.05, height: 2.7, lower: 8.73, low
 A['pfalz-d3'] = ww1({ length: 6.95, span: 9.4, height: 2.67, lower: 8.6, lowerChord: 1.1, chord: 1.65, gap: 1.35, stagger: 0.5, engine: 'inline', rudder: 'round', depth: 1.05 });
 A['pfalz-d12'] = ww1({ length: 6.35, span: 9.0, height: 2.7, chord: 1.5, gap: 1.45, stagger: 0.4, engine: 'radiator', rudder: 'round', bays: 2, depth: 1.05 });
 A['halberstadt-d2'] = ww1({ length: 7.3, span: 8.8, height: 2.66, chord: 1.5, gap: 1.45, stagger: 0.2, engine: 'inline', rudder: 'comma', bays: 2, depth: 0.95 });
-A['fokker-d7'] = ww1({ length: 6.95, span: 8.9, height: 2.75, lower: 7.0, lowerChord: 1.45, chord: 1.65, gap: 1.35, stagger: 0.55, engine: 'radiator', rudder: 'tri', depth: 1.05, half: 0.42 });
+A['fokker-d7'] = ww1({ wingT: [0.19, 0.135], length: 6.95, span: 8.9, height: 2.75, lower: 7.0, lowerChord: 1.45, chord: 1.65, gap: 1.55, stagger: 0.55, engine: 'radiator', rudder: 'tri', depth: 1.05, half: 0.42 });
 A['fokker-dr1'] = ww1({ length: 5.77, span: 7.19, height: 2.95, lower: 5.73, chord: 1.0, gap: 1.75, stagger: 0.3, engine: 'rotary', rudder: 'comma', layout: 'tri', middle: 3.12 });
 A['fokker-d8'] = ww1({ length: 5.86, span: 8.4, height: 2.6, chord: 1.55, gap: 1.05, stagger: 0.2, engine: 'rotary', rudder: 'comma', layout: 'parasol' });
 A['fokker-e3'] = ww1({ length: 7.3, span: 9.52, height: 2.4, chord: 1.8, gap: 0, stagger: 0, engine: 'rotary', rudder: 'comma', layout: 'mono', wingX: 2.0 });
@@ -1477,7 +1489,7 @@ A['i-15'] = ww1({ cls: 'ww2-fighter', length: 6.1, span: 9.75, height: 2.92, low
 A['i-15bis'] = ww1({ cls: 'ww2-fighter', length: 6.27, span: 10.2, height: 2.99, lower: 7.5, lowerChord: 1.3, chord: 1.55, gap: 1.35, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 2.8, cowl: 0.71 });
 // Kawasaki Ki-10-II (published 7.55 m, 10.02 m span, 3.0 m high, an inline engine) and Curtiss BF2C-1 Goshawk
 // (6.88 m, 9.6 m, 3.02 m, a radial); lower spans and chords estimates.
-A['ki-10'] = ww1({ cls: 'ww2-fighter', length: 7.55, span: 10.02, height: 3.0, lower: 8.6, chord: 1.6, gap: 1.45, stagger: 0.4, engine: 'inline', rudder: 'round', half: 0.45, depth: 1.05, prop: 2.9 });
+A['ki-10'] = ww1({ wingT: [0.15, 0.14], cls: 'ww2-fighter', length: 7.55, span: 10.02, height: 3.0, lower: 8.6, chord: 1.6, gap: 1.61, stagger: 0.4, engine: 'inline', rudder: 'round', half: 0.45, depth: 1.05, prop: 2.9 });
 A['bf2c'] = ww1({ cls: 'ww2-fighter', length: 6.88, span: 9.6, height: 3.02, lower: 7.9, chord: 1.5, gap: 1.45, stagger: 0.4, engine: 'rotary', rudder: 'round', retract: true, half: 0.5, depth: 1.1, prop: 2.8, cowl: 0.72, hood: true });
 A['u-2-po-2'] = ww1({ cls: 'trainer', length: 8.17, span: 11.4, height: 3.1, lower: 10.6, chord: 1.65, gap: 1.7, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, depth: 1.0, prop: 2.4 });
 // Antonov An-2: published length 12.4 m, upper span 18.18 m, lower 14.24 m, height 4.1 m (tail down), wing area
@@ -1487,11 +1499,11 @@ A['u-2-po-2'] = ww1({ cls: 'trainer', length: 8.17, span: 11.4, height: 3.1, low
 // over the published height by what the tail sits low on the ground.
 A['an-2'] = ww1({ cls: 'transport', length: 12.4, span: 18.18, height: 4.1, lower: 14.24, chord: 2.45, lowerChord: 2.0, gap: 2.35, stagger: 0.45, engine: 'rotary', rudder: 'round', bays: 1, depth: 1.9, half: 0.8, cockpit: 3.3, cabinEnd: -2.2, finHeight: 1.9, wheel: 0.4, track: 1.7, prop: 3.6, blades: 4, cowl: 0.72, cylinders: 9, hood: true, dihedral: 2.5 });
 A['christen-eagle'] = ww1({ cls: 'trainer', length: 5.64, span: 6.07, height: 1.98, chord: 1.15, gap: 1.15, stagger: 0.35, engine: 'rotary', rudder: 'round', depth: 0.9, prop: 1.9 });
-A['gladiator'] = ww1({ length: 8.36, span: 9.83, height: 3.53, chord: 1.55, gap: 1.6, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 3.2, blades: 3, cowl: 0.69, hood: true });
+A['gladiator'] = ww1({ wingT: [0.17, 0.17], length: 8.36, span: 9.83, height: 3.53, chord: 1.55, gap: 1.73, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 3.2, blades: 3, cowl: 0.69, hood: true });
 // CR.42: the wings' places (the upper leading edge 1.6 m behind the spinner), the gap and the stagger measured on M. L.
 // Watts' CC0 three-view (sources.md).
-A['cr-42'] = ww1({ length: 8.25, span: 9.7, height: 3.06, lower: 6.5, lowerChord: 1.05, chord: 1.65, gap: 1.47, stagger: 0.16, wingX: 2.35, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, spats: true, prop: 2.9, cowl: 0.6, cylinders: 7 });
-A['swordfish'] = ww1({ cls: 'biplane-two-seat', length: 10.87, span: 13.87, height: 3.76, chord: 1.75, gap: 1.9, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 2, depth: 1.25, half: 0.5, prop: 3.2, blades: 3, cowl: 0.74 });
+A['cr-42'] = ww1({ wingT: [0.15, 0.125], length: 8.25, span: 9.7, height: 3.06, lower: 6.5, lowerChord: 1.05, chord: 1.65, gap: 1.47, stagger: 0.16, wingX: 2.35, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, spats: true, prop: 2.9, cowl: 0.6, cylinders: 7 });
+A['swordfish'] = ww1({ wingT: [0.27, 0.21], cls: 'biplane-two-seat', length: 10.87, span: 13.87, height: 3.76, chord: 1.75, gap: 1.9, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 2, depth: 1.25, half: 0.5, prop: 3.2, blades: 3, cowl: 0.74 });
 // Float biplanes: the main float on the centre line `up` metres under the body's axis from `x0` back to `x1`, on two
 // pairs of struts from the body's underside (`belly` high), and a small float under each lower wing `side` metres out,
 // `tipX` forward of the middle, on two struts up to the wing's underside (`wing` high there).
@@ -1552,19 +1564,19 @@ function floatBiplane(o: WW1 & { frame?: number }, twin?: number): Spec {
 // nose; about 3.9 m high on floats, estimate).
 // The airframes' own lengths (the main float reaching ahead of the nose), the gaps, the fins' heights, the bodies'
 // depths and the stagger are fitted to the WT reference (estimates; before, the airframe was the whole length).
-A['soc-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.58, frame: 8.18, span: 10.97, height: 4.5, chord: 1.45, gap: 2.09, finHeight: 1.56, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.6, half: 0.5, prop: 2.9, blades: 2, cowl: 0.66, hood: true, wingX: 1.94, finRoot: 1.54, finTop: 2.19, tailSpan: 4.48, tailChord: 1.43 });
-A['kor-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.67, frame: 6.89, span: 11.0, height: 3.8, chord: 1.33, gap: 1.85, finHeight: 1.62, stagger: 0.2, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.4, half: 0.48, prop: 3.0, blades: 2, cowl: 0.66, wingX: 2.19, finRoot: 1.64, finTop: 1.83, tailSpan: 4.49, tailChord: 1.15 });
-A['ro-43'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.71, frame: 8.4, span: 11.57, height: 3.51, lower: 10.0, chord: 1.55, lowerChord: 1.3, gap: 1.85, finHeight: 1.27, stagger: 0.8, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.625, half: 0.48, prop: 2.9, blades: 2, cowl: 0.66, wingX: 2.28, finRoot: 1.15, finTop: 1.5, tailSpan: 3.52, tailChord: 1.27 });
-A['o3u-1'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.37, frame: 8.01, span: 11.0, height: 3.9, chord: 1.45, gap: 1.97, finHeight: 1.89, stagger: 0.7, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.325, half: 0.48, prop: 2.9, blades: 2, cowl: 0.68, wingX: 2.17, finRoot: 1.49, finTop: 1.37 });
-A['f1m2'] = floatBiplane({ cls: 'biplane-two-seat', length: 9.5, frame: 8, span: 11.0, height: 4.0, chord: 1.35, gap: 1.91, finHeight: 1.75, stagger: 0.7, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.45, half: 0.5, prop: 3.0, blades: 3, cowl: 0.7, hood: true, finRoot: 1.57, finTop: 1.65 });
-A['e7k2'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.41, frame: 9.28, span: 14.0, height: 4.85, chord: 1.6, gap: 2.04, finHeight: 1.83, stagger: 0.6, engine: 'rotary', rudder: 'round', crew: 3, bays: 2, depth: 1.55, half: 0.52, prop: 3.0, blades: 2, cowl: 0.7, wingX: 2.45, finRoot: 1.76, finTop: 2.02, tailSpan: 4.13, tailChord: 1.5 }, 1.35);
-A['fairey-iiif'] = floatBiplane({ cls: 'biplane-two-seat', length: 10.46, frame: 9.51, span: 13.94, height: 4.3, chord: 1.6, gap: 1.78, finHeight: 1.47, stagger: 0.15, engine: 'inline', rudder: 'round', crew: 3, bays: 2, depth: 1.5, half: 0.5, prop: 3.2, blades: 2, wingX: 3.03, finRoot: 2.35, finTop: 2.34, tailSpan: 4.36, tailChord: 1.14 }, 1.3);
-A['osprey'] = floatBiplane({ cls: 'biplane-two-seat', length: 8.94, frame: 8.14, span: 11.35, height: 3.9, chord: 1.5, gap: 1.72, finHeight: 1.73, stagger: 0.8, engine: 'inline', rudder: 'round', crew: 2, bays: 1, depth: 1.325, half: 0.45, prop: 3.2, blades: 2, wingX: 1.96, finRoot: 3, finTop: 1.88, tailSpan: 3.65, tailChord: 1 }, 1.1);
+A['soc-1'] = floatBiplane({ wingT: [0.21, 0.165], cls: 'biplane-two-seat', length: 9.58, frame: 8.18, span: 10.97, height: 4.5, chord: 1.45, gap: 2.09, finHeight: 1.56, stagger: 0.4, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.6, half: 0.5, prop: 2.9, blades: 2, cowl: 0.66, hood: true, wingX: 1.94, finRoot: 1.54, finTop: 2.19, tailSpan: 4.48, tailChord: 1.43 });
+A['kor-1'] = floatBiplane({ wingT: [0.19, 0.19], cls: 'biplane-two-seat', length: 8.67, frame: 6.89, span: 11.0, height: 3.8, chord: 1.33, gap: 1.85, finHeight: 1.62, stagger: 0.2, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.4, half: 0.48, prop: 3.0, blades: 2, cowl: 0.66, wingX: 2.19, finRoot: 1.64, finTop: 1.83, tailSpan: 4.49, tailChord: 1.15 });
+A['ro-43'] = floatBiplane({ wingT: [0.175, 0.15], cls: 'biplane-two-seat', length: 9.71, frame: 8.4, span: 11.57, height: 3.51, lower: 10.0, chord: 1.55, lowerChord: 1.3, gap: 1.85, finHeight: 1.27, stagger: 0.8, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.625, half: 0.48, prop: 2.9, blades: 2, cowl: 0.66, wingX: 2.28, finRoot: 1.15, finTop: 1.5, tailSpan: 3.52, tailChord: 1.27 });
+A['o3u-1'] = floatBiplane({ wingT: [0.23, 0.205], cls: 'biplane-two-seat', length: 8.37, frame: 8.01, span: 11.0, height: 3.9, chord: 1.45, gap: 1.97, finHeight: 1.89, stagger: 0.7, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.325, half: 0.48, prop: 2.9, blades: 2, cowl: 0.68, wingX: 2.17, finRoot: 1.49, finTop: 1.37 });
+A['f1m2'] = floatBiplane({ wingT: [0.145, 0.145], cls: 'biplane-two-seat', length: 9.5, frame: 8, span: 11.0, height: 4.0, chord: 1.35, gap: 1.91, finHeight: 1.75, stagger: 0.7, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.45, half: 0.5, prop: 3.0, blades: 3, cowl: 0.7, hood: true, finRoot: 1.57, finTop: 1.65 });
+A['e7k2'] = floatBiplane({ wingT: [0.24, 0.24], cls: 'biplane-two-seat', length: 10.41, frame: 9.28, span: 14.0, height: 4.85, chord: 1.6, gap: 2.04, finHeight: 1.83, stagger: 0.6, engine: 'rotary', rudder: 'round', crew: 3, bays: 2, depth: 1.55, half: 0.52, prop: 3.0, blades: 2, cowl: 0.7, wingX: 2.45, finRoot: 1.76, finTop: 2.02, tailSpan: 4.13, tailChord: 1.5 }, 1.35);
+A['fairey-iiif'] = floatBiplane({ wingT: [0.3, 0.27], cls: 'biplane-two-seat', length: 10.46, frame: 9.51, span: 13.94, height: 4.3, chord: 1.6, gap: 1.89, finHeight: 1.47, stagger: 0.15, engine: 'inline', rudder: 'round', crew: 3, bays: 2, depth: 1.5, half: 0.5, prop: 3.2, blades: 2, wingX: 3.03, finRoot: 2.35, finTop: 2.34, tailSpan: 4.36, tailChord: 1.14 }, 1.3);
+A['osprey'] = floatBiplane({ wingT: [0.22, 0.17], cls: 'biplane-two-seat', length: 8.94, frame: 8.14, span: 11.35, height: 3.9, chord: 1.5, gap: 1.72, finHeight: 1.73, stagger: 0.8, engine: 'inline', rudder: 'round', crew: 2, bays: 1, depth: 1.325, half: 0.45, prop: 3.2, blades: 2, wingX: 1.96, finRoot: 3, finTop: 1.88, tailSpan: 3.65, tailChord: 1 }, 1.1);
 // Weiss Manfred WM-21 Solyom (published 9.65 x 12.9 x 3.5 m, 32.75 m2): the Hungarian two-seat reconnaissance biplane
 // grown from the Fokker C.V, its upper wing longer and broader than the lower, one N strut a side, the WM K-14 two-row
 // radial (the Gnome-Rhone 14K's 1.29 m) in a cowl, two open cockpits, fixed gear with part-covered wheels. The lower
 // wing's span and both chords from the area (estimates); the gap, stagger, body depth and fin fitted to the WT reference.
-A['wm-21'] = ww1({ cls: 'biplane-two-seat', finHeight: 1.6, length: 9.65, span: 12.9, height: 3.5, lower: 10.8, chord: 1.65, lowerChord: 1.15, gap: 2.05, stagger: 1, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.45, half: 0.5, spats: true, prop: 3.0, blades: 3, cowl: 0.7, cylinders: 7 });
+A['wm-21'] = ww1({ wingT: [0.22, 0.11], cls: 'biplane-two-seat', finHeight: 1.6, length: 9.65, span: 12.9, height: 3.5, lower: 10.8, chord: 1.65, lowerChord: 1.15, gap: 2.05, stagger: 1, engine: 'rotary', rudder: 'round', crew: 2, bays: 1, depth: 1.45, half: 0.5, spats: true, prop: 3.0, blades: 3, cowl: 0.7, cylinders: 7 });
 
 // ---------------------------------------------------------------- more War Thunder types with their own silhouettes
 
@@ -2286,7 +2298,7 @@ A['ba-65'] = one({ cls: 'ww2-attack', length: 9.65, span: 12.1, height: 3.2, w: 
 
 // Biplanes.
 // CR.32: the Fiat inline with its radiator under the nose, a sesquiplane with W struts (7.45 x 9.5 x 2.63 m).
-A['cr-32'] = ww1({ cls: 'ww2-fighter', length: 7.45, span: 9.5, height: 2.63, lower: 7.6, lowerChord: 1.2, chord: 1.6, gap: 1.35, stagger: 0.45, engine: 'radiator', rudder: 'round', half: 0.45, depth: 1.05, prop: 2.7 });
+A['cr-32'] = ww1({ wingT: [0.19, 0.145], cls: 'ww2-fighter', length: 7.45, span: 9.5, height: 2.63, lower: 7.6, lowerChord: 1.2, chord: 1.6, gap: 1.42, stagger: 0.45, engine: 'radiator', rudder: 'round', half: 0.45, depth: 1.05, prop: 2.7 });
 // Hs 123: a radial sesquiplane dive bomber with a single strut each side (8.33 x 10.5 x 3.2 m).
 A['hs-123'] = ww1({ cls: 'ww2-attack', length: 8.33, span: 10.5, height: 3.2, lower: 8.0, lowerChord: 1.1, chord: 1.7, gap: 1.5, stagger: 0.4, engine: 'rotary', rudder: 'round', half: 0.55, depth: 1.2, spats: true, prop: 2.9, cowl: 0.72 });
 // F3F: a barrel-bodied radial biplane, the gear retracting into the deep body (7.06 x 9.75 x 2.84 m).
@@ -2378,7 +2390,7 @@ A['ki-87'] = one({ ...SM, length: 11.82, span: 13.423, height: 4.503, w: 0.72, h
 // Ki-94-II: a high-altitude fighter with the Ha-219 radial, the pressure cabin's small hood well back, a long wing (12.0 x 14.0 x 4.65 m).
 A['ki-94-ii'] = one({ ...SM, length: 12.0, span: 14.0, height: 4.65, w: 0.7, h: 0.82, radial: true, wing: 'tapered', le: 1.7, root: 3.0, tip: 1.1, sweep: 3, dihedral: 6, fin: 1.8, finRoot: 1.9, tailSpan: 4.6, tailRoot: 1.2, canopy: { x: -1.0, length: 1.5, kind: 'bubble' }, prop: 3.6, blades: 4 });
 // Jaktfalken (J 6B): a radial biplane fighter, fixed gear (7.5 x 8.8 x 3.46 m).
-A['j6b'] = ww1({ cls: 'ww2-fighter', length: 7.5, span: 8.8, height: 3.46, chord: 1.5, gap: 1.5, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 2.8 });
+A['j6b'] = ww1({ wingT: [0.15, 0.15], cls: 'ww2-fighter', length: 7.5, span: 8.8, height: 3.46, chord: 1.5, gap: 1.62, stagger: 0.45, engine: 'rotary', rudder: 'round', half: 0.5, depth: 1.1, prop: 2.8 });
 
 // ---------------------------------------------------------------- War Thunder replay ids that borrowed a figure
 
