@@ -4,7 +4,7 @@
  *   node tools/probe-capacity.mjs --dir <folder for the data> --out <results folder> --map cs2|open
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
- *        [--size 2560x1440] [--refresh 60] [--min-free-gb 6]
+ *        [--size 2560x1440] [--refresh 60] [--min-free-gb 6] [--cpu-profile] [--strict]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -36,6 +36,11 @@
  * not the display); the browser runs headless (WebGPU on the real GPU). Before each load and each mode, a
  * game started by path stops the run (exit 3); a GPU lock (`--lock <file> --lock-task <name>`) that changed
  * hands stops it too (exit 4). Results: one JSON a load and a line a mode in `capacity.csv`, in `--out`.
+ *
+ * `--cpu-profile`: the page's JavaScript is sampled while each mode is timed (DevTools profiler), written as
+ * `<target>-<map>-<rows>M-<mode>.cpuprofile` next to the results, and its heaviest functions (self time) are
+ * printed: where the page's own time goes. `--strict`: exit 5 when any mode failed or drew nothing (the figure
+ * overlay emptying the loaded data, capacity benchmark 2026-12-13, is checked by `--modes figures,heat3d`).
  */
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import {
@@ -44,6 +49,7 @@ import {
   linkSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -299,6 +305,9 @@ const EXE = arg('exe', join(target, 'release', '3dheat-app.exe'));
 const URL = arg('url', 'http://127.0.0.1:5273/');
 const LOCK = arg('lock', null);
 const LOCK_TASK = arg('lock-task', null);
+const CPU_PROFILE = process.argv.includes('--cpu-profile');
+const STRICT = process.argv.includes('--strict');
+let failures = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ps = (cmd) =>
   execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', windowsHide: true });
@@ -621,6 +630,32 @@ const MAPPING = {
   axes: { up: 'z', flipX: false, flipY: false, flipZ: false, scale: 1 },
 };
 
+/**
+ * The app's DevTools connection without the Network domain. The page sends the viewport its frames over a WebSocket,
+ * and with the Network domain on, DevTools sends every frame to the probe again (base64, in JSON): with the figures
+ * on 20 million rows that was 1.1 MB a frame, about 100 MB a second, and the browser dropped the probe's connection
+ * after half a minute ("Target page, context or browser has been closed") while the app ran on. The probe needs no
+ * network events: `Network.enable` is answered here and never sent.
+ */
+async function quietCdp(port) {
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const ws = new WebSocket(webSocketDebuggerUrl);
+  await new Promise((ok, fail) => ((ws.onopen = ok), (ws.onerror = fail)));
+  const t = {
+    send(m) {
+      if (m.method === 'Network.enable' || m.method === 'Network.disable') {
+        queueMicrotask(() => t.onmessage?.({ id: m.id, ...(m.sessionId ? { sessionId: m.sessionId } : {}), result: {} }));
+        return;
+      }
+      ws.send(JSON.stringify(m));
+    },
+    close: () => ws.close(),
+  };
+  ws.onmessage = (e) => t.onmessage?.(JSON.parse(e.data));
+  ws.onclose = () => t.onclose?.();
+  return t;
+}
+
 async function openApp() {
   // A fresh profile each load: nothing of the last run (its workspace, an unclean exit's report) comes back.
   const out = join(DIR, 'app-data');
@@ -643,7 +678,7 @@ async function openApp() {
   let browser;
   for (const until = Date.now() + 120_000; !browser && Date.now() < until;) {
     try {
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+      browser = await chromium.connectOverCDP(await quietCdp(PORT));
     } catch {
       await sleep(200);
     }
@@ -666,6 +701,9 @@ async function openApp() {
     pid: app.pid,
     close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(3000)),
     shown,
+    /** What the app wrote to stdout and stderr (the viewport's and the core's notes, a panic). */
+    log: () => log,
+    exited: () => app.exitCode,
   };
 }
 
@@ -767,6 +805,28 @@ async function load(page, files) {
   }, MAPPING);
 }
 
+/** Stops the page's CPU profile, writes it as `<name>.cpuprofile` and prints its heaviest functions by self time. */
+async function profileOut(cdp, name) {
+  const { profile } = await cdp.send('Profiler.stop');
+  await cdp.detach().catch(() => {});
+  writeFileSync(join(OUT, `${name}.cpuprofile`), JSON.stringify(profile));
+  const dt = new Map();
+  const { samples, timeDeltas } = profile;
+  for (let i = 0; i < samples.length; i++) dt.set(samples[i], (dt.get(samples[i]) ?? 0) + (timeDeltas[i] ?? 0));
+  const self = new Map();
+  let total = 0;
+  for (const n of profile.nodes) {
+    const us = dt.get(n.id) ?? 0;
+    total += us;
+    const f = n.callFrame;
+    const key = `${f.functionName || '(anonymous)'} ${f.url.replace(/^.*\/(src|node_modules)\//, '$1/')}:${f.lineNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + us);
+  }
+  const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  console.log(`  cpu profile ${name}: ${(total / 1e6).toFixed(1)} s sampled`);
+  for (const [k, us] of top) console.log(`    ${((100 * us) / Math.max(1, total)).toFixed(1).padStart(5)} %  ${k}`);
+}
+
 const CSV = join(OUT, 'capacity.csv');
 const HEAD =
   'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas';
@@ -818,6 +878,13 @@ for (const rows of ROWS) {
     const errors = [];
     s.page.on('console', (m) => m.type() === 'error' && errors.length < 10 && errors.push(m.text().slice(0, 300)));
     s.page.on('crash', () => (aborted = 'page crashed'));
+    // How a page went away, when it did: the page closed, the DevTools connection lost, the last words in its console.
+    const t0 = Date.now();
+    const last = [];
+    s.page.on('console', (m) => (last.push(`${((Date.now() - t0) / 1000).toFixed(1)} ${m.type()}: ${m.text().slice(0, 200)}`), last.length > 30 && last.shift()));
+    s.page.on('close', () => (result.gone ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} s: page closed`));
+    s.page.context().browser()?.on('disconnected', () => (result.gone ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} s: DevTools connection lost`));
+    result.lastConsole = last;
     result.load = await load(s.page, files);
     console.log(
       `${TARGET} ${MAP} ${rows / 1e6}M: ${result.load.ok ? `loaded ${result.load.rows} rows in ${(result.load.loadMs / 1000).toFixed(1)} s, GPU ${result.load.resident} dropped ${result.load.dropped} (${result.load.backend}, ${result.load.gpuName})` : `FAILED ${result.load.error}`}`,
@@ -827,6 +894,12 @@ for (const rows of ROWS) {
         guard(`before ${mode}`);
         if (aborted) break;
         let got;
+        const cdp = CPU_PROFILE ? await s.page.context().newCDPSession(s.page) : null;
+        if (cdp) {
+          await cdp.send('Profiler.enable');
+          await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+          await cdp.send('Profiler.start');
+        }
         try {
           got = await withGpuSamples(() =>
             Promise.race([
@@ -837,9 +910,12 @@ for (const rows of ROWS) {
         } catch (e) {
           const why = String(e?.message ?? e).slice(0, 500);
           result.modes.push({ mode, error: why });
+          failures++;
           console.log(`  ${mode.padEnd(10)} FAILED ${why}`);
           if (aborted || /crash|closed|Target/.test(why)) break;
           continue;
+        } finally {
+          if (cdp) await profileOut(cdp, `${TARGET}-${MAP}-${rows / 1e6}M-${mode}`).catch(() => {});
         }
         const { r, gpu } = got;
         // The page's columns given back while shown: nothing is drawn, so the frames say nothing of the rows.
@@ -849,7 +925,15 @@ for (const rows of ROWS) {
             error: "the page's columns were released while shown: nothing drawn",
             live: r.live,
           });
+          failures++;
           console.log(`  ${mode.padEnd(10)} DREW NOTHING: the page's columns were released while shown`);
+          continue;
+        }
+        // A heat mode that drew no row of a load the GPU holds (after the figure overlay emptied the data).
+        if (/^(heat3d|heat2d|teams|difference|lines)$/.test(mode) && r.live.residentRows > 0 && !(r.drawnP50 > 0)) {
+          result.modes.push({ mode, error: 'drew no row', live: r.live });
+          failures++;
+          console.log(`  ${mode.padEnd(10)} DREW NOTHING: no row of ${r.live.residentRows} on the GPU`);
           continue;
         }
         r.gpuUtilP50 = q(
@@ -920,6 +1004,15 @@ for (const rows of ROWS) {
     result.aborted = aborted;
     result.memory = { peakApp, peakPage, minFree, freeBefore: free };
     result.wallS = (Date.now() - t0) / 1000;
+    if (s.log) {
+      result.appExit = s.exited();
+      // The app's own reports of the run (a renderer that ended, a freeze, a panic): kept beside the results.
+      const reports = join(DIR, 'app-data', 'data', 'crash-reports');
+      try {
+        result.crashReports = readdirSync(reports).map((f) => JSON.parse(readFileSync(join(reports, f), 'utf8')));
+      } catch {}
+      writeFileSync(join(OUT, `${TARGET}-${MAP}-${rows / 1e6}M-${result.when.replace(/[:.]/g, '-')}.log`), s.log());
+    }
     writeFileSync(
       join(OUT, `${TARGET}-${MAP}-${rows / 1e6}M-${result.when.replace(/[:.]/g, '-')}.json`),
       JSON.stringify(result, null, 1),
@@ -929,4 +1022,8 @@ for (const rows of ROWS) {
   if (aborted) console.log(`  aborted: ${aborted}`);
 }
 // Playwright's connection or a sampler may hold the event loop: the run is over.
+if (STRICT && failures > 0) {
+  console.log(`STRICT: ${failures} mode(s) failed or drew nothing`);
+  process.exit(5);
+}
 process.exit(0);

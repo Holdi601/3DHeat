@@ -5,14 +5,14 @@ nav_order: 20
 
 # Capacity benchmark: how many points in real time
 
-How many recorded points can 3DHeat turn into a live heatmap and still move smoothly? We measured it on one desktop PC, mode by mode, with the camera moving the whole time and, up to 268 million points, every point drawn in every frame. Your numbers scale with your graphics card and your memory.
+How many recorded points can 3DHeat turn into a live heatmap and still move smoothly? We measured it on one desktop PC, mode by mode, with the camera moving the whole time and every point drawn in every frame. Your numbers scale with your graphics card and your memory.
 
 **Measured on an NVIDIA GeForce RTX 5080 (16 GB) with 64 GB of RAM, in the desktop app:**
 
 | | Points, camera moving, 60 fps | Points, camera moving, 30 fps |
 |---|---|---|
 | Heat as **bars** (3D columns) or a **cloud** | **400 million** | **400 million** |
-| **Heat**, 3D spots or 2D map, the whole map in view | **50 to 100 million** | **400 million**, half of them a moving frame |
+| **Heat**, 3D spots or 2D map, the whole map in view | **50 to 100 million** | **200 million**; the 2D map on the CS2-sized map **400 million** |
 | **Team heat** and **Difference**, the whole map in view | 1 to 50 million | **50 million** |
 | **Lines** (where people went) | 1 to 5 million | 5 to 10 million |
 
@@ -40,29 +40,29 @@ Other programs were open but idle, and no game ran. They held about 5 GB of the 
 
 | Mode | 60 fps, whole map in view (p50 / p99 / max ms) | 30 fps, whole map in view (p50 / p99 / max ms) | Close zoom 60 / 30 fps | Next step |
 |---|---|---|---|---|
-| Heat, 3D spots | **100M** (16.7 / 18.1 / 19.5), not at 1M, 2M | **400M**, half the rows a moving frame (16.8 / 25.1 / 25.4) | below 1M / 5M | 700M: p99 587.3 ms, GPU busy 99 %, 25 % of the rows a frame |
-| Heat, 2D map from above | **100M** (16.7 / 17.8 / 18.8) | **400M**, half the rows a moving frame (16.7 / 20.8 / 20.9) | below 1M / 400M (not 10M, 20M) | 700M: p99 78.8 ms, GPU busy 99 %, 25 % of the rows a frame |
-| Team heat | **5M** (16.7 / 18.1 / 18.8), not at 1M | **50M** (16.7 / 19.5 / 19.9) | below 1M / 2M | not measured above 50M |
-| Difference | **50M** (16.7 / 18.0 / 24.9), not at 1M, 2M | **50M** (16.7 / 18.0 / 24.9) | 1M / 5M | not measured above 50M |
+| Heat, 3D spots | **100M** (16.7 / 18.1 / 19.5); 1M, 2M only after the fix in [Small loads](#small-loads) | **200M** (16.7 / 23.9 / 24.1) | below 1M / 5M | 400M, every row a frame (after the fix below): p99 42.0 ms, GPU busy 99 % |
+| Heat, 2D map from above | **100M** (16.7 / 17.8 / 18.8) | **400M**, every row a frame (after the fix below; p99 35.7, max 36.4) | below 1M / 400M (not 10M, 20M) | 700M: p99 78.8 ms, GPU busy 99 %, 25 % of the rows a frame (before the fix) |
+| Team heat | **5M** (16.7 / 18.1 / 18.8); 1M only after the fix in [Small loads](#small-loads) | **50M** (16.7 / 19.5 / 19.9) | below 1M / 2M | not measured above 50M |
+| Difference | **50M** (16.7 / 18.0 / 24.9), not at 1M, 2M (not measured again after the fix in [Small loads](#small-loads)) | **50M** (16.7 / 18.0 / 24.9) | 1M / 5M | not measured above 50M |
 | Lines | **5M** (16.7 / 17.8 / 26.5) | **5M** (16.7 / 17.8 / 26.5) | 5M / 5M | 10M: p99 86.1 ms, GPU busy 82 % |
 | Bars (3D columns) | **400M** (16.7 / 18.4 / 19.3) | **400M** (16.7 / 18.4 / 19.3) | 400M / 400M | 700M: stopped, free memory under 6 GB |
 | Cloud (volume) | **400M** (16.7 / 18.4 / 19.0) | **400M** (16.7 / 18.4 / 19.0) | 400M / 400M | 700M: stopped, free memory under 6 GB |
-| Figure overlay | below 1M | **2M** (16.7 / 20.2 / 25.3) | below 1M / 10M | 5M: p99 52.5 ms, GPU busy 26 % |
+| Figure overlay | **20M** after the fixes below (6.9 / 10.6 / 19.0; before them below 1M) | **20M** after the fixes (before them 2M: 16.7 / 20.2 / 25.3) | 20M / 20M after the fixes (before them below 1M / 10M) | 50M and up not measured again after the fixes (before them 5M: p99 52.5 ms, GPU busy 26 %) |
 
 ### Large open map (64 x 64 km, 160 units on the ground and in the air)
 
 | Mode | 60 fps, whole map in view (p50 / p99 / max ms) | 30 fps, whole map in view (p50 / p99 / max ms) | Close zoom 60 / 30 fps | Next step |
 |---|---|---|---|---|
-| Heat, 3D spots | **50M** (16.7 / 17.9 / 18.1) | **400M**, half the rows a moving frame (16.7 / 32.1 / 55.0) | 1M / 1M | 700M: p99 508.9 ms, GPU busy 99 %, 25 % of the rows a frame |
-| Heat, 2D map from above | **100M** (16.7 / 18.8 / 19.4) | **400M**, half the rows a moving frame (16.7 / 24.7 / 26.0) | 1M / 400M (not 10M) | 700M: p99 83.4 ms, GPU busy 99 %, 25 % of the rows a frame |
+| Heat, 3D spots | **50M** (16.7 / 17.9 / 18.1) | **200M** (16.7 / 31.4 / 32.0) | 1M / 1M | 400M, every row a frame: not measured again after the fix below (before it, half the rows a moving frame held 30 fps) |
+| Heat, 2D map from above | **100M** (16.7 / 18.8 / 19.4) | **200M** (16.7 / 24.1 / 24.4) | 1M / 400M (not 10M) | 400M, every row a frame: not measured again after the fix below (before it, half the rows a moving frame held 30 fps) |
 | Team heat | **1M** (16.7 / 17.8 / 20.1) | **50M** (16.7 / 20.1 / 20.4) | 1M / 1M | not measured above 50M |
 | Difference | **50M** (16.7 / 18.0 / 19.2) | **50M** (16.7 / 18.0 / 19.2) | 1M / 1M | not measured above 50M |
 | Lines | **1M** (16.7 / 17.6 / 18.4) | **10M** (16.7 / 31.1 / 215.9) | 10M / 10M | 50M: p99 108.8 ms, GPU busy 99 % |
 | Bars (3D columns) | **400M** (16.7 / 17.9 / 18.9) | **400M** (16.7 / 17.9 / 18.9) | 400M / 400M | 700M: stopped, free memory under 6 GB |
 | Cloud (volume) | **400M** (16.7 / 17.7 / 18.6) | **400M** (16.7 / 17.7 / 18.6) | 400M / 400M | 700M: stopped, free memory under 6 GB |
-| Figure overlay | below 1M | **10M** (16.6 / 19.7 / 20.5) | below 1M / 10M | 50M: the page's columns were released while shown: nothing drawn |
+| Figure overlay | below 1M (not measured again after the fix below) | **10M** (16.6 / 19.7 / 20.5) | below 1M / 10M | 50M: the page's columns were released while shown: nothing drawn (fixed since, see [Issues found by this benchmark](#issues-found-by-this-benchmark)) |
 
-"Not at 1M, 2M" means smaller loads missed that mark although the larger one held it; see [Small loads](#small-loads).
+"Not at 1M, 2M" means smaller loads missed that mark although the larger one held it; see [Small loads](#small-loads), which also has the fix.
 
 ## Results: the browser version
 
@@ -91,7 +91,7 @@ The same tool drives the viewer in a browser tab: Chromium (Playwright's build, 
 
 ## What "real time" means here
 
-- **Every point, every frame.** The default: each frame draws every row in view ([Sampling and budgets](sampling-and-budgets.md)); only the heat's resolution adapts. The probe compares, every frame, the rows drawn with the rows in view. Up to 268 million rows that was every row in every frame. Above that a moving frame draws an even sample (half the rows at 400 million, a quarter at 700 million) and the picture fills in as soon as the camera stops; the tables say so where it happened.
+- **Every point, every frame.** The default: each frame draws every row in view ([Sampling and budgets](sampling-and-budgets.md)); only the heat's resolution adapts. The probe compares, every frame, the rows drawn with the rows in view. In the app that is every row in every frame at any load. The benchmark first found a limit of 268 million rows a moving frame (a fixed table of the renderer; above it a moving frame drew an even sample: half the rows at 400 million, a quarter at 700 million); the app has no such limit since (below). A browser keeps it: there a moving frame draws at most 268 million rows, the picture fills in as soon as the camera stops, and the stats box says so ("Drawn while moving").
 - **Bars and cloud** count every row into a grid in the world once (0.2 to 1.1 s at 400 million rows), so moving the camera costs the same at any number of points. Paint (heat on the level's surfaces) is the same grid and was not timed: it needs a level, and its cost is the level's.
 - **The camera always moves.** Each mode was timed for 24 seconds: 8 s orbiting the whole map, 8 s panning over it at half the distance, 8 s flying in to 8 % of the framing distance and back out. The camera glides between the parts and never jumps. Where a result sat near a mark, it was run again for 2 minutes (40 s a part); those runs are the ones shown. A still camera costs far less: the view stops redrawing once the picture is complete.
 - **60 fps** means fewer than 1 % of frames missed a refresh of the 60 Hz screen: the 99th-percentile frame time (p99) within 2.5 ms of 16.7 ms. **30 fps** is the same within 2.5 ms of 33.3 ms. The frame time is what reaches the screen: the larger of the page's frame time and the native viewport's time between two pictures it presented.
@@ -104,7 +104,9 @@ Flying in until a few players fill the view makes each point cover many more pix
 
 ## Small loads
 
-On the CS2-sized map, loads of 1 and 2 million points showed late frames (p99 23 to 29 ms) while panning at half the distance, where 10 and 100 million did not (p99 18 ms); the orbit was fine at every size. The cause is on the card: in the pan the viewport's GPU time (p99) was 21 to 27 ms at 1 and 2 million rows and 9 to 13 ms at 10 and 100 million. Not yet found; one guess is how the heat is drawn at small loads ([Heat binning](heat-binning.md)). At most 2 % of their frames came later than 25 ms.
+On the CS2-sized map, loads of 1 and 2 million points showed late frames (p99 23 to 29 ms) while panning at half the distance, where 10 and 100 million did not (p99 18 ms); the orbit was fine at every size. The cause was on the card: in the pan the viewport's GPU time (p99) was 21 to 27 ms at 1 and 2 million rows and 9 to 13 ms at 10 and 100 million.
+
+**Found and fixed.** The heat picks its resolution by the GPU time it costs ([Heat binning](heat-binning.md)). At small loads the cheaper resolution cost so little that it stepped back up to the finer one, where sprites of the pan's size made the merge pass about seven times dearer (3 to 23 ms), and had to step down again: a late frame every time. It now remembers what each resolution cost for sprites of about this size and does not step back into one that was over the budget a moment ago. After the fix, in the pan at 1 million rows: viewport GPU p99 4.5 ms (heat 3D), 3.7 ms (2D map), 5.4 ms (Team heat), and 5.7 ms at 2 million (were 20.7 to 22.7 and 26.8 ms); presents in the pan p99 9 to 11 ms, none later than 18 ms. (These runs had the window's display at more than 60 Hz, so compare the GPU times.)
 
 ## The data
 
@@ -130,14 +132,20 @@ The first writes the data, then starts the app once per load (its window shown w
 ## What stopped each mode
 
 - **Heat (3D and 2D), Team heat, Difference, Lines:** the graphics card. At the next step it was busy 82 to 99 % of the time and the heat's GPU time passed the frame. Team heat costs a quarter to a third more than plain heat, Difference about the same; Lines draw a segment per pair of samples and cost the most.
-- **Heat above 268 million rows:** a moving frame carries at most 268,435,456 rows (65,536 blocks of 4,096, a fixed table of the renderer), so it draws an even share of the rows; at 700 million rows the heat's frames took 80 to 600 ms (p99), the card busy 99 %.
+- **Heat above 268 million rows:** a moving frame carried at most 268,435,456 rows (65,536 blocks of 4,096, a fixed table of the renderer), so it drew an even share of the rows; at 700 million rows the heat's frames took 80 to 600 ms (p99), the card busy 99 %. Since the fix the app's table grows with the load: at 400 million rows every row is drawn in every frame (viewport GPU p50 / p99 36.0 / 51.5 ms for heat in 3D, 27.4 / 36.3 ms for the 2D map), so the card alone decides.
 - **Bars and cloud:** memory. At 700 million rows the app held about 29 GB and building the grid would have taken the machine under 6 GB free, so the probe stopped it. A load of a billion rows stopped the same way while loading. With the RAM other programs held here free, the next step up would have room.
 - **Graphics memory:** each row takes 12 bytes on the card. Of the 11 GB the card had free, 9.5 GB were for rows (the rest kept for the heat and other programs): room for about 790 million rows. At 700 million the app's page kept every 5th row for its own work, while the core and the card held all of them ([Memory and budgets](memory-and-budgets.md#in-the-app-and-in-a-browser)).
-- **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time goes to the page's own work for the figures, not to the hardware's limits. At 20 million rows and more it could not be timed: see the open issues below.
+- **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time went to the page's own work for the figures, not to the hardware's limits. A profile showed where: each label's words were made again every frame, so the viewport's label layer read the label's look again every frame, and labels covered by another were thrown away and made afresh each time they came back. Since the fix words change at most every sixth frame (the selected and followed ones every frame) and a covered label is hidden and kept. On the CS2-sized map the overlay then held 60 fps with 1, 5 and 20 million rows (presents p99 10.3 to 11.4 ms; before, 21 ms at 1 million and 52.5 ms at 5 million), the card 11 to 12 % busy. (These runs had the window's display at more than 60 Hz.) Part of the old cost was the probe's own: with DevTools' network events on, every frame the page sent the viewport (up to 1.1 MB with the figures) was copied to the probe as well, and at 20 million rows the browser dropped the probe's connection. The probe now leaves network events off; the app itself never had them.
 
-## Open issues found by this benchmark
+## Issues found by this benchmark
 
-- **The figure overlay on 20 million rows or more empties the view.** Switching to the figure overlay on a core-built load of 20 or 50 million rows released the page's columns of the dataset while it was still shown: every column read as empty, and from then on nothing was drawn in any mode. At 200 and 400 million the overlay failed with an error instead. Up to 10 million it worked.
-- **Above 268 million rows a moving frame draws a sample**, by the size of the renderer's fixed block table, not by the hardware.
-- **Small loads late while moving** ([Small loads](#small-loads)): 1 and 2 million rows miss 60 fps where 10 to 100 million hold it.
-- **The figure overlay misses 60 fps at 1 million rows** with the card mostly idle (see above).
+Fixed since (2026-12-13):
+
+- **The figure overlay on 20 million rows or more emptied the view.** The overlay stands in for the loaded rows, and the app took that as the load no longer being shown and gave its columns back. It now keeps them while anything made from the load is shown. At 200 and 400 million the overlay failed with an error instead (a list of row numbers too long for the page); it is now built in slices. At 20 million the overlay is ready in 2.7 s and holds 60 fps, and heat in 3D after it draws every row; at 200 million it is ready after 48 s.
+- **Above 268 million rows a moving frame drew a sample**, by the size of the renderer's block table. The app's table now grows with the load; a browser keeps the limit and says so.
+- **Small loads late while moving** ([Small loads](#small-loads)).
+- **The figure overlay missed 60 fps at 1 million rows** with the card mostly idle (see [What stopped each mode](#what-stopped-each-mode)).
+
+Still open:
+
+- **Building the figure overlay blocks the page on very large loads**: about 2 s per 20 million rows in the page, 48 s until it was ready at 200 million.
