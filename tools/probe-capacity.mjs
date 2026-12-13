@@ -56,6 +56,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { held, heldAt, limiterOf, midway, partOf } from './capacity-limiter.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -307,6 +308,10 @@ const LOCK = arg('lock', null);
 const LOCK_TASK = arg('lock-task', null);
 const CPU_PROFILE = process.argv.includes('--cpu-profile');
 const STRICT = process.argv.includes('--strict');
+const PASSES = !process.argv.includes('--no-passes');
+// `--bisect 60|30`: after the ladder, loads between each mode's last pass and first miss until they are within 15 %.
+const BISECT = Number(arg('bisect', 0)) || 0;
+const BISECT_ROUNDS = Number(arg('bisect-rounds', 3));
 let failures = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ps = (cmd) =>
@@ -352,12 +357,12 @@ $n`).trim();
 }
 
 const MEMORY_PS = (appPid) => `
-$all = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR ProcessId=${appPid}" | Select-Object ProcessId,ParentProcessId,PrivatePageCount,CommandLine
+$all = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR ProcessId=${appPid}" | Select-Object ProcessId,ParentProcessId,PrivatePageCount,PeakPageFileUsage,CommandLine
 $app = $all | Where-Object { $_.ProcessId -eq ${appPid} }
 $browser = $all | Where-Object { $_.ParentProcessId -eq ${appPid} } | Select-Object -ExpandProperty ProcessId
 $r = $all | Where-Object { $browser -contains $_.ParentProcessId -and $_.CommandLine -match 'type=renderer' } | Sort-Object PrivatePageCount -Descending | Select-Object -First 1
 $free = [int64](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1024
-@{ app = [int64]$app.PrivatePageCount; page = [int64]$r.PrivatePageCount; free = $free } | ConvertTo-Json -Compress`;
+@{ app = [int64]$app.PrivatePageCount; appPeak = [int64]$app.PeakPageFileUsage * 1024; page = [int64]$r.PrivatePageCount; free = $free } | ConvertTo-Json -Compress`;
 /** The app's and its page's private bytes and the machine's free memory, without holding the event loop. */
 function memory(appPid) {
   if (!appPid) return Promise.resolve(null);
@@ -558,7 +563,8 @@ async function measure([mode, secs, refresh]) {
       if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
       levels.push(eng.live.heatScale ?? 1);
     }
-    const pr = (await times())?.intervals ?? [];
+    const tt = await times();
+    const pr = tt?.intervals ?? [];
     presents.push(...pr);
     const d = dts.slice(from);
     phases.push({
@@ -569,6 +575,8 @@ async function measure([mode, secs, refresh]) {
       gpuP99: qq(gpu.slice(gFrom), 0.99),
       presentP99: qq(pr, 0.99),
       presentMax: pr.length ? Math.max(...pr) : null,
+      // The viewport's passes (GPU) and phases (CPU) in this part, p50 / p99 / max / frames (profiling on).
+      passes: tt?.passes ?? null,
     });
   }
   const native = { intervals: presents };
@@ -665,6 +673,8 @@ async function openApp() {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
       HEAT3D_HIDDEN_WINDOW: '1',
+      // Each pass's GPU time and each CPU phase, read with the present times (`viewport_times` "passes").
+      ...(PASSES ? { HEAT3D_VIEWPORT_PROFILE: '1' } : {}),
       HEAT3D_DATA_DIR: join(out, 'data'),
       WEBVIEW2_USER_DATA_FOLDER: join(out, 'webview2'),
       APPDATA: join(out, 'appdata'),
@@ -829,17 +839,39 @@ async function profileOut(cdp, name) {
 
 const CSV = join(OUT, 'capacity.csv');
 const HEAD =
-  'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas';
+  'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas,limiter60,limiter30,zoom60,zoom30';
 if (!existsSync(CSV)) writeFileSync(CSV, `${HEAD}\n`);
 const f1 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : v.toFixed(1));
 const gb = (b) => (b ? (b / 2 ** 30).toFixed(2) : '');
 
-for (const rows of ROWS) {
+/** What the run is doing, for the memory timeline. */
+let label = 'start';
+
+/** The card's memory by buffer, the core's by column (the viewport's `times`) and the bytes of the page's copy. */
+async function heldNow(page) {
+  return page
+    .evaluate(async () => {
+      const eng = globalThis.__3dheat_engine;
+      const t = eng.renderer.times
+        ? await Promise.race([eng.renderer.times(), new Promise((r) => setTimeout(() => r(null), 5000))])
+        : null;
+      const st = (globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore).getState();
+      const d = st.dataset;
+      // Every typed array the page's dataset holds (its columns, shared with the core or its own copy).
+      const pageArrays = {};
+      for (const [k, v] of Object.entries(d ?? {})) if (ArrayBuffer.isView(v) && v.byteLength > 0) pageArrays[k] = v.byteLength;
+      return { vram: t?.vram ?? null, core: t?.core ?? null, pageArrays, pageRows: d?.count ?? 0 };
+    })
+    .catch((e) => ({ error: String(e?.message ?? e).slice(0, 300) }));
+}
+
+/** One load of `rows`, every mode of `modes` measured on it; null when there was not memory to start it. */
+async function runLoad(rows, modes) {
   guard('before the load');
   const free = Number(ps("(Get-Counter '\\Memory\\Available MBytes').CounterSamples.CookedValue").trim()) * 2 ** 20;
   if (free < MIN_FREE) {
     console.log(`${rows / 1e6}M: not started, ${(free / 2 ** 30).toFixed(1)} GB free`);
-    continue;
+    return null;
   }
   const files = await filesFor(MAP, rows);
   const t0 = Date.now();
@@ -852,20 +884,29 @@ for (const rows of ROWS) {
     files: files.length,
     size: [W, H],
     shown: s.shown,
-    asked: MODES,
+    asked: modes,
     modes: [],
   };
+  // The card's size, for the limiter's "card memory full".
+  try {
+    result.gpuTotalMb = Number(execFileSync('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)[0]);
+  } catch {}
   let aborted = null;
   let peakApp = 0;
   let peakPage = 0;
   let minFree = Infinity;
   let busy = false;
+  // The app's and the page's private bytes and the free memory each second, with what the run was doing.
+  const timeline = [];
+  const tl0 = Date.now();
+  label = 'start';
   const watch = setInterval(async () => {
     if (busy) return;
     busy = true;
     const m = await memory(s.pid);
     busy = false;
     if (!m) return;
+    timeline.push([(Date.now() - tl0) / 1000, m.app, m.page, m.free, label]);
     peakApp = Math.max(peakApp, m.app);
     peakPage = Math.max(peakPage, m.page);
     minFree = Math.min(minFree, m.free);
@@ -875,7 +916,7 @@ for (const rows of ROWS) {
     }
   }, 1000);
   try {
-    const errors = [];
+    const errors = (result.errors = []);
     s.page.on('console', (m) => m.type() === 'error' && errors.length < 10 && errors.push(m.text().slice(0, 300)));
     s.page.on('crash', () => (aborted = 'page crashed'));
     // How a page went away, when it did: the page closed, the DevTools connection lost, the last words in its console.
@@ -885,14 +926,25 @@ for (const rows of ROWS) {
     s.page.on('close', () => (result.gone ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} s: page closed`));
     s.page.context().browser()?.on('disconnected', () => (result.gone ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} s: DevTools connection lost`));
     result.lastConsole = last;
+    label = 'load';
     result.load = await load(s.page, files);
+    // What holds the memory once loaded: the card by buffer, the core by column, the page's copy.
+    label = 'loaded';
+    result.held = await heldNow(s.page);
+    // Once loaded, settled: what the load keeps (the timeline's peak is the build's).
+    await sleep(3000);
+    const settled = await memory(s.pid);
+    if (settled) timeline.push([(Date.now() - tl0) / 1000, settled.app, settled.page, settled.free, 'loaded']);
+    // The most the app held (commit) until loaded, as Windows counts it: the build's peak, sampled or not.
+    result.memory = { ...(result.memory ?? {}), loadPeak: settled?.appPeak ?? null, loaded: settled?.app ?? null };
     console.log(
       `${TARGET} ${MAP} ${rows / 1e6}M: ${result.load.ok ? `loaded ${result.load.rows} rows in ${(result.load.loadMs / 1000).toFixed(1)} s, GPU ${result.load.resident} dropped ${result.load.dropped} (${result.load.backend}, ${result.load.gpuName})` : `FAILED ${result.load.error}`}`,
     );
     if (result.load.ok) {
-      for (const mode of MODES) {
+      for (const mode of modes) {
         guard(`before ${mode}`);
         if (aborted) break;
+        label = mode;
         let got;
         const cdp = CPU_PROFILE ? await s.page.context().newCDPSession(s.page) : null;
         if (cdp) {
@@ -947,8 +999,14 @@ for (const rows of ROWS) {
         const work = Math.max(r.cpu?.p99 ?? 0, r.viewportGpu?.p99 ?? 0);
         // What reaches the screen: the page's frames and, in the app, the viewport's presents, the worse of the two.
         const seen = Math.max(r.p99, r.present?.p99 ?? 0);
-        r.fps60 = seen <= 1000 / 60 + 2.5;
-        r.fps30 = seen <= 1000 / 30 + 2.5;
+        // Judged as the benchmark's page has it: 60 and 30 fps with the whole map in view (orbit, pan), close zoom
+        // apart; `all60` / `all30` over the whole path.
+        r.all60 = seen <= 1000 / 60 + 2.5;
+        r.all30 = seen <= 1000 / 30 + 2.5;
+        r.fps60 = heldAt(partOf(r, 'view'), 60);
+        r.fps30 = heldAt(partOf(r, 'view'), 30);
+        r.zoom60 = heldAt(partOf(r, 'zoom'), 60);
+        r.zoom30 = heldAt(partOf(r, 'zoom'), 30);
         r.work60 = work <= 1000 / 60;
         r.work30 = work <= 1000 / 30;
         result.modes.push(r);
@@ -988,11 +1046,19 @@ for (const rows of ROWS) {
             r.work60 ? 1 : 0,
             r.work30 ? 1 : 0,
             `${r.canvas.w}x${r.canvas.h}@${r.canvas.dpr}`,
+            `"${limiterOf(result, partOf(r, 'view'), 60).kind}"`,
+            `"${limiterOf(result, partOf(r, 'view'), 30).kind}"`,
+            r.zoom60 ? 1 : 0,
+            r.zoom30 ? 1 : 0,
           ].join(',') + '\n',
         );
         console.log(
           `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
+        r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
+        r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);
+        r.limiterZoom30 = limiterOf(result, partOf(r, 'zoom'), 30);
+        console.log(`             limiter 60: ${r.limiter60.kind}: ${r.limiter60.text}`);
       }
     }
     result.errors = errors;
@@ -1002,7 +1068,7 @@ for (const rows of ROWS) {
   } finally {
     clearInterval(watch);
     result.aborted = aborted;
-    result.memory = { peakApp, peakPage, minFree, freeBefore: free };
+    result.memory = { ...(result.memory ?? {}), peakApp, peakPage, minFree, freeBefore: free, timeline };
     result.wallS = (Date.now() - t0) / 1000;
     if (s.log) {
       result.appExit = s.exited();
@@ -1020,7 +1086,101 @@ for (const rows of ROWS) {
     await s.close();
   }
   if (aborted) console.log(`  aborted: ${aborted}`);
+  return result;
 }
+
+// ---- what limited each number
+
+/** Loads between each mode's last pass and first miss at `BISECT` fps, until within 15 % (or `BISECT_ROUNDS`). */
+async function bisect(results) {
+  for (let round = 0; round < BISECT_ROUNDS; round++) {
+    const want = new Map();
+    for (const mode of MODES) {
+      const done = results.filter(Boolean).sort((x, y) => x.rows - y.rows);
+      const pass = done.filter((x) => held(x, mode, BISECT)).map((x) => x.rows);
+      const lo = pass.length ? Math.max(...pass) : null;
+      const fail = done.filter((x) => x.rows > (lo ?? 0) && !held(x, mode, BISECT)).map((x) => x.rows);
+      const hi = fail.length ? Math.min(...fail) : null;
+      if (lo === null || hi === null || hi / lo <= 1.15) continue;
+      const mid = midway(lo, hi);
+      if (mid) want.set(mid, [...(want.get(mid) ?? []), mode]);
+    }
+    if (!want.size) return;
+    for (const [rows, modes] of [...want].sort((a, b) => a[0] - b[0])) {
+      console.log(`bisect ${BISECT} fps, round ${round + 1}: ${rows / 1e6}M for ${modes.join(',')}`);
+      results.push(await runLoad(rows, modes));
+    }
+  }
+}
+
+/** Per map and mode: the largest load that held 60 and 30 fps and what stopped the next one, as `limiters.md` / `.json`. */
+function writeLimiters(all) {
+  const rows = [];
+  const modes = [...new Set(all.flatMap((x) => (x.modes ?? []).map((m) => m.mode)).concat(all.flatMap((x) => x.asked ?? [])))];
+  for (const mode of modes) {
+    const loads = all.filter((x) => (x.asked ?? []).includes(mode)).sort((a, b) => a.rows - b.rows);
+    if (!loads.length) continue;
+    const line = { map: loads[0].map, target: loads[0].target, mode };
+    for (const [key, fps, part] of [['60', 60, 'view'], ['30', 30, 'view'], ['Zoom60', 60, 'zoom'], ['Zoom30', 30, 'zoom']]) {
+      const ok = loads.filter((x) => held(x, mode, fps, part)).map((x) => x.rows);
+      const best = ok.length ? Math.max(...ok) : null;
+      const next = loads.find((x) => x.rows > (best ?? 0) && !held(x, mode, fps, part));
+      line[`best${key}`] = best;
+      line[`next${key}`] = next ? next.rows : null;
+      const r = next?.modes?.find((m) => m.mode === mode);
+      line[`limiter${key}`] = next ? limiterOf(next, r && partOf(r, part), fps) : { kind: 'untested', text: 'held at every load measured' };
+    }
+    rows.push(line);
+  }
+  // Memory a row at each load: the app's peak and once loaded, the core's columns, the card's rows, the page's copy.
+  const mem = all.map((x) => {
+    const loaded = x.memory?.timeline?.filter((t) => t[4] === 'loaded').at(-1);
+    const vr = x.held?.vram?.buffers ?? {};
+    const rowsVram = Object.entries(vr).filter(([k]) => /^chunk /.test(k)).reduce((a, [, v]) => a + v[0], 0);
+    const pageBytes = Object.values(x.held?.pageArrays ?? {}).reduce((a, b) => a + b, 0);
+    const shared = Object.entries(x.held?.core?.parts ?? {}).filter(([, v]) => v[1]).reduce((a, [, v]) => a + v[0], 0);
+    return {
+      rows: x.rows,
+      freeBeforeGb: x.memory?.freeBefore ? x.memory.freeBefore / 2 ** 30 : null,
+      // RAM the load took of the machine (free before less the least free): private bytes also count card memory.
+      ramPerRow: x.memory?.freeBefore && Number.isFinite(x.memory?.minFree) ? (x.memory.freeBefore - x.memory.minFree) / x.rows : null,
+      appPeakPerRow: x.memory?.peakApp ? x.memory.peakApp / x.rows : null,
+      appLoadedPerRow: loaded ? loaded[1] / x.rows : null,
+      // The app's commit peak until loaded (the build, the upload's card memory counted too).
+      loadPeakPerRow: x.memory?.loadPeak ? x.memory.loadPeak / x.rows : null,
+      corePerRow: x.held?.core ? x.held.core.held / x.rows : null,
+      coreSharedPerRow: x.held?.core ? shared / x.rows : null,
+      pagePerRow: pageBytes / x.rows,
+      vramRowsPerRow: rowsVram / x.rows,
+      vramAllocatedPerRow: x.held?.vram ? x.held.vram.allocated / x.rows : null,
+      vramTop: Object.entries(vr).slice(0, 8).map(([k, v]) => `${k} ${(v[0] / 2 ** 20).toFixed(0)} MB`),
+    };
+  });
+  writeFileSync(join(OUT, 'limiters.json'), JSON.stringify({ when: new Date().toISOString(), refresh: REFRESH, rows, mem }, null, 1));
+  const M = (v) => (v === null ? 'none' : `${v / 1e6}M`);
+  const B = (v) => (v === null || v === undefined ? '-' : v.toFixed(1));
+  const md = [
+    `Display ${REFRESH} Hz. Best = the largest load that held the mark (60 and 30 fps: the whole map in view; close zoom apart); limiter = what stopped the next load measured.`,
+    '',
+    '| target | map | mode | 60 fps | limiter at the next load (60) | 30 fps | limiter at the next load (30) | close zoom 60 / 30 | limiter at the next load (zoom 30) |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...rows.map(
+      (l) =>
+        `| ${l.target} | ${l.map} | ${l.mode} | ${M(l.best60)} | ${l.next60 ? `${M(l.next60)}: ` : ''}${l.limiter60.kind}: ${l.limiter60.text} | ${M(l.best30)} | ${l.next30 ? `${M(l.next30)}: ` : ''}${l.limiter30.kind}: ${l.limiter30.text} | ${M(l.bestZoom60)} / ${M(l.bestZoom30)} | ${l.nextZoom30 ? `${M(l.nextZoom30)}: ` : ''}${l.limiterZoom30.kind}: ${l.limiterZoom30.text} |`,
+    ),
+    '',
+    'Bytes a row: RAM the load took of the machine (free before), app private bytes peak / once loaded (these include card memory), core columns (shared with the page), page copy, card: rows / all allocated:',
+    '',
+    ...mem.map((m) => `- ${m.rows / 1e6}M: RAM ${B(m.ramPerRow)} (${B(m.freeBeforeGb)} GB free), app ${B(m.appPeakPerRow)} / ${B(m.appLoadedPerRow)} (load peak ${B(m.loadPeakPerRow)}), core ${B(m.corePerRow)} (${B(m.coreSharedPerRow)} shared), page ${B(m.pagePerRow)}, card ${B(m.vramRowsPerRow)} / ${B(m.vramAllocatedPerRow)}; ${m.vramTop.join(', ')}`),
+  ].join('\n');
+  writeFileSync(join(OUT, 'limiters.md'), `${md}\n`);
+  console.log(md);
+}
+
+const results = [];
+for (const rows of ROWS) results.push(await runLoad(rows, MODES));
+if (BISECT) await bisect(results);
+writeLimiters(results.filter(Boolean));
 // Playwright's connection or a sampler may hold the event loop: the run is over.
 if (STRICT && failures > 0) {
   console.log(`STRICT: ${failures} mode(s) failed or drew nothing`);

@@ -51,6 +51,34 @@ pub struct Profile {
     /// What the last heat pass drew (size, sprite texels), for the log line.
     pub info: String,
     list_copied: bool,
+    /// The same readings since the last `take_json` (a probe's span), apart from the log's.
+    taken_gpu: BTreeMap<&'static str, Vec<f32>>,
+    taken_cpu: BTreeMap<&'static str, Vec<f32>>,
+}
+
+/// Readings kept a label between two `take_json`s at most (a probe reads every few seconds).
+const TAKEN_MAX: usize = 1 << 16;
+
+fn keep(m: &mut BTreeMap<&'static str, Vec<f32>>, k: &'static str, v: f32) {
+    let e = m.entry(k).or_default();
+    if e.len() < TAKEN_MAX {
+        e.push(v);
+    }
+}
+
+/// `{"label":[p50,p99,max,n],...}` of each label's readings, emptied.
+pub fn quantiles_json(m: &mut BTreeMap<&'static str, Vec<f32>>) -> String {
+    let mut parts = Vec::new();
+    for (k, v) in m.iter_mut() {
+        if v.is_empty() {
+            continue;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        let q = |p: f32| v[((v.len() - 1) as f32 * p).round() as usize];
+        parts.push(format!("{k:?}:[{:.3},{:.3},{:.3},{}]", q(0.5), q(0.99), v[v.len() - 1], v.len()));
+    }
+    m.clear();
+    format!("{{{}}}", parts.join(","))
 }
 
 impl Profile {
@@ -195,7 +223,17 @@ impl Profile {
         }
         for (k, v) in std::mem::take(&mut self.cpu_now) {
             self.cpu_ms.entry(k).or_default().push(v);
+            keep(&mut self.taken_cpu, k, v);
         }
+    }
+
+    /// Each pass's GPU time and each CPU phase a frame since the last call, as p50 / p99 / max / frames
+    /// (`{"gpu":{..},"cpu":{..}}`, `viewport_times` "passes"); null while not profiling.
+    pub fn take_json(&mut self) -> String {
+        if !self.on {
+            return "null".to_owned();
+        }
+        format!("{{\"gpu\":{},\"cpu\":{}}}", quantiles_json(&mut self.taken_gpu), quantiles_json(&mut self.taken_cpu))
     }
 
     /// The readings that have arrived (after `device.poll`), and every few seconds the log line.
@@ -233,6 +271,7 @@ impl Profile {
                             }
                             for (k, v) in sums {
                                 self.gpu_ms.entry(k).or_default().push(v);
+                                keep(&mut self.taken_gpu, k, v);
                             }
                         }
                         slot.buf.unmap();
@@ -266,5 +305,21 @@ impl Profile {
         let cpu = fmt(&mut self.cpu_ms);
         crate::note(&format!("viewport profile gpu ms p50/p99/max: {gpu}"));
         crate::note(&format!("viewport profile cpu ms p50/p99/max: {cpu}{extra} | {}", self.info));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantiles_per_label_then_empty() {
+        let mut m: BTreeMap<&'static str, Vec<f32>> = BTreeMap::new();
+        for v in [3.0, 1.0, 2.0] {
+            keep(&mut m, "bin", v);
+        }
+        keep(&mut m, "fold", 0.5);
+        assert_eq!(quantiles_json(&mut m), r#"{"bin":[2.000,3.000,3.000,3],"fold":[0.500,0.500,0.500,1]}"#);
+        assert_eq!(quantiles_json(&mut m), "{}");
     }
 }

@@ -859,7 +859,10 @@ pub(crate) fn finish(g: Gathered, spec: &BuildSpec, t0: Instant, progress: &(dyn
     progress("sort", 0.0);
     let t_sort = Instant::now();
     let order: Option<Vec<u32>> = match &time32 {
-        Some(t) if !t.par_windows(2).all(|w| !(w[1] < w[0])) => Some(stable_order(t)),
+        // `HEAT3D_BUILD_SORT=keys` sorts every load (to measure what the merge saves).
+        Some(t) if !t.par_windows(2).all(|w| !(w[1] < w[0])) => Some(
+            (std::env::var("HEAT3D_BUILD_SORT").as_deref() != Ok("keys")).then(|| merge_order(t, &b_start)).flatten().unwrap_or_else(|| stable_order(t)),
+        ),
         _ => None,
     };
     let teams_dropped = if team.is_some() && team_dict.labels.len() > MAX_GROUPS { team_dict.labels.len() } else { 0 };
@@ -1047,6 +1050,71 @@ pub fn stable_order(t: &[f32]) -> Vec<u32> {
     let mut keys: Vec<u64> = t.par_iter().enumerate().map(|(i, &v)| ((sortable(v) as u64) << 32) | i as u64).collect();
     keys.par_sort_unstable();
     keys.par_iter().map(|&k| k as u32).collect()
+}
+
+/// The same order as `stable_order` where the rows are runs each already in time order (the files of a load,
+/// `starts` their first rows): the runs merged, 4 bytes a row instead of the sort's 8-byte keys and its 4-byte
+/// result at once (capacity benchmark 2026-12-13: the sort was the build's memory peak). None when a run is not
+/// in order or the runs are not a cover of the rows (then `stable_order`).
+pub fn merge_order(t: &[f32], starts: &[usize]) -> Option<Vec<u32>> {
+    let n = t.len();
+    assert!(n <= u32::MAX as usize, "rows past 2^32 need wider row ids");
+    if n == 0 || starts.first() != Some(&0) || !starts.windows(2).all(|w| w[0] < w[1]) || *starts.last().unwrap() >= n || starts.len() > 1 << 16 {
+        return None;
+    }
+    let runs: Vec<(usize, usize)> = starts.iter().enumerate().map(|(k, &a)| (a, starts.get(k + 1).copied().unwrap_or(n))).collect();
+    let key = |i: usize| ((sortable(t[i]) as u64) << 32) | i as u64;
+    // Within a run the keys rise (time in order, the row id rising): a run whose time falls is not one.
+    if !runs.par_iter().all(|&(a, b)| t[a..b].windows(2).all(|w| sortable(w[0]) <= sortable(w[1]))) {
+        return None;
+    }
+    // Parts of the output, cut at keys sampled over every run: each part merges its share of each run.
+    let parts = (rayon::current_num_threads() * 4).max(1);
+    let mut sample: Vec<u64> = (0..parts * 16).map(|j| key(((j as u64 * n as u64) / (parts as u64 * 16)) as usize)).collect();
+    sample.sort_unstable();
+    let mut cuts: Vec<u64> = (1..parts).map(|p| sample[p * 16]).collect();
+    cuts.dedup();
+    // Each cut's place in each run (the first key at or past it).
+    let lower = |c: u64, (a, b): (usize, usize)| -> usize {
+        let (mut lo, mut hi) = (a, b);
+        while lo < hi {
+            let m = (lo + hi) / 2;
+            if key(m) < c {
+                lo = m + 1;
+            } else {
+                hi = m;
+            }
+        }
+        lo
+    };
+    let bounds: Vec<Vec<usize>> = std::iter::once(runs.iter().map(|r| r.0).collect())
+        .chain(cuts.iter().map(|&c| runs.iter().map(|&r| lower(c, r)).collect()))
+        .chain(std::iter::once(runs.iter().map(|r| r.1).collect()))
+        .collect();
+    let mut order = vec![0u32; n];
+    let mut rest: &mut [u32] = &mut order;
+    let mut slices = Vec::with_capacity(bounds.len() - 1);
+    for w in bounds.windows(2) {
+        let len: usize = w[0].iter().zip(&w[1]).map(|(a, b)| b - a).sum();
+        let (head, tail) = std::mem::take(&mut rest).split_at_mut(len);
+        slices.push((head, w[0].clone(), w[1].clone()));
+        rest = tail;
+    }
+    slices.into_par_iter().for_each(|(out, from, to)| {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+        let mut at = from;
+        let mut heap: BinaryHeap<Reverse<(u64, usize)>> = (0..at.len()).filter(|&r| at[r] < to[r]).map(|r| Reverse((key(at[r]), r))).collect();
+        for o in out.iter_mut() {
+            let Reverse((k, r)) = heap.pop().expect("as many rows as the part holds");
+            *o = k as u32;
+            at[r] += 1;
+            if at[r] < to[r] {
+                heap.push(Reverse((key(at[r]), r)));
+            }
+        }
+    });
+    Some(order)
 }
 
 fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, deferred: bool) -> Result<Block> {
@@ -1775,6 +1843,36 @@ mod tests {
         assert_eq!(stamp_seconds("2024-03-05T17:42"), Some(1709660520.0));
         assert_eq!(stamp_seconds("2024-02-30 10:00"), None);
         assert_eq!(stamp_seconds("x"), None);
+    }
+
+    // Capacity benchmark 2026-12-13: a load of files each in time order is merged, not sorted (the sort's keys
+    // were the build's memory peak); the order is the sort's, ties and NaN included.
+    #[test]
+    fn merged_runs_give_the_sorts_order() {
+        let mut seed = 7u64;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for (runs, len) in [(1usize, 1000usize), (3, 7), (70, 3000), (5, 1)] {
+            let mut t = Vec::new();
+            let mut starts = Vec::new();
+            for _ in 0..runs {
+                starts.push(t.len());
+                let mut v: Vec<f32> = (0..len).map(|_| (rnd() % 500) as f32 * 0.5 - 20.0).collect();
+                if rnd() % 4 == 0 {
+                    v.push(f32::NAN);
+                    v.push(f32::INFINITY);
+                }
+                v.sort_by(|a, b| sortable(*a).cmp(&sortable(*b)));
+                t.extend(v);
+            }
+            assert_eq!(merge_order(&t, &starts).expect("runs in order"), stable_order(&t), "{runs} runs of {len}");
+        }
+        // Not a cover of the rows, or a run out of order: left to the sort.
+        assert_eq!(merge_order(&[1.0, 2.0, 0.0], &[0, 2]), Some(vec![2, 0, 1]));
+        assert_eq!(merge_order(&[2.0, 1.0, 0.0], &[0, 2]), None);
+        assert_eq!(merge_order(&[1.0, 2.0], &[1]), None);
     }
 
     #[test]

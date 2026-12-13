@@ -19,6 +19,7 @@ pub mod heattiles;
 pub mod labels;
 pub mod occlusion;
 pub mod loader;
+pub mod memreport;
 pub mod overlays;
 pub mod ranges;
 pub mod packet;

@@ -187,9 +187,16 @@ struct HeatBin {
     lut_params: wgpu::Buffer,
     lut_buf: wgpu::Buffer,
     list: wgpu::Buffer,
-    /// Rows the list holds now (`listRowsFor`), and this frame's rounds of plan entries (`listRounds`).
+    /// Rows the list holds now (`list_capacity`), and this frame's rounds of plan entries (`listRounds`).
     list_rows: u32,
     rounds: Vec<Vec<usize>>,
+    /// The most rows a frame asked to list, with room to spare (`list_need_after`): the list is sized by
+    /// it, not by every row of the plan (4 B a row of the card, 1.5 GB at 400M rows, almost all unused).
+    list_need: u32,
+    /// Read-backs of the list's counters (rows asked and room per entry), never waited on.
+    list_reads: Vec<ListRead>,
+    /// Frames drawn with too little room: their heat is drawn again (`heatRedo` in the snapshot).
+    list_redo: u32,
     args: wgpu::Buffer,
     bins: Option<wgpu::Buffer>,
     grid: Option<BinGrid>,
@@ -242,16 +249,105 @@ fn list_rounds(slots: &[u32], capacity: u32) -> (Vec<u32>, Vec<Vec<usize>>) {
     (bases, rounds)
 }
 
+/// A read-back of the heat list's counters (`HeatBin::list_reads`), as `prof.rs` reads its stamps.
+struct ListRead {
+    buf: wgpu::Buffer,
+    state: Arc<std::sync::atomic::AtomicU8>,
+}
+
+const LIST_READ_FREE: u8 = 0;
+const LIST_READ_WRITTEN: u8 = 1;
+const LIST_READ_MAPPING: u8 = 2;
+const LIST_READ_MAPPED: u8 = 3;
+const LIST_READ_FAILED: u8 = 4;
+
+/// The rows the list holds for a plan of `total` rows: every row while that is few (at most `BIN_LIST_ROWS`,
+/// or what frames asked for, `need`), else the need; never past the card's `max_rows`. A need past the card's
+/// limit holds every row the card allows, in rounds (`list_rounds`), as before.
+fn list_capacity(total: u64, need: u32, max_rows: u32) -> u32 {
+    let floor = (BIN_LIST_ROWS as u64).max(need as u64);
+    total.max(BIN_LIST_ROWS as u64).min(floor).min(max_rows as u64) as u32
+}
+
+/// Each plan entry's room in a list of `capacity` rows: all its rows when the plan fits, else a share by its
+/// rows (the sum within `capacity`, so one round). Rows asked past an entry's room are binned at the largest
+/// radius for that frame; the read-back grows the list and the frame is drawn again (`list_need_after`).
+fn list_rooms(slots: &[u32], capacity: u32) -> Vec<u32> {
+    let total: u64 = slots.iter().map(|&n| n as u64).sum();
+    if total <= capacity as u64 {
+        return slots.to_vec();
+    }
+    slots.iter().map(|&n| ((n as u64 * capacity as u64) / total) as u32).collect()
+}
+
+/// After a frame's counters (rows asked and room, per entry): the need to size the list by, when some entry
+/// asked past its room - every row asked, half again, at most the card's - else None.
+fn list_need_after(asked: &[u32], room: &[u32], max_rows: u32) -> Option<u32> {
+    let over = asked.iter().zip(room).any(|(a, r)| a > r);
+    if !over {
+        return None;
+    }
+    let sum: u64 = asked.iter().map(|&a| a as u64).sum();
+    Some((sum + sum / 2).max(BIN_LIST_ROWS as u64).min(max_rows as u64) as u32)
+}
+
+impl HeatBin {
+    /// This frame's list counters into a free read-back slot (none free: this frame goes unread).
+    fn copy_list_counts(&self, encoder: &mut wgpu::CommandEncoder) {
+        use std::sync::atomic::Ordering;
+        if let Some(r) = self.list_reads.iter().find(|r| r.state.load(Ordering::Acquire) == LIST_READ_FREE) {
+            encoder.copy_buffer_to_buffer(&self.list, 0, &r.buf, 0, BIN_LIST_HEAD as u64 * 4);
+            r.state.store(LIST_READ_WRITTEN, Ordering::Release);
+        }
+    }
+
+    /// After the submit: the written read-backs mapped, never waited on.
+    fn list_read_submitted(&self) {
+        use std::sync::atomic::Ordering;
+        for r in &self.list_reads {
+            if r.state.load(Ordering::Acquire) == LIST_READ_WRITTEN {
+                r.state.store(LIST_READ_MAPPING, Ordering::Release);
+                let state = r.state.clone();
+                r.buf.slice(..).map_async(wgpu::MapMode::Read, move |res| state.store(if res.is_ok() { LIST_READ_MAPPED } else { LIST_READ_FAILED }, Ordering::Release));
+            }
+        }
+    }
+
+    /// The counters that have come back: an entry that asked past its room grows the list, and the frame's
+    /// heat is drawn again (`list_redo`).
+    fn read_list(&mut self, max_rows: u32) {
+        use std::sync::atomic::Ordering;
+        let mut grow = None;
+        for r in &self.list_reads {
+            match r.state.load(Ordering::Acquire) {
+                LIST_READ_MAPPED => {
+                    if let Ok(data) = r.buf.slice(..).get_mapped_range() {
+                        let w: &[u32] = bytemuck::cast_slice(&data);
+                        let (asked, room) = w.split_at(BIN_SLOTS as usize);
+                        if let Some(n) = list_need_after(asked, &room[..BIN_SLOTS as usize], max_rows) {
+                            grow = Some(grow.unwrap_or(0).max(n));
+                        }
+                    }
+                    r.buf.unmap();
+                    r.state.store(LIST_READ_FREE, Ordering::Release);
+                }
+                LIST_READ_FAILED => r.state.store(LIST_READ_FREE, Ordering::Release),
+                _ => {}
+            }
+        }
+        if let Some(n) = grow.filter(|&n| n > self.list_need) {
+            crate::note(&format!("viewport: heat list asked for more room: sized for {n} rows, the frame drawn again"));
+            self.list_need = n;
+            self.list_redo += 1;
+        }
+    }
+}
+
 /// `listMaxRows`: the rows the device's limits let the list hold (one storage binding, one buffer, less the counters).
 fn list_max_rows(limits: &wgpu::Limits) -> u32 {
     ((limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size) / 4).saturating_sub(BIN_LIST_HEAD as u64).min(u32::MAX as u64) as u32
 }
 
-/// `listRowsFor`: every row of the plan, as far as the card's limits (`list_max_rows`) let it.
-fn list_rows_for(slots: &[u32], max_rows: u32) -> u32 {
-    let total: u64 = slots.iter().map(|&n| n as u64).sum();
-    (BIN_LIST_ROWS as u64).max(total).min(max_rows as u64) as u32
-}
 
 fn channels_for(f: &BinFrame) -> u32 {
     3 + f.perspective as u32 + (f.perspective && f.signed) as u32 + if f.team { 3 } else { 0 }
@@ -291,7 +387,7 @@ pub struct Stats {
     /// Packets whose heat was not drawn: a later one in the same present started the heat over.
     pub superseded: u64,
     pub binned: bool,
-    /// The heat list (`list_rows_for`): rows it holds, the most the card's limits let it hold, and
+    /// The heat list (`list_capacity`): rows it holds, the most the card's limits let it hold, and
     /// the rounds the last binned frame took (1 unless the card's limits are small).
     pub list_rows: u32,
     pub list_max_rows: u32,
@@ -556,6 +652,9 @@ pub struct Renderer {
     last_frame: Option<Packet>,
     /// A picture of the viewport's own clock is drawn (`clock.rs`): not one of the page's packets.
     carried: bool,
+    /// The last packet whose heat started over and was binned, with the list's need it was drawn with: drawn
+    /// again when the list grew after it (`take_heat_redo`), so a still view shows every listed row exactly.
+    last_heat: Option<(Packet, u32)>,
     curve_dirty: bool,
     binned: bool,
     readbacks: Vec<Readback>,
@@ -912,6 +1011,14 @@ impl Renderer {
                 list: buf("heat bin list", (BIN_LIST_HEAD + BIN_LIST_ROWS) as u64 * 4, storage | wgpu::BufferUsages::COPY_SRC),
                 list_rows: BIN_LIST_ROWS,
                 rounds: Vec::new(),
+                list_need: 0,
+                list_reads: (0..3)
+                    .map(|_| ListRead {
+                        buf: buf("heat list read", BIN_LIST_HEAD as u64 * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
+                        state: Arc::new(std::sync::atomic::AtomicU8::new(LIST_READ_FREE)),
+                    })
+                    .collect(),
+                list_redo: 0,
                 args: buf("heat bin draws", BIN_SLOTS as u64 * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::INDIRECT),
                 bins: None,
                 grid: None,
@@ -1001,6 +1108,7 @@ impl Renderer {
             value_cols: (String::new(), String::new()),
             last_frame: None,
             carried: false,
+            last_heat: None,
             curve_dirty: true,
             binned: false,
             readbacks: Vec::new(),
@@ -1670,6 +1778,8 @@ impl Renderer {
                     self.timer.heat_begin(&mut encoder);
                     if later.is_none() {
                         self.draw_heat(&mut encoder, p, false);
+                        // Drawn whole (not onto earlier heat): it can be drawn again as it was.
+                        self.last_heat = (p.f(F_ACCUM) as u32 == 0 && self.binned).then(|| (p.clone(), self.bin.as_ref().map_or(0, |b| b.list_need)));
                     }
                     // The direction field is cleared by the later packet only where it draws one.
                     if p.f(F_DIR_FIELD) > 0.0 && !later.is_some_and(|r| packets[r].f(F_DIR_FIELD) > 0.0) {
@@ -1776,6 +1886,9 @@ impl Renderer {
         self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
         self.timer.submitted(&self.queue);
         self.prof.submitted();
+        if let Some(b) = &self.bin {
+            b.list_read_submitted();
+        }
         self.prof.cpu("submit");
         self.map_readbacks();
         self.last_frame = Some(p);
@@ -3158,9 +3271,13 @@ impl Renderer {
         }
         self.queue.write_buffer(&b.params, 0, bytemuck::cast_slice(&w));
 
-        // The list: counters zeroed, each entry room for all its rows, in rounds that fit (`begin`).
+        // The list: counters zeroed, sized by the rows frames asked to list (not every row of the plan),
+        // each entry room for its share; a need past the card's limits holds every row in rounds (`begin`).
         let max_rows = list_max_rows(&device.limits());
-        let rows = list_rows_for(slots, max_rows);
+        b.read_list(max_rows);
+        let total: u64 = slots.iter().map(|&n| n as u64).sum();
+        let rows = list_capacity(total, b.list_need, max_rows);
+        let rooms = if b.list_need >= max_rows { slots.iter().map(|&n| n.min(rows)).collect() } else { list_rooms(slots, rows) };
         if rows > b.list_rows {
             crate::note(&format!("viewport: heat list grows to {rows} rows ({} MB; the card allows {max_rows})", (rows as u64 * 4) >> 20));
             b.list = device.create_buffer(&wgpu::BufferDescriptor {
@@ -3171,10 +3288,10 @@ impl Renderer {
             });
             b.list_rows = rows;
         }
-        let (bases, rounds) = list_rounds(slots, b.list_rows);
+        let (bases, rounds) = list_rounds(&rooms, b.list_rows);
         b.rounds = rounds;
         let mut head = vec![0u32; BIN_LIST_HEAD as usize];
-        for (i, &n) in slots.iter().enumerate().take(BIN_SLOTS as usize) {
+        for (i, &n) in rooms.iter().enumerate().take(BIN_SLOTS as usize) {
             head[BIN_SLOTS as usize + i] = n.min(b.list_rows);
         }
         self.queue.write_buffer(&b.list, 0, bytemuck::cast_slice(&head));
@@ -3328,6 +3445,7 @@ impl Renderer {
                 drop(c);
                 self.prof.mark(encoder, "resolve");
                 self.prof.copy_list(encoder, &b.list);
+                b.copy_list_counts(encoder);
             }
             let mut pass = into(encoder, target);
             if last {
@@ -3855,9 +3973,24 @@ impl Renderer {
         }
     }
 
+    /// The last binned heat packet again, when the list grew after it was drawn (rows it asked to list were
+    /// binned at the largest radius for want of room): the viewport draws it once more, still views included.
+    pub fn take_heat_redo(&mut self) -> Option<Packet> {
+        let need = self.bin.as_ref()?.list_need;
+        let (p, drawn) = self.last_heat.as_mut()?;
+        if *drawn >= need {
+            return None;
+        }
+        *drawn = need;
+        Some(p.clone())
+    }
+
     /// Hands over read-backs that have arrived; call between frames.
     pub fn poll(&mut self) {
         let _ = self.device.poll(wgpu::PollType::Poll);
+        if let Some(b) = self.bin.as_mut() {
+            b.read_list(list_max_rows(&self.device.limits()));
+        }
         self.timer.collect();
         let mut i = 0;
         while i < self.readbacks.len() {
@@ -3936,6 +4069,12 @@ impl Renderer {
     }
 
     /// Present intervals and CPU times since the last call.
+    /// Frames whose heat asked the list for more room than it had (`HeatBin::read_list`): the page draws
+    /// the heat again when this moves (`heatRedo`).
+    pub fn heat_redo(&self) -> u32 {
+        self.bin.as_ref().map_or(0, |b| b.list_redo)
+    }
+
     pub fn take_times(&mut self) -> (Vec<f32>, Vec<f32>) {
         (std::mem::take(&mut self.stats.intervals), std::mem::take(&mut self.stats.cpu))
     }
@@ -4001,30 +4140,52 @@ mod tests {
         let small = list_max_rows(&lim(128 << 20, 256 << 20));
         assert_eq!(big, 2_147_483_644 / 4 - BIN_LIST_HEAD);
         assert_eq!(small, (32 << 20) - BIN_LIST_HEAD);
-        assert_eq!(list_rows_for(&[100], big), BIN_LIST_ROWS);
-        // 17 matches, 6.8M rows: a list of 4.2M turned 2.6M of them away; now one round.
+        assert_eq!(list_capacity(100, 0, big), BIN_LIST_ROWS);
+        // A small plan: every row has room, one round.
+        let slots = vec![200_000u32; 17];
+        let rows = list_capacity(3_400_000, 0, big);
+        assert_eq!(list_rooms(&slots, rows), slots);
+        // 17 matches, 6.8M rows, 6.7M of them across occlusion edges (2026-11-29): the first frame shares 4.2M
+        // of room by rows and asks past it; the read-back sizes the list for every row asked, and the next frame
+        // has room for all of them.
         let slots = vec![400_000u32; 17];
-        let rows = list_rows_for(&slots, big);
+        let rows = list_capacity(6_800_000, 0, big);
+        assert_eq!(rows, BIN_LIST_ROWS);
+        let rooms = list_rooms(&slots, rows);
+        assert!(rooms.iter().sum::<u32>() <= rows);
+        assert_eq!(list_rounds(&rooms, rows).1.len(), 1);
+        let asked = vec![394_000u32; 17];
+        let need = list_need_after(&asked, &rooms, big).expect("asked past the room");
+        let rows = list_capacity(6_800_000, need, big);
         assert_eq!(rows, 6_800_000);
-        let (bases, rounds) = list_rounds(&slots, rows);
-        assert_eq!(rounds.len(), 1);
-        assert!(slots.iter().zip(&bases).all(|(n, b)| b + n <= rows));
-        // 200M rows: one round on the big card, rounds on the small one, each entry whole.
-        let slots = vec![1u32 << 20; 200];
-        assert_eq!(list_rounds(&slots, list_rows_for(&slots, big)).1.len(), 1);
-        let rows = list_rows_for(&slots, small);
+        assert_eq!(list_rooms(&slots, rows), slots);
+        assert_eq!(list_need_after(&asked, &slots, big), None);
+    }
+
+    // Capacity benchmark 2026-12-13: the list had room for every row of the plan, 4 B a row of the card (1.5 GB at
+    // 400M rows) while frames listed almost none: it holds what frames ask for now.
+    #[test]
+    fn heat_list_sized_by_what_frames_ask() {
+        let big = 536_870_399;
+        let slots = vec![1u32 << 23; 48];
+        let total = 48u64 << 23;
+        assert_eq!(list_capacity(total, 0, big), BIN_LIST_ROWS);
+        let rooms = list_rooms(&slots, BIN_LIST_ROWS);
+        assert_eq!(rooms, vec![(BIN_LIST_ROWS as u64 * (1 << 23) / total) as u32; 48]);
+        assert_eq!(list_need_after(&vec![1000; 48], &rooms, big), None);
+        // A close view listing many wide sprites: grown to half again what was asked, at most the card's.
+        let asked = vec![1u32 << 20; 48];
+        assert_eq!(list_need_after(&asked, &rooms, big), Some(((48u64 << 20) * 3 / 2) as u32));
+        assert_eq!(list_need_after(&vec![1u32 << 23; 48], &rooms, big), Some(big));
+        // A need past the card's limits: every row of each entry, in rounds that fit (small cards, as before).
+        let small = (32 << 20) - BIN_LIST_HEAD;
+        let rows = list_capacity(total, small, small);
         assert_eq!(rows, small);
-        let (bases, rounds) = list_rounds(&slots, rows);
-        assert_eq!(rounds.len(), 7);
-        assert_eq!(rounds.concat(), (0..200).collect::<Vec<_>>());
-        for round in &rounds {
-            let mut used = 0;
-            for &i in round {
-                assert_eq!(bases[i], used);
-                used += slots[i];
-            }
-            assert!(used <= rows);
-        }
+        let full: Vec<u32> = slots.iter().map(|&n| n.min(rows)).collect();
+        let (bases, rounds) = list_rounds(&full, rows);
+        assert_eq!(rounds.len(), 16);
+        assert_eq!(rounds.concat(), (0..48).collect::<Vec<_>>());
+        assert!(rounds.iter().all(|r| r.iter().map(|&i| full[i]).sum::<u32>() <= rows && r.iter().all(|&i| bases[i] + full[i] <= rows)));
     }
 
     #[test]

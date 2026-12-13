@@ -683,6 +683,24 @@ impl Dataset {
         cols + kept + order + derive
     }
 
+    /// What this dataset holds, part by part (`held_bytes` summed is the same): each column (bytes, and
+    /// whether it lives in memory shared with the viewer's window), then the row map of the columns
+    /// read later (`kept`), the load order (`order`) and what the added columns are still to be worked
+    /// out from (`derive`). The capacity probe books the app's memory by it.
+    pub fn held_parts(&self) -> Vec<(String, usize, bool)> {
+        let mut v: Vec<(String, usize, bool)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.view().bytes().len(), matches!(c, Stored::Shared(..)))).collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        let kept: usize = self.kept.as_ref().map_or(0, |(k, s)| k.iter().map(|v| v.len() * 4).sum::<usize>() + s.len() * 8);
+        let order = self.order.as_ref().map_or(0, |o| o.len() * 4);
+        let derive = self.derive.lock().unwrap().as_ref().map_or(0, |d| d.order.as_ref().map_or(0, |o| o.len() * 4) + d.held.iter().map(|(_, v)| v.len() * 4).sum::<usize>());
+        for (name, bytes) in [("(kept)", kept), ("(order)", order), ("(derive)", derive)] {
+            if bytes > 0 {
+                v.push((name.to_owned(), bytes, false));
+            }
+        }
+        v
+    }
+
     /// Each column held: its name, element type and length.
     pub fn columns_held(&self) -> Vec<(String, Elem, usize)> {
         let mut v: Vec<(String, Elem, usize)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.view().elem(), c.view().len())).collect();

@@ -562,7 +562,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     data.core = ds.clone();
                     data.budget.store(budget, Ordering::SeqCst);
                     if let Some(ds) = ds {
-                        let (device, tx, g, budget) = (r.device.clone(), tx.clone(), data.generation.clone(), data.budget.clone());
+                        let (device, queue, tx, g, budget) = (r.device.clone(), r.queue.clone(), tx.clone(), data.generation.clone(), data.budget.clone());
                         std::thread::Builder::new()
                             .name("viewport chunks".into())
                             .spawn(move || {
@@ -582,6 +582,13 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                                     match crate::guard_panic("viewport: chunk upload", || loader::upload_chunk(&device, &ds, i)) {
                                         Some(Ok(c)) => {
                                             used += bytes;
+                                            // The chunk's copy to the card in this thread's own submit, waited for
+                                            // before the next chunk is packed: its staging (as big as the chunk) is
+                                            // freed at once instead of piling up until a frame's submit takes every
+                                            // waiting copy along (host RAM a row at the load's peak, and frames
+                                            // carrying hundreds of megabytes of copies).
+                                            queue.submit(std::iter::empty());
+                                            crate::stage::wait_for_queue(&device, &queue);
                                             let _ = tx.send(Msg::Chunk(gen, c));
                                         }
                                         Some(Err(e)) => {
@@ -807,14 +814,19 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     let ways = std::mem::take(&mut transit).iter().map(|t| format!("[{},{:.3},{:.3},{},{:.3}]", t[0], t[1], t[2], t[3], t[4])).collect::<Vec<_>>().join(",");
                     let st = std::mem::take(&mut steps).iter().map(|t| format!("[{:.1},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2}]", t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8])).collect::<Vec<_>>().join(",");
                     reply(format!(
-                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"steps\":[{st}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{}}}",
+                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"steps\":[{st}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{},\"passes\":{},\"vram\":{},\"core\":{}}}",
                         list(&iv),
                         list(&cpu),
                         list(&waited),
                         r.stats.frames,
                         r.stats.packets,
                         r.stats.carried,
-                        clock.refused_json()
+                        clock.refused_json(),
+                        // Per pass and phase since the last call (profiling on), the card's memory by
+                        // buffer and the core's by column: the capacity probe's limiter (docs/app-limits.md).
+                        r.prof.take_json(),
+                        crate::memreport::vram_json(&r.device),
+                        crate::memreport::core_json(data.core.as_deref())
                     ));
                 }
             }
@@ -933,6 +945,12 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             if let Some(p) = clock.picture(std::time::Instant::now(), r.last_present(), r.gpu_ms()) {
                 packets.push(p);
                 carried = true;
+            }
+        }
+        // The last heat again where the list had too little room for it (`take_heat_redo`).
+        if !hidden && sync.is_none() && !packets.iter().any(|p| p.frame.is_some()) {
+            if let Some(p) = r.take_heat_redo() {
+                packets.push(p);
             }
         }
         if packets.is_empty() && !want_capture && !dirty && !active && !r.heat_overdue() && !r.capture_overdue() {
@@ -1103,8 +1121,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
 fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> String {
     let s = &r.stats;
     format!(
-        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{}}}",
-        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden
+        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{}}}",
+        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo()
     )
 }
 
@@ -1128,5 +1146,23 @@ mod surface_trouble_tests {
         let t1 = t0 + Duration::from_secs(60);
         assert_eq!(st.failed(t1), SurfaceStep::Configure);
         assert_eq!(st.failed(t1 + SurfaceTrouble::GIVE_UP - Duration::from_millis(1)), SurfaceStep::Configure);
+    }
+}
+
+#[cfg(test)]
+mod chunk_upload_tests {
+    /// Each chunk's copy goes in the chunk thread's own submit and is waited for (without blocking the
+    /// device) before the next chunk is packed: staging no longer piles up to the dataset's size.
+    #[test]
+    fn chunks_go_one_submit_each() {
+        let src = include_str!("viewport.rs").replace("\r\n", "\n");
+        let a = src.find(".name(\"viewport chunks\".into())").unwrap();
+        let body = &src[a..a + src[a..].find("Msg::Dropped(gen, dropped)").unwrap()];
+        let up = body.find("loader::upload_chunk(").unwrap();
+        let submit = body.find("queue.submit(std::iter::empty());").unwrap();
+        let wait = body.find("crate::stage::wait_for_queue(&device, &queue);").unwrap();
+        let sent = body.find("tx.send(Msg::Chunk(gen, c))").unwrap();
+        assert!(up < submit && submit < wait && wait < sent);
+        assert!(!body.contains("PollType::Wait"));
     }
 }
