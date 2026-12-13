@@ -178,14 +178,14 @@ function post(x0: number, x1: number, zTop: number, zBottom: number, half: numbe
   return { top: [[x0, zTop], [x1, zTop]], bottom: [[x0 - rake, zBottom], [x1 - rake, zBottom]], plan: [[x0, half], [x1, half]], side, round: 4, stations: 2 };
 }
 
-/** A fixed main wheel on its leg (in a spat when asked), standing on `ground`. */
+/** A fixed main wheel on its leg (in a spat when asked), standing on `ground`; both tagged as gear. */
 function wheel(x: number, y: number, top: number, ground: number, r: number, spat = false): Outline[] {
   const zc = ground + r;
   const len = spat ? r * 2.8 : r * 2;
   const w = spat ? 0.2 : 0.1;
   return [
-    { top: [[x + len / 2, zc], [x + len * 0.25, zc + r * 0.9], [x - len * 0.3, zc + r * 0.85], [x - len / 2, zc + r * 0.2]], bottom: [[x + len / 2, zc], [x + len * 0.25, zc - r * 0.9], [x - len * 0.3, zc - r * 0.9], [x - len / 2, zc]], plan: [[x + len / 2, 0.03], [x + len * 0.25, w], [x - len * 0.3, w], [x - len / 2, 0.03]], side: y, round: 2, stations: 6 },
-    post(x + 0.1, x - 0.1, top, zc, 0.06, y),
+    { top: [[x + len / 2, zc], [x + len * 0.25, zc + r * 0.9], [x - len * 0.3, zc + r * 0.85], [x - len / 2, zc + r * 0.2]], bottom: [[x + len / 2, zc], [x + len * 0.25, zc - r * 0.9], [x - len * 0.3, zc - r * 0.9], [x - len / 2, zc]], plan: [[x + len / 2, 0.03], [x + len * 0.25, w], [x - len * 0.3, w], [x - len / 2, 0.03]], side: y, round: 2, stations: 6, gear: true },
+    { ...post(x + 0.1, x - 0.1, top, zc, 0.06, y), gear: true },
   ];
 }
 
@@ -1380,10 +1380,10 @@ function ww1(o: WW1): Spec {
   const ground = -d / 2 - Math.max(0.85, o.height * 0.32);
   const wr = o.wheel ?? (o.crew && o.crew > 1 ? 0.38 : 0.32);
   const tr = o.track ?? 0.8;
-  if (!o.retract) extra.push(...wheel(wx, tr, -d / 2, ground, wr, o.spats), { top: [[wx + 0.05, ground + wr + 0.03], [wx - 0.05, ground + wr + 0.03]], bottom: [[wx + 0.05, ground + wr - 0.03], [wx - 0.05, ground + wr - 0.03]], plan: [[wx + 0.05, tr + 0.05], [wx - 0.05, tr + 0.05]], round: 2, stations: 2 });
+  if (!o.retract) extra.push(...wheel(wx, tr, -d / 2, ground, wr, o.spats), { top: [[wx + 0.05, ground + wr + 0.03], [wx - 0.05, ground + wr + 0.03]], bottom: [[wx + 0.05, ground + wr - 0.03], [wx - 0.05, ground + wr - 0.03]], plan: [[wx + 0.05, tr + 0.05], [wx - 0.05, tr + 0.05]], round: 2, stations: 2, gear: true });
   // With no lower wing for the legs to meet (a monoplane's wing high on the body), a cross tube under the body carries
   // them.
-  if (!o.retract && layout === 'mono') extra.push({ top: [[wx + 0.05, -d / 2 + 0.03], [wx - 0.05, -d / 2 + 0.03]], bottom: [[wx + 0.05, -d / 2 - 0.03], [wx - 0.05, -d / 2 - 0.03]], plan: [[wx + 0.05, 0.85], [wx - 0.05, 0.85]], round: 2, stations: 2 });
+  if (!o.retract && layout === 'mono') extra.push({ top: [[wx + 0.05, -d / 2 + 0.03], [wx - 0.05, -d / 2 + 0.03]], bottom: [[wx + 0.05, -d / 2 - 0.03], [wx - 0.05, -d / 2 - 0.03]], plan: [[wx + 0.05, 0.85], [wx - 0.05, 0.85]], round: 2, stations: 2, gear: true });
   // The tail: fin and rudder by kind, the tailplane on the top longeron.
   const z0 = d * 0.16;
   const fh = o.finHeight ?? Math.min(1.35, o.height * 0.36);

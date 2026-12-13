@@ -469,6 +469,11 @@ export interface Outline {
    * fender line stays at one height the length of a hull whose glacis and belly slope.
    */
   sectionAbs?: boolean;
+  /**
+   * Landing gear: a wheel, its leg or spat, an axle. Drawn as any body; a measure that wants the airframe alone (the
+   * silhouette checker's bare mode) leaves these out.
+   */
+  gear?: boolean;
 }
 
 /**

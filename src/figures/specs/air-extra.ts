@@ -131,14 +131,14 @@ export function post(x0: number, x1: number, zTop: number, zBottom: number, half
   return { top: [[x0, zTop], [x1, zTop]], bottom: [[x0 - rake, zBottom], [x1 - rake, zBottom]], plan: [[x0, half], [x1, half]], side, round: 4, stations: 2 };
 }
 
-/** A fixed main wheel on its leg (in a spat when asked), standing on `ground`. */
+/** A fixed main wheel on its leg (in a spat when asked), standing on `ground`; both tagged as gear. */
 function wheel(x: number, y: number, top: number, ground: number, r: number, spat = false): Outline[] {
   const zc = ground + r;
   const len = spat ? r * 2.8 : r * 2;
   const w = spat ? 0.2 : 0.1;
   return [
-    { top: [[x + len / 2, zc], [x + len * 0.25, zc + r * 0.9], [x - len * 0.3, zc + r * 0.85], [x - len / 2, zc + r * 0.2]], bottom: [[x + len / 2, zc], [x + len * 0.25, zc - r * 0.9], [x - len * 0.3, zc - r * 0.9], [x - len / 2, zc]], plan: [[x + len / 2, 0.03], [x + len * 0.25, w], [x - len * 0.3, w], [x - len / 2, 0.03]], side: y, round: 2, stations: 6 },
-    post(x + 0.1, x - 0.1, top, zc, 0.06, y),
+    { top: [[x + len / 2, zc], [x + len * 0.25, zc + r * 0.9], [x - len * 0.3, zc + r * 0.85], [x - len / 2, zc + r * 0.2]], bottom: [[x + len / 2, zc], [x + len * 0.25, zc - r * 0.9], [x - len * 0.3, zc - r * 0.9], [x - len / 2, zc]], plan: [[x + len / 2, 0.03], [x + len * 0.25, w], [x - len * 0.3, w], [x - len / 2, 0.03]], side: y, round: 2, stations: 6, gear: true },
+    { ...post(x + 0.1, x - 0.1, top, zc, 0.06, y), gear: true },
   ];
 }
 
