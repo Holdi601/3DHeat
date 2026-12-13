@@ -74,6 +74,7 @@ import { levelIndexSets, type LevelIndexSets } from '../levelIndices';
 import { slabPlan, type SlabSource } from '../levelSlabs';
 import { prepareShared, releaseShared, sharedAvailable, takeShared } from '../../data/native/shared';
 import { sendMessageParts, type MessageBytes, type PartSender } from './messageParts';
+import { RawBodies } from './rawBodies';
 import { teamMapOf } from '../../data/teamSides';
 import { KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { onStageCover, stageCovered } from './stageCover';
@@ -214,6 +215,8 @@ interface KeptSlot {
  */
 const MESH_BYTES_PER_FRAME = 1024 * 1024;
 const MESH_BYTES_STARTING = 256 * 1024;
+/** Mesh and atlas bytes on their way to the app (`rawBodies.ts`) past which no more mesh slices are sent this frame. */
+const MESH_IN_FLIGHT = 4 * MESH_BYTES_PER_FRAME;
 /** Unused meshes let go a frame at most (`evictMeshes`). */
 const EVICT_PER_FRAME = 4;
 /** Pack models' atlas bytes sent in one frame at most (`render/figureSkins.ts`), beside the meshes'. */
@@ -242,7 +245,7 @@ export class NativeRenderer implements Renderer {
   /** A tiled terrain's tiles and placed objects, sent as `GpuTerrain`/`GpuBoxes` upload them. */
   private readonly terrain = new NativeTerrain((b) => this.sendLevel(b));
   private readonly tracks = new NativeTracks(
-    (bytes) => this.invoke('viewport_tracks', bytes).catch((e: unknown) => console.warn('native viewport: tracks', e)),
+    (bytes) => this.raw.send('viewport_tracks', bytes).catch((e: unknown) => console.warn('native viewport: tracks', e)),
     (args) => this.invoke('viewport_core_tracks', args),
     () => Math.floor(this.gpuTracksMaxBytes / 8),
   );
@@ -750,6 +753,9 @@ export class NativeRenderer implements Renderer {
     sharedWorks: null,
     warn: (msg, e) => console.warn(msg, e),
   };
+
+  /** Figure meshes, their atlases and the tracks' store: in shared memory from a size up (`rawBodies.ts`). */
+  private readonly raw = new RawBodies(this.parts);
 
   /**
    * A large message in parts (`loader::Parts`, `messageParts.ts`): one after the other, while `go`
@@ -1775,10 +1781,10 @@ export class NativeRenderer implements Renderer {
         const buf = new ArrayBuffer(32 + data.byteLength);
         new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (s ? t.id << 8 : 0), level, y, rows]);
         new Uint8Array(buf, 32).set(data);
-        void this.invoke('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
+        void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: atlas', e));
       },
       destroy: (t) => {
-        for (const id of t.surface ? [t.surface.id, t.id] : [t.id]) void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
+        for (const id of t.surface ? [t.surface.id, t.id] : [t.id]) void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
       },
     },
     SKIN_BYTES_PER_FRAME,
@@ -1812,14 +1818,15 @@ export class NativeRenderer implements Renderer {
     if ((this.meshSkin.get(mesh.id) ?? 0) === id) return;
     if (id) this.meshSkin.set(mesh.id, id);
     else this.meshSkin.delete(mesh.id);
-    void this.invoke('viewport_mesh', new Uint8Array(new Uint32Array([MESH_SKIN, mesh.id, id, 0]).buffer)).catch(() => {});
+    void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([MESH_SKIN, mesh.id, id, 0]).buffer)).catch(() => {});
   }
 
   /** One slice of a mesh (`viewport_mesh`: id, vertices, total bytes, offset, then the bytes). */
   private sendMesh(u: { mesh: FigureMesh; at: number }): boolean {
     const d = u.mesh.data;
     const room = this.meshBudget - this.meshBytes;
-    if (room <= 0) return false;
+    // Not while the shared memory has more on its way than a few frames' worth (`rawBodies.ts`).
+    if (room <= 0 || this.raw.inFlight > MESH_IN_FLIGHT) return false;
     // Whole vertices, so the viewport's see-through test reads each one once.
     const V = MESH_STRIDE * 4;
     const n = Math.min(d.byteLength - u.at, Math.max(V, Math.floor(room / V) * V));
@@ -1827,7 +1834,7 @@ export class NativeRenderer implements Renderer {
       const buf = new ArrayBuffer(16 + n);
       new Uint32Array(buf, 0, 4).set([u.mesh.id, u.mesh.count, d.byteLength, u.at]);
       new Uint8Array(buf, 16).set(new Uint8Array(d.buffer, d.byteOffset + u.at, n));
-      void this.invoke('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: mesh', e));
+      void this.raw.send('viewport_mesh', new Uint8Array(buf)).catch((e: unknown) => console.warn('native viewport: mesh', e));
       u.at += n;
       this.meshBytes += n;
     }
@@ -1874,7 +1881,7 @@ export class NativeRenderer implements Renderer {
       this.meshSkin.delete(id);
       markResident(id, false);
       const buf = new Uint32Array([id, 0, 0, 0]);
-      void this.invoke('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
+      void this.raw.send('viewport_mesh', new Uint8Array(buf.buffer)).catch(() => {});
       sent++;
     }
   }

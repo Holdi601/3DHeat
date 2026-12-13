@@ -430,17 +430,26 @@ fn prefault(ptr: *mut u8, len: usize) {
     }
 }
 
-/// The page wrote buffer `id` (`viewport_upload`) and let it go: its bytes go to the viewport as
-/// `cmd`'s raw body would have (a level part, a page chunk, a filter column), and the buffer is
-/// let go here too.
-#[tauri::command]
-pub async fn viewport_upload_done(window: WebviewWindow, id: u64, cmd: String) -> Result<(), String> {
-    let wrap: fn(Vec<u8>) -> Msg = match cmd.as_str() {
+/// The viewport message a command's raw body makes, for the commands whose bodies may come in a
+/// shared buffer: a level part, a page chunk, a filter column, a figure mesh's or atlas's slice and
+/// a slice of the GPU tracks' store (`rawBodies.ts`: a megabyte through the IPC held the page's
+/// thread 30-70 ms).
+fn upload_message(cmd: &str) -> Option<fn(Vec<u8>) -> Msg> {
+    Some(match cmd {
         "viewport_level" => Msg::Level,
         "viewport_chunk" => Msg::PageChunk,
         "viewport_column" => Msg::PageColumn,
-        _ => return Err(format!("no upload for {cmd}")),
-    };
+        "viewport_mesh" => Msg::Mesh,
+        "viewport_tracks" => Msg::Tracks,
+        _ => return None,
+    })
+}
+
+/// The page wrote buffer `id` (`viewport_upload`) and let it go: its bytes go to the viewport as
+/// `cmd`'s raw body would have (`upload_message`), and the buffer is let go here too.
+#[tauri::command]
+pub async fn viewport_upload_done(window: WebviewWindow, id: u64, cmd: String) -> Result<(), String> {
+    let wrap = upload_message(&cmd).ok_or_else(|| format!("no upload for {cmd}"))?;
     #[cfg(windows)]
     {
         let label = window.label().to_owned();
@@ -609,7 +618,17 @@ pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::reusable;
+    use super::{reusable, upload_message, Msg};
+
+    // An arriving model's mesh and atlas slices through the IPC held the page's thread 30-70 ms a frame: they, and
+    // the tracks' store, may come in shared memory, as the same messages their commands make.
+    #[test]
+    fn meshes_and_tracks_may_come_in_shared_memory() {
+        assert!(matches!(upload_message("viewport_mesh").map(|f| f(vec![1])), Some(Msg::Mesh(b)) if b == [1]));
+        assert!(matches!(upload_message("viewport_tracks").map(|f| f(vec![2])), Some(Msg::Tracks(b)) if b == [2]));
+        assert!(matches!(upload_message("viewport_level").map(|f| f(vec![3])), Some(Msg::Level(_))));
+        assert!(upload_message("viewport_frame").is_none());
+    }
 
     // FB12-R1: a reload reused the old load's viewport (hidden, or its surface gone bad): frozen for good.
     #[test]
