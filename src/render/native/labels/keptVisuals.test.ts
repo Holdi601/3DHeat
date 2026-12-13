@@ -130,6 +130,26 @@ describe('labels kept by the viewport', () => {
     expect(l.counts.waited).toBe(0);
   });
 
+  it("a change of the page's styles makes every label again, none of them blinking out", () => {
+    clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
+    const l = labels(new TestAtlas());
+    for (let k = 0; k < 100 && l.counts.kept < 50; k++) frame(l, 50);
+    expect(l.counts.kept).toBe(50);
+    // Unchanged words: nothing new sent.
+    expect(frame(l, 50).words).toBeNull();
+    l.restyled();
+    let defs = 0;
+    for (let k = 0; k < 100 && defs < 50; k++) {
+      const f = frame(l, 50);
+      expect(f.words).not.toBeNull();
+      const t = tail(f.words!);
+      expect(t.uses).toBe(50);
+      defs += t.defs;
+    }
+    expect(defs).toBe(50);
+  });
+
   it('sends each look once: later frames carry only where the labels go', () => {
     clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));

@@ -679,6 +679,8 @@ interface TextLabel {
   stamp: number;
   /** The visual it was last drawn with: drawn on while its new words wait for a later frame. */
   shown?: Visual;
+  /** Its words' visual and what it was found for: the same words, look and scale find it again without a key made and looked up. */
+  found?: { tv: { v: Visual; used: number }; words: string; look: string; style: string; dpr: number; gen: number };
 }
 
 /**
@@ -801,6 +803,8 @@ export class NativeLabels {
   private styleWatch: MutationObserver | null = null;
   /** The visuals of words in a look, by look, words and pixel ratio; with the section they were last used in. */
   private readonly textVisuals = new Map<string, { v: Visual; used: number }>();
+  /** Counts the times visuals were let go from `textVisuals`: a label's `found` holds only while it is unchanged. */
+  private textGen = 0;
   /** This section's uses of kept visuals (`LABEL_USE_WORDS` each), and the last ones sent. */
   private readonly uses = new WordRun();
   private lastUses = new Uint32Array(0);
@@ -834,6 +838,7 @@ export class NativeLabels {
       this.polys.clear();
       this.texts.clear();
       this.textVisuals.clear();
+      this.textGen++;
       this.warmQueue = [];
     }
     this.atlas.clear();
@@ -927,6 +932,13 @@ export class NativeLabels {
   }
 
   /** The look of class `cls` with inline `style`, read from a hidden element of the page once (again when the styles change). */
+  /** The page's styles changed: every look read again, every label's words made again in it (a few milliseconds a frame, each drawn as it was meanwhile). */
+  restyled(): void {
+    this.epoch++;
+    this.textVisuals.clear();
+    this.textGen++;
+  }
+
   private lookOf(cls: string, style: string): Look | null {
     if (typeof document === 'undefined') return null;
     const key = `${cls}\u0000${style}`;
@@ -950,7 +962,7 @@ export class NativeLabels {
         const now = sig();
         if (now !== was) {
           was = now;
-          this.epoch++;
+          this.restyled();
         }
       });
       this.styleWatch.observe(document.documentElement, { attributes: true });
@@ -974,6 +986,7 @@ export class NativeLabels {
     this.looks.set(key, look);
     // Words already made in the old look are made again.
     for (const k of this.textVisuals.keys()) if (k.startsWith(`${key}\u0001`)) this.textVisuals.delete(k);
+    this.textGen++;
     return look;
   }
 
@@ -1252,16 +1265,21 @@ export class NativeLabels {
         this.texts.delete(key);
         continue;
       }
-      const lk = `${t.look}\u0000${t.style}`;
-      const vk = `${lk}\u0001${t.words}\u0001${dpr}`;
-      let tv = this.textVisuals.get(vk);
-      if (!tv && time()) {
-        const look = this.lookOf(t.look, t.style);
-        const made = look ? textVisualOf(look, t.words, this.atlas) : null;
-        if (made) {
-          tv = { v: { ...made, sig: '', items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 }, used: this.stamp };
-          this.textVisuals.set(vk, tv);
+      const f = t.found;
+      // Found again as it was last frame (the words change every few frames at most): no key made, none looked up.
+      let tv = f && f.gen === this.textGen && f.words === t.words && f.look === t.look && f.style === t.style && f.dpr === dpr ? f.tv : undefined;
+      if (!tv) {
+        const vk = `${t.look}\u0000${t.style}\u0001${t.words}\u0001${dpr}`;
+        tv = this.textVisuals.get(vk);
+        if (!tv && time()) {
+          const look = this.lookOf(t.look, t.style);
+          const made = look ? textVisualOf(look, t.words, this.atlas) : null;
+          if (made) {
+            tv = { v: { ...made, sig: '', items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 }, used: this.stamp };
+            this.textVisuals.set(vk, tv);
+          }
         }
+        if (tv) t.found = { tv, words: t.words, look: t.look, style: t.style, dpr, gen: this.textGen };
       }
       if (tv) tv.used = this.stamp;
       // Words not made yet (no time left this frame): the label as it was until they are.
@@ -1289,7 +1307,11 @@ export class NativeLabels {
     }
     // Words not shown a while are let go here, their visuals there.
     if (this.stamp % 60 === 0) {
-      for (const [k, tv] of this.textVisuals) if (this.stamp - tv.used > VISUAL_KEEP_FRAMES) this.textVisuals.delete(k);
+      for (const [k, tv] of this.textVisuals) {
+        if (this.stamp - tv.used <= VISUAL_KEEP_FRAMES) continue;
+        this.textVisuals.delete(k);
+        this.textGen++;
+      }
       for (const [id, last] of this.kept) {
         if (this.stamp - last > VISUAL_KEEP_FRAMES) {
           this.kept.delete(id);
