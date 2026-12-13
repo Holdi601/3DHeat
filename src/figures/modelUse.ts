@@ -31,7 +31,7 @@ export function modelUse(d: Dataset, game: string | null = null): ModelUse {
   if (had?.key === key) return had.use;
   const use: ModelUse = { units: 0, models: 0, borrowed: 0 };
   const fr = new FigureReplay();
-  const pr = d.personId && fr.knowsTypes(d) ? personRows(d) : null;
+  const pr = d.personId && fr.namesUnits(d) ? personRows(d) : null;
   if (pr) {
     for (let p = 0; p + 1 < pr.start.length; p++) {
       if (pr.start[p + 1] <= pr.start[p]) continue;

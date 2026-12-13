@@ -85,6 +85,8 @@ A unit is drawn as the first of:
 2. another pack's model of the same vehicle: a unit that stands for the same catalogue figure, or whose real vehicle name matches the unit's (see [Names across games](#names-across-games)), drawn on the unit's own figure;
 3. its figure.
 
+A Counter-Strike 2 table names each player's agent (the `agent` column, from converter 1.11.0 on): the player is drawn as that agent's model from the CS2 pack. An agent the pack lacks, or a table without the column, keeps the soldier with the gun the row names.
+
 **Unit models** (the first setting under **Figures**, and in **Map and background**) picks, for the loaded data's game, **Game models (full detail)** (the default), **Simple figures**, or another game's models wherever that game has the same or a similar vehicle: with **DCS World models** on an IL-2 recording, an IL-2 Bf 109 K-4 is drawn with the DCS model. Vehicles the chosen game has no model of keep their own game's. A line under it says how many units are drawn as game models, or why none are. The choice is kept per game in the browser and applies at once ([Levels](levels.md#unit-models)).
 
 The line counts a vehicle drawn with another game's model (because its own game's pack has none) apart: "Game models for 812 of 900 units. 40 of them are the same vehicle from another game."

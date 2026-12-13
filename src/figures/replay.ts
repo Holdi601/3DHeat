@@ -49,7 +49,12 @@ import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
 
-export const NAME_COLUMN = /^(name|hero|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
+export const NAME_COLUMN = /^(name|hero|agent|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
+/**
+ * A column naming the agent a player wears (Counter-Strike 2's pawn model, `ctm_sas`): only the game's own model of
+ * it is drawn; without one the player stays the soldier with the gun the row names, as without the column.
+ */
+export const AGENT_COLUMN = /^agent$/i;
 export const TYPE_COLUMN = /^(type|class|kind|category|icon|role|domain|vehicle.?type|vehicle.?class)$/i;
 const MACH_COLUMN = /^mach(.?number)?$/i;
 const TAS_COLUMN = /^(tas|true.?air.?speed)$/i;
@@ -173,6 +178,8 @@ export class FigureReplay {
   private types: AttributeColumn[] = [];
   /** Per name column: whether it holds hero names (Dota 2's "Crystal Maiden": `heroColumnName`). */
   private heroCols: boolean[] = [];
+  /** Whether every name column is an agent column (`AGENT_COLUMN`) and nothing else says what the rows are. */
+  private agentOnly = false;
   private roll: AttributeColumn | null = null;
   /** A close-quarters table's columns (`tactical.ts`): its rows are soldiers, drones and placed gadgets. */
   private tactical: TacticalColumns | null = null;
@@ -308,6 +315,7 @@ export class FigureReplay {
     this.teamOf = d.teamId && d.teamLabels.length ? { id: d.teamId, labels: d.teamLabels } : null;
     this.lookCache.clear();
     this.types = cats.filter((a) => TYPE_COLUMN.test(a.name.trim()));
+    this.agentOnly = this.names.length > 0 && !this.types.length && !this.tactical && this.names.every((a) => AGENT_COLUMN.test(a.name.trim()));
     this.roll = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim())) ?? null;
     const num = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim())) ?? null;
     this.mach = num(MACH_COLUMN);
@@ -422,7 +430,13 @@ export class FigureReplay {
   /** Whether the data has columns that say what things are; without them everything is a person. */
   knowsTypes(d: Dataset): boolean {
     if (d !== this.dataset) this.attach(d);
-    return this.names.length > 0 || this.types.length > 0 || !!this.tactical;
+    return (this.names.length > 0 && !this.agentOnly) || this.types.length > 0 || !!this.tactical;
+  }
+
+  /** Whether the data names what its units are at all (`knowsTypes`, or an agent column): the Unit models panel counts them. */
+  namesUnits(d: Dataset): boolean {
+    if (d !== this.dataset) this.attach(d);
+    return this.knowsTypes(d) || this.agentOnly;
   }
 
   /** The figure for a row, by its name and type labels; null for none. */
@@ -464,6 +478,15 @@ export class FigureReplay {
     const types = this.types.map((a) => a.categories![(a.data as Uint32Array)[row]] ?? '');
     const key = `${names.join('\u0001')}\u0002${types.join('\u0001')}`;
     let k = this.kinds.get(key);
+    if (k === undefined && this.agentOnly) {
+      // An agent: the game's own model (or the one the unit models choice puts in its place), else none - the
+      // soldier with the row's gun stands in (`soldierKind`), never a figure a spelling happens to match.
+      const g = this.packGame;
+      const own = g ? raw.map((n) => (n ? ownGameModel(g, n) : undefined)).find((x) => x && CATALOG[x]) : undefined;
+      const chosen = own ? chooseModel(own, g, raw, (n) => CATALOG[n]) : null;
+      k = chosen && chosen.includes('@model:') ? chosen : null;
+      this.kinds.set(key, k);
+    }
     if (k === undefined) {
       // The recording's own game's model of any of its names, before what another name finds (an Arma 3 vehicle's
       // real counterpart's figure); a unit id two games' packs both have: that game's, whichever pack came first.
