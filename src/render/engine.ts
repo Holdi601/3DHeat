@@ -279,6 +279,8 @@ export interface LiveReadout {
   worldBytes?: number;
   /** The heat list (heatBin.ts): rows it holds, the most the card's limits let it, rounds a frame. */
   heatList?: { rows: number; max: number; rounds: number } | null;
+  /** The desktop app's heat sums (`HeatSums`): the overview from cells, not rows. */
+  heatSums?: import('./native/nativeRenderer').HeatSums | null;
   gpuName: string | null;
   /** Heat buffer resolution actually in use, after the auto throttle. */
   heatScale: number;
@@ -5671,6 +5673,7 @@ export class Engine {
     this.live.levelBytes = renderer.levelBytes;
     this.live.worldBytes = (renderer as { worldHeatBytes?: number }).worldHeatBytes ?? 0;
     this.live.heatList = (renderer as { heatList?: { rows: number; max: number; rounds: number } | null }).heatList ?? null;
+    this.live.heatSums = (renderer as { heatSums?: import('./native/nativeRenderer').HeatSums | null }).heatSums ?? null;
     this.lastFrameDrew = !compositeOnly && plan.length > 0;
     this.live.frames = this.frameIndex;
 

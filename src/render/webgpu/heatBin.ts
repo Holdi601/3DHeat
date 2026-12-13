@@ -244,6 +244,34 @@ fn binAt(k : u32, cell : u32, edge : u32) -> u32 {
   return select(0u, bp.edge.x, edge != 0u) + p * bp.chan.x + cell * 2u;
 }
 
+// An amount past the fixed point's 32 bits (a row standing for many: a pre-summed cell of the
+// desktop app, a large value weight), added as 64 bits from its float: the high word, then the
+// low word rounded without bias, its carry into the high word.
+fn binAddF(i : u32, x : f32, h : u32) {
+  if (x == 0.0) { return; }
+  let hi = floor(x / 4294967296.0);
+  let lo = min(floor(x - hi * 4294967296.0 + f32(h & 0xffffu) / 65536.0), 4294967040.0);
+  let ulo = u32(lo);
+  let old = atomicAdd(&bins[i], ulo);
+  var top = bitcast<u32>(i32(hi));
+  if (old + ulo < old) { top = top + 1u; }
+  if (top != 0u) { atomicAdd(&bins[i + 1u], top); }
+}
+
+// A heavy row's amounts, a channel each as the row's fixed-point amounts have them, added wide.
+fn binAddWide(cell : u32, edge : u32, w : f32, off : vec2<f32>, r : f32, team : vec3<f32>, h : u32) {
+  binAddF(binAt(0u, cell, edge), w * bp.scale.x, h);
+  binAddF(binAt(1u, cell, edge), w * off.x * bp.scale.x, binHash(h + 6u));
+  binAddF(binAt(2u, cell, edge), w * off.y * bp.scale.x, binHash(h + 7u));
+  if ((bp.grid.w & ${BIN_RADIUS}u) != 0u) { binAddF(binAt(3u, cell, edge), abs(w) * r * bp.scale.y, binHash(h + 1u)); }
+  if ((bp.grid.w & ${BIN_ABS}u) != 0u) { binAddF(binAt(4u, cell, edge), abs(w) * bp.scale.x, binHash(h + 2u)); }
+  if ((bp.grid.w & ${BIN_TEAM}u) != 0u) {
+    binAddF(binAt(5u, cell, edge), w * team.x * bp.scale.x, binHash(h + 3u));
+    binAddF(binAt(6u, cell, edge), w * team.y * bp.scale.x, binHash(h + 4u));
+    binAddF(binAt(7u, cell, edge), w * team.z * bp.scale.x, binHash(h + 5u));
+  }
+}
+
 @compute @workgroup_size(256)
 fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>, @builtin(local_invocation_index) li : u32) {
   var out : VsOut;
@@ -401,8 +429,14 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   if (small) {
     nth = wgBase[at] + rank;
   } else if (ok) {
-    nth = atomicAdd(&bins[bp.sparse.x + cell], 1u);
-    for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell, edge), q[k]); }
+    // A row heavier than a half float holds (65504) makes its cell dense: folded from the sums,
+    // never from a slot that would hold it at 65000.
+    nth = atomicAdd(&bins[bp.sparse.x + cell], select(1u, bp.sparse.z + 1u, abs(w) > 65000.0));
+    if (abs(w) * max(bp.scale.x, pixRadius * bp.scale.y) >= 2.0e9) {
+      binAddWide(cell, edge, w, win - floor(win) - vec2<f32>(0.5), pixRadius, out.teamAB, binHash(row * 2654435761u + u.filterModes.z * 40503u + 1u));
+    } else {
+      for (var k = 0u; k < 8u; k++) { binAdd(binAt(k, cell, edge), q[k]); }
+    }
   }
   // A cell's rows across an edge are tested at the depth of the nearest of them.
   if (ok && edge != 0u) { atomicMax(&bins[bp.edge.y + cell], bitcast<u32>(max(occludeAt, 0.0))); }

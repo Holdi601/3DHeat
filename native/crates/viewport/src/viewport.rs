@@ -561,6 +561,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     r.clear_dataset(ds.as_ref().is_some_and(|d| loader::has_times(d)));
                     data.core = ds.clone();
                     data.budget.store(budget, Ordering::SeqCst);
+                    r.card_budget = budget;
                     if let Some(ds) = ds {
                         let (device, queue, tx, g, budget) = (r.device.clone(), r.queue.clone(), tx.clone(), data.generation.clone(), data.budget.clone());
                         std::thread::Builder::new()
@@ -607,6 +608,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 Msg::PageDataset { has_time, gen, budget, .. } => {
                     data.page_gen = gen;
                     data.budget.store(budget, Ordering::SeqCst);
+                    r.card_budget = budget;
                     data.generation.fetch_add(1, Ordering::SeqCst);
                     data.core = None;
                     data.chunk_parts.clear();
@@ -691,6 +693,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 }
                 Msg::Budget(bytes) => {
                     data.budget.store(bytes, Ordering::SeqCst);
+                    r.card_budget = bytes;
                     if r.shrink_to(bytes) {
                         dirty = true;
                     }
@@ -1121,8 +1124,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
 fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> String {
     let s = &r.stats;
     format!(
-        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{}}}",
-        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo()
+        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{},\"presum\":{}}}",
+        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo(), r.presum.json()
     )
 }
 

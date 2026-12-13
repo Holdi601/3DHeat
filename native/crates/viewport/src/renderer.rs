@@ -402,13 +402,15 @@ pub struct Stats {
     pub last_seq: u32,
     /// Pictures of the viewport's own clock: the page's scene with the camera carried on (`clock.rs`).
     pub carried: u64,
+    /// The heat's sums (`Presum::json`): their stage, levels, bytes, and whether the last frame drew from them.
+    pub presum: String,
 }
 
 impl Stats {
     pub fn json(&self) -> String {
         let list = |v: &[f32]| v.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",");
         format!(
-            "{{\"adapter\":{:?},\"backend\":{:?},\"heatFormat\":{:?},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"packets\":{},\"binned\":{},\"filtersPending\":{},\"lastSeq\":{},\"intervals\":[{}],\"cpu\":[{}]}}",
+            "{{\"adapter\":{:?},\"backend\":{:?},\"heatFormat\":{:?},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"levelBytes\":{},\"frames\":{},\"packets\":{},\"binned\":{},\"filtersPending\":{},\"lastSeq\":{},\"intervals\":[{}],\"cpu\":[{}],\"presum\":{}}}",
             self.adapter,
             self.backend,
             self.heat_format,
@@ -422,7 +424,8 @@ impl Stats {
             self.filters_pending,
             self.last_seq,
             list(&self.intervals),
-            list(&self.cpu)
+            list(&self.cpu),
+            if self.presum.is_empty() { "null" } else { &self.presum }
         )
     }
 }
@@ -679,6 +682,12 @@ pub struct Renderer {
     last_present: Option<Instant>,
     /// The last frame's final submit, for `catch_up` before the next image is acquired.
     last_submit: Option<wgpu::SubmissionIndex>,
+    /// The load's rows pre-summed into cells (`presum.rs`): the overview's heat from cells, not rows.
+    pub presum: crate::presum::Presum,
+    /// The user's volumes filter the heat (the volumes block's mode): the rows are drawn.
+    volumes_on: bool,
+    /// The page's GPU budget for rows (`Msg::Budget`): the heat's sums take at most half of what the rows leave of it.
+    pub card_budget: u64,
 }
 
 pub(crate) fn tex2d(device: &wgpu::Device, label: &str, w: u32, h: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> (wgpu::Texture, wgpu::TextureView) {
@@ -1030,6 +1039,7 @@ impl Renderer {
         let timer = crate::gputime::GpuTimer::new(&device, &queue);
         let prof = crate::prof::Profile::new(&device, &queue);
         let labels = crate::labels::Labels::new(&device, out_format);
+        let presum = crate::presum::Presum::new(&device);
         Ok(Self {
             timer,
             prof,
@@ -1124,6 +1134,9 @@ impl Renderer {
             stats,
             last_present: None,
             last_submit: None,
+            presum,
+            volumes_on: false,
+            card_budget: u64::MAX,
         })
     }
 
@@ -1135,6 +1148,7 @@ impl Renderer {
 
     /// Drops every chunk (a new dataset follows, or none).
     pub fn clear_dataset(&mut self, has_time: bool) {
+        self.presum.invalidate();
         self.chunks.clear();
         self.resident_rows = 0;
         self.dropped_rows = 0;
@@ -1152,6 +1166,7 @@ impl Renderer {
         if self.chunks.len() <= i {
             self.chunks.resize_with(i + 1, || None);
         }
+        self.presum.invalidate();
         self.resident_rows += c.rows as u64;
         self.gpu_bytes += c.bytes;
         // Filters already asked for need this chunk's columns too; until they come it is not drawn.
@@ -1179,6 +1194,9 @@ impl Renderer {
             self.resident_rows = self.resident_rows.saturating_sub(c.rows as u64);
             self.dropped_rows += c.rows as u64;
             gave = true;
+        }
+        if gave {
+            self.presum.invalidate();
         }
         gave
     }
@@ -1498,6 +1516,7 @@ impl Renderer {
         }
         if let Some(v) = &p.volumes {
             if v.len() == VOLUME_BLOCK_FLOATS as usize {
+                self.volumes_on = v[0] >= 0.5;
                 self.queue.write_buffer(&self.volume_buf, 0, bytemuck::cast_slice(v));
             }
         }
@@ -1534,6 +1553,10 @@ impl Renderer {
     /// a column the dataset does not have), or None while a column is still on its way: the chunk
     /// is then left out, as with filters, rather than drawn unsplit or unweighted.
     fn ensure_values(&mut self, encoder: &mut wgpu::CommandEncoder, chunk: usize) -> Option<(i32, i32)> {
+        // The sums' cells: their weight (rows in the window) is their value column, slot 0.
+        if chunk == crate::presum::PRESUM_CHUNK as usize {
+            return Some((-1, 0));
+        }
         let (split, weight) = self.value_cols.clone();
         let key = format!("{split}#{weight}");
         let device = self.device.clone();
@@ -1680,6 +1703,12 @@ impl Renderer {
         self.prof.begin(&mut encoder);
         self.prof.cpu_start();
         self.figures.begin();
+        // The heat's sums, a step a frame once the load is in (`presum.rs`).
+        if let Some(groups) = packets.iter().rev().find(|p| p.frame.is_some()).map(|p| p.f(F_TEAM_COUNT)) {
+            let room = self.card_budget.saturating_sub(self.gpu_bytes + self.modes.bytes) / 2;
+            self.presum.step(&mut encoder, &self.queue, &self.chunks, self.dropped_rows, groups.max(1.0) as u32, room);
+            self.prof.mark(&mut encoder, "presum.build");
+        }
         let mut last: Option<Packet> = None;
         // The GPU tracks are placed and drawn for the last packet drawn only: an earlier packet's scene
         // is drawn over by the next (its heat pass is what counts), and placing every unit again for
@@ -1886,6 +1915,7 @@ impl Renderer {
         self.last_submit = Some(self.queue.submit(Some(encoder.finish())));
         self.timer.submitted(&self.queue);
         self.prof.submitted();
+        self.presum.submitted();
         if let Some(b) = &self.bin {
             b.list_read_submitted();
         }
@@ -1900,6 +1930,7 @@ impl Renderer {
         self.stats.gpu_bytes = self.gpu_bytes + self.modes.bytes;
         self.stats.level_bytes = self.level_bytes();
         self.stats.binned = self.binned;
+        self.stats.presum = self.presum.json();
         if let Some(b) = &self.bin {
             self.stats.list_rows = b.list_rows;
             self.stats.list_max_rows = list_max_rows(&self.device.limits());
@@ -2710,12 +2741,28 @@ impl Renderer {
         self.build_pass_bits(encoder, &p.plan);
         self.prof.mark(encoder, "passbits");
 
+        // Line heat where there are routes to draw; points otherwise, not nothing.
+        let lines = p.flag(F_LINE_HEAT) && !self.modes.lines.is_empty() && !field;
+        let bin_frame = if field { None } else { self.bin_frame(p, lines, weight) };
+        // The overview's heat from the load's sums where they draw it as the rows would (`presum.rs`):
+        // a level's cells and the rows of the time leaves the window cuts, instead of every row.
+        let summed = if field {
+            None
+        } else if bin_frame.is_some() {
+            self.presum_plan(encoder, p)
+        } else {
+            self.presum.keep_rows("not binned");
+            None
+        };
+        self.prof.mark(encoder, "presum");
+        let plan: &[crate::packet::PlanEntry] = summed.as_deref().unwrap_or(&p.plan);
+
         // The plan's block starts, packed with a base per entry. The table grows to the plan: every row of any
         // load in every frame, only the card's limits bound it (the web's table is fixed, `MAX_PLAN_BLOCKS`).
         let mut packed: Vec<u32> = std::mem::take(&mut self.block_scratch);
         packed.clear();
-        let mut bases = Vec::with_capacity(p.plan.len());
-        for e in &p.plan {
+        let mut bases = Vec::with_capacity(plan.len());
+        for e in plan {
             bases.push(packed.len() as u32);
             packed.extend_from_slice(&e.starts);
         }
@@ -2726,25 +2773,25 @@ impl Renderer {
         let table = packed.len();
         self.block_scratch = packed;
 
-        // Line heat where there are routes to draw; points otherwise, not nothing.
-        let lines = p.flag(F_LINE_HEAT) && !self.modes.lines.is_empty() && !field;
-        let bin_frame = if field { None } else { self.bin_frame(p, lines, weight) };
-        let sprites: Vec<u32> = p.plan.iter().map(|e| e.starts.len() as u32 * SAMPLE_BLOCK).collect();
+        let sprites: Vec<u32> = plan.iter().map(|e| e.starts.len() as u32 * SAMPLE_BLOCK).collect();
         if self.prof.on() && !field {
             let rows: u64 = sprites.iter().map(|&n| n as u64).sum();
             // The rows the plan draws, exactly: its blocks within each entry's row range and the chunk.
-            let planned: u64 = p
-                .plan
+            let planned: u64 = plan
                 .iter()
                 .map(|e| {
-                    let top = match self.chunks.get(e.chunk as usize) {
-                        Some(Some(c)) => e.max_row.min(c.rows as u32),
+                    let top = match self.chunk_ref(e.chunk as usize) {
+                        Some(c) => e.max_row.min(c.rows as u32),
                         _ => 0,
                     } as u64;
                     e.starts.iter().map(|&s| (s as u64 + SAMPLE_BLOCK as u64).min(top).saturating_sub((s as u64).max(e.min_row as u64))).sum::<u64>()
                 })
                 .sum();
-            self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} planned {planned} binned {}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
+            let summed = match (self.presum.drew, self.presum.active) {
+                (true, Some(k)) => format!(" summed level {k} cells {}", self.presum.levels[k].cells),
+                _ => format!(" rows ({})", self.presum.why),
+            };
+            self.prof.info = format!("heat {}x{} spriteTexels {:.1} rows {rows} planned {planned} binned {}{summed}", self.heat_w, self.heat_h, p.f(F_SPRITE_TEXELS), bin_frame.is_some());
         }
         self.prof.cpu("heat.plan");
         let bin_bases = bin_frame.as_ref().map(|f| self.bin_begin(encoder, f, &sprites));
@@ -2762,9 +2809,9 @@ impl Renderer {
         let want_dirs = field || (p.flag(F_DIRECTION_ON) && p.f(F_DIR_HALF) < std::f32::consts::PI);
 
         let mut offsets: Vec<Option<u64>> = Vec::new();
-        for (i, e) in p.plan.iter().enumerate() {
-            let ok = match self.chunks.get(e.chunk as usize) {
-                Some(Some(c)) => !e.starts.is_empty() && self.filterable(c),
+        for (i, e) in plan.iter().enumerate() {
+            let ok = match self.chunk_ref(e.chunk as usize) {
+                Some(c) => !e.starts.is_empty() && self.filterable(c),
                 _ => false,
             };
             if !ok || bases[i] as usize + e.starts.len() > table {
@@ -2788,11 +2835,10 @@ impl Renderer {
 
         self.prof.cpu("heat.uniforms");
         if let Some(f) = bin_frame {
-            self.bin_heat(encoder, p, &f, &target, &offsets, &sprites);
+            self.bin_heat(encoder, plan, &f, &target, &offsets, &sprites);
         } else {
             let pipe = if lines { self.modes.line_pipe(&self.device, format) } else { self.splat[&format].clone() };
-            let groups: Vec<Option<wgpu::BindGroup>> = p
-                .plan
+            let groups: Vec<Option<wgpu::BindGroup>> = plan
                 .iter()
                 .zip(&offsets)
                 .map(|(e, o)| o.map(|off| self.heat_group(&pipe.get_bind_group_layout(0), e.chunk as usize, off, &self.block_buf, false, lines)))
@@ -2826,6 +2872,118 @@ impl Renderer {
         }
     }
 
+    /// A chunk of the load, or the sums' active level as one (`presum::PRESUM_CHUNK`).
+    fn chunk_ref(&self, i: usize) -> Option<&GpuChunk> {
+        if i == crate::presum::PRESUM_CHUNK as usize {
+            return self.presum.chunk();
+        }
+        self.chunks.get(i).and_then(|c| c.as_ref())
+    }
+
+    /// The frame's plan drawn from the load's sums (`presum.rs`): a level's cells, the window's whole
+    /// time leaves as their weights, and the plan's rows in the leaves it cuts. None (and why, in
+    /// `presum.why`) where the rows are drawn: the sums not ready, something they do not hold (column
+    /// filters, volumes, lifetimes, a value weight, a split by column, groups summed together), close
+    /// in, or where the rows cost less. Decided before the frame from what is known, never after a late one.
+    fn presum_plan(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet) -> Option<Vec<crate::packet::PlanEntry>> {
+        use crate::presum::*;
+        let ps = &self.presum;
+        let groups_needed = p.flag(F_USE_TEAM_SIGN) || p.flag(F_TEAM_COLORS) || p.f(F_MODE) as u32 == 1;
+        let why = if std::env::var("HEAT3D_PRESUM").as_deref() == Ok("off") {
+            Some("off")
+        } else if ps.stage != Stage::Ready {
+            Some(if ps.stage == Stage::Off { ps.why } else { "building" })
+        } else if p.flag(F_LIFE_ON) {
+            Some("lifetimes")
+        } else if p.f(F_SPLIT_MODE) as u32 != 0 {
+            Some("split by a column")
+        } else if self.applied.as_ref().is_some_and(|a| !a.filters.is_empty()) || self.wanted.as_ref().is_some_and(|a| !a.filters.is_empty()) {
+            Some("column filters")
+        } else if self.volumes_on {
+            Some("volumes")
+        } else if !self.value_cols.1.is_empty() {
+            Some("value weight")
+        } else if groups_needed && ps.groups_merged {
+            Some("groups summed together")
+        } else if p.f(F_SAMPLE_WEIGHT) != 1.0 {
+            Some("a sampled plan")
+        } else if self.dropped_rows > 0 {
+            Some("rows not on the card")
+        } else {
+            None
+        };
+        if let Some(w) = why {
+            self.presum.keep_rows(w);
+            return None;
+        }
+        // The plan's rows as one window of the load's rows.
+        let (mut lo, mut hi, mut rows) = (u64::MAX, 0u64, 0u64);
+        for e in &p.plan {
+            let Some(c) = self.chunks.get(e.chunk as usize).and_then(|c| c.as_ref()) else {
+                self.presum.keep_rows("a chunk not in");
+                return None;
+            };
+            let a = c.start as u64 + e.min_row as u64;
+            let b = c.start as u64 + (e.max_row as u64).min(c.rows as u64);
+            if b > a {
+                lo = lo.min(a);
+                hi = hi.max(b);
+                rows += b - a;
+            }
+        }
+        if rows == 0 || rows != hi - lo {
+            self.presum.keep_rows("plan not one window");
+            return None;
+        }
+        let tpp = self.heat_h as f32 / self.height.max(1) as f32;
+        let f = p.frame.as_ref().unwrap();
+        let view = View {
+            perspective: p.flag(F_PERSPECTIVE),
+            proj5: p.f(F_PROJ5),
+            heat_w: self.heat_w as f32,
+            heat_h: self.heat_h as f32,
+            max_px: (p.f(F_MAX_PX) * tpp).max(1.0),
+            radius: p.f(F_RADIUS),
+            camera: [f[F_CAMERA_POS], f[F_CAMERA_POS + 1], f[F_CAMERA_POS + 2]],
+            ground: p.flag(F_GROUND_PROJECTED),
+        };
+        let ps = &self.presum;
+        let box_max = [0, 1, 2].map(|k| ps.box_min[k] + ps.box_size[k]);
+        let Some(radius) = held_radius(&view, ps.box_min, box_max) else {
+            self.presum.keep_rows("close in");
+            return None;
+        };
+        let edges: Vec<f32> = ps.levels.iter().map(|l| cell_edge(ps.box_size, l.bits, view.ground)).collect();
+        let frac = std::env::var("HEAT3D_PRESUM_CELL").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(PRESUM_CELL);
+        let Some(k) = choose_level(&edges, radius, frac, ps.active) else {
+            self.presum.keep_rows("cells too coarse for the sprite");
+            return None;
+        };
+        let Some(w) = split_window(lo, hi, ps.leaf_rows, ps.leaves, ps.total) else {
+            self.presum.keep_rows("window inside one time leaf");
+            return None;
+        };
+        let cut: u64 = w.edges.iter().map(|e| e.1 - e.0).sum();
+        let cells = ps.levels[k].cells;
+        let force = std::env::var("HEAT3D_PRESUM").as_deref() == Ok("on");
+        if !force && (cells as f64 + cut as f64) > rows as f64 * COST_SHARE {
+            self.presum.keep_rows("rows cost less");
+            return None;
+        }
+        self.presum.active = Some(k);
+        self.presum.weights(encoder, &self.queue, k, w.a, w.b);
+        let mut plan = vec![crate::packet::PlanEntry { chunk: PRESUM_CHUNK, min_row: 0, max_row: cells, starts: (0..cells).step_by(SAMPLE_BLOCK as usize).collect() }];
+        let chunks = &self.chunks;
+        plan.extend(edge_plan(&p.plan, |c| chunks.get(c as usize).and_then(|c| c.as_ref()).map(|c| c.start as u64), &w.edges));
+        if plan.len() > BIN_SLOTS as usize {
+            self.presum.keep_rows("too many plan entries");
+            return None;
+        }
+        self.presum.drew = true;
+        self.presum.why = "";
+        Some(plan)
+    }
+
     /// The splat's, decay's and merge's pipelines into `format`, made on first use (the direction
     /// field's half-float target where the heat is float32).
     fn heat_pipes_for(&mut self, format: wgpu::TextureFormat) {
@@ -2844,7 +3002,7 @@ impl Renderer {
     /// The splat's bindings for one chunk (`heatEntries`), `blocks` at binding 3. Bindings the
     /// pipeline's shader does not use are left out, as its derived layout has none of them.
     fn heat_group(&self, layout: &wgpu::BindGroupLayout, chunk: usize, offset: u64, blocks: &wgpu::Buffer, bin: bool, lines: bool) -> wgpu::BindGroup {
-        let c = self.chunks[chunk].as_ref().unwrap();
+        let c = self.chunk_ref(chunk).unwrap();
         let depth = &self.depth.as_ref().unwrap().1;
         let sd = &self.struct_depth.as_ref().unwrap().1;
         let mut entries = vec![
@@ -2894,7 +3052,7 @@ impl Renderer {
         has_dirs: bool,
     ) -> Vec<u8> {
         let (split_slot, weight_slot) = slots;
-        let c = self.chunks[chunk].as_ref().unwrap();
+        let c = self.chunk_ref(chunk).unwrap();
         let f = p.frame.as_ref().unwrap();
         let mut u = [0f32; HEAT_UNIFORM_BYTES as usize / 4];
         let mut i = [0u32; HEAT_UNIFORM_BYTES as usize / 4];
@@ -3025,7 +3183,8 @@ impl Renderer {
         u[99] = if field.is_some() { 1.0 } else { 0.0 };
         u[100] = if dir { p.f(F_DIR_CENTROID) } else { 0.0 };
         u[101] = if weight_slot >= 0 { weight_slot as f32 } else { -1.0 };
-        u[102] = p.f(F_WEIGHT_SCALE);
+        // A cell's weight is its rows, unscaled.
+        u[102] = if chunk == crate::presum::PRESUM_CHUNK as usize { 1.0 } else { p.f(F_WEIGHT_SCALE) };
         u[103] = p.f(F_PALETTE);
         for k in ints {
             u[k] = f32::from_bits(i[k]);
@@ -3324,16 +3483,16 @@ impl Renderer {
     }
 
     /// `binHeat`: bin every plan entry, resolve, then fold and splat the listed rows into `target`.
-    fn bin_heat(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet, _f: &BinFrame, target: &wgpu::TextureView, offsets: &[Option<u64>], sprites: &[u32]) {
+    fn bin_heat(&mut self, encoder: &mut wgpu::CommandEncoder, plan: &[crate::packet::PlanEntry], _f: &BinFrame, target: &wgpu::TextureView, offsets: &[Option<u64>], sprites: &[u32]) {
         let format = self.heat_format;
         let b = self.bin.as_ref().unwrap();
         let bin_layout = b.bin.get_bind_group_layout(0);
         let list_pipe = b.list_pipe[&format].clone();
         let list_layout = list_pipe.get_bind_group_layout(0);
         let bin_groups: Vec<Option<wgpu::BindGroup>> =
-            p.plan.iter().zip(offsets).map(|(e, o)| o.map(|off| self.heat_group(&bin_layout, e.chunk as usize, off, &self.block_buf, true, false))).collect();
+            plan.iter().zip(offsets).map(|(e, o)| o.map(|off| self.heat_group(&bin_layout, e.chunk as usize, off, &self.block_buf, true, false))).collect();
         let list_groups: Vec<Option<wgpu::BindGroup>> =
-            p.plan.iter().zip(offsets).map(|(e, o)| o.map(|off| self.heat_group(&list_layout, e.chunk as usize, off, &b.list, false, false))).collect();
+            plan.iter().zip(offsets).map(|(e, o)| o.map(|off| self.heat_group(&list_layout, e.chunk as usize, off, &b.list, false, false))).collect();
         let grid = b.grid.as_ref().unwrap();
         let bins = b.bins.as_ref().unwrap();
         let d = &self.device;
@@ -3413,7 +3572,7 @@ impl Renderer {
         }
         // In rounds whose listed rows all fit the list (`binHeat`): a round's rows binned, then its
         // listed ones splatted, before the next round is binned into the same list.
-        let rounds = if b.rounds.is_empty() { vec![(0..p.plan.len()).collect::<Vec<_>>()] } else { b.rounds.clone() };
+        let rounds = if b.rounds.is_empty() { vec![(0..plan.len()).collect::<Vec<_>>()] } else { b.rounds.clone() };
         for (r, round) in rounds.iter().enumerate() {
             let last = r + 1 == rounds.len();
             {

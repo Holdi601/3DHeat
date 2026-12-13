@@ -1,0 +1,1078 @@
+//! Pre-summed heat: a frame's cost in the overview follows the cells on screen, not the rows.
+//!
+//! Once a load's chunks are in, the card sums its rows once into a sparse grid of cells over
+//! the load's box (`wgsl/presum.wgsl`): a cell a group, with the rows' count in each of a few
+//! time leaves (as prefix sums) and the mean of their positions. Coarser levels follow, each
+//! from the next finer one (2 x 2 x 2 cells), so a level's cells are as many as the data
+//! covers at that size, whatever the row count.
+//!
+//! A frame of plain heat, team heat or Difference (split by group) then bins one level's cells
+//! as rows - a cell's position its rows' mean, its weight its rows in the time window - through
+//! the same bin pass, fold and list as the rows, instead of every row: the level is the coarsest
+//! whose cells are at most `PRESUM_CELL` (1/8) of a sprite's radius, so the picture is the rows'
+//! within the stated tolerance (docs/app-limits.md). A time window covers whole leaves from the
+//! sums and the rows of the leaves it cuts exactly (`split_window`). The path is picked before
+//! the frame from known costs (`choose_level`, the cells against the rows); close zoom, column
+//! filters, volumes, lifetimes, value weights, a split by column, lines and wedges keep every
+//! row.
+//!
+//! Memory (`Presum::bytes`): 8 B a cell for its position, 4 B a leaf for its sums, 4 B for the
+//! frame's weight; the leaves (1 to 32) are as many as the budget (`PRESUM_BYTES`) gives for the
+//! cells, so the sums are sized by the cells, never by the rows.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
+
+use crate::packet::PlanEntry;
+use crate::renderer::GpuChunk;
+
+/// The plan's chunk number for the active level's cells.
+pub const PRESUM_CHUNK: u32 = 0xFFFF_FF00;
+/// Rows a block of the plan (`SAMPLE_BLOCK`).
+const BLOCK: u64 = crate::generated::SAMPLE_BLOCK as u64;
+const PARAM_BYTES: u64 = 144;
+/// The most time leaves, and the most group bits a key holds (64 groups; more are summed together).
+pub const LEAVES_MAX: u32 = 32;
+pub const GROUP_BITS_MAX: u32 = 6;
+/// Bits of the longest axis at the finest level (4,096 cells across the load).
+const TOP_BITS: u32 = 12;
+/// Below this many rows the rows are cheap: no sums are built.
+const MIN_ROWS: u64 = 4 << 20;
+/// Rows a build step reads (a few milliseconds of the card's time a frame while it builds).
+const STEP_ROWS: u64 = 32 << 20;
+/// Frames with no new chunk before the build starts (the load is in).
+const QUIET_FRAMES: u32 = 20;
+/// The largest a cell may be against a sprite's radius on screen.
+pub const PRESUM_CELL: f32 = 0.125;
+/// The least card memory a build needs free (its hash and a level).
+const MIN_ROOM: u64 = 512 << 20;
+/// The card memory the sums may take (env `HEAT3D_PRESUM_BYTES`).
+const PRESUM_BYTES: u64 = 1 << 30;
+/// The cells (and the rows of the leaves a window cuts) cost at most this share of the rows.
+pub const COST_SHARE: f64 = 0.5;
+/// A finest level whose cells are more than this share of the rows saves nothing: built coarser.
+const MAX_CELL_SHARE: f64 = 0.25;
+
+fn env_f(name: &str) -> Option<f64> {
+    std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok())
+}
+
+/// Bits a cell coordinate keeps per axis at the finest level: the longest axis `top`, the others so
+/// cells are about cubes, all within `room` bits.
+pub fn grid_bits(size: [f32; 3], top: u32, room: u32) -> [u32; 3] {
+    let longest = size.iter().cloned().fold(1e-9f32, f32::max);
+    let mut b = [0u32; 3];
+    for k in 0..3 {
+        let fewer = (longest / size[k].max(longest * 1e-6)).log2().round().max(0.0) as u32;
+        b[k] = top.saturating_sub(fewer).min(16);
+    }
+    while b.iter().sum::<u32>() > room {
+        let k = (0..3).max_by_key(|&k| (b[k], 3 - k)).unwrap();
+        b[k] -= 1;
+    }
+    b
+}
+
+/// Group bits for groups 0..=`max_group`; None past `GROUP_BITS_MAX` (the groups summed together).
+pub fn group_bits(max_group: u32) -> Option<u32> {
+    let bits = 32 - max_group.leading_zeros();
+    (bits <= GROUP_BITS_MAX).then_some(bits)
+}
+
+/// Rows a leaf: the rows shared over the leaves, in whole blocks.
+pub fn leaf_rows(total: u64, leaves: u32) -> u64 {
+    total.div_ceil(leaves.max(1) as u64).div_ceil(BLOCK).max(1) * BLOCK
+}
+
+/// Bytes a cell holds with `leaves` time leaves: position, the leaves' sums, the frame's weight.
+pub fn cell_bytes(leaves: u32) -> u64 {
+    8 + 4 * leaves as u64 + 4
+}
+
+/// The most leaves (a power of two, 1 to `LEAVES_MAX`) for `cells` at the finest level within
+/// `budget` bytes (the coarser levels take up to a seventh more).
+pub fn leaves_for(cells: u64, budget: u64) -> u32 {
+    let mut l = LEAVES_MAX;
+    while l > 1 && (cells as f64 * 8.0 / 7.0) * cell_bytes(l) as f64 > budget as f64 {
+        l /= 2;
+    }
+    l
+}
+
+/// A window of rows `[g0, g1)` as whole leaves `[a, b)` from the sums, and the rows of the leaves it
+/// cuts (at most two ranges, each under a leaf) drawn as rows. None when it holds no whole leaf.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Window {
+    pub a: u32,
+    pub b: u32,
+    pub edges: Vec<(u64, u64)>,
+}
+
+pub fn split_window(g0: u64, g1: u64, leaf_rows: u64, leaves: u32, total: u64) -> Option<Window> {
+    let g1 = g1.min(total);
+    if g1 <= g0 {
+        return None;
+    }
+    // Leaf j holds [j * leaf_rows, (j + 1) * leaf_rows), the last one up to the end.
+    let bound = |j: u32| if j >= leaves { total } else { (j as u64 * leaf_rows).min(total) };
+    let a = (0..=leaves).find(|&j| bound(j) >= g0)?;
+    let b = (0..=leaves).rev().find(|&j| bound(j) <= g1)?;
+    if b <= a {
+        return None;
+    }
+    let mut edges = Vec::new();
+    if g0 < bound(a) {
+        edges.push((g0, bound(a)));
+    }
+    if bound(b) < g1 {
+        edges.push((bound(b), g1));
+    }
+    Some(Window { a, b, edges })
+}
+
+/// The plan's entries cut to `edges` (global rows): each entry's blocks that touch them, its row range narrowed.
+pub fn edge_plan(plan: &[PlanEntry], start_of: impl Fn(u32) -> Option<u64>, edges: &[(u64, u64)]) -> Vec<PlanEntry> {
+    let mut out = Vec::new();
+    for e in plan {
+        let Some(s) = start_of(e.chunk) else { continue };
+        for &(g0, g1) in edges {
+            let lo = (g0.saturating_sub(s)).max(e.min_row as u64);
+            let hi = (g1.saturating_sub(s)).min(e.max_row as u64);
+            if hi <= lo {
+                continue;
+            }
+            let first = e.starts.partition_point(|&b| (b as u64) + BLOCK <= lo);
+            let last = e.starts.partition_point(|&b| (b as u64) < hi);
+            if last > first {
+                out.push(PlanEntry { chunk: e.chunk, min_row: lo as u32, max_row: hi as u32, starts: e.starts[first..last].to_vec() });
+            }
+        }
+    }
+    out
+}
+
+/// Rows `[lo, hi)` of a plan entry that its blocks draw.
+pub fn entry_rows(e: &PlanEntry, rows: u64) -> u64 {
+    let top = (e.max_row as u64).min(rows);
+    e.starts.iter().map(|&s| (s as u64 + BLOCK).min(top).saturating_sub((s as u64).max(e.min_row as u64))).sum()
+}
+
+/// What decides a level's fit: the frame's view and sprite.
+#[derive(Debug, Clone, Copy)]
+pub struct View {
+    pub perspective: bool,
+    /// The projection's y scale (`proj[5]`): perspective 1 / tan(fov / 2), parallel 2 / its height.
+    pub proj5: f32,
+    pub heat_w: f32,
+    pub heat_h: f32,
+    /// The widest a sprite is drawn, heat texels.
+    pub max_px: f32,
+    /// The sprite's radius, world units.
+    pub radius: f32,
+    pub camera: [f32; 3],
+    /// The 2D map: rows on the ground (height plays no part).
+    pub ground: bool,
+}
+
+/// The radius a cell is held against: the sprite's, or where the nearest rows' sprites are held at
+/// `max_px` the radius that is on screen there. None where the camera is in the box (close in).
+pub fn held_radius(v: &View, box_min: [f32; 3], box_max: [f32; 3]) -> Option<f32> {
+    if !(v.radius > 0.0) || !(v.proj5 > 0.0) || !(v.heat_h > 0.0) {
+        return None;
+    }
+    if !v.perspective {
+        let px_per_unit = v.proj5 * v.heat_h * 0.5;
+        let px = v.radius * px_per_unit;
+        return Some(if px > v.max_px { v.max_px / px_per_unit } else { v.radius });
+    }
+    let mut d2 = 0.0f32;
+    for k in 0..3 {
+        if v.ground && k == 1 {
+            continue;
+        }
+        let c = v.camera[k];
+        let e = if c < box_min[k] { box_min[k] - c } else if c > box_max[k] { c - box_max[k] } else { 0.0 };
+        d2 += e * e;
+    }
+    if v.ground {
+        // Rows on the ground plane: the height from it (the box's floor stands for it).
+        let e = v.camera[1] - box_min[1];
+        d2 += e * e;
+    }
+    let d = d2.sqrt();
+    // The nearest depth a row in view can have: off the axis by at most the frustum's corner.
+    let aspect = v.heat_w / v.heat_h;
+    let tan2 = (1.0 + aspect * aspect) / (v.proj5 * v.proj5);
+    let depth = d / (1.0 + tan2).sqrt();
+    if !(depth > 1e-6) {
+        return None;
+    }
+    let px = v.radius * v.proj5 * v.heat_h * 0.5 / depth;
+    Some(if px > v.max_px { v.radius * v.max_px / px } else { v.radius })
+}
+
+/// A level's cell edge in world units (the largest of the axes that count).
+pub fn cell_edge(size: [f32; 3], bits: [u32; 3], ground: bool) -> f32 {
+    (0..3).filter(|&k| !(ground && k == 1)).map(|k| size[k] / (1u32 << bits[k]) as f32).fold(0.0, f32::max)
+}
+
+/// The coarsest level whose cells are at most `frac` of `radius`, keeping `prev` while it is within a
+/// fifth of the mark (no level flipping back and forth on the edge). `edges[k]`: level k's cell edge.
+pub fn choose_level(edges: &[f32], radius: f32, frac: f32, prev: Option<usize>) -> Option<usize> {
+    let mark = frac * radius;
+    let best = (0..edges.len()).rev().find(|&k| edges[k] <= mark)?;
+    if let Some(j) = prev.filter(|&j| j < edges.len()) {
+        if j > best && edges[j] <= mark * 1.2 {
+            return Some(j);
+        }
+        if j < best && edges[best] > mark * 0.83 {
+            return Some(j);
+        }
+    }
+    Some(best)
+}
+
+/// One level on the card: its cells as a chunk the bin pass reads (positions, the frame's weights
+/// as its value column), and the leaves' sums.
+pub struct Level {
+    pub chunk: GpuChunk,
+    pub prefix: wgpu::Buffer,
+    pub cells: u32,
+    pub bits: [u32; 3],
+    /// The window the weights hold, (leaf a, leaf b).
+    window: Option<(u32, u32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Stage {
+    /// Nothing built, or waiting for the load to settle.
+    Idle,
+    /// The rows' keys into the hash, a chunk a frame.
+    Keys(usize),
+    /// The finest level's cells counted on the card, read back.
+    Count,
+    /// The rows into their cells, a chunk a frame.
+    Accum(usize),
+    /// Level k's keys from level k - 1's cells, its count read back.
+    UpCount(usize),
+    Ready,
+    /// Not built for this load (too few rows, a chunk missing, the card's limits).
+    Off,
+}
+
+impl Stage {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Stage::Idle => "idle",
+            Stage::Keys(_) => "keys",
+            Stage::Count => "count",
+            Stage::Accum(_) => "accum",
+            Stage::UpCount(_) => "levels",
+            Stage::Ready => "ready",
+            Stage::Off => "off",
+        }
+    }
+}
+
+struct Pipes {
+    keys: wgpu::ComputePipeline,
+    compact: wgpu::ComputePipeline,
+    accum: wgpu::ComputePipeline,
+    finish: wgpu::ComputePipeline,
+    weights: wgpu::ComputePipeline,
+}
+
+/// What a build works with until it is done.
+struct Build {
+    hash_keys: wgpu::Buffer,
+    hash_index: wgpu::Buffer,
+    entry_keys: wgpu::Buffer,
+    sums: Option<wgpu::Buffer>,
+    counters: wgpu::Buffer,
+    read: wgpu::Buffer,
+    read_state: Arc<AtomicU8>,
+    slots: u32,
+    params: Vec<wgpu::Buffer>,
+    /// The finest level's bits (this try).
+    top: u32,
+    group_bits: u32,
+    groups_merged: bool,
+    chunks: usize,
+    /// Level k's cells as read back.
+    counts: Vec<u32>,
+    /// The level being made: its leaves' counts and positions (sized by its cells).
+    leaf_counts: Option<wgpu::Buffer>,
+    positions: Option<wgpu::Buffer>,
+}
+
+const READ_FREE: u8 = 0;
+const READ_MAPPING: u8 = 1;
+const READ_MAPPED: u8 = 2;
+const READ_FAILED: u8 = 3;
+/// Words a level's counters take (cells, failed, largest group, spare).
+const COUNTER_WORDS: u64 = 4;
+const MAX_LEVELS: usize = 17;
+
+pub struct Presum {
+    device: wgpu::Device,
+    pipes: Option<Pipes>,
+    pub stage: Stage,
+    pub levels: Vec<Level>,
+    build: Option<Build>,
+    /// Frames since the dataset last changed.
+    quiet: u32,
+    pub total: u64,
+    pub leaves: u32,
+    pub leaf_rows: u64,
+    pub box_min: [f32; 3],
+    pub box_size: [f32; 3],
+    pub group_bits: u32,
+    /// Groups summed together (more than 64): team heat and Difference keep the rows.
+    pub groups_merged: bool,
+    /// The level the last frame drew from, and whether it did.
+    pub active: Option<usize>,
+    pub drew: bool,
+    /// Why the last frame kept the rows (`HEAT3D_PRESUM_WHY=1` notes it when it changes).
+    pub why: &'static str,
+    /// When the build started, for the note when it is done.
+    started: Option<std::time::Instant>,
+    /// Card bytes held now (levels) and the most a build held for a while.
+    pub held: u64,
+    pub peak: u64,
+    tries: u32,
+    /// Bound where a pass reads no finer level's sums.
+    dummy: wgpu::Buffer,
+}
+
+impl Presum {
+    pub fn new(device: &wgpu::Device) -> Self {
+        Self {
+            device: device.clone(),
+            pipes: None,
+            stage: Stage::Idle,
+            levels: Vec::new(),
+            build: None,
+            quiet: 0,
+            total: 0,
+            leaves: 1,
+            leaf_rows: 1,
+            box_min: [0.0; 3],
+            box_size: [1.0; 3],
+            group_bits: 0,
+            groups_merged: false,
+            active: None,
+            drew: false,
+            why: "",
+            started: None,
+            held: 0,
+            peak: 0,
+            tries: 0,
+            dummy: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
+        }
+    }
+
+    pub fn enabled() -> bool {
+        std::env::var("HEAT3D_PRESUM").as_deref() != Ok("off")
+    }
+
+    /// The load changed (a chunk came or went, a new dataset): the sums are dropped and built again once it settles.
+    pub fn invalidate(&mut self) {
+        self.levels.clear();
+        self.build = None;
+        self.stage = Stage::Idle;
+        self.quiet = 0;
+        self.active = None;
+        self.held = 0;
+        self.tries = 0;
+    }
+
+    /// This frame draws every row, and why.
+    pub fn keep_rows(&mut self, why: &'static str) {
+        if std::env::var("HEAT3D_PRESUM_WHY").as_deref() == Ok("1") && why != self.why {
+            crate::note(&format!("viewport: heat from the rows: {why}"));
+        }
+        self.drew = false;
+        self.why = why;
+        if why != "building" {
+            self.active = None;
+        }
+    }
+
+    /// The active level's cells as a chunk.
+    pub fn chunk(&self) -> Option<&GpuChunk> {
+        self.active.and_then(|k| self.levels.get(k)).map(|l| &l.chunk)
+    }
+
+    /// Card bytes the levels hold, and each cell's.
+    pub fn bytes(&self) -> u64 {
+        self.levels.iter().map(|l| l.cells as u64 * cell_bytes(self.leaves)).sum()
+    }
+
+    pub fn json(&self) -> String {
+        let cells: Vec<String> = self.levels.iter().map(|l| l.cells.to_string()).collect();
+        format!(
+            "{{\"stage\":{:?},\"levels\":[{}],\"leaves\":{},\"cellBytes\":{},\"bytes\":{},\"buildPeak\":{},\"groupBits\":{},\"groupsMerged\":{},\"active\":{},\"drew\":{},\"why\":{:?}}}",
+            self.stage.name(),
+            cells.join(","),
+            self.leaves,
+            cell_bytes(self.leaves),
+            self.bytes(),
+            self.peak,
+            self.group_bits,
+            self.groups_merged,
+            self.active.map_or(-1, |k| k as i64),
+            self.drew,
+            self.why
+        )
+    }
+
+    fn pipes(&mut self) -> &Pipes {
+        if self.pipes.is_none() {
+            let m = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("presum"), source: wgpu::ShaderSource::Wgsl(include_str!("../wgsl/presum.wgsl").into()) });
+            let mk = |entry: &str| {
+                self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: None,
+                    module: &m,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache: None,
+                })
+            };
+            self.pipes = Some(Pipes { keys: mk("csKeys"), compact: mk("csCompact"), accum: mk("csAccum"), finish: mk("csFinish"), weights: mk("csWeights") });
+        }
+        self.pipes.as_ref().unwrap()
+    }
+
+    fn buffer(&self, label: &str, bytes: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: bytes.max(16).next_multiple_of(16), usage, mapped_at_creation: false })
+    }
+
+    /// One step of the build, encoded into the frame (`STEP_ROWS` rows at most). `chunks`: the load's
+    /// chunks (all present, none dropped, else nothing is built); `groups`: the frame's group count;
+    /// `room`: card bytes the sums may take (half of what the rows leave of the page's budget).
+    pub fn step(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64) {
+        if !Self::enabled() {
+            return;
+        }
+        self.quiet = self.quiet.saturating_add(1);
+        let quiet = env_f("HEAT3D_PRESUM_QUIET").map_or(QUIET_FRAMES, |v| v as u32);
+        match self.stage {
+            Stage::Off | Stage::Ready => {}
+            Stage::Idle => {
+                if self.quiet < quiet || chunks.is_empty() {
+                    return;
+                }
+                let total: u64 = chunks.iter().flatten().map(|c| c.rows as u64).sum();
+                let min_rows = env_f("HEAT3D_PRESUM_MIN_ROWS").map_or(MIN_ROWS, |v| v as u64);
+                if dropped > 0 || chunks.iter().any(|c| c.is_none()) || total < min_rows || total > u32::MAX as u64 {
+                    self.stage = Stage::Off;
+                    self.why = "load not whole or too small";
+                    return;
+                }
+                if room < MIN_ROOM {
+                    self.stage = Stage::Off;
+                    self.why = "card memory";
+                    return;
+                }
+                let gb = group_bits(groups.max(1));
+                self.begin(chunks, total, gb.unwrap_or(0), gb.is_none(), env_f("HEAT3D_PRESUM_BITS").map_or(TOP_BITS, |v| v as u32));
+            }
+            Stage::Keys(i) => {
+                if i < chunks.len() {
+                    let n = self.chunks_this_step(chunks, i);
+                    for c in &chunks[i..i + n] {
+                        let Some(c) = c.as_ref() else { return self.off("a chunk went") };
+                        self.rows_pass(encoder, queue, c, true);
+                    }
+                    self.stage = Stage::Keys(i + n);
+                } else {
+                    self.compact(encoder, queue, 0);
+                    let b = self.build.as_ref().unwrap();
+                    encoder.copy_buffer_to_buffer(&b.counters, 0, &b.read, 0, COUNTER_WORDS * 4);
+                    self.stage = Stage::Count;
+                }
+            }
+            Stage::Count => {
+                let Some(w) = self.read_back(0) else { return };
+                let (cells, failed, max_group) = (w[0], w[1], w[2]);
+                let b = self.build.as_ref().unwrap();
+                let (top, slots, gb, merged) = (b.top, b.slots, b.group_bits, b.groups_merged);
+                if !merged && max_group >= (1 << gb) {
+                    // More groups than the frame said: keys with room for them, or the groups summed together.
+                    let gb2 = group_bits(max_group);
+                    return self.begin(chunks, self.total, gb2.unwrap_or(0), gb2.is_none(), top);
+                }
+                if failed != 0 || cells as u64 * 10 > slots as u64 * 7 || cells as f64 > self.total as f64 * MAX_CELL_SHARE {
+                    if top <= 4 || self.tries > 8 {
+                        return self.off("cells too many for the hash");
+                    }
+                    return self.begin(chunks, self.total, gb, merged, top - 1);
+                }
+                let budget = env_f("HEAT3D_PRESUM_BYTES").map_or(PRESUM_BYTES, |v| v as u64).min(room.saturating_sub(self.peak));
+                if (cells as f64 * 8.0 / 7.0) * cell_bytes(1) as f64 > budget as f64 {
+                    return self.off("card memory");
+                }
+                self.leaves = env_f("HEAT3D_PRESUM_LEAVES").map_or_else(|| leaves_for(cells as u64, budget), |v| (v as u32).clamp(1, LEAVES_MAX));
+                self.leaf_rows = leaf_rows(self.total, self.leaves);
+                self.level_buffers(cells);
+                self.build.as_mut().unwrap().counts.push(cells);
+                self.stage = Stage::Accum(0);
+            }
+            Stage::Accum(i) => {
+                if i < chunks.len() {
+                    let n = self.chunks_this_step(chunks, i);
+                    for c in &chunks[i..i + n] {
+                        let Some(c) = c.as_ref() else { return self.off("a chunk went") };
+                        self.rows_pass(encoder, queue, c, false);
+                    }
+                    self.stage = Stage::Accum(i + n);
+                } else {
+                    self.finish_level(encoder, queue, 0);
+                    self.up(encoder, queue, 1);
+                }
+            }
+            Stage::UpCount(k) => {
+                let Some(w) = self.read_back(k) else { return };
+                let cells = w[0];
+                if w[1] != 0 || cells == 0 {
+                    return self.off("a level did not build");
+                }
+                self.level_buffers(cells);
+                let b = self.build.as_mut().unwrap();
+                b.counts.push(cells);
+                encoder.clear_buffer(b.sums.as_ref().unwrap(), 0, Some(cells as u64 * 24));
+                // Level k's rows (level k - 1's cells) into its cells, then the next level.
+                self.level_pass(encoder, queue, k, false);
+                self.finish_level(encoder, queue, k);
+                self.up(encoder, queue, k + 1);
+            }
+        }
+    }
+
+    /// Chunks from `i` a step takes: their rows up to `STEP_ROWS` (at least one chunk).
+    fn chunks_this_step(&self, chunks: &[Option<GpuChunk>], i: usize) -> usize {
+        let budget = env_f("HEAT3D_PRESUM_STEP_ROWS").map_or(STEP_ROWS, |v| v as u64);
+        let mut rows = 0u64;
+        let mut n = 0;
+        while i + n < chunks.len() && (n == 0 || rows + chunks[i + n].as_ref().map_or(0, |c| c.rows as u64) <= budget) {
+            rows += chunks[i + n].as_ref().map_or(0, |c| c.rows as u64);
+            n += 1;
+        }
+        n
+    }
+
+    fn off(&mut self, why: &'static str) {
+        crate::note(&format!("viewport: heat sums not built ({why}); every row is drawn"));
+        self.build = None;
+        self.levels.clear();
+        self.held = 0;
+        self.stage = Stage::Off;
+        self.why = why;
+    }
+
+    /// A build from the start: the box, the bits, the hash.
+    fn begin(&mut self, chunks: &[Option<GpuChunk>], total: u64, gb: u32, merged: bool, top: u32) {
+        self.tries += 1;
+        self.levels.clear();
+        self.total = total;
+        let mut lo = [f32::INFINITY; 3];
+        let mut hi = [f32::NEG_INFINITY; 3];
+        for c in chunks.iter().flatten() {
+            for k in 0..3 {
+                lo[k] = lo[k].min(c.aabb_min[k]);
+                hi[k] = hi[k].max(c.aabb_min[k] + c.aabb_size[k]);
+            }
+        }
+        self.box_min = lo;
+        self.box_size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(1e-6));
+        self.group_bits = gb;
+        self.groups_merged = merged;
+        // Slots: twice the cells the finest level could have, at most 2^25 (the rows' count bounds it too).
+        let limits = self.device.limits();
+        let max_words = (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size) / 4;
+        let cap = (total * 2).next_power_of_two().min(1 << 24).min(max_words.next_power_of_two() / 2).max(1 << 12) as u32;
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
+        let hash_keys = self.buffer("presum hash", cap as u64 * 4, usage);
+        let hash_index = self.buffer("presum hash index", cap as u64 * 4, usage);
+        let entry_keys = self.buffer("presum keys", cap as u64 * 4, usage);
+        let counters = self.buffer("presum counters", MAX_LEVELS as u64 * COUNTER_WORDS * 4, usage | wgpu::BufferUsages::COPY_SRC);
+        let read = self.buffer("presum read", COUNTER_WORDS * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        self.build = Some(Build {
+            hash_keys,
+            hash_index,
+            entry_keys,
+            sums: None,
+            counters,
+            read,
+            read_state: Arc::new(AtomicU8::new(READ_FREE)),
+            slots: cap,
+            params: Vec::new(),
+            top,
+            group_bits: gb,
+            groups_merged: merged,
+            chunks: chunks.len(),
+            counts: Vec::new(),
+            leaf_counts: None,
+            positions: None,
+        });
+        self.peak = self.peak.max(cap as u64 * 12);
+        if self.started.is_none() {
+            self.started = Some(std::time::Instant::now());
+        }
+        self.stage = Stage::Keys(0);
+    }
+
+    fn bits_at(&self, level: usize) -> [u32; 3] {
+        let b = self.build.as_ref().map_or(TOP_BITS, |b| b.top);
+        let room = 31 - self.group_bits;
+        grid_bits(self.box_size, b, room).map(|x| x.saturating_sub(level as u32))
+    }
+
+    /// The pass's uniforms (`Params` in the shader): the source's box, this level's bits, the counters.
+    fn params(&self, queue: &wgpu::Queue, level: usize, src: Option<&GpuChunk>, src_count: u32, first_row: u64, window: (u32, u32)) -> wgpu::Buffer {
+        let bits = self.bits_at(level);
+        let (cmin, csize) = src.map_or((self.box_min, self.box_size), |c| (c.aabb_min, c.aabb_size));
+        let mut w = [0u32; (PARAM_BYTES / 4) as usize];
+        for k in 0..3 {
+            w[k] = cmin[k].to_bits();
+            w[4 + k] = csize[k].to_bits();
+            w[8 + k] = self.box_min[k].to_bits();
+            w[12 + k] = (65535.0 / self.box_size[k]).to_bits();
+            w[16 + k] = 16 - bits[k];
+            w[20 + k] = bits[k];
+        }
+        w[19] = self.group_bits;
+        w[23] = (1u32 << self.group_bits) - 1;
+        let slots = self.build.as_ref().map_or(1, |b| b.slots);
+        w[24..28].copy_from_slice(&[slots - 1, self.leaves, src_count, first_row as u32]);
+        w[28..32].copy_from_slice(&[self.leaf_rows.min(u32::MAX as u64) as u32, src.is_none() as u32, window.0, window.1]);
+        w[32] = level as u32 * COUNTER_WORDS as u32;
+        w[33] = level.saturating_sub(1) as u32 * COUNTER_WORDS as u32;
+        let buf = self.buffer("presum params", PARAM_BYTES, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        queue.write_buffer(&buf, 0, bytemuck::cast_slice(&w));
+        buf
+    }
+
+    fn dispatch(pass: &mut wgpu::ComputePass<'_>, n: u64) {
+        let groups = n.div_ceil(256).max(1) as u32;
+        let x = groups.min(32768);
+        pass.dispatch_workgroups(x, groups.div_ceil(x), 1);
+    }
+
+    fn group(&self, pipe: &wgpu::ComputePipeline, entries: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
+        let e: Vec<wgpu::BindGroupEntry> = entries.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("presum"), layout: &pipe.get_bind_group_layout(0), entries: &e })
+    }
+
+    /// A chunk's rows: their keys into the hash (`keys`), or into their cells.
+    fn rows_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, c: &GpuChunk, keys: bool) {
+        let params = self.params(queue, 0, Some(c), c.rows as u32, c.start as u64, (0, 0));
+        self.pipes();
+        let p = self.pipes.as_ref().unwrap();
+        let b = self.build.as_ref().unwrap();
+        let g = if keys {
+            self.group(&p.keys, &[(0, &params), (1, &c.positions), (3, &b.hash_keys), (5, &b.counters)])
+        } else {
+            self.group(
+                &p.accum,
+                &[
+                    (0, &params),
+                    (1, &c.positions),
+                    (2, &self.dummy),
+                    (3, &b.hash_keys),
+                    (4, &b.hash_index),
+                    (5, &b.counters),
+                    (7, b.sums.as_ref().unwrap()),
+                    (8, b.leaf_counts.as_ref().unwrap()),
+                ],
+            )
+        };
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(if keys { "presum keys" } else { "presum accum" }), timestamp_writes: None });
+        pass.set_pipeline(if keys { &p.keys } else { &p.accum });
+        pass.set_bind_group(0, &g, &[]);
+        Self::dispatch(&mut pass, c.rows as u64);
+        drop(pass);
+        self.build.as_mut().unwrap().params.push(params);
+    }
+
+    /// Level k - 1's cells as rows of level k: keys (`keys`), or into its cells.
+    fn level_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize, keys: bool) {
+        let src_cells = self.levels[k - 1].cells;
+        let params = self.params(queue, k, None, src_cells, 0, (0, 0));
+        self.pipes();
+        let p = self.pipes.as_ref().unwrap();
+        let b = self.build.as_ref().unwrap();
+        let src = &self.levels[k - 1];
+        let g = if keys {
+            self.group(&p.keys, &[(0, &params), (1, &src.chunk.positions), (3, &b.hash_keys), (5, &b.counters)])
+        } else {
+            self.group(
+                &p.accum,
+                &[
+                    (0, &params),
+                    (1, &src.chunk.positions),
+                    (2, &src.prefix),
+                    (3, &b.hash_keys),
+                    (4, &b.hash_index),
+                    (5, &b.counters),
+                    (7, b.sums.as_ref().unwrap()),
+                    (8, b.leaf_counts.as_ref().unwrap()),
+                ],
+            )
+        };
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum level"), timestamp_writes: None });
+        pass.set_pipeline(if keys { &p.keys } else { &p.accum });
+        pass.set_bind_group(0, &g, &[]);
+        Self::dispatch(&mut pass, src_cells as u64);
+        drop(pass);
+        self.build.as_mut().unwrap().params.push(params);
+    }
+
+    /// The hash's keys listed as level k's cells; its counters copied out for reading.
+    fn compact(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize) {
+        let params = self.params(queue, k, None, 0, 0, (0, 0));
+        self.pipes();
+        let p = self.pipes.as_ref().unwrap();
+        let b = self.build.as_ref().unwrap();
+        let g = self.group(&p.compact, &[(0, &params), (3, &b.hash_keys), (4, &b.hash_index), (5, &b.counters), (6, &b.entry_keys)]);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum compact"), timestamp_writes: None });
+        pass.set_pipeline(&p.compact);
+        pass.set_bind_group(0, &g, &[]);
+        Self::dispatch(&mut pass, b.slots as u64);
+        drop(pass);
+        self.build.as_mut().unwrap().params.push(params);
+    }
+
+    /// Buffers for the level about to be summed: its leaves' counts, positions, and the position sums (cleared).
+    fn level_buffers(&mut self, cells: u32) {
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
+        let leaf_counts = self.buffer("presum leaves", cells as u64 * self.leaves as u64 * 4, usage);
+        let positions = self.buffer("presum cells", cells as u64 * 8, usage);
+        let b = self.build.as_ref().unwrap();
+        let need = cells as u64 * 24;
+        let sums = match b.sums.as_ref() {
+            Some(s) if s.size() >= need => None,
+            _ => Some(self.buffer("presum sums", need, usage)),
+        };
+        let b = self.build.as_mut().unwrap();
+        if let Some(s) = sums {
+            b.sums = Some(s);
+        }
+        b.leaf_counts = Some(leaf_counts);
+        b.positions = Some(positions);
+    }
+
+    /// Level k's cells summed: leaves into prefix sums, positions; the level kept.
+    fn finish_level(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize) {
+        let cells = *self.build.as_ref().unwrap().counts.last().unwrap();
+        let params = self.params(queue, k, None, cells, 0, (0, 0));
+        self.pipes();
+        let p = self.pipes.as_ref().unwrap();
+        let b = self.build.as_ref().unwrap();
+        let (leaf_counts, positions) = (b.leaf_counts.clone().unwrap(), b.positions.clone().unwrap());
+        let g = self.group(&p.finish, &[(0, &params), (5, &b.counters), (6, &b.entry_keys), (7, b.sums.as_ref().unwrap()), (8, &leaf_counts), (9, &positions)]);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum finish"), timestamp_writes: None });
+        pass.set_pipeline(&p.finish);
+        pass.set_bind_group(0, &g, &[]);
+        Self::dispatch(&mut pass, cells as u64);
+        drop(pass);
+        self.build.as_mut().unwrap().params.push(params);
+        let weights = self.buffer("presum weights", cells as u64 * 4, wgpu::BufferUsages::STORAGE);
+        let bits = self.bits_at(k);
+        let chunk = GpuChunk {
+            index: PRESUM_CHUNK as usize,
+            start: 0,
+            rows: cells as usize,
+            aabb_min: self.box_min,
+            aabb_size: self.box_size,
+            time_min: 0.0,
+            time_scale: 1.0,
+            life_scale: 1.0,
+            positions,
+            times: None,
+            pass_bits: None,
+            pass_keys: Vec::new(),
+            columns: Default::default(),
+            values: Some(weights),
+            values_key: String::new(),
+            split_slot: -1,
+            weight_slot: 0,
+            bytes: cells as u64 * cell_bytes(self.leaves),
+        };
+        self.levels.push(Level { chunk, prefix: leaf_counts, cells, bits, window: None });
+        self.held = self.bytes();
+        self.peak = self.peak.max(self.held);
+    }
+
+    /// The next coarser level k: its keys from level k - 1's cells; done when no axis has bits left
+    /// or the level is a handful of cells.
+    fn up(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize) {
+        let prev = self.levels[k - 1].cells;
+        if k >= MAX_LEVELS || self.levels[k - 1].bits.iter().all(|&b| b == 0) || prev <= 64 {
+            return self.done();
+        }
+        let b = self.build.as_ref().unwrap();
+        encoder.clear_buffer(&b.hash_keys, 0, None);
+        let (counters, read) = (b.counters.clone(), b.read.clone());
+        self.level_pass(encoder, queue, k, true);
+        self.compact(encoder, queue, k);
+        encoder.copy_buffer_to_buffer(&counters, k as u64 * COUNTER_WORDS * 4, &read, 0, COUNTER_WORDS * 4);
+        self.stage = Stage::UpCount(k);
+    }
+
+    fn done(&mut self) {
+        self.build = None;
+        self.stage = Stage::Ready;
+        let cells: Vec<String> = self.levels.iter().map(|l| l.cells.to_string()).collect();
+        let took = self.started.take().map_or(0.0, |t| t.elapsed().as_secs_f64());
+        crate::note(&format!(
+            "viewport: heat sums built for {} rows in {took:.1} s: {} levels ({} cells), {} leaves, {} groups bits{}, {} MB ({} B a cell)",
+            self.total,
+            self.levels.len(),
+            cells.join(", "),
+            self.leaves,
+            self.group_bits,
+            if self.groups_merged { " (groups summed)" } else { "" },
+            self.bytes() >> 20,
+            cell_bytes(self.leaves)
+        ));
+    }
+
+    /// After the frame's submit: a counter copy waiting is mapped.
+    pub fn submitted(&self) {
+        let Some(b) = self.build.as_ref() else { return };
+        if !matches!(self.stage, Stage::Count | Stage::UpCount(_)) || b.read_state.load(Ordering::Acquire) != READ_FREE {
+            return;
+        }
+        b.read_state.store(READ_MAPPING, Ordering::Release);
+        let state = b.read_state.clone();
+        b.read.slice(..).map_async(wgpu::MapMode::Read, move |r| state.store(if r.is_ok() { READ_MAPPED } else { READ_FAILED }, Ordering::Release));
+    }
+
+    /// Level k's counters once they are read back (never waited for).
+    fn read_back(&mut self, _k: usize) -> Option<[u32; 4]> {
+        let b = self.build.as_ref()?;
+        match b.read_state.load(Ordering::Acquire) {
+            READ_MAPPED => {
+                let w = {
+                    let d = b.read.slice(..).get_mapped_range().ok()?;
+                    let w: &[u32] = bytemuck::cast_slice(&d);
+                    [w[0], w[1], w[2], w[3]]
+                };
+                b.read.unmap();
+                b.read_state.store(READ_FREE, Ordering::Release);
+                Some(w)
+            }
+            READ_FAILED => {
+                self.off("a read-back failed");
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The frame's weights on level `k`: each cell's rows in leaves [a, b), made where they changed.
+    pub fn weights(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize, a: u32, b: u32) {
+        if self.levels[k].window == Some((a, b)) {
+            return;
+        }
+        let cells = self.levels[k].cells;
+        let params = self.params(queue, k, None, cells, 0, (a, b));
+        self.pipes();
+        let p = self.pipes.as_ref().unwrap();
+        let l = &self.levels[k];
+        let g = self.group(&p.weights, &[(0, &params), (8, &l.prefix), (10, l.chunk.values.as_ref().unwrap())]);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum weights"), timestamp_writes: None });
+        pass.set_pipeline(&p.weights);
+        pass.set_bind_group(0, &g, &[]);
+        Self::dispatch(&mut pass, cells as u64);
+        drop(pass);
+        self.levels[k].window = Some((a, b));
+    }
+
+    /// Whether the build is waiting for a read-back (the renderer polls the device meanwhile).
+    pub fn reading(&self) -> bool {
+        self.build.as_ref().is_some_and(|b| b.read_state.load(Ordering::Acquire) == READ_MAPPING)
+    }
+
+    pub fn building(&self) -> bool {
+        !matches!(self.stage, Stage::Idle | Stage::Ready | Stage::Off)
+    }
+
+    pub fn build_chunks(&self) -> usize {
+        self.build.as_ref().map_or(0, |b| b.chunks)
+    }
+}
+
+/// The CPU's sums of the same rows (tests): level 0 of `grid_bits`, keyed as the shader keys them.
+/// Rows: global quantised x, y, z and group; their global row is their index.
+#[cfg(test)]
+pub fn sums_cpu(rows: &[[u32; 4]], bits: [u32; 3], gb: u32, leaves: u32, leaf_rows: u64) -> std::collections::BTreeMap<u32, (Vec<u32>, [u64; 3])> {
+    let mut m: std::collections::BTreeMap<u32, (Vec<u32>, [u64; 3])> = Default::default();
+    for (i, r) in rows.iter().enumerate() {
+        let c = [r[0] >> (16 - bits[0]), r[1] >> (16 - bits[1]), r[2] >> (16 - bits[2])];
+        let key = (((c[0] << (bits[1] + bits[2])) | (c[1] << bits[2]) | c[2]) << gb) | (r[3] & ((1 << gb) - 1));
+        let leaf = ((i as u64 / leaf_rows) as u32).min(leaves - 1);
+        let e = m.entry(key).or_insert_with(|| (vec![0; leaves as usize], [0; 3]));
+        e.0[leaf as usize] += 1;
+        for k in 0..3 {
+            e.1[k] += r[k] as u64;
+        }
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_bits_make_cubes_within_the_key() {
+        // A CS2-sized map: 5,000 across, 320 high; two groups' bits.
+        let b = grid_bits([5000.0, 320.0, 5000.0], 12, 29);
+        assert_eq!(b.iter().sum::<u32>(), 29);
+        assert_eq!(b, [10, 8, 11]);
+        // A flat map: the height gets no bits; a cube all the same.
+        assert_eq!(grid_bits([1000.0, 0.0, 1000.0], 12, 31), [12, 0, 12]);
+        assert_eq!(grid_bits([10.0, 10.0, 10.0], 10, 31), [10, 10, 10]);
+        assert_eq!(grid_bits([10.0, 10.0, 10.0], 12, 30), [10, 10, 10]);
+    }
+
+    #[test]
+    fn groups_fit_six_bits() {
+        assert_eq!(group_bits(1), Some(1));
+        assert_eq!(group_bits(2), Some(2));
+        assert_eq!(group_bits(63), Some(6));
+        assert_eq!(group_bits(64), None);
+        assert_eq!(group_bits(0), Some(0));
+    }
+
+    #[test]
+    fn leaves_follow_the_cells_not_the_rows() {
+        // 2M cells in 1 GiB: 32 leaves (140 B a cell); 20M cells: 8 (44 B); the rows never enter.
+        assert_eq!(leaves_for(2_000_000, 1 << 30), 32);
+        assert_eq!(leaves_for(20_000_000, 1 << 30), 8);
+        assert_eq!(leaves_for(200_000_000, 1 << 30), 1);
+        assert_eq!(cell_bytes(32), 140);
+        assert_eq!(cell_bytes(1), 16);
+        // A leaf is whole blocks.
+        assert_eq!(leaf_rows(400_000_000, 32) % BLOCK, 0);
+        assert!(leaf_rows(400_000_000, 32) * 32 >= 400_000_000);
+    }
+
+    #[test]
+    fn a_window_is_whole_leaves_and_the_rows_it_cuts() {
+        let total = 1000 * BLOCK;
+        let lr = leaf_rows(total, 10);
+        assert_eq!(lr, 100 * BLOCK);
+        // Everything: every leaf, nothing cut.
+        assert_eq!(split_window(0, total, lr, 10, total), Some(Window { a: 0, b: 10, edges: vec![] }));
+        // From the start to the middle of leaf 3: leaves 0..3 and the rows of leaf 3 up to the end.
+        let w = split_window(0, 350 * BLOCK, lr, 10, total).unwrap();
+        assert_eq!((w.a, w.b), (0, 3));
+        assert_eq!(w.edges, vec![(300 * BLOCK, 350 * BLOCK)]);
+        // A window inside one leaf has no whole leaf: the rows draw it.
+        assert_eq!(split_window(120 * BLOCK, 180 * BLOCK, lr, 10, total), None);
+        // Both ends cut: rows on either side, never more than a leaf each.
+        let w = split_window(150 * BLOCK + 7, 720 * BLOCK + 3, lr, 10, total).unwrap();
+        assert_eq!((w.a, w.b), (2, 7));
+        assert_eq!(w.edges, vec![(150 * BLOCK + 7, 200 * BLOCK), (700 * BLOCK, 720 * BLOCK + 3)]);
+        // Every row once: the leaves' rows and the cut rows are the window's.
+        let leaves_rows = (w.b - w.a) as u64 * lr;
+        let cut: u64 = w.edges.iter().map(|e| e.1 - e.0).sum();
+        assert_eq!(leaves_rows + cut, 720 * BLOCK + 3 - (150 * BLOCK + 7));
+        // A last leaf shorter than the others (the rows not a multiple).
+        let total = 1000 * BLOCK - 5;
+        let w = split_window(0, total, lr, 10, total).unwrap();
+        assert_eq!((w.a, w.b, w.edges.len()), (0, 10, 0));
+    }
+
+    #[test]
+    fn edges_keep_the_plan_blocks_that_touch_them() {
+        // Two chunks of 8 blocks each, every block planned, the window from block 3 of chunk 0 into chunk 1.
+        let chunk = 8 * BLOCK as u32;
+        let starts: Vec<u32> = (0..8).map(|b| b * BLOCK as u32).collect();
+        let plan = vec![
+            PlanEntry { chunk: 0, min_row: 3 * BLOCK as u32, max_row: chunk, starts: starts[3..].to_vec() },
+            PlanEntry { chunk: 1, min_row: 0, max_row: chunk, starts: starts.clone() },
+        ];
+        let start_of = |c: u32| Some(c as u64 * chunk as u64);
+        // Rows [3.5 blocks, 6 blocks) and [10 blocks, 11.25 blocks).
+        let edges = [(3 * BLOCK + BLOCK / 2, 6 * BLOCK), (10 * BLOCK, 11 * BLOCK + BLOCK / 4)];
+        let out = edge_plan(&plan, start_of, &edges);
+        assert_eq!(out.len(), 2);
+        assert_eq!((out[0].chunk, out[0].min_row as u64, out[0].max_row as u64), (0, 3 * BLOCK + BLOCK / 2, 6 * BLOCK));
+        assert_eq!(out[0].starts, starts[3..6].to_vec());
+        assert_eq!((out[1].chunk, out[1].min_row as u64, out[1].max_row as u64), (1, 2 * BLOCK, 3 * BLOCK + BLOCK / 4));
+        assert_eq!(out[1].starts, starts[2..4].to_vec());
+        // The rows drawn are the edges' rows exactly.
+        let drawn: u64 = out.iter().map(|e| entry_rows(e, chunk as u64)).sum();
+        assert_eq!(drawn, edges.iter().map(|e| e.1 - e.0).sum::<u64>());
+    }
+
+    #[test]
+    fn levels_follow_the_sprite_not_the_rows() {
+        // Cells halve each level: 4.9, 2.4, 1.2 units ... the coarsest within an eighth of the radius.
+        let edges: Vec<f32> = (0..8).map(|k| 1.2 * (1u32 << k) as f32).collect();
+        assert_eq!(choose_level(&edges, 40.0, 0.125, None), Some(2));
+        assert_eq!(choose_level(&edges, 400.0, 0.125, None), Some(5));
+        // Smaller than the finest cell allows: the rows.
+        assert_eq!(choose_level(&edges, 5.0, 0.125, None), None);
+        // A level kept near its edge, both ways: no flip-flop between two levels frame to frame.
+        assert_eq!(choose_level(&edges, 37.0, 0.125, Some(2)), Some(2));
+        assert_eq!(choose_level(&edges, 37.0, 0.125, None), Some(1));
+        assert_eq!(choose_level(&edges, 40.0, 0.125, Some(1)), Some(1));
+        assert_eq!(choose_level(&edges, 60.0, 0.125, Some(1)), Some(2));
+    }
+
+    #[test]
+    fn the_held_radius_is_the_screens_where_sprites_are_held() {
+        let v = View { perspective: true, proj5: 1.5, heat_w: 1000.0, heat_h: 600.0, max_px: 24.0, radius: 30.0, camera: [0.0, 3000.0, 0.0], ground: false };
+        // Far above the map: sprites of 30 units are a few texels, nothing held.
+        let r = held_radius(&v, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]).unwrap();
+        assert_eq!(r, 30.0);
+        // Close in over it: the nearest sprites are held at 24 texels, the cells against that.
+        let near = View { camera: [0.0, 400.0, 0.0], ..v };
+        let r = held_radius(&near, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]).unwrap();
+        assert!(r < 30.0 && r > 1.0, "{r}");
+        // Inside the box: the rows.
+        let inside = View { camera: [0.0, 100.0, 0.0], ..v };
+        assert_eq!(held_radius(&inside, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]), None);
+        // The 2D map: the camera's height over the ground counts, the box's height does not.
+        let flat = View { camera: [0.0, 100.0, 0.0], ground: true, ..v };
+        assert!(held_radius(&flat, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]).is_some());
+        // Parallel: sprites as wide as the zoom makes them, held at max_px.
+        let par = View { perspective: false, proj5: 2.0 / 5000.0, ..v };
+        assert_eq!(held_radius(&par, [0.0; 3], [1.0; 3]), Some(30.0));
+        let zoomed = View { perspective: false, proj5: 2.0 / 200.0, ..v };
+        let r = held_radius(&zoomed, [0.0; 3], [1.0; 3]).unwrap();
+        assert!((r - 24.0 / (2.0 / 200.0 * 300.0)).abs() < 1e-4, "{r}");
+        // Cells on the 2D map ignore the height.
+        assert_eq!(cell_edge([5000.0, 320.0, 5000.0], [11, 0, 10], true), 5000.0 / 1024.0);
+        assert_eq!(cell_edge([5000.0, 320.0, 5000.0], [11, 0, 10], false), 320.0);
+    }
+
+    #[test]
+    fn sums_count_every_row_once_in_its_leaf() {
+        // 10,000 rows of a walker: every window over whole leaves sums to its rows.
+        let mut rows = Vec::new();
+        let mut s = 12345u32;
+        for i in 0..10_000u32 {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            rows.push([(i * 6) & 0xffff, s >> 16, (i * 13 + (s & 255)) & 0xffff, i % 3]);
+        }
+        let (leaves, lr) = (8u32, 1250u64);
+        let m = sums_cpu(&rows, [6, 4, 6], 2, leaves, lr);
+        let total: u32 = m.values().map(|e| e.0.iter().sum::<u32>()).sum();
+        assert_eq!(total, 10_000);
+        for a in 0..leaves {
+            for b in a + 1..=leaves {
+                let n: u32 = m.values().map(|e| e.0[a as usize..b as usize].iter().sum::<u32>()).sum();
+                assert_eq!(n as u64, (b - a) as u64 * lr);
+            }
+        }
+        // Fewer cells than rows: summing pays.
+        assert!(m.len() < rows.len());
+    }
+}

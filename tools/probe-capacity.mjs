@@ -611,6 +611,8 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
     await times();
     const from = dts.length;
     const gFrom = gpu.length;
+    const summed = [];
+    const sumLevels = new Set();
     let last = performance.now();
     const start = last;
     while (performance.now() - start < third) {
@@ -625,6 +627,12 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
       if (typeof r === 'number') rt.push(r);
       if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
       levels.push(eng.live.heatScale ?? 1);
+      // The desktop app's heat from its sums (cells) or from every row, this frame.
+      const hs = eng.live.heatSums;
+      if (hs) {
+        summed.push(hs.drew ? 1 : 0);
+        if (hs.drew) sumLevels.add(hs.active);
+      }
     }
     const tt = await times();
     const pr = tt?.intervals ?? [];
@@ -640,6 +648,9 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
       presentMax: pr.length ? Math.max(...pr) : null,
       // The viewport's passes (GPU) and phases (CPU) in this part, p50 / p99 / max / frames (profiling on).
       passes: tt?.passes ?? null,
+      // The share of this part's frames whose heat came from the sums, and their levels.
+      summed: summed.length ? summed.reduce((a, b) => a + b, 0) / summed.length : null,
+      sumLevels: [...sumLevels].sort((a, b) => a - b),
     });
   }
   const stats1 = eng.renderer.packetStats?.() ?? null;
@@ -693,6 +704,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
       worldHeat: eng.live.worldHeat?.kind ?? null,
       worldBytes: eng.live.worldBytes ?? null,
       heatList: eng.live.heatList ?? null,
+      heatSums: eng.live.heatSums ?? null,
       candidates: eng.live.candidates,
       splats: eng.live.splats,
     },
@@ -1193,7 +1205,7 @@ async function runLoad(rows, modes) {
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);

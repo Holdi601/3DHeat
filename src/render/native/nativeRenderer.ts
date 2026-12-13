@@ -134,6 +134,23 @@ export function setNativeViewport(on: boolean): void {
   }
 }
 
+/** The heat's sums in the viewport: build stage, cells a level, leaves, bytes, the last frame's path. */
+export interface HeatSums {
+  stage: string;
+  levels: number[];
+  leaves: number;
+  cellBytes: number;
+  bytes: number;
+  buildPeak: number;
+  groupBits: number;
+  groupsMerged: boolean;
+  /** The level the last frame drew from, -1 none. */
+  active: number;
+  drew: boolean;
+  /** Why the last frame drew every row instead ('' when it drew from the sums). */
+  why: string;
+}
+
 interface Snapshot {
   /** The `setDataset` count the viewport last took (`datasetGen`): rows of an older one say nothing. */
   dataGen?: number;
@@ -146,6 +163,8 @@ interface Snapshot {
   gpuHeatLastMs?: number | null;
   /** The heat list: rows it holds, the most the card's limits let it, rounds the last binned frame took. */
   heatList?: { rows: number; max: number; rounds: number };
+  /** The load's rows pre-summed into cells (`presum.rs` `Presum::json`): the overview's heat from cells. */
+  presum?: HeatSums | null;
   residentRows?: number;
   droppedRows?: number;
   gpuBytes?: number;
@@ -1507,6 +1526,11 @@ export class NativeRenderer implements Renderer {
 
   get worldHeatBytes(): number {
     return this.snap.world?.bytes ?? 0;
+  }
+
+  /** The heat's sums (`presum.rs`): the overview drawn from cells instead of rows, and why not. */
+  get heatSums(): HeatSums | null {
+    return this.snap.presum ?? null;
   }
 
   /** The heat list's size against the card's limits (`renderer.rs`, `list_rows_for`). */
