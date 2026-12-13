@@ -3186,6 +3186,8 @@ impl Renderer {
         // A cell's weight is its rows, unscaled.
         u[102] = if chunk == crate::presum::PRESUM_CHUNK as usize { 1.0 } else { p.f(F_WEIGHT_SCALE) };
         u[103] = p.f(F_PALETTE);
+        // A cell of the sums makes its bin cell dense (`binCfg`): folded from the sums, not as a sparse row.
+        u[104] = if chunk == crate::presum::PRESUM_CHUNK as usize { 1.0 } else { 0.0 };
         for k in ints {
             u[k] = f32::from_bits(i[k]);
         }

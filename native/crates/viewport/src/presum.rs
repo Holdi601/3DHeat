@@ -52,6 +52,8 @@ const PRESUM_BYTES: u64 = 1 << 30;
 pub const COST_SHARE: f64 = 0.5;
 /// A finest level whose cells are more than this share of the rows saves nothing: built coarser.
 const MAX_CELL_SHARE: f64 = 0.25;
+/// The coarser levels' cells as a share of the finest level's, for the leaves' budget.
+const LEVELS_SHARE: f64 = 2.0;
 
 fn env_f(name: &str) -> Option<f64> {
     std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok())
@@ -90,10 +92,12 @@ pub fn cell_bytes(leaves: u32) -> u64 {
 }
 
 /// The most leaves (a power of two, 1 to `LEAVES_MAX`) for `cells` at the finest level within
-/// `budget` bytes (the coarser levels take up to a seventh more).
+/// `budget` bytes, the coarser levels taken as many cells again (a level of a map's lanes and spots
+/// holds a half to a quarter of the finer one's; measured on the CS2-sized map at 100M rows, 0.88 more).
+/// A build stops adding levels where the next would pass `budget` (`Stage::UpCount`).
 pub fn leaves_for(cells: u64, budget: u64) -> u32 {
     let mut l = LEAVES_MAX;
-    while l > 1 && (cells as f64 * 8.0 / 7.0) * cell_bytes(l) as f64 > budget as f64 {
+    while l > 1 && (cells as f64 * LEVELS_SHARE) * cell_bytes(l) as f64 > budget as f64 {
         l /= 2;
     }
     l
@@ -339,6 +343,8 @@ pub struct Presum {
     /// Card bytes held now (levels) and the most a build held for a while.
     pub held: u64,
     pub peak: u64,
+    /// Card bytes the levels may take (`PRESUM_BYTES`, at most what the card has room for).
+    budget: u64,
     tries: u32,
     /// Bound where a pass reads no finer level's sums.
     dummy: wgpu::Buffer,
@@ -366,6 +372,7 @@ impl Presum {
             started: None,
             held: 0,
             peak: 0,
+            budget: 0,
             tries: 0,
             dummy: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
         }
@@ -510,9 +517,10 @@ impl Presum {
                     return self.begin(chunks, self.total, gb, merged, top - 1);
                 }
                 let budget = env_f("HEAT3D_PRESUM_BYTES").map_or(PRESUM_BYTES, |v| v as u64).min(room.saturating_sub(self.peak));
-                if (cells as f64 * 8.0 / 7.0) * cell_bytes(1) as f64 > budget as f64 {
+                if cells as u64 * cell_bytes(1) > budget {
                     return self.off("card memory");
                 }
+                self.budget = budget;
                 self.leaves = env_f("HEAT3D_PRESUM_LEAVES").map_or_else(|| leaves_for(cells as u64, budget), |v| (v as u32).clamp(1, LEAVES_MAX));
                 self.leaf_rows = leaf_rows(self.total, self.leaves);
                 self.level_buffers(cells);
@@ -537,6 +545,10 @@ impl Presum {
                 let cells = w[0];
                 if w[1] != 0 || cells == 0 {
                     return self.off("a level did not build");
+                }
+                if self.bytes() + cells as u64 * cell_bytes(self.leaves) > self.budget {
+                    // The levels built so far: the farthest views draw more cells, or the rows.
+                    return self.done();
                 }
                 self.level_buffers(cells);
                 let b = self.build.as_mut().unwrap();
@@ -952,7 +964,8 @@ mod tests {
     fn leaves_follow_the_cells_not_the_rows() {
         // 2M cells in 1 GiB: 32 leaves (140 B a cell); 20M cells: 8 (44 B); the rows never enter.
         assert_eq!(leaves_for(2_000_000, 1 << 30), 32);
-        assert_eq!(leaves_for(20_000_000, 1 << 30), 8);
+        assert_eq!(leaves_for(4_250_000, 1 << 30), 16);
+        assert_eq!(leaves_for(20_000_000, 1 << 30), 2);
         assert_eq!(leaves_for(200_000_000, 1 << 30), 1);
         assert_eq!(cell_bytes(32), 140);
         assert_eq!(cell_bytes(1), 16);

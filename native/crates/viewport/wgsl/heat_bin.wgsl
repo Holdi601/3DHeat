@@ -75,6 +75,9 @@ struct HeatUniforms {
   // x: the wedge's heat centroid ahead of the row, fraction of radius.
   // y: slot of the value weight in the packed filter values, negative off; z its scale. w spare.
   dirCfg2       : vec4<f32>,
+  // x 1: a row of this chunk is a cell of pre-summed rows (the desktop app's sums): it makes
+  // its bin cell dense, folded from the sums, never kept as a sparse row. yzw spare.
+  binCfg        : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u : HeatUniforms;
@@ -713,7 +716,7 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       if (r.exchanged || r.old_value == mine) { break; }
       if (r.old_value != WG_EMPTY) { at = (at + 1u) % WG_ROWS; }
     }
-    rank = atomicAdd(&wgCount[at], 1u);
+    rank = atomicAdd(&wgCount[at], select(1u, bp.sparse.z + 1u, u.binCfg.x > 0.5));
     for (var k = 0u; k < 8u; k++) { if (q[k] != 0) { atomicAdd(&wgSum[k * WG_ROWS + at], q[k]); } }
   }
   workgroupBarrier();
@@ -729,8 +732,9 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     nth = wgBase[at] + rank;
   } else if (ok) {
     // A row heavier than a half float holds (65504) makes its cell dense: folded from the sums,
-    // never from a slot that would hold it at 65000.
-    nth = atomicAdd(&bins[bp.sparse.x + cell], select(1u, bp.sparse.z + 1u, abs(w) > 65000.0));
+    // never from a slot that would hold it at 65000. So does a pre-summed cell (binCfg.x): drawn
+    // as one exact row it would cost the fold up to 8 kernel taps a cell where its rows cost one.
+    nth = atomicAdd(&bins[bp.sparse.x + cell], select(1u, bp.sparse.z + 1u, abs(w) > 65000.0 || u.binCfg.x > 0.5));
     if (abs(w) * max(bp.scale.x, pixRadius * bp.scale.y) >= 2.0e9) {
       binAddWide(cell, edge, w, win - floor(win) - vec2<f32>(0.5), pixRadius, out.teamAB, binHash(row * 2654435761u + u.filterModes.z * 40503u + 1u));
     } else {

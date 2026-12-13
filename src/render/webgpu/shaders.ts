@@ -70,6 +70,7 @@ export const FLAG_RATE = 1024;
  * to. Still inside the ring's 512-byte stride.
  *
  * 432 since directional heat: the wedge, two vec4s (`dirCfg`, `dirCfg2`). Still inside it.
+ * `binCfg` takes the last 16 of those bytes (the struct was 416).
  */
 export const HEAT_UNIFORM_BYTES = 432;
 
@@ -278,6 +279,9 @@ struct HeatUniforms {
   // x: the wedge's heat centroid ahead of the row, fraction of radius.
   // y: slot of the value weight in the packed filter values, negative off; z its scale. w spare.
   dirCfg2       : vec4<f32>,
+  // x 1: a row of this chunk is a cell of pre-summed rows (the desktop app's sums): it makes
+  // its bin cell dense, folded from the sums, never kept as a sparse row. yzw spare.
+  binCfg        : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u : HeatUniforms;

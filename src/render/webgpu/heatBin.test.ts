@@ -25,6 +25,15 @@ describe('heat binning shaders', () => {
     expect(bin).not.toContain('dirs[row');
   });
 
+  it('fold a pre-summed cell from the sums, gathered or not, never as a sparse row', () => {
+    // Drawn as sparse rows, the desktop app's summed cells cost the fold up to 8 kernel taps
+    // a cell: at 100M rows the fold went from 2.8 to 8.7 ms while the bin fell from 10.4 to 1.2.
+    const bin = binWgsl();
+    expect(bin).toContain('rank = atomicAdd(&wgCount[at], select(1u, bp.sparse.z + 1u, u.binCfg.x > 0.5));');
+    expect(bin).toContain('select(1u, bp.sparse.z + 1u, abs(w) > 65000.0 || u.binCfg.x > 0.5)');
+    expect(HEAT_WGSL).toMatch(/dirCfg2 +: vec4<f32>,\n(?: +\/\/.*\n)* +binCfg +: vec4<f32>,\n\};/);
+  });
+
   it('read the listed rows instead of the block starts', () => {
     const list = listHeatWgsl();
     expect(list).toMatch(/let row = blockStarts\[\d+u \+ u\.filterModes\.y \+ sprite\];/);

@@ -353,6 +353,33 @@ fn summed_heat_is_the_rows_heat() {
     let _ = heat(&mut r, &view, &split);
     assert!(!r.presum.drew && r.presum.why == "split by a column", "{}", r.presum.why);
 
+    // A budget that holds the finest level and part of the rest (the leaves held at 32): the levels
+    // stop within it, and the whole map in view still draws from the sums (the coarsest level kept).
+    let full = r.presum.bytes();
+    let all_levels = r.presum.levels.len();
+    let budget = full * 3 / 4;
+    r.presum.invalidate();
+    std::env::set_var("HEAT3D_PRESUM_BYTES", budget.to_string());
+    std::env::set_var("HEAT3D_PRESUM_LEAVES", "32");
+    for _ in 0..400 {
+        r.draw(std::slice::from_ref(&all), &view, (SIDE, SIDE), false);
+        let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+        r.poll();
+        if matches!(r.presum.stage, Stage::Ready | Stage::Off) {
+            break;
+        }
+    }
+    std::env::remove_var("HEAT3D_PRESUM_BYTES");
+    std::env::remove_var("HEAT3D_PRESUM_LEAVES");
+    eprintln!("budget {budget}: {} of {all_levels} levels, {} bytes (all levels {full})", r.presum.levels.len(), r.presum.bytes());
+    assert_eq!(r.presum.stage, Stage::Ready, "{}", r.presum.why);
+    assert!(r.presum.bytes() <= budget, "{} of {budget}", r.presum.bytes());
+    assert!(r.presum.levels.len() < all_levels && !r.presum.levels.is_empty());
+    let (a, b) = both(&mut r, &view, &all, "within a budget");
+    let (peak, mean) = compare(&a, &b);
+    eprintln!("within a budget: largest difference {peak:.4} of the peak, all {mean:.4}");
+    assert!(peak <= TOL_PEAK && mean <= TOL_MEAN, "within a budget: {peak:.4} / {mean:.4}");
+
     // A new chunk: the sums dropped and built again.
     r.clear_dataset(false);
     assert_eq!(r.presum.stage, Stage::Idle);

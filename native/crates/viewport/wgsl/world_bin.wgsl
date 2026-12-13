@@ -75,6 +75,9 @@ struct HeatUniforms {
   // x: the wedge's heat centroid ahead of the row, fraction of radius.
   // y: slot of the value weight in the packed filter values, negative off; z its scale. w spare.
   dirCfg2       : vec4<f32>,
+  // x 1: a row of this chunk is a cell of pre-summed rows (the desktop app's sums): it makes
+  // its bin cell dense, folded from the sums, never kept as a sparse row. yzw spare.
+  binCfg        : vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u : HeatUniforms;
