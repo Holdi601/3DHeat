@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { checkPackUnit, glbJson, type GltfJson, type PackEntry, type PartFinding } from './packParts';
 
 /** A file of parts: each `[name, min, max, extras?]` a mesh under lod0 (and lod1 unless `coarse` names its own). */
-function model(parts: [string, number[], number[], Record<string, unknown>?][], dm: [string, number[], number[], string][] = [], coarse?: string[]): GltfJson {
+function model(parts: [string, number[], number[], Record<string, unknown>?][], dm: [string, number[], number[], string, string?][] = [], coarse?: string[]): GltfJson {
   const nodes: GltfJson['nodes'] = [{ name: 'unit', children: [] }];
   const meshes: NonNullable<GltfJson['meshes']> = [];
   const accessors: NonNullable<GltfJson['accessors']> = [];
@@ -31,7 +31,7 @@ function model(parts: [string, number[], number[], Record<string, unknown>?][], 
   const lod0 = parts.map(([name, min, max, extras]) => ({ name, mesh: mesh(min, max), ...(extras ? { extras } : {}) }));
   group('lod0', lod0);
   group('lod1', lod0.filter((p) => !coarse || coarse.includes(p.name)));
-  if (dm.length) group('dm', dm.map(([name, min, max, part]) => ({ name: `dm:${name}`, mesh: mesh(min, max), extras: { part } })));
+  if (dm.length) group('dm', dm.map(([name, min, max, part, grp]) => ({ name: `dm:${name}`, mesh: mesh(min, max), extras: { part, ...(grp ? { group: grp } : {}) } })));
   return { nodes, meshes, accessors, scenes: [{ nodes: [0] }], scene: 0 };
 }
 
@@ -80,7 +80,7 @@ describe('pack model part check', () => {
   it('wants a helicopter rotor and a propeller the damage model has', () => {
     const heli = model([['hull', [-6, 0, -1], [6, 3, 1]]]);
     expect(rules(checkPackUnit({ domain: 'heli', kind: 'heli-attack' }, heli))).toEqual(['missing:rotor-missing']);
-    const oneRotor = model([['hull', [-6, 0, -1], [6, 3, 1]], ['rotor', [-7, 3, -7], [7, 3.2, 7], { spin: 'rotor', pivot: [0, 3, 0] }]]);
+    const oneRotor = model([['hull', [-6, 0, -1], [6, 3, 1]], ['rotor', [-7, 3, -7], [7, 3.2, 7], { spin: 'rotor', pivot: [0, 3, 0], axis: [0, 1, 0] }]]);
     expect(rules(checkPackUnit({ domain: 'heli', kind: 'heli-attack' }, oneRotor))).toEqual(['check:one-rotor']);
     const plane = model([['hull', [-5, 0, -5], [4, 2, 5]]], [['prop1_dm', [3.5, 0, -1], [4, 2, 1], 'hull']]);
     expect(rules(checkPackUnit({ domain: 'air', kind: 'aircraft', type: 'typeFighter' }, plane))).toEqual(['missing:prop-missing']);
@@ -104,6 +104,22 @@ describe('pack model part check', () => {
     expect(rules(checkPackUnit(tank, { nodes: [{ name: 'unit' }] }))).toEqual(['missing:no-lod0']);
     const g = model([['turret', [-1, 2, -1], [1.5, 3, 1], turret], ['gun', [1, 2.3, -0.2], [6, 2.7, 0.2], gun], ['gear', [-3, 0, -1.6], [3, 1, 1.6]]]);
     expect(rules(checkPackUnit(tank, g))).toEqual(['missing:no-hull']);
+  });
+
+  it('takes a body the game turns with the turret as the hull (the Strv 103 aims by turning it)', () => {
+    const parts: [string, number[], number[], Record<string, unknown>?][] = [['turret', [-3, 0.4, -1.6], [3, 2, 1.6], { joint: 'yaw', pivot: [0, 0.5, 0] }], ['gun', [1, 1.5, -0.2], [6, 1.8, 0.2], gun], ['gear', [-3, 0, -1.6], [3, 1, 1.6]]];
+    const sTank = model(parts, [['body_side_dm', [-3, 0.4, -1.6], [3, 2, 1.6], 'turret', 'hull'], ['gun_barrel_dm', [1, 1.5, -0.2], [6, 1.8, 0.2], 'gun', 'gun']]);
+    expect(checkPackUnit(tank, sTank)).toEqual([]);
+    // A turret's own plates on the turret do not make it a hull.
+    const noHull = model(parts, [['turret_side_dm', [-3, 0.4, -1.6], [3, 2, 1.6], 'turret', 'turret']]);
+    expect(rules(checkPackUnit(tank, noHull))).toEqual(['missing:no-hull']);
+  });
+
+  it('flags a rotor with no axis: the viewer draws it still', () => {
+    const heli: PackEntry = { domain: 'heli', kind: 'heli-attack', type: 'heli-attack helicopter' };
+    const g = (extras: Record<string, unknown>) => model([['hull', [-6, 0, -1], [3, 2, 1]], ['rotor', [-5, 2, -5], [5, 2.2, 5], extras], ['rotor.20', [-6.2, 0.5, -0.5], [-6, 1.5, 0.5], { joint: 'spin', pivot: [-6, 1, 0], axis: [0, 0, 1] }]]);
+    expect(checkPackUnit(heli, g({ joint: 'spin', pivot: [0, 2, 0], axis: [0, 1, 0] }))).toEqual([]);
+    expect(rules(checkPackUnit(heli, g({ joint: 'spin', pivot: [0, 2, 0] })))).toEqual(['missing:joint-broken']);
   });
 
   it('reads the JSON chunk of a binary glTF', () => {

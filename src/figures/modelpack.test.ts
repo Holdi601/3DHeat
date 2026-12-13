@@ -310,6 +310,29 @@ describe('model pack', () => {
     expect(kinFor('knife', { tag: '', domain: 'item', kind: 'knife' }, entry, {})).toBeNull();
   });
 
+  it('draws a munition model on the replay\'s munition figure only (DCS weapons: domain missile)', () => {
+    const figs: Record<string, { domain: string; cls: string }> = { 'aim-120c': { domain: 'missile', cls: 'aam' }, 'f-15c': { domain: 'air', cls: 'fighter' } };
+    const entry = (n: string) => figs[n];
+    expect(packSide({ domain: 'missile', kind: 'missile' })).toBe('missile');
+    expect(kinFor('aim_120c', { tag: '', domain: 'missile', kind: 'missile' }, entry, { aim_120c: 'aim-120c' })).toBe('aim-120c');
+    // never on an aircraft's figure, and an aircraft's model never on a munition's
+    expect(kinFor('aim_120c', { tag: '', domain: 'missile', kind: 'missile' }, entry, { aim_120c: 'f-15c' })).toBeNull();
+    expect(kinFor('f15', { tag: '', domain: 'air', kind: 'fighter' }, entry, { f15: 'aim-120c' })).toBe(null);
+    expect(sidesMeet('missile', 'missile')).toBe(true);
+    expect(sidesMeet('missile', 'air')).toBe(false);
+  });
+
+  it('places a pack unit by one of its aliases, and a munition nobody names by its class (DCS AGM_65D, X_59M)', () => {
+    const figs: Record<string, { domain: string; cls: string }> = { 'agm-65d': { domain: 'missile', cls: 'agm' }, 'mk-82': { domain: 'missile', cls: 'bomb' }, 'drop-tank': { domain: 'missile', cls: 'drop-tank' } };
+    const entry = (n: string) => figs[n];
+    const byClass = (c: string) => Object.keys(figs).find((n) => figs[n].cls === c) ?? null;
+    // the catalogue knows only the hyphen spelling the pack lists as an alias
+    expect(kinFor('agm_65d', { tag: '', domain: 'missile', kind: 'missile', aliases: ['AGM-65D'] }, entry, { 'agm-65d': 'agm-65d' }, byClass)).toBe('agm-65d');
+    expect(kinFor('x_59m', { tag: '', domain: 'missile', kind: 'missile' }, entry, {}, byClass)).toBe('agm-65d');
+    expect(kinFor('fab_1500', { tag: '', domain: 'missile', kind: 'bomb', type: 'bomb' }, entry, {}, byClass)).toBe('mk-82');
+    expect(kinFor('ptb_1150', { tag: '', domain: 'missile', kind: 'store', type: 'store' }, entry, {}, byClass)).toBe('drop-tank');
+  });
+
   it('tells the sides apart: helicopters, aircraft, drones, ground, sea', () => {
     expect(packSide({ domain: 'air', kind: 'helicopter', type: 'typeFighter' })).toBe('heli');
     expect(packSide({ domain: 'air', kind: 'fighter' })).toBe('air');

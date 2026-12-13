@@ -238,7 +238,7 @@ function keysOf(name: string): NameKeys {
 export function vehicleSide(domain?: string, kind?: string): string {
   const d = (domain ?? '').toLowerCase();
   if (d === 'heli' || (d === 'air' && /heli/i.test(kind ?? ''))) return 'heli';
-  return d === 'air' || d === 'ground' || d === 'sea' ? d : '';
+  return d === 'air' || d === 'ground' || d === 'sea' || d === 'missile' ? d : '';
 }
 
 /** How a name was found: the same vehicle, the nearest of its family, or the same nickname. */

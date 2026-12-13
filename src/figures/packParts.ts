@@ -111,11 +111,12 @@ export function checkPackUnit(e: PackEntry, g: GltfJson): PartFinding[] {
     return out;
   }
   if (side === 'person' || side === 'item' || side === 'static' || side === 'other') return out;
-  if (!bases.has('hull')) add('no-hull', 'missing', `lod0 parts: ${[...names].join(', ')}`);
-
   // The game's damage model: its parts and the part each moves with.
   const dmNode = top.find((n) => n.name === 'dm');
   const dm = dmNode ? kids(nodes.indexOf(dmNode)) : [];
+  // A hull the game itself moves with the turret (the Strv 103 aims by turning its body): the turret is the hull.
+  const hullTurns = bases.has('turret') && dm.some((d) => d.extras?.group === 'hull' && typeof d.extras?.part === 'string' && base(d.extras.part) === 'turret');
+  if (!bases.has('hull') && !hullTurns) add('no-hull', 'missing', `lod0 parts: ${[...names].join(', ')}`);
   const dmParts = new Map<string, number>();
   for (const d of dm) {
     const p = typeof d.extras?.part === 'string' ? d.extras.part : '';
@@ -147,6 +148,7 @@ export function checkPackUnit(e: PackEntry, g: GltfJson): PartFinding[] {
     if (b === 'gun' && (x.joint !== 'pitch' || !pivot)) add('joint-broken', 'missing', `${n.name}: no pitch joint with a pivot`);
     if (b === 'gun' && typeof x.parent === 'string' && !parts0.some((p) => p.name === x.parent)) add('joint-broken', 'missing', `${n.name}: its parent ${x.parent} is not a part`);
     if (b === 'rotor' && !pivot) add('joint-broken', 'missing', `${n.name}: no pivot to spin about`);
+    else if (b === 'rotor' && !(Array.isArray(x.axis) && x.axis.length === 3)) add('joint-broken', 'missing', `${n.name}: no axis to spin about (drawn still)`);
   }
   // A moving part the coarser builds lack: it pops in and out, or stops moving, with distance.
   for (const l of lods.slice(1)) {

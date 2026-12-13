@@ -157,7 +157,7 @@ export function packLevelEnv(x: unknown): Record<string, string[]> | undefined {
  * fighter's figure, a drone's never on a crewed aircraft's, a ship's never on a tank's. `static` (a game's barriers,
  * buildings, containers) stands for no unit at all.
  */
-export type UnitSide = 'air' | 'heli' | 'drone' | 'ground' | 'sea' | 'person' | 'item' | 'static' | 'other';
+export type UnitSide = 'air' | 'heli' | 'drone' | 'ground' | 'sea' | 'person' | 'missile' | 'item' | 'static' | 'other';
 
 const DRONE = /\b(uav|ucav|drones?|quadcopter|multicopter)\b|drone-/i;
 
@@ -171,7 +171,8 @@ export function packSide(info: Pick<ModelPackUnit, 'domain' | 'kind' | 'type'>):
     if (DRONE.test(words)) return 'drone';
     return d === 'heli' || /heli|rotorcraft/.test(words) ? 'heli' : 'air';
   }
-  if (d === 'ground' || d === 'sea' || d === 'person' || d === 'item') return d;
+  // A missile, bomb, rocket or drop tank (DCS's weapon models): drawn on the replay's munition figures.
+  if (d === 'ground' || d === 'sea' || d === 'person' || d === 'missile' || d === 'item') return d;
   return 'other';
 }
 
@@ -182,7 +183,7 @@ export function figureSide(e: { domain?: string; cls?: string } | undefined): Un
   if (e.domain === 'heli') return /drone/.test(cls) ? 'drone' : 'heli';
   if (e.domain === 'air') return /drone/.test(cls) ? 'drone' : 'air';
   if (e.domain === 'ground') return cls === 'building' ? 'static' : 'ground';
-  if (e.domain === 'sea' || e.domain === 'person') return e.domain;
+  if (e.domain === 'sea' || e.domain === 'person' || e.domain === 'missile') return e.domain;
   return 'other';
 }
 
@@ -778,11 +779,19 @@ const TYPE_KIN: Record<string, [RegExp, string[]][]> = {
   ],
   // A game's people (CS2's agents) stand in for the soldier; its weapons and items stand in for nothing.
   person: [[/./, ['soldier']]],
+  // A munition (DCS's weapons) the catalogue knows by none of its names: its class's first figure.
+  missile: [
+    [/cluster/i, ['cluster-bomb', 'bomb']],
+    [/bomb/i, ['bomb']],
+    [/store|tank/i, ['drop-tank']],
+    [/rocket/i, ['rocket']],
+    [/./, ['agm']],
+  ],
 };
 
 /**
- * The catalogue figure a pack unit is a variant of: its alias when that figure is of the unit's side, else the
- * first figure its side and kind and type words name. A static object (a game's barrier, building, container) and an
+ * The catalogue figure a pack unit is a variant of: the figure its id or one of its aliases names, of the unit's
+ * side (DCS's `AGM_65D` by its alias `AGM-65D`), else the first figure its side and kind and type words name. A static object (a game's barrier, building, container) and an
  * item is none: they stand for no unit. `entry` looks a figure up, `byClass` a class's first figure.
  */
 export function kinFor(
@@ -794,9 +803,11 @@ export function kinFor(
 ): string | null {
   const side = packSide(info);
   if (side === 'static' || side === 'item' || side === 'other') return null;
-  const a = aliases[unit.toLowerCase()];
-  const ae = a ? entry(a.indexOf('@') > 0 ? a.slice(0, a.indexOf('@')) : a) : undefined;
-  if (a && ae && sidesMeet(side, figureSide(ae), ae.cls)) return a;
+  for (const k of [unit, ...(info.aliases ?? [])]) {
+    const a = typeof k === 'string' ? aliases[k.trim().toLowerCase()] : undefined;
+    const ae = a ? entry(a.indexOf('@') > 0 ? a.slice(0, a.indexOf('@')) : a) : undefined;
+    if (a && ae && sidesMeet(side, figureSide(ae), ae.cls)) return a;
+  }
   const words = `${info.kind ?? ''} ${info.type ?? ''}`;
   for (const [re, names] of TYPE_KIN[side] ?? []) {
     if (!re.test(words)) continue;
