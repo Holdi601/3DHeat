@@ -84,6 +84,7 @@ export const HULL_FIT: Record<string, HullFit> = {
   'flakpanzer-38t': { kl: 1.083, kr: 1.1 },
   'flakpanzer-gepard': { kr: 1.21 },
   'flakpanzer-i': { ky: 1.127, kl: 0.952, kr: 1.1 },
+  fv4202: { kr: 1.25, kl: 0.97 },
   'gaz-aaa-4m': { kr: 1.21 },
   'gaz-aaa-dshk': { kl: 0.944, kr: 1.1 },
   'gaz-mm-72k': { ky: 1.101, kl: 0.946 },

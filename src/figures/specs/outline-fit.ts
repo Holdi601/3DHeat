@@ -393,6 +393,12 @@ export const AIR_OUTLINE_FIT: Record<string, AirOutlineFit> = {
   'cr-714': { ts: -0.06, fd: 0.16 },
   'cw-21': { tp: -0.12, ts: -0.06, tx: -0.06, rd: -0.16, fh: -0.08, sw: 0.08 },
   'do-217': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
+  // The Do 217 J and N and the Do 17 Z and E are built on the Do 217's outlines: its fit carries over.
+  'do-217j-1': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
+  'do-217j': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
+  'do-217n': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
+  'do-17z': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
+  'do-17e': { tx: -0.015, nl: 0.275, fd: 0.08, rd: 0.08, fh: 0.16, sw: -0.02 },
   'do-335': { tp: 0.12, ts: 0.06, tx: -0.03, nl: -0.05, fd: -0.08, rd: 0.4, cn: -0.36, fh: 0.08, sw: 0.08 },
   'er-2': { sw: 0.04, ts: 0.06, nl: -0.05, rd: 0.08, cn: -0.12 },
   'eurofighter-typhoon': { fd: -0.16, tp: -0.06 },
@@ -656,7 +662,11 @@ export function reshapeAircraft(s: FixedWingSpec, f: AirOutlineFit): FixedWingSp
     const deep = (o: Outline): Outline => ({ ...o, top: o.top.map(([x, y]): P2 => [x, y * ky(x)]), bottom: o.bottom.map(([x, y]): P2 => [x, y * ky(x)]) });
     r = { ...r, fuselage: mapX(deep(fu), sx) };
     if (s.glass) r = { ...r, glass: s.glass.map((g) => ({ ...g, ...mapX({ ...g, top: g.top.map(([x, y]): P2 => [x, y * ky(x) * (1 + (f.cn ?? 0))]) }, sx) })) };
-    if (r.bodies) r = { ...r, bodies: r.bodies.map((b) => (b.side ? b : { ...b, ...mapX(deep(b), sx) })) };
+    // Off-centre pairs keep their place, but those standing at or ahead of the nose's tip (a night fighter's radar
+    // aerials) ride the lengthened nose.
+    const atNose = (b: Outline) => Math.min(...b.top.map((p) => p[0])) >= x1 - 0.5;
+    const ahead = (b: Outline): Outline => ({ ...b, top: b.top.map(([x, y]): P2 => [x + sx(x1) - x1, y]), bottom: b.bottom.map(([x, y]): P2 => [x + sx(x1) - x1, y]), plan: b.plan.map(([x, y]): P2 => [x + sx(x1) - x1, y]) });
+    if (r.bodies) r = { ...r, bodies: r.bodies.map((b) => (b.side ? (atNose(b) ? ahead(b) : b) : { ...b, ...mapX(deep(b), sx) })) };
     if (s.canopy) r = { ...r, canopy: { ...s.canopy, x: sx(s.canopy.x) } };
     // The tail rides the end of the fuselage, its plan kept.
     const ride = (p: P2[]): P2[] => {

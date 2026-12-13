@@ -386,6 +386,10 @@ export const AIR_DETAIL_FIT: Record<string, AirDetailFit> = {
   'cr-714': { wt: 0.3, nt: 0.3, rw: -0.12 },
   'cw-21': { wt: 0.3, wk: 0.25, nt: 0.15, tc: -0.1, rw: -0.06 },
   'do-217': { tc: 0.1, rw: -0.12 },
+  // The Do 217 J and N are built on the Do 217's outlines: its fit carries over.
+  'do-217j-1': { tc: 0.1, rw: -0.12 },
+  'do-217j': { tc: 0.1, rw: -0.12 },
+  'do-217n': { tc: 0.1, rw: -0.12 },
   'do-335': { nt: -0.6, tc: 0.1, rw: 0.06 },
   'er-2': { nt: 0.3, tc: 0.1, rw: 0.24 },
   'eurofighter-typhoon': { nt: -0.3 },

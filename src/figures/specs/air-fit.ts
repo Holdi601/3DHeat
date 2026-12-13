@@ -52,6 +52,14 @@ export const AIR_FIT: Record<string, AirFit> = {
   'cr-714': { kw: 0.92, kt: 1.15, kb: 1.085 },
   'cw-21': { ks: 1.05, kw: 0.92 },
   'do-217': { dx: 0.4, kb: 1.135 },
+  // The Do 217 J and N and the Do 17 Z and E are built on the Do 217's outlines: its fit carries over, the J's body
+  // less deepened, the Do 17's slimmer body a little shallower and its wing further forward (each fitted to the WT
+  // reference).
+  'do-217j-1': { dx: 0.4, kb: 1.07 },
+  'do-217j': { dx: 0.4, kb: 1.07 },
+  'do-217n': { dx: 0.4, kb: 1.135 },
+  'do-17z': { dx: 0.6, kb: 0.94 },
+  'do-17e': { dx: 0.6, kb: 0.94 },
   'do-335': { kc: 1.2, dx: 0.4, kb: 1.143 },
   'er-2': { ks: 0.95, kc: 1.2, dx: -0.4, kb: 1.07, kw: 1.08 },
   'f-104': { dx: 0.4, kw: 1.08 },
@@ -144,6 +152,7 @@ export const AIR_FIT: Record<string, AirFit> = {
   'p-59a': { kw: 0.92, kc: 1.1, dx: 0.4, kb: 1.138 },
   'p-61': { ks: 0.95, kc: 0.9, dx: -0.4, kt: 0.85, kw: 0.92 },
   'p-63': { kc: 1.1, dx: 0.4 },
+  'p-66': { kc: 1.08, dx: 0.4, kw: 0.95 },
   pbm: { kb: 1.041 },
   'pby-catalina': { ks: 1.05, kc: 1.1, dx: -0.4 },
   'pe-2': { kc: 0.9, kw: 1.08 },
