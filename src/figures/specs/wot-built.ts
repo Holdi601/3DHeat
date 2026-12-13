@@ -14,18 +14,30 @@
  * forward is the published one.
  */
 
-import type { GroundSpec } from '../ground';
+import type { GroundSpec, TurretSpec } from '../ground';
 import type { Named, SpecSet } from './index';
 import { hull, run, turret, TANKS } from './tanks';
 
 const G: Named<GroundSpec> = {};
 
+/** A turret whose bustle overhangs the deck: its underside rises from `from` back to its rear end `rear`, `lift` m up there. */
+function bustle(t: TurretSpec, rear: number, from: number, lift: number): TurretSpec {
+  const o = t.outline!;
+  const front = Math.max(...o.plan.map((p) => p[0]));
+  return { ...t, outline: { ...o, bottom: [[rear, lift], [from, 0], [front, 0]] } };
+}
+
 // T32: the M26's hull lengthened to seven road wheels a side under a large cast turret with the 90 mm T15E2 (L/73).
-// Hull 7.07 m, 10.84 m with the gun, 3.77 m over the sand shields, 2.81 m over the cupola.
+// Hull 7.07 m, 10.84 m with the gun, 3.77 m over the sand shields, 2.81 m over the cupola. The deck's height, the
+// glacis, the belly at the M26's 0.44 m ground clearance, the track run's raised idler and sprocket and the turret's outline (reaching forward over the glacis to its
+// mantlet, the roof highest over the ring) are fitted to the WT reference (estimates; before, a generic hull and cast
+// turret stood the turret 0.4 m too far back).
 G.t32 = {
-  cls: 'heavy-tank', chassis: 'tracked', length: 7.07, width: 3.77, hullHeight: 1.72, roadWheels: 7, hull: 'tank',
-  turret: { x: 0.1, length: 3.5, width: 2.95, height: 0.98, shape: 'cast' },
-  guns: [{ mount: 'turret', length: 5.4, calibre: 0.09, muzzle: true, at: 0.45 }],
+  cls: 'heavy-tank', chassis: 'tracked', length: 7.07, width: 3.77, hullHeight: 1.67, roadWheels: 7, roadWheelRadius: 0.33, hull: 'tank',
+  trackProfile: run(7.07, 1.05, [3.45, 0.8], [-3.5, 0.78], -2.6, 2.65),
+  hullOutline: hull(7.07, 3.77, 1.67, 0.44, 1.6, 1.25, 0.05, 10),
+  turret: bustle(turret(0.7, [[-2.335, 0.8], [-1.9, 1.15], [0.1, 1.3], [0.9, 1.1], [1.25, 0.75], [1.6, 0.5]], [[-2.335, 0.6], [-1.9, 0.76], [-1.15, 0.86], [-0.2, 0.91], [0.3, 0.81], [0.75, 0.71], [1, 0.6], [1.6, 0.4]], 3, 1.5), -2.335, -1.6, 0.3),
+  guns: [{ mount: 'turret', length: 5.1, calibre: 0.09, muzzle: true, at: 0.45 }],
   cupola: true,
 };
 

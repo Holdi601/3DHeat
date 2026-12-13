@@ -411,6 +411,9 @@ const ALIASES: Record<string, string> = {
   'class:engineer': 'engineer',
   // Squad's crewman kit (the converter's `role`, 0.6.0): the vehicle crew figure.
   'class:crewman': 'crew',
+  // Squad's pilot kit (the converter's `pilot` role) and the insurgent Raider kit (`raider`, converter 0.6.2).
+  'class:pilot': 'heli-pilot',
+  'class:raider': 'raider',
   'class:explosivespecialist': 'explosive-specialist',
   // Round 54. Arma 3: the ejection seats a pilot leaves behind (recorded as a vehicle typed Car); the TOW and AGS-30
   // on their tripods; the WW2 M3A1 scout car; the Jawa 353; the Wrangler; the karts; the unarmed RHIB is the 11 m NSW

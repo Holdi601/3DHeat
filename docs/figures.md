@@ -17,7 +17,7 @@ There are about 2,000 named vehicles, aircraft, ships, weapons and soldiers, all
 
 | Domain | Examples |
 |---|---|
-| People | soldier standing, crouching, prone; sniper, anti-tank, medic, crew |
+| People | soldier standing, crouching, prone; sniper, anti-tank, medic, crew, helicopter pilot, raider (submachine gun, no helmet) |
 | Ground | tanks, infantry fighting vehicles, air defence, artillery, trucks and cars, trains and trams |
 | Air | fighters, attack aircraft, bombers, transports, helicopters, from biplanes to modern jets |
 | Sea | warships by class, carriers, submarines, boats, merchants |

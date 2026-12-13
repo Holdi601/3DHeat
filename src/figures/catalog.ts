@@ -204,6 +204,12 @@ export const CATALOG: Record<string, FigureEntry> = {
   'aa-specialist': { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'manpads' }) },
   grenadier: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'gl' }) },
   crew: { domain: 'person', cls: 'crew', build: () => buildPerson({ carry: 'crew' }) },
+  // A helicopter pilot on foot (Squad's pilot kit): the flight helmet with its visor, a survival vest, a handgun and no
+  // backpack.
+  'heli-pilot': { domain: 'person', cls: 'crew', build: () => buildPerson({ carry: 'pistol', role: 'pilot', pack: false }) },
+  // A close-quarters irregular (Squad's insurgent Raider kit, a submachine gun and grenades): bareheaded, a chest rig
+  // over the clothes, no backpack.
+  raider: { domain: 'person', cls: 'soldier', build: () => buildPerson({ carry: 'smg', helmet: false, pack: false, vest: true }) },
   parachutist: { domain: 'person', cls: 'parachutist', build: buildParachutist },
   ...Object.fromEntries(Object.entries(G).map(([n, s]) => [n, { domain: 'ground' as const, cls: s.cls, build: () => buildGround(s) }])),
   ...Object.fromEntries(Object.entries(A).map(([n, s]) => [n, { domain: 'air' as const, cls: s.cls, build: () => buildFixedWing(s) }])),

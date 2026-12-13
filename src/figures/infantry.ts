@@ -38,9 +38,9 @@ export interface PersonSpec {
   /**
    * A squad role's gear over what is carried (standing and crouching): a leader's radio with its whip antenna, an
    * officer's peaked cap in place of the helmet, an engineer's mine detector swept ahead (the rifle slung on the back),
-   * an explosives specialist's satchel charge on the hip.
+   * an explosives specialist's satchel charge on the hip, a pilot's flight helmet with its visor and the survival vest.
    */
-  role?: 'leader' | 'officer' | 'engineer' | 'explosives';
+  role?: 'leader' | 'officer' | 'engineer' | 'explosives' | 'pilot';
   /** A shield's shape: a ballistic shield (0.6 by 1 m), a tall one covering the whole body, or a wider riot shield. */
   shield?: 'standard' | 'tall' | 'riot';
   /**
@@ -89,7 +89,7 @@ export function personInto(k: Kit, spec: PersonSpec = {}): PersonAnchors {
   const s = (spec.height ?? 1.8) / 1.8;
   const v = (f: number, side: number, up: number): [number, number, number] => [f * s, side * s, up * s];
   const b = spec.bulk ?? 1;
-  const helmet = (spec.helmet ?? true) && spec.role !== 'officer';
+  const helmet = (spec.helmet ?? true) && spec.role !== 'officer' && spec.role !== 'pilot';
   const o = spec.outfit;
   // A part's buffer and colour: the team's shade, or the outfit's colour darkened by the same step.
   const P = (part: 'top' | 'bottom' | 'gear', shade: number, base: number): [typeof T, Rgb] =>
@@ -274,6 +274,15 @@ function roleGear(k: Kit, role: PersonSpec['role'], v: (f: number, side: number,
       // A satchel charge on the hip and a coil of wire on the backpack.
       block(F, fr, v(0.04, 0.28, hip + 0.02), 0.26 * s, 0.1 * s, 0.18 * s, [0.4, 0.36, 0.22]);
       blob(F, fr, v(-0.3, 0.1, hip + 0.18), v(0.06, 0.1, 0.1), [0.55, 0.2, 0.15]);
+      break;
+    case 'pilot':
+      // A helicopter pilot's flight helmet: rounder and fuller than a soldier's, reaching down over the ears, the
+      // tinted visor over the eyes and the boom microphone at the mouth; a survival vest with its pouches over the
+      // chest (estimates).
+      blob(k.team, fr, v(-0.01, 0, chest + 0.19), v(0.15, 0.15, 0.12), grey(0.62));
+      block(F, fr, v(0.11, 0, chest + 0.16), 0.04 * s, 0.2 * s, 0.07 * s, PAINT.glass);
+      tube(F, fr, v(0.06, 0.12, chest + 0.1), v(0.14, 0.03, chest + 0.06), 0.012 * s, 0.012 * s, PAINT.dark, 4);
+      block(F, fr, v(0.14, 0, hip + 0.38), 0.05 * s, 0.38 * s, 0.26 * s, [0.3, 0.33, 0.26]);
       break;
   }
 }
