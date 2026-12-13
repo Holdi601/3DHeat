@@ -161,8 +161,10 @@ describe('a load the native core builds', () => {
     const pageRows = corePageRows(wide, rows, files, MAX_TAB_ARRAY_BYTES, app({ totalBytes: 512 * GiB, freeBytes: 500 * GiB }));
     expect(pageRows * perRow).toBeLessThanOrEqual(MAX_TAB_ARRAY_BYTES);
     expect(pageRows).toBeLessThan(NATIVE_PAGE_ROWS);
-    // A narrow load keeps the usual ceiling.
-    expect(corePageRows(m, rows, files, MAX_TAB_ARRAY_BYTES, app())).toBe(NATIVE_PAGE_ROWS);
+    // A narrow load: what the tab's arrays hold of it, no fixed row count (FB12-D1: hardware only).
+    const narrow = corePageRows(m, rows, files, MAX_TAB_ARRAY_BYTES, app({ totalBytes: 512 * GiB, freeBytes: 500 * GiB }));
+    expect(narrow).toBe(Math.floor(MAX_TAB_ARRAY_BYTES / Math.max(30, estimateFootprint(m, 1, files).steadyPerRow)));
+    expect(narrow).toBeGreaterThan(200_000_000);
   });
 
   it('still strides where the machine runs out, and says so against the machine’s budget', () => {

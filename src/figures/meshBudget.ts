@@ -250,28 +250,41 @@ function overrideBytes(): number | null {
   }
 }
 
-/**
- * The most the figure caches take in the app (FB12-D1: the app is bound by its hardware only): a quarter of
- * the 12 GiB of arrays one page holds (`MAX_TAB_ARRAY_BYTES`; the app's window is a page too, and these
- * meshes live in it). A browser stays at 2 GB.
- */
-export const FIGURE_APP_MAX = 3 * 1024 ** 3;
+/** The most the figure caches take in a browser (one WT match's models in view came to 1.4 GB). */
 const FIGURE_BROWSER_MAX = 2e9;
+/** The least they take anywhere: below it a match's models are built again and again. */
+export const FIGURE_MIN = 512e6;
 
 const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' in globalThis;
 
 /**
- * The figure models' whole budget: a quarter of the machine's memory, at least 512 MB, at most 2 GB in a
- * browser (one WT match's models in view came to 1.4 GB) and `FIGURE_APP_MAX` in the app. The finest
- * builds (tens of MB each) take a third of it, the rest the other builds.
+ * The figure models' whole budget. In the app (bound by its hardware only, FB12-D1): a quarter of the
+ * machine's free memory, the figures already held counted as free, no ceiling. In a browser: a quarter of
+ * the memory it says the machine has, at most 2 GB. At least `FIGURE_MIN` either way. The finest builds
+ * (tens of MB each) take a third of it, the rest the other builds.
  */
-export function figureBudgetBytes(device = deviceBytes(), override = overrideBytes(), app = inApp()): { models: number; fine: number } {
-  const all = override ?? Math.min(app ? FIGURE_APP_MAX : FIGURE_BROWSER_MAX, Math.max(512e6, device / 4));
+export function figureBudgetBytes(
+  device = deviceBytes(),
+  override = overrideBytes(),
+  app = inApp(),
+  free: number | null = freeBytes(),
+): { models: number; fine: number } {
+  const share = app && free !== null ? free / 4 : device / 4;
+  const all = override ?? Math.max(FIGURE_MIN, app ? share : Math.min(FIGURE_BROWSER_MAX, share));
   const fine = Math.round(all / 3);
   return { models: all - fine, fine };
 }
 
-// Worked out again once the machine's memory is known (it arrives after start-up).
+/** Free memory from the machine's reading, with what the figure caches hold counted as free; null unread. */
+function freeBytes(): number | null {
+  const host = knownHostMemory();
+  if (!host || host.freeBytes === null) return null;
+  return Math.min(host.totalBytes, host.freeBytes) + heldByCaches();
+}
+
+let heldByCaches = (): number => 0;
+
+// Worked out again with each reading of the machine (the app reads it every few seconds).
 let budgets = figureBudgetBytes();
 let budgetsFor: unknown = knownHostMemory();
 const current = () => {
@@ -287,6 +300,7 @@ const current = () => {
 export const modelLru = new MeshLru('models', () => current().models);
 /** The finest builds (`Template.fine`): kept while drawn, a few seconds at least. */
 export const fineLru = new MeshLru('fine', () => current().fine, { idleMs: 3000 });
+heldByCaches = () => modelLru.bytes + fineLru.bytes;
 
 /** The caches' state, for probes. */
 export function figureCacheState(): { models: { n: number; mb: number; budgetMb: number; evicted: number }; fine: { n: number; mb: number; budgetMb: number; evicted: number } } {

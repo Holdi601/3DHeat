@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearMeshHolders, figureBudgetBytes, FIGURE_APP_MAX, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
+import { clearMeshHolders, figureBudgetBytes, FIGURE_MIN, MeshLru, noteDrawn, noteFrameTime, registerMeshHolder, registerTemplateHolder, templateEvicted } from './meshBudget';
 import type { FigureMesh } from './instances';
 import { TemplateCache, type Template } from './kit';
 
@@ -153,14 +155,20 @@ describe('figure mesh budget (FB12-R stability)', () => {
     expect(figureBudgetBytes(8e9, 300e6).models + figureBudgetBytes(8e9, 300e6).fine).toBe(300e6);
   });
 
-  // FB12-D1: the app is bound by its hardware: a 64 GB machine's app gets more than a browser's 2 GB,
-  // within a quarter of what one page holds; a browser stays at 2 GB whatever the machine.
+  // FB12-D1: the app is bound by its hardware only: a quarter of what is free, no ceiling; a browser stays at
+  // 2 GB whatever the machine.
   it('lets the app use the machine, a browser at most 2 GB', () => {
-    const app = figureBudgetBytes(64e9, null, true);
-    expect(app.models + app.fine).toBe(FIGURE_APP_MAX);
-    const small = figureBudgetBytes(8e9, null, true);
-    expect(small.models + small.fine).toBe(2e9);
-    const browser = figureBudgetBytes(64e9, null, false);
-    expect(browser.models + browser.fine).toBe(2e9);
+    const sum = (b: { models: number; fine: number }) => b.models + b.fine;
+    expect(sum(figureBudgetBytes(64e9, null, true, 40e9))).toBe(10e9);
+    expect(sum(figureBudgetBytes(512e9, null, true, 400e9))).toBe(100e9);
+    expect(sum(figureBudgetBytes(16e9, null, true, 1e9))).toBe(FIGURE_MIN);
+    // Before the first reading of the machine: a quarter of what it says it has.
+    expect(sum(figureBudgetBytes(64e9, null, true, null))).toBe(16e9);
+    expect(sum(figureBudgetBytes(64e9, null, false, 40e9))).toBe(2e9);
+  });
+
+  it('has no fixed ceiling in the app (only the hardware)', () => {
+    const src = readFileSync(join(__dirname, 'meshBudget.ts'), 'utf8');
+    expect(src).not.toMatch(/FIGURE_APP_MAX/);
   });
 });

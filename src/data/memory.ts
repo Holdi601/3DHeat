@@ -559,11 +559,13 @@ export const PAGE_BYTES_PER_ROW = 30;
 const MIN_PAGE_ROWS = 10_000_000;
 
 /**
- * The most rows the page keeps of a load the core built (`data/native/build.ts`).
- * Past it the page's copy is every k-th row - for tracks, replay, picking and
- * the analyses - while the core and the GPU chunks hold every row.
+ * The most rows the page keeps of a load the core built (`data/native/build.ts`): a column of 4 bytes a row
+ * in one array under 2 GiB, the most one array (and one WebView2 shared buffer) holds. Not a memory figure
+ * (it was 200 million until FB12-D1, the app bound by its hardware only): what the page keeps is set by the
+ * tab's arrays and free memory (`nativePageRowsFor`). Past it the page's copy is every k-th row - for
+ * tracks, replay, picking and the analyses - while the core and the GPU chunks hold every row.
  */
-export const NATIVE_PAGE_ROWS = 200_000_000;
+export const NATIVE_PAGE_ROWS = Math.floor((2 ** 31 - 1) / 4);
 
 /** Rows the core's sort takes: its row ids are 32-bit (`native/crates/core/src/sort.rs`). */
 export const CORE_SORTABLE_ROWS = 2 ** 32 - 1;

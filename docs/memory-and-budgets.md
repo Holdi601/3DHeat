@@ -129,6 +129,25 @@ From cheapest to most drastic:
 
 At render time, large datasets are handled by sampling and progressive accumulation rather than by reducing the data; see [Sampling and budgets](sampling-and-budgets.md).
 
+## In the app and in a browser
+
+The desktop app is bound by the machine only: its memory, its graphics card and its cores. A browser tab is bound by the browser too (about 16 GB of arrays a tab, 4 GB of JavaScript objects), so it keeps the caps below.
+
+| What | App | Browser |
+|---|---|---|
+| Rows of a load | Built in the app's core for every kind of file (Parquet, `.3dheat`, CSV, Tacview, OCAP, the geo formats, ISO-8601 times, mixes), judged against what the machine has free less the margin (5 %, 2 to 4 GB) | Built in the tab, judged against the RAM budget, at most 12 GB |
+| Category ids | 2 bytes a row in the core (16-bit ids, every category column) | 4 bytes a row |
+| The page's copy of the rows | What free memory leaves beside the core, within the 12 GB of arrays a page holds (the window is a page too, and WebView2's wall is the browser's); past it every k-th row, while the core and the GPU hold every row | The rows themselves |
+| Rows a time sort takes | 4,294,967,295 (the core's 32-bit row ids) | 400,000,000 |
+| Hits of the vehicle-hit analysis | Held in the core, within the machine's free memory | Half the RAM budget, at most 3.5 GB |
+| Figure models | A quarter of the machine's free memory (the figures kept counted as free), at least 512 MB, no ceiling | A quarter of what the browser says (at most 8 GB), at most 2 GB |
+| GPU rows | What the system allows the app on the card now, less the headroom | The detected or chosen GPU budget |
+| Parser threads | The core reads Parquet with every core; the page parses other formats with at most 6 (their objects share the page's one 4 GB heap) | At most 6 |
+
+Some limits are about time, not memory, and are the same in both: the motion model is worked out ahead only up to 8 million rows (above it figures move in straight lines between samples), the rows a heat-tile window loads stop at 8 million (a load of seconds), the figures' vertices a frame at 45 million, and the analyses sample at most a few hundred thousand kills or samples. Each keeps a frame or a wait short; none of them holds memory back.
+
+Work the page does after a load (the deaths, the events, the person index, the sums) goes a slice a frame, and a slice is rows, never a whole person or a whole sort: one player's name across 165 CS2 matches is millions of rows, and such a step held a frame 39 to 67 ms until 2026-12-12. Steps over 8 ms are kept with where their job was started (`window.__heat3dSlices`), and `native/tools/probe-native-load.mjs` prints them.
+
 ## For developers
 
 ### Parser threads
