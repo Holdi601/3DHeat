@@ -108,6 +108,12 @@ pub fn read(body: &[u32]) -> Result<LabelFrame> {
                     for s in take(count * LABEL_SPRITE_WORDS as usize)?.chunks_exact(LABEL_SPRITE_WORDS as usize) {
                         items.extend_from_slice(&sprite_item(s));
                     }
+                } else if kind == LABEL_RUN_GLYPHS {
+                    let tint = take(1)?[0];
+                    for g in take(count * LABEL_GLYPH_WORDS as usize)?.chunks_exact(LABEL_GLYPH_WORDS as usize) {
+                        let (x, y) = (g[0] as u16 as i16 as f32, (g[0] >> 16) as u16 as i16 as f32);
+                        items.extend_from_slice(&sprite_item(&[x.to_bits(), y.to_bits(), g[1], g[2], tint]));
+                    }
                 } else {
                     ensure!(kind == LABEL_RUN_ITEMS, "labels: run kind {kind}");
                     items.extend_from_slice(take(count * LABEL_ITEM_WORDS as usize)?);
@@ -501,10 +507,10 @@ mod tests {
         w.extend(words(&[0.0, 0.0, 0.0, 0.5, 0.0, 0.0]));
         w.push(0);
         w.push(0);
-        // One visual, id 7: a run of one box, a run of one sprite.
+        // One visual, id 7: a run of one box, a run of one sprite, a run of one glyph.
         w.push(1);
         w.push(7);
-        w.push(2);
+        w.push(3);
         w.extend([LABEL_RUN_ITEMS, 1]);
         let mut it = vec![0u32; LABEL_ITEM_WORDS as usize];
         it[0] = LABEL_BOX;
@@ -520,6 +526,9 @@ mod tests {
         w.extend(it);
         w.extend([LABEL_RUN_SPRITES, 1]);
         w.extend([3.0f32.to_bits(), (-9.0f32).to_bits(), 10 | (20 << 16), 6 | (8 << 16), 0xff00ffff]);
+        // The glyph: at (-4, 5) from the visual's top left, tinted as the run says.
+        w.extend([LABEL_RUN_GLYPHS, 1, 0x80ffffff]);
+        w.extend([(-4i16 as u16 as u32) | (5 << 16), 30 | (40 << 16), 7 | (9 << 16)]);
         // Nothing let go; two uses: anchor 0 at (2.4, 1.6), anchor 1 at half opacity.
         w.push(0);
         w.push(2);
@@ -533,14 +542,14 @@ mod tests {
         let id: Vec<f32> = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
         let l = read(&visual_section(0)).unwrap();
         assert_eq!(l.defs.len(), 1);
-        assert_eq!(l.defs[0].1.len(), 2 * LABEL_ITEM_WORDS as usize);
+        assert_eq!(l.defs[0].1.len(), 3 * LABEL_ITEM_WORDS as usize);
         let mut visuals = HashMap::new();
         keep_visuals(&mut visuals, &l);
         let anchors = place_anchors(&l, &id, (200.0, 100.0));
         let mut out = Vec::new();
         place_uses(&l.uses, &visuals, &anchors, (0.0, 0.0), &mut out);
         let g = LABEL_GPU_WORDS as usize;
-        assert_eq!(out.len(), 4 * g);
+        assert_eq!(out.len(), 6 * g);
         // Anchor 0 lands at (100, 50); the use's offset rounded with it: (102, 52).
         assert_eq!((f32::from_bits(out[0]), f32::from_bits(out[1])), (102.0, 52.0));
         // The sprite: its offset from the use, its texels and size from the packed words, its tint.
@@ -551,10 +560,17 @@ mod tests {
         assert_eq!((f32::from_bits(s[8]), f32::from_bits(s[9]), f32::from_bits(s[10]), f32::from_bits(s[11])), (10.0, 20.0, 6.0, 8.0));
         assert_eq!(s[20], 0xff00ffff);
         assert_eq!(f32::from_bits(s[25]), 1.0);
+        // The glyph: its whole-pixel offset (signed), texels and size, the run's tint.
+        let gl = &out[2 * g..3 * g];
+        assert_eq!((f32::from_bits(gl[0]), f32::from_bits(gl[1])), (98.0, 57.0));
+        assert_eq!((f32::from_bits(gl[2]), f32::from_bits(gl[3])), (7.0, 9.0));
+        assert_eq!(gl[6], LABEL_SPRITE);
+        assert_eq!((f32::from_bits(gl[8]), f32::from_bits(gl[9]), f32::from_bits(gl[10]), f32::from_bits(gl[11])), (30.0, 40.0, 7.0, 9.0));
+        assert_eq!(gl[20], 0x80ffffff);
         // The second use: anchor 1 at x (0.75) * 200 = 150, at half opacity.
-        assert_eq!(f32::from_bits(out[2 * g]), 150.0);
-        assert_eq!(f32::from_bits(out[2 * g + 25]), 0.5);
+        assert_eq!(f32::from_bits(out[3 * g]), 150.0);
         assert_eq!(f32::from_bits(out[3 * g + 25]), 0.5);
+        assert_eq!(f32::from_bits(out[5 * g + 25]), 0.5);
     }
 
     #[test]

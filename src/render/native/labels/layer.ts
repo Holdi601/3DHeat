@@ -25,6 +25,8 @@ import {
   LABEL_KEEP_ITEMS,
   LABEL_LINE,
   LABEL_NONE,
+  LABEL_GLYPH_WORDS,
+  LABEL_RUN_GLYPHS,
   LABEL_RUN_ITEMS,
   LABEL_RUN_SPRITES,
   LABEL_SNAP,
@@ -748,13 +750,14 @@ export function textVisualOf(look: Look, words: string, atlas: LabelAtlas): Omit
 export function packVisual(items: Uint32Array): Uint32Array {
   const f = new Float32Array(items.buffer, items.byteOffset, items.length);
   const n = items.length / LABEL_ITEM_WORDS;
-  // At most: a run head per item and every item whole.
-  const out = new Uint32Array(1 + n * (2 + LABEL_ITEM_WORDS));
+  // At most: a run head (with a tint) per item and every item whole.
+  const out = new Uint32Array(1 + n * (3 + LABEL_ITEM_WORDS));
   const of = new Float32Array(out.buffer);
   let o = 1;
   let runs = 0;
   let run = -1;
   let countAt = -1;
+  let runTint = 0;
   for (let at = 0; at < items.length; at += LABEL_ITEM_WORDS) {
     const ux = f[at + LABEL_ITEM.uv];
     const uy = f[at + LABEL_ITEM.uv + 1];
@@ -774,16 +777,27 @@ export function packVisual(items: Uint32Array): Uint32Array {
       texel(uy) &&
       texel(uw) &&
       texel(uh);
-    const kind = plain ? LABEL_RUN_SPRITES : LABEL_RUN_ITEMS;
-    if (kind !== run) {
+    const ox = f[at + LABEL_ITEM.o0];
+    const oy = f[at + LABEL_ITEM.o0 + 1];
+    const tint = items[at + LABEL_ITEM.color];
+    // A glyph at a whole pixel (as text's are): three words, its tint the run's.
+    const glyph = plain && whole16(ox) && whole16(oy);
+    const kind = glyph ? LABEL_RUN_GLYPHS : plain ? LABEL_RUN_SPRITES : LABEL_RUN_ITEMS;
+    if (kind !== run || (glyph && tint !== runTint)) {
       out[o++] = kind;
       countAt = o++;
       out[countAt] = 0;
+      if (glyph) out[o++] = runTint = tint;
       run = kind;
       runs++;
     }
     out[countAt]++;
-    if (plain) {
+    if (glyph) {
+      out[o] = ((ox & 0xffff) | (oy << 16)) >>> 0;
+      out[o + 1] = (ux | (uy << 16)) >>> 0;
+      out[o + 2] = (uw | (uh << 16)) >>> 0;
+      o += LABEL_GLYPH_WORDS;
+    } else if (plain) {
       of[o] = f[at + LABEL_ITEM.o0];
       of[o + 1] = f[at + LABEL_ITEM.o0 + 1];
       out[o + 2] = (ux | (uy << 16)) >>> 0;
@@ -797,6 +811,11 @@ export function packVisual(items: Uint32Array): Uint32Array {
   }
   out[0] = runs;
   return out.slice(0, o);
+}
+
+/** A whole pixel offset that fits 16 bits, signed. */
+function whole16(v: number): boolean {
+  return v >= -32768 && v < 32768 && Math.floor(v) === v;
 }
 
 /** A whole texel coordinate that fits 16 bits. */

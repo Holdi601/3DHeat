@@ -12,7 +12,8 @@
  *   the group count and the groups (`GROUP_WORDS` each); the item count and the items (`ITEM_WORDS` each);
  *   with `LABEL_USES` set, the kept visuals: the count of new ones and each (its id, its run count and
  *   the runs: `LABEL_RUN_ITEMS`, a count and that many items, or `LABEL_RUN_SPRITES`, a count and that
- *   many sprites of `LABEL_SPRITE_WORDS`), the count of those let go and their ids, then the uses
+ *   many sprites of `LABEL_SPRITE_WORDS`, or `LABEL_RUN_GLYPHS`, a count, a tint and that many glyphs of
+ *   `LABEL_GLYPH_WORDS`), the count of those let go and their ids, then the uses
  *   (`LABEL_USE_WORDS` each: the visual's id, its anchor, its offset x and y (f32), its opacity (f32)).
  *
  * A visual is a label's look, made once (its boxes and glyphs, placed from its top left): the viewport
@@ -46,6 +47,10 @@ export const LABEL_RUN_ITEMS = 0;
 export const LABEL_RUN_SPRITES = 1;
 /** Words a sprite of a visual takes: offset x, y (f32), atlas x | y << 16, w | h << 16 (texels, also its size), tint. */
 export const LABEL_SPRITE_WORDS = 5;
+/** A visual's run of glyphs of one tint (`LABEL_GLYPH_WORDS` each): sprites at whole pixels. */
+export const LABEL_RUN_GLYPHS = 2;
+/** Words a glyph of a visual takes: offset x | y << 16 (whole pixels, 16-bit signed), atlas x | y << 16, w | h << 16. */
+export const LABEL_GLYPH_WORDS = 3;
 
 /** Item kinds. */
 export const LABEL_BOX = 0;

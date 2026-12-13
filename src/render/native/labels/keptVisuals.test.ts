@@ -10,6 +10,8 @@ import {
   LABEL_BOX,
   LABEL_ITEM,
   LABEL_ITEM_WORDS,
+  LABEL_GLYPH_WORDS,
+  LABEL_RUN_GLYPHS,
   LABEL_RUN_ITEMS,
   LABEL_RUN_SPRITES,
   LABEL_SPRITE,
@@ -100,7 +102,7 @@ function tail(s: Uint32Array): { defs: number; drops: number; uses: number; useW
     for (let r = 0; r < runs; r++) {
       const kind = s[at];
       const n = s[at + 1];
-      at += 2 + n * (kind === LABEL_RUN_SPRITES ? LABEL_SPRITE_WORDS : LABEL_ITEM_WORDS);
+      at += kind === LABEL_RUN_GLYPHS ? 3 + n * LABEL_GLYPH_WORDS : 2 + n * (kind === LABEL_RUN_SPRITES ? LABEL_SPRITE_WORDS : LABEL_ITEM_WORDS);
     }
   }
   const drops = s[at];
@@ -233,28 +235,41 @@ describe('labels kept by the viewport', () => {
     ]);
   });
 
-  it('packs a visual: whole boxes, sprites in five words, in their order', () => {
+  it('packs a visual: whole boxes, sprites in five words, glyphs at whole pixels in three, in their order', () => {
     const run = new WordRun();
     const box = item(run, LABEL_BOX, 0);
     run.f32[box + LABEL_ITEM.o1] = 40;
-    const sp = item(run, LABEL_SPRITE, 0);
-    run.f32[sp + LABEL_ITEM.o0] = 3;
-    run.f32[sp + LABEL_ITEM.o0 + 1] = -9;
-    run.f32[sp + LABEL_ITEM.o1] = 6;
-    run.f32[sp + LABEL_ITEM.o1 + 1] = 8;
-    run.f32[sp + LABEL_ITEM.uv] = 10;
-    run.f32[sp + LABEL_ITEM.uv + 1] = 20;
-    run.f32[sp + LABEL_ITEM.uv + 2] = 6;
-    run.f32[sp + LABEL_ITEM.uv + 3] = 8;
-    run.u32[sp + LABEL_ITEM.color] = 0xff00ffff;
+    const sprite = (x: number, y: number, tint: number) => {
+      const sp = item(run, LABEL_SPRITE, 0);
+      run.f32[sp + LABEL_ITEM.o0] = x;
+      run.f32[sp + LABEL_ITEM.o0 + 1] = y;
+      run.f32[sp + LABEL_ITEM.o1] = 6;
+      run.f32[sp + LABEL_ITEM.o1 + 1] = 8;
+      run.f32[sp + LABEL_ITEM.uv] = 10;
+      run.f32[sp + LABEL_ITEM.uv + 1] = 20;
+      run.f32[sp + LABEL_ITEM.uv + 2] = 6;
+      run.f32[sp + LABEL_ITEM.uv + 3] = 8;
+      run.u32[sp + LABEL_ITEM.color] = tint;
+    };
+    sprite(3.5, -9, 0xff00ffff);
+    sprite(3, -9, 0xff00ffff);
+    sprite(4, 2, 0xff00ffff);
+    sprite(5, 2, 0x80ffffff);
     const p = packVisual(run.view());
-    expect(p[0]).toBe(2);
+    // A box, a sprite, two glyphs of one tint, a glyph of another.
+    expect(p[0]).toBe(4);
     expect([p[1], p[2]]).toEqual([LABEL_RUN_ITEMS, 1]);
-    const s = 3 + LABEL_ITEM_WORDS;
+    let s = 3 + LABEL_ITEM_WORDS;
     expect([p[s], p[s + 1]]).toEqual([LABEL_RUN_SPRITES, 1]);
     const f = new Float32Array(p.buffer, p.byteOffset, p.length);
-    expect([f[s + 2], f[s + 3]]).toEqual([3, -9]);
+    expect([f[s + 2], f[s + 3]]).toEqual([3.5, -9]);
     expect([p[s + 4], p[s + 5], p[s + 6]]).toEqual([10 | (20 << 16), 6 | (8 << 16), 0xff00ffff]);
-    expect(p.length).toBe(s + 2 + LABEL_SPRITE_WORDS);
+    s += 2 + LABEL_SPRITE_WORDS;
+    expect([p[s], p[s + 1], p[s + 2]]).toEqual([LABEL_RUN_GLYPHS, 2, 0xff00ffff]);
+    expect([p[s + 3], p[s + 4], p[s + 5]]).toEqual([(3 | (0xfff7 << 16)) >>> 0, 10 | (20 << 16), 6 | (8 << 16)]);
+    expect(p[s + 6]).toBe(4 | (2 << 16));
+    s += 3 + 2 * LABEL_GLYPH_WORDS;
+    expect([p[s], p[s + 1], p[s + 2]]).toEqual([LABEL_RUN_GLYPHS, 1, 0x80ffffff]);
+    expect(p.length).toBe(s + 3 + LABEL_GLYPH_WORDS);
   });
 });
