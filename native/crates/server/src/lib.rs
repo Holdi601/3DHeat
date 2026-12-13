@@ -43,7 +43,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use heat3d_core::service::{Access, Core};
-use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Clone)]
 struct Shared {
@@ -203,8 +202,9 @@ pub async fn spawn_local_levels(
         app = app.nest("/__heat3d/library", library::router(lib, core, Some(owner_key)).layer(cors));
     }
     if let Some(dir) = web {
-        let index = dir.join("index.html");
-        app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+        // Asked again on every load and kept per build (`heat3d_session::web`): every build keeps this
+        // origin (the port above), and the web engine's cache is shared by all builds using one data folder.
+        app = app.fallback_service(heat3d_session::web::service(&dir));
     }
     let svc = app.into_make_service_with_connect_info::<SocketAddr>();
     // Kept running: should it ever stop, it listens again at the same address (the window's origin).

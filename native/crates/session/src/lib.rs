@@ -5,6 +5,7 @@
 //! - `session`: the rules, as pure logic (roles, limits, waiting room,
 //!   invites, bans, follow, look-here, the operation log);
 //! - `server`: the network around it (WebSocket, static files, assets by hash, TLS);
+//! - `web`: the viewer's files, asked again on every load and kept per build;
 //! - `proto`: the messages, generated from `native/proto/heat3d/session/v1/session.proto`.
 
 #![forbid(unsafe_code)]
@@ -30,3 +31,4 @@ pub mod session;
 pub mod share;
 pub mod text;
 pub mod tls;
+pub mod web;
