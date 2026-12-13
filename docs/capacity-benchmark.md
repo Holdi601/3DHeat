@@ -16,6 +16,8 @@ How many recorded points can 3DHeat turn into a live heatmap and still move smoo
 | **Team heat** and **Difference**, the whole map in view | 1 to 50 million | **50 million** |
 | **Lines** (where people went) | 1 to 5 million | 5 to 10 million |
 
+Every limit behind these numbers, where it lives in the code and the idea to raise it: [App limits](app-limits.md).
+
 Ranges cover the two test maps (a small, busy CS2-sized map and a large open map); the tables below have each number with its frame times. Flying in close to a dense spot costs more than the overview, see [Close in](#close-in). Every number is a load of synthetic data anyone can make again with one command ([Run it yourself](#run-it-yourself)).
 
 ## The PC it was measured on

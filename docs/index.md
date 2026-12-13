@@ -13,6 +13,8 @@ Load positions - CSV, Parquet, Tacview recordings, converted replays, a single f
 
 ![Heat of ten tank matches over the demo valley](assets/img/en/heat-hero.webp)
 
+**How far it goes:** in the desktop app, **400 million points** as heat bars or a cloud and **50 to 100 million** as a live heatmap, at **60 fps** with the camera moving, on one PC with an RTX 5080 and 64 GB of RAM (measured, synthetic data: [Capacity benchmark](capacity-benchmark.md); what stops it: [App limits](app-limits.md)). In a browser with WebGPU: 100 million points of heat at 60 fps.
+
 **New here?** Make the [demo data](demo-data.md) and follow its seven steps. Every picture on this site was taken with it.
 
 ## What it does
@@ -97,7 +99,7 @@ The server binds to `127.0.0.1` only, so neither route is reachable from the net
 - **A browser with WebGPU or WebGL2.** WebGPU is tried first (Chrome and Edge have it); without it the WebGL2 backend is used. WebGL2 must offer `EXT_color_buffer_float` (rendering to float textures), otherwise the viewer shows "Cannot initialise the renderer." See [The two backends](backends.md). The viewer is developed and tested in Chromium; other browsers are unverified.
 - **Hardware acceleration switched on.** When the browser draws on the CPU (SwiftShader, llvmpipe, the Microsoft Basic Render Driver and similar) a red banner at the top of the sidebar says so and how to fix it. See [Software rendering detection](software-rendering.md).
 - **A discrete GPU helps, but is not required.** Both backends ask for the high-performance adapter. The amount of data that can be held on the GPU is a budget you can see and change ([Memory and budgets](memory-and-budgets.md)).
-- **How far it goes.** On an RTX 5080 with 64 GB of RAM the desktop app keeps 50 to 100 million points of heat, and 400 million as bars or a cloud, moving at 60 fps; your numbers scale with your graphics card and memory. See the [Capacity benchmark](capacity-benchmark.md).
+- **How far it goes.** On an RTX 5080 with 64 GB of RAM the desktop app keeps 50 to 100 million points of heat, and 400 million as bars or a cloud, moving at 60 fps; your numbers scale with your graphics card and memory. See the [Capacity benchmark](capacity-benchmark.md) and, for where each limit is and how to raise it, [App limits](app-limits.md).
 - **Optional features** use further browser APIs: video rendering needs WebCodecs `VideoEncoder` with VP9 or VP8 ([Camera path and video](camera-path-and-video.md)); mesh simplification of levels needs WebAssembly; dropping folders uses the File and Directory Entries API; the level library uses IndexedDB; gamepads use the Gamepad API.
 
 ## Documentation map
@@ -112,7 +114,7 @@ The server binds to `127.0.0.1` only, so neither route is reachable from the net
 
 **Other tabs**: [Race analysis](race-analysis.md) ([the method](race-analytics.md), [other games](other-games.md)) · [Match analysis](match-analysis.md) · [Tactics board](tactics-board.md) ([speeds](tactics-speeds.md), [fastest way](movement-maps.md))
 
-**The viewer**: [Glossary](glossary.md) · [Settings, units and keys](settings.md) · [Problem reports](crash-reports.md) · [Languages](languages.md) · [Updates](updates.md) · [Rendering internals](rendering-internals.md) ([backends](backends.md), [accumulation](accumulation.md), [sampling and budgets](sampling-and-budgets.md), [half-float](half-float-accumulation.md), [GPU memory](gpu-memory.md), [software rendering](software-rendering.md), [performance and stats](performance-and-stats.md), [capacity benchmark](capacity-benchmark.md)) · [Data formats](data-formats.md) · [Reference](reference.md) · [Maintaining the docs](maintaining.md)
+**The viewer**: [Glossary](glossary.md) · [Settings, units and keys](settings.md) · [Problem reports](crash-reports.md) · [Languages](languages.md) · [Updates](updates.md) · [Rendering internals](rendering-internals.md) ([backends](backends.md), [accumulation](accumulation.md), [sampling and budgets](sampling-and-budgets.md), [half-float](half-float-accumulation.md), [GPU memory](gpu-memory.md), [software rendering](software-rendering.md), [performance and stats](performance-and-stats.md), [capacity benchmark](capacity-benchmark.md), [app limits](app-limits.md)) · [Data formats](data-formats.md) · [Reference](reference.md) · [Maintaining the docs](maintaining.md)
 
 ## Related repositories
 
