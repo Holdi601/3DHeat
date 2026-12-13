@@ -42,6 +42,15 @@ interface Placed {
  * every frame cost 9 ms of a 16 ms frame.
  */
 const TEXTS_PER_FRAME = 150;
+/**
+ * Frames between two makings of a label's words at least (the ones in question aside): ten times a second at
+ * 60 fps. Words that changed every frame were laid out and read back for the viewport every frame, a label at
+ * a time - most of the page's 20-40 ms frames with the figures on at 1 million rows (capacity benchmark
+ * 2026-12-13); numbers that change ten times a second read the same.
+ */
+const LABEL_TEXT_FRAMES = 6;
+/** Frames a label not placed (covered, off screen) is kept hidden before it is let go: it is back unchanged. */
+const LABEL_KEEP_FRAMES = 120;
 
 /** A label's words as last made, and what they were made from. */
 interface LabelText {
@@ -107,6 +116,8 @@ export function ReplayOverlay() {
   const lineText = useRef<HTMLDivElement>(null);
   const hover = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<number, HTMLDivElement>());
+  /** Labels not placed lately, and the frame they went (`LABEL_KEEP_FRAMES`). */
+  const unseen = useRef(new Map<HTMLDivElement, number>());
   const events = useRef(new Map<number, HTMLDivElement>());
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
@@ -137,6 +148,7 @@ export function ReplayOverlay() {
     for (const el of nodes.current.values()) el.remove();
     for (const el of events.current.values()) el.remove();
     nodes.current.clear();
+    unseen.current.clear();
     events.current.clear();
     const r = useReplayStore.getState();
     useReplayStore.setState({ follow: null, followUnit: null, selected: null, pair: null, pairFrom: null, eventUnit: null, target: null, targetPerson: null, chart: { ...r.chart, units: [] } });
@@ -300,7 +312,7 @@ export function ReplayOverlay() {
     const fno = ++frameNo.current;
     const prefs = unitPrefs();
     // Each label made afresh every `period` frames, a different share of them each frame.
-    const period = Math.max(1, Math.ceil(order.length / TEXTS_PER_FRAME));
+    const period = Math.max(LABEL_TEXT_FRAMES, Math.ceil(order.length / TEXTS_PER_FRAME));
     const cache = texts.current;
     // Not known before the observer's first answer: no labels placed until then (a frame).
     if (!size.current) return;
@@ -399,9 +411,11 @@ export function ReplayOverlay() {
         host.appendChild(el);
         nodes.current.set(tr.person, el);
       }
+      unseen.current.delete(el);
+      if (el.style.display) el.style.display = '';
       el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
       nativeLabels.anchor(el, tr.x, tr.y, tr.z);
-      if (el.textContent !== text) el.textContent = text;
+      setWords(el, text);
       const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
       if (el.style.borderLeftColor !== color) el.style.borderLeftColor = color;
       el.classList.toggle('followed', r.follow === tr.person);
@@ -415,10 +429,19 @@ export function ReplayOverlay() {
     placed.current = out;
     // Words of units gone from the view a while are let go.
     if (fno % 300 === 0) for (const [person, e] of cache) if (fno - e.frame > 300) cache.delete(person);
+    // Not placed this frame: hidden, and kept a while - a label that comes and goes as others cover it is
+    // made (and read back for the viewport) once, not each time it comes back.
     for (const [person, el] of nodes.current) {
       if (seen.has(person)) continue;
-      el.remove();
-      nodes.current.delete(person);
+      const since = unseen.current.get(el);
+      if (since === undefined) {
+        unseen.current.set(el, fno);
+        el.style.display = 'none';
+      } else if (fno - since > LABEL_KEEP_FRAMES) {
+        unseen.current.delete(el);
+        el.remove();
+        nodes.current.delete(person);
+      }
     }
 
     // ---- the card under the pointer: every field the unit has
@@ -598,4 +621,12 @@ function losBlocked(engine: Engine, a: { x: number; y: number; z: number }, b: {
 
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+}
+
+/** A label's words, in its one text node: changing the node's data is cheaper than replacing the node. */
+function setWords(el: HTMLElement, text: string): void {
+  const n = el.firstChild;
+  if (n && n.nodeType === Node.TEXT_NODE && !n.nextSibling) {
+    if ((n as Text).data !== text) (n as Text).data = text;
+  } else if (el.textContent !== text) el.textContent = text;
 }

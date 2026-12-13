@@ -134,7 +134,12 @@ export function copyCameraPose(engine: Engine | null): Promise<boolean> {
   return copyText(formatPose(c.position, c.yaw, c.pitch, convention));
 }
 
+/** Every frame while the camera moves: the text node's data, not a new node each time. */
 function setText(ref: { current: HTMLElement | null }, v: string): void {
   const el = ref.current;
-  if (el && el.textContent !== v) el.textContent = v;
+  if (!el) return;
+  const n = el.firstChild;
+  if (n && n.nodeType === Node.TEXT_NODE && !n.nextSibling) {
+    if ((n as Text).data !== v) (n as Text).data = v;
+  } else if (el.textContent !== v) el.textContent = v;
 }
