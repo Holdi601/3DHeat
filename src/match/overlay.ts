@@ -196,6 +196,7 @@ export function buildOverlay(d: Dataset, opts: OverlayOptions): Dataset | null {
   const out = b.finish(d.said ? say(d.said.name) : (d.name ?? ''));
   out.axes = d.axes;
   out.entitySize = d.entitySize;
+  out.metresPerUnit = d.metresPerUnit;
   out.geo = d.geo;
   out.roleColumns = { ...d.roleColumns, session: undefined };
   overlays.add(out);

@@ -1,3 +1,4 @@
+import { unitsPerMetreOf } from './worldUnits';
 import type { Bounds, Dataset } from '../state/types';
 import { REVERSE_Z_NEAR_M } from '../render/depth';
 
@@ -44,7 +45,7 @@ export function calibrate(dataset: Dataset): Calibration {
     // Five centimetres in the data's own units (render/depth.ts): under reverse-Z
     // the depth precision does not depend on it, and the classic layout's engine
     // keeps it at far / 10^5 at least wherever it does.
-    near: REVERSE_Z_NEAR_M * (dataset.entitySize ? dataset.entitySize / 0.8 : 1),
+    near: REVERSE_Z_NEAR_M * unitsPerMetreOf(dataset),
   };
 }
 

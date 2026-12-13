@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { applyHints, type MappingHints } from './automap';
+import { emptyColumnMapping } from '../state/types';
+import { metresPerUnitOfHints, unitsPerMetreOf, WOWS_METRES_PER_UNIT } from './worldUnits';
+import { leanSpec } from '../overlay/lean/spec';
+
+// A World of Warships table said `entity.size` 12 (a ship, 180 m) where the size is a person's (0.8 m): 15 units a
+// metre, every ship drawn ~225x its length on the map (agent gpu-checks, 2026-12-13).
+
+const columns = ['x', 'y', 'z', 'time', 'player'];
+const numeric = [true, true, true, true, false];
+const wows: MappingHints = { kind: 'wows-replay', axes: { up: 'y', flipZ: true, scale: 1 }, entity: { size: 12 }, columns: { x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player' } };
+
+describe('metres a world unit is', () => {
+  it('a World of Warships table: 15 m a unit, its size hint read as no scale', () => {
+    expect(metresPerUnitOfHints(wows)).toBe(WOWS_METRES_PER_UNIT);
+    const m = applyHints(emptyColumnMapping(), wows, columns, numeric);
+    expect(m.metresPerUnit).toBe(15);
+    // A 180 m cruiser is 12 units long, as the game draws it against its islands.
+    expect(180 * unitsPerMetreOf({ entitySize: m.entitySize, metresPerUnit: m.metresPerUnit })).toBeCloseTo(12, 6);
+  });
+  it('a converter that says it outright wins over the size', () => {
+    expect(metresPerUnitOfHints({ kind: 'wows-replay', entity: { size: 12, metresPerUnit: 30 } })).toBe(30);
+    expect(unitsPerMetreOf({ entitySize: 32, metresPerUnit: 0.025 })).toBeCloseTo(40, 9);
+  });
+  it('other tables as before: a person 0.8 m (CS2 32 units: 40 a metre), metres without either', () => {
+    expect(metresPerUnitOfHints({ entity: { size: 32 } })).toBeUndefined();
+    expect(unitsPerMetreOf({ entitySize: 32 })).toBeCloseTo(40, 9);
+    expect(unitsPerMetreOf({})).toBe(1);
+    expect(applyHints(emptyColumnMapping(), { entity: { size: 32 } }, columns, numeric).metresPerUnit).toBeUndefined();
+  });
+  it('the overlay load sizes the figures by it too (scaled coordinates: a unit that many times smaller)', () => {
+    const rows = [['1', '0', '2', '0', 'a'], ['2', '0', '3', '1', 'a']];
+    const r = leanSpec({ columns, rows, numeric, hints: JSON.stringify({ ...wows, axes: { ...wows.axes, scale: 2 } }), timestamps: [] });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.metresPerUnit).toBe(7.5);
+      expect(r.spec.units).toBeCloseTo(1 / 7.5, 9);
+    }
+  });
+});

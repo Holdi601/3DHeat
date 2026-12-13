@@ -37,6 +37,7 @@
  * as its bounds.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import type { Dataset } from '../../state/types';
 import { teamMemberColor } from '../colors';
 import { FigureReplay } from '../../figures/replay';
@@ -506,7 +507,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const { time, personId, px, py, pz, count } = d;
   if (!time || !personId) return null;
   const persons = Math.max(1, d.personLabels.length);
-  const units = d.entitySize ? d.entitySize / 0.8 : 1;
+  const units = unitsPerMetreOf(d);
   const { own, ids } = positionRows(d);
 
   // Rows per person, in time order (the rows are), own positions only.

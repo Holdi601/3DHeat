@@ -90,6 +90,7 @@ export function rebuild(d: Dataset, keep: Uint32Array | null, shift: ((row: numb
   out.axes = d.axes;
   out.geo = d.geo;
   out.entitySize = d.entitySize;
+  out.metresPerUnit = d.metresPerUnit;
   out.roleColumns = d.roleColumns;
   out.said = d.said;
   return out;

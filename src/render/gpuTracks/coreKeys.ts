@@ -12,6 +12,7 @@
  * the page's: a far-off dart in its team's colour, as a track of no known kind.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import type { Dataset } from '../../state/types';
 import { positionRows } from '../../figures/motion';
 import { endsOf, holdAfterKeys } from '../../data/despawn';
@@ -58,7 +59,7 @@ export function coreTracksRequest(d: Dataset, maxKeys: number, s?: GpuTrackStore
   const roll = d.attrs.find((a) => a.kind !== 'category' && /^roll$/i.test(a.name.trim()));
   return {
     maxKeys,
-    units: d.entitySize ? d.entitySize / 0.8 : 1,
+    units: unitsPerMetreOf(d),
     persons: Math.max(1, d.personLabels.length),
     events: ev && own ? ev.name : null,
     own: own ? Array.from(own) : [],

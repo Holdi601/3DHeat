@@ -10,6 +10,7 @@
  * Worked out once when the tracks are built (`store.ts`), never per frame.
  */
 
+import { unitsPerMetreOf } from '../data/worldUnits';
 import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
@@ -108,7 +109,7 @@ function* gearRowsSteps(d: Dataset): SliceJob<Uint8Array | null> {
   const up = new Uint8Array(d.count);
   let plane = new Uint8Array(0);
   let heli = new Uint8Array(0);
-  const units = d.entitySize ? d.entitySize / 0.8 : 1;
+  const units = unitsPerMetreOf(d);
   let since = 0;
   for (let p = 0; p + 1 < pr.start.length; p++) {
     const rows = pr.rows.subarray(pr.start[p], pr.start[p + 1]);

@@ -1,3 +1,4 @@
+import { metresPerUnitOfHints } from './worldUnits';
 import { WINNER } from './outcome';
 import {
   DEFAULT_AXIS_MAPPING,
@@ -59,8 +60,13 @@ export interface AutoMapInput {
  */
 export interface MappingHints {
   axes?: Partial<AxisMapping>;
-  /** The tracked things: how big one is, in the data's units. */
-  entity?: { size?: number };
+  /** The converter's kind of table (`wows-replay`, ...). */
+  kind?: string;
+  /**
+   * The tracked things: how big one is, in the data's units (a person's 0.8 m), and how many metres a world unit is
+   * (`metresPerUnit`, before the size: the figures' scale; `data/worldUnits.ts`).
+   */
+  entity?: { size?: number; metresPerUnit?: number };
   columns?: {
     x?: string;
     y?: string;
@@ -223,6 +229,8 @@ export function applyHints(
   if (typeof a.scale === 'number' && a.scale > 0) out.axes.scale = a.scale;
   const size = hints.entity?.size;
   if (typeof size === 'number' && size > 0) out.entitySize = size;
+  const mpu = metresPerUnitOfHints(hints);
+  if (mpu) out.metresPerUnit = mpu;
   return out;
 }
 

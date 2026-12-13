@@ -6,6 +6,7 @@
  * data is analysed; the filters, hidden teams and match picked apply.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { EVENT_KINDS } from '../../data/canonical';
 import { deathsOf } from '../../data/deaths';
 import { isUnassignedLabel } from '../../render/colors';
@@ -43,7 +44,7 @@ export function maneuverOptions(ds: Dataset): { opt: ManeuverOptions; shooter: R
   return {
     opt: {
       // Units in a metre, as the replay reckons it (`replayData.unitsPerMetre`).
-      upm: ds.entitySize ? ds.entitySize / 0.8 : 1,
+      upm: unitsPerMetreOf(ds),
       events: { kill: ev('kill'), death: ev('death'), destroyed: ev('destroyed'), crash: ev('crash'), fire: ev('fire'), launch: ev('launch'), hit: ev('hit'), capture: ev('capture') },
       shooterMap: shooter?.map,
       ...(d.any ? { dead: { start: d.start, from: d.from, to: d.to } } : {}),

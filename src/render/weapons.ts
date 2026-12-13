@@ -27,6 +27,7 @@
  * as the figures are.
  */
 
+import { unitsPerMetreOf } from '../data/worldUnits';
 import type { VertexBuffer, Vec3 } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
@@ -403,7 +404,7 @@ export class WeaponLayer {
   }
 
   private buildAll(d: Dataset, view: WeaponView, live: LiveBoxes, out: VertexBuffer): number {
-    const units = d.entitySize ? d.entitySize / 0.8 : 1;
+    const units = unitsPerMetreOf(d);
     const e = eventsOf(d, units, view.motion, view.kindOfRow);
     const t = view.t;
     const px = view.pixelSize;

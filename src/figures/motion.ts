@@ -33,6 +33,7 @@
  * counts the other way round (War Thunder's) and is turned over.
  */
 
+import { unitsPerMetreOf } from '../data/worldUnits';
 import type { Dataset } from '../state/types';
 import type { Frame3, Vec3 } from '../race/geometry';
 import { poseFrame } from './kit';
@@ -158,7 +159,7 @@ export class MotionModel {
     const { time, personId, px, py, pz, count } = d;
     const t = time!;
     const pid = personId!;
-    this.units = d.entitySize ? d.entitySize / 0.8 : 1;
+    this.units = unitsPerMetreOf(d);
     const persons = Math.max(1, d.personLabels.length);
 
     // Which rows are the thing's own positions.

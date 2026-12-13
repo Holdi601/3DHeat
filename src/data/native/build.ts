@@ -628,6 +628,8 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
 
   // What `ingestFiles` adds after the build.
   if (mapping.entitySize) dataset.entitySize = mapping.entitySize * (mapping.axes.scale || 1);
+  // Scaled coordinates: a unit is that many times smaller.
+  if (mapping.metresPerUnit) dataset.metresPerUnit = mapping.metresPerUnit / (mapping.axes.scale || 1);
   dataset.axes = { ...mapping.axes };
   const roleCols: NonNullable<Dataset['roleColumns']> = {};
   if (mapping.x) roleCols.x = mapping.x;

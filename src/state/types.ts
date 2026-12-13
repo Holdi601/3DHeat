@@ -114,6 +114,8 @@ export interface ColumnMapping {
    * replay; without it they are guessed from the extent of the data.
    */
   entitySize?: number;
+  /** How many metres one world unit is, where the file says (`MappingHints.entity`): before `entitySize` for scale. */
+  metresPerUnit?: number;
   /**
    * Rows to keep while reading (`data/rowFilter.ts`): a row failing any clause
    * never reaches memory or the GPU. Absent or empty keeps every row.
@@ -401,6 +403,8 @@ export interface Dataset {
   timeSorted: boolean;
   /** How big one tracked thing is, in world units, where the data said: see `ColumnMapping.entitySize`. */
   entitySize?: number;
+  /** How many metres one world unit is, where the data said (`data/worldUnits.ts`). */
+  metresPerUnit?: number;
   /**
    * The axis mapping the load applied, so a world position can be said again in
    * the data's own frame: the inspection tools show and accept coordinates

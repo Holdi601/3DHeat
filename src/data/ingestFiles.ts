@@ -322,6 +322,8 @@ function finishIngest(
     onProgress?.({ label: say(step), msg: step, fraction: null, rows: loaded }),
   );
   if (mapping.entitySize) dataset.entitySize = mapping.entitySize * (mapping.axes.scale || 1);
+  // Scaled coordinates: a unit is that many times smaller.
+  if (mapping.metresPerUnit) dataset.metresPerUnit = mapping.metresPerUnit / (mapping.axes.scale || 1);
   dataset.axes = { ...mapping.axes };
   const roles: NonNullable<typeof dataset.roleColumns> = {};
   if (mapping.x) roles.x = mapping.x;

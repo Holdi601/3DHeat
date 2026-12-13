@@ -6,6 +6,7 @@
  * worker. The result goes into the report as `lens.cqb`.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { EVENT_KINDS } from '../../data/canonical';
 import type { Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
@@ -51,7 +52,7 @@ function prepare(ds: Dataset, scope: CompareScope): Prep | null {
     rawOf: rawA?.categories ? Int8Array.from(rawA.categories, rawKind) : null,
     otherOf: otherA?.categories ? Int32Array.from(otherA.categories, (c) => persons.get(c) ?? -1) : null,
     buyOf: buyA?.categories ? Float32Array.from(buyA.categories, buyScore) : null,
-    upm: ds.entitySize ? ds.entitySize / 0.8 : 1,
+    upm: unitsPerMetreOf(ds),
   };
   return {
     meta,

@@ -104,6 +104,7 @@ The rules, briefly:
 - `extra`, when present, replaces the automatic filter list (unknown names and columns already playing a role are dropped); each one's range/category type follows whether it looked numeric. When absent, the automatic list is kept minus any column a hint gave a role.
 - `axes.up` must be `"y"` or `"z"`, flips must be booleans, `scale` must be positive.
 - `entity.size`, when positive, is the size of one tracked thing in the file's units ([entity size](sessions-persons-groups.md#entity-size)); it is the only way to set it.
+- `entity.metresPerUnit`, when positive, is how many metres one world unit is: it sizes the figures, before `entity.size`. World of Warships tables (`kind: "wows-replay"`) without it are read as 15 m a unit.
 
 ## Known issue: overriding the CSV separator
 

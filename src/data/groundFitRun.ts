@@ -8,6 +8,7 @@
  * settling (`settleHeights`): work that reads them waits for the result.
  */
 
+import { unitsPerMetreOf } from './worldUnits';
 import { create } from 'zustand';
 import type { Dataset } from '../state/types';
 import type { Level } from '../render/level';
@@ -61,7 +62,7 @@ interface Host {
 
 /** Data units a metre (`replayData.unitsPerMetre`, without its imports). */
 function perMetre(d: Dataset): number {
-  return d.entitySize ? d.entitySize / 0.8 : 1;
+  return unitsPerMetreOf(d);
 }
 
 /**

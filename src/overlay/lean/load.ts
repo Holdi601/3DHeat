@@ -9,6 +9,7 @@
  * from its file again (only the row groups it is in).
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { Dataset } from '../../state/types';
 import { registerGpuTrackStore, TRACK_U32, TrackFigures, wholeHere, type GpuTrackStore } from '../../render/gpuTracks/store';
@@ -187,7 +188,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     meshTracks: figures.meshTracks.slice(0, figures.meshes.length),
     personOf,
     trackOf,
-    units: d.entitySize ? d.entitySize / 0.8 : 1,
+    units: unitsPerMetreOf(d),
     tolerance: b.tolerance,
     samples: b.samples,
     bytes: trackData.byteLength + b.keysA.byteLength + b.keysB.byteLength,

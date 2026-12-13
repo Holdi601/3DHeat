@@ -4,6 +4,7 @@
  * Event type, with a label - in time order. Worked out once per dataset.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { sortByKeySteps } from '../../data/sortSteps';
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
@@ -205,7 +206,7 @@ export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, v
  * the measured pair and the chart divide by, as the figures are scaled by it.
  */
 export function unitsPerMetre(d: Dataset): number {
-  return d.entitySize ? d.entitySize / 0.8 : 1;
+  return unitsPerMetreOf(d);
 }
 
 /**

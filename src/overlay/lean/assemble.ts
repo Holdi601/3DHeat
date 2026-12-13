@@ -470,7 +470,7 @@ export class LeanAssembler {
   /** Milliseconds of each step of `finish`, for the load's report. */
   readonly finishMs: Record<string, number> = {};
 
-  finish(name: string, entitySize?: number): LeanBuilt {
+  finish(name: string, entitySize?: number, metresPerUnit?: number): LeanBuilt {
     let lapAt = performance.now();
     const lap = (k: string) => {
       const now = performance.now();
@@ -714,6 +714,7 @@ export class LeanAssembler {
     }
     lap('dataset');
     if (entitySize) dataset.entitySize = entitySize;
+    if (metresPerUnit) dataset.metresPerUnit = metresPerUnit;
     dataset.roleColumns = { x: this.spec.x, y: this.spec.y ?? undefined, z: this.spec.z ?? undefined, time: this.spec.time, person: this.spec.track, team: this.spec.team ?? undefined };
     // The dataset's times count from its first; the tracks' with them.
     const origin = dataset.timeOrigin ?? 0;

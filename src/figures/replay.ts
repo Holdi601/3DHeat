@@ -16,6 +16,7 @@
  * its samples over the time between them.
  */
 
+import { unitsPerMetreOf } from '../data/worldUnits';
 import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { lookSkin, type SkinRef } from './skinLayout';
@@ -382,7 +383,7 @@ export class FigureReplay {
     if (!Number.isFinite(mach) && last && d.time && d.personId && (!d.sessionId || d.sessionId[row] === d.sessionId[last.row])) {
       const dt = Math.abs(d.time[row] - d.time[last.row]);
       if (dt > 0 && dt <= 30) {
-        const units = d.entitySize ? d.entitySize / 0.8 : 1;
+        const units = unitsPerMetreOf(d);
         const dist = Math.hypot(d.px[row] - d.px[last.row], d.py[row] - d.py[last.row], d.pz[row] - d.pz[last.row]) / units;
         mach = dist / dt / atmosphere(this.altitude ? (this.altitude.data as Float32Array)[row] : NaN).sound;
       } else mach = last.mach;

@@ -6,6 +6,7 @@
  * slices too, for the geometry density the cover detector reads.
  */
 
+import { unitsPerMetreOf } from '../data/worldUnits';
 import { ACTORS, CANON, EVENT_KINDS, VEHICLE_CLASSES } from '../data/canonical';
 import type { ModelLevel, Level } from '../render/level';
 import type { Dataset } from '../state/types';
@@ -42,7 +43,7 @@ function taxonomyMap(ds: Dataset, column: string, kinds: readonly string[]): Int
  * 0.8 m is still metres.
  */
 export function unitsPerMetre(ds: Dataset): number {
-  const u = ds.entitySize ? ds.entitySize / 0.8 : 1;
+  const u = unitsPerMetreOf(ds);
   return u >= 3 ? u : 1;
 }
 
@@ -124,7 +125,7 @@ function prepare(ds: Dataset, sc: CompareScope, level: Level | null): Prep {
       sessionUnit: /round/i.test(match?.name ?? ds.roleColumns?.session ?? '') ? 'round' : 'match',
     },
     // Units in a metre, as the replay reckons it (`replayData.unitsPerMetre`): from the file's entity size.
-    lens: { upm: ds.entitySize ? ds.entitySize / 0.8 : 1, events: { launch: ev('launch'), fire: ev('fire'), takeoff: ev('takeoff'), landing: ev('landing') }, shooterMap: shooter?.map },
+    lens: { upm: unitsPerMetreOf(ds), events: { launch: ev('launch'), fire: ev('fire'), takeoff: ev('takeoff'), landing: ev('landing') }, shooterMap: shooter?.map },
     shooterCol: shooter?.col ?? null,
     bcols: behaviourColumns(ds),
     match: match?.data ?? null,

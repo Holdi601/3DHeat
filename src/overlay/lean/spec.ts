@@ -5,6 +5,7 @@
  * the generic loader - axes, flips and scale, look direction, time unit.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { applyHints, autoMap, geoOfHints, parseHints } from '../../data/automap';
 import type { ColumnMapping, GeoReference, TimeUnit } from '../../state/types';
 import type { LeanSpec } from './scan';
@@ -36,7 +37,7 @@ export interface SpecInput {
 }
 
 export type SpecResult =
-  | { ok: true; spec: LeanSpec; mapping: ColumnMapping; entitySize?: number }
+  | { ok: true; spec: LeanSpec; mapping: ColumnMapping; entitySize?: number; metresPerUnit?: number }
   | { ok: false; reason: 'noPosition' | 'noTime' | 'noUnit' | 'isoTime' };
 
 export function leanSpec(input: SpecInput): SpecResult {
@@ -60,6 +61,7 @@ export function leanSpec(input: SpecInput): SpecResult {
   const look = mapping.lookMode === 'vector' && mapping.dirX && mapping.dirY && mapping.dirZ ? 'vector' : mapping.lookMode === 'yawPitch' && mapping.yaw ? 'yawPitch' : 'none';
   const scale = mapping.axes.scale || 1;
   const entitySize = mapping.entitySize ? mapping.entitySize * scale : undefined;
+  const metresPerUnit = mapping.metresPerUnit ? mapping.metresPerUnit / scale : undefined;
   const spec: LeanSpec = {
     time: mapping.time,
     timeScale,
@@ -81,9 +83,9 @@ export function leanSpec(input: SpecInput): SpecResult {
     roll,
     meta,
     alive,
-    units: entitySize ? entitySize / 0.8 : 1,
+    units: unitsPerMetreOf({ entitySize, metresPerUnit }),
   };
-  return { ok: true, spec, mapping, entitySize };
+  return { ok: true, spec, mapping, entitySize, metresPerUnit };
 }
 
 /** The spec for one file: what it lacks of the optional columns read as absent. */

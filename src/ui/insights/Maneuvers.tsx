@@ -11,6 +11,7 @@
  * on a dataset, and again on request.
  */
 
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { useEffect, useMemo, useRef } from 'react';
 import { int, num, t, useLang } from '../../i18n';
 import { citeList, KB_BY_ID } from '../../insights/knowledge';
@@ -73,7 +74,7 @@ function goTo(m: Maneuver, start: number, session: number, d: Dataset, engine: E
   st.patchTimeline({ mode: 'play', playing: false });
   st.seek(start + m.t0);
   if (engine) {
-    const v = viewOf(m, d.entitySize ? d.entitySize / 0.8 : 1);
+    const v = viewOf(m, unitsPerMetreOf(d));
     engine.frameAround(v.x, v.y, v.z, v.r);
     engine.invalidate(2);
   }

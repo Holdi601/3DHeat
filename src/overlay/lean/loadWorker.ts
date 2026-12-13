@@ -254,7 +254,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
     pool.close();
     pool = null;
     post({ kind: 'progress', progress: { phase: 'build', done: 0, total: 1, rows: totalRows, totalRows } });
-    const built = asm.finish(name, sp.entitySize);
+    const built = asm.finish(name, sp.entitySize, sp.metresPerUnit);
     lap('build');
     for (const [k, v] of Object.entries(asm.finishMs)) ms[`build.${k}`] = v;
     const d = built.dataset;

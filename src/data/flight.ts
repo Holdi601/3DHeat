@@ -16,6 +16,7 @@
  * divided by the data's units per metre.
  */
 
+import { unitsPerMetreOf } from './worldUnits';
 import { sortByKeySteps } from './sortSteps';
 import type { Dataset } from '../state/types';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
@@ -329,7 +330,7 @@ export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Arr
 
 /** Units of the data in a metre (see replayData.unitsPerMetre; repeated so this module stands alone). */
 function unitsPerMetre(d: Dataset): number {
-  return d.entitySize ? d.entitySize / 0.8 : 1;
+  return unitsPerMetreOf(d);
 }
 
 /** A numeric attribute by any of `names`, case-insensitive. */
