@@ -38,6 +38,7 @@ mod ui_watch;
 mod update;
 mod video;
 mod viewport;
+mod web_cache;
 mod window_layer;
 mod workspace;
 
@@ -335,7 +336,18 @@ fn main() {
                 Some(u) => tauri::WebviewUrl::External(format!("{u}{query}").parse().expect("a loopback URL")),
                 None => tauri::WebviewUrl::App(format!("index.html{query}").into()),
             };
-            let window = window_layer::options(tauri::WebviewWindowBuilder::new(app, "main", url))
+            // Another build opened the window last: its viewer may still sit in the web engine's cache
+            // (`web_cache.rs`), so the window starts blank, the cache is emptied, then the viewer loads.
+            let (marker, build) = (web_cache::marker(), web.as_deref().map(heat3d_session::web::build_id).unwrap_or_default());
+            let reopen = match &url {
+                tauri::WebviewUrl::External(u) if cfg!(windows) && web_cache::changed(&marker, &build) => Some(u.clone()),
+                _ => None,
+            };
+            let first = match reopen {
+                Some(_) => tauri::WebviewUrl::External("about:blank".parse().expect("a URL")),
+                None => url,
+            };
+            let window = window_layer::options(tauri::WebviewWindowBuilder::new(app, "main", first))
                 .title(if library_window { "3DHeat Library" } else { "3DHeat" })
                 .inner_size(1600.0, 1000.0)
                 .min_inner_size(900.0, 600.0)
@@ -345,6 +357,12 @@ fn main() {
                 .visible(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
                 .focused(std::env::var_os("HEAT3D_HIDDEN_WINDOW").is_none())
                 .build()?;
+            #[cfg(windows)]
+            if let Some(u) = reopen {
+                web_cache::clear_then_open(&window, u, marker, build);
+            }
+            #[cfg(not(windows))]
+            let _ = (reopen, marker, build);
             files::attach(&window, core.clone());
             // A page whose renderer ended or that stopped answering is reported and loaded again (crash.rs).
             crash::attach(&window);
