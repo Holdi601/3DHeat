@@ -23,8 +23,8 @@ The app's window is a web page in WebView2, so the page's own walls apply to eve
 | Page copy of a core-built load; app | free RAM at 30 B a row, at least 10M, at most 536,870,911 rows; 140M (every 5th row) at 700M | machine + platform | `memory.ts` `corePageRows`, `MIN_PAGE_ROWS`; core `Dataset::new` `page_step` | `app-cs2-700M-*.json` (`load.page`) | page-side work (figures, analyses) sees every k-th row | make the copy optional (no copy for heat-only work); page-less app | open |
 | Time sort in a browser | 400,000,000 rows | code | `src/data/sort.ts` `MAX_SORTABLE_ROWS` | the code | refused before the load, a stride offered | the core sorts in the app (4,294,967,295 rows, 32-bit row ids) | open (browser) |
 | Page-to-viewport shared upload; app | 1 GiB a buffer, 256 MiB parts | code | `native/crates/app-tauri/src/viewport.rs` `UPLOAD_MAX`; `src/render/native/messageParts.ts` | the code | upload refused | rows go core to card directly already (`loader.rs`); only page-made data uses it | open |
-| Figure overlay build; app and browser | about 2 s of a blocked page per 20M rows, 48 s until ready at 200M | page CPU | the figure overlay's build in the page | [Capacity benchmark](capacity-benchmark.md#issues-found-by-this-benchmark) | the page freezes while the overlay is built | build it off the page (another agent is on it) | open |
-| Figure geometry a frame; app | 0.8 to 1.6 MB of figures sent to the viewport a frame | page CPU + IPC | the figure overlay's frame packet | capacity benchmark 2026-12-13 | late frames with many figures | geometry built in the viewport (another agent is on it) | open |
+| Figure overlay build; app and browser | was about 2 s of a blocked page per 20M rows, 48 s at 200M; now built in steps (longest task 57 to 78 ms at 100M to 200M) with its rows sorted in a worker, ready in 12 s at 100M and 21 s at 200M | page CPU | `src/match/overlayBuild.ts`, `overlayWorker.ts` | [Capacity benchmark](capacity-benchmark.md#measured-again-after-the-fixes) | a status line counts the rows and the sort; the view stays live | build it in the core from the core's columns (no page copy) | fixed in the app and the browser (2026-12-13) |
+| Figure geometry a frame; app | was 0.8 to 1.6 MB a frame (trails made whole every frame past the motion model's 8M rows); now the trails are kept in the viewport: 26 kB a frame at 200 figures, about 120 bytes a figure (place and new trail points) | page CPU + IPC | `src/render/sampleTrailCurve.ts`, `native/keptTrails.ts` | [Capacity benchmark](capacity-benchmark.md#measured-again-after-the-fixes) | - | the figures' places worked out in the viewport from kept tracks, as the GPU figures already are | fixed (2026-12-13) |
 
 ## Host memory (RAM)
 
@@ -64,10 +64,10 @@ From the [Capacity benchmark](capacity-benchmark.md) (2026-12-13, camera always 
 | Heat, 3D spots | 100M / 50M | 200M / 200M | 5M / 1M | GPU 99 %, pass unknown (400M: GPU p99 35 ms) | heat pre-summed per cell and time once, so an overview frame costs pixels, not rows | open |
 | Heat, 2D map | 100M / 100M | 400M / 200M | 400M / 400M | GPU 99 %, pass unknown (700M: GPU p99 100 ms) | as above; a 2D overview is a world grid | open |
 | Team heat | 5M / 1M | 50M / 50M | 2M / 1M | GPU 87 to 99 %, pass unknown | as above, per team channel | open |
-| Difference | 50M / 50M | 50M / 50M | 5M / 1M | GPU 84 %, pass unknown; not measured above 50M | as above | open |
+| Difference | 50M / 50M by the page's frames; the presents 30 fps at 50M | 200M / below 50M by the presents | 5M / 1M | GPU 82 to 99 %, pass unknown (400M CS2-sized: GPU p99 51 ms, presents p99 57) | as above | open |
 | Lines | 5M / 1M | 5M / 10M | 5M / 10M | GPU 82 to 99 %, pass unknown | lines pre-summed into a grid for the overview | open |
 | Bars, cloud | 400M / 400M | 400M / 400M | 400M / 400M | RAM (700M: free RAM under 6 GB), then the card's memory on switching to bars | less RAM a row; world grid budgeted against free card memory | open |
-| Figure overlay | 20M (CS2-sized) | 20M | 20M | the page's work for the figures (above) | built off the page | open |
+| Figure overlay | 20M / 50M (near) | 100M / 200M | 100M / 200M | the page's work per figure, 10 to 15 ms a frame at 1,000 figures (poses, flight data, trails, label layout reads); 400M (CS2-sized): free RAM under 6 GB, the overlay copies the page's rows | figures, trails and labels placed in the viewport from kept tracks; the overlay as row indices, not a copy | open |
 
 ## The browser
 
