@@ -4,7 +4,7 @@
  *   node tools/probe-capacity.mjs --dir <folder for the data> --out <results folder> --map cs2|open
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
- *        [--size 2560x1440] [--refresh 60] [--min-free-gb 6] [--cpu-profile] [--strict]
+ *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -295,10 +295,11 @@ if (process.argv.includes('--write')) {
 const TARGET = arg('target', 'app');
 const OUT = resolve(arg('out', join(DIR, 'results')));
 mkdirSync(OUT, { recursive: true });
+/** Seconds the figure overlay's build may take before the mode counts as failed. */
+const BUILD_WAIT_S = Number(arg('build-wait', 300));
 const MODES = String(arg('modes', 'heat3d,heat2d,teams,difference,lines,bars,cloud,figures')).split(',');
 const SECONDS = Number(arg('seconds', 30));
 const [W, H] = String(arg('size', '2560x1440')).split('x').map(Number);
-const REFRESH = Number(arg('refresh', 60));
 const MIN_FREE = Number(arg('min-free-gb', 6)) * 2 ** 30;
 const PORT = Number(arg('port', 9341));
 const target = process.env.CARGO_TARGET_DIR ?? resolve(import.meta.dirname, '..', 'native', 'target');
@@ -316,6 +317,8 @@ let failures = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ps = (cmd) =>
   execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', windowsHide: true });
+/** The display's refresh rate the frame times are judged by: `--refresh`, else the primary display's own. */
+const REFRESH = Number(arg('refresh', 0)) || (TARGET === 'app' && primaryDisplay()?.hz) || 60;
 
 /** A game, found by its process path (a name list misses games). */
 const GAME =
@@ -415,7 +418,7 @@ const q = (a, p) => {
 };
 
 /** In the page: sets `mode` up, waits until it is drawn, then moves the camera for `secs` and times the frames. */
-async function measure([mode, secs, refresh]) {
+async function measure([mode, secs, refresh, BUILD_WAIT_MS]) {
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
   const st = useStore.getState();
@@ -427,6 +430,26 @@ async function measure([mode, secs, refresh]) {
   const radius = Math.hypot(...span) / 2;
   const d0 = radius / Math.tan((65 * Math.PI) / 360);
   const twoD = mode === 'heat2d';
+  // The figure overlay's build (figures): the page's long tasks while it runs, and whether its progress shows.
+  const replay = globalThis.__heat3dNative ? await globalThis.__heat3dNative.replayStore() : globalThis.__3dheat_replay;
+  const longTasks = [];
+  const lto = mode === 'figures' && typeof PerformanceObserver !== 'undefined' ? new PerformanceObserver((l) => longTasks.push(...l.getEntries().map((e) => e.duration))) : null;
+  try {
+    lto?.observe({ type: 'longtask' });
+  } catch {}
+  // What the page says meanwhile (a build that failed says so in a warning), from before the mode is set.
+  const said = [];
+  const warn = console.warn;
+  const error = console.error;
+  const failed = (e) => said.push(String(e?.reason ?? e?.message ?? e).slice(0, 300));
+  const states = [];
+  const unsub = mode === 'figures' && replay ? replay.subscribe((s) => s.overlayBuild && states.length < 50 && states.push(s.overlayBuild)) : null;
+  if (mode === 'figures') {
+    console.warn = (...a) => (said.push(a.map(String).join(' ').slice(0, 300)), warn(...a));
+    console.error = (...a) => (said.push(a.map(String).join(' ').slice(0, 300)), error(...a));
+    addEventListener('error', failed);
+    addEventListener('unhandledrejection', failed);
+  }
   st.patchBudget({ adaptive: true, exact: true });
   st.patchHeat({
     display: mode === 'bars' ? 'bars' : mode === 'cloud' ? 'volume' : mode === 'paint' ? 'surface' : 'sprites',
@@ -503,6 +526,39 @@ async function measure([mode, secs, refresh]) {
   };
   // Ready: the mode drawn (paint, cloud and bars built from every row) while the camera already moves.
   const t0 = performance.now();
+  let build = null;
+  if (mode === 'figures' && replay) {
+    // Until the overlay stands in for the loaded rows; the camera moves meanwhile, as a person's would.
+    let progressSeen = false;
+    let last = null;
+    try {
+      for (let k = 0; ; k++) {
+        if (performance.now() - t0 > BUILD_WAIT_MS)
+          throw new Error(`overlay not built after ${BUILD_WAIT_MS / 1000} s: build ${JSON.stringify(last)}, states ${states.length} (${JSON.stringify(states.slice(-2))}), said ${JSON.stringify(said.slice(-5))}`);
+        pose(((performance.now() - t0) / 20_000) % 1, 0);
+        await raf();
+        const b = replay.getState().overlayBuild;
+        if (b) last = b;
+        if (b && document.querySelector('[data-testid="overlay-build"]')) progressSeen = true;
+        // Built (the overlay stands in), or over with nothing to overlay (one match: the loaded rows play).
+        if (!b && k > 2 && (useStore.getState().dataset !== d || states.length > 0)) break;
+      }
+    } finally {
+      unsub?.();
+      console.warn = warn;
+      console.error = error;
+      removeEventListener('error', failed);
+      removeEventListener('unhandledrejection', failed);
+      lto?.disconnect();
+    }
+    build = {
+      ms: performance.now() - t0,
+      longestTaskMs: longTasks.length ? Math.max(...longTasks) : 0,
+      longTasks: longTasks.length,
+      progressSeen,
+      overlay: useStore.getState().dataset !== d,
+    };
+  }
   let readyMs = null;
   for (let k = 0; performance.now() - t0 < 300_000; k++) {
     pose(((performance.now() - t0) / 20_000) % 1, 0);
@@ -543,6 +599,8 @@ async function measure([mode, secs, refresh]) {
     return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : null;
   };
   const third = (secs * 1000) / 3;
+  // The frame packets' bytes by section over the timed motion (the app's viewport): what a frame costs the channel.
+  const stats0 = eng.renderer.packetStats?.() ?? null;
   for (let phase = 0; phase < 3; phase++) {
     await glide(phase);
     await times();
@@ -578,6 +636,19 @@ async function measure([mode, secs, refresh]) {
       // The viewport's passes (GPU) and phases (CPU) in this part, p50 / p99 / max / frames (profiling on).
       passes: tt?.passes ?? null,
     });
+  }
+  const stats1 = eng.renderer.packetStats?.() ?? null;
+  let packet = null;
+  if (stats0 && stats1 && stats1.packets > stats0.packets) {
+    const k = stats1.packets - stats0.packets;
+    const bySection = {};
+    let total = 0;
+    for (const [name, b] of Object.entries(stats1.bytes)) {
+      const per = (b - (stats0.bytes[name] ?? 0)) / k;
+      total += per;
+      if (per > 0) bySection[name] = Math.round(per);
+    }
+    packet = { packets: k, bytesPerPacket: Math.round(total), bySection };
   }
   const native = { intervals: presents };
   const cpu = [];
@@ -621,9 +692,23 @@ async function measure([mode, secs, refresh]) {
       splats: eng.live.splats,
     },
     canvas: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, visible: document.visibilityState },
+    packet,
+    build,
     pageColumn: { rows: d.count, px: st.dataset?.px?.length ?? 0, handle: d.native?.handle ?? null },
   };
 }
+
+/** A frame packet's bytes, and its three largest sections, for the console line. */
+const packetNote = (r) =>
+  r.packet
+    ? ` | packet ${(r.packet.bytesPerPacket / 1024).toFixed(1)} kB (${Object.entries(r.packet.bySection)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([k, v]) => `${k} ${(v / 1024).toFixed(1)}`)
+        .join(', ')})`
+    : '';
+/** The figure overlay's build: how long, and the page's longest task meanwhile. */
+const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (one match), '}build ${f1(r.build.ms / 1000)} s, longest task ${f1(r.build.longestTaskMs)} ms (${r.build.longTasks} over 50 ms), progress ${r.build.progressSeen ? 'shown' : 'NOT shown'}` : '');
 
 const MAPPING = {
   x: 'x',
@@ -835,6 +920,31 @@ async function profileOut(cdp, name) {
   const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 15);
   console.log(`  cpu profile ${name}: ${(total / 1e6).toFixed(1)} s sampled`);
   for (const [k, us] of top) console.log(`    ${((100 * us) / Math.max(1, total)).toFixed(1).padStart(5)} %  ${k}`);
+  // The page's long tasks: runs of samples without an idle one between, over 40 ms, and what took their time.
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const keyOf = (n) => `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.replace(/^.*\/(src|node_modules|assets)\//, '$1/')}:${n.callFrame.lineNumber + 1}`;
+  const runs = [];
+  let run = null;
+  for (let i = 0; i < samples.length; i++) {
+    const n = byId.get(samples[i]);
+    const idle = !n || n.callFrame.functionName === '(idle)' || n.callFrame.functionName === '(program)';
+    const us = timeDeltas[i + 1] ?? 0;
+    if (idle) {
+      if (run && run.us > 40_000) runs.push(run);
+      run = null;
+      continue;
+    }
+    run ??= { us: 0, self: new Map() };
+    run.us += us;
+    const k = keyOf(n);
+    run.self.set(k, (run.self.get(k) ?? 0) + us);
+  }
+  if (run && run.us > 40_000) runs.push(run);
+  runs.sort((a, b) => b.us - a.us);
+  for (const r of runs.slice(0, 3)) {
+    const parts = [...r.self].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, us]) => `${k} ${(us / 1000).toFixed(0)} ms`);
+    console.log(`    long task ${(r.us / 1000).toFixed(0)} ms: ${parts.join('; ')}`);
+  }
 }
 
 const CSV = join(OUT, 'capacity.csv');
@@ -843,6 +953,20 @@ const HEAD =
 if (!existsSync(CSV)) writeFileSync(CSV, `${HEAD}\n`);
 const f1 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : v.toFixed(1));
 const gb = (b) => (b ? (b / 2 ** 30).toFixed(2) : '');
+
+/**
+ * The primary display (where the app's window is put, at 0,0): its size and refresh rate. At more than 60 Hz the
+ * frame times say less than the presents and the viewport's GPU time (a frame is a refresh, not a 60th of a second).
+ */
+function primaryDisplay() {
+  try {
+    const out = ps(`Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class PD { [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)] public struct DM { [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmDeviceName; public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields; public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput; public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName; public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency; } [DllImport("user32.dll", CharSet=CharSet.Ansi)] public static extern bool EnumDisplaySettings(string dev, int mode, ref DM dm); }'; $m = New-Object PD+DM; $m.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($m); Add-Type -AssemblyName System.Windows.Forms; [void][PD]::EnumDisplaySettings([System.Windows.Forms.Screen]::PrimaryScreen.DeviceName, -1, [ref]$m); "$($m.dmPelsWidth) $($m.dmPelsHeight) $($m.dmDisplayFrequency)"`);
+    const [w, h, hz] = out.trim().split(/\s+/).map(Number);
+    return { w, h, hz };
+  } catch {
+    return null;
+  }
+}
 
 /** What the run is doing, for the memory timeline. */
 let label = 'start';
@@ -868,6 +992,7 @@ async function heldNow(page) {
 /** One load of `rows`, every mode of `modes` measured on it; null when there was not memory to start it. */
 async function runLoad(rows, modes) {
   guard('before the load');
+  const display = primaryDisplay();
   const free = Number(ps("(Get-Counter '\\Memory\\Available MBytes').CounterSamples.CookedValue").trim()) * 2 ** 20;
   if (free < MIN_FREE) {
     console.log(`${rows / 1e6}M: not started, ${(free / 2 ** 30).toFixed(1)} GB free`);
@@ -877,6 +1002,7 @@ async function runLoad(rows, modes) {
   const t0 = Date.now();
   const s = TARGET === 'app' ? await openApp() : await openBrowser();
   const result = {
+    display,
     when: new Date().toISOString(),
     target: TARGET,
     map: MAP,
@@ -938,7 +1064,7 @@ async function runLoad(rows, modes) {
     // The most the app held (commit) until loaded, as Windows counts it: the build's peak, sampled or not.
     result.memory = { ...(result.memory ?? {}), loadPeak: settled?.appPeak ?? null, loaded: settled?.app ?? null };
     console.log(
-      `${TARGET} ${MAP} ${rows / 1e6}M: ${result.load.ok ? `loaded ${result.load.rows} rows in ${(result.load.loadMs / 1000).toFixed(1)} s, GPU ${result.load.resident} dropped ${result.load.dropped} (${result.load.backend}, ${result.load.gpuName})` : `FAILED ${result.load.error}`}`,
+      `${TARGET} ${MAP} ${rows / 1e6}M${display ? ` (display ${display.w}x${display.h} at ${display.hz} Hz)` : ''}: ${result.load.ok ? `loaded ${result.load.rows} rows in ${(result.load.loadMs / 1000).toFixed(1)} s, GPU ${result.load.resident} dropped ${result.load.dropped} (${result.load.backend}, ${result.load.gpuName})` : `FAILED ${result.load.error}`}`,
     );
     if (result.load.ok) {
       for (const mode of modes) {
@@ -955,12 +1081,21 @@ async function runLoad(rows, modes) {
         try {
           got = await withGpuSamples(() =>
             Promise.race([
-              s.page.evaluate(measure, [mode, SECONDS, REFRESH]),
+              s.page.evaluate(measure, [mode, SECONDS, REFRESH, BUILD_WAIT_S * 1000]),
               sleep((SECONDS + 420) * 1000).then(() => Promise.reject(new Error(`no answer from the page`))),
             ]),
           );
         } catch (e) {
-          const why = String(e?.message ?? e).slice(0, 500);
+          let why = String(e?.message ?? e).slice(0, 500);
+          // The page's workers then (a figure overlay waiting for its worker): which are there.
+          try {
+            const ws = [];
+            for (const w of s.page.workers()) {
+              const alive = await Promise.race([w.evaluate(() => 'answers').catch((x) => `error ${String(x).slice(0, 80)}`), sleep(3000).then(() => 'busy')]);
+              ws.push(`${w.url().split('/').pop()} ${alive}`);
+            }
+            why += ` | workers: ${ws.join(', ') || 'none'}`;
+          } catch {}
           result.modes.push({ mode, error: why });
           failures++;
           console.log(`  ${mode.padEnd(10)} FAILED ${why}`);
@@ -1053,7 +1188,7 @@ async function runLoad(rows, modes) {
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);

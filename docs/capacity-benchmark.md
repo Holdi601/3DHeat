@@ -13,7 +13,7 @@ How many recorded points can 3DHeat turn into a live heatmap and still move smoo
 |---|---|---|
 | Heat as **bars** (3D columns) or a **cloud** | **400 million** | **400 million** |
 | **Heat**, 3D spots or 2D map, the whole map in view | **50 to 100 million** | **200 million**; the 2D map on the CS2-sized map **400 million** |
-| **Team heat** and **Difference**, the whole map in view | 1 to 50 million | **50 million** |
+| **Team heat** and **Difference**, the whole map in view | 1 to 50 million (Difference at 50 million: see [Measured again](#measured-again-after-the-fixes)) | **50 million**; Difference on the CS2-sized map **200 million** |
 | **Lines** (where people went) | 1 to 5 million | 5 to 10 million |
 
 Every limit behind these numbers, where it lives in the code and the idea to raise it: [App limits](app-limits.md).
@@ -28,7 +28,7 @@ Ranges cover the two test maps (a small, busy CS2-sized map and a large open map
 | Processor | AMD Ryzen 9 9950X3D, 16 cores, 32 threads |
 | Memory | 64 GB DDR5 (2 x 32 GB) at 4,800 MT/s |
 | System | Windows 11 Pro, build 26300 |
-| Screen | 3840 x 2160 at 60 Hz, where the window was; a second screen at 144 Hz |
+| Screen | 3840 x 2160 at 60 Hz, where the window was; a second screen at 144 Hz (some of the morning's runs had the window on it, as noted) |
 | Window | 2560 x 1440 (the 3D view 2544 x 1401 pixels, scale 100 %) |
 | 3DHeat | the desktop app, release build of commit `78047796` (2026-12-13), native viewport (DirectX 12) |
 
@@ -36,7 +36,7 @@ Other programs were open but idle, and no game ran. They held about 5 GB of the 
 
 ## Results: the desktop app
 
-60 fps and 30 fps are judged with the whole map in view (the orbit and the pan, see [What "real time" means](#what-real-time-means-here)); p50 / p99 / max are those frames in milliseconds. "Close zoom" is the third part of each run, flying in close and out again. Loads measured: 1, 2, 5, 10, 20, 50, 100, 200, 400 and 700 million rows on the CS2-sized map; 1, 10, 50, 100, 200, 400 and 700 million on the open map (Team heat, Difference and Lines up to 50 million, the figure overlay up to 10 million).
+60 fps and 30 fps are judged with the whole map in view (the orbit and the pan, see [What "real time" means](#what-real-time-means-here)); p50 / p99 / max are those frames in milliseconds. "Close zoom" is the third part of each run, flying in close and out again. Loads measured: 1, 2, 5, 10, 20, 50, 100, 200, 400 and 700 million rows on the CS2-sized map; 1, 10, 50, 100, 200, 400 and 700 million on the open map (Team heat and Lines up to 50 million). Difference and the figure overlay were measured again from 50 million rows up after the fixes of the afternoon, and the open map at 400 million ([Measured again](#measured-again-after-the-fixes)).
 
 ### CS2-sized map (5,000 x 5,000 units, 100 players)
 
@@ -45,26 +45,48 @@ Other programs were open but idle, and no game ran. They held about 5 GB of the 
 | Heat, 3D spots | **100M** (16.7 / 18.1 / 19.5); 1M, 2M only after the fix in [Small loads](#small-loads) | **200M** (16.7 / 23.9 / 24.1) | below 1M / 5M | 400M, every row a frame (after the fix below): p99 42.0 ms, GPU busy 99 % |
 | Heat, 2D map from above | **100M** (16.7 / 17.8 / 18.8) | **400M**, every row a frame (after the fix below; p99 35.7, max 36.4) | below 1M / 400M (not 10M, 20M) | 700M: p99 78.8 ms, GPU busy 99 %, 25 % of the rows a frame (before the fix) |
 | Team heat | **5M** (16.7 / 18.1 / 18.8); 1M only after the fix in [Small loads](#small-loads) | **50M** (16.7 / 19.5 / 19.9) | below 1M / 2M | not measured above 50M |
-| Difference | **50M** (16.7 / 18.0 / 24.9), not at 1M, 2M (not measured again after the fix in [Small loads](#small-loads)) | **50M** (16.7 / 18.0 / 24.9) | 1M / 5M | not measured above 50M |
+| Difference | **50M** by the page's frames (16.7 / 18.0 / 24.9), not at 1M, 2M (not measured again after the fix in [Small loads](#small-loads)); the viewport's presents p99 33 to 35 ms, see [Measured again](#measured-again-after-the-fixes) | **200M** (16.7 / 33.5 / 41.5; presents p99 35.5) | 1M / 5M | 400M: viewport GPU p99 50.7 ms, presents p99 57.2, GPU busy 99 % |
 | Lines | **5M** (16.7 / 17.8 / 26.5) | **5M** (16.7 / 17.8 / 26.5) | 5M / 5M | 10M: p99 86.1 ms, GPU busy 82 % |
 | Bars (3D columns) | **400M** (16.7 / 18.4 / 19.3) | **400M** (16.7 / 18.4 / 19.3) | 400M / 400M | 700M: stopped, free memory under 6 GB |
 | Cloud (volume) | **400M** (16.7 / 18.4 / 19.0) | **400M** (16.7 / 18.4 / 19.0) | 400M / 400M | 700M: stopped, free memory under 6 GB |
-| Figure overlay | **20M** after the fixes below (6.9 / 10.6 / 19.0; before them below 1M) | **20M** after the fixes (before them 2M: 16.7 / 20.2 / 25.3) | 20M / 20M after the fixes (before them below 1M / 10M) | 50M and up not measured again after the fixes (before them 5M: p99 52.5 ms, GPU busy 26 %) |
+| Figure overlay | **20M** (16.7 / 18.0 / 22.8 on the 60 Hz screen; presents p99 18.8; before the fixes below 1M) | **100M** (16.7 / 35.5 / 43.6; presents p99 33.6) | 20M / 100M | 200M: p99 37.0 ms, presents p99 45.3, GPU busy 10 %: the page's own work for 2,000 figures; 400M: stopped, free memory under 6 GB |
 
 ### Large open map (64 x 64 km, 160 units on the ground and in the air)
 
 | Mode | 60 fps, whole map in view (p50 / p99 / max ms) | 30 fps, whole map in view (p50 / p99 / max ms) | Close zoom 60 / 30 fps | Next step |
 |---|---|---|---|---|
-| Heat, 3D spots | **50M** (16.7 / 17.9 / 18.1) | **200M** (16.7 / 31.4 / 32.0) | 1M / 1M | 400M, every row a frame: not measured again after the fix below (before it, half the rows a moving frame held 30 fps) |
-| Heat, 2D map from above | **100M** (16.7 / 18.8 / 19.4) | **200M** (16.7 / 24.1 / 24.4) | 1M / 400M (not 10M) | 400M, every row a frame: not measured again after the fix below (before it, half the rows a moving frame held 30 fps) |
+| Heat, 3D spots | **50M** (16.7 / 17.9 / 18.1) | **200M** (16.7 / 31.4 / 32.0) | 1M / 1M | 400M, every row a frame (after the fix below): viewport GPU p50 / p99 52.5 / 73.6 ms, presents p99 90.5, GPU busy 99 % |
+| Heat, 2D map from above | **100M** (16.7 / 18.8 / 19.4) | **200M** (16.7 / 24.1 / 24.4) | 1M / 400M (not 10M) | 400M, every row a frame (after the fix below): viewport GPU p50 / p99 37.6 / 47.5 ms, presents p99 50.0, GPU busy 99 % |
 | Team heat | **1M** (16.7 / 17.8 / 20.1) | **50M** (16.7 / 20.1 / 20.4) | 1M / 1M | not measured above 50M |
-| Difference | **50M** (16.7 / 18.0 / 19.2) | **50M** (16.7 / 18.0 / 19.2) | 1M / 1M | not measured above 50M |
+| Difference | **50M** by the page's frames (16.7 / 18.0 / 19.2); the viewport's presents p99 39 to 40 ms, see [Measured again](#measured-again-after-the-fixes) | below 50M on the screen: at 50M presents p99 39.8 (viewport GPU p99 43.5) | 1M / 1M | 100M: presents p99 39.5, 200M: 57.9, GPU busy 99 % |
 | Lines | **1M** (16.7 / 17.6 / 18.4) | **10M** (16.7 / 31.1 / 215.9) | 10M / 10M | 50M: p99 108.8 ms, GPU busy 99 % |
 | Bars (3D columns) | **400M** (16.7 / 17.9 / 18.9) | **400M** (16.7 / 17.9 / 18.9) | 400M / 400M | 700M: stopped, free memory under 6 GB |
 | Cloud (volume) | **400M** (16.7 / 17.7 / 18.6) | **400M** (16.7 / 17.7 / 18.6) | 400M / 400M | 700M: stopped, free memory under 6 GB |
-| Figure overlay | below 1M (not measured again after the fix below) | **10M** (16.6 / 19.7 / 20.5) | below 1M / 10M | 50M: the page's columns were released while shown: nothing drawn (fixed since, see [Issues found by this benchmark](#issues-found-by-this-benchmark)) |
+| Figure overlay | below 1M (not measured again below 50M); 50M near it (16.6 / 19.8 / 29.1, presents p99 21.6) | **200M** (16.6 / 35.5 / 417.1; presents p99 33.1, one hitch) | 50M / 200M | 400M not measured (the CS2-sized map's overlay at 400M stopped at 6 GB free) |
 
 "Not at 1M, 2M" means smaller loads missed that mark although the larger one held it; see [Small loads](#small-loads), which also has the fix.
+
+## Measured again after the fixes
+
+Later on 2026-12-13, after the fixes in [Issues found by this benchmark](#issues-found-by-this-benchmark), with the app's window on the 3840 x 2160 screen at 60 Hz. The probe now notes the refresh rate of the screen the window is on and judges the frames by it. On a 60 Hz screen a frame that misses one refresh takes 33 ms, so a mode that holds 30 fps shows a p99 near 33 ms.
+
+**Difference.** The viewport's GPU time is what it was in the morning: on the CS2-sized map at 50 million rows p99 33.5 ms (35.5 then), on the open map 43.5 ms (45.4 then). Its presents are also unchanged: p99 34.7 and 39.8 ms (33.1 and 39.3 then). The morning's 60 fps at 50 million was the page's frames alone, which then ran ahead of the viewport; the page's frames now keep the viewport's pace and show the same. On the screen, Difference holds 30 fps up to 200 million rows on the CS2-sized map (presents p99 35.5 ms; 400 million: 57.2). On the open map its presents miss 30 fps from 50 million rows (p99 39.5 to 57.9 ms), with the card 82 to 99 % busy.
+
+**Figure overlay.** Each load of 10 million rows or more repeats the first 10 million, and each copy counts as matches of its own: 100 more players on the CS2-sized map, 160 more units on the open map. The overlay of 200 million rows therefore holds 2,000 or 3,200 figures.
+
+| Load | Figures | Built in | Longest task while building | Sent a frame | Frames p50 / p99 / max (ms) | Presents p99 |
+|---|---|---|---|---|---|---|
+| CS2-sized, 20M | 200 | 2.8 s | 63 ms | 26 kB | 16.7 / 18.0 / 22.8 | 18.8 |
+| CS2-sized, 50M | 500 | 7.1 s | under 50 ms | 63 kB | 16.7 / 35.5 / 44.9 | 32.5 |
+| CS2-sized, 100M | 1,000 | 12.3 s | 78 ms | 124 kB | 16.7 / 35.5 / 43.6 | 33.6 |
+| CS2-sized, 200M | 2,000 | 21.1 s | 57 ms | 245 kB | 16.8 / 37.0 / 50.5 | 45.3 |
+| Open map, 50M | 800 | 6.9 s | under 50 ms | 99 kB | 16.6 / 19.8 / 29.1 | 21.6 |
+| Open map, 100M | 1,600 | 12.5 s | 51 ms | 196 kB | 16.6 / 33.4 / 37.6 | 28.1 |
+| Open map, 200M | 3,200 | 22.8 s | 152 ms (before the last fix below) | 11 kB | 16.6 / 35.5 / 417.1 | 33.1 |
+
+Before the fixes the overlay was built in one go: the page did nothing else for about 2 s at 20 million rows and 48 s at 200 million. It is now built a few milliseconds at a time, its rows sorted in a worker, and a status line over the view counts the rows and the sort. With figures on, the page used to send the viewport 807 kB a frame at 20 million rows, 794 kB of it trails made whole every frame; the trails are now kept in the viewport and a frame sends only the figures' places (about 60 bytes a figure) and the trails' new points. At 200 million rows on the open map the figures are placed on the GPU, so a frame carries 11 kB. Its one late frame of 417 ms came from two long tasks a profile showed: the GPU figures counting their chunks over all 200 million rows at once (fixed since; two runs after the fix stopped at 6 GB of free memory, as other programs then held more of the RAM) and 3,200 new labels laid out at once (still open).
+
+The card stays 8 to 10 % busy with the figures, and the viewport's GPU time stays under 0.5 ms. What limits the overlay is the page's own work per figure: at 1,000 figures 10 to 15 ms a frame, spent on the figures' poses, on their flight data (worked out in slices), on the trails, and on reading the labels' places back from the page's layout. So 60 fps holds to a few hundred figures, 30 fps to about 1,000 to 3,000. The CS2-sized map's overlay at 400 million rows stopped at 6 GB of free memory: the overlay is a second copy of the rows the page holds, and this time other programs held more of the RAM than in the morning (about 27 GB free before the load).
 
 ## Results: the browser version
 
@@ -129,7 +151,7 @@ node tools/probe-capacity.mjs --dir <folder> --out <results> --map open --rows 1
 node tools/probe-capacity.mjs --dir <folder> --out <results> --target webgpu --rows 1,10
 ```
 
-The first writes the data, then starts the app once per load (its window shown without taking the focus, with its own empty profile), loads the files as you would pick them, and times each mode. The third does the same in a browser tab on the development server (`npm run dev`, at http://127.0.0.1:5273/; `--url` for another). Results: one JSON file per load and one line per mode in `capacity.csv`. A run stops by itself when a game starts, and stops a load when free memory falls under 6 GB (`--min-free-gb`).
+The first writes the data, then starts the app once per load (its window shown without taking the focus, with its own empty profile), loads the files as you would pick them, and times each mode. The third does the same in a browser tab on the development server (`npm run dev`, at http://127.0.0.1:5273/; `--url` for another). Results: one JSON file per load and one line per mode in `capacity.csv`. A run stops by itself when a game starts, and stops a load when free memory falls under 6 GB (`--min-free-gb`). Frames are judged by the refresh rate of the primary screen, where the app's window is put (`--refresh` to set it).
 
 ## What stopped each mode
 
@@ -137,7 +159,7 @@ The first writes the data, then starts the app once per load (its window shown w
 - **Heat above 268 million rows:** a moving frame carried at most 268,435,456 rows (65,536 blocks of 4,096, a fixed table of the renderer), so it drew an even share of the rows; at 700 million rows the heat's frames took 80 to 600 ms (p99), the card busy 99 %. Since the fix the app's table grows with the load: at 400 million rows every row is drawn in every frame (viewport GPU p50 / p99 36.0 / 51.5 ms for heat in 3D, 27.4 / 36.3 ms for the 2D map), so the card alone decides.
 - **Bars and cloud:** memory. At 700 million rows the app held about 29 GB and building the grid would have taken the machine under 6 GB free, so the probe stopped it. A load of a billion rows stopped the same way while loading. With the RAM other programs held here free, the next step up would have room.
 - **Graphics memory:** each row takes 12 bytes on the card. Of the 11 GB the card had free, 9.5 GB were for rows (the rest kept for the heat and other programs): room for about 790 million rows. At 700 million the app's page kept every 5th row for its own work, while the core and the card held all of them ([Memory and budgets](memory-and-budgets.md#in-the-app-and-in-a-browser)).
-- **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time went to the page's own work for the figures, not to the hardware's limits. A profile showed where: each label's words were made again every frame, so the viewport's label layer read the label's look again every frame, and labels covered by another were thrown away and made afresh each time they came back. Since the fix words change at most every sixth frame (the selected and followed ones every frame) and a covered label is hidden and kept. On the CS2-sized map the overlay then held 60 fps with 1, 5 and 20 million rows (presents p99 10.3 to 11.4 ms; before, 21 ms at 1 million and 52.5 ms at 5 million), the card 11 to 12 % busy. (These runs had the window's display at more than 60 Hz.) Part of the old cost was the probe's own: with DevTools' network events on, every frame the page sent the viewport (up to 1.1 MB with the figures) was copied to the probe as well, and at 20 million rows the browser dropped the probe's connection. The probe now leaves network events off; the app itself never had them.
+- **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time went to the page's own work for the figures, not to the hardware's limits. A profile showed where: each label's words were made again every frame, so the viewport's label layer read the label's look again every frame, and labels covered by another were thrown away and made afresh each time they came back. Since the fix words change at most every sixth frame (the selected and followed ones every frame) and a covered label is hidden and kept. On the CS2-sized map the overlay then held 60 fps with 1, 5 and 20 million rows (presents p99 10.3 to 11.4 ms; before, 21 ms at 1 million and 52.5 ms at 5 million), the card 11 to 12 % busy. (These runs had the window's display at more than 60 Hz.) Part of the old cost was the probe's own: with DevTools' network events on, every frame the page sent the viewport (up to 1.1 MB with the figures) was copied to the probe as well, and at 20 million rows the browser dropped the probe's connection. The probe now leaves network events off; the app itself never had them. From 50 million rows (500 figures and more) the page's work per figure sets the limit: see [Measured again](#measured-again-after-the-fixes).
 
 ## Issues found by this benchmark
 
@@ -147,7 +169,12 @@ Fixed since (2026-12-13):
 - **Above 268 million rows a moving frame drew a sample**, by the size of the renderer's block table. The app's table now grows with the load; a browser keeps the limit and says so.
 - **Small loads late while moving** ([Small loads](#small-loads)).
 - **The figure overlay missed 60 fps at 1 million rows** with the card mostly idle (see [What stopped each mode](#what-stopped-each-mode)).
+- **Building the figure overlay blocked the page on very large loads**: about 2 s per 20 million rows, 48 s at 200 million. It is now built in steps and a worker, with its progress shown ([Measured again](#measured-again-after-the-fixes)).
+- **With figures on, the page sent 0.8 to 1.6 MB a frame** to the viewport: the trails, made whole every frame on loads past 8 million rows. The viewport keeps them now; a frame carries 26 kB at 20 million rows.
+- **Single long tasks with figures on**: the timeline's marks worked out the overlay's unit index in one go (206 ms at 20 million rows), a unit's flight data read the rows of other matches without a step (134 ms at 100 million), and the GPU figures counted their chunks over every row at once (250 ms at 200 million). All three now run in steps.
 
 Still open:
 
-- **Building the figure overlay blocks the page on very large loads**: about 2 s per 20 million rows in the page, 48 s until it was ready at 200 million.
+- **The figure overlay's page work per figure**: 30 fps rather than 60 from about 500 figures (see [Measured again](#measured-again-after-the-fixes)).
+- **Labels shown for the first time** cost one long task: their glyphs are drawn into the label atlas (up to 95 ms at 1,000 labels), and thousands of new labels are laid out at once (up to 340 ms at 3,200).
+- **The overlay copies the rows it shows**, so on the largest loads it needs as much memory again as the page's rows.
