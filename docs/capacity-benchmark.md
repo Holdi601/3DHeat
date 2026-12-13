@@ -151,14 +151,45 @@ node tools/probe-capacity.mjs --dir <folder> --out <results> --map open --rows 1
 node tools/probe-capacity.mjs --dir <folder> --out <results> --target webgpu --rows 1,10
 ```
 
+Add `--bisect 60` to load sizes between the last that held 60 fps and the first that missed, until they are within 15 % (`--bisect-rounds`, default 3). Each run also writes `limiters.md` and `limiters.json` (what limited each mode, bytes a row). The pass times need nothing extra: the probe starts the app with `HEAT3D_VIEWPORT_PROFILE=1` (`--no-passes` to leave it off).
+
 The first writes the data, then starts the app once per load (its window shown without taking the focus, with its own empty profile), loads the files as you would pick them, and times each mode. The third does the same in a browser tab on the development server (`npm run dev`, at http://127.0.0.1:5273/; `--url` for another). Results: one JSON file per load and one line per mode in `capacity.csv`. A run stops by itself when a game starts, and stops a load when free memory falls under 6 GB (`--min-free-gb`). Frames are judged by the refresh rate of the primary screen, where the app's window is put (`--refresh` to set it).
+
+## What limits each number
+
+Since 2026-12-13 (commit `5cdbeeac`) the benchmark names the limit itself, for each mode and load: it records the GPU time of each of the native viewport's passes, the card's memory by buffer, the RAM the load took, and writes `limiters.md` with the largest load that held each mark and what stopped the next one. The kinds: **gpu:pass** (the card, and which of its passes), **vram** (the card's memory full), **ram** (the probe's stop at 6 GB free), **cpu**, **page** (the page's frames late), **present** (frames late although the GPU and CPU work fit the frame: pacing). With `--bisect 60` (or `30`) it also loads sizes between the last load that held and the first that missed, to find the true maximum.
+
+Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz; the PC was busier than for the tables above: 25 GB of RAM and about 10 GB of card memory free, and someone at the PC). Pass times are p50 / p99 in ms, in the part of the camera path where the GPU worked hardest:
+
+| Mode | Load | Limit | Pass times |
+|---|---|---|---|
+| Heat, 3D spots | 100M (60 fps missed by a little) | gpu:bin | GPU p99 14.8 ms of 16.7; bin 10.4 / 11.3, fold 2.8 / 3.8 |
+| Heat, 3D spots | 300M (held 30 fps), 400M (missed 30 fps) | gpu:bin | 300M bin 27.9 / 29.2; 400M bin 36.5 / 37.7 |
+| Heat, 3D spots, close zoom | 100M | gpu:fold | fold 2.7 / 28.5: a few frames at a resolution too fine before it steps down |
+| Heat, 2D map | 300M, 400M (held 30 fps) | gpu:bin | 300M bin 23.0 / 24.0; 400M bin 30.7 / 31.4 |
+| Team heat | 100M | gpu:bin (overview), gpu:fold (close zoom) | bin 12.3 / 13.3; close zoom fold 3.2 / 29.9 |
+| Lines | 100M | gpu:splat | splat 77.0 / 100.4 in the pan, 117.9 / 154.5 in close zoom |
+| Bars, cloud | 100M to 400M | present | the card's work 1.0 to 2.5 ms, the CPU's under 1 ms, yet 3 to 5 % of frames came one refresh late (p99 20 to 36 ms) in these runs; the tables above held 60 fps at 400M on the quieter PC. The cause is open. |
+| Bars | 400M, before the heat-list fix below | vram | the card full (13.99 of 16 GB, all programs): worldshow 79 / 113 ms; after the fix 1.1 / 1.8 ms |
+
+**What this says.** In the overview, heat costs the card per row: the bin pass counts every row into the heat's grid, about 0.09 ns a row (11 billion rows a second). Raising the heat numbers further means not touching every row each frame: a grid of rows pre-summed per cell and time, read instead of the rows when the camera is far ([App limits](app-limits.md#frame-time-rows-at-60-and-30-fps-desktop-app)). Bars and the cloud already work that way (1 to 2 ms at any load); memory is their limit.
+
+**Memory a row**, measured at 300M rows (core columns from the app, card memory from the graphics driver's allocations by buffer):
+
+| Where | Bytes a row | What |
+|---|---|---|
+| Core (RAM) | 28 | x, y, z, time, lifetime, person (4 B each), team and source file (2 B each); the page reads the same memory, no copy, while it takes every row |
+| Card | 12 rows + 2.2 the heat's buffers = 14.2 | was 17.6 at 400M before the heat list was sized by what frames ask (it held 4 B for every row) |
+| Loading, extra for a moment | about 2.2 GB in all (decoding 4 files at once) + 100 MB (one chunk on its way to the card) | 50 B a row at 100M rows, falling toward 28 at larger loads |
+
+Past the page's wall (about 536 million rows a column) or its budget the page keeps every few rows in its own arrays: at 400M rows 8.7 B a row more.
 
 ## What stopped each mode
 
 - **Heat (3D and 2D), Team heat, Difference, Lines:** the graphics card. At the next step it was busy 82 to 99 % of the time and the heat's GPU time passed the frame. Team heat costs a quarter to a third more than plain heat, Difference about the same; Lines draw a segment per pair of samples and cost the most.
 - **Heat above 268 million rows:** a moving frame carried at most 268,435,456 rows (65,536 blocks of 4,096, a fixed table of the renderer), so it drew an even share of the rows; at 700 million rows the heat's frames took 80 to 600 ms (p99), the card busy 99 %. Since the fix the app's table grows with the load: at 400 million rows every row is drawn in every frame (viewport GPU p50 / p99 36.0 / 51.5 ms for heat in 3D, 27.4 / 36.3 ms for the 2D map), so the card alone decides.
 - **Bars and cloud:** memory. At 700 million rows the app held about 29 GB and building the grid would have taken the machine under 6 GB free, so the probe stopped it. A load of a billion rows stopped the same way while loading. With the RAM other programs held here free, the next step up would have room.
-- **Graphics memory:** each row takes 12 bytes on the card. Of the 11 GB the card had free, 9.5 GB were for rows (the rest kept for the heat and other programs): room for about 790 million rows. At 700 million the app's page kept every 5th row for its own work, while the core and the card held all of them ([Memory and budgets](memory-and-budgets.md#in-the-app-and-in-a-browser)).
+- **Graphics memory:** each row takes 12 bytes on the card. Of the 11 GB the card had free, 9.5 GB were for rows (the rest kept for the heat and other programs): room for about 790 million rows. The heat's row list took 4 bytes more a row on top (1.5 GB at 400 million rows) until 2026-12-13; it is now sized by what the frames ask for (16 MB at these loads). At 700 million the app's page kept every 5th row for its own work, while the core and the card held all of them ([Memory and budgets](memory-and-budgets.md#in-the-app-and-in-a-browser)).
 - **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time went to the page's own work for the figures, not to the hardware's limits. A profile showed where: each label's words were made again every frame, so the viewport's label layer read the label's look again every frame, and labels covered by another were thrown away and made afresh each time they came back. Since the fix words change at most every sixth frame (the selected and followed ones every frame) and a covered label is hidden and kept. On the CS2-sized map the overlay then held 60 fps with 1, 5 and 20 million rows (presents p99 10.3 to 11.4 ms; before, 21 ms at 1 million and 52.5 ms at 5 million), the card 11 to 12 % busy. (These runs had the window's display at more than 60 Hz.) Part of the old cost was the probe's own: with DevTools' network events on, every frame the page sent the viewport (up to 1.1 MB with the figures) was copied to the probe as well, and at 20 million rows the browser dropped the probe's connection. The probe now leaves network events off; the app itself never had them. From 50 million rows (500 figures and more) the page's work per figure sets the limit: see [Measured again](#measured-again-after-the-fixes).
 
 ## Issues found by this benchmark

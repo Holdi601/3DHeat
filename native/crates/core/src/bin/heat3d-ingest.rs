@@ -161,13 +161,23 @@ fn build_dataset(files: Vec<ParquetFile>, spec: &heat3d_core::bulk::BulkSpec, op
         ..Default::default()
     };
     let count = files.len();
-    let b = build(&files, &bs, &|_, _| {})?;
+    // Memory as each phase starts (and the peak so far), to see which phase the load's peak is in.
+    let phases = std::sync::Mutex::new(Vec::<(String, u64, u64)>::new());
+    let b = build(&files, &bs, &|phase, _| {
+        let mut p = phases.lock().unwrap();
+        if p.last().map_or(true, |l| l.0 != phase) {
+            p.push((phase.to_owned(), memory::current_bytes(), memory::peak_bytes()));
+        }
+    })?;
+    let mut phases = phases.into_inner().unwrap();
+    phases.push(("built".into(), memory::current_bytes(), memory::peak_bytes()));
     let timing = b.timing.clone();
     let (rows, people) = (b.rows, b.person_labels.len());
     let after_build = memory::peak_bytes();
     let t1 = Instant::now();
     let (ds, _, _) = Dataset::new(b, files, bs, CHUNK_ROWS, page_rows);
     let infos_ms = t1.elapsed().as_secs_f64() * 1e3;
+    phases.push(("dataset".into(), memory::current_bytes(), memory::peak_bytes()));
     // Every chunk packed once, as the window asks for them, one at a time.
     let t2 = Instant::now();
     let mut bytes = 0usize;
@@ -199,6 +209,8 @@ fn build_dataset(files: Vec<ParquetFile>, spec: &heat3d_core::bulk::BulkSpec, op
         "chunkBytes": bytes,
         "pageRows": ds.page_rows(),
         "peakAfterBuildBytes": after_build,
+        // [phase, bytes held as it started, peak so far]
+        "memoryByPhase": phases.iter().map(|(n, c, p)| serde_json::json!([n, c, p])).collect::<Vec<_>>(),
         "totalMs": t0.elapsed().as_secs_f64() * 1e3,
         "peakBytes": memory::peak_bytes(),
         "memoryBytes": memory::total_bytes(),

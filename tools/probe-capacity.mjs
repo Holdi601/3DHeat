@@ -312,6 +312,8 @@ const STRICT = process.argv.includes('--strict');
 const PASSES = !process.argv.includes('--no-passes');
 // `--bisect 60|30`: after the ladder, loads between each mode's last pass and first miss until they are within 15 %.
 const BISECT = Number(arg('bisect', 0)) || 0;
+/** Seconds between the memory samples (a PowerShell each); 0 = only before and after the load. */
+const MEM_EVERY = Number(arg('mem-every', 1));
 const BISECT_ROUNDS = Number(arg('bisect-rounds', 3));
 let failures = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1027,7 +1029,7 @@ async function runLoad(rows, modes) {
   const tl0 = Date.now();
   label = 'start';
   const watch = setInterval(async () => {
-    if (busy) return;
+    if (busy || (!MEM_EVERY && label !== 'load')) return;
     busy = true;
     const m = await memory(s.pid);
     busy = false;
@@ -1040,7 +1042,7 @@ async function runLoad(rows, modes) {
       aborted = `free memory under ${MIN_FREE / 2 ** 30} GB`;
       s.close();
     }
-  }, 1000);
+  }, 1000 * (MEM_EVERY || 1));
   try {
     const errors = (result.errors = []);
     s.page.on('console', (m) => m.type() === 'error' && errors.length < 10 && errors.push(m.text().slice(0, 300)));
