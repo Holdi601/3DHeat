@@ -851,8 +851,8 @@ export class NativeLabels {
   private styleWatch: MutationObserver | null = null;
   /** The visuals of words in a look, by look, words and pixel ratio; with the section they were last used in. */
   private readonly textVisuals = new Map<string, TextVisual>();
-  /** Words a label has moved on from: let go once no label shows them (`letGoSuperseded`). */
-  private superseded: TextVisual[] = [];
+  /** Looks a label has moved on from (its words, or an element's look): let go once nothing shows them (`letGoSuperseded`). */
+  private superseded: (TextVisual | Visual)[] = [];
   /** Counts the times visuals were let go from `textVisuals`: a label's `found` holds only while it is unchanged. */
   private textGen = 0;
   /** This section's uses of kept visuals (`LABEL_USE_WORDS` each), and the last ones sent. */
@@ -1237,22 +1237,26 @@ export class NativeLabels {
   }
 
   /**
-   * Lets go of the words labels moved on from (a value that changed) that no label showed this frame, here and in
-   * the viewport: kept for the ten seconds of `VISUAL_KEEP_FRAMES`, a thousand labels whose numbers change held a
-   * hundred thousand looks. Words still drawn (a label whose new words wait for a later frame) are kept until not.
+   * Lets go of the looks labels moved on from (a value that changed, an element restyled) that nothing showed this
+   * frame, here and in the viewport: kept for the ten seconds of `VISUAL_KEEP_FRAMES`, a thousand labels whose
+   * numbers change held a hundred thousand looks. A look still drawn (a label whose new look waits for a later
+   * frame) is kept until it is not.
    */
   private letGoSuperseded(): void {
     if (!this.superseded.length) return;
-    const still: TextVisual[] = [];
-    for (const tv of this.superseded) {
-      if (tv.dead || tv.used === this.stamp) continue;
-      const vid = tv.v.vid;
+    const still: (TextVisual | Visual)[] = [];
+    for (const old of this.superseded) {
+      const tv = 'key' in old ? old : null;
+      if (tv && (tv.dead || tv.used === this.stamp)) continue;
+      const vid = tv ? tv.v.vid : (old as Visual).vid;
       if (vid && this.kept.get(vid) === this.stamp) {
-        still.push(tv);
+        still.push(old);
         continue;
       }
-      if (this.textVisuals.get(tv.key) === tv) this.textVisuals.delete(tv.key);
-      tv.dead = true;
+      if (tv) {
+        if (this.textVisuals.get(tv.key) === tv) this.textVisuals.delete(tv.key);
+        tv.dead = true;
+      }
       if (vid && this.kept.delete(vid)) this.drops.push(vid);
     }
     this.superseded = still;
@@ -1323,7 +1327,10 @@ export class NativeLabels {
       let v = a.visual;
       if (!v || v.sig !== sig || Math.abs(v.w - rect.width) > 0.25 || Math.abs(v.h - rect.height) > 0.25) {
         // Changed: read again while there is time, else drawn as it was (or not yet) until a later frame.
-        if (time()) a.visual = v = { ...readVisual(el, rect, this.atlas), sig, items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 };
+        if (time()) {
+          if (v?.vid) this.superseded.push(v);
+          a.visual = v = { ...readVisual(el, rect, this.atlas), sig, items: null, vid: 0, dpr: 0, gen: 0, waiting: -1 };
+        }
         else this.waited++;
       }
       if (!v) continue;
