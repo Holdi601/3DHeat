@@ -222,7 +222,7 @@ async function attempt(rows) {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('crash', () => errors.push('page crashed'));
     await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 60_000 });
-    if (SHOW) showWithoutFocus(app.pid);
+    if (SHOW) console.log(`  window shown without focus: ${showWithoutFocus(app.pid)} window(s)`);
     await page.evaluate(
       ([p, pr]) => {
         localStorage.setItem('heat3d.nativeBuild', p === 'page' ? 'off' : 'on');
