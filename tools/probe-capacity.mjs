@@ -1000,8 +1000,11 @@ async function gcOut(browser, name) {
   writeFileSync(join(OUT, `${name}.gc.json`), buf);
   const ev = JSON.parse(buf.toString('utf8')).traceEvents ?? [];
   const main = new Set(ev.filter((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain').map((e) => `${e.pid}:${e.tid}`));
-  const span = ev.filter((e) => e.ts > 0).map((e) => e.ts);
-  const secs = span.length ? (Math.max(...span) - Math.min(...span)) / 1e6 : 0;
+  // A loop, not Math.max(...): a trace holds millions of events (the spread overflowed the stack).
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const e of ev) if (e.ts > 0) (lo = Math.min(lo, e.ts)), (hi = Math.max(hi, e.ts));
+  const secs = hi > lo ? (hi - lo) / 1e6 : 0;
   const by = new Map();
   for (const e of ev) {
     if (e.ph !== 'X' || !main.has(`${e.pid}:${e.tid}`) || !/GC|gc|Scavenge|Mark|Sweep|Compact|Oilpan/.test(e.name)) continue;

@@ -49,23 +49,62 @@ fn hand(kind: &str, context: &str, message: &str) {
     }
 }
 
+/// The same failure (context and message) again within `REPEAT_GAP` is counted, not said: a card
+/// that refuses a buffer every frame wrote 380 MB of the same lines in 8 minutes (capacity benchmark
+/// 2026-12-14, a forced full card). After the gap it is said again with how many came meanwhile.
+pub const REPEAT_GAP: std::time::Duration = std::time::Duration::from_secs(10);
+/// Failures remembered for `REPEAT_GAP`; past it the memory starts afresh.
+const KEYS_MAX: usize = 512;
+type Said = std::collections::HashMap<String, (std::time::Instant, u64)>;
+static SAID: parking_lot::Mutex<Option<Said>> = parking_lot::Mutex::new(None);
+
+/// Whether a failure is said now (`Some`, with how many like it went unsaid since it was last said)
+/// or only counted (`None`).
+pub fn due(context: &str, message: &str, now: std::time::Instant) -> Option<u64> {
+    let key: String = context.chars().chain(message.chars().take(200)).collect();
+    let mut g = SAID.lock();
+    let map = g.get_or_insert_with(Said::default);
+    if map.len() >= KEYS_MAX && !map.contains_key(&key) {
+        map.clear();
+    }
+    match map.get_mut(&key) {
+        Some((at, n)) if now.saturating_duration_since(*at) < REPEAT_GAP => {
+            *n += 1;
+            None
+        }
+        Some((at, n)) => {
+            let skipped = *n;
+            (*at, *n) = (now, 0);
+            Some(skipped)
+        }
+        None => {
+            map.insert(key, (now, 0));
+            Some(0)
+        }
+    }
+}
+
+fn say(kind: &str, context: &str, message: &str) {
+    let Some(skipped) = due(context, message, std::time::Instant::now()) else { return };
+    let message = if skipped > 0 { format!("{message} ({skipped} more like it in the last {} s)", REPEAT_GAP.as_secs()) } else { message.to_owned() };
+    crate::note(&format!("{context}: {message}"));
+    hand(kind, context, &message);
+}
+
 /// An error worth a report: `context` says what was being done ("viewport: a chunk did not
 /// upload"), the same words each time (the report's fingerprint); `message` is the error itself.
 pub fn report_error(context: &str, message: &str) {
-    crate::note(&format!("{context}: {message}"));
-    hand("error", context, message);
+    say("error", context, message);
 }
 
 /// A GPU error worth a report (a validation error, a pipeline that failed).
 pub fn report_gpu(context: &str, message: &str) {
-    crate::note(&format!("{context}: {message}"));
-    hand("gpu", context, message);
+    say("gpu", context, message);
 }
 
 /// Memory the card or the system refused (a buffer that could not be made).
 pub fn report_memory(context: &str, message: &str) {
-    crate::note(&format!("{context}: {message}"));
-    hand("memory", context, message);
+    say("memory", context, message);
 }
 
 /// The text of a panic's payload.
@@ -166,6 +205,21 @@ mod tests {
         assert_eq!(built.load(Ordering::SeqCst), 2);
     }
 
+    // A failure that comes every frame is said once in `REPEAT_GAP`, then again with the count.
+    #[test]
+    fn the_same_failure_is_said_once_a_gap() {
+        let t0 = std::time::Instant::now();
+        let c = "test: the graphics card's memory is full";
+        assert_eq!(due(c, "grid: Out of Memory", t0), Some(0));
+        for i in 1..100 {
+            assert_eq!(due(c, "grid: Out of Memory", t0 + std::time::Duration::from_millis(i * 16)), None);
+        }
+        // Another failure is said on its own.
+        assert_eq!(due(c, "heat bins: Out of Memory", t0), Some(0));
+        assert_eq!(due(c, "grid: Out of Memory", t0 + REPEAT_GAP + std::time::Duration::from_secs(1)), Some(99));
+        assert_eq!(due(c, "grid: Out of Memory", t0 + REPEAT_GAP + std::time::Duration::from_secs(2)), None);
+    }
+
     // Errors said before the app set its hook are handed over then; later ones go straight to it.
     #[test]
     fn errors_wait_for_the_hook() {
@@ -179,7 +233,8 @@ mod tests {
         set_error_hook(Arc::new(move |k, c, m| g2.lock().push((k.to_owned(), c.to_owned(), m.to_owned()))));
         assert_eq!(got.lock().len(), QUEUE_MAX, "the queue holds QUEUE_MAX");
         assert_eq!(got.lock()[0], ("error".to_owned(), "test: a chunk did not upload".to_owned(), "chunk 0".to_owned()));
-        report_gpu("test: a GPU error", "validation");
+        // Another error: the same one again within `REPEAT_GAP` is only counted.
+        report_gpu("test: a GPU error", "validation of another pass");
         assert_eq!(got.lock().last().unwrap().0, "gpu");
         assert_eq!(got.lock().len(), QUEUE_MAX + 1);
         clear_error_hook();
