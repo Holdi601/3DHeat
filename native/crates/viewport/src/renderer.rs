@@ -803,7 +803,12 @@ impl Renderer {
             required_limits: limits,
             ..Default::default()
         }))?;
-        device.on_uncaptured_error(Arc::new(|e| crate::report_gpu("viewport: a GPU error (validation, a shader or pipeline)", &format!("{e:?}"))));
+        // A buffer or texture the card refused outside a scope of its own (`VRAM_CREATE_PCT`): said as
+        // memory, not as a bug; the pass that needed it is skipped, the device stays.
+        device.on_uncaptured_error(Arc::new(|e| match e {
+            wgpu::Error::OutOfMemory { .. } => crate::report_memory("viewport: the graphics card's memory is full", &format!("{e}")),
+            _ => crate::report_gpu("viewport: a GPU error (validation, a shader or pipeline)", &format!("{e:?}")),
+        }));
         {
             // What the heat list is sized from (`list_max_rows`): said once, as the card has it.
             let l = device.limits();

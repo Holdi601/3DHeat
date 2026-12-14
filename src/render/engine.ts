@@ -5386,7 +5386,7 @@ export class Engine {
           growing,
           now,
           weight: this.frameGain,
-          budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
+          budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0, renderer.gpuBytesUsed),
           limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
           rowsPerFrame: worldRowsHint ? (g) => worldRowsHint.call(renderer, g, wr, lineHeat) : undefined,
           // No new build while the last is folded: it would zero the sums the fold still reads (`PlannerInput.hold`).
@@ -5451,7 +5451,7 @@ export class Engine {
         kernelKey: [h.centerIntensity, h.edgeIntensity, h.falloff, h.smoothRamp ? 1 : 0, h.useCurve ? curveSig : ''].join(':'),
         weight: this.frameGain,
         sumScale: WORLD_SCALE,
-        budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0),
+        budgetBytes: worldBudget((renderer as { gpuBudgetBytes?: number }).gpuBudgetBytes ?? 0, renderer.gpuBytesUsed),
         limits: (renderer as unknown as { worldHeatLimits: { maxBinding: number; max3D: number } }).worldHeatLimits,
         cameraPos: this.camPos,
         now,

@@ -17,6 +17,7 @@ import {
   WorldHeatPlanner,
   type KernelShape,
   type PlannerInput,
+  worldBudget,
 } from './worldHeat';
 import { emptyBounds } from '../state/types';
 
@@ -246,5 +247,28 @@ describe('no new build while the last is folded', () => {
     const pl = new WorldHeatPlanner();
     pl.step(input({}));
     expect(pl.step(input({ sig: 'b', hold: false })).reset).toBe(true);
+  });
+});
+
+describe('worldBudget', () => {
+  const MB = 1024 * 1024;
+  const GB = 1024 * MB;
+  it('keeps an eighth of the budget, 64 MB to 768 MB, while the rows leave room', () => {
+    expect(worldBudget(10 * GB)).toBe(768 * MB);
+    expect(worldBudget(10 * GB, 4.8 * GB)).toBe(768 * MB);
+    expect(worldBudget(1 * GB)).toBe(128 * MB);
+    expect(worldBudget(0)).toBe(64 * MB);
+  });
+  it('takes at most half of what the rows leave (700M rows filled the card and lost the device, 2026-12-13)', () => {
+    // 10 GB budget, 8.8 GB of rows: 1.2 GB left, the sums take half, the grid at most 600 MB -> 512 MB.
+    expect(worldBudget(10 * GB, 8.8 * GB)).toBe(512 * MB);
+    expect(worldBudget(10 * GB, 9.6 * GB)).toBe(128 * MB);
+    // Nothing left: the smallest grid, which the viewport makes only where the card takes it.
+    expect(worldBudget(10 * GB, 12 * GB)).toBe(64 * MB);
+  });
+  it('moves in powers of two below 768 MB while the rows arrive', () => {
+    const seen = new Set<number>();
+    for (let held = 0; held <= 10 * GB; held += 50 * MB) seen.add(worldBudget(10 * GB, held));
+    expect(seen.size).toBeLessThanOrEqual(6);
   });
 });

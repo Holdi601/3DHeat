@@ -258,11 +258,29 @@ fn backends() -> Vec<wgpu::Backends> {
     if cfg!(windows) { vec![wgpu::Backends::DX12, wgpu::Backends::VULKAN] } else { vec![wgpu::Backends::VULKAN] }
 }
 
+/// Percent of the card's memory budget (the OS's, for this process) past which a new buffer or
+/// texture is refused with an out-of-memory error, which the viewport handles (the chunk left out,
+/// the sums or the world grid not made, "card memory full" said), instead of the driver failing a
+/// later submit and losing the device (capacity benchmark 2026-12-13: 700M rows, then bars, lost
+/// the device with "Out of memory"). `HEAT3D_VRAM_CREATE_PCT` sets it (1 to 100; a low value makes
+/// a full card on any load: the regression probe's way to reach it).
+pub const VRAM_CREATE_PCT: u8 = 92;
+
+/// The memory thresholds the instance is made with (`VRAM_CREATE_PCT`); no device loss by budget.
+pub fn memory_thresholds() -> wgpu::MemoryBudgetThresholds {
+    let pct = std::env::var("HEAT3D_VRAM_CREATE_PCT").ok().and_then(|v| v.trim().parse::<u8>().ok()).filter(|p| (1..=100).contains(p)).unwrap_or(VRAM_CREATE_PCT);
+    wgpu::MemoryBudgetThresholds { for_resource_creation: Some(pct), for_device_loss: None }
+}
+
 /// An adapter for `surface` (or none), in the order `backends` gives.
 pub fn adapter(make: Option<&MakeSurface>) -> anyhow::Result<(wgpu::Instance, wgpu::Adapter, Option<wgpu::Surface<'static>>)> {
     let mut last = anyhow::anyhow!("no GPU adapter");
     for b in backends() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: b, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() });
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: b,
+            memory_budget_thresholds: memory_thresholds(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
+        });
         let surface = match make.map(|m| m(&instance)) {
             Some(Ok(s)) => Some(s),
             Some(Err(e)) => {
@@ -569,13 +587,15 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                             .spawn(move || {
                                 let mut used = 0u64;
                                 let mut dropped = 0u64;
+                                // The card refused a chunk (out of memory): the rest stay off it too.
+                                let mut full = false;
                                 for i in 0..ds.chunks.len() {
                                     if g.load(Ordering::SeqCst) != gen {
                                         return;
                                     }
                                     let rows = ds.chunks[i].rows as u64;
                                     let bytes = rows * if loader::has_times(&ds) { 12 } else { 8 };
-                                    if used + bytes > budget.load(Ordering::SeqCst) {
+                                    if full || used + bytes > budget.load(Ordering::SeqCst) {
                                         dropped += rows;
                                         continue;
                                     }
@@ -591,6 +611,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                                             queue.submit(std::iter::empty());
                                             crate::stage::wait_for_queue(&device, &queue);
                                             let _ = tx.send(Msg::Chunk(gen, c));
+                                        }
+                                        Some(Err(e)) if e.downcast_ref::<loader::CardFull>().is_some() => {
+                                            crate::report_memory("viewport: the graphics card's memory is full; the rows after it stay off the card", &format!("chunk {i} of {}: {e:#}", ds.chunks.len()));
+                                            full = true;
+                                            dropped += rows;
                                         }
                                         Some(Err(e)) => {
                                             crate::report_error("viewport: a chunk did not upload", &format!("chunk {i}: {e:#}"));

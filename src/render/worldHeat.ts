@@ -681,10 +681,20 @@ export class WorldHeatFrames {
   }
 }
 
-/** The world grid's share of the GPU memory the rows may take: an eighth, between 64 MB and 768 MB. */
-export function worldBudget(gpuBudgetBytes: number): number {
+/**
+ * The world grid's share of the GPU memory the rows may take: an eighth, between 64 MB and 768 MB, and at most half
+ * of what the rows held (`heldBytes`) leave of it - the heat's sums take the other half. Below 768 MB it is a power of
+ * two, so a load whose rows still arrive changes the grid a few times at most. Without the rows' share the grid of a
+ * load that filled the card (700M rows) went past the card's memory, and the driver lost the device (capacity
+ * benchmark 2026-12-13).
+ */
+export function worldBudget(gpuBudgetBytes: number, heldBytes = 0): number {
   const mb = 1024 * 1024;
-  return Math.max(64 * mb, Math.min(768 * mb, (gpuBudgetBytes || 0) / 8));
+  const budget = Math.max(0, gpuBudgetBytes || 0);
+  const room = Math.max(0, budget - Math.max(0, heldBytes || 0));
+  const cap = Math.min(768 * mb, budget / 8, room / 2);
+  if (cap >= 768 * mb) return 768 * mb;
+  return Math.max(64 * mb, 2 ** Math.floor(Math.log2(Math.max(1, cap))));
 }
 
 /**

@@ -42,7 +42,31 @@ pub fn has_times(ds: &Dataset) -> bool {
     !ds.chunks.is_empty() && ds.chunk_bytes(0, true).is_ok()
 }
 
+/// The card refused a chunk's buffer (out of memory): this chunk and the ones after it stay off the card.
+#[derive(Debug)]
+pub struct CardFull(pub String);
+
+impl std::fmt::Display for CardFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the graphics card's memory is full: {}", self.0)
+    }
+}
+
+impl std::error::Error for CardFull {}
+
+/// `mapped`, or `CardFull` when the card refuses it: its own error scope, checked before the
+/// mapping is touched (a refused buffer has none; reading it would panic).
+pub fn mapped_or_full(device: &wgpu::Device, label: &str, bytes: u64) -> anyhow::Result<wgpu::Buffer> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let b = mapped(device, label, bytes);
+    match pollster::block_on(scope.pop()) {
+        Some(e) => Err(CardFull(format!("{label} of {bytes} bytes: {e}")).into()),
+        None => Ok(b),
+    }
+}
+
 /// Chunk `i` of `ds` on the GPU. Rows past `max_binding` bytes of positions cannot be bound as one.
+/// A card without room for it says so with `CardFull` (`anyhow::Error::downcast_ref`).
 pub fn upload_chunk(device: &wgpu::Device, ds: &Dataset, i: usize) -> anyhow::Result<GpuChunk> {
     let info = ds.chunks[i];
     let rows = info.rows;
@@ -51,13 +75,13 @@ pub fn upload_chunk(device: &wgpu::Device, ds: &Dataset, i: usize) -> anyhow::Re
         crate::buffer_fits(device, "chunk positions", rows as u64 * 8, true) && crate::buffer_fits(device, "chunk times", times_bytes, true),
         "{rows} rows do not fit one binding"
     );
-    let positions = mapped(device, "chunk positions", rows as u64 * 8);
+    let positions = mapped_or_full(device, "chunk positions", rows as u64 * 8)?;
     {
         with_mapped::<u32, _>(&positions, rows * 2, |words| ds.pack(i, false, words))?;
     }
     positions.unmap();
     let times = if has_times(ds) {
-        let t = mapped(device, "chunk times", rows as u64 * 4);
+        let t = mapped_or_full(device, "chunk times", rows as u64 * 4)?;
         {
             with_mapped::<u32, _>(&t, rows, |words| ds.pack(i, true, words))?;
         }

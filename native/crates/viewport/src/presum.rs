@@ -348,6 +348,8 @@ pub struct Presum {
     tries: u32,
     /// Bound where a pass reads no finer level's sums.
     dummy: wgpu::Buffer,
+    /// A buffer of the build the card refused (out of memory): the build stops before it is used.
+    oom: std::cell::Cell<bool>,
 }
 
 impl Presum {
@@ -375,6 +377,7 @@ impl Presum {
             budget: 0,
             tries: 0,
             dummy: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
+            oom: std::cell::Cell::new(false),
         }
     }
 
@@ -451,8 +454,25 @@ impl Presum {
         self.pipes.as_ref().unwrap()
     }
 
+    /// A buffer of the build; one the card has no room for sets `oom` (the build stops, the rows are drawn).
     fn buffer(&self, label: &str, bytes: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
-        self.device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: bytes.max(16).next_multiple_of(16), usage, mapped_at_creation: false })
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let b = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: bytes.max(16).next_multiple_of(16), usage, mapped_at_creation: false });
+        if let Some(e) = pollster::block_on(scope.pop()) {
+            if !self.oom.replace(true) {
+                crate::report_memory("viewport: no room on the card for the heat sums", &format!("{label} ({bytes} bytes): {e}"));
+            }
+        }
+        b
+    }
+
+    /// Whether a buffer of the build was refused since the last check; the build is then let go.
+    fn refused(&mut self) -> bool {
+        if self.oom.replace(false) {
+            self.off("card memory full");
+            return true;
+        }
+        false
     }
 
     /// One step of the build, encoded into the frame (`STEP_ROWS` rows at most). `chunks`: the load's
@@ -524,6 +544,9 @@ impl Presum {
                 self.leaves = env_f("HEAT3D_PRESUM_LEAVES").map_or_else(|| leaves_for(cells as u64, budget), |v| (v as u32).clamp(1, LEAVES_MAX));
                 self.leaf_rows = leaf_rows(self.total, self.leaves);
                 self.level_buffers(cells);
+                if self.refused() {
+                    return;
+                }
                 self.build.as_mut().unwrap().counts.push(cells);
                 self.stage = Stage::Accum(0);
             }
@@ -537,6 +560,9 @@ impl Presum {
                     self.stage = Stage::Accum(i + n);
                 } else {
                     self.finish_level(encoder, queue, 0);
+                    if self.refused() {
+                        return;
+                    }
                     self.up(encoder, queue, 1);
                 }
             }
@@ -551,12 +577,18 @@ impl Presum {
                     return self.done();
                 }
                 self.level_buffers(cells);
+                if self.refused() {
+                    return;
+                }
                 let b = self.build.as_mut().unwrap();
                 b.counts.push(cells);
                 encoder.clear_buffer(b.sums.as_ref().unwrap(), 0, Some(cells as u64 * 24));
                 // Level k's rows (level k - 1's cells) into its cells, then the next level.
                 self.level_pass(encoder, queue, k, false);
                 self.finish_level(encoder, queue, k);
+                if self.refused() {
+                    return;
+                }
                 self.up(encoder, queue, k + 1);
             }
         }
@@ -610,6 +642,9 @@ impl Presum {
         let entry_keys = self.buffer("presum keys", cap as u64 * 4, usage);
         let counters = self.buffer("presum counters", MAX_LEVELS as u64 * COUNTER_WORDS * 4, usage | wgpu::BufferUsages::COPY_SRC);
         let read = self.buffer("presum read", COUNTER_WORDS * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        if self.refused() {
+            return;
+        }
         self.build = Some(Build {
             hash_keys,
             hash_index,
@@ -791,6 +826,9 @@ impl Presum {
         drop(pass);
         self.build.as_mut().unwrap().params.push(params);
         let weights = self.buffer("presum weights", cells as u64 * 4, wgpu::BufferUsages::STORAGE);
+        if self.oom.get() {
+            return;
+        }
         let bits = self.bits_at(k);
         let chunk = GpuChunk {
             index: PRESUM_CHUNK as usize,

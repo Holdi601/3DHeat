@@ -5,7 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
- *        [--labels] [--hidden]
+ *        [--labels] [--hidden] [--at x,y]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -322,6 +322,8 @@ const CPU_PROFILE = process.argv.includes('--cpu-profile');
 const LABELS = process.argv.includes('--labels');
 /** The app's window never shown. */
 const HIDDEN = process.argv.includes('--hidden');
+/** `--at x,y`: where the shown window goes (screen pixels; default 0,0 = the primary screen). Off every screen (e.g. -3000,0) keeps it out of sight. */
+const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
 const STRICT = process.argv.includes('--strict');
 const PASSES = !process.argv.includes('--no-passes');
 // `--bisect 60|30`: after the ladder, loads between each mode's last pass and first miss until they are within 15 %.
@@ -371,7 +373,7 @@ function showWithoutFocus(pid) {
   return ps(`
 Add-Type -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); public delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] public static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);'
 $n = 0
-[S.W]::EnumWindows({ param($h, $l) $p = 0; [void][S.W]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq ${pid} -and [S.W]::GetWindow($h, 4) -eq [IntPtr]::Zero) { [void][S.W]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, ${W}, ${H}, 0x0014); [void][S.W]::ShowWindow($h, 4); $script:n++ }; $true }, [IntPtr]::Zero) | Out-Null
+[S.W]::EnumWindows({ param($h, $l) $p = 0; [void][S.W]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq ${pid} -and [S.W]::GetWindow($h, 4) -eq [IntPtr]::Zero) { [void][S.W]::SetWindowPos($h, [IntPtr]::Zero, ${AT_X}, ${AT_Y}, ${W}, ${H}, 0x0014); [void][S.W]::ShowWindow($h, 4); $script:n++ }; $true }, [IntPtr]::Zero) | Out-Null
 $n`).trim();
 }
 
