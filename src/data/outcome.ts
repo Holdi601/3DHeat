@@ -17,6 +17,10 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { inFrames, slicing, type SliceJob } from './slices';
+
+/** Rows a step of the outcome's passes goes over before it may pause (`deriveOutcomeSliced`). */
+const ROWS_A_STEP = 1 << 18;
 
 /** The round's (or in a game without rounds, the match's) outcome. */
 export const ROUND_WON = /^(won|win|is.?win(ner)?|victory|round.?won|round.?win)$/i;
@@ -185,6 +189,10 @@ type Sides = Pick<Dataset, 'count' | 'teamId' | 'teamLabels' | 'personId' | 'per
  * Null when the winner names neither any team nor any player.
  */
 export function wonFromWinner(ds: Sides, winner: AttributeColumn): Float32Array | null {
+  return drain(wonFromWinnerSteps(ds, winner));
+}
+
+function* wonFromWinnerSteps(ds: Sides, winner: AttributeColumn): SliceJob<Float32Array | null> {
   const teamOf = new Map<string, number>();
   ds.teamLabels.forEach((l, i) => {
     const k = sideKey(l);
@@ -240,6 +248,7 @@ export function wonFromWinner(ds: Sides, winner: AttributeColumn): Float32Array 
   for (let r = 0; r < ds.count; r++) {
     const w = lookup(r);
     out[r] = w === -1 ? NaN : w >= 0 ? (team ? (team[r] === w ? 1 : 0) : NaN) : person ? (person[r] === -2 - w ? 1 : 0) : NaN;
+    if ((r & (ROWS_A_STEP - 1)) === ROWS_A_STEP - 1) yield;
   }
   return out;
 }
@@ -252,11 +261,19 @@ export function wonFromWinner(ds: Sides, winner: AttributeColumn): Float32Array 
  * rows were filled.
  */
 export function fillOutcomeGaps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId' | 'attrs'>, col: AttributeColumn, byRound: boolean): number {
+  return drain(fillOutcomeGapsSteps(ds, col, byRound));
+}
+
+function* fillOutcomeGapsSteps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId' | 'attrs'>, col: AttributeColumn, byRound: boolean): SliceJob<number> {
   const team = ds.teamId;
   if (!team || col.kind === 'category') return 0;
   const data = col.data as Float32Array;
+  const step = ROWS_A_STEP - 1;
   let gaps = 0;
-  for (let r = 0; r < ds.count; r++) if (data[r] !== data[r]) gaps++;
+  for (let r = 0; r < ds.count; r++) {
+    if (data[r] !== data[r]) gaps++;
+    if ((r & step) === step) yield;
+  }
   if (gaps === 0 || gaps === ds.count) return 0;
   const rd = byRound ? (roundNumberColumn(ds)?.data ?? null) : null;
   const session = ds.sessionId;
@@ -266,6 +283,7 @@ export function fillOutcomeGaps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionI
   let lastKey = NaN;
   let lastVal = NaN;
   for (let r = 0; r < ds.count; r++) {
+    if ((r & step) === step) yield;
     const v = data[r];
     if (v !== v) continue;
     const k = keyOf(r);
@@ -277,6 +295,7 @@ export function fillOutcomeGaps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionI
   }
   let filled = 0;
   for (let r = 0; r < ds.count; r++) {
+    if ((r & step) === step) yield;
     if (data[r] === data[r]) continue;
     const v = said.get(keyOf(r));
     if (v === 0 || v === 1) {
@@ -303,34 +322,75 @@ const derived = new WeakSet<object>();
  * fell in the one task that hands the dataset over, beside the first render.
  */
 export function deriveOutcome(ds: Dataset): string[] {
+  // A sliced run under way (`deriveOutcomeSliced`) is finished here, now.
+  return drain(running.get(ds) ?? deriveOutcomeSteps(ds)) ?? [];
+}
+
+/** Datasets whose outcome is being worked out between frames (`deriveOutcomeSliced`). */
+const running = new WeakMap<Dataset, SliceJob<string[]>>();
+
+/**
+ * `deriveOutcome` between frames (`inFrames`), a few passes over a quarter of a million rows at a time: ahead of
+ * the store taking a load (`setDataset`), so its passes over millions of rows (17 War Thunder matches, 4.1M rows:
+ * 170 ms in one piece in the app, whose core builds the rows without the load's worker) are no long frame.
+ */
+export async function deriveOutcomeSliced(ds: Dataset): Promise<string[]> {
   if (derived.has(ds) || ds.outcomeDerived) return [];
-  derived.add(ds);
-  ds.outcomeDerived = true;
+  if (!slicing()) return deriveOutcome(ds);
+  let g = running.get(ds);
+  if (!g) {
+    g = deriveOutcomeSteps(ds);
+    running.set(ds, g);
+  }
+  try {
+    return (await inFrames(g)) ?? [];
+  } finally {
+    running.delete(ds);
+  }
+}
+
+/** `deriveOutcome` a step at a time: a pause each quarter of a million rows of a pass. */
+export function* deriveOutcomeSteps(ds: Dataset): SliceJob<string[]> {
+  if (derived.has(ds) || ds.outcomeDerived) return [];
   const changed: string[] = [];
   // `won` as words: true/false, yes/no, won/lost.
-  ds.attrs.forEach((a, i) => {
-    if (a.kind !== 'category' || !a.categories || !(ROUND_WON.test(a.name.trim()) || MATCH_WON.test(a.name.trim()))) return;
+  for (let i = 0; i < ds.attrs.length; i++) {
+    const a = ds.attrs[i];
+    if (a.kind !== 'category' || !a.categories || !(ROUND_WON.test(a.name.trim()) || MATCH_WON.test(a.name.trim()))) continue;
     const words = a.categories.map(flagWord);
-    if (!words.some((w) => w !== null)) return;
+    if (!words.some((w) => w !== null)) continue;
     const ids = a.data as Uint32Array;
     const data = new Float32Array(ds.count);
-    for (let r = 0; r < ds.count; r++) data[r] = words[ids[r]] ?? NaN;
+    for (let r = 0; r < ds.count; r++) {
+      data[r] = words[ids[r]] ?? NaN;
+      if ((r & (ROWS_A_STEP - 1)) === ROWS_A_STEP - 1) yield;
+    }
     ds.attrs[i] = flagColumn(a.name, data);
     changed.push(a.name);
-  });
+  }
   const have = outcomeColumns(ds);
   for (const which of ['round', 'match'] as const) {
     if (have[which]) continue;
     const winner = ds.attrs.find((a) => WINNER.test(a.name.trim()) && MATCH_WINNER.test(a.name.trim()) === (which === 'match'));
     const name = which === 'round' ? 'won' : 'matchWon';
     if (!winner || ds.attrs.some((a) => a.name === name)) continue;
-    const data = wonFromWinner(ds, winner);
+    const data = yield* wonFromWinnerSteps(ds, winner);
     if (!data) continue;
     ds.attrs.push(flagColumn(name, data));
     changed.push(name);
   }
   const now = outcomeColumns(ds);
-  if (now.round && fillOutcomeGaps(ds, now.round, true) > 0 && !changed.includes(now.round.name)) changed.push(now.round.name);
-  if (now.match && fillOutcomeGaps(ds, now.match, false) > 0 && !changed.includes(now.match.name)) changed.push(now.match.name);
+  if (now.round && (yield* fillOutcomeGapsSteps(ds, now.round, true)) > 0 && !changed.includes(now.round.name)) changed.push(now.round.name);
+  if (now.match && (yield* fillOutcomeGapsSteps(ds, now.match, false)) > 0 && !changed.includes(now.match.name)) changed.push(now.match.name);
+  derived.add(ds);
+  ds.outcomeDerived = true;
   return changed;
+}
+
+/** Runs a job to its end at once. */
+function drain<T>(g: SliceJob<T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
 }

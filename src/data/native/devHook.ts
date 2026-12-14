@@ -107,6 +107,11 @@ export function installNativeHook(): void {
       if (show) {
         const { prepareUnits } = await import('../../ui/replay/units');
         await prepareUnits(dataset);
+        // As the source panel's load: the outcome and the sides between frames, not in `setDataset`'s frame.
+        const { deriveOutcomeSliced } = await import('../outcome');
+        const { lineUpSidesSliced } = await import('../teamSides');
+        await deriveOutcomeSliced(dataset);
+        await lineUpSidesSliced(dataset);
         useStore.getState().setDataset(dataset);
       }
       return { rows: dataset.count, people: dataset.personLabels.length, groups: dataset.teamLabels.length, previewMs: t1 - t0, ingestMs: t2 - t1 };

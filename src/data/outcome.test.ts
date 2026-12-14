@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { factorColumns } from './automap';
-import { deriveOutcome, endReasonKey, END_REASONS, fillOutcomeGaps, outcomeColumns, outcomeKind, roundNumberColumn, shrunkRate, sideKey, WINNER } from './outcome';
+import { deriveOutcome, deriveOutcomeSliced, deriveOutcomeSteps, endReasonKey, END_REASONS, fillOutcomeGaps, outcomeColumns, outcomeKind, roundNumberColumn, shrunkRate, sideKey, WINNER } from './outcome';
 import type { AttributeColumn } from '../state/types';
 import { wonColumn } from '../breakdown/breakdownRun';
 import type { Dataset } from '../state/types';
+import { readFileSync } from 'node:fs';
+import { sliceBudget } from './slices';
 
 const flag = (name: string, min = 0, max = 1): AttributeColumn => ({ name, kind: 'number', data: new Float32Array(0), min, max });
 const cat = (name: string, categories: string[]): AttributeColumn => ({ name, kind: 'category', data: new Uint32Array(0), min: 0, max: categories.length - 1, categories });
@@ -131,5 +133,65 @@ describe('who won, worked out from a winner column', () => {
     expect(factorColumns(['x', 'winner', 'winning_faction', 'match_winner', 'weapon'])).toEqual(['winner', 'winning_faction', 'match_winner']);
     for (const c of ['winner', 'winning_team', 'round_winner', 'match_winner', 'winner_side', 'winning_faction', 'victor']) expect(WINNER.test(c), c).toBe(true);
     for (const c of ['won', 'team', 'winrate']) expect(WINNER.test(c), c).toBe(false);
+  });
+});
+
+describe('the outcome of a big load, worked out between frames', () => {
+  /** 600,000 rows: rounds of two teams, `won` as words with gaps, and a winner column. */
+  function big(): Dataset {
+    const n = 600_000;
+    const rows = Array.from({ length: n }, (_, r) => ({ team: r & 1, session: Math.floor(r / 1000) }));
+    const won = Uint32Array.from(rows, (_, r) => (r % 7 === 3 ? 2 : (r >> 1) % 2 === (r & 1) ? 0 : 1));
+    const winner = Uint32Array.from(rows, (_, r) => Math.floor(r / 1000) % 2);
+    const round = Float32Array.from(rows, (_, r) => Math.floor(r / 2) % 50);
+    return synth(rows, ['Red', 'Blue'], [
+      catRows('won', ['true', 'false', ''], Array.from(won)),
+      { name: 'round', kind: 'number', data: round, min: 0, max: 49 },
+      catRows('match_winner', ['red', 'blue'], Array.from(winner)),
+    ]);
+  }
+
+  it('pauses within each pass and ends as the whole run does', () => {
+    const whole = big();
+    const changed = deriveOutcome(whole);
+    const d = big();
+    const g = deriveOutcomeSteps(d);
+    let steps = 0;
+    let r = g.next();
+    for (; !r.done; r = g.next()) steps++;
+    // Several passes over 600,000 rows, a pause every 262,144 of each.
+    expect(steps).toBeGreaterThanOrEqual(6);
+    expect(r.value).toEqual(changed);
+    expect(values(outcomeColumns(d).round)).toEqual(values(outcomeColumns(whole).round));
+    expect(values(outcomeColumns(d).match)).toEqual(values(outcomeColumns(whole).match));
+    // Done once: the store's own call finds it done.
+    expect(deriveOutcome(d)).toEqual([]);
+  });
+
+  it('is finished at once when the store needs it before the frames do', async () => {
+    // A frame loop: the job waits for frames.
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => setTimeout(() => f(performance.now()), 0));
+    sliceBudget.ms = 2;
+    try {
+      const whole = deriveOutcome(big());
+      const d = big();
+      const run = deriveOutcomeSliced(d);
+      expect(d.attrs[0].kind).toBe('category');
+      expect(deriveOutcome(d)).toEqual(whole);
+      expect(d.attrs[0].kind).toBe('number');
+      expect(await run).toEqual([]);
+      expect(deriveOutcome(d)).toEqual([]);
+    } finally {
+      sliceBudget.ms = Infinity;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('is what both loads run ahead of the store', () => {
+    // 17 matches, 4.1M rows: 170 ms in one frame when `setDataset` worked it out (2026-12-14).
+    for (const f of ['../ui/panels/SourcePanel.tsx', './native/devHook.ts']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      expect(src, f).toMatch(/await deriveOutcomeSliced\((ds|dataset)\);\s*(\/\/[^\n]*\s*)*await lineUpSidesSliced\((ds|dataset)\);/);
+    }
   });
 });

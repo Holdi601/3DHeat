@@ -35,7 +35,7 @@ import { Check, Rich, Section, Select } from '../controls';
 import { list, num, t } from '../../i18n';
 import { prepareUnits } from '../replay/units';
 import { lineUpSidesSliced } from '../../data/teamSides';
-import { deriveOutcome } from '../../data/outcome';
+import { deriveOutcomeSliced } from '../../data/outcome';
 import { NumberBox } from '../NumberBox';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -365,8 +365,8 @@ export function SourcePanel() {
       setLoad({ active: true, label: t('heat.sourcePanel.indexing'), fraction: null, rowsSoFar: ds.count, error: null });
       await prepareUnits(ds);
       // Each match's sides lined up a pass at a time, before the frame that shows the load (its outcome
-      // columns first, as `setDataset` has them: done in the load's worker, else here).
-      deriveOutcome(ds);
+      // columns first, as `setDataset` has them: done in the load's worker, else here, between frames).
+      await deriveOutcomeSliced(ds);
       await lineUpSidesSliced(ds);
       // Rows instead of tiles: the rows draw the heat now.
       if (useTileHeat.getState().from === 'files') stopTileHeat();
