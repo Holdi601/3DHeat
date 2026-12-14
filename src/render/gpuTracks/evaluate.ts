@@ -27,10 +27,12 @@ export interface TrackPose {
   key: number;
   /** How much of it shows: below 1 while it fades out in a gap in its samples (`data/gaps.ts`). */
   alpha: number;
+  /** Held at a key (its last, or before a gap in its samples): it stands there, whatever `vx`..`vz` say. */
+  held: boolean;
 }
 
 export function emptyPose(): TrackPose {
-  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1 };
+  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1, held: false };
 }
 
 const s8 = (v: number) => ((v & 0xff) << 24) >> 24;
@@ -99,8 +101,32 @@ export function heldFor(f32: Float32Array, b: number, stale: number): number {
   return hold > 1e8 ? Infinity : hold > 0.5 ? Math.min(stale, hold - 1) : stale;
 }
 
-/** Track `i` at time `t` into `out`; false when it is not there (before its first key, or `stale` s past its last). */
-export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose): boolean {
+/** The last key at or before `t` of the track at u32 offset `b` (keys `first`..`last`, `t` not before the first); `near`: a guess to try first. */
+function keyAtOrBefore(s: GpuTrackStore, b: number, first: number, last: number, t: number, near: number): number {
+  if (near >= first && near <= last && keyTime(s, b, near) <= t) {
+    // At it, or a key or two on (the playhead moved on by a frame).
+    for (let j = near, n = Math.min(last, near + 2); ; j++) {
+      if (j === last || keyTime(s, b, j + 1) > t) return j;
+      if (j === n) break;
+    }
+  }
+  let lo = first;
+  let hi = last + 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (keyTime(s, b, mid) <= t) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Track `i` at time `t` into `out`; false when it is not there (before its first key, or `stale` s past its last).
+ * `hint`: a key per track, the one found last time (read first, written back): a playhead moving on finds its key
+ * in a step or two instead of a search over the track's keys (`AllTracks`, every unit a frame). `attitude` false:
+ * the place and velocity only, `out.f` and `out.u` left as they were.
+ */
+export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true): boolean {
   const T = s.trackData;
   const b = i * TRACK_U32;
   const first = T[b];
@@ -111,16 +137,10 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
   const f32 = trackFloats(T);
   if (keyTime(s, b, first) > t) return false;
   // The last key at or before t.
-  let lo = first;
-  let hi = last + 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (keyTime(s, b, mid) <= t) lo = mid;
-    else hi = mid;
-  }
-  const k = lo;
+  const k = hint ? (hint[i] = keyAtOrBefore(s, b, first, last, t, hint[i])) : keyAtOrBefore(s, b, first, last, t, -1);
   out.key = k;
   out.alpha = 1;
+  out.held = false;
   decodeKey(s, b, k, K0);
   let sP = 0;
   const gaps = (flags & FLAG_GAPS) !== 0;
@@ -129,6 +149,7 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
     const before = k > first && !gapAfter(s, k - 1) ? K0[3] - keyTime(s, b, k - 1) : NaN;
     out.alpha = gapFade(t - K0[3], before);
     if (out.alpha <= 0) return false;
+    out.held = true;
     out.x = K0[0];
     out.y = K0[1];
     out.z = K0[2];
@@ -136,12 +157,13 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
     out.vx = va[0];
     out.vy = va[1];
     out.vz = va[2];
-    frame(s, k, k, 0, flags, out);
+    if (attitude) frame(s, k, k, 0, flags, out);
     return true;
   }
   if (k === last) {
     // Held past its last key as long as its own sample rate says (slot 14, plus one), never past `stale`.
     if (t - K0[3] > heldFor(f32, b, stale)) return false;
+    out.held = true;
     out.x = K0[0];
     out.y = K0[1];
     out.z = K0[2];
@@ -166,21 +188,15 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
     // P from K0, as the shader works it (h00 = 1 - h01): no sum of two big coordinates.
     const h10 = s3 - 2 * s2 + sv, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
     const d00 = 6 * s2 - 6 * sv, d10 = 3 * s2 - 4 * sv + 1, d11 = 3 * s2 - 2 * sv;
-    const C = [cx, cy, cz];
-    const P = [0, 0, 0];
-    const V = [0, 0, 0];
-    for (let c = 0; c < 3; c++) {
-      P[c] = K0[c] + (h10 * va[c] * m0 + h01 * C[c] + h11 * vb[c] * m1);
-      V[c] = (d00 * -C[c] + d10 * va[c] * m0 + d11 * vb[c] * m1) / h;
-    }
-    out.x = P[0];
-    out.y = P[1];
-    out.z = P[2];
-    out.vx = V[0];
-    out.vy = V[1];
-    out.vz = V[2];
+    // Per axis without arrays made a call (every unit a frame comes through here: `AllTracks`).
+    out.x = K0[0] + (h10 * va[0] * m0 + h01 * cx + h11 * vb[0] * m1);
+    out.y = K0[1] + (h10 * va[1] * m0 + h01 * cy + h11 * vb[1] * m1);
+    out.z = K0[2] + (h10 * va[2] * m0 + h01 * cz + h11 * vb[2] * m1);
+    out.vx = (d00 * -cx + d10 * va[0] * m0 + d11 * vb[0] * m1) / h;
+    out.vy = (d00 * -cy + d10 * va[1] * m0 + d11 * vb[1] * m1) / h;
+    out.vz = (d00 * -cz + d10 * va[2] * m0 + d11 * vb[2] * m1) / h;
   }
-  frame(s, k, k === last ? k : k + 1, sP, flags, out);
+  if (attitude) frame(s, k, k === last ? k : k + 1, sP, flags, out);
   return true;
 }
 

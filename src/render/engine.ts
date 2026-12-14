@@ -34,6 +34,8 @@ import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, hitMarksStep, stepStats, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackStore, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
+import { AllTracks } from './gpuTracks/allTracks';
+import { isOverlay } from '../match/overlay';
 import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
@@ -303,6 +305,13 @@ if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as 
 
 /** From this many tracked things the GPU places the units (where it can). */
 const GPU_TRACKS_FROM = 3000;
+/**
+ * The same for a figure overlay (many matches played over each other): from this many figures. On the CPU path
+ * the page's work grows with the figures (trails, motion, instances: 6.6 ms a frame at 1,000, 12.1 ms at 2,000 in
+ * the app, capacity benchmark 2026-12-13); placed by the GPU it is about 1 ms whatever their number, labels and all
+ * (`AllTracks`).
+ */
+const GPU_TRACKS_FROM_OVERLAY = 1000;
 /** The most vertices the CPU-placed figures' meshes should come to in a frame before their builds get lighter (`fullGovern`). */
 
 /** Units a hover looks at in one frame for the one under the pointer (about a millisecond). */
@@ -324,11 +333,18 @@ interface PickScan {
  */
 const CHASE_HEADING_SECONDS = 0.13;
 const RACE_CHASE_SECONDS = 0.075;
-/** ?gputracks puts any dataset on the GPU path, ?gputracks=0 none: for comparing the two. */
+let gpuTracksUrl: boolean | null | undefined;
+/**
+ * ?gputracks puts any dataset on the GPU path, ?gputracks=0 none: for comparing the two. In the app (no URL of
+ * its own) the probes set `globalThis.__heat3dGpuTracks` (true / false) instead.
+ */
 function gpuTracksForced(): boolean | null {
+  const g = (globalThis as { __heat3dGpuTracks?: boolean }).__heat3dGpuTracks;
+  if (typeof g === 'boolean') return g;
+  if (gpuTracksUrl !== undefined) return gpuTracksUrl;
   if (typeof location === 'undefined') return null;
   const v = new URLSearchParams(location.search).get('gputracks');
-  return v === null ? null : v !== '0';
+  return (gpuTracksUrl = v === null ? null : v !== '0');
 }
 
 /**
@@ -2804,12 +2820,46 @@ export class Engine {
     scan.next = i;
   }
 
+  /** Every unit's place on the CPU on the GPU path (`askAllTracks`): until when asked for, and the places. */
+  private allTracksUntil = 0;
+  private readonly allTracks = new AllTracks();
+
+  /**
+   * Every live unit in `liveTracks` for the next half second, also where the GPU places the figures (which
+   * otherwise puts only the units in question there): asked for each frame by what shows every unit's
+   * place - the labels, the 2D map.
+   */
+  askAllTracks(): void {
+    this.allTracksUntil = performance.now() + 500;
+  }
+
+  /** Person `person`'s label is drawn: placed exactly from the next frame on, not along its velocity (`AllTracks`). */
+  labelPlaced(person: number): void {
+    if (this.gpuTracksParams) this.allTracks.exactly(person);
+  }
+
+  /** The units placed on the CPU for `askAllTracks` in the last frame, and its milliseconds (0 on the CPU path). */
+  get allTracksInfo(): { count: number; exact: number; ms: number } {
+    return { count: this.allTracks.count, exact: this.allTracks.exact, ms: this.allTracks.ms };
+  }
+
   private gpuPick: { key: string; person: number | null; t: number } | null = null;
   /** A hover's pass through the units, a slice a frame (`gpuUnitAt`). */
   private gpuScan: PickScan | null = null;
   private readonly pickPose = emptyPose();
   private readonly pickO = [0, 0, 0];
   private readonly pickD = [0, 0, 0];
+
+  /**
+   * Whether `d`'s units are placed by the GPU here (its size, the backend, `?gputracks`) when its figures are
+   * drawn: what it needs worked out on the CPU differs (no motion model, `prefetch.ts`).
+   */
+  placesOnGpu(d: Dataset): boolean {
+    if (!(this.renderer?.gpuTracksMaxBytes ?? 0) || !d.time || !d.personId) return false;
+    if (registeredGpuTrackStore(d)) return true;
+    const force = gpuTracksForced();
+    return force !== false && (force === true || d.personLabels.length >= (isOverlay(d) ? GPU_TRACKS_FROM_OVERLAY : GPU_TRACKS_FROM));
+  }
 
   /**
    * The GPU tracks for the loaded dataset, when it has so many units that
@@ -2825,7 +2875,7 @@ export class Engine {
     // The tracks' pipelines are compiled while the store is built (`gpuTracksReady`): until both are done, pending.
     if (lean) return renderer.gpuTracksReady?.() === false ? undefined : lean;
     const force = gpuTracksForced();
-    if (force === false || (d.personLabels.length < GPU_TRACKS_FROM && !force)) return null;
+    if (force === false || (d.personLabels.length < (isOverlay(d) ? GPU_TRACKS_FROM_OVERLAY : GPU_TRACKS_FROM) && !force)) return null;
     if (s.team.session >= 0 && d.sessionId && d.sessionLabels.length > 1) return null;
     const ready = renderer.gpuTracksReady?.() ?? true;
     const store = gpuTrackStoreSliced(d, { maxKeys: Math.floor(max / 8) }, boxesSteps);
@@ -2901,6 +2951,10 @@ export class Engine {
       const f = pose.f;
       tracks.push({ person: p, row: rowOfKey(store, i, pose.key), x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null });
     }
+    // Every other shown unit too while the labels or the 2D map ask for them (`askAllTracks`): placed on the CPU
+    // as the compute pass places them, never read back from the GPU.
+    if (now < this.allTracksUntil) this.allTracks.collect(store, t, s.timeline.defaultLifetime, this.gpuTracksParams.visible ?? null, want, tracks);
+    else this.allTracks.count = 0;
     this.liveTracks = tracks;
     // Fires burning on the units: the burning ones only, placed on the CPU (figures/fires.ts).
     if (s.team.fires && this.dataset) {
@@ -6104,6 +6158,15 @@ export class Engine {
 
   /** Where a world point lands on the canvas, in CSS pixels; null behind the camera. */
   project(x: number, y: number, z: number): { x: number; y: number } | null {
+    const out = { x: 0, y: 0 };
+    return this.projectTo(x, y, z, out) ? out : null;
+  }
+
+  /**
+   * `project` into `out` (false where it is behind the camera or cut away): nothing made a call, for
+   * thousands of points a frame (the labels). `size`: the view's CSS size, when the caller has it.
+   */
+  projectTo(x: number, y: number, z: number, out: { x: number; y: number }, size?: readonly [number, number]): boolean {
     // By the camera of the picture on screen with this frame: the native viewport shows its pictures
     // in step with the page, a frame or more after the camera moved (`displayViewProj`). The depth
     // remap of reverse-Z changes only the depth row, which this does not read.
@@ -6111,13 +6174,12 @@ export class Engine {
     const cx = e[0] * x + e[4] * y + e[8] * z + e[12];
     const cy = e[1] * x + e[5] * y + e[9] * z + e[13];
     const w = e[3] * x + e[7] * y + e[11] * z + e[15];
-    if (w <= 1e-6) return null;
-    if (this.cutAway(x, y, z)) return null;
-    const [cssW, cssH] = this.cssSize();
-    return {
-      x: (cx / w * 0.5 + 0.5) * cssW,
-      y: (1 - (cy / w * 0.5 + 0.5)) * cssH,
-    };
+    if (w <= 1e-6) return false;
+    if (this.cutAway(x, y, z)) return false;
+    const [cssW, cssH] = size ?? this.cssSize();
+    out.x = (cx / w * 0.5 + 0.5) * cssW;
+    out.y = (1 - (cy / w * 0.5 + 0.5)) * cssH;
+    return true;
   }
 
   // ------------------------------------------------------------------ helpers

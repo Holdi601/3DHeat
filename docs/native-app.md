@@ -171,7 +171,7 @@ What the preview draws:
 - a level layout's spawn marks with their lines to their owners, and the volumes' outlines where they cut the level
 - the engagement ranges: the shells, cut where each unit's line of sight ends (its views taken from a model level, a few faces a frame), and the ground it sees within reach
 - the tactical display (the glow, glowing edges, height lines and the measuring grid read from the depth, scan lines, colour fringes, vignette, grain, fog, tint and the cut's flash: the same screen pass as the web engine) and depth of field
-- large recordings (thousands of units, such as many matches overlaid) placed on the graphics card: their tracks sent to the app once, then every frame one pass places every unit at the playhead and each model is drawn once for all units that use it, with no work per unit on the processor
+- large recordings (3,000 units or more, or a figure overlay of 1,000 figures or more) placed on the graphics card: their tracks sent to the app once, then every frame one pass places every unit at the playhead and each model is drawn once for all units that use it, with no work per unit on the processor; with labels or the 2D map on, the page works out where each unit is as the pass does (every frame for the units whose labels show, the rest in turn, about 600 a frame), never reading anything back from the card
 
 Heat painted on surfaces and heat as a volume cloud are drawn too, and lines of sight are taken from the level and its world tiles as on the web. The heat under the cursor is read from the viewport.
 

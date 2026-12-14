@@ -271,6 +271,8 @@ export function TacticalMap() {
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const r = useReplayStore.getState();
+    // Every unit on the map, also where the GPU places the figures (`askAllTracks`).
+    engine.askAllTracks();
     const tracks = engine.liveTracks;
     const k = unitsPerMetre(dataset);
     const b = dataset.bounds;

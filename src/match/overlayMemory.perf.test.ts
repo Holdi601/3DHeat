@@ -138,14 +138,25 @@ describe.runIf(RUN)('figure overlay memory', () => {
       const v = until(f);
       const b1 = arrayBytes();
       out.push(`${name}: ${((b1 - b0) / o!.count).toFixed(2)} B/row${v ? '' : ' (not made)'}`);
+      return (b1 - b0) / o!.count;
     };
-    step('person rows (flight)', () => personRows(o!));
+    const persons = step('person rows (flight)', () => personRows(o!));
     step('despawn ends', () => endsSoon(o!));
     step('units index', () => unitsSoon(o!));
-    step('motion model', () => MotionModel.of(o!));
+    const motion = step('motion model', () => MotionModel.of(o!));
     step('GPU tracks (keys on the page)', () => gpuTrackStoreSliced(o!, { maxKeys: 2 ** 28 }));
     const store = gpuTrackStoreSliced(o!, { maxKeys: 2 ** 28 });
-    if (store) for (const [k, v] of Object.entries(store)) if (ArrayBuffer.isView(v)) out.push(`  store ${k}: ${(v.byteLength / o!.count).toFixed(2)} B/row (buffer ${(v.buffer.byteLength / o!.count).toFixed(2)})`);
+    let kept = 0;
+    if (store)
+      for (const [k, v] of Object.entries(store))
+        if (ArrayBuffer.isView(v)) {
+          kept += v.byteLength / o!.count;
+          out.push(`  store ${k}: ${(v.byteLength / o!.count).toFixed(2)} B/row (buffer ${(v.buffer.byteLength / o!.count).toFixed(2)})`);
+        }
+    // What the page holds a row once the figures are drawn: on the CPU path the motion model, where the GPU places
+    // them (1,000 figures or more) the tracks' keys and no motion model (`prefetch.ts`; until 2026-12-14 both).
+    const ownRow = own / o!.count;
+    out.push(`page a row: CPU path ${(ownRow + persons + motion).toFixed(1)} (own ${ownRow.toFixed(1)}, persons ${persons.toFixed(1)}, motion ${motion.toFixed(1)}); GPU path ${(ownRow + persons + kept).toFixed(1)} (keys ${kept.toFixed(1)}; with the motion model as before ${(ownRow + persons + kept + motion).toFixed(1)})`);
     process.stdout.write(`\n${out.join('\n')}\n`);
     if (process.env.OVERLAY_MEMORY_SNAP) {
       (globalThis as { __keep?: unknown }).__keep = [d, o, store];

@@ -12,6 +12,7 @@ import { personAt, unitsOf, unitsSoon, type Unit } from './units';
 import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
 import { labelCategory, labelRank, ruleFields } from './labelRules';
+import type { LabelRule } from '../../state/replayStore';
 import { unitCategory } from './objectType';
 import { isOverlay } from '../../match/overlay';
 import { limitSide } from './altitudeLimits';
@@ -61,33 +62,120 @@ interface LabelText {
   fields: unknown;
   prefs: unknown;
   follow: number | null;
+  /** The frame it was last asked for, made, and drawn (-1: not yet). */
   frame: number;
+  made: number;
+  shown: number;
 }
 
 /** Side of a cell of the grid the overlap test looks labels up in, in CSS pixels. */
 const LABEL_CELL = 128;
 
-/** The labels placed so far, by the cells they cover: the overlap test asks only its neighbours, not all 2000. */
-class LabelGrid {
+/**
+ * The labels placed so far, by the cells they cover: the overlap test asks only its neighbours, not all 2000.
+ * Kept from frame to frame (`clear` empties its cells): thousands of tests a frame make nothing.
+ */
+export class LabelGrid {
   private cells = new Map<number, Placed[]>();
-  private each(b: Omit<Placed, 'person'>, fn: (key: number) => boolean | undefined | void): boolean {
+  clear(): void {
+    for (const c of this.cells.values()) c.length = 0;
+    // Cells a far-off label once took are let go now and then.
+    if (this.cells.size > 4096) this.cells.clear();
+  }
+  covers(x0: number, y0: number, x1: number, y1: number): boolean {
+    const cx0 = Math.floor(x0 / LABEL_CELL);
+    const cx1 = Math.floor(x1 / LABEL_CELL);
+    const cy0 = Math.floor(y0 / LABEL_CELL);
+    const cy1 = Math.floor(y1 / LABEL_CELL);
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const c = this.cells.get((cy + 4096) * 8192 + cx + 4096);
+        if (!c) continue;
+        for (let i = 0; i < c.length; i++) {
+          const o = c[i];
+          if (o.x0 < x1 && x0 < o.x1 && o.y0 < y1 && y0 < o.y1) return true;
+        }
+      }
+    return false;
+  }
+  add(b: Placed): void {
     const cx0 = Math.floor(b.x0 / LABEL_CELL);
     const cx1 = Math.floor(b.x1 / LABEL_CELL);
     const cy0 = Math.floor(b.y0 / LABEL_CELL);
     const cy1 = Math.floor(b.y1 / LABEL_CELL);
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (fn((cy + 4096) * 8192 + cx + 4096)) return true;
-    return false;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const key = (cy + 4096) * 8192 + cx + 4096;
+        const c = this.cells.get(key);
+        if (c) c.push(b);
+        else this.cells.set(key, [b]);
+      }
   }
-  covers(b: Omit<Placed, 'person'>): boolean {
-    return this.each(b, (key) => this.cells.get(key)?.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1));
+}
+
+/**
+ * The units that may have a label this frame, in columns kept from frame to frame: where each is on screen,
+ * its rank and distance (the order labels claim space in), its unit and rule.
+ */
+export class LabelCandidates {
+  track = new Uint32Array(0);
+  rank = new Float64Array(0);
+  dist = new Float64Array(0);
+  sx = new Float64Array(0);
+  sy = new Float64Array(0);
+  unit: (Unit | null)[] = [];
+  rule: (LabelRule | null)[] = [];
+  private idx = new Uint32Array(0);
+  private packed = new Float64Array(0);
+
+  /** Room for `n` candidates. */
+  ensure(n: number): this {
+    if (this.track.length < n) {
+      const m = Math.max(n, this.track.length * 2, 64);
+      this.track = new Uint32Array(m);
+      this.rank = new Float64Array(m);
+      this.dist = new Float64Array(m);
+      this.sx = new Float64Array(m);
+      this.sy = new Float64Array(m);
+      this.idx = new Uint32Array(m);
+    }
+    return this;
   }
-  add(b: Placed): void {
-    this.each(b, (key) => {
-      const c = this.cells.get(key);
-      if (c) c.push(b);
-      else this.cells.set(key, [b]);
-    });
+
+  /** The first `n` candidates' indices, most important first (rank, then the nearest); their unit and rule let go past `n`. */
+  order(n: number): Uint32Array {
+    for (let i = n; i < this.unit.length; i++) {
+      this.unit[i] = null;
+      this.rule[i] = null;
+    }
+    const idx = this.idx.subarray(0, n);
+    const { rank, dist } = this;
+    if (n > PACK_INDEX || this.packed.length < n) {
+      if (n > PACK_INDEX) {
+        for (let i = 0; i < n; i++) idx[i] = i;
+        return idx.sort((a, b) => rank[a] - rank[b] || dist[a] - dist[b]);
+      }
+      this.packed = new Float64Array(this.track.length);
+    }
+    // Rank, distance (a sixteenth of a data unit, ties by index) and index in one number each, sorted as numbers:
+    // no comparator called a few thousand times a frame.
+    const keys = this.packed.subarray(0, n);
+    for (let i = 0; i < n; i++) keys[i] = (rank[i] * 4294967296 + Math.min(4294967295, Math.floor(dist[i] * 16))) * PACK_INDEX + i;
+    keys.sort();
+    for (let i = 0; i < n; i++) idx[i] = keys[i] % PACK_INDEX;
+    return idx;
   }
+}
+
+/** Candidates the packed sort takes (2^17): rank (below 8), distance (32 bits) and index fit a double's 53 bits. */
+const PACK_INDEX = 131072;
+
+/** Where a label goes beside its unit, in the order tried: above, right, left, below, above right, above left. */
+function spotDx(spot: number, w: number, m: number): number {
+  return spot === 0 || spot === 3 ? -w / 2 : spot === 1 ? m + 2 : spot === 2 ? -w - m - 2 : spot === 4 ? m : -w - m;
+}
+function spotDy(spot: number, h: number, m: number): number {
+  return spot === 0 ? -h - m : spot === 1 || spot === 2 ? -h / 2 : spot === 3 ? m : -h - m * 0.7;
 }
 
 /** Select a unit and follow it with the camera. */
@@ -122,6 +210,11 @@ export function ReplayOverlay() {
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
   const texts = useRef(new Map<number, LabelText>());
+  const labelGrid = useRef(new LabelGrid());
+  const unitRules = useRef<{ d: unknown; rules: unknown; weaponMarks: boolean; of: Map<Unit, { base: LabelRule; show: boolean; rank: number }> }>({ d: null, rules: null, weaponMarks: false, of: new Map() });
+  const candidates = useRef(new LabelCandidates());
+  const projected = useRef({ x: 0, y: 0 });
+  const projectedUp = useRef({ x: 0, y: 0 });
   const frameNo = useRef(0);
   /** The dataset whose label glyphs were drawn ahead (`NativeLabels.warm`). */
   const warmed = useRef<unknown>(null);
@@ -275,9 +368,13 @@ export function ReplayOverlay() {
       if (p !== null && p !== r.targetPerson && engine.liveTracks.some((tr) => tr.person === p)) useReplayStore.setState({ targetPerson: p });
     }
 
-    const pos = new Map<number, { x: number; y: number; z: number }>();
-    for (const tr of engine.liveTracks) pos.set(tr.person, tr);
-    const refPos = r.follow !== null ? pos.get(r.follow) : undefined;
+    const live = engine.liveTracks;
+    // A live track by person, looked up where one is wanted: a map of every unit made a frame cost more.
+    const posOf = (person: number) => {
+      for (const tr of live) if (tr.person === person) return tr;
+      return undefined;
+    };
+    const refPos = r.follow !== null ? posOf(r.follow) : undefined;
     const ref = r.follow !== null && refPos ? { person: r.follow, pos: refPos } : null;
     const ctxOf = (unit: Unit, person: number, p: { x: number; y: number; z: number }): FieldContext => ({
       d: dataset,
@@ -293,28 +390,16 @@ export function ReplayOverlay() {
     });
 
     // ---- labels, most important first, each where it does not cover another
+    // Every unit's place, also where the GPU places the figures (which keeps only the units in question on the CPU).
+    if (showLabels) engine.askAllTracks();
     const cam = engine.cameraPose().position;
     const weaponMarks = useStore.getState().team.weaponMarks;
-    const order = engine.liveTracks
-      .map((tr) => {
-        const unit = ui.units[ui.personUnit[tr.person]];
-        const special =
-          r.follow === tr.person ? 0 : unit && r.selected === unit.key ? 1 : r.pair?.includes(tr.person) || r.pairFrom === tr.person || r.targetPerson === tr.person ? 2 : null;
-        // Each kind of object labelled by its own rule; the units in question by theirs.
-        // Decoys and shells are never labelled; weapons only as their rule (or "drop lines and labels on weapons") says.
-        const base = unit ? r.labelRules[labelCategory(dataset, unit, special !== null)] : r.labelRules.ground;
-        const rule = unit && special === null && (unit.decoy || (unit.kind === 'weapon' && weaponMarks)) ? { ...base, show: !unit.decoy } : base;
-        const rank = labelRank(special, rule.priority);
-        return { tr, unit, rank, rule, base, dist: Math.hypot(tr.x - cam.x, tr.y - cam.y, tr.z - cam.z) };
-      })
-      .sort((a, b) => a.rank - b.rank || a.dist - b.dist);
     const out: Placed[] = [];
-    const grid = new LabelGrid();
+    const grid = labelGrid.current;
+    grid.clear();
     const seen = new Set<number>();
     const fno = ++frameNo.current;
     const prefs = unitPrefs();
-    // Each label made afresh every `period` frames, a different share of them each frame.
-    const period = Math.max(LABEL_TEXT_FRAMES, Math.ceil(order.length / TEXTS_PER_FRAME));
     const cache = texts.current;
     // Not known before the observer's first answer: no labels placed until then (a frame).
     if (!size.current) return;
@@ -323,102 +408,172 @@ export function ReplayOverlay() {
     const scale = r.labelScale;
     // The CSS side (--label-scale) is set on the document by App, for every kind of label.
     const limits = r.limits.on && (r.limits.floor !== null || r.limits.ceiling !== null) ? r.limits : null;
-    // One label a unit: its newest track. A track that has just ended can still be drawn beside the next for a moment.
-    const newest = new Map<Unit, number>();
-    for (const { tr, unit } of order) {
-      if (!unit) continue;
-      const was = newest.get(unit);
-      const start = (p: number) => unit.spans[unit.persons.indexOf(p)]?.[0] ?? 0;
-      if (was === undefined || start(tr.person) > start(was)) newest.set(unit, tr.person);
-    }
     // The words for members watching as video, anchored in the world (`videoLabels.ts`).
     const said: WorldLabel[] = [];
     const wanted = labelsWanted();
     // In the app the native viewport draws the labels from their words (`NativeLabels.text`).
     const drawnNatively = nativeLabels.on;
+    // One label a unit: its newest track. A track that has just ended can still be drawn beside the next for a moment.
+    // (Only units of more than one track need looking at.)
+    const newest = new Map<Unit, number>();
+    for (const tr of live) {
+      const unit = ui.units[ui.personUnit[tr.person]];
+      if (!unit || unit.persons.length < 2) continue;
+      const was = newest.get(unit);
+      const start = (p: number) => unit.spans[unit.persons.indexOf(p)]?.[0] ?? 0;
+      if (was === undefined || start(tr.person) > start(was)) newest.set(unit, tr.person);
+    }
+    // The units that may have a label, with their place on screen: those off it only for members watching as
+    // video. Sorted, placed and given words below; thousands of units go through here a frame (`LabelCandidates`).
+    const view = engine.viewSize();
+    const c = candidates.current.ensure(live.length);
+    // Each unit's rule and rank when it is not one in question, kept while the rules and the data stay.
+    const rk = unitRules.current;
+    if (rk.d !== dataset || rk.rules !== r.labelRules || rk.weaponMarks !== weaponMarks) {
+      rk.d = dataset;
+      rk.rules = r.labelRules;
+      rk.weaponMarks = weaponMarks;
+      rk.of = new Map();
+    }
+    const rules = rk.of;
+    const pt = projected.current;
+    let nc = 0;
+    let warm = false;
+    for (let i = 0; i < live.length; i++) {
+      const tr = live[i];
+      const unit = ui.units[ui.personUnit[tr.person]];
+      if (!unit) continue;
+      const special =
+        r.follow === tr.person ? 0 : r.selected === unit.key ? 1 : r.pair?.includes(tr.person) || r.pairFrom === tr.person || r.targetPerson === tr.person ? 2 : null;
+      if (special !== null && special <= 1) warm = true;
+      if (!showLabels && (special === null || special > 1)) continue;
+      if (unit.persons.length > 1 && newest.get(unit) !== tr.person) continue;
+      // Each kind of object labelled by its own rule; the units in question by theirs.
+      // Decoys and shells are never labelled; weapons only as their rule (or "drop lines and labels on weapons") says.
+      let base: LabelRule;
+      let show: boolean;
+      let rank: number;
+      if (special === null) {
+        // The same frame after frame: worked out once a unit (`unitRules`).
+        let u = rules.get(unit);
+        if (!u) {
+          const b = r.labelRules[labelCategory(dataset, unit, false)];
+          u = { base: b, show: unit.decoy || (unit.kind === 'weapon' && weaponMarks) ? !unit.decoy : b.show, rank: labelRank(null, b.priority) };
+          rules.set(unit, u);
+        }
+        base = u.base;
+        show = u.show;
+        rank = u.rank;
+      } else {
+        base = r.labelRules[labelCategory(dataset, unit, true)];
+        show = base.show;
+        rank = labelRank(special, base.priority);
+      }
+      // A kind of object whose rule hides its labels is labelled only when it is one in question.
+      if (rank > 2 && !show) continue;
+      // The caster's tag names it by its ring: one name, not two (FB12-M4).
+      if (namedByCaster(tr.person)) continue;
+      const ok = engine.projectTo(tr.x, tr.y, tr.z, pt, view);
+      const onScreen = ok && pt.x >= -50 && pt.y >= -50 && pt.x <= W + 50 && pt.y <= H + 50;
+      // Off the host's screen: words only for members watching as video (their own camera may see it).
+      if (!onScreen && !wanted) continue;
+      c.track[nc] = i;
+      c.rank[nc] = rank;
+      const dx = tr.x - cam.x, dy = tr.y - cam.y, dz = tr.z - cam.z;
+      c.dist[nc] = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      c.sx[nc] = ok ? pt.x : NaN;
+      c.sy[nc] = ok ? pt.y : NaN;
+      c.unit[nc] = unit;
+      c.rule[nc] = base;
+      nc++;
+    }
+    const order = c.order(nc);
+    // Each label made afresh every `period` frames, a different share of them each frame (by the units live, not
+    // those in view: a period that moved with the camera brought turns early).
+    const period = Math.max(LABEL_TEXT_FRAMES, Math.ceil(live.length / TEXTS_PER_FRAME));
     // Their glyphs drawn in idle time before the first frame that shows them (`NativeLabels.warm`).
-    if (drawnNatively && (showLabels || order.some((o) => o.rank <= 1)) && warmed.current !== dataset) {
+    if (drawnNatively && (showLabels || warm) && warmed.current !== dataset) {
       warmed.current = dataset;
       nativeLabels.warm('replay-label', labelChars(ui.units));
     }
-    for (const { tr, unit, rank, rule, base } of order) {
-      if (!unit || newest.get(unit) !== tr.person) continue;
-      // The caster's tag names it by its ring: one name, not two (FB12-M4).
-      if (namedByCaster(tr.person)) continue;
-      if (!showLabels && rank > 1) continue;
-      // A kind of object whose rule hides its labels is labelled only when it is one in question.
-      if (rank > 2 && !rule.show) continue;
-      const p = engine.project(tr.x, tr.y, tr.z);
-      const onScreen = !!p && p.x >= -50 && p.y >= -50 && p.x <= W + 50 && p.y <= H + 50;
-      // Off the host's screen: words only for members watching as video (their own camera may see it).
-      if (!onScreen && !wanted) continue;
-      let words = cache.get(tr.person);
-      if (
-        !words ||
-        rank <= 2 ||
-        (tr.person + fno) % period === 0 ||
-        words.rule !== base ||
-        words.fields !== r.labelFields ||
-        words.prefs !== prefs ||
-        words.follow !== r.follow
-      ) {
-        const c = ctxOf(unit, tr.person, tr);
-        const head: string[] = [];
-        const nums: string[] = [];
-        for (const f of ruleFields(dataset, rule, r.labelFields, unitCategory(dataset, unit))) {
-          const v = fieldText(c, f, team);
-          if (!v) continue;
-          if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
-          else head.push(v);
-        }
-        if (!head.length) head.push(unit.name);
-        const lines = [head.join(' · ')];
-        if (nums.length) lines.push(nums.join(' · '));
-        // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
-        let longest = 0;
-        for (const l of lines) longest = Math.max(longest, l.length);
-        words = { text: lines.join('\n'), w: longest * 6.2 + 12, h: lines.length * 14 + 4, rule: base, fields: r.labelFields, prefs, follow: r.follow, frame: fno };
-        cache.set(tr.person, words);
+    const makeWords = (tr: (typeof live)[number], unit: Unit, base: LabelRule): LabelText => {
+      const ctx = ctxOf(unit, tr.person, tr);
+      const head: string[] = [];
+      const nums: string[] = [];
+      for (const f of ruleFields(dataset, base, r.labelFields, unitCategory(dataset, unit))) {
+        const v = fieldText(ctx, f, team);
+        if (!v) continue;
+        if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
+        else head.push(v);
       }
+      if (!head.length) head.push(unit.name);
+      const lines = [head.join(' · ')];
+      if (nums.length) lines.push(nums.join(' · '));
+      // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
+      let longest = 0;
+      for (const l of lines) longest = Math.max(longest, l.length);
+      const words = { text: lines.join('\n'), w: longest * 6.2 + 12, h: lines.length * 14 + 4, rule: base, fields: r.labelFields, prefs, follow: r.follow, frame: fno, made: fno, shown: -1 };
+      cache.set(tr.person, words);
+      return words;
+    };
+    const pu = projectedUp.current;
+    let fresh = 0;
+    for (let o = 0; o < nc; o++) {
+      const ci = order[o];
+      const tr = live[c.track[ci]];
+      const unit = c.unit[ci]!;
+      const base = c.rule[ci]!;
+      const rank = c.rank[ci];
+      const px = c.sx[ci];
+      const py = c.sy[ci];
+      const onScreen = px >= -50 && py >= -50 && px <= W + 50 && py <= H + 50;
+      let words = cache.get(tr.person);
+      // Words never made: at most `TEXTS_PER_FRAME` a frame beside the ones in question, the rest in the frames after
+      // (thousands of labels turned on at once made all their words in one frame).
+      if (!words && rank > 2 && fresh >= TEXTS_PER_FRAME) continue;
+      if (!words) fresh++;
+      if (!words || rank <= 2 || words.rule !== base || words.fields !== r.labelFields || words.prefs !== prefs || words.follow !== r.follow) words = makeWords(tr, unit, base);
+      // Its turn to be made afresh: where it was drawn last frame. A label covered keeps its words (only their size
+      // is read) until it is drawn again, and is made afresh then if they are older than its turn.
+      else if ((tr.person + fno) % period === 0 && words.shown === fno - 1) words = makeWords(tr, unit, base);
       words.frame = fno;
-      const text = words.text;
       const w = words.w * scale;
       const h = words.h * scale;
-      if (!onScreen || !p) {
+      if (!onScreen) {
         const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
-        said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: 'replay-label', dx: -w / 2, dy: -h - (rank === 0 ? 22 : 10), st: { borderLeftColor: color } });
+        said.push({ p: [tr.x, tr.y, tr.z], t: words.text, g: 'replay-overlay', k: 'replay-label', dx: -w / 2, dy: -h - (rank === 0 ? 22 : 10), st: { borderLeftColor: color } });
         continue;
       }
       // Clear of the figure: as far out as about six metres of it reach on screen, within reason.
-      const up = engine.project(tr.x, tr.y + 8 * k, tr.z);
-      const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? Math.hypot(up.x - p.x, up.y - p.y) : 10));
-      const spots = [
-        [-w / 2, -h - m],
-        [m + 2, -h / 2],
-        [-w - m - 2, -h / 2],
-        [-w / 2, m],
-        [m, -h - m * 0.7],
-        [-w - m, -h - m * 0.7],
-      ];
-      let at: [number, number] | null = null;
-      for (const [dx, dy] of spots) {
-        const box = { x0: p.x + dx, y0: p.y + dy, x1: p.x + dx + w, y1: p.y + dy + h };
-        if (!r.declutter || rank <= 1 || !grid.covers(box)) {
-          at = [box.x0, box.y0];
-          const b = { ...box, person: tr.person };
+      const up = engine.projectTo(tr.x, tr.y + 8 * k, tr.z, pu, view);
+      const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? Math.hypot(pu.x - px, pu.y - py) : 10));
+      let atX = NaN;
+      let atY = NaN;
+      for (let spot = 0; spot < 6; spot++) {
+        const x0 = px + spotDx(spot, w, m);
+        const y0 = py + spotDy(spot, h, m);
+        if (!r.declutter || rank <= 1 || !grid.covers(x0, y0, x0 + w, y0 + h)) {
+          atX = x0;
+          atY = y0;
+          const b = { x0, y0, x1: x0 + w, y1: y0 + h, person: tr.person };
           out.push(b);
           grid.add(b);
           break;
         }
       }
-      if (!at) continue;
+      if (Number.isNaN(atX)) continue;
+      if (fno - words.made > period) words = makeWords(tr, unit, base);
+      words.shown = fno;
       seen.add(tr.person);
+      // Placed exactly where the GPU places its figure from the next frame on (`Engine.labelPlaced`).
+      engine.labelPlaced(tr.person);
+      const text = words.text;
       const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
       if (drawnNatively) {
         // Drawn by the native viewport from the words alone: no element of the page laid out or read back each frame.
         const cls = labelClass(r, unit, tr.person, !!limits && unit.kind !== 'weapon' && limitSide(tr.y / k, limits) !== 0);
-        nativeLabels.text(labelKey(tr.person), tr.x, tr.y, tr.z, at[0] - p.x, at[1] - p.y, text, cls, `border-left-color:${color}`);
-        if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: cls, dx: at[0] - p.x, dy: at[1] - p.y, st: { borderLeftColor: color } });
+        nativeLabels.text(labelKey(tr.person), tr.x, tr.y, tr.z, atX - px, atY - py, text, cls, `border-left-color:${color}`);
+        if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: cls, dx: atX - px, dy: atY - py, st: { borderLeftColor: color } });
         continue;
       }
       let el = nodes.current.get(tr.person);
@@ -430,7 +585,7 @@ export function ReplayOverlay() {
       }
       unseen.current.delete(el);
       if (el.style.display) el.style.display = '';
-      el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
+      el.style.transform = `translate(${atX.toFixed(1)}px, ${atY.toFixed(1)}px)`;
       nativeLabels.anchor(el, tr.x, tr.y, tr.z);
       setWords(el, text);
       if (el.style.borderLeftColor !== color) el.style.borderLeftColor = color;
@@ -440,7 +595,7 @@ export function ReplayOverlay() {
       el.classList.toggle('ai', unit.kind !== 'player');
       // Outside the altitude restriction: the label turns red.
       el.classList.toggle('alarm', !!limits && unit.kind !== 'weapon' && limitSide(tr.y / k, limits) !== 0);
-      if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: el.className, dx: at[0] - p.x, dy: at[1] - p.y, st: { borderLeftColor: color } });
+      if (wanted) said.push({ p: [tr.x, tr.y, tr.z], t: text, g: 'replay-overlay', k: el.className, dx: atX - px, dy: atY - py, st: { borderLeftColor: color } });
     }
     placed.current = out;
     // Words of units gone from the view a while are let go.
@@ -465,7 +620,7 @@ export function ReplayOverlay() {
     if (card) {
       const at = cursor.current;
       const hit = at ? nearestTrack(engine, at.x, at.y, out, true) : null;
-      const tr = hit !== null ? pos.get(hit) : undefined;
+      const tr = hit !== null ? posOf(hit) : undefined;
       const unit = hit !== null ? ui.units[ui.personUnit[hit]] : undefined;
       if (at && hit !== null && tr && unit) {
         const c = ctxOf(unit, hit, tr);
@@ -487,8 +642,8 @@ export function ReplayOverlay() {
     }
 
     // ---- the pair: a line between them and its numbers at the middle
-    const a = r.pair ? pos.get(r.pair[0]) : undefined;
-    const b = r.pair ? pos.get(r.pair[1]) : undefined;
+    const a = r.pair ? posOf(r.pair[0]) : undefined;
+    const b = r.pair ? posOf(r.pair[1]) : undefined;
     const pa = a ? engine.project(a.x, a.y, a.z) : null;
     const pb = b ? engine.project(b.x, b.y, b.z) : null;
     if (line.current && lineText.current) {

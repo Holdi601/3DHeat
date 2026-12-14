@@ -15,6 +15,7 @@ import { requestFlightSeries } from '../../data/flight';
 import type { Engine } from '../../render/engine';
 import type { Dataset } from '../../state/types';
 import { MotionModel } from '../../figures/motion';
+import { useStore } from '../../state/store';
 import { heightsSettling } from '../../state/lineage';
 import { aimSteps } from '../../figures/aim';
 import { firesSteps } from '../../data/fires';
@@ -75,6 +76,11 @@ export function warmReplay(engine: Engine | null, d: Dataset, session: number, p
     while (idle.timeRemaining() >= MIN_IDLE_MS && performance.now() < until) {
       // The motion model first (a step of it each call, `data/slices.ts`), then the figures, then the tracks.
       if (!motionDone) {
+        // Not where the GPU places the units: nothing there reads it, and it holds about 31 bytes a row.
+        if (engine?.placesOnGpu(d) && useStore.getState().team.figures) {
+          motionDone = true;
+          continue;
+        }
         MotionModel.of(d);
         // Heights still settling: the model waits for the ground fit's dataset (`heightsSettling`), the frames make it.
         motionDone = MotionModel.ready(d) || heightsSettling(d);
