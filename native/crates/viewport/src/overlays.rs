@@ -6,7 +6,6 @@
 //! instances are kept, uploaded only when the page sends a new array; the uniforms of each draw
 //! go into the frame's uniform ring like every other draw's.
 
-use wgpu::util::DeviceExt;
 
 use crate::generated::*;
 use crate::packet::{self, Packet, Spawns, Zones};
@@ -139,7 +138,7 @@ impl Overlays {
 
     /// A packet's kept arrays, when new.
     pub fn take(&mut self, device: &wgpu::Device, o: &packet::Overlays) {
-        let mk = |label: &str, v: &[f32]| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
+        let mk = |label: &str, v: &[f32]| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
         if let Some(v) = o.zones.as_ref().and_then(|z| z.verts.as_ref()).filter(|v| !v.is_empty()) {
             self.zone_buf = Some(mk("zones", v));
         }

@@ -276,12 +276,19 @@ impl Tracks {
                     if i < 4 {
                         // The table, its chunk spans, then the aim keys (`writeTracksUniform` lane 41 says where).
                         let (at, n) = if i == 0 { (at0, at0 + (parts[0].len() + aim.len()) as u64 * 4) } else { (0, parts[i].len() as u64 * 4) };
+                        // In a scope of its own: a refused buffer has no mapping to fill (a full card,
+                        // `crate::buffer_init`); it is said as memory and stays empty, the device stays.
+                        let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
                         let b = device.create_buffer(&wgpu::BufferDescriptor { label: Some(l), size: n.max(16).next_multiple_of(4), usage: s | dst, mapped_at_creation: true });
-                        fill_mapped(&b, at, parts[i]);
-                        if i == 0 {
-                            fill_mapped(&b, at + parts[0].len() as u64 * 4, aim);
+                        if let Some(e) = pollster::block_on(scope.pop()) {
+                            crate::report_memory("viewport: the graphics card's memory is full", &format!("{l} ({n} bytes): {e}"));
+                        } else {
+                            fill_mapped(&b, at, parts[i]);
+                            if i == 0 {
+                                fill_mapped(&b, at + parts[0].len() as u64 * 4, aim);
+                            }
+                            b.unmap();
                         }
-                        b.unmap();
                         if i > 0 {
                             want[i] = n;
                             got[i] = n;

@@ -61,6 +61,25 @@ fn a_full_card_refuses_a_chunk_and_keeps_the_device() {
     }
     // A second refusal (the chunk thread stops at the first, the heat sums and the world grid ask on their own).
     assert!(mapped_or_full(&r.device, "chunk times", bytes).is_err());
+    // The card filled to its threshold with buffers of 64 MB; a buffer made with its contents then
+    // is refused without a panic (wgpu's `create_buffer_init` panicked on it and ended the viewport's
+    // thread: capacity benchmark 2026-12-14, "Buffer with 'grid' label is invalid").
+    let mut held = Vec::new();
+    for _ in 0..512 {
+        let scope = r.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let b = r.device.create_buffer(&wgpu::BufferDescriptor { label: Some("filler"), size: 64 << 20, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        if pollster::block_on(scope.pop()).is_some() {
+            break;
+        }
+        held.push(b);
+    }
+    let contents = vec![7u8; 64 << 20];
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let refused = heat3d_viewport::buffer_init(&r.device, &wgpu::util::BufferInitDescriptor { label: Some("grid"), contents: &contents, usage: wgpu::BufferUsages::VERTEX });
+    drop(refused);
+    // Its own scope took the refusal: none is left for this one.
+    assert!(pollster::block_on(scope.pop()).is_none());
+    drop(held);
     // The device stays: a small buffer is made, a frame's work submitted and finished.
     let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
     r.clear_dataset(false);

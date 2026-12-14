@@ -15,7 +15,6 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::time::Instant;
 
-use wgpu::util::DeviceExt;
 
 use crate::generated::*;
 use crate::overlays::ZoneSlot;
@@ -2668,7 +2667,7 @@ impl Renderer {
         if v.is_empty() {
             v.resize(7, 0.0);
         }
-        let buf = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("grid"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX });
+        let buf = crate::buffer_init(&self.device, &wgpu::util::BufferInitDescriptor { label: Some("grid"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX });
         self.grid = Some((sig, buf, n));
     }
 
@@ -4273,7 +4272,7 @@ mod tests {
     /// The level thread waits for its copies without `poll(Wait)`: that holds wgpu's resource
     /// lock (read) for the whole copy, `present` asks for it (write), and every frame stalls
     /// behind the level (draws of 16-67 ms while a big level's slabs came in). And it fills its
-    /// buffers and textures through its own staging (`stage.rs`): `create_buffer_init` and
+    /// buffers and textures through its own staging (`stage.rs`): `buffer_init` (wgpu's `create_buffer_init`) and
     /// `write_texture` leave the copies for whichever thread submits next, the render thread's
     /// frames (draws of 53-57 ms, presents up to 116 ms while a big level came in).
     #[test]
@@ -4294,11 +4293,11 @@ mod tests {
         let wait = &stage[w0..w0 + stage[w0..].find("\n}\n").unwrap()];
         assert!(wait.contains("PollType::Poll") && !wait.contains("PollType::Wait"));
         // No queue writes and no buffers made with their contents on the stager's path.
-        assert!(!stage.contains("write_buffer(") && !stage.contains("write_texture(") && !stage.contains("create_buffer_init("));
+        assert!(!stage.contains("write_buffer(") && !stage.contains("write_texture(") && !stage.contains("buffer_init("));
         let occ = norm(include_str!("occlusion.rs"));
         let made = &occ[occ.find("    fn made(").unwrap()..];
         let made = &made[..made.find("\n    }\n").unwrap()];
-        assert_eq!(made.matches("create_buffer_init(").count() - made.matches("contents: &[0u8; 16]").count() - made.matches("contents: bytemuck::cast_slice(&flags)").count(), 1, "the mesh's buffers only through `vb` (stager or not)");
+        assert_eq!(made.matches("crate::buffer_init(").count() - made.matches("contents: &[0u8; 16]").count() - made.matches("contents: bytemuck::cast_slice(&flags)").count(), 1, "the mesh's buffers only through `vb` (stager or not)");
     }
 
     #[test]

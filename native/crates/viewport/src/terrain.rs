@@ -136,7 +136,6 @@ impl Terrain {
 
     /// One of the page's terrain messages (`LEVEL_TERRAIN`, `LEVEL_TERRAIN_TILE`, `LEVEL_BOXES`).
     pub fn message(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, b: &[u8]) -> anyhow::Result<()> {
-        use wgpu::util::DeviceExt;
         let w = |k: usize| -> anyhow::Result<u32> {
             anyhow::ensure!(b.len() >= k * 4 + 4, "terrain message short");
             Ok(u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]))
@@ -195,7 +194,7 @@ impl Terrain {
                         wgpu::BindGroupEntry { binding: 2, resource: self.uniform.as_entire_binding() },
                     ],
                 });
-                let init = |label: &str, data: &[u8], usage| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
+                let init = |label: &str, data: &[u8], usage| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage });
                 self.bytes = side as u64 * side as u64 * 3 * layers as u64;
                 self.tiles = Some(Tiles {
                     heights,
@@ -243,7 +242,7 @@ impl Terrain {
                 }
                 let data = words(3, count * BOX_FLOATS as usize)?;
                 anyhow::ensure!(crate::occlusion::buffer_fits(device, data.len() as u64), "a cell of {count} boxes past the device's buffer size");
-                let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("boxes"), contents: data, usage: wgpu::BufferUsages::VERTEX });
+                let buf = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("boxes"), contents: data, usage: wgpu::BufferUsages::VERTEX });
                 self.bytes += buf.size();
                 self.cells.insert(id, (buf, count as u32));
             }

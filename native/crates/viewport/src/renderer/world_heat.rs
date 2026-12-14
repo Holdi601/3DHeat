@@ -451,8 +451,8 @@ impl WorldHeat {
         let y0 = edges[0] as f64;
         let rel = words(edges.iter().map(|e| (*e as f64 - y0) as f32).collect());
         let abs = words(edges.clone());
-        let edges_rel = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat layers"), contents: bytemuck::cast_slice(&rel), usage: storage });
-        let edges_abs = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat layers (world)"), contents: bytemuck::cast_slice(&abs), usage: storage });
+        let edges_rel = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("world heat layers"), contents: bytemuck::cast_slice(&rel), usage: storage });
+        let edges_abs = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("world heat layers (world)"), contents: bytemuck::cast_slice(&abs), usage: storage });
         if let Some(e) = pollster::block_on(oom.pop()) {
             crate::report_memory("viewport: no room for the world heat grid", &format!("{nx} x {ny} x {nz}: {e}"));
             return false;
@@ -476,7 +476,7 @@ impl WorldHeat {
     fn start(&mut self, device: &wgpu::Device, w: WorldFold, seq: u32, look: Look) {
         let mut taps = w.taps;
         taps.resize(taps.len().max(4), 0.0);
-        let taps = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat taps"), contents: bytemuck::cast_slice(&taps), usage: wgpu::BufferUsages::STORAGE });
+        let taps = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("world heat taps"), contents: bytemuck::cast_slice(&taps), usage: wgpu::BufferUsages::STORAGE });
         self.fold = Some(Fold { seq, look, across: true, next: 0, t: w.t, ty: w.ty, taps });
     }
 
@@ -853,7 +853,7 @@ impl Renderer {
         if packed.is_empty() {
             return wait;
         }
-        let blocks = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("world heat blocks"), contents: bytemuck::cast_slice(&packed), usage: wgpu::BufferUsages::STORAGE });
+        let blocks = crate::buffer_init(&self.device, &wgpu::util::BufferInitDescriptor { label: Some("world heat blocks"), contents: bytemuck::cast_slice(&packed), usage: wgpu::BufferUsages::STORAGE });
         let wedges = kind != BinKind::Bin && p.flag(F_DIRECTION_ON) && p.f(F_DIR_HALF) < std::f32::consts::PI;
         let mut jobs: Vec<(usize, u64, u32)> = Vec::new();
         for (i, e) in plan.iter().enumerate() {

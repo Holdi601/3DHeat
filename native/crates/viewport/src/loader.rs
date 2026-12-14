@@ -166,13 +166,12 @@ impl PageChunk {
 
     /// None (said) when its rows do not fit one binding.
     pub fn upload(self, device: &wgpu::Device) -> Option<GpuChunk> {
-        use wgpu::util::DeviceExt;
         let times_bytes = self.times.as_ref().map_or(0, |t| t.len() as u64);
         if !crate::buffer_fits(device, "page chunk positions", self.positions.len() as u64, true) || !crate::buffer_fits(device, "page chunk times", times_bytes, true) {
             return None;
         }
         let mk = |label: &str, data: &[u8]| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST })
+            crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST })
         };
         let positions = mk("chunk positions", &self.positions);
         let times = self.times.as_ref().map(|t| mk("chunk times", t));
@@ -241,7 +240,6 @@ impl Parts {
 /// A filter column the page sent for one chunk: chunk, rows (0: the page has no such column),
 /// the name's length and bytes (padded to words), then the rows as f32.
 pub fn page_column(device: &wgpu::Device, bytes: &[u8]) -> anyhow::Result<(usize, String, Option<wgpu::Buffer>)> {
-    use wgpu::util::DeviceExt;
     anyhow::ensure!(bytes.len() >= 12, "column header");
     let w = |k: usize| u32::from_le_bytes([bytes[k * 4], bytes[k * 4 + 1], bytes[k * 4 + 2], bytes[k * 4 + 3]]) as usize;
     let (chunk, rows, len) = (w(0), w(1), w(2));
@@ -249,7 +247,7 @@ pub fn page_column(device: &wgpu::Device, bytes: &[u8]) -> anyhow::Result<(usize
     anyhow::ensure!(bytes.len() >= at + rows * 4, "column bytes");
     let name = String::from_utf8_lossy(&bytes[12..12 + len]).into_owned();
     let buf = (rows > 0 && crate::buffer_fits(device, "filter column", rows as u64 * 4, true)).then(|| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor {
             label: Some("filter column"),
             contents: &bytes[at..at + rows * 4],
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,

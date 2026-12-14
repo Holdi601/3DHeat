@@ -345,9 +345,9 @@ impl Figures {
             cache: None,
         });
         let (cv, ci) = cube_geometry();
-        let cube_vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("cube verts"), contents: bytemuck::cast_slice(&cv), usage: wgpu::BufferUsages::VERTEX });
-        let cube_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("cube indices"), contents: bytemuck::cast_slice(&ci), usage: wgpu::BufferUsages::INDEX });
-        let look_vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("look verts"), contents: bytemuck::cast_slice(&[0f32, 1.0]), usage: wgpu::BufferUsages::VERTEX });
+        let cube_vb = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("cube verts"), contents: bytemuck::cast_slice(&cv), usage: wgpu::BufferUsages::VERTEX });
+        let cube_ib = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("cube indices"), contents: bytemuck::cast_slice(&ci), usage: wgpu::BufferUsages::INDEX });
+        let look_vb = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("look verts"), contents: bytemuck::cast_slice(&[0f32, 1.0]), usage: wgpu::BufferUsages::VERTEX });
         let ring = VertexRing { buf: Self::ring_buffer(device, 1 << 20), data: Vec::with_capacity(1 << 20) };
         let m_line = module("line", W_LINE);
         const LINE_ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
@@ -839,7 +839,7 @@ impl Figures {
     /// A packet's kept arrays over the picture and on the ground, when new; the kept points it
     /// brings or lets go, and the lines under the units. Taking a packet twice leaves them as once.
     pub fn take_top(&mut self, device: &wgpu::Device, top: &Top) {
-        let mk = |label: &str, v: &[f32]| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
+        let mk = |label: &str, v: &[f32]| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
         if let Some(d) = top.static_data.as_ref().filter(|d| !d.is_empty()) {
             self.top_static = Some((top.static_version, mk("static top lines", d)));
         }

@@ -745,7 +745,6 @@ impl GpuMesh {
     }
 
     fn made(device: &wgpu::Device, l: &LevelMesh, label: &str, tile: bool, stager: Option<&mut crate::stage::Stager>) -> Option<Self> {
-        use wgpu::util::DeviceExt;
         let n = l.vertices.len() / 6;
         if n == 0 || l.indices.is_empty() && l.structure.is_empty() && l.water.is_empty() {
             return None;
@@ -768,7 +767,7 @@ impl GpuMesh {
             let t0 = crate::wall_ms();
             let b = match stager.borrow_mut().as_deref_mut() {
                 Some(s) => s.buffer(&format!("{label} {what}"), data, usage | wgpu::BufferUsages::COPY_SRC),
-                None => device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC }),
+                None => crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what}")), contents: data, usage: usage | wgpu::BufferUsages::COPY_SRC }),
             };
             step(&format!("{what} {} MB", data.len() >> 20), t0);
             b
@@ -776,7 +775,7 @@ impl GpuMesh {
         // Colours, UVs and tile numbers only when the mesh has them: one it has not binds a stand-in
         // of a few bytes and the shader reads white, -1 ("no texture here") and 0 (`backed`, as the
         // page's). White and -1 buffers were 740 MB on a 37M-vertex theatre, the zero tiles 150 MB more.
-        let stand_in = |what: &str| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what} (none)")), contents: &[0u8; 16], usage: wgpu::BufferUsages::VERTEX });
+        let stand_in = |what: &str| crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} {what} (none)")), contents: &[0u8; 16], usage: wgpu::BufferUsages::VERTEX });
         let vertices = vb("verts", bytemuck::cast_slice(&l.vertices[..n * 6]), wgpu::BufferUsages::VERTEX);
         let has_colours = l.colours.as_ref().is_some_and(|c| c.len() >= n * 3);
         let colours = match &l.colours {
@@ -797,7 +796,7 @@ impl GpuMesh {
             _ => (stand_in("tiles"), None),
         };
         let flags: [u32; 4] = [has_colours as u32, has_uvs as u32, tile_table.is_some() as u32, 0];
-        let backed = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} backed")), contents: bytemuck::cast_slice(&flags), usage: wgpu::BufferUsages::UNIFORM });
+        let backed = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(&format!("{label} backed")), contents: bytemuck::cast_slice(&flags), usage: wgpu::BufferUsages::UNIFORM });
         let set = |what: &str, idx: &[u32]| (!idx.is_empty()).then(|| Indices { buf: vb(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX), count: idx.len() as u32, cells: Vec::new() });
         // Big triangle sets in cells over the ground, drawn as far as the frame sees (`cells_of`),
         // far cells from coarser copies (`add_lods`); a textured mesh's vertices join only where
@@ -959,7 +958,6 @@ pub fn build_indices(device: &wgpu::Device, ground: &[u32], structure: &[u32], e
 
 /// `build_indices`, on the level thread through `stager` (`stage.rs`) when given.
 pub fn build_indices_with(device: &wgpu::Device, stager: Option<&mut crate::stage::Stager>, ground: &[u32], structure: &[u32], edges: &[u32], glass: usize) -> Option<BuiltIndices> {
-    use wgpu::util::DeviceExt;
     if [ground.len(), structure.len(), edges.len()].into_iter().any(|n| !buffer_fits(device, n as u64 * 4)) {
         crate::note("viewport: level indices past the device's buffer size, kept the old ones");
         return None;
@@ -969,7 +967,7 @@ pub fn build_indices_with(device: &wgpu::Device, stager: Option<&mut crate::stag
         (!idx.is_empty()).then(|| Indices {
             buf: match stager.borrow_mut().as_deref_mut() {
                 Some(s) => s.buffer(what, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX),
-                None => device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }),
+                None => crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some(what), contents: bytemuck::cast_slice(idx), usage: wgpu::BufferUsages::INDEX }),
             },
             count: idx.len() as u32,
             cells: Vec::new(),
@@ -1049,12 +1047,11 @@ impl GpuMesh {
 
     /// The ground's edges, built (`edge_list`) off the render thread.
     pub fn set_ground_wire(&mut self, device: &wgpu::Device, edges: &[u32]) {
-        use wgpu::util::DeviceExt;
         self.ground_cpu = None;
         if edges.is_empty() || !buffer_fits(device, edges.len() as u64 * 4) {
             return;
         }
-        let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("ground edges"), contents: bytemuck::cast_slice(edges), usage: wgpu::BufferUsages::INDEX });
+        let buf = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("ground edges"), contents: bytemuck::cast_slice(edges), usage: wgpu::BufferUsages::INDEX });
         self.bytes += buf.size();
         self.ground_wire = Some(Indices { buf, count: edges.len() as u32, cells: Vec::new() });
     }

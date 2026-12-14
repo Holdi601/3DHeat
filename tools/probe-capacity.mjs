@@ -5,7 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
- *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--keep-times]
+ *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--keep-times] [--browser-args "<WebView2 arguments>"] [--gc-trace]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -326,11 +326,16 @@ const URL = arg('url', 'http://127.0.0.1:5273/');
 const LOCK = arg('lock', null);
 const LOCK_TASK = arg('lock-task', null);
 const CPU_PROFILE = process.argv.includes('--cpu-profile');
+/** `--gc-trace`: a trace of the page's garbage collections while each mode is timed (app only), written as
+ *  `<name>.gc.json`, with the collections' kinds, reasons and time printed. */
+const GC_TRACE = process.argv.includes('--gc-trace');
 const LABELS = process.argv.includes('--labels');
 /** `--gpu-tracks on|off`: the figures placed by the GPU (or on the CPU) whatever their number; default: the viewer's choice. */
 const GPU_TRACKS = arg('gpu-tracks', null);
 /** The app's window never shown. */
 const HIDDEN = process.argv.includes('--hidden');
+/** `--browser-args "<args>"`: more WebView2 browser arguments for the app's page (e.g. `--js-flags=...`). */
+const BROWSER_ARGS = arg('browser-args', '');
 /** `--at x,y`: where the shown window goes (screen pixels; default 0,0 = the primary screen). Off every screen (e.g. -3000,0) keeps it out of sight. */
 const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
 const STRICT = process.argv.includes('--strict');
@@ -841,7 +846,7 @@ async function openApp() {
   const app = spawn(EXE, [], {
     env: {
       ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}${BROWSER_ARGS ? ` ${BROWSER_ARGS}` : ''}`,
       HEAT3D_HIDDEN_WINDOW: '1',
       // Each pass's GPU time and each CPU phase, read with the present times (`viewport_times` "passes").
       ...(PASSES ? { HEAT3D_VIEWPORT_PROFILE: '1' } : {}),
@@ -878,6 +883,7 @@ async function openApp() {
   const shown = HIDDEN ? 'hidden' : showWithoutFocus(app.pid);
   return {
     page,
+    browser,
     pid: app.pid,
     close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(3000)),
     shown,
@@ -983,6 +989,31 @@ async function load(page, files) {
       return { ok: false, error: String(e?.message ?? e), loadMs: performance.now() - t0 };
     }
   }, MAPPING);
+}
+
+const GC_CATEGORIES = ['disabled-by-default-v8.gc', 'v8', 'blink_gc', 'devtools.timeline'];
+
+/** Stops the GC trace, writes it as `<name>.gc.json` and prints the collections on the page's main thread by kind
+ *  and reason (what starts them: an allocation, the memory reducer, external memory, Blink's own heap). */
+async function gcOut(browser, name) {
+  const buf = await browser.stopTracing();
+  writeFileSync(join(OUT, `${name}.gc.json`), buf);
+  const ev = JSON.parse(buf.toString('utf8')).traceEvents ?? [];
+  const main = new Set(ev.filter((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain').map((e) => `${e.pid}:${e.tid}`));
+  const span = ev.filter((e) => e.ts > 0).map((e) => e.ts);
+  const secs = span.length ? (Math.max(...span) - Math.min(...span)) / 1e6 : 0;
+  const by = new Map();
+  for (const e of ev) {
+    if (e.ph !== 'X' || !main.has(`${e.pid}:${e.tid}`) || !/GC|gc|Scavenge|Mark|Sweep|Compact|Oilpan/.test(e.name)) continue;
+    const why = e.args?.reason ?? e.args?.data?.reason ?? e.args?.type ?? e.args?.data?.type ?? e.args?.priority ?? '';
+    const k = `${e.name}${why !== '' ? ` (${why})` : ''}`;
+    const o = by.get(k) ?? { n: 0, ms: 0 };
+    o.n++;
+    o.ms += (e.dur ?? 0) / 1000;
+    by.set(k, o);
+  }
+  console.log(`  gc trace ${name}: ${secs.toFixed(1)} s, page main thread`);
+  for (const [k, o] of [...by].sort((a, b) => b[1].ms - a[1].ms).slice(0, 14)) console.log(`    ${o.ms.toFixed(0).padStart(6)} ms ${String(o.n).padStart(5)} x  ${k}`);
 }
 
 /** Stops the page's CPU profile, writes it as `<name>.cpuprofile` and prints its heaviest functions by self time. */
@@ -1160,6 +1191,7 @@ async function runLoad(rows, modes) {
         label = mode;
         let got;
         const cdp = CPU_PROFILE ? await s.page.context().newCDPSession(s.page) : null;
+        const gcTrace = GC_TRACE && s.browser ? await s.browser.startTracing(s.page, { categories: GC_CATEGORIES }).then(() => true, () => false) : false;
         if (cdp) {
           await cdp.send('Profiler.enable');
           await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
@@ -1190,6 +1222,7 @@ async function runLoad(rows, modes) {
           continue;
         } finally {
           if (cdp) await profileOut(cdp, `${TARGET}-${MAP}-${rows / 1e6}M-${mode}`).catch(() => {});
+          if (gcTrace) await gcOut(s.browser, `${TARGET}-${MAP}-${rows / 1e6}M-${mode}`).catch((e) => console.log(`  gc trace: ${e?.message ?? e}`));
         }
         const { r, gpu } = got;
         // The page's columns given back while shown: nothing is drawn, so the frames say nothing of the rows.

@@ -90,6 +90,31 @@ pub fn buffer_fits(device: &wgpu::Device, label: &str, bytes: u64, storage: bool
     ok
 }
 
+/// `DeviceExt::create_buffer_init` that survives a full card: the buffer is made in an out-of-memory
+/// scope of its own and filled only when the card took it. wgpu's own panics on a refused buffer
+/// (it maps it to fill it), which ended the viewport's thread (capacity benchmark 2026-12-14, a
+/// load past the card's memory: "Buffer with 'grid' label is invalid"). A refused buffer is said as
+/// memory and handed back as it is: the pass that binds it fails that frame, the device stays.
+pub fn buffer_init(device: &wgpu::Device, desc: &wgpu::util::BufferInitDescriptor) -> wgpu::Buffer {
+    let unpadded = desc.contents.len() as u64;
+    if unpadded == 0 {
+        return device.create_buffer(&wgpu::BufferDescriptor { label: desc.label, size: 0, usage: desc.usage, mapped_at_creation: false });
+    }
+    let mask = wgpu::COPY_BUFFER_ALIGNMENT - 1;
+    let size = ((unpadded + mask) & !mask).max(wgpu::COPY_BUFFER_ALIGNMENT);
+    let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let buf = device.create_buffer(&wgpu::BufferDescriptor { label: desc.label, size, usage: desc.usage, mapped_at_creation: true });
+    if let Some(e) = pollster::block_on(scope.pop()) {
+        report_memory("viewport: the graphics card's memory is full", &format!("{} ({size} bytes): {e}", desc.label.unwrap_or("a buffer")));
+        return buf;
+    }
+    if let Ok(mut view) = buf.get_mapped_range_mut(..) {
+        view.slice(..unpadded as usize).copy_from_slice(desc.contents);
+    }
+    buf.unmap();
+    buf
+}
+
 /// Whether a dispatch of `groups` workgroups along one dimension fits the device; said when not.
 pub fn groups_fit(device: &wgpu::Device, label: &str, groups: u32) -> bool {
     let max = device.limits().max_compute_workgroups_per_dimension;
