@@ -109,3 +109,54 @@ export function winnerOfText(text: string): string {
   ].filter(Boolean);
   return said.length === 1 ? said[0] : '';
 }
+
+/** OCAP's role class of an Arma 3 soldier (each frame's `Leader`, `MG`...) as the role of the extractor's soldier units. */
+const SOLDIER_CLASS: Record<string, string> = {
+  leader: 'leader',
+  officer: 'officer',
+  mg: 'mg',
+  medic: 'medic',
+  at: 'at',
+  aa: 'aa',
+  engineer: 'engineer',
+  explosivespecialist: 'explosive',
+  gl: 'gl',
+};
+
+/** A slot's text (the lobby's "GPMG", "Asst. MG", "Coy Commander@Coy HQ") as a role: the first that matches. */
+const SOLDIER_SLOT: [RegExp, string][] = [
+  // An assistant carries a rifle and the gunner's ammunition: a rifleman.
+  [/\b(asst|assistant|ammo|ammunition)\b/i, 'rifleman'],
+  // A medic's slot may name a rank too ("Medic (WO2)").
+  [/\b(medic|cls|cmt\d?|ctm|corpsman|medical)\b/i, 'medic'],
+  [/\b(commander|leader|sl|tl|ftl|[12]?ic|sgt|sergeant|cpl|corporal)\b/i, 'leader'],
+  [/\b(officer|oc|wo[12]|lt|capt|captain|major)\b/i, 'officer'],
+  [/\b(g?pmg|lmg|mg|ar|bar|auto.?rifleman|machine.?gunner)\b/i, 'mg'],
+  [/\b([lmh]?at|anti.?tank)\b/i, 'at'],
+  [/\b(aa|anti.?air)\b/i, 'aa'],
+  [/\b(engineer|sapper)\b/i, 'engineer'],
+  [/\b(demo|demolitions?|explosives?)\b/i, 'explosive'],
+  [/\b(gl|grenadier)\b/i, 'gl'],
+];
+
+/** The extractor's soldier units by OCAP side (`soldiers.py`: `arma3-soldier:<side>:<role>`). */
+const SOLDIER_SIDE: Record<string, string> = { WEST: 'west', EAST: 'east', GUER: 'guer', INDEPENDENT: 'guer', RESISTANCE: 'guer' };
+
+/**
+ * An Arma 3 soldier as the Arma 3 model pack's soldier of their side and role (`arma3-soldier:west:leader`), the
+ * `Unit` column of an infantry row; '' for a civilian or a side the pack has no soldiers of. `role` is OCAP's role
+ * class of the frame (`Leader`, `MG`, `Man`...) or, in recordings without one, the slot's text; `slot` the slot's
+ * text. A plain `Man` is what the slot says, else a rifleman. The key names no built-in figure: without the pack the
+ * row's role and type find theirs as before.
+ */
+export function arma3SoldierUnit(side: string, role: string, slot = ''): string {
+  const s = SOLDIER_SIDE[side.trim().toUpperCase()];
+  if (!s) return '';
+  const cls = SOLDIER_CLASS[role.trim().toLowerCase()];
+  if (cls) return `arma3-soldier:${s}:${cls}`;
+  for (const text of [role, slot]) {
+    const t = text.split('@')[0];
+    for (const [re, r] of SOLDIER_SLOT) if (re.test(t)) return `arma3-soldier:${s}:${r}`;
+  }
+  return `arma3-soldier:${s}:rifleman`;
+}

@@ -43,6 +43,7 @@ The table has OCAP's own columns (`Time`, `Frame`, `X` east, `Y` north, `Z` heig
 | `Map` | the world as players know it: Everon for Reforger's `Eden`, Livonia for Arma 3's `Enoch` |
 | `Faction` | the faction, where the recording names it; for the Reforger recorder, the stock faction its side stands for (US, USSR, FIA) |
 | `Unit` | what a vehicle is, in words the figures know: the Reforger catalogue's id, or the real vehicle an Arma 3 vehicle is drawn from ("M2A4 Slammer" is a Merkava Mk.4) |
+| `Figure` | an Arma 3 soldier as the Arma 3 model pack's soldier of their side and role (`arma3-soldier:west:leader`): the role OCAP records each frame (Leader, MG, Medic, AT, AA, Engineer, Officer, ExplosiveSpecialist, GL), and for a plain *Man* the slot's text ("GPMG" is a machine gunner, "CTM" a medic, "2IC" a leader, an assistant a rifleman), else a rifleman; empty for civilians, vehicles and Reforger |
 | `Won` | 1 on the side the mission's end names as the winner, 0 on the other fighting sides, empty when no winner is named |
 | `Winner`, `EndReason` | the winning side and the end message |
 | `Date`, `Duration` | when the recording began, and the seconds it covers |
@@ -66,7 +67,7 @@ The level is picked by the world's name from the levels folder (the **Game** and
 
 ## Figures
 
-Units and vehicles get their figures by what they are: a Reforger vehicle its own model from a Reforger model pack where one is installed, an Arma 3 vehicle another game's model of its real counterpart, always one of the same kind (a car is never drawn as an aircraft of the same name). Anything else gets its built-in figure by type.
+Units and vehicles get their figures by what they are: an Arma 3 soldier the game's own soldier of their side and role from an Arma 3 model pack (the extractor writes them since 0.11.0; without one the built-in figure of the role), a Reforger vehicle its own model from a Reforger model pack where one is installed, an Arma 3 vehicle another game's model of its real counterpart, always one of the same kind (a car is never drawn as an aircraft of the same name). Anything else gets its built-in figure by type.
 
 ## Tactics board
 

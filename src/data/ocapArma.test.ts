@@ -190,6 +190,33 @@ const JSONL =
 const col = <T extends Float64Array | string[]>(t: ReturnType<typeof parseOcap>, name: string) => t.data[t.columns.indexOf(name)] as T;
 
 describe('OCAP for Arma 3 and Arma Reforger', () => {
+  it("names each soldier's figure by the role OCAP records each frame, a plain Man by the slot's text", () => {
+    const unit = (id: number, side: string, slot: string, cls: string) => ({
+      id,
+      type: 'unit',
+      name: `U${id}`,
+      side,
+      role: slot,
+      startFrameNum: 0,
+      positions: [[[1000 + id, 2000, 50], 0, 1, 0, `U${id}`, 0, cls, 'Alpha', side]],
+    });
+    const doc = {
+      ...A3,
+      events: [],
+      Markers: [],
+      entities: [unit(0, 'WEST', 'Coy Commander@Coy HQ', 'Leader'), unit(1, 'EAST', 'GPMG@1-2', 'Man'), unit(2, 'GUER', '', 'AT'), unit(3, 'CIV', '', 'Man')],
+    };
+    const t = parseOcap(JSON.stringify(doc), 'a3');
+    const obj = col<string[]>(t, 'Object');
+    const fig = col<string[]>(t, 'Figure');
+    const of = (o: string) => fig[obj.indexOf(o)];
+    expect(of('U0 #0')).toBe('arma3-soldier:west:leader');
+    expect(of('U1 #1')).toBe('arma3-soldier:east:mg');
+    expect(of('U2 #2')).toBe('arma3-soldier:guer:at');
+    expect(of('U3 #3')).toBe('');
+    expect(ocapHints(t).columns.extra).toContain('Figure');
+  });
+
   it('names the game, the world as players know it, the real vehicle, and who won', () => {
     const t = parseOcap(JSON.stringify(A3), 'a3');
     expect(t.reforger).toBe(false);
@@ -206,6 +233,12 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
     expect(won[at('Hunter #3')]).toBeNaN();
     expect(col<string[]>(t, 'Unit')[at('M2A4 Slammer #2')]).toBe('Merkava Mk.4');
     expect(col<string[]>(t, 'Unit')[at('Hunter #3')]).toBe('M-ATV');
+    // Soldiers as the Arma 3 pack's soldier of their side and role (in a column of their own: `Unit` keeps a unit's
+    // tracks together); vehicles have none.
+    expect(col<string[]>(t, 'Unit')[at('Blue #0')]).toBe('');
+    expect(col<string[]>(t, 'Figure')[at('Blue #0')]).toBe('arma3-soldier:west:rifleman');
+    expect(col<string[]>(t, 'Figure')[at('Red #1')]).toBe('arma3-soldier:east:rifleman');
+    expect(col<string[]>(t, 'Figure')[at('M2A4 Slammer #2')]).toBe('');
     expect(col<string[]>(t, 'Winner')[0]).toBe('WEST');
     expect(col<string[]>(t, 'EndReason')[0]).toBe('BLUFOR triumphed!');
     expect(col<Float64Array>(t, 'Duration')[0]).toBe(4);

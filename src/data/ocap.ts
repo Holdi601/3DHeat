@@ -66,7 +66,9 @@
  * players know it, `armaWorlds.ts`), Faction (where the recording says it,
  * or a Reforger side's stock faction), Unit (what a vehicle is in words the
  * figures and model packs know: Reforger's catalogue id, an Arma 3 vehicle's
- * real counterpart, `armaUnits.ts`), Won (1 on the side the mission's end
+ * real counterpart, `armaUnits.ts`), Figure (an Arma 3 soldier as the Arma 3
+ * model pack's soldier of their side and role, `arma3-soldier:west:leader`,
+ * `arma3SoldierUnit`), Won (1 on the side the mission's end
  * names as the winner, 0 on the other fighting sides; empty without a
  * winner), Winner and EndReason (the end message), Date (when the recording
  * began) and Duration (seconds recorded). An Arma 3 vehicle's TurretYaw and
@@ -90,7 +92,7 @@
 
 import { GrowableF64 } from './growable';
 import { armaWorldOf, isReforgerWorldName } from './armaWorlds';
-import { arma3RealVehicle, reforgerFactionOfSide, reforgerUnitId, sideOfFaction, winnerOfText } from './armaUnits';
+import { arma3RealVehicle, arma3SoldierUnit, reforgerFactionOfSide, reforgerUnitId, sideOfFaction, winnerOfText } from './armaUnits';
 
 export interface OcapTable {
   columns: string[];
@@ -548,7 +550,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   const YAW = reforger ? new GrowableF64() : null;
   const TYAW = new GrowableF64();
   const GPITCH = new GrowableF64();
-  const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Detail: [] as string[] };
+  const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Figure: [] as string[], Detail: [] as string[] };
   // What each vehicle is, worked out once.
   const unitOf = new Map<number, string>();
   const unitWord = (e: RawEntity): string => {
@@ -557,6 +559,16 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
       u = e.type !== 'vehicle' ? '' : reforger ? reforgerUnitId(str(e.prefab)) || reforgerUnitId(str(e.name)) : arma3RealVehicle(str(e.name), str(e.class));
       unitOf.set(e.id!, u);
     }
+    return u;
+  };
+  // An Arma 3 soldier: the model pack's soldier of their side and role (`arma3SoldierUnit`), worked out once a kind.
+  // In a column of its own, not `Unit`: that one tells a unit's tracks apart (`motion.ts`), every rifleman would be
+  // one unit.
+  const soldierOf = new Map<string, string>();
+  const soldierWord = (side: string, role: string, slot: string): string => {
+    const k = `${side}\u0001${role}\u0001${slot}`;
+    let u = soldierOf.get(k);
+    if (u === undefined) soldierOf.set(k, (u = arma3SoldierUnit(side, role, slot)));
     return u;
   };
   // The clock entries in frame order: each row gets the last one by its frame.
@@ -651,6 +663,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     S.Side.push(side);
     S.Faction.push(t.unit || e.type === 'vehicle' ? str(e.faction) || (reforger ? reforgerFactionOfSide(side) : '') : '');
     S.Unit.push(unitWord(e));
+    S.Figure.push(t.unit && !reforger && e.type === 'unit' ? soldierWord(side, s.role, str(e.role)) : '');
     WON.push(winner && FIGHTING.has(side) && e.type !== 'mission' && e.type !== 'marker' ? (side === winner ? 1 : 0) : NaN);
     YAW?.push(180 - s.dir);
     // The turret toward the crew's shot of this frame: its bearing less the hull's heading, its rise over the distance.
@@ -845,13 +858,13 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   // The recording's own fields, but for what the table already holds row by row.
   const own: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(doc as Record<string, unknown>)) if (!['entities', 'events', 'Markers', 'times'].includes(k)) own[k] = v;
-  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(YAW ? ['Yaw'] : [])];
+  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(YAW ? ['Yaw'] : [])];
   const data: (Float64Array | string[])[] = [
     TIME.finish(), FRAME.finish(), X.finish(), Y.finish(), Z.finish(), S.Object, S.Side, HEAD.finish(), S.Vehicle, S.Type,
     ALIVE.finish(), INVEH.finish(), S.Riding, CREW.finish(), S.Group, S.Role, PLAYER.finish(), SHOTS.finish(),
     S.Event, S.Killer, S.Victim, S.Weapon, DIST.finish(), fill(mission), fill(world), fill(recording),
     TX.finish(), TY.finish(), TZ.finish(), S.Text, S.Color, S.Shape, S.GameDate, S.UTC, MULT.finish(), fill(JSON.stringify(own)),
-    fill(game), fill(map), S.Faction, S.Unit, WON.finish(), fill(winner), fill(endText), fill(date), new Float64Array(n).fill(duration), S.Detail,
+    fill(game), fill(map), S.Faction, S.Unit, S.Figure, WON.finish(), fill(winner), fill(endText), fill(date), new Float64Array(n).fill(duration), S.Detail,
     TYAW.finish(), GPITCH.finish(),
     ...(YAW ? [YAW.finish()] : []),
   ];
@@ -887,7 +900,7 @@ export function ocapHints(t?: Pick<OcapTable, 'reforger'>): {
       angleUnit: 'degrees',
       // Unit before Vehicle: the figures take the first name they know. Date, Duration and EndReason, the same on
       // every row of a recording, stay in the table for the mapping step and the mass analysis.
-      extra: ['Unit', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch'],
+      extra: ['Unit', 'Figure', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch'],
     },
   };
 }
