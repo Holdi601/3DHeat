@@ -186,6 +186,18 @@ interface Snapshot {
   members?: { id: string; view: number[]; fov: number; ortho: boolean; oh: number; w: number; h: number }[];
 }
 
+/**
+ * The rows of a load the viewport holds once it has settled it: every planned row on the card or left
+ * off it (`Msg::Dropped`, sent after the last chunk). A card that refused chunks settles with fewer on it
+ * than planned; until then (or for a snapshot of an older load) null. A forced full card at 100M rows
+ * left the load waiting for rows that never came (capacity benchmark 2026-12-14).
+ */
+export function settledRows(planned: number, datasetGen: number, s: { dataGen?: number; residentRows?: number; droppedRows?: number }): number | null {
+  if (planned <= 0 || s.dataGen !== datasetGen) return null;
+  const resident = s.residentRows ?? 0;
+  return resident + (s.droppedRows ?? 0) >= planned ? Math.min(planned, resident) : null;
+}
+
 /** The video members' cameras in a snapshot, each checked (`Renderer.memberCameras`). */
 export function snapshotMembers(s: { members?: unknown }): MemberCamera[] {
   if (!Array.isArray(s.members)) return [];
@@ -486,7 +498,8 @@ export class NativeRenderer implements Renderer {
   }
 
   get residentRows(): number {
-    return this.planned;
+    // What the card holds once the load is settled (fewer than planned where it refused chunks).
+    return settledRows(this.planned, this.datasetGen, this.snap) ?? this.planned;
   }
 
   get droppedRows(): number {
@@ -507,7 +520,8 @@ export class NativeRenderer implements Renderer {
     // dataset and still count the last one's rows (the first exposure then metered part of the load).
     // Per-row data on its way counts too: line heat metered before its segment starts land
     // exposed for points (the line heat's exposure was 17x the web's).
-    return (this.planned > 0 && (this.snap.dataGen !== this.datasetGen || (this.snap.residentRows ?? 0) < this.planned)) || this.rowsPending;
+    // Rows the viewport left off (its card full) are settled too: none of them is coming.
+    return (this.planned > 0 && settledRows(this.planned, this.datasetGen, this.snap) === null) || this.rowsPending;
   }
 
   /** Bearings or segment starts sent and not yet taken by the viewport. */

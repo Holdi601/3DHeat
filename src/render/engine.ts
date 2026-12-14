@@ -2191,11 +2191,10 @@ export class Engine {
     if (!renderer) return;
     const b = useStore.getState().budget;
     renderer.gpuBudgetBytes = effectiveGpuBudget(b.gpuBudgetBytes, b.gpuBudgetMax, b.gpuBudgetLive);
-    if (renderer.shrinkToBudget?.()) {
-      this.live.residentRows = renderer.residentRows;
-      this.live.droppedRows = renderer.droppedRows;
-      this.invalidate(2);
-    }
+    if (renderer.shrinkToBudget?.()) this.invalidate(2);
+    // Each tick, as the renderer counts them: a native card that refused chunks says so once the load settles.
+    this.live.residentRows = renderer.residentRows;
+    this.live.droppedRows = renderer.droppedRows;
     this.live.gpuBytes = renderer.gpuBytesUsed;
   }
 
