@@ -59,6 +59,7 @@ import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
 import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, writeFigures, writeMemberFigures, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
+import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { noteDrawn } from '../../figures/meshBudget';
@@ -2063,22 +2064,4 @@ function nativeSource(level: ModelLevel, sets: LevelIndexSets): SlabSource {
   };
 }
 
-/**
- * `el`'s place on the page, given to `put` whenever it may have changed: when the element, one of the elements it lies
- * in or the window changes size (a panel opening beside the view shrinks the view's box). Read in the observer's
- * callback, where the layout is fresh, never in the frame. Returns the stop.
- */
-export function watchRect(el: Element, put: (r: { left: number; top: number; width: number }) => void): () => void {
-  if (typeof ResizeObserver === 'undefined') return () => {};
-  const read = () => {
-    const r = el.getBoundingClientRect();
-    put({ left: r.left, top: r.top, width: r.width });
-  };
-  const ro = new ResizeObserver(read);
-  for (let e: Element | null = el; e; e = e.parentElement) ro.observe(e);
-  window.addEventListener('resize', read);
-  return () => {
-    ro.disconnect();
-    window.removeEventListener('resize', read);
-  };
-}
+export { watchRect };

@@ -9,7 +9,7 @@ import { watchRect } from './nativeRenderer';
  * had just changed it, 84 ms of one frame as a big level came into the app.
  */
 describe('the canvas place in the app packet', () => {
-  const src = readFileSync(join(__dirname, 'nativeRenderer.ts'), 'utf8');
+  const src = readFileSync(join(__dirname, 'nativeRenderer.ts'), 'utf8') + readFileSync(join(__dirname, 'watchRect.ts'), 'utf8');
 
   it('read in the frame only until first known', () => {
     const reads = src.split(/\r?\n/).filter((l) => /getBoundingClientRect|clientWidth|clientHeight|offsetWidth|offsetHeight/.test(l) && !/^\s*(\/\/|\*)/.test(l));
@@ -47,5 +47,18 @@ describe('the canvas place in the app packet', () => {
     expect(disconnect).toHaveBeenCalled();
     expect(listeners.size).toBe(0);
     vi.unstubAllGlobals();
+  });
+});
+
+/**
+ * The label layer's packet section places the labels against the canvas: that place comes from `watchRect` too, not
+ * from a `getBoundingClientRect` in each frame (about 0.5 ms a frame of forced layout with 2,000 figures' labels).
+ */
+describe('the canvas place in the label layer', () => {
+  it('read in the frame only until first known', () => {
+    const src = readFileSync(join(__dirname, 'labels', 'layer.ts'), 'utf8');
+    const reads = src.split(/\r?\n/).filter((l) => /canvas\.getBoundingClientRect/.test(l) && !/^\s*(\/\/|\*)/.test(l));
+    expect(reads.map((l) => l.trim())).toEqual(['return (this.canvasRect ??= e.canvas.getBoundingClientRect());']);
+    expect(src).toMatch(/this\.rectWatch = watchRect\(engine\.canvas,/);
   });
 });

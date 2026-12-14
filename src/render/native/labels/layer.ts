@@ -16,6 +16,7 @@
 
 import { PacketWriter, SECTION } from '../framePacket';
 import { LabelAtlas, type AtlasEntry } from './atlas';
+import { watchRect } from '../watchRect';
 import {
   LABEL_ATLAS_RESET,
   LABEL_BOX,
@@ -876,9 +877,24 @@ export class NativeLabels {
     return this.engine !== null;
   }
 
+  /**
+   * The canvas's place on the page, kept by `watchRect` (read when it may have changed, not in the frame): its
+   * `getBoundingClientRect` in each frame made the page lay out whatever React had just changed, about 0.5 ms a
+   * frame with 2,000 figures' labels (capacity benchmark 2026-12-14).
+   */
+  private canvasRect: { left: number; top: number; width: number } | null = null;
+  private rectWatch: (() => void) | null = null;
+  private canvasPlace(e: LabelEngine): { left: number; top: number; width: number } {
+    return (this.canvasRect ??= e.canvas.getBoundingClientRect());
+  }
+
   /** Starts drawing through the viewport for `engine`; null stops (the page's own layers shown again). */
   attach(engine: LabelEngine | null): void {
+    this.rectWatch?.();
+    this.rectWatch = null;
+    this.canvasRect = null;
     this.engine = engine;
+    if (engine) this.rectWatch = watchRect(engine.canvas, (r) => (this.canvasRect = r));
     if (!engine) {
       for (const el of this.hidden) el.removeAttribute(HIDDEN_ATTR);
       this.hidden.clear();
@@ -959,7 +975,7 @@ export class NativeLabels {
       this.warmQueue = [];
       return;
     }
-    const canvas = e.canvas.getBoundingClientRect();
+    const canvas = this.canvasPlace(e);
     const dpr = e.canvas.width / Math.max(1, canvas.width);
     while (this.warmQueue.length && performance.now() < until) {
       const job = this.warmQueue[0];
@@ -1292,7 +1308,7 @@ export class NativeLabels {
       this.drops = [];
       this.keptGen = this.atlas.generation;
     }
-    const canvas = e.canvas.getBoundingClientRect();
+    const canvas = this.canvasPlace(e);
     const dpr = e.canvas.width / Math.max(1, canvas.width);
     // Labels new to this frame (their look read, their glyphs drawn) while there is time; the rest wait.
     const until = t0 + NEW_LABEL_MS;
