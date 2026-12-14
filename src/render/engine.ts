@@ -36,6 +36,7 @@ import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, registeredGpuTrackSt
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { AllTracks } from './gpuTracks/allTracks';
 import { isOverlay } from '../match/overlay';
+import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
 import { levelIndexSets, onlyIndicesChanged, type LevelIndexUploader } from './levelIndices';
 import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
@@ -305,15 +306,6 @@ const EMPTY_PLAN: ChunkDrawPlan[] = [];
 // The replay store for the smoke and performance scripts, beside window.__3dheat (dev only).
 if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__3dheat_replay = useReplayStore;
 
-/** From this many tracked things the GPU places the units (where it can). */
-const GPU_TRACKS_FROM = 3000;
-/**
- * The same for a figure overlay (many matches played over each other): from this many figures. On the CPU path
- * the page's work grows with the figures (trails, motion, instances: 6.6 ms a frame at 1,000, 12.1 ms at 2,000 in
- * the app, capacity benchmark 2026-12-13); placed by the GPU it is about 1 ms whatever their number, labels and all
- * (`AllTracks`).
- */
-const GPU_TRACKS_FROM_OVERLAY = 1000;
 /** The most vertices the CPU-placed figures' meshes should come to in a frame before their builds get lighter (`fullGovern`). */
 
 /** Units a hover looks at in one frame for the one under the pointer (about a millisecond). */
@@ -335,19 +327,6 @@ interface PickScan {
  */
 const CHASE_HEADING_SECONDS = 0.13;
 const RACE_CHASE_SECONDS = 0.075;
-let gpuTracksUrl: boolean | null | undefined;
-/**
- * ?gputracks puts any dataset on the GPU path, ?gputracks=0 none: for comparing the two. In the app (no URL of
- * its own) the probes set `globalThis.__heat3dGpuTracks` (true / false) instead.
- */
-function gpuTracksForced(): boolean | null {
-  const g = (globalThis as { __heat3dGpuTracks?: boolean }).__heat3dGpuTracks;
-  if (typeof g === 'boolean') return g;
-  if (gpuTracksUrl !== undefined) return gpuTracksUrl;
-  if (typeof location === 'undefined') return null;
-  const v = new URLSearchParams(location.search).get('gputracks');
-  return (gpuTracksUrl = v === null ? null : v !== '0');
-}
 
 /**
  * Share of the frame budget the heat pass may take, when the GPU times it. The

@@ -49,4 +49,17 @@ describe('NativeHolds', () => {
     h.ingested(6, 'c');
     expect(h.shown(heldHandle(overlay), 6)).toEqual([{ handle: 5, core: 'c' }]);
   });
+
+  // 2026-12-14: the overlay built by the core has a handle of its own; showing it must not give the load back.
+  it('keeps the loaded dataset while an overlay the core holds stands in for it', () => {
+    const loaded = { count: 1, native: { handle: 5 } } as unknown as Dataset;
+    const overlay = { count: 1, native: { handle: 9 } } as unknown as Dataset;
+    deriveFrom(overlay, loaded);
+    expect(heldHandle(overlay)).toBe(5);
+    const h = new NativeHolds<string>();
+    h.ingested(5, 'c');
+    expect(h.shown(heldHandle(loaded), heldHandle(overlay))).toEqual([]);
+    expect(h.shown(heldHandle(overlay), heldHandle(loaded))).toEqual([]);
+    expect(h.size).toBe(1);
+  });
 });

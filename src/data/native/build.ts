@@ -431,6 +431,8 @@ export interface FinishBlockOptions {
   expectedRows: number;
   onProgress?: (p: LoaderProgress) => void;
   pageRows?: number;
+  /** The page's copy chosen by the keys, not every k-th row of each unit (`PageByKeys`: the figure overlay's). */
+  pageByKeys?: { units: number; events: string; own: string[] };
 }
 
 /**
@@ -453,7 +455,14 @@ export async function finishBlockBuild(o: FinishBlockOptions): Promise<Dataset> 
       core,
       {
         case: 'finishBuild',
-        value: { token: load.token, pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS), progressToken, derive, hold: derive ? deriveHold(mapping) : [] },
+        value: {
+          token: load.token,
+          pageRows: BigInt(o.pageRows ?? NATIVE_PAGE_ROWS),
+          progressToken,
+          derive,
+          hold: derive ? deriveHold(mapping) : [],
+          ...(o.pageByKeys ? { pageByKeys: o.pageByKeys } : {}),
+        },
       },
       'datasetBuilt',
     );
@@ -467,6 +476,25 @@ export async function finishBlockBuild(o: FinishBlockOptions): Promise<Dataset> 
   return datasetOfBuilt({ ...o, refs: [] }, built, { t0, t1, failures, geo: load.geo, timeLabel: load.timeLabel, filtered: load.filtered, derive });
 }
 
+/**
+ * Blocks the page made itself, not of files (the figure overlay, `match/overlayBuild.ts`), finished
+ * by the core as a load's are (`finishBlockBuild`): nothing worked out from names (no plan), no file
+ * said. The caller puts its own axes, sizes and place on the dataset.
+ */
+export async function finishMadeBlocks(o: {
+  core: CoreEndpoint;
+  token: string;
+  rows: number;
+  name: string;
+  pageRows: number;
+  pageByKeys?: FinishBlockOptions['pageByKeys'];
+  onProgress?: (p: LoaderProgress) => void;
+}): Promise<Dataset> {
+  const mapping = { x: null, y: null, z: null, time: null, personId: null, teamId: null, sessionId: null, extra: [], extraNumeric: {}, axes: undefined } as unknown as ColumnMapping;
+  const load: StreamedLoad = { token: o.token, rows: o.rows, sources: 1, failures: [], filtered: { files: 0, rows: 0, kept: 0, groups: 0, groupsSkipped: 0 }, geo: undefined, timeLabel: undefined };
+  return finishBlockBuild({ core: o.core, files: [], load, mapping, name: o.name, stride: 1, expectedRows: 0, onProgress: o.onProgress, pageRows: o.pageRows, pageByKeys: o.pageByKeys });
+}
+
 interface BuiltContext {
   t0: number;
   t1: number;
@@ -478,7 +506,7 @@ interface BuiltContext {
 }
 
 /** The dataset of a core build's answer: the columns taken over, and what the load says of itself (`ingestFiles`). */
-async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: NativeFileRef[] }, built: DatasetBuilt, ctx: BuiltContext): Promise<Dataset> {
+async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: NativeFileRef[]; pageByKeys?: FinishBlockOptions['pageByKeys'] }, built: DatasetBuilt, ctx: BuiltContext): Promise<Dataset> {
   const { core, files, mapping } = o;
   const { t0, t1, failures, geo, timeLabel, filtered, derive } = ctx;
   const report = (m: Msg, fraction: number | null, rows = 0) => o.onProgress?.({ label: say(m), fraction, rows });
@@ -585,6 +613,7 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
       handle: Number(built.handle),
       rows: n,
       pageStep: step,
+      ...(step > 1 && built.pageTolerance >= 0 && o.pageByKeys ? { pageTolerance: built.pageTolerance } : {}),
       ...(col<Uint32Array>('@coreRow') ? { coreRow: col<Uint32Array>('@coreRow')! } : {}),
       chunks,
       shared: built.shared && sharedAvailable(),

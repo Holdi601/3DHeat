@@ -424,7 +424,9 @@ export class NativeDataSource extends Loader {
  */
 export function heldHandle(d: Dataset | null | undefined): number | null {
   if (!d) return null;
-  return d.native?.handle ?? rootOf(d).native?.handle ?? null;
+  // The loaded one's first: an overlay the core built holds a handle of its own (`match/overlayCore.ts`),
+  // which its builder gives back (`ui/replay/FigureOverlay.tsx`), never the load's holds.
+  return rootOf(d).native?.handle ?? d.native?.handle ?? null;
 }
 
 /**

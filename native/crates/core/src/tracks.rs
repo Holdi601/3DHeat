@@ -654,6 +654,61 @@ pub fn build_keys_with(inp: &TrackInput, o: &TrackOptions, aim: Option<&AimInput
     Some(TrackKeys { keys_a, keys_b, chunks, keys_aim, persons: persons_out, keys: key, tolerance, samples, build_ms: t_start.elapsed().as_secs_f64() * 1000.0 })
 }
 
+// ---------------------------------------------------------------- the viewer's rows by the keys
+
+/// The rows of a load the viewer keeps when it holds `budget` of them, chosen as the keys are
+/// (the figure overlay's thinned copy, `Dataset::new_with`): each person's own position samples
+/// at the first tolerance (none, then `TOLERANCES`) whose dead-reckoning test brings them and the
+/// rest under `budget`, and every row that is not an own position sample (an events column's
+/// other rows, a row of no position or no known person) whole. So the viewer's copy follows each
+/// unit within that tolerance of every row, where every k-th row cuts its corners, and keeps every
+/// event. Rows in order, and the tolerance (metres); None when even the widest does not fit.
+pub fn key_rows(inp: &TrackInput, units: f64, budget: usize) -> Option<(Vec<u32>, f64)> {
+    let c = Cols { px: inp.px, py: inp.py, pz: inp.pz, time: inp.time };
+    let n = inp.time.len().min(inp.px.len()).min(inp.person.len());
+    let persons = inp.persons;
+    let (start, rows) = group(inp);
+    let samples = rows.len();
+    let others = n - samples;
+    if others > budget {
+        return None;
+    }
+    let lens = || (0..persons).map(|p| start[p + 1] - start[p]);
+    let row_parts: Vec<&[u32]> = (0..persons).map(|p| &rows[start[p]..start[p + 1]]).collect();
+    let mut held = vec![0u8; samples];
+    cut(&mut held, lens()).into_par_iter().zip(row_parts.par_iter()).for_each(|(h, r)| held_person(r, &c, units, h));
+    let mut keep = vec![0u8; samples];
+    let choose = |keep: &mut Vec<u8>, tol: f64| -> usize {
+        cut(keep, lens()).into_par_iter().zip(row_parts.par_iter()).enumerate().map(|(p, (k, r))| choose_person(r, &held[start[p]..start[p + 1]], &c, tol, units, k)).sum()
+    };
+    let mut tolerance = 0.0;
+    let mut kept = choose(&mut keep, 0.0);
+    for tol in TOLERANCES {
+        if others + kept <= budget {
+            break;
+        }
+        tolerance = tol;
+        kept = choose(&mut keep, tol);
+    }
+    if others + kept > budget {
+        return None;
+    }
+    // Every row that is not a sample, and the samples kept: marked, then read off in order.
+    let mut mark = vec![1u8; n];
+    for &r in &rows {
+        mark[r as usize] = 0;
+    }
+    for (k, &r) in rows.iter().enumerate() {
+        if keep[k] != 0 {
+            mark[r as usize] = 1;
+        }
+    }
+    drop(keep);
+    drop(held);
+    let out: Vec<u32> = (0..n as u32).filter(|&r| mark[r as usize] != 0).collect();
+    Some((out, tolerance))
+}
+
 // ---------------------------------------------------------------- turrets, guns, landing gear
 
 /// A key's aim word with no turret or gun whose landing gear is up (`GEAR_UP_WORD`).

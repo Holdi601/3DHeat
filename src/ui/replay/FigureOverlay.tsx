@@ -23,6 +23,30 @@ let built: { key: string; base: Dataset; d: Dataset | null } | null = null;
 /** The build under way (`buildOverlayAsync`), stopped when it is no longer wanted. */
 let building: { key: string; base: Dataset; stop: AbortController } | null = null;
 
+/**
+ * Gives the core's rows of an overlay the app's core built (`match/overlayCore.ts`) back once it is
+ * no longer the last one built and nothing shows it.
+ */
+function letGo(d: Dataset | null | undefined): void {
+  const n = d?.native;
+  if (!d || !n || !isOverlay(d) || built?.d === d) return;
+  const close = () =>
+    void Promise.all([import('../../data/native/build'), import('../../data/native/core')]).then(async ([b, c]) => b.closeNative(await c.coreEndpoint(), n.handle));
+  if (useStore.getState().dataset !== d) return close();
+  const unsub = useStore.subscribe((s) => {
+    if (s.dataset === d) return;
+    unsub();
+    close();
+  });
+}
+
+/** Replaces the last overlay built, giving the one before back. */
+function setBuilt(next: typeof built): void {
+  const old = built?.d;
+  built = next;
+  if (old && old !== next?.d) letGo(old);
+}
+
 /** The dataset loaded, not the overlay standing in for it. */
 export function loadedDataset(): Dataset | null {
   const d = useStore.getState().dataset;
@@ -49,7 +73,7 @@ export function applyOverlay(): void {
   // Something else was loaded meanwhile: it is the data now.
   if (!isOverlay(dataset) && original && dataset !== original.d) {
     original = null;
-    built = null;
+    setBuilt(null);
   }
   const base = isOverlay(dataset) ? original?.d ?? null : dataset;
   if (!on || !base) {
@@ -70,23 +94,25 @@ export function applyOverlay(): void {
     const stop = new AbortController();
     const job = { key, base, stop };
     building = job;
-    // Built in steps and sorted in a worker: the page and the view go on meanwhile (capacity benchmark 2026-12-13).
+    // Built in steps and sorted in a worker (in the app: by the core, `match/overlayCore.ts`): the page and the view
+    // go on meanwhile (capacity benchmark 2026-12-13).
     buildOverlayAsync(base, { ...overlay, only }, { signal: stop.signal, onProgress: (p) => building === job && useReplayStore.setState({ overlayBuild: p }) })
       .then(async (d) => {
-        if (building !== job) return;
+        // No longer wanted: an overlay the core holds goes back (`letGo`).
+        if (building !== job) return letGo(d);
         // Its unit index worked out in steps as well, before it is shown: the panels that show the units
         // (the timeline's marks) would otherwise work it out whole in their first render (206 ms at 20 million rows).
         if (d) await prepareUnits(d);
-        if (building !== job) return;
+        if (building !== job) return letGo(d);
         building = null;
-        built = { key, base, d };
+        setBuilt({ key, base, d });
         useReplayStore.setState({ overlayBuild: null });
         applyOverlay();
       })
       .catch((e: unknown) => {
         if (building !== job) return;
         building = null;
-        built = { key, base, d: null };
+        setBuilt({ key, base, d: null });
         useReplayStore.setState({ overlayBuild: null });
         console.warn('figure overlay', e);
       });

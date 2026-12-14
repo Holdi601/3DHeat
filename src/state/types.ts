@@ -486,6 +486,11 @@ export interface NativeDatasetInfo {
    * `pageStep`-th row and its first, so none loses every row); absent where page row `p` is the core's `p * pageStep`.
    */
   coreRow?: Uint32Array;
+  /**
+   * Where the copy was chosen by the keys (the figure overlay's, `PageByKeys`): each unit's rows kept as its GPU
+   * keys are, so it follows every row within this many metres, and every event row kept.
+   */
+  pageTolerance?: number;
   /** The engine's chunks, packed by the core, as `WebgpuRenderer.landChunk` keeps them. */
   chunks: NativeChunk[];
   /** Whether the core hands bytes over in shared memory (the app's window). */

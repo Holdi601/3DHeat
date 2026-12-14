@@ -591,6 +591,21 @@ impl Core {
     /// A built dataset held under a new handle: the reply that says what it is.
     #[allow(clippy::too_many_arguments)]
     fn hold_built(&self, b: crate::build::Built, files: Vec<ParquetFile>, spec: crate::build::BuildSpec, chunk_rows: u32, page_rows: u64, progress_token: &str, t0: Instant) -> Body {
+        self.hold_built_with(b, files, spec, chunk_rows, page_rows, None, progress_token, t0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hold_built_with(
+        &self,
+        b: crate::build::Built,
+        files: Vec<ParquetFile>,
+        spec: crate::build::BuildSpec,
+        chunk_rows: u32,
+        page_rows: u64,
+        by_keys: Option<&crate::dataset::PageByKeys>,
+        progress_token: &str,
+        t0: Instant,
+    ) -> Body {
         let token = progress_token.to_owned();
         let progress = self.progress.clone();
         let report = move |phase: &str, f: f64| {
@@ -642,7 +657,7 @@ impl Core {
         };
         let timing = b.timing.clone();
         let t_pack = Instant::now();
-        let (ds, names, page_gap) = crate::dataset::Dataset::new(b, files, spec, chunk_rows as usize, page_rows as usize);
+        let (ds, names, page_gap) = crate::dataset::Dataset::new_with(b, files, spec, chunk_rows as usize, page_rows as usize, by_keys);
         reply.chunks = ds
             .chunks
             .iter()
@@ -661,6 +676,7 @@ impl Core {
         reply.page_rows = ds.page_rows() as u64;
         reply.page_step = ds.page_step as u32;
         reply.page_max_lifetime_gap = page_gap;
+        reply.page_tolerance = ds.page_tolerance.unwrap_or(-1.0);
         reply.columns = names;
         reply.timing = Some(v1::Timing {
             read_ms: timing.read_ms,
@@ -816,7 +832,8 @@ impl Core {
                 return Err(e);
             }
         };
-        Ok(self.hold_built(b, Vec::new(), spec, r.chunk_rows, r.page_rows, &r.progress_token, t0))
+        let by_keys = r.page_by_keys.as_ref().map(|k| crate::dataset::PageByKeys { units: k.units, events: (!k.events.is_empty()).then(|| k.events.clone()), own: k.own.clone() });
+        Ok(self.hold_built_with(b, Vec::new(), spec, r.chunk_rows, r.page_rows, by_keys.as_ref(), &r.progress_token, t0))
     }
 
     /// `DeriveColumns`: the columns the viewer's load adds, by its plan (`derive.rs`).

@@ -621,6 +621,9 @@ message DatasetBuilt {
   uint64 peak_memory_bytes = 29;
   // Whether the core hands columns over in shared memory (the app's window).
   bool shared = 30;
+  // Where the viewer's copy was chosen by the keys (`FinishBuild.page_by_keys`): the tolerance its
+  // units follow every row within, metres; -1 otherwise.
+  double page_tolerance = 31;
 }
 
 // Columns of a built dataset: the viewer's copy of them, or one chunk's rows of
@@ -1002,6 +1005,18 @@ message FinishBuild {
   string progress_token = 4;
   bool derive = 5;
   repeated string hold = 6;
+  // The viewer's copy chosen by the keys, not every k-th row of each unit (the figure overlay's).
+  PageByKeys page_by_keys = 7;
+}
+
+// How a thinned copy is chosen by the keys: each unit's own position samples as the GPU's keys keep
+// them, at the narrowest tolerance that fits the copy, and every other row (`tracks::key_rows`).
+message PageByKeys {
+  // Data units a metre.
+  double units = 1;
+  // The events column, and its labels whose rows are a unit's own positions.
+  string events = 2;
+  repeated string own = 3;
 }
 
 // Gives up a build of blocks (a failed or cancelled load).

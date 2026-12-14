@@ -133,6 +133,46 @@ export function* groupsWithSteps(d: Dataset, g: OverlayGroups, who: number[]): S
   return out;
 }
 
+/**
+ * Whether the overlay of `d` by `opts` has at least `limit` figures (a person in a group is a figure),
+ * as steps of `OVERLAY_STEP_ROWS` rows: a pass that ends as soon as it has seen that many. `mine`: the
+ * groups `opts.only` takes part in.
+ */
+export function* figuresAtLeastSteps(d: Dataset, opts: OverlayOptions, g: OverlayGroups, mine: Set<number> | null, limit: number): Steps<boolean> {
+  let picked = new Set(opts.groups ?? g.groups.map((x) => x.index));
+  if (mine) picked = new Set([...picked].filter((x) => mine.has(x)));
+  const persons = d.personId ? Math.max(1, d.personLabels.length) : 1;
+  // At most a figure per person per group: fewer than that can be told without a pass.
+  if (persons * picked.size < limit) return false;
+  const ids = g.via === 'session' ? d.sessionId! : (d.attrs.find((a) => a.name === g.column)!.data as Uint32Array);
+  const span = Math.max(...g.groups.map((x) => x.index + 1), ...[...picked].map((x) => x + 1));
+  const take = new Uint8Array(span);
+  for (const x of picked) take[x] = 1;
+  const seen = persons * span <= 1 << 28 ? new Uint8Array(persons * span) : null;
+  const seenMap = seen ? null : new Set<number>();
+  const person = d.personId;
+  let n = 0;
+  for (let from = 0; from < d.count; ) {
+    const to = Math.min(d.count, from + OVERLAY_STEP_ROWS);
+    for (let i = from; i < to; i++) {
+      const grp = ids[i];
+      if (grp >= span || !take[grp]) continue;
+      const key = (person ? person[i] : 0) * span + grp;
+      if (seen) {
+        if (seen[key]) continue;
+        seen[key] = 1;
+      } else {
+        if (seenMap!.has(key)) continue;
+        seenMap!.add(key);
+      }
+      if (++n >= limit) return true;
+    }
+    from = to;
+    yield to;
+  }
+  return false;
+}
+
 const overlays = new WeakSet<Dataset>();
 
 /** Marks a dataset as an overlay already (one loaded straight into GPU tracks), so it is not overlaid again. */

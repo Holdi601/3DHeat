@@ -5,7 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
- *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--keep-times] [--browser-args "<WebView2 arguments>"] [--gc-trace]
+ *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--overlay-core off] [--keep-times] [--browser-args "<WebView2 arguments>"] [--gc-trace]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -332,6 +332,8 @@ const GC_TRACE = process.argv.includes('--gc-trace');
 const LABELS = process.argv.includes('--labels');
 /** `--gpu-tracks on|off`: the figures placed by the GPU (or on the CPU) whatever their number; default: the viewer's choice. */
 const GPU_TRACKS = arg('gpu-tracks', null);
+/** `--overlay-core off`: the figure overlay built on the page and in its worker, as before 2026-12-14 (for comparing). */
+const OVERLAY_CORE = arg('overlay-core', null);
 /** The app's window never shown. */
 const HIDDEN = process.argv.includes('--hidden');
 /** `--browser-args "<args>"`: more WebView2 browser arguments for the app's page (e.g. `--js-flags=...`). */
@@ -452,10 +454,13 @@ const q = (a, p) => {
 };
 
 /** In the page: sets `mode` up, waits until it is drawn, then moves the camera for `secs` and times the frames. */
-async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) {
+async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, overlayCore]) {
   const eng = globalThis.__3dheat_engine;
   // `--gpu-tracks on|off`: the figures placed by the GPU, or on the CPU, whatever their number.
   if (gpuTracks === 'on' || gpuTracks === 'off') globalThis.__heat3dGpuTracks = gpuTracks === 'on';
+  // `--overlay-core off`: the overlay built on the page (`match/overlayCore.ts` `overlayCoreOff`).
+  if (overlayCore === 'off') localStorage.setItem('heat3d.overlayCore', 'off');
+  else localStorage.removeItem('heat3d.overlayCore');
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
   const st = useStore.getState();
   const raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -615,6 +620,50 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
   for (const until = performance.now() + (mode === 'figures' ? 8000 : 2000); performance.now() < until;) {
     pose(((performance.now() - t0) / 20_000) % 1, 0);
     await raf();
+  }
+  // The figure overlay's memory on the page: the typed arrays its dataset holds (its own columns, or its copy of the
+  // core's) and the GPU tracks' store the page built, per overlay row (the core's rows where the core holds them).
+  let overlayMem = null;
+  if (mode === 'figures') {
+    const o = useStore.getState().dataset;
+    if (o && o !== d) {
+      const base = new Set();
+      for (const v of Object.values(d)) if (ArrayBuffer.isView(v)) base.add(v.buffer);
+      for (const a of d.attrs ?? []) base.add(a.data.buffer);
+      const bytesOf = (root) => {
+        const seen = new Set();
+        let n = 0;
+        const walk = (v, depth) => {
+          if (!v || typeof v !== 'object' || depth > 4) return;
+          if (ArrayBuffer.isView(v)) {
+            if (!seen.has(v.buffer) && !base.has(v.buffer)) {
+              seen.add(v.buffer);
+              n += v.buffer.byteLength;
+            }
+            return;
+          }
+          if (v === d || v === o.said) return;
+          for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth + 1);
+        };
+        walk(root, 0);
+        return n;
+      };
+      const store = eng.lastGpuStore && eng.lastGpuStore.dataset === o ? eng.lastGpuStore : null;
+      const rows = o.native?.rows ?? o.count;
+      const datasetBytes = bytesOf({ ...o, said: null });
+      const storeBytes = store ? bytesOf({ ...store, dataset: null }) : 0;
+      overlayMem = {
+        rows,
+        pageRows: o.count,
+        core: !!o.native,
+        pageStep: o.native?.pageStep ?? 1,
+        tolerance: o.native?.pageTolerance ?? null,
+        datasetBytes,
+        storeBytes,
+        perRow: (datasetBytes + storeBytes) / rows,
+        figures: o.personLabels.length,
+      };
+    }
   }
   // The viewport's present times (cleared by each call); a reply that never comes does not hold the run.
   const times = () =>
@@ -778,6 +827,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
     canvas: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, visible: document.visibilityState },
     packet,
     build,
+    overlayMem,
     pageColumn: { rows: d.count, px: st.dataset?.px?.length ?? 0, handle: d.native?.handle ?? null },
   };
 }
@@ -793,6 +843,12 @@ const packetNote = (r) =>
     : '';
 /** The figure overlay's build: how long, and the page's longest task meanwhile. */
 const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (one match), '}build ${f1(r.build.ms / 1000)} s, longest task ${f1(r.build.longestTaskMs)} ms (${r.build.longTasks} over 50 ms), progress ${r.build.progressSeen ? 'shown' : 'NOT shown'}` : '');
+
+/** The figure overlay's page memory: its dataset's arrays and the GPU tracks' store, bytes per overlay row. */
+const overlayMemNote = (r) =>
+  r.overlayMem
+    ? ` | overlay ${f1(r.overlayMem.perRow)} B/row on the page (dataset ${f1(r.overlayMem.datasetBytes / r.overlayMem.rows)}, store ${f1(r.overlayMem.storeBytes / r.overlayMem.rows)}; ${r.overlayMem.core ? `core holds ${r.overlayMem.rows} rows, page ${r.overlayMem.pageRows}${r.overlayMem.tolerance != null ? ` by the keys within ${r.overlayMem.tolerance} m` : ''}` : 'page-built'}, ${r.overlayMem.figures} figures)`
+    : '';
 
 /** The units' labels (`--labels`): how many the viewport placed at most, kept visuals, labels that waited for a later frame. */
 const labelsNote = (r) =>
@@ -1204,7 +1260,7 @@ async function runLoad(rows, modes) {
         try {
           got = await withGpuSamples(() =>
             Promise.race([
-              s.page.evaluate(measure, [mode, SECONDS, REFRESH, BUILD_WAIT_S * 1000, LABELS, GPU_TRACKS]),
+              s.page.evaluate(measure, [mode, SECONDS, REFRESH, BUILD_WAIT_S * 1000, LABELS, GPU_TRACKS, OVERLAY_CORE]),
               sleep((SECONDS + 420) * 1000).then(() => Promise.reject(new Error(`no answer from the page`))),
             ]),
           );
@@ -1326,7 +1382,7 @@ async function runLoad(rows, modes) {
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)}${r.shown ? `, screen p99 ${f1(r.shown.p99)} max ${f1(r.shown.max)} (${r.shown.repeats}/${r.shown.refreshes} repeats)` : ''} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)}${r.shown ? `, screen p99 ${f1(r.shown.p99)} max ${f1(r.shown.max)} (${r.shown.repeats}/${r.shown.refreshes} repeats)` : ''} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${overlayMemNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);

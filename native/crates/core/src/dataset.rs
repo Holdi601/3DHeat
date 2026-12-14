@@ -240,6 +240,9 @@ pub struct Dataset {
     pub chunks: Vec<ChunkInfo>,
     pub max_lifetime_gap: f64,
     pub page_step: usize,
+    /// Where the viewer's copy was chosen by the keys (`new_with`): the tolerance its units follow
+    /// every row within, metres.
+    pub page_tolerance: Option<f64>,
     columns: RwLock<HashMap<String, Stored>>,
     /// What a load reads its later columns from: the files, the spec, where each
     /// file's rows went, and the sort.
@@ -312,15 +315,74 @@ fn per_person_rows(person: &[u32], persons: usize, step: usize) -> Vec<u32> {
     out
 }
 
+/// How the viewer's copy is chosen by the keys (`Dataset::new_with`): the data units a metre, and the
+/// events column with its labels whose rows are a unit's own positions.
+#[derive(Debug, Clone, Default)]
+pub struct PageByKeys {
+    pub units: f64,
+    pub events: Option<String>,
+    pub own: Vec<String>,
+}
+
+/// `tracks::key_rows` over a build's columns.
+fn key_rows_of(b: &Built, k: &PageByKeys, person: &[u32], time: &[f32], page_rows: usize) -> Option<(Vec<u32>, f64)> {
+    let mut own: Vec<bool> = Vec::new();
+    let events = match &k.events {
+        Some(name) => {
+            let a = b.attrs.iter().find(|a| &a.name == name && a.categories.is_some())?;
+            own = a.categories.as_ref().unwrap().iter().map(|c| k.own.iter().any(|o| o == c.trim())).collect();
+            match &a.data {
+                Col::U32(ids) => Some(crate::rowmodes::Ids::U32(ids)),
+                Col::U16(ids) => Some(crate::rowmodes::Ids::U16(ids)),
+                Col::U8(ids) => Some(crate::rowmodes::Ids::U8(ids)),
+                _ => return None,
+            }
+        }
+        None => None,
+    };
+    let events = events.map(|ids| (ids, &own[..]));
+    let inp = crate::tracks::TrackInput {
+        px: &b.x,
+        py: &b.y,
+        pz: &b.z,
+        time,
+        person,
+        yaw: None,
+        pitch: None,
+        roll: None,
+        events,
+        shared: None,
+        persons: b.person_labels.len().max(1),
+    };
+    crate::tracks::key_rows(&inp, if k.units > 0.0 { k.units } else { 1.0 }, page_rows)
+}
+
 impl Dataset {
     /// Takes a build apart into columns. `page_rows` (0: all) decides the viewer's copy.
-    pub fn new(mut b: Built, files: Vec<ParquetFile>, spec: build::BuildSpec, chunk_rows: usize, page_rows: usize) -> (Self, Vec<String>, f64) {
+    pub fn new(b: Built, files: Vec<ParquetFile>, spec: build::BuildSpec, chunk_rows: usize, page_rows: usize) -> (Self, Vec<String>, f64) {
+        Self::new_with(b, files, spec, chunk_rows, page_rows, None)
+    }
+
+    /// `new`, the viewer's copy chosen by the keys (`by_keys`, the figure overlay's): each unit's rows
+    /// kept as its GPU keys are, at the narrowest tolerance that fits `page_rows`, and every event row
+    /// (`tracks::key_rows`); every k-th row of each unit where that does not fit.
+    pub fn new_with(mut b: Built, files: Vec<ParquetFile>, spec: build::BuildSpec, chunk_rows: usize, page_rows: usize, by_keys: Option<&PageByKeys>) -> (Self, Vec<String>, f64) {
         let n = b.rows;
         let mut page_step = if page_rows > 0 && n > page_rows { n.div_ceil(page_rows) } else { 1 };
         // Thinned per person where the load has persons (a unit's every step-th row, its first always), the
         // step widened until the copy fits; else every step-th row of all.
         let mut page_index: Option<Vec<u32>> = None;
+        let mut page_tolerance: Option<f64> = None;
         if page_step > 1 {
+            if let (Some(k), Some(p), Some(t)) = (by_keys, &b.person, &b.time) {
+                if let Some((idx, tol)) = key_rows_of(&b, k, p, t, page_rows) {
+                    page_step = n.div_ceil(idx.len().max(1)).max(2);
+                    page_index = Some(idx);
+                    page_tolerance = Some(tol);
+                }
+            }
+        }
+        if page_step > 1 && page_index.is_none() {
             if let Some(p) = &b.person {
                 loop {
                     let idx = per_person_rows(p, b.person_labels.len(), page_step);
@@ -402,6 +464,7 @@ impl Dataset {
             chunks,
             max_lifetime_gap: b.max_lifetime_gap,
             page_step,
+            page_tolerance,
             columns: RwLock::new(cols),
             files,
             spec,

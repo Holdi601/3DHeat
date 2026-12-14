@@ -6,13 +6,15 @@
  * input between them; each block of the overlay's rows goes to a worker as it is read, and the worker
  * sorts and finishes the dataset (the longest part) and hands it back by transfer. The progress is
  * reported as it goes (the view's status line, `OverlayBuildStatus`). Where there is no worker (tests),
- * the blocks are built here, the passes still in steps.
+ * the blocks are built here, the passes still in steps. In the app the blocks go to the core instead,
+ * which sorts and holds the overlay, the page keeping a thinned copy (`overlayCore.ts`).
  */
 
 import { DatasetBuilder } from '../data/builder';
 import { sayDataset } from '../data/msg';
 import type { Dataset } from '../state/types';
 import {
+  figuresAtLeastSteps,
   finishOverlay,
   groupsWithSteps,
   overlayGroupSteps,
@@ -25,6 +27,10 @@ import {
   type Steps,
 } from './overlay';
 import { OverlayBlockEncoder, type OverlayWorkerResponse } from './overlayWorkerCore';
+import { coreOverlaySink, OVERLAY_CORE_SLICE, overlayPageRows, type OverlayCoreSink, type OverlayPageByKeys } from './overlayCore';
+import { unitsPerMetreOf } from '../data/worldUnits';
+import { GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from '../render/gpuTracks/forced';
+import { positionRows } from '../figures/motion';
 
 /** How far a build is: reading the loaded rows (`rows`), or sorting the overlay's in the worker (`sort`). */
 export interface OverlayProgress {
@@ -45,6 +51,11 @@ export interface OverlayBuildOptions {
   worker?: false | (() => Worker);
   /** Lets the page have its turn (tests count the turns). */
   yieldToPage?: () => Promise<void>;
+  /**
+   * Where the blocks go to be finished and held: the app's core (`overlayCore.ts`; default: where the
+   * page shares memory with it), or null for the page and its worker.
+   */
+  core?: OverlayCoreSink | null;
 }
 
 /** Picked rows a block of the stepped build takes: a few milliseconds of the page's work. */
@@ -76,7 +87,7 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
   const budget = o.budgetMs ?? OVERLAY_TASK_MS;
   const pause = o.yieldToPage ?? nextTask;
   const known = overlayGroupsKnown(d);
-  const total = (known ? 0 : d.count) + (opts.only ? d.count : 0) + d.count;
+  let total = (known ? 0 : d.count) + (opts.only ? d.count : 0) + d.count;
   let base = 0;
   let reported = -Infinity;
   const report = (p: OverlayProgress, force = false) => {
@@ -92,13 +103,19 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
   /** The worker's failure: the build stops waiting for it and goes on here (`WorkerFailed`). */
   let broken: Error | null = null;
   // Runs `steps` a budget's worth a task; between tasks the page has its turn.
-  const drive = async <T>(steps: Steps<T>): Promise<T> => {
+  const drive = async <T>(steps: Steps<T>, held?: () => Promise<void> | null): Promise<T> => {
     let t0 = performance.now();
     for (;;) {
       if (stopped()) throw new Stopped();
       if (broken) throw new WorkerFailed(broken.message);
       const r = steps.next();
       if (r.done) return r.value;
+      // The core behind (its blocks waiting to be sent): wait for it.
+      const w = held?.();
+      if (w) {
+        await w;
+        t0 = performance.now();
+      }
       if (performance.now() - t0 >= budget) {
         report({ stage: 'rows', done: base + r.value, total });
         await pause();
@@ -115,6 +132,29 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
     if (!g || !d.time) return null;
     const mine = opts.only ? await drive(groupsWithSteps(d, g, opts.only)) : null;
     if (opts.only) base += d.count;
+    // In the app, an overlay whose figures the GPU places goes to the core (`overlayCore.ts`); one the CPU
+    // draws needs every row on the page anyway, and is built here as before.
+    let core = o.core === undefined ? await coreOverlaySink().catch(() => null) : o.core;
+    if (core && o.core === undefined) {
+      const forced = gpuTracksForced();
+      if (forced !== true) {
+        total += d.count;
+        const gpu = forced !== false && (await drive(figuresAtLeastSteps(d, opts, g, mine, GPU_TRACKS_FROM_OVERLAY)));
+        base += d.count;
+        if (!gpu) core = null;
+      }
+    }
+    if (core) {
+      try {
+        return await buildInCore(d, opts, g, mine, core, drive, report, stopped, o.sliceRows);
+      } catch (e) {
+        core.drop();
+        if (e instanceof Stopped || stopped()) return null;
+        // The core could not take it: built here and in the worker, as in a browser.
+        console.warn('figure overlay: the core did not build it, built on the page', (e as Error)?.message ?? e);
+        return buildOverlayAsync(d, opts, { ...o, core: null });
+      }
+    }
     if (o.worker !== false && typeof Worker !== 'undefined') {
       try {
         worker = o.worker ? o.worker() : new Worker(new URL('./overlayWorker.ts', import.meta.url), { type: 'module' });
@@ -199,6 +239,66 @@ export async function buildOverlayAsync(d: Dataset, opts: OverlayOptions, o: Ove
     waiting = null;
     go?.();
   }
+}
+
+/**
+ * The overlay's blocks into the app's core (`overlayCore.ts`), which sorts and holds its rows; the
+ * dataset of the page's copy of them.
+ */
+async function buildInCore(
+  d: Dataset,
+  opts: OverlayOptions,
+  g: OverlayGroups,
+  mine: Set<number> | null,
+  core: OverlayCoreSink,
+  drive: <T>(steps: Steps<T>, held?: () => Promise<void> | null) => Promise<T>,
+  report: (p: OverlayProgress, force?: boolean) => void,
+  stopped: () => boolean,
+  sliceRows?: number,
+): Promise<Dataset | null> {
+  await core.begin(d.count);
+  let figures = 0;
+  // Each block goes as it is read; a step waits while the core is behind (`room`).
+  const behind = { wait: null as Promise<void> | null };
+  const plan = await drive(
+    overlayRowSteps(d, opts, g, mine, sliceRows ?? OVERLAY_CORE_SLICE, (block) => {
+      figures = block.personLabels.length;
+      core.append(block);
+      behind.wait = core.room();
+      behind.wait.catch(() => {});
+    }),
+    () => behind.wait,
+  );
+  if (!plan) {
+    core.drop();
+    return null;
+  }
+  if (behind.wait) await behind.wait;
+  if (stopped()) throw new Stopped();
+  report({ stage: 'sort', done: 0, total: 1 }, true);
+  const pageRows = overlayPageRows(plan.rows, figures);
+  const out = await core.finish({
+    name: overlayName(d),
+    rows: plan.rows,
+    pageRows,
+    byKeys: pageRows < plan.rows ? pageByKeysOf(d) : null,
+    onSort: (f) => report({ stage: 'sort', done: Math.round(f * 1000), total: 1000 }),
+  });
+  if (stopped()) {
+    // Built, but no longer wanted: the core gives its rows back.
+    const n = out.native;
+    if (n) void import('../data/native/build').then(async (m) => m.closeNative(await (await import('../data/native/core')).coreEndpoint(), n.handle));
+    return null;
+  }
+  return finishOverlay(out, d);
+}
+
+/** The page's copy chosen by the keys (`PageByKeys`): the data's units a metre, its events column and the labels that are own positions. */
+export function pageByKeysOf(d: Dataset): OverlayPageByKeys {
+  const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
+  const { own } = positionRows(d);
+  const labels = ev && own ? ev.categories!.filter((_, i) => own[i]).map((c) => c.trim()) : [];
+  return { units: unitsPerMetreOf(d), events: ev && own ? ev.name : '', own: labels };
 }
 
 /** Runs `steps` a budget's worth a task, the page having its turn between tasks. */
