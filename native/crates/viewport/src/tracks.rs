@@ -20,6 +20,10 @@
 //! hands them over here (`core_keys`, no IPC), and the page's begin message for such a store
 //! (`BEGIN_CORE`) sends only its track table, which the core's chunk spans follow in the same
 //! buffer; keys and attitudes go from the core's arrays straight into buffers mapped at creation.
+//!
+//! A new dataset keeps a whole store (`held`) and draws it while the page sends the next, as long as
+//! the page's frames name it: a dataset of the same rows sent again (the sides lined up anew) never
+//! leaves the units undrawn for the frames the next store takes (`tools/check-figure-flicker.mjs`).
 
 use std::sync::Arc;
 
@@ -87,12 +91,35 @@ pub struct Tracks {
     uniform: wgpu::Buffer,
     mesh_count: wgpu::Buffer,
     store: Option<Store>,
+    /// The whole store of the dataset before, drawn while the next comes (`clear`), until it is let go.
+    held: Option<Store>,
+    /// Whether this frame places from `held` (the frame named it).
+    from_held: bool,
     /// The core's keys for the store of this id, until its begin message takes them (`core_keys`).
     core: Option<(u32, Arc<TrackKeys>)>,
     /// Whether this frame placed the units (the scene pass draws them).
     placed: bool,
     /// Whether this frame's trails draw (`writeTracksUniform`'s `trailsOn`).
     trails_on: bool,
+}
+
+/// The largest store held while the next one comes: past it the two together could run the card
+/// out of memory on the largest loads, and the units go undrawn for the frames the next one takes.
+const HOLD_MAX_BYTES: u64 = 2 << 30;
+
+/// Which store a frame places from: `store` (id, whole) is the one the page sends, `held` the whole
+/// one kept from before a new dataset. The page draws the current store once it is whole and lets
+/// the held one go (let go here too); until then it names the held one, which then stays drawn.
+#[derive(Debug, PartialEq, Eq)]
+struct Pick {
+    keep_held: bool,
+    from_held: bool,
+}
+
+fn pick(store: Option<(u32, bool)>, held: Option<u32>, frame: u32) -> Pick {
+    let current = store.is_some_and(|(id, _)| id == frame);
+    let keep_held = held.is_some() && !store.is_some_and(|(id, whole)| id == frame && whole);
+    Pick { keep_held, from_held: keep_held && held == Some(frame) && !current }
 }
 
 fn compute(device: &wgpu::Device, label: &str, src: &str, entry: &str) -> wgpu::ComputePipeline {
@@ -167,12 +194,12 @@ impl Tracks {
         let buf = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let uniform = buf("tracks uniforms", TRACKS_UNIFORM_BYTES as u64, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let mesh_count = buf("tracks mesh count", 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        Self { place, finish, marks, trail_pipeline, uniform, mesh_count, store: None, core: None, placed: false, trails_on: false }
+        Self { place, finish, marks, trail_pipeline, uniform, mesh_count, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false }
     }
 
-    /// GPU bytes the store holds.
+    /// GPU bytes the stores hold (the held one too).
     pub fn bytes(&self) -> u64 {
-        self.store.as_ref().map_or(0, |s| s.bytes)
+        self.store.as_ref().map_or(0, |s| s.bytes) + self.held.as_ref().map_or(0, |s| s.bytes)
     }
 
     /// The id of the store whole here (0: none), for the snapshot.
@@ -180,10 +207,18 @@ impl Tracks {
         self.store.as_ref().filter(|s| s.whole()).map_or(0, |s| s.id)
     }
 
-    /// Lets the store go (a new dataset).
+    /// A new dataset: a whole store is held and drawn while the page names it (until it sends the
+    /// next or lets it go), any other let go.
     pub fn clear(&mut self) {
-        self.store = None;
+        if let Some(s) = self.store.take().filter(|s| s.whole() && s.bytes <= HOLD_MAX_BYTES) {
+            self.held = Some(s);
+        }
         self.core = None;
+    }
+
+    /// The store this frame placed its units from.
+    fn active(&self) -> Option<&Store> {
+        if self.from_held { self.held.as_ref() } else { self.store.as_ref() }
     }
 
     /// The core's keys for the store the page begins next with this id (`BEGIN_CORE`).
@@ -217,7 +252,10 @@ impl Tracks {
                 if core.is_none() {
                     self.core = None;
                 }
-                self.store = None;
+                // A whole store the page begins another over (no new dataset): held while the next comes.
+                if let Some(s) = self.store.take().filter(|s| s.whole() && s.id != id && s.bytes <= HOLD_MAX_BYTES) {
+                    self.held = Some(s);
+                }
                 self.store = Some(self.make(device, queue, id, tracks, meshes, run_first, run_room, runs, args, want, vis_words, total, core.as_deref()));
             }
             SLICE => {
@@ -230,7 +268,15 @@ impl Tracks {
                 // A recolour sends the tracks' table again over what is there: counted once.
                 s.got[which] = s.got[which].max(at + data.len() as u64);
             }
-            FREE => self.store = None,
+            FREE => {
+                let id = words(b, 1);
+                if self.store.as_ref().is_some_and(|s| s.id == id) {
+                    self.store = None;
+                }
+                if self.held.as_ref().is_some_and(|s| s.id == id) {
+                    self.held = None;
+                }
+            }
             k => anyhow::bail!("tracks message kind {k}"),
         }
         Ok(())
@@ -355,10 +401,7 @@ impl Tracks {
     /// A packet's visibility bits, sent only when they change: taken from every packet, the ones
     /// not drawn (an earlier packet of a present, a composite-only frame) too, or they were lost.
     pub fn take_vis(&mut self, queue: &wgpu::Queue, f: &TracksFrame) {
-        let (Some(v), Some(s)) = (&f.vis, self.store.as_ref()) else { return };
-        if f.id != s.id {
-            return;
-        }
+        let (Some(v), Some(s)) = (&f.vis, self.store.as_ref().filter(|s| s.id == f.id).or(self.held.as_ref().filter(|s| s.id == f.id))) else { return };
         let n = (v.len() as u64 * 4).min(s.vis.size()) as usize / 4;
         queue.write_buffer(&s.vis, 0, bytemuck::cast_slice(&v[..n]));
     }
@@ -368,10 +411,14 @@ impl Tracks {
     pub fn compute(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, f: Option<&TracksFrame>) -> bool {
         self.placed = false;
         self.trails_on = false;
-        let (Some(f), Some(s)) = (f, self.store.as_ref()) else { return false };
-        if f.id != s.id || !s.whole() {
-            return false;
+        let Some(f) = f else { return false };
+        let p = pick(self.store.as_ref().map(|s| (s.id, s.whole())), self.held.as_ref().map(|h| h.id), f.id);
+        if !p.keep_held {
+            self.held = None;
         }
+        self.from_held = p.from_held;
+        // Fields, not `named`: the pass below sets `trails_on` while it reads the store.
+        let Some(s) = (if self.from_held { self.held.as_ref() } else { self.store.as_ref().filter(|s| s.id == f.id && s.whole()) }) else { return false };
         queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&f.uniform));
         // Counters to zero and the draws' instance counts with them, in the encoder: each packet of a
         // present places afresh.
@@ -402,7 +449,7 @@ impl Tracks {
     /// The units, inside the scene pass: one indirect instanced draw a mesh whole here, the solid
     /// parts (`see` false) or, after everything solid, the see-through ones.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, figures: &Figures, group: &wgpu::BindGroup, see: bool) {
-        let Some(s) = self.store.as_ref().filter(|_| self.placed) else { return };
+        let Some(s) = self.active().filter(|_| self.placed) else { return };
         let mut cur = 0u8;
         for (i, &id) in s.meshes.iter().enumerate() {
             if s.run_room[i] == 0 {
@@ -422,7 +469,7 @@ impl Tracks {
     /// The trails, drop lines, streaks and marks, inside the scene pass after the units: one
     /// indirect line draw (`drawTrails`), with the scene uniform at `plain` in `ring`.
     pub fn draw_trails(&self, pass: &mut wgpu::RenderPass<'_>, device: &wgpu::Device, ring: &wgpu::Buffer, plain: u64) {
-        let Some(s) = self.store.as_ref().filter(|_| self.placed && self.trails_on) else { return };
+        let Some(s) = self.active().filter(|_| self.placed && self.trails_on) else { return };
         let g = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tracks trail"),
             layout: &self.trail_pipeline.get_bind_group_layout(0),
@@ -437,7 +484,26 @@ impl Tracks {
     /// The far-off glyphs' run (symbols, weapons, decoys), over everything in the scene: one
     /// indirect quad draw with the glyph pipeline (`drawGlyphs`); its count is after the meshes' draws.
     pub fn draw_glyphs(&self, pass: &mut wgpu::RenderPass<'_>, figures: &Figures, group: &wgpu::BindGroup) {
-        let Some(s) = self.store.as_ref().filter(|_| self.placed) else { return };
+        let Some(s) = self.active().filter(|_| self.placed) else { return };
         figures.draw_glyphs_indirect(pass, group, &s.instances, s.glyph_first as u64 * INSTANCE_STRIDE as u64 * 4, &s.args, s.meshes.len() as u64 * 16);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pick, Pick};
+
+    #[test]
+    fn a_new_dataset_keeps_the_old_figures_until_the_new_store_is_whole() {
+        // The team map switched: store 2 uploading, store 1 held, the page names 1: drawn from it.
+        assert_eq!(pick(Some((2, false)), Some(1), 1), Pick { keep_held: true, from_held: true });
+        // Store 2 whole and named: the held one goes.
+        assert_eq!(pick(Some((2, true)), Some(1), 2), Pick { keep_held: false, from_held: false });
+        // Named before it is whole: nothing placed from it yet, the held one kept.
+        assert_eq!(pick(Some((2, false)), Some(1), 2), Pick { keep_held: true, from_held: false });
+        // Nothing sent yet after the switch (the store was cleared): the held one drawn.
+        assert_eq!(pick(None, Some(1), 1), Pick { keep_held: true, from_held: true });
+        // No held store: the current one as before.
+        assert_eq!(pick(Some((3, true)), None, 3), Pick { keep_held: false, from_held: false });
     }
 }

@@ -7,9 +7,9 @@ name: native
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/probe-capacity.mjs']
   pull_request:
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/probe-capacity.mjs']
   workflow_dispatch:
 
 jobs:
@@ -63,6 +63,11 @@ jobs:
         run: |
           npx playwright install chromium
           npm run icons
+      - name: Figures never vanish and come back (software WebGL2, steady camera, line-up switch, orbit, pause)
+        if: runner.os == 'Linux'
+        run: |
+          npx playwright install chromium
+          node tools/check-figure-flicker.mjs --target webgl2 --software --serve --frames 90 --gpu-tracks off --out "$RUNNER_TEMP/flicker" --dir "$RUNNER_TEMP/flicker-data"
       - name: Installers
         working-directory: native
         run: npx tauri build

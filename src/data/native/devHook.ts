@@ -21,6 +21,7 @@
  *   heatTiles(query, place) heat from the core's tile pyramid instead of rows (Stage 6), null stops; then
  *   heatTileStats()         the pyramid, bytes and tiles received, time to the first tile
  *   hits()                  the vehicle-hit analysis's module: load hits, read its state, change its view
+ *   teamSides()             the sides' line-up module (`lineUpSides`, `withTeamSides`), for `tools/check-figure-flicker.mjs`
  */
 
 import { call, coreEndpoint } from './core';
@@ -279,6 +280,11 @@ export function installNativeHook(): void {
     /** The vehicle-hit analysis's own module (`loadHits`, `useHitMass`, `patchHits`, ...), for `native/tools/probe-native-hits.mjs`. */
     hits() {
       return import('../../vehicle/mass/client');
+    },
+
+    /** The sides' line-up (`TeamPanel`'s "line up sides"), for `tools/check-figure-flicker.mjs` to switch it as a person would. */
+    teamSides() {
+      return import('../teamSides');
     },
   };
   (globalThis as unknown as { __heat3dNative: typeof hook }).__heat3dNative = hook;

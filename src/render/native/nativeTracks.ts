@@ -22,6 +22,11 @@
  * them to the viewport itself (`viewport_core_tracks`), answering each person's key range, spans
  * and first and last key time; only the track table made of those goes over (`BEGIN_CORE`). The
  * page's own store, from its rows, stays what the CPU reads (picks, labels, cards).
+ *
+ * A new dataset of the same rows (the sides lined up anew, the figure overlay standing in) keeps the
+ * store drawn until the next is whole in the viewport (`Held`): the viewport keeps it too (`tracks.rs`
+ * `held`), and the units never go for the frames the new store takes to go over
+ * (`tools/check-figure-flicker.mjs`).
  * `?coretracks=1` takes the core's keys at `pageStep` 1 too (probes), `?coretracks=0` never.
  */
 
@@ -57,6 +62,16 @@ interface Slice {
 }
 
 type Send = (bytes: Uint8Array) => Promise<unknown>;
+
+/** A store whole in the viewport, drawn while the next goes over. */
+interface Held {
+  id: number;
+  store: GpuTrackStore;
+  runRoom: Uint32Array;
+  core: CoreKeys | null;
+  coreAimAt: number;
+  visSent: Uint32Array | null | undefined;
+}
 /** Asks the app to build the core's keys for a store (`viewport_core_tracks`): the answer's bytes. */
 type AskCore = (args: { handle: number; id: number; req: CoreTracksRequest }) => Promise<unknown>;
 
@@ -90,6 +105,10 @@ export class NativeTracks {
   private coreAimAt = 0;
   /** The last store drawn from the core's keys, for probes. */
   coreInfo: CoreTracksInfo | null = null;
+  /** Whether the store's section has gone in a frame (it is whole in the viewport). */
+  private drawn = false;
+  /** The store drawn before a new dataset, until the next one is whole (`Held`). */
+  private held: Held | null = null;
 
   constructor(
     private readonly send: Send,
@@ -113,13 +132,28 @@ export class NativeTracks {
     this.chain = this.chain.then(() => this.send(bytes)).finally(() => this.posting--);
   }
 
-  /** The viewport lets its store go (a new dataset): the next frame's store goes over again. */
+  /**
+   * A new dataset: the next frame's store goes over again. One whole in the viewport is kept and drawn
+   * until then (`Held`; the viewport keeps it through its new dataset too); any other is let go.
+   */
   reset(): void {
-    if (this.store) this.post(new Uint8Array(new Uint32Array([FREE, this.id]).buffer));
+    if (this.store && this.drawn) {
+      this.free();
+      this.held = { id: this.id, store: this.store, runRoom: this.runRoom, core: this.core, coreAimAt: this.coreAimAt, visSent: this.visSent };
+    } else if (this.store) this.post(new Uint8Array(new Uint32Array([FREE, this.id]).buffer));
     this.store = null;
     this.slices = [];
     this.bytes = 0;
     this.core = null;
+    this.drawn = false;
+    this.visSent = undefined;
+  }
+
+  /** The held store let go (the next one is drawn). */
+  private free(): void {
+    if (!this.held) return;
+    this.post(new Uint8Array(new Uint32Array([FREE, this.held.id]).buffer));
+    this.held = null;
   }
 
   /**
@@ -162,6 +196,7 @@ export class NativeTracks {
     this.slices = [];
     this.visSent = undefined;
     this.core = null;
+    this.drawn = false;
     if (!this.wantsCore(s)) {
       this.beginWith(s, triangleBudget, null);
       return;
@@ -237,10 +272,23 @@ export class NativeTracks {
    * was not sent, so the visibility bits go again.
    */
   write(w: PacketWriter, p: FrameParams, meshFor: (m: FigureMesh) => boolean, all: boolean): void {
-    if (all) this.visSent = undefined;
+    if (all) {
+      this.visSent = undefined;
+      if (this.held) this.held.visSent = undefined;
+    }
     const g = p.gpuTracks;
-    if (!g) return;
+    if (!g) {
+      // No units placed by the GPU any more (another mode, the figures off): the held store is not needed.
+      this.free();
+      return;
+    }
     const s = g.store;
+    const h = this.held;
+    // The engine still on the held store (the new one is being built): drawn from it as before.
+    if (h && s === h.store && this.store === null) {
+      h.visSent = this.section(w, p, g, meshFor, h.id, h.store, h.runRoom, h.core, h.coreAimAt, h.visSent);
+      return;
+    }
     if (this.store && this.store !== s && sameKeys(this.store, s) && this.slices.length === 0 && this.asking === 0) {
       // Recoloured: only the tracks' table (and the marks' colours) again, not the keys.
       this.store = s;
@@ -252,23 +300,44 @@ export class NativeTracks {
     if (this.slices.length > 0) this.flush();
     // Not until every message is taken: a frame's IPC call is not in the chain, and a section ahead
     // of its store lost its visibility bits (sent once) - nothing was drawn.
-    if (this.slices.length > 0 || this.posting > 0 || this.asking > 0) return;
-    for (let m = 0; m < s.meshes.length; m++) if (this.runRoom[m] > 0) meshFor(s.meshes[m]);
+    if (this.slices.length > 0 || this.posting > 0 || this.asking > 0) {
+      // Meanwhile the held store, placed for this frame (its own visibility bits: the new store's may be laid out otherwise).
+      if (h) h.visSent = this.section(w, p, { ...g, store: h.store, visible: s.tracks === h.store.tracks ? g.visible : null }, meshFor, h.id, h.store, h.runRoom, h.core, h.coreAimAt, h.visSent);
+      return;
+    }
+    this.free();
+    this.drawn = true;
+    this.visSent = this.section(w, p, g, meshFor, this.id, s, this.runRoom, this.core, this.coreAimAt, this.visSent);
+  }
+
+  /** The `tracks` section for store `s` of id `id`; the visibility bits it sent (they go again only when they change). */
+  private section(
+    w: PacketWriter,
+    p: FrameParams,
+    g: NonNullable<FrameParams['gpuTracks']>,
+    meshFor: (m: FigureMesh) => boolean,
+    id: number,
+    s: GpuTrackStore,
+    runRoom: Uint32Array,
+    core: CoreKeys | null,
+    coreAimAt: number,
+    visSent: Uint32Array | null | undefined,
+  ): Uint32Array | null {
+    for (let m = 0; m < s.meshes.length; m++) if (runRoom[m] > 0) meshFor(s.meshes[m]);
     writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: TRAIL_ROOM, trailSegments: TRAIL_SEGMENTS, marks: (s.markers?.count ?? 0) > 0 });
     // Drawn from the core's keys: its aim keys follow its chunk spans after the table (`tracks.rs`).
-    if (this.core) new Uint32Array(this.u)[41] = this.coreAimAt;
+    if (core) new Uint32Array(this.u)[41] = coreAimAt;
     w.open(SECTION.tracks);
-    w.word(this.id);
+    w.word(id);
     w.words(new Uint32Array(this.u));
     const vis = g.visible ?? null;
-    if (vis && vis !== this.visSent) {
+    if (vis && vis !== visSent) {
       const n = Math.min(vis.length, 2 * visWords(s));
       w.word(n);
       w.words(vis, n);
     } else {
       w.word(0);
     }
-    this.visSent = vis;
     // The far-off glyphs' run, drawn with the frame's symbol settings when there are any (`drawGlyphs`).
     const sym = p.symbols ?? null;
     w.word(sym ? 1 : 0);
@@ -279,5 +348,6 @@ export class NativeTracks {
       w.reserveFloats(64).set(sym.sides.subarray(0, 64));
     }
     w.close();
+    return vis;
   }
 }

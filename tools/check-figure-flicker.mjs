@@ -1,0 +1,408 @@
+/**
+ * Figure flicker gate: the figures never vanish for a frame and come back.
+ *
+ * A match is loaded and played with its figures on, as a person would watch it, and every frame the
+ * renderer draws is read back (`captureFrame`: the native viewport's own picture in the app, the
+ * canvas in a browser). Each frame's figure pixels are counted: pixels far from the picture with the
+ * figures off at the same camera (the ground, the sky and the grid stay; the figures are what
+ * differs). Four parts, each a few hundred frames:
+ *
+ *   still     the camera still, the match playing
+ *   line-up   the same, with the sides' line-up turned off and on again (`TeamPanel` "line up
+ *             sides"): each switch is a new dataset of the same rows, sent to the renderer again (where
+ *             the sides cannot be lined up, the same rows are handed over as a new dataset all the same)
+ *   orbit     the camera turning round the match, playing
+ *   pause     paused, then playing again
+ *
+ * A frame fails where the figures went and came back (`dips`): their pixels under half of the frame
+ * before and back within four frames, or under a quarter and back within 300. Playback moves the
+ * figures smoothly, so their pixel count changes by a few percent a frame; a figure set that is
+ * dropped and drawn again changes it by far more.
+ *
+ *   node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
+ *   node tools/check-figure-flicker.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
+ *     --serve               starts its own dev server (port 5287) instead of --url (CI: `native.yml`)
+ *     --dir <folder>        where the synthetic match is written (default: .flicker-data beside the results)
+ *     --out <folder>        results (flicker.json; --shots: the frames around each failure as PNG)
+ *     --gpu-tracks on|off|both   the figures placed by the GPU, by the CPU, or each in turn (default both)
+ *     --frames <n>          frames a part (default 180)
+ *     --parts a,b           only these parts
+ *     --shots               write the failing frames and their neighbours as PNG
+ *
+ * Exit 0: no frame lost its figures; 1: a frame did (printed with its part and number); 2: the run
+ * could not judge (nothing drawn, no picture read back, the app did not start).
+ *
+ * Synthetic data only (`probe-capacity.mjs --write cs2 --rows 1`: 100 players, a million rows).
+ * The app's run is the release gate `update.ps1` (the start folder) runs on a new build before
+ * it replaces the user's; `--target webgl2 --software` runs anywhere (SwiftShader, no GPU).
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
+
+const arg = (name, def) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : def;
+};
+const has = (name) => process.argv.includes(`--${name}`);
+const TARGET = arg('target', 'app');
+const OUT = resolve(arg('out', 'flicker-results'));
+const DIR = resolve(arg('dir', join(OUT, '..', '.flicker-data')));
+const FRAMES = Number(arg('frames', 180));
+const PARTS = String(arg('parts', 'still,line-up,orbit,pause')).split(',');
+const TRACKS = arg('gpu-tracks', 'both') === 'both' ? ['on', 'off'] : [arg('gpu-tracks', 'both')];
+const SHOTS = has('shots');
+const HIDDEN = has('hidden');
+const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
+const W = 1280;
+const H = 720;
+const PORT = Number(arg('port', 9343));
+let URL = arg('url', 'http://127.0.0.1:5273/');
+const EXE = arg('exe', null);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- the match
+
+const file = join(DIR, 'cap-cs2-1000000.parquet');
+const MAPPING = { x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team', extra: [], onDemand: [] };
+
+// ---- the renderer
+
+async function openApp() {
+  if (!EXE) throw new Error('--exe is required with --target app');
+  const data = join(DIR, 'app-data');
+  rmSync(data, { recursive: true, force: true });
+  const app = spawn(EXE, [], {
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      HEAT3D_HIDDEN_WINDOW: '1',
+      HEAT3D_DATA_DIR: join(data, 'data'),
+      WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview2'),
+      APPDATA: join(data, 'appdata'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  app.stdout.on('data', (d) => (log += d));
+  app.stderr.on('data', (d) => (log += d));
+  const { chromium } = await import('playwright');
+  let browser = null;
+  for (const until = Date.now() + 120_000; !browser && Date.now() < until; ) {
+    try {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+    } catch {
+      await sleep(200);
+    }
+  }
+  if (!browser) throw new Error(`no DevTools port: ${log.slice(-2000)}`);
+  let page = null;
+  for (let i = 0; i < 300 && !page; i++) {
+    page = browser
+      .contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => /tauri\.localhost|127\.0\.0\.1/.test(p.url()));
+    if (!page) await sleep(100);
+  }
+  await page.waitForFunction(() => !!globalThis.__heat3dNative && !!globalThis.__3dheat_engine, null, { timeout: 90_000 });
+  if (!HIDDEN) show(app.pid);
+  return { page, close: async () => (await browser.close().catch(() => {}), app.kill(), await sleep(2000)), log: () => log };
+}
+
+/** The app's window shown where `--at` says, without taking the focus (`SWP_NOACTIVATE`, `SW_SHOWNOACTIVATE`). */
+function show(pid) {
+  execFileSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); public delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] public static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint c);'
+[S.W]::EnumWindows({ param($h, $l) $p = 0; [void][S.W]::GetWindowThreadProcessId($h, [ref]$p); if ($p -eq ${pid} -and [S.W]::GetWindow($h, 4) -eq [IntPtr]::Zero) { [void][S.W]::SetWindowPos($h, [IntPtr]::Zero, ${AT_X}, ${AT_Y}, ${W}, ${H}, 0x0014); [void][S.W]::ShowWindow($h, 4) }; $true }, [IntPtr]::Zero) | Out-Null`,
+    ],
+    { windowsHide: true },
+  );
+}
+
+async function openBrowser() {
+  const { chromium } = await import('playwright');
+  const software = has('software');
+  const args =
+    TARGET === 'webgpu'
+      ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(software ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--disable-vulkan-surface'] : [])]
+      : software
+        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+        : ['--ignore-gpu-blocklist', '--enable-gpu'];
+  const browser = await chromium.launch({ channel: 'chromium', args });
+  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${TARGET}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, { timeout: 120_000 });
+  return { page, close: () => browser.close().catch(() => {}), log: () => '' };
+}
+
+async function load(page) {
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.id = '__flicker_file';
+    i.style.display = 'none';
+    document.body.appendChild(i);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send('DOM.getDocument');
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#__flicker_file' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+  await cdp.detach().catch(() => {});
+  return page.evaluate(async (m) => {
+    const files = [...document.getElementById('__flicker_file').files];
+    if (globalThis.__heat3dNative) await globalThis.__heat3dNative.loadFiles(files, 1, m, true);
+    else {
+      const { loader } = await import('/src/data/loader.ts');
+      const { emptyColumnMapping } = await import('/src/state/types.ts');
+      const st = globalThis.__3dheat.useStore.getState();
+      const size = await loader.measure(files);
+      st.setDataset(await loader.ingest(files, { ...emptyColumnMapping(), ...m }, [], 'flicker', 1, size.rows, undefined, { ram: st.budgets.ram }));
+    }
+    const eng = globalThis.__3dheat_engine;
+    for (const until = performance.now() + 120_000; performance.now() < until && (eng.renderer.dataPending || eng.live.residentRows === 0); )
+      await new Promise((r) => setTimeout(r, 50));
+    return { rows: eng.live.residentRows, backend: eng.live.backend, gpu: eng.live.gpuName };
+  }, MAPPING);
+}
+
+// ---- one run: the parts, each frame's figure pixels
+
+/** In the page: sets the view up, then reads `frames` frames a part back and counts the figure pixels of each. */
+async function runParts([parts, frames, gpuTracks, shots]) {
+  globalThis.__heat3dGpuTracks = gpuTracks === 'on';
+  const eng = globalThis.__3dheat_engine;
+  const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
+  const sides = globalThis.__heat3dNative ? await globalThis.__heat3dNative.teamSides() : await import('/src/data/teamSides.ts');
+  const st = () => useStore.getState();
+  const raf = () => new Promise((r) => requestAnimationFrame(r));
+  const frame = async () => {
+    await raf();
+    return eng.captureFrame();
+  };
+  const d0 = st().dataset;
+  const b = d0.bounds;
+  const c = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2];
+  const radius = Math.hypot(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ) / 2;
+  const cam = eng.camera;
+  const pose = (yaw, pitch, dist) => {
+    cam.setOrientationDegrees(yaw, pitch);
+    const f = cam.forward(cam.position.clone());
+    cam.position.set(c[0] - f.x * dist, c[1] - f.y * dist, c[2] - f.z * dist);
+    cam.moved = true;
+  };
+  const dist = radius * 0.9;
+  st().setMode('team');
+  st().patchTeam({ figures: true, trailSeconds: 0, figureScale: 3, showLookDirection: false });
+  st().patchTimeline({ mode: 'play', playing: true, speed: 1 });
+  st().seek(d0.timeRange[0] + 0.3 * (d0.timeRange[1] - d0.timeRange[0]));
+  pose(20, -40, dist);
+  for (let i = 0; i < 90; i++) await raf();
+  // The picture without the figures at a pose: what is left when they are off.
+  const background = async (yaw) => {
+    st().patchTeam({ figures: false });
+    pose(yaw, -40, dist);
+    let f = null;
+    for (let i = 0; i < 20; i++) f = await frame();
+    st().patchTeam({ figures: true });
+    for (let i = 0; i < 20; i++) await raf();
+    return f;
+  };
+  const count = (f, bg) => {
+    if (!f || !bg || f.width !== bg.width || f.height !== bg.height) return -1;
+    const a = f.rgba;
+    const z = bg.rgba;
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const dd = Math.abs(a[i] - z[i]) + Math.abs(a[i + 1] - z[i + 1]) + Math.abs(a[i + 2] - z[i + 2]);
+      if (dd > 60) n++;
+    }
+    return n;
+  };
+  const out = {};
+  const keep = {};
+  let switches = 0;
+  for (const part of parts) {
+    const counts = [];
+    const pics = [];
+    if (part === 'orbit') {
+      // The orbit's background a few degrees apart (the ground under the camera turns with it).
+      const step = 0.5;
+      const bgs = new Map();
+      for (let k = 0; k < frames; k++) {
+        const yaw = 20 + k * step;
+        const key = Math.round(yaw / 10) * 10;
+        if (!bgs.has(key)) bgs.set(key, await background(key));
+        pose(key, -40, dist);
+        const f = await frame();
+        counts.push(count(f, bgs.get(key)));
+        if (shots) pics.push(f);
+      }
+      pose(20, -40, dist);
+    } else {
+      const bg = await background(20);
+      for (let k = 0; k < frames; k++) {
+        if (part === 'line-up' && (k === Math.floor(frames / 3) || k === Math.floor((2 * frames) / 3))) {
+          const d = st().dataset;
+          const on = k === Math.floor((2 * frames) / 3);
+          let next = on ? sides.lineUpSides(d) : (sides.withTeamSides(d, false)?.dataset ?? d);
+          // Sides that cannot be lined up (no side of the map to number them by): the same rows as a new
+          // dataset all the same, which is what a line-up hands the renderer (`setDataset` again).
+          if (next === d) next = on ? d0 : { ...d };
+          if (next !== d) {
+            useStore.setState({ dataset: next });
+            switches++;
+          }
+        }
+        if (part === 'pause' && k === Math.floor(frames / 3)) st().patchTimeline({ playing: false });
+        if (part === 'pause' && k === Math.floor((2 * frames) / 3)) st().patchTimeline({ playing: true });
+        const f = await frame();
+        counts.push(count(f, bg));
+        if (shots) pics.push(f);
+      }
+    }
+    out[part] = counts;
+    if (shots) keep[part] = pics;
+  }
+  globalThis.__flickerPics = keep;
+  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks };
+}
+
+/**
+ * The frames where the figures went and came back: the first frame of each time their pixels fell under half of the
+ * frame before and came back to half of it within four frames (a blink), or fell under a quarter of it and came back
+ * to a third within 300 frames (gone for a while: a store sent again, a dataset swapped). Figures that leave the view
+ * for good, or a count that steps down and stays (the playhead elsewhere), are no flicker. -1: not read back.
+ */
+export function dips(counts, min = 200) {
+  const bad = [];
+  for (let i = 1; i < counts.length; i++) {
+    const before = counts[i - 1];
+    if (before < min || counts[i] < 0 || counts[i] >= 0.5 * before) continue;
+    let trough = counts[i];
+    for (let j = i + 1; j < Math.min(counts.length, i + 300); j++) {
+      if (counts[j] < 0) continue;
+      const blink = j - i <= 4 && counts[j] >= 0.5 * before;
+      const gone = trough < 0.25 * before && counts[j] >= Math.max(min, before / 3);
+      if (blink || gone) {
+        bad.push(i);
+        i = j;
+        break;
+      }
+      trough = Math.min(trough, counts[j]);
+    }
+  }
+  return bad;
+}
+
+function png(path, f) {
+  const row = f.width * 4 + 1;
+  const raw = Buffer.alloc(row * f.height);
+  for (let y = 0; y < f.height; y++) Buffer.from(f.rgba.buffer, f.rgba.byteOffset + y * f.width * 4, f.width * 4).copy(raw, y * row + 1);
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(f.width, 0);
+  ihdr.writeUInt32BE(f.height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+}
+
+// ---- the run
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  mkdirSync(OUT, { recursive: true });
+  mkdirSync(DIR, { recursive: true });
+  if (!existsSync(file))
+    execFileSync(process.execPath, [join(import.meta.dirname, 'probe-capacity.mjs'), '--dir', DIR, '--write', 'cs2', '--rows', '1'], { stdio: 'inherit' });
+  if (has('serve') && TARGET !== 'app') {
+    const port = 5287;
+    URL = `http://127.0.0.1:${port}/`;
+    const server = spawn(process.execPath, [join(import.meta.dirname, '..', 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+      cwd: join(import.meta.dirname, '..'),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    server.stdout.on('data', (b) => (log += b));
+    server.stderr.on('data', (b) => (log += b));
+    process.on('exit', () => server.exitCode === null && server.kill());
+    for (const until = Date.now() + 90_000; ; ) {
+      try {
+        if ((await fetch(URL)).ok) break;
+      } catch {}
+      if (Date.now() > until || server.exitCode !== null) {
+        console.log(`dev server on ${port} did not start:\n${log}`);
+        process.exit(2);
+      }
+      await sleep(300);
+    }
+  }
+  let failed = 0;
+  let unjudged = 0;
+  const results = [];
+  for (const tracks of TRACKS) {
+    let r = null;
+    try {
+      r = TARGET === 'app' ? await openApp() : await openBrowser();
+      const loaded = await load(r.page);
+      console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
+      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS]);
+      if (PARTS.includes('line-up')) console.log(`  the line-up switched the dataset ${run.switches} time(s)`);
+      if (SHOTS) {
+        mkdirSync(OUT, { recursive: true });
+        const f = await r.page.evaluate(() => {
+          const x = Object.values(globalThis.__flickerPics ?? {})[0]?.[0];
+          return x ? { width: x.width, height: x.height, rgba: Array.from(x.rgba) } : null;
+        });
+        if (f) png(join(OUT, `${tracks}-first.png`), { ...f, rgba: Uint8Array.from(f.rgba) });
+      }
+      for (const [part, counts] of Object.entries(run.counts)) {
+        const shown = counts.filter((n) => n > 0);
+        const bad = dips(counts);
+        const none = counts.filter((n) => n < 0).length;
+        const med = shown.length ? [...shown].sort((a, b) => a - b)[shown.length >> 1] : 0;
+        const ok = bad.length === 0 && med > 200 && none < counts.length / 2;
+        if (med <= 200 || none >= counts.length / 2) unjudged++;
+        else if (bad.length) failed++;
+        console.log(
+          `  ${ok ? 'ok  ' : med <= 200 || none >= counts.length / 2 ? '??  ' : 'FAIL'} ${part}: ${counts.length} frames, figure pixels median ${med}, min ${Math.min(...counts)}` +
+            (bad.length ? `; lost at frames ${bad.slice(0, 12).join(', ')}${bad.length > 12 ? ` (+${bad.length - 12})` : ''}: ${bad.slice(0, 6).map((i) => `${counts[i - 1]}->${counts[i]}->${counts[i + 1]}`).join(', ')}` : '') +
+            (none ? `; ${none} frames not read back` : ''),
+        );
+        results.push({ target: TARGET, tracks, part, counts, dips: bad });
+        if (SHOTS && bad.length) {
+          const dir = join(OUT, `${tracks}-${part}`);
+          mkdirSync(dir, { recursive: true });
+          for (const i of bad.slice(0, 4))
+            for (const k of [i - 1, i, i + 1]) {
+              const f = await r.page.evaluate(([p, k]) => {
+                const x = globalThis.__flickerPics?.[p]?.[k];
+                return x ? { width: x.width, height: x.height, rgba: Array.from(x.rgba) } : null;
+              }, [part, k]);
+              if (f) png(join(dir, `frame-${k}.png`), { ...f, rgba: Uint8Array.from(f.rgba) });
+            }
+        }
+      }
+    } catch (e) {
+      unjudged++;
+      console.log(`  ??   ${tracks}: ${String(e?.message ?? e).slice(0, 600)}`);
+    } finally {
+      await r?.close();
+    }
+  }
+  writeFileSync(join(OUT, 'flicker.json'), JSON.stringify(results));
+  console.log(failed ? `FAIL: figures vanished and came back in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');
+  process.exit(failed ? 1 : unjudged ? 2 : 0);
+}

@@ -376,6 +376,8 @@ Fixed since (2026-12-13 and 2026-12-14):
 - **With figures on, the page sent 0.8 to 1.6 MB a frame** to the viewport: the trails, made whole every frame on loads past 8 million rows. The viewport keeps them now; a frame carries 26 kB at 20 million rows.
 - **Single long tasks with figures on**: the timeline's marks worked out the overlay's unit index in one go (206 ms at 20 million rows), a unit's flight data read the rows of other matches without a step (134 ms at 100 million), and the GPU figures counted their chunks over every row at once (250 ms at 200 million). All three now run in steps.
 
+- **Figures vanished for a third of a second when the team map was switched** (2026-12-14), in the desktop app with the figures placed on the GPU. Switching it sends the load to the viewport again, and the viewport dropped the figures it had until the new ones were uploaded (25,000 figure pixels to none for 20 frames, both times). The viewport and the page now keep drawing the old figures until the new ones are whole, and the timeline keeps its place when the rows are the same. A gate plays a match and switches the team map before every app build and in CI ([`check-figure-flicker.mjs`](ref-tools.md#check-figure-flickermjs)); it failed on the build before the fix.
+
 Still open:
 
 - **The figure overlay's page work per figure**: was 8.2 ms a frame at 1,000 figures and 12.8 ms at 2,000 on the CPU path, with no label from 3,000. Since 2026-12-14 the GPU places them from 1,000 and every unit has its label: 4.1, 4.6, 6.0 and 10.4 ms at 1,000, 2,000, 3,000 and 10,000 figures with the labels on. Still open: the labels' placing at 10,000 figures (about 5 ms a frame) ([Measured again](#measured-again-after-the-fixes)).

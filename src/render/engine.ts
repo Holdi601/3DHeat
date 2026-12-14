@@ -3830,7 +3830,9 @@ export class Engine {
       // press of Play either snaps instantly back to the beginning (loop on) or
       // does nothing at all (loop off), both of which read as a broken button.
       // `all` mode ignores the playhead anyway, so nothing is lost by doing this.
-      if (!newHeights) {
+      // Not one made from the same data (its teams lined up anew, the same rows handed over again): the
+      // playback goes on where it was, or every figure jumped back to the start (check-figure-flicker.mjs).
+      if (!newHeights && !(s.dataset && sameData(prevDataset, s.dataset) && this.playhead >= s.dataset.timeRange[0] && this.playhead <= s.dataset.timeRange[1])) {
         this.playhead = s.dataset ? s.dataset.timeRange[0] : 0;
         this.publishPlayhead();
       }
@@ -4904,7 +4906,10 @@ export class Engine {
     // Still being built (a slice a frame): neither path draws the units yet, and frames keep coming until it is done.
     const gpuPending = gpuAsked === undefined;
     if (gpuPending || slicePending()) this.invalidate(2);
-    const gpuStore = gpuAsked ?? null;
+    // Meanwhile the store of the same data the last frames placed their units from (its teams lined up anew, the
+    // same rows handed over again): the units stay drawn instead of going for the frames it takes (check-figure-flicker.mjs).
+    const held = gpuPending && this.lastGpuStore && sameData(this.lastGpuStore.dataset, this.dataset) ? this.lastGpuStore : null;
+    const gpuStore = gpuAsked ?? held;
     if (!compositeOnly) this.gpuTracksParams = null;
     if (gpuStore && !compositeOnly) {
       this.figureTris = null;
