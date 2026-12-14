@@ -197,7 +197,7 @@ Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz;
 | Heat, 2D map | 300M, 400M (held 30 fps) | gpu:bin | 300M bin 23.0 / 24.0; 400M bin 30.7 / 31.4 |
 | Team heat | 100M | gpu:bin (overview), gpu:fold (close zoom) | bin 12.3 / 13.3; close zoom fold 3.2 / 29.9, since 2026-12-14 2.0 / 8.3 |
 | Lines | 100M | gpu:splat | splat 77.0 / 100.4 in the pan, 117.9 / 154.5 in close zoom |
-| Bars, cloud | 100M to 400M | present | the card's work 1.0 to 2.5 ms, the CPU's under 1 ms, yet 3 to 5 % of frames came one refresh late (p99 20 to 36 ms) in these runs; the tables above held 60 fps at 400M on the quieter PC. The cause is open. |
+| Bars, cloud | 100M to 400M | present | the card's work 1.0 to 2.5 ms, the CPU's under 1 ms, yet 3 to 5 % of frames came one refresh late (p99 20 to 36 ms) in these runs; the tables above held 60 fps at 400M on the quieter PC. These were hand-over times; on the screen bars and cloud at 100M held 60 fps (2026-12-14, [What the screen showed](#what-the-screen-showed)). |
 | Bars | 400M, before the heat-list fix below | vram | the card full (13.99 of 16 GB, all programs): worldshow 79 / 113 ms; after the fix 1.1 / 1.8 ms |
 
 **What this says.** In the overview, heat costs the card per row: the bin pass counts every row into the heat's grid, about 0.09 ns a row (11 billion rows a second). Raising the heat numbers further means not touching every row each frame: a grid of rows pre-summed per cell and time, read instead of the rows when the camera is far ([App limits](app-limits.md#frame-time-rows-at-60-and-30-fps-desktop-app)). Bars and the cloud already work that way (1 to 2 ms at any load); memory is their limit.
@@ -246,6 +246,8 @@ Measured 2026-12-14 at night, RTX 5080, 60 Hz 4K screen, window 2560 x 1440 show
 | Difference | 150M | 21.1 / 40.0 | 17.6 / 33.3 | 3 of 979 | 5.8 | held |
 | Team heat | 120M | 19.6 / 46.2 | 16.8 / 16.8 | 1 of 1,110 | 7.1 | held |
 | Team heat | 150M | 20.4 / 43.4 | 16.8 / 33.3 | 3 of 1,127 | 7.1 | held |
+| Bars | 100M | 18.9 / 23.4 | 16.7 / 33.3 | 1 of 1,196 | 1.5 | held |
+| Cloud | 100M | 18.7 / 21.7 | 16.7 / 33.3 | 2 of 1,200 | 2.5 | held |
 | Figure overlay, 1,000 figures with labels | 1M (10 matches) | 24.3 / 137.2 | 19.4 / 33.3 | 6 of 1,197 | 2.1 | missed by a little: the page's work per figure (CPU p99 8.3 ms) |
 | Figure overlay, 3,000 figures | 3M (30 matches) | 20.5 / 33.0 | 18.8 / 33.3 | 2 of 1,185 | 3.6 | held |
 
@@ -264,6 +266,8 @@ The same loads were tried with other settings of the swap chain (hand-over p99 i
 | Render and frame-channel threads raised (multimedia class "Games") | 19.6 (before 21.2) | within the run-to-run spread; not kept |
 
 So DirectX 12 with a mailbox swap chain stays the default, and Vulkan stays the fallback.
+
+**Loading a match.** The long presents while a replay loads were the page, not the viewport: the viewport waited for a frame the page had not sent. With 17 War Thunder matches (4.1M rows) loaded into the app, one task of the page took 330 ms as the load was handed to the store: working out who won each round and match from the rows (170 ms) and lining up the sides (110 ms, done unsliced on that path). Both now run a quarter of a million rows a step between frames before the store takes the load (`deriveOutcomeSliced`, `lineUpSidesSliced`). Longest hand-over while loading, 144 Hz screen, CPU 48 % busy, 30 GB free: 353 to 460 ms before (3 runs), 121 and 128 ms after (2 runs); the longest task of the page now 57 ms. What is left is a frame of about 100 to 120 ms with no script in it (layout or garbage collection) during the load.
 
 **Memory a row**, measured at 300M rows (core columns from the app, card memory from the graphics driver's allocations by buffer):
 
