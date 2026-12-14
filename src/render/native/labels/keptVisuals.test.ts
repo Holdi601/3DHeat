@@ -146,6 +146,25 @@ describe('labels kept by the viewport', () => {
     expect(drops).toBeGreaterThan(50 * 200);
   });
 
+  it('a label covered every other frame while its number changes keeps no old looks in the viewport', () => {
+    // A label covered by another (`ReplayOverlay` gives it no words then) and back the next frame, its number new
+    // since: its old look was let go only ten seconds later (capacity benchmark 2026-12-14: 7,500 looks kept for
+    // 80 labels on show with 2,000 figures, 10 kB of labels a frame).
+    clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
+    const l = labels(new TestAtlas());
+    let most = 0;
+    for (let f = 0; f < 600; f++) {
+      for (let i = 0; i < 50; i++) if ((i + f) % 2 === 0) l.text(i, i * 10, 0, 0, -10, -30, `Unit ${i}\nALT ${1000 + Math.floor((f + i) / 6)} m`, 'replay-label');
+      const w = new PacketWriter();
+      w.begin(1);
+      l.write(w);
+      most = Math.max(most, l.counts.kept);
+    }
+    // The labels and, for a frame or two, their looks just superseded.
+    expect(most).toBeLessThanOrEqual(100);
+  });
+
   it("a change of the page's styles makes every label again, none of them blinking out", () => {
     clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));

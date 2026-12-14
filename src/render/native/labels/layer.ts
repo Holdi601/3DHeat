@@ -52,6 +52,13 @@ export const NATIVE_LABELS_KEY = 'heat3d.nativeLabels';
 export const NEW_LABEL_MS = 4;
 /** Frames a visual the viewport keeps may go unused before it is let go there. */
 export const VISUAL_KEEP_FRAMES = 600;
+/**
+ * Frames a text label not given again (covered by another, off screen) is kept hidden before it is let go, its look
+ * with it: back within them with new words, its old look is let go at once. Forgotten at once, a label covered every
+ * other frame left each of its old looks in the viewport for `VISUAL_KEEP_FRAMES` (7,500 looks kept for 80 labels on
+ * show with 2,000 figures, capacity benchmark 2026-12-14).
+ */
+export const TEXT_KEEP_FRAMES = 120;
 
 /** What the layers need of the engine. */
 export interface LabelEngine {
@@ -845,6 +852,8 @@ export class NativeLabels {
   private readonly texts = new Map<unknown, TextLabel>();
   /** Counts the sections written: a text label not given again since the last one is no longer shown. */
   private stamp = 0;
+  /** The text labels given for the last section (the rest are kept hidden a while, `TEXT_KEEP_FRAMES`). */
+  private givenTexts = 0;
   /** The looks read so far, by class and style; read again when the page's styles change (`epoch`). */
   private readonly looks = new Map<string, Look>();
   private epoch = 0;
@@ -1220,7 +1229,7 @@ export class NativeLabels {
       elements: this.anchored.size,
       uses: this.uses.n / LABEL_USE_WORDS,
       kept: this.kept.size,
-      texts: this.texts.size,
+      texts: this.givenTexts,
       waited: this.waited,
     };
   }
@@ -1356,11 +1365,16 @@ export class NativeLabels {
       if (!(opacity > 0.002)) continue;
       list.push({ v, x: a.x, y: a.y, z: a.z, ox: (rect.left - canvas.left - a.px) * dpr, oy: (rect.top - canvas.top - a.py) * dpr, opacity, own: a });
     }
+    this.givenTexts = 0;
     for (const [key, t] of this.texts) {
       if (t.stamp !== this.stamp) {
-        this.texts.delete(key);
+        if (this.stamp - t.stamp > TEXT_KEEP_FRAMES) {
+          this.texts.delete(key);
+          if (t.found) this.superseded.push(t.found.tv);
+        }
         continue;
       }
+      this.givenTexts++;
       const f = t.found;
       // Found again as it was last frame (the words change every few frames at most): no key made, none looked up.
       let tv = f && f.gen === this.textGen && !f.tv.dead && f.words === t.words && f.look === t.look && f.style === t.style && f.dpr === dpr ? f.tv : undefined;
