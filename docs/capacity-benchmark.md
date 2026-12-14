@@ -11,10 +11,12 @@ How many recorded points can 3DHeat turn into a live heatmap and still move smoo
 
 | | Points, camera moving, 60 fps | Points, camera moving, 30 fps |
 |---|---|---|
-| Heat as **bars** (3D columns) or a **cloud** | **400 million** | **400 million** |
-| **Heat**, 3D spots or 2D map, the whole map in view | **50 to 150 million** (3D spots on the CS2-sized map: 150 million, the largest load the free RAM allowed) | **200 million**; the 2D map on the CS2-sized map **400 million** |
-| **Team heat** and **Difference**, the whole map in view | 1 million (open map) to **150 million** (CS2-sized map, the largest load measured) | **50 million**; Difference on the CS2-sized map **200 million** |
-| **Lines** (where people went) | 1 to 5 million | 5 to 10 million |
+| Heat as **bars** (3D columns) or a **cloud** | **500 million** (CS2-sized map; 400 million on the open map, the largest measured there) | **600 million** |
+| **Heat**, 3D spots or 2D map, the whole map in view | **400 million** (both maps; 3D spots on the CS2-sized map **600 million**; the 2D map missed at 200 million in the same run by its fold pass in the pan) | **600 million** (3D spots; the others measured to 400 million) |
+| **Team heat** and **Difference**, the whole map in view | **400 million** (both maps, the largest measured) | **400 million** |
+| **Lines** (where people went) | 1 to 5 million (on 2026-12-14 the build of that night lost the graphics device at 5 million: open, [below](#the-largest-loads-2026-12-14)) | 5 to 10 million |
+
+The 400 to 600 million figures are from the night of 2026-12-14, judged by what the screen showed, with two background jobs paused and 29 to 31 GB of RAM free ([The largest loads](#the-largest-loads-2026-12-14)); past 600 million rows the RAM, not the graphics card, ends it. Close in to a dense spot the heat is drawn from the rows and costs more ([Close in](#close-in)).
 
 Every limit behind these numbers, where it lives in the code and the idea to raise it: [App limits](app-limits.md).
 
@@ -273,11 +275,63 @@ So DirectX 12 with a mailbox swap chain stays the default, and Vulkan stays the 
 
 Past the page's wall (about 536 million rows a column) or its budget the page keeps every few rows in its own arrays: at 400M rows 8.7 B a row more.
 
+## The largest loads (2026-12-14)
+
+Measured on the night of 2026-12-14 with the same PC, CS2-sized map unless named, 24 s of camera motion a mode. The app was a release build of `8bf810d7` with the fixes below (the screen's own numbers, [What the screen showed](#what-the-screen-showed)). Its window was placed off the screens (`--at -3000,0`) so it covered nothing on a PC in use; the compositor then shows it at the primary screen's refresh: 60 Hz until about 07:00, 144 Hz after (the 4K screen was switched off). For the "quiet" runs two background jobs were paused for the hold; a conversion job (3 processes), other agents' builds and tests still ran (CPU 45 to 60 % busy), other programs held about 4.9 GB of the card's memory, and 29 to 31 GB of RAM were free before each load.
+
+Whole map in view (orbit and pan). Screen p99 / max in ms, with the refreshes that showed no new picture; GPU p99 of the viewport in ms:
+
+| Load | Mode | Screen p99 / max | No new picture | GPU p99 | 60 fps | Close zoom |
+|---|---|---|---|---|---|---|
+| 200M | Heat, 3D spots | 17.0 / 17.0 | 1 of 722 | 7.4 | held | missed 30 (screen p99 32.3, GPU 57.3) |
+| 200M | Heat, 2D map | 16.7 / 16.7 | 0 of 856 | 20.1 | missed: **fold** spikes in the pan (GPU) | 30 |
+| 200M | Team heat | 17.2 / 17.2 | 2 of 704 | 5.2 | held | 30 |
+| 200M | Difference | 17.1 / 17.1 | 2 of 745 | 5.4 | held | 30 |
+| 200M | Bars | 17.3 / 17.3 | 3 of 894 | 5.1 | held | 60 |
+| 200M | Cloud | 17.8 / 17.8 | 6 of 865 | 2.4 | held | 60 |
+| 400M | Heat, 3D spots | 16.7 / 16.7 | 1 of 565 | 7.5 | held | missed 30 (screen p99 42.4, GPU 73.3) |
+| 400M | Heat, 2D map | 18.8 / 18.8 | 4 of 893 | 6.0 | held | 30 |
+| 400M | Team heat | 17.2 / 17.2 | 3 of 573 | 5.1 | held | missed 30 (GPU 42.1) |
+| 400M | Difference | 16.9 / 16.9 | 1 of 717 | 5.3 | held | 30 |
+| 400M | Bars | 17.4 / 17.4 | 5 of 777 | 5.0 | held | 60 |
+| 400M | Cloud | 18.8 / 25.0 | 4 of 862 | 2.7 | held | 60 |
+| 500M | Bars | 16.7 / 16.7 | 0 of 872 | 2.2 | held | 60 |
+| 500M | Cloud | 17.9 / 50.0 | 9 of 918 | 2.5 | held | 30 |
+| 500M | Heat, 3D spots | - | - | - | stopped: free RAM under 6 GB (the page's copy, below) | - |
+| 600M | Bars | 19.4 / 19.4 | 2 of 868 | 2.1 | missed by 0.2 ms (pacing; 30 held) | 60 |
+| 600M | Cloud | 20.0 / 22.2 | 7 of 852 | 2.3 | missed by 0.8 ms (pacing; 30 held) | 60 |
+| 600M | Heat, 3D spots | 16.7 / 16.7 | 0 of 663 | 7.7 | held | missed 30 (GPU 134.5: **bin** of the rows) |
+| 700M | Bars | - | - | - | the device was lost ("Out of memory"): the load fitted (26.6 GB of RAM, every row on the card), building the bars took the RAM free to 2.9 GB | - |
+
+The 600M loads ran with the probe's free-RAM floor lowered to 3 GB (`--min-free-gb 3`). In the overview the heat is drawn from the pre-summed cells at every load here (100 % of the orbit's and the pan's frames), so its GPU time stays at 5 to 8 ms from 200 to 600 million rows. Close in it is drawn from the rows and grows with them: the open item in [App limits](app-limits.md#frame-time-rows-at-60-and-30-fps-desktop-app).
+
+**Earlier the same night, on a busier PC** (other jobs not paused, 15 to 27 GB of RAM free, a build without the screen's numbers, judged by the hand-over times, which overstate late frames): open map 200M, 300M and 400M held 30 fps in every heat mode in the overview (hand-over p99 19.5 to 26.2 ms, GPU p99 4.5 to 10.4 ms) and missed it in close zoom except the 2D map; open map 200M bars 19.3 and cloud 19.7 ms. Lines on the CS2-sized map: 10M held 30 fps (GPU 23.0 ms: **splat**), 50M and 100M missed it (GPU p99 80.9 and 144 to 168 ms, the card 100 % busy); the line pre-sum is another agent's work.
+
+**Open map, 400M, quiet PC** (after the screen switch: 144 Hz, one refresh 6.9 ms). Every mode held 60 fps in the overview: screen p99 7.0 to 7.7 ms with 0.2 to 1.8 % of refreshes showing no new picture, GPU p99 1.0 (bars) to 6.4 ms (Team heat); the page's frames p99 14.9 to 20.7 ms. Close zoom: the 2D map 30 fps (GPU p99 21.2), bars and cloud 60, heat in 3D, Team heat and Difference missed 30 (GPU p99 48 to 79 ms, before the coarse cells). The load took 50 bytes a row of RAM (20 GB).
+
+**Memory, the true ceiling.** RAM sets it, not the card: with about 29 GB free, 600 million rows ran in bars, cloud and heat; 700 million loaded but lost the device in the first mode built after the load.
+
+| Load | RAM the load took (bytes a row) | The page's rows | The app on the card (bytes a row) | Card in use, all programs |
+|---|---|---|---|---|
+| 200M | 9.2 GB (46) | all, shared with the core | 3.1 GB (15.3) | 9,822 MiB |
+| 400M | 16.1 GB (40) | all, shared | 5.5 GB (13.7) | 12,142 MiB |
+| 500M | 25.4 GB (51) | every 3rd (166.7M rows in its own arrays, 8.7 B a row) | 6.7 GB (13.3) | 13,020 MiB |
+| 600M | 20.6 GB (34) | every 60th (10M) | 7.9 GB (13.1) | 14,109 MiB |
+| 700M | 26.6 GB (41), then building the bars took the RAM free under 3 GB and the device was lost | every 70th (10M) | 9.1 GB (13.0) | - |
+
+The card takes 12 bytes a row and about 1.1 GB for the heat's own buffers; with about 4.9 GB held by other programs it has room for about 830 million rows. The core keeps 28 bytes a row in RAM. What decides the rest is the page's copy: the page takes every row while it can share the core's memory, keeps its own copy of every k-th row past that, and sizes the copy by the RAM free when the load starts. At 500M that copy (4.3 GB) left too little for the heat after the bars and the cloud had run; at 600M the page kept 10M rows and the load fitted.
+
+**A full graphics card no longer loses the device; running out of RAM still can.** On 2026-12-13 a load of 700M rows lost the device when switching to bars (the world grid budgeted from the whole card on top of rows that already filled it). Fixed since: the world grid takes at most half of what the rows leave, a buffer the card refuses is left out and said as memory (chunks, the heat's sums, the world grid and every buffer made with its contents), and the load settles with the rows the card took. Forced with `HEAT3D_VRAM_CREATE_PCT=6` (new buffers refused past 6 % of the system's budget for the app) at 100M rows: 25.2M rows on the card, 74.8M left off, every mode ran, the device stayed, frames in time (the heat empty where its buffers were refused). Before the last two fixes the same run waited forever for rows that never came, and the card's refusals were said every frame (382 MB of log in 8 minutes); now each is said once in 10 s. `native/crates/viewport/tests/card_full.rs` checks it on the real card. What is not handled yet is the system's memory running out after the load: at 700M the bars' build took the free RAM under 3 GB and the device was lost ("Out of memory") on a path the app cannot catch (the driver's own allocations). The next step is to count what a mode builds after the load (the world grid and its layers) in the RAM budget and refuse it, with a message, when it does not fit.
+
+**The page's garbage collector with the shared columns.** From about 300M rows shared with the page (about 8.4 GB of the core's columns mapped into it), the page's JavaScript spends 65 to 77 % of its time collecting garbage (CPU profile, heat and bars at 300M). A trace of the collections says why: V8 counts the shared columns in its global memory limit and sets that limit a few megabytes above what is in use after each collection, so the next small allocation starts the next full collection ("approaching global allocation limit": 908 full collections in 19.5 s, about 6 ms each). The page's frames then come 6 to 10 ms late at the 99th percentile (p99 22 to 28 ms at 300M and 400M, 18 ms with the page's own copy of every second row); on the quiet PC the screen still showed a new picture at nearly every refresh, but the page's main thread is mostly busy collecting. Neither `--js-flags=--no-external-memory-accounted-in-global-limit` nor `--max-old-space-size=16384` changed it. `--js-flags=--no-global-gc-scheduling` lowered it to 45 to 58 % with the main thread still never idle. Next: map into the page only the columns and rows it works on (it shares all of them today), or no copy in the page at all.
+
+**Lines and the figure overlay lost the graphics device** in every run after about 05:00: lines at 5M rows (twice; 10M ran), the figure overlay at 20M and 50M. Each time the GPU hung for over 2 s and Windows reset it (the display driver's event 153, three engines at once); the same resets came in other agents' runs at 05:24, 05:31 and 07:00. Lines at 5M held 60 fps on 2026-12-13, so this came with a change since; the cause is open, and these modes were not measured further.
+
 ## What stopped each mode
 
 - **Heat (3D and 2D), Team heat, Difference, Lines:** the graphics card. At the next step it was busy 82 to 99 % of the time and the heat's GPU time passed the frame. Team heat costs a quarter to a third more than plain heat, Difference about the same; Lines draw a segment per pair of samples and cost the most.
 - **Heat above 268 million rows:** a moving frame carried at most 268,435,456 rows (65,536 blocks of 4,096, a fixed table of the renderer), so it drew an even share of the rows; at 700 million rows the heat's frames took 80 to 600 ms (p99), the card busy 99 %. Since the fix the app's table grows with the load: at 400 million rows every row is drawn in every frame (viewport GPU p50 / p99 36.0 / 51.5 ms for heat in 3D, 27.4 / 36.3 ms for the 2D map), so the card alone decides.
-- **Bars and cloud:** memory. At 700 million rows the app held about 29 GB and building the grid would have taken the machine under 6 GB free, so the probe stopped it. A load of a billion rows stopped the same way while loading. With the RAM other programs held here free, the next step up would have room.
+- **Bars and cloud:** memory. At 700 million rows the app held about 29 GB and building the grid would have taken the machine under 6 GB free, so the probe stopped it. A load of a billion rows stopped the same way while loading. With the RAM other programs held here free, the next step up would have room. On 2026-12-14 with 29 GB free 600 million rows ran; 700 million loaded but the bars' build took the free RAM under 3 GB and the device was lost ([The largest loads](#the-largest-loads-2026-12-14)).
 - **Graphics memory:** each row takes 12 bytes on the card. Of the 11 GB the card had free, 9.5 GB were for rows (the rest kept for the heat and other programs): room for about 790 million rows. The heat's row list took 4 bytes more a row on top (1.5 GB at 400 million rows) until 2026-12-13; it is now sized by what the frames ask for (16 MB at these loads). At 700 million the app's page kept every 5th row for its own work, while the core and the card held all of them ([Memory and budgets](memory-and-budgets.md#in-the-app-and-in-a-browser)).
 - **Figure overlay:** up to 10 million rows its late frames came with the card 8 to 26 % busy and the engine under 1 ms: the time went to the page's own work for the figures, not to the hardware's limits. A profile showed where: each label's words were made again every frame, so the viewport's label layer read the label's look again every frame, and labels covered by another were thrown away and made afresh each time they came back. Since the fix words change at most every sixth frame (the selected and followed ones every frame) and a covered label is hidden and kept. On the CS2-sized map the overlay then held 60 fps with 1, 5 and 20 million rows (presents p99 10.3 to 11.4 ms; before, 21 ms at 1 million and 52.5 ms at 5 million), the card 11 to 12 % busy. (These runs had the window's display at more than 60 Hz.) Part of the old cost was the probe's own: with DevTools' network events on, every frame the page sent the viewport (up to 1.1 MB with the figures) was copied to the probe as well, and at 20 million rows the browser dropped the probe's connection. The probe now leaves network events off; the app itself never had them. From 50 million rows (500 figures and more) the page's work per figure sets the limit: see [Measured again](#measured-again-after-the-fixes).
 
