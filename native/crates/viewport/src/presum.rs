@@ -986,6 +986,11 @@ impl Presum {
         if let Some(c) = self.clock.as_mut() {
             c.end(encoder, rows, work);
         }
+        // Each step's stage and rows in the log (`HEAT3D_PRESUM_TRACE=1`): the last one before a hang.
+        if work && std::env::var("HEAT3D_PRESUM_TRACE").as_deref() == Ok("1") {
+            let mem = crate::dred::vram_mb(&self.device).map_or(String::new(), |[u, b, o]| format!(", card {u} of {b} MB, system {o} MB"));
+            crate::note(&format!("viewport: {:?} sums step {before:?} -> {:?}, {rows} rows (step {}), timed {:?} ms{mem}", self.kind, self.stage, self.step_rows, self.step_times));
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

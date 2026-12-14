@@ -194,6 +194,7 @@ impl Tracks {
     /// One `viewport_tracks` message: a store begun, a slice of one of its arrays, or the store let go.
     pub fn message(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, b: &[u8]) -> anyhow::Result<()> {
         anyhow::ensure!(b.len() >= 8 && b.len() % 4 == 0, "tracks message of {} bytes", b.len());
+        crate::trace(|| format!("tracks message kind {} id {} ({} bytes)", words(b, 0), words(b, 1), b.len()));
         match words(b, 0) {
             kind @ (BEGIN | BEGIN_CORE) => {
                 let head = 5 + ARRAYS;

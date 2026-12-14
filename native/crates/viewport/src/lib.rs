@@ -129,3 +129,12 @@ pub fn groups_fit(device: &wgpu::Device, label: &str, groups: u32) -> bool {
 pub use viewport::{Msg, Viewport};
 /// The wgpu this viewport is built with, for the app's surface.
 pub use wgpu;
+
+/// A line in the log for following a GPU hang (`HEAT3D_PRESUM_TRACE=1`): what the viewport was doing
+/// in the frames before the device was lost.
+pub fn trace(what: impl FnOnce() -> String) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var("HEAT3D_PRESUM_TRACE").as_deref() == Ok("1")) {
+        note(&format!("viewport trace: {}", what()));
+    }
+}

@@ -25,6 +25,21 @@ pub fn report(device: &wgpu::Device) -> Option<String> {
     }
 }
 
+/// The card's memory for this process as the OS keeps it: local (on the card) use and budget, and
+/// non-local (system memory the card reaches over the bus) use, in MB; None off DX12. Past the
+/// budget the OS may move the app's buffers to system memory, where the card's atomics are slow.
+pub fn vram_mb(device: &wgpu::Device) -> Option<[u64; 3]> {
+    #[cfg(windows)]
+    {
+        win::vram(device).map(|v| v.map(|b| b >> 20))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = device;
+        None
+    }
+}
+
 /// A removed reason's name: whose commands hung the card.
 pub fn reason_name(hr: i32) -> &'static str {
     match hr as u32 {
@@ -92,6 +107,20 @@ mod win {
         }
     }
 
+    pub fn vram(device: &wgpu::Device) -> Option<[u64; 3]> {
+        use windows::Win32::Graphics::Dxgi::*;
+        // SAFETY: COM calls that only read the adapter's memory figures; wgpu keeps the device alive.
+        let hal = unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }?;
+        let luid = unsafe { hal.raw_device().GetAdapterLuid() };
+        let factory: IDXGIFactory4 = unsafe { CreateDXGIFactory1() }.ok()?;
+        let adapter: IDXGIAdapter3 = unsafe { factory.EnumAdapterByLuid(luid) }.ok()?;
+        let mut local = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        let mut other = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        unsafe { adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut local) }.ok()?;
+        unsafe { adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut other) }.ok()?;
+        Some([local.CurrentUsage, local.Budget, other.CurrentUsage])
+    }
+
     pub fn report(device: &wgpu::Device) -> Option<String> {
         // SAFETY: the raw device is only read (COM calls that query its state), wgpu keeps it alive.
         let hal = unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }?;
@@ -101,9 +130,35 @@ mod win {
             Err(e) => e.code().0,
         };
         let mut out = format!("removed reason {:#010x}: {}", hr as u32, super::reason_name(hr));
+        if let Some([used, budget, other]) = vram(device) {
+            out.push_str(&format!("; card memory {} of {} MB budget, {} MB in system memory", used >> 20, budget >> 20, other >> 20));
+        }
         match raw.cast::<ID3D12DeviceRemovedExtendedData>().and_then(|d| unsafe { d.GetAutoBreadcrumbsOutput() }) {
             Ok(bc) => out.push_str(&breadcrumbs(&bc)),
             Err(e) => out.push_str(&format!("; no breadcrumbs ({e}; HEAT3D_DRED=1 turns them on)")),
+        }
+        // A page fault: the address, and the buffers there or freed lately (a pass that read a freed buffer).
+        if let Ok(pf) = raw.cast::<ID3D12DeviceRemovedExtendedData>().and_then(|d| unsafe { d.GetPageFaultAllocationOutput() }) {
+            if pf.PageFaultVA != 0 {
+                let names = |mut n: *const D3D12_DRED_ALLOCATION_NODE| {
+                    let mut v = Vec::new();
+                    while !n.is_null() && v.len() < 16 {
+                        // SAFETY: DRED's list, valid while the device lives.
+                        let a = unsafe { &*n };
+                        v.push(name(a.ObjectNameA, a.ObjectNameW));
+                        n = a.pNext;
+                    }
+                    v.join(", ")
+                };
+                out.push_str(&format!(
+                    "; page fault at {:#x}: there [{}], freed lately [{}]",
+                    pf.PageFaultVA,
+                    names(pf.pHeadExistingAllocationNode),
+                    names(pf.pHeadRecentFreedAllocationNode)
+                ));
+            } else {
+                out.push_str("; no page fault");
+            }
         }
         Some(out)
     }

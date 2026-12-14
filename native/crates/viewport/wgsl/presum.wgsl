@@ -143,31 +143,59 @@ fn find(key : u32) -> u32 {
 
 // Each source row's (cell's) key into the hash; the largest group and lane seen, to know the keys
 // hold them, and the largest value, for its fixed point.
+// The largest group, lane and value of a workgroup's rows, then one atomic each into the level's
+// counters: an atomic a row on the same three words cost the build a contended atomic per row.
+var<workgroup> wgMax : array<atomic<u32>, 3>;
+
 @compute @workgroup_size(256)
-fn csKeys(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+fn csKeys(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(num_workgroups) nwg : vec3<u32>) {
+  if (li < 3u) { atomicStore(&wgMax[li], 0u); }
+  workgroupBarrier();
   let i = at(gid, nwg);
-  if (i >= srcCount()) { return; }
-  let group = srcGroup(i);
-  atomicMax(&H[P.lv.x + 2u], group);
-  var lane = 0u;
-  if (P.cfg2.y != 0u) { lane = cellLane(i); } else { lane = rowLane(i); }
-  atomicMax(&H[P.lv.x + 3u], lane);
-  if (P.lane.y != 0u && P.cfg2.y == 0u) {
-    let v = abs(valueCol[i]);
-    // Not a number: as large as can be, which leaves the sums unbuilt.
-    atomicMax(&H[P.lv.x + 4u], select(0x7f800000u, bitcast<u32>(v), v <= 3.4e38));
+  if (i < srcCount()) {
+    let group = srcGroup(i);
+    atomicMax(&wgMax[0], group);
+    var lane = 0u;
+    if (P.cfg2.y != 0u) { lane = cellLane(i); } else { lane = rowLane(i); }
+    atomicMax(&wgMax[1], lane);
+    if (P.lane.y != 0u && P.cfg2.y == 0u) {
+      let v = abs(valueCol[i]);
+      // Not a number: as large as can be, which leaves the sums unbuilt.
+      atomicMax(&wgMax[2], select(0x7f800000u, bitcast<u32>(v), v <= 3.4e38));
+    }
+    insert(cellKey(srcCoord(i), lane, group));
   }
-  insert(cellKey(srcCoord(i), lane, group));
+  workgroupBarrier();
+  if (li < 3u) {
+    let m = atomicLoad(&wgMax[li]);
+    if (m != 0u) { atomicMax(&H[P.lv.x + 2u + li], m); }
+  }
 }
+
+// A workgroup's cells counted in workgroup memory, then one atomic for their place in the list.
+var<workgroup> wgCells : atomic<u32>;
+var<workgroup> wgBase : u32;
 
 // The hash's keys into a list: each cell's index, the cells counted.
 @compute @workgroup_size(256)
-fn csCompact(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+fn csCompact(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(num_workgroups) nwg : vec3<u32>) {
+  if (li == 0u) { atomicStore(&wgCells, 0u); }
+  workgroupBarrier();
   let s = at(gid, nwg);
-  if (s > P.cfg.x) { return; }
-  let k = atomicLoad(&H[s]);
+  var k = 0u;
+  var mine = 0u;
+  if (s <= P.cfg.x) {
+    k = atomicLoad(&H[s]);
+    if (k != 0u) { mine = atomicAdd(&wgCells, 1u); }
+  }
+  workgroupBarrier();
+  if (li == 0u) {
+    let n = atomicLoad(&wgCells);
+    if (n != 0u) { wgBase = atomicAdd(&H[P.lv.x], n); }
+  }
+  workgroupBarrier();
   if (k == 0u) { return; }
-  let e = atomicAdd(&H[P.lv.x], 1u);
+  let e = wgBase + mine;
   atomicStore(&H[P.cfg.x + 1u + s], e);
   atomicStore(&H[(P.cfg.x + 1u) * 2u + e], k - 1u);
 }

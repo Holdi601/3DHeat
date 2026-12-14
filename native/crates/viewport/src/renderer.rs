@@ -1218,6 +1218,7 @@ impl Renderer {
 
     /// Drops every chunk (a new dataset follows, or none).
     pub fn clear_dataset(&mut self, has_time: bool) {
+        crate::trace(|| format!("clear dataset ({} chunks)", self.chunks.len()));
         self.presum.invalidate();
         self.line_presum.invalidate();
         self.chunks.clear();
@@ -1237,6 +1238,7 @@ impl Renderer {
         if self.chunks.len() <= i {
             self.chunks.resize_with(i + 1, || None);
         }
+        crate::trace(|| format!("add chunk {i} ({} rows)", c.rows));
         self.presum.invalidate();
         self.line_presum.invalidate();
         self.resident_rows += c.rows as u64;
@@ -1268,6 +1270,7 @@ impl Renderer {
             gave = true;
         }
         if gave {
+            crate::trace(|| format!("shrink to {budget} bytes"));
             self.presum.invalidate();
             self.line_presum.invalidate();
         }

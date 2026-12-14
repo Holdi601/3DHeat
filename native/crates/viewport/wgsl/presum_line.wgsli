@@ -78,20 +78,29 @@ fn rnd(i : u32, j : u32) -> f32 {
   return f32(hashOf(i * 0x9e3779b9u + j * 0x85ebca6bu + 0x27d4eb2fu) >> 8u) * (1.0 / 16777216.0);
 }
 
-// Each segment's pieces' keys into the hash.
+// Each segment's pieces' keys into the hash; the largest group as the heat's keys (`wgMax`).
 @compute @workgroup_size(256)
-fn csLineKeys(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+fn csLineKeys(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(local_invocation_index) li : u32, @builtin(num_workgroups) nwg : vec3<u32>) {
+  if (li == 0u) { atomicStore(&wgMax[0], 0u); }
+  workgroupBarrier();
   let i = at(gid, nwg);
-  if (i >= P.cfg.z) { return; }
-  let s = lineSeg(i);
-  if ((s.flags & 1u) == 0u) { return; }
-  let group = srcGroup(i);
-  atomicMax(&H[P.lv.x + 2u], group);
-  var last = 0xffffffffu;
-  for (var j = 0u; j < s.n; j++) {
-    let key = cellKey(gridOf(pieceMid(s, j)), 0u, group);
-    if (key != last) { insert(key); }
-    last = key;
+  if (i < P.cfg.z) {
+    let s = lineSeg(i);
+    if ((s.flags & 1u) != 0u) {
+      let group = srcGroup(i);
+      atomicMax(&wgMax[0], group);
+      var last = 0xffffffffu;
+      for (var j = 0u; j < s.n; j++) {
+        let key = cellKey(gridOf(pieceMid(s, j)), 0u, group);
+        if (key != last) { insert(key); }
+        last = key;
+      }
+    }
+  }
+  workgroupBarrier();
+  if (li == 0u) {
+    let m = atomicLoad(&wgMax[0]);
+    if (m != 0u) { atomicMax(&H[P.lv.x + 2u], m); }
   }
 }
 

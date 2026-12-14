@@ -596,6 +596,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     dirty = true;
                 }
                 Msg::CoreDataset { ds, budget, gen: page_gen } => {
+                    crate::trace(|| format!("core dataset ({} chunks)", ds.as_ref().map_or(0, |d| d.chunks.len())));
                     data.page_gen = page_gen;
                     let gen = data.generation.fetch_add(1, Ordering::SeqCst) + 1;
                     r.tracks.clear();
@@ -654,6 +655,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     dirty = true;
                 }
                 Msg::PageDataset { has_time, gen, budget, .. } => {
+                    crate::trace(|| "page dataset".into());
                     data.page_gen = gen;
                     data.budget.store(budget, Ordering::SeqCst);
                     r.card_budget = budget;
@@ -688,6 +690,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     Err(e) => crate::report_error("viewport: per-row data did not read", &format!("{e:#}")),
                 },
                 Msg::CoreRows { kind, gen, ds, rows, line_box } => {
+                    crate::trace(|| format!("core rows kind {kind}"));
                     // Rows of an older dataset (or another one) say nothing about this one's: counted at once.
                     if gen != data.page_gen || !data.core.as_ref().is_some_and(|c| Arc::ptr_eq(c, &ds)) {
                         r.modes.taken += 1;
@@ -740,6 +743,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                 }
                 Msg::Budget(bytes) => {
+                    crate::trace(|| format!("budget {bytes}"));
                     data.budget.store(bytes, Ordering::SeqCst);
                     r.card_budget = bytes;
                     if r.shrink_to(bytes) {
