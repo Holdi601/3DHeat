@@ -54,16 +54,43 @@ export function partOf(r, which) {
     ...r,
     p99: worst("p99"),
     present: r.present ? { ...r.present, p99: worst("presentP99") } : r.present,
+    shown: shownAll(ph) ?? r.shown,
     viewportGpu: { ...(r.viewportGpu ?? {}), p99: worst("gpuP99") },
     phases: ph,
   };
 }
 
+/** The parts' screen statistics (`shownOf` per part) together: the worst p99 and max, the counts summed. */
+export function shownAll(phases) {
+  const s = (phases ?? []).map((p) => p.shown).filter((x) => x && Number.isFinite(x.p99));
+  if (!s.length) return null;
+  const sum = (k) => s.reduce((a, x) => a + (x[k] ?? 0), 0);
+  return {
+    n: sum("n"),
+    p99: Math.max(...s.map((x) => x.p99)),
+    max: Math.max(...s.map((x) => x.max)),
+    refreshes: sum("refreshes"),
+    repeats: sum("repeats"),
+    dropped: sum("dropped"),
+  };
+}
+
+/**
+ * What reached the screen (p99 ms): in the app with the screen's own statistics (DX12) the time between the pictures
+ * it showed; else the worse of the page's frames and the viewport's presents (the times it handed pictures over).
+ * The hand-over times spread by a few milliseconds around the page's beat (p99 19 to 21 ms at 60 Hz on a busy PC)
+ * while the screen showed a new picture at every refresh: a mailbox swap chain shows the newest picture at each
+ * refresh, so a picture handed over late within its refresh is not late on the screen (2026-12-14).
+ */
+export function seenOf(r) {
+  if (r?.shown && Number.isFinite(r.shown.p99)) return r.shown.p99;
+  return Math.max(r?.p99 ?? Infinity, r?.present?.p99 ?? 0);
+}
+
 /** Whether frames and presents (p99) held `fps` on a refresh of `per` ms: within 2.5 ms of a refresh or two. */
 export function heldAt(r, fps) {
-  // What reaches the screen: in the app the native viewport's presents (the page's frames are not what is shown,
-  // and may run ahead of them), the worse of the two; and the viewport's GPU time must fit the frame as well.
-  const seen = Math.max(r?.p99 ?? Infinity, r?.present?.p99 ?? 0);
+  // What reaches the screen (`seenOf`); and the viewport's GPU time must fit the frame as well.
+  const seen = seenOf(r);
   const gpu = r?.viewportGpu?.p99 ?? 0;
   return seen <= 1000 / fps + 2.5 && gpu <= 1000 / fps + 2.5;
 }
@@ -139,7 +166,7 @@ export function limiterOf(result, r, fps) {
   // 16.7 ms, heat3d at 100M, 2026-12-13): the card is the limit there too.
   if (
     gpu > 0.8 * per &&
-    (gpu > per || Math.max(r.p99 ?? 0, r.present?.p99 ?? 0) > per + 2.5)
+    (gpu > per || seenOf(r) > per + 2.5)
   ) {
     const pass = top?.gpu?.[0]?.pass ?? "unknown";
     return {
@@ -152,6 +179,19 @@ export function limiterOf(result, r, fps) {
     return {
       kind: "cpu",
       text: `CPU: engine ${ms1(cpu)} ms p99${vcpu ? `, viewport ${vcpu.pass} ${ms1(vcpu.p99)} ms` : ""}`,
+    };
+  }
+  // What the screen showed (DX12): late there with the work in time is pacing; in time there, the hand-over times'
+  // spread and the page's frames did not reach the screen.
+  if (r.shown && Number.isFinite(r.shown.p99)) {
+    if (r.shown.p99 > per + 2.5)
+      return {
+        kind: "present",
+        text: `the screen's pictures p99 ${ms1(r.shown.p99)} ms (${r.shown.repeats} of ${r.shown.refreshes} refreshes without a new one) with the work in time (GPU ${ms1(gpu)} ms, CPU ${ms1(cpu)} ms): pacing`,
+      };
+    return {
+      kind: "none",
+      text: `in time: GPU ${ms1(gpu)} ms p99 of ${ms1(per)} (${((100 * gpu) / per).toFixed(0)} %), the screen ${r.shown.repeats} of ${r.shown.refreshes} refreshes without a new picture${passText}`,
     };
   }
   // The viewport's own presents late too, with its GPU and CPU work in time: the pacing (the compositor, other
@@ -186,4 +226,118 @@ export function midway(a, b) {
   const unit = m >= 20e6 ? 10e6 : 1e6;
   const v = Math.round(m / unit) * unit;
   return v > a && v < b ? v : null;
+}
+
+/**
+ * Where each late present came from (`viewport_times` of one part of the camera path, the app): every present
+ * interval over `over` ms (by default the verdict's bound: a refresh of `per` ms and 2.5 ms) is laid on the packet it showed and the one before, and the time it was
+ * late by goes to the stage that grew most between the two: `page clock` (the page's frame began late: its
+ * animation frame), `page work` (began on time, sent late), `transit` (sent on time, came to the viewport late),
+ * `viewport` (came on time, presented late: the render thread; its own steps say where), `carried` (a picture of the
+ * viewport's own clock), or `unknown` (no packet matched). `t`: `{ intervals, presentAt, transit, steps }` as
+ * `NativeRenderer.times` gives them. Returns counts by cause and the worst cases.
+ */
+export function lateOf(t, per, over = per + 2.5) {
+  const out = { late: 0, by: {}, worst: [] };
+  const iv = t?.intervals ?? [];
+  const at = t?.presentAt ?? [];
+  const steps = t?.steps ?? [];
+  // [seq, sent, took, recv, answered, via, bytes, began], wall ms, by arrival.
+  const tr = (t?.transit ?? []).filter((x) => x[3] > 0).sort((a, b) => a[3] - b[3]);
+  const n = Math.min(iv.length, at.length);
+  /** The last packet that reached the viewport before `ms`. */
+  const packetAt = (ms) => {
+    let lo = 0;
+    let hi = tr.length - 1;
+    let best = null;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (tr[m][3] <= ms) {
+        best = tr[m];
+        lo = m + 1;
+      } else hi = m - 1;
+    }
+    return best;
+  };
+  /** When present `k`'s batch was taken (its acquire, draw and present call before it): packets after it wait for the next. */
+  const drawnFrom = (k) => {
+    const s = steps[k];
+    return s ? at[k] - (s[3] ?? 0) - (s[4] ?? 0) - (s[5] ?? 0) - 0.05 : at[k];
+  };
+  const stages = (p, ms) =>
+    p && p[7] > 0 && p[1] > 0
+      ? { began: p[7], work: p[1] - p[7], transit: p[3] - p[1], viewport: ms - p[3] }
+      : null;
+  for (let k = 1; k < n; k++) {
+    if (!(iv[k] > over)) continue;
+    out.late++;
+    const s = steps[k] ?? null;
+    let cause = "unknown";
+    let parts = null;
+    if (s && s[7] === 1) cause = "carried";
+    else {
+      const a = stages(packetAt(drawnFrom(k)), at[k]);
+      const b = stages(packetAt(drawnFrom(k - 1)), at[k - 1]);
+      if (a && b && a.began !== b.began) {
+        parts = {
+          "page clock": a.began - b.began - per,
+          "page work": a.work - b.work,
+          transit: a.transit - b.transit,
+          viewport: a.viewport - b.viewport,
+        };
+        cause = Object.entries(parts).sort((x, y) => y[1] - x[1])[0][0];
+      } else if (a && b) cause = "viewport";
+    }
+    out.by[cause] = (out.by[cause] ?? 0) + 1;
+    out.worst.push({
+      ms: Math.round(iv[k] * 10) / 10,
+      cause,
+      parts: parts && Object.fromEntries(Object.entries(parts).map(([x, v]) => [x, Math.round(v * 10) / 10])),
+      // The present's own way: wake (ms before the present), messages, decode, acquire, draw, present call,
+      // packets, carried, held for its beat.
+      step: s && s.map((v) => Math.round(v * 100) / 100),
+    });
+  }
+  out.worst = out.worst.sort((a, b) => b.ms - a.ms).slice(0, 12);
+  return out;
+}
+
+/**
+ * What the screen showed (`viewport_times` "shown", DX12: DXGI's frame statistics read after each present, as
+ * [present number, refresh it was shown at, refresh at reading]): the time between two pictures shown, in refreshes
+ * of `per` ms, the refreshes that showed no new picture (repeats) and the pictures never shown (a newer one came in
+ * the same refresh). Between two samples `n` presents apart over `k` refreshes, min(n, k) refreshes showed a new
+ * picture. Null without samples (Vulkan, another OS).
+ */
+export function shownOf(samples, per) {
+  const s = (samples ?? []).filter((x) => Array.isArray(x) && x[1] > 0).sort((a, b) => a[0] - b[0]);
+  if (s.length < 2) return null;
+  const iv = [];
+  let repeats = 0;
+  let dropped = 0;
+  let refreshes = 0;
+  for (let i = 1; i < s.length; i++) {
+    const n = s[i][0] - s[i - 1][0];
+    const k = s[i][1] - s[i - 1][1];
+    if (n <= 0 || k < 0) continue;
+    refreshes += k;
+    const shown = Math.min(n, k);
+    repeats += k - shown;
+    dropped += n - shown;
+    // The refreshes between the pictures shown, spread over them (exact where the samples are a present apart).
+    for (let j = 0; j < shown; j++) iv.push((k / shown) * per);
+  }
+  const q = (p) => {
+    const v = [...iv].sort((a, b) => a - b);
+    return v.length ? v[Math.min(v.length - 1, Math.floor(v.length * p))] : null;
+  };
+  return {
+    n: iv.length,
+    p50: q(0.5),
+    p99: q(0.99),
+    max: iv.length ? Math.max(...iv) : null,
+    refreshes,
+    repeats,
+    dropped,
+  };
 }

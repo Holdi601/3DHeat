@@ -249,8 +249,12 @@ pub type MakeSurface = Box<dyn Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surfa
 /// elsewhere. DX12 first on Windows since 2026-11-28: its presents were steadier at 10M rows (p99
 /// 19.2 vs 23.4 ms), and at 200M rows (2.4 GB of rows on an RTX 5080) Vulkan lost its device at the
 /// first heat frame on every run while DX12 drew them (presents p99 22 ms). That loss was wgpu's
-/// acquire on Windows taking a slow GPU for a lost device, fixed by `Renderer::catch_up`; DX12
-/// stays first until a quiet-PC measurement shows Vulkan's presents as steady.
+/// acquire on Windows taking a slow GPU for a lost device, fixed by `Renderer::catch_up`.
+/// Measured again 2026-12-14 (RTX 5080, 60 Hz, heat 3D at 100/120/150M rows, a busy PC): Vulkan's
+/// presents p99 19.4/20.6/20.4 ms, DX12's 20.4/19.5/19.0; presents over 19.2 ms in orbit + pan
+/// Vulkan 11/28/43, DX12 38/20/9 - the same spread, the PC's load moving it more than the backend.
+/// Under DX12 the screen showed a new picture at every refresh but 0 to 2 in about 500
+/// (`shown.rs`), which Vulkan cannot tell. DX12 stays first: Vulkan is not steadier.
 fn backends() -> Vec<wgpu::Backends> {
     if let Some(b) = wgpu::Backends::from_env().filter(|b| !b.is_empty()) {
         return vec![b];
@@ -469,6 +473,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     // frames drawn, whether it was the viewport's own picture, and its wait for its beat (`pace.rs`).
     // What a long present spent its time on.
     let mut steps: Vec<[f32; 9]> = Vec::new();
+    // What the screen showed of the presents (`shown.rs`, DX12): read after each present.
+    let mut shown = crate::shown::Shown::default();
     let mut woke = 0f64;
     let mut msgs_ms = 0f32;
     let mut decode_ms = 0f32;
@@ -842,7 +848,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     let ways = std::mem::take(&mut transit).iter().map(|t| format!("[{},{:.3},{:.3},{},{:.3}]", t[0], t[1], t[2], t[3], t[4])).collect::<Vec<_>>().join(",");
                     let st = std::mem::take(&mut steps).iter().map(|t| format!("[{:.1},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2}]", t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8])).collect::<Vec<_>>().join(",");
                     reply(format!(
-                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"steps\":[{st}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{},\"passes\":{},\"vram\":{},\"core\":{}}}",
+                        "{{\"intervals\":[{}],\"cpu\":[{}],\"idle\":[{}],\"presentAt\":[{at}],\"transit\":[{ways}],\"steps\":[{st}],\"frames\":{},\"packets\":{},\"carried\":{},\"clock\":{},\"passes\":{},\"vram\":{},\"core\":{},\"shown\":{}}}",
                         list(&iv),
                         list(&cpu),
                         list(&waited),
@@ -854,7 +860,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         // buffer and the core's by column: the capacity probe's limiter (docs/app-limits.md).
                         r.prof.take_json(),
                         crate::memreport::vram_json(&r.device),
-                        crate::memreport::core_json(data.core.as_deref())
+                        crate::memreport::core_json(data.core.as_deref()),
+                        shown.take_json()
                     ));
                 }
             }
@@ -1102,6 +1109,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             let held = if !carried && n_packets > 0 && !fifo { pacer.hold() } else { 0.0 };
             let t_present = std::time::Instant::now();
             r.queue.present(f);
+            shown.sample(&surface);
             if steps.len() < TRANSIT_MAX {
                 // Wall ms of the wake relative to the present's (negative: before it).
                 let now = crate::wall_ms();

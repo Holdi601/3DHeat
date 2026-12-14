@@ -5,7 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
- *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off]
+ *        [--labels] [--hidden] [--prewarm] [--keep-times]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking
@@ -31,8 +31,13 @@
  *   gpu      NVIDIA utilisation (p50) and memory (max) over the motion, from nvidia-smi
  *   memory   the app's and its page's private bytes and the machine's free memory
  *
- * Verdicts: `60 fps` when what reaches the screen - in the app the native viewport's presents, never the page's
- * frames alone (the worse of the two counts) - has its p99 within 2.5 ms of 1000/60 ms (under 1 % of frames
+ *   screen   (app, DX12) what the screen showed, from DXGI's frame statistics read after each present: the time
+ *            between pictures shown (p99 / max), refreshes without a new picture, pictures never shown; and each
+ *            late present laid on its packet's way (page clock, page work, transit, viewport). `--keep-times` keeps
+ *            the raw times in the results.
+ *
+ * Verdicts: `60 fps` when what reaches the screen - in the app the pictures the screen showed (DX12; without its
+ * statistics the native viewport's presents and the page's frames, the worse of the two) - has its p99 within 2.5 ms of 1000/60 ms (under 1 % of frames
  * missed a refresh of a 60 Hz display) and the viewport's GPU p99 fits as well, judged with the whole map in
  * view (orbit, pan; close zoom apart as `zoom60`/`zoom30`); `30 fps` the same within 2.5 ms of 1000/30 ms;
  * `work60`/`work30` the same on the work time
@@ -68,7 +73,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { held, heldAt, limiterOf, midway, partOf } from './capacity-limiter.mjs';
+import { held, heldAt, lateOf, limiterOf, midway, partOf, seenOf, shownAll, shownOf } from './capacity-limiter.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -329,6 +334,8 @@ const HIDDEN = process.argv.includes('--hidden');
 /** `--at x,y`: where the shown window goes (screen pixels; default 0,0 = the primary screen). Off every screen (e.g. -3000,0) keeps it out of sight. */
 const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
 const STRICT = process.argv.includes('--strict');
+/** The presents' and packets' raw times kept in the results (`phases[].times`). */
+const KEEP_TIMES = process.argv.includes('--keep-times');
 const PASSES = !process.argv.includes('--no-passes');
 // `--bisect 60|30`: after the ladder, loads between each mode's last pass and first miss until they are within 15 %.
 const BISECT = Number(arg('bisect', 0)) || 0;
@@ -685,6 +692,8 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
       gpuP99: qq(gpu.slice(gFrom), 0.99),
       presentP99: qq(pr, 0.99),
       presentMax: pr.length ? Math.max(...pr) : null,
+      // The presents' and packets' times, laid on each other in the probe (`lateOf`) and then dropped.
+      times: tt ? { intervals: tt.intervals, presentAt: tt.presentAt, transit: tt.transit, steps: tt.steps, shown: tt.shown } : null,
       // The viewport's passes (GPU) and phases (CPU) in this part, p50 / p99 / max / frames (profiling on).
       passes: tt?.passes ?? null,
       // The share of this part's frames whose heat came from the sums, and their levels.
@@ -1025,7 +1034,7 @@ async function profileOut(cdp, name) {
 
 const CSV = join(OUT, 'capacity.csv');
 const HEAD =
-  'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas,limiter60,limiter30,zoom60,zoom30';
+  'when,target,map,rows_asked,rows_loaded,rows_gpu,rows_dropped,mode,ready_s,frames,p50_ms,p99_ms,max_ms,late_1.5_pct,late_2.5_pct,cpu_p99_ms,vp_gpu_p50_ms,vp_gpu_p99_ms,present_p50_ms,present_p99_ms,present_max_ms,drawn_min,heat_scale_min,gpu_util_p50,gpu_mem_max_mb,app_gb,page_gb,free_gb,fps60,fps30,work60,work30,canvas,limiter60,limiter30,zoom60,zoom30,shown_p99_ms,shown_max_ms,shown_repeats,shown_refreshes';
 if (!existsSync(CSV)) writeFileSync(CSV, `${HEAD}\n`);
 const f1 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : v.toFixed(1));
 const f2 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : v.toFixed(2));
@@ -1209,9 +1218,19 @@ async function runLoad(rows, modes) {
         const m = await memory(s.pid);
         r.memory = m;
         const per = 1000 / REFRESH;
+        // Each late present laid on its packet's way (page clock, page work, transit, the viewport); the raw times
+        // kept only with `--keep-times`.
+        for (const ph of r.phases) {
+          ph.late = ph.times ? lateOf(ph.times, per) : null;
+          // What the screen showed (DX12): time between pictures shown, repeats, pictures never shown.
+          ph.shown = ph.times ? shownOf(ph.times.shown, per) : null;
+          if (!KEEP_TIMES) delete ph.times;
+        }
         const work = Math.max(r.cpu?.p99 ?? 0, r.viewportGpu?.p99 ?? 0);
         // What reaches the screen: the page's frames and, in the app, the viewport's presents, the worse of the two.
-        const seen = Math.max(r.p99, r.present?.p99 ?? 0);
+        // The screen's own statistics where the viewport has them (DX12, `seenOf`), over the whole path.
+        r.shown = shownAll(r.phases);
+        const seen = seenOf(r);
         // Judged as the benchmark's page has it: 60 and 30 fps with the whole map in view (orbit, pan), close zoom
         // apart; `all60` / `all30` over the whole path.
         r.all60 = seen <= 1000 / 60 + 2.5;
@@ -1263,15 +1282,23 @@ async function runLoad(rows, modes) {
             `"${limiterOf(result, partOf(r, 'view'), 30).kind}"`,
             r.zoom60 ? 1 : 0,
             r.zoom30 ? 1 : 0,
+            f1(r.shown?.p99),
+            f1(r.shown?.max),
+            r.shown?.repeats ?? '',
+            r.shown?.refreshes ?? '',
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)}${r.shown ? `, screen p99 ${f1(r.shown.p99)} max ${f1(r.shown.max)} (${r.shown.repeats}/${r.shown.refreshes} repeats)` : ''} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);
         r.limiterZoom30 = limiterOf(result, partOf(r, 'zoom'), 30);
         console.log(`             limiter 60: ${r.limiter60.kind}: ${r.limiter60.text}`);
+        const lates = r.phases.filter((p) => p.late?.late).map((p) => `${p.phase} ${p.late.late} (${Object.entries(p.late.by).map(([k, v]) => `${k} ${v}`).join(', ')})`);
+        if (lates.length) console.log(`             late presents: ${lates.join('; ')}`);
+        const shown = r.phases.filter((p) => p.shown).map((p) => `${p.phase} p99 ${f1(p.shown.p99)} max ${f1(p.shown.max)} repeats ${p.shown.repeats}/${p.shown.refreshes} unshown ${p.shown.dropped}`);
+        if (shown.length) console.log(`             shown: ${shown.join('; ')}`);
       }
     }
     result.errors = errors;

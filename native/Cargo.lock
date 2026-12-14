@@ -2467,6 +2467,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "wgpu",
+ "windows",
 ]
 
 [[package]]

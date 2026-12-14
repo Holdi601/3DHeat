@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   held,
   heldAt,
+  lateOf,
   limiterOf,
+  seenOf,
+  shownOf,
   midway,
   partOf,
   topPasses,
@@ -228,4 +231,79 @@ describe("capacity limiter", () => {
       ),
     ).toBe(false);
   });
+
+  it("lays each late present on the stage of its packet's way that grew", () => {
+    const per = 1000 / 60;
+    // Page frames on time, each sent 5 ms after it began, 1 ms on the way, presented 2 ms after it came; frame 3
+    // came 18 ms late on the way, frame 6 the viewport presented 12 ms late, frame 9 the page began a frame late.
+    const transit = [];
+    const presentAt = [];
+    const steps = [];
+    let began = 1000;
+    for (let i = 0; i < 12; i++) {
+      began += i === 9 ? 2 * per : per;
+      const sent = began + 5;
+      const recv = sent + 1 + (i === 3 ? 18 : 0);
+      transit.push([i, sent, recv, recv, 0, 1, 1000, began]);
+      presentAt.push(recv + 2 + (i === 6 ? 12 : 0));
+      steps.push([-1, 0.1, 0.1, 0.1, 1, 0.1, 1, 0, 0]);
+    }
+    const intervals = presentAt.map((t, i) => (i ? t - presentAt[i - 1] : per));
+    const l = lateOf({ intervals, presentAt, transit, steps }, per);
+    expect(l.late).toBe(3);
+    expect(l.by).toEqual({ transit: 1, viewport: 1, "page clock": 1 });
+    expect(l.worst[0].ms).toBeGreaterThan(1.5 * per);
+  });
+
+  it("names the viewport's own pictures and presents without a packet", () => {
+    const l = lateOf(
+      { intervals: [16, 40, 40], presentAt: [100, 140, 180], transit: [], steps: [null, [0, 0, 0, 0, 1, 0, 0, 1, 0], null] },
+      1000 / 60,
+    );
+    expect(l.by).toEqual({ carried: 1, unknown: 1 });
+  });
+
+  it("counts what the screen showed: repeats and pictures never shown", () => {
+    const per = 1000 / 60;
+    // Presents 1..6 each shown a refresh apart, then 7 two refreshes after 6 (a repeat), then 8 and 9 in one
+    // refresh (8 never shown), then 10 at the next.
+    const s = [
+      [1, 100, 100],
+      [2, 101, 101],
+      [3, 102, 102],
+      [4, 103, 103],
+      [5, 104, 104],
+      [6, 105, 105],
+      [7, 107, 107],
+      [9, 108, 108],
+      [10, 109, 109],
+    ];
+    const r = shownOf(s, per);
+    expect(r.repeats).toBe(1);
+    expect(r.dropped).toBe(1);
+    expect(r.refreshes).toBe(9);
+    expect(r.max).toBeCloseTo(2 * per);
+    expect(r.p50).toBeCloseTo(per);
+    expect(shownOf([], per)).toBe(null);
+  });
+
+  it("judges by what the screen showed where it says (hand-over spread is not a late picture)", () => {
+    // 2026-12-14, heat 3D at 120M: presents handed over p99 19.5 ms, page frames 19.3, yet the screen showed a new
+    // picture at every refresh but one in 481.
+    const shown = { n: 480, p99: 16.7, max: 16.7, refreshes: 481, repeats: 0, dropped: 0 };
+    const r = mode(6, { p99: 19.3, present: { p99: 19.5 }, gpuUtilP50: 25, phases: [{ phase: "orbit", p99: 19.3, presentP99: 19.5, gpuP99: 6, shown }] });
+    const part = partOf({ ...r, shown }, "view");
+    expect(seenOf(part)).toBeCloseTo(16.7);
+    expect(heldAt(part, 60)).toBe(true);
+    expect(limiterOf(load(120e6, [part]), part, 60).kind).toBe("none");
+    // Without the screen's statistics (Vulkan, older results): the hand-over times as before.
+    const old = { ...part, shown: null, phases: part.phases.map((p) => ({ ...p, shown: null })) };
+    expect(heldAt(old, 60)).toBe(false);
+    expect(limiterOf(load(120e6, [old]), old, 60).kind).toBe("present");
+    // The screen late (close zoom): pacing named from its own numbers.
+    const late = { ...part, shown: { ...shown, p99: 33.3, repeats: 21 } };
+    expect(heldAt(late, 60)).toBe(false);
+    expect(limiterOf(load(120e6, [late]), late, 60).text).toMatch(/21 of 481 refreshes/);
+  });
 });
+
