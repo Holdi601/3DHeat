@@ -551,8 +551,9 @@ export interface RamReading {
 
 /**
  * Rows the page keeps of a load the core builds, from what is free: the core
- * needs about 40 bytes a row at its peak, the page's copy about 30 (shared with
- * the core). At most `cap`, at least 10 million.
+ * needs about 40 bytes a row at its peak. A page that takes every row shares the
+ * core's columns (free); past `cap` or the tab's wall it keeps a copy of every
+ * k-th row, about 30 bytes a row of free memory. At most `cap`, at least 10 million.
  */
 export const CORE_BYTES_PER_ROW = 40;
 export const PAGE_BYTES_PER_ROW = 30;
@@ -587,6 +588,10 @@ export function nativePageRowsFor(
   const perRow = Math.max(PAGE_BYTES_PER_ROW, pagePerRow);
   const inTab = Math.max(MIN_PAGE_ROWS, Math.floor(tabBytes / perRow));
   if (!host || host.freeBytes === null) return Math.min(cap, inTab);
+  // Every row in the page is the core's own memory, shared, not a copy: it costs nothing beside the core's rows, so
+  // free memory never thins it. Thinned, the core keeps columns of its own and the page a copy of every k-th row on
+  // top - more RAM, not less (capacity benchmark 2026-12-14: 300M rows took 45 B a row thinned, 28 shared).
+  if (expectedRows <= Math.min(cap, inTab)) return Math.min(cap, inTab);
   const spare = host.freeBytes + held.ram - ramMargin(host.totalBytes) - Math.max(CORE_BYTES_PER_ROW, corePerRow) * Math.max(0, expectedRows);
   return Math.max(MIN_PAGE_ROWS, Math.min(cap, inTab, Math.floor(spare / perRow)));
 }
@@ -1053,7 +1058,8 @@ const CORE_PEAK_FACTOR = 1.5;
 export function coreFootprint(fp: Footprint, budgets: Budgets, core: CoreFit): CoreFootprint {
   const pageRows = Math.max(0, Math.min(fp.rows, core.pageRows));
   const coreBytes = fp.rows * corePeakPerRow(fp.steadyPerRow);
-  const pageBytes = pageRows * Math.max(PAGE_BYTES_PER_ROW, fp.steadyPerRow);
+  // A page that takes every row shares the core's columns (no copy): nothing beside the core's bytes.
+  const pageBytes = pageRows >= fp.rows ? 0 : pageRows * Math.max(PAGE_BYTES_PER_ROW, fp.steadyPerRow);
   // A user's RAM budget below what was detected is a choice, and it stands; else the machine's.
   const chosenLower = budgets.ram < budgets.ramMax * 0.999;
   const budget = budgets.ramCore && !chosenLower ? Math.max(budgets.ram, budgets.ramCore) : budgets.ram;

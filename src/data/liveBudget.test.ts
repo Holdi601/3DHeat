@@ -123,8 +123,25 @@ describe('the page rows of a core-built load', () => {
     expect(nativePageRowsFor(host, 500_000_000, 200_000_000)).toBe(10_000_000);
     // 50M rows: 2 GB for the core, the rest for the page, up to the cap.
     expect(nativePageRowsFor(host, 50_000_000, 200_000_000)).toBe(200_000_000);
-    expect(nativePageRowsFor(app({ freeBytes: 12 * GiB }), 100_000_000, 200_000_000)).toBe(Math.floor((12 * GiB - 3.2 * GiB - 4e9) / 30));
+    // Every row within the cap: the page shares the core's columns, free memory does not thin it.
+    expect(nativePageRowsFor(app({ freeBytes: 12 * GiB }), 100_000_000, 200_000_000)).toBe(200_000_000);
     expect(nativePageRowsFor(null, 100_000_000, 200_000_000)).toBe(200_000_000);
+  });
+
+  it('never thin a load the page can share whole (2026-12-14: 300M rows thinned took 45 B a row, shared 28)', () => {
+    // 22 GiB free, 300M rows: the core's 12 GB fit; sharing every row adds nothing, a thinned copy would.
+    const host = app({ freeBytes: 22 * GiB });
+    expect(nativePageRowsFor(host, 300_000_000, NATIVE_PAGE_ROWS)).toBeGreaterThanOrEqual(300_000_000);
+    // Past the tab's wall (12 GiB at 30 B a row: 429M rows) the copy is still thinned by free memory.
+    expect(nativePageRowsFor(host, 500_000_000, NATIVE_PAGE_ROWS)).toBeLessThan(500_000_000);
+  });
+
+  it('count no page bytes for a page that shares every row', () => {
+    const m = { ...emptyColumnMapping(), x: 'x', y: 'y', z: 'z', time: 'time', personId: 'player', teamId: 'team' };
+    const fp = estimateFootprint(m, 300_000_000, 30);
+    const b = detectBudgets(null, app({ freeBytes: 22 * GiB }));
+    expect(coreFootprint(fp, b, { pageRows: 300_000_000 }).pageBytes).toBe(0);
+    expect(coreFootprint(fp, b, { pageRows: 150_000_000 }).pageBytes).toBeGreaterThan(0);
   });
 });
 
