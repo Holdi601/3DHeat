@@ -21,7 +21,7 @@ import type { FrameParams } from '../types';
 import { gridCells, type WorldGrid, type WorldHeatDraw, type WorldLook } from '../worldHeat';
 import { GpuBars } from './worldBars';
 import { GPU_DEPTH_FORMAT, GPU_DEPTH_TEST } from '../depth';
-import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_RATE, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_HEAT_WGSL } from './shaders';
+import { COMPOSITE_WGSL, FLAG_GROUND_PROJECTED, FLAG_HAS_DIRS, FLAG_RATE, FLAG_SMOOTH_RAMP, FLAG_USE_CURVE, HEAT_WGSL, LINE_EARLY_CAP, LINE_HEAT_WGSL } from './shaders';
 
 /** Fixed-point scale of the sums. */
 export const WORLD_SCALE = 4096;
@@ -259,6 +259,8 @@ export function worldPointWgsl(stamp: boolean): string {
 /** Line heat into the grid: each row's segment from the route's previous sample, stamped. */
 export function worldLineWgsl(): string {
   let s = deriveHead(LINE_HEAT_WGSL, 18);
+  if (!s.includes(LINE_EARLY_CAP)) throw new Error('world heat shader: early cap not found');
+  s = s.replace(LINE_EARLY_CAP, '');
   const tailFrom = s.indexOf('  var clipA = u.viewProj * vec4<f32>(a, 1.0);');
   if (tailFrom < 0) throw new Error('world heat shader: line tail not found');
   return (

@@ -795,6 +795,19 @@ function swapOnce(src: string, from: string, to: string, what: string): string {
   return src.slice(0, at) + to + src.slice(at + from.length);
 }
 
+/** `lineHeatWgsl`'s early leave for a segment's cap corners where its route neither starts nor ends (the
+ *  world heat's compute derivation, a segment an invocation, takes it out again). */
+export const LINE_EARLY_CAP = `  {
+    let capQuad = corner / 6u;
+    let capFlags = lineStarts[row * 3u + 1u] >> 16u;
+    if ((capQuad == 0u && (capFlags & 2u) == 0u) || (capQuad == 2u && (capFlags & 4u) == 0u && u.lineSize.w <= 0.0)) {
+      out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+      out.width = 1.0;
+      return out;
+    }
+  }
+`;
+
 /**
  * Line heat: the point splat, with each row drawn as the segment from the
  * previous sample of its route instead of as a disc.
@@ -825,6 +838,10 @@ function lineHeatWgsl(): string {
     'binding 13',
   );
   s = swapOnce(s, 'let sprite = vid / 3u;\n  let corner = vid % 3u;', 'let sprite = vid / 18u;\n  let corner = vid % 18u;', 'vertex split');
+  // Two of a segment's three quads are its round ends, drawn only where its route starts or ends: their
+  // twelve corners leave before any of the row's work everywhere else (most segments), instead of after it.
+  // A playback head can end a route mid-way, so the end's corners stay while playing back.
+  s = swapOnce(s, '  var reject = row < u.rowCfg.x || row >= u.rowCfg.y;\n', '  var reject = row < u.rowCfg.x || row >= u.rowCfg.y;\n' + LINE_EARLY_CAP, 'early cap');
   // The half-width at each end, so the fragment can turn the across offset -
   // carried in pixels - into the falloff's 0..1. A ratio of two interpolants
   // rather than one interpolated ratio: the body is a trapezoid wherever its

@@ -678,8 +678,8 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
         }
       }
       levels.push(eng.live.heatScale ?? 1);
-      // The desktop app's heat from its sums (cells) or from every row, this frame.
-      const hs = eng.live.heatSums;
+      // The desktop app's heat from its sums (cells) or from every row, this frame (lines: the line sums).
+      const hs = mode === 'lines' ? eng.live.heatLineSums : eng.live.heatSums;
       if (hs) {
         summed.push(hs.drew ? 1 : 0);
         if (hs.drew) sumLevels.add(hs.active);
@@ -771,6 +771,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
       worldBytes: eng.live.worldBytes ?? null,
       heatList: eng.live.heatList ?? null,
       heatSums: eng.live.heatSums ?? null,
+      heatLineSums: eng.live.heatLineSums ?? null,
       candidates: eng.live.candidates,
       splats: eng.live.splats,
     },

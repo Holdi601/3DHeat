@@ -317,6 +317,15 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   // Blocks may overhang the candidate range; collapse the overhang rather than
   // trimming the draw, so vertex-id to row stays a shift and a mask.
   var reject = row < u.rowCfg.x || row >= u.rowCfg.y;
+  {
+    let capQuad = corner / 6u;
+    let capFlags = lineStarts[row * 3u + 1u] >> 16u;
+    if ((capQuad == 0u && (capFlags & 2u) == 0u) || (capQuad == 2u && (capFlags & 4u) == 0u && u.lineSize.w <= 0.0)) {
+      out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+      out.width = 1.0;
+      return out;
+    }
+  }
 
   let packedA = positions[row * 2u];
   let packedB = positions[row * 2u + 1u];

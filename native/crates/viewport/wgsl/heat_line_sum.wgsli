@@ -1,0 +1,191 @@
+// ---- Line heat from its sums (presum.rs `Kind::Lines`), native only ----
+//
+// Appended to heat_line.wgsl (heatmodes.rs), whose bindings, uniforms and output it shares: a cell of
+// the line sums is drawn as one round sprite instead of the segments it holds. Along a line of such
+// cells the sprites add up to the line's own cross-section, because the sprite's radial profile is
+// the line profile's inverse Abel transform (`presum::line_kernel`, a table of 128 rings, binding 17).
+// A cell's weight is the length of its segments on screen in half widths: its length in world units
+// in the time window (the cells' weights in filterValues, after the bin's) times how many pixels a unit of it
+// spans in its directions (its direction tensor, binding 18, against the view's Jacobian), over the
+// sprite's radius in pixels. A route's ends add their caps: each a half disc of the line's profile, as
+// the segments draw them, so a disc of the profile itself (the table's second 128 rings) at half weight.
+// `binCfg.z` 1: the caps alone (the cells' lengths were binned and folded, `line_bin_frame`).
+
+struct LineKernel {
+  k : array<vec4<f32>, 64>,
+};
+@group(0) @binding(17) var<uniform> lineKernel : LineKernel;
+// Per cell: the direction tensor xx | yy << 16, zz | (xy + 1) / 2 << 16, (xz + 1) / 2 | (yz + 1) / 2 << 16
+// (16-bit fractions), then the caps.
+@group(0) @binding(18) var<storage, read> cellExtra : array<u32>;
+
+fn kernelAt(r : f32) -> f32 {
+  let j = min(u32(r * 128.0), 127u);
+  return lineKernel.k[j >> 2u][j & 3u];
+}
+
+fn discAt(r : f32) -> f32 {
+  let j = min(u32(r * 128.0), 127u) + 128u;
+  return lineKernel.k[j >> 2u][j & 3u];
+}
+
+fn cellTensor(i : u32) -> mat3x3<f32> {
+  let a = cellExtra[i * 4u];
+  let b = cellExtra[i * 4u + 1u];
+  let c = cellExtra[i * 4u + 2u];
+  let s = 1.0 / 65535.0;
+  let xx = f32(a & 0xffffu) * s;
+  let yy = f32(a >> 16u) * s;
+  let zz = f32(b & 0xffffu) * s;
+  let xy = f32(b >> 16u) * s * 2.0 - 1.0;
+  let xz = f32(c & 0xffffu) * s * 2.0 - 1.0;
+  let yz = f32(c >> 16u) * s * 2.0 - 1.0;
+  return mat3x3<f32>(vec3<f32>(xx, xy, xz), vec3<f32>(xy, yy, yz), vec3<f32>(xz, yz, zz));
+}
+
+@vertex
+fn vsLineSum(@builtin(vertex_index) vid : u32) -> VsOut {
+  var out : VsOut;
+  out.dir = vec4<f32>(0.0);
+  out.dirPx = 1.0;
+  out.fade = 1.0;
+  out.visible = 1.0;
+  out.width = 1.0;
+  let sprite = vid / 3u;
+  let corner = SPRITE_CORNERS[vid % 3u];
+  let blockShift = u.rowCfg.z;
+  let row = blockStarts[u.filterCfg.y + (sprite >> blockShift)] + (sprite & ((1u << blockShift) - 1u));
+  var reject = row < u.rowCfg.x || row >= u.rowCfg.y;
+
+  let packedA = positions[row * 2u];
+  let packedB = positions[row * 2u + 1u];
+  let team = packedB >> 16u;
+  var p = u.aabbMin.xyz + vec3<f32>(f32(packedA & 0xffffu), f32(packedA >> 16u), f32(packedB & 0xffffu)) * (1.0 / 65535.0) * u.aabbSize.xyz;
+  let flags = u.rowCfg.w;
+  let ground = (flags & 2u) != 0u;
+  if (ground) { p.y = u.shape2.z; }
+
+  // Difference by group only: a split by column keeps the rows (renderer `line_sum_plan`).
+  var sgn = 1.0;
+  if ((flags & 4u) != 0u) {
+    let tableSize = arrayLength(&teamSign) / 2u;
+    if (team < tableSize) { sgn = teamSign[team]; }
+    if (sgn == 0.0) { reject = true; }
+    if (sgn > 0.0) { sgn = sgn * u.teamCfg.z; } else { sgn = sgn * u.teamCfg.w; }
+  }
+  // The cells' weights: the bin's (csLineScreen) first, then each cell's length, then its caps.
+  let len = filterValues[u.filterCfg.x + row];
+  let caps = filterValues[2u * u.filterCfg.x + row];
+  let capsOnly = u.binCfg.z > 0.5;
+  if ((capsOnly || !(len > 0.0)) && !(caps > 0.0)) { reject = true; }
+
+  // The group's colour, as vsHeat.
+  var teamAB = vec3<f32>(0.0, 0.0, 0.7);
+  let palette = min(u32(max(0.0, u.dirCfg2.w)), TEAM_PAL_COUNT - 1u);
+  if ((flags & 128u) != 0u && f32(team) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
+    let c = TEAM_PAL[TEAM_PAL_START[palette] + team % max(1u, u32(u.aabbSize.w))];
+    teamAB = vec3<f32>(c.y, c.z, c.x);
+  } else if ((flags & 128u) != 0u && f32(team) != u.teamCfg.x) {
+    let groups = max(1u, u32(u.aabbSize.w));
+    let n = max(1u, u32(u.teamCfg.y));
+    var slice = team % groups;
+    if (n < groups) { slice = (reverse16(team) * n) >> 16u; }
+    let hue = (f32(slice) + 0.5) / f32(n) * 6.28318530718;
+    teamAB = vec3<f32>(vec2<f32>(cos(hue), sin(hue)) * 0.115, 0.7);
+  }
+  out.teamAB = teamAB;
+
+  let clip = u.viewProj * vec4<f32>(p, 1.0);
+  let wMin = max(1e-6, u.depthCfg.y);
+  if (reject || clip.w < wMin) {
+    out.local = vec2<f32>(0.0);
+    out.sign = 0.0;
+    out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    out.occludeAt = 0.0;
+    return out;
+  }
+
+  // The line's half width here, as vsHeat sizes a segment's end.
+  var denom = 1.0;
+  if ((flags & 1u) != 0u) { denom = clip.w; }
+  let viewport = u.viewportClamp.xy;
+  let trueRadius = u.shape.x * u.shape.y / denom * (viewport.y * 0.5);
+  var pixRadius = clamp(trueRadius, u.viewportClamp.z, u.viewportClamp.w);
+  var thin = 1.0;
+  var capRadius = pixRadius;
+  if ((flags & 256u) != 0u) {
+    thin = trueRadius / max(1e-6, pixRadius);
+    capRadius = trueRadius;
+  }
+  if (pixRadius < 2.5) {
+    thin = thin * pixRadius / 2.5;
+    pixRadius = 2.5;
+  }
+
+  // Pixels a world unit spans along each axis here (the projection's Jacobian; height dropped on the ground).
+  var J : array<vec2<f32>, 3>;
+  for (var k = 0; k < 3; k++) {
+    let col = u.viewProj[k];
+    J[k] = (col.xy * clip.w - clip.xy * col.w) / (clip.w * clip.w) * viewport * 0.5;
+  }
+  if (ground) { J[1] = vec2<f32>(0.0); }
+  // The cell's length on screen: its main direction (power iteration) exactly, the rest by its mean square.
+  let T = cellTensor(row);
+  var v = vec3<f32>(1.0, 0.0, 0.0);
+  if (T[1][1] > T[0][0] && T[1][1] >= T[2][2]) { v = vec3<f32>(0.0, 1.0, 0.0); }
+  else if (T[2][2] > T[0][0] && T[2][2] > T[1][1]) { v = vec3<f32>(0.0, 0.0, 1.0); }
+  for (var it = 0; it < 6; it++) { v = normalize(T * v + vec3<f32>(1e-12)); }
+  let lam = dot(v, T * v);
+  let jv = J[0] * v.x + J[1] * v.y + J[2] * v.z;
+  var trGT = 0.0;
+  for (var a = 0; a < 3; a++) {
+    for (var b = 0; b < 3; b++) { trGT += dot(J[a], J[b]) * T[a][b]; }
+  }
+  let rest = max(0.0, T[0][0] + T[1][1] + T[2][2] - lam);
+  let perUnit = lam * length(jv) + sqrt(rest * max(0.0, trGT - lam * dot(jv, jv)));
+
+  out.sign = select(sgn * len * perUnit / pixRadius * thin, 0.0, capsOnly);
+  // The caps' heat as the segments' (heat_line.wgsl: a cap's fade times capRadius / pixRadius).
+  out.fade = sgn * 0.5 * caps * thin * capRadius / pixRadius;
+
+  let near = u.depthCfg.y;
+  let far = u.depthCfg.z;
+  var dzdd = 1.0 / max(1e-9, far - near);
+  if ((flags & 1u) != 0u) {
+    let dist = max(1e-6, clip.w);
+    dzdd = (near * far) / max(1e-9, dist * dist * (far - near));
+  }
+  out.occludeAt = towardCamera(clip.z / clip.w, u.shape.x * dzdd);
+  out.local = corner;
+  out.pos = vec4<f32>(clip.xy / clip.w + corner * pixRadius * 2.0 / viewport, clip.z / clip.w, 1.0);
+  return out;
+}
+
+@fragment
+fn fsLineSum(in : VsOut) -> @location(0) vec4<f32> {
+  let r = length(in.local);
+  if (r > 1.0) { discard; }
+  // Behind the level, as fsHeat.
+  var visible = 1.0;
+  let depthCoord = vec2<i32>(in.pos.xy * u.depthCfg.w);
+  if (u.occlusionCfg.w > 0.5
+      && depthBehind(in.occludeAt, textureLoad(sceneDepth, depthCoord, 0))
+      && !depthBehind(in.occludeAt, textureLoad(structDepth, depthCoord, 0))) {
+    discard;
+  }
+  if (u.depthCfg.x > 0.0) {
+    if (depthBehind(in.occludeAt, textureLoad(sceneDepth, depthCoord, 0))) {
+      var walls = 1.0;
+      let layers = u.occlusionCfg.z;
+      if (layers > 0.5 && depthBehind(in.occludeAt, textureLoad(depthLayer0, depthCoord, 0))) { walls += 1.0; }
+      if (layers > 1.5 && depthBehind(in.occludeAt, textureLoad(depthLayer1, depthCoord, 0))) { walls += 1.0; }
+      if (layers > 2.5 && depthBehind(in.occludeAt, textureLoad(depthLayer2, depthCoord, 0))) { walls += 1.0; }
+      var gain = 1.0 - u.depthCfg.x;
+      if (walls > 1.5) { gain = gain * pow(u.occlusionCfg.x, walls - 1.0); }
+      visible = max(gain, u.occlusionCfg.y);
+      if (visible <= 0.0) { discard; }
+    }
+  }
+  let v = (kernelAt(r) * in.sign + discAt(r) * in.fade) * u.shape2.y * visible;
+  return vec4<f32>(v, v * in.teamAB.x, v * in.teamAB.y, v * in.teamAB.z);
+}

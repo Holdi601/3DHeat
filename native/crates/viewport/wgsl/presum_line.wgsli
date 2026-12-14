@@ -1,0 +1,352 @@
+// Line sums (presum.rs `Kind::Lines`, desktop app only): appended to presum.wgsl (shared with the
+// browser, which builds no line sums), with their own uniform and buffers past the heat's bindings.
+
+struct LineParams {
+  // The box the segment starts are quantised to (min xyz, w: world length of one fixed-point unit), its
+  // size (w: 1 when the segments lie on the ground, height dropped), x: the finest cell's edge (pieces
+  // are at most half of it), y: the most pieces a segment.
+  line0 : vec4<f32>,
+  line1 : vec4<f32>,
+  line2 : vec4<f32>,
+};
+@group(0) @binding(18) var<uniform> LP : LineParams;
+// Each row's segment start (3 words a row, see heat_line.wgsl's lineStarts), the build's per-cell sums
+// beside the positions' (LSUM words a cell: the direction tensor's six 64-bit sums, the caps, the position
+// weight), each cell's packed tensor and caps (4 words), a finer level's of the same.
+@group(0) @binding(19) var<storage, read> lineStarts : array<u32>;
+@group(0) @binding(20) var<storage, read_write> lsums : array<atomic<u32>>;
+@group(0) @binding(21) var<storage, read_write> cellExtra : array<u32>;
+@group(0) @binding(22) var<storage, read> srcExtra : array<u32>;
+
+// A frame's view for the cells' weights on screen (csLineScreen), as heat_line_sum.wgsli sizes them.
+struct ScreenParams {
+  viewProj : mat4x4<f32>,
+  // the line's radius (world), the projection's y scale, the heat target's width and height
+  shape : vec4<f32>,
+  // the least half width and the most (pixels, the line's clamps; never under 2.5 drawn), the ground's
+  // height, a cap in lengths of line
+  clampCfg : vec4<f32>,
+  // x: 1 perspective, y: 1 on the ground, z: 1 zoom-invariant (conserve), w: cells
+  flags : vec4<u32>,
+};
+@group(0) @binding(23) var<uniform> SP : ScreenParams;
+
+// // A row's segment (from its route's previous sample to the row) is cut into pieces of at most half
+// the finest cell's edge (at most line2.y of them); each piece adds its length, in fixed-point units of
+// line0.w, to its cell's time leaf, its middle to the cell's position (weighted by the length + 1 so a
+// cell of standing still still has a place), and its direction's tensor (d d^T, six 16-bit components)
+// to the cell's sums. A route's first and last segments add a cap to the cell of their end. A frame
+// then draws each cell as one sprite whose cross-section along a line of them is the line's profile.
+
+const LSUM = 14u;
+
+struct Seg {
+  a : vec3<f32>,
+  b : vec3<f32>,
+  flags : u32,
+  n : u32,
+};
+
+fn lineSeg(i : u32) -> Seg {
+  var s : Seg;
+  let la = lineStarts[i * 3u];
+  let lb = lineStarts[i * 3u + 1u];
+  s.flags = lb >> 16u;
+  s.a = LP.line0.xyz + vec3<f32>(f32(la & 0xffffu), f32(la >> 16u), f32(lb & 0xffffu)) * (1.0 / 65535.0) * LP.line1.xyz;
+  let pa = srcPos[i * 2u];
+  let pb = srcPos[i * 2u + 1u];
+  s.b = P.cmin.xyz + vec3<f32>(f32(pa & 0xffffu), f32(pa >> 16u), f32(pb & 0xffffu)) * (1.0 / 65535.0) * P.csize.xyz;
+  if (LP.line1.w > 0.5) {
+    s.a.y = P.gmin.y;
+    s.b.y = P.gmin.y;
+  }
+  let len = length(s.b - s.a);
+  s.n = u32(clamp(ceil(len / max(LP.line2.x * 0.5, 1e-20)), 1.0, LP.line2.y));
+  return s;
+}
+
+fn gridOf(w : vec3<f32>) -> vec3<u32> {
+  return vec3<u32>(clamp(round((w - P.gmin.xyz) * P.ginv.xyz), vec3<f32>(0.0), vec3<f32>(65535.0)));
+}
+
+fn pieceMid(s : Seg, j : u32) -> vec3<f32> {
+  return mix(s.a, s.b, (f32(j) + 0.5) / f32(s.n));
+}
+
+// A uniform number in [0, 1) from a row and a piece: the fixed-point rounding is unbiased.
+fn rnd(i : u32, j : u32) -> f32 {
+  return f32(hashOf(i * 0x9e3779b9u + j * 0x85ebca6bu + 0x27d4eb2fu) >> 8u) * (1.0 / 16777216.0);
+}
+
+// Each segment's pieces' keys into the hash.
+@compute @workgroup_size(256)
+fn csLineKeys(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = at(gid, nwg);
+  if (i >= P.cfg.z) { return; }
+  let s = lineSeg(i);
+  if ((s.flags & 1u) == 0u) { return; }
+  let group = srcGroup(i);
+  atomicMax(&H[P.lv.x + 2u], group);
+  var last = 0xffffffffu;
+  for (var j = 0u; j < s.n; j++) {
+    let key = cellKey(gridOf(pieceMid(s, j)), 0u, group);
+    if (key != last) { insert(key); }
+    last = key;
+  }
+}
+
+// Sums that must not wrap: a wrap marks the level failed (H[lv.x + 1] = 3).
+fn leafAdd(i : u32, v : u32) {
+  if (v == 0u) { return; }
+  let old = atomicAdd(&leafCounts[i], v);
+  if (old + v < old) { atomicStore(&H[P.lv.x + 1u], 3u); }
+}
+
+fn lsumAdd(i : u32, v : u32) {
+  if (v == 0u) { return; }
+  let old = atomicAdd(&lsums[i], v);
+  if (old + v < old) { atomicStore(&H[P.lv.x + 1u], 3u); }
+}
+
+// 64-bit sums from two atomics of lsums (as add64 / add64x for sums).
+fn ladd64(i : u32, v : u32) {
+  if (v == 0u) { return; }
+  let old = atomicAdd(&lsums[i], v);
+  if (old + v < old) { atomicAdd(&lsums[i + 1u], 1u); }
+}
+
+fn ladd64x(i : u32, g : u32, w : u32) {
+  ladd64(i, g * (w & 0xffffu));
+  let hp = g * (w >> 16u);
+  ladd64(i, hp << 16u);
+  if ((hp >> 16u) != 0u) { atomicAdd(&lsums[i + 1u], hp >> 16u); }
+}
+
+// A unit direction's tensor as six 16-bit numbers: xx, yy, zz, then (xy + 1) / 2, (xz + 1) / 2, (yz + 1) / 2.
+fn tensorOf(d : vec3<f32>) -> array<u32, 6> {
+  var q = array<f32, 6>(d.x * d.x, d.y * d.y, d.z * d.z, (d.x * d.y + 1.0) * 0.5, (d.x * d.z + 1.0) * 0.5, (d.y * d.z + 1.0) * 0.5);
+  var out : array<u32, 6>;
+  for (var k = 0u; k < 6u; k++) { out[k] = u32(clamp(round(q[k] * 65535.0), 0.0, 65535.0)); }
+  return out;
+}
+
+fn addCell(e : u32, g : vec3<u32>, w : u32, posw : u32, t0 : array<u32, 6>) {
+  var t = t0;
+  add64x(e * 6u, g.x, posw);
+  add64x(e * 6u + 2u, g.y, posw);
+  add64x(e * 6u + 4u, g.z, posw);
+  lsumAdd(e * LSUM + 13u, posw);
+  for (var k = 0u; k < 6u; k++) { ladd64x(e * LSUM + 2u * k, t[k], w); }
+}
+
+// A run of a segment's pieces in one cell, added at once: length into the row's time leaf, the pieces'
+// middles (each weighed by its length + 1), direction, caps.
+fn addRun(e : u32, leaf : u32, gw : vec3<u32>, w : u32, posw : u32, caps : u32, t0 : array<u32, 6>) {
+  var t = t0;
+  leafAdd(e * P.cfg.y + leaf, w);
+  add64(e * 6u, gw.x);
+  add64(e * 6u + 2u, gw.y);
+  add64(e * 6u + 4u, gw.z);
+  lsumAdd(e * LSUM + 13u, posw);
+  for (var k = 0u; k < 6u; k++) { ladd64x(e * LSUM + 2u * k, t[k], w); }
+  if (caps != 0u) { atomicAdd(&lsums[e * LSUM + 12u], caps); }
+}
+
+// Each segment's pieces into their cells, a run of pieces in one cell at a time (the atomics a cell
+// crossed, not a piece).
+@compute @workgroup_size(256)
+fn csLineAccum(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = at(gid, nwg);
+  if (i >= P.cfg.z) { return; }
+  let s = lineSeg(i);
+  if ((s.flags & 1u) == 0u) { return; }
+  let group = srcGroup(i);
+  let leaves = P.cfg.y;
+  let leaf = min((P.cfg.w + i) / P.cfg2.x, leaves - 1u);
+  let len = length(s.b - s.a);
+  let piece = len / f32(s.n) / LP.line0.w;
+  var t : array<u32, 6>;
+  if (len > 0.0) { t = tensorOf((s.b - s.a) / len); }
+  if (piece > 256.0) {
+    // Long pieces (a jump across the map, cut into the most pieces): each its own cell, its middle in 64 bits.
+    for (var j = 0u; j < s.n; j++) {
+      let g = gridOf(pieceMid(s, j));
+      let e = find(cellKey(g, 0u, group));
+      if (e == 0xffffffffu) {
+        atomicStore(&H[P.lv.x + 1u], 2u);
+        return;
+      }
+      let pw = u32(floor(piece + rnd(P.cfg.w + i, j)));
+      leafAdd(e * leaves + leaf, pw);
+      addCell(e, g, pw, pw + 1u, t);
+      if (j == 0u && (s.flags & 2u) != 0u) { atomicAdd(&lsums[e * LSUM + 12u], 1u); }
+      if (j + 1u == s.n && (s.flags & 4u) != 0u) { atomicAdd(&lsums[e * LSUM + 12u], 1u); }
+    }
+    return;
+  }
+  // Short pieces: a run's middles summed in 32 bits (64 pieces of 16-bit coordinates times at most 257).
+  var lastKey = 0xffffffffu;
+  var e = 0xffffffffu;
+  var gw = vec3<u32>(0u);
+  var w = 0u;
+  var posw = 0u;
+  var caps = 0u;
+  for (var j = 0u; j < s.n; j++) {
+    let g = gridOf(pieceMid(s, j));
+    let key = cellKey(g, 0u, group);
+    if (key != lastKey) {
+      if (e != 0xffffffffu) { addRun(e, leaf, gw, w, posw, caps, t); }
+      e = find(key);
+      if (e == 0xffffffffu) {
+        atomicStore(&H[P.lv.x + 1u], 2u);
+        return;
+      }
+      lastKey = key;
+      gw = vec3<u32>(0u);
+      w = 0u;
+      posw = 0u;
+      caps = 0u;
+    }
+    let pw = u32(floor(piece + rnd(P.cfg.w + i, j)));
+    w += pw;
+    posw += pw + 1u;
+    gw += g * (pw + 1u);
+    if (j == 0u && (s.flags & 2u) != 0u) { caps += 1u; }
+    if (j + 1u == s.n && (s.flags & 4u) != 0u) { caps += 1u; }
+  }
+  if (e != 0xffffffffu) { addRun(e, leaf, gw, w, posw, caps, t); }
+}
+
+// A finer level's cells into this level's: leaves, position (weighted by length + 1), tensor, caps.
+@compute @workgroup_size(256)
+fn csLineLevel(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = at(gid, nwg);
+  if (i >= srcCount()) { return; }
+  let g = srcCoord(i);
+  let e = find(cellKey(g, 0u, srcGroup(i)));
+  if (e == 0xffffffffu) {
+    atomicStore(&H[P.lv.x + 1u], 2u);
+    return;
+  }
+  let leaves = P.cfg.y;
+  var prev = 0u;
+  for (var l = 0u; l < leaves; l++) {
+    let p = bitcast<u32>(srcPrefix[i * leaves + l]);
+    if (p != prev) { leafAdd(e * leaves + l, p - prev); }
+    prev = p;
+  }
+  let x = srcExtra[i * 4u];
+  let y = srcExtra[i * 4u + 1u];
+  let z = srcExtra[i * 4u + 2u];
+  let t = array<u32, 6>(x & 0xffffu, x >> 16u, y & 0xffffu, y >> 16u, z & 0xffffu, z >> 16u);
+  addCell(e, g, prev, prev + 1u, t);
+  let caps = srcExtra[i * 4u + 3u];
+  if (caps != 0u) { atomicAdd(&lsums[e * LSUM + 12u], caps); }
+}
+
+fn lwide(i : u32) -> f32 {
+  return f32(atomicLoad(&lsums[i + 1u])) * 4294967296.0 + f32(atomicLoad(&lsums[i]));
+}
+
+// As csFinish, the position by its own weight; and each cell's tensor (the length's mean) and caps.
+@compute @workgroup_size(256)
+fn csLineFinish(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let e = at(gid, nwg);
+  if (e >= atomicLoad(&H[P.lv.x])) { return; }
+  let leaves = P.cfg.y;
+  var acc = 0u;
+  for (var l = 0u; l < leaves; l++) {
+    acc += atomicLoad(&leafCounts[e * leaves + l]);
+    atomicStore(&leafCounts[e * leaves + l], acc);
+  }
+  let n = max(f32(atomicLoad(&lsums[e * LSUM + 13u])), 1.0);
+  let c = vec3<u32>(clamp(round(vec3<f32>(wide(e * 6u), wide(e * 6u + 2u), wide(e * 6u + 4u)) / n), vec3<f32>(0.0), vec3<f32>(65535.0)));
+  let group = atomicLoad(&H[(P.cfg.x + 1u) * 2u + e]) & P.bits.w;
+  outPos[e * 2u] = c.x | (c.y << 16u);
+  outPos[e * 2u + 1u] = c.z | (group << 16u);
+  let m = max(f32(acc), 1.0);
+  var t : array<u32, 6>;
+  for (var k = 0u; k < 6u; k++) { t[k] = u32(clamp(round(lwide(e * LSUM + 2u * k) / m), 0.0, 65535.0)); }
+  cellExtra[e * 4u] = t[0] | (t[1] << 16u);
+  cellExtra[e * 4u + 1u] = t[2] | (t[3] << 16u);
+  cellExtra[e * 4u + 2u] = t[4] | (t[5] << 16u);
+  cellExtra[e * 4u + 3u] = atomicLoad(&lsums[e * LSUM + 12u]);
+}
+
+// A frame's weights: each cell's length in the window's leaves (world units), then its caps' share.
+@compute @workgroup_size(256)
+fn csLineWeights(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = at(gid, nwg);
+  if (i >= P.cfg.z) { return; }
+  let leaves = P.cfg.y;
+  var hi = 0u;
+  if (P.cfg2.w > 0u) { hi = atomicLoad(&leafCounts[i * leaves + P.cfg2.w - 1u]); }
+  var lo = 0u;
+  if (P.cfg2.z > 0u) { lo = atomicLoad(&leafCounts[i * leaves + P.cfg2.z - 1u]); }
+  let total = atomicLoad(&leafCounts[i * leaves + leaves - 1u]);
+  let n = P.cfg.z;
+  weights[n + i] = f32(hi - lo) * LP.line0.w;
+  // The caps are kept a cell, not a leaf: a window takes the share its length has (all of them in all).
+  var share = f32(hi - lo) / max(f32(total), 1.0);
+  if (total == 0u && P.cfg2.z == 0u && P.cfg2.w == leaves) { share = 1.0; }
+  weights[2u * n + i] = f32(srcExtra[i * 4u + 3u]) * share;
+}
+
+// Each cell's weight on screen for the bin pass (its value weight): its length in the window in the
+// line's half widths there (its main direction exactly, the rest by their mean square), its caps as half
+// discs, dimmed as a segment is where the width is clamped (heat_line.wgsl, heat_line_sum.wgsli).
+@compute @workgroup_size(256)
+fn csLineScreen(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = at(gid, nwg);
+  let n = SP.flags.w;
+  if (i >= n) { return; }
+  let len = weights[n + i];
+  weights[i] = 0.0;
+  if (!(len > 0.0)) { return; }
+  let a = srcPos[i * 2u];
+  let b = srcPos[i * 2u + 1u];
+  var p = P.gmin.xyz + vec3<f32>(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * (1.0 / 65535.0) * P.csize.xyz;
+  let ground = SP.flags.y != 0u;
+  if (ground) { p.y = SP.clampCfg.z; }
+  let clip = SP.viewProj * vec4<f32>(p, 1.0);
+  if (clip.w < 1e-6) { return; }
+  var denom = 1.0;
+  if (SP.flags.x != 0u) { denom = clip.w; }
+  let trueRadius = SP.shape.x * SP.shape.y / denom * (SP.shape.w * 0.5);
+  var pixRadius = clamp(trueRadius, SP.clampCfg.x, SP.clampCfg.y);
+  var thin = 1.0;
+  if (SP.flags.z != 0u) { thin = trueRadius / max(1e-6, pixRadius); }
+  if (pixRadius < 2.5) {
+    thin = thin * pixRadius / 2.5;
+    pixRadius = 2.5;
+  }
+  let viewport = SP.shape.zw;
+  var J : array<vec2<f32>, 3>;
+  for (var k = 0; k < 3; k++) {
+    let col = SP.viewProj[k];
+    J[k] = (col.xy * clip.w - clip.xy * col.w) / (clip.w * clip.w) * viewport * 0.5;
+  }
+  if (ground) { J[1] = vec2<f32>(0.0); }
+  let x = srcExtra[i * 4u];
+  let y = srcExtra[i * 4u + 1u];
+  let z = srcExtra[i * 4u + 2u];
+  let s = 1.0 / 65535.0;
+  let xy = f32(y >> 16u) * s * 2.0 - 1.0;
+  let xz = f32(z & 0xffffu) * s * 2.0 - 1.0;
+  let yz = f32(z >> 16u) * s * 2.0 - 1.0;
+  let T = mat3x3<f32>(vec3<f32>(f32(x & 0xffffu) * s, xy, xz), vec3<f32>(xy, f32(x >> 16u) * s, yz), vec3<f32>(xz, yz, f32(y & 0xffffu) * s));
+  var v = vec3<f32>(1.0, 0.0, 0.0);
+  if (T[1][1] > T[0][0] && T[1][1] >= T[2][2]) { v = vec3<f32>(0.0, 1.0, 0.0); }
+  else if (T[2][2] > T[0][0] && T[2][2] > T[1][1]) { v = vec3<f32>(0.0, 0.0, 1.0); }
+  for (var it = 0; it < 6; it++) { v = normalize(T * v + vec3<f32>(1e-12)); }
+  let lam = dot(v, T * v);
+  let jv = J[0] * v.x + J[1] * v.y + J[2] * v.z;
+  var trGT = 0.0;
+  for (var c = 0; c < 3; c++) {
+    for (var r = 0; r < 3; r++) { trGT += dot(J[c], J[r]) * T[c][r]; }
+  }
+  let rest = max(0.0, T[0][0] + T[1][1] + T[2][2] - lam);
+  let perUnit = lam * length(jv) + sqrt(rest * max(0.0, trGT - lam * dot(jv, jv)));
+  // The caps are drawn apart, as discs (heat_line_sum.wgsli `binCfg.z`).
+  weights[i] = len * perUnit / pixRadius * thin;
+}

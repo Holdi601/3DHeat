@@ -28,6 +28,8 @@ use crate::renderer::GpuChunk;
 
 /// The plan's chunk number for the active level's cells.
 pub const PRESUM_CHUNK: u32 = crate::generated::PRESUM_CHUNK_INDEX;
+/// The plan's chunk number for the line sums' active level (`Kind::Lines`).
+pub const LINE_SUM_CHUNK: u32 = PRESUM_CHUNK + 1;
 /// Rows a block of the plan (`SAMPLE_BLOCK`).
 const BLOCK: u64 = crate::generated::SAMPLE_BLOCK as u64;
 const PARAM_BYTES: u64 = crate::generated::PRESUM_PARAM_BYTES as u64;
@@ -44,10 +46,23 @@ const TOP_BITS: u32 = 12;
 const MIN_ROWS: u64 = 4 << 20;
 /// Rows a build step reads (a few milliseconds of the card's time a frame while it builds).
 const STEP_ROWS: u64 = 32 << 20;
+/// The same for line sums: a segment is many pieces and a cell crossed is some 30 atomics (a step of
+/// 32 million segments took the card seconds).
+const LINE_STEP_ROWS: u64 = 4 << 20;
 /// Frames with no new chunk before the build starts (the load is in).
 const QUIET_FRAMES: u32 = 20;
 /// The largest a cell may be against a sprite's radius on screen.
 pub const PRESUM_CELL: f32 = 0.125;
+/// The same for line heat, against the line's half width on screen (`line_kernel`): a quarter, as an
+/// eighth drew no closer (tests/line_presum.rs; the error is the line sprite's, where paths bend).
+pub const LINE_CELL: f32 = 0.25;
+/// The most pieces a segment is cut into for its cells (each at most half the finest cell).
+const LINE_PIECES: f32 = 64.0;
+/// Fixed-point units of length a finest cell's edge (the leaves hold lengths as u32).
+const LINE_UNITS: f32 = 16.0;
+/// Words of the line build's per-cell sums (`LSUM` in presum.wgsl) and of a line level's extra (tensor, caps).
+const LSUM_WORDS: u64 = 14;
+const EXTRA_WORDS: u64 = 4;
 /// The least card memory a build needs free (its hash and a level).
 const MIN_ROOM: u64 = 512 << 20;
 /// The card memory the sums may take (env `HEAT3D_PRESUM_BYTES`).
@@ -133,6 +148,31 @@ pub fn value_scale(max_abs: f32) -> Option<f32> {
         return Some(1.0);
     }
     Some(2f32.powi((VALUE_STEPS / max_abs).log2().floor().clamp(-120.0, 120.0) as i32))
+}
+
+/// What a `Presum` sums: rows as points, or each row's segment of its route (line heat).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Points,
+    Lines,
+}
+
+impl Kind {
+    /// Bytes a cell: a line cell adds its direction tensor and caps (16 B) and a second weight (4 B).
+    pub fn cell_bytes(self, leaves: u32) -> u64 {
+        match self {
+            Kind::Points => cell_bytes(leaves),
+            Kind::Lines => cell_bytes(leaves) + 4 * EXTRA_WORDS + 8,
+        }
+    }
+}
+
+/// The line heat's segment starts for a line build: each chunk's buffer (`heatmodes.rs` lines), the
+/// box they are quantised to (min, size), and whether the frame lies the segments on the ground.
+pub struct LineSrc<'a> {
+    pub starts: &'a std::collections::HashMap<usize, wgpu::Buffer>,
+    pub line_box: [f32; 6],
+    pub ground: bool,
 }
 
 /// The most leaves (a power of two, 1 to `LEAVES_MAX`) for `cells` at the finest level within
@@ -259,6 +299,99 @@ pub fn held_radius(v: &View, box_min: [f32; 3], box_max: [f32; 3]) -> Option<f32
     Some(if px > v.max_px { v.radius * v.max_px / px } else { v.radius })
 }
 
+/// The radius a line cell is held against: the line's half width after the pixel clamps (`min_px`, at
+/// least the 2.5 pixels a line is never thinner than, and `max_px`) where the box comes nearest the
+/// camera, in world units there. None where the camera is in the box.
+pub fn held_line_radius(v: &View, min_px: f32, box_min: [f32; 3], box_max: [f32; 3]) -> Option<f32> {
+    let k = nearest_px_per_unit(v, box_min, box_max)?;
+    let lo = min_px.max(2.5);
+    let hi = v.max_px.max(lo);
+    Some((v.radius * k).clamp(lo, hi) / k)
+}
+
+/// Heat texels a world unit where the box comes nearest the camera (parallel: everywhere). None where
+/// the camera is in the box or the view is degenerate.
+pub fn nearest_px_per_unit(v: &View, box_min: [f32; 3], box_max: [f32; 3]) -> Option<f32> {
+    if !(v.radius > 0.0) || !(v.proj5 > 0.0) || !(v.heat_h > 0.0) {
+        return None;
+    }
+    if !v.perspective {
+        return Some(v.proj5 * v.heat_h * 0.5);
+    }
+    let mut d2 = 0.0f32;
+    for k in 0..3 {
+        if v.ground && k == 1 {
+            continue;
+        }
+        let c = v.camera[k];
+        let e = if c < box_min[k] { box_min[k] - c } else if c > box_max[k] { c - box_max[k] } else { 0.0 };
+        d2 += e * e;
+    }
+    if v.ground {
+        let e = v.camera[1] - box_min[1];
+        d2 += e * e;
+    }
+    let aspect = v.heat_w / v.heat_h;
+    let tan2 = (1.0 + aspect * aspect) / (v.proj5 * v.proj5);
+    let depth = d2.sqrt() / (1.0 + tan2).sqrt();
+    if !(depth > 1e-6) {
+        return None;
+    }
+    Some(v.proj5 * v.heat_h * 0.5 / depth)
+}
+
+/// A line's cross-section at `d` (0 on its centre line, 1 at its edge) as `heat_line.wgsl` shades it:
+/// the ramp from the edge's intensity to the centre's, by the falloff (smoothed) or the drawn curve.
+pub fn line_profile(centre: f32, edge: f32, falloff: f32, smooth: bool, curve: Option<&[f32]>, d: f32) -> f32 {
+    if !(0.0..=1.0).contains(&d) {
+        return 0.0;
+    }
+    let t = match curve.filter(|c| c.len() > 1) {
+        Some(c) => {
+            // As the texture is sampled: half a texel in from each end, linear between texels.
+            let x = d * (c.len() - 1) as f32;
+            let i = (x.floor() as usize).min(c.len() - 2);
+            let f = x - i as f32;
+            c[i] * (1.0 - f) + c[i + 1] * f
+        }
+        None => {
+            let t = (1.0 - d).max(0.0).powf(falloff.max(0.01));
+            if smooth {
+                t * t * (3.0 - 2.0 * t)
+            } else {
+                t
+            }
+        }
+    };
+    edge + (centre - edge) * t
+}
+
+/// Rings of the line sums' sprite (`heat_line_sum.wgsli`).
+pub const KERNEL_RINGS: usize = 128;
+
+/// The round sprite whose sum along a line is the line's cross-section `profile` (its inverse Abel
+/// transform), constant on each of `KERNEL_RINGS` rings of the unit disc: solved from the rim in, so the
+/// line integral through the rings meets the profile at each ring's middle ("onion peeling").
+pub fn line_kernel(profile: impl Fn(f32) -> f32) -> Vec<f32> {
+    let n = KERNEL_RINGS;
+    let r = |j: usize| j as f64 / n as f64;
+    // The chord of ring m at distance y from the centre (both halves of the line through it).
+    let chord = |y: f64, m: usize| {
+        let (a, b) = (r(m), r(m + 1));
+        if b <= y {
+            return 0.0;
+        }
+        2.0 * ((b * b - y * y).max(0.0).sqrt() - (a.max(y) * a.max(y) - y * y).max(0.0).sqrt())
+    };
+    let mut k = vec![0f64; n];
+    for i in (0..n).rev() {
+        let y = (i as f64 + 0.5) / n as f64;
+        let rest: f64 = (i + 1..n).map(|m| k[m] * chord(y, m)).sum();
+        k[i] = (profile(y as f32) as f64 - rest) / chord(y, i);
+    }
+    k.into_iter().map(|v| v as f32).collect()
+}
+
 /// A level's cell edge in world units (the largest of the axes that count).
 pub fn cell_edge(size: [f32; 3], bits: [u32; 3], ground: bool) -> f32 {
     (0..3).filter(|&k| !(ground && k == 1)).map(|k| size[k] / (1u32 << bits[k]) as f32).fold(0.0, f32::max)
@@ -291,6 +424,8 @@ pub struct Level {
     lanes: Option<wgpu::Buffer>,
     pub cells: u32,
     pub bits: [u32; 3],
+    /// Line cells: each cell's direction tensor (six 16-bit numbers) and caps, 4 words.
+    pub extra: Option<wgpu::Buffer>,
     /// The window the weights hold, (leaf a, leaf b).
     window: Option<(u32, u32)>,
 }
@@ -307,6 +442,8 @@ pub enum Stage {
     Accum(usize),
     /// Level k's keys from level k - 1's cells, its count read back.
     UpCount(usize),
+    /// The last level's counters read back (a sum that wrapped drops it).
+    Last,
     Ready,
     /// Not built for this load (too few rows, a chunk missing, the card's limits).
     Off,
@@ -320,6 +457,7 @@ impl Stage {
             Stage::Count => "count",
             Stage::Accum(_) => "accum",
             Stage::UpCount(_) => "levels",
+            Stage::Last => "levels",
             Stage::Ready => "ready",
             Stage::Off => "off",
         }
@@ -333,6 +471,12 @@ struct Pipes {
     accum_cells: wgpu::ComputePipeline,
     finish: wgpu::ComputePipeline,
     weights: wgpu::ComputePipeline,
+    line_keys: Option<wgpu::ComputePipeline>,
+    line_accum: Option<wgpu::ComputePipeline>,
+    line_level: Option<wgpu::ComputePipeline>,
+    line_finish: Option<wgpu::ComputePipeline>,
+    line_weights: Option<wgpu::ComputePipeline>,
+    line_screen: Option<wgpu::ComputePipeline>,
 }
 
 /// What a build works with until it is done.
@@ -361,6 +505,9 @@ struct Build {
     lane_bits: u32,
     /// The value's fixed-point scale (value mode), once its largest is known.
     scale: f32,
+    /// Line builds: the per-cell sums beside `sums` (reused, cleared a level) and the level's extra.
+    lsums: Option<wgpu::Buffer>,
+    extra: Option<wgpu::Buffer>,
 }
 
 impl Build {
@@ -377,9 +524,12 @@ const READ_FAILED: u8 = 3;
 /// Words a level's counters take (cells, failed, largest group, largest lane, largest |value|, a lane
 /// not a whole number, spare).
 const COUNTER_WORDS: u64 = crate::generated::PRESUM_COUNTER_WORDS as u64;
+/// Words read back: a level's counters, then the level before's (its sums' failures show after them).
+const READ_WORDS: u64 = 2 * COUNTER_WORDS;
 const MAX_LEVELS: usize = 17;
 
 pub struct Presum {
+    pub kind: Kind,
     device: wgpu::Device,
     pipes: Option<Pipes>,
     pub stage: Stage,
@@ -420,11 +570,24 @@ pub struct Presum {
     dummy_rw: wgpu::Buffer,
     /// A buffer of the build the card refused (out of memory): the build stops before it is used.
     oom: std::cell::Cell<bool>,
+    /// Line builds: the segment starts' box, and whether the segments were laid on the ground.
+    pub line_box: [f32; 6],
+    pub ground: bool,
+    /// `line_screen`'s view uniform and bind group, for the level they were made for.
+    screen: Option<(usize, wgpu::Buffer, wgpu::BindGroup)>,
 }
 
 impl Presum {
     pub fn new(device: &wgpu::Device) -> Self {
+        Self::of(device, Kind::Points)
+    }
+
+    pub fn of(device: &wgpu::Device, kind: Kind) -> Self {
         Self {
+            kind,
+            line_box: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            ground: false,
+            screen: None,
             device: device.clone(),
             pipes: None,
             stage: Stage::Idle,
@@ -460,6 +623,21 @@ impl Presum {
         std::env::var("HEAT3D_PRESUM").as_deref() != Ok("off")
     }
 
+    /// `HEAT3D_PRESUM` for points, `HEAT3D_LINE_PRESUM` for lines: off, on (wherever they can), or unset;
+    /// for lines also `auto` (as the heat's unset: where they cost less).
+    pub fn env_mode(&self) -> Option<String> {
+        std::env::var(if self.kind == Kind::Lines { "HEAT3D_LINE_PRESUM" } else { "HEAT3D_PRESUM" }).ok()
+    }
+
+    /// Whether the sums are built. Line sums only when asked (`HEAT3D_LINE_PRESUM=auto|on`): their build
+    /// still costs frames of up to a second at 50 to 100 million rows (docs/heat-binning.md).
+    pub fn on(&self) -> bool {
+        match self.kind {
+            Kind::Points => self.env_mode().as_deref() != Some("off"),
+            Kind::Lines => matches!(self.env_mode().as_deref(), Some("auto" | "on")),
+        }
+    }
+
     /// The load changed (a chunk came or went, a new dataset): the sums are dropped and built again once it settles.
     pub fn invalidate(&mut self) {
         self.failed.clear();
@@ -467,6 +645,7 @@ impl Presum {
     }
 
     fn drop_sums(&mut self) {
+        self.screen = None;
         self.levels.clear();
         self.build = None;
         self.stage = Stage::Idle;
@@ -493,7 +672,8 @@ impl Presum {
     /// This frame draws every row, and why.
     pub fn keep_rows(&mut self, why: &'static str) {
         if std::env::var("HEAT3D_PRESUM_WHY").as_deref() == Ok("1") && why != self.why {
-            crate::note(&format!("viewport: heat from the rows: {why}"));
+            let what = if self.kind == Kind::Lines { "line heat" } else { "heat" };
+            crate::note(&format!("viewport: {what} from the rows: {why}"));
         }
         self.drew = false;
         self.why = why;
@@ -514,7 +694,7 @@ impl Presum {
 
     /// Bytes a cell of these sums takes.
     pub fn per_cell(&self) -> u64 {
-        cell_bytes(self.leaves) + self.spec.extra_bytes()
+        self.kind.cell_bytes(self.leaves) + self.spec.extra_bytes()
     }
 
     pub fn json(&self) -> String {
@@ -540,24 +720,37 @@ impl Presum {
 
     fn pipes(&mut self) -> &Pipes {
         if self.pipes.is_none() {
+            // The heat's sums as the browser builds them; the line sums (desktop only) in a module of their own.
             let m = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("presum"), source: wgpu::ShaderSource::Wgsl(include_str!("../wgsl/presum.wgsl").into()) });
-            let mk = |entry: &str| {
+            let lines = self.kind == Kind::Lines;
+            let ml = lines.then(|| {
+                let src = concat!(include_str!("../wgsl/presum.wgsl"), "\n", include_str!("../wgsl/presum_line.wgsli"));
+                self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("line sums"), source: wgpu::ShaderSource::Wgsl(src.into()) })
+            });
+            let mk = |m: &wgpu::ShaderModule, entry: &str| {
                 self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                     label: Some(entry),
                     layout: None,
-                    module: &m,
+                    module: m,
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
                     cache: None,
                 })
             };
+            let line = |entry: &str| ml.as_ref().map(|m| mk(m, entry));
             self.pipes = Some(Pipes {
-                keys: mk("csKeys"),
-                compact: mk("csCompact"),
-                accum_rows: mk("csAccumRows"),
-                accum_cells: mk("csAccumCells"),
-                finish: mk("csFinish"),
-                weights: mk("csWeights"),
+                keys: mk(&m, "csKeys"),
+                compact: mk(&m, "csCompact"),
+                accum_rows: mk(&m, "csAccumRows"),
+                accum_cells: mk(&m, "csAccumCells"),
+                finish: mk(&m, "csFinish"),
+                weights: mk(&m, "csWeights"),
+                line_keys: line("csLineKeys"),
+                line_accum: line("csLineAccum"),
+                line_level: line("csLineLevel"),
+                line_finish: line("csLineFinish"),
+                line_weights: line("csLineWeights"),
+                line_screen: line("csLineScreen"),
             });
         }
         self.pipes.as_ref().unwrap()
@@ -587,8 +780,12 @@ impl Presum {
     /// One step of the build, encoded into the frame (`STEP_ROWS` rows at most). `chunks`: the load's
     /// chunks (all present, none dropped, else nothing is built); `groups`: the frame's group count;
     /// `room`: card bytes the sums may take (half of what the rows leave of the page's budget).
-    pub fn step(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64) {
-        if !Self::enabled() {
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64, lines: Option<&LineSrc>) {
+        if !self.on() {
+            return;
+        }
+        if self.kind == Kind::Lines && lines.is_none() {
             return;
         }
         self.quiet = self.quiet.saturating_add(1);
@@ -617,6 +814,15 @@ impl Presum {
                     self.why = "columns not in";
                     return;
                 }
+                if let Some(l) = lines {
+                    if (0..chunks.len()).any(|i| !l.starts.contains_key(&i)) {
+                        // Waits for every chunk's segment starts (they come after the rows).
+                        self.why = "line starts not in";
+                        return;
+                    }
+                    self.line_box = l.line_box;
+                    self.ground = l.ground;
+                }
                 let gb = group_bits(groups.max(1));
                 let lb = (!self.spec.lane.is_empty()) as u32;
                 self.begin(chunks, total, gb.unwrap_or(0), gb.is_none(), env_f("HEAT3D_PRESUM_BITS").map_or(TOP_BITS, |v| v as u32), lb);
@@ -626,7 +832,11 @@ impl Presum {
                     let n = self.chunks_this_step(chunks, i);
                     for c in &chunks[i..i + n] {
                         let Some(c) = c.as_ref() else { return self.off("a chunk went") };
-                        self.rows_pass(encoder, queue, c, true);
+                        let starts = lines.and_then(|l| l.starts.get(&c.index));
+                        if self.kind == Kind::Lines && starts.is_none() {
+                            return self.off("line starts went");
+                        }
+                        self.rows_pass(encoder, queue, c, true, starts);
                     }
                     self.stage = Stage::Keys(i + n);
                 } else {
@@ -676,7 +886,7 @@ impl Presum {
                     return self.begin(chunks, self.total, gb, merged, top - 1, lb);
                 }
                 let budget = env_f("HEAT3D_PRESUM_BYTES").map_or(PRESUM_BYTES, |v| v as u64).min(room.saturating_sub(self.peak));
-                let extra = self.spec.extra_bytes();
+                let extra = self.spec.extra_bytes() + self.kind.cell_bytes(1) - cell_bytes(1);
                 if cells as u64 * (cell_bytes(1) + extra) > budget {
                     return self.off("card memory");
                 }
@@ -695,7 +905,11 @@ impl Presum {
                     let n = self.chunks_this_step(chunks, i);
                     for c in &chunks[i..i + n] {
                         let Some(c) = c.as_ref() else { return self.off("a chunk went") };
-                        self.rows_pass(encoder, queue, c, false);
+                        let starts = lines.and_then(|l| l.starts.get(&c.index));
+                        if self.kind == Kind::Lines && starts.is_none() {
+                            return self.off("line starts went");
+                        }
+                        self.rows_pass(encoder, queue, c, false, starts);
                     }
                     self.stage = Stage::Accum(i + n);
                 } else {
@@ -708,6 +922,10 @@ impl Presum {
             }
             Stage::UpCount(k) => {
                 let Some(w) = self.read_back(k) else { return };
+                if w[COUNTER_WORDS as usize + 1] != 0 {
+                    // Level k - 1's sums failed (a key not found, a length past 32 bits): the levels before it.
+                    return self.drop_last(w[COUNTER_WORDS as usize + 1]);
+                }
                 let cells = w[0];
                 if w[1] != 0 || cells == 0 {
                     return self.off("a level did not build");
@@ -723,6 +941,9 @@ impl Presum {
                 let b = self.build.as_mut().unwrap();
                 b.counts.push(cells);
                 encoder.clear_buffer(b.sums.as_ref().unwrap(), 0, Some(cells as u64 * 24));
+                if let Some(l) = b.lsums.as_ref() {
+                    encoder.clear_buffer(l, 0, Some(cells as u64 * LSUM_WORDS * 4));
+                }
                 // Level k's rows (level k - 1's cells) into its cells, then the next level.
                 self.level_pass(encoder, queue, k, false);
                 self.finish_level(encoder, queue, k);
@@ -731,12 +952,30 @@ impl Presum {
                 }
                 self.up(encoder, queue, k + 1);
             }
+            Stage::Last => {
+                let Some(w) = self.read_back(0) else { return };
+                if w[COUNTER_WORDS as usize + 1] != 0 {
+                    return self.drop_last(w[COUNTER_WORDS as usize + 1]);
+                }
+                self.done();
+            }
         }
+    }
+
+    /// The last level's sums failed: kept without it (none left: not built).
+    fn drop_last(&mut self, code: u32) {
+        self.levels.pop();
+        self.held = self.bytes();
+        if self.levels.is_empty() {
+            return self.off(if code == 3 { "a sum past 32 bits" } else { "a level did not build" });
+        }
+        crate::note(&format!("viewport: heat sums stop at {} levels (the next failed, code {code})", self.levels.len()));
+        self.done();
     }
 
     /// Chunks from `i` a step takes: their rows up to `STEP_ROWS` (at least one chunk).
     fn chunks_this_step(&self, chunks: &[Option<GpuChunk>], i: usize) -> usize {
-        let budget = env_f("HEAT3D_PRESUM_STEP_ROWS").map_or(STEP_ROWS, |v| v as u64);
+        let budget = env_f("HEAT3D_PRESUM_STEP_ROWS").map_or(if self.kind == Kind::Lines { LINE_STEP_ROWS } else { STEP_ROWS }, |v| v as u64);
         let mut rows = 0u64;
         let mut n = 0;
         while i + n < chunks.len() && (n == 0 || rows + chunks[i + n].as_ref().map_or(0, |c| c.rows as u64) <= budget) {
@@ -764,6 +1003,7 @@ impl Presum {
     /// A build from the start: the box, the bits, the hash.
     fn begin(&mut self, chunks: &[Option<GpuChunk>], total: u64, gb: u32, merged: bool, top: u32, lb: u32) {
         self.tries += 1;
+        self.screen = None;
         self.levels.clear();
         self.total = total;
         let mut lo = [f32::INFINITY; 3];
@@ -786,7 +1026,7 @@ impl Presum {
         let cap = (total * 2).next_power_of_two().min(1 << 24).min((max_words / 4 + 1).next_power_of_two() / 2).max(1 << 12) as u32;
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
         let hash = self.buffer("presum hash", (cap as u64 * 3 + MAX_LEVELS as u64 * COUNTER_WORDS) * 4, usage);
-        let read = self.buffer("presum read", COUNTER_WORDS * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        let read = self.buffer("presum read", READ_WORDS * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
         if self.refused() {
             return;
         }
@@ -809,6 +1049,8 @@ impl Presum {
             lanes: None,
             lane_bits: lb,
             scale: 1.0,
+            lsums: None,
+            extra: None,
         });
         self.peak = self.peak.max(cap as u64 * 12);
         if self.started.is_none() {
@@ -817,10 +1059,45 @@ impl Presum {
         self.stage = Stage::Keys(0);
     }
 
+    /// The finest level's cell edge (the axes that count), which the line sums' units and pieces follow.
+    pub fn finest_edge(&self) -> f32 {
+        // The finest level's own bits once it is built: after the build `bits_at` no longer knows the
+        // top it settled on (a load whose finest level was too full is built coarser).
+        let bits = self.levels.first().map_or_else(|| self.bits_at(0), |l| l.bits);
+        cell_edge(self.box_size, bits, self.ground).max(1e-20)
+    }
+
+    /// World length of one fixed-point unit of a line cell's leaves.
+    pub fn line_unit(&self) -> f32 {
+        self.finest_edge() / LINE_UNITS
+    }
+
     fn bits_at(&self, level: usize) -> [u32; 3] {
         let b = self.build.as_ref().map_or(TOP_BITS, |b| b.top);
         let room = 31 - self.group_bits - self.lane_bits;
-        grid_bits(self.box_size, b, room).map(|x| x.saturating_sub(level as u32))
+        // Segments laid on the ground have no height: its bits go to the map's axes.
+        let mut size = self.box_size;
+        if self.kind == Kind::Lines && self.ground {
+            size[1] = 0.0;
+        }
+        grid_bits(size, b, room).map(|x| x.saturating_sub(level as u32))
+    }
+
+    /// The line passes' own uniform (`LineParams` in presum_line.wgsli): line0 the starts' box min and a
+    /// fixed-point unit's length, line1 its size and the ground, line2 the finest cell's edge and the
+    /// most pieces a segment.
+    fn line_params(&self, queue: &wgpu::Queue) -> wgpu::Buffer {
+        let edge = self.finest_edge();
+        let mut w = [0f32; 12];
+        w[..3].copy_from_slice(&self.line_box[..3]);
+        w[3] = edge / LINE_UNITS;
+        w[4..7].copy_from_slice(&self.line_box[3..]);
+        w[7] = self.ground as u32 as f32;
+        w[8] = edge;
+        w[9] = LINE_PIECES;
+        let buf = self.buffer("line sums params", 48, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        queue.write_buffer(&buf, 0, bytemuck::cast_slice(&w));
+        buf
     }
 
     /// The pass's uniforms (`Params` in the shader): the source's box, this level's bits, the counters.
@@ -862,8 +1139,32 @@ impl Presum {
     }
 
     /// A chunk's rows: their keys into the hash (`keys`), or into their cells.
-    fn rows_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, c: &GpuChunk, keys: bool) {
+    fn rows_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, c: &GpuChunk, keys: bool, starts: Option<&wgpu::Buffer>) {
         let params = self.params(queue, 0, Some(c), c.rows as u32, c.start as u64, (0, 0));
+        if let Some(st) = starts.filter(|_| self.kind == Kind::Lines) {
+            let lp = self.line_params(queue);
+            self.pipes();
+            let p = self.pipes.as_ref().unwrap();
+            let b = self.build.as_ref().unwrap();
+            let (pipe, g) = if keys {
+                (p.line_keys.as_ref().unwrap(), self.group(p.line_keys.as_ref().unwrap(), &[(0, &params), (1, &c.positions), (3, &b.hash), (18, &lp), (19, st)]))
+            } else {
+                let g = self.group(
+                    p.line_accum.as_ref().unwrap(),
+                    &[(0, &params), (1, &c.positions), (3, &b.hash), (7, b.sums.as_ref().unwrap()), (8, b.leaf_counts.as_ref().unwrap()), (18, &lp), (19, st), (20, b.lsums.as_ref().unwrap())],
+                );
+                (p.line_accum.as_ref().unwrap(), g)
+            };
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(if keys { "line sums keys" } else { "line sums accum" }), timestamp_writes: None });
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, &g, &[]);
+            Self::dispatch(&mut pass, c.rows as u64);
+            drop(pass);
+            let b = self.build.as_mut().unwrap();
+            b.params.push(params);
+            b.params.push(lp);
+            return;
+        }
         self.pipes();
         let p = self.pipes.as_ref().unwrap();
         let b = self.build.as_ref().unwrap();
@@ -905,8 +1206,23 @@ impl Presum {
         let src = &self.levels[k - 1];
         let d = &self.dummy;
         let lanes = src.lanes.as_ref().unwrap_or(d);
+        let lines = self.kind == Kind::Lines && !keys;
         let g = if keys {
             self.group(&p.keys, &[(0, &params), (1, &src.chunk.positions), (3, &b.hash), (11, d), (12, d), (15, lanes)])
+        } else if lines {
+            self.group(
+                p.line_level.as_ref().unwrap(),
+                &[
+                    (0, &params),
+                    (1, &src.chunk.positions),
+                    (2, &src.prefix),
+                    (3, &b.hash),
+                    (7, b.sums.as_ref().unwrap()),
+                    (8, b.leaf_counts.as_ref().unwrap()),
+                    (20, b.lsums.as_ref().unwrap()),
+                    (22, src.extra.as_ref().unwrap()),
+                ],
+            )
         } else {
             self.group(
                 &p.accum_cells,
@@ -924,7 +1240,13 @@ impl Presum {
             )
         };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum level"), timestamp_writes: None });
-        pass.set_pipeline(if keys { &p.keys } else { &p.accum_cells });
+        pass.set_pipeline(if keys {
+            &p.keys
+        } else if lines {
+            p.line_level.as_ref().unwrap()
+        } else {
+            &p.accum_cells
+        });
         pass.set_bind_group(0, &g, &[]);
         Self::dispatch(&mut pass, src_cells as u64);
         drop(pass);
@@ -963,10 +1285,18 @@ impl Presum {
             Some(s) if s.size() >= need => None,
             _ => Some(self.buffer("presum sums", need, usage)),
         };
+        let lines = self.kind == Kind::Lines;
+        let lneed = cells as u64 * LSUM_WORDS * 4;
+        let lsums = (lines && b.lsums.as_ref().is_none_or(|s| s.size() < lneed)).then(|| self.buffer("line sums", lneed, usage));
+        let extra = lines.then(|| self.buffer("line cells", cells as u64 * EXTRA_WORDS * 4, usage));
         let b = self.build.as_mut().unwrap();
         if let Some(s) = sums {
             b.sums = Some(s);
         }
+        if let Some(s) = lsums {
+            b.lsums = Some(s);
+        }
+        b.extra = extra;
         b.leaf_counts = Some(leaf_counts);
         b.positions = Some(positions);
         b.prefix_out = prefix_out;
@@ -979,8 +1309,10 @@ impl Presum {
         let cells = *self.build.as_ref().unwrap().counts.last().unwrap();
         let params = self.params(queue, k, None, cells, 0, (0, 0));
         let lane = !self.spec.lane.is_empty();
-        // The frame's weights, then each cell's lane as the split's column (`filterValues` slot 1).
-        let weights = self.buffer("presum weights", cells as u64 * 4 * if lane { 2 } else { 1 }, wgpu::BufferUsages::STORAGE);
+        let lines = self.kind == Kind::Lines;
+        // The frame's weights, then each cell's lane as the split's column (`filterValues` slot 1); a line
+        // cell's are three: on screen (the bin's, made a frame), its length in the window, its caps.
+        let weights = self.buffer("presum weights", cells as u64 * 4 * if lines { 3 } else if lane { 2 } else { 1 }, wgpu::BufferUsages::STORAGE);
         if self.oom.get() {
             return;
         }
@@ -989,33 +1321,41 @@ impl Presum {
         let b = self.build.as_ref().unwrap();
         let (leaf_counts, positions) = (b.leaf_counts.clone().unwrap(), b.positions.clone().unwrap());
         let (prefix_out, cell_rows, lanes) = (b.prefix_out.clone(), b.cell_rows.clone(), b.lanes.clone());
-        let g = self.group(
-            &p.finish,
-            &[
-                (0, &params),
-                (3, &b.hash),
-                (7, b.sums.as_ref().unwrap()),
-                (8, &leaf_counts),
-                (9, &positions),
-                (10, &weights),
-                (14, cell_rows.as_ref().unwrap_or(&self.dummy_rw)),
-                (16, lanes.as_ref().unwrap_or(&self.dummy_rw)),
-                (17, prefix_out.as_ref().unwrap_or(&self.dummy_rw)),
-            ],
-        );
+        let g = if lines {
+            self.group(
+                p.line_finish.as_ref().unwrap(),
+                &[(0, &params), (3, &b.hash), (7, b.sums.as_ref().unwrap()), (8, &leaf_counts), (9, &positions), (20, b.lsums.as_ref().unwrap()), (21, b.extra.as_ref().unwrap())],
+            )
+        } else {
+            self.group(
+                &p.finish,
+                &[
+                    (0, &params),
+                    (3, &b.hash),
+                    (7, b.sums.as_ref().unwrap()),
+                    (8, &leaf_counts),
+                    (9, &positions),
+                    (10, &weights),
+                    (14, cell_rows.as_ref().unwrap_or(&self.dummy_rw)),
+                    (16, lanes.as_ref().unwrap_or(&self.dummy_rw)),
+                    (17, prefix_out.as_ref().unwrap_or(&self.dummy_rw)),
+                ],
+            )
+        };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum finish"), timestamp_writes: None });
-        pass.set_pipeline(&p.finish);
+        pass.set_pipeline(if lines { p.line_finish.as_ref().unwrap() } else { &p.finish });
         pass.set_bind_group(0, &g, &[]);
         Self::dispatch(&mut pass, cells as u64);
         drop(pass);
         self.build.as_mut().unwrap().params.push(params);
         let bits = self.bits_at(k);
+        let extra = self.build.as_mut().unwrap().extra.take();
         let mut columns = std::collections::HashMap::new();
         if let Some(l) = lanes.as_ref() {
             columns.insert(self.spec.lane.clone(), l.clone());
         }
         let chunk = GpuChunk {
-            index: PRESUM_CHUNK as usize,
+            index: if lines { LINE_SUM_CHUNK } else { PRESUM_CHUNK } as usize,
             start: 0,
             rows: cells as usize,
             aabb_min: self.box_min,
@@ -1036,7 +1376,7 @@ impl Presum {
         };
         // By value the leaves' 64-bit sums are let go once their prefix sums are made.
         let prefix = prefix_out.unwrap_or(leaf_counts);
-        self.levels.push(Level { chunk, prefix, rows: cell_rows, lanes, cells, bits, window: None });
+        self.levels.push(Level { chunk, prefix, rows: cell_rows, lanes, cells, bits, extra, window: None });
         self.held = self.bytes();
         self.peak = self.peak.max(self.held);
     }
@@ -1045,10 +1385,20 @@ impl Presum {
     /// or the level is a handful of cells.
     fn up(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize) {
         let prev = self.levels[k - 1].cells;
+        let b = self.build.as_ref().unwrap();
+        // Line sums: level k - 1's counters after its sums (a length past 32 bits fails them), read with
+        // level k's, or alone for the last level.
+        let lines = self.kind == Kind::Lines;
+        if lines {
+            encoder.copy_buffer_to_buffer(&b.hash, b.counter_at(k - 1), &b.read, COUNTER_WORDS * 4, COUNTER_WORDS * 4);
+        }
         if k >= MAX_LEVELS || self.levels[k - 1].bits.iter().all(|&b| b == 0) || prev <= 64 {
+            if lines {
+                self.stage = Stage::Last;
+                return;
+            }
             return self.done();
         }
-        let b = self.build.as_ref().unwrap();
         encoder.clear_buffer(&b.hash, 0, Some(b.slots as u64 * 4));
         let (hash, read, at) = (b.hash.clone(), b.read.clone(), b.counter_at(k));
         self.level_pass(encoder, queue, k, true);
@@ -1065,7 +1415,8 @@ impl Presum {
         let cells: Vec<String> = self.levels.iter().map(|l| l.cells.to_string()).collect();
         let took = self.started.take().map_or(0.0, |t| t.elapsed().as_secs_f64());
         crate::note(&format!(
-            "viewport: heat sums built for {} rows in {took:.1} s: {} levels ({} cells), {} leaves, {} groups bits{}, lane {:?} ({} bits), value {:?}, {} MB ({} B a cell)",
+            "viewport: {} sums built for {} rows in {took:.1} s: {} levels ({} cells), {} leaves, {} groups bits{}, lane {:?} ({} bits), value {:?}, {} MB ({} B a cell)",
+            if self.kind == Kind::Lines { "line heat" } else { "heat" },
             self.total,
             self.levels.len(),
             cells.join(", "),
@@ -1083,7 +1434,7 @@ impl Presum {
     /// After the frame's submit: a counter copy waiting is mapped.
     pub fn submitted(&self) {
         let Some(b) = self.build.as_ref() else { return };
-        if !matches!(self.stage, Stage::Count | Stage::UpCount(_)) || b.read_state.load(Ordering::Acquire) != READ_FREE {
+        if !matches!(self.stage, Stage::Count | Stage::UpCount(_) | Stage::Last) || b.read_state.load(Ordering::Acquire) != READ_FREE {
             return;
         }
         b.read_state.store(READ_MAPPING, Ordering::Release);
@@ -1092,15 +1443,15 @@ impl Presum {
     }
 
     /// Level k's counters once they are read back (never waited for).
-    fn read_back(&mut self, _k: usize) -> Option<[u32; COUNTER_WORDS as usize]> {
+    fn read_back(&mut self, _k: usize) -> Option<[u32; READ_WORDS as usize]> {
         let b = self.build.as_ref()?;
         match b.read_state.load(Ordering::Acquire) {
             READ_MAPPED => {
                 let w = {
                     let d = b.read.slice(..).get_mapped_range().ok()?;
                     let w: &[u32] = bytemuck::cast_slice(&d);
-                    let mut out = [0u32; COUNTER_WORDS as usize];
-                    out.copy_from_slice(&w[..COUNTER_WORDS as usize]);
+                    let mut out = [0u32; READ_WORDS as usize];
+                    out.copy_from_slice(&w[..READ_WORDS as usize]);
                     out
                 };
                 b.read.unmap();
@@ -1125,13 +1476,46 @@ impl Presum {
         self.pipes();
         let p = self.pipes.as_ref().unwrap();
         let l = &self.levels[k];
-        let g = self.group(&p.weights, &[(0, &params), (8, &l.prefix), (10, l.chunk.values.as_ref().unwrap())]);
+        let lp = l.extra.is_some().then(|| self.line_params(queue));
+        let (pipe, g) = match (l.extra.as_ref(), lp.as_ref()) {
+            (Some(extra), Some(lp)) => (p.line_weights.as_ref().unwrap(), self.group(p.line_weights.as_ref().unwrap(), &[(0, &params), (8, &l.prefix), (10, l.chunk.values.as_ref().unwrap()), (18, lp), (22, extra)])),
+            _ => (&p.weights, self.group(&p.weights, &[(0, &params), (8, &l.prefix), (10, l.chunk.values.as_ref().unwrap())])),
+        };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum weights"), timestamp_writes: None });
-        pass.set_pipeline(&p.weights);
+        pass.set_pipeline(pipe);
         pass.set_bind_group(0, &g, &[]);
         Self::dispatch(&mut pass, cells as u64);
         drop(pass);
         self.levels[k].window = Some((a, b));
+    }
+
+    /// Line cells: each cell's weight on screen for the bin pass (`csLineScreen`), from the frame's view.
+    /// `view`: the view-projection (16 floats), then radius, proj5, heat width and height, the least and
+    /// most half width in pixels, the ground's height, a cap's share; `flags`: perspective, ground, conserve.
+    pub fn line_screen(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize, view: &[f32; 24], flags: [u32; 3]) {
+        let cells = self.levels[k].cells;
+        let mut w = [0u32; 32];
+        for (i, v) in view.iter().enumerate() {
+            w[i] = v.to_bits();
+        }
+        w[24..27].copy_from_slice(&flags);
+        w[27] = cells;
+        self.pipes();
+        if self.screen.as_ref().is_none_or(|s| s.0 != k) {
+            let params = self.params(queue, k, None, cells, 0, (0, 0));
+            let sp = self.buffer("line sums view", 128, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+            let p = self.pipes.as_ref().unwrap();
+            let l = &self.levels[k];
+            let g = self.group(p.line_screen.as_ref().unwrap(), &[(0, &params), (1, &l.chunk.positions), (10, l.chunk.values.as_ref().unwrap()), (22, l.extra.as_ref().unwrap()), (23, &sp)]);
+            self.screen = Some((k, sp, g));
+        }
+        let (_, sp, g) = self.screen.as_ref().unwrap();
+        queue.write_buffer(sp, 0, bytemuck::cast_slice(&w));
+        let p = self.pipes.as_ref().unwrap();
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("line sums on screen"), timestamp_writes: None });
+        pass.set_pipeline(p.line_screen.as_ref().unwrap());
+        pass.set_bind_group(0, g, &[]);
+        Self::dispatch(&mut pass, cells as u64);
     }
 
     /// Whether the build is waiting for a read-back (the renderer polls the device meanwhile).
@@ -1329,6 +1713,57 @@ mod tests {
         // Cells on the 2D map ignore the height.
         assert_eq!(cell_edge([5000.0, 320.0, 5000.0], [11, 0, 10], true), 5000.0 / 1024.0);
         assert_eq!(cell_edge([5000.0, 320.0, 5000.0], [11, 0, 10], false), 320.0);
+    }
+
+    #[test]
+    fn the_line_kernel_sums_to_the_line_profile() {
+        // Along a line of sprites, each ring's chord adds up to the profile, for each profile in use.
+        let shapes: Vec<Box<dyn Fn(f32) -> f32>> = vec![
+            Box::new(|d| line_profile(1.0, 0.0, 1.0, false, None, d)),
+            Box::new(|d| line_profile(1.0, 0.0, 2.0, true, None, d)),
+            Box::new(|d| line_profile(1.0, 0.2, 0.5, false, None, d)),
+            Box::new(|d| line_profile(0.8, 0.1, 1.0, false, Some(&[1.0, 0.9, 0.5, 0.1, 0.0]), d)),
+        ];
+        for (n, prof) in shapes.iter().enumerate() {
+            let k = line_kernel(prof);
+            // Numerically: the sprite integrated along a line at distance y, against the profile.
+            let mut worst = 0f32;
+            for i in 0..100 {
+                let y = (i as f32 + 0.5) / 100.0;
+                let steps = 4000;
+                let mut sum = 0f64;
+                for s in 0..steps {
+                    let t = (s as f64 + 0.5) / steps as f64 * 2.0 - 1.0;
+                    let rr = ((y as f64) * (y as f64) + t * t).sqrt();
+                    if rr < 1.0 {
+                        sum += k[((rr * KERNEL_RINGS as f64) as usize).min(KERNEL_RINGS - 1)] as f64 * 2.0 / steps as f64;
+                    }
+                }
+                worst = worst.max((sum as f32 - prof(y)).abs());
+            }
+            assert!(worst < 0.03, "profile {n}: {worst}");
+            // The sprite's heat is a unit of line's: its area integral is the profile's across.
+            let area: f64 = (0..KERNEL_RINGS).map(|j| k[j] as f64 * std::f64::consts::PI * (((j + 1) * (j + 1) - j * j) as f64) / (KERNEL_RINGS * KERNEL_RINGS) as f64).sum();
+            let across: f64 = (0..10000).map(|i| prof((i as f32 + 0.5) / 10000.0) as f64 * 2.0 / 10000.0).sum();
+            assert!((area - across).abs() < across * 0.01, "profile {n}: {area} vs {across}");
+        }
+    }
+
+    #[test]
+    fn line_cells_are_held_against_the_drawn_width() {
+        let v = View { perspective: false, proj5: 2.0 / 5000.0, heat_w: 1000.0, heat_h: 600.0, max_px: 24.0, radius: 3.0, camera: [0.0; 3], ground: true };
+        // 3 units are 0.36 pixels: the line is drawn 2.5 pixels wide, 20.8 units.
+        let r = held_line_radius(&v, 1.0, [0.0; 3], [1.0; 3]).unwrap();
+        assert!((r - 2.5 / (2.0 / 5000.0 * 300.0)).abs() < 1e-3, "{r}");
+        // Zoomed in until the radius is clamped at max_px.
+        let z = View { proj5: 2.0 / 10.0, ..v };
+        let r = held_line_radius(&z, 1.0, [0.0; 3], [1.0; 3]).unwrap();
+        assert!((r - 24.0 / (2.0 / 10.0 * 300.0)).abs() < 1e-4, "{r}");
+        // Perspective: held where the box is nearest; inside it, none.
+        let p = View { perspective: true, proj5: 1.5, camera: [0.0, 3000.0, 0.0], ground: false, ..v };
+        assert!(held_line_radius(&p, 1.0, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]).unwrap() >= 3.0);
+        let inside = View { camera: [0.0, 100.0, 0.0], ..p };
+        assert_eq!(held_line_radius(&inside, 1.0, [-2500.0, 0.0, -2500.0], [2500.0, 320.0, 2500.0]), None);
     }
 
     #[test]

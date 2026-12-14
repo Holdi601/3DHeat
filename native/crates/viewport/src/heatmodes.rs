@@ -109,8 +109,13 @@ pub struct HeatModes {
     /// Per kind, bumped whenever its chunks are dropped: a core build's chunks of an older one
     /// are not installed, and its packing stops.
     pub seq: Arc<[AtomicU64; 2]>,
+    /// Bumped whenever a chunk's segment starts come or go (the line sums follow them).
+    pub lines_gen: u64,
     m_line: wgpu::ShaderModule,
     line_pipes: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    /// Line heat from its sums (`heat_line_sum.wgsli` after `heat_line.wgsl`), made on first use.
+    m_line_sum: Option<wgpu::ShaderModule>,
+    line_sum_pipes: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     pub field: Option<Field>,
     arrow: wgpu::RenderPipeline,
     stream: wgpu::RenderPipeline,
@@ -119,6 +124,12 @@ pub struct HeatModes {
 }
 
 const W_HEAT_LINE: &str = include_str!("../wgsl/heat_line.wgsl");
+const W_HEAT_LINE_SUM: &str = include_str!("../wgsl/heat_line_sum.wgsli");
+
+/// The line sums' shader: the line heat's with the cells' entry points after it.
+pub fn line_sum_wgsl() -> String {
+    format!("{W_HEAT_LINE}\n{W_HEAT_LINE_SUM}")
+}
 const W_DIR_ARROW: &str = include_str!("../wgsl/dir_arrow.wgsl");
 const W_DIR_STREAM: &str = include_str!("../wgsl/dir_stream.wgsl");
 
@@ -148,8 +159,11 @@ impl HeatModes {
             bytes: 0,
             taken: 0,
             seq: Arc::new([AtomicU64::new(0), AtomicU64::new(0)]),
+            lines_gen: 0,
             m_line: module(device, "line heat", W_HEAT_LINE),
             line_pipes: HashMap::new(),
+            m_line_sum: None,
+            line_sum_pipes: HashMap::new(),
             field: None,
             arrow: render_pipe(device, &m_arrow, "vsArrow", "fsArrow", out_format, Some(alpha), &[], None),
             stream: render_pipe(device, &m_stream, "vsStream", "fsStream", out_format, Some(alpha), &[], None),
@@ -161,6 +175,7 @@ impl HeatModes {
     pub fn clear(&mut self) {
         self.dirs.clear();
         self.lines.clear();
+        self.lines_gen += 1;
         self.arriving.clear();
         self.bytes = 0;
         for s in self.seq.iter() {
@@ -170,6 +185,9 @@ impl HeatModes {
 
     /// Every chunk's data of `kind` goes; the sequence that a core build's chunks must match.
     pub fn drop_kind(&mut self, kind: u32) -> u64 {
+        if kind == ROW_LINES {
+            self.lines_gen += 1;
+        }
         let map = if kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
         for b in map.values() {
             self.bytes -= b.size();
@@ -183,6 +201,9 @@ impl HeatModes {
     pub fn install(&mut self, kind: u32, seq: u64, chunk: usize, buf: wgpu::Buffer) {
         if self.seq[(kind == ROW_LINES) as usize].load(Ordering::SeqCst) != seq {
             return;
+        }
+        if kind == ROW_LINES {
+            self.lines_gen += 1;
         }
         let map = if kind == ROW_LINES { &mut self.lines } else { &mut self.dirs };
         self.bytes += buf.size();
@@ -233,11 +254,23 @@ impl HeatModes {
         }
         if r.offset as usize + r.bytes.len() >= r.total as usize {
             let buf = self.arriving.remove(&key).unwrap();
+            if r.kind == ROW_LINES {
+                self.lines_gen += 1;
+            }
             self.bytes += buf.size();
             if let Some(old) = map.insert(r.chunk as usize, buf) {
                 self.bytes -= old.size();
             }
         }
+    }
+
+    /// The line sums' pipeline into `format`: a cell a sprite (`vsLineSum`, `fsLineSum`).
+    pub fn line_sum_pipe(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        if self.m_line_sum.is_none() {
+            self.m_line_sum = Some(module(device, "line heat sums", &line_sum_wgsl()));
+        }
+        let m = self.m_line_sum.as_ref().unwrap();
+        self.line_sum_pipes.entry(format).or_insert_with(|| render_pipe(device, m, "vsLineSum", "fsLineSum", format, Some(ADD), &[], None)).clone()
     }
 
     /// The line heat pipeline into `format` (`lineHeatPipelineFor`).

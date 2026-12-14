@@ -166,6 +166,8 @@ interface Snapshot {
   heatList?: { rows: number; max: number; rounds: number };
   /** The load's rows pre-summed into cells (`presum.rs` `Presum::json`): the overview's heat from cells. */
   presum?: HeatSums | null;
+  /** The load's line segments summed the same way (`Kind::Lines`): the overview's line heat from cells. */
+  linePresum?: HeatSums | null;
   residentRows?: number;
   droppedRows?: number;
   gpuBytes?: number;
@@ -1546,6 +1548,11 @@ export class NativeRenderer implements Renderer {
   /** The heat's sums (`presum.rs`): the overview drawn from cells instead of rows, and why not. */
   get heatSums(): HeatSums | null {
     return this.snap.presum ?? null;
+  }
+
+  /** The line heat's sums: the overview's lines drawn from cells instead of segments, and why not. */
+  get heatLineSums(): HeatSums | null {
+    return this.snap.linePresum ?? null;
   }
 
   /** The heat list's size against the card's limits (`renderer.rs`, `list_rows_for`). */

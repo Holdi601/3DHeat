@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { nativeConstants, nativeShaders } from './shaderExport';
 import { FRAME_AT, FRAME_WORDS, PacketWriter, SECTION, writePlan } from './framePacket';
 import { SAMPLE_BLOCK } from '../types';
+import { LINE_EARLY_CAP, LINE_HEAT_WGSL } from '../webgpu/shaders';
+import { worldLineWgsl } from '../webgpu/worldHeat';
 
 const crate = resolve(__dirname, '../../../native/crates/viewport');
 const update = !!process.env.UPDATE_WGSL;
@@ -31,6 +33,13 @@ describe('native viewport shaders', () => {
   it('match the engine', () => {
     for (const [name, text] of Object.entries(nativeShaders())) same(join(crate, 'wgsl', name), text);
     same(join(crate, 'src', 'generated.rs'), nativeConstants());
+  });
+
+  it("leave a segment's cap corners early in the splat, not in the world heat's compute pass", () => {
+    // A compute invocation is a whole segment (corner 0): the early leave there would drop every segment
+    // without a start cap, and a return of a value from a compute entry does not compile.
+    expect(LINE_HEAT_WGSL).toContain(LINE_EARLY_CAP);
+    expect(worldLineWgsl()).not.toContain('capQuad');
   });
 
   it('lay the frame out without overlaps', () => {
