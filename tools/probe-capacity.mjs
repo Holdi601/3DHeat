@@ -5,7 +5,7 @@
  *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
- *        [--labels] [--hidden] [--prewarm] [--keep-times]
+ *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--keep-times]
  *   node tools/probe-capacity.mjs --dir <folder> --write cs2|open --rows 1,10     (only the synthetic files)
  *
  * Data: synthetic and reproducible (a fixed seed). `cs2`: 100 players (10 matches of 10, two sides) walking

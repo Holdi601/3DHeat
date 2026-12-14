@@ -12,13 +12,13 @@ How many recorded points can 3DHeat turn into a live heatmap and still move smoo
 | | Points, camera moving, 60 fps | Points, camera moving, 30 fps |
 |---|---|---|
 | Heat as **bars** (3D columns) or a **cloud** | **400 million** | **400 million** |
-| **Heat**, 3D spots or 2D map, the whole map in view | **50 to 100 million** | **200 million**; the 2D map on the CS2-sized map **400 million** |
-| **Team heat** and **Difference**, the whole map in view | 1 to 50 million (Difference at 50 million: see [Measured again](#measured-again-after-the-fixes)) | **50 million**; Difference on the CS2-sized map **200 million** |
+| **Heat**, 3D spots or 2D map, the whole map in view | **50 to 150 million** (3D spots on the CS2-sized map: 150 million, the largest load the free RAM allowed) | **200 million**; the 2D map on the CS2-sized map **400 million** |
+| **Team heat** and **Difference**, the whole map in view | 1 million (open map) to **150 million** (CS2-sized map, the largest load measured) | **50 million**; Difference on the CS2-sized map **200 million** |
 | **Lines** (where people went) | 1 to 5 million | 5 to 10 million |
 
 Every limit behind these numbers, where it lives in the code and the idea to raise it: [App limits](app-limits.md).
 
-**Checked on the frames shown.** In the app the picture on screen is the native viewport's: a mark counts only when its presents (the pictures it put on screen) and its GPU time hold it, never the page's frames alone. Every 60 fps figure in the table above holds that way, with the whole map in view (orbit and pan; presents p99 / viewport GPU p99, ms): bars 400M 18.4 / 1.7 (open map 17.9 / 1.0), cloud 400M 18.4 / 2.4, heat in 3D 100M 17.9 / 14.6 (open map 50M 17.9 / 17.1), the 2D map 100M 18.0 / 11.8 (open map 18.8 / 14.3), Difference 50M 18.0 / 14.9, Team heat 5M 18.1 / 15.5 (open map 1M 17.8 / 14.7), Lines 5M 17.8 / 11.2 (open map 1M 17.6 / 1.1). The whole-run presents in the raw results are higher (31 to 33 ms for heat at 50M) because they include the close zoom, which is judged on its own. In the browser the page's frames are the frames shown. Runs later the same day on a busier PC, with someone at it, missed these marks with 3 to 5 % of frames one refresh late even where the card's work was 1 to 2 ms ([What limits each number](#what-limits-each-number)); the cause is open, and the probe now judges every mark on the presents and the GPU time.
+**Checked on the frames shown.** In the app the picture on screen is the native viewport's: a mark counts only when its presents (the pictures it put on screen) and its GPU time hold it, never the page's frames alone. Since 2026-12-14 the app reads what the screen itself showed (DirectX 12: the system's count of the refresh each picture was shown at) and the benchmark judges by that; see [What the screen showed](#what-the-screen-showed). Every 60 fps figure in the table above holds that way, with the whole map in view (orbit and pan; presents p99 / viewport GPU p99, ms): bars 400M 18.4 / 1.7 (open map 17.9 / 1.0), cloud 400M 18.4 / 2.4, heat in 3D 100M 17.9 / 14.6 (open map 50M 17.9 / 17.1), the 2D map 100M 18.0 / 11.8 (open map 18.8 / 14.3), Difference 50M 18.0 / 14.9, Team heat 5M 18.1 / 15.5 (open map 1M 17.8 / 14.7), Lines 5M 17.8 / 11.2 (open map 1M 17.6 / 1.1). The whole-run presents in the raw results are higher (31 to 33 ms for heat at 50M) because they include the close zoom, which is judged on its own. In the browser the page's frames are the frames shown. Runs later the same day on a busier PC, with someone at it, missed these marks with 3 to 5 % of frames one refresh late even where the card's work was 1 to 2 ms ([What limits each number](#what-limits-each-number)); the cause is open, and the probe now judges every mark on the presents and the GPU time.
 
 Ranges cover the two test maps (a small, busy CS2-sized map and a large open map); the tables below have each number with its frame times. Flying in close to a dense spot costs more than the overview, see [Close in](#close-in). Every number is a load of synthetic data anyone can make again with one command ([Run it yourself](#run-it-yourself)).
 
@@ -144,7 +144,7 @@ The same tool drives the viewer in a browser tab: Chromium (Playwright's build, 
 - **Every point, every frame.** The default: each frame draws every row in view ([Sampling and budgets](sampling-and-budgets.md)); only the heat's resolution adapts. The probe compares, every frame, the rows drawn with the rows in view. In the app that is every row in every frame at any load. The benchmark first found a limit of 268 million rows a moving frame (a fixed table of the renderer; above it a moving frame drew an even sample: half the rows at 400 million, a quarter at 700 million); the app has no such limit since (below). A browser keeps it: there a moving frame draws at most 268 million rows, the picture fills in as soon as the camera stops, and the stats box says so ("Drawn while moving").
 - **Bars and cloud** count every row into a grid in the world once (0.2 to 1.1 s at 400 million rows), so moving the camera costs the same at any number of points. Paint (heat on the level's surfaces) is the same grid and was not timed: it needs a level, and its cost is the level's.
 - **The camera always moves.** Each mode was timed for 24 seconds: 8 s orbiting the whole map, 8 s panning over it at half the distance, 8 s flying in to 8 % of the framing distance and back out. The camera glides between the parts and never jumps. Where a result sat near a mark, it was run again for 2 minutes (40 s a part); those runs are the ones shown. A still camera costs far less: the view stops redrawing once the picture is complete.
-- **60 fps** means fewer than 1 % of frames missed a refresh of the 60 Hz screen: the 99th-percentile frame time (p99) within 2.5 ms of 16.7 ms. **30 fps** is the same within 2.5 ms of 33.3 ms. The frame time is what reaches the screen: the larger of the page's frame time and the native viewport's time between two pictures it presented.
+- **60 fps** means fewer than 1 % of frames missed a refresh of the 60 Hz screen: the 99th-percentile frame time (p99) within 2.5 ms of 16.7 ms. **30 fps** is the same within 2.5 ms of 33.3 ms. The frame time is what reaches the screen: in the app with DirectX 12 the time between two pictures the screen showed (since 2026-12-14, [What the screen showed](#what-the-screen-showed)); otherwise the larger of the page's frame time and the native viewport's time between two pictures it presented.
 - **Work time** is the same test on the time spent on a frame, free of the screen's pacing: the viewport's GPU time and the engine's CPU time (p99, the larger). It is in the raw results; it is stricter than the frame time, as the GPU time of a single slow frame counts in full. The engine's CPU work stayed at or under 2 ms a frame in every app run, so wherever a heat mode missed a mark it was the GPU time.
 - **The figure overlay** (replay) draws no heat: it is a mode of its own ([Heat modes](heat-modes.md)), timed with the timeline playing. Its cost follows the units on screen, not the rows: 100 or 160 up to 10 million rows; larger loads repeat them as matches of their own, so 200 million rows overlay 2,000 or 3,200 ([Measured again](#measured-again-after-the-fixes)).
 
@@ -204,13 +204,51 @@ Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz;
 
 | Mode | 100M | 120M | 150M | Held 60 fps | Before (100M) |
 |---|---|---|---|---|---|
-| Heat, 3D spots | 6.1 ms (bin 1.1 / 1.3, fold 2.9 / 3.9) | 6.0 ms | 6.2 ms | 100M; 120M and 150M missed by **present** (pacing) with the work in time | 14.8 ms (bin 10.4 / 11.3), missed 60 fps |
-| Heat, 2D map | 4.3 ms (bin 1.0 / 1.2, fold 2.2 / 2.3) | 4.1 ms | 4.1 ms | 100M; 120M missed by **present** | missed by **present** |
+| Heat, 3D spots | 6.1 ms (bin 1.1 / 1.3, fold 2.9 / 3.9) | 6.0 ms | 6.2 ms | 150M by the screen ([What the screen showed](#what-the-screen-showed)); first judged "missed by present pacing" at 120M | 14.8 ms (bin 10.4 / 11.3), missed 60 fps |
+| Heat, 2D map | 4.3 ms (bin 1.0 / 1.2, fold 2.2 / 2.3) | 4.1 ms | 4.1 ms | 100M; at 120M and 150M fold spikes in the pan (GPU p99 20.5 ms, 2026-12-14) | missed by **present** |
 | Team heat | 7.4 ms (bin 1.5 / 2.1, fold 3.5 / 4.7) | - | 7.4 ms | 150M, the largest measured | bin 12.3 / 13.3 ms, GPU p99 18.0 |
-| Difference | 6.1 ms (bin 1.2 / 1.4, fold 2.8 / 3.8) | 6.1 ms | 5.9 ms | 100M; 120M missed by **present** | GPU 82 to 99 % busy |
+| Difference | 6.1 ms (bin 1.2 / 1.4, fold 2.8 / 3.8) | 6.1 ms | 5.9 ms | 150M by the screen; first judged "missed by present" at 120M | GPU 82 to 99 % busy |
 | Lines | splat 132 / 184 ms | - | splat 102 / 127 ms | none | splat 77 / 100 ms (not pre-summed: open) |
 
 The sums took 607 MB of card memory at each of these loads: 8.0 million cells in 9 levels (4.2 million at the finest), 16 time leaves, 76 bytes a cell. The loads above 10 million rows repeat the same file, so the cells do not grow with them here; with distinct rows they grow until the map's cells are filled, and the budget (1 GB, at most half the card's room) holds them. Close zoom is drawn from the rows as before: fold p99 about 30 ms in a few frames at a resolution too fine, which the sums do not change. Loads of 200M and more were stopped by the probe's free-RAM floor (6 GB) on this run, so the next limits are the pacing and the RAM, not the heat's GPU work.
+
+## What the screen showed
+
+Until 2026-12-14 the app's "presents" were the times its render thread handed each picture to Windows. The app's swap chain is a mailbox: the compositor shows the newest picture at each refresh of the screen. A picture handed over a few milliseconds late is therefore still shown at its refresh as long as it comes before it, and the hand-over times spread by a few milliseconds around the page's beat on a busy PC (p99 19 to 21 ms at 60 Hz, the bound being 19.2). That spread was read as late frames: heat at 120 and 150 million rows was marked "missed 60 fps by present pacing" with the card's work at 6 ms of the 16.7.
+
+The viewport now reads, after each present, the system's frame statistics of its swap chain (DirectX 12, `IDXGISwapChain::GetFrameStatistics`: the number of the last picture shown and the refresh it was shown at; `native/crates/viewport/src/shown.rs`). From them the benchmark counts the time between pictures shown, the refreshes that showed no new picture, and the pictures never shown (a newer one came within the same refresh), and judges the app by the screen. Under Vulkan the system gives no such count; there the hand-over times are judged as before.
+
+Measured 2026-12-14 at night, RTX 5080, 60 Hz 4K screen, window 2560 x 1440 shown without focus, CS2-sized map, 30 s of camera motion a mode, DirectX 12 (a busy PC: conversions and extractions running, CPU 47 to 76 % busy, 18 GB RAM free). Whole map in view (orbit and pan), ms:
+
+| Mode | Load | Hand-over p99 / max | Screen p99 / max | Refreshes without a new picture | GPU p99 | 60 fps |
+|---|---|---|---|---|---|---|
+| Heat, 3D spots | 100M | 20.4 / 39.4 | 18.1 / 18.1 | 2 of 1,052 | 5.4 | held |
+| Heat, 3D spots | 120M | 19.5 / 42.7 | 16.7 / 16.7 | 0 of 1,058 | 6.9 | held |
+| Heat, 3D spots | 150M | 19.0 / 43.1 | 16.9 / 16.9 | 2 of 996 | 6.0 | held |
+| Heat, 2D map | 120M | 22.0 / 39.3 | 19.4 / 20.8 | 2 of 988 | 20.5 | missed: fold spikes in the pan |
+| Heat, 2D map | 150M | 20.5 / 38.7 | 17.7 / 33.3 | 6 of 1,032 | 20.6 | missed: fold spikes in the pan |
+| Difference | 120M | 19.8 / 41.9 | 16.8 / 16.8 | 2 of 1,107 | 6.1 | held |
+| Difference | 150M | 21.1 / 40.0 | 17.6 / 33.3 | 3 of 979 | 5.8 | held |
+| Team heat | 120M | 19.6 / 46.2 | 16.8 / 16.8 | 1 of 1,110 | 7.1 | held |
+| Team heat | 150M | 20.4 / 43.4 | 16.8 / 33.3 | 3 of 1,127 | 7.1 | held |
+| Figure overlay, 1,000 figures with labels | 1M (10 matches) | 24.3 / 137.2 | 19.4 / 33.3 | 6 of 1,197 | 2.1 | missed by a little: the page's work per figure (CPU p99 8.3 ms) |
+| Figure overlay, 3,000 figures | 3M (30 matches) | 20.5 / 33.0 | 18.8 / 33.3 | 2 of 1,185 | 3.6 | held |
+
+The hand-over max (about 40 ms) is a single picture handed over two refreshes late; the screen max shows whether that reached the screen. Close zoom is judged apart and still misses 60 fps in every heat mode by the fold's spikes (screen p99 27.8 to 33.3 ms, 17 to 32 refreshes in about 550 without a new picture, GPU p99 21 to 26 ms): the open item in [App limits](app-limits.md#frame-time-rows-at-60-and-30-fps-desktop-app).
+
+The same loads were tried with other settings of the swap chain (hand-over p99 in the view / screen repeats):
+
+| Setting | Heat 3D 150M | Note |
+|---|---|---|
+| DirectX 12, mailbox, 2 frames queued (the default) | 19.0 / 2 of 996 | |
+| Vulkan, mailbox | 20.4 / not counted | 100M 19.4, 120M 20.6; more hand-overs over 19.2 ms at 120M and 150M (28 and 43 against 20 and 9); figures at 1,000: hand-over p99 27.8 against 24.3 |
+| DirectX 12, Fifo (a picture each refresh) | 22.1 / 0 of 1,201 | the hand-over waits for the refresh: higher hand-over times, one refresh more latency |
+| DirectX 12, mailbox, 1 frame queued | 21.2 / 5 of 1,137 | no better |
+| DirectX 12, immediate, each picture held to its beat (`HEAT3D_VIEWPORT_PACE=on`) | 19.5 / 4 of 779 | no better |
+| DirectX 12, mailbox, held to its beat | 19.3 / 2 of 909 | no better |
+| Render and frame-channel threads raised (multimedia class "Games") | 19.6 (before 21.2) | within the run-to-run spread; not kept |
+
+So DirectX 12 with a mailbox swap chain stays the default, and Vulkan stays the fallback.
 
 **Memory a row**, measured at 300M rows (core columns from the app, card memory from the graphics driver's allocations by buffer):
 
@@ -232,7 +270,9 @@ Past the page's wall (about 536 million rows a column) or its budget the page ke
 
 ## Issues found by this benchmark
 
-Fixed since (2026-12-13):
+Fixed since (2026-12-13 and 2026-12-14):
+
+- **Late frames that were not late on the screen** (2026-12-14). The benchmark judged the app by the times it handed pictures over, whose spread a mailbox swap chain absorbs; heat at 120 and 150 million rows held 60 fps on the screen all along. It now judges by what the screen showed ([What the screen showed](#what-the-screen-showed)).
 
 - **The figure overlay on 20 million rows or more emptied the view.** The overlay stands in for the loaded rows, and the app took that as the load no longer being shown and gave its columns back. It now keeps them while anything made from the load is shown. At 200 and 400 million the overlay failed with an error instead (a list of row numbers too long for the page); it is now built in slices. At 20 million the overlay is ready in 2.7 s and holds 60 fps, and heat in 3D after it draws every row; at 200 million it is ready after 48 s.
 - **Above 268 million rows a moving frame drew a sample**, by the size of the renderer's block table. The app's table now grows with the load; a browser keeps the limit and says so.

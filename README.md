@@ -4,7 +4,7 @@
 
 3DHeat shows where things happened in a game - where players went, fought and fell - as **glowing colours you can fly through**, or as **little 3D figures that replay the match**, and it finds what stands out by itself. It handles millions of rows and thousands of matches, in the browser, on the graphics card (WebGPU, or WebGL2).
 
-**How far it goes:** in the desktop app, **400 million points** as heat bars or a cloud and **100 million** as a live heatmap (150 million with team colours), at **60 fps** on screen (the frames the app presented) with the camera moving, on one PC with an RTX 5080 and 64 GB of RAM (the bars on a quiet PC). Zoomed out, the heatmap is drawn from points summed once after loading, so its work on the graphics card stays near 6 ms a frame however many points there are (measured, synthetic data: [method and every number](https://holdi601.github.io/3DHeat/capacity-benchmark.html), [where it stops and why](https://holdi601.github.io/3DHeat/app-limits.html)). In a browser with WebGPU: 100 million points of heat at 60 fps.
+**How far it goes:** in the desktop app, **400 million points** as heat bars or a cloud and **150 million** as a live heatmap (also with team colours or as a difference), at **60 fps** on screen (the pictures the screen showed) with the camera moving, on one PC with an RTX 5080 and 64 GB of RAM (the bars on a quiet PC). Zoomed out, the heatmap is drawn from points summed once after loading, so its work on the graphics card stays near 6 ms a frame however many points there are (measured, synthetic data: [method and every number](https://holdi601.github.io/3DHeat/capacity-benchmark.html), [where it stops and why](https://holdi601.github.io/3DHeat/app-limits.html)). In a browser with WebGPU: 100 million points of heat at 60 fps.
 
 ![Heat of ten tank matches over a demo valley](docs/assets/img/en/heat-hero.webp)
 
@@ -68,7 +68,7 @@ Every tool says when a newer release is out and offers to update itself.
 | [Race analysis](https://holdi601.github.io/3DHeat/race-analysis.html) | laps of racing games compared corner by corner |
 | [Tactics board](https://holdi601.github.io/3DHeat/tactics-board.html) | plans on a level in steps that play |
 | [Settings](https://holdi601.github.io/3DHeat/settings.html) | 40 languages, metric / imperial / aviation / nautical units, help mode, keys that keep a session safe |
-| [Performance](https://holdi601.github.io/3DHeat/rendering-internals.html) | GPU-first drawing, memory budgets, automated visual checks for zoom, flicker and jitter; [measured capacity](https://holdi601.github.io/3DHeat/capacity-benchmark.html): 100 million points of heat, 400 million as bars, at 60 fps on an RTX 5080 |
+| [Performance](https://holdi601.github.io/3DHeat/rendering-internals.html) | GPU-first drawing, memory budgets, automated visual checks for zoom, flicker and jitter; [measured capacity](https://holdi601.github.io/3DHeat/capacity-benchmark.html): 150 million points of heat, 400 million as bars, at 60 fps on an RTX 5080 |
 
 ## Related repositories
 
