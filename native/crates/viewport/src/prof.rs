@@ -27,6 +27,8 @@ struct Slot {
     labels: Vec<&'static str>,
     /// The bin list's counters were copied after the stamps (copy_list).
     list: bool,
+    /// What the frame's heat drew (`info` then), for the trace.
+    info: String,
 }
 
 struct Gpu {
@@ -54,6 +56,8 @@ pub struct Profile {
     /// The same readings since the last `take_json` (a probe's span), apart from the log's.
     taken_gpu: BTreeMap<&'static str, Vec<f32>>,
     taken_cpu: BTreeMap<&'static str, Vec<f32>>,
+    /// `HEAT3D_VIEWPORT_TRACE=<file>`: a line a frame, its passes' GPU ms and what its heat drew.
+    trace: Option<std::fs::File>,
 }
 
 /// Readings kept a label between two `take_json`s at most (a probe reads every few seconds).
@@ -107,6 +111,7 @@ impl Profile {
                     state: Arc::new(AtomicU8::new(FREE)),
                     labels: Vec::new(),
                     list: false,
+                    info: String::new(),
                 })
                 .collect(),
             period_ns: queue.get_timestamp_period(),
@@ -114,7 +119,8 @@ impl Profile {
         if !have {
             crate::note("viewport profile: no timestamps on this device, CPU phases only");
         }
-        Self { gpu, on, printed: Some(Instant::now()), ..Default::default() }
+        let trace = std::env::var("HEAT3D_VIEWPORT_TRACE").ok().and_then(|p| std::fs::File::create(p).ok());
+        Self { gpu, on, printed: Some(Instant::now()), trace, ..Default::default() }
     }
 
     pub fn on(&self) -> bool {
@@ -176,6 +182,9 @@ impl Profile {
         encoder.copy_buffer_to_buffer(&g.resolve, base, &g.slots[i].buf, 0, n as u64 * 8);
         g.slots[i].labels = std::mem::take(&mut self.labels);
         g.slots[i].list = std::mem::take(&mut self.list_copied);
+        if self.trace.is_some() {
+            g.slots[i].info.clone_from(&self.info);
+        }
         g.slots[i].state.store(WRITTEN, Ordering::Release);
     }
 
@@ -268,6 +277,11 @@ impl Profile {
                                 // Rows asked past an entry's room: drawn, but binned at the largest radius
                                 // instead of splatted. 0 since the list has room for every row (`listRounds`).
                                 sums.insert("listOver", (0..half).map(|j| (word(j) - word(half + j)).max(0.0)).sum());
+                            }
+                            if let Some(f) = self.trace.as_mut() {
+                                use std::io::Write;
+                                let parts: Vec<String> = sums.iter().filter(|(_, v)| **v >= 0.05).map(|(k, v)| format!("{k} {v:.2}")).collect();
+                                let _ = writeln!(f, "{} | {}", parts.join(" "), slot.info);
                             }
                             for (k, v) in sums {
                                 self.gpu_ms.entry(k).or_default().push(v);

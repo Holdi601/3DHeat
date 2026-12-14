@@ -75,6 +75,28 @@ describe('HeatLevel', () => {
     expect(l.value).toBeLessThan(1);
   });
 
+  // Close zoom at 100M rows (2026-12-14): with the fold cheap, cost no longer brought the level down, and
+  // the rows by the camera (several times the typical sprite) were splatted one by one past the fold's reach.
+  it('keeps the nearest sprites within the fold reach, without flipping at the mark', () => {
+    const l = new HeatLevel(16, 1 / 16, 24, 32);
+    // Typical sprites of 24 pixels, the nearest 140: 1/8 would hold them at 17.5 texels but leave the
+    // typical ones 3, below the least the cap goes to (4 texels): 1/4.
+    expect(l.update(24, null, 7, 140)).toBe(0.25);
+    // The nearest 120: level 1/4 holds them at 30 texels.
+    expect(l.update(24, null, 7, 120)).toBe(0.25);
+    // Far out the nearest are as the rest: full resolution again.
+    expect(l.update(6, null, 7, 9)).toBe(1);
+    // A camera inside the data with no widest sprite set: the nearest without end, the level not to its least.
+    expect(l.update(24, null, 7, Infinity)).toBe(0.25);
+    expect(l.update(6, null, 7, 9)).toBe(1);
+    // Sitting at the mark (64 pixels at level 1/2): down past it once, then one level, not two in turn.
+    const seen: number[] = [];
+    for (let i = 0; i < 200; i++) seen.push(l.update(24, null, 7, 64 * (1 + 0.05 * Math.sin(i))));
+    const changes = seen.filter((v, i) => i > 0 && v !== seen[i - 1]).length;
+    expect(changes).toBeLessThanOrEqual(1);
+    for (const [i, level] of seen.entries()) expect(64 * (1 + 0.05 * Math.sin(i)) * level).toBeLessThanOrEqual(32);
+  });
+
   // Capacity benchmark 2026-12-13: at 1 and 2 million rows the heat was cheap at the lower level, so the
   // texel target crept back up into the level above, which cost seven times as much (fold: texels and the
   // sprites' size in them) and was trimmed again - one frame in ten of a pan at 20-27 ms of GPU time.

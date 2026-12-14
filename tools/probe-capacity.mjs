@@ -908,7 +908,7 @@ async function openBrowser() {
     ],
   });
   const page = await browser.newPage({ viewport: { width: W, height: H } });
-  await page.goto(`${URL}?backend=${backend}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${backend}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, {
     timeout: 120_000,
   });

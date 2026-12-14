@@ -156,6 +156,8 @@ struct BinGrid {
     edge_radii_view: wgpu::TextureView,
     tiles: wgpu::Buffer,
     reach: wgpu::Buffer,
+    /// The fold's coarse cells (`coarseBytes`): each tile's 2 x 2 blocks, then its 4 x 4.
+    coarse: wgpu::Buffer,
     w: u32,
     h: u32,
     _textures: [wgpu::Texture; 4],
@@ -1557,9 +1559,10 @@ impl Renderer {
     /// a column the dataset does not have), or None while a column is still on its way: the chunk
     /// is then left out, as with filters, rather than drawn unsplit or unweighted.
     fn ensure_values(&mut self, encoder: &mut wgpu::CommandEncoder, chunk: usize) -> Option<(i32, i32)> {
-        // The sums' cells: their weight (rows in the window) is their value column, slot 0.
+        // The sums' cells: their weight (rows, or values, in the window) is their value column, slot 0;
+        // with a lane, each cell's lane is slot 1 (the split's column).
         if chunk == crate::presum::PRESUM_CHUNK as usize {
-            return Some((-1, 0));
+            return self.presum.chunk().map(|c| (c.split_slot, 0));
         }
         let (split, weight) = self.value_cols.clone();
         let key = format!("{split}#{weight}");
@@ -2894,23 +2897,40 @@ impl Renderer {
     /// in, or where the rows cost less. Decided before the frame from what is known, never after a late one.
     fn presum_plan(&mut self, encoder: &mut wgpu::CommandEncoder, p: &Packet) -> Option<Vec<crate::packet::PlanEntry>> {
         use crate::presum::*;
-        let ps = &self.presum;
         let groups_needed = p.flag(F_USE_TEAM_SIGN) || p.flag(F_TEAM_COLORS) || p.f(F_MODE) as u32 == 1;
+        // What the sums must hold for this frame: the column it splits or filters by as a lane (every
+        // row of a cell then shares its value, so the split's sign and the filters are the rows'),
+        // and the value it is weighed by summed instead of counted.
+        let split = p.f(F_SPLIT_MODE) as u32 != 0;
+        let filters: Vec<String> = self.applied.as_ref().map(|a| a.filters.iter().map(|f| f.column.clone()).collect()).unwrap_or_default();
+        let mut lanes: Vec<&String> = filters.iter().collect();
+        if split {
+            lanes.push(&self.value_cols.0);
+        }
+        lanes.sort();
+        lanes.dedup();
+        let spec = crate::presum::Spec { lane: lanes.first().map_or(String::new(), |s| (*s).clone()), weight: self.value_cols.1.clone() };
+        let pending = self.wanted.as_ref().is_some_and(|w| self.applied.as_ref().is_none_or(|a| a.keys() != w.keys()));
         let why = if std::env::var("HEAT3D_PRESUM").as_deref() == Ok("off") {
             Some("off")
-        } else if ps.stage != Stage::Ready {
-            Some(if ps.stage == Stage::Off { ps.why } else { "building" })
         } else if p.flag(F_LIFE_ON) {
             Some("lifetimes")
-        } else if p.f(F_SPLIT_MODE) as u32 != 0 {
-            Some("split by a column")
-        } else if self.applied.as_ref().is_some_and(|a| !a.filters.is_empty()) || self.wanted.as_ref().is_some_and(|a| !a.filters.is_empty()) {
-            Some("column filters")
         } else if self.volumes_on {
             Some("volumes")
-        } else if !self.value_cols.1.is_empty() {
-            Some("value weight")
-        } else if groups_needed && ps.groups_merged {
+        } else if lanes.len() > 1 {
+            Some(if split && !filters.is_empty() { "split and filters on two columns" } else { "filters on more than one column" })
+        } else if pending {
+            Some("filters changing")
+        } else if split && self.value_cols.0.is_empty() {
+            Some("split by a column")
+        } else if (!spec.lane.is_empty() || !spec.weight.is_empty()) && std::env::var("HEAT3D_PRESUM_LANES").as_deref() != Ok("1") {
+            // Sums with a lane or by value: off until their GPU test passes again (docs/heat-binning.md).
+            Some("a column's lane or value (HEAT3D_PRESUM_LANES=1 builds them)")
+        } else if !self.presum.want(&spec) {
+            Some(self.presum.why)
+        } else if self.presum.stage != Stage::Ready {
+            Some(if self.presum.stage == Stage::Off { self.presum.why } else { "building" })
+        } else if groups_needed && self.presum.groups_merged {
             Some("groups summed together")
         } else if p.f(F_SAMPLE_WEIGHT) != 1.0 {
             Some("a sampled plan")
@@ -2979,6 +2999,14 @@ impl Renderer {
         }
         self.presum.active = Some(k);
         self.presum.weights(encoder, &self.queue, k, w.a, w.b);
+        if !filters.is_empty() {
+            self.presum_pass_bits(encoder, k);
+            let keys = self.applied.as_ref().map(|a| a.keys()).unwrap_or_default();
+            if self.presum.levels[k].chunk.pass_keys != keys {
+                self.presum.keep_rows("filters not on the cells");
+                return None;
+            }
+        }
         let mut plan = vec![crate::packet::PlanEntry { chunk: PRESUM_CHUNK, min_row: 0, max_row: cells, starts: (0..cells).step_by(SAMPLE_BLOCK as usize).collect() }];
         let chunks = &self.chunks;
         plan.extend(edge_plan(&p.plan, |c| chunks.get(c as usize).and_then(|c| c.as_ref()).map(|c| c.start as u64), &w.edges));
@@ -3190,8 +3218,8 @@ impl Renderer {
         u[99] = if field.is_some() { 1.0 } else { 0.0 };
         u[100] = if dir { p.f(F_DIR_CENTROID) } else { 0.0 };
         u[101] = if weight_slot >= 0 { weight_slot as f32 } else { -1.0 };
-        // A cell's weight is its rows, unscaled.
-        u[102] = if chunk == crate::presum::PRESUM_CHUNK as usize { 1.0 } else { p.f(F_WEIGHT_SCALE) };
+        // A cell's weight is its rows, unscaled, or by value the sum of its rows' values (scaled as theirs).
+        u[102] = if chunk == crate::presum::PRESUM_CHUNK as usize && self.value_cols.1.is_empty() { 1.0 } else { p.f(F_WEIGHT_SCALE) };
         u[103] = p.f(F_PALETTE);
         // A cell of the sums makes its bin cell dense (`binCfg`): folded from the sums, not as a sparse row.
         u[104] = if chunk == crate::presum::PRESUM_CHUNK as usize { 1.0 } else { 0.0 };
@@ -3291,6 +3319,51 @@ impl Renderer {
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(*n, 1, 1);
         }
+    }
+
+    /// The filters into the pass bits of the sums' level `k` (`build_pass_bits` for its cells): each
+    /// cell's lane is the filters' column, which every row of the cell shares, so a cell passes
+    /// exactly where its rows do.
+    fn presum_pass_bits(&mut self, encoder: &mut wgpu::CommandEncoder, k: usize) {
+        let Some(applied) = self.applied.clone() else { return };
+        let keys = applied.keys();
+        let ch = &self.presum.levels[k].chunk;
+        if applied.filters.is_empty() || ch.pass_keys == keys {
+            return;
+        }
+        let row_words = ch.rows.div_ceil(32);
+        if !crate::groups_fit(&self.device, "filter pass", (row_words as u32).div_ceil(64)) {
+            return;
+        }
+        if ch.pass_bits.is_none() {
+            let b = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum pass bits"), size: (row_words * 4).max(4) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+            self.presum.levels[k].chunk.pass_bits = Some(b);
+        }
+        let layout = self.filter_pass.get_bind_group_layout(0);
+        let mut work = Vec::new();
+        let ch = &self.presum.levels[k].chunk;
+        for (j, flt) in applied.filters.iter().enumerate() {
+            let Some(col) = ch.columns.get(&flt.column) else { return };
+            let off = self.ring.push(bytemuck::cast_slice(&[j as u32, (j == 0) as u32, 0, 0]), 256);
+            work.push(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("presum filter pass"),
+                layout: &layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: self.ring.binding(off, 16) },
+                    wgpu::BindGroupEntry { binding: 1, resource: col.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 2, resource: self.filter_table.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 3, resource: ch.pass_bits.as_ref().unwrap().as_entire_binding() },
+                ],
+            }));
+        }
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("presum filter pass"), timestamp_writes: None });
+        pass.set_pipeline(&self.filter_pass);
+        for g in &work {
+            pass.set_bind_group(0, g, &[]);
+            pass.dispatch_workgroups((row_words as u32).div_ceil(64), 1, 1);
+        }
+        drop(pass);
+        self.presum.levels[k].chunk.pass_keys = keys;
     }
 
     /// `binFrame`: binned where that matches the splat, else None.
@@ -3394,6 +3467,12 @@ impl Renderer {
                 edge_radii_view,
                 tiles: mk("heat bin tiles"),
                 reach: mk("heat bin reach"),
+                coarse: device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("heat bin coarse cells"),
+                    size: (gw.div_ceil(BIN_TILE) as u64 * gh.div_ceil(BIN_TILE) as u64 * ((BIN_TILE / 2).pow(2) + (BIN_TILE / 4).pow(2)) as u64 * BIN_COARSE_FLOATS as u64 * 4).max(16),
+                    usage: wgpu::BufferUsages::STORAGE,
+                    mapped_at_creation: false,
+                }),
                 w: gw,
                 h: gh,
                 _textures: [sums, radii, edge_sums, edge_radii],
@@ -3433,7 +3512,9 @@ impl Renderer {
         let edge_depth_at = edge_at + plane * channels;
         let o = f.occlusion;
         w[24..28].copy_from_slice(&[edge_at, edge_depth_at, o.is_some() as u32, 0]);
-        let occ = o.map(|o| [o.dim, o.extra, o.floor, o.layers, if o.cut { 1.0 } else { 0.0 }, o.depth_scale]).unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        // The fold's coarse cells (`FOLD_COARSE_RATIO`); HEAT3D_FOLD_RATIO=0 folds every cell on its own.
+        let ratio = std::env::var("HEAT3D_FOLD_RATIO").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(BIN_FOLD_COARSE_RATIO);
+        let occ = o.map(|o| [o.dim, o.extra, o.floor, o.layers, if o.cut { 1.0 } else { 0.0 }, o.depth_scale, ratio]).unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0, 1.0, ratio]);
         for (k, v) in occ.iter().enumerate() {
             w[28 + k] = v.to_bits();
         }
@@ -3516,6 +3597,7 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&grid.radii_view) },
                 wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&grid.edge_sums_view) },
                 wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&grid.edge_radii_view) },
+                wgpu::BindGroupEntry { binding: 8, resource: grid.coarse.as_entire_binding() },
             ],
         });
         let dilate_g = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -3561,6 +3643,7 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::TextureView(self.occ.layer(0).unwrap_or(depth)) },
                 wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(self.occ.layer(1).unwrap_or(depth)) },
                 wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(self.occ.layer(2).unwrap_or(depth)) },
+                wgpu::BindGroupEntry { binding: 17, resource: grid.coarse.as_entire_binding() },
             ],
         });
         self.prof.cpu("heat.groups");

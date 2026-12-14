@@ -191,9 +191,9 @@ Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz;
 |---|---|---|---|
 | Heat, 3D spots | 100M (60 fps missed by a little) | gpu:bin | GPU p99 14.8 ms of 16.7; bin 10.4 / 11.3, fold 2.8 / 3.8 |
 | Heat, 3D spots | 300M (held 30 fps), 400M (missed 30 fps) | gpu:bin | 300M bin 27.9 / 29.2; 400M bin 36.5 / 37.7 |
-| Heat, 3D spots, close zoom | 100M | gpu:fold | fold 2.7 / 28.5: a few frames at a resolution too fine before it steps down |
+| Heat, 3D spots, close zoom | 100M | gpu:fold, now present | fold 2.7 / 28.5: a few frames at a resolution too fine before it steps down; since 2026-12-14 fold 1.6 / 7.4, GPU p99 9.8 |
 | Heat, 2D map | 300M, 400M (held 30 fps) | gpu:bin | 300M bin 23.0 / 24.0; 400M bin 30.7 / 31.4 |
-| Team heat | 100M | gpu:bin (overview), gpu:fold (close zoom) | bin 12.3 / 13.3; close zoom fold 3.2 / 29.9 |
+| Team heat | 100M | gpu:bin (overview), gpu:fold (close zoom) | bin 12.3 / 13.3; close zoom fold 3.2 / 29.9, since 2026-12-14 2.0 / 8.3 |
 | Lines | 100M | gpu:splat | splat 77.0 / 100.4 in the pan, 117.9 / 154.5 in close zoom |
 | Bars, cloud | 100M to 400M | present | the card's work 1.0 to 2.5 ms, the CPU's under 1 ms, yet 3 to 5 % of frames came one refresh late (p99 20 to 36 ms) in these runs; the tables above held 60 fps at 400M on the quieter PC. The cause is open. |
 | Bars | 400M, before the heat-list fix below | vram | the card full (13.99 of 16 GB, all programs): worldshow 79 / 113 ms; after the fix 1.1 / 1.8 ms |
@@ -210,7 +210,20 @@ Re-measured in the afternoon of 2026-12-13 on the CS2-sized map (same PC, 60 Hz;
 | Difference | 6.1 ms (bin 1.2 / 1.4, fold 2.8 / 3.8) | 6.1 ms | 5.9 ms | 150M by the screen; first judged "missed by present" at 120M | GPU 82 to 99 % busy |
 | Lines | splat 132 / 184 ms | - | splat 102 / 127 ms | none | splat 77 / 100 ms (not pre-summed: open) |
 
-The sums took 607 MB of card memory at each of these loads: 8.0 million cells in 9 levels (4.2 million at the finest), 16 time leaves, 76 bytes a cell. The loads above 10 million rows repeat the same file, so the cells do not grow with them here; with distinct rows they grow until the map's cells are filled, and the budget (1 GB, at most half the card's room) holds them. Close zoom is drawn from the rows as before: fold p99 about 30 ms in a few frames at a resolution too fine, which the sums do not change. Loads of 200M and more were stopped by the probe's free-RAM floor (6 GB) on this run, so the next limits are the pacing and the RAM, not the heat's GPU work.
+The sums took 607 MB of card memory at each of these loads: 8.0 million cells in 9 levels (4.2 million at the finest), 16 time leaves, 76 bytes a cell. The loads above 10 million rows repeat the same file, so the cells do not grow with them here; with distinct rows they grow until the map's cells are filled, and the budget (1 GB, at most half the card's room) holds them. Close zoom is drawn from the rows as before: fold p99 about 30 ms in a few frames at a resolution too fine, which the sums do not change (fixed the next night, below). Loads of 200M and more were stopped by the probe's free-RAM floor (6 GB) on this run, so the next limits are the pacing and the RAM, not the heat's GPU work.
+
+**Close zoom, re-measured** (night of 2026-12-14; same PC and map, 100M rows, about 25 GB of RAM free). The fold now reads a block of cells as one tap where its rows are wide beside it, and the heat level keeps the nearest rows within the fold's reach ([Heat binning](heat-binning.md#cost)). The close-zoom part of each run, GPU p99 of the whole frame and presents p99 (ms), fold p50 / p99:
+
+| Mode | Before: GPU p99 / presents p99 | Fold before | After: GPU p99 / presents p99 | Fold after |
+|---|---|---|---|---|
+| Heat, 3D spots | 25.0 / 31.4 | 3.3 / 27.1 | 9.8 / 10.2 | 1.6 / 7.4 |
+| Heat, 2D map | 24.5 / 27.3 | 2.8 / 24.2 | 13.3 / 14.1 | 2.6 / 12.8 |
+| Team heat | 28.5 / 34.2 | 3.4 / 26.7 | 10.8 / 12.5 | 2.0 / 8.3 |
+| Difference | 28.4 / 33.5 | 3.3 / 29.9 | 11.0 / 12.2 | 2.5 / 10.3 |
+
+Close zoom's work now fits a 60 fps frame in every heat mode at 100M (the bin pass, 7 to 11 ms p99 while the rows are drawn close in, and the fold are the largest parts). The presents of the run after were paced faster than the 60 Hz the probe read for the display (frames p50 6.9 ms), so they are not compared; the run before them presented at 60 Hz with p99 about 20 ms, the same pacing as the whole-map runs.
+
+In the browser (WebGPU, same PC, 100M rows), the pre-sums now draw the overview there too: GPU busy 22 to 28 % instead of 63 to 64 % with them off (`?presum=0`), tab frames p99 18.1 to 19.5 ms, 60 fps held for the 2D map, Team heat and Difference, heat in 3D at 30 fps, and close zoom tab frames p99 18.1 to 19.8 ms (before: heat in 3D below 1M at 60 fps close in).
 
 ## What the screen showed
 

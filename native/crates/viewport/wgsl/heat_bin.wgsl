@@ -319,7 +319,9 @@ struct BinParams {
   edge  : vec4<u32>,
   // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
   occ   : vec4<f32>,
-  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), the
+  // coarse cells' ratio (FOLD_COARSE_RATIO: a 2 x 2 or 4 x 4 block of cells is folded as one
+  // where its rows' radius is at least this many times its side; 0 never), spare
   occ2  : vec4<f32>,
 };
 

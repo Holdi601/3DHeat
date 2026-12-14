@@ -26,6 +26,8 @@ import {
   BIN_ABS,
   BIN_RADIUS,
   BIN_TEAM,
+  COARSE_FLOATS,
+  FOLD_COARSE_RATIO,
   FOLD_WGSL,
   LIST_HEAD,
   LUT_LEVELS,
@@ -135,6 +137,7 @@ import {
   worldPointWgsl,
 } from '../webgpu/worldHeat';
 import { BAR_BYTES, BAR_LEAST_PX, BARS_FOLD_BYTES, BARS_FOLD_WGSL, BARS_HALO_WGSL, BARS_SAMPLES, BARS_VIEW_BYTES, barsDrawWgsl } from '../webgpu/worldBars';
+import { PRESUM_CHUNK, PRESUM_COUNTER_WORDS, PRESUM_PARAM_BYTES, PRESUM_WGSL } from '../webgpu/presum';
 import { BAR_TALL, BARS_MAX, COLUMN_VERTS, HALO_SCALE, HEX_VERTS } from '../worldBars';
 import { CAPTURE_UNIFORM_BYTES, CAPTURE_WGSL, GROUND_UNIFORM_BYTES, GROUND_WGSL, MAX_VIEWS, VIEW_FACE, VIEW_LAYERS } from '../../ranges/viewshedShaders';
 import { LABELS_WGSL, LABEL_ATLAS_RESET, LABEL_KEEP_ITEMS, LABEL_USES, LABEL_USE_WORDS, LABEL_RUN_ITEMS, LABEL_RUN_SPRITES, LABEL_SPRITE_WORDS, LABEL_RUN_GLYPHS, LABEL_GLYPH_WORDS, LABEL_BOX, LABEL_GPU_WORDS, LABEL_GROUP_WORDS, LABEL_ITEM_WORDS, LABEL_LINE, LABEL_NONE, LABEL_SNAP, LABEL_SPRITE, LABEL_TRI } from './labels/format';
@@ -151,6 +154,7 @@ export function nativeShaders(): Record<string, string> {
     'heat_resolve.wgsl': RESOLVE_WGSL,
     'heat_lut.wgsl': LUT_WGSL,
     'heat_fold.wgsl': FOLD_WGSL,
+    'presum.wgsl': PRESUM_WGSL,
     'filter_pass.wgsl': FILTER_PASS_WGSL,
     'decay.wgsl': DECAY_WGSL,
     'merge.wgsl': MERGE_WGSL,
@@ -286,6 +290,11 @@ export function nativeConstants(): string {
   int('BIN_FLAG_RADIUS', BIN_RADIUS);
   int('BIN_FLAG_ABS', BIN_ABS);
   int('BIN_FLAG_TEAM', BIN_TEAM);
+  flt('BIN_FOLD_COARSE_RATIO', FOLD_COARSE_RATIO);
+  int('BIN_COARSE_FLOATS', COARSE_FLOATS);
+  int('PRESUM_CHUNK_INDEX', PRESUM_CHUNK);
+  int('PRESUM_PARAM_BYTES', PRESUM_PARAM_BYTES);
+  int('PRESUM_COUNTER_WORDS', PRESUM_COUNTER_WORDS);
   int('BIN_MAX_BYTES', BIN_MAX_BYTES);
   int('BIN_LUT_LEVELS', LUT_LEVELS);
   int('BIN_LUT_SIDE', LUT_SIDE);

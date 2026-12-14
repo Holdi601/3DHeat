@@ -12,6 +12,9 @@ import { GpuSymbols } from './symbols';
 import { KEY_BUFFERS, KEYS_PER_BUFFER } from '../gpuTracks/store';
 import { GpuProfiler } from './profiler';
 import { BIN_RMAX, BIN_SLOTS, GpuHeatBin, listMaxRows, rampFlags, type BinFrame } from './heatBin';
+import { PRESUM_CHUNK } from './presum';
+import { GpuPresum, PRESUM_WEB_BYTES } from './presumGpu';
+import type { HeatSums } from '../native/nativeRenderer';
 import { HEAT_LEVEL_MAX_TEXELS } from '../sampling';
 import { ATLAS_MIP_LEVELS, isRawAtlas, readRawAtlas } from '../../data/atlas';
 import { packLineStarts, type LineData } from '../../data/lines';
@@ -42,6 +45,7 @@ import {
   type ActiveFilter,
   type BackendKind,
   type CapturedFrame,
+  type ChunkDrawPlan,
   type FrameParams,
   type FrameResult,
   type GpuLimits,
@@ -524,6 +528,14 @@ export class WebgpuRenderer implements Renderer {
   private symbolsMaking = false;
   /** The heat by compute binning where it matches the splat (heatBin.ts); made at prewarm. */
   private heatBin: GpuHeatBin | null = null;
+  /**
+   * The load's rows pre-summed into cells (presumGpu.ts): an overview frame bins a level's cells,
+   * not every row. Made with the binning (it draws through it); `presumChunk` is the active level
+   * as a chunk (`PRESUM_CHUNK` in a plan), `presumSources` the chunks it was built from.
+   */
+  private presum: GpuPresum | null = null;
+  private presumChunk: GpuChunk | null = null;
+  private presumSources: GPUBuffer[] = [];
   /** Surface and volume heat (worldHeat.ts), made when first asked for. */
   private world: GpuWorldHeat | null = null;
   /** The world bin's block starts: its plan is not the sprites'. */
@@ -1191,6 +1203,8 @@ export class WebgpuRenderer implements Renderer {
     // splat on a CPU.
     if (this.device.limits.maxStorageBuffersPerShaderStage >= 8 && !/swiftshader|llvmpipe|basic render|software/i.test(this.gpuName ?? '')) {
       this.heatBin = new GpuHeatBin(this.device, this.curveView, this.sampler);
+      // `?presum=0` draws every row (the benchmark's before).
+      if (typeof location === 'undefined' || new URLSearchParams(location.search).get('presum') !== '0') this.presum = new GpuPresum(this.device);
       void this.heatBin.prewarm(this.heatF32 ? ['r32float', 'rgba32float'] : ['r16float', 'rgba16float']);
     }
     // The figures' pipeline too, a task of its own: made on first use, it took part of the frame a load ends in.
@@ -2256,6 +2270,8 @@ export class WebgpuRenderer implements Renderer {
     splitColumn: string | null,
     weightColumn: string | null = null,
   ): { slots: number; splitSlot: number } {
+    // The sums' cells: their weights in slot 0, never a split's column (a split by column keeps the rows).
+    if (chunkIndex === PRESUM_CHUNK) return { slots: 1, splitSlot: -1 };
     const chunk = this.chunks[chunkIndex];
     const ds = this.dataset;
     if (!chunk || !ds) return { slots: 0, splitSlot: -1 };
@@ -3156,6 +3172,7 @@ export class WebgpuRenderer implements Renderer {
     this.flushDataUpload();
     this.prewarm();
     const encoder = this.device.createCommandEncoder({ label: 'frame' });
+    if (!params.compositeOnly) this.presumStep(encoder, params);
     // An idle frame recomposites the buffers it already has. They are our own
     // textures and retain reliably; the canvas surface does not, so the composite
     // has to run every frame regardless.
@@ -3184,6 +3201,7 @@ export class WebgpuRenderer implements Renderer {
     this.composite(encoder, this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params);
     this.prof?.finish(encoder);
     this.device.queue.submit([encoder.finish()]);
+    this.presum?.submitted();
     this.prof?.collect();
     this.debug.submits++;
     return { gpuMs: null };
@@ -4064,6 +4082,17 @@ export class WebgpuRenderer implements Renderer {
     this.writeFilterTable(filters);
     this.buildPassBits(encoder, params);
 
+    // Binned where that matches the splat (heatBin.ts), and then from the load's sums where they
+    // draw it as the rows would (presumGpu.ts): a level's cells and the rows of the time leaves the
+    // window cuts, instead of every row.
+    const lines = params.lineHeat && this.lines !== null && !field;
+    const binFrame = this.binFrame(params, field !== null, lines, format, weight);
+    if (!field) {
+      const summed = binFrame ? this.presumPlan(encoder, params) : null;
+      if (!binFrame) this.presum?.keepRows('not binned');
+      if (summed) params = { ...params, plan: summed };
+    }
+
     // Block starts differ per chunk and, like uniforms, a single buffer written
     // once per chunk would leave every chunk reading the last write. So the
     // whole plan is packed into one buffer with a per-chunk offset.
@@ -4094,10 +4123,7 @@ export class WebgpuRenderer implements Renderer {
       this.device.queue.writeBuffer(this.volumeBuffer, 0, block as unknown as BufferSource);
     }
 
-    // Binned where that matches the splat (heatBin.ts): set up before the
-    // uniforms, which carry each plan entry's share of the list.
-    const lines = params.lineHeat && this.lines !== null && !field;
-    const binFrame = this.binFrame(params, field !== null, lines, format, weight);
+    // Binned: set up before the uniforms, which carry each plan entry's share of the list.
     const bin = binFrame ? this.heatBin! : null;
     const binBases = bin ? bin.begin(encoder, binFrame!, params.plan.map((p) => Math.min(p.blockCount, MAX_BLOCKS) * SAMPLE_BLOCK)) : null;
     if (!field) {
@@ -4110,7 +4136,7 @@ export class WebgpuRenderer implements Renderer {
     const uniformOffsets: number[] = [];
     let splitSkipped = 0;
     params.plan.forEach((plan, index) => {
-      const chunk = this.chunks[plan.chunk];
+      const chunk = this.chunkAt(plan.chunk);
       if (!chunk || chunk.evicted || plan.blockCount === 0) {
         uniformOffsets.push(-1);
         return;
@@ -4386,6 +4412,114 @@ export class WebgpuRenderer implements Renderer {
    * orthographic a radius the fold reaches. With `heatBinMode` 'auto', only
    * where the rows outnumber the texels enough for binning to be the cheaper.
    */
+  /** A chunk of the load, or the sums' active level as one (`PRESUM_CHUNK`). */
+  private chunkAt(i: number): GpuChunk | undefined {
+    return i === PRESUM_CHUNK ? (this.presumChunk ?? undefined) : this.chunks[i];
+  }
+
+  /** The sums, a step a frame once the load is in; built again when the load's chunks change. */
+  private presumStep(encoder: GPUCommandEncoder, params: FrameParams): void {
+    const ps = this.presum;
+    if (!ps || this.heatBinMode === 'off' || this.fullNative) return;
+    const sources = this.chunks.map((c) => (c.evicted ? null : c.positions));
+    if (sources.length !== this.presumSources.length || sources.some((b, i) => b !== this.presumSources[i])) {
+      this.presumSources = sources.filter((b): b is GPUBuffer => b !== null);
+      if (this.presumSources.length !== sources.length) this.presumSources = [];
+      ps.invalidate();
+      this.presumChunk = null;
+    }
+    const room = Math.min(PRESUM_WEB_BYTES * 2, Math.max(0, this.gpuBudgetBytes - this.gpuBytesUsed)) / 2;
+    ps.step(
+      encoder,
+      this.chunks.map((c) => (c.evicted ? null : c)),
+      Math.max(1, params.heat.teamCount),
+      room,
+    );
+  }
+
+  /** The frame's plan from the sums (`GpuPresum.plan`), or null where the rows are drawn (`presum.why`). */
+  private presumPlan(encoder: GPUCommandEncoder, params: FrameParams): ChunkDrawPlan[] | null {
+    const ps = this.presum;
+    if (!ps) return null;
+    const why =
+      params.lifetime !== null
+        ? 'lifetimes'
+        : params.volumes
+          ? 'volumes'
+          : params.filters.length > 0
+            ? 'filters'
+            : params.weightColumn
+              ? 'value weight'
+              : params.splitMode !== 0
+                ? 'split by a column'
+                : (params.useTeamSign || params.heat.teamColors || params.mode === 'heat-difference') && ps.groupsMerged
+                  ? 'groups summed together'
+                  : params.sampleWeight !== 1
+                    ? 'a sampled plan'
+                    : null;
+    if (why) {
+      ps.keepRows(why);
+      return null;
+    }
+    const view = {
+      perspective: params.perspective,
+      proj5: params.proj[5],
+      heatW: this.heatWidth,
+      heatH: this.heatHeight,
+      maxPx: Math.max(1, params.heat.maxPixelRadius * (this.heatHeight / Math.max(1, this.height))),
+      radius: params.heat.radius,
+      camera: [params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]] as [number, number, number],
+      ground: params.heat.groundProjected,
+    };
+    const plan = ps.plan(
+      params.plan,
+      (i) => {
+        const c = this.chunks[i];
+        return c && !c.evicted ? { start: c.start, rows: c.rows } : null;
+      },
+      view,
+      PRESUM_CHUNK,
+      encoder,
+    );
+    if (!plan || plan.length > BIN_SLOTS) {
+      if (plan) ps.keepRows('too many plan entries');
+      return null;
+    }
+    const k = ps.active!;
+    const level = ps.levels[k];
+    const key = `presum:${ps.generation}:${k}`;
+    if (this.presumChunk?.filterKey !== key) {
+      this.presumChunk = {
+        positions: level.positions,
+        start: 0,
+        lineStarts: null,
+        times: null,
+        rows: level.cells,
+        aabbMin: [...ps.boxMin],
+        aabbSize: [...ps.boxSize],
+        timeMin: 0,
+        timeScale: 1,
+        lifeScale: 1,
+        filterValues: level.weights,
+        filterKey: key,
+        filterSlots: 1,
+        splitSlot: -1,
+        weightSlot: 0,
+        dirs: null,
+        passBits: null,
+        passKeys: [],
+        drawnFrame: 0,
+        evicted: false,
+      };
+    }
+    return plan;
+  }
+
+  /** The heat's sums: what they hold and whether the last frame drew from them (the desktop app's `heatSums`). */
+  get heatSums(): HeatSums | null {
+    return this.presum ? this.presum.json() : null;
+  }
+
   private binFrame(params: FrameParams, field: boolean, lines: boolean, format: GPUTextureFormat, weight: number): BinFrame | null {
     const bin = this.heatBin;
     if (this.heatBinMode === 'off' || !bin || !bin.canDraw(format) || field || lines || params.heat.rate) return null;
@@ -4488,7 +4622,7 @@ export class WebgpuRenderer implements Renderer {
   }
 
   private binBindGroup(chunkIndex: number, offset: number, bin: GpuHeatBin): GPUBindGroup {
-    const chunk = this.chunks[chunkIndex];
+    const chunk = this.chunkAt(chunkIndex)!;
     const pipeline = bin.binPipeline!;
     return this.cachedBindGroup(
       `heat:bin:${chunkIndex}:${chunk.filterKey}:${offset}:${this.depthGeneration}:${bin.generation}:${chunk.passBits ? 'p' : ''}`,
@@ -5008,10 +5142,17 @@ export class WebgpuRenderer implements Renderer {
     u[99] = fieldSize ? 1 : 0;
     u[100] = dir && !fieldSize ? dir.centroid : 0;
     // Heat weighed by value: the weight's slot in the packed filter values (-1 off) and its scale.
-    u[101] = params.weightColumn && chunk.weightSlot >= 0 ? chunk.weightSlot : -1;
-    u[102] = params.weightScale;
+    // A cell of the sums is weighed by its rows in the window (slot 0), unscaled.
+    const summed = chunk === this.presumChunk;
+    u[101] = summed ? 0 : params.weightColumn && chunk.weightSlot >= 0 ? chunk.weightSlot : -1;
+    u[102] = summed ? 1 : params.weightScale;
     // Which team palette the heat colours its groups from (render/colors.ts).
     u[103] = teamPaletteIndex();
+    // A cell of the sums makes its bin cell dense (`binCfg.x`): folded from the sums, not as a sparse row.
+    u[104] = summed ? 1 : 0;
+    u[105] = 0;
+    u[106] = 0;
+    u[107] = 0;
     return this.uniforms.push(u, HEAT_UNIFORM_BYTES);
   }
 
@@ -5292,7 +5433,7 @@ export class WebgpuRenderer implements Renderer {
 
   /** With `bin`, the splat of the rows binning listed: the list in place of the block starts. */
   private heatBindGroup(chunkIndex: number, offset: number, lines = false, format = this.heatFormat, bin: GpuHeatBin | null = null): GPUBindGroup {
-    const chunk = this.chunks[chunkIndex];
+    const chunk = this.chunkAt(chunkIndex)!;
     // The depth view is part of the key: it is recreated on resize, and a cached
     // bind group holding the old one would read a destroyed texture.
     const pipeline = bin ? bin.listPipeline(format) : lines ? this.lineHeatPipelineFor(format) : this.heatPipelineFor(format);
@@ -5946,6 +6087,7 @@ export class WebgpuRenderer implements Renderer {
     this.plants?.destroy();
     this.plants = null;
     this.heatBin?.dispose();
+    this.presum?.dispose();
     this.world?.destroy();
     this.world = null;
     this.worldBlocks?.destroy();

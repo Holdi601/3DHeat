@@ -105,7 +105,7 @@ import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './m
 import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
-import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
+import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
 import type { HeatReading, RowWeight, SpriteKernel } from './heatStack';
@@ -679,7 +679,9 @@ export class Engine {
   private filterCache = new WeakMap<FilterSpec, ActiveFilter>();
 
   /** The heat buffer's resolution level, from the sprites' size; see `HeatLevel`. */
-  private readonly heatLevel = new HeatLevel(HEAT_LEVEL_TEXELS, 1 / 16, HEAT_LEVEL_MAX_TEXELS);
+  private readonly heatLevel = new HeatLevel(HEAT_LEVEL_TEXELS, 1 / 16, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS);
+  /** The nearest rows' sprite radius in pixels, as `spritePixels` last measured it. */
+  private nearSpritePx = 0;
   /** The heat scale the buffer was last drawn at; 0 before the first frame. */
   private heatScaleUsed = 0;
   /** Smoothed time of frames that followed a frame which drew, for the controllers. */
@@ -2268,11 +2270,14 @@ export class Engine {
    * top. A ray over the horizon counts at the distance to the data's centre.
    * Clamped as the shader clamps. An estimate for the heat level, not for drawing.
    */
-  private spritePixels(s: ReturnType<typeof snapshot>, heightPx: number): number {
+  private spritePixels(s: ReturnType<typeof snapshot>, widthPx: number, heightPx: number): number {
     if (!this.dataset) return 0;
     const h = s.heat;
     const clampPx = (px: number) => Math.max(h.minPixelRadius, Math.min(h.maxPixelRadius > 0 ? h.maxPixelRadius : Infinity, px));
-    if (s.camera.projection === 'orthographic') return clampPx((h.radius * heightPx) / Math.max(1e-6, this.camera.orthoHeight));
+    if (s.camera.projection === 'orthographic') {
+      this.nearSpritePx = clampPx((h.radius * heightPx) / Math.max(1e-6, this.camera.orthoHeight));
+      return this.nearSpritePx;
+    }
     const b = this.toDisplay(this.dataset.bounds);
     const p = this.camPos;
     const m = this.viewMirrored.elements;
@@ -2290,6 +2295,17 @@ export class Engine {
       const px = clampPx((h.radius * focal) / d);
       sum += px * px;
     }
+    // The nearest a row can be: the data's box, off the axis by at most the picture's corner (as the
+    // desktop's sums hold their cells, presum.rs held_radius). Not the floor: rows on a level above
+    // it, by the camera, were three times the floor's sprite.
+    const e = [0, 1, 2].map((k) => {
+      const lo = k === 0 ? b.minX : k === 1 ? b.minY : b.minZ;
+      const hi = k === 0 ? b.maxX : k === 1 ? b.maxY : b.maxZ;
+      return Math.max(0, lo - p[k], p[k] - hi);
+    });
+    const aspect = widthPx / Math.max(1, heightPx);
+    const nearDepth = Math.hypot(e[0], e[1], e[2]) / Math.sqrt(1 + (1 + aspect * aspect) * tanHalf * tanHalf);
+    this.nearSpritePx = clampPx((h.radius * focal) / Math.max(this.viewNear, nearDepth));
     return Math.sqrt(sum / 5);
   }
 
@@ -4362,7 +4378,7 @@ export class Engine {
         : passMs?.scene !== undefined
           ? Math.max(1, targetMs * FRAME_GPU_SHARE - ['tracks', 'scene', 'structdepth', 'peel', 'composite'].reduce((a, n) => a + (passMs?.[n] ?? 0), 0) - arriving)
           : Math.max(1, targetMs * HEAT_GPU_SHARE - arriving);
-    const spritePx = this.spritePixels(s, height);
+    const spritePx = this.spritePixels(s, width, height);
     // Not for line heat: a route is drawn at least a few pixels wide however
     // coarse the buffer, so a coarser level changes how much heat a thin route
     // leaves, and a camera move that changed the level showed as a flicker.
@@ -4370,7 +4386,7 @@ export class Engine {
     const level =
       s.mode === 'heat-lines' || !s.budget.adaptive
         ? 1
-        : this.heatLevel.update(spritePx, this.lastFrameDrew && s.mode !== 'team' ? heatCost : null, heatBudgetMs);
+        : this.heatLevel.update(spritePx, this.lastFrameDrew && s.mode !== 'team' ? heatCost : null, heatBudgetMs, this.nearSpritePx);
     // The resolution: the user's, the budget's second stage, and the level for
     // the sprites' size. A change of it throws the field away, so it is taken up
     // only on a frame that starts over anyway - the camera moving, or the user

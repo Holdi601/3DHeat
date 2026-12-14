@@ -153,13 +153,36 @@ struct BinParams {
   edge  : vec4<u32>,
   // the occlusion, as the splat's uniforms have it: depthCfg.x, occlusionCfg.x, .y, .z
   occ   : vec4<f32>,
-  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), spare
+  // occlusionCfg.w (cut behind the ground), depthCfg.w (scene texels a heat texel), the
+  // coarse cells' ratio (FOLD_COARSE_RATIO: a 2 x 2 or 4 x 4 block of cells is folded as one
+  // where its rows' radius is at least this many times its side; 0 never), spare
   occ2  : vec4<f32>,
 };
 `;
 
 /** Bytes of `BinParams`. */
 export const BIN_PARAM_BYTES = 144;
+
+/**
+ * The fold's coarse cells: a block of 2 x 2 (or 4 x 4) cells whose rows' sprites are at least this
+ * many times its side is folded as one row at its rows' mean position, with their summed weight and
+ * mean radius, corrected by the spread of the rows round that mean (their second moment through the
+ * kernel's curvature) - a tap a block instead of one a cell. Close in, where every texel holds rows
+ * and sprites are 8 to 32 texels wide, the fold's taps fall four- to sixteenfold (`tests/presum.rs`,
+ * docs/heat-binning.md). 0 turns it off.
+ */
+export const FOLD_COARSE_RATIO = 4;
+/**
+ * Floats an entry of the coarse cells holds: the summed channels; mean x, y, radius, least radius;
+ * the rows' spread round the mean (xx, yy, xy), their largest radius.
+ */
+export const COARSE_FLOATS = 12;
+/** The step (in radii) of the kernel's slope and curvature at a coarse cell. */
+const COARSE_STEP = 1 / 32;
+/** Bytes of the coarse cells for a grid of `tw` x `th` tiles: 8 x 8 blocks of 2 x 2 a tile, then 4 x 4 of 4 x 4. */
+export function coarseBytes(tw: number, th: number): number {
+  return Math.max(16, tw * th * (64 + 16) * COARSE_FLOATS * 4);
+}
 
 const VS_HEAD = '@vertex\nfn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {\n  var out : VsOut;\n  let sprite = vid / 3u;\n  let corner = vid % 3u;';
 
@@ -480,8 +503,20 @@ ${PARAMS_WGSL}
 @group(0) @binding(4) var radii : texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var edgeSums : texture_storage_2d<rgba32float, write>;
 @group(0) @binding(7) var edgeRadii : texture_storage_2d<rgba32float, write>;
+// The fold's coarse cells (FOLD_COARSE_RATIO): each tile's 8 x 8 blocks of 2 x 2 cells, then
+// (after all tiles' of those) its 4 x 4 blocks of 4 x 4, ${COARSE_FLOATS} floats each.
+@group(0) @binding(8) var<storage, read_write> coarse : array<vec4<f32>>;
 
 var<workgroup> reach : atomic<u32>;
+// Each cell's part of the coarse cells: its channels' sums; |w|, |w| x its position (x, y), |w| x
+// its radius; its least radius (-1: rows across a depth edge, never folded coarse; 1e9: no rows).
+var<workgroup> wgS : array<vec4<f32>, ${TILE * TILE}>;
+var<workgroup> wgP : array<vec4<f32>, ${TILE * TILE}>;
+// |w| x its position's square (x x, y y, x y), in the tile's own coordinates.
+var<workgroup> wgV : array<vec4<f32>, ${TILE * TILE}>;
+var<workgroup> wgMin : array<f32, ${TILE * TILE}>;
+// Its largest radius.
+var<workgroup> wgMax : array<f32, ${TILE * TILE}>;
 // Each block's largest reach (the tile's 4 x 4 blocks), for the fold's skip.
 var<workgroup> blockReach : array<atomic<u32>, ${(TILE / BIN_BLOCK) ** 2}>;
 
@@ -501,6 +536,12 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
   workgroupBarrier();
   // This cell's reach: the farthest texel (in cells, each axis) its rows add to.
   var cr = 0u;
+  // Its part of the coarse cells (wgS, wgP, wgMin).
+  var aS = vec4<f32>(0.0);
+  var aP = vec4<f32>(0.0);
+  var aV = vec4<f32>(0.0);
+  var aMin = 1e9;
+  var aMax = 0.0;
   if (g.x < bp.grid.x && g.y < bp.grid.y) {
     let cell = g.y * bp.grid.x + g.x;
     let plane = bp.chan.x;
@@ -530,6 +571,8 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         }
         eRad = vec4<f32>(er, wide(e + plane + cell * 2u) / bp.scale.x, wide(e + plane * 2u + cell * 2u) / bp.scale.x, bitcast<f32>(bins[bp.edge.y + cell]));
         cr = max(cr, u32(floor(er + 0.5)));
+        // Rows across a depth edge are tested at each texel: their block is never folded coarse.
+        aMin = -1.0;
       }
     }
     if (count > 0u && count <= bp.sparse.z) {
@@ -538,7 +581,20 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
       var m = 0u;
       for (var k = 0u; k < count; k++) {
         let at = bp.sparse.y + (cell * bp.sparse.z + k) * bp.sparse.w;
-        m = max(m, u32(floor(unpack2x16float(bins[at + 1u]).y + 0.5)));
+        let pq = bins[at];
+        let wr = unpack2x16float(bins[at + 1u]);
+        m = max(m, u32(floor(wr.y + 0.5)));
+        // As the fold draws the row: its weight on each channel, where in the cell it lies.
+        var ab = vec2<f32>(0.0);
+        if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+        aS += wr.x * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+        let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
+        let p = vec2<f32>(lid.xy) + f;
+        aP += abs(wr.x) * vec4<f32>(1.0, p, wr.y);
+        aV += abs(wr.x) * vec4<f32>(p.x * p.x, p.y * p.y, p.x * p.y, 0.0);
+        if (bp.edge.z != 0u && bins[at + bp.sparse.w - 1u] != 0u) { aMin = -1.0; }
+        if (aMin >= 0.0) { aMin = min(aMin, wr.y); }
+        aMax = max(aMax, wr.y);
       }
       cr = max(cr, m);
     } else if (count > 0u && a > 0.0) {
@@ -550,6 +606,16 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
         sum = vec4<f32>(w, wide(t) / bp.scale.x, wide(t + plane) / bp.scale.x, wide(t + plane * 2u) / bp.scale.x);
       }
       cr = max(cr, u32(floor(r + 0.5)));
+      // At its rows' mean offset in the cell (their first moment over their weight).
+      let m = vec2<f32>(wide(plane + cell * 2u), wide(plane * 2u + cell * 2u)) / bp.scale.x;
+      let off = select(vec2<f32>(0.0), clamp(m / w, vec2<f32>(-0.5), vec2<f32>(0.5)), abs(w) > 0.0);
+      aS = sum;
+      let p = vec2<f32>(lid.xy) + vec2<f32>(0.5) + off;
+      aP = a * vec4<f32>(1.0, p, r);
+      // Its rows spread over the cell as the cell's own fold takes them: evenly.
+      aV = a * vec4<f32>(p.x * p.x + ${(1 / 12).toFixed(6)}, p.y * p.y + ${(1 / 12).toFixed(6)}, p.x * p.y, 0.0);
+      if (aMin >= 0.0) { aMin = min(aMin, r); }
+      aMax = max(aMax, r);
     }
     if (cr > 0u) {
       atomicMax(&reach, cr);
@@ -561,7 +627,45 @@ fn csResolve(@builtin(global_invocation_id) g : vec3<u32>, @builtin(local_invoca
     textureStore(edgeSums, vec2<i32>(g.xy), eSum);
     textureStore(edgeRadii, vec2<i32>(g.xy), eRad);
   }
+  wgS[li] = aS;
+  wgP[li] = aP;
+  wgV[li] = aV;
+  wgMin[li] = aMin;
+  wgMax[li] = aMax;
   workgroupBarrier();
+  // The tile's coarse cells: 64 blocks of 2 x 2 cells (invocations 0-63), 16 of 4 x 4 (64-79).
+  if (li < 80u) {
+    let big = li >= 64u;
+    let k = select(li, li - 64u, big);
+    let side = select(2u, 4u, big);
+    let per = ${TILE}u / side;
+    let o = vec2<u32>(k % per, k / per) * side;
+    var cS = vec4<f32>(0.0);
+    var cP = vec4<f32>(0.0);
+    var cV = vec4<f32>(0.0);
+    var cMin = 1e9;
+    var cMax = 0.0;
+    for (var y = 0u; y < side; y++) {
+      for (var x = 0u; x < side; x++) {
+        let j = (o.y + y) * ${TILE}u + o.x + x;
+        cS += wgS[j];
+        cP += wgP[j];
+        cV += wgV[j];
+        let mn = wgMin[j];
+        cMax = max(cMax, wgMax[j]);
+        cMin = select(min(cMin, mn), -1.0, mn < 0.0 || cMin < 0.0);
+      }
+    }
+    let n = max(cP.x, 1e-30);
+    let tile = wg.y * bp.tiles.x + wg.x;
+    let blocks = bp.tiles.x * bp.tiles.y * ${(TILE / 2) ** 2}u;
+    let at = select(tile * ${(TILE / 2) ** 2}u + k, blocks + tile * ${(TILE / 4) ** 2}u + k, big);
+    let m = cP.yz / n;
+    let v = cV.xyz / n - vec3<f32>(m.x * m.x, m.y * m.y, m.x * m.y);
+    coarse[at * 3u] = cS;
+    coarse[at * 3u + 1u] = vec4<f32>(vec2<f32>(wg.xy * ${TILE}u) + m, cP.w / n, cMin);
+    coarse[at * 3u + 2u] = vec4<f32>(max(v.xy, vec2<f32>(0.0)), v.z, cMax);
+  }
   if (li == 0u) { tiles[wg.y * bp.tiles.x + wg.x] = atomicLoad(&reach); }
   if (li < ${(TILE / BIN_BLOCK) ** 2}u) {
     let b = vec2<u32>(wg.x * ${TILE / BIN_BLOCK}u + li % ${TILE / BIN_BLOCK}u, wg.y * ${TILE / BIN_BLOCK}u + li / ${TILE / BIN_BLOCK}u);
@@ -669,6 +773,8 @@ ${PARAMS_WGSL}
 @group(0) @binding(14) var depthLayer0 : texture_depth_2d;
 @group(0) @binding(15) var depthLayer1 : texture_depth_2d;
 @group(0) @binding(16) var depthLayer2 : texture_depth_2d;
+// The coarse cells the resolve pass wrote (its binding 8).
+@group(0) @binding(17) var<storage, read> coarse : array<vec4<f32>>;
 
 // This texel's depths, for the rows across a depth edge (binVisible at one texel).
 var<private> dScene : f32;
@@ -699,7 +805,9 @@ fn kernel(d : f32) -> f32 {
   if ((flags & ${FLAG_USE_CURVE}u) != 0u) {
     t = textureSampleLevel(curveTex, curveSamp, vec2<f32>(mix(${CURVE_U0}, ${CURVE_U1}, d), 0.5), 0.0).r;
   } else {
-    t = pow(1.0 - d, bp.kern.z);
+    // Never below 0: the coarse cells' kernel(d + h) at the rim, its sum folded into 1 - d - h by the
+    // compiler, came out a hair negative and pow of it NaN (two texels in 65536, tests/presum.rs).
+    t = pow(max(1.0 - d, 0.0), bp.kern.z);
     if ((flags & ${FLAG_SMOOTH_RAMP}u) != 0u) { t = smoothstep(0.0, 1.0, t); }
   }
   return mix(bp.kern.y, bp.kern.x, t);
@@ -733,6 +841,8 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
   let bw = i32(bp.tiles.x * ${TILE / BIN_BLOCK}u);
   let lo = (g - vec2<i32>(reachHere)) / ${BIN_BLOCK};
   let hi = (g + vec2<i32>(reachHere)) / ${BIN_BLOCK};
+  // FOLD_COARSE_RATIO, 0 for every cell on its own; negative: the coarse cells without their spread.
+  let ratio = abs(bp.occ2.z);
   for (var by = lo.y; by <= hi.y; by++) {
     let y0 = by * ${BIN_BLOCK};
     let ry = max(0, max(y0 - g.y, g.y - (y0 + ${BIN_BLOCK - 1})));
@@ -743,41 +853,29 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
       if (lim < max(rx, ry)) { continue; }
       let cLo = max(vec2<i32>(x0, y0), g - vec2<i32>(lim));
       let cHi = min(vec2<i32>(x0, y0) + vec2<i32>(${BIN_BLOCK - 1}), g + vec2<i32>(lim));
-      for (var cy = cLo.y; cy <= cHi.y; cy++) {
-        for (var cx = cLo.x; cx <= cHi.x; cx++) {
-          let dx = cx - g.x;
-          let dy = cy - g.y;
-          let c = vec2<i32>(cx, cy);
-          let rad = textureLoad(radii, c, 0);
-          let r = rad.r;
-          if (r == 0.0 && rad.w == 0.0) { continue; }
-          if (r < 0.0) {
-            let n = u32(-r);
-            for (var k = 0u; k < n; k++) {
-              let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
-              let pq = bins[at];
-              let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
-              let wr = unpack2x16float(bins[at + 1u]);
-              // The texel is -(dx, dy) from the cell: the cell is what is gathered.
-              let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
-              if (d > 1.0) { continue; }
-              let v = kernel(d) * wr.x;
-              var ab = vec2<f32>(0.0);
-              if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
-              var seen = 1.0;
-              if (bp.edge.z != 0u) {
-                let z = bins[at + bp.sparse.w - 1u];
-                if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
-              }
-              acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
-            }
+      if (ratio <= 0.0) {
+        acc += cellsHeat(g, cLo, cHi);
+        continue;
+      }
+      // Where every row in the block is wider than ratio times it, the block is one point: its
+      // sums at their mean position with their mean radius; else so its 2 x 2 parts each.
+      let tile = u32(by / ${TILE / BIN_BLOCK}) * bp.tiles.x + u32(bx / ${TILE / BIN_BLOCK});
+      let big = nt * ${(TILE / 2) ** 2}u + tile * ${(TILE / 4) ** 2}u + u32((by % ${TILE / BIN_BLOCK}) * ${TILE / BIN_BLOCK} + bx % ${TILE / BIN_BLOCK});
+      if (coarseFits(g, big, vec2<i32>(x0, y0), ${BIN_BLOCK}, ratio)) {
+        acc += coarseHeat(g, big);
+        continue;
+      }
+      for (var j = 0; j < 2; j++) {
+        for (var i = 0; i < 2; i++) {
+          let s = vec2<i32>(bx * 2 + i, by * 2 + j);
+          let at = tile * ${(TILE / 2) ** 2}u + u32((s.y % ${TILE / 2}) * ${TILE / 2} + s.x % ${TILE / 2});
+          if (coarseFits(g, at, s * 2, 2, ratio)) {
+            acc += coarseHeat(g, at);
             continue;
           }
-          if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
-          if (rad.w != 0.0) {
-            let er = textureLoad(edgeRadii, c, 0);
-            acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
-          }
+          let lo2 = max(cLo, s * 2);
+          let hi2 = min(cHi, s * 2 + vec2<i32>(1));
+          if (lo2.x <= hi2.x && lo2.y <= hi2.y) { acc += cellsHeat(g, lo2, hi2); }
         }
       }
     }
@@ -785,6 +883,99 @@ fn fsFold(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
   acc = acc * bp.scale.w;
   if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { return acc; }
   return vec4<f32>(acc.x, 0.0, 0.0, acc.x * ${TEAM_LIGHTNESS});
+}
+
+// The heat at texel g of the cells cLo..cHi.
+fn cellsHeat(g : vec2<i32>, cLo : vec2<i32>, cHi : vec2<i32>) -> vec4<f32> {
+  var acc = vec4<f32>(0.0);
+  for (var cy = cLo.y; cy <= cHi.y; cy++) {
+    for (var cx = cLo.x; cx <= cHi.x; cx++) {
+      let dx = cx - g.x;
+      let dy = cy - g.y;
+      let c = vec2<i32>(cx, cy);
+      let rad = textureLoad(radii, c, 0);
+      let r = rad.r;
+      if (r == 0.0 && rad.w == 0.0) { continue; }
+      if (r < 0.0) {
+        let n = u32(-r);
+        for (var k = 0u; k < n; k++) {
+          let at = bp.sparse.y + ((u32(c.y) * bp.grid.x + u32(c.x)) * bp.sparse.z + k) * bp.sparse.w;
+          let pq = bins[at];
+          let f = (vec2<f32>(f32(pq & 0xffu), f32((pq >> 8u) & 0xffu)) + vec2<f32>(0.5)) / 256.0;
+          let wr = unpack2x16float(bins[at + 1u]);
+          // The texel is -(dx, dy) from the cell: the cell is what is gathered.
+          let d = length(vec2<f32>(f32(-dx), f32(-dy)) + vec2<f32>(0.5) - f) / max(wr.y, 1e-6);
+          if (d > 1.0) { continue; }
+          let v = kernel(d) * wr.x;
+          var ab = vec2<f32>(0.0);
+          if ((bp.grid.w & ${BIN_TEAM}u) != 0u) { ab = unpack2x16float(bins[at + 2u]); }
+          var seen = 1.0;
+          if (bp.edge.z != 0u) {
+            let z = bins[at + bp.sparse.w - 1u];
+            if (z != 0u) { seen = texelVisible(bitcast<f32>(z)); }
+          }
+          acc += v * seen * vec4<f32>(1.0, ab.x, ab.y, f32(pq >> 16u) / 65535.0);
+        }
+        continue;
+      }
+      if (r > 0.0) { acc += cellHeat(dx, dy, r, rad, textureLoad(sums, c, 0)); }
+      if (rad.w != 0.0) {
+        let er = textureLoad(edgeRadii, c, 0);
+        acc += cellHeat(dx, dy, er.x, er, textureLoad(edgeSums, c, 0)) * texelVisible(er.w);
+      }
+    }
+  }
+  return acc;
+}
+
+// Whether the block of side cells at o is folded as one at texel g: every row in it at least ratio
+// times the side wide, the texel at least a side away (the kernel's peak is where one point for
+// the block is furthest from its rows), and with a hard edge (kern.y) every row's sprite covering
+// the texel, none cut by its edge.
+fn coarseFits(g : vec2<i32>, at : u32, o : vec2<i32>, side : i32, ratio : f32) -> bool {
+  let minR = coarse[at * 3u + 1u].w;
+  // No rows: nothing to fold (coarseHeat adds none).
+  if (minR > 1e8) { return true; }
+  let n = f32(side);
+  if (minR < n * ratio) { return false; }
+  let t = vec2<f32>(g) + vec2<f32>(0.5);
+  let lo = vec2<f32>(o);
+  let hi = lo + vec2<f32>(n);
+  let near = length(max(max(lo - t, t - hi), vec2<f32>(0.0)));
+  // Out of every row's reach: none adds (coarseHeat neither: its mean is as far and its radius no wider).
+  if (near >= coarse[at * 3u + 2u].w) { return true; }
+  if (near < n) { return false; }
+  // Every row's sprite over the texel: a point for them is off where some of them end, at their rim.
+  return length(max(abs(t - lo), abs(t - hi))) <= minR;
+}
+
+// A coarse cell's heat at texel g: its sums through the kernel at its mean position and radius, with
+// the rows' spread c round it through the kernel's curvature there (the second term of the kernel's
+// Taylor series, which a point for many rows leaves out: about 1 % of the heat at 2 x 2 cells of
+// 8-texel rows, as one sign, and it adds up over the blocks).
+fn coarseHeat(g : vec2<i32>, at : u32) -> vec4<f32> {
+  let q = coarse[at * 3u + 1u];
+  if (q.w > 1e8) { return vec4<f32>(0.0); }
+  let v = vec2<f32>(g) + vec2<f32>(0.5) - q.xy;
+  let rho = length(v);
+  let d = rho / q.z;
+  if (d >= 1.0) { return vec4<f32>(0.0); }
+  var k = kernel(d);
+  let h = ${COARSE_STEP};
+  if (d > h && d + h <= 1.0 && bp.occ2.z > 0.0) {
+    let c = coarse[at * 3u + 2u];
+    let u = v / rho;
+    // The spread along the way to the texel, and across it.
+    let along = u.x * u.x * c.x + u.y * u.y * c.y + 2.0 * u.x * u.y * c.z;
+    let kp = kernel(d + h);
+    let km = kernel(d - h);
+    let f1 = (kp - km) / (2.0 * h * q.z);
+    let f2 = (kp + km - 2.0 * k) / (h * h * q.z * q.z);
+    let corr = 0.5 * (f2 * along + f1 / rho * max(c.x + c.y - along, 0.0));
+    // A term of the series, small beside the kernel's peak; anything else (not a number) is left out.
+    if (abs(corr) < abs(bp.kern.x) + abs(bp.kern.y) + 1e-30) { k += corr; }
+  }
+  return k * coarse[at * 3u];
 }
 
 // A dense cell's heat at the texel -(dx, dy) from it: its rows' sums through the averaged
@@ -905,6 +1096,7 @@ export class GpuHeatBin {
   bins: GPUBuffer | null = null;
   private tiles: GPUBuffer | null = null;
   private reach: GPUBuffer | null = null;
+  private coarse: GPUBuffer | null = null;
   private sums: GPUTexture | null = null;
   private radii: GPUTexture | null = null;
   private edgeSums: GPUTexture | null = null;
@@ -920,13 +1112,15 @@ export class GpuHeatBin {
    * heat's level moves in powers of two with the sprites' size, and making a
    * grid on the frame a level changes was an allocation on the frame path.
    */
-  private readonly grids = new Map<string, { sums: GPUTexture; radii: GPUTexture; edgeSums: GPUTexture; edgeRadii: GPUTexture; tiles: GPUBuffer; reach: GPUBuffer; id: number }>();
+  private readonly grids = new Map<string, { sums: GPUTexture; radii: GPUTexture; edgeSums: GPUTexture; edgeRadii: GPUTexture; tiles: GPUBuffer; reach: GPUBuffer; coarse: GPUBuffer; id: number }>();
   private nextGrid = 0;
   private lutKey = '';
   private readonly paramScratch = new ArrayBuffer(BIN_PARAM_BYTES);
   private readonly head = new Uint32Array(LIST_HEAD);
   /** Bytes held, for the memory readout. */
   bytes = 0;
+  /** The fold's coarse cells (`FOLD_COARSE_RATIO`); 0 folds every cell on its own. */
+  coarseRatio = FOLD_COARSE_RATIO;
 
   constructor(
     private readonly device: GPUDevice,
@@ -1035,6 +1229,7 @@ export class GpuHeatBin {
           edgeRadii: this.device.createTexture({ label: 'heat bin edge radii', size: [gw, gh], format: 'rgba32float', usage }),
           tiles: this.device.createBuffer({ label: 'heat bin tiles', size: tileBytes, usage: GPUBufferUsage.STORAGE }),
           reach: this.device.createBuffer({ label: 'heat bin reach', size: tileBytes, usage: GPUBufferUsage.STORAGE }),
+          coarse: this.device.createBuffer({ label: 'heat bin coarse cells', size: coarseBytes(Math.ceil(gw / TILE), Math.ceil(gh / TILE)), usage: GPUBufferUsage.STORAGE }),
           id: ++this.nextGrid,
         };
       }
@@ -1044,15 +1239,16 @@ export class GpuHeatBin {
         for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
         g.tiles.destroy();
         g.reach.destroy();
+        g.coarse.destroy();
         this.grids.delete(oldest);
       }
-      ({ sums: this.sums, radii: this.radii, edgeSums: this.edgeSums, edgeRadii: this.edgeRadii, tiles: this.tiles, reach: this.reach, id: this.gridId } = grid);
+      ({ sums: this.sums, radii: this.radii, edgeSums: this.edgeSums, edgeRadii: this.edgeRadii, tiles: this.tiles, reach: this.reach, coarse: this.coarse, id: this.gridId } = grid);
       this.gridW = gw;
       this.gridH = gh;
     }
     this.generation = `${this.binsId}:${this.gridId}:${this.listId}`;
     let gridBytes = 0;
-    for (const g of this.grids.values()) gridBytes += g.sums.width * g.sums.height * 64 + g.tiles.size * 2;
+    for (const g of this.grids.values()) gridBytes += g.sums.width * g.sums.height * 64 + g.tiles.size * 2 + g.coarse.size;
     this.bytes = this.lut.size + this.list.size + this.args.size + this.bins.size + gridBytes;
   }
 
@@ -1089,7 +1285,7 @@ export class GpuHeatBin {
     const o = f.occlusion;
     u32.set([edgeAt, edgeDepthAt, o ? 1 : 0, 0], 24);
     f32.set([o?.dim ?? 0, o?.extra ?? 0, o?.floor ?? 0, o?.layers ?? 0], 28);
-    f32.set([o?.cut ? 1 : 0, o?.depthScale ?? 1, 0, 0], 32);
+    f32.set([o?.cut ? 1 : 0, o?.depthScale ?? 1, this.coarseRatio, 0], 32);
     this.device.queue.writeBuffer(this.params, 0, this.paramScratch);
 
     // The list: counters zeroed, each entry room for all its rows, in rounds that fit.
@@ -1163,6 +1359,7 @@ export class GpuHeatBin {
             { binding: 4, resource: this.radii!.createView() },
             { binding: 6, resource: this.edgeSums!.createView() },
             { binding: 7, resource: this.edgeRadii!.createView() },
+            { binding: 8, resource: { buffer: this.coarse! } },
           ],
         }),
         dilate: d.createBindGroup({
@@ -1201,6 +1398,7 @@ export class GpuHeatBin {
           { binding: 9, resource: this.sampler },
           { binding: 10, resource: this.edgeSums!.createView() },
           { binding: 11, resource: this.edgeRadii!.createView() },
+          { binding: 17, resource: { buffer: this.coarse! } },
           ...this.depth.map((view, i) => ({ binding: 12 + i, resource: view })),
         ],
       });
@@ -1284,11 +1482,12 @@ export class GpuHeatBin {
       for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
       g.tiles.destroy();
       g.reach.destroy();
+      g.coarse.destroy();
     }
     this.grids.clear();
     this.groupCache.clear();
     this.sums = this.radii = this.edgeSums = this.edgeRadii = null;
-    this.tiles = this.reach = null;
+    this.tiles = this.reach = this.coarse = null;
     this.gridW = this.gridH = 0;
     this.binsId++;
     this.bytes = this.lut.size + this.list.size + this.args.size;
@@ -1300,6 +1499,7 @@ export class GpuHeatBin {
       for (const t of [g.sums, g.radii, g.edgeSums, g.edgeRadii]) t.destroy();
       g.tiles.destroy();
       g.reach.destroy();
+      g.coarse.destroy();
     }
     this.grids.clear();
   }

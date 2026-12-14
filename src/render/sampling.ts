@@ -132,6 +132,8 @@ export class HeatLevel {
    */
   private costs = new Map<number, { ms: number; px: number; at: number }>();
   private updates = 0;
+  /** The level the nearest sprites last allowed (`nearMax`): a climb past it needs a margin. */
+  private nearLevel = 1;
 
   constructor(
     private readonly start = HEAT_LEVEL_TEXELS,
@@ -143,6 +145,13 @@ export class HeatLevel {
      * every row of a 6.8M-row load splatted wide, a 180 ms frame.
      */
     private readonly maxTexels = Infinity,
+    /**
+     * The widest the nearest rows' sprites may be in texels of the level (`HEAT_LEVEL_NEAR_TEXELS`):
+     * close in, in perspective, rows by the camera are several times the typical sprite, and those
+     * past the fold's reach are splatted one by one - two million of them at 96 pixels each took a
+     * frame 290 ms once the fold was cheap enough that cost no longer brought the level down.
+     */
+    private readonly nearMax = Infinity,
   ) {
     this.texels = start;
   }
@@ -156,6 +165,7 @@ export class HeatLevel {
     this.level = 1;
     this.texels = this.start;
     this.hold = 0;
+    this.nearLevel = 1;
     this.costs.clear();
   }
 
@@ -179,10 +189,11 @@ export class HeatLevel {
   /**
    * `spritePx` is a typical sprite radius in full-resolution pixels; `costMs`
    * what the last drawn frame's heat cost and `budgetMs` what it may, or null
-   * when nothing was drawn. Returns the level wanted now; the caller adopts it
-   * only on a frame that starts the accumulation over anyway.
+   * when nothing was drawn; `nearPx` the nearest rows' sprite radius (0: as
+   * `spritePx`). Returns the level wanted now; the caller adopts it only on a
+   * frame that starts the accumulation over anyway.
    */
-  update(spritePx: number, costMs: number | null, budgetMs: number): number {
+  update(spritePx: number, costMs: number | null, budgetMs: number, nearPx = 0): number {
     this.updates++;
     if (costMs !== null && costMs > 0 && budgetMs > 0) {
       if (spritePx > 0) this.costs.set(this.level, { ms: costMs, px: spritePx, at: this.updates });
@@ -207,6 +218,18 @@ export class HeatLevel {
       this.level = Math.pow(2, Math.max(lo, Math.min(0, Math.round(want))));
     }
     while (this.level > this.minLevel && spritePx * this.level > this.maxTexels) this.level /= 2;
+    // The nearest sprites within the fold's reach; above the level they last allowed only with a margin,
+    // so a slow zoom across the mark does not flip between two levels.
+    const near = Math.max(nearPx, spritePx);
+    // Never below sprites of HEAT_LEVEL_NEAR_MIN: with no widest sprite set, a camera inside the data has rows
+    // at any size by it, and the level would fall to its least.
+    while (
+      this.level > this.minLevel &&
+      near * this.level > this.nearMax * (this.level > this.nearLevel ? 0.85 : 1) &&
+      (spritePx * this.level) / 2 >= HEAT_LEVEL_NEAR_MIN
+    )
+      this.level /= 2;
+    this.nearLevel = this.level;
     return this.level;
   }
 }
@@ -215,6 +238,10 @@ export class HeatLevel {
 export const HEAT_LEVEL_TEXELS = 16;
 /** The widest a sprite gets in texels of its level, where the heat is binned (`BIN_TYPICAL_MAX`). */
 export const HEAT_LEVEL_MAX_TEXELS = 24;
+/** The widest the nearest rows' sprites get in texels of the level: the fold's reach (`BIN_RMAX`). */
+export const HEAT_LEVEL_NEAR_TEXELS = 32;
+/** The least the nearest sprites' cap (`HEAT_LEVEL_NEAR_TEXELS`) brings a typical sprite to, in texels. */
+const HEAT_LEVEL_NEAR_MIN = 4;
 /** The least it may be trimmed to: below this a sprite is too coarse to be round. */
 const HEAT_LEVEL_MIN = 8;
 /** Drawn frames between trims, enough for a smoothed cost to show the last one. */
