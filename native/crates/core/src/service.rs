@@ -717,13 +717,17 @@ impl Core {
         Ok(Body::UploadShared(v1::UploadShared { shared_id: id }))
     }
 
-    /// `AppendBlock`: the next parsed file's rows, or the one the core read itself (`pending`).
+    /// `AppendBlock`: the next parsed file's rows, or the one the core read itself (`pending`). Its
+    /// payload's shared memory is given back once read, or kept for the next part (`keep_shared`).
     fn append_block(&self, r: v1::AppendBlock, data: &[u8]) -> Result<Body> {
         let session = self.block_session(&r.token)?;
         let mut s = session.lock().unwrap();
         // The payload in memory shared for it (`ShareUpload`), given back once read.
         let mem = match r.shared {
-            Some(id) => Some(s.uploads.remove(&id).ok_or_else(|| anyhow!("no shared memory {id} for this build"))?),
+            Some(id) => {
+                let m = if r.keep_shared { s.uploads.get(&id).cloned() } else { s.uploads.remove(&id) };
+                Some(m.ok_or_else(|| anyhow!("no shared memory {id} for this build"))?)
+            }
             None => None,
         };
         // SAFETY: memory this build made and still holds (`mem`), `len` bytes from `ptr`.

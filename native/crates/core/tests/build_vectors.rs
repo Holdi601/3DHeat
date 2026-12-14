@@ -721,3 +721,50 @@ fn a_block_through_shared_memory_is_the_block_sent() {
     assert_eq!(got[0].0, rows as u64);
     assert_eq!(got[0], got[1]);
 }
+
+#[test]
+fn shared_memory_kept_for_the_next_part_takes_each_part_written_into_it() {
+    use heat3d_core::service::Core;
+    use heat3d_proto::v1::{self, envelope::Body};
+    let window = std::sync::Arc::new(HeapWindow::default());
+    let core = Core::new();
+    core.set_shared_sink(window.clone());
+    let rows = 100usize;
+    let n = rows as u64 * 4;
+    let part = |shared: u64, keep: bool| {
+        Body::AppendBlock(v1::AppendBlock {
+            token: "t".into(),
+            rows: rows as u64,
+            x: Some(v1::Buffer { offset: 0, length: n }),
+            y: Some(v1::Buffer { offset: 0, length: n }),
+            z: Some(v1::Buffer { offset: 0, length: n }),
+            shared: Some(shared),
+            keep_shared: keep,
+            ..Default::default()
+        })
+    };
+    ask(&core, Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 0 }), &[]);
+    // Room for more than a part: the window writes each part from its start.
+    let (r, _) = ask(&core, Body::ShareUpload(v1::ShareUpload { token: "t".into(), bytes: n * 2 }), &[]);
+    let Body::UploadShared(u) = r else { panic!("{r:?}") };
+    let mem = window.posted.lock().unwrap().remove(&u.shared_id).expect("posted to the window");
+    for (k, keep) in [(0u32, true), (1, true), (2, false)] {
+        let xs: Vec<u8> = (0..rows).flat_map(|i| ((k as usize * rows + i) as f32).to_le_bytes()).collect();
+        // SAFETY: the posted memory, at least `n * 2` bytes.
+        unsafe { std::ptr::copy_nonoverlapping(xs.as_ptr(), mem.ptr(), xs.len()) };
+        let (r, _) = ask(&core, part(u.shared_id, keep), &[]);
+        assert!(matches!(r, Body::BlockAppended(_)), "part {k}: {r:?}");
+    }
+    // Given back with the last part.
+    let (r, _) = ask(&core, part(u.shared_id, false), &[]);
+    assert!(matches!(r, Body::Error(_)), "{r:?}");
+    let (b, _) = ask(&core, Body::FinishBuild(v1::FinishBuild { token: "t".into(), ..Default::default() }), &[]);
+    let Body::DatasetBuilt(b) = b else { panic!("{b:?}") };
+    assert_eq!(b.rows, 3 * rows as u64);
+    let (c, data) = ask(&core, Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@px".into()], ..Default::default() }), &[]);
+    let Body::DatasetColumns(c) = c else { panic!() };
+    let v = c.columns[0].values.as_ref().unwrap();
+    let mut xs: Vec<f32> = data[v.offset as usize..][..v.length as usize].chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+    xs.sort_by(f32::total_cmp);
+    assert_eq!(xs, (0..3 * rows).map(|i| i as f32).collect::<Vec<_>>());
+}

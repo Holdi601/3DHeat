@@ -926,6 +926,9 @@ message AppendBlock {
   // The payload is in memory the core shared with the window for this
   // (`ShareUpload`), not in the request: the window's uploads are slow.
   optional uint64 shared = 18;
+  // That memory stays the build's after this part, for the window to write
+  // a later part into (until the build ends); else it is given back.
+  bool keep_shared = 19;
 }
 
 message BlockIds {

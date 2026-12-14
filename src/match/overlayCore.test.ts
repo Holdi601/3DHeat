@@ -181,22 +181,29 @@ describe('overlayPartSender', () => {
     const log: string[] = [];
     const memory = new Map<number, ArrayBuffer>();
     const appended: number[][] = [];
-    const held: Array<() => void> = [];
+    const released: ArrayBuffer[] = [];
+    const held: Array<{ what: string; answer: () => void }> = [];
     let next = 1;
     let uploads = 0;
     let appends = 0;
-    const later = <T>(f: () => T) => new Promise<T>((resolve, reject) => held.push(() => {
-      try {
-        resolve(f());
-      } catch (e) {
-        reject(e);
-      }
-    }));
+    const later = <T>(what: string, f: () => T) =>
+      new Promise<T>((resolve, reject) =>
+        held.push({
+          what,
+          answer: () => {
+            try {
+              resolve(f());
+            } catch (e) {
+              reject(e);
+            }
+          },
+        }),
+      );
     const io: OverlayPartIo = {
       upload: (bytes) => {
         const i = uploads++;
         log.push(`upload ${i}`);
-        return later(() => {
+        return later('upload', () => {
           if (fail?.('upload', i)) throw new Error(`upload ${i} failed`);
           const id = next++;
           memory.set(id, new ArrayBuffer(bytes));
@@ -204,24 +211,29 @@ describe('overlayPartSender', () => {
         });
       },
       take: async (id) => memory.get(id)!,
-      release: () => {},
+      release: (b) => void released.push(b),
       append: (_body, sid) => {
         const i = appends++;
         log.push(`append ${i}`);
-        return later(() => {
+        return later('append', () => {
           if (fail?.('append', i)) throw new Error(`append ${i} failed`);
-          appended.push([...new Uint8Array(memory.get(Number(sid))!)]);
+          // What the part wrote: its bytes, up to the first zero (the memory is a megabyte).
+          const all = new Uint8Array(memory.get(Number(sid))!);
+          appended.push([...all.subarray(0, all.indexOf(0) < 0 ? all.length : all.indexOf(0))]);
         });
       },
     };
-    /** Answers every call asked so far, and the ones they lead to. */
-    const settle = async () => {
+    /** Answers every call asked so far (of one kind), and the ones they lead to. */
+    const settle = async (what?: string) => {
       for (let k = 0; k < 50; k++) {
         await new Promise((r) => setTimeout(r, 0));
-        held.splice(0).forEach((f) => f());
+        for (let i = 0; i < held.length; i++) {
+          if (what && held[i].what !== what) continue;
+          held.splice(i--, 1)[0].answer();
+        }
       }
     };
-    return { io, log, appended, settle, answerOne: () => held.shift()?.() };
+    return { io, log, appended, released, memory, settle, answerOne: () => held.shift()?.answer() };
   }
 
   it('sends the parts in order, the next payload while the core takes the last', async () => {
@@ -241,6 +253,26 @@ describe('overlayPartSender', () => {
     await s.done();
     expect(c.appended).toEqual([[1, 1, 1], [2, 2], [3, 3, 3, 3]]);
     expect(recycled).toEqual(parts.map((p) => p.payload.buffer));
+    // Two pieces of memory, taken in turns; given back at the end.
+    expect(c.log.filter((l) => l.startsWith('upload'))).toEqual(['upload 0', 'upload 1']);
+    expect(c.released).toEqual([]);
+    await s.close();
+    expect(c.released).toEqual([...c.memory.values()]);
+  });
+
+  it('writes a part only once the core has read the last one in that memory', async () => {
+    const c = fakeCore();
+    const s = overlayPartSender(c.io, stats());
+    s.send([part(2, 1), part(2, 2), part(2, 3), part(2, 4), part(2, 5)]);
+    // The core reads nothing yet: the third part waits for the first's memory.
+    await c.settle('upload');
+    const first = new Uint8Array(c.memory.get(1)!);
+    expect([...first.subarray(0, 2)]).toEqual([1, 1]);
+    expect(c.memory.size).toBe(2);
+    await c.settle();
+    await s.done();
+    expect(c.appended).toEqual([[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]);
+    expect(c.memory.size).toBe(2);
   });
 
   it('stops at the first failure and says so', async () => {

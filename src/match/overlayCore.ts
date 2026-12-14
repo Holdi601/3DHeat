@@ -85,7 +85,7 @@ export interface OverlayPartIo {
   upload(bytes: number): Promise<bigint>;
   take(id: number): Promise<ArrayBuffer>;
   release(buf: ArrayBuffer): void;
-  /** `AppendBlock` with its payload in the memory shared as `shared`. */
+  /** `AppendBlock` with its payload in the memory shared as `shared`, kept by the core for a later part (`keep_shared`). */
   append(body: BodyInit, shared: bigint): Promise<void>;
 }
 
@@ -95,11 +95,16 @@ export interface OverlayPart {
   payload: Uint8Array;
 }
 
+/** Memory shared with the core the parts take turns in: one written while the core reads the other. */
+export const OVERLAY_SHARED_RING = 2;
+
 /**
  * Sends the build's parts in two steps a part, each in order: its payload into memory shared with
  * the core, then the core told to take it. The next part's payload goes while the core takes the
- * last: every answer waits for the page's current task, so one part at a time spent most of the
- * build waiting (20M rows: 4.0 s of sending for 610 MB, 2026-12-14).
+ * last, and the parts take turns in a few pieces of memory the core keeps shared for the build
+ * (`OVERLAY_SHARED_RING`). Every answer waits for the page's current task: one part at a time in
+ * memory shared afresh for each spent most of the build waiting (20M rows: 4.0 s of sending for
+ * 610 MB, 2026-12-14). `close` gives the memory back.
  */
 export function overlayPartSender(io: OverlayPartIo, stats: OverlayCoreStats, recycle: (buf: ArrayBuffer) => void = () => {}) {
   let staged: Promise<unknown> = Promise.resolve();
@@ -111,24 +116,35 @@ export function overlayPartSender(io: OverlayPartIo, stats: OverlayCoreStats, re
   const wake = () => {
     while ((waiting <= OVERLAY_CORE_QUEUE_BYTES || failed) && waiters.length) waiters.shift()!();
   };
-  const stage = async (payload: Uint8Array): Promise<bigint> => {
-    const id = await io.upload(payload.byteLength);
-    const buf = await io.take(Number(id));
-    try {
-      new Uint8Array(buf, 0, payload.byteLength).set(payload);
-    } finally {
-      io.release(buf);
+  // The memory the parts take turns in: free once the core has read the part written into it.
+  const ring: Array<{ id: bigint; buf: ArrayBuffer; free: Promise<void> } | undefined> = [];
+  let turn = 0;
+  const stage = async (payload: Uint8Array, read: Promise<void>): Promise<bigint> => {
+    const k = turn++ % OVERLAY_SHARED_RING;
+    let slot = ring[k];
+    if (slot) await slot.free;
+    if (!slot || slot.buf.byteLength < payload.byteLength) {
+      // The first part, or one larger than this memory (the core keeps the old till the build ends).
+      if (slot) io.release(slot.buf);
+      ring[k] = undefined;
+      const id = await io.upload(Math.ceil(payload.byteLength / (1 << 20)) * (1 << 20));
+      slot = { id, buf: await io.take(Number(id)), free: read };
+      ring[k] = slot;
     }
-    return id;
+    slot.free = read;
+    new Uint8Array(slot.buf, 0, payload.byteLength).set(payload);
+    return slot.id;
   };
   return {
     send(parts: OverlayPart[]): void {
       firstAt ??= performance.now();
       for (const q of parts) {
         waiting += q.payload.byteLength;
+        let readDone = () => {};
+        const read = new Promise<void>((resolve) => (readDone = resolve));
         const id = staged.then(async () => {
           try {
-            return failed ? null : await stage(q.payload);
+            return failed ? null : await stage(q.payload, read);
           } catch (e) {
             failed ??= e;
             return null;
@@ -149,6 +165,7 @@ export function overlayPartSender(io: OverlayPartIo, stats: OverlayCoreStats, re
           } catch (e) {
             failed ??= e;
           } finally {
+            readDone();
             waiting -= q.payload.byteLength;
             wake();
           }
@@ -171,6 +188,12 @@ export function overlayPartSender(io: OverlayPartIo, stats: OverlayCoreStats, re
       failed ??= new Error('stopped');
       wake();
       return chain;
+    },
+    /** Gives the shared memory back (the parts sent, or given up). */
+    async close(): Promise<void> {
+      await chain.catch(() => {});
+      await staged.catch(() => {});
+      for (const slot of ring.splice(0)) if (slot) io.release(slot.buf);
     },
   };
 }
@@ -207,7 +230,7 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
     release: shared.releaseShared,
     append: async (body, sid) => {
       if (body.case !== 'appendBlock') throw new Error(`not a block part: ${body.case}`);
-      await timed('appendMs', call(core, { case: 'appendBlock', value: { ...body.value, shared: sid } }, 'blockAppended'));
+      await timed('appendMs', call(core, { case: 'appendBlock', value: { ...body.value, shared: sid, keepShared: true } }, 'blockAppended'));
     },
   };
   // The parts' payloads in a few buffers used again once copied: a load of 200 million rows made
@@ -230,7 +253,11 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
     },
     room: () => sender.room(),
     async finish({ name, rows, pageRows, byKeys, onSort }) {
-      await sender.done();
+      try {
+        await sender.done();
+      } finally {
+        await sender.close();
+      }
       const t0 = performance.now();
       const out = await build.finishMadeBlocks({
         core,
@@ -245,7 +272,10 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
       return out;
     },
     drop() {
-      void sender.stop().then(() => blocks.dropBuild(core, token));
+      void sender
+        .stop()
+        .then(() => sender.close())
+        .then(() => blocks.dropBuild(core, token));
     },
   };
 }
