@@ -52,6 +52,17 @@ const TEXTS_PER_FRAME = 150;
 const LABEL_TEXT_FRAMES = 6;
 /** Frames a label not placed (covered, off screen) is kept hidden before it is let go: it is back unchanged. */
 const LABEL_KEEP_FRAMES = 120;
+/**
+ * A label drawn last frame claims its room as if its unit were this much nearer: a unit a little nearer (or one whose
+ * place was just worked out afresh, `AllTracks`) does not take its room each other frame. Without it the labels drawn
+ * changed hands every few frames where the GPU places the figures, each with its words made again: 31 looks made a
+ * frame against 8 on the CPU path at 2,000 figures (capacity benchmark 2026-12-14).
+ */
+export const LABEL_STAY = 0.8;
+/** The distance a label claims its room by (`LABEL_STAY`). */
+export function claimDistance(dist: number, drawnLastFrame: boolean): number {
+  return drawnLastFrame ? dist * LABEL_STAY : dist;
+}
 
 /** A label's words as last made, and what they were made from. */
 interface LabelText {
@@ -480,7 +491,7 @@ export function ReplayOverlay() {
       c.track[nc] = i;
       c.rank[nc] = rank;
       const dx = tr.x - cam.x, dy = tr.y - cam.y, dz = tr.z - cam.z;
-      c.dist[nc] = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      c.dist[nc] = claimDistance(Math.sqrt(dx * dx + dy * dy + dz * dz), cache.get(tr.person)?.shown === fno - 1);
       c.sx[nc] = ok ? pt.x : NaN;
       c.sy[nc] = ok ? pt.y : NaN;
       c.unit[nc] = unit;

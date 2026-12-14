@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { LabelCandidates, LabelGrid } from './ReplayOverlay';
+import { LabelCandidates, LabelGrid, claimDistance } from './ReplayOverlay';
 
 describe('placing the units\' labels', () => {
   it('finds a label covering another through the grid, and forgets them all on clear', () => {
@@ -30,6 +30,22 @@ describe('placing the units\' labels', () => {
     set(3, 2, 5);
     set(4, 7, 1);
     expect([...c.order(5)]).toEqual([1, 3, 2, 0, 4]);
+  });
+
+  it('a label drawn last frame keeps its room against a unit a little nearer, not against one much nearer', () => {
+    // Where the GPU places the figures, a unit's place worked out afresh moves it a little: without this the labels
+    // drawn changed hands every few frames (31 looks made a frame against 8, capacity benchmark 2026-12-14).
+    const c = new LabelCandidates().ensure(3);
+    c.rank.fill(3);
+    c.dist[0] = claimDistance(100, false);
+    c.dist[1] = claimDistance(110, true);
+    expect([...c.order(2)]).toEqual([1, 0]);
+    c.dist[0] = claimDistance(80, false);
+    expect([...c.order(2)]).toEqual([0, 1]);
+    // Never ahead of a unit in question.
+    c.rank[2] = 2;
+    c.dist[2] = claimDistance(5000, false);
+    expect(c.order(3)[0]).toBe(2);
   });
 
   it('keeps its columns from frame to frame, growing only past their room', () => {
