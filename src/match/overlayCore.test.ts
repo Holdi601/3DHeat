@@ -4,7 +4,7 @@ import type { SourceBlock } from '../data/builder';
 import { DatasetBuilder } from '../data/builder';
 import { buildOverlay, figuresAtLeastSteps, isOverlay, overlayGroups, runSteps } from './overlay';
 import { buildOverlayAsync, pageByKeysOf } from './overlayBuild';
-import { OVERLAY_PAGE_MIN_ROWS, overlayPageRows, type OverlayCoreSink } from './overlayCore';
+import { OVERLAY_PAGE_MIN_ROWS, overlayPageRows, overlayPartSender, type OverlayCoreSink, type OverlayCoreStats, type OverlayPart, type OverlayPartIo } from './overlayCore';
 import { GPU_TRACKS_FROM_OVERLAY } from '../render/gpuTracks/forced';
 
 /** `n` rows of `players` players in `rounds` rounds, two teams, an events column. */
@@ -167,5 +167,104 @@ describe('overlayPageRows', () => {
   it('names the events column and its own-position labels for the keys', () => {
     const k = pageByKeysOf(synth(100));
     expect(k).toEqual({ units: 2, events: 'Event', own: ['position'] });
+  });
+});
+
+describe('overlayPartSender', () => {
+  const stats = (): OverlayCoreStats => ({ parts: 0, bytes: 0, uploadMs: 0, takeMs: 0, appendMs: 0, finishMs: 0, sendMs: 0 });
+  const part = (n: number, fill: number): OverlayPart => ({
+    body: { case: 'appendBlock', value: { token: 't', rows: BigInt(n) } },
+    payload: new Uint8Array(n).fill(fill),
+  });
+  /** A core that answers each call when `answer` is called, and logs what it was asked. */
+  function fakeCore(fail?: (what: string, i: number) => boolean) {
+    const log: string[] = [];
+    const memory = new Map<number, ArrayBuffer>();
+    const appended: number[][] = [];
+    const held: Array<() => void> = [];
+    let next = 1;
+    let uploads = 0;
+    let appends = 0;
+    const later = <T>(f: () => T) => new Promise<T>((resolve, reject) => held.push(() => {
+      try {
+        resolve(f());
+      } catch (e) {
+        reject(e);
+      }
+    }));
+    const io: OverlayPartIo = {
+      upload: (bytes) => {
+        const i = uploads++;
+        log.push(`upload ${i}`);
+        return later(() => {
+          if (fail?.('upload', i)) throw new Error(`upload ${i} failed`);
+          const id = next++;
+          memory.set(id, new ArrayBuffer(bytes));
+          return BigInt(id);
+        });
+      },
+      take: async (id) => memory.get(id)!,
+      release: () => {},
+      append: (_body, sid) => {
+        const i = appends++;
+        log.push(`append ${i}`);
+        return later(() => {
+          if (fail?.('append', i)) throw new Error(`append ${i} failed`);
+          appended.push([...new Uint8Array(memory.get(Number(sid))!)]);
+        });
+      },
+    };
+    /** Answers every call asked so far, and the ones they lead to. */
+    const settle = async () => {
+      for (let k = 0; k < 50; k++) {
+        await new Promise((r) => setTimeout(r, 0));
+        held.splice(0).forEach((f) => f());
+      }
+    };
+    return { io, log, appended, settle, answerOne: () => held.shift()?.() };
+  }
+
+  it('sends the parts in order, the next payload while the core takes the last', async () => {
+    const c = fakeCore();
+    const recycled: ArrayBuffer[] = [];
+    const s = overlayPartSender(c.io, stats(), (b) => recycled.push(b));
+    const parts = [part(3, 1), part(2, 2), part(4, 3)];
+    s.send(parts.slice(0, 2));
+    s.send(parts.slice(2));
+    // The first upload answered: its append is asked, and the second upload with it.
+    await new Promise((r) => setTimeout(r, 0));
+    c.answerOne();
+    for (let k = 0; k < 5; k++) await new Promise((r) => setTimeout(r, 0));
+    expect([...c.log].sort()).toEqual(['append 0', 'upload 0', 'upload 1']);
+    expect(c.appended).toEqual([]);
+    await c.settle();
+    await s.done();
+    expect(c.appended).toEqual([[1, 1, 1], [2, 2], [3, 3, 3, 3]]);
+    expect(recycled).toEqual(parts.map((p) => p.payload.buffer));
+  });
+
+  it('stops at the first failure and says so', async () => {
+    const c = fakeCore((what, i) => what === 'append' && i === 1);
+    const st = stats();
+    const s = overlayPartSender(c.io, st);
+    s.send([part(1, 1), part(1, 2), part(1, 3), part(1, 4)]);
+    await c.settle();
+    await expect(s.done()).rejects.toThrow('append 1 failed');
+    await expect(s.room()).rejects.toThrow('append 1 failed');
+    expect(c.appended).toEqual([[1]]);
+    expect(st.parts).toBe(1);
+    // Nothing after the failure was appended.
+    expect(c.log.filter((l) => l.startsWith('append'))).toEqual(['append 0', 'append 1']);
+  });
+
+  it('sends nothing more once stopped', async () => {
+    const c = fakeCore();
+    const s = overlayPartSender(c.io, stats());
+    s.send([part(1, 1), part(1, 2)]);
+    const stopped = s.stop();
+    await c.settle();
+    await stopped;
+    expect(c.appended).toEqual([]);
+    await expect(s.done()).rejects.toThrow('stopped');
   });
 });
