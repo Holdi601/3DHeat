@@ -124,6 +124,8 @@ fn insert(key : u32) {
     let r = atomicCompareExchangeWeak(&H[h], 0u, key + 1u);
     if (r.exchanged || r.old_value == key + 1u) { return; }
     if (r.old_value != 0u) { h = (h + 1u) & P.cfg.x; }
+    // Another key gave up meanwhile: this one stops searching too (an overfull hash costs a few probes a row).
+    if ((n & 31u) == 31u && atomicLoad(&H[P.lv.x + 1u]) != 0u) { return; }
   }
   atomicStore(&H[P.lv.x + 1u], 1u);
 }

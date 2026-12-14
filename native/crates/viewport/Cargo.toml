@@ -17,8 +17,9 @@ pollster = "1"
 parking_lot = "0.13"
 
 [target.'cfg(windows)'.dependencies]
-# DXGI's frame statistics of the DX12 swap chain (`shown.rs`): what the screen showed, not only what was presented.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+# DXGI's frame statistics of the DX12 swap chain (`shown.rs`): what the screen showed, not only what was presented;
+# D3D12's removed reason and breadcrumbs when the device is lost (`dred.rs`).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D12"] }
 
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }

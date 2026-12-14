@@ -341,3 +341,51 @@ export function shownOf(samples, per) {
     dropped,
   };
 }
+
+/** The most a frame's GPU work, one submit, may take (ms): Windows resets the card past ~2 s (TDR), and a frame of
+ *  a quarter second is a freeze the person sees. `tools/probe-capacity.mjs --max-frame-ms` changes it. */
+export const HANG_MS = 250;
+
+/**
+ * A GPU hang in the app's log (the native viewport's lines, `HEAT3D_VIEWPORT_PROFILE`): the device lost (the card
+ * was reset: Windows' ~2 s limit on GPU work, a TDR), or a frame's GPU time (`TOTAL`), a pass or a submit over
+ * `limitMs`. The capacity ladder of 2026-12-14 lost the device in line heat at 5M rows and the figure overlay at
+ * 20M with a 3.3 s submit, and drew a 4.2 s heat-sums build step at 700M without losing it.
+ * Returns `{ lost, gpu, submit, acquire, pass, over, text }` (ms are the largest seen; `pass` the dearest pass at it).
+ */
+export function hangOf(log, limitMs = HANG_MS) {
+  const s = String(log ?? "");
+  const lost = /GPU device lost|Device is lost/.test(s);
+  let gpu = 0;
+  let pass = null;
+  let submit = 0;
+  let acquire = 0;
+  for (const line of s.split(/\r?\n/)) {
+    const gpuLine = line.includes("viewport profile gpu ms");
+    const cpuLine = line.includes("viewport profile cpu ms");
+    if (!gpuLine && !cpuLine) continue;
+    for (const m of line.matchAll(/([A-Za-z][\w.+]*) [\d.]+\/[\d.]+\/([\d.]+)/g)) {
+      const v = Number(m[2]);
+      if (!Number.isFinite(v)) continue;
+      if (gpuLine && m[1] === "TOTAL") gpu = Math.max(gpu, v);
+      else if (gpuLine && !NOT_PASS.test(m[1]) && v > (pass?.ms ?? 0)) pass = { pass: m[1], ms: v };
+      else if (cpuLine && m[1] === "submit") submit = Math.max(submit, v);
+      else if (cpuLine && m[1] === "acquire") acquire = Math.max(acquire, v);
+    }
+  }
+  const over = lost || gpu > limitMs || submit > limitMs || (pass?.ms ?? 0) > limitMs;
+  const parts = [];
+  if (lost) parts.push("GPU device lost (the card was reset)");
+  if (gpu > limitMs) parts.push(`a frame's GPU work ${ms1(gpu)} ms`);
+  if ((pass?.ms ?? 0) > limitMs) parts.push(`pass ${pass.pass} ${ms1(pass.ms)} ms`);
+  if (submit > limitMs) parts.push(`a submit ${ms1(submit)} ms`);
+  return {
+    lost,
+    gpu,
+    submit,
+    acquire,
+    pass,
+    over,
+    text: over ? `${parts.join(", ")} (limit ${limitMs} ms)` : `longest frame GPU ${ms1(gpu)} ms, submit ${ms1(submit)} ms`,
+  };
+}

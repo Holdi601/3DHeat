@@ -1101,8 +1101,8 @@ impl Renderer {
         let timer = crate::gputime::GpuTimer::new(&device, &queue);
         let prof = crate::prof::Profile::new(&device, &queue);
         let labels = crate::labels::Labels::new(&device, out_format);
-        let presum = crate::presum::Presum::new(&device);
-        let line_presum = crate::presum::Presum::of(&device, crate::presum::Kind::Lines);
+        let presum = crate::presum::Presum::new(&device).timed(&queue);
+        let line_presum = crate::presum::Presum::of(&device, crate::presum::Kind::Lines).timed(&queue);
         Ok(Self {
             timer,
             prof,
@@ -1778,12 +1778,32 @@ impl Renderer {
         self.prof.begin(&mut encoder);
         self.prof.cpu_start();
         self.figures.begin();
-        // The heat's sums, a step a frame once the load is in (`presum.rs`).
+        // The heat's sums, a step a frame once the load is in (`presum.rs`), in a submit of their own ahead
+        // of the frame's: a step is sized by the card's time it took (`next_step_rows`), and no build
+        // step shares a submit with the frame's draw. Built in the frame's own submit, the build's first
+        // counts at 5M rows lost the device on every run (2026-12-14, a968ffa0: a 3.3 s submit).
         if let Some(groups) = packets.iter().rev().find(|p| p.frame.is_some()).map(|p| p.f(F_TEAM_COUNT)) {
             let room = self.card_budget.saturating_sub(self.gpu_bytes + self.modes.bytes) / 2;
-            self.presum.step(&mut encoder, &self.queue, &self.chunks, self.dropped_rows, groups.max(1.0) as u32, room, None);
-            self.line_presum_step(&mut encoder, packets, groups.max(1.0) as u32);
-            self.prof.mark(&mut encoder, "presum.build");
+            let busy = |s: &crate::presum::Presum| !matches!(s.stage, crate::presum::Stage::Ready | crate::presum::Stage::Off);
+            if busy(&self.presum) || busy(&self.line_presum) {
+                let mut build = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("heat sums build") });
+                self.presum.step(&mut build, &self.queue, &self.chunks, self.dropped_rows, groups.max(1.0) as u32, room, None);
+                self.line_presum_step(&mut build, packets, groups.max(1.0) as u32);
+                self.queue.submit(Some(build.finish()));
+                // Its reads (counts, step times) asked for now: a frame that ends early still frees them.
+                self.presum.submitted();
+                self.line_presum.submitted();
+            } else {
+                // A line build that starts when line heat is turned on.
+                self.line_presum_step(&mut encoder, packets, groups.max(1.0) as u32);
+            }
+            // The steps' card time, as the profile's passes (`HEAT3D_VIEWPORT_PROFILE`).
+            for ms in std::mem::take(&mut self.presum.step_times) {
+                self.prof.gpu_add("presum.build", ms);
+            }
+            for ms in std::mem::take(&mut self.line_presum.step_times) {
+                self.prof.gpu_add("lines.build", ms);
+            }
         }
         let mut last: Option<Packet> = None;
         // The GPU tracks are placed and drawn for the last packet drawn only: an earlier packet's scene

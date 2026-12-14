@@ -9,6 +9,7 @@ import {
   midway,
   partOf,
   topPasses,
+  hangOf,
 } from "./capacity-limiter.mjs";
 
 const pass = (gpu) => ({ gpu, cpu: { absorb: [0.2, 0.5, 0.6, 100] } });
@@ -307,3 +308,46 @@ describe("capacity limiter", () => {
   });
 });
 
+
+describe("hangOf", () => {
+  const gpuLine = (total, extra = "") =>
+    `viewport profile gpu ms p50/p99/max: n=180 TOTAL 1.00/${total}/${total} | bin 0.50/0.90/1.00${extra} | tail 0.00/0.01/0.02`;
+  const cpuLine = (submit, acquire = 0.05) =>
+    `viewport profile cpu ms p50/p99/max: n=180 absorb 0.00/0.01/0.01 | acquire 0.02/0.04/${acquire} | submit 0.30/1.00/${submit} | gpuMs Some(0.7)`;
+
+  it("passes a log whose frames are all short", () => {
+    const h = hangOf([gpuLine(12.5), cpuLine(5.8)].join("\n"));
+    expect(h.over).toBe(false);
+    expect(h.gpu).toBe(12.5);
+    expect(h.submit).toBe(5.8);
+  });
+
+  it("fails a lost device (the 2026-12-14 ladder: lines at 5M, a 3.7 s submit)", () => {
+    const log = [
+      gpuLine(9.56),
+      cpuLine(4.95, 1014.87),
+      "viewport: GPU device lost (Unknown): Device is lost",
+      "viewport profile gpu ms p50/p99/max: n=0 ",
+      cpuLine(3713.28, 1003.37),
+    ].join("\n");
+    const h = hangOf(log);
+    expect(h.over).toBe(true);
+    expect(h.lost).toBe(true);
+    expect(h.submit).toBe(3713.28);
+    expect(h.acquire).toBe(1014.87);
+    expect(h.text).toMatch(/device lost/);
+  });
+
+  it("fails one long pass without a lost device (a 4.2 s sums build step at 700M)", () => {
+    const h = hangOf(gpuLine(4228.78, " | presum.build 3138.96/4228.52/4228.52"));
+    expect(h.over).toBe(true);
+    expect(h.lost).toBe(false);
+    expect(h.pass).toEqual({ pass: "presum.build", ms: 4228.52 });
+    expect(h.text).toMatch(/presum\.build 4228\.5 ms/);
+  });
+
+  it("takes its limit from the caller", () => {
+    expect(hangOf(gpuLine(120)).over).toBe(false);
+    expect(hangOf(gpuLine(120), 100).over).toBe(true);
+  });
+});

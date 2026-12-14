@@ -225,6 +225,15 @@ impl Profile {
         }
     }
 
+    /// A GPU time measured elsewhere (a submit of its own: the heat sums' build steps), booked to `label`
+    /// as a reading of its own.
+    pub fn gpu_add(&mut self, label: &'static str, ms: f32) {
+        if self.on {
+            self.gpu_ms.entry(label).or_default().push(ms);
+            keep(&mut self.taken_gpu, label, ms);
+        }
+    }
+
     /// The frame's CPU phases into the record.
     pub fn cpu_frame(&mut self) {
         if !self.on {

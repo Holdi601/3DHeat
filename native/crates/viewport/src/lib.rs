@@ -9,6 +9,7 @@
 
 pub mod capture;
 pub mod clock;
+pub mod dred;
 pub mod failures;
 pub mod pace;
 pub mod figures;

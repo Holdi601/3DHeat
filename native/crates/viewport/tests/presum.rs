@@ -223,7 +223,7 @@ static ONE: Mutex<()> = Mutex::new(());
 /// The lock, and the switches a test before (one that failed midway too) may have left set.
 fn one() -> std::sync::MutexGuard<'static, ()> {
     let g = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    for k in ["HEAT3D_PRESUM", "HEAT3D_FOLD_RATIO", "HEAT3D_PRESUM_CELL", "HEAT3D_PRESUM_LANES"] {
+    for k in ["HEAT3D_PRESUM", "HEAT3D_FOLD_RATIO", "HEAT3D_PRESUM_CELL", "HEAT3D_PRESUM_LANES", "HEAT3D_PRESUM_STEP_ROWS"] {
         std::env::remove_var(k);
     }
     g
@@ -673,4 +673,65 @@ fn coarse_fold_is_the_cells() {
     assert!(fails.is_empty(), "{}", fails.join("; "));
     let err = pollster::block_on(scope.pop());
     assert!(err.is_none(), "validation: {err:?}");
+}
+
+/// Rows spread evenly over the box (two groups): the finest count holds more cells than a quarter of
+/// the rows, so the build counts again coarser, several times (the 5M-row load of 2026-12-14 whose
+/// recounts lost the device when they shared the frame's submit).
+fn spread_rows() -> Vec<[f32; 3]> {
+    let mut s = 2026_12_14u32;
+    let mut rnd = || {
+        s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+        (s >> 8) as f32 / 16_777_216.0
+    };
+    (0..CHUNK * CHUNKS).map(|i| [0.02 + 0.96 * rnd(), 0.02 + 0.96 * rnd(), (i % 2) as f32]).collect()
+}
+
+/// No frame of a build runs long (a GPU hang guard: Windows resets the card past ~2 s, a quarter second
+/// is a freeze), its steps read parts of a chunk where they are sized so (`HEAT3D_PRESUM_STEP_ROWS`), the
+/// recounts of a load too fine at first finish, and the parts summed are the rows' picture.
+#[test]
+fn build_steps_stay_short_and_read_parts_of_chunks() {
+    let _one = one();
+    let Some(adapter) = real_adapter() else { return };
+    std::env::set_var("HEAT3D_PRESUM_MIN_ROWS", "0");
+    std::env::set_var("HEAT3D_PRESUM_QUIET", "1");
+    std::env::set_var("HEAT3D_PRESUM_STEP_ROWS", "100000");
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    r.clear_dataset(false);
+    for c in chunks(&spread_rows()) {
+        r.add_chunk(c.upload(&r.device).expect("fits the card"));
+    }
+    let view = target(&r);
+    let total = CHUNK * CHUNKS;
+    let all = packet(plan(0, total), false, false);
+    let mut longest = 0f64;
+    let mut frames = 0;
+    let mut steps_rows = std::collections::BTreeSet::new();
+    for _ in 0..2000 {
+        let t = std::time::Instant::now();
+        r.draw(std::slice::from_ref(&all), &view, (SIDE, SIDE), false);
+        let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+        longest = longest.max(t.elapsed().as_secs_f64() * 1e3);
+        r.poll();
+        frames += 1;
+        steps_rows.insert(r.presum.step_rows);
+        if matches!(r.presum.stage, Stage::Ready | Stage::Off) {
+            break;
+        }
+    }
+    std::env::remove_var("HEAT3D_PRESUM_STEP_ROWS");
+    assert_eq!(r.presum.stage, Stage::Ready, "built ({})", r.presum.json());
+    eprintln!("built in {frames} frames, longest frame {longest:.1} ms (submit to done), longest step {:.2} ms, step rows {steps_rows:?}: {}", r.presum.step_ms_max, r.presum.json());
+    assert!(longest < 250.0, "a frame of the build took {longest:.0} ms");
+    assert!(r.presum.step_ms_max < 250.0, "a build step took the card {} ms", r.presum.step_ms_max);
+    assert!(steps_rows.iter().all(|&n| n <= 100_000), "steps within HEAT3D_PRESUM_STEP_ROWS: {steps_rows:?}");
+    // Counted again coarser at least once: more steps than one count, one accumulation and the levels.
+    assert!(frames > 2 * (total / 100_000), "recounted in parts: {frames} frames");
+    let (a, b) = both(&mut r, &view, &all, "spread");
+    let (peak, mean) = compare(&a, &b);
+    eprintln!("spread: level {:?}, largest difference {peak:.4} of the peak, all {mean:.4}", r.presum.active);
+    assert!(peak <= TOL_PEAK && mean <= TOL_MEAN, "parts summed as the rows: {peak:.4} / {mean:.4}");
+    assert!(pollster::block_on(scope.pop()).is_none(), "no validation error");
 }

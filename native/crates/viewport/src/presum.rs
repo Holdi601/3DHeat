@@ -44,11 +44,25 @@ const VALUE_STEPS: f32 = (1u32 << 30) as f32;
 const TOP_BITS: u32 = 12;
 /// Below this many rows the rows are cheap: no sums are built.
 const MIN_ROWS: u64 = 4 << 20;
-/// Rows a build step reads (a few milliseconds of the card's time a frame while it builds).
+/// The most rows a build step reads. A step's rows are sized by the card's time (`STEP_MS`), from
+/// `STEP_START` rows up to this, so no step runs long enough to freeze the screen or to reach Windows'
+/// ~2 s limit on GPU work (TDR: the device lost). A step of a whole 10M-row chunk was a fixed size
+/// before: 3-4 s steps on a card past its memory at 700M rows, 0.6-0.9 s line steps at 50-100M.
 const STEP_ROWS: u64 = 32 << 20;
 /// The same for line sums: a segment is many pieces and a cell crossed is some 30 atomics (a step of
-/// 32 million segments took the card seconds).
+/// 4 million segments took the card 0.6-0.9 s at 50-100M rows).
 const LINE_STEP_ROWS: u64 = 4 << 20;
+/// The rows of a build's first step, before its time is known: points, then lines.
+const STEP_START: u64 = 1 << 21;
+const LINE_STEP_START: u64 = 1 << 16;
+/// The fewest rows a step reads (however slow the card), and the multiple a step's start in a chunk is
+/// (its buffers are bound from there: a multiple of 4,096 rows is 256-byte aligned for 4, 8 and 12 bytes a row).
+const STEP_MIN: u64 = 1 << 14;
+const STEP_ALIGN: u64 = 4096;
+/// The card's time a build step aims for (ms, env `HEAT3D_PRESUM_STEP_MS`): a frame's share, far below a hang.
+const STEP_MS: f32 = 4.0;
+/// A build step's time past which it is said in the log (ms).
+const STEP_SLOW_MS: f32 = 100.0;
 /// Frames with no new chunk before the build starts (the load is in).
 const QUIET_FRAMES: u32 = 20;
 /// The largest a cell may be against a sprite's radius on screen.
@@ -517,6 +531,108 @@ impl Build {
     }
 }
 
+/// The card's time of each build step, by timestamps around its passes in its own submit, read back
+/// through a ring of small buffers that is never waited on (as `gputime.rs`). Without timestamps the
+/// steps stay at their first size.
+struct StepClock {
+    set: wgpu::QuerySet,
+    resolve: wgpu::Buffer,
+    slots: Vec<(wgpu::Buffer, Arc<AtomicU8>, u64)>,
+    period_ns: f32,
+    /// The slot this step writes, and whether it was written.
+    current: Option<usize>,
+}
+
+const CLOCK_SLOTS: usize = 4;
+
+impl StepClock {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
+        let need = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        if !device.features().contains(need) {
+            return None;
+        }
+        Some(Self {
+            set: device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("presum step time"), ty: wgpu::QueryType::Timestamp, count: 2 * CLOCK_SLOTS as u32 }),
+            resolve: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("presum step time resolve"),
+                size: wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT * CLOCK_SLOTS as u64,
+                usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }),
+            slots: (0..CLOCK_SLOTS)
+                .map(|_| {
+                    let b = device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum step time read"), size: 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                    (b, Arc::new(AtomicU8::new(READ_FREE)), 0)
+                })
+                .collect(),
+            period_ns: queue.get_timestamp_period(),
+            current: None,
+        })
+    }
+
+    fn begin(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.current = self.slots.iter().position(|s| s.1.load(Ordering::Acquire) == READ_FREE);
+        if let Some(i) = self.current {
+            encoder.write_timestamp(&self.set, 2 * i as u32);
+        }
+    }
+
+    /// After the step's passes: its rows (0: a step of a level's cells, timed but not sized by it);
+    /// `work` false: nothing was encoded, nothing timed.
+    fn end(&mut self, encoder: &mut wgpu::CommandEncoder, rows: u64, work: bool) {
+        let Some(i) = self.current else { return };
+        if !work {
+            self.current = None;
+            return;
+        }
+        let q = 2 * i as u32;
+        encoder.write_timestamp(&self.set, q + 1);
+        let at = wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT * i as u64;
+        encoder.resolve_query_set(&self.set, q..q + 2, &self.resolve, at);
+        encoder.copy_buffer_to_buffer(&self.resolve, at, &self.slots[i].0, 0, 16);
+        self.slots[i].2 = rows;
+        self.slots[i].1.store(READ_MAPPING, Ordering::Release);
+    }
+
+    /// After the step's submit: its slot mapped.
+    fn submitted(&mut self) {
+        let Some(i) = self.current.take() else { return };
+        let state = self.slots[i].1.clone();
+        self.slots[i].0.slice(..).map_async(wgpu::MapMode::Read, move |r| state.store(if r.is_ok() { READ_MAPPED } else { READ_FAILED }, Ordering::Release));
+    }
+
+    /// The steps timed since the last call: (rows, ms).
+    fn collect(&mut self) -> Vec<(u64, f32)> {
+        let mut out = Vec::new();
+        for (buf, state, rows) in &self.slots {
+            match state.load(Ordering::Acquire) {
+                READ_MAPPED => {
+                    if let Ok(d) = buf.slice(..).get_mapped_range() {
+                        let a = u64::from_le_bytes(d[0..8].try_into().unwrap());
+                        let b = u64::from_le_bytes(d[8..16].try_into().unwrap());
+                        if b >= a {
+                            out.push((*rows, (b - a) as f32 * self.period_ns / 1e6));
+                        }
+                    }
+                    buf.unmap();
+                    state.store(READ_FREE, Ordering::Release);
+                }
+                READ_FAILED => state.store(READ_FREE, Ordering::Release),
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// The next step's rows from a timed one: as many as `target_ms` takes at its rate, at most twice the
+/// last (a slow step shrinks the next at once), within [`STEP_MIN`, `max`], in whole `STEP_ALIGN`s.
+pub fn next_step_rows(last: u64, timed_rows: u64, ms: f32, target_ms: f32, max: u64) -> u64 {
+    let want = if ms > 0.0 && timed_rows > 0 { (timed_rows as f64 * (target_ms / ms) as f64) as u64 } else { last.saturating_mul(2) };
+    let n = want.min(last.saturating_mul(2)).clamp(STEP_MIN, max.max(STEP_MIN));
+    (n / STEP_ALIGN).max(1) * STEP_ALIGN
+}
+
 const READ_FREE: u8 = 0;
 const READ_MAPPING: u8 = 1;
 const READ_MAPPED: u8 = 2;
@@ -570,6 +686,15 @@ pub struct Presum {
     dummy_rw: wgpu::Buffer,
     /// A buffer of the build the card refused (out of memory): the build stops before it is used.
     oom: std::cell::Cell<bool>,
+    /// The rows a build step reads now (`next_step_rows`), where in its chunk the next step starts, the rows
+    /// the step being encoded read, the card's time of its steps (`StepClock`), and the longest step (ms).
+    pub step_rows: u64,
+    row_at: u64,
+    step_done: u64,
+    clock: Option<StepClock>,
+    pub step_ms_max: f32,
+    /// The steps' times since the profile last took them (ms).
+    pub step_times: Vec<f32>,
     /// Line builds: the segment starts' box, and whether the segments were laid on the ground.
     pub line_box: [f32; 6],
     pub ground: bool,
@@ -616,7 +741,71 @@ impl Presum {
             dummy: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
             dummy_rw: device.create_buffer(&wgpu::BufferDescriptor { label: Some("presum none (written)"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false }),
             oom: std::cell::Cell::new(false),
+            step_rows: if kind == Kind::Lines { LINE_STEP_START } else { STEP_START },
+            row_at: 0,
+            step_done: 0,
+            clock: None,
+            step_ms_max: 0.0,
+            step_times: Vec::new(),
         }
+    }
+
+    /// The build's steps timed by the card (`StepClock`), where it has timestamps: sized by their time.
+    pub fn timed(mut self, queue: &wgpu::Queue) -> Self {
+        self.clock = StepClock::new(&self.device, queue);
+        self
+    }
+
+    fn step_max(&self) -> u64 {
+        env_f("HEAT3D_PRESUM_STEP_ROWS").map_or(if self.kind == Kind::Lines { LINE_STEP_ROWS } else { STEP_ROWS }, |v| (v as u64).max(1))
+    }
+
+    /// The rows the next steps read, from the steps timed since the last frame.
+    fn learn_step(&mut self) {
+        self.step_rows = self.step_rows.min(self.step_max());
+        let Some(c) = self.clock.as_mut() else { return };
+        let target = env_f("HEAT3D_PRESUM_STEP_MS").map_or(STEP_MS, |v| v as f32);
+        for (rows, ms) in c.collect() {
+            self.step_ms_max = self.step_ms_max.max(ms);
+            if self.step_times.len() < 4096 {
+                self.step_times.push(ms);
+            }
+            if ms > STEP_SLOW_MS {
+                crate::note(&format!("viewport: a heat sums build step took the card {ms:.0} ms for {rows} rows; the next read fewer"));
+            }
+            if rows > 0 {
+                self.step_rows = next_step_rows(self.step_rows, rows, ms, target, self.step_max());
+            }
+        }
+    }
+
+    /// The chunk ranges the next step reads from chunk `i` at `self.row_at`: (chunk, first row in it, rows),
+    /// `self.step_rows` in all (`HEAT3D_PRESUM_STEP_ROWS` caps it), and where the step after starts.
+    fn ranges_this_step(&self, chunks: &[Option<GpuChunk>], i: usize) -> (Vec<(usize, u64, u64)>, usize, u64) {
+        let mut left = self.step_rows.min(self.step_max()).max(1);
+        let (mut ci, mut at) = (i, self.row_at);
+        let mut out = Vec::new();
+        while ci < chunks.len() && left > 0 {
+            let rows = chunks[ci].as_ref().map_or(0, |c| c.rows as u64);
+            if at >= rows {
+                ci += 1;
+                at = 0;
+                continue;
+            }
+            let mut n = (rows - at).min(left);
+            if at + n < rows {
+                // A step that ends inside the chunk ends on a whole `STEP_ALIGN` (the next one is bound from there).
+                n = ((at + n) / STEP_ALIGN * STEP_ALIGN).saturating_sub(at).max(STEP_ALIGN.min(rows - at));
+            }
+            out.push((ci, at, n));
+            left = left.saturating_sub(n);
+            at += n;
+            if at >= rows {
+                ci += 1;
+                at = 0;
+            }
+        }
+        (out, ci, at)
     }
 
     pub fn enabled() -> bool {
@@ -700,7 +889,7 @@ impl Presum {
     pub fn json(&self) -> String {
         let cells: Vec<String> = self.levels.iter().map(|l| l.cells.to_string()).collect();
         format!(
-            "{{\"stage\":{:?},\"levels\":[{}],\"leaves\":{},\"cellBytes\":{},\"bytes\":{},\"buildPeak\":{},\"groupBits\":{},\"groupsMerged\":{},\"lane\":{:?},\"laneBits\":{},\"weight\":{:?},\"active\":{},\"drew\":{},\"why\":{:?}}}",
+            "{{\"stage\":{:?},\"levels\":[{}],\"leaves\":{},\"cellBytes\":{},\"bytes\":{},\"buildPeak\":{},\"groupBits\":{},\"groupsMerged\":{},\"lane\":{:?},\"laneBits\":{},\"weight\":{:?},\"active\":{},\"drew\":{},\"why\":{:?},\"stepRows\":{},\"stepMsMax\":{:.2}}}",
             self.stage.name(),
             cells.join(","),
             self.leaves,
@@ -714,7 +903,9 @@ impl Presum {
             self.spec.weight,
             self.active.map_or(-1, |k| k as i64),
             self.drew,
-            self.why
+            self.why,
+            self.step_rows,
+            self.step_ms_max
         )
     }
 
@@ -782,6 +973,23 @@ impl Presum {
     /// `room`: card bytes the sums may take (half of what the rows leave of the page's budget).
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64, lines: Option<&LineSrc>) {
+        self.learn_step();
+        let before = self.stage;
+        self.step_done = 0;
+        if let Some(c) = self.clock.as_mut() {
+            c.begin(encoder);
+        }
+        self.step_inner(encoder, queue, chunks, dropped, groups, room, lines);
+        // Work was encoded where rows were read, or a level was made (its cells' passes).
+        let work = self.step_done > 0 || matches!(before, Stage::UpCount(_) | Stage::Keys(_) | Stage::Accum(_)) && before != self.stage;
+        let rows = self.step_done;
+        if let Some(c) = self.clock.as_mut() {
+            c.end(encoder, rows, work);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn step_inner(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, chunks: &[Option<GpuChunk>], dropped: u64, groups: u32, room: u64, lines: Option<&LineSrc>) {
         if !self.on() {
             return;
         }
@@ -829,16 +1037,19 @@ impl Presum {
             }
             Stage::Keys(i) => {
                 if i < chunks.len() {
-                    let n = self.chunks_this_step(chunks, i);
-                    for c in &chunks[i..i + n] {
-                        let Some(c) = c.as_ref() else { return self.off("a chunk went") };
+                    // `step_rows` rows (sized by the card's time), a chunk's part or several chunks.
+                    let (ranges, next, at) = self.ranges_this_step(chunks, i);
+                    for (ci, off, n) in ranges {
+                        let Some(c) = chunks[ci].as_ref() else { return self.off("a chunk went") };
                         let starts = lines.and_then(|l| l.starts.get(&c.index));
                         if self.kind == Kind::Lines && starts.is_none() {
                             return self.off("line starts went");
                         }
-                        self.rows_pass(encoder, queue, c, true, starts);
+                        self.rows_pass(encoder, queue, c, true, starts, off, n);
+                        self.step_done += n;
                     }
-                    self.stage = Stage::Keys(i + n);
+                    self.row_at = at;
+                    self.stage = Stage::Keys(next);
                 } else {
                     self.compact(encoder, queue, 0);
                     let b = self.build.as_ref().unwrap();
@@ -898,20 +1109,24 @@ impl Presum {
                     return;
                 }
                 self.build.as_mut().unwrap().counts.push(cells);
+                self.row_at = 0;
                 self.stage = Stage::Accum(0);
             }
             Stage::Accum(i) => {
                 if i < chunks.len() {
-                    let n = self.chunks_this_step(chunks, i);
-                    for c in &chunks[i..i + n] {
-                        let Some(c) = c.as_ref() else { return self.off("a chunk went") };
+                    // `step_rows` rows (sized by the card's time), a chunk's part or several chunks.
+                    let (ranges, next, at) = self.ranges_this_step(chunks, i);
+                    for (ci, off, n) in ranges {
+                        let Some(c) = chunks[ci].as_ref() else { return self.off("a chunk went") };
                         let starts = lines.and_then(|l| l.starts.get(&c.index));
                         if self.kind == Kind::Lines && starts.is_none() {
                             return self.off("line starts went");
                         }
-                        self.rows_pass(encoder, queue, c, false, starts);
+                        self.rows_pass(encoder, queue, c, false, starts, off, n);
+                        self.step_done += n;
                     }
-                    self.stage = Stage::Accum(i + n);
+                    self.row_at = at;
+                    self.stage = Stage::Accum(next);
                 } else {
                     self.finish_level(encoder, queue, 0);
                     if self.refused() {
@@ -973,17 +1188,6 @@ impl Presum {
         self.done();
     }
 
-    /// Chunks from `i` a step takes: their rows up to `STEP_ROWS` (at least one chunk).
-    fn chunks_this_step(&self, chunks: &[Option<GpuChunk>], i: usize) -> usize {
-        let budget = env_f("HEAT3D_PRESUM_STEP_ROWS").map_or(if self.kind == Kind::Lines { LINE_STEP_ROWS } else { STEP_ROWS }, |v| v as u64);
-        let mut rows = 0u64;
-        let mut n = 0;
-        while i + n < chunks.len() && (n == 0 || rows + chunks[i + n].as_ref().map_or(0, |c| c.rows as u64) <= budget) {
-            rows += chunks[i + n].as_ref().map_or(0, |c| c.rows as u64);
-            n += 1;
-        }
-        n
-    }
 
     /// The sums cannot be built for this spec on this load: every row is drawn while it is wanted.
     fn fail(&mut self, why: &'static str) {
@@ -1003,6 +1207,7 @@ impl Presum {
     /// A build from the start: the box, the bits, the hash.
     fn begin(&mut self, chunks: &[Option<GpuChunk>], total: u64, gb: u32, merged: bool, top: u32, lb: u32) {
         self.tries += 1;
+        self.row_at = 0;
         self.screen = None;
         self.levels.clear();
         self.total = total;
@@ -1133,32 +1338,58 @@ impl Presum {
         pass.dispatch_workgroups(x, groups.div_ceil(x), 1);
     }
 
+    /// `group` with each buffer bound from an offset, for a size (None: to its end).
+    #[allow(clippy::type_complexity)]
+    fn group_at(&self, pipe: &wgpu::ComputePipeline, entries: &[(u32, &wgpu::Buffer, (u64, Option<u64>))]) -> wgpu::BindGroup {
+        let e: Vec<wgpu::BindGroupEntry> = entries
+            .iter()
+            .map(|(b, buf, (offset, size))| wgpu::BindGroupEntry {
+                binding: *b,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: buf, offset: *offset, size: size.and_then(std::num::NonZeroU64::new) }),
+            })
+            .collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("presum rows"), layout: &pipe.get_bind_group_layout(0), entries: &e })
+    }
+
     fn group(&self, pipe: &wgpu::ComputePipeline, entries: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
         let e: Vec<wgpu::BindGroupEntry> = entries.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
         self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("presum"), layout: &pipe.get_bind_group_layout(0), entries: &e })
     }
 
     /// A chunk's rows: their keys into the hash (`keys`), or into their cells.
-    fn rows_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, c: &GpuChunk, keys: bool, starts: Option<&wgpu::Buffer>) {
-        let params = self.params(queue, 0, Some(c), c.rows as u32, c.start as u64, (0, 0));
+    /// Rows [off, off + n) of a chunk: its buffers bound from row `off` (a multiple of `STEP_ALIGN`), so the
+    /// shader reads rows 0..n of the binding and the leaves count from the chunk's start plus `off`.
+    #[allow(clippy::too_many_arguments)]
+    fn rows_pass(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, c: &GpuChunk, keys: bool, starts: Option<&wgpu::Buffer>, off: u64, n: u64) {
+        let params = self.params(queue, 0, Some(c), n as u32, c.start as u64 + off, (0, 0));
+        let range = |b: &wgpu::Buffer, bytes: u64| -> (u64, Option<u64>) {
+            // A stand-in (`dummy`) or a buffer shorter than the rows is bound whole.
+            if b.size() < (off + n) * bytes {
+                (0, None)
+            } else {
+                (off * bytes, Some(n * bytes))
+            }
+        };
+        let pos = range(&c.positions, 8);
         if let Some(st) = starts.filter(|_| self.kind == Kind::Lines) {
             let lp = self.line_params(queue);
             self.pipes();
             let p = self.pipes.as_ref().unwrap();
             let b = self.build.as_ref().unwrap();
             let (pipe, g) = if keys {
-                (p.line_keys.as_ref().unwrap(), self.group(p.line_keys.as_ref().unwrap(), &[(0, &params), (1, &c.positions), (3, &b.hash), (18, &lp), (19, st)]))
+                (p.line_keys.as_ref().unwrap(), self.group_at(p.line_keys.as_ref().unwrap(), &[(0, &params, (0, None)), (1, &c.positions, pos), (3, &b.hash, (0, None)), (18, &lp, (0, None)), (19, st, range(st, 12))]))
             } else {
-                let g = self.group(
+                let w = (0, None);
+                let g = self.group_at(
                     p.line_accum.as_ref().unwrap(),
-                    &[(0, &params), (1, &c.positions), (3, &b.hash), (7, b.sums.as_ref().unwrap()), (8, b.leaf_counts.as_ref().unwrap()), (18, &lp), (19, st), (20, b.lsums.as_ref().unwrap())],
+                    &[(0, &params, w), (1, &c.positions, pos), (3, &b.hash, w), (7, b.sums.as_ref().unwrap(), w), (8, b.leaf_counts.as_ref().unwrap(), w), (18, &lp, w), (19, st, range(st, 12)), (20, b.lsums.as_ref().unwrap(), w)],
                 );
                 (p.line_accum.as_ref().unwrap(), g)
             };
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(if keys { "line sums keys" } else { "line sums accum" }), timestamp_writes: None });
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, &g, &[]);
-            Self::dispatch(&mut pass, c.rows as u64);
+            Self::dispatch(&mut pass, n);
             drop(pass);
             let b = self.build.as_mut().unwrap();
             b.params.push(params);
@@ -1171,27 +1402,28 @@ impl Presum {
         let d = &self.dummy;
         let lane = c.columns.get(&self.spec.lane).unwrap_or(d);
         let value = c.columns.get(&self.spec.weight).unwrap_or(d);
+        let w = (0, None);
         let g = if keys {
-            self.group(&p.keys, &[(0, &params), (1, &c.positions), (3, &b.hash), (11, lane), (12, value), (15, d)])
+            self.group_at(&p.keys, &[(0, &params, w), (1, &c.positions, pos), (3, &b.hash, w), (11, lane, range(lane, 4)), (12, value, range(value, 4)), (15, d, w)])
         } else {
-            self.group(
+            self.group_at(
                 &p.accum_rows,
                 &[
-                    (0, &params),
-                    (1, &c.positions),
-                    (3, &b.hash),
-                    (7, b.sums.as_ref().unwrap()),
-                    (8, b.leaf_counts.as_ref().unwrap()),
-                    (11, lane),
-                    (12, value),
-                    (14, b.cell_rows.as_ref().unwrap_or(&self.dummy_rw)),
+                    (0, &params, w),
+                    (1, &c.positions, pos),
+                    (3, &b.hash, w),
+                    (7, b.sums.as_ref().unwrap(), w),
+                    (8, b.leaf_counts.as_ref().unwrap(), w),
+                    (11, lane, range(lane, 4)),
+                    (12, value, range(value, 4)),
+                    (14, b.cell_rows.as_ref().unwrap_or(&self.dummy_rw), w),
                 ],
             )
         };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(if keys { "presum keys" } else { "presum accum" }), timestamp_writes: None });
         pass.set_pipeline(if keys { &p.keys } else { &p.accum_rows });
         pass.set_bind_group(0, &g, &[]);
-        Self::dispatch(&mut pass, c.rows as u64);
+        Self::dispatch(&mut pass, n);
         drop(pass);
         self.build.as_mut().unwrap().params.push(params);
     }
@@ -1432,7 +1664,10 @@ impl Presum {
     }
 
     /// After the frame's submit: a counter copy waiting is mapped.
-    pub fn submitted(&self) {
+    pub fn submitted(&mut self) {
+        if let Some(c) = self.clock.as_mut() {
+            c.submitted();
+        }
         let Some(b) = self.build.as_ref() else { return };
         if !matches!(self.stage, Stage::Count | Stage::UpCount(_) | Stage::Last) || b.read_state.load(Ordering::Acquire) != READ_FREE {
             return;
@@ -1553,6 +1788,26 @@ pub fn sums_cpu(rows: &[[u32; 4]], bits: [u32; 3], gb: u32, leaves: u32, leaf_ro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A build step is sized by the card's time it took (2026-12-14: whole 10M-row chunks a step lost
+    /// the device or took seconds): a slow step shrinks the next at once, a fast one at most doubles it,
+    /// within the least and the most, in whole aligned parts.
+    #[test]
+    fn steps_follow_the_cards_time() {
+        // 1M rows in 40 ms, aiming at 4: a tenth.
+        assert_eq!(next_step_rows(1 << 20, 1 << 20, 40.0, 4.0, 32 << 20), 102_400 / STEP_ALIGN * STEP_ALIGN);
+        // A step of seconds: the least.
+        assert_eq!(next_step_rows(4 << 20, 4 << 20, 3300.0, 4.0, 32 << 20), STEP_MIN);
+        // Fast: twice the last at most, never past the most.
+        assert_eq!(next_step_rows(1 << 20, 1 << 20, 0.1, 4.0, 32 << 20), 2 << 20);
+        assert_eq!(next_step_rows(32 << 20, 32 << 20, 0.1, 4.0, 32 << 20), 32 << 20);
+        // No time read (0 ms): doubled, within the most.
+        assert_eq!(next_step_rows(1 << 16, 1 << 16, 0.0, 4.0, 4 << 20), 1 << 17);
+        for (last, ms) in [(STEP_MIN, 1e9f32), (STEP_MIN, 1e-6), (3 << 20, 7.0)] {
+            let n = next_step_rows(last, last, ms, 4.0, 4 << 20);
+            assert!(n >= STEP_MIN && n <= 4 << 20 && n % STEP_ALIGN == 0, "{n}");
+        }
+    }
 
     #[test]
     fn grid_bits_make_cubes_within_the_key() {

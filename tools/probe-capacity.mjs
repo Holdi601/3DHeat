@@ -46,7 +46,9 @@
  * The app's window is shown without ever taking the focus (a hidden window's frames are paced by WebView2,
  * not the display); the browser runs headless (WebGPU on the real GPU). Before each load and each mode, a
  * game started by path stops the run (exit 3); a GPU lock (`--lock <file> --lock-task <name>`) that changed
- * hands stops it too (exit 4). Results: one JSON a load and a line a mode in `capacity.csv`, in `--out`.
+ * hands stops it too (exit 4). A load whose app log shows the GPU device lost, or a frame's GPU work, a pass or a
+ * submit over `--max-frame-ms` (default 250: Windows resets the card past ~2 s) fails the run (exit 6, `HANG` lines).
+ * Results: one JSON a load and a line a mode in `capacity.csv`, in `--out`.
  *
  * `--cpu-profile`: the page's JavaScript is sampled while each mode is timed (DevTools profiler), written as
  * `<target>-<map>-<rows>M-<mode>.cpuprofile` next to the results, and its heaviest functions (self time) are
@@ -73,7 +75,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { held, heldAt, lateOf, limiterOf, midway, partOf, seenOf, shownAll, shownOf } from './capacity-limiter.mjs';
+import { HANG_MS, hangOf, held, heldAt, lateOf, limiterOf, midway, partOf, seenOf, shownAll, shownOf } from './capacity-limiter.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -341,6 +343,8 @@ const BROWSER_ARGS = arg('browser-args', '');
 /** `--at x,y`: where the shown window goes (screen pixels; default 0,0 = the primary screen). Off every screen (e.g. -3000,0) keeps it out of sight. */
 const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
 const STRICT = process.argv.includes('--strict');
+/** `--max-frame-ms`: the most a frame's GPU work, a pass or a submit may take before the run fails (exit 6). */
+const MAX_FRAME_MS = Number(arg('max-frame-ms', HANG_MS));
 /** The presents' and packets' raw times kept in the results (`phases[].times`). */
 const KEEP_TIMES = process.argv.includes('--keep-times');
 const PASSES = !process.argv.includes('--no-passes');
@@ -350,6 +354,8 @@ const BISECT = Number(arg('bisect', 0)) || 0;
 const MEM_EVERY = Number(arg('mem-every', 1));
 const BISECT_ROUNDS = Number(arg('bisect-rounds', 3));
 let failures = 0;
+/** Loads whose log showed a GPU hang (`hangOf`): the run exits 6 when there are any. */
+let hangs = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ps = (cmd) =>
   execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', windowsHide: true });
@@ -1413,6 +1419,12 @@ async function runLoad(rows, modes) {
         result.crashReports = readdirSync(reports).map((f) => JSON.parse(readFileSync(join(reports, f), 'utf8')));
       } catch {}
       writeFileSync(join(OUT, `${TARGET}-${MAP}-${rows / 1e6}M-${result.when.replace(/[:.]/g, '-')}.log`), s.log());
+      // No frame's GPU work, pass or submit past the hang limit, and the device never lost (`hangOf`).
+      result.hang = hangOf(s.log(), MAX_FRAME_MS);
+      if (result.hang.over) {
+        hangs++;
+        console.log(`  HANG ${result.hang.text}`);
+      }
     }
     writeFileSync(
       join(OUT, `${TARGET}-${MAP}-${rows / 1e6}M-${result.when.replace(/[:.]/g, '-')}.json`),
@@ -1520,5 +1532,9 @@ writeLimiters(results.filter(Boolean));
 if (STRICT && failures > 0) {
   console.log(`STRICT: ${failures} mode(s) failed or drew nothing`);
   process.exit(5);
+}
+if (hangs > 0) {
+  console.log(`HANG: ${hangs} load(s) with a frame's GPU work, a pass or a submit over ${MAX_FRAME_MS} ms, or a lost device`);
+  process.exit(6);
 }
 process.exit(0);

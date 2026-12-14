@@ -279,6 +279,9 @@ pub fn memory_thresholds() -> wgpu::MemoryBudgetThresholds {
 /// An adapter for `surface` (or none), in the order `backends` gives.
 pub fn adapter(make: Option<&MakeSurface>) -> anyhow::Result<(wgpu::Instance, wgpu::Adapter, Option<wgpu::Surface<'static>>)> {
     let mut last = anyhow::anyhow!("no GPU adapter");
+    // D3D12's breadcrumbs, asked for (`HEAT3D_DRED=1`): which pass a hang was in (`dred.rs`). Before
+    // the adapters are listed: wgpu makes each one's D3D12 device then.
+    crate::dred::enable();
     for b in backends() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: b,
@@ -451,7 +454,21 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     let mut page_drawing_until = std::time::Instant::now();
     // A lost device draws nothing more and reads nothing back (each call would only log an error):
     // the thread ends, and the snapshot says why.
-    let lost = |r: &Renderer| r.lost.lock().clone().map(|why| mark_lost(&snap, &why)).is_some();
+    let lost = |r: &Renderer| {
+        r.lost
+            .lock()
+            .clone()
+            .map(|why| {
+                // Once: whose commands hung the card, and where (`dred.rs`).
+                if snap.lock().lost.is_none() {
+                    if let Some(d) = crate::dred::report(&r.device) {
+                        crate::note(&format!("viewport: device lost: {d}"));
+                    }
+                }
+                mark_lost(&snap, &why)
+            })
+            .is_some()
+    };
     let mut surface_trouble = SurfaceTrouble::default();
     // In step with the page (`Msg::Sync`, mailbox only): drawn pictures held until it names them,
     // and the packets that come meanwhile kept for the next picture.
