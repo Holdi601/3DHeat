@@ -59,8 +59,9 @@ class Payload {
     return { offset: BigInt(at), length: BigInt(v.byteLength) };
   }
 
-  bytes(): Uint8Array {
-    const out = new Uint8Array(this.size);
+  /** The payload, in `alloc`'s memory where given (a reused buffer: the bytes between buffers are not cleared). */
+  bytes(alloc?: (bytes: number) => Uint8Array): Uint8Array {
+    const out = alloc ? alloc(this.size) : new Uint8Array(this.size);
     for (const { at, v } of this.parts) out.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), at);
     return out;
   }
@@ -80,9 +81,16 @@ function rowBytes(b: SourceBlock): number {
 
 /**
  * `AppendBlock` requests for a block: rows `[from, to)` a part, the labels with
- * the first, each payload within `PART_BYTES`.
+ * the first, each payload within `PART_BYTES` (in `alloc`'s memory where given:
+ * the figure overlay reuses a few buffers, `match/overlayCore.ts`).
  */
-export function blockRequests(token: string, b: SourceBlock, sourceName?: string, partBytes = PART_BYTES): Array<{ body: BodyInit; payload: Uint8Array }> {
+export function blockRequests(
+  token: string,
+  b: SourceBlock,
+  sourceName?: string,
+  partBytes = PART_BYTES,
+  alloc?: (bytes: number) => Uint8Array,
+): Array<{ body: BodyInit; payload: Uint8Array }> {
   const rows = b.rows;
   const per = Math.max(1, Math.floor(partBytes / rowBytes(b)));
   const out: Array<{ body: BodyInit; payload: Uint8Array }> = [];
@@ -117,7 +125,7 @@ export function blockRequests(token: string, b: SourceBlock, sourceName?: string
         more: to < rows,
       },
     };
-    out.push({ body, payload: p.bytes() });
+    out.push({ body, payload: p.bytes(alloc) });
     if (rows === 0) break;
   }
   return out;

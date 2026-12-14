@@ -598,6 +598,8 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
       longTasks: longTasks.length,
       progressSeen,
       overlay: useStore.getState().dataset !== d,
+      // Built by the app's core: where the time went (`match/overlayCore.ts`).
+      core: globalThis.__heat3dOverlayCore ? { ...globalThis.__heat3dOverlayCore } : null,
     };
   }
   let readyMs = null;
@@ -842,7 +844,7 @@ const packetNote = (r) =>
         .join(', ')})`
     : '';
 /** The figure overlay's build: how long, and the page's longest task meanwhile. */
-const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (one match), '}build ${f1(r.build.ms / 1000)} s, longest task ${f1(r.build.longestTaskMs)} ms (${r.build.longTasks} over 50 ms), progress ${r.build.progressSeen ? 'shown' : 'NOT shown'}` : '');
+const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (one match), '}build ${f1(r.build.ms / 1000)} s, longest task ${f1(r.build.longestTaskMs)} ms (${r.build.longTasks} over 50 ms), progress ${r.build.progressSeen ? 'shown' : 'NOT shown'}${r.build.core ? ` (core: ${r.build.core.parts} parts ${f1(r.build.core.bytes / 2 ** 20)} MB, sending ${f1(r.build.core.sendMs / 1000)} s = upload ${f1(r.build.core.uploadMs / 1000)} + take ${f1(r.build.core.takeMs / 1000)} + append ${f1(r.build.core.appendMs / 1000)}, finish ${f1(r.build.core.finishMs / 1000)} s)` : ''}` : '');
 
 /** The figure overlay's page memory: its dataset's arrays and the GPU tracks' store, bytes per overlay row. */
 const overlayMemNote = (r) =>

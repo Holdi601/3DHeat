@@ -36,6 +36,9 @@ export interface OverlayPageByKeys {
 
 /** Bytes of blocks waiting to be sent at most before the build's next step waits for them. */
 export const OVERLAY_CORE_QUEUE_BYTES = 64 << 20;
+/** Bytes a payload buffer is made with at least, and how many are kept for the next parts. */
+const OVERLAY_POOL_BYTES = 16 << 20;
+const OVERLAY_POOL_KEPT = 8;
 /** Rows a block of the core's build takes: about 10 MB, a few milliseconds to read, one shared part. */
 export const OVERLAY_CORE_SLICE = 1 << 18;
 /** The page's copy holds at least this many rows (all of a smaller overlay)... */
@@ -73,11 +76,37 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
   if (!sharedAvailable()) return null;
   const [core, blocks, build] = await Promise.all([coreEndpoint(), import('../data/native/blocks'), import('../data/native/build')]);
   const { call } = await import('../data/native/core');
+  const shared = await import('../data/native/shared');
+  // Where the build's time goes (the capacity probe reads it, `__heat3dOverlayCore`).
+  const stats = { parts: 0, bytes: 0, uploadMs: 0, takeMs: 0, appendMs: 0, finishMs: 0, sendMs: 0 };
+  (globalThis as { __heat3dOverlayCore?: typeof stats }).__heat3dOverlayCore = stats;
+  const timed = async <T>(key: 'uploadMs' | 'takeMs' | 'appendMs', p: Promise<T>): Promise<T> => {
+    const t0 = performance.now();
+    try {
+      return await p;
+    } finally {
+      stats[key] += performance.now() - t0;
+    }
+  };
+  const io = {
+    call: ((at, body, expect, payload) => timed(body.case === 'shareUpload' ? 'uploadMs' : 'appendMs', call(at, body, expect, payload))) as typeof call,
+    take: (id: number) => timed('takeMs', shared.takeShared(id)),
+    release: shared.releaseShared,
+    prepare: shared.prepareShared,
+  };
   const token = `o${Date.now()}-${Math.random().toString(36).slice(2)}`;
   let chain: Promise<void> = Promise.resolve();
   let waiting = 0;
   let failed: unknown = null;
   const waiters: Array<() => void> = [];
+  // The parts' payloads in a few buffers used again once sent: a load of 200 million rows made
+  // gigabytes of them for the page's garbage collector otherwise (about 50 bytes a row at the peak).
+  const pool: ArrayBuffer[] = [];
+  const alloc = (bytes: number) => {
+    const i = pool.findIndex((b) => b.byteLength >= bytes);
+    const buf = i >= 0 ? pool.splice(i, 1)[0] : new ArrayBuffer(Math.max(bytes, OVERLAY_POOL_BYTES));
+    return new Uint8Array(buf, 0, bytes);
+  };
   const wake = () => {
     while ((waiting <= OVERLAY_CORE_QUEUE_BYTES || failed) && waiters.length) waiters.shift()!();
   };
@@ -86,16 +115,23 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
       await call(core, { case: 'beginBuild', value: { token, expectedRows: BigInt(Math.max(0, Math.floor(rows))) } }, 'buildBegun');
     },
     append(block) {
-      const parts = blocks.blockRequests(token, block, undefined, blocks.SHARED_PART_BYTES);
+      const parts = blocks.blockRequests(token, block, undefined, blocks.SHARED_PART_BYTES, alloc);
       const bytes = parts.reduce((n, p) => n + p.payload.byteLength, 0);
       waiting += bytes;
       chain = chain.then(async () => {
         try {
           if (failed) return;
-          for (const q of parts) await blocks.sendPartShared(core, q.body, q.payload);
+          const t0 = performance.now();
+          for (const q of parts) {
+            await blocks.sendPartShared(core, q.body, q.payload, io);
+            stats.parts++;
+            stats.bytes += q.payload.byteLength;
+          }
+          stats.sendMs += performance.now() - t0;
         } catch (e) {
           failed ??= e;
         } finally {
+          for (const q of parts) if (pool.length < OVERLAY_POOL_KEPT) pool.push(q.payload.buffer as ArrayBuffer);
           waiting -= bytes;
           wake();
         }
@@ -109,7 +145,8 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
     async finish({ name, rows, pageRows, byKeys, onSort }) {
       await chain;
       if (failed) throw failed;
-      return build.finishMadeBlocks({
+      const t0 = performance.now();
+      const out = await build.finishMadeBlocks({
         core,
         token,
         rows,
@@ -118,6 +155,8 @@ export async function coreOverlaySink(): Promise<OverlayCoreSink | null> {
         ...(byKeys ? { pageByKeys: byKeys } : {}),
         onProgress: (p) => p.fraction !== null && onSort?.(p.fraction),
       });
+      stats.finishMs = performance.now() - t0;
+      return out;
     },
     drop() {
       failed ??= new Error('stopped');
