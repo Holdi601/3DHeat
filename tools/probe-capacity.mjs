@@ -629,6 +629,9 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
   const layer = globalThis.__3dheat_labels ?? null;
   if (labels && mode === 'figures' && replay) replay.setState({ overlayLabels: true, labels: true });
   let labelPeak = null;
+  // Looks made over the timed motion (each a new id: words that changed, a label new or back after it was let go).
+  const vid0 = layer?.nextVid ?? 0;
+  let labelFrames = 0;
   // Where the GPU places the figures: the units placed on the CPU for the labels (`Engine.allTracksInfo`), a frame.
   const allMs = [];
   let allPeak = null;
@@ -654,6 +657,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
       if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
       if (labels && layer?.on) {
         const c = layer.counts;
+        labelFrames++;
         if (!labelPeak || c.uses > labelPeak.uses) labelPeak = { ...c, atMs: Math.round(now - start), phase };
         const a = eng.allTracksInfo;
         if (a && a.count > 0) {
@@ -708,7 +712,14 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks]) 
   st.patchTimeline({ playing: false });
   const labelsOut =
     labels && layer?.on
-      ? { last: layer.counts, peak: labelPeak, allTracks: allPeak ? { units: allPeak.count, exact: allPeak.exact, p50: qq(allMs, 0.5), p99: qq(allMs, 0.99) } : null }
+      ? {
+          last: layer.counts,
+          peak: labelPeak,
+          looksPerFrame: labelFrames ? ((layer.nextVid ?? 0) - vid0) / labelFrames : null,
+          // A few labels' words as given last: what changes when looks are made often.
+          sample: [...(layer.texts?.values?.() ?? [])].slice(0, 6).map((t) => t.words),
+          allTracks: allPeak ? { units: allPeak.count, exact: allPeak.exact, p50: qq(allMs, 0.5), p99: qq(allMs, 0.99) } : null,
+        }
       : null;
   if (labels && replay) replay.setState({ overlayLabels: false });
   return {
@@ -771,7 +782,7 @@ const buildNote = (r) => (r.build ? ` | ${r.build.overlay ? '' : 'NO OVERLAY (on
 /** The units' labels (`--labels`): how many the viewport placed at most, kept visuals, labels that waited for a later frame. */
 const labelsNote = (r) =>
   r.labels
-    ? ` | labels ${r.labels.peak?.uses ?? 0} (${r.labels.last.kept} kept, ${r.labels.peak?.waited ?? 0} waited, ${r.labels.last.texts} given)` +
+    ? ` | labels ${r.labels.peak?.uses ?? 0} (${r.labels.last.kept} kept, ${r.labels.peak?.waited ?? 0} waited, ${r.labels.last.texts} given${r.labels.looksPerFrame != null ? `, ${f2(r.labels.looksPerFrame)} looks made a frame` : ''})` +
       (r.labels.allTracks ? `, ${r.labels.allTracks.units} units placed on the CPU for them (${r.labels.allTracks.exact} exactly) p50 ${f2(r.labels.allTracks.p50)} p99 ${f2(r.labels.allTracks.p99)} ms` : '')
     : '';
 

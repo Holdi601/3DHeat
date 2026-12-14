@@ -53,12 +53,14 @@ export const NEW_LABEL_MS = 4;
 /** Frames a visual the viewport keeps may go unused before it is let go there. */
 export const VISUAL_KEEP_FRAMES = 600;
 /**
- * Frames a text label not given again (covered by another, off screen) is kept hidden before it is let go, its look
- * with it: back within them with new words, its old look is let go at once. Forgotten at once, a label covered every
- * other frame left each of its old looks in the viewport for `VISUAL_KEEP_FRAMES` (7,500 looks kept for 80 labels on
- * show with 2,000 figures, capacity benchmark 2026-12-14).
+ * Frames a text label not given again (covered by another, off screen) is kept hidden before it is forgotten: back
+ * within them with new words, its old look is let go at once; with the same words, its look is used again. Forgotten
+ * at once, a label covered every other frame left each of its old looks in the viewport for `VISUAL_KEEP_FRAMES`
+ * (7,500 looks kept for 80 labels on show with 2,000 figures, capacity benchmark 2026-12-14). Its look is not let go
+ * when it is forgotten (unused that long, the viewport has let it go by then): letting it go after 120 frames made
+ * the labels that came back later send their looks again, 17 kB of labels a frame instead of 10.
  */
-export const TEXT_KEEP_FRAMES = 120;
+export const TEXT_KEEP_FRAMES = VISUAL_KEEP_FRAMES;
 
 /** What the layers need of the engine. */
 export interface LabelEngine {
@@ -1368,10 +1370,7 @@ export class NativeLabels {
     this.givenTexts = 0;
     for (const [key, t] of this.texts) {
       if (t.stamp !== this.stamp) {
-        if (this.stamp - t.stamp > TEXT_KEEP_FRAMES) {
-          this.texts.delete(key);
-          if (t.found) this.superseded.push(t.found.tv);
-        }
+        if (this.stamp - t.stamp > TEXT_KEEP_FRAMES) this.texts.delete(key);
         continue;
       }
       this.givenTexts++;

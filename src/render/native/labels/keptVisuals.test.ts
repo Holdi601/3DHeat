@@ -165,6 +165,20 @@ describe('labels kept by the viewport', () => {
     expect(most).toBeLessThanOrEqual(100);
   });
 
+  it('a label covered for seconds comes back with its look kept: none sent again', () => {
+    clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
+    const l = labels(new TestAtlas());
+    for (let k = 0; k < 50 && l.counts.kept < 20; k++) frame(l, 20);
+    expect(l.counts.kept).toBe(20);
+    // Ten of them covered for five seconds, the same words when back.
+    for (let f = 0; f < 300; f++) frame(l, 10);
+    const back = frame(l, 20);
+    const t = tail(back.words!);
+    expect(t.uses).toBe(20);
+    expect(t.defs).toBe(0);
+  });
+
   it("a change of the page's styles makes every label again, none of them blinking out", () => {
     clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 0.001));
