@@ -12,7 +12,7 @@
 //!   transparent GTK window, which the compositor blends (`ViewportSurface`).
 //!   The app therefore runs as a Wayland client and refuses X11.
 
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 
 /// Before the toolkit starts.
 pub fn prepare() {
@@ -38,7 +38,13 @@ pub fn attach(window: &WebviewWindow) {
     {
         let w = window.as_ref().window();
         window.on_window_event(move |e| {
-            if matches!(e, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
+            // A held close (the page is asked first: `close_guard.rs`) keeps its viewport.
+            let closes = match e {
+                tauri::WindowEvent::CloseRequested { .. } => crate::close_guard::closes(w.app_handle(), w.label()),
+                tauri::WindowEvent::Destroyed => true,
+                _ => false,
+            };
+            if closes {
                 crate::viewport::closed(&w);
             }
         });

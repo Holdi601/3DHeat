@@ -263,5 +263,6 @@
   "library.status.lastScan": "Última búsqueda: {count} archivos en {seconds} s",
   "library.maps.needs": "necesita {id}",
   "library.hint.retry": "El registro dice qué salió mal. Arregla eso y pulsa Reintentar.",
-  "library.welcome.maps": "Configura primero los mapas de tus juegos"
+  "library.welcome.maps": "Configura primero los mapas de tus juegos",
+  "library.closedByX": "The Library is closed and you are back in the viewer. Press X again to quit 3DHeat."
 }

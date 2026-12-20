@@ -191,6 +191,12 @@ function TopBar() {
   const open = (how: OpenHow) => void openItems(targets(), how);
   return (
     <header className="lib-top">
+      {/* The way back first, where the eye starts: never off the edge, never only a faint word at the far end. */}
+      {!standalone && (
+        <button type="button" className="lib-back" onClick={() => useLibrary.getState().setOpen(false)} title={`${t('library.back')} (Esc, Ctrl+O)`} data-usage="cmd:lib.close" data-testid="library-back">
+          <span aria-hidden="true">←</span> {t('library.back')}
+        </button>
+      )}
       <div className="lib-brand">
         <div className="brand-mark" aria-hidden="true" />
         <h1>{t('library.title')}</h1>
@@ -244,11 +250,6 @@ function TopBar() {
             <OpenMenu disabled={!n} onPick={open} />
           </span>
         </>
-      )}
-      {!standalone && (
-        <button type="button" className="ghost" onClick={() => useLibrary.getState().setOpen(false)} title={`${t('library.back')} (Esc)`} data-usage="cmd:lib.close">
-          {t('library.back')}
-        </button>
       )}
     </header>
   );
@@ -343,19 +344,41 @@ function StatusLine() {
   );
 }
 
+/**
+ * Esc in the Library: what is open over it closes first (the add-folder box, the queue), then a selection is
+ * cleared, then the Library closes and the viewer is back (over the viewer; its own window stays). Returns what it did.
+ */
+export function libraryBack(): 'add' | 'queue' | 'selection' | 'closed' | 'none' {
+  const s = useLibrary.getState();
+  if (!s.open) return 'none';
+  if (s.addOpen) return s.set({ addOpen: false }), 'add';
+  if (s.queueOpen) return s.set({ queueOpen: false }), 'queue';
+  if (s.view === 'items' && s.selected.size) return useLibrary.setState({ selected: new Set() }), 'selection';
+  if (s.standalone) return 'none';
+  s.setOpen(false);
+  return 'closed';
+}
+
 /** The keys of a photo library, on the grid. */
 function useLibraryKeys() {
   useEffect(() => {
     const onKey = async (e: KeyboardEvent) => {
       const s = useLibrary.getState();
-      if (!s.open || s.view !== 'items' || s.addOpen) return;
+      if (!s.open) return;
       // The keyboard overview or the palette over the Library has the keys.
-      if (useShell.getState().sheet || useShell.getState().palette) return;
+      if (useShell.getState().sheet || useShell.getState().palette || useShell.getState().settings) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
         if (e.key === 'Escape') el.blur();
         return;
       }
+      // Esc goes back to the viewer from every page of the Library, one step at a time (`libraryBack`).
+      if (hit('libClear', e)) {
+        e.preventDefault();
+        libraryBack();
+        return;
+      }
+      if (s.view !== 'items' || s.addOpen) return;
       // Every key from ui/shell/shortcuts.ts (scope `library`).
       if (hit('libAll', e)) {
         e.preventDefault();
@@ -396,10 +419,6 @@ function useLibraryKeys() {
       if (hit('libList', e)) return s.setLayout('list');
       if (hit('libInfo', e)) return s.toggleInspector();
       if (hit('libOpen', e)) return void openItems(targets());
-      if (hit('libClear', e)) {
-        if (s.selected.size) useLibrary.setState({ selected: new Set() });
-        else if (!s.standalone) s.setOpen(false);
-      }
     };
     const handler = (e: KeyboardEvent) => void onKey(e);
     window.addEventListener('keydown', handler, true);

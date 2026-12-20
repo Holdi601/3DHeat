@@ -703,10 +703,37 @@ function InvitePeople() {
  * reach it ("local": this PC only, until the host invites people; "network"); null before it is read or without one.
  */
 interface Card {
+  /** The join addresses that answer now: none while the server listens on this PC only. */
   joins: string[];
+  /** The network's join addresses, once the host opens the session to it. */
+  lanJoins: string[];
   fingerprint?: string;
   network: 'local' | 'network';
   firewall?: string;
+}
+
+/**
+ * The server's card from its answer. A server listening on this PC only (the app's session before the host invites
+ * people) lists no join address: the network's would not answer yet (an older server listed them, so they are held
+ * back here too).
+ */
+export function cardOf(j: { joins?: unknown; lanJoins?: unknown; fingerprint?: unknown; network?: unknown; firewall?: unknown } | null): Card | null {
+  if (!j || !Array.isArray(j.joins)) return null;
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const network = j.network === 'local' ? 'local' : 'network';
+  const lanJoins = Array.isArray(j.lanJoins) ? strings(j.lanJoins) : strings(j.joins);
+  return {
+    joins: network === 'local' ? [] : strings(j.joins),
+    lanJoins,
+    ...(typeof j.fingerprint === 'string' ? { fingerprint: j.fingerprint } : {}),
+    network,
+    ...(typeof j.firewall === 'string' ? { firewall: j.firewall } : {}),
+  };
+}
+
+/** The card once the session is open to the network: its addresses answer now. */
+export function openedCard(card: Card): Card {
+  return { ...card, network: 'network', joins: card.lanJoins.length ? card.lanJoins : card.joins };
 }
 const useServerCard = create<{ card: Card | null; token: string }>(() => ({ card: null, token: '' }));
 
@@ -725,7 +752,7 @@ export async function openToNetwork(): Promise<void> {
     const res = await fetch(`${serverBase()}/__heat3d/server/network`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` } });
     const j = (await res.json().catch(() => ({}))) as { network?: string; error?: string | null };
     if (j.network === 'network') {
-      useServerCard.setState({ card: { ...card, network: 'network' } });
+      useServerCard.setState({ card: openedCard(card) });
       void noteNetworkAsked();
     } else toast(t('session.app.networkFailed', { why: j.error ?? String(res.status) }), 'bad', 10000);
   } catch (e) {
@@ -741,19 +768,7 @@ function useServerCardRead(): Card | null {
     useServerCard.setState({ token: session.hostToken() });
     fetch(`${serverBase()}/__heat3d/server`, { headers: { Authorization: `Bearer ${session.hostToken()}` } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { joins?: unknown; fingerprint?: unknown; network?: unknown; firewall?: unknown } | null) =>
-        useServerCard.setState({
-          card:
-            j && Array.isArray(j.joins)
-              ? {
-                  joins: j.joins.filter((x): x is string => typeof x === 'string'),
-                  ...(typeof j.fingerprint === 'string' ? { fingerprint: j.fingerprint } : {}),
-                  network: j.network === 'local' ? 'local' : 'network',
-                  ...(typeof j.firewall === 'string' ? { firewall: j.firewall } : {}),
-                }
-              : null,
-        }),
-      )
+      .then((j: Parameters<typeof cardOf>[0]) => useServerCard.setState({ card: cardOf(j) }))
       .catch(() => undefined);
   }, [role]);
   return role === 'host' ? card : null;

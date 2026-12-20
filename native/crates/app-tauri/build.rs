@@ -34,6 +34,8 @@ fn main() {
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(&[
                 "core_endpoint",
+                "close_seen",
+                "close_quit",
                 "shared_echo",
                 "host_memory",
                 "requirements",

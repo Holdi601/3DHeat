@@ -22,6 +22,9 @@ installGroundFit(useStore);
 // The Match tab's events and marks, worked out between frames after a load (ui/replay/warmMatch).
 installMatchWarm(useStore);
 
+// The app window's X asks first: the Library over the viewer closes, people or data make it ask (ui/shell/closeAsk).
+if ('__TAURI_INTERNALS__' in window) void import('./ui/shell/closeAsk').then((m) => m.installCloseAsk());
+
 // What the soak run drives and reads (tools/soak-app.mjs): the app, the dev server, or a page opened with `?soak`.
 if (import.meta.env.DEV || '__TAURI_INTERNALS__' in window || /[?&]soak\b/.test(location.search)) void import('./soak/hook').then((m) => m.installSoakHook());
 

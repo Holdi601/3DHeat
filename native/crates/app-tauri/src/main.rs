@@ -24,6 +24,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close_guard;
 mod crash;
 mod files;
 mod frame_channel;
@@ -236,6 +237,8 @@ fn main() {
         .manage(viewport::Viewports::default())
         .invoke_handler(ipc_stats::counted(tauri::generate_handler![
             core_endpoint,
+            close_guard::close_seen,
+            close_guard::close_quit,
             memory::host_memory,
             shared::shared_echo,
             requirements::requirements,
@@ -363,6 +366,11 @@ fn main() {
             }
             #[cfg(not(windows))]
             let _ = (reopen, marker, build);
+            // The X asks the page first: the Library over the viewer closes, a session with people or data asks (close_guard.rs).
+            if !library_window {
+                app.manage(close_guard::Guard::default());
+                close_guard::attach(&window);
+            }
             files::attach(&window, core.clone());
             // A page whose renderer ended or that stopped answering is reported and loaded again (crash.rs).
             crash::attach(&window);

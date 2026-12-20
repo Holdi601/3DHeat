@@ -251,5 +251,6 @@
   "library.status.lastScan": "Letzter Scan: {count} Dateien in {seconds} s",
   "library.maps.needs": "braucht {id}",
   "library.hint.retry": "Im Protokoll steht, was schiefging. Behebe das und drücke dann auf Wiederholen.",
-  "library.welcome.maps": "Richte zuerst die Karten deiner Spiele ein"
+  "library.welcome.maps": "Richte zuerst die Karten deiner Spiele ein",
+  "library.closedByX": "Die Bibliothek ist zu, du bist wieder in der Ansicht. Drück nochmal X, um 3DHeat zu beenden."
 }

@@ -301,5 +301,11 @@
   "shell.when.markTool": "(with a marking tool in hand)",
   "shell.key.wasKey": "was {key}",
   "shell.restore.setting": "Beim Start von 3DHeat mein letztes Level, Daten und Sitzung zurückholen",
-  "shell.restore.hint": "Ausgeschaltet startet 3DHeat immer leer."
+  "shell.restore.hint": "Ausgeschaltet startet 3DHeat immer leer.",
+  "shell.quit.title": "3DHeat beenden?",
+  "shell.quit.members": "{count, plural, one {Die Sitzung endet für die # Person darin.} other {Die Sitzung endet für die # Leute darin.}}",
+  "shell.quit.member": "Du verlässt die Sitzung.",
+  "shell.quit.data": "Die geladenen Daten und das Level werden geschlossen.",
+  "shell.quit.dataKept": "Deine Daten und das Level kommen beim nächsten Start wieder.",
+  "shell.quit.ok": "Beenden"
 }

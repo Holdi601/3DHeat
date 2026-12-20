@@ -165,6 +165,16 @@ pub fn join_links(scheme: &str, ip: IpAddr, port: u16) -> Vec<String> {
     }
 }
 
+/// The log's join lines: the addresses that answer, or, on this machine only, where people join once invited.
+pub fn join_lines(joins: &[String], local_only: bool) -> Vec<String> {
+    if !local_only {
+        return joins.iter().map(|j| format!("  Join: {j}")).collect();
+    }
+    let mut v = vec!["  Nobody else can join yet: the session panel's Invite people opens it to your network (and Open to the internet beyond).".to_string()];
+    v.extend(joins.iter().map(|j| format!("  Join, once you invite people: {j}")));
+    v
+}
+
 /// This machine's address on the network its traffic leaves by (the default route; a VPN's, when one
 /// is on, which is why it only breaks ties: `joins::rank`). A UDP socket "connected" to an outside
 /// address says it; nothing is sent.
@@ -172,6 +182,13 @@ fn outward_ip() -> Option<IpAddr> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
     s.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_unspecified())
+}
+
+/// The card's JSON: `joins` are the addresses that answer now (none while the server listens on this
+/// machine only, `--network-later`), `lanJoins` the network's addresses once the host opens it.
+pub fn card_json(name: &str, lan_joins: &[String], fingerprint: Option<&str>, network: &str) -> serde_json::Value {
+    let joins: &[String] = if network == "local" { &[] } else { lan_joins };
+    serde_json::json!({ "name": name, "joins": joins, "lanJoins": lan_joins, "fingerprint": fingerprint, "version": crate::update::current(), "network": network, "firewall": crate::firewall::platform() })
 }
 
 /// The server's card for the host's panel: its name and join links (GET), and Stop (POST `/stop`).
@@ -185,6 +202,7 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
     use axum::routing::{get, post};
     let json = || [(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")];
     let c2 = control.clone();
+    let j2 = joins.clone();
     axum::Router::new()
         .route(
             "/",
@@ -192,7 +210,7 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
                 let fp = fingerprint.lock().unwrap().clone();
                 // "local": this machine only until the host opens it (`--network-later`); "network": the local network too.
                 let network = control.get().map(|c| c.network()).unwrap_or("local");
-                let info = serde_json::json!({ "name": name, "joins": joins, "fingerprint": fp, "version": crate::update::current(), "network": network, "firewall": crate::firewall::platform() }).to_string();
+                let info = card_json(&name, &joins, fp.as_deref(), network).to_string();
                 async move { (json(), info) }
             }),
         )
@@ -200,11 +218,20 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
             "/network",
             post(move || {
                 let control = c2.clone();
+                let joins = j2.clone();
                 async move {
+                    let was = control.get().map(|c| c.network()).unwrap_or("local");
                     let r = match control.get() {
                         Some(c) => c.open_lan().await,
                         None => Err("the session server is starting".into()),
                     };
+                    if r.is_ok() && was == "local" {
+                        // The log says it as it is: from now on the network's addresses answer.
+                        println!("  Open to the network now (the host invited people):");
+                        for j in &joins {
+                            println!("  Join: {j}");
+                        }
+                    }
                     let status = if r.is_ok() { axum::http::StatusCode::OK } else { axum::http::StatusCode::CONFLICT };
                     (status, json(), serde_json::json!({ "network": control.get().map(|c| c.network()).unwrap_or("local"), "error": r.err() }).to_string())
                 }
@@ -751,16 +778,21 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     } else {
         ip.to_string()
     };
+    // Listening on this machine only (`--network-later`, the app's session before the host invites): the
+    // network's join links do not answer yet, and the log says so instead of listing them as if they did.
+    let local_only = running.control().network() == "local";
     println!(
-        "3DHeat session \"{}\" on {}",
-        cfg.session.name, running.addr
+        "3DHeat session \"{}\" on {}{}",
+        cfg.session.name,
+        running.addr,
+        if local_only { " (this PC only until you invite people)" } else { "" }
     );
     println!(
         "  Host (open this yourself, keep it private): {}",
         running.host_url(&host)
     );
-    for j in &joins {
-        println!("  Join: {j}");
+    for line in join_lines(&joins, local_only) {
+        println!("{line}");
     }
     match &running.sandbox {
         Some(how) => println!("  Gateway sandbox: {how}"),
@@ -811,5 +843,28 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     match ended {
         Some(e) if hooks.is_some() => Err(e),
         _ => Ok(code),
+    }
+}
+
+#[cfg(test)]
+mod reach_tests {
+    use super::*;
+
+    /// The app's session listens on this PC only until the host invites people (`--network-later`): its card and
+    /// its log never hand out the network's join links as if they answered (seen 2026-12-20: "on 127.0.0.1:7878"
+    /// with `Join: https://192.168.x.x:7878/#join` printed under it).
+    #[test]
+    fn a_session_on_this_pc_only_lists_no_join_link_that_does_not_answer() {
+        let lan = vec!["https://10.20.30.40:7878/#join".to_string()];
+        let local = card_json("s", &lan, None, "local");
+        assert_eq!(local["joins"].as_array().map(Vec::len), Some(0));
+        assert_eq!(local["lanJoins"][0], lan[0]);
+        let open = card_json("s", &lan, None, "network");
+        assert_eq!(open["joins"][0], lan[0]);
+        let lines = join_lines(&lan, true);
+        assert!(lines.iter().all(|l| !l.starts_with("  Join: ")), "{lines:?}");
+        assert!(lines[0].contains("Invite people"));
+        assert!(lines[1].contains("once you invite people"));
+        assert_eq!(join_lines(&lan, false), vec!["  Join: https://10.20.30.40:7878/#join".to_string()]);
     }
 }
