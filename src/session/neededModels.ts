@@ -59,22 +59,32 @@ export function modelNeedsOf(d: Dataset | null): ModelNeeds {
   const pr = d.personId && fr.namesUnits(d) ? personRows(d) : null;
   const names = d.attrs.filter((a) => a.kind === 'category' && a.categories && NAME_COLUMN.test(a.name.trim()));
   const stand = new Set<string>();
+  const take = (row: number) => {
+    const kind = fr.kindOf(d, row);
+    if (!kind) return;
+    needs.units++;
+    const m = modelOfKind(kind);
+    if (m) {
+      let s = needs.byGame.get(m[0]);
+      if (!s) needs.byGame.set(m[0], (s = new Set()));
+      s.add(m[1]);
+    } else {
+      const n = nameOf(names, row);
+      if (n) stand.add(n);
+    }
+  };
   if (pr) {
-    for (let p = 0; p + 1 < pr.start.length; p++) {
-      if (pr.start[p + 1] <= pr.start[p]) continue;
-      const row = pr.rows[pr.start[p]];
-      const kind = fr.kindOf(d, row);
-      if (!kind) continue;
-      needs.units++;
-      const m = modelOfKind(kind);
-      if (m) {
-        let s = needs.byGame.get(m[0]);
-        if (!s) needs.byGame.set(m[0], (s = new Set()));
-        s.add(m[1]);
-      } else {
-        const n = nameOf(names, row);
-        if (n) stand.add(n);
-      }
+    for (let p = 0; p + 1 < pr.start.length; p++) if (pr.start[p + 1] > pr.start[p]) take(pr.rows[pr.start[p]]);
+  } else if (fr.namesUnits(d) && names.length) {
+    // No people in the data (a table of rows): each distinct unit name once, by its first row.
+    const seen = new Set<string>();
+    const cols = names.map((a) => a.data as Uint32Array);
+    for (let r = 0; r < d.count; r++) {
+      let key = '';
+      for (const c of cols) key += `${c[r]},`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      take(r);
     }
   }
   needs.standIns = [...stand].sort((a, b) => a.localeCompare(b));

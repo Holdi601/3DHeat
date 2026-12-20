@@ -396,7 +396,7 @@ export function ShareAssets() {
           <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('session.share.filter')} aria-label={t('session.share.filter')} />
           <ul className="session-list" data-testid="share-can">
             {shown.map((it) => (
-              <li key={it.path} className="session-member-row">
+              <li key={it.path} className={`session-member-row${it.kind === 'model-pack' ? ' session-pack-row' : ''}`}>
                 <label className="session-check session-pick">
                   <input type="checkbox" checked={picked.has(it.path)} onChange={() => toggle(it.path)} />
                   <span className="session-name" title={`${it.game} · ${t(`session.share.kind.${it.kind}`)}`}>

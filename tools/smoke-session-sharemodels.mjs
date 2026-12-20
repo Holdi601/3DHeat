@@ -160,13 +160,14 @@ async function open(label, server, packs) {
   return { label, page, ctx, fetched };
 }
 const S = (v, fn, a) => v.page.evaluate(fn, a);
-const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`) }));
+const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 90_000 }).catch((e) => console.log(`(no screenshot ${name}: ${e.message.split('\n')[0]})`)));
+/** Whether `fn` (run in the page; it may be async: its result is awaited) holds within `ms`. */
 const until = async (v, fn, a, ms = 30_000) => {
-  try {
-    await v.page.waitForFunction(fn, a, { timeout: ms, polling: 200 });
-    return true;
-  } catch {
-    return false;
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await v.page.evaluate(fn, a).catch(() => false)) return true;
+    if (Date.now() > end) return false;
+    await wait(250);
   }
 };
 const okConfirms = async (v, n = 4) => {
@@ -181,6 +182,9 @@ const loadData = (v, name, text) =>
   S(
     v,
     async ({ name, text }) => {
+      // As a pick from the Open panel: the load group shown first, then the files handed over.
+      (await import('/src/ui/panels/OpenData.tsx')).showLoadGroup();
+      await new Promise((r) => setTimeout(r, 800));
       const { handPicked } = await import('/src/session/dataRefs.ts');
       handPicked([{ file: new File([text], name, { type: 'text/csv' }), relativePath: name }], true);
     },
@@ -221,8 +225,9 @@ await S(host, async () => {
   const it = await c.catalogLevel((i) => i.name === 'map1' && i.game === 'synthsea');
   if (it) await l.loadCatalogLevel(it, true);
 });
+const hasRows = () => import('/src/state/store.ts').then((m) => (m.useStore.getState().dataset?.count ?? 0) > 0);
 await loadData(host, 'match1.csv', csv(['synthsea_a', 'synthsea_b', 'patrol-boat']));
-check('the host has the match', await until(host, () => import('/src/state/store.ts').then((m) => (m.useStore.getState().dataset?.count ?? 0) > 0), null, 60_000));
+check('the host has the match', await until(host, hasRows, null, 90_000));
 const hostDrawn = await drawn(host);
 check('the host draws the two units with the pack, the third as a stand-in', hostDrawn.models.join() === 'synthsea:synthsea_a,synthsea:synthsea_b' && hostDrawn.standIns.join() === 'patrol-boat', JSON.stringify(hostDrawn));
 check('the room asks for the two models only, at their size', await until(host, () => {

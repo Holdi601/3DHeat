@@ -955,3 +955,19 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* A model pack in the share list: its own models to pick open below the row. */
+.session-member-row.session-pack-row {
+  flex-wrap: wrap;
+}
+.session-pack-pick {
+  flex-basis: 100%;
+}
+.session-pack-chooser .session-list {
+  max-height: 220px;
+  overflow: auto;
+}
+.session-pack {
+  display: block;
+  padding: var(--sp-2) 0;
+}
