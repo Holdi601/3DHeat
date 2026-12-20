@@ -90,7 +90,7 @@ import { DifferenceBar } from './ui/panels/DifferenceBar';
 import { HeatLegend } from './ui/HeatLegend';
 import { TeamPanel, TeamsList } from './ui/panels/TeamPanel';
 import { CameraPanel, PerfPanel } from './ui/panels/ViewPanel';
-import { SpeedOverlay } from './ui/SpeedOverlay';
+import { SpeedFlash, SpeedOverlay } from './ui/SpeedOverlay';
 import { StatsOverlay } from './ui/StatsOverlay';
 import { WorldCredits } from './ui/WorldCredits';
 import { WorldOverlay } from './ui/WorldOverlay';
@@ -709,6 +709,7 @@ export function App() {
               <SessionLayer />
               {!globeTab && <QuickBar />}
               {!globeTab && <MarkBar />}
+              {!globeTab && <SpeedFlash />}
               {!globeTab && <ProjectionBadge />}
               <ToastHost />
               <RestoredBar />

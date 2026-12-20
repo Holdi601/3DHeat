@@ -38,7 +38,6 @@ export function SpeedOverlay() {
   const readout = useRef<HTMLElement>(null);
   const scale = useRef<HTMLElement>(null);
   const hud = useRef<HTMLDivElement>(null);
-  const flash = useRef<HTMLDivElement>(null);
 
   // The level's size when there is one, the data's otherwise — the same rule the
   // slice uses, so "across" means the same thing in both places.
@@ -73,15 +72,8 @@ export function SpeedOverlay() {
     // actually want when deciding whether to slow down. A metre-scale level and
     // a centimetre-scale one produce the same reading here.
     setText(scale, extent > 0 ? t('heat.speedOverlay.toCross', { time: formatSpan(extent / Math.max(1e-6, v)) }) : '');
-    // Set with the wheel: the new speed a moment in the middle of the view, and the readout lit,
-    // so a speed change is never a surprise found out by flying past the target.
-    const lit = engine.camera.speedSetAt > 0 && performance.now() - engine.camera.speedSetAt < FLASH_MS;
-    hud.current?.classList.toggle('lit', lit);
-    const fl = flash.current;
-    if (fl) {
-      fl.classList.toggle('on', lit);
-      if (lit) setText(flash, t('heat.speedOverlay.flash', { speed: format(v), key: 'Ctrl+wheel' }));
-    }
+    // Set with the wheel: the readout lit a moment (and `SpeedFlash` shows the new speed).
+    hud.current?.classList.toggle('lit', speedJustSet(engine.camera.speedSetAt));
   }, !!engine);
 
   // Orthographic has no forward motion, so it has no fly speed to show; the
@@ -89,26 +81,45 @@ export function SpeedOverlay() {
   if (projection === 'orthographic') return null;
 
   return (
-    <>
-      <div
-        ref={hud}
-        className={`speed-hud${active ? ' active' : ''}`}
-        title={t('heat.speedOverlay.title')}
-        {...handlers}
-      >
-        <span className="grip" style={{ transform: `translateY(${-offset * 5}px)` }} />
-        <span className="body">
-          <b ref={readout}>—</b>
-          <i ref={scale} />
-        </span>
-      </div>
-      <div ref={flash} className="speed-flash" aria-live="polite" />
-    </>
+    <div
+      ref={hud}
+      className={`speed-hud${active ? ' active' : ''}`}
+      title={t('heat.speedOverlay.title')}
+      {...handlers}
+    >
+      <span className="grip" style={{ transform: `translateY(${-offset * 5}px)` }} />
+      <span className="body">
+        <b ref={readout}>—</b>
+        <i ref={scale} />
+      </span>
+    </div>
   );
 }
 
 /** How long the new speed shows after the wheel set it. */
 const FLASH_MS = 1400;
+
+function speedJustSet(at: number): boolean {
+  return at > 0 && performance.now() - at < FLASH_MS;
+}
+
+/**
+ * The new fly speed a moment in the middle of the view after Ctrl+wheel set it, on every tab
+ * with the fly camera (the Race and Vehicles tabs have no speed readout of their own), so a
+ * speed change is never a surprise found out by flying past the target.
+ */
+export function SpeedFlash() {
+  const engine = useEngine();
+  const flash = useRef<HTMLDivElement>(null);
+  useAnimationFrame(() => {
+    const fl = flash.current;
+    if (!engine || !fl) return;
+    const lit = speedJustSet(engine.camera.speedSetAt);
+    fl.classList.toggle('on', lit);
+    if (lit) setText(flash, t('heat.speedOverlay.flash', { speed: format(engine.camera.speed), key: 'Ctrl+wheel' }));
+  }, !!engine);
+  return <div ref={flash} className="speed-flash" aria-live="polite" />;
+}
 
 /**
  * Enough precision to see a change at every magnitude, and no more.
