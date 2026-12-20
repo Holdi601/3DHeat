@@ -34,6 +34,7 @@ import { unitsPerMetreOf } from '../data/worldUnits';
 import type { VertexBuffer, Vec3 } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
+import { tacticalColumns } from '../figures/tactical';
 import { MESH_STRIDE, newMesh, type FigureMesh, type InstanceBatches } from '../figures/instances';
 import { TINT_TEAM } from '../figures/tint';
 import { dataToWorld } from './pose';
@@ -161,6 +162,8 @@ interface Struck {
   attacker: number;
   kill: boolean;
   gun: boolean;
+  /** The one struck is a person on foot: a kill is no explosion, a hit a small flash (2026-12-20, R6 deaths as fireballs). */
+  person: boolean;
 }
 
 interface Launch {
@@ -329,6 +332,17 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
   const markKind = category(d, /^mark.?kind$/i);
   const markEmpty = markKind ? markKind.labels.map((l) => !l.trim()) : null;
   const names = other ? yield* namesOf(d) : null;
+  // Whether a person is on foot: by its figure where the rows name one, else by a close-quarters table (R6).
+  const tactical = !!tacticalColumns(d);
+  const footOf = new Int8Array(persons).fill(-1);
+  const onFoot = (p: number): boolean => {
+    if (footOf[p] < 0) {
+      const kind = firstRow[p] >= 0 ? kindOfRow(firstRow[p]) : null;
+      const dom = kind ? CATALOG[kind]?.domain : undefined;
+      footOf[p] = (dom ? dom === 'person' : tactical) ? 1 : 0;
+    }
+    return footOf[p] === 1;
+  };
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
@@ -449,7 +463,7 @@ function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kin
       const last = e.struck[e.struck.length - 1];
       // The same hit written twice (War Thunder's severe and critical rows): one marker.
       if (last && last.t === t && last.victim === victim && last.kill === !isHit[id]) continue;
-      e.struck.push({ t, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w) });
+      e.struck.push({ t, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) });
     } else if (isLaunch[id] && weaponTracks === 0) {
       const w = (weapon ? (weapon.labels[weapon.ids[r]] ?? '') : '').toLowerCase();
       const kind = /bomb/.test(w) ? 'bomb' : /rocket/.test(w) ? 'rocket' : /torpedo/.test(w) ? 'torpedo' : /missile/.test(w) ? 'missile' : null;
@@ -583,7 +597,8 @@ export class WeaponLayer {
       if (h.t > t) continue;
       const age = t - h.t;
       if (h.kill) {
-        if (age > 3) continue;
+        // A person's death is no explosion: their figure falls and the death's mark shows where (`deaths.ts`).
+        if (h.person || age > 3) continue;
         // Where it died, not where its wreck went.
         if (!m.at(h.victim, h.t, view.session, this.s)) continue;
         this.explosion(out, [this.s.x, this.s.y, this.s.z], age, 7 * units, 3, view);
@@ -593,7 +608,8 @@ export class WeaponLayer {
         // On the unit hit, as it flies on.
         if (!m.at(h.victim, t, view.session, this.s)) continue;
         const at: Vec3 = [this.s.x, this.s.y, this.s.z];
-        const r = Math.max(2.5 * units, 7 * px(at[0], at[1], at[2])) * (0.6 + age);
+        // A person on foot: a small flash at the body, not a vehicle's.
+        const r = h.person ? Math.max(0.35 * units, 3 * px(at[0], at[1], at[2])) * (0.6 + age) : Math.max(2.5 * units, 7 * px(at[0], at[1], at[2])) * (0.6 + age);
         ball(out, at, r, FIRE_CORE, 0.85 * (1 - age / 0.7));
         n++;
       }

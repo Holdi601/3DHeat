@@ -4,6 +4,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { CUBE_STRIDE } from '../data/tracks';
 import { MotionModel } from '../figures/motion';
 import { WeaponLayer } from './weapons';
+import { CATALOG } from '../figures/catalog';
 
 /**
  * A close-quarters replay's marks on the level (2026-12-20: an R6 round showed orange clouds and grey balls in its
@@ -57,5 +58,61 @@ describe('marks on the level', () => {
   });
   it('an impact without a mark kind still bursts', () => {
     expect(drawn(marks(() => ''), 3.3)).toBeGreaterThan(0);
+  });
+});
+
+/** Two operators; B dies at 5 s (a `death` row naming A). */
+function death(): Dataset {
+  const rows = [
+    { t: 0, p: 0, ev: 'position', other: '' },
+    { t: 0, p: 1, ev: 'position', other: '' },
+    { t: 5, p: 1, ev: 'death', other: 'A' },
+    { t: 10, p: 0, ev: 'position', other: '' },
+    { t: 10, p: 1, ev: 'position', other: '' },
+  ];
+  const n = rows.length;
+  const cat = (name: string, values: string[]): AttributeColumn => {
+    const labels = [...new Set(values)];
+    return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+  };
+  return {
+    id: 'death',
+    name: 'death',
+    count: n,
+    px: Float32Array.from(rows, (r) => r.p * 5),
+    py: new Float32Array(n).fill(1),
+    pz: new Float32Array(n),
+    time: Float32Array.from(rows, (r) => r.t),
+    personId: Uint32Array.from(rows, (r) => r.p),
+    personLabels: ['A', 'B'],
+    personShared: null,
+    sessionId: null,
+    lifetime: null,
+    yaw: null,
+    pitch: null,
+    bounds: { minX: -10, minY: 0, minZ: -10, maxX: 10, maxY: 3, maxZ: 10 },
+    timeRange: [0, 10],
+    attrs: [cat('event', rows.map((r) => r.ev)), cat('other', rows.map((r) => r.other))],
+  } as unknown as Dataset;
+}
+
+function drawnAs(d: Dataset, t: number, kind: string | null): number {
+  const out = new VertexBuffer();
+  const layer = new WeaponLayer();
+  const view = { t, session: -1, eye: [0, 20, 20] as [number, number, number], pixelSize: () => 0.001, motion: MotionModel.of(d), kindOfRow: () => kind, colorOfPerson: () => [1, 1, 1] as [number, number, number] };
+  const live = { cubes: new Float32Array(0), stride: CUBE_STRIDE, count: 0, rows: new Int32Array(0), kinds: [] };
+  for (let i = 0; i < 20 && layer.build(d, view, live, out) === 0; i++) out.reset();
+  return out.count;
+}
+
+describe('a death', () => {
+  const person = Object.keys(CATALOG).find((k) => CATALOG[k].domain === 'person')!;
+  const vehicle = Object.keys(CATALOG).find((k) => CATALOG[k].domain === 'ground')!;
+  it("of a person on foot is no explosion (2026-12-20: an R6 round's deaths as 7 m fireballs)", () => {
+    expect(person).toBeTruthy();
+    expect(drawnAs(death(), 6, person)).toBe(0);
+  });
+  it("of a vehicle is one", () => {
+    expect(drawnAs(death(), 6, vehicle)).toBeGreaterThan(0);
   });
 });
